@@ -217,3 +217,15 @@ The frame default fails the check when that file is in an invariant's scope. S4-
 - M-4. "Not checked" lists only files with an extension of a known programming language (a short fixed list: `.py`, `.ts`, `.js`, `.go`, `.java`, …); docs, config and data files are silently ignored, so the report is not flooded.
 - M-5. The report gives line and column (S4-R measures both exactly); the frame only requires the line.
 - M-6. S4-R Q1 (port fed the whole snapshot) and Q5 (readers as modules of `arbitre-diff`) are settled in phase 3 (archi), with the amendment of `03_archi.md` § "Fonctions du module decision diff" that S4-R asks for.
+
+## Arbitrations (Quentin, 2026-11-06)
+- **Q1: (b).** Rust first, OpenArbitre as first user, plus 2–3 trials on Rust OSS repositories. The plan entry and PL-9 are corrected to match.
+- **Q2: (a).** Two PRs in this cycle: the code, then a `ci-change` PR for the CI step. `graph.py` stays untouched.
+- **Q3: (a).** `.arbitre/invariants.toml`.
+- **Q4: (a).** Module names tagged with their language (`rust:arbitre_core`).
+- **Q5: (a).** CONFLICT-17 reconfirmed: the verdict covers the whole resulting state.
+- **Q6: strict, with an explicit bypass.** A file in an invariant's scope that the reader cannot read fully fails the check. No false pass, ever. The maintainer can lift it with an explicit bypass (like `ty: ignore`), scoped to one file and one invariant, and listed apart in every report. Form to settle in specs; recommendation: an exceptions list in the invariants file, not a comment in a file the reader cannot read reliably.
+- **Q7: (a).** Files git does not ignore, as they are on disk.
+- **Q8: (b).** No organisation rules in v1; the file states its format version.
+- **Minor points M-1 to M-6:** defaults as written.
+- **Rule language:** closed rule families in v1 (import boundary here, ST-23 next). An open rule language over the extracted facts comes later (backlog BL-3).

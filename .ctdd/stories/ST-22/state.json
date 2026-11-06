@@ -2,7 +2,7 @@
   "feature": "ST-22 — arbitre diff check: import boundaries",
   "started_at": "2026-11-06T19:23:44Z",
   "source": ".ctdd/cadre/04_plan.md § ST-22",
-  "current_phase": 1,
+  "current_phase": "1b",
   "phases": {
     "1_story": {
       "status": "done",
@@ -10,7 +10,12 @@
       "debut": "2026-11-06T19:23:44Z",
       "portes": [
         {
-          "ouverte": "2026-11-06T19:27:42Z"
+          "ouverte": "2026-11-06T19:27:42Z",
+          "fermee": "2026-11-06T21:10:16Z"
+        },
+        {
+          "ouverte": "2026-11-06T21:10:27Z",
+          "fermee": "2026-11-06T21:19:19Z"
         }
       ],
       "fin": "2026-11-06T19:27:42Z",
@@ -23,11 +28,25 @@
         "Q6",
         "Q7",
         "Q8"
-      ]
+      ],
+      "answers": {
+        "Q1": "b: Rust + 2-3 Rust OSS trials",
+        "Q2": "a: two PRs",
+        "Q6": "a (strict) + explicit bypass: a file in an invariant scope that the reader cannot read fully fails the check; the maintainer can mark it with an explicit, visible bypass (like ty: ignore). No false pass, ever.",
+        "Q3": "a",
+        "Q4": "a",
+        "Q5": "a",
+        "Q7": "a",
+        "Q8": "b",
+        "minor": "M-1 to M-6 defaults",
+        "scope": "closed rule families in v1; open DSL later (BL-3)"
+      }
     },
     "1b_ux": {
-      "status": "pending",
-      "file": null
+      "status": "in_progress",
+      "file": null,
+      "debut": "2026-11-06T21:19:19Z",
+      "portes": []
     },
     "2_specs": {
       "status": "pending",

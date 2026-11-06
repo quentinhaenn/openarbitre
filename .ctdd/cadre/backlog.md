@@ -26,3 +26,13 @@ Placed into `04_plan.md` at the recalibration after ST-04. Each entry is a raw n
 **Placement.** Mainly the planning module: PRs become items of the sorted stack, the graph is a third view next to the stack and the calendar, enabled by a generic "blocks" relation between items. Decision diff supplies zone criticality. Two modules, so the 10-interview guard does not apply.
 
 **Open at placement time.** Source of customer urgency (which tracker first), default weights, the threshold for "too close", the forge API used to read PRs (GitHub first).
+
+## BL-3: open rule language over code facts
+
+**Raised by Quentin, 2026-11-06 (ST-22 cycle).**
+
+**Need.** Beyond the closed rule families of v1 (import boundary, domain types, forbidden calls), a rule language that expresses arbitrary invariants as queries over the facts the extractor produces (imports, symbols, calls, type references; S4-R fact model).
+
+**Constraint.** Verdict stays deterministic, without AI, and each rule stays readable by a non-specialist through its description (AC-14.4).
+
+**Placement.** Decision diff, after ST-23 and the OSS trials show what the families cannot express.
