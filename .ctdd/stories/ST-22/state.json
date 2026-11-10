@@ -2,7 +2,7 @@
   "feature": "ST-22 — arbitre diff check: import boundaries",
   "started_at": "2026-11-06T19:23:44Z",
   "source": ".ctdd/cadre/04_plan.md § ST-22",
-  "current_phase": 2,
+  "current_phase": 3,
   "phases": {
     "1_story": {
       "status": "done",
@@ -73,7 +73,8 @@
       "debut": "2026-11-10T08:33:04Z",
       "portes": [
         {
-          "ouverte": "2026-11-10T08:42:14Z"
+          "ouverte": "2026-11-10T08:42:14Z",
+          "fermee": "2026-11-10T08:45:19Z"
         }
       ],
       "fin": "2026-11-10T08:42:14Z",
@@ -82,11 +83,19 @@
         "Q2",
         "Q3",
         "Q4"
-      ]
+      ],
+      "answers": {
+        "Q1": "b",
+        "Q2": "a",
+        "Q3": "a",
+        "Q4": "D-1 to D-15 defaults; D-14 accepted as a known limit"
+      }
     },
     "3_archi": {
-      "status": "pending",
-      "file": null
+      "status": "in_progress",
+      "file": null,
+      "debut": "2026-11-10T08:45:19Z",
+      "portes": []
     },
     "4_plan": {
       "status": "pending",

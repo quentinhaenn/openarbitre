@@ -561,3 +561,9 @@ Until ST-24 (base ∪ head, "invariant weakened" alert), a PR can delete `core-n
 - **Recommendation: (a).** The point of dogfooding is that a PR cannot judge itself; one line closes that for OpenArbitre now. Cost: invariants changes go through a `ci-change` PR, which may not touch `crates/`, so a new crate and its rule land in two PRs.
 
 **Q4. Defaults D-1 to D-15** (§ Defaults settled here). The ones that change behaviour you will see: D-4 (a glob of an ancestor does not break a descendant rule), D-10 (headline counts files, `counts.unreadable` counts pairs), D-11 (malformed `Cargo.toml` is strict), D-13 (columns in characters, not bytes), D-14 (unparsable macro bodies are skipped, not unreadable). Applied unless you object.
+
+## Arbitrations (Quentin, 2026-11-10)
+- **Q1: (b).** An import is any `use`, `extern crate`, and any path in code that starts with a crate or a module.
+- **Q2: (a).** The conformance test keeps its working directory inside the checkout; the plan checks that `ci.sh` and mutation runs keep `.git`, and a test fails if the conformance run ever gets exit 3.
+- **Q3: (a).** `.arbitre/` joins `judge.py`'s protected paths in the `ci-change` PR.
+- **Q4:** defaults D-1 to D-15 kept. D-14 (an unparseable macro body is skipped) is accepted as a known limit, to watch in the OSS trials.
