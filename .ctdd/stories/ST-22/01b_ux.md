@@ -373,3 +373,6 @@ violations.line: 9
 - m-6. No wildcard in rules (`rust:arbitre*`): OpenArbitre lists its planned crates, and `graph.py`'s Cargo rule already forbids any dependency of `arbitre-core`, so an unlisted new crate cannot be imported anyway.
 - m-7. All semantic problems of a malformed file are reported in one run (UX-5).
 - m-8. No starter command (`arbitre diff init`): the note gives the path, the docs give the example. Add it if the demo shows people stuck at J1 step 3.
+
+## Arbitrations (Quentin, 2026-11-10)
+Q1 to Q4: (a), as recommended. Minor points m-1 to m-8: defaults.
