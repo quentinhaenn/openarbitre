@@ -68,10 +68,21 @@
       }
     },
     "2_specs": {
-      "status": "in_progress",
-      "file": null,
+      "status": "done",
+      "file": ".ctdd/stories/ST-22/02_specs.md",
       "debut": "2026-11-10T08:33:04Z",
-      "portes": []
+      "portes": [
+        {
+          "ouverte": "2026-11-10T08:42:14Z"
+        }
+      ],
+      "fin": "2026-11-10T08:42:14Z",
+      "questions_for_quentin": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4"
+      ]
     },
     "3_archi": {
       "status": "pending",
