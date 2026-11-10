@@ -2,7 +2,7 @@
   "feature": "ST-22 — arbitre diff check: import boundaries",
   "started_at": "2026-11-06T19:23:44Z",
   "source": ".ctdd/cadre/04_plan.md § ST-22",
-  "current_phase": 3,
+  "current_phase": 4,
   "phases": {
     "1_story": {
       "status": "done",
@@ -97,7 +97,8 @@
       "debut": "2026-11-10T08:45:19Z",
       "portes": [
         {
-          "ouverte": "2026-11-10T08:55:25Z"
+          "ouverte": "2026-11-10T08:55:25Z",
+          "fermee": "2026-11-10T17:21:39Z"
         }
       ],
       "fin": "2026-11-10T08:55:25Z",
@@ -105,11 +106,18 @@
         "Q1",
         "Q2",
         "Q3"
-      ]
+      ],
+      "answers": {
+        "Q1": "a: PR 0 ci-change --copy-vcs=true",
+        "Q2": "a",
+        "Q3": "a",
+        "minor": "m-A to m-F defaults"
+      }
     },
     "4_plan": {
       "status": "pending",
-      "file": null
+      "file": null,
+      "note": "not started: Quentin asked to wait (RAM), 2026-11-10"
     },
     "5_da": {
       "status": "pending",

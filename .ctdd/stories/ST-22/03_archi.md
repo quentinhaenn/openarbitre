@@ -293,3 +293,9 @@ tree-sitter keeps a macro invocation's arguments as an opaque token tree. Spec Q
 - m-D. No build cache in the judge job at first; add `actions/cache` keyed on the base `Cargo.lock` if the extra 1–2 min per PR event hurts.
 - m-E. `toml_edit` 0.25.17 (already locked) rather than `toml` 1.1; tree-sitter 0.27.1 + tree-sitter-rust 0.24.2 as measured by S4-R.
 - m-F. `wiring/diff.rs` implements `Module`, `arbitre-diff` owns everything else (output schema included); the reader is `arbitre-diff::rust`, no feature flag.
+
+## Arbitrations (Quentin, 2026-11-10)
+- **Q1: (a).** `--copy-vcs=true` added to the mutation command in a `ci-change` PR 0, merged before the code PR. ST-22 ships in three PRs.
+- **Q2: (a).** Paths in macro call arguments are scanned (not `macro_rules!` definitions, never inside strings).
+- **Q3: (a).** The judge reads the head from a read-only `git worktree` in `$RUNNER_TEMP`, hooks and LFS off, with an explicit exception in `CONTRIBUTING.md`.
+- **Minor points m-A to m-F:** defaults.
