@@ -65,13 +65,23 @@ dependencies = [
 name = "arbitre"
 version = "0.1.0"
 dependencies = [
+ "arbitre-agents",
  "arbitre-core",
  "arbitre-diff",
  "arbitre-plan",
+ "arbitre-sources",
  "arbitre-sqlite",
  "clap",
  "jiff",
  "serde_json",
+]
+
+[[package]]
+name = "arbitre-agents"
+version = "0.1.0"
+dependencies = [
+ "arbitre-core",
+ "proptest",
 ]
 
 [[package]]
@@ -100,6 +110,13 @@ version = "0.1.0"
 dependencies = [
  "arbitre-core",
  "jiff",
+]
+
+[[package]]
+name = "arbitre-sources"
+version = "0.1.0"
+dependencies = [
+ "arbitre-core",
 ]
 
 [[package]]

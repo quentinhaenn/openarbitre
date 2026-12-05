@@ -1,0 +1,8 @@
+# ST-33 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/agents/src/{gesture,key,report}.rs
+Std = [
+  "crates/agents/src/refusal.rs",
+  "crates/agents/src/settings.rs",
+  "crates/cli/src/wiring/agents.rs",
+]
+Gen = ["crates/sources/**"]

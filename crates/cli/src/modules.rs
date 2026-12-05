@@ -7,6 +7,9 @@ use arbitre_sqlite::SqliteStore;
 #[path = "wiring/arbitre.rs"]
 pub mod foundation;
 
+#[path = "wiring/agents.rs"]
+mod agents;
+
 #[path = "wiring/diff.rs"]
 mod diff;
 
@@ -18,7 +21,11 @@ pub type Modules = Vec<Box<dyn Module<SqliteStore>>>;
 
 /// Toggleable modules of this build.
 pub fn all() -> Modules {
-    let mut all: Modules = vec![Box::new(diff::Diff), Box::new(arbitre_plan::Plan)];
+    let mut all: Modules = vec![
+        Box::new(agents::Agents::new(arbitre_sources::git::Git)),
+        Box::new(diff::Diff),
+        Box::new(arbitre_plan::Plan),
+    ];
     #[cfg(feature = "test-actions")]
     all.extend(fake::modules());
     all
