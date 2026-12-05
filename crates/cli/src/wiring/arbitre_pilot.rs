@@ -188,6 +188,7 @@ mod tests {
                 clock: &SystemClock,
                 author: Author::UiUser,
                 modules: &self.modules,
+                #[cfg(feature = "test-actions")]
                 caller: None,
             }
         }
