@@ -9,12 +9,23 @@ pub const CATEGORY_INVALID: &str = "gesture_category_invalid";
 pub const OBJECT_INVALID: &str = "gesture_object_invalid";
 pub const COPY_INVALID: &str = "gesture_copy_invalid";
 pub const KEY_COLLISION: &str = "gesture_key_collision";
+pub const UNKNOWN: &str = "gesture_unknown";
+pub const NOT_AUTHORIZABLE: &str = "gesture_not_authorizable";
+pub const NOT_PLAYABLE: &str = "gesture_not_playable";
+pub const CHANGED: &str = "gesture_changed";
+pub const REVISION_STALE: &str = "gesture_revision_stale";
+pub const EXECUTING: &str = "gesture_executing";
+pub const NOT_SENT_BACK: &str = "gesture_not_sent_back";
+pub const NOTE_INVALID: &str = "gesture_note_invalid";
+pub const SETTINGS_INVALID: &str = "settings_invalid";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal {
     pub id: &'static str,
     pub field: String,
     pub reason: String,
+    /// Ids of the blockers (`gesture_not_playable`), else empty.
+    pub blockers: Vec<String>,
 }
 
 impl Refusal {
@@ -23,14 +34,26 @@ impl Refusal {
             id,
             field: field.into(),
             reason: reason.into(),
+            blockers: Vec::new(),
         }
+    }
+
+    pub fn with_blockers(mut self, blockers: Vec<String>) -> Self {
+        self.blockers = blockers;
+        self
     }
 
     /// `refused (<id>): <field>: <reason>`, with `data.field`.
     pub fn to_action_error(&self) -> ActionError {
         let message = format!("refused ({}): {}: {}", self.id, self.field, self.reason);
-        ActionError::refusal(self.id, message).with_data(Value::Object(
-            [("field".to_string(), Value::Str(self.field.clone()))].into(),
-        ))
+        let mut data = std::collections::BTreeMap::from([(
+            "field".to_string(),
+            Value::Str(self.field.clone()),
+        )]);
+        if !self.blockers.is_empty() {
+            let ids = self.blockers.iter().map(|b| Value::Str(b.clone()));
+            data.insert("blockers".into(), Value::List(ids.collect()));
+        }
+        ActionError::refusal(self.id, message).with_data(Value::Object(data))
     }
 }
