@@ -1,5 +1,6 @@
 //! The port between languages and the check: facts a reader extracts (ST-22 archi, RG-ST22-4.3, 4.4).
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 /// Why a file could not be read; fixed neutral texts, no OS message (RG-ST22-3.3).
@@ -13,7 +14,11 @@ pub enum FileProblem {
 impl FileProblem {
     /// Reader detail shown in `unreadable` entries.
     pub fn detail(self) -> &'static str {
-        todo!("T-1: FileProblem::detail, RG-ST22-3.3")
+        match self {
+            Self::CannotRead => "the file cannot be read",
+            Self::NotUtf8 => "the file is not valid UTF-8",
+            Self::Symlink => "symbolic link, not followed",
+        }
     }
 }
 
@@ -37,8 +42,14 @@ impl<'a> Snapshot<'a> {
 
     /// In-memory snapshot (tests, probes).
     pub fn from_files(files: &[(&str, &str)]) -> Snapshot<'static> {
-        let _ = files;
-        todo!("T-1: Snapshot::from_files")
+        let map: BTreeMap<String, String> = files
+            .iter()
+            .map(|(p, t)| ((*p).to_string(), (*t).to_string()))
+            .collect();
+        let paths = files.iter().map(|(p, _)| (*p).to_string()).collect();
+        Snapshot::new(paths, move |p| {
+            map.get(p).cloned().ok_or(FileProblem::CannotRead)
+        })
     }
 
     pub fn read(&self, path: &str) -> Result<String, FileProblem> {
@@ -56,22 +67,23 @@ pub struct QName {
 
 impl QName {
     pub fn new(lang: &'static str, sep: &'static str, segments: &[&str]) -> Self {
-        let _ = (lang, sep, segments);
-        todo!("T-1: QName::new")
+        Self {
+            lang,
+            sep,
+            segments: segments.iter().map(|s| (*s).to_string()).collect(),
+        }
     }
 
     /// Same language and `self.segments` is a prefix of `other.segments`.
     pub fn covers(&self, other: &QName) -> bool {
-        let _ = other;
-        todo!("T-1: QName::covers, RG-ST22-2.4")
+        self.lang == other.lang && other.segments.starts_with(&self.segments)
     }
 }
 
 impl fmt::Display for QName {
     /// `lang:seg1<sep>seg2`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let _ = f;
-        todo!("T-1: QName display")
+        write!(f, "{}:{}", self.lang, self.segments.join(self.sep))
     }
 }
 
@@ -86,15 +98,19 @@ pub struct Location {
 impl Location {
     /// The one byte-offset conversion every reader and the invariants parser use.
     pub fn at(path: &str, text: &str, byte_offset: usize) -> Self {
-        let _ = (path, text, byte_offset);
-        todo!("T-1: Location::at, RG-ST22-4.3")
+        let before = &text[..byte_offset];
+        let line_start = before.rfind('\n').map_or(0, |i| i + 1);
+        Self {
+            path: path.to_string(),
+            line: u32::try_from(before.matches('\n').count() + 1).unwrap_or(u32::MAX),
+            column: u32::try_from(before[line_start..].chars().count() + 1).unwrap_or(u32::MAX),
+        }
     }
 }
 
 impl fmt::Display for Location {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let _ = f;
-        todo!("T-1: Location display")
+        write!(f, "{}:{}:{}", self.path, self.line, self.column)
     }
 }
 
