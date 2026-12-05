@@ -67,7 +67,7 @@ fn locate(
     };
     let enabled = match &handle {
         Some(s) => foundation::enabled(s, modules)?,
-        None => BTreeSet::new(),
+        None => arbitre_core::enabled_from(None, &modules::ids(modules)),
     };
     Ok((Located { path, handle }, enabled))
 }

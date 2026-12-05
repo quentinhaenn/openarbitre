@@ -578,7 +578,7 @@ impl<S: Store> Module<S> for Plan {
                 mutating,
             )
         };
-        let mut add_in = vec![title_prop(true), type_prop(true)];
+        let mut add_in = vec![title_prop(true), type_prop(false)];
         add_in.extend(change_props());
         let mut edit_in = vec![id_prop(), title_prop(false), type_prop(false)];
         edit_in.extend(change_props());
