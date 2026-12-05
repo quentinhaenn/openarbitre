@@ -704,3 +704,12 @@ Inchangés : `Store`, `StoreError`, `Clock`, `Author`, `Value`, `Output`, `Categ
 - (a) Oui, comme agent launchd de l'utilisateur, relancé s'il s'arrête.
 - (b) Seulement quand vous ouvrez l'interface (`arbitre serve` à la main).
 - *Recommandation : (a).* C'est lui qui lit la forge et l'état des sessions. Sans lui, pas d'alerte « attente de permission » en moins d'une minute (RG-26.2), et la pile vieillit (`inconnu`). Le coût : un processus léger permanent, qui n'écoute que sur 127.0.0.1.
+
+### Arbitrages de Quentin sur l'architecture (2026-12-05)
+
+- **Q-A1 :** oui. En V1, la PWA de l'ordinateur est un client léger d'`arbitre serve` (D-1 amendé) ; le modèle « réplique » revient avec le téléphone et la synchro.
+- **Q-A2 :** oui, `arbitre serve` tourne en permanence (agent launchd), **avec une garde de performance** : il ne doit pas peser sur l'ordinateur. Exigences, mesurées et vérifiées par un banc dans `scripts/ci.d/` :
+  - au repos, aucun réveil périodique inutile : événements du système de fichiers (FSEvents/kqueue) plutôt que relevé périodique ; tout temporisateur restant justifié et espacé ;
+  - au repos, CPU moyen ≈ 0 % et mémoire résidente bornée (seuils fixés au spike S6, valeurs proposées : < 0,5 % CPU sur 10 min, < 50 Mo) ;
+  - priorité basse : `ProcessType = Background` dans le plist launchd ;
+  - un travail lourd (recherche plein texte, recalcul du score, détection de contradictions) est borné en durée et ne tourne qu'à la demande ou sur événement.
