@@ -249,7 +249,12 @@ fn api(
     if let Err(m) = conforms(&action.input, &input) {
         return invalid(kind, &m);
     }
-    let r = call(action, input, Author::UiUser, modules, &store);
+    let run = || call(action, input, Author::UiUser, modules, &store);
+    let r = if name == "arbitre.source.refresh" {
+        super::refresh::joined(run)
+    } else {
+        run()
+    };
     document_reply(kind, 200, &r)
 }
 

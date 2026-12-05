@@ -402,8 +402,8 @@ fn one_question_covers_all_candidates_and_follows_the_set() {
     apply_question(&mut items, &ops);
     assert!(question_ops(&items, &f).is_empty());
     // Candidates closed elsewhere: the question is retired.
-    for n in 0..4 {
-        items[n].stored = StoredStatus::Done;
+    for i in items.iter_mut().take(4) {
+        i.stored = StoredStatus::Done;
     }
     let ops = question_ops(&items, &f);
     assert_eq!(

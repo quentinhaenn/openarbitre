@@ -118,6 +118,8 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         "arbitre.item.done",
         "arbitre.item.reopen",
         "arbitre.settings.set",
+        "arbitre.source.answer",
+        "arbitre.source.suspect",
         "fake-a.approve",
         "fake-b.approve",
     ];

@@ -83,10 +83,10 @@ impl Forge for Counting {
     ) -> LocalBoxFuture<'a, Result<ForgeObject, PortError>> {
         self.calls.set(self.calls.get() + 1);
         self.log.borrow_mut().push(locator.to_string());
-        if let Some((n, e)) = &self.fail_at {
-            if *n == self.calls.get() {
-                return Box::pin(async move { Err(e.clone()) });
-            }
+        if let Some((n, e)) = &self.fail_at
+            && *n == self.calls.get()
+        {
+            return Box::pin(async move { Err(e.clone()) });
         }
         self.sim.read(kind, locator)
     }
