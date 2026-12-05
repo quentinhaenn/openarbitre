@@ -737,3 +737,18 @@ Ils font foi ; source : `.ctdd/cadre/bande-agents-2026-12-05.md`, `.ctdd/cadre/r
 - Un module agents distinct. Le socle porte l'élément générique, la relation « bloque » et les adaptateurs de source (US-19, US-20) ; le module agents porte l'exécution ; le planning trie et pose les questions.
 - Ordre dans le module agents : l'adaptateur qui verse les tâches des agents dans la pile du planning, puis ressources, consommation, cycle C-TDD imposé.
 - Les besoins B1 à B11 et les 20 douleurs de la fiche sont des exigences. B11 est en V2.
+
+### Réponses aux questions ouvertes de la partie D (2026-12-05)
+
+- **QD-1 :** oui, une US « traiter mes gestes un par un » dans la partie B.
+- **QD-2 :** oui, gestes déposés par n'importe quel agent via la ligne de commande et le serveur d'outils du socle.
+- **QD-3 :** oui, rendre d'office ce qui est prouvé récupérable et grouper le reste en une question ; les règles de « récupérable » sont **paramétrables et extensibles** (nouvelles sortes de ressources ajoutées sans toucher au cœur).
+- **QD-4 :** oui, repli déclaré à l'avance par rôle, sinon attendre et reprendre. Va dans le sens de RG-10 : plusieurs fournisseurs, avec des clés fournies par l'utilisateur (BYOK) en plus.
+- **QD-5 :** à reformuler, en attente.
+
+### Priorités et parallélisme (2026-12-05)
+
+- Urgent pour le travail de Quentin, dans l'ordre : la priorisation de la journée et des gestes (planning), une pile de gestes fiable (bande refaite), l'état réel des sessions, le ménage des chantiers. Le téléphone vient après.
+- **Decision diff n'est pas retardé** : il sert déjà en local, sans téléphone. Les voies avancent en parallèle.
+- Le graphe des dépendances entre éléments est **plus riche que la seule relation « bloque »** : d'autres sortes d'arêtes sont attendues, à définir dans la spec formelle avec Quentin.
+- La spec formelle (machines à états, graphe des dépendances) est co-écrite avec Quentin et rendue en PDF avec UML avant tout code ; une passe de réglage des définitions d'agents précède l'implémentation autonome.
