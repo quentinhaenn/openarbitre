@@ -4,7 +4,7 @@
 - Source: `.ctdd/stories/ST-A1/01_story.md` (US-1 to US-13); frame rules `.ctdd/cadre/02_specs.md` SPEC-US-19 (RG-19.1 to 19.10), RG-6.1, 6.2, 20.7, 21.1, 21.10, 25.12; frame archi `.ctdd/cadre/03_archi.md` "Extension du 2026-12-05"; plan `.ctdd/cadre/04_plan.md` v4.1 § ST-A1.
 - Codebase read at `cf1cd60`: `crates/core/src/{module,catalog,error,store}.rs`, `crates/cli/src/wiring/arbitre.rs`, `crates/cli/tests/{conformance.rs,support/}`, `scripts/lib/graph.py`.
 - Date: 2026-12-05.
-- Status: DRAFT v2 (Q1, Q2 open; DA iteration 1 folded: F-1 to F-8).
+- Status: DRAFT v2 (Q1 open, Q2 closed; DA iteration 1 folded: F-1 to F-8).
 - Rule ids: `RG-STA1-n.m` (n = US). Frame rule in brackets.
 
 ## Domain glossary
@@ -25,6 +25,17 @@
 | pilot-only action | descriptor flag `pilot_only`; offered by the GUI surface only. |
 | interface user | author `UiUser`; produced only by the GUI surface. |
 | setting | field `<owner>.<name>` of `arbitre/settings`, value a canonical-JSON `Value`. |
+
+## Decided inputs from lane P (ST-05) and the human (2026-12-05)
+
+| # | Input | Decision | Rule |
+|---|---|---|---|
+| D-1 | Update title, type, due (A1-R1) | `ItemOp::Update { id, title?, type?, due? (set / clear) }` replaces `SetTitle`, `SetDue` and adds the type change; validated by `valid(e)` on the resulting item (dated without due refused); allowed under `may_edit` (RG-STA1-6.2). ST-05 asked "any module for `user` items": narrowed to `via` (the creating module) on purpose, the pilot may always. | 1.7 |
+| D-2 | Conformance 3/4 accept item writes (A1-R2) | Already decided (DA F-1). | 7.3 |
+| D-3 | Item ids stable across store copies (A1-R3) | A `Create` with no explicit id gets `encode([device, hlc of the call])`, the clock read taken once by `apply_items`; no hash (the `sha2` arrives in PR 2). Same call on two copies with the same clock gives the same id. Recommendation; the skeleton checks the clock is readable before the write. | 1.8 |
+| D-4 | Creation order (A1-R4) | `Item.created`: HLC stamp of the first write of the record (read from the projection); `items()` returns creation order, ties by id. | 1.9 |
+| D-5 | Closure refusal distinguishable (A1-R5) | Refusal id `actor_forbidden`, message names the creator; callers match the id. | 6.1, 6.2 |
+| D-6 | done → active (A1-R6; human decision) | Allowed under the closing rule plus `Pilot`; `deleted` is final (refusal `status_final`). Foundation pilot action `arbitre.item.reopen` added to PR 2 (T-9). | 6.1, 9.5 |
 
 ## Specifications per user story
 
@@ -59,6 +70,15 @@
 **RG-STA1-1.6: Ill-formed stored records are skipped, not fatal** `@Invariant` [DA F-5]
 - **Formal:** `read_items` / `read_edges` decode every record of `arbitre/item` / `arbitre/edge`; a record that cannot be decoded (missing or blank title, unknown type, status or recipient, non-JSON field, edge without `from` or `to`) is left out of the returned sets and listed in a `bad_records` list (record id, reason). Validity of the creator against the build is checked at write only: an item whose creator module left the build still decodes and still blocks (RG-STA1-3.3). `arbitre.item.list` and `show` print `bad_records`; no call fails because of one bad record.
 
+**RG-STA1-1.7: Update op** `@Invariant` [D-1]
+- **Formal:** `Update{id, title?, type?, due?}` applies the given fields to a working copy and validates `valid(copy)`; `may_edit` applies; same values: success, no write. Errors: `item_invalid`, `actor_forbidden`, `item_not_found`.
+
+**RG-STA1-1.8: Stable ids** `@Invariant` [D-3]
+- **Formal:** `Create` without explicit id: id = `encode([device, hlc])` of the creating call; two store copies running the same call at the same clock produce the same id (conformance checks 5 and 7).
+
+**RG-STA1-1.9: Creation order** `@Invariant` [D-4]
+- **Formal:** `Item.created` = stamp of the record's first write; `items()` is sorted by `(created, id)`.
+
 #### Case matrix — US-1
 
 | # | Case | Type | Input | State | Expected | Rule |
@@ -66,7 +86,7 @@
 | 1 | Gesture by agents | Nominal | Create gesture, creator Self, view `agents` | — | creator `agents`, active, recipient pilot | 1.1, 1.2 |
 | 2 | Empty title | Error | title `"  "` | — | `item_invalid`, nothing written | 1.1 |
 | 3 | Dated without due | Error | type dated_commitment | — | `item_invalid` | 1.1 |
-| 4 | Remove due of dated | Error | SetDue(None) | dated item | `item_invalid` | 1.1 |
+| 4 | Remove due of dated | Error | Update(due: clear) | dated item | `item_invalid` | 1.1 |
 | 5 | Creator unknown | Error | creator `ghost` (foundation path) | build without `ghost` | `creator_invalid` | 1.1 |
 | 6 | On behalf of user | Nominal | creator User, view `plan` | — | creator `user` | 1.2 |
 | 7 | List shows creator | Nominal | `item list --json` | 1 item | `creator` present | 1.3 |
@@ -190,7 +210,7 @@
 
 **RG-STA1-6.1: Who changes a stored status** `@Invariant` [CONFLIT-32, RG-20.7]
 - **Ref AC:** [US-6/AC-6.1] to [US-6/AC-6.3]
-- **Formal:** `may_set_status(e, actor) ⇔ actor = Module(creator(e)) ∨ (creator(e) = user ∧ actor = Module(_)) ∨ (creator(e) = source:s ∧ actor = Source(s)) ∨ actor = Pilot ∨ (creator(e) = arbitre ∧ actor = Foundation)`. Transitions allowed: `active → done`, `active → deleted`; reverse ones per Q2. Same status again: success, no write.
+- **Formal:** `may_set_status(e, actor) ⇔ actor = Module(creator(e)) ∨ (creator(e) = user ∧ actor = Module(_)) ∨ (creator(e) = source:s ∧ actor = Source(s)) ∨ actor = Pilot ∨ (creator(e) = arbitre ∧ actor = Foundation)`. Transitions allowed: `active → done`, `active → deleted`, `done → active` (reopen, D-6). `deleted` is final: any transition out of it → refusal `status_final` (nothing written). Same status again: success, no write.
 - **Errors:** other actor → refusal `actor_forbidden`, nothing written.
 
 | # | Case | Type | Expected |
@@ -201,7 +221,8 @@
 | 4 | Source closes its item | Nominal | done |
 | 5 | Other source | Error | `actor_forbidden` |
 | 6 | Pilot closes unknown item | Nominal | done |
-| 7 | done → active by creator | Edge | per Q2 |
+| 7 | done → active by creator, by its source, by the pilot | Nominal | active (D-6) |
+| 7b | deleted → active by anyone, pilot included | Error | `status_final`, nothing written (D-6) |
 | 8 | `plan` retitles agents' gesture | Error | `actor_forbidden` (6.2) |
 | 9 | Creator retitles own item | Nominal | title changed |
 | 10 | Other module retitles a user item | Error | `actor_forbidden` (6.2) |
@@ -210,7 +231,7 @@
 
 **RG-STA1-6.2: Who edits the other fields** `@Invariant` [DA F-3; story US-6 "no agent closes my decision"]
 - **Ref AC:** [US-6/AC-6.1]
-- **Formal:** for `SetTitle`, `SetDue`, `SetRecipient`, `SetParent` on item `e` (for `SetParent`, `e` is the child): `may_edit(e, actor) ⇔ actor = Module(creator(e)) ∨ (creator(e) = source:s ∧ actor = Source(s)) ∨ actor = Pilot ∨ (creator(e) = arbitre ∧ actor = Foundation)`. A module that creates on behalf of the user is recorded in field `via` (its module id, set at creation, never changed, absent for other creators); `Module(via(e))` may edit such an item, and `may_edit` has the extra disjunct `actor = Module(via(e))` [DA F-9]. No other module edits an item created by `user`: only the pilot does. Unlike `may_set_status`, which any module may use on a `user` item. `Choose` is `Pilot` only. Same-value edit: success, no write.
+- **Formal:** for `Update`, `SetRecipient`, `SetParent` on item `e` (for `SetParent`, `e` is the child): `may_edit(e, actor) ⇔ actor = Module(creator(e)) ∨ (creator(e) = source:s ∧ actor = Source(s)) ∨ actor = Pilot ∨ (creator(e) = arbitre ∧ actor = Foundation)`. A module that creates on behalf of the user is recorded in field `via` (its module id, set at creation, never changed, absent for other creators); `Module(via(e))` may edit such an item, and `may_edit` has the extra disjunct `actor = Module(via(e))` [DA F-9]. No other module edits an item created by `user`: only the pilot does. Unlike `may_set_status`, which any module may use on a `user` item. `Choose` is `Pilot` only. Same-value edit: success, no write.
 - **Errors:** other actor → refusal `actor_forbidden` (one id for status and field edits), nothing written.
 - **Decision recorded:** minor, recommendation kept: a module can change what it created and the pilot anything; nobody else rewrites what the pilot sees on the go screen.
 
@@ -357,7 +378,4 @@
 - (b) Move "choose an option" to the agents module (ST-44), next to "authorise" and "send back"; the foundation keeps only "declare done". Planning and memory then each write their own "choose".
 - *Recommendation: (a).* One place for every question in the pile, one pilot action, and ST-44 reads the choice from the item.
 
-**Q2 — Can a done item become active again, and a deleted item be recovered?** The rule that changes an item's status is frozen in this story, so deciding later means another amendment.
-- (a) Yes, by the same parties allowed to close it (creator module, any module for your own items, its source, you through the interface); traced, with the author.
-- (b) Only its source reopens it (a reopened review); a deleted item cannot come back, you recreate it.
-- *Recommendation: (a).* The specs already say a deleted or "withdrawn by the agent" item is recoverable (RG-20.2, RG-20.7), and a source must be able to reopen (CONFLIT-21).
+**Q2 — CLOSED by Quentin (2026-12-05, via the coordinator):** a done item can be reopened (`done → active`) by the parties allowed to close it and by the pilot; a deleted item stays deleted (final, no recovery). Recorded as decided input D-6 below.

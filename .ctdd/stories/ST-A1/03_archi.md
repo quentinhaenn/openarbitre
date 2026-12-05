@@ -66,11 +66,11 @@ enum Status { Stored(StoredStatus), Unknown }            // Unknown never stored
 enum Recipient { Pilot, Agent }
 enum Creator { Module(String), User, Foundation, Source(String) }   // stored "plan" | "user" | "arbitre" | "source:<id>"
 enum Actor { Module(&str), Source(&str), Pilot, Foundation }        // not stored
-struct Item { id, title, kind: ItemType, stored: StoredStatus, creator: Creator, origin_object: Option<String>,
+struct Item { id, created: stamp, via: Option<String>, title, kind: ItemType, stored: StoredStatus, creator: Creator, origin_object: Option<String>,
               recipient, parent: Option<String>, due: Option<String>, options: Vec<(key,label)>, chosen: Option<String> }  // options/chosen: Q1 (a)
 struct Edge { id, name, from, to, retired: bool, retired_by: Option<Actor as stored text> }
 enum ItemOp { Create{id?, kind, title, recipient, origin_object?, parent?, due?, on_behalf_of_user: bool, options}
-            | SetStatus{id, to} | SetTitle | SetDue | SetRecipient | SetParent{id, parent?}
+            | SetStatus{id, to} | Update{id, title?, type?, due?} | SetRecipient | SetParent{id, parent?}
             | AddEdge{from, to} | RetireEdge{id} | RestoreEdge{id} | Choose{id, option} }
 struct SourceFreshness { last_ok: Option<u64>, last_attempt_failed: bool, max_age: u64, removed: bool }
 

@@ -4,7 +4,7 @@ v3 folds DA iteration 2 (F-9: field `via`; F-10 to F-12: options/chosen in PR 1 
 
 ## Traceability
 - Inputs: `01_story.md`, `02_specs.md` (RG-STA1-*, INV-STA1-*, PROP-STA1-*), `03_archi.md`; frame `.ctdd/cadre/04_plan.md` v4.1 § ST-A1 (three PRs, merge order, completion criteria), § Collisions.
-- Defaults pending Quentin: **Q1 (a)** (options on the item), **Q2 (a)** (reopen and recover by the closing parties). If Q1 is (b), T-9's `item choose` and the `options`/`chosen` fields are dropped; if Q2 is (b), T-2's transition table loses `done → active` and `deleted → active` except for `Source`. Both changes are local to one task.
+- Defaults pending Quentin: **Q1 (a)** (options on the item). **Q2 closed** (human, 2026-12-05): `done → active` allowed, `deleted` final (D-6). Lane P inputs D-1 to D-6 are in `02_specs.md` § Decided inputs. If Q1 is (b), T-9's `item choose` and the `options`/`chosen` fields are dropped; Q2 no longer varies.
 
 ## Technical context
 - **Codebase**: `arbitre-core` (no_std + alloc; `module.rs`, `catalog.rs`, `error.rs`), `arbitre` CLI (`main.rs` dispatch, `cli/mod.rs` clap derivation, `wiring/{arbitre,arbitre_test,fake}.rs`), shared test tooling `crates/cli/tests/support/`, CI `scripts/`.
@@ -41,7 +41,7 @@ v3 folds DA iteration 2 (F-9: field `via`; F-10 to F-12: options/chosen in PR 1 
 | R-2 | Mutation < 85 % on `item`/`graph` | Medium | gate red | matrix cases as literal tests; proptest on graph; boundary tests on `max_age` |
 | R-3 | ST-22 touches `scripts/lib/graph.py` | High | rebase on CI-1 | CI-1 adds a function, no edit to existing ones |
 | R-4 | Lanes P and A start on PR 1 before it merges | Medium | contract drift | PR 1 is reviewed first; skeleton (phase 6) publishes signatures early |
-| R-5 | Q1/Q2 answered differently | Low | rework in T-2/T-9 | local to one task each |
+| R-5 | Q1 answered differently | Low | rework in T-2/T-9 | local to one task each |
 | R-6 | `cargo mutants` contention with other lanes | High | slow gate | `--jobs 1` |
 
 ## Tasks
@@ -61,7 +61,7 @@ v3 folds DA iteration 2 (F-9: field `via`; F-10 to F-12: options/chosen in PR 1 
 - **Zone**: Core
 - **Refs**: RG-STA1-1.1, 1.2, 1.4, 1.6, 4.1, 6.1, 6.2; INV-STA1-1, 2, 4, 12; PROP-STA1-1
 - **Deps**: T-1
-- **Description**: `item.rs`: record ↔ `Item`/`Edge` decoding (one field per attribute, canonical JSON; undecodable record → `bad_records`, RG-STA1-1.6), `valid`, `is_work`, `status(item, freshness, now) -> ItemStatus` (never `Status`, F-2), `may_set_status` with the transition table (Q2 (a) default), `may_edit` (RG-STA1-6.2, with `via`: set when the view creates on behalf of the user). `Item.options/chosen` are decoded here (F-10). `via` is valid only with `creator = user`; a `via` outside the build edits nothing (F-13).
+- **Description**: `item.rs`: record ↔ `Item`/`Edge` decoding (one field per attribute, canonical JSON; undecodable record → `bad_records`, RG-STA1-1.6), `valid`, `is_work`, `status(item, freshness, now) -> ItemStatus` (never `Status`, F-2), `may_set_status` with the transition table (D-6: `done → active` yes, `deleted` final, `status_final`), `Update` op validation (RG-STA1-1.7), stable ids (1.8), `created` stamp (1.9), `may_edit` (RG-STA1-6.2, with `via`: set when the view creates on behalf of the user). `Item.options/chosen` are decoded here (F-10). `via` is valid only with `creator = user`; a `via` outside the build edits nothing (F-13).
 - **Deliverable**: `crates/core/src/item.rs`, `crates/core/tests/item.rs`.
 - **Done when**: US-1 (incl. rows 10, 11), US-4, US-6 (incl. rows 8 to 11) matrix rows green as literal tests; boundary `now − last_ok = max_age` and `max_age + 1`; wrong case tried (invert one actor rule).
 - **Effort**: M (50 min)
@@ -125,7 +125,7 @@ v3 folds DA iteration 2 (F-9: field `via`; F-10 to F-12: options/chosen in PR 1 
 - **Zone**: Core (via `plan_ops`) / Supporting (wiring)
 - **Refs**: RG-STA1-6.1 (Pilot), 9.5; AC-6.3, 9.5, 9.6
 - **Deps**: T-8
-- **Description**: `arbitre.item.done`, `arbitre.item.choose` (Q1 (a): `options`, `chosen`, op `Choose`, error `option_invalid`), `arbitre.settings.set` (P-3, `setting_invalid`); all pilot-only, actor `Pilot`. Tested through the core functions and `check_pilot`, since no surface offers them yet; one acceptance test checks the CLI refuses each with `pilot_only`.
+- **Description**: `arbitre.item.done`, `arbitre.item.reopen` (D-6), `arbitre.item.choose` (Q1 (a): `options`, `chosen`, op `Choose`, error `option_invalid`), `arbitre.settings.set` (P-3, `setting_invalid`); all pilot-only, actor `Pilot`. Tested through the core functions and `check_pilot`, since no surface offers them yet; one acceptance test checks the CLI refuses each with `pilot_only`.
 - **Done when**: US-9 rows 5, 6 and US-6 row 6 green.
 - **Effort**: M (35 min)
 
@@ -204,4 +204,4 @@ Std = [
 - Mutation ≥ 85 % on `item` and `graph`: T-6.
 
 ## Plan questions
-None beyond Q1, Q2 of `02_specs.md`.
+None beyond Q1 of `02_specs.md`.
