@@ -14,7 +14,10 @@ pub fn listed(catalog: &Catalog) -> Vec<&ActionDescriptor> {
 
 /// The action named by `tool` in `catalog`, pilot-only included (P-7, P-11).
 pub fn action_of<'a>(catalog: &'a Catalog, tool: &str) -> Option<&'a ActionDescriptor> {
-    catalog.actions().iter().find(|a| tool_name(&a.name) == tool)
+    catalog
+        .actions()
+        .iter()
+        .find(|a| tool_name(&a.name) == tool)
 }
 
 #[cfg(all(test, feature = "test-actions"))]
@@ -35,8 +38,10 @@ mod tests {
             assert_eq!(action_of(&c, &t).map(|x| &x.name), Some(&a.name));
             assert!(
                 (1..=64).contains(&t.len())
-                    && t.chars()
-                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-'),
+                    && t.chars().all(|c| c.is_ascii_lowercase()
+                        || c.is_ascii_digit()
+                        || c == '_'
+                        || c == '-'),
                 "{t}"
             );
         }

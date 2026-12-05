@@ -26,8 +26,9 @@ pub fn arguments(action: &ActionDescriptor, args: Option<&Json>) -> Result<Value
     };
     let given = match args {
         None => Value::Object(BTreeMap::new()),
-        Some(j) => decode(&j.to_string())
-            .ok_or_else(|| invalid("arguments: only objects, strings, integers, booleans, lists"))?,
+        Some(j) => decode(&j.to_string()).ok_or_else(|| {
+            invalid("arguments: only objects, strings, integers, booleans, lists")
+        })?,
     };
     let Value::Object(mut o) = given else {
         return Err(invalid("arguments must be an object"));
@@ -59,7 +60,7 @@ pub fn arguments(action: &ActionDescriptor, args: Option<&Json>) -> Result<Value
     Ok(input)
 }
 
-fn to_json(v: &Value) -> Json {
+pub fn to_json(v: &Value) -> Json {
     serde_json::from_str(&encode(v)).expect("canonical JSON is JSON")
 }
 
@@ -132,7 +133,10 @@ mod tests {
     }
 
     fn id(args: Json) -> String {
-        arguments(&echo(), Some(&args)).unwrap_err().id().to_string()
+        arguments(&echo(), Some(&args))
+            .unwrap_err()
+            .id()
+            .to_string()
     }
 
     #[test]

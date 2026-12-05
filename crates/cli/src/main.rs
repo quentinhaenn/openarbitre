@@ -193,6 +193,9 @@ fn main() {
     let args: Vec<OsString> = std::env::args_os().collect();
     let words: Vec<_> = args.iter().skip(1).map(|a| a.to_string_lossy()).collect();
     let words: Vec<&str> = words.iter().map(|w| w.as_ref()).collect();
+    if words.first() == Some(&"mcp") {
+        std::process::exit(mcp::run(&words[1..]).into());
+    }
     let scan = pre_scan(&words);
     let json = scan.json;
     let done = std::panic::catch_unwind(|| run(&args, scan)).unwrap_or_else(|_| {
