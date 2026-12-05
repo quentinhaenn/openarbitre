@@ -1,6 +1,7 @@
 mod call;
 mod cli;
 mod clock;
+mod mcp;
 mod modules;
 mod signals;
 mod store;

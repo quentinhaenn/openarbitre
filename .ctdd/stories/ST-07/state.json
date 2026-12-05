@@ -1,8 +1,8 @@
 {
-  "feature": "ST-07 — The assistant acts through MCP (arbitre mcp)",
+  "feature": "ST-07 \u2014 The assistant acts through MCP (arbitre mcp)",
   "started_at": "2026-12-05T00:00:00+00:00",
-  "source": ".ctdd/cadre/04_plan.md § ST-07 (v4.1, \"v3, modifiée\")",
-  "current_phase": "5_da_done_awaiting_phase_6",
+  "source": ".ctdd/cadre/04_plan.md \u00a7 ST-07 (v4.1, \"v3, modifi\u00e9e\")",
+  "current_phase": "6_skeleton_done",
   "phases": {
     "1_story": {
       "status": "done",
@@ -39,11 +39,19 @@
       "iterations": [
         {
           "iteration": 1,
-          "verdict": "PASSE AVEC RÉSERVES",
+          "verdict": "PASSE AVEC R\u00c9SERVES",
           "findings": {
             "blocking": [],
-            "major": ["F-1", "F-2", "F-3"],
-            "minor": ["F-4", "F-5", "F-6"]
+            "major": [
+              "F-1",
+              "F-2",
+              "F-3"
+            ],
+            "minor": [
+              "F-4",
+              "F-5",
+              "F-6"
+            ]
           },
           "changes_applied": true,
           "note": "no core change, no second iteration"
@@ -54,7 +62,8 @@
       ]
     },
     "6_skeleton": {
-      "status": "pending (stop: awaiting Quentin)"
+      "status": "done",
+      "note": "todo!() bodies in crates/cli/src/mcp/*"
     },
     "7_implementation": {
       "status": "pending"

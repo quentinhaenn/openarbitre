@@ -15,12 +15,12 @@ arbitre-sqlite = { version = "0.1.0", path = "../sqlite" }
 clap = { version = "4.6.7", features = ["string"] }
 # System time zone for the native clock (ST-04 plan P-12).
 jiff = { workspace = true, features = ["std", "tz-system"] }
+# JSON-RPC frames of `arbitre mcp` (ST-07, Q-ST07-2 b).
+serde_json = { workspace = true }
 
 [dev-dependencies]
 # `ready` (single-poll store futures) is behind `sim`.
 arbitre-core = { version = "0.1.0", path = "../core", features = ["sim"] }
-# Independent JSON parser for acceptance tests (ST-03 plan P-2).
-serde_json = { workspace = true }
 
 [features]
 # Test module `test` (crates/cli/src/wiring/test.rs); never shipped (ST-03 plan P-9).
@@ -73,4 +73,8 @@ required-features = ["test-actions"]
 
 [[test]]
 name = "plan"
+required-features = ["test-actions"]
+
+[[test]]
+name = "mcp"
 required-features = ["test-actions"]
