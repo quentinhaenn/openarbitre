@@ -240,17 +240,17 @@ pub fn copy_check(
     revision: &str,
     state: &Result<CopyState, Unreadable>,
     now: i64,
-) -> Result<(), CopyDenied> {
+) -> Result<(), Box<CopyDenied>> {
     match state {
-        Err(Unreadable(why)) => Err(CopyDenied {
+        Err(Unreadable(why)) => Err(Box::new(CopyDenied {
             refusal: Refusal::new(COPY_UNREADABLE, "copy", why.clone()),
             stale: None,
-        }),
+        })),
         Ok(s) => grant_copy(s, now).map_or(Ok(()), |stale| {
-            Err(CopyDenied {
+            Err(Box::new(CopyDenied {
                 refusal: stale.refusal(revision),
                 stale: Some(stale),
-            })
+            }))
         }),
     }
 }
