@@ -8,6 +8,7 @@ pub mod log;
 pub mod refresh;
 pub mod routes;
 pub mod watch;
+pub mod webauthn;
 
 use std::io::Write;
 use std::path::PathBuf;
