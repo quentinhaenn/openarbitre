@@ -34,26 +34,26 @@ impl Default for Weights {
 }
 
 impl Weights {
-    fn slot(&mut self, factor: &str) -> Option<&mut u32> {
+    /// Weight of `factor`; 0 for an unknown name.
+    pub fn get(&self, factor: &str) -> u32 {
         match factor {
-            "fits" => Some(&mut self.fits),
-            "priority" => Some(&mut self.priority),
-            "short" => Some(&mut self.short),
-            "unblocks" => Some(&mut self.unblocks),
-            "urgency" => Some(&mut self.urgency),
-            _ => None,
+            "fits" => self.fits,
+            "priority" => self.priority,
+            "short" => self.short,
+            "unblocks" => self.unblocks,
+            "urgency" => self.urgency,
+            _ => 0,
         }
     }
 
-    /// Weight of `factor`; 0 for an unknown name.
-    pub fn get(&self, factor: &str) -> u32 {
-        let mut w = *self;
-        w.slot(factor).map_or(0, |x| *x)
-    }
-
     pub fn set(&mut self, factor: &str, v: u32) {
-        if let Some(x) = self.slot(factor) {
-            *x = v;
+        match factor {
+            "fits" => self.fits = v,
+            "priority" => self.priority = v,
+            "short" => self.short = v,
+            "unblocks" => self.unblocks = v,
+            "urgency" => self.urgency = v,
+            _ => {}
         }
     }
 

@@ -1,8 +1,8 @@
 {
-  "feature": "ST-06 — The sorted stack, a score you can explain, one gesture at a time",
+  "feature": "ST-06 \u2014 The sorted stack, a score you can explain, one gesture at a time",
   "started_at": "2026-12-05T00:00:00+00:00",
-  "source": ".ctdd/cadre/04_plan.md § ST-06",
-  "current_phase": "5_da",
+  "source": ".ctdd/cadre/04_plan.md \u00a7 ST-06",
+  "current_phase": "8_review",
   "phases": {
     "1_story": {
       "status": "done",
@@ -16,7 +16,7 @@
         "Q1",
         "Q2"
       ],
-      "note": "Q1 (default weights) and Q2 (pinned question rule) pending; recommendations (a) used by the plan, isolated in one constant and one function"
+      "note": "Q1 (a) and Q2 (b) arbitrated 2026-12-05; specs and story updated (pinned question = first in stack order)"
     },
     "3_archi": {
       "status": "done",
@@ -37,7 +37,7 @@
       "iterations": [
         {
           "iteration": 1,
-          "verdict": "PASSE AVEC RÉSERVES",
+          "verdict": "PASSE AVEC R\u00c9SERVES",
           "findings": {
             "blocking": [],
             "major": [
@@ -63,8 +63,17 @@
       ]
     },
     "6_skeleton": {
-      "status": "pending",
-      "note": "STOP: waits for the human go on the plan"
+      "status": "done",
+      "note": "stack.rs, score.rs, current.rs signatures at T-1; tests written with the task that implements each rule (no red commit)"
+    },
+    "7_impl": {
+      "status": "done",
+      "tasks": "T-0 to T-10, one commit each",
+      "mutation": "suspended; catch-up targets: crates/plan/src/stack.rs, score.rs, current.rs"
+    },
+    "8_review": {
+      "status": "done",
+      "note": "ponytail-review applied (Weights get/set, now); open: reopen second transaction, no mutation run"
     }
   },
   "ddd_zone": "core",

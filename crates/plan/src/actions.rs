@@ -224,26 +224,20 @@ pub(crate) async fn now<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionE
     }
 
     let mut hints = Vec::new();
-    if let Some(id) = cur {
-        let item = pile.find(id);
-        if let (Some(i), Value::Object(mut o)) = (
-            item,
-            item.map_or(Value::Bool(false), |i| {
-                pile.doc(i, &today(ctx.clock), false)
-            }),
-        ) {
-            let why = if urgent.contains(id) {
+    if let Some(i) = cur.and_then(|id| pile.find(id)) {
+        if let Value::Object(mut o) = pile.doc(i, &today(ctx.clock), false) {
+            let why = if urgent.contains(&i.id) {
                 "marked urgent"
             } else {
                 "first playable item of your stack"
             };
             o.insert("why".into(), Value::Str(why.into()));
             out.insert("current".into(), Value::Object(o));
-            hints.push(format!(
-                "when done: arbitre plan done --id {}",
-                unique_prefix(&pile, &i.id)
-            ));
         }
+        hints.push(format!(
+            "when done: arbitre plan done --id {}",
+            unique_prefix(&pile, &i.id)
+        ));
     }
     if let Some(q) = pinned {
         let mut o = leaf(&pile, q);
