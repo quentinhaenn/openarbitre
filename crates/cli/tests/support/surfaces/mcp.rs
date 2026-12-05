@@ -63,8 +63,14 @@ impl Client {
 
     /// Writes one frame without waiting for the answer.
     pub fn send(&mut self, m: &Json) {
+        self.send_raw(&m.to_string());
+    }
+
+    pub fn send_raw(&mut self, line: &str) {
         let w = self.stdin.as_mut().expect("stdin open");
-        writeln!(w, "{m}").and_then(|()| w.flush()).expect("write frame");
+        writeln!(w, "{line}")
+            .and_then(|()| w.flush())
+            .expect("write frame");
     }
 
     /// Next stdout line, parsed: every line is one JSON-RPC message (R-6).
