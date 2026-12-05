@@ -3,7 +3,7 @@
 ## Traceability
 - Source: `01_story.md` (US-1 to US-6), `01b_ux.md` (UX-1 to UX-6); frame `.ctdd/cadre/02_specs.md` SPEC-US-21 (RG-21.1 to 21.7, 21.9, 21.10 unverified path), SPEC-US-22 (RG-22.1 to 22.7), SPEC-US-24 (RG-24.1 to 24.5), RG-25.2 deposit side, every "Arbitrages" section; frame archi `.ctdd/cadre/03_archi.md` (data layout `agents/gesture`, Repo port); plan `.ctdd/cadre/04_plan.md` v4.1 § ST-33 and F-8.
 - Codebase read at `cedf4dc`: `crates/core/src/{item,graph,module,ports,sim_ports,signal}.rs`, `crates/cli/src/{modules,signals}.rs`, `crates/cli/src/wiring/`.
-- Date: 2026-12-05. Status: DRAFT v1 (Q-ST33-1 to Q-ST33-3 open with defaults).
+- Date: 2026-12-05. Status: DRAFT v2 (DA iteration 1 folded, F-2 to F-5, F-7 to F-9; `history/02_specs_v1.md`). Q-ST33-1 to Q-ST33-3 and Q-ST33-5 open with defaults.
 - Rule ids: `RG-ST33-n.m` (n = US). Frame rule in brackets. Mutation: suspended this sprint, no rule depends on it.
 
 ## Domain glossary
@@ -64,13 +64,14 @@
 - **Réf AC :** [US-1/AC-1.5], [US-5/AC-5.3]
 - **État externe requis :** the signal record store of the device; clock.
 - **Simulateur nécessaire :** `SimStore` + `SimClock`; a recording `Repo`.
-- **Expression formelle :** `refused(deposit) ⇒ exit category Refusal ∧ ∃ record agents/refusal/<key>` with `at`, `depositor`, `title`, `error_id`, `reason` `∧` the CLI wiring deposits a signal `deposit refused: <depositor> / <title>: <reason>`. `<key>` = deposit key of the refused call plus `error_id`, so an identical retry refreshes one record. Nothing else is written: no item, no extension, no edge. A tool error (git unreachable) is not a refusal and writes no refusal record.
+- **Expression formelle :** `refused(deposit) ⇒ exit category Refusal ∧ ∃ record agents/refusal/<key>` with `at`, `depositor`, `title`, `error_id`, `reason` `∧` the CLI wiring deposits a signal `deposit refused: <depositor> / <title>: <reason>`. `<key>` = canonical encoding of the call's raw inputs (after control stripping), always computable even when the title or an object is malformed, plus `error_id`; an identical retry refreshes one record (DA F-8). Nothing else is written: no item, no extension, no edge. A tool error (git unreachable) is not a refusal and writes no refusal record.
 - **Cas d'erreur :** refusal record write fails (store full/busy) → the store error is returned instead (tool error), never a silent success.
 
-**RG-ST33-1.7 : Idempotent deposit** `@Invariant` [RG-21.5 by analogy, story edge]
+**RG-ST33-1.7 : Idempotent deposit** `@Invariant` [RG-21.5 by analogy, story edge; DA F-2, F-3, F-7, F-9]
 - **Réf AC :** [US-1 edge "twice"]
-- **Expression formelle :** item id = hex FNV-1a-64 of the deposit key (03_archi decision 1; the key is stored, a hit with another stored key → refusal `gesture_key_collision`); the key is a deterministic function of `(session or tool, chantier or copy, form, title, form content, scope, target, objects, rel_dir)`; not of the revision nor of time, so a redeposit from a moved head is the same gesture. `Create` on an existing id is refused by the foundation, so the module first reads the item: found and `active` → success `already deposited <id>`, **no write**; found and `done` or `deleted` → treated as a new key (suffix by revision: key adds `revision`). Two concurrent deposits of the same key: exactly one item (the loser sees the foundation's refusal and re-reads).
-- **Cas d'erreur :** same key, different revision, item still active → `already deposited` with a note `revision kept <old>`; the session must redeposit after the item is closed (ST-44 caducity) — never silently refreeze (RG-25.2).
+- **Expression formelle :** deposit key = canonical encoding of `(tool, chantier or copy, form, title (after stripping), form content, category, recipient, scope, target, objects, rel_dir)`: not the session (stored only, so a resumed session redeposits idempotently, as RG-ST33-2.2), not the revision, not `--unblocks`, not time. Item id = `g-` + 16 hex FNV-1a-64 of `key ∥ generation` (03_archi decision 1; the key is stored; a hit whose stored key differs → refusal `gesture_key_collision`). `generation` starts at 0. The module reads the items of this key by generation upward: the first generation absent is the one to create; **found active** at the highest generation → success `already deposited <id>`, no gesture write, but each `--unblocks` target not yet blocked gets its `AddEdge` in one apply (idempotent: `added N edges` in the output); **highest generation closed (`done` or `deleted`)** → a new item at generation + 1. Any other difference (another form content, category...) is another key, hence another gesture.
+- **Concurrency :** two simultaneous identical deposits end with exactly one item and one extension; **both** processes exit 0 (`deposited` or `already deposited`): when `Create` is refused as taken (`item_invalid`) the module re-reads and, finding the same key active, reports `already deposited`. Stamps and `deposited_at` of the winner are not asserted.
+- **Cas d'erreur :** ids of two keys equal while the stored keys differ → `gesture_key_collision`.
 
 **RG-ST33-1.8 : Listing before the stack exists** `@Invariant`
 - **Réf AC :** [US-1/AC-1.6], [UX-5]
@@ -85,7 +86,11 @@
 | 3 | No Claude Code | Nominal | tool "other-agent" | no `claude` on PATH | accepted | 1.2 |
 | 4 | Title "PR #33" | Erreur | — | — | refused `gesture_title_unclear`, refusal record, no item | 1.3, 1.6 |
 | 5 | Same deposit twice | Edge | same key | first active | one item, second prints `already deposited`, no write | 1.7 |
-| 6 | Redeposit after close | Edge | same key | item done | new item (key adds revision) | 1.7 |
+| 6 | Redeposit after close, three times | Edge | same key, head unchanged | each previous item done | generations 1, 2, 3, each a new item | 1.7 |
+| 6b | Replay with a new `--unblocks` | Edge | same key + extra target | item active | no new item, edge added, `added 1 edge` | 1.7 |
+| 6c | Two identical processes | Edge | same key at once | empty | one item, both exit 0 | 1.7 |
+| 6d | Resumed session, new `ARBITRE_SESSION` | Edge | same key | item active | `already deposited` | 1.7 |
+| 6e | Invisible character | Erreur | U+202E in a command; in a title | — | command refused; title stripped | 3.4 |
 | 7 | `--unblocks` unknown id | Erreur | — | — | refused, nothing written | 1.1 |
 | 8 | Self-loop via `--unblocks` | Erreur | target = a gesture that blocks this one | — | `edge_loop`, nothing written | 1.1 |
 | 9 | Git unreachable | Erreur | — | Repo returns Unreachable | tool error, no refusal record | 1.6 |
@@ -127,7 +132,7 @@
 
 **RG-ST33-3.1 : Form "authorize"** `@Invariant` [RG-22.1, 22.5, CONFLIT-20]
 - **Réf AC :** [US-3/AC-3.1]
-- **Expression formelle :** `command` non-empty after trim of the ends only, one line, `|command| ≤ 200` characters, no control character (never rewritten); `scope ∈ {draft, preprod, merge, production}`, absent → `production`; unknown → refusal, never downgraded; `target` absent → `repo`. `scope ∈ {draft, preprod} ⇒ operation(command) ∈ engaging_operations`, with `operation(command)` = the first two whitespace-separated words of the command (e.g. `gh pr`); `target ∈ critical_targets ⇒ scope = production`; `critical` also when the command contains a critical target string as a whole word (AMB-38 pure check). `scope = merge ⇒ kind(main object) = code_review`. An explicit path to an executable outside the copy (first word contains `/` and is not under `copy` after normalization, or begins with `~`/`..`) → refusal; a PATH-resolved word is allowed.
+- **Expression formelle :** `command` non-empty after trim of the ends only, one line, `|command| ≤ 200` characters, no control or invisible character (never rewritten; `invisible` defined in RG-ST33-3.4); `scope ∈ {draft, preprod, merge, production}`, absent → `production`; unknown → refusal, never downgraded; `target` absent → `repo`. `scope ∈ {draft, preprod} ⇒ operation(command) ∈ engaging_operations`, with `operation(command)` = the first two whitespace-separated words of the command (e.g. `gh pr`); `target ∈ critical_targets ⇒ scope = production`; `critical` also when the command contains a critical target string as a whole word (AMB-38 pure check). `scope = merge ⇒ kind(main object) = code_review`. An explicit path to an executable outside the copy (first word contains `/` and is not under `copy` after normalization, or begins with `~`/`..`) → refusal; a PATH-resolved word is allowed.
 - **Cas d'erreur :** each condition → `gesture_form_invalid` (command), `gesture_scope_invalid` (scope).
 
 **RG-ST33-3.2 : Form "by hand"** `@Invariant` [RG-22.2, 22.6]
@@ -140,9 +145,9 @@
 - **Expression formelle :** `question` non-empty; options given as `letter=text`; `|options| ≥ 2`, letters single lowercase `a..z`, distinct, consecutive from `a` (order of input irrelevant, stored sorted); option text non-empty. Item `options` = the foundation's `(key, label)` list.
 - **Cas d'erreur :** `gesture_form_invalid`.
 
-**RG-ST33-3.4 : Nothing but what serves action** `@Invariant` [RG-22.4, 22.6]
+**RG-ST33-3.4 : Nothing but what serves action** `@Invariant` [RG-22.4, 22.6; DA F-5]
 - **Réf AC :** [US-3/AC-3.4]
-- **Expression formelle :** the stored shape has no free-text field beyond `title`, `command`, `steps`, `question`, `options`, `address`, `objects`. Every displayed text is passed through `strip_control` (characters of general category Cc, and ANSI escape sequences removed) except `command`. A control character in `title`, `steps` or `question` input is stripped at storage (not refused); in `command` it refuses.
+- **Expression formelle :** the stored shape has no free-text field beyond `title`, `command`, `steps`, `question`, `options`, `address`, `objects`. Every displayed text is passed through `strip_control`: characters `char::is_control`, ANSI escape sequences and the **invisible set** (U+00AD, U+200B to U+200F, U+2028 to U+202E, U+2060 to U+2064, U+2066 to U+2069, U+FEFF) removed, except `command`, in which any such character refuses (a line or paragraph separator also breaks the one-line rule). `ponytail:` a fixed list, not the Unicode `Cf` category (no dependency); extend by adding code points. A control character in `title`, `steps` or `question` input is stripped at storage (not refused); in `command` it refuses.
 
 **RG-ST33-3.5 : Typed objects** `@Invariant` [RG-22.7]
 - **Réf AC :** [US-3/AC-3.5]
@@ -215,7 +220,7 @@
 - **Réf AC :** [US-5/AC-5.1]
 - **État externe requis :** git state of `copy`.
 - **Simulateur nécessaire :** `SimRepo` (head, clean flag), a real temporary git repository for the adapter contract.
-- **Expression formelle :** form `authorize`: refused ⇐ `copy` absent (`Repo::head` → `NotFound`) ∨ `¬tracked_clean(copy)` ∨ (`--revision` given ∧ ≠ `head(copy)`). Forms `by_hand`, `decision` and `point` skip the copy checks (nothing executes) but still store `copy` when given (D-2 applies to `authorize` and to any gesture of a depositor that names a copy). `copy` must be an absolute path, no control character, else `gesture_copy_invalid`. Ignored and untracked files do not count. Repo errors `Unreachable`/`Failed` → tool error, not refusal.
+- **Expression formelle :** form `authorize`: refused ⇐ `copy` absent (`Repo::head` → `NotFound`) ∨ `¬tracked_clean(copy)` ∨ (`--revision` given ∧ ≠ `head(copy)`). Forms `by_hand` and `decision` require the same absolute, existing, readable git copy (so `revision` is frozen and the depositor is named, AC-6.2) but skip the dirty-files and declared-revision checks (nothing executes); an absent or non-git copy refuses them too. Form `point` carries no copy (DA F-4). `copy` must be an absolute path, no control character, else `gesture_copy_invalid`. Ignored and untracked files do not count. Repo errors `Unreachable`/`Failed` → tool error, not refusal.
 - **Cas d'erreur :** `gesture_copy_invalid` with reason `absent`, `tracked files modified`, `revision <declared> is not the head <head>`.
 
 **RG-ST33-5.2 : Revision frozen at deposit** `@Invariant` [RG-25.2]
@@ -239,6 +244,7 @@
 | 4 | Untracked file present | Nominal | — | untracked only | accepted | 5.1 |
 | 5 | Declared revision stale | Erreur | `--revision old` | head moved | refused, both ids named | 5.1 |
 | 6 | By-hand with dirty copy | Edge | by-hand | dirty | accepted (no execution) | 5.1 |
+| 6b | By-hand with absent copy | Erreur | by-hand | path absent | refused `copy: absent` | 5.1 |
 | 7 | Relative copy path | Erreur | `--copy ../x` | — | refused | 5.1 |
 | 8 | `--dir ../x` | Erreur | — | — | refused | 5.3 |
 | 9 | git not installed | Erreur | — | spawn fails | tool error, not refusal | 5.1 |
@@ -288,7 +294,8 @@
 | AMB-ST33-1 | RG-21.5 | Whether a report point is addressed to the pilot or an agent is unstated (AC-21.5 says "added to the stack"; US-24 says only pilot-only things reach the pilot). | Q-ST33-1. |
 | AMB-ST33-2 | RG-22.7 | "Mandatory for any approval": every `authorize` has category `approval`. | Read as the RG-22.7 case list: object required for scope merge or production only. |
 | AMB-ST33-3 | RG-21.10 | A caller value that matches a session launched later cannot be distinguished at deposit. | Verified status computed at read by ST-38a from the registry, not stored as true here; `verified` stays 0 in ST-33. |
-| AMB-ST33-4 | RG-ST33-1.7 | Redeposit after caducity is ST-44's case. | Same key and an active item → `already deposited` with the old revision named; ST-44 owns closing and redepositing. |
+| AMB-ST33-4 | RG-ST33-1.7 | Redeposit of a caduque (still active) gesture from a new head is ST-44's case. | Same key and an active item → `already deposited` with the old revision named, never silently refrozen (RG-25.2); ST-44 owns closing it, after which generation + 1 is created. |
+| AMB-ST33-5 | RG-21.9 | The cadre completion criterion says "refusal as a signal". | Q-ST33-5. |
 
 ## Invariants candidats (synthèse C-TDD)
 
@@ -326,3 +333,8 @@
 - (a) refused (nothing declared engaging yet), as written.
 - (b) accepted.
 - *Default: (a)*, the safe side; production and merge scopes work meanwhile.
+
+**Q-ST33-5 : Where do you see refused deposits?** The cadre said "as a signal". A signal is shown, then marked read, by the next command of anyone, so the agent's own retry would consume it before you see it, and a module cannot write one. Chosen instead: a durable list, `arbitre agents refusal list` (the stack of ST-06 can read it later).
+- (a) the durable list only.
+- (b) the list plus a signal deposited from the CLI (small change in `main.rs`).
+- *Default: (a).*
