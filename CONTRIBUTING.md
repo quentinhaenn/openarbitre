@@ -134,7 +134,7 @@ Gen  = ["crates/cli/src/**"]        # not mutated in CI, no threshold
 - Patterns are relative to the root, with `PurePosixPath.full_match` semantics (Python ≥ 3.13): `*` stays within a segment, `**` covers zero or more segments.
 - All declarations of all stories are read. A file's zone is the strictest that covers it (`Full > Std > Gen`); an uncovered file gets `Full`.
 - A file of `crates/core/` or `crates/plan/` in `Gen` ⇒ `red`.
-- `Gen` files are not mutated in CI: `50-st01-mutation.sh` excludes them (same resolution as the judge). Local run: `cargo mutants --all-features -f 'crates/sqlite/src/**'`.
+- `Gen` files are not mutated in CI: `50-st01-mutation.sh` excludes them (same resolution as the judge). Local run: `cargo mutants --all-features --copy-vcs=true -f 'crates/sqlite/src/**'`.
 
 ## Equivalent mutants: `.ctdd/stories/ST-xx/mutants_equivalents.toml`
 

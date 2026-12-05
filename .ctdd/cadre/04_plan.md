@@ -508,3 +508,7 @@ Aucune question bloquante. Q1 à Q3 de la v4 sont closes par les « Arbitrages d
 - **Q-1 (b), mode berserk** : les 5 voies avancent pour de vrai ; budget du soir relevé (150 min, 6,0 points) ; règle « une seule story forte » levée.
 - **Q-2** : réveils au repos vérifiés en CI ; CPU et mémoire mesurés en local sur le Mac (script local, pas en CI).
 - **Q-3** : l'exécuteur ST-37 reste dans J1.
+
+## Mutation (arbitrage de Quentin, 2026-12-05)
+
+Mutation suspendue pendant le sprint v4.1, en CI et en local, pour ne pas freiner les cinq voies. Les gardes des canaux d'exclusion (A-7) restent actives. **Rattrapage en fin de sprint** : une session dédiée mute tout le code fusionné pendant le sprint (zone `Full` d'abord : moteur, empreinte, fenêtre d'autorisation, exécuteur), tue les survivants non équivalents, puis réactive le contrôle en retirant la ligne `exit` de `50-st01-mutation.sh` (PR `ci-change`).
