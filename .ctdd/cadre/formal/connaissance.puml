@@ -1,12 +1,12 @@
 @startuml connaissance
-title Mémoire partagée — TBox / ABox (US-35, brouillon à co-écrire)
+title Mémoire partagée — TBox / ABox (US-35)
 hide empty members
 skinparam classAttributeIconSize 0
 
-package "TBox (vocabulaire, versionné)" {
+package "TBox (vocabulaire, versionné, une seule, commune à tous les environnements) [Q-K6]" {
   class TBox {
     version : entier, strictement croissant [RG-35.8]
-    portée : par environnement ? [Q-K6]
+    (sans portée : définitions de types seulement)
     historique : (version, date, pilote, différence)*
   }
   class Classe {
@@ -28,7 +28,7 @@ package "TBox (vocabulaire, versionné)" {
   TBox *-- "*" Contrainte
 }
 
-package "ABox (faits affirmés)" {
+package "ABox (faits affirmés, cloisonnée par portée)" {
   class Element <<socle, RG-19.1>> {
     type : ... | connaissance
     statut_stocké : actif | supprimé (= retirée)
@@ -44,7 +44,7 @@ package "ABox (faits affirmés)" {
   }
   class IndividuACle <<fichier/composant, session>> {
     clé : (dépôt, chemin) | identité de session
-    classes : cumulées [RG-35.5, Q-K4]
+    classes : clé ∪ a_classe actives [RG-35.5]
   }
   class AreteTypee {
     nom : libre
@@ -56,7 +56,8 @@ package "ABox (faits affirmés)" {
     auteur : session | utilisateur | assistant
     vérifiée : bool [RG-21.10]
     outil_d'exécution ?
-    révision ? : lue par OpenArbitre si session lancée
+    révision ? : informative
+    empreintes : chemin → contenu, lues à l'écriture [RG-35.3]
     date
   }
   class Portee {
@@ -83,19 +84,22 @@ AreteTypee ..> Relation : nom ∈ TBox ? domaine / codomaine ?
 note bottom of TBox
   TBox de départ (v1, gelée en V1) :
   classes constat, décision, piège, convention,
-    fichier/composant, session (disjointes deux à deux) ;
-  relations concerne (connaissance → fichier/composant),
+    fichier/composant, session (aucune disjointes de départ) ;
+  relations a_classe (individu à clé → classe), concerne (connaissance → fichier/composant),
     contredit, confirme, dérivé_de (connaissance → connaissance),
     provenance (attestation → session, une_seule_valeur) ;
   arêtes du socle décrites : bloque, partie_de (une_seule_valeur).
-  Change seulement par une promotion acceptée [RG-35.10].
+  Change par promotion acceptée [RG-35.10] ou par le pilote :
+  modifier / retirer une entrée non gelée [RG-35.8, Q-M3] ;
+  jamais de réécriture de l'ABox (tout est dérivé).
 end note
 
 note bottom of AreteTypee
   Contradictions (fonction pure, RG-35.11) :
   (a) contredit(x, y) ;
-  (b) une_seule_valeur(r) ∧ r(s, v1) ∧ r(s, v2), v1 ≠ v2 ;
-  (c) disjointes(C1, C2) ∧ C1, C2 ∈ classes(individu à clé) ;
+  (b) une_seule_valeur(r) ∧ r(s, v1) ∧ r(s, v2), valeur(v1) ≠ valeur(v2)
+      (même valeur = accord, jamais contradiction) ;
+  (c) disjointes(C1, C2) ∧ a_classe(i, C1) ∧ a_classe(i, C2) ;
   moins les paires déclarées compatibles.
   Aucune arête typée n'a d'effet sur la jouabilité ;
   bloque et partie_de ne touchent pas une connaissance.

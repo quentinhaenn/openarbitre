@@ -69,17 +69,17 @@ Une arête retirée par un auteur non source n'est jamais rétablie par la réaf
 
 Score `Σ w_i·f_i` sur la priorité, l'urgence, ce que l'élément débloque, le temps disponible et le temps nécessaire ; poids réglables, détail affiché (RG-9.6). Le score ne change le rang qu'à l'insertion d'un nouvel élément et sur « appliquer » (RG-9.7) : le geste courant ne saute jamais sous l'effet d'une variation du temps disponible, et il est collant (une insertion se place au plus juste après lui, sauf urgence annoncée). Capacité inconnue : `f_tient` = 0, affiché.
 
-# Mémoire partagée (US-35, brouillon à co-écrire)
+# Mémoire partagée (US-35)
 
 ![TBox et ABox](connaissance.png)
 
-Pas de base de graphe : une **connaissance** est un élément du socle de type `connaissance`, hors de toute pile ; ses relations sont des **arêtes typées** à nom libre, sans effet sur la jouabilité (RG-35.1, CONFLIT-28, CONFLIT-29). Portée `(projet, environnement)` fixée à la création, aucune arête entre portées (RG-35.2). Chaque affirmation et chaque confirmation est une **attestation** immuable (auteur, vérifiée, outil, révision lue par OpenArbitre pour une session lancée, date) (RG-35.3). La **TBox de départ** est gelée en V1 ; elle ne grandit que par promotion acceptée, chaque fois en version `n+1` (RG-35.8). **Non typée**, **contredite**, **à revérifier**, **confirmée** sont dérivées, jamais stockées (RG-35.9, RG-35.12 à RG-35.14). Contradictions = trois motifs simples, sans raisonneur (RG-35.11).
+Pas de base de graphe : une **connaissance** est un élément du socle de type `connaissance`, hors de toute pile ; ses relations sont des **arêtes typées** à nom libre, sans effet sur la jouabilité (RG-35.1, CONFLIT-28, CONFLIT-29). Portée `(projet, environnement)` fixée à la création, aucune arête entre portées : elle cloisonne l'**ABox** (RG-35.2). Chaque affirmation et chaque confirmation est une **attestation** immuable (auteur, vérifiée, outil, révision informative, **empreintes du contenu** des chemins concernés lues à l'écriture, non commité compris, date) (RG-35.3) ; la fraîcheur compare ces empreintes à celles du lecteur, sans dépendre d'aucun commit (RG-35.13). **Une seule TBox**, commune à tous les environnements, faite de définitions de types seulement [Q-K6] ; la **TBox de départ**, sans `disjointes`, est gelée ; la TBox change par promotion acceptée ou quand le pilote modifie ou retire une entrée non gelée, chaque fois en version `n+1`, sans réécrire l'ABox (RG-35.8). Les étiquettes d'un fichier sont des arêtes `a_classe` attestées (`classer`, RG-35.5) ; les sessions lisent le vocabulaire et les noms refusés (`vocabulaire`, RG-35.7). **Non typée**, **contredite**, **à revérifier**, **confirmée** sont dérivées, jamais stockées (RG-35.9, RG-35.12 à RG-35.14). Contradictions = trois motifs simples, sans raisonneur (RG-35.11).
 
 ![Cycle d'une connaissance](connaissance-cycle.png)
 
 ![Proposition de promotion](promotion-cycle.png)
 
-Une seule question par contradiction ou par nom candidat (RG-13.7) ; celles qu'une même version de TBox fait naître sont groupées sous un parent. Une contradiction qui disparaît sans le pilote donne « levée par <auteur> », jamais « tranchée » (CONFLIT-31). Une session lancée reçoit la mémoire de son projet au lancement, bornée à sa portée (RG-26.7). Après la V1 : doublons et fusion, recherche sémantique (RG-35.16).
+Une seule question par contradiction ou par nom candidat, toutes portées confondues (RG-13.7) ; `N_promo` se compte dans une portée ; la question ne stocke que la définition du type, ses exemples sont calculés à l'affichage [Q-M1] ; celles qu'une même version de TBox fait naître sont groupées sous un parent, sans autre regroupement [Q-M2]. Deux arêtes de même valeur sont un accord, pas une contradiction (RG-35.11). Une contradiction qui disparaît sans le pilote donne « levée par <auteur> », jamais « tranchée » (CONFLIT-31). Une session qui retire ou corrige une connaissance de l'utilisateur alerte le pilote [Q-M4]. Une session lancée reçoit la mémoire de son projet et le vocabulaire au lancement, bornée à sa portée (RG-26.7). Après la V1 : doublons et fusion, recherche sémantique (RG-35.16).
 
 ## Questions pour Quentin
 
@@ -115,6 +115,7 @@ Une seule question par contradiction ou par nom candidat (RG-13.7) ; celles qu'u
 - (b) Une par environnement (employeur, personnel).
 - (c) Une par projet.
 - *Recommandation : (b).* (a) fait passer des noms de classes de l'employeur dans le personnel, ce que B11 veut empêcher ; (c) refait les mêmes promotions dans chaque projet. Coût : la TBox porte la clé d'environnement, déjà présente sur chaque connaissance.
+- **Arbitré : (a)**, TBox commune ; ABox cloisonnée ; une promotion ne porte que la définition du type (RG-35.8, RG-35.10).
 
 # Arbitrages de Quentin
 
@@ -123,5 +124,7 @@ Sur la spec formelle (2026-12-05) : statut `inconnu` au socle ; `bloque`, `parti
 Sur la revue avocat du diable (2026-12-05) : OpenArbitre lance les sessions ; fenêtre de présence sur le modèle de `sudo` ; PWA locale avant le téléphone ; score appliqué à l'insertion et sur « appliquer » ; échec consommant sur cible critique seulement ; périmètre V1 ci-dessus.
 
 Sur l'itération 2 (2026-12-05) : OpenArbitre exécute lui-même, sous bail exclusif ; une copie de travail par session ; modèle de menace (erreurs et traçabilité, agent malveillant du même compte = risque accepté) ; bac à sable au choix par session ; issue inconnue relançable sur cible non critique, tranchée par le pilote sur cible critique ; déposants non vérifiés acceptés ; phases stockées dans OpenArbitre, pilote seul ; `remplace` après V1.
+
+Sur la mémoire partagée (2026-12-05) : Q-K1 à Q-K5 selon les recommandations ; Q-K6 (a), TBox commune ; revue : exemples calculés à l'affichage, aucun garde-débit, entrée non gelée modifiable ou retirable, alerte au pilote, fraîcheur par empreinte de contenu.
 
 Sur l'itération 3 (2026-12-05) : exécution dans la copie de travail de la session, après contrôle de tête et de fichiers suivis (Q6 b) ; go caduc → la session redépose, le pilote redonne un go ; ménage V1 = copies, sessions, projets Docker Compose ; « interrompre une exécution » réservé au pilote ; les cinq facteurs du score restent.

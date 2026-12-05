@@ -730,3 +730,22 @@ Le noyau tient : connaissance = élément hors pile, tout dérivé (non typée, 
 - **Q-M3 :** oui, une entrée non gelée de la TBox se modifie ou se retire en version n+1 ; les types de départ restent gelés.
 - **Q-M4 :** oui, une session peut corriger ou retirer une connaissance écrite par le pilote, avec une alerte au pilote.
 - **K-2 (fraîcheur) :** l'empreinte du contenu de chaque fichier concerné est retenue à l'écriture : la fraîcheur ne doit pas dépendre de la survie d'un commit (dépôts tiers en squash, branches supprimées). Quentin préfère les merge commits pour ses propres dépôts.
+
+## Résolution — mémoire partagée
+
+Spécificateur, 2026-12-05. Règles dans `02_specs.md`, AC dans `01_story.md`, `formal/connaissance*.puml` et `spec-formelle.md` reportés, `build.sh` passe.
+
+- **K-1** (Q-K6, Q-M1) → glossaire « TBox », RG-35.2 (la portée cloisonne l'ABox seule), RG-35.8 (une TBox, sans clé, définitions seulement), RG-35.10 (`N_promo` compté **dans une portée**, une question par nom toutes portées confondues, question = définition seule, exemples calculés à l'affichage dans l'environnement courant), AMB-41 tranchée, AMB-42, INV-174, PROP-59, AC-35.6, `connaissance.puml`, `promotion-cycle`, `spec-formelle.md` (Q-K6 arbitrée) ; matrice lignes 28, 29.
+- **K-2** → RG-35.3 (empreintes de contenu par chemin, lues à l'écriture, non commité compris ; révision informative), RG-35.13 (comparaison d'empreintes, dans le dépôt du chemin), RG-35.14, glossaires « Attestation », « Fraîcheur », dépendances, INV-169, PROP-61, AC-35.8, `connaissance.puml`, `connaissance-cycle.puml` ; matrice lignes 15, 17 (« à jour » après squash), 26.
+- **K-3** → RG-35.8 (aucune `disjointes` de départ ; relation `a_classe`), RG-35.5 et RG-35.7 (`classer` écrit une arête `a_classe` attestée, retirable), RG-35.9, RG-35.11 c (paire = deux arêtes `a_classe`, classe de clé exclue), RG-35.12 (« garder x » retire une arête), INV-171, INV-173 ; matrice lignes 23, 24.
+- **K-4** → RG-35.11 b (`valeur` = clé ou énoncé normalisé ; même valeur = accord, jamais contradiction), RG-35.10, INV-176 ; matrice lignes 10 (récrite avec des connaissances), 25.
+- **K-5** → écartée par Q-M2 : aucun regroupement nouveau ni seuil sur chantiers ; seul reste le parent par version de TBox (RG-35.12, edge du cahier).
+- **K-6** (Q-M3) → RG-35.8 (modifier ou retirer une entrée non gelée, version `n+1`, nom retiré → refusé ; ABox non réécrite : non typée et contradictions recalculées, questions « levées par le pilote »), RG-35.12, RG-25.12 (`actions_pilote`), RG-35.7, INV-174, AC-35.6, `connaissance-cycle.puml`, `promotion-cycle` ; matrice lignes 30, 31.
+- **K-7** → RG-35.7 (`vocabulaire` : TBox courante et noms refusés, CLI et MCP), RG-26.7, INV-173, AC-35.4 ; matrice ligne 33.
+- **K-8** → RG-35.13 (chemin absent ⇒ à revérifier), RG-35.14 (confirmer refusé « chemin absent », renvoi à corriger) ; matrice ligne 27.
+- **K-9** → RG-35.13 (empreinte lue dans le dépôt du chemin), AMB-40.
+- **K-10** (Q-M4) → RG-35.14, RG-35.15 (alerte au pilote), PROP-62, AC-35.9, `connaissance-cycle.puml` ; matrice ligne 32.
+- **K-11** → RG-35.3 (auteur distinct ; non vérifié = `(outil, identifiant déclaré)`), RG-35.10 (`N_promo` : vérifiés et utilisateur seulement).
+- **K-12** → RG-35.1 (forme commune : intitulé, origine, destinataire), RG-35.5 (individu créé implicitement : énoncé = clé, attestation de l'écriture ; individu `session` suit RG-27). `créateur = socle` (question de promotion) non ajouté à RG-19.1 : laissé au plan.
+- **K-13** → RG-35.1 (exclusion par défaut de toute règle ou vue qui compte les éléments actifs).
+- **K-14** → écartée (Q-M2 : pas d'amortisseur ; la trace suffit).
