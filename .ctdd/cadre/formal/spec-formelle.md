@@ -1,76 +1,75 @@
 ---
-title: "OpenArbitre — spec formelle du module agents (BROUILLON)"
+title: "OpenArbitre — spec formelle du module agents (itération 2)"
 date: 2026-12-05
 lang: fr
 header-includes:
   - \usepackage{newunicodechar}
   - \newunicodechar{→}{\ensuremath{\rightarrow}}
+  - \newunicodechar{↔}{\ensuremath{\leftrightarrow}}
+  - \newunicodechar{⇒}{\ensuremath{\Rightarrow}}
 ---
 
-**Statut : brouillon à discuter avec Quentin. Rien n'est décidé ici.** Les règles citées (`RG-x.y`, `INV-n`, `PROP-n`, `AMB`, `CONFLIT`, `MANQUE`) sont dans `.ctdd/cadre/02_specs.md`. Les diagrammes sources sont dans ce dossier (`*.puml`) ; `build.sh` les rend en PNG et produit ce PDF.
+**Statut : itération 2, arbitrages de Quentin intégrés** (spec formelle, puis revue avocat du diable `05b_da_specs_v4.md`). Les règles citées (`RG-x.y`, `INV-n`, `PROP-n`, `AMB`, `CONFLIT`) sont dans `.ctdd/cadre/02_specs.md`. Les diagrammes sources sont dans ce dossier (`*.puml`) ; `build.sh` les rend en PNG et produit ce PDF.
+
+**Périmètre V1 du module agents :** US-19 à US-28, US-30, US-32, US-34. Juste après : US-31. Ébauche : US-29. Hors V1 : US-33.
+
+# Modèle de sécurité
+
+![Fenêtre de présence, go, bail, exécution](securite.png)
+
+- **OpenArbitre lance les sessions** par un lanceur par outil d'exécution (Claude Code d'abord). Une règle qui exige une capacité absente de l'outil est **surveillée**, et affichée comme telle (RG-26.5).
+- **Une machine exécutante par chantier** : l'ordinateur où ses sessions sont lancées. Elle seule vérifie les actions du pilote, prend les baux et exécute (RG-26.6).
+- **Fenêtre de présence, sur le modèle de `sudo`** : une preuve biométrique, sur un défi de la machine exécutante, ouvre une fenêtre (15 min ou jusqu'au verrouillage, réglable). Dans la fenêtre, une action du pilote se donne d'un clic, signée par une clé que l'interface oublie au verrouillage. Un go sur une **cible critique** redemande la preuve à chaque fois (RG-25.11).
+- **Ce que vérifie la machine exécutante** : signature par une fenêtre ouverte, nonce neuf, empreinte recalculée égale à l'empreinte signée, objet principal relu inchangé, geste jouable, production ⇒ 30 s depuis la dernière modification, mesurés sur sa propre horloge. Toute autre écriture qui prétend être une action du pilote est ignorée et signalée (RG-25.13).
+- **Empreinte de tout ce qui sera exécuté** : commande, portée, cible, dépôt, révision, répertoire, version de l'objet ; copie de travail propre, donc contenu des scripts fixé par la révision (RG-25.2).
+- **Actions du pilote, liste fermée**, offertes par l'interface seule (PWA locale, puis téléphone), jamais par la CLI ni le MCP (RG-25.12, amendement du socle CONFLIT-27).
+- **Bail exclusif** : une seule prise par geste ; bail expiré ⇒ issue inconnue ; un échec ou une issue inconnue consomme l'autorisation sur une cible critique seulement (RG-25.4).
+- **Hors de la construction, et dit** : véracité de la cible et de la catégorie déclarées (AMB-30, AMB-38) ; sessions non lancées par OpenArbitre ; outils sans capacité de restriction (RG-25.14 surveillée).
 
 # Geste
 
 ![Cycle de vie d'un geste](geste.png)
 
-Le statut du socle reste `actif / fait / supprimé` (RG-19.1). Les sous-états de `Actif` sont propres au module agents ; **Bloqué / Jouable sont dérivés du graphe**, jamais stockés. La fraîcheur de la lecture est une région orthogonale : un geste peut être jouable et non à jour.
+Statut stocké du socle : `actif / fait / supprimé` ; `inconnu` est dérivé (source non lue à temps) et bloque toujours (RG-19.3, RG-19.10). Les sous-états de `Actif` sont propres au module agents ; **Bloqué / Jouable sont dérivés du graphe**. Un geste renvoyé reste actif, destinataire agent. Une session ne clôt ni ne tranche jamais un geste adressé au pilote ; elle peut le retirer (RG-20.7).
 
-Invariants tenus : forme et catégorie à l'entrée (INV-101 à INV-106, INV-111, INV-112) ; non jouable → ni autorisé ni fait (INV-122) ; autorisation par empreinte, caduque si la commande change (INV-117) ; production : confirmation complète et 30 s (INV-118) ; lecture périmée refusée (INV-123) ; une autorisation, plusieurs exécutants, consommée par la réussite (INV-119) ; « fait » du pilote = fait (INV-109) ; rapprochement avant affichage (PROP-30) ; geste rouvert (PROP-32, CONFLIT-21).
+Invariants tenus : forme, catégorie et objets à l'entrée (INV-101 à INV-106, INV-111, INV-112, INV-158) ; non jouable → ni autorisé ni fait (INV-122) ; empreinte (INV-117) ; production (INV-118) ; vérification à la machine exécutante (INV-160, PROP-51, PROP-52) ; bail et consommation (PROP-50) ; « fait » du pilote = fait (INV-109) ; rapprochement par la source (PROP-30) ; geste rouvert (PROP-32).
 
 # Session d'agent
 
-![Cycle de vie d'une session](session.png)
+![Session d'agent](session.png)
 
-Invariants tenus : l'état vient du rapport de l'outil d'exécution, sans rapport → `Inconnu`, jamais `Active` (INV-124) ; attente de permission signalée en moins d'une minute (PROP-35) ; bascule vers un repli déclaré, sinon `Attente de limite` puis reprise (INV-142) ; session reprise rattachée par lien (INV-126) ; gestes d'une session introuvable conservés (PROP-29).
+L'état est **une fonction du dernier rapport**, pas une machine : toute valeur rapportée est acceptée, un rapport plus vieux que `A_session` donne `Inconnu`, jamais `Active` (INV-124). Les seules transitions propres à l'outil sont le lancement, la reprise et le rattachement. « Attend le pilote » est dérivé des gestes. Une session introuvable reste listée tant qu'un geste ou une ressource la référence (RG-26.4).
 
 # Chantier et cycle C-TDD
 
 ![Chantier et phases](chantier.png)
 
-Deux machines : celle du chantier (phases dans l'ordre, dormant, terminé, abandonné, ressources rendues) et celle, générique, de chaque phase (`Fermée → En cours → À valider → Validée`). Invariants tenus : une phase ne s'ouvre qu'après la précédente (INV-146) ; validation par un geste « décision » (INV-147) ; retour arrière qui referme les suivantes sans perdre l'historique (INV-148) ; chantier dormant → question, rien rendu (PROP-39). La garde du compilateur C-TDD sur la phase code (US-33) attend QD-5.
+La liste de phases est propre au chantier (cycle du dépôt par défaut) et amendable par le pilote seul (RG-32.1, RG-32.6). Le cycle est **tenu** à deux endroits : au lancement d'une session (rôle de la phase courante seulement) et à l'exécution d'un go de fusion (toutes les phases avant la dernière validées) (RG-32.2). Fin : dernière phase validée et revue principale fusionnée ; une fusion externe avant donne `Terminé (hors cycle)` avec alerte (RG-32.7). `exige_pilote` vaut vrai par défaut.
 
 # Ressource
 
 ![Cycle de vie d'une ressource](ressource.png)
 
-Invariants tenus : un seul écrivain (INV-134), autorité unique = la machine des sessions (CONFLIT-24) ; détenteur arrêté → signalé, libération par le pilote seul (PROP-40) ; « récupérable » évalué au moment du rendu, par les règles paramétrables de sa sorte (INV-128) ; rien de non sauvegardé, ni d'une sorte sans règle, n'est rendu d'office (INV-129) ; orpheline jamais rendue d'office (INV-130) ; partagée rendue après le dernier chantier (INV-132).
+Une ressource appartient à un chantier seulement par un marqueur posé à sa création, sinon elle est orpheline (RG-28.0). « Récupérable » est évalué au rendu par les règles paramétrables de sa sorte ; la règle par défaut d'une copie de travail lit la fusion dans la forge, squash compris (PROP-54). Rien de non sauvegardé, conversation non archivée comprise, n'est rendu sans le pilote (INV-129). L'écrivain unique (US-29) vient après la V1.
 
 # Graphe des dépendances
 
 ![Graphe des dépendances](graphe.png)
 
-Seule `bloque` est décidée (US-19). Les autres sortes sont des **propositions** :
-
-| Sorte | Orientée | Acyclique | Transitive | Effet sur jouable / tri |
+| Sorte | Forme | Acyclique | Effet sur jouable | Règle |
 |---|---|---|---|---|
-| `bloque` *(décidé)* | oui | visée (boucle signalée, RG-19.5) | oui pour « débloque » | cible non jouable tant que la source est active |
-| `partie_de` | enfant → parent | oui, arbre | oui (ancêtres) | à trancher (question 2) |
-| `remplace` | nouveau → ancien | oui | non | l'ancien sort de la pile |
-| `doublon_de` | non (symétrique) | — | classe d'équivalence | un seul affiché (RENVOI-10) |
-| `produit_par` | élément → élément / session | oui | non | aucun, traçabilité |
-| `lie_a` | non | — | non | aucun |
+| `bloque` | arête orientée | boucle refusée localement, signalée si fusion | cible non jouable tant que la source est active ou inconnue | RG-19.3 à RG-19.5 |
+| `partie_de` | champ `parent` (un seul) | boucle refusée localement, signalée si fusion | aucun ; parent jamais fait seul ; `bloque` ancêtre ↔ descendant refusée | RG-19.7 |
+| `remplace` | arête nouveau → ancien | oui | ancien supprimé (récupérable), arêtes `bloque` reportées | RG-19.8 |
 
-`touche_ressource` n'est pas une arête entre éléments : c'est la relation Session/Chantier → Ressource (US-29). Chaque arête porte une estampille HLC et se synchronise comme une donnée (dernière écriture gagne), d'où des boucles possibles après fusion (AMB-23).
+Une arête retirée par un auteur non source n'est jamais rétablie par la réaffirmation d'une source (RG-19.9). `doublon_de`, `produit_par`, `lie_a` : plus tard.
 
-# Questions pour Quentin
+# Ordre de la pile
 
-1. **Statut du socle et états du geste.** (a) Garder trois statuts au socle (`actif / fait / supprimé`) et un état d'exécution propre au module agents ; (b) étendre le statut du socle (`autorisé`, `en exécution`, `rendu à un agent`…). *Recommandation : (a).* Le socle reste commun aux trois modules, le planning n'a pas à connaître l'exécution, et `jouable` reste dérivé. Le destinataire (CONFLIT-22) est la seule addition au socle.
+Score `Σ w_i·f_i` sur la priorité, l'urgence, ce que l'élément débloque, le temps disponible et le temps nécessaire ; poids réglables, détail affiché (RG-9.6). Le score ne change le rang qu'à l'insertion d'un nouvel élément et sur « appliquer » (RG-9.7) : le geste courant ne saute jamais sous l'effet d'une variation du temps disponible.
 
-2. **Sortes d'arêtes en V1.** (a) `bloque` seule ; (b) `bloque` + `partie_de` + `remplace` ; (c) les six. Pour `partie_de` : un parent est-il fait seulement quand ses enfants le sont, et un parent bloqué bloque-t-il ses enfants ? *Recommandation : (b)*, avec `partie_de` sans propagation du blocage et un parent qui ne se ferme pas seul (une question quand le dernier enfant est fait). `remplace` sert tout de suite (geste rouvert, CONFLIT-21). `doublon_de` attend RENVOI-10.
+# Arbitrages de Quentin
 
-3. **Effet du graphe sur l'ordre (CONFLIT-19).** (a) Le rang de l'utilisateur fait foi, « débloque » est affiché seulement ; (b) tri automatique à la façon de la bande (jouables d'abord, puis ceux qui débloquent le plus) ; (c) (a), plus une question quand un élément mal classé débloque beaucoup. *Recommandation : (c).* La pile fait foi pour l'ordre (cadrage), et l'outil propose sans trancher (RG-G6).
+Sur la spec formelle (2026-12-05) : statut `inconnu` au socle ; `bloque`, `partie_de`, `remplace` en V1 ; ordre proposé par score, ordre final de l'utilisateur ; première réponse reçue par la machine exécutante ; phases propres au chantier et amendables ; actions du pilote par l'interface seule.
 
-4. **Réponses concurrentes depuis deux appareils (CONFLIT-23).** (a) Dernière écriture gagne, comme le reste ; (b) la plus ancienne estampille gagne ; (c) les réponses sont des événements ajoutés, et l'appareil qui exécute applique la première qu'il reçoit, l'autre est signalée. *Recommandation : (c).* Seule l'exécution compte, et elle a lieu sur une seule machine : c'est elle qui garantit « au plus une exécution ».
-
-5. **Phases du chantier (CONFLIT-25).** (a) La liste fixe d'US-32 ; (b) une liste paramétrable par chantier, par défaut le cycle de ce dépôt (story, specs, archi, plan, avocat du diable, squelette, code, revue) ; (c) une liste fixe, alignée sur le cycle du dépôt. *Recommandation : (b).* Le cycle a déjà changé dans ce dépôt, et une machine générique par phase le permet sans rien coûter.
-
-6. **Qui peut autoriser (CONFLIT-26).** Les agents déposent par la CLI et le MCP (QD-2), et toute action du catalogue y est exposée (INV-10). (a) Actions du pilote absentes du MCP, CLI seulement en interactif ; (b) actions du pilote dans l'interface seulement (PWA, ordinateur et téléphone) ; (c) toutes surfaces, avec une confirmation qu'un agent ne peut pas produire (code sur un autre appareil). *Recommandation : (b) en V1.* C'est le plus simple qui tienne par construction (RG-G11). Ouvrir la CLI plus tard via (c).
-
-## Arbitrages de Quentin sur la spec formelle (2026-12-05)
-
-1. **Statuts du socle :** actif, fait, supprimé, **et inconnu**, commun à tous les éléments (état non déterminable, par exemple une source injoignable). Les étapes d'exécution d'un geste restent dans le module agents.
-2. **Sortes d'arêtes en V1 :** `bloque`, `partie_de`, `remplace` (recommandation (b) acceptée, avec ses précisions sur `partie_de`). `doublon_de`, `produit_par`, `lie_a` plus tard.
-3. **Ordre de la pile :** l'outil **propose** un ordre par une combinaison **paramétrable** de la priorité, du temps disponible, de l'urgence, du temps nécessaire et des gestes débloqués (poids réglables, détail du score affiché, comme BL-1). **L'ordre final reste celui de l'utilisateur** : il réordonne directement la pile (glisser-déposer, ou un mécanisme pour « prendre » un élément et le placer). Remplace l'option (c) : la question quand un élément mal classé débloque beaucoup reste possible, comme suggestion.
-4. **Deux appareils répondent au même geste :** la machine qui exécute applique la première réponse reçue ; la seconde est refusée et signalée.
-5. **Phases d'un chantier :** liste propre à chaque chantier, par défaut le cycle C-TDD du dépôt, **amendable** en cours de route (tous les chantiers n'ont pas besoin du cycle complet).
-6. **Actions réservées au pilote** (autoriser, approuver, déclarer fait, trancher) : par l'interface seulement en V1, jamais par les canaux des agents (CLI, MCP). Résout CONFLIT-26.
+Sur la revue avocat du diable (2026-12-05) : OpenArbitre lance les sessions ; fenêtre de présence sur le modèle de `sudo` ; PWA locale avant le téléphone ; score appliqué à l'insertion et sur « appliquer » ; échec consommant sur cible critique seulement ; périmètre V1 ci-dessus.

@@ -1,57 +1,50 @@
 @startuml chantier
-title Chantier et son cycle C-TDD — BROUILLON (phases par défaut d'US-32, voir CONFLIT-25)
+title Chantier et son cycle C-TDD — itération 2 (liste de phases propre au chantier)
 hide empty description
 
-[*] --> EnCours : ouvrir chantier
+[*] --> EnCours : ouvrir chantier / phases(c) = cycle du dépôt\nou celui d'US-32 ; machine exécutante fixée [RG-32.1, RG-26.6]
 
-state "En cours" as EnCours {
-  state "Besoin" as P1
-  state "Spécifications" as P2
-  state "Avocat du diable" as P3
-  state "Plan" as P4
-  state "Code" as P5
-  state "Revue" as P6
+state "En cours" as EnCours
+EnCours : phase courante = première phase non validée ;\nlancer(c, rôle) refusé si rôle ∉ rôles(courante) [RG-32.2] ;\ngo de fusion refusé avant la dernière phase [RG-32.2] ;\namender(c) : action du pilote [RG-32.6]
 
-  [*] --> P1
-  P1 --> P2 : [Besoin validée] [RG-32.2]
-  P2 --> P3 : [Spécifications validée]
-  P3 --> P4 : [Avocat du diable validée]
-  P4 --> P5 : [Plan validée]
-  P5 --> P6 : [Code validée]\n(+ verdict du compilateur C-TDD :\nUS-33, en attente de QD-5)
-  P6 --> P2 : renvoyer aux spécifications\n/ phases suivantes fermées, historique gardé [RG-32.5]
-  P6 --> P4 : renvoyer au plan [RG-32.5]
-}
-
-state "Chaque phase" as Phase {
+state "Chaque phase p" as Phase {
   state "Fermée" as F
   state "En cours" as C
   state "À valider" as V
   state "Validée" as OK
   [*] --> F
-  F --> C : démarrer [phase précédente validée] [RG-32.2]
-  F --> F : démarrer [précédente non validée]\n/ refus + raison [RG-32.2, AMB-35]
-  C --> V : travail rendu\n/ geste « décision » au pilote [RG-32.3]
-  V --> OK : pilote valide (a)
-  V --> C : pilote renvoie (b)
-  OK --> C : rouvrir [RG-32.5]
+  F --> C : précédente validée [RG-32.2]
+  C --> V : travail rendu / geste « décision »\nau pilote si exige_pilote(p) (vrai par défaut) [RG-32.3]
+  V --> OK : (a) valider (pilote)
+  V --> OK : [¬exige_pilote(p)] travail rendu\npar une session d'un rôle de p
+  V --> C : (b) reprendre cette phase
+  OK --> C : rouvrir / suivantes → Fermée [RG-32.5]
   OK --> F : une phase antérieure est rouverte [RG-32.5]
+  C --> F : phase insérée avant elle [RG-32.6]
 }
 
-EnCours --> Dormant : inactivité > D_inactif\n/ signalé + question [RG-28.7]
+EnCours --> Dormant : inactivité > D_inactif / question [RG-28.7]
 Dormant --> EnCours : activité reprise
+Dormant --> Termine : revue principale fusionnée
 Dormant --> Abandonne : pilote répond « abandonné »
-EnCours --> Termine : fusion (Revue validée)
-EnCours --> Abandonne : abandon déclaré
+EnCours --> Termine : dernière phase validée\n∧ revue principale fusionnée (s'il y en a une) [RG-32.7]
+EnCours --> HorsCycle : revue fusionnée hors de l'outil\navant la dernière phase / alerte [RG-32.7]
+EnCours --> Abandonne : abandon déclaré (pilote)
+Abandonne --> EnCours : rouvert (pilote)
 state "Dormant" as Dormant
 state "Terminé" as Termine
+state "Terminé (hors cycle)" as HorsCycle
 state "Abandonné" as Abandonne
-Termine --> Rendu : rendre ressources [RG-28.2]
+Termine --> Rendu
+HorsCycle --> Rendu
 Abandonne --> Rendu : rendre ressources [RG-28.2]
 state "Ressources rendues" as Rendu
 Rendu : récupérables rendues d'office,\nle reste en une question [RG-28.2, RG-28.3]
 Rendu --> [*]
 note right of Phase
-  Mesures (durée, consommation) conservées
-  à chaque validation [RG-32.4]
+  Mesures conservées à chaque validation :
+  durée, consommation si rapportée [RG-32.4].
+  Phase validée retirée par amendement :
+  gardée dans l'historique [RG-32.6].
 end note
 @enduml

@@ -59,7 +59,7 @@ Un travailleur du savoir qui délègue une partie de son travail à des agents d
 **En tant qu'** utilisateur solo, **je veux** accéder à chaque module par une commande courte (`arbitre plan`, `arbitre diff`), **afin de** l'utiliser depuis mon terminal et de l'intégrer à mes automatisations.
 
 **Acceptance Criteria :**
-- [ ] AC-3.1 : Toute action disponible dans l'interface graphique est disponible en ligne de commande.
+- [ ] AC-3.1 : Toute action disponible dans l'interface graphique est disponible en ligne de commande, sauf les actions réservées au pilote (AC-25.10). *Amendé le 2026-12-05 (amendement du socle).*
 - [ ] AC-3.2 : Le module planning s'appelle par `arbitre plan`, le module decision diff par `arbitre diff`.
 - [ ] AC-3.3 : Une commande mal formée affiche ce qui est attendu et ne modifie aucune donnée.
 - [ ] AC-3.4 : Chaque commande peut produire une sortie lisible par un autre programme, en plus de la sortie lisible par un humain.
@@ -76,7 +76,7 @@ Un travailleur du savoir qui délègue une partie de son travail à des agents d
 **En tant qu'** utilisateur solo, **je veux** que mon assistant d'IA puisse lire et modifier mes données, et choisir librement le fournisseur de cet assistant (dont un modèle qui tourne sur ma machine), **afin de** ne dépendre d'aucun fournisseur et d'en changer sans perdre mes données ni mes habitudes.
 
 **Acceptance Criteria :**
-- [ ] AC-4.1 : Un assistant d'IA compatible avec le protocole ouvert d'outils pour assistants peut effectuer chaque action disponible en ligne de commande.
+- [ ] AC-4.1 : Un assistant d'IA compatible avec le protocole ouvert d'outils pour assistants peut effectuer chaque action disponible en ligne de commande ; les actions réservées au pilote n'y sont jamais offertes (AC-25.10).
 - [ ] AC-4.2 : Lorsque l'outil sollicite lui-même un modèle d'IA, l'utilisateur choisit le fournisseur parmi au moins : Claude, GPT, Mistral et un modèle local.
 - [ ] AC-4.3 : Changer de fournisseur ne demande que de modifier un réglage ; aucune donnée n'est perdue et aucune fonction ne disparaît.
 - [ ] AC-4.4 : Toutes les fonctions dont la description n'exige pas un modèle d'IA restent utilisables sans aucun fournisseur configuré.
@@ -106,7 +106,7 @@ Un travailleur du savoir qui délègue une partie de son travail à des agents d
 - Données d'un module importées alors que ce module est désactivé : elles sont conservées et deviennent visibles à l'activation.
 
 ### US-19 : Un élément commun à tous les modules, et ce qui le bloque
-*Ajoutée le 2026-12-05 : l'élément générique et la relation « bloque » passent au socle, pour qu'un module puisse produire des éléments qu'un autre ordonne sans dépendre de lui.*
+*Ajoutée le 2026-12-05 : l'élément générique et la relation « bloque » passent au socle, pour qu'un module puisse produire des éléments qu'un autre ordonne sans dépendre de lui.* *Périmètre : V1 du module agents.*
 
 **En tant qu'** utilisateur solo, **je veux** que gestes, décisions en attente et engagements datés soient un seul type d'élément, quel que soit le module qui les crée, et que je voie ce qui bloque chacun, **afin de** tout retrouver dans une même pile et de savoir quel élément en débloque d'autres.
 
@@ -116,6 +116,7 @@ Un travailleur du savoir qui délègue une partie de son travail à des agents d
 - [ ] AC-19.3 : Un élément peut en bloquer d'autres ; pour chaque élément, l'utilisateur voit ce qui le bloque encore et combien d'éléments il débloque, directement ou par ricochet.
 - [ ] AC-19.4 : Un élément bloqué par un élément actif est identifiable d'un coup d'œil comme non jouable.
 - [ ] AC-19.5 : Désactiver le module qui a créé un élément ne supprime pas l'élément (AC-5.2).
+- [ ] AC-19.6 : Un élément peut faire partie d'un autre (un seul parent) ou en remplacer un autre ; aucune de ces relations ne rend un élément jouable ou bloqué, et un parent n'est jamais déclaré fait sans l'utilisateur. *Ajouté le 2026-12-05.*
 
 **Cas nominaux :**
 - Une session d'agent attend une autorisation ; l'élément correspondant entre dans la pile avec l'origine « agents » et indique qu'il débloque deux autres tâches.
@@ -126,7 +127,7 @@ Un travailleur du savoir qui délègue une partie de son travail à des agents d
 - Élément qui en bloque un autre d'un module désactivé : la relation est conservée et redevient visible à l'activation.
 
 ### US-20 : Brancher des sources externes
-*Ajoutée le 2026-12-05 : les adaptateurs de source passent au socle.*
+*Ajoutée le 2026-12-05 : les adaptateurs de source passent au socle.* *Périmètre : V1 du module agents.*
 
 **En tant qu'** utilisateur solo, **je veux** brancher des sources externes (agenda, outil de suivi, forge de code, outil d'exécution d'agents) qui créent et mettent à jour des éléments, **afin de** ne pas recopier à la main ce qu'un autre outil sait déjà.
 
@@ -135,6 +136,7 @@ Un travailleur du savoir qui délègue une partie de son travail à des agents d
 - [ ] AC-20.2 : Ajouter, retirer ou remplacer une source ne demande aucune modification d'un module.
 - [ ] AC-20.3 : Une source injoignable n'empêche pas le reste de l'outil de fonctionner ; ses éléments restent affichés, marqués non à jour avec la date de la dernière lecture réussie.
 - [ ] AC-20.4 : Une source ne lit et n'écrit que ce que l'utilisateur lui a ouvert, conformément à AC-1.2.
+- [ ] AC-20.5 : Seule une source qui lit l'état d'un outil tiers clôt des éléments ; un agent qui dépose un geste adressé au pilote ne peut jamais le déclarer fait ni y répondre lui-même. *Ajouté le 2026-12-05.*
 
 **Cas nominaux :**
 - L'utilisateur branche sa forge de code : les modifications proposées qu'il doit relire apparaissent comme éléments, et disparaissent de la pile une fois fusionnées.
@@ -213,6 +215,7 @@ Un travailleur du savoir qui délègue une partie de son travail à des agents d
 - [ ] AC-9.3 : Chaque élément affiche son type, sa durée, son échéance éventuelle et son jour planifié s'il en a un.
 - [ ] AC-9.4 : Les éléments non planifiés sont identifiables d'un coup d'œil.
 - [ ] AC-9.5 : La pile fait foi pour l'ordre, les durées et les éléments non planifiés : aucune modification de l'agenda ne change l'ordre de la pile.
+- [ ] AC-9.6 : L'outil propose un ordre par une combinaison réglable de la priorité, du temps disponible, de l'urgence, du temps nécessaire et de ce que l'élément débloque, avec le détail du score affiché ; cette proposition ne change le rang qu'à l'arrivée d'un nouvel élément et quand l'utilisateur demande de l'appliquer. *Ajouté le 2026-12-05.*
 
 **Cas nominaux :**
 - Le lundi, l'utilisateur parcourt toute sa pile, remonte un sujet devenu prioritaire et voit son planning de la semaine se mettre à jour.
@@ -389,9 +392,13 @@ Un travailleur du savoir qui délègue une partie de son travail à des agents d
 
 Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1 à 20, tirés de deux mois d'usage réel de la « bande » du harnais, premier brouillon de ce module). Ces besoins et douleurs sont des exigences : chaque douleur doit devenir impossible par construction, pas par une consigne donnée à l'agent (RG-11). Ordre interne arrêté : d'abord l'adaptateur qui verse les tâches des agents dans la pile du planning (la bande reconstruite, US-21 à US-27), puis ressources (US-28, US-29), consommation (US-30, US-31), cycle C-TDD imposé (US-32, US-33). Le module produit des gestes, il ne les ordonne pas : le planning trie et pose les questions.
 
+**Périmètre V1 du module agents** (arbitrage du 2026-12-05, `05b_da_specs_v4.md`) : US-19 à US-28, US-30, US-32 et l'US « traiter mes gestes un par un » (QD-1). Juste après la V1 : US-31. Ébauche : US-29. Hors V1 : US-33. OpenArbitre **lance** les sessions, par un adaptateur par outil d'agents (Claude Code d'abord) ; les actions du pilote passent par l'interface (PWA servie en local sur l'ordinateur, puis le téléphone), sous une preuve de présence.
+
 #### D.1 — Les gestes des agents dans la pile (première story)
 
 ### US-21 : Voir dans ma pile ce que mes agents attendent de moi, quel que soit leur outil
+*Périmètre : V1.*
+
 **En tant que** pilote d'agents, **je veux** que les gestes attendus de moi par mes sessions d'agent entrent dans ma pile, quel que soit l'outil qui fait tourner ces agents, **afin de** ne plus les chercher dans plusieurs conversations et de ne pas dépendre d'un outil d'agents particulier.
 
 **Acceptance Criteria :**
@@ -412,15 +419,18 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 - Source d'agents injoignable : AC-20.3.
 
 ### US-22 : Des gestes de trois formes, sans remplissage
+*Périmètre : V1.*
+
 **En tant que** pilote d'agents, **je veux** que chaque geste ait l'une de trois formes — une commande que j'autorise et que l'agent exécute, une action à faire moi-même à la main, une décision à trancher parmi des options —, et rien de plus que ce qui sert à agir, **afin de** comprendre et traiter chaque geste en quelques secondes.
 
 **Acceptance Criteria :**
-- [ ] AC-22.1 : Un geste « à autoriser » porte la commande exacte et sa portée (brouillon, préproduction, fusion, production ; production par défaut). Un geste « à autoriser » sans commande est refusé.
+- [ ] AC-22.1 : Un geste « à autoriser » porte la commande exacte, sa portée (brouillon, préproduction, fusion, production ; production par défaut) et sa cible. Un geste « à autoriser » sans commande est refusé. Une portée brouillon ou préproduction n'est acceptée que pour une opération que le pilote a déclarée engageante ; une cible que le pilote a déclarée critique est toujours de portée production. *Amendé le 2026-12-05.*
 - [ ] AC-22.2 : Un geste « à la main » porte une adresse web et 2 à 4 étapes (écran, valeur à saisir) ; il n'est pas réduit à une seule ligne de commande.
 - [ ] AC-22.3 : Un geste « décision » porte une question et au moins deux options désignées par une lettre.
 - [ ] AC-22.4 : Un geste se compose de la commande ou des étapes, plus une ligne sur ce qu'il débloque ; aucune justification de la règle ni description de la façon dont l'agent interprétera le résultat n'est affichée.
 - [ ] AC-22.5 : Une commande trop longue pour être collée d'un seul tenant (seuil à fixer en spécification) est refusée comme geste tant qu'elle n'a pas été remplacée par un script court à lancer.
 - [ ] AC-22.6 : Une adresse web n'est acceptée que sous une forme stricte en https ; les caractères de contrôle sont retirés de tout texte affiché.
+- [ ] AC-22.7 : Un geste désigne les objets qu'il vise (revue de code, exécution de chaîne d'intégration, autre) par leur sorte, leur identifiant et la version vue ; c'est obligatoire pour une fusion, une mise en production et une approbation. *Ajouté le 2026-12-05.*
 
 **Cas nominaux :**
 - Une session a besoin qu'on ajoute un secret dans une console tierce : le geste affiche l'adresse de la page, puis « ouvrir l'onglet Secrets », « ajouter X », « coller la valeur » ; une ligne dit qu'il débloque le déploiement.
@@ -430,10 +440,12 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 - Adresse en http ou de forme inattendue : le geste est affiché sans adresse, avec une alerte.
 
 ### US-23 : Une pile juste, rapprochée de la réalité avant tout affichage
+*Périmètre : V1.*
+
 **En tant que** pilote d'agents, **je veux** que chaque geste soit confronté à l'état réel de l'outil concerné (forge, chaîne d'intégration, droits d'accès, base de données) avant de m'être montré, **afin de** ne jamais traiter un geste déjà fait ni voir réapparaître un objet clos.
 
 **Acceptance Criteria :**
-- [ ] AC-23.1 : Avant tout affichage de la pile, chaque geste vérifiable est rapproché de l'outil qui en détient l'état ; ceux qui sont faits sont clos automatiquement et ne s'affichent pas.
+- [ ] AC-23.1 : Chaque geste vérifiable est rapproché de l'outil qui en détient l'état, à une fréquence bornée qui ménage les quotas de cet outil ; ceux qui sont faits sont clos automatiquement et ne s'affichent pas ; ceux dont la lecture est trop ancienne sont affichés comme d'état inconnu. *Amendé le 2026-12-05.*
 - [ ] AC-23.2 : Les gestes dont l'état ne peut pas être lu sont regroupés en une seule question « déjà fait ? », jamais posée geste par geste.
 - [ ] AC-23.3 : Quand un objet est clos (modification fusionnée, secret posé), toute référence à cet objet dans les gestes encore actifs est retirée ou signalée ; un objet clos ne remonte jamais en tête de pile.
 - [ ] AC-23.4 : Un « fait » donné par le pilote sur un geste à la main clôt le geste immédiatement, sans réserve affichée ni contre-vérification.
@@ -447,6 +459,8 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 - Geste fait côté outil puis rouvert : le geste revient dans la pile avec une alerte.
 
 ### US-24 : Ne recevoir que ce que moi seul peux faire
+*Périmètre : V1.*
+
 **En tant que** pilote d'agents, **je veux** que mes sessions ne m'envoient que les gestes qu'un agent ne peut pas faire à ma place, **afin de** ne plus être le goulot de tâches qu'un agent sait exécuter.
 
 **Acceptance Criteria :**
@@ -462,17 +476,22 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 - Geste qui mêle une partie exécutable par l'agent et une partie que seul le pilote peut faire : seule la seconde arrive au pilote, comme geste distinct qui bloque la première.
 
 ### US-25 : Autoriser et répondre depuis la vue, sans ambiguïté
+*Périmètre : V1 (ordinateur ; téléphone après la V1).*
+
 **En tant que** pilote d'agents, **je veux** autoriser, déclarer fait ou trancher directement depuis la vue où je vois le geste, depuis n'importe lequel de mes appareils, avec une autorisation qui porte exactement sur ce que j'ai vu, **afin de** ne jamais recopier une commande d'un écran à l'autre ni autoriser par erreur.
 
 **Acceptance Criteria :**
 - [ ] AC-25.1 : Depuis la vue du geste, le pilote peut ouvrir l'adresse, autoriser, déclarer fait, choisir une option et passer au geste suivant, sans recopier de texte ailleurs.
-- [ ] AC-25.2 : Une autorisation porte sur une empreinte de la commande et de sa portée telles qu'affichées ; si la commande ou la portée change, l'autorisation ne vaut plus.
+- [ ] AC-25.2 : Une autorisation porte sur une empreinte de tout ce qui sera exécuté (commande, portée, cible, dépôt et sa révision, répertoire, contenu des scripts, version de l'objet) tel qu'affiché ; si l'un change, l'autorisation ne vaut plus. *Amendé le 2026-12-05.*
 - [ ] AC-25.3 : Une autorisation de portée production exige une confirmation complète et explicite (pas de raccourci), et est refusée si le geste a changé moins de 30 secondes auparavant.
-- [ ] AC-25.4 : Une autorisation donnée reste valable pour toute session d'agent qui exécute la même commande inchangée ; aucune seconde autorisation n'est demandée si la première session est bloquée.
+- [ ] AC-25.4 : Une autorisation donnée reste valable pour toute session du même chantier qui en demande l'exécution, la commande étant inchangée ; aucune seconde autorisation n'est demandée si la première session est bloquée. L'outil exécute la commande lui-même, une seule fois à la fois. *Amendé le 2026-12-05.*
 - [ ] AC-25.5 : Une approbation au nom du pilote est confirmée objet par objet, jamais sur un numéro de liste, et refusée si l'objet a changé depuis la relecture du pilote.
 - [ ] AC-25.6 : Un « fait » ou une réponse du pilote est transmis à la session qui porte le sujet ; aucune autre session ne vérifie à sa place.
-- [ ] AC-25.7 : Le pilote peut autoriser ou trancher depuis son téléphone comme depuis son ordinateur (US-2), avec les mêmes règles.
+- [ ] AC-25.7 : Le pilote peut autoriser ou trancher depuis son téléphone comme depuis son ordinateur (US-2), avec les mêmes règles ; le téléphone vient après la V1. *Amendé le 2026-12-05.*
 - [ ] AC-25.8 : Un geste bloqué affiche ce qu'il attend et ne peut être ni autorisé ni déclaré fait.
+- [ ] AC-25.9 : Une preuve biométrique (Touch ID, passkey) ouvre une fenêtre d'autorisation (15 min par défaut ou jusqu'au verrouillage de l'écran, réglable) pendant laquelle une action du pilote se donne d'un clic ; un go sur une cible critique redemande la preuve à chaque fois ; sans fenêtre ouverte, la machine qui exécute n'accepte aucune action du pilote, et un agent de la même machine ne peut pas en fabriquer une. *Ajouté le 2026-12-05.*
+- [ ] AC-25.10 : Les actions réservées au pilote forment une liste fermée, offerte par l'interface seulement, jamais par la ligne de commande ni par le serveur d'outils des agents. *Ajouté le 2026-12-05.*
+- [ ] AC-25.11 : Une exécution qui échoue ne consomme l'autorisation que sur une cible critique. *Ajouté le 2026-12-05.*
 
 **Cas nominaux :**
 - Le pilote voit « fusionner la modification X — débloque le déploiement », autorise depuis son téléphone ; la session bloquée par un bug d'outil ne peut pas l'exécuter, une autre session l'exécute sans redemander.
@@ -480,9 +499,11 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 **Edge cases identifiés :**
 - Réponse « go pour 2 » sur une liste numérotée : refusée, l'objet doit être désigné.
 - Deux appareils répondent différemment au même geste avant synchronisation : la première réponse appliquée fait foi, la seconde est signalée au pilote, rien n'est exécuté deux fois.
-- Autorisation donnée sur une lecture qui n'est plus à jour : refusée, le pilote voit l'âge de la lecture.
+- Autorisation donnée sur une lecture qui n'est plus à jour : refusée si l'objet ou la commande a changé depuis, avec la raison ; le seul délai de synchronisation n'est pas un motif de refus. *Amendé le 2026-12-05.*
 
-### US-26 : Voir l'état réel de chaque session
+### US-26 : Voir l'état réel de chaque session, et les lancer
+*Périmètre : V1.*
+
 **En tant que** pilote d'agents, **je veux** voir l'état réel de chaque session d'agent — active, en attente d'une permission, en attente de moi, arrêtée — et le modèle qui la fait tourner, **afin de** savoir sans aller voir qu'une session est bloquée.
 
 **Acceptance Criteria :**
@@ -490,14 +511,17 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 - [ ] AC-26.2 : Une session bloquée sur une demande de permission est signalée au pilote en moins d'une minute, même si elle tourne en arrière-plan.
 - [ ] AC-26.3 : Pour chaque session, le pilote voit son chantier, son rôle et le modèle assigné.
 - [ ] AC-26.4 : Une session arrêtée mais encore présente sur la machine est listée comme telle.
+- [ ] AC-26.5 : Le pilote lance une session depuis l'outil (chantier, rôle, copie de travail), à travers un adaptateur par outil d'agents (Claude Code d'abord) ; une règle que l'outil d'agents ne permet pas de tenir est affichée comme seulement surveillée. *Ajouté le 2026-12-05.*
 
 **Cas nominaux :**
 - Une session en arrière-plan attend une permission depuis deux minutes ; le pilote en est averti alors que l'outil d'agents la présentait comme occupée.
 
 **Edge cases identifiés :**
-- Outil d'exécution qui n'expose pas l'état réel : la session est affichée « état inconnu », jamais « active ».
+- Outil d'exécution qui n'expose pas l'état réel, ou dernier état trop ancien : la session est affichée « état inconnu », jamais « active ».
 
 ### US-27 : Reprendre où on en était après un redémarrage
+*Périmètre : V1.*
+
 **En tant que** pilote d'agents, **je veux** retrouver après un redémarrage (machine, coupure, contexte effacé) l'état complet des gestes et des sessions, et reprendre sur une simple demande « où en étions-nous », **afin de** ne rien perdre de ce qui était en cours.
 
 **Acceptance Criteria :**
@@ -514,6 +538,8 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 #### D.2 — Ressources
 
 ### US-28 : Savoir ce que chaque chantier a créé, et le rendre à sa fin
+*Périmètre : V1.*
+
 **En tant que** pilote d'agents, **je veux** que l'outil sache tout ce que chaque chantier a créé sur ma machine (copies de travail, conteneurs, images et volumes, caches de construction, sessions arrêtées) et le rende à la fin du chantier, **afin de** ne plus trier à la main des dizaines de gigaoctets.
 
 **Acceptance Criteria :**
@@ -531,6 +557,8 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 - Chantier abandonné sans fin déclarée : signalé au-delà d'une durée d'inactivité à fixer en spécification, une question est posée.
 
 ### US-29 : Un seul écrivain par ressource partagée
+*Périmètre : après la V1, ébauche.*
+
 **En tant que** pilote d'agents, **je veux** que deux sessions ne puissent jamais écrire en même temps dans la même ressource (copie de travail d'un dépôt, environnement, fichier d'état partagé), et voir qui tient chaque ressource, **afin d'**éviter que des sessions parallèles se piétinent.
 
 **Acceptance Criteria :**
@@ -548,11 +576,13 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 #### D.3 — Consommation
 
 ### US-30 : Un modèle par rôle, posé une fois
+*Périmètre : V1 (modèles de repli : US-31).*
+
 **En tant que** pilote d'agents, **je veux** déclarer une fois quel modèle et quel niveau de réflexion servent chaque rôle (lecteur, codeur, relecteur, décideur…), et que chaque session l'applique, **afin de** garder le modèle coûteux pour décider et raisonner sur la spécification, et le reste sur des modèles peu coûteux.
 
 **Acceptance Criteria :**
 - [ ] AC-30.1 : Le pilote déclare, pour chaque rôle, un modèle et un niveau de réflexion ; la déclaration vaut pour toutes les sessions.
-- [ ] AC-30.2 : Une session reçoit le modèle de son rôle sans réglage propre ; le pilote voit pour chaque session le modèle effectivement utilisé (AC-26.3).
+- [ ] AC-30.2 : Une session reçoit le modèle de son rôle à son lancement (AC-26.5), sans réglage propre ; le pilote voit pour chaque session le modèle effectivement utilisé (AC-26.3). *Amendé le 2026-12-05.*
 - [ ] AC-30.3 : Une session dont le modèle effectif diffère de celui de son rôle est signalée.
 - [ ] AC-30.4 : Le niveau de réflexion peut être ajusté pour une tâche donnée sans changer la déclaration du rôle.
 - [ ] AC-30.5 : Les modèles déclarés peuvent venir de fournisseurs différents (RG-5).
@@ -565,6 +595,8 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 - Modèle déclaré indisponible : comportement d'US-31.
 
 ### US-31 : Voir venir les limites, et que le travail continue sans moi
+*Périmètre : juste après la V1.*
+
 **En tant que** pilote d'agents, **je veux** voir venir les limites d'usage et de coût avant qu'elles ne bloquent mes sessions, et que le travail continue sans moi quand l'une d'elles est atteinte, **afin de** ne pas retrouver des sessions arrêtées faute de quota.
 
 **Acceptance Criteria :**
@@ -583,21 +615,27 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 #### D.4 — Cycle C-TDD imposé
 
 ### US-32 : Un cycle C-TDD imposé et suivi pour chaque chantier
-**En tant que** pilote d'agents, **je veux** que chaque chantier suive le cycle C-TDD (besoin, spécifications, avocat du diable, plan, code, revue) et qu'une phase ne s'ouvre qu'une fois la précédente validée, **afin que** le cycle tienne par l'outil et non par la bonne volonté de l'agent.
+*Périmètre : V1.*
+
+**En tant que** pilote d'agents, **je veux** que chaque chantier suive le cycle C-TDD (par défaut celui du dépôt, sinon besoin, spécifications, avocat du diable, plan, code, revue) et qu'une phase ne s'ouvre qu'une fois la précédente validée, **afin que** le cycle tienne par l'outil et non par la bonne volonté de l'agent.
 
 **Acceptance Criteria :**
 - [ ] AC-32.1 : Le pilote voit pour chaque chantier sa phase courante et l'état des phases passées.
 - [ ] AC-32.2 : Une phase ne peut pas démarrer tant que la précédente n'est pas validée ; une tentative est refusée avec la raison.
 - [ ] AC-32.3 : La validation d'une phase qui l'exige revient au pilote sous forme de geste (US-22).
 - [ ] AC-32.4 : Les mesures de chaque phase (durée, consommation) sont conservées par chantier.
+- [ ] AC-32.5 : Le pilote, et lui seul, peut amender la liste des phases d'un chantier en cours de route. *Ajouté le 2026-12-05.*
+- [ ] AC-32.6 : Un chantier se termine quand la dernière phase de sa liste est validée et sa modification fusionnée ; une fusion faite avant, hors de l'outil, termine le chantier « hors cycle » avec une alerte. *Ajouté le 2026-12-05.*
 
 **Cas nominaux :**
-- Une session tente d'écrire du code alors que le plan n'est pas validé : refusé ; le pilote reçoit le geste « valider le plan du chantier X ».
+- Une session de codeur est lancée alors que le plan n'est pas validé : refusé ; le pilote reçoit le geste « valider le plan du chantier X ».
 
 **Edge cases identifiés :**
 - Retour arrière (revue qui renvoie aux spécifications) : la phase rouverte et celles qui en dépendent repassent à valider, l'historique est conservé.
 
 ### US-33 : Les règles de la spécification vérifiées pour de vrai
+*Périmètre : hors V1 (le compilateur n'a pas encore de dépôt).*
+
 **En tant que** pilote d'agents, **je veux** que les règles d'une spécification (invariants, propriétés) soient changées en contraintes exécutables qui conditionnent la validation des phases, **afin que** ces règles soient vérifiées et non seulement données en consigne à l'agent.
 
 **Acceptance Criteria :**
@@ -693,7 +731,7 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 - [HYPOTHÈSE] Le « skill d'onboarding » du cadrage est la fonction de proposition d'invariants (US-18), utilisable depuis l'assistant d'IA de l'utilisateur.
 - [HYPOTHÈSE] Les seuils chiffrés de la partie D (signalement en moins d'une minute, 30 secondes avant une autorisation de production) reprennent la bande du harnais ; ceux laissés « à fixer en spécification » le sont au cycle de chaque story.
 - [HYPOTHÈSE] Un chantier est une unité de travail suivie par un cycle C-TDD, à laquelle se rattachent des sessions, des gestes et des ressources ; sa fin est déclarée (fusion, abandon) ou constatée par le pilote.
-- [HYPOTHÈSE] Les règles de sécurité de la bande (empreinte, portée production, https strict, aucun caractère de contrôle, lecture périmée jamais rassurante) sont reprises telles quelles dans les US-22, US-23 et US-25.
+- [HYPOTHÈSE] Les règles de sécurité de la bande (empreinte, portée production, https strict, aucun caractère de contrôle, lecture périmée jamais rassurante) sont reprises dans les US-22, US-23 et US-25, renforcées le 2026-12-05 (empreinte de tout ce qui est exécuté, fenêtre de présence, actions du pilote par l'interface seule).
 
 ## Questions ouvertes
 - **Agenda** : quel(s) fournisseur(s) d'agenda doivent être pris en charge en premier ? Un utilisateur peut-il avoir plusieurs agendas (pro et perso) à cumuler dans le calcul de capacité ?
@@ -752,3 +790,13 @@ Ils font foi ; source : `.ctdd/cadre/bande-agents-2026-12-05.md`, `.ctdd/cadre/r
 - **Decision diff n'est pas retardé** : il sert déjà en local, sans téléphone. Les voies avancent en parallèle.
 - Le graphe des dépendances entre éléments est **plus riche que la seule relation « bloque »** : d'autres sortes d'arêtes sont attendues, à définir dans la spec formelle avec Quentin.
 - La spec formelle (machines à états, graphe des dépendances) est co-écrite avec Quentin et rendue en PDF avec UML avant tout code ; une passe de réglage des définitions d'agents précède l'implémentation autonome.
+
+### Arbitrages de Quentin sur la revue des specs v4 (2026-12-05)
+
+Texte complet dans `05b_da_specs_v4.md`, section finale. Ils font foi et sont reportés ci-dessus (AC marqués « 2026-12-05 ») :
+1. OpenArbitre lance les sessions, par un adaptateur par outil d'agents (Claude Code d'abord), sans dépendre d'un seul (AC-26.5, AC-30.2).
+2. Preuve de présence sur le modèle de `sudo` (AC-25.9).
+3. Surface d'autorisation avant le téléphone : l'interface Leptos/WebAssembly du cadrage, servie en local sur l'ordinateur, avancée dans le plan (AC-25.10, AC-3.1, AC-4.1).
+4. Le score ne change le rang qu'à l'insertion et sur « appliquer » (AC-9.6).
+5. Un échec consomme l'autorisation seulement sur une cible critique, déclarée par l'utilisateur (AC-22.1, AC-25.11).
+6. Périmètre V1 : voir l'en-tête de la partie D.

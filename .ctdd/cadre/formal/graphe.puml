@@ -1,5 +1,5 @@
 @startuml graphe
-title Graphe des dépendances entre éléments — BROUILLON (sortes V1 décidées le 2026-12-05)
+title Graphe des dépendances entre éléments — itération 2 (sortes V1 décidées)
 hide empty members
 skinparam classAttributeIconSize 0
 
@@ -7,57 +7,44 @@ class Element {
   id
   intitulé
   type : geste | décision en attente | engagement daté
-  statut : actif | fait | supprimé | inconnu
+  statut_stocké : actif | fait | supprimé
+  destinataire : pilote | agent
+  parent : Element? <<partie_de, RG-19.7>>
   origine : (créateur, objet?)
-  destinataire : pilote | agent  <<CONFLIT-22>>
   --
+  /statut : + inconnu, dérivé [RG-19.10]
   /jouable : dérivé [RG-19.3]
   /débloque : dérivé [RG-19.4]
 }
 
 class Arete {
-  sorte : SorteArete
-  origine : utilisateur | module | source
+  sorte : bloque | remplace
+  auteur : utilisateur | module | source
   estampille (HLC)
-  supprimée : bool
+  retirée : bool [RG-19.9]
 }
 
-enum SorteArete {
-  bloque          <<décidé V1, US-19>>
-  partie_de       <<décidé V1>>
-  remplace        <<décidé V1>>
-  doublon_de      <<proposé>>
-  produit_par     <<proposé>>
-  lie_a           <<proposé>>
-}
-
-class Ressource
 class Chantier
 class Session
+class Ressource
 
 Element "1" <-- "*" Arete : de
 Element "1" <-- "*" Arete : vers
-Arete ..> SorteArete
-
+Element "*" --> "0..1" Element : parent
 Element "*" ..> "0..1" Chantier : rattaché à
 Element "*" ..> "0..1" Session : attendu par
 Chantier "1" o-- "*" Session
-Chantier "*" o-- "*" Ressource : a créé
-Session "0..1" --> "*" Ressource : tient (écrivain)
+Chantier "1" o-- "*" Ressource : marqueur [RG-28.0]
 
-note right of SorteArete
-  bloque     : orientée, acyclique visée, transitive pour « débloque » ;
-               rend la cible non jouable tant que la source est active.
-  partie_de  : enfant → parent ; arbre (un parent) ; acyclique ;
-               parent fait ⇐ enfants faits ? (question 2).
-  remplace   : nouveau → ancien ; l'ancien sort de la pile
-               (geste rouvert, autorisation caduque) ; acyclique.
-  doublon_de : symétrique ; deux sources, un objet (RENVOI-10) ;
-               un seul des deux affiché.
-  produit_par: élément → élément ou session qui l'a produit ;
-               traçabilité seule, aucun effet sur le tri.
-  lie_a      : symétrique, informatif, aucun effet.
-  touche_ressource : PAS une arête entre éléments —
-               relation Session/Chantier → Ressource (US-29).
+note right of Arete
+  bloque : orientée ; boucle refusée localement,
+    signalée si fusion [RG-19.5] ; transitive pour « débloque » ;
+    un bloqueur actif ou inconnu rend la cible non jouable.
+  remplace : nouveau → ancien ; ancien supprimé (récupérable),
+    arêtes bloque reportées ; acyclique ; pas de résurrection [RG-19.8].
+  partie_de : champ parent (un seul par construction) ;
+    aucun effet sur jouable ; parent jamais fait seul ;
+    bloque ancêtre ↔ descendant refusée [RG-19.7].
+  Plus tard : doublon_de, produit_par, lie_a.
 end note
 @enduml

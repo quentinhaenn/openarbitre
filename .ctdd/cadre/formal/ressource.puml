@@ -1,44 +1,34 @@
 @startuml ressource
-title Ressource créée par un chantier — BROUILLON
+title Ressource créée par un chantier — itération 2
 hide empty description
 
-[*] --> Libre : créée par une session d'un chantier\n/ rattachée au chantier [RG-28.1]
-[*] --> Orpheline : créée hors de tout chantier connu [RG-28.4]
+[*] --> Attribuee : créée avec un marqueur du chantier\n(étiquette, nom, chemin) [RG-28.0]
+[*] --> Orpheline : sans marqueur [RG-28.0, RG-28.4]
 
-state "Libre" as Libre
-state "Tenue (un écrivain)" as Tenue
-state "Signalée" as Signalee
+state "Attribuée" as Attribuee
 state "À évaluer" as Eval
 state "En question" as Question
 state "Gardée" as Gardee
 state "Rendue" as Rendue
 state "Orpheline" as Orpheline
 
-Libre --> Tenue : prendre(s) [aucun écrivain] [RG-29.2]
-Tenue --> Tenue : prendre(s2) / attente ou refus explicite [RG-29.2]
-Tenue --> Libre : rendre la main(s)
-Tenue --> Signalee : détenteur arrêté [RG-29.4]\nou tenue > D_tenue [RG-29.5]
-Signalee --> Libre : pilote libère (jamais automatique)
-Signalee --> Tenue : détenteur reprend
-
-Libre --> Eval : tous ses chantiers terminés [RG-28.6]
-Eval --> Rendue : [récupérable(r) évalué maintenant\n(toutes les règles de sa sorte)] [RG-28.2]
+Attribuee --> Eval : tous ses chantiers terminés\nou abandonnés [RG-28.6]
+Eval --> Rendue : [récupérable(r), évalué maintenant] [RG-28.2]
 Eval --> Question : [¬récupérable ∨ sorte sans règle ∨ non sauvegardé]\n/ une seule question groupée [RG-28.2, RG-28.3]
-Question --> Rendue : accord explicite du pilote [RG-28.3]
+Question --> Rendue : accord du pilote [RG-28.3]
 Question --> Gardee : pilote garde
 Gardee --> Eval : pilote redemande
-Orpheline --> Question : pilote choisit de trier (jamais d'office) [RG-28.4]
+Orpheline --> Question : pilote choisit de trier (jamais d'office)
 Rendue --> [*] : espace libéré compté [RG-28.5]
 
 note right of Eval
-  Règles de « récupérable » paramétrables
-  par sorte, extensibles [ARB-12 QD-3].
-  Ex. copie de travail : rien de non poussé
-  ∧ branche fusionnée ; session : arrêtée.
+  Règles par sorte, paramétrables et extensibles [QD-3].
+  Copie de travail : rien de non validé ∧ rien de non poussé
+  ∧ revue fusionnée selon la forge (squash compris).
+  Session : arrêtée ∧ conversation archivée.
 end note
-note left of Tenue
-  Autorité unique : la machine des sessions
-  [CONFLIT-24]. Ressource hors médiation
-  de l'outil : non protégée [AMB-32].
+note left of Attribuee
+  Écrivain unique (US-29) : après la V1.
+  Autorité : la machine exécutante [RG-26.6].
 end note
 @enduml

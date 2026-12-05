@@ -2,14 +2,15 @@
 
 ## Traçabilité
 - Source : `.ctdd/cadre/01_story.md` (cahier des charges StoryWriter), section « Arbitrages de Quentin (2026-11-02) » incluse et faisant foi ; `.ctdd/cadre/inputs/plan-decision-diff-2026-10-02.md` pour la partie C ; `CADRAGE.md` l'emporte en cas de contradiction.
-- Date : 2026-11-02 ; étendu le 2026-12-05 (US-19 à US-32, US-34 provisoire) d'après `.ctdd/cadre/01_story.md` (arbitrages du 2026-12-05, réponses QD-1 à QD-4, priorités), `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins, douleurs, §5 invariants de sécurité) et `CADRAGE.md` (complété le 2026-12-05). Brouillon de spec formelle : `.ctdd/cadre/formal/spec-formelle.md`.
+- Date : 2026-11-02 ; étendu le 2026-12-05 (US-19 à US-32, US-34 provisoire) d'après `.ctdd/cadre/01_story.md` (arbitrages du 2026-12-05, réponses QD-1 à QD-4, priorités), `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins, douleurs, §5 invariants de sécurité) et `CADRAGE.md` (complété le 2026-12-05). Spec formelle : `.ctdd/cadre/formal/spec-formelle.md`. Itération 2 du 2026-12-05 : résolution de la revue avocat du diable `.ctdd/cadre/05b_da_specs_v4.md` (F-1 à F-20) selon les arbitrages de sa section finale.
 - Statut : DRAFT
 - Portée : cadre global, cycle sans code. Les questions « renvoyées au cycle de chaque story » restent ouvertes, sans option (listées dans `Conflits et ambiguïtés`, lignes `RENVOI-*`).
 - Contexte codebase : workspace Rust vide (`crates/core`, `crates/cli`, squelettes). Aucune interface existante à respecter.
 
 ### Conventions de ce document
 - `RG-Gn` : règle métier globale n° n du cahier (RG-1 à RG-12 du cahier, renommées pour ne pas se confondre avec les règles `RG-x.y` ci-dessous). RG-G8 est retirée le 2026-12-05 ; son numéro est conservé.
-- `[ARB]` : la règle découle d'un arbitrage du 2026-11-02. `[ARB-12]` : d'un arbitrage du 2026-12-05 (réponses QD-1 à QD-4 comprises).
+- `[ARB]` : la règle découle d'un arbitrage du 2026-11-02. `[ARB-12]` : d'un arbitrage du 2026-12-05 (réponses QD-1 à QD-4 comprises). `[ARB-DA n]` : de l'arbitrage n sur la revue avocat du diable des specs v4 (`05b_da_specs_v4.md`). `F-n` : faille de cette revue que la règle résout.
+- `[hors V1]` : identifiant d'une story hors du périmètre V1 du module agents (ébauche). `retiré` : identifiant abandonné, jamais réattribué.
 - `[DÉRIVÉE]` : règle absente du cahier en toutes lettres mais nécessaire pour qu'une AC soit tenable ; à valider.
 - `[À DÉFINIR]` : valeur ou critère manquant, à fixer au cycle de la story concernée.
 - `[RENVOI]` : question renvoyée au cycle de la story ; aucune option proposée.
@@ -36,10 +37,11 @@
 | Fournisseur d'IA | Service ou modèle local que l'outil sollicite pour les fonctions qui exigent de l'IA (Claude, GPT, Mistral, modèle local). |
 | Assistant | Agent d'IA de l'utilisateur qui agit via la surface MCP ; auteur « assistant » dans l'historique. |
 | Historique | Journal consultable des actions passées (éléments faits, actions de l'assistant, versions écartées). |
-| Élément | Objet du socle, commun à tous les modules (US-19) : intitulé, type, statut, origine (créateur et objet d'origine), échéance éventuelle. Le planning y ajoute durée et son origine, rang, jour planifié, marque d'urgence, sujet public. |
+| Élément | Objet du socle, commun à tous les modules (US-19) : intitulé, type, statut, origine (créateur et objet d'origine), destinataire, parent éventuel, échéance éventuelle. Le planning y ajoute durée et son origine, rang, priorité (0, 1, 2), jour planifié, marque d'urgence, sujet public. |
 | Type d'élément | `geste`, `décision en attente` ou `engagement daté`. |
-| Statut d'élément | `actif`, `fait` ou `supprimé`. |
-| Pile | Ensemble des éléments actifs, ordonnés par rang en un ordre total. |
+| Statut d'élément | Stocké : `actif`, `fait` ou `supprimé`. Affiché : les mêmes, plus `inconnu`, dérivé d'un élément actif dont la source n'est pas lue à temps (RG-19.10). |
+| Pile | Ensemble des éléments actifs (inconnus compris), ordonnés par rang en un ordre total. Pile du pilote : ceux dont il est destinataire. |
+| Score, ordre proposé | Combinaison pondérée, réglable et détaillée de la priorité, de l'urgence, de ce que l'élément débloque, du temps disponible et du temps nécessaire (RG-9.6) ; ne change le rang qu'à l'insertion et sur « appliquer » (RG-9.7). |
 | Rang | Position d'un élément dans la pile. |
 | Durée proposée / fixée | Durée d'un élément ; « proposée » si calculée par l'outil, « fixée » si saisie ou corrigée par l'utilisateur. |
 | Correction | Fixation par l'utilisateur d'une durée différente de la durée proposée. |
@@ -83,25 +85,34 @@
 | Preuve | Emplacement où un candidat est respecté. |
 | Contre-exemple | Emplacement où un candidat est déjà violé. |
 | Origine (d'un élément) | Créateur (module, utilisateur ou source) et, pour une source, identifiant de l'objet d'origine (RG-19.1, RG-20.1). À ne pas confondre avec l'origine d'une durée ou d'une décision. |
-| Relation « bloque » | Relation orientée entre éléments : `b bloque e` (RG-19.3). D'autres sortes d'arêtes sont proposées dans la spec formelle [MANQUE-8]. |
+| Relation « bloque » | Relation orientée entre éléments : `b bloque e` (RG-19.3). Autres sortes en V1 : `partie_de` (champ `parent`, RG-19.7) et `remplace` (RG-19.8). |
 | Bloqueur actif | Élément actif qui bloque un élément donné. |
 | Jouable | Élément actif sans bloqueur actif, hors boucle ; valeur dérivée, jamais saisie (RG-19.3). |
 | Débloque | Nombre d'éléments actifs atteignables par « bloque », directement ou par ricochet (RG-19.4). |
 | Source | Adaptateur du socle qui crée, met à jour et clôt des éléments à partir d'un outil externe (agenda, forge, outil de suivi, outil d'exécution d'agents, dépôt par CLI/MCP). |
 | Lecture | Relevé de l'état d'une source ou d'un outil de référence à un instant ; son âge est toujours visible (RG-23.5). |
-| Non à jour | Qualifie un affichage dont la lecture a dépassé l'âge maximal `A_max`. |
+| Non à jour | Qualifie une pile vide dont une source n'est pas lue à temps (RG-23.5) ; pour un élément, c'est le statut `inconnu`. |
 | Pilote | Utilisateur qui conduit plusieurs sessions d'agent en parallèle ; seul à autoriser (RG-G12). |
-| Session (d'agent) | Agent en cours d'exécution dans un outil d'exécution, rattaché à un chantier et à un rôle. |
+| Session (d'agent) | Agent en cours d'exécution dans un outil d'exécution, rattaché à un chantier et à un rôle ; lancée par OpenArbitre (RG-26.5) ou non (« déposant non vérifié »). |
+| Lanceur | Adaptateur d'un outil d'exécution qui lance, lit, joint, restreint, arrête et reprend des sessions, selon les capacités qu'il déclare (RG-26.5). |
+| Tenue / surveillée | Une règle est tenue quand l'outil est sur le chemin (il empêche) ; surveillée quand il ne peut que constater et signaler, faute de capacité (RG-26.5). |
+| Machine exécutante | Ordinateur sur lequel les sessions d'un chantier sont lancées ; seul à exécuter ses gestes et à accepter les actions du pilote qui les visent (RG-26.6). |
+| Exécuteur | Partie d'OpenArbitre qui exécute un geste autorisé sur la machine exécutante, sous bail exclusif (RG-25.4). |
 | Outil d'exécution | Logiciel qui fait tourner les sessions (Claude Code ou autre) ; une source parmi d'autres (RG-G10). |
 | Geste | Élément créé par le module agents, attendu du pilote, d'une des trois formes : « à autoriser », « à la main », « décision » (go, ✋, ? dans la bande). |
 | Portée d'exécution | Niveau d'effet d'un geste « à autoriser » : brouillon, préproduction, fusion, production. Distinct de la « portée » d'un invariant de dépôt [AMB-36]. |
-| Empreinte | Condensé de la commande et de la portée d'exécution telles qu'affichées ; une autorisation porte sur elle (RG-25.2). |
-| Autorisation | Accord du pilote sur une empreinte, pour un geste ; consommée par une exécution réussie (RG-25.4). |
+| Empreinte | Condensé de tout ce qui sera exécuté : commande, portée, cible, dépôt, révision, répertoire, version de l'objet principal (RG-25.2). |
+| Cible | Système visé par un geste « à autoriser », déclaré par la session (RG-22.1). |
+| Cible critique | Cible déclarée critique par le pilote, sous-ensemble de la production : preuve de présence à chaque go, un échec consomme l'autorisation (RG-25.4, RG-25.11). |
+| Objet (d'un geste) | `(sorte, localisateur, version vue)` ; le premier est l'objet principal ; vérifiable si une source sait lire sa sorte (RG-22.7). |
+| Fenêtre de présence | Période ouverte par une preuve biométrique (Touch ID, passkey), 15 min par défaut ou jusqu'au verrouillage, pendant laquelle une action du pilote se donne d'un clic (RG-25.11). |
+| Actions du pilote | Liste fermée d'actions offertes par l'interface seule et vérifiées par la machine exécutante (RG-25.12). |
+| Autorisation | Accord du pilote sur une empreinte, pour un geste, signé dans une fenêtre de présence ; consommée par une exécution réussie, ou par un échec sur cible critique (RG-25.4). |
 | Catégorie (d'un geste) | Raison pour laquelle seul le pilote peut le faire : console tierce, authentification forte, valeur secrète, approbation engageante, décision réelle (RG-24.1). |
 | Destinataire | Pilote ou agent ; un geste renvoyé par le pilote a un agent pour destinataire (RG-24.4). |
 | Lot de cadrage | Questions rendues ensemble par une session en fin de phase, présentées comme une unité (RG-21.6). |
 | Chantier | Unité de travail suivie par un cycle C-TDD, à laquelle se rattachent sessions, gestes et ressources ; terminé (fusion), abandonné, ou constaté fini par le pilote. |
-| Phase | Étape du cycle C-TDD d'un chantier, d'état fermée, en cours, à valider ou validée (RG-32.1). |
+| Phase | Étape du cycle C-TDD d'un chantier, d'état fermée, en cours, à valider ou validée ; liste propre au chantier, amendable par le pilote (RG-32.1, RG-32.6). |
 | Rôle | Fonction d'une session (lecteur, codeur, relecteur, décideur…) qui détermine son modèle (RG-30.1). |
 | Modèle de repli | Modèle déclaré à l'avance pour un rôle, utilisé quand une limite bloque le modèle principal (RG-31.3). |
 | Limite | Plafond d'usage ou de coût d'un fournisseur, sur une période. |
@@ -301,7 +312,7 @@
 - **Réf AC :** [US-3/AC-3.1], RG-G3
 - **Pré-conditions :** aucune.
 - **Post-conditions :** toute action de l'interface graphique a son équivalent en ligne de commande, aux effets identiques.
-- **Expression formelle :** `catalogue(GUI) ⊆ catalogue(CLI) ∧ ∀ a, effet_CLI(a, x) = effet_GUI(a, x)`.
+- **Expression formelle :** `catalogue(GUI) \ actions_pilote ⊆ catalogue(CLI) ∧ ∀ a, effet_CLI(a, x) = effet_GUI(a, x)`. Exception `actions_pilote` (RG-25.12) : **amendement du socle** du 2026-12-05 [ARB-DA 3], qui touche le contrat de parité gelé en ST-04 [CONFLIT-27].
 - **Cas d'erreur :** action GUI sans équivalent CLI → violation bloquante.
 
 **RG-3.2 : Points d'entrée des modules** `@Invariant`
@@ -357,7 +368,7 @@
 
 **RG-4.1 : Parité ligne de commande → assistant** `@Invariant`
 - **Réf AC :** [US-4/AC-4.1]
-- **Expression formelle :** `catalogue(CLI) ⊆ catalogue(MCP) ∧ ∀ a, effet_MCP(a, x) = effet_CLI(a, x)`.
+- **Expression formelle :** `catalogue(CLI) ⊆ catalogue(MCP) ∧ ∀ a, effet_MCP(a, x) = effet_CLI(a, x)` ; `actions_pilote ∩ catalogue(CLI) = ∅` (RG-25.12, [CONFLIT-27]).
 - **Cas d'erreur :** action CLI absente du catalogue MCP → violation bloquante.
 
 **RG-4.2 : Fournisseurs sélectionnables** `@Invariant`
@@ -463,7 +474,7 @@
 
 **RG-6.2 : Cycle de vie** `@Invariant`
 - **Réf AC :** [US-6/AC-6.3], [US-6/AC-6.4]
-- **Expression formelle :** transitions `actif → fait`, `actif → supprimé` ; `fait(e) → e ∉ pile ∧ e ∈ historique consultable`. Retour de `fait` à `actif` et récupération d'un élément supprimé par l'utilisateur : [AMB-10].
+- **Expression formelle :** transitions `actif → fait`, `actif → supprimé` ; `fait(e) → e ∉ pile ∧ e ∈ historique consultable`. Retour de `fait` à `actif` et récupération d'un élément supprimé par l'utilisateur : [AMB-10] ; retour par la source qui détient l'état : [CONFLIT-21]. Le statut `inconnu` n'est pas une transition : il est dérivé de `actif` (RG-19.10).
 - **Cas d'erreur :** opération sur un élément introuvable → refus explicite.
 
 **RG-6.3 : Retard** `@Invariant`
@@ -610,7 +621,7 @@
 
 **RG-9.1 : Ordre total unique** `@Invariant`
 - **Réf AC :** [US-9/AC-9.1]
-- **Expression formelle :** `pile = { e : statut(e) = actif }`, planifiés ou non, munie d'un ordre total strict par rang. Après fusion de synchronisation, l'ordre reste total : [CONFLIT-2].
+- **Expression formelle :** `pile = { e : statut_stocké(e) = actif }` (éléments `inconnu` compris, marqués, RG-19.10), planifiés ou non, munie d'un ordre total strict par rang. Après fusion de synchronisation, l'ordre reste total : [CONFLIT-2].
 
 **RG-9.2 : Réordonnancement** `@Invariant`
 - **Réf AC :** [US-9/AC-9.2]
@@ -633,6 +644,17 @@
 - **Réf AC :** [US-9] edges
 - **Expression formelle :** consultation sans troncature quel que soit le nombre d'éléments ; `pile = ∅ → message « pile vide », pas d'erreur, code de succès`.
 
+**RG-9.6 : Ordre proposé, explicable** `@Invariant` [arbitrage 3 sur la spec formelle], F-8
+- **Réf AC :** [US-9/AC-9.6]
+- **Expression formelle :** `score(e) = Σᵢ wᵢ·fᵢ(e)`, chaque `fᵢ ∈ [0, 1]` défini sur des valeurs existantes : `f_priorité = (2 − priorité(e)) / 2` avec `priorité ∈ {0, 1, 2}` (0 = la plus haute, défaut 1, champ du planning) ; `f_urgence = 1 si urgent(e) (RG-13.3), sinon 0` ; `f_débloque = débloque(e) / max(1, max_x débloque(x))` (RG-19.4) ; `f_tient = 1 si durée(e) ≤ temps disponible du jour (capacité − charge, RG-8.2, RG-8.3), sinon 0` ; `f_court = 1 − min(1, durée(e) / 450)`. Poids `wᵢ ≥ 0` dans les réglages de l'utilisateur, valeurs par défaut [À DÉFINIR] au cycle de US-9. `détail(e) = [(fᵢ, wᵢ, wᵢ·fᵢ)]` exposé sur toutes les surfaces. Ordre proposé = score décroissant, égalités départagées par identifiant.
+- **Cas d'erreur :** poids négatif → refus.
+
+**RG-9.7 : Le score ne change le rang qu'à l'insertion et sur « appliquer »** `@Property` [ARB-DA 4]
+- **Réf AC :** [US-9/AC-9.6], douleur 2
+- **État externe requis :** valeurs qui varient (temps disponible, débloque, urgence).
+- **Simulateur nécessaire :** flux d'éléments (arrivées, faits) + agenda (capacité qui varie) + horloge.
+- **Expression formelle :** `insérer(e)` place `e` juste au-dessus du premier élément, dans l'ordre de la pile, de score strictement inférieur (sinon en dernier) ; l'ordre relatif des autres est inchangé. `appliquer_proposition()` (action explicite) réordonne la pile entière selon RG-9.6. Hors insertion, `déplacer` (RG-9.2) et `appliquer`, `∀ séquence de variations des entrées du score : rangs inchangés`. La question « un élément mal classé débloque beaucoup » reste une suggestion, sans effet sur le rang.
+
 #### Matrice de cas — US-9
 
 | # | Cas | Type | Input | État | Résultat attendu | Réf règle |
@@ -644,6 +666,10 @@
 | 5 | Pile vide | Edge | consulter | ∅ | message, pas d'erreur | RG-9.5 |
 | 6 | Bloc déplacé dans l'agenda | Edge | déplacement de bloc | — | rangs inchangés | RG-9.4 |
 | 7 | Réordonnancements concurrents hors ligne | Edge | A et B réordonnent | reconnectés | ordre total, voir CONFLIT-2 | RG-9.1 |
+| 8 | Détail du score | Nominal | consulter | — | (fᵢ, wᵢ, contribution) par élément | RG-9.6 |
+| 9 | Insertion | Nominal | nouvel élément, score 0,7 | rangs 1-3 de scores 0,9 / 0,4 / 0,8 | inséré au rang 2, ordre des autres inchangé | RG-9.7 |
+| 10 | Temps disponible qui baisse | Edge | capacité restante 2 h → 20 min | — | aucun rang ne change | RG-9.7 |
+| 11 | Appliquer la proposition | Nominal | appliquer | pile déplacée à la main | pile triée par score, égalités par id | RG-9.6, RG-9.7 |
 
 ### SPEC-US-10 : Voir mes éléments comme des blocs dans mon agenda
 **Réf :** US-10 ; arbitrage « un seul agenda en écriture »
@@ -1012,8 +1038,6 @@
 | 9 | M modifie le fichier de décisions | Edge | M | — | pas de décision pour ce fichier | RG-16.5 |
 | 10 | GitHub injoignable | Erreur | publier | — | erreur explicite, liste locale | RG-16.7 |
 | 11 | Modification très volumineuse | Edge | M | — | [RENVOI-9] | RG-16.1 |
-| [RENVOI-10] | Deux sources qui décrivent le même objet (fusion ou doublon signalé) | US-20 |
-| [RENVOI-11] | Seuils laissés « à fixer en spécification » : longueur de commande `L_max`, âge de lecture `A_max`, inactivité d'un chantier `D_inactif`, durée de tenue `D_tenue`, seuil d'avertissement `θ`, estimation de l'échéance d'une limite (valeurs proposées dans les règles) | US-21 à US-31 |
 
 ### SPEC-US-17 : Voir ce qui a changé entre deux itérations d'une modification
 **Réf :** US-17
@@ -1105,8 +1129,17 @@
 | 7 | Sans fournisseur | Erreur | proposer | fournisseur = ∅ | indisponible + message, reste OK | RG-18.5 |
 | 8 | Fournisseur en panne | Erreur | proposer | injoignable | erreur explicite, rien écrit | RG-18.5, RG-4.5 |
 
+### Modèle de contrôle et de sécurité du module agents (itération 2)
+**Réf :** arbitrages de la revue avocat du diable du 2026-12-05 [ARB-DA] (`05b_da_specs_v4.md`, section finale) ; fiche de la bande §5 ; RG-G10 à RG-G12. Diagramme : `formal/securite.puml`.
+
+Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles elles-mêmes sont numérotées dans chaque SPEC.
+- **OpenArbitre lance les sessions** [ARB-DA 1], par un **lanceur** (un adaptateur par outil d'exécution, Claude Code d'abord). Une règle qui exige une capacité que l'outil d'exécution n'offre pas est **surveillée** (constatée et signalée) pour cet outil, au lieu d'être **tenue** (RG-26.5). Une session lancée hors d'OpenArbitre n'est jamais tenue : ses dépôts sont marqués « déposant non vérifié » (RG-21.10).
+- **Toute exécution d'un geste « à autoriser » passe par l'exécuteur d'OpenArbitre**, sur la **machine exécutante** du chantier (RG-26.6). Une session demande l'exécution ; elle ne lance pas elle-même une commande soumise à autorisation (RG-25.14).
+- **Les actions du pilote** (liste fermée, RG-25.12) ne sont offertes que par l'interface (PWA servie en local sur l'ordinateur, puis sur le téléphone) [ARB-DA 3], et la machine exécutante n'en accepte aucune sans **fenêtre de présence** ouverte par une preuve biométrique [ARB-DA 2] (RG-25.11, RG-25.13).
+- Ce qui reste hors de la construction, et le dit : la véracité de la cible et de la catégorie déclarées par une session ([AMB-30], [AMB-38]) ; les sessions non lancées par OpenArbitre ; les outils d'exécution sans capacité de restriction (RG-26.5).
+
 ### SPEC-US-19 : Un élément commun à tous les modules, et ce qui le bloque
-**Réf :** US-19, RG-G2 (version du 2026-12-05), RG-G7 ; arbitrage du 2026-12-05 « le socle porte l'élément générique et la relation bloque » [ARB-12]. Modèles formels : `formal/graphe.puml`, `formal/geste.puml`.
+**Réf :** US-19, RG-G2 (version du 2026-12-05), RG-G7 ; arbitrage du 2026-12-05 « le socle porte l'élément générique et la relation bloque » [ARB-12] ; arbitrages 1 et 2 sur la spec formelle. Modèles formels : `formal/graphe.puml`, `formal/geste.puml`. **Périmètre : V1.**
 
 #### Règles métier formalisées
 
@@ -1114,7 +1147,7 @@
 - **Réf AC :** [US-19/AC-19.1]
 - **Pré-conditions :** création d'un élément par un module, l'utilisateur ou une source.
 - **Post-conditions :** l'élément stocké a la forme commune, quel que soit son créateur.
-- **Expression formelle :** `∀ e : intitulé(e) non vide ∧ type(e) ∈ {geste, décision en attente, engagement daté} ∧ statut(e) ∈ {actif, fait, supprimé} ∧ origine(e) = (créateur, objet d'origine?)` avec `créateur ∈ modules ∪ {utilisateur} ∪ sources`. RG-6.1 (engagement → échéance) et RG-6.2 (cycle de vie) s'appliquent désormais à l'élément du socle, plus seulement au planning. Les champs propres au planning (rang, durée, jour planifié, urgence, sujet public) sont une extension de l'élément, posée par le planning.
+- **Expression formelle :** `∀ e : intitulé(e) non vide ∧ type(e) ∈ {geste, décision en attente, engagement daté} ∧ statut_stocké(e) ∈ {actif, fait, supprimé} ∧ origine(e) = (créateur, objet d'origine?) ∧ destinataire(e) ∈ {pilote, agent}` (défaut : pilote, [CONFLIT-22]) avec `créateur ∈ modules ∪ {utilisateur} ∪ sources`. Le quatrième statut, `inconnu`, est dérivé (RG-19.10), jamais stocké. RG-6.1 et RG-6.2 s'appliquent à l'élément du socle. Les champs propres au planning (rang, priorité, durée, jour planifié, urgence, sujet public) sont une extension de l'élément.
 - **Cas d'erreur :**
   - Créateur absent ou inconnu → refus explicite.
   - Forme invalide (RG-6.1) → refus explicite, quel que soit le créateur.
@@ -1123,24 +1156,47 @@
 - **Réf AC :** [US-19/AC-19.2]
 - **Expression formelle :** `∀ e affiché ou listé (toutes surfaces, sortie structurée comprise) : créateur(e) exposé`.
 
-**RG-19.3 : Bloqueurs actifs et jouabilité** `@Invariant`
+**RG-19.3 : Bloqueurs et jouabilité** `@Invariant`
 - **Réf AC :** [US-19/AC-19.3], [US-19/AC-19.4], edge « élément bloquant fait »
 - **Pré-conditions :** relation `bloque ⊆ Élément × Élément`, orientée (`b bloque e`).
 - **Post-conditions :** la jouabilité est une valeur dérivée, recalculée, jamais saisie.
-- **Expression formelle :** `bloqueurs_actifs(e) = { b : b bloque e ∧ statut(b) = actif }` ; `jouable(e) ⇔ statut(e) = actif ∧ bloqueurs_actifs(e) = ∅ ∧ e ∉ cycle(bloque)`. Un bloqueur fait ou supprimé cesse de bloquer sans que la relation soit effacée (elle reste dans l'historique).
-- **Cas d'erreur :** relation vers un élément introuvable → refus explicite à la création ; relation reçue par synchronisation vers un élément inconnu → conservée, ignorée pour la jouabilité jusqu'à réception de l'élément [DÉRIVÉE].
+- **Expression formelle :** `bloqueurs_actifs(e) = { b : b bloque e ∧ statut_stocké(b) = actif }` (un bloqueur `inconnu` est stocké `actif` : **il bloque**) ; `jouable(e) ⇔ statut_stocké(e) = actif ∧ bloqueurs_actifs(e) = ∅ ∧ e ∉ cycle(bloque)`. Un bloqueur fait ou supprimé cesse de bloquer sans que la relation soit effacée.
+- **Cas d'erreur :** relation vers un élément introuvable → refus à la création ; relation reçue par synchronisation vers un élément inconnu → conservée, ignorée pour la jouabilité jusqu'à réception de l'élément [DÉRIVÉE].
 
 **RG-19.4 : Ce qu'un élément débloque** `@Invariant`
 - **Réf AC :** [US-19/AC-19.3], [US-21/AC-21.4]
-- **Expression formelle :** `débloque(e) = |{ x ≠ e : statut(x) = actif ∧ e →⁺ x dans le sous-graphe de bloque restreint aux éléments actifs }|` (direct et par ricochet ; un élément atteint par deux chemins compte une fois). `débloque_direct(e) = |{ x actif : e bloque x }|` est exposé aussi.
+- **Expression formelle :** `débloque(e) = |{ x ≠ e : statut_stocké(x) = actif ∧ e →⁺ x dans le sous-graphe de bloque restreint aux éléments actifs }|` (un élément atteint par deux chemins compte une fois). `débloque_direct(e) = |{ x actif : e bloque x }|` est exposé aussi. `partie_de` et `remplace` n'entrent pas dans ce calcul.
 
 **RG-19.5 : Boucles** `@Invariant`
 - **Réf AC :** [US-19] edge « boucle »
-- **Expression formelle :** `C = composantes fortement connexes de bloque, de taille ≥ 2 ou à boucle propre` ; `∀ e ∈ C : ¬jouable(e) ∧ signalé(C)` ; aucune donnée supprimée. Une boucle peut naître d'une fusion de synchronisation ou d'une source : elle est alors acceptée et signalée. Création locale d'une arête qui ferme une boucle : [AMB-23].
+- **Expression formelle :** `C = composantes fortement connexes de bloque, de taille ≥ 2 ou à boucle propre` ; `∀ e ∈ C : ¬jouable(e) ∧ signalé(C)` ; aucune donnée supprimée. Création locale d'une arête qui ferme une boucle → refusée ; boucle reçue par fusion ou d'une source → acceptée et signalée [AMB-23]. Pour en sortir : retirer une arête (RG-19.9).
 
 **RG-19.6 : Désactivation et relations** `@Invariant`
 - **Réf AC :** [US-19/AC-19.5], edge « module désactivé », RG-5.2, RG-5.5
-- **Expression formelle :** `désactiver(m)` ne supprime ni les éléments créés par `m` ni les relations qui les touchent ; `activer(m)` les rend visibles. Un bloqueur actif invisible (module désactivé) continue de bloquer : [AMB-24].
+- **Expression formelle :** `désactiver(m)` ne supprime ni les éléments créés par `m` ni les relations qui les touchent ; `activer(m)` les rend visibles. Un bloqueur actif invisible continue de bloquer, affiché « bloqué (module désactivé) » [AMB-24].
+
+**RG-19.7 : `partie_de`, une forêt sans effet sur la jouabilité** `@Invariant` [arbitrage 2 sur la spec formelle]
+- **Réf AC :** [US-19/AC-19.6]
+- **Expression formelle :** `parent(e)` est **un champ** de l'élément enfant (au plus un parent par construction, fusion par dernière écriture comme tout champ). `partie_de` n'a aucun effet sur `jouable` ni sur `débloque`. Un parent ne passe jamais à `fait` seul : quand son dernier enfant non supprimé passe à `fait`, une question « parent fait ? » est posée (une par parent, RG-13.7). Une arête `bloque` entre un élément et l'un de ses ancêtres ou descendants est refusée à la création locale ; reçue par fusion ou d'une source, elle est conservée et signalée.
+- **Cas d'erreur :** `parent(e)` qui fermerait une boucle de parenté → refus local ; boucle de parenté issue d'une fusion → signalée, les éléments concernés traités comme sans parent jusqu'à correction.
+- **Usage V1 :** le lot de cadrage (RG-21.6) est un élément parent de ses questions.
+
+**RG-19.8 : `remplace`** `@Invariant` [arbitrage 2 sur la spec formelle]
+- **Réf AC :** [US-19/AC-19.6]
+- **Expression formelle :** `remplacer(n, a)` (n remplace a) `→ statut_stocké(a) = supprimé (auteur = remplacement, récupérable) ∧ ∀ arête bloque touchant a (entrante ou sortante, hors n) : reportée sur n`. `remplace` est acyclique (refus local, signalement si fusion). Supprimer `n` ne ressuscite pas `a`. Chaîne `A remplace B remplace C` : chaque remplacement s'applique à son heure, sans effet rétroactif. Un geste rouvert n'est pas un remplacement (RG-23.7, [CONFLIT-21]).
+- **Cas d'erreur :** `a` déjà fait ou supprimé → refus.
+
+**RG-19.9 : Arête retirée** `@Property`
+- **Réf AC :** [US-19/AC-19.6], edge « boucle »
+- **État externe requis :** arêtes réaffirmées par une source à chaque lecture.
+- **Simulateur nécessaire :** source simulée qui réaffirme ses arêtes.
+- **Expression formelle :** `retirer_arête(x)` (action du catalogue, auteur tracé) marque l'arête « retirée » ; une source qui la réaffirme ne la rétablit pas ; seul un auteur non source la rétablit.
+
+**RG-19.10 : Statut `inconnu`, dérivé et jamais rassurant** `@Property` [arbitrage 1 sur la spec formelle]
+- **Réf AC :** [US-19/AC-19.1], [US-20/AC-20.3], [US-23/AC-23.5]
+- **État externe requis :** date de la dernière lecture réussie de la source de chaque élément (champ synchronisé, écrit par l'appareil qui lit la source).
+- **Simulateur nécessaire :** source commandable (panne, reprise) + horloge.
+- **Expression formelle :** `statut(e) = inconnu ⇔ statut_stocké(e) = actif ∧ e est lu dans une source ∧ (dernière lecture de la source échouée ∨ âge > A_source(s))` ; sinon `statut(e) = statut_stocké(e)`. Un élément `inconnu` : reste dans la pile, marqué ; bloque ses cibles (RG-19.3) ; n'est jamais présenté comme fait ni comme « rien à faire ». Le pilote peut le déclarer fait (RG-25.12) ; une lecture ultérieure qui le dit ouvert le rouvre avec alerte (RG-23.7). `inconnu` remplace la notion « non à jour » d'un élément ; `A_source` : [À DÉFINIR] par source au cycle de US-20.
 
 #### Matrice de cas — US-19
 
@@ -1154,32 +1210,38 @@
 | 6 | Créateur absent | Erreur | élément sans créateur | — | refus | RG-19.1 |
 | 7 | Module créateur désactivé | Edge | désactiver agents | gestes actifs | gestes et relations conservés | RG-19.6 |
 | 8 | Diamant | Edge | A bloque B et C, B et C bloquent D | actifs | débloque(A) = 3 | RG-19.4 |
+| 9 | Bloqueur dont la source tombe | Edge | forge injoignable | revue X bloque « déployer » | X `inconnu`, « déployer » reste non jouable | RG-19.3, RG-19.10 |
+| 10 | Deux parents posés sur deux appareils | Edge | synchro | `parent(C)` = P1 et P2 | un seul parent (dernière écriture), écart récupérable | RG-19.7 |
+| 11 | Parent bloque son enfant | Erreur | P bloque C | C partie_de P | refus local | RG-19.7 |
+| 12 | Dernier enfant fait | Nominal | C → fait | seul enfant actif de P | une question « P fait ? », P reste actif | RG-19.7 |
+| 13 | Remplacement | Nominal | N remplace A | A bloque B | A supprimé (récupérable), N bloque B | RG-19.8 |
+| 14 | Arête retirée, source qui la réaffirme | Edge | relecture de la source | arête retirée par le pilote | arête toujours retirée | RG-19.9 |
 
 ### SPEC-US-20 : Brancher des sources externes
-**Réf :** US-20, RG-G2, RG-G5, RG-G10 [ARB-12]
+**Réf :** US-20, RG-G2, RG-G5, RG-G10 [ARB-12]. **Périmètre : V1.**
 
 #### Règles métier formalisées
 
 **RG-20.1 : Trace de la source** `@Invariant`
 - **Réf AC :** [US-20/AC-20.1]
-- **Expression formelle :** `∀ e créé par une source s : origine(e) = (s, objet_id)` ; `∀ (s, objet_id) : au plus un élément non supprimé` [DÉRIVÉE] (relire la source deux fois ne crée pas de doublon).
+- **Expression formelle :** `∀ e créé par une source s : origine(e) = (s, objet_id)` ; `∀ (s, objet_id) : au plus un élément non supprimé` [DÉRIVÉE].
 - **Cas d'erreur :** objet sans identifiant stable → élément refusé et signalé.
 
-**RG-20.2 : Cycle de vie piloté par la source** `@Property`
+**RG-20.2 : Cycle de vie piloté par une source qui lit** `@Property`
 - **Réf AC :** [US-20/AC-20.1], cas nominal « forge »
 - **État externe requis :** état des objets dans la source.
 - **Simulateur nécessaire :** source simulée (création, modification, clôture, réouverture, suppression d'objets).
-- **Expression formelle :** `objet créé → élément actif` ; `objet modifié → champs repris` ; `objet clos → statut(e) = fait, auteur = source`. Statut d'un objet supprimé à la source : [AMB-37].
+- **Expression formelle :** pour une source qui **lit** l'état d'un outil tiers (forge, chaîne d'intégration, outil de suivi, agenda, outil d'exécution) : `objet créé → élément actif` ; `objet modifié → champs repris` (hors arêtes retirées, RG-19.9) ; `objet clos → statut = fait, auteur = source` ; `objet supprimé → statut = supprimé, auteur = source, récupérable` [AMB-37]. Le dépôt par CLI/MCP n'est pas une source qui lit : il crée, il ne clôt pas (RG-20.7).
 
 **RG-20.3 : Sources interchangeables** `@Invariant` `[CLASSIFICATION À VALIDER]`
 - **Réf AC :** [US-20/AC-20.2]
-- **Expression formelle :** `∀ module m, ∀ ensembles de sources S1, S2 : comportement(m) ne dépend que des éléments, pas de l'identité des sources`. Contrainte de structure autant que de comportement : testable par un module exécuté avec des sources simulées différentes.
+- **Expression formelle :** `∀ module m, ∀ ensembles de sources S1, S2 : comportement(m) ne dépend que des éléments, pas de l'identité des sources`.
 
 **RG-20.4 : Source injoignable** `@Property`
 - **Réf AC :** [US-20/AC-20.3]
 - **État externe requis :** joignabilité de la source, horloge.
 - **Simulateur nécessaire :** source commandable (panne, lenteur, reprise) + horloge.
-- **Expression formelle :** `injoignable(s) → éléments(s) conservés ∧ marqués non à jour ∧ date de dernière lecture réussie affichée ∧ reste de l'outil nominal`.
+- **Expression formelle :** `injoignable(s) → éléments(s) conservés ∧ statut inconnu (RG-19.10) ∧ date de dernière lecture réussie affichée ∧ reste de l'outil nominal`.
 
 **RG-20.5 : Périmètre ouvert** `@Property`
 - **Réf AC :** [US-20/AC-20.4], RG-1.2
@@ -1188,7 +1250,12 @@
 
 **RG-20.6 : Données mal formées** `@Invariant`
 - **Réf AC :** [US-20] edge « données mal formées »
-- **Expression formelle :** `lot(s) = valides ⊎ invalides → valides pris en compte ∧ ∀ i ∈ invalides : refusé ∧ signalé` ; un objet invalide ne fait jamais échouer le lot.
+- **Expression formelle :** `lot(s) = valides ⊎ invalides → valides pris en compte ∧ ∀ i ∈ invalides : refusé ∧ signalé`.
+
+**RG-20.7 : Une source ne clôt jamais un geste adressé au pilote** `@Invariant` [ARB-DA]
+- **Réf AC :** [US-20/AC-20.5], [US-25/AC-25.10], RG-G12
+- **Expression formelle :** `destinataire(g) = pilote → statut_stocké(g) := fait seulement par (a) une action du pilote (RG-25.12), (b) l'exécution réussie de son autorisation (RG-25.4), ou (c) une source qui lit l'objet principal de g dans un outil tiers (RG-23.1)`. La session qui a déposé `g` peut le **retirer** (`supprimé`, auteur = session, alerte « retiré par la session », récupérable) ; un retrait n'est jamais une réponse et ne transmet rien (RG-25.6). Un geste dont le destinataire est un agent (renvoyé, RG-24.4) peut être déclaré fait par une session de son chantier.
+- **Cas d'erreur :** une session déclare fait ou tranche un geste adressé au pilote → refus explicite.
 
 #### Matrice de cas — US-20
 
@@ -1197,26 +1264,28 @@
 | 1 | Relecture à relire | Nominal | forge : modification à relire | — | un élément, origine (forge, id) | RG-20.1 |
 | 2 | Fusion à la forge | Nominal | objet clos | élément actif | élément fait, auteur = source | RG-20.2 |
 | 3 | Double lecture | Edge | même objet lu deux fois | élément existant | aucun doublon | RG-20.1 |
-| 4 | Forge en panne | Erreur | lecture échoue | éléments connus | conservés, « non à jour » + date | RG-20.4 |
+| 4 | Forge en panne | Erreur | lecture échoue | éléments connus | conservés, `inconnu` + date | RG-20.4, RG-19.10 |
 | 5 | Un objet mal formé sur dix | Erreur | lot | — | 9 pris en compte, 1 refusé et signalé | RG-20.6 |
 | 6 | Deux sources, même objet | Edge | — | — | [RENVOI-10] | — |
+| 7 | Agent clôt sa propre décision | Erreur | dépôt « a : fusionner / b : attendre », puis « fait » par la CLI | geste au pilote | refus | RG-20.7 |
+| 8 | Session retire son geste | Nominal | retrait | geste au pilote | supprimé, alerte, aucune réponse transmise | RG-20.7 |
 
 ### SPEC-US-21 : Voir dans ma pile ce que mes agents attendent de moi, quel que soit leur outil
-**Réf :** US-21, RG-G10, RG-G11 ; arbitrage QD-2 [ARB-12]. Modèle formel : `formal/geste.puml`.
+**Réf :** US-21, RG-G10, RG-G11 ; arbitrage QD-2 [ARB-12]. Modèle formel : `formal/geste.puml`. **Périmètre : V1.**
 
 #### Règles métier formalisées
 
 **RG-21.1 : Un geste est un élément du socle** `@Invariant`
 - **Réf AC :** [US-21/AC-21.1]
-- **Expression formelle :** `∀ geste g : g est un élément (RG-19.1) ∧ créateur(g) = agents ∧ origine(g) ∋ (outil d'exécution, session)`. Correspondance entre forme du geste et type d'élément : [AMB-26].
+- **Expression formelle :** `∀ geste g : g est un élément (RG-19.1) ∧ créateur(g) = agents ∧ origine(g) ∋ (outil d'exécution, session, chantier)`. « à autoriser » et « à la main » → type `geste` ; « décision » → `décision en attente` [AMB-26].
 
 **RG-21.2 : Aucune dépendance à un outil d'agents** `@Invariant` [ARB-12 QD-2]
 - **Réf AC :** [US-21/AC-21.2], RG-G10
-- **Expression formelle :** `le module agents est complet avec sources_agents = {dépôt par CLI/MCP}` (sans Claude Code) ; `|sources_agents prises en charge| ≥ 2` dès la première story. Le dépôt par CLI/MCP passe par les surfaces du socle (RG-3.1, RG-4.1).
+- **Expression formelle :** `le module agents est complet avec sources_agents = {dépôt par CLI/MCP}` (sans Claude Code) ; `|sources_agents prises en charge| ≥ 2` dès la première story. Le dépôt par CLI/MCP passe par les surfaces du socle (RG-3.1, RG-4.1). Pour un outil sans lanceur, les règles qui exigent le lancement sont surveillées (RG-26.5).
 
 **RG-21.3 : Intitulé en clair** `@Invariant`
 - **Réf AC :** [US-21/AC-21.3]
-- **Expression formelle :** `intitulé(g)` tient sur une ligne, nomme le dépôt et l'objet, et n'est pas réduit à des identifiants (numéros, codes) ; les identifiants restent dans le détail. Critère exact de « réduit à des identifiants » et longueur maximale : [À DÉFINIR] au cycle de US-21.
+- **Expression formelle :** `intitulé(g)` tient sur une ligne et n'est pas réduit à des identifiants (critère décidable : [À DÉFINIR] au cycle de US-21, par ex. « pas seulement `#\d+`, codes et nombres »). Le dépôt et l'objet sont portés par le champ typé `objets(g)` (RG-22.7) et affichés à côté de l'intitulé ; leur exactitude n'est pas décidable par l'outil [AMB-30].
 - **Cas d'erreur :** intitulé réduit à un identifiant (ex. « #1094 ») → geste refusé et rendu à la session.
 
 **RG-21.4 : Ce que le geste débloque, et qui l'attend** `@Invariant`
@@ -1225,11 +1294,11 @@
 
 **RG-21.5 : Compte rendu sans bruit** `@Invariant`
 - **Réf AC :** [US-21/AC-21.5], douleur 3
-- **Expression formelle :** `rendre_compte(s, points)` ajoute `|{ p ∈ points : reste(p) ∨ bloque(p) }|` éléments, un par point ; `rendre_compte(s, ∅ restant) → +0`. Rejouer le même compte rendu n'ajoute rien (identifiant déterministe par session et point).
+- **Expression formelle :** `rendre_compte(s, points)` ajoute `|{ p ∈ points : reste(p) ∨ bloque(p) }|` éléments, un par point ; `rendre_compte(s, ∅ restant) → +0`. Rejouer le même compte rendu n'ajoute rien : identifiant déterministe par **(chantier, point)**, stable à la reprise d'une session sous un nouvel identifiant (RG-27.2).
 
 **RG-21.6 : Questions de cadrage en un lot** `@Invariant`
 - **Réf AC :** [US-21/AC-21.6], douleur 5
-- **Expression formelle :** les questions rendues par une session en fin de phase forment un lot unique `L(s, phase)`, rattaché à `s`, présenté comme une unité ; une question posée en direct par un agent reste une question isolée.
+- **Expression formelle :** les questions rendues par une session en fin de phase forment un lot unique `L(chantier, phase)`, élément parent de ses questions (RG-19.7), présenté comme une unité ; une question posée en direct par un agent reste isolée.
 
 **RG-21.7 : Un geste fait quitte la pile dans la minute** `@Property`
 - **Réf AC :** [US-21/AC-21.7], RG-6.2
@@ -1240,37 +1309,42 @@
 - **Réf AC :** [US-21] edge « session n'existe plus »
 - **État externe requis :** sessions connues de l'outil d'exécution (RG-26.1).
 - **Simulateur nécessaire :** outil d'exécution simulé (sessions qui disparaissent).
-- **Expression formelle :** `session(g) introuvable → g conservé ∧ alerte « session introuvable »` ; jamais de suppression silencieuse (RG-G7).
+- **Expression formelle :** `session(g) introuvable → g conservé ∧ alerte « session introuvable »` ; une réponse donnée alors reste en alerte « réponse non délivrée » jusqu'à rattachement (RG-27.2) ; jamais de suppression silencieuse (RG-G7).
 
 **RG-21.9 : Geste sans forme reconnue** `@Invariant`
 - **Réf AC :** [US-21] edge « sans forme reconnue »
-- **Expression formelle :** `forme(g) ∉ {à autoriser, à la main, décision} → alerte ∧ ¬jouable(g)`.
+- **Expression formelle :** `forme(g) ∉ {à autoriser, à la main, décision} → refusé` ; le refus reste visible au pilote dans la liste des alertes (« refusé : raison »), hors de la pile, et est rendu à la session quand l'outil d'exécution offre un canal retour. Vaut pour tout refus à l'entrée (RG-21.3, RG-22.x, RG-24.x).
+
+**RG-21.10 : Identité du déposant** `@Invariant` [ARB-DA 1], [MANQUE-10]
+- **Réf AC :** [US-21/AC-21.1], [US-26/AC-26.5]
+- **Expression formelle :** une session lancée par OpenArbitre reçoit au lancement une identité de session propre ; `dépôt portant cette identité → session(g) vérifiée` ; tout autre dépôt → `g` marqué « déposant non vérifié », affiché comme tel. Un dépôt au nom d'une autre session lancée → refus.
 
 #### Matrice de cas — US-21
 
 | # | Cas | Type | Input | État | Résultat attendu | Réf règle |
 |---|-----|------|-------|------|-------------------|-----------|
 | 1 | Trois sessions, deux attentes | Nominal | comptes rendus | — | deux lignes, objet et débloque ; rien pour la troisième | RG-21.4, RG-21.5 |
-| 2 | Sans Claude Code | Nominal | geste déposé en CLI | Claude Code absent | geste dans la pile | RG-21.2 |
-| 3 | Intitulé « PR #33 » | Erreur | — | — | refusé, rendu à la session | RG-21.3 |
-| 4 | Compte rendu rejoué | Edge | même rapport ×2 | — | aucun doublon | RG-21.5 |
-| 5 | Lot de cadrage | Nominal | 4 questions fin de phase | — | un lot, une unité | RG-21.6 |
+| 2 | Sans Claude Code | Nominal | geste déposé en CLI | Claude Code absent | geste dans la pile, « déposant non vérifié » si session non lancée | RG-21.2, RG-21.10 |
+| 3 | Intitulé « PR #33 » | Erreur | — | — | refusé, alerte, rendu à la session | RG-21.3, RG-21.9 |
+| 4 | Compte rendu rejoué après reprise | Edge | même rapport ×2, nouvel id de session | — | aucun doublon | RG-21.5 |
+| 5 | Lot de cadrage | Nominal | 4 questions fin de phase | — | un lot parent, une unité | RG-21.6 |
 | 6 | Session disparue | Edge | — | geste actif | alerte, conservé | RG-21.8 |
-| 7 | Forme inconnue | Erreur | forme absente | — | alerte, non jouable | RG-21.9 |
+| 7 | Forme inconnue | Erreur | forme absente | — | refusé, visible en alerte | RG-21.9 |
+| 8 | Dépôt au nom d'une autre session | Erreur | identité de s1 utilisée par s2 | sessions lancées | refus | RG-21.10 |
 
 ### SPEC-US-22 : Des gestes de trois formes, sans remplissage
-**Réf :** US-22, RG-G11, RG-G12 ; fiche de la bande §5 (invariants de sécurité).
+**Réf :** US-22, RG-G11, RG-G12 ; fiche de la bande §5. **Périmètre : V1.**
 
 #### Règles métier formalisées
 
-**RG-22.1 : Forme « à autoriser »** `@Invariant`
+**RG-22.1 : Forme « à autoriser »** `@Invariant` [ARB-DA 5]
 - **Réf AC :** [US-22/AC-22.1]
-- **Expression formelle :** `forme(g) = à autoriser ⇒ commande(g) non vide ∧ portée_exécution(g) ∈ {brouillon, préproduction, fusion, production}` ; portée absente → `production`.
-- **Cas d'erreur :** commande vide → geste refusé ; portée inconnue → geste refusé (jamais rabattue sur une portée plus faible).
+- **Expression formelle :** `forme(g) = à autoriser ⇒ commande(g) non vide ∧ portée_exécution(g) ∈ {brouillon, préproduction, fusion, production} ∧ cible(g) déclarée` ; portée absente → `production` ; cible absente → la copie de travail de la session. `portée ∈ {brouillon, préproduction} ⇒ commande(g) ∈ opérations_engageantes` (réglage du pilote, RG-25.12) ; sinon refus, rendu à un agent (douleur 10). `critique(cible(g)) ⇒ portée = production`, avec `critique(c) ⇔ c ∈ cibles_critiques` (réglage du pilote ; un sous-ensemble de la production).
+- **Cas d'erreur :** commande vide → refus ; portée inconnue → refus (jamais rabattue sur une portée plus faible) ; brouillon hors opérations engageantes → refus ; cible critique avec portée ≠ production → refus.
 
 **RG-22.2 : Forme « à la main »** `@Invariant`
 - **Réf AC :** [US-22/AC-22.2], edges « une étape ou plus de quatre », « adresse en http »
-- **Expression formelle :** `forme(g) = à la main ⇒ 2 ≤ |étapes(g)| ≤ 4 ∧ adresse(g) présente` ; adresse non conforme à RG-22.6 → geste affiché sans adresse, avec alerte (pas de refus). Adresse obligatoire ou non pour une action hors web : [AMB-27].
+- **Expression formelle :** `forme(g) = à la main ⇒ 2 ≤ |étapes(g)| ≤ 4 ∧ adresse(g) présente` ; adresse non conforme à RG-22.6 → geste affiché sans adresse, avec alerte. Action hors web : [AMB-27].
 - **Cas d'erreur :** `|étapes| < 2 ∨ > 4` → refusé et signalé à la session productrice.
 
 **RG-22.3 : Forme « décision »** `@Invariant`
@@ -1279,16 +1353,21 @@
 
 **RG-22.4 : Rien que ce qui sert à agir** `@Invariant`
 - **Réf AC :** [US-22/AC-22.4], douleur 14
-- **Expression formelle :** `contenu_affiché(g) ⊆ { commande | étapes | question + options, portée_exécution, catégorie (RG-24.3), une ligne « débloque », adresse }` ; aucun champ libre de justification ou d'interprétation n'existe dans la forme d'un geste.
+- **Expression formelle :** `contenu_affiché(g) ⊆ { commande | étapes | question + options, portée_exécution, cible, objets (RG-22.7), catégorie (RG-24.3), une ligne « débloque », adresse }` ; aucun champ libre de justification ou d'interprétation n'existe dans la forme d'un geste.
 
 **RG-22.5 : Commande courte** `@Invariant`
 - **Réf AC :** [US-22/AC-22.5], douleur 17
-- **Expression formelle :** `forme(g) = à autoriser ⇒ commande(g) tient sur une ligne ∧ |commande(g)| ≤ L_max`. Proposition : `L_max = 200` caractères [À DÉFINIR] au cycle de US-22.
-- **Cas d'erreur :** commande trop longue ou multiligne → geste refusé, la session doit le remplacer par un script court.
+- **Expression formelle :** `forme(g) = à autoriser ⇒ commande(g) tient sur une ligne ∧ |commande(g)| ≤ L_max`. Proposition : `L_max = 200` caractères [À DÉFINIR] au cycle de US-22. Un script remplaçant une commande longue est couvert par l'empreinte (RG-25.2).
+- **Cas d'erreur :** commande trop longue ou multiligne → geste refusé, la session doit la remplacer par un script court versionné dans la copie de travail.
 
 **RG-22.6 : Adresse stricte et texte propre** `@Invariant`
 - **Réf AC :** [US-22/AC-22.6]
-- **Expression formelle :** `adresse valide ⇔ schéma = https ∧ hôte = nom de domaine valide ∧ sans identifiants ni port inattendu ∧ sans caractère de contrôle ni espace` ; `∀ texte affiché : caractères de contrôle retirés`. Sauf la commande d'un geste « à autoriser », qui n'est jamais retouchée : [CONFLIT-20].
+- **Expression formelle :** `adresse valide ⇔ schéma = https ∧ hôte = nom de domaine valide ∧ sans identifiants ni port inattendu ∧ sans caractère de contrôle ni espace` ; `∀ texte affiché : caractères de contrôle retirés`, sauf la commande d'un geste « à autoriser », jamais retouchée : un caractère de contrôle la fait refuser [CONFLIT-20].
+
+**RG-22.7 : Objets typés** `@Invariant` [ARB-DA], F-7
+- **Réf AC :** [US-22/AC-22.7], [US-23/AC-23.1], [US-25/AC-25.5]
+- **Expression formelle :** `objets(g) = [(sorte, localisateur, version_vue?)]`, le premier étant l'**objet principal** ; `sorte ∈ sortes_lisibles ∪ {autre}` où `sortes_lisibles` = sortes qu'une source branchée sait lire (V1 : revue de code, exécution de chaîne d'intégration). `vérifiable(g) ⇔ objets(g) ≠ [] ∧ sorte(principal(g)) ∈ sortes_lisibles`. Obligatoire pour « à autoriser » de portée fusion ou production, et pour toute approbation (RG-25.5).
+- **Cas d'erreur :** localisateur mal formé pour sa sorte → refus ; « à autoriser » fusion ou production sans objet principal → refus.
 
 #### Matrice de cas — US-22
 
@@ -1303,25 +1382,28 @@
 | 7 | Commande de 600 caractères | Erreur | — | — | refusé, script demandé | RG-22.5 |
 | 8 | Caractère de contrôle dans l'intitulé | Edge | ESC dans le texte | — | retiré à l'affichage | RG-22.6 |
 | 9 | Caractère de contrôle dans une commande | Erreur | — | — | geste refusé (CONFLIT-20) | RG-22.6 |
+| 10 | Go brouillon « fermer la PR » | Erreur | portée brouillon | hors opérations engageantes | refusé, rendu à un agent | RG-22.1 |
+| 11 | Cible critique en préproduction | Erreur | — | cible ∈ cibles_critiques | refusé | RG-22.1 |
+| 12 | Fusion sans objet | Erreur | `gh pr merge 36`, objets vides | — | refusé | RG-22.7 |
 
-### SPEC-US-23 : Une pile juste, rapprochée de la réalité avant tout affichage
-**Réf :** US-23, RG-G7, RG-G12 ; fiche §5 « lecture périmée jamais rassurante ».
+### SPEC-US-23 : Une pile juste, rapprochée de la réalité
+**Réf :** US-23, RG-G7, RG-G12 ; fiche §5 « lecture périmée jamais rassurante ». **Périmètre : V1.**
 
 #### Règles métier formalisées
 
-**RG-23.1 : Rapprochement avant affichage** `@Property`
+**RG-23.1 : Rapprochement par la source** `@Property`
 - **Réf AC :** [US-23/AC-23.1], douleur 6
-- **État externe requis :** état des objets dans les outils de référence (forge, chaîne d'intégration, droits d'accès, base de données).
-- **Simulateur nécessaire :** outils de référence simulés (objets faits, non faits, illisibles, injoignables).
-- **Expression formelle :** `afficher(pile) à t ⇒ ∀ g vérifiable : rapproché(g) avec une lecture d'âge ≤ A_max ∧ (fait_selon_outil(g) → statut(g) = fait ∧ g ∉ affichage)`.
+- **État externe requis :** état des objets dans les outils de référence (forge, chaîne d'intégration).
+- **Simulateur nécessaire :** outils de référence simulés (objets faits, non faits, illisibles, injoignables) + horloge + compteur d'appels.
+- **Expression formelle :** `∀ g vérifiable : principal(g)` est relu par sa source au plus tous les `A_source(s)`, dans un budget d'appels par source ; `fait_selon_outil(principal(g)) → statut(g) = fait (auteur = source) ∧ g ∉ affichage` ; une lecture plus vieille que `A_source` rend `g` `inconnu` (RG-19.10). Aucun affichage n'attend un rapprochement ; avant d'accepter une action du pilote sur `g`, la machine exécutante relit `principal(g)` (RG-25.10).
 
 **RG-23.2 : Une seule question « déjà fait ? »** `@Invariant`
 - **Réf AC :** [US-23/AC-23.2]
-- **Expression formelle :** `N = { g actif : ¬lisible(g) ∧ candidat(g) }` ; `N ≠ ∅ → exactement une question « déjà fait ? » ouverte, portant sur N entier` ; jamais une question par geste. Définition de `candidat` : [AMB-28].
+- **Expression formelle :** `N = { g actif adressé au pilote : ¬vérifiable(g) ∧ candidat(g) }` ; `N ≠ ∅ → exactement une question « déjà fait ? » ouverte, portant sur N entier`, quel que soit le nombre d'appareils (règle d'AMB-22) ; jamais une question par geste. `candidat` : [AMB-28]. Répondre est une action du pilote (RG-25.12).
 
 **RG-23.3 : Objet clos purgé** `@Invariant`
 - **Réf AC :** [US-23/AC-23.3], douleur 7
-- **Expression formelle :** `clos(o) → ∀ g actif référençant o : référence retirée ∨ g signalé` ; `objet_principal(g) clos → g n'est jamais le geste courant ni en tête`.
+- **Expression formelle :** `clos(o) → ∀ g actif avec o ∈ objets(g), o ≠ principal(g) : g signalé` ; `principal(g) clos → statut(g) = fait` (RG-23.1), donc jamais geste courant ni en tête.
 
 **RG-23.4 : « Fait » du pilote = fait** `@Invariant`
 - **Réf AC :** [US-23/AC-23.4], douleur 8
@@ -1329,42 +1411,44 @@
 
 **RG-23.5 : Âge de lecture toujours visible** `@Invariant`
 - **Réf AC :** [US-23/AC-23.5], fiche §5
-- **Expression formelle :** `∀ affichage de la pile : âge(lecture) affiché` ; `pile = ∅ ∧ âge > A_max → « non à jour »`, jamais « rien à faire ». Proposition : `A_max = 30 s` pour une lecture locale, comme la bande [À DÉFINIR] au cycle de US-23.
+- **Expression formelle :** `∀ affichage de la pile : âge de la plus ancienne lecture de source affiché` ; `pile = ∅ ∧ ∃ source s : âge(s) > A_source(s) → « non à jour »`, jamais « rien à faire ». L'âge est une information : il ne motive aucun refus sur l'appareil qui affiche (RG-25.10).
 
 **RG-23.6 : Outil de référence injoignable** `@Property`
 - **Réf AC :** [US-23] edge « injoignable »
 - **Simulateur nécessaire :** outil de référence commandable + horloge.
-- **Expression formelle :** `injoignable(outil) → gestes concernés affichés ∧ marqués non vérifiés ∧ heure de dernière vérification réussie affichée`.
+- **Expression formelle :** `injoignable(outil) → gestes concernés affichés ∧ inconnu (RG-19.10) ∧ heure de dernière vérification réussie affichée`.
 
 **RG-23.7 : Geste rouvert** `@Property`
 - **Réf AC :** [US-23] edge « rouvert »
 - **Simulateur nécessaire :** outil de référence qui rouvre un objet.
-- **Expression formelle :** `statut(g) = fait ∧ rouvert_selon_outil(g) → g actif ∧ alerte`. Retour de `fait` à `actif` : [CONFLIT-21].
+- **Expression formelle :** `statut(g) = fait ∧ rouvert_selon_outil(principal(g)) → g actif ∧ alerte`, auteur = source [CONFLIT-21]. Même élément, aucun remplacement.
 
 #### Matrice de cas — US-23
 
 | # | Cas | Type | Input | État | Résultat attendu | Réf règle |
 |---|-----|------|-------|------|-------------------|-----------|
-| 1 | Matin après des fusions | Nominal | affichage | 8 gestes, 4 objets fusionnés | 4 clos, non affichés ; 2 non vérifiables en une question | RG-23.1, RG-23.2 |
+| 1 | Matin après des fusions | Nominal | affichage | 8 gestes, 4 objets principaux fusionnés | 4 faits, non affichés ; 2 non vérifiables en une question | RG-23.1, RG-23.2 |
 | 2 | Fait à la main | Nominal | « fait » | geste à la main | clos, sans réserve | RG-23.4 |
-| 3 | Modification fusionnée citée | Edge | fusion | geste qui la cite | référence retirée ou signalée, jamais en tête | RG-23.3 |
-| 4 | Pile vide, lecture vieille | Edge | affichage | âge 5 min | « non à jour » | RG-23.5 |
-| 5 | Forge injoignable | Erreur | affichage | — | gestes affichés, non vérifiés + heure | RG-23.6 |
+| 3 | Objet secondaire fusionné | Edge | fusion | geste qui le cite en objet secondaire | signalé | RG-23.3 |
+| 4 | Pile vide, lecture vieille | Edge | affichage | âge 5 min > A_source | « non à jour » | RG-23.5 |
+| 5 | Forge injoignable | Erreur | affichage | — | gestes affichés, `inconnu` + heure | RG-23.6 |
 | 6 | Objet rouvert | Edge | réouverture | geste fait | geste revient + alerte | RG-23.7 |
+| 7 | Quota de la forge | Edge | affichage chaque seconde | 50 gestes | appels bornés par le budget, aucun affichage bloqué | RG-23.1 |
+| 8 | Question sur deux appareils | Edge | synchro | N non vérifiables | une seule question | RG-23.2 |
 
 ### SPEC-US-24 : Ne recevoir que ce que moi seul peux faire
-**Réf :** US-24, RG-G11.
+**Réf :** US-24, RG-G11. **Périmètre : V1.**
 
 #### Règles métier formalisées
 
 **RG-24.1 : Catégories du pilote** `@Invariant`
 - **Réf AC :** [US-24/AC-24.1], [US-24/AC-24.2], douleur 10
-- **Expression formelle :** `destinataire(g) = pilote ⇒ catégorie(g) ∈ {console tierce, authentification forte, valeur secrète, approbation engageante, décision réelle}`.
-- **Cas d'erreur :** catégorie absente ou hors liste → refus avec la raison, geste rendu à une session d'agent. Limite de ce que l'outil peut vérifier : [AMB-30].
+- **Expression formelle :** `destinataire(g) = pilote ⇒ catégorie(g) ∈ {console tierce, authentification forte, valeur secrète, approbation engageante, décision réelle}`. L'outil vérifie présence et cohérence (RG-24.2), pas la véracité [AMB-30].
+- **Cas d'erreur :** catégorie absente ou hors liste → refus avec la raison, geste rendu à une session d'agent (RG-21.9).
 
 **RG-24.2 : Cohérence forme / catégorie** `@Invariant` [DÉRIVÉE]
 - **Réf AC :** [US-24/AC-24.1], [US-22]
-- **Expression formelle :** `à autoriser ⇒ approbation engageante` ; `décision ⇒ décision réelle` ; `à la main ⇒ catégorie ∈ {console tierce, authentification forte, valeur secrète, approbation engageante}`. Toute autre combinaison est refusée.
+- **Expression formelle :** `à autoriser ⇒ approbation engageante` (avec la restriction de portée de RG-22.1) ; `décision ⇒ décision réelle` ; `à la main ⇒ catégorie ∈ {console tierce, authentification forte, valeur secrète, approbation engageante}`. Toute autre combinaison est refusée.
 
 **RG-24.3 : Catégorie affichée** `@Invariant`
 - **Réf AC :** [US-24/AC-24.3]
@@ -1372,7 +1456,7 @@
 
 **RG-24.4 : Renvoi à un agent** `@Invariant`
 - **Réf AC :** [US-24/AC-24.4]
-- **Expression formelle :** `renvoyer(g) → destinataire(g) = agent ∧ g ∉ pile du pilote ∧ g conservé (historique)`. Articulation avec « pile = éléments actifs » : [CONFLIT-22].
+- **Expression formelle :** `renvoyer(g)` (action du pilote) `→ destinataire(g) = agent ∧ statut_stocké(g) = actif ∧ g ∉ pile du pilote ∧ g conservé`. Pile du pilote = éléments actifs dont il est destinataire [CONFLIT-22]. Le geste renvoyé se ferme par une session de son chantier (RG-20.7) ; il continue de bloquer ses cibles tant qu'il est actif.
 
 **RG-24.5 : Geste mixte scindé** `@Invariant`
 - **Réf AC :** [US-24] edge « geste mixte »
@@ -1385,80 +1469,126 @@
 | 1 | Mot de passe en console | Nominal | à la main, valeur secrète | — | adressé au pilote, catégorie affichée | RG-24.1, RG-24.3 |
 | 2 | Fermer une modification obsolète | Erreur | catégorie absente | — | refusé, rendu à un agent | RG-24.1 |
 | 3 | Décision marquée « console tierce » | Erreur | — | — | refusé (incohérence) | RG-24.2 |
-| 4 | Renvoi par le pilote | Nominal | renvoyer | geste dans la pile | hors pile du pilote, conservé | RG-24.4 |
+| 4 | Renvoi par le pilote | Nominal | renvoyer | geste dans la pile | hors pile du pilote, actif, conservé | RG-24.4 |
 | 5 | Geste mixte | Edge | — | — | deux gestes, la part pilote bloque l'autre | RG-24.5 |
+| 6 | Geste renvoyé, fait par l'agent | Nominal | « fait » par une session du chantier | destinataire = agent | fait | RG-24.4, RG-20.7 |
 
 ### SPEC-US-25 : Autoriser et répondre depuis la vue, sans ambiguïté
-**Réf :** US-25, RG-G3, RG-G12 ; fiche §5. Modèle formel : `formal/geste.puml`.
+**Réf :** US-25, RG-G3, RG-G12 ; fiche §5 ; [ARB-DA 2, 3, 5]. Modèles formels : `formal/geste.puml`, `formal/securite.puml`. **Périmètre : V1** (ordinateur ; téléphone après V1).
 
 #### Règles métier formalisées
 
 **RG-25.1 : Agir depuis la vue** `@Invariant`
 - **Réf AC :** [US-25/AC-25.1], douleur 16
-- **Expression formelle :** `{ouvrir l'adresse, autoriser, déclarer fait, choisir une option, geste suivant}` sont des actions du catalogue, disponibles depuis la vue du geste, sans recopie de texte. Surfaces qui y ont droit : [CONFLIT-26].
+- **Expression formelle :** `{ouvrir l'adresse, autoriser, déclarer fait, choisir une option, geste suivant}` sont disponibles depuis la vue du geste dans l'interface, sans recopie de texte. Les actions du pilote parmi elles suivent RG-25.12.
 
-**RG-25.2 : Autorisation par empreinte** `@Invariant`
+**RG-25.2 : Empreinte de ce qui sera exécuté** `@Invariant` [ARB-DA], F-2
 - **Réf AC :** [US-25/AC-25.2], fiche §5
-- **Expression formelle :** `autorisation a = (g, empreinte(commande, portée_exécution) affichées, auteur = pilote, t, âge de la lecture vue)` ; `valide(a) ⇔ empreinte(a) = empreinte(commande(g), portée_exécution(g)) courante` ; `exécuter(g) ⇒ ∃ a valide`.
-- **Cas d'erreur :** commande ou portée modifiée après l'autorisation → autorisation caduque, geste repasse à autoriser.
+- **Expression formelle :** `empreinte(g) = H(commande, portée_exécution, cible, dépôt, révision courante (HEAD), répertoire de travail, version_vue(principal(g)))`, calculée par la machine exécutante sur la copie de travail de la session. `autorisable(g) ⇒ copie de travail propre` (aucune modification non validée ni fichier non suivi) : le contenu de tout script du dépôt est ainsi fixé par la révision. Une commande qui nomme un fichier exécutable hors du dépôt → refus. Le pilote voit et signe l'empreinte affichée ; `exécuter(g) ⇒ empreinte recalculée juste avant le lancement = empreinte signée`.
+- **Cas d'erreur :** commande, portée, cible, révision, répertoire, contenu suivi ou version de l'objet modifiés après l'autorisation → autorisation caduque, geste repasse à autoriser ; copie non propre → autorisation refusée avec la liste des fichiers en cause.
 
 **RG-25.3 : Portée production** `@Invariant`
 - **Réf AC :** [US-25/AC-25.3], fiche §5
-- **Expression formelle :** `portée_exécution(g) = production ⇒ confirmation complète (action dédiée, objet nommé, aucun raccourci) ∧ commande complète affichée avant confirmation ∧ t − dernière_modification(g) ≥ 30 s`.
+- **Expression formelle :** `portée_exécution(g) = production ⇒ confirmation complète dans l'interface (action dédiée, objet nommé, commande complète affichée, aucun raccourci) ∧ t_réception(go) − t_dernière_modification(g) ≥ 30 s`, les deux instants mesurés par l'horloge de la machine exécutante.
 - **Cas d'erreur :** raccourci → refus explicite ; geste modifié il y a moins de 30 s → refus explicite avec le temps restant.
 
-**RG-25.4 : Une autorisation, plusieurs exécutants possibles** `@Invariant`
-- **Réf AC :** [US-25/AC-25.4], douleur 11
-- **Expression formelle :** `a valide pour g → toute session peut exécuter g sans nouvelle autorisation tant que l'empreinte est inchangée` ; `exécution réussie → a consommée` (une autorisation ne sert qu'à une exécution réussie de son geste, jamais d'un autre geste de même commande). Effet d'une exécution échouée : [AMB-29].
+**RG-25.4 : Exécution exclusive, consommation, retrait** `@Property` [ARB-DA 5], F-3
+- **Réf AC :** [US-25/AC-25.4], [US-25/AC-25.11], douleur 11
+- **État externe requis :** demandes d'exécution concurrentes, processus qui meurent, horloge.
+- **Simulateur nécessaire :** exécuteur commandable (réussite, échec, blocage, arrêt brutal) + plusieurs sessions du chantier + horloge.
+- **Expression formelle :**
+  - **Qui :** toute session du chantier de `g`, ou le pilote, peut demander l'exécution ; seul l'exécuteur de la machine exécutante (RG-26.6) l'exécute, sans nouvelle autorisation tant que l'empreinte est inchangée.
+  - **Bail :** `prendre(g)` est atomique : `Autorisé → En exécution(bail, échéance)` ; au plus une prise active par geste ; une autre demande pendant la prise → refus « déjà en cours ». L'exécuteur renouvelle le bail tant que le processus vit ; bail expiré sans issue (exécuteur arrêté, machine redémarrée) → issue `inconnue`.
+  - **Issue :** `réussite → autorisation consommée ∧ statut(g) = fait`. `échec ∨ inconnue → critique(cible(g)) ? (autorisation consommée ∧ g Jouable ∧ alerte) : (g Autorisé ∧ alerte)`. Une autorisation ne sert qu'à son geste, jamais à un autre de même commande.
+  - **Retrait :** `retirer(g)` (action du pilote) : `Autorisé → Jouable` ; refusé pendant `En exécution` (pas d'interruption en V1).
+- **Cas d'erreur :** deux demandes simultanées → une seule prise ; demande d'une session d'un autre chantier → refus.
 
 **RG-25.5 : Approbation objet par objet** `@Invariant`
 - **Réf AC :** [US-25/AC-25.5], douleur 13
-- **Expression formelle :** `approuver(o, version_relue)` désigne un objet identifié ; désignation par numéro de liste → refus ; `version_courante(o) ≠ version_relue → refus`.
+- **Expression formelle :** `approuver(g)` porte sur `principal(g) = (sorte, localisateur, version_vue)` ; désignation par numéro de liste → refus ; `version_courante(principal(g)) ≠ version_vue → refus` (vérifié par la machine exécutante, RG-25.10).
 
 **RG-25.6 : Réponse à la session porteuse** `@Property`
 - **Réf AC :** [US-25/AC-25.6], douleur 12
-- **Simulateur nécessaire :** plusieurs sessions simulées.
-- **Expression formelle :** `réponse(g) → transmise à session(g) seule` ; aucune autre session ne reçoit de tâche de vérification.
+- **Simulateur nécessaire :** plusieurs sessions simulées, outils d'exécution avec et sans canal retour.
+- **Expression formelle :** `réponse(g) → livrée à session(g) seule`, par la capacité `envoyer_réponse` du lanceur quand elle existe, sinon lisible par cette session seule via la CLI/MCP (lecture de la réponse à son geste, identité RG-21.10) ; aucune autre session ne reçoit de tâche de vérification. Session introuvable → RG-21.8.
 
 **RG-25.7 : Mêmes règles sur tous les appareils** `@Invariant`
 - **Réf AC :** [US-25/AC-25.7], RG-G3
-- **Expression formelle :** `∀ surfaces s1, s2 ayant droit aux actions du pilote : autoriser_s1(x) ≡ autoriser_s2(x)`.
+- **Expression formelle :** `∀ appareils d1, d2 disposant de l'interface : action_pilote_d1(x) ≡ action_pilote_d2(x)` ; l'acceptation est décidée par la machine exécutante seule (RG-25.13), quel que soit l'appareil d'origine.
 
 **RG-25.8 : Geste bloqué** `@Invariant`
 - **Réf AC :** [US-25/AC-25.8]
-- **Expression formelle :** `¬jouable(g) → autoriser(g), fait(g) refusés ∧ bloqueurs_actifs(g) affichés`.
+- **Expression formelle :** `¬jouable(g) → autoriser(g), fait(g) refusés ∧ bloqueurs_actifs(g) affichés` (un bloqueur `inconnu` compte, RG-19.3).
 
-**RG-25.9 : Réponses concurrentes** `@Property`
+**RG-25.9 : Réponses concurrentes** `@Property` [arbitrage 4 sur la spec formelle]
 - **Réf AC :** [US-25] edge « deux appareils »
-- **Simulateur nécessaire :** deux appareils + relais + session exécutante.
-- **Expression formelle :** `deux réponses r1, r2 au même geste → une seule appliquée, l'autre signalée au pilote ∧ exécutions(g) ≤ 1`. Qui départage : [CONFLIT-23].
+- **Simulateur nécessaire :** deux appareils + relais + machine exécutante.
+- **Expression formelle :** les réponses sont des événements ajoutés, pas des champs écrasés ; `deux réponses r1, r2 au même geste → la machine exécutante applique la première reçue, refuse et signale l'autre ∧ exécutions(g) ≤ 1` [CONFLIT-23].
 
-**RG-25.10 : Lecture périmée** `@Invariant`
+**RG-25.10 : Lecture périmée, vérifiée à l'exécution** `@Property` F-13
 - **Réf AC :** [US-25] edge « lecture qui n'est plus à jour », RG-G12
-- **Expression formelle :** `âge(lecture vue au moment d'autoriser) > A_max → refus ∧ âge affiché`.
+- **État externe requis :** version courante de l'objet principal dans l'outil de référence.
+- **Simulateur nécessaire :** outil de référence dont les objets changent + relais avec délai.
+- **Expression formelle :** à la réception d'une action du pilote sur `g`, la machine exécutante relit `principal(g)` (si vérifiable) et recalcule l'empreinte ; `version_courante ≠ version_vue ∨ empreinte ≠ empreinte signée → refus ∧ raison affichée`. Le délai de synchronisation n'est jamais un motif de refus en soi : un go depuis le téléphone vu 60 s plus tôt est accepté si rien n'a changé.
+- **Cas d'erreur :** outil de référence injoignable à la relecture → refus « non vérifiable maintenant », jamais acceptation par défaut.
+
+**RG-25.11 : Fenêtre de présence** `@Property` [ARB-DA 2], F-1
+- **Réf AC :** [US-25/AC-25.9]
+- **État externe requis :** horloge de la machine exécutante, verrouillage de l'écran de l'appareil du pilote.
+- **Simulateur nécessaire :** horloge + authentificateur simulé (présence prouvée, refusée) + signal de verrouillage.
+- **Expression formelle :** `ouvrir_fenêtre(appareil)` exige une **preuve de présence** : une assertion d'un authentificateur enrôlé, avec vérification biométrique de l'utilisateur (Touch ID, passkey), sur un défi émis par la machine exécutante et sur une clé de fenêtre engendrée par l'interface pour cette fenêtre. `fenêtre ouverte ⇔ preuve valide ∧ t − t_ouverture < W ∧ ¬verrouillage depuis l'ouverture ∧ ¬fermée par le pilote`, `t` et `t_ouverture` sur l'horloge de la machine exécutante ; `W` = 15 min par défaut, réglable (RG-25.12). Au verrouillage, l'interface oublie la clé de fenêtre. Dans une fenêtre ouverte, une action du pilote se donne d'un clic, signée par la clé de fenêtre ; **sur une cible critique, chaque go exige une nouvelle preuve de présence portant sur `(g, empreinte)`**.
+- **Cas d'erreur :** aucune fenêtre ouverte → action refusée, l'interface propose d'en ouvrir une ; preuve refusée → fenêtre non ouverte.
+
+**RG-25.12 : Actions du pilote, liste fermée** `@Invariant` [arbitrage 6 sur la spec formelle], [ARB-DA 3], F-5
+- **Réf AC :** [US-25/AC-25.10], RG-G12
+- **Expression formelle :** `actions_pilote = { autoriser (go), retirer une autorisation, approuver un objet, déclarer fait, choisir une option (dont valider ou renvoyer une phase), répondre à « déjà fait ? », renvoyer à un agent, rattacher une session, accorder le rendu d'une ressource non sauvegardée, libérer une ressource tenue (US-29), amender les phases d'un chantier, modifier une déclaration de rôle, modifier les réglages de sécurité (cibles critiques, opérations engageantes, durée W, authentificateurs enrôlés) }`. `actions_pilote ∩ (catalogue(CLI) ∪ catalogue(MCP)) = ∅` ; elles ne sont offertes que par l'interface [CONFLIT-26], [CONFLIT-27]. Toute action hors de cette liste n'est pas réservée (lancer une session, déposer, retirer son propre geste, déplacer, appliquer l'ordre proposé, retirer une arête), et suit RG-3.1 et RG-4.1.
+
+**RG-25.13 : Ce que vérifie la machine exécutante** `@Invariant` [ARB-DA 2], F-1
+- **Réf AC :** [US-25/AC-25.9], [US-25/AC-25.10]
+- **Expression formelle :** `accepter(action a sur g) ⇔ a ∈ actions_pilote ∧ signature(a) valide par la clé d'une fenêtre ouverte (RG-25.11) ∧ a porte (g, empreinte, version_vue, nonce) ∧ nonce jamais vu ∧ (a = go ∧ critique(cible(g)) ⇒ a porte une preuve de présence fraîche sur (g, empreinte)) ∧ RG-25.3 ∧ RG-25.8 ∧ RG-25.10`. Toute autre écriture (base locale, journal de synchronisation, point d'accès local) qui prétend être une action du pilote est ignorée et signalée. Enrôler un authentificateur exige une preuve de présence d'un authentificateur déjà enrôlé, ou, pour le premier, une présence physique sur la machine exécutante.
+- **Cas d'erreur :** signature absente ou invalide, fenêtre expirée, nonce rejoué → refus ∧ alerte « action du pilote non prouvée ».
+
+**RG-25.14 : Sessions lancées tenues à l'écart** `@Property` [ARB-DA 1, 2]
+- **Réf AC :** [US-25/AC-25.9], [US-26/AC-26.5]
+- **État externe requis :** capacités de restriction de l'outil d'exécution.
+- **Simulateur nécessaire :** session lancée hostile (lit la base, appelle le point d'accès de l'interface, lance une commande de portée fusion ou production elle-même).
+- **Expression formelle :** pour un outil d'exécution doté de la capacité `restreindre` : une session lancée n'accède ni au stockage d'OpenArbitre, ni aux clés de l'interface, ni aux identifiants d'exécution des cibles de portée fusion et production ; elle ne peut qu'en demander l'exécution (RG-25.4). Sans la capacité → RG-25.13 tient toujours (rien n'est accepté sans signature), mais l'exécution directe par la session est surveillée et signalée (RG-26.5).
 
 #### Matrice de cas — US-25
 
 | # | Cas | Type | Input | État | Résultat attendu | Réf règle |
 |---|-----|------|-------|------|-------------------|-----------|
-| 1 | Autoriser depuis le téléphone, autre exécutant | Nominal | autoriser | session A bloquée | session B exécute sans redemander | RG-25.4 |
+| 1 | Session A bloquée, B demande | Nominal | go, puis B demande l'exécution | A bloquée | exécuteur prend le bail pour B, sans redemander | RG-25.4 |
 | 2 | Commande modifiée après autorisation | Erreur | — | autorisé | autorisation caduque | RG-25.2 |
-| 3 | Production par raccourci | Erreur | raccourci | portée production | refus | RG-25.3 |
-| 4 | Production modifiée il y a 10 s | Erreur | confirmation complète | — | refus, 20 s restantes | RG-25.3 |
-| 5 | « go pour 2 » | Erreur | numéro de liste | — | refus | RG-25.5 |
-| 6 | Tête déplacée depuis la relecture | Erreur | approuver | version changée | refus | RG-25.5 |
-| 7 | Geste bloqué | Erreur | autoriser | bloqueur actif | refus, bloqueur affiché | RG-25.8 |
-| 8 | Deux appareils | Edge | deux réponses | hors ligne | une appliquée, l'autre signalée, une exécution | RG-25.9 |
-| 9 | Lecture de 10 min | Erreur | autoriser | — | refus, âge affiché | RG-25.10 |
+| 3 | Script modifié après le go | Erreur | `./run.sh` réécrit | autorisé | copie non propre ou révision changée → refus | RG-25.2 |
+| 4 | Autorisation reprise dans un autre chantier | Erreur | demande depuis le chantier c2 | g de c1 | refus | RG-25.4 |
+| 5 | Production par raccourci | Erreur | raccourci | portée production | refus | RG-25.3 |
+| 6 | Production modifiée il y a 10 s | Erreur | confirmation complète | — | refus, 20 s restantes | RG-25.3 |
+| 7 | « go pour 2 » | Erreur | numéro de liste | — | refus | RG-25.5 |
+| 8 | Tête déplacée depuis la relecture | Erreur | approuver | version changée | refus | RG-25.5, RG-25.10 |
+| 9 | Geste bloqué | Erreur | autoriser | bloqueur actif ou inconnu | refus, bloqueur affiché | RG-25.8 |
+| 10 | Deux appareils | Edge | deux réponses | hors ligne | première reçue appliquée, l'autre signalée, une exécution | RG-25.9 |
+| 11 | Go depuis le téléphone, synchro 60 s | Edge | go | rien n'a changé | accepté | RG-25.10 |
+| 12 | Deux demandes simultanées | Edge | A et B demandent | autorisé | une prise, l'autre « déjà en cours » | RG-25.4 |
+| 13 | Exécuteur arrêté pendant l'exécution | Edge | redémarrage | en exécution | issue inconnue, alerte ; non critique → Autorisé | RG-25.4 |
+| 14 | Échec sur cible critique | Edge | migration échoue | cible critique | autorisation consommée, nouveau go exigé | RG-25.4 |
+| 15 | Échec sur cible non critique | Edge | fusion échoue | — | reste Autorisé, alerte | RG-25.4 |
+| 16 | Retrait par le pilote | Nominal | retirer | autorisé | Jouable | RG-25.4 |
+| 17 | Sans fenêtre ouverte | Erreur | go | fenêtre expirée | refus, ouverture proposée | RG-25.11 |
+| 18 | Go critique dans une fenêtre ouverte | Nominal | go | cible critique | nouvelle preuve demandée | RG-25.11 |
+| 19 | Agent écrit une autorisation en base | Erreur | `INSERT` direct | — | ignorée, alerte « non prouvée » | RG-25.13 |
+| 20 | Agent appelle le go par MCP | Erreur | — | — | action absente du catalogue | RG-25.12 |
+| 21 | Nonce rejoué | Erreur | même go deux fois | — | second refusé | RG-25.13 |
+| 22 | Écran verrouillé | Edge | verrouillage | fenêtre ouverte | fenêtre fermée | RG-25.11 |
 
-### SPEC-US-26 : Voir l'état réel de chaque session
-**Réf :** US-26, RG-G10. Modèle formel : `formal/session.puml`.
+### SPEC-US-26 : Voir l'état réel de chaque session, et les lancer
+**Réf :** US-26, RG-G10 ; [ARB-DA 1]. Modèle formel : `formal/session.puml`. **Périmètre : V1.**
 
 #### Règles métier formalisées
 
-**RG-26.1 : État lu, jamais déduit** `@Invariant`
+**RG-26.1 : État rapporté et frais, jamais déduit** `@Invariant` F-10
 - **Réf AC :** [US-26/AC-26.1], edge « outil qui n'expose pas l'état », douleur 9
-- **Expression formelle :** `état(s) = f(dernier rapport de l'outil d'exécution)` avec `état ∈ {active, attente de permission, attente du pilote, attente de limite, inactive, arrêtée, introuvable, inconnu}` ; pas de rapport, ou rapport sans état → `inconnu`, jamais `active`. `attente de limite` vient d'US-31.
+- **Expression formelle :** `état(s) = valeur du dernier rapport de l'outil d'exécution si âge(rapport) ≤ A_session, sinon inconnu`, avec `état ∈ {active, attente de permission, inactive, arrêtée, introuvable, inconnu}` (plus `attente de limite` avec US-31). L'état est **une fonction du rapport, pas une machine** : toute valeur rapportée est acceptée, de n'importe quelle valeur précédente. Pas de rapport, ou rapport sans état → `inconnu`, jamais `active`. « Attend le pilote » est une valeur dérivée (`∃ g actif adressé au pilote avec session(g) = s`), affichée à côté de l'état. Proposition : `A_session = 30 s` [À DÉFINIR] au cycle de US-26.
 
 **RG-26.2 : Blocage signalé en moins d'une minute** `@Property`
 - **Réf AC :** [US-26/AC-26.2]
@@ -1467,67 +1597,87 @@
 
 **RG-26.3 : Chantier, rôle, modèle** `@Invariant`
 - **Réf AC :** [US-26/AC-26.3], [US-30/AC-30.2]
-- **Expression formelle :** `∀ session listée : chantier(s), rôle(s), modèle_assigné(s), modèle_effectif(s)` exposés.
+- **Expression formelle :** `∀ session listée : chantier(s), rôle(s), modèle_assigné(s), modèle_effectif(s)` exposés (effectif : `inconnu` si l'outil ne le rapporte pas).
 
 **RG-26.4 : Session arrêtée encore présente** `@Property`
 - **Réf AC :** [US-26/AC-26.4]
 - **Simulateur nécessaire :** machine simulée (sessions arrêtées non nettoyées).
-- **Expression formelle :** `arrêtée(s) ∧ présente_sur_machine(s) → listée « arrêtée »`.
+- **Expression formelle :** `arrêtée(s) ∧ présente_sur_machine(s) → listée « arrêtée »`. Une session `introuvable` reste listée tant qu'un geste ou une ressource la référence.
+
+**RG-26.5 : Lanceur par outil d'exécution, règles tenues ou surveillées** `@Invariant` [ARB-DA 1], F-11
+- **Réf AC :** [US-26/AC-26.5]
+- **Expression formelle :** une session est lancée par `lancer(chantier, rôle, modèle, réflexion, copie de travail)` à travers le lanceur de l'outil d'exécution choisi ; chaque lanceur déclare ses capacités parmi `{lancer, lire_état, envoyer_réponse, restreindre, arrêter, reprendre}`. `∀ règle ρ exigeant une capacité κ, ∀ outil o : κ ∉ capacités(o) → ρ surveillée pour o ∧ affiché au pilote`. Au moins un lanceur en V1 (Claude Code) ; aucune règle du module ne nomme un outil d'exécution (RG-G10). Le lancement n'est pas une action du pilote : une session peut en lancer une autre, dans les limites de RG-32.2.
+- **Cas d'erreur :** lancement refusé par l'outil d'exécution → erreur explicite, aucune session fantôme listée.
+
+**RG-26.6 : Machine exécutante** `@Invariant` F-3, [CONFLIT-24]
+- **Réf AC :** [US-25/AC-25.4], [US-26/AC-26.5]
+- **Expression formelle :** `machine_exécutante(c)` = l'ordinateur sur lequel les sessions du chantier `c` sont lancées, fixé à la création de `c`. Exécution des gestes, prise des baux, vérification des actions du pilote, attribution des ressources et réponses concurrentes de `c` y sont décidées, et nulle part ailleurs. Les autres appareils voient et proposent.
 
 #### Matrice de cas — US-26
 
 | # | Cas | Type | Input | État | Résultat attendu | Réf règle |
 |---|-----|------|-------|------|-------------------|-----------|
 | 1 | Permission en arrière-plan | Nominal | rapport « attente de permission » | outil la dit occupée | averti < 60 s | RG-26.1, RG-26.2 |
-| 2 | Outil muet | Edge | aucun rapport | — | « état inconnu » | RG-26.1 |
-| 3 | Session arrêtée présente | Edge | — | — | listée « arrêtée » | RG-26.4 |
-| 4 | Liste des sessions | Nominal | — | 3 sessions | chantier, rôle, modèles | RG-26.3 |
+| 2 | Outil muet | Edge | aucun rapport | — | « inconnu » | RG-26.1 |
+| 3 | Rapport « active » de trois heures | Edge | — | âge > A_session | « inconnu » | RG-26.1 |
+| 4 | Saut de « permission » à « inactive » | Edge | rapport | — | « inactive » accepté | RG-26.1 |
+| 5 | Session arrêtée présente | Edge | — | — | listée « arrêtée » | RG-26.4 |
+| 6 | Liste des sessions | Nominal | — | 3 sessions | chantier, rôle, modèles | RG-26.3 |
+| 7 | Lancer une session de relecture | Nominal | lancer(c, relecteur) | Claude Code | session lancée avec le modèle du rôle, copie de travail, identité | RG-26.5, RG-30.2 |
+| 8 | Outil sans `restreindre` | Edge | lancer | — | RG-25.14 affichée « surveillée » pour cet outil | RG-26.5 |
+| 9 | Go donné depuis l'ordinateur perso | Edge | go | c lancé sur l'ordinateur pro | vérifié et exécuté sur l'ordinateur pro seulement | RG-26.6 |
 
 ### SPEC-US-27 : Reprendre où on en était après un redémarrage
-**Réf :** US-27, US-1 (RG-1.6).
+**Réf :** US-27, US-1 (RG-1.6). **Périmètre : V1.**
 
 #### Règles métier formalisées
 
 **RG-27.1 : Rien de perdu au redémarrage** `@Property`
 - **Réf AC :** [US-27/AC-27.1], AC-1.4
 - **Simulateur nécessaire :** arrêt brutal à instant arbitraire (celui de PROP-3).
-- **Expression formelle :** `état après redémarrage ⊇ { pile, autorisations confirmées, dernier état connu des sessions }`, sans saisie. Une autorisation retrouvée reste soumise à RG-25.2 et RG-25.10.
+- **Expression formelle :** `état après redémarrage ⊇ { pile, autorisations confirmées, baux, dernier état connu des sessions }`, sans saisie. Une autorisation retrouvée reste soumise à RG-25.2 et RG-25.10 ; un bail retrouvé suit RG-25.4 (issue inconnue) ; les fenêtres de présence ne survivent pas au redémarrage de la machine exécutante.
 
 **RG-27.2 : Session reprise rattachée** `@Invariant`
 - **Réf AC :** [US-27/AC-27.2], edge « sans lien retrouvable »
-- **Expression formelle :** `lien(s_ancienne → s_nouvelle) connu → gestes(s_ancienne) ∪ chantier(s_ancienne) rattachés à s_nouvelle` ; sans lien → gestes en alerte « session introuvable » (RG-21.8), rattachables par le pilote. Origine du lien : [AMB-31].
+- **Expression formelle :** `lien(s_ancienne → s_nouvelle) connu → gestes(s_ancienne) ∪ chantier(s_ancienne) rattachés à s_nouvelle`. Le lien vient du lanceur (capacité `reprendre`) ; sans lien → gestes en alerte « session introuvable » (RG-21.8), rattachables par le pilote (RG-25.12) ; les réponses non délivrées sont alors livrées (RG-25.6) [AMB-31].
 
 **RG-27.3 : « Où en étions-nous »** `@Invariant`
 - **Réf AC :** [US-27/AC-27.3]
-- **Expression formelle :** `où_en_étions_nous() = { éléments actifs } ∪ { attentes du pilote }`, sans aucun élément fait ; action du catalogue, sur toutes les surfaces.
+- **Expression formelle :** `où_en_étions_nous() = { éléments actifs, inconnus compris } ∪ { attentes du pilote }`, sans aucun élément fait ; action du catalogue, sur toutes les surfaces.
 
 #### Matrice de cas — US-27
 
 | # | Cas | Type | Input | État | Résultat attendu | Réf règle |
 |---|-----|------|-------|------|-------------------|-----------|
-| 1 | Redémarrage en journée | Nominal | redémarrage | 3 gestes, 2 sessions | tout retrouvé | RG-27.1 |
-| 2 | Reprise, nouvel identifiant | Nominal | lien fourni | — | gestes rattachés | RG-27.2 |
-| 3 | Reprise sans lien | Edge | — | — | alerte, rattachement manuel | RG-27.2 |
+| 1 | Redémarrage en journée | Nominal | redémarrage | 3 gestes, 2 sessions | tout retrouvé, fenêtre à rouvrir | RG-27.1 |
+| 2 | Reprise, nouvel identifiant | Nominal | lien du lanceur | — | gestes rattachés | RG-27.2 |
+| 3 | Reprise sans lien | Edge | — | — | alerte, rattachement par le pilote | RG-27.2 |
 | 4 | Où en étions-nous | Nominal | demande | 5 faits, 3 actifs | 3 actifs seulement | RG-27.3 |
 
 ### SPEC-US-28 : Savoir ce que chaque chantier a créé, et le rendre à sa fin
-**Réf :** US-28, RG-G6, RG-G7 ; arbitrage QD-3 [ARB-12]. Modèles formels : `formal/ressource.puml`, `formal/chantier.puml`.
+**Réf :** US-28, RG-G6, RG-G7 ; arbitrage QD-3 [ARB-12]. Modèles formels : `formal/ressource.puml`, `formal/chantier.puml`. **Périmètre : V1.**
 
 #### Règles métier formalisées
+
+**RG-28.0 : Attribution par marqueur** `@Invariant` F-14
+- **Réf AC :** [US-28/AC-28.1], [US-28/AC-28.4]
+- **Expression formelle :** `chantier(r) = c ⇔ r porte un marqueur de c posé à sa création` (étiquette, nom préfixé, chemin sous le répertoire du chantier) ; sinon `r` est orpheline (RG-28.4). Le lanceur pose les marqueurs qu'il peut (copie de travail, nom de projet de conteneurs, étiquettes) ; une sorte dont la création échappe au marqueur (caches partagés) n'est jamais attribuée.
 
 **RG-28.1 : Inventaire par chantier** `@Property`
 - **Réf AC :** [US-28/AC-28.1]
 - **État externe requis :** ressources présentes sur la machine (copies de travail, conteneurs, images, volumes, caches, sessions arrêtées).
-- **Simulateur nécessaire :** machine simulée (création et disparition de ressources, tailles).
-- **Expression formelle :** `∀ chantier c : ressources(c)` et `espace(c) = Σ taille(r)` affichés ; toute ressource créée par une session de `c` est rattachée à `c`.
+- **Simulateur nécessaire :** machine simulée (création et disparition de ressources marquées ou non, tailles).
+- **Expression formelle :** `∀ chantier c : ressources(c) = { r : chantier(r) = c }` (RG-28.0) et `espace(c) = Σ taille(r)` affichés.
 
-**RG-28.2 : Rendu d'office de ce qui est récupérable** `@Invariant` [ARB-12 QD-3]
+**RG-28.2 : Rendu d'office de ce qui est récupérable** `@Property` [ARB-12 QD-3], F-18
 - **Réf AC :** [US-28/AC-28.2]
-- **Expression formelle :** `récupérable(r) ⇔ ∀ règle ρ ∈ règles(sorte(r)) : ρ(r)`, évalué au moment du rendu (pas à la déclaration de fin). `fin(c) → ∀ r ∈ ressources(c) : récupérable(r) → rendue ; sinon → dans une seule question groupée`. Les règles par sorte sont paramétrables et une nouvelle sorte s'ajoute sans toucher au cœur [ARB-12]. Exemples par défaut : copie de travail = rien de non poussé ∧ branche fusionnée ; session = arrêtée.
+- **État externe requis :** état git de la copie et de sa branche distante, état de la revue dans la forge, état des sessions, au moment du rendu.
+- **Simulateur nécessaire :** machine simulée + forge simulée (fusion par squash comprise).
+- **Expression formelle :** `récupérable(r) ⇔ ∀ règle ρ ∈ règles(sorte(r)) : ρ(r)`, évalué au moment du rendu. `fin(c) → ∀ r ∈ ressources(c) : récupérable(r) → rendue ; sinon → dans une seule question groupée`. Règles par sorte paramétrables, une nouvelle sorte s'ajoute sans toucher au cœur [ARB-12]. Défauts : copie de travail = `aucune modification non validée ∧ aucun commit absent de la branche distante ∧ revue associée fusionnée selon la forge` (une fusion par squash compte, l'ascendance git n'est pas exigée) ; session = `arrêtée ∧ conversation archivée`.
 
 **RG-28.3 : Jamais de travail non sauvegardé rendu sans accord** `@Invariant` (bloquant)
 - **Réf AC :** [US-28/AC-28.3], RG-G7
-- **Expression formelle :** `non_sauvegardé(r) → rendre(r) exige accord explicite du pilote` ; `règles(sorte(r)) = ∅ → ¬récupérable(r)` (une sorte sans règle n'est jamais rendue d'office).
+- **Expression formelle :** `non_sauvegardé(r) → rendre(r) exige l'accord explicite du pilote (RG-25.12)` ; `règles(sorte(r)) = ∅ → ¬récupérable(r)`. La conversation d'une session non archivée est un travail non sauvegardé.
 
 **RG-28.4 : Hors chantier** `@Invariant`
 - **Réf AC :** [US-28/AC-28.4]
@@ -1539,7 +1689,7 @@
 
 **RG-28.6 : Ressource partagée** `@Invariant`
 - **Réf AC :** [US-28] edge « partagée par deux chantiers »
-- **Expression formelle :** `rendue(r) ⇒ ∀ c ∈ chantiers(r) : terminé(c)`.
+- **Expression formelle :** `rendue(r) ⇒ ∀ c ∈ chantiers(r) : terminé(c) ∨ abandonné(c)`.
 
 **RG-28.7 : Chantier inactif** `@Property`
 - **Réf AC :** [US-28] edge « abandonné sans fin déclarée »
@@ -1550,26 +1700,28 @@
 
 | # | Cas | Type | Input | État | Résultat attendu | Réf règle |
 |---|-----|------|-------|------|-------------------|-----------|
-| 1 | Fin par fusion | Nominal | fin(c) | 2 copies propres, conteneurs, sessions arrêtées | tout rendu, « 6 Go libérés » | RG-28.2, RG-28.5 |
-| 2 | Copie avec travail non poussé | Edge | fin(c) | 1 commit local | dans la question, pas rendue | RG-28.3 |
+| 1 | Fin par fusion squash | Nominal | fin(c) | 2 copies propres, revue fusionnée en squash, conteneurs marqués, sessions arrêtées archivées | tout rendu, « 6 Go libérés » | RG-28.2, RG-28.5 |
+| 2 | Copie avec travail non poussé | Edge | fin(c) | 1 commit local | dans la question | RG-28.3 |
 | 3 | Sorte sans règle | Edge | fin(c) | nouvelle sorte | dans la question | RG-28.3 |
-| 4 | Ressource orpheline | Edge | — | aucun chantier | listée à part | RG-28.4 |
+| 4 | Image sans marqueur | Edge | — | créée par une session, sans étiquette | orpheline, listée à part | RG-28.0, RG-28.4 |
 | 5 | Partagée | Edge | fin(c1) | c2 en cours | gardée | RG-28.6 |
 | 6 | Poussé entre fin et rendu | Edge | — | état change | réévalué au rendu | RG-28.2 |
 | 7 | Chantier dormant | Edge | — | 10 jours sans activité | question, rien rendu | RG-28.7 |
+| 8 | Session arrêtée non archivée | Edge | fin(c) | — | dans la question | RG-28.2, RG-28.3 |
 
 ### SPEC-US-29 : Un seul écrivain par ressource partagée
-**Réf :** US-29. Modèle formel : `formal/ressource.puml`.
+**Réf :** US-29. Modèle formel : `formal/ressource.puml`. **Périmètre : après V1, ébauche** [ARB-DA 6] : les règles sont gardées, leurs INV et PROP sont marqués `[hors V1]` dans la synthèse.
 
 #### Règles métier formalisées
 
 **RG-29.1 : Une copie de travail par session** `@Invariant`
 - **Réf AC :** [US-29/AC-29.1], douleur 19
-- **Expression formelle :** `∀ s1 ≠ s2 actives sur le même dépôt : copie(s1) ≠ copie(s2)`.
+- **Expression formelle :** `∀ s1 ≠ s2 lancées sur le même dépôt : copie(s1) ≠ copie(s2)` (tenue au lancement, RG-26.5).
 
-**RG-29.2 : Écrivain unique** `@Invariant`
+**RG-29.2 : Écrivain unique** `@Property` F-18
 - **Réf AC :** [US-29/AC-29.2], douleur 20
-- **Expression formelle :** `∀ ressource partagée r, ∀ t : |écrivains(r, t)| ≤ 1` ; `demander(r) par s2 alors que s1 tient r → attente ou refus explicite`, jamais silencieux. Portée de l'exclusion (ressources hors médiation de l'outil, plusieurs appareils) : [AMB-32], [CONFLIT-24].
+- **Simulateur nécessaire :** sessions concurrentes qui demandent la même ressource + horloge.
+- **Expression formelle :** `∀ ressource partagée r, ∀ t : |écrivains(r, t)| ≤ 1` ; `demander(r) par s2 alors que s1 tient r → attente ou refus explicite`. Limité aux ressources dont l'accès passe par l'outil [AMB-32] ; décidé par la machine exécutante (RG-26.6).
 
 **RG-29.3 : Qui tient quoi** `@Invariant`
 - **Réf AC :** [US-29/AC-29.3]
@@ -1578,12 +1730,12 @@
 **RG-29.4 : Détenteur arrêté** `@Property`
 - **Réf AC :** [US-29/AC-29.4]
 - **Simulateur nécessaire :** sessions qui s'arrêtent en tenant une ressource.
-- **Expression formelle :** `arrêtée(détenteur(r)) → signalé ∧ libération possible par le pilote seul` ; jamais de libération automatique.
+- **Expression formelle :** `arrêtée(détenteur(r)) → signalé ∧ libération par une action du pilote seule (RG-25.12)` ; jamais de libération automatique.
 
 **RG-29.5 : Tenue trop longue** `@Property`
 - **Réf AC :** [US-29] edge
 - **Simulateur nécessaire :** horloge.
-- **Expression formelle :** `durée_tenue(r) > D_tenue → signalé ∧ rien libéré`. `D_tenue` : [À DÉFINIR] au cycle de US-29.
+- **Expression formelle :** `durée_tenue(r) > D_tenue → signalé ∧ rien libéré`. `D_tenue` : [À DÉFINIR].
 
 #### Matrice de cas — US-29
 
@@ -1595,21 +1747,21 @@
 | 4 | Tenue de 3 h | Edge | — | seuil dépassé | signalé, rien libéré | RG-29.5 |
 
 ### SPEC-US-30 : Un modèle par rôle, posé une fois
-**Réf :** US-30, RG-G5 ; arbitrage QD-4 [ARB-12].
+**Réf :** US-30, RG-G5 ; arbitrage QD-4 [ARB-12] ; [ARB-DA 1, 6]. **Périmètre : V1** (replis : US-31).
 
 #### Règles métier formalisées
 
 **RG-30.1 : Déclaration par rôle** `@Invariant` [ARB-12 QD-4]
 - **Réf AC :** [US-30/AC-30.1]
-- **Expression formelle :** `déclaration(rôle) = (modèle, niveau de réflexion, replis ordonnés)` ; une seule déclaration par rôle, valable pour toutes les sessions.
+- **Expression formelle :** `déclaration(rôle) = (modèle, niveau de réflexion)` ; une seule déclaration par rôle, valable pour toutes les sessions ; la modifier est une action du pilote (RG-25.12). Les replis ordonnés s'y ajoutent avec US-31.
 
-**RG-30.2 : La session reçoit le modèle de son rôle** `@Invariant`
+**RG-30.2 : Le modèle est choisi au lancement** `@Invariant` [ARB-DA 6]
 - **Réf AC :** [US-30/AC-30.2]
-- **Expression formelle :** `modèle_assigné(s) = modèle(déclaration(rôle(s)))`, sauf bascule (RG-31.3) ; aucun réglage propre à la session.
+- **Expression formelle :** `lancer(c, rôle, …)` (RG-26.5) passe `modèle_assigné(s) = modèle(déclaration(rôle))` à l'outil d'exécution ; aucun réglage propre à la session. Tenue par le lanceur ; pour une session non lancée par OpenArbitre, surveillée (RG-30.3).
 
 **RG-30.3 : Écart signalé** `@Invariant`
 - **Réf AC :** [US-30/AC-30.3]
-- **Expression formelle :** `modèle_effectif(s) ≠ modèle_assigné(s) → signalé`.
+- **Expression formelle :** `modèle_effectif(s) connu ∧ ≠ modèle_assigné(s) → signalé`.
 
 **RG-30.4 : Réflexion ajustée par tâche** `@Invariant`
 - **Réf AC :** [US-30/AC-30.4]
@@ -1617,40 +1769,42 @@
 
 **RG-30.5 : Plusieurs fournisseurs, clés de l'utilisateur** `@Invariant` [ARB-12 QD-4]
 - **Réf AC :** [US-30/AC-30.5], RG-G5
-- **Expression formelle :** les modèles d'une déclaration peuvent appartenir à des fournisseurs distincts, avec des clés fournies par l'utilisateur. Garde et circulation des clés : [AMB-33].
+- **Expression formelle :** les modèles déclarés peuvent appartenir à des fournisseurs distincts, avec des clés fournies par l'utilisateur, propres à l'appareil, jamais synchronisées ni exportées [AMB-33].
 
 **RG-30.6 : Rôle sans déclaration** `@Invariant`
 - **Réf AC :** [US-30] edge
-- **Expression formelle :** `déclaration(rôle(s)) absente → modèle par défaut, affiché comme tel ∧ pilote averti`.
+- **Expression formelle :** `déclaration(rôle(s)) absente → modèle par défaut de l'outil d'exécution, affiché comme tel ∧ pilote averti`.
 
 #### Matrice de cas — US-30
 
 | # | Cas | Type | Input | État | Résultat attendu | Réf règle |
 |---|-----|------|-------|------|-------------------|-----------|
-| 1 | Nouvelle session de relecture | Nominal | démarrage | relecteur déclaré | modèle des relecteurs | RG-30.2 |
-| 2 | Modèle effectif différent | Erreur | — | — | signalé | RG-30.3 |
+| 1 | Nouvelle session de relecture | Nominal | lancer | relecteur déclaré | lancée avec le modèle des relecteurs | RG-30.2 |
+| 2 | Modèle effectif différent | Erreur | rapport | — | signalé | RG-30.3 |
 | 3 | Réflexion haute pour une tâche | Nominal | ajustement | — | déclaration inchangée | RG-30.4 |
-| 4 | Rôle non déclaré | Edge | — | — | défaut affiché, averti | RG-30.6 |
+| 4 | Rôle non déclaré | Edge | lancer | — | défaut affiché, averti | RG-30.6 |
+| 5 | Agent change la déclaration par MCP | Erreur | — | — | action absente du catalogue | RG-25.12 |
 
 ### SPEC-US-31 : Voir venir les limites, et que le travail continue sans moi
-**Réf :** US-31 ; arbitrage QD-4 [ARB-12]. Modèle formel : `formal/session.puml`.
+**Réf :** US-31 ; arbitrage QD-4 [ARB-12]. Modèle formel : `formal/session.puml`. **Périmètre : juste après V1** [ARB-DA 6] ; INV et PROP marqués `[hors V1]`.
 
 #### Règles métier formalisées
 
 **RG-31.1 : Consommation face aux limites** `@Property`
 - **Réf AC :** [US-31/AC-31.1]
 - **État externe requis :** consommation et limites par fournisseur.
-- **Simulateur nécessaire :** fournisseur simulé (consommation au fil du temps, limites, levées) + horloge.
-- **Expression formelle :** `∀ fournisseur f, ∀ limite connue l : (conso(f, l), plafond(l), échéance_estimée)` affichés ; méthode d'estimation (rythme sur une fenêtre) : [À DÉFINIR] au cycle de US-31.
+- **Simulateur nécessaire :** fournisseur simulé + horloge.
+- **Expression formelle :** `∀ fournisseur f, ∀ limite connue l : (conso(f, l), plafond(l), échéance_estimée)` affichés ; méthode d'estimation : [À DÉFINIR] au cycle de US-31.
 
 **RG-31.2 : Avertir avant** `@Property`
 - **Réf AC :** [US-31/AC-31.2]
 - **Simulateur nécessaire :** idem RG-31.1.
-- **Expression formelle :** `conso(f, l) / plafond(l) ≥ θ → avertissement, une fois par limite et par période`. Proposition : `θ = 80 %` (cas nominal) [À DÉFINIR].
+- **Expression formelle :** `conso(f, l) / plafond(l) ≥ θ → avertissement, une fois par limite et par période`. Proposition : `θ = 80 %` [À DÉFINIR].
 
-**RG-31.3 : Bascule vers un repli déclaré, sinon attente** `@Invariant` [ARB-12 QD-4]
+**RG-31.3 : Bascule vers un repli déclaré, sinon attente** `@Property` [ARB-12 QD-4], F-18
 - **Réf AC :** [US-31/AC-31.3]
-- **Expression formelle :** `limite atteinte pour modèle(s) → modèle(s) := premier repli disponible de déclaration(rôle(s)) ; sinon état(s) := attente de limite, reprise automatique à la levée`. Jamais de bascule vers un modèle non déclaré pour le rôle. Retour au modèle principal : [AMB-34].
+- **Simulateur nécessaire :** fournisseur simulé (limite atteinte, levée) + horloge.
+- **Expression formelle :** `limite atteinte pour modèle(s) → modèle(s) := premier repli disponible de déclaration(rôle(s)) ; sinon état(s) := attente de limite, reprise à la levée` (capacités `changer de modèle` et `reprendre` du lanceur, sinon surveillée). Jamais de bascule vers un modèle non déclaré pour le rôle. Retour au modèle principal : [AMB-34].
 
 **RG-31.4 : Bascules visibles** `@Invariant`
 - **Réf AC :** [US-31/AC-31.4]
@@ -1676,64 +1830,79 @@
 | 5 | Fournisseur muet | Edge | — | — | conso sans estimation, marquée | RG-31.6 |
 
 ### SPEC-US-32 : Un cycle C-TDD imposé et suivi pour chaque chantier
-**Réf :** US-32, RG-G11. Modèle formel : `formal/chantier.puml`.
+**Réf :** US-32, RG-G11 ; arbitrage 5 sur la spec formelle ; [ARB-DA 6]. Modèle formel : `formal/chantier.puml`. **Périmètre : V1.**
 
 #### Règles métier formalisées
 
-**RG-32.1 : Phases ordonnées** `@Invariant`
+**RG-32.1 : Phases ordonnées, propres au chantier** `@Invariant` [arbitrage 5 sur la spec formelle]
 - **Réf AC :** [US-32/AC-32.1]
-- **Expression formelle :** `phases(c)` est une suite ordonnée ; par défaut celle d'US-32 : besoin, spécifications, avocat du diable, plan, code, revue. Chaque phase a un état ∈ {fermée, en cours, à valider, validée} ; phase courante et états passés affichés. Liste fixe ou paramétrable : [CONFLIT-25].
+- **Expression formelle :** `phases(c)` est une suite ordonnée, propre au chantier, fixée à sa création : par défaut le cycle déclaré par le dépôt, sinon celui d'US-32 (besoin, spécifications, avocat du diable, plan, code, revue). Chaque phase porte `rôles(p)` (rôles autorisés à y travailler) et `exige_pilote(p)` (vrai par défaut). État ∈ {fermée, en cours, à valider, validée} ; phase courante et états passés affichés [CONFLIT-25].
 
 **RG-32.2 : Une phase ne s'ouvre qu'après la précédente** `@Invariant`
 - **Réf AC :** [US-32/AC-32.2]
-- **Expression formelle :** `démarrer(c, p_{k+1}) ⇒ état(p_k) = validée` ; sinon refus avec la raison. Point où le refus s'exerce : [AMB-35].
+- **Expression formelle :** `démarrer(c, p_{k+1}) ⇒ état(p_k) = validée` ; sinon refus avec la raison. Points où le refus est **tenu** [AMB-35] : (a) au lancement, `lancer(c, rôle) ⇒ rôle ∈ rôles(phase courante de c)` ; (b) à l'exécution, un geste de portée `fusion` du chantier n'est accepté que si toutes les phases avant la dernière sont validées.
 
 **RG-32.3 : Validation par geste** `@Invariant`
 - **Réf AC :** [US-32/AC-32.3]
-- **Expression formelle :** `exige_pilote(p) ∧ état(p) = à valider → un geste « décision » {a: valider, b: renvoyer à une phase antérieure}` adressé au pilote (catégorie : décision réelle).
+- **Expression formelle :** `exige_pilote(p) ∧ état(p) = à valider → un geste « décision » {a : valider, b : reprendre cette phase, puis une option par phase antérieure : y renvoyer}` adressé au pilote (catégorie : décision réelle). Renvoyer à `p_j` applique RG-32.5. `¬exige_pilote(p)` → la phase est validée quand une session d'un rôle de `p` rend le travail.
 
 **RG-32.4 : Mesures par phase** `@Property`
 - **Réf AC :** [US-32/AC-32.4]
 - **Simulateur nécessaire :** horloge + consommation simulée.
-- **Expression formelle :** `∀ p validée : (durée(p), consommation(p))` conservées par chantier.
+- **Expression formelle :** `∀ p validée : durée(p)` conservée par chantier, et `consommation(p)` quand l'outil d'exécution la rapporte (sinon marquée inconnue).
 
 **RG-32.5 : Retour arrière** `@Invariant`
 - **Réf AC :** [US-32] edge « retour arrière »
 - **Expression formelle :** `rouvrir(c, p_k) → état(p_k) = en cours ∧ ∀ j > k : état(p_j) = fermée` (à revalider), historique conservé.
 
-**US-33 (compilateur C-TDD)** : non spécifiée dans ce cycle, en attente de la reformulation de QD-5 [MANQUE-9].
+**RG-32.6 : Amender les phases** `@Invariant` [arbitrage 5 sur la spec formelle], F-15
+- **Réf AC :** [US-32/AC-32.5]
+- **Expression formelle :** `amender(c, …)` est une action du pilote (RG-25.12). Insérer une phase après la courante → `fermée`. Insérer avant la courante → la phase insérée passe `en cours`, la courante et les suivantes `fermée` (comme RG-32.5). Retirer une phase validée → retirée de la liste, gardée dans l'historique. Retirer la phase courante → la suivante passe `en cours`. Modifier `exige_pilote` ou `rôles` d'une phase → idem, action du pilote.
+
+**RG-32.7 : Fin du chantier** `@Property` F-15
+- **Réf AC :** [US-32/AC-32.6], [US-28/AC-28.2]
+- **État externe requis :** état de la revue principale du chantier dans la forge.
+- **Simulateur nécessaire :** forge simulée (fusion par l'outil, fusion externe).
+- **Expression formelle :** `terminé(c) ⇔ dernière phase de phases(c) validée ∧ (c n'a pas de revue principale ∨ revue principale fusionnée)`. Revue fusionnée hors de l'outil alors qu'une phase avant la dernière n'est pas validée → `terminé (hors cycle)` ∧ alerte « cycle contourné ». Une fusion pendant la dormance termine aussi le chantier. Un chantier abandonné peut être rouvert par le pilote.
 
 #### Matrice de cas — US-32
 
 | # | Cas | Type | Input | État | Résultat attendu | Réf règle |
 |---|-----|------|-------|------|-------------------|-----------|
-| 1 | Code avant plan validé | Erreur | démarrer code | plan à valider | refus ; geste « valider le plan » | RG-32.2, RG-32.3 |
+| 1 | Codeur lancé avant plan validé | Erreur | lancer(c, codeur) | plan à valider | refus ; geste « valider le plan » | RG-32.2, RG-32.3 |
 | 2 | Suite nominale | Nominal | valider chaque phase | — | phases ouvertes dans l'ordre | RG-32.1, RG-32.2 |
-| 3 | Revue renvoie aux specs | Edge | rouvrir(specs) | revue en cours | specs en cours, suivantes fermées, historique gardé | RG-32.5 |
-| 4 | Mesures | Nominal | — | phase validée | durée et conso conservées | RG-32.4 |
+| 3 | Revue renvoie aux specs | Edge | option « renvoyer aux spécifications » | revue à valider | specs en cours, suivantes fermées, historique gardé | RG-32.3, RG-32.5 |
+| 4 | Mesures | Nominal | — | phase validée | durée conservée, conso si rapportée | RG-32.4 |
+| 5 | Go de fusion avant la revue | Erreur | go fusion | revue non validée | refus | RG-32.2 |
+| 6 | Chantier sans phase « revue » | Nominal | dernière phase validée, revue fusionnée | phases amendées | terminé | RG-32.6, RG-32.7 |
+| 7 | Agent retire l'avocat du diable | Erreur | amender par MCP | — | action absente du catalogue | RG-25.12, RG-32.6 |
+| 8 | Fusion externe avant la revue | Edge | fusion dans la forge | code en cours | terminé (hors cycle), alerte | RG-32.7 |
+| 9 | Insertion avant la phase courante | Edge | amender | plan en cours | phase insérée en cours, plan fermé | RG-32.6 |
+
+**US-33 (compilateur C-TDD)** : hors V1 [ARB-DA 6] ; QD-5 est répondu (source externe, US-20). Non spécifiée tant que le compilateur n'a pas de dépôt [MANQUE-9].
 
 ### SPEC-US-34 : Traiter mes gestes un par un *(partie B, numéro provisoire)*
-**Réf :** arbitrage QD-1 [ARB-12] ; douleurs 1, 2, 3, 5 ; US-9, US-13. L'US n'est pas encore écrite dans `01_story.md` [MANQUE-7] : règles dérivées des douleurs, toutes `[DÉRIVÉE]`, à reprendre quand l'US existera.
+**Réf :** arbitrage QD-1 [ARB-12] ; douleurs 1, 2, 3, 5 ; US-9, US-13. L'US n'est pas encore écrite dans `01_story.md` [MANQUE-7] : règles dérivées des douleurs, toutes `[DÉRIVÉE]`. **Périmètre : V1.**
 
 #### Règles métier formalisées
 
 **RG-34.1 : Un seul geste courant** `@Invariant` [DÉRIVÉE]
 - **Réf AC :** douleur 1
-- **Expression formelle :** `courant = premier élément jouable de la pile, dans l'ordre de la pile (RG-9.1)` ; la vue de traitement n'en présente qu'un. Pile sans jouable → « n éléments attendent X » (ce qui bloque). Ordre de la vue : [CONFLIT-19].
+- **Expression formelle :** `courant = premier élément jouable de la pile du pilote, dans l'ordre de la pile (RG-9.1)` ; la vue de traitement n'en présente qu'un. Pile sans jouable → « n éléments attendent X ». L'ordre proposé n'agit qu'à travers RG-9.7 [CONFLIT-19].
 
 **RG-34.2 : Question épinglée** `@Invariant` [DÉRIVÉE]
 - **Réf AC :** douleurs 1, 5
-- **Expression formelle :** au plus une question affichée à la fois ; une question ouverte (RG-13.5, geste « décision », lot de RG-21.6) reste épinglée jusqu'à sa réponse ; une arrivée ne la remplace pas. Laquelle épingler quand plusieurs sont ouvertes : [RENVOI-6].
+- **Expression formelle :** au plus une question affichée à la fois ; une question ouverte (RG-13.5, geste « décision », lot de RG-21.6, « déjà fait ? ») reste épinglée jusqu'à sa réponse ; une arrivée ne la remplace pas. Elle ne masque jamais un élément urgent (RG-13.3) : celui-ci est présenté avec elle et annoncé (RG-34.4). Laquelle épingler : [RENVOI-6].
 
 **RG-34.3 : Pile entière à la demande** `@Invariant` [DÉRIVÉE]
 - **Réf AC :** douleur 2, RG-9.5
-- **Expression formelle :** depuis la vue de traitement, la pile entière triée est consultable, sans troncature.
+- **Expression formelle :** depuis la vue de traitement, la pile entière triée est consultable, sans troncature, avec le détail du score de chaque élément (RG-9.6).
 
 **RG-34.4 : Saut de file annoncé** `@Property` [DÉRIVÉE]
 - **Réf AC :** douleur 2
 - **État externe requis :** arrivées d'éléments, réordonnancements, urgences.
 - **Simulateur nécessaire :** flux d'éléments simulé + horloge.
-- **Expression formelle :** `courant(t+) ≠ courant(t) sans action du pilote sur courant(t) → annonce explicite (quoi, pourquoi)` ; jamais de changement silencieux du geste courant.
+- **Expression formelle :** `courant(t+) ≠ courant(t) sans action du pilote sur courant(t) → annonce explicite (quoi, pourquoi)` ; jamais de changement silencieux du geste courant. Les variations du score n'en provoquent pas hors insertion (RG-9.7).
 
 **RG-34.5 : Seulement ce qui reste** `@Invariant` [DÉRIVÉE]
 - **Réf AC :** douleur 3
@@ -1744,10 +1913,11 @@
 | # | Cas | Type | Input | État | Résultat attendu | Réf règle |
 |---|-----|------|-------|------|-------------------|-----------|
 | 1 | Plusieurs comptes rendus en parallèle | Nominal | 3 arrivées | question ouverte | question toujours épinglée | RG-34.2 |
-| 2 | Urgence qui passe devant | Edge | élément urgent | courant = A | annonce, puis courant = urgent | RG-34.4 |
+| 2 | Urgence qui passe devant | Edge | élément urgent | courant = A, question épinglée | annonce, urgent présenté avec la question | RG-34.2, RG-34.4 |
 | 3 | Rien de jouable | Edge | — | tout bloqué | « n attendent X » | RG-34.1 |
-| 4 | Pile entière | Nominal | demande | — | pile triée complète | RG-34.3 |
+| 4 | Pile entière | Nominal | demande | — | pile triée complète, détail des scores | RG-34.3 |
 | 5 | Geste fait | Nominal | fait | — | disparaît de la vue | RG-34.5 |
+| 6 | Temps disponible qui baisse | Edge | 14 h → 14 h 05 | scores changent | aucun rang ni courant ne change, aucune annonce | RG-9.7, RG-34.4 |
 
 ## Dépendances identifiées
 
@@ -1769,12 +1939,15 @@
 | Fichier de décisions dans le dépôt [ARB] | Interne | Persistance des états de revue partagée entre relecteurs (RG-16.4) | Bloquant pour US-17 |
 | Moteur de vérification (US-15) | Interne | Vérité terrain pour statut de couverture (RG-16.2) et preuves (RG-18.2) | Bloquant pour US-16, US-18 |
 | Détection de secrets (pre-commit + protection à l'envoi) | Externe | RG-G9 ; protection côté hébergeur encore à activer | Non bloquant (geste de configuration) |
-| Outil d'exécution d'agents (Claude Code d'abord, état réel par `claude agents --json --all`) | Externe | État réel des sessions, gestes, modèle effectif (RG-26.1, RG-30.3) ; une source parmi d'autres (RG-G10) | Bloquant pour US-26 ; non bloquant pour US-21 (dépôt par CLI/MCP, QD-2) |
+| Outil d'exécution d'agents (Claude Code d'abord, état réel par `claude agents --json --all`) | Externe | Lanceur à capacités déclarées (RG-26.5) : lancement avec modèle et copie, état réel, canal retour, restriction ; une source parmi d'autres (RG-G10) | Bloquant pour US-26, US-30, US-32 ; non bloquant pour US-21 (dépôt par CLI/MCP, QD-2) |
+| Authentificateur avec présence biométrique (Touch ID, passkey) [ARB-DA 2] | Externe (appareil du pilote) | Preuve de présence qui ouvre la fenêtre et signe les go critiques (RG-25.11, RG-25.13) | Bloquant pour toute action du pilote (US-25) |
+| Interface Leptos/WASM (PWA) servie en local par l'ordinateur [ARB-DA 3] | Interne | Seule surface des actions du pilote (RG-25.12) ; à avancer dans le plan, avant la synchronisation et le téléphone (au Planner) | Bloquant pour US-25 et pour toute la V1 du module agents |
+| Exécuteur sur la machine exécutante | Interne | Exécution des gestes autorisés sous bail, vérification des actions du pilote (RG-25.4, RG-25.13, RG-26.6) | Bloquant pour US-25 |
 | Dépôt de gestes par CLI/MCP [ARB-12 QD-2] | Interne | Seconde source dès la première story (RG-21.2) | Bloquant pour US-21 |
-| Outils de référence (forge, chaîne d'intégration, droits d'accès, base de données) | Externe | Rapprochement avant affichage (RG-23.1) ; version relue d'un objet (RG-25.5) | Bloquant pour US-23 ; non bloquant ailleurs |
+| Outils de référence (forge, chaîne d'intégration) | Externe | Rapprochement par la source (RG-23.1) ; version de l'objet relue à l'acceptation (RG-25.10) ; revue fusionnée, squash compris (RG-28.2, RG-32.7) | Bloquant pour US-23, US-25 (objets vérifiables) ; non bloquant ailleurs |
 | Inventaire de la machine (git, moteur de conteneurs, caches, sessions) | Externe | Ressources par chantier, faits de récupérabilité (RG-28.1, RG-28.2) | Bloquant pour US-28, US-29 |
-| Consommation et limites des fournisseurs | Externe | Peut ne pas être exposée (RG-31.6) | Bloquant pour US-31 |
-| Compilateur C-TDD de l'utilisateur | Externe (dépôt personnel) | US-33, en attente de QD-5 | Hors de ce cycle |
+| Consommation et limites des fournisseurs | Externe | Peut ne pas être exposée (RG-31.6, RG-32.4) | Bloquant pour US-31 (hors V1) |
+| Compilateur C-TDD de l'utilisateur | Externe (pas encore de dépôt) | US-33, source externe (QD-5 répondu) | Hors V1 |
 
 ## Conflits et ambiguïtés
 
@@ -1800,14 +1973,15 @@
 | [CONFLIT-16] | Plan (« le code ne sort jamais ») vs AC-18.5 / AC-1.2 | Avec un fournisseur distant, la proposition d'invariants envoie le code au fournisseur. Le cadrage ne dit rien ; AC-1.2 l'autorise sur sollicitation. | AC-1.2 s'applique (envoi permis sur sollicitation) ; prévenir le mainteneur avant le premier envoi du code à un fournisseur distant. Le plan reste vrai avec un modèle local. À valider. |
 | [CONFLIT-17] | AC-15.4 (« une modification qui viole ») vs AC-15.3 et US-18 edge (« adopter et doit alors corriger ») | Le verdict porte-t-il sur tout l'état résultant (les violations préexistantes font échouer) ou seulement sur les violations introduites ? | Verdict sur tout l'état résultant, ce qui va avec AC-15.3 (même code, même verdict) et avec l'edge US-18. **À trancher par Quentin.** |
 | [CONFLIT-18] | US-19, RG-G2 (2026-12-05) vs `03_archi.md` | L'architecture place l'élément dans le planning (`plan::item`) et ne connaît que les modules `plan` et `diff` ; US-19 met l'élément et « bloque » au socle et ajoute le module agents. | Phase architecture : déplacer élément et relation dans le socle, ajouter le module `agents`. Aucun module ne lit l'espace d'un autre (RG-5.3 inchangé : l'élément est une donnée du socle). |
-| [CONFLIT-19] | Fiche de la bande §3 (« jouables d'abord, puis ceux qui débloquent le plus ») vs RG-9.1 (ordre par rang de l'utilisateur), RG-G6 | Deux ordres : celui de la bande, automatique, et celui de la pile, choisi par l'utilisateur. | La pile fait foi : la vue de traitement prend les jouables dans l'ordre du rang ; « débloque » est affiché, jamais utilisé pour reclasser en silence. Un élément bas qui débloque beaucoup peut donner lieu à une question. **À trancher par Quentin** (spec formelle, question 3). |
+| [CONFLIT-19] | Fiche de la bande §3 (« jouables d'abord, puis ceux qui débloquent le plus ») vs RG-9.1 (ordre par rang de l'utilisateur), RG-G6 | Deux ordres : celui de la bande, automatique, et celui de la pile, choisi par l'utilisateur. | La pile fait foi : la vue de traitement prend les jouables dans l'ordre du rang ; « débloque » est affiché, jamais utilisé pour reclasser en silence. Un élément bas qui débloque beaucoup peut donner lieu à une question. **Tranché le 2026-12-05** (arbitrage 3 sur la spec formelle, [ARB-DA 4]) : ordre proposé par score (RG-9.6), qui ne change le rang qu'à l'insertion et sur « appliquer » (RG-9.7). |
 | [CONFLIT-20] | AC-22.6 (caractères de contrôle retirés de tout texte affiché) vs AC-25.2 (on autorise exactement ce qui est affiché) | Retirer des caractères d'une commande fait différer ce qui est affiché de ce qui serait exécuté. | La commande d'un geste « à autoriser » n'est jamais retouchée : si elle contient un caractère de contrôle, le geste est refusé. Le retrait vaut pour les autres textes. |
 | [CONFLIT-21] | US-23 edge « geste rouvert » vs RG-6.2 et [AMB-10] | Le retour de `fait` à `actif` n'est pas défini. | Autoriser `fait → actif` quand l'auteur est la source qui détient l'état de l'objet, avec alerte et trace ; le retour par l'utilisateur reste [AMB-10]. |
 | [CONFLIT-22] | AC-24.4 (geste renvoyé à un agent, hors de la pile du pilote) vs RG-9.1 (pile = tous les éléments actifs) | Un geste renvoyé reste actif mais ne doit plus être dans la pile du pilote. | Ajouter un destinataire à l'élément : pile du pilote = éléments actifs dont il est destinataire. Les éléments existants ont le pilote pour destinataire. |
-| [CONFLIT-23] | US-25 edge « la première réponse appliquée fait foi » vs arbitrage « dernière écriture gagne » (CONFLIT-4/5) | Deux réponses hors ligne sur deux appareils : la fusion par champ garde la dernière, l'US veut la première, et une seule exécution. | Les réponses sont des événements ajoutés, pas des champs écrasés ; l'appareil qui exécute (celui des sessions) applique la première qu'il reçoit, signale l'autre. **À trancher par Quentin** (spec formelle, question 4). |
-| [CONFLIT-24] | AC-29.2 (un seul écrivain) vs synchronisation sans coordination (RG-2.1) | Deux appareils déconnectés peuvent chacun accorder la même ressource. | Les ressources sont locales à la machine des sessions : seule cette machine accorde et libère ; les autres appareils voient. |
-| [CONFLIT-25] | US-32 (besoin → spécifications → avocat du diable → plan → code → revue) vs le cycle pratiqué dans ce dépôt (architecture, plan, puis avocat du diable sur le plan ; squelette ; revue) | La liste d'US-32 ne correspond pas au cycle effectivement suivi. | Liste paramétrable par chantier, défaut = cycle du dépôt. **À trancher par Quentin** (spec formelle, question 5). |
-| [CONFLIT-26] | INV-10 (`catalogue(GUI) ⊆ catalogue(CLI) ⊆ catalogue(MCP)`) et QD-2 (les agents déposent par CLI/MCP) vs RG-G12 (seul le pilote autorise) | Si « autoriser » est une action du catalogue, un agent peut s'autoriser lui-même par MCP ou CLI. | Classe d'actions « réservées au pilote » (autoriser, approuver, déclarer fait, trancher, libérer une ressource, accord de rendu) absentes du catalogue MCP et refusées à la CLI hors confirmation que l'agent ne peut pas produire. **À trancher par Quentin** (spec formelle, question 6). |
+| [CONFLIT-23] | US-25 edge « la première réponse appliquée fait foi » vs arbitrage « dernière écriture gagne » (CONFLIT-4/5) | Deux réponses hors ligne sur deux appareils : la fusion par champ garde la dernière, l'US veut la première, et une seule exécution. | Les réponses sont des événements ajoutés, pas des champs écrasés ; l'appareil qui exécute (celui des sessions) applique la première qu'il reçoit, signale l'autre. **Tranché le 2026-12-05** (arbitrage 4) : RG-25.9, machine exécutante RG-26.6. |
+| [CONFLIT-24] | AC-29.2 (un seul écrivain) vs synchronisation sans coordination (RG-2.1) | Deux appareils déconnectés peuvent chacun accorder la même ressource. | Les ressources sont locales à la machine des sessions : seule cette machine accorde et libère ; les autres appareils voient. Retenue : machine exécutante du chantier (RG-26.6). |
+| [CONFLIT-25] | US-32 (besoin → spécifications → avocat du diable → plan → code → revue) vs le cycle pratiqué dans ce dépôt (architecture, plan, puis avocat du diable sur le plan ; squelette ; revue) | La liste d'US-32 ne correspond pas au cycle effectivement suivi. | Liste paramétrable par chantier, défaut = cycle du dépôt. **Tranché le 2026-12-05** (arbitrage 5) : RG-32.1, amendement par le pilote RG-32.6, fin RG-32.7. |
+| [CONFLIT-26] | INV-10 (`catalogue(GUI) ⊆ catalogue(CLI) ⊆ catalogue(MCP)`) et QD-2 (les agents déposent par CLI/MCP) vs RG-G12 (seul le pilote autorise) | Si « autoriser » est une action du catalogue, un agent peut s'autoriser lui-même par MCP ou CLI. | Classe d'actions « réservées au pilote » (autoriser, approuver, déclarer fait, trancher, libérer une ressource, accord de rendu) absentes du catalogue MCP et refusées à la CLI hors confirmation que l'agent ne peut pas produire. **Tranché le 2026-12-05** (arbitrage 6, [ARB-DA 2, 3]) : liste fermée RG-25.12, interface seule, vérification par la machine exécutante RG-25.13. |
+| [CONFLIT-27] | RG-25.12 (actions du pilote par l'interface seule) vs INV-10, AC-3.1, AC-4.1 et le contrat de parité gelé en ST-04 (CONTRIBUTING, « Frozen contract ») | Des actions de l'interface absentes de la CLI violent la parité. | **Amendement du socle** : `catalogue(GUI) \ actions_pilote ⊆ catalogue(CLI) ⊆ catalogue(MCP)` (RG-3.1, RG-4.1, AC-3.1, AC-4.1 amendés). Le test de parité générique et la note du contrat gelé sont à amender par le Planner. |
 
 ### Ambiguïtés
 
@@ -1835,21 +2009,22 @@
 | [AMB-20] | RG-17.4 | « Rejetée qui réapparaît » : après une absence, ou toujours présente ? | Après une absence (RG-17.4) ; une décision rejetée restée présente garde l'état « rejetée ». |
 | [AMB-21] | RG-1.6 | « Confirmée » = l'outil a dit à l'utilisateur que la modification est faite, quelle que soit la surface. | Retenue telle quelle. |
 | [AMB-22] | RG-10.7, RG-13.7 | Plusieurs appareils peuvent recalculer, poser des blocs et créer des questions en parallèle → doublons. | Au plus un bloc par élément, un bloc quotidien par jour, une question par situation, quel que soit l'appareil. |
-| [AMB-23] | RG-19.5 | Création locale d'une arête qui ferme une boucle : refusée ou acceptée et signalée ? | Refusée à la création locale, acceptée et signalée si elle vient d'une fusion ou d'une source. À valider. |
+| [AMB-23] | RG-19.5 | Création locale d'une arête qui ferme une boucle : refusée ou acceptée et signalée ? | Refusée à la création locale, acceptée et signalée si elle vient d'une fusion ou d'une source. Retenue (RG-19.5, étendue à `partie_de` et `remplace`, RG-19.7, RG-19.8). |
 | [AMB-24] | RG-19.6, RG-5.4 | Un bloqueur actif d'un module désactivé, invisible, bloque-t-il encore ? | Oui : on ne présente jamais comme jouable un élément réellement bloqué ; affiché « bloqué (module désactivé) ». À valider. |
 | [AMB-25] | RG-20.3 | Retrait d'une source : que deviennent ses éléments ? | Conservés, marqués « source retirée », non à jour (RG-G7). À valider. |
 | [AMB-26] | RG-21.1 | Correspondance forme du geste → type d'élément. | « à autoriser » et « à la main » → `geste` ; « décision » → `décision en attente`. À valider. |
 | [AMB-27] | RG-22.2 | Adresse obligatoire pour une action « à la main » hors web (messagerie, e-mail, cités par la fiche §1) ? | Obligatoire comme le dit AC-22.2 ; à confirmer pour les actions hors web. |
 | [AMB-28] | RG-23.2 | Quels gestes non lisibles entrent dans la question « déjà fait ? » ? Tous les gestes « à la main » y tomberaient dès leur création. | Seuls les gestes non lisibles déjà présentés au pilote lors d'une vue précédente (reportés). À valider. |
-| [AMB-29] | RG-25.4 | Une exécution échouée consomme-t-elle l'autorisation ? | Non : l'autorisation reste valable tant que l'empreinte est inchangée ; seule une exécution réussie la consomme. À valider. |
+| [AMB-29] | RG-25.4 | Une exécution échouée consomme-t-elle l'autorisation ? | **Tranché le 2026-12-05** [ARB-DA 5] : un échec (ou une issue inconnue) consomme l'autorisation seulement sur une cible critique (RG-25.4). |
 | [AMB-30] | RG-24.1, RG-G11 | L'outil vérifie la présence et la cohérence de la catégorie, pas sa véracité : une session peut déclarer « console tierce » à tort. | Le renvoi par le pilote (RG-24.4) corrige ; le taux de renvoi par session est mesuré et affiché. À valider. |
-| [AMB-31] | RG-27.2 | D'où vient le lien entre une session reprise et l'ancienne ? | De l'outil d'exécution s'il le fournit, sinon d'un rattachement par le pilote. |
+| [AMB-31] | RG-27.2 | D'où vient le lien entre une session reprise et l'ancienne ? | Du lanceur (capacité `reprendre`), sinon d'un rattachement par le pilote (RG-27.2). |
 | [AMB-32] | RG-29.2, RG-G11 | L'exclusion ne vaut que pour ce qui passe par l'outil ; un agent qui écrit directement un fichier la contourne. | Limiter RG-29.2 aux ressources dont l'accès passe par l'outil (copies de travail créées par lui, verrous demandés) ; lister les autres comme non protégées. À valider. |
 | [AMB-33] | RG-30.5, RG-1.3, RG-2.8 | Clés des fournisseurs (BYOK) : propres à l'appareil ou synchronisées ? Incluses dans l'export intégral (AC-1.3) ? | Propres à l'appareil, jamais synchronisées, exclues de l'export. À valider. |
 | [AMB-34] | RG-31.3 | Après une bascule, la session revient-elle au modèle principal à la levée de la limite ? | Oui, à la frontière de tâche suivante, et le retour est visible (RG-31.4). |
-| [AMB-35] | RG-32.2, RG-G11 | Où s'exerce le refus d'une phase non ouverte : au démarrage d'une session de rôle « codeur », à l'écriture dans la copie de travail, à la proposition de modification ? | Au démarrage d'une session dont le rôle relève d'une phase fermée, et à la proposition de modification. À valider. |
+| [AMB-35] | RG-32.2, RG-G11 | Où s'exerce le refus d'une phase non ouverte : au démarrage d'une session de rôle « codeur », à l'écriture dans la copie de travail, à la proposition de modification ? | Tenu au lancement (rôle hors de la phase courante refusé) et à l'exécution d'un geste de fusion (RG-32.2). |
 | [AMB-36] | Glossaire | « Portée » désigne déjà les fichiers couverts par un invariant de dépôt. | Le module agents dit « portée d'exécution ». |
-| [AMB-37] | RG-20.2 | Objet supprimé à la source (pas clos) : élément `fait` ou `supprimé` ? | `supprimé`, auteur = source, récupérable (RG-G7). À valider. |
+| [AMB-37] | RG-20.2 | Objet supprimé à la source (pas clos) : élément `fait` ou `supprimé` ? | `supprimé`, auteur = source, récupérable (RG-G7). Retenu dans RG-20.2. |
+| [AMB-38] | RG-22.1, RG-25.4, RG-25.11 | La cible est déclarée par la session : une session peut déclarer « préproduction » pour une commande qui touche la production, et échapper au régime critique. | L'outil ne vérifie pas la véracité (comme [AMB-30]) : commande et cible sont affichées et signées ensemble ; une commande qui nomme une cible critique connue (nom de contexte, de projet) est rattachée d'office à cette cible. À valider au cycle de US-25. |
 
 ### Manques (absents du cahier, présents dans le plan ou nécessaires)
 
@@ -1862,9 +2037,9 @@
 | [MANQUE-5] | US-7 edge | Valeurs des durées par défaut par type. | [À DÉFINIR] au cycle de US-7. |
 | [MANQUE-6] | US-2 edge | Le cahier protège la lecture sur le relais, pas l'intégrité (altération ou rejeu par un tiers). | Exiger qu'une donnée altérée sur le relais soit rejetée par les appareils. À valider. |
 | [MANQUE-7] | QD-1 [ARB-12] | L'US de la partie B « traiter mes gestes un par un » n'est pas écrite dans `01_story.md`. | Règles provisoires en SPEC-US-34, toutes [DÉRIVÉE] ; écrire l'US (et lui donner son numéro) au cycle de la première story du module agents. |
-| [MANQUE-8] | Priorités du 2026-12-05 | Le graphe des dépendances est « plus riche que la seule relation bloque » ; les autres sortes d'arêtes ne sont pas définies. | Propositions dans `formal/spec-formelle.md` et `formal/graphe.puml`, à co-écrire avec Quentin. |
-| [MANQUE-9] | QD-5 | US-33 (compilateur C-TDD) : question ouverte non reformulée. | US-33 hors de ce cycle de spec ; à reprendre après QD-5. |
-| [MANQUE-10] | QD-2, US-21 | Identité de celui qui dépose un geste par CLI/MCP : rien n'empêche un agent de déposer au nom d'une autre session. | Le dépôt porte l'identité de session fournie par l'outil d'exécution quand elle existe ; sinon le geste est marqué « déposant non vérifié ». À valider. |
+| [MANQUE-8] | Priorités du 2026-12-05 | Le graphe des dépendances est « plus riche que la seule relation bloque » ; les autres sortes d'arêtes ne sont pas définies. | **Clos** : `bloque`, `partie_de`, `remplace` en V1 (arbitrage 2), règles RG-19.7 à RG-19.9. |
+| [MANQUE-9] | QD-5 | US-33 (compilateur C-TDD) : question ouverte non reformulée. | QD-5 répondu (source externe) ; US-33 hors V1 [ARB-DA 6], spécifiée quand le compilateur aura un dépôt. |
+| [MANQUE-10] | QD-2, US-21 | Identité de celui qui dépose un geste par CLI/MCP : rien n'empêche un agent de déposer au nom d'une autre session. | **Clos** : identité donnée au lancement, sinon « déposant non vérifié » (RG-21.10). |
 
 ### Renvois au cycle de chaque story (aucune option proposée)
 
@@ -1879,13 +2054,15 @@
 | [RENVOI-7] | Heure du recalcul et de la planification hebdomadaire | US-13 |
 | [RENVOI-8] | Plage de travail (réunions hors horaires, placement des blocs dans la journée) | US-8, US-10 |
 | [RENVOI-9] | Taille maximale d'une modification pour decision diff | US-16 |
+| [RENVOI-10] | Deux sources qui décrivent le même objet (fusion ou doublon signalé) | US-20 |
+| [RENVOI-11] | Seuils laissés « à fixer en spécification » : longueur de commande `L_max`, âges de lecture `A_source` et `A_session`, durée de fenêtre `W` (défaut 15 min, arbitré), inactivité d'un chantier `D_inactif`, durée de tenue `D_tenue`, seuil d'avertissement `θ`, estimation de l'échéance d'une limite (valeurs proposées dans les règles) | US-20 à US-31 |
 
 ### Règles globales non formalisables en règle produit
 - **RG-G1** (ordre de développement) : contrainte de découpe, à porter par le Planner.
 - **RG-G8** : *retirée le 2026-12-05* (garde-fou des 10 entretiens levé, l'outil sert d'abord son auteur). Numéro conservé pour la traçabilité.
-- **RG-G10** (indépendance vis-à-vis de l'outil d'agents) : formalisée par RG-21.2, RG-26.1.
-- **RG-G11** (par construction, pas par consigne) : critère de revue des règles du module agents, pas une règle en soi ; ses limites sont relevées en [AMB-30], [AMB-32], [AMB-35].
-- **RG-G12** (l'humain autorise, l'agent exécute) : formalisée par RG-25.2, RG-25.3, RG-25.10 ; conflit de surfaces : [CONFLIT-26].
+- **RG-G10** (indépendance vis-à-vis de l'outil d'agents) : formalisée par RG-21.2, RG-26.1, RG-26.5 (un lanceur par outil).
+- **RG-G11** (par construction, pas par consigne) : critère de revue des règles du module agents ; chaque règle est tenue ou surveillée selon les capacités de l'outil d'exécution (RG-26.5). Limites relevées : [AMB-30], [AMB-32], [AMB-38].
+- **RG-G12** (l'humain autorise, l'agent exécute) : formalisée par RG-25.2, RG-25.3, RG-25.10 à RG-25.14 et RG-20.7 ; surfaces : [CONFLIT-26], [CONFLIT-27].
 - **RG-G9** (public, Apache 2.0, aucun secret) : hygiène du dépôt, tenue par pre-commit et la protection côté hébergeur, pas par une règle du produit.
 
 ## Invariants candidats (synthèse C-TDD)
@@ -1900,7 +2077,7 @@
 - `INV-7` : toute valeur écartée par une fusion est récupérable ; un conflit est signalé — source : RG-2.4
 - `INV-8` : aucun relais par défaut ; sans relais, outil complet — source : RG-2.7
 - `INV-9` : contenu envoyé au relais indéchiffrable sans le secret de l'utilisateur [CLASSIFICATION À VALIDER] — source : RG-2.8
-- `INV-10` : `catalogue(GUI) ⊆ catalogue(CLI) ⊆ catalogue(MCP)`, effets identiques — source : RG-3.1, RG-4.1
+- `INV-10` : `catalogue(GUI) \ actions_pilote ⊆ catalogue(CLI) ⊆ catalogue(MCP)`, effets identiques ; `actions_pilote ∩ catalogue(CLI) = ∅` (amendement du socle, CONFLIT-27) — source : RG-3.1, RG-4.1
 - `INV-11` : `arbitre plan` → planning, `arbitre diff` → decision diff — source : RG-3.2
 - `INV-12` : commande mal formée → usage, état inchangé, code ≠ succès — source : RG-3.3
 - `INV-13` : sortie humaine et sortie structurée équivalentes — source : RG-3.4
@@ -1928,7 +2105,7 @@
 - `INV-35` : formule de capacité (union des intervalles, plancher 0, week-end et absence à 0) — source : RG-8.2
 - `INV-36` : `charge(d) = Σ durées des actifs planifiés en d` — source : RG-8.3
 - `INV-37` : `déborde ⇔ charge > capacité`, excès exposé sur toutes surfaces — source : RG-8.4
-- `INV-38` : pile = actifs, ordre total strict — source : RG-9.1
+- `INV-38` : pile = actifs stockés (inconnus compris), ordre total strict — source : RG-9.1
 - `INV-39` : déplacer(e, p) ne change que la position de e — source : RG-9.2
 - `INV-40` : chaque élément expose type, durée+origine, échéance, jour, marque non planifié — source : RG-9.3
 - `INV-41` : pile entière sans troncature ; pile vide → message — source : RG-9.5
@@ -1975,74 +2152,86 @@
 - `INV-82` : le fichier d'invariants n'est écrit que par une adoption explicite — source : RG-18.3
 - `INV-83` : invariant adopté vérifié comme tout invariant, sans IA — source : RG-18.4
 - `INV-84` : dépôt trop petit → message, aucun candidat — source : RG-18.6
-- `INV-85` : forme commune de l'élément, créateur obligatoire, RG-6.1 et RG-6.2 au socle — source : RG-19.1
+- `INV-85` : forme commune de l'élément (statut stocké actif/fait/supprimé, destinataire), créateur obligatoire, RG-6.1 et RG-6.2 au socle — source : RG-19.1
 - `INV-86` : créateur exposé sur toute surface — source : RG-19.2
-- `INV-87` : `jouable(e) ⇔ actif ∧ bloqueurs_actifs = ∅ ∧ hors boucle` — source : RG-19.3
+- `INV-87` : `jouable(e) ⇔ actif ∧ bloqueurs_actifs = ∅ ∧ hors boucle`, un bloqueur inconnu bloque — source : RG-19.3
 - `INV-88` : `débloque(e)` = atteignables actifs par « bloque », chacun compté une fois — source : RG-19.4
-- `INV-89` : éléments d'une boucle non jouables, boucle signalée, rien supprimé — source : RG-19.5
+- `INV-89` : éléments d'une boucle non jouables, boucle signalée, rien supprimé ; arête fermant une boucle refusée localement — source : RG-19.5
 - `INV-90` : désactiver un module conserve ses éléments et relations — source : RG-19.6
 - `INV-91` : origine (source, objet) ; au plus un élément non supprimé par objet — source : RG-20.1
 - `INV-92` : comportement d'un module indépendant de l'identité des sources [CLASSIFICATION À VALIDER] — source : RG-20.3
 - `INV-93` : objet mal formé refusé seul, le lot passe — source : RG-20.6
 - `INV-94` : geste = élément, créateur agents, outil et session en origine — source : RG-21.1
 - `INV-95` : module agents complet sans Claude Code ; ≥ 2 sources d'agents — source : RG-21.2
-- `INV-96` : intitulé d'une ligne, non réduit à des identifiants — source : RG-21.3
+- `INV-96` : intitulé d'une ligne, non réduit à des identifiants (critère décidable) — source : RG-21.3
 - `INV-97` : débloque et session exposés — source : RG-21.4
-- `INV-98` : compte rendu → un élément par point restant, rien sinon, rejouable sans doublon — source : RG-21.5
-- `INV-99` : questions de fin de phase en un lot unique — source : RG-21.6
-- `INV-100` : forme inconnue → alerte, non jouable — source : RG-21.9
-- `INV-101` : « à autoriser » ⇒ commande non vide, portée connue, production par défaut — source : RG-22.1
+- `INV-98` : compte rendu → un élément par point restant, rien sinon, rejouable sans doublon, clé (chantier, point) — source : RG-21.5
+- `INV-99` : questions de fin de phase en un lot unique, parent de ses questions — source : RG-21.6
+- `INV-100` : forme inconnue → refus visible en alerte ; vaut pour tout refus à l'entrée — source : RG-21.9
+- `INV-101` : « à autoriser » ⇒ commande, portée connue (production par défaut), cible ; brouillon/préproduction seulement pour une opération engageante ; cible critique ⇒ production — source : RG-22.1
 - `INV-102` : « à la main » ⇒ 2 à 4 étapes, adresse ; adresse invalide → retirée + alerte — source : RG-22.2
 - `INV-103` : « décision » ⇒ question, ≥ 2 options lettrées depuis a — source : RG-22.3
-- `INV-104` : aucun champ de justification dans la forme d'un geste — source : RG-22.4
+- `INV-104` : aucun champ de justification ; contenu ⊆ commande/étapes/options, portée, cible, objets, catégorie, débloque, adresse — source : RG-22.4
 - `INV-105` : commande d'une ligne, `≤ L_max` — source : RG-22.5
 - `INV-106` : adresse https stricte ; caractères de contrôle retirés des textes ; commande jamais retouchée — source : RG-22.6
-- `INV-107` : au plus une question « déjà fait ? », portant sur tous les non lisibles candidats — source : RG-23.2
-- `INV-108` : objet clos → références purgées ou signalées, jamais en tête — source : RG-23.3
+- `INV-107` : au plus une question « déjà fait ? », sur tous les non vérifiables candidats, tous appareils confondus — source : RG-23.2
+- `INV-108` : objet secondaire clos → geste signalé ; objet principal clos → geste fait — source : RG-23.3
 - `INV-109` : « fait » du pilote sur « à la main » → fait, sans réserve — source : RG-23.4
-- `INV-110` : âge de lecture affiché ; pile vide périmée → « non à jour » — source : RG-23.5
+- `INV-110` : âge de lecture affiché ; pile vide avec une source périmée → « non à jour » ; l'âge ne motive aucun refus à l'affichage — source : RG-23.5
 - `INV-111` : destinataire pilote ⇒ catégorie dans la liste fermée — source : RG-24.1
 - `INV-112` : cohérence forme / catégorie — source : RG-24.2
 - `INV-113` : catégorie affichée — source : RG-24.3
-- `INV-114` : renvoi → destinataire agent, hors pile du pilote, conservé — source : RG-24.4
+- `INV-114` : renvoi → destinataire agent, actif, hors pile du pilote, conservé — source : RG-24.4
 - `INV-115` : geste mixte → part pilote distincte qui bloque la part agent — source : RG-24.5
-- `INV-116` : actions du geste dans le catalogue, sans recopie — source : RG-25.1
-- `INV-117` : exécuter ⇒ autorisation dont l'empreinte égale l'empreinte courante — source : RG-25.2
-- `INV-118` : production ⇒ confirmation complète, commande vue, `≥ 30 s` depuis la dernière modification — source : RG-25.3
-- `INV-119` : autorisation transférable entre sessions, consommée par une exécution réussie de son geste — source : RG-25.4
-- `INV-120` : approbation par objet et version relue ; numéro de liste refusé — source : RG-25.5
-- `INV-121` : mêmes règles d'autorisation sur toutes les surfaces qui y ont droit — source : RG-25.7
-- `INV-122` : non jouable → ni autorisé ni fait, bloqueurs affichés — source : RG-25.8
-- `INV-123` : lecture `> A_max` → autorisation refusée — source : RG-25.10
-- `INV-124` : état de session lu dans l'outil ; sans rapport → inconnu, jamais active — source : RG-26.1
+- `INV-116` : actions du geste depuis la vue de l'interface, sans recopie — source : RG-25.1
+- `INV-117` : exécuter ⇒ empreinte (commande, portée, cible, dépôt, révision, répertoire, version de l'objet) recalculée = empreinte signée ; copie de travail propre — source : RG-25.2
+- `INV-118` : production ⇒ confirmation complète, commande vue, `≥ 30 s` depuis la dernière modification, sur l'horloge de la machine exécutante — source : RG-25.3
+- `INV-119` : *retiré le 2026-12-05* (règle à état : remplacé par PROP-50) — source : RG-25.4
+- `INV-120` : approbation sur l'objet principal et sa version vue ; numéro de liste refusé — source : RG-25.5
+- `INV-121` : action du pilote équivalente sur tous les appareils, acceptée par la seule machine exécutante — source : RG-25.7
+- `INV-122` : non jouable (bloqueur actif ou inconnu) → ni autorisé ni fait, bloqueurs affichés — source : RG-25.8
+- `INV-123` : *retiré le 2026-12-05* (contrôle déplacé à la machine exécutante : remplacé par PROP-51) — source : RG-25.10
+- `INV-124` : état de session = dernier rapport s'il a moins de `A_session`, sinon inconnu ; jamais active par défaut ; fonction du rapport, pas une machine — source : RG-26.1
 - `INV-125` : chantier, rôle, modèles assigné et effectif exposés — source : RG-26.3
-- `INV-126` : session reprise rattachée par lien ; sans lien → alerte — source : RG-27.2
-- `INV-127` : « où en étions-nous » = actifs + attentes, aucun fait — source : RG-27.3
-- `INV-128` : récupérable ⇔ toutes les règles de sa sorte, évaluées au rendu ; le reste en une question — source : RG-28.2
-- `INV-129` : non sauvegardé ⇒ accord explicite ; sorte sans règle jamais rendue d'office (bloquant) — source : RG-28.3
+- `INV-126` : session reprise rattachée par le lien du lanceur ; sans lien → alerte, rattachement par le pilote — source : RG-27.2
+- `INV-127` : « où en étions-nous » = actifs (inconnus compris) + attentes, aucun fait — source : RG-27.3
+- `INV-128` : *retiré le 2026-12-05* (règle à état : remplacé par PROP-54) — source : RG-28.2
+- `INV-129` : non sauvegardé (conversation non archivée comprise) ⇒ accord du pilote ; sorte sans règle jamais rendue d'office (bloquant) — source : RG-28.3
 - `INV-130` : ressource hors chantier jamais rendue d'office — source : RG-28.4
 - `INV-131` : espace total et libéré affichés — source : RG-28.5
-- `INV-132` : ressource partagée rendue après le dernier chantier — source : RG-28.6
-- `INV-133` : une copie de travail par session et par dépôt — source : RG-29.1
-- `INV-134` : au plus un écrivain par ressource ; refus ou attente jamais silencieux — source : RG-29.2
-- `INV-135` : détenteur, ressource, depuis, raison affichés — source : RG-29.3
-- `INV-136` : une déclaration (modèle, réflexion, replis) par rôle — source : RG-30.1
-- `INV-137` : modèle assigné = celui du rôle, hors bascule — source : RG-30.2
+- `INV-132` : ressource partagée rendue après le dernier chantier terminé ou abandonné — source : RG-28.6
+- `INV-133` : `[hors V1]` une copie de travail par session et par dépôt — source : RG-29.1
+- `INV-134` : *retiré le 2026-12-05* (règle à état : remplacé par PROP-55) — source : RG-29.2
+- `INV-135` : `[hors V1]` détenteur, ressource, depuis, raison affichés — source : RG-29.3
+- `INV-136` : une déclaration (modèle, réflexion) par rôle, modifiée par le pilote seul — source : RG-30.1
+- `INV-137` : modèle passé au lancement = celui du rôle — source : RG-30.2
 - `INV-138` : effectif ≠ assigné → signalé — source : RG-30.3
 - `INV-139` : ajustement de réflexion par tâche sans toucher au rôle — source : RG-30.4
 - `INV-140` : fournisseurs mêlés dans une déclaration — source : RG-30.5
-- `INV-141` : rôle non déclaré → défaut affiché, averti — source : RG-30.6
-- `INV-142` : limite → premier repli déclaré, sinon attente et reprise ; jamais de modèle non déclaré — source : RG-31.3
-- `INV-143` : bascules et attentes affichées et conservées — source : RG-31.4
-- `INV-144` : limite inconnue → conso sans estimation, marquée — source : RG-31.6
-- `INV-145` : phases ordonnées, états affichés — source : RG-32.1
-- `INV-146` : démarrer `p_{k+1}` ⇒ `p_k` validée — source : RG-32.2
-- `INV-147` : phase à valider par le pilote → geste « décision » — source : RG-32.3
+- `INV-141` : rôle non déclaré → défaut de l'outil affiché, averti — source : RG-30.6
+- `INV-142` : *retiré le 2026-12-05* (règle à état : remplacé par PROP-56) — source : RG-31.3
+- `INV-143` : `[hors V1]` bascules et attentes affichées et conservées — source : RG-31.4
+- `INV-144` : `[hors V1]` limite inconnue → conso sans estimation, marquée — source : RG-31.6
+- `INV-145` : phases ordonnées propres au chantier (défaut : cycle du dépôt), rôles et exige_pilote par phase, états affichés — source : RG-32.1
+- `INV-146` : démarrer `p_{k+1}` ⇒ `p_k` validée ; tenu au lancement et à l'exécution d'un geste de fusion — source : RG-32.2
+- `INV-147` : phase à valider par le pilote → geste « décision » (valider, reprendre, renvoyer à une phase antérieure) — source : RG-32.3
 - `INV-148` : rouvrir `p_k` → suivantes fermées, historique conservé — source : RG-32.5
-- `INV-149` : un seul geste courant, premier jouable selon l'ordre de la pile — source : RG-34.1
-- `INV-150` : au plus une question affichée, épinglée jusqu'à réponse — source : RG-34.2
-- `INV-151` : pile entière consultable depuis la vue de traitement — source : RG-34.3
+- `INV-149` : un seul geste courant, premier jouable de la pile du pilote dans l'ordre de la pile — source : RG-34.1
+- `INV-150` : au plus une question affichée, épinglée jusqu'à réponse, sans jamais masquer un urgent — source : RG-34.2
+- `INV-151` : pile entière consultable depuis la vue de traitement, avec le détail des scores — source : RG-34.3
 - `INV-152` : vue de traitement sans élément fait — source : RG-34.5
+- `INV-153` : `score = Σ wᵢ·fᵢ` sur priorité, urgence, débloque, temps disponible, temps nécessaire ; poids réglables ≥ 0 ; détail exposé ; égalités par id — source : RG-9.6
+- `INV-154` : `parent` = un champ, au plus un parent ; `partie_de` sans effet sur jouable ; parent jamais fait seul (question) ; `bloque` ancêtre/descendant refusée localement — source : RG-19.7
+- `INV-155` : remplacer → ancien supprimé récupérable, arêtes `bloque` reportées, acyclique, pas de résurrection — source : RG-19.8
+- `INV-156` : un geste adressé au pilote ne passe à fait que par une action du pilote, l'exécution réussie ou une source qui lit son objet principal ; retrait par la session ≠ réponse — source : RG-20.7
+- `INV-157` : dépôt par une session lancée → identité vérifiée ; sinon « déposant non vérifié » ; usurpation refusée — source : RG-21.10
+- `INV-158` : objets typés `(sorte, localisateur, version)`, objet principal ; obligatoire pour fusion, production, approbation ; vérifiable ⇔ sorte lisible — source : RG-22.7
+- `INV-159` : `actions_pilote` = liste fermée, absente de la CLI et du MCP, offerte par l'interface seule — source : RG-25.12
+- `INV-160` : la machine exécutante n'accepte une action du pilote que signée par une fenêtre ouverte, nonce neuf, preuve fraîche pour un go critique ; toute autre écriture ignorée et signalée — source : RG-25.13
+- `INV-161` : lancement par un lanceur à capacités déclarées ; règle sans capacité → surveillée et affichée ; aucune règle ne nomme un outil — source : RG-26.5
+- `INV-162` : une machine exécutante par chantier, seule à exécuter, prendre les baux et accepter les actions du pilote — source : RG-26.6
+- `INV-163` : ressource attribuée à un chantier seulement par un marqueur posé à sa création, sinon orpheline — source : RG-28.0
+- `INV-164` : amender les phases (pilote seul) : insertion avant la courante la referme, phase validée retirée gardée en historique — source : RG-32.6
 
 ### @Property (stateful, nécessite simulateur)
 - `PROP-1` : toute opération sur toute donnée réussit hors ligne — simulateur : réseau coupé — source : RG-1.1
@@ -2069,28 +2258,39 @@
 - `PROP-22` : publication des décisions sur la page de la modification ; échec → erreur explicite, liste locale — simulateur : hébergeur de dépôt simulé — source : RG-16.7
 - `PROP-23` : candidats valides et exprimés dans une famille v1 — simulateur : fournisseur simulé (valides, mal formés, hors famille, aucun) — source : RG-18.1
 - `PROP-24` : proposition par le fournisseur choisi ; sans fournisseur, indisponible et reste du module nominal — simulateur : bouchons de fournisseurs — source : RG-18.5
-- `PROP-25` : la source pilote le cycle de vie (créé, modifié, clos → fait) — simulateur : source simulée — source : RG-20.2
-- `PROP-26` : source injoignable → éléments conservés, non à jour + date, reste nominal — simulateur : source commandable + horloge — source : RG-20.4
+- `PROP-25` : une source qui lit pilote le cycle de vie (créé, modifié, clos → fait, supprimé → supprimé) — simulateur : source simulée — source : RG-20.2
+- `PROP-26` : source injoignable → éléments conservés, inconnus + date, reste nominal — simulateur : source commandable + horloge — source : RG-20.4
 - `PROP-27` : une source n'accède qu'à son périmètre ouvert — simulateur : observateur d'appels — source : RG-20.5
 - `PROP-28` : geste fait hors pile active en ≤ 60 s — simulateur : horloge + source d'agents — source : RG-21.7
-- `PROP-29` : session introuvable → geste conservé en alerte — simulateur : outil d'exécution simulé — source : RG-21.8
-- `PROP-30` : rapprochement avant affichage, gestes faits clos et masqués — simulateur : outils de référence simulés — source : RG-23.1
-- `PROP-31` : outil injoignable → gestes non vérifiés + heure — simulateur : outil commandable + horloge — source : RG-23.6
+- `PROP-29` : session introuvable → geste conservé en alerte ; réponse non délivrée en alerte — simulateur : outil d'exécution simulé — source : RG-21.8
+- `PROP-30` : rapprochement par la source, à cadence et budget bornés ; objet principal fait → geste fait et masqué ; lecture périmée → inconnu — simulateur : outils de référence + horloge + compteur d'appels — source : RG-23.1
+- `PROP-31` : outil injoignable → gestes inconnus + heure — simulateur : outil commandable + horloge — source : RG-23.6
 - `PROP-32` : objet rouvert → geste actif + alerte — simulateur : outil qui rouvre — source : RG-23.7
-- `PROP-33` : réponse transmise à la seule session porteuse — simulateur : sessions multiples — source : RG-25.6
-- `PROP-34` : réponses concurrentes → une appliquée, l'autre signalée, ≤ 1 exécution — simulateur : deux appareils + relais + exécutant — source : RG-25.9
+- `PROP-33` : réponse livrée à la seule session porteuse (canal retour ou lecture par elle seule) — simulateur : sessions multiples, avec et sans canal — source : RG-25.6
+- `PROP-34` : réponses concurrentes → la machine exécutante applique la première reçue, signale l'autre, ≤ 1 exécution — simulateur : deux appareils + relais + machine exécutante — source : RG-25.9
 - `PROP-35` : attente de permission signalée en < 60 s — simulateur : outil d'exécution + horloge — source : RG-26.2
 - `PROP-36` : session arrêtée présente listée — simulateur : machine simulée — source : RG-26.4
-- `PROP-37` : pile, autorisations, état des sessions retrouvés après redémarrage — simulateur : arrêt brutal — source : RG-27.1
-- `PROP-38` : inventaire des ressources par chantier et espace — simulateur : machine simulée — source : RG-28.1
+- `PROP-37` : pile, autorisations, baux, état des sessions retrouvés après redémarrage ; fenêtres fermées — simulateur : arrêt brutal — source : RG-27.1
+- `PROP-38` : inventaire par chantier = ressources marquées, et espace — simulateur : machine simulée — source : RG-28.1
 - `PROP-39` : chantier inactif → question, rien rendu — simulateur : horloge + activité — source : RG-28.7
-- `PROP-40` : détenteur arrêté → signalé, libéré par le pilote seul — simulateur : sessions qui s'arrêtent — source : RG-29.4
-- `PROP-41` : tenue > `D_tenue` → signalée, rien libéré — simulateur : horloge — source : RG-29.5
-- `PROP-42` : conso face aux limites avec échéance estimée — simulateur : fournisseur simulé + horloge — source : RG-31.1
-- `PROP-43` : avertissement à `θ`, une fois par limite et période — simulateur : idem — source : RG-31.2
-- `PROP-44` : attente longue sans repli, une seule alerte — simulateur : horloge — source : RG-31.5
-- `PROP-45` : durée et conso conservées par phase — simulateur : horloge + conso simulée — source : RG-32.4
-- `PROP-46` : changement du geste courant jamais silencieux — simulateur : flux d'éléments + horloge — source : RG-34.4
+- `PROP-40` : `[hors V1]` détenteur arrêté → signalé, libéré par le pilote seul — simulateur : sessions qui s'arrêtent — source : RG-29.4
+- `PROP-41` : `[hors V1]` tenue > `D_tenue` → signalée, rien libéré — simulateur : horloge — source : RG-29.5
+- `PROP-42` : `[hors V1]` conso face aux limites avec échéance estimée — simulateur : fournisseur simulé + horloge — source : RG-31.1
+- `PROP-43` : `[hors V1]` avertissement à `θ`, une fois par limite et période — simulateur : idem — source : RG-31.2
+- `PROP-44` : `[hors V1]` attente longue sans repli, une seule alerte — simulateur : horloge — source : RG-31.5
+- `PROP-45` : durée conservée par phase, conso si rapportée — simulateur : horloge + conso simulée — source : RG-32.4
+- `PROP-46` : changement du geste courant jamais silencieux ; jamais provoqué par une variation du score hors insertion — simulateur : flux d'éléments + horloge — source : RG-34.4
+- `PROP-47` : le score ne change le rang qu'à l'insertion (nouvel élément seul) et sur « appliquer » — simulateur : flux d'éléments + agenda + horloge — source : RG-9.7
+- `PROP-48` : arête retirée jamais rétablie par la réaffirmation d'une source — simulateur : source qui réaffirme ses arêtes — source : RG-19.9
+- `PROP-49` : inconnu ⇔ actif dont la source n'est pas lue à temps ; reste dans la pile, bloque, jamais « fait » ni « rien à faire » — simulateur : source commandable + horloge — source : RG-19.10
+- `PROP-50` : au plus une prise active par geste ; bail expiré → issue inconnue ; réussite consomme ; échec ou inconnue consomme sur cible critique seulement ; retrait Autorisé → Jouable ; exécution par le seul chantier du geste — simulateur : exécuteur commandable + sessions + horloge — source : RG-25.4
+- `PROP-51` : à l'acceptation, objet principal relu et empreinte recalculée ; changement → refus ; délai de synchro seul jamais motif de refus ; outil injoignable → refus — simulateur : outil de référence changeant + relais avec délai — source : RG-25.10
+- `PROP-52` : aucune action du pilote sans fenêtre ouverte (preuve biométrique, `W` ou verrouillage, horloge de la machine exécutante) ; preuve à chaque go critique — simulateur : horloge + authentificateur simulé + verrouillage — source : RG-25.11
+- `PROP-53` : une session lancée (outil avec `restreindre`) n'accède ni au stockage, ni aux clés de l'interface, ni aux identifiants des cibles fusion/production — simulateur : session hostile — source : RG-25.14
+- `PROP-54` : récupérable évalué au rendu par les règles de sa sorte ; défaut copie squash-compatible ; le reste en une question — simulateur : machine + forge simulées — source : RG-28.2
+- `PROP-55` : `[hors V1]` au plus un écrivain par ressource ; refus ou attente jamais silencieux — simulateur : sessions concurrentes + horloge — source : RG-29.2
+- `PROP-56` : `[hors V1]` limite → premier repli déclaré, sinon attente et reprise ; jamais de modèle non déclaré — simulateur : fournisseur simulé + horloge — source : RG-31.3
+- `PROP-57` : chantier terminé ⇔ dernière phase validée ∧ revue principale fusionnée ; fusion externe avant → hors cycle + alerte — simulateur : forge simulée — source : RG-32.7
 
 ## Arbitrages de Quentin sur les specs (2026-11-02)
 
@@ -2111,3 +2311,13 @@ Ils tranchent les points structurants de « Conflits et ambiguïtés » et font 
 4. **Deux appareils répondent au même geste :** la machine qui exécute applique la première réponse reçue ; la seconde est refusée et signalée.
 5. **Phases d'un chantier :** liste propre à chaque chantier, par défaut le cycle C-TDD du dépôt, **amendable** en cours de route (tous les chantiers n'ont pas besoin du cycle complet).
 6. **Actions réservées au pilote** (autoriser, approuver, déclarer fait, trancher) : par l'interface seulement en V1, jamais par les canaux des agents (CLI, MCP). Résout CONFLIT-26.
+
+## Arbitrages de Quentin sur la revue des specs v4 (2026-12-05)
+
+Texte complet : `05b_da_specs_v4.md`, section finale ; résolution faille par faille : sa section « Résolution (itération 2) ». Report dans ce document :
+1. OpenArbitre lance les sessions, par un lanceur par outil d'exécution : modèle de contrôle en tête des SPEC-US, RG-26.5, RG-21.10.
+2. Fenêtre de présence sur le modèle de `sudo` : RG-25.11, RG-25.13, RG-25.14 ; diagramme `formal/securite.puml`.
+3. Interface PWA servie en local avant le téléphone : RG-25.12, amendement du socle [CONFLIT-27] ; dépendance à avancer dans le plan.
+4. Score : RG-9.6, RG-9.7.
+5. Échec consommant sur cible critique seulement : RG-22.1, RG-25.4.
+6. Périmètre V1 : US-19 à US-28, US-30, US-32, US-34. Juste après : US-31. Ébauche : US-29. Hors V1 : US-33.

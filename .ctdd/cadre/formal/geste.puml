@@ -1,59 +1,59 @@
 @startuml geste
-title Geste (élément créé par le module agents) — BROUILLON
+title Geste (élément créé par le module agents) — itération 2
 hide empty description
 
-[*] --> Reçu : source dépose (CLI/MCP, outil d'exécution)\n[RG-21.1, RG-20.1]
-
-Reçu --> Refusé : forme ou catégorie invalide\n[RG-21.3, RG-22.1-22.5, RG-24.1-24.2,\nCONFLIT-20 commande avec caractère de contrôle]
-Reçu --> Actif : forme et catégorie valides
-Refusé --> [*] : rendu à la session productrice
+[*] --> Actif : source dépose (CLI/MCP, outil d'exécution)\n[forme, catégorie, objets valides]\n[RG-21.1, RG-22.x, RG-24.1-24.2]
+[*] --> Refuse : forme, catégorie ou objets invalides
+state "Refusé (alerte)" as Refuse
+Refuse : visible au pilote « refusé : raison »,\nhors pile ; rendu à la session si canal [RG-21.9]
+Refuse --> [*]
 
 state Actif {
   state "Bloqué" as Bloque
   state "Jouable" as Jouable
   state "Autorisé" as Autorise
-  state "En exécution" as Exec
+  state "En exécution\n(bail, échéance)" as Exec
 
-  [*] --> Bloque : [bloqueurs_actifs ≠ ∅ ∨ dans une boucle]
+  [*] --> Bloque : [bloqueurs_actifs ≠ ∅ ∨ boucle]
   [*] --> Jouable : [bloqueurs_actifs = ∅ ∧ hors boucle]
-  Bloque --> Jouable : dernier bloqueur fait/supprimé\n[RG-19.3]
-  Jouable --> Bloque : arête « bloque » ajoutée\n[RG-19.3, RG-19.5]
+  Bloque --> Jouable : dernier bloqueur fait/supprimé [RG-19.3]
+  Jouable --> Bloque : arête « bloque » ajoutée
 
-  Jouable --> Autorise : autoriser (pilote)\n[forme = à autoriser ∧ empreinte affichée\n∧ âge lecture ≤ A_max (RG-25.10)\n∧ (production ⇒ confirmation complète ∧ ≥ 30 s) (RG-25.3)]
-  Autorise --> Jouable : commande ou portée modifiée\n/ autorisation caduque [RG-25.2]
-  Autorise --> Exec : une session exécute\n[empreinte inchangée] [RG-25.4]
-  Exec --> Autorise : échec d'exécution\n[AMB-29 : autorisation conservée]
+  Jouable --> Autorise : go (action du pilote) accepté par la\nmachine exécutante [RG-25.13 :\nfenêtre ouverte, nonce neuf, empreinte = recalculée,\nobjet relu inchangé, production ⇒ ≥ 30 s,\ncritique ⇒ preuve fraîche]
+  Autorise --> Jouable : retirer (pilote) [RG-25.4]
+  Autorise --> Jouable : empreinte changée\n/ caduque [RG-25.2]
+  Autorise --> Exec : prendre (atomique, une seule prise)\n[demande d'une session du chantier ou du pilote] [RG-25.4]
+  Exec --> Autorise : échec ∨ bail expiré\n[cible non critique] / alerte
+  Exec --> Jouable : échec ∨ bail expiré\n[cible critique] / autorisation consommée, alerte
 
-  Bloque : autoriser, fait refusés [RG-25.8]
+  Bloque : autoriser, fait refusés ;\nbloqueur « inconnu » compte [RG-25.8]
 }
-
-state "Fraîcheur (région orthogonale)" as Fraicheur {
-  state "À jour" as AJour
-  state "Non à jour" as NonAJour
-  [*] --> AJour
-  AJour --> NonAJour : âge lecture > A_max\nou outil injoignable [RG-23.5, RG-23.6]
-  NonAJour --> AJour : lecture réussie
-}
-
-Actif --> Fait : exécution réussie / autorisation consommée [RG-25.4]
-Actif --> Fait : « fait » du pilote [forme = à la main ∧ jouable] [RG-23.4]
-Actif --> Fait : option choisie, transmise à la session porteuse\n[forme = décision ∧ jouable] [RG-25.6]
-Actif --> Fait : rapprochement : fait selon l'outil [RG-23.1]
-Actif --> Fait : « déjà fait ? » confirmé [RG-23.2]
-Actif --> RenduAgent : renvoyer (pilote) [RG-24.4, CONFLIT-22]
-Actif --> Supprime : objet supprimé à la source [AMB-37]
-
-Fait --> Actif : rouvert selon l'outil / alerte [RG-23.7, CONFLIT-21]
-Fait : hors pile active ≤ 60 s, dans l'historique [RG-21.7]
-state "Rendu à un agent" as RenduAgent
-RenduAgent : destinataire = agent, hors pile du pilote
-state "Supprimé" as Supprime
 
 note right of Actif
-  Statut du socle = « actif » pour tous ces sous-états
-  (statuts du socle : actif, fait, supprimé, inconnu).
-  Bloqué / Jouable sont DÉRIVÉS du graphe, jamais stockés.
-  Alertes (non des états) : session introuvable [RG-21.8],
-  objet clos référencé [RG-23.3], forme inconnue [RG-21.9].
+  Statut stocké = « actif » pour tous ces sous-états.
+  Statut affiché « inconnu » (dérivé, RG-19.10) quand
+  la source n'est pas lue à temps : reste dans la pile,
+  bloque toujours ses cibles.
+  Destinataire : pilote, ou agent après renvoi
+  (le geste reste actif, hors pile du pilote) [RG-24.4].
+  Bloqué / Jouable : dérivés du graphe, jamais stockés.
+end note
+
+Exec --> Fait : réussite / autorisation consommée [RG-25.4]
+Actif --> Fait : « fait » du pilote [à la main ∧ jouable] [RG-23.4]
+Actif --> Fait : option choisie par le pilote, livrée à la session [RG-25.6]
+Actif --> Fait : source qui lit : objet principal clos [RG-23.1]
+Actif --> Fait : « déjà fait ? » confirmé (pilote) [RG-23.2]
+Actif --> Fait : session du chantier [destinataire = agent] [RG-20.7]
+Actif --> Supprime : retiré par la session (alerte, aucune réponse) [RG-20.7]\nobjet supprimé à la source [RG-20.2]\nremplacé [RG-19.8]
+
+Fait --> Actif : source : objet rouvert / alerte [RG-23.7]
+Fait : hors pile active ≤ 60 s, dans l'historique [RG-21.7]
+state "Supprimé" as Supprime
+Supprime : récupérable [RG-G7]
+
+note bottom of Fait
+  Une session ne passe jamais à « fait » un geste
+  adressé au pilote, ni n'y répond [RG-20.7].
 end note
 @enduml
