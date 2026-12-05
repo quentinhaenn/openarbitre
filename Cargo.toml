@@ -13,3 +13,8 @@ serde_json = "1.0.154"
 proptest = "1.12.0"
 jiff = { version = "0.2.39", default-features = false }
 getrandom = { version = "0.4.3", default-features = false }
+# `arbitre serve` (ST-35, spike S6): declared by ST-A1 PR 2, no crate uses them yet.
+tiny_http = { version = "0.12.0", default-features = false }
+p256 = { version = "0.14.0", default-features = false }
+sha2 = { version = "0.11.3", default-features = false }
+libc = "0.2.191"

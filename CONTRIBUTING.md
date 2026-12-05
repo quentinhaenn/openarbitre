@@ -97,6 +97,10 @@ Everything public in this repository is written in English: code, comments, mess
 | plan item, extension | `arbitre-plan`: a work item created by module `plan`; its record `plan/item/<item id>` (`priority` 0 to 2, `duration` minutes, `duration_origin` `proposed`/`fixed`, `urgent`), written with the item in one `apply_items`; surface words `high`/`normal`/`low`, `gesture`/`decision`/`commitment`, `you` for `fixed` |
 | stack rank, weights, view (ST-06) | `plan/item/<item id>.rank` (JSON string of `a`-`z`, never ending in `a`; stack order is `(rank, item id)`); `plan/settings/weights` (`w_<factor>`, whole 0 to 100); `plan/view/<device hex>` (`shown`, the gesture last shown by `plan now`); stack, `Weights`, `Breakdown`, `first_sight` |
 | time zone | `Clock::timezone` (`jiff::tz::TimeZone`) |
+| gesture (ST-33) | item of type `gesture` or `pending_decision` created by module `agents`, with extension record `agents/gesture/<id>`; ids `g-<16 hex>` (deposit) and `p-<16 hex>` (report point, framing batch) |
+| form | `Form`: `authorize` (a command), `by_hand` (2 to 4 steps), `decision` (lettered options); the extension also stores `point` for a report point |
+| depositor | who deposits: `tool`, `Context.caller` (stored as `session`), `chantier`, `repo`, `copy`; `verified` is always `0` until ST-38a ("unverified depositor") |
+| refusal record | `agents/refusal/<id>`: a refused deposit, kept with title and reason, listed by `arbitre agents refusal list` (no signal) |
 
 ## `Cargo.lock`
 
@@ -168,7 +172,8 @@ Since ST-04 (RG-ST04-G.2), changing any of the following is a **foundation amend
 - Record layouts: the enabled state `arbitre/module-state/<device hex>`, the signal `arbitre/signal/<device hex>-<ms>-<source>`, and since ST-A1 `arbitre/item/<id>` and `arbitre/edge/<id>` (see the glossary).
 - Test tooling under `crates/cli/tests/support/` and `crates/cli/tests/conformance.rs`: the observer API (`Observer::start(Mode::{Open, Cut})`, `env()`, `take()` returning the `Attempt { host, port }` seen since the last call), the surface contract (`Env`, `Called`, `Surface`), the conformance helpers and checks, and the fake module. They change only as described in "Adding a surface" and "Network clients".
 - Error ids may be added, never removed. ST-A1 adds `item_invalid`, `item_not_found`, `creator_invalid`, `edge_invalid`, `edge_loop`, `edge_not_found`, `parent_invalid`, `actor_forbidden`, `status_final`, `option_invalid` (refusals).
-- Reserved module ids: the foundation's command words and `memory`, `item`, `serve`, `mcp`.
+- ST-A1 PR 2 adds: `ActionDescriptor.pilot_only` (`pilot_only ⇒ mutating`), `check_pilot`, error ids `pilot_only` and `setting_invalid`, record `arbitre/settings/pilot` (fields `<owner>.<name>`), `Forge`, `SimForge`, `Surface::pilot()` and conformance check 7 as `GUI \ pilot_only ⊆ CLI ⊆ MCP`, item transition `done → deleted`, generated item ids `<8 hex>-<device>-<time>-<index>`.
+- Reserved module ids: the foundation's command words (now including `settings`) and `memory`, `item`, `serve`, `mcp`.
 - Conformance check 4 admits writes to `arbitre/item` and `arbitre/edge` besides the module's namespace; check 5 compares them too.
 
 Other public items of `arbitre-core` (`pre_scan`, `enabled_from`, `state_change`, `state_record`, `unread`, `line`) are not frozen.
@@ -186,6 +191,8 @@ Nothing else: the help, `module enable`'s choices, `module list` and the conform
 ## Adding a surface
 
 One file `crates/cli/tests/support/surfaces/<name>.rs` that implements `Surface`, and one line in `all()` of `surfaces/mod.rs`. `actions()` must read what the user sees (CLI: `--help`; MCP: `tools/list`), not the catalogue. No other test file changes.
+
+A surface that is the GUI overrides `pilot()` to `true`: it alone may offer the pilot-only actions (names from `arbitre.test.pilot-actions`); every other surface must not.
 
 The conformance test then runs, per surface, checks 1 and 2 (actions visible when enabled, gone when disabled) and 7 (same actions and same result document as the other surfaces). Checks 3 to 6 and the explicit call of a disabled module (exit 4) run on the CLI only.
 

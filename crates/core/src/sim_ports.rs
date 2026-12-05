@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 use core::cell::RefCell;
 
 use crate::module::LocalBoxFuture;
-use crate::ports::{Place, PortError, Repo};
+use crate::ports::{Forge, ForgeKind, ForgeObject, ForgeState, Place, PortError, Repo};
 
 #[derive(Debug, Default)]
 struct Data {
@@ -188,5 +188,59 @@ impl Repo for SimRepo {
         repo: &'a str,
     ) -> LocalBoxFuture<'a, Result<String, PortError>> {
         self.call("default_branch", repo, |d| Ok(d.default_branch.clone()))
+    }
+}
+
+#[derive(Debug, Default)]
+struct ForgeData {
+    objects: BTreeMap<(ForgeKind, String), ForgeObject>,
+    failure: Option<PortError>,
+}
+
+/// In-memory `Forge`: objects by `(kind, locator)`; the next `read` can be made to fail.
+#[derive(Debug, Default)]
+pub struct SimForge {
+    state: RefCell<ForgeData>,
+}
+
+impl SimForge {
+    /// Sets (or replaces) the object `(kind, locator)`.
+    pub fn put(&self, kind: ForgeKind, locator: &str, object: ForgeObject) {
+        let key = (kind, locator.to_string());
+        self.state.borrow_mut().objects.insert(key, object);
+    }
+
+    /// Moves an existing object to `state` and bumps its version.
+    pub fn set_state(&self, kind: ForgeKind, locator: &str, state: ForgeState) {
+        let mut st = self.state.borrow_mut();
+        let o = st
+            .objects
+            .get_mut(&(kind, locator.to_string()))
+            .expect("an object put first");
+        o.state = state;
+        o.version += 1;
+    }
+
+    pub fn fail_next(&self, error: PortError) {
+        self.state.borrow_mut().failure = Some(error);
+    }
+}
+
+impl Forge for SimForge {
+    fn read<'a>(
+        &'a self,
+        kind: ForgeKind,
+        locator: &'a str,
+    ) -> LocalBoxFuture<'a, Result<ForgeObject, PortError>> {
+        let mut st = self.state.borrow_mut();
+        let r = match st.failure.take() {
+            Some(e) => Err(e),
+            None => st
+                .objects
+                .get(&(kind, locator.to_string()))
+                .cloned()
+                .ok_or(PortError::NotFound),
+        };
+        Box::pin(core::future::ready(r))
     }
 }

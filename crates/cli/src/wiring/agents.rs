@@ -1,0 +1,839 @@
+//! Module `agents`: gesture deposits and lists (ST-33). Every rule lives in `arbitre-agents`;
+//! this file reads, sequences and writes. External I/O (git) happens outside any write.
+
+use arbitre_agents::gesture::{CopyFacts, Deposit, Form, Gesture, check};
+use arbitre_agents::key::{generation_id, id, strip_control, texts};
+use arbitre_agents::refusal::{FORM_INVALID, KEY_COLLISION, Refusal};
+use arbitre_agents::report::{batch_id, parse_point, parse_question, point_id, question_id};
+use arbitre_agents::settings::Settings;
+use arbitre_core::{
+    ActionDescriptor, ActionError, Change, Context, Item, ItemApplyError, ItemOp, ItemType,
+    LocalBoxFuture, Module, ModuleStore, Output, PortError, Problem, Property, Recipient, RecordId,
+    Schema, Store, StoreError, StoredStatus, Value, encode, unblocks,
+};
+
+use super::foundation::{action, list, mutating, object, prop, string, text as input_text};
+use crate::store::{map_apply, map_item, map_store};
+
+/// `R` is the git adapter, injected by `modules.rs`.
+pub struct Agents<R> {
+    repo: R,
+}
+
+impl<R> Agents<R> {
+    pub fn new(repo: R) -> Self {
+        Self { repo }
+    }
+}
+
+fn word(name: &str, description: &str, required: bool) -> Property {
+    prop(name, description, required, string(None))
+}
+
+fn named(name: &str, description: &str) -> Property {
+    prop(
+        name,
+        description,
+        true,
+        Schema::String {
+            min_length: Some(1),
+            max_length: None,
+        },
+    )
+}
+
+fn lines(name: &str, description: &str) -> Property {
+    prop(name, description, true, list(string(None)))
+}
+
+/// Flags shared by the three deposit forms.
+fn common() -> Vec<Property> {
+    vec![
+        word("title", "Plain title: what it is, in a few words.", true),
+        named("tool", "Agent tool depositing (any name)."),
+        named("repo", "Repository name."),
+        named("copy", "Absolute path of the working copy."),
+        word(
+            "chantier",
+            "Chantier id, replaces the copy in the deposit key.",
+            false,
+        ),
+        word("dir", "Directory inside the copy (default .).", false),
+        word(
+            "category",
+            "console, strong_auth, secret, approval or decision.",
+            false,
+        ),
+        prop(
+            "recipient",
+            "pilot (default) or agent.",
+            false,
+            Schema::Enum(["pilot", "agent"].map(String::from).into()),
+        ),
+        lines("unblocks", "Item id this gesture blocks (repeatable)."),
+    ]
+}
+
+fn deposit_out() -> Vec<Property> {
+    let int = Schema::Integer {
+        minimum: Some(0),
+        maximum: None,
+    };
+    vec![
+        word("result", "deposited or already deposited.", true),
+        word("id", "Item id.", true),
+        word("form", "authorize, by_hand or decision.", true),
+        word("recipient", "pilot or agent.", true),
+        word("category", "Category, absent for an agent.", false),
+        prop(
+            "verified",
+            "Always false before ST-38a.",
+            true,
+            Schema::Boolean,
+        ),
+        word("chantier", "Declared chantier.", false),
+        prop(
+            "edges_added",
+            "Blocking edges added by this call.",
+            true,
+            int,
+        ),
+        word("warning", "Dropped address, if any.", false),
+    ]
+}
+
+fn gesture_rows() -> Vec<Property> {
+    let int = Schema::Integer {
+        minimum: Some(0),
+        maximum: None,
+    };
+    vec![
+        word("id", "Item id.", true),
+        word("form", "authorize, by_hand, decision or point.", true),
+        word("title", "Title.", true),
+        word("recipient", "pilot or agent.", true),
+        word("category", "Category.", false),
+        word("status", "active, done or deleted.", true),
+        word("depositor", "unverified depositor, until ST-38a.", true),
+        word("waiting", "Session, else tool and chantier or copy.", true),
+        prop("unblocks", "Active items it unblocks.", true, int),
+        word("address_dropped", "Why the address was dropped.", false),
+    ]
+}
+
+fn refusal_rows() -> Vec<Property> {
+    [
+        "id",
+        "at",
+        "depositor",
+        "title",
+        "error_id",
+        "field",
+        "reason",
+    ]
+    .map(|n| word(n, "Recorded refusal.", true))
+    .into()
+}
+
+fn strings(input: &Value, key: &str) -> Vec<String> {
+    let Value::Object(o) = input else {
+        unreachable!("input conforms to an object schema")
+    };
+    match o.get(key) {
+        Some(Value::List(l)) => l
+            .iter()
+            .filter_map(|v| match v {
+                Value::Str(s) => Some(s.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn s(input: &Value, key: &str) -> String {
+    input_text(input, key).unwrap_or_default().to_string()
+}
+
+fn deposit_of(form: Form, input: &Value) -> Deposit {
+    let mut d = Deposit::new(form);
+    d.title = s(input, "title");
+    d.tool = s(input, "tool");
+    d.repo = s(input, "repo");
+    d.copy = s(input, "copy");
+    d.chantier = s(input, "chantier");
+    d.category = s(input, "category");
+    if let Some(r) = input_text(input, "recipient").and_then(Recipient::parse) {
+        d.recipient = r;
+    }
+    if let Some(dir) = input_text(input, "dir") {
+        d.dir = dir.into();
+    }
+    match form {
+        Form::Authorize => {
+            d.command = s(input, "command");
+            d.scope = s(input, "scope");
+            d.target = s(input, "target");
+            d.revision = s(input, "revision");
+            d.objects = strings(input, "object");
+        }
+        Form::ByHand => {
+            d.steps = strings(input, "step");
+            d.address = s(input, "address");
+        }
+        Form::Decision => {
+            d.question = s(input, "question");
+            d.options = strings(input, "option");
+        }
+    }
+    d
+}
+
+/// `(category, id, field)` writes of one record.
+fn record(category: &str, id: &str, fields: Vec<(&str, String)>) -> Vec<(String, String, Change)> {
+    fields
+        .into_iter()
+        .map(|(k, v)| (category.into(), id.into(), Change::field(k, v.as_bytes())))
+        .collect()
+}
+
+fn tool_error(why: impl std::fmt::Display) -> ActionError {
+    ActionError::tool_error("copy_unreadable", format!("copy: cannot read ({why})"))
+}
+
+/// Attempts at a deposit racing an identical one (the loser re-reads and converges).
+const ATTEMPTS: usize = 3;
+
+impl<R: arbitre_core::Repo> Agents<R> {
+    /// Head and, for `authorize`, cleanliness of the copy (RG-ST33-5.1).
+    async fn facts(&self, g: &Gesture) -> Result<CopyFacts, ActionError> {
+        let head = match self.repo.head(&g.copy).await {
+            Ok(h) => h,
+            Err(PortError::NotFound) => return Ok(CopyFacts::Absent),
+            Err(PortError::Unreachable) => return Err(tool_error("git unreachable")),
+            Err(PortError::Failed(m)) => return Err(tool_error(m)),
+        };
+        let tracked_clean = match g.form {
+            Form::Authorize => self
+                .repo
+                .tracked_clean(&g.copy)
+                .await
+                .map_err(|e| tool_error(format!("{e:?}")))?,
+            _ => true,
+        };
+        Ok(CopyFacts::Present {
+            head,
+            tracked_clean,
+        })
+    }
+
+    async fn deposit<S: Store>(
+        &self,
+        form: Form,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let d = deposit_of(form, input);
+        let unblocks = strings(input, "unblocks");
+        let view = &ctx.store;
+        let state = view.state("settings", "pilot").await.map_err(map_store)?;
+        let targets = state.and_then(|st| st.text("critical_targets"));
+        let settings = Settings::from_text(targets.as_deref()).unwrap_or_default();
+        let g = match check(&d, &settings) {
+            Ok(g) => g,
+            Err(r) => {
+                return self
+                    .refuse(ctx, &d, &unblocks, r.to_action_error(), &r)
+                    .await;
+            }
+        };
+        let key = g.key();
+        let mut last_error = None;
+        for _ in 0..ATTEMPTS {
+            let (items, _) = view.items().await.map_err(map_store)?;
+            let (mut n, mut found) = (0, None);
+            while let Some(i) = items.iter().find(|i| i.id == generation_id(&key, n)) {
+                let stored = view.state("gesture", &i.id).await.map_err(map_store)?;
+                if stored.and_then(|st| st.text("key")).as_deref() != Some(&key) {
+                    let r = Refusal::new(KEY_COLLISION, "title", "another deposit has the same id");
+                    return self
+                        .refuse(ctx, &d, &unblocks, r.to_action_error(), &r)
+                        .await;
+                }
+                found = Some(i);
+                n += 1;
+            }
+            if let Some(i) = found.filter(|i| i.stored == StoredStatus::Active) {
+                return match self.replay(ctx, &g, i, &unblocks).await {
+                    Err(ItemApplyError::Refused(e)) => {
+                        let r = Refusal::new("", "unblocks", e.message());
+                        self.refuse(ctx, &d, &unblocks, e, &r).await
+                    }
+                    other => other.map_err(map_item),
+                };
+            }
+            let id = generation_id(&key, n);
+            let facts = self.facts(&g).await?;
+            let g = match g.clone().seal(&facts) {
+                Ok(g) => g,
+                Err(r) => {
+                    return self
+                        .refuse(ctx, &d, &unblocks, r.to_action_error(), &r)
+                        .await;
+                }
+            };
+            match self.create(ctx, &g, &key, &id, &unblocks).await {
+                Err(ItemApplyError::Refused(e))
+                    if e.id() == "item_invalid" && e.message().contains("taken") =>
+                {
+                    last_error = Some(e);
+                }
+                Err(ItemApplyError::Refused(e)) => {
+                    let r = Refusal::new("", "unblocks", e.message());
+                    return self.refuse(ctx, &d, &unblocks, e, &r).await;
+                }
+                Err(e) => return Err(map_item(e)),
+                Ok(()) => return Ok(out("deposited", &g, &id, unblocks.len(), true)),
+            }
+        }
+        Err(last_error.expect("an attempt was made"))
+    }
+
+    /// Item, extension and edges in one apply (RG-ST33-1.1).
+    async fn create<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        g: &Gesture,
+        key: &str,
+        id: &str,
+        unblocks: &[String],
+    ) -> Result<(), ItemApplyError> {
+        let main = g.objects.first().map(|o| o.to_text());
+        let mut ops = vec![ItemOp::Create {
+            id: Some(id.into()),
+            kind: g.form.item_type(),
+            title: g.title.clone(),
+            recipient: g.recipient,
+            origin_object: main,
+            parent: None,
+            due: None,
+            on_behalf_of_user: false,
+            options: g.options.clone(),
+        }];
+        ops.extend(unblocks.iter().map(|t| ItemOp::AddEdge {
+            name: "blocks".into(),
+            from: id.into(),
+            to: t.clone(),
+        }));
+        let objects = texts(&g.objects.iter().map(|o| o.to_text()).collect::<Vec<_>>());
+        let fields = vec![
+            ("form", g.form.as_str().to_string()),
+            ("key", key.to_string()),
+            ("tool", g.tool.clone()),
+            ("session", ctx.caller.clone().unwrap_or_default()),
+            ("chantier", g.chantier.clone()),
+            ("repo", g.repo.clone()),
+            ("copy", g.copy.clone()),
+            ("revision", g.revision.clone()),
+            ("rel_dir", g.rel_dir.clone()),
+            ("verified", "0".into()),
+            ("category", g.category.clone()),
+            ("command", g.command.clone()),
+            ("scope", g.scope.clone()),
+            ("target", g.target.clone()),
+            ("objects", encode(&objects)),
+            ("steps", encode(&texts(&g.steps))),
+            ("address", g.address.clone()),
+            ("address_dropped", g.address_dropped.clone()),
+            ("question", g.question.clone()),
+            ("fingerprint", g.fingerprint.clone()),
+            ("deposited_at", ctx.clock.now().to_string()),
+        ];
+        ctx.store
+            .apply_items(&record("gesture", id, fields), &ops)
+            .await
+            .map(drop)
+    }
+
+    /// Same key, active item: nothing rewritten, missing `--unblocks` edges added (RG-ST33-1.7).
+    async fn replay<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        g: &Gesture,
+        item: &Item,
+        unblocks: &[String],
+    ) -> Result<Output, ItemApplyError> {
+        let (edges, _) = ctx.store.edges().await?;
+        let missing: Vec<ItemOp> = unblocks
+            .iter()
+            .filter(|t| !edges.iter().any(|e| e.from == item.id && &e.to == *t))
+            .map(|t| ItemOp::AddEdge {
+                name: "blocks".into(),
+                from: item.id.clone(),
+                to: t.clone(),
+            })
+            .collect();
+        if !missing.is_empty() {
+            ctx.store.apply_items(&[], &missing).await?;
+        }
+        Ok(out("already deposited", g, &item.id, missing.len(), false))
+    }
+
+    /// Points and framing questions of a phase: one atomic apply, ids from content only
+    /// (RG-ST33-2.1 to 2.3).
+    async fn report<S: Store>(
+        &self,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let (chantier, phase) = (s(input, "chantier"), s(input, "phase"));
+        let parse = |key| {
+            strings(input, key)
+                .iter()
+                .map(|p| parse_point(p))
+                .collect::<Result<Vec<_>, _>>()
+        };
+        // Blocking first: a point both blocking and remaining goes to the pilot, in any order.
+        let mut points = Vec::new();
+        for (key, to) in [("blocking", Recipient::Pilot), ("point", Recipient::Agent)] {
+            let parsed = parse(key).map_err(|r| r.to_action_error())?;
+            points.extend(parsed.into_iter().map(|p| (p, to)));
+        }
+        parse("done").map_err(|r| r.to_action_error())?;
+        let questions = strings(input, "framing_question")
+            .iter()
+            .map(|q| parse_question(q))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|r| r.to_action_error())?;
+        if !questions.is_empty() && phase.is_empty() {
+            let r = Refusal::new(FORM_INVALID, "phase", "required with framing questions");
+            return Err(r.to_action_error());
+        }
+        let mut last_error = None;
+        for _ in 0..ATTEMPTS {
+            let (items, _) = ctx.store.items().await.map_err(map_store)?;
+            let mut plan = Plan::new(ctx, &chantier, &items);
+            for (p, to) in &points {
+                let create = plan.create(&point_id(&chantier, &p.identity), &p.title, *to, PLAIN);
+                plan.add(create, "point", &p.identity, "");
+            }
+            if !questions.is_empty() {
+                let parent = batch_id(&chantier, &phase);
+                let title = format!("Framing questions: {chantier} {phase}");
+                let kind = What {
+                    kind: ItemType::PendingDecision,
+                    ..PLAIN
+                };
+                let create = plan.create(&parent, &title, Recipient::Pilot, kind);
+                plan.add(create, "point", &parent, "");
+                for (q, options) in &questions {
+                    let id = question_id(&chantier, &phase, q);
+                    let what = What {
+                        kind: ItemType::PendingDecision,
+                        parent: Some(&parent),
+                        options,
+                    };
+                    let child = plan.create(&id, q, Recipient::Pilot, what);
+                    plan.add(child, "decision", &id, "decision");
+                }
+            }
+            match plan.apply(ctx).await {
+                Err(ItemApplyError::Refused(e)) if e.message().contains("taken") => {
+                    last_error = Some(e);
+                }
+                Err(e) => return Err(map_item(e)),
+                Ok(()) => return Ok(plan.output()),
+            }
+        }
+        Err(last_error.expect("an attempt was made"))
+    }
+
+    /// Records the refusal, then returns `err` (a failed record write is the error instead).
+    async fn refuse<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        d: &Deposit,
+        unblocks: &[String],
+        err: ActionError,
+        r: &Refusal,
+    ) -> Result<Output, ActionError> {
+        let key = format!("{}\u{0}{}", d.raw_key(unblocks), err.id());
+        let rid = id("r-", &key);
+        let depositor = match &ctx.caller {
+            Some(c) => format!("{}/{c}", strip_control(&d.tool)),
+            None => strip_control(&d.tool),
+        };
+        let fields = vec![
+            ("at", ctx.clock.now().to_string()),
+            ("depositor", depositor),
+            ("title", strip_control(&d.title)),
+            ("error_id", err.id().to_string()),
+            ("field", r.field.clone()),
+            ("reason", r.reason.clone()),
+        ];
+        ctx.store
+            .apply(&record("refusal", &rid, fields))
+            .await
+            .map_err(map_apply)?;
+        Err(err)
+    }
+}
+
+/// Kind, parent and options of an item to create.
+struct What<'a> {
+    kind: ItemType,
+    parent: Option<&'a str>,
+    options: &'a [(String, String)],
+}
+
+const PLAIN: What<'static> = What {
+    kind: ItemType::Gesture,
+    parent: None,
+    options: &[],
+};
+
+/// Items and records of one report, built against the items read.
+struct Plan<'a> {
+    known: &'a [Item],
+    chantier: &'a str,
+    session: String,
+    now: String,
+    seen: std::collections::BTreeSet<String>,
+    ops: Vec<ItemOp>,
+    own: Vec<(String, String, Change)>,
+    new: usize,
+    already: usize,
+}
+
+impl<'a> Plan<'a> {
+    fn new<S>(ctx: &Context<'_, S>, chantier: &'a str, known: &'a [Item]) -> Self {
+        Self {
+            known,
+            chantier,
+            session: ctx.caller.clone().unwrap_or_default(),
+            now: ctx.clock.now().to_string(),
+            seen: Default::default(),
+            ops: Vec::new(),
+            own: Vec::new(),
+            new: 0,
+            already: 0,
+        }
+    }
+
+    /// `Create` of `id`, or `None` (counted as known) if it exists or is already planned.
+    fn create(&mut self, id: &str, title: &str, to: Recipient, what: What<'_>) -> Option<ItemOp> {
+        if self.known.iter().any(|i| i.id == id) || !self.seen.insert(id.into()) {
+            self.already += 1;
+            return None;
+        }
+        self.new += 1;
+        Some(ItemOp::Create {
+            id: Some(id.into()),
+            kind: what.kind,
+            title: title.into(),
+            recipient: to,
+            origin_object: None,
+            parent: what.parent.map(Into::into),
+            due: None,
+            on_behalf_of_user: false,
+            options: what.options.to_vec(),
+        })
+    }
+
+    fn add(&mut self, create: Option<ItemOp>, form: &str, key: &str, category: &str) {
+        let Some(ItemOp::Create { id: Some(id), .. }) = &create else {
+            return;
+        };
+        let fields = vec![
+            ("form", form.to_string()),
+            ("key", key.to_string()),
+            ("chantier", self.chantier.to_string()),
+            ("session", self.session.clone()),
+            ("category", category.to_string()),
+            ("verified", "0".into()),
+            ("deposited_at", self.now.clone()),
+        ];
+        self.own.extend(record("gesture", id, fields));
+        self.ops.extend(create);
+    }
+
+    async fn apply<S: Store>(&self, ctx: &Context<'_, S>) -> Result<(), ItemApplyError> {
+        if self.ops.is_empty() {
+            return Ok(());
+        }
+        ctx.store.apply_items(&self.own, &self.ops).await.map(drop)
+    }
+
+    fn output(&self) -> Output {
+        let (new, known) = (self.new, self.already);
+        object([
+            (
+                "reported",
+                Value::Str(format!("reported {new} new, {known} already known")),
+            ),
+            ("new", Value::Int(new as i64)),
+            ("known", Value::Int(known as i64)),
+        ])
+    }
+}
+
+fn out(result: &str, g: &Gesture, id: &str, edges_added: usize, fresh: bool) -> Output {
+    let mut o = vec![
+        ("result", Value::Str(result.into())),
+        ("id", Value::Str(id.into())),
+        ("form", Value::Str(g.form.as_str().into())),
+        ("recipient", Value::Str(g.recipient.as_str().into())),
+        ("verified", Value::Bool(false)),
+        ("edges_added", Value::Int(edges_added as i64)),
+    ];
+    for (k, v) in [("category", &g.category), ("chantier", &g.chantier)] {
+        if !v.is_empty() {
+            o.push((k, Value::Str(v.clone())));
+        }
+    }
+    if fresh && !g.address_dropped.is_empty() {
+        let w = format!("address dropped ({})", g.address_dropped);
+        o.push(("warning", Value::Str(w)));
+    }
+    object(o)
+}
+
+impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
+    fn id(&self) -> &'static str {
+        "agents"
+    }
+
+    fn actions(&self) -> Vec<ActionDescriptor> {
+        let with = |extra: Vec<Property>| [common(), extra].concat();
+        let scope = "draft, preprod, merge or production (default).";
+        vec![
+            mutating(action(
+                "agents.gesture.authorize",
+                "Deposits a command for the pilot to authorize.",
+                // `command` first: the CLI conformance walker takes a usage line ending in
+                // `<COMMAND>` for a command group.
+                [
+                    vec![word("command", "The command, one or several lines.", true)],
+                    common(),
+                    vec![
+                        word("scope", scope, false),
+                        word("target", "Target (default repo).", false),
+                        word("revision", "Head the gesture expects.", false),
+                        lines(
+                            "object",
+                            "kind:locator[@version], the first is the main one.",
+                        ),
+                    ],
+                ]
+                .concat(),
+                deposit_out(),
+            )),
+            mutating(action(
+                "agents.gesture.by-hand",
+                "Deposits steps only the pilot can do by hand.",
+                with(vec![
+                    word("address", "https address where to do it.", false),
+                    lines("step", "One step (2 to 4)."),
+                ]),
+                deposit_out(),
+            )),
+            mutating(action(
+                "agents.gesture.decide",
+                "Deposits a decision with lettered options.",
+                with(vec![
+                    word("question", "The question.", true),
+                    lines("option", "letter=text, consecutive from a."),
+                ]),
+                deposit_out(),
+            )),
+            mutating(action(
+                "agents.report",
+                "Reports the points left at the end of a phase (idempotent).",
+                vec![
+                    named("chantier", "Chantier id."),
+                    word(
+                        "phase",
+                        "Phase name, required with framing questions.",
+                        false,
+                    ),
+                    lines(
+                        "point",
+                        "Remaining point, KEY=TITLE or TITLE: an item for the agents.",
+                    ),
+                    lines(
+                        "blocking",
+                        "Blocking point, KEY=TITLE or TITLE: an item for the pilot.",
+                    ),
+                    lines("done", "Done point, KEY=TITLE or TITLE: nothing is added."),
+                    lines(
+                        "framing_question",
+                        "QUESTION|a=text|b=text, one decision of the batch.",
+                    ),
+                ],
+                vec![
+                    word("reported", "reported N new, M already known.", true),
+                    prop(
+                        "new",
+                        "Items created.",
+                        true,
+                        Schema::Integer {
+                            minimum: Some(0),
+                            maximum: None,
+                        },
+                    ),
+                    prop(
+                        "known",
+                        "Points already present.",
+                        true,
+                        Schema::Integer {
+                            minimum: Some(0),
+                            maximum: None,
+                        },
+                    ),
+                ],
+            )),
+            action(
+                "agents.gesture.list",
+                "Lists gestures with form, category and depositor.",
+                vec![],
+                vec![prop(
+                    "gestures",
+                    "Gestures.",
+                    true,
+                    list(Schema::Object(gesture_rows())),
+                )],
+            ),
+            action(
+                "agents.refusal.list",
+                "Lists refused deposits, with title and reason.",
+                vec![],
+                vec![prop(
+                    "refusals",
+                    "Refusals.",
+                    true,
+                    list(Schema::Object(refusal_rows())),
+                )],
+            ),
+        ]
+    }
+
+    fn execute<'a>(
+        &'a self,
+        action: &'a str,
+        input: Value,
+        ctx: &'a Context<'a, S>,
+    ) -> LocalBoxFuture<'a, Result<Output, ActionError>> {
+        Box::pin(async move {
+            match action {
+                "agents.gesture.authorize" => self.deposit(Form::Authorize, &input, ctx).await,
+                "agents.gesture.by-hand" => self.deposit(Form::ByHand, &input, ctx).await,
+                "agents.gesture.decide" => self.deposit(Form::Decision, &input, ctx).await,
+                "agents.report" => self.report(&input, ctx).await,
+                "agents.gesture.list" => gestures(&ctx.store).await,
+                _ => refusals(&ctx.store).await,
+            }
+        })
+    }
+
+    /// Gestures whose extension no longer decodes, and unreadable pilot settings.
+    fn revalidate<'a>(
+        &'a self,
+        records: &'a [(String, String)],
+        view: &'a ModuleStore<'a, S>,
+    ) -> LocalBoxFuture<'a, Result<Vec<Problem>, StoreError>> {
+        Box::pin(async move {
+            let mut problems = Vec::new();
+            for (category, id) in records {
+                let Some(st) = view.state(category, id).await? else {
+                    continue;
+                };
+                let why = match category.as_str() {
+                    "gesture" => {
+                        let form = st.text("form").unwrap_or_default();
+                        let known = ["authorize", "by_hand", "decision", "point"];
+                        (!known.contains(&form.as_str()) || st.text("key").is_none())
+                            .then_some(("gesture_record_invalid", "form or key missing or unknown"))
+                    }
+                    "settings" => Settings::from_text(st.text("critical_targets").as_deref())
+                        .err()
+                        .map(|_| {
+                            (
+                                "settings_invalid",
+                                "critical_targets is not a list of strings",
+                            )
+                        }),
+                    _ => None,
+                };
+                if let Some((pid, message)) = why {
+                    problems.push(Problem {
+                        record: RecordId {
+                            module: view.module().into(),
+                            category: category.clone(),
+                            id: id.clone(),
+                        },
+                        id: pid.into(),
+                        message: format!("{category} {id}: {message}"),
+                    });
+                }
+            }
+            Ok(problems)
+        })
+    }
+}
+
+async fn gestures<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, ActionError> {
+    let (items, _) = view.items().await.map_err(map_store)?;
+    let (edges, _) = view.edges().await.map_err(map_store)?;
+    let mut rows = Vec::new();
+    for (id, st) in view.records("gesture").await.map_err(map_store)? {
+        let Some(i) = items.iter().find(|i| i.id == id) else {
+            continue;
+        };
+        let t = |k: &str| st.text(k).unwrap_or_default();
+        let waiting = match (t("session"), t("chantier")) {
+            (s, _) if !s.is_empty() => s,
+            (_, c) if !c.is_empty() => format!("{} {c}", t("tool")),
+            _ => format!("{} {}", t("tool"), t("copy")),
+        };
+        let depositor = if t("verified") == "1" {
+            "verified depositor"
+        } else {
+            "unverified depositor"
+        };
+        let mut row = vec![
+            ("id", Value::Str(id.clone())),
+            ("form", Value::Str(t("form"))),
+            ("title", Value::Str(i.title.clone())),
+            ("recipient", Value::Str(i.recipient.as_str().into())),
+            ("status", Value::Str(i.stored.as_str().into())),
+            ("depositor", Value::Str(depositor.into())),
+            ("waiting", Value::Str(waiting)),
+            ("unblocks", Value::Int(unblocks(&items, &edges, &id) as i64)),
+        ];
+        for k in ["category", "address_dropped"] {
+            if !t(k).is_empty() {
+                row.push((k, Value::Str(t(k))));
+            }
+        }
+        rows.push(object(row));
+    }
+    Ok(object([("gestures", Value::List(rows))]))
+}
+
+async fn refusals<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, ActionError> {
+    let mut rows = Vec::new();
+    for (id, st) in view.records("refusal").await.map_err(map_store)? {
+        let t = |k: &str| Value::Str(st.text(k).unwrap_or_default());
+        let at = st
+            .text("at")
+            .and_then(|a| a.parse::<u64>().ok())
+            .unwrap_or(0);
+        let cols = ["at", "depositor", "title", "error_id", "field", "reason"];
+        let mut row = vec![("id", Value::Str(id))];
+        row.extend(cols.map(|c| (c, t(c))));
+        rows.push((at, object(row)));
+    }
+    rows.sort_by_key(|(at, _)| *at);
+    let rows = rows.into_iter().map(|(_, r)| r).collect();
+    Ok(object([("refusals", Value::List(rows))]))
+}

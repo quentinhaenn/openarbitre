@@ -36,6 +36,9 @@
 | D-4 | Creation order (A1-R4) | `Item.created`: HLC stamp of the first write of the record (read from the projection); `items()` returns creation order, ties by id. | 1.9 |
 | D-5 | Closure refusal distinguishable (A1-R5) | Refusal id `actor_forbidden`, message names the creator; callers match the id. | 6.1, 6.2 |
 | D-6 | done → active (A1-R6; human decision) | Allowed under the closing rule plus `Pilot`; `deleted` is final (refusal `status_final`). Foundation pilot action `arbitre.item.reopen` added to PR 2 (T-9). | 6.1, 9.5 |
+| D-7 | done → deleted (ST-05 finding) | Allowed (same closing rule); `deleted` stays final. | 6.1 |
+| D-8 | Generated item ids (ST-05 finding) | `<8 hex of FNV-1a(seed, n)>-<seed>-<n>`: distinct from the first characters, still a function of device, clock and op index (D-3). Replaces `<seed>-<n>`. | 1.8 |
+| D-9 | Update of a done item (ST-05 finding) | The **module** owns the policy: core `Update` checks who (`may_edit`) and validity, never the status; a done item stays editable by its creator and the pilot (reopen exists). | 1.7, 6.2 |
 
 ## Specifications per user story
 
@@ -210,7 +213,7 @@
 
 **RG-STA1-6.1: Who changes a stored status** `@Invariant` [CONFLIT-32, RG-20.7]
 - **Ref AC:** [US-6/AC-6.1] to [US-6/AC-6.3]
-- **Formal:** `may_set_status(e, actor) ⇔ actor = Module(creator(e)) ∨ (creator(e) = user ∧ actor = Module(_)) ∨ (creator(e) = source:s ∧ actor = Source(s)) ∨ actor = Pilot ∨ (creator(e) = arbitre ∧ actor = Foundation)`. Transitions allowed: `active → done`, `active → deleted`, `done → active` (reopen, D-6). `deleted` is final: any transition out of it → refusal `status_final` (nothing written). Same status again: success, no write.
+- **Formal:** `may_set_status(e, actor) ⇔ actor = Module(creator(e)) ∨ (creator(e) = user ∧ actor = Module(_)) ∨ (creator(e) = source:s ∧ actor = Source(s)) ∨ actor = Pilot ∨ (creator(e) = arbitre ∧ actor = Foundation)`. Transitions allowed: `active → done`, `active → deleted`, `done → active` (reopen, D-6), `done → deleted` (D-7). `deleted` is final: any transition out of it → refusal `status_final` (nothing written). Same status again: success, no write.
 - **Errors:** other actor → refusal `actor_forbidden`, nothing written.
 
 | # | Case | Type | Expected |

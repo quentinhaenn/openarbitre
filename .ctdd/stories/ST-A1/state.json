@@ -2,7 +2,7 @@
   "feature": "ST-A1 — Foundation amendments: items, edges, pilot-only actions, caller, shared ports, dependencies, boundary CI",
   "started_at": "2026-12-05T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md § ST-A1",
-  "current_phase": "8_review_done_pr1",
+  "current_phase": "8_review_done_pr2",
   "phases": {
     "1_story": {
       "status": "done",
@@ -88,15 +88,23 @@
     },
     "6_skeleton": {
       "status": "done",
-      "scope": "PR 1 (T-1 to T-6)",
+      "scope": "PR 1 (T-1 to T-6), PR 2 (T-7 to T-11)",
       "completed_at": "2026-12-05T17:28:50+00:00",
       "note": "types and signatures with todo!(), red tests per matrix"
     },
     "7_implementation": {
-      "status": "done_pr1",
-      "scope": "T-1 to T-6",
+      "status": "done_pr2",
+      "scope": "T-1 to T-11 (T-12 CI-1 open)",
       "completed_at": "2026-12-05T17:28:50+00:00",
-      "note": "mutation suspended by the human (2026-12-05), catch-up session later"
+      "note": "mutation suspended by the human (2026-12-05), catch-up session later",
+      "pr2": {
+        "tasks": "T-7 to T-11",
+        "decisions": [
+          "D-7 done->deleted",
+          "D-8 item id hash prefix",
+          "D-9 Update ignores status (module owns policy)"
+        ]
+      }
     },
     "8_review": {
       "status": "done_pr1",
@@ -104,7 +112,16 @@
       "findings_open": [
         "PROP-STA1-3 SQLite kill test not written (apply_local atomicity covered by SimStore full-store test and the existing sqlite crash suite)",
         "mutation not run: item.rs, graph.rs (Full), ports.rs, sim_ports.rs (Std), value.rs decode"
-      ]
+      ],
+      "pr2": {
+        "status": "done",
+        "reviewer": "self-review + ponytail-review; one shrink applied (test helper)",
+        "findings_open": [
+          "mutation not run (suspended): crates/core/src/{catalog.rs,module.rs (check_pilot),item.rs (mint, set_status),sim_ports.rs (SimForge),ports.rs}, crates/cli/src/{main.rs (pilot_called),wiring/arbitre_pilot.rs,wiring/arbitre.rs}",
+          "RG-STA1-9.5 says done on a deleted item gives actor_forbidden; D-6 status_final is implemented (spec text to align)",
+          "check 7 GUI branches (GUI within CLI) run on no surface until ST-21: exercised by the CLI-only shape, not by a GUI surface"
+        ]
+      }
     }
   },
   "ddd_zone": "core",
