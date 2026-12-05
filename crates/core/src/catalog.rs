@@ -105,6 +105,10 @@ pub struct CatalogError {
     pub message: String,
 }
 
+/// Command words kept for foundation commands to come (ST-A1 A-5); `item` is also reserved by
+/// the foundation's own `arbitre.item.*` actions.
+const RESERVED_WORDS: [&str; 4] = ["memory", "item", "serve", "mcp"];
+
 /// `word(sep word)*`, words `[a-z0-9]+`; `lead_alpha`: the first character is a letter.
 fn dashed(s: &str, sep: char, lead_alpha: bool) -> bool {
     let lead = s
@@ -237,6 +241,8 @@ impl Catalog {
                 "owned by the foundation".into()
             } else if !dashed(module, '-', true) {
                 "ill-formed".into()
+            } else if RESERVED_WORDS.contains(module) {
+                "reserved word".into()
             } else if let Some(a) = reserved.get(module) {
                 format!("reserved by foundation action {a:?}")
             } else {

@@ -1,0 +1,6 @@
+# ST-A1 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/core/src/item.rs, crates/core/src/graph.rs
+Std = [
+  "crates/core/src/ports.rs",
+  "crates/core/src/sim_ports.rs",
+]

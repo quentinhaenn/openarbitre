@@ -730,3 +730,18 @@ fn logged_as_and_network_public_names() {
     let n = [Network::Calendar, Network::Relay, Network::Ai].map(Network::as_str);
     assert_eq!(n, ["calendar", "relay", "ai"]);
 }
+
+#[test]
+fn words_reserved_for_later_foundation_commands_are_refused_as_module_ids() {
+    // ST-A1 RG-STA1-1.3 / A-5: `memory`, `item`, `serve`, `mcp` are not module ids
+    for id in ["memory", "item", "serve", "mcp"] {
+        let name = format!("{id}.go");
+        let e = build(&[(id, vec![action(&name)])]).expect_err(id);
+        assert!(
+            e.message.contains(id) && e.message.contains("reserved"),
+            "{id}: {:?}",
+            e.message
+        );
+    }
+    build(&[("memoir", vec![action("memoir.go")])]).expect("a near word is fine");
+}

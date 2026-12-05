@@ -12,10 +12,15 @@ mod ai;
 mod catalog;
 mod clock;
 mod error;
+mod graph;
 mod hlc;
+mod item;
 mod merge;
 mod module;
+mod ports;
 mod signal;
+#[cfg(feature = "sim")]
+mod sim_ports;
 #[cfg(feature = "sim")]
 mod sim_store;
 mod store;
@@ -26,10 +31,15 @@ pub use ai::*;
 pub use catalog::*;
 pub use clock::*;
 pub use error::*;
+pub use graph::*;
 pub use hlc::*;
+pub use item::*;
 pub use merge::*;
 pub use module::*;
+pub use ports::*;
 pub use signal::*;
+#[cfg(feature = "sim")]
+pub use sim_ports::*;
 #[cfg(feature = "sim")]
 pub use sim_store::*;
 pub use store::*;

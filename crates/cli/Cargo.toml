@@ -59,3 +59,7 @@ required-features = ["test-actions"]
 [[test]]
 name = "diff"
 required-features = ["test-actions"]
+
+[[test]]
+name = "items"
+required-features = ["test-actions"]

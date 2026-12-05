@@ -1,6 +1,8 @@
 //! Core test support: proptest config, constructors, simulated devices and oracle (T-3, T-7).
 #![allow(dead_code)]
 
+pub mod items;
+
 use arbitre_core::*;
 use proptest::test_runner::{Config as ProptestConfig, RngSeed};
 

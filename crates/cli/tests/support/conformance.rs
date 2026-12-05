@@ -121,12 +121,36 @@ pub fn last_position(store: &Path) -> u64 {
     snapshot(store).0.last().map_or(0, |(p, _)| p.0)
 }
 
-/// Modules of the writes after `after` in `store`.
-pub fn modules_written_after(store: &Path, after: u64) -> Vec<String> {
+/// `(module, category)` of the writes after `after` in `store`.
+pub fn records_written_after(store: &Path, after: u64) -> Vec<(String, String)> {
     snapshot(store)
         .0
         .into_iter()
         .filter(|(p, _)| p.0 > after)
-        .map(|(_, w)| w.record.module)
+        .map(|(_, w)| (w.record.module, w.record.category))
         .collect()
+}
+
+/// Whether a write to `(module, category)` belongs to the namespace of `own` or to the shared
+/// item layouts `arbitre/item` and `arbitre/edge` (RG-STA1-7.3).
+pub fn allowed_write(own: &str, (module, category): &(String, String)) -> bool {
+    module == own || (module == "arbitre" && (category == "item" || category == "edge"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn check_4_admits_items_and_edges_only() {
+        let w = |m: &str, c: &str| allowed_write("fake-a", &(m.to_string(), c.to_string()));
+        assert!(w("fake-a", "entry"));
+        assert!(w("arbitre", "item"));
+        assert!(w("arbitre", "edge"));
+        // wrong cases: another shared layout, another module's items, a near name
+        assert!(!w("arbitre", "settings"));
+        assert!(!w("arbitre", "module-state"));
+        assert!(!w("fake-b", "item"));
+        assert!(!w("arbitre", "items"));
+    }
 }
