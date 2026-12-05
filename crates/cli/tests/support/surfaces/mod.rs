@@ -6,6 +6,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 pub mod cli;
+pub mod gui;
 pub mod mcp;
 
 /// Where and how a surface runs: one store, extra variables for every process it starts.
@@ -39,5 +40,5 @@ pub trait Surface {
 
 /// Registered surfaces: one line per surface.
 pub fn all() -> Vec<Box<dyn Surface>> {
-    vec![Box::new(cli::Cli), Box::new(mcp::Mcp)]
+    vec![Box::new(cli::Cli), Box::new(gui::Gui), Box::new(mcp::Mcp)]
 }

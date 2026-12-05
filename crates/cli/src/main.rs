@@ -3,6 +3,7 @@ mod cli;
 mod clock;
 mod mcp;
 mod modules;
+mod serve;
 mod signals;
 mod store;
 
@@ -25,7 +26,7 @@ use modules::Modules;
 use modules::foundation;
 
 /// What to write and how to exit.
-struct Done {
+pub(crate) struct Done {
     out: String,
     err: String,
     code: u8,
@@ -67,7 +68,7 @@ fn locate(
     };
     let enabled = match &handle {
         Some(s) => foundation::enabled(s, modules)?,
-        None => BTreeSet::new(),
+        None => arbitre_core::enabled_from(None, &modules::ids(modules)),
     };
     Ok((Located { path, handle }, enabled))
 }
@@ -198,7 +199,12 @@ fn main() {
     }
     let scan = pre_scan(&words);
     let json = scan.json;
-    let done = std::panic::catch_unwind(|| run(&args, scan)).unwrap_or_else(|_| {
+    let serving = words.first() == Some(&"serve");
+    let done = std::panic::catch_unwind(|| match serving {
+        true => serve::run(&args[1..]),
+        false => run(&args, scan),
+    })
+    .unwrap_or_else(|_| {
         let crash = ActionError::tool_error("internal_error", "crash; details on standard error");
         finish(Err(crash), json)
     });

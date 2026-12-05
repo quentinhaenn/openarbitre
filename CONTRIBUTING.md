@@ -180,6 +180,8 @@ Since ST-04 (RG-ST04-G.2), changing any of the following is a **foundation amend
 - Reserved module ids: the foundation's command words (now including `settings`) and `memory`, `item`, `serve`, `mcp`.
 - Conformance check 4 admits writes to `arbitre/item` and `arbitre/edge` besides the module's namespace; check 5 compares them too.
 
+- Amendment (first-use comfort): `plan` is on by default in the enabled state: a module id in `DEFAULT_ON` with no field in `arbitre/module-state/<device hex>` counts as enabled; an explicit `0` still disables. The derived CLI (ST-03) accepts the title of `plan.add` as first positional argument as well as `--title` (`POSITIONAL` in `crates/cli/src/cli/mod.rs`; no schema change).
+
 Other public items of `arbitre-core` (`pre_scan`, `enabled_from`, `state_change`, `state_record`, `unread`, `line`) are not frozen.
 
 ## Adding a module

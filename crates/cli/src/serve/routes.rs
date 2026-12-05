@@ -1,0 +1,474 @@
+//! Route table of `arbitre serve`: the fixed order of checks, then the call (ST-35 T-4b).
+//! No socket here: a request in, a reply out, so every row is testable. Decisions: P-13 to P-15,
+//! P-18, P-21 (`docs/decisions/ST-35-serve.md`).
+
+use std::io::Read;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
+
+use arbitre_core::{
+    ActionDescriptor, ActionError, Author, Catalog, Value, conforms, decode, document, encode,
+};
+use arbitre_sqlite::SqliteStore;
+
+use super::changes::Answer;
+use super::expose::{self, Kind, MAX_BODY};
+use crate::cli::Outcome;
+use crate::modules::{self, Modules, foundation};
+use crate::store;
+
+/// What `call::call` is, injected so a test double can record the author (P-21).
+pub type CallFn = fn(&ActionDescriptor, Value, Author, &Modules, &SqliteStore) -> Outcome;
+
+pub struct Ctx {
+    pub port: u16,
+    pub store: PathBuf,
+    /// `<data>/web/`, the installed interface.
+    pub web: PathBuf,
+}
+
+/// The parts of a request the rules read.
+pub struct Req {
+    pub method: String,
+    /// Path and query as sent.
+    pub url: String,
+    pub hosts: Vec<String>,
+    pub origins: Vec<String>,
+    pub fetch_sites: Vec<String>,
+    pub content_length: Option<u64>,
+}
+
+/// A refusal to log: rule id and the offending value.
+pub struct Refusal {
+    pub rule: &'static str,
+    pub value: String,
+}
+
+pub struct Reply {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+    pub refused: Option<Refusal>,
+}
+
+pub enum Handled {
+    Reply(Reply),
+    /// `GET /api/changes?since=`: the shell parks the request.
+    Park {
+        since: u64,
+    },
+}
+
+fn reply(kind: Kind, status: u16, content_type: &str, body: Vec<u8>) -> Reply {
+    let mut headers: Vec<(String, String)> = expose::security_headers(kind)
+        .into_iter()
+        .map(|(k, v)| (k.into(), v.into()))
+        .collect();
+    headers.push(("Content-Type".into(), content_type.into()));
+    Reply {
+        status,
+        headers,
+        body,
+        refused: None,
+    }
+}
+
+fn text(status: u16, body: &str) -> Reply {
+    reply(Kind::Page, status, "text/plain; charset=utf-8", body.into())
+}
+
+fn refused(mut r: Reply, rule: &'static str, value: &str) -> Reply {
+    r.refused = Some(Refusal {
+        rule,
+        value: value.into(),
+    });
+    r
+}
+
+/// A result document, `Content-Type` JSON.
+pub fn document_reply(kind: Kind, status: u16, r: &Outcome) -> Reply {
+    let body = encode(&document(r)).into_bytes();
+    reply(kind, status, "application/json", body)
+}
+
+/// A panic in `f` answers the `internal_error` document; the worker goes on (P-15).
+pub fn contain(f: impl FnOnce() -> Reply) -> Reply {
+    catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|_| {
+        let e = ActionError::tool_error("internal_error", "crash; details on standard error");
+        document_reply(Kind::Read, 500, &Err(e))
+    })
+}
+
+/// Value of query parameter `name`, form-decoded: `Err` for a repeat or bad UTF-8 (P-23).
+pub fn param(query: &str, name: &str) -> Result<Option<String>, ()> {
+    let mut found = None;
+    for pair in query.split('&').filter(|p| !p.is_empty()) {
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        if form_decode(k)? == name {
+            if found.is_some() {
+                return Err(());
+            }
+            found = Some(form_decode(v)?);
+        }
+    }
+    Ok(found)
+}
+
+fn form_decode(s: &str) -> Result<String, ()> {
+    pct_decode(&s.replace('+', " ")).ok_or(())
+}
+
+/// Percent-decoding; `None` for a bad escape or non-UTF-8 bytes.
+pub fn pct_decode(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            let hex = s.get(i + 1..i + 3)?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+pub fn handle(
+    ctx: &Ctx,
+    req: &Req,
+    body: &mut dyn Read,
+    modules: &Modules,
+    call: CallFn,
+) -> Handled {
+    let (path, query) = req.url.split_once('?').unwrap_or((&req.url, ""));
+    let hosts: Vec<&str> = req.hosts.iter().map(String::as_str).collect();
+    if !expose::host_ok(&hosts, ctx.port) {
+        let v = req.hosts.join(",");
+        return done(refused(text(421, "misdirected request"), "3.1", &v));
+    }
+    let sites: Vec<&str> = req.fetch_sites.iter().map(String::as_str).collect();
+    if !expose::fetch_site_ok(&sites) {
+        let r = refused(text(403, "forbidden"), "3.2", &req.fetch_sites.join(","));
+        return done(r);
+    }
+    let method = req.method.as_str();
+    if !matches!(method, "GET" | "HEAD" | "POST") {
+        return done(text(405, "method not allowed"));
+    }
+    let origins: Vec<&str> = req.origins.iter().map(String::as_str).collect();
+    if !expose::origin_ok(method, path, &origins, ctx.port) {
+        let r = refused(text(403, "forbidden"), "3.2", &req.origins.join(","));
+        return done(r);
+    }
+    let Some(name) = path.strip_prefix("/api/") else {
+        let ok = expose::method_allowed(Kind::Page, method);
+        return done(if ok {
+            static_file(ctx, path)
+        } else {
+            text(405, "method not allowed")
+        });
+    };
+    if name == "changes" {
+        if !expose::method_allowed(Kind::Read, method) {
+            return done(text(405, "method not allowed"));
+        }
+        return match param(query, "since").map(|v| v.map_or(Some(0), |s| s.parse().ok())) {
+            Ok(Some(since)) => Handled::Park { since },
+            _ => done(text(400, "bad since")),
+        };
+    }
+    done(contain(|| api(ctx, req, name, query, body, modules, call)))
+}
+
+fn done(r: Reply) -> Handled {
+    Handled::Reply(r)
+}
+
+/// `GET /api/actions` and `/api/<action>`: the catalogue is rebuilt from the store (P-13).
+fn api(
+    ctx: &Ctx,
+    req: &Req,
+    name: &str,
+    query: &str,
+    body: &mut dyn Read,
+    modules: &Modules,
+    call: CallFn,
+) -> Reply {
+    let method = req.method.as_str();
+    let fail = |e: ActionError| document_reply(Kind::Read, 200, &Err(e));
+    let Some(store) = (match store::open_existing(&ctx.store) {
+        Ok(s) => s,
+        Err(e) => return fail(e),
+    }) else {
+        let e = ActionError::tool_error("storage_unavailable", "the store no longer exists");
+        return fail(e);
+    };
+    let enabled = match foundation::enabled(&store, modules) {
+        Ok(e) => e,
+        Err(e) => return fail(e),
+    };
+    let catalog = match modules::catalog(modules, |m| enabled.contains(m)) {
+        Ok(c) => c,
+        Err(e) => return fail(ActionError::tool_error("catalog_invalid", e.message)),
+    };
+    if name == "actions" {
+        if !expose::method_allowed(Kind::Read, method) {
+            return text(405, "method not allowed");
+        }
+        return document_reply(Kind::Read, 200, &Ok(action_list(&catalog)));
+    }
+    let Some(action) = catalog.actions().iter().find(|a| a.name == name) else {
+        return match crate::not_enabled(name.split('.').next(), modules, &enabled) {
+            Some(e) => fail(e),
+            None => text(404, "unknown action"),
+        };
+    };
+    let kind = if action.mutating {
+        Kind::Write
+    } else {
+        Kind::Read
+    };
+    if !expose::method_allowed(kind, method) {
+        return text(405, "method not allowed");
+    }
+    if action.pilot_only {
+        let e = ActionError::refusal(
+            "presence_required",
+            "presence is required for this action; the proof arrives with ST-36",
+        );
+        let r = document_reply(kind, 200, &Err(e));
+        return refused(r, "3.5", name);
+    }
+    let input = match input(req, query, body) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    if let Err(m) = conforms(&action.input, &input) {
+        return invalid(kind, &m);
+    }
+    let r = call(action, input, Author::UiUser, modules, &store);
+    document_reply(kind, 200, &r)
+}
+
+fn invalid(kind: Kind, message: &str) -> Reply {
+    let e = ActionError::usage("input_invalid", message);
+    document_reply(kind, 400, &Err(e))
+}
+
+/// The input object: `?input=` for a read, the body for a write.
+fn input(req: &Req, query: &str, body: &mut dyn Read) -> Result<Value, Reply> {
+    let kind = if req.method == "POST" {
+        Kind::Write
+    } else {
+        Kind::Read
+    };
+    let raw = if kind == Kind::Write {
+        if !expose::body_ok(req.content_length) {
+            return Err(refused(
+                text(413, "body too large"),
+                "3.7",
+                &format!("{:?}", req.content_length),
+            ));
+        }
+        let mut buf = Vec::new();
+        let read = body.take(MAX_BODY + 1).read_to_end(&mut buf);
+        if read.is_err() || buf.len() as u64 > MAX_BODY {
+            return Err(refused(text(413, "body too large"), "3.7", "unbounded"));
+        }
+        String::from_utf8(buf).map_err(|_| invalid(kind, "the body is not UTF-8"))?
+    } else {
+        match param(query, "input") {
+            Ok(v) => v.unwrap_or_else(|| "{}".into()),
+            Err(()) => {
+                return Err(invalid(
+                    kind,
+                    "the input parameter is repeated or not UTF-8",
+                ));
+            }
+        }
+    };
+    match decode(&raw) {
+        Some(v @ Value::Object(_)) => Ok(v),
+        _ => Err(invalid(kind, "the input is not a JSON object")),
+    }
+}
+
+fn action_list(catalog: &Catalog) -> Value {
+    let list = catalog
+        .actions()
+        .iter()
+        .map(|a| {
+            let s = |x: &str| Value::Str(x.into());
+            Value::Object(
+                [
+                    ("name".to_string(), s(&a.name)),
+                    ("summary".into(), s(&a.summary)),
+                    ("mutating".into(), Value::Bool(a.mutating)),
+                    ("pilot_only".into(), Value::Bool(a.pilot_only)),
+                ]
+                .into(),
+            )
+        })
+        .collect();
+    Value::Object([("actions".to_string(), Value::List(list))].into())
+}
+
+const NOT_INSTALLED: &str = "<!doctype html><meta charset=utf-8><title>arbitre</title>\
+    <p>The interface is not installed. Run: <code>arbitre serve install</code>";
+
+/// Files of `<data>/web/` only: no `..`, no symlink, canonical path inside (RG-ST35-1.4).
+fn static_file(ctx: &Ctx, path: &str) -> Reply {
+    let rel = if path == "/" {
+        "index.html"
+    } else {
+        &path[1..]
+    };
+    let missing = || match path {
+        "/" => reply(
+            Kind::Page,
+            200,
+            "text/html; charset=utf-8",
+            NOT_INSTALLED.into(),
+        ),
+        "/manifest.webmanifest" | "/favicon.ico" | "/apple-touch-icon.png" => {
+            reply(Kind::Page, 204, "text/plain", Vec::new())
+        }
+        _ => text(404, "not found"),
+    };
+    let Some(rel) = pct_decode(rel) else {
+        return text(404, "not found");
+    };
+    let bad = |c: &str| c == ".." || c == "." || c.contains(['\\', '\0']);
+    if rel.split('/').any(bad) || rel.starts_with('/') {
+        return text(404, "not found");
+    }
+    let Ok(root) = ctx.web.canonicalize() else {
+        return missing();
+    };
+    let want = root.join(&rel);
+    // Equal to its canonical form: no symlink on the way, nothing outside `root`.
+    match want.canonicalize() {
+        Ok(real) if real == want && real.is_file() => match std::fs::read(&real) {
+            Ok(bytes) => reply(Kind::Page, 200, content_type(&real), bytes),
+            Err(_) => text(404, "not found"),
+        },
+        _ => missing(),
+    }
+}
+
+fn content_type(p: &Path) -> &'static str {
+    match p.extension().and_then(|e| e.to_str()) {
+        Some("html") => "text/html; charset=utf-8",
+        Some("js") => "text/javascript",
+        Some("wasm") => "application/wasm",
+        Some("css") => "text/css",
+        Some("webmanifest") => "application/manifest+json",
+        Some("json") => "application/json",
+        Some("png") => "image/png",
+        Some("ico") => "image/x-icon",
+        Some("svg") => "image/svg+xml",
+        _ => "application/octet-stream",
+    }
+}
+
+/// The answer to a parked `GET /api/changes` (RG-ST35-2.4).
+pub fn changes_reply(answer: Answer) -> Reply {
+    match answer {
+        Answer::Generation(g) => {
+            let data = Value::Object([("generation".to_string(), Value::Int(g as i64))].into());
+            document_reply(Kind::Read, 200, &Ok(data))
+        }
+        Answer::NoContent => reply(Kind::Read, 204, "text/plain", Vec::new()),
+        Answer::Unavailable => text(503, "stopping"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use arbitre_sqlite::Options;
+
+    use super::*;
+
+    #[test]
+    fn query_parameters() {
+        assert_eq!(param("input=%7B%7D", "input"), Ok(Some("{}".into())));
+        assert_eq!(param("a=1&input=x+y", "input"), Ok(Some("x y".into())));
+        assert_eq!(param("a=1", "input"), Ok(None));
+        assert_eq!(param("", "input"), Ok(None));
+        assert_eq!(param("input=1&input=2", "input"), Err(()));
+        assert_eq!(param("input=%FF", "input"), Err(()));
+        assert_eq!(param("input=%zz", "input"), Err(()));
+        assert_eq!(param("input=%4", "input"), Err(()));
+        assert_eq!(param("%69nput=a", "input"), Ok(Some("a".into())));
+    }
+
+    #[test]
+    fn a_panic_is_an_internal_error_reply() {
+        let r = contain(|| panic!("boom"));
+        assert_eq!(r.status, 500);
+        let body = String::from_utf8(r.body).unwrap();
+        assert!(body.contains("\"id\":\"internal_error\""), "{body}");
+        assert_eq!(contain(|| text(200, "ok")).status, 200);
+    }
+
+    static SEEN: Mutex<Vec<(String, Author)>> = Mutex::new(Vec::new());
+
+    fn spy(
+        a: &ActionDescriptor,
+        _: Value,
+        author: Author,
+        _: &Modules,
+        _: &SqliteStore,
+    ) -> Outcome {
+        SEEN.lock().unwrap().push((a.name.clone(), author));
+        Ok(Value::Object(
+            [("keys".to_string(), Value::List(vec![]))].into(),
+        ))
+    }
+
+    #[test]
+    fn calls_carry_the_interface_user_for_a_read_and_a_write() {
+        // INV-ST35-7 (P-21)
+        let dir = std::env::temp_dir().join(format!("arbitre-routes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = dir.join("a.db");
+        drop(SqliteStore::open(&store, &Options::default()).unwrap());
+        let ctx = Ctx {
+            port: 1,
+            store,
+            web: dir.join("web"),
+        };
+        let req = |method: &str, url: &str| Req {
+            method: method.into(),
+            url: url.into(),
+            hosts: vec!["localhost:1".into()],
+            origins: vec!["http://localhost:1".into()],
+            fetch_sites: vec![],
+            content_length: None,
+        };
+        let modules = modules::all();
+        for (m, url, body) in [
+            ("GET", "/api/arbitre.test.read", ""),
+            ("POST", "/api/arbitre.test.write", r#"{"key":"k"}"#),
+        ] {
+            let h = handle(&ctx, &req(m, url), &mut body.as_bytes(), &modules, spy);
+            let Handled::Reply(r) = h else {
+                panic!("parked")
+            };
+            assert_eq!(r.status, 200, "{url}");
+        }
+        let seen = SEEN.lock().unwrap().clone();
+        assert_eq!(
+            seen,
+            vec![
+                ("arbitre.test.read".to_string(), Author::UiUser),
+                ("arbitre.test.write".to_string(), Author::UiUser)
+            ]
+        );
+    }
+}

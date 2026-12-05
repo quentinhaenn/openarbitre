@@ -245,13 +245,16 @@ pub fn state_record(device: DeviceId) -> RecordId {
     }
 }
 
-/// Enabled modules among `build`: a field `b"1"` enables, anything else gives the default
-/// (off); fields naming ids outside `build` are ignored (RG-ST04-1.6, DA F-15).
+/// Modules on until their state field says otherwise (first-use comfort).
+pub const DEFAULT_ON: [&str; 1] = ["plan"];
+
+/// Enabled modules among `build`: a field `b"1"` enables, `b"0"` disables; no field gives
+/// the default (on for `DEFAULT_ON`, else off); fields naming ids outside `build` are
+/// ignored (RG-ST04-1.6, DA F-15).
 pub fn enabled_from(state: Option<&RecordState>, build: &[&'static str]) -> BTreeSet<&'static str> {
-    let on = |m: &str| {
-        state
-            .and_then(|s| s.fields.get(&Field(m.into())))
-            .is_some_and(|w| w.change == state_change(m, true))
+    let on = |m: &str| match state.and_then(|s| s.fields.get(&Field(m.into()))) {
+        Some(w) => w.change == state_change(m, true),
+        None => DEFAULT_ON.contains(&m),
     };
     build.iter().copied().filter(|m| on(m)).collect()
 }
