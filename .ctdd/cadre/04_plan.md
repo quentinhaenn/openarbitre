@@ -394,3 +394,8 @@ PL-1 à PL-9 de la v3 restent pour leurs stories (PL-1 : la voie M passe après 
 - (a) Oui : J1 = pile juste, le go relit la version de l'objet à la forge.
 - (b) Non : J1 sans ST-34, environ deux soirées plus tôt ; le go est refusé sur un geste dont l'objet est à la forge tant que ST-34 n'est pas fusionnée, et un geste fait ailleurs reste affiché.
 - *Recommandation : (a).* Une pile qui montre des gestes déjà faits est la douleur que la bande refaite doit supprimer ; (b) livre plus tôt un outil dont vous apprendriez à vous méfier.
+
+## Arbitrages de Quentin sur le plan v4 (2026-12-05)
+
+- **Parallélisme : les 5 voies (F, P, A, U, D) actives en même temps.** Le plafond de voies en cycle passe à 5 ; le budget d'arbitrage par soirée reste mesuré et recalibré au jalon J1. Conséquence assumée : plus de points d'arbitrage par soirée, les questions des sessions partent en bloc.
+- **Dépendances nouvelles (A-7) déclarées une seule fois dans ST-A1.** `sha2` (no_std, empreintes de contenu dans le socle, fraîcheur de la mémoire) et `p256` (vérification des signatures WebAuthn, natif seulement) sont de la même famille RustCrypto et `p256` dépend déjà de `sha2` : un seul arbre de dépendances.
