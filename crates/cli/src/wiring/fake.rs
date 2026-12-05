@@ -4,13 +4,14 @@
 use std::collections::BTreeSet;
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Change, Context, LocalBoxFuture, LoggedAs, Module, ModuleStore,
-    Network, Output, Problem, RecordId, Schema, Status, Store, StoreError, Value,
+    ActionDescriptor, ActionError, Change, Context, ItemOp, ItemType, LocalBoxFuture, LoggedAs,
+    Module, ModuleStore, Network, Output, Problem, Recipient, RecordId, Schema, Status, Store,
+    StoreError, StoredStatus, Value,
 };
 use arbitre_sqlite::SqliteStore;
 
 use super::foundation::{action, key, list, mutating, object, prop, string, text};
-use crate::store::{map_apply, map_store};
+use crate::store::{map_apply, map_item, map_store};
 
 const ENTRY: &str = "entry";
 const VALUE: &str = "value";
@@ -71,6 +72,27 @@ impl<S: Store> Module<S> for Fake {
                     vec![],
                 ))
             },
+            mutating(action(
+                &n("item-add"),
+                "Creates a gesture item, with a note of its own.",
+                vec![prop("title", "Item title.", true, string(None))],
+                vec![prop("id", "Item id.", true, string(None))],
+            )),
+            mutating(action(
+                &n("item-block"),
+                "Makes one item block another.",
+                vec![
+                    prop("from", "Blocking item id.", true, string(None)),
+                    prop("to", "Blocked item id.", true, string(None)),
+                ],
+                vec![],
+            )),
+            mutating(action(
+                &n("item-close"),
+                "Marks an item done.",
+                vec![prop("id", "Item id.", true, string(None))],
+                vec![],
+            )),
             ActionDescriptor {
                 requires_network: BTreeSet::from([Network::Relay]),
                 ..action(
@@ -94,6 +116,7 @@ impl<S: Store> Module<S> for Fake {
             let verb = action.rsplit('.').next().unwrap_or(action);
             let text = |k: &str| text(&input, k).expect("required").to_string();
             match verb {
+                "item-add" | "item-block" | "item-close" => item_verb(verb, view, &text).await,
                 "list" => {
                     let entries = view
                         .records(ENTRY)
@@ -188,4 +211,60 @@ async fn write<S: Store>(
         .await
         .map(drop)
         .map_err(map_apply)
+}
+
+/// `item-add` writes a note and an item in one apply; `item-block`, `item-close` act on ids.
+async fn item_verb<S: Store>(
+    verb: &str,
+    view: &ModuleStore<'_, S>,
+    text: &dyn Fn(&str) -> String,
+) -> Result<Output, ActionError> {
+    let (own, op) = match verb {
+        "item-add" => {
+            let title = text("title");
+            let note = (
+                "note".to_string(),
+                title.clone(),
+                Change::field("v", title.as_bytes()),
+            );
+            let create = ItemOp::Create {
+                id: None,
+                kind: ItemType::Gesture,
+                title,
+                recipient: Recipient::Pilot,
+                origin_object: None,
+                parent: None,
+                due: None,
+                on_behalf_of_user: false,
+                options: vec![],
+            };
+            (vec![note], create)
+        }
+        "item-block" => {
+            let (from, to) = (text("from"), text("to"));
+            (
+                vec![],
+                ItemOp::AddEdge {
+                    name: "blocks".into(),
+                    from,
+                    to,
+                },
+            )
+        }
+        _ => (
+            vec![],
+            ItemOp::SetStatus {
+                id: text("id"),
+                to: StoredStatus::Done,
+            },
+        ),
+    };
+    let writes = view.apply_items(&own, &[op]).await.map_err(map_item)?;
+    let created = writes
+        .iter()
+        .find(|w| w.record.module == "arbitre" && w.record.category == "item");
+    Ok(match (verb, created) {
+        ("item-add", Some(w)) => object([("id", Value::Str(w.record.id.clone()))]),
+        _ => object([]),
+    })
 }

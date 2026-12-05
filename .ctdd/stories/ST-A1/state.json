@@ -1,0 +1,112 @@
+{
+  "feature": "ST-A1 — Foundation amendments: items, edges, pilot-only actions, caller, shared ports, dependencies, boundary CI",
+  "started_at": "2026-12-05T00:00:00+00:00",
+  "source": ".ctdd/cadre/04_plan.md § ST-A1",
+  "current_phase": "8_review_done_pr1",
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-A1/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-A1/02_specs.md",
+      "questions_for_quentin": [
+        "Q1"
+      ],
+      "note": "Q1 default (a), unanswered; Q2 closed by the human 2026-12-05 (done -> active yes, deleted final); lane P inputs D-1 to D-6 recorded in 02_specs.md"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-A1/03_archi.md"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-A1/04_plan.md",
+      "version": 3,
+      "history": [
+        ".ctdd/stories/ST-A1/history/04_plan_v1.md",
+        ".ctdd/stories/ST-A1/history/04_plan_v2.md"
+      ]
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-A1/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "BLOCKED",
+          "findings": {
+            "blocking": [
+              "F-1"
+            ],
+            "major": [
+              "F-2",
+              "F-3",
+              "F-4",
+              "F-5"
+            ],
+            "minor": [
+              "F-6",
+              "F-7",
+              "F-8"
+            ]
+          },
+          "changes_applied": true
+        },
+        {
+          "iteration": 2,
+          "verdict": "PASSE AVEC RÉSERVES",
+          "findings": {
+            "major": [
+              "F-9"
+            ],
+            "minor": [
+              "F-10",
+              "F-11",
+              "F-12"
+            ]
+          },
+          "changes_applied": true
+        },
+        {
+          "iteration": 3,
+          "verdict": "PASSE AVEC RÉSERVES",
+          "findings": {
+            "minor": [
+              "F-13",
+              "F-14"
+            ]
+          },
+          "changes_applied": true
+        }
+      ],
+      "history": [
+        ".ctdd/stories/ST-A1/history/05_da_review_v1.md",
+        ".ctdd/stories/ST-A1/history/05_da_review_v2.md"
+      ]
+    },
+    "6_skeleton": {
+      "status": "done",
+      "scope": "PR 1 (T-1 to T-6)",
+      "completed_at": "2026-12-05T17:28:50+00:00",
+      "note": "types and signatures with todo!(), red tests per matrix"
+    },
+    "7_implementation": {
+      "status": "done_pr1",
+      "scope": "T-1 to T-6",
+      "completed_at": "2026-12-05T17:28:50+00:00",
+      "note": "mutation suspended by the human (2026-12-05), catch-up session later"
+    },
+    "8_review": {
+      "status": "done_pr1",
+      "completed_at": "2026-12-05T17:28:50+00:00",
+      "findings_open": [
+        "PROP-STA1-3 SQLite kill test not written (apply_local atomicity covered by SimStore full-store test and the existing sqlite crash suite)",
+        "mutation not run: item.rs, graph.rs (Full), ports.rs, sim_ports.rs (Std), value.rs decode"
+      ]
+    }
+  },
+  "ddd_zone": "core",
+  "da_max_iterations": 3
+}

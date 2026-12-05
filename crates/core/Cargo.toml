@@ -42,3 +42,11 @@ required-features = ["sim"]
 [[test]]
 name = "signal"
 required-features = ["sim"]
+
+[[test]]
+name = "item_apply"
+required-features = ["sim"]
+
+[[test]]
+name = "ports"
+required-features = ["sim"]
