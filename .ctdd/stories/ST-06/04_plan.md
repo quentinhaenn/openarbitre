@@ -175,3 +175,8 @@ No implicit parallelism: T-2 and T-3 are independent but sequential here (one ag
 
 ## Out of the plan
 No mutation run; no agenda; no GUI; no change to `arbitre-core`, to lane F files, to `modules.rs`; no new dependency.
+
+## Arbitrations (Quentin, 2026-12-05)
+
+- **Q1: (a)** default weights: urgency 30, priority 30, unblocks 20, short 10, fits 10.
+- **Q2: (b)** the pinned question is the first open question in stack order (the stack is already sorted by score and the pilot's manual order).
