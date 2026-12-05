@@ -164,3 +164,11 @@ Mutation: none in this plan; catch-up session at the sprint's end on `crates/age
 - **Q-ST33-1, Q-ST33-2, Q-ST33-3** of `02_specs.md` (defaults hold).
 - **Q-ST33-5:** refused deposits visible as a durable list, not as a signal (the cadre said signal). Default (a), see `02_specs.md`.
 - **Q-ST33-4 (CI):** may the lane open a `CI-33` PR (graph table rows only) if CI-1 does not carry them, and will you set its `ci-change` label? Default: yes, Path B.
+
+## Arbitrations (Quentin, 2026-12-05)
+
+- **Q-ST33-1:** remaining points are never lost: a **remaining** point becomes an item addressed to the agents (listed by `arbitre item list`, picked up by the next session); a **blocking** point goes to the pilot's stack, since a block may need him. (Hybrid of (a) and (b).)
+- **Q-ST33-2:** plain-title rule and locator forms confirmed. **Command limit raised**: multi-line commands allowed, sanity cap 4096 characters; the 200-character one-line rule came from pasting into a terminal (pain point 17), which the interface and the executor make moot (the PWA shows the full command with a copy button; the executor runs it).
+- **Q-ST33-3:** `draft` and `preprod` gestures are **accepted** now (no refusal waiting for ST-44).
+- **Q-ST33-4:** a dedicated `CI-33` PR adds `arbitre-agents` and `arbitre-sources` to `graph.py` `ALLOWED`; Quentin sets `ci-change`.
+- **Q-ST33-5:** durable list, `arbitre agents refusal list`.
