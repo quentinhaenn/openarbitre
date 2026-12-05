@@ -6,6 +6,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 pub mod cli;
+pub mod gui;
 
 /// Where and how a surface runs: one store, extra variables for every process it starts.
 #[derive(Debug, Clone)]

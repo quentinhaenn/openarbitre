@@ -23,6 +23,7 @@ pub struct Changes {
     parked: VecDeque<Respond>,
 }
 
+#[allow(dead_code)] // T-5 wires the watcher
 impl Changes {
     pub fn generation(&self) -> u64 {
         self.generation

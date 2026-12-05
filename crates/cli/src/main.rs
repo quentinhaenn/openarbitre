@@ -2,7 +2,6 @@ mod call;
 mod cli;
 mod clock;
 mod modules;
-#[allow(dead_code)] // wired by T-4a
 mod serve;
 mod signals;
 mod store;
@@ -26,7 +25,7 @@ use modules::Modules;
 use modules::foundation;
 
 /// What to write and how to exit.
-struct Done {
+pub(crate) struct Done {
     out: String,
     err: String,
     code: u8,
@@ -196,7 +195,12 @@ fn main() {
     let words: Vec<&str> = words.iter().map(|w| w.as_ref()).collect();
     let scan = pre_scan(&words);
     let json = scan.json;
-    let done = std::panic::catch_unwind(|| run(&args, scan)).unwrap_or_else(|_| {
+    let serving = words.first() == Some(&"serve");
+    let done = std::panic::catch_unwind(|| match serving {
+        true => serve::run(&args[1..]),
+        false => run(&args, scan),
+    })
+    .unwrap_or_else(|_| {
         let crash = ActionError::tool_error("internal_error", "crash; details on standard error");
         finish(Err(crash), json)
     });
