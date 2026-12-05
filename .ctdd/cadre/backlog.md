@@ -2,7 +2,7 @@
 
 Placed into `04_plan.md` at the recalibration after ST-04. Each entry is a raw need, not a spec.
 
-**Placement status at plan v4 (2026-12-05):** BL-4 placed; BL-1 partly placed; BL-2 and BL-3 left, with a reason under each entry.
+**Placement status at plan v4.1 (2026-12-05):** BL-4 placed; BL-1 partly placed; BL-2 and BL-3 left, with a reason under each entry.
 
 ## BL-1: PR dependency graph, sorted by measured priority
 
@@ -65,4 +65,4 @@ Placed into `04_plan.md` at the recalibration after ST-04. Each entry is a raw n
 
 **Open at placement time.** Lane and position in `04_plan.md`, the foundation stories it needs (generic item, "blocks" relation), first sources supported by the adapter.
 
-**Status (plan v4): placed.** Foundation in ST-A1 (lane F); lane A: S7 → ST-33 (gesture deposit) → ST-34 (sources, reconciliation) → ST-37 (executor) → ST-38 (sessions, model per role) → ST-39 (enforced cycle, cleanup), then ST-43 (limits, right after V1); lane U: S6 → ST-35 (`arbitre serve`, local PWA) → ST-36 (presence window, go). Shared memory (B12) in ST-41 and ST-42. Context isolation (B11) is V2; US-33 is out of the plan.
+**Status (plan v4): placed.** Foundation in ST-A1 (lane F); lane A: S7 → ST-33 (gesture deposit) → ST-44 (pilot actions on gestures, answer read back by the session) → ST-37 (executor) → ST-38a (launch, real state) → ST-39 (enforced cycle, cleanup) → ST-38b (resume, model per role), then ST-43 (limits, right after V1); lane U: S6 → ST-35 (`arbitre serve`, local PWA) → ST-34 (sources, reconciliation) → ST-36 (stack on screen, presence window, go). Plan v4.1. Shared memory (B12) in ST-41 and ST-42. Context isolation (B11) is V2; US-33 is out of the plan.

@@ -138,16 +138,18 @@ Aucun RPC entre processus d'arbitre : ils partagent le fichier SQLite (WAL). Le 
 
 **Amendements du socle** (mini-cycle `ST-Ax`) : A-1 drapeau `pilot_only` du catalogue ; A-2 parité `GUI \ pilot_only ⊆ CLI ⊆ MCP` dans le test de conformité (CONFLIT-27) ; A-3 élément, arêtes et `ModuleStore` étendu, en une transaction ; A-4 identité de l'appelant dans `Context` ; A-5 actions et données de la mémoire au socle, mots réservés ; A-6 ports `Repo`, `Forge`, `TextIndex` ; A-7 dépendances (`tiny_http`, `p256`, `sha2`, `leptos`) ; A-8 CI des frontières. `Store` est inchangé.
 
-# Plan (v4)
+# Plan (v4.1)
 
-Source : `.ctdd/cadre/04_plan.md` (v4), qui détaille les fiches, les collisions et le calendrier.
+Source : `.ctdd/cadre/04_plan.md` (v4.1), qui détaille les fiches, les collisions et le calendrier ; revue : `05c_da_plan_v4.md`.
 
 ![Stories de la V1 par voie, et leurs dépendances](plan-v4.png)
 
-- **Voies V1** : F (socle étendu : ST-A1, ST-07, ST-41, ST-42), P (planning : ST-05, ST-06), A (agents et sources : S7, ST-33, ST-34, ST-37, ST-38, ST-39), U (interface du pilote : S6, ST-35, ST-36). **D** (decision diff, ST-22 reprise à la phase 4, puis ST-23 à ST-32) tourne en parallèle, avec une place réservée. Le téléphone (voie M) et l'agenda (suite de P) viennent après la V1 ; US-31 (ST-43) juste après.
-- **Amendements du socle** A-1 à A-8 : tous dans ST-A1, en trois PR fusionnées dans l'ordre A-7/A-8, puis A-1/A-2/A-4, puis A-3/A-5/A-6.
-- **J1, premier jalon utilisable** (journée et gestes des agents pilotés depuis OpenArbitre) : ST-A1, ST-05, ST-06, ST-33, ST-34, S6, ST-35, ST-36, ST-37. Soirée 17 avec N = 2, soirée 13 avec N = 3. **V1** : soirée 23 (N = 2) ou 18 (N = 3). Durées recalibrées (`k_m` = 1,89, `k_a` = 1,67), budget de 4,8 points par soirée, un seul cycle fort à la fois.
-- **Garde de performance** d'`arbitre serve` : banc `scripts/ci.d/70-st35-serve-idle.sh`, livré par ST-35, seuils fixés par S6.
+- **Voies V1, toutes ouvertes en même temps (mode berserk)** : F (socle étendu : ST-A1, ST-07, ST-41, ST-42), P (planning : ST-05, ST-06), A (agents : S7, ST-33, ST-44, ST-37, ST-38a, ST-39, ST-38b), U (interface du pilote et sources : S6, ST-35, ST-34, ST-36), D (decision diff : ST-22 reprise à la phase 4, puis ST-23 à ST-32). Le téléphone (voie M) et l'agenda (suite de P) viennent après la V1 ; US-31 (ST-43) juste après.
+- **Un propriétaire à la fois par répertoire partagé** : `arbitre-agents` à A seule ; `serve/` à U, puis à A pour une ligne en ST-38a ; `arbitre-sources` passe de A à U (ST-34) puis revient à A, garanti par les arêtes.
+- **Amendements du socle** : ST-A1 ne gèle que ce que plusieurs voies partagent ou ce que J1 exige. PR 1 (A-3, A-4, `Repo`), puis PR 2 (A-1, A-2, `Forge`, réglages, A-7 complété), puis CI-1 (A-8, `ci-change`). Les formats à consommateur unique naissent avec leur story.
+- **CI** : aucun fichier `*-st01-*` modifié ; ajouts en PR `ci-change` dédiées (CI-1, CI-35, PR 0 de ST-22), label posé par Quentin seul.
+- **J0** (pile en CLI, gestes visibles) : soirée 7. **J1, premier jalon utilisable** (journée et gestes des agents pilotés depuis OpenArbitre ; réponse, caducité et issue lues par la session, ST-44) : ST-A1, ST-05, ST-06, ST-33, ST-44, S6, ST-35, ST-34, ST-36, ST-37, **soirée 10**. **V1** : **soirée 17**. Coefficients mesurés (`k_m` = 1,89, `k_a` = 1,67), contention de cinq cycles supposée (`c` = 1,3, `k_m` effectif 2,46), budget relevé à 6,0 points par soirée, plusieurs cycles forts à la fois ; recalibrage précoce après la soirée 3 (G-4b), avec repli à 3 cycles écrit d'avance.
+- **Garde de performance** d'`arbitre serve` : réveils au repos comptés en CI (`scripts/ci.d/70-st35-serve-idle.sh`) ; CPU et mémoire mesurés sur le Mac (`scripts/local/serve-footprint.sh`) ; seuils fixés par S6.
 
 # Arbitrages de Quentin
 

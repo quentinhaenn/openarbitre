@@ -147,3 +147,21 @@ Retour au Planner : corriger F-1 (condition pour valider), puis F-2 à F-9 avant
 - **Q-1 : (b), mode « berserk ».** Les 5 voies avancent pour de vrai : le budget d'arbitrage du soir est relevé et la règle « une seule story à charge forte à la fois » est levée. Quentin assume la charge d'arbitrage ; les questions des sessions partent en bloc.
 - **Q-2 :** réveils au repos vérifiés en CI ; CPU et mémoire mesurés en local sur le Mac.
 - **Q-3 :** l'exécuteur ST-37 reste dans J1.
+
+## Résolution (v4.1)
+
+- **F-1** : RG-25.6, voie « lisible par la session », placée dans **ST-44** (nouvelle, J1, voie A) : la session lit réponse, autorisation, caducité « révision dépassée, redépose » et issue par la CLI et le MCP ; règle du déposant non vérifié retenue par défaut (PL-14 : même identité déclarée et même copie de travail) ; `send_reply` reste en ST-38b ; ST-37 dépend de ST-44.
+- **F-2** : règles d'ouverture réécrites (5 voies, plusieurs fortes, budget 6,0 points réparti sur la durée des cycles) ; Q1 close ; calendrier en une colonne : J0 soirée 7, J1 soirée 10, V1 soirée 17.
+- **F-3** : hypothèse H-1 (`c` = 1,3, `k_m` effectif 2,46) ; G-4b à la fin de la soirée 3 ; repli à 3 cycles écrit d'avance (`c` > 1,45, échecs machine, ou pas de mesures) ; sensibilité `c` = 1,0 / 1,6 donnée ; `--jobs 1` par agent.
+- **F-4** : `ST-A1` ne gèle que le partagé ou l'exigé par J1 ; A-3, A-4 et `Repo` dans la PR 1 ; `source`, `authenticator`, `attestation`, `tbox-*`, `compatible`, `project` et `TextIndex` déclarés dans leur story (ST-34, ST-36, ST-41).
+- **F-5** : A-7 complété : `libc` (kqueue, inotify ; déjà dans l'arbre), FFI CoreGraphics sans crate pour le verrouillage, `web-sys`/`js-sys`/`wasm-bindgen-futures` (arbre de `leptos`), `serde_json` (déjà déclaré), `base64ct` ; S6 (5) confirme la liste avant la PR 2.
+- **F-6** : aucun `*-st01-*` modifié ; PR `ci-change` dédiées CI-1, CI-35 et PR 0 de ST-22 (`.cargo/mutants.toml`, PL-13), listées en gestes réservés à Quentin ; réveils au repos en CI, CPU et mémoire par `scripts/local/serve-footprint.sh` sur le Mac.
+- **F-7** : un propriétaire à la fois par répertoire : `arbitre-agents` à A seule (actions du pilote sur les gestes en ST-44, extension par le catalogue générique) ; `serve/` à U puis à A (une ligne, ST-38a, après ST-36) ; ST-34 passe en voie U, `arbitre-sources` change de main par arêtes. Le critère « moins d'une minute » passe en ST-36 avec l'arête ST-34 → ST-36 (variante prévue par la correction) au lieu d'une arête ST-34 → ST-35, qui aurait retardé J1 de deux soirées.
+- **F-8** : RG-21.8 et la branche vérifiée de RG-21.10 en ST-38a ; ST-33 garde le chemin « déposant non vérifié ».
+- **F-9** : ST-38 scindée en ST-38a (lancer, état réel, copie, M forte) et ST-38b (reprise, modèle par rôle, bac à sable, `send_reply`, M moyenne) ; ST-39 et ST-42 n'attendent que ST-38a.
+- **F-10** : lignes `crates/cli/Cargo.toml` et `Cargo.lock` au tableau des collisions ; `cargo build` ne dépend jamais de `dist/` (PWA lue dans `<données>/web/`, `trunk build` en CI-35 et à l'installation).
+- **F-11** : G-7 (clé de sécurité si S6 (1) échoue) ; S7 rejoué à l'ouverture de ST-38a ; `launch` absent ⇒ re-plan ; contrat Claude Code local seulement.
+- **F-12** : G-6, bascule de la bande juste après J1, critère : 7 soirées sans l'ancienne bande.
+- **F-13** : ST-35 ne dépend plus de ST-06 ; la vue de la pile passe en tête de ST-36.
+- **F-14** : encadré « Règles partagées entre stories » : RG-21.7, 23.5, 21.10, 25.2, 25.6, 25.12, 27.3, chaque partie placée une fois.
+- **Fusions** : protocole précisé, commits de fusion seulement, une fusion à la fois, chemin de J1 d'abord.
