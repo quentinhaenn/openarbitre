@@ -1,6 +1,8 @@
+mod call;
 mod cli;
 mod clock;
 mod modules;
+mod serve;
 mod signals;
 mod store;
 
@@ -10,8 +12,8 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Catalog, Category, Context, ModuleStore, PreScan,
-    check_pilot, command_path, conforms, document, encode, pre_scan, render,
+    ActionDescriptor, ActionError, Author, Catalog, PreScan, check_pilot, command_path, document,
+    encode, pre_scan, render,
 };
 use arbitre_sqlite::SqliteStore;
 use clap::ArgMatches;
@@ -20,10 +22,10 @@ use clap::error::ErrorKind;
 use cli::Outcome;
 use clock::SystemClock;
 use modules::Modules;
-use modules::foundation::{self, Env};
+use modules::foundation;
 
 /// What to write and how to exit.
-struct Done {
+pub(crate) struct Done {
     out: String,
     err: String,
     code: u8,
@@ -40,20 +42,6 @@ fn finish(r: Outcome, json: bool) -> Done {
         }
     };
     Done { out, err, code }
-}
-
-/// Output checked against its schema; `Usage` from an action is a contract breach (RG-ST03-3.4, 4.5).
-fn settle(action: &ActionDescriptor, r: Outcome) -> Outcome {
-    match r {
-        Ok(v) => conforms(&action.output, &v)
-            .map(|()| v)
-            .map_err(|m| ActionError::tool_error("output_mismatch", m)),
-        Err(e) if e.category() == Category::Usage => Err(ActionError::tool_error(
-            "internal_error",
-            format!("action returned a usage error: {}", e.message()),
-        )),
-        r => r,
-    }
 }
 
 /// The store located before parsing: the existing handle, else opened (created) at `path`.
@@ -100,13 +88,6 @@ fn not_enabled(
     ))
 }
 
-/// `ARBITRE_SESSION` when set, non-empty and UTF-8 (RG-STA1-8.1).
-fn caller() -> Option<String> {
-    std::env::var("ARBITRE_SESSION")
-        .ok()
-        .filter(|v| !v.is_empty())
-}
-
 /// The pilot-only action whose command path opens `args` (options skipped), RG-STA1-9.3.
 fn pilot_called<'a>(args: &[OsString], catalog: &'a Catalog) -> Option<&'a ActionDescriptor> {
     let mut words = Vec::new();
@@ -145,32 +126,13 @@ fn execute(
     if show {
         signals::show_and_mark(&store, &clock, &mut std::io::stderr());
     }
-    let author = Author::CliUser;
-    let input = cli::input(leaf, action);
-    let first = action.name.split('.').next().unwrap_or_default();
-    let r = match modules::get(modules, first) {
-        None => {
-            let env = Env {
-                store: &store,
-                clock: &clock,
-                author,
-                modules,
-                caller: caller(),
-            };
-            foundation::execute(&action.name, input, &env)
-        }
-        Some(m) => {
-            let ctx = Context {
-                author,
-                clock: &clock,
-                store: ModuleStore::new(&store, m.id(), author, &clock),
-                ai: None,
-                caller: caller(),
-            };
-            store::block_on(m.execute(&action.name, input, &ctx)).and_then(|r| r)
-        }
-    };
-    settle(action, r)
+    call::call(
+        action,
+        cli::input(leaf, action),
+        Author::CliUser,
+        modules,
+        &store,
+    )
 }
 
 /// Everything from catalogue to result; the store is dropped on return, before any write.
@@ -233,7 +195,12 @@ fn main() {
     let words: Vec<&str> = words.iter().map(|w| w.as_ref()).collect();
     let scan = pre_scan(&words);
     let json = scan.json;
-    let done = std::panic::catch_unwind(|| run(&args, scan)).unwrap_or_else(|_| {
+    let serving = words.first() == Some(&"serve");
+    let done = std::panic::catch_unwind(|| match serving {
+        true => serve::run(&args[1..]),
+        false => run(&args, scan),
+    })
+    .unwrap_or_else(|_| {
         let crash = ActionError::tool_error("internal_error", "crash; details on standard error");
         finish(Err(crash), json)
     });
@@ -256,8 +223,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use arbitre_core::Value;
-    use arbitre_core::{LoggedAs, Schema};
+    use arbitre_core::{Category, LoggedAs, Schema, Value};
 
     use super::*;
 
@@ -276,21 +242,6 @@ mod tests {
 
     fn os(a: &[&str]) -> Vec<OsString> {
         a.iter().map(OsString::from).collect()
-    }
-
-    #[test]
-    fn settle_checks_output_and_usage() {
-        let ok = Ok(Value::Object([].into()));
-        assert_eq!(settle(&descriptor(), ok.clone()), ok);
-        let bad = settle(&descriptor(), Ok(Value::Int(1))).unwrap_err();
-        assert_eq!(bad.id(), "output_mismatch");
-        let usage = settle(&descriptor(), Err(ActionError::usage("u", "m"))).unwrap_err();
-        assert_eq!(
-            (usage.category(), usage.id()),
-            (Category::ToolError, "internal_error")
-        );
-        let refusal = ActionError::refusal("r", "m");
-        assert_eq!(settle(&descriptor(), Err(refusal.clone())), Err(refusal));
     }
 
     #[test]
