@@ -3,12 +3,13 @@
 
 use arbitre_agents::gesture::{CopyFacts, Deposit, Form, Gesture, check};
 use arbitre_agents::key::{generation_id, id, strip_control, texts};
-use arbitre_agents::refusal::{KEY_COLLISION, Refusal};
+use arbitre_agents::refusal::{FORM_INVALID, KEY_COLLISION, Refusal};
+use arbitre_agents::report::{batch_id, parse_point, parse_question, point_id, question_id};
 use arbitre_agents::settings::Settings;
 use arbitre_core::{
-    ActionDescriptor, ActionError, Change, Context, Item, ItemApplyError, ItemOp, LocalBoxFuture,
-    Module, ModuleStore, Output, PortError, Problem, Property, Recipient, Schema, Store,
-    StoreError, StoredStatus, Value, encode, unblocks,
+    ActionDescriptor, ActionError, Change, Context, Item, ItemApplyError, ItemOp, ItemType,
+    LocalBoxFuture, Module, ModuleStore, Output, PortError, Problem, Property, Recipient, Schema,
+    Store, StoreError, StoredStatus, Value, encode, unblocks,
 };
 
 use super::foundation::{action, list, mutating, object, prop, string, text as input_text};
@@ -378,6 +379,75 @@ impl<R: arbitre_core::Repo> Agents<R> {
         Ok(out("already deposited", g, &item.id, missing.len(), false))
     }
 
+    /// Points and framing questions of a phase: one atomic apply, ids from content only
+    /// (RG-ST33-2.1 to 2.3).
+    async fn report<S: Store>(
+        &self,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let (chantier, phase) = (s(input, "chantier"), s(input, "phase"));
+        let parse = |key| {
+            strings(input, key)
+                .iter()
+                .map(|p| parse_point(p))
+                .collect::<Result<Vec<_>, _>>()
+        };
+        // Blocking first: a point both blocking and remaining goes to the pilot, in any order.
+        let mut points = Vec::new();
+        for (key, to) in [("blocking", Recipient::Pilot), ("point", Recipient::Agent)] {
+            let parsed = parse(key).map_err(|r| r.to_action_error())?;
+            points.extend(parsed.into_iter().map(|p| (p, to)));
+        }
+        parse("done").map_err(|r| r.to_action_error())?;
+        let questions = strings(input, "framing_question")
+            .iter()
+            .map(|q| parse_question(q))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|r| r.to_action_error())?;
+        if !questions.is_empty() && phase.is_empty() {
+            let r = Refusal::new(FORM_INVALID, "phase", "required with framing questions");
+            return Err(r.to_action_error());
+        }
+        let mut last_error = None;
+        for _ in 0..ATTEMPTS {
+            let (items, _) = ctx.store.items().await.map_err(map_store)?;
+            let mut plan = Plan::new(ctx, &chantier, &items);
+            for (p, to) in &points {
+                let create = plan.create(&point_id(&chantier, &p.identity), &p.title, *to, PLAIN);
+                plan.add(create, "point", &p.identity, "");
+            }
+            if !questions.is_empty() {
+                let parent = batch_id(&chantier, &phase);
+                let title = format!("Framing questions: {chantier} {phase}");
+                let kind = What {
+                    kind: ItemType::PendingDecision,
+                    ..PLAIN
+                };
+                let create = plan.create(&parent, &title, Recipient::Pilot, kind);
+                plan.add(create, "point", &parent, "");
+                for (q, options) in &questions {
+                    let id = question_id(&chantier, &phase, q);
+                    let what = What {
+                        kind: ItemType::PendingDecision,
+                        parent: Some(&parent),
+                        options,
+                    };
+                    let child = plan.create(&id, q, Recipient::Pilot, what);
+                    plan.add(child, "decision", &id, "decision");
+                }
+            }
+            match plan.apply(ctx).await {
+                Err(ItemApplyError::Refused(e)) if e.message().contains("taken") => {
+                    last_error = Some(e);
+                }
+                Err(e) => return Err(map_item(e)),
+                Ok(()) => return Ok(plan.output()),
+            }
+        }
+        Err(last_error.expect("an attempt was made"))
+    }
+
     /// Records the refusal, then returns `err` (a failed record write is the error instead).
     async fn refuse<S: Store>(
         &self,
@@ -406,6 +476,104 @@ impl<R: arbitre_core::Repo> Agents<R> {
             .await
             .map_err(map_apply)?;
         Err(err)
+    }
+}
+
+/// Kind, parent and options of an item to create.
+struct What<'a> {
+    kind: ItemType,
+    parent: Option<&'a str>,
+    options: &'a [(String, String)],
+}
+
+const PLAIN: What<'static> = What {
+    kind: ItemType::Gesture,
+    parent: None,
+    options: &[],
+};
+
+/// Items and records of one report, built against the items read.
+struct Plan<'a> {
+    known: &'a [Item],
+    chantier: &'a str,
+    session: String,
+    now: String,
+    seen: std::collections::BTreeSet<String>,
+    ops: Vec<ItemOp>,
+    own: Vec<(String, String, Change)>,
+    new: usize,
+    already: usize,
+}
+
+impl<'a> Plan<'a> {
+    fn new<S>(ctx: &Context<'_, S>, chantier: &'a str, known: &'a [Item]) -> Self {
+        Self {
+            known,
+            chantier,
+            session: ctx.caller.clone().unwrap_or_default(),
+            now: ctx.clock.now().to_string(),
+            seen: Default::default(),
+            ops: Vec::new(),
+            own: Vec::new(),
+            new: 0,
+            already: 0,
+        }
+    }
+
+    /// `Create` of `id`, or `None` (counted as known) if it exists or is already planned.
+    fn create(&mut self, id: &str, title: &str, to: Recipient, what: What<'_>) -> Option<ItemOp> {
+        if self.known.iter().any(|i| i.id == id) || !self.seen.insert(id.into()) {
+            self.already += 1;
+            return None;
+        }
+        self.new += 1;
+        Some(ItemOp::Create {
+            id: Some(id.into()),
+            kind: what.kind,
+            title: title.into(),
+            recipient: to,
+            origin_object: None,
+            parent: what.parent.map(Into::into),
+            due: None,
+            on_behalf_of_user: false,
+            options: what.options.to_vec(),
+        })
+    }
+
+    fn add(&mut self, create: Option<ItemOp>, form: &str, key: &str, category: &str) {
+        let Some(ItemOp::Create { id: Some(id), .. }) = &create else {
+            return;
+        };
+        let fields = vec![
+            ("form", form.to_string()),
+            ("key", key.to_string()),
+            ("chantier", self.chantier.to_string()),
+            ("session", self.session.clone()),
+            ("category", category.to_string()),
+            ("verified", "0".into()),
+            ("deposited_at", self.now.clone()),
+        ];
+        self.own.extend(record("gesture", id, fields));
+        self.ops.extend(create);
+    }
+
+    async fn apply<S: Store>(&self, ctx: &Context<'_, S>) -> Result<(), ItemApplyError> {
+        if self.ops.is_empty() {
+            return Ok(());
+        }
+        ctx.store.apply_items(&self.own, &self.ops).await.map(drop)
+    }
+
+    fn output(&self) -> Output {
+        let (new, known) = (self.new, self.already);
+        object([
+            (
+                "reported",
+                Value::Str(format!("reported {new} new, {known} already known")),
+            ),
+            ("new", Value::Int(new as i64)),
+            ("known", Value::Int(known as i64)),
+        ])
     }
 }
 
@@ -478,6 +646,52 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 ]),
                 deposit_out(),
             )),
+            mutating(action(
+                "agents.report",
+                "Reports the points left at the end of a phase (idempotent).",
+                vec![
+                    named("chantier", "Chantier id."),
+                    word(
+                        "phase",
+                        "Phase name, required with framing questions.",
+                        false,
+                    ),
+                    lines(
+                        "point",
+                        "Remaining point, KEY=TITLE or TITLE: an item for the agents.",
+                    ),
+                    lines(
+                        "blocking",
+                        "Blocking point, KEY=TITLE or TITLE: an item for the pilot.",
+                    ),
+                    lines("done", "Done point, KEY=TITLE or TITLE: nothing is added."),
+                    lines(
+                        "framing_question",
+                        "QUESTION|a=text|b=text, one decision of the batch.",
+                    ),
+                ],
+                vec![
+                    word("reported", "reported N new, M already known.", true),
+                    prop(
+                        "new",
+                        "Items created.",
+                        true,
+                        Schema::Integer {
+                            minimum: Some(0),
+                            maximum: None,
+                        },
+                    ),
+                    prop(
+                        "known",
+                        "Points already present.",
+                        true,
+                        Schema::Integer {
+                            minimum: Some(0),
+                            maximum: None,
+                        },
+                    ),
+                ],
+            )),
             action(
                 "agents.gesture.list",
                 "Lists gestures with form, category and depositor.",
@@ -514,6 +728,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 "agents.gesture.authorize" => self.deposit(Form::Authorize, &input, ctx).await,
                 "agents.gesture.by-hand" => self.deposit(Form::ByHand, &input, ctx).await,
                 "agents.gesture.decide" => self.deposit(Form::Decision, &input, ctx).await,
+                "agents.report" => self.report(&input, ctx).await,
                 "agents.gesture.list" => gestures(&ctx.store).await,
                 _ => refusals(&ctx.store).await,
             }
