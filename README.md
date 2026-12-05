@@ -33,6 +33,10 @@ Modules depend on the foundation only, never on each other. Build order: foundat
 
 Review the decisions an agent made rather than its code. Declarative invariants are checked in CI without any LLM, and an onboarding skill proposes invariants with evidence and counterexamples. Rust is supported first, Python right after.
 
+### Agent gestures
+
+The `agents` module lets any agent tool hand over what only the pilot can do, as items: `arbitre agents gesture authorize|by-hand|decide`, listed by `arbitre agents gesture list`; refused deposits are kept in `arbitre agents refusal list`. At the end of a phase, `arbitre agents report` turns the points left into items (remaining ones for the agents, blocking ones for the pilot) and the framing questions into one batch.
+
 ## Stack
 
 - Rust everywhere: foundation, CLI (`arbitre plan`, `arbitre diff`), MCP server.

@@ -8,8 +8,8 @@ use arbitre_agents::report::{batch_id, parse_point, parse_question, point_id, qu
 use arbitre_agents::settings::Settings;
 use arbitre_core::{
     ActionDescriptor, ActionError, Change, Context, Item, ItemApplyError, ItemOp, ItemType,
-    LocalBoxFuture, Module, ModuleStore, Output, PortError, Problem, Property, Recipient, Schema,
-    Store, StoreError, StoredStatus, Value, encode, unblocks,
+    LocalBoxFuture, Module, ModuleStore, Output, PortError, Problem, Property, Recipient, RecordId,
+    Schema, Store, StoreError, StoredStatus, Value, encode, unblocks,
 };
 
 use super::foundation::{action, list, mutating, object, prop, string, text as input_text};
@@ -735,12 +735,49 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
         })
     }
 
+    /// Gestures whose extension no longer decodes, and unreadable pilot settings.
     fn revalidate<'a>(
         &'a self,
-        _records: &'a [(String, String)],
-        _view: &'a ModuleStore<'a, S>,
+        records: &'a [(String, String)],
+        view: &'a ModuleStore<'a, S>,
     ) -> LocalBoxFuture<'a, Result<Vec<Problem>, StoreError>> {
-        Box::pin(async { Ok(Vec::new()) })
+        Box::pin(async move {
+            let mut problems = Vec::new();
+            for (category, id) in records {
+                let Some(st) = view.state(category, id).await? else {
+                    continue;
+                };
+                let why = match category.as_str() {
+                    "gesture" => {
+                        let form = st.text("form").unwrap_or_default();
+                        let known = ["authorize", "by_hand", "decision", "point"];
+                        (!known.contains(&form.as_str()) || st.text("key").is_none())
+                            .then_some(("gesture_record_invalid", "form or key missing or unknown"))
+                    }
+                    "settings" => Settings::from_text(st.text("critical_targets").as_deref())
+                        .err()
+                        .map(|_| {
+                            (
+                                "settings_invalid",
+                                "critical_targets is not a list of strings",
+                            )
+                        }),
+                    _ => None,
+                };
+                if let Some((pid, message)) = why {
+                    problems.push(Problem {
+                        record: RecordId {
+                            module: view.module().into(),
+                            category: category.clone(),
+                            id: id.clone(),
+                        },
+                        id: pid.into(),
+                        message: format!("{category} {id}: {message}"),
+                    });
+                }
+            }
+            Ok(problems)
+        })
     }
 }
 

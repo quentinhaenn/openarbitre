@@ -95,6 +95,10 @@ Everything public in this repository is written in English: code, comments, mess
 | caller | `Context.caller`: non-empty `ARBITRE_SESSION`, opaque, or none |
 | `Repo` port | `Repo` (`head`, `tracked_clean`, `is_ancestor`, `on_protected_branch`, `fingerprints`, `worktree_*`, `default_branch`), `PortError`, `Place`; simulator `SimRepo` (feature `sim`) |
 | time zone | `Clock::timezone` (`jiff::tz::TimeZone`) |
+| gesture (ST-33) | item of type `gesture` or `pending_decision` created by module `agents`, with extension record `agents/gesture/<id>`; ids `g-<16 hex>` (deposit) and `p-<16 hex>` (report point, framing batch) |
+| form | `Form`: `authorize` (a command), `by_hand` (2 to 4 steps), `decision` (lettered options); the extension also stores `point` for a report point |
+| depositor | who deposits: `tool`, `Context.caller` (stored as `session`), `chantier`, `repo`, `copy`; `verified` is always `0` until ST-38a ("unverified depositor") |
+| refusal record | `agents/refusal/<id>`: a refused deposit, kept with title and reason, listed by `arbitre agents refusal list` (no signal) |
 
 ## `Cargo.lock`
 
@@ -165,7 +169,7 @@ Since ST-04 (RG-ST04-G.2), changing any of the following is a **foundation amend
 - Rust types: `ActionDescriptor`, `Schema`, `Property`, `Value`, `Output`, `Category`, `ActionError`, `Module`, `Context`, `ModuleStore`, `Problem`, `Ai`, `AiError`, `Store`, `StoreError`, `Clock`; since ST-A1 also `Item`, `Edge`, `ItemOp`, `ItemType`, `StoredStatus`, `ItemStatus`, `Recipient`, `Creator`, `Actor`, `SourceFreshness`, `BadRecord`, `ItemApplyError`, `Repo`, `PortError`, `Place`, `Context.caller` and the `ModuleStore` methods `item`, `items`, `edges`, `apply_items`. `Clock::timezone` returns a `jiff::tz::TimeZone`, so `jiff` 0.2 is part of the contract: a major `jiff` upgrade is an amendment.
 - Record layouts: the enabled state `arbitre/module-state/<device hex>`, the signal `arbitre/signal/<device hex>-<ms>-<source>`, and since ST-A1 `arbitre/item/<id>` and `arbitre/edge/<id>` (see the glossary).
 - Test tooling under `crates/cli/tests/support/` and `crates/cli/tests/conformance.rs`: the observer API (`Observer::start(Mode::{Open, Cut})`, `env()`, `take()` returning the `Attempt { host, port }` seen since the last call), the surface contract (`Env`, `Called`, `Surface`), the conformance helpers and checks, and the fake module. They change only as described in "Adding a surface" and "Network clients".
-- Error ids may be added, never removed. ST-A1 adds `item_invalid`, `item_not_found`, `creator_invalid`, `edge_invalid`, `edge_loop`, `edge_not_found`, `parent_invalid`, `actor_forbidden`, `status_final`, `option_invalid` (refusals).
+- Error ids may be added, never removed. ST-A1 adds `item_invalid`, `item_not_found`, `creator_invalid`, `edge_invalid`, `edge_loop`, `edge_not_found`, `parent_invalid`, `actor_forbidden`, `status_final`, `option_invalid` (refusals). ST-33 adds `gesture_title_unclear`, `gesture_form_invalid`, `gesture_scope_invalid`, `gesture_category_invalid`, `gesture_object_invalid`, `gesture_copy_invalid`, `gesture_key_collision` (refusals) and `copy_unreadable` (tool error); `revalidate` of `agents` reports `gesture_record_invalid` and `settings_invalid`.
 - Reserved module ids: the foundation's command words and `memory`, `item`, `serve`, `mcp`.
 - Conformance check 4 admits writes to `arbitre/item` and `arbitre/edge` besides the module's namespace; check 5 compares them too.
 

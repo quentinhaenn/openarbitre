@@ -65,8 +65,10 @@ dependencies = [
 name = "arbitre"
 version = "0.1.0"
 dependencies = [
+ "arbitre-agents",
  "arbitre-core",
  "arbitre-diff",
+ "arbitre-sources",
  "arbitre-sqlite",
  "clap",
  "jiff",

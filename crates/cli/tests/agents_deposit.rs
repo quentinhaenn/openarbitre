@@ -697,3 +697,34 @@ fn draft_scope_and_multi_line_command_are_accepted_critical_target_is_not() {
         "gesture_scope_invalid"
     );
 }
+
+#[test]
+fn revalidate_reports_a_corrupted_extension_and_settings_never_fatal() {
+    let c = ctx("revalidate");
+    let id = id_of(&c.authorize("Merge PR #36 of app", &[]).1);
+    let store = SqliteStore::open(&c.store, &Options::default()).unwrap();
+    let write = |category: &str, id: &str, field: &str, value: &str| {
+        let lc = LocalChange {
+            record: RecordId {
+                module: "agents".into(),
+                category: category.into(),
+                id: id.into(),
+            },
+            change: Change::field(field, value.as_bytes()),
+            author: Author::System,
+        };
+        ready(store.apply_local(NOW + 99_999, &[lc])).expect("write");
+    };
+    write("gesture", &id, "form", "bogus");
+    write("settings", "pilot", "critical_targets", "not json");
+    drop(store);
+    c.ok(&["module", "disable", "--module", "agents"]);
+    let d = c.ok(&["module", "enable", "--module", "agents"]);
+    let ids: Vec<_> = d["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["problem"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["gesture_record_invalid", "settings_invalid"]);
+}
