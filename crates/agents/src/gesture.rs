@@ -319,7 +319,7 @@ fn address(a: &str) -> Result<String, String> {
 }
 
 /// RG-ST33-3.3: `letter=text`, at least two, consecutive from `a`; returned sorted.
-fn decision_form(
+pub fn decision_form(
     question: &str,
     raw: &[String],
 ) -> Result<(String, Vec<(String, String)>), Refusal> {
