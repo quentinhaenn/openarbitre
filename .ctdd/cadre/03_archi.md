@@ -231,7 +231,9 @@ Faits de code (modèle neutre, indépendant du langage):
     imports, appels, annotations de type, symboles publics, chacun avec emplacement (fichier, ligne)
     // nouveau langage = nouvel extracteur de faits ; les familles d'invariants ne changent pas
 
-extraire_faits(langage, fichier) -> Faits | NonPrisEnCharge | Invalide       // RG-15.4, 15.5
+Reader::read(instantané) -> Extraction                                         // RG-15.4, 15.5 (amendement ST-22)
+    // un lecteur par langage, enregistré dans arbitre-diff::readers() ; il reçoit tout le dépôt (chemins + lecture à la demande)
+    // les lecteurs sont des modules d'arbitre-diff (arbitre-diff::rust) jusqu'à ce qu'une troisième grammaire justifie un crate par langage
 lire_invariants(fichier) -> Invariants | Erreur(invariant fautif, raison)      // RG-14.*
 verifier(faits, invariants) -> Verdict + rapport trié                          // RG-15.*, fonction pure
     // invariants appliqués = union(base, tête) ; affaiblissement ou retrait -> alerte distincte (arbitrage CONFLIT-12)
@@ -242,6 +244,7 @@ candidats(dépôt, Port Ia) -> [Candidat] ; preuves et contre-exemples = verifie
 
 Port Dépôt (accès git):
     - fichiers(réf) / contenu(réf, chemin) / fichiers_modifiés(base, tête)
+    // ST-22 : la liste `git` + une fonction de lecture, sans trait ; ST-24 en fait une fonction de lecture de révision
 ```
 
 Publication sur la PR (AC-16.4) : l'outil rend la liste en Markdown, et la GitHub Action la poste. `arbitre-diff` ne contient pas de client GitHub.

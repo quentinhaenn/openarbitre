@@ -176,6 +176,7 @@ Other public items of `arbitre-core` (`pre_scan`, `enabled_from`, `state_change`
 
 1. One file `crates/cli/src/wiring/<id>.rs` that implements `Module<SqliteStore>` (`wiring/fake.rs` is the example).
 2. One line in `all()` of `crates/cli/src/modules.rs` that adds it, plus its `mod` declaration.
+3. A module in its own crate (`arbitre-diff`) also adds one dependency line to `crates/cli/Cargo.toml`.
 
 A module may instead be a crate `crates/<id>` that implements `Module<S: Store>` for any store (`arbitre-plan` is the example): then there is no wiring file, only the dependency in `crates/cli/Cargo.toml` and the line in `all()`.
 

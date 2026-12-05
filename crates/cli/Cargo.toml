@@ -7,6 +7,7 @@ rust-version.workspace = true
 
 [dependencies]
 arbitre-core = { version = "0.1.0", path = "../core" }
+arbitre-diff = { version = "0.1.0", path = "../diff" }
 arbitre-plan = { version = "0.1.0", path = "../plan" }
 arbitre-sqlite = { version = "0.1.0", path = "../sqlite" }
 clap = { version = "4.6.7", features = ["string"] }
@@ -54,6 +55,10 @@ required-features = ["test-actions"]
 
 [[test]]
 name = "conformance"
+required-features = ["test-actions"]
+
+[[test]]
+name = "diff"
 required-features = ["test-actions"]
 
 [[test]]
