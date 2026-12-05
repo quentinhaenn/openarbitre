@@ -159,6 +159,8 @@ fn add_gesture_has_defaults_and_only_true_keys() {
             "duration",
             "duration_origin",
             "id",
+            "planned",
+            "position",
             "priority",
             "title",
             "type"
@@ -172,7 +174,7 @@ fn add_gesture_has_defaults_and_only_true_keys() {
 }
 
 #[test]
-fn add_writes_the_four_extension_fields() {
+fn add_writes_the_four_extension_fields_and_the_rank() {
     let h = h();
     let id = h.gesture("t");
     assert_eq!(
@@ -181,6 +183,7 @@ fn add_writes_the_four_extension_fields() {
             ("duration".into(), "30".into()),
             ("duration_origin".into(), "\"proposed\"".into()),
             ("priority".into(), "1".into()),
+            ("rank".into(), "\"n\"".into()),
             ("urgent".into(), "false".into()),
         ]
     );
@@ -382,7 +385,14 @@ fn extension_fields_of_an_agents_gesture_are_free_the_rest_is_not() {
     assert_eq!(text(&v, "creator"), "agents");
     assert_eq!(get(&v, "duration"), Some(&Value::Int(30)));
     assert_eq!(text(&v, "duration_origin"), "proposed");
-    assert_eq!(h.ext_fields(&id), vec![], "a read writes nothing");
+    assert_eq!(
+        h.ext_fields(&id)
+            .iter()
+            .map(|f| f.0.as_str())
+            .collect::<Vec<_>>(),
+        ["duration", "duration_origin", "priority", "rank", "urgent"],
+        "a read writes nothing but the first-sight rank, with the defaults"
+    );
 
     let before = h.snapshot();
     let e = h.edit(&id, &[("title", s("x")), ("priority", s("high"))]);
@@ -394,7 +404,11 @@ fn extension_fields_of_an_agents_gesture_are_free_the_rest_is_not() {
     let v = h.edit(&id, &[("minutes", Value::Int(45))]).unwrap();
     assert_eq!(get(&v, "duration"), Some(&Value::Int(45)));
     assert_eq!(text(&v, "duration_origin"), "you");
-    assert_eq!(h.ext_fields(&id).len(), 4, "a record is never partial");
+    assert_eq!(
+        h.ext_fields(&id).len(),
+        5,
+        "never partial: four fields and the rank"
+    );
 }
 
 #[test]
@@ -442,7 +456,7 @@ fn done_moves_the_item_to_the_done_list() {
     assert_eq!(text(&v, "status"), "done");
     assert_eq!(h.list(None), vec![]);
     assert_eq!(text(&h.list(Some("done"))[0], "id"), id);
-    assert_eq!(h.ext_fields(&id).len(), 4, "extension kept");
+    assert_eq!(h.ext_fields(&id).len(), 5, "extension and rank kept");
 }
 
 #[test]
@@ -570,6 +584,7 @@ fn reads_write_nothing() {
     let h = h();
     let id = h.gesture("t");
     h.agents(ItemType::Gesture);
+    h.list(None); // first sight ranks the agent item; from then on a read writes nothing
     let before = h.snapshot();
     h.list(None);
     h.list(Some("done"));
@@ -672,7 +687,11 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
             "plan.delete",
             "plan.reopen",
             "plan.list",
-            "plan.show"
+            "plan.show",
+            "plan.move",
+            "plan.apply",
+            "plan.weights.show",
+            "plan.weights.set"
         ]
     );
     assert!(a.iter().all(|d| d.requires_network.is_empty()));
@@ -688,6 +707,295 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
         .filter(|d| !d.mutating)
         .map(|d| d.name.as_str())
         .collect();
-    assert_eq!(reads, ["plan.list", "plan.show"]);
+    assert_eq!(reads, ["plan.list", "plan.show", "plan.weights.show"]);
     Catalog::build(&[], &[("plan", a)]).expect("valid catalogue");
+}
+
+// ST-06: the stack, the score, the weights (matrices US-1 to US-3)
+
+fn titles(h: &H) -> Vec<String> {
+    h.list(None).iter().map(|v| text(v, "title")).collect()
+}
+
+fn add_as(h: &H, title: &str, kv: &[(&str, Value)]) -> String {
+    let mut all = vec![("title", s(title)), ("type", s("gesture"))];
+    all.extend(kv.iter().cloned());
+    text(&h.add(&all), "id")
+}
+
+fn pos(v: &Value) -> i64 {
+    match get(v, "position") {
+        Some(Value::Int(p)) => *p,
+        other => panic!("position: {other:?}"),
+    }
+}
+
+fn int(v: &Value, k: &str) -> i64 {
+    match get(v, k) {
+        Some(Value::Int(p)) => *p,
+        other => panic!("{k}: {other:?}"),
+    }
+}
+
+fn blocks(h: &H, from: &str, to: &str) {
+    h.clock.advance(1);
+    let op = ItemOp::AddEdge {
+        name: "blocks".into(),
+        from: from.into(),
+        to: to.into(),
+    };
+    ready(h.view("plan").apply_items(&[], &[op])).expect("edge");
+}
+
+#[test]
+fn list_is_in_stack_order_with_position_and_the_unplanned_mark() {
+    let h = h();
+    for t in ["a", "b", "c"] {
+        add_as(&h, t, &[]);
+    }
+    let l = h.list(None);
+    assert_eq!(titles(&h), ["a", "b", "c"]);
+    assert_eq!(l.iter().map(pos).collect::<Vec<_>>(), [1, 2, 3]);
+    assert!(l.iter().all(|v| text(v, "planned") == "not planned"));
+    assert_eq!(pos(&h.add(&[("title", s("d")), ("type", s("gesture"))])), 4);
+}
+
+#[test]
+fn insertion_follows_score_never_above_the_current_unless_urgent() {
+    let h = h();
+    add_as(&h, "a", &[]);
+    add_as(&h, "b", &[]);
+    add_as(&h, "high", &[("priority", s("high"))]);
+    assert_eq!(
+        titles(&h),
+        ["a", "high", "b"],
+        "best score, but not above the current"
+    );
+    add_as(&h, "low", &[("priority", s("low"))]);
+    assert_eq!(titles(&h), ["a", "high", "b", "low"]);
+    add_as(&h, "urgent", &[("urgent", s("yes"))]);
+    assert_eq!(titles(&h)[0], "urgent");
+    assert_eq!(titles(&h).len(), 5);
+}
+
+#[test]
+fn agent_items_are_ranked_in_creation_order_at_first_sight() {
+    let h = h();
+    add_as(&h, "mine", &[]);
+    let ids: Vec<String> = (0..3).map(|_| h.agents(ItemType::Gesture)).collect();
+    let l = h.list(None);
+    let order: Vec<String> = l.iter().map(|v| text(v, "id")).collect();
+    assert_eq!(order[1..], ids[..]);
+    let before = h.snapshot();
+    h.list(None);
+    assert_eq!(h.snapshot(), before, "second pass writes nothing");
+}
+
+#[test]
+fn move_puts_the_item_at_the_place_and_refuses_out_of_range_without_writing() {
+    let h = h();
+    let ids: Vec<String> = ["a", "b", "c", "d"]
+        .iter()
+        .map(|t| add_as(&h, t, &[]))
+        .collect();
+    let mv = |id: &str, to: i64| h.call("plan.move", inp(&[("id", s(id)), ("to", Value::Int(to))]));
+    assert_eq!(pos(&mv(&ids[3], 1).unwrap()), 1);
+    assert_eq!(titles(&h), ["d", "a", "b", "c"]);
+    assert_eq!(pos(&mv(&ids[0], 2).unwrap()), 2, "same place: success");
+    let before = h.snapshot();
+    for bad in [0, 5, -1] {
+        let e = mv(&ids[0], bad).expect_err("out of range");
+        assert_eq!(e.id(), "position_out_of_range");
+        assert!(e.message().contains("1 to 4"), "{}", e.message());
+    }
+    h.id_only("plan.done", &ids[1]).unwrap();
+    let before_done = h.snapshot();
+    assert_eq!(err(mv(&ids[1], 1)), "item_not_in_stack");
+    assert_eq!(h.snapshot(), before_done);
+    assert_eq!(before.0.len(), 4);
+}
+
+#[test]
+fn show_has_the_breakdown_whose_contributions_add_up() {
+    let h = h();
+    let a = add_as(&h, "a", &[]);
+    let b = add_as(&h, "b", &[]);
+    let c = add_as(&h, "c", &[]);
+    blocks(&h, &a, &b);
+    blocks(&h, &a, &c);
+    let v = h.id_only("plan.show", &a).unwrap();
+    let Some(Value::Object(bd)) = get(&v, "breakdown") else {
+        panic!("breakdown")
+    };
+    let f = |n: &str| match &bd[n] {
+        Value::Object(o) => (
+            o["value"].clone(),
+            o["weight"].clone(),
+            o["contribution"].clone(),
+        ),
+        _ => panic!(),
+    };
+    assert_eq!(f("unblocks"), (s("1"), Value::Int(20), Value::Int(20)));
+    assert_eq!(f("priority"), (s("0.5"), Value::Int(30), Value::Int(15)));
+    assert_eq!(f("short"), (s("0.934"), Value::Int(10), Value::Int(9)));
+    assert_eq!(
+        f("fits"),
+        (s("capacity unknown"), Value::Int(10), Value::Int(0))
+    );
+    assert_eq!(f("urgency").2, Value::Int(0));
+    assert_eq!((int(&v, "score"), int(&v, "score_max")), (44, 100));
+    let w = h.id_only("plan.show", &b).unwrap();
+    assert_eq!(
+        int(&w, "score"),
+        24,
+        "blocked item unblocks nothing: 15 + 9"
+    );
+}
+
+#[test]
+fn preview_writes_nothing_and_apply_gives_exactly_the_preview() {
+    let h = h();
+    let a = add_as(&h, "a", &[("priority", s("low"))]);
+    let b = add_as(&h, "b", &[]);
+    add_as(&h, "c", &[("priority", s("high"))]);
+    blocks(&h, &b, &a);
+    let before = h.snapshot();
+    let list = |kv: &[(&str, Value)]| items_of(&h.call("plan.list", inp(kv)).unwrap());
+    let preview = list(&[("order", s("proposed")), ("scores", s("yes"))]);
+    assert_eq!(h.snapshot(), before);
+    let order: Vec<String> = preview.iter().map(|v| text(v, "title")).collect();
+    assert_eq!(order, ["b", "c", "a"]);
+    assert_eq!(text(&preview[0], "moves"), "from 3 to 1");
+    assert_eq!(get(&preview[1], "moves"), None, "c stays at 2");
+    assert_eq!(text(&preview[2], "moves"), "from 1 to 3");
+    assert_eq!(int(&preview[0], "score"), 44);
+    let moved = h.call("plan.apply", inp(&[])).unwrap();
+    assert_eq!(int(&moved, "moved"), 2);
+    assert_eq!(titles(&h), order);
+    let again = list(&[("order", s("proposed"))]);
+    assert!(again.iter().all(|v| get(v, "moves").is_none()));
+    assert_eq!(int(&h.call("plan.apply", inp(&[])).unwrap(), "moved"), 0);
+    assert_eq!(
+        text(&h.call("plan.apply", inp(&[])).unwrap(), "note"),
+        "already in proposed order"
+    );
+}
+
+#[test]
+fn a_manual_move_survives_changes_of_score_inputs_and_weights() {
+    let h = h();
+    let ids: Vec<String> = ["a", "b", "c"].iter().map(|t| add_as(&h, t, &[])).collect();
+    h.call(
+        "plan.move",
+        inp(&[("id", s(&ids[2])), ("to", Value::Int(1))]),
+    )
+    .unwrap();
+    let before = h.snapshot().0;
+    h.edit(&ids[0], &[("priority", s("low")), ("urgent", s("yes"))])
+        .unwrap();
+    h.call("plan.weights.set", inp(&[("urgency", Value::Int(100))]))
+        .unwrap();
+    h.id_only("plan.done", &ids[1]).unwrap();
+    let after = h.snapshot().0;
+    let ranks = |r: &Records| {
+        r.iter()
+            .map(|(i, st)| (i.clone(), st.text("rank")))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ranks(&after), ranks(&before));
+    assert_eq!(titles(&h), ["c", "a"]);
+}
+
+#[test]
+fn weights_show_set_and_refusals() {
+    let h = h();
+    let show = || h.call("plan.weights.show", inp(&[])).unwrap();
+    let w = |v: &Value| ["fits", "priority", "short", "unblocks", "urgency"].map(|k| int(v, k));
+    assert_eq!(w(&show()), [10, 30, 10, 20, 30]);
+    let r = h
+        .call("plan.weights.set", inp(&[("urgency", Value::Int(50))]))
+        .unwrap();
+    assert_eq!(w(&r), [10, 30, 10, 20, 50]);
+    assert_eq!(w(&show()), [10, 30, 10, 20, 50]);
+    let before = h.snapshot();
+    assert_eq!(
+        err(h.call("plan.weights.set", inp(&[]))),
+        "nothing_to_change"
+    );
+    assert_eq!(h.snapshot(), before);
+}
+
+#[test]
+fn a_corrupt_weight_falls_back_to_the_default_and_revalidate_names_it() {
+    let h = h();
+    ready(h.view("plan").apply(&[(
+        "settings".into(),
+        "weights".into(),
+        Change::field("w_urgency", b"-3"),
+    )]))
+    .unwrap();
+    let v = h.call("plan.weights.show", inp(&[])).unwrap();
+    assert_eq!(int(&v, "urgency"), 30);
+    let ps = ready(Module::<SimStore>::revalidate(
+        &Plan,
+        &[("settings".to_string(), "weights".to_string())],
+        &h.view("plan"),
+    ))
+    .unwrap();
+    assert_eq!(
+        ps.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+        ["bad_weight"]
+    );
+}
+
+#[test]
+fn a_corrupt_rank_is_reranked_and_revalidate_names_it() {
+    let h = h();
+    let a = add_as(&h, "a", &[]);
+    add_as(&h, "b", &[]);
+    write_ext(&h, &a, "rank", "\"\"");
+    let run = || {
+        ready(Module::<SimStore>::revalidate(
+            &Plan,
+            &[("item".to_string(), a.clone())],
+            &h.view("plan"),
+        ))
+        .unwrap()
+        .into_iter()
+        .map(|p| p.id)
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(run(), ["bad_rank"]);
+    assert_eq!(titles(&h).len(), 2, "listed, re-ranked at this call");
+    assert_eq!(run(), Vec::<String>::new());
+}
+
+#[test]
+fn reopen_reinserts_by_the_rule_instead_of_keeping_the_old_rank() {
+    let h = h();
+    let a = add_as(&h, "a", &[]);
+    add_as(&h, "b", &[]);
+    h.id_only("plan.done", &a).unwrap();
+    let v = h.id_only("plan.reopen", &a).unwrap();
+    assert_eq!(pos(&v), 2, "below the current gesture, not back on top");
+    assert_eq!(titles(&h), ["b", "a"]);
+}
+
+#[test]
+fn done_list_has_ranked_items_first() {
+    let h = h();
+    let ids: Vec<String> = ["a", "b"].iter().map(|t| add_as(&h, t, &[])).collect();
+    let agent = h.agents(ItemType::Gesture);
+    h.clock.advance(1);
+    let by_agents = ModuleStore::new(&h.store, "agents", Author::Assistant, &h.clock);
+    let op = ItemOp::SetStatus {
+        id: agent.clone(),
+        to: StoredStatus::Done,
+    };
+    ready(by_agents.apply_items(&[], &[op])).expect("agents closes its item");
+    for id in [&ids[1], &ids[0]] {
+        h.id_only("plan.done", id).unwrap();
+    }
+    let done: Vec<String> = h.list(Some("done")).iter().map(|v| text(v, "id")).collect();
+    assert_eq!(done, [ids[0].clone(), ids[1].clone(), agent]);
 }
