@@ -1,0 +1,76 @@
+@startuml archi-composants
+title Architecture — composants et crates (V1 du module agents, 2026-12-05)
+skinparam componentStyle rectangle
+left to right direction
+
+package "Interfaces (crate arbitre, binaire)" {
+  [CLI dérivée du catalogue] as CLI
+  [arbitre mcp\n(rmcp, stdio)] as MCP
+  [arbitre serve\nHTTP bouclage, surface GUI,\nfenêtre de présence, WebAuthn,\nboucles de lecture] as SERVE
+  [arbitre agents exec\n(enveloppe d'exécution)] as EXEC
+}
+
+[arbitre-web\nPWA Leptos (wasm32)\nclient léger en V1] as WEB
+
+package "Socle" {
+  [arbitre-core (no_std)\nélément, arêtes, graphe, inconnu,\nrapprochement de source, catalogue,\nModule/ModuleStore, signaux,\nfenêtre de présence (pure),\nports Store, Clock, Ai, Repo, Forge, TextIndex] as CORE
+  [arbitre-memory (no_std)\nTBox (départ, versions), attestations,\nnon typée, contradictions, promotion,\nfraîcheur par empreintes] as MEM
+  [arbitre-sqlite\nadaptateur Store (WAL)\n+ index FTS5 trigramme des intitulés] as SQL
+  [arbitre-sources (natif)\nRepo : git CLI\nForge : GitHub par gh] as SRC
+}
+
+package "Modules (dépendent du socle seul)" {
+  [arbitre-plan\npile, rang, score RG-9.6,\ninsertion RG-9.7, geste courant,\nquestion épinglée] as PLAN
+  [arbitre-diff\ndecision diff] as DIFF
+  [arbitre-agents (natif)\ngestes, empreinte, cycle du geste,\nchantiers et phases, sessions, rôles,\nressources, exécuteur (bail), lanceurs] as AG
+}
+
+package "Adaptateurs du module agents" {
+  [Lanceur Claude Code\n(claude CLI)] as CC
+  [Inventaire Docker Compose\n(docker compose CLI)] as DC
+}
+
+database "SQLite\n(fichier local, WAL)" as DB
+node "Outils externes" {
+  [git] as GIT
+  [gh → GitHub] as GH
+  [Claude Code] as CCT
+  [docker compose] as DCT
+  [Authentificateur\n(Touch ID, passkey)] as AUTH
+}
+
+MEM --> CORE
+SQL --> CORE
+SRC --> CORE
+PLAN --> CORE
+DIFF --> CORE
+AG --> CORE
+CC --> AG
+DC --> AG
+WEB --> CORE
+
+CLI --> CORE
+CLI --> MEM
+CLI --> PLAN
+CLI --> AG
+CLI --> DIFF
+MCP --> CLI : même catalogue
+SERVE --> CLI : même catalogue\n+ actions du pilote
+EXEC --> AG
+CLI ..> SQL : câblage
+CLI ..> SRC : câblage (ports injectés)
+SQL --> DB
+SRC --> GIT
+SRC --> GH
+CC --> CCT
+DC --> DCT
+WEB --> SERVE : JSON sur bouclage
+WEB --> AUTH : WebAuthn
+
+note bottom of PLAN
+  Interdit (cargo metadata en CI) :
+  plan ↔ agents ↔ diff ; un module ↛ arbitre-sources,
+  arbitre-sqlite, arbitre-memory.
+  wasm32 : core, memory, plan, web.
+end note
+@enduml

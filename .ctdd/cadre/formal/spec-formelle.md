@@ -7,6 +7,7 @@ header-includes:
   - \newunicodechar{→}{\ensuremath{\rightarrow}}
   - \newunicodechar{↔}{\ensuremath{\leftrightarrow}}
   - \newunicodechar{⇒}{\ensuremath{\Rightarrow}}
+  - \newunicodechar{⊆}{\ensuremath{\subseteq}}
 ---
 
 **Statut : itération 3, arbitrages de Quentin intégrés** (spec formelle, revue avocat du diable `05b_da_specs_v4.md` itérations 1 à 3, modèle de menace, Q6). Les règles citées (`RG-x.y`, `INV-n`, `PROP-n`, `AMB`, `CONFLIT`) sont dans `.ctdd/cadre/02_specs.md`. Les diagrammes sources sont dans ce dossier (`*.puml`) ; `build.sh` les rend en PNG et produit ce PDF.
@@ -116,6 +117,26 @@ Une seule question par contradiction ou par nom candidat, toutes portées confon
 - (c) Une par projet.
 - *Recommandation : (b).* (a) fait passer des noms de classes de l'employeur dans le personnel, ce que B11 veut empêcher ; (c) refait les mêmes promotions dans chaque projet. Coût : la TBox porte la clé d'environnement, déjà présente sur chaque connaissance.
 - **Arbitré : (a)**, TBox commune ; ABox cloisonnée ; une promotion ne porte que la définition du type (RG-35.8, RG-35.10).
+
+# Architecture
+
+Source : `.ctdd/cadre/03_archi.md`, section « Extension du 2026-12-05 », qui détaille les crates, les données, les ports, les amendements du socle et les conflits tranchés.
+
+![Composants et crates](archi-composants.png)
+
+- **Socle** : `arbitre-core` reçoit l'élément, les arêtes, le graphe, `inconnu`, le rapprochement de source, la fenêtre de présence (pure) et les ports `Repo`, `Forge`, `TextIndex` (CONFLIT-18). `arbitre-memory` (no_std, nouveau) porte la TBox, les contradictions, la promotion et la fraîcheur. `arbitre-sqlite` ajoute un index FTS5 trigramme des intitulés, tenu dans la transaction d'écriture. `arbitre-sources` (nouveau) adapte git (CLI) et GitHub (`gh`).
+- **Modules**, qui ne dépendent que du socle : `arbitre-plan` (extension de l'élément, score, insertion, geste courant), `arbitre-agents` (gestes, empreinte, chantiers, sessions, rôles, ressources, exécuteur, lanceur Claude Code), `arbitre-diff`.
+- **Interfaces** (binaire `arbitre`) : CLI et `arbitre mcp`, dérivées du catalogue sans les actions `pilot_only` ; `arbitre serve`, surface GUI sur l'adresse de bouclage, seule à produire une action du pilote ; `arbitre agents exec`, enveloppe d'une exécution. `arbitre-web` (Leptos) est un client léger de `serve` en V1.
+
+![Déploiement sur une seule machine](archi-deploiement.png)
+
+Aucun RPC entre processus d'arbitre : ils partagent le fichier SQLite (WAL). Le **bail** d'une exécution est un verrou `flock` sur le fichier de sortie de la commande, hérité par tout son groupe de processus : il tient tant qu'un processus du groupe vit et se relit au redémarrage par `try_lock` (RG-25.4, RG-27.1). Seul flux réseau interne : navigateur ↔ `serve`, sur 127.0.0.1 (RG-25.15).
+
+![Séquence 1 : dépôt, pile, fenêtre, go, bail, exécution](archi-seq-geste.png)
+
+![Séquence 2 : constat, contradiction, question](archi-seq-memoire.png)
+
+**Amendements du socle** (mini-cycle `ST-Ax`) : A-1 drapeau `pilot_only` du catalogue ; A-2 parité `GUI \ pilot_only ⊆ CLI ⊆ MCP` dans le test de conformité (CONFLIT-27) ; A-3 élément, arêtes et `ModuleStore` étendu, en une transaction ; A-4 identité de l'appelant dans `Context` ; A-5 actions et données de la mémoire au socle, mots réservés ; A-6 ports `Repo`, `Forge`, `TextIndex` ; A-7 dépendances (`tiny_http`, `p256`, `sha2`, `leptos`) ; A-8 CI des frontières. `Store` est inchangé.
 
 # Arbitrages de Quentin
 

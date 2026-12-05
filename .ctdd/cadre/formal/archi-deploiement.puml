@@ -1,0 +1,49 @@
+@startuml archi-deploiement
+title Déploiement V1 — une seule machine (l'ordinateur du pilote = machine exécutante)
+
+node "Ordinateur du pilote (macOS)" {
+  node "Navigateur" {
+    artifact "PWA arbitre-web\n(origine http://localhost:<port>)" as PWA
+  }
+  node "arbitre serve\n(agent launchd, permanent)" as SERVE {
+    component "API GUI + fichiers PWA\n(127.0.0.1 seul, Host/Origin)" as API
+    component "Fenêtre de présence\n(en mémoire)" as WIN
+    component "Boucles : sources (A_source, budget),\nsessions (A_session), reprise des baux,\nverrouillage d'écran" as LOOP
+  }
+  node "Session d'agent ×N\n(Claude Code, copie de travail propre)" as SESS {
+    component "arbitre mcp (stdio)\nARBITRE_SESSION = identité" as MCP
+  }
+  node "arbitre (CLI)\nprocessus court" as CLI
+  node "arbitre agents exec ×k\n(groupe de processus propre,\nentrée fermée, ≤ D_exec)" as EXEC {
+    component "commande autorisée\n(dans la copie de la session)" as CMD
+  }
+  database "Données arbitre\n(SQLite WAL ; sorties d'exécution\nverrouillées = baux)" as DATA
+  folder "Copies de travail\n<données>/worktrees/<chantier>/<session>" as WT
+  node "docker compose\n(projets nommés d'après la copie)" as DC
+}
+
+cloud "GitHub (forge, CI)" as GH
+cloud "Cibles des commandes autorisées" as TGT
+
+PWA <--> API : HTTP bouclage\n(lecture, actions du pilote)
+SESS --> MCP : stdio
+MCP --> DATA : SQLite
+CLI --> DATA : SQLite
+SERVE --> DATA : SQLite
+EXEC --> DATA : SQLite + verrou de fichier (bail)
+CMD --> WT : cwd
+CMD ..> TGT : réseau de la commande
+CMD ..> DC
+LOOP ..> GH : gh (HTTPS sortant)
+LOOP ..> SESS : claude (état des sessions)
+CLI ..> EXEC : lance, détaché
+MCP ..> EXEC : lance, détaché
+SERVE ..> EXEC : interrompre (kill -pgid)
+
+note right of DATA
+  Aucun RPC entre processus d'arbitre :
+  ils se parlent par le fichier SQLite (WAL,
+  transactions courtes). Seul trafic réseau
+  interne : navigateur ↔ serve, sur 127.0.0.1.
+end note
+@enduml
