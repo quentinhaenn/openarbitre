@@ -6,7 +6,7 @@ mod support;
 use std::collections::BTreeMap;
 
 use arbitre_core::Value;
-use arbitre_core::{ActionError, Category, document, encode, render};
+use arbitre_core::{ActionError, Category, decode, document, encode, render};
 use proptest::prelude::*;
 use proptest::test_runner::{Config as ProptestConfig, RngSeed};
 use support::{obj, s};
@@ -131,6 +131,11 @@ proptest! {
         let parsed: serde_json::Value = serde_json::from_str(&bytes).expect("valid JSON");
         prop_assert_eq!(&parsed, &to_json(&v));
         prop_assert_eq!(from_json(&parsed), v);
+    }
+
+    #[test]
+    fn decode_inverts_encode(v in any_value()) {
+        prop_assert_eq!(decode(&encode(&v)), Some(v));
     }
 
     #[test]
@@ -287,4 +292,53 @@ fn failure_document_carries_data_when_given() {
         encode(&document(&Err(e))),
         r#"{"data":{"item":"x"},"error":{"category":"refusal","code":1,"id":"invalid_transition","message":"say \"no\""},"format":1,"ok":false}"#
     );
+}
+
+#[test]
+fn decode_literals() {
+    // ST-A1 RG-STA1-1.6: the stored field values.
+    assert_eq!(decode("\"a\""), Some(s("a")));
+    assert_eq!(decode("-12"), Some(Value::Int(-12)));
+    assert_eq!(decode("true"), Some(Value::Bool(true)));
+    assert_eq!(decode("false"), Some(Value::Bool(false)));
+    assert_eq!(decode("[]"), Some(Value::List(vec![])));
+    assert_eq!(decode("{}"), Some(obj(&[])));
+    assert_eq!(
+        decode(" [ \"a\" , 1 ] "),
+        Some(Value::List(vec![s("a"), Value::Int(1)]))
+    );
+    assert_eq!(
+        decode("{\"k\":[true]}"),
+        Some(obj(&[("k", Value::List(vec![Value::Bool(true)]))]))
+    );
+    assert_eq!(decode("\"\\u00e9\\n\\\"\""), Some(s("é\n\"")));
+}
+
+#[test]
+fn decode_refuses_everything_else() {
+    for bad in [
+        "",
+        "null",
+        "1.5",
+        "1e3",
+        "+1",
+        "01",
+        "-",
+        "tru",
+        "\"a",
+        "\"a\" x",
+        "[1,]",
+        "[1 2]",
+        "{\"k\"}",
+        "{\"k\":1,}",
+        "{1:2}",
+        "\"\\x\"",
+        "\"\\ud800\"",
+        "\"\\u12\"",
+        "[",
+        "{",
+        "99999999999999999999",
+    ] {
+        assert_eq!(decode(bad), None, "{bad:?}");
+    }
 }

@@ -27,6 +27,11 @@ pub fn encode(v: &Value) -> String {
     out
 }
 
+/// Parses canonical JSON (no null, no float) back into a `Value`; `None` if it is anything else.
+pub fn decode(_s: &str) -> Option<Value> {
+    todo!("T-2: decode, RG-STA1-1.6")
+}
+
 fn enc(v: &Value, out: &mut String) {
     match v {
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),

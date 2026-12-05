@@ -2,7 +2,7 @@
   "feature": "ST-A1 — Foundation amendments: items, edges, pilot-only actions, caller, shared ports, dependencies, boundary CI",
   "started_at": "2026-12-05T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md § ST-A1",
-  "current_phase": "4_plan_done_awaiting_phase_6",
+  "current_phase": "6_skeleton_done_pr1",
   "phases": {
     "1_story": {
       "status": "done",
@@ -87,7 +87,10 @@
       ]
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "done",
+      "scope": "PR 1 (T-1 to T-6)",
+      "completed_at": "2026-12-05T00:00:00+00:00",
+      "note": "types and signatures with todo!(), red tests per matrix"
     },
     "7_implementation": {
       "status": "pending"

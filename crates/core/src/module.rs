@@ -13,6 +13,7 @@ use crate::catalog::ActionDescriptor;
 use crate::clock::Clock;
 use crate::error::ActionError;
 use crate::hlc::DeviceId;
+use crate::item::{BadRecord, Edge, Item, ItemApplyError, ItemOp};
 use crate::merge::RecordState;
 use crate::store::{ApplyError, LocalChange, Store, StoreError};
 use crate::value::{Output, Value};
@@ -60,6 +61,8 @@ pub struct Context<'a, S> {
     pub store: ModuleStore<'a, S>,
     /// `None` on every surface until ST-30.
     pub ai: Option<&'a dyn Ai>,
+    /// Non-empty `ARBITRE_SESSION`, opaque; `None` otherwise (RG-STA1-8.1).
+    pub caller: Option<String>,
 }
 
 /// The store as module `module` sees it: no method names a module (RG-ST04-3.3, frozen).
@@ -135,6 +138,30 @@ impl<'a, S: Store> ModuleStore<'a, S> {
             })
             .collect();
         self.store.apply_local(self.clock.now(), &local).await
+    }
+
+    /// The item `id`, if it decodes (RG-STA1-7.2).
+    pub async fn item(&self, _id: &str) -> Result<Option<Item>, StoreError> {
+        todo!("T-4: ModuleStore::item, RG-STA1-7.2")
+    }
+
+    /// Every item and the records that do not decode, creation order (RG-STA1-7.2).
+    pub async fn items(&self) -> Result<(Vec<Item>, Vec<BadRecord>), StoreError> {
+        todo!("T-4: ModuleStore::items, RG-STA1-7.2")
+    }
+
+    pub async fn edges(&self) -> Result<(Vec<Edge>, Vec<BadRecord>), StoreError> {
+        todo!("T-4: ModuleStore::edges, RG-STA1-7.2")
+    }
+
+    /// `own` changes of this namespace and item `ops` in one atomic apply, the actor being
+    /// this module (RG-STA1-1.2, 7.1).
+    pub async fn apply_items(
+        &self,
+        _own: &[(String, String, Change)],
+        _ops: &[ItemOp],
+    ) -> Result<Vec<Write>, ItemApplyError> {
+        todo!("T-4: ModuleStore::apply_items, RG-STA1-7.1")
     }
 }
 

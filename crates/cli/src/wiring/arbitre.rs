@@ -23,6 +23,8 @@ pub struct Env<'a> {
     pub clock: &'a dyn Clock,
     pub author: Author,
     pub modules: &'a Modules,
+    /// `Context.caller` of the surface (RG-STA1-8.1).
+    pub caller: Option<String>,
 }
 
 pub fn prop(name: &str, description: &str, required: bool, schema: Schema) -> Property {
@@ -359,6 +361,7 @@ mod tests {
             clock: &crate::clock::SystemClock,
             author: Author::CliUser,
             modules: &modules,
+            caller: None,
         };
         let id = || Value::Str("empty".into());
         let input = object([("module", id())]);
