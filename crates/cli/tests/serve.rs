@@ -575,3 +575,132 @@ fn manifest_and_icons() {
         assert_eq!((r.status, r.header("Content-Type")), (200, Some(t)));
     }
 }
+
+// US-2 change signal (T-5) -----------------------------------------------------------------
+
+/// `GET /api/changes?since=n` on its own thread; the answer arrives on the channel.
+fn long_poll(port: u16, since: i64) -> std::sync::mpsc::Receiver<Resp> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(page(
+            port,
+            "GET",
+            &format!("/api/changes?since={since}"),
+            "",
+        ));
+    });
+    rx
+}
+
+fn put(e: &Env, key: &str) {
+    cli(e, &["test", "write", "--key", key]);
+}
+
+fn generation(r: &Resp) -> i64 {
+    r.json()["data"]["generation"].as_i64().expect("generation")
+}
+
+#[test]
+fn a_cli_write_answers_a_parked_request_within_500_ms() {
+    // matrix US-2 row 9, PROP-ST35-3; the second write proves the watch survives `-wal` churn
+    let e = env("serve-signal-write");
+    let s = Server::start(&e, &[]);
+    for (since, key) in (0_i64..).zip(["a", "b"]) {
+        let rx = long_poll(s.port, since);
+        std::thread::sleep(Duration::from_millis(300));
+        put(&e, key);
+        let t = Instant::now();
+        let r = rx.recv_timeout(Duration::from_millis(500)).expect("signal");
+        assert!(t.elapsed() < Duration::from_millis(500));
+        assert_eq!(generation(&r), since + 1);
+    }
+}
+
+#[test]
+fn reads_never_signal() {
+    // the feedback loop of archi 3.4: serve's own opens must not wake it
+    let e = env("serve-nofeedback");
+    let s = Server::start(&e, &[]);
+    let rx = long_poll(s.port, 0);
+    std::thread::sleep(Duration::from_millis(300));
+    for _ in 0..20 {
+        assert_eq!(read(s.port, "arbitre.item.list", "{}").status, 200);
+    }
+    assert!(
+        rx.recv_timeout(Duration::from_millis(1500)).is_err(),
+        "answered by a read"
+    );
+    put(&e, "a");
+    assert_eq!(
+        generation(&rx.recv_timeout(Duration::from_secs(2)).unwrap()),
+        1
+    );
+}
+
+#[test]
+fn a_change_with_no_page_open_is_seen_by_the_next_call() {
+    let e = env("serve-nopage");
+    let s = Server::start(&e, &[]);
+    put(&e, "a");
+    std::thread::sleep(Duration::from_millis(400));
+    let r = page(s.port, "GET", "/api/changes?since=0", "");
+    assert_eq!(generation(&r), 1);
+}
+
+#[test]
+fn the_ninth_parked_request_answers_the_oldest_with_204() {
+    // matrix US-4 row 8
+    let e = env("serve-park");
+    let s = Server::start(&e, &[]);
+    let first = long_poll(s.port, 0);
+    std::thread::sleep(Duration::from_millis(100));
+    let rest: Vec<_> = (0..8)
+        .map(|_| {
+            std::thread::sleep(Duration::from_millis(50));
+            long_poll(s.port, 0)
+        })
+        .collect();
+    assert_eq!(
+        first.recv_timeout(Duration::from_secs(2)).unwrap().status,
+        204
+    );
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(
+        rest.iter().all(|r| r.try_recv().is_err()),
+        "eight stay parked"
+    );
+    put(&e, "a");
+    for r in &rest {
+        assert_eq!(r.recv_timeout(Duration::from_secs(2)).unwrap().status, 200);
+    }
+}
+
+#[test]
+fn memory_after_start_on_a_seeded_store_stays_under_the_bound() {
+    // P-19: 1,000 writes read once at start; peak margin of S6 respected (50 MiB)
+    use arbitre_core::{Author, Change, LocalChange, RecordId, ready};
+    use arbitre_sqlite::{Options, SqliteStore};
+    let e = env("serve-rss");
+    let s = SqliteStore::open(&e.store, &Options::default()).unwrap();
+    let changes: Vec<_> = (0..1000)
+        .map(|i| LocalChange {
+            record: RecordId {
+                module: "seed".into(),
+                category: "item".into(),
+                id: format!("i{i:04}"),
+            },
+            change: Change::field("v", b"x"),
+            author: Author::System,
+        })
+        .collect();
+    ready(arbitre_core::Store::apply_local(&s, 1_000, &changes)).expect("seed");
+    drop(s);
+    let srv = Server::start(&e, &[]);
+    std::thread::sleep(Duration::from_millis(500));
+    let ps = std::process::Command::new("ps")
+        .args(["-o", "rss=", "-p", &srv.child.id().to_string()])
+        .output()
+        .unwrap();
+    let kib: u64 = String::from_utf8_lossy(&ps.stdout).trim().parse().unwrap();
+    assert!(kib < 50 * 1024, "{kib} KiB after start");
+}

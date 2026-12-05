@@ -6,9 +6,11 @@ pub mod expose;
 pub mod log;
 pub mod refresh;
 pub mod routes;
+pub mod watch;
 
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
@@ -28,9 +30,11 @@ const WORKERS: usize = 4;
 /// What the workers share.
 struct Shared {
     ctx: Ctx,
-    changes: Mutex<Changes>,
+    changes: Arc<Mutex<Changes>>,
     log: Mutex<RefusalLog>,
     started: Instant,
+    /// False when the watch could not be set up or has stopped: no `live` state for pages.
+    watching: Arc<AtomicBool>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -98,27 +102,40 @@ pub fn run(args: &[std::ffi::OsString]) -> Done {
             store: path,
             web,
         },
-        changes: Mutex::default(),
+        changes: Arc::default(),
         log: Mutex::new(RefusalLog::new(0)),
         started: Instant::now(),
+        watching: Arc::new(AtomicBool::new(false)),
     });
+    match watch::spawn(
+        &shared.ctx.store,
+        Arc::clone(&shared.changes),
+        Arc::clone(&shared.watching),
+    ) {
+        Ok(()) => shared.watching.store(true, Ordering::Relaxed),
+        Err(e) => eprintln!("{e}; pages will not be told of changes"),
+    }
     for _ in 0..WORKERS {
         let (server, shared) = (Arc::clone(&server), Arc::clone(&shared));
-        std::thread::spawn(move || worker(&server, &shared));
+        let _ = std::thread::Builder::new()
+            .name("worker".into())
+            .spawn(move || worker(&server, &shared));
     }
     let stopper = {
         let shared = Arc::clone(&shared);
-        std::thread::spawn(move || {
-            signals::wait(&mask);
-            lock(&shared.changes).answer_all(Answer::Unavailable);
-            std::process::exit(0);
-        })
+        std::thread::Builder::new()
+            .name("signal".into())
+            .spawn(move || {
+                signals::wait(&mask);
+                lock(&shared.changes).answer_all(Answer::Unavailable);
+                std::process::exit(0);
+            })
     };
     let mut out = std::io::stdout().lock();
     let _ = writeln!(out, "listening: http://127.0.0.1:{port}").and_then(|()| out.flush());
     drop(out);
     // The main thread stays free of work (ST-36 may run a run loop on it).
-    let _ = stopper.join();
+    let _ = stopper.expect("signal thread").join();
     Done {
         out: String::new(),
         err: String::new(),
@@ -154,6 +171,9 @@ fn serve_one(shared: &Shared, modules: &Modules, mut rq: Request) {
         Handled::Reply(r) => {
             log_refusal(shared, &req, &r);
             send(rq, r);
+        }
+        Handled::Park { .. } if !shared.watching.load(Ordering::Relaxed) => {
+            send(rq, routes::changes_reply(Answer::Unavailable));
         }
         Handled::Park { since } => {
             let respond = Box::new(move |a| send(rq, routes::changes_reply(a)));
