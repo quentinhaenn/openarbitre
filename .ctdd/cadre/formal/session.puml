@@ -1,0 +1,47 @@
+@startuml session
+title Session d'agent — BROUILLON
+hide empty description
+
+[*] --> Inconnu : session découverte\nsans état exposé [RG-26.1]
+[*] --> Active : rapport de l'outil d'exécution
+
+state "Inconnu" as Inconnu
+state "Active" as Active
+state "Attente de permission" as Perm
+state "Attente du pilote" as Pilote
+state "Attente de limite" as Limite
+state "Inactive" as Inactive
+state "Arrêtée (présente)" as Arretee
+state "Introuvable" as Gone
+state "Reprise" as Reprise
+
+Inconnu --> Active : rapport « active »
+Active --> Inconnu : rapport sans état [RG-26.1 : jamais « active » par défaut]
+Active --> Perm : rapport waitingFor = permission\n/ pilote averti < 60 s [RG-26.2]
+Perm --> Active : permission accordée
+Active --> Pilote : geste déposé, session en attente [RG-21.1]
+Pilote --> Active : réponse transmise [RG-25.6]
+Active --> Limite : limite atteinte ∧ aucun repli disponible\n[RG-31.3]
+Active --> Active : limite atteinte ∧ repli déclaré\n/ modèle := repli, bascule affichée [RG-31.3, RG-31.4]
+Limite --> Active : levée de la limite / reprise automatique [RG-31.3]
+Active --> Inactive : plus de travail en cours
+Inactive --> Active : nouvelle tâche
+Active --> Arretee : arrêt
+Inactive --> Arretee : arrêt
+Arretee --> Gone : retirée de la machine (rendue) [RG-28.2]
+Active --> Gone : disparue sans arrêt connu
+Gone --> Reprise : nouvel identifiant avec lien\n[RG-27.2, AMB-31]
+Reprise --> Active : gestes et chantier rattachés
+Gone --> [*]
+
+note right of Perm
+  Invariant : l'état affiché vient du rapport de
+  l'outil, jamais de l'absence de notification.
+  Gestes d'une session « Introuvable » :
+  conservés en alerte [RG-21.8].
+end note
+note bottom of Arretee
+  Tient-elle une ressource ? → signalée,
+  libération par le pilote seul [RG-29.4]
+end note
+@enduml

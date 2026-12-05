@@ -1,0 +1,57 @@
+@startuml chantier
+title Chantier et son cycle C-TDD — BROUILLON (phases par défaut d'US-32, voir CONFLIT-25)
+hide empty description
+
+[*] --> EnCours : ouvrir chantier
+
+state "En cours" as EnCours {
+  state "Besoin" as P1
+  state "Spécifications" as P2
+  state "Avocat du diable" as P3
+  state "Plan" as P4
+  state "Code" as P5
+  state "Revue" as P6
+
+  [*] --> P1
+  P1 --> P2 : [Besoin validée] [RG-32.2]
+  P2 --> P3 : [Spécifications validée]
+  P3 --> P4 : [Avocat du diable validée]
+  P4 --> P5 : [Plan validée]
+  P5 --> P6 : [Code validée]\n(+ verdict du compilateur C-TDD :\nUS-33, en attente de QD-5)
+  P6 --> P2 : renvoyer aux spécifications\n/ phases suivantes fermées, historique gardé [RG-32.5]
+  P6 --> P4 : renvoyer au plan [RG-32.5]
+}
+
+state "Chaque phase" as Phase {
+  state "Fermée" as F
+  state "En cours" as C
+  state "À valider" as V
+  state "Validée" as OK
+  [*] --> F
+  F --> C : démarrer [phase précédente validée] [RG-32.2]
+  F --> F : démarrer [précédente non validée]\n/ refus + raison [RG-32.2, AMB-35]
+  C --> V : travail rendu\n/ geste « décision » au pilote [RG-32.3]
+  V --> OK : pilote valide (a)
+  V --> C : pilote renvoie (b)
+  OK --> C : rouvrir [RG-32.5]
+  OK --> F : une phase antérieure est rouverte [RG-32.5]
+}
+
+EnCours --> Dormant : inactivité > D_inactif\n/ signalé + question [RG-28.7]
+Dormant --> EnCours : activité reprise
+Dormant --> Abandonne : pilote répond « abandonné »
+EnCours --> Termine : fusion (Revue validée)
+EnCours --> Abandonne : abandon déclaré
+state "Dormant" as Dormant
+state "Terminé" as Termine
+state "Abandonné" as Abandonne
+Termine --> Rendu : rendre ressources [RG-28.2]
+Abandonne --> Rendu : rendre ressources [RG-28.2]
+state "Ressources rendues" as Rendu
+Rendu : récupérables rendues d'office,\nle reste en une question [RG-28.2, RG-28.3]
+Rendu --> [*]
+note right of Phase
+  Mesures (durée, consommation) conservées
+  à chaque validation [RG-32.4]
+end note
+@enduml

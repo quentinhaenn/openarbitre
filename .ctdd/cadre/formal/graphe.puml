@@ -1,0 +1,63 @@
+@startuml graphe
+title Graphe des dépendances entre éléments — BROUILLON (sortes d'arêtes = PROPOSITIONS)
+hide empty members
+skinparam classAttributeIconSize 0
+
+class Element {
+  id
+  intitulé
+  type : geste | décision en attente | engagement daté
+  statut : actif | fait | supprimé
+  origine : (créateur, objet?)
+  destinataire : pilote | agent  <<CONFLIT-22>>
+  --
+  /jouable : dérivé [RG-19.3]
+  /débloque : dérivé [RG-19.4]
+}
+
+class Arete {
+  sorte : SorteArete
+  origine : utilisateur | module | source
+  estampille (HLC)
+  supprimée : bool
+}
+
+enum SorteArete {
+  bloque          <<décidé, US-19>>
+  partie_de       <<proposé>>
+  remplace        <<proposé>>
+  doublon_de      <<proposé>>
+  produit_par     <<proposé>>
+  lie_a           <<proposé>>
+}
+
+class Ressource
+class Chantier
+class Session
+
+Element "1" <-- "*" Arete : de
+Element "1" <-- "*" Arete : vers
+Arete ..> SorteArete
+
+Element "*" ..> "0..1" Chantier : rattaché à
+Element "*" ..> "0..1" Session : attendu par
+Chantier "1" o-- "*" Session
+Chantier "*" o-- "*" Ressource : a créé
+Session "0..1" --> "*" Ressource : tient (écrivain)
+
+note right of SorteArete
+  bloque     : orientée, acyclique visée, transitive pour « débloque » ;
+               rend la cible non jouable tant que la source est active.
+  partie_de  : enfant → parent ; arbre (un parent) ; acyclique ;
+               parent fait ⇐ enfants faits ? (question 2).
+  remplace   : nouveau → ancien ; l'ancien sort de la pile
+               (geste rouvert, autorisation caduque) ; acyclique.
+  doublon_de : symétrique ; deux sources, un objet (RENVOI-10) ;
+               un seul des deux affiché.
+  produit_par: élément → élément ou session qui l'a produit ;
+               traçabilité seule, aucun effet sur le tri.
+  lie_a      : symétrique, informatif, aucun effet.
+  touche_ressource : PAS une arête entre éléments —
+               relation Session/Chantier → Ressource (US-29).
+end note
+@enduml

@@ -1,0 +1,58 @@
+@startuml geste
+title Geste (élément créé par le module agents) — BROUILLON
+hide empty description
+
+[*] --> Reçu : source dépose (CLI/MCP, outil d'exécution)\n[RG-21.1, RG-20.1]
+
+Reçu --> Refusé : forme ou catégorie invalide\n[RG-21.3, RG-22.1-22.5, RG-24.1-24.2,\nCONFLIT-20 commande avec caractère de contrôle]
+Reçu --> Actif : forme et catégorie valides
+Refusé --> [*] : rendu à la session productrice
+
+state Actif {
+  state "Bloqué" as Bloque
+  state "Jouable" as Jouable
+  state "Autorisé" as Autorise
+  state "En exécution" as Exec
+
+  [*] --> Bloque : [bloqueurs_actifs ≠ ∅ ∨ dans une boucle]
+  [*] --> Jouable : [bloqueurs_actifs = ∅ ∧ hors boucle]
+  Bloque --> Jouable : dernier bloqueur fait/supprimé\n[RG-19.3]
+  Jouable --> Bloque : arête « bloque » ajoutée\n[RG-19.3, RG-19.5]
+
+  Jouable --> Autorise : autoriser (pilote)\n[forme = à autoriser ∧ empreinte affichée\n∧ âge lecture ≤ A_max (RG-25.10)\n∧ (production ⇒ confirmation complète ∧ ≥ 30 s) (RG-25.3)]
+  Autorise --> Jouable : commande ou portée modifiée\n/ autorisation caduque [RG-25.2]
+  Autorise --> Exec : une session exécute\n[empreinte inchangée] [RG-25.4]
+  Exec --> Autorise : échec d'exécution\n[AMB-29 : autorisation conservée]
+
+  Bloque : autoriser, fait refusés [RG-25.8]
+}
+
+state "Fraîcheur (région orthogonale)" as Fraicheur {
+  state "À jour" as AJour
+  state "Non à jour" as NonAJour
+  [*] --> AJour
+  AJour --> NonAJour : âge lecture > A_max\nou outil injoignable [RG-23.5, RG-23.6]
+  NonAJour --> AJour : lecture réussie
+}
+
+Actif --> Fait : exécution réussie / autorisation consommée [RG-25.4]
+Actif --> Fait : « fait » du pilote [forme = à la main ∧ jouable] [RG-23.4]
+Actif --> Fait : option choisie, transmise à la session porteuse\n[forme = décision ∧ jouable] [RG-25.6]
+Actif --> Fait : rapprochement : fait selon l'outil [RG-23.1]
+Actif --> Fait : « déjà fait ? » confirmé [RG-23.2]
+Actif --> RenduAgent : renvoyer (pilote) [RG-24.4, CONFLIT-22]
+Actif --> Supprime : objet supprimé à la source [AMB-37]
+
+Fait --> Actif : rouvert selon l'outil / alerte [RG-23.7, CONFLIT-21]
+Fait : hors pile active ≤ 60 s, dans l'historique [RG-21.7]
+state "Rendu à un agent" as RenduAgent
+RenduAgent : destinataire = agent, hors pile du pilote
+state "Supprimé" as Supprime
+
+note right of Actif
+  Statut du socle = « actif » pour tous ces sous-états.
+  Bloqué / Jouable sont DÉRIVÉS du graphe, jamais stockés.
+  Alertes (non des états) : session introuvable [RG-21.8],
+  objet clos référencé [RG-23.3], forme inconnue [RG-21.9].
+end note
+@enduml
