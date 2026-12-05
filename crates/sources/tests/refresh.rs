@@ -59,7 +59,12 @@ fn a_young_reading_is_not_read_again_and_bad_texts_are_skipped() {
     let mut f = Facts::default();
     f.readings.insert(pr(1), read(1_000_000));
     f.readings.insert(pr(2), read(1_000_000 - 120_001));
-    let texts = vec![pr(1), pr(2), "code_review:bad".into(), "other:https://x.y/z".into()];
+    let texts = vec![
+        pr(1),
+        pr(2),
+        "code_review:bad".into(),
+        "other:https://x.y/z".into(),
+    ];
     assert_eq!(keys(&select(&texts, &f, 1_000_000, &s())), vec![pr(2)]);
 }
 
@@ -107,7 +112,9 @@ fn forge(n: usize, fail_at: Option<(usize, PortError)>) -> Counting {
 }
 
 fn objects(n: usize) -> Vec<Cited> {
-    (1..=n).map(|i| Cited::parse(&pr(i)).unwrap().unwrap()).collect()
+    (1..=n)
+        .map(|i| Cited::parse(&pr(i)).unwrap().unwrap())
+        .collect()
 }
 
 #[test]
