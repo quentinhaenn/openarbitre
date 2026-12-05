@@ -322,9 +322,9 @@ fn three_sessions_read_only_their_own_and_a_stranger_looks_like_an_unknown_id() 
             .map(|g| g["id"].as_str().unwrap().to_string())
             .collect::<Vec<_>>()
     };
-    assert_eq!(listed(S1), [a.clone()]);
-    assert_eq!(listed(&[("ARBITRE_SESSION", "s2")]), [b.clone()]);
-    assert_eq!(listed(&[]), [n.clone()]);
+    assert_eq!(listed(S1), [a.as_str()]);
+    assert_eq!(listed(&[("ARBITRE_SESSION", "s2")]), [b.as_str()]);
+    assert_eq!(listed(&[]), [n.as_str()]);
     let copy = c.copy();
     let ask = |id: &str, vars: &[(&str, &str)], tool: &str, copy: &str| {
         let args = [
