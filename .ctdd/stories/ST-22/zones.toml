@@ -1,0 +1,2 @@
+# ST-22 zones (plan P-2): everything else in crates/diff/src defaults to Full.
+Std = ["crates/diff/src/rust/**", "crates/diff/src/repo.rs"]

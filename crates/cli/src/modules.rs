@@ -7,16 +7,18 @@ use arbitre_sqlite::SqliteStore;
 #[path = "wiring/arbitre.rs"]
 pub mod foundation;
 
+#[path = "wiring/diff.rs"]
+mod diff;
+
 #[cfg(feature = "test-actions")]
 #[path = "wiring/fake.rs"]
 mod fake;
 
 pub type Modules = Vec<Box<dyn Module<SqliteStore>>>;
 
-/// Toggleable modules of this build (none shipped before ST-05).
+/// Toggleable modules of this build.
 pub fn all() -> Modules {
-    #[allow(unused_mut)]
-    let mut all: Modules = Vec::new();
+    let mut all: Modules = vec![Box::new(diff::Diff)];
     #[cfg(feature = "test-actions")]
     all.extend(fake::modules());
     all
