@@ -2,9 +2,13 @@
 //! (ST-A1 specs RG-STA1-6.1, 9.5; decisions D-6, Q1 (a), AMB-STA1-1). No surface offers them
 //! yet: the GUI (ST-21) does.
 
-use arbitre_core::{ActionDescriptor, ActionError, Value};
+use arbitre_core::{
+    ActionDescriptor, ActionError, Actor, Change, ItemOp, LocalChange, RecordId, StoredStatus,
+    Value, apply_items, decode, encode, is_segment,
+};
 
-use super::{Env, action, mutating, prop, string};
+use super::{Env, action, ids, mutating, object, prop, string, text};
+use crate::store::{block_on, map_apply, map_item};
 
 /// Names of the actions of this file.
 pub const NAMES: [&str; 4] = [
@@ -74,9 +78,81 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     ]
 }
 
+/// Runs one of `NAMES` (a conforming input); the actor is always the pilot.
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
-    let _ = (name, input, env);
-    todo!("T-9: pilot actions, RG-STA1-6.1, 9.5")
+    let get = |k: &str| text(&input, k).expect("required").to_string();
+    match name {
+        "arbitre.item.done" => set_status(get("id"), StoredStatus::Done, env),
+        "arbitre.item.reopen" => set_status(get("id"), StoredStatus::Active, env),
+        "arbitre.item.choose" => {
+            let (id, option) = (get("id"), get("option"));
+            let op = ItemOp::Choose {
+                id: id.clone(),
+                option: option.clone(),
+            };
+            pilot_apply(env, op)?;
+            Ok(object([
+                ("id", Value::Str(id)),
+                ("chosen", Value::Str(option)),
+            ]))
+        }
+        _ => set_setting(&get("key"), &get("value"), env),
+    }
+}
+
+fn pilot_apply(env: &Env<'_>, op: ItemOp) -> Result<usize, ActionError> {
+    let ops = [op];
+    let run = apply_items(
+        env.store,
+        env.clock,
+        env.author,
+        Actor::Pilot,
+        vec![],
+        &ops,
+        &[],
+    );
+    Ok(block_on(run)?.map_err(map_item)?.len())
+}
+
+fn set_status(id: String, to: StoredStatus, env: &Env<'_>) -> Result<Value, ActionError> {
+    let op = ItemOp::SetStatus { id: id.clone(), to };
+    let written = pilot_apply(env, op)?;
+    Ok(object([
+        ("id", Value::Str(id)),
+        ("status", Value::Str(to.as_str().into())),
+        ("changed", Value::Bool(written > 0)),
+    ]))
+}
+
+/// `<owner>.<name>`, owner a module of the build or `arbitre` (RG-STA1-9.5).
+fn set_setting(key: &str, value: &str, env: &Env<'_>) -> Result<Value, ActionError> {
+    let bad = |why: &str| ActionError::refusal("setting_invalid", format!("{key:?}: {why}"));
+    let (owner, name) = key
+        .split_once('.')
+        .ok_or_else(|| bad("no `<owner>.<name>`"))?;
+    if owner != "arbitre" && !ids(env.modules).contains(&owner) {
+        return Err(bad("unknown owner"));
+    }
+    if !is_segment(name) {
+        return Err(bad("ill-formed name"));
+    }
+    let value = decode(value).ok_or_else(|| bad("the value is not canonical JSON"))?;
+    let change = LocalChange {
+        record: RecordId {
+            module: "arbitre".into(),
+            category: "settings".into(),
+            id: "pilot".into(),
+        },
+        change: Change::field(key, encode(&value).as_bytes()),
+        author: env.author,
+    };
+    block_on(arbitre_core::Store::apply_local(
+        env.store,
+        env.clock.now(),
+        &[change],
+    ))?
+    .map_err(map_apply)?;
+    Ok(object([("key", Value::Str(key.into()))]))
 }
 
 #[cfg(test)]
