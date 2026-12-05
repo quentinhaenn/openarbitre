@@ -629,3 +629,96 @@ Spécificateur, 2026-12-05. Règles dans `02_specs.md`, `formal/*.puml` et `spec
 - **N3-10** → RG-25.3 (écran du go : révision sur la branche protégée ou non, information seulement), matrice US-25 ligne 39.
 - **Sur-spécification RG-9.6** → écartée : les cinq facteurs restent (demande de Quentin).
 - **RG-32.3** → non traité (hors du périmètre de cette passe).
+
+## Revue — mémoire partagée
+
+Avocat du diable, 2026-12-05. Objet : US-35 et AC-26.6 (`01_story.md`) ; SPEC-US-35 (RG-35.1 à RG-35.16), RG-26.7, RG-19.1 et RG-25.12 amendées, INV-167 à 178, PROP-59 à 62, CONFLIT-28 à 31, AMB-39 à 42, MANQUE-11 (`02_specs.md`) ; `formal/connaissance.puml`, `formal/connaissance-cycle.puml` (dont `promotion-cycle`) et la section « Mémoire partagée » de `spec-formelle.md`. Font foi : les arbitrages [ARB-K], les arbitrages de modélisation (Q-K1 à Q-K6 : TBox commune, ABox cloisonnée) et le modèle de menace (agents semi-fiables, erreurs et traçabilité).
+
+### Verdict : PASSE AVEC RÉSERVES
+
+Le noyau tient : connaissance = élément hors pile, tout dérivé (non typée, contredite, à revérifier, confirmée) calculé et jamais stocké, contradictions en fonction pure, trace sans effacement. C'est le bon choix pour une V1 urgente : la plupart des failles ci-dessous se corrigent en une phrase justement parce que rien n'est stocké en double. Aucune ne rend la mémoire fausse au point de bloquer ; sept majeures la rendent bruyante ou trompeuse dans le cas d'usage visé (35 audits parallèles) et sont à corriger avant le plan.
+
+### Majeures
+
+**K-1 — La décision Q-K6 n'est pas reportée, et RG-35.10 la contredit.**
+- *Où :* RG-35.10 (« elle montre … des exemples, le domaine et le codomaine observés, `une_seule_valeur` proposée si aucun sujet n'a jamais eu deux valeurs ») ; [AMB-41] (« une TBox par environnement ») ; `connaissance.puml` (`portée : par environnement ? [Q-K6]`) ; `spec-formelle.md` Q-K6 (recommandation (b) affichée sans l'arbitrage) ; RG-35.10 « État externe : … de la portée ».
+- *Scénario :* le Planner lit `connaissance.puml` et AMB-41, construit une TBox par environnement. Ou, avec une TBox commune, la question de promotion de `client_contrat` cite trois énoncés d'un projet employeur, et cette question (un élément stocké) devient la trace qui a fait entrer le type dans la TBox partagée, ce que Q-K6 interdit (« jamais les faits de l'ABox qui l'ont suscitée »). De plus, rien ne dit si `N_promo` se compte dans une portée ou sur toutes : par portée, le même nom donne une question par projet pour une TBox unique ; sur toutes, les exemples mélangent les environnements.
+- *Correction :* reporter Q-K6 dans AMB-41, RG-35.8 (TBox sans clé d'environnement), `connaissance.puml` et `spec-formelle.md` ; dans RG-35.10, compter sur toutes les portées, une question par nom au plus ; la version `n+1` de la TBox et la question stockée ne gardent que `(nom, sorte, domaine, codomaine, contraintes)`. Les exemples : voir Q-M1.
+
+**K-2 — La fraîcheur s'appuie sur des commits que le squash et le ménage font disparaître.**
+- *Où :* RG-35.13 (`réf(k)` = révision de l'attestation ; « réf introuvable ⇒ à revérifier ») ; RG-35.3 (révision = tête de la copie de travail de la session) ; US-28 (le ménage rend les copies de travail).
+- *Scénario :* les 35 audits attestent à la tête de leur branche. La PR est fusionnée en squash, la branche supprimée, la copie rendue par le ménage ; une fois la copie supprimée ou le commit élagué par le ramasse-miettes, `réf(k)` est introuvable et **toute** la mémoire produite par le chantier passe « à revérifier », même si aucun fichier n'a changé. La fraîcheur devient un bruit constant, la vraie alerte est noyée, et il faut tout reconfirmer après chaque chantier. Effet voisin : une session qui affirme sur un fichier modifié mais pas encore commité atteste à une tête qui ne contient pas ce qu'elle a lu.
+- *Correction :* à l'écriture de l'attestation, OpenArbitre enregistre l'empreinte de contenu (identifiant de blob git, ou hash) de chaque chemin concerné, lue dans la copie de travail, modifications non commitées comprises ; `à_revérifier(k, R) ⇔ ∃ p : empreinte(p, attestation) ≠ empreinte(p, R)`. La révision reste stockée pour information. Cette règle survit au squash (même contenu ⇒ même blob), ne dépend plus de l'historique, et coûte un `git ls-tree R` par lecture au lieu d'un diff par connaissance. Les edges « révision disparue » deviennent « empreinte absente ».
+
+**K-3 — Motif (c) : la TBox de départ produit des faux positifs, et la réponse n'a rien à retirer.**
+- *Où :* RG-35.8 (six classes de départ « deux à deux disjointes », dont `fichier/composant`) ; RG-35.5 (un individu à clé cumule les classes qu'on lui affirme) ; RG-35.11 c (« la paire est celle des deux affirmations de classe ») ; RG-35.12 (« garder x (y retiré) ») ; signature de `affirmer` en RG-35.4 ; matrice ligne 23.
+- *Scénario :* une session étiquette `src/migrations/` comme `piège` (geste naturel). L'individu est `fichier/composant` par construction, `disjointes(fichier/composant, piège)` est violée, et une question part dès la TBox de départ. Sur 35 audits, la pile du pilote se remplit avant toute promotion. Le pilote répond « garder fichier/composant » : une « affirmation de classe » n'est ni un élément ni une arête et n'a pas d'attestation propre, donc il n'y a rien à retirer, sauf l'individu entier. Le retirer coupe toutes les arêtes `concerne` (RG-35.13 ne lit que les individus actifs), et le prochain `concerne` sur ce chemin crée un nouvel individu : l'historique est scindé. Enfin, aucune opération de la surface (RG-35.7) ne permet d'affirmer une classe sur un individu à clé : la signature de `affirmer` ne le prévoit pas, et la ligne 23 n'est pas jouable.
+- *Correction :* une affirmation de classe sur un individu à clé est une arête typée `a_classe(individu, C)` avec sa propre attestation (retirable comme toute arête) ; elle est nommée dans la surface ; la disjonction de départ ne s'applique qu'entre les quatre classes de connaissance et entre `fichier/composant` et `session`, jamais entre une classe d'individu à clé et une étiquette.
+
+**K-4 — Motif (b) compare des identités et non des valeurs : un même fait affirmé deux fois devient une contradiction.**
+- *Où :* RG-35.11 b (`r(s, v1) ∧ r(s, v2) ∧ v1 ≠ v2`) ; RG-35.1 (arêtes `(nom, de, vers)` entre connaissances, sans valeur littérale) ; matrice ligne 10 (`version_min(service, 1.2)`) ; doublons hors V1 (RG-35.16).
+- *Scénario :* le modèle n'a pas de littéraux, donc `1.2` est une connaissance. Deux sessions affirment chacune « version minimale 1.4 » (deux connaissances, pas de dédoublonnage en V1) et chacune relie `version_min(service, k_i)` : `k_1 ≠ k_2`, d'où une contradiction, alors qu'elles sont d'accord. Dans le cas d'usage visé (sessions parallèles qui trouvent la même chose), toute relation promue avec `une_seule_valeur` génère des fausses questions en proportion du nombre de sessions. Et la ligne 10 de la matrice n'est pas représentable telle qu'écrite.
+- *Correction :* soit `v1 ≠ v2` porte sur l'énoncé normalisé (minuscules, espaces) et non sur l'identité, soit `une_seule_valeur` n'est pas proposée en V1 (la retirer de la question de promotion). Récrire la ligne 10 avec des connaissances.
+
+**K-5 — Aucun garde-débit : promotions et contradictions peuvent inonder la pile.**
+- *Où :* RG-35.10 (une question par nom candidat, `N_promo` = 3 auteurs distincts) ; RG-35.12 (une question par paire ; groupement seulement « par version de TBox ») ; motif (a) libre pour tout agent.
+- *Scénario :* 35 audits lancés sur un même prompt inventent `dette`, `dette_technique`, `tech_debt`, `vuln`, `perf`… ; chaque nom atteint trois auteurs en quelques minutes, d'où une question par nom et par variante. Les contradictions nées de l'ABox (motif a, ou b sur une relation déjà promue) ne sont jamais groupées : 35 sessions qui posent chacune un `contredit` produisent 35 questions. Or la pile est la ressource que tout le produit protège (une question à la fois, RG-13.7).
+- *Correction :* un parent par portée et par sorte, ouvert tant qu'il a des enfants : « vocabulaire : n noms proposés » et « mémoire : n contradictions », avec les enfants en `partie_de` (RG-19.7 le permet déjà). Seuil compté sur des chantiers distincts plutôt que sur des sessions (Q-M2).
+
+**K-6 — Une promotion acceptée est irréversible en V1.**
+- *Où :* RG-35.8 (« en V1, la TBox ne change que par une promotion acceptée ») ; RG-35.10 (accepter avec contraintes modifiables) ; RG-G7.
+- *Scénario :* le pilote accepte `dépend_de` avec `une_seule_valeur` par erreur. Les contradictions arrivent (sept tout de suite, ligne 12, puis à chaque nouvelle affirmation). « Les deux tiennent » ne vaut que pour une paire ; il n'existe ni retrait ni correction de l'entrée. L'erreur du pilote produit des questions sans fin, ce qui contredit « récupérable » (RG-G7) et le but de la V1 (les erreurs).
+- *Correction :* une action du pilote « modifier ou retirer une entrée non gelée » qui crée la version `n+1`. Le coût est nul, puisque `non_typée` et `contradictions` sont dérivées de la TBox courante ; les questions devenues sans objet sont « levées par le pilote » (Q-M3).
+
+**K-7 — Les sessions ne peuvent pas lire le vocabulaire.**
+- *Où :* RG-35.7 (surface : chercher, lire, affirmer, confirmer, corriger, retirer, rétablir) ; RG-26.7 (ce que reçoit une session lancée).
+- *Scénario :* une session ne connaît ni la TBox ni les noms refusés ; elle invente donc ses noms. Résultat : de plus en plus de connaissances « non typées », des variantes de noms qui alimentent K-5, et des noms refusés qui reviennent sans fin (le refus n'a aucun retour vers les agents). La recherche par classe (AC-35.3) rate tout ce qui a été écrit sous un synonyme.
+- *Correction :* ajouter `vocabulaire` (TBox courante, noms refusés) à la surface, pour la CLI et le MCP, et le donner à la session lancée avec la mémoire (RG-26.7).
+
+### Mineures
+
+- **K-8 — Chemin renommé ou supprimé, puis confirmé : « à jour » pour toujours.** RG-35.13 : après `confirmer` à une révision où `src/auth.rs` n'existe plus, `contenu(p, réf) = contenu(p, R) = absent` pour tous les lecteurs suivants. Correction : un chemin absent à `R` ⇒ « à revérifier » ; `confirmer` refuse un chemin absent et renvoie vers `corriger`.
+- **K-9 — Projet à plusieurs dépôts : la révision du lecteur est celle d'un seul dépôt.** RG-35.13 définit un seul `R`, alors que Q-K1 admet plusieurs dépôts : un constat sur le dépôt d'infrastructure, lu depuis une session du dépôt de code, est comparé à la mauvaise révision et toujours « à revérifier ». Correction : `R` par dépôt (la copie de travail du lecteur pour son dépôt, la branche par défaut du clone local pour les autres).
+- **K-10 — Une session peut retirer ou corriger une convention du pilote sans que le pilote le sache.** RG-35.15 et RG-35.14 : « tout auteur de la portée », trace seulement. Retirer par erreur « les migrations ne suppriment jamais une colonne » est exactement le genre d'erreur que vise la V1. Correction : alerte au pilote quand la cible a une attestation de l'utilisateur (Q-M4).
+- **K-11 — On ne sait pas qui est un « auteur distinct ».** RG-35.3 : `assistant` est-il une identité unique ? Une session non vérifiée qui déclare son propre identifiant fausse `N_promo` et `confirmée` dans les deux sens. Correction : auteur non vérifié = `(outil, identifiant déclaré)`, marqué ; `N_promo` ne compte que les auteurs vérifiés et l'utilisateur.
+- **K-12 — Individu à clé : forme commune incomplète.** `connaissance.puml` fait de l'individu un sous-type de connaissance, qui exige donc un énoncé non vide et une attestation (RG-35.1), mais `concerne` le crée implicitement (RG-35.5) sans dire ce que valent son énoncé et son attestation. Même lacune pour `origine` et `destinataire` (RG-19.1), et pour `créateur = socle`, absent de la liste des créateurs de RG-19.1. L'individu `session` doublonne la session du module agents et se scinde quand une session est reprise sous un nouvel identifiant (AC-27.2). Correction : une phrase par point ; l'individu `session` suit le rattachement de RG-27.
+- **K-13 — CONFLIT-28 n'exclut la connaissance que de la pile, de `jouable`, de `débloque` et du score.** Les autres consommateurs d'« élément actif » (« où en étions-nous », AC-27.3 ; les compteurs et les vues de l'interface) ne sont pas nommés. Correction : exclusion par défaut de tout ce qui quantifie sur les éléments, sauf mention contraire.
+- **K-14 — Retirer puis rétablir fait osciller la promotion.** Le cycle `SansObjet → Candidat → Proposée` de `promotion-cycle` n'a pas d'amortisseur : une même question peut s'ouvrir et se fermer en boucle. Correction : une question « sans objet » ne se rouvre pas avant un nouvel auteur distinct.
+
+### Axes sans faille
+
+- Concurrence des écritures : SQLite sérialise les écritures, `contradictions` est une fonction pure et les questions ont une clé `(paire, motif)`. L'edge « deux sessions au même instant » est donc tenu par construction, à condition que la réconciliation des questions se fasse dans la transaction de l'écriture (à dire au plan).
+- Cloisonnement de l'ABox : une seule portée par recherche, aucune arête entre portées, session bornée par RG-26.7 ; c'est cohérent et testable.
+- Intégrité de la provenance : la révision est lue par OpenArbitre pour une session lancée, et une attestation n'est jamais modifiée. C'est suffisant au regard du modèle de menace.
+
+### Réserves pour l'architecture
+
+- **Plein texte :** FTS5 avec `unicode61 remove_diacritics 2` ne racinise pas : « authentification » ne trouve ni « authentifier » ni « auth ». Le cas nominal 1 n'est vrai que si l'énoncé contient le mot. Il faut choisir le tokeniseur (trigramme en plus, pour les sous-chaînes) et le tester sur le cas 1. Il faut aussi borner et ordonner les résultats (BM25, limite par défaut) : 35 audits produisent des centaines de connaissances, et une réponse MCP non bornée sature le contexte de l'agent.
+- **Coût des états dérivés :** `à_revérifier` et `contredite` sont recalculés à chaque résultat. Avec K-2 (empreintes), une recherche coûte un `ls-tree` par dépôt ; `contradictions` doit être maintenue de façon incrémentale (par sujet touché), pas recalculée sur toute la portée à chaque écriture.
+- **`concerne` par préfixe :** chercher `concerne = src/auth` doit-il trouver ce qui concerne `src/auth/jwt.rs` ? Ce n'est pas spécifié ; le plus simple est d'inclure les descendants.
+- **Doublons en V1 :** hors V1 par arbitrage, mais c'est le premier symptôme visible dans le cas des 35 audits. Le moins cher est de montrer, au moment d'affirmer, les trois connaissances les plus proches par plein texte dans la même portée, sans rien fusionner ; l'agent peut alors confirmer au lieu de dupliquer.
+- **Sur-spécification :** la TBox décrit `bloque` et `partie_de`, gelées et sans effet (CONFLIT-29), et `provenance (attestation → session)` n'est pas une arête entre connaissances. Ce sont trois entrées à porter et tester pour une unification future. On peut les garder, mais le Planner ne doit leur donner aucun code de détection.
+- **Testabilité :** PROP-59 à 62 sont jouables avec un dépôt git simulé et des sessions simulées. Avec K-2, PROP-61 devient une propriété sur des empreintes, plus simple, sans réécriture d'historique à simuler.
+
+### Questions pour Quentin
+
+**Q-M1 — La question de promotion montre-t-elle des exemples ?** (K-1)
+- (a) Oui, calculés à l'affichage depuis l'ABox de la portée où le pilote regarde, jamais stockés dans la question ni dans la TBox.
+- (b) Non, seulement la définition du type.
+- *Recommandation : (a).* Sans exemple, le pilote accepte un nom à l'aveugle. Q-K6 vise ce qui est persisté et partagé, et le pilote est la même personne dans les deux environnements.
+
+**Q-M2 — Comment éviter l'inondation de la pile ?** (K-5)
+- (a) Un parent groupé par portée et par sorte (vocabulaire, contradictions) ; seuil de promotion compté sur des chantiers distincts.
+- (b) Une question par nom ou par paire, comme aujourd'hui.
+- *Recommandation : (a).* Trente-cinq sessions d'un même chantier ne sont pas trois avis indépendants.
+
+**Q-M3 — Le pilote peut-il défaire une promotion en V1 ?** (K-6)
+- (a) Oui : modifier ou retirer une entrée non gelée, en version `n+1`, par une action du pilote.
+- (b) Non.
+- *Recommandation : (a).* C'est une action de plus et aucun recalcul, puisque tout est dérivé.
+
+**Q-M4 — Une session qui retire ou corrige une connaissance affirmée par le pilote ?** (K-10)
+- (a) Permis, avec une alerte au pilote.
+- (b) Permis, trace seule (règle actuelle).
+- (c) Refusé.
+- *Recommandation : (a).* C'est l'erreur que vise la V1, et l'alerte coûte peu.
