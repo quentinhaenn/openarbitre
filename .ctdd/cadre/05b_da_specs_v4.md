@@ -428,3 +428,7 @@ Chacun se corrige en une règle (voir les correctifs). La V1 reste faisable, à 
 
 **Q5 — `remplace` : le garder en V1 sans producteur, ou le reporter avec `doublon_de` ?** (sur-spécification)
 - *Recommandation : le reporter.* Aucune story V1 ne le crée, et son report d'arêtes a des cas de fusion non triviaux.
+
+## Arbitrage de Quentin sur l'itération 2 — modèle de menace (2026-12-05)
+
+**Risque résiduel assumé.** Les agents pilotés sont semi-fiables : ils doivent parfois agir au nom du pilote, y compris sur des composants sensibles (`.env`, configuration…), et ce qu'ils produisent est relu et revu en CI. La sécurité de V1 vise les **erreurs** (go ambigu, go périmé, double exécution, geste fermé à tort, cible qui a changé) et la traçabilité, **pas un agent malveillant** qui tournerait sous le même compte système (N-1, N-2) : ce cas est documenté comme risque accepté, la CI et la revue en sont le filet. Le bac à sable n'est pas obligatoire en V1 (possible, non exigé).
