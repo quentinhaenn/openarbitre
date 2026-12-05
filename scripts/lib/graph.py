@@ -20,10 +20,13 @@ ALLOWED: dict[str, frozenset[str]] = {
     "arbitre-relay": frozenset({"arbitre-core"}),
     "arbitre-ai": frozenset({"arbitre-core"}),
     "arbitre-calendar": frozenset({"arbitre-plan", "arbitre-core"}),
+    "arbitre-sources": frozenset({"arbitre-core"}),
+    "arbitre-agents": frozenset({"arbitre-core"}),
     "arbitre-web": frozenset({"arbitre-core", "arbitre-plan", "arbitre-sqlite"}),
     "arbitre": frozenset(
         {"arbitre-core", "arbitre-plan", "arbitre-diff", "arbitre-sqlite",
-         "arbitre-relay", "arbitre-ai", "arbitre-calendar"}
+         "arbitre-relay", "arbitre-ai", "arbitre-calendar", "arbitre-agents",
+         "arbitre-sources"}
     ),
 }
 

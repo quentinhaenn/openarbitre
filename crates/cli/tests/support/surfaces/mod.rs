@@ -24,6 +24,11 @@ pub struct Called {
 pub trait Surface {
     fn name(&self) -> &str;
 
+    /// True for the GUI: the one surface that offers pilot-only actions (RG-STA1-10.1).
+    fn pilot(&self) -> bool {
+        false
+    }
+
     /// Action names the user can see on this surface (CLI: `--help`; MCP: `tools/list`).
     fn actions(&self, env: &Env) -> BTreeSet<String>;
 

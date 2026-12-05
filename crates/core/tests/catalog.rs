@@ -53,6 +53,7 @@ fn action(name: &str) -> ActionDescriptor {
         mutating: false,
         logged_as: LoggedAs::None,
         requires_network: BTreeSet::new(),
+        pilot_only: false,
     }
 }
 
@@ -744,4 +745,17 @@ fn words_reserved_for_later_foundation_commands_are_refused_as_module_ids() {
         );
     }
     build(&[("memoir", vec![action("memoir.go")])]).expect("a near word is fine");
+}
+
+#[test]
+fn pilot_only_requires_mutating() {
+    // RG-STA1-9.1, matrix US-9 row 1.
+    let pilot = |mutating| ActionDescriptor {
+        mutating,
+        pilot_only: true,
+        ..action("test.approve")
+    };
+    refused(&[("test", vec![pilot(false)])], &["test.approve"]);
+    let c = build(&[("test", vec![pilot(true)])]).expect("a mutating pilot-only action");
+    assert!(c.actions().iter().any(|a| a.pilot_only));
 }

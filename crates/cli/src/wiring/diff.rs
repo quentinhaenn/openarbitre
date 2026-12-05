@@ -23,6 +23,7 @@ impl<S: Store> Module<S> for Diff {
             mutating: false,
             logged_as: LoggedAs::None,
             requires_network: BTreeSet::new(),
+            pilot_only: false,
         }]
     }
 

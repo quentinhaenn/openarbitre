@@ -133,3 +133,55 @@ fn an_injected_failure_hits_one_method_once() {
         assert_eq!(got, Err(e), "{method}");
     }
 }
+
+fn obj(state: ForgeState, version: u64, head: Option<&str>) -> ForgeObject {
+    ForgeObject {
+        state,
+        version,
+        head: head.map(Into::into),
+    }
+}
+
+#[test]
+fn forge_reads_the_object_of_its_kind_and_locator() {
+    let f = SimForge::default();
+    f.put(
+        ForgeKind::Review,
+        "o/r#1",
+        obj(ForgeState::Open, 3, Some("c9")),
+    );
+    f.put(ForgeKind::CiRun, "o/r#1", obj(ForgeState::Merged, 1, None));
+    let got = ready(f.read(ForgeKind::Review, "o/r#1")).unwrap();
+    assert_eq!(got, obj(ForgeState::Open, 3, Some("c9")));
+    let got = ready(f.read(ForgeKind::CiRun, "o/r#1")).unwrap();
+    assert_eq!(got, obj(ForgeState::Merged, 1, None));
+    assert_eq!(
+        ready(f.read(ForgeKind::Review, "o/r#2")),
+        Err(PortError::NotFound)
+    );
+}
+
+#[test]
+fn forge_state_change_bumps_the_version() {
+    let f = SimForge::default();
+    f.put(
+        ForgeKind::Review,
+        "o/r#1",
+        obj(ForgeState::Open, 3, Some("c9")),
+    );
+    f.set_state(ForgeKind::Review, "o/r#1", ForgeState::Merged);
+    let got = ready(f.read(ForgeKind::Review, "o/r#1")).unwrap();
+    assert_eq!(got, obj(ForgeState::Merged, 4, Some("c9")));
+}
+
+#[test]
+fn forge_injected_failure_hits_one_read_once() {
+    let f = SimForge::default();
+    f.put(ForgeKind::Review, "x", obj(ForgeState::Closed, 1, None));
+    f.fail_next(PortError::Unreachable);
+    assert_eq!(
+        ready(f.read(ForgeKind::Review, "x")),
+        Err(PortError::Unreachable)
+    );
+    assert_eq!(ready(f.read(ForgeKind::Review, "x")).unwrap().version, 1);
+}

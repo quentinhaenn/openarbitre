@@ -24,6 +24,7 @@ pub fn all() -> Modules {
     let mut all: Modules = vec![
         Box::new(agents::Agents::new(arbitre_sources::git::Git)),
         Box::new(diff::Diff),
+        Box::new(arbitre_plan::Plan),
     ];
     #[cfg(feature = "test-actions")]
     all.extend(fake::modules());

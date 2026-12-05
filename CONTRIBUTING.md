@@ -94,6 +94,7 @@ Everything public in this repository is written in English: code, comments, mess
 | work item, loop | `is_work` (`type ≠ knowledge`); loop = `cycles` (group of 2+ items or a self-edge); `playable`, `unblocks`, `unblocks_direct`, `would_loop`, `parents_to_confirm` in `graph.rs` |
 | caller | `Context.caller`: non-empty `ARBITRE_SESSION`, opaque, or none |
 | `Repo` port | `Repo` (`head`, `tracked_clean`, `is_ancestor`, `on_protected_branch`, `fingerprints`, `worktree_*`, `default_branch`), `PortError`, `Place`; simulator `SimRepo` (feature `sim`) |
+| plan item, extension | `arbitre-plan`: a work item created by module `plan`; its record `plan/item/<item id>` (`priority` 0 to 2, `duration` minutes, `duration_origin` `proposed`/`fixed`, `urgent`), written with the item in one `apply_items`; surface words `high`/`normal`/`low`, `gesture`/`decision`/`commitment`, `you` for `fixed` |
 | time zone | `Clock::timezone` (`jiff::tz::TimeZone`) |
 | gesture (ST-33) | item of type `gesture` or `pending_decision` created by module `agents`, with extension record `agents/gesture/<id>`; ids `g-<16 hex>` (deposit) and `p-<16 hex>` (report point, framing batch) |
 | form | `Form`: `authorize` (a command), `by_hand` (2 to 4 steps), `decision` (lettered options); the extension also stores `point` for a report point |
@@ -169,8 +170,9 @@ Since ST-04 (RG-ST04-G.2), changing any of the following is a **foundation amend
 - Rust types: `ActionDescriptor`, `Schema`, `Property`, `Value`, `Output`, `Category`, `ActionError`, `Module`, `Context`, `ModuleStore`, `Problem`, `Ai`, `AiError`, `Store`, `StoreError`, `Clock`; since ST-A1 also `Item`, `Edge`, `ItemOp`, `ItemType`, `StoredStatus`, `ItemStatus`, `Recipient`, `Creator`, `Actor`, `SourceFreshness`, `BadRecord`, `ItemApplyError`, `Repo`, `PortError`, `Place`, `Context.caller` and the `ModuleStore` methods `item`, `items`, `edges`, `apply_items`. `Clock::timezone` returns a `jiff::tz::TimeZone`, so `jiff` 0.2 is part of the contract: a major `jiff` upgrade is an amendment.
 - Record layouts: the enabled state `arbitre/module-state/<device hex>`, the signal `arbitre/signal/<device hex>-<ms>-<source>`, and since ST-A1 `arbitre/item/<id>` and `arbitre/edge/<id>` (see the glossary).
 - Test tooling under `crates/cli/tests/support/` and `crates/cli/tests/conformance.rs`: the observer API (`Observer::start(Mode::{Open, Cut})`, `env()`, `take()` returning the `Attempt { host, port }` seen since the last call), the surface contract (`Env`, `Called`, `Surface`), the conformance helpers and checks, and the fake module. They change only as described in "Adding a surface" and "Network clients".
-- Error ids may be added, never removed. ST-A1 adds `item_invalid`, `item_not_found`, `creator_invalid`, `edge_invalid`, `edge_loop`, `edge_not_found`, `parent_invalid`, `actor_forbidden`, `status_final`, `option_invalid` (refusals). ST-33 adds `gesture_title_unclear`, `gesture_form_invalid`, `gesture_scope_invalid`, `gesture_category_invalid`, `gesture_object_invalid`, `gesture_copy_invalid`, `gesture_key_collision` (refusals) and `copy_unreadable` (tool error); `revalidate` of `agents` reports `gesture_record_invalid` and `settings_invalid`.
-- Reserved module ids: the foundation's command words and `memory`, `item`, `serve`, `mcp`.
+- Error ids may be added, never removed. ST-A1 adds `item_invalid`, `item_not_found`, `creator_invalid`, `edge_invalid`, `edge_loop`, `edge_not_found`, `parent_invalid`, `actor_forbidden`, `status_final`, `option_invalid` (refusals).
+- ST-A1 PR 2 adds: `ActionDescriptor.pilot_only` (`pilot_only ⇒ mutating`), `check_pilot`, error ids `pilot_only` and `setting_invalid`, record `arbitre/settings/pilot` (fields `<owner>.<name>`), `Forge`, `SimForge`, `Surface::pilot()` and conformance check 7 as `GUI \ pilot_only ⊆ CLI ⊆ MCP`, item transition `done → deleted`, generated item ids `<8 hex>-<device>-<time>-<index>`.
+- Reserved module ids: the foundation's command words (now including `settings`) and `memory`, `item`, `serve`, `mcp`.
 - Conformance check 4 admits writes to `arbitre/item` and `arbitre/edge` besides the module's namespace; check 5 compares them too.
 
 Other public items of `arbitre-core` (`pre_scan`, `enabled_from`, `state_change`, `state_record`, `unread`, `line`) are not frozen.
@@ -181,11 +183,15 @@ Other public items of `arbitre-core` (`pre_scan`, `enabled_from`, `state_change`
 2. One line in `all()` of `crates/cli/src/modules.rs` that adds it, plus its `mod` declaration.
 3. A module in its own crate (`arbitre-diff`) also adds one dependency line to `crates/cli/Cargo.toml`.
 
+A module may instead be a crate `crates/<id>` that implements `Module<S: Store>` for any store (`arbitre-plan` is the example): then there is no wiring file, only the dependency in `crates/cli/Cargo.toml` and the line in `all()`.
+
 Nothing else: the help, `module enable`'s choices, `module list` and the conformance test pick it up. The id has the name-segment form and must not be `arbitre`, `module` or `test` (the foundation's id and command words); the whole build is checked at every start and a bad id exits 3 `catalog_invalid`. A module reaches only its own namespace, through `ctx.store`.
 
 ## Adding a surface
 
 One file `crates/cli/tests/support/surfaces/<name>.rs` that implements `Surface`, and one line in `all()` of `surfaces/mod.rs`. `actions()` must read what the user sees (CLI: `--help`; MCP: `tools/list`), not the catalogue. No other test file changes.
+
+A surface that is the GUI overrides `pilot()` to `true`: it alone may offer the pilot-only actions (names from `arbitre.test.pilot-actions`); every other surface must not.
 
 The conformance test then runs, per surface, checks 1 and 2 (actions visible when enabled, gone when disabled) and 7 (same actions and same result document as the other surfaces). Checks 3 to 6 and the explicit call of a disabled module (exit 4) run on the CLI only.
 
