@@ -82,6 +82,10 @@ Everything public in this repository is written in English: code, comments, mess
 | signal | dated note for the next command on this device: record `arbitre/signal/<device hex>-<ms>-<source>`, fields `at`, `source`, `message`, `read`; `signals::deposit` |
 | fake module | `wiring/fake.rs`, instances `fake-a` and `fake-b`, feature `test-actions`, never shipped |
 | surface | a way to reach actions (CLI now, MCP, GUI); `Surface` in `crates/cli/tests/support/surfaces/` |
+| tool name | MCP name of an action: its name with `.` written `_` (`crates/cli/src/mcp/tools.rs`) |
+| `arbitre mcp` | the MCP server on standard input and output (`crates/cli/src/mcp/`); not an action, not in the catalogue |
+| author `assistant` | `Author::Assistant`: what the MCP surface writes under |
+| caller by MCP | `ARBITRE_SESSION` of the server's environment; never taken from tool arguments |
 | network observer, cut mode | `Observer`, `Mode::{Open, Cut}` (see "Network clients") |
 | `Ai` port | `Ai::complete`, `AiError` (`NotConfigured`, `Unreachable`, `KeyRefused`, `Timeout`) |
 | conformance test | `crates/cli/tests/conformance.rs`: replayed on every toggleable module and every surface |

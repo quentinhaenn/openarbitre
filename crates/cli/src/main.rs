@@ -1,6 +1,7 @@
 mod call;
 mod cli;
 mod clock;
+mod mcp;
 mod modules;
 mod serve;
 mod signals;
@@ -193,6 +194,9 @@ fn main() {
     let args: Vec<OsString> = std::env::args_os().collect();
     let words: Vec<_> = args.iter().skip(1).map(|a| a.to_string_lossy()).collect();
     let words: Vec<&str> = words.iter().map(|w| w.as_ref()).collect();
+    if words.first() == Some(&"mcp") {
+        std::process::exit(mcp::run(&words[1..]).into());
+    }
     let scan = pre_scan(&words);
     let json = scan.json;
     let serving = words.first() == Some(&"serve");
