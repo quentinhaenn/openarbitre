@@ -27,6 +27,14 @@ Placed into `04_plan.md` at the recalibration after ST-04. Each entry is a raw n
 
 **Open at placement time.** Source of customer urgency (which tracker first), default weights, the threshold for "too close", the forge API used to read PRs (GitHub first).
 
+## BL-2: several calendars and several accounts
+
+**Raised by Quentin, 2026-11-06.**
+
+**Need.** Planning reads and writes more than one calendar, possibly from more than one account (e.g. a personal Google account and a Workspace account), and places items across them.
+
+**Placement.** Planning module, calendar adapters (ST-15b Google, ST-17 CalDAV). To check at placement time: what the specs assume today (one account per adapter?), where conflicts between calendars are resolved, how credentials are stored per account.
+
 ## BL-3: open rule language over code facts
 
 **Raised by Quentin, 2026-11-06 (ST-22 cycle).**
@@ -36,3 +44,15 @@ Placed into `04_plan.md` at the recalibration after ST-04. Each entry is a raw n
 **Constraint.** Verdict stays deterministic, without AI, and each rule stays readable by a non-specialist through its description (AC-14.4).
 
 **Placement.** Decision diff, after ST-23 and the OSS trials show what the families cannot express.
+
+## BL-4: agents module
+
+**Raised by Quentin, 2026-12-05.** Source: `.ctdd/cadre/bande-agents-2026-12-05.md` (needs B1 to B11, 20 pain points). Those needs and pain points are requirements, not suggestions.
+
+**Need.** Manage the execution side of agentic work: work items and their C-TDD cycle, the real state of agent sessions (active, blocked on permission, stopped), the model assigned per role, the resources each work item creates (worktrees, containers, caches, sessions) returned at its end, LLM consumption and limits seen before they hit, with work resuming without the human.
+
+**Boundaries.** The agents module produces actions, it does not order them: planning sorts. The generic item (action, decision, commitment), the "blocks" relation (shared with BL-1) and the source adapters live in the foundation, so no module depends on another. Independent of any one agent runtime: Claude Code is one source among others.
+
+**Order inside the module.** 1) an adapter that reads the agents' tasks and feeds them into the planning stack (the harness strip, rebuilt); then one story each for resources, consumption, enforced C-TDD cycle. Context isolation (B11) is V2.
+
+**Open at placement time.** Lane and position in `04_plan.md`, the foundation stories it needs (generic item, "blocks" relation), first sources supported by the adapter.
