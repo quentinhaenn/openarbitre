@@ -148,3 +148,10 @@ Gen = [
 
 - **Q-ST07-1: second client at acceptance.** (a) MCP Inspector CLI (`npx @modelcontextprotocol/inspector --cli`), which you run once because the agent session cannot; (b) another assistant (Codex CLI, Gemini CLI, Cursor) by hand; (c) a client built on `rmcp` (weak: same SDK). Recommendation (a), plus the automated hand-written client in the test suite and Claude Code by hand.
 - **Q-ST07-2: SDK or a short hand-written loop.** (a) `rmcp` + `tokio` as decided by S5 and the architecture (about 53 more crates, a major version about every two quarters); (b) a synchronous JSON-RPC loop of about 120 lines on `serde_json`, no new crate, order guaranteed by construction. Recommendation (a), with (b) pre-decided as the fallback if the ordering probe fails (P-4, P-5); say (b) now if you prefer fewer dependencies over SDK upgrades.
+
+## Arbitrations (Quentin, 2026-12-05)
+
+- **Q-ST07-1: (a)** MCP Inspector CLI as the second client at acceptance, run once by Quentin; Claude Code checked by hand.
+- **Q-ST07-2: (b)** hand-written JSON-RPC loop on `serde_json` (initialize, tools/list, tools/call), no `rmcp` / `tokio`; no foundation amendment for dependencies. Rationale in the main session: our MCP surface is three synchronous request types over stdio; the SDK would add ~53 crates, an async runtime and a fast-moving major version for what fits in ~120 lines testable against MCP Inspector and Claude Code.
+- **Q-ST07-3: (a)** module enable/disable stay exposed to assistants.
+- **Coordination:** the `main.rs` extraction is done by ST-35 (T-1, `call.rs`); ST-07 reuses it instead of extracting `dispatch` itself.
