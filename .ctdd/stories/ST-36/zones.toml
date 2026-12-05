@@ -1,0 +1,20 @@
+# ST-36 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/core/src/presence.rs, crates/cli/src/serve/{webauthn,gate}.rs
+Std = [
+  "crates/cli/src/serve/presence.rs",
+  "crates/cli/src/serve/presence_api.rs",
+  "crates/cli/src/serve/expose.rs",
+  "crates/cli/src/serve/log.rs",
+  "crates/web/src/stack.rs",
+  "crates/web/src/card.rs",
+  "crates/web/src/refusal.rs",
+  "crates/web/src/presence.rs",
+]
+Gen = [
+  "crates/cli/src/serve/lock.rs",
+  "crates/cli/src/serve/refresh.rs",
+  "crates/cli/src/serve/routes.rs",
+  "crates/cli/src/serve/mod.rs",
+  "crates/web/src/browser.rs",
+  "crates/web/src/main.rs",
+]
