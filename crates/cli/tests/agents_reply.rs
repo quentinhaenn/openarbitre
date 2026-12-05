@@ -580,3 +580,171 @@ fn a_deposit_from_a_new_head_refreezes_the_gesture_and_drops_the_go() {
     c.authorize_as_pilot(&id);
     assert_eq!(c.state(&id)["state"], "authorized");
 }
+
+#[test]
+fn show_returns_the_card_of_one_gesture_and_writes_nothing() {
+    let c = ctx("show");
+    let id = c.deposit_as("merge one", Some("s1"));
+    let before = snapshot(&c.store);
+    let d = c.ok(&["agents", "gesture", "show", "--id", &id]);
+    assert_eq!(snapshot(&c.store), before);
+    assert_eq!(d["id"], id.as_str());
+    assert_eq!(d["form"], "authorize");
+    assert_eq!(d["title"], "merge one");
+    assert_eq!(d["command"], "merge one");
+    assert_eq!(d["recipient"], "pilot");
+    assert_eq!(d["status"], "active");
+    assert_eq!(d["state"], "waiting");
+    assert_eq!(d["playable"], true);
+    assert_eq!(d["blockers"], serde_json::json!([]));
+    assert_eq!(d["verified"], false);
+    assert_eq!(d["critical"], false);
+    assert_eq!(d["copy"], c.copy().as_str());
+    assert_eq!(d["directory"], ".");
+    assert_eq!(
+        d["objects"],
+        serde_json::json!([{"kind": "other", "locator": "x"}])
+    );
+    assert_eq!(d["revision"], c.head().as_str());
+    assert_eq!(d["fingerprint"], c.field(&id, "fingerprint").as_str());
+    let first_modified = d["modified_at"].as_i64().unwrap();
+    assert!(first_modified > 0);
+    assert_eq!(
+        (d["authorization"].as_str(), d["stale"].as_str()),
+        (Some("no"), Some("no"))
+    );
+
+    // Grant and stale do not move modified_at.
+    c.authorize_as_pilot(&id);
+    c.put(
+        &id,
+        "stale",
+        r#"{"at":1,"reason":"head_moved","seen_head":"x"}"#,
+    );
+    let d = c.ok(&["agents", "gesture", "show", "--id", &id]);
+    assert_eq!(
+        (d["authorization"].as_str(), d["stale"].as_str()),
+        (Some("yes"), Some("yes"))
+    );
+    assert_eq!(d["state"], "stale");
+    assert_eq!(d["authorized_at"], 1);
+    assert_eq!(d["stale_reason"], "head_moved");
+    assert!(
+        d["stale_instruction"]
+            .as_str()
+            .unwrap()
+            .contains("deposit it again")
+    );
+    assert_eq!(d["modified_at"], first_modified);
+
+    // Redeposit with a new commit moves modified_at.
+    c.commit("next.txt");
+    let flags = [
+        "--title",
+        "merge one",
+        "--command",
+        "merge one",
+        "--object",
+        "other:x",
+    ];
+    let args = c.deposit_args("authorize", &flags);
+    let (code, r) = c.with(&args, S1);
+    assert_eq!(code, 0, "{r}");
+    assert_eq!(r["result"], "redeposited");
+    let d2 = c.ok(&["agents", "gesture", "show", "--id", &id]);
+    assert!(d2["modified_at"].as_i64().unwrap() > first_modified);
+    assert_eq!(d2["state"], "waiting");
+
+    // Critical target + object version + blocker.
+    c.settings(r#"["prod-eu"]"#);
+    let b_args = c.deposit_args(
+        "authorize",
+        &[
+            "--title",
+            "deploy prod",
+            "--command",
+            "deploy.sh",
+            "--target",
+            "prod-eu",
+            "--object",
+            "code_review:acme/app#7@42",
+            "--unblocks",
+            &id,
+        ],
+    );
+    let (code, bd) = c.with(&b_args, S1);
+    assert_eq!(code, 0, "{bd}");
+    let bid = id_of(&bd);
+    let b_show = c.ok(&["agents", "gesture", "show", "--id", &bid]);
+    assert_eq!(b_show["critical"], true);
+    assert_eq!(
+        b_show["objects"],
+        serde_json::json!([{"kind": "code_review", "locator": "acme/app#7", "seen_version": "42"}])
+    );
+    let blocked_show = c.ok(&["agents", "gesture", "show", "--id", &id]);
+    assert_eq!(blocked_show["playable"], false);
+    assert_eq!(blocked_show["blockers"], serde_json::json!([bid.as_str()]));
+
+    // By-hand and decision gestures.
+    let (code, bh) = c.deposit(
+        "by-hand",
+        &[
+            "--title",
+            "rotate token",
+            "--category",
+            "secret",
+            "--address",
+            "https://example.com/tokens",
+            "--step",
+            "open settings",
+            "--step",
+            "click rotate",
+        ],
+    );
+    assert_eq!(code, 0, "{bh}");
+    let bh_show = c.ok(&["agents", "gesture", "show", "--id", &id_of(&bh)]);
+    assert_eq!(bh_show["form"], "by_hand");
+    assert_eq!(bh_show["address"], "https://example.com/tokens");
+    assert_eq!(
+        bh_show["steps"],
+        serde_json::json!(["open settings", "click rotate"])
+    );
+
+    let (code, dec) = c.deposit(
+        "decide",
+        &[
+            "--title",
+            "pick region",
+            "--question",
+            "Which region?",
+            "--option",
+            "a=EU",
+            "--option",
+            "b=US",
+        ],
+    );
+    assert_eq!(code, 0, "{dec}");
+    let dec_id = id_of(&dec);
+    let dec_show = c.ok(&["agents", "gesture", "show", "--id", &dec_id]);
+    assert_eq!(dec_show["form"], "decision");
+    assert_eq!(dec_show["question"], "Which region?");
+    assert_eq!(
+        dec_show["options"],
+        serde_json::json!([{"key": "a", "label": "EU"}, {"key": "b", "label": "US"}])
+    );
+    c.pilot(ItemOp::Choose {
+        id: dec_id.clone(),
+        option: "a".into(),
+    });
+    let answered = c.ok(&["agents", "gesture", "show", "--id", &dec_id]);
+    assert_eq!(answered["state"], "answered");
+    assert_eq!(
+        answered["answer"],
+        serde_json::json!({"option": "a", "label": "EU"})
+    );
+
+    assert_eq!(
+        c.refused(&["agents", "gesture", "show", "--id", "g-nope"]),
+        "gesture_unknown"
+    );
+}

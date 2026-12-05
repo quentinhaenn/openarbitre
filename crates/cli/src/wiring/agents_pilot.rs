@@ -159,25 +159,15 @@ async fn load<S: Store>(
     ) else {
         return Ok(None);
     };
-    let active = |f: &str| {
-        items
-            .iter()
-            .any(|i| i.id == f && i.stored == StoredStatus::Active)
-    };
-    let blockers = edges
-        .iter()
-        .filter(|e| e.name == "blocks" && !e.retired && e.to == id && active(&e.from))
-        .map(|e| e.from.clone())
-        .collect();
     Ok(Some(Loaded {
         playable: playable(&items, &edges).contains(id),
         ext: Extension::read(|k| state.text(k)),
         item,
-        blockers,
+        blockers: super::active_blockers(&items, &edges, id),
     }))
 }
 
-fn unknown() -> ActionError {
+pub(super) fn unknown() -> ActionError {
     Refusal::new(UNKNOWN, "gesture", "no such gesture").to_action_error()
 }
 
@@ -381,15 +371,16 @@ impl<R: Repo> Agents<R> {
                 to: t.clone(),
             })
             .collect();
-        let own = fields(
-            &item.id,
-            vec![
-                ("revision", sealed.revision.clone()),
-                ("fingerprint", sealed.fingerprint.clone()),
-                ("authorized", String::new()),
-                ("stale", String::new()),
-            ],
-        );
+        let mut own_fields = vec![
+            ("revision", sealed.revision.clone()),
+            ("fingerprint", sealed.fingerprint.clone()),
+            ("authorized", String::new()),
+            ("stale", String::new()),
+        ];
+        if sealed.fingerprint != ext.fingerprint {
+            own_fields.push(("modified_at", ctx.clock.now().to_string()));
+        }
+        let own = fields(&item.id, own_fields);
         match ctx.store.apply_items(&own, &missing).await {
             Err(ItemApplyError::Refused(e)) => {
                 let r = Refusal::new("", "unblocks", e.message());

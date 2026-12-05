@@ -8,7 +8,7 @@ use arbitre_agents::refusal::{FORM_INVALID, KEY_COLLISION, Refusal};
 use arbitre_agents::report::{batch_id, parse_point, parse_question, point_id, question_id};
 use arbitre_agents::settings::Settings;
 use arbitre_core::{
-    ActionDescriptor, ActionError, Change, Context, Item, ItemApplyError, ItemOp, ItemType,
+    ActionDescriptor, ActionError, Change, Context, Edge, Item, ItemApplyError, ItemOp, ItemType,
     LocalBoxFuture, Module, ModuleStore, Output, PortError, Problem, Property, Recipient, RecordId,
     Schema, Store, StoreError, StoredStatus, Value, encode, unblocks,
 };
@@ -361,6 +361,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("question", g.question.clone()),
             ("fingerprint", g.fingerprint.clone()),
             ("deposited_at", ctx.clock.now().to_string()),
+            ("modified_at", ctx.clock.now().to_string()),
         ];
         ctx.store
             .apply_items(&record("gesture", id, fields), &ops)
@@ -565,6 +566,7 @@ impl<'a> Plan<'a> {
             ("category", category.to_string()),
             ("verified", "0".into()),
             ("deposited_at", self.now.clone()),
+            ("modified_at", self.now.clone()),
         ];
         self.own.extend(record("gesture", id, fields));
         self.ops.extend(create);
@@ -706,6 +708,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 ],
             )),
             reply::descriptor(),
+            reply::show_descriptor(),
             action(
                 "agents.gesture.list",
                 "Lists gestures with form, category and depositor.",
@@ -754,6 +757,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 | pilot::SETTINGS_SET
                 | pilot::RESOLVE => self.pilot_action(action, &input, ctx).await,
                 reply::REPLY => self.reply(&input, ctx).await,
+                reply::SHOW => self.show(&input, ctx).await,
                 _ => refusals(&ctx.store).await,
             }
         })
@@ -813,6 +817,19 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
             Ok(problems)
         })
     }
+}
+
+pub(super) fn active_blockers(items: &[Item], edges: &[Edge], id: &str) -> Vec<String> {
+    let active = |f: &str| {
+        items
+            .iter()
+            .any(|i| i.id == f && i.stored == StoredStatus::Active)
+    };
+    edges
+        .iter()
+        .filter(|e| e.name == "blocks" && !e.retired && e.to == id && active(&e.from))
+        .map(|e| e.from.clone())
+        .collect()
 }
 
 fn yes(b: bool) -> Value {

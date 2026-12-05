@@ -108,8 +108,10 @@
     },
     "8_review": {
       "status": "done",
+      "file": ".ctdd/stories/ST-44/07_review.md",
+      "reviewer": "APPROVED, 5 minor notes accepted",
       "ponytail_review": "no cut worth making",
-      "reviewer": "self-review: 3 open notes (to column, render order, skeleton skipped)"
+      "added_scope": "agents.gesture.show (read action)"
     }
   },
   "ddd_zone": "core",
