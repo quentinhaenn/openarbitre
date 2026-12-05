@@ -79,7 +79,7 @@ fn locate(
     };
     let enabled = match &handle {
         Some(s) => foundation::enabled(s, modules)?,
-        None => BTreeSet::new(),
+        None => arbitre_core::enabled_from(None, &modules::ids(modules)),
     };
     Ok((Located { path, handle }, enabled))
 }
@@ -155,6 +155,7 @@ fn execute(
                 clock: &clock,
                 author,
                 modules,
+                #[cfg(feature = "test-actions")]
                 caller: caller(),
             };
             foundation::execute(&action.name, input, &env)

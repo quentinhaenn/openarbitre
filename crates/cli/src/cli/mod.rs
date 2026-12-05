@@ -7,7 +7,7 @@ use arbitre_core::{
 };
 use clap::builder::{PossibleValuesParser, TypedValueParser};
 use clap::error::ErrorKind;
-use clap::{Arg, ArgAction, ArgMatches, Command};
+use clap::{Arg, ArgAction, ArgGroup, ArgMatches, Command};
 
 /// Outcome of a command before rendering.
 pub type Outcome = Result<Value, ActionError>;
@@ -57,7 +57,18 @@ fn node_command(name: &str, node: &Node) -> Command {
     if let Some(a) = node.action {
         c = c.about(a.summary.clone());
         if let Schema::Object(props) = &a.input {
-            c = c.args(props.iter().map(option));
+            for p in props {
+                if POSITIONAL.contains(&(a.name.as_str(), p.name.as_str())) {
+                    // The option stays; clap forbids one arg being both, so a twin carries the word.
+                    let twin = option(p).long(None).index(1).id(positional_id(&p.name));
+                    let group = ArgGroup::new(format!("{}-any", p.name))
+                        .args([p.name.clone(), positional_id(&p.name)])
+                        .required(p.required);
+                    c = c.arg(option(p).required(false)).arg(twin).group(group);
+                } else {
+                    c = c.arg(option(p));
+                }
+            }
         }
     }
     for (seg, child) in &node.children {
@@ -68,6 +79,13 @@ fn node_command(name: &str, node: &Node) -> Command {
         (_, true) => c,
         (Some(_), false) => c.args_conflicts_with_subcommands(true),
     }
+}
+
+/// `(action, property)` also accepted as the first positional argument; the option stays.
+const POSITIONAL: [(&str, &str); 1] = [("plan.add", "title")];
+
+fn positional_id(name: &str) -> String {
+    format!("{name}.positional")
 }
 
 /// Booleans and lists are never required on the command line (absent = `false` / `[]`).
@@ -132,6 +150,11 @@ pub fn input(matches: &ArgMatches, action: &ActionDescriptor) -> Value {
         let v = match &p.schema {
             Schema::Boolean => Some(Value::Bool(matches.get_flag(&p.name))),
             Schema::List(_) => Some(Value::List(values(matches, &p.name))),
+            _ if POSITIONAL.contains(&(action.name.as_str(), p.name.as_str())) => {
+                values(matches, &p.name)
+                    .pop()
+                    .or_else(|| values(matches, &positional_id(&p.name)).pop())
+            }
             _ => values(matches, &p.name).pop(),
         };
         o.extend(v.map(|v| (p.name.clone(), v)));
