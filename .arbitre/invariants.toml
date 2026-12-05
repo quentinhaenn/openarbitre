@@ -20,7 +20,7 @@ never_imports = [
 
 [[invariant]]
 name = "core-no-std"
-description = "The core runs in the browser and on any device, so it uses only `core` and `alloc`, never the standard library."
+description = "The core never reads the system clock, the disk or the network, so the merge engine stays deterministic and testable on any device, the browser included. It therefore uses only `core` and `alloc`, never the standard library."
 from = "rust:arbitre_core"
 never_imports = ["rust:std"]
 

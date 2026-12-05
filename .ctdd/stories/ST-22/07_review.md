@@ -14,3 +14,7 @@ Reviewer pass and ponytail-review on the diff against `main`, 2026-12-05.
 - R-3 (info): mutation testing not run (suspended by human decision); `prop_st02_9_contract_suite_on_sqlite` (unchanged, very slow under load) was skipped in the local full run.
 - R-4 (info): conformance suite 6.5 s under load after the change; no "before" figure taken.
 - G-22b: Quentin confirms the two descriptions of `.arbitre/invariants.toml` (RG-ST22-1.10).
+
+## G-22b (Quentin, 2026-12-05)
+
+Both invariant descriptions confirmed; `core-no-std` reworded to give the real reason (purity: no clock, disk or network in the core), not portability.
