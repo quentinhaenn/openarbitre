@@ -3,6 +3,7 @@
 //! `surfaces`, `conformance`.
 #![allow(dead_code)]
 
+pub mod agents;
 pub mod conformance;
 pub mod network;
 pub mod surfaces;

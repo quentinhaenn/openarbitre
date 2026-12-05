@@ -35,7 +35,7 @@ Review the decisions an agent made rather than its code. Declarative invariants 
 
 ### Agent gestures
 
-The `agents` module lets any agent tool hand over what only the pilot can do, as items: `arbitre agents gesture authorize|by-hand|decide`, listed by `arbitre agents gesture list`; refused deposits are kept in `arbitre agents refusal list`. At the end of a phase, `arbitre agents report` turns the points left into items (remaining ones for the agents, blocking ones for the pilot) and the framing questions into one batch.
+The `agents` module lets any agent tool hand over what only the pilot can do, as items: `arbitre agents gesture authorize|by-hand|decide`, listed by `arbitre agents gesture list`; refused deposits are kept in `arbitre agents refusal list`. At the end of a phase, `arbitre agents report` turns the points left into items (remaining ones for the agents, blocking ones for the pilot) and the framing questions into one batch. A session reads what became of its gestures with `arbitre agents reply --tool T --copy PATH [--gesture ID]`, closes one sent back to it with `arbitre agents gesture resolve` (`--as withdrawn` retires its own), and deposits again from its new head when a go went stale.
 
 ## Stack
 
@@ -73,6 +73,24 @@ arbitre diff … --store "$store"
 ```
 
 `--store` may come before or after the command words. `ARBITRE_STORE` works too (store location: end of "Exit codes"). Adding a module: see [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-module).
+
+## Use from an assistant
+
+`arbitre mcp` serves the actions to an assistant over MCP (JSON-RPC on standard input and output, one message per line; `--store PATH` or `ARBITRE_STORE` picks the store). Each action is a tool named like the action with `.` written `_` (`fake-a.put` is `fake-a_put`); pilot-only actions are never listed. Disabled modules are absent from the list and refused by name (`module_not_enabled`). The list follows the enabled state at each request. Writes are authored `assistant`, and `ARBITRE_SESSION` in the server's environment is the caller. The result of a call is the CLI's `--json` document, as `structuredContent` and as text.
+
+```json
+{
+  "mcpServers": {
+    "arbitre": {
+      "command": "arbitre",
+      "args": ["mcp"],
+      "env": { "ARBITRE_SESSION": "claude-session-1" }
+    }
+  }
+}
+```
+
+Give each assistant session its own `ARBITRE_SESSION` value.
 
 ## Exit codes
 
