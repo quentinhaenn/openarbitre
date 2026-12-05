@@ -332,3 +332,100 @@ fn a_change_of_current_gesture_is_announced_exactly_once_and_nothing_else() {
         "the stream must exercise announcements: {announced}"
     );
 }
+
+/// A store that counts the calls it receives (PROP-ST06-4).
+struct Counting {
+    inner: SimStore,
+    calls: std::cell::Cell<usize>,
+}
+
+impl Counting {
+    fn hit(&self) {
+        self.calls.set(self.calls.get() + 1);
+    }
+}
+
+impl Store for Counting {
+    async fn device(&self) -> Result<DeviceId, StoreError> {
+        self.hit();
+        self.inner.device().await
+    }
+    async fn apply_local(&self, pt: u64, c: &[LocalChange]) -> Result<Vec<Write>, ApplyError> {
+        self.hit();
+        self.inner.apply_local(pt, c).await
+    }
+    async fn apply(&self, b: &[Write]) -> Result<Report, ApplyError> {
+        self.hit();
+        self.inner.apply(b).await
+    }
+    async fn writes_of(&self, r: &RecordId) -> Result<Vec<Write>, StoreError> {
+        self.hit();
+        self.inner.writes_of(r).await
+    }
+    async fn state(&self, r: &RecordId) -> Result<Option<RecordState>, StoreError> {
+        self.hit();
+        self.inner.state(r).await
+    }
+    async fn records(&self, m: &str, c: &str) -> Result<Vec<(RecordId, RecordState)>, StoreError> {
+        self.hit();
+        self.inner.records(m, c).await
+    }
+    async fn writes_since(&self, p: Position) -> Result<Vec<(Position, Write)>, StoreError> {
+        self.hit();
+        self.inner.writes_since(p).await
+    }
+    async fn watermark(&self, p: DeviceId) -> Result<Option<Watermark>, StoreError> {
+        self.hit();
+        self.inner.watermark(p).await
+    }
+    async fn advance_watermark(&self, p: DeviceId, to: Watermark) -> Result<(), StoreError> {
+        self.hit();
+        self.inner.advance_watermark(p, to).await
+    }
+}
+
+/// Store calls of one `plan.<name>` on a ranked stack of `n` items.
+fn calls_for(name: &str, n: usize) -> usize {
+    let store = Counting {
+        inner: SimStore::new(DeviceId::from_u128(1)),
+        calls: 0.into(),
+    };
+    let clock = SimClock::new(NOW);
+    let by_agents = ModuleStore::new(&store, "agents", Author::Assistant, &clock);
+    let ops: Vec<ItemOp> = (0..n)
+        .map(|_| ItemOp::Create {
+            id: None,
+            kind: ItemType::Gesture,
+            title: "t".into(),
+            recipient: Recipient::Pilot,
+            origin_object: None,
+            parent: None,
+            due: None,
+            on_behalf_of_user: false,
+            options: vec![],
+        })
+        .collect();
+    ready(by_agents.apply_items(&[], &ops)).expect("batch");
+    let ctx = Context {
+        author: Author::CliUser,
+        clock: &clock,
+        store: ModuleStore::new(&store, "plan", Author::CliUser, &clock),
+        ai: None,
+        caller: None,
+    };
+    let mut run = || ready(Module::<Counting>::execute(&Plan, name, inp(&[]), &ctx)).expect(name);
+    run(); // first sight ranks the batch
+    store.calls.set(0);
+    run();
+    store.calls.get()
+}
+
+#[test]
+fn displaying_the_stack_reads_a_constant_number_of_times() {
+    // PROP-ST06-4, RG-ST06-G.2
+    for name in ["plan.list", "plan.now"] {
+        let counts: Vec<usize> = [10, 100, 400].iter().map(|&n| calls_for(name, n)).collect();
+        assert!(counts[0] > 0, "{name}: the counter sees the reads");
+        assert!(counts.iter().all(|&c| c == counts[0]), "{name}: {counts:?}");
+    }
+}
