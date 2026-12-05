@@ -10,8 +10,8 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Category, Context, ModuleStore, PreScan, conforms,
-    document, encode, pre_scan, render,
+    ActionDescriptor, ActionError, Author, Catalog, Category, Context, ModuleStore, PreScan,
+    check_pilot, command_path, conforms, document, encode, pre_scan, render,
 };
 use arbitre_sqlite::SqliteStore;
 use clap::ArgMatches;
@@ -107,12 +107,30 @@ fn caller() -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
+/// The pilot-only action whose command path opens `args` (options skipped), RG-STA1-9.3.
+fn pilot_called<'a>(args: &[OsString], catalog: &'a Catalog) -> Option<&'a ActionDescriptor> {
+    let mut words = Vec::new();
+    let mut rest = args.iter().skip(1).map(|a| a.to_string_lossy());
+    while let Some(a) = rest.next().filter(|a| a != "--") {
+        if a == "--store" {
+            rest.next();
+        } else if !a.starts_with('-') {
+            words.push(a.into_owned());
+        }
+    }
+    catalog.actions().iter().filter(|a| a.pilot_only).find(|a| {
+        let path = command_path(&a.name);
+        words.len() >= path.len() && path.iter().zip(&words).all(|(p, w)| p == w)
+    })
+}
+
 fn execute(
     action: &ActionDescriptor,
     leaf: &ArgMatches,
     modules: &Modules,
     located: Located,
 ) -> Outcome {
+    check_pilot(action, Author::CliUser)?;
     let store = match located.handle {
         Some(s) => s,
         None => store::open(&located.path?)?,
@@ -175,6 +193,10 @@ fn run(args: &[OsString], scan: PreScan) -> Done {
     }
     let catalog = modules::catalog(&modules, |m| enabled.contains(m))
         .expect("a subset of a valid build is valid");
+    let refused = pilot_called(args, &catalog).and_then(|a| check_pilot(a, Author::CliUser).err());
+    if let Some(e) = refused {
+        return finish(Err(e), json);
+    }
     let matches = match cli::command(&catalog).try_get_matches_from(args) {
         Ok(m) => m,
         Err(e) => return clap_exit(e, json),

@@ -290,7 +290,9 @@ fn list_modules(env: &Env<'_>) -> Result<Value, ActionError> {
         .map(|m| {
             let enabled = on.contains(m.id());
             let actions = if enabled {
-                m.actions().iter().map(describe).collect()
+                // Pilot-only actions are not listed (RG-STA1-9.2).
+                let shown = m.actions().into_iter().filter(|a| !a.pilot_only);
+                shown.map(|a| describe(&a)).collect()
             } else {
                 Vec::new()
             };

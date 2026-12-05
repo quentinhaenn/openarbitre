@@ -16,7 +16,8 @@ pub type Outcome = Result<Value, ActionError>;
 /// properties; global `--json`, `--store`; no short options (RG-ST03-4.7).
 pub fn command(catalog: &Catalog) -> Command {
     let mut root = Node::default();
-    for a in catalog.actions() {
+    // Pilot-only actions are the GUI's: no command path (RG-STA1-9.2).
+    for a in catalog.actions().iter().filter(|a| !a.pilot_only) {
         let node = command_path(&a.name)
             .into_iter()
             .fold(&mut root, |n, seg| n.children.entry(seg).or_default());
