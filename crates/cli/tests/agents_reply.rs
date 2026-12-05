@@ -404,7 +404,7 @@ fn reading_writes_nothing_and_lists_nothing_for_a_stranger() {
     assert!(r.stdout.contains("state: authorized\n"), "{}", r.stdout);
     assert!(
         r.stdout
-            .contains("next: go given; the executor is not available yet\n")
+            .contains("next: go given; run it with agents gesture run --gesture <id>\n")
     );
 }
 

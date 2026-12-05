@@ -50,8 +50,10 @@ impl State {
 }
 
 pub const NEXT_WAITING: &str = "the pilot has not answered; continue other work or end your turn";
-pub const NEXT_AUTHORIZED: &str = "go given; the executor is not available yet";
+pub const NEXT_AUTHORIZED: &str = "go given; run it with agents gesture run --gesture <id>";
 pub const NEXT_EXECUTING: &str = "running; read again later";
+pub const NEXT_LOST: &str =
+    "the run's process is gone and its outcome was lost; run agents exec recover";
 pub const NEXT_DONE: &str = "nothing to do";
 pub const NEXT_SENT_BACK: &str =
     "the pilot sent this to you: do it, then run agents gesture resolve";
@@ -99,6 +101,13 @@ pub struct Reading {
     pub outcome: Option<Outcome>,
     pub warnings: Vec<String>,
     pub next: String,
+}
+
+/// RG-ST37-2.2: a run whose process is gone says what to do (read-only, nothing is written).
+pub fn mark_lost(r: &mut Reading, lost: bool) {
+    if lost && r.state == State::Executing {
+        r.next = NEXT_LOST.into();
+    }
 }
 
 /// The copy matters only for an authorized "to authorize" gesture (row 7).

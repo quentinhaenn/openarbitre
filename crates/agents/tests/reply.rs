@@ -281,3 +281,23 @@ proptest! {
         prop_assert_eq!(allowed(&g, &r), a == b);
     }
 }
+
+#[test]
+fn a_lost_run_names_the_recovery_without_changing_its_state() {
+    use arbitre_agents::reply::{NEXT_EXECUTING, NEXT_LOST, mark_lost};
+    let i = item(Active, Pilot);
+    let mut run = ext();
+    run.executing = true;
+    let mut r = read(&i, &run, true, CopyCheck::Skipped);
+    mark_lost(&mut r, false);
+    assert_eq!(
+        (r.state, r.next.as_str()),
+        (State::Executing, NEXT_EXECUTING)
+    );
+    mark_lost(&mut r, true);
+    assert_eq!((r.state, r.next.as_str()), (State::Executing, NEXT_LOST));
+    // only a running gesture is concerned
+    let mut w = read(&i, &ext(), true, CopyCheck::Skipped);
+    mark_lost(&mut w, true);
+    assert_eq!(w.state, State::Waiting);
+}

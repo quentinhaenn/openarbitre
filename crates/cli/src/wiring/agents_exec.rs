@@ -1,0 +1,647 @@
+//! Executor of authorized gestures (ST-37): the `run`, `interrupt` and `recover` actions and the
+//! short-lived envelope process. Rules are in `arbitre_agents::exec`, the lease and the process
+//! group in `arbitre_agents::lease`; this file reads, sequences and writes.
+//! Why and ceilings: `docs/decisions/ST-37-executor.md`.
+
+use std::ffi::OsStr;
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::time::Duration;
+
+use arbitre_agents::exec::*;
+use arbitre_agents::gesture::is_critical;
+use arbitre_agents::key::rel_dir;
+use arbitre_agents::lease::{self, Launch, Running, TakeError, Taken, log_path, probe, stop_group};
+use arbitre_agents::pilot::CopyState;
+use arbitre_agents::refusal::*;
+use arbitre_agents::settings::Settings;
+use arbitre_core::{ActionDescriptor, ActionError, Author, Clock, Context, ItemOp, Output, Repo};
+use arbitre_core::{ModuleStore, Store, StoredStatus, Value, decode, encode};
+
+use super::pilot::{Loaded, fields, pilot_load, refused, unknown, write};
+use super::*;
+
+pub const RUN: &str = "agents.gesture.run";
+pub const INTERRUPT: &str = "agents.gesture.interrupt";
+pub const RECOVER: &str = "agents.exec.recover";
+
+/// How long a requester waits for the envelope's first line.
+const FIRST_LINE: Duration = Duration::from_secs(10);
+/// The envelope's argument that opens a take (never in a catalogue).
+pub const ENVELOPE: &str = "exec-envelope";
+
+pub fn descriptors() -> Vec<ActionDescriptor> {
+    let id_result = || {
+        vec![
+            word("id", "Item id.", true),
+            word("result", "What happened.", true),
+        ]
+    };
+    let mut run_out = id_result();
+    run_out.push(word("next", "What to do next.", false));
+    vec![
+        mutating(action(
+            RUN,
+            "Runs an authorized gesture once, in its working copy, with no new go.",
+            vec![
+                named("gesture", "Gesture item id."),
+                word("chantier", "Your declared chantier.", false),
+            ],
+            run_out,
+        )),
+        ActionDescriptor {
+            pilot_only: true,
+            ..mutating(action(
+                INTERRUPT,
+                "Stops the running command of a gesture.",
+                vec![named("id", "Gesture item id.")],
+                id_result(),
+            ))
+        },
+        mutating(action(
+            RECOVER,
+            "Closes the runs whose process is gone with an unknown outcome.",
+            vec![],
+            vec![prop(
+                "recovered",
+                "Gesture ids whose run was closed.",
+                true,
+                list(string(None)),
+            )],
+        )),
+    ]
+}
+
+/// Store file of this process (`--store`, `ARBITRE_STORE`, default): the executor keeps its
+/// files beside it.
+fn store_path() -> Result<PathBuf, ActionError> {
+    let args: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let scan = arbitre_core::pre_scan(&words);
+    crate::store::location(
+        scan.store.map(OsStr::new),
+        |k| std::env::var_os(k),
+        std::env::consts::OS,
+    )
+}
+
+fn data_dir(store: &Path) -> PathBuf {
+    store
+        .parent()
+        .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
+}
+
+fn log_of(store: &Path, id: &str) -> Result<PathBuf, ActionError> {
+    log_path(&data_dir(store), id).ok_or_else(unknown)
+}
+
+/// The run's process is gone but its outcome is not written (live, read-only).
+pub(super) fn is_lost(id: &str, ext: &arbitre_agents::pilot::Extension) -> bool {
+    ext.executing
+        && store_path()
+            .and_then(|p| log_of(&p, id))
+            .is_ok_and(|log| recovery(probe(&log), ext) == Recovery::Lost)
+}
+
+/// Who asks (RG-ST37-1.2): declared, not proven.
+pub(super) struct Who {
+    pub pilot: bool,
+    pub session: String,
+    pub chantier: String,
+}
+
+/// A gesture as the run needs it: facts of ST-44 plus what to run.
+struct Gest {
+    id: String,
+    l: Loaded,
+    command: String,
+    rel_dir: String,
+    target: String,
+    session: String,
+    pending: String,
+}
+
+async fn read<S: Store>(ctx: &Context<'_, S>, id: &str) -> Result<Gest, ActionError> {
+    let l = pilot_load(&ctx.store, id).await?;
+    let st = ctx.store.state("gesture", id).await.map_err(map_store)?;
+    let t = |k: &str| st.as_ref().and_then(|s| s.text(k)).unwrap_or_default();
+    Ok(Gest {
+        id: id.into(),
+        command: t("command"),
+        rel_dir: t("rel_dir"),
+        target: t("target"),
+        session: t("session"),
+        pending: t("pending_source_read"),
+        l,
+    })
+}
+
+/// What a finished run writes.
+struct Ending {
+    res: Res,
+    cause: Cause,
+    code: Option<i32>,
+    copy_changed: bool,
+}
+
+/// A launched run: the process and what the envelope needs to close it.
+pub(super) struct Taking {
+    running: Running,
+    gest: Gest,
+    limit: Duration,
+}
+
+/// The alert of a finished run, deposited by the envelope (a module cannot write signals).
+pub(super) struct Alert(pub String);
+
+impl<R: Repo> Agents<R> {
+    /// RG-ST37-1.1, run by the envelope: the lease, the checks in order, `executing`, launch.
+    pub(super) async fn take<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        id: &str,
+        who: &Who,
+        store: &Path,
+    ) -> Result<Taking, ActionError> {
+        let log = log_of(store, id)?;
+        let g = read(ctx, id).await?;
+        let lease = match lease::take(&log) {
+            Ok(t) => t,
+            Err(TakeError::Busy) => {
+                return Err(refused(Refusal::new(RUNNING, "gesture", "running")));
+            }
+            Err(TakeError::Unavailable(m)) => {
+                return Err(refused(Refusal::new(EXEC_UNAVAILABLE, "gesture", m)));
+            }
+        };
+        if recovery(Probe::Free, &g.l.ext) == Recovery::Lost {
+            self.close_lost(ctx, &g).await?;
+            let why = "the previous run's outcome was lost and is now unknown; ask again to rerun";
+            return Err(refused(Refusal::new(OUTCOME_RECOVERED, "gesture", why)));
+        }
+        self.checks(ctx, &g, who).await?;
+        #[cfg(any(test, feature = "test-actions"))]
+        test_hook::between_check_and_write();
+        let now = ctx.clock.now() as i64;
+        let w = fields(
+            id,
+            vec![
+                (
+                    "executing",
+                    Executing {
+                        started: now,
+                        pgid: None,
+                    }
+                    .encode(),
+                ),
+                ("taken_at", now.to_string()),
+            ],
+        );
+        ctx.store.apply(&w).await.map_err(map_apply)?;
+        let launched = self.recheck_and_launch(ctx, &g, lease, now).await;
+        if launched.is_err() {
+            let clear = fields(id, vec![("executing", String::new())]);
+            ctx.store.apply(&clear).await.map_err(map_apply)?;
+        }
+        launched
+    }
+
+    /// Steps 3 to 6 of RG-ST37-1.1; a stale copy writes its marker and clears the go.
+    async fn checks<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        g: &Gest,
+        who: &Who,
+    ) -> Result<(), ActionError> {
+        let caller = Caller {
+            pilot: who.pilot,
+            session: &who.session,
+            chantier: &who.chantier,
+        };
+        let ok = allowed(&caller, &g.session, &g.l.ext.chantier);
+        take_checks(&g.l.facts(), ok).map_err(refused)?;
+        bound(&g.l.ext.fingerprint, &g.command, &g.rel_dir)
+            .then_some(())
+            .and_then(|()| rel_dir(&g.rel_dir))
+            .ok_or_else(|| {
+                refused(Refusal::new(
+                    NOT_AUTHORIZED,
+                    "authorization",
+                    "command differs from the go",
+                ))
+            })?;
+        let state = self.copy_state(&g.l.ext).await;
+        let now = ctx.clock.now() as i64;
+        if let Err(d) = copy_check(&g.l.ext.revision, &state, now) {
+            if let Some(stale) = &d.stale {
+                let w = fields(
+                    &g.id,
+                    vec![("stale", stale.encode()), ("authorized", String::new())],
+                );
+                ctx.store.apply(&w).await.map_err(map_apply)?;
+            }
+            return Err(refused(d.refusal));
+        }
+        Ok(())
+    }
+
+    /// Step 7: after `executing` is written, the go must still hold; then launch.
+    async fn recheck_and_launch<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        g: &Gest,
+        lease: Taken,
+        started: i64,
+    ) -> Result<Taking, ActionError> {
+        let fresh = read(ctx, &g.id).await?;
+        taker_rule(&fresh.l.facts()).map_err(refused)?;
+        let settings = ctx
+            .store
+            .state("settings", "pilot")
+            .await
+            .map_err(map_store)?;
+        let limit = d_exec_secs(settings.and_then(|s| s.text("d_exec_secs")).as_deref());
+        let copy = std::path::Path::new(&g.l.ext.copy).join(&g.rel_dir);
+        let launch = Launch {
+            command: &g.command,
+            cwd: &copy,
+            started,
+        };
+        let running = lease.launch(&launch).map_err(|e| {
+            refused(Refusal::new(
+                EXEC_UNAVAILABLE,
+                "gesture",
+                format!("cannot start: {e}"),
+            ))
+        })?;
+        let run = Executing {
+            started,
+            pgid: Some(running.pgid),
+        };
+        let w = fields(&g.id, vec![("executing", run.encode())]);
+        let _ = ctx.store.apply(&w).await; // without a pgid only `interrupt` is unavailable
+        Ok(Taking {
+            running,
+            gest: read(ctx, &g.id).await?,
+            limit: Duration::from_secs(limit),
+        })
+    }
+
+    /// Waits for the run and writes its one outcome (RG-ST37-3.1 to 3.3); the alert, if any.
+    pub(super) async fn finish<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        t: Taking,
+    ) -> Result<Option<Alert>, ActionError> {
+        let ended = t.running.wait(t.limit);
+        let fresh = read(ctx, &t.gest.id).await?;
+        let cause = ended_cause(&fresh.l.ext, ended.timed_out);
+        let end = Ending {
+            res: result_of(cause, ended.code),
+            cause,
+            code: ended.code,
+            copy_changed: self.copy_changed(&fresh).await,
+        };
+        let alert = self.write_outcome(ctx, &fresh, &end).await?;
+        drop(ended.guard);
+        Ok(alert)
+    }
+
+    async fn copy_changed(&self, g: &Gest) -> bool {
+        !matches!(
+            self.copy_state(&g.l.ext).await,
+            Ok(CopyState::Conforming) | Err(_)
+        )
+    }
+
+    /// One apply: outcome, `executing` cleared, authorization and status per `settle`.
+    async fn write_outcome<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        g: &Gest,
+        e: &Ending,
+    ) -> Result<Option<Alert>, ActionError> {
+        let critical = critical_of(ctx, g).await;
+        let s = settle(e.res, critical);
+        let at = ctx.clock.now() as i64;
+        let mut own = vec![
+            (
+                "last_outcome",
+                encode_outcome(e.res, at, e.copy_changed, e.cause, e.code),
+            ),
+            ("executing", String::new()),
+        ];
+        if s.consume {
+            own.push(("authorized", String::new()));
+        }
+        let mut done = s.done && g.l.item.stored == StoredStatus::Active;
+        if !g.pending.is_empty() {
+            own.push(("pending_source_read", String::new()));
+            done |= g.pending == "closed" && g.l.item.stored == StoredStatus::Active;
+        }
+        let ops: Vec<ItemOp> = done
+            .then(|| ItemOp::SetStatus {
+                id: g.id.clone(),
+                to: StoredStatus::Done,
+            })
+            .into_iter()
+            .collect();
+        write(ctx, &fields(&g.id, own), &ops).await?;
+        Ok(s.alert.then(|| {
+            let how = e.cause.as_str();
+            Alert(format!(
+                "{}: run {} ({how})",
+                g.l.item.title,
+                e.res.as_str()
+            ))
+        }))
+    }
+
+    /// RG-ST37-3.4: the lease is free and held by the caller; close the run as lost.
+    async fn close_lost<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        g: &Gest,
+    ) -> Result<(), ActionError> {
+        let end = Ending {
+            res: Res::Unknown,
+            cause: lost_cause(&g.l.ext),
+            code: None,
+            copy_changed: self.copy_changed(g).await,
+        };
+        self.write_outcome(ctx, g, &end).await.map(drop)
+    }
+
+    /// `agents.exec.recover`: every gesture with `executing` and a free lease (try, never wait).
+    pub(super) async fn recover<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let store = store_path()?;
+        let mut done = Vec::new();
+        for (id, st) in ctx.store.records("gesture").await.map_err(map_store)? {
+            if st.text("executing").is_none_or(|t| t.is_empty()) {
+                continue;
+            }
+            let Ok(log) = log_of(&store, &id) else {
+                continue;
+            };
+            let Ok(guard) = lease::take(&log) else {
+                continue;
+            };
+            let g = read(ctx, &id).await?;
+            if recovery(Probe::Free, &g.l.ext) == Recovery::Lost {
+                self.close_lost(ctx, &g).await?;
+                done.push(Value::Str(id));
+            }
+            drop(guard);
+        }
+        Ok(object([("recovered", Value::List(done))]))
+    }
+
+    /// RG-ST37-5.1, pilot only: records the interrupt, stops the group from the recorded id,
+    /// then makes sure an outcome is written even if the envelope is dead.
+    pub(super) async fn interrupt<S: Store>(
+        &self,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let id = s(input, "id");
+        let g = read(ctx, &id).await?;
+        let log = log_of(&store_path()?, &id)?;
+        self.interrupt_at(ctx, &g, &log).await?;
+        Ok(object([
+            ("id", Value::Str(id)),
+            ("result", Value::Str("interrupted".into())),
+        ]))
+    }
+
+    async fn interrupt_at<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        g: &Gest,
+        log: &Path,
+    ) -> Result<(), ActionError> {
+        let no = |id, why| refused(Refusal::new(id, "gesture", why));
+        if !g.l.ext.executing || probe(log) == Probe::Free {
+            return Err(no(NOT_RUNNING, "nothing is running"));
+        }
+        let Some(pgid) = g.l.ext.pgid else {
+            return Err(no(STARTING, "the command is starting, retry"));
+        };
+        let at = ctx.clock.now() as i64;
+        let w = fields(&g.id, vec![("interrupt", Interrupt { at }.encode())]);
+        ctx.store.apply(&w).await.map_err(map_apply)?;
+        stop_group(pgid, log);
+        self.settle_after_stop(ctx, &g.id, log).await
+    }
+
+    /// After the stop: if the envelope is alive it writes the outcome; else write it here.
+    async fn settle_after_stop<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        id: &str,
+        log: &Path,
+    ) -> Result<(), ActionError> {
+        for _ in 0..(STOP_GRACE_SECS + 1) * 10 {
+            let g = read(ctx, id).await?;
+            if !g.l.ext.executing {
+                return Ok(());
+            }
+            if let Ok(guard) = lease::take(log) {
+                let fresh = read(ctx, id).await?;
+                if recovery(Probe::Free, &fresh.l.ext) == Recovery::Lost {
+                    self.close_lost(ctx, &fresh).await?;
+                }
+                drop(guard);
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        Ok(())
+    }
+
+    /// The `run` action: checks the id, spawns the envelope, reads its first line.
+    pub(super) async fn run_action<S: Store>(
+        &self,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let id = s(input, "gesture");
+        if !id_is_file_name(&id) {
+            return Err(unknown());
+        }
+        pilot_load(&ctx.store, &id).await?;
+        spawn_envelope(
+            &id,
+            &s(input, "chantier"),
+            ctx.author == Author::UiUser,
+            &store_path()?,
+        )
+    }
+}
+
+/// `critical_targets` read against the gesture; an unreadable setting counts as critical.
+async fn critical_of<S: Store>(ctx: &Context<'_, S>, g: &Gest) -> bool {
+    let Ok(st) = ctx.store.state("settings", "pilot").await else {
+        return true;
+    };
+    let targets = st.and_then(|s| s.text("critical_targets"));
+    !Settings::from_text(targets.as_deref()).is_ok_and(|s| !is_critical(&s, &g.target, &g.command))
+}
+
+/// The first line the envelope prints: `taken`, or `refused\t<id>\t<message>`.
+fn spawn_envelope(
+    id: &str,
+    chantier: &str,
+    pilot: bool,
+    store: &Path,
+) -> Result<Output, ActionError> {
+    let gone = |m: String| ActionError::tool_error("exec_unavailable", m);
+    let mut c = Command::new(std::env::current_exe().map_err(|e| gone(e.to_string()))?);
+    c.args([ENVELOPE, id, "--store"]).arg(store);
+    if pilot {
+        c.arg("--as-pilot");
+    }
+    if !chantier.is_empty() {
+        c.args(["--chantier", chantier]);
+    }
+    c.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .process_group(0);
+    let mut child = c.spawn().map_err(|e| gone(e.to_string()))?;
+    let out = child.stdout.take().expect("piped");
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        let _ = BufReader::new(out).read_line(&mut line);
+        let _ = tx.send(line);
+        let _ = child.wait();
+    });
+    let result = |r: &str, next: Option<&str>| {
+        let mut o = vec![
+            ("id", Value::Str(id.into())),
+            ("result", Value::Str(r.into())),
+        ];
+        o.extend(next.map(|n| ("next", Value::Str(n.into()))));
+        Ok(object(o))
+    };
+    match rx.recv_timeout(FIRST_LINE) {
+        Err(_) => result("taking", Some("read the outcome with agents reply")),
+        Ok(line) => answer(line.trim_end(), id).map_or_else(
+            || Err(gone("the executor stopped before answering".into())),
+            |a| a,
+        ),
+    }
+}
+
+/// The envelope's first line: `taken`, or `refused|error <TAB> id <TAB> message [<TAB> data]`.
+fn answer(line: &str, id: &str) -> Option<Result<Output, ActionError>> {
+    let parts: Vec<&str> = line.split('\t').collect();
+    let with_data = |e: ActionError| match parts.get(3).and_then(|d| decode(d)) {
+        Some(d) => e.with_data(d),
+        None => e,
+    };
+    match parts[..] {
+        ["taken"] => Some(Ok(object([
+            ("id", Value::Str(id.into())),
+            ("result", Value::Str("taken".into())),
+            (
+                "next",
+                Value::Str("read the outcome with agents reply".into()),
+            ),
+        ]))),
+        ["refused", eid, msg, ..] => Some(Err(with_data(ActionError::refusal(eid, msg)))),
+        ["error", eid, msg, ..] => Some(Err(with_data(ActionError::tool_error(eid, msg)))),
+        _ => None,
+    }
+}
+
+/// `arbitre exec-envelope <gesture> --store <path> [--chantier <c>] [--as-pilot]`: the take,
+/// the run and its outcome. Prints one line, then works on; exit 0 unless it refused.
+pub fn envelope(args: &[&str]) -> u8 {
+    let mut it = args.iter().copied();
+    let id = it.next().unwrap_or_default().to_string();
+    let (mut store, mut who) = (
+        None,
+        Who {
+            pilot: false,
+            session: std::env::var("ARBITRE_SESSION").unwrap_or_default(),
+            chantier: String::new(),
+        },
+    );
+    while let Some(a) = it.next() {
+        match a {
+            "--store" => store = it.next().map(PathBuf::from),
+            "--chantier" => who.chantier = it.next().unwrap_or_default().into(),
+            "--as-pilot" => who.pilot = true,
+            _ => {}
+        }
+    }
+    let line = |s: String| {
+        let mut out = std::io::stdout().lock();
+        let _ = writeln!(out, "{s}").and_then(|()| out.flush());
+    };
+    let Some(store) = store else {
+        line("error\texec_unavailable\tno store".into());
+        return 1;
+    };
+    match envelope_run(&id, &who, &store, &line) {
+        Ok(()) => 0,
+        Err(e) => {
+            let kind = if e.category() == arbitre_core::Category::Refusal {
+                "refused"
+            } else {
+                "error"
+            };
+            let data = e.data().map(encode).unwrap_or_default();
+            let msg = e.message().replace(['\n', '\t'], " ");
+            line(format!("{kind}\t{}\t{msg}\t{data}", e.id()));
+            1
+        }
+    }
+}
+
+fn envelope_run(
+    id: &str,
+    who: &Who,
+    store: &Path,
+    line: &dyn Fn(String),
+) -> Result<(), ActionError> {
+    let sqlite = crate::store::open(store)?;
+    let clock = crate::clock::SystemClock;
+    let author = Author::System;
+    let ctx = Context {
+        author,
+        clock: &clock,
+        store: ModuleStore::new(&sqlite, "agents", author, &clock),
+        ai: None,
+        caller: None,
+    };
+    let agents = Agents::new(arbitre_sources::git::Git);
+    let taking = crate::store::block_on(agents.take(&ctx, id, who, store))??;
+    line("taken".into());
+    if let Some(Alert(m)) = crate::store::block_on(agents.finish(&ctx, taking))?? {
+        let _ = crate::signals::deposit(&sqlite, clock.now(), "agents", &m);
+    }
+    Ok(())
+}
+
+/// A pause for tests between the check and the `executing` write (PROP-ST37-9).
+#[cfg(any(test, feature = "test-actions"))]
+mod test_hook {
+    pub fn between_check_and_write() {
+        if let Ok(p) = std::env::var("ARBITRE_TEST_PAUSE_FILE") {
+            while std::path::Path::new(&p).exists() {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        }
+    }
+}

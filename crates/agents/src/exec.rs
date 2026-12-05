@@ -1,7 +1,7 @@
 //! Rules of the executor, pure (ST-37 RG-ST37-1.1 to 1.3, 2.2, 3.1 to 3.4, 4.3). The wiring
 //! reads, calls these, writes; process and lease I/O is in `lease.rs`. Why: `docs/decisions/ST-37-executor.md`.
 
-use arbitre_core::{Recipient, StoredStatus, Value};
+use arbitre_core::{Recipient, StoredStatus, Value, decode};
 
 use crate::key::{canonical, strip_control, text};
 use crate::pilot::{
@@ -187,6 +187,16 @@ pub fn allowed(c: &Caller, g_session: &str, g_chantier: &str) -> bool {
 
 fn denied<T>(id: &'static str, field: &str, why: &str) -> Result<T, Refusal> {
     Err(Refusal::new(id, field, why))
+}
+
+/// The authorized fingerprint names this command and directory (INV-ST37-2): its first and
+/// seventh elements, as ST-33 seals them.
+pub fn bound(fingerprint: &str, command: &str, rel_dir: &str) -> bool {
+    let Some(Value::List(l)) = decode(fingerprint) else {
+        return false;
+    };
+    let is = |i: usize, want: &str| matches!(l.get(i), Some(Value::Str(s)) if s == want);
+    is(0, command) && is(6, rel_dir)
 }
 
 /// The taker rule of ST-44, with the reason named; also the recheck of step 7.

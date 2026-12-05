@@ -116,6 +116,7 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
     let want = [
         "agents.gesture.done",
         "agents.gesture.grant",
+        "agents.gesture.interrupt",
         "agents.gesture.revoke",
         "agents.gesture.send-back",
         "agents.settings.set",

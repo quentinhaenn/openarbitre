@@ -17,6 +17,13 @@ mod diff;
 #[path = "wiring/fake.rs"]
 mod fake;
 
+/// The hidden executor process (ST-37): runs and exits when `words` ask for it.
+pub fn exec_envelope_if_asked(words: &[&str]) {
+    if words.first() == Some(&agents::ENVELOPE) {
+        std::process::exit(agents::envelope(&words[1..]).into());
+    }
+}
+
 pub type Modules = Vec<Box<dyn Module<SqliteStore>>>;
 
 /// Toggleable modules of this build.

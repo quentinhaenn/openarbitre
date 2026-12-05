@@ -16,10 +16,14 @@ use arbitre_core::{
 use super::foundation::{action, list, mutating, object, prop, string, text as input_text};
 use crate::store::{map_apply, map_item, map_store};
 
+#[path = "agents_exec.rs"]
+mod exec;
 #[path = "agents_pilot.rs"]
 mod pilot;
 #[path = "agents_reply.rs"]
 mod reply;
+
+pub(crate) use exec::{ENVELOPE, envelope};
 
 /// `R` is the git adapter, injected by `modules.rs`.
 pub struct Agents<R> {
@@ -734,6 +738,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
         ]
         .into_iter()
         .chain(pilot::descriptors())
+        .chain(exec::descriptors())
         .collect()
     }
 
@@ -756,6 +761,9 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 | pilot::DONE
                 | pilot::SETTINGS_SET
                 | pilot::RESOLVE => self.pilot_action(action, &input, ctx).await,
+                exec::RUN => self.run_action(&input, ctx).await,
+                exec::INTERRUPT => self.interrupt(&input, ctx).await,
+                exec::RECOVER => self.recover(ctx).await,
                 reply::REPLY => self.reply(&input, ctx).await,
                 reply::SHOW => self.show(&input, ctx).await,
                 _ => refusals(&ctx.store).await,
