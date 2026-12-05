@@ -432,3 +432,11 @@ Chacun se corrige en une règle (voir les correctifs). La V1 reste faisable, à 
 ## Arbitrage de Quentin sur l'itération 2 — modèle de menace (2026-12-05)
 
 **Risque résiduel assumé.** Les agents pilotés sont semi-fiables : ils doivent parfois agir au nom du pilote, y compris sur des composants sensibles (`.env`, configuration…), et ce qu'ils produisent est relu et revu en CI. La sécurité de V1 vise les **erreurs** (go ambigu, go périmé, double exécution, geste fermé à tort, cible qui a changé) et la traçabilité, **pas un agent malveillant** qui tournerait sous le même compte système (N-1, N-2) : ce cas est documenté comme risque accepté, la CI et la revue en sont le filet. Le bac à sable n'est pas obligatoire en V1 (possible, non exigé).
+
+## Réponses de Quentin aux questions de l'itération 2 (2026-12-05)
+
+- **Q1 bac à sable :** au choix de l'utilisateur, **par session** (lancer une session sandboxée ou non). Non obligatoire.
+- **Q2 issue inconnue sur cible non critique :** relançable sans le pilote (pas grave sur un système non critique). Sur cible critique, le pilote tranche.
+- **Q3 déposant non vérifié :** accepté. Le pilote doit pouvoir lancer ses agents hors d'OpenArbitre ; leurs gestes peuvent mener à une exécution, toujours via le go du pilote (fenêtre de présence, empreinte).
+- **Q4 origine du cycle d'un chantier :** à reformuler.
+- **Q5 `remplace` :** reporté après la V1. Arêtes V1 : `bloque`, `partie_de`.
