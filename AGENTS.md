@@ -1,0 +1,49 @@
+# AGENTS.md
+
+Rules for any agent (or human) working in this repository, whatever the tool. `CLAUDE.md` only imports this file.
+Project rules (CI, zones, frozen contract, glossary) live in [`CONTRIBUTING.md`](CONTRIBUTING.md): read it too; this file does not repeat it.
+
+## Before writing code
+
+- **C-TDD first.** No feature logic without its cycle in `.ctdd/stories/ST-xx/`: story → specs → architecture → plan → devil's advocate → skeleton → implementation → review. A go on a plan covers scaffolding, not logic.
+- **Read before you write.** Trace the real flow end to end, then search the repo for an existing helper, type or pattern before adding one. Re-implementing what lives a few files away is the most common defect.
+- **Climb the ladder, stop at the first rung that holds:** does it need to exist (YAGNI)? already in the repo? in the standard library? in a dependency already installed? one line? Only then, the minimum code that works. A new dependency is a foundation amendment (`CONTRIBUTING.md`).
+
+## Design
+
+- **KISS**: boring over clever. Fewest files, shortest working diff, once the problem is understood.
+- **YAGNI**: no scaffolding "for later", no option for a value that never changes, no speculative generality.
+- **DRY**: one source of truth per fact (rule, constant, schema). Duplicate twice before abstracting; three copies call for a shared helper.
+- **SOLID, applied with restraint**: one responsibility per module and function; depend on ports where the specs require it (store, clock, AI, sources). No trait with a single implementation, no factory for a single product.
+- **Modules depend on the foundation only, never on each other** (`CADRAGE.md`). All logic lives in the foundation library; interfaces (CLI, MCP, PWA) only wire it.
+- A deliberate shortcut with a known ceiling carries a `ponytail:` comment naming the ceiling and the upgrade path.
+
+## Comments and docs
+
+- A comment says **what**, in one line, plus a pointer to the doc. The **why** (a measurement, a decision history, the reason for a value) goes in the story files, a decision record (`docs/decisions/`) or the PR body.
+- Exception: a counter-intuitive behaviour keeps its technical reason in a short comment, in place.
+- Docstrings only where needed (public API, non-obvious contract, side effect), and short.
+
+## Tests must be able to fail
+
+- A test is kept only if it fails when the code it covers is wrong. Before calling it done, break the code once (invert a condition, return a wrong value), watch the test fail, and say so in the PR ("wrong case tried").
+- Mutation testing is a gate (`CONTRIBUTING.md`). Kill non-equivalent survivors with a test that asserts the exact value or the boundary. Several agents on one machine: `cargo mutants --jobs 1` each.
+- Rejected: asserting on source text instead of running the code; repeating the tested constant (`assert_eq!(CONST, 3)`); weak assertions alone (`is_some()`, `is_ok()`, `!is_empty()`) when a value is expected; mocking the unit under test (mock at the boundary only); no assertion; `#[ignore]` without a reason and a story id.
+- Prefer literal expected values written in the test, at least one invalid or boundary case per behaviour, and a few real tests over many hollow ones.
+
+## Boy-scout rule
+
+The code leaves a PR cleaner than it was found: a hollow test, dead code or a misleading name met along the way is fixed or deleted in that PR, if it is small. Otherwise it gets its own follow-up PR, opened right away.
+
+## Git and PRs
+
+- `main` is protected: every change goes through a PR, `.ctdd/` and docs included.
+- One working copy (worktree) per agent session; never two sessions in the same checkout. A worktree is removed once its work is on the remote.
+- Push only a green state (`scripts/ci.sh` locally); group or squash commits first. Never `--no-verify`.
+- Open the PR as a draft, mark it ready when done. The body states the trade-offs made and where to find them in the code, for a targeted review. A PR too complex to review is split.
+- No AI attribution trailer (`Co-Authored-By`) in commits; the AI policy is in `CONTRIBUTING.md`.
+- A push refused by a guard is a stop: report it, never work around it.
+
+## Language
+
+Everything in the repository is written in English, `.ctdd/` included from ST-02 on (`CONTRIBUTING.md`, "Language").
