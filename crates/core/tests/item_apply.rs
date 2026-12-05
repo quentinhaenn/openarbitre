@@ -175,14 +175,14 @@ fn generated_ids_follow_the_seed_and_the_op_index() {
     ];
     let out = run(&[], &[], Actor::Module("plan"), &ops).unwrap();
     let recs: Vec<_> = out.iter().map(|(r, _, _)| r.as_str()).collect();
-    assert!(recs.contains(&"item/S-0") && recs.contains(&"item/S-1"));
+    assert!(recs.contains(&"item/9785fb19-S-0") && recs.contains(&"item/9785fa19-S-1"));
     // an explicit id keeps the counter of the op, not of the creates
     let ops = [
         create(Some("x"), ItemType::Gesture, "a"),
         create(None, ItemType::Gesture, "b"),
     ];
     let out = run(&[], &[], Actor::Module("plan"), &ops).unwrap();
-    assert!(out.iter().any(|(r, _, _)| r == "item/S-1"));
+    assert!(out.iter().any(|(r, _, _)| r == "item/9785fa19-S-1"));
 }
 
 #[test]
@@ -282,10 +282,14 @@ fn closing_rule_through_set_status() {
         ok(std::slice::from_ref(&d), Actor::Pilot, Active).unwrap(),
         vec![t("item/g", "status", ACTIVE)]
     );
-    // done to deleted is not a listed transition
+    // done to deleted (D-7)
     assert_eq!(
-        id_of(ok(std::slice::from_ref(&d), Actor::Module("agents"), Deleted).unwrap_err()),
-        "item_invalid"
+        ok(std::slice::from_ref(&d), Actor::Module("agents"), Deleted).unwrap(),
+        vec![t("item/g", "status", "\"deleted\"")]
+    );
+    assert_eq!(
+        id_of(ok(std::slice::from_ref(&d), Actor::Module("plan"), Deleted).unwrap_err()),
+        "actor_forbidden"
     );
     // 7b deleted is final, pilot included; same status is not a transition
     let x = with(g.clone(), |i| i.stored = Deleted);
@@ -887,7 +891,37 @@ fn generated_ids_are_stable_across_copies() {
         })
         .collect();
     assert_eq!(ids[0], ids[1]);
-    assert_eq!(ids[0], format!("{}-5000-0", DeviceId::from_u128(D).hex()));
+    let seed = format!("{}-5000", DeviceId::from_u128(D).hex());
+    assert!(ids[0].ends_with(&format!("-{seed}-0")), "{}", ids[0]);
+}
+
+#[test]
+fn generated_ids_differ_from_their_first_characters() {
+    // D-8: the ids of two creations at the same device, different instants or indexes.
+    let ids: Vec<_> = (0..40)
+        .map(|k| {
+            let (s, c) = (store(), SimClock::new(5_000 + k));
+            let v = view(&s, "agents", &c);
+            ready(v.apply_items(&[], &[create(None, ItemType::Gesture, "T")])).unwrap();
+            ready(v.items()).unwrap().0.remove(0).id
+        })
+        .collect();
+    let heads: std::collections::BTreeSet<_> = ids.iter().map(|i| &i[..6]).collect();
+    assert_eq!(heads.len(), ids.len(), "{ids:?}");
+}
+
+#[test]
+fn update_does_not_look_at_the_status() {
+    // D-9: the module owns "a finished item is not edited"; core checks who and validity.
+    let d = with(agents("g"), |i| i.stored = StoredStatus::Done);
+    let out = run(
+        &[d],
+        &[],
+        Actor::Module("agents"),
+        &[update("g", Some("T2"), None)],
+    )
+    .unwrap();
+    assert_eq!(out, vec![t("item/g", "title", "\"T2\"")]);
 }
 
 #[test]
