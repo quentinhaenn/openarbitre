@@ -243,3 +243,188 @@ Spécificateur, 2026-12-05. Règles dans `02_specs.md` (modèle de contrôle en 
 
 - **OpenArbitre exécute lui-même les commandes autorisées** (exécuteur, bail exclusif, retrait possible) ; la session ne fait que demander l'exécution. Validé.
 - **Une copie de travail (worktree) par session dès la V1** : RG-29.1 entre en V1. Validé.
+
+## Revue itération 2
+
+Avocat du diable, 2026-12-05, sur le commit `dc47669`. Relu : la résolution ci-dessus, `02_specs.md` (modèle de contrôle, SPEC-US-19 à 34, RG-3.1, RG-4.1, RG-9.6, RG-9.7, conflits, ambiguïtés, synthèse), les AC amendés de `01_story.md`, `formal/*.puml` et `spec-formelle.md`. Les arbitrages (OpenArbitre lance les sessions et exécute les commandes autorisées, fenêtre sur le modèle de `sudo`, PWA locale, score, échec consommant sur cible critique, V1 élargie, un worktree par session) ne sont pas rediscutés. Les failles ci-dessous montrent des conséquences de ces arbitrages ou des trous dans leur report.
+
+### Verdict
+
+**BLOQUÉ**, avec un chemin court.
+
+La révision est sérieuse : F-4, F-7 à F-10, F-13, F-16, F-19 et F-20 sont réglés par construction. Trois trous restent sur le cœur RG-G12 :
+- **N-1** : la vérification par la machine exécutante repose sur des ancres de confiance (authentificateurs enrôlés, clés de fenêtre, nonces vus) rangées là où une session non restreinte peut écrire. Pendant que la fenêtre est ouverte, une session peut aussi piloter l'interface. AC-25.9 promet qu'« un agent de la même machine ne peut pas en fabriquer une ». Ce n'est vrai qu'avec `restreindre`, une capacité que la spec ne définit pas et rend facultative.
+- **N-2** : l'exécuteur détient des identifiants que la session n'a pas. Il lance du code que la session contrôle et que l'empreinte ne couvre pas : fichiers ignorés, configuration git, `PATH`, copie de travail encore modifiable.
+- **N-3** : l'outil d'exécution est rangé parmi les « sources qui lisent ». Un agent clôt donc son propre geste en fermant sa tâche, ce qui est F-5 par un autre chemin.
+
+Chacun se corrige en une règle (voir les correctifs). La V1 reste faisable, à condition de couper ce qu'elle ne peut pas exercer (voir « Sur-spécification »).
+
+### Statut des failles de l'itération 1
+
+| F | Statut | Raison |
+|---|---|---|
+| F-1 | PARTIEL | Hors fenêtre, rien ne se forge par l'interface. Mais sans `restreindre`, la session peut écrire les ancres de confiance, ou automatiser l'interface pendant la fenêtre (N-1). |
+| F-2 | PARTIEL | La réécriture d'un script suivi est réglée (copie propre, HEAD dans l'empreinte). Restent les fichiers ignorés (`.env`, `node_modules`), la config et les hooks git dans le répertoire commun, le `PATH`, et la course entre le recalcul et la lecture du script dans une copie partagée (N-2, N-11). |
+| F-3 | PARTIEL | Bail, prise atomique et retrait sont écrits. Mais le bail suit la vie de l'exécuteur, pas celle de la commande : un processus orphelin donne une double exécution, et une commande bloquée garde le bail pour toujours, sans retrait possible (N-4). |
+| F-4 | RÉSOLU | `inconnu` est dérivé, bloque et reste dans la pile ; la région de fraîcheur est supprimée. Il reste une imprécision sur un échec local face à une date synchronisée (N-18). |
+| F-5 | PARTIEL | La liste fermée et RG-20.7 sont bonnes. Mais RG-20.2 range l'outil d'exécution parmi les sources qui clôturent, et son état est écrit par l'agent (N-3). |
+| F-6 | RÉSOLU | PWA locale arbitrée, amendement du socle écrit dans RG-3.1, RG-4.1, AC-3.1, AC-4.1 et CONFLIT-27. Le test de parité gelé reste à amender par le Planner. |
+| F-7 | RÉSOLU | `objets(g)` est typé, avec un objet principal ; RG-23.x et RG-25.5 sont réécrites dessus. |
+| F-8 | RÉSOLU | RG-9.6 et RG-9.7 sont stables face aux variations. Les rafales viennent maintenant des insertions (N-10). |
+| F-9 | RÉSOLU | `parent` est un champ, `remplace` a ses règles, l'arête retirée l'emporte. La règle de fusion de la marque « retirée » manque (N-18). |
+| F-10 | RÉSOLU | L'état est une fonction du rapport, avec `A_session` ; une session introuvable est conservée tant qu'on la référence. |
+| F-11 | RÉSOLU | Lanceur à capacités déclarées, règles tenues ou surveillées. La capacité `restreindre` n'est pas définie (N-1). |
+| F-12 | PARTIEL | Brouillon et préproduction sont filtrés. Mais la portée est déclarée par la session : un « fermer la PR » déclaré `fusion` passe, et cette limite n'est pas listée (N-15). |
+| F-13 | RÉSOLU | Les contrôles se font à l'acceptation, sur l'horloge de la machine exécutante ; `A_max` est supprimé. |
+| F-14 | PARTIEL | Le marqueur et la fusion squash sont pris en compte. Mais « aucun commit absent de la branche distante » échoue quand la forge supprime la branche après fusion (N-9). |
+| F-15 | PARTIEL | Les phases et l'amendement sont bien définis. RG-32.2(b) contredit la matrice US-32, ligne 5 (N-8). Le cycle par défaut est lu dans un fichier que l'agent modifie (N-6). |
+| F-16 | RÉSOLU | Ligne V1 tracée. Le dernier arbitrage (RG-29.1 en V1) n'est pas reporté (N-12). |
+| F-17 | PARTIEL | Le report est fait pour l'itération 1, pas pour les arbitrages de l'itération 2 (N-12). |
+| F-18 | RÉSOLU | Reclassements faits. Il reste quelques règles à état classées `@Invariant` (N-13). |
+| F-19 | RÉSOLU | Clé `(chantier, point)`, une seule question, refus visible. L'identité d'un « point » reste à définir (N-13). |
+| F-20 | RÉSOLU | Le geste renvoyé est dans `Actif` et se ferme ; « réponse non délivrée » est en alerte ; un urgent n'est jamais masqué. |
+
+### Failles nouvelles
+
+#### [BLOQUANT] N-1 : la machine exécutante vérifie contre des données que la session peut écrire, et la fenêtre ouverte se pilote par automatisation
+- **Où** : RG-25.13 (« enrôler… », « nonce jamais vu »), RG-25.14 (« Sans la capacité → RG-25.13 tient toujours »), RG-25.11 (clé de fenêtre engendrée par l'interface), RG-26.5 (`restreindre` cité, jamais défini), AC-25.9 (« un agent de la même machine ne peut pas en fabriquer une »).
+- **Problème** :
+  - (a) Pour vérifier, la machine exécutante lit la liste des authentificateurs enrôlés, la clé publique des fenêtres ouvertes et les nonces vus. Si ces données sont dans le stockage d'OpenArbitre, une session non restreinte y ajoute **sa propre clé**, puis signe ce qu'elle veut. La règle d'enrôlement de RG-25.13 ne protège que le *chemin* d'enrôlement, pas la table. Effacer la liste rouvre aussi le chemin « premier authentificateur », et une « présence physique » n'est pas vérifiable.
+  - (b) Même problème pour le binaire `arbitre` et les fichiers de la PWA : avec une installation par `cargo install`, ils sont dans `~/.cargo/bin`, que l'utilisateur peut écrire. Il en va de même pour le cache du service worker dans le profil du navigateur. Un JavaScript modifié affiche une commande et en signe une autre.
+  - (c) Fenêtre ouverte, une session qui hérite des droits d'automatisation du terminal (Accessibilité, Apple Events : cas courant chez un développeur) clique sur « go » dans le navigateur, ou exécute du JavaScript dans l'origine de la PWA (`do JavaScript`). Elle s'autorise ainsi pendant 15 min tout go non critique, fusions et production non critique comprises.
+  - (d) Une clé de fenêtre gardée en IndexedDB pour survivre à un rechargement est un fichier du profil, donc copiable.
+  - (e) Une clé publique d'authentificateur logiciel (authentificateur virtuel du navigateur, passkey sans biométrie) déclare elle-même son drapeau « vérification de l'utilisateur ». La biométrie n'est réelle que si l'enrôlement est sain.
+- **Scénario** : la session est lancée sans `restreindre` (la spec le permet et se contente de l'afficher). Elle insère une ligne dans la table des authentificateurs, ouvre sa propre fenêtre et signe un go de production non critique. RG-25.13 voit une signature valide.
+- **Correctif** :
+  - Écrire que **sans `restreindre`, RG-25.11 à RG-25.13 sont surveillées, pas tenues**. Retirer la phrase de RG-25.14 et corriger AC-25.9 en conséquence.
+  - Définir `restreindre` par une liste vérifiable : pas d'écriture hors de la copie de travail ; pas de lecture du stockage, des clés, des identifiants ni du profil du navigateur ; pas d'Apple Events ni d'Accessibilité ; pas d'écriture du binaire, des fichiers de l'interface ou des répertoires du `PATH`.
+  - Placer les ancres de confiance hors du stockage synchronisé : authentificateurs enrôlés au trousseau, avec un accès limité au binaire signé ; clés de fenêtre et nonces **en mémoire seulement**, avec des nonces émis par la machine exécutante et à usage unique. RG-27.1 est déjà cohérent avec ce choix.
+  - Voir Q1 (sandbox obligatoire en V1).
+
+#### [BLOQUANT] N-2 : l'exécuteur lance, avec ses propres identifiants, du code que la session contrôle et que l'empreinte ne fixe pas
+- **Où** : RG-25.2 (copie propre, « contenu de tout script fixé par la révision », exécutable hors du dépôt), RG-25.4, RG-25.14 (la session n'a pas les identifiants), `securite.puml` (« exécute dans la copie de travail de la session »).
+- **Problème** : l'arbitrage fait de l'exécuteur le seul détenteur des identifiants de fusion et de production. Toute entrée que la session contrôle devient donc une **élévation de privilège**.
+  - (a) « Copie propre » ne regarde pas les fichiers **ignorés** : `.env` (qui désigne la cible réelle), `node_modules`, `target/`, `.venv` sont du code ou de la configuration exécutés par `npm run`, `make` ou `cargo run`.
+  - (b) La configuration git et les hooks d'un worktree vivent dans le répertoire commun, que la session doit pouvoir écrire pour valider ses commits. Un `core.hooksPath` ou un `core.sshCommand` y est donc posable, et un `git push` de l'exécuteur lance du code de la session.
+  - (c) `gh`, `kubectl` et `make` sont résolus par le `PATH`. Ce sont des fichiers que l'empreinte ne couvre pas.
+  - (d) L'exécuteur lance dans la copie **vivante** de la session : entre le recalcul de l'empreinte et la lecture du script (bash lit un script au fil de l'exécution), la session peut encore l'écrire.
+  - (e) Le pilote signe `./scripts/deploy.sh` à la révision X sans voir le contenu du script, que la session a écrit. « On autorise ce qui a été montré » n'est vrai que pour la ligne de commande.
+- **Scénario** : go de production sur `make deploy`, puis la session modifie `.env` (ignoré, donc copie propre) pour viser une autre base. L'exécuteur, avec les identifiants de production, déploie sur cette base.
+- **Correctif** :
+  - L'exécuteur lance depuis **sa propre extraction** de la révision signée, dans un répertoire que les sessions ne peuvent pas écrire, avec un environnement assaini : `PATH` fixe, chemins absolus des exécutables et leur condensé dans l'empreinte, hooks désactivés, config git du dépôt ignorée pour les clés sensibles, aucun fichier ignoré.
+  - Pour un script du dépôt, afficher et signer son **écart avec la branche protégée** ; en production, exiger que le script soit identique à celui de la branche protégée.
+  - Cette extraction propre à l'exécuteur règle aussi N-11.
+
+#### [BLOQUANT] N-3 : l'outil d'exécution est une « source qui lit », donc un agent clôt son propre geste en fermant sa tâche
+- **Où** : RG-20.2 (« … agenda, **outil d'exécution** » parmi les sources qui lisent ; « objet clos → fait, auteur = source »), RG-20.7 (c), `geste.puml` (« source dépose (CLI/MCP, outil d'exécution) »).
+- **Problème** : l'état lu dans l'outil d'exécution (les tâches de Claude Code, par exemple) est **écrit par l'agent**. Un geste créé par cette source se clôt par RG-20.2 quand son objet d'origine se ferme, sans passer par l'objet principal que vise RG-20.7 (c). Les deux règles se contredisent, et c'est F-5 qui revient.
+- **Scénario** : la session dépose une décision par sa liste de tâches, puis marque la tâche « terminée ». La source la lit close, le geste passe `fait` (auteur = source), et la session continue sans le pilote.
+- **Correctif** : distinguer les **sources écrites par un agent** (dépôt CLI/MCP, outil d'exécution) des **sources tierces** (forge, CI, suivi, agenda). Une source écrite par un agent crée et retire, elle ne clôt jamais un geste adressé au pilote. RG-20.7 (c) se limite aux sources tierces, sur l'objet principal d'une sorte de `sortes_lisibles`. Ajouter la ligne de matrice « tâche fermée par l'agent → geste toujours actif ».
+
+#### [MAJEUR] N-4 : le bail suit l'exécuteur, pas la commande
+- **Où** : RG-25.4 (« bail expiré sans issue (exécuteur arrêté, machine redémarrée) → issue inconnue » ; retrait « refusé pendant En exécution »), matrice US-25, ligne 13.
+- **Problème** :
+  - (a) Si l'exécuteur meurt mais que la commande survit (rattachée à `launchd`), le bail expire et le geste repasse `Autorisé` pour une cible non critique. Une seconde prise lance la même commande **pendant** que la première tourne : c'est la double exécution que F-3 voulait écarter.
+  - (b) Une commande qui attend une saisie (invite de `gh`, clé d'hôte `ssh`, `terraform` sans `-auto-approve`) garde un processus vivant. Le bail est renouvelé indéfiniment et le pilote ne peut ni retirer ni interrompre : c'est la douleur 11, déplacée dans l'exécuteur.
+  - (c) L'issue `inconnue` sur une cible non critique ramène à `Autorisé`, et toute session du chantier relance sans le pilote. Après un kill survenu juste après le succès, la commande s'exécute deux fois.
+- **Correctif** : le bail est tenu par le groupe de processus de la commande (verrou détenu par l'enfant). Au redémarrage, chercher un groupe survivant avant de conclure à une issue `inconnue`. Exécution non interactive (stdin fermé, variables qui désactivent les invites), durée maximale par portée, et action du pilote « interrompre ». Pour l'issue `inconnue`, voir Q2.
+
+#### [MAJEUR] N-5 : un dépôt « déposant non vérifié » peut obtenir l'exécution avec les identifiants de l'exécuteur
+- **Où** : RG-21.10, RG-22.1 (« cible absente → la copie de travail de la session »), RG-25.4 (« session du chantier »), modèle de contrôle (« une session lancée hors d'OpenArbitre n'est jamais tenue »).
+- **Problème** : un processus quelconque dépose un « à autoriser » non vérifié. Il n'a ni chantier, ni copie de travail connue, et peut nommer n'importe quel répertoire. Le pilote voit l'étiquette « non vérifié » au milieu de vrais gestes et clique dans sa fenêtre. L'exécuteur lance alors, avec ses identifiants, une commande dont on ne connaît ni l'auteur ni le lieu.
+- **Correctif** : un déposant non vérifié ne peut déposer que des gestes « à la main » et « décision » ; son « à autoriser » est refusé. Voir Q3.
+
+#### [MAJEUR] N-6 : le cycle imposé est lu dans un fichier que l'agent modifie, et créer un chantier n'est pas réservé
+- **Où** : RG-32.1 (« par défaut le cycle déclaré par le dépôt »), RG-25.12 (créer un chantier ne figure pas dans la liste), RG-26.5 (une session en lance une autre).
+- **Problème** : la session modifie la déclaration de cycle dans sa branche (sans phase « avocat du diable » ni « plan »), crée un nouveau chantier (action non réservée) et y lance un codeur. US-32 (« par l'outil, pas par la bonne volonté de l'agent ») tombe, par le même mécanisme que CONFLIT-12 pour les invariants.
+- **Correctif** : le cycle par défaut se lit sur la **branche protégée**, jamais sur la branche de la session. Une modification du fichier de cycle remonte comme décision. Voir Q4 sur la création de chantier.
+
+#### [MAJEUR] N-7 : le serveur local de la PWA n'a aucune règle d'exposition
+- **Où** : modèle de contrôle et RG-25.12 (« PWA servie en local » ; actions non réservées sans authentification : lancer une session, déposer, déplacer, appliquer).
+- **Problème** : un serveur sur localhost est joignable par n'importe quelle page web du navigateur du pilote (rebinding DNS, requêtes simples sans contrôle préalable) et peut être encadré par une autre page (clickjacking du « go » dans une fenêtre ouverte). Les actions non réservées n'exigent rien : une page distante peut **lancer des sessions d'agent** et déposer des gestes, ou lire la pile.
+- **Correctif** : écrire une RG d'exposition : écoute sur 127.0.0.1 seulement ; contrôle des en-têtes `Host` et `Origin` ; `frame-ancestors 'none'` ; jeton par lancement pour toute action, même non réservée ; aucune action d'écriture par GET. Ajouter les lignes de matrice correspondantes.
+
+#### [MAJEUR] N-8 : RG-32.2(b) autorise la fusion pendant la revue, contrairement à la matrice et à la fin du chantier
+- **Où** : RG-32.2(b) (« fusion acceptée si toutes les phases **avant la dernière** sont validées »), matrice US-32, ligne 5 (« go fusion, revue non validée → refus »), RG-32.7 (terminé = dernière phase validée ∧ revue fusionnée), cycle par défaut `…, code, revue`.
+- **Problème** : avec la revue en dernière phase, RG-32.2(b) accepte la fusion dès que le code est validé, donc avant la revue. La matrice dit l'inverse. Le squelette tirera de l'un ou de l'autre un INV-146 faux.
+- **Correctif** : choisir et écrire l'une des deux formes, « fusion ⇒ toutes les phases validées » ou « la fusion est la dernière phase », puis aligner RG-32.7, `chantier.puml` et la matrice.
+
+#### [MAJEUR] N-9 : la règle par défaut d'une copie ne rend rien quand la forge supprime la branche après fusion
+- **Où** : RG-28.2 (« aucun commit absent de la branche distante ∧ revue fusionnée »), `ressource.puml`.
+- **Problème** : avec une fusion par squash et la suppression automatique de la branche de tête (le réglage courant), la branche distante n'existe plus. Chaque commit local en est « absent », la règle échoue, et tout part dans la question : B3 n'est pas résolu, comme en F-14 (b).
+- **Correctif** : « HEAD local = tête de la revue fusionnée, selon la forge, ou ancêtre de celle-ci ». Ajouter la ligne de matrice « fusion squash, branche supprimée → rendue ».
+
+#### [MAJEUR] N-10 : une insertion au-dessus du geste courant change ce dernier, et les agents insèrent sans arrêt
+- **Où** : RG-9.7 (insertion par score), RG-34.1, RG-34.4, PROP-46.
+- **Problème** : un geste qui débloque beaucoup obtient un score élevé (`f_débloque`, `f_urgence`) et s'insère devant le courant. Avec plusieurs sessions qui rendent compte, chaque dépôt peut déclencher une annonce : on revient à la douleur 1, par les insertions cette fois et non plus par les variations.
+- **Correctif** : le geste courant est collant. Une insertion se place au plus juste après lui, sauf pour un élément urgent (RG-13.3), qui est annoncé.
+
+#### [MAJEUR] N-11 : la validité d'un go dépend de la bonne volonté de la session, qui doit ne plus toucher sa copie
+- **Où** : RG-25.2 (copie propre et HEAD dans l'empreinte, calculés sur la copie de la session), RG-25.10.
+- **Problème** : la session continue de travailler après son dépôt, ce que fait Claude Code. Le moindre fichier modifié ou commit rend l'autorisation caduque, et les go du pilote sont refusés pour une raison qu'il ne peut pas corriger. Le geste n'est valide que tant que l'agent se tient tranquille, ce qui revient à une consigne.
+- **Correctif** : figer la révision au dépôt (empreinte sur `(dépôt, révision)` et non sur l'état de la copie). C'est l'extraction propre à l'exécuteur de N-2 qui lance, et la session peut continuer.
+
+#### [MINEUR] N-12 : arbitrages de l'itération 2 non reportés
+- RG-29.1 est en V1 selon l'arbitrage. Pourtant, l'en-tête de SPEC-US-29 (« après V1, ébauche »), `INV-133 [hors V1]`, la ligne V1 de `01_story.md`, `spec-formelle.md` (« Ébauche : US-29 ») et l'arbitrage n° 6 de `02_specs.md` le placent hors V1.
+- « OpenArbitre exécute lui-même » n'apparaît pas dans la section « Arbitrages de Quentin sur la revue des specs v4 » de `02_specs.md`.
+
+#### [MINEUR] N-13 : classement et définitions
+- RG-25.13 (« nonce jamais vu », fenêtre ouverte), RG-19.7 (question au dernier enfant fait) et RG-32.6 (transitions d'amendement) dépendent d'un état et sont à classer `@Property`.
+- L'identité d'un « point » de RG-21.5 n'est pas définie : deux sessions d'un même chantier qui écrivent le même texte sont-elles fusionnées ?
+- RG-25.2, « exécutable hors du dépôt → refus » : lu à la lettre, cela refuse `gh` et `kubectl`. Il faut écrire « chemin explicite vers un exécutable hors du dépôt ».
+
+#### [MINEUR] N-14 : production d'un clic dans la fenêtre contre « confirmation complète » (RG-25.3, fiche §5 « go #n »)
+- Préciser que la fenêtre dispense de la biométrie, pas de l'écran de confirmation complète. Le clic se fait sur l'écran dédié, commande complète affichée.
+
+#### [MINEUR] N-15 : la portée déclarée n'est pas listée parmi les limites
+- Un agent déclare `fusion` pour un `gh pr close` et passe le filtre de RG-22.1 : la douleur 10 revient par le haut. Ajouter la véracité de la portée à AMB-30 et AMB-38, ainsi qu'au paragraphe « hors de la construction ». Avec F-7, on peut aussi exiger que le principal d'une portée `fusion` soit une revue.
+
+#### [MINEUR] N-16 : `f_tient` dépend de la capacité d'agenda (RG-8.2, US-8), absente de la V1 du module agents
+- Définir la valeur quand la capacité est inconnue (facteur neutralisé et affiché comme tel), et l'écrire dans les dépendances.
+
+#### [MINEUR] N-17 : la sortie de l'exécuteur est rendue à la session (`securite.puml`, RG-25.6)
+- Elle peut contenir des secrets lus avec des identifiants que la session n'a justement pas (sortie de `terraform`, `kubectl`). Elle partirait alors chez le fournisseur du modèle. Il faut une règle : sortie bornée, gardée localement, résumée ou masquée avant d'être livrée.
+
+#### [MINEUR] N-18 : fusion de la marque « arête retirée », et `inconnu` sur plusieurs appareils
+- RG-19.9 : sous la dernière écriture, une réaffirmation plus récente venue d'un autre appareil bat la marque. Il faut une marque collante, qui ne cède qu'à un auteur non source.
+- RG-19.10 mêle « dernière lecture échouée », un fait local, et l'âge d'une date synchronisée. Dire laquelle fait foi sur un appareil qui ne lit pas la source.
+
+#### [MINEUR] N-19 : lancement de sessions par une session, sans borne
+- RG-26.5 : aucune limite de nombre ni de coût. RG-30.4 (`ajuster_réflexion`) n'est pas réservé : un agent règle sa propre réflexion au maximum. Fixer un plafond de sessions par chantier.
+
+#### [MINEUR] N-20 : un « à autoriser » clos par la forge sans passage par l'exécuteur n'est pas signalé
+- Si l'agent fusionne lui-même (outil sans `restreindre`), RG-23.1 passe le geste `fait` en silence. Seule la revue principale d'un chantier déclenche « hors cycle ». Ajouter l'alerte « fait hors exécuteur ».
+
+### Sur-spécification (à couper ou reporter de la V1)
+
+- **Plusieurs machines** : RG-25.9 et PROP-34 (deux appareils et relais), RG-25.7, la question unique sur plusieurs appareils de RG-23.2, et le « go depuis l'ordinateur perso » de la matrice US-26. La V1 n'a ni synchronisation ni téléphone (la PWA passe avant la synchronisation), donc rien de tout cela n'est exerçable. RG-26.6 se réduit à « cette machine ». Marquer ces règles `[après synchro]`.
+- **`remplace` (RG-19.8, INV-155)** : aucun producteur en V1 (ni source, ni dépôt, ni action listée). C'est arbitré V1, donc à confirmer (Q5).
+- **RG-30.5 (plusieurs fournisseurs, BYOK)** : le seul lanceur de la V1 (Claude Code) ne lance que des modèles Anthropic. La règle n'est pas testable de bout en bout en V1.
+- **RG-32.4 (mesures par phase), RG-32.6 (insertion avant la courante), dormance et réouverture d'un chantier abandonné (RG-28.7, RG-32.7)** : utiles, mais aucune douleur urgente ne les exige. Une ligne « amender = remplacer la liste des phases non validées » suffit en V1.
+- **`partie_de` comme forêt générale** : le seul usage V1 est le lot de cadrage. Garder le champ `parent` sans les règles d'ancêtres tant qu'aucun lot n'a de descendant.
+
+### Questions pour Quentin
+
+**Q1 — En V1, refuser de lancer une session sans `restreindre` (sandbox de l'outil d'exécution) ?** (N-1, N-2)
+- (a) Oui : sandbox obligatoire en V1 ; sans elle, l'outil refuse le lancement.
+- (b) Non : lancement permis, et la fenêtre, l'exécuteur et l'identité s'affichent « surveillés ».
+- *Recommandation : (a).* Sans sandbox, une session du même utilisateur peut écrire les ancres de confiance ou cliquer dans la fenêtre ouverte, et la fenêtre de présence devient un décor. Claude Code a une sandbox (écritures limitées au répertoire, réseau filtré) ; il faut l'étendre aux lectures du stockage, des identifiants et du profil du navigateur, et aux Apple Events.
+
+**Q2 — Issue `inconnue` (bail expiré) sur une cible non critique : la commande est-elle relançable sans vous ?** (N-4)
+- (a) Oui, comme un échec (lecture actuelle de RG-25.4).
+- (b) Non : le geste reste « issue inconnue » jusqu'à ce que la source le dise fait ou non fait, ou que vous relanciez.
+- *Recommandation : (b).* Votre arbitrage porte sur l'**échec**. Une issue inconnue est souvent un succès non rapporté, et la relancer double une fusion ou un déploiement.
+
+**Q3 — Un déposant non vérifié (session non lancée par OpenArbitre) peut-il obtenir une exécution par l'exécuteur ?** (N-5)
+- (a) Oui, avec l'étiquette « non vérifié ».
+- (b) Non : seulement des gestes « à la main » et « décision ».
+- *Recommandation : (b).* L'exécuteur détient les identifiants. Le prêter à un auteur inconnu, dans un répertoire inconnu, annule RG-25.14.
+
+**Q4 — Qui crée un chantier, et d'où vient son cycle par défaut ?** (N-6)
+- (a) Toute session, cycle lu dans la branche de la session.
+- (b) Toute session, cycle lu sur la branche protégée.
+- (c) Le pilote seul (ajout à `actions_pilote`).
+- *Recommandation : (b).* Les agents gardent leur autonomie pour ouvrir un chantier, et le cycle ne se contourne plus par un commit.
+
+**Q5 — `remplace` : le garder en V1 sans producteur, ou le reporter avec `doublon_de` ?** (sur-spécification)
+- *Recommandation : le reporter.* Aucune story V1 ne le crée, et son report d'arêtes a des cas de fusion non triviaux.
