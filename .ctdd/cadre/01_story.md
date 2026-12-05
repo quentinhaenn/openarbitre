@@ -744,7 +744,7 @@ Ils font foi ; source : `.ctdd/cadre/bande-agents-2026-12-05.md`, `.ctdd/cadre/r
 - **QD-2 :** oui, gestes déposés par n'importe quel agent via la ligne de commande et le serveur d'outils du socle.
 - **QD-3 :** oui, rendre d'office ce qui est prouvé récupérable et grouper le reste en une question ; les règles de « récupérable » sont **paramétrables et extensibles** (nouvelles sortes de ressources ajoutées sans toucher au cœur).
 - **QD-4 :** oui, repli déclaré à l'avance par rôle, sinon attendre et reprendre. Va dans le sens de RG-10 : plusieurs fournisseurs, avec des clés fournies par l'utilisateur (BYOK) en plus.
-- **QD-5 :** deux outils séparés pour l'instant. L'app lance le compilateur C-TDD et affiche son verdict par chantier, comme un résultat de CI (source externe, US-20). Il va de la spec vers le code ; decision diff relit une PR déjà faite. Rapprochement possible plus tard s'il vérifie des invariants de dépôt. Dépôt du compilateur à communiquer avant le cycle d'US-33.
+- **QD-5 :** deux outils séparés pour l'instant. L'app lance le compilateur C-TDD et affiche son verdict par chantier, comme un résultat de CI (source externe, US-20). Il va de la spec vers le code ; decision diff relit une PR déjà faite. Rapprochement possible plus tard s'il vérifie des invariants de dépôt. Le compilateur n'a pas encore de dépôt : ses bases sont posées dans une suite d'articles de Quentin sur Substack, source à lire avant le cycle d'US-33.
 
 ### Priorités et parallélisme (2026-12-05)
 
