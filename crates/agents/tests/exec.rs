@@ -1,0 +1,286 @@
+//! ST-37 T-1: the pure rules of the executor (INV-ST37-1, 3, 5, 6; PROP-ST37-3, 5 pure part).
+mod common;
+
+use arbitre_agents::exec::*;
+use arbitre_agents::pilot::{CopyState, Extension, Outcome, Unreadable};
+use arbitre_agents::refusal::*;
+use arbitre_core::{Recipient, StoredStatus};
+use common::*;
+use proptest::prelude::*;
+
+fn go() -> Extension {
+    Extension {
+        authorized: authorized("F1"),
+        ..ext()
+    }
+}
+
+#[test]
+fn settle_table_literal() {
+    let s = |res, critical| {
+        let x = settle(res, critical);
+        (x.consume, x.done, x.alert)
+    };
+    assert_eq!(s(Res::Success, false), (true, true, false));
+    assert_eq!(s(Res::Success, true), (true, true, false));
+    assert_eq!(s(Res::Failure, true), (true, false, true));
+    assert_eq!(s(Res::Unknown, true), (true, false, true));
+    assert_eq!(s(Res::Failure, false), (false, false, true));
+    assert_eq!(s(Res::Unknown, false), (false, false, true));
+}
+
+#[test]
+fn exit_status_mapping() {
+    assert_eq!(result_of(Cause::Exited, Some(0)), Res::Success);
+    assert_eq!(result_of(Cause::Exited, Some(3)), Res::Failure);
+    assert_eq!(result_of(Cause::Exited, None), Res::Failure);
+    // stopped by us: unknown whatever the shell said (DA F-5)
+    assert_eq!(result_of(Cause::Timeout, Some(0)), Res::Unknown);
+    assert_eq!(result_of(Cause::Interrupted, Some(0)), Res::Unknown);
+    assert_eq!(result_of(Cause::Lost, None), Res::Unknown);
+}
+
+#[test]
+fn allowed_by_pilot_session_or_chantier() {
+    let c = |pilot, session, chantier| Caller {
+        pilot,
+        session,
+        chantier,
+    };
+    // a gesture with a chantier
+    assert!(allowed(&c(true, "", ""), "s1", "ch"));
+    assert!(allowed(&c(false, "s1", ""), "s1", "ch"));
+    assert!(allowed(&c(false, "", "ch"), "s1", "ch"));
+    assert!(!allowed(&c(false, "s2", "other"), "s1", "ch"));
+    // an anonymous caller never matches by emptiness
+    assert!(!allowed(&c(false, "", ""), "", "ch"));
+    // no chantier: any caller citing it
+    assert!(allowed(&c(false, "", ""), "s1", ""));
+    // control characters are stripped on both sides
+    assert!(allowed(&c(false, "s\u{1b}[31m1", ""), "s1\u{200b}", "ch"));
+}
+
+#[test]
+fn take_order_is_who_then_rule_then_playable() {
+    let (i, e) = (item(StoredStatus::Active, Recipient::Pilot), ext());
+    // not yours wins over not authorized and not playable
+    let f = facts(&i, &e, false);
+    assert_eq!(take_checks(&f, false).unwrap_err().id, NOT_YOURS);
+    // not authorized wins over not playable
+    assert_eq!(take_checks(&f, true).unwrap_err().id, NOT_AUTHORIZED);
+    let e = go();
+    let f = facts(&i, &e, false);
+    let r = take_checks(&f, true).unwrap_err();
+    assert_eq!((r.id, r.blockers), (NOT_PLAYABLE, vec!["b-1".to_string()]));
+    assert_eq!(take_checks(&facts(&i, &e, true), true), Ok(()));
+}
+
+#[test]
+fn taker_rule_names_its_reason() {
+    let why =
+        |i: &arbitre_core::Item, e: &Extension| taker_rule(&facts(i, e, true)).unwrap_err().reason;
+    let active = item(StoredStatus::Active, Recipient::Pilot);
+    assert_eq!(why(&active, &ext()), "absent");
+    let wrong = Extension {
+        authorized: authorized("F0"),
+        ..ext()
+    };
+    assert_eq!(why(&active, &wrong), "fingerprint changed");
+    let to_agent = item(StoredStatus::Active, Recipient::Agent);
+    assert_eq!(why(&to_agent, &go()), "recipient is the agent");
+    let stale = Extension {
+        stale: stale("head_moved"),
+        ..go()
+    };
+    assert_eq!(why(&active, &stale), "stale");
+    let done = item(StoredStatus::Done, Recipient::Pilot);
+    assert_eq!(why(&done, &go()), "closed");
+    let by_hand = Extension {
+        form: "by_hand".into(),
+        ..go()
+    };
+    assert_eq!(why(&active, &by_hand), "not a gesture to authorize");
+    assert_eq!(taker_rule(&facts(&active, &go(), true)), Ok(()));
+}
+
+#[test]
+fn copy_check_refusals_and_markers() {
+    let ok = |s: CopyState| copy_check("r1", &Ok(s), 40);
+    assert_eq!(ok(CopyState::Conforming), Ok(()));
+    let d = ok(CopyState::HeadMoved { seen: "h2".into() }).unwrap_err();
+    assert_eq!(d.refusal.id, REVISION_STALE);
+    assert_eq!(d.stale.unwrap().reason, "head_moved");
+    let d = ok(CopyState::TrackedModified).unwrap_err();
+    assert_eq!(d.stale.unwrap().reason, "tracked_modified");
+    let d = ok(CopyState::Missing).unwrap_err();
+    assert_eq!(d.stale.unwrap().at, 40);
+    // unreadable: refused, no marker, nothing decided
+    let d = copy_check("r1", &Err(Unreadable("boom".into())), 40).unwrap_err();
+    assert_eq!((d.refusal.id, d.stale), (COPY_UNREADABLE, None));
+}
+
+#[test]
+fn recovery_decision() {
+    let running = Extension {
+        executing: true,
+        started: Some(100),
+        ..go()
+    };
+    assert_eq!(recovery(Probe::Held, &running), Recovery::Nothing);
+    assert_eq!(recovery(Probe::Free, &running), Recovery::Lost);
+    assert_eq!(recovery(Probe::Free, &go()), Recovery::Nothing);
+    let outcome = |at| Outcome {
+        result: "success".into(),
+        at,
+        copy_changed: false,
+    };
+    let with = |at| Extension {
+        last_outcome: Some(outcome(at)),
+        ..running.clone()
+    };
+    assert_eq!(recovery(Probe::Free, &with(99)), Recovery::Lost);
+    assert_eq!(recovery(Probe::Free, &with(100)), Recovery::Nothing);
+    // an unreadable `executing` (no start) is still lost
+    let bad = Extension {
+        started: None,
+        ..running
+    };
+    assert_eq!(recovery(Probe::Free, &bad), Recovery::Lost);
+}
+
+#[test]
+fn causes_from_the_interrupt_field() {
+    let e = |interrupt| Extension {
+        executing: true,
+        started: Some(100),
+        interrupt,
+        ..go()
+    };
+    assert_eq!(lost_cause(&e(None)), Cause::Lost);
+    assert_eq!(lost_cause(&e(Some(99))), Cause::Lost);
+    assert_eq!(lost_cause(&e(Some(100))), Cause::Interrupted);
+    assert_eq!(ended_cause(&e(None), false), Cause::Exited);
+    assert_eq!(ended_cause(&e(None), true), Cause::Timeout);
+    assert_eq!(ended_cause(&e(Some(120)), true), Cause::Interrupted);
+}
+
+#[test]
+fn copy_in_use_by_authorization_run_or_lease() {
+    let g = |copy, authorized, executing| Use {
+        copy,
+        authorized,
+        executing,
+    };
+    let all = [
+        g("/a", true, false),
+        g("/b", false, true),
+        g("/c", false, false),
+    ];
+    assert!(copy_in_use("/a", &all, false));
+    assert!(copy_in_use("/b", &all, false));
+    assert!(!copy_in_use("/c", &all, false));
+    assert!(!copy_in_use("/d", &all, false));
+    assert!(copy_in_use("/d", &all, true));
+}
+
+#[test]
+fn codecs_are_canonical_and_exact() {
+    let e = Executing {
+        started: 5,
+        pgid: None,
+    };
+    assert_eq!(e.encode(), r#"{"started":5}"#);
+    assert_eq!(Executing::decode(&e.encode()), Ok(Some(e)));
+    let e = Executing {
+        started: 5,
+        pgid: Some(77),
+    };
+    assert_eq!(e.encode(), r#"{"pgid":77,"started":5}"#);
+    assert_eq!(Executing::decode(&e.encode()), Ok(Some(e)));
+    assert_eq!(Executing::decode(""), Ok(None));
+    assert!(Executing::decode("{}").is_err());
+    assert_eq!(Interrupt { at: 9 }.encode(), r#"{"at":9}"#);
+    assert_eq!(
+        encode_outcome(Res::Failure, 9, true, Cause::Exited, Some(3)),
+        r#"{"at":9,"cause":"exited","code":3,"copy_changed":true,"result":"failure"}"#
+    );
+    assert_eq!(
+        encode_outcome(Res::Unknown, 9, false, Cause::Timeout, None),
+        r#"{"at":9,"cause":"timeout","copy_changed":false,"result":"unknown"}"#
+    );
+    // ST-44's reader accepts the added keys
+    let o = Outcome::decode(&encode_outcome(Res::Unknown, 9, false, Cause::Lost, None));
+    assert_eq!(o.unwrap().unwrap().result, "unknown");
+}
+
+#[test]
+fn extension_reads_the_new_fields() {
+    let t = |k: &str| match k {
+        "executing" => Some(r#"{"pgid":77,"started":5}"#.to_string()),
+        "interrupt" => Some(r#"{"at":8}"#.to_string()),
+        "chantier" => Some("ch".to_string()),
+        _ => None,
+    };
+    let e = Extension::read(t);
+    assert_eq!(
+        (
+            e.executing,
+            e.started,
+            e.pgid,
+            e.interrupt,
+            e.chantier.as_str()
+        ),
+        (true, Some(5), Some(77), Some(8), "ch")
+    );
+}
+
+#[test]
+fn d_exec_default_and_override() {
+    assert_eq!(d_exec_secs(None), 1800);
+    assert_eq!(d_exec_secs(Some("120")), 120);
+    assert_eq!(d_exec_secs(Some("0")), 1800);
+    assert_eq!(d_exec_secs(Some("abc")), 1800);
+    assert_eq!(d_exec_secs(Some("-5")), 1800);
+}
+
+#[test]
+fn file_name_charset() {
+    for ok in ["g-0123456789abcdef", "a.b_c-D", "p-1"] {
+        assert!(id_is_file_name(ok), "{ok}");
+    }
+    for bad in ["", ".", "..", "a/b", "a b", "../x", "g\0", "é"] {
+        assert!(!id_is_file_name(bad), "{bad:?}");
+    }
+}
+
+proptest! {
+    // INV-ST37-1: settle is total and consistent for every pair.
+    #[test]
+    fn settle_is_total(res in 0u8..3, critical in any::<bool>()) {
+        let res = [Res::Success, Res::Failure, Res::Unknown][res as usize];
+        let s = settle(res, critical);
+        prop_assert_eq!(s.done, res == Res::Success);
+        prop_assert_eq!(s.alert, res != Res::Success);
+        prop_assert_eq!(s.consume, res == Res::Success || critical);
+    }
+
+    // The order of the take is stable: the first failing step names the refusal.
+    #[test]
+    fn first_failure_wins(who in any::<bool>(), authorized_ok in any::<bool>(), playable in any::<bool>()) {
+        let i = item(StoredStatus::Active, Recipient::Pilot);
+        let e = if authorized_ok { go() } else { ext() };
+        let r = take_checks(&facts(&i, &e, playable), who);
+        let expected = if !who { Some(NOT_YOURS) }
+            else if !authorized_ok { Some(NOT_AUTHORIZED) }
+            else if !playable { Some(NOT_PLAYABLE) } else { None };
+        prop_assert_eq!(r.err().map(|x| x.id), expected);
+    }
+
+    // `allowed` ignores control and invisible characters on both sides.
+    #[test]
+    fn allowed_ignores_control(s in "[a-z0-9]{1,8}") {
+        let noisy = format!("\u{200b}{s}\u{1b}[0m");
+        let c = Caller { pilot: false, session: &noisy, chantier: "" };
+        prop_assert!(allowed(&c, &s, "ch"));
+    }
+}

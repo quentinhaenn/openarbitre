@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use arbitre_core::{Item, PortError, Recipient, StoredStatus, Value, decode};
 
+use crate::exec::{Executing, Interrupt};
 use crate::key::{canonical, strip_control, text, texts};
 use crate::refusal::*;
 
@@ -15,13 +16,13 @@ pub const NOTE_MAX: usize = 200;
 pub const TARGET_MAX: usize = 200;
 pub const RESULTS: [&str; 3] = ["success", "failure", "unknown"];
 
-type Obj = BTreeMap<String, Value>;
+pub(crate) type Obj = BTreeMap<String, Value>;
 
 /// A stored field that does not decode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Malformed;
 
-fn object(t: &str) -> Result<Option<Obj>, Malformed> {
+pub(crate) fn object(t: &str) -> Result<Option<Obj>, Malformed> {
     if t.is_empty() {
         return Ok(None);
     }
@@ -31,14 +32,14 @@ fn object(t: &str) -> Result<Option<Obj>, Malformed> {
     }
 }
 
-fn str_of(o: &Obj, k: &str) -> Result<String, Malformed> {
+pub(crate) fn str_of(o: &Obj, k: &str) -> Result<String, Malformed> {
     match o.get(k) {
         Some(Value::Str(s)) => Ok(s.clone()),
         _ => Err(Malformed),
     }
 }
 
-fn int_of(o: &Obj, k: &str) -> Result<i64, Malformed> {
+pub(crate) fn int_of(o: &Obj, k: &str) -> Result<i64, Malformed> {
     match o.get(k) {
         Some(Value::Int(n)) => Ok(*n),
         _ => Err(Malformed),
@@ -144,11 +145,6 @@ impl Outcome {
     }
 }
 
-/// `{"started"}`; written by ST-37.
-fn started(t: &str) -> Result<Option<i64>, Malformed> {
-    object(t)?.map(|o| int_of(&o, "started")).transpose()
-}
-
 /// The extension record of a gesture, decoded. An unreadable field counts as absent and is
 /// named in `unreadable`.
 #[derive(Debug, Clone, Default)]
@@ -165,6 +161,11 @@ pub struct Extension {
     /// Non-empty `executing` field, whether or not it decodes.
     pub executing: bool,
     pub started: Option<i64>,
+    /// `executing.pgid`, once the command is launched (ST-37).
+    pub pgid: Option<i64>,
+    /// `interrupt.at`, written by the pilot's interrupt (ST-37).
+    pub interrupt: Option<i64>,
+    pub chantier: String,
     pub last_outcome: Option<Outcome>,
     pub unreadable: Vec<&'static str>,
 }
@@ -193,10 +194,8 @@ impl Extension {
             "last_outcome",
             Outcome::decode(&t("last_outcome")),
         );
-        let started_at = started(&t("executing")).unwrap_or_else(|Malformed| {
-            bad.push("executing");
-            None
-        });
+        let run = field(&mut bad, "executing", Executing::decode(&t("executing")));
+        let interrupt = field(&mut bad, "interrupt", Interrupt::decode(&t("interrupt")));
         Self {
             form: t("form"),
             fingerprint: t("fingerprint"),
@@ -208,7 +207,10 @@ impl Extension {
             stale,
             sent_back,
             executing: !t("executing").is_empty(),
-            started: started_at,
+            started: run.as_ref().map(|r| r.started),
+            pgid: run.and_then(|r| r.pgid),
+            interrupt: interrupt.map(|i| i.at),
+            chantier: t("chantier"),
             last_outcome,
             unreadable: bad,
         }
