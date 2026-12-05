@@ -1,0 +1,108 @@
+//! The one dispatch of a catalogue action: foundation or module, output checked (ST-35 T-1).
+//! Used by the CLI (`main.rs`) and by `arbitre serve`.
+
+use arbitre_core::{
+    ActionDescriptor, ActionError, Author, Category, Context, ModuleStore, Value, conforms,
+};
+use arbitre_sqlite::SqliteStore;
+
+use crate::cli::Outcome;
+use crate::clock::SystemClock;
+use crate::modules::foundation::{self, Env};
+use crate::modules::{self, Modules};
+use crate::store;
+
+/// `ARBITRE_SESSION` when set, non-empty and UTF-8 (RG-STA1-8.1).
+fn caller() -> Option<String> {
+    std::env::var("ARBITRE_SESSION")
+        .ok()
+        .filter(|v| !v.is_empty())
+}
+
+/// Runs `action` on a conforming `input` against `store`, as `author`; the result is
+/// checked against the action's schema.
+pub fn call(
+    action: &ActionDescriptor,
+    input: Value,
+    author: Author,
+    modules: &Modules,
+    store: &SqliteStore,
+) -> Outcome {
+    let clock = SystemClock;
+    let first = action.name.split('.').next().unwrap_or_default();
+    let r = match modules::get(modules, first) {
+        None => {
+            let env = Env {
+                store,
+                clock: &clock,
+                author,
+                modules,
+                #[cfg(feature = "test-actions")]
+                caller: caller(),
+            };
+            foundation::execute(&action.name, input, &env)
+        }
+        Some(m) => {
+            let ctx = Context {
+                author,
+                clock: &clock,
+                store: ModuleStore::new(store, m.id(), author, &clock),
+                ai: None,
+                caller: caller(),
+            };
+            store::block_on(m.execute(&action.name, input, &ctx)).and_then(|r| r)
+        }
+    };
+    settle(action, r)
+}
+
+/// Output checked against its schema; `Usage` from an action is a contract breach (RG-ST03-3.4, 4.5).
+fn settle(action: &ActionDescriptor, r: Outcome) -> Outcome {
+    match r {
+        Ok(v) => conforms(&action.output, &v)
+            .map(|()| v)
+            .map_err(|m| ActionError::tool_error("output_mismatch", m)),
+        Err(e) if e.category() == Category::Usage => Err(ActionError::tool_error(
+            "internal_error",
+            format!("action returned a usage error: {}", e.message()),
+        )),
+        r => r,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use arbitre_core::{LoggedAs, Schema};
+
+    use super::*;
+
+    fn descriptor() -> ActionDescriptor {
+        ActionDescriptor {
+            name: "x.y".into(),
+            summary: "s".into(),
+            input: Schema::Object(vec![]),
+            output: Schema::Object(vec![]),
+            mutating: false,
+            logged_as: LoggedAs::None,
+            requires_network: BTreeSet::new(),
+            pilot_only: false,
+        }
+    }
+
+    #[test]
+    fn settle_checks_output_and_usage() {
+        let ok = Ok(Value::Object([].into()));
+        assert_eq!(settle(&descriptor(), ok.clone()), ok);
+        let bad = settle(&descriptor(), Ok(Value::Int(1))).unwrap_err();
+        assert_eq!(bad.id(), "output_mismatch");
+        let usage = settle(&descriptor(), Err(ActionError::usage("u", "m"))).unwrap_err();
+        assert_eq!(
+            (usage.category(), usage.id()),
+            (Category::ToolError, "internal_error")
+        );
+        let refusal = ActionError::refusal("r", "m");
+        assert_eq!(settle(&descriptor(), Err(refusal.clone())), Err(refusal));
+    }
+}

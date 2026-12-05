@@ -35,7 +35,7 @@ Review the decisions an agent made rather than its code. Declarative invariants 
 
 ### Agent gestures
 
-The `agents` module lets any agent tool hand over what only the pilot can do, as items: `arbitre agents gesture authorize|by-hand|decide`, listed by `arbitre agents gesture list`; refused deposits are kept in `arbitre agents refusal list`. At the end of a phase, `arbitre agents report` turns the points left into items (remaining ones for the agents, blocking ones for the pilot) and the framing questions into one batch.
+The `agents` module lets any agent tool hand over what only the pilot can do, as items: `arbitre agents gesture authorize|by-hand|decide`, listed by `arbitre agents gesture list`; refused deposits are kept in `arbitre agents refusal list`. At the end of a phase, `arbitre agents report` turns the points left into items (remaining ones for the agents, blocking ones for the pilot) and the framing questions into one batch. A session reads what became of its gestures with `arbitre agents reply --tool T --copy PATH [--gesture ID]`, closes one sent back to it with `arbitre agents gesture resolve` (`--as withdrawn` retires its own), and deposits again from its new head when a go went stale.
 
 ## Stack
 
@@ -74,6 +74,24 @@ arbitre diff … --store "$store"
 
 `--store` may come before or after the command words. `ARBITRE_STORE` works too (store location: end of "Exit codes"). Adding a module: see [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-module).
 
+## Use from an assistant
+
+`arbitre mcp` serves the actions to an assistant over MCP (JSON-RPC on standard input and output, one message per line; `--store PATH` or `ARBITRE_STORE` picks the store). Each action is a tool named like the action with `.` written `_` (`fake-a.put` is `fake-a_put`); pilot-only actions are never listed. Disabled modules are absent from the list and refused by name (`module_not_enabled`). The list follows the enabled state at each request. Writes are authored `assistant`, and `ARBITRE_SESSION` in the server's environment is the caller. The result of a call is the CLI's `--json` document, as `structuredContent` and as text.
+
+```json
+{
+  "mcpServers": {
+    "arbitre": {
+      "command": "arbitre",
+      "args": ["mcp"],
+      "env": { "ARBITRE_SESSION": "claude-session-1" }
+    }
+  }
+}
+```
+
+Give each assistant session its own `ARBITRE_SESSION` value.
+
 ## Exit codes
 
 Every command ends with one of five exit codes. The table never changes: altering it is a foundation amendment.
@@ -98,6 +116,20 @@ An existing store that cannot be read makes every command exit 3 (`storage_corru
 A failed command changes nothing, with one exception: if a mutating command commits and then cannot write its result (`output_failed`, exit 3), the change has been applied.
 
 Store location: `--store <PATH>`, else a non-empty `ARBITRE_STORE`, else the platform default (`$XDG_DATA_HOME/arbitre/arbitre.db` when absolute, else `$HOME/.local/share/arbitre/arbitre.db` on Linux and other Unix; `$HOME/Library/Application Support/arbitre/arbitre.db` on macOS). With none of these usable, the command fails with `no_default_store` (exit 3).
+
+## The local interface
+
+`arbitre serve` listens on `127.0.0.1:8406` (`--port` changes it) and serves the PWA and a JSON API over the same catalogue as the CLI: `GET /api/<action>?input=<json>` for reads, `POST /api/<action>` for writes, `GET /api/actions`, `GET /api/changes?since=<n>`. It never creates the store; run any `arbitre` command once first. Only the loopback address is bound; requests with a foreign `Host`, `Origin` or `Sec-Fetch-Site` are refused. Residual risk: a local process can still talk to it (no header cap, connection cap or read timeout in `tiny_http`). Design and thresholds: [docs/decisions/ST-35-serve.md](docs/decisions/ST-35-serve.md).
+
+On macOS, keep it running as a per-user launchd agent:
+
+```sh
+cargo build --release
+(cd crates/web && trunk build)          # the PWA, into crates/web/dist
+target/release/arbitre serve install    # prints address, agent, interface, log
+```
+
+`serve install` copies the interface next to the store (`<data>/web/`), writes `~/Library/LaunchAgents/dev.openarbitre.serve.plist` for the binary you ran it with (run it again after moving the binary) and loads it; `--port` and `--store` are recorded in it. Open `http://localhost:8406`: the page lists the items and follows changes made from a terminal; it is installable (Dock icon) but has no offline mode. The agent restarts after a crash no sooner than every 30 seconds and not after a clean stop. Logs: `~/Library/Logs/arbitre-serve.log`. Status: `launchctl print gui/$(id -u)/dev.openarbitre.serve`. Remove it with `arbitre serve uninstall` (the store, the interface copy and the log stay).
 
 ## Contributing
 

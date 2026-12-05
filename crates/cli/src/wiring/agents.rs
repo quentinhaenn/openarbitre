@@ -3,17 +3,23 @@
 
 use arbitre_agents::gesture::{CopyFacts, Deposit, Form, Gesture, check};
 use arbitre_agents::key::{generation_id, id, strip_control, texts};
+use arbitre_agents::pilot::Extension;
 use arbitre_agents::refusal::{FORM_INVALID, KEY_COLLISION, Refusal};
 use arbitre_agents::report::{batch_id, parse_point, parse_question, point_id, question_id};
 use arbitre_agents::settings::Settings;
 use arbitre_core::{
-    ActionDescriptor, ActionError, Change, Context, Item, ItemApplyError, ItemOp, ItemType,
+    ActionDescriptor, ActionError, Change, Context, Edge, Item, ItemApplyError, ItemOp, ItemType,
     LocalBoxFuture, Module, ModuleStore, Output, PortError, Problem, Property, Recipient, RecordId,
     Schema, Store, StoreError, StoredStatus, Value, encode, unblocks,
 };
 
 use super::foundation::{action, list, mutating, object, prop, string, text as input_text};
 use crate::store::{map_apply, map_item, map_store};
+
+#[path = "agents_pilot.rs"]
+mod pilot;
+#[path = "agents_reply.rs"]
+mod reply;
 
 /// `R` is the git adapter, injected by `modules.rs`.
 pub struct Agents<R> {
@@ -115,6 +121,8 @@ fn gesture_rows() -> Vec<Property> {
         word("category", "Category.", false),
         word("status", "active, done or deleted.", true),
         word("depositor", "unverified depositor, until ST-38a.", true),
+        word("authorization", "yes if the pilot gave the go.", true),
+        word("stale", "yes if a go met a moved copy.", true),
         word("waiting", "Session, else tool and chantier or copy.", true),
         prop("unblocks", "Active items it unblocks.", true, int),
         word("address_dropped", "Why the address was dropped.", false),
@@ -264,6 +272,11 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 n += 1;
             }
             if let Some(i) = found.filter(|i| i.stored == StoredStatus::Active) {
+                if g.form == Form::Authorize
+                    && let Some(o) = self.redeposit(ctx, &d, &g, i, &unblocks).await?
+                {
+                    return Ok(o);
+                }
                 return match self.replay(ctx, &g, i, &unblocks).await {
                     Err(ItemApplyError::Refused(e)) => {
                         let r = Refusal::new("", "unblocks", e.message());
@@ -348,6 +361,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("question", g.question.clone()),
             ("fingerprint", g.fingerprint.clone()),
             ("deposited_at", ctx.clock.now().to_string()),
+            ("modified_at", ctx.clock.now().to_string()),
         ];
         ctx.store
             .apply_items(&record("gesture", id, fields), &ops)
@@ -552,6 +566,7 @@ impl<'a> Plan<'a> {
             ("category", category.to_string()),
             ("verified", "0".into()),
             ("deposited_at", self.now.clone()),
+            ("modified_at", self.now.clone()),
         ];
         self.own.extend(record("gesture", id, fields));
         self.ops.extend(create);
@@ -692,6 +707,8 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                     ),
                 ],
             )),
+            reply::descriptor(),
+            reply::show_descriptor(),
             action(
                 "agents.gesture.list",
                 "Lists gestures with form, category and depositor.",
@@ -715,6 +732,9 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 )],
             ),
         ]
+        .into_iter()
+        .chain(pilot::descriptors())
+        .collect()
     }
 
     fn execute<'a>(
@@ -730,6 +750,14 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 "agents.gesture.decide" => self.deposit(Form::Decision, &input, ctx).await,
                 "agents.report" => self.report(&input, ctx).await,
                 "agents.gesture.list" => gestures(&ctx.store).await,
+                pilot::GRANT
+                | pilot::REVOKE
+                | pilot::SEND_BACK
+                | pilot::DONE
+                | pilot::SETTINGS_SET
+                | pilot::RESOLVE => self.pilot_action(action, &input, ctx).await,
+                reply::REPLY => self.reply(&input, ctx).await,
+                reply::SHOW => self.show(&input, ctx).await,
                 _ => refusals(&ctx.store).await,
             }
         })
@@ -751,15 +779,25 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                     "gesture" => {
                         let form = st.text("form").unwrap_or_default();
                         let known = ["authorize", "by_hand", "decision", "point"];
-                        (!known.contains(&form.as_str()) || st.text("key").is_none())
-                            .then_some(("gesture_record_invalid", "form or key missing or unknown"))
+                        let unreadable = Extension::read(|k| st.text(k)).unreadable;
+                        if !known.contains(&form.as_str()) || st.text("key").is_none() {
+                            Some((
+                                "gesture_record_invalid",
+                                "form or key missing or unknown".into(),
+                            ))
+                        } else if unreadable.is_empty() {
+                            None
+                        } else {
+                            let why = format!("unreadable fields: {}", unreadable.join(", "));
+                            Some(("gesture_field_unreadable", why))
+                        }
                     }
                     "settings" => Settings::from_text(st.text("critical_targets").as_deref())
                         .err()
                         .map(|_| {
                             (
                                 "settings_invalid",
-                                "critical_targets is not a list of strings",
+                                "critical_targets is not a list of strings".into(),
                             )
                         }),
                     _ => None,
@@ -779,6 +817,23 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
             Ok(problems)
         })
     }
+}
+
+pub(super) fn active_blockers(items: &[Item], edges: &[Edge], id: &str) -> Vec<String> {
+    let active = |f: &str| {
+        items
+            .iter()
+            .any(|i| i.id == f && i.stored == StoredStatus::Active)
+    };
+    edges
+        .iter()
+        .filter(|e| e.name == "blocks" && !e.retired && e.to == id && active(&e.from))
+        .map(|e| e.from.clone())
+        .collect()
+}
+
+fn yes(b: bool) -> Value {
+    Value::Str(if b { "yes" } else { "no" }.into())
 }
 
 async fn gestures<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, ActionError> {
@@ -807,6 +862,8 @@ async fn gestures<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, ActionE
             ("recipient", Value::Str(i.recipient.as_str().into())),
             ("status", Value::Str(i.stored.as_str().into())),
             ("depositor", Value::Str(depositor.into())),
+            ("authorization", yes(!t("authorized").is_empty())),
+            ("stale", yes(!t("stale").is_empty())),
             ("waiting", Value::Str(waiting)),
             ("unblocks", Value::Int(unblocks(&items, &edges, &id) as i64)),
         ];

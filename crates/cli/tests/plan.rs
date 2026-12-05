@@ -372,3 +372,23 @@ fn now_announces_once_across_invocations_and_not_to_a_session() {
         1
     );
 }
+
+/// First-use comfort: `plan` is on in a fresh store, `add` takes a positional title and
+/// defaults the type; an explicit disable sticks.
+#[test]
+fn first_use_needs_no_setup() {
+    let store = tmp("plan-first").join("arbitre.db");
+    let call = |args: &[&str]| run(&mut on(&store, &[], &[args, &["--json"]].concat()));
+    let r = call(&["plan", "add", "Relire la PR"]);
+    assert_eq!(r.code, 0, "{}", r.stdout);
+    let r = call(&["plan", "list"]);
+    let out = success(&doc(&r)).to_string();
+    assert!(
+        out.contains("Relire la PR") && out.contains("gesture"),
+        "{out}"
+    );
+    assert_eq!(call(&["plan", "add", "--title", "two"]).code, 0);
+    assert_eq!(call(&["module", "disable", "--module", "plan"]).code, 0);
+    let r = call(&["plan", "add", "x"]);
+    assert_eq!(r.code, 4, "{}", r.stdout);
+}

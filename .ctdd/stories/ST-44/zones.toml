@@ -1,0 +1,9 @@
+# ST-44 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/agents/src/{pilot,reply}.rs
+Std = [
+  "crates/agents/src/refusal.rs",
+  "crates/agents/src/settings.rs",
+  "crates/cli/src/wiring/agents.rs",
+  "crates/cli/src/wiring/agents_pilot.rs",
+  "crates/cli/src/wiring/agents_reply.rs",
+]

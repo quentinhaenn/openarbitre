@@ -1,0 +1,9 @@
+# ST-07 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+Std = [
+  "crates/cli/src/mcp/tools.rs",
+  "crates/cli/src/mcp/call.rs",
+]
+Gen = [
+  "crates/cli/src/mcp/server.rs",
+  "crates/cli/src/mcp/mod.rs",
+]
