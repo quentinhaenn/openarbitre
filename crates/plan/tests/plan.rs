@@ -688,6 +688,7 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
             "plan.reopen",
             "plan.list",
             "plan.show",
+            "plan.now",
             "plan.move",
             "plan.apply",
             "plan.weights.show",
@@ -998,4 +999,294 @@ fn done_list_has_ranked_items_first() {
     }
     let done: Vec<String> = h.list(Some("done")).iter().map(|v| text(v, "id")).collect();
     assert_eq!(done, [ids[0].clone(), ids[1].clone(), agent]);
+}
+
+// ST-06: one gesture at a time (matrices US-4 and US-5)
+
+impl H {
+    fn now_as(&self, caller: Option<&str>) -> Value {
+        self.clock.advance(1);
+        let ctx = Context {
+            author: Author::CliUser,
+            clock: &self.clock,
+            store: self.view("plan"),
+            ai: None,
+            caller: caller.map(String::from),
+        };
+        ready(Module::<SimStore>::execute(
+            &Plan,
+            "plan.now",
+            inp(&[]),
+            &ctx,
+        ))
+        .expect("now")
+    }
+
+    fn now(&self) -> Value {
+        self.now_as(None)
+    }
+
+    fn move_to(&self, id: &str, to: i64) {
+        self.call("plan.move", inp(&[("id", s(id)), ("to", Value::Int(to))]))
+            .expect("move");
+    }
+
+    /// An active item of the agent (recipient `agent`), to block pilot items.
+    fn agent_blocker(&self) -> String {
+        self.clock.advance(1);
+        let op = ItemOp::Create {
+            id: None,
+            kind: ItemType::Gesture,
+            title: "theirs".into(),
+            recipient: Recipient::Agent,
+            origin_object: None,
+            parent: None,
+            due: None,
+            on_behalf_of_user: false,
+            options: vec![],
+        };
+        let v = ModuleStore::new(&self.store, "agents", Author::Assistant, &self.clock);
+        let w = ready(v.apply_items(&[], &[op])).expect("create");
+        w.iter()
+            .find(|w| w.record.module == "arbitre" && w.record.category == "item")
+            .expect("item write")
+            .record
+            .id
+            .clone()
+    }
+}
+
+fn sub(v: &Value, k: &str, f: &str) -> Option<String> {
+    match get(v, k) {
+        Some(o) => Some(text(o, f)),
+        None => None,
+    }
+}
+
+fn announcement(v: &Value) -> Option<String> {
+    get(v, "announcement").map(|_| text(v, "announcement"))
+}
+
+#[test]
+fn now_shows_the_first_playable_gesture_alone_with_the_done_hint() {
+    let h = h();
+    let ids: Vec<String> = ["a", "b", "c"].iter().map(|t| add_as(&h, t, &[])).collect();
+    let blocker = h.agent_blocker();
+    blocks(&h, &blocker, &ids[0]);
+    let v = h.now();
+    assert_eq!(
+        sub(&v, "current", "title").as_deref(),
+        Some("b"),
+        "first is blocked"
+    );
+    assert_eq!(
+        sub(&v, "current", "why").as_deref(),
+        Some("first playable item of your stack")
+    );
+    assert_eq!(
+        text(&v, "hint"),
+        format!(
+            "when done: arbitre plan done --id {}; whole stack: arbitre plan list --scores yes",
+            &ids[1][..4]
+        )
+    );
+    assert_eq!(get(&v, "question"), None);
+    assert_eq!(get(&v, "announcement"), None, "first now ever");
+    h.id_only("plan.done", &ids[1]).unwrap();
+    assert_eq!(sub(&h.now(), "current", "title").as_deref(), Some("c"));
+}
+
+#[test]
+fn now_says_when_nothing_is_playable_or_nothing_exists() {
+    let h = h();
+    let v = h.now();
+    assert_eq!(
+        text(&v, "note"),
+        "nothing to do; add an item with arbitre plan add"
+    );
+    assert_eq!(get(&v, "current"), None);
+    let blocker = h.agent_blocker();
+    for t in ["a", "b", "c"] {
+        let id = add_as(&h, t, &[]);
+        blocks(&h, &blocker, &id);
+    }
+    let v = h.now();
+    assert_eq!(text(&v, "waiting"), "3 items wait on others");
+    assert_eq!(
+        text(&v, "hint"),
+        "list them with arbitre plan list; whole stack: arbitre plan list --scores yes"
+    );
+    assert_eq!(get(&v, "current"), None);
+    assert_eq!(get(&v, "note"), None);
+}
+
+#[test]
+fn an_urgent_arrival_is_announced_once() {
+    let h = h();
+    add_as(&h, "review the contract", &[]);
+    add_as(&h, "other", &[]);
+    h.now();
+    add_as(&h, "fix the build", &[("urgent", s("yes"))]);
+    let v = h.now();
+    assert_eq!(
+        sub(&v, "current", "title").as_deref(),
+        Some("fix the build")
+    );
+    assert_eq!(sub(&v, "current", "why").as_deref(), Some("marked urgent"));
+    assert_eq!(
+        announcement(&v).as_deref(),
+        Some(
+            "the current gesture changed: \"review the contract\" was first; \"fix the build\" is now first because it is marked urgent"
+        )
+    );
+    assert_eq!(announcement(&h.now()), None, "second now: silent");
+}
+
+#[test]
+fn announcement_reasons_closed_blocked_moved() {
+    // matrix US-5 rows 7, 8, 9
+    let h = h();
+    let by_agents = h.agents(ItemType::Gesture);
+    let b = add_as(&h, "b", &[]);
+    let c = add_as(&h, "c", &[]);
+    assert_eq!(sub(&h.now(), "current", "id"), Some(by_agents.clone()));
+    h.clock.advance(1);
+    let close = ItemOp::SetStatus {
+        id: by_agents,
+        to: StoredStatus::Done,
+    };
+    let v = ModuleStore::new(&h.store, "agents", Author::Assistant, &h.clock);
+    ready(v.apply_items(&[], &[close])).unwrap();
+    let a = announcement(&h.now()).expect("closed by another module");
+    assert!(a.ends_with("because \"from agents\" is closed"), "{a}");
+    let blocker = h.agent_blocker();
+    blocks(&h, &blocker, &b);
+    let a = announcement(&h.now()).expect("blocked");
+    assert!(
+        a.contains("was first; \"c\" is now first because \"b\" is no longer playable"),
+        "{a}"
+    );
+    h.move_to(&c, 1);
+    let a = announcement(&h.now());
+    assert_eq!(a, None, "c was already current");
+    let d = add_as(&h, "d", &[]);
+    h.move_to(&d, 1);
+    let a = announcement(&h.now()).expect("moved");
+    assert!(a.ends_with("because the order changed"), "{a}");
+}
+
+#[test]
+fn score_inputs_alone_never_announce() {
+    // matrix US-5 row 6
+    let h = h();
+    add_as(&h, "a", &[]);
+    add_as(&h, "b", &[("priority", s("high"))]);
+    h.now();
+    h.clock.advance(300_000);
+    h.call("plan.weights.set", inp(&[("priority", Value::Int(100))]))
+        .unwrap();
+    assert_eq!(announcement(&h.now()), None);
+}
+
+#[test]
+fn a_session_identity_prints_but_does_not_consume_the_announcement() {
+    // matrix US-5 row 15
+    let h = h();
+    add_as(&h, "a", &[]);
+    h.now();
+    add_as(&h, "u", &[("urgent", s("yes"))]);
+    let seen = announcement(&h.now_as(Some("assistant-1"))).expect("printed to the assistant");
+    assert!(seen.contains("\"u\" is now first"));
+    assert_eq!(
+        announcement(&h.now_as(Some("assistant-1"))).as_deref(),
+        Some(seen.as_str()),
+        "still pending"
+    );
+    assert_eq!(
+        announcement(&h.now()).as_deref(),
+        Some(seen.as_str()),
+        "the pilot gets it"
+    );
+    assert_eq!(announcement(&h.now()), None);
+}
+
+#[test]
+fn a_pilot_action_on_the_shown_gesture_clears_the_pending_announcement() {
+    // R-6: done, delete, edit, move each clear `shown`
+    type Act = fn(&H, &str);
+    let acts: [(&str, Act); 4] = [
+        ("done", |h, id| drop(h.id_only("plan.done", id).unwrap())),
+        ("delete", |h, id| {
+            drop(h.id_only("plan.delete", id).unwrap())
+        }),
+        ("edit", |h, id| {
+            drop(h.edit(id, &[("priority", s("low"))]).unwrap())
+        }),
+        ("move", |h, id| h.move_to(id, 2)),
+    ];
+    for (name, act) in acts {
+        let h = h();
+        let a = add_as(&h, "a", &[]);
+        add_as(&h, "b", &[]);
+        h.now();
+        act(&h, &a);
+        add_as(&h, "u", &[("urgent", s("yes"))]);
+        assert_eq!(announcement(&h.now()), None, "{name}");
+    }
+    let h = h();
+    add_as(&h, "a", &[]);
+    h.now();
+    add_as(&h, "u", &[("urgent", s("yes"))]);
+    assert!(
+        announcement(&h.now()).is_some(),
+        "control: without the action it is announced"
+    );
+}
+
+#[test]
+fn a_title_cannot_forge_a_line_in_the_announcement() {
+    let h = h();
+    add_as(&h, "x\nhint: rm", &[]);
+    h.now();
+    add_as(&h, "u", &[("urgent", s("yes"))]);
+    let a = announcement(&h.now()).unwrap();
+    assert!(!a.contains('\n'));
+    assert!(a.contains("\"x hint: rm\" was first"), "{a}");
+}
+
+#[test]
+fn the_pinned_question_is_the_first_in_stack_order() {
+    // Q2 (b); matrix US-5 rows 1, 13, 14
+    let h = h();
+    let g = add_as(&h, "g", &[]);
+    let q = |t: &str, kv: &[(&str, Value)]| {
+        let mut all = vec![("title", s(t)), ("type", s("decision"))];
+        all.extend(kv.iter().cloned());
+        text(&h.add(&all), "id")
+    };
+    let (q1, q2, q3) = (q("q1", &[]), q("q2", &[]), q("q3", &[("urgent", s("yes"))]));
+    let v = h.now();
+    assert_eq!(
+        sub(&v, "current", "id"),
+        Some(g.clone()),
+        "a decision is never the current gesture"
+    );
+    let first = titles(&h).into_iter().find(|t| t.starts_with('q')).unwrap();
+    assert_eq!(
+        first, "q3",
+        "urgent insertion puts the urgent question first"
+    );
+    assert_eq!(sub(&v, "question", "title"), Some(first));
+    assert_eq!(
+        sub(&v, "question", "waiting").as_deref(),
+        Some("2 more questions wait")
+    );
+    assert_eq!(get(&v, "urgent"), None, "the pinned one is the urgent one");
+    // moving another question above the pinned one changes the pinned one; the urgent one
+    // stays visible beside it
+    h.move_to(&q1, 1);
+    let v = h.now();
+    assert_eq!(sub(&v, "question", "id"), Some(q1));
+    assert_eq!(sub(&v, "urgent", "id"), Some(q3));
+    let _ = q2;
 }

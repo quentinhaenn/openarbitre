@@ -8,10 +8,11 @@ use alloc::vec::Vec;
 use arbitre_core::{ActionError, Change, Context, Item, Recipient, Schema, Store, Value};
 use arbitre_core::{StoredStatus, is_work};
 
+use crate::current::{self, Before, Now, State};
 use crate::item::{self, object, resolve};
 use crate::score::{self, FACTORS, Weights};
 use crate::stack::{self, Ranked};
-use crate::{Pile, own_changes, prop, str_of, today, write};
+use crate::{Pile, member, own_changes, prop, str_of, today, write};
 
 /// Rank writes as record changes; an item with no extension record gets its defaults with it.
 fn rank_changes(pile: &Pile, writes: &[(String, String)]) -> Vec<(String, String, Change)> {
@@ -107,6 +108,244 @@ pub(crate) fn done_items(pile: &Pile, today: &str) -> Vec<Value> {
         .collect()
 }
 
+/// The view record of this device: `(its id, the gesture last shown)`.
+async fn view_record<S: Store>(
+    ctx: &Context<'_, S>,
+) -> Result<(String, Option<String>), ActionError> {
+    let hex = ctx.store.device().await.map_err(crate::map_store)?.hex();
+    let st = ctx
+        .store
+        .state("view", &hex)
+        .await
+        .map_err(crate::map_store)?;
+    let shown = st
+        .and_then(|st| st.text("shown"))
+        .and_then(|t| t.strip_prefix('"')?.strip_suffix('"').map(String::from))
+        .filter(|id| !id.is_empty());
+    Ok((hex, shown))
+}
+
+fn shown_change(hex: &str, id: Option<&str>) -> (String, String, Change) {
+    let v = format!("\"{}\"", id.unwrap_or_default());
+    (
+        "view".to_string(),
+        hex.to_string(),
+        Change::field("shown", v.as_bytes()),
+    )
+}
+
+/// The change that forgets the gesture shown on this device when it is `id`, for the pilot's
+/// own `done`, `delete`, `edit`, `move` (RG-ST06-5.3). A session identity never clears it.
+pub(crate) async fn clear_shown<S: Store>(
+    ctx: &Context<'_, S>,
+    id: &str,
+) -> Result<Vec<(String, String, Change)>, ActionError> {
+    if ctx.caller.is_some() {
+        return Ok(vec![]);
+    }
+    let (hex, shown) = view_record(ctx).await?;
+    Ok(if shown.as_deref() == Some(id) {
+        vec![shown_change(&hex, None)]
+    } else {
+        vec![]
+    })
+}
+
+/// The shortest prefix of 4 characters or more that names `id` alone (as `resolve` reads it).
+fn unique_prefix(pile: &Pile, id: &str) -> String {
+    let named = |p: &str| {
+        pile.items
+            .iter()
+            .filter(|i| {
+                is_work(i)
+                    && i.recipient == Recipient::Pilot
+                    && i.stored != StoredStatus::Deleted
+                    && i.id.starts_with(p)
+            })
+            .count()
+    };
+    (4..id.chars().count())
+        .map(|n| id.chars().take(n).collect::<String>())
+        .find(|p| named(p) == 1)
+        .unwrap_or_else(|| id.to_string())
+}
+
+fn leaf(pile: &Pile, id: &str) -> Value {
+    let title = pile.find(id).map(|i| i.title.clone()).unwrap_or_default();
+    object([("id", Value::Str(id.into())), ("title", Value::Str(title))])
+}
+
+fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// `plan.now`: the current gesture, the pinned question, what changed (RG-ST06-4, 5).
+pub(crate) async fn now<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionError> {
+    let pile = first_sight(ctx, None).await?;
+    let (hex, shown) = view_record(ctx).await?;
+    let (eligible, questions) = (pile.eligible(), pile.questions());
+    let urgent: alloc::collections::BTreeSet<String> = pile
+        .items
+        .iter()
+        .filter(|i| member(i) && pile.ext(i).urgent)
+        .map(|i| i.id.clone())
+        .collect();
+    let cur = current::current(&pile.order, &eligible);
+    let pinned = current::pinned_question(&pile.order, &questions);
+    let mut out = BTreeMap::new();
+
+    let before = shown.as_deref().map(|id| {
+        let item = pile.find(id);
+        let state = match item {
+            Some(i) if i.stored == StoredStatus::Active && member(i) => {
+                if eligible.contains(id) {
+                    State::Active
+                } else {
+                    State::NotPlayable
+                }
+            }
+            Some(i) if i.stored == StoredStatus::Active => State::LeftStack,
+            _ => State::Closed,
+        };
+        Before {
+            id,
+            title: item.map_or("", |i| i.title.as_str()),
+            urgent: urgent.contains(id),
+            state,
+        }
+    });
+    let now = cur.and_then(|id| pile.find(id)).map(|i| Now {
+        id: i.id.as_str(),
+        title: i.title.as_str(),
+        urgent: urgent.contains(&i.id),
+    });
+    if let Some(a) = current::announce(before, now) {
+        out.insert("announcement".to_string(), Value::Str(a));
+    }
+
+    let mut hints = Vec::new();
+    if let Some(id) = cur {
+        let item = pile.find(id);
+        if let (Some(i), Value::Object(mut o)) = (
+            item,
+            item.map_or(Value::Bool(false), |i| {
+                pile.doc(i, &today(ctx.clock), false)
+            }),
+        ) {
+            let why = if urgent.contains(id) {
+                "marked urgent"
+            } else {
+                "first playable item of your stack"
+            };
+            o.insert("why".into(), Value::Str(why.into()));
+            out.insert("current".into(), Value::Object(o));
+            hints.push(format!(
+                "when done: arbitre plan done --id {}",
+                unique_prefix(&pile, &i.id)
+            ));
+        }
+    }
+    if let Some(q) = pinned {
+        let mut o = leaf(&pile, q);
+        let others = questions.len() - 1;
+        if let (Value::Object(m), true) = (&mut o, others > 0) {
+            let verb = if others == 1 { "waits" } else { "wait" };
+            let n = plural(others, "more question", "more questions");
+            m.insert("waiting".into(), Value::Str(format!("{n} {verb}")));
+        }
+        out.insert("question".into(), o);
+        if let Some(u) = current::urgent_question(&pile.order, &questions, &urgent, Some(q)) {
+            out.insert("urgent".into(), leaf(&pile, u));
+        }
+    }
+    if cur.is_none() {
+        let blocked = pile
+            .order
+            .iter()
+            .filter(|r| !questions.contains(&r.id))
+            .count();
+        if blocked > 0 {
+            let n = plural(blocked, "item waits", "items wait");
+            out.insert("waiting".into(), Value::Str(format!("{n} on others")));
+            hints.push("list them with arbitre plan list".to_string());
+        } else if pile.order.is_empty() {
+            out.insert(
+                "note".into(),
+                Value::Str("nothing to do; add an item with arbitre plan add".into()),
+            );
+        }
+    }
+    if !pile.order.is_empty() {
+        hints.push("whole stack: arbitre plan list --scores yes".to_string());
+    }
+    if !hints.is_empty() {
+        out.insert("hint".into(), Value::Str(hints.join("; ")));
+    }
+
+    // Only the pilot's own calls consume the announcement (RG-ST06-5.3).
+    if ctx.caller.is_none() && shown.as_deref() != cur {
+        write(&ctx.store, vec![shown_change(&hex, cur)], &[]).await?;
+    }
+    Ok(Value::Object(out))
+}
+
+/// Output of `now`.
+pub(crate) fn now_props() -> Vec<arbitre_core::Property> {
+    let text = || Schema::String {
+        min_length: None,
+        max_length: None,
+    };
+    let leaf = |extra: Vec<arbitre_core::Property>| {
+        let mut p = vec![
+            prop("id", "Item id.", true, text()),
+            prop("title", "Title.", true, text()),
+        ];
+        p.extend(extra);
+        Schema::Object(p)
+    };
+    let mut current = crate::item_props(false);
+    current.push(prop("why", "Why this one.", true, text()));
+    vec![
+        prop(
+            "announcement",
+            "The gesture changed since the last look.",
+            false,
+            text(),
+        ),
+        prop(
+            "current",
+            "The gesture to do now.",
+            false,
+            Schema::Object(current),
+        ),
+        prop("hint", "Next commands.", false, text()),
+        prop("note", "Next step, when the stack is empty.", false, text()),
+        prop(
+            "question",
+            "The pinned open question.",
+            false,
+            leaf(vec![prop(
+                "waiting",
+                "Other open questions.",
+                false,
+                text(),
+            )]),
+        ),
+        prop(
+            "urgent",
+            "An urgent open question beside the pinned one.",
+            false,
+            leaf(vec![]),
+        ),
+        prop(
+            "waiting",
+            "Items waiting on others, when nothing is playable.",
+            false,
+            text(),
+        ),
+    ]
+}
+
 /// `plan.move`: one item to a place, the others keep their order (RG-ST06-1.3).
 pub(crate) async fn move_item<S: Store>(
     input: &Value,
@@ -136,7 +375,9 @@ pub(crate) async fn move_item<S: Store>(
     };
     let id = item.id.clone();
     let writes = stack::move_to(&pile.order, &id, to);
-    write(&ctx.store, rank_changes(&pile, &writes), &[]).await?;
+    let mut own = rank_changes(&pile, &writes);
+    own.extend(clear_shown(ctx, &id).await?);
+    write(&ctx.store, own, &[]).await?;
     let pile = Pile::load(&ctx.store, None).await?;
     let item = pile
         .find(&id)

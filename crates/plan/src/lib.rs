@@ -487,11 +487,12 @@ async fn edit<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Ac
         minutes: minutes_of(input),
     };
     let (new, op) = check_edit(item, ext, &edit)?;
-    let own = if new != ext || pile.record(&item.id).is_none() {
+    let mut own = if new != ext || pile.record(&item.id).is_none() {
         own_changes(&item.id, &new)
     } else {
         vec![]
     };
+    own.extend(actions::clear_shown(ctx, &item.id).await?);
     write(&ctx.store, own, op.as_slice()).await?;
     shown(ctx, &item.id.clone(), false, None).await
 }
@@ -527,7 +528,12 @@ async fn set_status<S: Store>(
         (StoredStatus::Done, StoredStatus::Deleted) => vec![op(StoredStatus::Active), op(to)],
         _ => vec![op(to)],
     };
-    write(&ctx.store, vec![], &ops).await?;
+    let own = if reopen {
+        vec![]
+    } else {
+        actions::clear_shown(ctx, &id).await?
+    };
+    write(&ctx.store, own, &ops).await?;
     if verb == "delete" {
         return Ok(object([("id", Value::Str(id))]));
     }
@@ -676,6 +682,13 @@ impl<S: Store> Module<S> for Plan {
             ),
             by_id("show", "Shows one item.", show_props(), false),
             action(
+                "plan.now",
+                "Shows the one gesture to do now.",
+                vec![],
+                actions::now_props(),
+                true,
+            ),
+            action(
                 "plan.move",
                 "Puts an item at a place in your stack.",
                 vec![
@@ -748,6 +761,7 @@ impl<S: Store> Module<S> for Plan {
                 "plan.edit" => edit(&input, ctx).await,
                 "plan.list" => list(&input, ctx).await,
                 "plan.show" => show(&input, ctx).await,
+                "plan.now" => actions::now(ctx).await,
                 "plan.move" => actions::move_item(&input, ctx).await,
                 "plan.apply" => actions::apply(ctx).await,
                 "plan.weights.show" => actions::weights_show(ctx).await,
