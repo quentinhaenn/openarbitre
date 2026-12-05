@@ -159,6 +159,8 @@ fn add_gesture_has_defaults_and_only_true_keys() {
             "duration",
             "duration_origin",
             "id",
+            "planned",
+            "position",
             "priority",
             "title",
             "type"
@@ -172,7 +174,7 @@ fn add_gesture_has_defaults_and_only_true_keys() {
 }
 
 #[test]
-fn add_writes_the_four_extension_fields() {
+fn add_writes_the_four_extension_fields_and_the_rank() {
     let h = h();
     let id = h.gesture("t");
     assert_eq!(
@@ -181,6 +183,7 @@ fn add_writes_the_four_extension_fields() {
             ("duration".into(), "30".into()),
             ("duration_origin".into(), "\"proposed\"".into()),
             ("priority".into(), "1".into()),
+            ("rank".into(), "\"n\"".into()),
             ("urgent".into(), "false".into()),
         ]
     );
@@ -382,7 +385,14 @@ fn extension_fields_of_an_agents_gesture_are_free_the_rest_is_not() {
     assert_eq!(text(&v, "creator"), "agents");
     assert_eq!(get(&v, "duration"), Some(&Value::Int(30)));
     assert_eq!(text(&v, "duration_origin"), "proposed");
-    assert_eq!(h.ext_fields(&id), vec![], "a read writes nothing");
+    assert_eq!(
+        h.ext_fields(&id)
+            .iter()
+            .map(|f| f.0.as_str())
+            .collect::<Vec<_>>(),
+        ["duration", "duration_origin", "priority", "rank", "urgent"],
+        "a read writes nothing but the first-sight rank, with the defaults"
+    );
 
     let before = h.snapshot();
     let e = h.edit(&id, &[("title", s("x")), ("priority", s("high"))]);
@@ -394,7 +404,11 @@ fn extension_fields_of_an_agents_gesture_are_free_the_rest_is_not() {
     let v = h.edit(&id, &[("minutes", Value::Int(45))]).unwrap();
     assert_eq!(get(&v, "duration"), Some(&Value::Int(45)));
     assert_eq!(text(&v, "duration_origin"), "you");
-    assert_eq!(h.ext_fields(&id).len(), 4, "a record is never partial");
+    assert_eq!(
+        h.ext_fields(&id).len(),
+        5,
+        "never partial: four fields and the rank"
+    );
 }
 
 #[test]
@@ -442,7 +456,7 @@ fn done_moves_the_item_to_the_done_list() {
     assert_eq!(text(&v, "status"), "done");
     assert_eq!(h.list(None), vec![]);
     assert_eq!(text(&h.list(Some("done"))[0], "id"), id);
-    assert_eq!(h.ext_fields(&id).len(), 4, "extension kept");
+    assert_eq!(h.ext_fields(&id).len(), 5, "extension and rank kept");
 }
 
 #[test]
@@ -570,6 +584,7 @@ fn reads_write_nothing() {
     let h = h();
     let id = h.gesture("t");
     h.agents(ItemType::Gesture);
+    h.list(None); // first sight ranks the agent item; from then on a read writes nothing
     let before = h.snapshot();
     h.list(None);
     h.list(Some("done"));
@@ -672,7 +687,12 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
             "plan.delete",
             "plan.reopen",
             "plan.list",
-            "plan.show"
+            "plan.show",
+            "plan.now",
+            "plan.move",
+            "plan.apply",
+            "plan.weights.show",
+            "plan.weights.set"
         ]
     );
     assert!(a.iter().all(|d| d.requires_network.is_empty()));
@@ -688,6 +708,582 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
         .filter(|d| !d.mutating)
         .map(|d| d.name.as_str())
         .collect();
-    assert_eq!(reads, ["plan.list", "plan.show"]);
+    assert_eq!(reads, ["plan.list", "plan.show", "plan.weights.show"]);
     Catalog::build(&[], &[("plan", a)]).expect("valid catalogue");
+}
+
+// ST-06: the stack, the score, the weights (matrices US-1 to US-3)
+
+fn titles(h: &H) -> Vec<String> {
+    h.list(None).iter().map(|v| text(v, "title")).collect()
+}
+
+fn add_as(h: &H, title: &str, kv: &[(&str, Value)]) -> String {
+    let mut all = vec![("title", s(title)), ("type", s("gesture"))];
+    all.extend(kv.iter().cloned());
+    text(&h.add(&all), "id")
+}
+
+fn pos(v: &Value) -> i64 {
+    match get(v, "position") {
+        Some(Value::Int(p)) => *p,
+        other => panic!("position: {other:?}"),
+    }
+}
+
+fn int(v: &Value, k: &str) -> i64 {
+    match get(v, k) {
+        Some(Value::Int(p)) => *p,
+        other => panic!("{k}: {other:?}"),
+    }
+}
+
+fn blocks(h: &H, from: &str, to: &str) {
+    h.clock.advance(1);
+    let op = ItemOp::AddEdge {
+        name: "blocks".into(),
+        from: from.into(),
+        to: to.into(),
+    };
+    ready(h.view("plan").apply_items(&[], &[op])).expect("edge");
+}
+
+#[test]
+fn list_is_in_stack_order_with_position_and_the_unplanned_mark() {
+    let h = h();
+    for t in ["a", "b", "c"] {
+        add_as(&h, t, &[]);
+    }
+    let l = h.list(None);
+    assert_eq!(titles(&h), ["a", "b", "c"]);
+    assert_eq!(l.iter().map(pos).collect::<Vec<_>>(), [1, 2, 3]);
+    assert!(l.iter().all(|v| text(v, "planned") == "not planned"));
+    assert_eq!(pos(&h.add(&[("title", s("d")), ("type", s("gesture"))])), 4);
+}
+
+#[test]
+fn insertion_follows_score_never_above_the_current_unless_urgent() {
+    let h = h();
+    add_as(&h, "a", &[]);
+    add_as(&h, "b", &[]);
+    add_as(&h, "high", &[("priority", s("high"))]);
+    assert_eq!(
+        titles(&h),
+        ["a", "high", "b"],
+        "best score, but not above the current"
+    );
+    add_as(&h, "low", &[("priority", s("low"))]);
+    assert_eq!(titles(&h), ["a", "high", "b", "low"]);
+    add_as(&h, "urgent", &[("urgent", s("yes"))]);
+    assert_eq!(titles(&h)[0], "urgent");
+    assert_eq!(titles(&h).len(), 5);
+}
+
+#[test]
+fn agent_items_are_ranked_in_creation_order_at_first_sight() {
+    let h = h();
+    add_as(&h, "mine", &[]);
+    let ids: Vec<String> = (0..3).map(|_| h.agents(ItemType::Gesture)).collect();
+    let l = h.list(None);
+    let order: Vec<String> = l.iter().map(|v| text(v, "id")).collect();
+    assert_eq!(order[1..], ids[..]);
+    let before = h.snapshot();
+    h.list(None);
+    assert_eq!(h.snapshot(), before, "second pass writes nothing");
+}
+
+#[test]
+fn move_puts_the_item_at_the_place_and_refuses_out_of_range_without_writing() {
+    let h = h();
+    let ids: Vec<String> = ["a", "b", "c", "d"]
+        .iter()
+        .map(|t| add_as(&h, t, &[]))
+        .collect();
+    let mv = |id: &str, to: i64| h.call("plan.move", inp(&[("id", s(id)), ("to", Value::Int(to))]));
+    assert_eq!(pos(&mv(&ids[3], 1).unwrap()), 1);
+    assert_eq!(titles(&h), ["d", "a", "b", "c"]);
+    assert_eq!(pos(&mv(&ids[0], 2).unwrap()), 2, "same place: success");
+    let before = h.snapshot();
+    for bad in [0, 5, -1] {
+        let e = mv(&ids[0], bad).expect_err("out of range");
+        assert_eq!(e.id(), "position_out_of_range");
+        assert!(e.message().contains("1 to 4"), "{}", e.message());
+    }
+    h.id_only("plan.done", &ids[1]).unwrap();
+    let before_done = h.snapshot();
+    assert_eq!(err(mv(&ids[1], 1)), "item_not_in_stack");
+    assert_eq!(h.snapshot(), before_done);
+    assert_eq!(before.0.len(), 4);
+}
+
+#[test]
+fn show_has_the_breakdown_whose_contributions_add_up() {
+    let h = h();
+    let a = add_as(&h, "a", &[]);
+    let b = add_as(&h, "b", &[]);
+    let c = add_as(&h, "c", &[]);
+    blocks(&h, &a, &b);
+    blocks(&h, &a, &c);
+    let v = h.id_only("plan.show", &a).unwrap();
+    let Some(Value::Object(bd)) = get(&v, "breakdown") else {
+        panic!("breakdown")
+    };
+    let f = |n: &str| match &bd[n] {
+        Value::Object(o) => (
+            o["value"].clone(),
+            o["weight"].clone(),
+            o["contribution"].clone(),
+        ),
+        _ => panic!(),
+    };
+    assert_eq!(f("unblocks"), (s("1"), Value::Int(20), Value::Int(20)));
+    assert_eq!(f("priority"), (s("0.5"), Value::Int(30), Value::Int(15)));
+    assert_eq!(f("short"), (s("0.934"), Value::Int(10), Value::Int(9)));
+    assert_eq!(
+        f("fits"),
+        (s("capacity unknown"), Value::Int(10), Value::Int(0))
+    );
+    assert_eq!(f("urgency").2, Value::Int(0));
+    assert_eq!((int(&v, "score"), int(&v, "score_max")), (44, 100));
+    let w = h.id_only("plan.show", &b).unwrap();
+    assert_eq!(
+        int(&w, "score"),
+        24,
+        "blocked item unblocks nothing: 15 + 9"
+    );
+}
+
+#[test]
+fn preview_writes_nothing_and_apply_gives_exactly_the_preview() {
+    let h = h();
+    let a = add_as(&h, "a", &[("priority", s("low"))]);
+    let b = add_as(&h, "b", &[]);
+    add_as(&h, "c", &[("priority", s("high"))]);
+    blocks(&h, &b, &a);
+    let before = h.snapshot();
+    let list = |kv: &[(&str, Value)]| items_of(&h.call("plan.list", inp(kv)).unwrap());
+    let preview = list(&[("order", s("proposed")), ("scores", s("yes"))]);
+    assert_eq!(h.snapshot(), before);
+    let order: Vec<String> = preview.iter().map(|v| text(v, "title")).collect();
+    assert_eq!(order, ["b", "c", "a"]);
+    assert_eq!(text(&preview[0], "moves"), "from 3 to 1");
+    assert_eq!(get(&preview[1], "moves"), None, "c stays at 2");
+    assert_eq!(text(&preview[2], "moves"), "from 1 to 3");
+    assert_eq!(int(&preview[0], "score"), 44);
+    let moved = h.call("plan.apply", inp(&[])).unwrap();
+    assert_eq!(int(&moved, "moved"), 2);
+    assert_eq!(titles(&h), order);
+    let again = list(&[("order", s("proposed"))]);
+    assert!(again.iter().all(|v| get(v, "moves").is_none()));
+    assert_eq!(int(&h.call("plan.apply", inp(&[])).unwrap(), "moved"), 0);
+    assert_eq!(
+        text(&h.call("plan.apply", inp(&[])).unwrap(), "note"),
+        "already in proposed order"
+    );
+}
+
+#[test]
+fn a_manual_move_survives_changes_of_score_inputs_and_weights() {
+    let h = h();
+    let ids: Vec<String> = ["a", "b", "c"].iter().map(|t| add_as(&h, t, &[])).collect();
+    h.call(
+        "plan.move",
+        inp(&[("id", s(&ids[2])), ("to", Value::Int(1))]),
+    )
+    .unwrap();
+    let before = h.snapshot().0;
+    h.edit(&ids[0], &[("priority", s("low")), ("urgent", s("yes"))])
+        .unwrap();
+    h.call("plan.weights.set", inp(&[("urgency", Value::Int(100))]))
+        .unwrap();
+    h.id_only("plan.done", &ids[1]).unwrap();
+    let after = h.snapshot().0;
+    let ranks = |r: &Records| {
+        r.iter()
+            .map(|(i, st)| (i.clone(), st.text("rank")))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ranks(&after), ranks(&before));
+    assert_eq!(titles(&h), ["c", "a"]);
+}
+
+#[test]
+fn weights_show_set_and_refusals() {
+    let h = h();
+    let show = || h.call("plan.weights.show", inp(&[])).unwrap();
+    let w = |v: &Value| ["fits", "priority", "short", "unblocks", "urgency"].map(|k| int(v, k));
+    assert_eq!(w(&show()), [10, 30, 10, 20, 30]);
+    let r = h
+        .call("plan.weights.set", inp(&[("urgency", Value::Int(50))]))
+        .unwrap();
+    assert_eq!(w(&r), [10, 30, 10, 20, 50]);
+    assert_eq!(w(&show()), [10, 30, 10, 20, 50]);
+    let before = h.snapshot();
+    assert_eq!(
+        err(h.call("plan.weights.set", inp(&[]))),
+        "nothing_to_change"
+    );
+    assert_eq!(h.snapshot(), before);
+}
+
+#[test]
+fn a_corrupt_weight_falls_back_to_the_default_and_revalidate_names_it() {
+    let h = h();
+    ready(h.view("plan").apply(&[(
+        "settings".into(),
+        "weights".into(),
+        Change::field("w_urgency", b"-3"),
+    )]))
+    .unwrap();
+    let v = h.call("plan.weights.show", inp(&[])).unwrap();
+    assert_eq!(int(&v, "urgency"), 30);
+    let ps = ready(Module::<SimStore>::revalidate(
+        &Plan,
+        &[("settings".to_string(), "weights".to_string())],
+        &h.view("plan"),
+    ))
+    .unwrap();
+    assert_eq!(
+        ps.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+        ["bad_weight"]
+    );
+}
+
+#[test]
+fn a_corrupt_rank_is_reranked_and_revalidate_names_it() {
+    let h = h();
+    let a = add_as(&h, "a", &[]);
+    add_as(&h, "b", &[]);
+    write_ext(&h, &a, "rank", "\"\"");
+    let run = || {
+        ready(Module::<SimStore>::revalidate(
+            &Plan,
+            &[("item".to_string(), a.clone())],
+            &h.view("plan"),
+        ))
+        .unwrap()
+        .into_iter()
+        .map(|p| p.id)
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(run(), ["bad_rank"]);
+    assert_eq!(titles(&h).len(), 2, "listed, re-ranked at this call");
+    assert_eq!(run(), Vec::<String>::new());
+}
+
+#[test]
+fn reopen_reinserts_by_the_rule_instead_of_keeping_the_old_rank() {
+    let h = h();
+    let a = add_as(&h, "a", &[]);
+    add_as(&h, "b", &[]);
+    h.id_only("plan.done", &a).unwrap();
+    let v = h.id_only("plan.reopen", &a).unwrap();
+    assert_eq!(pos(&v), 2, "below the current gesture, not back on top");
+    assert_eq!(titles(&h), ["b", "a"]);
+}
+
+#[test]
+fn done_list_has_ranked_items_first() {
+    let h = h();
+    let ids: Vec<String> = ["a", "b"].iter().map(|t| add_as(&h, t, &[])).collect();
+    let agent = h.agents(ItemType::Gesture);
+    h.clock.advance(1);
+    let by_agents = ModuleStore::new(&h.store, "agents", Author::Assistant, &h.clock);
+    let op = ItemOp::SetStatus {
+        id: agent.clone(),
+        to: StoredStatus::Done,
+    };
+    ready(by_agents.apply_items(&[], &[op])).expect("agents closes its item");
+    for id in [&ids[1], &ids[0]] {
+        h.id_only("plan.done", id).unwrap();
+    }
+    let done: Vec<String> = h.list(Some("done")).iter().map(|v| text(v, "id")).collect();
+    assert_eq!(done, [ids[0].clone(), ids[1].clone(), agent]);
+}
+
+// ST-06: one gesture at a time (matrices US-4 and US-5)
+
+impl H {
+    fn now_as(&self, caller: Option<&str>) -> Value {
+        self.clock.advance(1);
+        let ctx = Context {
+            author: Author::CliUser,
+            clock: &self.clock,
+            store: self.view("plan"),
+            ai: None,
+            caller: caller.map(String::from),
+        };
+        ready(Module::<SimStore>::execute(
+            &Plan,
+            "plan.now",
+            inp(&[]),
+            &ctx,
+        ))
+        .expect("now")
+    }
+
+    fn now(&self) -> Value {
+        self.now_as(None)
+    }
+
+    fn move_to(&self, id: &str, to: i64) {
+        self.call("plan.move", inp(&[("id", s(id)), ("to", Value::Int(to))]))
+            .expect("move");
+    }
+
+    /// An active item of the agent (recipient `agent`), to block pilot items.
+    fn agent_blocker(&self) -> String {
+        self.clock.advance(1);
+        let op = ItemOp::Create {
+            id: None,
+            kind: ItemType::Gesture,
+            title: "theirs".into(),
+            recipient: Recipient::Agent,
+            origin_object: None,
+            parent: None,
+            due: None,
+            on_behalf_of_user: false,
+            options: vec![],
+        };
+        let v = ModuleStore::new(&self.store, "agents", Author::Assistant, &self.clock);
+        let w = ready(v.apply_items(&[], &[op])).expect("create");
+        w.iter()
+            .find(|w| w.record.module == "arbitre" && w.record.category == "item")
+            .expect("item write")
+            .record
+            .id
+            .clone()
+    }
+}
+
+fn sub(v: &Value, k: &str, f: &str) -> Option<String> {
+    get(v, k).map(|o| text(o, f))
+}
+
+fn announcement(v: &Value) -> Option<String> {
+    get(v, "announcement").map(|_| text(v, "announcement"))
+}
+
+#[test]
+fn now_shows_the_first_playable_gesture_alone_with_the_done_hint() {
+    let h = h();
+    let ids: Vec<String> = ["a", "b", "c"].iter().map(|t| add_as(&h, t, &[])).collect();
+    let blocker = h.agent_blocker();
+    blocks(&h, &blocker, &ids[0]);
+    let v = h.now();
+    assert_eq!(
+        sub(&v, "current", "title").as_deref(),
+        Some("b"),
+        "first is blocked"
+    );
+    assert_eq!(
+        sub(&v, "current", "why").as_deref(),
+        Some("first playable item of your stack")
+    );
+    assert_eq!(
+        text(&v, "hint"),
+        format!(
+            "when done: arbitre plan done --id {}; whole stack: arbitre plan list --scores yes",
+            &ids[1][..4]
+        )
+    );
+    assert_eq!(get(&v, "question"), None);
+    assert_eq!(get(&v, "announcement"), None, "first now ever");
+    h.id_only("plan.done", &ids[1]).unwrap();
+    assert_eq!(sub(&h.now(), "current", "title").as_deref(), Some("c"));
+}
+
+#[test]
+fn now_says_when_nothing_is_playable_or_nothing_exists() {
+    let h = h();
+    let v = h.now();
+    assert_eq!(
+        text(&v, "note"),
+        "nothing to do; add an item with arbitre plan add"
+    );
+    assert_eq!(get(&v, "current"), None);
+    let blocker = h.agent_blocker();
+    for t in ["a", "b", "c"] {
+        let id = add_as(&h, t, &[]);
+        blocks(&h, &blocker, &id);
+    }
+    let v = h.now();
+    assert_eq!(text(&v, "waiting"), "3 items wait on others");
+    assert_eq!(
+        text(&v, "hint"),
+        "list them with arbitre plan list; whole stack: arbitre plan list --scores yes"
+    );
+    assert_eq!(get(&v, "current"), None);
+    assert_eq!(get(&v, "note"), None);
+}
+
+#[test]
+fn an_urgent_arrival_is_announced_once() {
+    let h = h();
+    add_as(&h, "review the contract", &[]);
+    add_as(&h, "other", &[]);
+    h.now();
+    add_as(&h, "fix the build", &[("urgent", s("yes"))]);
+    let v = h.now();
+    assert_eq!(
+        sub(&v, "current", "title").as_deref(),
+        Some("fix the build")
+    );
+    assert_eq!(sub(&v, "current", "why").as_deref(), Some("marked urgent"));
+    assert_eq!(
+        announcement(&v).as_deref(),
+        Some(
+            "the current gesture changed: \"review the contract\" was first; \"fix the build\" is now first because it is marked urgent"
+        )
+    );
+    assert_eq!(announcement(&h.now()), None, "second now: silent");
+}
+
+#[test]
+fn announcement_reasons_closed_blocked_moved() {
+    // matrix US-5 rows 7, 8, 9
+    let h = h();
+    let by_agents = h.agents(ItemType::Gesture);
+    let b = add_as(&h, "b", &[]);
+    let c = add_as(&h, "c", &[]);
+    assert_eq!(sub(&h.now(), "current", "id"), Some(by_agents.clone()));
+    h.clock.advance(1);
+    let close = ItemOp::SetStatus {
+        id: by_agents,
+        to: StoredStatus::Done,
+    };
+    let v = ModuleStore::new(&h.store, "agents", Author::Assistant, &h.clock);
+    ready(v.apply_items(&[], &[close])).unwrap();
+    let a = announcement(&h.now()).expect("closed by another module");
+    assert!(a.ends_with("because \"from agents\" is closed"), "{a}");
+    let blocker = h.agent_blocker();
+    blocks(&h, &blocker, &b);
+    let a = announcement(&h.now()).expect("blocked");
+    assert!(
+        a.contains("was first; \"c\" is now first because \"b\" is no longer playable"),
+        "{a}"
+    );
+    h.move_to(&c, 1);
+    let a = announcement(&h.now());
+    assert_eq!(a, None, "c was already current");
+    let d = add_as(&h, "d", &[]);
+    h.move_to(&d, 1);
+    let a = announcement(&h.now()).expect("moved");
+    assert!(a.ends_with("because the order changed"), "{a}");
+}
+
+#[test]
+fn score_inputs_alone_never_announce() {
+    // matrix US-5 row 6
+    let h = h();
+    add_as(&h, "a", &[]);
+    add_as(&h, "b", &[("priority", s("high"))]);
+    h.now();
+    h.clock.advance(300_000);
+    h.call("plan.weights.set", inp(&[("priority", Value::Int(100))]))
+        .unwrap();
+    assert_eq!(announcement(&h.now()), None);
+}
+
+#[test]
+fn a_session_identity_prints_but_does_not_consume_the_announcement() {
+    // matrix US-5 row 15
+    let h = h();
+    add_as(&h, "a", &[]);
+    h.now();
+    add_as(&h, "u", &[("urgent", s("yes"))]);
+    let seen = announcement(&h.now_as(Some("assistant-1"))).expect("printed to the assistant");
+    assert!(seen.contains("\"u\" is now first"));
+    assert_eq!(
+        announcement(&h.now_as(Some("assistant-1"))).as_deref(),
+        Some(seen.as_str()),
+        "still pending"
+    );
+    assert_eq!(
+        announcement(&h.now()).as_deref(),
+        Some(seen.as_str()),
+        "the pilot gets it"
+    );
+    assert_eq!(announcement(&h.now()), None);
+}
+
+#[test]
+fn a_pilot_action_on_the_shown_gesture_clears_the_pending_announcement() {
+    // R-6: done, delete, edit, move each clear `shown`
+    type Act = fn(&H, &str);
+    let acts: [(&str, Act); 4] = [
+        ("done", |h, id| drop(h.id_only("plan.done", id).unwrap())),
+        ("delete", |h, id| {
+            drop(h.id_only("plan.delete", id).unwrap())
+        }),
+        ("edit", |h, id| {
+            drop(h.edit(id, &[("priority", s("low"))]).unwrap())
+        }),
+        ("move", |h, id| h.move_to(id, 2)),
+    ];
+    for (name, act) in acts {
+        let h = h();
+        let a = add_as(&h, "a", &[]);
+        add_as(&h, "b", &[]);
+        h.now();
+        act(&h, &a);
+        add_as(&h, "u", &[("urgent", s("yes"))]);
+        assert_eq!(announcement(&h.now()), None, "{name}");
+    }
+    let h = h();
+    add_as(&h, "a", &[]);
+    h.now();
+    add_as(&h, "u", &[("urgent", s("yes"))]);
+    assert!(
+        announcement(&h.now()).is_some(),
+        "control: without the action it is announced"
+    );
+}
+
+#[test]
+fn a_title_cannot_forge_a_line_in_the_announcement() {
+    let h = h();
+    add_as(&h, "x\nhint: rm", &[]);
+    h.now();
+    add_as(&h, "u", &[("urgent", s("yes"))]);
+    let a = announcement(&h.now()).unwrap();
+    assert!(!a.contains('\n'));
+    assert!(a.contains("\"x hint: rm\" was first"), "{a}");
+}
+
+#[test]
+fn the_pinned_question_is_the_first_in_stack_order() {
+    // Q2 (b); matrix US-5 rows 1, 13, 14
+    let h = h();
+    let g = add_as(&h, "g", &[]);
+    let q = |t: &str, kv: &[(&str, Value)]| {
+        let mut all = vec![("title", s(t)), ("type", s("decision"))];
+        all.extend(kv.iter().cloned());
+        text(&h.add(&all), "id")
+    };
+    let (q1, q2, q3) = (q("q1", &[]), q("q2", &[]), q("q3", &[("urgent", s("yes"))]));
+    let v = h.now();
+    assert_eq!(
+        sub(&v, "current", "id"),
+        Some(g.clone()),
+        "a decision is never the current gesture"
+    );
+    let first = titles(&h).into_iter().find(|t| t.starts_with('q')).unwrap();
+    assert_eq!(
+        first, "q3",
+        "urgent insertion puts the urgent question first"
+    );
+    assert_eq!(sub(&v, "question", "title"), Some(first));
+    assert_eq!(
+        sub(&v, "question", "waiting").as_deref(),
+        Some("2 more questions wait")
+    );
+    assert_eq!(get(&v, "urgent"), None, "the pinned one is the urgent one");
+    // moving another question above the pinned one changes the pinned one; the urgent one
+    // stays visible beside it
+    h.move_to(&q1, 1);
+    let v = h.now();
+    assert_eq!(sub(&v, "question", "id"), Some(q1));
+    assert_eq!(sub(&v, "urgent", "id"), Some(q3));
+    let _ = q2;
 }
