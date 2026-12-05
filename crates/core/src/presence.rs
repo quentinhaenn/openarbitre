@@ -1,7 +1,7 @@
 //! Presence window and authenticator record (ST-36 T-1; specs RG-ST36-3.1, 3.4, 6.2).
 //! Pure: the clock and the lock state come in as arguments. Why: `docs/decisions/ST-36-presence.md`.
 
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 /// Default window, minutes (RG-ST36-6.2).
@@ -32,7 +32,12 @@ pub enum CloseReason {
 impl CloseReason {
     /// Stable id shown by `GET /api/presence`.
     pub fn id(self) -> &'static str {
-        todo!("T-1 RG-ST36-3.6")
+        match self {
+            Self::Expired => "expired",
+            Self::ScreenLocked => "screen_locked",
+            Self::LockUnreadable => "lock_unreadable",
+            Self::Closed => "closed",
+        }
     }
 }
 
@@ -45,22 +50,40 @@ pub struct PresenceWindow {
 }
 
 impl PresenceWindow {
-    pub fn open(_now: u64, _minutes: u32) -> Self {
-        todo!("T-1 RG-ST36-3.1")
+    pub fn open(now: u64, minutes: u32) -> Self {
+        Self {
+            opened_at: now,
+            minutes,
+            closed: None,
+        }
     }
 
     /// A `Locked` or `Unreadable` observation closes the window for good.
-    pub fn observe(&mut self, _lock: Lock) {
-        todo!("T-1 RG-ST36-3.1")
+    pub fn observe(&mut self, lock: Lock) {
+        let why = match lock {
+            Lock::Unlocked => return,
+            Lock::Locked => CloseReason::ScreenLocked,
+            Lock::Unreadable => CloseReason::LockUnreadable,
+        };
+        self.closed.get_or_insert(why);
     }
 
     pub fn close(&mut self) {
-        todo!("T-1 RG-ST36-3.1")
+        self.closed.get_or_insert(CloseReason::Closed);
     }
 
     /// `Ok(seconds left)` while open, else why not.
-    pub fn status(&self, _now: u64) -> Result<u64, CloseReason> {
-        todo!("T-1 RG-ST36-3.1")
+    pub fn status(&self, now: u64) -> Result<u64, CloseReason> {
+        if let Some(why) = self.closed {
+            return Err(why);
+        }
+        // A clock that went back counts as elapsed 0.
+        let elapsed = now.saturating_sub(self.opened_at);
+        let total = u64::from(self.minutes) * 60;
+        total
+            .checked_sub(elapsed)
+            .filter(|left| *left > 0)
+            .ok_or(CloseReason::Expired)
     }
 
     pub fn is_open(&self, now: u64) -> bool {
@@ -69,8 +92,11 @@ impl PresenceWindow {
 }
 
 /// `arbitre.presence_minutes` as stored (canonical JSON text): in limits or `W_DEFAULT`.
-pub fn minutes_from_setting(_stored: Option<&str>) -> u32 {
-    todo!("T-1 RG-ST36-6.2, INV-ST36-12")
+pub fn minutes_from_setting(stored: Option<&str>) -> u32 {
+    stored
+        .and_then(|t| t.parse::<u32>().ok())
+        .filter(|m| (W_MIN..=W_MAX).contains(m))
+        .unwrap_or(W_DEFAULT)
 }
 
 /// An enrolled public key (RG-ST36-3.4). Binary fields are base64url text.
@@ -86,18 +112,30 @@ pub struct Authenticator {
 impl Authenticator {
     /// Record fields `(name, text)`.
     pub fn fields(&self) -> Vec<(&'static str, String)> {
-        todo!("T-1 RG-ST36-3.4")
+        vec![
+            ("credential_id", self.credential_id.clone()),
+            ("spki", self.spki.clone()),
+            ("alg", self.alg.to_string()),
+            ("label", self.label.clone()),
+            ("created_at", self.created_at.to_string()),
+        ]
     }
 
     /// Back from the stored fields; `None` if one is missing or malformed.
-    pub fn from_fields(_get: impl Fn(&str) -> Option<String>) -> Option<Self> {
-        todo!("T-1 RG-ST36-3.4")
+    pub fn from_fields(get: impl Fn(&str) -> Option<String>) -> Option<Self> {
+        Some(Self {
+            credential_id: get("credential_id")?,
+            spki: get("spki")?,
+            alg: get("alg")?.parse().ok()?,
+            label: get("label")?,
+            created_at: get("created_at")?.parse().ok()?,
+        })
     }
 }
 
 /// A label is 1 to 40 characters, one line, no control character.
-pub fn label_ok(_label: &str) -> bool {
-    todo!("T-1 RG-ST36-3.4")
+pub fn label_ok(label: &str) -> bool {
+    (1..=LABEL_MAX).contains(&label.chars().count()) && !label.chars().any(char::is_control)
 }
 
 #[cfg(test)]
@@ -154,7 +192,10 @@ mod tests {
             CloseReason::Closed,
         ]
         .map(CloseReason::id);
-        assert_eq!(ids, ["expired", "screen_locked", "lock_unreadable", "closed"]);
+        assert_eq!(
+            ids,
+            ["expired", "screen_locked", "lock_unreadable", "closed"]
+        );
     }
 
     #[test]
@@ -200,7 +241,8 @@ mod tests {
         };
         assert_eq!(without("label"), None);
         assert_eq!(without("created_at"), None);
-        let bad = Authenticator::from_fields(|k| Some(if k == "alg" { "x".into() } else { "a".into() }));
+        let bad =
+            Authenticator::from_fields(|k| Some(if k == "alg" { "x".into() } else { "a".into() }));
         assert_eq!(bad, None);
     }
 
