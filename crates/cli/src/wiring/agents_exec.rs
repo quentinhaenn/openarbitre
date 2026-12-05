@@ -260,6 +260,7 @@ impl<R: Repo> Agents<R> {
         started: i64,
     ) -> Result<Taking, ActionError> {
         let fresh = read(ctx, &g.id).await?;
+        // ponytail: a revoke racing this recheck is ST-44's field-level last-writer-wins (ST-37-executor.md)
         taker_rule(&fresh.l.facts()).map_err(refused)?;
         let settings = ctx
             .store
