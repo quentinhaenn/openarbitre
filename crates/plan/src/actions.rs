@@ -1,7 +1,7 @@
 //! Actions of the stack: first sight, move, apply, weights (ST-06, `.ctdd/stories/ST-06/`).
 //! No rule lives here: the rules are in `stack`, `score` and `current`.
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
@@ -179,41 +179,73 @@ fn plural(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
+/// What became of the gesture last shown, for the announcement.
+fn before_of<'a>(
+    pile: &'a Pile,
+    id: &'a str,
+    eligible: &BTreeSet<String>,
+    urgent: &BTreeSet<String>,
+) -> Before<'a> {
+    let item = pile.find(id);
+    let state = match item {
+        Some(i) if i.stored == StoredStatus::Active && member(i) => {
+            if eligible.contains(id) {
+                State::Active
+            } else {
+                State::NotPlayable
+            }
+        }
+        Some(i) if i.stored == StoredStatus::Active => State::LeftStack,
+        _ => State::Closed,
+    };
+    Before {
+        id,
+        title: item.map_or("", |i| i.title.as_str()),
+        urgent: urgent.contains(id),
+        state,
+    }
+}
+
+/// The pinned question, how many wait behind it, and an urgent one beside it.
+fn question_docs(
+    pile: &Pile,
+    questions: &BTreeSet<String>,
+    urgent: &BTreeSet<String>,
+    out: &mut BTreeMap<String, Value>,
+) {
+    let Some(q) = current::pinned_question(&pile.order, questions) else {
+        return;
+    };
+    let mut o = leaf(pile, q);
+    let others = questions.len() - 1;
+    if let (Value::Object(m), true) = (&mut o, others > 0) {
+        let verb = if others == 1 { "waits" } else { "wait" };
+        let n = plural(others, "more question", "more questions");
+        m.insert("waiting".into(), Value::Str(format!("{n} {verb}")));
+    }
+    out.insert("question".into(), o);
+    if let Some(u) = current::urgent_question(&pile.order, questions, urgent, Some(q)) {
+        out.insert("urgent".into(), leaf(pile, u));
+    }
+}
+
 /// `plan.now`: the current gesture, the pinned question, what changed (RG-ST06-4, 5).
 pub(crate) async fn now<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionError> {
     let pile = first_sight(ctx, None).await?;
     let (hex, shown) = view_record(ctx).await?;
     let (eligible, questions) = (pile.eligible(), pile.questions());
-    let urgent: alloc::collections::BTreeSet<String> = pile
+    let urgent: BTreeSet<String> = pile
         .items
         .iter()
         .filter(|i| member(i) && pile.ext(i).urgent)
         .map(|i| i.id.clone())
         .collect();
     let cur = current::current(&pile.order, &eligible);
-    let pinned = current::pinned_question(&pile.order, &questions);
     let mut out = BTreeMap::new();
 
-    let before = shown.as_deref().map(|id| {
-        let item = pile.find(id);
-        let state = match item {
-            Some(i) if i.stored == StoredStatus::Active && member(i) => {
-                if eligible.contains(id) {
-                    State::Active
-                } else {
-                    State::NotPlayable
-                }
-            }
-            Some(i) if i.stored == StoredStatus::Active => State::LeftStack,
-            _ => State::Closed,
-        };
-        Before {
-            id,
-            title: item.map_or("", |i| i.title.as_str()),
-            urgent: urgent.contains(id),
-            state,
-        }
-    });
+    let before = shown
+        .as_deref()
+        .map(|id| before_of(&pile, id, &eligible, &urgent));
     let now = cur.and_then(|id| pile.find(id)).map(|i| Now {
         id: i.id.as_str(),
         title: i.title.as_str(),
@@ -239,19 +271,7 @@ pub(crate) async fn now<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionE
             unique_prefix(&pile, &i.id)
         ));
     }
-    if let Some(q) = pinned {
-        let mut o = leaf(&pile, q);
-        let others = questions.len() - 1;
-        if let (Value::Object(m), true) = (&mut o, others > 0) {
-            let verb = if others == 1 { "waits" } else { "wait" };
-            let n = plural(others, "more question", "more questions");
-            m.insert("waiting".into(), Value::Str(format!("{n} {verb}")));
-        }
-        out.insert("question".into(), o);
-        if let Some(u) = current::urgent_question(&pile.order, &questions, &urgent, Some(q)) {
-            out.insert("urgent".into(), leaf(&pile, u));
-        }
-    }
+    question_docs(&pile, &questions, &urgent, &mut out);
     if cur.is_none() {
         let blocked = pile
             .order
