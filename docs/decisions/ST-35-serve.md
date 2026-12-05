@@ -20,7 +20,7 @@
 - **Refusal log**: one stderr line per refusal (time, rule, method, path cut at 200 bytes, value cut at 100, control characters replaced), at most 1 per second after a burst of 10, at most 1 MiB per run, then one "log full" line. `serve` opens no log file: the agent's `StandardErrorPath` is the file, restarts are throttled to one per 30 s, so growth is bounded.
 - **Pilot-only actions**: refused with `presence_required` until ST-36 adds the presence window.
 - **Panics** in a handler answer `internal_error` (500) and the worker goes on.
-- **Idle**: no timer anywhere; main thread parked on the signal thread (ST-36 may run a run loop on it); documented thread set checked by `idle_threads` (Linux). `serve/refresh.rs` is empty by rule.
+- **Idle**: no timer anywhere; main thread parked on the signal thread (ST-36 may run a run loop on it); documented thread set checked by `idle_threads` (Linux). `serve/refresh.rs` holds only ST-34's in-flight guard (no thread).
 
 ## Thresholds
 

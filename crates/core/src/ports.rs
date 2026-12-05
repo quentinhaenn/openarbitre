@@ -88,6 +88,8 @@ pub struct ForgeObject {
     /// Changes whenever the object does.
     pub version: u64,
     pub head: Option<String>,
+    /// A finished CI run succeeded (ST-34 amendment); `false` for anything else.
+    pub passed: bool,
 }
 
 /// A code forge, read only (RG-STA1-11.2).

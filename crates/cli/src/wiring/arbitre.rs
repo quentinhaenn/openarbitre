@@ -17,6 +17,8 @@ use crate::store::{block_on, map_apply, wait};
 mod item;
 #[path = "arbitre_pilot.rs"]
 mod pilot;
+#[path = "sources.rs"]
+pub mod sources;
 #[cfg(feature = "test-actions")]
 #[path = "arbitre_test.rs"]
 mod test;
@@ -186,6 +188,7 @@ pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
     }
     all.extend(item::descriptors());
     all.extend(pilot::descriptors());
+    all.extend(sources::descriptors());
     #[cfg(feature = "test-actions")]
     all.extend(test::descriptors());
     all
@@ -198,6 +201,7 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         "arbitre.module.disable" => switch(&input, false, env),
         "arbitre.module.list" => list_modules(env),
         n if pilot::NAMES.contains(&n) => pilot::execute(n, input, env),
+        n if sources::NAMES.contains(&n) => sources::execute(n, input, env),
         n if n.starts_with("arbitre.item.") => item::execute(n, input, env),
         #[cfg(feature = "test-actions")]
         _ => test::execute(name, input, env),

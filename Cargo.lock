@@ -136,6 +136,7 @@ name = "arbitre-sources"
 version = "0.1.0"
 dependencies = [
  "arbitre-core",
+ "serde_json",
 ]
 
 [[package]]
