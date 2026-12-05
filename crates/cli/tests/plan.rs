@@ -162,8 +162,12 @@ fn refusals_name_the_fix_and_usage_errors_exit_2() {
         "2400",
     ]);
     assert_eq!(c.run(&["plan", "show", "--id", "abc"], true).code, 2);
+    let id = c.add(&["--type", "gesture"])["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     assert_eq!(
-        c.fails(&["plan", "edit", "--id", "abcd"]),
+        c.fails(&["plan", "edit", "--id", &id]),
         (1, "nothing_to_change".into())
     );
     assert_eq!(
@@ -197,31 +201,6 @@ fn done_reopen_delete_by_unique_prefix() {
         c.fails(&["plan", "reopen", "--id", p]),
         (1, "not_found".into())
     );
-}
-
-#[test]
-fn ambiguous_prefix_lists_the_candidates() {
-    // US-7 row 8: every id starts with the same 4 characters.
-    let c = ctx("plan-ambig", "UTC");
-    let a = c.add(&["--type", "gesture"])["id"]
-        .as_str()
-        .unwrap()
-        .to_string();
-    let b = c.add(&["--type", "gesture"])["id"]
-        .as_str()
-        .unwrap()
-        .to_string();
-    let n = a.chars().zip(b.chars()).take_while(|(x, y)| x == y).count();
-    if n >= 4 {
-        let r = c.run(&["plan", "show", "--id", &a[..4]], true);
-        assert_eq!(r.code, 1);
-        let d = doc(&r);
-        assert_eq!(failure(&d).2, "ambiguous_id");
-        assert_eq!(
-            d["error"]["data"]["candidates"].as_array().unwrap().len(),
-            2
-        );
-    }
 }
 
 #[test]

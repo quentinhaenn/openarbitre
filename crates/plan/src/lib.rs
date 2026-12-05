@@ -15,9 +15,10 @@ use arbitre_core::{
     ActionDescriptor, ActionError, ApplyError, Cause, Change, Clock, Context, DeviceId, Item,
     ItemApplyError, ItemOp, ItemType, LocalBoxFuture, LoggedAs, Module, ModuleStore, Output,
     Problem, Property, Recipient, RecordId, Schema, Store, StoreError, StoredStatus, Value,
-    may_set_status,
+    is_work, may_set_status,
 };
 
+use item::object;
 pub use item::*;
 
 /// The module `plan`.
@@ -218,10 +219,6 @@ fn new_id(device: DeviceId, now: u64) -> String {
     format!("{hash:08x}-{tail}")
 }
 
-fn object<const N: usize>(kv: [(&str, Value); N]) -> Value {
-    Value::Object(kv.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
-}
-
 /// What a call reads: the pilot's items and the extension records.
 struct Pile {
     items: Vec<Item>,
@@ -403,9 +400,7 @@ async fn list<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Ac
     let items: Vec<Value> = pile
         .items
         .iter()
-        .filter(|i| {
-            i.kind != ItemType::Knowledge && i.recipient == Recipient::Pilot && i.stored == wanted
-        })
+        .filter(|i| is_work(i) && i.recipient == Recipient::Pilot && i.stored == wanted)
         .map(|i| item::to_value(i, pile.ext(i), &today, false))
         .collect();
     let note = items.is_empty().then(|| ("note", Value::Str(empty.into())));

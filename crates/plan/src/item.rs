@@ -285,7 +285,7 @@ pub fn resolve<'a>(prefix: &str, items: &'a [Item]) -> Result<&'a Item, ActionEr
     }
 }
 
-fn object<const N: usize>(kv: [(&str, Value); N]) -> Value {
+pub(crate) fn object<const N: usize>(kv: [(&str, Value); N]) -> Value {
     Value::Object(
         kv.into_iter()
             .map(|(k, v)| (k.to_string(), v))
