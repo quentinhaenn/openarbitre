@@ -21,10 +21,6 @@ fn system(record: &arbitre_core::RecordId, change: arbitre_core::Change) -> Loca
 
 /// Writes one signal of this device, dated `now` (ST-11, ST-19 call it). `source` is
 /// snake_case (`is_snake`); callers pass constants, so another is an `internal_error`.
-#[cfg_attr(
-    not(feature = "test-actions"),
-    expect(dead_code, reason = "called by `test.signal`, then by ST-11 and ST-19")
-)]
 pub fn deposit(
     store: &SqliteStore,
     now: u64,

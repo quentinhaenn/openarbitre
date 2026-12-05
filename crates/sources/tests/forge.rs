@@ -1,0 +1,200 @@
+//! ST-34 T-3: the `gh` adapter against a fake `gh` script (RG-ST34-5.4, PROP-ST34-7).
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
+
+use arbitre_core::*;
+use arbitre_sources::forge::{Gh, argv, parse};
+
+fn tmp() -> PathBuf {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let d = std::env::temp_dir().join(format!(
+        "arbitre-gh-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+/// A fake `gh`: records its arguments, then runs `body`.
+fn fake(body: &str) -> (String, PathBuf) {
+    let d = tmp();
+    let p = d.join("gh");
+    std::fs::write(
+        &p,
+        format!("#!/bin/sh\necho \"$@\" >> '{}/args'\n{body}\n", d.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    (p.to_str().unwrap().into(), d)
+}
+
+fn say(json: &str) -> String {
+    format!("cat <<'EOF'\n{json}\nEOF")
+}
+
+fn read(gh: &Gh, kind: ForgeKind, loc: &str) -> Result<ForgeObject, PortError> {
+    ready(gh.read(kind, loc))
+}
+
+const MERGED: &str = r#"{"state":"closed","merged":true,"updated_at":"2026-12-01T10:00:00Z","head":{"sha":"abc123"}}"#;
+const CLOSED: &str = r#"{"state":"closed","merged":false,"updated_at":"2026-12-01T10:00:00Z","head":{"sha":"abc123"}}"#;
+const OPEN: &str = r#"{"state":"open","merged":false,"updated_at":"2026-12-01T11:00:00Z","head":{"sha":"def456"}}"#;
+
+#[test]
+fn pull_requests_map_to_merged_closed_open_with_a_version_that_follows_updates() {
+    let m = parse(ForgeKind::Review, MERGED).unwrap();
+    assert_eq!(
+        (m.state, m.head.as_deref()),
+        (ForgeState::Merged, Some("abc123"))
+    );
+    assert_eq!(
+        parse(ForgeKind::Review, CLOSED).unwrap().state,
+        ForgeState::Closed
+    );
+    let o = parse(ForgeKind::Review, OPEN).unwrap();
+    assert_eq!(o.state, ForgeState::Open);
+    assert_ne!(o.version, m.version);
+    assert_eq!(m.version, parse(ForgeKind::Review, MERGED).unwrap().version);
+}
+
+#[test]
+fn ci_runs_are_closed_only_when_completed_and_passed_only_on_success() {
+    let run =
+        |status: &str, concl: &str| {
+            parse(ForgeKind::CiRun, &format!(
+            r#"{{"status":"{status}","conclusion":{concl},"updated_at":"t","head_sha":"x"}}"#
+        )).unwrap()
+        };
+    let ok = run("completed", r#""success""#);
+    assert_eq!((ok.state, ok.passed), (ForgeState::Closed, true));
+    let ko = run("completed", r#""failure""#);
+    assert_eq!((ko.state, ko.passed), (ForgeState::Closed, false));
+    for st in ["queued", "in_progress"] {
+        let o = run(st, "null");
+        assert_eq!((o.state, o.passed), (ForgeState::Open, false));
+    }
+}
+
+#[test]
+fn garbage_is_a_failure() {
+    for body in ["", "not json", "{}", "[1]"] {
+        assert!(
+            matches!(parse(ForgeKind::Review, body), Err(PortError::Failed(_))),
+            "{body:?}"
+        );
+        assert!(
+            matches!(parse(ForgeKind::CiRun, body), Err(PortError::Failed(_))),
+            "{body:?}"
+        );
+    }
+}
+
+#[test]
+fn the_argument_vector_is_fixed_and_a_bad_locator_is_refused() {
+    assert_eq!(
+        argv(ForgeKind::Review, "o/r#12").unwrap(),
+        vec!["api", "repos/o/r/pulls/12"]
+    );
+    assert_eq!(
+        argv(ForgeKind::CiRun, "o/r.x/runs/9").unwrap(),
+        vec!["api", "repos/o/r.x/actions/runs/9"]
+    );
+    for bad in [
+        "o/../x#1",
+        "o/r #1",
+        "o/r#1;rm",
+        "o/r#0",
+        "../r#1",
+        "o/r#",
+        "o/r/runs/1",
+    ] {
+        assert!(
+            matches!(argv(ForgeKind::Review, bad), Err(PortError::Failed(_))),
+            "{bad}"
+        );
+    }
+    for bad in ["o/r/runs/x", "o/../runs/1", "o/r/runs/1/../2", "o r/runs/1"] {
+        assert!(
+            matches!(argv(ForgeKind::CiRun, bad), Err(PortError::Failed(_))),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn a_bad_locator_never_spawns_anything() {
+    let (bin, d) = fake("exit 0");
+    let gh = Gh::with_bin(&bin, 2000);
+    let e = read(&gh, ForgeKind::Review, "o/../x#1").unwrap_err();
+    assert!(matches!(e, PortError::Failed(_)));
+    assert!(!d.join("args").exists());
+}
+
+#[test]
+fn a_read_runs_gh_api_with_the_fixed_arguments_and_parses_the_answer() {
+    let (bin, d) = fake(&say(MERGED));
+    let gh = Gh::with_bin(&bin, 2000);
+    let o = read(&gh, ForgeKind::Review, "o/r#7").unwrap();
+    assert_eq!(o.state, ForgeState::Merged);
+    assert_eq!(
+        std::fs::read_to_string(d.join("args")).unwrap(),
+        "api repos/o/r/pulls/7\n"
+    );
+}
+
+#[test]
+fn errors_map_to_port_errors() {
+    let missing = Gh::with_bin("/nonexistent/gh", 2000);
+    assert_eq!(
+        read(&missing, ForgeKind::Review, "o/r#1"),
+        Err(PortError::Unreachable)
+    );
+    let (bin, _) = fake("echo 'gh: Not Found (HTTP 404)' >&2; exit 1");
+    assert_eq!(
+        read(&Gh::with_bin(&bin, 2000), ForgeKind::Review, "o/r#1"),
+        Err(PortError::NotFound)
+    );
+    let (bin, _) = fake("echo 'gh: API rate limit exceeded (HTTP 403)' >&2; exit 1");
+    let e = read(&Gh::with_bin(&bin, 2000), ForgeKind::Review, "o/r#1").unwrap_err();
+    assert!(
+        matches!(&e, PortError::Failed(m) if m.starts_with("rate limit")),
+        "{e:?}"
+    );
+    let (bin, _) = fake("echo 'boom' >&2; exit 1");
+    assert_eq!(
+        read(&Gh::with_bin(&bin, 2000), ForgeKind::Review, "o/r#1"),
+        Err(PortError::Failed("boom".into()))
+    );
+    let (bin, _) = fake("echo 'plain'");
+    assert!(matches!(
+        read(&Gh::with_bin(&bin, 2000), ForgeKind::Review, "o/r#1"),
+        Err(PortError::Failed(_))
+    ));
+}
+
+#[test]
+fn a_hanging_gh_is_killed_after_the_timeout() {
+    let (bin, _) = fake("sleep 30");
+    let gh = Gh::with_bin(&bin, 300);
+    let t = Instant::now();
+    let e = read(&gh, ForgeKind::Review, "o/r#1").unwrap_err();
+    assert!(
+        matches!(&e, PortError::Failed(m) if m.contains("timeout")),
+        "{e:?}"
+    );
+    assert!(t.elapsed().as_secs() < 5);
+}
+
+#[test]
+fn a_large_answer_does_not_block_the_child() {
+    let pad = "x".repeat(200_000);
+    let body =
+        format!(r#"{{"state":"open","merged":false,"updated_at":"t","head":{{"sha":"{pad}"}}}}"#);
+    let (bin, _) = fake(&say(&body));
+    let o = read(&Gh::with_bin(&bin, 5000), ForgeKind::Review, "o/r#1").unwrap();
+    assert_eq!(o.state, ForgeState::Open);
+}

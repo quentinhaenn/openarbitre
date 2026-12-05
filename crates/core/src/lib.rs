@@ -24,6 +24,7 @@ mod signal;
 mod sim_ports;
 #[cfg(feature = "sim")]
 mod sim_store;
+mod source;
 mod store;
 mod value;
 mod write;
@@ -44,6 +45,7 @@ pub use signal::*;
 pub use sim_ports::*;
 #[cfg(feature = "sim")]
 pub use sim_store::*;
+pub use source::*;
 pub use store::*;
 pub use value::*;
 pub use write::*;

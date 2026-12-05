@@ -92,3 +92,7 @@ required-features = ["test-actions"]
 [[test]]
 name = "mcp"
 required-features = ["test-actions"]
+
+[[test]]
+name = "source"
+required-features = ["test-actions"]

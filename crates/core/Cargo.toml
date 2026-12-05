@@ -50,3 +50,7 @@ required-features = ["sim"]
 [[test]]
 name = "ports"
 required-features = ["sim"]
+
+[[test]]
+name = "source"
+required-features = ["sim"]
