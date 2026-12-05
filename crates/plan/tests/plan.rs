@@ -7,6 +7,8 @@ use arbitre_plan::*;
 const NOW: u64 = 1_768_485_900_000;
 const TODAY: &str = "2026-01-15";
 
+type Records = Vec<(String, RecordState)>;
+
 struct H {
     store: SimStore,
     clock: SimClock,
@@ -127,7 +129,7 @@ impl H {
     }
 
     /// Everything stored by the item layout and the extension, to compare before and after.
-    fn snapshot(&self) -> (Vec<(String, RecordState)>, Vec<(String, RecordState)>) {
+    fn snapshot(&self) -> (Records, Records) {
         let rec = |m| ready(self.view(m).records("item")).expect("records");
         (rec("plan"), rec("arbitre"))
     }
