@@ -35,7 +35,7 @@ Review the decisions an agent made rather than its code. Declarative invariants 
 
 ### Agent gestures
 
-The `agents` module lets any agent tool hand over what only the pilot can do, as items: `arbitre agents gesture authorize|by-hand|decide`, listed by `arbitre agents gesture list`; refused deposits are kept in `arbitre agents refusal list`. At the end of a phase, `arbitre agents report` turns the points left into items (remaining ones for the agents, blocking ones for the pilot) and the framing questions into one batch.
+The `agents` module lets any agent tool hand over what only the pilot can do, as items: `arbitre agents gesture authorize|by-hand|decide`, listed by `arbitre agents gesture list`; refused deposits are kept in `arbitre agents refusal list`. At the end of a phase, `arbitre agents report` turns the points left into items (remaining ones for the agents, blocking ones for the pilot) and the framing questions into one batch. A session reads what became of its gestures with `arbitre agents reply --tool T --copy PATH [--gesture ID]`, closes one sent back to it with `arbitre agents gesture resolve` (`--as withdrawn` retires its own), and deposits again from its new head when a go went stale.
 
 ### Sources and reconciliation
 

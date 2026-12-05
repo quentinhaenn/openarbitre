@@ -1,0 +1,443 @@
+//! `agents.reply`: what a session reads of its gestures (ST-44 RG-ST44-3.1 to 3.5). Reads
+//! only; the rules are in `arbitre_agents::reply`.
+
+use arbitre_agents::gesture::{is_critical, parse_object};
+use arbitre_agents::pilot::{Extension, Facts};
+use arbitre_agents::reply::{Carrier, CopyCheck, Reading, State, allowed, needs_copy, reading};
+use arbitre_agents::settings::Settings;
+use arbitre_core::{
+    ActionDescriptor, ActionError, Context, Item, Output, Repo, Store, Value, decode, playable,
+};
+
+use super::pilot::not_yours;
+use super::*;
+
+pub const REPLY: &str = "agents.reply";
+pub const SHOW: &str = "agents.gesture.show";
+
+pub fn show_descriptor() -> ActionDescriptor {
+    let out = |n: &str| word(n, "Stored field of the gesture.", false);
+    let bool_p = |n: &str, d: &str| prop(n, d, true, Schema::Boolean);
+    let obj_row = Schema::Object(vec![
+        word("kind", "code_review, ci_run or other.", true),
+        word("locator", "Object locator.", true),
+        word("seen_version", "Version pinned at deposit.", false),
+    ]);
+    let opt_row = Schema::Object(vec![
+        word("key", "Option letter.", true),
+        word("label", "Option text.", true),
+    ]);
+    action(
+        SHOW,
+        "Shows one gesture with what a card needs (read-only).",
+        vec![named("id", "Gesture item id.")],
+        vec![
+            word("id", "Item id.", true),
+            word("form", "Kind of gesture.", true),
+            word("title", "Title.", true),
+            word("recipient", "pilot or agent.", true),
+            word("status", "active, done or deleted.", true),
+            word("state", "Reading state word.", true),
+            bool_p("playable", "Active and unblocked."),
+            prop(
+                "blockers",
+                "Active blocker item ids.",
+                true,
+                list(string(None)),
+            ),
+            bool_p("verified", "Whether depositor identity is verified."),
+            bool_p(
+                "critical",
+                "Whether target or command matches critical_targets.",
+            ),
+            prop("modified_at", "Last content change time (ms).", true, int()),
+            prop("objects", "Objects of the gesture.", true, list(obj_row)),
+            prop(
+                "steps",
+                "Steps of a by_hand gesture.",
+                true,
+                list(string(None)),
+            ),
+            prop(
+                "options",
+                "Options of a decision gesture.",
+                true,
+                list(opt_row),
+            ),
+            word("authorization", "yes if the pilot gave the go.", true),
+            word("stale", "yes if a go met a moved copy.", true),
+            out("command"),
+            out("target"),
+            out("scope"),
+            out("category"),
+            out("fingerprint"),
+            out("revision"),
+            out("copy"),
+            out("directory"),
+            out("address"),
+            out("question"),
+            prop("authorized_at", "When the go was given.", false, int()),
+            out("stale_reason"),
+            out("stale_instruction"),
+            prop("executing_since", "When execution started.", false, int()),
+            nested(
+                "answer",
+                vec![word("option", "Key.", true), word("label", "Text.", true)],
+            ),
+            out("note"),
+        ],
+    )
+}
+
+fn int() -> Schema {
+    Schema::Integer {
+        minimum: Some(0),
+        maximum: None,
+    }
+}
+
+fn nested(name: &str, props: Vec<Property>) -> Property {
+    prop(name, "Facts of the state.", false, Schema::Object(props))
+}
+
+pub fn descriptor() -> ActionDescriptor {
+    let rows = ["id", "state", "form", "title"].map(|n| word(n, "Gesture of this identity.", true));
+    let text = |n: &str| word(n, "Fact of the reading.", false);
+    action(
+        REPLY,
+        "Reads what became of your gestures (one with --gesture, else all of this identity).",
+        vec![
+            word(
+                "gesture",
+                "Gesture item id; absent lists all of this identity.",
+                false,
+            ),
+            named("tool", "Agent tool that deposited it."),
+            named(
+                "copy",
+                "Absolute path of the working copy it was deposited from.",
+            ),
+        ],
+        vec![
+            text("id"),
+            text("state"),
+            text("to"),
+            text("form"),
+            text("title"),
+            text("depositor"),
+            text("blocked"),
+            text("next"),
+            text("message"),
+            prop("started_at", "When the run started.", false, int()),
+            prop("warnings", "Reading caveats.", false, list(string(None))),
+            nested(
+                "answer",
+                vec![word("option", "Key.", true), word("label", "Text.", true)],
+            ),
+            nested(
+                "authorization",
+                vec![prop("at", "When the go was given.", true, int())],
+            ),
+            nested(
+                "stale",
+                vec![
+                    word("reason", "Why.", true),
+                    word("seen_head", "Head found.", false),
+                    word("deposited_head", "Head at deposit.", true),
+                ],
+            ),
+            nested(
+                "outcome",
+                vec![
+                    word("result", "success, failure or unknown.", true),
+                    prop("at", "When.", true, int()),
+                    prop(
+                        "copy_changed",
+                        "The copy changed during the run.",
+                        true,
+                        Schema::Boolean,
+                    ),
+                ],
+            ),
+            nested("sent_back", vec![word("note", "The pilot's note.", true)]),
+            prop(
+                "gestures",
+                "List form.",
+                false,
+                list(Schema::Object(rows.into())),
+            ),
+        ],
+    )
+}
+
+impl<R: Repo> Agents<R> {
+    pub(super) async fn show<S: Store>(
+        &self,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let id = s(input, "id");
+        let (items, _) = ctx.store.items().await.map_err(map_store)?;
+        let (edges, _) = ctx.store.edges().await.map_err(map_store)?;
+        let st = ctx.store.state("gesture", &id).await.map_err(map_store)?;
+        let (Some(item), Some(st)) = (items.iter().find(|i| i.id == id), st) else {
+            return Err(super::pilot::unknown());
+        };
+        let settings_st = ctx
+            .store
+            .state("settings", "pilot")
+            .await
+            .map_err(map_store)?;
+        let targets = settings_st.and_then(|s| s.text("critical_targets"));
+        let settings = Settings::from_text(targets.as_deref()).unwrap_or_default();
+        let ext = Extension::read(|k| st.text(k));
+        let is_playable = playable(&items, &edges).contains(&id);
+        let blockers = super::active_blockers(&items, &edges, &id);
+        let facts = Facts {
+            item,
+            ext: &ext,
+            playable: is_playable,
+            blockers: blockers.clone(),
+        };
+        let r = reading(&facts, &CopyCheck::Skipped);
+        let t = |k: &str| st.text(k).unwrap_or_default();
+        let str_list = |k: &str| -> Vec<String> {
+            st.text(k)
+                .and_then(|raw| decode(&raw))
+                .and_then(|v| match v {
+                    Value::List(l) => Some(
+                        l.into_iter()
+                            .filter_map(|x| match x {
+                                Value::Str(s) => Some(s),
+                                _ => None,
+                            })
+                            .collect(),
+                    ),
+                    _ => None,
+                })
+                .unwrap_or_default()
+        };
+        let objects: Vec<Value> = str_list("objects")
+            .into_iter()
+            .filter_map(|raw| parse_object(&raw))
+            .map(|obj| {
+                let mut fields = vec![
+                    ("kind", Value::Str(obj.kind)),
+                    ("locator", Value::Str(obj.locator)),
+                ];
+                if !obj.version.is_empty() {
+                    fields.push(("seen_version", Value::Str(obj.version)));
+                }
+                object(fields)
+            })
+            .collect();
+        let steps: Vec<Value> = str_list("steps").into_iter().map(Value::Str).collect();
+        let options: Vec<Value> = item
+            .options
+            .iter()
+            .map(|(k, l)| {
+                object([
+                    ("key", Value::Str(k.clone())),
+                    ("label", Value::Str(l.clone())),
+                ])
+            })
+            .collect();
+        let (target, command) = (t("target"), t("command"));
+        let modified_at = st
+            .text("modified_at")
+            .or_else(|| st.text("deposited_at"))
+            .and_then(|v| v.parse::<i64>().ok())
+            .unwrap_or(0);
+        let mut o = vec![
+            ("id", Value::Str(id)),
+            ("form", Value::Str(t("form"))),
+            ("title", Value::Str(item.title.clone())),
+            ("recipient", Value::Str(item.recipient.as_str().into())),
+            ("status", Value::Str(item.stored.as_str().into())),
+            ("state", Value::Str(r.state.as_str().into())),
+            ("playable", Value::Bool(is_playable)),
+            (
+                "blockers",
+                Value::List(blockers.into_iter().map(Value::Str).collect()),
+            ),
+            ("verified", Value::Bool(t("verified") == "1")),
+            (
+                "critical",
+                Value::Bool(is_critical(&settings, &target, &command)),
+            ),
+            ("modified_at", Value::Int(modified_at)),
+            ("objects", Value::List(objects)),
+            ("steps", Value::List(steps)),
+            ("options", Value::List(options)),
+            ("authorization", super::yes(ext.authorized.is_some())),
+            ("stale", super::yes(ext.stale.is_some())),
+        ];
+        for (out_k, val) in [
+            ("command", command),
+            ("target", target),
+            ("scope", t("scope")),
+            ("category", t("category")),
+            ("fingerprint", t("fingerprint")),
+            ("revision", t("revision")),
+            ("copy", t("copy")),
+            ("directory", t("rel_dir")),
+            ("address", t("address")),
+            ("question", t("question")),
+        ] {
+            if !val.is_empty() {
+                o.push((out_k, Value::Str(val)));
+            }
+        }
+        if let Some(a) = &ext.authorized {
+            o.push(("authorized_at", Value::Int(a.at)));
+        }
+        if let Some(reason) = r.reason {
+            o.push(("stale_reason", Value::Str(reason)));
+            if r.state == State::Stale {
+                o.push(("stale_instruction", Value::Str(r.next)));
+            }
+        }
+        if r.state == State::Executing
+            && let Some(started) = r.started
+        {
+            o.push(("executing_since", Value::Int(started)));
+        }
+        if let Some((opt, label)) = r.answer {
+            o.push((
+                "answer",
+                object([("option", Value::Str(opt)), ("label", Value::Str(label))]),
+            ));
+        }
+        if let Some(note) = r.note {
+            o.push(("note", Value::Str(note)));
+        }
+        Ok(object(o))
+    }
+
+    pub(super) async fn reply<S: Store>(
+        &self,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let view = &ctx.store;
+        let (items, _) = view.items().await.map_err(map_store)?;
+        let (edges, _) = view.edges().await.map_err(map_store)?;
+        let play = playable(&items, &edges);
+        let (tool, copy, want) = (s(input, "tool"), s(input, "copy"), s(input, "gesture"));
+        let reader = Carrier {
+            session: ctx.caller.as_deref().unwrap_or(""),
+            tool: &tool,
+            copy: &copy,
+        };
+        let records = view.records("gesture").await.map_err(map_store)?;
+        let mut mine: Vec<(&Item, Extension)> = Vec::new();
+        for item in items.iter().filter(|i| want.is_empty() || i.id == want) {
+            let Some((_, st)) = records.iter().find(|(id, _)| *id == item.id) else {
+                continue;
+            };
+            let ext = Extension::read(|k| st.text(k));
+            let carrier = Carrier {
+                session: &ext.session,
+                tool: &ext.tool,
+                copy: &ext.copy,
+            };
+            if allowed(&carrier, &reader) {
+                mine.push((item, ext));
+            }
+        }
+        let mut readings = Vec::new();
+        for (item, ext) in &mine {
+            let facts = Facts {
+                item,
+                ext,
+                playable: play.contains(&item.id),
+                blockers: Vec::new(),
+            };
+            let copy = match needs_copy(&facts) {
+                true => CopyCheck::from(self.copy_state(ext).await),
+                false => CopyCheck::Skipped,
+            };
+            readings.push(reading(&facts, &copy));
+        }
+        if !want.is_empty() {
+            let (Some((item, ext)), Some(r)) = (mine.first(), readings.first()) else {
+                return Err(not_yours());
+            };
+            return Ok(single(item, ext, r));
+        }
+        let t = |v: &str| Value::Str(v.into());
+        let rows = mine.iter().zip(&readings).map(|((item, ext), r)| {
+            object([
+                ("id", t(&item.id)),
+                ("state", t(r.state.as_str())),
+                ("form", t(&ext.form)),
+                ("title", t(&item.title)),
+            ])
+        });
+        let mut out = vec![("gestures", Value::List(rows.collect()))];
+        if mine.is_empty() {
+            out.push(("message", t("no gesture for this identity")));
+        }
+        Ok(object(out))
+    }
+}
+
+fn single(item: &Item, ext: &Extension, r: &Reading) -> Output {
+    let t = |v: &str| Value::Str(v.into());
+    let yes = |b: bool| t(if b { "yes" } else { "no" });
+    let mut o = vec![
+        ("id", t(&item.id)),
+        ("state", t(r.state.as_str())),
+        ("to", t(item.recipient.as_str())),
+        ("form", t(&ext.form)),
+        ("title", t(&item.title)),
+        ("depositor", t("unverified")),
+        ("blocked", yes(r.blocked)),
+        ("next", t(&r.next)),
+    ];
+    if let Some((option, label)) = &r.answer {
+        o.push((
+            "answer",
+            object([("option", t(option)), ("label", t(label))]),
+        ));
+    }
+    if let Some(at) = r
+        .authorized_at
+        .filter(|_| r.state == arbitre_agents::reply::State::Authorized)
+    {
+        o.push(("authorization", object([("at", Value::Int(at))])));
+    }
+    if let Some(reason) = &r.reason {
+        o.push((
+            "stale",
+            object(
+                [("reason", t(reason)), ("deposited_head", t(&ext.revision))]
+                    .into_iter()
+                    .chain(r.seen_head.as_deref().map(|h| ("seen_head", t(h)))),
+            ),
+        ));
+    }
+    if let Some(n) = &r.note {
+        o.push(("sent_back", object([("note", t(n))])));
+    }
+    if let Some(at) = r.started {
+        o.push(("started_at", Value::Int(at)));
+    }
+    if let Some(oc) = &r.outcome {
+        o.push((
+            "outcome",
+            object([
+                ("result", t(&oc.result)),
+                ("at", Value::Int(oc.at)),
+                ("copy_changed", Value::Bool(oc.copy_changed)),
+            ]),
+        ));
+    }
+    if !r.warnings.is_empty() {
+        o.push((
+            "warnings",
+            Value::List(r.warnings.iter().map(|w| t(w)).collect()),
+        ));
+    }
+    object(o)
+}
