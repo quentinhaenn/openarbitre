@@ -1,0 +1,38 @@
+@startuml archi-seq-memoire
+title Séquence 2 — une session affirme un constat → contradiction → question dans la pile du pilote
+autonumber
+participant "Session lancée\n(projet P)" as S
+participant "arbitre mcp\n(actions du socle arbitre.memory.*)" as MCP
+participant "Repo\n(git CLI)" as G
+participant "arbitre-memory\n(fonctions pures)" as M
+database "SQLite\n(+ FTS5)" as DB
+participant "arbitre serve\n(module plan)" as SV
+participant "Navigateur\n(PWA)" as UI
+
+S -> MCP : affirmer(classes, énoncé, concerne = [src/auth.rs],\narêtes = [contredit → k1]) ; identité = ARBITRE_SESSION
+MCP -> DB : identité → session, chantier, projet ; portée := (P, environnement)
+MCP -> G : empreintes(copie de la session, [src/auth.rs])\n(blob, non commité compris) ; head(copie)
+G --> MCP : {src/auth.rs ↦ blob}, révision (informative)
+MCP -> DB : lire le voisinage : individus à clé, k1, arêtes actives\ndes sujets touchés, TBox courante, paires compatibles, questions ouvertes
+MCP -> M : valider(portée, cibles même portée) [RG-35.2, RG-35.4]
+MCP -> M : contradictions(voisinage + écriture, TBox, compatibles) [RG-35.11]
+M --> MCP : {(k1, k2, motif a)}
+MCP -> M : réconcilier(contradictions, questions ouvertes) [RG-35.12]
+M --> MCP : créer question clé H(paire, motif)\n(décision en attente, créateur arbitre, destinataire pilote)
+MCP -> M : candidats de promotion des noms employés [RG-35.10]
+MCP -> DB : UNE transaction : k2 (élément connaissance), attestation\n(auteur vérifié, révision, empreintes), arêtes concerne et contredit,\nquestion ; index FTS mis à jour dans la même transaction
+MCP --> S : k2 (+ 3 plus proches par plein texte, pour confirmer plutôt que dupliquer)
+
+UI -> SV : vue de traitement
+SV -> DB : plan absorbe la question (jamais rangée) : insertion par score
+SV --> UI : question épinglée (la plus ancienne ouverte), geste courant inchangé
+UI -> SV : choisir une option « garder k1 » [action du pilote, fenêtre ouverte]
+SV -> DB : k2 retirée (auteur pilote) ; question tranchée
+
+note over MCP, M
+  Une session qui corrige ou retire k1 ou k2 avant la réponse :
+  même transaction → question « levée par <session> », alerte (signal),
+  jamais « tranchée » [CONFLIT-31]. Les états dérivés (non typée,
+  contredite, à revérifier, confirmée) sont calculés à chaque lecture.
+end note
+@enduml

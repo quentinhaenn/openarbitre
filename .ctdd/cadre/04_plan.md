@@ -1,825 +1,510 @@
-# Plan d'implémentation — OpenArbitre, cadre global (découpe en stories) — v3
+# Plan d'implémentation — OpenArbitre, cadre global (découpe en stories) — v4.1
 
 ## Traçabilité
-- Sources : `.ctdd/cadre/02_specs.md`, `.ctdd/cadre/03_archi.md`, et les sections « Arbitrages de Quentin » de `01_story.md`, `02_specs.md`, `03_archi.md` et de la revue v2 (`history/05_da_review_v2.md`, qui reprend F-10), qui font foi. `.ctdd/cadre/inputs/plan-decision-diff-2026-10-02.md` sert de contexte pour la partie C.
-- Versions précédentes : `history/04_plan_v1.md` et `history/04_plan_v2.md`, bloquées par les revues 1/3 et 2/3.
-- Date : 2026-11-03 · Statut : DRAFT v3, dernière itération avant escalade · Cycle sans code.
-- Ce plan **est** la découpe en stories. Chaque story `ST-xx` aura son propre cycle C-TDD complet (story → specs → archi locale → plan → DA → skeleton → implémentation → review). Les `[À DÉFINIR]`, `AMB-*` et `RENVOI-*` d'une story se tranchent pendant son cycle.
-- **Identifiants stables** : numéros de la v2 conservés. Ajouts v3 : S3 coupé en S3-L (lancement) et S3-V (verdict).
-- **Consigne de Quentin pour la v3** : aucune date au-delà de ST-04. Les jalons sont datés au recalibrage, à partir des mesures de ST-01 à ST-04.
+- Sources qui font foi : `01_story.md` (dont « Arbitrages de Quentin (2026-12-05) » et suivants), `02_specs.md` (SPEC-US-19 à 35), `03_archi.md` (« Extension du 2026-12-05 » et « Arbitrages de Quentin sur l'architecture (2026-12-05) »), `05b_da_specs_v4.md` (toutes les sections d'arbitrage), **`05c_da_plan_v4.md` (revue du plan v4 et « Arbitrages de Quentin (2026-12-05) » : mode berserk, garde de performance, ST-37 dans J1)**, `recalibration_measures.md` (coefficients mesurés), `backlog.md`, `CADRAGE.md`, `CONTRIBUTING.md` (règles de CI), état des stories dans `.ctdd/stories/`.
+- Version précédente : v4 du 2026-12-05 (historique git), elle-même issue de `history/04_plan_v3.md` (validée le 2026-11-03, recalibrée le 2026-11-06) et de sa revue `history/05_da_review_v3.md`.
+- Date : 2026-12-05 · Statut : **DRAFT v4.1**, à soumettre à l'avocat du diable (itération 2) · Cycle sans code.
+- **Objet de la v4** : le recalibrage qui place le module agents et la mémoire partagée. **Objet de la v4.1** : résoudre F-1 à F-14 de `05c_da_plan_v4.md` et appliquer le mode berserk. Ce qui reste valide de la v3 est gardé : identifiants des stories, règles de collision et d'intégration, amendement du socle, fiches des stories hors V1. **Une fiche v3 non reprise ici fait foi telle quelle dans `history/04_plan_v3.md`**, avec les seuls écarts listés au § « Après la V1 ».
+- Identifiants stables. Nouveaux en v4 : `ST-A1` (amendement du socle), `ST-33` à `ST-43`, spike `S7`. Le spike « trousseau hors session » de la v3, appelé S6, devient **S8** : le nom S6 est pris par l'archi du 2026-12-05 (WebAuthn, verrouillage, performance de `serve`). **Nouveaux en v4.1** : `ST-44` (actions du pilote sur les gestes, retour à la session), `ST-38a` et `ST-38b` (ST-38 scindée, comme ST-15a/15b en v3), PR `CI-1` et `CI-35` (`ci-change`), gestes `G-4b`, `G-6`, `G-7`.
+- Déjà fait, sans story : ST-01 à ST-04 (socle), spikes S1-A, S4 (S4-R), S5, et le **réglage des agents** (`AGENTS.md`, fusionné : `e42a07e`).
 
-## Résolution des failles de la revue v2
+## Ce qui change depuis la v3
 
-| Faille | Résolution en une ligne |
-|---|---|
-| **F-24** (B) | La durée d'une story est définie comme temps machine **plus** temps d'arbitrage (§ Légende) ; plus aucune date au-delà de ST-04, les jalons se calculent au recalibrage par cette somme (§ Calendrier). |
-| **F-25** | Le recalibrage ne mesure que deux facteurs d'échelle (machine, arbitrage) et une part d'arbitrage sur ST-01 à ST-04, relevés par des horodatages posés dès G-4 ; le plafond en découle par une formule écrite (§ Recalibrage). |
-| **F-26** | Le port `Store` est **asynchrone** d'office (ST-02, PL-8) : il couvre OPFS par worker comme IndexedDB, donc un échec iOS en S1-B ne change qu'un adaptateur, jamais le socle. |
-| **F-27** | Les surfaces s'enregistrent dans `tests/support/surfaces/` (une ligne par surface), le signal « à l'ouverture » est posé en ST-04, un amendement du socle a une procédure, et ST-30 passe en voie D avec `wiring/ai.rs`. |
-| **F-28** | ST-11 crée `arbitre tache-de-fond`, qui exécute un registre de tâches ; ST-19 y inscrit la synchro (arête ST-11 → ST-19) et ST-19/ST-20 vérifient la chaîne recalcul → synchro → téléphone. |
-| **F-29** | Spikes et gestes comptent dans le plafond comme les stories ; G-3 est un cycle fort de la voie D, pas une attente ; S3 est coupé pour ne plus chevaucher une story forte. |
-| **F-30** | Borne de S3 : sans verdict quand ST-16 est fusionnée, ST-17 (CalDAV) s'engage à la place de ST-10 et ST-15b. |
-| **F-31** | En repli, ST-17 reprend explicitement tous les critères de ST-10 et ST-15b, dont PROP-14 côté adaptateur et un essai réel de visibilité (R-4). |
-| **F-32** | Le consentement IA est une commande hors catalogue (`arbitre ia consentir`), exigeant un terminal interactif, donc absente du MCP ; sans lui, tout fournisseur distant est « non configuré ». |
-| **F-33** | Arêtes ajoutées : ST-12, ST-16, ST-08 → ST-20 ; ST-06, ST-08, ST-13 → ST-21 ; ST-31 → ST-32 ; ST-11 → ST-19. |
-| F-34 (m) | Le relais crée le sel à son initialisation, atomiquement ; les appareils le lisent (ST-19). |
-| F-35 (m) | Les jalons sur simulateur sont nommés comme tels ; la valeur sur agenda réel est rattachée à ST-10 ou ST-17. |
-| F-36 (m) | Chaque cycle déclare ses fichiers par zone dans `.ctdd/stories/ST-xx/zones.toml` ; un fichier non listé prend le seuil Full. |
-| F-37 (m) | La conformance de ST-04 coupe aussi le réseau sous les actions déclarées réseau : issue explicite exigée, jamais blocage ni panique. |
-| F-38 (m) | AMB-16 est retiré de ST-22 : tranché en ST-03, rouvrir est un amendement du socle. |
-| **F-39** | Aucune date absolue : la soirée 1 est la première soirée après le verdict VALIDÉ. |
+| Sujet | v3 | v4 |
+|---|---|---|
+| Périmètre V1 | planning complet sur agenda réel, puis decision diff, puis téléphone | **V1 = US-19 à 30 (US-29 réduite à RG-29.1), US-32, US-34, US-35** ; le planning de la V1 se limite à la pile, au score et au geste courant ; agenda et téléphone après la V1 ; US-31 juste après ; US-33 hors plan |
+| Élément | créé par `arbitre-plan` (ST-05) | au socle (`ST-A1`, CONFLIT-18) ; ST-05 ne crée plus que l'extension du planning |
+| MCP (ST-07) | voie P | voie F, après `ST-A1` (A-1 et A-4 touchent ses surfaces) ; prérequis des sessions et de la mémoire |
+| Interface | PWA née avec le téléphone (ST-20) | `arbitre serve` et PWA locale avancés en V1 (`ST-35`, ARB-DA 3, Q-A1) ; le téléphone ajoute le mode réplique |
+| Garde-fou des 10 entretiens | fin de plan | **retiré** (`CADRAGE.md`, arbitrage du 2026-12-05) |
+| Voies | Socle, P, D, M | **F, P, A, U, D** en V1 ; M (téléphone) et la suite de P (agenda) après la V1 |
 
-## Résolution des failles de la revue v1 (v2, inchangé sauf mention)
+## Ce qui change de la v4 à la v4.1
 
-| Faille | Résolution en une ligne |
-|---|---|
-| **F-1** (B) | Trois voies nommées après ST-04 (planning, mobile et socle étendu, diff). Les collisions sont listées dans un tableau qui désigne un propriétaire et une règle de fusion pour chacune. Le plafond est de 2 voies en cycle et de 8 points d'arbitrage par soirée (§ Parallélisme). |
-| **F-2** (B) | Les tailles sont exprimées en soirées (S = ⅓, M = ⅔, L = 1), avec une charge d'arbitrage en points par story. Le chiffre de PL-1 est retiré. *v3 : les jalons ne sont plus datés au-delà de ST-04 (F-24).* |
-| **F-3** (B) | ST-17 (CalDAV) ne dépend plus que de ST-09 et de ST-15a, qui sont des fonctions pures sur simulateur. Le repli s'exécute sans rien de Google. |
-| **F-4** | ST-11, ST-12, ST-13, ST-14, ST-15a et ST-16 tournent sur le simulateur d'`Agenda`. Google n'apparaît que dans deux feuilles du graphe, ST-10 (lecture) et ST-15b (écriture). |
-| **F-5** | ST-07 (MCP) dépend de ST-04 et de S5, sans attendre la pile. ST-27 et ST-32 déclarent l'arête ST-07. |
-| **F-6** | ST-03 fixe la table **complète** des 5 catégories et de leurs codes (succès, refus ou violation, usage, erreur d'outil, module non activé). ST-04, ST-22 et ST-24 l'utilisent sans la modifier. La table est gelée : la changer est un amendement du socle. |
-| **F-7** | ST-19 dépend de ST-18, ST-04 (crochet `revalider`) et S6. La convergence est prouvée sur le module factice. La question sur un élément invalide reste dans ST-13. |
-| **F-8** | Les spikes sont placés par voie. S4 passe avant la voie diff, S5 dans le socle. *v3 : S1-A valide le port asynchrone au lieu de choisir sa forme (F-26).* |
-| **F-9** | ST-22 est la première story ouverte après le recalibrage, quel que soit le plafond (PL-9), très en amont de la fenêtre Team (mi-2027). Le garde-fou des 10 entretiens n'est pas touché. |
-| **F-10** | L'arbitrage de Quentin est appliqué : la voie diff tourne en parallèle dès ST-04, et le planning passe d'abord en cas de conflit de capacité (règle de priorité, § Parallélisme). |
-| **F-11** | ST-03 est réduite au catalogue, à la CLI et aux codes de retour. L'export et l'import passent en ST-04b, après les espaces de noms ; INV-24 y est rattaché. |
-| **F-12** | Le test de conformité générique de ST-04 exécute toute action non réseau de tout module réseau coupé (PROP-1). Il est rejoué automatiquement à chaque action ajoutée. AC-1.1 est couvert. |
-| **F-13** | Modèle par défaut fixé en ST-18 : la même phrase secrète est saisie une fois par appareil, avec un sel public sur le relais et une clé dérivée gardée au trousseau. Le cas « sans session » est validé par S6 puis vérifié en ST-19. Le cas de la PWA est marqué `[À DÉFINIR]` en ST-20. |
-| **F-14** | Le spike S6 (trousseau depuis launchd et systemd) passe avant ST-11. ST-11 reçoit un critère : jeton inaccessible ou expiré ⇒ recalcul sans lecture, capacité « non à jour », signal visible à l'ouverture. |
-| **F-15** | ST-31 ne se déclenche que par une commande locale explicite et jamais dans l'Action. L'avertissement de CONFLIT-16 et la vérification PROP-2 y sont ajoutés. *v3 : consentement hors MCP (F-32).* |
-| **F-16** | ST-01 pose cargo-mutants : un job CI `--in-diff` et un script de seuil. Chaque review de story vérifie le seuil de sa zone sur les fichiers qu'elle modifie. |
-| **F-17** | ST-01 livre la décision `docs/decisions/ST-01-dependances.md`, qui choisit runtime, client HTTP, trousseau, PBT et mutation, et les déclare dans `[workspace.dependencies]` (PL-6). |
-| F-18 (m) | L'observateur réseau passe au socle (ST-04), avant toute sortie réseau. |
-| F-19 (m) | ST-25 dépend de ST-23, et non plus de ST-24. |
-| F-20 (m) | ST-02, ST-03, ST-18 et ST-30 sont marquées « sans valeur seule ». Aucun jalon n'est posé sur elles. |
-| F-21 (m) | ST-21 reçoit un critère : écritures concurrentes de la CLI et de la PWA sur un même élément ⇒ convergence par la synchro et conflit signalé. |
-| F-22 (m) | PL-3 : la PWA est servie depuis un répertoire (`--pwa <dir>`), pas embarquée dans le binaire, donc sans couplage de build. Le relais reçoit tout le binaire `arbitre` : c'est accepté en v1. |
-| F-23 (m) | PL-5 est retiré. Les critères de ST-22, ST-24 et ST-32 citent CONFLIT-17 et son effet sur un dépôt qui a déjà des violations. |
+| Sujet | v4 | v4.1 (faille) |
+|---|---|---|
+| Retour à la session (RG-25.6) | ST-38, hors J1 | **ST-44, dans J1** : la session lit réponse, issue et « révision dépassée » par la CLI (et le MCP) ; `send_reply` reste en ST-38b (F-1) |
+| Capacité | N = 2 ou 3, budget 4,8, un seul cycle fort | **5 voies, budget 6,0 points par soirée réparti sur la durée des cycles, plusieurs cycles forts à la fois** ; contention de la machine modélisée (`c` = 1,3) ; recalibrage précoce après 3 soirées (F-2, F-3) |
+| `ST-A1` | 3 PR, A-3 en dernier, gèle 10 dispositions et 3 ports | **A-3 dans la PR 1** ; ne gèle que ce que plusieurs voies partagent ou ce que J1 exige ; les formats à consommateur unique naissent avec leur story (F-4) |
+| A-7 | 7 crates | **liste complète** : veille de fichiers, verrouillage de l'écran, `web-sys`, JSON côté serveur, base64url (F-5) |
+| CI | `30-st01-graph.sh` modifié, banc dans la PR de code, CPU mesuré en CI | **aucun fichier `*-st01-*` modifié** ; tout ajout de CI en PR `ci-change` dédiée (`CI-1`, `CI-35`, PR 0 de ST-22) ; réveils au repos en CI, CPU et mémoire en local sur le Mac (F-6) |
+| Propriétaires | `serve/` et `arbitre-agents` écrits par deux voies | **un propriétaire à la fois par répertoire partagé** ; ST-34 passe en voie U ; les actions du pilote sur les gestes passent en ST-44 (voie A) (F-7) |
+| ST-33 | RG-21.1 à 21.10 | RG-21.8 et la branche « vérifiée » de RG-21.10 passent en ST-38a (F-8) |
+| ST-38 | une L forte | **ST-38a** (M forte) et **ST-38b** (M moyenne) (F-9) |
+| J1 / V1 | soirées 13 / 18 (N = 3) | **soirées 10 / 17** (§ Calendrier) |
 
 ## Contexte technique
-- **Codebase** : workspace Cargo vide, sans aucun commit. On y trouve `crates/core` (`arbitre-core`, fonction `add`) et `crates/cli` (`arbitre`, « Hello, world! »). Les anti-patterns relevés dans `03_archi.md` sont toujours là : `.git` imbriqué, `rusqlite` et `chrono/clock` dans le cœur.
-- **Stack** : Rust (édition 2024), SQLite via rusqlite, Leptos CSR en PWA (wasm32), clap, MCP (`rmcp` selon S5), tree-sitter-python ou le parseur de Ruff (selon S4), RustCrypto (XChaCha20-Poly1305, Argon2id). Dépendances partagées : voir PL-6.
-- **Patterns à respecter** (instaurés par l'archi) : journal d'écritures et projection, cœur fonctionnel dans une coquille impérative, ports et adaptateurs avec un simulateur par port, catalogue d'actions comme source unique des surfaces, identifiants déterministes, rang par indexation fractionnaire, réconciliation déclarative, rapports triés.
-- **Garde-fous mécaniques** posés dès ST-01 :
-  - `cargo check --target wasm32-unknown-unknown` sur `arbitre-core` et `arbitre-plan` ;
-  - contrôle des arêtes interdites sur `cargo metadata` ;
-  - gitleaks ;
-  - cargo-mutants `--in-diff`.
+- **Codebase au 2026-12-05** : `arbitre-core` (no_std : hlc, write, merge, port `Store` asynchrone, catalog, module, signal, port `Ai`, `sim`), `arbitre-sqlite` (journal, projection reconstruite à la lecture, WAL), `arbitre` (CLI dérivée du catalogue, `modules.rs`, `tests/support/` : `Surface`, `conformance.rs`, `Observer`). Pas encore là : `arbitre-plan`, `arbitre-diff` (ST-22 à la phase 4), MCP, `arbitre-web`.
+- **Stack ajoutée** : liste A-7 complète au § Amendements. Le reste passe par la bibliothèque standard ou des outils en sous-processus (`git`, `gh`, `claude`, `docker`, `kill`).
+- **Patterns à respecter** (en place, `03_archi.md`) : espace de noms par module et `ModuleStore` ; catalogue source unique des surfaces et conformance générique ; signaux comme alertes du pilote ; ports en `LocalBoxFuture` avec simulateur sous `sim` ; identifiants déterministes par condensé ; JSON canonique. Aucun RPC entre processus d'`arbitre` : ils partagent le fichier SQLite.
+- **CI** (`CONTRIBUTING.md`) : `scripts/ci.sh` exécute `scripts/ci.d/*.sh` ; les fichiers `*-st01-*` et `ci.sh` ne changent pas ; un ajout est un fichier `NN-stxx-….sh` (`NN ≥ 60`), son code d'aide dans `scripts/lib/`, livré par une PR dédiée étiquetée `ci-change` (posée par Quentin seul), sans chemin sous `crates/`. La CI tourne sur `ubuntu-latest`.
+- **Machine** : un seul Mac (M4 Pro, 12 cœurs, 24 Go) porte les cinq voies.
 
 ## Analyse pré-plan
 
 ### Over-engineering détecté
-- **Durées améliorées par l'IA** (RG-4.4 la cite comme option) : aucune story. La proposition déterministe (ST-05, ST-08) suffit à AC-7.1 à 7.5.
-- **CalDAV** (ST-17) : la story est différable. Elle s'engage à la demande d'un utilisateur réel, ou en repli (S3 refusé ou sans verdict à la fusion de ST-16, F-30), et elle ne dépend plus de Google (F-3).
-- **Crate `arbitre-relay`** : le relais devient un module de `arbitre` (cli), extrait le jour où une autre surface en a besoin (PL-3). La frontière tient par le type `Enveloppe`.
-- **Simulation fine du calendrier** : seul le socle est ordonnancé soirée par soirée. Au-delà, le plan donne l'ordre, les durées estimées et une règle d'ouverture ; les dates sortent du recalibrage (F-24).
+- **Une story par US** donnerait 17 stories V1. Regroupées par livrable vérifiable, il en faut **15 plus 2 spikes** : US-9 et US-34 (même pile, même vue : ST-06), US-21, 22 et 24 (même dépôt : ST-33), US-20 et US-23 (même rapprochement : ST-34), US-26 et RG-29.1 (même lancement : ST-38a), US-27 et US-30 (même reprise : ST-38b), US-28 et US-32 (même fin de chantier : ST-39).
+- **A-7 réparti story par story** ferait quatre amendements, chacun à arbitrage fort. Les dépendances sont déclarées une fois dans `ST-A1` (arbitrage du plan v4).
+- **Geler dans `ST-A1` les formats d'une seule story** (attestation, TBox, projet, authentificateur, port `TextIndex`) : gel prématuré, chaque retouche deviendrait un amendement qui arrête cinq voies (F-4). Ils naissent avec leur story, en fichiers neufs.
+- **Dépendance `notify` pour la veille** : un arbre de plus pour deux appels système. `libc` (déjà dans `Cargo.lock`) suffit : kqueue sous macOS, inotify sous Linux.
+- **Embarquer la PWA dans le binaire** (`include_bytes`) imposerait `trunk build` avant tout `cargo build`, donc avant le fichier gelé `10-st01-tests.sh`. `serve` lit la PWA dans un répertoire de données, installé par `arbitre serve install` (`ponytail:` `cargo install` seul ne donne pas la PWA ; embarquer quand une distribution le demandera).
+- **TBox `bloque` et `partie_de`** : constantes décrites, sans aucun code de détection (CONFLIT-28/29, réserve DA). Aucune tâche ne leur est donnée.
+- **Spike S2** : réduit par l'archi au service local, que `ST-35` couvre ; il ne reste que S1-B + S2 pour le téléphone, après la V1.
 
 ### Under-engineering détecté
-- **`.git` imbriqué dans `crates/core`** : à supprimer avant tout commit (G-0).
-- **`rusqlite` et `chrono/clock` dans le cœur** : retirés en ST-01, puis déplacés vers `arbitre-sqlite` en ST-02.
-- **Port `Store` synchrone contre stockage navigateur** : OPFS passe par un worker, IndexedDB est asynchrone, et l'échange UI ↔ worker l'est toujours. Un port synchrone gelé en ST-02 pourrait ne pas être implémentable côté wasm. **v3 : le port est asynchrone d'office (PL-8).** C'est la seule forme qui couvre les trois montages (OPFS par worker, IndexedDB, cœur dans le worker) ; l'adaptateur natif rend des futures immédiates. Le verdict iOS de S1-B ne choisit plus qu'un adaptateur (F-26).
-- **Un seul fichier SQLite pour la CLI, le MCP et le recalcul** : WAL et délai d'attente sur verrou. ST-02 le vérifie avec deux processus réels.
-- **Artefacts C-TDD uniques** (nouveau) : `.ctdd/cadre/01_story.md` à `08_*.md` et `state.json` entreraient en collision entre deux cycles parallèles. Chaque story mène donc son cycle dans `.ctdd/stories/ST-xx/` (G-4).
-- **Numérotation des décisions** (nouveau) : `docs/decisions/0001-…` entrerait en collision entre voies. Les décisions sont nommées par story (`ST-xx-<sujet>.md`).
-- **Protection contre l'envoi de secrets côté GitHub** : à activer avant le premier push (G-1).
+- **Relecture de toute la catégorie à chaque `records()`** (`arbitre-sqlite`) : la pile, le graphe et la mémoire relisent `arbitre/item` à chaque affichage. Contourné en V1 (lectures par voisinage pour la mémoire) ; `ST-06` et `ST-41` mesurent le temps d'affichage sur 1 000 éléments et fixent le seuil au-delà duquel une projection dérivée est ajoutée (amendement de l'adaptateur seul).
+- **Check 7 de la conformance** (« mêmes actions partout ») contredit RG-25.12 : `ST-A1` (A-2), bloquant pour toute action du pilote.
+- **Mesures G-4 jamais écrites** (F-40 non tenue) : sans horodatages, ni le recalibrage précoce (G-4b) ni celui de J1 (G-5) ne sont possibles. L'orchestrateur écrit `debut`, `fin` et `portes` dans le `state.json` de chaque story dès la soirée 1. **Sans mesures à la fin de la soirée 3, le repli s'applique par défaut** (§ Capacité).
+- **`k_m` mesuré sur un ou deux flux** : cinq cycles sur un Mac se disputent CPU, mémoire et disque (cinq `target/`). Modélisé par `c` (hypothèse H-1), mesuré dès la soirée 3.
+- **Banc de repos sur `ubuntu-latest`** : ni kqueue ni launchd, CPU partagé et bruité. Un seuil de CPU y serait instable ou sans rapport avec le Mac. La CI compte les réveils, le Mac mesure CPU et mémoire (arbitrage Q-2).
 
 ### Risques identifiés
 
+Les risques R-1 à R-13 de la v3 restent valables pour leurs stories (toutes après la V1 sauf R-5, R-10). R-6 (troisième module) est clos par le retrait du garde-fou.
+
 | # | Risque | Probabilité | Impact | Mitigation |
 |---|--------|-------------|--------|------------|
-| R-1 | Google refuse, bride ou ne répond pas (admin Workspace, utilisateurs non vérifiés) | Moyenne | ST-10 et ST-15b bloquées | S3-L à la 1re soirée. Repli ST-17 (CalDAV), qui ne dépend que de ST-09 et de ST-15a (F-3), engagé sur refus **ou** sans verdict quand ST-16 est fusionnée (F-30). Toute la logique planning avance sur simulateur pendant l'attente (F-4) |
-| R-2 | SQLite-WASM + OPFS instable sur Safari iOS | Haute | ST-20 | Port `Store` asynchrone d'office (PL-8) : un échec iOS ne touche que l'adaptateur. S1-B valide sur appareils avant ST-20. Repli IndexedDB derrière le port |
-| R-3 | Parseur de Ruff seulement en dépendance git | Moyenne | Maintenance de la voie diff | S4 avant ST-22 ; repli tree-sitter-python |
-| R-4 | Le titre « Focus — X » ou le marqueur fuit vers les collègues | Moyenne | Viole AC-11.1/11.2 | Critères (5) et (6) de S3 obligatoires avant ST-15b, essai équivalent en ST-17 en repli (F-31) ; PROP-14 bloquant en ST-15a **et** dans l'adaptateur (ST-15b ou ST-17) |
-| R-5 | **Saturation d'arbitrage** : trois voies qui posent des questions en même temps, perte de fil entre cycles | Haute | Arbitrages bâclés, décisions incohérentes entre voies | Plafond de 2 voies en cycle, budget de 8 points par soirée, une seule story à charge forte à la fois ; recalibrage après ST-04 |
-| R-6 | Glissement vers un troisième module avant validation marché | Moyenne | Temps perdu | Garde-fou RG-G8 en fin de plan |
-| R-7 | Fusion champ par champ qui produit un élément invalide (CONFLIT-1) | Haute dès la synchro | Données incohérentes | Crochet `revalider` en ST-04, marquage en ST-05, question en ST-13 |
-| R-8 | Recalcul en parallèle sur deux ordinateurs | Moyenne | Agenda pollué | Identifiants déterministes (ST-13, ST-14), PROP-16 (ST-15a) |
-| R-9 | `rmcp` jeune | Moyenne | ST-07 | S5 en 1re soirée ; repli JSON-RPC stdio |
-| R-10 | **Conflits de fusion entre voies** (`Cargo.lock`, `arbitre`, `lib.rs`) | Haute | Temps d'intégration, régressions | Propriétaires et règles de fusion (§ Collisions), une seule story fusionnée à la fois, `Cargo.lock` régénéré et jamais fusionné à la main |
-| R-11 | **Trousseau inaccessible en tâche de fond** (launchd hors session, systemd sans D-Bus) | Moyenne | AC-13.7 et synchro planifiée échouent en silence | S6 avant ST-11 ; repli fichier à droits restreints (archi) ; échec signalé à l'ouverture |
-| R-12 | **Annotation du harnais** (30 à 50 cas à la main) sous-estimée | Moyenne | Voie diff à l'arrêt après ST-25 | G-3 compté comme un cycle fort de la voie D (6 points), dans le plafond (F-29). Les agents pré-étiquettent, Quentin valide |
-| R-13 | **Contournement du consentement IA** par un assistant connecté au MCP | Moyenne | Code envoyé à un fournisseur distant sans accord humain (CONFLIT-16) | Consentement hors catalogue, terminal interactif exigé, absent du MCP (ST-30, F-32) |
+| R-5 | Saturation d'arbitrage : cinq voies, deux cycles forts à la fois (soirées 8 à 10) | Haute | Arbitrages bâclés, surtout sur ST-36 et ST-37 (modèle de menace) | Budget 6,0 points relevé et assumé ; questions en bloc ; charge mesurée dès G-4b, repli écrit d'avance ; revue adverse propre à chaque story forte |
+| R-10 | Conflits de fusion entre voies | Haute | Intégration lente | Un propriétaire à la fois par répertoire (§ Collisions), une fusion à la fois, fichiers neufs plutôt qu'éditions |
+| R-14 | Claude Code ne fournit pas une capacité du lanceur (état, réponse, bac à sable, reprise) | Haute | US-26, 30, 32 dégradées | S7 en soirée 1, **rejoué brièvement à l'ouverture de ST-38a** (l'outil change vite) ; capacité absente ⇒ règle « surveillée », affichée (RG-26.5) ; **`launch` absent ⇒ re-plan** de ST-38a, ST-38b, ST-39 et de RG-26.7 (ST-42), J1 non touché |
+| R-15 | WebAuthn sur `http://localhost` (Touch ID, `getPublicKey()`) ou lecture du verrouillage indisponible | Moyenne | Aucune action du pilote (US-25) | S6 en soirée 1 ; repli clé de sécurité externe (G-7, achat conditionnel), fenêtre réduite à `W` ; J1 glisse du délai de livraison |
+| R-16 | `arbitre serve` pèse sur l'ordinateur au repos | Moyenne | Le pilote l'arrête, la pile vieillit | Garde de performance : réveils comptés en CI (`70-st35-serve-idle.sh`), CPU et mémoire mesurés sur le Mac (`scripts/local/serve-footprint.sh`) avant toute fusion qui touche `serve/` |
+| R-17 | `ST-A1` (L forte) sur tous les chemins critiques | Moyenne | Toutes les voies V1 attendent | Gel réduit (F-4) ; **A-3 dans la PR 1**, qui débloque ST-05 et ST-33 seule ; PR 2 débloque ST-07, ST-34, ST-35, ST-44 |
+| R-18 | Le bail par `flock` libéré par une commande qui ferme sa sortie | Basse | Double exécution | Plafond `ponytail:` documenté (archi) ; test de l'enveloppe sur vrais processus en `ST-37` |
+| R-19 | Quota `gh` ou panne GitHub | Moyenne | Pile `inconnu` | Budget d'appels, `A_source`, `inconnu` jamais rassurant (RG-19.10), en `ST-34` |
+| R-20 | Contention de la machine sous cinq cycles (`c` réel > 1,3) | Moyenne | Dates qui glissent : `c` = 1,6 ⇒ J1 soirée 12, V1 soirée 20 | `cargo mutants --jobs 1` par agent ; G-4b à la fin de la soirée 3, repli à 3 cycles écrit d'avance |
+| R-21 | Label `ci-change` attendu (seul Quentin le pose) | Moyenne | `ST-A1` ou `ST-35` non close | Attente externe hors place (règle 5) ; les PR `CI-1` et `CI-35` ne bloquent aucune story de code ; gestes listés au § Gestes réservés à Quentin |
 
-## Gestes hors story (sans cycle C-TDD)
+## Unités et capacité (mode berserk)
+
+- **Taille** (temps machine du cycle, mutation comprise) : S = 50, M = 100, L = 150 min. **Arbitrage** : faible = 1 point, moyenne = 2, forte = 4 ; 1 point = 15 min.
+- **Coefficients mesurés, gardés** : `k_m = 1,89`, `k_a = 1,67` (`recalibration_measures.md`, T = 30), mesurés sur un ou deux flux parallèles.
+- **Hypothèse H-1 — contention de cinq cycles sur un Mac** : environ 40 % du temps machine d'un cycle est du calcul local (`cargo build`, `test`, `mutants`, `trunk`), le reste attend le modèle ou la CI distante. Sous cinq cycles, ce calcul local est supposé ralenti × 1,75 (12 cœurs, `--jobs 1` par mutation, mais cinq compilations et cinq `target/`). D'où `c = 0,6 + 0,4 × 1,75 = 1,3` et **`k_m` effectif = 1,89 × 1,3 = 2,46**, appliqué à tous les cycles de la V1.
+- **Hypothèse H-2** : les questions des sessions partent en bloc ; cela ne rallonge pas les portes au-delà de `k_a` mesuré.
+- **Durée** = `k_m × c × taille + k_a × 15 × points`. S faible 148 · S moyenne 173 · M moyenne 296 · M forte 346 · L moyenne 419 · L forte 469 min.
+- **Budget relevé** : `B` = 150 min d'arbitrage par soirée (était 120 ; arbitrage Q-1 b, Quentin assume la charge), soit **6,0 points par soirée** (`B / (15 × k_a)`).
+- **Charge d'une soirée** = Σ, sur les cycles ouverts, de leurs points × part de leur durée qui tombe dans la soirée. Les points se répartissent sur la durée du cycle au lieu d'être comptés à l'ouverture : c'est ce que produisent des questions en bloc. Pic prévu : 5,8 points (≈ 145 min), soirées 8 à 10.
+- Un rythme d'une soirée par jour, week-end compris (arbitrage du 2026-11-06).
+
+### Règles d'ouverture (v4.1, remplacent les règles 1 à 9 de la v4)
+1. **Une voie = un cycle à la fois**, ses éléments dans l'ordre du tableau des voies. Un spike faible n'occupe pas de voie mais compte ses points.
+2. **Les cinq voies F, P, A, U, D sont ouvertes en même temps.** Il n'y a plus de plafond N distinct du nombre de voies.
+3. **Plusieurs stories à charge forte peuvent être ouvertes en même temps** (la règle « une seule forte » est levée) : ST-36 et ST-37 le sont, soirées 8 à 10.
+4. **Budget** : un élément s'ouvre si la charge prévue de chaque soirée qu'il couvre reste ≤ 6,0 points ; sinon il attend la soirée suivante. Un élément peut toujours s'ouvrir dans une soirée vide.
+5. Attente purement externe (label `ci-change`, livraison d'une clé) : hors place, inchangée.
+6. **Priorité au budget** : chemin de J1, puis le reste de la V1, puis D, puis les voies après la V1 (P poursuit avec ST-08 si le budget le permet). D a sa propre voie : plus de place réservée à garder, mais elle cède le budget aux voies V1.
+7. Une voie qui attend un arbitrage n'en prend pas un autre (inchangée).
+8. Amendement planifié (`ST-A1`) : s'ouvre comme une story, sans geler les autres voies. Le gel de la v3 ne vaut que pour un amendement demandé en cours de route (inchangée).
+9. **Recalibrage précoce G-4b à la fin de la soirée 3**, puis G-5 au jalon J1 (même formule, § Recalibrage de la v3).
+10. **Mutation en local : `cargo mutants --jobs 1` par agent** (`AGENTS.md`) ; la CI garde `--jobs 3`.
+
+### Repli écrit d'avance (appliqué à G-4b, revu à G-5)
+- Mesure : `c` = `k_m` mesuré / 1,89 sur les éléments clos ou fusionnés sous concurrence (S6, S7, ST-22, PR 1 de `ST-A1`), à partir des horodatages G-4 ; charge d'arbitrage réelle par soirée.
+- `c` ≤ 1,45 : cinq voies gardées, calendrier recalculé.
+- `c` > 1,45, ou deux échecs de construction ou de mutation dus à la machine (mémoire, délai) : **au plus 3 cycles à la fois**, dans l'ordre A, U, F, puis P et D à la frontière de leur élément suivant.
+- Arbitrage réel > 150 min sur 2 des 3 soirées : budget gardé, **une seule story forte à la fois** de nouveau.
+- Pas d'horodatages G-4 à la fin de la soirée 3 : repli à 3 cycles par défaut.
+
+## Gestes hors story
 
 | # | Geste | Quand | Charge |
 |---|---|---|---|
-| G-0 | Supprimer `crates/core/.git` et `crates/core/.gitignore` | Avant le premier commit (soirée 1) | faible |
-| G-1 | Activer la protection contre l'envoi de secrets sur GitHub | Avant le premier push (soirée 1) | faible |
-| G-2 | Mener les entretiens design partners (`/user-interview`) | En continu. La démo ST-22 est disponible dès sa fusion | hors plan |
-| G-3 | Valider l'annotation de 30 à 50 cas du harnais (pré-étiquetés par agent) | Entre ST-25 et ST-26, **dans la voie D, compté comme un cycle fort** (F-29) | forte + : 6 points |
-| G-4 | Ranger les cycles par story : `.ctdd/stories/ST-xx/` avec son propre `state.json`, **qui porte les mesures** (ci-dessous) | Avant ST-01 | faible |
+| G-2 | Entretiens design partners | En continu ; la démo ST-22 sert dès sa fusion | hors plan |
+| G-3 | Annotation du harnais (30 à 50 cas) | Voie D, entre ST-25 et ST-26 (v3), étalée sur deux soirées | forte + : 6 points |
+| G-4 | Horodatages par story dans `state.json` | À chaque passage de main, dès la soirée 1 | faible |
+| **G-4b** | Recalibrage précoce : `c` et charge réelle sous cinq voies ; repli appliqué ou non | Fin de la soirée 3 | faible : 1 point |
+| G-5 | Recalibrage au jalon J1 | Fin de `ST-37` | moyenne : 2 points |
+| **G-6** | **Bascule de la bande** : consignes de l'orchestrateur et des sessions → `arbitre` (dépôt, lecture de la réponse) au lieu des listes de tâches ; retrait de `kanban.py` et du mod. Critère : 7 soirées pilotées sans l'ancienne bande | Juste après J1 | moyenne : 2 points |
+| **G-7** | Achat d'une clé de sécurité externe, **seulement si S6 (1) échoue** | Soirée 2 | faible ; J1 glisse du délai de livraison |
 
-**Mesures posées par G-4 (F-25).** Dans chaque `state.json` de story, pour chaque phase du cycle : `debut`, `fin`, et une liste `portes` de paires `{ouverte, fermee}`. Une porte s'ouvre quand l'agent rend la main à Quentin (question, relecture, décision, test à la main) et se ferme quand Quentin répond. L'orchestrateur écrit ces horodatages à chaque passage de main, sans saisie de Quentin. On en tire, par story et par phase :
-- **minutes d'arbitrage** `a` = somme des durées des portes ;
-- **minutes machine** `m` = (`fin` − `debut`) − `a`, mutation comprise.
+## Gestes réservés à Quentin
 
-L'orchestrateur note aussi le début et la fin de chaque soirée dans `.ctdd/soirees.log` ; tout temps hors soirée (nuit, pause) est retiré de `a` et de `m`. Un `jq` sur les quatre fichiers du socle suffit au recalibrage.
+Aucun agent ne pose un label `ci-change` (`CONTRIBUTING.md`). Ces gestes sont hors place (règle 5) mais datés.
+
+| Geste | PR ou élément | Contenu | Quand |
+|---|---|---|---|
+| Label `ci-change` | **CI-1** (`ST-A1`) | `scripts/ci.d/61-sta1-crate-edges.sh` (règles d'arêtes de crates dans `scripts/lib/graph.py`), `scripts/ci.d/62-sta1-wasm.sh` (wasm32 pour `arbitre-memory` et `arbitre-web`, sans échec si absentes), `scripts/tools.env` (`TRUNK_VERSION`), `.github/workflows/ci.yml` (installation de `trunk`) | soirées 3-4 |
+| Label `ci-change` | **CI-35** (`ST-35`) | `scripts/ci.d/70-st35-serve-idle.sh` (réveils au repos), `scripts/ci.d/71-st35-pwa-build.sh` (`trunk build` d'`arbitre-web`), `scripts/local/serve-footprint.sh` (mesure locale, jamais lancée par `ci.sh`) | soirée 5 |
+| Label `ci-change` | **PR 0 de ST-22** | `copy_vcs = true` dans `.cargo/mutants.toml` (clé lue par cargo-mutants 27.1.0) **au lieu de modifier `50-st01-mutation.sh`** (gelé) | soirée 1 |
+| Essais Touch ID à la main | S6 (1) | Safari et Chrome, enrôlement et assertion | soirées 1-2 |
+| Achat conditionnel | G-7 | clé de sécurité si S6 (1) échoue | soirée 2 |
+| Essai réel Touch ID | critère de ST-36 | Safari et Chrome | soirée 10 |
+| Accord d'exécution sur son compte | S7 rejoué et contrat de l'adaptateur Claude Code (ST-38a) | lancés sur le Mac, avec son authentification Claude Code ; jamais en CI | soirée 11 |
+| Arbitrages de jalon | G-4b, G-5, G-6 | repli ou non ; recalibrage ; bascule | soirées 3, 10, 11+ |
 
 ## Spikes
 
-Chaque spike rend un verdict écrit dans `.ctdd/spikes/Sn.md` et ne laisse aucun code en production. Il tourne dans son propre worktree. **Il compte dans le plafond comme une story de même charge** (F-29) : s'il est moyen ou fort, il occupe une place de cycle.
+Verdict écrit dans `.ctdd/spikes/Sn.md`, aucun code en production, un worktree chacun.
 
-| Spike | Question (critères dans `03_archi.md`) | Place | Verdict requis avant | Taille | Arbitrage |
+| Spike | Question (critères dans `03_archi.md`) | Place | Bloque | Taille | Arbitrage |
 |---|---|---|---|---|---|
-| **S3-L** | Lancement de S3 : créer le client OAuth personnel, solliciter l'admin Workspace (D-4), critères (1) à (4) | Socle, soirée 1 | — | S | faible (1) |
-| **S3-V** | Verdict de S3 : réponse de l'admin, critères (5) et (6) vérifiés chez un collègue | Voie P, dès que l'admin répond, au premier début de story libre | ST-10 ; (5) et (6) avant ST-15b | S | forte (3) |
-| **S5** | SDK MCP Rust | Socle, soirée 2 | ST-07 | S | faible (1) |
-| **S1-A** | Le port `Store` **asynchrone** (PL-8) se branche-t-il sur un worker de stockage côté wasm ? Critères (1) et (6), plus (7) : poids du bundle avec la base des fuseaux | Socle, soirée 1 | **ST-02** | S | moyenne (2) |
-| **S4** | tree-sitter-python ou parseur de Ruff | Socle, soirée 2 | ST-22 | S | moyenne (2) |
-| **S6** | Secrets en tâche de fond : trousseau lisible depuis un agent launchd et depuis un timer systemd utilisateur sans session D-Bus ; repli fichier `0600` | Voie P, avant ST-11 | ST-11, ST-19 | S | faible (1) |
-| **S1-B + S2** | Critères (2) à (5) de S1 sur appareils ; PWA Leptos installable et hors ligne, servie par le relais (D-6). Un échec iOS choisit l'adaptateur IndexedDB, sans toucher au port | Voie M, avant ST-20 | ST-20 | M | forte (4) : installation sur iOS et Android, à la main |
+| **S6** | (1) WebAuthn plateforme sur `http://localhost` : enrôlement et assertion Touch ID dans Safari et Chrome, `rp.id = localhost`, UV vrai ; (2) `getPublicKey()` rend un SPKI P-256 vérifiable par `p256` (sinon appel par `js_sys::Reflect`) ; (3) état « écran verrouillé » lu depuis un processus utilisateur, ≤ 2 s, par `CGSessionCopyCurrentDictionary` (FFI, clé `CGSSessionScreenIsLocked`), repli sous-processus `ioreg` ; (4) **seuils de repos d'`arbitre serve`, mesurés sur le Mac** : CPU et mémoire résidente d'une boucle `tiny_http` plus une veille kqueue au repos sur 10 min (proposés : < 0,5 % CPU, < 50 Mo), et nombre de réveils au repos sous Linux (seuil du banc de CI) ; **(5) liste exacte des dépendances de `serve` et de la PWA** (A-7 ci-dessous confirmée ou corrigée, versions) | **Tête de la voie U**, soirée 1 | PR 2 de `ST-A1` (A-7), ST-35, ST-36 | S | moyenne (2) : essais Touch ID à la main. Repli de (1) : G-7 |
+| **S7** | Ce que l'adaptateur lanceur Claude Code peut faire, capacité par capacité : `launch` (modèle, réflexion, cwd, config MCP, variable d'environnement), `read_state` (`claude agents --json --all` ou équivalent, fraîcheur), `send_reply`, `restrict` (bac à sable), `stop`, `resume` avec lien vers l'ancienne session. Pour chacune : supportée ou non, comment, format. Budget court. **Rejoué en 30 min à l'ouverture de ST-38a** | **Tête de la voie A**, soirée 1 | ST-38a, ST-38b (capacités tenues ou surveillées) | S | faible (1) |
+| S8 (ex-S6 v3) | Trousseau lisible depuis launchd et systemd sans session ; repli fichier `0600` | Voie P après la V1, avant ST-11 | ST-11, ST-19 | S | faible (1) |
+| S3-L, S3-V | Google Calendar (v3 inchangé ; Quentin est admin du Workspace) | Voie P après la V1 | ST-10, ST-15b | S | v3 |
+| S1-B + S2 | SQLite-WASM sur appareils ; PWA installable et hors ligne servie par le relais | Voie M après la V1 | ST-20 | M | forte (4) |
 
-**Borne de S3 (F-30).** Trois issues :
-- accepté : S3-V, puis ST-10 et ST-15b en fin de voie P ;
-- refusé : ST-17 s'engage à la place de ST-10 et ST-15b ;
-- **pas de verdict au moment où ST-16 est fusionnée** : ST-17 s'engage de même. Si l'admin répond plus tard, ST-10 et ST-15b redeviennent des stories différables, engagées à la demande.
+## Stories de la V1
 
-## Stories
+**Légende** (v3) : Zone Full / Std / Gen ; Taille S / M / L ; Arbitrage faible / moyenne / forte ; Durée en minutes (`k_m` effectif 2,46) ; **J1** = fait partie du premier jalon utilisable ; « Sans valeur seule » = aucun jalon posé sur elle seule.
 
-**Légende.**
-- **Zone** : classification DDD de `03_archi.md`.
-  - **Full** = Full C-TDD (mutation ≥ 85 %, CI > 0,95, propriétés massives).
-  - **Std** = C-TDD standard (mutation ≥ 70 %).
-  - **Gen** = Classic AI-Assisted, avec les tests de contrat ou de propriétés indiqués.
-- **Taille** : temps machine du cycle complet mené par agents. S = 50 min, M = 100 min, L = 150 min (⅓, ⅔ et 1 soirée de 150 min). Ce temps comprend la mutation `--in-diff`.
-- **Arbitrage** : temps de Quentin sur tout le cycle (questions, relectures, décisions, tests à la main). faible = 1 point, moyenne = 2, forte = 4. 1 point vaut 15 minutes.
-- **Durée** (F-24) : un cycle attend Quentin à chaque porte, et aucun agent n'avance cette story pendant ce temps. La durée d'une story dans sa voie est donc **taille + arbitrage**. Exemples : S faible = 65 min ; M moyenne = 130 min ; M forte = 160 min ; L forte = 210 min. Une voie avance de la somme des durées de ses stories. C'est la seule unité de calendrier du plan.
-- **Voie** : Socle, P (planning), M (mobile et socle étendu), D (diff).
-- **« Sans valeur seule »** : la story ne sert l'utilisateur qu'avec la suivante. Aucun jalon n'est posé sur elle (F-20).
+**Règles partagées entre stories** (F-14), chaque partie placée une fois :
+- RG-21.7 et RG-23.5 : règle, lecture bornée et fonction `arbitre_sources::refresh` en **ST-34** ; appel périodique depuis `serve` et critère « moins d'une minute » en **ST-36**.
+- RG-21.10 : chemin « déposant non vérifié » en **ST-33** ; identité remise au lancement et « dépôt au nom d'une autre session lancée → refus » en **ST-38a**.
+- RG-25.2 : contrôles au dépôt en **ST-33** ; au go (par RG-25.13) en **ST-36** ; à la prise et après l'issue en **ST-37**.
+- RG-25.6 : lecture par la session via la CLI et le MCP (réponse, autorisation, caducité, issue), règle du déposant non vérifié comprise, en **ST-44** ; livraison par `send_reply` en **ST-38b**.
+- RG-25.12 (liste fermée) : chaque story marque `pilot_only` ses propres actions (éléments : `ST-A1` ; gestes : ST-44 ; exécution : ST-37 ; chantier : ST-39 ; sessions et rôles : ST-38a, ST-38b ; TBox et projets : ST-41, ST-42) ; « seule l'interface produit une action du pilote » en **ST-36**.
+- RG-27.3 : entièrement en **ST-38b**.
 
 ---
 
-### Bloc A — Socle local (voie unique, soirées 1 à 4)
+### Voie F — socle étendu
 
-#### ST-01 : Fusion pure — HLC, écritures, versions écartées
-- **Objectif** : le moteur de convergence, sans stockage, prouvé par propriétés. La story assainit aussi le workspace et pose la CI, la mutation et les dépendances partagées.
-- **Zone** : Core / Full. **Voie** : Socle. **Taille** : M. **Arbitrage** : forte (premier cycle, choix des dépendances partagées, conventions de CI).
-- **Couvre** : US-2 (AC-2.6, logique) · RG-2.1, 2.2, 2.3, 2.4 · INV-4, 5, 6, 7 · CONFLIT-3, CONFLIT-4/5.
-- **Crates** : `arbitre-core` (`hlc`, `write`, `merge`, `clock`), `Cargo.toml` (workspace).
-- **Dépendances** : G-0, G-4.
-- **Livrable** :
-  - port `Clock` ; HLC avec départage par appareil ; écriture `(donnée, champ, valeur, hlc, appareil, auteur)` ; `fusion(projection, écritures, filigranes) -> (projection', écartées, conflits)` ;
-  - retrait de `rusqlite` et de `chrono/clock` du cœur ;
-  - **`docs/decisions/ST-01-dependances.md`**, avec toutes les dépendances partagées déclarées dans `[workspace.dependencies]`, même celles qui ne servent pas encore (PL-6) ;
-  - **CI** :
-    - `cargo test` ;
-    - wasm32 sur la liste nommée `arbitre-core`, `arbitre-plan`, sans échec si une crate n'existe pas encore ;
-    - arêtes interdites, avec règles par nom de crate pour toutes les crates prévues par l'archi ;
-    - gitleaks ;
-    - **cargo-mutants `--in-diff`** sur PR ;
-    - script de seuil par zone (85 / 70), qui lit la zone de chaque fichier dans `.ctdd/stories/ST-xx/zones.toml` (motifs de chemins → zone), écrit par le plan de la story ; **un fichier non listé prend le seuil Full** (F-36) ;
-  - règle de fusion du `Cargo.lock` écrite dans le README de contribution.
+#### ST-A1 : Amendement du socle — élément, arêtes, pilote, identité, ports partagés · **J1**
+- **Objectif** : le contrat que plusieurs voies partagent, gelé une fois : l'élément et ses arêtes au socle, les actions réservées au pilote, l'identité de l'appelant, les ports `Repo` et `Forge`, les dépendances.
+- **Règle de gel (F-4)** : `ST-A1` ne gèle que ce que **plus d'une voie consomme ou ce que J1 exige**. Un format à consommateur unique est déclaré dans la story qui le consomme, en fichier neuf : `source` (ST-34, `core/source.rs`), `authenticator` (ST-36, `core/presence.rs`), `attestation`, `tbox-entry`, `tbox-version`, `compatible`, `project` et le port `TextIndex` (ST-41, `arbitre-memory` et `core/text_index.rs`).
+- **Zone** : Core / Full (élément, graphe, `inconnu`, règle de clôture) ; Supporting / Std (catalogue, conformance) ; Gen (CI). **Taille** : L. **Arbitrage** : forte (contrat gelé pour toutes les voies). **Durée** : 469. **Sans valeur seule.**
+- **Couvre** : US-19 (RG-19.1 à 19.7, 19.9, 19.10 ; INV-85 à 90, 154 ; PROP-48, 49) · CONFLIT-18, 22, 27, 28, 29, 32 · AMB-23, 24, 25 · K-12 · amendements **A-1 à A-8** (§ Amendements) · RG-25.12 pour les actions du socle sur les éléments.
+- **Crates** : `arbitre-core` (`item`, `graph`, ports `Repo`, `Forge` et leurs simulateurs sous `sim`, `Context.caller`, `ActionDescriptor.pilot_only`), `arbitre` (`tests/support/conformance.rs` check 7, `wiring/arbitre.rs` : actions `arbitre item …` et `arbitre settings set`), `docs/decisions/ST-01-dependencies.md`, `Cargo.toml` racine. Les scripts de CI passent par `CI-1`, jamais par la PR de code.
+- **Dépendances** : ST-04 ; **S6** pour la PR 2 (A-7).
+- **Livrable, en deux PR de code puis une PR `ci-change`, fusionnées dans cet ordre** :
+  1. **PR 1 — A-3 + A-4 + `Repo` + dispositions partagées** : types `Item`, `ItemType`, `StoredStatus`, `Status` (`Unknown` dérivé), `Recipient`, `Origin`, `Edge`, `ItemOp` ; `ModuleStore` lit éléments et arêtes et applique opérations d'élément et écritures de l'espace **en une transaction** ; fonctions pures `status`, `playable`, `unblocks`, `unblocks_direct`, `cycles`, `Item::is_work()` ; dispositions gelées `arbitre/item` et `arbitre/edge` ; mots réservés `memory`, `item`, `serve`, `mcp` ; `Context.caller` rempli depuis `ARBITRE_SESSION` ; port `Repo` + simulateur. **Débloque ST-05 et ST-33.**
+  2. **PR 2 — A-1 + A-2 + `Forge` + réglages + A-7** : `pilot_only` validé (`pilot_only ⇒ mutating`), non dérivé en CLI ni en MCP, refus explicite `pilot_only` (catégorie `Refusal`) ; check 7 devenu `GUI \ pilot_only ⊆ CLI ⊆ MCP` et check « aucune action `pilot_only` visible en CLI ni en MCP » ; port `Forge` + simulateur ; disposition `arbitre/settings` (clé → valeur ; chaque story déclare ses clés et leurs valeurs par défaut dans son crate) et action `pilot_only` `settings set` ; actions `pilot_only` du socle « déclarer fait » et « choisir une option » sur un élément (un geste est un élément, RG-21.1) ; dépendances A-7 déclarées dans `[workspace.dependencies]` et le document de décision, **après le verdict de S6 (5)**. **Débloque ST-07, ST-34, ST-35, ST-44.**
+  3. **CI-1 (`ci-change`, label posé par Quentin)** — A-8 : arêtes interdites (module ↛ module, ↛ `arbitre-sqlite`, ↛ `arbitre-sources`, ↛ `arbitre-memory`) dans un nouveau `61-sta1-crate-edges.sh` (règles dans `scripts/lib/graph.py`) ; contrôle wasm32 étendu dans un nouveau `62-sta1-wasm.sh` ; `TRUNK_VERSION` dans `scripts/tools.env` et installation dans `.github/workflows/ci.yml`. Aucun fichier `*-st01-*` touché, aucun chemin sous `crates/`. Ne bloque aucune story ; `ST-A1` est close à sa fusion.
 - **Critère de complétion** :
-  - propriétés vertes sur INV-5 (commutativité, associativité, idempotence), INV-6 et INV-7 ;
-  - écrasement séquentiel non signalé, modification concurrente signalée ;
-  - CI wasm32 verte ;
-  - le job de mutation tourne sur la PR de ST-01 elle-même et rend un score ≥ 85 % sur `merge` et `hlc`.
+  - propriétés vertes : jouable et débloque sur diamants et chaînes, boucle locale refusée, boucle reçue signalée par `cycles()`, ordre d'arrivée indifférent ; `inconnu` dérivé, jamais stocké, un bloqueur `inconnu` bloque ;
+  - règle de clôture de CONFLIT-32 tenue dans `ItemOp::SetStatus` (créateur, `user`, source, exécuteur) ;
+  - une opération d'élément et une écriture de l'espace du module échouent ou réussissent ensemble (arrêt brutal simulé) ;
+  - module factice : une action `pilot_only` absente de l'aide CLI, de la liste MCP (dès ST-07), refusée en appel explicite avec le code de la table ; conformance verte pour le module factice ;
+  - CI de frontières : une arête interdite ajoutée exprès fait échouer `scripts/ci.sh` (cas faux essayé, sur la branche de CI-1) ;
+  - mutation ≥ 85 % sur `item` et `graph`.
 
-#### ST-02 : Persistance — port Store et adaptateur SQLite
-- **Objectif** : les écritures survivent à l'arrêt brutal et au disque plein, et plusieurs processus partagent la même base.
-- **Zone** : Gen (adaptateur), avec propriétés bloquantes. **Voie** : Socle. **Taille** : M. **Arbitrage** : moyenne. **Sans valeur seule.**
-- **Couvre** : US-1 (AC-1.4, edge disque plein), US-3 (edge concurrence) · RG-1.6, 1.7, 3.6 ; RG-1.1 (stockage local) · PROP-3, 4, 7.
-- **Crates** : `arbitre-core` (`store` : port, erreurs `StockagePlein`, `Corrompu`, `Indisponible`), **`arbitre-sqlite` (naît)**.
-- **Dépendances** : ST-01, **verdict S1-A** (le port asynchrone se branche sur un worker).
-- **Livrable** :
-  - **port asynchrone** (`async fn` dans le trait, PL-8) ; l'adaptateur SQLite rend des futures immédiates ;
-  - `Store::appliquer` atomique, projection, journal par champ, `ecritures_depuis`, filigranes par pair, identifiant d'appareil ;
-  - schéma générique (journal + projection), versionné ;
-  - WAL et délai d'attente sur verrou.
-- **Critère de complétion** :
-  - arrêt brutal à un instant aléatoire : une écriture confirmée est présente, une écriture non confirmée est appliquée en entier ou pas du tout ;
-  - stockage plein simulé ⇒ refus et état intact ;
-  - deux **processus** écrivains entrelacés ⇒ aucune perte silencieuse.
+#### ST-07 : L'assistant agit par MCP (v3, modifiée)
+- **Objectif, couverture, critères** : fiche v3. **Écarts** : voie **F** (était P) ; `pilot_only` jamais dérivé dans la liste d'outils (A-1) ; `Context.caller` rempli depuis `ARBITRE_SESSION` (A-4) ; la parité MCP entre dans le check 7 amendé.
+- **Zone** : Supporting / Std ; Gen pour le transport. **Taille** : M. **Arbitrage** : moyenne. **Durée** : 296.
+- **Dépendances** : **PR 2 de ST-A1** (A-1, A-7 : `rmcp`, `tokio`), S5 (fait).
 
-#### ST-03 : Catalogue d'actions, CLI dérivée, codes de retour
-- **Objectif** : le contrat que toutes les voies partagent, figé une fois.
-- **Zone** : Supporting / Std. **Voie** : Socle. **Taille** : M. **Arbitrage** : forte (ce contrat est gelé pour toutes les voies). **Sans valeur seule.**
-- **Couvre** : US-3 (AC-3.3, 3.4, 3.5) · RG-3.3, 3.4, 3.5 · INV-12, 13, 14 · AMB-16.
-- **Crates** : `arbitre-core` (`catalog`, `error`), `arbitre` (cli).
-- **Dépendances** : ST-02.
-- **Livrable** :
-  - `DescripteurAction` : nom préfixé par le module, schémas, `mutante`, `journalisée_comme`, et **`requiert_réseau: aucun | agenda | relais | ia`** (sert à PROP-1 et PROP-2) ;
-  - `Sortie` : structurée et canonique, avec un rendu humain dérivé ;
-  - **table complète** catégorie → code : succès, refus ou violation, usage, erreur d'outil, module non activé (F-6) ;
-  - dérivation clap, `--json` ;
-  - structure de `arbitre` : `main.rs`, `modules.rs` (une ligne par module), `wiring/<module>.rs`, un répertoire par surface.
-- **Critère de complétion** :
-  - commande mal formée ⇒ usage, état inchangé, code ≠ 0 ;
-  - les sorties humaine et JSON portent la même information ;
-  - chaque catégorie a son code, testé sur une action factice ;
-  - la table est publiée dans la doc comme contrat (AC-3.5).
+#### ST-41 : Mémoire partagée — affirmer, lire, chercher
+- **Objectif** : chaque session et le pilote affirment, lisent et cherchent des connaissances de projet, avec provenance et portée, par la CLI et le MCP.
+- **Zone** : Core / Full (validation, attestation, individus à clé, portée) ; Gen (index FTS5). **Taille** : L. **Arbitrage** : moyenne. **Durée** : 419.
+- **Couvre** : US-35, RG-35.1 à 35.7, 35.15 (INV-167 à 173, 177) · AC-35.1 à 35.5 · CONFLIT-30, MANQUE-11 · réserves DA mémoire (tokeniseur `trigram remove_diacritics 1`, BM25, limite 20 paginée, préfixe de `concerne`, trois voisins à l'affirmation) · **formats déclarés ici** (F-4) : `attestation`, `tbox-entry`, `tbox-version`, `compatible`, `project`, port `TextIndex`.
+- **Crates** : **`arbitre-memory` (naît, no_std)**, `arbitre-core` (**fichier neuf** `text_index.rs` : port `TextIndex` + simulateur), `arbitre-sqlite` (table FTS5 dans la transaction d'écriture, implémente `TextIndex`), `arbitre` (`wiring/arbitre.rs` : `arbitre memory …`).
+- **Dépendances** : ST-A1, **ST-07** (accès MCP).
+- **Critère de complétion** : cas 1 de la matrice US-35 (« authentification » trouve « authentifier ») ; une recherche ne rend jamais rien d'une autre portée ; affirmer écrit tout ou rien et n'est jamais refusé pour un motif de typage ; projet écrit par une action `pilot_only` ; `Item::is_work()` exclut les connaissances de toute pile et de tout compte ; temps d'affichage mesuré sur 1 000 connaissances, seuil de projection dérivée fixé.
 
-#### ST-04 : Modules activables et cloisonnés, conformance générique
-- **Objectif** : le mécanisme de modules, et un test de conformité que chaque module rejoue sans le modifier.
-- **Zone** : Supporting / Std. **Voie** : Socle. **Taille** : M. **Arbitrage** : moyenne.
-- **Couvre** : US-1 (**AC-1.1**), US-3 (AC-3.2 ; edge module non activé), US-5 (AC-5.1 à 5.4) · RG-1.1, 1.2 (forme), 3.2 (forme), 3.7, 5.1 à 5.4 · INV-11 (forme), 15, 20, 21, 22, 23 · **PROP-1, PROP-2 (outillage)** · CONFLIT-1 (crochet), CONFLIT-6, AMB-12.
-- **Crates** : `arbitre-core` (`module` ; `Contexte` avec `ia: Option<Port Ia>`, et **port `Ia` déclaré** : signature et erreurs seulement), `arbitre` (cli, `tests/support/`).
-- **Dépendances** : ST-03.
-- **Livrable** :
-  - trait `Module` (`id`, `actions`, `executer`, `revalider`), registre, `arbitre module enable|disable|list` ;
-  - vue `Store` restreinte à l'espace de noms ;
-  - module factice de test ;
-  - **observateur réseau** (proxy d'enregistrement utilisé par tous les clients HTTP, mode « coupé ») ;
-  - **test de conformité générique** : activation, invisibilité, espace de noms, parité, et **toute action `requiert_réseau = aucun` réussit réseau coupé** (PROP-1) ; **toute action déclarée réseau, réseau coupé, rend une issue explicite (code de la table de ST-03 ou mode dégradé nommé), sans blocage ni panique** (F-37) ;
-  - **registre des surfaces** (F-27) : la parité itère sur `tests/support/surfaces/`, un fichier par surface et une ligne d'enregistrement par surface. ST-04 y pose `cli.rs`. Une surface nouvelle (MCP, GUI) s'ajoute sans modifier le test générique ;
-  - **signaux à l'ouverture** (F-27) : un espace de noms `arbitre.signaux` où une tâche de fond dépose un signal daté ; `main.rs` affiche les signaux non lus au début de toute commande, puis les marque lus. ST-11 et ST-19 s'en servent sans toucher `main.rs` ;
-  - assertion PROP-2 : aucune sortie hors des destinations déclarées ;
-  - **`Clock::fuseau()`** (arbitrage P-2 de l'archi ST-01, 2026-11-03) : `jiff` avec la base des fuseaux embarquée, wasm compris ; adaptateur natif dans la CLI, simulateur commandable.
-- **Critère de complétion** :
-  - un module désactivé est absent de l'aide et de la complétion ; son appel explicite ⇒ code « module non activé », état inchangé ;
-  - une lecture hors espace de noms est impossible ;
-  - le module factice passe la conformité, réseau coupé compris, y compris une action factice déclarée `relais` ;
-  - un signal déposé par un processus séparé s'affiche à la commande suivante, une seule fois ;
-  - après ST-04, `arbitre-core` n'est plus modifié que par la voie M (§ Collisions).
-
-> **Recalibrage (fin de la soirée 4, environ 30 min, 2 points).** Voir § Recalibrage.
+#### ST-42 : Mémoire partagée — TBox, contradictions, fraîcheur
+- **Objectif** : la mémoire s'améliore au fil des passages : contradiction → question au pilote, fraîcheur liée au contenu des fichiers, promotion des sortes récurrentes, session lancée qui reçoit la mémoire de son projet.
+- **Zone** : Core / Full. **Taille** : L. **Arbitrage** : moyenne. **Durée** : 419.
+- **Couvre** : RG-35.8 à 35.14 (INV-174 à 176 ; PROP-59 à 62), **RG-26.7** (INV-178, AC-26.6) · AC-35.6 à 35.9 · Q-M1, Q-M3, Q-M4, K-2.
+- **Crates** : `arbitre-memory`, `arbitre` (actions `pilot_only` de TBox et de réponse dans `wiring/arbitre.rs`).
+- **Dépendances** : ST-41, **ST-33** (adaptateur git de `Repo` : empreintes), **ST-36** (actions du pilote offertes par l'interface), **ST-38a** (sessions lancées).
+- **Critère de complétion** : `contradictions` testée par permutation de l'ordre d'arrivée ; réconciliation des questions dans la transaction de l'écriture (« levée par … ») ; fraîcheur inchangée après un squash ou une branche supprimée (empreinte de contenu) ; exemples de promotion calculés à l'affichage, jamais stockés ; une session qui corrige une connaissance du pilote ⇒ alerte ; session lancée sur un dépôt d'un projet ⇒ mémoire disponible, dépôt sans projet ⇒ signalé.
 
 ---
 
-### Bloc A' — Socle étendu (voie M, sauf ST-07 en voie P et ST-30 en voie D)
+### Voie P — planning
 
-#### ST-07 : L'assistant agit par MCP
-- **Objectif** : Claude Code, ou un autre client MCP, appelle toute action du catalogue. Ses suppressions et déplacements sont journalisés.
-- **Zone** : Supporting / Std ; Gen pour le transport. **Voie** : P (sa première utilisatrice, et elle n'écrit pas `arbitre-core`). **Taille** : M. **Arbitrage** : moyenne (essai à la main avec deux clients).
-- **Couvre** : US-4 (AC-4.1, 4.5), US-6 (AC-6.5, partie MCP) · RG-4.1, 4.6, 4.7, 6.4 · INV-10 (CLI ⊆ MCP), 18, 19, 23, 28 · AMB-11.
-- **Crates** : `arbitre` (`mcp/` ; la requête « journal de l'assistant » filtre le journal par auteur côté CLI, sans toucher `arbitre-core`).
-- **Dépendances** : ST-04, **S5** (F-5 : plus de dépendance à la pile).
-- **Critère de complétion** :
-  - la parité MCP entre dans le test de conformité générique par **`tests/support/surfaces/mcp.rs`** et une ligne d'enregistrement (registre de ST-04), sans modifier le test : tout module passé et futur est couvert (F-27) ;
-  - module désactivé ⇒ aucun outil listé ;
-  - suppression par MCP ⇒ entrée d'historique (date, « assistant ») dans la même transaction, prouvée sur le module factice ;
-  - testé avec deux clients MCP.
-
-#### ST-04b : Export et import
-- **Objectif** : l'utilisateur exporte et réimporte toutes ses données, tous modules confondus.
-- **Zone** : Core / Full. **Voie** : M. **Taille** : M. **Arbitrage** : moyenne (format versionné).
-- **Couvre** : US-1 (AC-1.3), US-5 (edge import) · RG-1.3, 1.4, 1.5 · INV-1, 2, 3, **24**.
-- **Crates** : `arbitre-core` (`export`), `arbitre` (actions socle `arbitre export`, `arbitre import`).
-- **Dépendances** : ST-04 (espaces de noms, F-11).
-- **Critère de complétion** :
-  - `import(∅, export(S)) ≡ S` et `import(T, export(S)) = fusion(T, S)` par propriétés ;
-  - fichier tronqué, illisible ou incohérent ⇒ état inchangé et cause nommée ;
-  - données d'un module désactivé conservées à l'import, puis visibles à l'activation (module factice).
-
-#### ST-18 : Enveloppe chiffrée et modèle du secret
-- **Objectif** : ce qui part vers un relais est illisible et inaltérable sans la phrase secrète.
-- **Zone** : Supporting (sécurité) / **Full malgré la zone**. **Voie** : M. **Taille** : S. **Arbitrage** : moyenne. **Sans valeur seule.**
-- **Couvre** : US-2 (edge tiers non autorisé ; edge appareil sans le bon secret) · RG-2.8 · INV-9 · MANQUE-6 · **dépendance « secret de chiffrement » de `02_specs.md` (F-13)**.
-- **Crates** : `arbitre-core` (`envelope` ; wasm32, `getrandom` avec sa feature wasm).
-- **Dépendances** : ST-02.
-- **Modèle par défaut** (`[À DÉFINIR]` à confirmer au cycle) :
-  - la même phrase secrète est saisie une fois par appareil ;
-  - la clé est dérivée par Argon2id avec un **sel public stocké sur le relais** ;
-  - la clé dérivée est gardée au trousseau (natif) ;
-  - aucune clé ne transite par le relais.
-- **Critère de complétion** :
-  - vecteurs de test XChaCha20-Poly1305 et Argon2id ;
-  - tout octet altéré ⇒ rejet, données locales intactes ;
-  - mauvais secret ⇒ message explicite ;
-  - deux appareils qui partent de la même phrase et du même sel ⇒ même clé ;
-  - numéro de format présent.
-
-#### ST-19 : Relais et synchro entre deux ordinateurs
-- **Objectif** : deux appareils natifs convergent en moins d'une minute via un relais que l'utilisateur héberge, et l'utilisateur voit les conflits.
-- **Zone** : Gen (relais, transport) ; Core / Full pour la convergence de bout en bout. **Voie** : M. **Taille** : L. **Arbitrage** : forte.
-- **Couvre** : US-2 (AC-2.1, 2.3, 2.4, 2.6) · RG-2.4, 2.5, 2.6, 2.7 ; RG-1.2 (relais) · INV-8 · PROP-5, 6 ; PROP-2 rejoué.
-- **Crates** : `arbitre-core` (port `Transport`), `arbitre` (`relay/` : `arbitre relay serve` ; `arbitre sync`, `arbitre conflits`).
-- **Dépendances** : ST-18, ST-04 (crochet `revalider`, signaux), **S6**, **ST-11** (`arbitre tache-de-fond`, F-28).
-- **Livrable** (en plus du relais et de la synchro) :
-  - la synchro s'inscrit au registre des tâches de fond de ST-11 (`arbitre/taches.rs`, une ligne), **avant et après** le recalcul : récupérer les écritures du téléphone, recalculer, publier le résultat ;
-  - **sel public créé par le relais** à sa première initialisation, atomiquement ; les appareils le lisent et ne le créent jamais (F-34).
-- **Critère de complétion** :
-  - simulateur à deux appareils, un relais, connectivité commandable et horloge ⇒ propagation < 60 s, reprise seule après 3 jours, date de dernière synchro affichée ;
-  - une fusion qui rend une donnée du module factice invalide ⇒ `revalider` appelé, donnée marquée ;
-  - **synchro lancée sans session interactive** (clé lue au trousseau selon S6) ; clé inaccessible ⇒ signal déposé (mécanisme de ST-04), affiché à l'ouverture suivante ;
-  - **chaîne de bout en bout** (F-28) : un `arbitre tache-de-fond` lancé hors session sur l'appareil A produit un recalcul visible sur l'appareil B simulé, sans commande interactive sur A ;
-  - deux appareils qui initialisent la synchro en même temps ⇒ un seul sel, même clé ;
-  - sans relais configuré ⇒ outil complet ;
-  - le relais ne reçoit que des enveloppes.
-
-#### ST-20 : Le téléphone consulte, hors ligne
-- **Objectif** : la PWA, installée sans store et servie par le relais (D-6), affiche la pile, les jours, la charge et les questions, hors ligne et synchronisés.
-- **Zone** : Gen. **Voie** : M. **Taille** : L. **Arbitrage** : forte (acceptation manuelle sur iOS et Android).
-- **Couvre** : US-2 (AC-2.2, 2.5), C-2.9 · RG-1.1 (téléphone), 2.5 · D-1, D-6 · PROP-1 (PWA).
-- **Crates** : **`arbitre-web` (naît)**, adaptateur `Store` navigateur (selon S1), `arbitre` (`relay serve --pwa <dir>`, PL-3) ; job CI `web` dans son propre fichier de workflow.
-- **Dépendances** : ST-19, **S1-B + S2**, **ST-16 et ST-08** (F-33). `arbitre-web` compile `arbitre-plan` en wasm : c'est une dépendance de compilation, pas seulement de format. ST-16 ferme la chaîne ST-05 → ST-06 → ST-09 → ST-11 → ST-12 (les jours) → ST-13 → ST-14 → ST-15a → ST-16 ; ST-08 est hors de cette chaîne.
-- **`[À DÉFINIR]`** : où la PWA garde la clé dérivée (stockage de l'origine, risque documenté, ou saisie à chaque ouverture).
-- **Critère de complétion** :
-  - installation sur iOS et Android ; ouverture hors ligne ;
-  - écriture distante visible en moins de 60 s ;
-  - **un recalcul en tâche de fond sur l'ordinateur apparaît sur le téléphone réel sans que la CLI soit ouverte** (F-28, CONFLIT-7) ;
-  - aucune sortie vers l'agenda ni vers une IA depuis la PWA.
-
-#### ST-21 : Le téléphone agit
-- **Objectif** : créer, modifier, faire, réordonner et répondre aux questions depuis le téléphone, avec le même résultat que la CLI.
-- **Zone** : Gen (UI) ; parité en Supporting / Std. **Voie** : M. **Taille** : M. **Arbitrage** : moyenne.
-- **Couvre** : US-3 (AC-3.1), US-6 (AC-6.5 complet) · RG-3.1, 6.4 · INV-10 (GUI ⊆ CLI), 28 · PROP-7 (côté GUI).
-- **Crates** : `arbitre-web`.
-- **Dépendances** : ST-20, **ST-06** (réordonner), **ST-08** (durée proposée), **ST-13** (questions) (F-33 ; déjà couvertes par ST-20, déclarées pour que l'arête survive à tout réordonnancement).
-- **Critère de complétion** :
-  - parité du catalogue étendue à la GUI par **`tests/support/surfaces/gui.rs`** et une ligne d'enregistrement, sans modifier le test générique (GUI ⊆ CLI : une action ajoutée côté CLI ne casse pas le test) (F-27) ;
-  - même entrée ⇒ même élément, même durée proposée, mêmes signalements ;
-  - **écritures concurrentes de la CLI et de la PWA sur un même élément ⇒ convergence par la synchro et conflit signalé selon RG-2.4** (F-21).
-
-#### ST-30 : Adaptateur IA multi-fournisseurs
-- **Objectif** : un réglage unique choisit Claude, GPT, Mistral ou un modèle local, et l'absence de fournisseur ne casse rien.
-- **Zone** : Gen (contrat) ; Supporting / Std (dégradation) ; **consentement : Supporting (sécurité) / Full**. **Voie** : **D** (story du socle `[S-7]`, placée juste avant sa première utilisatrice ST-31 ; F-27). **Taille** : M. **Arbitrage** : **moyenne** (le consentement est un sujet de sécurité). **Sans valeur seule** (première utilisatrice : ST-31).
-- **Couvre** : US-4 (AC-4.2, 4.3, 4.4) · RG-4.2 à 4.5 ; RG-1.2 (sur sollicitation seulement) · INV-16, 17 · PROP-8, 9 ; PROP-2 rejoué · **CONFLIT-16 (consentement, F-32)**.
-- **Crates** : **`arbitre-ai` (naît)**, `arbitre` (**`wiring/ai.rs`**, sous-commande `ia consentir` dans `main.rs`). Le port `Ia` existe depuis ST-04 : `arbitre-core` n'est pas modifié.
-- **Dépendances** : ST-04.
-- **Consentement (F-32)** :
-  - `arbitre ia consentir <fournisseur>` est une sous-commande **hors catalogue**, comme `relay serve` : elle n'existe ni au MCP ni dans la GUI, et aucune action du catalogue ne l'écrit ;
-  - elle refuse de tourner si l'entrée standard n'est pas un terminal interactif, affiche l'avertissement de CONFLIT-16 (du code part chez ce fournisseur) et attend une saisie explicite ;
-  - le consentement est propre à l'appareil, gardé hors du `Store` (donc jamais synchronisé ni écrit par l'assistant), et nomme le fournisseur : en changer exige un nouveau consentement ;
-  - sans consentement, tout fournisseur **distant** est vu comme `NonConfiguré` (erreur gelée du port `Ia`, aucun amendement du socle), avec un message qui renvoie à la commande. Un modèle local n'en a pas besoin ;
-  - limite assumée : un agent qui a un shell sur la machine peut déjà lire et envoyer le code lui-même. La barrière vise la surface MCP, pas un agent qui a les droits de l'utilisateur.
-- **À trancher au cycle** : AMB-13.
-- **Critère de complétion** :
-  - changement de fournisseur ⇒ données et catalogue identiques ;
-  - injoignable, clé refusée ou délai dépassé ⇒ erreur explicite pour les seules fonctions dépendantes ;
-  - aucun appel automatique ;
-  - **appel par MCP sans consentement ⇒ `NonConfiguré`, zéro sortie réseau (observateur PROP-2)** ;
-  - `ia consentir` sans terminal ⇒ refus, rien d'écrit ; absente de la liste des outils MCP.
-
----
-
-### Bloc B — Module planning (voie P)
-
-Toutes les stories de ce bloc, sauf ST-10 et ST-15b, tournent sur le **simulateur d'`Agenda`** posé en ST-09. Aucune n'attend Google (F-4).
-
-#### ST-05 : Éléments — créer, modifier, faire, supprimer
-- **Zone** : Core / Full. **Taille** : M. **Arbitrage** : moyenne.
-- **Couvre** : US-6 (AC-6.1 à 6.4), US-7 (AC-7.1, 7.4, 7.5) · RG-6.1, 6.2, 6.3, 7.1, 7.2, 7.4 ; RG-3.2 (`arbitre plan`) · INV-11, 25, 26, 27, 29, 30, 32 · CONFLIT-1 (marquage).
+#### ST-05 : Extension planning de l'élément (v3, réduite) · **J1**
+- **Objectif** : l'utilisateur crée, modifie, fait et supprime ses éléments, avec priorité, durée proposée et marque d'urgence ; le planning étend l'élément du socle sans le recréer.
+- **Zone** : Core / Full. **Taille** : M. **Arbitrage** : moyenne. **Durée** : 296.
+- **Couvre** : US-6 (AC-6.1 à 6.4 ; RG-6.1 à 6.4), US-7 (RG-7.1, 7.2, 7.4 ; AC-7.1, 7.4, 7.5) · `marqué_urgent` de RG-13.3 (la part « échéance avant d* » attend le placement, après la V1) · CONFLIT-32 (`plan done` sur les éléments de l'utilisateur seulement).
 - **Crates** : **`arbitre-plan` (naît)**, `arbitre` (`modules.rs` : une ligne ; `wiring/plan.rs`).
-- **Dépendances** : ST-04.
-- **À trancher au cycle** : AMB-10, MANQUE-5, RENVOI-1 (côté saisie).
-- **Critère de complétion** :
-  - conformité générique verte pour `plan`, réseau coupé compris ;
-  - engagement daté sans échéance refusé (création, changement de type, retrait d'échéance) ;
-  - un élément fait sort de la pile et reste dans l'historique ;
-  - `en_retard` conforme à INV-27 ;
-  - `supprimer` est déclarée `journalisée_comme: suppression`.
+- **Dépendances** : **PR 1 de ST-A1**.
+- **Critère de complétion** : fiche v3 (conformance, engagement daté sans échéance refusé, `en_retard`, `supprimer` journalisée), plus : `plan done` refusé sur un élément créé par un autre module (geste des agents) ; extension stockée dans `plan/item/<id>` sous l'identifiant de l'élément.
 
-#### ST-06 : Pile ordonnée et repriorisation
-- **Zone** : Core / Full. **Taille** : S. **Arbitrage** : faible.
-- **Couvre** : US-9 (AC-9.1 à 9.4) · RG-9.1, 9.2, 9.3, 9.5 · INV-38 à 41 · CONFLIT-2, CONFLIT-10.
-- **Crates** : `arbitre-plan` (`item`), `arbitre` (`wiring/plan.rs`).
+#### ST-06 : Pile ordonnée, score et un geste à la fois (v3, étendue) · **J1**
+- **Objectif** : une seule pile triée, un ordre proposé explicable qui ne bouscule rien hors insertion et « appliquer », et une vue qui ne présente qu'un geste courant et une question épinglée.
+- **Zone** : Core / Full. **Taille** : L. **Arbitrage** : moyenne (poids par défaut, RENVOI-6). **Durée** : 419.
+- **Couvre** : US-9 (AC-9.1 à 9.6 ; RG-9.1 à 9.3, 9.5 à 9.7 ; INV-38 à 41, 153 ; PROP-47), US-34 (RG-34.1 à 34.5 ; INV-149 à 152 ; PROP-46) · CONFLIT-2, 10, 19 · N-10, N-16 (`f_tient` = 0, « capacité inconnue »).
+- **Crates** : `arbitre-plan` (`item`, `score`, `current`), `arbitre` (`wiring/plan.rs`).
 - **Dépendances** : ST-05.
-- **Critère de complétion** :
-  - « déplacer e n'écrit que le rang de e » ;
-  - deux réordonnancements concurrents fusionnés ⇒ ordre total strict ;
-  - pile vide ⇒ message ; aucune troncature.
-
-#### ST-08 : Corriger les durées, et que l'outil apprenne
-- **Zone** : Supporting / Std. **Taille** : S. **Arbitrage** : faible.
-- **Couvre** : US-7 (AC-7.2, 7.3) · RG-7.3, 7.5, 7.6 · INV-31, 33 · PROP-11 · AMB-9.
-- **Crates** : `arbitre-plan` (`duration`).
-- **Dépendances** : ST-05.
-- **Critère de complétion** :
-  - une durée fixée n'est jamais réécrite ;
-  - « semblable » est déterministe et sans IA ;
-  - un générateur d'historiques de corrections montre le rapprochement.
-
-#### ST-09 : Charge et capacité par jour (agenda simulé)
-- **Zone** : Core / Full. **Taille** : M. **Arbitrage** : moyenne.
-- **Couvre** : US-8 (AC-8.1 à 8.4, 8.6 sur simulateur) · RG-8.1 à 8.4 · INV-34 à 37 · AMB-1, 3, 4, 8 · « planifier à un jour ».
-- **Crates** : `arbitre-plan` (`capacity`, **port `Agenda` lecture et écriture + simulateur**, propriété de la voie P ; erreurs du port : injoignable, identifiants indisponibles ou expirés, refus).
-- **Dépendances** : ST-06.
-- **À trancher au cycle** : AMB-2, RENVOI-8.
-- **Critère de complétion** :
-  - capacité = 450 − union des réunions comptées, plancher 0 ; week-end et absence à 0 ;
-  - événement marqué par l'outil non compté ;
-  - débordement et excès présents en humain et en JSON.
-
-#### ST-11 : Recalcul chaque matin, outil fermé
-- **Zone** : Core / Full (idempotence) ; Gen (launchd et systemd). **Taille** : M. **Arbitrage** : moyenne.
-- **Couvre** : US-13 (AC-13.2 : relecture et capacités ; **AC-13.7**) · RG-13.4 (lecture), 13.6, 13.7 · PROP-19 (partie), 21 · INV-56 (idempotence) · CONFLIT-7 · RG-G7.
-- **Crates** : `arbitre-plan` (orchestration `recalcul` sur le port `Agenda`), `arbitre` (`scheduler/`, `arbitre plan schedule install`, **`taches.rs`**).
-- **Dépendances** : ST-09, **S6** (F-4 : plus de dépendance à ST-10).
-- **Livrable** (F-28) : le job système lance une seule commande, **`arbitre tache-de-fond`**, qui exécute dans l'ordre les tâches inscrites dans `arbitre/taches.rs` (une ligne par tâche, ajout en fin, comme `modules.rs`). ST-11 y inscrit `plan.recalcul` ; ST-19 y ajoute la synchro. Un échec de tâche dépose un signal (mécanisme de ST-04) et n'arrête pas les suivantes.
-- **À trancher au cycle** : RENVOI-7.
-- **Critère de complétion** :
-  - deux recalculs successifs ⇒ le second est sans effet ;
-  - horloge simulée avec cycles marche/arrêt ⇒ rattrapage au démarrage ;
-  - **jeton inaccessible ou expiré ⇒ recalcul sans lecture d'agenda, capacité « non à jour », signal visible à l'ouverture suivante, jamais d'échec silencieux** (F-14). Le port `Agenda` posé en ST-09 porte l'erreur « identifiants indisponibles ou expirés » ;
-  - installation testée sur macOS, documentée pour Linux.
-
-#### ST-12 : Planifier la semaine
-- **Zone** : Core / Full. **Taille** : M. **Arbitrage** : faible (défauts des specs).
-- **Couvre** : US-13 (AC-13.1, 13.3) · RG-13.1, 13.2, 13.8 · INV-53, 54, 57 · AMB-5, 6, 7.
-- **Crates** : `arbitre-plan` (`placement`, branché dans `recalcul`).
-- **Dépendances** : ST-11 (F-4 : sur simulateur, sans Google).
-- **Critère de complétion** :
-  - « aucun jour déjà planifié ne change » sur pile et capacités générées ;
-  - un élément qui ne tient nulle part reste non planifié, avec un avertissement ;
-  - résultat indépendant de l'appareil.
-
-#### ST-13 : Questions — urgence, débordement, élément invalide
-- **Zone** : Core / Full. **Taille** : M. **Arbitrage** : moyenne.
-- **Couvre** : US-13 (AC-13.2 : signalement ; AC-13.4 à 13.6) · RG-13.3, 13.4, 13.5 ; RG-G6 · INV-55, 56 · PROP-20 · CONFLIT-1 (question, via `revalider`) · AMB-22.
-- **Crates** : `arbitre-plan` (`questions`), `arbitre` (`wiring/plan.rs`).
-- **Dépendances** : ST-12.
-- **À trancher au cycle** : RENVOI-6.
-- **Critère de complétion** :
-  - question ouverte ⇒ aucun déplacement lié ; réponse ⇒ appliquée, question fermée ;
-  - deux appareils qui recalculent ⇒ même identifiant, une seule question après fusion ;
-  - une fusion simulée rend un élément invalide ⇒ une question (sans la synchro réelle).
-
-#### ST-14 : Plan de blocs et confidentialité (aperçu)
-- **Zone** : Core / Full. **Taille** : M. **Arbitrage** : forte (cinq renvois et la confidentialité).
-- **Couvre** : US-10 (AC-10.1 à 10.4), US-11 (AC-11.1 à 11.4) · RG-10.1 à 10.3, 11.1 à 11.5 · INV-42 à 49 · CONFLIT-9, CONFLIT-11.
-- **Crates** : `arbitre-plan` (`blocks`).
-- **Dépendances** : ST-12.
-- **À trancher au cycle** : RENVOI-1, 2, 4, 5, 8.
-- **Critère de complétion** :
-  - contenu visible = titre, début, fin et statut occupé, rien d'autre ;
-  - aucun titre « Focus — » suivi de l'intitulé brut sans sujet public ;
-  - bloc quotidien ≥ 30 min, au titre constant ;
-  - identifiants de blocs déterministes.
-
-#### ST-15a : Réconciliation des blocs (pure, sur simulateur)
-- **Zone** : Core / Full, **PROP-14 bloquant**. **Taille** : M. **Arbitrage** : moyenne.
-- **Couvre** : US-10 (AC-10.5, 10.6, logique), US-6 (edge élément supprimé avec bloc) · RG-10.4 à 10.7, 6.5 · PROP-10, 14 (fonction pure + simulateur), 15, 16 · AMB-22.
-- **Crates** : `arbitre-plan` (`reconcile`, branché dans `recalcul`).
-- **Dépendances** : ST-14, ST-13.
-- **Critère de complétion** :
-  - simulateur d'agenda à origines mêlées ⇒ aucune opération sur un événement sans marqueur ;
-  - panne puis reprise ⇒ opérations sans doublon ;
-  - deux appareils ⇒ au plus un bloc par élément et un bloc quotidien par jour.
-
-#### ST-16 : Bloc déplacé à la main, la pile suit
-- **Zone** : Core / Full. **Taille** : M. **Arbitrage** : moyenne.
-- **Couvre** : US-12 (AC-12.1 à 12.4), US-9 (AC-9.5), US-13 (AC-13.2 : blocs déplacés) · RG-12.1 à 12.5, 9.4 · INV-50, 51, 52 · PROP-13, 17, 18 · CONFLIT-9.
-- **Crates** : `arbitre-plan` (`reconcile` : déplacements lus).
-- **Dépendances** : ST-15a.
-- **À trancher au cycle** : RENVOI-3.
-- **Critère de complétion** :
-  - aucun événement d'agenda ne change un rang ni une durée ;
-  - déplacement qui fait déborder ⇒ question, rien d'autre ne bouge ;
-  - jour à capacité 0 ⇒ « hors capacité » ;
-  - déplacement après l'échéance ⇒ élément en retard.
-
-#### ST-10 : Adaptateur Google — lecture
-- **Zone** : Gen (contrat) ; Core / Full pour la fraîcheur. **Taille** : M. **Arbitrage** : moyenne.
-- **Couvre** : US-8 (AC-8.5), US-1 (AC-1.2 côté agenda ; matrice US-1 cas 3) · RG-8.5, 1.2 · PROP-2 (rejoué), 12 · CONFLIT-8 · D-3, D-4.
-- **Crates** : **`arbitre-calendar` (naît)**, `arbitre` (connexion, `arbitre plan recalcul` branché sur Google).
-- **Dépendances** : ST-09, **S3-V accepté**. Peut s'engager **dès** ce verdict, au premier début de story libre de la voie P. Sans verdict à la fusion de ST-16 : voir la borne de S3 (F-30).
-- **Critère de complétion** :
-  - tests de contrat sur réponses enregistrées : occurrences dépliées, journée entière, `outOfOffice`, statut de réponse, `transparency`, **événement de l'outil déplacé** (pour ST-16) ;
-  - agenda injoignable ⇒ dernière capacité connue « non à jour », avec sa date ;
-  - observateur PROP-2 : seule sortie vers l'agenda connecté ;
-  - jeton au trousseau, aucun secret dans le dépôt ;
-  - **le job système installé en ST-11 lit l'agenda réel hors session**, jeton lu au trousseau (reste de F-14 v1).
-
-#### ST-15b : Adaptateur Google — écriture des blocs
-- **Zone** : Gen (écriture) ; PROP-14 en défense en profondeur. **Taille** : M. **Arbitrage** : moyenne.
-- **Couvre** : US-10 (AC-10.5, 10.6 en réel) · RG-1.2 (écriture agenda) · PROP-14 (adaptateur), PROP-2 (rejoué).
-- **Crates** : `arbitre-calendar` (écriture ; refus de tout événement sans marqueur).
-- **Dépendances** : ST-15a, ST-10, **S3 critères (5) et (6)**.
-- **Critère de complétion** :
-  - l'adaptateur refuse toute opération sur un événement sans marqueur, même si la fonction pure en émettait une ;
-  - essai réel : blocs posés, puis retirés quand l'élément est fait.
-
-#### ST-17 : Agendas CalDAV — *différable, repli de R-1*
-- **Zone** : Gen (contrat). **Taille** : M. **Arbitrage** : moyenne.
-- **Couvre** : arbitrage « Agendas » (CalDAV ensuite) ; RG-8.*, 10.* rejouées sur un second adaptateur ; PROP-2 (rejoué).
-- **Crates** : `arbitre-calendar` (`caldav/`) ; crée la crate si ST-10 n'a pas eu lieu.
-- **Dépendances** : **ST-09, ST-15a** (F-3 : aucune dépendance à Google). S'engage à la demande d'un utilisateur réel, **ou en repli** : S3 refusé, ou sans verdict à la fusion de ST-16 (F-30). En repli, elle prend dans la voie P la place de ST-10 et de ST-15b, **taille L, arbitrage forte**.
-- **Critère de complétion** :
-  - la suite de contrat du port `Agenda` passe à l'identique sur le simulateur, sur CalDAV et, si elle existe, sur Google ;
-  - **en repli, tous les critères de ST-10 et de ST-15b, transposés à CalDAV** (F-31) :
-    - contrat sur réponses enregistrées : occurrences dépliées, journée entière, indisponibilité, statut de réponse, transparence, événement de l'outil déplacé ; PROP-12 (agendas multiples, changements, pannes) ; AC-8.5 ;
-    - serveur injoignable ⇒ dernière capacité connue « non à jour », avec sa date ;
-    - identifiants CalDAV au trousseau, aucun secret dans le dépôt ; le job système de ST-11 lit l'agenda hors session ;
-    - **l'adaptateur refuse toute opération sur un événement sans marqueur** (PROP-14 en défense en profondeur) ;
-    - **essai réel de visibilité (R-4)** : sur un agenda partagé, un autre compte voit le titre « Focus — X » selon le partage, et ne voit ni le marqueur ni rien d'autre (AC-11.1, 11.2 ; équivalent des critères (5) et (6) de S3) ;
-    - essai réel : blocs posés, puis retirés quand l'élément est fait ; observateur PROP-2.
+- **Critère de complétion** : fiche v3 de ST-06 (rang fractionnaire, deux réordonnancements fusionnés, pile vide), plus : propriété « aucune variation des entrées du score ne change un rang hors insertion, déplacement et appliquer » ; insertion jamais au-dessus du geste courant sauf urgence annoncée ; question épinglée qui ne masque jamais un urgent ; matrice US-34 cas 1 à 6 ; détail du score identique en humain et en JSON ; temps d'affichage mesuré sur 1 000 éléments.
 
 ---
 
-### Bloc D — Decision diff (voie D)
+### Voie A — agents
 
-> La voie démarre dès ST-04 (arbitrage F-10). ST-22 est le quickwin du plan du 2026-10-02 (« 3 violations dans ton repo »), montrable en entretien (G-2).
+#### S7 (spike, tête de voie) — voir § Spikes.
 
-#### ST-22 : `arbitre diff check` — frontières d'import
-- **Zone** : Core / Full (vérification, verdict) ; Supporting / Std (extracteur Python). **Taille** : L. **Arbitrage** : forte (MANQUE-2, CONFLIT-17, essais OSS, démo).
-- **Couvre** : US-14 (AC-14.1 à 14.4), US-15 (AC-15.1 en local, 15.2 à 15.5) · RG-14.1 à 14.6 (frontière d'import), 15.1 à 15.6 ; RG-3.2 (`arbitre diff`) · INV-11, 58 à 62, 63 (partie), 64 à 69 · AMB-14, 15 · CONFLIT-17 · D-2. AMB-16 est tranché et gelé en ST-03 : le rouvrir est un amendement du socle (F-38).
-- **Crates** : **`arbitre-diff` (naît ; natif)**, `arbitre` (`modules.rs` : une ligne ; `wiring/diff.rs`).
-- **Dépendances** : ST-04, **S4**.
-- **À trancher au cycle** : MANQUE-2 ; **reconfirmer CONFLIT-17** (défaut : verdict sur tout l'état résultant).
-- **Critère de complétion** :
-  - conformité générique verte pour `diff`, réseau coupé compris ;
-  - déterminisme par permutation de l'ordre des fichiers ;
-  - fichier mal formé ⇒ refus total, invariant fautif nommé ;
-  - langage non pris en charge ⇒ « non vérifié » ; pas de fichier d'invariants ⇒ succès avec mention ;
-  - essayé sur 2 ou 3 dépôts OSS ;
-  - codes « violation » et « erreur d'outil » **pris dans la table de ST-03**.
+#### ST-33 : Dépôt de gestes — formes, catégories, objets typés · **J1**
+- **Objectif** : n'importe quel agent dépose un geste par la ligne de commande (puis le MCP, sans code de plus) ; seuls des gestes bien formés, adressés à qui peut les faire, entrent dans la pile.
+- **Zone** : Core / Full (formes, empreinte, refus à l'entrée, identité) ; Gen (adaptateur git). **Taille** : L. **Arbitrage** : moyenne (critère décidable de RG-21.3, catégories). **Durée** : 419.
+- **Couvre** : US-21 (RG-21.1 à 21.7, 21.9 ; **RG-21.10, chemin « déposant non vérifié » seulement** ; INV-94 à 100, 157 ; PROP-28, 29), US-22 (RG-22.1 à 22.7 ; INV-101 à 106, 158), US-24 (RG-24.1 à 24.5 ; INV-111 à 115) · partie « Dépôt » de RG-25.2 (copie absente, fichiers suivis modifiés, révision ≠ tête ⇒ refus à l'entrée ; INV-117 côté dépôt) · N3-3, N3-7 · QD-2. **RG-21.8 et la branche « vérifiée » de RG-21.10 : ST-38a** (F-8).
+- **Crates** : **`arbitre-agents` (naît)** (`gesture`), **`arbitre-sources` (naît)** (`git` : adaptateur de `Repo`), `arbitre` (`modules.rs` : une ligne ; `wiring/agents.rs`).
+- **Dépendances** : **PR 1 de ST-A1**.
+- **Critère de complétion** : refus à l'entrée en signal, jamais en silence ; déposant non vérifié accepté et marqué, avec son dépôt et sa copie de travail nommés ; compte rendu sans bruit et lot de cadrage (`parent`) ; dépôt d'une même clé `(chantier, point)` deux fois ⇒ un seul élément ; le geste apparaît dans la pile de ST-06 si ST-06 est fusionnée, sinon dans `arbitre item list` ; contrat de l'adaptateur git sur un vrai dépôt temporaire.
 
-#### ST-23 : Familles « types du domaine » et « appels interdits »
-- **Zone** : Core / Full. **Taille** : M. **Arbitrage** : moyenne.
-- **Couvre** : US-14 (AC-14.2, 14.4), US-15 (AC-15.4, 15.5) · RG-14.6 · INV-63.
-- **Crates** : `arbitre-diff`.
-- **Dépendances** : ST-22.
-- **À trancher au cycle** : AMB-14 (type du domaine en Python non annoté).
-- **Critère de complétion** :
-  - cas qui respectent et cas qui violent pour chaque famille, avec fichier et ligne exacts ;
-  - extension sans toucher au modèle de faits.
+#### ST-44 : Actions du pilote sur les gestes et retour à la session · **J1** (nouvelle, F-1, F-7)
+- **Objectif** : le pilote autorise, retire une autorisation ou renvoie un geste à un agent ; la session qui l'a déposé lit, par la CLI ou le MCP, la réponse à son geste, son autorisation, sa caducité (« révision dépassée, redépose ») et l'issue de son exécution, sans recopie par Quentin.
+- **Zone** : Core / Full (réponse livrée à la seule session porteuse, PROP-33 ; machine Jouable/Autorisé). **Taille** : M. **Arbitrage** : moyenne. **Durée** : 296.
+- **Couvre** : RG-25.6, **voie « lisible par la session »** (PROP-33 ; `send_reply` en ST-38b) · RG-25.12 pour les gestes (autoriser, retirer une autorisation, renvoyer à un agent ; « déclarer fait » et « choisir une option » viennent du socle, PR 2 de `ST-A1`) · RG-24.4 (action du pilote) · AC-25.6, douleur 12.
+- **Règle de lecture du déposant non vérifié** (défaut retenu, PL-14, à confirmer dans `02_specs.md` à la phase 2 de cette story) : la lecture est accordée à l'appelant qui présente la même identité déclarée `(outil, identifiant)` et la même copie de travail que le dépôt (RG-21.10) ; sinon refus. Réponse marquée « déposant non vérifié ». Un agent malveillant du même compte peut l'imiter : risque accepté par le modèle de menace (itération 2).
+- **Crates** : `arbitre-agents` (fichiers neufs `pilot.rs` : actions `pilot_only` des gestes ; `reply.rs` : lecture `arbitre agents reply <geste>` → réponse | autorisé | caduc | issue), `arbitre` (`wiring/agents.rs`).
+- **Dépendances** : ST-33, **PR 2 de ST-A1** (A-1).
+- **Critère de complétion** : sur plusieurs sessions simulées, une réponse n'est lisible que par la session porteuse, jamais par une autre ; déposant non vérifié : même identité déclarée et même copie ⇒ lue, autre copie ⇒ refus ; caducité lue avec la consigne « redépose » ; champ d'issue vide puis rempli (écrit par ST-37) ; actions `pilot_only` absentes de la CLI et du MCP, acceptées en contexte `UiUser` dans la conformance ; MCP sans code de plus (dès ST-07).
 
-#### ST-24 : Vérification de PR en CI
-- **Zone** : Core / Full (union base ∪ tête, affaiblissement) ; Gen (Action). **Taille** : M. **Arbitrage** : moyenne.
-- **Couvre** : US-15 (AC-15.1 en CI) · RG-15.1, 15.3 · CONFLIT-12 · D-2.
-- **Crates** : `arbitre-diff` (port `Dépôt`), `action.yml` et son workflow d'autotest (fichiers propres à la voie D).
-- **Dépendances** : ST-23.
-- **Critère de complétion** :
-  - une PR qui retire l'invariant qu'elle viole ⇒ échec et alerte distincte ;
-  - codes de ST-03 lisibles par la CI ;
-  - aucune sortie réseau ;
-  - **effet de CONFLIT-17 explicité dans la doc de l'Action** : avec le défaut, une PR sur un dépôt qui a déjà des violations échoue (F-23).
+#### ST-37 : Exécuteur et bail · **J1**
+- **Objectif** : une commande autorisée est exécutée par OpenArbitre seul, une seule fois, dans la copie de la session, avec une issue toujours écrite et lisible par la session, y compris après un redémarrage.
+- **Zone** : Core / Full (sécurité, dans le modèle de menace). **Taille** : M. **Arbitrage** : forte. **Durée** : 346.
+- **Couvre** : RG-25.2 (contrôles à la prise et après l'issue), RG-25.4 (PROP-50), RG-25.8 (INV-122), RG-27.1 (PROP-37, reprise des baux), « interrompre une exécution » (action `pilot_only`, Q3 itération 3) · N3-2, N3-4, N3-5 · AMB-29.
+- **Crates** : `arbitre-agents` (`executor` ; l'action « interrompre » signale le processus inscrit dans le bail, **jamais par `serve`**), `arbitre` (sous-commande cachée `agents exec` dans `main.rs` : une ligne).
+- **Dépendances** : **ST-44** (état Autorisé, lecture de l'issue), **ST-34** (lecture de source appliquée après l'issue), ST-33. Ne dépend plus de ST-36 : les tests créent l'autorisation en contexte `UiUser` ; le go réel par Touch ID est vérifié à la recette de J1.
+- **Critère de complétion** : vrais processus `sh` : réussite, échec, blocage borné par `D_exec`, arrêt brutal de l'enveloppe ; deux demandes simultanées ⇒ une seule prise ; geste redevenu non jouable ⇒ prise refusée, autorisation gardée ; révision dépassée ⇒ caduc, lu par la session (ST-44), qui redépose ; issue lue par la session ; lecture de source reçue pendant l'exécution appliquée après l'issue ; redémarrage ⇒ verrou occupé gardé, verrou libre sans issue ⇒ `unknown` puis règle d'issue (relançable sur cible non critique, le pilote tranche sur cible critique).
 
-#### ST-25 : Harnais d'évals de l'extracteur
-- **Zone** : Supporting / Std (outil de dev, hors produit). **Taille** : M. **Arbitrage** : forte, plus G-3 (6 points).
-- **Couvre** : MANQUE-1, MANQUE-4 ; plan du 2026-10-02, brique 2.
-- **Crates** : `arbitre-diff` (tests ou binaire de dev, hors `arbitre`).
-- **Dépendances** : **ST-23** (F-19 : les labels viennent de la vérification, pas de l'Action).
-- **Critère de complétion** :
-  - jeu de cas versionné, pré-étiqueté par les violations de `verifier`, prêt pour G-3 ;
-  - une commande rend rappel et précision par catégorie de décision.
+#### ST-38a : Sessions — lancer, voir l'état réel, une copie par session (F-9)
+- **Objectif** : OpenArbitre lance les sessions d'agents dans leur propre copie de travail, leur remet une identité, et montre leur état réel, dont « attend une permission » en moins d'une minute.
+- **Zone** : Core / Full (état = fonction du rapport, copie par session, identité) ; Gen (adaptateur Claude Code). **Taille** : M. **Arbitrage** : forte (dépendance externe la plus risquée). **Durée** : 346.
+- **Couvre** : US-26 (RG-26.1 à 26.6 ; INV-124, 125, 161, 162 ; PROP-35, 36), **RG-29.1** (INV-133), **RG-21.8** (session introuvable), **RG-21.10, branche vérifiée** (identité remise au lancement ; dépôt au nom d'une autre session lancée → refus) · AMB-35, N-19.
+- **Crates** : `arbitre-agents` (`session`, port `Launcher` + simulateur, `adapters/claude_code.rs` : `launch`, `read_state`, `stop`), `arbitre-sources` (`worktree_add`/`remove`/`list` de `Repo`), `arbitre` (`serve/refresh.rs` : **une ligne** d'enregistrement du relevé des sessions ; propriété de `serve/` passée à A après ST-36).
+- **Dépendances** : **S7** (rejoué à l'ouverture), **ST-07** (config MCP de la session), **ST-36** (boucle de relevé de `serve`), ST-37 (ordre de la voie).
+- **Critère de complétion** : chaque règle tenue ou « surveillée » selon les capacités relevées par S7, affichée avec la session ; copie `<données>/worktrees/<chantier>/<session>` sur `oa/<chantier>/<session>`, jamais partagée ; `N_sessions` refusé au-delà ; état `inconnu` au-delà de `A_session` ; alerte « attente de permission » < 60 s sur le simulateur ; session disparue ⇒ gestes gardés, alerte « session introuvable » ; dépôt au nom d'une autre session lancée ⇒ refus. **Contrat de l'adaptateur Claude Code : local seulement** (authentification), `#[ignore = "ST-38a: local, needs Claude Code login"]` en CI, lancé sur le Mac avec l'accord de Quentin.
 
-#### ST-26 : Décisions structurelles d'une PR, avec leur couverture
-- **Zone** : Supporting / Std (extraction) ; Core / Full (couverture). **Taille** : L. **Arbitrage** : moyenne.
-- **Couvre** : US-16 (AC-16.1, 16.2) · RG-16.1, 16.2, 16.5, 16.6 · INV-70, 71, 74, 75 · CONFLIT-12, 14, 15, AMB-18.
-- **Crates** : `arbitre-diff` (`extract`).
-- **Dépendances** : ST-25, **G-3**.
-- **À trancher au cycle** : RENVOI-9 ; objectifs de rappel et de précision.
-- **Critère de complétion** :
-  - objectifs atteints sur le harnais ;
-  - modification cosmétique ⇒ aucune décision, avec un message ;
-  - le fichier de décisions n'en produit pas.
+#### ST-39 : Fin de chantier — cycle C-TDD imposé et ménage
+- **Objectif** : chaque chantier suit ses phases, stockées dans OpenArbitre ; la fusion n'est acceptée que phases validées ; à la fin, ce qui est prouvé récupérable est rendu d'office et le reste groupé en une question.
+- **Zone** : Supporting / Std (phases, récupérabilité par sorte) ; Core / Full pour « jamais de travail non sauvegardé rendu » (RG-28.3, bloquant). **Taille** : L. **Arbitrage** : moyenne. **Durée** : 419.
+- **Couvre** : US-32 (RG-32.1 à 32.3, 32.5 à 32.7 ; INV-145 à 148, 164 ; PROP-57 ; RG-32.4 hors V1), US-28 (RG-28.0 à 28.6 ; INV-128 à 132, 163 ; PROP-38, 54 ; sortes V1 : copie, session, projet Docker Compose ; RG-28.7 hors V1) · N-6, N-8, N-9, Q4 et Q2 de l'itération 3.
+- **Crates** : `arbitre-agents` (`chantier`, `resource`), `arbitre` (`wiring/agents.rs`).
+- **Dépendances** : **ST-38a**, ST-34 (revue fusionnée lue à la forge, squash compris), ST-44 (go de fusion = autorisation), ST-36 (actions du pilote offertes par l'interface : valider, amender).
+- **Critère de complétion** : go de fusion refusé tant qu'une phase n'est pas validée ; amender remplace les phases non validées, l'historique reste ; copie référencée par un geste `Autorisé` ou `En exécution` jamais rendue ; `docker compose -p <nom> down` sans `-v` ni `--rmi` ; une nouvelle sorte de ressource s'ajoute sans toucher au cœur (sorte factice en test).
 
-#### ST-27 : Accepter ou rejeter chaque décision
-- **Zone** : Core / Full. **Taille** : M. **Arbitrage** : moyenne.
-- **Couvre** : US-16 (AC-16.3) · RG-16.4 · INV-73 · D-5.
-- **Crates** : `arbitre-diff` (`decisions`). Les surfaces CLI et MCP sont dérivées du catalogue, sans code propre à `diff` dans `mcp/`.
-- **Dépendances** : ST-26, **ST-07** (F-5).
-- **À trancher au cycle** : AMB-19, format exact des champs.
-- **Critère de complétion** :
-  - aller-retour TOML sans perte ;
-  - acceptation identique par la CLI et par le MCP.
-
-#### ST-28 : Ce qui a changé entre deux itérations
-- **Zone** : Core / Full. **Taille** : M. **Arbitrage** : moyenne.
-- **Couvre** : US-17 (AC-17.1 à 17.3) · RG-17.1 à 17.5 · INV-76 à 80 · CONFLIT-13, AMB-20.
-- **Crates** : `arbitre-diff` (`delta`).
-- **Dépendances** : ST-27.
-- **À trancher au cycle** : AMB-17.
-- **Critère de complétion** :
-  - un décalage de lignes seul ne change pas l'identité ;
-  - première itération ⇒ toutes les décisions sont nouvelles ;
-  - push forcé ⇒ « N acceptations perdues ».
-
-#### ST-29 : Décisions affichées sur la PR
-- **Zone** : Gen. **Taille** : S. **Arbitrage** : faible.
-- **Couvre** : US-16 (AC-16.4) · RG-16.7 · PROP-22.
-- **Crates** : `arbitre-diff` (rendu Markdown), `action.yml` (publication).
-- **Dépendances** : ST-28, ST-24.
-- **Critère de complétion** : hébergeur simulé en échec ⇒ erreur explicite, liste disponible en local.
-
-#### ST-31 : Décisions proposées par l'IA
-- **Zone** : Supporting / Std. **Taille** : S. **Arbitrage** : faible.
-- **Couvre** : US-16 · RG-16.3 · INV-72 · RG-4.4 ; RG-1.2 · **CONFLIT-16** · **PROP-2 (rejoué)** (F-15).
-- **Crates** : `arbitre-diff`.
-- **Dépendances** : ST-30, ST-28.
-- **Déclencheur** : **commande locale explicite uniquement** (`arbitre diff decisions --ia`, ou l'action MCP correspondante, déclarée `requiert_réseau: ia`). L'Action CI ne l'appelle jamais : il n'y a pas de clé en CI (D-2) ni d'appel automatique (CONFLIT-7/8). **Un fournisseur distant n'est sollicité qu'après le consentement humain donné par `arbitre ia consentir` (ST-30)** ; un appel MCP ne peut ni le donner ni l'acquitter (F-32).
-- **Critère de complétion** :
-  - fournisseur simulé absent ou défaillant ⇒ décisions structurelles intactes, verdict inchangé ;
-  - l'avertissement de CONFLIT-16 est celui de `ia consentir` : il est vu et accepté par un humain au terminal avant le **premier** envoi de code à un fournisseur distant ;
-  - **appel MCP sans consentement ⇒ décisions structurelles seules, message renvoyant à `arbitre ia consentir`, zéro sortie vers le fournisseur** ;
-  - observateur PROP-2 : sortie uniquement vers le fournisseur consenti, uniquement sur la commande.
-
-#### ST-32 : Invariants candidats, preuves à l'appui
-- **Zone** : Supporting / Std ; Core / Full pour INV-81 et 82. **Taille** : L. **Arbitrage** : moyenne.
-- **Couvre** : US-18 (AC-18.1 à 18.5) · RG-18.1 à 18.6 · INV-81 à 84 · PROP-23, 24 ; PROP-2 (rejoué) · CONFLIT-16 (réutilise l'avertissement de ST-31), MANQUE-3.
-- **Crates** : `arbitre-diff` (`candidates`).
-- **Dépendances** : ST-30, ST-23, **ST-07** (F-5), **ST-31** (avertissement et consentement réutilisés, F-33).
-- **Critère de complétion** :
-  - candidats hors famille v1 ou mal formés écartés ;
-  - contre-exemples = violations de `verifier` ;
-  - dépôt trop petit ⇒ message, aucun candidat ;
-  - sans fournisseur ⇒ fonction indisponible, reste du module nominal ;
-  - **la preuve d'un candidat suit CONFLIT-17** : un candidat déjà violé dans le dépôt est présenté avec ses violations, et l'adopter fait échouer les PR suivantes tant qu'elles ne sont pas corrigées (edge US-18, F-23).
+#### ST-38b : Sessions — reprendre, un modèle par rôle, bac à sable, réponse poussée (F-9)
+- **Objectif** : une session reprise est rattachée à l'ancienne, chaque rôle lance son modèle, le bac à sable se choisit par session, et la réponse du pilote est poussée à la session quand l'outil le permet.
+- **Zone** : Core / Full (rôle → modèle, rattachement). **Taille** : M. **Arbitrage** : moyenne. **Durée** : 296.
+- **Couvre** : US-27 (RG-27.2, **RG-27.3** ; INV-126, 127), US-30 (RG-30.1 à 30.4, 30.6 ; INV-136 à 139, 141 ; RG-30.5 BYOK hors V1), RG-25.14 (INV-165, bac à sable au choix), RG-25.6 **livraison par `send_reply`** si S7 la confirme · AMB-31.
+- **Crates** : `arbitre-agents` (`role`, `adapters/claude_code.rs` : `resume`, `restrict`, `send_reply`).
+- **Dépendances** : ST-38a, ST-39 (phases : rôle hors de la phase courante refusé).
+- **Critère de complétion** : rôle hors de la phase courante refusé ; modèle effectif ≠ modèle du rôle ⇒ écart signalé ; « où en étions-nous » après redémarrage simulé ; réponses non délivrées livrées au rattachement ; `send_reply` absent ⇒ la voie de lecture de ST-44 reste seule, sans régression.
 
 ---
 
-## ⛔ GARDE-FOU — fin de plan
+### Voie U — interface du pilote et sources
 
-**Aucun module au-delà de planning et decision diff ne démarre avant 10 entretiens de design partners** (RG-G8). Planning et decision diff sont des besoins personnels : le garde-fou ne coupe aucune story de ce plan.
+#### S6 (spike, tête de voie) — voir § Spikes.
 
-- **Critère de levée** : 10 entretiens menés et consignés (`/user-interview`, vault `01-work/meetings/`). L'orchestrateur vérifie le compte avant d'ouvrir le cycle d'un troisième module.
+#### ST-35 : `arbitre serve` et PWA locale — serveur, exposition, garde de performance · **J1**
+- **Objectif** : un serveur local permanent et léger sert la PWA, qui affiche les lectures du catalogue (dont `arbitre item list`).
+- **Zone** : Gen (serveur HTTP, PWA, launchd) ; Supporting / Std (exposition, RG-25.15). **Taille** : M. **Arbitrage** : moyenne. **Durée** : 296. **Sans valeur seule** (la valeur vient de la pile et des actions du pilote, ST-36).
+- **Couvre** : RG-25.15 (INV-166), AC-3.1 (surface GUI), Q-A1 (client léger), Q-A2 (permanent), **garde de performance**. La vue de la pile et la boucle de lecture des sources passent en ST-36 (F-13, F-7).
+- **Crates** : `arbitre` (`serve/` sur `tiny_http`, `serve/refresh.rs` vide à la naissance, `main.rs` : une ligne `serve` ; `tests/support/surfaces/gui.rs` : une ligne d'enregistrement), **`arbitre-web` (naît)** (Leptos CSR, client de `GET /api/…`) ; installation launchd (`arbitre serve install`, qui copie la sortie de `trunk build` dans `<données>/web/`).
+- **Ordre de construction (F-10)** : `cargo build` ne dépend jamais de `dist/` ; `serve` lit la PWA dans `<données>/web/` ; `trunk build` tourne dans `71-st35-pwa-build.sh` et avant `arbitre serve install`.
+- **PR** : la PR de code, puis **CI-35** (`ci-change`, label posé par Quentin) : `70-st35-serve-idle.sh`, `71-st35-pwa-build.sh`, `scripts/local/serve-footprint.sh`.
+- **Dépendances** : **S6** (seuils, dépendances), **PR 2 de ST-A1** (A-2, A-7).
+- **Garde de performance** (Q-A2, arbitrage Q-2) :
+  - **en CI** (`70-st35-serve-idle.sh`, Linux) : `arbitre serve` sur une base temporaire, 60 s au repos ; réveils comptés par les changements de contexte volontaires de tous ses fils (`/proc/<pid>/task/*/status`), sous le seuil rendu par S6 (4) ; aucun temporisateur plus court que `A_source` ;
+  - **en local sur le Mac** (`scripts/local/serve-footprint.sh`, jamais lancé par `ci.sh`) : 10 min au repos, CPU moyen et mémoire résidente (`ps`), sous les seuils de S6 (proposés : < 0,5 %, < 50 Mo) ; lancé par l'agent avant toute fusion qui touche `serve/` ou la veille, résultat collé dans le corps de la PR ;
+  - au repos, veille par événements (kqueue sur le fichier SQLite et le WAL, inotify sous Linux), aucun relevé périodique inutile ;
+  - `ProcessType = Background` dans le plist launchd ;
+  - travail lourd (plein texte, score, contradictions) borné en durée, à la demande ou sur événement.
+- **Critère de complétion** : `Host` ou `Origin` étranger refusé, aucune écriture par `GET`, `frame-ancestors 'none'`, écoute sur 127.0.0.1 seulement ; parité `GUI \ pilot_only ⊆ CLI ⊆ MCP` verte avec `gui.rs` ; le banc de CI échoue si une boucle de 100 ms est ajoutée exprès (cas faux essayé) ; mesure locale sous les seuils, jointe à la PR ; la PWA affiche `arbitre item list`.
+
+#### ST-34 : Sources et rapprochement — une pile juste · **J1** (passée de A à U, F-7)
+- **Objectif** : la pile est rapprochée de la forge : un geste fait ailleurs disparaît, une source injoignable rend `inconnu`, jamais « à jour ».
+- **Zone** : Core / Full (rapprochement pur) ; Gen (adaptateur `gh`). **Taille** : L. **Arbitrage** : moyenne. **Durée** : 419.
+- **Couvre** : US-20 (RG-20.1 à 20.7 ; INV-91 à 93, 156 ; PROP-25 à 27), US-23 (RG-23.1 à 23.7 ; INV-107 à 110 ; PROP-30 à 32) · RG-21.7 et RG-23.5 (règle et fonction `refresh` ; l'appel périodique est en ST-36) · N-3, N-20, AMB-25, RENVOI-10 · format `source` déclaré ici (F-4).
+- **Crates** : `arbitre-core` (**fichier neuf** `source.rs` : `reconcile_source`, pur, disposition `arbitre/source`), `arbitre-sources` (fichier neuf `forge.rs` : `Forge` par `gh`, trafic vu par l'`Observer` ; `refresh`). **Aucun fichier d'`arbitre-agents`** : la question « déjà fait ? » est un élément de décision du socle, dont les options mènent à « déclarer fait » (socle) ou à sa clôture.
+- **Dépendances** : **ST-33** (`arbitre-sources`, gestes), **PR 2 de ST-A1** (`Forge`), ST-35 (ordre de la voie).
+- **Critère de complétion** : source simulée : objet clos ⇒ geste purgé, une source écrite par un agent qui clôt un geste du pilote ⇒ « retiré par l'agent », jamais « répondu » ; une seule question « déjà fait ? » ; budget d'appels et `A_source` respectés ; `gh` injoignable ⇒ `inconnu` affiché avec l'âge de lecture ; observateur PROP-2 : seule sortie vers la forge.
+
+#### ST-36 : Pile à l'écran, fenêtre de présence et go · **J1**
+- **Objectif** : la PWA montre la pile, le geste courant et la question épinglée, rafraîchis depuis les sources ; le pilote ouvre une fenêtre de présence par Touch ID, puis répond, autorise, déclare fait ou renvoie d'un clic ; la machine exécutante vérifie chaque action.
+- **Zone** : Core / Full (fenêtre de présence, vérification du go) ; Supporting (sécurité) / Full malgré la zone (WebAuthn). **Taille** : M. **Arbitrage** : forte. **Durée** : 346.
+- **Couvre** : US-25 : RG-25.1, 25.3, 25.5, 25.10, 25.11, 25.13 (INV-116, 118, 120, 159 ; PROP-51, 52, 58) ; RG-25.12 côté interface (seule l'interface produit une action du pilote) ; RG-25.2 au go ; écran du go (révision sur branche protégée, déposant non vérifié) ; **vue de la pile, du geste courant et de la question épinglée** (F-13) ; **appel périodique de `refresh` (RG-21.7, RG-23.5)** · format `authenticator` déclaré ici · AC-25.9, AC-25.10 · N-14, N3-10. RG-25.7 et 25.9 `[après synchro]`.
+- **Crates** : `arbitre-core` (**fichier neuf** `presence.rs` : `PresenceWindow`, pur, disposition `arbitre/authenticator`), `arbitre` (`serve/` : défi, vérification ECDSA P-256 sur `authenticatorData ‖ SHA-256(clientDataJSON)`, enrôlement, `refresh.rs` : appel de `arbitre_sources::refresh` ; verrouillage lu seulement fenêtre ouverte), `arbitre-web` (vue de la pile, écrans du go, enrôlement). Les actions sont appelées par le catalogue générique (`ActionDescriptor.pilot_only` + `execute`) : **aucun fichier d'`arbitre-agents` touché**.
+- **Dépendances** : ST-35, **ST-34** (`Forge::read` à l'acceptation, RG-25.10 ; `refresh`), **ST-06** (pile et geste courant), S6.
+- **Critère de complétion** : vecteurs de test WebAuthn, toute altération rejetée ; fenêtre fermée au verrouillage et après `W` ; go critique ⇒ preuve redemandée ; go en double appliqué une fois ; production ⇒ 30 s depuis la dernière modification, sur l'horloge de la machine ; action `pilot_only` d'un auteur autre que `UiUser` refusée (défense en profondeur) ; un geste fait à la forge disparaît de la PWA en moins d'une minute ; aucun réveil au repos ajouté (banc de ST-35 vert) ; essai réel Touch ID dans Safari et Chrome (Quentin).
 
 ---
 
-## Parallélisme
+### Voie D — decision diff
 
-### Voies
+#### ST-22 : `arbitre diff check` — reprise à la phase 4
+- Fiche v3 et arbitrage « Rust en premier » ; phases 1 à 3 arbitrées dans `.ctdd/stories/ST-22/` (deux PR, essais sur 2 ou 3 dépôts Rust). **Reste** : phases 4 à 8. **Taille** : L. **Arbitrage** : moyenne. **Durée restante** : 374 (≈ 88 % du temps machine d'un L, plus 2 points).
+- **Écarts v4.1** : la **PR 0** ne modifie plus `50-st01-mutation.sh` (gelé, F-6) : `copy_vcs = true` dans `.cargo/mutants.toml`, en PR dédiée étiquetée `ci-change` (PL-13 ; l'archi de ST-22 est amendée en ce sens à sa reprise). La migration des règles de source de `graph.py` (ST-22) et les arêtes de crates (CI-1) touchent le même fichier : voir § Collisions.
 
-| Voie | Contenu, dans l'ordre | Propriétaire exclusif de |
+Le reste de la voie D est inchangé (fiches v3) : ST-23 → ST-24 → ST-25 → G-3 → ST-26 → ST-27 → ST-28 → ST-29 → ST-30 → ST-31 → ST-32. Le port `Dépôt` de ST-24 réutilise `Repo` (`ST-A1`) si son cycle le confirme (archi). La place de l'extracteur Python après S4 se découpe au cycle de ST-23 (arbitrage du 2026-11-03).
+
+---
+
+## Après la V1
+
+| Story | Voie | Taille, arbitrage, durée | Écart par rapport à la fiche v3 |
+|---|---|---|---|
+| **ST-43 : Voir venir les limites (US-31)** | A, **juste après la V1** | M, moyenne, 296 | nouvelle ; RG-31.x (PROP-42 à 44, 56) ; dépend de **ST-38b** ; repli déclaré par rôle, sinon attendre et reprendre (QD-4) ; consommation peut-être non exposée (RG-31.6) |
+| ST-08, ST-09, S8, ST-11 à ST-16, S3-V, ST-10, ST-15b (ST-17 en repli) | P | v3 | ST-08 peut s'ouvrir avant la V1 si le budget le permet (règle 6) ; ST-09 : `f_tient` devient réel (fin de « capacité inconnue ») ; ST-11 dépend de **S8** (ex-S6) et réutilise l'installation launchd de ST-35 ; ST-13 : la question vit dans la pile du socle (élément de type décision, clé déterministe RG-13.7) |
+| ST-04b, ST-18, ST-19, S1-B + S2, ST-20, ST-21 | M | v3 | ST-19 dépend de **S8** ; ST-20 ajoute le **mode réplique** à `arbitre-web`, né en ST-35 (Q-A1) ; ST-21 : la surface GUI existe déjà, il reste la parité du mode réplique et les règles `[après synchro]` (RG-25.7, 25.9, 23.2, 26.6 multi-appareils) ; chiffrement de la synchronisation en échange hybride X25519 + ML-KEM-768 (arbitrage du plan v4) |
+| Reste d'US-29 (ébauche), RG-35.16, RG-28.7, RG-32.4, RG-30.5, `remplace` | — | — | non placés : hors V1 par arbitrage ; à placer quand l'usage les demande |
+| US-33 (compilateur C-TDD) | — | — | hors plan (pas encore de dépôt, QD-5) |
+
+## Voies
+
+| Voie | Contenu V1, dans l'ordre | Propriétaire exclusif de |
 |---|---|---|
-| **Socle** (soirées 1–4) | ST-01 → ST-02 → ST-03 → ST-04 | tout, puis plus rien après ST-04, sauf amendement du socle (ci-dessous) |
-| **P — planning** | ST-05 → ST-06 → ST-07 (MCP) → ST-08 → ST-09 → S6 → ST-11 → ST-12 → ST-13 → ST-14 → ST-15a → ST-16 → S3-V → ST-10 → ST-15b (ST-17 à la place de S3-V, ST-10 et ST-15b si S3 est refusé ou sans verdict, F-30) | `arbitre-plan`, `arbitre-calendar`, `arbitre/{wiring/plan.rs, mcp/, scheduler/, taches.rs}`, `tests/support/surfaces/mcp.rs` |
-| **D — decision diff** | ST-22 → ST-23 → ST-24 → ST-25 → G-3 → ST-26 → ST-27 → ST-28 → ST-29 → ST-30 → ST-31 → ST-32 | `arbitre-diff`, **`arbitre-ai`**, `arbitre/{wiring/diff.rs, wiring/ai.rs}`, `action.yml`, workflow d'autotest |
-| **M — mobile et socle étendu** | ST-04b → ST-18 → ST-19 → S1-B + S2 → ST-20 → ST-21 | **`arbitre-core` après ST-04**, `arbitre-web`, `arbitre/{relay/, sync}`, `tests/support/surfaces/gui.rs`, workflow `web` |
+| **F — socle étendu** | ST-A1 → ST-07 → ST-41 → ST-42 | `arbitre-core` (contrat), `arbitre-memory`, `arbitre-sqlite`, `arbitre/{mcp/, wiring/arbitre.rs}`, `tests/support/{conformance.rs, surfaces/mcp.rs}`, `docs/decisions/ST-01-dependencies.md`, `Cargo.toml` racine, `core/text_index.rs` |
+| **P — planning** | ST-05 → ST-06 (puis ST-08 si le budget le permet ; après la V1 : ST-09 → S8 → ST-11 … ST-15b) | `arbitre-plan`, `arbitre-calendar`, `arbitre/{wiring/plan.rs, scheduler/}` |
+| **A — agents** | S7 → ST-33 → ST-44 → ST-37 → ST-38a → ST-39 → ST-38b (puis ST-43) | `arbitre-agents` (toute la V1), `arbitre/wiring/agents.rs` ; `arbitre-sources` sauf pendant ST-34 ; `serve/refresh.rs` pendant ST-38a |
+| **U — interface du pilote et sources** | S6 → ST-35 → ST-34 → ST-36 | `arbitre/serve/` jusqu'à la fin de ST-36, `arbitre-web` (jusqu'à ST-20), `tests/support/surfaces/gui.rs`, `core/presence.rs`, `core/source.rs`, `arbitre-sources` pendant ST-34, scripts de CI-35 |
+| **D — decision diff** | ST-22 (phase 4) → ST-23 → … → ST-32 (v3) | `arbitre-diff`, `arbitre-ai`, `arbitre/{wiring/diff.rs, wiring/ai.rs}`, `action.yml`, `.cargo/mutants.toml` |
+| M — téléphone (après la V1) | ST-04b → ST-18 → ST-19 → S1-B + S2 → ST-20 → ST-21 | `arbitre/relay/`, `sync`, mode réplique d'`arbitre-web`, `serve/` après la V1 |
 
-Arêtes entre voies, **toutes déclarées dans les stories** (F-33) : l'ordre ne repose que sur elles, jamais sur un ordonnancement.
-- ST-07 (P) → ST-27, ST-32 (D) ;
-- ST-11 (P) → ST-19 (M) ;
-- ST-08, ST-16 (P) → ST-20 (M) ; ST-06, ST-08, ST-13 (P) → ST-21 (M).
+**Arêtes entre voies** (toutes déclarées dans les fiches) :
+- PR 1 de ST-A1 (F) → ST-05 (P), ST-33 (A) ; PR 2 de ST-A1 (F) → ST-35, ST-34 (U), ST-44 (A) ; S6 (U) → PR 2 de ST-A1 (F) ;
+- ST-33 (A) → ST-34 (U) ; ST-06 (P) → ST-36 (U) ; ST-34 (U) → ST-37, ST-39 (A) ; ST-36 (U) → ST-38a, ST-39 (A), ST-42 (F) ;
+- ST-07 (F) → ST-38a (A), ST-27, ST-32 (D) ; ST-33, ST-38a (A) → ST-42 (F) ;
+- après la V1 : arêtes v3 (ST-11 → ST-19 ; ST-08, ST-16 → ST-20 ; ST-06, ST-08, ST-13 → ST-21), S8 → ST-11, ST-19.
 
-### Plafond et règles d'ouverture (F-29)
+Graphe : `formal/plan-v4.puml` (section « Plan » de `formal/spec-formelle.md`).
 
-Le plafond vaut avant le recalibrage (valeurs par défaut) et après (valeurs recalculées). L'orchestrateur n'ouvre un élément que si toutes les règles tiennent :
-1. **Un cycle** est tout élément d'arbitrage moyen ou fort — story, spike **ou geste** —, de sa première phase à sa fusion ou à son verdict. G-3, S3-V et S1-B + S2 sont des cycles comme les autres. Un élément faible n'est pas un cycle, mais compte dans les points.
-2. **Au plus N cycles en même temps.** N = 2 par défaut ; recalculé au recalibrage.
-3. **Au plus un cycle fort en cours**, tous types confondus.
-4. **Points de la soirée ≤ budget** : 8 par défaut ; recalculé au recalibrage.
-5. **Une attente purement externe n'occupe aucune place** : seul S3 entre S3-L et la réponse de l'admin est dans ce cas. Rien d'autre n'est une attente.
-6. **Priorité quand une place se libère** : P, puis D, puis M (arbitrage F-10), avec une seule exception, ST-22 ouverte en premier après le recalibrage (PL-9). Une voie dont l'élément suivant attend une arête d'une autre voie cède sa place à la suivante dans l'ordre de priorité.
-7. Une voie qui attend un arbitrage n'en prend pas un autre en parallèle : elle attend.
+## Amendements du socle : placement
 
-Conséquence pour N = 2 : P et D tournent ensemble après le recalibrage ; M s'ouvre quand l'une des deux se termine. Pour N = 1 : ST-22, puis toute la voie P, puis le reste de D, puis M. Pour N = 3 : les trois voies ensemble, toujours sous les règles 3 et 4.
+Tous dans **`ST-A1`**, voie F, propriétaire unique. Ordre de fusion : **PR 1 (A-3, A-4, `Repo`, A-5)** → **PR 2 (A-1, A-2, `Forge`, réglages, A-7)** → **CI-1 (A-8)**.
 
-### Amendement du socle (F-27)
+| # | Amendement | PR de ST-A1 | Première story qui s'en sert |
+|---|---|---|---|
+| A-3 | Élément, arêtes, `ModuleStore` étendu, une transaction | **1** | ST-05, ST-33 |
+| A-4 | `Context.caller` depuis `ARBITRE_SESSION` | 1 | ST-33 (identité du déposant) |
+| A-5 | Dispositions partagées `item`, `edge` (PR 1), `settings` (PR 2) ; mots réservés. **Retirés de `ST-A1`** : `source` (ST-34), `authenticator` (ST-36), `attestation`, `tbox-entry`, `tbox-version`, `compatible`, `project` (ST-41) | 1, 2 | ST-05, ST-33 ; `settings` : ST-36, ST-37, ST-38a, ST-39 |
+| A-6 | Ports `Repo` (PR 1), `Forge` (PR 2) + simulateurs. **`TextIndex` retiré** : ST-41 | 1, 2 | ST-33, ST-38a, ST-42 (`Repo`) ; ST-34, ST-36 (`Forge`) |
+| A-1 | `pilot_only` au catalogue, refus en CLI ; actions du socle « déclarer fait », « choisir une option », `settings set` | 2 | ST-44, ST-36 ; ST-07 (non dérivé en MCP) |
+| A-2 | Check 7 `GUI \ pilot_only ⊆ CLI ⊆ MCP` ; `gui.rs` ajouté plus tard au registre, sans amendement | 2 | ST-35 (`gui.rs`) |
+| A-7 | Dépendances déclarées une fois (liste ci-dessous), après le verdict de S6 (5) | 2 | ST-07, ST-35, ST-36, ST-41 |
+| A-8 | CI de frontières étendue, en `ci-change` | CI-1 | toutes |
 
-Tout changement d'un contrat gelé (types de contrat d'`arbitre-core`, table des codes, test de conformité générique hors registre des surfaces, `Cargo.toml` racine) est un **amendement du socle** :
-- c'est un mini-cycle `ST-Ax`, mené par la voie qui en a besoin, dans son propre worktree, avec un arbitrage **fort** ;
-- dès qu'il est demandé, plus aucun nouvel élément ne s'ouvre dans aucune voie. Les cycles en cours finissent, puis l'amendement s'ouvre (règle 3 : il attend le cycle fort en cours) ;
-- une fois fusionné, chaque voie se rebase au début de sa story suivante.
+**A-7, liste complète (F-5)**. Ordre suivi : bibliothèque standard, puis ce qui est déjà dans l'arbre, puis une crate.
 
-### Points de collision et règles
-
-| Point de collision | Voies qui y touchent | Règle |
+| Besoin | Choix | Pourquoi pas plus |
 |---|---|---|
-| `arbitre-core` | M seule après ST-04 (ST-04b `export`, ST-18 `envelope`, ST-19 `Transport`) | Ajouts dans de nouveaux fichiers. Dans `lib.rs`, une ligne `mod` ajoutée en fin. Les types de contrat (`DescripteurAction`, `Sortie`, catégories d'erreur, `Module`, `Contexte`, port `Ia`, port `Store`) sont **gelés**. Les changer est un amendement du socle |
-| Crate `arbitre` (cli) | P, D, M | Un fichier par voie (`wiring/<module>.rs`, `wiring/ai.rs`, `mcp/`, `scheduler/`, `relay/`). Fichiers chauds, ajouts en fin de liste uniquement : `modules.rs` (une ligne en ST-05 et en ST-22), `main.rs` (une ligne par sous-commande hors catalogue : `mcp`, `schedule`, `tache-de-fond`, `relay serve`, `sync`, `ia consentir`), **`taches.rs`** (créé par P en ST-11 ; M y ajoute une ligne en ST-19) |
-| Catalogue d'actions | P, D | Les noms sont préfixés par le module (`plan.*`, `diff.*`). Les tests de parité sont **génériques** : ajouter une action ne les modifie pas. GUI ⊆ CLI : une action CLI nouvelle ne casse pas la GUI |
-| Table des codes de retour | aucune après ST-03 | Gelée (F-6) ; un changement est un amendement du socle |
-| `Cargo.toml` racine | aucune en principe | Toutes les dépendances partagées sont déclarées en ST-01 (PL-6). Une nouvelle dépendance partagée est un amendement du socle. Chaque crate ajoute ses dépendances dans son propre `Cargo.toml` |
-| `Cargo.lock` | toutes | Jamais fusionné à la main : sur conflit, prendre celui de `main` puis lancer `cargo check --workspace`, qui le régénère. Une seule story fusionnée à la fois |
-| Configuration CI | M (workflow `web`), D (autotest de l'Action) | Les règles wasm32 et d'arêtes, écrites en ST-01, couvrent toutes les crates prévues. Les ajouts se font dans de **nouveaux** fichiers de workflow |
-| Outillage de test partagé | toutes | Observateur réseau, mode coupé, module factice et test de conformité sont posés au socle (ST-04), dans `arbitre/tests/support/`, et gelés. **Seul point d'extension : `tests/support/surfaces/`**, un fichier par surface (P : `mcp.rs` en ST-07 ; M : `gui.rs` en ST-21) et une ligne d'enregistrement ajoutée en fin (F-27). Le simulateur d'`Agenda` appartient à P |
-| `action.yml` | D seule (ST-24, ST-29) | Séquentiel dans la voie |
-| `.ctdd/` et `docs/decisions/` | toutes | Un répertoire par story (G-4) ; décisions nommées par story |
+| Serveur HTTP local | `tiny_http` (`serve`) | synchrone, sans exécuteur asynchrone |
+| Signatures WebAuthn | `p256` (feature `ecdsa`), `sha2` (no_std, aussi pour les empreintes du socle) | même famille RustCrypto, `p256` dépend déjà de `sha2` |
+| base64url (`clientDataJSON`, identifiants) | `base64ct` (RustCrypto, sans dépendance, temps constant) | même famille que `p256` |
+| JSON côté serveur (`clientDataJSON`, corps de l'API) | `serde_json`, **déjà en `[workspace.dependencies]`**, passe de dépendance de test à dépendance normale d'`arbitre` ; `serde_json::Value`, sans `serde` derive | rien de neuf |
+| Défis aléatoires | `getrandom`, déjà déclaré | rien de neuf |
+| Veille du fichier SQLite et du WAL | `libc`, **déjà dans `Cargo.lock`** (transitif) : kqueue `EVFILT_VNODE` sous macOS, inotify sous Linux (CI) | ni `notify` ni FSEvents (granularité dossier, latence regroupée) ; `ponytail:` deux implémentations d'une fonction, `notify` si un troisième système s'ajoute |
+| Verrouillage de l'écran (macOS) | aucune crate : `extern "C"` vers CoreGraphics `CGSessionCopyCurrentDictionary` et CoreFoundation, lu seulement fenêtre de présence ouverte (aucun réveil au repos) ; repli sous-processus `ioreg` selon S6 (3) | pas d'`objc2` pour un seul appel |
+| PWA | `leptos` (CSR), `trunk` (outil, `scripts/tools.env` via CI-1), et explicitement `web-sys` (features `Window`, `Navigator`, `CredentialsContainer`, `PublicKeyCredential`, `CredentialCreationOptions`, `CredentialRequestOptions`, `AuthenticatorAttestationResponse`, `AuthenticatorAssertionResponse`), `js-sys`, `wasm-bindgen-futures`, aux versions déjà tirées par `leptos` | même arbre que `leptos` |
+| MCP | `rmcp` + `tokio` (S5) | inchangé |
 
-**Protocole d'intégration** :
-- chaque story vit dans son worktree et sa branche ;
-- elle se rebase sur `main` juste avant de fusionner ;
-- une seule fusion à la fois ;
-- les autres voies se rebasent à leur prochain début de story, pas en cours de cycle.
+Après `ST-A1`, `arbitre-core` ne change plus que par **nouveaux fichiers déclarés** (`source.rs` en ST-34, `presence.rs` en ST-36, `text_index.rs` en ST-41) et une ligne `mod` en fin de `lib.rs`. Tout autre changement est un amendement non planifié (règle de gel de la v3).
+
+## Points de collision et règles
+
+Tableau v3 conservé ; lignes changées ou ajoutées. **Règle générale (F-7) : un seul propriétaire à la fois par répertoire partagé** ; quand la propriété passe d'une voie à l'autre, une arête déclarée garantit que les deux stories ne sont jamais ouvertes ensemble.
+
+| Point de collision | Voies | Règle |
+|---|---|---|
+| `arbitre-core` | F (`ST-A1`, `text_index.rs` ST-41) ; U (`source.rs` ST-34, `presence.rs` ST-36) | Contrat gelé après `ST-A1` ; ajouts en fichiers neufs, `mod` en fin de `lib.rs` |
+| `arbitre/serve/` | **U** (ST-35, ST-36) → **A** (ST-38a : une ligne dans `serve/refresh.rs`) → M après la V1 | Un propriétaire à la fois, garanti par l'arête ST-36 → ST-38a. Chaque boucle de relevé = une fonction du crate qui la possède + une ligne dans `serve/refresh.rs`. ST-37 n'y touche pas (l'interruption passe par le bail) |
+| `arbitre-agents` | **A seule** (ST-33, ST-44, ST-37, ST-38a, ST-39, ST-38b) | Séquentiel dans la voie. Point d'extension utilisé par ST-36 et ST-42 : le catalogue générique (`ActionDescriptor.pilot_only` + `execute` via `serve`) ; aucun fichier d'`arbitre-agents` écrit hors de A |
+| `arbitre-sources` | **A** (ST-33 : crate, `git.rs`) → **U** (ST-34 : `forge.rs`, `refresh`) → **A** (ST-38a : worktrees) | Propriété unique garantie par les arêtes ST-33 → ST-34 → ST-37 → ST-38a |
+| `tests/support/conformance.rs` | F seule (`ST-A1`, A-2) | Gelé ensuite ; seul point d'extension : `tests/support/surfaces/` (`mcp.rs` ST-07, `gui.rs` ST-35) |
+| `arbitre` : `modules.rs` | P (ST-05), A (ST-33), D (ST-22) | Une ligne chacune, ajout en fin |
+| `arbitre` : `main.rs` | F (`mcp`), U (`serve`), A (`agents exec`), P et M après la V1 | Une ligne par sous-commande hors catalogue, ajout en fin |
+| `crates/cli/Cargo.toml` (F-10) | P (ST-05), A (ST-33), U (ST-35, ST-36), F (ST-07, ST-41), D (ST-22) | Une ligne par crate, dans l'ordre alphabétique ; la seconde fusionnée se rebase |
+| `Cargo.lock` | toutes | Règle de `CONTRIBUTING.md` : jamais fusionné à la main, prendre celui de `main` puis `cargo check --workspace` |
+| `arbitre/wiring/arbitre.rs` (actions du socle) | F seule (`ST-A1` éléments et réglages ; ST-41, ST-42 mémoire) | Séquentiel dans la voie |
+| `arbitre-web` | U (ST-35, ST-36), puis M (ST-20, ST-21) | Séquentiel ; M commence après la V1 |
+| `scripts/lib/graph.py` | F (CI-1 : arêtes de crates) ; D (ST-22 : règles de source migrées vers le fichier d'invariants) | La seconde fusionnée se rebase ; `30-st01-graph.sh` n'est jamais modifié |
+| `scripts/`, `.github/`, `.cargo/mutants.toml` | F (CI-1), U (CI-35), D (PR 0 de ST-22) | **Fichiers neufs seulement** (`NN ≥ 60`, préfixe de la story) ; aucun `*-st01-*` ni `ci.sh` modifié ; chaque PR est dédiée, étiquetée `ci-change` par Quentin, sans chemin sous `crates/` |
+| Installation launchd | U (ST-35, `serve`) ; P (ST-11, après la V1) | ST-35 crée l'aide d'installation, ST-11 la réutilise |
+| `Cargo.toml` racine | F seule (`ST-A1`, A-7) | Plus aucune dépendance partagée ajoutée en V1 hors amendement |
+
+**Protocole d'intégration** (v3, précisé) : un worktree et une branche par story ; rebase sur `main` juste avant de fusionner ; **une fusion à la fois**, dans l'ordre du chemin de J1 quand deux PR sont prêtes ; **commits de fusion seulement** (merge commits only : ni squash, ni rebase à la fusion) ; les autres voies se rebasent au début de leur story suivante ; avant toute fusion qui touche `serve/`, la mesure locale de `serve-footprint.sh` est jointe à la PR.
 
 ## Calendrier
 
-Unité : la **durée** d'un élément = taille + arbitrage, en minutes (§ Légende). Une soirée = 150 min. La soirée 1 est la **première soirée après le verdict VALIDÉ** de ce plan (F-39) ; aucune date absolue n'est posée.
+Déroulé des règles d'ouverture v4.1 élément par élément (script gardé hors du dépôt, mêmes conventions que le recalibrage du 2026-11-06, sauf la charge répartie sur la durée) : `k_m` effectif 2,46 (H-1), budget 6,0 points par soirée, cinq voies, plusieurs cycles forts. La PR 1 de `ST-A1` est comptée à 45 % de sa durée, la PR 2 à 70 %. La soirée 1 est la première soirée après le verdict VALIDÉ de cette v4.1 ; les dates supposent une soirée par jour et une soirée 1 au **07/12**, et glissent d'autant si le verdict arrive plus tard.
 
-### Socle (seule partie ordonnancée soirée par soirée)
-
-Lecture : `élément (points)`. Les spikes et gestes comptent dans le plafond (N = 2, une seule forte, 8 points).
-
-| Soirée | Voie Socle | Hors voie | Points | Cycles en cours |
+| Élément | Voie | Durée | Début (min) | Fin (soirée) |
 |---|---|---|---|---|
-| 1 | G-0, G-1, G-4 (1) · ST-01 (4), 150 de ses 160 min | S1-A (2) · S3-L (1) | 8 | ST-01 (forte), S1-A |
-| 2 | ST-01 fin (10 min) · ST-02 (2) · ST-03 démarre à 140 min | S4 (2) · S5 (1) | 5 | ST-02, S4, puis ST-03 |
-| 3 | ST-03 (4), fin à 150 min | — | 4 | ST-03 (forte) |
-| 4 | ST-04 (2), fin à 130 min · **recalibrage** (2), 30 min | — | 4 | ST-04 |
+| S7 | A | 148 | 0 | 1 |
+| S6 | U | 173 | 0 | 2 |
+| ST-A1, PR 1 | F | — | 0 | 2 |
+| ST-22 (reprise) | D | 374 | 0 | 3 |
+| ST-A1, PR 2 | F | — | — | 3 |
+| ST-A1 (CI-1) | F | 469 | 0 | 4 |
+| ST-05 | P | 296 | 211 | 4 |
+| ST-33 | A | 419 | 211 | 5 |
+| ST-35 | U | 296 | 328 | 5 |
+| ST-07 | F | 296 | 469 | 6 |
+| ST-06 | P | 419 | 507 | 7 |
+| ST-44 | A | 296 | 630 | 7 |
+| ST-34 | U | 419 | 630 | 7 |
+| ST-41 | F | 419 | 765 | 8 |
+| **ST-36** | U | 346 | 1 049 | **10** |
+| **ST-37** | A | 346 | 1 049 | **10** |
+| ST-38a | A | 346 | 1 395 | 12 |
+| ST-39 | A | 419 | 1 741 | 15 |
+| ST-42 | F | 419 | 1 741 | 15 |
+| **ST-38b** | A | 296 | 2 160 | **17** |
+| ST-43 (US-31) | A | 296 | 2 456 | 19 |
+| ST-24 / ST-32 | D | — | — | 7 / 25 |
 
-Voie Socle : 160 + 130 + 160 + 130 = 580 min, soit 3,9 soirées. Les points de ST-03 sont comptés en soirée 3, où se tiennent ses portes. Si S3-V devient possible pendant le socle, il attend la fin du socle (règle 3 aux soirées 1 et 3, ouverture des voies ensuite).
+Charge d'arbitrage par soirée, en points : 4,8 · 3,4 · 4,7 · 4,6 · 4,4 · 4,2 · 3,2 · 5,8 · 5,5 · 5,3 · 4,2, puis ≤ 2,3. L'ancien budget de 4,8 serait dépassé aux soirées 8 à 10 (ST-36 et ST-37 fortes en même temps, plus G-3) : c'est ce que le budget relevé achète. La voie A (sept éléments en série sur `arbitre-agents`) porte le chemin critique de la V1.
 
-### Après le socle : ordre et durées estimées, sans date
+### Jalons
 
-Durées estimées (minutes) et cumul dans la voie, **avant** recalibrage. Ce ne sont pas des dates : une voie n'avance que pendant qu'elle a une place de cycle, et la règle 3 peut la faire attendre.
-
-| Voie P | T | A | Durée | Cumul | Voie D | T | A | Durée | Cumul | Voie M | T | A | Durée | Cumul |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ST-05 | M | moy. | 130 | 130 | ST-22 | L | forte | 210 | 210 | ST-04b | M | moy. | 130 | 130 |
-| ST-06 | S | faible | 65 | 195 | ST-23 | M | moy. | 130 | 340 | ST-18 | S | moy. | 80 | 210 |
-| ST-07 | M | moy. | 130 | 325 | ST-24 | M | moy. | 130 | 470 | ST-19 | L | forte | 210 | 420 |
-| ST-08 | S | faible | 65 | 390 | ST-25 | M | forte | 160 | 630 | S1-B + S2 | M | forte | 160 | 580 |
-| ST-09 | M | moy. | 130 | 520 | G-3 | — | forte + (6) | 90 | 720 | ST-20 | L | forte | 210 | 790 |
-| S6 | S | faible | 65 | 585 | ST-26 | L | moy. | 180 | 900 | ST-21 | M | moy. | 130 | 920 |
-| ST-11 | M | moy. | 130 | 715 | ST-27 | M | moy. | 130 | 1030 | | | | | |
-| ST-12 | M | faible | 115 | 830 | ST-28 | M | moy. | 130 | 1160 | | | | | |
-| ST-13 | M | moy. | 130 | 960 | ST-29 | S | faible | 65 | 1225 | | | | | |
-| ST-14 | M | forte | 160 | 1120 | ST-30 | M | moy. | 130 | 1355 | | | | | |
-| ST-15a | M | moy. | 130 | 1250 | ST-31 | S | faible | 65 | 1420 | | | | | |
-| ST-16 | M | moy. | 130 | 1380 | ST-32 | L | moy. | 180 | 1600 | | | | | |
-| S3-V | S | forte (3) | 95 | 1475 | | | | | | | | | | |
-| ST-10 | M | moy. | 130 | 1605 | | | | | | | | | | |
-| ST-15b | M | moy. | 130 | 1735 | | | | | | | | | | |
-| *repli : ST-17 au lieu de S3-V, ST-10, ST-15b* | L | forte | 210 | *1590* | | | | | | | | | | |
-
-### Jalons (datés au recalibrage du 2026-11-06)
-
-| Jalon | Fin de | Voie, cumul estimé | Soirée | Date |
-|---|---|---|---|---|
-| Socle posé, **recalibrage** | ST-04 | Socle, soirée 4 | — | 06/11 |
-| **Démo decision diff** (« 3 violations ») | ST-22 | D, 210 | 3 | 09/11 |
-| Decision diff en CI | ST-24 | D, 470 | 7 | 13/11 |
-| Planning sur CLI et assistant, **sur agenda simulé** (F-35) | ST-09 (avec ST-07) | P, 520 | 9 | 15/11 |
-| Recalcul du matin outil fermé, **sur agenda simulé ; ne place encore rien** (F-35) | ST-11 | P, 715 | 12 | 18/11 |
-| Planning complet sur simulateur (semaine, questions, blocs, déplacements) | ST-16 | P, 1380 | 23 | 29/11 |
-| **Planning sur agenda réel** — la valeur quotidienne annoncée (F-35) | ST-15b (Google) ou ST-17 (CalDAV) | P, 1735 ou 1590 | 27 | 03/12 |
-| **Decision diff complet** | ST-32 | D, 1600 | 22 | 28/11 |
-| Synchro entre deux ordinateurs | ST-19 | M, 420 après l'ouverture de M | 15 | 21/11 |
-| **Téléphone** (consultation puis action) | ST-20, ST-21 | M, 790 et 920 après l'ouverture de M | 27 et 29 | 03/12 et 05/12 |
-
-Valeurs retenues (arbitrage de Quentin, 2026-11-06) : seuil de pause 30 min, `k_m` = 1,89, `k_a` = 1,67, `f` = 0,28, **N = 2**, **budget 4,8 points par soirée**, rythme d'une soirée par jour (week-end compris), soirée 1 = 07/11. Mesures **reconstruites** depuis les transcripts, faute d'horodatages G-4 (F-40 non tenue) : détail, sensibilité et fiabilité dans `recalibration_measures.md`. La ligne agenda réel suit la voie Google (S3 : Quentin est admin du Workspace, pas de délai d'admin) ; ST-17 en repli finirait soirée 25.
-
-### Recalibrage après ST-04 (F-24, F-25)
-
-En fin de soirée 4, avant d'ouvrir les voies, environ 30 min. Il ne mesure **que** ST-01 à ST-04, avec les horodatages de G-4.
-
-**1. Mesurer**, pour chaque story i de ST-01 à ST-04 :
-- `m_i` = minutes machine ; `a_i` = minutes d'arbitrage (somme des portes), par phase et au total.
-
-**2. Calculer trois nombres**, sur les sommes des quatre stories (pas de médiane : quatre valeurs, toutes M) :
-- facteur machine `k_m = Σ m_i / Σ taille_i` (estimé : Σ taille = 400 min) ;
-- facteur arbitrage `k_a = Σ a_i / Σ arbitrage_i` (estimé : Σ arbitrage = 180 min) ;
-- part d'arbitrage `f = Σ a_i / Σ (m_i + a_i)` (estimé : 180 / 580 = 0,31).
-
-L'échantillon ne contient ni S, ni L, ni « faible ». Le recalibrage ne leur invente donc pas de valeur propre : il applique **le même facteur** à toutes les tailles et à toutes les charges. C'est une hypothèse, écrite comme telle. Le biais des premiers cycles (plus lents) gonfle `k_m` et `k_a` : il va dans le sens prudent, et il est accepté.
-
-**3. Déduire le plafond.**
-- `B` = minutes d'arbitrage disponibles par soirée. Ce n'est pas une mesure : c'est une donnée déclarée par Quentin, 120 par défaut.
-- Une voie en cycle demande en moyenne `150 × f` minutes de Quentin par soirée.
-- **N = min(3, max(1, ⌊B / (150 × f)⌋))**. Avec les estimations : ⌊120 / 46,5⌋ = 2, le plafond de la v2.
-- **Budget de points par soirée = B / (15 × k_a)**, en points estimés. Avec les estimations : 8.
-- La règle 3 (une seule forte) ne change pas.
-
-**4. Recalculer les durées** : durée recalibrée = `k_m × taille + k_a × arbitrage`. Les éléments sans équivalent mesuré suivent la même formule : G-3 et S1-B + S2 par `k_a` sur leur part humaine. Le délai de l'admin pour S3 n'est pas estimé : il est borné par la règle de la borne de S3.
-
-**5. Dater les jalons.** On déroule les règles d'ouverture 1 à 7 sur les tableaux ci-dessus, avec N, le budget et les durées recalibrées. À chaque fin d'élément, on ouvre l'élément suivant autorisé ; un élément fort qui attend démarre à la fin du fort en cours. Une quarantaine de lignes, à la main ou par un petit script. La soirée d'un jalon est la soirée où se termine sa story. On convertit en dates au rythme choisi (2 ou 3 soirées par semaine) et on écrit les dates dans ce fichier. **Le déroulé ne peut pas dépasser le plafond, puisqu'il applique les règles qui le définissent.**
-
-**6. S3** : si l'admin a refusé, ST-17 remplace S3-V, ST-10 et ST-15b dans la voie P dès maintenant. S'il n'a pas répondu, rien ne change : la borne joue à la fusion de ST-16.
-
-Les mêmes horodatages continuent d'être relevés à chaque story. Le même calcul peut être refait plus tard sans rien ajouter ; ce n'est pas prévu par le plan.
-
-## Points à trancher (niveau plan)
-
-| # | Question | Recommandation (retenue par défaut) |
+| Jalon | Fin de | Soirée (date) |
 |---|---|---|
-| PL-1 | Place de la voie mobile ? | **Troisième en priorité**, derrière P et D (arbitrage F-10 pour D). Avec N = 2, elle s'ouvre quand P ou D se termine ; avec N = 3, dès le recalibrage. Aucune date avant le recalibrage. |
-| PL-2 | S3 lancé tôt ? | **Oui : S3-L à la 1re soirée**, en charge faible. C'est le seul délai externe du plan. Il ne bloque que ST-10 et ST-15b, deux feuilles du graphe, et il est borné par la fusion de ST-16 (F-30). |
-| PL-3 | Relais en crate dédiée ou en module de la CLI ? | **Module de la CLI.** La PWA est servie depuis un répertoire (`relay serve --pwa <dir>`) : pas de build wasm dans le binaire, pas de couplage entre voies. Le serveur du relais reçoit tout le binaire `arbitre`, ce qui est accepté en v1. On extraira `arbitre-relay` si le poids ou la surface exposée deviennent un problème. |
-| PL-4 | CalDAV (ST-17) : engagé d'office ou à la demande ? | **À la demande, ou en repli** (S3 refusé, ou sans verdict à la fusion de ST-16). Exécutable, puisque ST-17 ne dépend que de ST-09 et de ST-15a. |
-| PL-6 | Dépendances partagées (F-17) | Retenu par défaut et consigné en ST-01 : **tokio** (exigé par rmcp, réutilisé partout), **reqwest + rustls** (Google, relais, IA ; pas d'OpenSSL), **keyring** (trousseau, avec repli fichier `0600`), **serde / serde_json**, **proptest** (propriétés), **cargo-mutants** (outil, hors `Cargo.toml`). Côté wasm : `fetch` du navigateur derrière le port `Transport`, sans reqwest. |
-| PL-7 | Plafond : 2 cycles, 8 points par soirée, un seul cycle fort à la fois ; spikes et gestes compris | Retenu par défaut ; N et le budget sont recalculés après ST-04 par la formule du § Recalibrage. |
-| PL-8 | Forme du port `Store` (F-26) | **Asynchrone d'office.** Seule forme qui couvre OPFS par worker, IndexedDB et le cœur dans un worker. Coût : `async` dans le trait et dans `Module::executer`, futures immédiates côté SQLite. S1-A vérifie le branchement sur un worker avant ST-02 ; S1-B ne choisit plus qu'un adaptateur. |
-| PL-9 | Place de la démo ST-22 si le plafond tombe à 1 | **ST-22 est ouverte en premier après le recalibrage, quel que soit N.** Seule exception à P > D > M, pour tenir la conséquence de l'arbitrage F-10 sur F-9 (démo tôt pour les entretiens). |
+| Démo decision diff (« 3 violations », dépôts Rust) | ST-22 | 3 (09/12) |
+| Decision diff en CI | ST-24 | 7 (13/12) |
+| **J0 — piloter sa journée** (pile triée et scorée, geste courant, en CLI ; gestes des agents visibles, sans action du pilote) | ST-A1, ST-05, ST-06, ST-33 | **7 (13/12)** |
+| **J1 — premier jalon utilisable : sa journée et les gestes de ses agents** (bande refaite : dépôt, pile juste à l'écran, fenêtre Touch ID, go, exécuteur, **réponse et issue lues par la session**) | **ST-A1, ST-05, ST-06, ST-33, ST-44, S6, ST-35, ST-34, ST-36, ST-37** | **10 (16/12)** |
+| Bascule de la bande (G-6), critère tenu | G-6 | 17 au plus tôt (23/12) |
+| État réel des sessions, lancement | ST-38a | 12 (18/12) |
+| Ménage et cycle imposé | ST-39 | 15 (21/12) |
+| **V1** (mémoire complète, sessions reprises, modèle par rôle) | ST-42, ST-39, ST-38b | **17 (23/12)** |
+| Voir venir les limites | ST-43 | 19 (25/12) |
+| Decision diff complet | ST-32 | 25 (31/12) |
 
-PL-5 est retiré : la résolution par défaut de CONFLIT-17 s'applique, et elle est reconfirmée au cycle de ST-22. Ses effets sont notés dans ST-24 et ST-32.
+**Sensibilité à `c`** (même déroulé) : `c` = 1,0 (pas de contention) ⇒ J0 soirée 5, J1 soirée 8, V1 soirée 14 ; `c` = 1,6 ⇒ J0 soirée 8, J1 soirée 12, V1 soirée 20. G-4b tranche dès la soirée 3.
+
+Charge de J1 : 3 479 min, 26 points d'arbitrage. Charge de la V1 : 5 822 min, 41 points. Les mesures étant reconstruites (fiabilité : `recalibration_measures.md`) et `c` supposé, ces soirées sont un ordre de grandeur jusqu'à G-4b.
 
 ## Invariants C-TDD à vérifier post-implémentation
 
+Table v3 inchangée pour les stories v3. Ajouts :
+
 | Invariant / Property | Story | Vérification |
 |---|---|---|
-| INV-4, 5, 6, 7 | ST-01 | Propriétés sur la fusion |
-| INV-1, 2, 3, 24 | ST-04b | Aller-retour export/import, fichiers abîmés générés, module factice désactivé |
-| INV-12, 13, 14 | ST-03 | CLI dérivée ; équivalence humain/JSON ; table des codes |
-| INV-11 | ST-04 (forme), ST-05 (`plan`), ST-22 (`diff`) | Routage des points d'entrée |
-| INV-15, 20, 21, 22, 23 | ST-04, rejoués par la conformance en ST-05 et ST-22 | Test de conformité générique |
-| INV-10 | ST-07 (CLI ⊆ MCP, générique), ST-21 (GUI ⊆ CLI) | Parité dérivée du catalogue |
-| INV-18, 19, 28 | ST-07 (module factice), ST-05 (classes déclarées), ST-21 | Journal de l'assistant dans la même transaction ; même entrée ⇒ même résultat |
-| INV-25, 26, 27, 29, 30, 32 | ST-05 | Validité et cycle de vie |
-| INV-31, 33 · PROP-11 | ST-08 | Générateur d'historiques de corrections |
-| INV-34 à 37 | ST-09 | Simulateur `Agenda` |
-| INV-38 à 41 | ST-06 | Rang fractionnaire, y compris après fusion |
-| INV-42 à 49 | ST-14 | Fonctions pures, contenu visible exhaustif |
-| INV-50, 51, 52 · PROP-13, 17, 18 | ST-16 | Simulateur avec déplacements manuels ; contrat Google en ST-10 |
-| INV-53, 54, 57 | ST-12 | « L'existant ne bouge pas » |
-| INV-55, 56 · PROP-20 | ST-13 (idempotence en ST-11) | Utilisateur simulé, horloge, deux appareils |
-| INV-8 · PROP-5, 6 | ST-19 | Deux appareils, relais, connectivité, horloge |
-| INV-9 | ST-18 | Vecteurs de test, altération, mauvais secret, même clé sur deux appareils |
-| INV-16, 17 · PROP-8, 9 | ST-30 | Bouchons de fournisseurs |
-| INV-58 à 69 | ST-22, ST-23, ST-24 | Permutation ; dépôts OSS |
-| INV-70, 71, 74, 75 | ST-26 | Harnais (ST-25 + G-3) |
-| INV-72 | ST-31 | Fournisseur simulé défaillant |
-| INV-73 | ST-27 | Aller-retour TOML |
-| INV-76 à 80 | ST-28 | Itérations générées, push forcé simulé |
-| INV-81 à 84 · PROP-23, 24 | ST-32 | Fournisseur simulé (valides, mal formés, hors famille, aucun) |
-| **PROP-1** (AC-1.1) | ST-04 (outillage + conformance), **rejoué automatiquement pour chaque action** de ST-05 à ST-16 et de ST-22 à ST-32 ; ST-20 (PWA) | Mode réseau coupé du test de conformité ; actions déclarées réseau : issue explicite exigée (F-37) |
-| **PROP-2** | ST-04 (observateur), rejoué en ST-10, 15b, 17, 19, 30, **31**, 32 | Observateur réseau : destination et déclencheur ; **appel MCP sans consentement ⇒ zéro sortie IA** (ST-30, ST-31, F-32) |
-| PROP-3, 4, 7 | ST-02 ; PROP-7 côté GUI en ST-21 (concurrence par la synchro) | Arrêt brutal, stockage plein, deux processus ; CLI contre PWA |
-| PROP-10, 14, 15, 16 | ST-15a (pure + simulateur) ; PROP-14 aussi en ST-15b ou, en repli, ST-17 (adaptateur, F-31) | Origines mêlées, panne/reprise, deux appareils ; **PROP-14 bloquant** |
-| PROP-12 | ST-10 ou, en repli, ST-17 | Agendas multiples avec changements et pannes |
-| PROP-19, 21 | ST-11, complétées en ST-13 et ST-16 | Horloge, cycles marche/arrêt, jeton inaccessible ; chaîne recalcul → synchro → téléphone en ST-19 et ST-20 (F-28) |
-| PROP-22 | ST-29 | Hébergeur simulé |
-| C-2.9 | ST-20 | Acceptation manuelle iOS et Android |
-| Seuils de mutation | ST-01 (outil), chaque review de story | `cargo mutants --in-diff`, seuil de la zone lue dans `zones.toml` de la story, Full par défaut (F-36) |
+| INV-85 à 90, 154 · PROP-48, 49 | ST-A1 | Propriétés sur le graphe (diamants, boucles, ordre d'arrivée), `inconnu` dérivé |
+| INV-10 (amendé), INV-159 | ST-A1 (check 7), ST-35 (`gui.rs`), ST-36 | Parité `GUI \ pilot_only ⊆ CLI ⊆ MCP` ; `pilot_only` invisible en CLI et MCP |
+| INV-38 à 41, 153 · PROP-47 · INV-149 à 152 · PROP-46 | ST-06 | Flux d'éléments simulé et horloge ; matrice US-34 |
+| INV-94 à 106, 111 à 115, 157, 158 · PROP-28, 29 · INV-117 (dépôt) | ST-33 | Formes, refus en signal, déposant non vérifié ; vrai dépôt git temporaire |
+| PROP-33 (voie lecture) | ST-44 | Sessions simulées multiples ; lecture par la seule session porteuse ; déposant non vérifié |
+| INV-91 à 93, 107 à 110, 156 · PROP-25 à 27, 30 à 32 | ST-34 | Source simulée ; observateur PROP-2 sur `gh` |
+| INV-166 | ST-35 | `Host`, `Origin`, `GET`, encadrement ; réveils au repos en CI, CPU et mémoire en local |
+| INV-116, 118, 120 · PROP-51, 52, 58 | ST-36 | Vecteurs WebAuthn, horloge simulée, verrouillage simulé |
+| INV-117 (prise), INV-122 · PROP-37, 50 | ST-37 | Vrais processus ; arrêt brutal de l'enveloppe ; redémarrage |
+| INV-124, 125, 133, 161, 162 · PROP-35, 36 | ST-38a | Lanceur simulé ; contrat local de l'adaptateur Claude Code selon S7 |
+| INV-126, 127, 136 à 139, 141, 165 · PROP-33 (`send_reply`) | ST-38b | Lanceur simulé avec et sans canal retour |
+| INV-128 à 132, 145 à 148, 163, 164 · PROP-38, 54, 57 | ST-39 | Inventaire simulé ; vrai dépôt (worktrees) ; projet Compose factice |
+| INV-167 à 173, 177 | ST-41 | Cas 1 de la matrice ; portées disjointes |
+| INV-174 à 176, 178 · PROP-59 à 62 | ST-42 | Permutation de l'ordre d'arrivée ; empreintes après squash |
+| PROP-1, PROP-2 | rejoués par la conformance pour chaque action nouvelle ; PROP-2 sur `gh` (ST-34) et le lanceur (ST-38a) | Mode réseau coupé ; observateur |
+| Seuils de mutation | chaque story, zone lue dans `zones.toml` (Full par défaut) | `cargo mutants --in-diff`, `--jobs 1` par agent sur le Mac |
 
-## Arbitrage de Quentin : Rust premier langage de decision diff (2026-11-03)
+## Points à trancher (niveau plan)
 
-- **Rust en premier, Python juste après.** Le premier extracteur de decision diff est tree-sitter-rust, appliqué au développement d'OpenArbitre lui-même (dogfooding dès la première story de la voie D). L'extracteur Python (S4 : parseur de Ruff ou tree-sitter-python) devient la story suivante.
-- **Conséquences, à découper au cycle de ST-22** : ST-22 = extracteur Rust + fichier d'invariants d'OpenArbitre (migration des règles de source de `graphe.py` ; les règles du graphe Cargo restent hors AST) vérifié par le juge avec le binaire de `main`, jamais celui de la PR. S4 passe juste avant l'extracteur Python. Essais OSS et démo glissent d'une story.
-- **Condition** : le port `Extracteur` est neutre en langage dès le premier ; à vérifier au cycle de ST-22.
-- Raison : decision diff est d'abord un besoin personnel ; l'outil qui juge ses propres PR est son meilleur test, au prix d'une story de retard sur la validation externe.
+PL-1 à PL-9 de la v3 restent pour leurs stories (PL-1 : la voie M passe après la V1 ; PL-3 : le relais reste un module de la CLI ; PL-9 : ST-22 reprend en premier). PL-10 à PL-12 (v4) sont tranchés par les arbitrages du plan v4. Ajouts, retenus par défaut :
+
+| # | Question | Recommandation (retenue par défaut) |
+|---|---|---|
+| PL-13 | PR 0 de ST-22 : modifier `50-st01-mutation.sh` (arbitrage Q1 de ST-22) ou passer par la configuration | `copy_vcs = true` dans `.cargo/mutants.toml`, même effet, aucun fichier gelé touché ; PR dédiée `ci-change` |
+| PL-14 | Lecture de la réponse par un déposant non vérifié (question laissée au Spécificateur par F-1) | Même identité déclarée et même copie de travail que le dépôt ; risque d'usurpation par le même compte accepté (modèle de menace) ; à porter dans RG-25.6 à la phase 2 de ST-44 |
+| PL-15 | ST-34 en voie U plutôt qu'en voie A | Oui : `arbitre-agents` reste à A seule, `arbitre-sources` change de main par arêtes ; J1 gagne deux soirées (ST-37 et ST-36 en parallèle) |
+
+## Questions pour Quentin
+
+Aucune question bloquante. Q1 à Q3 de la v4 sont closes par les « Arbitrages de Quentin sur le plan v4 » et ceux de `05c_da_plan_v4.md` ; PL-13 à PL-15 sont retenus par défaut et peuvent être renversés.
+
+## Arbitrages de Quentin sur le plan v4 (2026-12-05)
+
+- **Parallélisme : les 5 voies (F, P, A, U, D) actives en même temps.** Précisé par l'arbitrage Q-1 de `05c_da_plan_v4.md` (mode berserk) : budget relevé, plusieurs stories fortes à la fois ; reporté au § Capacité.
+- **Dépendances nouvelles (A-7) déclarées une seule fois dans ST-A1.** `sha2` (no_std, empreintes de contenu dans le socle, fraîcheur de la mémoire) et `p256` (vérification des signatures WebAuthn, natif seulement) sont de la même famille RustCrypto et `p256` dépend déjà de `sha2` : un seul arbre de dépendances.
+- **J1 attend la réconciliation avec la forge (ST-34)** : oui.
+- **Cryptographie post-quantique.** En V1, P-256 ne sert qu'à vérifier en temps réel une preuve de présence WebAuthn sur un défi à usage unique : rien à « récolter maintenant pour casser plus tard », et l'algorithme est imposé par l'authentificateur (Secure Enclave / passkeys : ES256). SHA-256 reste sûr face au quantique (marge 128 bits). **Le chiffrement de la synchronisation (enveloppe ST-18, relais ST-19, après V1) utilisera un échange de clés hybride post-quantique** (X25519 + ML-KEM-768) : c'est là que des données pourraient être interceptées puis déchiffrées plus tard. Crates à choisir au cycle de ST-18.
+
+## Arbitrages de Quentin sur la revue du plan v4 (2026-12-05, `05c_da_plan_v4.md`)
+
+- **Q-1 (b), mode berserk** : les 5 voies avancent pour de vrai ; budget du soir relevé (150 min, 6,0 points) ; règle « une seule story forte » levée.
+- **Q-2** : réveils au repos vérifiés en CI ; CPU et mémoire mesurés en local sur le Mac (script local, pas en CI).
+- **Q-3** : l'exécuteur ST-37 reste dans J1.

@@ -1,0 +1,71 @@
+@startuml archi-seq-geste
+title Séquence 1 — un agent dépose un geste → pile du pilote → fenêtre → go → bail → exécution dans la copie
+autonumber
+participant "Session\n(Claude Code)" as S
+participant "arbitre mcp\n(module agents)" as MCP
+participant "Repo\n(git CLI)" as G
+database "SQLite" as DB
+participant "Navigateur\n(PWA)" as UI
+participant "arbitre serve\n(module plan, surface GUI)" as SV
+participant "Authentificateur" as AU
+participant "Forge\n(gh)" as F
+participant "arbitre agents exec" as X
+actor Pilote
+
+== Dépôt [RG-21.10, RG-22.x, RG-24.x, RG-25.2] ==
+S -> MCP : agents.gesture.deposit(forme, commande, portée, cible, objets)\n(identité = ARBITRE_SESSION)
+MCP -> MCP : formes, catégorie, intitulé, L_max (pur, arbitre-agents)
+MCP -> G : head(copie), tracked_clean(copie)
+G --> MCP : tête T, propre
+MCP -> MCP : révision := T ; empreinte = H(commande, portée, cible,\ndépôt, copie, révision, répertoire, version vue)
+MCP -> DB : une transaction : élément arbitre/item (créateur agents,\ndestinataire pilote) + agents/gesture/<id> + arêtes bloque
+MCP --> S : accepté (ou refus + raison, signal au pilote)
+
+== Pile du pilote [RG-9.7, RG-34.1] ==
+UI -> SV : vue de traitement
+SV -> DB : plan absorbe les éléments jamais rangés,\nscore à cet instant, insertion après le geste courant
+SV --> UI : geste courant (inchangé sauf urgence annoncée), débloque
+
+== Fenêtre de présence [RG-25.11, RG-25.15] ==
+UI -> SV : défi (Host, Origin vérifiés)
+SV --> UI : défi aléatoire
+UI -> AU : navigator.credentials.get(défi)
+Pilote -> AU : Touch ID
+AU --> UI : assertion
+UI -> SV : ouvrir_fenêtre(assertion)
+SV -> SV : signature P-256 de la clé enrôlée, défi, origine, UV ;\nfenêtre en mémoire, t0 := horloge locale
+
+== Go [RG-25.3, RG-25.10, RG-25.12, RG-25.13] ==
+Pilote -> UI : go (écran dédié, commande complète, empreinte)
+opt cible critique
+  UI -> AU : assertion sur H(g, empreinte, nonce)
+  AU --> UI : assertion
+end
+UI -> SV : agents.gesture.authorize(g, empreinte, version vue) [action du pilote]
+SV -> SV : fenêtre ouverte ? (W, verrouillage)
+SV -> F : relire l'objet principal
+F --> SV : version courante
+SV -> G : head(copie), tracked_clean(copie)
+SV -> DB : jouable ? empreinte et version exactes ? production ⇒ ≥ 30 s ?\ndéjà autorisé ⇒ sans effet ; sinon Autorisé (auteur UiUser)
+SV --> UI : accepté ou refus + raison
+
+== Bail et exécution [RG-25.4, RG-29.1] ==
+S -> MCP : agents.gesture.run(g)
+MCP -> X : lance détaché (process_group(0), entrée fermée)
+X -> X : try_lock exclusif sur <données>/exec/<g>.log\n(future sortie de la commande) ; occupé → « déjà en cours »
+X -> DB : jouable ? copie conforme ? → En exécution (pgid, t)
+X --> MCP : pris
+MCP --> S : pris
+X -> G : head = révision ∧ fichiers suivis non modifiés ?\nsinon « révision dépassée »
+X -> X : exécute la commande, cwd = copie de la session,\nsortie = le fichier verrouillé : tout le groupe tient le verrou
+alt D_exec dépassée ou interrompre (pilote, via serve)
+  SV -> X : kill -TERM -pgid
+end
+X -> G : contrôle de la copie refait (marque l'issue si changée)
+X -> DB : issue : réussite → fait, autorisation consommée ;\néchec/inconnue → critique : consommée, Jouable ; sinon Autorisé ; signal
+X -> X : fin du groupe → verrou libéré
+note over SV, X
+  Au démarrage de serve : pour chaque En exécution, try_lock.
+  Verrou tenu → groupe vivant, bail repris ; verrou libre sans issue → inconnue.
+end note
+@enduml

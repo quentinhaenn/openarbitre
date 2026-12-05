@@ -307,6 +307,14 @@ The user's answers, one question at a time.
   clients so that no data passes from one to another, sync included.
   Wanted, but the management difficulty is uncertain: a V2 improvement, not
   a V1 prerequisite.
+- **B12 — Shared memory per project (added 2026-12-05).** A knowledge graph
+  per project and environment that every agent session reads and feeds
+  while it works, so that parallel sessions (e.g. 35 audits) cross their
+  findings continuously instead of only in a transverse review done by
+  hand. It holds both in-flight findings (a problem, a fact on the code, a
+  decision) and durable project knowledge (conventions, past decisions,
+  known pitfalls). Carried by US-35 (foundation) and AC-26.6 (agents
+  module) in `01_story.md`.
 
 ### Against OpenArbitre's existing plan (read on 2026-12-05 on `main`)
 

@@ -1,0 +1,39 @@
+@startuml session
+title Session d'agent — itération 3 : l'état est une fonction du rapport
+hide empty description
+
+state "Lancée" as Lancee
+state "État = f(dernier rapport)" as Etat {
+  state "Active" as Active
+  state "Attente de permission" as Perm
+  state "Inactive" as Inactive
+  state "Arrêtée (présente)" as Arretee
+  state "Introuvable" as Gone
+  state "Inconnu" as Inconnu
+}
+
+[*] --> Lancee : lancer(chantier, rôle, modèle, copie, bac à sable)\npar le lanceur ; ≤ N_sessions par chantier\n[RG-25.14, RG-26.5, RG-29.1, RG-30.2, RG-32.2]
+[*] --> Etat : session non lancée par l'outil\n(déposant non vérifié, accepté) [RG-21.10]
+Lancee --> Etat : premier rapport
+
+note right of Etat
+  Toute valeur rapportée est acceptée depuis
+  n'importe quelle autre : aucune transition imposée.
+  âge(rapport) > A_session ∨ pas d'état → Inconnu,
+  jamais Active [RG-26.1].
+  « Attend le pilote » : valeur dérivée des gestes,
+  affichée à côté de l'état.
+  Attente de permission → pilote averti < 60 s [RG-26.2].
+  (« Attente de limite » arrive avec US-31, hors V1.)
+end note
+
+Gone --> Reprise : lien du lanceur (reprendre)\nou rattachement par le pilote [RG-27.2]
+state "Reprise" as Reprise
+Reprise --> Etat : gestes et chantier rattachés,\nréponses non délivrées livrées
+Arretee --> [*] : rendue en fin de chantier\n[arrêtée ∧ conversation archivée] [RG-28.2]
+
+note bottom of Gone
+  Conservée tant qu'un geste ou une ressource
+  la référence [RG-21.8, RG-26.4].
+end note
+@enduml

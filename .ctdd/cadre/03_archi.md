@@ -1,9 +1,9 @@
-# Cadrage Architectural — OpenArbitre, cadre global (socle, planning, decision diff)
+# Cadrage Architectural — OpenArbitre, cadre global (socle, planning, decision diff, agents)
 
 ## Traçabilité
 - Sources : `.ctdd/cadre/02_specs.md` (sections « Arbitrages » incluses, elles font foi), `.ctdd/cadre/01_story.md` (arbitrages de fin), `CADRAGE.md`, `.ctdd/cadre/inputs/plan-decision-diff-2026-10-02.md` (partie C ; le cadrage l'emporte).
-- Date : 2026-11-02 · Statut : DRAFT · Cycle sans code.
-- Codebase relevée : workspace Cargo vide (voir « Périmètre codebase »).
+- Date : 2026-11-02, étendu le 2026-12-05 (élément du socle, mémoire partagée, module agents, gestes un par un : section « Extension du 2026-12-05 », en fin de document, qui l'emporte sur les parties antérieures là où elles divergent) · Statut : DRAFT · Cycle sans code.
+- Codebase relevée : workspace Cargo vide le 2026-11-02 ; relevée à nouveau le 2026-12-05 après ST-01 à ST-04 (voir « Extension du 2026-12-05 », « Codebase de départ »).
 
 ## Synthèse
 
@@ -39,7 +39,7 @@ Chaque crate naît avec la **première story qui en a besoin**, pas avant. La co
 |---|---|---|---|---|
 | `arbitre-core` (existe) | Socle sans E/S : HLC, écriture, fusion, journal (modèle), port `Store`, port `Clock`, mécanisme de modules, catalogue d'actions, modèle d'erreur et codes de retour, format d'export, enveloppe chiffrée | **wasm32 + natif** | serde, crypto AEAD en Rust pur | 1re story du socle |
 | `arbitre-sqlite` | Adaptateur `Store` sur rusqlite (WAL, transactions) | natif (wasm si S1 le permet) | core, rusqlite | 1re story de persistance |
-| `arbitre-plan` | Module planning : règles pures (capacité, charge, placement, urgence, questions, plan de blocs, réconciliation) et port `Agenda` | **wasm32 + natif** | core | 1re story planning |
+| `arbitre-plan` | Module planning : règles pures (capacité, charge, placement, urgence, questions, plan de blocs, réconciliation) et port `Agenda`. **Depuis le 2026-12-05, l'élément vit au socle (CONFLIT-18)** : le planning n'en porte que l'extension (rang, priorité, durée, jour, urgence, sujet public) | **wasm32 + natif** | core | 1re story planning |
 | `arbitre-calendar` | Adaptateurs du port `Agenda` : Google Calendar, puis CalDAV | natif | plan, client HTTP | 1re story agenda |
 | `arbitre-diff` | Module decision diff : faits de code, fichier d'invariants, vérification, extraction, fichier de décisions, écart entre itérations, candidats | natif | core, tree-sitter ou parseur Ruff (S4) | 1re story decision diff |
 | `arbitre-ai` | Adaptateur du port `Ia` : protocole Anthropic et protocole compatible OpenAI (GPT, Mistral, Ollama/local) | natif | core, client HTTP | story US-18 (ou 1re story qui sollicite l'IA) |
@@ -88,7 +88,7 @@ crates/
 │       ├── export.rs            ← format d'export (journal) et import = fusion
 │       └── envelope.rs          ← enveloppe AEAD versionnée
 ├── sqlite/                      ← arbitre-sqlite
-├── plan/                        ← arbitre-plan
+├── plan/                        ← arbitre-plan (élément : extension seulement, voir l'extension du 2026-12-05)
 │   └── src/ (item, capacity, placement, questions, blocks, reconcile, duration, agenda_port)
 ├── calendar/                    ← arbitre-calendar (google/, caldav/ plus tard)
 ├── diff/                        ← arbitre-diff
@@ -416,3 +416,300 @@ Ils tranchent D-1 à D-6 et font foi.
 - **D-4** : en v1, chaque utilisateur fournit son propre client OAuth Google (guide documenté) ; aucun secret dans le dépôt. Un client du projet viendra plus tard, avec la vérification Google. **Critère ajouté au spike S3** : le client OAuth personnel est accepté par un agenda Google Workspace (règles d'accès des applications tierces fixées par l'admin).
 - **D-5** : un fichier d'acceptations par branche, en TOML, sous `.arbitre/decisions/<branche>.toml`. Il s'ouvre sur un en-tête (titre de la PR, branche, date) et contient un bloc par décision aux champs explicites (quoi, où, origine, statut, par, le, note). Il doit rester lisible à la main par quelqu'un qui creuse l'historique. Le format exact des champs se fixe au cycle de US-16.
 - **D-6** : `arbitre relay serve` sert aussi les fichiers de la PWA, à la même adresse que la synchronisation (pas de CORS, une seule chose à héberger). HTTPS par un proxy devant le relais (Caddy ou Let's Encrypt).
+
+---
+
+# Extension du 2026-12-05 — élément du socle, mémoire partagée, module agents, gestes un par un
+
+## Traçabilité
+- Sources qui font foi : `02_specs.md` (SPEC-US-19, 20, 35, 21 à 30, 32, 34 ; modèle de menace et de contrôle ; sections « Arbitrages de Quentin… » en fin de document), `01_story.md` (arbitrages de fin), `05b_da_specs_v4.md` (toutes les sections « Arbitrages de Quentin… » et « Réponses de Quentin… », et les réserves pour l'architecture des revues itération 3 et « mémoire partagée »), `CADRAGE.md`, `CONTRIBUTING.md` (contrat gelé de ST-04), code de `crates/` au commit 59e5178.
+- Périmètre V1 : US-19, US-20, US-35 (hors RG-35.16), US-21 à US-28, RG-29.1, US-30, US-32, US-34, sur une seule machine, sans synchronisation. US-31 juste après la V1 ; US-33 hors V1. Les règles `[après synchro]` n'ont aucune structure dédiée ici : la machine exécutante est l'ordinateur local (RG-26.6).
+- Diagrammes : `formal/archi-composants.puml`, `formal/archi-deploiement.puml`, `formal/archi-seq-geste.puml`, `formal/archi-seq-memoire.puml` ; section « Architecture » de `formal/spec-formelle.md`.
+
+## Synthèse
+
+7. **L'élément et ses arêtes descendent au socle** (CONFLIT-18). `arbitre/item/<id>` porte la forme commune (RG-19.1), `arbitre/edge/<id>` la relation `bloque` et les arêtes typées de la mémoire, `parent` est un champ (RG-19.7). Jouable, débloque, boucles et `inconnu` sont des fonctions pures d'`arbitre-core`. Chaque module garde son extension dans son propre espace, sous le même identifiant (`plan/item/<id>`, `agents/gesture/<id>`) : RG-5.3 tient sans exception.
+8. **La mémoire partagée est du socle, pure, sans base de graphe.** Une crate `arbitre-memory` (no_std) porte TBox, contradictions, promotion et fraîcheur. Le stockage est celui du journal, et la recherche passe par un index FTS5 que l'adaptateur SQLite entretient dans la transaction de l'écriture. Tous les états de la mémoire (non typée, contredite, à revérifier, confirmée) sont calculés à la lecture.
+9. **Aucun démon d'exécution, aucun RPC entre processus.** Les processus d'arbitre (CLI, un `arbitre mcp` par session, `arbitre serve`, une enveloppe `arbitre agents exec` par exécution) ne se parlent que par le fichier SQLite (WAL). Le bail d'exécution est un **verrou `flock` sur le fichier de sortie de la commande**, que tout son groupe de processus hérite : il tient tant qu'un processus du groupe vit (RG-25.4), sans heuristique de PID, et il se relit au redémarrage par un simple `try_lock`.
+10. **`arbitre serve` est la machine exécutante pour les actions du pilote.** Ce serveur HTTP local, sur l'adresse de bouclage seulement, sert la PWA et la surface GUI du catalogue. Il garde la fenêtre de présence en mémoire, vérifie les assertions WebAuthn et fait tourner les lectures de sources et de sessions. Les actions du pilote portent un drapeau du catalogue, `pilot_only`, et ne sont dérivées ni en CLI ni en MCP (amendements A-1 et A-2).
+11. **Ports seulement là où un simulateur est exigé** : `Repo` (git), `Forge` (GitHub), `TextIndex` (plein texte) au socle, `Launcher` au module agents. Chacun a un adaptateur réel et un simulateur. Les processus, l'inventaire Docker Compose et l'horloge d'écran se testent sans trait : vrais processus `sh`, pointeurs de fonctions, valeurs passées aux fonctions pures.
+12. **La PWA locale est un client léger d'`arbitre serve` en V1** (conséquence d'ARB-DA 3 et de « pas de synchronisation en V1 » ; elle amende D-1, voir Q-A1). Le mode réplique arrive avec la synchronisation et le téléphone, avec les mêmes composants Leptos.
+
+## Codebase de départ (relevé du 2026-12-05)
+
+| Crate | Contenu utile ici | Constat |
+|---|---|---|
+| `arbitre-core` (no_std + alloc) | `hlc`, `write` (`RecordId`, `Change`, `Author`), `merge` (`Log`, `RecordState`), `store` (port `Store`, `LocalChange`), `catalog` (`ActionDescriptor`, `Catalog`, `Schema`), `module` (`Module`, `Context`, `ModuleStore` borné à un espace), `signal` (signaux datés par appareil), `ai` (port `Ai`, forme des ports : `LocalBoxFuture`), `value` (`Value`, JSON canonique), `sim_store`, `SimClock` (feature `sim`) | Sain. Les anti-patterns relevés le 2026-11-02 (dépôt imbriqué, rusqlite et chrono dans le cœur) sont corrigés. |
+| `arbitre-sqlite` | Tables `device`, `writes`, `seen`, `watermarks` ; chaque lecture recharge les écritures de la donnée ou de la catégorie et reconstruit la projection (`rebuild`) ; attente sur verrou de 5 s, puis `storage_busy` | Cohérent entre processus, puisque rien n'est mis en cache. **Plafond** : `records(module, category)` relit toute la catégorie à chaque appel (voir « Dette »). rusqlite `bundled` compile déjà FTS5 (`libsqlite3-sys`, `-DSQLITE_ENABLE_FTS5`). |
+| `arbitre` (cli) | CLI dérivée du catalogue (clap), `wiring/arbitre.rs` (actions du socle, accès entier au magasin), `modules.rs` (registre : une ligne par module), `signals.rs`, emplacement du magasin, `ARBITRE_TEST_NOW` | Le point d'ajout d'un module est à une ligne, comme prévu. MCP pas encore livré (ST-07 ; spike S5 : GO `rmcp` 3.8, feature `local`, `current_thread`). |
+| `crates/cli/tests/support/` | `Surface` (CLI), `conformance.rs` (checks 1 à 7), `Observer` (réseau) | Contrat gelé. Le check 7 (« mêmes actions sur toutes les surfaces ») contredit RG-25.12 : amendement A-2. |
+| Pas encore là | `arbitre-plan` (ST-05), `arbitre-diff` (ST-22, cycle en cours), `arbitre-web`, MCP | ST-05 change de périmètre : l'élément part au socle. |
+
+**Patterns existants à réutiliser, sans les remplacer** : espace de noms par module et vue `ModuleStore` ; catalogue comme source unique des surfaces et test de conformité générique ; signaux comme liste d'alertes du pilote (« retiré par l'agent », « fait hors exécuteur », « session introuvable », « levée par … », refus à l'entrée, RG-21.9) ; ports en `LocalBoxFuture` sans borne `Send` ; feature `sim` pour les simulateurs ; identifiants déterministes par condensé de contenu ; JSON canonique (`encode`) pour toute valeur structurée d'un champ.
+
+## Crates et modules
+
+| Crate | Zone | Rôle | Cible | Dépend de | Naît / change |
+|---|---|---|---|---|---|
+| `arbitre-core` | socle | + `item` (forme commune, statuts stockés, `Status::Unknown` dérivé, origine, destinataire, parent), `graph` (jouable, débloque, débloque direct, composantes fortement connexes, refus local d'une boucle), `source` (rapprochement pur d'une lecture de source : RG-20.1, 20.2, 20.6, 20.7, 19.9, 19.10), `presence` (fenêtre de présence : machine pure sur `(now, locked, preuve)`), ports `Repo`, `Forge`, `TextIndex` ; `ModuleStore` étendu aux éléments | wasm32 + natif | — | amendements A-3 à A-6 |
+| `arbitre-memory` | socle | TBox de départ (constante, gelée), entrées et versions, attestations, `non_typée`, `contradictions` (trois motifs), réconciliation des questions, candidats de promotion, `à_revérifier` par empreintes, `confirmée` | wasm32 + natif, no_std | core | **naît** avec la 1re story US-35 |
+| `arbitre-sqlite` | socle | + table FTS5 (tokeniseur `trigram remove_diacritics 1`) sur l'intitulé des données `arbitre/item`, tenue à jour dans la transaction d'`apply_local`/`apply` ; implémente `TextIndex` | natif | core | étendu |
+| `arbitre-sources` | socle | Adaptateurs natifs des ports du socle : `git` (`Repo` par la CLI git), `forge` (`Forge` GitHub par `gh`, qui hérite de l'authentification de l'utilisateur et respecte `HTTPS_PROXY`, donc l'`Observer`) | natif | core | **naît** avec la 1re story qui lit git ou la forge |
+| `arbitre-plan` | module | Extension planning de l'élément ; score (RG-9.6), insertion et application (RG-9.7), geste courant collant, question épinglée, annonce (RG-34.x) | wasm32 + natif | core | naît (ST-05, périmètre réduit) |
+| `arbitre-agents` | module | Gestes (formes, catégories, objets typés, empreinte, cycle Jouable/Autorisé/En exécution), réponses, chantiers et phases, sessions (état = fonction du rapport), rôles, ressources (sortes et règles), exécuteur (bail par verrou, groupe de processus), port `Launcher` et son adaptateur Claude Code, inventaire Docker Compose | natif | core | **naît** avec la 1re story agents |
+| `arbitre` (cli) | interfaces | + `mcp/` (ST-07), `serve/` (HTTP bouclage, surface GUI, WebAuthn, boucles), sous-commande cachée `agents exec`, `wiring/plan.rs`, `wiring/agents.rs`, actions mémoire dans le câblage du socle ; injecte `arbitre-sources` dans le socle et dans les modules | natif | toutes | étendu |
+| `arbitre-web` | interfaces | PWA Leptos (CSR) ; en V1, client léger de l'API d'`arbitre serve` (pile, geste courant, écrans du go, réglages, enrôlement WebAuthn) | wasm32 | core | **avancée** dans le plan (ARB-DA 3) |
+
+**Pourquoi `arbitre-memory` n'est pas dans `arbitre-core`** : aucun module n'en dépend, c'est le plus gros domaine pur nouveau, et le garder hors du crate gelé borne la mutation et les amendements. Son coût se réduit à un `Cargo.toml`.
+**Pourquoi un seul crate `arbitre-agents`** : tout y est natif (git, processus, Claude Code). La logique pure est rangée dans des fichiers sans E/S (`gesture`, `chantier`, `session`, `resource`) et les adaptateurs dans `adapters/`. `ponytail:` on scindera un `arbitre-agents-core` wasm le jour où le téléphone affichera les gestes en réplique.
+
+### Graphe
+
+```
+                          arbitre-core (no_std, wasm32 + natif)
+          ┌──────────┬───────────┬──────────┬──────────┬──────────┬───────────┐
+   arbitre-memory  arbitre-sqlite  arbitre-sources  arbitre-plan  arbitre-diff  arbitre-agents  arbitre-web
+   (no_std, wasm)  (natif, FTS5)   (natif: git, gh) (wasm+natif)  (natif)       (natif)         (wasm32)
+          └──────────┴───────────┴────────┬─────────┴──────────┴──────────┘
+                                   arbitre (cli : CLI, mcp/, serve/, agents exec)
+```
+
+Arêtes interdites, contrôlées sur `cargo metadata` en CI (contrôle existant, étendu) : tout module (`plan`, `diff`, `agents`) ↛ un autre module, ↛ `arbitre-sqlite`, ↛ `arbitre-sources`, ↛ `arbitre-memory` (un module reçoit ses adaptateurs par son constructeur, dans `modules.rs`, et ne voit que les ports de `core`). Contrôle wasm32 : `core`, `memory`, `plan`, `web`.
+
+## Modèle de données (dispositions de données)
+
+Toutes les valeurs structurées d'un champ sont en JSON canonique (`encode`). Les identifiants sont aléatoires (`getrandom`, comme l'appareil), sauf mention « déterministe ».
+
+| Donnée | Champs | Écrite par | Règles |
+|---|---|---|---|
+| `arbitre/item/<id>` | `title`, `type` (`gesture`, `pending_decision`, `dated_commitment`, `knowledge`), `status` (`active`, `done`, `deleted`), `creator` (id de module, `user`, `arbitre` pour le socle, ou `source:<id>`), `origin_object`, `recipient` (`pilot`, `agent`), `parent`, `due` ; pour `knowledge` : `classes`, `project`, `environment` | socle (opérations validées d'A-3) | RG-19.1, 19.2, 19.7, 20.1, 35.1, 35.2. Identifiant déterministe : `H(source, objet)` pour un élément de source, `H(chantier, point)` pour un point de compte rendu (RG-21.5), `H(sorte, clé)` pour une question (RG-13.7 ; clé = paire et motif, nom candidat, « déjà fait ? »), `H(projet, dépôt, chemin)` ou `H(projet, session)` pour un individu à clé (RG-35.5). |
+| `arbitre/edge/<H(name, from, to)>` | `name` (`blocks` en V1 au socle ; nom libre pour la mémoire, dont `a_classe`, `concerne`, `contredit`…), `from`, `to`, `retired`, `retired_by` | socle | Déterministe : deux sources qui affirment la même arête n'en font qu'une. RG-19.3 à 19.5, 19.9, 35.1, 35.15. `retired_by` distingue l'auteur non source (RG-19.9) sans toucher à `Author`. |
+| `arbitre/source/<id>` | `kind` (`third_party`, `agent_written`), `last_ok`, `last_attempt`, `max_age` (`A_source`), `removed` | socle (boucle de lecture) | RG-19.10, 20.4, 23.5, AMB-25. |
+| `arbitre/attestation/<id>` | `target` (élément ou arête), `author`, `verified`, `tool`, `revision`, `fingerprints` (chemin ↦ empreinte ou `absent`), `at` | socle (mémoire) | RG-35.3, 35.14. Jamais modifiée. |
+| `arbitre/tbox-entry/<name>` | `kind` (classe, relation), `domain`, `codomain`, `constraints`, `state` (`active`, `retired`, `refused`), `since_version` | socle, action du pilote | RG-35.8, 35.10. La TBox de départ est une **constante** d'`arbitre-memory` (version 1, gelée) : rien à migrer ni à semer. |
+| `arbitre/tbox-version/<n>` | `at`, `diff` | socle | RG-35.8 (`n` croît strictement). |
+| `arbitre/compatible/<H(paire, motif)>` | — | socle, action du pilote | « Les deux tiennent » (RG-35.12). |
+| `arbitre/project/<id>` | `name`, `environment` (`employer`, `personal`), `repos` | socle, action du pilote | RG-35.2, CONFLIT-30 ; « un dépôt dans au plus un projet » vérifié à l'écriture. |
+| `arbitre/authenticator/<id>`, `arbitre/settings` | clé publique SPKI, algorithme, libellé ; `W` | socle, action du pilote | RG-25.11, 25.12. |
+| `plan/item/<item id>` | `rank` (clé fractionnaire), `priority`, `duration`, `duration_origin`, `planned_day`, `urgent`, `public_subject` | planning | RG-9.x ; l'absence de `rank` signifie « jamais inséré ». |
+| `plan/settings`, `plan/view/<device hex>` | poids `w_i` ; dernier geste courant montré | planning | RG-9.6 ; RG-34.4 (détecter un changement à annoncer). |
+| `agents/gesture/<item id>` | `form`, `command`, `exec_scope`, `target`, `objects`, `steps`, `address`, `question`, `options`, `category`, `session`, `chantier`, `repo`, `copy`, `revision`, `rel_dir`, `fingerprint`, `authorized` (empreinte signée, à, preuve critique), `executing`, `last_outcome`, `pending_source_read` | agents | RG-21 à 25. `Jouable` est dérivé (core) ; `Autorisé` et `En exécution` sont stockés pour la trace, et le verrou fait foi pour l'exclusion. |
+| `agents/execution/<item id>-<n>` | `pgid`, `started`, `ended`, `outcome` (`success`, `failure`, `unknown`), `copy_changed`, `log` | enveloppe d'exécution | RG-25.4, 27.1. |
+| `agents/session/<id>` | `tool`, `chantier`, `role`, `model_assigned`, `model_effective`, `copy`, `sandbox`, `token_hash`, `parent`, `resumed_from`, `last_report` (état, à) | agents (lanceur, boucle de lecture) | RG-21.10, 26.x, 27.2, 29.1, 30.2. |
+| `agents/chantier/<id>` | `repo`, `phases` (liste ordonnée de `{name, roles, needs_pilot, state}`), `main_review`, `status` | agents | RG-32.x ; jamais lu dans la branche (RG-32.1). |
+| `agents/role/<name>`, `agents/settings` | modèle, réflexion ; cibles critiques, opérations engageantes, `D_exec`, `N_sessions`, cycle par défaut (par dépôt), bac à sable par défaut | agents, action du pilote | RG-30.1, 25.12. |
+| `agents/resource/<id>` | `sort`, `locator`, `chantier`, `size`, `released` | agents (inventaire) | RG-28.x. |
+| alertes | `arbitre/signal/<device hex>-<ms>-<source>` (disposition gelée existante) | tous | Réutilisées telles quelles. |
+
+## Ports et interfaces (pseudo-notation)
+
+```
+ModuleStore (amendement A-3), en plus de l'espace du module :
+    item(id) / items(filtre: type?, statut?, destinataire?) -> [Item]
+    edges(de?, vers?, nom?) -> [Edge]
+    apply(changes de l'espace, item_ops) -> une seule transaction (Store::apply_local, inchangé)
+ItemOp: Create{type, title, recipient, origin_object?, parent?, due?}   // creator := id du module, forcé
+      | SetStatus | SetRecipient | SetParent | AddEdge{blocks} | RetireEdge | RestoreEdge
+    validées par core : RG-19.1, 19.5 (boucle locale refusée), 19.7 (profondeur 1),
+    35.1 (pas de blocks vers une connaissance), règle de clôture de CONFLIT-32
+
+Fonctions pures de core :
+    status(item, source?, now) -> Status            // inconnu dérivé, RG-19.10
+    playable(items, edges) ; unblocks(e) ; unblocks_direct(e) ; cycles(edges)
+    reconcile_source(lecture, éléments de la source, arêtes retirées) -> [ItemOp] + signaux
+    PresenceWindow::{open(preuve_ok, now), is_open(now, locked), close()}
+
+Port Repo (socle ; git CLI + simulateur) :
+    head(copie) ; tracked_clean(copie) ; is_ancestor(a, b) ; on_protected_branch(dépôt, rév)
+    fingerprints(dépôt, Lieu = Copie(chemin) | Défaut, [chemins]) -> {chemin ↦ empreinte | absent}
+    worktree_add(dépôt, chemin, branche) ; worktree_remove ; worktree_list ; default_branch
+Port Forge (socle ; GitHub par gh + simulateur) :
+    read(sorte, localisateur) -> {état: ouvert|clos|fusionné, version, tête?}   // revue, exécution de CI
+Port TextIndex (socle ; FTS5 + simulateur naïf) :
+    search(module, catégorie, requête, limite) -> [(id, score)]                 // BM25, limite par défaut
+
+arbitre-memory :
+    validate_affirm(portée, cibles) ; non_typed(k, T) ; contradictions(voisinage, T, compatibles)
+    reconcile_questions(contradictions, questions ouvertes) -> créer | « levée par <auteur> »
+    promotion_candidates(noms écrits, auteurs distincts par portée, T, refusés)
+    stale(k, empreintes du lecteur) ; confirmed(k)
+
+Port Launcher (module agents ; Claude Code + simulateur) :
+    capabilities() ⊆ {launch, read_state, send_reply, restrict, stop, resume}
+    launch(LaunchSpec{copie, modèle, réflexion, bac_à_sable, identité, config MCP}) -> id
+    reports() -> [(id, état, modèle effectif?, à)] ; send_reply(id, texte) ; stop(id) ; resume_link(id)
+```
+
+Le port `Agenda` (D-3) et le port `Ai` sont inchangés. Le port `Dépôt` de decision diff (ST-22) pourra réutiliser `Repo` au lieu d'en écrire un second ; c'est à décider au cycle de ST-22 : le module dépend du socle, l'arête est permise.
+
+## Processus et déploiement
+
+| Processus | Durée de vie | Rôle | Parle à |
+|---|---|---|---|
+| `arbitre …` (CLI) | une commande | toutes les actions hors `pilot_only` ; dépôt de gestes, mémoire, lancement de sessions, demande d'exécution | SQLite ; lance `agents exec` détaché |
+| `arbitre mcp` | une par session d'agent (stdio) | même catalogue que la CLI (RG-4.1) ; identité de la session par `ARBITRE_SESSION` | SQLite ; lance `agents exec` détaché |
+| `arbitre serve` | permanent (agent launchd, voir Q-A2) | API GUI et fichiers de la PWA sur `127.0.0.1` ; fenêtre de présence en mémoire ; vérification des actions du pilote (RG-25.13) ; boucles : lecture des sources (`A_source`, budget d'appels), état des sessions (`A_session`, alerte « attente de permission » < 60 s), reprise des baux au démarrage, verrouillage de l'écran | SQLite, navigateur (bouclage), `gh`, `claude`, `kill` |
+| `arbitre agents exec <g>` | une par exécution | prend le bail (verrou), vérifie la copie, lance la commande dans la copie de la session, écrit l'issue | SQLite, verrou, git |
+| Navigateur (PWA) | — | seule surface des actions du pilote ; WebAuthn | `arbitre serve` seulement |
+
+Communication : **aucun RPC entre processus d'arbitre**. Ils partagent le fichier SQLite (WAL ; transactions courtes ; attente de verrou existante), et les fichiers de sortie des exécutions (qui portent les baux) sous le répertoire de données. Seuls flux réseau : navigateur ↔ `serve` sur l'adresse de bouclage (RG-25.15 : `Host`, `Origin`, pas d'écriture par `GET`, `frame-ancestors 'none'`), `gh` vers GitHub, et ce que font les commandes autorisées.
+
+### Exécuteur et bail (RG-25.2, 25.4, 27.1)
+- La demande (`agents.gesture.run`, CLI ou MCP) lance `arbitre agents exec <g>` **détaché**, dans un nouveau groupe de processus (`CommandExt::process_group(0)`, entrée `/dev/null`). L'enveloppe rend « pris » ou « déjà en cours » sur sa sortie avant de se détacher du demandeur.
+- **Bail = `File::try_lock` exclusif** (bibliothèque standard, `flock`) **sur le fichier de sortie du geste**, `<données>/exec/<g>.log`, ouvert en ajout et passé comme sortie standard et d'erreur de la commande. Un verrou `flock` appartient à la description de fichier ouverte, partagée par toutes ses copies : la commande et ses enfants le tiennent donc tant que l'un d'eux vit, sans `fcntl` ni nouvelle dépendance. Deux demandes simultanées → une seule obtient le verrou (« au plus une prise »). La transition `Autorisé → En exécution` s'écrit une fois le verrou pris ; elle vérifie `jouable` et la copie (RG-25.2) et relâche le verrou en cas de refus.
+- `D_exec` : l'enveloppe arrête le groupe (`kill -TERM -<pgid>`, puis `-KILL`) et écrit `unknown`. `interrompre` (action du pilote) : `serve` envoie le même signal, attend la libération du verrou, puis écrit `unknown` si l'enveloppe n'a rien écrit.
+- Reprise : au démarrage de `serve`, et avant toute prise, chaque `En exécution` est relu. Verrou occupé → groupe vivant, bail gardé. Verrou libre sans issue → `unknown`, puis la règle d'issue de RG-25.4.
+- `ponytail:` une commande qui ferme ou redirige sa sortie héritée (démon qui se double-forke) libère le bail avant de finir. Plafond assumé, documenté avec le risque résiduel ; si un cas réel le montre, la parade est un `cgroup`/`launchd` job par exécution.
+
+### Fenêtre de présence et WebAuthn (RG-25.11, 25.13, 25.15)
+- Enrôlement au premier lancement de l'interface : `navigator.credentials.create` avec `rp.id = localhost`. Le navigateur rend la clé publique en SPKI DER (`getPublicKey()`), donc **pas de CBOR**.
+- Preuve : `navigator.credentials.get` sur un défi aléatoire émis par `serve`. `serve` vérifie la signature ECDSA P-256 sur `authenticatorData ‖ SHA-256(clientDataJSON)`, puis le défi, l'origine `http://localhost:<port>`, le drapeau UV et le compteur. Pour un go critique, le défi est `H(g, empreinte, nonce)`.
+- La fenêtre est un état en mémoire de `serve` (`PresenceWindow`, pur dans core) : elle se perd au redémarrage, comme l'exige RG-27.1. Le verrouillage de l'écran est relevé par `serve` et passé en valeur à la fonction pure (adaptateur macOS fixé par le spike S6).
+
+### Lancement d'une session (RG-26.5, 26.7, 29.1, 30.2, 32.2 a)
+- `agents.session.launch(chantier, rôle, outil, bac_à_sable?)` : vérifie `N_sessions` et `rôle ∈ rôles(phase courante)`, puis crée la copie `<données>/worktrees/<chantier>/<session>` par `Repo::worktree_add`, sur la branche `oa/<chantier>/<session>`. Le **nom du répertoire est le nom de projet Docker Compose par défaut**, ce qui donne le marqueur de RG-28.0 sans heuristique. La commande crée ensuite une identité (jeton aléatoire, condensé stocké) et appelle `Launcher::launch` avec le modèle du rôle et une config MCP qui lance `arbitre mcp` avec `ARBITRE_SESSION`. La mémoire du projet du dépôt vient par défaut (RG-26.7) ; un dépôt sans projet donne une session sans mémoire, signalée.
+- Une capacité absente du lanceur rend la règle « surveillée » : la session porte la liste des règles surveillées, affichée avec elle.
+
+### Mémoire (US-35)
+- Recherche : FTS5 `trigram remove_diacritics 1` sur les intitulés (= énoncés, RG-35.1), restreinte à la portée par filtre, triée par BM25, **limite par défaut 20** avec suite paginée. Pour qu'une requête trouve aussi les variantes d'un mot (« authentification » et « authentifier »), chaque terme de plus de 6 caractères est aussi cherché tronqué à 6 ; c'est vérifié sur le cas 1 de la matrice au cycle de la story. `ponytail:` aucune racinisation ; les plongements viennent après la V1 (RG-35.16).
+- `concerne = p` trouve aussi ce qui concerne un chemin sous `p` (préfixe de chemin, réserve DA tranchée).
+- `affirmer` rend en plus les 3 connaissances les plus proches par plein texte dans la portée, à titre d'information, sans rien fusionner (réserve DA : le moins cher contre les doublons, RG-35.16 inchangée).
+- Empreintes : identifiant de blob git d'un fichier ; identifiant d'arbre git d'un dossier. Dans une copie de travail, non commité compris : `git hash-object` pour un fichier, et pour un dossier `git add -A` dans un index temporaire (`GIT_INDEX_FILE`) suivi de `git write-tree --prefix`. Sur la branche par défaut : `git ls-tree`. Le même contenu donne la même empreinte quel que soit le lieu, et ni le squash ni une branche supprimée n'y changent rien (RG-35.13).
+- Contradictions **incrémentales** : seul le voisinage des sujets touchés par l'écriture est relu, et la réconciliation des questions (création, « levée par … ») se fait dans **la même transaction** que l'écriture (réserve DA). Les candidats de promotion se calculent à l'écriture, pour les noms qu'elle emploie. Les exemples d'une question de promotion se calculent à l'affichage, dans l'environnement courant (Q-M1).
+- Toute fonction qui compte ou parcourt des éléments « de travail » passe par un seul prédicat de core, `Item::is_work()` (faux pour `knowledge`), ce qui tient la règle d'exclusion de RG-35.1 et K-13 en un point.
+
+### Planning : un geste à la fois (RG-9.6, 9.7, 34.x)
+- **Insertion = première fois que le planning voit l'élément** : au début de chaque action du planning, dans sa transaction, les éléments de travail sans `plan/item.rank` sont insérés par ordre de création, avec le score de cet instant (RG-9.7 : juste au-dessus du premier score strictement inférieur, au plus juste après le geste courant, sauf urgence annoncée). Le module agents n'appelle jamais le planning. `ponytail:` une lecture du planning peut donc écrire des rangs (auteur `System`) ; le DA vérifiera que cela ne viole aucune règle « lecture sans effet ».
+- Geste courant = premier jouable de la pile du pilote dans l'ordre des rangs ; question épinglée = **dérivée**, sans état stocké (la règle de choix reste à RENVOI-6) ; annonce d'un changement de geste courant par comparaison avec `plan/view/<device>`.
+- `f_tient` = 0, affiché « capacité inconnue », tant qu'aucun agenda n'est branché (N-16) : le score vit sans agenda.
+
+## Flux principaux (ajouts)
+
+| Flux | Chemin | Points d'attention |
+|---|---|---|
+| Dépôt d'un geste | session → MCP/CLI → `agents` (formes, catégorie, empreinte, `Repo::head` et `tracked_clean`) → une transaction (élément + extension + arêtes) | Refus à l'entrée en signal (RG-21.9) ; identité vérifiée ou « déposant non vérifié » qui nomme sa copie (RG-21.10). |
+| Rapprochement | `serve` (boucle) → `Forge::read` dans le budget → `core::reconcile_source` → écritures `System` | Une lecture reçue pendant `En exécution` est mise de côté dans `pending_source_read`, puis appliquée à l'issue (RG-25.4). Alerte « fait hors exécuteur » s'il n'y a jamais eu de prise (RG-23.1). |
+| Go | PWA → `serve` (fenêtre, `Forge::read`, `Repo`, `jouable`, 30 s, empreinte) → `Autorisé` | Action `pilot_only`, auteur `UiUser` ; un go en double est sans effet. |
+| Exécution | CLI/MCP → `agents exec` (verrou, copie, commande, issue) | Voir « Exécuteur et bail ». |
+| Ménage de fin de chantier | `agents.chantier.end` → inventaire par sorte → `récupérable` (pur) → rendu (`worktree_remove`, `docker compose -p <nom> down` sans `-v` ni `--rmi`, session) ou une question groupée | Une copie référencée par un geste `Autorisé` ou `En exécution` n'est pas récupérable (N3-5). |
+| Mémoire | voir séquence 2 | Une transaction par affirmation, index FTS compris. |
+
+## Amendements du socle (liste exhaustive)
+
+Chacun est un amendement au sens de `CONTRIBUTING.md` (« Frozen contract », « Dependencies ») et de `04_plan.md` (F-27) : mini-cycle `ST-Ax`, arbitrage fort.
+
+| # | Amendement | Touche | Règles servies |
+|---|---|---|---|
+| **A-1** | `ActionDescriptor` gagne `pilot_only: bool`. `Catalog` le valide (`pilot_only ⇒ mutating`). La CLI et le MCP ne dérivent pas ces actions, et la CLI refuse leur appel explicite avec un nouvel identifiant d'erreur `pilot_only` (catégorie `Refusal`). La surface GUI les expose ; elle seule produit l'auteur `UiUser`, et le module refuse une action `pilot_only` dont l'auteur n'est pas `UiUser` (défense en profondeur). | type gelé `ActionDescriptor` ; table des identifiants d'erreur (ajout) | RG-25.12, CONFLIT-26 |
+| **A-2** | **Parité (CONFLIT-27)** : le check 7 de `conformance.rs` devient `GUI \ pilot_only ⊆ CLI ⊆ MCP`, à résultat identique sur l'intersection. Nouvelle surface `tests/support/surfaces/gui.rs`, dont `actions()` lit ce que la PWA reçoit (`GET /api/actions`). Check ajouté : aucune action `pilot_only` visible en CLI ni en MCP. Mise à jour de RG-3.1, RG-4.1 et de « Adding a surface ». | test de conformité gelé, contrat `Surface` | RG-3.1, 4.1, 25.12, INV-10 |
+| **A-3** | **Élément au socle (CONFLIT-18)** : nouveaux types de contrat `Item`, `ItemType`, `StoredStatus`, `Status` (avec `Unknown` dérivé), `Recipient`, `Origin`, `Edge`, `ItemOp`. `ModuleStore` gagne la lecture des éléments et des arêtes, et un `apply` qui mêle les opérations d'élément aux écritures de l'espace du module, **en une seule transaction**. Nouvelles dispositions gelées `arbitre/item`, `arbitre/edge`, `arbitre/source`. | types gelés `ModuleStore` (+ nouveaux) ; dispositions | RG-19.x, 20.x, 5.3, 1.6 |
+| **A-4** | `Context` gagne `caller: Option<SessionToken>`, rempli par les surfaces CLI et MCP depuis `ARBITRE_SESSION` (absent en GUI). L'`Env` de conformance le fixe. `Author` est inchangé. | type gelé `Context` | RG-21.10, 26.7, 35.3 |
+| **A-5** | **Mémoire au socle** : actions du socle `arbitre.memory.*` (commande `arbitre memory …`), dont les actions `pilot_only` (réponses, entrées de TBox, projets) ; actions du socle sur les éléments (`arbitre item …` : lister, montrer, retirer et rétablir une arête, « où en étions-nous », RG-27.3). Nouvelles dispositions gelées `arbitre/attestation`, `arbitre/tbox-entry`, `arbitre/tbox-version`, `arbitre/compatible`, `arbitre/project`, `arbitre/authenticator`, `arbitre/settings`. Mots de commande réservés étendus : `memory`, `item`, `serve`, `mcp` rejoignent `arbitre`, `module`, `test` (« Adding a module »). | dispositions ; liste des ids réservés | RG-35.x, 27.3, CONFLIT-30 |
+| **A-6** | Nouveaux ports de core : `Repo`, `Forge`, `TextIndex`, avec simulateurs sous `sim` ; `arbitre-sqlite` implémente `TextIndex` (table FTS5, dans la transaction d'écriture). `Store` est **inchangé** : le bail n'en a pas besoin, puisqu'il passe par un verrou de fichier. | contrat de core (ajouts) ; schéma SQLite (table dérivée, reconstructible) | RG-35.6, 35.13, 23.1, 25.10 |
+| **A-7** | Nouvelles dépendances : `tiny_http` (serveur HTTP synchrone, une boucle, pas de runtime asynchrone, compatible avec le magasin non `Send`) ; `p256` (features `ecdsa`, `pkcs8`) et `sha2` (RustCrypto, purs Rust) pour WebAuthn ; `leptos` (CSR) et `trunk` (outil) avancés pour `arbitre-web` ; `rmcp`/`tokio` de ST-07. Le reste passe par la bibliothèque standard ou par des outils en sous-processus (`git`, `gh`, `claude`, `docker`, `kill`). | `docs/decisions/ST-01-dependencies.md`, `Cargo.toml` racine | RG-25.11, 25.15, AC-3.1 |
+| **A-8** | Extension de la CI de frontières : arêtes interdites listées sous « Graphe » ; contrôle wasm32 étendu à `arbitre-memory` et `arbitre-web`. | `scripts/ci.sh` | RG-G2, INV-22 |
+
+Inchangés : `Store`, `StoreError`, `Clock`, `Author`, `Value`, `Output`, `Category`, `Problem`, `Ai`, disposition des signaux (réutilisée telle quelle pour les alertes).
+
+## Conflits, ambiguïtés et manques tranchés par l'architecture
+
+- **CONFLIT-18** : élément, arêtes et `inconnu` vont dans `arbitre-core` (A-3). Le planning et les agents gardent leurs extensions dans leur espace, sous le même identifiant. ST-05 ne crée plus l'élément : elle crée son extension.
+- **CONFLIT-22** : champ `recipient` de l'élément. Pile du pilote = `is_work ∧ actif ∧ recipient = pilot`.
+- **CONFLIT-23, CONFLIT-24** : une seule machine en V1, donc `serve` accepte et `agents exec` exécute, tous deux sur l'ordinateur local. Les réponses concurrentes de plusieurs appareils n'ont aucune structure avant la synchronisation.
+- **CONFLIT-27** : A-1 et A-2.
+- **CONFLIT-28, CONFLIT-29** : `Item::is_work()` est le prédicat unique. Les entrées `bloque` et `partie_de` de la TBox de départ sont des constantes décrites et gelées, **sans aucun code de détection** (réserve DA « sur-spécification »).
+- **CONFLIT-30** : `arbitre/project` est écrit par une action `pilot_only` du socle.
+- **CONFLIT-31** : « levée par <auteur> » est produit par `reconcile_questions`, dans la transaction de l'écriture qui fait disparaître la contradiction, avec un signal.
+- **CONFLIT-32 (nouveau)** : RG-25.12 réserve « déclarer fait » au pilote, alors que US-6 fait marquer un élément fait par la CLI. *Résolution :* le statut stocké d'un élément ne change que par (a) son module créateur, (b) n'importe quel module si le créateur est `user`, (c) sa source, ou (d) l'exécuteur. La règle est tenue dans `ItemOp::SetStatus` (A-3). Chaque module marque `pilot_only` ses actions de RG-25.12 : agents pour les gestes, socle pour la mémoire et les projets. `plan done` reste en CLI pour les éléments de l'utilisateur et ne peut pas clore un geste des agents.
+- **AMB-23** : la boucle se détecte à l'écriture locale (`to` atteint-il `from` ?) et entraîne un refus. Une boucle reçue est signalée par `cycles()`.
+- **AMB-24** : le graphe ignore l'activation des modules, et seules les surfaces filtrent l'affichage.
+- **AMB-25** : `arbitre/source.removed`. Les éléments sont conservés et dérivés `inconnu`.
+- **AMB-31** : le lien vient de `Launcher::resume_link`, sinon du rattachement par le pilote.
+- **AMB-35** : refus tenu dans `agents.session.launch` (rôle hors de la phase courante) et à l'acceptation d'un go de portée fusion dans `serve`.
+- **AMB-38** : contrôle pur dans `agents` (une commande qui contient l'identifiant d'une cible critique déclarée y est rattachée), avec un réglage par cible ; la valeur reste à fixer au cycle d'US-25.
+- **AMB-40, K-9** : `Repo::fingerprints` lit dans le dépôt du chemin, depuis la copie du lecteur s'il s'agit d'une session lancée sur ce dépôt, sinon sur `Défaut`.
+- **K-12** (`créateur = socle` laissé au plan) : le créateur `arbitre`, id du socle, est ajouté aux créateurs admis par RG-19.1.
+- **MANQUE-11** : `arbitre/project`.
+- **Réserves DA mémoire** : tokeniseur, BM25 et limite, préfixe de `concerne`, voisins à l'affirmation, contradictions incrémentales et transaction unique : voir « Mémoire ».
+- **Réserves DA itération 3 (N3-3, N3-4, N3-5)** : contrôles de la copie au dépôt (agents), au go (`serve`), à la prise et après l'issue (`agents exec`). Lecture de source différée pendant l'exécution (`pending_source_read`). Copie non récupérable tant qu'un geste est `Autorisé` ou `En exécution` (entrée de la règle pure de la sorte « copie »).
+- **D-1 (2026-11-02)** : amendé en V1, la PWA locale est un client léger (voir Q-A1).
+- Laissés au cycle de leur story, sans impact structurel : RENVOI-6 (quelle question épingler ; l'état reste dérivé quel que soit le choix), RENVOI-10 (deux sources, même objet : l'identité `(source, objet)` les garde distincts), RENVOI-11 (seuils : constantes ou réglages d'`agents/settings`), réserve 6 de l'itération 3.
+
+## Classification DDD (ajouts)
+
+| Composant | Zone | Rigueur C-TDD |
+|---|---|---|
+| Élément, arêtes, jouable, débloque, boucles, `inconnu`, règle de clôture | Core | Full — mutation ≥ 85 %, propriétés (diamant, boucles, ordre d'arrivée) |
+| Rapprochement de source (RG-20.x, 19.9) | Core | Full, source simulée |
+| Contradictions, non typée, promotion, fraîcheur | Core | Full ; `contradictions` testée par permutation de l'ordre d'arrivée |
+| Empreinte, cycle du geste, bail, issue, vérification du go, fenêtre de présence | Core (sécurité, dans le modèle de menace) | Full ; vrais processus pour le bail (réussite, échec, blocage, arrêt brutal de l'enveloppe) |
+| Score, insertion, geste courant, question épinglée | Core | Full |
+| Phases et cycle C-TDD, récupérabilité par sorte | Supporting | C-TDD standard |
+| Vérification WebAuthn | Supporting (sécurité) | Full malgré la zone : vecteurs de test, rejet d'altérations |
+| Adaptateurs git, GitHub, Claude Code, Docker Compose ; serveur HTTP ; PWA | Generic | Classic AI-Assisted + tests de contrat ; trafic `gh` vu par `Observer` |
+| Index FTS5 | Generic | tests de l'adaptateur (mise à jour transactionnelle, cas 1 de la matrice) |
+
+## Dépendances externes (ajouts)
+
+| Dépendance | Type | Risque | Isolée par |
+|---|---|---|---|
+| Claude Code (`claude` CLI : lancement, état, réponse, bac à sable, reprise) | outil | **Élevé** : capacités et formats non contractuels | port `Launcher` ; spike S7 ; règles surveillées sinon |
+| `gh` / API GitHub | outil + API | Moyen : quota, authentification de l'utilisateur | port `Forge` ; budget d'appels ; `inconnu` si injoignable |
+| git CLI | outil | Faible | port `Repo` |
+| `docker compose` CLI | outil | Faible ; absent → la sorte est vide | pointeurs de fonctions de la sorte |
+| WebAuthn sur `localhost` (Touch ID, Safari et Chrome) | navigateur, matériel | **Moyen** : support de `getPublicKey()`, UV sur `localhost` | spike S6 |
+| État de verrouillage de l'écran (macOS) | système | Moyen | spike S6 ; valeur passée à la fonction pure |
+| launchd (agent utilisateur pour `serve`) | système | Faible | sous-commande d'installation existante du planificateur |
+
+## Spikes
+
+| # | Question | Critères de sortie | Repli | Bloque |
+|---|---|---|---|---|
+| **S6** | WebAuthn plateforme sur `http://localhost` et verrouillage de l'écran | (1) Enrôlement et assertion avec Touch ID dans Safari et Chrome, `rp.id = localhost`, UV vrai. (2) `getPublicKey()` rend un SPKI P-256 vérifiable par `p256`. (3) Lecture de l'état « écran verrouillé » depuis un processus utilisateur, sans droits spéciaux, latence ≤ 2 s. | Clé de sécurité externe ; verrouillage → fenêtre réduite à `W` seul, affiché | US-25 |
+| **S7** | Lanceur Claude Code | Pour chaque capacité (`launch` avec modèle, cwd, config MCP et variable d'environnement ; `read_state` ; `send_reply` ; `restrict` ; `stop` ; `resume` avec lien vers l'ancienne session) : supportée, comment, format. Budget court. | Capacité absente → règle surveillée (RG-26.5) | US-26, US-30, US-32 |
+
+## Contraintes et limites (ajouts)
+
+- **Une seule machine** : aucune structure pour plusieurs appareils avant la synchronisation. Le jour où elle arrive, il faudra une machine exécutante par chantier (RG-26.6) et des réponses en événements (RG-25.9).
+- **Concurrence** : jusqu'à N `arbitre mcp` plus `serve` plus k enveloppes écrivent dans le même fichier. Les transactions restent courtes (aucune E/S externe, git ou forge, n'a lieu dans une transaction) et l'attente de verrou existante suffit. `storage_busy` est déjà un identifiant d'erreur.
+- **Pas de sortie réseau du module agents hors `gh` et des commandes autorisées** ; la PWA ne contacte que `serve`.
+- **Risque résiduel** (modèle de menace) : une session du même compte peut écrire SQLite, les verrous ou les réglages, et piloter la PWA pendant une fenêtre. Aucune structure ne prétend l'empêcher ; la trace (auteur, signaux) le rend visible.
+- **Données dérivées reconstructibles** : la table FTS5 se reconstruit depuis la projection ; aucune migration de données n'est nécessaire pour l'élément au socle, puisqu'aucun élément n'est encore stocké (ST-05 non livrée).
+
+## Dette existante impactante
+
+| Anti-pattern | Localisation | Impact | Recommandation |
+|---|---|---|---|
+| Relecture de toute la catégorie à chaque `records()` | `arbitre-sqlite` (`rebuild` par lecture) | Pile, graphe et mémoire relisent toutes les écritures de `arbitre/item` à chaque affichage. C'est acceptable pour quelques centaines d'éléments, mais lent après des dizaines d'audits (milliers de connaissances). | Contourner en V1 : lectures par voisinage pour la mémoire. Mesurer, puis ajouter une table de projection dérivée (amendement de l'adaptateur seul) quand le temps d'affichage dépasse un seuil fixé au cycle. |
+| Check 7 de conformité « mêmes actions partout » | `crates/cli/tests/conformance.rs` | Incompatible avec RG-25.12 | A-2, bloquant pour la 1re story agents. |
+| `ActionDescriptor` sans notion d'action réservée | `core::catalog` | Impossible de cacher le go aux agents | A-1, bloquant. |
+
+## Notes pour le Planner
+
+- **Amendements d'abord**, regroupés dans un seul `ST-Ax` (A-1 à A-6, A-8), avant la première story agents ou mémoire. A-7 accompagne la story qui introduit chaque dépendance.
+- ST-05 (planning) se réduit à l'extension de l'élément. L'élément du socle (A-3) devient son prérequis, et celui de toute story agents.
+- **ST-07 (MCP) est un prérequis** de la mémoire (RG-26.7) et du dépôt par les agents (QD-2, RG-21.2).
+- **`arbitre serve` et `arbitre-web` avancent** (ARB-DA 3, réserve 5 de l'itération 3). Le spike S2 se réduit au service local, puisque le hors ligne et le téléphone viennent plus tard ; S6 le remplace en priorité.
+- Ordre interne au module agents (CADRAGE) : dépôt et pile (US-21 à 24, 34) → go, exécuteur et PWA (US-25) → sessions et lanceur (US-26, 27, 30, RG-29.1) → ménage (US-28) → cycle (US-32). US-35 peut avancer en parallèle dès A-3, A-5, A-6 et ST-07.
+- Les valeurs `[À DÉFINIR]` se fixent au cycle de chaque story ; aucune ne change une frontière.
+
+## Questions pour Quentin
+
+**Q-A1 — En V1, la PWA de l'ordinateur est-elle un client léger d'`arbitre serve` ?** Elle amende votre arbitrage D-1 du 2026-11-02 (« la PWA est toujours une réplique »).
+- (a) Oui : la PWA lit et agit par l'API d'`arbitre serve` sur l'adresse de bouclage. Le mode réplique (stockage du navigateur, relais) arrive avec la synchronisation et le téléphone, avec les mêmes composants.
+- (b) Non : réplique dès la V1, avec une synchronisation locale vers `serve`, qui vérifie quand même chaque action du pilote.
+- *Recommandation : (a).* La fenêtre de présence et la vérification du go doivent vivre sur la machine exécutante (RG-25.13), et il n'y a pas de synchronisation en V1 ; (b) construirait une synchronisation pour une seule machine.
+
+**Q-A2 — `arbitre serve` tourne-t-il en permanence ?**
+- (a) Oui, comme agent launchd de l'utilisateur, relancé s'il s'arrête.
+- (b) Seulement quand vous ouvrez l'interface (`arbitre serve` à la main).
+- *Recommandation : (a).* C'est lui qui lit la forge et l'état des sessions. Sans lui, pas d'alerte « attente de permission » en moins d'une minute (RG-26.2), et la pile vieillit (`inconnu`). Le coût : un processus léger permanent, qui n'écoute que sur 127.0.0.1.
+
+### Arbitrages de Quentin sur l'architecture (2026-12-05)
+
+- **Q-A1 :** oui. En V1, la PWA de l'ordinateur est un client léger d'`arbitre serve` (D-1 amendé) ; le modèle « réplique » revient avec le téléphone et la synchro.
+- **Q-A2 :** oui, `arbitre serve` tourne en permanence (agent launchd), **avec une garde de performance** : il ne doit pas peser sur l'ordinateur. Exigences, mesurées et vérifiées par un banc dans `scripts/ci.d/` :
+  - au repos, aucun réveil périodique inutile : événements du système de fichiers (FSEvents/kqueue) plutôt que relevé périodique ; tout temporisateur restant justifié et espacé ;
+  - au repos, CPU moyen ≈ 0 % et mémoire résidente bornée (seuils fixés au spike S6, valeurs proposées : < 0,5 % CPU sur 10 min, < 50 Mo) ;
+  - priorité basse : `ProcessType = Background` dans le plist launchd ;
+  - un travail lourd (recherche plein texte, recalcul du score, détection de contradictions) est borné en durée et ne tourne qu'à la demande ou sur événement.

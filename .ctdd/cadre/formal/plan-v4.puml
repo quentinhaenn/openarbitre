@@ -1,0 +1,116 @@
+@startuml plan-v4
+title Plan v4.1 — stories de la V1 par voie, et leurs dépendances (J1 en jaune)
+left to right direction
+skinparam rectangleRoundCorner 8
+skinparam defaultFontSize 11
+skinparam rectangle {
+  BackgroundColor<<J1>> #FFE8A3
+  BorderThickness<<J1>> 2
+  BackgroundColor<<spike>> #E6F0FF
+  BackgroundColor<<apres>> #EEEEEE
+  BackgroundColor<<ci>> #FDE2E2
+}
+
+rectangle "Fait" as Fait #DDF5DD {
+  rectangle "ST-01..ST-04\nsocle" as Socle
+  rectangle "S5, réglage\ndes agents" as Done2
+}
+
+rectangle "Voie F — socle étendu" as VF {
+  rectangle "**ST-A1 PR 1**\nA-3, A-4, Repo" as A1a <<J1>>
+  rectangle "**ST-A1 PR 2**\nA-1, A-2, Forge,\nréglages, A-7" as A1b <<J1>>
+  rectangle "CI-1 (ci-change)\nA-8 · label Quentin" as CI1 <<ci>>
+  rectangle "ST-07\nMCP · M moy." as S07
+  rectangle "ST-41\nmémoire : affirmer,\nlire, chercher · L moy." as S41
+  rectangle "ST-42\nmémoire : TBox,\ncontradictions, fraîcheur\n· L moy." as S42
+}
+
+rectangle "Voie P — planning" as VP {
+  rectangle "**ST-05**\nextension planning\n· M moy." as S05 <<J1>>
+  rectangle "**ST-06**\npile, score,\nun geste à la fois · L moy." as S06 <<J1>>
+}
+
+rectangle "Voie A — agents" as VA {
+  rectangle "S7\nlanceur Claude Code\n· S faible" as SP7 <<spike>>
+  rectangle "**ST-33**\ndépôt de gestes\n· L moy." as S33 <<J1>>
+  rectangle "**ST-44**\nactions du pilote\nsur les gestes, retour\nà la session · M moy." as S44 <<J1>>
+  rectangle "**ST-37**\nexécuteur et bail\n· M forte" as S37 <<J1>>
+  rectangle "ST-38a\nsessions : lancer,\nétat réel · M forte" as S38a
+  rectangle "ST-39\ncycle imposé\net ménage · L moy." as S39
+  rectangle "ST-38b\nreprise, modèle\npar rôle · M moy." as S38b
+  rectangle "ST-43\nlimites (US-31)\njuste après la V1" as S43 <<apres>>
+}
+
+rectangle "Voie U — interface du pilote et sources" as VU {
+  rectangle "**S6**\nWebAuthn, verrouillage,\nseuils, dépendances\n· S moy." as SP6 <<spike>>
+  rectangle "**ST-35**\narbitre serve + PWA\n+ garde de perf · M moy." as S35 <<J1>>
+  rectangle "CI-35 (ci-change)\nbanc de repos, trunk\n· label Quentin" as CI35 <<ci>>
+  rectangle "**ST-34**\nsources,\nrapprochement · L moy." as S34 <<J1>>
+  rectangle "**ST-36**\npile à l'écran,\nfenêtre de présence\net go · M forte" as S36 <<J1>>
+}
+
+rectangle "Voie D — decision diff" as VD {
+  rectangle "PR 0 (ci-change)\ncopy_vcs" as D0 <<ci>>
+  rectangle "ST-22\nreprise phase 4" as S22
+  rectangle "ST-23 → ST-24 → ST-25\n→ G-3 → ST-26" as D1
+  rectangle "ST-27 → ST-28 → ST-29\n→ ST-30 → ST-31 → ST-32" as D2
+}
+
+rectangle "Après la V1" as Apres <<apres>> {
+  rectangle "Voie P : ST-08, ST-09, S8,\nST-11 .. ST-15b (ST-17 en repli)" as PA
+  rectangle "Voie M : ST-04b, ST-18, ST-19,\nS1-B + S2, ST-20, ST-21" as MA
+}
+
+Socle --> A1a
+Socle --> D0
+D0 --> S22
+A1a --> A1b
+A1b --> CI1
+SP6 --> A1b
+Done2 --> S07
+A1a --> S05
+A1a --> S33
+A1b --> S07
+A1b --> S35
+A1b --> S34
+A1b --> S44
+S05 --> S06
+SP6 --> S35
+S35 --> CI35
+S35 --> S34
+S33 --> S34
+S33 --> S44
+S34 --> S36
+S06 --> S36
+SP6 --> S36
+S44 --> S37
+S34 --> S37
+S37 --> S38a
+SP7 --> S38a
+S07 --> S38a
+S36 --> S38a
+S38a --> S39
+S34 --> S39
+S36 --> S39
+S39 --> S38b
+S07 --> S41
+S41 --> S42
+S33 --> S42
+S36 --> S42
+S38a --> S42
+S38b --> S43
+S22 --> D1
+D1 --> D2
+S07 --> D2
+S06 --> PA
+S36 --> MA
+PA --> MA
+
+legend right
+  J1 (jaune) = premier jalon utilisable : journée et gestes des agents pilotés
+  depuis OpenArbitre, réponse et issue lues par la session. Soirée 10.
+  J0 = ST-A1, ST-05, ST-06, ST-33 : soirée 7. V1 = fin de ST-38b : soirée 17.
+  Mode berserk : 5 voies, budget 6,0 points par soirée, k_m effectif 2,46 (c = 1,3).
+  Rose = PR ci-change, label posé par Quentin seul.
+endlegend
+@enduml

@@ -1,0 +1,42 @@
+@startuml ressource
+title Ressource créée par un chantier — itération 3
+hide empty description
+
+[*] --> Attribuee : créée avec un marqueur du chantier\n(chemin, identité, nom du projet Compose) [RG-28.0]
+[*] --> Orpheline : sans marqueur [RG-28.0, RG-28.4]
+
+state "Attribuée" as Attribuee
+state "À évaluer" as Eval
+state "En question" as Question
+state "Gardée" as Gardee
+state "Rendue" as Rendue
+state "Orpheline" as Orpheline
+
+Attribuee --> Eval : tous ses chantiers terminés\nou abandonnés [RG-28.6]
+Eval --> Rendue : [récupérable(r), évalué maintenant] [RG-28.2]
+Eval --> Question : [¬récupérable ∨ sorte sans règle ∨ non sauvegardé]\n/ une seule question groupée [RG-28.2, RG-28.3]
+Question --> Rendue : accord du pilote [RG-28.3]
+Question --> Gardee : pilote garde
+Gardee --> Eval : pilote redemande
+Orpheline --> Question : pilote choisit de trier (jamais d'office)
+Rendue --> [*] : espace libéré compté [RG-28.5]
+
+note right of Eval
+  Règles par sorte, paramétrables et extensibles [QD-3].
+  Copie de travail : rien de non validé ∧ revue fusionnée
+  selon la forge ∧ HEAD = sa tête ou ancêtre
+  (squash, branche distante supprimée comprises).
+  Session : arrêtée ∧ conversation archivée.
+  Projet Compose : toujours (volumes et images gardés).
+  Copie d'un geste autorisé : non récupérable ;
+  d'un geste en exécution : jamais rendue avant l'issue.
+end note
+note left of Attribuee
+  Sortes V1 : copie de travail, session,
+  projet Docker Compose de la copie.
+  Images, volumes, caches : après la V1.
+  Une copie de travail par session (RG-29.1) : V1.
+  Écrivain unique (RG-29.2 à 29.5) : après la V1.
+  Autorité : l'ordinateur local en V1 [RG-26.6].
+end note
+@enduml

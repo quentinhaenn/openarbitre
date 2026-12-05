@@ -1,0 +1,63 @@
+@startuml securite
+title Modèle de contrôle — fenêtre de présence → go → bail → exécution (itération 3)
+autonumber
+actor Pilote
+participant "Authentificateur\n(Touch ID, passkey)" as Auth
+participant "Interface\n(PWA, bouclage seul)" as UI
+participant "Machine exécutante\n(vérification)" as M
+participant "Exécuteur" as X
+participant "Session\n(bac à sable au choix)" as S
+participant "Outil de référence\n(forge)" as F
+
+== Ouverture de la fenêtre [RG-25.11, RG-25.15] ==
+UI -> M : demande de défi (Host, Origin contrôlés)
+M --> UI : défi
+UI -> Auth : assertion sur le défi
+Pilote -> Auth : présence biométrique
+Auth --> UI : assertion
+UI -> M : ouvrir_fenêtre(assertion)
+M -> M : authentificateur enrôlé ? défi ?\nfenêtre en mémoire, t_ouverture := horloge locale
+M --> UI : fenêtre ouverte (W = 15 min ou verrouillage)
+
+== Go [RG-25.12, RG-25.13] ==
+S -> M : dépôt du geste g (identité, ou « non vérifié » + copie nommée) [RG-21.10]
+M -> M : copie présente, fichiers suivis non modifiés,\nrévision déclarée = tête ? sinon refus [RG-25.2]
+M -> M : révision figée = tête de la copie ; empreinte(g) = H(commande,\nportée, cible, dépôt, copie, révision, répertoire, version de l'objet) [RG-25.2]
+UI -> Pilote : geste, commande complète, empreinte,\nrévision sur la branche protégée ou non
+Pilote -> UI : un clic « go » (écran dédié, RG-25.3)
+alt cible critique
+  UI -> Auth : nouvelle preuve sur (g, empreinte)
+  Pilote -> Auth : présence biométrique
+  Auth --> UI : assertion
+end
+UI -> M : go(g, empreinte, version vue)
+M -> F : relire l'objet principal [RG-25.10]
+F --> M : version courante
+M -> M : fenêtre ouverte ? empreinte et version exactes ?\njouable ? copie conforme ? production ⇒ ≥ 30 s ?\ndéjà autorisé ⇒ sans effet
+M --> UI : accepté (g Autorisé) ou refus + raison
+
+== Bail et exécution [RG-25.4] ==
+S -> M : demander l'exécution de g
+M -> X : prendre(g) — atomique, une seule prise,\nrefusée si g non jouable (autorisation gardée)
+X -> X : dans la copie de la session : tête = révision,\nfichiers suivis non modifiés ? sinon « révision dépassée » [RG-25.2]
+X -> X : lance dans la copie (fichiers ignorés compris), sans entrée ;\nbail tenu par son groupe de processus, ≤ D_exec
+opt interrompre (pilote)
+  UI -> M : interrompre(g)
+  M -> X : arrêter le groupe → issue inconnue
+end
+X -> X : après l'issue, contrôle de la copie refait ;\nchangée → issue marquée, alerte
+alt réussite
+  X -> M : autorisation consommée, g fait
+else échec ou issue inconnue (groupe disparu, D_exec dépassée)
+  X -> M : cible critique ? consommée, g Jouable, le pilote tranche\n: g Autorisé, relançable ; alerte
+end
+M -> S : issue livrée à la session porteuse [RG-25.6]
+
+note over S
+  Modèle de menace : agents semi-fiables. La fenêtre,
+  l'empreinte et le bail gardent des erreurs (go ambigu
+  ou périmé, double exécution, cible changée). Un agent
+  malveillant du même compte n'est pas arrêté :
+  risque accepté, CI et revue en filet.
+end note
+@enduml

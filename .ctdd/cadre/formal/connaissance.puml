@@ -1,0 +1,107 @@
+@startuml connaissance
+title Mémoire partagée — TBox / ABox (US-35)
+hide empty members
+skinparam classAttributeIconSize 0
+
+package "TBox (vocabulaire, versionné, une seule, commune à tous les environnements) [Q-K6]" {
+  class TBox {
+    version : entier, strictement croissant [RG-35.8]
+    (sans portée : définitions de types seulement)
+    historique : (version, date, pilote, différence)*
+  }
+  class Classe {
+    nom
+    gelée : bool
+  }
+  class Relation {
+    nom
+    domaine : Classe
+    codomaine : Classe
+    gelée : bool
+  }
+  class Contrainte {
+    une_seule_valeur(Relation)
+    disjointes(Classe, Classe)
+  }
+  TBox *-- "*" Classe
+  TBox *-- "*" Relation
+  TBox *-- "*" Contrainte
+}
+
+package "ABox (faits affirmés, cloisonnée par portée)" {
+  class Element <<socle, RG-19.1>> {
+    type : ... | connaissance
+    statut_stocké : actif | supprimé (= retirée)
+  }
+  class Connaissance {
+    classes : nom+ (libres)
+    énoncé
+    --
+    /non_typée [RG-35.9]
+    /contredite [RG-35.12]
+    /à_revérifier(R) [RG-35.13]
+    /confirmée [RG-35.14]
+  }
+  class IndividuACle <<fichier/composant, session>> {
+    clé : (dépôt, chemin) | identité de session
+    classes : clé ∪ a_classe actives [RG-35.5]
+  }
+  class AreteTypee {
+    nom : libre
+    de : Connaissance
+    vers : Connaissance
+    retirée : bool
+  }
+  class Attestation {
+    auteur : session | utilisateur | assistant
+    vérifiée : bool [RG-21.10]
+    outil_d'exécution ?
+    révision ? : informative
+    empreintes : chemin → contenu, lues à l'écriture [RG-35.3]
+    date
+  }
+  class Portee {
+    projet
+    environnement : employeur | personnel
+  }
+  class Projet <<réglage du pilote>> {
+    nom
+    environnement
+    dépôts+ [Q-K1]
+  }
+  Element <|-- Connaissance
+  Connaissance <|-- IndividuACle
+  Connaissance "1" *-- "1..*" Attestation : provenance
+  AreteTypee "1" *-- "1" Attestation : provenance
+  Connaissance "*" --> "1" Portee : fixée à la création
+  Portee ..> Projet
+  Connaissance "1" <-- "*" AreteTypee : de / vers (même portée)
+}
+
+Connaissance ..> Classe : classes ∈ TBox ? sinon « non typée »
+AreteTypee ..> Relation : nom ∈ TBox ? domaine / codomaine ?
+
+note bottom of TBox
+  TBox de départ (v1, gelée en V1) :
+  classes constat, décision, piège, convention,
+    fichier/composant, session (aucune disjointes de départ) ;
+  relations a_classe (individu à clé → classe), concerne (connaissance → fichier/composant),
+    contredit, confirme, dérivé_de (connaissance → connaissance),
+    provenance (attestation → session, une_seule_valeur) ;
+  arêtes du socle décrites : bloque, partie_de (une_seule_valeur).
+  Change par promotion acceptée [RG-35.10] ou par le pilote :
+  modifier / retirer une entrée non gelée [RG-35.8, Q-M3] ;
+  jamais de réécriture de l'ABox (tout est dérivé).
+end note
+
+note bottom of AreteTypee
+  Contradictions (fonction pure, RG-35.11) :
+  (a) contredit(x, y) ;
+  (b) une_seule_valeur(r) ∧ r(s, v1) ∧ r(s, v2), valeur(v1) ≠ valeur(v2)
+      (même valeur = accord, jamais contradiction) ;
+  (c) disjointes(C1, C2) ∧ a_classe(i, C1) ∧ a_classe(i, C2) ;
+  moins les paires déclarées compatibles.
+  Aucune arête typée n'a d'effet sur la jouabilité ;
+  bloque et partie_de ne touchent pas une connaissance.
+end note
+@enduml

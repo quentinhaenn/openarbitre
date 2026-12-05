@@ -1,7 +1,7 @@
 {
   "feature": "Cadre global OpenArbitre — spec, archi et découpe en stories",
   "started_at": "2026-11-02T00:00:00Z",
-  "current_phase": "done",
+  "current_phase": "5_da",
   "scope": "Cycle sans code : s'arrête après la phase 5. Le planner produit la découpe en stories ordonnées (socle → planning → decision diff). UX par story, pas au global.",
   "phases": {
     "1_story": {
@@ -19,13 +19,13 @@
     "4_plan": {
       "status": "done",
       "file": ".ctdd/cadre/04_plan.md",
-      "version": 3
+      "version": 4
     },
     "5_da": {
-      "status": "done",
+      "status": "pending",
       "file": ".ctdd/cadre/05_da_review.md",
-      "iteration": 3,
-      "verdict": "VALIDÉ (conditions F-40, F-41)"
+      "iteration": 0,
+      "previous": "v3 VALIDÉ, history/05_da_review_v3.md"
     },
     "6_skeleton": {
       "status": "skipped",
@@ -48,7 +48,7 @@
     "F-41": "définir « local » au cycle de ST-30, avant ST-31"
   },
   "gestes_en_attente": {
-    "S3-L": "Mis à jour le 2026-11-06 : Quentin est admin du Workspace, pas de délai d'admin ; tests possibles avec son compte Google perso. Reste à créer le client OAuth.",
+    "S3-L": "Mis à jour le 2026-11-06 : Quentin est admin du Workspace, pas de délai d'admin ; tests possibles avec son compte Google perso. Reste à créer le client OAuth. Après la V1 (plan v4).",
     "S1-A": "Verdict rendu le 2026-11-03 : GO avec réserves, dans .ctdd/spikes/S1-A.md ; code d essai dans .claude/worktrees/agent-ac5860c27fb69a1ae/spikes/s1a/ (non fusionnable)",
     "doc-depot": "Après fusion de ST-01 : PR doc (README.md, SECURITY.md). Plus tard : code de conduite, modèles d'issue/PR, DCO ou CLA au premier contributeur externe."
   },
@@ -57,5 +57,94 @@
     "file": ".ctdd/cadre/recalibration_measures.md",
     "valeurs": "seuil 30 min, k_m 1.89, k_a 1.67, f 0.28, N 2, budget 4.8, 1 soirée/jour",
     "F-40": "non tenue ; mesures reconstruites depuis les transcripts"
+  },
+  "cycles": {
+    "v3": {
+      "closed_at": "2026-11-03",
+      "plan_version": 3,
+      "da_iteration": 3,
+      "verdict": "VALIDÉ (conditions F-40, F-41)",
+      "plan_file": ".ctdd/cadre/history/04_plan_v3.md",
+      "da_file": ".ctdd/cadre/history/05_da_review_v3.md"
+    },
+    "v4": {
+      "started_at": "2026-12-05",
+      "scope": "Extension : élément au socle, module agents, mémoire partagée, gestes un par un ; recalibrage du plan (V1 = US-19 à 30 avec RG-29.1, US-32, US-34, US-35).",
+      "phases": {
+        "1_story": {
+          "status": "done",
+          "file": ".ctdd/cadre/01_story.md",
+          "version": 4
+        },
+        "2_specs": {
+          "status": "done",
+          "file": ".ctdd/cadre/02_specs.md",
+          "version": 4,
+          "da_file": ".ctdd/cadre/05b_da_specs_v4.md",
+          "da_iterations": 3,
+          "extra_review": "mémoire partagée"
+        },
+        "3_archi": {
+          "status": "done",
+          "file": ".ctdd/cadre/03_archi.md",
+          "version": 4,
+          "section": "Extension du 2026-12-05"
+        },
+        "4_plan": {
+          "status": "done",
+          "file": ".ctdd/cadre/04_plan.md",
+          "version": "4.1",
+          "date": "2026-12-05",
+          "graph": ".ctdd/cadre/formal/plan-v4.puml",
+          "questions": [],
+          "defaults": [
+            "PL-13 PR 0 de ST-22 par .cargo/mutants.toml",
+            "PL-14 lecture du déposant non vérifié",
+            "PL-15 ST-34 en voie U"
+          ],
+          "previous": "v4 (historique git), revue 05c_da_plan_v4.md itération 1 : BLOQUÉ (F-1)"
+        },
+        "5_da": {
+          "status": "pending",
+          "file": ".ctdd/cadre/05c_da_plan_v4.md",
+          "iteration": 1,
+          "iterations": [
+            {
+              "n": 1,
+              "verdict": "BLOQUÉ (F-1)",
+              "arbitrages": "Q-1 b berserk ; Q-2 réveils en CI, CPU et mémoire en local ; Q-3 ST-37 dans J1"
+            }
+          ],
+          "next": "itération 2 sur le plan v4.1"
+        }
+      },
+      "capacite": {
+        "mode": "berserk",
+        "voies": 5,
+        "k_m": 1.89,
+        "k_a": 1.67,
+        "c_suppose": 1.3,
+        "k_m_effectif": 2.46,
+        "budget_points": 6.0,
+        "B_minutes": 150,
+        "fortes_simultanees": "autorisées",
+        "recalibrage_precoce": "G-4b fin de soirée 3, repli à 3 cycles si c > 1,45",
+        "jalons": {
+          "J0": 7,
+          "J1": 10,
+          "V1": 17
+        }
+      },
+      "gestes_quentin": [
+        "label ci-change : CI-1 (ST-A1)",
+        "label ci-change : CI-35 (ST-35)",
+        "label ci-change : PR 0 de ST-22",
+        "S6 (1) essais Touch ID à la main",
+        "G-7 clé de sécurité si S6 (1) échoue",
+        "essai réel Touch ID de ST-36",
+        "accord : S7 rejoué et contrat Claude Code sur son compte (ST-38a)",
+        "G-4b, G-5, G-6"
+      ]
+    }
   }
 }
