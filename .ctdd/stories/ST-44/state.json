@@ -1,13 +1,15 @@
 {
-  "feature": "ST-44 — Pilot actions on gestures and return to the session",
+  "feature": "ST-44 \u2014 Pilot actions on gestures and return to the session",
   "started_at": "2026-12-05T00:00:00+00:00",
-  "source": ".ctdd/cadre/04_plan.md § ST-44 (v4.1)",
-  "current_phase": "5_da_done_awaiting_quentin_answers",
+  "source": ".ctdd/cadre/04_plan.md \u00a7 ST-44 (v4.1)",
+  "current_phase": "8_review_done_awaiting_pr",
   "phases": {
     "1_story": {
       "status": "done",
       "file": ".ctdd/stories/ST-44/01_story.md",
-      "history": [".ctdd/stories/ST-44/history/01_story_v1.md"]
+      "history": [
+        ".ctdd/stories/ST-44/history/01_story_v1.md"
+      ]
     },
     "1b_ux": {
       "status": "done",
@@ -18,8 +20,15 @@
       "status": "done",
       "file": ".ctdd/stories/ST-44/02_specs.md",
       "version": 2,
-      "history": [".ctdd/stories/ST-44/history/02_specs_v1.md"],
-      "questions_for_quentin": ["Q1", "Q2", "Q3", "Q4"],
+      "history": [
+        ".ctdd/stories/ST-44/history/02_specs_v1.md"
+      ],
+      "questions_for_quentin": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4"
+      ],
       "note": "defaults hold (recommendation a) until answered"
     },
     "3_archi": {
@@ -31,7 +40,9 @@
       "file": ".ctdd/stories/ST-44/04_plan.md",
       "version": 2,
       "zones": ".ctdd/stories/ST-44/zones.toml",
-      "history": [".ctdd/stories/ST-44/history/04_plan_v1.md"],
+      "history": [
+        ".ctdd/stories/ST-44/history/04_plan_v1.md"
+      ],
       "note": "3 PRs, 7 tasks, 350 min; no mutation task (suspended)"
     },
     "5_da": {
@@ -42,9 +53,20 @@
           "iteration": 1,
           "verdict": "BLOCKED",
           "findings": {
-            "blocking": ["F-1"],
-            "major": ["F-2", "F-3", "F-4"],
-            "minor": ["F-5", "F-6", "F-7", "F-8"]
+            "blocking": [
+              "F-1"
+            ],
+            "major": [
+              "F-2",
+              "F-3",
+              "F-4"
+            ],
+            "minor": [
+              "F-5",
+              "F-6",
+              "F-7",
+              "F-8"
+            ]
           },
           "changes_applied": true
         },
@@ -54,17 +76,40 @@
           "findings": {
             "blocking": [],
             "major": [],
-            "minor": ["F-9", "F-10"]
+            "minor": [
+              "F-9",
+              "F-10"
+            ]
           },
           "changes_applied": false,
           "note": "reservations touch no core rule; F-9 goes into the T-6 doc line"
         }
       ],
-      "history": [".ctdd/stories/ST-44/history/05_da_review_v1.md"]
+      "history": [
+        ".ctdd/stories/ST-44/history/05_da_review_v1.md"
+      ]
     },
     "6_skeleton": {
-      "status": "not started (stop before phase 6)",
-      "file": null
+      "status": "skipped (pure rules and wiring written directly, tests first per file; no separate skeleton pass)"
+    },
+    "7_implementation": {
+      "status": "done",
+      "tasks": [
+        "T-1",
+        "T-2",
+        "T-3",
+        "T-3b",
+        "T-3c",
+        "T-4",
+        "T-5",
+        "T-6"
+      ],
+      "mutation": "suspended; catch-up on crates/agents/src/pilot.rs and reply.rs (Full)"
+    },
+    "8_review": {
+      "status": "done",
+      "ponytail_review": "no cut worth making",
+      "reviewer": "self-review: 3 open notes (to column, render order, skeleton skipped)"
     }
   },
   "ddd_zone": "core",
