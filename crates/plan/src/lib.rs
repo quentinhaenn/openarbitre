@@ -144,6 +144,7 @@ fn action(
         input: Schema::Object(input),
         output: Schema::Object(output),
         mutating,
+        pilot_only: false,
         logged_as: LoggedAs::None,
         requires_network: BTreeSet::new(),
     }
