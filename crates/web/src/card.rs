@@ -1,6 +1,10 @@
 //! The gesture card: a pure function of the `agents.gesture.show` document (ST-36 T-3;
 //! RG-ST36-2.1, 2.2, 2.4, 4.7; D-9). Field names are those of the show contract of lane A.
 
+use arbitre_core::{Value, encode};
+
+use crate::doc::{self, int_of, str_of};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Authorize,
@@ -64,13 +68,186 @@ pub struct Card {
 }
 
 /// `Err` is the banner text.
-pub fn card(_show: &str) -> Result<Card, String> {
-    todo!("T-3 RG-ST36-2.1, 2.2")
+pub fn card(show: &str) -> Result<Card, String> {
+    {
+        let d = doc::data(show)?;
+        let bad = || doc::UNEXPECTED.to_string();
+        let text = |k: &str| str_of(&d, k).map(String::from);
+        let kind = match text("kind").as_deref() {
+            Some("authorize") => Kind::Authorize,
+            Some("by_hand") => Kind::ByHand,
+            Some("decision") => Kind::Decision,
+            _ => return Err(bad()),
+        };
+        let stored = match text("state").as_deref() {
+            Some("waiting") => State::Waiting,
+            Some("authorized") => State::Authorized,
+            Some("stale") => State::Stale,
+            Some("executing") => State::Executing,
+            Some("answered") => State::Answered,
+            Some("done") => State::Done,
+            Some("sent_back") => State::SentBack,
+            Some("withdrawn") => State::Withdrawn,
+            _ => return Err(bad()),
+        };
+        let id = text("id").ok_or_else(bad)?;
+        let fingerprint = text("fingerprint").ok_or_else(bad)?;
+        let state = if stored == State::Waiting && !doc::bool_of(&d, "playable") {
+            State::Blocked
+        } else {
+            stored
+        };
+        let options = doc::strings_of(&d, "options");
+        let actions = match (state, kind) {
+            (State::Waiting, Kind::Authorize) => vec![Action::Go, Action::SendBack, Action::Done],
+            (State::Waiting, Kind::ByHand) => vec![Action::Done, Action::SendBack],
+            (State::Waiting, Kind::Decision) => options
+                .iter()
+                .cloned()
+                .map(Action::Choose)
+                .chain([Action::SendBack])
+                .collect(),
+            (State::Authorized, _) => vec![Action::Withdraw, Action::SendBack],
+            (State::Stale, _) => vec![Action::SendBack],
+            _ => vec![],
+        };
+        let main = match doc::list_of(&d, "objects").and_then(<[_]>::first) {
+            Some(Value::Object(o)) => Some(o),
+            _ => None,
+        };
+        let locator = main.and_then(|o| str_of(o, "locator")).map(String::from);
+        let target = text("target").filter(|t| !t.is_empty());
+        let g = |k: &str| text(k).unwrap_or_default();
+        let status = match state {
+            State::Blocked => {
+                let names: Vec<String> = doc::strings_of(&d, "blockers")
+                    .into_iter()
+                    .map(|b| {
+                        if b == "unknown" {
+                            "unknown (source unreachable)".into()
+                        } else {
+                            b
+                        }
+                    })
+                    .collect();
+                Some(format!("Blocked by: {}", names.join(", ")))
+            }
+            State::Authorized => Some(format!(
+                "Authorized at {}, fingerprint {fingerprint}",
+                g("authorized_at")
+            )),
+            State::Stale => Some(format!(
+                "Stale ({}): {}",
+                g("stale_reason"),
+                g("stale_instruction")
+            )),
+            State::Executing => Some(format!("Executing since {}", g("executing_since"))),
+            State::Answered => Some(format!("Answered: {}", g("answer"))),
+            State::Done => Some("Done".into()),
+            State::SentBack => Some(match text("note").filter(|n| !n.is_empty()) {
+                Some(n) => format!("Sent to the agent: {n}"),
+                None => "Sent to the agent".into(),
+            }),
+            State::Withdrawn => Some("Withdrawn by the agent".into()),
+            State::Waiting => None,
+        };
+        let mut facts = Vec::new();
+        let mut fact = |label: &str, v: Option<String>| {
+            if let Some(v) = v.filter(|v| !v.is_empty()) {
+                facts.push((label.to_string(), v));
+            }
+        };
+        if kind == Kind::Authorize {
+            fact("Command", text("command"));
+            fact("Scope", text("scope"));
+            fact("Target", target.clone());
+            fact("Copy", text("copy"));
+            fact("Revision", text("revision"));
+            fact("Directory", text("directory"));
+            fact("Main object", locator.clone());
+            fact("Fingerprint", Some(fingerprint.clone()));
+            fact(
+                "Branch",
+                match text("branch").as_deref() {
+                    Some("protected") => Some("protected branch".into()),
+                    Some("working") => Some("a working branch revision".into()),
+                    _ => None,
+                },
+            );
+        }
+        fact("Category", text("category"));
+        let mut markers = Vec::new();
+        if !doc::bool_of(&d, "verified") {
+            markers.push("unverified depositor".to_string());
+        }
+        let critical = doc::bool_of(&d, "critical");
+        if critical {
+            markers.push("critical target".into());
+        }
+        let address = text("address").map(|a| {
+            if a.starts_with("https://") {
+                Address::Link(a)
+            } else {
+                Address::Text(a)
+            }
+        });
+        Ok(Card {
+            id,
+            kind,
+            state,
+            actions,
+            facts,
+            markers,
+            status,
+            address,
+            steps: doc::strings_of(&d, "steps"),
+            question: text("question"),
+            options,
+            fingerprint,
+            scope: text("scope"),
+            confirm_text: target.or(locator),
+            critical,
+            main_version: main.and_then(|o| int_of(o, "version")),
+        })
+    }
 }
 
 /// `(action name, request body)` for `POST /api/pilot/<name>`; `confirm` and `proof` are added by the page.
-pub fn pilot_call(_c: &Card, _a: &Action, _note: Option<&str>) -> (String, String) {
-    todo!("T-3 RG-ST36-4.7")
+pub fn pilot_call(c: &Card, a: &Action, note: Option<&str>) -> (String, String) {
+    {
+        let obj = |pairs: &[(&str, Option<Value>)]| {
+            Value::Object(
+                pairs
+                    .iter()
+                    .filter_map(|(k, v)| Some((k.to_string(), v.clone()?)))
+                    .collect(),
+            )
+        };
+        let s = |v: &str| Some(Value::Str(v.into()));
+        let id = s(&c.id);
+        let (name, input) = match a {
+            Action::Go => (
+                "agents.gesture.grant",
+                obj(&[("id", id), ("fingerprint", s(&c.fingerprint))]),
+            ),
+            Action::Withdraw => ("agents.gesture.revoke", obj(&[("id", id)])),
+            Action::Done => ("agents.gesture.done", obj(&[("id", id)])),
+            Action::SendBack => (
+                "agents.gesture.send-back",
+                obj(&[
+                    ("id", id),
+                    ("note", note.filter(|n| !n.is_empty()).and_then(s)),
+                ]),
+            ),
+            Action::Choose(o) => ("arbitre.item.choose", obj(&[("id", id), ("option", s(o))])),
+        };
+        let seen = obj(&[
+            ("fingerprint", s(&c.fingerprint)),
+            ("version", c.main_version.map(Value::Int)),
+        ]);
+        let body = obj(&[("input", Some(input)), ("seen", Some(seen))]);
+        (name.into(), encode(&body))
+    }
 }
 
 #[cfg(test)]

@@ -27,17 +27,78 @@ pub struct Bar {
     pub banner: Option<String>,
 }
 
-pub fn presence_view(_text: &str) -> Result<PresenceView, String> {
-    todo!("T-3 RG-ST36-3.6")
+pub fn presence_view(text: &str) -> Result<PresenceView, String> {
+    {
+        let d = doc::data(text)?;
+        let auths = list_of(&d, "authenticators").ok_or(doc::UNEXPECTED)?;
+        let authenticators = auths
+            .iter()
+            .map(|a| {
+                let arbitre_core::Value::Object(o) = a else {
+                    return None;
+                };
+                Some(AuthView {
+                    id: str_of(o, "id")?.into(),
+                    label: str_of(o, "label")?.into(),
+                    created_at: int_of(o, "created_at")?,
+                })
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or(doc::UNEXPECTED)?;
+        Ok(PresenceView {
+            open: doc::bool_of(&d, "open"),
+            remaining_s: int_of(&d, "remaining_s").unwrap_or(0).max(0) as u64,
+            reason: str_of(&d, "reason_closed")
+                .filter(|r| !r.is_empty())
+                .map(String::from),
+            minutes: int_of(&d, "minutes").unwrap_or(15).max(0) as u32,
+            authenticators,
+        })
+    }
 }
 
-pub fn bar(_v: &PresenceView) -> Bar {
-    todo!("T-3 RG-ST36-3.6, UX")
+pub fn bar(v: &PresenceView) -> Bar {
+    {
+        let text = if v.open {
+            match v.remaining_s {
+                0..60 => format!("Window open, {} s left", v.remaining_s),
+                s => format!("Window open, {} min left", s.div_ceil(60)),
+            }
+        } else {
+            let why = match v.reason.as_deref() {
+                Some("expired") => Some("its time ran out"),
+                Some("screen_locked") => Some("the screen was locked"),
+                Some("lock_unreadable") => Some("the lock state cannot be read"),
+                Some("closed") => Some("you closed it"),
+                _ => None,
+            };
+            why.map_or("Window closed".into(), |w| format!("Window closed: {w}"))
+        };
+        Bar {
+            text,
+            open: v.open,
+            banner: v.authenticators.is_empty().then(|| {
+                "No authenticator is enrolled: enrol this device to open a window.".into()
+            }),
+        }
+    }
 }
 
 /// The sentence for a page not loaded from `http://localhost:<port>` (D-7); `None` when it is.
-pub fn origin_note(_origin: &str) -> Option<String> {
-    todo!("T-3 D-7")
+pub fn origin_note(origin: &str) -> Option<String> {
+    {
+        if origin.starts_with("http://localhost:") {
+            return None;
+        }
+        let port = origin
+            .rsplit(':')
+            .next()
+            .filter(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+            .unwrap_or("8406");
+        Some(format!(
+            "Proofs only work at http://localhost:{port}: open the interface there."
+        ))
+    }
 }
 
 #[cfg(test)]

@@ -1,8 +1,47 @@
 //! Refusal ids to plain sentences (ST-36 T-3; RG-ST36-2.3). The id is never the only text.
 
 /// "Refused: ..." for a refusal id; an unknown id prints the server's message verbatim.
-pub fn sentence(_id: &str, _message: &str) -> String {
-    todo!("T-3 RG-ST36-2.3, INV-ST36-3")
+pub fn sentence(id: &str, message: &str) -> String {
+    {
+        let (lead, detail) = match id {
+            "presence_required" => ("open the presence window first (Touch ID).", false),
+            "proof_required" => ("this target is critical; confirm with Touch ID.", false),
+            "proof_invalid" => (
+                "the proof was not accepted; try again from http://localhost.",
+                false,
+            ),
+            "proof_expired" => ("the proof took too long; try again.", false),
+            "confirmation_required" => {
+                ("type the name of the production target to confirm.", false)
+            }
+            "production_too_recent" => ("this production change is too recent; wait.", true),
+            "nothing_to_name" => (
+                "nothing names this production change, so it cannot be confirmed.",
+                false,
+            ),
+            "object_changed" => ("the review changed since you looked; read it again.", true),
+            "not_verifiable" => ("the review cannot be checked now.", true),
+            "gesture_changed" => ("the agent changed this gesture; read it again.", false),
+            "gesture_not_playable" => ("this gesture is blocked.", true),
+            "gesture_revision_stale" => ("the working copy moved.", true),
+            "gesture_executing" => ("this gesture is running.", false),
+            "gesture_not_authorizable" => ("this gesture cannot be authorized.", true),
+            "gesture_note_invalid" => (
+                "the note must be one line of 200 characters at most.",
+                false,
+            ),
+            "last_authenticator" => ("the last authenticator cannot be removed.", false),
+            "lock_unreadable" => ("the screen lock cannot be read on this machine.", false),
+            "settings_invalid" => ("that setting is not valid.", true),
+            "storage_unavailable" => ("the store could not be read.", true),
+            _ => return format!("Refused: {message}"),
+        };
+        if detail && !message.is_empty() {
+            format!("Refused: {lead} {message}")
+        } else {
+            format!("Refused: {lead}")
+        }
+    }
 }
 
 #[cfg(test)]
