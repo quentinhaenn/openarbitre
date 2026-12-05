@@ -99,6 +99,10 @@ A failed command changes nothing, with one exception: if a mutating command comm
 
 Store location: `--store <PATH>`, else a non-empty `ARBITRE_STORE`, else the platform default (`$XDG_DATA_HOME/arbitre/arbitre.db` when absolute, else `$HOME/.local/share/arbitre/arbitre.db` on Linux and other Unix; `$HOME/Library/Application Support/arbitre/arbitre.db` on macOS). With none of these usable, the command fails with `no_default_store` (exit 3).
 
+## The local interface
+
+`arbitre serve` listens on `127.0.0.1:8406` (`--port` changes it) and serves the PWA and a JSON API over the same catalogue as the CLI: `GET /api/<action>?input=<json>` for reads, `POST /api/<action>` for writes, `GET /api/actions`, `GET /api/changes?since=<n>`. It never creates the store; run any `arbitre` command once first. Only the loopback address is bound; requests with a foreign `Host`, `Origin` or `Sec-Fetch-Site` are refused. Residual risk: a local process can still talk to it (no header cap, connection cap or read timeout in `tiny_http`). Design and thresholds: [docs/decisions/ST-35-serve.md](docs/decisions/ST-35-serve.md).
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), including the policy on AI-assisted contributions. This project was itself developed with generative AI. To report a vulnerability, see [SECURITY.md](SECURITY.md).

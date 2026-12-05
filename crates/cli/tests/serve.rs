@@ -704,3 +704,28 @@ fn memory_after_start_on_a_seeded_store_stays_under_the_bound() {
     let kib: u64 = String::from_utf8_lossy(&ps.stdout).trim().parse().unwrap();
     assert!(kib < 50 * 1024, "{kib} KiB after start");
 }
+
+// US-4 (Linux): the documented thread set at rest ------------------------------------------
+
+#[cfg(target_os = "linux")]
+#[test]
+fn idle_threads() {
+    // RG-ST35-4.6: main, accept and 4 to 6 pool threads (unnamed, so `arbitre`), 4 workers,
+    // the watcher, the signal thread. Nothing else.
+    let e = env("serve-threads");
+    let s = Server::start(&e, &[]);
+    std::thread::sleep(Duration::from_secs(2));
+    let mut seen = std::collections::BTreeMap::<String, usize>::new();
+    for t in std::fs::read_dir(format!("/proc/{}/task", s.child.id())).unwrap() {
+        let comm = std::fs::read_to_string(t.unwrap().path().join("comm")).unwrap();
+        *seen.entry(comm.trim().to_string()).or_default() += 1;
+    }
+    let get = |k: &str| seen.get(k).copied().unwrap_or(0);
+    assert_eq!(seen.len(), 4, "{seen:?}");
+    assert_eq!(
+        (get("worker"), get("watch"), get("signal")),
+        (4, 1, 1),
+        "{seen:?}"
+    );
+    assert!((6..=8).contains(&get("arbitre")), "{seen:?}");
+}
