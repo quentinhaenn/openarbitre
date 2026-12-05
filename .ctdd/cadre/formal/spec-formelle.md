@@ -65,3 +65,12 @@ Seule `bloque` est décidée (US-19). Les autres sortes sont des **propositions*
 5. **Phases du chantier (CONFLIT-25).** (a) La liste fixe d'US-32 ; (b) une liste paramétrable par chantier, par défaut le cycle de ce dépôt (story, specs, archi, plan, avocat du diable, squelette, code, revue) ; (c) une liste fixe, alignée sur le cycle du dépôt. *Recommandation : (b).* Le cycle a déjà changé dans ce dépôt, et une machine générique par phase le permet sans rien coûter.
 
 6. **Qui peut autoriser (CONFLIT-26).** Les agents déposent par la CLI et le MCP (QD-2), et toute action du catalogue y est exposée (INV-10). (a) Actions du pilote absentes du MCP, CLI seulement en interactif ; (b) actions du pilote dans l'interface seulement (PWA, ordinateur et téléphone) ; (c) toutes surfaces, avec une confirmation qu'un agent ne peut pas produire (code sur un autre appareil). *Recommandation : (b) en V1.* C'est le plus simple qui tienne par construction (RG-G11). Ouvrir la CLI plus tard via (c).
+
+## Arbitrages de Quentin sur la spec formelle (2026-12-05)
+
+1. **Statuts du socle :** actif, fait, supprimé, **et inconnu**, commun à tous les éléments (état non déterminable, par exemple une source injoignable). Les étapes d'exécution d'un geste restent dans le module agents.
+2. **Sortes d'arêtes en V1 :** `bloque`, `partie_de`, `remplace` (recommandation (b) acceptée, avec ses précisions sur `partie_de`). `doublon_de`, `produit_par`, `lie_a` plus tard.
+3. **Ordre de la pile :** l'outil **propose** un ordre par une combinaison **paramétrable** de la priorité, du temps disponible, de l'urgence, du temps nécessaire et des gestes débloqués (poids réglables, détail du score affiché, comme BL-1). **L'ordre final reste celui de l'utilisateur** : il réordonne directement la pile (glisser-déposer, ou un mécanisme pour « prendre » un élément et le placer). Remplace l'option (c) : la question quand un élément mal classé débloque beaucoup reste possible, comme suggestion.
+4. **Deux appareils répondent au même geste :** la machine qui exécute applique la première réponse reçue ; la seconde est refusée et signalée.
+5. **Phases d'un chantier :** liste propre à chaque chantier, par défaut le cycle C-TDD du dépôt, **amendable** en cours de route (tous les chantiers n'ont pas besoin du cycle complet).
+6. **Actions réservées au pilote** (autoriser, approuver, déclarer fait, trancher) : par l'interface seulement en V1, jamais par les canaux des agents (CLI, MCP). Résout CONFLIT-26.

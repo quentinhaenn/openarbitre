@@ -50,7 +50,8 @@ RenduAgent : destinataire = agent, hors pile du pilote
 state "Supprimé" as Supprime
 
 note right of Actif
-  Statut du socle = « actif » pour tous ces sous-états.
+  Statut du socle = « actif » pour tous ces sous-états
+  (statuts du socle : actif, fait, supprimé, inconnu).
   Bloqué / Jouable sont DÉRIVÉS du graphe, jamais stockés.
   Alertes (non des états) : session introuvable [RG-21.8],
   objet clos référencé [RG-23.3], forme inconnue [RG-21.9].

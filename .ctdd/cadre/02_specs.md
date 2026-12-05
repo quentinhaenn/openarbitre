@@ -2102,3 +2102,12 @@ Ils tranchent les points structurants de « Conflits et ambiguïtés » et font 
 - **AMB-12 (activation des modules)** : l'activation est propre à chaque appareil ; les données de tous les modules se synchronisent toujours.
 - **CONFLIT-12 (version des invariants lue)** : la vérification applique l'union des invariants de la base et de la tête. Toute modification du fichier d'invariants remonte comme décision à relire. En plus, **un invariant affaibli ou retiré dans la PR déclenche une alerte explicite et distincte**, jamais noyée parmi les autres décisions.
 - **CONFLIT-13 (acceptations effacées par réécriture d'historique)** : signalement explicite (« N acceptations perdues depuis l'itération précédente ») ; les décisions concernées repassent « à relire ». Pas de reconstitution.
+
+## Arbitrages de Quentin sur la spec formelle (2026-12-05)
+
+1. **Statuts du socle :** actif, fait, supprimé, **et inconnu**, commun à tous les éléments (état non déterminable, par exemple une source injoignable). Les étapes d'exécution d'un geste restent dans le module agents.
+2. **Sortes d'arêtes en V1 :** `bloque`, `partie_de`, `remplace` (recommandation (b) acceptée, avec ses précisions sur `partie_de`). `doublon_de`, `produit_par`, `lie_a` plus tard.
+3. **Ordre de la pile :** l'outil **propose** un ordre par une combinaison **paramétrable** de la priorité, du temps disponible, de l'urgence, du temps nécessaire et des gestes débloqués (poids réglables, détail du score affiché, comme BL-1). **L'ordre final reste celui de l'utilisateur** : il réordonne directement la pile (glisser-déposer, ou un mécanisme pour « prendre » un élément et le placer). Remplace l'option (c) : la question quand un élément mal classé débloque beaucoup reste possible, comme suggestion.
+4. **Deux appareils répondent au même geste :** la machine qui exécute applique la première réponse reçue ; la seconde est refusée et signalée.
+5. **Phases d'un chantier :** liste propre à chaque chantier, par défaut le cycle C-TDD du dépôt, **amendable** en cours de route (tous les chantiers n'ont pas besoin du cycle complet).
+6. **Actions réservées au pilote** (autoriser, approuver, déclarer fait, trancher) : par l'interface seulement en V1, jamais par les canaux des agents (CLI, MCP). Résout CONFLIT-26.

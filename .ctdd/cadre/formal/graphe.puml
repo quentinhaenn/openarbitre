@@ -1,5 +1,5 @@
 @startuml graphe
-title Graphe des dépendances entre éléments — BROUILLON (sortes d'arêtes = PROPOSITIONS)
+title Graphe des dépendances entre éléments — BROUILLON (sortes V1 décidées le 2026-12-05)
 hide empty members
 skinparam classAttributeIconSize 0
 
@@ -7,7 +7,7 @@ class Element {
   id
   intitulé
   type : geste | décision en attente | engagement daté
-  statut : actif | fait | supprimé
+  statut : actif | fait | supprimé | inconnu
   origine : (créateur, objet?)
   destinataire : pilote | agent  <<CONFLIT-22>>
   --
@@ -23,9 +23,9 @@ class Arete {
 }
 
 enum SorteArete {
-  bloque          <<décidé, US-19>>
-  partie_de       <<proposé>>
-  remplace        <<proposé>>
+  bloque          <<décidé V1, US-19>>
+  partie_de       <<décidé V1>>
+  remplace        <<décidé V1>>
   doublon_de      <<proposé>>
   produit_par     <<proposé>>
   lie_a           <<proposé>>
