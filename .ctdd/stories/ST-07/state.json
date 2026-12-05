@@ -2,7 +2,7 @@
   "feature": "ST-07 \u2014 The assistant acts through MCP (arbitre mcp)",
   "started_at": "2026-12-05T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md \u00a7 ST-07 (v4.1, \"v3, modifi\u00e9e\")",
-  "current_phase": "6_skeleton_done",
+  "current_phase": "8_review_done_awaiting_human_acceptance",
   "phases": {
     "1_story": {
       "status": "done",
@@ -66,10 +66,20 @@
       "note": "todo!() bodies in crates/cli/src/mcp/*"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done",
+      "note": "T-3 to T-8; T-1 is ST-35 (call.rs), T-2 dropped (Q-ST07-2 b); mutation suspended"
     },
     "8_review": {
-      "status": "pending"
+      "status": "done",
+      "verdict": "APPROVED (self-review + ponytail-review)",
+      "findings": [
+        "minor: caller read per call from env (spec says once at start; same value, one function)",
+        "ponytail: one shrink applied (tool_call params)"
+      ],
+      "mutation_catch_up": [
+        "crates/cli/src/mcp/tools.rs",
+        "crates/cli/src/mcp/call.rs"
+      ]
     }
   },
   "ddd_zone": "supporting",

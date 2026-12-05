@@ -4,7 +4,7 @@
 use std::io::{BufRead, Write};
 
 use arbitre_core::document;
-use serde_json::{Map, Value as Json, json};
+use serde_json::{Value as Json, json};
 
 use super::call::{self, to_json};
 use crate::modules::Modules;
@@ -79,9 +79,8 @@ impl Server<'_> {
     }
 
     fn tool_call(&self, params: Option<&Json>) -> Result<Json, Rpc> {
-        let empty = Map::new();
-        let p = params.and_then(Json::as_object).unwrap_or(&empty);
-        let name = p.get("name").and_then(Json::as_str);
+        let p = params.unwrap_or(&Json::Null);
+        let name = p["name"].as_str();
         let outcome =
             name.and_then(|n| call::call(self.modules, self.store_flag, n, p.get("arguments")));
         let outcome = outcome.ok_or_else(|| rpc(-32602, "unknown tool"))?;
