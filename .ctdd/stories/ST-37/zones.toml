@@ -1,0 +1,5 @@
+# ST-37 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/agents/src/{exec,lease}.rs
+Std = [
+  "crates/cli/src/wiring/agents_exec.rs",
+]
