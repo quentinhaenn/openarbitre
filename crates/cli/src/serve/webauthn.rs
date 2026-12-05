@@ -4,6 +4,17 @@
 use std::collections::VecDeque;
 
 use arbitre_core::Authenticator;
+use p256::ecdsa::signature::Verifier;
+use p256::ecdsa::{Signature, VerifyingKey};
+use p256::pkcs8::DecodePublicKey;
+use sha2::{Digest, Sha256};
+
+const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const UP: u8 = 0x01;
+const UV: u8 = 0x04;
+const AT: u8 = 0x40;
+/// `rpIdHash` (32), flags (1), counter (4).
+const AUTH_DATA_LEN: usize = 37;
 
 /// A challenge lives 2 minutes (RG-ST36-3.3).
 pub const CHALLENGE_TTL_S: u64 = 120;
@@ -11,13 +22,81 @@ pub const CHALLENGE_TTL_S: u64 = 120;
 pub const CHALLENGES_MAX: usize = 8;
 
 /// base64url without padding (RFC 4648 section 5).
-pub fn b64url_encode(_bytes: &[u8]) -> String {
-    todo!("T-2 RG-ST36-3.3")
+pub fn b64url_encode(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = c
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (i, b)| n | u32::from(*b) << (16 - 8 * i));
+        for i in 0..=c.len() {
+            out.push(char::from(ALPHABET[(n >> (18 - 6 * i) & 63) as usize]));
+        }
+    }
+    out
 }
 
 /// Strict: no padding, no other alphabet; `None` otherwise.
-pub fn b64url_decode(_text: &str) -> Option<Vec<u8>> {
-    todo!("T-2 RG-ST36-3.3")
+pub fn b64url_decode(text: &str) -> Option<Vec<u8>> {
+    if text.len() % 4 == 1 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(text.len() * 3 / 4);
+    for c in text.as_bytes().chunks(4) {
+        let mut n = 0u32;
+        for (i, b) in c.iter().enumerate() {
+            let v = ALPHABET.iter().position(|a| a == b)? as u32;
+            n |= v << (18 - 6 * i);
+        }
+        let bytes = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
+        // The unused low bits must be zero: one text per byte string.
+        let used = c.len() - 1;
+        if n & ((1 << (24 - 8 * used)) - 1) != 0 {
+            return None;
+        }
+        out.extend_from_slice(&bytes[..used]);
+    }
+    Some(out)
+}
+
+fn client_data_ok(
+    json: &[u8],
+    kind: &str,
+    challenge: &[u8],
+    origin: &str,
+) -> Result<(), &'static str> {
+    let v: serde_json::Value =
+        serde_json::from_slice(json).map_err(|_| "client data is not JSON")?;
+    let text = |k: &str| v.get(k).and_then(serde_json::Value::as_str);
+    if text("type") != Some(kind) {
+        return Err("wrong client data type");
+    }
+    if text("challenge") != Some(&b64url_encode(challenge)) {
+        return Err("wrong challenge");
+    }
+    if text("origin") != Some(origin) {
+        return Err("wrong origin");
+    }
+    match v.get("crossOrigin") {
+        None | Some(serde_json::Value::Bool(false)) => Ok(()),
+        _ => Err("cross-origin request"),
+    }
+}
+
+/// The 37 bytes of authenticator data, flags checked: user presence and verification.
+fn flags_ok(auth: &[u8], at: bool) -> Result<(), &'static str> {
+    if auth.len() < AUTH_DATA_LEN || auth[..32] != Sha256::digest(b"localhost")[..] {
+        return Err("wrong relying party");
+    }
+    let need = UP | UV | if at { AT } else { 0 };
+    if auth[32] & need != need {
+        return Err("user presence or verification missing");
+    }
+    Ok(())
+}
+
+fn verifying_key(spki: &[u8]) -> Option<VerifyingKey> {
+    VerifyingKey::from_public_key_der(spki).ok()
 }
 
 /// What the page sends for a proof, decoded.
@@ -30,12 +109,29 @@ pub struct Assertion {
 
 /// The key an assertion was verified with: its enrolled record.
 pub fn verify_assertion<'a>(
-    _a: &Assertion,
-    _enrolled: &'a [Authenticator],
-    _challenge: &[u8],
-    _origin: &str,
+    a: &Assertion,
+    enrolled: &'a [Authenticator],
+    challenge: &[u8],
+    origin: &str,
 ) -> Result<&'a Authenticator, &'static str> {
-    todo!("T-2 RG-ST36-3.3, INV-ST36-5")
+    let id = b64url_encode(&a.credential_id);
+    let auth = enrolled
+        .iter()
+        .find(|e| e.credential_id == id)
+        .ok_or("unknown credential")?;
+    client_data_ok(&a.client_data_json, "webauthn.get", challenge, origin)?;
+    flags_ok(&a.authenticator_data, false)?;
+    if a.authenticator_data.len() != AUTH_DATA_LEN {
+        return Err("trailing bytes in authenticator data");
+    }
+    let key = b64url_decode(&auth.spki)
+        .and_then(|d| verifying_key(&d))
+        .ok_or("stored key unreadable")?;
+    let sig = Signature::from_der(&a.signature).map_err(|_| "signature unreadable")?;
+    let mut msg = a.authenticator_data.clone();
+    msg.extend_from_slice(&Sha256::digest(&a.client_data_json));
+    key.verify(&msg, &sig).map_err(|_| "signature invalid")?;
+    Ok(auth)
 }
 
 /// What the page sends for an enrolment, decoded.
@@ -49,11 +145,27 @@ pub struct Registration {
 
 /// `(credential id, spki)` as base64url, ready to store.
 pub fn verify_registration(
-    _r: &Registration,
-    _challenge: &[u8],
-    _origin: &str,
+    r: &Registration,
+    challenge: &[u8],
+    origin: &str,
 ) -> Result<(String, String), &'static str> {
-    todo!("T-2 RG-ST36-3.4, INV-ST36-6")
+    if r.alg != -7 {
+        return Err("algorithm is not ES256");
+    }
+    client_data_ok(&r.client_data_json, "webauthn.create", challenge, origin)?;
+    flags_ok(&r.authenticator_data, true)?;
+    // Attested data: aaguid (16), id length (2), the credential id, then the COSE key.
+    let d = &r.authenticator_data[AUTH_DATA_LEN..];
+    let len = d
+        .get(16..18)
+        .map(|l| usize::from(u16::from_be_bytes([l[0], l[1]])));
+    if len != Some(r.credential_id.len())
+        || d.get(18..18 + r.credential_id.len()) != Some(&r.credential_id[..])
+    {
+        return Err("credential id mismatch");
+    }
+    verifying_key(&r.spki).ok_or("key is not P-256")?;
+    Ok((b64url_encode(&r.credential_id), b64url_encode(&r.spki)))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,23 +191,44 @@ impl ChallengeStore {
     /// Registers `bytes` (random, from the caller) for `purpose` and, for `Go`, `(id, fingerprint)`.
     pub fn make(
         &mut self,
-        _bytes: [u8; 32],
-        _purpose: Purpose,
-        _binding: Option<(String, String)>,
-        _now: u64,
+        bytes: [u8; 32],
+        purpose: Purpose,
+        binding: Option<(String, String)>,
+        now: u64,
     ) {
-        todo!("T-2 RG-ST36-3.3")
+        if self.live.len() == CHALLENGES_MAX {
+            self.live.pop_front();
+        }
+        self.live.push_back(Live {
+            bytes,
+            purpose,
+            binding,
+            made_at: now,
+        });
     }
 
     /// Consumes the challenge, valid or not (D-3). `Err` is a refusal id.
     pub fn take(
         &mut self,
-        _bytes: &[u8],
-        _purpose: Purpose,
-        _binding: Option<(&str, &str)>,
-        _now: u64,
+        bytes: &[u8],
+        purpose: Purpose,
+        binding: Option<(&str, &str)>,
+        now: u64,
     ) -> Result<(), &'static str> {
-        todo!("T-2 RG-ST36-3.3, PROP-ST36-3")
+        let at = self
+            .live
+            .iter()
+            .position(|c| c.bytes[..] == *bytes)
+            .ok_or("proof_invalid")?;
+        let c = self.live.remove(at).ok_or("proof_invalid")?;
+        let same = c.binding.as_ref().map(|(a, b)| (a.as_str(), b.as_str())) == binding;
+        if c.purpose != purpose || !same {
+            return Err("proof_invalid");
+        }
+        if now.saturating_sub(c.made_at) > CHALLENGE_TTL_S {
+            return Err("proof_expired");
+        }
+        Ok(())
     }
 }
 
