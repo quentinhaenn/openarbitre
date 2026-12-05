@@ -205,3 +205,8 @@ Std = [
 
 ## Plan questions
 None beyond Q1 of `02_specs.md`.
+
+## Arbitrations (Quentin, 2026-12-05)
+
+- **Q1: (a).** A decision's options live on the item (`options`, `chosen`, `choose`).
+- **Edit rights:** only the creating module (`via`) and the pilot may edit an item; widen only on a real need.
