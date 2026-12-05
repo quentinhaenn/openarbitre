@@ -1,8 +1,8 @@
 {
-  "feature": "ST-35 — arbitre serve and the local PWA: server, exposure, performance guard",
+  "feature": "ST-35 \u2014 arbitre serve and the local PWA: server, exposure, performance guard",
   "started_at": "2026-12-05T00:00:00+00:00",
-  "source": ".ctdd/cadre/04_plan.md § ST-35",
-  "current_phase": "5_da_done_waiting_go",
+  "source": ".ctdd/cadre/04_plan.md \u00a7 ST-35",
+  "current_phase": "8_review_done",
   "phases": {
     "1_story": {
       "status": "done",
@@ -40,7 +40,7 @@
       "iterations": [
         {
           "iteration": 1,
-          "verdict": "PASSE AVEC RÉSERVES",
+          "verdict": "PASSE AVEC R\u00c9SERVES",
           "findings": {
             "blocking": [],
             "major": [
@@ -72,14 +72,26 @@
       ]
     },
     "6_skeleton": {
-      "status": "not started (stop before phase 6: waiting for Quentin's go)"
+      "status": "done",
+      "note": "skeleton folded into test-first tasks: zones.toml, expose/log/changes and tests written before wiring"
+    },
+    "7_implementation": {
+      "status": "done",
+      "tasks": "T-1..T-11 on st-35/story, one commit each (T-4a and T-4b share one commit)",
+      "tests": "unit + tests/serve.rs (30) + tests/serve_agent.rs (9) + conformance with surface gui",
+      "mutation": "suspended this sprint; files to mutate at catch-up: crates/cli/src/serve/{expose,log,changes,agent}.rs (Std), crates/cli/src/serve/{routes,watch}.rs, crates/cli/src/call.rs, crates/web/src/lib.rs"
+    },
+    "8_review": {
+      "status": "done",
+      "reviewer": "findings fixed: relative --store path broke the watcher (absolute path now, test added); Linux-only watch code hygiene",
+      "ponytail": "open, not applied: Changes::generation/parked test-only accessors, watch.rs unsupported-OS stub, routes::done wrapper"
     }
   },
   "gates": {
-    "G-1": "lane F agrees to call.rs / main.rs change (before PR 1)",
+    "G-1": "agreed by the coordinator (T-1)",
     "G-2": "Quentin installs the agent on the Mac and checks the UX list (before PR 3 done)",
     "G-3": "ci-change label on CI-35 (Quentin alone)",
-    "G-4": "lane F agrees to root Cargo.toml and ST-01-dependencies.md rows for the PWA dependencies (before PR 3)",
+    "G-4": "agreed by the coordinator (T-8)",
     "G-5": "only if the start-up read of the journal exceeds the memory margin: head-position query in arbitre-sqlite"
   },
   "ddd_zone": "generic with a supporting part (exposure, agent file)",
