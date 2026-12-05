@@ -79,6 +79,28 @@ def rule_edges(metadata: dict) -> list[str]:
     return lines
 
 
+MODULES = ("arbitre-plan", "arbitre-diff", "arbitre-agents")
+MODULE_FORBIDDEN = ("arbitre-sqlite", "arbitre-sources", "arbitre-memory")
+
+
+def rule_module_edges(metadata: dict) -> list[str]:
+    """(f) RG-STA1-13.1: a module crate has no direct dependency, dev excluded, on another module,
+    `arbitre-sqlite`, `arbitre-sources` or `arbitre-memory`."""
+    names = {p["id"]: p["name"] for p in metadata["packages"]}
+    lines = []
+    for node in metadata["resolve"]["nodes"]:
+        src = names[node["id"]]
+        if src not in MODULES:
+            continue
+        for d in node["deps"]:
+            dst = names[d["pkg"]]
+            if (dst in MODULES or dst in MODULE_FORBIDDEN) and dst != src and any(
+                k["kind"] != "dev" for k in d["dep_kinds"]
+            ):
+                lines.append(f"{src} depends on {dst}, forbidden for a module crate")
+    return lines
+
+
 def rule_forbidden(trees: dict[str, str]) -> list[str]:
     """(b) Forbidden dependencies in the normal graph of a browser-list crate.
 
@@ -162,8 +184,13 @@ def run(*cmd: str) -> str:
 
 
 def main(argv: list[str]) -> int:
-    """Runs `cargo metadata` and `cargo tree`, reads manifests and sources, applies (a) to (e). 0 = green."""
+    """`module-edges` argument: rule (f) only. Otherwise runs `cargo metadata` and `cargo tree`, reads manifests and sources, applies (a) to (e). 0 = green."""
     metadata = json.loads(run("cargo", "metadata", "--format-version", "1", "--locked"))
+    if argv == ["module-edges"]:
+        lines = rule_module_edges(metadata)
+        for line in lines:
+            print(f"graph: {line}", file=sys.stderr)
+        return 1 if lines else 0
     workspace_root = Path(metadata["workspace_root"])
     members = {
         p["name"]: Path(p["manifest_path"]) for p in metadata["packages"] if p["id"] in metadata["workspace_members"]

@@ -110,6 +110,19 @@ class TestGraph(unittest.TestCase):
         m = meta({"arbitre-plan": ["arbitre-sqlite"], "arbitre-sqlite": ["arbitre-core"], "arbitre-core": []})
         self.assertTrue(graph.rule_edges(m))
 
+    def test_module_edges(self):
+        base = {"arbitre-core": []}
+        for src, dst in (("arbitre-plan", "arbitre-diff"), ("arbitre-diff", "arbitre-sources"),
+                         ("arbitre-agents", "arbitre-sqlite"), ("arbitre-plan", "arbitre-memory")):
+            m = meta({src: ["arbitre-core", dst], dst: [], **base})
+            self.assertTrue(graph.rule_module_edges(m), (src, dst))
+        self.assertEqual(graph.rule_module_edges(meta({"arbitre-plan": ["arbitre-core"], **base})), [])
+
+    def test_module_edges_dev_excluded(self):
+        m = meta({"arbitre-plan": ["arbitre-diff"], "arbitre-diff": []})
+        m["resolve"]["nodes"][1]["deps"][0]["dep_kinds"] = [{"kind": "dev", "target": None}]
+        self.assertEqual(graph.rule_module_edges(m), [])
+
     def test_core_to_a_component_rejected(self):
         self.assertTrue(graph.rule_edges(meta({"arbitre-core": ["arbitre-plan"], "arbitre-plan": []})))
 
