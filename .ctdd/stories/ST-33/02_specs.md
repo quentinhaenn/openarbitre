@@ -30,7 +30,7 @@
 | D-1 | **No dependency on ST-A1 PR 2.** `arbitre/settings` (PR 2) is not used: agents settings live in the module's own namespace, read-only in this story. Tests write them through the module's store view. The writer is a `pilot_only` action in ST-44 (agents settings), the only story that has `pilot_only`. Consequence until then: no critical target, no engaging operation, so draft and preprod gestures are always refused (safe default, Q-ST33-3). | 3.1 |
 | D-2 | `--copy` is always required (no session registry yet to derive it from a chantier); `--repo` is a declared name; `--chantier` is a free declared string. Amends UX "common flags". | 5.1 |
 | D-3 | Fingerprint inputs are stored on the gesture; the fingerprint hash and its display are ST-36/37 (no hashing dependency before PR 2). ST-33 stores `fingerprint` = canonical encoding of `[command, scope, target, repo, copy, revision, rel_dir, version_seen of the main object]`, byte-comparable, no hash. | 5.3 |
-| D-4 | Refusals are kept as `agents/refusal/<key>` records (durable list for the pilot, read by ST-06/44) and also deposited as a signal by the CLI wiring. A signal alone is consumed by the next command of any caller, including the agent's own retry. | 1.6 |
+| D-4 | Refusals are kept as `agents/refusal/<key>` records (durable list for the pilot, read by ST-06/44, `arbitre agents refusal list`). No signal (03_archi decision 2): a module cannot deposit one, and the next command of any caller, the agent's retry included, would consume it. | 1.6 |
 | D-5 | Plain-title test, 200-character limit, locator forms, category map: defaults below, to be confirmed (Q-ST33-2). | 1.3, 3.1, 3.5 |
 
 ## Specifications per user story
@@ -69,7 +69,7 @@
 
 **RG-ST33-1.7 : Idempotent deposit** `@Invariant` [RG-21.5 by analogy, story edge]
 - **Réf AC :** [US-1 edge "twice"]
-- **Expression formelle :** item id = deterministic function of the deposit key `(session or tool, chantier or copy, form, title, form content, scope, target, objects, rel_dir)`; not of the revision nor of time, so a redeposit from a moved head is the same gesture. `Create` on an existing id is refused by the foundation, so the module first reads the item: found and `active` → success `already deposited <id>`, **no write**; found and `done` or `deleted` → treated as a new key (suffix by revision: key adds `revision`). Two concurrent deposits of the same key: exactly one item (the loser sees the foundation's refusal and re-reads).
+- **Expression formelle :** item id = hex FNV-1a-64 of the deposit key (03_archi decision 1; the key is stored, a hit with another stored key → refusal `gesture_key_collision`); the key is a deterministic function of `(session or tool, chantier or copy, form, title, form content, scope, target, objects, rel_dir)`; not of the revision nor of time, so a redeposit from a moved head is the same gesture. `Create` on an existing id is refused by the foundation, so the module first reads the item: found and `active` → success `already deposited <id>`, **no write**; found and `done` or `deleted` → treated as a new key (suffix by revision: key adds `revision`). Two concurrent deposits of the same key: exactly one item (the loser sees the foundation's refusal and re-reads).
 - **Cas d'erreur :** same key, different revision, item still active → `already deposited` with a note `revision kept <old>`; the session must redeposit after the item is closed (ST-44 caducity) — never silently refreeze (RG-25.2).
 
 **RG-ST33-1.8 : Listing before the stack exists** `@Invariant`
@@ -83,7 +83,7 @@
 | 1 | Nominal authorize | Nominal | valid authorize, tool "claude", copy clean | repo head h | item active + extension, `deposited <id>`, exit 0 | 1.1 |
 | 2 | Two sessions, two gestures | Nominal | two keys | — | two items, each with `unblocks` | 1.1, 1.4 |
 | 3 | No Claude Code | Nominal | tool "other-agent" | no `claude` on PATH | accepted | 1.2 |
-| 4 | Title "PR #33" | Erreur | — | — | refused `gesture_title_unclear`, refusal record + signal, no item | 1.3, 1.6 |
+| 4 | Title "PR #33" | Erreur | — | — | refused `gesture_title_unclear`, refusal record, no item | 1.3, 1.6 |
 | 5 | Same deposit twice | Edge | same key | first active | one item, second prints `already deposited`, no write | 1.7 |
 | 6 | Redeposit after close | Edge | same key | item done | new item (key adds revision) | 1.7 |
 | 7 | `--unblocks` unknown id | Erreur | — | — | refused, nothing written | 1.1 |
@@ -132,7 +132,7 @@
 
 **RG-ST33-3.2 : Form "by hand"** `@Invariant` [RG-22.2, 22.6]
 - **Réf AC :** [US-3/AC-3.2]
-- **Expression formelle :** `2 ≤ |steps| ≤ 4`, each step one non-empty line. `address` valid ⇔ scheme `https`, host a domain name (labels of letters, digits, hyphen; at least one dot; not an IP), no user info, no port other than 443, no control character or space. Invalid or absent address → accepted without address, success output carries `warning: address dropped (<reason>)`, a signal is deposited, field `address` empty.
+- **Expression formelle :** `2 ≤ |steps| ≤ 4`, each step one non-empty line. `address` valid ⇔ scheme `https`, host a domain name (labels of letters, digits, hyphen; at least one dot; not an IP), no user info, no port other than 443, no control character or space. Invalid or absent address → accepted without address, success output carries `warning: address dropped (<reason>)`, field `address` empty, field `address_dropped` holds the reason.
 - **Cas d'erreur :** steps outside 2..4 → `gesture_form_invalid`.
 
 **RG-ST33-3.3 : Form "decision"** `@Invariant` [RG-22.3]
@@ -158,7 +158,7 @@
 | 3 | No scope given | Edge | command, object | — | scope production, requires object | 3.1, 3.5 |
 | 4 | One step | Erreur | 1 step | — | refused | 3.2 |
 | 5 | Five steps | Erreur | 5 steps | — | refused | 3.2 |
-| 6 | http address | Edge | `http://x.io` | — | accepted, address dropped, warning + signal | 3.2 |
+| 6 | http address | Edge | `http://x.io` | — | accepted, address dropped, warning | 3.2 |
 | 7 | One option | Erreur | `a=x` | — | refused | 3.3 |
 | 8 | Options a, c | Erreur | letters not consecutive | — | refused | 3.3 |
 | 9 | Command of 201 characters | Erreur | — | — | refused (200 passes) | 3.1 |
@@ -274,7 +274,7 @@
 | Dépendance | Type | Description | Impact |
 |---|---|---|---|
 | ST-A1 PR 1 (`item`, `graph`, `Context.caller`, `Repo`, `SimRepo`) | Interne, mergée | `apply_items`, `Create` with explicit id, `AddEdge`, `parent`, options | Bloquant, satisfait |
-| `signals` (cli, `signals::deposit`) | Interne | modules cannot write `arbitre/signal`; the CLI wiring does | Non-bloquant, voir CONFLIT-ST33-1 |
+| `signals` (cli, `signals::deposit`) | Interne | modules cannot write `arbitre/signal`; the CLI wiring does | Non utilisé (03_archi decision 2) |
 | New crates `arbitre-agents`, `arbitre-sources` | Interne | Cargo.toml lines, `modules.rs` line, `wiring/agents.rs`, boundary CI edges (existing `graph.py` rules must accept them) | Bloquant pour le plan |
 | git CLI | Externe | read by `arbitre-sources::git` | Faible |
 | ST-A1 PR 2 | Non utilisée | settings writer, `pilot_only`, `Forge` | Aucun |
@@ -283,7 +283,7 @@
 
 | # | Règles | Description | Résolution proposée |
 |---|---|---|---|
-| CONFLIT-ST33-1 | RG-21.9 vs `signals` | A signal is shown by the next command of any caller and marked read; the agent's retry would consume it before the pilot sees it. A module also cannot write the `arbitre` namespace. | D-4: durable `agents/refusal` records (module namespace) + a signal from the CLI wiring. |
+| CONFLIT-ST33-1 | RG-21.9 vs `signals` | A signal is shown by the next command of any caller and marked read; the agent's retry would consume it before the pilot sees it. A module also cannot write the `arbitre` namespace. | D-4: durable `agents/refusal` records (module namespace); no signal. |
 | CONFLIT-ST33-2 | RG-ST33-1.8 vs UX-5 | `item list` is the foundation's and cannot show module extension fields (form, category). | Module action `arbitre agents gesture list` shows them; `item list` keeps showing the item. UX-5 holds for that action. |
 | AMB-ST33-1 | RG-21.5 | Whether a report point is addressed to the pilot or an agent is unstated (AC-21.5 says "added to the stack"; US-24 says only pilot-only things reach the pilot). | Q-ST33-1. |
 | AMB-ST33-2 | RG-22.7 | "Mandatory for any approval": every `authorize` has category `approval`. | Read as the RG-22.7 case list: object required for scope merge or production only. |
@@ -308,7 +308,7 @@
 - `INV-ST33-13` : `rel_dir` normalization (no `..`, relative) and fingerprint canonical, key-order independent — RG-5.3
 
 ### @Property
-- `PROP-ST33-1` : every refused deposit leaves a refusal record and a signal; a tool error leaves none — simulateur: `SimStore`, `SimClock` — RG-1.6
+- `PROP-ST33-1` : every refused deposit leaves a refusal record; a tool error leaves none — simulateur: `SimStore`, `SimClock` — RG-1.6
 - `PROP-ST33-2` : copy checks (absent, dirty tracked, stale revision, untracked ignored) — simulateur: `SimRepo`; real temporary git repository for the adapter — RG-5.1, 5.4
 - `PROP-ST33-3` : concurrent identical deposits create one item — simulateur: two processes on one SQLite file — RG-1.7
 - `PROP-ST33-4` : permutations of the same report batches, in any order, converge to the same items — simulateur: `SimStore` — RG-2.2

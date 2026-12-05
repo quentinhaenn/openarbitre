@@ -10,7 +10,7 @@ Surface = CLI only (MCP derives the same actions, ST-07). Conventions kept: comm
 ## Journeys
 
 1. **Deposit a gesture** (agent): one command with flags; prints one line `deposited <id>  <form>  <title>`; exit 0.
-2. **Deposit refused** (agent): exit refusal; stderr `refused (<error id>): <field>: <rule>`; the same text is written as a pilot-visible signal `deposit refused: <session or depositor> / <title>: <reason>`. No context switch for the agent: it fixes and retries.
+2. **Deposit refused** (agent): exit refusal; stderr `refused (<error id>): <field>: <rule>`; the same facts are kept as a pilot-visible refusal record, listed by `arbitre agents refusal list`. No context switch for the agent: it fixes and retries.
 3. **End-of-phase report** (agent): `arbitre agents report` with `--chantier`, repeated `--point "<key>=<title>"` (key optional) and an optional `--framing` list; prints `reported <n> new, <m> already known`; nothing remaining is `reported 0 new, 0 already known`, exit 0.
 4. **Pilot checks** : `arbitre item list` shows gestures like other items, with form, category and an unverified marker; `arbitre signals` (existing next-command signal line) shows refusals.
 
@@ -47,7 +47,7 @@ Option 1 (recommended): three action words as above, each with only its own flag
 | `gesture_copy_invalid` | `copy: absent` / `copy: tracked files modified` / `revision: <declared> is not the head <head>` |
 | `gesture_route_invalid` | `recipient: not for the pilot (<reason>), returned to an agent` |
 
-A refusal for an address (http, malformed) is **not** a refusal: success line gets a second line `warning: address dropped (not https)` and a signal.
+A refusal for an address (http, malformed) is **not** a refusal: success line gets a second line `warning: address dropped (not https)`, kept on the gesture.
 
 ## States
 
@@ -59,7 +59,7 @@ A refusal for an address (http, malformed) is **not** a refusal: success line ge
 
 - UX-1 : each form's command rejects another form's flag with a usage error (exit 2) naming the flag.
 - UX-2 : every refusal message contains the field name and the violated rule; none is a bare "invalid".
-- UX-3 : every refusal also appears as a signal on the next command, with the title and reason.
+- UX-3 : every refusal appears in `arbitre agents refusal list` with title and reason.
 - UX-4 : a successful deposit prints exactly one line starting with the item id's word `deposited`; `--json` has the same facts.
 - UX-5 : `arbitre item list` shows form, category and the unverified marker for each gesture with no colour dependency.
 - UX-6 : replaying a deposit or a report prints `already` and exits 0.
