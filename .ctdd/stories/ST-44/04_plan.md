@@ -156,3 +156,10 @@ Mutation: none in this plan; catch-up session at the sprint's end on `pilot.rs` 
 - **Q2** (`02_specs.md`): the interface declares a gesture done through `agents.gesture.done`: (a) as specified, recommended; (b) amend the frozen foundation; (c) unguarded.
 - **Q3** (`02_specs.md`): a resumed session under a new id reads only after ST-38b: (a) accept, recommended; (b) also allow other sessions of the work stream.
 - **Q4** (`02_specs.md`): the observation views (`item show`, `gesture list`) stay open to every session: (a) accept, delivery claim only, recommended; (b) make them identity-aware (foundation amendment).
+
+## Arbitrations (Quentin, 2026-12-05)
+
+- **Q1: (b)** add now: a session may withdraw its own gesture; it shows as "withdrawn by the agent", never as decided (cadre 05b, N-3).
+- **Q2: (a)** the interface marks a gesture done through the guarded `agents.gesture.done`.
+- **Q3: (a)** a resumed session reads its answers once ST-38b re-attaches it.
+- **Q4: (a)** list views stay open to every session; the guarantee is delivery, not secrecy (threat model).
