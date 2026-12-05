@@ -212,8 +212,13 @@ impl SimForge {
 
     /// Moves an existing object to `state` and bumps its version.
     pub fn set_state(&self, kind: ForgeKind, locator: &str, state: ForgeState) {
-        let _ = (kind, locator, state);
-        todo!("T-10: SimForge::set_state, RG-STA1-11.2")
+        let mut st = self.state.borrow_mut();
+        let o = st
+            .objects
+            .get_mut(&(kind, locator.to_string()))
+            .expect("an object put first");
+        o.state = state;
+        o.version += 1;
     }
 
     pub fn fail_next(&self, error: PortError) {
@@ -227,7 +232,15 @@ impl Forge for SimForge {
         kind: ForgeKind,
         locator: &'a str,
     ) -> LocalBoxFuture<'a, Result<ForgeObject, PortError>> {
-        let _ = (kind, locator);
-        todo!("T-10: SimForge::read, RG-STA1-11.2")
+        let mut st = self.state.borrow_mut();
+        let r = match st.failure.take() {
+            Some(e) => Err(e),
+            None => st
+                .objects
+                .get(&(kind, locator.to_string()))
+                .cloned()
+                .ok_or(PortError::NotFound),
+        };
+        Box::pin(core::future::ready(r))
     }
 }
