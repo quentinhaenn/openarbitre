@@ -111,6 +111,14 @@ pub fn map_apply(e: ApplyError) -> ActionError {
     }
 }
 
+/// `ItemApplyError` → the op's own refusal, or `map_apply`.
+pub fn map_item(e: arbitre_core::ItemApplyError) -> ActionError {
+    match e {
+        arbitre_core::ItemApplyError::Refused(e) => e,
+        arbitre_core::ItemApplyError::Apply(a) => map_apply(a),
+    }
+}
+
 /// One poll on a no-op waker (ST-02 futures are ready, spike S1-A); `Pending` → `internal_error`.
 pub fn block_on<F: Future>(fut: F) -> Result<F::Output, ActionError> {
     match std::pin::pin!(fut).poll(&mut Context::from_waker(Waker::noop())) {

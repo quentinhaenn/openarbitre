@@ -157,7 +157,7 @@ fn create_on_behalf_of_the_user_records_via() {
         unreachable!()
     };
     *on_behalf_of_user = true;
-    let out = run(&[], &[], Actor::Module("plan"), &[op.clone()]).unwrap();
+    let out = run(&[], &[], Actor::Module("plan"), std::slice::from_ref(&op)).unwrap();
     assert!(out.contains(&t("item/i", "creator", "\"user\"")));
     assert!(out.contains(&t("item/i", "via", "\"plan\"")));
     // only a module can create for the user
@@ -242,11 +242,11 @@ fn closing_rule_through_set_status() {
     let ok = |items: &[Item], actor, to| run(items, &[], actor, &[status(&items[0].id, to)]);
     // 1 creator; 2 other module; 3 user item; 4 source; 5 other source; 6 pilot
     assert_eq!(
-        ok(&[g.clone()], Actor::Module("agents"), Done).unwrap(),
+        ok(std::slice::from_ref(&g), Actor::Module("agents"), Done).unwrap(),
         vec![t("item/g", "status", DONE)]
     );
     assert_eq!(
-        id_of(ok(&[g.clone()], Actor::Module("plan"), Done).unwrap_err()),
+        id_of(ok(std::slice::from_ref(&g), Actor::Module("plan"), Done).unwrap_err()),
         "actor_forbidden"
     );
     let u = it("u", Creator::User);
@@ -256,11 +256,11 @@ fn closing_rule_through_set_status() {
     );
     let s = it("s", Creator::Source("x".into()));
     assert_eq!(
-        ok(&[s.clone()], Actor::Source("x"), Done).unwrap(),
+        ok(std::slice::from_ref(&s), Actor::Source("x"), Done).unwrap(),
         vec![t("item/s", "status", DONE)]
     );
     assert_eq!(
-        id_of(ok(&[s.clone()], Actor::Source("y"), Done).unwrap_err()),
+        id_of(ok(std::slice::from_ref(&s), Actor::Source("y"), Done).unwrap_err()),
         "actor_forbidden"
     );
     assert_eq!(
@@ -269,44 +269,47 @@ fn closing_rule_through_set_status() {
     );
     // active to deleted
     assert_eq!(
-        ok(&[g.clone()], Actor::Module("agents"), Deleted).unwrap(),
+        ok(std::slice::from_ref(&g), Actor::Module("agents"), Deleted).unwrap(),
         vec![t("item/g", "status", "\"deleted\"")]
     );
     // 7 reopen
     let d = with(g.clone(), |i| i.stored = Done);
     assert_eq!(
-        ok(&[d.clone()], Actor::Module("agents"), Active).unwrap(),
+        ok(std::slice::from_ref(&d), Actor::Module("agents"), Active).unwrap(),
         vec![t("item/g", "status", ACTIVE)]
     );
     assert_eq!(
-        ok(&[d.clone()], Actor::Pilot, Active).unwrap(),
+        ok(std::slice::from_ref(&d), Actor::Pilot, Active).unwrap(),
         vec![t("item/g", "status", ACTIVE)]
     );
     // done to deleted is not a listed transition
     assert_eq!(
-        id_of(ok(&[d.clone()], Actor::Module("agents"), Deleted).unwrap_err()),
+        id_of(ok(std::slice::from_ref(&d), Actor::Module("agents"), Deleted).unwrap_err()),
         "item_invalid"
     );
     // 7b deleted is final, pilot included; same status is not a transition
     let x = with(g.clone(), |i| i.stored = Deleted);
     for a in [Actor::Module("agents"), Actor::Pilot] {
         assert_eq!(
-            id_of(ok(&[x.clone()], a, Active).unwrap_err()),
+            id_of(ok(std::slice::from_ref(&x), a, Active).unwrap_err()),
             "status_final"
         );
         assert_eq!(
-            id_of(ok(&[x.clone()], a, Done).unwrap_err()),
+            id_of(ok(std::slice::from_ref(&x), a, Done).unwrap_err()),
             "status_final"
         );
     }
-    assert_eq!(ok(&[x.clone()], Actor::Pilot, Deleted).unwrap(), vec![]);
+    assert_eq!(
+        ok(std::slice::from_ref(&x), Actor::Pilot, Deleted).unwrap(),
+        vec![]
+    );
     assert_eq!(
         id_of(ok(&[x], Actor::Module("plan"), Active).unwrap_err()),
         "actor_forbidden"
     );
     // same status: success, no write
     assert_eq!(
-        ok(&[g.clone()], Actor::Module("agents"), Active).unwrap(),
+        ok(std::slice::from_ref(&g), Actor::Module("agents"), Active).unwrap(),
         vec![]
     );
     assert_eq!(ok(&[d], Actor::Module("agents"), Done).unwrap(), vec![]);
@@ -324,7 +327,7 @@ fn edit_rule_through_update() {
     let g = agents("g");
     // 8 other module; 9 creator; 10 user item by another module; 10b by its via module
     let e = run(
-        &[g.clone()],
+        std::slice::from_ref(&g),
         &[],
         Actor::Module("plan"),
         &[update("g", Some("n"), None)],
@@ -332,7 +335,7 @@ fn edit_rule_through_update() {
     .unwrap_err();
     assert_eq!(id_of(e), "actor_forbidden");
     let out = run(
-        &[g.clone()],
+        std::slice::from_ref(&g),
         &[],
         Actor::Module("agents"),
         &[update("g", Some("n"), None)],
@@ -341,7 +344,7 @@ fn edit_rule_through_update() {
     assert_eq!(out, vec![t("item/g", "title", "\"n\"")]);
     let u = with(it("u", Creator::User), |i| i.via = Some("plan".into()));
     let e = run(
-        &[u.clone()],
+        std::slice::from_ref(&u),
         &[],
         Actor::Module("agents"),
         &[update("u", Some("n"), None)],
@@ -349,7 +352,7 @@ fn edit_rule_through_update() {
     .unwrap_err();
     assert_eq!(id_of(e), "actor_forbidden");
     let out = run(
-        &[u.clone()],
+        std::slice::from_ref(&u),
         &[],
         Actor::Module("plan"),
         &[update("u", None, Some(Some("2026-01-02")))],
@@ -372,7 +375,13 @@ fn update_validates_the_result_and_skips_no_change() {
         i.due = Some("2026-01-01".into());
     });
     // row 4: clearing the due date of a dated item
-    let e = run(&[dated.clone()], &[], m, &[update("g", None, Some(None))]).unwrap_err();
+    let e = run(
+        std::slice::from_ref(&dated),
+        &[],
+        m,
+        &[update("g", None, Some(None))],
+    )
+    .unwrap_err();
     assert_eq!(id_of(e), "item_invalid");
     let e = run(&[agents("g")], &[], m, &[update("g", Some(" "), None)]).unwrap_err();
     assert_eq!(id_of(e), "item_invalid");
@@ -598,7 +607,13 @@ fn retire_and_restore() {
         (Actor::Foundation, "arbitre"),
         (Actor::Source("x"), "source:x"),
     ] {
-        let out = run(&its, &[edge("A", "B")], actor, &[retire.clone()]).unwrap();
+        let out = run(
+            &its,
+            &[edge("A", "B")],
+            actor,
+            std::slice::from_ref(&retire),
+        )
+        .unwrap();
         assert_eq!(
             out,
             vec![
@@ -609,11 +624,23 @@ fn retire_and_restore() {
     }
     // already retired / not retired: nothing
     assert_eq!(
-        run(&its, &[retired("A", "B")], Actor::Pilot, &[retire.clone()]).unwrap(),
+        run(
+            &its,
+            &[retired("A", "B")],
+            Actor::Pilot,
+            std::slice::from_ref(&retire)
+        )
+        .unwrap(),
         vec![]
     );
     assert_eq!(
-        run(&its, &[edge("A", "B")], Actor::Pilot, &[restore.clone()]).unwrap(),
+        run(
+            &its,
+            &[edge("A", "B")],
+            Actor::Pilot,
+            std::slice::from_ref(&restore)
+        )
+        .unwrap(),
         vec![]
     );
     // restore
@@ -621,7 +648,7 @@ fn retire_and_restore() {
         &its,
         &[retired("A", "B")],
         Actor::Foundation,
-        &[restore.clone()],
+        std::slice::from_ref(&restore),
     )
     .unwrap();
     assert_eq!(out, vec![t(&rec, "retired", "0")]);
@@ -629,7 +656,7 @@ fn retire_and_restore() {
         &its,
         &[retired("A", "B")],
         Actor::Source("x"),
-        &[restore.clone()],
+        std::slice::from_ref(&restore),
     )
     .unwrap_err();
     assert_eq!(id_of(e), "actor_forbidden");
@@ -661,7 +688,7 @@ fn choose_is_the_pilots() {
         id: "d".into(),
         option: o.into(),
     };
-    let out = run(&[d.clone()], &[], Actor::Pilot, &[choose("b")]).unwrap();
+    let out = run(std::slice::from_ref(&d), &[], Actor::Pilot, &[choose("b")]).unwrap();
     assert_eq!(
         out,
         vec![t("item/d", "chosen", "\"b\""), t("item/d", "status", DONE)]
@@ -673,12 +700,12 @@ fn choose_is_the_pilots() {
         Actor::Source("x"),
     ] {
         assert_eq!(
-            id_of(run(&[d.clone()], &[], a, &[choose("a")]).unwrap_err()),
+            id_of(run(std::slice::from_ref(&d), &[], a, &[choose("a")]).unwrap_err()),
             "actor_forbidden"
         );
     }
     assert_eq!(
-        id_of(run(&[d.clone()], &[], Actor::Pilot, &[choose("zz")]).unwrap_err()),
+        id_of(run(std::slice::from_ref(&d), &[], Actor::Pilot, &[choose("zz")]).unwrap_err()),
         "option_invalid"
     );
     assert_eq!(

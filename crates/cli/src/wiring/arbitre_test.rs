@@ -122,6 +122,17 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             vec![],
         )),
         action(
+            "arbitre.test.caller",
+            "Returns the caller of this call.",
+            vec![],
+            vec![prop(
+                "caller",
+                "ARBITRE_SESSION, when set.",
+                false,
+                string(None),
+            )],
+        ),
+        action(
             "arbitre.test-foundation",
             "A foundation action.",
             vec![],
@@ -152,6 +163,9 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         "arbitre.test.write" => write(&input, env),
         "arbitre.test.read" => read(env),
         "arbitre.test.signal" => signal(&input, env),
+        "arbitre.test.caller" => Ok(object(
+            env.caller.iter().map(|c| ("caller", Value::Str(c.clone()))),
+        )),
         // noop, bad-output (misses its required key), group, group.child, test-foundation
         _ => Ok(object([])),
     }
@@ -170,7 +184,7 @@ fn write(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let change = LocalChange {
         record: RecordId {
             module: "arbitre".into(),
-            category: "item".into(),
+            category: "probe".into(),
             id: key.into(),
         },
         change: Change::field("v", key.as_bytes()),
@@ -184,7 +198,7 @@ fn read(env: &Env<'_>) -> Result<Value, ActionError> {
     let writes = wait(env.store.writes_since(Position::START))?;
     let keys = writes
         .into_iter()
-        .filter(|(_, w)| w.record.module == "arbitre" && w.record.category == "item")
+        .filter(|(_, w)| w.record.module == "arbitre" && w.record.category == "probe")
         .map(|(_, w)| Value::Str(w.record.id))
         .collect();
     Ok(object([("keys", Value::List(keys))]))

@@ -9,15 +9,18 @@ use arbitre_sqlite::{Options, SqliteStore};
 use serde_json::Value as Json;
 use support::*;
 
-const NOW: &str = "1768485900000";
+const NOW: u64 = 1_768_485_900_000;
 
 struct Ctx {
     store: PathBuf,
+    /// Pinned time, one more ms per call: two creations never share an id.
+    tick: std::cell::Cell<u64>,
 }
 
 fn ctx(tag: &str) -> Ctx {
     let c = Ctx {
         store: tmp(tag).join("arbitre.db"),
+        tick: 0.into(),
     };
     for m in ["fake-a", "fake-b"] {
         assert_eq!(c.go(&["module", "enable", "--module", m]).0, 0);
@@ -30,7 +33,8 @@ impl Ctx {
     fn go(&self, args: &[&str]) -> (i32, Json) {
         let args = [args, &["--json"]].concat();
         let mut c = on(&self.store, &[], &args);
-        c.env("ARBITRE_TEST_NOW", NOW);
+        self.tick.set(self.tick.get() + 1);
+        c.env("ARBITRE_TEST_NOW", (NOW + self.tick.get()).to_string());
         let r = run(&mut c);
         let d = doc(&r);
         let body = if r.code == 0 { success(&d) } else { d };
@@ -87,7 +91,10 @@ fn a_module_creates_an_item_listed_with_its_creator_and_derived_fields() {
     // US-1 rows 1 and 7; INV-STA1-3
     let c = ctx("list");
     let a = c.add("fake-a", "Hello");
-    assert!(a.ends_with(&format!("-{NOW}-0")), "{a}");
+    let (device, rest) = a.split_once('-').expect("device-time-index");
+    assert_eq!(device.len(), 32);
+    let (now, index) = rest.split_once('-').expect("time-index");
+    assert!(now.parse::<u64>().unwrap() > NOW && index == "0", "{a}");
     let list = c.items();
     assert_eq!(list["bad_records"], serde_json::json!([]));
     let row = c.row(&a);
@@ -252,8 +259,11 @@ fn item_list_filters() {
             .map(|r| r["id"].as_str().unwrap().to_string())
             .collect()
     };
-    assert_eq!(ids(&["item", "list", "--status", "done"]), [a.clone()]);
-    assert_eq!(ids(&["item", "list", "--status", "active"]), [b.clone()]);
+    assert_eq!(ids(&["item", "list", "--status", "done"]), vec![a.clone()]);
+    assert_eq!(
+        ids(&["item", "list", "--status", "active"]),
+        vec![b.clone()]
+    );
     assert_eq!(
         ids(&["item", "list", "--type", "knowledge"]),
         Vec::<String>::new()
@@ -262,6 +272,10 @@ fn item_list_filters() {
     assert_eq!(
         ids(&["item", "list", "--recipient", "agent"]),
         Vec::<String>::new()
+    );
+    assert_eq!(
+        c.refused(&["item", "list", "--type", "thing"]),
+        "item_invalid"
     );
     // creation order
     assert_eq!(ids(&["item", "list"]), [a, b]);
