@@ -60,43 +60,103 @@ pub fn stack_order(mut v: Vec<Ranked>) -> Vec<Ranked> {
     v
 }
 
-/// 0-based insertion index (RG-ST06-3.1). T-4, INV-ST06-9.
-pub fn insertion_index(
-    _scores: &[u32],
-    _current: Option<usize>,
-    _score: u32,
-    _urgent: bool,
-) -> usize {
-    unimplemented!("T-4: insertion_index")
+/// Longest stored key; past it the insertion re-spreads every rank (RG-ST06-3.1).
+const MAX_KEY: usize = 64;
+
+/// 0-based insertion index (RG-ST06-3.1). `scores` in stack order, `current` = index of the
+/// current gesture. T-4, INV-ST06-9.
+pub fn insertion_index(scores: &[u32], current: Option<usize>, score: u32, urgent: bool) -> usize {
+    let by_score = scores
+        .iter()
+        .position(|&s| s < score)
+        .unwrap_or(scores.len());
+    match (current, urgent) {
+        (Some(c), false) => by_score.max(c + 1),
+        (Some(c), true) => by_score.min(c),
+        (None, _) => by_score,
+    }
 }
 
-/// The stack with `id` inserted at `idx`. T-4.
-pub fn place(_stack: &[Ranked], _idx: usize, _id: &str) -> Vec<Ranked> {
-    unimplemented!("T-4: place")
+/// The stack with `id` inserted at `idx`; every rank is re-spread when no key fits between the
+/// neighbours (a merge tie) or the key would pass `MAX_KEY`. T-4.
+pub fn place(stack: &[Ranked], idx: usize, id: &str) -> Vec<Ranked> {
+    let idx = idx.min(stack.len());
+    let lo = idx.checked_sub(1).map(|i| stack[i].rank.as_str());
+    let hi = stack.get(idx).map(|r| r.rank.as_str());
+    let room = lo.zip(hi).is_none_or(|(l, h)| l < h);
+    let key = room.then(|| between(lo, hi)).filter(|k| k.len() <= MAX_KEY);
+    let mut out = stack.to_vec();
+    let new = Ranked {
+        id: id.into(),
+        rank: key.clone().unwrap_or_default(),
+    };
+    out.insert(idx, new);
+    if key.is_none() {
+        for (r, k) in out.iter_mut().zip(spread(stack.len() + 1)) {
+            r.rank = k;
+        }
+    }
+    out
 }
 
 /// `(id, rank)` of the entries of `new` that differ from `old`. T-4.
-pub fn writes(_old: &[Ranked], _new: &[Ranked]) -> Vec<(String, String)> {
-    unimplemented!("T-4: writes")
+pub fn writes(old: &[Ranked], new: &[Ranked]) -> Vec<(String, String)> {
+    new.iter()
+        .filter(|n| !old.iter().any(|o| o == *n))
+        .map(|n| (n.id.clone(), n.rank.clone()))
+        .collect()
 }
 
-/// First sight of unranked items `(id, urgent)`, in order (RG-ST06-3.2). T-4, INV-ST06-10.
+/// First sight of unranked items `(id, urgent)`, in order, each seeing the previous ones
+/// (RG-ST06-3.2). `scores` covers every member, `eligible` = playable non-questions. T-4,
+/// INV-ST06-10.
 pub fn first_sight(
-    _stack: &[Ranked],
-    _unranked: &[(String, bool)],
-    _scores: &BTreeMap<String, u32>,
-    _eligible: &BTreeSet<String>,
+    stack: &[Ranked],
+    unranked: &[(String, bool)],
+    scores: &BTreeMap<String, u32>,
+    eligible: &BTreeSet<String>,
 ) -> Vec<(String, String)> {
-    unimplemented!("T-4: first_sight")
+    let mut cur = stack.to_vec();
+    for (id, urgent) in unranked {
+        let current = cur.iter().position(|r| eligible.contains(&r.id));
+        let s: Vec<u32> = cur
+            .iter()
+            .map(|r| scores.get(&r.id).copied().unwrap_or(0))
+            .collect();
+        let idx = insertion_index(&s, current, scores.get(id).copied().unwrap_or(0), *urgent);
+        cur = place(&cur, idx, id);
+    }
+    writes(stack, &cur)
 }
 
-/// Rank writes that put `id` at 1-based position `to` (RG-ST06-1.3). T-4, INV-ST06-2.
-pub fn move_to(_stack: &[Ranked], _id: &str, _to: usize) -> Vec<(String, String)> {
-    unimplemented!("T-4: move_to")
+/// Rank writes that put `id` at 1-based position `to` (RG-ST06-1.3); none when it is there.
+/// T-4, INV-ST06-2.
+pub fn move_to(stack: &[Ranked], id: &str, to: usize) -> Vec<(String, String)> {
+    if stack.get(to.wrapping_sub(1)).is_some_and(|r| r.id == id) {
+        return Vec::new();
+    }
+    let rest: Vec<Ranked> = stack.iter().filter(|r| r.id != id).cloned().collect();
+    writes(stack, &place(&rest, to.saturating_sub(1), id))
 }
 
 /// Rank writes that leave the stack in the order `proposed`, and the number of items moved
 /// (RG-ST06-2.5). T-4, INV-ST06-8.
-pub fn apply_order(_stack: &[Ranked], _proposed: &[String]) -> (Vec<(String, String)>, usize) {
-    unimplemented!("T-4: apply_order")
+pub fn apply_order(stack: &[Ranked], proposed: &[String]) -> (Vec<(String, String)>, usize) {
+    let moved = proposed
+        .iter()
+        .enumerate()
+        .filter(|(i, id)| stack.get(*i).map(|r| &r.id) != Some(id))
+        .count();
+    if moved == 0 {
+        return (Vec::new(), 0);
+    }
+    let new: Vec<Ranked> = proposed
+        .iter()
+        .zip(spread(proposed.len()))
+        .map(|(id, rank)| Ranked {
+            id: id.clone(),
+            rank,
+        })
+        .collect();
+    (writes(stack, &new), moved)
 }
