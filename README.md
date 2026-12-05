@@ -103,6 +103,16 @@ Store location: `--store <PATH>`, else a non-empty `ARBITRE_STORE`, else the pla
 
 `arbitre serve` listens on `127.0.0.1:8406` (`--port` changes it) and serves the PWA and a JSON API over the same catalogue as the CLI: `GET /api/<action>?input=<json>` for reads, `POST /api/<action>` for writes, `GET /api/actions`, `GET /api/changes?since=<n>`. It never creates the store; run any `arbitre` command once first. Only the loopback address is bound; requests with a foreign `Host`, `Origin` or `Sec-Fetch-Site` are refused. Residual risk: a local process can still talk to it (no header cap, connection cap or read timeout in `tiny_http`). Design and thresholds: [docs/decisions/ST-35-serve.md](docs/decisions/ST-35-serve.md).
 
+On macOS, keep it running as a per-user launchd agent:
+
+```sh
+cargo build --release
+(cd crates/web && trunk build)          # the PWA, into crates/web/dist
+target/release/arbitre serve install    # prints address, agent, interface, log
+```
+
+`serve install` copies the interface next to the store (`<data>/web/`), writes `~/Library/LaunchAgents/dev.openarbitre.serve.plist` for the binary you ran it with (run it again after moving the binary) and loads it; `--port` and `--store` are recorded in it. Open `http://localhost:8406`: the page lists the items and follows changes made from a terminal; it is installable (Dock icon) but has no offline mode. The agent restarts after a crash no sooner than every 30 seconds and not after a clean stop. Logs: `~/Library/Logs/arbitre-serve.log`. Status: `launchctl print gui/$(id -u)/dev.openarbitre.serve`. Remove it with `arbitre serve uninstall` (the store, the interface copy and the log stay).
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), including the policy on AI-assisted contributions. This project was itself developed with generative AI. To report a vulnerability, see [SECURITY.md](SECURITY.md).
