@@ -535,10 +535,8 @@ fn spawn_envelope(
     };
     match rx.recv_timeout(FIRST_LINE) {
         Err(_) => result("taking", Some("read the outcome with agents reply")),
-        Ok(line) => answer(line.trim_end(), id).map_or_else(
-            || Err(gone("the executor stopped before answering".into())),
-            |a| a,
-        ),
+        Ok(line) => answer(line.trim_end(), id)
+            .unwrap_or_else(|| Err(gone("the executor stopped before answering".into()))),
     }
 }
 
@@ -643,5 +641,230 @@ mod test_hook {
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use arbitre_core::{LocalBoxFuture, Module, SimClock, SimRepo};
+
+    use std::time::Instant;
+
+    use super::*;
+    use crate::store::block_on;
+
+    /// A real store in a temporary directory, the pilot's context (`UiUser`), a simulated repo.
+    struct Fx {
+        dir: PathBuf,
+        store: arbitre_sqlite::SqliteStore,
+        clock: arbitre_core::SimClock,
+    }
+
+    fn fx(tag: &str) -> Fx {
+        let dir = std::env::temp_dir().join(format!("arbitre-exec-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        Fx {
+            store: crate::store::open(&dir.join("s.db")).expect("store"),
+            dir,
+            clock: SimClock::new(1_000),
+        }
+    }
+
+    struct Kill(&'static str);
+    impl Drop for Kill {
+        fn drop(&mut self) {
+            let _ = Command::new("pkill").args(["-KILL", "-f", self.0]).output();
+        }
+    }
+
+    impl Fx {
+        fn ctx(&self) -> Context<'_, arbitre_sqlite::SqliteStore> {
+            let author = Author::UiUser;
+            Context {
+                author,
+                clock: &self.clock,
+                store: ModuleStore::new(&self.store, "agents", author, &self.clock),
+                ai: None,
+                caller: None,
+            }
+        }
+
+        fn agents(&self) -> Agents<SimRepo> {
+            let repo = SimRepo::default();
+            repo.add("/w", "main", "h1");
+            repo.set_clean("/w", true);
+            Agents::new(repo)
+        }
+
+        fn deposit(&self, target: &str) -> String {
+            let s = |v: &str| Value::Str(v.into());
+            let none = Value::List(vec![]);
+            let args = object([
+                ("title", s("Deploy it")),
+                ("tool", s("t")),
+                ("repo", s("r")),
+                ("copy", s("/w")),
+                ("command", s("sleep 1")),
+                (
+                    "scope",
+                    s(if target == "prod" {
+                        "production"
+                    } else {
+                        "draft"
+                    }),
+                ),
+                ("target", s(target)),
+                ("unblocks", none.clone()),
+                ("object", Value::List(vec![s("other:x")])),
+            ]);
+            let ctx = self.ctx();
+            let agents = self.agents();
+            let run: LocalBoxFuture<'_, _> = agents.execute("agents.gesture.authorize", args, &ctx);
+            let out = block_on(run).expect("ready").expect("deposited");
+            input_text(&out, "id").expect("id").to_string()
+        }
+
+        fn put(&self, category: &str, id: &str, k: &str, v: &str) {
+            let w = record(category, id, vec![(k, v.into())]);
+            block_on(self.ctx().store.apply(&w)).unwrap().unwrap();
+        }
+
+        fn field(&self, id: &str, k: &str) -> String {
+            let st = block_on(self.ctx().store.state("gesture", id))
+                .unwrap()
+                .unwrap();
+            st.and_then(|s| s.text(k)).unwrap_or_default()
+        }
+
+        /// A real command in its own group, holding the lease, recorded as running.
+        fn running(&self, id: &str, cmd: &str, pgid_known: bool) -> (PathBuf, Running) {
+            let log = log_path(&self.dir, id).expect("log path");
+            let lease = lease::take(&log).expect("take");
+            let l = Launch {
+                command: cmd,
+                cwd: &self.dir,
+                started: 500,
+            };
+            let run = lease.launch(&l).expect("launch");
+            let pgid = pgid_known.then_some(run.pgid);
+            let at = Executing { started: 500, pgid }.encode();
+            self.put("gesture", id, "executing", &at);
+            (log, run)
+        }
+
+        fn interrupt(&self, id: &str, log: &Path) -> Result<(), ActionError> {
+            let ctx = self.ctx();
+            let run = async {
+                let g = read(&ctx, id).await?;
+                self.agents().interrupt_at(&ctx, &g, log).await
+            };
+            block_on(run).expect("ready")
+        }
+    }
+
+    #[test]
+    fn the_catalogue_offers_run_and_recover_but_interrupt_only_to_the_pilot() {
+        let all = Module::<arbitre_sqlite::SqliteStore>::actions(&Agents::new(SimRepo::default()));
+        let flags = |n: &str| {
+            let a = all.iter().find(|a| a.name == n).expect(n);
+            (a.pilot_only, a.mutating)
+        };
+        assert_eq!(flags(RUN), (false, true));
+        assert_eq!(flags(RECOVER), (false, true));
+        assert_eq!(flags(INTERRUPT), (true, true));
+    }
+
+    #[test]
+    fn interrupt_stops_the_group_and_closes_the_run_as_unknown() {
+        // rows 27, 31 (the envelope is not there): critical, so the go is consumed
+        let _k = Kill("sleep 3003");
+        let f = fx("interrupt");
+        f.put("settings", "pilot", "critical_targets", r#"["prod"]"#);
+        let id = f.deposit("prod");
+        f.put("gesture", &id, "authorized", &auth(&f, &id));
+        let (log, _run) = f.running(&id, "sleep 3003 & sleep 3003", true);
+        assert_eq!(probe(&log), Probe::Held);
+        f.interrupt(&id, &log).expect("interrupted");
+        assert_eq!(probe(&log), Probe::Free, "the whole group is gone");
+        let o = f.field(&id, "last_outcome");
+        assert!(
+            o.contains(r#""result":"unknown""#) && o.contains(r#""cause":"interrupted""#),
+            "{o}"
+        );
+        assert_eq!(f.field(&id, "executing"), "");
+        assert_eq!(f.field(&id, "authorized"), "", "critical: consumed");
+        assert_eq!(f.field(&id, "interrupt"), r#"{"at":1000}"#);
+    }
+
+    fn auth(f: &Fx, id: &str) -> String {
+        let fp = f.field(id, "fingerprint");
+        arbitre_agents::pilot::Authorized {
+            fingerprint: fp,
+            at: 1,
+        }
+        .encode()
+    }
+
+    #[test]
+    fn a_non_critical_interrupt_keeps_the_go() {
+        let _k = Kill("sleep 3004");
+        let f = fx("calm");
+        let id = f.deposit("app");
+        f.put("gesture", &id, "authorized", &auth(&f, &id));
+        let (log, _run) = f.running(&id, "sleep 3004", true);
+        f.interrupt(&id, &log).expect("interrupted");
+        assert!(
+            f.field(&id, "last_outcome")
+                .contains(r#""cause":"interrupted""#)
+        );
+        assert_ne!(f.field(&id, "authorized"), "");
+    }
+
+    #[test]
+    fn a_command_ignoring_sigterm_is_killed_by_the_interrupt() {
+        // row 30
+        let _k = Kill("sleep 3005");
+        let f = fx("stubborn");
+        let id = f.deposit("app");
+        let (log, _run) = f.running(&id, "trap '' TERM; while :; do sleep 3005; done", true);
+        let t0 = Instant::now();
+        f.interrupt(&id, &log).expect("interrupted");
+        assert!(t0.elapsed() >= Duration::from_secs(STOP_GRACE_SECS));
+        assert_eq!(probe(&log), Probe::Free);
+    }
+
+    #[test]
+    fn nothing_running_or_not_yet_started_is_refused_with_its_reason() {
+        // row 28
+        let _k = Kill("sleep 3006");
+        let f = fx("refuse");
+        let id = f.deposit("app");
+        let log = log_path(&f.dir, &id).unwrap();
+        let id_of = |e: ActionError| e.id().to_string();
+        assert_eq!(id_of(f.interrupt(&id, &log).unwrap_err()), NOT_RUNNING);
+        // `executing` set but no process holds the lease
+        f.put(
+            "gesture",
+            &id,
+            "executing",
+            r#"{"pgid":99999,"started":500}"#,
+        );
+        assert_eq!(id_of(f.interrupt(&id, &log).unwrap_err()), NOT_RUNNING);
+        // running, but the group id is not written yet
+        let (log, _run) = f.running(&id, "sleep 3006", false);
+        assert_eq!(id_of(f.interrupt(&id, &log).unwrap_err()), STARTING);
+        assert_eq!(
+            f.field(&id, "interrupt"),
+            "",
+            "nothing recorded on a refusal"
+        );
+        assert_eq!(probe(&log), Probe::Held, "nothing was signalled");
+    }
+
+    #[test]
+    fn an_unknown_gesture_is_refused() {
+        let f = fx("unknown");
+        let r = f.interrupt("g-0123456789abcdef", &f.dir.join("x.log"));
+        assert_eq!(r.unwrap_err().id(), "gesture_unknown");
     }
 }
