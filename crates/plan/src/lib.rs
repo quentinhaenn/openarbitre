@@ -12,10 +12,9 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, ApplyError, Cause, Change, Clock, Context, DeviceId, Item,
-    ItemApplyError, ItemOp, ItemType, LocalBoxFuture, LoggedAs, Module, ModuleStore, Output,
-    Problem, Property, Recipient, RecordId, Schema, Store, StoreError, StoredStatus, Value,
-    is_work, may_set_status,
+    ActionDescriptor, ActionError, ApplyError, Cause, Change, Clock, Context, Item, ItemApplyError,
+    ItemOp, ItemType, LocalBoxFuture, LoggedAs, Module, ModuleStore, Output, Problem, Property,
+    Recipient, RecordId, Schema, Store, StoreError, StoredStatus, Value, is_work, may_set_status,
 };
 
 use item::object;
@@ -210,16 +209,6 @@ fn today(clock: &dyn Clock) -> String {
         .to_string()
 }
 
-/// Item id: a hash prefix (ids differ in their first characters, so a 4-character prefix
-/// resolves), then device and time, stable across store copies for the same call.
-fn new_id(device: DeviceId, now: u64) -> String {
-    let tail = format!("{}-{now}", device.hex());
-    let hash = tail.bytes().fold(0x811c_9dc5_u32, |h, b| {
-        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
-    });
-    format!("{hash:08x}-{tail}")
-}
-
 /// What a call reads: the pilot's items and the extension records.
 struct Pile {
     items: Vec<Item>,
@@ -290,10 +279,8 @@ async fn add<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Act
     if let Some(m) = minutes_of(input) {
         (ext.duration, ext.origin) = (m, Origin::Fixed);
     }
-    let id = new_id(
-        ctx.store.device().await.map_err(map_store)?,
-        ctx.clock.now(),
-    );
+    let device = ctx.store.device().await.map_err(map_store)?;
+    let id = arbitre_core::item_id(&format!("{}-{}", device.hex(), ctx.clock.now()), 0);
     let op = ItemOp::Create {
         id: Some(id.clone()),
         kind,
@@ -374,12 +361,9 @@ async fn set_status<S: Store>(
         "delete" => StoredStatus::Deleted,
         _ => StoredStatus::Active,
     };
-    let op = |to| ItemOp::SetStatus { id: id.clone(), to };
-    // The foundation has no `done -> deleted`: reopen and delete in the same apply.
     let ops = match (item.stored, to) {
         (s, t) if s == t => vec![],
-        (StoredStatus::Done, StoredStatus::Deleted) => vec![op(StoredStatus::Active), op(to)],
-        _ => vec![op(to)],
+        _ => vec![ItemOp::SetStatus { id: id.clone(), to }],
     };
     write(&ctx.store, vec![], &ops).await?;
     if verb == "delete" {

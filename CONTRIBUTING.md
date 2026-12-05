@@ -96,6 +96,10 @@ Everything public in this repository is written in English: code, comments, mess
 | `Repo` port | `Repo` (`head`, `tracked_clean`, `is_ancestor`, `on_protected_branch`, `fingerprints`, `worktree_*`, `default_branch`), `PortError`, `Place`; simulator `SimRepo` (feature `sim`) |
 | plan item, extension | `arbitre-plan`: a work item created by module `plan`; its record `plan/item/<item id>` (`priority` 0 to 2, `duration` minutes, `duration_origin` `proposed`/`fixed`, `urgent`), written with the item in one `apply_items`; surface words `high`/`normal`/`low`, `gesture`/`decision`/`commitment`, `you` for `fixed` |
 | time zone | `Clock::timezone` (`jiff::tz::TimeZone`) |
+| gesture (ST-33) | item of type `gesture` or `pending_decision` created by module `agents`, with extension record `agents/gesture/<id>`; ids `g-<16 hex>` (deposit) and `p-<16 hex>` (report point, framing batch) |
+| form | `Form`: `authorize` (a command), `by_hand` (2 to 4 steps), `decision` (lettered options); the extension also stores `point` for a report point |
+| depositor | who deposits: `tool`, `Context.caller` (stored as `session`), `chantier`, `repo`, `copy`; `verified` is always `0` until ST-38a ("unverified depositor") |
+| refusal record | `agents/refusal/<id>`: a refused deposit, kept with title and reason, listed by `arbitre agents refusal list` (no signal) |
 
 ## `Cargo.lock`
 
