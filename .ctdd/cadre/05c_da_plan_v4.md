@@ -141,3 +141,9 @@ Arithmétique vérifiée : les six durées types (120 à 384 min), la reprise de
 ## Recommandation
 
 Retour au Planner : corriger F-1 (condition pour valider), puis F-2 à F-9 avant la soirée 1. Les mineures peuvent être reportées dans les fiches au cycle de chaque story.
+
+## Arbitrages de Quentin (2026-12-05)
+
+- **Q-1 : (b), mode « berserk ».** Les 5 voies avancent pour de vrai : le budget d'arbitrage du soir est relevé et la règle « une seule story à charge forte à la fois » est levée. Quentin assume la charge d'arbitrage ; les questions des sessions partent en bloc.
+- **Q-2 :** réveils au repos vérifiés en CI ; CPU et mémoire mesurés en local sur le Mac.
+- **Q-3 :** l'exécuteur ST-37 reste dans J1.
