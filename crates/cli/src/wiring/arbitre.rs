@@ -27,7 +27,8 @@ pub struct Env<'a> {
     pub clock: &'a dyn Clock,
     pub author: Author,
     pub modules: &'a Modules,
-    /// `Context.caller` of the surface (RG-STA1-8.1).
+    /// `Context.caller` of the surface (RG-STA1-8.1); read by `arbitre.test.caller` only.
+    #[cfg(feature = "test-actions")]
     pub caller: Option<String>,
 }
 
@@ -372,6 +373,7 @@ mod tests {
             clock: &crate::clock::SystemClock,
             author: Author::CliUser,
             modules: &modules,
+            #[cfg(feature = "test-actions")]
             caller: None,
         };
         let id = || Value::Str("empty".into());

@@ -74,6 +74,24 @@ arbitre diff … --store "$store"
 
 `--store` may come before or after the command words. `ARBITRE_STORE` works too (store location: end of "Exit codes"). Adding a module: see [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-module).
 
+## Use from an assistant
+
+`arbitre mcp` serves the actions to an assistant over MCP (JSON-RPC on standard input and output, one message per line; `--store PATH` or `ARBITRE_STORE` picks the store). Each action is a tool named like the action with `.` written `_` (`fake-a.put` is `fake-a_put`); pilot-only actions are never listed. Disabled modules are absent from the list and refused by name (`module_not_enabled`). The list follows the enabled state at each request. Writes are authored `assistant`, and `ARBITRE_SESSION` in the server's environment is the caller. The result of a call is the CLI's `--json` document, as `structuredContent` and as text.
+
+```json
+{
+  "mcpServers": {
+    "arbitre": {
+      "command": "arbitre",
+      "args": ["mcp"],
+      "env": { "ARBITRE_SESSION": "claude-session-1" }
+    }
+  }
+}
+```
+
+Give each assistant session its own `ARBITRE_SESSION` value.
+
 ## Exit codes
 
 Every command ends with one of five exit codes. The table never changes: altering it is a foundation amendment.

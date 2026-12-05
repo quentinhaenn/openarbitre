@@ -82,6 +82,10 @@ Everything public in this repository is written in English: code, comments, mess
 | signal | dated note for the next command on this device: record `arbitre/signal/<device hex>-<ms>-<source>`, fields `at`, `source`, `message`, `read`; `signals::deposit` |
 | fake module | `wiring/fake.rs`, instances `fake-a` and `fake-b`, feature `test-actions`, never shipped |
 | surface | a way to reach actions (CLI now, MCP, GUI); `Surface` in `crates/cli/tests/support/surfaces/` |
+| tool name | MCP name of an action: its name with `.` written `_` (`crates/cli/src/mcp/tools.rs`) |
+| `arbitre mcp` | the MCP server on standard input and output (`crates/cli/src/mcp/`); not an action, not in the catalogue |
+| author `assistant` | `Author::Assistant`: what the MCP surface writes under |
+| caller by MCP | `ARBITRE_SESSION` of the server's environment; never taken from tool arguments |
 | network observer, cut mode | `Observer`, `Mode::{Open, Cut}` (see "Network clients") |
 | `Ai` port | `Ai::complete`, `AiError` (`NotConfigured`, `Unreachable`, `KeyRefused`, `Timeout`) |
 | conformance test | `crates/cli/tests/conformance.rs`: replayed on every toggleable module and every surface |
@@ -180,6 +184,8 @@ Since ST-04 (RG-ST04-G.2), changing any of the following is a **foundation amend
 - ST-A1 PR 2 adds: `ActionDescriptor.pilot_only` (`pilot_only ⇒ mutating`), `check_pilot`, error ids `pilot_only` and `setting_invalid`, record `arbitre/settings/pilot` (fields `<owner>.<name>`), `Forge`, `SimForge`, `Surface::pilot()` and conformance check 7 as `GUI \ pilot_only ⊆ CLI ⊆ MCP`, item transition `done → deleted`, generated item ids `<8 hex>-<device>-<time>-<index>`.
 - Reserved module ids: the foundation's command words (now including `settings`) and `memory`, `item`, `serve`, `mcp`.
 - Conformance check 4 admits writes to `arbitre/item` and `arbitre/edge` besides the module's namespace; check 5 compares them too.
+
+- Amendment (first-use comfort): `plan` is on by default in the enabled state: a module id in `DEFAULT_ON` with no field in `arbitre/module-state/<device hex>` counts as enabled; an explicit `0` still disables. The derived CLI (ST-03) accepts the title of `plan.add` as first positional argument as well as `--title` (`POSITIONAL` in `crates/cli/src/cli/mod.rs`; no schema change).
 
 Other public items of `arbitre-core` (`pre_scan`, `enabled_from`, `state_change`, `state_record`, `unread`, `line`) are not frozen.
 

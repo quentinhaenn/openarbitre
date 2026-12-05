@@ -122,6 +122,10 @@ fn enabled_from_reads_only_ones_of_the_build() {
     // RG-ST04-1.6; DA F-15.
     let build = ["fake-a", "fake-b"];
     assert!(enabled_from(None, &build).is_empty());
+    assert_eq!(
+        enabled_from(None, &["fake-a", "plan"]),
+        BTreeSet::from(["plan"])
+    );
     let s = SimStore::new(DeviceId::from_u128(D));
     let c = SimClock::new(1);
     let rec = state_record(DeviceId::from_u128(D));

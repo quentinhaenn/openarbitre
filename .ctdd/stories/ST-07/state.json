@@ -1,0 +1,87 @@
+{
+  "feature": "ST-07 \u2014 The assistant acts through MCP (arbitre mcp)",
+  "started_at": "2026-12-05T00:00:00+00:00",
+  "source": ".ctdd/cadre/04_plan.md \u00a7 ST-07 (v4.1, \"v3, modifi\u00e9e\")",
+  "current_phase": "8_review_done_awaiting_human_acceptance",
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-07/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-07/02_specs.md",
+      "note": "decisions D-1 to D-9 recorded with recommendations"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-07/03_archi.md",
+      "note": "new dependencies rmcp and tokio = foundation amendment, declared by PR 2 after the ordering probe"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-07/04_plan.md",
+      "version": 2,
+      "zones": "content in 04_plan.md, written by T-3",
+      "history": [
+        ".ctdd/stories/ST-07/history/04_plan_v1.md"
+      ],
+      "questions_for_quentin": [
+        "Q-ST07-1",
+        "Q-ST07-2",
+        "Q-ST07-3"
+      ],
+      "note": "v2 folds DA F-1 to F-6; 2 PRs (T-1 | T-2 to T-8)"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-07/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "PASSE AVEC R\u00c9SERVES",
+          "findings": {
+            "blocking": [],
+            "major": [
+              "F-1",
+              "F-2",
+              "F-3"
+            ],
+            "minor": [
+              "F-4",
+              "F-5",
+              "F-6"
+            ]
+          },
+          "changes_applied": true,
+          "note": "no core change, no second iteration"
+        }
+      ],
+      "history": [
+        ".ctdd/stories/ST-07/history/05_da_review_v1.md"
+      ]
+    },
+    "6_skeleton": {
+      "status": "done",
+      "note": "todo!() bodies in crates/cli/src/mcp/*"
+    },
+    "7_implementation": {
+      "status": "done",
+      "note": "T-3 to T-8; T-1 is ST-35 (call.rs), T-2 dropped (Q-ST07-2 b); mutation suspended"
+    },
+    "8_review": {
+      "status": "done",
+      "verdict": "APPROVED (self-review + ponytail-review)",
+      "findings": [
+        "minor: caller read per call from env (spec says once at start; same value, one function)",
+        "ponytail: one shrink applied (tool_call params)"
+      ],
+      "mutation_catch_up": [
+        "crates/cli/src/mcp/tools.rs",
+        "crates/cli/src/mcp/call.rs"
+      ]
+    }
+  },
+  "ddd_zone": "supporting",
+  "da_max_iterations": 3
+}

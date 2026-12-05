@@ -37,6 +37,7 @@ pub fn call(
                 clock: &clock,
                 author,
                 modules,
+                #[cfg(feature = "test-actions")]
                 caller: caller(),
             };
             foundation::execute(&action.name, input, &env)
