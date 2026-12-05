@@ -153,3 +153,7 @@ Agent ≈ 175 min (T-0 10, T-1 40, T-2 45, T-3 50, T-4 30), inside the cadre's 2
 
 ## Plan questions
 None beyond Q1 of `02_specs.md`.
+
+## Arbitration (Quentin, 2026-12-05)
+
+- **Q1: (b).** A done item can be reopened (`plan reopen`); delete stays final. Passed to lane F for ST-A1 PR 1.
