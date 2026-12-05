@@ -1,58 +1,57 @@
 @startuml securite
-title Modèle de sécurité — fenêtre de présence → go → bail → exécution
+title Modèle de contrôle — fenêtre de présence → go → bail → exécution (itération 3)
 autonumber
 actor Pilote
 participant "Authentificateur\n(Touch ID, passkey)" as Auth
-participant "Interface\n(PWA locale)" as UI
+participant "Interface\n(PWA, bouclage seul)" as UI
 participant "Machine exécutante\n(vérification)" as M
 participant "Exécuteur" as X
-participant "Session\n(lancée, restreinte)" as S
+participant "Session\n(bac à sable au choix)" as S
 participant "Outil de référence\n(forge)" as F
 
-== Ouverture de la fenêtre [RG-25.11] ==
-UI -> M : demande de défi
-M --> UI : défi (nonce)
-UI -> UI : engendre la clé de fenêtre
-UI -> Auth : assertion sur (défi, clé de fenêtre publique)
+== Ouverture de la fenêtre [RG-25.11, RG-25.15] ==
+UI -> M : demande de défi (Host, Origin contrôlés)
+M --> UI : défi
+UI -> Auth : assertion sur le défi
 Pilote -> Auth : présence biométrique
-Auth --> UI : assertion signée
+Auth --> UI : assertion
 UI -> M : ouvrir_fenêtre(assertion)
-M -> M : authentificateur enrôlé ? signature ? défi ?\nt_ouverture := horloge locale
+M -> M : authentificateur enrôlé ? défi ?\nfenêtre en mémoire, t_ouverture := horloge locale
 M --> UI : fenêtre ouverte (W = 15 min ou verrouillage)
 
 == Go [RG-25.12, RG-25.13] ==
-S -> M : dépôt du geste g (identité de session) [RG-21.10]
-M -> M : empreinte(g) = H(commande, portée, cible, dépôt,\nrévision, répertoire, version de l'objet) [RG-25.2]
+S -> M : dépôt du geste g (identité, ou « non vérifié ») [RG-21.10]
+M -> M : révision figée ; empreinte(g) = H(commande, portée, cible,\ndépôt, révision, répertoire, version de l'objet) [RG-25.2]
 UI -> Pilote : geste, commande complète, empreinte
-Pilote -> UI : un clic « go »
+Pilote -> UI : un clic « go » (écran dédié, RG-25.3)
 alt cible critique
   UI -> Auth : nouvelle preuve sur (g, empreinte)
   Pilote -> Auth : présence biométrique
   Auth --> UI : assertion
 end
-UI -> M : go(g, empreinte, version vue, nonce)\nsigné par la clé de fenêtre
+UI -> M : go(g, empreinte, version vue)
 M -> F : relire l'objet principal [RG-25.10]
 F --> M : version courante
-M -> M : fenêtre ouverte ? nonce neuf ? empreinte recalculée = signée ?\nversion inchangée ? jouable ? production ⇒ ≥ 30 s ?
+M -> M : fenêtre ouverte ? empreinte et version exactes ?\njouable ? production ⇒ ≥ 30 s ? déjà autorisé ⇒ sans effet
 M --> UI : accepté (g Autorisé) ou refus + raison
 
 == Bail et exécution [RG-25.4] ==
 S -> M : demander l'exécution de g
 M -> X : prendre(g) — atomique, une seule prise
-X -> X : empreinte recalculée juste avant le lancement
-X -> X : exécute dans la copie de travail de la session\n(renouvelle le bail)
+X -> X : extraction propre de (dépôt, révision) ;\nempreinte recalculée = signée [RG-25.2]
+X -> X : lance la commande sans entrée ;\nbail tenu par son groupe de processus, ≤ D_exec
 alt réussite
-  X -> M : réussite → autorisation consommée, g fait
-else échec ou bail expiré
-  X -> M : cible critique ? consommée, g Jouable : g Autorisé ; alerte
+  X -> M : autorisation consommée, g fait
+else échec ou issue inconnue (groupe disparu, D_exec dépassée)
+  X -> M : cible critique ? consommée, g Jouable, le pilote tranche\n: g Autorisé, relançable ; alerte
 end
-M -> S : résultat livré à la session porteuse [RG-25.6]
+M -> S : issue livrée à la session porteuse [RG-25.6]
 
 note over S
-  Une session lancée n'accède ni au stockage, ni aux clés
-  de l'interface, ni aux identifiants des cibles fusion
-  et production [RG-25.14]. Toute écriture qui prétend
-  être une action du pilote sans signature est ignorée
-  et signalée [RG-25.13].
+  Modèle de menace : agents semi-fiables. La fenêtre,
+  l'empreinte et le bail gardent des erreurs (go ambigu
+  ou périmé, double exécution, cible changée). Un agent
+  malveillant du même compte n'est pas arrêté :
+  risque accepté, CI et revue en filet.
 end note
 @enduml

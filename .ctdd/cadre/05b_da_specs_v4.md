@@ -440,3 +440,31 @@ Chacun se corrige en une règle (voir les correctifs). La V1 reste faisable, à 
 - **Q3 déposant non vérifié :** accepté. Le pilote doit pouvoir lancer ses agents hors d'OpenArbitre ; leurs gestes peuvent mener à une exécution, toujours via le go du pilote (fenêtre de présence, empreinte).
 - **Q4 origine du cycle d’un chantier :** la liste des phases est stockée dans OpenArbitre, modifiable par le pilote seul (action réservée) ; jamais lue depuis un fichier de la branche du chantier.
 - **Q5 `remplace` :** reporté après la V1. Arêtes V1 : `bloque`, `partie_de`.
+
+## Résolution (itération 3)
+
+Spécificateur, 2026-12-05. Règles dans `02_specs.md` (modèle de menace et de contrôle en tête des SPEC-US, section « Arbitrages de Quentin sur l'itération 2 »), AC dans `01_story.md` (marqués « itération 3 »), `formal/*.puml` et `spec-formelle.md` réécrits, `build.sh` passe.
+
+- **F-1, N-1** → modèle de menace : agent malveillant du même compte = risque résiduel accepté, écrit une fois (modèle de contrôle) ; signature par clé de fenêtre, nonce et règle d'enrôlement par présence physique retirés ; fenêtre gardée contre les erreurs, tenue en mémoire (RG-25.11) ; RG-25.13 réécrite et reclassée `@Property` (INV-160 retiré, PROP-58) ; phrase « RG-25.13 tient sans restreindre » supprimée ; AC-25.9 corrigé.
+- **F-2, N-2** → risque accepté pour les fichiers ignorés, la config git et le `PATH` (modèle de contrôle) ; contenu des scripts fixé par la révision, non affiché (« hors de la construction »).
+- **N-11** (et F-2 d) → révision figée au dépôt ; l'exécuteur lance depuis sa propre extraction de `(dépôt, révision)` ; « copie propre » supprimée ; la session continue sans rendre le go caduc (RG-25.2, INV-117).
+- **F-3, N-4** → bail tenu par le groupe de processus de la commande, repris au redémarrage, borné par `D_exec`, commande sans entrée (RG-25.4, PROP-50, RG-27.1) ; issue inconnue : relançable sur cible non critique, le pilote tranche sur cible critique (réponse Q2, AMB-29).
+- **F-5, N-3** → sources tierces / sources écrites par un agent ; un geste au pilote clos par sa source écrite par un agent → « retiré par l'agent », jamais répondu (RG-20.2, RG-20.7, PROP-25, INV-156, AC-20.5, matrice US-20 ligne 9).
+- **N-5** → déposant non vérifié accepté, exécution par le go du pilote, étiquette sur l'écran du go (réponse Q3 ; RG-21.10, RG-25.4, INV-157).
+- **N-6, F-15** → phases stockées dans OpenArbitre, défaut réglé par le pilote, jamais lues dans la branche ; créer un chantier non réservé (réponse Q4 ; RG-32.1, RG-25.12, INV-145).
+- **N-7** → RG-25.15 (bouclage, Host, Origin, pas d'écriture par GET, non encadrable ; INV-166).
+- **N-8** → go de fusion ⇒ toutes les phases validées ; fin alignée (RG-32.2, RG-32.7, INV-146, PROP-57, `chantier.puml`).
+- **F-14, N-9** → copie récupérable si revue fusionnée et HEAD = sa tête ou ancêtre (RG-28.2, PROP-54, matrice US-28 ligne 9).
+- **N-10** → geste courant collant, sauf urgence annoncée (RG-9.7, RG-34.1, PROP-47).
+- **F-12, N-15** → portée fusion ⇒ objet principal = revue ; véracité de la portée dans AMB-38 et « hors de la construction » (RG-22.1).
+- **F-16, F-17, N-12** → RG-29.1 en V1 partout (SPEC-US-29, INV-133, `01_story.md`, `spec-formelle.md`) ; arbitrages de l'itération 2 reportés (`02_specs.md`, `01_story.md`).
+- **N-13** → RG-25.13 `@Property` ; RG-19.7 réduite à la profondeur 1, question écrite comme prédicat d'état ; RG-32.6 réduite au remplacement, donc sans état ; identité d'un point (RG-21.5) ; « chemin explicite hors du dépôt » (RG-25.2).
+- **N-14** → la fenêtre dispense de la preuve, jamais de l'écran de confirmation (RG-25.3).
+- **N-16** → `f_tient` = 0 et affiché quand la capacité est inconnue (RG-9.6).
+- **N-17** → aucune règle : agents semi-fiables qui manipulent déjà des composants sensibles (risque accepté).
+- **N-18** → marque collante et date qui fait foi : `[après synchro]`, en V1 la machine locale (RG-19.9, RG-19.10).
+- **N-19** → plafond `N_sessions` par chantier (RG-26.5, INV-161) ; `ajuster_réflexion` non réservé (agents semi-fiables).
+- **N-20** → alerte « fait hors exécuteur » (RG-23.1, PROP-30).
+- **Q1** → bac à sable au choix par session, hérité d'une parente ; demandé sans capacité → refus (RG-25.14, INV-165 ; PROP-53 retiré).
+- **Sur-spécification** → plusieurs machines `[après synchro]` (RG-25.7, RG-25.9, RG-23.2, RG-26.6 réduite à l'ordinateur local, PROP-34, INV-121) ; `remplace` après V1 (réponse Q5 ; RG-19.8, INV-155, `graphe.puml`) ; BYOK hors V1 (RG-30.5, INV-140, AC-30.5) ; mesures par phase, dormance et réouverture hors V1 (RG-32.4, RG-28.7, PROP-39, PROP-45) ; amendement = remplacer les phases non validées (RG-32.6, INV-164) ; `partie_de` de profondeur 1 (RG-19.7, INV-154).
+- **Nouvelle question (Q6)** → l'extraction propre à l'exécuteur n'a pas les fichiers ignorés (`.env`, `node_modules`, `target/`) : (a) une commande autorisée doit se suffire à elle-même, et l'environnement d'une cible vient des identifiants que l'exécuteur tient pour elle ; (b) lancer dans la copie de la session à la révision figée, ce qui ramène N-11. *Recommandation : (a)*, déjà écrite dans RG-25.2.

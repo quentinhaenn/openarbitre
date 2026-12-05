@@ -1,8 +1,8 @@
 @startuml geste
-title Geste (élément créé par le module agents) — itération 2
+title Geste (élément créé par le module agents) — itération 3
 hide empty description
 
-[*] --> Actif : source dépose (CLI/MCP, outil d'exécution)\n[forme, catégorie, objets valides]\n[RG-21.1, RG-22.x, RG-24.1-24.2]
+[*] --> Actif : source dépose (CLI/MCP, outil d'exécution ;\nvérifiée ou « non vérifiée »)\n[forme, catégorie, objets valides]\n[RG-21.1, RG-21.10, RG-22.x, RG-24.1-24.2]
 [*] --> Refuse : forme, catégorie ou objets invalides
 state "Refusé (alerte)" as Refuse
 Refuse : visible au pilote « refusé : raison »,\nhors pile ; rendu à la session si canal [RG-21.9]
@@ -12,19 +12,19 @@ state Actif {
   state "Bloqué" as Bloque
   state "Jouable" as Jouable
   state "Autorisé" as Autorise
-  state "En exécution\n(bail, échéance)" as Exec
+  state "En exécution\n(bail du groupe de processus, ≤ D_exec)" as Exec
 
   [*] --> Bloque : [bloqueurs_actifs ≠ ∅ ∨ boucle]
   [*] --> Jouable : [bloqueurs_actifs = ∅ ∧ hors boucle]
   Bloque --> Jouable : dernier bloqueur fait/supprimé [RG-19.3]
   Jouable --> Bloque : arête « bloque » ajoutée
 
-  Jouable --> Autorise : go (action du pilote) accepté par la\nmachine exécutante [RG-25.13 :\nfenêtre ouverte, nonce neuf, empreinte = recalculée,\nobjet relu inchangé, production ⇒ ≥ 30 s,\ncritique ⇒ preuve fraîche]
+  Jouable --> Autorise : go (action du pilote) accepté par la\nmachine exécutante [RG-25.13 :\nfenêtre ouverte, empreinte et version exactes,\nproduction ⇒ ≥ 30 s, critique ⇒ preuve fraîche]
   Autorise --> Jouable : retirer (pilote) [RG-25.4]
   Autorise --> Jouable : empreinte changée\n/ caduque [RG-25.2]
   Autorise --> Exec : prendre (atomique, une seule prise)\n[demande d'une session du chantier ou du pilote] [RG-25.4]
-  Exec --> Autorise : échec ∨ bail expiré\n[cible non critique] / alerte
-  Exec --> Jouable : échec ∨ bail expiré\n[cible critique] / autorisation consommée, alerte
+  Exec --> Autorise : échec ∨ issue inconnue\n[cible non critique] / alerte, relançable
+  Exec --> Jouable : échec ∨ issue inconnue\n[cible critique] / autorisation consommée,\nalerte, le pilote tranche
 
   Bloque : autoriser, fait refusés ;\nbloqueur « inconnu » compte [RG-25.8]
 }
@@ -42,10 +42,10 @@ end note
 Exec --> Fait : réussite / autorisation consommée [RG-25.4]
 Actif --> Fait : « fait » du pilote [à la main ∧ jouable] [RG-23.4]
 Actif --> Fait : option choisie par le pilote, livrée à la session [RG-25.6]
-Actif --> Fait : source qui lit : objet principal clos [RG-23.1]
+Actif --> Fait : source tierce : objet principal clos\n(« à autoriser » sans exécuteur : alerte) [RG-23.1]
 Actif --> Fait : « déjà fait ? » confirmé (pilote) [RG-23.2]
 Actif --> Fait : session du chantier [destinataire = agent] [RG-20.7]
-Actif --> Supprime : retiré par la session (alerte, aucune réponse) [RG-20.7]\nobjet supprimé à la source [RG-20.2]\nremplacé [RG-19.8]
+Actif --> Supprime : « retiré par l'agent » (retrait, ou tâche close\npar une source écrite par un agent) / alerte,\naucune réponse [RG-20.2, RG-20.7]\nobjet supprimé à la source [RG-20.2]
 
 Fait --> Actif : source : objet rouvert / alerte [RG-23.7]
 Fait : hors pile active ≤ 60 s, dans l'historique [RG-21.7]
@@ -53,7 +53,8 @@ state "Supprimé" as Supprime
 Supprime : récupérable [RG-G7]
 
 note bottom of Fait
-  Une session ne passe jamais à « fait » un geste
-  adressé au pilote, ni n'y répond [RG-20.7].
+  Une source écrite par un agent ne passe jamais
+  à « fait » un geste adressé au pilote, ni n'y
+  répond [RG-20.7].
 end note
 @enduml

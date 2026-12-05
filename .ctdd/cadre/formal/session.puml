@@ -1,5 +1,5 @@
 @startuml session
-title Session d'agent — itération 2 : l'état est une fonction du rapport
+title Session d'agent — itération 3 : l'état est une fonction du rapport
 hide empty description
 
 state "Lancée" as Lancee
@@ -12,8 +12,8 @@ state "État = f(dernier rapport)" as Etat {
   state "Inconnu" as Inconnu
 }
 
-[*] --> Lancee : lancer(chantier, rôle, modèle, copie)\npar le lanceur [RG-26.5, RG-30.2, RG-32.2]
-[*] --> Etat : session non lancée par l'outil\n(déposant non vérifié) [RG-21.10]
+[*] --> Lancee : lancer(chantier, rôle, modèle, copie, bac à sable)\npar le lanceur ; ≤ N_sessions par chantier\n[RG-25.14, RG-26.5, RG-29.1, RG-30.2, RG-32.2]
+[*] --> Etat : session non lancée par l'outil\n(déposant non vérifié, accepté) [RG-21.10]
 Lancee --> Etat : premier rapport
 
 note right of Etat

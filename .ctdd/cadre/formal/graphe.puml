@@ -1,5 +1,5 @@
 @startuml graphe
-title Graphe des dépendances entre éléments — itération 2 (sortes V1 décidées)
+title Graphe des dépendances entre éléments — itération 3 (sortes V1 : bloque, partie_de)
 hide empty members
 skinparam classAttributeIconSize 0
 
@@ -9,7 +9,7 @@ class Element {
   type : geste | décision en attente | engagement daté
   statut_stocké : actif | fait | supprimé
   destinataire : pilote | agent
-  parent : Element? <<partie_de, RG-19.7>>
+  parent : Element? <<partie_de, profondeur 1, RG-19.7>>
   origine : (créateur, objet?)
   --
   /statut : + inconnu, dérivé [RG-19.10]
@@ -18,7 +18,7 @@ class Element {
 }
 
 class Arete {
-  sorte : bloque | remplace
+  sorte : bloque
   auteur : utilisateur | module | source
   estampille (HLC)
   retirée : bool [RG-19.9]
@@ -40,11 +40,9 @@ note right of Arete
   bloque : orientée ; boucle refusée localement,
     signalée si fusion [RG-19.5] ; transitive pour « débloque » ;
     un bloqueur actif ou inconnu rend la cible non jouable.
-  remplace : nouveau → ancien ; ancien supprimé (récupérable),
-    arêtes bloque reportées ; acyclique ; pas de résurrection [RG-19.8].
-  partie_de : champ parent (un seul par construction) ;
-    aucun effet sur jouable ; parent jamais fait seul ;
-    bloque ancêtre ↔ descendant refusée [RG-19.7].
-  Plus tard : doublon_de, produit_par, lie_a.
+  partie_de : champ parent (un seul par construction),
+    profondeur 1 en V1 (lot de cadrage) ; aucun effet
+    sur jouable ; parent jamais fait seul [RG-19.7].
+  Après V1 : remplace [RG-19.8], doublon_de, produit_par, lie_a.
 end note
 @enduml

@@ -116,7 +116,7 @@ Un travailleur du savoir qui délègue une partie de son travail à des agents d
 - [ ] AC-19.3 : Un élément peut en bloquer d'autres ; pour chaque élément, l'utilisateur voit ce qui le bloque encore et combien d'éléments il débloque, directement ou par ricochet.
 - [ ] AC-19.4 : Un élément bloqué par un élément actif est identifiable d'un coup d'œil comme non jouable.
 - [ ] AC-19.5 : Désactiver le module qui a créé un élément ne supprime pas l'élément (AC-5.2).
-- [ ] AC-19.6 : Un élément peut faire partie d'un autre (un seul parent) ou en remplacer un autre ; aucune de ces relations ne rend un élément jouable ou bloqué, et un parent n'est jamais déclaré fait sans l'utilisateur. *Ajouté le 2026-12-05.*
+- [ ] AC-19.6 : Un élément peut faire partie d'un autre (un seul parent) ou en remplacer un autre ; aucune de ces relations ne rend un élément jouable ou bloqué, et un parent n'est jamais déclaré fait sans l'utilisateur. *Ajouté le 2026-12-05 ; « remplacer » reporté après la V1 (itération 3).*
 
 **Cas nominaux :**
 - Une session d'agent attend une autorisation ; l'élément correspondant entre dans la pile avec l'origine « agents » et indique qu'il débloque deux autres tâches.
@@ -136,7 +136,7 @@ Un travailleur du savoir qui délègue une partie de son travail à des agents d
 - [ ] AC-20.2 : Ajouter, retirer ou remplacer une source ne demande aucune modification d'un module.
 - [ ] AC-20.3 : Une source injoignable n'empêche pas le reste de l'outil de fonctionner ; ses éléments restent affichés, marqués non à jour avec la date de la dernière lecture réussie.
 - [ ] AC-20.4 : Une source ne lit et n'écrit que ce que l'utilisateur lui a ouvert, conformément à AC-1.2.
-- [ ] AC-20.5 : Seule une source qui lit l'état d'un outil tiers clôt des éléments ; un agent qui dépose un geste adressé au pilote ne peut jamais le déclarer fait ni y répondre lui-même. *Ajouté le 2026-12-05.*
+- [ ] AC-20.5 : Seule une source qui lit l'état d'un outil tiers clôt des éléments ; un agent qui dépose un geste adressé au pilote ne peut jamais le déclarer fait ni y répondre lui-même : s'il le retire, ou ferme la tâche qui le porte dans son outil, le geste est « retiré par l'agent », jamais « répondu ». *Ajouté le 2026-12-05, précisé à l'itération 3.*
 
 **Cas nominaux :**
 - L'utilisateur branche sa forge de code : les modifications proposées qu'il doit relire apparaissent comme éléments, et disparaissent de la pile une fois fusionnées.
@@ -392,7 +392,7 @@ Un travailleur du savoir qui délègue une partie de son travail à des agents d
 
 Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1 à 20, tirés de deux mois d'usage réel de la « bande » du harnais, premier brouillon de ce module). Ces besoins et douleurs sont des exigences : chaque douleur doit devenir impossible par construction, pas par une consigne donnée à l'agent (RG-11). Ordre interne arrêté : d'abord l'adaptateur qui verse les tâches des agents dans la pile du planning (la bande reconstruite, US-21 à US-27), puis ressources (US-28, US-29), consommation (US-30, US-31), cycle C-TDD imposé (US-32, US-33). Le module produit des gestes, il ne les ordonne pas : le planning trie et pose les questions.
 
-**Périmètre V1 du module agents** (arbitrage du 2026-12-05, `05b_da_specs_v4.md`) : US-19 à US-28, US-30, US-32 et l'US « traiter mes gestes un par un » (QD-1). Juste après la V1 : US-31. Ébauche : US-29. Hors V1 : US-33. OpenArbitre **lance** les sessions, par un adaptateur par outil d'agents (Claude Code d'abord) ; les actions du pilote passent par l'interface (PWA servie en local sur l'ordinateur, puis le téléphone), sous une preuve de présence.
+**Périmètre V1 du module agents** (arbitrages du 2026-12-05, `05b_da_specs_v4.md`) : US-19 à US-28, AC-29.1 (une copie de travail par session), US-30, US-32 et l'US « traiter mes gestes un par un » (QD-1), sur une seule machine (pas de synchronisation en V1). Juste après la V1 : US-31. Ébauche : US-29 hors AC-29.1. Hors V1 : US-33. OpenArbitre **lance** les sessions, par un adaptateur par outil d'agents (Claude Code d'abord), et **exécute** lui-même les commandes autorisées ; les actions du pilote passent par l'interface (PWA servie en local sur l'ordinateur, puis le téléphone), sous une preuve de présence. Modèle de menace : les agents sont semi-fiables ; la sécurité vise les erreurs et la traçabilité, pas un agent malveillant sous le même compte (risque accepté, la CI et la revue en sont le filet).
 
 #### D.1 — Les gestes des agents dans la pile (première story)
 
@@ -489,7 +489,7 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 - [ ] AC-25.6 : Un « fait » ou une réponse du pilote est transmis à la session qui porte le sujet ; aucune autre session ne vérifie à sa place.
 - [ ] AC-25.7 : Le pilote peut autoriser ou trancher depuis son téléphone comme depuis son ordinateur (US-2), avec les mêmes règles ; le téléphone vient après la V1. *Amendé le 2026-12-05.*
 - [ ] AC-25.8 : Un geste bloqué affiche ce qu'il attend et ne peut être ni autorisé ni déclaré fait.
-- [ ] AC-25.9 : Une preuve biométrique (Touch ID, passkey) ouvre une fenêtre d'autorisation (15 min par défaut ou jusqu'au verrouillage de l'écran, réglable) pendant laquelle une action du pilote se donne d'un clic ; un go sur une cible critique redemande la preuve à chaque fois ; sans fenêtre ouverte, la machine qui exécute n'accepte aucune action du pilote, et un agent de la même machine ne peut pas en fabriquer une. *Ajouté le 2026-12-05.*
+- [ ] AC-25.9 : Une preuve biométrique (Touch ID, passkey) ouvre une fenêtre d'autorisation (15 min par défaut ou jusqu'au verrouillage de l'écran, réglable) pendant laquelle une action du pilote se donne d'un clic ; un go sur une cible critique redemande la preuve à chaque fois ; sans fenêtre ouverte, la machine qui exécute n'accepte aucune action du pilote. La fenêtre protège des erreurs et des clics accidentels, pas d'un agent malveillant du même compte (risque accepté). *Ajouté le 2026-12-05, corrigé à l'itération 3.*
 - [ ] AC-25.10 : Les actions réservées au pilote forment une liste fermée, offerte par l'interface seulement, jamais par la ligne de commande ni par le serveur d'outils des agents. *Ajouté le 2026-12-05.*
 - [ ] AC-25.11 : Une exécution qui échoue ne consomme l'autorisation que sur une cible critique. *Ajouté le 2026-12-05.*
 
@@ -498,7 +498,7 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 
 **Edge cases identifiés :**
 - Réponse « go pour 2 » sur une liste numérotée : refusée, l'objet doit être désigné.
-- Deux appareils répondent différemment au même geste avant synchronisation : la première réponse appliquée fait foi, la seconde est signalée au pilote, rien n'est exécuté deux fois.
+- Deux appareils répondent différemment au même geste avant synchronisation : la première réponse appliquée fait foi, la seconde est signalée au pilote, rien n'est exécuté deux fois. *(Après la synchronisation, hors V1.)*
 - Autorisation donnée sur une lecture qui n'est plus à jour : refusée si l'objet ou la commande a changé depuis, avec la raison ; le seul délai de synchronisation n'est pas un motif de refus. *Amendé le 2026-12-05.*
 
 ### US-26 : Voir l'état réel de chaque session, et les lancer
@@ -511,7 +511,7 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 - [ ] AC-26.2 : Une session bloquée sur une demande de permission est signalée au pilote en moins d'une minute, même si elle tourne en arrière-plan.
 - [ ] AC-26.3 : Pour chaque session, le pilote voit son chantier, son rôle et le modèle assigné.
 - [ ] AC-26.4 : Une session arrêtée mais encore présente sur la machine est listée comme telle.
-- [ ] AC-26.5 : Le pilote lance une session depuis l'outil (chantier, rôle, copie de travail), à travers un adaptateur par outil d'agents (Claude Code d'abord) ; une règle que l'outil d'agents ne permet pas de tenir est affichée comme seulement surveillée. *Ajouté le 2026-12-05.*
+- [ ] AC-26.5 : Le pilote lance une session depuis l'outil (chantier, rôle, copie de travail, bac à sable ou non, à son choix), à travers un adaptateur par outil d'agents (Claude Code d'abord) ; une règle que l'outil d'agents ne permet pas de tenir est affichée comme seulement surveillée. *Ajouté le 2026-12-05 ; bac à sable au choix ajouté à l'itération 3.*
 
 **Cas nominaux :**
 - Une session en arrière-plan attend une permission depuis deux minutes ; le pilote en est averti alors que l'outil d'agents la présentait comme occupée.
@@ -554,10 +554,10 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 
 **Edge cases identifiés :**
 - Ressource partagée par deux chantiers : rendue seulement quand le dernier se termine.
-- Chantier abandonné sans fin déclarée : signalé au-delà d'une durée d'inactivité à fixer en spécification, une question est posée.
+- Chantier abandonné sans fin déclarée : signalé au-delà d'une durée d'inactivité à fixer en spécification, une question est posée. *(Après la V1.)*
 
 ### US-29 : Un seul écrivain par ressource partagée
-*Périmètre : après la V1, ébauche.*
+*Périmètre : AC-29.1 en V1 ; le reste après la V1, ébauche.*
 
 **En tant que** pilote d'agents, **je veux** que deux sessions ne puissent jamais écrire en même temps dans la même ressource (copie de travail d'un dépôt, environnement, fichier d'état partagé), et voir qui tient chaque ressource, **afin d'**éviter que des sessions parallèles se piétinent.
 
@@ -585,7 +585,7 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 - [ ] AC-30.2 : Une session reçoit le modèle de son rôle à son lancement (AC-26.5), sans réglage propre ; le pilote voit pour chaque session le modèle effectivement utilisé (AC-26.3). *Amendé le 2026-12-05.*
 - [ ] AC-30.3 : Une session dont le modèle effectif diffère de celui de son rôle est signalée.
 - [ ] AC-30.4 : Le niveau de réflexion peut être ajusté pour une tâche donnée sans changer la déclaration du rôle.
-- [ ] AC-30.5 : Les modèles déclarés peuvent venir de fournisseurs différents (RG-5).
+- [ ] AC-30.5 : Les modèles déclarés peuvent venir de fournisseurs différents (RG-5). *(Après la V1.)*
 
 **Cas nominaux :**
 - Le pilote assigne un modèle peu coûteux aux lecteurs et codeurs, le modèle le plus capable au décideur ; une nouvelle session de relecture démarre avec le modèle des relecteurs.
@@ -617,14 +617,14 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 ### US-32 : Un cycle C-TDD imposé et suivi pour chaque chantier
 *Périmètre : V1.*
 
-**En tant que** pilote d'agents, **je veux** que chaque chantier suive le cycle C-TDD (par défaut celui du dépôt, sinon besoin, spécifications, avocat du diable, plan, code, revue) et qu'une phase ne s'ouvre qu'une fois la précédente validée, **afin que** le cycle tienne par l'outil et non par la bonne volonté de l'agent.
+**En tant que** pilote d'agents, **je veux** que chaque chantier suive le cycle C-TDD (par défaut celui que j'ai réglé dans l'outil, sinon besoin, spécifications, avocat du diable, plan, code, revue) et qu'une phase ne s'ouvre qu'une fois la précédente validée, **afin que** le cycle tienne par l'outil et non par la bonne volonté de l'agent.
 
 **Acceptance Criteria :**
 - [ ] AC-32.1 : Le pilote voit pour chaque chantier sa phase courante et l'état des phases passées.
 - [ ] AC-32.2 : Une phase ne peut pas démarrer tant que la précédente n'est pas validée ; une tentative est refusée avec la raison.
 - [ ] AC-32.3 : La validation d'une phase qui l'exige revient au pilote sous forme de geste (US-22).
-- [ ] AC-32.4 : Les mesures de chaque phase (durée, consommation) sont conservées par chantier.
-- [ ] AC-32.5 : Le pilote, et lui seul, peut amender la liste des phases d'un chantier en cours de route. *Ajouté le 2026-12-05.*
+- [ ] AC-32.4 : Les mesures de chaque phase (durée, consommation) sont conservées par chantier. *(Après la V1.)*
+- [ ] AC-32.5 : Le pilote, et lui seul, peut amender la liste des phases d'un chantier en cours de route ; cette liste est gardée dans l'outil, jamais lue dans un fichier de la branche du chantier. *Ajouté le 2026-12-05, précisé à l'itération 3.*
 - [ ] AC-32.6 : Un chantier se termine quand la dernière phase de sa liste est validée et sa modification fusionnée ; une fusion faite avant, hors de l'outil, termine le chantier « hors cycle » avec une alerte. *Ajouté le 2026-12-05.*
 
 **Cas nominaux :**
@@ -800,3 +800,14 @@ Texte complet dans `05b_da_specs_v4.md`, section finale. Ils font foi et sont re
 4. Le score ne change le rang qu'à l'insertion et sur « appliquer » (AC-9.6).
 5. Un échec consomme l'autorisation seulement sur une cible critique, déclarée par l'utilisateur (AC-22.1, AC-25.11).
 6. Périmètre V1 : voir l'en-tête de la partie D.
+
+### Arbitrages de Quentin sur l'itération 2 (2026-12-05)
+
+Texte complet dans `05b_da_specs_v4.md`. Ils font foi et sont reportés ci-dessus (AC marqués « itération 3 ») :
+- OpenArbitre exécute lui-même les commandes autorisées, sous bail exclusif ; une copie de travail par session dès la V1 (AC-29.1).
+- Modèle de menace : agents semi-fiables ; la sécurité de V1 vise les erreurs et la traçabilité, pas un agent malveillant du même compte (AC-25.9).
+- Bac à sable au choix de l'utilisateur, par session (AC-26.5).
+- Issue inconnue d'une exécution : relançable sans le pilote sur une cible non critique ; sur une cible critique, le pilote tranche.
+- Agents lancés hors d'OpenArbitre acceptés ; leurs gestes peuvent mener à une exécution, toujours par le go du pilote.
+- Liste des phases d'un chantier gardée dans l'outil, modifiable par le pilote seul (AC-32.5).
+- « Remplacer » reporté après la V1 (AC-19.6) ; pas de synchronisation en V1.

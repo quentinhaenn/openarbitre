@@ -1,5 +1,5 @@
 @startuml ressource
-title Ressource créée par un chantier — itération 2
+title Ressource créée par un chantier — itération 3
 hide empty description
 
 [*] --> Attribuee : créée avec un marqueur du chantier\n(étiquette, nom, chemin) [RG-28.0]
@@ -23,12 +23,14 @@ Rendue --> [*] : espace libéré compté [RG-28.5]
 
 note right of Eval
   Règles par sorte, paramétrables et extensibles [QD-3].
-  Copie de travail : rien de non validé ∧ rien de non poussé
-  ∧ revue fusionnée selon la forge (squash compris).
+  Copie de travail : rien de non validé ∧ revue fusionnée
+  selon la forge ∧ HEAD = sa tête ou ancêtre
+  (squash, branche distante supprimée comprises).
   Session : arrêtée ∧ conversation archivée.
 end note
 note left of Attribuee
-  Écrivain unique (US-29) : après la V1.
-  Autorité : la machine exécutante [RG-26.6].
+  Une copie de travail par session (RG-29.1) : V1.
+  Écrivain unique (RG-29.2 à 29.5) : après la V1.
+  Autorité : l'ordinateur local en V1 [RG-26.6].
 end note
 @enduml
