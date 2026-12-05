@@ -24,6 +24,8 @@ pub struct ActionDescriptor {
     pub logged_as: LoggedAs,
     /// Destinations the action cannot complete without; empty = offline (Q-8 (a)).
     pub requires_network: BTreeSet<Network>,
+    /// Offered by the GUI surface only; `pilot_only ⇒ mutating` (RG-STA1-9.1).
+    pub pilot_only: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -189,6 +189,15 @@ impl<'a, S: Store> ModuleStore<'a, S> {
     }
 }
 
+/// Refuses a `pilot_only` action whose author is not the interface user (RG-STA1-9.4).
+///
+/// Pre: none. Post: `Ok` iff `!action.pilot_only || author == Author::UiUser`; else refusal
+/// `pilot_only`.
+pub fn check_pilot(action: &ActionDescriptor, author: Author) -> Result<(), ActionError> {
+    let _ = (action, author);
+    todo!("T-7: check_pilot, RG-STA1-9.4, INV-STA1-14")
+}
+
 /// What the binary needs before parsing (RG-ST04-2.2, 2.3; plan P-5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PreScan<'a> {

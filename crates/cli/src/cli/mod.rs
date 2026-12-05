@@ -217,6 +217,7 @@ mod bare_root {
             mutating: false,
             logged_as: arbitre_core::LoggedAs::None,
             requires_network: Default::default(),
+            pilot_only: false,
         };
         let catalog = Catalog::build(&[a], &[]).unwrap();
         let m = command(&catalog)

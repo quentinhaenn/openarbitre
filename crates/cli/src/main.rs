@@ -248,6 +248,7 @@ mod tests {
             mutating: false,
             logged_as: LoggedAs::None,
             requires_network: BTreeSet::new(),
+            pilot_only: false,
         }
     }
 
@@ -268,6 +269,26 @@ mod tests {
         );
         let refusal = ActionError::refusal("r", "m");
         assert_eq!(settle(&descriptor(), Err(refusal.clone())), Err(refusal));
+    }
+
+    #[test]
+    fn the_dispatcher_refuses_a_pilot_only_action_before_running_it() {
+        // Matrix US-9 row 4: author `CliUser`, no store reachable: the refusal comes first.
+        let pilot = ActionDescriptor {
+            mutating: true,
+            pilot_only: true,
+            ..descriptor()
+        };
+        let leaf = clap::Command::new("x").get_matches_from(["x"]);
+        let located = Located {
+            path: Err(ActionError::tool_error(
+                "never_opened",
+                "the store is not opened",
+            )),
+            handle: None,
+        };
+        let e = execute(&pilot, &leaf, &Vec::new(), located).unwrap_err();
+        assert_eq!((e.category(), e.id()), (Category::Refusal, "pilot_only"));
     }
 
     #[test]

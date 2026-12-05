@@ -15,6 +15,8 @@ use crate::store::{block_on, map_apply, wait};
 
 #[path = "arbitre_item.rs"]
 mod item;
+#[path = "arbitre_pilot.rs"]
+mod pilot;
 #[cfg(feature = "test-actions")]
 #[path = "arbitre_test.rs"]
 mod test;
@@ -64,6 +66,7 @@ pub fn action(
         mutating: false,
         logged_as: LoggedAs::None,
         requires_network: BTreeSet::new(),
+        pilot_only: false,
     }
 }
 
@@ -181,6 +184,7 @@ pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
         )));
     }
     all.extend(item::descriptors());
+    all.extend(pilot::descriptors());
     #[cfg(feature = "test-actions")]
     all.extend(test::descriptors());
     all
@@ -192,6 +196,7 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         "arbitre.module.enable" => switch(&input, true, env),
         "arbitre.module.disable" => switch(&input, false, env),
         "arbitre.module.list" => list_modules(env),
+        n if pilot::NAMES.contains(&n) => pilot::execute(n, input, env),
         n if n.starts_with("arbitre.item.") => item::execute(n, input, env),
         #[cfg(feature = "test-actions")]
         _ => test::execute(name, input, env),

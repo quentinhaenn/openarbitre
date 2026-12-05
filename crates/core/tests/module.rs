@@ -29,6 +29,7 @@ fn action(name: &str) -> ActionDescriptor {
         mutating: false,
         logged_as: LoggedAs::None,
         requires_network: BTreeSet::new(),
+        pilot_only: false,
     }
 }
 
@@ -213,5 +214,44 @@ fn ai_errors_are_tool_errors_with_stable_ids() {
     ] {
         let a = ActionError::from(e);
         assert_eq!((a.category(), a.id()), (Category::ToolError, id));
+    }
+}
+
+#[test]
+fn check_pilot_lets_only_the_interface_user_run_a_pilot_only_action() {
+    // RG-STA1-9.4, matrix US-9 row 4.
+    let pilot = ActionDescriptor {
+        mutating: true,
+        pilot_only: true,
+        ..action("x.approve")
+    };
+    for (author, ok) in [
+        (Author::UiUser, true),
+        (Author::CliUser, false),
+        (Author::Assistant, false),
+        (Author::System, false),
+    ] {
+        let got = check_pilot(&pilot, author);
+        match (ok, got) {
+            (true, Ok(())) => {}
+            (false, Err(e)) => assert_eq!(
+                (e.category(), e.id()),
+                (Category::Refusal, "pilot_only"),
+                "{author:?}"
+            ),
+            (_, got) => panic!("{author:?}: {got:?}"),
+        }
+    }
+}
+
+#[test]
+fn check_pilot_ignores_the_author_of_an_ordinary_action() {
+    for author in [
+        Author::CliUser,
+        Author::UiUser,
+        Author::Assistant,
+        Author::System,
+    ] {
+        assert_eq!(check_pilot(&action("x.go"), author), Ok(()), "{author:?}");
     }
 }
