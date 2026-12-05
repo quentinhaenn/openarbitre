@@ -1,0 +1,13 @@
+format = 1
+
+[[invariant]]
+name = "globset-is-below-ignore"
+description = "globset is a leaf of the workspace: it must not use ignore."
+from = "rust:globset"
+never_imports = ["rust:ignore", "rust:grep_regex", "rust:grep_searcher"]
+
+[[invariant]]
+name = "probe-ignore-uses-globset"
+description = "Probe, expected to fail: ignore does use globset."
+from = "rust:ignore"
+never_imports = ["rust:globset"]

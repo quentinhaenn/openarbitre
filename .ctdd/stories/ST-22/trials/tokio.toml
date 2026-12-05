@@ -1,0 +1,19 @@
+format = 1
+
+[[invariant]]
+name = "util-does-not-use-test"
+description = "tokio-util does not depend on tokio-test."
+from = "rust:tokio_util"
+never_imports = ["rust:tokio_test"]
+
+[[invariant]]
+name = "stream-does-not-use-util"
+description = "tokio-stream does not use tokio-util."
+from = "rust:tokio_stream"
+never_imports = ["rust:tokio_util"]
+
+[[invariant]]
+name = "probe-util-uses-tokio"
+description = "Probe, expected to fail: tokio-util uses tokio."
+from = "rust:tokio_util"
+never_imports = ["rust:tokio"]

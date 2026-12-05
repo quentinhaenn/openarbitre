@@ -1,0 +1,13 @@
+format = 1
+
+[[invariant]]
+name = "syntax-is-the-bottom"
+description = "regex-syntax sits below every other regex crate."
+from = "rust:regex_syntax"
+never_imports = ["rust:regex", "rust:regex_automata", "rust:regex_lite"]
+
+[[invariant]]
+name = "probe-automata-uses-syntax"
+description = "Probe, expected to fail: regex-automata uses regex-syntax."
+from = "rust:regex_automata"
+never_imports = ["rust:regex_syntax"]
