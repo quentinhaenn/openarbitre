@@ -604,3 +604,10 @@ La V1 est cohérente : socle et graphe, gestes, rapprochement, go et exécuteur,
 - (a) Oui : arrêt du groupe de processus, issue `inconnue`, puis RG-25.4 s'applique (critique : le pilote tranche).
 - (b) Non : `D_exec` suffit.
 - *Recommandation : (a).* C'est une seule action réservée, et c'est le seul recours contre un go donné par erreur une fois la commande partie.
+
+## Arbitrages de Quentin sur l'itération 3 (2026-12-05)
+
+- **Q1 go caduc :** la session redépose son geste depuis sa nouvelle tête ; le pilote redonne un go sur la nouvelle empreinte. Pas de refigeage automatique.
+- **Q2 ménage V1 :** copies de travail, sessions **et projets Docker Compose lancés depuis la copie de travail du chantier** (rattachés par le nom du projet). Images et volumes orphelins après la V1.
+- **Q3 :** « interrompre une exécution » ajouté aux actions réservées au pilote.
+- Les cinq facteurs du score restent (demande explicite de Quentin) ; la réserve de sur-spécification sur ce point est écartée.
