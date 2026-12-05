@@ -1,0 +1,76 @@
+@startuml connaissance-cycle
+title Cycle d'une connaissance (US-35) — statut stocké + états dérivés
+hide empty description
+
+[*] --> Active : affirmer [RG-35.4]\n(jamais refusée pour typage)
+
+state "Active (statut_stocké = actif)" as Active {
+  state "Typage (dérivé de la TBox courante)" as Typage {
+    state "Non typée" as NonTypee
+    state "Typée" as Typee
+    NonTypee --> Typee : promotion acceptée\n(TBox n+1, sans réécriture) [RG-35.9]
+  }
+  --
+  state "Fraîcheur (dérivée, au lecteur R)" as Fraicheur {
+    state "Sans chemin\n(dépôt entier, convention)" as SansChemin
+    state "À jour" as AJour
+    state "À revérifier" as AReverifier
+    AJour --> AReverifier : chemin concerné changé\nentre réf(k) et R, ou réf introuvable [RG-35.13]
+    AReverifier --> AJour : confirmer à R\n(nouvelle attestation) [RG-35.14]
+  }
+  --
+  state "Contradiction (dérivée)" as Contra {
+    state "Sans contradiction" as SansContra
+    state "Contredite" as Contredite
+    SansContra --> Contredite : paire ∈ contradictions(A, T)\n→ une question [RG-35.11, RG-35.12]
+    Contredite --> SansContra : « les deux tiennent » (paire compatible)\nou question levée (l'autre retirée)
+  }
+  --
+  state "Attestations" as Attest {
+    state "Affirmée (1 auteur)" as Affirmee
+    state "Confirmée (≥ 2 auteurs)" as Confirmee
+    Affirmee --> Confirmee : confirmer par un autre auteur
+  }
+}
+
+state "Retirée (statut_stocké = supprimé)" as Retiree
+state "Fusionnée [après V1]" as Fusionnee
+
+Active --> Retiree : retirer (tout auteur de la portée, tracé)\nou corriger (k' dérivé_de k) ou « garder l'autre » (pilote)\n[RG-35.12, RG-35.14, RG-35.15]
+Retiree --> Active : rétablir (tracé)
+Active --> Fusionnee : fusion de doublons proposée\net acceptée [RG-35.16, hors V1]
+
+note right of Retiree
+  Jamais effacée : consultable, arêtes et
+  attestations gardées, dans l'export [RG-35.15].
+end note
+@enduml
+
+@startuml promotion-cycle
+title Proposition de promotion dans la TBox (US-35, RG-35.10)
+hide empty description
+
+state "Candidat (dérivé)" as Candidat
+state "Proposée\n(question ouverte au pilote)" as Proposee
+state "Acceptée\n(TBox n+1)" as Acceptee
+state "Refusée" as Refusee
+state "Sans objet" as SansObjet
+
+[*] --> Candidat : nom hors TBox employé\npar une connaissance ou une arête
+Candidat --> Proposee : ≥ N_promo auteurs distincts\n∧ nom non refusé ∧ aucune question ouverte\n/ une seule question (RG-13.7)
+Proposee --> Acceptee : pilote : accepter\n(domaine, codomaine, contraintes modifiables)
+Proposee --> Refusee : pilote : refuser
+Proposee --> SansObjet : usages retirés sous le seuil\n/ question retirée, tracée
+SansObjet --> Candidat
+Acceptee --> [*] : connaissances typées sans réécriture ;\nnouvelles contradictions groupées en une question parente
+Refusee --> [*] : jamais reproposée
+
+note right of Proposee
+  Montre : classe ou relation, exemples,
+  domaine et codomaine observés,
+  une_seule_valeur proposée si aucun
+  sujet n'a eu deux valeurs.
+  Réponse par « choisir une option »
+  (action du pilote, RG-25.12).
+end note
+@enduml

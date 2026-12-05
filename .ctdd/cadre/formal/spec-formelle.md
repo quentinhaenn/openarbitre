@@ -11,7 +11,7 @@ header-includes:
 
 **Statut : itération 3, arbitrages de Quentin intégrés** (spec formelle, revue avocat du diable `05b_da_specs_v4.md` itérations 1 à 3, modèle de menace, Q6). Les règles citées (`RG-x.y`, `INV-n`, `PROP-n`, `AMB`, `CONFLIT`) sont dans `.ctdd/cadre/02_specs.md`. Les diagrammes sources sont dans ce dossier (`*.puml`) ; `build.sh` les rend en PNG et produit ce PDF.
 
-**Périmètre V1 du module agents :** US-19 à US-28, RG-29.1 (une copie de travail par session), US-30, US-32, US-34, sur une seule machine (pas de synchronisation). Juste après : US-31. Ébauche : le reste d'US-29. Hors V1 : US-33, `remplace`, BYOK, règles à plusieurs appareils (`[après synchro]`).
+**Périmètre V1 du module agents :** US-19 à US-28, RG-29.1 (une copie de travail par session), US-30, US-32, US-34, la mémoire partagée (US-35 hors RG-35.16, RG-26.7), sur une seule machine (pas de synchronisation). Juste après : US-31. Ébauche : le reste d'US-29. Hors V1 : US-33, `remplace`, BYOK, règles à plusieurs appareils (`[après synchro]`).
 
 # Modèle de menace et de contrôle
 
@@ -68,6 +68,53 @@ Une arête retirée par un auteur non source n'est jamais rétablie par la réaf
 # Ordre de la pile
 
 Score `Σ w_i·f_i` sur la priorité, l'urgence, ce que l'élément débloque, le temps disponible et le temps nécessaire ; poids réglables, détail affiché (RG-9.6). Le score ne change le rang qu'à l'insertion d'un nouvel élément et sur « appliquer » (RG-9.7) : le geste courant ne saute jamais sous l'effet d'une variation du temps disponible, et il est collant (une insertion se place au plus juste après lui, sauf urgence annoncée). Capacité inconnue : `f_tient` = 0, affiché.
+
+# Mémoire partagée (US-35, brouillon à co-écrire)
+
+![TBox et ABox](connaissance.png)
+
+Pas de base de graphe : une **connaissance** est un élément du socle de type `connaissance`, hors de toute pile ; ses relations sont des **arêtes typées** à nom libre, sans effet sur la jouabilité (RG-35.1, CONFLIT-28, CONFLIT-29). Portée `(projet, environnement)` fixée à la création, aucune arête entre portées (RG-35.2). Chaque affirmation et chaque confirmation est une **attestation** immuable (auteur, vérifiée, outil, révision lue par OpenArbitre pour une session lancée, date) (RG-35.3). La **TBox de départ** est gelée en V1 ; elle ne grandit que par promotion acceptée, chaque fois en version `n+1` (RG-35.8). **Non typée**, **contredite**, **à revérifier**, **confirmée** sont dérivées, jamais stockées (RG-35.9, RG-35.12 à RG-35.14). Contradictions = trois motifs simples, sans raisonneur (RG-35.11).
+
+![Cycle d'une connaissance](connaissance-cycle.png)
+
+![Proposition de promotion](promotion-cycle.png)
+
+Une seule question par contradiction ou par nom candidat (RG-13.7) ; celles qu'une même version de TBox fait naître sont groupées sous un parent. Une contradiction qui disparaît sans le pilote donne « levée par <auteur> », jamais « tranchée » (CONFLIT-31). Une session lancée reçoit la mémoire de son projet au lancement, bornée à sa portée (RG-26.7). Après la V1 : doublons et fusion, recherche sémantique (RG-35.16).
+
+## Questions pour Quentin
+
+**Q-K1 — Qu'est-ce qu'un projet ?** (RG-35.2, MANQUE-11)
+- (a) Un dépôt = un projet, sans déclaration.
+- (b) Un projet déclaré par le pilote (nom, environnement, un ou plusieurs dépôts) ; un dépôt dans un seul projet.
+- *Recommandation : (b).* L'environnement doit être posé par le pilote de toute façon (clé de B11), et un projet réel couvre souvent plusieurs dépôts (code et infrastructure) qui partagent conventions et pièges. Coût : un réglage de plus.
+
+**Q-K2 — La fraîcheur se mesure contre quelle révision ?** (RG-35.13, AMB-40)
+- (a) Celle du lecteur : la tête de la copie de travail de la session ; la branche par défaut pour le pilote ou un assistant sans copie.
+- (b) Toujours la tête de la branche par défaut.
+- *Recommandation : (a).* Avec (b), un constat fait sur une branche pas encore fusionnée est « à revérifier » pour tout le monde dès son écriture, y compris pour les sessions sœurs du même chantier. La fraîcheur étant dérivée, la calculer au lecteur ne coûte rien de plus.
+
+**Q-K3 — Une session qui trouve une connaissance fausse la corrige-t-elle elle-même ?** (RG-35.14)
+- (a) Oui : nouvelle connaissance `dérivé_de` l'ancienne, ancienne retirée, en une écriture, tracé, sans question.
+- (b) Non : elle affirme `contredit`, et le pilote tranche.
+- *Recommandation : (a).* Agents semi-fiables : la trace suffit, et la correction est récupérable. Avec (b), chaque passage d'audit remplit la pile de questions ; le pilote ne doit voir que les désaccords entre deux connaissances encore actives.
+
+**Q-K4 — Combien de classes par connaissance ?** (RG-35.5, RG-35.11 c)
+- (a) Une classe fixée à la création pour un constat, une décision, un piège, une convention ; les individus à clé (fichier/composant, session) cumulent les classes qu'on leur affirme.
+- (b) Classes cumulables partout (affirmations de type séparées).
+- (c) Une seule classe partout ; la contrainte `disjointes` ne sert pas en V1.
+- *Recommandation : (a).* Un fichier est le seul sujet sur lequel plusieurs sessions posent des étiquettes (« déprécié », « critique ») ; c'est là que `disjointes` détecte quelque chose. Cumuler partout complique la lecture sans cas d'usage.
+
+**Q-K5 — Une arête typée hors de son domaine ou de son codomaine ?** (RG-35.9)
+- (a) Acceptée, marquée « non typée », comme un nom inconnu.
+- (b) Contradiction, donc une question.
+- (c) Refusée.
+- *Recommandation : (a).* Du bas vers le haut : l'ABox accepte tout, les questions restent réservées aux désaccords entre faits. Un usage hors domaine récurrent est un signal pour élargir la relation, pas une erreur à trancher.
+
+**Q-K6 — Une TBox pour qui ?** (RG-35.8, AMB-41)
+- (a) Une seule pour l'installation.
+- (b) Une par environnement (employeur, personnel).
+- (c) Une par projet.
+- *Recommandation : (b).* (a) fait passer des noms de classes de l'employeur dans le personnel, ce que B11 veut empêcher ; (c) refait les mêmes promotions dans chaque projet. Coût : la TBox porte la clé d'environnement, déjà présente sur chaque connaissance.
 
 # Arbitrages de Quentin
 

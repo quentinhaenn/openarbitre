@@ -2,7 +2,7 @@
 
 ## Traçabilité
 - Source : `.ctdd/cadre/01_story.md` (cahier des charges StoryWriter), section « Arbitrages de Quentin (2026-11-02) » incluse et faisant foi ; `.ctdd/cadre/inputs/plan-decision-diff-2026-10-02.md` pour la partie C ; `CADRAGE.md` l'emporte en cas de contradiction.
-- Date : 2026-11-02 ; étendu le 2026-12-05 (US-19 à US-32, US-34 provisoire) d'après `.ctdd/cadre/01_story.md` (arbitrages du 2026-12-05, réponses QD-1 à QD-4, priorités), `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins, douleurs, §5 invariants de sécurité) et `CADRAGE.md` (complété le 2026-12-05). Spec formelle : `.ctdd/cadre/formal/spec-formelle.md`. Itération 2 du 2026-12-05 : résolution de la revue avocat du diable `.ctdd/cadre/05b_da_specs_v4.md` (F-1 à F-20) selon les arbitrages de sa section finale. Itération 3 du 2026-12-05 : résolution de la « Revue itération 2 » (N-1 à N-20, sur-spécification) selon le modèle de menace et les réponses de Quentin (même fichier, section « Résolution (itération 3) »).
+- Date : 2026-11-02 ; étendu le 2026-12-05 (US-19 à US-32, US-34 provisoire) d'après `.ctdd/cadre/01_story.md` (arbitrages du 2026-12-05, réponses QD-1 à QD-4, priorités), `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins, douleurs, §5 invariants de sécurité) et `CADRAGE.md` (complété le 2026-12-05). Spec formelle : `.ctdd/cadre/formal/spec-formelle.md`. Itération 2 du 2026-12-05 : résolution de la revue avocat du diable `.ctdd/cadre/05b_da_specs_v4.md` (F-1 à F-20) selon les arbitrages de sa section finale. Itération 3 du 2026-12-05 : résolution de la « Revue itération 2 » (N-1 à N-20, sur-spécification) selon le modèle de menace et les réponses de Quentin (même fichier, section « Résolution (itération 3) »). Extension du 2026-12-05 : US-35, mémoire partagée par projet (besoin B12), et RG-26.7, d'après la section « Arbitrages de Quentin sur la mémoire partagée » de `01_story.md` ; `[ARB-K]` renvoie à ces arbitrages.
 - Statut : DRAFT
 - Portée : cadre global, cycle sans code. Les questions « renvoyées au cycle de chaque story » restent ouvertes, sans option (listées dans `Conflits et ambiguïtés`, lignes `RENVOI-*`).
 - Contexte codebase : workspace Rust vide (`crates/core`, `crates/cli`, squelettes). Aucune interface existante à respecter.
@@ -123,6 +123,19 @@
 | Récupérable | Ressource dont toutes les règles de sa sorte sont satisfaites au moment du rendu ; rendue d'office (RG-28.2). |
 | Rendre | Supprimer une ressource de la machine en fin de chantier, en le journalisant. |
 | Écrivain | Session qui tient une ressource partagée en écriture ; au plus un à la fois (RG-29.2). |
+| Mémoire (d'un projet) | Ensemble des connaissances et arêtes typées d'une portée, plus la TBox qui les décrit (US-35). |
+| Projet | Déclaré par le pilote : nom, environnement (employeur ou personnel), un ou plusieurs dépôts ; un chantier appartient au projet de son dépôt (RG-35.2). |
+| Portée (d'une connaissance) | `(projet, environnement)`, fixée à la création. Distincte de la portée d'exécution et de la portée d'un invariant [AMB-39]. |
+| Connaissance | Élément du socle de type `connaissance`, hors de toute pile : classes, énoncé, portée, attestations, arêtes typées (RG-35.1). |
+| Constat | Connaissance de classe `constat` : ce qu'une session a découvert en travaillant (problème, fait sur le code), visible des autres sessions dès son écriture. |
+| TBox | Vocabulaire versionné de la mémoire : classes, relations (nom, domaine, codomaine) et contraintes (`une_seule_valeur`, `disjointes`) ; seul le pilote le fait évoluer, par promotion (RG-35.8). |
+| ABox | Les faits affirmés : connaissances, individus à clé et arêtes typées, avec leurs attestations ; on y affirme librement, même hors TBox. |
+| Non typée | Connaissance qui emploie une classe ou une relation absente de la TBox courante, ou hors de son domaine ou codomaine ; dérivé, jamais bloquant (RG-35.9). |
+| Promotion | Entrée dans la TBox d'une classe ou d'une relation née dans l'ABox, proposée au pilote par une question quand assez d'auteurs l'emploient (RG-35.10). |
+| Attestation | Trace d'une affirmation ou d'une confirmation : auteur, vérifiée ou non, outil d'exécution, révision, date ; jamais modifiée (RG-35.3). |
+| Individu à clé | Connaissance identifiée par une clé : `fichier/composant` par `(dépôt, chemin)`, `session` par son identité ; au plus un actif par clé et par portée (RG-35.5). |
+| Contradiction | Paire de connaissances ou d'arêtes actives liée par `contredit`, ou qui viole une contrainte de la TBox (RG-35.11). |
+| Fraîcheur | Une connaissance qui concerne un fichier est « à revérifier » si ce fichier a changé entre la révision de sa dernière attestation et celle du lecteur ; dérivée, jamais stockée (RG-35.13). |
 
 ## Spécifications par User Story
 
@@ -1152,7 +1165,7 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 - **Réf AC :** [US-19/AC-19.1]
 - **Pré-conditions :** création d'un élément par un module, l'utilisateur ou une source.
 - **Post-conditions :** l'élément stocké a la forme commune, quel que soit son créateur.
-- **Expression formelle :** `∀ e : intitulé(e) non vide ∧ type(e) ∈ {geste, décision en attente, engagement daté} ∧ statut_stocké(e) ∈ {actif, fait, supprimé} ∧ origine(e) = (créateur, objet d'origine?) ∧ destinataire(e) ∈ {pilote, agent}` (défaut : pilote, [CONFLIT-22]) avec `créateur ∈ modules ∪ {utilisateur} ∪ sources`. Le quatrième statut, `inconnu`, est dérivé (RG-19.10), jamais stocké. RG-6.1 et RG-6.2 s'appliquent à l'élément du socle. Les champs propres au planning (rang, priorité, durée, jour planifié, urgence, sujet public) sont une extension de l'élément.
+- **Expression formelle :** `∀ e : intitulé(e) non vide ∧ type(e) ∈ {geste, décision en attente, engagement daté, connaissance} ∧ statut_stocké(e) ∈ {actif, fait, supprimé} ∧ origine(e) = (créateur, objet d'origine?) ∧ destinataire(e) ∈ {pilote, agent}` (défaut : pilote, [CONFLIT-22]) avec `créateur ∈ modules ∪ {utilisateur} ∪ sources`. Le quatrième statut, `inconnu`, est dérivé (RG-19.10), jamais stocké. RG-6.1 et RG-6.2 s'appliquent à l'élément du socle. Les champs propres au planning (rang, priorité, durée, jour planifié, urgence, sujet public) sont une extension de l'élément. Le type `connaissance` (ajouté pour US-35, [CONFLIT-28]) a ses propres champs et n'entre dans aucune pile (RG-35.1).
 - **Cas d'erreur :**
   - Créateur absent ou inconnu → refus explicite.
   - Forme invalide (RG-6.1) → refus explicite, quel que soit le créateur.
@@ -1273,6 +1286,126 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 | 7 | Agent clôt sa propre décision | Erreur | dépôt « a : fusionner / b : attendre », puis « fait » par la CLI | geste au pilote | refus | RG-20.7 |
 | 8 | Session retire son geste | Nominal | retrait | geste au pilote | « retiré par l'agent », alerte, aucune réponse transmise | RG-20.7 |
 | 9 | Tâche fermée par l'agent | Erreur | tâche marquée terminée dans l'outil d'exécution | décision au pilote déposée par cette tâche | « retiré par l'agent », alerte, jamais « décidé » | RG-20.2, RG-20.7 |
+
+### SPEC-US-35 : Une mémoire partagée par projet, que chaque session lit et nourrit
+**Réf :** US-35 (besoin B12), RG-G2, RG-G5, RG-G6, RG-G7, RG-G10 ; « Arbitrages de Quentin sur la mémoire partagée (2026-12-05) » dans `01_story.md` [ARB-K] ; modèle de menace et de contrôle du module agents (agents semi-fiables : la mémoire vise les erreurs et la traçabilité, pas une session qui mentirait exprès). Modèles formels : `formal/connaissance.puml`, `formal/connaissance-cycle.puml`. **Périmètre : V1 (RG-35.1 à RG-35.15) ; RG-35.16 après la V1.** Branchement sur les sessions lancées : RG-26.7 (module agents).
+
+#### Règles métier formalisées
+
+**RG-35.1 : Une connaissance est un élément du socle, hors de la pile** `@Invariant` [ARB-K], [CONFLIT-28]
+- **Réf AC :** [US-35/AC-35.1], [US-35/AC-35.2]
+- **Pré-conditions :** affirmation par une session, l'utilisateur ou son assistant.
+- **Post-conditions :** un élément de type `connaissance` est stocké, avec la forme commune (RG-19.1) et ses champs propres.
+- **Expression formelle :** `∀ k : type(k) = connaissance ⇒ classes(k) ≠ ∅ ∧ énoncé(k) non vide ∧ portée_k(k) définie (RG-35.2) ∧ |attestations(k)| ≥ 1 (RG-35.3) ∧ statut_stocké(k) ∈ {actif, supprimé}` (`fait` n'a pas de sens ; « retiré » = `supprimé`, RG-35.15). Une connaissance n'est **jamais** dans une pile, n'est ni jouable ni bloquée, n'entre ni dans `débloque` (RG-19.4) ni dans le score (RG-9.6). `bloque` et `partie_de` ne touchent jamais une connaissance ; les relations entre connaissances sont des **arêtes typées** `(nom, de, vers, attestation, retirée)` dont le nom est libre (RG-35.9).
+- **Cas d'erreur :** énoncé vide, aucune classe → refus explicite ; arête `bloque` ou `partie_de` vers ou depuis une connaissance → refus explicite.
+
+**RG-35.2 : Portée = projet et environnement** `@Invariant` [ARB-K], [MANQUE-11]
+- **Réf AC :** [US-35/AC-35.2], [US-35/AC-35.3]
+- **Pré-conditions :** projet déclaré par le pilote : `projet = (nom, environnement ∈ {employeur, personnel}, dépôts)` ; un dépôt appartient à au plus un projet [Q-K1].
+- **Expression formelle :** `portée_k(k) = (projet, environnement(projet))`, fixée à la création, jamais modifiée ; l'environnement est **copié** sur la connaissance (clé de l'isolation B11, V2). `∀ arête typée a : portée_k(de(a)) = portée_k(vers(a))`.
+- **Cas d'erreur :** projet absent ou inconnu → refus ; arête entre deux portées → refus explicite.
+
+**RG-35.3 : Provenance par attestation** `@Invariant` [ARB-K]
+- **Réf AC :** [US-35/AC-35.2], [US-35/AC-35.8]
+- **Expression formelle :** `attestation = (auteur ∈ sessions ∪ {utilisateur, assistant}, vérifiée : bool, outil_d'exécution?, révision?, date)`. Une affirmation crée la première attestation, une confirmation en ajoute une (RG-35.14) ; une attestation n'est jamais modifiée. `vérifiée ⇔ auteur = session lancée portant son identité (RG-21.10)` ou auteur = utilisateur ; sinon « provenance non vérifiée », affichée. La **révision** d'une attestation de session lancée est la tête de sa copie de travail, lue par OpenArbitre au moment de l'écriture, jamais déclarée par la session (RG-26.7) ; pour un auteur non vérifié, elle est déclarée et marquée comme telle ; elle peut manquer (affirmation hors de tout dépôt). La date est celle de la machine locale.
+- **Cas d'erreur :** affirmation au nom d'une autre session lancée → refus (même règle que RG-21.10).
+
+**RG-35.4 : Affirmer** `@Invariant` [ARB-K]
+- **Réf AC :** [US-35/AC-35.1], AC-1.4
+- **Pré-conditions :** portée valide (RG-35.2) ; cibles des arêtes existantes dans la même portée, ou localisateurs (RG-35.5).
+- **Post-conditions :** connaissance et arêtes stockées en une écriture ; trouvables par toute recherche de la portée dès que l'écriture est confirmée à l'auteur (AC-1.4) ; aucune validation par la TBox ne bloque l'écriture (RG-35.9).
+- **Expression formelle :** `affirmer(portée, classes, énoncé, concerne*, arêtes*) → k` avec `concerne` résolu en arêtes `concerne(k, x)` vers des individus à clé (RG-35.5).
+- **Cas d'erreur :** cible d'arête introuvable ou d'une autre portée → refus de toute l'affirmation, rien d'écrit ; disque plein → RG-1.7.
+
+**RG-35.5 : Individus à clé (fichier/composant, session)** `@Invariant` [ARB-K], [Q-K4]
+- **Réf AC :** [US-35/AC-35.1], edge « connaissance sur un dépôt entier »
+- **Expression formelle :** un individu de classe `fichier/composant` a pour clé `(dépôt, chemin)` (chemin d'un fichier ou d'un dossier ; chemin vide = dépôt entier) ; un individu `session` a pour clé l'identité de la session. `∀ portée, ∀ clé : au plus un individu actif`. Nommer un localisateur dans `concerne` trouve l'individu ou le crée. Un individu à clé **cumule** les classes qu'on lui affirme (une connaissance non clé a ses classes fixées à la création).
+- **Cas d'erreur :** dépôt hors des dépôts du projet → refus.
+
+**RG-35.6 : Chercher et lire** `@Invariant` [ARB-K]
+- **Réf AC :** [US-35/AC-35.3], edge « recherche sans projet »
+- **Expression formelle :** `chercher(portée, mots?, classes?, concerne?, états?) ⊆ { k : portée_k(k) = portée }` — **une seule portée par recherche**, obligatoire ; plein texte sur l'énoncé et les noms, sans IA (RG-G5) ; les connaissances retirées n'apparaissent que si on le demande. Chaque résultat expose `classes`, `énoncé`, provenance (dernière attestation, vérifiée ou non) et les états dérivés `non typée` (RG-35.9), `contredite` (RG-35.12), `à revérifier` (RG-35.13), `confirmée` (RG-35.14). `lire(k)` rend en plus toutes ses attestations et ses arêtes.
+- **Cas d'erreur :** portée absente → refus avec la liste des projets ; aucune correspondance → résultat vide, jamais une erreur.
+
+**RG-35.7 : Surfaces** `@Invariant` [ARB-K]
+- **Réf AC :** [US-35/AC-35.4], RG-3.1, RG-4.1, RG-25.12
+- **Expression formelle :** `{chercher, lire, affirmer, confirmer, corriger, retirer, rétablir} ⊆ catalogue(CLI) ∩ catalogue(MCP)`, sans dépendance à un outil d'exécution (RG-G10) ; aucune n'est dans `actions_pilote`. Répondre à une question de promotion ou de contradiction se fait par « choisir une option » (action du pilote, RG-25.12) ; déclarer un projet et son environnement est un réglage du pilote (RG-25.12 amendée, [CONFLIT-30]).
+
+**RG-35.8 : TBox de départ, gelée, et versions** `@Invariant` [ARB-K], [AMB-41]
+- **Réf AC :** [US-35/AC-35.5], [US-35/AC-35.6]
+- **Expression formelle :** `TBox = (classes, relations, contraintes, version)` avec `relation = (nom, domaine, codomaine)` et `contraintes ⊆ {une_seule_valeur(r), disjointes(C1, C2)}`. **TBox de départ** (version 1, présente dès l'installation) : classes `constat, décision, piège, convention, fichier/composant, session` (deux à deux disjointes) ; relations `concerne (connaissance → fichier/composant)`, `contredit (connaissance → connaissance)`, `confirme (connaissance → connaissance)`, `dérivé_de (connaissance → connaissance)`, `provenance (attestation → session, une_seule_valeur)` ; arêtes du socle décrites : `bloque (élément → élément)`, `partie_de (élément → élément, une_seule_valeur)`. Les entrées de départ et celles du socle sont **gelées** en V1 : ni retirées, ni modifiées. Toute modification acceptée crée la version `n+1` (date, auteur = pilote, différence) ; les versions passées restent consultables ; `version` croît strictement. En V1, la TBox ne change que par une promotion acceptée (RG-35.10).
+- **Cas d'erreur :** tentative de retirer ou de modifier une entrée gelée → refus explicite.
+
+**RG-35.9 : Non typé, dérivé, jamais bloquant** `@Invariant` [ARB-K]
+- **Réf AC :** [US-35/AC-35.5]
+- **Expression formelle :** `non_typée(k, T) ⇔ ∃ c ∈ classes(k) : c ∉ classes(T) ∨ ∃ arête a de k : nom(a) ∉ relations(T) ∨ (nom(a) ∈ relations(T) ∧ (classes(de(a)) ∩ domaine = ∅ ∨ classes(vers(a)) ∩ codomaine = ∅))` [Q-K5]. Valeur **dérivée** de la TBox courante, jamais stockée : une promotion acceptée rend typées, sans réécriture, les connaissances qui employaient le nom. `affirmer` n'est jamais refusé pour une raison de typage.
+
+**RG-35.10 : Proposer une promotion** `@Property` [ARB-K]
+- **Réf AC :** [US-35/AC-35.6]
+- **État externe requis :** connaissances et arêtes actives de la portée, TBox courante, noms refusés, questions ouvertes.
+- **Simulateur nécessaire :** sessions simulées qui affirment avec des noms hors TBox ; pilote simulé qui répond.
+- **Expression formelle :** `candidat(n) ⇔ n ∉ T ∧ n ∉ refusés ∧ |{ auteur(att) : att attestation active d'une connaissance ou arête employant n }| ≥ N_promo` (auteurs distincts, [AMB-42]) ; `candidat(n) ∧ aucune question ouverte pour n → une question « ajouter n au vocabulaire ? »` (élément `décision en attente`, créateur = socle, destinataire = pilote ; RG-13.7 : une seule). Elle montre : la sorte (classe ou relation), des exemples, le domaine et le codomaine observés (classes les plus fréquentes des extrémités), et `une_seule_valeur` proposée si aucun sujet n'a jamais eu deux valeurs. Options : **accepter** (domaine, codomaine et contraintes modifiables) → TBox `n+1` ; **refuser** → `n ∈ refusés`, plus jamais proposé ; laisser ouverte. Si les usages tombent sous le seuil avant la réponse (connaissances retirées), la question devient « sans objet » et est retirée, avec trace.
+- **Cas d'erreur :** acceptation avec un domaine ou un codomaine inconnu de la TBox → refus explicite, question ouverte.
+
+**RG-35.11 : Contradictions, fonction de l'ABox et de la TBox** `@Invariant` [ARB-K]
+- **Réf AC :** [US-35/AC-35.7]
+- **Expression formelle :** sur les connaissances et arêtes **actives** d'une portée, `contradictions(A, T)` est l'ensemble des paires non ordonnées `{x, y}` avec un motif : (a) `contredit(x, y)` ; (b) `une_seule_valeur(r) ∈ T ∧ r(s, v1) ∧ r(s, v2) ∧ v1 ≠ v2` (la paire est celle des deux arêtes) ; (c) `disjointes(C1, C2) ∈ T ∧ C1, C2 ∈ classes(x)` pour un individu à clé (la paire est celle des deux affirmations de classe). Moins les paires que le pilote a déclarées compatibles pour ce motif. Fonction pure : mêmes entrées, même ensemble, indépendant de l'ordre d'arrivée. Aucun raisonnement au-delà de ces trois motifs (pas d'inférence, pas de raisonneur).
+
+**RG-35.12 : Contradiction → une question** `@Property` [ARB-K], [CONFLIT-31]
+- **Réf AC :** [US-35/AC-35.7], edges « affirmations simultanées », « contrainte ajoutée sur des données existantes »
+- **État externe requis :** questions ouvertes, contradictions courantes.
+- **Simulateur nécessaire :** sessions concurrentes qui affirment et retirent ; changement de TBox ; pilote simulé.
+- **Expression formelle :** `∀ c ∈ contradictions : exactement une question ouverte de clé (paire, motif)` (RG-13.7) ; les contradictions nées d'une même version de TBox sont groupées sous un parent (`partie_de`, profondeur 1, RG-19.7). `contredite(k) ⇔ k ∈ une paire d'une question ouverte` (dérivé, montré à toute lecture). Options : **garder x** (y retiré, auteur = pilote), **garder y**, **les deux tiennent** (paire déclarée compatible pour ce motif, plus jamais reproposée), laisser ouverte. Si la contradiction disparaît sans le pilote (l'un des deux retiré ou corrigé par une session), la question devient **« levée par <auteur> »** : retirée, alerte, jamais « tranchée ».
+- **Cas d'erreur :** réponse à une question déjà levée → refus « contradiction levée », rien n'est retiré.
+
+**RG-35.13 : Fraîcheur liée au code, dérivée** `@Property` [ARB-K], [Q-K2]
+- **Réf AC :** [US-35/AC-35.8], edges « révision disparue », « dépôt entier »
+- **État externe requis :** contenu des fichiers du dépôt aux révisions concernées.
+- **Simulateur nécessaire :** dépôt simulé (commits, réécriture d'historique, branche supprimée).
+- **Expression formelle :** `réf(k) = révision de l'attestation la plus récente de k` ; `chemins(k) = { chemin(x) : concerne(k, x) actif, x fichier/composant, chemin(x) non vide }`. Pour un lecteur à la révision `R` : `à_revérifier(k, R) ⇔ chemins(k) ≠ ∅ ∧ (réf(k) absente ∨ réf(k) introuvable dans le dépôt ∨ ∃ p ∈ chemins(k) : contenu(p, réf(k)) ≠ contenu(p, R))` (un dossier change si un fichier sous lui change). `R` = tête de la copie de travail pour une session lancée, tête de la branche par défaut du clone local sinon [Q-K2]. Jamais stockée ; jamais « à jour » quand elle n'est pas calculable. Une connaissance sans chemin (dépôt entier, convention) n'est jamais rendue « à revérifier » par le code.
+- **Cas d'erreur :** dépôt illisible → `à revérifier`, avec la raison.
+
+**RG-35.14 : Confirmer, corriger** `@Property` [ARB-K], [Q-K3]
+- **Réf AC :** [US-35/AC-35.8]
+- **État externe requis :** révision du lecteur, connaissances existantes.
+- **Simulateur nécessaire :** dépôt simulé + sessions.
+- **Expression formelle :** `confirmer(k)` ajoute une attestation à la révision courante de l'auteur ⇒ `réf(k)` avance et `à_revérifier` est recalculé. `corriger(k, énoncé')` = en une écriture : `affirmer(k')` avec `dérivé_de(k', k)` (mêmes classes et `concerne` par défaut) ∧ `retirer(k)`, auteur tracé ; aucune question au pilote (seules deux connaissances **actives** qui se contredisent en produisent une). `confirmée(k) ⇔ attestations de k par au moins deux auteurs distincts` (dérivé). La relation `confirme(k2, k1)` (un constat indépendant qui en appuie un autre) reste une arête ordinaire.
+- **Cas d'erreur :** confirmer ou corriger une connaissance retirée → refus « retirée ».
+
+**RG-35.15 : Retirer, rétablir, jamais effacer** `@Invariant` [ARB-K], RG-G7
+- **Réf AC :** [US-35/AC-35.9]
+- **Expression formelle :** `retirer(k)` : `statut_stocké(k) = supprimé`, auteur et date tracés, arêtes et attestations conservées ; `rétablir(k)` le remet `actif`, tracé. Tout auteur de la portée peut retirer ou rétablir (agents semi-fiables : trace, pas permission). Aucune action n'efface physiquement une connaissance ; l'export intégral (AC-1.3) les comprend toutes.
+
+**RG-35.16 : Doublons et recherche par le sens** `[hors V1]` (après la V1, [ARB-K])
+- Doublons détectés et fusion proposée au pilote (connaissance fusionnée = retirée avec `dérivé_de` vers la survivante, arêtes reportées) ; recherche par plongements en plus du plein texte. Spécifiées quand elles entreront dans le périmètre.
+
+#### Matrice de cas — US-35
+
+| # | Cas | Type | Input | État | Résultat attendu | Réf règle |
+|---|-----|------|-------|------|-------------------|-----------|
+| 1 | Constat partagé entre audits | Nominal | session 4 affirme `constat` concerne `src/auth.rs` ; session 12 cherche « authentification » | même projet | session 12 trouve le constat, provenance vérifiée, révision de la session 4 | RG-35.4, RG-35.6 |
+| 2 | Convention du pilote | Nominal | pilote affirme `convention` concerne dépôt entier | — | trouvée par toute session du projet ; jamais « à revérifier » | RG-35.4, RG-35.13 |
+| 3 | Recherche d'un autre projet | Erreur | chercher(projet B) depuis une session du projet A | — | refus (session lancée bornée à sa portée) | RG-35.6, RG-26.7 |
+| 4 | Recherche sans portée en CLI | Erreur | `chercher` sans projet | 2 projets | refus avec la liste des projets | RG-35.6 |
+| 5 | Classe hors TBox | Edge | affirmer classes = {`dette`} | `dette` ∉ T | acceptée, « non typée » | RG-35.9 |
+| 6 | Promotion proposée | Nominal | 3e auteur distinct emploie `dette` | N_promo = 3 | une question « ajouter dette ? » avec exemples | RG-35.10 |
+| 7 | Promotion acceptée | Nominal | pilote accepte `dette` | TBox v1 | TBox v2 ; les connaissances `dette` deviennent typées sans réécriture | RG-35.8, RG-35.9 |
+| 8 | Promotion refusée | Edge | pilote refuse ; 10e usage ensuite | — | jamais reproposée | RG-35.10 |
+| 9 | `contredit` explicite | Nominal | session affirme `contredit(k2, k1)` | k1, k2 actifs | une question ; k1, k2 « contredites » à la lecture | RG-35.11, RG-35.12 |
+| 10 | Relation à une seule valeur violée | Edge | `version_min(service, 1.2)` puis `version_min(service, 1.4)` | `une_seule_valeur(version_min)` | une question | RG-35.11 |
+| 11 | Affirmations simultanées contraires | Edge | deux sessions, même instant | — | une seule question | RG-35.12 |
+| 12 | Contrainte ajoutée sur l'existant | Edge | promotion avec `une_seule_valeur` | 7 paires déjà en violation | une question parente, 7 enfants | RG-35.12 |
+| 13 | Contradiction levée par une session | Edge | session corrige k2 | question ouverte (k1, k2) | question « levée par session », alerte, jamais « tranchée » | RG-35.12, RG-35.14 |
+| 14 | « Les deux tiennent » | Nominal | pilote choisit | question (k1, k2, a) | paire compatible, plus de question pour ce motif | RG-35.11, RG-35.12 |
+| 15 | Fichier modifié | Nominal | lecture à R | `src/auth.rs` a changé depuis réf(k) | « à revérifier » | RG-35.13 |
+| 16 | Confirmation | Nominal | session confirme k à R | k à revérifier | attestation ajoutée, k à jour, « confirmée » si 2e auteur | RG-35.14 |
+| 17 | Révision disparue | Edge | lecture | réf(k) introuvable (historique réécrit) | « à revérifier » | RG-35.13 |
+| 18 | Retrait puis rétablissement | Nominal | retirer(k), rétablir(k) | — | k consultable, trace des deux | RG-35.15 |
+| 19 | Arête entre deux projets | Erreur | `concerne(k, x)` x d'un autre projet | — | refus, rien d'écrit | RG-35.2, RG-35.4 |
+| 20 | Session non lancée par OpenArbitre | Edge | affirmer par MCP sans identité | — | acceptée, « provenance non vérifiée », révision déclarée marquée | RG-35.3 |
+| 21 | Retirer une classe de départ | Erreur | modification de TBox | `constat` | refus (gelée) | RG-35.8 |
+| 22 | `bloque` vers une connaissance | Erreur | arête `bloque(geste, k)` | — | refus | RG-35.1 |
+| 23 | Individu à deux classes disjointes | Edge | `src/db` affirmé `déprécié` par une session, `maintenu` par une autre | `disjointes(déprécié, maintenu)` promue | une question (motif c) | RG-35.5, RG-35.11 |
 
 ### SPEC-US-21 : Voir dans ma pile ce que mes agents attendent de moi, quel que soit leur outil
 **Réf :** US-21, RG-G10, RG-G11 ; arbitrage QD-2 [ARB-12]. Modèle formel : `formal/geste.puml`. **Périmètre : V1.**
@@ -1553,7 +1686,7 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 
 **RG-25.12 : Actions du pilote, liste fermée** `@Invariant` [arbitrage 6 sur la spec formelle], [ARB-DA 3], F-5
 - **Réf AC :** [US-25/AC-25.10], RG-G12
-- **Expression formelle :** `actions_pilote = { autoriser (go), retirer une autorisation, interrompre une exécution (RG-25.4), approuver un objet, déclarer fait, choisir une option (dont valider ou renvoyer une phase), répondre à « déjà fait ? », renvoyer à un agent, rattacher une session, accorder le rendu d'une ressource non sauvegardée, libérer une ressource tenue (US-29), amender les phases d'un chantier, modifier une déclaration de rôle, modifier les réglages (cibles critiques, opérations engageantes, durée W, authentificateurs enrôlés, bac à sable par défaut, cycle par défaut des chantiers, `D_exec`, `N_sessions`) }`. `actions_pilote ∩ (catalogue(CLI) ∪ catalogue(MCP)) = ∅` ; elles ne sont offertes que par l'interface [CONFLIT-26], [CONFLIT-27]. Toute action hors de cette liste n'est pas réservée (lancer une session, créer un chantier, déposer, retirer son propre geste, demander l'exécution d'un geste autorisé, déplacer, appliquer l'ordre proposé, retirer une arête), et suit RG-3.1 et RG-4.1.
+- **Expression formelle :** `actions_pilote = { autoriser (go), retirer une autorisation, interrompre une exécution (RG-25.4), approuver un objet, déclarer fait, choisir une option (dont valider ou renvoyer une phase), répondre à « déjà fait ? », renvoyer à un agent, rattacher une session, accorder le rendu d'une ressource non sauvegardée, libérer une ressource tenue (US-29), amender les phases d'un chantier, modifier une déclaration de rôle, modifier les réglages (cibles critiques, opérations engageantes, durée W, authentificateurs enrôlés, bac à sable par défaut, cycle par défaut des chantiers, `D_exec`, `N_sessions`, projets et leur environnement [CONFLIT-30]) }`. `actions_pilote ∩ (catalogue(CLI) ∪ catalogue(MCP)) = ∅` ; elles ne sont offertes que par l'interface [CONFLIT-26], [CONFLIT-27]. Toute action hors de cette liste n'est pas réservée (lancer une session, créer un chantier, déposer, retirer son propre geste, demander l'exécution d'un geste autorisé, déplacer, appliquer l'ordre proposé, retirer une arête), et suit RG-3.1 et RG-4.1.
 
 **RG-25.13 : Ce que vérifie la machine exécutante** `@Property` [ARB-DA 2], F-1, N-1, N-13
 - **Réf AC :** [US-25/AC-25.9], [US-25/AC-25.10]
@@ -1649,6 +1782,11 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 - **Réf AC :** [US-25/AC-25.4], [US-26/AC-26.5]
 - **Expression formelle :** en V1 (sans synchronisation), la machine exécutante est **l'ordinateur local** : exécution des gestes, prise des baux, vérification des actions du pilote et attribution des ressources y sont décidées. `[après synchro]` : une machine exécutante par chantier, fixée à sa création ; les autres appareils voient et proposent.
 
+**RG-26.7 : Une session lancée reçoit la mémoire de son projet** `@Invariant` [ARB-K]
+- **Réf AC :** [US-26/AC-26.6], [US-35/AC-35.4]
+- **Expression formelle :** `lancer(c, …)` donne à la session, sans réglage, l'accès aux actions de mémoire (RG-35.7) bornées à `portée(projet(dépôt(c)))`, et son identité de session (RG-21.10) ; toute action de mémoire de cette session hors de cette portée est refusée ; ses attestations portent la tête de sa copie de travail, lue par OpenArbitre (RG-35.3). Un lanceur qui ne sait pas brancher la mémoire dans l'outil d'exécution rend cette règle **surveillée** et affichée (RG-26.5) ; la session garde l'accès par la ligne de commande.
+- **Cas d'erreur :** dépôt du chantier rattaché à aucun projet → lancement accepté sans mémoire, signalé au pilote (« aucun projet pour ce dépôt »).
+
 #### Matrice de cas — US-26
 
 | # | Cas | Type | Input | État | Résultat attendu | Réf règle |
@@ -1664,6 +1802,8 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 | 9 | Go donné depuis un autre appareil `[après synchro]` | Edge | go | c lancé sur l'ordinateur pro | vérifié et exécuté sur l'ordinateur pro seulement | RG-26.6 |
 | 10 | Session sans bac à sable | Nominal | lancer(…, bac_à_sable = non) | — | lancée, « sans bac à sable » affiché | RG-25.14 |
 | 11 | Boucle de lancements | Erreur | une session lance la n+1-ième | `N_sessions` atteint | refus | RG-26.5 |
+| 12 | Mémoire au lancement | Nominal | lancer(c, auditeur) | dépôt de c dans le projet P | la session cherche et affirme dans la mémoire de P seulement, attestations vérifiées | RG-26.7, RG-35.3 |
+| 13 | Dépôt sans projet | Edge | lancer(c, …) | dépôt de c hors de tout projet | lancée sans mémoire, signalé | RG-26.7 |
 
 ### SPEC-US-27 : Reprendre où on en était après un redémarrage
 **Réf :** US-27, US-1 (RG-1.6). **Périmètre : V1.**
@@ -1991,6 +2131,9 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 | Inventaire de la machine (git, Docker Compose, sessions) | Externe | Ressources par chantier, faits de récupérabilité (RG-28.1, RG-28.2) | Bloquant pour US-28, US-29 |
 | Consommation et limites des fournisseurs | Externe | Peut ne pas être exposée (RG-31.6, RG-32.4) | Bloquant pour US-31 (hors V1) |
 | Compilateur C-TDD de l'utilisateur | Externe (pas encore de dépôt) | US-33, source externe (QD-5 répondu) | Hors V1 |
+| Recherche plein texte du stockage local (SQLite) [ARB-K] | Interne | Recherche sans IA dans la mémoire (RG-35.6) ; plongements après la V1 | Bloquant pour US-35 |
+| Lecture git des dépôts locaux | Externe (sur la machine) | Tête d'une copie de travail, contenu d'un chemin à deux révisions, révision introuvable (RG-35.3, RG-35.13) | Bloquant pour la fraîcheur (AC-35.8) |
+| Lanceur capable de brancher un serveur d'outils dans la session | Externe | Mémoire par défaut dans chaque session lancée (RG-26.7) ; sinon surveillée | Non bloquant (repli : ligne de commande) |
 
 ## Conflits et ambiguïtés
 
@@ -2025,6 +2168,10 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 | [CONFLIT-25] | US-32 (besoin → spécifications → avocat du diable → plan → code → revue) vs le cycle pratiqué dans ce dépôt (architecture, plan, puis avocat du diable sur le plan ; squelette ; revue) | La liste d'US-32 ne correspond pas au cycle effectivement suivi. | Liste paramétrable par chantier, défaut = cycle du dépôt. **Tranché le 2026-12-05** (arbitrage 5, réponse Q4) : RG-32.1 (liste stockée dans OpenArbitre, défaut réglé par le pilote), amendement par le pilote RG-32.6, fin RG-32.7. |
 | [CONFLIT-26] | INV-10 (`catalogue(GUI) ⊆ catalogue(CLI) ⊆ catalogue(MCP)`) et QD-2 (les agents déposent par CLI/MCP) vs RG-G12 (seul le pilote autorise) | Si « autoriser » est une action du catalogue, un agent peut s'autoriser lui-même par MCP ou CLI. | Classe d'actions « réservées au pilote » (autoriser, approuver, déclarer fait, trancher, libérer une ressource, accord de rendu) absentes du catalogue MCP et refusées à la CLI hors confirmation que l'agent ne peut pas produire. **Tranché le 2026-12-05** (arbitrage 6, [ARB-DA 2, 3]) : liste fermée RG-25.12, interface seule, vérification par la machine exécutante RG-25.13. |
 | [CONFLIT-27] | RG-25.12 (actions du pilote par l'interface seule) vs INV-10, AC-3.1, AC-4.1 et le contrat de parité gelé en ST-04 (CONTRIBUTING, « Frozen contract ») | Des actions de l'interface absentes de la CLI violent la parité. | **Amendement du socle** : `catalogue(GUI) \ actions_pilote ⊆ catalogue(CLI) ⊆ catalogue(MCP)` (RG-3.1, RG-4.1, AC-3.1, AC-4.1 amendés). Le test de parité générique et la note du contrat gelé sont à amender par le Planner. |
+| [CONFLIT-28] | RG-19.1 (types d'élément), RG-9.1 (pile = éléments actifs), RG-19.4, RG-9.6 vs US-35 (une connaissance est une nouvelle sorte d'élément, [ARB-K]) | Une connaissance active entrerait dans la pile, le score et `débloque`. | RG-19.1 amendée (type `connaissance`) ; une connaissance n'entre dans aucune pile, ni dans `jouable`, `débloque` ou le score ; `bloque` et `partie_de` ne la touchent pas (RG-35.1). |
+| [CONFLIT-29] | RG-19.1 (arêtes `bloque`, `partie_de` du socle) vs RG-35.8 (arêtes du socle décrites dans la TBox) | La TBox décrit des arêtes que le socle traite par ses propres règles. | En V1, la TBox **décrit** `bloque` et `partie_de` (gelées) sans rien changer à RG-19.3 à RG-19.9 ; aucune arête typée de la mémoire n'a d'effet sur la jouabilité. L'unification des deux graphes vient après la V1. |
+| [CONFLIT-30] | RG-25.12 (réglages du pilote, liste fermée) vs RG-35.2 (projets et environnement) | La clé d'environnement fonde l'isolation future (B11) ; une session pourrait déplacer un dépôt d'environnement. | « Projets et leur environnement » ajoutés aux réglages de RG-25.12 (action du pilote). |
+| [CONFLIT-31] | RG-20.7 (une source ne clôt jamais une question adressée au pilote) vs RG-35.12 (une session qui corrige ou retire fait disparaître la contradiction) | Une session lève, indirectement, une question du pilote. | La question devient « levée par <auteur> » (retirée, alerte), jamais « tranchée » : même régime que « retiré par l'agent » ; la trace suffit dans le modèle de menace. |
 
 ### Ambiguïtés
 
@@ -2068,6 +2215,10 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 | [AMB-36] | Glossaire | « Portée » désigne déjà les fichiers couverts par un invariant de dépôt. | Le module agents dit « portée d'exécution ». |
 | [AMB-37] | RG-20.2 | Objet supprimé à la source (pas clos) : élément `fait` ou `supprimé` ? | `supprimé`, auteur = source, récupérable (RG-G7). Retenu dans RG-20.2. |
 | [AMB-38] | RG-22.1, RG-25.4, RG-25.11 | La cible et la portée sont déclarées par la session (un `gh pr close` déclaré `fusion`, N-15) : une session peut déclarer « préproduction » pour une commande qui touche la production, et échapper au régime critique. | L'outil ne vérifie pas la véracité (comme [AMB-30]) : commande et cible sont affichées et signées ensemble ; une commande qui nomme une cible critique connue (nom de contexte, de projet) est rattachée d'office à cette cible. À valider au cycle de US-25. |
+| [AMB-39] | Glossaire, RG-35.2, RG-35.8 | « Portée » désigne déjà les fichiers d'un invariant ([AMB-36]) et le niveau d'effet d'un geste ; le vocabulaire des ontologies dit « range ». | La mémoire dit « portée » pour `(projet, environnement)` et « codomaine » pour le range d'une relation. |
+| [AMB-40] | RG-35.13 | Révision de référence de la fraîcheur pour qui lit sans copie de travail (pilote, assistant). | Tête de la branche par défaut du clone local ; à confirmer par [Q-K2] de `formal/spec-formelle.md`. |
+| [AMB-41] | RG-35.8, B11 | Une TBox pour toute l'installation, par environnement, ou par projet ? Des noms de classes peuvent porter des informations de l'employeur. | Une TBox par environnement ; à trancher par [Q-K6]. |
+| [AMB-42] | RG-35.10 | Seuil `N_promo` et ce qu'on compte (auteurs distincts ou usages). | Auteurs distincts, `N_promo` = 3 proposé ; à fixer au cycle de la story. |
 
 ### Manques (absents du cahier, présents dans le plan ou nécessaires)
 
@@ -2083,6 +2234,7 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 | [MANQUE-8] | Priorités du 2026-12-05 | Le graphe des dépendances est « plus riche que la seule relation bloque » ; les autres sortes d'arêtes ne sont pas définies. | **Clos** : `bloque` et `partie_de` en V1 (arbitrage 2, `remplace` reporté par la réponse Q5), règles RG-19.7 et RG-19.9. |
 | [MANQUE-9] | QD-5 | US-33 (compilateur C-TDD) : question ouverte non reformulée. | QD-5 répondu (source externe) ; US-33 hors V1 [ARB-DA 6], spécifiée quand le compilateur aura un dépôt. |
 | [MANQUE-10] | QD-2, US-21 | Identité de celui qui dépose un geste par CLI/MCP : rien n'empêche un agent de déposer au nom d'une autre session. | **Clos** : identité donnée au lancement, sinon « déposant non vérifié » (RG-21.10). |
+| [MANQUE-11] | US-35, AC-26.6 | Le cahier n'avait pas de notion de projet ; la mémoire en a besoin pour sa portée. | Projet déclaré par le pilote (RG-35.2) ; forme à trancher par [Q-K1]. |
 
 ### Renvois au cycle de chaque story (aucune option proposée)
 
@@ -2098,7 +2250,7 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 | [RENVOI-8] | Plage de travail (réunions hors horaires, placement des blocs dans la journée) | US-8, US-10 |
 | [RENVOI-9] | Taille maximale d'une modification pour decision diff | US-16 |
 | [RENVOI-10] | Deux sources qui décrivent le même objet (fusion ou doublon signalé) | US-20 |
-| [RENVOI-11] | Seuils laissés « à fixer en spécification » : longueur de commande `L_max`, âges de lecture `A_source` et `A_session`, durée de fenêtre `W` (défaut 15 min, arbitré), durée maximale d'exécution `D_exec`, plafond de sessions par chantier `N_sessions`, inactivité d'un chantier `D_inactif`, durée de tenue `D_tenue`, seuil d'avertissement `θ`, estimation de l'échéance d'une limite (valeurs proposées dans les règles) | US-20 à US-31 |
+| [RENVOI-11] | Seuils laissés « à fixer en spécification » : longueur de commande `L_max`, âges de lecture `A_source` et `A_session`, durée de fenêtre `W` (défaut 15 min, arbitré), durée maximale d'exécution `D_exec`, plafond de sessions par chantier `N_sessions`, seuil de promotion `N_promo` (US-35), inactivité d'un chantier `D_inactif`, durée de tenue `D_tenue`, seuil d'avertissement `θ`, estimation de l'échéance d'une limite (valeurs proposées dans les règles) | US-20 à US-31 |
 
 ### Règles globales non formalisables en règle produit
 - **RG-G1** (ordre de développement) : contrainte de découpe, à porter par le Planner.
@@ -2277,6 +2429,18 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 - `INV-164` : amender (pilote seul) remplace la suite des phases non validées ; phases validées et historique inchangés ; première phase nouvelle en cours — source : RG-32.6
 - `INV-165` : bac à sable choisi par session (hérité d'une session parente), affiché ; demandé sans capacité `restreindre` → lancement refusé — source : RG-25.14
 - `INV-166` : serveur de l'interface sur l'adresse de bouclage, Host et Origin contrôlés, aucune écriture par GET, non encadrable — source : RG-25.15
+- `INV-167` : connaissance = élément de type `connaissance` (classes, énoncé, portée, ≥ 1 attestation, actif ou supprimé) ; jamais dans une pile, ni jouable, ni dans `débloque` ou le score ; ni `bloque` ni `partie_de` — source : RG-35.1
+- `INV-168` : portée `(projet, environnement)` fixée à la création, environnement copié ; aucune arête entre deux portées — source : RG-35.2
+- `INV-169` : attestation jamais modifiée ; vérifiée ⇔ session lancée portant son identité ou utilisateur ; révision d'une session lancée lue par OpenArbitre — source : RG-35.3
+- `INV-170` : affirmer écrit tout ou rien ; jamais refusé pour un motif de typage — source : RG-35.4, RG-35.9
+- `INV-171` : au plus un individu actif par clé et par portée ; un individu à clé cumule ses classes — source : RG-35.5
+- `INV-172` : une recherche porte sur une seule portée, obligatoire, sans IA ; jamais de résultat d'une autre portée — source : RG-35.6
+- `INV-173` : actions de mémoire dans la CLI et le MCP, aucune dans `actions_pilote` ; réponses aux questions par « choisir une option » — source : RG-35.7
+- `INV-174` : TBox de départ présente dès l'installation et gelée en V1 ; version strictement croissante, versions passées consultables — source : RG-35.8
+- `INV-175` : `non_typée` dérivée de la TBox courante, jamais stockée — source : RG-35.9
+- `INV-176` : `contradictions(A, T)` = fonction pure des connaissances et arêtes actives et de la TBox (motifs a, b, c), moins les paires compatibles — source : RG-35.11
+- `INV-177` : retirer et rétablir tracés ; aucune connaissance effacée ; export intégral — source : RG-35.15
+- `INV-178` : une session lancée n'agit dans la mémoire que dans la portée du projet de son chantier ; sinon surveillée et affichée — source : RG-26.7
 
 ### @Property (stateful, nécessite simulateur)
 - `PROP-1` : toute opération sur toute donnée réussit hors ligne — simulateur : réseau coupé — source : RG-1.1
@@ -2337,6 +2501,10 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 - `PROP-56` : `[hors V1]` limite → premier repli déclaré, sinon attente et reprise ; jamais de modèle non déclaré — simulateur : fournisseur simulé + horloge — source : RG-31.3
 - `PROP-57` : chantier terminé ⇔ toutes les phases validées ∧ revue principale fusionnée ; fusion avant → hors cycle + alerte — simulateur : forge simulée — source : RG-32.7
 - `PROP-58` : la machine exécutante n'accepte une action du pilote que reçue par l'interface, fenêtre ouverte, sur `(g, empreinte, version_vue)` encore exacts, avec preuve fraîche pour un go critique ; un go en double appliqué une fois — simulateur : horloge + authentificateur simulé + outil de référence changeant — source : RG-25.13
+- `PROP-59` : un nom hors TBox employé par ≥ `N_promo` auteurs distincts, non refusé → une seule question de promotion ; acceptée → TBox `n+1` ; refusée → jamais reproposée ; sous le seuil avant réponse → sans objet — simulateur : sessions qui affirment + pilote simulé — source : RG-35.10
+- `PROP-60` : une seule question ouverte par contradiction (paire, motif), groupées par version de TBox ; « contredite » tant qu'elle est ouverte ; disparue sans le pilote → « levée », jamais « tranchée » — simulateur : sessions concurrentes + changement de TBox + pilote simulé — source : RG-35.12
+- `PROP-61` : à revérifier ⇔ chemin concerné changé entre la dernière attestation et la révision du lecteur, ou révision absente ou introuvable ; jamais « à jour » sans calcul ; sans chemin, jamais à revérifier — simulateur : dépôt simulé (commits, réécriture, branche supprimée) — source : RG-35.13
+- `PROP-62` : confirmer avance la révision de référence ; corriger = nouvelle connaissance dérivée + retrait de l'ancienne, en une écriture, sans question — simulateur : dépôt simulé + sessions — source : RG-35.14
 
 ## Arbitrages de Quentin sur les specs (2026-11-02)
 
@@ -2384,3 +2552,7 @@ Texte complet : `05b_da_specs_v4.md` ; résolution : sa section « Résolution (
 ## Arbitrage de Quentin sur la question Q6 (2026-12-05)
 
 **Q6 (b) :** l'exécuteur lance la commande autorisée **dans la copie de travail de la session**, avec ses fichiers ignorés (`.env`, `node_modules`, caches), après avoir vérifié que la révision et les fichiers suivis n'ont pas changé depuis le go. Une modification d'un fichier ignoré entre le go et l'exécution relève du risque résiduel assumé. Toute règle qui exigeait une extraction propre à l'exécuteur ou des commandes autosuffisantes est remplacée par celle-ci. Durcissement possible plus tard (option par cible), non exigé en V1.
+
+## Arbitrages de Quentin sur la mémoire partagée (2026-12-05)
+
+Texte complet : `01_story.md`, section du même nom [ARB-K]. Report dans ce document : pas de base de graphe externe, connaissance = élément du socle (RG-35.1, CONFLIT-28) ; TBox / ABox du bas vers le haut, non typé accepté (RG-35.9), promotion par question (RG-35.10), TBox versionnée (RG-35.8) ; TBox de départ obligatoire, contraintes `une_seule_valeur` et `disjointes` dans la détection des contradictions, pas de raisonneur (RG-35.8, RG-35.11) ; `bloque` et `partie_de` décrits et gelés (CONFLIT-29) ; provenance, portée, ce qui est concerné (RG-35.2, RG-35.3, RG-35.5) ; MCP et CLI pour tout outil, mémoire par défaut dans chaque session lancée (RG-35.7, RG-26.7) ; contradiction → question (RG-35.12), fraîcheur liée au code (RG-35.13, RG-35.14) ; V1 = RG-35.1 à RG-35.15, plein texte SQLite seulement ; après la V1 : doublons et recherche sémantique (RG-35.16). Questions de modélisation ouvertes : `formal/spec-formelle.md`, section « Mémoire partagée », [Q-K1] à [Q-K6].

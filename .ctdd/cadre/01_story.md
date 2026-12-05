@@ -145,6 +145,34 @@ Un travailleur du savoir qui délègue une partie de son travail à des agents d
 - Deux sources décrivent le même objet : à trancher au cycle de la story (fusion ou doublon signalé), jamais de perte silencieuse.
 - Source qui renvoie des données mal formées : l'élément concerné est refusé et signalé, les autres sont pris en compte.
 
+### US-35 : Une mémoire partagée par projet, que chaque session lit et nourrit
+*Ajoutée le 2026-12-05 (besoin B12). Au socle : la mémoire est faite d'éléments et de relations typées du socle, et toute surface ou tout module doit pouvoir la lire ; seul son branchement sur les sessions lancées relève du module agents (AC-26.6).* *Périmètre : V1 pour AC-35.1 à AC-35.9 ; AC-35.10 après la V1.*
+
+**En tant que** pilote d'agents, **je veux** une mémoire propre à chaque projet, que toutes les sessions qui y travaillent consultent et enrichissent pendant qu'elles travaillent — ce qu'elles découvrent (un problème, un fait sur le code, une décision) comme ce que le projet sait déjà (conventions, décisions passées, pièges connus) —, **afin que** des sessions parallèles (par exemple 35 audits) croisent leurs constats au fil de l'eau, au lieu que je les recoupe à la main dans une revue transverse.
+
+**Acceptance Criteria :**
+- [ ] AC-35.1 : Une session, l'utilisateur ou son assistant peut affirmer une connaissance (constat, décision, piège, convention), dire ce qu'elle concerne (fichier, composant, dépôt) et la relier à d'autres connaissances ; une connaissance affirmée est trouvable par toute autre session du même projet dès que son auteur en a reçu la confirmation.
+- [ ] AC-35.2 : Chaque connaissance porte sa provenance (session, outil d'agents, révision du code, date) et sa portée (projet et environnement : employeur ou personnel) ; aucune connaissance n'existe sans elles. Une connaissance déposée par une session qu'OpenArbitre n'a pas lancée est marquée « provenance non vérifiée ».
+- [ ] AC-35.3 : On cherche dans la mémoire par mots, par sorte de connaissance, par ce qu'elle concerne et par état (à revérifier, contredite, non typée), sans IA ; une recherche ne rend jamais une connaissance d'un autre projet ni d'un autre environnement que celui demandé.
+- [ ] AC-35.4 : Ces actions (chercher, lire, affirmer, confirmer, retirer) sont offertes par la ligne de commande et par le serveur d'outils du socle, à n'importe quel assistant ou outil d'agents, pas seulement Claude.
+- [ ] AC-35.5 : Un vocabulaire de base (les sortes constat, décision, piège, convention, fichier ou composant, session ; les relations concerne, contredit, confirme, dérivé de, provenance) existe dès l'installation et ne peut pas être retiré. Une connaissance qui emploie une sorte ou une relation hors du vocabulaire est acceptée, marquée « non typée ».
+- [ ] AC-35.6 : Quand une même sorte ou relation hors vocabulaire revient chez plusieurs sessions, une seule question « l'ajouter au vocabulaire ? » arrive dans la pile du pilote, avec ce qu'elle relie et les contraintes proposées ; acceptée, elle entre au vocabulaire, dont chaque version est conservée et consultable ; refusée, elle n'est plus proposée.
+- [ ] AC-35.7 : Deux connaissances actives qui se contredisent (une relation « contredit », ou une contrainte du vocabulaire violée : relation à une seule valeur, sortes incompatibles) donnent une seule question dans la pile du pilote ; en attendant sa réponse, les deux sont montrées « contredites » à toute session qui les lit.
+- [ ] AC-35.8 : Une connaissance qui concerne un fichier modifié depuis la révision où elle a été affirmée ou confirmée en dernier est montrée « à revérifier », jamais « à jour » ; la session suivante qui passe par là la confirme (elle redevient à jour) ou la corrige (l'ancienne est retirée, la nouvelle en dérive).
+- [ ] AC-35.9 : Retirer une connaissance ne l'efface pas : elle reste consultable, avec son auteur et sa date de retrait, et peut être rétablie (RG-7).
+- [ ] AC-35.10 : Deux connaissances qui disent la même chose sont signalées et leur fusion proposée au pilote ; la recherche par le sens (et non plus par les seuls mots) s'ajoute. *(Après la V1.)*
+
+**Cas nominaux :**
+- Sur 35 sessions d'audit lancées en parallèle sur le même dépôt, la 4e constate que la fonction d'authentification ne vérifie pas l'expiration ; la 12e, qui audite un module qui l'appelle, trouve ce constat en cherchant « authentification », le relie à son propre constat et n'enquête pas une deuxième fois.
+- Une convention du projet (« les migrations ne suppriment jamais une colonne ») est affirmée une fois par le pilote ; chaque session lancée sur ce projet la trouve sans qu'on la lui répète.
+
+**Edge cases identifiés :**
+- Deux sessions affirment en même temps deux connaissances contraires sur le même composant : une seule question au pilote, quelle que soit la session arrivée en second.
+- La révision de provenance d'une connaissance n'existe plus (branche supprimée, historique réécrit) ou n'est pas connue : la connaissance est « à revérifier », jamais présentée comme à jour.
+- Une connaissance concerne un dépôt entier (une convention) et non un fichier : elle n'est pas rendue « à revérifier » par chaque modification du dépôt.
+- Une sorte ajoutée au vocabulaire avec une contrainte que des connaissances existantes violent déjà : les contradictions qui en découlent arrivent en une seule question groupée, pas une par paire.
+- Le pilote cherche depuis la ligne de commande sans préciser de projet : la commande demande lequel, elle ne mélange jamais deux projets.
+
 ---
 
 ### Partie B — Module planning (à développer en second)
@@ -390,9 +418,9 @@ Un travailleur du savoir qui délègue une partie de son travail à des agents d
 
 ### Partie D — Module agents (à développer en quatrième)
 
-Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1 à 20, tirés de deux mois d'usage réel de la « bande » du harnais, premier brouillon de ce module). Ces besoins et douleurs sont des exigences : chaque douleur doit devenir impossible par construction, pas par une consigne donnée à l'agent (RG-11). Ordre interne arrêté : d'abord l'adaptateur qui verse les tâches des agents dans la pile du planning (la bande reconstruite, US-21 à US-27), puis ressources (US-28, US-29), consommation (US-30, US-31), cycle C-TDD imposé (US-32, US-33). Le module produit des gestes, il ne les ordonne pas : le planning trie et pose les questions.
+Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B12, douleurs 1 à 20, tirés de deux mois d'usage réel de la « bande » du harnais, premier brouillon de ce module). Ces besoins et douleurs sont des exigences : chaque douleur doit devenir impossible par construction, pas par une consigne donnée à l'agent (RG-11). Ordre interne arrêté : d'abord l'adaptateur qui verse les tâches des agents dans la pile du planning (la bande reconstruite, US-21 à US-27), puis ressources (US-28, US-29), consommation (US-30, US-31), cycle C-TDD imposé (US-32, US-33). Le module produit des gestes, il ne les ordonne pas : le planning trie et pose les questions.
 
-**Périmètre V1 du module agents** (arbitrages du 2026-12-05, `05b_da_specs_v4.md`) : US-19 à US-28, AC-29.1 (une copie de travail par session), US-30, US-32 et l'US « traiter mes gestes un par un » (QD-1), sur une seule machine (pas de synchronisation en V1). Juste après la V1 : US-31. Ébauche : US-29 hors AC-29.1. Hors V1 : US-33. OpenArbitre **lance** les sessions, par un adaptateur par outil d'agents (Claude Code d'abord), et **exécute** lui-même les commandes autorisées ; les actions du pilote passent par l'interface (PWA servie en local sur l'ordinateur, puis le téléphone), sous une preuve de présence. Modèle de menace : les agents sont semi-fiables ; la sécurité vise les erreurs et la traçabilité, pas un agent malveillant sous le même compte (risque accepté, la CI et la revue en sont le filet).
+**Périmètre V1 du module agents** (arbitrages du 2026-12-05, `05b_da_specs_v4.md`) : US-19 à US-28, AC-29.1 (une copie de travail par session), US-30, US-32, l'US « traiter mes gestes un par un » (QD-1) et la mémoire partagée (US-35 hors AC-35.10, AC-26.6 ; ajoutée le 2026-12-05), sur une seule machine (pas de synchronisation en V1). Juste après la V1 : US-31. Ébauche : US-29 hors AC-29.1. Hors V1 : US-33. OpenArbitre **lance** les sessions, par un adaptateur par outil d'agents (Claude Code d'abord), et **exécute** lui-même les commandes autorisées ; les actions du pilote passent par l'interface (PWA servie en local sur l'ordinateur, puis le téléphone), sous une preuve de présence. Modèle de menace : les agents sont semi-fiables ; la sécurité vise les erreurs et la traçabilité, pas un agent malveillant sous le même compte (risque accepté, la CI et la revue en sont le filet).
 
 #### D.1 — Les gestes des agents dans la pile (première story)
 
@@ -512,6 +540,7 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 - [ ] AC-26.3 : Pour chaque session, le pilote voit son chantier, son rôle et le modèle assigné.
 - [ ] AC-26.4 : Une session arrêtée mais encore présente sur la machine est listée comme telle.
 - [ ] AC-26.5 : Le pilote lance une session depuis l'outil (chantier, rôle, copie de travail, bac à sable ou non, à son choix), à travers un adaptateur par outil d'agents (Claude Code d'abord) ; une règle que l'outil d'agents ne permet pas de tenir est affichée comme seulement surveillée. *Ajouté le 2026-12-05 ; bac à sable au choix ajouté à l'itération 3.*
+- [ ] AC-26.6 : Une session lancée par l'outil a accès, par défaut et sans réglage, à la mémoire du projet de son chantier (US-35), et à elle seule ; ses connaissances y portent son identité de session. *Ajouté le 2026-12-05 (B12).*
 
 **Cas nominaux :**
 - Une session en arrière-plan attend une permission depuis deux minutes ; le pilote en est averti alors que l'outil d'agents la présentait comme occupée.
@@ -705,6 +734,9 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 - Module agents : les destinataires de gestes qui ne pilotent aucun agent (B2) ; seul le pilote d'agents est visé.
 - Module agents : l'ordre des gestes et leur affichage un par un, la planification de la journée, la gestion des interruptions et la priorisation (B9) : portés par le module planning (QD-1).
 - Module agents : l'intégration des outils de capture et des rituels existants (interruption, idée, priorité ; plan du jour, plan hebdomadaire, récapitulatif du soir, rétrospective, B10) : à placer au module planning, hors de ce cahier.
+- Mémoire partagée (US-35) : la fusion des doublons et la recherche par le sens (AC-35.10) — après la V1 ; une base de données de graphe externe et un moteur de raisonnement — exclus ; la mémoire est faite d'éléments et de relations du socle, vérifiée par des règles simples.
+- Mémoire partagée (US-35) : prévenir une session en cours qu'une connaissance qui la concerne vient d'arriver — hors V1 ; une session cherche dans la mémoire quand elle en a besoin, et les sessions peuvent aussi se parler par l'orchestrateur principal.
+- Mémoire partagée (US-35) : l'isolation complète entre environnements (B11) reste en V2 ; seule la clé d'environnement (employeur, personnel) de chaque connaissance existe dès la V1.
 - Module agents : la livraison des livrables (B9) : aucun module ne la porte encore ; à placer au backlog.
 - Module agents : la réécriture du compilateur C-TDD de l'utilisateur ; il est repris tel quel (US-33).
 - Le travail en équipe sur le planning : planning partagé, délégation d'éléments, vue d'un manager. Le planning est personnel ; les collègues ne voient que des créneaux occupés.
@@ -731,6 +763,8 @@ Source : `.ctdd/cadre/bande-agents-2026-12-05.md` (besoins B1 à B11, douleurs 1
 - [HYPOTHÈSE] Le « skill d'onboarding » du cadrage est la fonction de proposition d'invariants (US-18), utilisable depuis l'assistant d'IA de l'utilisateur.
 - [HYPOTHÈSE] Les seuils chiffrés de la partie D (signalement en moins d'une minute, 30 secondes avant une autorisation de production) reprennent la bande du harnais ; ceux laissés « à fixer en spécification » le sont au cycle de chaque story.
 - [HYPOTHÈSE] Un chantier est une unité de travail suivie par un cycle C-TDD, à laquelle se rattachent des sessions, des gestes et des ressources ; sa fin est déclarée (fusion, abandon) ou constatée par le pilote.
+- [HYPOTHÈSE] Un projet est déclaré par le pilote (un nom, un environnement, un ou plusieurs dépôts) ; un chantier appartient au projet de son dépôt. La forme exacte est une question de la spec formelle (US-35).
+- [HYPOTHÈSE] Une connaissance affirmée par une session sur une branche non fusionnée est « à jour » pour qui lit à une révision où le fichier concerné n'a pas changé depuis ; la révision de référence est une question de la spec formelle (US-35).
 - [HYPOTHÈSE] Les règles de sécurité de la bande (empreinte, portée production, https strict, aucun caractère de contrôle, lecture périmée jamais rassurante) sont reprises dans les US-22, US-23 et US-25, renforcées le 2026-12-05 (empreinte de tout ce qui est exécuté, fenêtre de présence, actions du pilote par l'interface seule).
 
 ## Questions ouvertes
@@ -818,3 +852,15 @@ Texte complet dans `05b_da_specs_v4.md` ; règles dans `02_specs.md` :
 - Une commande autorisée s'exécute dans la copie de travail de la session, fichiers ignorés compris, si sa révision et ses fichiers suivis n'ont pas bougé depuis le dépôt (Q6 b) ; sinon la session redépose et le pilote redonne un go.
 - Ménage V1 (US-28) : copies de travail, sessions et projets Docker Compose lancés depuis une copie du chantier ; images et volumes après la V1.
 - « Interrompre une exécution » est une action réservée au pilote (AC-25.10).
+
+### Arbitrages de Quentin sur la mémoire partagée (2026-12-05)
+
+Besoin B12 ajouté le 2026-12-05 (US-35, AC-26.6). Ils font foi :
+- Pas de base de données de graphe externe : la mémoire réutilise l'élément générique et les relations typées du socle ; une connaissance est une nouvelle sorte d'élément.
+- Séparation **TBox / ABox**, du bas vers le haut : les agents affirment librement dans l'ABox, y compris avec des sortes ou relations absentes de la TBox (acceptées, marquées « non typé ») ; une sorte ou relation récurrente est **proposée à la promotion** dans la TBox (domaine, portée, contraintes), sous forme de question dans la pile du pilote ; les changements de TBox sont versionnés.
+- Une **petite TBox de départ obligatoire**, nécessaire à la détection des contradictions et à la fraîcheur : classes constat, décision, piège, convention, fichier/composant, session ; relations concerne, contredit, confirme, dérivé_de, provenance. Les contraintes de la TBox (relation à une seule valeur, classes disjointes) alimentent la détection des contradictions. Pas de raisonneur OWL : des règles simples. Les arêtes du socle (`bloque`, `partie_de`) sont décrites dans la même TBox, gelées en V1, pour pouvoir unifier les graphes plus tard.
+- Chaque connaissance porte sa provenance (session, outil d'agents, révision, date), sa portée (projet et environnement ; la clé employeur/personnel existe dès la V1, l'isolation complète B11 reste en V2) et ce qu'elle concerne (fichier, composant, dépôt).
+- Accès par le serveur d'outils (MCP) et la ligne de commande du socle (chercher, lire, affirmer), pour tout outil d'agents ; chaque session lancée par OpenArbitre reçoit par défaut la mémoire de son projet.
+- Amélioration au fil des passages : contradiction détectée → question dans la pile du pilote ; fraîcheur liée au code (un fichier concerné change → « à revérifier », la session suivante confirme ou corrige) ; doublons détectés et fusion proposée.
+- **V1** : affirmer, lire, chercher (plein texte SQLite seulement), provenance, portée, fraîcheur, contradiction → question, TBox de départ et proposition de promotion. **Après la V1** : fusion des doublons, recherche sémantique (plongements).
+- Inspiration seulement : le modèle du serveur MCP de mémoire de référence (entités, relations, observations).
