@@ -22,6 +22,14 @@ pub fn readers() -> Vec<Box<dyn Reader>> {
 
 /// The check of the repository containing `cwd` (RG-ST22-2.2, precedence RG-ST22-2.6).
 pub fn check(cwd: &Path) -> Result<Value, ActionError> {
-    let _ = cwd;
-    todo!("T-8: check(cwd), P-9")
+    let root = repo::root(cwd)?;
+    let text = repo::read_invariants(&root).map_err(|i| report::refused(&[i]))?;
+    let owned = readers();
+    let readers: Vec<&dyn Reader> = owned.iter().map(|r| r.as_ref()).collect();
+    let prepared = prepare(text.as_deref(), &readers).map_err(|p| report::refused(&p))?;
+    let Some(invariants) = prepared else {
+        return check::nothing_declared().into_result();
+    };
+    let paths = repo::list(&root)?;
+    run(&invariants, &repo::snapshot(&root, paths), &readers).into_result()
 }
