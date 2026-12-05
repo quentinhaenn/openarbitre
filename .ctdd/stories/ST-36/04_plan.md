@@ -144,3 +144,9 @@ T-1, T-2, T-3 are independent of each other and of unmerged work. T-6 can be wri
 
 - PL-1 : proof spent by a later refusal (D-3). Recommendation kept: consume on verify; revisit after the real run.
 - PL-2 : the refresh pace is 30 s. Recommendation kept; one constant.
+
+## Arbitrations (Quentin, 2026-12-05)
+
+- **Q1: (a)** lane A adds a read action `agents.gesture.show` (command, target, fingerprint, scope) — added to ST-44 before it merges.
+- **Q2: (a)** every pilot answer needs the open presence window; one uniform rule.
+- **Q3: (b)** the stack on screen is reorderable: "move to place" (pick up an item and drop it, or drag and drop), calling the existing `plan.move` (cadre arbitration: the manual order is final).
