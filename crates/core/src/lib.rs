@@ -26,6 +26,7 @@ mod sim_store;
 mod store;
 mod value;
 mod write;
+mod presence;
 
 pub use ai::*;
 pub use catalog::*;
@@ -45,3 +46,4 @@ pub use sim_store::*;
 pub use store::*;
 pub use value::*;
 pub use write::*;
+pub use presence::*;
