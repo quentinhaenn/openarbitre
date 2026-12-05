@@ -3,7 +3,7 @@
 ## Traceability
 - Source: `01_story.md` (US-1 to US-6), `01b_ux.md` (UX-1 to UX-6); frame `.ctdd/cadre/02_specs.md` SPEC-US-21 (RG-21.1 to 21.7, 21.9, 21.10 unverified path), SPEC-US-22 (RG-22.1 to 22.7), SPEC-US-24 (RG-24.1 to 24.5), RG-25.2 deposit side, every "Arbitrages" section; frame archi `.ctdd/cadre/03_archi.md` (data layout `agents/gesture`, Repo port); plan `.ctdd/cadre/04_plan.md` v4.1 § ST-33 and F-8.
 - Codebase read at `cedf4dc`: `crates/core/src/{item,graph,module,ports,sim_ports,signal}.rs`, `crates/cli/src/{modules,signals}.rs`, `crates/cli/src/wiring/`.
-- Date: 2026-12-05. Status: DRAFT v2 (DA iteration 1 folded, F-2 to F-5, F-7 to F-9; `history/02_specs_v1.md`). Q-ST33-1 to Q-ST33-3 and Q-ST33-5 open with defaults.
+- Date: 2026-12-05. Status: v2 + arbitrations of 2026-12-05 (Q-ST33-1 to Q-ST33-5 closed, see `04_plan.md`; changed rules carry a note `[Arb Q-ST33-n]`).
 - Rule ids: `RG-ST33-n.m` (n = US). Frame rule in brackets. Mutation: suspended this sprint, no rule depends on it.
 
 ## Domain glossary
@@ -19,19 +19,19 @@
 | scope | `draft`, `preprod`, `merge`, `production` (RG-22.1). |
 | category | `console`, `strong_auth`, `secret`, `approval`, `decision` (RG-24.1). |
 | object | `(kind, locator, version_seen?)`; kinds `code_review`, `ci_run`, `other`; the first is the main object. Readable kinds: `code_review`, `ci_run`. |
-| refusal | Deposit rejected by a rule: error category `Refusal`, error id below, plus a durable record and a signal (RG-ST33-1.6). |
-| agents settings | Record `agents/settings/pilot` (own namespace): `critical_targets`, `engaging_operations`, each a canonical-JSON list of strings. Absent or a field absent: empty list. |
+| refusal | Deposit rejected by a rule: error category `Refusal`, error id below, plus a durable record (RG-ST33-1.6). |
+| agents settings | Record `agents/settings/pilot` (own namespace): `critical_targets`, a canonical-JSON list of strings. Absent: empty list. [Arb Q-ST33-3: `engaging_operations` is no longer read here; ST-44 adds it if it needs it.] |
 | deposit key | The value that makes a deposit idempotent: RG-ST33-1.7. |
 
 ## Decided inputs
 
 | # | Decision | Rule |
 |---|---|---|
-| D-1 | **No dependency on ST-A1 PR 2.** `arbitre/settings` (PR 2) is not used: agents settings live in the module's own namespace, read-only in this story. Tests write them through the module's store view. The writer is a `pilot_only` action in ST-44 (agents settings), the only story that has `pilot_only`. Consequence until then: no critical target, no engaging operation, so draft and preprod gestures are always refused (safe default, Q-ST33-3). | 3.1 |
+| D-1 | **No dependency on ST-A1 PR 2.** `arbitre/settings` (PR 2) is not used: agents settings live in the module's own namespace, read-only in this story. Tests write them through the module's store view. The writer is a `pilot_only` action in ST-44 (agents settings), the only story that has `pilot_only`. Consequence until then: no critical target. Draft and preprod gestures are accepted [Arb Q-ST33-3]. | 3.1 |
 | D-2 | `--copy` is always required (no session registry yet to derive it from a chantier); `--repo` is a declared name; `--chantier` is a free declared string. Amends UX "common flags". | 5.1 |
 | D-3 | Fingerprint inputs are stored on the gesture; the fingerprint hash and its display are ST-36/37 (no hashing dependency before PR 2). ST-33 stores `fingerprint` = canonical encoding of `[command, scope, target, repo, copy, revision, rel_dir, version_seen of the main object]`, byte-comparable, no hash. | 5.3 |
 | D-4 | Refusals are kept as `agents/refusal/<key>` records (durable list for the pilot, read by ST-06/44, `arbitre agents refusal list`). No signal (03_archi decision 2): a module cannot deposit one, and the next command of any caller, the agent's retry included, would consume it. | 1.6 |
-| D-5 | Plain-title test, 200-character limit, locator forms, category map: defaults below, to be confirmed (Q-ST33-2). | 1.3, 3.1, 3.5 |
+| D-5 | Plain-title test, locator forms, category map: confirmed [Arb Q-ST33-2]; the command limit changed (RG-ST33-3.1). | 1.3, 3.1, 3.5 |
 
 ## Specifications per user story
 
@@ -64,7 +64,7 @@
 - **Réf AC :** [US-1/AC-1.5], [US-5/AC-5.3]
 - **État externe requis :** the signal record store of the device; clock.
 - **Simulateur nécessaire :** `SimStore` + `SimClock`; a recording `Repo`.
-- **Expression formelle :** `refused(deposit) ⇒ exit category Refusal ∧ ∃ record agents/refusal/<key>` with `at`, `depositor`, `title`, `error_id`, `reason` `∧` the CLI wiring deposits a signal `deposit refused: <depositor> / <title>: <reason>`. `<key>` = canonical encoding of the call's raw inputs (after control stripping), always computable even when the title or an object is malformed, plus `error_id`; an identical retry refreshes one record (DA F-8). Nothing else is written: no item, no extension, no edge. A tool error (git unreachable) is not a refusal and writes no refusal record.
+- **Expression formelle :** `refused(deposit) ⇒ exit category Refusal ∧ ∃ record agents/refusal/<key>` with `at`, `depositor`, `title`, `error_id`, `reason` (no signal, D-4, Q-ST33-5). `<key>` = canonical encoding of the call's raw inputs (after control stripping), always computable even when the title or an object is malformed, plus `error_id`; an identical retry refreshes one record (DA F-8). Nothing else is written: no item, no extension, no edge. A tool error (git unreachable) is not a refusal and writes no refusal record.
 - **Cas d'erreur :** refusal record write fails (store full/busy) → the store error is returned instead (tool error), never a silent success.
 
 **RG-ST33-1.7 : Idempotent deposit** `@Invariant` [RG-21.5 by analogy, story edge; DA F-2, F-3, F-7, F-9]
@@ -101,7 +101,7 @@
 
 **RG-ST33-2.1 : Report adds one item per remaining point** `@Invariant` [RG-21.5]
 - **Réf AC :** [US-2/AC-2.1]
-- **Expression formelle :** `report(chantier, points)` where each point is `(key?, title, status ∈ {remaining, blocking, done})`: items created = `|{p : status ∈ {remaining, blocking}}|` minus those already known; `done` points add nothing; empty or all-done → `+0`, exit 0. Item: type `gesture`, extension `form = point`, no command, no category; `point` is exempt from RG-ST33-3.x and 4.x and has no `copy` check (no execution is possible). Recipient: Q-ST33-1 (default agent).
+- **Expression formelle :** `report(chantier, points)` where each point is `(key?, title, status ∈ {remaining, blocking, done})`: items created = `|{p : status ∈ {remaining, blocking}}|` minus those already known; `done` points add nothing; empty or all-done → `+0`, exit 0. Item: type `gesture`, extension `form = point`, no command, no category; `point` is exempt from RG-ST33-3.x and 4.x and has no `copy` check (no execution is possible). Recipient [Arb Q-ST33-1]: `remaining` → `agent` (listed by `arbitre item list`, picked up by the next session); `blocking` → `pilot` (his stack, a block may need him; exempt from the category rule).
 - **Cas d'erreur :** a point with neither key nor title → refused `gesture_form_invalid` (whole report refused, atomic); chantier empty → usage error.
 
 **RG-ST33-2.2 : Deterministic point identity** `@Invariant` [RG-21.5]
@@ -118,7 +118,7 @@
 | # | Cas | Type | Input | État | Résultat attendu | Réf règle |
 |---|-----|------|-------|------|-------------------|-----------|
 | 1 | Nothing remains | Nominal | 3 done points | — | `reported 0 new, 0 already known` | 2.1 |
-| 2 | Two remaining, one blocking | Nominal | 3 points | — | 3 items | 2.1 |
+| 2 | Two remaining, one blocking | Nominal | 3 points | — | 3 items: two to agent, one to pilot | 2.1 |
 | 3 | Replay same report, new session id | Edge | same | items exist | 0 new, 3 already known | 2.2 |
 | 4 | Two sessions, same title, no key | Edge | — | — | one item | 2.2 |
 | 5 | Different case/spacing in title | Edge | "Fix  X" vs "fix x" | — | one item | 2.2 |
@@ -132,7 +132,7 @@
 
 **RG-ST33-3.1 : Form "authorize"** `@Invariant` [RG-22.1, 22.5, CONFLIT-20]
 - **Réf AC :** [US-3/AC-3.1]
-- **Expression formelle :** `command` non-empty after trim of the ends only, one line, `|command| ≤ 200` characters, no control or invisible character (never rewritten; `invisible` defined in RG-ST33-3.4); `scope ∈ {draft, preprod, merge, production}`, absent → `production`; unknown → refusal, never downgraded; `target` absent → `repo`. `scope ∈ {draft, preprod} ⇒ operation(command) ∈ engaging_operations`, with `operation(command)` = the first two whitespace-separated words of the command (e.g. `gh pr`); `target ∈ critical_targets ⇒ scope = production`; `critical` also when the command contains a critical target string as a whole word (AMB-38 pure check). `scope = merge ⇒ kind(main object) = code_review`. An explicit path to an executable outside the copy (first word contains `/` and is not under `copy` after normalization, or begins with `~`/`..`) → refusal; a PATH-resolved word is allowed.
+- **Expression formelle :** `command` non-empty after trim of the ends only, may span several lines (`\n`, `\r` and `\t` allowed), `|command| ≤ 4096` characters, no other control or invisible character [Arb Q-ST33-2: the 200-character one-line rule came from pasting into a terminal, now moot] (never rewritten; `invisible` defined in RG-ST33-3.4); `scope ∈ {draft, preprod, merge, production}`, absent → `production`; unknown → refusal, never downgraded; `target` absent → `repo`. `draft` and `preprod` are accepted without declaration [Arb Q-ST33-3]; `target ∈ critical_targets ⇒ scope = production`; `critical` also when the command contains a critical target string as a whole word (AMB-38 pure check). `scope = merge ⇒ kind(main object) = code_review`. An explicit path to an executable outside the copy (first word of the command contains `/` and is not under `copy` after normalization, or begins with `~`/`..`) → refusal; a PATH-resolved word is allowed.
 - **Cas d'erreur :** each condition → `gesture_form_invalid` (command), `gesture_scope_invalid` (scope).
 
 **RG-ST33-3.2 : Form "by hand"** `@Invariant` [RG-22.2, 22.6]
@@ -147,7 +147,7 @@
 
 **RG-ST33-3.4 : Nothing but what serves action** `@Invariant` [RG-22.4, 22.6; DA F-5]
 - **Réf AC :** [US-3/AC-3.4]
-- **Expression formelle :** the stored shape has no free-text field beyond `title`, `command`, `steps`, `question`, `options`, `address`, `objects`. Every displayed text is passed through `strip_control`: characters `char::is_control`, ANSI escape sequences and the **invisible set** (U+00AD, U+200B to U+200F, U+2028 to U+202E, U+2060 to U+2064, U+2066 to U+2069, U+FEFF) removed, except `command`, in which any such character refuses (a line or paragraph separator also breaks the one-line rule). `ponytail:` a fixed list, not the Unicode `Cf` category (no dependency); extend by adding code points. A control character in `title`, `steps` or `question` input is stripped at storage (not refused); in `command` it refuses.
+- **Expression formelle :** the stored shape has no free-text field beyond `title`, `command`, `steps`, `question`, `options`, `address`, `objects`. Every displayed text is passed through `strip_control`: characters `char::is_control`, ANSI escape sequences and the **invisible set** (U+00AD, U+200B to U+200F, U+2028 to U+202E, U+2060 to U+2064, U+2066 to U+2069, U+FEFF) removed, except `command`, in which any such character refuses (U+2028 and U+2029 included). `ponytail:` a fixed list, not the Unicode `Cf` category (no dependency); extend by adding code points. A control character in `title`, `steps` or `question` input is stripped at storage (not refused); in `command` it refuses.
 
 **RG-ST33-3.5 : Typed objects** `@Invariant` [RG-22.7]
 - **Réf AC :** [US-3/AC-3.5]
@@ -166,12 +166,12 @@
 | 6 | http address | Edge | `http://x.io` | — | accepted, address dropped, warning | 3.2 |
 | 7 | One option | Erreur | `a=x` | — | refused | 3.3 |
 | 8 | Options a, c | Erreur | letters not consecutive | — | refused | 3.3 |
-| 9 | Command of 201 characters | Erreur | — | — | refused (200 passes) | 3.1 |
-| 10 | Two-line command | Erreur | newline | — | refused | 3.1 |
+| 9 | Command of 4097 characters | Erreur | — | — | refused (4096 passes) | 3.1 |
+| 10 | Two-line command | Nominal | newline | — | accepted, stored unchanged [Arb Q-ST33-2] | 3.1 |
 | 11 | ESC in title | Edge | — | — | stripped at storage | 3.4 |
 | 12 | ESC in command | Erreur | — | — | refused | 3.1 |
-| 13 | Draft scope, nothing declared engaging | Erreur | `gh pr close 36`, draft | settings absent | refused `scope` | 3.1 |
-| 14 | Draft scope, `gh pr` engaging | Nominal | — | settings list `gh pr` | accepted | 3.1 |
+| 13 | Draft scope, settings absent | Nominal | `gh pr close 36`, draft | settings absent | accepted [Arb Q-ST33-3] | 3.1 |
+| 14 | Preprod scope, settings absent | Nominal | `deploy preprod`, preprod | settings absent | accepted [Arb Q-ST33-3] | 3.1 |
 | 15 | Critical target in preprod | Erreur | — | target critical | refused | 3.1 |
 | 16 | Merge without object | Erreur | `gh pr merge 36` | — | refused | 3.5 |
 | 17 | `gh pr close 36` scope merge, main = ci_run | Erreur | — | — | refused (main of a merge is a review) | 3.1 |
@@ -322,7 +322,7 @@
 
 ## Questions pour Quentin
 
-**Q-ST33-1 : Who receives a report's remaining points?**
+**[Closed: remaining to agents, blocking to pilot] Q-ST33-1 : Who receives a report's remaining points?**
 - (a) the agents (recipient agent): visible in the item listing, not in your stack; only a deposited gesture reaches you.
 - (b) you (recipient pilot, exempt from the category rule): one line per remaining point in your stack, as AC-21.5 reads.
 - *Default: (a).* US-24 says your stack holds only what you alone can do; a remaining point is work an agent can pick up.

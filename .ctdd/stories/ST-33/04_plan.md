@@ -4,7 +4,7 @@ v2 folds DA iteration 1 (`05_da_review.md`, `history/04_plan_v1.md`): F-1 (real 
 
 ## Traceability
 - Inputs: `01_story.md`, `01b_ux.md` (UX-1 to UX-6), `02_specs.md` (RG-ST33-*, INV-ST33-*, PROP-ST33-*), `03_archi.md` (decisions 1 to 6, spec amendments); frame `.ctdd/cadre/04_plan.md` v4.1 § ST-33 (L, 419 min, arbitrage moyenne), § Collisions, F-8, F-10.
-- Defaults pending Quentin: **Q-ST33-5 (a)** durable refusal list, no signal; **Q-ST33-1 (a)** report points go to agents; **Q-ST33-2** decidable-criteria defaults; **Q-ST33-3 (a)** draft/preprod refused until settings exist. Changing any later touches one constant or one branch, no task order.
+- Arbitrations of 2026-12-05 are binding (end of file) and changed the specs; tasks below are amended `[Arb]`.
 - Mutation testing is **suspended this sprint** (`AGENTS.md`): no task runs it. A catch-up session runs `cargo mutants --copy-vcs=true --jobs 1` on `crates/agents` (Full files) at the sprint's end and kills non-equivalent survivors; tests below assert exact values to make that cheap.
 
 ## Technical context
@@ -15,7 +15,7 @@ v2 folds DA iteration 1 (`05_da_review.md`, `history/04_plan_v1.md`): F-1 (real 
 ## Decisions taken by this plan (within the specs' latitude)
 - **P-1** Three PRs, merge in order (merge commits only): PR 1 crates, git adapter, keys and all pure gesture rules (no behavior visible, 185 min), PR 2 the deposit module end to end (the J0 path, 130 min), PR 3 reports, framing batch, revalidate, docs (104 min).
 - **P-2** One binary, the real `Git` adapter, everywhere. Acceptance tests run it on a **real temporary git repository** (`git init` under `std::env::temp_dir()`, unique name). The conformance run calls every action with its minimal input (relative `--copy`, short strings): each is a deterministic refusal or a success, identical across surfaces and subsets (checks 3 to 5, 7), so no simulated `Repo` is injected into the binary. `SimRepo` is used in unit tests of the pure and wiring logic only.
-- **P-3** Settings in tests are written through a module-owned helper used only by tests (`settings::write_for_test`, `cfg(any(test, feature = "sim"))`); no production writer (ST-44).
+- **P-3** Settings (`critical_targets` only [Arb Q-ST33-3]) in tests are written through a module-owned helper used only by tests (`settings::write_for_test`, `cfg(any(test, feature = "sim"))`); no production writer (ST-44).
 - **P-4** Idempotency reads the item first; the foundation's "id taken" refusal is never the mechanism.
 - **P-5** `Git` shells out with `Command::new("git").args(["-C", copy, …])`, never `sh -c`; `tracked_clean` = `git -c core.fsmonitor=false -C <copy> status --porcelain --untracked-files=no` empty (F-10: other repository-controlled configuration, such as hooks, is residual risk of the threat model, stated in the PR body); absent directory → `NotFound`, not a repository or git failure → `Failed`; spawn error → `Unreachable`.
 - **P-7** Replay and generations (RG-ST33-1.7): items of one key are found by `g-<hash(key ∥ n)>` for n = 0, 1, … until one is absent; a loop bounded by the count of `agents/gesture` records.
@@ -75,16 +75,16 @@ v2 folds DA iteration 1 (`05_da_review.md`, `history/04_plan_v1.md`): F-1 (real 
 - **Dépendances** : T-1 (same PR, no code dependency; ordering for review)
 - **Description** : new crate `crates/agents`; `key.rs`: `canonical_key`, FNV-1a-64 `fn id(prefix, key)` (`ponytail:` ceiling), key-order-independent encoding via `arbitre_core::encode`; `strip_control` (`char::is_control`, ANSI sequences and the invisible set of RG-ST33-3.4); `settings.rs`: `Settings::read` from records, absent = empty; `rel_dir` normalizer.
 - **Livrable** : `crates/agents/{Cargo.toml, src/{lib,key,settings}.rs, tests/key.rs}`.
-- **Critère de complétion** : proptests: same key tuple ⇒ same id, one changed field ⇒ different key; id independent of map order; FNV known-answer vectors written literally; `strip_control` strips `\x1b[31m`, `\x07`, U+202E, U+200B and U+2028, keeps tab-free text unchanged, does not touch a string without control characters; `rel_dir`: `.`, `a/b` kept, `../x`, `/x`, `a/../b` refused; settings absent → both lists empty, malformed list → empty and reported (`Problem`-ready). Wrong case tried: change FNV offset basis, vectors fail.
+- **Critère de complétion** : proptests: same key tuple ⇒ same id, one changed field ⇒ different key; id independent of map order; FNV known-answer vectors written literally; `strip_control` strips `\x1b[31m`, `\x07`, U+202E, U+200B and U+2028, keeps tab-free text unchanged, does not touch a string without control characters; `rel_dir`: `.`, `a/b` kept, `../x`, `/x`, `a/../b` refused; settings absent → `critical_targets` empty, malformed list → empty and reported (`Problem`-ready). Wrong case tried: change FNV offset basis, vectors fail.
 - **Effort estimé** : S (45 min)
 
 #### T-3 : Gesture rules (pure)
 - **Zone DDD** : Core
 - **Réf specs** : RG-ST33-1.3, 3.1 to 3.5, 4.1, 4.2, 4.4, 5.3, 6.1, 6.3; INV-ST33-2, 6, 7, 8, 10, 11, 12, 13
 - **Dépendances** : T-2
-- **Description** : `gesture.rs`: `Deposit`, `Facts`, `Gesture`, `Refusal`; one function per rule family (title, authorize, by-hand, decision, objects, category), `validate(&Deposit, &Facts) -> Result<Gesture, Refusal>` applying them in the fixed order title → form → scope → objects → category → copy facts, first failure wins (documented so tests can pin it). Copy facts are read by the wiring only after the pure rules on the other fields pass, so a bad title never depends on git (F-4/I-O order); the refusal key is built from the raw stripped inputs (F-8). Constants (200, 3 letters, 20-char token, locator forms) named in one block (R-5). Fingerprint as canonical encoding. `verified` always `0`.
+- **Description** : `gesture.rs`: `Deposit`, `Facts`, `Gesture`, `Refusal`; one function per rule family (title, authorize, by-hand, decision, objects, category), `validate(&Deposit, &Facts) -> Result<Gesture, Refusal>` applying them in the fixed order title → form → scope → objects → category → copy facts, first failure wins (documented so tests can pin it). Copy facts are read by the wiring only after the pure rules on the other fields pass, so a bad title never depends on git (F-4/I-O order); the refusal key is built from the raw stripped inputs (F-8). Constants (4096, 3 letters, 20-char token, locator forms) named in one block (R-5). Fingerprint as canonical encoding. `verified` always `0`.
 - **Livrable** : `crates/agents/src/gesture.rs`, `refusal.rs` (error ids and `to_action_error`), `tests/gesture.rs`.
-- **Critère de complétion** : every row of the specs' matrices US-1 (rules only), US-3, US-4, US-5 (facts given as input) and US-6 passes with literal expected ids and fields; boundaries: 200 vs 201 characters, 2 and 4 vs 1 and 5 steps, options `a,b` vs `a,c`, 3 letters vs 2; proptests: any control or invisible character (including U+202E, U+2028) in a command refuses, in a title it is stripped; a valid gesture never changes under `validate` twice. Wrong case tried: flip `≤ 200` to `< 200`, boundary test fails.
+- **Critère de complétion** : every row of the specs' matrices US-1 (rules only), US-3, US-4, US-5 (facts given as input) and US-6 passes with literal expected ids and fields [Arb Q-ST33-2/3: multi-line command accepted, draft/preprod accepted without settings]; boundaries: 4096 vs 4097 command characters, 2 and 4 vs 1 and 5 steps, options `a,b` vs `a,c`, 3 letters vs 2; proptests: any control or invisible character (including U+202E, U+2028) in a command refuses, in a title it is stripped; a valid gesture never changes under `validate` twice. Wrong case tried: flip `≤ 4096` to `< 4096`, boundary test fails.
 - **Effort estimé** : L (90 min)
 
 ### PR 2 — gesture deposit end to end (T-5)
@@ -104,7 +104,7 @@ v2 folds DA iteration 1 (`05_da_review.md`, `history/04_plan_v1.md`): F-1 (real 
 - **Zone DDD** : Core
 - **Réf specs** : RG-ST33-2.1, 2.2, 2.3 (rules); INV-ST33-4, 5; PROP-ST33-4
 - **Dépendances** : T-2
-- **Description** : `report.rs`: point identity (key, else normalized title), ids `p-…` per (chantier, identity), selection of remaining/blocking points, batch parent id per (chantier, phase), framing questions validated with the T-3 decision rules.
+- **Description** : `report.rs`: point identity (key, else normalized title), ids `p-…` per (chantier, identity), selection of remaining/blocking points and their recipient (remaining → agent, blocking → pilot), batch parent id per (chantier, phase), framing questions validated with the T-3 decision rules.
 - **Livrable** : `crates/agents/src/report.rs`, `tests/report.rs`.
 - **Critère de complétion** : matrix US-2 rows 1 to 9 as pure-function cases with literal ids; proptest: any permutation of a batch gives the same set of ids; case and whitespace variants of a title give one id; the session id and tool are not inputs (compile-time: not in the signature). Wrong case tried: drop lowercase in normalization, the variant test fails.
 - **Effort estimé** : S (45 min)
@@ -113,9 +113,9 @@ v2 folds DA iteration 1 (`05_da_review.md`, `history/04_plan_v1.md`): F-1 (real 
 - **Zone DDD** : Supporting
 - **Réf specs** : RG-ST33-2.1 to 2.3, UX journey 3; INV-ST33-5; PROP-ST33-4
 - **Dépendances** : T-4, T-5
-- **Description** : action `agents.report` (`--chantier`, repeated `--point KEY=TITLE`, `--framing-question`, `--phase`), one `apply_items` per report (atomic), `reported N new, M already known`; point item type `gesture`, form `point`, recipient per Q-ST33-1.
+- **Description** : action `agents.report` (`--chantier`, repeated `--point KEY=TITLE`, `--framing-question`, `--phase`), one `apply_items` per report (atomic), `reported N new, M already known`; point item type `gesture`, form `point`; recipient `agent` for remaining, `pilot` for blocking [Arb Q-ST33-1].
 - **Livrable** : `wiring/agents.rs` additions, `tests/agents_report.rs`.
-- **Critère de complétion** : acceptance on the CLI: empty and all-done reports add nothing and exit 0; replay after a new `ARBITRE_SESSION` adds nothing; two sessions same title give one item; 4 framing questions give 1 parent with 4 children and `parent` set (depth 1); one invalid question refuses the whole report and writes nothing (record count asserted); report order permutations over two processes converge. Wrong case tried: key the id on the session, the replay test fails.
+- **Critère de complétion** : acceptance on the CLI: empty and all-done reports add nothing and exit 0; a remaining point is addressed to the agent and a blocking one to the pilot; replay after a new `ARBITRE_SESSION` adds nothing; two sessions same title give one item; 4 framing questions give 1 parent with 4 children and `parent` set (depth 1); one invalid question refuses the whole report and writes nothing (record count asserted); report order permutations over two processes converge. Wrong case tried: key the id on the session, the replay test fails.
 - **Effort estimé** : M (40 min)
 
 #### T-7 : Revalidate, docs, PR bodies
