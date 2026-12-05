@@ -358,3 +358,16 @@
 - `PROP-ST36-5` : two identical goes leave one authorization — simulateur : two concurrent requests — RG-ST36-4.6
 - `PROP-ST36-6` : foreign-origin or no-origin requests never run a pilot action nor open a window — simulateur : request builder — RG-ST36-5.1
 - `PROP-ST36-7` : the idle thread set and wake-ups are unchanged at rest, except the refresh loop's 30 s timer — simulateur : the ST-35 idle test — RG-ST36-1.2, 3.2
+
+## Amendment 2026-12-05 (Q3 (b)): reordering on screen
+
+### SPEC-US-7 : Move to place
+**RG-ST36-7.1 : Reorder** `@Invariant` [cadre arbitration: the manual order is final; RG-ST06-1.3]
+- The stack rows can be reordered: pick up a row then drop it at a place ("move to place"), or drag and drop. Both end in one call `plan.move {id, to}` (`to` is 1-based, in the stack as displayed). `plan.move` is not `pilot_only`, so it runs on the generic route as `UiUser` and needs no presence window (it is a rank change, not an answer to an agent; Q2 covers pilot answers only).
+- Pure rule (`stack::move_request(rows, id, to)`): `id` unknown, `to` outside `1..=len`, or `to` equal to the current place gives no call. A refusal of the action (`item_not_in_stack`, `position_out_of_range`) is shown verbatim; the page re-reads after the call.
+| # | Cas | Résultat |
+|---|---|---|
+| 1 | row 3 dropped on place 1 | `plan.move {id, to: 1}` |
+| 2 | dropped on its own place | no call |
+| 3 | place 0 or len+1 | no call |
+| 4 | unknown id | no call |

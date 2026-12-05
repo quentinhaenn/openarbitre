@@ -110,6 +110,11 @@ PR 1 starts now (no unmerged dependency). PR 2 and PR 3 rebase on `main` after S
 - **Critère de complétion**: code comments point to the record in one line; ids listed; `scripts/ci.sh` green.
 - **Effort**: S.
 
+### T-9 : Reorder on screen (Q3 (b))
+- **Zone**: Std (pure) and Gen (page). **Réf specs**: RG-ST36-7.1.
+- **Dépendances**: T-3 (rows). **Description**: `stack::move_request` (pure) and, in the page (T-7), a "Move to place" control and drag and drop that call `plan.move`. **Critère**: the four rows of the matrix; wrong case tried: accept `to = len + 1`.
+- **Effort**: S. Lands in PR 1 (pure) and PR 3 (page).
+
 ## Execution order
 
 ```
