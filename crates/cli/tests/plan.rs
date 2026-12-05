@@ -221,3 +221,154 @@ fn plan_off_exits_4_and_writes_nothing() {
     assert_eq!(c.run(&["plan", "list"], true).code, 4);
     assert_eq!(snapshot(&c.store), before);
 }
+
+// ST-06: the stack, the score, the weights.
+
+fn titled(c: &Ctx, title: &str, extra: &[&str]) -> String {
+    let v = c.ok(&[
+        &["plan", "add", "--type", "gesture", "--title", title],
+        extra,
+    ]
+    .concat());
+    v["id"].as_str().unwrap().to_string()
+}
+
+#[test]
+fn list_move_and_refusals_through_the_binary() {
+    // UX-4, UX-7, J4, J7
+    let c = ctx("plan-stack", "UTC");
+    let ids: Vec<String> = ["a", "b", "c"].iter().map(|t| titled(&c, t, &[])).collect();
+    let l = c.ok(&["plan", "list"]);
+    let seen: Vec<(&str, i64, &str)> = l["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| {
+            (
+                i["title"].as_str().unwrap(),
+                i["position"].as_i64().unwrap(),
+                i["planned"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("a", 1, "not planned"),
+            ("b", 2, "not planned"),
+            ("c", 3, "not planned")
+        ]
+    );
+    let m = c.ok(&["plan", "move", "--id", &ids[2][..4], "--to", "1"]);
+    assert_eq!(
+        (m["title"].as_str(), m["position"].as_i64()),
+        (Some("c"), Some(1))
+    );
+    for to in ["0", "4"] {
+        let r = c.run(&["plan", "move", "--id", &ids[0], "--to", to], false);
+        assert_eq!(r.code, 1, "{to}");
+        assert!(r.stderr.contains("(1 to 3)"), "{}", r.stderr);
+    }
+    let human = c.run(&["plan", "list"], false).stdout;
+    assert!(human.lines().any(|l| l == "items.position: 1"), "{human}");
+}
+
+#[test]
+fn breakdown_is_the_same_in_human_and_json_and_weights_are_validated() {
+    // INV-ST06-6, UX-5, UX-11, matrix US-2 rows 8, 9, 16
+    let c = ctx("plan-score", "UTC");
+    let id = titled(&c, "a", &[]);
+    let j = c.ok(&["plan", "show", "--id", &id]);
+    assert_eq!(j["score"], 24);
+    assert_eq!(j["breakdown"]["fits"]["value"], "capacity unknown");
+    let h = c.run(&["plan", "show", "--id", &id], false).stdout;
+    for line in [
+        "breakdown.fits.value: capacity unknown",
+        "breakdown.priority.contribution: 15",
+        "breakdown.priority.value: 0.5",
+        "breakdown.short.contribution: 9",
+        "score: 24",
+        "score_max: 100",
+    ] {
+        assert!(h.lines().any(|l| l == line), "{line}\n{h}");
+    }
+    let w = c.ok(&["plan", "weights", "set", "--urgency", "50"]);
+    assert_eq!(
+        (w["urgency"].as_i64(), w["priority"].as_i64()),
+        (Some(50), Some(30))
+    );
+    for bad in ["101", "-1", "3.5"] {
+        let r = c.run(&["plan", "weights", "set", "--urgency", bad], true);
+        assert_eq!(r.code, 2, "{bad}");
+    }
+    assert_eq!(c.ok(&["plan", "weights", "show"])["urgency"], 50);
+    assert_eq!(
+        c.fails(&["plan", "weights", "set"]),
+        (1, "nothing_to_change".into())
+    );
+}
+
+impl Ctx {
+    /// A call carrying a session identity (an assistant), JSON mode.
+    fn as_session(&self, args: &[&str]) -> Json {
+        let args = [args, &["--json"]].concat();
+        let mut c = on(
+            &self.store,
+            &[("ARBITRE_SESSION".into(), "s1".into())],
+            &args,
+        );
+        self.tick.set(self.tick.get() + 1);
+        c.env("ARBITRE_TEST_NOW", (NOW + self.tick.get()).to_string())
+            .env("TZ", self.tz);
+        let r = run(&mut c);
+        assert_eq!(r.code, 0, "{}", r.stdout);
+        success(&doc(&r))
+    }
+}
+
+#[test]
+fn now_announces_once_across_invocations_and_not_to_a_session() {
+    // UX-1 to UX-3, UX-10, matrix US-5 rows 2, 10, 15
+    let c = ctx("plan-now", "UTC");
+    let a = titled(&c, "review the contract", &[]);
+    titled(&c, "other", &[]);
+    let first = c.ok(&["plan", "now"]);
+    assert_eq!(first["current"]["id"], a.as_str());
+    assert!(first.get("announcement").is_none());
+    assert_eq!(
+        first["hint"],
+        format!(
+            "when done: arbitre plan done --id {}; whole stack: arbitre plan list --scores yes",
+            &a[..4]
+        )
+    );
+    titled(&c, "fix the build", &["--urgent", "yes"]);
+    let seen = c.as_session(&["plan", "now"]);
+    assert!(
+        seen["announcement"]
+            .as_str()
+            .unwrap()
+            .contains("\"fix the build\" is now first")
+    );
+    let pilot = c.ok(&["plan", "now"]);
+    assert_eq!(
+        pilot["announcement"], seen["announcement"],
+        "the session did not consume it"
+    );
+    assert!(
+        c.ok(&["plan", "now"]).get("announcement").is_none(),
+        "second call is silent"
+    );
+    let human = c.run(&["plan", "now"], false).stdout;
+    assert!(
+        human.lines().any(|l| l == "current.title: fix the build"),
+        "{human}"
+    );
+    assert_eq!(
+        human
+            .lines()
+            .filter(|l| l.starts_with("current.id"))
+            .count(),
+        1
+    );
+}

@@ -4,10 +4,14 @@
 #[macro_use]
 extern crate alloc;
 
+mod actions;
+pub mod current;
 mod item;
+pub mod score;
+pub mod stack;
 
 use alloc::boxed::Box;
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
@@ -16,6 +20,10 @@ use arbitre_core::{
     ItemOp, ItemType, LocalBoxFuture, LoggedAs, Module, ModuleStore, Output, Problem, Property,
     Recipient, RecordId, Schema, Store, StoreError, StoredStatus, Value, is_work, may_set_status,
 };
+use arbitre_core::{Edge, playable, unblocks};
+
+use score::{Breakdown, Inputs, Weights};
+use stack::Ranked;
 
 use item::object;
 pub use item::*;
@@ -23,7 +31,7 @@ pub use item::*;
 /// The module `plan`.
 pub struct Plan;
 
-fn prop(name: &str, description: &str, required: bool, schema: Schema) -> Property {
+pub(crate) fn prop(name: &str, description: &str, required: bool, schema: Schema) -> Property {
     Property {
         name: name.into(),
         description: description.into(),
@@ -32,18 +40,18 @@ fn prop(name: &str, description: &str, required: bool, schema: Schema) -> Proper
     }
 }
 
-fn words(w: &[&str]) -> Schema {
+pub(crate) fn words(w: &[&str]) -> Schema {
     Schema::Enum(w.iter().map(ToString::to_string).collect())
 }
 
-fn text_schema(min: u64, max: Option<u64>) -> Schema {
+pub(crate) fn text_schema(min: u64, max: Option<u64>) -> Schema {
     Schema::String {
         min_length: Some(min),
         max_length: max,
     }
 }
 
-fn id_prop() -> Property {
+pub(crate) fn id_prop() -> Property {
     prop(
         "id",
         "Item id or a unique prefix of 4 characters or more.",
@@ -89,23 +97,19 @@ fn type_prop(required: bool) -> Property {
 }
 
 /// Output properties of one item.
-fn item_props(with_status: bool) -> Vec<Property> {
+pub(crate) fn item_props(with_status: bool) -> Vec<Property> {
     let text = || Schema::String {
         min_length: None,
         max_length: None,
     };
+    let int = || Schema::Integer {
+        minimum: None,
+        maximum: None,
+    };
     let mut p = vec![
         prop("creator", "Who created the item.", true, text()),
         prop("due", "Due date.", false, Schema::Date),
-        prop(
-            "duration",
-            "Minutes.",
-            true,
-            Schema::Integer {
-                minimum: None,
-                maximum: None,
-            },
-        ),
+        prop("duration", "Minutes.", true, int()),
         prop("duration_origin", "`proposed` or `you`.", true, text()),
         prop("id", "Item id.", true, text()),
         prop(
@@ -115,6 +119,10 @@ fn item_props(with_status: bool) -> Vec<Property> {
             Schema::Boolean,
         ),
         prop("priority", "Priority.", true, text()),
+        prop("moves", "Where `apply` would move it.", false, text()),
+        prop("planned", "Planned day or `not planned`.", true, text()),
+        prop("position", "Place in your stack.", false, int()),
+        prop("score", "Score.", false, int()),
         prop("title", "Title.", true, text()),
         prop("type", "Item type.", true, text()),
         prop(
@@ -130,7 +138,7 @@ fn item_props(with_status: bool) -> Vec<Property> {
     p
 }
 
-fn action(
+pub(crate) fn action(
     name: &str,
     summary: &str,
     input: Vec<Property>,
@@ -149,11 +157,48 @@ fn action(
     }
 }
 
+/// Output of `show`: the item and its score.
+fn show_props() -> Vec<Property> {
+    let int = || Schema::Integer {
+        minimum: None,
+        maximum: None,
+    };
+    let factor = |name: &str| {
+        prop(
+            name,
+            "Factor: value, weight, contribution.",
+            true,
+            Schema::Object(vec![
+                prop(
+                    "value",
+                    "Thousandths as a decimal, or `capacity unknown`.",
+                    true,
+                    Schema::String {
+                        min_length: None,
+                        max_length: None,
+                    },
+                ),
+                prop("weight", "Weight.", true, int()),
+                prop("contribution", "Points of the score.", true, int()),
+            ]),
+        )
+    };
+    let mut p = item_props(true);
+    p.push(prop(
+        "breakdown",
+        "The five factors of the score.",
+        false,
+        Schema::Object(score::FACTORS.map(factor).into()),
+    ));
+    p.push(prop("score_max", "Sum of the weights.", false, int()));
+    p
+}
+
 fn status_prop() -> Property {
     prop("status", "Which items.", false, words(&["active", "done"]))
 }
 
-fn map_store(e: StoreError) -> ActionError {
+pub(crate) fn map_store(e: StoreError) -> ActionError {
     let (id, msg) = match e {
         StoreError::StorageFull => ("storage_full", "storage is full".to_string()),
         StoreError::Corrupted(d) => ("storage_corrupted", format!("store damaged: {d:?}")),
@@ -166,7 +211,7 @@ fn map_store(e: StoreError) -> ActionError {
     ActionError::tool_error(id, msg)
 }
 
-fn map_apply(e: ItemApplyError) -> ActionError {
+pub(crate) fn map_apply(e: ItemApplyError) -> ActionError {
     match e {
         ItemApplyError::Refused(e) => e,
         ItemApplyError::Apply(ApplyError::Store(s)) => map_store(s),
@@ -176,7 +221,7 @@ fn map_apply(e: ItemApplyError) -> ActionError {
     }
 }
 
-fn str_of<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
+pub(crate) fn str_of<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
     match input {
         Value::Object(o) => match o.get(key) {
             Some(Value::Str(s)) => Some(s),
@@ -197,7 +242,7 @@ fn minutes_of(input: &Value) -> Option<u32> {
 }
 
 /// Today's date `YYYY-MM-DD` in the clock's time zone.
-fn today(clock: &dyn Clock) -> String {
+pub(crate) fn today(clock: &dyn Clock) -> String {
     let ts = i64::try_from(clock.now())
         .ok()
         .and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok())
@@ -209,22 +254,64 @@ fn today(clock: &dyn Clock) -> String {
         .to_string()
 }
 
-/// What a call reads: the pilot's items and the extension records.
-struct Pile {
+/// What a call reads: the pilot's items, edges, extension records and weights.
+pub(crate) struct Pile {
     items: Vec<Item>,
+    edges: Vec<Edge>,
     records: Vec<(String, arbitre_core::RecordState)>,
+    weights: Weights,
+    /// Ranked members of the stack, in stack order.
+    order: Vec<Ranked>,
+    /// Members without a valid rank, in `(created, id)` order.
+    unranked: Vec<String>,
+}
+
+/// An active work item of the pilot: it is in the stack (RG-ST06-1.1).
+fn member(i: &Item) -> bool {
+    is_work(i) && i.recipient == Recipient::Pilot && i.stored == StoredStatus::Active
 }
 
 impl Pile {
-    async fn load<S: Store>(view: &ModuleStore<'_, S>) -> Result<Self, ActionError> {
-        Ok(Self {
-            items: view.items().await.map_err(map_store)?.0,
+    /// `forget`: an item whose stored rank is ignored (a reopened one, RG-ST06-3.2).
+    async fn load<S: Store>(
+        view: &ModuleStore<'_, S>,
+        forget: Option<&str>,
+    ) -> Result<Self, ActionError> {
+        let items = view.items().await.map_err(map_store)?.0;
+        let settings = view.state("settings", "weights").await.map_err(map_store)?;
+        let mut pile = Self {
+            items,
+            edges: view.edges().await.map_err(map_store)?.0,
             records: view.records("item").await.map_err(map_store)?,
-        })
+            weights: Weights::decode(settings.as_ref()).0,
+            order: vec![],
+            unranked: vec![],
+        };
+        let mut members: Vec<&Item> = pile.items.iter().filter(|i| member(i)).collect();
+        members.sort_by(|a, b| (&a.created, &a.id).cmp(&(&b.created, &b.id)));
+        let (mut ranked, mut unranked) = (vec![], vec![]);
+        for i in members {
+            match pile.rank(&i.id).filter(|_| forget != Some(i.id.as_str())) {
+                Some(rank) => ranked.push(Ranked {
+                    id: i.id.clone(),
+                    rank,
+                }),
+                None => unranked.push(i.id.clone()),
+            }
+        }
+        pile.order = stack::stack_order(ranked);
+        pile.unranked = unranked;
+        Ok(pile)
     }
 
     fn record(&self, id: &str) -> Option<&arbitre_core::RecordState> {
         self.records.iter().find(|(i, _)| i == id).map(|(_, s)| s)
+    }
+
+    /// The stored rank when it decodes.
+    fn rank(&self, id: &str) -> Option<String> {
+        self.record(id)
+            .and_then(|st| item::rank_of(st).ok().flatten())
     }
 
     /// The extension of `item`, defaults when it has none (or an undecodable one).
@@ -232,6 +319,70 @@ impl Pile {
         self.record(&item.id)
             .and_then(|st| Extension::decode(st, item.kind).ok())
             .unwrap_or_else(|| Extension::default_for(item.kind))
+    }
+
+    fn find(&self, id: &str) -> Option<&Item> {
+        self.items.iter().find(|i| i.id == id)
+    }
+
+    /// 1-based place in the stack.
+    fn position(&self, id: &str) -> Option<usize> {
+        self.order.iter().position(|r| r.id == id).map(|p| p + 1)
+    }
+
+    /// The output object of `item`, with its position when it is ranked.
+    fn doc(&self, item: &Item, today: &str, with_status: bool) -> Value {
+        item::to_value(
+            item,
+            self.ext(item),
+            today,
+            with_status,
+            self.position(&item.id),
+            None,
+        )
+    }
+
+    /// Breakdown of every member (RG-ST06-2.1); `M` is taken over the stack.
+    fn scoring(&self) -> BTreeMap<String, Breakdown> {
+        let members: Vec<&Item> = self.items.iter().filter(|i| member(i)).collect();
+        let counts: Vec<usize> = members
+            .iter()
+            .map(|i| unblocks(&self.items, &self.edges, &i.id))
+            .collect();
+        let max = counts.iter().copied().max().unwrap_or(0);
+        members
+            .iter()
+            .zip(counts)
+            .map(|(i, unblocks)| {
+                let ext = self.ext(i);
+                let inputs = Inputs {
+                    priority: ext.priority,
+                    urgent: ext.urgent,
+                    duration: ext.duration,
+                    unblocks,
+                    capacity: None,
+                };
+                (i.id.clone(), score::breakdown(&inputs, &self.weights, max))
+            })
+            .collect()
+    }
+
+    /// Open questions of the stack: undecided decisions of the pilot.
+    fn questions(&self) -> BTreeSet<String> {
+        self.items
+            .iter()
+            .filter(|i| member(i) && i.kind == ItemType::PendingDecision && i.chosen.is_none())
+            .map(|i| i.id.clone())
+            .collect()
+    }
+
+    /// Candidates for the current gesture: playable members that are not open questions.
+    fn eligible(&self) -> BTreeSet<String> {
+        let questions = self.questions();
+        playable(&self.items, &self.edges)
+            .into_iter()
+            .filter(|id| !questions.contains(id) && self.find(id).is_some_and(member))
+            .collect()
     }
 }
 
@@ -293,29 +444,25 @@ async fn add<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Act
         options: vec![],
     };
     write(&ctx.store, own_changes(&id, &ext), &[op]).await?;
-    shown(ctx, &id, false).await
+    shown(ctx, &id, false, None).await
 }
 
-/// The item `id` as stored now.
+/// The item `id` as stored now, after the first-sight pass (so it has its position).
 async fn shown<S: Store>(
     ctx: &Context<'_, S>,
     id: &str,
     with_status: bool,
+    forget: Option<&str>,
 ) -> Result<Value, ActionError> {
-    let pile = Pile::load(&ctx.store).await?;
-    let item = pile.items.iter().find(|i| i.id == id).ok_or_else(|| {
+    let pile = actions::first_sight(ctx, forget).await?;
+    let item = pile.find(id).ok_or_else(|| {
         ActionError::tool_error("internal_error", "the item just written is missing")
     })?;
-    Ok(item::to_value(
-        item,
-        pile.ext(item),
-        &today(ctx.clock),
-        with_status,
-    ))
+    Ok(pile.doc(item, &today(ctx.clock), with_status))
 }
 
 async fn edit<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, ActionError> {
-    let pile = Pile::load(&ctx.store).await?;
+    let pile = Pile::load(&ctx.store, None).await?;
     let item = resolve(str_of(input, "id").unwrap_or_default(), &pile.items)?;
     let ext = pile.ext(item);
     let edit = Edit {
@@ -328,13 +475,14 @@ async fn edit<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Ac
         minutes: minutes_of(input),
     };
     let (new, op) = check_edit(item, ext, &edit)?;
-    let own = if new != ext || pile.record(&item.id).is_none() {
+    let mut own = if new != ext || pile.record(&item.id).is_none() {
         own_changes(&item.id, &new)
     } else {
         vec![]
     };
+    own.extend(actions::clear_shown(ctx, &item.id).await?);
     write(&ctx.store, own, op.as_slice()).await?;
-    shown(ctx, &item.id.clone(), false).await
+    shown(ctx, &item.id.clone(), false, None).await
 }
 
 /// `done`, `delete` and `reopen`: one status change, under the closing rule.
@@ -343,7 +491,7 @@ async fn set_status<S: Store>(
     input: &Value,
     ctx: &Context<'_, S>,
 ) -> Result<Value, ActionError> {
-    let pile = Pile::load(&ctx.store).await?;
+    let pile = Pile::load(&ctx.store, None).await?;
     let item = resolve(str_of(input, "id").unwrap_or_default(), &pile.items)?;
     let id = item.id.clone();
     let reopen = verb == "reopen";
@@ -365,29 +513,35 @@ async fn set_status<S: Store>(
         (s, t) if s == t => vec![],
         _ => vec![ItemOp::SetStatus { id: id.clone(), to }],
     };
-    write(&ctx.store, vec![], &ops).await?;
+    let own = if reopen {
+        vec![]
+    } else {
+        actions::clear_shown(ctx, &id).await?
+    };
+    write(&ctx.store, own, &ops).await?;
     if verb == "delete" {
         return Ok(object([("id", Value::Str(id))]));
     }
-    shown(ctx, &id, true).await
+    shown(ctx, &id, true, reopen.then_some(id.as_str())).await
 }
 
 async fn list<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, ActionError> {
-    let (wanted, empty) = match str_of(input, "status") {
-        Some("done") => (StoredStatus::Done, "nothing done yet"),
-        _ => (
-            StoredStatus::Active,
-            "no active items; add one with arbitre plan add",
-        ),
+    let (done, empty) = match str_of(input, "status") {
+        Some("done") => (true, "nothing done yet"),
+        _ => (false, "no active items; add one with arbitre plan add"),
     };
-    let pile = Pile::load(&ctx.store).await?;
+    let pile = actions::first_sight(ctx, None).await?;
     let today = today(ctx.clock);
-    let items: Vec<Value> = pile
-        .items
-        .iter()
-        .filter(|i| is_work(i) && i.recipient == Recipient::Pilot && i.stored == wanted)
-        .map(|i| item::to_value(i, pile.ext(i), &today, false))
-        .collect();
+    let items = if done {
+        actions::done_items(&pile, &today)
+    } else {
+        actions::stack_items(
+            &pile,
+            &today,
+            str_of(input, "scores") == Some("yes"),
+            str_of(input, "order") == Some("proposed"),
+        )
+    };
     let note = items.is_empty().then(|| ("note", Value::Str(empty.into())));
     let mut out = object([("items", Value::List(items))]);
     if let (Value::Object(o), Some((k, v))) = (&mut out, note) {
@@ -397,14 +551,15 @@ async fn list<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Ac
 }
 
 async fn show<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, ActionError> {
-    let pile = Pile::load(&ctx.store).await?;
+    let pile = actions::first_sight(ctx, None).await?;
     let item = resolve(str_of(input, "id").unwrap_or_default(), &pile.items)?;
-    Ok(item::to_value(
-        item,
-        pile.ext(item),
-        &today(ctx.clock),
-        true,
-    ))
+    let mut doc = pile.doc(item, &today(ctx.clock), true);
+    if let (Value::Object(o), Some(b)) = (&mut doc, pile.scoring().get(&item.id)) {
+        o.insert("breakdown".into(), score::breakdown_value(b));
+        o.insert("score".into(), Value::Int(i64::from(b.score)));
+        o.insert("score_max".into(), Value::Int(i64::from(b.score_max)));
+    }
+    Ok(doc)
 }
 
 impl<S: Store> Module<S> for Plan {
@@ -475,12 +630,26 @@ impl<S: Store> Module<S> for Plan {
             ),
             action(
                 "plan.list",
-                "Lists your items.",
-                vec![status_prop()],
+                "Lists your items, in stack order.",
+                vec![
+                    status_prop(),
+                    prop(
+                        "scores",
+                        "Add the score of each item.",
+                        false,
+                        words(&["yes"]),
+                    ),
+                    prop(
+                        "order",
+                        "`stack` (default) or `proposed`: the order `apply` would give.",
+                        false,
+                        words(&["stack", "proposed"]),
+                    ),
+                ],
                 vec![
                     prop(
                         "items",
-                        "Items, in creation order.",
+                        "Items, in stack order.",
                         true,
                         Schema::List(Box::new(Schema::Object(item_props(false)))),
                     ),
@@ -496,7 +665,72 @@ impl<S: Store> Module<S> for Plan {
                 ],
                 false,
             ),
-            by_id("show", "Shows one item.", item_props(true), false),
+            by_id("show", "Shows one item.", show_props(), false),
+            action(
+                "plan.now",
+                "Shows the one gesture to do now.",
+                vec![],
+                actions::now_props(),
+                true,
+            ),
+            action(
+                "plan.move",
+                "Puts an item at a place in your stack.",
+                vec![
+                    id_prop(),
+                    prop(
+                        "to",
+                        "New place, 1 = first.",
+                        true,
+                        Schema::Integer {
+                            minimum: None,
+                            maximum: None,
+                        },
+                    ),
+                ],
+                item_props(false),
+                true,
+            ),
+            action(
+                "plan.apply",
+                "Puts your stack in the proposed order.",
+                vec![],
+                vec![
+                    prop(
+                        "moved",
+                        "Items whose place changed.",
+                        true,
+                        Schema::Integer {
+                            minimum: None,
+                            maximum: None,
+                        },
+                    ),
+                    prop(
+                        "note",
+                        "What happened.",
+                        true,
+                        Schema::String {
+                            min_length: None,
+                            max_length: None,
+                        },
+                    ),
+                ],
+                true,
+            ),
+            action(
+                "plan.weights.show",
+                "Shows the weights of the score.",
+                vec![],
+                actions::weight_props(true),
+                false,
+            ),
+            action(
+                "plan.weights.set",
+                "Changes some weights of the score.",
+                actions::weight_props(false),
+                actions::weight_props(true),
+                true,
+            ),
         ]
     }
 
@@ -507,12 +741,17 @@ impl<S: Store> Module<S> for Plan {
         ctx: &'a Context<'a, S>,
     ) -> LocalBoxFuture<'a, Result<Output, ActionError>> {
         Box::pin(async move {
-            match action.rsplit('.').next().unwrap_or(action) {
-                "add" => add(&input, ctx).await,
-                "edit" => edit(&input, ctx).await,
-                "list" => list(&input, ctx).await,
-                "show" => show(&input, ctx).await,
-                verb => set_status(verb, &input, ctx).await,
+            match action {
+                "plan.add" => add(&input, ctx).await,
+                "plan.edit" => edit(&input, ctx).await,
+                "plan.list" => list(&input, ctx).await,
+                "plan.show" => show(&input, ctx).await,
+                "plan.now" => actions::now(ctx).await,
+                "plan.move" => actions::move_item(&input, ctx).await,
+                "plan.apply" => actions::apply(ctx).await,
+                "plan.weights.show" => actions::weights_show(ctx).await,
+                "plan.weights.set" => actions::weights_set(&input, ctx).await,
+                _ => set_status(action.rsplit('.').next().unwrap_or(action), &input, ctx).await,
             }
         })
     }
@@ -524,6 +763,15 @@ impl<S: Store> Module<S> for Plan {
     ) -> LocalBoxFuture<'a, Result<Vec<Problem>, StoreError>> {
         Box::pin(async move {
             let mut problems = Vec::new();
+            let problem = |category: &str, id: &str, pid: &str, message: String| Problem {
+                record: RecordId {
+                    module: "plan".into(),
+                    category: category.into(),
+                    id: id.into(),
+                },
+                id: pid.into(),
+                message,
+            };
             for (category, id) in records.iter().filter(|(c, _)| c == "item") {
                 // An extension whose item is unknown may arrive later by sync (RG-ST05-G.2).
                 let (Some(item), Some(st)) =
@@ -532,15 +780,16 @@ impl<S: Store> Module<S> for Plan {
                     continue;
                 };
                 if let Err((pid, message)) = Extension::decode(&st, item.kind) {
-                    problems.push(Problem {
-                        record: RecordId {
-                            module: "plan".into(),
-                            category: category.clone(),
-                            id: id.clone(),
-                        },
-                        id: pid.into(),
-                        message,
-                    });
+                    problems.push(problem(category, id, pid, message));
+                }
+                if let Err(v) = item::rank_of(&st) {
+                    problems.push(problem(category, id, "bad_rank", format!("rank: {v}")));
+                }
+            }
+            for (category, id) in records.iter().filter(|(c, _)| c == "settings") {
+                let st = view.state(category, id).await?;
+                for (f, v) in Weights::decode(st.as_ref()).1 {
+                    problems.push(problem(category, id, "bad_weight", format!("w_{f}: {v}")));
                 }
             }
             Ok(problems)

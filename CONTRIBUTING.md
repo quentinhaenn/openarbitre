@@ -95,6 +95,7 @@ Everything public in this repository is written in English: code, comments, mess
 | caller | `Context.caller`: non-empty `ARBITRE_SESSION`, opaque, or none |
 | `Repo` port | `Repo` (`head`, `tracked_clean`, `is_ancestor`, `on_protected_branch`, `fingerprints`, `worktree_*`, `default_branch`), `PortError`, `Place`; simulator `SimRepo` (feature `sim`) |
 | plan item, extension | `arbitre-plan`: a work item created by module `plan`; its record `plan/item/<item id>` (`priority` 0 to 2, `duration` minutes, `duration_origin` `proposed`/`fixed`, `urgent`), written with the item in one `apply_items`; surface words `high`/`normal`/`low`, `gesture`/`decision`/`commitment`, `you` for `fixed` |
+| stack rank, weights, view (ST-06) | `plan/item/<item id>.rank` (JSON string of `a`-`z`, never ending in `a`; stack order is `(rank, item id)`); `plan/settings/weights` (`w_<factor>`, whole 0 to 100); `plan/view/<device hex>` (`shown`, the gesture last shown by `plan now`); stack, `Weights`, `Breakdown`, `first_sight` |
 | time zone | `Clock::timezone` (`jiff::tz::TimeZone`) |
 | gesture (ST-33) | item of type `gesture` or `pending_decision` created by module `agents`, with extension record `agents/gesture/<id>`; ids `g-<16 hex>` (deposit) and `p-<16 hex>` (report point, framing batch) |
 | form | `Form`: `authorize` (a command), `by_hand` (2 to 4 steps), `decision` (lettered options); the extension also stores `point` for a report point |
