@@ -250,10 +250,6 @@ mod tests {
         (text(v, "status").expect("status"), changed)
     }
 
-    fn id_of(e: &ActionError) -> &str {
-        e.id()
-    }
-
     #[test]
     fn done_twice_writes_once() {
         // Matrix US-9 row 5; US-6 row 6 (the creator is not in the build).
@@ -271,11 +267,11 @@ mod tests {
     fn done_refuses_unknown_and_deleted() {
         let f = fx("done-bad");
         let e = f.run("arbitre.item.done", &[("id", "nope")]).unwrap_err();
-        assert_eq!(id_of(&e), "item_not_found");
+        assert_eq!(e.id(), "item_not_found");
         f.item("ghost", "a", &[]);
         f.delete("ghost", "a");
         let e = f.run("arbitre.item.done", &[("id", "a")]).unwrap_err();
-        assert_eq!(id_of(&e), "status_final");
+        assert_eq!(e.id(), "status_final");
     }
 
     #[test]
@@ -290,7 +286,7 @@ mod tests {
         assert_eq!(status(&r), ("active", true));
         f.delete("ghost", "a");
         let e = f.run("arbitre.item.reopen", &[("id", "a")]).unwrap_err();
-        assert_eq!(id_of(&e), "status_final");
+        assert_eq!(e.id(), "status_final");
     }
 
     #[test]
@@ -300,7 +296,7 @@ mod tests {
         f.item("ghost", "d", &[("a", "Yes"), ("b", "No")]);
         let bad = [("id", "d"), ("option", "c")];
         let e = f.run("arbitre.item.choose", &bad).unwrap_err();
-        assert_eq!(id_of(&e), "option_invalid");
+        assert_eq!(e.id(), "option_invalid");
         let ok = f.run("arbitre.item.choose", &[("id", "d"), ("option", "b")]);
         assert_eq!(text(&ok.expect("chosen"), "chosen"), Some("b"));
         let list = f
@@ -354,7 +350,7 @@ mod tests {
             let e = f
                 .run("arbitre.settings.set", &[("key", k), ("value", v)])
                 .unwrap_err();
-            assert_eq!(id_of(&e), "setting_invalid", "{k} {v}");
+            assert_eq!(e.id(), "setting_invalid", "{k} {v}");
         }
         assert_eq!(f.writes(), n);
     }
