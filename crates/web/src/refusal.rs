@@ -30,6 +30,8 @@ pub fn sentence(id: &str, message: &str) -> String {
                 "the note must be one line of 200 characters at most.",
                 false,
             ),
+            "not_enrolled" => ("enrol this device first.", false),
+            "authenticator_limit" => ("eight authenticators are enrolled; remove one.", false),
             "last_authenticator" => ("the last authenticator cannot be removed.", false),
             "lock_unreadable" => ("the screen lock cannot be read on this machine.", false),
             "settings_invalid" => ("that setting is not valid.", true),
@@ -44,11 +46,25 @@ pub fn sentence(id: &str, message: &str) -> String {
     }
 }
 
+/// The line shown after a pilot request: `Ok` for an answer, `Err` for a refusal sentence.
+pub fn outcome(text: &str) -> Result<String, String> {
+    if let Some((id, message)) = crate::doc::refusal(text) {
+        return Err(sentence(&id, &message));
+    }
+    match crate::doc::data(text) {
+        Ok(d) if !crate::doc::bool_of(&d, "changed") && d.contains_key("changed") => {
+            Ok("Already answered.".into())
+        }
+        Ok(_) => Ok("Done.".into()),
+        Err(m) => Err(m),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const IDS: [&str; 19] = [
+    const IDS: [&str; 21] = [
         "presence_required",
         "proof_required",
         "proof_invalid",
@@ -64,6 +80,8 @@ mod tests {
         "gesture_executing",
         "gesture_not_authorizable",
         "gesture_note_invalid",
+        "not_enrolled",
+        "authenticator_limit",
         "last_authenticator",
         "lock_unreadable",
         "settings_invalid",
@@ -98,5 +116,22 @@ mod tests {
             sentence("brand_new", "the new thing"),
             "Refused: the new thing"
         );
+    }
+
+    #[test]
+    fn an_answer_reads_done_already_answered_or_a_refusal() {
+        let ok = |d: &str| format!(r#"{{"data":{d},"format":1,"ok":true}}"#);
+        assert_eq!(outcome(&ok(r#"{"changed":true}"#)), Ok("Done.".into()));
+        assert_eq!(outcome(&ok(r#"{"id":"g"}"#)), Ok("Done.".into()));
+        assert_eq!(
+            outcome(&ok(r#"{"changed":false}"#)),
+            Ok("Already answered.".into())
+        );
+        let refused = r#"{"error":{"id":"proof_required","message":"m"},"format":1,"ok":false}"#;
+        assert_eq!(
+            outcome(refused),
+            Err("Refused: this target is critical; confirm with Touch ID.".into())
+        );
+        assert!(outcome("garbage").is_err());
     }
 }

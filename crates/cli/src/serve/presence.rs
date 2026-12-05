@@ -378,7 +378,15 @@ pub fn challenge(ctx: &Ctx, run: &Run, body: &Value) -> Outcome {
         _ => return Err(bad("purpose is open, enrol or go")),
     };
     let c = ctx.presence.make_challenge(purpose, binding);
-    Ok(obj([("challenge", Value::Str(b64url_encode(&c)))]))
+    // The browser asks the authenticator for these credentials only (public handles, not keys).
+    let credentials = enrolled(run.store)?
+        .into_iter()
+        .map(|(_, a)| Value::Str(a.credential_id))
+        .collect();
+    Ok(obj([
+        ("challenge", Value::Str(b64url_encode(&c))),
+        ("credentials", Value::List(credentials)),
+    ]))
 }
 
 /// `POST /api/presence/open` `{proof}`.

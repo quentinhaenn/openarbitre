@@ -141,6 +141,27 @@ pub fn stack_screen(list: &str, now: &str, ages: &[SourceAge]) -> StackScreen {
     }
 }
 
+/// The ages from an `arbitre.source.status` document: one entry when it reads, none when the
+/// source module is off or the answer is odd.
+pub fn ages(status: &str) -> Vec<SourceAge> {
+    let Ok(d) = doc::data(status) else {
+        return Vec::new();
+    };
+    let age_s = int_of(&d, "age").map_or(0, |ms| ms.max(0) as u64 / 1000);
+    let due = doc::bool_of(&d, "due");
+    vec![SourceAge {
+        name: "sources".into(),
+        age_s,
+        // `due` means older than the limit: one second under the age makes it so.
+        limit_s: if due {
+            age_s.saturating_sub(1)
+        } else {
+            u64::MAX
+        },
+        failed: int_of(&d, "unknown").is_some_and(|n| n > 0),
+    }]
+}
+
 /// The `plan.move` input for "put `id` at place `to`" (1-based), or `None` when nothing to do.
 pub fn move_request(rows: &[Row], id: &str, to: usize) -> Option<String> {
     {
@@ -348,5 +369,21 @@ mod tests {
         assert_eq!(move_request(&rows(), "b", 0), None);
         assert_eq!(move_request(&rows(), "b", 4), None, "len + 1");
         assert_eq!(move_request(&rows(), "zz", 1), None);
+    }
+
+    #[test]
+    fn ages_come_from_the_source_status_document() {
+        let st = |b: &str| format!(r#"{{"data":{{{b}}},"format":1,"ok":true}}"#);
+        let a = ages(&st(
+            r#""age":150000,"candidates":0,"due":true,"unknown":0,"verifiable":3"#,
+        ));
+        assert_eq!(a.len(), 1);
+        assert_eq!((a[0].age_s, a[0].failed), (150, false));
+        assert!(a[0].age_s > a[0].limit_s, "due reads as stale");
+        let b = ages(&st(r#""age":20000,"due":false,"unknown":2"#));
+        assert!(b[0].age_s <= b[0].limit_s && b[0].failed);
+        assert!(ages("nope").is_empty());
+        let off = r#"{"error":{"id":"module_not_enabled","message":"m"},"ok":false}"#;
+        assert!(ages(off).is_empty());
     }
 }

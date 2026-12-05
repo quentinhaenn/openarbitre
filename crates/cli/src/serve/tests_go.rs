@@ -540,10 +540,8 @@ fn removing_the_last_authenticator_is_refused_and_an_unknown_one_changes_nothing
 fn a_challenge_for_a_go_needs_the_window_but_one_for_open_does_not() {
     let f = fx("chall");
     f.enrol();
-    assert_eq!(
-        post(&f, "presence/challenge", r#"{"purpose":"open"}"#).json["ok"],
-        true
-    );
+    let open = post(&f, "presence/challenge", r#"{"purpose":"open"}"#);
+    assert_eq!(open.data()["credentials"][0], b64url_encode(CRED));
     let go = r#"{"purpose":"go","id":"g1","fingerprint":"fp1"}"#;
     assert_eq!(post(&f, "presence/challenge", go).id(), "presence_required");
     f.open();
