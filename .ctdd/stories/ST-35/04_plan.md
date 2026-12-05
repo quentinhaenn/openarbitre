@@ -238,3 +238,8 @@ T-2 and T-3 are independent; T-5 and T-6 are independent after T-4b.
 | PROP-ST35-6 CPU, RSS | T-5, T-7, T-12 | local script on the Mac on a 1,000-item store, numbers in PR 2; Linux VmRSS test |
 | PROP-ST35-7 install/uninstall | T-10 | fake `launchctl`, temp home |
 | PROP-ST35-8 first screen = `item list` | T-8, T-6 | literal view-model tests; document equality through parity |
+
+## Arbitrations (Quentin, 2026-12-05)
+
+- **Q1: (a)** default port 8406, changeable with `--port`.
+- **Q2: (a)** installable page (web app manifest, Dock icon), no offline mode.
