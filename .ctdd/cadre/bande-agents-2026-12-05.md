@@ -1,359 +1,354 @@
-# Fiche : la bande des gestes du harnais (état au 05/12/2026)
+# Sheet: the harness's action strip (state as of 2026-12-05)
 
-But : donner à un autre agent tout ce qu'il faut pour comprendre, reprendre ou
-réécrire la « bande » (bandeau des gestes sous la conversation Claude Code), en
-vue d'en faire une vraie application.
+Goal: give another agent everything needed to understand, take over or
+rewrite the "strip" (`bande`, the action banner under the Claude Code
+conversation), with a view to turning it into a real application.
 
-Le texte est générique : aucune donnée de projet, seulement l'outil.
+The text is generic: no project data, only the tool. Identifiers (JSON keys,
+verdicts, kinds, paths) are the tool's real names and stay in French.
 
-## 1. Ce que c'est
+## 1. What it is
 
-Un orchestrateur Claude Code pilote plusieurs sessions de travail en parallèle.
-Ces sessions ont parfois besoin de l'humain. La bande affiche, juste au-dessus
-du champ de saisie de l'orchestrateur, **la file des gestes que l'humain doit
-faire**, dans l'ordre, ainsi que des commandes courtes pour les traiter.
+A Claude Code orchestrator drives several work sessions in parallel. These
+sessions sometimes need the human. The strip shows, just above the
+orchestrator's input field, **the queue of actions the human must take**, in
+order, along with short commands to handle them.
 
-Il y a trois sortes de geste :
+There are three kinds of action:
 
-| Sorte | Symbole | Sens | Qui exécute |
+| Kind | Symbol | Meaning | Who executes |
 |---|---|---|---|
-| `go` | `go` | une commande prête ; l'humain l'autorise | l'agent |
-| `mains` | ✋ | à faire à la main (console, Slack, e-mail) | l'humain, qui répond `fait #n` |
-| `decision` | `?` | une question à options a/b/c | l'humain, qui répond `#n <lettre>` |
+| `go` | `go` | a ready command; the human authorises it | the agent |
+| `mains` | ✋ | to be done by hand (console, Slack, e-mail) | the human, who answers `fait #n` |
+| `decision` | `?` | a question with options a/b/c | the human, who answers `#n <letter>` |
 
-## 2. Architecture : 3 pièces séparées
+## 2. Architecture: 3 separate pieces
 
 ```
-liste de tâches Claude Code          kanban.py --json <liste>         mod « bande » (TSX)
-~/.claude/tasks/<liste>/*.json  ──►  snapshot JSON (le contrat)  ──►  affichage + commandes « : »
+Claude Code task list                kanban.py --json <liste>         "bande" mod (TSX)
+~/.claude/tasks/<liste>/*.json  ──►  JSON snapshot (the contract) ──►  display + ":" commands
 + `claude agents --json --all`       verdicts --geste <liste> <txt>
 ```
 
-1. **Source de vérité** : la liste de tâches native de Claude Code (un fichier
-   JSON par tâche). Un geste est une tâche avec `owner = "quentin"` (l'humain),
-   et sa sorte est dans `metadata.kind`. Les dépendances passent par
-   `blockedBy` et `blocks`. La session qui attend le geste est trouvée par
-   `metadata.session` (son `sessionId`) ou par le `owner` des tâches bloquées.
-2. **`kanban.py`** : Python, bibliothèque standard seulement, environ 300 lignes,
-   tests dans `test_kanban.py`. Il est sans état, et c'est lui qui porte toute
-   la logique :
-   - `--json <liste>` : le relevé (snapshot), voir le contrat au §3 ;
-   - `--geste <liste> "<texte>"` : les verdicts sur ce que l'humain a tapé
-     (`go #12`, `fait #12`, `#12 b`). Les verdicts possibles sont `executer`,
-     `relayer` (avec la session cible), `verifier`, `demander`, `rediger` et
-     `refus` (avec la raison). Il ne fait que lire : c'est l'orchestrateur
-     qui agit ;
-   - `<liste>` seul : un kanban dans le terminal.
-3. **Le mod `bande`** : un plugin Claude Code de type « mod », un seul fichier
-   `hooks/register.tsx` d'environ 250 lignes. Il ne contient aucune règle
-   métier : il affiche le snapshot et transforme les raccourcis `:` en texte
-   tapé.
+1. **Source of truth**: Claude Code's native task list (one JSON file per
+   task). An action is a task with `owner = "quentin"` (the human), and its
+   kind is in `metadata.kind`. Dependencies go through `blockedBy` and
+   `blocks`. The session waiting on the action is found through
+   `metadata.session` (its `sessionId`) or through the `owner` of the blocked
+   tasks.
+2. **`kanban.py`**: Python, standard library only, about 300 lines, tests in
+   `test_kanban.py`. It is stateless and carries all the logic:
+   - `--json <liste>`: the snapshot, see the contract in §3;
+   - `--geste <liste> "<text>"`: the verdicts on what the human typed
+     (`go #12`, `fait #12`, `#12 b`). Possible verdicts are `executer`,
+     `relayer` (with the target session), `verifier`, `demander`, `rediger`
+     and `refus` (with the reason). It only reads: the orchestrator is the
+     one that acts;
+   - `<liste>` alone: a kanban in the terminal.
+3. **The `bande` mod**: a Claude Code plugin of type "mod", a single file
+   `hooks/register.tsx` of about 250 lines. It holds no business rule: it
+   displays the snapshot and turns `:` shortcuts into typed text.
 
-Cette séparation est la bonne base pour une application : **le JSON de
-`kanban.py` est l'API**. Une interface web ou native peut le consommer tel
-quel.
+This separation is the right base for an application: **the JSON of
+`kanban.py` is the API**. A web or native interface can consume it as-is.
 
-## 3. Contrat du snapshot (`kanban.py --json`)
+## 3. Snapshot contract (`kanban.py --json`)
 
 ```ts
 type Snap = {
   liste: string; releve: number /* epoch s */; agents_ok: boolean; agents_age: number
-  alertes: string[]            // tâches orphelines, sessions absentes, gestes sans sorte, cycle de dépendances…
-  file: Geste[]                // gestes en attente, dans l'ordre : jouables d'abord, puis ceux qui débloquent le plus
-  en_execution: Geste[]        // gestes autorisés et en cours
+  alertes: string[]            // orphan tasks, missing sessions, actions without kind, dependency cycle…
+  file: Geste[]                // pending actions, in order: playable first, then those that unblock the most
+  en_execution: Geste[]        // authorised actions in progress
   compte: { go, mains, decision, sans_sorte: number }
-  colonnes: Record<string, Carte[]>   // vue kanban de toute la liste
+  colonnes: Record<string, Carte[]>   // kanban view of the whole list
   remplis: [avecOwner: number, total: number]
 }
 type Geste = {
   id; kind: 'go'|'mains'|'decision'|null; sujet; jouable: boolean
-  apres: {id, owner}[]         // ce qui le bloque encore
-  debloque: number             // nombre de tâches qu'il débloque, de proche en proche
-  age: number                  // secondes depuis la dernière modification
-  cmd?; url?; domaine?         // URL acceptée seulement en https://domaine/chemin
+  apres: {id, owner}[]         // what still blocks it
+  debloque: number             // number of tasks it unblocks, transitively
+  age: number                  // seconds since last change
+  cmd?; url?; domaine?         // URL accepted only as https://domain/path
   sessions: {[owner]: {sessionId, pid}}; executants: string[]
-  // go       : portee 'staging'|'merge'|'brouillon'|'prod' (prod par défaut), empreinte (sha256 de cmd+portée, 6 car.), erreur
-  // mains    : steps (2 à 4 étapes), etapes_ok
+  // go       : portee 'staging'|'merge'|'brouillon'|'prod' (prod by default), empreinte (sha256 of cmd+scope, 6 chars), erreur
+  // mains    : steps (2 to 4 steps), etapes_ok
   // decision : question, options[]
   problemes: string[]
 }
 ```
 
-Les chaînes sont nettoyées des caractères de contrôle avant de sortir (pas
-d'injection dans le terminal).
+Strings are stripped of control characters before output (no terminal
+injection).
 
-## 4. Le mod : ce qu'il fait
+## 4. The mod: what it does
 
-- **Ne s'active que** si le dossier de la session contient `ETAT.md` (c'est le
-  marqueur d'une instance d'orchestration).
-- **Relevé** : il vérifie chaque seconde le dossier de la liste (nom, taille et
-  date des fichiers). Il ne relance `kanban.py` que si quelque chose a changé,
-  ou toutes les 60 s, et jamais deux relevés à la fois. Le relevé est périmé
-  après 30 s sans relevé complet. En cas d'échec, il garde le dernier snapshot
-  et affiche l'erreur.
-- **Bande** (au-dessus du prompt, 4 lignes au plus) :
-  1. la première alerte, s'il y en a (`! … (+n)`) ;
-  2. le geste courant : `▶ #id sym sujet → débloque n (+k gestes)`, ou
-     « n gestes en attente de #x (owner) » si aucun n'est jouable ;
-  3. le détail selon la sorte : portée, empreinte et commande (`go`) ;
-     question et options (`decision`) ; domaine et étapes (`mains`) ;
-  4. les commandes disponibles.
-- **Ligne de statut** : `<instance> · N gestes (x go, y ✋, z ?) · ! alertes ·
-  relevé HH:MM`.
-- **Commandes `:`**, interceptées sur `prompt.submit` :
-  - `:o` ouvre l'URL ;
-  - `:c` copie la commande ;
-  - `:f` devient « fait #n » ;
-  - `:g <n>` devient « go #n » ;
-  - `:n` passe au geste suivant ;
-  - `:l` ouvre un volet avec la file complète.
+- **Activates only** if the session's folder contains `ETAT.md` (the marker
+  of an orchestration instance).
+- **Snapshot**: every second it checks the list's folder (file names, sizes
+  and dates). It reruns `kanban.py` only if something changed, or every 60 s,
+  and never two snapshots at once. The snapshot is stale after 30 s without a
+  complete run. On failure, it keeps the last snapshot and shows the error.
+- **Strip** (above the prompt, 4 lines at most):
+  1. the first alert, if any (`! … (+n)`);
+  2. the current action: `▶ #id sym subject → unblocks n (+k actions)`, or
+     "n actions waiting on #x (owner)" if none is playable;
+  3. the detail by kind: scope, fingerprint and command (`go`); question and
+     options (`decision`); domain and steps (`mains`);
+  4. the available commands.
+- **Status line**: `<instance> · N actions (x go, y ✋, z ?) · ! alerts ·
+  snapshot HH:MM`.
+- **`:` commands**, intercepted on `prompt.submit`:
+  - `:o` opens the URL;
+  - `:c` copies the command;
+  - `:f` becomes "fait #n";
+  - `:g <n>` becomes "go #n";
+  - `:n` moves to the next action;
+  - `:l` opens a pane with the full queue.
 
-  Les refus sont explicites : un go en prod doit être tapé « go #n » en toutes
-  lettres ; `:c` est refusé sur un go (c'est l'agent qui l'exécute) ; un geste
-  bloqué affiche ce qu'il attend.
-- **Notification** système à chaque nouveau geste ✋ (toast si la notification
-  échoue).
-- **État persistant** (atoms) : `snapshot`, `dernierOk`, `erreur`, `courant`,
-  `vus`.
+  Refusals are explicit: a prod go must be typed "go #n" in full; `:c` is
+  refused on a go (the agent executes it); a blocked action shows what it is
+  waiting for.
+- **System notification** on each new ✋ action (toast if the notification
+  fails).
+- **Persistent state** (atoms): `snapshot`, `dernierOk`, `erreur`,
+  `courant`, `vus`.
 
-## 5. Invariants de sécurité à garder dans toute réécriture
+## 5. Security invariants to keep in any rewrite
 
-- L'humain seul autorise ; l'agent exécute. Un `go` porte une **empreinte**
-  (hash de la commande et de la portée), pour qu'on autorise exactement ce qui
-  a été affiché.
-- Une portée `prod` exige le texte complet « go #n », est refusée si le geste a
-  changé depuis moins de 30 s, et sa commande entière n'est visible que dans le
-  volet.
-- Pas de `go` sans commande, pas de caractères de contrôle, URL en https
-  seulement, avec une forme stricte.
-- Les verdicts sont calculés en lecture seule, à partir d'un relevé frais.
-- Une file vide ou un relevé périmé n'affiche jamais une fausse sécurité :
-  l'âge du relevé est toujours visible.
+- Only the human authorises; the agent executes. A `go` carries a
+  **fingerprint** (hash of the command and scope), so that exactly what was
+  shown is what gets authorised.
+- A `prod` scope requires the full text "go #n", is refused if the action
+  changed less than 30 s ago, and its full command is visible only in the
+  pane.
+- No `go` without a command, no control characters, https URLs only, with a
+  strict form.
+- Verdicts are computed read-only, from a fresh snapshot.
+- An empty queue or a stale snapshot never shows false safety: the
+  snapshot's age is always visible.
 
-## 6. Spécifications C-TDD existantes
+## 6. Existing C-TDD specs
 
-Le dossier `.ctdd/` du harnais contient tout le cycle qui a produit la bande :
+The harness's `.ctdd/` folder holds the whole cycle that produced the strip:
 
-| Fichier | Contenu |
+| File | Content |
 |---|---|
-| `01_story.md` | le besoin |
-| `02_specs.md` | règles RG-x.y, contraintes C-n, risques R-n, référencées dans le code |
-| `03_archi.md` | l'architecture |
-| `04_plan.md` | le plan |
-| `05_da_review.md` | la revue « avocat du diable » |
-| `07_review.md` | la revue |
-| `07b_ux_review.md` | la revue UX |
-| `08_essai.md` | l'essai au clavier |
-| `09_retours_ux.md` | les retours UX |
+| `01_story.md` | the need |
+| `02_specs.md` | rules RG-x.y, constraints C-n, risks R-n, referenced in the code |
+| `03_archi.md` | the architecture |
+| `04_plan.md` | the plan |
+| `05_da_review.md` | the devil's advocate review |
+| `07_review.md` | the review |
+| `07b_ux_review.md` | the UX review |
+| `08_essai.md` | the keyboard trial |
+| `09_retours_ux.md` | the UX feedback |
 
-C'est la meilleure source pour réécrire la bande en application sans perdre
-les règles.
+It is the best source for rewriting the strip as an application without
+losing the rules.
 
-## 7. Où sont les fichiers (machine d'origine)
+## 7. Where the files are (original machine)
 
-| Quoi | Chemin |
+| What | Path |
 |---|---|
-| Source du mod | `~/Orchestration/harnais/bande/` (`hooks/register.tsx`, `hooks/bande.test.tsx`, `types/index.d.ts`, `.claude-plugin/plugin.json`, `hooks/hooks.json`) |
-| Logique | `~/Orchestration/harnais/kanban.py`, `test_kanban.py` |
-| Specs C-TDD | `~/Orchestration/harnais/.ctdd/` |
-| Doc du modèle d'instance | `~/Orchestration/harnais/README.md` |
-| Copie chargée par Claude Code (ne pas éditer) | `~/.claude/plugins/cache/harnais/bande/0.1.0/` |
-| Marketplace locale | `harnais` → `~/Orchestration/harnais` (`~/.claude/plugins/known_marketplaces.json`) |
-| Sans rapport avec la bande | `~/.claude/statusline.sh` (ligne de statut : dossier, branche, coût) ; `~/.config/starship.toml` (invite du shell) |
+| Mod source | `~/Orchestration/harnais/bande/` (`hooks/register.tsx`, `hooks/bande.test.tsx`, `types/index.d.ts`, `.claude-plugin/plugin.json`, `hooks/hooks.json`) |
+| Logic | `~/Orchestration/harnais/kanban.py`, `test_kanban.py` |
+| C-TDD specs | `~/Orchestration/harnais/.ctdd/` |
+| Instance model doc | `~/Orchestration/harnais/README.md` |
+| Copy loaded by Claude Code (do not edit) | `~/.claude/plugins/cache/harnais/bande/0.1.0/` |
+| Local marketplace | `harnais` → `~/Orchestration/harnais` (`~/.claude/plugins/known_marketplaces.json`) |
+| Unrelated to the strip | `~/.claude/statusline.sh` (status line: folder, branch, cost); `~/.config/starship.toml` (shell prompt) |
 
-## 8. Pistes pour une application (à discuter, rien de tranché)
+## 8. Leads for an application (to discuss, nothing decided)
 
-- Garder `kanban.py --json` et `--geste` comme API (ou les porter tels quels),
-  et faire de l'interface un simple client.
-- Ajouter un flux d'événements, en surveillant le dossier des tâches, plutôt que
-  du relevé périodique.
-- Faire des invariants C-TDD (§5) des tests de contrat partagés entre l'API et
-  chaque interface.
+- Keep `kanban.py --json` and `--geste` as the API (or port them as-is), and
+  make the interface a plain client.
+- Add an event stream, by watching the tasks folder, rather than periodic
+  snapshots.
+- Turn the C-TDD invariants (§5) into contract tests shared between the API
+  and every interface.
 
-## 9. Douleurs à l'usage (relevées sur 2 mois d'usage réel)
+## 9. Pain points in use (from 2 months of real use)
 
-Tirées des retours de l'utilisateur, consignés au fil de l'eau. Chacune a coûté
-de la confiance dans l'outil ; une réécriture doit les rendre impossibles par
-construction, pas par consigne donnée à l'agent.
+Taken from the user's feedback, recorded as it came. Each one cost trust in
+the tool; a rewrite must make them impossible by construction, not by an
+instruction given to the agent.
 
-**Flux d'information**
-1. **Tout arrive en même temps.** Plusieurs sessions rendent en parallèle ; une
-   question en attente disparaît sous le rendu suivant. Besoin : un geste et une
-   question à la fois, la question en attente reste épinglée.
-2. **Mais la pile ne doit pas être cachée.** L'humain repriorise : il veut voir
-   toute la file triée à la demande (client bloqué > bascule > conformité > fond),
-   jamais en vrac dans la conversation. « Urgent, ça passe devant » existe mais
-   doit être annoncé.
-3. **Seulement ce qui reste.** En journée, rien de ce qui est fait : le fait va
-   au récap du soir. Un rapport de session = une ligne s'il reste ou bloque
-   quelque chose, sinon rien.
-4. **Codes et numéros illisibles.** « #1094 », « L1-L5 », « PR #33 à #36 » ne
-   disent rien : nommer en clair (dépôt + objet en une ligne). Les numéros restent
-   dans les fichiers.
-5. **Questions de cadrage :** celles qu'une session rend partent en bloc ; celles
-   que l'agent pose en direct, une par message.
+**Information flow**
+1. **Everything arrives at once.** Several sessions report in parallel; a
+   pending question vanishes under the next report. Need: one action and one
+   question at a time, the pending question stays pinned.
+2. **But the stack must not be hidden.** The human reprioritises: they want
+   to see the whole sorted queue on demand (customer blocked > cutover >
+   compliance > background), never jumbled in the conversation. "Urgent, it
+   jumps the queue" exists but must be announced.
+3. **Only what remains.** During the day, nothing that is done: done work
+   goes to the evening recap. A session report = one line if something
+   remains or blocks, otherwise nothing.
+4. **Unreadable codes and numbers.** "#1094", "L1-L5", "PR #33 to #36" say
+   nothing: name things in plain words (repo + object in one line). Numbers
+   stay in files.
+5. **Scoping questions:** those a session returns go out as a batch; those
+   the agent asks live, one per message.
 
-**Justesse de la file**
-6. **La file grossit sans jamais se fermer.** La moitié des gestes affichés
-   étaient déjà faits (PR fusionnée, secret posé). Avant tout affichage :
-   rapprocher chaque geste de l'outil (PR, run, IAM, base) et fermer ce qui est
-   fait ; l'invérifiable en une seule question groupée « fait ? ».
-7. **Geste périmé qui revient en tête.** Une PR fusionnée restait citée dans la
-   commande d'un geste et ressortait n°1. À la fusion, purger toute référence.
-8. **« Fait » sur un geste à la main = fait.** Aucune réserve (« je ne peux pas
-   vérifier »), aucune contre-enquête : la parole de l'humain suffit quand l'outil
-   ne peut pas lire.
-9. **Blocage invisible.** Une session en arrière-plan bloquée sur une demande de
-   permission reste « busy » : l'avis d'inactivité ne part pas, l'humain le
-   découvre lui-même. Le seul signal fiable est l'état réel
-   (`claude agents --json --all` : `waitingFor: permission prompt`).
+**Queue accuracy**
+6. **The queue grows and never closes.** Half the displayed actions were
+   already done (PR merged, secret set). Before any display: reconcile each
+   action with the tool (PR, run, IAM, database) and close what is done; the
+   unverifiable in a single grouped "done?" question.
+7. **Stale action coming back on top.** A merged PR stayed cited in an
+   action's command and came out first. On merge, purge every reference.
+8. **"Done" on a manual action = done.** No caveat ("I can't verify"), no
+   counter-check: the human's word is enough when the tool cannot read.
+9. **Invisible blocking.** A background session blocked on a permission
+   prompt stays "busy": the idle notice never fires, the human finds out by
+   themselves. The only reliable signal is the real state
+   (`claude agents --json --all`: `waitingFor: permission prompt`).
 
-**Qui fait quoi**
-10. **Trop de gestes renvoyés à l'humain.** Par prudence, les sessions rangent
-    chez lui tout ce qui est sensible, y compris ce qu'un agent peut lancer
-    (requête SQL, fermer une PR, commenter, rebase conflictuel). Il faut un
-    critère net : n'est à l'humain que ce que lui seul peut faire (console tierce,
-    MFA, valeur de secret, approbation qui l'engage, vraie décision).
-11. **Go déjà donné mais l'agent est bloqué** (mode auto, bug d'outil) : un autre
-    agent exécute la même commande, sans redemander de go. Trois rebonds pour une
-    même fusion ont été vécus.
-12. **« Fait » annoncé → prévenir la session qui détient le sujet**, pas vérifier
-    à sa place. L'orchestrateur décide et relaie, les sessions exécutent.
-13. **Go ambigu.** « Go pour 2 » sur une liste numérotée a failli approuver une
-    PR encore en développement. Une approbation au nom de l'humain se confirme
-    objet par objet, et seulement si la tête n'a pas bougé depuis la revue.
+**Who does what**
+10. **Too many actions sent back to the human.** Out of caution, sessions put
+    on them everything sensitive, including what an agent can run (SQL
+    query, closing a PR, commenting, conflicting rebase). A sharp criterion
+    is needed: the human gets only what they alone can do (third-party
+    console, MFA, secret value, approval that commits them, a real decision).
+11. **Go already given but the agent is blocked** (auto mode, tool bug):
+    another agent runs the same command, without asking for a go again.
+    Three bounces for a single merge have happened.
+12. **"Done" announced → notify the session that owns the subject**, do not
+    verify in its place. The orchestrator decides and relays, the sessions
+    execute.
+13. **Ambiguous go.** "Go for 2" on a numbered list nearly approved a PR
+    still in development. An approval on the human's behalf is confirmed
+    object by object, and only if the head has not moved since the review.
 
-**Forme des gestes**
-14. **Pas d'enrobage.** Un geste = la commande ou l'étape + une ligne sur ce que
-    ça débloque. Jamais « comment j'interpréterai le résultat », jamais de
-    justification de la règle (« c'est toi parce que c'est la prod »).
-15. **Les gestes en console n'avaient pas de forme.** Un seul champ `cmd` ne
-    décrit pas « ouvre telle URL, tel écran, saisis telle valeur » : d'où la sorte
-    `mains` (URL + 2 à 4 étapes). À garder.
-16. **Agir depuis la vue.** Recopier une commande d'un terminal à l'autre est
-    rédhibitoire ; le kanban d'origine en terminal séparé (écran effacé qui
-    pollue l'historique, une seule couleur, lecture seule) a été abandonné pour ça.
-17. **Commandes à coller courtes** : le collage coupe les longues lignes ; une
-    commande longue devient un script.
+**Shape of actions**
+14. **No padding.** An action = the command or step + one line on what it
+    unblocks. Never "how I will interpret the result", never a justification
+    of the rule ("it's you because it's prod").
+15. **Console actions had no shape.** A single `cmd` field cannot describe
+    "open this URL, this screen, enter this value": hence the `mains` kind
+    (URL + 2 to 4 steps). Keep it.
+16. **Act from the view.** Copying a command from one terminal to another is
+    a deal-breaker; the original kanban in a separate terminal (cleared
+    screen polluting history, one colour, read-only) was abandoned for that.
+17. **Short commands to paste**: pasting cuts long lines; a long command
+    becomes a script.
 
-**Robustesse**
-18. **Redémarrages fréquents** (machine, panne, contexte vidé) : tout l'état doit
-    vivre dans des fichiers, et la reprise se fait sur « on en était où » ; une
-    reprise de session crée un nouvel identifiant qu'il faut reporter.
-19. **Sessions parallèles sur le même dépôt** : un arbre de travail par session,
-    sinon HEAD et l'index se marchent dessus. Les worktrees s'accumulent ensuite
-    (dizaines de Go) : le ménage doit faire partie de l'outil.
-20. **Un seul écrivain par ressource partagée** (verrou explicite : qui, quoi,
-    depuis quand, pourquoi encore tenu).
+**Robustness**
+18. **Frequent restarts** (machine, outage, cleared context): all state must
+    live in files, and resuming happens on "where were we"; resuming a
+    session creates a new identifier that must be carried over.
+19. **Parallel sessions on the same repository**: one worktree per session,
+    otherwise HEAD and the index trample each other. Worktrees then pile up
+    (tens of GB): cleanup must be part of the tool.
+20. **A single writer per shared resource** (explicit lock: who, what, since
+    when, why still held).
 
-## 10. Cadrage de l'application (en cours, besoins d'abord)
+## 10. Application scoping (in progress, needs first)
 
-Réponses de l'utilisateur, une question à la fois.
+The user's answers, one question at a time.
 
-- **B1 — Public.** À terme pour d'autres que lui, et pas forcément avec Claude :
-  l'app ne doit pas dépendre de Claude Code (ni de sa liste de tâches, ni du
-  système de mods). Conséquence : la source de vérité et le contrat
-  (snapshot, verdicts) deviennent indépendants de l'agent ; Claude Code n'est
-  qu'un branchement parmi d'autres.
-- **B2 — Utilisateurs, pour l'instant.** Des personnes qui pilotent elles-mêmes
-  plusieurs agents en parallèle. Pas encore de destinataires de gestes qui ne
-  pilotent rien.
-- **B3 — Cycle de vie des artefacts et charge de la machine.** Chaque chantier
-  laisse derrière lui des worktrees, des images et volumes Docker, des projets
-  compose, des caches de build et des sessions d'agent arrêtées mais toujours
-  présentes (une trentaine à un moment donné). Le ménage est aujourd'hui
-  manuel et périodique, et la pression monte sur le disque, le processeur et
-  l'abonnement LLM. Exemple du 05/12 : 44 worktrees (5 Go) et 72 Go de Docker
-  libérés à la main, 47 worktrees restants à trier. Besoin : que l'outil
-  connaisse ce que chaque chantier a créé et le rende à sa fin, sans tri à la
-  main.
-- **B4 — Limites d'usage et coût LLM, liés.** Les deux pèsent, et ensemble :
-  plus de sessions = plus de coût et des limites atteintes qui bloquent des
-  sessions. Réponse actuelle de l'utilisateur : des hooks et des agents par
-  rôle (lecteur, codeur…) sur des modèles à très faible coût, le modèle cher
-  restant pour décider et réfléchir sur la spécification, avec un niveau de
-  réflexion qui peut varier selon la tâche. Besoin : que l'outil porte cette répartition par rôle
-  comme un principe de base, pas comme un réglage caché dans chaque session.
-- **B5 — Quand une limite tombe.** Prioritaire : (a) la voir venir avant
-  qu'elle tombe ; (c) que le travail continue sans l'humain (bascule sur un
-  autre modèle, ou attente puis reprise automatique). Secondaire, pour plus
-  tard : (b) savoir quel chantier a consommé, utile pour s'améliorer.
-- **B6 — C-TDD intégré, les deux faces.** (a) Le cycle d'un chantier imposé et
-  suivi par l'app (besoin → specs → avocat du diable → plan → code → revue, une
-  phase ne s'ouvre qu'après validation de la précédente). (b) Les règles des
-  specs vérifiées pour de vrai : un **compilateur C-TDD**, déjà commencé par
-  l'utilisateur, transforme les règles (invariants, propriétés, etc.) en
-  contraintes exécutables, et non en simples consignes données à l'agent.
-  Il vit dans le dépôt perso de l'utilisateur (pas sur la machine d'origine de
-  cette fiche) : partir de lui, ne pas le réécrire.
-- **B7 — Répondre de partout.** Depuis tout appareil où l'utilisateur est
-  connecté (ordinateur pro, ordinateur perso, téléphone), pour donner un go ou
-  trancher une décision. Chaque appareil garde une base locale (sécurité des
-  données) et se synchronise avec les autres de temps en temps. Ce modèle est
-  déjà décrit dans le cadrage d'OpenArbitre (projet perso de l'utilisateur,
-  `CADRAGE.md`, décisions du 02/11) : socle Rust local-first, SQLite local,
-  serveur de synchro auto-hébergé, toute la logique dans le socle, interfaces
-  PWA / CLI / serveur MCP qui le réutilisent.
-- **B8 — L'app, c'est OpenArbitre.** La bande est un premier jet, une première
-  étape, de l'app de gestion agentique que l'utilisateur imagine, et cette app
-  est OpenArbitre (son cadrage du 02/11 en est le socle). Elle se rapproche de
-  la nouvelle interface « projet » de l'app Claude Code.
-- **B9 — Périmètre.** L'app gère : les chantiers et leur cycle C-TDD ; les
-  agents et sessions (état réel, modèle attribué) ; les gestes et décisions en
-  attente ; les ressources créées par chaque chantier, rendues à la fin ; la
-  consommation LLM et les limites qui approchent. Et aussi : la planification,
-  le rendu des livrables, l'organisation de la journée, la gestion des
-  interruptions, la priorisation.
-- **B10 — Outils existants.** Les outils de capture et de rituel déjà en place
-  (capture d'interruption, d'idée, de priorité ; plan du jour, plan de la
-  semaine, récap du soir, retex hebdo) sont eux aussi des premiers jets : l'app
-  les intègre et les améliore, elle ne se contente pas de les lire.
-- **B11 — Cloisonnement des contextes (V2).** Séparer employeur, perso et
-  futurs clients pour qu'aucune donnée ne passe de l'un à l'autre, synchro
-  comprise. Voulu, mais la difficulté de gestion est incertaine : amélioration
-  de V2, pas un prérequis de V1.
+- **B1 — Audience.** Eventually for others than them, and not necessarily
+  with Claude: the app must not depend on Claude Code (neither its task list
+  nor its mod system). Consequence: the source of truth and the contract
+  (snapshot, verdicts) become agent-independent; Claude Code is only one
+  connector among others.
+- **B2 — Users, for now.** People who themselves drive several agents in
+  parallel. Not yet action recipients who drive nothing.
+- **B3 — Artifact lifecycle and machine load.** Each work item leaves behind
+  worktrees, Docker images and volumes, compose projects, build caches and
+  agent sessions that are stopped but still present (about thirty at one
+  point). Cleanup is manual and periodic today, and pressure rises on disk,
+  CPU and the LLM subscription. Example of 2026-12-05: 44 worktrees (5 GB)
+  and 72 GB of Docker freed by hand, 47 worktrees left to sort. Need: the
+  tool knows what each work item created and returns it at its end, without
+  manual sorting.
+- **B4 — Usage limits and LLM cost, linked.** Both weigh, and together: more
+  sessions = more cost and limits hit that block sessions. The user's
+  current answer: hooks and agents per role (reader, coder…) on very low-cost
+  models, the expensive model kept for deciding and reasoning on the spec,
+  with a thinking level that can vary by task. Need: the tool carries this
+  per-role split as a base principle, not as a setting hidden in each
+  session.
+- **B5 — When a limit hits.** Priority: (a) see it coming before it hits;
+  (c) work continues without the human (switch to another model, or wait
+  then resume automatically). Secondary, for later: (b) know which work item
+  consumed, useful for improving.
+- **B6 — C-TDD built in, both sides.** (a) A work item's cycle enforced and
+  tracked by the app (need → specs → devil's advocate → plan → code →
+  review, a phase opens only after the previous one is validated). (b) Spec
+  rules checked for real: a **C-TDD compiler**, already started by the user,
+  turns rules (invariants, properties, etc.) into executable constraints,
+  not mere instructions given to the agent. It lives in the user's personal
+  repository (not on this sheet's original machine): start from it, do not
+  rewrite it.
+- **B7 — Answer from anywhere.** From any device the user is logged into
+  (work computer, personal computer, phone), to give a go or settle a
+  decision. Each device keeps a local database (data security) and syncs
+  with the others from time to time. This model is already described in
+  OpenArbitre's scoping (the user's personal project, `CADRAGE.md`,
+  decisions of 2026-11-02): local-first Rust foundation, local SQLite,
+  self-hosted sync server, all logic in the foundation, PWA / CLI / MCP
+  server interfaces that reuse it.
+- **B8 — The app is OpenArbitre.** The strip is a first draft, a first step,
+  of the agentic management app the user has in mind, and that app is
+  OpenArbitre (its scoping of 2026-11-02 is the base). It comes close to the
+  new "project" interface of the Claude Code app.
+- **B9 — Scope.** The app manages: work items and their C-TDD cycle; agents
+  and sessions (real state, assigned model); pending actions and decisions;
+  resources created by each work item, returned at the end; LLM consumption
+  and approaching limits. And also: planning, delivery of deliverables,
+  organising the day, handling interruptions, prioritisation.
+- **B10 — Existing tools.** The capture and ritual tools already in place
+  (interruption, idea and priority capture; daily plan, weekly plan, evening
+  recap, weekly retrospective) are first drafts too: the app integrates and
+  improves them, it does not just read them.
+- **B11 — Context isolation (V2).** Separate employer, personal and future
+  clients so that no data passes from one to another, sync included.
+  Wanted, but the management difficulty is uncertain: a V2 improvement, not
+  a V1 prerequisite.
 
-### Face au plan existant d'OpenArbitre (lu le 05/12 sur `main`)
+### Against OpenArbitre's existing plan (read on 2026-12-05 on `main`)
 
-Ordre déjà décidé (`CADRAGE.md`, `.ctdd/cadre/04_plan.md` v3) : socle →
-module planning → module decision diff. Garde-fou : aucun nouveau module avant
-10 entretiens de design partners.
+Order already decided (`CADRAGE.md`, `.ctdd/cadre/04_plan.md` v3):
+foundation → planning module → decision diff module. Guard: no new module
+before 10 design-partner interviews.
 
-| Besoin | Déjà prévu | Où |
+| Need | Already planned | Where |
 |---|---|---|
-| Gestes et décisions en attente, pile triée consultable, question plutôt qu'arbitrage seul (B9, douleurs 1-2) | oui | module planning, besoins 1, 4, 8 |
-| Journée, charge, capacité, priorités (B9) | oui | module planning |
-| Répondre de partout, base locale, synchro (B7) | oui | socle (SQLite, relais, PWA) |
-| Indépendant de Claude (B1) | oui | principe « indépendant de toute IA » (MCP + adaptateur multi-modèles) |
-| Règles compilées en contraintes (B6 b) | oui | module decision diff (compilateur d'invariants sans LLM) |
-| Graphe des PR trié par priorité mesurée | backlog | BL-1 (planning) |
-| Cycle C-TDD imposé par chantier (B6 a) | **non** | — |
-| Agents et sessions : état réel, blocages, modèle par rôle (B4, douleur 9) | **non** | — |
-| Ressources créées par un chantier, rendues à sa fin (B3) | **non** | — |
-| Consommation LLM, limite vue à l'avance, reprise sans l'humain (B5) | **non** | — |
-| Intégrer interrupt / idea / prio / rituels (B10) | partiel | planning (gestes, engagements) ; captures et rituels non nommés |
-| Livrables (B9) | **non** | — |
+| Pending actions and decisions, sorted stack on demand, question rather than lone arbitration (B9, pain points 1-2) | yes | planning module, needs 1, 4, 8 |
+| Day, load, capacity, priorities (B9) | yes | planning module |
+| Answer from anywhere, local database, sync (B7) | yes | foundation (SQLite, relay, PWA) |
+| Independent of Claude (B1) | yes | "independent of any AI" principle (MCP + multi-model adapter) |
+| Rules compiled into constraints (B6 b) | yes | decision diff module (invariant compiler without LLM) |
+| PR graph sorted by measured priority | backlog | BL-1 (planning) |
+| C-TDD cycle enforced per work item (B6 a) | **no** | — |
+| Agents and sessions: real state, blocking, model per role (B4, pain point 9) | **no** | — |
+| Resources created by a work item, returned at its end (B3) | **no** | — |
+| LLM consumption, limit seen in advance, resume without the human (B5) | **no** | — |
+| Integrate interrupt / idea / prio / rituals (B10) | partial | planning (actions, commitments); captures and rituals not named |
+| Deliverables (B9) | **no** | — |
 
-**Décision du 05/12 :** le garde-fou « aucun nouveau module avant 10 entretiens
-de design partners » est retiré : l'app sert d'abord son auteur, les autres
-ensuite. À reporter dans `CADRAGE.md` d'OpenArbitre (section « Module decision
-diff ») et dans RG-G8 / R-6 du plan.
+**Decision of 2026-12-05:** the "no new module before 10 design-partner
+interviews" guard is withdrawn: the app serves its author first, others
+next. To carry into OpenArbitre's `CADRAGE.md` ("Decision diff module"
+section) and into RG-G8 / R-6 of the plan.
 
-**Décision du 05/12 : un module « agents » à part.**
-- **Socle** : l'élément générique (geste, décision, engagement), la relation
-  « bloque » (déjà voulue par BL-1) et les adaptateurs de source. Ainsi aucun
-  module ne dépend d'un autre (règle du cadrage).
-- **Module agents** : l'exécution. Chantiers et leur cycle C-TDD, état réel
-  des sessions (actif, bloqué sur permission, arrêté), modèle par rôle,
-  ressources créées et rendues à la fin du chantier, consommation LLM et
-  limites. Il produit des gestes, il ne les ordonne pas.
-- **Module planning** : la décision. Il trie les gestes avec le reste, gère la
-  charge de la journée, pose des questions plutôt que d'arbitrer seul.
-- **Ordre dans le module agents** : 1) adaptateur qui lit les tâches des
-  agents (équivalent de `kanban.py --json`) et les verse dans la pile du
-  planning, c'est-à-dire la bande refaite dans OpenArbitre ; puis une story
-  chacun pour les ressources, la consommation, le cycle C-TDD imposé.
+**Decision of 2026-12-05: a separate "agents" module.**
+- **Foundation**: the generic item (action, decision, commitment), the
+  "blocks" relation (already wanted by BL-1) and the source adapters. That
+  way no module depends on another (scoping rule).
+- **Agents module**: execution. Work items and their C-TDD cycle, real
+  session state (active, blocked on permission, stopped), model per role,
+  resources created and returned at the end of the work item, LLM
+  consumption and limits. It produces actions, it does not order them.
+- **Planning module**: the decision. It sorts actions with everything else,
+  manages the day's load, asks questions rather than arbitrating alone.
+- **Order within the agents module**: 1) an adapter that reads the agents'
+  tasks (equivalent of `kanban.py --json`) and feeds them into the planning
+  stack, i.e. the strip rebuilt in OpenArbitre; then one story each for
+  resources, consumption, enforced C-TDD cycle.
 
-Suite du cadrage : options pour la première story (forme de l'adaptateur,
-sources supportées), puis avocat du diable, puis décision. À mener dans la
-session perso, sur le dépôt OpenArbitre.
+Next in the scoping: options for the first story (adapter shape, supported
+sources), then devil's advocate, then decision. To be run in the personal
+session, on the OpenArbitre repository.
