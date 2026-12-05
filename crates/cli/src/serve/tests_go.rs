@@ -1,0 +1,952 @@
+//! Presence routes and the gate through `routes::handle` with a manual clock, a simulated lock,
+//! a simulated forge and a simulated authenticator (ST-36 T-4, T-5; matrices US-3 to US-6).
+//! The action dispatcher is a spy: it answers `agents.gesture.show` with the card under test and
+//! records every other call, so a refused go is proven by the absence of its call.
+
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicU8, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use arbitre_core::{
+    ActionDescriptor, ActionError, Author, Forge, ForgeKind, ForgeObject, ForgeState,
+    LocalBoxFuture, Lock, PortError, Store, Value, decode, state_change, state_record,
+};
+use arbitre_sqlite::{Options, SqliteStore};
+use p256::ecdsa::signature::Signer;
+use p256::ecdsa::{Signature, SigningKey};
+use p256::pkcs8::EncodePublicKey;
+use sha2::{Digest, Sha256};
+
+use super::presence::Presence;
+use super::routes::{Ctx, Handled, Req, handle};
+use super::webauthn::{b64url_decode, b64url_encode};
+use crate::cli::Outcome;
+use crate::modules::{self, Modules};
+use crate::store::block_on;
+
+const NOW: u64 = 1_768_485_900_000;
+const PORT: u16 = 8406;
+const ORIGIN: &str = "http://localhost:8406";
+
+// ---- spy dispatcher --------------------------------------------------------------------------
+
+thread_local! {
+    static SHOW: RefCell<Option<Outcome>> = const { RefCell::new(None) };
+    static CALLS: RefCell<Vec<(String, Author)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn spy(
+    a: &ActionDescriptor,
+    input: Value,
+    author: Author,
+    _: &Modules,
+    _: &SqliteStore,
+) -> Outcome {
+    if a.name == "agents.gesture.show" {
+        return SHOW.with(|s| s.borrow().clone().expect("a card was set"));
+    }
+    CALLS.with(|c| c.borrow_mut().push((a.name.clone(), author)));
+    let id = match &input {
+        Value::Object(o) => o.get("id").cloned().unwrap_or(Value::Str(String::new())),
+        _ => Value::Str(String::new()),
+    };
+    Ok(Value::Object(
+        [
+            ("id".to_string(), id),
+            ("changed".into(), Value::Bool(true)),
+        ]
+        .into(),
+    ))
+}
+
+fn calls() -> Vec<String> {
+    CALLS.with(|c| c.borrow().iter().map(|(n, _)| n.clone()).collect())
+}
+
+fn card(
+    fp: &str,
+    critical: bool,
+    scope: &str,
+    target: &str,
+    modified_at: u64,
+    v: Option<&str>,
+) -> Outcome {
+    let object = v.map_or(String::new(), |v| {
+        format!(r#"{{"kind":"code_review","locator":"o/r#7","seen_version":"{v}"}}"#)
+    });
+    let json = format!(
+        r#"{{"critical":{critical},"fingerprint":"{fp}","id":"g1","modified_at":{modified_at},"objects":[{object}],"scope":"{scope}","target":"{target}"}}"#
+    );
+    Ok(decode(&json).expect("card json"))
+}
+
+fn plain() -> Outcome {
+    card("fp1", false, "merge", "", NOW - 3_600_000, Some("7"))
+}
+
+// ---- simulated forge -------------------------------------------------------------------------
+
+type Hook = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
+
+#[derive(Clone, Default)]
+struct Sim {
+    version: Arc<AtomicU64>,
+    fail: Arc<AtomicU8>,
+    reads: Arc<AtomicUsize>,
+    during: Hook,
+}
+
+impl Forge for Sim {
+    fn read<'a>(
+        &'a self,
+        _: ForgeKind,
+        _: &'a str,
+    ) -> LocalBoxFuture<'a, Result<ForgeObject, PortError>> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        if let Some(f) = self.during.lock().unwrap().take() {
+            f();
+        }
+        let r = if self.fail.load(Ordering::SeqCst) == 1 {
+            Err(PortError::Unreachable)
+        } else {
+            Ok(ForgeObject {
+                state: ForgeState::Open,
+                version: self.version.load(Ordering::SeqCst),
+                head: None,
+                passed: false,
+            })
+        };
+        Box::pin(core::future::ready(r))
+    }
+}
+
+// ---- fixture ---------------------------------------------------------------------------------
+
+const UNLOCKED: u8 = 0;
+const LOCKED: u8 = 1;
+const UNREADABLE: u8 = 2;
+
+struct Fx {
+    ctx: Ctx,
+    modules: Modules,
+    clock: Arc<AtomicU64>,
+    lock: Arc<AtomicU8>,
+    lock_reads: Arc<AtomicUsize>,
+    forge: Sim,
+    key: SigningKey,
+}
+
+fn dir(tag: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("arbitre-go-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn fx(tag: &str) -> Fx {
+    let d = dir(tag);
+    let path = d.join("a.db");
+    let store = SqliteStore::open(&path, &Options::default()).unwrap();
+    let device = crate::store::wait(store.device()).unwrap();
+    let change = arbitre_core::LocalChange {
+        record: state_record(device),
+        change: state_change("agents", true),
+        author: Author::System,
+    };
+    block_on(store.apply_local(NOW, &[change]))
+        .unwrap()
+        .unwrap();
+    drop(store);
+    let clock = Arc::new(AtomicU64::new(NOW));
+    let lock = Arc::new(AtomicU8::new(UNLOCKED));
+    let lock_reads = Arc::new(AtomicUsize::new(0));
+    let (c, l, n) = (clock.clone(), lock.clone(), lock_reads.clone());
+    let reader = move || {
+        n.fetch_add(1, Ordering::SeqCst);
+        match l.load(Ordering::SeqCst) {
+            UNLOCKED => Lock::Unlocked,
+            LOCKED => Lock::Locked,
+            _ => Lock::Unreadable,
+        }
+    };
+    let mut ctx = Ctx::new(PORT, path, d.join("web"));
+    ctx.presence = Presence::new(Box::new(move || c.load(Ordering::SeqCst)), Box::new(reader));
+    let forge = Sim::default();
+    forge.version.store(7, Ordering::SeqCst);
+    ctx.forge = Box::new(forge.clone());
+    CALLS.with(|c| c.borrow_mut().clear());
+    SHOW.with(|s| *s.borrow_mut() = Some(plain()));
+    Fx {
+        ctx,
+        modules: modules::all(),
+        clock,
+        lock,
+        lock_reads,
+        forge,
+        key: SigningKey::from_slice(&[7u8; 32]).unwrap(),
+    }
+}
+
+struct Resp {
+    status: u16,
+    json: serde_json::Value,
+    refused: Option<(&'static str, String)>,
+}
+
+impl Resp {
+    fn id(&self) -> String {
+        self.json["error"]["id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    }
+    fn data(&self) -> &serde_json::Value {
+        assert_eq!(self.json["ok"], true, "{}", self.json);
+        &self.json["data"]
+    }
+}
+
+fn request(fx: &Fx, method: &str, url: &str, body: &str, extra: impl Fn(&mut Req)) -> Resp {
+    let mut req = Req {
+        method: method.into(),
+        url: url.into(),
+        hosts: vec![format!("localhost:{PORT}")],
+        origins: vec![ORIGIN.into()],
+        fetch_sites: vec!["same-origin".into()],
+        content_length: None,
+    };
+    extra(&mut req);
+    let Handled::Reply(r) = handle(&fx.ctx, &req, &mut body.as_bytes(), &fx.modules, spy) else {
+        panic!("parked")
+    };
+    Resp {
+        status: r.status,
+        json: serde_json::from_slice(&r.body).unwrap_or(serde_json::Value::Null),
+        refused: r.refused.map(|x| (x.rule, x.value)),
+    }
+}
+
+fn post(fx: &Fx, path: &str, body: &str) -> Resp {
+    request(fx, "POST", &format!("/api/{path}"), body, |_| {})
+}
+
+fn get_presence(fx: &Fx) -> Resp {
+    request(fx, "GET", "/api/presence", "", |_| {})
+}
+
+// ---- simulated authenticator -----------------------------------------------------------------
+
+const CRED: &[u8] = b"credential-1";
+
+fn client_data(kind: &str, challenge: &[u8], origin: &str) -> Vec<u8> {
+    format!(
+        r#"{{"type":"{kind}","challenge":"{}","origin":"{origin}"}}"#,
+        b64url_encode(challenge)
+    )
+    .into_bytes()
+}
+
+fn auth_data(flags: u8, attested: Option<&[u8]>) -> Vec<u8> {
+    let mut d = Sha256::digest(b"localhost").to_vec();
+    d.push(flags);
+    d.extend_from_slice(&[0; 4]);
+    if let Some(cred) = attested {
+        d.extend_from_slice(&[0; 16]);
+        d.extend_from_slice(&(cred.len() as u16).to_be_bytes());
+        d.extend_from_slice(cred);
+    }
+    d
+}
+
+impl Fx {
+    fn spki(&self) -> Vec<u8> {
+        self.key
+            .verifying_key()
+            .to_public_key_der()
+            .unwrap()
+            .as_bytes()
+            .to_vec()
+    }
+
+    fn challenge(&self, body: &str) -> Vec<u8> {
+        let r = post(self, "presence/challenge", body);
+        b64url_decode(r.data()["challenge"].as_str().unwrap()).unwrap()
+    }
+
+    /// The `proof` object for `challenge`.
+    fn proof(&self, challenge: &[u8]) -> String {
+        let cd = client_data("webauthn.get", challenge, ORIGIN);
+        let ad = auth_data(0x05, None);
+        let mut msg = ad.clone();
+        msg.extend_from_slice(&Sha256::digest(&cd));
+        let sig: Signature = self.key.sign(&msg);
+        format!(
+            r#"{{"credential_id":"{}","client_data_json":"{}","authenticator_data":"{}","signature":"{}"}}"#,
+            b64url_encode(CRED),
+            b64url_encode(&cd),
+            b64url_encode(&ad),
+            b64url_encode(sig.to_der().as_bytes())
+        )
+    }
+
+    fn enrol_body(&self, challenge: &[u8], alg: i64, cred: &[u8]) -> String {
+        format!(
+            r#"{{"credential_id":"{}","client_data_json":"{}","authenticator_data":"{}","spki":"{}","alg":{alg}}}"#,
+            b64url_encode(cred),
+            b64url_encode(&client_data("webauthn.create", challenge, ORIGIN)),
+            b64url_encode(&auth_data(0x45, Some(cred))),
+            b64url_encode(&self.spki())
+        )
+    }
+
+    fn enrol_as(&self, cred: &[u8]) -> Resp {
+        let c = self.challenge(r#"{"purpose":"enrol"}"#);
+        post(self, "presence/enrol", &self.enrol_body(&c, -7, cred))
+    }
+
+    fn enrol(&self) -> Resp {
+        self.enrol_as(CRED)
+    }
+
+    fn open(&self) -> Resp {
+        let c = self.challenge(r#"{"purpose":"open"}"#);
+        let p = self.proof(&c);
+        post(self, "presence/open", &format!(r#"{{"proof":{p}}}"#))
+    }
+
+    fn enrolled_open(tag: &str) -> Fx {
+        let f = fx(tag);
+        assert_eq!(f.enrol().json["ok"], true);
+        assert_eq!(f.open().json["ok"], true);
+        f
+    }
+
+    fn advance(&self, ms: u64) {
+        self.clock.fetch_add(ms, Ordering::SeqCst);
+    }
+
+    fn go(&self, extra: &str) -> Resp {
+        let body = format!(
+            r#"{{"input":{{"id":"g1","fingerprint":"fp1"}},"seen":{{"fingerprint":"fp1","version":7}}{extra}}}"#
+        );
+        post(self, "pilot/agents.gesture.grant", &body)
+    }
+}
+
+// ---- US-3: the window ------------------------------------------------------------------------
+
+#[test]
+fn enrolment_stores_a_key_and_leaves_the_window_closed() {
+    // rows 15 and 7 of US-6
+    let f = fx("enrol");
+    let r = f.enrol();
+    assert_eq!(r.data()["changed"], true);
+    let s = get_presence(&f);
+    let d = s.data();
+    assert_eq!(d["open"], false);
+    assert_eq!(d["authenticators"].as_array().unwrap().len(), 1);
+    assert_eq!(d["authenticators"][0]["label"], "Authenticator 1");
+    assert_eq!(d["minutes"], 15);
+    let text = s.json.to_string();
+    assert!(
+        !text.contains(&b64url_encode(&f.spki())),
+        "no key material: {text}"
+    );
+    let again = post(&f, "presence/challenge", r#"{"purpose":"enrol"}"#);
+    assert_eq!(
+        again.id(),
+        "presence_required",
+        "closed window, second enrolment"
+    );
+}
+
+#[test]
+fn a_valid_proof_opens_for_fifteen_minutes_and_closes_at_exactly_900_s() {
+    let f = fx("open");
+    f.enrol();
+    let r = f.open();
+    assert_eq!(
+        (r.data()["open"].clone(), r.data()["remaining_s"].clone()),
+        (true.into(), 900.into())
+    );
+    f.advance(899_000);
+    assert_eq!(get_presence(&f).data()["remaining_s"], 1);
+    f.advance(1_000);
+    let s = get_presence(&f);
+    assert_eq!(
+        (s.data()["open"].clone(), s.data()["reason_closed"].clone()),
+        (false.into(), "expired".into())
+    );
+}
+
+#[test]
+fn a_proof_works_once_and_a_challenge_expires_after_120_s() {
+    let f = fx("replay");
+    f.enrol();
+    let c = f.challenge(r#"{"purpose":"open"}"#);
+    let p = f.proof(&c);
+    let body = format!(r#"{{"proof":{p}}}"#);
+    assert_eq!(post(&f, "presence/open", &body).json["ok"], true);
+    assert_eq!(post(&f, "presence/open", &body).id(), "proof_invalid");
+    let c = f.challenge(r#"{"purpose":"open"}"#);
+    let p = f.proof(&c);
+    f.advance(121_000);
+    let r = post(&f, "presence/open", &format!(r#"{{"proof":{p}}}"#));
+    assert_eq!(r.id(), "proof_expired");
+}
+
+#[test]
+fn a_challenge_made_for_one_purpose_does_not_serve_another() {
+    let f = fx("purpose");
+    let c = f.challenge(r#"{"purpose":"open"}"#);
+    let r = post(&f, "presence/enrol", &f.enrol_body(&c, -7, CRED));
+    assert_eq!(r.id(), "proof_invalid");
+    assert_eq!(
+        get_presence(&f).data()["authenticators"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+}
+
+#[test]
+fn a_lock_closes_the_window_for_good() {
+    let f = Fx::enrolled_open("lock");
+    f.lock.store(LOCKED, Ordering::SeqCst);
+    let s = get_presence(&f);
+    assert_eq!(
+        (s.data()["open"].clone(), s.data()["reason_closed"].clone()),
+        (false.into(), "screen_locked".into())
+    );
+    f.lock.store(UNLOCKED, Ordering::SeqCst);
+    assert_eq!(
+        get_presence(&f).data()["open"],
+        false,
+        "unlocking does not reopen"
+    );
+}
+
+#[test]
+fn an_unreadable_lock_closes_the_window_and_refuses_an_opening() {
+    let f = Fx::enrolled_open("unreadable");
+    f.lock.store(UNREADABLE, Ordering::SeqCst);
+    let s = get_presence(&f);
+    assert_eq!(s.data()["reason_closed"], "lock_unreadable");
+    assert_eq!(f.open().id(), "lock_unreadable");
+}
+
+#[test]
+fn nothing_reads_the_lock_and_no_thread_runs_while_closed() {
+    let f = fx("rest");
+    f.enrol();
+    get_presence(&f);
+    get_presence(&f);
+    assert_eq!(f.lock_reads.load(Ordering::SeqCst), 0);
+    assert!(!f.ctx.presence.watcher_running());
+    f.open();
+    assert!(f.ctx.presence.watcher_running());
+    post(&f, "presence/close", "{}");
+    let before = f.lock_reads.load(Ordering::SeqCst);
+    get_presence(&f);
+    assert_eq!(
+        f.lock_reads.load(Ordering::SeqCst),
+        before,
+        "closed again: no read"
+    );
+}
+
+#[test]
+fn the_watcher_closes_a_locked_window_within_two_seconds() {
+    let f = Fx::enrolled_open("watch");
+    f.lock.store(LOCKED, Ordering::SeqCst);
+    let t = std::time::Instant::now();
+    while f.ctx.presence.watcher_running() && t.elapsed().as_millis() < 3_500 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(
+        !f.ctx.presence.watcher_running(),
+        "the watcher did not see the lock"
+    );
+    assert!(t.elapsed().as_millis() <= 2_500, "{:?}", t.elapsed());
+}
+
+#[test]
+fn a_clock_that_goes_back_does_not_extend_the_window() {
+    let f = Fx::enrolled_open("back");
+    f.clock.store(NOW - 600_000, Ordering::SeqCst);
+    assert_eq!(get_presence(&f).data()["remaining_s"], 900);
+}
+
+#[test]
+fn a_second_enrolment_needs_the_window_and_the_ninth_is_refused() {
+    let f = fx("second");
+    f.enrol();
+    let denied = post(&f, "presence/challenge", r#"{"purpose":"enrol"}"#);
+    assert_eq!(denied.id(), "presence_required");
+    f.open();
+    for n in 2..=8 {
+        let r = f.enrol_as(format!("cred-{n}").as_bytes());
+        assert_eq!(r.data()["changed"], true, "{n}");
+    }
+    assert_eq!(
+        f.enrol_as(b"cred-3").data()["changed"],
+        false,
+        "same credential twice"
+    );
+    assert_eq!(f.enrol_as(b"cred-9").id(), "authenticator_limit");
+    assert_eq!(
+        get_presence(&f).data()["authenticators"]
+            .as_array()
+            .unwrap()
+            .len(),
+        8
+    );
+}
+
+#[test]
+fn enrolment_refuses_a_wrong_algorithm_and_stores_nothing() {
+    let f = fx("alg");
+    let c = f.challenge(r#"{"purpose":"enrol"}"#);
+    let r = post(&f, "presence/enrol", &f.enrol_body(&c, -257, CRED));
+    assert_eq!(r.id(), "proof_invalid");
+    assert_eq!(
+        get_presence(&f).data()["authenticators"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+}
+
+#[test]
+fn removing_the_last_authenticator_is_refused_and_an_unknown_one_changes_nothing() {
+    let f = Fx::enrolled_open("remove");
+    let id = get_presence(&f).data()["authenticators"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(
+        post(&f, "presence/remove", &format!(r#"{{"id":"{id}"}}"#)).id(),
+        "last_authenticator"
+    );
+    assert_eq!(
+        post(&f, "presence/remove", r#"{"id":"nope"}"#).data()["changed"],
+        false
+    );
+}
+
+#[test]
+fn a_challenge_for_a_go_needs_the_window_but_one_for_open_does_not() {
+    let f = fx("chall");
+    f.enrol();
+    assert_eq!(
+        post(&f, "presence/challenge", r#"{"purpose":"open"}"#).json["ok"],
+        true
+    );
+    let go = r#"{"purpose":"go","id":"g1","fingerprint":"fp1"}"#;
+    assert_eq!(post(&f, "presence/challenge", go).id(), "presence_required");
+    f.open();
+    assert_eq!(post(&f, "presence/challenge", go).json["ok"], true);
+    let old = r#"{"purpose":"go","id":"g1","fingerprint":"old"}"#;
+    assert_eq!(post(&f, "presence/challenge", old).id(), "gesture_changed");
+}
+
+#[test]
+fn closing_ends_the_window_with_its_reason() {
+    let f = Fx::enrolled_open("close");
+    let r = post(&f, "presence/close", "{}");
+    assert_eq!(r.data()["reason_closed"], "closed");
+}
+
+// ---- US-4: the gate --------------------------------------------------------------------------
+
+#[test]
+fn a_plain_go_runs_the_action_as_the_interface_user() {
+    let f = Fx::enrolled_open("go");
+    let r = f.go("");
+    assert_eq!(r.data()["changed"], true);
+    assert_eq!(calls(), ["agents.gesture.grant"]);
+    CALLS.with(|c| assert_eq!(c.borrow()[0].1, Author::UiUser));
+}
+
+#[test]
+fn a_go_without_a_window_is_refused_and_writes_nothing() {
+    let f = fx("nowindow");
+    f.enrol();
+    let r = f.go("");
+    assert_eq!(r.id(), "presence_required");
+    assert!(calls().is_empty());
+    assert_eq!(r.refused, Some(("4.1", "presence_required".to_string())));
+}
+
+#[test]
+fn a_changed_gesture_is_refused_for_every_pilot_answer() {
+    let f = Fx::enrolled_open("changed");
+    SHOW.with(|s| *s.borrow_mut() = Some(card("fp2", false, "merge", "", NOW, Some("7"))));
+    assert_eq!(f.go("").id(), "gesture_changed");
+    let done = r#"{"input":{"id":"g1"},"seen":{"fingerprint":"fp1"}}"#;
+    assert_eq!(
+        post(&f, "pilot/agents.gesture.done", done).id(),
+        "gesture_changed"
+    );
+    assert!(calls().is_empty());
+}
+
+#[test]
+fn the_object_is_read_again_and_a_moved_one_refuses() {
+    let f = Fx::enrolled_open("object");
+    f.forge.version.store(8, Ordering::SeqCst);
+    let r = f.go("");
+    assert_eq!(r.id(), "object_changed");
+    assert!(r.json["error"]["message"].as_str().unwrap().contains('8'));
+    assert!(calls().is_empty());
+}
+
+#[test]
+fn an_unreachable_forge_refuses_as_not_verifiable() {
+    let f = Fx::enrolled_open("forge");
+    f.forge.fail.store(1, Ordering::SeqCst);
+    assert_eq!(f.go("").id(), "not_verifiable");
+    assert!(calls().is_empty());
+}
+
+#[test]
+fn an_old_display_passes_when_nothing_changed() {
+    let f = Fx::enrolled_open("old");
+    f.advance(60_000);
+    assert_eq!(f.go("").json["ok"], true);
+}
+
+#[test]
+fn a_gesture_without_an_object_skips_the_read() {
+    let f = Fx::enrolled_open("noobject");
+    SHOW.with(|s| *s.borrow_mut() = Some(card("fp1", false, "merge", "", NOW, None)));
+    assert_eq!(f.go("").json["ok"], true);
+    assert_eq!(f.forge.reads.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn a_production_go_needs_the_typed_target_and_30_seconds() {
+    let f = Fx::enrolled_open("prod");
+    let prod = |mod_ago: u64| {
+        SHOW.with(|s| {
+            *s.borrow_mut() = Some(card(
+                "fp1",
+                false,
+                "production",
+                "prod-eu",
+                NOW - mod_ago,
+                Some("7"),
+            ));
+        });
+    };
+    prod(60_000);
+    assert_eq!(f.go("").id(), "confirmation_required");
+    assert_eq!(f.go(r#","confirm":"prod""#).id(), "confirmation_required");
+    prod(10_000);
+    let r = f.go(r#","confirm":"prod-eu""#);
+    assert_eq!(r.id(), "production_too_recent");
+    assert!(
+        r.json["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("20 s")
+    );
+    prod(29_900);
+    assert!(
+        f.go(r#","confirm":"prod-eu""#).json["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("1 s")
+    );
+    prod(30_000);
+    assert_eq!(f.go(r#","confirm":" prod-eu ""#).json["ok"], true);
+    assert_eq!(calls(), ["agents.gesture.grant"]);
+}
+
+#[test]
+fn a_production_go_with_nothing_to_name_is_refused() {
+    let f = Fx::enrolled_open("noname");
+    SHOW.with(|s| *s.borrow_mut() = Some(card("fp1", false, "production", "", NOW - 60_000, None)));
+    assert_eq!(f.go(r#","confirm":"x""#).id(), "nothing_to_name");
+}
+
+#[test]
+fn the_confirmation_is_ignored_outside_production() {
+    let f = Fx::enrolled_open("noprod");
+    assert_eq!(f.go(r#","confirm":"whatever""#).json["ok"], true);
+}
+
+fn critical() {
+    SHOW.with(|s| {
+        *s.borrow_mut() = Some(card("fp1", true, "merge", "prod", NOW - 60_000, Some("7")))
+    });
+}
+
+#[test]
+fn a_critical_go_needs_a_fresh_proof_bound_to_this_gesture_and_content() {
+    let f = Fx::enrolled_open("critical");
+    critical();
+    assert_eq!(f.go("").id(), "proof_required");
+    let go = |id: &str, fp: &str| {
+        let c = f.challenge(&format!(
+            r#"{{"purpose":"go","id":"{id}","fingerprint":"{fp}"}}"#
+        ));
+        f.proof(&c)
+    };
+    // a proof made for another gesture
+    SHOW.with(|s| {
+        *s.borrow_mut() = Some(card("fp1", true, "merge", "prod", NOW - 60_000, Some("7")))
+    });
+    let other = go("g2", "fp1");
+    assert_eq!(f.go(&format!(r#","proof":{other}"#)).id(), "proof_invalid");
+    // a proof made for the content as it was before
+    let old = {
+        // the challenge store checks the binding, so ask for a challenge for the old content first
+        let c = f.challenge(r#"{"purpose":"go","id":"g1","fingerprint":"fp1"}"#);
+        f.proof(&c)
+    };
+    SHOW.with(|s| {
+        *s.borrow_mut() = Some(card("fp2", true, "merge", "prod", NOW - 60_000, Some("7")))
+    });
+    let body = format!(
+        r#"{{"input":{{"id":"g1","fingerprint":"fp2"}},"seen":{{"fingerprint":"fp2","version":7}},"proof":{old}}}"#
+    );
+    assert_eq!(
+        post(&f, "pilot/agents.gesture.grant", &body).id(),
+        "proof_invalid"
+    );
+    assert!(calls().is_empty());
+    // the right one passes, and spends itself
+    critical();
+    let good = go("g1", "fp1");
+    assert_eq!(f.go(&format!(r#","proof":{good}"#)).json["ok"], true);
+    assert_eq!(f.go(&format!(r#","proof":{good}"#)).id(), "proof_invalid");
+}
+
+#[test]
+fn a_proof_is_spent_even_when_the_forge_then_refuses() {
+    let f = Fx::enrolled_open("spent");
+    critical();
+    let c = f.challenge(r#"{"purpose":"go","id":"g1","fingerprint":"fp1"}"#);
+    let p = f.proof(&c);
+    f.forge.fail.store(1, Ordering::SeqCst);
+    assert_eq!(f.go(&format!(r#","proof":{p}"#)).id(), "not_verifiable");
+    f.forge.fail.store(0, Ordering::SeqCst);
+    assert_eq!(f.go(&format!(r#","proof":{p}"#)).id(), "proof_invalid");
+}
+
+#[test]
+fn a_proof_sent_for_a_plain_gesture_is_ignored_and_left_unspent() {
+    let f = Fx::enrolled_open("ignored");
+    let c = f.challenge(r#"{"purpose":"go","id":"g1","fingerprint":"fp1"}"#);
+    let p = f.proof(&c);
+    assert_eq!(f.go(&format!(r#","proof":{p}"#)).json["ok"], true);
+    critical();
+    assert_eq!(
+        f.go(&format!(r#","proof":{p}"#)).json["ok"],
+        true,
+        "still spendable"
+    );
+}
+
+#[test]
+fn the_first_failing_check_wins() {
+    let f = fx("order");
+    f.enrol();
+    // no window and a stale fingerprint: the window comes first
+    SHOW.with(|s| *s.borrow_mut() = Some(card("fp9", true, "production", "p", NOW, Some("9"))));
+    assert_eq!(f.go("").id(), "presence_required");
+    f.open();
+    // stale fingerprint, critical without proof, production unconfirmed, object moved: fingerprint first
+    assert_eq!(f.go("").id(), "gesture_changed");
+}
+
+#[test]
+fn a_show_that_fails_refuses_the_go() {
+    let f = Fx::enrolled_open("showfails");
+    SHOW.with(|s| {
+        *s.borrow_mut() = Some(Err(ActionError::tool_error("storage_unavailable", "down")))
+    });
+    assert_eq!(f.go("").id(), "storage_unavailable");
+    assert!(calls().is_empty());
+}
+
+#[test]
+fn a_lock_during_the_forge_read_refuses_and_writes_nothing() {
+    let f = Fx::enrolled_open("race");
+    let lock = f.lock.clone();
+    *f.forge.during.lock().unwrap() = Some(Box::new(move || lock.store(LOCKED, Ordering::SeqCst)));
+    assert_eq!(f.go("").id(), "presence_required");
+    assert!(calls().is_empty());
+}
+
+#[test]
+fn other_pilot_answers_stop_after_the_fingerprint() {
+    let f = Fx::enrolled_open("others");
+    let seen = r#""seen":{"fingerprint":"fp1"}"#;
+    for (action, input) in [
+        ("agents.gesture.revoke", r#"{"id":"g1"}"#),
+        ("agents.gesture.send-back", r#"{"id":"g1","note":"later"}"#),
+        ("agents.gesture.done", r#"{"id":"g1"}"#),
+    ] {
+        let r = post(
+            &f,
+            &format!("pilot/{action}"),
+            &format!(r#"{{"input":{input},{seen}}}"#),
+        );
+        assert_eq!(r.json["ok"], true, "{action}");
+    }
+    assert_eq!(f.forge.reads.load(Ordering::SeqCst), 0);
+    assert_eq!(calls().len(), 3);
+}
+
+// ---- US-5: the route -------------------------------------------------------------------------
+
+#[test]
+fn the_pilot_route_refuses_every_foreign_request() {
+    let f = Fx::enrolled_open("route");
+    let body = r#"{"input":{"id":"g1"},"seen":{"fingerprint":"fp1"}}"#;
+    let url = "/api/pilot/agents.gesture.done";
+    let run = |m: &str, edit: fn(&mut Req)| request(&f, m, url, body, edit);
+    assert_eq!(
+        run("POST", |r| r.origins = vec!["https://evil.test".into()]).status,
+        403
+    );
+    assert_eq!(run("POST", |r| r.origins = vec![]).status, 403);
+    assert_eq!(
+        run("POST", |r| r.fetch_sites = vec!["none".into()]).status,
+        403
+    );
+    assert_eq!(run("POST", |r| r.fetch_sites = vec![]).status, 403);
+    assert_eq!(
+        run("POST", |r| r.hosts = vec!["evil.test:8406".into()]).status,
+        421
+    );
+    assert_eq!(run("GET", |_| {}).status, 405);
+    assert!(calls().is_empty());
+    assert_eq!(run("POST", |_| {}).status, 200);
+    assert_eq!(calls(), ["agents.gesture.done"]);
+}
+
+#[test]
+fn a_non_pilot_action_on_the_pilot_route_is_refused() {
+    let f = Fx::enrolled_open("nonpilot");
+    let r = post(&f, "pilot/arbitre.item.list", r#"{"input":{}}"#);
+    assert_eq!(r.id(), "not_pilot_action");
+    assert!(calls().is_empty());
+}
+
+#[test]
+fn the_generic_route_still_refuses_a_pilot_action() {
+    let f = Fx::enrolled_open("generic");
+    let r = post(
+        &f,
+        "agents.gesture.grant",
+        r#"{"id":"g1","fingerprint":"fp1"}"#,
+    );
+    assert_eq!(r.id(), "presence_required");
+    assert!(
+        r.json["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("own route")
+    );
+    assert!(calls().is_empty());
+}
+
+#[test]
+fn the_refusal_log_never_carries_a_proof() {
+    let f = Fx::enrolled_open("log");
+    critical();
+    let c = f.challenge(r#"{"purpose":"go","id":"g2","fingerprint":"fp1"}"#);
+    let p = f.proof(&c);
+    let r = f.go(&format!(r#","proof":{p}"#));
+    let (rule, value) = r.refused.expect("logged");
+    assert_eq!((rule, value.as_str()), ("4.1", "proof_invalid"));
+    let seen = r.json.to_string();
+    assert!(!seen.contains(&p[..40]));
+}
+
+#[test]
+fn every_non_interface_author_is_refused_by_the_foundation() {
+    // RG-ST36-5.2: the gate is not the only lock
+    let f = fx("authors");
+    let catalog = modules::catalog(&f.modules, |m| m == "agents").unwrap();
+    let pilot: Vec<_> = catalog.actions().iter().filter(|a| a.pilot_only).collect();
+    assert!(pilot.len() >= 8, "{}", pilot.len());
+    for a in pilot {
+        for author in [Author::CliUser, Author::Assistant, Author::System] {
+            let e = arbitre_core::check_pilot(a, author).unwrap_err();
+            assert_eq!(e.id(), "pilot_only", "{} {author:?}", a.name);
+        }
+        assert!(arbitre_core::check_pilot(a, Author::UiUser).is_ok());
+    }
+}
+
+// ---- US-6: settings --------------------------------------------------------------------------
+
+#[test]
+fn the_window_duration_takes_whole_minutes_in_limits() {
+    let f = Fx::enrolled_open("minutes");
+    let set = |v: &str| {
+        post(
+            &f,
+            "pilot/arbitre.settings.set",
+            &format!(r#"{{"input":{{"key":"arbitre.presence_minutes","value":"{v}"}}}}"#),
+        )
+    };
+    for bad in ["0", "481", "x", "030", "1.5", "-1"] {
+        assert_eq!(set(bad).id(), "settings_invalid", "{bad}");
+    }
+    assert!(calls().is_empty());
+    assert_eq!(set("30").json["ok"], true);
+    assert_eq!(set("480").json["ok"], true);
+    assert_eq!(set("1").json["ok"], true);
+}
+
+#[test]
+fn the_stored_duration_applies_to_the_next_opening() {
+    let f = Fx::enrolled_open("stored");
+    let store = SqliteStore::open(&f.ctx.store, &Options::default()).unwrap();
+    let rec = arbitre_core::RecordId {
+        module: "arbitre".into(),
+        category: "settings".into(),
+        id: "pilot".into(),
+    };
+    let write = |v: &str| {
+        let c = arbitre_core::LocalChange {
+            record: rec.clone(),
+            change: arbitre_core::Change::field("arbitre.presence_minutes", v.as_bytes()),
+            author: Author::UiUser,
+        };
+        block_on(store.apply_local(NOW, &[c])).unwrap().unwrap();
+    };
+    write("30");
+    assert_eq!(f.open().data()["remaining_s"], 1800);
+    write("99999");
+    assert_eq!(
+        f.open().data()["remaining_s"],
+        900,
+        "out of limits reads as 15"
+    );
+}
+
+#[test]
+fn a_malformed_body_is_input_invalid() {
+    let f = Fx::enrolled_open("badbody");
+    let r = post(&f, "presence/open", r#"{"proof":{"credential_id":1}}"#);
+    assert_eq!((r.status, r.id().as_str()), (400, "input_invalid"));
+    assert_eq!(post(&f, "presence/open", "[]").status, 400);
+    assert_eq!(request(&f, "GET", "/api/presence", "", |_| {}).status, 200);
+    assert_eq!(
+        request(&f, "POST", "/api/presence", "{}", |_| {}).status,
+        405
+    );
+    assert_eq!(
+        request(&f, "GET", "/api/presence/open", "", |_| {}).status,
+        405
+    );
+    assert_eq!(post(&f, "presence/nope", "{}").status, 404);
+}
