@@ -167,6 +167,8 @@ pub fn run(args: &[std::ffi::OsString]) -> Done {
         Ok(p) => p,
         Err(e) => return finish(Err(e), json),
     };
+    // The watcher needs the directory of the store: a bare file name has none.
+    let path = std::path::absolute(&path).unwrap_or(path);
     if let Some((sub, sm)) = m.subcommand() {
         return manage(sub, sm, path, json);
     }

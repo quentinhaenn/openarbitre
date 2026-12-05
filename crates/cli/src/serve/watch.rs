@@ -5,7 +5,7 @@
 
 use std::io;
 use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -168,7 +168,8 @@ mod inotify {
                         u32::from_ne_bytes(buf[at + 12..at + 16].try_into().unwrap()) as usize;
                     let raw = &buf[at + 16..(at + 16 + len).min(n)];
                     let end = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
-                    let name = std::os::unix::ffi::OsStrExt::from_bytes(&raw[..end]);
+                    let name =
+                        <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(&raw[..end]);
                     if self.names.iter().any(|x| x.as_os_str() == name) {
                         return Ok(());
                     }
@@ -183,6 +184,7 @@ mod inotify {
 mod kqueue {
     use std::fs::File;
     use std::os::fd::AsRawFd;
+    use std::path::PathBuf;
 
     use super::*;
 

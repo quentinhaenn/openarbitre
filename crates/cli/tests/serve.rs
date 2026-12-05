@@ -729,3 +729,29 @@ fn idle_threads() {
     );
     assert!((6..=8).contains(&get("arbitre")), "{seen:?}");
 }
+
+#[test]
+fn a_relative_store_path_works() {
+    // the watcher watches the store's directory: `--store a.db` has none until made absolute
+    let e = env("serve-relative");
+    let mut c = std::process::Command::new(env!("CARGO_BIN_EXE_arbitre"));
+    c.current_dir(home(&e))
+        .args(["serve", "--port", "0", "--store", "arbitre.db"])
+        .env("HOME", home(&e))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = c.spawn().unwrap();
+    let mut line = String::new();
+    std::io::BufRead::read_line(
+        &mut std::io::BufReader::new(child.stdout.take().unwrap()),
+        &mut line,
+    )
+    .unwrap();
+    let port: u16 = line.trim().rsplit(':').next().unwrap().parse().unwrap();
+    // watching: the change request stays parked (no watch: 503 at once)
+    let rx = long_poll(port, 0);
+    let parked = rx.recv_timeout(Duration::from_millis(500)).is_err();
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(parked, "the watch is not running");
+}
