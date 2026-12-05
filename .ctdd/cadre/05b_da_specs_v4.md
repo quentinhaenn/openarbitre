@@ -468,3 +468,139 @@ Spécificateur, 2026-12-05. Règles dans `02_specs.md` (modèle de menace et de 
 - **Q1** → bac à sable au choix par session, hérité d'une parente ; demandé sans capacité → refus (RG-25.14, INV-165 ; PROP-53 retiré).
 - **Sur-spécification** → plusieurs machines `[après synchro]` (RG-25.7, RG-25.9, RG-23.2, RG-26.6 réduite à l'ordinateur local, PROP-34, INV-121) ; `remplace` après V1 (réponse Q5 ; RG-19.8, INV-155, `graphe.puml`) ; BYOK hors V1 (RG-30.5, INV-140, AC-30.5) ; mesures par phase, dormance et réouverture hors V1 (RG-32.4, RG-28.7, PROP-39, PROP-45) ; amendement = remplacer les phases non validées (RG-32.6, INV-164) ; `partie_de` de profondeur 1 (RG-19.7, INV-154).
 - **Nouvelle question (Q6)** → l'extraction propre à l'exécuteur n'a pas les fichiers ignorés (`.env`, `node_modules`, `target/`) : (a) une commande autorisée doit se suffire à elle-même, et l'environnement d'une cible vient des identifiants que l'exécuteur tient pour elle ; (b) lancer dans la copie de la session à la révision figée, ce qui ramène N-11. *Recommandation : (a)*, déjà écrite dans RG-25.2.
+
+## Revue itération 3
+
+Avocat du diable, 2026-12-05, sur le commit `353fd89` (dernière itération permise, `da_max_iterations = 3`). Relu : la résolution de l'itération 3, l'arbitrage Q6 (b) (fin de `02_specs.md`), le modèle de menace et de contrôle, SPEC-US-19 à 34, la synthèse, les AC amendés de `01_story.md`, `formal/*.puml` et `spec-formelle.md`. Arbitrages tenus pour acquis : agents semi-fiables, un agent malveillant du même compte est un risque accepté, bac à sable au choix, déposant non vérifié accepté, issue inconnue relançable sur cible non critique, exécution dans la copie de la session (Q6 b). Aucune faille ci-dessous ne suppose un agent malveillant.
+
+### Verdict
+
+**PASSE AVEC RÉSERVES.**
+
+Le modèle de menace est écrit une fois et appliqué partout. Les règles qui prétendaient arrêter un agent du même compte sont retirées. La V1 est tracée et cohérente. Rien n'est bloquant au sens « la V1 serait fausse sans arbitrage nouveau ». Deux corrections sont pourtant **des conditions d'entrée au squelette**, parce que le squelette tirerait sinon des tests faux. Toutes deux sont mécaniques :
+- **N3-1** : l'arbitrage Q6 (b) n'est reporté qu'à moitié. Deux lignes de matrice, INV-117 et `securite.puml` décrivent encore l'extraction propre, et la ligne 3 de la matrice US-25 attend l'inverse de la nouvelle règle.
+- **N3-2** : un geste autorisé qui redevient bloqué (bloqueur ajouté, rouvert ou `inconnu`) reste exécutable. C'est le « go périmé » que le modèle de menace vise explicitement.
+
+### Statut des points ouverts de l'itération 2
+
+| Point | Statut | Raison |
+|---|---|---|
+| F-1 | ACCEPTÉ | Modèle de menace. La fenêtre garde des erreurs, AC-25.9 est corrigé. |
+| F-2 | ACCEPTÉ | Fichiers ignorés, config git et `PATH` relèvent du risque résiduel. Le contenu des fichiers suivis est fixé par le contrôle tête et fichiers suivis (Q6 b). |
+| F-3 | RÉSOLU | Bail par groupe de processus, reprise au redémarrage, `D_exec`, entrée fermée. Il reste les sorties d'`Actif` pendant l'exécution (N3-4). |
+| F-5 | RÉSOLU | Sources tierces et sources écrites par un agent sont séparées (RG-20.2 b, RG-20.7, matrice US-20, ligne 9). |
+| F-12 | RÉSOLU | Portée fusion ⇒ objet principal = revue. La véracité de la portée est ACCEPTÉE (AMB-38). |
+| F-14 | RÉSOLU | Marqueur à la création, HEAD = tête de la revue ou ancêtre. |
+| F-15 | RÉSOLU | Phases stockées, amendement par remplacement, fin alignée. |
+| F-17 | PARTIEL | Report de Q6 (b) incomplet (N3-1). |
+| N-1 | ACCEPTÉ | Modèle de menace, risque écrit une fois. |
+| N-2 | ACCEPTÉ | Modèle de menace, puis Q6 (b). |
+| N-3 | RÉSOLU | RG-20.2 (b) : une tâche fermée par l'agent donne « retiré par l'agent ». |
+| N-4 | RÉSOLU | Il manque seulement une action « interrompre » (N3-8). |
+| N-5 | ACCEPTÉ | Réponse Q3. Étiquette visible sur l'écran du go. |
+| N-6 | RÉSOLU | Phases jamais lues dans la branche (RG-32.1, matrice US-32, ligne 10). |
+| N-7 | RÉSOLU | RG-25.15. |
+| N-8 | RÉSOLU | Go de fusion ⇒ toutes les phases validées. RG-32.7 et `chantier.puml` sont alignés. |
+| N-9 | RÉSOLU | RG-28.2, matrice US-28, ligne 9. |
+| N-10 | RÉSOLU | Geste courant collant (RG-9.7, RG-34.1). |
+| N-11 | ACCEPTÉ (Q6 b), conséquences non écrites | L'exécution dans la copie de la session rend le go dépendant de l'inactivité de la session. Ce choix est assumé, mais les cas qu'il crée ne sont pas spécifiés (N3-3). |
+| N-12 | RÉSOLU | RG-29.1 est en V1 partout. |
+| N-13 | RÉSOLU | Reclassements faits, identité d'un point définie, « chemin explicite ». |
+| N-14 | RÉSOLU | RG-25.3. |
+| N-15 | RÉSOLU | RG-22.1, matrice US-22, ligne 13. |
+| N-16 | RÉSOLU | `f_tient` = 0, affiché. |
+| N-17 | ACCEPTÉ | Agents semi-fiables. |
+| N-18 | RÉSOLU | Reporté `[après synchro]`. En V1, la machine locale fait foi. |
+| N-19 | RÉSOLU | `N_sessions`. |
+| N-20 | RÉSOLU | Alerte « fait hors exécuteur ». Elle peut se déclencher à tort pendant une exécution (N3-4). |
+
+### Failles nouvelles
+
+#### [MAJEUR] N3-1 : Q6 (b) n'est reporté qu'à moitié, et une ligne de matrice attend l'inverse de la règle *(condition d'entrée au squelette)*
+- **Où** :
+  - matrice US-25, ligne 3 : « script réécrit, non validé → exécuté tel qu'à la révision signée, go toujours valable ». Avec Q6 (b), un fichier suivi modifié rend le go **caduc**.
+  - matrice US-25, ligne 23 : un commit après le dépôt donne « go valable, exécution depuis l'extraction ». Or tête déplacée ⇒ caduque.
+  - INV-117 : « recalculée sur l'extraction propre à l'exécuteur ».
+  - RG-25.2 : la dernière phrase dit encore « recalculée sur l'extraction ».
+  - RG-28.2 : la dernière phrase parle de « l'extraction propre… supprimée après chaque exécution ».
+  - la table des dépendances (« depuis sa propre extraction ») et l'arbitrage n° 1 de l'itération 2 (« RG-25.2 (extraction propre à l'exécuteur) »).
+  - `securite.puml`, message 41 (« extraction propre de (dépôt, révision) »).
+  - `spec-formelle.md`, puce « Empreinte et extraction propre » : « la session peut continuer de travailler sans rendre le go caduc ». C'est l'inverse de Q6 (b).
+- **Problème** : l'arbitrage dit « toute règle qui exigeait une extraction… est remplacée », mais le squelette lit INV-117 et les matrices, pas la clause de remplacement. Les lignes 3 et 23 produiraient deux tests qui valident le comportement abandonné.
+- **Correctif** : une passe de report. Ligne 3 → « autorisation caduque (fichier suivi modifié) ». Ligne 23 → « commit après dépôt → caduque » (voir aussi N3-3). INV-117 → « vérifié dans la copie de la session : tête = révision ∧ fichiers suivis non modifiés ». Corriger aussi le message 41 de `securite.puml` et la puce de `spec-formelle.md`. Supprimer la phrase de RG-28.2.
+
+#### [MAJEUR] N3-2 : un geste autorisé qui redevient bloqué reste exécutable *(condition d'entrée au squelette)*
+- **Où** : RG-25.8 et INV-122 (« non jouable → ni autorisé ni fait », contrôlé **au go** seulement), RG-25.4 (`prendre(g)` : `Autorisé → En exécution`, sans condition de jouabilité), `geste.puml` (aucune transition `Autorisé → Bloqué`), RG-19.3 et RG-19.10 (« un bloqueur `inconnu` bloque »), RG-23.7 (objet rouvert → actif).
+- **Problème** : la jouabilité est vérifiée quand le pilote donne le go, jamais quand l'exécution est prise. Un bloqueur peut arriver entre les deux : arête `bloque` ajoutée par le pilote, run de CI rouvert par la source (RG-23.7), source qui tombe et rend un bloqueur `inconnu`. Une session demande alors l'exécution et l'obtient. C'est un go périmé, cas cité en toutes lettres par le modèle de menace. L'empreinte ne couvre que la version de l'objet **principal**, pas les bloqueurs.
+- **Scénario** : go sur « déployer » pendant que « migration relue » est faite. La relecture est rouverte, ou la forge tombe et la relecture devient `inconnu`. Une session demande l'exécution, et le déploiement part.
+- **Correctif** : `prendre(g) ⇒ jouable(g)`, sinon refus « bloqué depuis le go » avec les bloqueurs affichés. Ajouter la transition `Autorisé → Bloqué` (l'autorisation est gardée et redevient utilisable quand le geste est de nouveau jouable, ou bien elle devient caduque : au choix du Planner, les deux sont sûrs). Ajouter la ligne de matrice « bloqueur rouvert après le go → exécution refusée ».
+
+#### [MAJEUR] N3-3 : avec Q6 (b), le go ne vaut que si la session ne touche plus à sa copie, et les cas qui en découlent ne sont pas écrits
+- **Où** : RG-25.2 (révision figée au dépôt, « tête déplacée ou fichier suivi modifié → caduque » ; cas d'erreur « geste repasse à autoriser »), RG-21.10 (« révision nommée par le déposant »), matrice US-25, ligne 1 (« session A bloquée, B demande »).
+- **Problème** :
+  - (a) **Boucle sans issue.** Une fois le go caduc parce que la tête a bougé, le geste « repasse à autoriser » avec la **même** révision figée. Un nouveau go recalcule une empreinte qui ne correspondra jamais à la copie. Le pilote clique, l'exécuteur refuse, et ainsi de suite.
+  - (b) **Caduc dès l'arrivée.** Une session qui dépose alors que sa copie a des fichiers suivis modifiés (cas courant) crée un geste inexécutable, que le pilote autorise pour rien.
+  - (c) **Révision nommée ≠ tête.** L'option « révision nommée par le déposant » ne peut jamais passer le contrôle « tête = révision » si elle diffère de la tête.
+  - (d) **La douleur 11 n'est réglée qu'à moitié.** Dans la matrice US-25, ligne 1, la session A est « bloquée », souvent au milieu d'une modification. L'exécution demandée par B dans la copie de A est donc refusée.
+- **Correctif** : dépôt sur une copie dont les fichiers suivis sont modifiés → refus immédiat, rendu à la session (pas de go voué à l'échec). Révision nommée ≠ tête → refus au dépôt (ou suppression de l'option). Caduc par tête déplacée : voir Q1. Corriger la ligne 1 de la matrice : « copie de A inchangée depuis le dépôt ». Ajouter les lignes « copie modifiée au dépôt → refus » et « go caduc, nouveau go → … » (selon Q1).
+
+#### [MAJEUR] N3-4 : les sorties d'`Actif` sont permises pendant `En exécution`, ce qui orpheline le bail et fausse la trace
+- **Où** : `geste.puml` (`Actif --> Fait` par source tierce, par le pilote, par « déjà fait ? » ; `Actif --> Supprime` « retiré par l'agent »), toutes tirées depuis le super-état et donc valables depuis `Exec` ; RG-23.1 (alerte « fait hors exécuteur ») ; RG-20.7 (retrait).
+- **Problème** : `gh pr merge` en cours. La forge voit la fusion avant que la commande rende son issue, et RG-23.1 passe le geste `fait` par la source, avec l'alerte « fait hors exécuteur », qui est fausse. L'issue de l'exécuteur arrive ensuite sur un geste déjà `fait` : sur un échec d'une étape suivante en cible non critique, le diagramme dit `Exec → Autorisé`, alors que le geste n'est plus actif. De même, une session qui retire son geste pendant l'exécution le passe `supprimé` alors que le groupe de processus tourne encore : le bail n'a plus de geste.
+- **Correctif** : pendant `En exécution`, toute sortie d'`Actif` est différée jusqu'à l'issue. La lecture de la source est notée, puis appliquée après l'issue. Le retrait est refusé, comme le retrait par le pilote. « Fait hors exécuteur » ne se déclenche que si aucune prise n'a eu lieu. Ajouter une ligne de matrice.
+
+#### [MAJEUR] N3-5 : la copie de la session peut disparaître ou changer sous l'exécuteur
+- **Où** : RG-28.2 (copie récupérable si revue fusionnée, etc.), RG-32.7 (le chantier est terminé dès la fusion), Q6 (b), RG-25.2 (cas d'erreur sans « copie absente »).
+- **Problème** :
+  - (a) Le cas courant « fusionner, puis déployer » : la fusion termine le chantier, le rendu supprime la copie, puis le go de production attend une copie qui n'existe plus. Pire, si le rendu tombe **pendant** l'exécution, la commande tourne dans un répertoire en cours de suppression.
+  - (b) La session n'est pas suspendue pendant l'exécution. Un commit ou une édition de sa part en plein `make deploy` modifie ce que la commande lit, après le contrôle (bash lit un script au fil de l'exécution). C'est une erreur ordinaire, pas une malveillance.
+- **Correctif** : une copie référencée par un geste `Autorisé` ou `En exécution` n'est pas récupérable (règle par défaut de RG-28.2). Ajouter « copie absente → refus » aux cas d'erreur de RG-25.2. Après l'issue, l'exécuteur refait le contrôle (tête et fichiers suivis) et, s'il a changé, pose l'alerte « copie modifiée pendant l'exécution » (traçabilité seulement, sans blocage).
+
+#### [MINEUR] N3-6 : « déclarer fait » est restreint dans le diagramme
+- Dans `geste.puml`, `Actif --> Fait : « fait » du pilote [à la main ∧ jouable]`. Or RG-25.4 (échec ou issue inconnue sur cible critique : « le pilote tranche : déclarer fait ») et RG-19.10 (déclarer fait un élément `inconnu`) l'exigent pour d'autres formes. Élargir la garde à `RG-25.12`, en gardant RG-23.4 (« fait immédiat, sans réserve ») pour « à la main ».
+
+#### [MINEUR] N3-7 : la copie d'un déposant non vérifié n'est pas définie
+- RG-21.10 dit « sans chantier connu, il nomme son dépôt et sa révision ». Avec Q6 (b), il faut aussi la **copie de travail** où lancer. Écrire qu'il la nomme (chemin absolu), qu'elle est affichée sur l'écran du go et soumise au même contrôle de tête et de fichiers suivis.
+
+#### [MINEUR] N3-8 : aucune action « interrompre »
+- Une commande lancée par erreur (mauvaise cible vue trop tard) tourne jusqu'à `D_exec` (30 min proposées), et le retrait est refusé pendant l'exécution. Voir Q3.
+
+#### [MINEUR] N3-9 : traces historiques ambiguës
+- `spec-formelle.md`, « Arbitrages… sur la spec formelle » : « `bloque`, `partie_de`, `remplace` en V1 », sans la mention « `remplace` reporté » qui suit plus bas. AC-19.6 garde « ou en remplacer un autre » en tête de phrase. Ajouter « (reporté) » sur place pour qu'un lecteur partiel ne l'implémente pas.
+
+#### [MINEUR] N3-10 : production lancée depuis une branche de travail
+- Avec Q6 (b), la révision d'un go de production est la tête de la copie de la session, c'est-à-dire la branche du chantier, pas la branche protégée après une fusion squash. Afficher sur l'écran du go si la révision est sur la branche protégée. C'est une information, pas un refus.
+
+### Sur-spécification restante (V1)
+
+La V1 est cohérente : socle et graphe, gestes, rapprochement, go et exécuteur, sessions et lanceur, reprise, ménage, une copie par session, rôle → modèle, cycle tenu en deux points, vue un par un. Les gros morceaux sont la PWA avec WebAuthn, l'exécuteur, le lanceur Claude Code et la source forge, et tous sont nécessaires. À alléger :
+- **RG-28.0 et RG-28.1 (conteneurs, images, volumes, caches)** : l'attribution Docker par étiquette est un chantier à part. En V1, les sortes « copie de travail » et « session », que le lanceur crée et marque lui-même, suffisent pour B3 côté worktrees. Voir Q2.
+- **RG-9.6** : cinq facteurs dont un neutralisé (`f_tient` = 0). Livrer d'abord priorité, urgence et débloque, puis ajouter le temps disponible et le temps nécessaire avec la capacité d'agenda.
+- **RG-32.3 « une option par phase antérieure »** : « valider / reprendre / renvoyer à… » suffit, avec une liste déroulante. Ce n'est pas une règle à tester par phase.
+
+### Réserves pour l'architecture et le plan
+
+1. Faire N3-1 et N3-2 avant le squelette (report et une règle).
+2. N3-3 : refus au dépôt sur copie modifiée ou révision ≠ tête, et sortie de la boucle « caduc » (selon Q1).
+3. N3-4 : différer les sorties d'`Actif` pendant `En exécution`, et ne déclencher « fait hors exécuteur » qu'en l'absence de prise.
+4. N3-5 : copie référencée par un geste autorisé ou en exécution non récupérable, « copie absente → refus », contrôle après exécution avec alerte.
+5. Amender le test de parité gelé (`catalogue(GUI) \ actions_pilote`) et avancer la PWA dans le plan (déjà dit en F-6, toujours au Planner).
+6. Valeurs [À DÉFINIR] à fixer au cycle de chaque story : `A_source`, `A_session`, `D_exec`, `L_max`, `N_sessions`, critère décidable de RG-21.3.
+7. N3-6, N3-7, N3-9, N3-10 : corrections de texte, à faire au passage.
+
+### Questions pour Quentin
+
+**Q1 — Un go devenu caduc parce que la session a avancé sa copie : comment repartir ?** (N3-3)
+- (a) Le geste devient « retiré : révision dépassée », avec une alerte, et la session est avertie et redépose depuis sa nouvelle tête.
+- (b) Au nouveau go, la révision est refigée à la tête courante, affichée sur l'écran du go.
+- *Recommandation : (a).* Le pilote n'autorise que ce qu'on lui a montré, et la session, qui sait si son travail est prêt, décide de redéposer. (b) est plus rapide, mais fait autoriser des commits que personne n'a présentés.
+
+**Q2 — Ménage V1 : quelles sortes de ressources ?** (sur-spécification RG-28.0)
+- (a) Copies de travail et sessions seulement : le lanceur les crée et les marque.
+- (b) Plus les conteneurs, images et volumes Docker marqués par étiquette.
+- *Recommandation : (a).* C'est ce que le lanceur sait attribuer sans heuristique. Docker vient ensuite, comme une nouvelle sorte, sans toucher au cœur (RG-28.2 le permet déjà).
+
+**Q3 — Ajouter « interrompre une exécution » aux actions du pilote ?** (N3-8)
+- (a) Oui : arrêt du groupe de processus, issue `inconnue`, puis RG-25.4 s'applique (critique : le pilote tranche).
+- (b) Non : `D_exec` suffit.
+- *Recommandation : (a).* C'est une seule action réservée, et c'est le seul recours contre un go donné par erreur une fois la commande partie.
