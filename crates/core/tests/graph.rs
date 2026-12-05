@@ -277,9 +277,9 @@ proptest! {
         pairs in proptest::collection::vec((0usize..5, 0usize..5), 0..8),
         from in 0usize..5, to in 0usize..5,
     ) {
-        // only on loop-free graphs
+        // loop-free by construction: edges go up
+        let pairs: Vec<_> = pairs.into_iter().filter(|(a, b)| a < b).collect();
         let (its, es) = model(5, &[0; 5], &pairs);
-        prop_assume!(cycles(&its, &es).is_empty());
         let mut with_new = es.clone();
         with_new.push(edge(&name(from), &name(to)));
         let closes = !cycles(&its, &with_new).is_empty();

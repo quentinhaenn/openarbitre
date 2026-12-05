@@ -338,7 +338,15 @@ fn decode_refuses_everything_else() {
         "[",
         "{",
         "99999999999999999999",
+        "\"a\nb\"",
     ] {
         assert_eq!(decode(bad), None, "{bad:?}");
     }
+}
+
+#[test]
+fn decode_bounds_nesting() {
+    let deep = |n: usize| format!("{}{}", "[".repeat(n), "]".repeat(n));
+    assert!(decode(&deep(30)).is_some());
+    assert_eq!(decode(&deep(200)), None);
 }

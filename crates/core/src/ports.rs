@@ -16,7 +16,7 @@ pub enum PortError {
 }
 
 /// Where `Repo::fingerprints` looks: a given working copy, or the repository's default branch.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Place {
     Copy(String),
     Default,

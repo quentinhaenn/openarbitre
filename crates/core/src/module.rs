@@ -13,7 +13,9 @@ use crate::catalog::ActionDescriptor;
 use crate::clock::Clock;
 use crate::error::ActionError;
 use crate::hlc::DeviceId;
-use crate::item::{BadRecord, Edge, Item, ItemApplyError, ItemOp};
+use crate::item::{
+    Actor, BadRecord, Edge, Item, ItemApplyError, ItemOp, apply_items, read_edges, read_items,
+};
 use crate::merge::RecordState;
 use crate::store::{ApplyError, LocalChange, Store, StoreError};
 use crate::value::{Output, Value};
@@ -141,27 +143,49 @@ impl<'a, S: Store> ModuleStore<'a, S> {
     }
 
     /// The item `id`, if it decodes (RG-STA1-7.2).
-    pub async fn item(&self, _id: &str) -> Result<Option<Item>, StoreError> {
-        todo!("T-4: ModuleStore::item, RG-STA1-7.2")
+    pub async fn item(&self, id: &str) -> Result<Option<Item>, StoreError> {
+        Ok(read_items(self.store)
+            .await?
+            .0
+            .into_iter()
+            .find(|i| i.id == id))
     }
 
     /// Every item and the records that do not decode, creation order (RG-STA1-7.2).
     pub async fn items(&self) -> Result<(Vec<Item>, Vec<BadRecord>), StoreError> {
-        todo!("T-4: ModuleStore::items, RG-STA1-7.2")
+        read_items(self.store).await
     }
 
     pub async fn edges(&self) -> Result<(Vec<Edge>, Vec<BadRecord>), StoreError> {
-        todo!("T-4: ModuleStore::edges, RG-STA1-7.2")
+        read_edges(self.store).await
     }
 
     /// `own` changes of this namespace and item `ops` in one atomic apply, the actor being
     /// this module (RG-STA1-1.2, 7.1).
     pub async fn apply_items(
         &self,
-        _own: &[(String, String, Change)],
-        _ops: &[ItemOp],
+        own: &[(String, String, Change)],
+        ops: &[ItemOp],
     ) -> Result<Vec<Write>, ItemApplyError> {
-        todo!("T-4: ModuleStore::apply_items, RG-STA1-7.1")
+        let own = own
+            .iter()
+            .map(|(category, id, change)| LocalChange {
+                record: self.record(category, id),
+                change: change.clone(),
+                author: self.author,
+            })
+            .collect();
+        let actor = Actor::Module(self.module);
+        apply_items(
+            self.store,
+            self.clock,
+            self.author,
+            actor,
+            own,
+            ops,
+            &[self.module],
+        )
+        .await
     }
 }
 
