@@ -67,6 +67,7 @@ version = "0.1.0"
 dependencies = [
  "arbitre-core",
  "arbitre-diff",
+ "arbitre-plan",
  "arbitre-sqlite",
  "clap",
  "jiff",
@@ -91,6 +92,14 @@ dependencies = [
  "toml_edit",
  "tree-sitter",
  "tree-sitter-rust",
+]
+
+[[package]]
+name = "arbitre-plan"
+version = "0.1.0"
+dependencies = [
+ "arbitre-core",
+ "jiff",
 ]
 
 [[package]]
