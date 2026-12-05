@@ -238,3 +238,8 @@ Spécificateur, 2026-12-05. Règles dans `02_specs.md` (modèle de contrôle en 
 - **F-19** → clé `(chantier, point)` (RG-21.5) ; une seule question « déjà fait ? » tous appareils confondus (RG-23.2) ; refus visible en alerte (RG-21.9).
 - **F-20** → geste renvoyé dans `Actif`, fermable par une session de son chantier (RG-24.4, RG-20.7) ; « réponse non délivrée » en alerte (RG-21.8) ; une question épinglée ne masque jamais un urgent (RG-34.2).
 - **Hors failles** → RENVOI-10 et RENVOI-11, mal placés dans la matrice d'US-16 depuis l'itération 1, remis dans la table des renvois ; nouvelle ambiguïté AMB-38 (véracité de la cible déclarée).
+
+## Arbitrages de Quentin sur l'itération 2 (2026-12-05)
+
+- **OpenArbitre exécute lui-même les commandes autorisées** (exécuteur, bail exclusif, retrait possible) ; la session ne fait que demander l'exécution. Validé.
+- **Une copie de travail (worktree) par session dès la V1** : RG-29.1 entre en V1. Validé.
