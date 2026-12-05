@@ -2,38 +2,117 @@
   "feature": "ST-33 — Gesture deposit: forms, categories, typed objects",
   "started_at": "2026-12-05T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md § ST-33",
-  "current_phase": "5_da_done_awaiting_plan_approval",
+  "current_phase": "8_review_done_awaiting_pr_split",
   "phases": {
-    "1_story": {"status": "done", "file": ".ctdd/stories/ST-33/01_story.md"},
-    "1b_ux": {"status": "done", "file": ".ctdd/stories/ST-33/01b_ux.md", "note": "CLI surface only"},
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-33/01_story.md"
+    },
+    "1b_ux": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-33/01b_ux.md",
+      "note": "CLI surface only"
+    },
     "2_specs": {
       "status": "done",
       "file": ".ctdd/stories/ST-33/02_specs.md",
       "version": 2,
-      "history": [".ctdd/stories/ST-33/history/02_specs_v1.md"],
-      "questions_for_quentin": ["Q-ST33-1", "Q-ST33-2", "Q-ST33-3", "Q-ST33-5"],
-      "note": "defaults recorded in the specs; none blocks the plan"
+      "history": [
+        ".ctdd/stories/ST-33/history/02_specs_v1.md"
+      ],
+      "questions_for_quentin": [
+        "Q-ST33-1",
+        "Q-ST33-2",
+        "Q-ST33-3",
+        "Q-ST33-5"
+      ],
+      "note": "arbitrations of 2026-12-05 applied (multi-line commands, draft/preprod accepted, report recipients, refusal list); Q-ST33-1 to 5 closed"
     },
-    "3_archi": {"status": "done", "file": ".ctdd/stories/ST-33/03_archi.md"},
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-33/03_archi.md"
+    },
     "4_plan": {
       "status": "done",
       "file": ".ctdd/stories/ST-33/04_plan.md",
       "version": 2,
       "zones": ".ctdd/stories/ST-33/zones.toml",
-      "history": [".ctdd/stories/ST-33/history/04_plan_v1.md"],
-      "questions_for_quentin": ["Q-ST33-4"],
-      "note": "3 PRs; prerequisite: CI edge table rows for arbitre-agents and arbitre-sources (ci-change); mutation suspended, catch-up noted"
+      "history": [
+        ".ctdd/stories/ST-33/history/04_plan_v1.md"
+      ],
+      "questions_for_quentin": [
+        "Q-ST33-4"
+      ],
+      "note": "arbitrations applied; 3 PRs, all tasks on branch st-33/story"
     },
     "5_da": {
       "status": "done",
       "file": ".ctdd/stories/ST-33/05_da_review.md",
       "iterations": [
-        {"iteration": 1, "verdict": "BLOCKED", "findings": {"blocking": ["F-1"], "major": ["F-2", "F-3", "F-4", "F-5", "F-6", "F-7"], "minor": ["F-8", "F-9", "F-10", "F-11", "F-12"]}, "changes_applied": true},
-        {"iteration": 2, "verdict": "PASSE AVEC RÉSERVES", "findings": {"blocking": [], "major": [], "minor": ["F-13", "F-14"]}, "changes_applied": false}
+        {
+          "iteration": 1,
+          "verdict": "BLOCKED",
+          "findings": {
+            "blocking": [
+              "F-1"
+            ],
+            "major": [
+              "F-2",
+              "F-3",
+              "F-4",
+              "F-5",
+              "F-6",
+              "F-7"
+            ],
+            "minor": [
+              "F-8",
+              "F-9",
+              "F-10",
+              "F-11",
+              "F-12"
+            ]
+          },
+          "changes_applied": true
+        },
+        {
+          "iteration": 2,
+          "verdict": "PASSE AVEC RÉSERVES",
+          "findings": {
+            "blocking": [],
+            "major": [],
+            "minor": [
+              "F-13",
+              "F-14"
+            ]
+          },
+          "changes_applied": false
+        }
       ],
-      "history": [".ctdd/stories/ST-33/history/05_da_review_v1.md"]
+      "history": [
+        ".ctdd/stories/ST-33/history/05_da_review_v1.md"
+      ]
     },
-    "6_skeleton": {"status": "pending", "note": "no code before the human approves the plan"}
+    "6_skeleton": {
+      "status": "done",
+      "note": "folded into implementation: crate and module shells written with tests, no separate skeleton commit"
+    },
+    "7_implementation": {
+      "status": "done",
+      "tasks": {
+        "T-1": "done",
+        "T-2": "done",
+        "T-3": "done",
+        "T-5": "done",
+        "T-4": "done",
+        "T-6": "done",
+        "T-7": "done"
+      },
+      "note": "mutation suspended; catch-up files: crates/agents/src/{gesture,key,report}.rs"
+    },
+    "8_review": {
+      "status": "done",
+      "note": "ponytail-review and reviewer pass by the implementing agent; findings in pr_body.md"
+    }
   },
   "ddd_zone": "core",
   "da_max_iterations": 3

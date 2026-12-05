@@ -728,3 +728,26 @@ fn revalidate_reports_a_corrupted_extension_and_settings_never_fatal() {
         .collect();
     assert_eq!(ids, ["gesture_record_invalid", "settings_invalid"]);
 }
+
+#[test]
+fn the_caller_session_is_stored_and_shown_as_who_waits() {
+    let c = ctx("session");
+    let flags = [
+        "--title",
+        "Merge PR #36 of app",
+        "--command",
+        "gh x",
+        "--object",
+        "other:x",
+    ];
+    let (code, _) = c.with(
+        &c.deposit_args("authorize", &flags),
+        &[("ARBITRE_SESSION", "s1")],
+    );
+    assert_eq!(code, 0);
+    let g = &c.gestures()[0];
+    assert_eq!(
+        (g["waiting"].as_str(), g["depositor"].as_str()),
+        (Some("s1"), Some("unverified depositor"))
+    );
+}
