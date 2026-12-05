@@ -1,6 +1,8 @@
 //! Foundation `arbitre.item.*` actions: read the piles, retire and restore edges
 //! (ST-A1 specs RG-STA1-1.3, 1.6, 5.1, 5.2).
 
+use std::collections::BTreeSet;
+
 use arbitre_core::{
     ActionDescriptor, ActionError, Actor, BadRecord, Edge, Item, ItemOp, Property, Schema, Value,
     apply_items, playable, read_edges, read_items, status, unblocks, unblocks_direct,
@@ -150,7 +152,13 @@ fn opt<'a>(pairs: &mut Vec<(&'a str, Value)>, key: &'a str, v: &Option<String>) 
     }
 }
 
-fn row(i: &Item, items: &[Item], edges: &[Edge], now: u64) -> Vec<(&'static str, Value)> {
+fn row(
+    i: &Item,
+    items: &[Item],
+    edges: &[Edge],
+    ok: &BTreeSet<String>,
+    now: u64,
+) -> Vec<(&'static str, Value)> {
     let s = |x: &str| Value::Str(x.into());
     let shown = match status(i, None, now) {
         arbitre_core::ItemStatus::Stored(st) => st.as_str(),
@@ -164,10 +172,7 @@ fn row(i: &Item, items: &[Item], edges: &[Edge], now: u64) -> Vec<(&'static str,
         ("status", s(shown)),
         ("creator", s(&i.creator.as_text())),
         ("recipient", s(i.recipient.as_str())),
-        (
-            "playable",
-            Value::Bool(playable(items, edges).contains(&i.id)),
-        ),
+        ("playable", Value::Bool(ok.contains(&i.id))),
         ("unblocks", Value::Int(unblocks(items, edges, &i.id) as i64)),
         (
             "unblocks_direct",
@@ -210,9 +215,10 @@ fn list_items(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
         ));
     }
     let now = env.clock.now();
+    let ok = playable(&items, &edges);
     let rows = items
         .iter()
-        .map(|i| row(i, &items, &edges, now))
+        .map(|i| row(i, &items, &edges, &ok, now))
         .filter(|r| {
             let is = |key: &str, want: Option<&str>| {
                 want.is_none_or(|w| {
@@ -239,7 +245,13 @@ fn show(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
         .iter()
         .find(|i| i.id == id)
         .ok_or_else(|| ActionError::refusal("item_not_found", format!("no item {id}")))?;
-    let mut r = row(item, &items, &edges, env.clock.now());
+    let mut r = row(
+        item,
+        &items,
+        &edges,
+        &playable(&items, &edges),
+        env.clock.now(),
+    );
     let touching = edges
         .iter()
         .filter(|e| e.from == id || e.to == id)

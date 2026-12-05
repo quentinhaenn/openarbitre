@@ -2,7 +2,7 @@
   "feature": "ST-A1 — Foundation amendments: items, edges, pilot-only actions, caller, shared ports, dependencies, boundary CI",
   "started_at": "2026-12-05T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md § ST-A1",
-  "current_phase": "6_skeleton_done_pr1",
+  "current_phase": "8_review_done_pr1",
   "phases": {
     "1_story": {
       "status": "done",
@@ -89,14 +89,22 @@
     "6_skeleton": {
       "status": "done",
       "scope": "PR 1 (T-1 to T-6)",
-      "completed_at": "2026-12-05T00:00:00+00:00",
+      "completed_at": "2026-12-05T17:28:50+00:00",
       "note": "types and signatures with todo!(), red tests per matrix"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done_pr1",
+      "scope": "T-1 to T-6",
+      "completed_at": "2026-12-05T17:28:50+00:00",
+      "note": "mutation suspended by the human (2026-12-05), catch-up session later"
     },
     "8_review": {
-      "status": "pending"
+      "status": "done_pr1",
+      "completed_at": "2026-12-05T17:28:50+00:00",
+      "findings_open": [
+        "PROP-STA1-3 SQLite kill test not written (apply_local atomicity covered by SimStore full-store test and the existing sqlite crash suite)",
+        "mutation not run: item.rs, graph.rs (Full), ports.rs, sim_ports.rs (Std), value.rs decode"
+      ]
     }
   },
   "ddd_zone": "core",
