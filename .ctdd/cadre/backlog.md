@@ -2,6 +2,8 @@
 
 Placed into `04_plan.md` at the recalibration after ST-04. Each entry is a raw need, not a spec.
 
+**Placement status at plan v4 (2026-12-05):** BL-4 placed; BL-1 partly placed; BL-2 and BL-3 left, with a reason under each entry.
+
 ## BL-1: PR dependency graph, sorted by measured priority
 
 **Raised by Quentin, 2026-11-04.**
@@ -27,11 +29,15 @@ Placed into `04_plan.md` at the recalibration after ST-04. Each entry is a raw n
 
 **Open at placement time.** Source of customer urgency (which tracker first), default weights, the threshold for "too close", the forge API used to read PRs (GitHub first).
 
+**Status (plan v4): partly placed.** Its foundations are in V1: generic item and "blocks" relation (ST-A1), explainable weighted score with "unblocks" and a per-item breakdown (ST-06), GitHub source read through `gh` (ST-34). Not placed yet: PRs as source items with stacked-PR edges, the graph view, customer urgency and zone criticality. Reason: wait until the V1 score is used on real gestures, so that weights and factors come from use, not guesses.
+
 ## BL-2: several calendars and several accounts
 
 **Raised by Quentin, 2026-11-06.**
 
 **Need.** Planning reads and writes more than one calendar, possibly from more than one account (e.g. a personal Google account and a Workspace account), and places items across them.
+
+**Status (plan v4): not placed.** Calendars come after V1; this is checked at the cycle of ST-09 and ST-10.
 
 **Placement.** Planning module, calendar adapters (ST-15b Google, ST-17 CalDAV). To check at placement time: what the specs assume today (one account per adapter?), where conflicts between calendars are resolved, how credentials are stored per account.
 
@@ -45,6 +51,8 @@ Placed into `04_plan.md` at the recalibration after ST-04. Each entry is a raw n
 
 **Placement.** Decision diff, after ST-23 and the OSS trials show what the families cannot express.
 
+**Status (plan v4): not placed.** Same reason: ST-23 has not run yet.
+
 ## BL-4: agents module
 
 **Raised by Quentin, 2026-12-05.** Source: `.ctdd/cadre/bande-agents-2026-12-05.md` (needs B1 to B11, 20 pain points). Those needs and pain points are requirements, not suggestions.
@@ -56,3 +64,5 @@ Placed into `04_plan.md` at the recalibration after ST-04. Each entry is a raw n
 **Order inside the module.** 1) an adapter that reads the agents' tasks and feeds them into the planning stack (the harness strip, rebuilt); then one story each for resources, consumption, enforced C-TDD cycle. Context isolation (B11) is V2.
 
 **Open at placement time.** Lane and position in `04_plan.md`, the foundation stories it needs (generic item, "blocks" relation), first sources supported by the adapter.
+
+**Status (plan v4): placed.** Foundation in ST-A1 (lane F); lane A: S7 → ST-33 (gesture deposit) → ST-34 (sources, reconciliation) → ST-37 (executor) → ST-38 (sessions, model per role) → ST-39 (enforced cycle, cleanup), then ST-43 (limits, right after V1); lane U: S6 → ST-35 (`arbitre serve`, local PWA) → ST-36 (presence window, go). Shared memory (B12) in ST-41 and ST-42. Context isolation (B11) is V2; US-33 is out of the plan.

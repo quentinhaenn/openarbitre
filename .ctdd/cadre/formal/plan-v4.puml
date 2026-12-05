@@ -1,0 +1,98 @@
+@startuml plan-v4
+title Plan v4 — stories de la V1 par voie, et leurs dépendances (J1 en gras)
+left to right direction
+skinparam rectangleRoundCorner 8
+skinparam defaultFontSize 11
+skinparam rectangle {
+  BackgroundColor<<J1>> #FFE8A3
+  BorderThickness<<J1>> 2
+  BackgroundColor<<spike>> #E6F0FF
+  BackgroundColor<<apres>> #EEEEEE
+}
+
+rectangle "Fait" as Fait #DDF5DD {
+  rectangle "ST-01..ST-04\nsocle" as Socle
+  rectangle "S5, réglage\ndes agents" as Done2
+}
+
+rectangle "Voie F — socle étendu" as VF {
+  rectangle "**ST-A1**\namendement du socle\nA-1..A-8 · L forte" as A1 <<J1>>
+  rectangle "ST-07\nMCP · M moy." as S07
+  rectangle "ST-41\nmémoire : affirmer,\nlire, chercher · L moy." as S41
+  rectangle "ST-42\nmémoire : TBox,\ncontradictions, fraîcheur\n· L moy." as S42
+}
+
+rectangle "Voie P — planning" as VP {
+  rectangle "**ST-05**\nextension planning\n· M moy." as S05 <<J1>>
+  rectangle "**ST-06**\npile, score,\nun geste à la fois · L moy." as S06 <<J1>>
+}
+
+rectangle "Voie A — agents et sources" as VA {
+  rectangle "S7\nlanceur Claude Code\n· S faible" as SP7 <<spike>>
+  rectangle "**ST-33**\ndépôt de gestes\n· L moy." as S33 <<J1>>
+  rectangle "**ST-34**\nsources,\nrapprochement · L moy." as S34 <<J1>>
+  rectangle "**ST-37**\nexécuteur et bail\n· M forte" as S37 <<J1>>
+  rectangle "ST-38\nsessions, modèle\npar rôle · L forte" as S38
+  rectangle "ST-39\ncycle imposé\net ménage · L moy." as S39
+  rectangle "ST-43\nlimites (US-31)\njuste après la V1" as S43 <<apres>>
+}
+
+rectangle "Voie U — interface du pilote" as VU {
+  rectangle "**S6**\nWebAuthn, verrouillage,\nseuils de serve · S moy." as SP6 <<spike>>
+  rectangle "**ST-35**\narbitre serve + PWA\n+ banc de repos · M moy." as S35 <<J1>>
+  rectangle "**ST-36**\nfenêtre de présence\net go · M forte" as S36 <<J1>>
+}
+
+rectangle "Voie D — decision diff (place réservée)" as VD {
+  rectangle "ST-22\nreprise phase 4" as S22
+  rectangle "ST-23 → ST-24 → ST-25\n→ G-3 → ST-26" as D1
+  rectangle "ST-27 → ST-28 → ST-29\n→ ST-30 → ST-31 → ST-32" as D2
+}
+
+rectangle "Après la V1" as Apres <<apres>> {
+  rectangle "Voie P : ST-08, ST-09, S8,\nST-11 .. ST-15b (ST-17 en repli)" as PA
+  rectangle "Voie M : ST-04b, ST-18, ST-19,\nS1-B + S2, ST-20, ST-21" as MA
+}
+
+Socle --> A1
+Socle --> S22
+Done2 --> S07
+A1 --> S05
+A1 --> S33
+A1 --> S07
+A1 --> S35
+S05 --> S06
+S06 --> S35
+SP6 --> S35
+SP6 --> S36
+S33 --> S34
+S34 --> S36
+S35 --> S36
+S36 --> S37
+S33 --> S37
+SP7 --> S38
+S07 --> S38
+S35 --> S38
+S33 --> S38
+S38 --> S39
+S34 --> S39
+S36 --> S39
+S07 --> S41
+S41 --> S42
+S33 --> S42
+S36 --> S42
+S38 --> S42
+S38 --> S43
+S22 --> D1
+D1 --> D2
+S07 --> D2
+S06 --> PA
+S36 --> MA
+PA --> MA
+
+legend right
+  J1 (jaune) = premier jalon utilisable : journée et gestes des agents pilotés
+  depuis OpenArbitre. N = 2 : soirée 17 ; N = 3 : soirée 13.
+  V1 = fin de ST-42 (N = 2 : soirée 23 ; N = 3 : soirée 18).
+endlegend
+@enduml

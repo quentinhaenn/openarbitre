@@ -138,6 +138,17 @@ Aucun RPC entre processus d'arbitre : ils partagent le fichier SQLite (WAL). Le 
 
 **Amendements du socle** (mini-cycle `ST-Ax`) : A-1 drapeau `pilot_only` du catalogue ; A-2 parité `GUI \ pilot_only ⊆ CLI ⊆ MCP` dans le test de conformité (CONFLIT-27) ; A-3 élément, arêtes et `ModuleStore` étendu, en une transaction ; A-4 identité de l'appelant dans `Context` ; A-5 actions et données de la mémoire au socle, mots réservés ; A-6 ports `Repo`, `Forge`, `TextIndex` ; A-7 dépendances (`tiny_http`, `p256`, `sha2`, `leptos`) ; A-8 CI des frontières. `Store` est inchangé.
 
+# Plan (v4)
+
+Source : `.ctdd/cadre/04_plan.md` (v4), qui détaille les fiches, les collisions et le calendrier.
+
+![Stories de la V1 par voie, et leurs dépendances](plan-v4.png)
+
+- **Voies V1** : F (socle étendu : ST-A1, ST-07, ST-41, ST-42), P (planning : ST-05, ST-06), A (agents et sources : S7, ST-33, ST-34, ST-37, ST-38, ST-39), U (interface du pilote : S6, ST-35, ST-36). **D** (decision diff, ST-22 reprise à la phase 4, puis ST-23 à ST-32) tourne en parallèle, avec une place réservée. Le téléphone (voie M) et l'agenda (suite de P) viennent après la V1 ; US-31 (ST-43) juste après.
+- **Amendements du socle** A-1 à A-8 : tous dans ST-A1, en trois PR fusionnées dans l'ordre A-7/A-8, puis A-1/A-2/A-4, puis A-3/A-5/A-6.
+- **J1, premier jalon utilisable** (journée et gestes des agents pilotés depuis OpenArbitre) : ST-A1, ST-05, ST-06, ST-33, ST-34, S6, ST-35, ST-36, ST-37. Soirée 17 avec N = 2, soirée 13 avec N = 3. **V1** : soirée 23 (N = 2) ou 18 (N = 3). Durées recalibrées (`k_m` = 1,89, `k_a` = 1,67), budget de 4,8 points par soirée, un seul cycle fort à la fois.
+- **Garde de performance** d'`arbitre serve` : banc `scripts/ci.d/70-st35-serve-idle.sh`, livré par ST-35, seuils fixés par S6.
+
 # Arbitrages de Quentin
 
 Sur la spec formelle (2026-12-05) : statut `inconnu` au socle ; `bloque`, `partie_de`, `remplace` en V1 (`remplace` reporté après la V1 à l'itération 2) ; ordre proposé par score, ordre final de l'utilisateur ; première réponse reçue par la machine exécutante ; phases propres au chantier et amendables ; actions du pilote par l'interface seule.
