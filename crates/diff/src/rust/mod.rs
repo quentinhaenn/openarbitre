@@ -18,8 +18,10 @@ impl Reader for Rust {
 
     /// An identifier that is not `crate`, `self`, `super` or `$crate`.
     fn segment_ok(&self, segment: &str) -> bool {
-        let _ = segment;
-        todo!("T-5: Rust::segment_ok, RG-ST22-1.5")
+        let mut c = segment.chars();
+        c.next().is_some_and(|f| f == '_' || f.is_alphabetic())
+            && c.all(|c| c == '_' || c.is_alphanumeric())
+            && !["crate", "self", "super"].contains(&segment)
     }
 
     fn example(&self) -> &'static str {

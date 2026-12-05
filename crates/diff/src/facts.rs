@@ -22,11 +22,13 @@ impl FileProblem {
     }
 }
 
+type ReadFn<'a> = Box<dyn Fn(&str) -> Result<String, FileProblem> + 'a>;
+
 /// The repository as a reader sees it: paths, and file contents on demand.
 pub struct Snapshot<'a> {
     /// Repository-relative, `/` separators; order is not significant.
     pub paths: Vec<String>,
-    read: Box<dyn Fn(&str) -> Result<String, FileProblem> + 'a>,
+    read: ReadFn<'a>,
 }
 
 impl<'a> Snapshot<'a> {
@@ -146,8 +148,8 @@ pub struct Extraction {
     pub unreadable: Vec<Unreadable>,
     /// Handled extension but no identity (no package, custom target path).
     pub not_checked: Vec<String>,
-    /// Files this reader handled (counts `checked_files`).
-    pub checked: Vec<String>,
+    /// Files this reader handled, with the modules they may hold (counts `checked_files`).
+    pub checked: Vec<(String, Scope)>,
 }
 
 /// One per language; registered in `readers()`.

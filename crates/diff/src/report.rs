@@ -1,6 +1,8 @@
 //! The report value, its schema, headline and error ids (RG-ST22-2.6, 2.7, G.5).
 
-use arbitre_core::{ActionError, Schema, Value};
+use std::collections::BTreeSet;
+
+use arbitre_core::{ActionError, Property, Schema, Value};
 
 use crate::invariants::Issue;
 
@@ -48,45 +50,292 @@ pub struct Report {
     pub violations: Vec<Violation>,
 }
 
+fn s(x: &str) -> Value {
+    Value::Str(x.into())
+}
+
+fn obj<const N: usize>(kv: [(&str, Value); N]) -> Value {
+    Value::Object(kv.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+}
+
+fn int(n: usize) -> Value {
+    Value::Int(i64::try_from(n).unwrap_or(i64::MAX))
+}
+
+fn strs(v: &[String]) -> Value {
+    Value::List(v.iter().map(|x| s(x)).collect())
+}
+
+fn plural(n: usize, word: &str) -> String {
+    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
+}
+
 impl Report {
     /// `fail` iff violations or unreadable entries (RG-ST22-2.3).
     pub fn failed(&self) -> bool {
-        todo!("T-4: Report::failed, RG-ST22-2.3")
+        !self.violations.is_empty() || !self.unreadable.is_empty()
     }
 
     pub fn to_value(&self) -> Value {
-        todo!("T-4: Report::to_value, RG-ST22-2.7")
+        let list = |v: Vec<Value>| Value::List(v);
+        let mut out = obj([
+            (
+                "bypassed",
+                list(
+                    self.bypassed
+                        .iter()
+                        .map(|b| {
+                            obj([
+                                ("file", s(&b.file)),
+                                ("invariant", s(&b.invariant)),
+                                ("problem", s(&b.problem)),
+                                ("reason", s(&b.reason)),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
+            (
+                "counts",
+                obj([
+                    ("bypassed", int(self.bypasses)),
+                    ("checked_files", int(self.checked_files)),
+                    ("invariants", int(self.invariants)),
+                    ("not_checked", int(self.not_checked.len())),
+                    ("suspect", int(self.suspect.len())),
+                    ("unreadable", int(self.unreadable.len())),
+                    ("violations", int(self.violations.len())),
+                ]),
+            ),
+            ("not_checked", strs(&self.not_checked)),
+            (
+                "suspect",
+                list(
+                    self.suspect
+                        .iter()
+                        .map(|x| {
+                            obj([
+                                ("invariant", s(&x.invariant)),
+                                ("no_code_matches", s(&x.no_code_matches)),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
+            (
+                "unreadable",
+                list(
+                    self.unreadable
+                        .iter()
+                        .map(|u| {
+                            obj([
+                                ("at", s(&u.at)),
+                                ("invariant", s(&u.invariant)),
+                                ("problem", s(&u.problem)),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
+            ("verdict", s(if self.failed() { "fail" } else { "pass" })),
+            (
+                "violations",
+                list(
+                    self.violations
+                        .iter()
+                        .map(|v| {
+                            obj([
+                                ("at", s(&v.at)),
+                                ("description", s(&v.description)),
+                                ("from", s(&v.from)),
+                                ("imports", s(&v.imports)),
+                                ("invariant", s(&v.invariant)),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
+        ]);
+        if let (Some(note), Value::Object(o)) = (&self.note, &mut out) {
+            o.insert("note".into(), s(note));
+        }
+        out
     }
 
     /// `diff check failed: N violation[s], M unreadable file[s]` (distinct files, D-10).
     pub fn headline(&self) -> String {
-        todo!("T-4: Report::headline, RG-ST22-2.7")
+        let files: BTreeSet<&str> = self
+            .unreadable
+            .iter()
+            .map(|u| u.at.rsplitn(3, ':').nth(2).unwrap_or(&u.at))
+            .collect();
+        let parts: Vec<String> = [
+            (self.violations.len(), "violation"),
+            (files.len(), "unreadable file"),
+        ]
+        .into_iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, w)| plural(n, w))
+        .collect();
+        format!("diff check failed: {}", parts.join(", "))
     }
 
     /// Success `Ok(value)`; failed `Err(check_failed)` carrying the value as `data`.
     pub fn into_result(self) -> Result<Value, ActionError> {
-        todo!("T-4: Report::into_result, RG-ST22-2.6")
+        let v = self.to_value();
+        if self.failed() {
+            Err(ActionError::refusal("check_failed", self.headline()).with_data(v))
+        } else {
+            Ok(v)
+        }
     }
 }
 
 /// `invariants_refused`, exit 3, `data = {problems}` (RG-ST22-1.6).
 pub fn refused(problems: &[Issue]) -> ActionError {
-    let _ = problems;
-    todo!("T-4: report::refused, RG-ST22-1.6")
+    let msg = format!(
+        "invariants file refused, no invariant applied ({})",
+        plural(problems.len(), "problem")
+    );
+    let list = problems.iter().map(|p| s(&p.to_string())).collect();
+    ActionError::tool_error("invariants_refused", msg)
+        .with_data(obj([("problems", Value::List(list))]))
 }
 
 pub fn not_a_repository(dir: &str) -> ActionError {
-    let _ = dir;
-    todo!("T-4: not_a_repository, RG-ST22-2.2")
+    ActionError::tool_error(
+        "not_a_repository",
+        format!("not inside a git repository: {dir}; run arbitre diff check from your repository"),
+    )
 }
 
 pub fn repository_unreadable(cause: &str) -> ActionError {
-    let _ = cause;
-    todo!("T-4: repository_unreadable, RG-ST22-2.2")
+    ActionError::tool_error(
+        "repository_unreadable",
+        format!("cannot list the repository files: {cause}"),
+    )
+}
+
+fn prop(name: &str, description: &str, required: bool, schema: Schema) -> Property {
+    Property {
+        name: name.into(),
+        description: description.into(),
+        required,
+        schema,
+    }
+}
+
+fn text(name: &str, description: &str) -> Property {
+    prop(
+        name,
+        description,
+        true,
+        Schema::String {
+            min_length: None,
+            max_length: None,
+        },
+    )
+}
+
+fn list_of(name: &str, description: &str, props: Vec<Property>) -> Property {
+    prop(
+        name,
+        description,
+        true,
+        Schema::List(Box::new(Schema::Object(props))),
+    )
 }
 
 pub fn output_schema() -> Schema {
-    todo!("T-4: output_schema, INV-ST22-8")
+    let count = |n: &str, d: &str| {
+        prop(
+            n,
+            d,
+            true,
+            Schema::Integer {
+                minimum: Some(0),
+                maximum: None,
+            },
+        )
+    };
+    Schema::Object(vec![
+        list_of(
+            "bypassed",
+            "The [[bypass]] tables of the invariants file.",
+            vec![
+                text("file", "Bypassed file."),
+                text("invariant", "Bypassed invariant."),
+                text("problem", "Why it is needed, or why it is not."),
+                text("reason", "The reason written in the file."),
+            ],
+        ),
+        prop(
+            "counts",
+            "Totals.",
+            true,
+            Schema::Object(vec![
+                count("bypassed", "Bypass tables."),
+                count("checked_files", "Files a reader handled."),
+                count("invariants", "Declared invariants."),
+                count("not_checked", "Files no reader handles."),
+                count("suspect", "Invariants matching no code."),
+                count("unreadable", "Unreadable entries."),
+                count("violations", "Violations."),
+            ]),
+        ),
+        prop(
+            "note",
+            "Present when no invariant is declared.",
+            false,
+            Schema::String {
+                min_length: None,
+                max_length: None,
+            },
+        ),
+        prop(
+            "not_checked",
+            "Source files in a language no reader handles.",
+            true,
+            Schema::List(Box::new(Schema::String {
+                min_length: None,
+                max_length: None,
+            })),
+        ),
+        list_of(
+            "suspect",
+            "Invariants whose scope matches no code.",
+            vec![
+                text("invariant", "Invariant name."),
+                text("no_code_matches", "Its `from`."),
+            ],
+        ),
+        list_of(
+            "unreadable",
+            "Files in scope the reader could not read entirely.",
+            vec![
+                text("at", "First error, path:line:column."),
+                text("invariant", "Invariant name."),
+                text("problem", "What to do."),
+            ],
+        ),
+        prop(
+            "verdict",
+            "pass or fail.",
+            true,
+            Schema::Enum(vec!["pass".into(), "fail".into()]),
+        ),
+        list_of(
+            "violations",
+            "Forbidden imports found.",
+            vec![
+                text("at", "path:line:column."),
+                text("description", "The invariant's description."),
+                text("from", "Importing module."),
+                text("imports", "Imported item."),
+                text("invariant", "Invariant name."),
+            ],
+        ),
+    ])
 }
 
 #[cfg(test)]
@@ -114,8 +363,10 @@ mod tests {
 
     #[test]
     fn headline_literals() {
-        let mut r = Report::default();
-        r.violations = vec![violation("a.rs:1:1", "x")];
+        let mut r = Report {
+            violations: vec![violation("a.rs:1:1", "x")],
+            ..Report::default()
+        };
         assert_eq!(r.headline(), "diff check failed: 1 violation");
         r.violations.push(violation("a.rs:2:1", "x"));
         r.unreadable = vec![unreadable("b.rs:1:1", "x")];

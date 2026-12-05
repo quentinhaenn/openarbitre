@@ -27,11 +27,12 @@ impl Reader for Fake {
     fn read(&self, snapshot: &Snapshot) -> Extraction {
         let mut out = Extraction::default();
         for path in snapshot.paths.iter().filter(|p| self.handles(p)) {
-            out.checked.push(path.clone());
             let dir = path.rsplit_once('/').map_or("", |(d, _)| d);
             let segs: Vec<&str> = dir.split('/').collect();
             let from = QName::new("fake", "/", &segs);
             out.modules.push(from.clone());
+            out.checked
+                .push((path.clone(), Scope::Module(from.clone())));
             let text = snapshot.read(path).unwrap();
             let mut offset = 0;
             for line in text.split_inclusive('\n') {
