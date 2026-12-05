@@ -2,7 +2,7 @@
 
 ## Traceability
 - Source: `.ctdd/stories/ST-34/01_story.md` (US-1 to US-5); parent rules RG-19.10, RG-20.1 to 20.7, RG-22.7, RG-23.1 to 23.7, RG-21.7 (rule and bounded read; periodic call in ST-36); "Arbitrages de Quentin" sections of `.ctdd/cadre/` (binding); frozen contract of ST-A1 (`Forge`, `ForgeState`, `SourceFreshness`, `item::status`, `may_set_status`); ST-33 typed objects.
-- Date: 2026-12-05. Status: v2 (DA iteration 1 folded: F-1 to F-5, see `05_da_review.md`).
+- Date: 2026-12-05. Status: v3 (v2 = DA iteration 1 folded; v3 = Quentin's arbitrations Q1 (b), Q2 (b), Q3 (c), see "Arbitrations" at the end).
 - Rule ids `RG-ST34-n.m`; parent ids kept in brackets.
 
 ## Glossary
@@ -18,7 +18,7 @@
 | `A_source` | Max age of a reading, setting `sources.max_age`, default 120 s. |
 | Budget | Max forge calls of one run, setting `sources.budget`, default 20. |
 | Run | One execution of `refresh`: select, read within budget, reconcile, write. |
-| Candidate | Active pilot-addressed gesture of form `by_hand` (never `decision`, never `authorize`, DA F-4) that is not verifiable and has waited at least `sources.candidate_after` (default 24 h, see Q3) since creation or since the last "none" answer. |
+| Candidate | Active pilot-addressed gesture of form `by_hand` (never `decision`, never `authorize`, DA F-4) that **the pilot suspects done** with the pilot-only action `source suspect` (Q3 (c)). The tool never makes a gesture a candidate by itself; `sources.candidate_after` is dropped. |
 | Flag | Separate fact "cites closed object `o`" attached to a gesture; never rewrites the gesture. |
 
 ## Specifications by user story
@@ -27,6 +27,7 @@
 **Ref:** US-1.
 
 **RG-ST34-1.1: Main object decides** `@Property` [RG-23.1, US-1/AC-1.1, AC-1.2]
+- **Q2 (b):** a CI run counts as done only if it **passed** (`ForgeObject.passed`, foundation amendment, `CONTRIBUTING.md`); a finished but failed run leaves the gesture active, is not "closed" for flags either, and is not unknown. A review counts as closed when `Merged` or `Closed`.
 - **Pre:** `g` active, addressed to the pilot, verifiable; a reading of `main(g)` younger than `A_source` succeeded.
 - **External state:** object state at the forge. **Simulator:** `SimForge` (put, set_state, fail_next) + `SimClock` + call counter.
 - **Formal:** `closed(reading(main(g))) → stored(g) = done, author = source:github` and `g ∉ pile ∧ g ∈ history`; `open(...) → g unchanged`. Closing is the only effect on `g`; its signed fields are never written.
@@ -64,10 +65,10 @@
 **Ref:** US-3.
 
 **RG-ST34-3.1: One question, whole set** `@Invariant` [RG-23.2, AC-3.1, AC-3.2]
-- **Formal:** `N = candidates; N ≠ ∅ → exactly one open question of key "already_done"` covering all of `N` in plain words (title, form, age); `N = ∅ → none open`. Set change updates the same item; a second one is never created, including on concurrent runs (deterministic id).
+- **Formal:** `N = candidates; N ≠ ∅ → exactly one open question of key "already_done"` covering all of `N` in plain words (title, form, age); `N = ∅ → none open`. Set change updates the same item; a second one is never created, including on concurrent runs (deterministic id). `source suspect` adds to `N` and writes the question in the same atomic apply (actor pilot); a run retires it when `N` becomes empty (gestures closed elsewhere). A new question after an answer takes the next id `source-already-done-<n>` (a closed item cannot be reused).
 
 **RG-ST34-3.2: Answers** `@Property` [AC-3.3, AC-3.4, RG-23.4]
-- **Formal:** options `all_done` (every listed gesture done, author pilot, no caveat), `none` (each listed gesture postponed by `candidate_after`), `one_by_one` (question closed, gestures untouched, not re-asked for `candidate_after`). The answer is the `pilot_only` action `source answer` (author `UiUser`, CLI and MCP refused): in one atomic apply it applies the effect as the pilot, closes the question and updates the facts. `reconcile_source` itself never closes anything on the pilot's behalf (DA F-1). `by_hand ∧ pilot declares done → done at once` (RG-23.4): no extra step, no warning.
+- **Formal:** options `all_done` (every listed gesture done, author pilot, no caveat) and `none` (every listed gesture stays active and is no longer a candidate; `one_by_one` is dropped: with a pilot-made list it is the same as `none`). The answer is the `pilot_only` action `source answer` (author `UiUser`, CLI and MCP refused): in one atomic apply it applies the effect as the pilot, closes the question and updates the facts. `reconcile_source` itself never closes anything on the pilot's behalf (DA F-1). `by_hand ∧ pilot declares done → done at once` (RG-23.4): no extra step, no warning.
 - **Errors:** a listed gesture closed meanwhile → skipped silently in the answer.
 
 ### SPEC-US-4: Honest unknown
@@ -125,7 +126,9 @@
 | 16 | Idle | Edge | nothing | process up | no call, no wakeup | 5.1 |
 | 17 | Empty pile, old reading | Edge | display | age > max | "not up to date" | 4.2 |
 | 18 | Authorized gesture merged by hand | Edge | merged | authorize, no execution | done + "outside the executor" | 1.5 |
-| 19 | Candidate set changes | Edge | new by_hand gesture after 24 h | question open | same question updated | 3.1 |
+| 19 | Candidate set changes | Edge | pilot suspects another by_hand gesture | question open | same question updated | 3.1 |
+| 26 | CI run finished, failed | Edge | `Closed`, `passed = false` | main object | gesture stays active, not flagged | 1.1 |
+| 27 | Gesture never suspected by the pilot | Edge | 24 h passed, no object | by_hand | never in the question | 3.1 |
 | 20 | CLI calls the answer | Error | answer by CLI | — | refused `pilot_only` | 3.2 |
 | 21 | Hand gesture declared done | Nominal | pilot done | by_hand | done at once, no caveat | 3.2 |
 | 22 | Write failure during apply | Error | store error | — | nothing written, facts unchanged, next run retries | 6.1 |
@@ -148,7 +151,7 @@
 |---|---|---|---|
 | CONFLICT-ST34-1 | RG-19.10 vs frozen `item::status` | `status` derives unknown only for source-created items; gestures are module-created. | RG-ST34-4.1: a separate pure function in `core/source.rs` taking the same freshness; frozen file untouched. Decided. |
 | CONFLICT-ST34-2 | RG-20.2 a vs frozen `may_set_status` | A source cannot set the status of an item whose creator is a module. Closing a gesture "by the source" is refused by the frozen rule. | Architecture phase: close as the creating module through the agents wiring (no frozen amendment), the source named in the fact. Alternative: amend the closing rule. To decide in architecture. |
-| CONFLICT-ST34-3 | RG-23.1 vs `ForgeObject` | A finished CI run cannot be told passed from failed (state is Open/Closed/Merged). | Q2. |
+| CONFLICT-ST34-3 | RG-23.1 vs `ForgeObject` | A finished CI run cannot be told passed from failed (state is Open/Closed/Merged). | Decided Q2 (b): `ForgeObject.passed` added (amendment). |
 | CONFLICT-ST34-4 | RG-ST34-2.2 vs ST-06 | The ordering rule lives in ST-06's code; ST-34 only exposes the predicate. | Predicate in `core/source.rs`; ST-36 composes. Recorded. |
 | AMB-28 | RG-23.2 | "candidate" undefined. | Definition in the glossary, Q3. |
 | AMB-ST34-1 | pain point 6 | "branch deleted", "secret set" cannot be read. | Out of scope; they stay in the grouped question. |
@@ -180,3 +183,9 @@
 - **Q3: which gestures nobody can verify go in the "already done?" question, and when?** (a) All, as soon as deposited. (b) Those still open after 24 hours (setting). (c) Those you flag by hand. **Recommendation (b)**: (a) re-creates "everything arrives at once" (pain point 1).
 
 Minor points decided (recorded): max age 2 min, budget 20 calls, timeout 5 s, one run at a time; closing mechanism left to architecture (CONFLICT-ST34-2).
+
+## Arbitrations (Quentin, 2026-12-05, binding)
+
+- **Q1 (b)**: a gesture citing a merged review only as a secondary object is never current or first and joins the grouped question. In this version it is flagged (RG-ST34-2.1) and never current; it joins the grouped question only if it is `by_hand` and the pilot suspects it (Q3 (c) prevails: the tool never adds a gesture by itself).
+- **Q2 (b)**: only a passed CI run counts as done; `ForgeObject.passed`.
+- **Q3 (c)**: only gestures the pilot flags with `source suspect` (pilot-only) go into the grouped question.

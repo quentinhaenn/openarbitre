@@ -100,6 +100,8 @@ Everything public in this repository is written in English: code, comments, mess
 | gesture (ST-33) | item of type `gesture` or `pending_decision` created by module `agents`, with extension record `agents/gesture/<id>`; ids `g-<16 hex>` (deposit) and `p-<16 hex>` (report point, framing batch) |
 | form | `Form`: `authorize` (a command), `by_hand` (2 to 4 steps), `decision` (lettered options); the extension also stores `point` for a report point |
 | depositor | who deposits: `tool`, `Context.caller` (stored as `session`), `chantier`, `repo`, `copy`; `verified` is always `0` until ST-38a ("unverified depositor") |
+| source fact, reading (ST-34) | `arbitre/source/o:<kind:locator>` (`at`, `state`, `passed`, `version`, `error`), `arbitre/source/g:<item id>` (`flags`, `closed_by`, `noted`, `suspected`); `Reading`, `GestureFact`, `reconcile_source` |
+| suspected done (ST-34) | gesture the pilot flagged with `source suspect` (pilot-only): the only candidates of the grouped question `source-already-done-<n>` |
 | refusal record | `agents/refusal/<id>`: a refused deposit, kept with title and reason, listed by `arbitre agents refusal list` (no signal) |
 
 ## `Cargo.lock`
@@ -173,6 +175,7 @@ Since ST-04 (RG-ST04-G.2), changing any of the following is a **foundation amend
 - Test tooling under `crates/cli/tests/support/` and `crates/cli/tests/conformance.rs`: the observer API (`Observer::start(Mode::{Open, Cut})`, `env()`, `take()` returning the `Attempt { host, port }` seen since the last call), the surface contract (`Env`, `Called`, `Surface`), the conformance helpers and checks, and the fake module. They change only as described in "Adding a surface" and "Network clients".
 - Error ids may be added, never removed. ST-A1 adds `item_invalid`, `item_not_found`, `creator_invalid`, `edge_invalid`, `edge_loop`, `edge_not_found`, `parent_invalid`, `actor_forbidden`, `status_final`, `option_invalid` (refusals).
 - ST-A1 PR 2 adds: `ActionDescriptor.pilot_only` (`pilot_only ⇒ mutating`), `check_pilot`, error ids `pilot_only` and `setting_invalid`, record `arbitre/settings/pilot` (fields `<owner>.<name>`), `Forge`, `SimForge`, `Surface::pilot()` and conformance check 7 as `GUI \ pilot_only ⊆ CLI ⊆ MCP`, item transition `done → deleted`, generated item ids `<8 hex>-<device>-<time>-<index>`.
+- ST-34 amendment: `ForgeObject.passed` (a finished CI run succeeded), so a failed run is not done (Q2 (b)); also a foundation command word `source` (actions `source refresh`, `status`, `suspect`, `answer`) and the disposition `arbitre/source` (readings `o:<kind:locator>`, gesture facts `g:<item id>`; see the glossary).
 - Reserved module ids: the foundation's command words (now including `settings`) and `memory`, `item`, `serve`, `mcp`.
 - Conformance check 4 admits writes to `arbitre/item` and `arbitre/edge` besides the module's namespace; check 5 compares them too.
 

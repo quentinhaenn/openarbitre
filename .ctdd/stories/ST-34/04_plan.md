@@ -1,4 +1,4 @@
-# Implementation plan — ST-34: sources and reconciliation (v2)
+# Implementation plan — ST-34: sources and reconciliation (v3)
 
 v2 folds DA iteration 1 (F-1 to F-8, `05_da_review.md`); v1 in `history/04_plan_v1.md`.
 
@@ -108,3 +108,11 @@ Serial reads (parallel if the budget ever grows); one source; CI outcome unknown
 - **Q1: (b)** a gesture citing a merged review only as a secondary object is never current or first and joins the grouped question.
 - **Q2: (b)** only a **passed** CI run counts as done (a finished-but-failed run leaves the gesture open): add a `conclusion` field to the forge port (small foundation amendment, recorded in `CONTRIBUTING.md`).
 - **Q3: (c)** only the hand-made gestures the pilot flags go into the grouped "already done?" question; the tool never adds them by itself.
+
+## Plan v3 notes (after the arbitrations)
+
+- **Q2 (b)**: T-0 (new, first commit): `ForgeObject.passed` added to the frozen `Forge` port, `SimForge` unchanged otherwise, amendment recorded in `CONTRIBUTING.md`; `ports.rs.bak` deleted. T-3 maps a completed run to `Closed` with `passed = (conclusion == success)`; T-1 treats a CI run as closed only when passed.
+- **Q3 (c)**: no age threshold, no `candidate_after`. T-2: `candidates` = active pilot-addressed gestures whose fact says `suspected`; new `pilot_only` action `source suspect` (T-5) checks the form is `by_hand` and writes the fact and the question in one apply. `source answer` has two options, `all_done` and `none`.
+- Facts layout (T-1): `arbitre/source/o:<kind:locator>` one reading per object (`at`, `state`, `passed`, `version`, `error`), `arbitre/source/g:<item id>` per gesture (`flags`, `closed_by`, `noted`, `suspected`). Unknown derives from the reading of the main object (missing, failed or older than `A_source`).
+- Alerts are signals (`signals::deposit`); two applies per run (gestures as `Module("agents")`, question retirement as `Foundation`), both idempotent.
+- Mutation suspended: files to mutate at catch-up are listed in `pr_body.md`.
