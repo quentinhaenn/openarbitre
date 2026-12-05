@@ -1057,10 +1057,7 @@ impl H {
 }
 
 fn sub(v: &Value, k: &str, f: &str) -> Option<String> {
-    match get(v, k) {
-        Some(o) => Some(text(o, f)),
-        None => None,
-    }
+    get(v, k).map(|o| text(o, f))
 }
 
 fn announcement(v: &Value) -> Option<String> {

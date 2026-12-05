@@ -310,10 +310,7 @@ fn a_change_of_current_gesture_is_announced_exactly_once_and_nothing_else() {
             }
             let v = r.call("plan.now", inp(&[])).expect("now");
             let Value::Object(o) = &v else { panic!() };
-            let now = match o.get("current") {
-                Some(c) => Some(text(c, "id")),
-                None => None,
-            };
+            let now = o.get("current").map(|c| text(c, "id"));
             let said = o.contains_key("announcement");
             let expected = prev.is_some() && now != prev;
             assert_eq!(
@@ -413,7 +410,7 @@ fn calls_for(name: &str, n: usize) -> usize {
         ai: None,
         caller: None,
     };
-    let mut run = || ready(Module::<Counting>::execute(&Plan, name, inp(&[]), &ctx)).expect(name);
+    let run = || ready(Module::<Counting>::execute(&Plan, name, inp(&[]), &ctx)).expect(name);
     run(); // first sight ranks the batch
     store.calls.set(0);
     run();
