@@ -1,0 +1,18 @@
+# ST-35 zones: format in CONTRIBUTING.md. A file not listed gets Full; no Full file here.
+Std = [
+  "crates/cli/src/serve/expose.rs",
+  "crates/cli/src/serve/log.rs",
+  "crates/cli/src/serve/changes.rs",
+  "crates/cli/src/serve/agent.rs",
+]
+Gen = [
+  "crates/cli/src/call.rs",
+  "crates/cli/src/serve/mod.rs",
+  "crates/cli/src/serve/routes.rs",
+  "crates/cli/src/serve/watch.rs",
+  "crates/cli/src/serve/refresh.rs",
+  "crates/cli/tests/serve.rs",
+  "crates/cli/tests/serve_agent.rs",
+  "crates/cli/tests/support/surfaces/gui.rs",
+  "crates/web/**",
+]
