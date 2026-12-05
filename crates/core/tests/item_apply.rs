@@ -829,6 +829,26 @@ fn a_crash_leaves_both_or_none() {
 }
 
 #[test]
+fn a_full_store_takes_both_or_none() {
+    // A split into two applies would keep the note: 1 write + 1 commit fit in 6 units
+    let (s, c) = (store(), SimClock::new(5_000));
+    let a = view(&s, "agents", &c);
+    s.full_after(6);
+    let e = put(&a, "i1").unwrap_err();
+    assert!(
+        matches!(
+            e,
+            ItemApplyError::Apply(ApplyError::Store(StoreError::StorageFull))
+        ),
+        "{e:?}"
+    );
+    assert_eq!(all_writes(&s), 0);
+    s.full_after(7);
+    put(&a, "i1").unwrap();
+    assert_eq!(all_writes(&s), 6);
+}
+
+#[test]
 fn a_module_acts_as_itself() {
     let (s, c) = (store(), SimClock::new(5_000));
     put(&view(&s, "agents", &c), "g").unwrap();
