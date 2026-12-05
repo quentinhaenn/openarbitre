@@ -203,3 +203,12 @@ Le découpage est bon : socle, gestes, sessions, ressources, cycle. La traçabil
 - (b) US-19 à US-27, US-34 et US-28 (le ménage), avec US-29 à US-32 en ébauche.
 - (c) (b) sans US-28.
 - *Recommandation : (b). C'est exactement la liste « urgent » du 2026-12-05.*
+
+## Arbitrages de Quentin (2026-12-05)
+
+1. **OpenArbitre lance les sessions** (pas seulement observer). Le lancement passe par un adaptateur par outil d'agents (Claude Code d'abord), pour ne pas dépendre d'un seul (B1, RG-10).
+2. **Preuve de présence :** une passkey à chaque autorisation est jugée trop lourde. En attente d'une alternative.
+3. **Surface d'autorisation avant le téléphone :** l'interface Leptos/WebAssembly déjà décidée au cadrage (PWA), servie en local sur l'ordinateur, avancée dans le plan ; le téléphone vient ensuite avec la même interface.
+4. **Le score ne change le rang** qu'à l'insertion d'un élément et sur une action explicite « appliquer ».
+5. **Un échec d'exécution consomme l'autorisation seulement sur un système critique.** « Critique » est une propriété de la cible, déclarée par l'utilisateur : un sous-ensemble de la production, pas toute la production.
+6. **Périmètre V1 élargi :** la proposition (US-19 à 27, 34, 28) **plus le cycle C-TDD imposé** (US-32). Le compilateur C-TDD (US-33) reste hors V1 (pas encore de dépôt).
