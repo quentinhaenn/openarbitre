@@ -94,6 +94,15 @@ impl<S: Store> Module<S> for Fake {
                 vec![],
             )),
             ActionDescriptor {
+                pilot_only: true,
+                ..mutating(action(
+                    &n("approve"),
+                    "Approves an entry (pilot only).",
+                    vec![key()],
+                    vec![],
+                ))
+            },
+            ActionDescriptor {
                 requires_network: BTreeSet::from([Network::Relay]),
                 ..action(
                     &n("push"),
@@ -126,6 +135,10 @@ impl<S: Store> Module<S> for Fake {
                         .filter_map(|(key, st)| present_value(&st).map(|v| entry(key, v)))
                         .collect();
                     Ok(object([("entries", Value::List(entries))]))
+                }
+                "approve" => {
+                    write(view, &text("key"), Change::field("approved", b"1")).await?;
+                    Ok(object([]))
                 }
                 "push" => Err(ActionError::tool_error(
                     "relay_not_configured",

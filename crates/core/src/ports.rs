@@ -66,3 +66,36 @@ pub trait Repo {
     fn default_branch<'a>(&'a self, repo: &'a str)
     -> LocalBoxFuture<'a, Result<String, PortError>>;
 }
+
+/// What a forge object is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ForgeKind {
+    Review,
+    CiRun,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ForgeState {
+    Open,
+    Closed,
+    Merged,
+}
+
+/// What `Forge::read` returns for one object.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ForgeObject {
+    pub state: ForgeState,
+    /// Changes whenever the object does.
+    pub version: u64,
+    pub head: Option<String>,
+}
+
+/// A code forge, read only (RG-STA1-11.2).
+pub trait Forge {
+    /// The object of `kind` at `locator` (a URL or `owner/repo#n`, opaque here).
+    fn read<'a>(
+        &'a self,
+        kind: ForgeKind,
+        locator: &'a str,
+    ) -> LocalBoxFuture<'a, Result<ForgeObject, PortError>>;
+}

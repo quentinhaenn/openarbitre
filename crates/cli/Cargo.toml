@@ -66,5 +66,9 @@ name = "items"
 required-features = ["test-actions"]
 
 [[test]]
+name = "pilot"
+required-features = ["test-actions"]
+
+[[test]]
 name = "plan"
 required-features = ["test-actions"]

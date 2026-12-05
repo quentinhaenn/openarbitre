@@ -20,11 +20,17 @@ A shared dependency is declared once, in `[workspace.dependencies]` of the root 
 | Property testing | `proptest` | 1.12.0 | default features (`std`: failure persistence, `RngSeed`); in `[dev-dependencies]` only | Fine-grained shrinking of counter-examples, replayable failures | quickcheck (coarser shrinking, no persistence) |
 | Mutation testing | `cargo-mutants` | 27.1.0 | **outside `Cargo.toml`**: tool, pinned in `scripts/tools.env` | Only maintained tool, `--in-diff` mode | mutagen (abandoned) |
 | Dates and time zones (addition) | `jiff` | 0.2.39 | `default-features = false` | See "Additions" | chrono + chrono-tz |
+| Local HTTP server (A-7, S6) | `tiny_http` | 0.12.0 | `default-features = false` | `arbitre serve` (ST-35): small blocking server, no async runtime needed; idle 0 % CPU, 8.5 MiB (spike S6) | hyper/axum (async runtime), tokio |
+| WebAuthn signature check (A-7, S6) | `p256` | 0.14.0 | `default-features = false`; the crate adds `ecdsa`, `pkcs8` | ES256 verification of the assertion and SPKI key parsing | `webauthn-rs` (heavy, OpenSSL) |
+| Hash (A-7, S6) | `sha2` | 0.11.3 | `default-features = false` | `rpIdHash`, `clientDataJSON` digest | — |
+| Screen-lock FFI (A-7, S6) | `libc` | 0.2.191 | default | `kqueue`/FFI of `serve`; already in the lock through other crates | — |
 | Randomness (addition) | `getrandom` | 0.4.3 | `default-features = false` | See "Additions" | rand |
 
 **Declared only when used (amendment of 2026-11-05).** `tokio`, `reqwest`, `keyring` and `serde` were declared ahead of use and no crate used them; they were removed from the root `Cargo.toml`. The table above stays the reference: the story that first consumes one declares it with the version and declaration given here (bumping the version is then part of that story's amendment). `serde_json` stays (core and CLI tests).
 
 Removed in ST-01: `chrono` (no longer used) and `rusqlite`, which returns in ST-02 in `arbitre-sqlite` alone, as a local dependency. Still local: `clap` (CLI only) and the wasm-bindgen crates (`arbitre-web` only).
+
+**A-7 (ST-A1 PR 2).** Spike S6 (5) confirmed `tiny_http`, `p256`, `sha2`, `serde_json`, `getrandom`, `libc` as the whole dependency set of `serve` (57 unique crates, 6 direct, no async runtime); `serde_json` becomes a normal dependency of `arbitre` with ST-35, `getrandom` is already declared. `base64url` is ten lines written by hand. `leptos`, `rmcp`, `tokio`, `base64ct` and the `web-sys` family are not declared here: they wait for the story that first uses them (rule of 2026-11-05).
 
 ## Additions to PL-6 (arbitration P-1)
 

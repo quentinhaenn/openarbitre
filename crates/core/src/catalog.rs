@@ -24,6 +24,8 @@ pub struct ActionDescriptor {
     pub logged_as: LoggedAs,
     /// Destinations the action cannot complete without; empty = offline (Q-8 (a)).
     pub requires_network: BTreeSet<Network>,
+    /// Offered by the GUI surface only; `pilot_only ⇒ mutating` (RG-STA1-9.1).
+    pub pilot_only: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,6 +124,11 @@ fn dashed(s: &str, sep: char, lead_alpha: bool) -> bool {
     })
 }
 
+/// A name segment: `[a-z][a-z0-9]*(-[a-z0-9]+)*`.
+pub fn is_segment(s: &str) -> bool {
+    dashed(s, '-', true)
+}
+
 /// `[a-z][a-z0-9]*(_[a-z0-9]+)*`: property names, signal sources.
 pub fn is_snake(s: &str) -> bool {
     dashed(s, '_', true)
@@ -212,6 +219,9 @@ fn check_descriptor(a: &ActionDescriptor, module: &str) -> Result<(), String> {
     }
     if a.logged_as != LoggedAs::None && !a.mutating {
         return Err("logged_as requires mutating".into());
+    }
+    if a.pilot_only && !a.mutating {
+        return Err("pilot_only requires mutating".into());
     }
     check_top(&a.input, true).map_err(|e| format!("input: {e}"))?;
     check_top(&a.output, false).map_err(|e| format!("output: {e}"))

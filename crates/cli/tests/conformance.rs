@@ -223,24 +223,62 @@ fn check_6_network_open() {
     }
 }
 
+/// Pilot-only action names of the catalogue (P-5), from the test action.
+fn pilot_names(env: &Env) -> BTreeSet<String> {
+    let r = exec(env, &["test", "pilot-actions"]);
+    success(&doc(&r))["names"]
+        .as_array()
+        .expect("names")
+        .iter()
+        .map(|n| n.as_str().expect("name").to_string())
+        .collect()
+}
+
 #[test]
 fn check_7_parity_across_surfaces() {
+    // RG-STA1-10.1: GUI \ pilot_only ⊆ CLI ⊆ MCP, same result on the intersection.
     let o = Observer::start(Mode::Cut);
     let base = fresh("conf-7", &o);
+    let pilot = pilot_names(&base);
     let catalogue: BTreeSet<String> = toggleable(&base).iter().flat_map(names).collect();
-    for (s, seen) in surface_names(&base) {
-        let modules_seen: BTreeSet<_> = seen
-            .into_iter()
-            .filter(|n| !n.starts_with("arbitre."))
+    let all = surfaces::all();
+    let seen: Vec<(&dyn Surface, BTreeSet<String>)> =
+        all.iter().map(|s| (s.as_ref(), s.actions(&base))).collect();
+    for (s, actions) in &seen {
+        let modules_seen: BTreeSet<_> = actions
+            .iter()
+            .filter(|n| !n.starts_with("arbitre.") && !pilot.contains(*n))
+            .cloned()
             .collect();
-        assert_eq!(modules_seen, catalogue, "{s}");
+        assert_eq!(modules_seen, catalogue, "{}", s.name());
+        // New check: no pilot-only action on a surface that is not the GUI.
+        assert!(
+            s.pilot() || actions.is_disjoint(&pilot),
+            "{} offers a pilot-only action",
+            s.name()
+        );
+    }
+    let of = |name: &str| seen.iter().find(|(s, _)| s.name() == name).map(|(_, a)| a);
+    let gui = seen.iter().filter(|(s, _)| s.pilot());
+    for (s, actions) in gui {
+        if let Some(cli) = of("cli") {
+            assert!(
+                actions.difference(&pilot).all(|n| cli.contains(n)),
+                "{}: not within the CLI",
+                s.name()
+            );
+        }
+    }
+    if let (Some(cli), Some(mcp)) = (of("cli"), of("mcp")) {
+        assert!(cli.is_subset(mcp), "CLI within MCP");
     }
     for m in toggleable(&base) {
         for a in &m.actions {
             let name = a["name"].as_str().expect("name");
-            let calls: Vec<_> = surfaces::all()
+            let calls: Vec<_> = seen
                 .iter()
-                .map(|s| s.call(&copy(&base, "conf-7-call"), name, &input_of(a)))
+                .filter(|(_, actions)| actions.contains(name))
+                .map(|(s, _)| s.call(&copy(&base, "conf-7-call"), name, &input_of(a)))
                 .collect();
             for w in calls.windows(2) {
                 assert_eq!((w[0].code, &w[0].doc), (w[1].code, &w[1].doc), "{name}");

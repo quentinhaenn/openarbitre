@@ -5,7 +5,7 @@ use arbitre_core::{
     ActionDescriptor, ActionError, Change, LocalChange, Position, RecordId, Schema, Store, Value,
 };
 
-use super::{Env, action, key, mutating, object, prop, string, text};
+use super::{Env, action, key, list, mutating, object, prop, string, text};
 use crate::store::{block_on, map_apply, wait};
 
 /// Inputs of `test.echo`: every subset type (mirror in `crates/core/tests/catalog.rs`).
@@ -133,6 +133,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             )],
         ),
         action(
+            "arbitre.test.pilot-actions",
+            "Lists the pilot-only actions of the catalogue.",
+            vec![],
+            vec![prop("names", "Action names.", true, list(string(None)))],
+        ),
+        action(
             "arbitre.test-foundation",
             "A foundation action.",
             vec![],
@@ -166,6 +172,7 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         "arbitre.test.caller" => Ok(object(
             env.caller.iter().map(|c| ("caller", Value::Str(c.clone()))),
         )),
+        "arbitre.test.pilot-actions" => pilot_actions(env),
         // noop, bad-output (misses its required key), group, group.child, test-foundation
         _ => Ok(object([])),
     }
@@ -209,4 +216,17 @@ fn signal(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let text = |k: &str| text(input, k).expect("required");
     crate::signals::deposit(env.store, env.clock.now(), text("source"), text("message"))?;
     Ok(object([]))
+}
+
+/// Names of the pilot-only actions of the whole build (what a surface must not offer).
+fn pilot_actions(env: &Env<'_>) -> Result<Value, ActionError> {
+    let catalog = crate::modules::catalog(env.modules, |_| true)
+        .map_err(|e| ActionError::tool_error("catalog_invalid", e.message))?;
+    let names = catalog
+        .actions()
+        .iter()
+        .filter(|a| a.pilot_only)
+        .map(|a| Value::Str(a.name.clone()))
+        .collect();
+    Ok(object([("names", Value::List(names))]))
 }

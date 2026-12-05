@@ -637,7 +637,7 @@ impl Plan<'_> {
                 "the creator is not in this build",
             ));
         }
-        let id = id.clone().unwrap_or_else(|| format!("{seed}-{n}"));
+        let id = id.clone().unwrap_or_else(|| mint(seed, n));
         if id.is_empty() || self.items.iter().any(|i| i.id == id) {
             return Err(invalid(format!("item id {id:?} is empty or taken")));
         }
@@ -705,14 +705,8 @@ impl Plan<'_> {
             (Deleted, _) => {
                 return Err(refusal("status_final", format!("{id} is deleted for good")));
             }
-            (Active, Done | Deleted) | (Done, Active) => {}
-            _ => {
-                return Err(invalid(format!(
-                    "{id}: {} to {} is not a transition",
-                    from.as_str(),
-                    to.as_str()
-                )));
-            }
+            // active, done, deleted: any other change of a non-deleted item is a transition
+            _ => {}
         }
         self.items[i].stored = to;
         self.put("item", id, "status", text(to.as_str()));
@@ -859,6 +853,16 @@ impl Plan<'_> {
         }
         Ok(())
     }
+}
+
+/// `<8 hex of FNV-1a(seed, n)>-<seed>-<n>`: the first characters already tell items apart
+/// (a short prefix is unambiguous), and the id depends only on `seed` and `n` (D-3).
+fn mint(seed: &str, n: usize) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in format!("{seed}-{n}").bytes() {
+        h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{:08x}-{seed}-{n}", h >> 32)
 }
 
 fn forbidden(item: &Item) -> ActionError {

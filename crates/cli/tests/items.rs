@@ -91,7 +91,9 @@ fn a_module_creates_an_item_listed_with_its_creator_and_derived_fields() {
     // US-1 rows 1 and 7; INV-STA1-3
     let c = ctx("list");
     let a = c.add("fake-a", "Hello");
-    let (device, rest) = a.split_once('-').expect("device-time-index");
+    let (hash, rest) = a.split_once('-').expect("hash-device-time-index");
+    assert_eq!(hash.len(), 8);
+    let (device, rest) = rest.split_once('-').expect("device-time-index");
     assert_eq!(device.len(), 32);
     let (now, index) = rest.split_once('-').expect("time-index");
     assert!(now.parse::<u64>().unwrap() > NOW && index == "0", "{a}");
