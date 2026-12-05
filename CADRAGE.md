@@ -1,6 +1,6 @@
 # OpenArbitre — cadrage
 
-Décisions du 2026-11-02. Un socle local-first en Rust, deux modules : **planning** puis **decision diff**.
+Décisions du 2026-11-02, complétées le 2026-12-05. Un socle local-first en Rust, trois modules : **planning**, **decision diff** et **agents**.
 
 ## Principes
 
@@ -12,11 +12,12 @@ Décisions du 2026-11-02. Un socle local-first en Rust, deux modules : **plannin
 
 | Brique | Contenu |
 |---|---|
-| Socle | stockage SQLite local, synchronisation, CLI, serveur MCP, adaptateur d'IA multi-modèles, mécanisme de modules |
+| Socle | stockage SQLite local, synchronisation, CLI, serveur MCP, adaptateur d'IA multi-modèles, mécanisme de modules, élément générique (geste, décision, engagement), relation « bloque », adaptateurs de source |
 | Module planning | pile triée, charge par jour, blocs dans l'agenda |
 | Module decision diff | compilateur d'invariants (sans LLM), extraction des décisions d'une PR, delta entre itérations |
+| Module agents | exécution : chantiers et leur cycle C-TDD, état réel des sessions, modèle par rôle, ressources créées et rendues en fin de chantier, consommation LLM et limites ; il produit des gestes, le planning les ordonne |
 
-Les modules dépendent du socle seul, jamais l'un de l'autre. **Ordre de développement : socle → planning → decision diff.**
+Les modules dépendent du socle seul, jamais l'un de l'autre. **Ordre de développement : socle → planning → decision diff**, agents ensuite ; sa place exacte est fixée dans `.ctdd/cadre/04_plan.md`. Dans le module agents : d'abord l'adaptateur qui verse les tâches des agents dans la pile du planning, puis ressources, consommation, cycle C-TDD imposé.
 
 ## Stack
 
@@ -37,7 +38,7 @@ Les modules dépendent du socle seul, jamais l'un de l'autre. **Ordre de dévelo
 
 ## Module decision diff
 
-Reprend le plan « Startup decision diff » du 2026-10-02 : relire les arbitrages de l'agent plutôt que son code, invariants déclaratifs vérifiés sans LLM en CI, skill d'onboarding qui propose des invariants avec preuves et contre-exemples. Garde-fou : aucun nouveau module avant 10 entretiens de design partners.
+Reprend le plan « Startup decision diff » du 2026-10-02 : relire les arbitrages de l'agent plutôt que son code, invariants déclaratifs vérifiés sans LLM en CI, skill d'onboarding qui propose des invariants avec preuves et contre-exemples. Le garde-fou « aucun nouveau module avant 10 entretiens de design partners » est retiré le 2026-12-05 : l'app sert d'abord son auteur.
 
 ## Dépôt
 
