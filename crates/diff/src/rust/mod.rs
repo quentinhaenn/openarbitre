@@ -141,6 +141,7 @@ fn read_crate(snapshot: &Snapshot, krate: &cargo::Crate, out: &mut Extraction) {
 
 /// Edition-2018 uniform paths (D-12). `cur` starts with the crate name. `code`: a path written
 /// in code counts only when it starts at a crate or a known module.
+// ponytail: only local modules shadow a crate name, not local items or `use` aliases; real name resolution if false violations show up.
 fn resolve(
     segs: &[String],
     cur: &[String],
