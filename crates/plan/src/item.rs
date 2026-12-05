@@ -151,6 +151,27 @@ impl Extension {
     }
 }
 
+/// The rank key of `plan/item/<id>`: `None` when absent. Stored as a JSON string of `a`-`z`,
+/// never ending in `a` (ST-06 RG-ST06-1.1); `Err(stored text)` when it does not decode.
+pub fn rank_of(st: &RecordState) -> Result<Option<String>, String> {
+    let Some(v) = st.text("rank") else {
+        return Ok(None);
+    };
+    match v.strip_prefix('"').and_then(|r| r.strip_suffix('"')) {
+        Some(k)
+            if !k.is_empty() && k.bytes().all(|b| b.is_ascii_lowercase()) && !k.ends_with('a') =>
+        {
+            Ok(Some(k.to_string()))
+        }
+        _ => Err(v),
+    }
+}
+
+/// The change that stores `rank`.
+pub fn rank_change(rank: &str) -> Change {
+    Change::field("rank", format!("\"{rank}\"").as_bytes())
+}
+
 /// What `plan.edit` asks for.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Edit {
@@ -293,8 +314,16 @@ pub(crate) fn object<const N: usize>(kv: [(&str, Value); N]) -> Value {
     )
 }
 
-/// The output object of an item; `due`, `overdue`, `urgent` only when they carry a value.
-pub fn to_value(item: &Item, ext: Extension, today: &str, with_status: bool) -> Value {
+/// The output object of an item; `due`, `overdue`, `urgent`, `position` only when they carry a
+/// value. `planned` is the planned day, `not planned` without one (RG-ST06-1.2).
+pub fn to_value(
+    item: &Item,
+    ext: Extension,
+    today: &str,
+    with_status: bool,
+    position: Option<usize>,
+    planned: Option<&str>,
+) -> Value {
     let mut o = BTreeMap::new();
     let mut put = |k: &str, v: Value| o.insert(k.to_string(), v);
     put("id", Value::Str(item.id.clone()));
@@ -324,6 +353,13 @@ pub fn to_value(item: &Item, ext: Extension, today: &str, with_status: bool) -> 
     }
     if with_status {
         put("status", Value::Str(item.stored.as_str().into()));
+    }
+    put(
+        "planned",
+        Value::Str(planned.unwrap_or("not planned").into()),
+    );
+    if let Some(p) = position {
+        put("position", Value::Int(i64::try_from(p).unwrap_or(i64::MAX)));
     }
     Value::Object(o)
 }

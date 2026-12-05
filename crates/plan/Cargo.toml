@@ -15,3 +15,7 @@ arbitre-core = { version = "0.1.0", path = "../core", features = ["sim"] }
 [[test]]
 name = "plan"
 required-features = ["arbitre-core/sim"]
+
+[[test]]
+name = "props"
+required-features = ["arbitre-core/sim"]
