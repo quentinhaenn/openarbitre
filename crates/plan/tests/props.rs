@@ -1,0 +1,245 @@
+//! ST-06 properties on simulated stores (PROP-ST06-1, PROP-ST06-2; RG-ST06-3.3, 1.4).
+
+use std::collections::BTreeMap;
+
+use arbitre_core::*;
+use arbitre_plan::*;
+
+const NOW: u64 = 1_768_485_900_000;
+
+struct R {
+    store: SimStore,
+    clock: SimClock,
+}
+
+fn replica(n: u128) -> R {
+    R {
+        store: SimStore::new(DeviceId::from_u128(n)),
+        clock: SimClock::new(NOW),
+    }
+}
+
+fn s(x: &str) -> Value {
+    Value::Str(x.into())
+}
+
+fn inp(kv: &[(&str, Value)]) -> Value {
+    Value::Object(kv.iter().map(|(k, v)| (k.to_string(), v.clone())).collect())
+}
+
+fn text(v: &Value, k: &str) -> String {
+    match v {
+        Value::Object(o) => match o.get(k) {
+            Some(Value::Str(t)) => t.clone(),
+            other => panic!("{k}: {other:?}"),
+        },
+        _ => panic!("not an object"),
+    }
+}
+
+impl R {
+    fn view(&self) -> ModuleStore<'_, SimStore> {
+        ModuleStore::new(&self.store, "plan", Author::CliUser, &self.clock)
+    }
+
+    fn call(&self, name: &str, input: Value) -> Result<Value, ActionError> {
+        self.clock.advance(1);
+        let ctx = Context {
+            author: Author::CliUser,
+            clock: &self.clock,
+            store: self.view(),
+            ai: None,
+            caller: None,
+        };
+        ready(Module::<SimStore>::execute(&Plan, name, input, &ctx))
+    }
+
+    fn add(&self, kv: &[(&str, Value)]) -> String {
+        let mut all = vec![("title", s("t")), ("type", s("gesture"))];
+        all.extend(kv.iter().cloned());
+        text(&self.call("plan.add", inp(&all)).expect("add"), "id")
+    }
+
+    /// Stack order as ids, checking the positions are 1..n.
+    fn order(&self) -> Vec<String> {
+        let l = self.call("plan.list", inp(&[])).expect("list");
+        let Value::Object(o) = l else { panic!() };
+        let Some(Value::List(items)) = o.get("items") else {
+            panic!()
+        };
+        for (i, it) in items.iter().enumerate() {
+            let Value::Object(f) = it else { panic!() };
+            assert_eq!(f["position"], Value::Int(i as i64 + 1));
+        }
+        items.iter().map(|i| text(i, "id")).collect()
+    }
+
+    fn ranks(&self) -> BTreeMap<String, Option<String>> {
+        ready(self.view().records("item"))
+            .expect("records")
+            .into_iter()
+            .map(|(id, st)| (id, st.text("rank")))
+            .collect()
+    }
+
+    fn sync_to(&self, other: &R) {
+        let batch: Vec<_> = ready(self.store.writes_since(Position::START))
+            .expect("writes")
+            .into_iter()
+            .map(|(_, w)| w)
+            .collect();
+        ready(other.store.apply(&batch)).expect("merge");
+    }
+}
+
+struct Lcg(u64);
+
+impl Lcg {
+    fn next(&mut self, n: u64) -> u64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        (self.0 >> 33) % n
+    }
+}
+
+#[test]
+fn only_insertion_move_and_apply_change_a_rank() {
+    // PROP-ST06-1: a stream of events, a moving clock, weights and edges.
+    for seed in 1..=5 {
+        let r = replica(1);
+        let mut rng = Lcg(seed);
+        let mut ids: Vec<String> = vec![];
+        for step in 0..40 {
+            let before = r.ranks();
+            let pick =
+                |rng: &mut Lcg, ids: &[String]| ids[rng.next(ids.len() as u64) as usize].clone();
+            let added = match (rng.next(7), ids.is_empty()) {
+                (0, _) | (_, true) => {
+                    let p = ["high", "normal", "low"][rng.next(3) as usize];
+                    let u = ["yes", "no"][rng.next(2) as usize];
+                    let id = r.add(&[("priority", s(p)), ("urgent", s(u))]);
+                    ids.push(id.clone());
+                    Some(id)
+                }
+                (1, _) => {
+                    let id = pick(&mut rng, &ids);
+                    let _ = r.call(
+                        "plan.edit",
+                        inp(&[
+                            ("id", s(&id)),
+                            ("priority", s("high")),
+                            ("urgent", s("yes")),
+                        ]),
+                    );
+                    None
+                }
+                (2, _) => {
+                    let id = pick(&mut rng, &ids);
+                    let _ = r.call(
+                        "plan.edit",
+                        inp(&[
+                            ("id", s(&id)),
+                            ("minutes", Value::Int(1 + rng.next(2400) as i64)),
+                        ]),
+                    );
+                    None
+                }
+                (3, _) => {
+                    let id = pick(&mut rng, &ids);
+                    let _ = r.call("plan.done", inp(&[("id", s(&id))]));
+                    None
+                }
+                (4, _) => {
+                    let (a, b) = (pick(&mut rng, &ids), pick(&mut rng, &ids));
+                    r.clock.advance(1);
+                    let op = ItemOp::AddEdge {
+                        name: "blocks".into(),
+                        from: a,
+                        to: b,
+                    };
+                    let _ = ready(r.view().apply_items(&[], &[op]));
+                    None
+                }
+                (5, _) => {
+                    let w = Value::Int(rng.next(101) as i64);
+                    r.call("plan.weights.set", inp(&[("urgency", w)]))
+                        .expect("weights");
+                    None
+                }
+                _ => {
+                    r.clock.advance(3_600_000);
+                    None
+                }
+            };
+            let _ = r.order(); // a read: first sight only
+            let after = r.ranks();
+            for (id, rank) in &before {
+                assert_eq!(
+                    after.get(id),
+                    Some(rank),
+                    "seed {seed} step {step}: {id} changed rank"
+                );
+            }
+            assert!(after.len() <= before.len() + usize::from(added.is_some()));
+        }
+        let order = r.order();
+        let live: std::collections::BTreeSet<_> = order.iter().collect();
+        assert_eq!(live.len(), order.len(), "no position shared");
+    }
+}
+
+#[test]
+fn replicas_merge_to_one_total_order_and_lose_no_item() {
+    // PROP-ST06-2 and matrix US-1 rows 9 to 11.
+    let (a, b) = (replica(1), replica(2));
+    let base: Vec<String> = (0..6).map(|_| a.add(&[])).collect();
+    a.sync_to(&b);
+    // Both add at the same place: equal keys, a tie; both move different items.
+    let (xa, xb) = (a.add(&[]), b.add(&[]));
+    a.call(
+        "plan.move",
+        inp(&[("id", s(&base[5])), ("to", Value::Int(1))]),
+    )
+    .unwrap();
+    b.call(
+        "plan.move",
+        inp(&[("id", s(&base[4])), ("to", Value::Int(1))]),
+    )
+    .unwrap();
+    // Both move the same item: the later write wins.
+    a.call(
+        "plan.move",
+        inp(&[("id", s(&base[0])), ("to", Value::Int(3))]),
+    )
+    .unwrap();
+    b.clock.advance(10);
+    b.call(
+        "plan.move",
+        inp(&[("id", s(&base[0])), ("to", Value::Int(5))]),
+    )
+    .unwrap();
+    let b_rank = b.ranks()[&base[0]].clone();
+    a.sync_to(&b);
+    b.sync_to(&a);
+    let (oa, ob) = (a.order(), b.order());
+    assert_eq!(oa, ob, "the same order on both replicas");
+    assert_eq!(oa.len(), 8, "no item lost");
+    for id in base.iter().chain([&xa, &xb]) {
+        assert!(oa.contains(id), "{id}");
+    }
+    assert_eq!(a.ranks()[&base[0]], b_rank, "later write wins");
+    // A move next to a tie still works and keeps the order total.
+    let target = oa[2].clone();
+    let moved = a
+        .call(
+            "plan.move",
+            inp(&[("id", s(&target)), ("to", Value::Int(7))]),
+        )
+        .unwrap();
+    assert_eq!(text(&moved, "id"), target);
+    let after = a.order();
+    assert_eq!(after.len(), 8);
+    assert_eq!(after[6], target);
+}
