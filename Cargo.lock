@@ -74,6 +74,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "arbitre-agents"
+version = "0.1.0"
+dependencies = [
+ "arbitre-core",
+ "proptest",
+]
+
+[[package]]
 name = "arbitre-core"
 version = "0.1.0"
 dependencies = [
@@ -91,6 +99,13 @@ dependencies = [
  "toml_edit",
  "tree-sitter",
  "tree-sitter-rust",
+]
+
+[[package]]
+name = "arbitre-sources"
+version = "0.1.0"
+dependencies = [
+ "arbitre-core",
 ]
 
 [[package]]
