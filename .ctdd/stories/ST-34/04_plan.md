@@ -102,3 +102,9 @@ Full by omission: `crates/core/src/source.rs`, `crates/sources/src/refresh.rs` (
 
 ## Ceilings (`ponytail:`)
 Serial reads (parallel if the budget ever grows); one source; CI outcome unknown; question effect applied by the next run (immediate when the change trigger fires).
+
+## Arbitrations (Quentin, 2026-12-05)
+
+- **Q1: (b)** a gesture citing a merged review only as a secondary object is never current or first and joins the grouped question.
+- **Q2: (b)** only a **passed** CI run counts as done (a finished-but-failed run leaves the gesture open): add a `conclusion` field to the forge port (small foundation amendment, recorded in `CONTRIBUTING.md`).
+- **Q3: (c)** only the hand-made gestures the pilot flags go into the grouped "already done?" question; the tool never adds them by itself.
