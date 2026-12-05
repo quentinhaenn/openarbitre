@@ -13,6 +13,8 @@ use arbitre_sqlite::SqliteStore;
 use super::{Modules, get, ids};
 use crate::store::{block_on, map_apply, wait};
 
+#[path = "arbitre_item.rs"]
+mod item;
 #[cfg(feature = "test-actions")]
 #[path = "arbitre_test.rs"]
 mod test;
@@ -23,6 +25,8 @@ pub struct Env<'a> {
     pub clock: &'a dyn Clock,
     pub author: Author,
     pub modules: &'a Modules,
+    /// `Context.caller` of the surface (RG-STA1-8.1).
+    pub caller: Option<String>,
 }
 
 pub fn prop(name: &str, description: &str, required: bool, schema: Schema) -> Property {
@@ -176,6 +180,7 @@ pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
             ],
         )));
     }
+    all.extend(item::descriptors());
     #[cfg(feature = "test-actions")]
     all.extend(test::descriptors());
     all
@@ -187,6 +192,7 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         "arbitre.module.enable" => switch(&input, true, env),
         "arbitre.module.disable" => switch(&input, false, env),
         "arbitre.module.list" => list_modules(env),
+        n if n.starts_with("arbitre.item.") => item::execute(n, input, env),
         #[cfg(feature = "test-actions")]
         _ => test::execute(name, input, env),
         #[cfg(not(feature = "test-actions"))]
@@ -359,6 +365,7 @@ mod tests {
             clock: &crate::clock::SystemClock,
             author: Author::CliUser,
             modules: &modules,
+            caller: None,
         };
         let id = || Value::Str("empty".into());
         let input = object([("module", id())]);

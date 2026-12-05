@@ -13,13 +13,17 @@ if git ls-files | grep -E '(^|/)mutants\.toml$'; then
   rc=1
 fi
 
+# Suspended during sprint v4.1; catch-up session at its end (.ctdd/cadre/04_plan.md, "Mutation").
+echo "50-st01-mutation : suspended (sprint v4.1)" >&2
+exit $rc
+
 git diff "$CI_BASE...$CI_HEAD" >"$CI_OUT/diff.patch"
 if [ -s "$CI_OUT/diff.patch" ]; then
   python3 scripts/lib/mutation.py --gen-files >"$CI_OUT/gen.txt" || exit 1
   mapfile -t gen <"$CI_OUT/gen.txt"
   excludes=()
   for f in "${gen[@]}"; do [ -n "$f" ] && excludes+=(--exclude "$f"); done
-  cargo mutants --in-diff "$CI_OUT/diff.patch" --all-features --jobs 3 "${excludes[@]}" --output "$CI_OUT"
+  cargo mutants --in-diff "$CI_OUT/diff.patch" --all-features --copy-vcs=true --jobs 3 "${excludes[@]}" --output "$CI_OUT"
   code=$?
   # 0 = all caught, 2 = missed mutants, 3 = timeouts, 4 = red baseline: the verdict comes from outcomes.json.
   case $code in

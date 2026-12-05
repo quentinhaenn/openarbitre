@@ -85,6 +85,15 @@ Everything public in this repository is written in English: code, comments, mess
 | network observer, cut mode | `Observer`, `Mode::{Open, Cut}` (see "Network clients") |
 | `Ai` port | `Ai::complete`, `AiError` (`NotConfigured`, `Unreachable`, `KeyRefused`, `Timeout`) |
 | conformance test | `crates/cli/tests/conformance.rs`: replayed on every toggleable module and every surface |
+| item (ST-A1) | `Item`, record `arbitre/item/<id>`; fields `title`, `type`, `status`, `creator`, `via`, `origin_object`, `recipient`, `parent`, `due`, `options`, `chosen`, each a canonical-JSON value (an empty text means none) |
+| stored status, derived status | `StoredStatus` (`Active`, `Done`, `Deleted`), the only one written; `ItemStatus` (`Stored`, `Unknown`) from `status()`, never written (`Status` is the merge projection's) |
+| creator, actor | `Creator` (`Module`, `User`, `Foundation`, `Source`; text `<module id>`, `user`, `arbitre`, `source:<id>`); `Actor` (`Module`, `Source`, `Pilot`, `Foundation`), who asks for an op, never stored |
+| edge | `Edge`, record `arbitre/edge/<encode([name, from, to])>`; fields `name`, `from`, `to`, `retired` (`0`/`1`), `retired_by`; name `blocks` |
+| item op | `ItemOp` (`Create`, `SetStatus`, `Update`, `SetRecipient`, `SetParent`, `AddEdge`, `RetireEdge`, `RestoreEdge`, `Choose`), validated by `plan_ops`, written by `apply_items` in one `apply_local` with the module's own changes |
+| bad record | `BadRecord`: a stored item or edge that does not decode; listed, never fatal |
+| work item, loop | `is_work` (`type ≠ knowledge`); loop = `cycles` (group of 2+ items or a self-edge); `playable`, `unblocks`, `unblocks_direct`, `would_loop`, `parents_to_confirm` in `graph.rs` |
+| caller | `Context.caller`: non-empty `ARBITRE_SESSION`, opaque, or none |
+| `Repo` port | `Repo` (`head`, `tracked_clean`, `is_ancestor`, `on_protected_branch`, `fingerprints`, `worktree_*`, `default_branch`), `PortError`, `Place`; simulator `SimRepo` (feature `sim`) |
 | time zone | `Clock::timezone` (`jiff::tz::TimeZone`) |
 
 ## `Cargo.lock`
@@ -125,7 +134,7 @@ Gen  = ["crates/cli/src/**"]        # not mutated in CI, no threshold
 - Patterns are relative to the root, with `PurePosixPath.full_match` semantics (Python ≥ 3.13): `*` stays within a segment, `**` covers zero or more segments.
 - All declarations of all stories are read. A file's zone is the strictest that covers it (`Full > Std > Gen`); an uncovered file gets `Full`.
 - A file of `crates/core/` or `crates/plan/` in `Gen` ⇒ `red`.
-- `Gen` files are not mutated in CI: `50-st01-mutation.sh` excludes them (same resolution as the judge). Local run: `cargo mutants --all-features -f 'crates/sqlite/src/**'`.
+- `Gen` files are not mutated in CI: `50-st01-mutation.sh` excludes them (same resolution as the judge). Local run: `cargo mutants --all-features --copy-vcs=true -f 'crates/sqlite/src/**'`.
 
 ## Equivalent mutants: `.ctdd/stories/ST-xx/mutants_equivalents.toml`
 
@@ -153,10 +162,12 @@ Native gitleaks format, one fingerprint per line, **each preceded by a `# justif
 
 Since ST-04 (RG-ST04-G.2), changing any of the following is a **foundation amendment**:
 
-- Rust types: `ActionDescriptor`, `Schema`, `Property`, `Value`, `Output`, `Category`, `ActionError`, `Module`, `Context`, `ModuleStore`, `Problem`, `Ai`, `AiError`, `Store`, `StoreError`, `Clock`. `Clock::timezone` returns a `jiff::tz::TimeZone`, so `jiff` 0.2 is part of the contract: a major `jiff` upgrade is an amendment.
-- Record layouts: the enabled state `arbitre/module-state/<device hex>` and the signal `arbitre/signal/<device hex>-<ms>-<source>` (see the glossary).
+- Rust types: `ActionDescriptor`, `Schema`, `Property`, `Value`, `Output`, `Category`, `ActionError`, `Module`, `Context`, `ModuleStore`, `Problem`, `Ai`, `AiError`, `Store`, `StoreError`, `Clock`; since ST-A1 also `Item`, `Edge`, `ItemOp`, `ItemType`, `StoredStatus`, `ItemStatus`, `Recipient`, `Creator`, `Actor`, `SourceFreshness`, `BadRecord`, `ItemApplyError`, `Repo`, `PortError`, `Place`, `Context.caller` and the `ModuleStore` methods `item`, `items`, `edges`, `apply_items`. `Clock::timezone` returns a `jiff::tz::TimeZone`, so `jiff` 0.2 is part of the contract: a major `jiff` upgrade is an amendment.
+- Record layouts: the enabled state `arbitre/module-state/<device hex>`, the signal `arbitre/signal/<device hex>-<ms>-<source>`, and since ST-A1 `arbitre/item/<id>` and `arbitre/edge/<id>` (see the glossary).
 - Test tooling under `crates/cli/tests/support/` and `crates/cli/tests/conformance.rs`: the observer API (`Observer::start(Mode::{Open, Cut})`, `env()`, `take()` returning the `Attempt { host, port }` seen since the last call), the surface contract (`Env`, `Called`, `Surface`), the conformance helpers and checks, and the fake module. They change only as described in "Adding a surface" and "Network clients".
-- Error ids may be added, never removed.
+- Error ids may be added, never removed. ST-A1 adds `item_invalid`, `item_not_found`, `creator_invalid`, `edge_invalid`, `edge_loop`, `edge_not_found`, `parent_invalid`, `actor_forbidden`, `status_final`, `option_invalid` (refusals).
+- Reserved module ids: the foundation's command words and `memory`, `item`, `serve`, `mcp`.
+- Conformance check 4 admits writes to `arbitre/item` and `arbitre/edge` besides the module's namespace; check 5 compares them too.
 
 Other public items of `arbitre-core` (`pre_scan`, `enabled_from`, `state_change`, `state_record`, `unread`, `line`) are not frozen.
 

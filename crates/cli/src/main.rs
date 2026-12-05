@@ -100,6 +100,13 @@ fn not_enabled(
     ))
 }
 
+/// `ARBITRE_SESSION` when set, non-empty and UTF-8 (RG-STA1-8.1).
+fn caller() -> Option<String> {
+    std::env::var("ARBITRE_SESSION")
+        .ok()
+        .filter(|v| !v.is_empty())
+}
+
 fn execute(
     action: &ActionDescriptor,
     leaf: &ArgMatches,
@@ -130,6 +137,7 @@ fn execute(
                 clock: &clock,
                 author,
                 modules,
+                caller: caller(),
             };
             foundation::execute(&action.name, input, &env)
         }
@@ -139,6 +147,7 @@ fn execute(
                 clock: &clock,
                 store: ModuleStore::new(&store, m.id(), author, &clock),
                 ai: None,
+                caller: caller(),
             };
             store::block_on(m.execute(&action.name, input, &ctx)).and_then(|r| r)
         }

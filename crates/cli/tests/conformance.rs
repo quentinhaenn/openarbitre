@@ -8,7 +8,8 @@ use std::collections::BTreeSet;
 
 use serde_json::{Value as Json, json};
 use support::conformance::{
-    ModuleInfo, last_position, minimal_input, modules, modules_written_after, run_timed, subsets,
+    ModuleInfo, allowed_write, last_position, minimal_input, modules, records_written_after,
+    run_timed, subsets,
 };
 use support::network::{Mode, Observer};
 use support::surfaces::cli::Cli;
@@ -25,6 +26,7 @@ const ALLOWED: &[(&str, &str)] = &[];
 fn fresh(tag: &str, observer: &Observer) -> Env {
     let mut vars = observer.env();
     vars.push(("ARBITRE_TEST_NOW".into(), NOW.into()));
+    vars.push(("ARBITRE_SESSION".into(), "conformance".into()));
     let env = Env {
         store: tmp(tag).join("arbitre.db"),
         vars,
@@ -86,12 +88,12 @@ fn surface_names(env: &Env) -> Vec<(String, BTreeSet<String>)> {
         .collect()
 }
 
-/// Writes of namespace `m`, with their positions.
+/// Writes of namespace `m` and the shared item and edge records (RG-STA1-7.3), with their positions.
 fn namespace(env: &Env, m: &str) -> Vec<(arbitre_core::Position, arbitre_core::Write)> {
     snapshot(&env.store)
         .0
         .into_iter()
-        .filter(|(_, w)| w.record.module == m)
+        .filter(|(_, w)| allowed_write(m, &(w.record.module.clone(), w.record.category.clone())))
         .collect()
 }
 
@@ -126,8 +128,8 @@ fn checks_3_4_data_kept_and_namespace_isolated() {
         for a in &m.actions {
             call(&c, a);
         }
-        for w in modules_written_after(&c.store, after_setup) {
-            assert_eq!(w, m.id, "{} wrote outside its namespace", m.id);
+        for w in records_written_after(&c.store, after_setup) {
+            assert!(allowed_write(&m.id, &w), "{} wrote {w:?}", m.id);
         }
         let before = namespace(&c, &m.id);
         switch(&c, &m.id, false);
