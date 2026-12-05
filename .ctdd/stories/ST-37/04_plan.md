@@ -132,3 +132,9 @@ ST-34 contract -> T-6 -> T-7 (PR3)
 - **Q-ST37-1** `D_exec`: (a) one setting, default 30 min (recommended; a deploy or a build fits, a hung prompt is cut), (b) one per scope (draft 10, pre-production 30, merge 10, production 60 min), (c) no default, must be set first.
 - **Q-ST37-3** Environment of the command: (a) the requesting process's environment minus `ARBITRE_*` (recommended for V1: `gh`, `kubectl` and cloud tools keep working; result may vary with the requester), (b) a fixed minimal environment (`HOME`, `PATH`, `USER`, `LANG`) plus what OpenArbitre is told to add (reproducible, may break tools that read tokens from variables), (c) the environment of `arbitre serve`.
 - **Q-ST37-2** Output file: (a) kept with the work stream, removed by ST-39's cleanup (recommended), (b) removed at the next run of the same gesture, (c) kept forever.
+
+## Arbitrations (Quentin, 2026-12-05)
+
+- **Q1: (a)** one setting `D_exec`, default 30 min.
+- **Q2: (a)** the output file is removed with the work item by the ST-39 cleanup.
+- **Q3: (a)** the command runs in the requester's environment minus `ARBITRE_*`.
