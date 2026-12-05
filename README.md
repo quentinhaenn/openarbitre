@@ -50,7 +50,7 @@ scripts/ci.sh   # the full verification, same as CI
 
 ## Modules
 
-A module is enabled per device. **Nothing is enabled on a fresh device**: `arbitre --help` shows only `module`, and calling a module that is not enabled exits 4 with the command that enables it. No module ships yet; planning comes first.
+A module is enabled per device. **Nothing is enabled on a fresh device**: `arbitre --help` shows only `module`, and calling a module that is not enabled exits 4 with the command that enables it. One module ships: `plan` (`arbitre plan add|edit|done|delete|reopen|list|show`).
 
 ```sh
 arbitre module enable --module <id>    # changed: true, then false if run again

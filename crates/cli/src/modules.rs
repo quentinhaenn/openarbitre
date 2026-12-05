@@ -18,7 +18,7 @@ pub type Modules = Vec<Box<dyn Module<SqliteStore>>>;
 
 /// Toggleable modules of this build.
 pub fn all() -> Modules {
-    let mut all: Modules = vec![Box::new(diff::Diff)];
+    let mut all: Modules = vec![Box::new(diff::Diff), Box::new(arbitre_plan::Plan)];
     #[cfg(feature = "test-actions")]
     all.extend(fake::modules());
     all

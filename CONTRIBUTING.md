@@ -94,6 +94,7 @@ Everything public in this repository is written in English: code, comments, mess
 | work item, loop | `is_work` (`type ≠ knowledge`); loop = `cycles` (group of 2+ items or a self-edge); `playable`, `unblocks`, `unblocks_direct`, `would_loop`, `parents_to_confirm` in `graph.rs` |
 | caller | `Context.caller`: non-empty `ARBITRE_SESSION`, opaque, or none |
 | `Repo` port | `Repo` (`head`, `tracked_clean`, `is_ancestor`, `on_protected_branch`, `fingerprints`, `worktree_*`, `default_branch`), `PortError`, `Place`; simulator `SimRepo` (feature `sim`) |
+| plan item, extension | `arbitre-plan`: a work item created by module `plan`; its record `plan/item/<item id>` (`priority` 0 to 2, `duration` minutes, `duration_origin` `proposed`/`fixed`, `urgent`), written with the item in one `apply_items`; surface words `high`/`normal`/`low`, `gesture`/`decision`/`commitment`, `you` for `fixed` |
 | time zone | `Clock::timezone` (`jiff::tz::TimeZone`) |
 
 ## `Cargo.lock`
@@ -176,6 +177,8 @@ Other public items of `arbitre-core` (`pre_scan`, `enabled_from`, `state_change`
 1. One file `crates/cli/src/wiring/<id>.rs` that implements `Module<SqliteStore>` (`wiring/fake.rs` is the example).
 2. One line in `all()` of `crates/cli/src/modules.rs` that adds it, plus its `mod` declaration.
 3. A module in its own crate (`arbitre-diff`) also adds one dependency line to `crates/cli/Cargo.toml`.
+
+A module may instead be a crate `crates/<id>` that implements `Module<S: Store>` for any store (`arbitre-plan` is the example): then there is no wiring file, only the dependency in `crates/cli/Cargo.toml` and the line in `all()`.
 
 Nothing else: the help, `module enable`'s choices, `module list` and the conformance test pick it up. The id has the name-segment form and must not be `arbitre`, `module` or `test` (the foundation's id and command words); the whole build is checked at every start and a bad id exits 3 `catalog_invalid`. A module reaches only its own namespace, through `ctx.store`.
 
