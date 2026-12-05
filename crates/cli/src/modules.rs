@@ -13,10 +13,10 @@ mod fake;
 
 pub type Modules = Vec<Box<dyn Module<SqliteStore>>>;
 
-/// Toggleable modules of this build (none shipped before ST-05).
+/// Toggleable modules of this build.
 pub fn all() -> Modules {
     #[allow(unused_mut)]
-    let mut all: Modules = Vec::new();
+    let mut all: Modules = vec![Box::new(arbitre_plan::Plan)];
     #[cfg(feature = "test-actions")]
     all.extend(fake::modules());
     all

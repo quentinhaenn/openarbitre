@@ -57,6 +57,7 @@ name = "arbitre"
 version = "0.1.0"
 dependencies = [
  "arbitre-core",
+ "arbitre-plan",
  "arbitre-sqlite",
  "clap",
  "jiff",
@@ -70,6 +71,14 @@ dependencies = [
  "jiff",
  "proptest",
  "serde_json",
+]
+
+[[package]]
+name = "arbitre-plan"
+version = "0.1.0"
+dependencies = [
+ "arbitre-core",
+ "jiff",
 ]
 
 [[package]]

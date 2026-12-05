@@ -7,6 +7,7 @@ rust-version.workspace = true
 
 [dependencies]
 arbitre-core = { version = "0.1.0", path = "../core" }
+arbitre-plan = { version = "0.1.0", path = "../plan" }
 arbitre-sqlite = { version = "0.1.0", path = "../sqlite" }
 clap = { version = "4.6.7", features = ["string"] }
 # System time zone for the native clock (ST-04 plan P-12).
@@ -57,4 +58,8 @@ required-features = ["test-actions"]
 
 [[test]]
 name = "items"
+required-features = ["test-actions"]
+
+[[test]]
+name = "plan"
 required-features = ["test-actions"]
