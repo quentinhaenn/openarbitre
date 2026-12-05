@@ -3,7 +3,7 @@ title Geste (élément créé par le module agents) — itération 3
 hide empty description
 
 [*] --> Actif : source dépose (CLI/MCP, outil d'exécution ;\nvérifiée ou « non vérifiée »)\n[forme, catégorie, objets valides]\n[RG-21.1, RG-21.10, RG-22.x, RG-24.1-24.2]
-[*] --> Refuse : forme, catégorie ou objets invalides
+[*] --> Refuse : forme, catégorie ou objets invalides ;\ncopie absente, fichiers suivis modifiés\nou révision ≠ tête [RG-25.2]
 state "Refusé (alerte)" as Refuse
 Refuse : visible au pilote « refusé : raison »,\nhors pile ; rendu à la session si canal [RG-21.9]
 Refuse --> [*]
@@ -21,10 +21,13 @@ state Actif {
 
   Jouable --> Autorise : go (action du pilote) accepté par la\nmachine exécutante [RG-25.13 :\nfenêtre ouverte, empreinte et version exactes,\nproduction ⇒ ≥ 30 s, critique ⇒ preuve fraîche]
   Autorise --> Jouable : retirer (pilote) [RG-25.4]
-  Autorise --> Jouable : empreinte changée\n/ caduque [RG-25.2]
-  Autorise --> Exec : prendre (atomique, une seule prise)\n[demande d'une session du chantier ou du pilote] [RG-25.4]
+  Autorise --> Jouable : empreinte changée, révision dépassée\nou copie absente / caduque ;\nla session redépose [RG-25.2]
+  Autorise --> Autorise : prendre [¬jouable] / refus\n« bloqué depuis le go », autorisation gardée [RG-25.4]
+  Autorise --> Exec : prendre (atomique, une seule prise)\n[jouable ∧ copie conforme]\n[demande d'une session du chantier ou du pilote] [RG-25.4]
   Exec --> Autorise : échec ∨ issue inconnue\n[cible non critique] / alerte, relançable
-  Exec --> Jouable : échec ∨ issue inconnue\n[cible critique] / autorisation consommée,\nalerte, le pilote tranche
+  Exec --> Jouable : échec ∨ issue inconnue (dont interrompre, pilote)\n[cible critique] / autorisation consommée,\nalerte, le pilote tranche
+
+  Exec : aucune sortie d'Actif avant l'issue :\nlecture de source notée puis appliquée,\nretrait et « fait » refusés ;\ncopie modifiée → issue marquée [RG-25.4]
 
   Bloque : autoriser, fait refusés ;\nbloqueur « inconnu » compte [RG-25.8]
 }
@@ -40,9 +43,9 @@ note right of Actif
 end note
 
 Exec --> Fait : réussite / autorisation consommée [RG-25.4]
-Actif --> Fait : « fait » du pilote [à la main ∧ jouable] [RG-23.4]
+Actif --> Fait : « déclarer fait » (pilote) [jouable]\n(à la main : sans réserve, RG-23.4) [RG-25.12]
 Actif --> Fait : option choisie par le pilote, livrée à la session [RG-25.6]
-Actif --> Fait : source tierce : objet principal clos\n(« à autoriser » sans exécuteur : alerte) [RG-23.1]
+Actif --> Fait : source tierce : objet principal clos\n(« à autoriser » sans prise : alerte) [RG-23.1]
 Actif --> Fait : « déjà fait ? » confirmé (pilote) [RG-23.2]
 Actif --> Fait : session du chantier [destinataire = agent] [RG-20.7]
 Actif --> Supprime : « retiré par l'agent » (retrait, ou tâche close\npar une source écrite par un agent) / alerte,\naucune réponse [RG-20.2, RG-20.7]\nobjet supprimé à la source [RG-20.2]

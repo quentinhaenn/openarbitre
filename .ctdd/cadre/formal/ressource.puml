@@ -2,7 +2,7 @@
 title Ressource créée par un chantier — itération 3
 hide empty description
 
-[*] --> Attribuee : créée avec un marqueur du chantier\n(étiquette, nom, chemin) [RG-28.0]
+[*] --> Attribuee : créée avec un marqueur du chantier\n(chemin, identité, nom du projet Compose) [RG-28.0]
 [*] --> Orpheline : sans marqueur [RG-28.0, RG-28.4]
 
 state "Attribuée" as Attribuee
@@ -27,8 +27,14 @@ note right of Eval
   selon la forge ∧ HEAD = sa tête ou ancêtre
   (squash, branche distante supprimée comprises).
   Session : arrêtée ∧ conversation archivée.
+  Projet Compose : toujours (volumes et images gardés).
+  Copie d'un geste autorisé : non récupérable ;
+  d'un geste en exécution : jamais rendue avant l'issue.
 end note
 note left of Attribuee
+  Sortes V1 : copie de travail, session,
+  projet Docker Compose de la copie.
+  Images, volumes, caches : après la V1.
   Une copie de travail par session (RG-29.1) : V1.
   Écrivain unique (RG-29.2 à 29.5) : après la V1.
   Autorité : l'ordinateur local en V1 [RG-26.6].

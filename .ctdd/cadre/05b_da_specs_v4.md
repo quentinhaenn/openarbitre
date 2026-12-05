@@ -611,3 +611,21 @@ La V1 est cohérente : socle et graphe, gestes, rapprochement, go et exécuteur,
 - **Q2 ménage V1 :** copies de travail, sessions **et projets Docker Compose lancés depuis la copie de travail du chantier** (rattachés par le nom du projet). Images et volumes orphelins après la V1.
 - **Q3 :** « interrompre une exécution » ajouté aux actions réservées au pilote.
 - Les cinq facteurs du score restent (demande explicite de Quentin) ; la réserve de sur-spécification sur ce point est écartée.
+
+## Résolution des réserves (itération 3)
+
+Spécificateur, 2026-12-05. Règles dans `02_specs.md`, `formal/*.puml` et `spec-formelle.md` reportés, `build.sh` passe.
+
+- **N3-1** (Q6 b) → RG-25.2 (copie dans l'empreinte, contrôle tête et fichiers suivis), INV-117, RG-28.2 (phrase « extraction » retirée), glossaire « Exécuteur », dépendances, arbitrage n° 1 de l'itération 2 annoté ; matrice US-25 lignes 3 et 23 inversées ; `securite.puml` (message « extraction propre » remplacé), `spec-formelle.md`.
+- **N3-2** → RG-25.4 « jouable à la prise » (refus « bloqué depuis le go », autorisation gardée, reste Autorisé), RG-25.8, INV-122, PROP-50, `geste.puml` (garde `[jouable]`), matrice US-25 ligne 31.
+- **N3-3 + Q1** → RG-25.2 « Dépôt » (copie absente, fichiers suivis modifiés ou révision déclarée ≠ tête → refus à l'entrée, RG-21.9) et « Révision dépassée » (au go ou à la prise : caduque, la session redépose, nouveau go, pas de refigeage) ; RG-25.13 (go ⇒ copie conforme) ; matrice US-25 lignes 1, 32, 33, 40.
+- **N3-4** → RG-25.4 « Pendant `En exécution` » (sorties d'`Actif` différées, retrait et « fait » refusés, seul le pilote interrompt), RG-20.7, RG-23.1 (« fait hors exécuteur » seulement sans prise), PROP-30, PROP-50, `geste.puml` ; matrice US-25 lignes 34, 35.
+- **N3-5** → RG-28.2 (copie d'un geste autorisé non récupérable, d'un geste en exécution jamais rendue avant l'issue), RG-25.2 (copie absente → refus), RG-25.4 « Copie après l'issue » (issue marquée, alerte), PROP-54, `ressource.puml` ; matrices US-25 lignes 36, 37, US-28 ligne 10.
+- **Q2** → RG-28.0 (sortes V1 : copie, session, projet Docker Compose de la copie, rattaché par son nom ; images, volumes, caches après la V1), RG-28.1, RG-28.2 (règle du projet Compose), INV-163, glossaire « Ressource », matrice US-28 lignes 1 et 4, `ressource.puml`, `01_story.md`.
+- **Q3 / N3-8** → RG-25.12 (« interrompre une exécution »), RG-25.4 « Interrompre », PROP-50, `geste.puml`, `securite.puml`, matrice US-25 ligne 38.
+- **N3-6** → `geste.puml` : « déclarer fait » (pilote) gardé par `[jouable]`, RG-23.4 pour « à la main ».
+- **N3-7** → RG-21.10 (le déposant non vérifié nomme sa copie, mêmes contrôles, affichée au go), `securite.puml`, `spec-formelle.md`.
+- **N3-9** → AC-19.6 « (reporté après la V1) » sur place ; `spec-formelle.md` (arbitrage sur la spec formelle annoté).
+- **N3-10** → RG-25.3 (écran du go : révision sur la branche protégée ou non, information seulement), matrice US-25 ligne 39.
+- **Sur-spécification RG-9.6** → écartée : les cinq facteurs restent (demande de Quentin).
+- **RG-32.3** → non traité (hors du périmètre de cette passe).

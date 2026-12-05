@@ -116,7 +116,7 @@ Un travailleur du savoir qui délègue une partie de son travail à des agents d
 - [ ] AC-19.3 : Un élément peut en bloquer d'autres ; pour chaque élément, l'utilisateur voit ce qui le bloque encore et combien d'éléments il débloque, directement ou par ricochet.
 - [ ] AC-19.4 : Un élément bloqué par un élément actif est identifiable d'un coup d'œil comme non jouable.
 - [ ] AC-19.5 : Désactiver le module qui a créé un élément ne supprime pas l'élément (AC-5.2).
-- [ ] AC-19.6 : Un élément peut faire partie d'un autre (un seul parent) ou en remplacer un autre ; aucune de ces relations ne rend un élément jouable ou bloqué, et un parent n'est jamais déclaré fait sans l'utilisateur. *Ajouté le 2026-12-05 ; « remplacer » reporté après la V1 (itération 3).*
+- [ ] AC-19.6 : Un élément peut faire partie d'un autre (un seul parent) ou en remplacer un autre (reporté après la V1) ; aucune de ces relations ne rend un élément jouable ou bloqué, et un parent n'est jamais déclaré fait sans l'utilisateur. *Ajouté le 2026-12-05 ; « remplacer » reporté après la V1 (itération 3).*
 
 **Cas nominaux :**
 - Une session d'agent attend une autorisation ; l'élément correspondant entre dans la pile avec l'origine « agents » et indique qu'il débloque deux autres tâches.
@@ -811,3 +811,10 @@ Texte complet dans `05b_da_specs_v4.md`. Ils font foi et sont reportés ci-dessu
 - Agents lancés hors d'OpenArbitre acceptés ; leurs gestes peuvent mener à une exécution, toujours par le go du pilote.
 - Liste des phases d'un chantier gardée dans l'outil, modifiable par le pilote seul (AC-32.5).
 - « Remplacer » reporté après la V1 (AC-19.6) ; pas de synchronisation en V1.
+
+### Arbitrages de Quentin sur l'itération 3 (2026-12-05)
+
+Texte complet dans `05b_da_specs_v4.md` ; règles dans `02_specs.md` :
+- Une commande autorisée s'exécute dans la copie de travail de la session, fichiers ignorés compris, si sa révision et ses fichiers suivis n'ont pas bougé depuis le dépôt (Q6 b) ; sinon la session redépose et le pilote redonne un go.
+- Ménage V1 (US-28) : copies de travail, sessions et projets Docker Compose lancés depuis une copie du chantier ; images et volumes après la V1.
+- « Interrompre une exécution » est une action réservée au pilote (AC-25.10).

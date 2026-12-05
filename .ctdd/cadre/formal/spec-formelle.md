@@ -9,7 +9,7 @@ header-includes:
   - \newunicodechar{⇒}{\ensuremath{\Rightarrow}}
 ---
 
-**Statut : itération 3, arbitrages de Quentin intégrés** (spec formelle, revue avocat du diable `05b_da_specs_v4.md` itérations 1 et 2, modèle de menace). Les règles citées (`RG-x.y`, `INV-n`, `PROP-n`, `AMB`, `CONFLIT`) sont dans `.ctdd/cadre/02_specs.md`. Les diagrammes sources sont dans ce dossier (`*.puml`) ; `build.sh` les rend en PNG et produit ce PDF.
+**Statut : itération 3, arbitrages de Quentin intégrés** (spec formelle, revue avocat du diable `05b_da_specs_v4.md` itérations 1 à 3, modèle de menace, Q6). Les règles citées (`RG-x.y`, `INV-n`, `PROP-n`, `AMB`, `CONFLIT`) sont dans `.ctdd/cadre/02_specs.md`. Les diagrammes sources sont dans ce dossier (`*.puml`) ; `build.sh` les rend en PNG et produit ce PDF.
 
 **Périmètre V1 du module agents :** US-19 à US-28, RG-29.1 (une copie de travail par session), US-30, US-32, US-34, sur une seule machine (pas de synchronisation). Juste après : US-31. Ébauche : le reste d'US-29. Hors V1 : US-33, `remplace`, BYOK, règles à plusieurs appareils (`[après synchro]`).
 
@@ -20,12 +20,12 @@ header-includes:
 - **Modèle de menace.** Les agents sont semi-fiables : ils agissent parfois au nom du pilote, y compris sur des composants sensibles, et leur production est relue et revue en CI. La sécurité de V1 vise les **erreurs** (go ambigu, go périmé, double exécution, geste fermé à tort, cible qui a changé) et la **traçabilité**.
 - **Risque résiduel assumé.** Un agent malveillant sous le même compte système peut écrire le stockage d'OpenArbitre, piloter l'interface pendant une fenêtre ouverte, ou modifier ce que l'exécuteur lance hors de l'empreinte (fichiers ignorés, configuration git, `PATH`). Aucune règle ne prétend l'en empêcher ; la CI et la revue sont le filet, la trace rend l'écart visible (alerte « fait hors exécuteur »).
 - **OpenArbitre lance les sessions** par un lanceur par outil d'exécution (Claude Code d'abord). Une règle qui exige une capacité absente de l'outil est **surveillée** et affichée comme telle (RG-26.5). **Bac à sable au choix de l'utilisateur, par session** ; demandé sans capacité de l'outil, le lancement est refusé (RG-25.14). Au plus `N_sessions` sessions vivantes par chantier.
-- **Agents lancés hors d'OpenArbitre** : acceptés, marqués « déposant non vérifié » jusqu'à l'écran du go ; leurs gestes peuvent mener à une exécution, toujours par le go du pilote (RG-21.10).
+- **Agents lancés hors d'OpenArbitre** : acceptés, marqués « déposant non vérifié » jusqu'à l'écran du go ; ils nomment leur copie de travail, soumise aux mêmes contrôles ; leurs gestes peuvent mener à une exécution, toujours par le go du pilote (RG-21.10).
 - **Fenêtre de présence, sur le modèle de `sudo`** : une preuve biométrique, sur un défi de la machine exécutante, ouvre une fenêtre (15 min ou jusqu'au verrouillage, réglable), tenue en mémoire. Dans la fenêtre, une action du pilote se donne d'un clic sur son écran ; un go sur une **cible critique** redemande la preuve. Elle garde des erreurs et des clics accidentels (RG-25.11).
 - **Ce que vérifie la machine exécutante** (l'ordinateur local en V1, RG-26.6) : action reçue par l'interface, fenêtre ouverte, empreinte et version de l'objet principal encore exactes, geste jouable, production ⇒ 30 s depuis la dernière modification, sur sa propre horloge ; un go en double n'est appliqué qu'une fois (RG-25.13).
-- **Empreinte et extraction propre** : commande, portée, cible, dépôt, révision **figée au dépôt du geste**, répertoire, version de l'objet. L'exécuteur lance depuis sa propre extraction de la révision, avec les identifiants de la cible : la session peut continuer de travailler sans rendre le go caduc (RG-25.2).
-- **Bail tenu par la commande** : une seule prise par geste ; le bail suit le groupe de processus de la commande, est repris au redémarrage, et borné par `D_exec` ; commande sans entrée. Issue inconnue ou échec : sur cible critique, autorisation consommée et le pilote tranche ; sinon relançable sans lui (RG-25.4).
-- **Actions du pilote, liste fermée**, offertes par l'interface seule, jamais par la CLI ni le MCP (RG-25.12, amendement du socle CONFLIT-27). Le serveur de l'interface écoute sur l'adresse de bouclage, contrôle `Host` et `Origin`, refuse toute écriture par `GET` et tout encadrement (RG-25.15).
+- **Empreinte et copie de la session** (Q6 b) : commande, portée, cible, dépôt, copie, révision **figée au dépôt du geste** (tête de la copie), répertoire, version de l'objet. Dépôt refusé si la copie a des fichiers suivis modifiés ou si la révision déclarée n'est pas sa tête. L'exécuteur lance **dans la copie de travail de la session**, fichiers ignorés compris, après avoir vérifié tête = révision et fichiers suivis non modifiés ; sinon « révision dépassée » : autorisation caduque, la session redépose depuis sa nouvelle tête et le pilote redonne un go (RG-25.2). L'écran du go dit si la révision est sur la branche protégée (RG-25.3).
+- **Bail tenu par la commande** : une seule prise par geste, refusée si le geste est redevenu non jouable (autorisation gardée) ; le bail suit le groupe de processus de la commande, est repris au redémarrage, et borné par `D_exec` ; commande sans entrée. Pendant l'exécution, aucune sortie d'`Actif` : lecture de source appliquée après l'issue, retrait et « fait » refusés ; seul le pilote l'interrompt. Après l'issue, une copie changée marque l'issue. Issue inconnue (interruption comprise) ou échec : sur cible critique, autorisation consommée et le pilote tranche ; sinon relançable sans lui (RG-25.4).
+- **Actions du pilote, liste fermée** (dont « interrompre une exécution »), offertes par l'interface seule, jamais par la CLI ni le MCP (RG-25.12, amendement du socle CONFLIT-27). Le serveur de l'interface écoute sur l'adresse de bouclage, contrôle `Host` et `Origin`, refuse toute écriture par `GET` et tout encadrement (RG-25.15).
 - **Hors de la construction, et dit** : véracité de la cible, de la portée et de la catégorie déclarées (AMB-30, AMB-38) ; contenu d'un script, fixé par la révision mais non affiché ; risque résiduel ci-dessus.
 
 # Geste
@@ -34,7 +34,7 @@ header-includes:
 
 Statut stocké du socle : `actif / fait / supprimé` ; `inconnu` est dérivé (source non lue à temps) et bloque toujours (RG-19.3, RG-19.10). Les sous-états de `Actif` sont propres au module agents ; **Bloqué / Jouable sont dérivés du graphe**. Un geste renvoyé reste actif, destinataire agent. Seule une **source tierce** (forge, CI) clôt un geste adressé au pilote ; une source écrite par un agent (dépôt CLI/MCP, liste de tâches de l'outil d'exécution) qui le clôt, ou la session qui le retire, le rend « retiré par l'agent », jamais « répondu » (RG-20.2, RG-20.7).
 
-Invariants tenus : forme, catégorie et objets à l'entrée (INV-101 à INV-106, INV-111, INV-112, INV-158) ; non jouable → ni autorisé ni fait (INV-122) ; empreinte (INV-117) ; production (INV-118) ; vérification à la machine exécutante (PROP-51, PROP-52, PROP-58) ; bail et consommation (PROP-50) ; « fait » du pilote = fait (INV-109) ; rapprochement par la source (PROP-30) ; geste rouvert (PROP-32).
+Invariants tenus : forme, catégorie et objets à l'entrée (INV-101 à INV-106, INV-111, INV-112, INV-158) ; non jouable → ni autorisé, ni fait, ni pris (INV-122) ; empreinte (INV-117) ; production (INV-118) ; vérification à la machine exécutante (PROP-51, PROP-52, PROP-58) ; bail et consommation (PROP-50) ; « fait » du pilote = fait (INV-109) ; rapprochement par la source (PROP-30) ; geste rouvert (PROP-32).
 
 # Session d'agent
 
@@ -52,7 +52,7 @@ La liste de phases est propre au chantier, **stockée dans OpenArbitre** (défau
 
 ![Cycle de vie d'une ressource](ressource.png)
 
-Une ressource appartient à un chantier seulement par un marqueur posé à sa création, sinon elle est orpheline (RG-28.0). « Récupérable » est évalué au rendu par les règles paramétrables de sa sorte ; la règle par défaut d'une copie de travail lit la fusion dans la forge et compare HEAD à la tête de la revue, ce qui tient avec un squash et une branche supprimée (PROP-54). Rien de non sauvegardé, conversation non archivée comprise, n'est rendu sans le pilote (INV-129). Une copie de travail par session est en V1 (RG-29.1) ; l'écrivain unique vient après.
+Une ressource appartient à un chantier seulement par un marqueur posé à sa création, sinon elle est orpheline (RG-28.0). Sortes V1 : copie de travail, session, projet Docker Compose lancé depuis une copie du chantier (rattaché par son nom de projet) ; images, volumes et caches après la V1. Une copie référencée par un geste autorisé n'est pas récupérable, et jamais rendue pendant une exécution (RG-28.2). « Récupérable » est évalué au rendu par les règles paramétrables de sa sorte ; la règle par défaut d'une copie de travail lit la fusion dans la forge et compare HEAD à la tête de la revue, ce qui tient avec un squash et une branche supprimée (PROP-54). Rien de non sauvegardé, conversation non archivée comprise, n'est rendu sans le pilote (INV-129). Une copie de travail par session est en V1 (RG-29.1) ; l'écrivain unique vient après.
 
 # Graphe des dépendances
 
@@ -71,8 +71,10 @@ Score `Σ w_i·f_i` sur la priorité, l'urgence, ce que l'élément débloque, l
 
 # Arbitrages de Quentin
 
-Sur la spec formelle (2026-12-05) : statut `inconnu` au socle ; `bloque`, `partie_de`, `remplace` en V1 ; ordre proposé par score, ordre final de l'utilisateur ; première réponse reçue par la machine exécutante ; phases propres au chantier et amendables ; actions du pilote par l'interface seule.
+Sur la spec formelle (2026-12-05) : statut `inconnu` au socle ; `bloque`, `partie_de`, `remplace` en V1 (`remplace` reporté après la V1 à l'itération 2) ; ordre proposé par score, ordre final de l'utilisateur ; première réponse reçue par la machine exécutante ; phases propres au chantier et amendables ; actions du pilote par l'interface seule.
 
 Sur la revue avocat du diable (2026-12-05) : OpenArbitre lance les sessions ; fenêtre de présence sur le modèle de `sudo` ; PWA locale avant le téléphone ; score appliqué à l'insertion et sur « appliquer » ; échec consommant sur cible critique seulement ; périmètre V1 ci-dessus.
 
 Sur l'itération 2 (2026-12-05) : OpenArbitre exécute lui-même, sous bail exclusif ; une copie de travail par session ; modèle de menace (erreurs et traçabilité, agent malveillant du même compte = risque accepté) ; bac à sable au choix par session ; issue inconnue relançable sur cible non critique, tranchée par le pilote sur cible critique ; déposants non vérifiés acceptés ; phases stockées dans OpenArbitre, pilote seul ; `remplace` après V1.
+
+Sur l'itération 3 (2026-12-05) : exécution dans la copie de travail de la session, après contrôle de tête et de fichiers suivis (Q6 b) ; go caduc → la session redépose, le pilote redonne un go ; ménage V1 = copies, sessions, projets Docker Compose ; « interrompre une exécution » réservé au pilote ; les cinq facteurs du score restent.

@@ -99,7 +99,7 @@
 | Lanceur | Adaptateur d'un outil d'exécution qui lance, lit, joint, restreint, arrête et reprend des sessions, selon les capacités qu'il déclare (RG-26.5). |
 | Tenue / surveillée | Une règle est tenue quand l'outil est sur le chemin (il empêche) ; surveillée quand il ne peut que constater et signaler, faute de capacité (RG-26.5). |
 | Machine exécutante | En V1, l'ordinateur local : seul à exécuter les gestes et à accepter les actions du pilote (RG-26.6). |
-| Exécuteur | Partie d'OpenArbitre qui exécute un geste autorisé sur la machine exécutante, dans la copie de travail de la session, après avoir vérifié que la révision et les fichiers suivis n'ont pas changé depuis le go (fichiers ignorés compris tels quels, Q6 (b)), sous bail exclusif tenu par la commande (RG-25.2, RG-25.4). |
+| Exécuteur | Partie d'OpenArbitre qui exécute un geste autorisé sur la machine exécutante, dans la copie de travail de la session, après avoir vérifié que la révision et les fichiers suivis n'ont pas changé depuis le go (fichiers ignorés compris tels quels, Q6 (b)), sous bail exclusif tenu par la commande ; jamais dans une extraction à lui (RG-25.2, RG-25.4). |
 | Outil d'exécution | Logiciel qui fait tourner les sessions (Claude Code ou autre) ; une source parmi d'autres (RG-G10). |
 | Geste | Élément créé par le module agents, attendu du pilote, d'une des trois formes : « à autoriser », « à la main », « décision » (go, ✋, ? dans la bande). |
 | Portée d'exécution | Niveau d'effet d'un geste « à autoriser » : brouillon, préproduction, fusion, production. Distinct de la « portée » d'un invariant de dépôt [AMB-36]. |
@@ -118,7 +118,7 @@
 | Rôle | Fonction d'une session (lecteur, codeur, relecteur, décideur…) qui détermine son modèle (RG-30.1). |
 | Modèle de repli | Modèle déclaré à l'avance pour un rôle, utilisé quand une limite bloque le modèle principal (RG-31.3). |
 | Limite | Plafond d'usage ou de coût d'un fournisseur, sur une période. |
-| Ressource | Ce qu'un chantier crée sur la machine : copie de travail, conteneur, image, volume, cache de construction, session arrêtée. |
+| Ressource | Ce qu'un chantier crée sur la machine. En V1 : copie de travail, session, projet Docker Compose lancé depuis une copie de travail du chantier (RG-28.0) ; images, volumes et caches après la V1 (réponse Q2, itération 3). |
 | Sorte (de ressource) | Famille de ressources à laquelle s'appliquent des règles de récupérabilité paramétrables (RG-28.2). |
 | Récupérable | Ressource dont toutes les règles de sa sorte sont satisfaites au moment du rendu ; rendue d'office (RG-28.2). |
 | Rendre | Supprimer une ressource de la machine en fin de chantier, en le journalisant. |
@@ -1257,8 +1257,8 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 
 **RG-20.7 : Une source ne clôt jamais un geste adressé au pilote** `@Invariant` [ARB-DA]
 - **Réf AC :** [US-20/AC-20.5], [US-25/AC-25.10], RG-G12
-- **Expression formelle :** `destinataire(g) = pilote → statut_stocké(g) := fait seulement par (a) une action du pilote (RG-25.12), (b) l'exécution réussie de son autorisation (RG-25.4), ou (c) une **source tierce** qui lit l'objet principal de g, d'une sorte de `sortes_lisibles` (RG-23.1)`. Une décision ou une autorisation adressée au pilote que sa source clôt (la session qui l'a déposée, ou la tâche qu'elle ferme dans son outil d'exécution, RG-20.2 b) devient **« retiré par l'agent »** (`supprimé`, auteur = source, alerte, récupérable), jamais « répondu » ni « décidé » ; un retrait ne transmet rien (RG-25.6). Un geste dont le destinataire est un agent (renvoyé, RG-24.4) peut être déclaré fait par une session de son chantier.
-- **Cas d'erreur :** une session déclare fait ou tranche un geste adressé au pilote → refus explicite.
+- **Expression formelle :** `destinataire(g) = pilote → statut_stocké(g) := fait seulement par (a) une action du pilote (RG-25.12), (b) l'exécution réussie de son autorisation (RG-25.4), ou (c) une **source tierce** qui lit l'objet principal de g, d'une sorte de `sortes_lisibles` (RG-23.1)`. Une décision ou une autorisation adressée au pilote que sa source clôt (la session qui l'a déposée, ou la tâche qu'elle ferme dans son outil d'exécution, RG-20.2 b) devient **« retiré par l'agent »** (`supprimé`, auteur = source, alerte, récupérable), jamais « répondu » ni « décidé » ; un retrait ne transmet rien (RG-25.6). Un geste dont le destinataire est un agent (renvoyé, RG-24.4) peut être déclaré fait par une session de son chantier. Pendant `En exécution`, le retrait par la session est refusé (RG-25.4).
+- **Cas d'erreur :** une session déclare fait ou tranche un geste adressé au pilote → refus explicite ; retrait pendant l'exécution → refus « en cours d'exécution ».
 
 #### Matrice de cas — US-20
 
@@ -1317,11 +1317,11 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 
 **RG-21.9 : Geste sans forme reconnue** `@Invariant`
 - **Réf AC :** [US-21] edge « sans forme reconnue »
-- **Expression formelle :** `forme(g) ∉ {à autoriser, à la main, décision} → refusé` ; le refus reste visible au pilote dans la liste des alertes (« refusé : raison »), hors de la pile, et est rendu à la session quand l'outil d'exécution offre un canal retour. Vaut pour tout refus à l'entrée (RG-21.3, RG-22.x, RG-24.x).
+- **Expression formelle :** `forme(g) ∉ {à autoriser, à la main, décision} → refusé` ; le refus reste visible au pilote dans la liste des alertes (« refusé : raison »), hors de la pile, et est rendu à la session quand l'outil d'exécution offre un canal retour. Vaut pour tout refus à l'entrée (RG-21.3, RG-22.x, RG-24.x, RG-25.2).
 
 **RG-21.10 : Identité du déposant** `@Invariant` [ARB-DA 1], [MANQUE-10]
 - **Réf AC :** [US-21/AC-21.1], [US-26/AC-26.5]
-- **Expression formelle :** une session lancée par OpenArbitre reçoit au lancement une identité de session propre ; `dépôt portant cette identité → session(g) vérifiée` ; tout autre dépôt → `g` marqué « déposant non vérifié », affiché comme tel, y compris sur l'écran du go. Un déposant non vérifié est **accepté** pour les trois formes : son « à autoriser » peut être exécuté, toujours après le go du pilote (RG-25.13) ; sans chantier connu, il nomme son dépôt et sa révision (RG-25.2). Un dépôt au nom d'une autre session lancée → refus (erreur de routage).
+- **Expression formelle :** une session lancée par OpenArbitre reçoit au lancement une identité de session propre ; `dépôt portant cette identité → session(g) vérifiée` ; tout autre dépôt → `g` marqué « déposant non vérifié », affiché comme tel, y compris sur l'écran du go. Un déposant non vérifié est **accepté** pour les trois formes : son « à autoriser » peut être exécuté, toujours après le go du pilote (RG-25.13) ; sans chantier connu, il nomme son dépôt et sa **copie de travail** (chemin absolu), affichée sur l'écran du go et soumise aux mêmes contrôles que celle d'une session (RG-25.2) ; la révision est la tête de cette copie. Un dépôt au nom d'une autre session lancée → refus (erreur de routage).
 
 #### Matrice de cas — US-21
 
@@ -1400,7 +1400,7 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 - **Réf AC :** [US-23/AC-23.1], douleur 6
 - **État externe requis :** état des objets dans les outils de référence (forge, chaîne d'intégration).
 - **Simulateur nécessaire :** outils de référence simulés (objets faits, non faits, illisibles, injoignables) + horloge + compteur d'appels.
-- **Expression formelle :** `∀ g vérifiable : principal(g)` est relu par sa source au plus tous les `A_source(s)`, dans un budget d'appels par source ; `fait_selon_outil(principal(g)) → statut(g) = fait (auteur = source) ∧ g ∉ affichage` ; une lecture plus vieille que `A_source` rend `g` `inconnu` (RG-19.10). Aucun affichage n'attend un rapprochement ; avant d'accepter une action du pilote sur `g`, la machine exécutante relit `principal(g)` (RG-25.10). `forme(g) = à autoriser ∧ fait par la source sans exécution par l'exécuteur → alerte « fait hors exécuteur »` (traçabilité, N-20).
+- **Expression formelle :** `∀ g vérifiable : principal(g)` est relu par sa source au plus tous les `A_source(s)`, dans un budget d'appels par source ; `fait_selon_outil(principal(g)) → statut(g) = fait (auteur = source) ∧ g ∉ affichage` ; une lecture plus vieille que `A_source` rend `g` `inconnu` (RG-19.10). Aucun affichage n'attend un rapprochement ; avant d'accepter une action du pilote sur `g`, la machine exécutante relit `principal(g)` (RG-25.10). `forme(g) = à autoriser ∧ fait par la source ∧ aucune prise de g par l'exécuteur → alerte « fait hors exécuteur »` (traçabilité, N-20) ; une lecture reçue pendant `En exécution` est différée jusqu'à l'issue (RG-25.4), sans cette alerte.
 
 **RG-23.2 : Une seule question « déjà fait ? »** `@Invariant`
 - **Réf AC :** [US-23/AC-23.2]
@@ -1490,13 +1490,15 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 
 **RG-25.2 : Empreinte de ce qui sera exécuté** `@Invariant` [ARB-DA], F-2, N-11
 - **Réf AC :** [US-25/AC-25.2], fiche §5
-- **Expression formelle :** `empreinte(g) = H(commande, portée_exécution, cible, dépôt, révision, répertoire relatif, version_vue(principal(g)))`, où `révision` est **figée au dépôt du geste** (tête de la copie de la session à cet instant, ou révision nommée par le déposant). L'exécuteur lance **dans la copie de travail de la session** (Q6 (b)), fichiers ignorés compris (`.env`, `node_modules`, caches), après avoir vérifié juste avant le lancement que sa tête vaut `révision` et que les fichiers suivis n'y sont pas modifiés. Le contenu de tout fichier suivi, scripts compris, est donc celui de la révision ; un fichier ignoré modifié entre le go et l'exécution relève du risque résiduel assumé. Tête déplacée ou fichier suivi modifié → autorisation caduque. Une commande qui donne un chemin explicite vers un exécutable hors du dépôt → refus ; un exécutable résolu par le `PATH` (`gh`, `kubectl`) est permis. Le pilote voit l'empreinte ; `exécuter(g) ⇒ empreinte recalculée sur l'extraction, juste avant le lancement = empreinte signée`.
-- **Cas d'erreur :** commande, portée, cible, révision ou version de l'objet modifiées après l'autorisation → autorisation caduque, geste repasse à autoriser ; révision introuvable dans le dépôt → refus ; chemin explicite hors du dépôt → refus.
+- **Expression formelle :** `empreinte(g) = H(commande, portée_exécution, cible, dépôt, copie, révision, répertoire relatif, version_vue(principal(g)))`, où `copie` est la copie de travail de la session (ou celle que nomme un déposant non vérifié, RG-21.10) et `révision` est **figée au dépôt du geste** : la tête de `copie` à cet instant. L'exécuteur lance **dans la copie de travail de la session** (Q6 (b)), fichiers ignorés compris (`.env`, `node_modules`, caches), après avoir vérifié juste avant le lancement que sa tête vaut `révision` et que les fichiers suivis n'y sont pas modifiés. Le contenu de tout fichier suivi, scripts compris, est donc celui de la révision ; un fichier ignoré modifié entre le go et l'exécution relève du risque résiduel assumé. Tête déplacée ou fichier suivi modifié → autorisation caduque. Une commande qui donne un chemin explicite vers un exécutable hors du dépôt → refus ; un exécutable résolu par le `PATH` (`gh`, `kubectl`) est permis. Le pilote voit l'empreinte ; `exécuter(g) ⇒ empreinte vérifiée dans copie, juste avant le lancement (tête = révision ∧ fichiers suivis non modifiés) = empreinte signée`.
+  - **Dépôt :** `dépôt(g) refusé ⇐ copie absente ∨ fichiers suivis modifiés dans copie ∨ révision déclarée ≠ tête(copie)` ; refus à l'entrée, rendu à la session (RG-21.9). Aucun geste voué à l'échec n'est présenté au pilote (N3-3).
+  - **Révision dépassée :** au go ou à la prise, `tête(copie) ≠ révision ∨ fichier suivi modifié` → refus « révision dépassée », autorisation caduque, `g` Jouable, session avertie (RG-25.6). La session **redépose** `g` depuis sa nouvelle tête (`révision` refigée, mêmes contrôles qu'au dépôt) ; le pilote redonne un go sur la nouvelle empreinte. Jamais de refigeage automatique (réponse Q1, itération 3).
+- **Cas d'erreur :** commande, portée, cible, révision ou version de l'objet modifiées après l'autorisation → autorisation caduque, geste repasse à autoriser ; révision introuvable dans le dépôt → refus ; chemin explicite hors du dépôt → refus ; copie absente au go ou à la prise → refus, autorisation caduque.
 
 **RG-25.3 : Portée production** `@Invariant`
 - **Réf AC :** [US-25/AC-25.3], fiche §5
 - **Expression formelle :** `portée_exécution(g) = production ⇒ confirmation complète dans l'interface (action dédiée, objet nommé, commande complète affichée, aucun raccourci) ∧ t_réception(go) − t_dernière_modification(g) ≥ 30 s`, les deux instants mesurés par l'horloge de la machine exécutante.
-- **Cas d'erreur :** raccourci → refus explicite ; geste modifié il y a moins de 30 s → refus explicite avec le temps restant. La fenêtre de présence dispense de la preuve biométrique, jamais de cet écran de confirmation (N-14).
+- **Cas d'erreur :** raccourci → refus explicite ; geste modifié il y a moins de 30 s → refus explicite avec le temps restant. La fenêtre de présence dispense de la preuve biométrique, jamais de cet écran de confirmation (N-14). L'écran indique si `révision` est sur la branche protégée du dépôt (sinon : « révision d'une branche de travail ») ; c'est une information, jamais un refus (N3-10).
 
 **RG-25.4 : Exécution exclusive, consommation, retrait** `@Property` [ARB-DA 5], F-3, N-4
 - **Réf AC :** [US-25/AC-25.4], [US-25/AC-25.11], douleur 11
@@ -1506,8 +1508,12 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
   - **Qui :** toute session du chantier de `g`, ou le pilote, peut demander l'exécution ; pour un geste sans chantier (déposant non vérifié), toute demande qui cite `g`, ou le pilote. Seul l'exécuteur de la machine exécutante (RG-26.6) l'exécute, sans nouvelle autorisation tant que l'empreinte est inchangée.
   - **Bail :** `prendre(g)` est atomique : `Autorisé → En exécution` ; au plus une prise active par geste ; une autre demande pendant la prise → refus « déjà en cours ». **Le bail est tenu par le groupe de processus de la commande**, pas par l'exécuteur : il tient tant qu'un processus du groupe vit ; au redémarrage, l'exécuteur cherche le groupe survivant et reprend son bail avant toute conclusion. La commande est lancée sans entrée (aucune invite possible). Durée maximale `D_exec(portée)` : au-delà, le groupe est arrêté et l'issue est `inconnue` ; groupe disparu sans issue rapportée → `inconnue`. Proposition : `D_exec = 30 min` [À DÉFINIR] au cycle de US-25.
   - **Issue :** `réussite → autorisation consommée ∧ statut(g) = fait`. `échec ∨ inconnue →` sur cible **critique** : `autorisation consommée ∧ g Jouable ∧ alerte` (le pilote tranche : déclarer fait ou redonner un go) ; sur cible non critique : `g Autorisé ∧ alerte` (relançable sans le pilote, réponse Q2). Une autorisation ne sert qu'à son geste, jamais à un autre de même commande.
-  - **Retrait :** `retirer(g)` (action du pilote) : `Autorisé → Jouable` ; refusé pendant `En exécution`, que `D_exec` borne.
-- **Cas d'erreur :** deux demandes simultanées → une seule prise ; demande d'une session d'un autre chantier → refus.
+  - **Jouable à la prise :** `prendre(g) ⇒ jouable(g)` ; sinon refus « bloqué depuis le go », bloqueurs affichés, rien n'est exécuté, l'autorisation est gardée et `g` reste `Autorisé` en attente (N3-2). La prise vérifie aussi la copie (RG-25.2).
+  - **Pendant `En exécution` :** aucune sortie d'`Actif`. Une lecture de source qui clôt ou rouvre `principal(g)` est notée et appliquée après l'issue ; retrait par la session (RG-20.7), « fait » et option du pilote sont refusés. L'exécution va à son issue, sauf `interrompre(g)` ; le bail garde son geste (N3-4).
+  - **Copie après l'issue :** l'exécuteur refait le contrôle de RG-25.2 ; tête ou fichiers suivis changés → issue marquée « copie modifiée pendant l'exécution » et alerte, sans autre effet (N3-5).
+  - **Interrompre :** `interrompre(g)` (action du pilote, RG-25.12) : groupe de processus arrêté, issue `inconnue`, puis la règle d'issue ci-dessus (cible critique : le pilote tranche) (réponse Q3, itération 3).
+  - **Retrait :** `retirer(g)` (action du pilote) : `Autorisé → Jouable` ; refusé pendant `En exécution` (interrompre d'abord).
+- **Cas d'erreur :** deux demandes simultanées → une seule prise ; demande d'une session d'un autre chantier → refus ; geste devenu non jouable depuis le go → prise refusée.
 
 **RG-25.5 : Approbation objet par objet** `@Invariant`
 - **Réf AC :** [US-25/AC-25.5], douleur 13
@@ -1524,7 +1530,7 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 
 **RG-25.8 : Geste bloqué** `@Invariant`
 - **Réf AC :** [US-25/AC-25.8]
-- **Expression formelle :** `¬jouable(g) → autoriser(g), fait(g) refusés ∧ bloqueurs_actifs(g) affichés` (un bloqueur `inconnu` compte, RG-19.3).
+- **Expression formelle :** `¬jouable(g) → autoriser(g), fait(g), prendre(g) refusés ∧ bloqueurs_actifs(g) affichés` (un bloqueur `inconnu` compte, RG-19.3). Une autorisation déjà donnée est gardée (RG-25.4).
 
 **RG-25.9 : Réponses concurrentes** `@Property` [arbitrage 4 sur la spec formelle] `[après synchro]`
 - **Réf AC :** [US-25] edge « deux appareils »
@@ -1547,13 +1553,13 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 
 **RG-25.12 : Actions du pilote, liste fermée** `@Invariant` [arbitrage 6 sur la spec formelle], [ARB-DA 3], F-5
 - **Réf AC :** [US-25/AC-25.10], RG-G12
-- **Expression formelle :** `actions_pilote = { autoriser (go), retirer une autorisation, approuver un objet, déclarer fait, choisir une option (dont valider ou renvoyer une phase), répondre à « déjà fait ? », renvoyer à un agent, rattacher une session, accorder le rendu d'une ressource non sauvegardée, libérer une ressource tenue (US-29), amender les phases d'un chantier, modifier une déclaration de rôle, modifier les réglages (cibles critiques, opérations engageantes, durée W, authentificateurs enrôlés, bac à sable par défaut, cycle par défaut des chantiers, `D_exec`, `N_sessions`) }`. `actions_pilote ∩ (catalogue(CLI) ∪ catalogue(MCP)) = ∅` ; elles ne sont offertes que par l'interface [CONFLIT-26], [CONFLIT-27]. Toute action hors de cette liste n'est pas réservée (lancer une session, créer un chantier, déposer, retirer son propre geste, demander l'exécution d'un geste autorisé, déplacer, appliquer l'ordre proposé, retirer une arête), et suit RG-3.1 et RG-4.1.
+- **Expression formelle :** `actions_pilote = { autoriser (go), retirer une autorisation, interrompre une exécution (RG-25.4), approuver un objet, déclarer fait, choisir une option (dont valider ou renvoyer une phase), répondre à « déjà fait ? », renvoyer à un agent, rattacher une session, accorder le rendu d'une ressource non sauvegardée, libérer une ressource tenue (US-29), amender les phases d'un chantier, modifier une déclaration de rôle, modifier les réglages (cibles critiques, opérations engageantes, durée W, authentificateurs enrôlés, bac à sable par défaut, cycle par défaut des chantiers, `D_exec`, `N_sessions`) }`. `actions_pilote ∩ (catalogue(CLI) ∪ catalogue(MCP)) = ∅` ; elles ne sont offertes que par l'interface [CONFLIT-26], [CONFLIT-27]. Toute action hors de cette liste n'est pas réservée (lancer une session, créer un chantier, déposer, retirer son propre geste, demander l'exécution d'un geste autorisé, déplacer, appliquer l'ordre proposé, retirer une arête), et suit RG-3.1 et RG-4.1.
 
 **RG-25.13 : Ce que vérifie la machine exécutante** `@Property` [ARB-DA 2], F-1, N-1, N-13
 - **Réf AC :** [US-25/AC-25.9], [US-25/AC-25.10]
 - **État externe requis :** fenêtre de présence, version courante de l'objet principal.
 - **Simulateur nécessaire :** horloge + authentificateur simulé + outil de référence dont les objets changent.
-- **Expression formelle :** `accepter(action a sur g) ⇔ a ∈ actions_pilote ∧ a reçue par l'interface (RG-25.15) ∧ fenêtre ouverte (RG-25.11) ∧ a porte (g, empreinte, version_vue) ∧ (a = go ∧ critique(cible(g)) ⇒ preuve de présence fraîche sur (g, empreinte)) ∧ RG-25.3 ∧ RG-25.8 ∧ RG-25.10`. Seule l'interface produit une action du pilote ; la CLI et le MCP n'en offrent aucune (RG-25.12). Un même go reçu deux fois (double clic, deux onglets) n'est appliqué qu'une fois : sur un geste déjà autorisé, il est sans effet.
+- **Expression formelle :** `accepter(action a sur g) ⇔ a ∈ actions_pilote ∧ a reçue par l'interface (RG-25.15) ∧ fenêtre ouverte (RG-25.11) ∧ a porte (g, empreinte, version_vue) ∧ (a = go ∧ critique(cible(g)) ⇒ preuve de présence fraîche sur (g, empreinte)) ∧ RG-25.3 ∧ RG-25.8 ∧ RG-25.10 ∧ (a = go ⇒ copie conforme, RG-25.2)`. Seule l'interface produit une action du pilote ; la CLI et le MCP n'en offrent aucune (RG-25.12). Un même go reçu deux fois (double clic, deux onglets) n'est appliqué qu'une fois : sur un geste déjà autorisé, il est sans effet.
 - **Cas d'erreur :** fenêtre fermée, preuve critique absente, `(g, empreinte, version_vue)` qui ne correspond plus → refus ∧ raison affichée.
 
 **RG-25.14 : Bac à sable au choix, par session** `@Invariant` [réponse Q1 de Quentin], N-1, N-2
@@ -1570,9 +1576,9 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 
 | # | Cas | Type | Input | État | Résultat attendu | Réf règle |
 |---|-----|------|-------|------|-------------------|-----------|
-| 1 | Session A bloquée, B demande | Nominal | go, puis B demande l'exécution | A bloquée | exécuteur prend le bail pour B, sans redemander | RG-25.4 |
+| 1 | Session A bloquée, B demande | Nominal | go, puis B demande l'exécution | A bloquée, copie de A inchangée depuis le dépôt | exécuteur prend le bail pour B, sans redemander, dans la copie de A | RG-25.4, RG-25.2 |
 | 2 | Commande modifiée après autorisation | Erreur | — | autorisé | autorisation caduque | RG-25.2 |
-| 3 | Script modifié dans la copie après le go | Edge | `./run.sh` réécrit, non validé | autorisé | exécuté tel qu'à la révision signée, go toujours valable | RG-25.2 |
+| 3 | Script modifié dans la copie après le go | Edge | `./run.sh` réécrit, non validé | autorisé | refus « révision dépassée » (fichier suivi modifié), autorisation caduque ; la session redépose | RG-25.2 |
 | 4 | Autorisation reprise dans un autre chantier | Erreur | demande depuis le chantier c2 | g de c1 | refus | RG-25.4 |
 | 5 | Production par raccourci | Erreur | raccourci | portée production | refus | RG-25.3 |
 | 6 | Production modifiée il y a 10 s | Erreur | confirmation complète | — | refus, 20 s restantes | RG-25.3 |
@@ -1592,7 +1598,7 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 | 20 | Agent appelle le go par MCP | Erreur | — | — | action absente du catalogue | RG-25.12 |
 | 21 | Double clic sur go | Edge | même go deux fois | — | appliqué une fois | RG-25.13 |
 | 22 | Écran verrouillé | Edge | verrouillage | fenêtre ouverte | fenêtre fermée | RG-25.11 |
-| 23 | Session qui continue après son dépôt | Nominal | commit dans sa copie | autorisé | go valable, exécution depuis l'extraction de la révision signée | RG-25.2 |
+| 23 | Session qui continue après son dépôt | Edge | commit dans sa copie | autorisé | refus « révision dépassée », autorisation caduque, session avertie ; elle redépose depuis sa nouvelle tête, nouveau go | RG-25.2 |
 | 24 | Commande qui attend une saisie | Edge | invite `ssh` | en exécution | entrée fermée ; `D_exec` dépassée → groupe arrêté, issue inconnue | RG-25.4 |
 | 25 | Issue inconnue, cible non critique | Edge | groupe disparu sans issue | — | Autorisé, alerte, relançable sans le pilote | RG-25.4 |
 | 26 | Issue inconnue, cible critique | Edge | `D_exec` dépassée | cible critique | autorisation consommée, Jouable, le pilote tranche | RG-25.4 |
@@ -1600,6 +1606,16 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 | 28 | Rebinding DNS | Erreur | Host = nom étranger | — | refus | RG-25.15 |
 | 29 | Écriture par GET | Erreur | `GET /go?…` | — | refus | RG-25.15 |
 | 30 | Exécutable par chemin hors du dépôt | Erreur | `~/bin/deploy.sh` | — | refus ; `gh pr merge` accepté | RG-25.2 |
+| 31 | Bloqueur rouvert après le go | Erreur | une session demande l'exécution | relecture rouverte, ou devenue `inconnu` | prise refusée « bloqué depuis le go », bloqueurs affichés ; Autorisé gardé | RG-25.4, RG-25.8 |
+| 32 | Dépôt sur copie modifiée | Erreur | dépôt | fichier suivi modifié dans la copie | refus à l'entrée, rendu à la session | RG-25.2, RG-21.9 |
+| 33 | Révision déclarée ≠ tête | Erreur | dépôt avec révision nommée | tête ailleurs | refus à l'entrée | RG-25.2 |
+| 34 | Fusion vue par la forge pendant l'exécution | Edge | lecture de source | en exécution | appliquée après l'issue ; aucune alerte « fait hors exécuteur » | RG-25.4, RG-23.1 |
+| 35 | Session qui retire son geste pendant l'exécution | Erreur | retrait | en exécution | refus « en cours d'exécution » | RG-25.4, RG-20.7 |
+| 36 | Copie modifiée pendant l'exécution | Edge | commit de la session en plein `make deploy` | en exécution | issue marquée « copie modifiée pendant l'exécution », alerte | RG-25.4 |
+| 37 | Copie absente à la prise | Erreur | demande d'exécution | copie supprimée | refus, autorisation caduque | RG-25.2 |
+| 38 | Interrompre | Nominal | interrompre (pilote) | en exécution, cible critique | groupe arrêté, issue inconnue, consommée, le pilote tranche | RG-25.4, RG-25.12 |
+| 39 | Production depuis une branche de travail | Edge | go | révision hors branche protégée | écran « révision d'une branche de travail », go accepté | RG-25.3 |
+| 40 | Go sur révision dépassée | Erreur | go | tête de la copie déplacée depuis le dépôt | refus « révision dépassée », la session doit redéposer | RG-25.2 |
 
 ### SPEC-US-26 : Voir l'état réel de chaque session, et les lancer
 **Réf :** US-26, RG-G10 ; [ARB-DA 1]. Modèle formel : `formal/session.puml`. **Périmètre : V1.**
@@ -1683,11 +1699,11 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 
 **RG-28.0 : Attribution par marqueur** `@Invariant` F-14
 - **Réf AC :** [US-28/AC-28.1], [US-28/AC-28.4]
-- **Expression formelle :** `chantier(r) = c ⇔ r porte un marqueur de c posé à sa création` (étiquette, nom préfixé, chemin sous le répertoire du chantier) ; sinon `r` est orpheline (RG-28.4). Le lanceur pose les marqueurs qu'il peut (copie de travail, nom de projet de conteneurs, étiquettes) ; une sorte dont la création échappe au marqueur (caches partagés) n'est jamais attribuée.
+- **Expression formelle :** `chantier(r) = c ⇔ r porte un marqueur de c posé à sa création` (étiquette, nom préfixé, chemin sous le répertoire du chantier) ; sinon `r` est orpheline (RG-28.4). **Sortes V1** (réponse Q2, itération 3) : copie de travail (chemin, posé par le lanceur), session (identité, posée par le lanceur), **projet Docker Compose lancé depuis une copie de travail du chantier**, rattaché par son nom de projet (celui de la copie). Images, volumes, caches et autres ressources Docker : après la V1, comme nouvelles sortes, jamais attribuées en V1.
 
 **RG-28.1 : Inventaire par chantier** `@Property`
 - **Réf AC :** [US-28/AC-28.1]
-- **État externe requis :** ressources présentes sur la machine (copies de travail, conteneurs, images, volumes, caches, sessions arrêtées).
+- **État externe requis :** ressources des sortes V1 présentes sur la machine (copies de travail, sessions, projets Docker Compose, RG-28.0).
 - **Simulateur nécessaire :** machine simulée (création et disparition de ressources marquées ou non, tailles).
 - **Expression formelle :** `∀ chantier c : ressources(c) = { r : chantier(r) = c }` (RG-28.0) et `espace(c) = Σ taille(r)` affichés.
 
@@ -1695,7 +1711,7 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 - **Réf AC :** [US-28/AC-28.2]
 - **État externe requis :** état git de la copie et de sa branche distante, état de la revue dans la forge, état des sessions, au moment du rendu.
 - **Simulateur nécessaire :** machine simulée + forge simulée (fusion par squash comprise).
-- **Expression formelle :** `récupérable(r) ⇔ ∀ règle ρ ∈ règles(sorte(r)) : ρ(r)`, évalué au moment du rendu. `fin(c) → ∀ r ∈ ressources(c) : récupérable(r) → rendue ; sinon → dans une seule question groupée`. Règles par sorte paramétrables, une nouvelle sorte s'ajoute sans toucher au cœur [ARB-12]. Défauts : copie de travail = `aucune modification non validée ∧ revue associée fusionnée selon la forge ∧ (HEAD local = tête de cette revue selon la forge ∨ HEAD local ancêtre de cette tête)` : une fusion par squash compte, et la branche distante peut avoir été supprimée (N-9) ; session = `arrêtée ∧ conversation archivée`. L'extraction propre à l'exécuteur (RG-25.2) n'est pas une ressource du chantier : elle est supprimée après chaque exécution.
+- **Expression formelle :** `récupérable(r) ⇔ ∀ règle ρ ∈ règles(sorte(r)) : ρ(r)`, évalué au moment du rendu. `fin(c) → ∀ r ∈ ressources(c) : récupérable(r) → rendue ; sinon → dans une seule question groupée`. Règles par sorte paramétrables, une nouvelle sorte s'ajoute sans toucher au cœur [ARB-12]. Défauts : copie de travail = `aucune modification non validée ∧ revue associée fusionnée selon la forge ∧ (HEAD local = tête de cette revue selon la forge ∨ HEAD local ancêtre de cette tête)` : une fusion par squash compte, et la branche distante peut avoir été supprimée (N-9) ; session = `arrêtée ∧ conversation archivée` ; projet Compose = toujours (le rendre arrête et retire ses conteneurs et réseaux, jamais ses volumes ni ses images). Une copie de travail référencée par un geste `Autorisé` n'est pas récupérable ; une copie dont un geste est `En exécution` n'est jamais rendue, accord du pilote compris, avant l'issue (N3-5).
 
 **RG-28.3 : Jamais de travail non sauvegardé rendu sans accord** `@Invariant` (bloquant)
 - **Réf AC :** [US-28/AC-28.3], RG-G7
@@ -1722,15 +1738,16 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 
 | # | Cas | Type | Input | État | Résultat attendu | Réf règle |
 |---|-----|------|-------|------|-------------------|-----------|
-| 1 | Fin par fusion squash | Nominal | fin(c) | 2 copies propres, revue fusionnée en squash, conteneurs marqués, sessions arrêtées archivées | tout rendu, « 6 Go libérés » | RG-28.2, RG-28.5 |
+| 1 | Fin par fusion squash | Nominal | fin(c) | 2 copies propres, revue fusionnée en squash, projet Compose de la copie, sessions arrêtées archivées | tout rendu, « 6 Go libérés » | RG-28.2, RG-28.5 |
 | 2 | Copie avec travail non poussé | Edge | fin(c) | 1 commit local | dans la question | RG-28.3 |
 | 3 | Sorte sans règle | Edge | fin(c) | nouvelle sorte | dans la question | RG-28.3 |
-| 4 | Image sans marqueur | Edge | — | créée par une session, sans étiquette | orpheline, listée à part | RG-28.0, RG-28.4 |
+| 4 | Projet Compose sous un autre nom | Edge | — | lancé depuis la copie avec un nom de projet différent | non attribué, listé à part | RG-28.0, RG-28.4 |
 | 5 | Partagée | Edge | fin(c1) | c2 en cours | gardée | RG-28.6 |
 | 6 | Poussé entre fin et rendu | Edge | — | état change | réévalué au rendu | RG-28.2 |
 | 7 | Chantier dormant `[hors V1]` | Edge | — | 10 jours sans activité | question, rien rendu | RG-28.7 |
 | 8 | Session arrêtée non archivée | Edge | fin(c) | — | dans la question | RG-28.2, RG-28.3 |
 | 9 | Fusion squash, branche supprimée | Nominal | fin(c) | copie propre, HEAD = tête de la revue fusionnée, branche distante supprimée par la forge | rendue | RG-28.2 |
+| 10 | Fusionner puis déployer | Edge | fin(c) par fusion | go de déploiement donné sur la copie, ou en exécution | copie gardée (question si Autorisé, jamais rendue avant l'issue si en exécution) | RG-28.2 |
 
 ### SPEC-US-29 : Un seul écrivain par ressource partagée
 **Réf :** US-29. Modèle formel : `formal/ressource.puml`. **Périmètre : RG-29.1 en V1** (arbitrage « un worktree par session », itération 2) ; RG-29.2 à RG-29.5 après V1, ébauche [ARB-DA 6], leurs INV et PROP marqués `[hors V1]` dans la synthèse.
@@ -1968,10 +1985,10 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 | Outil d'exécution d'agents (Claude Code d'abord, état réel par `claude agents --json --all`) | Externe | Lanceur à capacités déclarées (RG-26.5) : lancement avec modèle et copie, état réel, canal retour, bac à sable au choix ; une source parmi d'autres (RG-G10) | Bloquant pour US-26, US-30, US-32 ; non bloquant pour US-21 (dépôt par CLI/MCP, QD-2) |
 | Authentificateur avec présence biométrique (Touch ID, passkey) [ARB-DA 2] | Externe (appareil du pilote) | Preuve de présence qui ouvre la fenêtre et confirme les go critiques (RG-25.11, RG-25.13) | Bloquant pour toute action du pilote (US-25) |
 | Interface Leptos/WASM (PWA) servie en local par l'ordinateur [ARB-DA 3] | Interne | Seule surface des actions du pilote (RG-25.12), exposée sur l'adresse de bouclage seulement (RG-25.15) ; à avancer dans le plan, avant la synchronisation et le téléphone (au Planner) | Bloquant pour US-25 et pour toute la V1 du module agents |
-| Exécuteur sur la machine exécutante | Interne | Exécution des gestes autorisés depuis sa propre extraction de la révision, bail tenu par le groupe de processus de la commande, vérification des actions du pilote (RG-25.2, RG-25.4, RG-25.13, RG-26.6) | Bloquant pour US-25 |
+| Exécuteur sur la machine exécutante | Interne | Exécution des gestes autorisés dans la copie de travail de la session, après contrôle de tête et de fichiers suivis (Q6 (b)), bail tenu par le groupe de processus de la commande, vérification des actions du pilote (RG-25.2, RG-25.4, RG-25.13, RG-26.6) | Bloquant pour US-25 |
 | Dépôt de gestes par CLI/MCP [ARB-12 QD-2] | Interne | Seconde source dès la première story (RG-21.2) | Bloquant pour US-21 |
 | Outils de référence (forge, chaîne d'intégration) | Externe | Rapprochement par la source (RG-23.1) ; version de l'objet relue à l'acceptation (RG-25.10) ; revue fusionnée, squash compris (RG-28.2, RG-32.7) | Bloquant pour US-23, US-25 (objets vérifiables) ; non bloquant ailleurs |
-| Inventaire de la machine (git, moteur de conteneurs, caches, sessions) | Externe | Ressources par chantier, faits de récupérabilité (RG-28.1, RG-28.2) | Bloquant pour US-28, US-29 |
+| Inventaire de la machine (git, Docker Compose, sessions) | Externe | Ressources par chantier, faits de récupérabilité (RG-28.1, RG-28.2) | Bloquant pour US-28, US-29 |
 | Consommation et limites des fournisseurs | Externe | Peut ne pas être exposée (RG-31.6, RG-32.4) | Bloquant pour US-31 (hors V1) |
 | Compilateur C-TDD de l'utilisateur | Externe (pas encore de dépôt) | US-33, source externe (QD-5 répondu) | Hors V1 |
 
@@ -2210,12 +2227,12 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 - `INV-114` : renvoi → destinataire agent, actif, hors pile du pilote, conservé — source : RG-24.4
 - `INV-115` : geste mixte → part pilote distincte qui bloque la part agent — source : RG-24.5
 - `INV-116` : actions du geste depuis la vue de l'interface, sans recopie — source : RG-25.1
-- `INV-117` : exécuter ⇒ empreinte (commande, portée, cible, dépôt, révision figée au dépôt, répertoire, version de l'objet) recalculée sur l'extraction propre à l'exécuteur = empreinte signée ; chemin explicite hors du dépôt refusé — source : RG-25.2
+- `INV-117` : exécuter ⇒ empreinte (commande, portée, cible, dépôt, copie, révision figée au dépôt, répertoire, version de l'objet) vérifiée dans la copie de la session : tête = révision ∧ fichiers suivis non modifiés, sinon « révision dépassée », la session redépose ; dépôt refusé si la copie a des fichiers suivis modifiés ou si la révision déclarée ≠ sa tête ; chemin explicite hors du dépôt refusé — source : RG-25.2
 - `INV-118` : production ⇒ confirmation complète, commande vue, `≥ 30 s` depuis la dernière modification, sur l'horloge de la machine exécutante — source : RG-25.3
 - `INV-119` : *retiré le 2026-12-05* (règle à état : remplacé par PROP-50) — source : RG-25.4
 - `INV-120` : approbation sur l'objet principal et sa version vue ; numéro de liste refusé — source : RG-25.5
 - `INV-121` : `[après synchro]` action du pilote équivalente sur tous les appareils, acceptée par la seule machine exécutante — source : RG-25.7
-- `INV-122` : non jouable (bloqueur actif ou inconnu) → ni autorisé ni fait, bloqueurs affichés — source : RG-25.8
+- `INV-122` : non jouable (bloqueur actif ou inconnu) → ni autorisé, ni fait, ni pris pour exécution (autorisation gardée), bloqueurs affichés — source : RG-25.8
 - `INV-123` : *retiré le 2026-12-05* (contrôle déplacé à la machine exécutante : remplacé par PROP-51) — source : RG-25.10
 - `INV-124` : état de session = dernier rapport s'il a moins de `A_session`, sinon inconnu ; jamais active par défaut ; fonction du rapport, pas une machine — source : RG-26.1
 - `INV-125` : chantier, rôle, modèles assigné et effectif exposés — source : RG-26.3
@@ -2256,7 +2273,7 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 - `INV-160` : *retiré le 2026-12-05, itération 3* (règle à état, signature et nonce retirés par le modèle de menace : remplacé par PROP-58) — source : RG-25.13
 - `INV-161` : lancement par un lanceur à capacités déclarées ; règle sans capacité → surveillée et affichée ; aucune règle ne nomme un outil ; au plus `N_sessions` sessions vivantes par chantier — source : RG-26.5
 - `INV-162` : en V1, l'ordinateur local seul exécute, prend les baux et accepte les actions du pilote (une machine par chantier : `[après synchro]`) — source : RG-26.6
-- `INV-163` : ressource attribuée à un chantier seulement par un marqueur posé à sa création, sinon orpheline — source : RG-28.0
+- `INV-163` : ressource attribuée à un chantier seulement par un marqueur posé à sa création, sinon orpheline ; sortes V1 : copie de travail, session, projet Docker Compose de la copie — source : RG-28.0
 - `INV-164` : amender (pilote seul) remplace la suite des phases non validées ; phases validées et historique inchangés ; première phase nouvelle en cours — source : RG-32.6
 - `INV-165` : bac à sable choisi par session (hérité d'une session parente), affiché ; demandé sans capacité `restreindre` → lancement refusé — source : RG-25.14
 - `INV-166` : serveur de l'interface sur l'adresse de bouclage, Host et Origin contrôlés, aucune écriture par GET, non encadrable — source : RG-25.15
@@ -2291,7 +2308,7 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 - `PROP-27` : une source n'accède qu'à son périmètre ouvert — simulateur : observateur d'appels — source : RG-20.5
 - `PROP-28` : geste fait hors pile active en ≤ 60 s — simulateur : horloge + source d'agents — source : RG-21.7
 - `PROP-29` : session introuvable → geste conservé en alerte ; réponse non délivrée en alerte — simulateur : outil d'exécution simulé — source : RG-21.8
-- `PROP-30` : rapprochement par la source, à cadence et budget bornés ; objet principal fait → geste fait et masqué ; « à autoriser » fait sans l'exécuteur → alerte ; lecture périmée → inconnu — simulateur : outils de référence + horloge + compteur d'appels — source : RG-23.1
+- `PROP-30` : rapprochement par la source, à cadence et budget bornés ; objet principal fait → geste fait et masqué ; « à autoriser » fait sans aucune prise par l'exécuteur → alerte ; lecture pendant l'exécution différée à l'issue ; lecture périmée → inconnu — simulateur : outils de référence + horloge + compteur d'appels — source : RG-23.1
 - `PROP-31` : outil injoignable → gestes inconnus + heure — simulateur : outil commandable + horloge — source : RG-23.6
 - `PROP-32` : objet rouvert → geste actif + alerte — simulateur : outil qui rouvre — source : RG-23.7
 - `PROP-33` : réponse livrée à la seule session porteuse (canal retour ou lecture par elle seule) — simulateur : sessions multiples, avec et sans canal — source : RG-25.6
@@ -2311,11 +2328,11 @@ Ce paragraphe fixe le cadre que les SPEC-US-21 à 34 supposent ; les règles ell
 - `PROP-47` : le score ne change le rang qu'à l'insertion (nouvel élément seul, jamais devant le geste courant sauf urgence) et sur « appliquer » — simulateur : flux d'éléments + agenda + horloge — source : RG-9.7
 - `PROP-48` : arête retirée jamais rétablie par la réaffirmation d'une source — simulateur : source qui réaffirme ses arêtes — source : RG-19.9
 - `PROP-49` : inconnu ⇔ actif dont la source n'est pas lue à temps ; reste dans la pile, bloque, jamais « fait » ni « rien à faire » — simulateur : source commandable + horloge — source : RG-19.10
-- `PROP-50` : au plus une prise active par geste ; bail tenu par le groupe de processus de la commande, repris au redémarrage, borné par `D_exec` ; groupe disparu ou délai dépassé → issue inconnue ; réussite consomme ; échec ou inconnue consomme sur cible critique (le pilote tranche), sinon relançable ; retrait Autorisé → Jouable — simulateur : exécuteur commandable (commande survivante) + sessions + horloge — source : RG-25.4
+- `PROP-50` : au plus une prise active par geste ; bail tenu par le groupe de processus de la commande, repris au redémarrage, borné par `D_exec` ; groupe disparu ou délai dépassé → issue inconnue ; réussite consomme ; échec ou inconnue consomme sur cible critique (le pilote tranche), sinon relançable ; retrait Autorisé → Jouable ; prise refusée si non jouable (autorisation gardée) ; aucune sortie d'Actif pendant l'exécution (lecture de source différée, retrait et « fait » refusés) ; `interrompre` (pilote) → issue inconnue ; copie modifiée pendant l'exécution → issue marquée — simulateur : exécuteur commandable (commande survivante) + sessions + horloge — source : RG-25.4
 - `PROP-51` : à l'acceptation, objet principal relu et empreinte recalculée ; changement → refus ; délai d'affichage seul jamais motif de refus ; outil injoignable → refus — simulateur : outil de référence changeant + relais avec délai — source : RG-25.10
 - `PROP-52` : aucune action du pilote sans fenêtre ouverte (preuve biométrique, `W` ou verrouillage, horloge et mémoire de la machine exécutante) ; preuve à chaque go critique — simulateur : horloge + authentificateur simulé + verrouillage — source : RG-25.11
 - `PROP-53` : *retiré le 2026-12-05, itération 3* (session hostile hors du modèle de menace ; bac à sable au choix : INV-165) — source : RG-25.14
-- `PROP-54` : récupérable évalué au rendu par les règles de sa sorte ; défaut copie : revue fusionnée selon la forge et HEAD = sa tête ou ancêtre (squash, branche supprimée) ; le reste en une question — simulateur : machine + forge simulées — source : RG-28.2
+- `PROP-54` : récupérable évalué au rendu par les règles de sa sorte ; défaut copie : revue fusionnée selon la forge et HEAD = sa tête ou ancêtre (squash, branche supprimée) ; copie d'un geste autorisé non récupérable, d'un geste en exécution jamais rendue avant l'issue ; le reste en une question — simulateur : machine + forge simulées — source : RG-28.2
 - `PROP-55` : `[hors V1]` au plus un écrivain par ressource ; refus ou attente jamais silencieux — simulateur : sessions concurrentes + horloge — source : RG-29.2
 - `PROP-56` : `[hors V1]` limite → premier repli déclaré, sinon attente et reprise ; jamais de modèle non déclaré — simulateur : fournisseur simulé + horloge — source : RG-31.3
 - `PROP-57` : chantier terminé ⇔ toutes les phases validées ∧ revue principale fusionnée ; fusion avant → hors cycle + alerte — simulateur : forge simulée — source : RG-32.7
@@ -2354,7 +2371,7 @@ Texte complet : `05b_da_specs_v4.md`, section finale ; résolution faille par fa
 ## Arbitrages de Quentin sur l'itération 2 (2026-12-05)
 
 Texte complet : `05b_da_specs_v4.md` ; résolution : sa section « Résolution (itération 3) ». Report dans ce document :
-1. OpenArbitre exécute lui-même les commandes autorisées, sous bail exclusif : RG-25.4 (bail tenu par la commande), RG-25.2 (extraction propre à l'exécuteur).
+1. OpenArbitre exécute lui-même les commandes autorisées, sous bail exclusif : RG-25.4 (bail tenu par la commande), RG-25.2 (extraction propre à l'exécuteur, *remplacée par Q6 (b) : copie de la session*).
 2. Une copie de travail par session dès la V1 : RG-29.1, INV-133.
 3. **Modèle de menace** : agents semi-fiables ; la sécurité vise les erreurs et la traçabilité, pas un agent malveillant du même compte (risque accepté, CI et revue en filet) : modèle de contrôle en tête des SPEC-US, RG-25.11, RG-25.13, RG-25.14, RG-G11, RG-G12.
 4. Bac à sable au choix de l'utilisateur, par session : RG-25.14.

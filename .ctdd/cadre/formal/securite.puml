@@ -20,9 +20,10 @@ M -> M : authentificateur enrôlé ? défi ?\nfenêtre en mémoire, t_ouverture 
 M --> UI : fenêtre ouverte (W = 15 min ou verrouillage)
 
 == Go [RG-25.12, RG-25.13] ==
-S -> M : dépôt du geste g (identité, ou « non vérifié ») [RG-21.10]
-M -> M : révision figée ; empreinte(g) = H(commande, portée, cible,\ndépôt, révision, répertoire, version de l'objet) [RG-25.2]
-UI -> Pilote : geste, commande complète, empreinte
+S -> M : dépôt du geste g (identité, ou « non vérifié » + copie nommée) [RG-21.10]
+M -> M : copie présente, fichiers suivis non modifiés,\nrévision déclarée = tête ? sinon refus [RG-25.2]
+M -> M : révision figée = tête de la copie ; empreinte(g) = H(commande,\nportée, cible, dépôt, copie, révision, répertoire, version de l'objet) [RG-25.2]
+UI -> Pilote : geste, commande complète, empreinte,\nrévision sur la branche protégée ou non
 Pilote -> UI : un clic « go » (écran dédié, RG-25.3)
 alt cible critique
   UI -> Auth : nouvelle preuve sur (g, empreinte)
@@ -32,14 +33,19 @@ end
 UI -> M : go(g, empreinte, version vue)
 M -> F : relire l'objet principal [RG-25.10]
 F --> M : version courante
-M -> M : fenêtre ouverte ? empreinte et version exactes ?\njouable ? production ⇒ ≥ 30 s ? déjà autorisé ⇒ sans effet
+M -> M : fenêtre ouverte ? empreinte et version exactes ?\njouable ? copie conforme ? production ⇒ ≥ 30 s ?\ndéjà autorisé ⇒ sans effet
 M --> UI : accepté (g Autorisé) ou refus + raison
 
 == Bail et exécution [RG-25.4] ==
 S -> M : demander l'exécution de g
-M -> X : prendre(g) — atomique, une seule prise
-X -> X : extraction propre de (dépôt, révision) ;\nempreinte recalculée = signée [RG-25.2]
-X -> X : lance la commande sans entrée ;\nbail tenu par son groupe de processus, ≤ D_exec
+M -> X : prendre(g) — atomique, une seule prise,\nrefusée si g non jouable (autorisation gardée)
+X -> X : dans la copie de la session : tête = révision,\nfichiers suivis non modifiés ? sinon « révision dépassée » [RG-25.2]
+X -> X : lance dans la copie (fichiers ignorés compris), sans entrée ;\nbail tenu par son groupe de processus, ≤ D_exec
+opt interrompre (pilote)
+  UI -> M : interrompre(g)
+  M -> X : arrêter le groupe → issue inconnue
+end
+X -> X : après l'issue, contrôle de la copie refait ;\nchangée → issue marquée, alerte
 alt réussite
   X -> M : autorisation consommée, g fait
 else échec ou issue inconnue (groupe disparu, D_exec dépassée)
