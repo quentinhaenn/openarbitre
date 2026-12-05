@@ -131,6 +131,10 @@ Extension fields added by this story (add-only, canonical JSON in text fields, e
 - **Expression formelle :** reader not matching the carrier identity or unknown id → `gesture_unknown` (RG-ST44-3.1); recipient `pilot` → `gesture_not_sent_back`; deleted → `gesture_not_sent_back`; `done` → success `already`; else (active, recipient agent) `SetStatus done` through the module. A session never closes a pilot-addressed gesture (RG-20.7).
 - **Cas d'erreur :** as listed.
 
+**RG-ST44-2.2 : Withdraw one's own gesture** `@Property` [RG-20.2, RG-20.7, cadre 05b N-3] (arbitration Q1 (b), 2026-12-05)
+- **Action :** `agents.gesture.resolve(gesture, tool, copy, as: "withdrawn")`; `as` is `resolved` (default, RG-ST44-2.1) or `withdrawn`. Not `pilot_only`, mutating. Output `result: "withdrawn"|"already"`.
+- **Expression formelle :** reader not matching the carrier identity or unknown → `gesture_unknown`; `deleted` → `already`; `done` → `gesture_not_authorizable` (a decision already taken is never retracted); `executing` → `gesture_executing`; else, whatever the recipient, one apply: `SetStatus deleted` and `authorized` cleared. The reading is then `withdrawn` ("withdrawn by the agent"), never `answered` nor `done`: the item is `deleted`, not `done`.
+
 #### Matrice de cas — US-2
 
 | # | Cas | Type | Input | État | Résultat attendu | Réf règle |
@@ -139,6 +143,8 @@ Extension fields added by this story (add-only, canonical JSON in text fields, e
 | 2 | Resolve a pilot-addressed gesture | Erreur | carrier identity | recipient pilot | `gesture_not_sent_back`, nothing written | 2.1 |
 | 3 | Resolve twice | Edge | twice | done | second `already` | 2.1 |
 | 4 | Resolve by another session | Erreur | other identity | — | `gesture_unknown` | 2.1, 3.1 |
+| 5 | Withdraw own gesture (pilot-addressed, authorized) | Nominal | `as=withdrawn` | active | `deleted`, authorization cleared, reading `withdrawn` | 2.2 |
+| 6 | Withdraw twice / withdraw a decided gesture / while executing | Edge | `as=withdrawn` | deleted / done / executing | `already` / `gesture_not_authorizable` / `gesture_executing` | 2.2 |
 
 ### SPEC-US-3 : The session reads what became of its gesture
 **Réf :** US-3; [RG-25.6] readable-by-the-session route, [AC-25.6].
@@ -274,7 +280,7 @@ Extension fields added by this story (add-only, canonical JSON in text fields, e
 
 ## Questions pour Quentin
 
-- **Q1 : may a session withdraw its own gesture (RG-20.7 "retired by the agent")?** (a) not in this story, the pilot closes or deletes it; (b) add `agents.gesture.resolve --as withdrawn`, about 30 minutes. *Recommendation: (a)*: the specs place retirement with sources (ST-34) and cleanup (ST-39); a stale gesture is already handled by redeposit. Default if unanswered: (a).
+- **Q1 (answered (b), 2026-12-05, RG-ST44-2.2): may a session withdraw its own gesture (RG-20.7 "retired by the agent")?** (a) not in this story, the pilot closes or deletes it; (b) add `agents.gesture.resolve --as withdrawn`, about 30 minutes. *Recommendation: (a)*: the specs place retirement with sources (ST-34) and cleanup (ST-39); a stale gesture is already handled by redeposit. Default if unanswered: (a).
 - **Q2 : how does the interface declare a gesture done?** (a) through `agents.gesture.done`, which refuses blocked and executing gestures (this story, as specified); (b) amend the frozen foundation `arbitre.item.done`; (c) leave the generic action unguarded. *Recommendation: (a)*: no amendment, small. ST-36 must call it for gestures.
 - **Q3 : a resumed session under a new identifier cannot read until ST-38b re-attaches it. Accept?** (a) yes, strict "that session alone" (as specified); (b) also accept another session of the same work stream. *Recommendation: (a)*: it is the arbitrated rule (RG-25.6); S7 shows a resume without flags keeps the same id.
 - **Q4 : the observation views stay open (DA F-1).** Any session can already see, through `arbitre item show` and `agents gesture list`, that another session's gesture is done and which option was chosen. (a) accept: RG-25.6 is about delivery and about no other session being tasked to verify, the threat model is errors and traceability; (b) make those views identity-aware (a foundation amendment for `item show`, and the pilot's own view would need an author-based exception). *Recommendation: (a)*; this story adds only yes/no facts to the list.

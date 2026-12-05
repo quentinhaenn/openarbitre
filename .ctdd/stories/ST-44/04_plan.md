@@ -88,6 +88,14 @@ v2 folds DA iteration 1 (`05_da_review.md`, `history/`): F-1 (delivery claim, op
 - **Critère de complétion** : in-process matrix US-1 rows 16 to 22; `send-back` is one apply (recipient, `sent_back` and cleared `authorized` appear together); `executing` and `blockers` cases with the P-2 helper; matrix US-2 rows 1 to 4 through the real binary with `--tool/--copy` and `ARBITRE_SESSION`. Wrong case tried: clear `authorized` in a second apply after `SetRecipient`, the atomicity test fails.
 - **Effort estimé** : M (50 min)
 
+#### T-3c : Withdraw one's own gesture (Q1 (b))
+- **Zone DDD** : Supporting (rule in `pilot.rs`, Full)
+- **Réf specs** : RG-ST44-2.2; matrix US-2 rows 5, 6
+- **Dépendances** : T-3b (`resolve`)
+- **Description** : `resolve` gains `as` (`resolved` default, `withdrawn`); pure `withdraw` in `pilot.rs`; one apply `SetStatus deleted` + cleared `authorized`.
+- **Critère de complétion** : pure cases (pilot-addressed, authorized, deleted, done, executing) and real-binary rows 5, 6; the reading is `withdrawn`. Wrong case tried: withdraw as `done`, the reading test fails.
+- **Effort estimé** : S (30 min)
+
 #### T-5 : Redeposit after a stale revision
 - **Zone DDD** : Supporting
 - **Réf specs** : RG-ST44-3.6; UX journey 3, UX-7; PROP-ST44-3, 4
@@ -122,7 +130,7 @@ v2 folds DA iteration 1 (`05_da_review.md`, `history/`): F-1 (delivery claim, op
 ```
 PR 1: T-1 → T-2        PR 2: T-3 → T-3b → T-5        PR 3: T-4 → T-6
 ```
-130 + 155 + 65 = 350 min. ST-37 can start on PR 1 + PR 3; ST-36 on PR 2.
+130 + 155 + 65 = 350 min, +30 for T-3c (Q1 (b)) = 380 min. ST-37 can start on PR 1 + PR 3; ST-36 on PR 2.
 
 ## Dependencies
 - **In**: ST-33 (merged, `0bc8d33`), ST-A1 PR 2 (merged). No CI table change.
