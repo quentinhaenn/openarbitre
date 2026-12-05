@@ -217,6 +217,7 @@ pub fn run(args: &[std::ffi::OsString]) -> Done {
         Ok(()) => shared.watching.store(true, Ordering::Relaxed),
         Err(e) => eprintln!("{e}; pages will not be told of changes"),
     }
+    refresh::spawn(shared.ctx.store.clone());
     for _ in 0..WORKERS {
         let (server, shared) = (Arc::clone(&server), Arc::clone(&shared));
         let _ = std::thread::Builder::new()
