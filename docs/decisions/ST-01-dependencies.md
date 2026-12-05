@@ -26,7 +26,7 @@ A shared dependency is declared once, in `[workspace.dependencies]` of the root 
 | Screen-lock FFI (A-7, S6) | `libc` | 0.2.191 | default | `kqueue`/FFI of `serve`; already in the lock through other crates | — |
 | Randomness (addition) | `getrandom` | 0.4.3 | `default-features = false` | See "Additions" | rand |
 
-**Declared only when used (amendment of 2026-11-05).** `tokio`, `reqwest`, `keyring` and `serde` were declared ahead of use and no crate used them; they were removed from the root `Cargo.toml`. The table above stays the reference: the story that first consumes one declares it with the version and declaration given here (bumping the version is then part of that story's amendment). `serde_json` stays (core and CLI tests).
+**Declared only when used (amendment of 2026-11-05).** `tokio`, `reqwest`, `keyring` and `serde` were declared ahead of use and no crate used them; they were removed from the root `Cargo.toml`. The table above stays the reference: the story that first consumes one declares it with the version and declaration given here (bumping the version is then part of that story's amendment). `serde_json` stays (core and CLI tests); it also becomes a normal dependency of `arbitre` with ST-07 (`arbitre mcp`, hand-written JSON-RPC loop: no `rmcp`, no `tokio`).
 
 Removed in ST-01: `chrono` (no longer used) and `rusqlite`, which returns in ST-02 in `arbitre-sqlite` alone, as a local dependency. Still local: `clap` (CLI only) and the wasm-bindgen crates (`arbitre-web` only).
 

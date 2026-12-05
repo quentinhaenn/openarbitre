@@ -19,7 +19,7 @@ Sources: `02_specs.md`, `01_story.md`, `.ctdd/cadre/03_archi.md` (incl. "Extensi
 crates/cli/src/mcp/mod.rs      entry `run(store_flag) -> exit code`; runtime + stdio serve
 crates/cli/src/mcp/tools.rs    pure: tool name rule, catalogue -> tool list, name -> action
 crates/cli/src/mcp/call.rs     arguments -> Value (defaults, conforms) -> dispatch -> result document
-crates/cli/src/mcp/server.rs   rmcp ServerHandler (get_info, list_tools, call_tool), the only file that names rmcp types
+crates/cli/src/mcp/server.rs   hand-written JSON-RPC 2.0 loop on serde_json (initialize, notifications/initialized, tools/list, tools/call, ping)
 crates/cli/tests/mcp.rs        acceptance through the spawned binary, hand-written stdio client
 crates/cli/tests/support/surfaces/mcp.rs   Surface impl for check 7
 ```
@@ -74,7 +74,7 @@ The JSON bridge: `Value` <-> `serde_json` through `encode`/`decode` (strings), s
 | `arbitre-core` catalogue, `check_pilot`, `conforms`, `decode`, `document` | sync | consumed through the frozen contract |
 | `modules`, `store`, `signals` (not used), `foundation::{execute, enabled}` | sync | via the extracted `dispatch` |
 
-### External (new: foundation amendment)
+### External (amended 2026-12-05, Q-ST07-2 b: no `rmcp`, no `tokio`; only `serde_json` moves to a normal dependency; the rows below are superseded)
 | Dependency | Version / features | Risk |
 |---|---|---|
 | `rmcp` | `=3.8.0`, `default-features = false`, `server`, `transport-io`, `local` | major-version churn about every two quarters (exact pin, small surface: `get_info`, `list_tools`, `call_tool`); pulls `chrono`, `schemars`, `futures`, ~53 crates (S5) |
@@ -86,7 +86,7 @@ CI check to run at the skeleton: `30-st01-graph.sh`. `tokio` is forbidden only i
 
 - **Frozen contract**: no change to `ActionDescriptor`, `Context`, `Surface`; `Surface` gets one implementation. `mcp` is already reserved; no new error id (the ids are the CLI's).
 - **`Send`**: the store is not `Send`; `rmcp` feature `local` removes the bound and excludes the HTTP server transport (accepted: stdio only).
-- **Concurrency**: requests are spawned as local tasks by `rmcp`; an action never awaits, so one task runs to completion before the next starts. The one await point of a request is reading it. Do not add an `.await` inside `call` (comment in place).
+- **Concurrency (superseded by Q-ST07-2 b: one synchronous loop, in-order by construction)**: requests are spawned as local tasks by `rmcp`; an action never awaits, so one task runs to completion before the next starts. The one await point of a request is reading it. Do not add an `.await` inside `call` (comment in place).
 - **Per-request store**: opened per call like one CLI command (busy-database handling is the store's); a long-lived handle would hold the file across calls and would not see the CLI's writes ordering the same way.
 - **Panics**: `catch_unwind` around each call; a panic must not unwind into the SDK task.
 - **stdout**: protocol frames only; nothing in the crate prints on stdout during `mcp` (the CLI `finish` is not used).

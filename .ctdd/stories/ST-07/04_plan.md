@@ -2,6 +2,12 @@
 
 v2 folds DA iteration 1 (`05_da_review.md`, `history/04_plan_v1.md`): F-1 (probe before any dependency declaration: new T-2), F-2 (order of refusals, non-creating list: P-11, P-12), F-3 (own bounded client for the surface: P-13, T-7), F-4 to F-6 (rows, Q-ST07-3).
 
+## v3 (Q-ST07-2 b, 2026-12-05): amendments binding over the text below
+- **No `rmcp`, no `tokio`.** `server.rs` is a synchronous JSON-RPC 2.0 loop on `serde_json` (`initialize`, `notifications/initialized`, `tools/list`, `tools/call`, `ping`; JSON-RPC errors); responses in request order by construction. P-1, P-4, P-5 and R-1 to R-3, R-7 are void; **T-2 (ordering probe) is dropped**; no dependency amendment: `serde_json` moves to `[dependencies]` of `arbitre` (note in `docs/decisions/ST-01-dependencies.md`).
+- **T-1 is ST-35's** (`crates/cli/src/call.rs`, `call::call(action, input, author, modules, store)`): ST-07 does not extract `dispatch`. `mcp/call.rs` does the P-11 order, `check_pilot(Assistant)`, argument decoding, `call::call` under `catch_unwind`. PR 1 is ST-35's.
+- Q-ST07-1 (a): MCP Inspector is the human's second client; Q-ST07-3 (a): module enable/disable stay exposed.
+- Zones (`zones.toml`) and numbering unchanged otherwise; tasks run here: T-3 to T-8 (renumbered in commits as written).
+
 ## Traceability
 - Inputs: `01_story.md` (US-1 to US-5), `02_specs.md` (RG-ST07-*, INV-ST07-*, PROP-ST07-*, D-1 to D-9), `03_archi.md`; frame `.ctdd/cadre/04_plan.md` v4.1 § ST-07 (voie F, M, arbitrage moyenne, 296 min), § Collisions, "Protocole d'integration"; spikes S5, S7.
 - Mutation testing is **suspended this sprint** (`AGENTS.md`): no task runs it. A catch-up session runs `cargo mutants --copy-vcs=true --jobs 1` on `crates/cli/src/mcp/{tools,call}.rs` (Std); tests below assert exact values to make that cheap.

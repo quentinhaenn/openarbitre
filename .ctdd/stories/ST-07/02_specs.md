@@ -17,7 +17,7 @@
 | D-6 | The server does not show or mark signals (they address the human's next command). | 5.6 |
 | D-7 | The enabled state and the catalogue are read at every request (cheap, store opened per call as the CLI does per command). No list-changed notification (`listChanged = false`). | 1.2 |
 | D-8 | `arbitre mcp` is recognised before the derived command tree is built (like the later `serve`): it is not an action, has no command path, and does not appear in `--help` of the derived CLI, so check 7 on the `cli` surface is unaffected. | 5.3 |
-| D-9 | New dependencies `rmcp` and `tokio`: a foundation amendment (declared in the root `Cargo.toml` and `docs/decisions/ST-01-dependencies.md`, consumed by the `arbitre` binary only). | 5.1 |
+| D-9 | **Amended 2026-12-05 (Q-ST07-2 b):** no `rmcp`, no `tokio`; a hand-written JSON-RPC 2.0 loop over stdio on `serde_json`, which becomes a normal dependency of `arbitre` (already a workspace dependency: no new crate). Order of requests holds by construction (synchronous loop). | 5.1 |
 
 ## Glossary
 
@@ -90,7 +90,7 @@
 **RG-ST07-2.4: Order of requests** `@Property`
 - **Ref AC**: [US-2/AC-2.4]; spike S5 reservation 1.
 - **Expression**: requests written without waiting are answered in order and each sees the previous one's writes.
-- **Simulator**: pipelined requests on one pipe against a real store.
+- **Simulator**: pipelined requests on one pipe against a real store. (Q-ST07-2 b: guaranteed by the synchronous loop, no probe.)
 
 **RG-ST07-2.5: Disabled and pilot-only by name** `@Property`
 - **Ref AC**: [US-2/AC-2.5]; INV-23, INV-159; RG-25.12; ST-A1 (explicit call refused with the table's code).
@@ -204,8 +204,8 @@
 | Dependency | Type | Description | Impact |
 |---|---|---|---|
 | ST-A1 PR 2 (merged) | Internal | `pilot_only`, `check_pilot`, `input_json_schema`, check 7 as `GUI \ pilot_only ⊆ CLI ⊆ MCP`, `Surface::pilot()` | Blocking, met |
-| Spike S5 | Internal | `rmcp` 3.8.0 (`server`, `transport-io`, `local`), `tokio` current-thread | Blocking, met |
-| `rmcp` 3.8.0, `tokio` 1.54.1 | External, **new** | Foundation amendment: root `Cargo.toml` and `docs/decisions/ST-01-dependencies.md` | Blocking |
+| Spike S5 | Internal | fallback R-9 (synchronous loop) retained by Q-ST07-2 (b) | Met |
+| `serde_json` | External, already in the workspace | normal dependency of `arbitre` (no amendment; note in `docs/decisions/ST-01-dependencies.md`) | Blocking |
 | ST-33 (merged) | Internal | `Context.caller` consumer, gesture deposit becomes reachable | Non-blocking |
 
 ## Conflicts and ambiguities
