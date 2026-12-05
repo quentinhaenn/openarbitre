@@ -299,3 +299,6 @@ tree-sitter keeps a macro invocation's arguments as an opaque token tree. Spec Q
 - **Q2: (a).** Paths in macro call arguments are scanned (not `macro_rules!` definitions, never inside strings).
 - **Q3: (a).** The judge reads the head from a read-only `git worktree` in `$RUNNER_TEMP`, hooks and LFS off, with an explicit exception in `CONTRIBUTING.md`.
 - **Minor points m-A to m-F:** defaults.
+
+## Amendment of 2026-12-05 (plan v4.1, PL-13)
+Plan v4.1 decided that PR 0 sets `copy_vcs = true` in `.cargo/mutants.toml` (cargo-mutants 27.1.0 reads that key) instead of editing the frozen `50-st01-mutation.sh`; PR 0 stays a dedicated `ci-change` PR merged before PR 1. Checked while resuming: the frozen script fails on any tracked `mutants.toml` (line 11, A-7), and cargo-mutants has no environment variable for `copy_vcs`, so that route reds CI. PR 0's content goes back to Quentin as plan question Q-P1 (`04_plan.md`); the rest of this architecture is unchanged. Quentin may reverse either choice.
