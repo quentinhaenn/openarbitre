@@ -154,3 +154,60 @@ pub fn page(port: u16, method: &str, path: &str, body: &str) -> Resp {
     let h: Vec<(&str, &str)> = h.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
     send(port, method, path, &h, body)
 }
+
+/// The GUI surface: one `serve` per call (plan P-4). `ponytail:` one server per store path
+/// if the conformance run outgrows its timeout.
+pub struct Gui;
+
+fn encode_query(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+fn catalogue(s: &Server) -> Vec<serde_json::Value> {
+    let d = page(s.port, "GET", "/api/actions", "").json();
+    d["data"]["actions"].as_array().expect("actions").clone()
+}
+
+impl super::Surface for Gui {
+    fn name(&self) -> &str {
+        "gui"
+    }
+
+    fn pilot(&self) -> bool {
+        true
+    }
+
+    fn actions(&self, env: &Env) -> std::collections::BTreeSet<String> {
+        let s = Server::start(env, &[]);
+        let names = catalogue(&s)
+            .into_iter()
+            .map(|a| a["name"].as_str().expect("name").to_string());
+        names.collect()
+    }
+
+    fn call(&self, env: &Env, action: &str, input: &serde_json::Value) -> super::Called {
+        let s = Server::start(env, &[]);
+        let mutating = catalogue(&s)
+            .iter()
+            .find(|a| a["name"] == action)
+            .is_some_and(|a| a["mutating"] == true);
+        let body = input.to_string();
+        let r = if mutating {
+            page(s.port, "POST", &format!("/api/{action}"), &body)
+        } else {
+            let q = encode_query(&body);
+            page(s.port, "GET", &format!("/api/{action}?input={q}"), "")
+        };
+        let doc = r.json();
+        let code = doc["error"]["code"].as_u64().unwrap_or(0);
+        super::Called {
+            code: u8::try_from(code).expect("exit code"),
+            doc,
+        }
+    }
+}

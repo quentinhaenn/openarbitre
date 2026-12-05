@@ -39,5 +39,5 @@ pub trait Surface {
 
 /// Registered surfaces: one line per surface.
 pub fn all() -> Vec<Box<dyn Surface>> {
-    vec![Box::new(cli::Cli)]
+    vec![Box::new(cli::Cli), Box::new(gui::Gui)]
 }
