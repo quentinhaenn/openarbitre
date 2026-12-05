@@ -155,3 +155,7 @@ T-1, T-2, T-3 are independent of each other and of unmerged work. T-6 can be wri
 - **Q1: (a)** lane A adds a read action `agents.gesture.show` (command, target, fingerprint, scope) — added to ST-44 before it merges.
 - **Q2: (a)** every pilot answer needs the open presence window; one uniform rule.
 - **Q3: (b)** the stack on screen is reorderable: "move to place" (pick up an item and drop it, or drag and drop), calling the existing `plan.move` (cadre arbitration: the manual order is final).
+
+## Amendment 2026-12-06
+
+Merged ST-44 and ST-34 into the branch. T-4 and T-5 landed together (`presence.rs`, `gate.rs`, `lock.rs`, routes; `presence_api.rs` folded into `presence.rs`); gate tests use a spy dispatcher in `serve/tests_go.rs` instead of the planned fake module (the real `agents.gesture.show` is only read through the dispatcher boundary). T-6: `serve/refresh.rs` gains `tick` and `spawn`; no `serve-footprint.sh` exists in the tree, so no footprint figure is pasted. T-3 reworked for Quentin's gesture-card feedback (see specs amendment). T-7 uses a few lines of inline JS for WebAuthn and POST. The planned spawned smoke tests (`serve_presence.rs`) were replaced by in-crate route tests plus the existing `serve.rs` idle test (refresh thread added).

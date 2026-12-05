@@ -2,7 +2,6 @@
 # Full (by omission): crates/core/src/presence.rs, crates/cli/src/serve/{webauthn,gate}.rs
 Std = [
   "crates/cli/src/serve/presence.rs",
-  "crates/cli/src/serve/presence_api.rs",
   "crates/cli/src/serve/expose.rs",
   "crates/cli/src/serve/log.rs",
   "crates/web/src/stack.rs",

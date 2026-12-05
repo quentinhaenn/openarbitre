@@ -111,6 +111,7 @@ impl Presence {
         self.0.wake.notify_all();
     }
 
+    #[cfg(test)]
     pub fn watcher_running(&self) -> bool {
         guard(&self.0.state).watching
     }

@@ -112,6 +112,19 @@ Everything public in this repository is written in English: code, comments, mess
 | executing, outcome (ST-37 contract) | fields read by ST-44, written by ST-37: `executing` `{started}`; `last_outcome` `{result: success\|failure\|unknown, at, copy_changed}` (add keys, never rename). **Taker rule**: a take is valid only if `authorized.fingerprint` equals the stored `fingerprint`, the recipient is the pilot and `stale` is empty. ST-37 reuses `pilot::conform` and `Stale`, and edits the `authorized` and `executing` `next` sentences in `reply.rs` |
 | reading, carrier identity | `agents.reply`: one state word (`waiting`, `authorized`, `stale`, `executing`, `answered`, `done`, `sent_back`, `withdrawn`) and one `next` line, for the session whose `(session, tool, copy)` equals the one stored at deposit; `agents.gesture.show`: open read-only card facts (`modified_at`, `critical`, `objects`, `state`, `playable`, `blockers`); `agents.gesture.resolve` closes a gesture sent back to it (`--as withdrawn` retires its own). A stranger and an unknown id get the same `gesture_unknown`. Delivery, not secrecy: `item show`, `gesture list` and `gesture show` stay open (a session declaring the same identity reads the answer: accepted risk) |
 
+## Presence (ST-36)
+
+Error ids added (refusals, add-only): `presence_required`, `proof_required`, `proof_invalid`, `proof_expired`, `confirmation_required`, `production_too_recent`, `nothing_to_name`, `object_changed`, `not_verifiable`, `gesture_changed`, `last_authenticator`, `authenticator_limit`, `not_enrolled`, `not_pilot_action`, `lock_unreadable`, `settings_invalid` (the pilot route, for `arbitre.presence_minutes`). Routes: `GET /api/presence`, `POST /api/presence/{challenge,open,close,enrol,remove}`, `POST /api/pilot/<action>`. Records: `arbitre/authenticator/<id>` (fields `credential_id`, `spki`, `alg`, `label`, `created_at`), setting `arbitre.presence_minutes`.
+
+| Term | Code name |
+|---|---|
+| presence window | `PresenceWindow` (`open`, `observe`, `close`, `status`); in memory only, `serve/presence.rs` `Presence` |
+| proof | a WebAuthn assertion over a challenge of the machine; `verify_assertion`, `Purpose` (`Open`, `Enrol`, `Go`) |
+| authenticator | `Authenticator`, record `arbitre/authenticator/<id>` |
+| pilot route | `POST /api/pilot/<action>`, `serve/gate.rs` `go` |
+| gate | the ordered checks of `gate::go` (window, fingerprint, proof, confirmation, fresh read, window again) |
+| lock | `Lock` (`Locked`, `Unlocked`, `Unreadable`), read by `serve/lock.rs` |
+
 ## `Cargo.lock`
 
 On a `Cargo.lock` conflict, never merge it by hand: take `main`'s (`git checkout origin/main -- Cargo.lock`), then run `cargo check --workspace` to regenerate it.

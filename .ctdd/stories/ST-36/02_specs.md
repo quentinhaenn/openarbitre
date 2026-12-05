@@ -371,3 +371,13 @@
 | 2 | dropped on its own place | no call |
 | 3 | place 0 or len+1 | no call |
 | 4 | unknown id | no call |
+
+## Amendment 2026-12-06 (Quentin's feedback on gestures; real `agents.gesture.show`)
+
+Gestures were "not clear, not precise" (a `key: value` dump). Rule **RG-ST36-2.5** (`@Invariant`): a card says first, in one plain line, what is asked of the pilot, on what (repo, target) and with which command; then one line for what yes does and one for what no does; secondary facts below, labelled in words, never a raw field dump. `card.rs` carries `ask`, `on_yes`, `on_no`; tests: `an_authorize_card_says_what_is_asked_on_what_and_what_yes_and_no_do`, `the_ask_names_production_and_falls_back_to_the_copy_folder_for_the_repo`, `secondary_facts_are_labelled_in_words_never_a_field_dump`.
+
+Aligned with the merged contract (ST-44 R-6): `form` (not `kind`), `objects[].seen_version` (string), options as `{key, label}`, `fingerprint` absent for by-hand and decision gestures, times as milliseconds shown "HH:MM UTC". The branch line of RG-ST36-2.1 is dropped: the show document has no branch field.
+
+RG-ST36-1.2 amended: the refresh loop asks `arbitre.source.status` and runs `arbitre.source.refresh` when it says `due` (ST-34 handoff); the 10 s bound is the forge adapter's timeout, and a run of 20 s or more is logged after it ends (no second thread watches it).
+
+Gaps reported, not built: the critical-target list has no read action; drag and drop (RG-ST36-7.1 allows "or") is not built, "move to place" is.
