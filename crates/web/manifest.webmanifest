@@ -1,0 +1,9 @@
+{
+  "name": "arbitre",
+  "short_name": "arbitre",
+  "display": "standalone",
+  "start_url": "/",
+  "background_color": "#ffffff",
+  "theme_color": "#1f4e8c",
+  "icons": [{ "src": "/icon.png", "sizes": "512x512", "type": "image/png" }]
+}

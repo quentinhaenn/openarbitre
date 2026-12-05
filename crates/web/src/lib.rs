@@ -255,4 +255,44 @@ mod tests {
         assert_eq!(generation(r#"{"ok":false}"#), None);
         assert_eq!(generation("x"), None);
     }
+
+    /// Value of custom property `--name` in `css`, at its first declaration after `from`.
+    fn var(css: &str, from: usize, name: &str) -> (u8, u8, u8) {
+        let at = css[from..].find(&format!("--{name}: #")).expect(name) + from;
+        let hex = &css[at + name.len() + 5..][..6];
+        let c = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).unwrap();
+        (c(0), c(2), c(4))
+    }
+
+    fn luminance((r, g, b): (u8, u8, u8)) -> f64 {
+        let f = |v: u8| {
+            let v = f64::from(v) / 255.0;
+            if v <= 0.03928 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+    }
+
+    fn contrast(a: (u8, u8, u8), b: (u8, u8, u8)) -> f64 {
+        let (x, y) = (luminance(a), luminance(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    #[test]
+    fn text_contrast_is_at_least_4_5_in_both_colour_schemes() {
+        // UX criterion: light and dark palettes of `style.css`
+        let css = include_str!("../style.css");
+        let dark = css.find("prefers-color-scheme: dark").expect("dark block");
+        for (scheme, from) in [("light", 0), ("dark", dark)] {
+            let bg = var(css, from, "bg");
+            for name in ["fg", "muted", "warn"] {
+                let ratio = contrast(var(css, from, name), bg);
+                assert!(ratio >= 4.5, "{scheme} {name}: {ratio:.2}");
+            }
+        }
+        assert!((contrast((0, 0, 0), (255, 255, 255)) - 21.0).abs() < 1e-9);
+    }
 }
