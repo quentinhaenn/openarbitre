@@ -704,7 +704,7 @@ fn interrupt_is_not_offered_to_the_cli() {
 fn a_source_read_kept_during_the_run_is_applied_once_after_it() {
     // PROP-ST37-6 with a simulated writer: ST-34 has no writer for the field yet
     let c = ctx("pending");
-    let id = c.granted("closing", "sleep 1", &[]);
+    let id = c.granted("closing", "sleep 1; exit 2", &[]);
     c.run(&id, &[]);
     c.running(&id);
     c.put(&id, "pending_source_read", "closed");
