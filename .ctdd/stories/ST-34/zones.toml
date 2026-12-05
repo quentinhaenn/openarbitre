@@ -7,5 +7,5 @@ Gen = [
   "crates/sources/src/forge.rs",
   "crates/cli/src/serve/refresh.rs",
   "crates/sources/tests/**",
-  "crates/cli/tests/source_*.rs",
+  "crates/cli/tests/source.rs",
 ]

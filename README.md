@@ -37,6 +37,10 @@ Review the decisions an agent made rather than its code. Declarative invariants 
 
 The `agents` module lets any agent tool hand over what only the pilot can do, as items: `arbitre agents gesture authorize|by-hand|decide`, listed by `arbitre agents gesture list`; refused deposits are kept in `arbitre agents refusal list`. At the end of a phase, `arbitre agents report` turns the points left into items (remaining ones for the agents, blocking ones for the pilot) and the framing questions into one batch.
 
+### Sources and reconciliation
+
+A gesture that cites a `code_review` or `ci_run` is checked against the forge by `arbitre source refresh` (read-only `gh api`, authenticated `gh` required). A merged or closed review, or a passed CI run, as the main object closes the gesture; a closed secondary object only flags it; an unreachable forge leaves everything as it was and shows the gesture as `unknown` (`arbitre source status`: `due`, `age`, `unknown`). Nothing runs by itself: no timer, no resident thread, a read never calls the forge; only `source refresh` does, at most 20 calls (`sources.budget`), 5 s each (`sources.timeout`), skipping objects read less than 120 s ago (`sources.max_age`). By-hand gestures nobody can verify join one grouped question only when the pilot flags them (`source suspect`, answered by `source answer`; both pilot-only). Limits: a CI run counts only when it passed; branches, secrets and other non-forge objects are not readable. Design: [docs/decisions/ST-34-sources.md](docs/decisions/ST-34-sources.md).
+
 ## Stack
 
 - Rust everywhere: foundation, CLI (`arbitre plan`, `arbitre diff`), MCP server.
