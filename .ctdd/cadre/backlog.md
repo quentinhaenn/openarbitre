@@ -35,6 +35,16 @@ Placed into `04_plan.md` at the recalibration after ST-04. Each entry is a raw n
 
 **Placement.** Planning module, calendar adapters (ST-15b Google, ST-17 CalDAV). To check at placement time: what the specs assume today (one account per adapter?), where conflicts between calendars are resolved, how credentials are stored per account.
 
+## BL-3: open rule language over code facts
+
+**Raised by Quentin, 2026-11-06 (ST-22 cycle).**
+
+**Need.** Beyond the closed rule families of v1 (import boundary, domain types, forbidden calls), a rule language that expresses arbitrary invariants as queries over the facts the extractor produces (imports, symbols, calls, type references; S4-R fact model).
+
+**Constraint.** Verdict stays deterministic, without AI, and each rule stays readable by a non-specialist through its description (AC-14.4).
+
+**Placement.** Decision diff, after ST-23 and the OSS trials show what the families cannot express.
+
 ## BL-4: agents module
 
 **Raised by Quentin, 2026-12-05.** Source: `.ctdd/cadre/bande-agents-2026-12-05.md` (needs B1 to B11, 20 pain points). Those needs and pain points are requirements, not suggestions.
