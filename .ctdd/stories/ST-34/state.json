@@ -2,7 +2,7 @@
   "feature": "ST-34 — sources and reconciliation, a stack that tells the truth",
   "started_at": "2026-12-05T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md § ST-34",
-  "current_phase": "5_da_done",
+  "current_phase": "8_review_done",
   "phases": {
     "1_story": {
       "status": "done",
@@ -12,7 +12,11 @@
       "status": "done",
       "file": ".ctdd/stories/ST-34/02_specs.md",
       "version": 2,
-      "questions_for_quentin": ["Q1", "Q2", "Q3"],
+      "questions_for_quentin": [
+        "Q1",
+        "Q2",
+        "Q3"
+      ],
       "note": "Q1 to Q3 open; recommendations (b), (a), (b) used meanwhile; v2 folds DA F-1 to F-5"
     },
     "3_archi": {
@@ -25,9 +29,23 @@
       "file": ".ctdd/stories/ST-34/04_plan.md",
       "version": 2,
       "zones": ".ctdd/stories/ST-34/zones.toml",
-      "history": [".ctdd/stories/ST-34/history/04_plan_v1.md"],
-      "tasks": ["T-1", "T-2", "T-3", "T-4", "T-5", "T-6", "T-7"],
-      "prs": ["PR1: T-1+T-2 (core)", "PR2: T-3+T-4 (sources)", "PR3: T-5+T-6+T-7 (wiring, serve guard, docs)"]
+      "history": [
+        ".ctdd/stories/ST-34/history/04_plan_v1.md"
+      ],
+      "tasks": [
+        "T-1",
+        "T-2",
+        "T-3",
+        "T-4",
+        "T-5",
+        "T-6",
+        "T-7"
+      ],
+      "prs": [
+        "PR1: T-1+T-2 (core)",
+        "PR2: T-3+T-4 (sources)",
+        "PR3: T-5+T-6+T-7 (wiring, serve guard, docs)"
+      ]
     },
     "5_da": {
       "status": "done",
@@ -36,20 +54,59 @@
         {
           "iteration": 1,
           "verdict": "BLOCKED",
-          "findings": {"blocking": ["F-1"], "major": ["F-2", "F-3", "F-4", "F-5"], "minor": ["F-6", "F-7", "F-8"]},
+          "findings": {
+            "blocking": [
+              "F-1"
+            ],
+            "major": [
+              "F-2",
+              "F-3",
+              "F-4",
+              "F-5"
+            ],
+            "minor": [
+              "F-6",
+              "F-7",
+              "F-8"
+            ]
+          },
           "changes_applied": true
         },
         {
           "iteration": 2,
           "verdict": "PASSE AVEC RÉSERVES",
-          "findings": {"blocking": [], "major": [], "minor": ["F-9", "F-10"]},
+          "findings": {
+            "blocking": [],
+            "major": [],
+            "minor": [
+              "F-9",
+              "F-10"
+            ]
+          },
           "changes_applied": true
         }
       ]
     },
-    "6_skeleton": {"status": "pending"},
-    "7_implementation": {"status": "pending"},
-    "8_review": {"status": "pending"}
+    "6_skeleton": {
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "done",
+      "tasks": [
+        "T-1",
+        "T-2",
+        "T-3",
+        "T-4",
+        "T-5",
+        "T-6",
+        "T-7"
+      ]
+    },
+    "8_review": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-34/07_review.md",
+      "verdict": "APPROVED"
+    }
   },
   "ddd_zone": "core",
   "da_max_iterations": 3

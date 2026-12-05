@@ -117,7 +117,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
     match name {
         "arbitre.source.refresh" => {
-            let (_, settings) = pilot_settings(env)?;
+            let settings = pilot_settings(env)?;
             run(env, &Gh::new(settings.timeout))
         }
         "arbitre.source.status" => status(env),
@@ -136,9 +136,7 @@ struct Pile {
     settings: Settings,
 }
 
-fn pilot_settings(
-    env: &Env<'_>,
-) -> Result<(Option<arbitre_core::RecordState>, Settings), ActionError> {
+fn pilot_settings(env: &Env<'_>) -> Result<Settings, ActionError> {
     let rec = RecordId {
         module: "arbitre".into(),
         category: "settings".into(),
@@ -146,12 +144,12 @@ fn pilot_settings(
     };
     let st = wait(env.store.state(&rec))?;
     let settings = Settings::from_pilot(|k| st.as_ref().and_then(|s| s.text(k)));
-    Ok((st, settings))
+    Ok(settings)
 }
 
 fn load(env: &Env<'_>) -> Result<Pile, ActionError> {
     let (items, _) = wait(read_items(env.store))?;
-    let (_, settings) = pilot_settings(env)?;
+    let settings = pilot_settings(env)?;
     let facts = Facts::decode(&wait(env.store.records("arbitre", "source"))?);
     let (mut cites, mut forms) = (Vec::new(), BTreeMap::new());
     for (r, st) in wait(env.store.records("agents", "gesture"))? {
