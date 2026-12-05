@@ -66,6 +66,7 @@ name = "arbitre"
 version = "0.1.0"
 dependencies = [
  "arbitre-core",
+ "arbitre-diff",
  "arbitre-sqlite",
  "clap",
  "jiff",

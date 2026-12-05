@@ -1,0 +1,35 @@
+# Import boundaries of this repository, checked by `arbitre diff check`
+# (no network, no AI). The whole file is refused if any part of it is wrong.
+# Format and limits: docs/diff-check.md.
+format = 1
+
+[[invariant]]
+name = "core-stays-alone"
+description = "The core is what every other OpenArbitre crate builds on. It never reaches into one of them, so it can be used and tested on its own."
+from = "rust:arbitre_core"
+never_imports = [
+  "rust:arbitre",          # the command line
+  "rust:arbitre_ai",
+  "rust:arbitre_calendar",
+  "rust:arbitre_diff",
+  "rust:arbitre_plan",
+  "rust:arbitre_relay",
+  "rust:arbitre_sqlite",
+  "rust:arbitre_web",
+]
+
+[[invariant]]
+name = "core-no-std"
+description = "The core runs in the browser and on any device, so it uses only `core` and `alloc`, never the standard library."
+from = "rust:arbitre_core"
+never_imports = ["rust:std"]
+
+# A file the reader cannot fully read fails the check when it is in an
+# invariant's scope. If you have checked it by hand, accept it for one
+# invariant at a time; it stays listed under "bypassed" in every report.
+# Violations found in the rest of the file still count.
+#
+# [[bypass]]
+# file = "crates/core/src/odd.rs"
+# invariant = "core-no-std"
+# reason = "valid Rust the reader misreads (nested macro); checked by hand on 2026-11-06"

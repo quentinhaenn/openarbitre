@@ -164,6 +164,7 @@ Other public items of `arbitre-core` (`pre_scan`, `enabled_from`, `state_change`
 
 1. One file `crates/cli/src/wiring/<id>.rs` that implements `Module<SqliteStore>` (`wiring/fake.rs` is the example).
 2. One line in `all()` of `crates/cli/src/modules.rs` that adds it, plus its `mod` declaration.
+3. A module in its own crate (`arbitre-diff`) also adds one dependency line to `crates/cli/Cargo.toml`.
 
 Nothing else: the help, `module enable`'s choices, `module list` and the conformance test pick it up. The id has the name-segment form and must not be `arbitre`, `module` or `test` (the foundation's id and command words); the whole build is checked at every start and a bad id exits 3 `catalog_invalid`. A module reaches only its own namespace, through `ctx.store`.
 
