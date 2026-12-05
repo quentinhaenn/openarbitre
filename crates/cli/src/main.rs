@@ -2,6 +2,8 @@ mod call;
 mod cli;
 mod clock;
 mod modules;
+#[allow(dead_code)] // wired by T-4a
+mod serve;
 mod signals;
 mod store;
 
