@@ -438,5 +438,5 @@ Chacun se corrige en une règle (voir les correctifs). La V1 reste faisable, à 
 - **Q1 bac à sable :** au choix de l'utilisateur, **par session** (lancer une session sandboxée ou non). Non obligatoire.
 - **Q2 issue inconnue sur cible non critique :** relançable sans le pilote (pas grave sur un système non critique). Sur cible critique, le pilote tranche.
 - **Q3 déposant non vérifié :** accepté. Le pilote doit pouvoir lancer ses agents hors d'OpenArbitre ; leurs gestes peuvent mener à une exécution, toujours via le go du pilote (fenêtre de présence, empreinte).
-- **Q4 origine du cycle d'un chantier :** à reformuler.
+- **Q4 origine du cycle d’un chantier :** la liste des phases est stockée dans OpenArbitre, modifiable par le pilote seul (action réservée) ; jamais lue depuis un fichier de la branche du chantier.
 - **Q5 `remplace` :** reporté après la V1. Arêtes V1 : `bloque`, `partie_de`.
