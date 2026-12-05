@@ -27,7 +27,7 @@ Project rules (CI, zones, frozen contract, glossary) live in [`CONTRIBUTING.md`]
 ## Tests must be able to fail
 
 - A test is kept only if it fails when the code it covers is wrong. Before calling it done, break the code once (invert a condition, return a wrong value), watch the test fail, and say so in the PR ("wrong case tried").
-- Mutation testing is a gate (`CONTRIBUTING.md`). Kill non-equivalent survivors with a test that asserts the exact value or the boundary. Several agents on one machine: `cargo mutants --copy-vcs=true --jobs 1` each.
+- Mutation testing is a gate (`CONTRIBUTING.md`), **suspended during sprint v4.1** (CI and local); a catch-up session runs it at the sprint's end. Kill non-equivalent survivors with a test that asserts the exact value or the boundary. Several agents on one machine: `cargo mutants --copy-vcs=true --jobs 1` each.
 - Rejected: asserting on source text instead of running the code; repeating the tested constant (`assert_eq!(CONST, 3)`); weak assertions alone (`is_some()`, `is_ok()`, `!is_empty()`) when a value is expected; mocking the unit under test (mock at the boundary only); no assertion; `#[ignore]` without a reason and a story id.
 - Prefer literal expected values written in the test, at least one invalid or boundary case per behaviour, and a few real tests over many hollow ones.
 
