@@ -2,7 +2,7 @@
 
 ## Traceability
 - Source: `01_story.md` (US-1 to US-5), `01b_ux.md` (UX-1 to UX-11); cadre `02_specs.md` SPEC-US-9 (RG-9.1 to 9.7) and SPEC-US-34 (RG-34.1 to 34.5), CONFLIT-2, 10, 19, 22, N-10, N-16; cadre `03_archi.md` "Planning : un geste à la fois"; ST-05 `02_specs.md` (extension fields, `plan.list`, closure rule).
-- Date: 2026-12-05 · Status: DRAFT (Q1 and Q2 answered by recommendation until Quentin decides).
+- Date: 2026-12-05 · Status: Q1 (a) and Q2 (b) arbitrated by Quentin on 2026-12-05.
 - Numbering: `RG-ST06-n.m` here; the cadre rule it refines is in "Réf cadre". Cadre ids INV-38 to 41, 153, PROP-47 (US-9) and INV-149 to 152, PROP-46 (US-34) are covered by the invariants of the last section.
 - Conventions: all arithmetic is on whole numbers (no floating point: results are identical on every device and in `no_std`); "stack order" is `(rank, item id)` ascending; "pilot's stack" is defined in RG-ST06-1.1.
 
@@ -35,7 +35,7 @@
 | Playable | `arbitre_core::playable` (no active blocker, in no loop). |
 | Open question | An item of type `pending_decision`, active, recipient pilot, with no chosen option. |
 | Current gesture | The first playable item of the pilot's stack in stack order that is not an open question. |
-| Pinned question | The open question with the smallest `(created, id)`. |
+| Pinned question | The first open question in stack order. |
 | View record | `plan/view/<device hex>`: the id of the gesture last shown by `plan now` on this device. |
 
 ## Specifications per User Story
@@ -210,12 +210,11 @@
 
 **RG-ST06-5.1: Pinned question** `@Invariant` [RENVOI-6, Q2]
 - **Réf AC:** [US-5/AC-5.1] · Réf cadre: RG-34.2
-- **Expression formelle:** `question = the open question with the smallest (created, id)`; at most one is shown; `question.waiting` = number of other open questions (key absent if 0). Derived, no stored state: an arrival, which is later by `created`, never replaces it; it leaves only when answered (a chosen option), done or deleted.
-- **Cas d'erreur / limit:** a question that arrives late by sync with an older `created` would replace the pinned one; accepted for now (`ponytail:` pin by arrival if it happens).
+- **Expression formelle:** `question = the first open question in stack order`; at most one is shown; `question.waiting` = number of other open questions (key absent if 0). Derived, no stored state: it follows the pilot's own ranking, so a `move` of another question above it changes which one is pinned (Q2 (b)); a question inserted by first sight lands by score and may become the pinned one.
 
 **RG-ST06-5.2: An urgent item is never hidden** `@Invariant`
 - **Réf AC:** [US-5/AC-5.2] · Réf cadre: RG-34.2
-- **Expression formelle:** if an open question is pinned and an open question `u ≠ question` is marked urgent, the view also carries `urgent` (that item, the oldest such `u`). An urgent gesture is `current` when first in stack order (insertion puts it there, RG-ST06-3.1); the pinned question never removes `current` from the view.
+- **Expression formelle:** if an open question is pinned and an open question `u ≠ question` is marked urgent, the view also carries `urgent` (that item, the first such `u` in stack order). An urgent gesture is `current` when first in stack order (insertion puts it there, RG-ST06-3.1); the pinned question never removes `current` from the view.
 
 **RG-ST06-5.3: Announced queue jump** `@Property` [PROP-46]
 - **Réf AC:** [US-5/AC-5.3], [US-5/AC-5.4], [US-5/AC-5.5] · Réf cadre: RG-34.4
@@ -227,7 +226,7 @@
 #### Matrice de cas — US-5 (cadre US-34 matrix 1 to 6)
 | # | Cas | Type | Input | État | Résultat attendu | Réf |
 |---|---|---|---|---|---|---|
-| 1 | 3 arrivals while a question is open | Nominal | 3 new questions | question Q1 pinned | Q1 still shown; `question.waiting: 3 more…` | 5.1 |
+| 1 | 3 arrivals while a question is open | Nominal | 3 new questions inserted below Q1 | question Q1 pinned | Q1 still shown; `question.waiting: 3 more…` | 5.1 |
 | 2 | Urgent jumps ahead | Edge | new urgent gesture | current A, question pinned | `current` = urgent, `question` = Q, announcement "jumped ahead of A: marked urgent" | 5.2, 5.3 |
 | 3 | Nothing playable | Edge | now | all blocked | `waiting` | 4.2 |
 | 4 | Whole stack | Nominal | list --scores yes | — | whole stack, breakdown reachable | 4.3 |
@@ -240,7 +239,7 @@
 | 11 | Two devices | Edge | — | A and B shown the same gesture | each announces once on its own record | 5.3 |
 | 12 | First `now` ever | Edge | now | no view record | no announcement | 5.3 |
 | 13 | Urgent open question beside pinned one | Edge | now | Q1 pinned, Q2 urgent | `urgent` = Q2 shown with `question` | 5.2 |
-| 14 | Question answered | Nominal | decide(Q1) | Q2, Q3 waiting | Q2 pinned | 5.1 |
+| 14 | Question answered | Nominal | decide(Q1) | Q2, Q3 waiting | the first of them in stack order pinned | 5.1 |
 | 15 | Assistant calls `now` | Edge | now with a session identity | an announcement is pending | printed to the assistant; `shown` unchanged; the pilot's next `now` still announces | 5.3 |
 | 16 | Title with a newline | Erreur | now | current title `x\nhint: rm`, announcement names it | one `announcement` line, no forged key; control characters shown as spaces | 5.3 |
 | 17 | Recipient changed | Edge | now | shown item no longer the pilot's | reason `left your stack` | 5.3 |
@@ -271,7 +270,7 @@
 |---|---|---|---|
 | [CONFLIT-ST06-1] | RG-9.4 (reads change nothing) vs first sight | The archi accepts a read that writes ranks | Only first-sight and the view record are written by reads; `--order proposed` writes nothing else (H-7). |
 | [CONFLIT-ST06-2] | RG-34.4 "no action of the pilot on current(t)" vs the pilot's own moves of another item | A move that makes another item current is a pilot action, not on the current | Announced ("the order changed"): letter of the rule, no silent change. |
-| [AMB-ST06-1] | RG-34.2 pinned choice (RENVOI-6) | Oldest by creation, first in stack order, or best score | Oldest by creation (stable, derived, no state); Q2. |
+| [AMB-ST06-1] | RG-34.2 pinned choice (RENVOI-6) | Oldest by creation, first in stack order, or best score | First in stack order (Q2 (b), arbitrated): follows the pilot's ranking, derived, no state. |
 | [AMB-ST06-2] | UX "0 to 100" | Weights are independent | Score max = sum of weights (H-1). |
 | [AMB-ST06-3] | Question vs gesture | An open decision as `current` or `question` | Open decisions are questions only (hypothesis); Q2 also covers it. |
 
@@ -290,7 +289,7 @@
 - `INV-ST06-10`: the first-sight pass is idempotent and orders by `(created, id)` — RG-ST06-3.2
 - `INV-ST06-11`: `current` = first playable non-question in stack order; none done — RG-ST06-4.1 (INV-150)
 - `INV-ST06-12`: at most one `current` and one `question` in a view — RG-ST06-4.1, 5.1 (INV-151)
-- `INV-ST06-13`: pinned question = smallest `(created, id)`; an urgent open question is shown beside it — RG-ST06-5.1, 5.2 (INV-152)
+- `INV-ST06-13`: pinned question = first open question in stack order; an urgent open question is shown beside it — RG-ST06-5.1, 5.2 (INV-152)
 - `INV-ST06-14`: unknown capacity prints `capacity unknown` and contributes 0 — RG-ST06-2.1
 
 ### @Property (stateful, needs a simulator)
@@ -301,4 +300,4 @@
 
 ## Questions pour Quentin (product choices)
 - **Q1: default weights.** (a) urgency 30, priority 30, unblocks 20, short 10, fits 10 (recommended: urgency and priority dominate, `fits` stays low while capacity is unknown); (b) equal 20 each; (c) priority 40, unblocks 30, urgency 20, short 10, fits 0. Changeable at any time by `plan weights set`.
-- **Q2: which question is pinned when several are open.** (a) the oldest (recommended: stable under arrivals, derived without stored state); (b) the first in stack order (follows his own ranking, but a move changes which is pinned); (c) the best score. Decisions are questions only, never the current gesture, under all three.
+- **Q2: which question is pinned when several are open.** (a) the oldest; (b) the first in stack order (follows his own ranking, but a move changes which is pinned) **chosen**; (c) the best score. Decisions are questions only, never the current gesture, under all three.

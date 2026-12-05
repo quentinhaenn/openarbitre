@@ -99,7 +99,7 @@ Today the list of items is in creation order and nothing says what to do first. 
 **As** the pilot, **I want** an open question to stay pinned and any change of my current gesture to be announced, **so that** nothing is buried and nothing changes silently.
 
 **Acceptance Criteria:**
-- [ ] AC-5.1: At most one question is shown at a time; it stays until answered; new arrivals never replace it (several waiting: the oldest is shown, with the count of the others).
+- [ ] AC-5.1: At most one question is shown at a time; it stays until answered; an arrival never replaces it unless it is inserted above it in the stack (Q2 (b): the first question in stack order is shown, with the count of the others).
 - [ ] AC-5.2: An urgent item is never hidden by a pinned question: both are shown, the urgent one announced.
 - [ ] AC-5.3: If the current gesture changes without the pilot acting on it (an urgent item arrives, a blocker is added, a source closes it), the next view says what it was, what it is now and why. The pilot's own `done`, `delete` or move of the current gesture is not announced.
 - [ ] AC-5.4: Score inputs varying (time available 14:00 to 14:05, a blocker done elsewhere) change neither the current gesture nor the pinned question, and produce no announcement.
@@ -128,7 +128,7 @@ Today the list of items is in creation order and nothing says what to do first. 
 
 ## Hypotheses
 - [HYPOTHESIS] The pilot's stack is the active work items whose recipient is the pilot (CONFLIT-22).
-- [HYPOTHESIS] The pinned question is an open decision of the pilot; with several, the oldest by creation is pinned (stable under arrivals).
+- [HYPOTHESIS] The pinned question is an open decision of the pilot; with several, the first in stack order is pinned (Q2 (b), arbitrated 2026-12-05; was "oldest" in the first draft).
 - [HYPOTHESIS] The current gesture excludes the pinned question: the question is shown beside it.
 - [HYPOTHESIS] Time available is "capacity unknown" in V1 (N-16); no daily-capacity setting is added.
 
