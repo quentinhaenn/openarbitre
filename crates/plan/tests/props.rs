@@ -243,3 +243,92 @@ fn replicas_merge_to_one_total_order_and_lose_no_item() {
     assert_eq!(after.len(), 8);
     assert_eq!(after[6], target);
 }
+
+#[test]
+fn a_change_of_current_gesture_is_announced_exactly_once_and_nothing_else() {
+    let mut announced = 0;
+    // PROP-ST06-3: arrivals, urgent arrivals, questions, edges, closures, moves, a clock.
+    for seed in 1..=6 {
+        let r = replica(1);
+        let mut rng = Lcg(seed);
+        let mut ids: Vec<String> = vec![];
+        let mut prev: Option<String> = None; // the gesture shown by the last `now`
+        for step in 0..60 {
+            let pick =
+                |rng: &mut Lcg, ids: &[String]| ids[rng.next(ids.len() as u64) as usize].clone();
+            let mut cleared: Option<String> = None; // a pilot action on this item
+            match (rng.next(9), ids.is_empty()) {
+                (0..=2, _) | (_, true) => {
+                    let u = ["yes", "no"][rng.next(2) as usize];
+                    let t = ["gesture", "decision"][rng.next(2) as usize];
+                    ids.push(r.add(&[("urgent", s(u)), ("type", s(t))]));
+                }
+                (3, _) => {
+                    let id = pick(&mut rng, &ids);
+                    if r.call("plan.done", inp(&[("id", s(&id))])).is_ok() {
+                        cleared = Some(id);
+                    }
+                }
+                (4, _) => {
+                    let id = pick(&mut rng, &ids);
+                    let to = Value::Int(1 + rng.next(3) as i64);
+                    if r.call("plan.move", inp(&[("id", s(&id)), ("to", to)]))
+                        .is_ok()
+                    {
+                        cleared = Some(id);
+                    }
+                }
+                (5, _) => {
+                    let id = pick(&mut rng, &ids);
+                    let p = ["high", "low"][rng.next(2) as usize];
+                    if r.call("plan.edit", inp(&[("id", s(&id)), ("priority", s(p))]))
+                        .is_ok()
+                    {
+                        cleared = Some(id);
+                    }
+                }
+                (6, _) => {
+                    let (a, b) = (pick(&mut rng, &ids), pick(&mut rng, &ids));
+                    r.clock.advance(1);
+                    let op = ItemOp::AddEdge {
+                        name: "blocks".into(),
+                        from: a,
+                        to: b,
+                    };
+                    let _ = ready(r.view().apply_items(&[], &[op]));
+                }
+                (7, _) => {
+                    let w = Value::Int(rng.next(101) as i64);
+                    r.call("plan.weights.set", inp(&[("priority", w)]))
+                        .expect("weights");
+                    r.clock.advance(300_000);
+                }
+                _ => {}
+            }
+            if cleared.is_some() && cleared == prev {
+                prev = None;
+            }
+            let v = r.call("plan.now", inp(&[])).expect("now");
+            let Value::Object(o) = &v else { panic!() };
+            let now = match o.get("current") {
+                Some(c) => Some(text(c, "id")),
+                None => None,
+            };
+            let said = o.contains_key("announcement");
+            let expected = prev.is_some() && now != prev;
+            assert_eq!(
+                said, expected,
+                "seed {seed} step {step}: prev {prev:?} now {now:?}"
+            );
+            // a second look right after is silent
+            let again = r.call("plan.now", inp(&[])).expect("now");
+            assert!(matches!(&again, Value::Object(o) if !o.contains_key("announcement")));
+            announced += usize::from(said);
+            prev = now;
+        }
+    }
+    assert!(
+        announced >= 10,
+        "the stream must exercise announcements: {announced}"
+    );
+}
