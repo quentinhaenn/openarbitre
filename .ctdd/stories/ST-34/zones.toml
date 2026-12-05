@@ -1,0 +1,11 @@
+# ST-34 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/core/src/source.rs, crates/sources/src/refresh.rs
+Std = [
+  "crates/cli/src/wiring/sources.rs",
+]
+Gen = [
+  "crates/sources/src/forge.rs",
+  "crates/cli/src/serve/refresh.rs",
+  "crates/sources/tests/**",
+  "crates/cli/tests/source_*.rs",
+]
