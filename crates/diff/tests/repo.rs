@@ -123,6 +123,10 @@ fn ignored_files_are_absent_untracked_ones_present_and_subdirectories_see_the_ro
     assert!(json.contains("\"at\":\"src/lib.rs:1:5\""), "{json}");
     assert!(!json.contains("junk.rs"));
     assert!(
+        !json.contains(d.to_str().unwrap()),
+        "absolute path in the report"
+    );
+    assert!(
         json.contains("\"not_checked\":[\"tools/gen.py\"]"),
         "{json}"
     );
@@ -274,5 +278,9 @@ fn repository_unreadable_names_git_first_line() {
         "{}",
         e.message()
     );
-    assert!(e.message().len() > "cannot list the repository files: ".len());
+    assert!(
+        e.message().to_lowercase().contains("index"),
+        "{}",
+        e.message()
+    );
 }

@@ -77,11 +77,10 @@ impl Report {
     }
 
     pub fn to_value(&self) -> Value {
-        let list = |v: Vec<Value>| Value::List(v);
         let mut out = obj([
             (
                 "bypassed",
-                list(
+                Value::List(
                     self.bypassed
                         .iter()
                         .map(|b| {
@@ -110,7 +109,7 @@ impl Report {
             ("not_checked", strs(&self.not_checked)),
             (
                 "suspect",
-                list(
+                Value::List(
                     self.suspect
                         .iter()
                         .map(|x| {
@@ -124,7 +123,7 @@ impl Report {
             ),
             (
                 "unreadable",
-                list(
+                Value::List(
                     self.unreadable
                         .iter()
                         .map(|u| {
@@ -140,7 +139,7 @@ impl Report {
             ("verdict", s(if self.failed() { "fail" } else { "pass" })),
             (
                 "violations",
-                list(
+                Value::List(
                     self.violations
                         .iter()
                         .map(|v| {

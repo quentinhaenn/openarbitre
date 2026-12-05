@@ -255,21 +255,10 @@ impl Parser<'_> {
     }
 
     fn module_name(&mut self, s: &str, field: &str, label: &str, at: usize) -> Option<QName> {
-        let looks = |p: &mut Self, r: &dyn Reader| {
-            p.add(
-                at,
-                format!(
-                    "{label}: \"{field}\" must look like \"{}:{}\", got \"{s}\"",
-                    r.language(),
-                    r.example()
-                ),
-            );
-        };
-        let Some((lang, path)) = s.split_once(':') else {
-            self.add_looks_like_default(at, label, field, s);
-            return None;
-        };
-        let Some(r) = self.readers.iter().find(|r| r.language() == lang) else {
+        let lang_and_path = s.split_once(':');
+        let reader =
+            lang_and_path.and_then(|(l, _)| self.readers.iter().find(|r| r.language() == l));
+        if let (Some((lang, _)), None) = (lang_and_path, reader) {
             let supported: Vec<&str> = self.readers.iter().map(|r| r.language()).collect();
             self.add(
                 at,
@@ -279,23 +268,23 @@ impl Parser<'_> {
                 ),
             );
             return None;
-        };
-        let segs: Vec<&str> = path.split(r.separator()).collect();
-        if !segs.iter().all(|g| r.segment_ok(g)) {
-            looks(self, *r);
-            return None;
         }
-        Some(QName::new(r.language(), r.separator(), &segs))
-    }
-
-    fn add_looks_like_default(&mut self, at: usize, label: &str, field: &str, s: &str) {
-        let example = self.readers.first().map_or(String::new(), |r| {
+        let segs: Option<Vec<&str>> = lang_and_path
+            .zip(reader)
+            .map(|((_, path), r)| path.split(r.separator()).collect());
+        if let (Some(segs), Some(r)) = (&segs, reader)
+            && segs.iter().all(|g| r.segment_ok(g))
+        {
+            return Some(QName::new(r.language(), r.separator(), segs));
+        }
+        let example = reader.or(self.readers.first()).map_or(String::new(), |r| {
             format!("{}:{}", r.language(), r.example())
         });
         self.add(
             at,
             format!("{label}: \"{field}\" must look like \"{example}\", got \"{s}\""),
         );
+        None
     }
 
     fn never_imports(

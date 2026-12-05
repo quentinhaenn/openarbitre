@@ -2,7 +2,7 @@
   "feature": "ST-22 — arbitre diff check: import boundaries",
   "started_at": "2026-11-06T19:23:44Z",
   "source": ".ctdd/cadre/04_plan.md § ST-22",
-  "current_phase": 5,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
@@ -143,8 +143,17 @@
           "verdict": "PASSE AVEC RÉSERVES",
           "findings": {
             "blocking": [],
-            "major": ["F-1", "F-2", "F-3"],
-            "minor": ["F-4", "F-5", "F-6", "F-7"]
+            "major": [
+              "F-1",
+              "F-2",
+              "F-3"
+            ],
+            "minor": [
+              "F-4",
+              "F-5",
+              "F-6",
+              "F-7"
+            ]
           },
           "resolution": "folded into plan v1.1 (test criteria, P-9 to P-11); no new iteration, reserves do not touch the core"
         }
@@ -152,22 +161,30 @@
       "portes": [
         {
           "ouverte": "2026-12-05T17:05:00Z",
-          "fermee": null
+          "fermee": "2026-12-05T17:20:00Z"
         }
       ],
       "gate": "human approval of the story plan and answer to Q-P1 before phase 6"
     },
     "6_skeleton": {
-      "status": "pending",
-      "file": null
+      "status": "done",
+      "file": "crates/diff/ (skeleton commit 0cf3d23)",
+      "debut": "2026-12-05T17:20:00Z",
+      "fin": "2026-12-05T17:40:00Z"
     },
     "7_implementation": {
-      "status": "pending",
-      "file": null
+      "status": "done",
+      "file": "crates/diff/, crates/cli/src/wiring/diff.rs",
+      "debut": "2026-12-05T17:40:00Z",
+      "fin": "2026-12-05T18:35:00Z",
+      "note": "PR 1 (T-1 to T-12). Mutation suspended by human decision 2026-12-05: to run at catch-up on crates/diff/src/** and crates/cli/src/modules.rs."
     },
     "8_review": {
-      "status": "pending",
-      "file": null
+      "status": "done",
+      "file": ".ctdd/stories/ST-22/07_review.md",
+      "debut": "2026-12-05T18:35:00Z",
+      "fin": "2026-12-05T18:50:00Z",
+      "note": "G-22b (Quentin confirms the two descriptions of .arbitre/invariants.toml) still open"
     }
   },
   "ddd_zone": "core",

@@ -360,3 +360,56 @@ fn lib_and_bin_of_the_same_name_share_modules() {
     assert!(refs(&e).iter().all(|r| r.1 == "rust:app"));
     assert_eq!(e.checked.len(), 2);
 }
+
+fn run_rust(files: &[(&str, &str)], inv: &str) -> arbitre_diff::Report {
+    let r = Rust;
+    arbitre_diff::check_snapshot(&Snapshot::from_files(files), Some(inv), &[&r]).unwrap()
+}
+
+fn rule(name: &str, from: &str, never: &str) -> String {
+    format!(
+        "[[invariant]]\nname = \"{name}\"\ndescription = \"d\"\nfrom = \"{from}\"\nnever_imports = [\"{never}\"]\n"
+    )
+}
+
+#[test]
+fn unreadable_scope_rules_matrix_us3() {
+    let inv = format!(
+        "format = 1\n{}{}",
+        rule("one", "rust:demo_core", "rust:std"),
+        rule("two", "rust:demo_core", "rust:demo_store")
+    );
+    let files = [
+        ("Cargo.toml", CORE_TOML),
+        ("src/lib.rs", "mod odd;\n"),
+        ("src/odd.rs", "use std::fmt;\nfn f( {\n"),
+    ];
+    // Row 6 and 8: in scope, both invariants; the violation before the error is kept.
+    let r = run_rust(&files, &inv);
+    assert_eq!(r.unreadable.len(), 2);
+    assert_eq!(r.violations.len(), 1);
+    assert_eq!(r.violations[0].at, "src/odd.rs:1:5");
+    assert!(r.unreadable[0].problem.ends_with("; check the file by hand, then add a [[bypass]] for this file and invariant in .arbitre/invariants.toml"));
+    // Row 7: the same file out of scope costs nothing but is counted.
+    let out = run_rust(
+        &files,
+        &format!("format = 1\n{}", rule("x", "rust:other", "rust:std")),
+    );
+    assert!(out.unreadable.is_empty());
+    assert_eq!(out.checked_files, 2);
+    // Row 14: a rule on an inline module of an unreadable file.
+    let inline = [
+        ("Cargo.toml", CORE_TOML),
+        ("src/lib.rs", "mod money;\n"),
+        ("src/money.rs", "mod inner { use std::io; }\nfn f( {\n"),
+    ];
+    let r = run_rust(
+        &inline,
+        &format!(
+            "format = 1\n{}",
+            rule("in", "rust:demo_core::money::inner", "rust:std")
+        ),
+    );
+    assert_eq!(r.unreadable.len(), 1);
+    assert_eq!(r.violations.len(), 1);
+}
