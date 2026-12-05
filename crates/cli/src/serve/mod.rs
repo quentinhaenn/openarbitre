@@ -1,6 +1,7 @@
 //! `arbitre serve`: the local HTTP server (ST-35). Rules in `expose`, the route table in
 //! `routes`, process lifetime here. Rationale: `docs/decisions/ST-35-serve.md`.
 
+pub mod agent;
 pub mod changes;
 pub mod expose;
 pub mod log;
@@ -48,11 +49,105 @@ fn command() -> Command {
         .arg(
             Arg::new("port")
                 .long("port")
+                .global(true)
                 .value_parser(value_parser!(u16))
                 .help("Port to listen on (0: any free port)"),
         )
-        .arg(Arg::new("store").long("store").help("Store file"))
-        .arg(Arg::new("json").long("json").num_args(0))
+        .arg(
+            Arg::new("store")
+                .long("store")
+                .global(true)
+                .help("Store file"),
+        )
+        .arg(
+            Arg::new("json")
+                .long("json")
+                .global(true)
+                .num_args(0)
+                .help("Write one JSON result document on standard output"),
+        )
+        .subcommand(
+            Command::new("install")
+                .about("Installs the interface and the launchd agent that runs serve")
+                .arg(
+                    Arg::new("web")
+                        .long("web")
+                        .help("Built interface (default crates/web/dist)"),
+                ),
+        )
+        .subcommand(Command::new("uninstall").about("Removes the launchd agent"))
+}
+
+/// Hooks for the tests of `install`: another `launchctl`, another system name.
+fn host_settings() -> (String, String) {
+    let var = |k: &str, d: &str| match std::env::var(k) {
+        Ok(v) if cfg!(feature = "test-actions") => v,
+        _ => d.into(),
+    };
+    (
+        var("ARBITRE_TEST_OS", std::env::consts::OS),
+        var("ARBITRE_LAUNCHCTL", "launchctl"),
+    )
+}
+
+/// `serve install` and `serve uninstall` (RG-ST35-5.1, 5.2).
+fn manage(sub: &str, m: &clap::ArgMatches, path: PathBuf, json: bool) -> Done {
+    let Some(home) = std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(PathBuf::from)
+    else {
+        let e = ActionError::tool_error("no_home", "HOME is not set");
+        return finish(Err(e), json);
+    };
+    let (os, launchctl) = host_settings();
+    // SAFETY: `getuid` has no preconditions.
+    let uid = unsafe { libc::getuid() };
+    let host = agent::Host {
+        os: &os,
+        home: &home,
+        uid,
+        launchctl: &launchctl,
+    };
+    let r = if sub == "uninstall" {
+        agent::uninstall(&host)
+    } else {
+        install(&host, m, &path)
+    };
+    finish(r, json)
+}
+
+fn install(
+    host: &agent::Host,
+    m: &clap::ArgMatches,
+    store: &std::path::Path,
+) -> crate::cli::Outcome {
+    let binary = std::env::current_exe()
+        .and_then(|b| b.canonicalize())
+        .map_err(|e| ActionError::tool_error("install_failed", format!("binary path: {e}")))?;
+    let web_src = m
+        .get_one::<String>("web")
+        .map_or_else(|| PathBuf::from("crates/web/dist"), PathBuf::from);
+    let web_dest = store
+        .parent()
+        .map_or_else(|| PathBuf::from("web"), |d| d.join("web"));
+    // The store location is recorded only when it was chosen, not the platform default.
+    let chosen = m.get_one::<String>("store").is_some()
+        || std::env::var_os("ARBITRE_STORE").is_some_and(|v| !v.is_empty());
+    let store_env = chosen
+        .then(|| std::path::absolute(store))
+        .transpose()
+        .map_err(|e| ActionError::tool_error("install_failed", format!("store path: {e}")))?;
+    let port = m.get_one::<u16>("port").copied().unwrap_or(DEFAULT_PORT);
+    agent::install(
+        host,
+        &agent::Install {
+            binary: &binary,
+            web_src: &web_src,
+            web_dest: &web_dest,
+            port,
+            store_env: store_env.as_deref(),
+        },
+    )
 }
 
 /// `args[0]` is the word `serve`.
@@ -72,6 +167,9 @@ pub fn run(args: &[std::ffi::OsString]) -> Done {
         Ok(p) => p,
         Err(e) => return finish(Err(e), json),
     };
+    if let Some((sub, sm)) = m.subcommand() {
+        return manage(sub, sm, path, json);
+    }
     // Never created by `serve` (P-12).
     match store::open_existing(&path) {
         Ok(Some(_)) => {}
