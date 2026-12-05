@@ -722,3 +722,11 @@ Le noyau tient : connaissance = élément hors pile, tout dérivé (non typée, 
 - (b) Permis, trace seule (règle actuelle).
 - (c) Refusé.
 - *Recommandation : (a).* C'est l'erreur que vise la V1, et l'alerte coûte peu.
+
+## Arbitrages de Quentin sur la revue « mémoire partagée » (2026-12-05)
+
+- **Q-M1 :** oui, exemples dans la question de promotion, calculés à l'affichage dans l'environnement courant, jamais stockés dans la TBox.
+- **Q-M2 :** **non**, pas de regroupement ni de seuil sur chantiers distincts : un afflux de questions au début est accepté, il se calmera avec le temps.
+- **Q-M3 :** oui, une entrée non gelée de la TBox se modifie ou se retire en version n+1 ; les types de départ restent gelés.
+- **Q-M4 :** oui, une session peut corriger ou retirer une connaissance écrite par le pilote, avec une alerte au pilote.
+- **K-2 (fraîcheur) :** l'empreinte du contenu de chaque fichier concerné est retenue à l'écriture : la fraîcheur ne doit pas dépendre de la survie d'un commit (dépôts tiers en squash, branches supprimées). Quentin préfère les merge commits pour ses propres dépôts.
