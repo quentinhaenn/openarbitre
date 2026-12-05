@@ -125,7 +125,8 @@ fn a_closed_secondary_object_flags_and_never_closes() {
     f.gestures.extend(p.facts);
     assert!(flagged(&f, "a") && !flagged(&f, "b"));
     // The flag clears when the object reads open again.
-    f.readings.insert(PR2.into(), read(NOW + 1, ForgeState::Open, 3));
+    f.readings
+        .insert(PR2.into(), read(NOW + 1, ForgeState::Open, 3));
     let p = run(&items[..1], &cites[..1], &f);
     assert!(p.facts["a"].flags.is_empty());
 }
@@ -164,7 +165,11 @@ fn an_agent_written_source_never_closes_a_pilot_gesture() {
             ("b".into(), StoredStatus::Done)
         ]
     );
-    assert!(p.alerts.iter().any(|a| a.contains("withdrawn by the agent")));
+    assert!(
+        p.alerts
+            .iter()
+            .any(|a| a.contains("withdrawn by the agent"))
+    );
 }
 
 #[test]
@@ -214,8 +219,14 @@ fn reconciling_twice_changes_nothing_the_second_time() {
 #[test]
 fn a_malformed_object_is_listed_and_the_others_processed() {
     // Matrix 10, INV-ST34-3.
-    let items = [gesture("a", Some(PR)), gesture("bad", Some("code_review:x"))];
-    let cites = [cite("a", Some(PR), &[]), cite("bad", Some("code_review:x"), &[])];
+    let items = [
+        gesture("a", Some(PR)),
+        gesture("bad", Some("code_review:x")),
+    ];
+    let cites = [
+        cite("a", Some(PR), &[]),
+        cite("bad", Some("code_review:x"), &[]),
+    ];
     let f = facts(&[(PR, read(NOW, ForgeState::Merged, 1))]);
     let p = run(&items, &cites, &f);
     assert_eq!(p.invalid, vec!["bad".to_string()]);
@@ -229,10 +240,12 @@ fn an_authorization_closed_at_the_forge_without_execution_alerts() {
     let mut c = cite("a", Some(PR), &[]);
     c.authorize = true;
     let f = facts(&[(PR, read(NOW, ForgeState::Merged, 1))]);
-    assert!(run(&items, &[c.clone()], &f)
-        .alerts
-        .iter()
-        .any(|a| a.contains("done outside the executor")));
+    assert!(
+        run(&items, &[c.clone()], &f)
+            .alerts
+            .iter()
+            .any(|a| a.contains("done outside the executor"))
+    );
     c.taken = true;
     assert!(run(&items, &[c], &f).alerts.is_empty());
 }
@@ -240,7 +253,10 @@ fn an_authorization_closed_at_the_forge_without_execution_alerts() {
 #[test]
 fn cited_parsing_keeps_kind_and_locator_and_drops_the_version() {
     assert_eq!(
-        Cited::parse("code_review:o/r#1@abc").unwrap().unwrap().key(),
+        Cited::parse("code_review:o/r#1@abc")
+            .unwrap()
+            .unwrap()
+            .key(),
         PR
     );
     assert_eq!(Cited::parse(RUN).unwrap().unwrap().kind, ForgeKind::CiRun);
@@ -268,7 +284,10 @@ fn unknown_is_derived_from_the_reading_of_the_main_object() {
         },
     )]);
     assert_eq!(st(&failed, NOW), unknown);
-    assert_eq!(gesture_status(&g, None, &Facts::default(), NOW, &s()), active);
+    assert_eq!(
+        gesture_status(&g, None, &Facts::default(), NOW, &s()),
+        active
+    );
     let done = with(g.clone(), |i| i.stored = StoredStatus::Done);
     assert_eq!(
         gesture_status(&done, Some(PR), &Facts::default(), NOW, &s()),
@@ -284,13 +303,23 @@ fn freshness_tells_age_unknown_and_due_without_reading_the_forge() {
     let never = freshness(&items, &cites, &Facts::default(), NOW, &s());
     assert_eq!(
         never,
-        Freshness { verifiable: 1, unknown: 1, age: None, due: true }
+        Freshness {
+            verifiable: 1,
+            unknown: 1,
+            age: None,
+            due: true
+        }
     );
     let f = facts(&[(PR, read(NOW, ForgeState::Open, 1))]);
     let ok = freshness(&items, &cites, &f, NOW + 1000, &s());
     assert_eq!(
         ok,
-        Freshness { verifiable: 1, unknown: 0, age: Some(1000), due: false }
+        Freshness {
+            verifiable: 1,
+            unknown: 0,
+            age: Some(1000),
+            due: false
+        }
     );
     assert!(freshness(&items, &cites, &f, NOW + 200_000, &s()).due);
     assert!(!freshness(&items[1..], &cites[1..], &f, NOW, &s()).due);
@@ -311,7 +340,10 @@ fn only_gestures_the_pilot_suspects_are_candidates() {
             },
         );
     }
-    let ids: Vec<_> = candidates(&items, &f).iter().map(|i| i.id.clone()).collect();
+    let ids: Vec<_> = candidates(&items, &f)
+        .iter()
+        .map(|i| i.id.clone())
+        .collect();
     assert_eq!(ids, vec!["a".to_string()]);
 }
 
@@ -331,17 +363,15 @@ fn suspect(f: &mut Facts, ids: &[&str]) {
 fn apply_question(items: &mut Vec<Item>, ops: &[ItemOp]) {
     for op in ops {
         match op {
-            ItemOp::Create { id, title, options, .. } => items.push(with(
-                it(id.as_ref().unwrap(), Creator::Foundation),
-                |i| {
-                    i.title = title.clone();
-                    i.kind = ItemType::PendingDecision;
-                    i.options = options.clone();
-                },
-            )),
+            ItemOp::Create {
+                id, title, options, ..
+            } => items.push(with(it(id.as_ref().unwrap(), Creator::Foundation), |i| {
+                i.title = title.clone();
+                i.kind = ItemType::PendingDecision;
+                i.options = options.clone();
+            })),
             ItemOp::Update { id, title, .. } => {
-                items.iter_mut().find(|i| &i.id == id).unwrap().title =
-                    title.clone().unwrap();
+                items.iter_mut().find(|i| &i.id == id).unwrap().title = title.clone().unwrap();
             }
             ItemOp::SetStatus { id, to } => {
                 items.iter_mut().find(|i| &i.id == id).unwrap().stored = *to;
@@ -360,8 +390,10 @@ fn one_question_covers_all_candidates_and_follows_the_set() {
     suspect(&mut f, &["g0", "g1", "g2"]);
     let ops = question_ops(&items, &f);
     assert_eq!(ops.len(), 1);
-    assert!(matches!(&ops[0], ItemOp::Create { id: Some(id), kind: ItemType::PendingDecision, options, .. }
-        if id == "source-already-done-0" && options.len() == 2));
+    assert!(
+        matches!(&ops[0], ItemOp::Create { id: Some(id), kind: ItemType::PendingDecision, options, .. }
+        if id == "source-already-done-0" && options.len() == 2)
+    );
     apply_question(&mut items, &ops);
     assert!(question_ops(&items, &f).is_empty());
     suspect(&mut f, &["g3"]);
@@ -374,8 +406,13 @@ fn one_question_covers_all_candidates_and_follows_the_set() {
         items[n].stored = StoredStatus::Done;
     }
     let ops = question_ops(&items, &f);
-    assert_eq!(status_ops(&Plan { ops: ops.clone(), ..Plan::default() }),
-        vec![("source-already-done-0".into(), StoredStatus::Deleted)]);
+    assert_eq!(
+        status_ops(&Plan {
+            ops: ops.clone(),
+            ..Plan::default()
+        }),
+        vec![("source-already-done-0".into(), StoredStatus::Deleted)]
+    );
     apply_question(&mut items, &ops);
     // A later question takes the next id.
     items[4].stored = StoredStatus::Active;
@@ -393,7 +430,10 @@ fn the_answer_closes_all_or_none_and_clears_the_suspicion() {
     let q = question_ops(&items, &f);
     apply_question(&mut items, &q);
     let (ops, new) = answer("all_done", &items, &f).unwrap();
-    let closed: Vec<_> = status_ops(&Plan { ops, ..Plan::default() });
+    let closed: Vec<_> = status_ops(&Plan {
+        ops,
+        ..Plan::default()
+    });
     assert_eq!(
         closed,
         vec![
@@ -405,18 +445,28 @@ fn the_answer_closes_all_or_none_and_clears_the_suspicion() {
     assert!(!new["a"].suspected && !new["b"].suspected);
     let (ops, new) = answer("none", &items, &f).unwrap();
     assert_eq!(
-        status_ops(&Plan { ops, ..Plan::default() }),
+        status_ops(&Plan {
+            ops,
+            ..Plan::default()
+        }),
         vec![("source-already-done-0".into(), StoredStatus::Done)]
     );
     assert!(!new["a"].suspected);
-    assert_eq!(answer("one_by_one", &items, &f).unwrap_err().id(), "option_invalid");
+    assert_eq!(
+        answer("one_by_one", &items, &f).unwrap_err().id(),
+        "option_invalid"
+    );
 }
 
 #[test]
 fn settings_default_and_read_from_the_pilot_values() {
     assert_eq!(
         s(),
-        Settings { max_age: 120_000, budget: 20, timeout: 5_000 }
+        Settings {
+            max_age: 120_000,
+            budget: 20,
+            timeout: 5_000
+        }
     );
     let read = |k: &str| match k {
         "sources.max_age" => Some("30".to_string()),
@@ -426,7 +476,11 @@ fn settings_default_and_read_from_the_pilot_values() {
     };
     assert_eq!(
         Settings::from_pilot(read),
-        Settings { max_age: 30_000, budget: 20, timeout: 2_000 }
+        Settings {
+            max_age: 30_000,
+            budget: 20,
+            timeout: 2_000
+        }
     );
 }
 
@@ -436,11 +490,26 @@ fn readings_and_facts_round_trip_through_their_fields() {
         move |k: &str| fields.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone())
     };
     for r in [
-        Reading { at: 5, result: Ok(fo(ForgeState::Closed, 9, true)) },
-        Reading { at: 6, result: Ok(fo(ForgeState::Merged, 1, false)) },
-        Reading { at: 7, result: Err(PortError::NotFound) },
-        Reading { at: 8, result: Err(PortError::Unreachable) },
-        Reading { at: 9, result: Err(PortError::Failed("rate limit".into())) },
+        Reading {
+            at: 5,
+            result: Ok(fo(ForgeState::Closed, 9, true)),
+        },
+        Reading {
+            at: 6,
+            result: Ok(fo(ForgeState::Merged, 1, false)),
+        },
+        Reading {
+            at: 7,
+            result: Err(PortError::NotFound),
+        },
+        Reading {
+            at: 8,
+            result: Err(PortError::Unreachable),
+        },
+        Reading {
+            at: 9,
+            result: Err(PortError::Failed("rate limit".into())),
+        },
     ] {
         assert_eq!(Reading::from_fields(get(r.fields())), Some(r));
     }
@@ -457,10 +526,29 @@ fn readings_and_facts_round_trip_through_their_fields() {
 #[test]
 fn facts_decode_reads_the_stored_records() {
     let recs = vec![
-        stored("source", &format!("o:{PR}"), 1, &[
-            ("at", "42"), ("state", "merged"), ("version", "7"), ("passed", "0"), ("error", ""),
-        ]),
-        stored("source", "g:a", 1, &[("suspected", "1"), ("flags", "[]"), ("noted", "0"), ("closed_by", "")]),
+        stored(
+            "source",
+            &format!("o:{PR}"),
+            1,
+            &[
+                ("at", "42"),
+                ("state", "merged"),
+                ("version", "7"),
+                ("passed", "0"),
+                ("error", ""),
+            ],
+        ),
+        stored(
+            "source",
+            "g:a",
+            1,
+            &[
+                ("suspected", "1"),
+                ("flags", "[]"),
+                ("noted", "0"),
+                ("closed_by", ""),
+            ],
+        ),
         stored("source", "o:junk", 1, &[("at", "x")]),
     ];
     let f = Facts::decode(&recs);
