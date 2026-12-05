@@ -359,6 +359,19 @@ pub fn decision_form(
     Ok((q, options))
 }
 
+/// True when `target` or a whitespace-delimited token of `command` matches `critical_targets`.
+pub fn is_critical(settings: &Settings, target: &str, command: &str) -> bool {
+    let word = |t: &String| {
+        command
+            .split_whitespace()
+            .any(|w| w.trim_matches(|c: char| !c.is_alphanumeric() && c != '-' && c != '_') == t)
+    };
+    settings
+        .critical_targets
+        .iter()
+        .any(|t| t == target || word(t))
+}
+
 /// RG-ST33-3.1 scope and target rules; returns `(scope, target)`.
 fn scope_rules(d: &Deposit, command: &str, s: &Settings) -> Result<(String, String), Refusal> {
     let scope = if d.scope.is_empty() {
@@ -378,13 +391,7 @@ fn scope_rules(d: &Deposit, command: &str, s: &Settings) -> Result<(String, Stri
     } else {
         d.target.as_str()
     };
-    let word = |t: &String| {
-        command
-            .split_whitespace()
-            .any(|w| w.trim_matches(|c: char| !c.is_alphanumeric() && c != '-' && c != '_') == t)
-    };
-    let critical = s.critical_targets.iter().any(|t| t == target || word(t));
-    if critical && scope != "production" {
+    if is_critical(s, target, command) && scope != "production" {
         return refuse(SCOPE_INVALID, "scope", "critical target needs production");
     }
     let main_kind = d
@@ -408,6 +415,11 @@ fn positive(n: &str) -> bool {
 
 fn name_ok(s: &str) -> bool {
     !s.is_empty() && !s.contains(['/', '#']) && !s.contains(char::is_whitespace)
+}
+
+/// Parses stored `kind:locator[@version]` text back into an `Object`.
+pub fn parse_object(raw: &str) -> Option<Object> {
+    object(raw).ok()
 }
 
 /// RG-ST33-3.5: `kind:locator[@version]`.

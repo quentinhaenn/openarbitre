@@ -114,6 +114,11 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         .map(|n| n.as_str().expect("name"))
         .collect();
     let want = [
+        "agents.gesture.done",
+        "agents.gesture.grant",
+        "agents.gesture.revoke",
+        "agents.gesture.send-back",
+        "agents.settings.set",
         "arbitre.item.choose",
         "arbitre.item.done",
         "arbitre.item.reopen",
