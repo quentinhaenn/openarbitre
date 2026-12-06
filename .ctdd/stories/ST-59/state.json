@@ -75,8 +75,8 @@
     },
     "T-3": {
       "status": "done",
-      "note": "edit --planned",
-      "at": "2026-12-06T20:04:08+00:00"
+      "note": "edit planned; 14 wrong cases tried",
+      "at": "2026-12-06T20:04:40+00:00"
     },
     "T-4": {
       "status": "done",
