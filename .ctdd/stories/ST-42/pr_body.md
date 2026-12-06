@@ -24,4 +24,4 @@ Each broken once, the named test fails: `unseen` boundary `>=` (`an_alert_counts
 Files to mutate: `crates/memory/src/{reconcile,answer,ops,record,fresh}.rs` (new here: `Pile::knowledge_alert`, `edge_alert`, `seen`, `taken_retry`, `unseen`) plus PR 1's `tbox,contradict,promote,vocab`; `crates/agents/src/session.rs` (`launch_message`).
 
 ### Checks
-`scripts/ci.sh` green locally except a flake under load (`lease` timeout test, passes alone). Phase 8 in `07_review.md` under "PR 3".
+`scripts/ci.sh` green locally (an earlier run hit a flake under load in the `lease` timeout test, unrelated; it passes alone and in the green run). Phase 8 in `07_review.md` under "PR 3".
