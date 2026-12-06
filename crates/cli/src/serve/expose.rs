@@ -33,6 +33,11 @@ pub fn origin_ok(method: &str, path: &str, origins: &[&str], port: u16) -> bool 
     !path.starts_with("/api/") || origins.iter().all(|o| own_origin(o, port))
 }
 
+/// The pilot route needs exactly one own `Origin` and `Sec-Fetch-Site: same-origin` (RG-ST36-5.1).
+pub fn pilot_origin_ok(origins: &[&str], fetch_sites: &[&str], port: u16) -> bool {
+    matches!(origins, [o] if own_origin(o, port)) && matches!(fetch_sites, ["same-origin"])
+}
+
 /// `Sec-Fetch-Site`, when sent, is `same-origin` or `none` (P-18).
 pub fn fetch_site_ok(values: &[&str]) -> bool {
     values.iter().all(|v| matches!(*v, "same-origin" | "none"))

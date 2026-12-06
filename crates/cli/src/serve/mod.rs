@@ -4,10 +4,16 @@
 pub mod agent;
 pub mod changes;
 pub mod expose;
+pub mod gate;
+pub mod lock;
 pub mod log;
+pub mod presence;
 pub mod refresh;
 pub mod routes;
+#[cfg(test)]
+mod tests_go;
 pub mod watch;
+pub mod webauthn;
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -197,11 +203,7 @@ pub fn run(args: &[std::ffi::OsString]) -> Done {
         .parent()
         .map_or_else(|| PathBuf::from("web"), |d| d.join("web"));
     let shared = Arc::new(Shared {
-        ctx: Ctx {
-            port,
-            store: path,
-            web,
-        },
+        ctx: Ctx::new(port, path, web),
         changes: Arc::default(),
         log: Mutex::new(RefusalLog::new(0)),
         started: Instant::now(),
@@ -215,6 +217,7 @@ pub fn run(args: &[std::ffi::OsString]) -> Done {
         Ok(()) => shared.watching.store(true, Ordering::Relaxed),
         Err(e) => eprintln!("{e}; pages will not be told of changes"),
     }
+    refresh::spawn(shared.ctx.store.clone());
     for _ in 0..WORKERS {
         let (server, shared) = (Arc::clone(&server), Arc::clone(&shared));
         let _ = std::thread::Builder::new()

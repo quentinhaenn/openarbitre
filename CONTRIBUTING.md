@@ -118,6 +118,19 @@ Everything public in this repository is written in English: code, comments, mess
 | executor fields (ST-37) | on `agents/gesture/<id>`: `executing` (`started`, `pgid`), `interrupt` (`at`), `taken_at` (never cleared; read by ST-34), `pending_source_read` (owned by ST-34, cleared after the outcome) |
 | executor actions (ST-37) | `agents.gesture.run`, `agents.exec.recover`, `agents.gesture.interrupt` (`pilot_only`) |
 
+## Presence (ST-36)
+
+Error ids added (refusals, add-only): `presence_required`, `proof_required`, `proof_invalid`, `proof_expired`, `confirmation_required`, `production_too_recent`, `nothing_to_name`, `object_changed`, `not_verifiable`, `gesture_changed`, `last_authenticator`, `authenticator_limit`, `not_enrolled`, `not_pilot_action`, `lock_unreadable`, `settings_invalid` (the pilot route, for `arbitre.presence_minutes`). Routes: `GET /api/presence`, `POST /api/presence/{challenge,open,close,enrol,remove}`, `POST /api/pilot/<action>`. Records: `arbitre/authenticator/<id>` (fields `credential_id`, `spki`, `alg`, `label`, `created_at`), setting `arbitre.presence_minutes`.
+
+| Term | Code name |
+|---|---|
+| presence window | `PresenceWindow` (`open`, `observe`, `close`, `status`); in memory only, `serve/presence.rs` `Presence` |
+| proof | a WebAuthn assertion over a challenge of the machine; `verify_assertion`, `Purpose` (`Open`, `Enrol`, `Go`) |
+| authenticator | `Authenticator`, record `arbitre/authenticator/<id>` |
+| pilot route | `POST /api/pilot/<action>`, `serve/gate.rs` `go` |
+| gate | the ordered checks of `gate::go` (window, fingerprint, proof, confirmation, fresh read, window again) |
+| lock | `Lock` (`Locked`, `Unlocked`, `Unreadable`), read by `serve/lock.rs` |
+
 ## `Cargo.lock`
 
 On a `Cargo.lock` conflict, never merge it by hand: take `main`'s (`git checkout origin/main -- Cargo.lock`), then run `cargo check --workspace` to regenerate it.

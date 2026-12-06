@@ -1,0 +1,237 @@
+//! The gate of `POST /api/pilot/<action>`: ordered checks, then the action as `UiUser`
+//! (ST-36 T-5; RG-ST36-4.1 to 4.7, 6.2). First failure wins and writes nothing.
+//! Why each check: `docs/decisions/ST-36-presence.md`.
+
+use arbitre_core::{
+    ActionDescriptor, ActionError, Author, Catalog, Category, ForgeKind, PortError, Value, W_MAX,
+    W_MIN, conforms,
+};
+use arbitre_sqlite::SqliteStore;
+
+use super::presence::{get, text, verify_proof};
+use super::routes::{CallFn, Ctx};
+use super::webauthn::Purpose;
+use crate::cli::Outcome;
+use crate::modules::Modules;
+use crate::store::block_on;
+
+/// A production go waits this long after the command last changed (RG-ST36-4.4).
+const PRODUCTION_DELAY_MS: u64 = 30_000;
+const SHOW: &str = "agents.gesture.show";
+
+/// What the gate calls through: the catalogue of this request, the store, the dispatcher.
+pub struct Run<'a> {
+    pub catalog: &'a Catalog,
+    pub modules: &'a Modules,
+    pub store: &'a SqliteStore,
+    pub call: CallFn,
+}
+
+/// The facts of one `agents.gesture.show` read (D-9).
+pub struct Gesture {
+    pub fingerprint: String,
+    pub critical: bool,
+    pub scope: String,
+    pub target: String,
+    pub modified_at: u64,
+    /// First object: its forge kind, locator and the version pinned at deposit.
+    pub main: Option<(ForgeKind, String, Option<u64>)>,
+}
+
+fn refuse(id: &str, msg: impl Into<String>) -> ActionError {
+    ActionError::refusal(id, msg)
+}
+
+fn unavailable(msg: &str) -> ActionError {
+    ActionError::tool_error("storage_unavailable", msg)
+}
+
+/// The gesture `id`, or `None` when it is not one (or the agents module is off).
+pub fn read_card(run: &Run, id: &str) -> Result<Option<Gesture>, ActionError> {
+    let Some(show) = run.catalog.actions().iter().find(|a| a.name == SHOW) else {
+        return Ok(None);
+    };
+    let input = Value::Object([("id".to_string(), Value::Str(id.into()))].into());
+    let v = match (run.call)(show, input, Author::UiUser, run.modules, run.store) {
+        Ok(v) => v,
+        Err(e) if e.category() == Category::Refusal => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let s = |k: &str| text(&v, k).unwrap_or_default().to_string();
+    let modified_at = match get(&v, "modified_at") {
+        Some(Value::Int(n)) => u64::try_from(*n).unwrap_or(0),
+        _ => return Err(unavailable("the gesture card has no modified_at")),
+    };
+    let main = match get(&v, "objects") {
+        Some(Value::List(l)) => l.first().and_then(|o| {
+            let kind = match text(o, "kind")? {
+                "code_review" => ForgeKind::Review,
+                "ci_run" => ForgeKind::CiRun,
+                _ => return None,
+            };
+            let version = text(o, "seen_version").and_then(|v| v.parse().ok());
+            Some((kind, text(o, "locator")?.to_string(), version))
+        }),
+        _ => None,
+    };
+    Ok(Some(Gesture {
+        fingerprint: s("fingerprint"),
+        critical: matches!(get(&v, "critical"), Some(Value::Bool(true))),
+        scope: s("scope"),
+        target: s("target"),
+        modified_at,
+        main,
+    }))
+}
+
+fn window(ctx: &Ctx) -> Result<(), ActionError> {
+    if ctx.presence.is_open() {
+        Ok(())
+    } else {
+        Err(refuse(
+            "presence_required",
+            "open the presence window first (Touch ID)",
+        ))
+    }
+}
+
+/// What a production go must be typed with: the target, else the main object's locator (D-8).
+fn expected(g: &Gesture) -> &str {
+    if g.target.is_empty() {
+        g.main.as_ref().map_or("", |m| m.1.as_str())
+    } else {
+        &g.target
+    }
+}
+
+fn production(ctx: &Ctx, g: &Gesture, confirm: Option<&str>) -> Result<(), ActionError> {
+    let want = expected(g);
+    if want.is_empty() {
+        return Err(refuse(
+            "nothing_to_name",
+            "no target and no object names this change",
+        ));
+    }
+    let typed = confirm.map(|c| {
+        let c = c.strip_prefix(' ').unwrap_or(c);
+        c.strip_suffix(' ').unwrap_or(c)
+    });
+    if typed != Some(want) {
+        return Err(refuse(
+            "confirmation_required",
+            format!("type {want} to confirm"),
+        ));
+    }
+    let elapsed = ctx.presence.now_ms().saturating_sub(g.modified_at);
+    if elapsed < PRODUCTION_DELAY_MS {
+        let left = (PRODUCTION_DELAY_MS - elapsed).div_ceil(1000);
+        return Err(refuse("production_too_recent", format!("{left} s left")));
+    }
+    Ok(())
+}
+
+fn why(e: &PortError) -> String {
+    match e {
+        PortError::Unreachable => "the forge cannot be reached".into(),
+        PortError::NotFound => "the object was not found".into(),
+        PortError::Failed(m) => m.clone(),
+    }
+}
+
+/// Step 6: the main object read again, nothing else held (RG-ST36-4.3).
+fn fresh(ctx: &Ctx, g: &Gesture, seen: Option<u64>) -> Result<(), ActionError> {
+    let Some((kind, locator, pinned)) = &g.main else {
+        return Ok(());
+    };
+    let o =
+        block_on(ctx.forge.read(*kind, locator))?.map_err(|e| refuse("not_verifiable", why(&e)))?;
+    let moved = |v: Option<u64>| v.is_some_and(|v| v != o.version);
+    if moved(seen) || moved(*pinned) {
+        return Err(refuse(
+            "object_changed",
+            format!("the object is now at version {}", o.version),
+        ));
+    }
+    Ok(())
+}
+
+fn grant(ctx: &Ctx, run: &Run, id: &str, g: &Gesture, body: &Value) -> Result<(), ActionError> {
+    if g.critical {
+        let proof = get(body, "proof").ok_or_else(|| {
+            refuse(
+                "proof_required",
+                "this target is critical: a fresh proof is needed",
+            )
+        })?;
+        verify_proof(
+            ctx,
+            run.store,
+            proof,
+            Purpose::Go,
+            Some((id, &g.fingerprint)),
+        )?;
+    }
+    if g.scope == "production" {
+        production(ctx, g, text(body, "confirm"))?;
+    }
+    let seen = get(body, "seen").and_then(|s| match get(s, "version") {
+        Some(Value::Int(n)) => u64::try_from(*n).ok(),
+        _ => None,
+    });
+    fresh(ctx, g, seen)?;
+    // The lock may have flipped while the forge was read.
+    window(ctx)
+}
+
+/// `arbitre.presence_minutes` takes a whole number of minutes in limits (RG-ST36-6.2).
+fn minutes_ok(input: &Value) -> Result<(), ActionError> {
+    if text(input, "key") != Some("arbitre.presence_minutes") {
+        return Ok(());
+    }
+    let v = text(input, "value").unwrap_or_default();
+    let ok = v
+        .parse::<u32>()
+        .is_ok_and(|n| (W_MIN..=W_MAX).contains(&n) && n.to_string() == v);
+    if ok {
+        Ok(())
+    } else {
+        Err(refuse(
+            "settings_invalid",
+            format!("the window lasts {W_MIN} to {W_MAX} minutes"),
+        ))
+    }
+}
+
+/// The gate, then the action (RG-ST36-4.1). `body`: `{input, seen?, confirm?, proof?}`.
+pub fn go(ctx: &Ctx, run: &Run, action: &ActionDescriptor, body: &Value) -> Outcome {
+    if !action.pilot_only {
+        return Err(refuse(
+            "not_pilot_action",
+            "this route only runs pilot actions",
+        ));
+    }
+    window(ctx)?;
+    let input = get(body, "input")
+        .cloned()
+        .ok_or_else(|| ActionError::usage("input_invalid", "input is missing"))?;
+    conforms(&action.input, &input).map_err(|m| ActionError::usage("input_invalid", m))?;
+    let id = text(&input, "id");
+    let card = id.map(|id| read_card(run, id)).transpose()?.flatten();
+    if let Some(g) = &card {
+        let seen = get(body, "seen")
+            .and_then(|s| text(s, "fingerprint"))
+            .unwrap_or_default();
+        if seen != g.fingerprint {
+            return Err(refuse(
+                "gesture_changed",
+                "the gesture changed since it was shown",
+            ));
+        }
+    }
+    if action.name == "agents.gesture.grant" {
+        let g = card.ok_or_else(|| unavailable("the gesture could not be read"))?;
+        grant(ctx, run, id.unwrap_or_default(), &g, body)?;
+    }
+    minutes_ok(&input)?;
+    (run.call)(action, input, Author::UiUser, run.modules, run.store)
+}

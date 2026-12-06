@@ -154,7 +154,15 @@ pub fn install(host: &Host, i: &Install) -> Result<Value, ActionError> {
     // Not loaded yet is not an error for the unload.
     let _ = launchctl(host, &["bootout", &format!("{}/{LABEL}", domain(host))]);
     let load = ["bootstrap", &domain(host), &plist_path.to_string_lossy()];
-    launchctl(host, &load).map_err(|m| ActionError::tool_error("launchctl_failed", m))?;
+    // bootout returns before the old job is gone; bootstrap meanwhile fails with error 5.
+    let mut tries = 10;
+    while let Err(m) = launchctl(host, &load) {
+        tries -= 1;
+        if tries == 0 {
+            return Err(ActionError::tool_error("launchctl_failed", m));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
     Ok(out(&[
         ("address", format!("http://localhost:{}", i.port)),
         ("agent", plist_path.to_string_lossy().into()),

@@ -7,12 +7,15 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Catalog, Value, conforms, decode, document, encode,
+    ActionDescriptor, ActionError, Author, Catalog, Category, Forge, Value, conforms, decode,
+    document, encode,
 };
 use arbitre_sqlite::SqliteStore;
 
 use super::changes::Answer;
 use super::expose::{self, Kind, MAX_BODY};
+use super::gate::{self, Run};
+use super::presence::{self, Presence};
 use crate::cli::Outcome;
 use crate::modules::{self, Modules, foundation};
 use crate::store;
@@ -25,7 +28,28 @@ pub struct Ctx {
     pub store: PathBuf,
     /// `<data>/web/`, the installed interface.
     pub web: PathBuf,
+    /// Window, challenges, clock and lock reader (ST-36).
+    pub presence: Presence,
+    /// The forge the go reads (ST-36 RG-ST36-4.3).
+    pub forge: Box<dyn Forge + Send + Sync>,
 }
+
+impl Ctx {
+    /// The real clock, lock reader and forge.
+    pub fn new(port: u16, store: PathBuf, web: PathBuf) -> Self {
+        let clock = || arbitre_core::Clock::now(&crate::clock::SystemClock);
+        Self {
+            port,
+            store,
+            web,
+            presence: Presence::new(Box::new(clock), Box::new(super::lock::read)),
+            forge: Box::new(arbitre_sources::forge::Gh::new(FORGE_TIMEOUT_MS)),
+        }
+    }
+}
+
+/// A forge read made at the go (RG-ST36-4.3) ends after this; ST-34's reading has its own setting.
+const FORGE_TIMEOUT_MS: u64 = 5_000;
 
 /// The parts of a request the rules read.
 pub struct Req {
@@ -214,6 +238,18 @@ fn api(
         Ok(c) => c,
         Err(e) => return fail(ActionError::tool_error("catalog_invalid", e.message)),
     };
+    let run = Run {
+        catalog: &catalog,
+        modules,
+        store: &store,
+        call,
+    };
+    if name == "presence" || name.starts_with("presence/") {
+        return presence_route(ctx, req, name, query, body, &run);
+    }
+    if let Some(action) = name.strip_prefix("pilot/") {
+        return pilot_route(ctx, req, action, query, body, &run);
+    }
     if name == "actions" {
         if !expose::method_allowed(Kind::Read, method) {
             return text(405, "method not allowed");
@@ -237,7 +273,7 @@ fn api(
     if action.pilot_only {
         let e = ActionError::refusal(
             "presence_required",
-            "presence is required for this action; the proof arrives with ST-36",
+            "pilot actions run from the interface's own route",
         );
         let r = document_reply(kind, 200, &Err(e));
         return refused(r, "3.5", name);
@@ -256,6 +292,85 @@ fn api(
         run()
     };
     document_reply(kind, 200, &r)
+}
+
+/// A result document; a refusal is also logged under `rule` with its id (never a proof).
+fn outcome_reply(kind: Kind, rule: &'static str, r: Outcome) -> Reply {
+    let status = match &r {
+        Err(e) if e.category() == Category::Usage => 400,
+        _ => 200,
+    };
+    let rep = document_reply(kind, status, &r);
+    match r {
+        Err(e) if e.category() == Category::Refusal => refused(rep, rule, e.id()),
+        _ => rep,
+    }
+}
+
+/// `GET /api/presence` and `POST /api/presence/<verb>` (RG-ST36-5.4).
+fn presence_route(
+    ctx: &Ctx,
+    req: &Req,
+    name: &str,
+    query: &str,
+    body: &mut dyn Read,
+    run: &Run,
+) -> Reply {
+    let verb = name.strip_prefix("presence/");
+    let kind = if verb.is_none() {
+        Kind::Read
+    } else {
+        Kind::Write
+    };
+    if !expose::method_allowed(kind, &req.method) {
+        return text(405, "method not allowed");
+    }
+    let Some(verb) = verb else {
+        return outcome_reply(kind, "5.4", presence::state(ctx, run.store));
+    };
+    if !matches!(verb, "challenge" | "open" | "close" | "enrol" | "remove") {
+        return text(404, "unknown action");
+    }
+    let b = match input(req, query, body) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let r = match verb {
+        "challenge" => presence::challenge(ctx, run, &b),
+        "open" => presence::open(ctx, run.store, &b),
+        "close" => presence::close(ctx, run.store),
+        "enrol" => presence::enrol(ctx, run.store, &b),
+        _ => presence::remove(ctx, run.store, &b),
+    };
+    outcome_reply(kind, "5.4", r)
+}
+
+/// `POST /api/pilot/<action>`: the one way a pilot action runs from the interface (RG-ST36-5.1).
+fn pilot_route(
+    ctx: &Ctx,
+    req: &Req,
+    action: &str,
+    query: &str,
+    body: &mut dyn Read,
+    run: &Run,
+) -> Reply {
+    if !expose::method_allowed(Kind::Write, &req.method) {
+        return text(405, "method not allowed");
+    }
+    let origins: Vec<&str> = req.origins.iter().map(String::as_str).collect();
+    let sites: Vec<&str> = req.fetch_sites.iter().map(String::as_str).collect();
+    if !expose::pilot_origin_ok(&origins, &sites, ctx.port) {
+        let v = format!("{}|{}", req.origins.join(","), req.fetch_sites.join(","));
+        return refused(text(403, "forbidden"), "5.1", &v);
+    }
+    let Some(a) = run.catalog.actions().iter().find(|a| a.name == action) else {
+        return text(404, "unknown action");
+    };
+    let b = match input(req, query, body) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    outcome_reply(Kind::Write, "4.1", gate::go(ctx, run, a, &b))
 }
 
 fn invalid(kind: Kind, message: &str) -> Reply {
@@ -443,11 +558,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let store = dir.join("a.db");
         drop(SqliteStore::open(&store, &Options::default()).unwrap());
-        let ctx = Ctx {
-            port: 1,
-            store,
-            web: dir.join("web"),
-        };
+        let ctx = Ctx::new(1, store, dir.join("web"));
         let req = |method: &str, url: &str| Req {
             method: method.into(),
             url: url.into(),

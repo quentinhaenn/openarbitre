@@ -16,7 +16,7 @@ struct Rig {
 }
 
 /// A home with a store, a built interface and a `launchctl` that records its arguments and
-/// fails `bootstrap` when `<home>/fail` exists.
+/// fails `bootstrap` when `<home>/fail` exists, or once when `<home>/fail-once` does.
 fn rig(tag: &str) -> Rig {
     let home = tmp(tag);
     let store = home.join("arbitre.db");
@@ -28,9 +28,9 @@ fn rig(tag: &str) -> Rig {
     let calls = home.join("calls.log");
     let launchctl = home.join("launchctl");
     let script = format!(
-        "#!/bin/sh\necho \"$@\" >> '{}'\nif [ \"$1\" = bootstrap ] && [ -e '{}/fail' ]; then echo 'bootstrap refused' >&2; exit 5; fi\nexit 0\n",
+        "#!/bin/sh\necho \"$@\" >> '{}'\nif [ \"$1\" = bootstrap ] && [ -e '{h}/fail' ]; then echo 'bootstrap refused' >&2; exit 5; fi\nif [ \"$1\" = bootstrap ] && [ -e '{h}/fail-once' ]; then rm '{h}/fail-once'; exit 5; fi\nexit 0\n",
         calls.display(),
-        home.display()
+        h = home.display()
     );
     std::fs::write(&launchctl, script).unwrap();
     std::fs::set_permissions(&launchctl, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -189,6 +189,20 @@ fn a_failing_launchctl_is_a_tool_error_with_its_message() {
     assert_eq!(out.code, 3, "{}", out.stderr);
     assert!(out.stderr.contains("bootstrap refused"), "{}", out.stderr);
     assert!(r.agent().exists());
+}
+
+#[test]
+fn a_bootstrap_refused_while_the_old_job_unloads_is_retried() {
+    let r = rig("agent-retry");
+    std::fs::write(r.home.join("fail-once"), "").unwrap();
+    let out = r.install(&[]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    let boots = r
+        .calls()
+        .iter()
+        .filter(|c| c.starts_with("bootstrap"))
+        .count();
+    assert_eq!(boots, 2);
 }
 
 #[test]

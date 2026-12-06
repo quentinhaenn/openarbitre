@@ -135,6 +135,10 @@ target/release/arbitre serve install    # prints address, agent, interface, log
 
 `serve install` copies the interface next to the store (`<data>/web/`), writes `~/Library/LaunchAgents/dev.openarbitre.serve.plist` for the binary you ran it with (run it again after moving the binary) and loads it; `--port` and `--store` are recorded in it. Open `http://localhost:8406`: the page lists the items and follows changes made from a terminal; it is installable (Dock icon) but has no offline mode. The agent restarts after a crash no sooner than every 30 seconds and not after a clean stop. Logs: `~/Library/Logs/arbitre-serve.log`. Status: `launchctl print gui/$(id -u)/dev.openarbitre.serve`. Remove it with `arbitre serve uninstall` (the store, the interface copy and the log stay).
 
+### Presence window
+
+Answers to an agent (go, send back, done, choose, settings) need an open presence window: a Touch ID proof at `http://localhost:8406` (not `127.0.0.1`: WebAuthn needs the host name). Enrol once from Settings, then "Open window". The window lasts 15 minutes (`arbitre.presence_minutes`, 1 to 480), ends when the screen locks, and is never reopened by an unlock. A go on a critical target asks for a fresh touch; a production go also needs the target typed and 30 seconds since the command last changed. macOS only: elsewhere the window refuses to open. Why: [docs/decisions/ST-36-presence.md](docs/decisions/ST-36-presence.md).
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), including the policy on AI-assisted contributions. This project was itself developed with generative AI. To report a vulnerability, see [SECURITY.md](SECURITY.md).
