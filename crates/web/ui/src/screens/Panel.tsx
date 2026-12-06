@@ -1,0 +1,222 @@
+// The request panel (frames 01c, 03b, 07a): what it asks, the action bar, the detail. Real data, greyed where the API has none.
+import { AlertTriangle, ArrowUpRight, Check, ExternalLink, MessageSquare, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { effectWords, whereWords, type Card as RequestCard } from '../card.ts'
+import { go } from '../route.ts'
+import { useStore } from '../store.tsx'
+import { ago, Button, cx, GreyButton, LevelBadge, NotYet, Sheet } from '../ui.tsx'
+import { folder } from './Needs.tsx'
+
+const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <section className="border-t border-zinc-100 px-6 py-4">
+    <h3 className="mb-2 text-[11px] font-medium tracking-wider text-zinc-600 uppercase">{title}</h3>
+    {children}
+  </section>
+)
+
+/** `owner/repo#N` to a pull request link, when the main object is a review. */
+const prOf = (c: RequestCard) => {
+  const o = c.objects.find((x) => x.kind === 'code_review')
+  const m = o && /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(o.locator)
+  return m ? { repo: m[1], n: m[2] } : null
+}
+
+function What({ c }: { c: RequestCard }) {
+  const pr = prOf(c)
+  const where = whereWords(c.scope)
+  const what =
+    c.kind === 'authorize'
+      ? pr && c.scope === 'merge'
+        ? `The agent merges PR #${pr.n} into main of ${pr.repo}`
+        : `Run ${c.command ?? 'a command'}${where ? ` on ${where}` : ''}`
+      : c.kind === 'decision'
+        ? 'Answer a question from the agent'
+        : 'Steps only you can do'
+  const effect = c.state === 'stale' ? 'None as is: its source changed.' : c.kind === 'authorize' ? effectWords(c.scope) : undefined
+  return (
+    <div className="mx-6 mb-3 space-y-0.5 rounded-lg bg-zinc-50 px-3 py-2 text-[13px] ring-1 ring-zinc-200">
+      <p><b className="font-medium">What:</b> {what}</p>
+      {(effect || c.critical) && (
+        <p className={cx(c.critical && 'text-rose-900')}>
+          <b className="font-medium">Effect:</b> {effect}
+          {c.critical && ` Critical target “${c.target ?? c.confirmText}”: Touch ID before the order.`}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function Bar({ c, close }: { c: RequestCard; close: () => void }) {
+  const s = useStore()
+  const [refusing, setRefusing] = useState(false)
+  const [note, setNote] = useState('')
+  useEffect(() => {
+    setRefusing(false)
+    setNote('')
+  }, [c.id])
+  const has = (t: string) => c.actions.some((a) => a.t === t)
+  const win = s.presence
+  if (c.state === 'stale')
+    return (
+      <div className="space-y-2">
+        <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900 ring-1 ring-amber-300">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {c.status} It cannot be authorized as is.
+        </p>
+        <div className="flex gap-2">
+          <Button v="primary" onClick={() => void s.recheck()}>Re-check</Button>
+          <Button onClick={() => void s.act(c, { t: 'sendBack' })}>Send back</Button>
+        </div>
+      </div>
+    )
+  if (c.state !== 'waiting')
+    return (
+      <div aria-live="polite" className="space-y-2 rounded-lg bg-zinc-50 px-3 py-2.5">
+        <p className="text-[13px] font-medium text-zinc-800">{c.status}</p>
+        <div className="flex gap-2">
+          {has('withdraw') && <Button size="sm" onClick={() => void s.act(c, { t: 'withdraw' })}>Withdraw the go</Button>}
+          {has('sendBack') && <Button size="sm" onClick={() => void s.act(c, { t: 'sendBack' })}>Send back</Button>}
+        </div>
+      </div>
+    )
+  if (refusing)
+    return (
+      <div>
+        <label className="block text-[13px] text-zinc-700">
+          Why you refuse (optional, one line, the agent reads it)
+          <input autoFocus maxLength={200} value={note} onChange={(e) => setNote(e.target.value.replace(/\n/g, ' '))} className="mt-1 h-9 w-full rounded-lg border border-zinc-300 px-3 text-[13px]" />
+        </label>
+        <div className="mt-2 flex justify-end gap-2">
+          <Button v="ghost" onClick={() => setRefusing(false)}>Cancel</Button>
+          <Button v="danger" onClick={() => void s.act(c, { t: 'sendBack' }, note.trim()).then(close)}>Refuse</Button>
+        </div>
+      </div>
+    )
+  const crit = c.critical
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        {c.kind === 'decision' && <span className="text-[13px] text-zinc-700">Choose an option below, or:</span>}
+        {c.kind === 'by_hand' && (
+          <Button v="primary" onClick={() => void s.act(c, { t: 'done' })}>
+            <Check className="size-4" aria-hidden />Mark done
+          </Button>
+        )}
+        {c.kind === 'authorize' && (
+          <Button v={crit || c.scope === 'production' ? 'risky' : 'primary'} onClick={() => void s.act(c, { t: 'go' })}>
+            {crit ? 'Authorize (Touch ID)' : c.scope === 'merge' ? 'Authorize merge' : 'Authorize'}
+          </Button>
+        )}
+        <Button v="danger" onClick={() => setRefusing(true)}>
+          <X className="size-4" aria-hidden />Refuse
+        </Button>
+        <GreyButton part="answerText"><MessageSquare className="size-3.5" aria-hidden />Answer</GreyButton>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+        <span className="text-zinc-600">Remind me:</span>
+        <GreyButton part="remind">in 1 hour</GreyButton>
+        <GreyButton part="remind">tomorrow</GreyButton>
+      </div>
+      {crit ? (
+        <p className="text-xs text-rose-800">Critical target “{c.target ?? c.confirmText}” (<a className="underline" href="#/settings">Settings › Safety</a>): Touch ID before the order, every time, even with the window open.</p>
+      ) : (
+        c.kind === 'authorize' && (
+          <p className="text-xs text-zinc-600">
+            {win?.open ? `Touch ID window open (${Math.ceil(win.remainingS / 60)} min left): no touch needed.` : `Touch ID is asked once, then the window stays open ${win?.minutes ?? 15} min.`}
+          </p>
+        )
+      )}
+    </div>
+  )
+}
+
+export function Panel({ id }: { id?: string }) {
+  const s = useStore()
+  const c = id ? [...s.cards, ...s.recent].find((x) => x.id === id) : undefined
+  const close = () => go({ page: 'needs' })
+  // a request that left the list (answered, withdrawn) closes its panel once the list is read
+  useEffect(() => {
+    if (id && s.loaded && !c) close()
+  }, [id, s.loaded, c])
+  if (!c) return null
+  const pr = prOf(c)
+  return (
+    <Sheet open onClose={close} title="Request from an agent">
+      <div className="px-6 pt-5 pb-4">
+        <div className="mb-2 flex items-center gap-2">
+          <LevelBadge c={c} full />
+          {c.state === 'stale' && <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">Source changed</span>}
+          {!c.verified && <span className="text-[11px] text-zinc-600">unverified depositor</span>}
+        </div>
+        <h2 className="text-xl font-semibold tracking-tight text-zinc-900">{c.title}</h2>
+        <p className="mt-1 text-[13px] text-zinc-600">
+          {folder(c.copy) && <span title={c.copy}>Working copy {folder(c.copy)} · </span>}asked {ago(c.modifiedAt)}
+        </p>
+      </div>
+      <NotYet part="sameObject" inline />
+      <div className="h-3" />
+      <What c={c} />
+      <div className="sticky top-0 z-10 border-y border-zinc-200 bg-white/95 px-6 py-3 backdrop-blur">
+        <Bar c={c} close={close} />
+      </div>
+      <Section title="What will happen">
+        {c.kind === 'authorize' && (
+          <>
+            {c.state === 'stale' && <p className="mb-1 text-xs font-medium text-amber-900">Obsolete: its source changed, this command will not run.</p>}
+            <pre className={cx('overflow-x-auto rounded-lg px-3.5 py-2.5 font-mono text-[12.5px]', c.state === 'stale' ? 'bg-zinc-100 text-zinc-600 line-through' : 'bg-zinc-900 text-zinc-100')}>$ {c.command}</pre>
+            <dl className="mt-3 grid grid-cols-[120px_1fr] gap-y-1.5 text-[13px]">
+              {whereWords(c.scope) && (<><dt className="text-zinc-600">Where</dt><dd>{whereWords(c.scope)}</dd></>)}
+              {effectWords(c.scope) && (<><dt className="text-zinc-600">Effect</dt><dd>{effectWords(c.scope)}</dd></>)}
+              {c.critical && (<><dt className="text-zinc-600">Critical target</dt><dd className="font-medium text-rose-800">{c.target ?? c.confirmText}</dd></>)}
+              {c.copy && (<><dt className="text-zinc-600">Working copy</dt><dd className="font-mono text-xs break-all">{c.copy}</dd></>)}
+              {pr && (
+                <>
+                  <dt className="text-zinc-600">Pull request</dt>
+                  <dd><a className="inline-flex items-center gap-1 text-indigo-700 hover:underline" href={`https://github.com/${pr.repo}/pull/${pr.n}`} target="_blank" rel="noopener noreferrer">{pr.repo} #{pr.n}<ArrowUpRight className="size-3" aria-hidden /></a></dd>
+                </>
+              )}
+            </dl>
+          </>
+        )}
+        {c.kind === 'decision' && (
+          <>
+            <p className="text-[15px] font-medium">{c.question ?? c.title}</p>
+            {c.state === 'waiting' && (
+              <div className="mt-3 space-y-2">
+                {c.options.map((o) => (
+                  <div key={o.key} className="flex items-center gap-3 rounded-lg border border-zinc-200 px-3 py-2">
+                    <span className="flex-1 text-[13px] font-medium">{o.label}</span>
+                    <Button size="sm" v="primary" onClick={() => void s.act(c, { t: 'choose', key: o.key, label: o.label })}>Choose</Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+        {c.kind === 'by_hand' && (
+          <>
+            <p className="mb-2 text-[13px] text-zinc-700">Follow these steps, then mark it done.</p>
+            <ol className="space-y-1.5">
+              {c.steps.map((st, i) => (
+                <li key={st} className="flex gap-2.5 text-[13px]">
+                  <span className="grid size-5 shrink-0 place-items-center rounded-full bg-zinc-100 text-[11px] font-medium">{i + 1}</span>
+                  {st}
+                </li>
+              ))}
+            </ol>
+            {c.address &&
+              (c.address.startsWith('https://') ? (
+                <a href={c.address} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 text-[13px] text-indigo-700 hover:underline">
+                  Open the console<ExternalLink className="size-3" aria-hidden />
+                </a>
+              ) : (
+                <p className="mt-3 text-[13px]">{c.address}</p>
+              ))}
+          </>
+        )}
+        {c.category && <p className="mt-3 text-xs text-zinc-600">Category: {c.category.replace('_', ' ')}</p>}
+      </Section>
+      <Section title="More context"><div className="space-y-2"><NotYet part="why" inline /><NotYet part="substeps" inline /><NotYet part="messages" inline /><NotYet part="knowledge" inline /></div></Section>
+    </Sheet>
+  )
+}

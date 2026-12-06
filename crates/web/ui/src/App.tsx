@@ -1,0 +1,239 @@
+// The shell: sidebar, top bar, banners, and the prompts that stand between a click and a pilot action.
+import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, GitPullRequest, Inbox, LayoutGrid, ListChecks, NotebookPen, Settings as Cog, SquareTerminal, TerminalSquare, X, XCircle } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { list, str } from './api.ts'
+import { chipText, originNote } from './presence.ts'
+import { href, useRoute, type Page } from './route.ts'
+import { Knowledge } from './screens/Knowledge.tsx'
+import { Needs } from './screens/Needs.tsx'
+import { Overview } from './screens/Overview.tsx'
+import { Placeholder } from './screens/Placeholder.tsx'
+import { SessionsScreen } from './screens/Sessions.tsx'
+import { Settings } from './screens/Settings.tsx'
+import { Today } from './screens/Today.tsx'
+import { StoreProvider, useRead, useStore } from './store.tsx'
+import { Button, cx, Modal } from './ui.tsx'
+
+export default function App() {
+  return (
+    <StoreProvider>
+      <Shell />
+    </StoreProvider>
+  )
+}
+
+const TITLE: Record<Page, string> = { overview: 'Overview', needs: 'Needs you', today: 'Today', sessions: 'Sessions', prs: 'Pull requests', knowledge: 'Knowledge', progress: 'Progress', inbox: 'Inbox', settings: 'Settings', project: 'Project' }
+
+function Shell() {
+  const s = useStore()
+  const r = useRoute()
+  const note = originNote(location.origin)
+  const screen: ReactNode = {
+    overview: <Overview />,
+    needs: <Needs />,
+    today: <Today />,
+    sessions: <SessionsScreen />,
+    knowledge: <Knowledge />,
+    settings: <Settings />,
+    prs: <Placeholder title="Pull requests" part="prs" />,
+    progress: <Placeholder title="Progress" part="progress" />,
+    inbox: <Placeholder title="Inbox" part="inbox" />,
+    project: <Placeholder title={r.project ?? 'Project'} part="orchestrator" />,
+  }[r.page]
+  return (
+    <div className="flex h-screen overflow-hidden">
+      <Sidebar />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar />
+        <main className="flex-1 overflow-y-auto">
+          {s.conn === 'down' && (
+            <div role="alert" className="mx-8 mt-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-900">
+              <XCircle className="size-4" aria-hidden />
+              The local service does not answer. What you see is the last known state, not live; actions wait until it answers.
+            </div>
+          )}
+          {note && (
+            <p role="alert" className="mx-8 mt-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+              {note}
+            </p>
+          )}
+          {s.presence?.authenticators.length === 0 && (
+            <p role="alert" className="mx-8 mt-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+              No authenticator is enrolled: enrol this device in <a className="underline" href={href({ page: 'settings' })}>Settings</a> to open a Touch ID window.
+            </p>
+          )}
+          <div className="mx-auto max-w-[1320px] px-8 py-6">{screen}</div>
+        </main>
+      </div>
+      <TouchPrompt />
+      <ConfirmPrompt />
+      {s.say && (
+        <div role="status" aria-live="polite" className="fixed bottom-5 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm text-white shadow-xl">
+          {s.say.ok ? <CheckCircle2 className="size-4 text-emerald-300" aria-hidden /> : <XCircle className="size-4 text-rose-300" aria-hidden />}
+          {s.say.text}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function NavItem({ icon: I, label, page, project, count, indent, grey }: { icon: typeof Inbox; label: string; page: Page; project?: string; count?: number; indent?: boolean; grey?: boolean }) {
+  const r = useRoute()
+  const active = r.page === page && r.project === project
+  return (
+    <a
+      href={href({ page, project })}
+      aria-current={active ? 'page' : undefined}
+      title={grey ? `${label}: not implemented yet` : label}
+      className={cx('flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px]', indent && 'pl-7', active ? 'bg-zinc-200/70 font-medium text-zinc-900' : 'text-zinc-700 hover:bg-zinc-100', grey && !active && 'text-zinc-500')}
+    >
+      <I className="size-4 shrink-0" aria-hidden />
+      <span className="flex-1 truncate">{label}</span>
+      {!!count && <span className="rounded-full bg-white px-1.5 py-px text-[11px] font-semibold tabular-nums ring-1 ring-zinc-300">{count}</span>}
+    </a>
+  )
+}
+
+function Sidebar() {
+  const { cards, catalogue } = useStore()
+  const projects = useRead('arbitre.memory.project.list')
+  const names = projects?.ok ? list(projects.data, 'projects').flatMap((p) => (str(p, 'name') ? [str(p, 'name')!] : [])) : []
+  return (
+    <aside className="flex w-60 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50 px-3 py-3">
+      <div className="mb-4 flex items-center gap-2 px-2 pt-1">
+        <div className="grid size-7 place-items-center rounded-lg bg-zinc-900 text-sm font-bold text-white">A</div>
+        <span className="font-semibold tracking-tight">Arbitre</span>
+      </div>
+      <nav aria-label="Main" className="space-y-0.5">
+        <NavItem icon={LayoutGrid} label="Overview" page="overview" />
+        <NavItem icon={Inbox} label="Needs you" page="needs" count={cards.length} />
+        <NavItem icon={CalendarDays} label="Today" page="today" />
+        <NavItem icon={TerminalSquare} label="Sessions" page="sessions" />
+        <NavItem icon={GitPullRequest} label="Pull requests" page="prs" grey />
+        <NavItem icon={BookOpen} label="Knowledge" page="knowledge" />
+        <NavItem icon={ListChecks} label="Progress" page="progress" grey />
+        <NavItem icon={NotebookPen} label="Inbox" page="inbox" grey />
+      </nav>
+      {catalogue && names.length > 0 && (
+        <>
+          <p className="mt-6 mb-1 px-2 text-[11px] font-medium tracking-wider text-zinc-600 uppercase">Projects</p>
+          <nav aria-label="Projects" className="space-y-0.5">
+            {names.map((n) => (
+              <NavItem key={n} icon={ChevronRight} label={n} page="project" project={n} />
+            ))}
+          </nav>
+        </>
+      )}
+      <div className="mt-auto space-y-0.5">
+        <p className="flex h-8 items-center gap-2.5 px-2 text-[13px] text-zinc-500" title="Terminals: not implemented yet (ST-51)">
+          <SquareTerminal className="size-4" aria-hidden />
+          Terminals
+        </p>
+        <NavItem icon={Cog} label="Settings" page="settings" />
+      </div>
+    </aside>
+  )
+}
+
+function TopBar() {
+  const s = useStore()
+  const r = useRoute()
+  const p = s.presence
+  return (
+    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-zinc-200 bg-white px-5">
+      <nav aria-label="Where you are" className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px]">
+        <span className="text-zinc-600">All projects</span>
+        <ChevronRight className="size-3.5 text-zinc-500" aria-hidden />
+        <span className="font-medium text-zinc-900">{r.page === 'project' ? r.project : TITLE[r.page]}</span>
+      </nav>
+      {p &&
+        (p.open ? (
+          <span className="flex h-7 items-center gap-1.5 rounded-full bg-emerald-50 pr-1 pl-2.5 text-xs font-medium whitespace-nowrap text-emerald-900 ring-1 ring-emerald-300" title="Critical targets still ask Touch ID on every go.">
+            <Fingerprint className="size-3.5" aria-hidden />
+            {chipText(p)} · critical still asks
+            <button aria-label="Close the Touch ID window" onClick={() => void s.toggleWindow()} className="grid size-5 cursor-pointer place-items-center rounded-full hover:bg-emerald-100">
+              <X className="size-3" />
+            </button>
+          </span>
+        ) : (
+          <button
+            onClick={() => void s.toggleWindow()}
+            title="Opening the window always asks Touch ID"
+            className="flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-white px-2.5 text-xs font-medium whitespace-nowrap text-zinc-700 ring-1 ring-zinc-300 hover:bg-zinc-50"
+          >
+            <Fingerprint className="size-3.5" aria-hidden />
+            {chipText(p)}
+          </button>
+        ))}
+      <Button v="ghost" size="icon" disabled aria-label="Notifications (not implemented yet)" title="Notifications: not implemented yet">
+        <Bell className="size-4" />
+      </Button>
+    </header>
+  )
+}
+
+/** Frame 02a: the prompt before Touch ID; a critical target asks again even with the window open. */
+function TouchPrompt() {
+  const { touchAsk: t } = useStore()
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => setErr(''), [t])
+  if (!t) return null
+  return (
+    <Modal title={t.title} onClose={() => !busy && t.done(false)} className="fixed top-1/2 left-1/2 w-[380px] max-w-[92vw] -translate-x-1/2 -translate-y-1/2">
+      <div className="rounded-2xl bg-white p-6 text-center shadow-2xl">
+        <div className={cx('mx-auto grid size-16 place-items-center rounded-full', t.critical ? 'bg-rose-50 text-rose-700' : 'bg-indigo-50 text-indigo-700')}>
+          <Fingerprint className="size-9" aria-hidden />
+        </div>
+        <p className="mt-3 text-lg font-semibold">{t.title}</p>
+        <p className="mt-1 text-[13px] text-zinc-700">{t.why}</p>
+        {t.critical && (
+          <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-left text-xs text-rose-900 ring-1 ring-rose-200">
+            “{t.critical}” is a critical target (Settings › Safety): Touch ID is asked for every go on it, even while the Touch ID window is open.
+          </p>
+        )}
+        {err && <p role="alert" className="mt-3 text-left text-xs text-rose-800">{err}</p>}
+        <div className="mt-5 flex justify-center gap-2">
+          <Button v="ghost" disabled={busy} onClick={() => t.done(false)}>Cancel</Button>
+          <Button
+            v={t.critical ? 'risky' : 'primary'}
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true)
+              const r = await t.run()
+              setBusy(false)
+              if (r.ok) t.done(true)
+              else setErr(r.text)
+            }}
+          >
+            <Fingerprint className="size-4" aria-hidden />
+            {err ? 'Try again' : 'Use Touch ID'}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+/** A production go is typed: the server refuses it without the exact target name. */
+function ConfirmPrompt() {
+  const { confirmAsk: c } = useStore()
+  const [typed, setTyped] = useState('')
+  useEffect(() => setTyped(''), [c])
+  if (!c) return null
+  return (
+    <Modal title="This is production" onClose={() => c.done(null)} className="fixed top-1/2 left-1/2 w-[420px] max-w-[92vw] -translate-x-1/2 -translate-y-1/2">
+      <div className="rounded-2xl bg-white p-6 shadow-2xl">
+        <p className="text-lg font-semibold">This is production</p>
+        <label className="mt-2 block text-[13px] text-zinc-700">
+          Type <b className="font-mono">{c.text}</b> to confirm.
+          <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-2 h-9 w-full rounded-md border border-zinc-300 px-2.5 font-mono text-[13px]" />
+        </label>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button v="ghost" onClick={() => c.done(null)}>Cancel</Button>
+          <Button v="risky" disabled={typed !== c.text} onClick={() => c.done(typed)}>Authorize</Button>
+        </div>
+      </div>
+    </Modal>
+  )
+}

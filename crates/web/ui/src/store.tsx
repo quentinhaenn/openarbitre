@@ -1,0 +1,249 @@
+// Page state: everything shown comes from `arbitre serve`, re-read on each change of the store.
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { changes, list, num, pilot, post, read, str, Unreachable, type Obj, type Result } from './api.ts'
+import { goPlan, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
+import { availability, catalogueOf, type Availability } from './greyed.ts'
+import { closeWindow, enrol, openWindow, readPresence, removeAuthenticator, touchId, type Presence } from './presence.ts'
+
+export type Conn = 'loading' | 'live' | 'down'
+export type Say = { ok: boolean; text: string }
+export type TouchAsk = { title: string; why: string; critical?: string; run: () => Promise<{ ok: true } | { ok: false; text: string }>; done: (ok: boolean) => void }
+export type ConfirmAsk = { text: string; done: (typed: string | null) => void }
+
+const RETRY_MS = 2000
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+type Value = {
+  conn: Conn
+  /** Changes with every read of the store: screens re-read when it does. */
+  gen: number
+  catalogue: Set<string> | null
+  can: (needs: string[]) => Availability
+  /** Requests waiting for the pilot, in the server's order (`plan.list`). */
+  cards: Card[]
+  /** Requests that left the list during this visit (answered, done, sent back), newest first. */
+  recent: Card[]
+  loaded: boolean
+  presence: Presence | null
+  say: Say | null
+  setSay: (s: Say | null) => void
+  touchAsk: TouchAsk | null
+  confirmAsk: ConfirmAsk | null
+  act: (c: Card, a: Action, note?: string) => Promise<void>
+  recheck: () => Promise<void>
+  /** A pilot action that is not about one request (settings): window first, then the pilot route. */
+  setting: (action: string, input: Obj) => Promise<void>
+  enrolHere: () => Promise<void>
+  removeKey: (id: string) => Promise<void>
+  toggleWindow: () => Promise<void>
+  reload: () => void
+}
+
+const Ctx = createContext<Value | null>(null)
+export const useStore = () => useContext(Ctx)!
+
+/** Every request of the list in the server's order, with whether the list calls it active. */
+async function loadCards(cat: Set<string>): Promise<{ card: Card; active: boolean }[]> {
+  if (!cat.has('agents.gesture.list')) return []
+  const l = await read('agents.gesture.list')
+  if (!l.ok) return []
+  const order = new Map<string, number>()
+  if (cat.has('plan.list')) {
+    const p = await read('plan.list')
+    if (p.ok) list(p.data, 'items').forEach((i) => order.set(str(i, 'id') ?? '', num(i, 'position') ?? 0))
+  }
+  // ponytail: one show per request, in parallel; a batch read when lists pass ~200 requests
+  const items = list(l.data, 'gestures')
+  const shown = await Promise.all(items.map((g) => read('agents.gesture.show', { id: str(g, 'id') ?? '' })))
+  const cards = shown.flatMap((r, i) => {
+    const card = r.ok ? toCard(r.data) : null
+    return card ? [{ card, active: str(items[i], 'status') === 'active' }] : []
+  })
+  return cards.sort((a, b) => (order.get(a.card.id) ?? Infinity) - (order.get(b.card.id) ?? Infinity))
+}
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const [conn, setConn] = useState<Conn>('loading')
+  const [gen, setGen] = useState(0)
+  const [catalogue, setCatalogue] = useState<Set<string> | null>(null)
+  const [cards, setCards] = useState<Card[]>([])
+  const [recent, setRecent] = useState<Card[]>([])
+  const seen = useRef(new Set<string>())
+  const [loaded, setLoaded] = useState(false)
+  const [presence, setPresence] = useState<Presence | null>(null)
+  const [say, setSay] = useState<Say | null>(null)
+  const [touchAsk, setTouchAsk] = useState<TouchAsk | null>(null)
+  const [confirmAsk, setConfirmAsk] = useState<ConfirmAsk | null>(null)
+  const [nudge, setNudge] = useState(0)
+  const cat = useRef<Set<string> | null>(null)
+  const busy = useRef(false)
+
+  const refresh = useCallback(async () => {
+    const a = await read('actions')
+    if (a.ok) {
+      cat.current = catalogueOf(a.data)
+      setCatalogue(cat.current)
+    }
+    const all = await loadCards(cat.current ?? new Set())
+    const active = all.filter((x) => x.active).map((x) => x.card)
+    active.forEach((c) => seen.current.add(c.id))
+    const left = all.filter((x) => !x.active && seen.current.has(x.card.id)).map((x) => x.card)
+    setCards(active)
+    setRecent(left.reverse())
+    setPresence(await readPresence())
+    setLoaded(true)
+    setConn('live')
+    setGen((g) => g + 1)
+  }, [])
+
+  // Read, then wait for the store to change (long poll); a failed request marks the service down and retries.
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      let seen = 0
+      while (alive) {
+        try {
+          await refresh()
+          for (;;) {
+            const g = await changes(seen)
+            if (g !== null) {
+              seen = g
+              break
+            }
+          }
+        } catch (e) {
+          if (!(e instanceof Unreachable)) throw e
+          setConn('down')
+          await sleep(RETRY_MS)
+        }
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [refresh, nudge])
+
+  // While the window is open: count down each second, read it again every 5 s.
+  useEffect(() => {
+    if (!presence?.open) return
+    const t = setInterval(() => setPresence((p) => (p ? { ...p, remainingS: Math.max(0, p.remainingS - 1) } : p)), 1000)
+    const r = setInterval(() => void readPresence().then((p) => p && setPresence(p)), 5000)
+    return () => {
+      clearInterval(t)
+      clearInterval(r)
+    }
+  }, [presence?.open])
+
+  useEffect(() => {
+    if (!say) return
+    const t = setTimeout(() => setSay(null), 6000)
+    return () => clearTimeout(t)
+  }, [say])
+
+  const askTouch = useCallback((a: Omit<TouchAsk, 'done'>) => new Promise<boolean>((res) => setTouchAsk({ ...a, done: (ok) => (setTouchAsk(null), res(ok)) })), [])
+  const askConfirm = useCallback((text: string) => new Promise<string | null>((res) => setConfirmAsk({ text, done: (v) => (setConfirmAsk(null), res(v)) })), [])
+  const reload = useCallback(() => setNudge((n) => n + 1), [])
+  const finish = useCallback(async (r: Result) => {
+    const o = outcomeLine(r)
+    setSay({ ok: o.ok, text: o.text })
+    await refresh().catch(() => setConn('down'))
+  }, [refresh])
+
+  const ensureWindow = useCallback(
+    async (why: string) => {
+      if (presence?.open) return true
+      return askTouch({
+        title: 'Touch ID',
+        why,
+        run: async () => {
+          const r = await openWindow()
+          return r.ok ? { ok: true } : { ok: false, text: outcomeLine(r).text }
+        },
+      })
+    },
+    [presence?.open, askTouch],
+  )
+
+  // One pilot action at a time: a second click while a prompt is open must not replace it.
+  const alone = useCallback(async (f: () => Promise<void>) => {
+    if (busy.current) return
+    busy.current = true
+    try {
+      await f()
+    } finally {
+      busy.current = false
+    }
+  }, [])
+
+  const act = useCallback(
+    (c: Card, a: Action, note = '') => alone(async () => {
+      if (!(await ensureWindow(`Open the Touch ID window to answer “${c.title}”.`))) return
+      let confirm: string | undefined
+      let proof: Obj | undefined
+      if (a.t === 'go') {
+        const plan = goPlan(c)
+        if (plan.t === 'unnameable') return setSay({ ok: false, text: outcomeLine({ ok: false, id: 'nothing_to_name', message: '' }).text })
+        if (plan.t === 'confirm') {
+          const typed = await askConfirm(plan.text)
+          if (typed === null) return
+          confirm = typed
+        }
+        if (c.critical) {
+          const ok = await askTouch({
+            title: 'Touch ID required again',
+            why: `Authorize “${c.title}”.`,
+            critical: c.target ?? c.confirmText ?? 'critical target',
+            run: async () => {
+              const p = await touchId({ purpose: 'go', id: c.id, fingerprint: c.fingerprint })
+              if (!p.ok) return p
+              proof = p.proof
+              return { ok: true }
+            },
+          })
+          if (!ok) return
+        }
+      }
+      const call = pilotCall(c, a, note)
+      await finish(await pilot(call.name, withExtras(call.body, confirm, proof)))
+    }),
+    [alone, ensureWindow, askConfirm, askTouch, finish],
+  )
+
+  const setting = useCallback(
+    (action: string, input: Obj) => alone(async () => {
+      if (!(await ensureWindow('Open the Touch ID window to change a setting.'))) return
+      await finish(await pilot(action, { input }))
+    }),
+    [alone, ensureWindow, finish],
+  )
+  const enrolHere = useCallback(async () => finish(await enrol()), [finish])
+  const removeKey = useCallback(async (id: string) => finish(await removeAuthenticator(id)), [finish])
+  const recheck = useCallback(async () => finish(await post('arbitre.source.refresh')), [finish])
+  const toggleWindow = useCallback(async () => {
+    if (presence?.open) return finish(await closeWindow())
+    if (await ensureWindow('Open the Touch ID window: merges and approvals then need no touch until it closes.')) await refresh().catch(() => setConn('down'))
+  }, [presence?.open, finish, ensureWindow, refresh])
+
+  const value = useMemo<Value>(
+    () => ({ conn, gen, catalogue, can: (n) => availability(catalogue, n), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, setting, enrolHere, removeKey, toggleWindow, reload }),
+    [conn, gen, catalogue, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, setting, enrolHere, removeKey, toggleWindow, reload],
+  )
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}
+
+/** Re-reads `action` whenever the store changes; keeps the last answer while the service is down. */
+export function useRead(action: string, input: Obj = {}) {
+  const { gen, conn } = useStore()
+  const [r, setR] = useState<Result | null>(null)
+  const key = JSON.stringify(input)
+  useEffect(() => {
+    let alive = true
+    read(action, JSON.parse(key) as Obj)
+      .then((x) => alive && setR(x))
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [action, key, gen, conn])
+  return r
+}

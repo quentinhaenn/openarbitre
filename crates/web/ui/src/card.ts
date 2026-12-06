@@ -1,0 +1,204 @@
+// A request (gesture) card: a pure function of the `agents.gesture.show` data, and the pilot call it can make.
+// Ported from the Leptos `card.rs`; field names are the show contract. Words: wireframe/jargon.md.
+import { list, num, str, strings, type Obj, type Result } from './api.ts'
+
+export type Kind = 'authorize' | 'by_hand' | 'decision'
+export type State = 'waiting' | 'blocked' | 'authorized' | 'stale' | 'executing' | 'answered' | 'done' | 'sent_back' | 'withdrawn'
+export type Action =
+  | { t: 'go' }
+  | { t: 'withdraw' }
+  | { t: 'sendBack' }
+  | { t: 'done' }
+  | { t: 'choose'; key: string; label: string }
+
+export type Card = {
+  id: string
+  title: string
+  kind: Kind
+  state: State
+  actions: Action[]
+  command?: string
+  scope?: string
+  copy?: string
+  target?: string
+  category?: string
+  address?: string
+  question?: string
+  steps: string[]
+  options: { key: string; label: string }[]
+  objects: { kind: string; locator: string }[]
+  fingerprint: string
+  critical: boolean
+  verified: boolean
+  /** Sentence replacing the actions (blocked, authorized, stale...). */
+  status?: string
+  staleReason?: string
+  staleInstruction?: string
+  modifiedAt: number
+  /** Version of the main object as displayed (sent back with every pilot call). */
+  mainVersion?: number
+  /** What a production go must be typed with: the target, else the main object's locator. */
+  confirmText?: string
+}
+
+const KINDS: Kind[] = ['authorize', 'by_hand', 'decision']
+const STATES: State[] = ['waiting', 'authorized', 'stale', 'executing', 'answered', 'done', 'sent_back', 'withdrawn']
+
+/** "14:02 UTC" from milliseconds since the epoch. */
+export function clockText(ms: number): string {
+  const m = Math.floor(ms / 60000)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(Math.floor(m / 60) % 24)}:${p(m % 60)} UTC`
+}
+
+/** `null` when the document is not a gesture card. */
+export function toCard(d: Obj): Card | null {
+  const kind = KINDS.find((k) => k === str(d, 'form'))
+  const stored = STATES.find((s) => s === str(d, 'state'))
+  const id = str(d, 'id')
+  const modifiedAt = num(d, 'modified_at')
+  if (!kind || !stored || !id || modifiedAt === undefined) return null
+  const state: State = stored === 'waiting' && d.playable !== true ? 'blocked' : stored
+  const options = list(d, 'options').flatMap((o) => (str(o, 'key') && str(o, 'label') ? [{ key: str(o, 'key')!, label: str(o, 'label')! }] : []))
+  const objects = list(d, 'objects').flatMap((o) => (str(o, 'kind') && str(o, 'locator') ? [{ kind: str(o, 'kind')!, locator: str(o, 'locator')! }] : []))
+  const main = list(d, 'objects')[0]
+  const target = str(d, 'target') || undefined
+  const actions: Action[] =
+    state === 'waiting'
+      ? kind === 'authorize'
+        ? [{ t: 'go' }, { t: 'sendBack' }, { t: 'done' }]
+        : kind === 'by_hand'
+          ? [{ t: 'done' }, { t: 'sendBack' }]
+          : [...options.map((o): Action => ({ t: 'choose', key: o.key, label: o.label })), { t: 'sendBack' }]
+      : state === 'authorized'
+        ? [{ t: 'withdraw' }, { t: 'sendBack' }]
+        : state === 'stale'
+          ? [{ t: 'sendBack' }]
+          : []
+  const when = (k: string) => (num(d, k) === undefined ? '' : clockText(num(d, k)!))
+  const answer = d.answer as Obj | undefined
+  const note = str(d, 'note')
+  const status: Record<State, string | undefined> = {
+    waiting: undefined,
+    blocked: `Blocked by: ${strings(d, 'blockers').map((b) => (b === 'unknown' ? 'unknown (source unreachable)' : b)).join(', ')}`,
+    authorized: `Authorized at ${when('authorized_at')}`,
+    stale: `Source changed (${str(d, 'stale_reason') ?? ''}): ${str(d, 'stale_instruction') ?? ''}`,
+    executing: `Running since ${when('executing_since')}`,
+    answered: `Answered: ${answer ? (str(answer, 'label') ?? '') : ''}`,
+    done: 'Done',
+    sent_back: note ? `Sent back: ${note}` : 'Sent back',
+    withdrawn: 'Withdrawn by the agent',
+  }
+  return {
+    id,
+    title: str(d, 'title') ?? 'Request',
+    kind,
+    state,
+    actions,
+    command: str(d, 'command'),
+    scope: str(d, 'scope'),
+    copy: str(d, 'copy'),
+    target,
+    category: str(d, 'category'),
+    address: str(d, 'address'),
+    question: str(d, 'question'),
+    steps: strings(d, 'steps'),
+    options,
+    objects,
+    fingerprint: str(d, 'fingerprint') ?? '',
+    critical: d.critical === true,
+    verified: d.verified === true,
+    status: status[state],
+    staleReason: str(d, 'stale_reason'),
+    staleInstruction: str(d, 'stale_instruction'),
+    modifiedAt,
+    mainVersion: main && str(main, 'seen_version') && /^\d+$/.test(str(main, 'seen_version')!) ? Number(str(main, 'seen_version')) : undefined,
+    confirmText: target ?? (main ? str(main, 'locator') : undefined),
+  }
+}
+
+/** The pilot action and its body for `POST /api/pilot/<name>`; the page adds `confirm` and `proof`. */
+export function pilotCall(c: Card, a: Action, note = ''): { name: string; body: Obj } {
+  const id = c.id
+  const [name, input]: [string, Obj] =
+    a.t === 'go'
+      ? ['agents.gesture.grant', { id, fingerprint: c.fingerprint }]
+      : a.t === 'withdraw'
+        ? ['agents.gesture.revoke', { id }]
+        : a.t === 'done'
+          ? ['agents.gesture.done', { id }]
+          : a.t === 'sendBack'
+            ? ['agents.gesture.send-back', note ? { id, note } : { id }]
+            : ['arbitre.item.choose', { id, option: a.key }]
+  const seen: Obj = { fingerprint: c.fingerprint }
+  if (c.mainVersion !== undefined) seen.version = c.mainVersion
+  return { name, body: { input, seen } }
+}
+
+/** What pressing Go needs before the request can be made (a production go is typed). */
+export type GoPlan = { t: 'direct' } | { t: 'confirm'; text: string } | { t: 'unnameable' }
+export const goPlan = (c: Card): GoPlan =>
+  c.scope !== 'production' ? { t: 'direct' } : c.confirmText ? { t: 'confirm', text: c.confirmText } : { t: 'unnameable' }
+
+/** `body` plus the production confirmation and the proof, when there are some. */
+export const withExtras = (body: Obj, confirm?: string, proof?: Obj): Obj => ({
+  ...body,
+  ...(confirm !== undefined ? { confirm } : {}),
+  ...(proof ? { proof } : {}),
+})
+
+// Plain words (jargon.md): where a scope lands, and its effect.
+const WHERE: Record<string, string> = { production: 'the live product', preprod: 'the test environment', merge: 'the main branch', draft: 'a draft' }
+const EFFECT: Record<string, string> = {
+  production: 'Changes the live product that customers use.',
+  merge: 'Changes the main branch.',
+  preprod: 'Test environment only. Customers see nothing.',
+  draft: 'A draft: nothing is published or visible to others.',
+}
+export const whereWords = (scope?: string) => (scope && WHERE[scope]) || undefined
+export const effectWords = (scope?: string) => (scope && EFFECT[scope]) || undefined
+
+/** The badge of a row: what kind of request, not a guessed risk. */
+export function levelOf(c: Pick<Card, 'kind' | 'scope' | 'critical'>): { label: string; tone: 'critical' | 'live' | 'merge' | 'test' | 'hands' | 'choice' } {
+  if (c.critical) return { label: 'Critical · Touch ID', tone: 'critical' }
+  if (c.kind === 'by_hand') return { label: 'By hand', tone: 'hands' }
+  if (c.kind === 'decision') return { label: 'Your choice', tone: 'choice' }
+  if (c.scope === 'production') return { label: 'Live product', tone: 'live' }
+  if (c.scope === 'merge') return { label: 'Merge', tone: 'merge' }
+  return { label: c.scope === 'preprod' ? 'Test environment' : 'Draft', tone: 'test' }
+}
+
+// Refusal ids to plain sentences. The id is never the only text.
+const SENTENCE: Record<string, [string, boolean]> = {
+  presence_required: ['open the Touch ID window first.', false],
+  proof_required: ['this target is critical; confirm with Touch ID.', false],
+  proof_invalid: ['the proof was not accepted; try again from http://localhost.', false],
+  proof_expired: ['the proof took too long; try again.', false],
+  confirmation_required: ['type the name of the production target to confirm.', false],
+  production_too_recent: ['this production change is too recent; wait.', true],
+  nothing_to_name: ['nothing names this production change, so it cannot be confirmed.', false],
+  object_changed: ['the pull request changed since you looked; read it again.', true],
+  not_verifiable: ['the pull request cannot be checked now.', true],
+  gesture_changed: ['the agent changed this request; read it again.', false],
+  gesture_not_playable: ['this request is blocked.', true],
+  gesture_revision_stale: ['the working copy moved.', true],
+  gesture_executing: ['this request is running.', false],
+  gesture_not_authorizable: ['this request cannot be authorized.', true],
+  gesture_note_invalid: ['the note must be one line of 200 characters at most.', false],
+  not_enrolled: ['enrol this device first.', false],
+  authenticator_limit: ['eight authenticators are enrolled; remove one.', false],
+  last_authenticator: ['the last authenticator cannot be removed.', false],
+  lock_unreadable: ['the screen lock cannot be read on this machine.', false],
+  settings_invalid: ['that setting is not valid.', true],
+  storage_unavailable: ['the store could not be read.', true],
+}
+
+export function sentence(id: string, message: string): string {
+  const s = SENTENCE[id]
+  if (!s) return `Refused: ${message}`
+  return s[1] && message ? `Refused: ${s[0]} ${message}` : `Refused: ${s[0]}`
+}
+
+/** The line shown after a pilot request. */
+export const outcomeLine = (r: Result): { ok: boolean; text: string } =>
+  r.ok ? { ok: true, text: r.data.changed === false ? 'Already answered.' : 'Done.' } : { ok: false, text: sentence(r.id, r.message) }
