@@ -145,7 +145,11 @@ async fn show(id: &str) -> Option<Card> {
 }
 
 async fn load(st: St) {
-    let (list, now) = (read("plan.list", "{}").await, read("plan.now", "{}").await);
+    // plan.now records the announcement (ST-06), so it is a write: POST.
+    let (list, now) = (
+        read("plan.list", "{}").await,
+        send("/api/plan.now", "{}").await.map_err(|_| ()),
+    );
     let (Ok(list), Ok(now)) = (list, now) else {
         st.conn.update(|c| *c = c.on(Event::Failed));
         return;

@@ -12,6 +12,7 @@ The page shows the stack and one card per gesture; answers to an agent need a To
 - Why: `docs/decisions/ST-36-presence.md`.
 
 ### Wrong case tried
+- `serve install` bootstrap retry set to one try: `a_bootstrap_refused_while_the_old_job_unloads_is_retried` fails
 - lock read while closed (observe guard removed): `nothing_reads_the_lock_and_no_thread_runs_while_closed` fails
 - fingerprint check removed: `a_changed_gesture_...`, `the_first_failing_check_wins` fail
 - production delay `<` to `<=`: boundary test fails
@@ -20,6 +21,10 @@ The page shows the stack and one card per gesture; answers to an agent need a To
 - refresh slow threshold `>=` to `>`; due check removed: both fail
 - `go_plan` always Direct; blocked state never set; repo fallback removed: card tests fail
 - (T-1 to T-3, T-9 earlier commits: see their commits)
+
+### Found in Quentin's manual test, fixed
+- The page read `plan.now` by GET; it writes (ST-06 announcement), so the server answered 405 and the page showed "does not understand". Now a POST (`browser.rs` `load`). Web tests run on canned answers, never the real server: gap noted for the catch-up.
+- Re-running `serve install` while the agent runs failed with launchctl error 5 (bootout is asynchronous) and left serve stopped; bootstrap is now retried (`serve/agent.rs` `install`).
 
 ### Reported gaps
 - No read action for the critical-target list; the settings screen replaces it whole.
