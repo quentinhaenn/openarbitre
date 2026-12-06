@@ -94,12 +94,22 @@ The sprint v4.1 ends with the V1 and the mutation catch-up (§ Mutation). ST-46 
 | **ST-56: sub-steps on a request** | A | A checklist field on the deposit, tick and add by the pilot, seen by the session that asked, close confirmation while steps are open (frames 10a, 10b). | ST-46 | M, medium, ≈ 2.5 h |
 | **ST-57: two active requests on the same object** | A | A key per target object (PR, branch, deploy, migration); authorizing one request marks the others stale; a pilot merge marks an agent merge request stale and the reverse. | core: none; pilot merge side: ST-53 | M, strong (authorization, Full), ≈ 2.5 h |
 
+**Small stories for greyed parts without one** (Quentin, 2026-12-06, ST-46 arbitrations A-3 and A-5):
+
+| Story | Lane | Content | Dependencies | Size, arbitration, hours |
+|---|---|---|---|---|
+| **ST-58: defer a request ("Remind me")** | A | A `pilot_only` action that moves a request down the pilot's list until a time; the request itself is unchanged. | none | S, weak, ≈ 1 h |
+| **ST-59: slipped from yesterday and capacity** | P | Pure rule in `arbitre-plan` marking items planned for an earlier day and not done; a capacity setting; the push-overflow proposal (frame 04b). | none | S, medium, ≈ 1.5 h |
+| **ST-60: "why it asks" on the deposit** | A | An optional reason field on the gesture deposit (CLI, MCP), shown in the request panel. | none | S, weak, ≈ 1 h |
+| **ST-61: execution outcome in the request** | A | The executor's result (running, done, failed, unknown) exposed in `agents.gesture.show`, so frame 02b becomes real; no retry offered on unknown. | none | S, medium, ≈ 1 h |
+
 ### Lanes and order (v4.2)
 
 | Lane | Order | Hours |
 |---|---|---|
+| P | ST-59 | 1.5 |
 | F | ST-42 → ST-49 → ST-55 → ST-54 | 3.5 + 3 + 3 + 1.5 |
-| A | ST-39 → ST-38b → ST-43 → ST-57 → ST-52 → ST-56 → ST-50 → ST-51 | 3.5 + 2.5 + 2.5 + 2.5 + 2.5 + 2.5 + 4 + 3 |
+| A | ST-39 → ST-38b → ST-43 → ST-61 → ST-58 → ST-60 → ST-57 → ST-52 → ST-56 → ST-50 → ST-51 | 3.5 + 2.5 + 2.5 + 1 + 1 + 1 + 2.5 + 2.5 + 2.5 + 4 + 3 |
 | U | ST-46 → ST-53 (list and merge) | 4 + 4 |
 | D | ST-23 → ST-24 → … (v3 sheets) | when budget is left |
 
