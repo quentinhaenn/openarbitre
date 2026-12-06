@@ -6,6 +6,8 @@ extern crate alloc;
 
 mod actions;
 pub mod current;
+pub mod day;
+mod dayplan;
 mod item;
 pub mod score;
 pub mod stack;
@@ -119,6 +121,18 @@ pub(crate) fn item_props(with_status: bool) -> Vec<Property> {
             Schema::Boolean,
         ),
         prop("priority", "Priority.", true, text()),
+        prop(
+            "slipped",
+            "Present and true when planned for an earlier day and not done.",
+            false,
+            Schema::Boolean,
+        ),
+        prop(
+            "later",
+            "Present and true when planned for a later day.",
+            false,
+            Schema::Boolean,
+        ),
         prop("moves", "Where `apply` would move it.", false, text()),
         prop("planned", "Planned day or `not planned`.", true, text()),
         prop("position", "Place in your stack.", false, int()),
@@ -314,6 +328,12 @@ impl Pile {
             .and_then(|st| item::rank_of(st).ok().flatten())
     }
 
+    /// The planned day when it decodes.
+    fn planned(&self, id: &str) -> Option<String> {
+        self.record(id)
+            .and_then(|st| item::planned_of(st).ok().flatten())
+    }
+
     /// The extension of `item`, defaults when it has none (or an undecodable one).
     fn ext(&self, item: &Item) -> Extension {
         self.record(&item.id)
@@ -338,7 +358,7 @@ impl Pile {
             today,
             with_status,
             self.position(&item.id),
-            None,
+            self.planned(&item.id).as_deref(),
         )
     }
 
@@ -473,6 +493,8 @@ async fn edit<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Ac
         priority: str_of(input, "priority").and_then(Priority::from_word),
         urgent: str_of(input, "urgent").map(|u| u == "yes"),
         minutes: minutes_of(input),
+        planned: str_of(input, "planned").map(String::from),
+        remove_planned: str_of(input, "remove_planned") == Some("yes"),
     };
     let (new, op) = check_edit(item, ext, &edit)?;
     let mut own = if new != ext || pile.record(&item.id).is_none() {
@@ -480,6 +502,13 @@ async fn edit<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Ac
     } else {
         vec![]
     };
+    if edit.planned.is_some() || edit.remove_planned {
+        own.push((
+            "item".to_string(),
+            item.id.clone(),
+            item::planned_change(edit.planned.as_deref()),
+        ));
+    }
     own.extend(actions::clear_shown(ctx, &item.id).await?);
     write(&ctx.store, own, op.as_slice()).await?;
     shown(ctx, &item.id.clone(), false, None).await
@@ -585,6 +614,18 @@ impl<S: Store> Module<S> for Plan {
         edit_in.push(prop(
             "remove_due",
             "Remove the due date.",
+            false,
+            words(&["yes"]),
+        ));
+        edit_in.push(prop(
+            "planned",
+            "Plan for a day, YYYY-MM-DD.",
+            false,
+            Schema::Date,
+        ));
+        edit_in.push(prop(
+            "remove_planned",
+            "Remove the planned day.",
             false,
             words(&["yes"]),
         ));
@@ -718,6 +759,46 @@ impl<S: Store> Module<S> for Plan {
                 true,
             ),
             action(
+                "plan.day",
+                "Shows the load of today against your capacity.",
+                vec![],
+                dayplan::summary_props(),
+                false,
+            ),
+            action(
+                "plan.overflow",
+                "Shows what would move to tomorrow to fit the day.",
+                vec![],
+                dayplan::overflow_props(),
+                false,
+            ),
+            action(
+                "plan.push",
+                "Plans the overflow for tomorrow, if it is the one shown.",
+                vec![prop(
+                    "ids",
+                    "Item ids of the overflow, as `plan overflow` shows them.",
+                    true,
+                    Schema::List(Box::new(text_schema(1, None))),
+                )],
+                dayplan::push_props(),
+                true,
+            ),
+            action(
+                "plan.capacity.show",
+                "Shows your capacity for a day.",
+                vec![],
+                dayplan::capacity_props(),
+                false,
+            ),
+            action(
+                "plan.capacity.set",
+                "Changes your capacity for a day.",
+                dayplan::capacity_props(),
+                dayplan::capacity_props(),
+                true,
+            ),
+            action(
                 "plan.weights.show",
                 "Shows the weights of the score.",
                 vec![],
@@ -749,6 +830,11 @@ impl<S: Store> Module<S> for Plan {
                 "plan.now" => actions::now(ctx).await,
                 "plan.move" => actions::move_item(&input, ctx).await,
                 "plan.apply" => actions::apply(ctx).await,
+                "plan.day" => dayplan::summary(ctx).await,
+                "plan.overflow" => dayplan::overflow(ctx).await,
+                "plan.push" => dayplan::push(&input, ctx).await,
+                "plan.capacity.show" => dayplan::capacity_show(ctx).await,
+                "plan.capacity.set" => dayplan::capacity_set(&input, ctx).await,
                 "plan.weights.show" => actions::weights_show(ctx).await,
                 "plan.weights.set" => actions::weights_set(&input, ctx).await,
                 _ => set_status(action.rsplit('.').next().unwrap_or(action), &input, ctx).await,
@@ -785,11 +871,31 @@ impl<S: Store> Module<S> for Plan {
                 if let Err(v) = item::rank_of(&st) {
                     problems.push(problem(category, id, "bad_rank", format!("rank: {v}")));
                 }
+                if let Err(v) = item::planned_of(&st) {
+                    problems.push(problem(
+                        category,
+                        id,
+                        "bad_planned",
+                        format!("planned_day: {v}"),
+                    ));
+                }
             }
             for (category, id) in records.iter().filter(|(c, _)| c == "settings") {
                 let st = view.state(category, id).await?;
                 for (f, v) in Weights::decode(st.as_ref()).1 {
                     problems.push(problem(category, id, "bad_weight", format!("w_{f}: {v}")));
+                }
+                if let Some(Err(v)) = st
+                    .as_ref()
+                    .and_then(|s| s.text("minutes"))
+                    .map(|t| day::decode_capacity(&t))
+                {
+                    problems.push(problem(
+                        category,
+                        id,
+                        "bad_capacity",
+                        format!("minutes: {v}"),
+                    ));
                 }
             }
             Ok(problems)
