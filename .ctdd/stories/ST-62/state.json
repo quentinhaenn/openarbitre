@@ -1,9 +1,22 @@
 {
   "feature": "ST-62 - Memory write that does not scale with the store (#150)",
-  "current_phase": "1_story",
+  "current_phase": "8_review",
   "phases": {
     "1_story": {"status": "done", "file": ".ctdd/stories/ST-62/01_story.md"},
-    "2_specs": {"status": "blocked", "note": "A-1: needs a new port in arbitre-core (foundation amendment)"}
+    "2_specs": {"status": "done", "file": ".ctdd/stories/ST-62/02_specs.md"},
+    "3_archi": {"status": "done", "file": ".ctdd/stories/ST-62/03_archi.md"},
+    "4_plan": {"status": "done", "file": ".ctdd/stories/ST-62/04_plan.md"},
+    "5_da": {"status": "done", "file": ".ctdd/stories/ST-62/05_da_review.md"},
+    "6_skeleton": {"status": "done", "file": ".ctdd/stories/ST-62/06_skeleton.md"},
+    "7_implementation": {"status": "done"},
+    "8_review": {"status": "done", "file": ".ctdd/stories/ST-62/07_review.md"}
   },
-  "tasks": {}
+  "tasks": {
+    "T-1": {"status": "done", "note": "core RecordIndex, facets, sim impl", "at": "2026-12-06"},
+    "T-2": {"status": "done", "note": "sqlite facet table, upkeep, tests", "at": "2026-12-06"},
+    "T-3": {"status": "done", "note": "incremental reconcile (part.rs), group alerts", "at": "2026-12-06"},
+    "T-4": {"status": "done", "note": "equivalence property, reads test, wrong cases", "at": "2026-12-06"},
+    "T-5": {"status": "done", "note": "memory_cost to 5,000 with breakdown, decision record", "at": "2026-12-06"},
+    "T-6": {"status": "in_progress", "note": "scripts/ci.sh", "at": "2026-12-06"}
+  }
 }

@@ -6,7 +6,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use arbitre_core::{ActionError, Store, StoreError};
+use arbitre_core::{ActionError, RecordIndex, Store, StoreError};
 
 use crate::contradict::Motif;
 use crate::ops::{Ctx, Failure};
@@ -51,7 +51,7 @@ pub async fn vocabulary<S: Store>(store: &S, n: Option<u32>) -> Result<Tbox, Fai
 }
 
 /// Writes `change` as the next version, refused whole if it does not apply; returns its number.
-async fn write_version<S: Store>(
+async fn write_version<S: Store + RecordIndex>(
     store: &S,
     ctx: &Ctx<'_>,
     change: impl FnOnce(&Tbox) -> Change,
@@ -76,7 +76,11 @@ async fn write_version<S: Store>(
 // lock until the interface runs on several devices.
 
 /// Adds an entry, or modifies one that exists (RG-ST42-1.4); returns the new version.
-pub async fn set_entry<S: Store>(store: &S, ctx: &Ctx<'_>, entry: Entry) -> Result<u32, Failure> {
+pub async fn set_entry<S: Store + RecordIndex>(
+    store: &S,
+    ctx: &Ctx<'_>,
+    entry: Entry,
+) -> Result<u32, Failure> {
     write_version(store, ctx, |t| {
         if t.entry(&entry.name).is_some() {
             Change::Modify(entry)
@@ -88,7 +92,11 @@ pub async fn set_entry<S: Store>(store: &S, ctx: &Ctx<'_>, entry: Entry) -> Resu
 }
 
 /// Removes an entry; its name becomes refused. Questions it was part of lift in the same batch.
-pub async fn remove_entry<S: Store>(store: &S, ctx: &Ctx<'_>, name: &str) -> Result<u32, Failure> {
+pub async fn remove_entry<S: Store + RecordIndex>(
+    store: &S,
+    ctx: &Ctx<'_>,
+    name: &str,
+) -> Result<u32, Failure> {
     write_version(store, ctx, |_| Change::Remove(name.into())).await
 }
 
@@ -130,7 +138,7 @@ pub async fn question<S: Store>(store: &S, id: &str) -> Result<Question, Failure
 /// Answers an open question in one batch: the effect, the closing, and the questions it lifts
 /// or raises (RG-ST42-1.3, 2.3). Promotion: `accept` (with `adjust`), `refuse`. Contradiction:
 /// `keep_first`, `keep_second` (the other side is withdrawn or retired), `both`.
-pub async fn answer<S: Store>(
+pub async fn answer<S: Store + RecordIndex>(
     store: &S,
     ctx: &Ctx<'_>,
     id: &str,

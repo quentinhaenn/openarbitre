@@ -8,12 +8,13 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use arbitre_core::{
-    Actor, ItemOp, ItemType, LocalChange, Recipient, Store, StoreError, StoredStatus, Value,
-    apply_items, decode,
+    Actor, ItemOp, ItemType, LocalChange, Recipient, RecordIndex, Store, StoreError, StoredStatus,
+    Value, apply_items, decode,
 };
 
 use crate::contradict::{Edge, Node, Pair, contradictions};
 use crate::ops::{Ctx, Failure, Pile};
+use crate::part::Part;
 use crate::promote::{Usage, candidate, counting_authors, n_promo, proposal};
 use crate::record::{
     self, Ev, Group, Knowledge, MemEdge, Out, QKind, QState, Question, decode_compatible,
@@ -24,7 +25,7 @@ use crate::tbox::{Entry, Sort, Tbox, normal_form, well_formed};
 /// The stored state as the reconcile step sees it.
 pub struct Snap {
     pub(crate) pile: Pile,
-    knowledge: BTreeMap<String, Knowledge>,
+    pub(crate) knowledge: BTreeMap<String, Knowledge>,
     statements: BTreeMap<String, String>,
     compatible: BTreeSet<Pair>,
     /// Active and title of the grouped item.
@@ -32,16 +33,44 @@ pub struct Snap {
     n: usize,
 }
 
-fn text_of(st: &arbitre_core::RecordState, field: &str) -> Option<String> {
+pub(crate) fn text_of(st: &arbitre_core::RecordState, field: &str) -> Option<String> {
     match st.text(field).as_deref().and_then(decode) {
         Some(Value::Str(s)) => Some(s),
         _ => None,
     }
 }
 
+/// Active and title of the grouped item, and `N`.
+pub(crate) async fn tail<S: Store>(
+    store: &S,
+    pile: &Pile,
+) -> Result<(Option<(bool, String)>, usize), StoreError> {
+    let group_item = match &pile.group {
+        None => None,
+        Some(g) => store
+            .state(&record::record("item", &g.item))
+            .await?
+            .map(|s| {
+                (
+                    text_of(&s, "status").as_deref() == Some("active"),
+                    text_of(&s, "title").unwrap_or_default(),
+                )
+            }),
+    };
+    let setting = store
+        .state(&record::record("settings", "pilot"))
+        .await?
+        .and_then(
+            |s| match s.text("arbitre.memory-n-promo").as_deref().and_then(decode) {
+                Some(Value::Int(n)) => Some(n),
+                _ => None,
+            },
+        );
+    Ok((group_item, n_promo(setting)))
+}
+
 impl Snap {
-    // ponytail: rereads every knowledge and item record on each write; neighbourhood-only
-    // planning or a derived projection once T-9 measures past 100 ms.
+    // The full pass (`memory reconcile`, vocabulary answers); a write reads `load_part` instead.
     pub async fn load<S: Store>(store: &S) -> Result<Self, StoreError> {
         let m = record::MODULE;
         let pile = Pile::load(store).await?;
@@ -64,35 +93,33 @@ impl Snap {
             .iter()
             .filter_map(|(_, s)| decode_compatible(s).ok())
             .collect();
-        let group_item = match &pile.group {
-            None => None,
-            Some(g) => store
-                .state(&record::record("item", &g.item))
-                .await?
-                .map(|s| {
-                    (
-                        text_of(&s, "status").as_deref() == Some("active"),
-                        text_of(&s, "title").unwrap_or_default(),
-                    )
-                }),
-        };
-        let setting = store
-            .state(&record::record("settings", "pilot"))
-            .await?
-            .and_then(
-                |s| match s.text("arbitre.memory-n-promo").as_deref().and_then(decode) {
-                    Some(Value::Int(n)) => Some(n),
-                    _ => None,
-                },
-            );
+        let (group_item, n) = tail(store, &pile).await?;
         Ok(Self {
             pile,
             knowledge,
             statements,
             compatible,
             group_item,
-            n: n_promo(setting),
+            n,
         })
+    }
+
+    pub(crate) fn from_parts(
+        pile: Pile,
+        knowledge: BTreeMap<String, Knowledge>,
+        statements: BTreeMap<String, String>,
+        compatible: BTreeSet<Pair>,
+        group_item: Option<(bool, String)>,
+        n: usize,
+    ) -> Self {
+        Self {
+            pile,
+            knowledge,
+            statements,
+            compatible,
+            group_item,
+            n,
+        }
     }
 
     /// The state after `events`; `titles` are the statements of the knowledge they create.
@@ -123,7 +150,10 @@ impl Snap {
                     }
                 }
                 Ev::Attestation(a) => self.pile.attestations.push(a.clone()),
-                Ev::Edge(e) => self.pile.edges.push(e.clone()),
+                Ev::Edge(e) => {
+                    self.pile.edges.retain(|o| o.id != e.id);
+                    self.pile.edges.push(e.clone());
+                }
                 Ev::Retire { id, by } => {
                     for e in self.pile.edges.iter_mut().filter(|e| e.id == *id) {
                         e.retired = true;
@@ -339,6 +369,22 @@ impl Snap {
         knowledge.count() + edges.count()
     }
 
+    /// Alerts that count in N among the knowledge and edges `ids`.
+    pub(crate) fn alerts_of(&self, ids: &BTreeSet<String>) -> usize {
+        ids.iter()
+            .map(|id| match self.knowledge.get(id) {
+                Some(k) => usize::from(self.pile.knowledge_alert(k).is_some_and(|(_, n)| n)),
+                None => self
+                    .pile
+                    .edges
+                    .iter()
+                    .filter(|e| e.id == *id)
+                    .filter(|e| self.pile.edge_alert(e).is_some_and(|(_, n)| n))
+                    .count(),
+            })
+            .sum()
+    }
+
     /// The counting authors of each open promotion, before a write: the set a moot records (K-14).
     fn counting(&self) -> Counting {
         let usages = self.usages();
@@ -356,16 +402,22 @@ impl Snap {
 
     /// The question ops of the state: one record per contradiction and per candidate name, the
     /// grouped item following `N`.
-    pub fn plan(&self, by: &str, ctx: &Ctx<'_>, before: &Counting) -> Planned {
+    /// With `part`, the snapshot holds only the neighbours of the write (`Snap::load_part`) and
+    /// the plan is restricted to them; the open count and the alert count then start from the
+    /// stored ones.
+    pub fn plan(&self, by: &str, ctx: &Ctx<'_>, before: &Counting, part: Option<&Part>) -> Planned {
         let tbox = Tbox::fold(&self.pile.versions);
         let mut out = Out::new(ctx.author);
-        let mut open = 0;
+        let mut open = part.map_or(0, |p| p.open_before);
 
         let pairs = self.pairs(&tbox);
         for pair in &pairs {
             let q = Question::contradiction(pair.clone(), by);
-            open += 1;
-            match self.pile.question(&q.id) {
+            let old = self.pile.question(&q.id);
+            if part.is_none() || !old.is_some_and(Question::is_open) {
+                open += 1;
+            }
+            match old {
                 Some(o) if o.is_open() => {}
                 Some(o) => out.question(
                     &Question {
@@ -384,6 +436,7 @@ impl Snap {
             .filter(|o| o.kind == QKind::Contradiction && o.is_open())
         {
             if o.pair.as_ref().is_some_and(|p| !pairs.contains(p)) {
+                open = open.saturating_sub(usize::from(part.is_some()));
                 out.question(
                     &Question {
                         state: QState::Lifted,
@@ -401,6 +454,7 @@ impl Snap {
             .values()
             .flatten()
             .filter_map(|u| well_formed(&u.name))
+            .filter(|n| part.is_none_or(|p| p.names.contains(n)))
             .collect();
         let mut candidates = BTreeSet::new();
         for name in &names {
@@ -412,7 +466,9 @@ impl Snap {
                 continue;
             }
             candidates.insert(name.clone());
-            open += 1;
+            if part.is_none() || !old.is_some_and(Question::is_open) {
+                open += 1;
+            }
             match old {
                 Some(o) if o.is_open() => {}
                 _ => {
@@ -427,8 +483,10 @@ impl Snap {
             .questions
             .iter()
             .filter(|o| o.kind == QKind::Promotion && o.is_open())
+            .filter(|o| part.is_none_or(|p| p.names.contains(&o.key)))
         {
             if !candidates.contains(&o.key) {
+                open = open.saturating_sub(usize::from(part.is_some()));
                 let authors: BTreeSet<String> = scopes
                     .iter()
                     .flat_map(|u| counting_authors(&o.key, u))
@@ -445,7 +503,15 @@ impl Snap {
         }
 
         let mut ops = Vec::new();
-        let total = open + self.alerts();
+        let alerts = match part {
+            None => self.alerts(),
+            Some(p) => {
+                (p.stored_alerts + self.alerts_of(&p.alert_ids)).saturating_sub(p.alerts_before)
+            }
+        };
+        let total = open + alerts;
+        let counted = u64::try_from(alerts).unwrap_or(u64::MAX);
+        let mut group_written = false;
         let title = format!("Knowledge to arbitrate ({total})");
         let live = self.group_item.as_ref().filter(|(active, _)| *active);
         match (total > 0, live) {
@@ -456,6 +522,8 @@ impl Snap {
                     generation,
                     item: item.clone(),
                 });
+                out.group_alerts(counted);
+                group_written = true;
                 ops.push(ItemOp::Create {
                     id: Some(item),
                     kind: ItemType::PendingDecision,
@@ -490,6 +558,9 @@ impl Snap {
             }),
             _ => {}
         }
+        if !group_written && self.pile.group.is_some() && self.pile.group_alerts != Some(counted) {
+            out.group_alerts(counted);
+        }
         Planned {
             changes: out.changes,
             ops,
@@ -510,12 +581,35 @@ pub struct Planned {
 /// A failure of the batch with its question ops (a taken id after a race, no room for the extra
 /// records) is retried once on a fresh read; if it still fails, the write goes through without question ops and `ctx.pending`
 /// is set, never a refusal for it (INV-ST41-1; `memory reconcile` repairs, D-4).
-pub async fn commit<S: Store>(
+pub async fn commit<S: Store + RecordIndex>(
     store: &S,
     ctx: &Ctx<'_>,
     by: &str,
     out: Out,
     ops: Vec<ItemOp>,
+) -> Result<(), Failure> {
+    run(store, ctx, by, out, ops, ctx.full).await
+}
+
+/// `commit` with the full pass: the whole store is read and every question reconciled
+/// (`memory reconcile`, D-4).
+pub async fn commit_full<S: Store + RecordIndex>(
+    store: &S,
+    ctx: &Ctx<'_>,
+    by: &str,
+    out: Out,
+    ops: Vec<ItemOp>,
+) -> Result<(), Failure> {
+    run(store, ctx, by, out, ops, true).await
+}
+
+async fn run<S: Store + RecordIndex>(
+    store: &S,
+    ctx: &Ctx<'_>,
+    by: &str,
+    out: Out,
+    ops: Vec<ItemOp>,
+    full: bool,
 ) -> Result<(), Failure> {
     let titles: BTreeMap<String, String> = ops
         .iter()
@@ -541,10 +635,18 @@ pub async fn commit<S: Store>(
         .await
     };
     for _ in 0..2 {
-        let mut snap = Snap::load(store).await?;
+        let part = if full {
+            None
+        } else {
+            Snap::load_part(store, &out.events).await?
+        };
+        let (mut snap, part) = match part {
+            Some((snap, part)) => (snap, Some(part)),
+            None => (Snap::load(store).await?, None),
+        };
         let before = snap.counting();
         snap.apply(&out.events, &titles);
-        let planned = snap.plan(by, ctx, &before);
+        let planned = snap.plan(by, ctx, &before, part.as_ref());
         let own = out.changes.iter().cloned().chain(planned.changes).collect();
         let all = ops.iter().cloned().chain(planned.ops).collect();
         if apply(own, all).await.is_ok() {

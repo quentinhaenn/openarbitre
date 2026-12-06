@@ -60,3 +60,7 @@ Options:
 - **A + `apply_items` + `fullfsync=OFF`** (settings arbitration): flat, about 2 to 4 ms. Trades the `F_FULLFSYNC` guarantee (WAL with `synchronous=FULL` still survives a process crash; a power loss on a drive that lies about flush can lose the last commits).
 
 Nothing built: waiting for the choice. Suggested split: ST-62 = A (memory), a follow-up story for `apply_items`, the settings decided separately.
+
+## A-2 answer (Quentin, 2026-12-06)
+
+Option 1, the memory index only. No `apply_items` change, no follow-up story, `fullfsync` stays ON: they wait for a real need. Target = what A gives, measured, "flat in the memory part". The commit floor and the `apply_items` scan are named ceilings in the decision record.

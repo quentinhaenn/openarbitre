@@ -11,6 +11,7 @@ pub mod fresh;
 pub mod key;
 pub mod ops;
 pub mod page;
+pub mod part;
 pub mod promote;
 pub mod reconcile;
 pub mod record;

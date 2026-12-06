@@ -1,5 +1,6 @@
 //! SQLite adapter of the `Store` port, layout v1 (ST-02 archi "SQLite adapter"; plan P-1, P-7 to P-11).
 
+mod facet;
 mod index;
 
 use std::cell::RefCell;
@@ -9,9 +10,10 @@ use std::time::{Duration, Instant};
 use std::collections::BTreeSet;
 
 use arbitre_core::{
-    ApplyError, Author, Cause, Change, ClockState, Damage, DeviceId, Field, FieldValue, Hit,
-    LocalChange, Position, RecordId, RecordState, Report, Seen, Stamp, Store, StoreError,
-    TargetKind, TextIndex, TextQuery, Watermark, Write, rebuild, receive, stamp_local, validate,
+    ApplyError, Author, Cause, Change, ClockState, Damage, DeviceId, Facet, Field, FieldValue, Hit,
+    LocalChange, Position, RecordId, RecordIndex, RecordState, Report, Seen, Stamp, Store,
+    StoreError, TargetKind, TextIndex, TextQuery, Watermark, Write, rebuild, receive, stamp_local,
+    validate,
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior};
 
@@ -160,6 +162,7 @@ impl SqliteStore {
             other => other?,
         }
         index::ensure(&mut conn, device)?;
+        facet::ensure(&mut conn, device)?;
         Ok(Self {
             conn: RefCell::new(conn),
             device,
@@ -666,6 +669,7 @@ impl Store for SqliteStore {
             }
             set_clock(tx, k)?;
             index::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
+            facet::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
             Ok(writes)
         })
     }
@@ -681,6 +685,7 @@ impl Store for SqliteStore {
             }
             set_clock(tx, got.clock)?;
             index::upkeep(tx, self.device, got.new.iter().map(|w| &w.record))?;
+            facet::upkeep(tx, self.device, got.new.iter().map(|w| &w.record))?;
             Ok(got.report)
         })
     }
@@ -748,6 +753,16 @@ impl Store for SqliteStore {
     }
 }
 
+impl RecordIndex for SqliteStore {
+    async fn lookup(
+        &self,
+        facet: &Facet,
+        key: &str,
+    ) -> Result<Vec<(RecordId, RecordState)>, StoreError> {
+        self.read(|tx| facet::lookup(tx, self.device, facet, key))
+    }
+}
+
 impl TextIndex for SqliteStore {
     async fn search(&self, q: &TextQuery<'_>) -> Result<Vec<Hit>, StoreError> {
         self.read(|tx| index::search(tx, q))
@@ -758,6 +773,18 @@ impl SqliteStore {
     /// Test hook: entries of the text index, `(id, partition, withdrawn, text)` by id.
     pub fn indexed(&self) -> Result<Vec<(String, String, bool, String)>, StoreError> {
         self.read(index::rows)
+    }
+
+    /// Test hook: rows of the facet index, sorted.
+    pub fn facets(&self) -> Result<Vec<(String, String, bool, String, String)>, StoreError> {
+        self.read(facet::rows)
+    }
+
+    /// Empties the facet index and refills it from the log.
+    pub fn rebuild_facets(&self) -> Result<(), StoreError> {
+        self.exec(TransactionBehavior::Immediate, |tx| {
+            facet::reindex_all(tx, self.device)
+        })
     }
 
     /// Empties the text index and refills it from the log.
