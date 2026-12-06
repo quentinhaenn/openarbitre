@@ -1,9 +1,221 @@
-# Plan d'implémentation — OpenArbitre, cadre global (découpe en stories) — v4.2
+# Plan d'implémentation — OpenArbitre, cadre global (découpe en stories) — v4.3
+
+## Plan v4.3: by epics (2026-12-07)
+
+**Supersedes the order of the v4.2 section below** (lanes, "Priority when lanes compete", "Lanes and order", "Milestones"). v4.2 and older sections stay as history; sheets of stories (sizes, dependencies) still hold unless this section says otherwise. Written in English (`CONTRIBUTING.md`, "Language"). Sources: Quentin's decisions of 2026-12-07, `recalibration_j1.md` (hours of active session), `backlog.md` (BL-1 to BL-6), `docs/positioning.md`, the light-cycle rule (`docs/decisions/light-cycle.md`, PR #158), `history/04_plan_v3.md` (sheets of lanes P, M, D).
+
+### Reading rules
+
+- **Every story is named in plain words, the id only in parentheses.**
+- **Hours** = active session (G-5 unit), re-sized from the v4.2 sheets (S ≈ 1 to 1.5, M ≈ 2.5 to 3, L ≈ 4). Epics 5 to 12 are rough (± 50 %), no specs behind them.
+- **Cycle**: *full* = the eight phases; *light* = story → implementation → review in one session (`AGENTS.md`, "Light cycle for small stories"). Light needs size S or M, zones `Gen` or `Std` only, and no touch on the frozen contract, authorization, the presence window or the executor. **In doubt, full**; a light story that hits a Full zone switches to full.
+- Ownership rules are unchanged: one owner at a time per shared directory. `arbitre-agents` has one writer, so stories of epics 2 and 4 that live there run in series, never together.
+
+### Session rule (new)
+
+A session runs out of context on one large story (ST-42 stopped after one of three PRs). So:
+
+1. **One orchestrating session per epic**: it keeps the epic's state (which story, which PR, what is blocked) and **hands each story to a fresh session**.
+2. **One session may chain several small light-cycle stories** (default: stop at about one large story's worth, ≈ 3 to 4 h, or at the first sign of strain; the next story goes to a fresh session).
+3. A full-cycle story of size L, or one with several PRs, always gets its own session.
+
+### Epic overview
+
+| # | Epic | Milestone | Hours | One session? |
+|---|---|---|---|---|
+| 1 | Finish the V1 | **V1** | ≈ 4 | No: orchestrator plus one session per story (2) |
+| 2 | Orchestration across projects (critical path) | **Cockpit** | ≈ 12.5 | No: orchestrator plus 4 sessions |
+| 3 | Decision diff, minimal useful slice (parallel with 2) | **Decision summary of a PR** | ≈ 7 | No: orchestrator plus 3 sessions |
+| 4 | Small stories | **Small things done** | ≈ 16.5 | Partly: chain the light ones by 2 or 3; three stories get their own session |
+| 5 | Agenda | **Agenda in use** | ≈ 27 (rough) | No: orchestrator plus one session per story |
+| 6 | Phone | **Phone** | ≈ 18.5 (rough) | No |
+| 7 | Several providers and models, wake at lift, fallback | **Work goes on at a limit** | ≈ 9.5 (rough) | No: orchestrator plus 3 |
+| 8 | Formal C-TDD compiler and Spec-NL `.law` (new) | **Rules checked for real** | ≈ 11.5 (rough) | No |
+| 9 | Formal, queryable knowledge base (new) | **Knowledge you can query** | ≈ 9 (rough) | No: orchestrator plus 3 or 4 |
+| 10 | Agent pipelines as graphs (new) | **Agents cannot drift** | ≈ 14 (rough) | No |
+| 11 | Deliverables in the app (new) | **Deliverables readable live** | ≈ 9 (rough) | No |
+| 12 | Decision diff, the rest (later) | **Decisions shown on the PR** | ≈ 20 (rough) | No |
+
+Order: 1 → 2, with 3 in parallel (other crates); 4 fills gaps (its F-lane stories can run beside 2, its A-lane stories wait for a gap in 2); then 5, 6, 7. Epics 8 to 12 are new or deferred and **not yet ordered among themselves** (Quentin to arbitrate, PL-19): 9 and 10 do not depend on 5 to 7; 10 builds on 8 and on ST-39.
+
+Already merged and out of scope here: shared memory (ST-41, ST-42, ST-62), enforced cycle and cleanup (ST-39), React interface (ST-46), project as a server notion (ST-49), pilot actions on gestures (ST-44), slipped tasks and capacity (ST-59), sessions launch (ST-38a), executor (ST-37).
+
+### Epic 1: Finish the V1
+
+**Goal**: sessions that resume, a model per role, replies pushed to the session, and usage gauges with an 80 % alert, so a limit never surprises.
+
+| Order | Story | What it brings | Cycle | Hours |
+|---|---|---|---|---|
+| 1 | Resume, model per role and pushed reply (ST-38b) | A stopped session resumes; each role has its model; a pilot reply reaches the session. In progress. | Full | ≈ 2.5 |
+| 2 | Usage gauges and 80 % alert (ST-43) | The 5-hour and 7-day usage seen in the interface, an alert at 80 %. Reduced scope (wake and fallback moved to epic 7); phases 1 to 5 done. | Light for the rest if every file is `Gen` or `Std`, else full | ≈ 1.5 |
+
+Milestone **V1**: both merged.
+
+### Epic 2: Orchestration across projects (critical path)
+
+**Goal**: one orchestrator per project that Quentin talks to, with terminals, live progress of every story, and the roadmap, all fed by the agents.
+
+| Order | Story | What it brings | Cycle | Hours |
+|---|---|---|---|---|
+| 1 | Orchestrator per project and its chat (ST-50) | One orchestrator session per project, its state in one line, a chat thread with it. Needs ST-38b. | Full | ≈ 4 |
+| 2 | Terminals (ST-51) | A terminal on a session's copy from the interface (short transport spike first). May fold into the story above if the cycle shows the terminal is the chat's transport. | Full | ≈ 3 |
+| 3 | C-TDD progress and task status (ST-52) | Phases and tasks per work item; "waiting for plan review"; approve or request changes. | Full | ≈ 2.5 |
+| 4 | **Epics and roadmap in the tool (ST-63, new)** | An epic is a parent item grouping stories, with a milestone. A roadmap view project → epic → story → phases and tasks, fed by the agents (work items of ST-39, progress of ST-52). **No manual entry**: the orchestrating session declares an epic and its stories when it opens it. | Full (new item type, so frozen contract) | ≈ 3 |
+
+Milestone **Cockpit**: overview, orchestrator chat, progress and roadmap on real data. Pull requests for me (ST-53, epic 4) completes it.
+
+### Epic 3: Decision diff, minimal useful slice (parallel with epic 2)
+
+**Goal**: the smallest part of lane D that tells Quentin, on a pull request, what it breaks and what it touches, so "Pull requests for me" (ST-53) has its decision summary. Other crates than epic 2 (`arbitre-diff`, `action.yml`).
+
+**The slice**: check boundaries, then the two other rule families, then the check in CI, then one summary read. It stops before extracting "structural decisions" (needs the eval harness and the human labelling G-3).
+
+| Order | Story | What it brings | Cycle | Hours |
+|---|---|---|---|---|
+| 1 | Check import boundaries (ST-22) | Reports an import that crosses a boundary, exact file and line. Phase 8 reached; to merge. | Full (done) | ≈ 0.5 |
+| 2 | Domain-type and forbidden-call rules (ST-23) | Two more rule families, same exactness. | Full (`Full` zone) | ≈ 2.5 |
+| 3 | PR check in CI (ST-24) | A PR that removes an invariant it violates fails, with a distinct alert. | Full | ≈ 2.5 |
+| 4 | **Decision summary of a pull request (new, on top of ST-23 and ST-24)** | One read: verdict, rules broken or weakened, zones touched (`Full`, `Std`, `Gen`). Feeds ST-53 and the zone factor of BL-1. | Light if it stays a read over ST-24's output | ≈ 1.5 |
+
+Milestone **Decision summary of a PR**. The rest of lane D is epic 12.
+
+### Epic 4: Small stories
+
+**Goal**: close the greyed spots of the interface with small, self-contained stories, one pass each.
+
+| Order | Story | What it brings | Cycle | Hours |
+|---|---|---|---|---|
+| 1 | Defer a request (ST-58) | "Remind me": a request moves down the list until a time. | Light | ≈ 1 |
+| 2 | Why it asks (ST-60) | An optional reason on the deposit, shown in the request panel. | Light | ≈ 1 |
+| 3 | Friction inbox (ST-54) | Capture a friction with its context, list, triage. | Light | ≈ 1.5 |
+| 4 | Sub-steps on a request (ST-56) | A checklist on a request, ticked by the pilot, seen by the session. | Light if the deposit contract is unchanged, else full | ≈ 2.5 |
+| 5 | Global memory (ST-55) | A global scope beside project scopes, with the cross-project read rule. | Light, unless the read rule touches authorization (then full) | ≈ 3 |
+| 6 | Execution outcome in the request (ST-61) | Running, done, failed, unknown shown in the request. | **Full**: reads the executor's result | ≈ 1 |
+| 7 | Two requests on the same object (ST-57) | Authorizing one request marks the others stale. | **Full**: authorization | ≈ 2.5 |
+| 8 | Pull requests for me, with the decision summary (ST-53) | PRs assigned to Quentin, checks, the session holding each, a pilot-only merge behind presence; decision summary from epic 3 lands second. | **Full**: size L and a merge route behind presence | ≈ 4 |
+
+Sessions: stories 1 to 3 in one session, 4 and 5 in one session, 6, 7 and 8 one each. Stories 1, 2, 4, 6, 7 are in `arbitre-agents` (series with epic 2). Milestone **Small things done**.
+
+### Epic 5: Agenda
+
+**Goal**: the stack of gestures placed on real calendars, recalculated each morning. Sheets in `history/04_plan_v3.md`; BL-2 is checked at the cycle of the two Google stories.
+
+| Order | Story | What it brings | Cycle | Hours |
+|---|---|---|---|---|
+| 1 | Correct durations, the tool learns (ST-08) | Fix an estimate; the tool learns the gap. | Per rule at story start | ≈ 2.5 |
+| 2 | Load and capacity per day (ST-09) | Capacity on a simulated calendar. | Per rule | ≈ 2.5 |
+| 3 | Keychain outside the session (spike S8) | Where calendar secrets live, so a session cannot read them. | Spike | ≈ 1 |
+| 4 | Recalculate each morning, tool closed (ST-11) | A morning job rebuilds the plan. | Full (launchd, secrets) | ≈ 2.5 |
+| 5 | Plan the week (ST-12) | A weekly plan from the stack. | Per rule | ≈ 2.5 |
+| 6 | Questions: urgency, overflow, invalid item (ST-13) | The tool asks instead of guessing. | Per rule | ≈ 2.5 |
+| 7 | Block plan and privacy preview (ST-14) | Blocks drawn, with what a calendar will show. | Per rule | ≈ 2 |
+| 8 | Block reconciliation (ST-15a) | Pure rule, on the simulator. | Per rule | ≈ 2.5 |
+| 9 | Hand-moved block, the stack follows (ST-16) | Move a block by hand; the stack adapts. | Per rule | ≈ 2 |
+| 10 | Google calendar read (ST-10) | Real events read. | Full (credentials) | ≈ 2.5 |
+| 11 | Google calendar write of blocks (ST-15b) | Blocks written to Google. | Full | ≈ 2.5 |
+| 12 | Several calendars and accounts (BL-2) | More than one calendar or account; credentials per account. | Full | ≈ 2 |
+
+CalDAV calendars (ST-17) stay a deferrable fallback. Milestone **Agenda in use**.
+
+### Epic 6: Phone
+
+**Goal**: consult and act from the phone, offline, with an encrypted sync between two computers. Sheets in `history/04_plan_v3.md`; all full cycle (crypto, frozen contract).
+
+| Order | Story | What it brings | Hours |
+|---|---|---|---|
+| 1 | Export and import (ST-04b) | Move data between machines by file. | ≈ 1.5 |
+| 2 | Encrypted envelope and secret model (ST-18) | Hybrid X25519 + ML-KEM-768 exchange. | ≈ 3 |
+| 3 | Relay and sync between two computers (ST-19) | Sync through a relay. | ≈ 4 |
+| 4 | Spikes S1-B and S2 | Phone transport and install. | ≈ 2 |
+| 5 | Phone reads offline (ST-20) | Replica mode of the interface. | ≈ 4 |
+| 6 | Phone acts (ST-21) | Gestures from the phone, `[after sync]` rules. | ≈ 4 |
+
+Milestone **Phone**.
+
+### Epic 7: Several providers and models, wake at lift, fallback (BL-6)
+
+**Goal**: work goes on when a usage limit hits: a session wakes when the limit lifts, falls back to a model declared for its role, and the launcher is not tied to one provider. Needs epic 1 (gauges, limit events).
+
+| Order | Story | What it brings | Cycle | Hours |
+|---|---|---|---|---|
+| 1 | Wake at lift | A stopped session resumes when its limit lifts. | Full (launcher) | ≈ 2 |
+| 2 | Fallback model per role | Switch only to a model declared in advance for the role; otherwise wait. | Full | ≈ 2.5 |
+| 3 | Provider spike | What each provider exposes (state, resume, usage). | Spike | ≈ 1 |
+| 4 | Several providers and models in the launcher | One adapter per agent tool; the multi-provider AI adapter (ST-30) is a related, separate port. | Full | ≈ 4 |
+
+Milestone **Work goes on at a limit**.
+
+### Epic 8: Formal C-TDD compiler and Spec-NL `.law` (new)
+
+**Goal**: the rules of a specification become executable constraints that gate the phases, instead of instructions an agent may ignore. Until now out of plan (US-33: no repository for the compiler). Feeds the preprint (`docs/positioning.md`).
+
+| Order | Story (sized roughly) | What it brings | Hours |
+|---|---|---|---|
+| 1 | Bring the C-TDD compiler in as an external source | Its verdict is consumed like any source (QD-5), not rewritten. | ≈ 3 |
+| 2 | A failing rule blocks the code phase | The pilot sees the failing rule; an unverifiable rule is listed, not blocking (AC-33.2, 33.3). | ≈ 2.5 |
+| 3 | Spec-NL `.law` spike | Turn `~/Inbox/spec-nl-gemini.md` into an actionable document, reservations noted. | ≈ 2 |
+| 4 | Compile `.law` to executable constraints | First end-to-end compile of a small `.law`. | ≈ 4 |
+
+### Epic 9: Formal, queryable knowledge base (new)
+
+**Goal**: ask the knowledge base real questions (over its graph and the vocabulary of ST-42), beyond full-text search. Related: BL-3 (rule language over code facts) and BL-5 (finer fingerprints).
+
+| Order | Story (sized roughly) | What it brings | Hours |
+|---|---|---|---|
+| 1 | Spike: which questions, which language | Real questions from use; decide whether BL-3 and this share one query core. | ≈ 1.5 |
+| 2 | Query core over the knowledge graph | Deterministic, read-only queries over pieces, relations, vocabulary. | ≈ 3 |
+| 3 | Queries on CLI, MCP and interface | One source for all three surfaces. | ≈ 2 |
+| 4 | Align with the BL-3 rule language | One fact model for code facts and knowledge, or a documented split. | ≈ 2.5 |
+
+### Epic 10: Agent pipelines as graphs (new)
+
+**Goal**: an agentic pipeline or action loop is a graph (not code, not a plain state machine), so an agent cannot drift or choose the path. **The pilot can override the graph at any point**, as an explicit, traced pilot action. Relates to the ordered phases of the work item cycle (ST-39) and to epic 8.
+
+| Order | Story (sized roughly) | What it brings | Hours |
+|---|---|---|---|
+| 1 | Graph model, written with Quentin | Nodes, allowed edges, guards; formal spec with UML before code. Strong arbitration. | ≈ 2 |
+| 2 | Graph engine | Runs a graph; an agent proposes, the graph decides the next step. | ≈ 4 |
+| 3 | The work item cycle on the graph | Replaces the ordered phases of ST-39. | ≈ 3 |
+| 4 | Pilot override | Skip, redo or reroute from any node: `pilot_only`, behind presence, recorded with the reason. | ≈ 2.5 |
+| 5 | Action loops as graphs | Review loop, resume loop. | ≈ 2.5 |
+
+### Epic 11: Deliverables in the app (new)
+
+**Goal**: formal specs, UML diagrams and other deliverables are readable live in the interface and stored as pieces of the knowledge base, so Quentin does not open PDFs to follow a story.
+
+| Order | Story (sized roughly) | What it brings | Hours |
+|---|---|---|---|
+| 1 | A deliverable as a knowledge piece | A typed piece pointing at its source file, with its fingerprint. | ≈ 2.5 |
+| 2 | Live rendering in the interface | Specs and UML diagrams drawn in the page (a rendering dependency to justify). | ≈ 2.5 |
+| 3 | Deliverables of a story in one view | Per story and per work item. | ≈ 2.5 |
+| 4 | Stale marking | A changed source marks its deliverable "to recheck". | ≈ 1.5 |
+
+### Epic 12: Decision diff, the rest (later)
+
+**Goal**: the rest of lane D after the minimal slice. Sheets in `history/04_plan_v3.md`; BL-3 aligns with epic 9.
+
+| Order | Story | Hours |
+|---|---|---|
+| 1 | Extractor eval harness (ST-25) | ≈ 3 |
+| 2 | Structural decisions of a PR, with coverage (ST-26) | ≈ 4 |
+| 3 | Accept or reject each decision (ST-27) | ≈ 2.5 |
+| 4 | What changed between two iterations (ST-28) | ≈ 2.5 |
+| 5 | Decisions shown on the PR (ST-29) | ≈ 1 |
+| 6 | Multi-provider AI adapter (ST-30), then AI-proposed decisions (ST-31) | ≈ 4 |
+| 7 | Candidate invariants with evidence (ST-32) | ≈ 3 |
+
+### Points to decide (v4.3)
+
+| # | Question | Recommendation (kept by default) |
+|---|---|---|
+| PL-19 | Order of epics 8 to 12 | After 7, in the order 8, 10, 9, 11, 12; 9 or 10 may move up once epic 2 ships. |
+| PL-20 | Id of "Epics and roadmap in the tool" | ST-63 (next free). |
+| PL-21 | BL-6 as one epic | Yes (epic 7); its sheets are written at its own cycle. |
 
 ## Traçabilité
 - Sources qui font foi : `01_story.md` (dont « Arbitrages de Quentin (2026-12-05) » et suivants), `02_specs.md` (SPEC-US-19 à 35), `03_archi.md` (« Extension du 2026-12-05 » et « Arbitrages de Quentin sur l'architecture (2026-12-05) »), `05b_da_specs_v4.md` (toutes les sections d'arbitrage), **`05c_da_plan_v4.md` (revue du plan v4 et « Arbitrages de Quentin (2026-12-05) » : mode berserk, garde de performance, ST-37 dans J1)**, `recalibration_measures.md` (coefficients mesurés), `backlog.md`, `CADRAGE.md`, `CONTRIBUTING.md` (règles de CI), état des stories dans `.ctdd/stories/`.
 - Version précédente : v4 du 2026-12-05 (historique git), elle-même issue de `history/04_plan_v3.md` (validée le 2026-11-03, recalibrée le 2026-11-06) et de sa revue `history/05_da_review_v3.md`.
-- Date : 2026-12-05 · Statut : **v4.1 validée**. **v4.2 du 2026-12-06** (§ « What changes from v4.1 to v4.2 ») : **approuvée par Quentin** · Cycle sans code.
+- Date : 2026-12-05 · Statut : **v4.1 validée**. **v4.2 du 2026-12-06** (§ « What changes from v4.1 to v4.2 ») : **approuvée par Quentin**. **v4.3 du 2026-12-07** (§ « Plan v4.3: by epics ») : réorganisation en epics, remplace l'ordre de la v4.2 · Cycle sans code.
 - **Objet de la v4** : le recalibrage qui place le module agents et la mémoire partagée. **Objet de la v4.1** : résoudre F-1 à F-14 de `05c_da_plan_v4.md` et appliquer le mode berserk. Ce qui reste valide de la v3 est gardé : identifiants des stories, règles de collision et d'intégration, amendement du socle, fiches des stories hors V1. **Une fiche v3 non reprise ici fait foi telle quelle dans `history/04_plan_v3.md`**, avec les seuls écarts listés au § « Après la V1 ».
 - Identifiants stables. Nouveaux en v4 : `ST-A1` (amendement du socle), `ST-33` à `ST-43`, spike `S7`. Le spike « trousseau hors session » de la v3, appelé S6, devient **S8** : le nom S6 est pris par l'archi du 2026-12-05 (WebAuthn, verrouillage, performance de `serve`). **Nouveaux en v4.1** : `ST-44` (actions du pilote sur les gestes, retour à la session), `ST-38a` et `ST-38b` (ST-38 scindée, comme ST-15a/15b en v3), PR `CI-1` et `CI-35` (`ci-change`), gestes `G-4b`, `G-6`, `G-7`.
 - Déjà fait, sans story : ST-01 à ST-04 (socle), spikes S1-A, S4 (S4-R), S5, et le **réglage des agents** (`AGENTS.md`, fusionné : `e42a07e`).
