@@ -1,4 +1,4 @@
-# Arbitrations for Quentin: ST-39 (phases 1 to 5 done, phase 6 waits for ST-42 to merge)
+# Arbitrations for Quentin: ST-39 (all answered 2026-12-06, see the end)
 
 The plan holds the recommended option of each entry; a different answer is cheap to apply before phase 6. A-1 to A-4 change code; A-5 and A-6 change a default and the slicing.
 
@@ -43,3 +43,8 @@ The plan holds the recommended option of each entry; a different answer is cheap
 - The local branch of a squash-merged copy stays; OpenArbitre never fetches (a review head missing locally leaves the copy in the question).
 - ST-42 is still changing `crates/agents/` and `crates/memory/`: implementation starts after it merges, with a rebase before T-1.
 - Mutation testing stays suspended; the catch-up includes `chantier.rs` and `resource.rs`.
+
+## Quentin's answers (2026-12-06)
+
+- **A-2 to A-6**: accepted as recommended (option a each).
+- **A-1**: amended. A returned session is stopped; OpenArbitre does not purge its conversation and leaves it to Claude Code's own retention. The conversation stays recoverable for a while after the merge, then disappears on its own. Carried into `02_specs.md` (RG-ST39-4.2) and `04_plan.md` (T-7, `session` kind); `03_archi.md` needs no change (it never named an archive): "stopped, never purged by OpenArbitre; Claude Code's retention applies".
