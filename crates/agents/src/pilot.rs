@@ -166,6 +166,10 @@ pub struct Extension {
     /// `interrupt.at`, written by the pilot's interrupt (ST-37).
     pub interrupt: Option<i64>,
     pub chantier: String,
+    /// Declared scope (`merge` is gated by the work item's phases, ST-39).
+    pub scope: String,
+    /// The depositor was a started session proven by its token (`verified` = 1).
+    pub verified: bool,
     pub last_outcome: Option<Outcome>,
     pub unreadable: Vec<&'static str>,
 }
@@ -211,6 +215,8 @@ impl Extension {
             pgid: run.and_then(|r| r.pgid),
             interrupt: interrupt.map(|i| i.at),
             chantier: t("chantier"),
+            scope: t("scope"),
+            verified: t("verified") == "1",
             last_outcome,
             unreadable: bad,
         }

@@ -92,7 +92,7 @@ impl Fx {
             "--repo",
             self.c.copy.to_str().unwrap(),
             "--role",
-            "dev",
+            "story-writer",
         ];
         a.extend(flags);
         a

@@ -173,6 +173,9 @@ impl End {
 pub struct Decision {
     pub phase: String,
     pub round: u32,
+    /// Hand-overs so far in the work item: keeps the id unique when an amended cycle reuses a
+    /// phase name.
+    pub seq: usize,
     /// `(key, label)`: validate, resume, one `back-<phase>` per earlier phase.
     pub options: Vec<(String, String)>,
 }
@@ -180,10 +183,8 @@ pub struct Decision {
 impl Decision {
     /// Item id of this decision (`ph-` is reserved to the work-item module).
     pub fn item_id(&self, chantier: &str) -> String {
-        id(
-            "ph-",
-            &format!("{chantier}\0{}\0{}", self.phase, self.round),
-        )
+        let key = format!("{chantier}\0{}\0{}\0{}", self.phase, self.round, self.seq);
+        id("ph-", &key)
     }
 }
 
@@ -255,7 +256,8 @@ impl Chantier {
         self.current().is_none()
     }
 
-    fn live(&self) -> Result<(), Refusal> {
+    /// RG-ST39-1.11: a final work item takes no transition.
+    pub fn live(&self) -> Result<(), Refusal> {
         match self.end {
             End::None => Ok(()),
             _ => Err(Refusal::new(
@@ -343,6 +345,11 @@ impl Chantier {
         Decision {
             phase: self.phases[i].name.clone(),
             round: self.phases[i].round,
+            seq: self
+                .history
+                .iter()
+                .filter(|e| e.kind == "submitted")
+                .count(),
             options,
         }
     }

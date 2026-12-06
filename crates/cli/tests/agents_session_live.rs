@@ -97,7 +97,7 @@ fn run_live(live: &dyn Fn(&[&str]) -> (i32, Json), repo: &str) {
         "--repo",
         repo,
         "--role",
-        "contract",
+        "story-writer",
         "--model",
         "haiku",
         "--effort",

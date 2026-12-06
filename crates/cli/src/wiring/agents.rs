@@ -2,6 +2,7 @@
 //! this file reads, sequences and writes. External I/O (git) happens outside any write.
 
 use arbitre_agents::adapters::claude_code::ClaudeCode;
+use arbitre_agents::adapters::docker::{CliDocker, Docker};
 use arbitre_agents::gesture::{CopyFacts, Deposit, Form, Gesture, check};
 use arbitre_agents::key::{generation_id, id, strip_control, texts};
 use arbitre_agents::launcher::Launcher;
@@ -10,14 +11,18 @@ use arbitre_agents::refusal::{FORM_INVALID, KEY_COLLISION, Refusal};
 use arbitre_agents::report::{batch_id, parse_point, parse_question, point_id, question_id};
 use arbitre_agents::settings::Settings;
 use arbitre_core::{
-    ActionDescriptor, ActionError, Change, Context, Edge, Item, ItemApplyError, ItemOp, ItemType,
-    LocalBoxFuture, Module, ModuleStore, Output, PortError, Problem, Property, Recipient, RecordId,
-    Schema, Store, StoreError, StoredStatus, Value, encode, unblocks,
+    ActionDescriptor, ActionError, Change, Context, Edge, Forge, Item, ItemApplyError, ItemOp,
+    ItemType, LocalBoxFuture, Module, ModuleStore, Output, PortError, Problem, Property, Recipient,
+    RecordId, Schema, Store, StoreError, StoredStatus, Value, encode, unblocks,
 };
 
 use super::foundation::{action, list, mutating, object, prop, string, text as input_text};
 use crate::store::{map_apply, map_item, map_store};
 
+#[path = "agents_chantier.rs"]
+mod chantier;
+#[path = "agents_end.rs"]
+mod end;
 #[path = "agents_exec.rs"]
 mod exec;
 #[path = "agents_pilot.rs"]
@@ -34,14 +39,38 @@ pub(crate) use exec::{ENVELOPE, envelope};
 pub struct Agents<R> {
     repo: R,
     launcher: Box<dyn Launcher>,
+    #[allow(dead_code)] // read by the end of a work item (ST-39 PR 3)
+    forge: Box<dyn Forge>,
+    #[allow(dead_code)] // idem
+    docker: Box<dyn Docker>,
+    /// The data directory when it is not the store's (tests); else derived from the store path.
+    data: Option<std::path::PathBuf>,
 }
 
 impl<R> Agents<R> {
-    /// With Claude Code as the launcher (`ARBITRE_CLAUDE` names its executable).
-    pub fn new(repo: R) -> Self {
+    /// With Claude Code as the launcher (`ARBITRE_CLAUDE` names its executable) and `docker` on
+    /// `PATH`.
+    pub fn new(repo: R, forge: impl Forge + 'static) -> Self {
         Self {
             repo,
             launcher: Box::new(ClaudeCode::from_env()),
+            forge: Box::new(forge),
+            docker: Box::new(CliDocker::new()),
+            data: None,
+        }
+    }
+
+    #[cfg(test)]
+    fn with_data(mut self, data: std::path::PathBuf) -> Self {
+        self.data = Some(data);
+        self
+    }
+
+    /// `<data>`: where copies and session files live (ST-38a).
+    fn data(&self) -> Result<std::path::PathBuf, ActionError> {
+        match &self.data {
+            Some(d) => Ok(d.clone()),
+            None => Ok(exec::data_dir(&exec::store_path()?)),
         }
     }
 }
@@ -790,6 +819,8 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
         .chain(pilot::descriptors())
         .chain(exec::descriptors())
         .chain(session::descriptors())
+        .chain(chantier::descriptors())
+        .chain(end::descriptors())
         .collect()
     }
 
@@ -818,6 +849,8 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 session::STOP => self.session_stop(&input, ctx).await,
                 session::REFRESH => self.session_refresh(ctx).await,
                 session::SESSION_LIMIT => session::session_limit(&input, ctx).await,
+                n if chantier::NAMES.contains(&n) => self.chantier_action(n, &input, ctx).await,
+                n if end::NAMES.contains(&n) => self.end_action(n, &input, ctx).await,
                 exec::RUN => self.run_action(&input, ctx).await,
                 exec::INTERRUPT => self.interrupt(&input, ctx).await,
                 exec::RECOVER => self.recover(ctx).await,
@@ -857,6 +890,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                             Some(("gesture_field_unreadable", why))
                         }
                     }
+                    "chantier" | "cycle" => chantier::unreadable(category, &st),
                     "settings" => Settings::from_text(st.text("critical_targets").as_deref())
                         .err()
                         .map(|_| {

@@ -105,7 +105,7 @@ impl Fx {
             "--repo",
             repo,
             "--role",
-            "dev",
+            "story-writer",
         ];
         args.extend(extra);
         let vars = [

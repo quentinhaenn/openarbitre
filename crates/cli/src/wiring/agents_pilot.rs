@@ -253,6 +253,7 @@ impl<R: Repo> Agents<R> {
         if grant_checks(&l.facts(), fingerprint).map_err(refused)? == Go::Unchanged {
             return Ok(changed_obj(id, false));
         }
+        self.merge_gate(&ctx.store, &l.ext).await?;
         let state = self
             .copy_state(&l.ext)
             .await
@@ -521,7 +522,9 @@ async fn exec_limit_set<S: Store>(
 #[cfg(test)]
 mod tests {
     use arbitre_agents::settings::Settings;
-    use arbitre_core::{Author, LocalBoxFuture, Module, ModuleStore, PortError, SimClock, SimRepo};
+    use arbitre_core::{
+        Author, LocalBoxFuture, Module, ModuleStore, PortError, SimClock, SimForge, SimRepo,
+    };
 
     use super::*;
     use crate::store::block_on;
@@ -591,7 +594,7 @@ mod tests {
                 ai: None,
                 caller: caller.map(Into::into),
             };
-            let agents = Agents::new(repo);
+            let agents = Agents::new(repo, SimForge::default());
             let run: LocalBoxFuture<'_, _> = agents.execute(name, args, &ctx);
             block_on(run).expect("ready")
         }
@@ -680,7 +683,10 @@ mod tests {
 
     #[test]
     fn the_five_pilot_actions_are_pilot_only_and_mutating_the_others_are_not() {
-        let all = Module::<arbitre_sqlite::SqliteStore>::actions(&Agents::new(sim("h", true)));
+        let all = Module::<arbitre_sqlite::SqliteStore>::actions(&Agents::new(
+            sim("h", true),
+            SimForge::default(),
+        ));
         let flags = |n: &str| {
             let a = all.iter().find(|a| a.name == n).expect(n);
             (a.pilot_only, a.mutating)
@@ -862,7 +868,7 @@ mod tests {
                     caller: None,
                 };
                 let args = input(&[("id", &id), ("fingerprint", &fp)], &[]);
-                let agents = Agents::new(sim("h1", true));
+                let agents = Agents::new(sim("h1", true), SimForge::default());
                 block_on(agents.execute(GRANT, args, &ctx)).unwrap().is_ok()
             })
         };

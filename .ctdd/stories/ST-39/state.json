@@ -111,14 +111,14 @@
       "at": "2026-12-06T20:34:53+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "records, cycle actions, decision items, foundation guard",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "done",
+      "note": "agents_chantier.rs (+_tests.rs), Agents::new(repo, forge), guard ph-/cl-; 15 wrong cases tried",
+      "at": "2026-12-06T20:53:47+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "launch gate, merge gate at go and take, withdrawal",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "done",
+      "note": "launch gate in reserve, merge gate in grant and take, withdrawal; released-session cap case tested in T-8",
+      "at": "2026-12-06T20:53:47+00:00"
     },
     "T-7": {
       "status": "todo",
