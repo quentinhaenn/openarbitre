@@ -39,9 +39,7 @@ pub(crate) use exec::{ENVELOPE, envelope};
 pub struct Agents<R> {
     repo: R,
     launcher: Box<dyn Launcher>,
-    #[allow(dead_code)] // read by the end of a work item (ST-39 PR 3)
     forge: Box<dyn Forge>,
-    #[allow(dead_code)] // idem
     docker: Box<dyn Docker>,
     /// The data directory when it is not the store's (tests); else derived from the store path.
     data: Option<std::path::PathBuf>,
@@ -58,6 +56,12 @@ impl<R> Agents<R> {
             docker: Box::new(CliDocker::new()),
             data: None,
         }
+    }
+
+    #[cfg(test)]
+    fn with_docker(mut self, docker: impl Docker + 'static) -> Self {
+        self.docker = Box::new(docker);
+        self
     }
 
     #[cfg(test)]

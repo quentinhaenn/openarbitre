@@ -458,6 +458,21 @@ fn a_shared_resource_waits_for_every_work_item_row_65() {
 }
 
 #[test]
+fn same_path_resolves_links_and_tells_places_apart() {
+    let d = dir("same");
+    let canon = d.canonicalize().unwrap();
+    let link = std::env::temp_dir().join(format!("arbitre-res-link-same-{}", std::process::id()));
+    let _ = std::fs::remove_file(&link);
+    std::os::unix::fs::symlink(&canon, &link).unwrap();
+    let a = link.join("worktrees/abc");
+    let b = canon.join("worktrees/abc");
+    let other = canon.join("worktrees/ab");
+    assert!(same_path(a.to_str().unwrap(), b.to_str().unwrap()));
+    assert!(!same_path(a.to_str().unwrap(), other.to_str().unwrap()));
+    assert!(!same_path("", b.to_str().unwrap()));
+}
+
+#[test]
 fn the_verdict_is_read_at_the_return_not_before_prop_2() {
     use std::cell::Cell;
     // a kind whose verdict changes between two passes (pushed between decision and return)

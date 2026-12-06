@@ -210,7 +210,6 @@ fn unknown_chantier() -> ActionError {
 /// A work item as stored: the rules' part and the wiring's.
 pub(super) struct Stored {
     pub(super) rec: Chantier,
-    #[allow(dead_code)] // read by the end of a work item (ST-39 PR 3)
     pub(super) repo: String,
     pub(super) source: String,
     pub(super) decision: String,
@@ -271,7 +270,11 @@ pub(super) fn unreadable(category: &str, st: &RecordState) -> Option<(&'static s
     })
 }
 
-fn writes(name: &str, rec: &Chantier, extra: Vec<(&str, String)>) -> Vec<(String, String, Change)> {
+pub(super) fn writes(
+    name: &str,
+    rec: &Chantier,
+    extra: Vec<(&str, String)>,
+) -> Vec<(String, String, Change)> {
     record(CAT, name, [rec.fields(), extra].concat())
 }
 
@@ -462,7 +465,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         Ok(step.next)
     }
 
-    async fn write_step<S: Store>(
+    pub(super) async fn write_step<S: Store>(
         &self,
         ctx: &Context<'_, S>,
         name: &str,

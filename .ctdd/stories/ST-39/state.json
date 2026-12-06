@@ -2,7 +2,7 @@
   "feature": "ST-39 \u2014 End of work item (enforced cycle and cleanup)",
   "started_at": "2026-12-06T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md \u00a7 ST-39 (v4.1, v4.2 PL-16)",
-  "current_phase": "7_implementation",
+  "current_phase": "8_review",
   "phases": {
     "1_story": {
       "status": "done",
@@ -12,15 +12,7 @@
       "status": "done",
       "file": ".ctdd/stories/ST-39/02_specs.md",
       "version": 2,
-      "questions_for_quentin": [
-        "A-1",
-        "A-2",
-        "A-3",
-        "A-4",
-        "A-5",
-        "A-6"
-      ],
-      "note": "defaults hold (recommendations) until answered; v2 folds DA iteration 1"
+      "note": "A-1 to A-6 answered 2026-12-06 (A-2..A-6 as recommended, A-1 amended)"
     },
     "3_archi": {
       "status": "done",
@@ -78,12 +70,17 @@
       ]
     },
     "6_skeleton": {
-      "status": "todo",
-      "note": "waits for ST-42 to merge and for the answers to A-1 to A-4"
+      "status": "done",
+      "note": "no separate skeleton file: signatures fixed task by task"
     },
     "7_implementation": {
-      "status": "todo",
-      "note": "not started"
+      "status": "done",
+      "note": "T-1..T-9, 3 stacked PRs"
+    },
+    "8_review": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-39/07_review.md",
+      "verdict": "APPROVED with named gaps"
     }
   },
   "ddd_zone": "core",
@@ -121,19 +118,19 @@
       "at": "2026-12-06T20:53:47+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "kinds over facts, resources, end, settle",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "done",
+      "note": "agents_end.rs: kinds, resources, end, settle, abandon (+_tests, 20 tests); 17 wrong cases tried; order compose/copy/session untested (gap)",
+      "at": "2026-12-06T20:59:37+00:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "end to end with real git, untracked guard",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "done",
+      "note": "real git in-process (6 tests, R-1 holds: git refuses untracked) + binary (cap, lock, two ends); 8 wrong cases tried",
+      "at": "2026-12-06T21:03:23+00:00"
     },
     "T-9": {
-      "status": "todo",
-      "note": "decision doc, CONTRIBUTING, local checks",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "done",
+      "note": "decision doc, CONTRIBUTING, README, frame fiche, 2 ignored local tests (timing run: 0.72 s; compose down not run, daemon off)",
+      "at": "2026-12-06T21:08:22+00:00"
     }
   }
 }

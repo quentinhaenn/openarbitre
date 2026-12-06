@@ -164,6 +164,11 @@ pub fn space(rs: &[Resource]) -> u64 {
     rs.iter().filter_map(|r| r.size).sum()
 }
 
+/// The two paths name the same place once symbolic links are resolved (`/var`, `/private/var`).
+pub fn same_path(a: &str, b: &str) -> bool {
+    canonical(Path::new(a)) == canonical(Path::new(b))
+}
+
 /// The path with its longest existing prefix resolved (symbolic links, `/private/var`).
 fn canonical(p: &Path) -> PathBuf {
     let mut rest = Vec::new();

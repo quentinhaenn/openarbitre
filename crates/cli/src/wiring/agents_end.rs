@@ -1,20 +1,752 @@
-//! The end of a work item and its cleanup (ST-39 T-7).
+//! The end of a work item and its cleanup (ST-39 RG-ST39-2.3, 2.4, 3.x, 4.x). The verdicts and
+//! the return planning live in `arbitre_agents::resource`; this file reads the facts (git, forge,
+//! Docker, sessions, gestures), sequences the return and writes. Specs: `.ctdd/stories/ST-39/`.
 
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use arbitre_agents::adapters::docker::DockerError;
+use arbitre_agents::chantier::End;
+use arbitre_agents::refusal::{CHANTIER_NOT_ENDED, PHASE_TRANSITION_REFUSED, Refusal};
+use arbitre_agents::resource::{
+    CopyFacts, Go, Head, Kind, Merge, Reason, Resource, Unavailable, Verdict, chantier_of_path,
+    copy_verdict, release_pass, same_path, session_verdict, space,
+};
+use arbitre_core::{ForgeKind, ForgeState, PortError, Repo};
+
+use super::chantier::{CAT, Stored, close_item, load};
+use super::session::{Rec, lock, recs};
 use super::*;
 
-pub const NAMES: [&str; 0] = [];
+pub const RESOURCES: &str = "agents.chantier.resources";
+pub const END: &str = "agents.chantier.end";
+pub const SETTLE: &str = "agents.chantier.settle";
+pub const ABANDON: &str = "agents.chantier.abandon";
+pub const NAMES: [&str; 4] = [RESOURCES, END, SETTLE, ABANDON];
 
-pub fn descriptors() -> Vec<ActionDescriptor> {
-    vec![]
-}
-
-impl<R: arbitre_core::Repo> Agents<R> {
-    pub(super) async fn end_action<S: Store>(
-        &self,
-        _name: &str,
-        _input: &Value,
-        _ctx: &Context<'_, S>,
-    ) -> Result<Output, ActionError> {
-        unreachable!("no action yet")
+fn int() -> Schema {
+    Schema::Integer {
+        minimum: Some(0),
+        maximum: None,
     }
 }
+
+fn pilot(a: ActionDescriptor) -> ActionDescriptor {
+    ActionDescriptor {
+        pilot_only: true,
+        ..mutating(a)
+    }
+}
+
+fn ended_out() -> Vec<Property> {
+    vec![
+        word("chantier", "Work item.", true),
+        word("end", "ended, outside_cycle or abandoned.", true),
+        prop("released", "Resources returned by this call.", true, int()),
+        prop(
+            "kept",
+            "Resources kept: `kind id: reason`.",
+            true,
+            list(string(None)),
+        ),
+        prop(
+            "unavailable",
+            "Kinds whose inventory could not be read.",
+            true,
+            list(string(None)),
+        ),
+        prop("freed", "Bytes returned by this call.", true, int()),
+        word("question", "The end question item, if one is open.", true),
+    ]
+}
+
+pub fn descriptors() -> Vec<ActionDescriptor> {
+    let name = || named("chantier", "Work item name, [a-z0-9-]+.");
+    let row = vec![
+        word("kind", "copy, session or compose.", true),
+        word("id", "Resource id (a copy: its path).", true),
+        word("size", "Bytes, or `unknown`.", true),
+        word(
+            "verdict",
+            "`recoverable` or `kept: <reason>`, if the work item ended now.",
+            true,
+        ),
+    ];
+    let outside = vec![
+        word("kind", "Kind.", true),
+        word("id", "Resource id.", true),
+    ];
+    vec![
+        action(
+            RESOURCES,
+            "Lists what a work item created, with space and the verdict it would get now.",
+            vec![name()],
+            vec![
+                prop(
+                    "resources",
+                    "Resources of the work item.",
+                    true,
+                    list(Schema::Object(row)),
+                ),
+                prop(
+                    "unavailable",
+                    "Kinds whose inventory could not be read.",
+                    true,
+                    list(string(None)),
+                ),
+                prop("space", "Bytes of the known sizes.", true, int()),
+                prop(
+                    "outside",
+                    "Resources of no work item, never returned.",
+                    true,
+                    list(Schema::Object(outside)),
+                ),
+            ],
+        ),
+        mutating(action(
+            END,
+            "Returns what a finished work item created, and asks about the rest (idempotent).",
+            vec![name()],
+            ended_out(),
+        )),
+        pilot(action(
+            SETTLE,
+            "Answers the end question: release the covered resources or keep everything.",
+            vec![
+                name(),
+                prop(
+                    "answer",
+                    "release or keep.",
+                    true,
+                    Schema::Enum(["release", "keep"].map(String::from).into()),
+                ),
+            ],
+            ended_out(),
+        )),
+        pilot(action(
+            ABANDON,
+            "Declares a work item abandoned and starts its cleanup.",
+            vec![name()],
+            ended_out(),
+        )),
+    ]
+}
+
+fn to_error(r: Refusal) -> ActionError {
+    r.to_action_error()
+}
+
+/// Bytes of the files under `dir`, symbolic links not followed.
+// ponytail: walked on demand, not cached; seconds for a copy with a `target/` directory.
+fn dir_size(dir: &Path) -> Option<u64> {
+    let mut total = 0;
+    let mut todo = vec![dir.to_path_buf()];
+    while let Some(d) = todo.pop() {
+        for entry in std::fs::read_dir(&d).ok()?.flatten() {
+            let meta = entry.path().symlink_metadata().ok()?;
+            if meta.is_dir() {
+                todo.push(entry.path());
+            } else {
+                total += meta.len();
+            }
+        }
+    }
+    Some(total)
+}
+
+/// What the kinds read through: one work item, one set of ports.
+struct Env<'e, 'c, S, R> {
+    agents: &'e Agents<R>,
+    ctx: &'e Context<'c, S>,
+    data: PathBuf,
+    name: String,
+    repo: String,
+    review: String,
+}
+
+impl<S: Store, R: Repo> Env<'_, '_, S, R> {
+    async fn sessions(&self) -> Result<Vec<Rec>, Unavailable> {
+        recs(&self.ctx.store).await.map_err(|_| Unavailable)
+    }
+
+    /// Paths of the copies of the work item: the worktrees listed under its directory (the
+    /// marker, RG-ST39-3.1).
+    async fn copies(&self) -> Result<BTreeSet<String>, Unavailable> {
+        if self.repo.is_empty() {
+            return Err(Unavailable);
+        }
+        let listed = self.agents.repo.worktree_list(&self.repo).await;
+        let listed = listed.map_err(|_| Unavailable)?;
+        let data = self.data.to_string_lossy();
+        let marked = |p: &String| chantier_of_path(&data, p).as_deref() == Some(self.name.as_str());
+        Ok(listed.into_iter().filter(marked).collect())
+    }
+
+    /// `(go, a live session is attached)` for the copy at `path`, read now.
+    async fn use_of(&self, path: &str) -> Result<(Go, bool), Unavailable> {
+        let (items, _) = self.ctx.store.items().await.map_err(|_| Unavailable)?;
+        let gestures = self
+            .ctx
+            .store
+            .records("gesture")
+            .await
+            .map_err(|_| Unavailable)?;
+        let mut go = Go::None;
+        for (gid, st) in gestures {
+            let active = items
+                .iter()
+                .any(|i| i.id == gid && i.stored == StoredStatus::Active);
+            let has = |k: &str| st.text(k).is_some_and(|v| !v.is_empty());
+            if !(active && st.text("copy").is_some_and(|c| same_path(&c, path))) {
+                continue;
+            }
+            if has("executing") {
+                go = Go::Executing;
+            } else if has("authorized") && go == Go::None {
+                go = Go::Authorized;
+            }
+        }
+        let live = self.sessions().await?.iter().any(|s| {
+            same_path(&s.copy, path)
+                && session_verdict(s.state, s.tool_ref.is_some()) != Verdict::Recoverable
+        });
+        Ok((go, live))
+    }
+
+    /// The state of the main review and where the copy's head stands against its head.
+    async fn review_of(&self, path: &str) -> (Merge, Head) {
+        if self.review.is_empty() {
+            return (Merge::NoReview, Head::Other);
+        }
+        let Ok(o) = self
+            .agents
+            .forge
+            .read(ForgeKind::Review, &self.review)
+            .await
+        else {
+            return (Merge::Unreadable, Head::Other);
+        };
+        if o.state != ForgeState::Merged {
+            return (Merge::NotMerged, Head::Other);
+        }
+        let (head, theirs) = (self.agents.repo.head(path).await, o.head);
+        let head = match (head, theirs) {
+            (Ok(h), Some(t)) if h == t => Head::Equal,
+            (Ok(h), Some(t)) => match self.agents.repo.is_ancestor(path, &h, &t).await {
+                Ok(true) => Head::Ancestor,
+                Ok(false) => Head::Other,
+                Err(_) => Head::Unreadable,
+            },
+            _ => Head::Unreadable,
+        };
+        (Merge::Merged, head)
+    }
+}
+
+struct Copies<'a, 'e, 'c, S, R>(&'a Env<'e, 'c, S, R>);
+struct Sessions<'a, 'e, 'c, S, R>(&'a Env<'e, 'c, S, R>);
+struct Compose<'a, 'e, 'c, S, R>(&'a Env<'e, 'c, S, R>);
+
+fn resource(kind: &'static str, id: String, c: &str, size: Option<u64>) -> Resource {
+    Resource {
+        kind,
+        id,
+        chantiers: vec![c.to_string()],
+        size,
+    }
+}
+
+impl<S: Store, R: Repo> Kind for Copies<'_, '_, '_, S, R> {
+    fn name(&self) -> &'static str {
+        "copy"
+    }
+
+    fn inventory<'a>(
+        &'a self,
+        c: &'a str,
+    ) -> LocalBoxFuture<'a, Result<Vec<Resource>, Unavailable>> {
+        Box::pin(async move {
+            let copies = self.0.copies().await?;
+            Ok(copies
+                .into_iter()
+                .map(|p| {
+                    let size = dir_size(Path::new(&p));
+                    resource("copy", p, c, size)
+                })
+                .collect())
+        })
+    }
+
+    fn verdict<'a>(&'a self, r: &'a Resource) -> LocalBoxFuture<'a, Verdict> {
+        Box::pin(async move {
+            let env = self.0;
+            let clean = env.agents.repo.tracked_clean(&r.id).await.ok();
+            let Ok((go, session_live)) = env.use_of(&r.id).await else {
+                return Verdict::Kept(Reason::Unreadable);
+            };
+            let (merge, head) = env.review_of(&r.id).await;
+            copy_verdict(&CopyFacts {
+                clean,
+                merge,
+                head,
+                go,
+                session_live,
+            })
+        })
+    }
+
+    /// No force: git refuses a copy with changes (or untracked files), which keeps it.
+    fn release<'a>(&'a self, r: &'a Resource) -> LocalBoxFuture<'a, Result<(), Reason>> {
+        Box::pin(async move {
+            match self
+                .0
+                .agents
+                .repo
+                .worktree_remove(&self.0.repo, &r.id)
+                .await
+            {
+                Ok(()) | Err(PortError::NotFound) => Ok(()),
+                Err(PortError::Unreachable) => Err(Reason::Unreadable),
+                Err(PortError::Failed(_)) => Err(Reason::Changes),
+            }
+        })
+    }
+}
+
+impl<S: Store, R: Repo> Kind for Sessions<'_, '_, '_, S, R> {
+    fn name(&self) -> &'static str {
+        "session"
+    }
+
+    fn inventory<'a>(
+        &'a self,
+        c: &'a str,
+    ) -> LocalBoxFuture<'a, Result<Vec<Resource>, Unavailable>> {
+        Box::pin(async move {
+            let all = self.0.sessions().await?;
+            let mine = all.into_iter().filter(|s| s.chantier == c && !s.released);
+            Ok(mine
+                .map(|s| resource("session", s.id, c, Some(0)))
+                .collect())
+        })
+    }
+
+    fn verdict<'a>(&'a self, r: &'a Resource) -> LocalBoxFuture<'a, Verdict> {
+        Box::pin(async move {
+            let Ok(all) = self.0.sessions().await else {
+                return Verdict::Kept(Reason::Unreadable);
+            };
+            let rec = all.iter().find(|s| s.id == r.id);
+            rec.map_or(Verdict::Recoverable, |s| {
+                session_verdict(s.state, s.tool_ref.is_some())
+            })
+        })
+    }
+
+    /// The private files go and the record is marked; the conversation is the tool's (A-1).
+    fn release<'a>(&'a self, r: &'a Resource) -> LocalBoxFuture<'a, Result<(), Reason>> {
+        Box::pin(async move {
+            let dir = self.0.data.join("sessions").join(&r.id);
+            match std::fs::remove_dir_all(&dir) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => return Err(Reason::Unreadable),
+            }
+            let w = record("session", &r.id, vec![("released", "1".into())]);
+            self.0
+                .ctx
+                .store
+                .apply(&w)
+                .await
+                .map_err(|_| Reason::Unreadable)?;
+            Ok(())
+        })
+    }
+}
+
+impl<S: Store, R: Repo> Compose<'_, '_, '_, S, R> {
+    /// Projects named after a copy of the work item, then the others (RG-ST39-3.1).
+    async fn split(&self, c: &str) -> Result<(Vec<Resource>, Vec<String>), Unavailable> {
+        let projects = self.0.agents.docker.projects().map_err(|_| Unavailable)?;
+        let mut ids: BTreeSet<String> = BTreeSet::new();
+        for p in self.0.copies().await.unwrap_or_default() {
+            ids.extend(
+                Path::new(&p)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned()),
+            );
+        }
+        for s in self.0.sessions().await? {
+            if s.chantier == c {
+                ids.insert(s.id);
+            }
+        }
+        let (mine, other): (Vec<String>, Vec<String>) =
+            projects.into_iter().partition(|p| ids.contains(p));
+        Ok((
+            mine.into_iter()
+                .map(|p| resource("compose", p, c, None))
+                .collect(),
+            other,
+        ))
+    }
+}
+
+impl<S: Store, R: Repo> Kind for Compose<'_, '_, '_, S, R> {
+    fn name(&self) -> &'static str {
+        "compose"
+    }
+
+    fn inventory<'a>(
+        &'a self,
+        c: &'a str,
+    ) -> LocalBoxFuture<'a, Result<Vec<Resource>, Unavailable>> {
+        Box::pin(async move { Ok(self.split(c).await?.0) })
+    }
+
+    fn verdict<'a>(&'a self, _: &'a Resource) -> LocalBoxFuture<'a, Verdict> {
+        Box::pin(async { Verdict::Recoverable })
+    }
+
+    /// `docker compose -p <name> down`: never volumes, never images.
+    fn release<'a>(&'a self, r: &'a Resource) -> LocalBoxFuture<'a, Result<(), Reason>> {
+        Box::pin(async move {
+            match self.0.agents.docker.down(&r.id) {
+                Ok(()) => Ok(()),
+                Err(DockerError::Unavailable | DockerError::Failed(_)) => Err(Reason::Unreadable),
+            }
+        })
+    }
+}
+
+/// What a pass over every kind returned and kept.
+#[derive(Default)]
+struct Outcome {
+    released: Vec<Resource>,
+    kept: Vec<(Resource, Reason)>,
+    unavailable: Vec<&'static str>,
+}
+
+impl Outcome {
+    fn freed(&self) -> u64 {
+        space(&self.released)
+    }
+
+    fn kept_lines(&self) -> Vec<String> {
+        let line = |(r, why): &(Resource, Reason)| format!("{} {}: {}", r.kind, r.id, why.as_str());
+        self.kept.iter().map(line).collect()
+    }
+}
+
+fn names(v: &[String]) -> Value {
+    Value::List(v.iter().map(|s| Value::Str(s.clone())).collect())
+}
+
+impl<R: Repo> Agents<R> {
+    pub(super) async fn end_action<S: Store>(
+        &self,
+        name: &str,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let c = s(input, "chantier");
+        match name {
+            RESOURCES => self.resources(&c, ctx).await,
+            END => self.end_run(&c, ctx, None).await,
+            ABANDON => self.end_run(&c, ctx, Some(End::Abandoned)).await,
+            _ => self.settle(&c, &s(input, "answer"), ctx).await,
+        }
+    }
+
+    async fn env<'e, 'c, S: Store>(
+        &'e self,
+        ctx: &'e Context<'c, S>,
+        name: &str,
+        st: &Stored,
+    ) -> Result<Env<'e, 'c, S, R>, ActionError> {
+        Ok(Env {
+            agents: self,
+            ctx,
+            data: self.data()?,
+            name: name.into(),
+            repo: st.repo.clone(),
+            review: st.rec.review.clone(),
+        })
+    }
+
+    /// The names of the work items that ended (the one being closed included).
+    async fn ended_set<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        name: &str,
+    ) -> Result<BTreeSet<String>, ActionError> {
+        let mut out = BTreeSet::from([name.to_string()]);
+        for (id, _) in ctx.store.records(CAT).await.map_err(map_store)? {
+            if load(&ctx.store, &id)
+                .await?
+                .is_some_and(|s| s.rec.end != End::None)
+            {
+                out.insert(id);
+            }
+        }
+        Ok(out)
+    }
+
+    /// RG-ST39-4.5, under the launch lock (RG-ST39-1.11): settle the end, then return what can be
+    /// and ask about the rest. `abandon` is `Some(Abandoned)`; `end` reads the forge.
+    async fn end_run<S: Store>(
+        &self,
+        name: &str,
+        ctx: &Context<'_, S>,
+        abandon: Option<End>,
+    ) -> Result<Output, ActionError> {
+        let data = self.data()?;
+        let _lock = lock(&data)?;
+        let st = load(&ctx.store, name).await?.ok_or_else(unknown)?;
+        let st = match abandon {
+            Some(end) => {
+                st.rec.live().map_err(to_error)?;
+                self.settle_end(ctx, name, st, end).await?
+            }
+            None if st.rec.end == End::None => {
+                let end = self.ended_state(&st).await.map_err(to_error)?;
+                self.settle_end(ctx, name, st, end).await?
+            }
+            None => st,
+        };
+        let env = self.env(ctx, name, &st).await?;
+        let out = self.pass(&env, false).await?;
+        self.record_pass(ctx, name, &st, &out).await?;
+        let st = load(&ctx.store, name).await?.ok_or_else(unknown)?;
+        Ok(report(name, &st, &out))
+    }
+
+    /// RG-ST39-2.3: the end `st` is in, read from the forge (this is its only reader).
+    async fn ended_state(&self, st: &Stored) -> Result<End, Refusal> {
+        let not = |why: String| Refusal::new(CHANTIER_NOT_ENDED, "chantier", why);
+        let merged = match st.rec.review.as_str() {
+            "" => None,
+            loc => match self.forge.read(ForgeKind::Review, loc).await {
+                Ok(o) => Some(o.state == ForgeState::Merged),
+                Err(e) => {
+                    return Err(not(format!(
+                        "the review cannot be read ({e:?}): unreadable"
+                    )));
+                }
+            },
+        };
+        st.rec.end_for(merged).ok_or_else(|| {
+            let why = match st.rec.current() {
+                Some(i) => format!(
+                    "phase {} is {}",
+                    st.rec.phases[i].name,
+                    st.rec.phases[i].state.as_str()
+                ),
+                None => "the review is not merged".to_string(),
+            };
+            not(why)
+        })
+    }
+
+    /// Writes the final state and closes the open decision item in one batch.
+    async fn settle_end<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        name: &str,
+        st: Stored,
+        end: End,
+    ) -> Result<Stored, ActionError> {
+        let by = ctx.caller.clone().unwrap_or_else(|| "pilot".into());
+        let next = st.rec.finish(end, &by, ctx.clock.now());
+        let (items, _) = ctx.store.items().await.map_err(map_store)?;
+        let ops = close_item(&items, &st.decision);
+        let mut fields = next.fields();
+        fields.push(("decision", String::new()));
+        fields.push(("ended_at", ctx.clock.now().to_string()));
+        pilot::write(ctx, &record(CAT, name, fields), &ops).await?;
+        Ok(Stored {
+            rec: next,
+            decision: String::new(),
+            ..st
+        })
+    }
+
+    /// One release pass over the kinds in the order compose, copy, session.
+    async fn pass<S: Store>(
+        &self,
+        env: &Env<'_, '_, S, R>,
+        accord: bool,
+    ) -> Result<Outcome, ActionError> {
+        let ended = self.ended_set(env.ctx, &env.name).await?;
+        let is_ended = |c: &str| ended.contains(c);
+        let kinds: [&dyn Kind; 3] = [&Compose(env), &Copies(env), &Sessions(env)];
+        let mut out = Outcome::default();
+        for kind in kinds {
+            match kind.inventory(&env.name).await {
+                Ok(rs) => {
+                    let p = release_pass(kind, &rs, &is_ended, accord).await;
+                    out.released.extend(p.released);
+                    out.kept.extend(p.kept);
+                }
+                Err(Unavailable) => out.unavailable.push(kind.name()),
+            }
+        }
+        Ok(out)
+    }
+
+    /// `freed` and, when something is kept and no question is open, the end question.
+    async fn record_pass<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        name: &str,
+        st: &Stored,
+        out: &Outcome,
+    ) -> Result<(), ActionError> {
+        let (items, _) = ctx.store.items().await.map_err(map_store)?;
+        let open = |id: &str| {
+            !id.is_empty()
+                && items
+                    .iter()
+                    .any(|i| i.id == id && i.stored == StoredStatus::Active)
+        };
+        let mut fields = vec![("freed", (st.freed + out.freed()).to_string())];
+        let mut ops = Vec::new();
+        if !out.kept.is_empty() && !open(&st.question) {
+            let n = items
+                .iter()
+                .filter(|i| i.id.starts_with(&format!("cl-{name}-")))
+                .count()
+                + 1;
+            let id = format!("cl-{name}-{n}");
+            ops.push(ItemOp::Create {
+                id: Some(id.clone()),
+                kind: ItemType::PendingDecision,
+                title: format!("Cleanup of {name}: {} things kept", out.kept.len()),
+                recipient: Recipient::Pilot,
+                origin_object: None,
+                parent: None,
+                due: None,
+                on_behalf_of_user: false,
+                options: vec![
+                    ("release".into(), "Release".into()),
+                    ("keep".into(), "Keep".into()),
+                ],
+            });
+            fields.push(("question", id));
+        }
+        pilot::write(ctx, &record(CAT, name, fields), &ops).await
+    }
+
+    /// RG-ST39-4.6: `keep` closes the question; `release` returns what the accord covers.
+    async fn settle<S: Store>(
+        &self,
+        name: &str,
+        answer: &str,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let data = self.data()?;
+        let _lock = lock(&data)?;
+        let st = load(&ctx.store, name).await?.ok_or_else(unknown)?;
+        let (items, _) = ctx.store.items().await.map_err(map_store)?;
+        let open = items
+            .iter()
+            .any(|i| i.id == st.question && i.stored == StoredStatus::Active);
+        if st.question.is_empty() || !open {
+            let why = "no end question is open";
+            return Err(to_error(Refusal::new(
+                PHASE_TRANSITION_REFUSED,
+                "question",
+                why,
+            )));
+        }
+        let mut out = Outcome::default();
+        if answer == "release" {
+            let env = self.env(ctx, name, &st).await?;
+            out = self.pass(&env, true).await?;
+        }
+        let ops = close_item(&items, &st.question);
+        let fields = vec![
+            ("question", String::new()),
+            ("freed", (st.freed + out.freed()).to_string()),
+        ];
+        pilot::write(ctx, &record(CAT, name, fields), &ops).await?;
+        let st = load(&ctx.store, name).await?.ok_or_else(unknown)?;
+        Ok(report(name, &st, &out))
+    }
+
+    /// RG-ST39-3.2: what the work item created, the space, and what lies outside any work item.
+    async fn resources<S: Store>(
+        &self,
+        name: &str,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let st = load(&ctx.store, name).await?.ok_or_else(unknown)?;
+        let env = self.env(ctx, name, &st).await?;
+        let compose = Compose(&env);
+        let kinds: [&dyn Kind; 3] = [&compose, &Copies(&env), &Sessions(&env)];
+        let (mut rows, mut unavailable, mut all) = (Vec::new(), Vec::new(), Vec::new());
+        for kind in kinds {
+            let Ok(rs) = kind.inventory(name).await else {
+                unavailable.push(Value::Str(kind.name().into()));
+                continue;
+            };
+            for r in &rs {
+                let verdict = match kind.verdict(r).await {
+                    Verdict::Recoverable => "recoverable".to_string(),
+                    Verdict::Kept(why) => format!("kept: {}", why.as_str()),
+                };
+                let size = r.size.map_or("unknown".to_string(), |b| b.to_string());
+                let text = |v: &str| Value::Str(v.into());
+                rows.push(object([
+                    ("kind", text(r.kind)),
+                    ("id", text(&r.id)),
+                    ("size", text(&size)),
+                    ("verdict", text(&verdict)),
+                ]));
+            }
+            all.extend(rs);
+        }
+        let outside = compose.split(name).await.map(|x| x.1).unwrap_or_default();
+        let outside = outside.iter().map(|p| {
+            object([
+                ("kind", Value::Str("compose".into())),
+                ("id", Value::Str(p.clone())),
+            ])
+        });
+        Ok(object([
+            ("resources", Value::List(rows)),
+            ("unavailable", Value::List(unavailable)),
+            ("space", Value::Int(space(&all) as i64)),
+            ("outside", Value::List(outside.collect())),
+        ]))
+    }
+}
+
+fn unknown() -> ActionError {
+    to_error(Refusal::new(
+        arbitre_agents::refusal::CHANTIER_UNKNOWN,
+        "chantier",
+        "no such work item",
+    ))
+}
+
+fn report(name: &str, st: &Stored, out: &Outcome) -> Output {
+    let unavailable: Vec<String> = out.unavailable.iter().map(|k| (*k).to_string()).collect();
+    object([
+        ("chantier", Value::Str(name.into())),
+        ("end", Value::Str(st.rec.end.as_str().into())),
+        ("released", Value::Int(out.released.len() as i64)),
+        ("kept", names(&out.kept_lines())),
+        ("unavailable", names(&unavailable)),
+        ("freed", Value::Int(out.freed() as i64)),
+        ("question", Value::Str(st.question.clone())),
+    ])
+}
+
+#[cfg(test)]
+#[path = "agents_end_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "agents_end_real_tests.rs"]
+mod real_tests;
