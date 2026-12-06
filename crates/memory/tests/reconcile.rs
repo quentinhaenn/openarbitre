@@ -677,7 +677,7 @@ fn the_group_item_follows_n_and_the_next_one_opens_the_next_generation() {
         ("Knowledge to arbitrate (1)".into(), true)
     );
     f.answer(&f.open(QKind::Contradiction)[0], "both").unwrap();
-    assert_eq!(f.group(1).unwrap().1, false, "done at zero");
+    assert!(!f.group(1).unwrap().1, "done at zero");
     let d = f.say(&p, &who("s-2", false), &["finding"], "d", &[]);
     assert_eq!(f.group(2), None);
     f.say(

@@ -725,6 +725,16 @@ pub struct Found {
 /// Hits fetched from the index per round.
 const ROUND: usize = PAGE * 2;
 
+fn stamp_round(round: &mut [(Summary, Hit)], fresh: Fresh<'_>) {
+    let marked = {
+        let refs: Vec<&Summary> = round.iter().map(|(s, _)| s).collect();
+        fresh(&refs)
+    };
+    for ((s, _), f) in round.iter_mut().zip(marked) {
+        s.freshness = Some(f);
+    }
+}
+
 fn holds(s: &Summary, state: State) -> bool {
     match state {
         State::Untyped => s.untyped,
@@ -781,13 +791,7 @@ pub async fn search_with<S: Store + TextIndex>(
             }
         }
         if early {
-            let marked: Vec<Freshness> = {
-                let refs: Vec<&Summary> = round.iter().map(|(s, _)| s).collect();
-                fresh(&refs)
-            };
-            for ((s, _), f) in round.iter_mut().zip(marked) {
-                s.freshness = Some(f);
-            }
+            stamp_round(&mut round, fresh);
         }
         for (s, h) in round {
             if q.states.iter().all(|st| holds(&s, *st)) {
