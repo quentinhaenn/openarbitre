@@ -1,91 +1,91 @@
-# Requirements: ST-43, Seeing usage limits coming, and work that goes on without me
+# Requirements: ST-43, Seeing usage limits coming (v2, reduced scope)
 
-Sources: `.ctdd/cadre/04_plan.md` § "Après la V1" (ST-43, M, arbitration medium, 296 min; part of the V1 by Q-G5-2) and v4.2 (lane A, after ST-38b); frame `.ctdd/cadre/01_story.md` US-31 (AC-31.1 to 31.4); `02_specs.md` SPEC-US-31 (RG-31.1 to 31.6; PROP-42, 43, 44, 56; INV-142 retired for PROP-56), SPEC-US-30 (RG-30.1: declaration per role, fallbacks "with US-31"), RG-26.1 (state is a function of the report), AMB-34; `05b_da_specs_v4.md` (QD-4: fallback declared per role, otherwise wait and resume); `recalibration_j1.md` (usage limits hit twice on 2026-12-06, about 2 to 3 h of pause, Q-G5-2); `.ctdd/stories/ST-38b/` (roles, model per role, resume, push; read from `origin/st-38b/story`, not yet merged); wireframe `.ctdd/stories/ST-45/wireframe/README.md` (overview, number "sessions running out of the limit", stub) and `crates/web/ui/src/greyed.ts`. Code read at `5ebd796`. Claude Code facts: `03_archi.md` ("Claude Code facts", each with its source). Written in English. Phase 1 applied by hand: the `story-writer` skill returned instructions only; its rules were followed (business level, explicit out of scope, marked assumptions).
+Sources: `.ctdd/cadre/04_plan.md` § "Après la V1" (ST-43, M, arbitration medium; part of the V1 by Q-G5-2) and v4.2; frame `.ctdd/cadre/01_story.md` US-31 (AC-31.1, 31.2, 31.4 kept in part; AC-31.3 moved to `backlog.md` BL-6); `02_specs.md` SPEC-US-31 (RG-31.1, 31.2, 31.4, 31.5, 31.6; PROP-42, 43, 44); `recalibration_j1.md` (usage limits hit twice on 2026-12-06, about 2 to 3 h of pause); QD-4 in `05b_da_specs_v4.md` (fallback per role: now BL-6); Quentin's answers of 2026-12-07 (`arbitrations.md`, "Decisions"); `.ctdd/stories/ST-38a/` (the `--settings` OpenArbitre passes to each session it launches), `.ctdd/stories/ST-38b/` (read from `origin/st-38b/story`: `tool_session`, transcript tail read; needed only by US-3); wireframe `.ctdd/stories/ST-45/wireframe/README.md` (overview, "sessions running out of the limit") and `crates/web/ui/src/` (greyed parts). Code read at `a3f58ba` (main `5ebd796`). Claude Code facts: `03_archi.md`, each with its source. Written in English. Phase 1 applied by hand: the `story-writer` skill returned instructions only; its rules were followed.
+
+Revision note: v1 (commit `a3f58ba`) concluded that Claude Code exposes no consumption. That was wrong: the JSON a status line command receives carries the 5-hour and 7-day usage. v1 had looked at `agents --json` and transcripts only. The wake at lift and the fallback models of v1 are out of this story (BL-6).
 
 ## Context
 
-The real bottleneck of 2026-12-06 was the account's usage limit, not the calendar: it was hit twice, and sessions sat stopped for hours with nobody noticing. The pilot learned it by finding idle sessions. This story makes the module (1) notice that a session stopped because of a limit and say until when, (2) put the session back to work when the limit lifts, without the pilot, (3) switch a session to a fallback model the pilot declared for its role when that can help, and (4) show the consumption it can know about, honestly marked where the tool exposes no ceiling.
+On 2026-12-06 the account's usage limit was the real bottleneck: hit twice, 2 to 3 hours of pause, noticed late. The pilot needs to see the 5-hour and 7-day usage with their reset times before the limit hits, to be warned when the 5-hour usage passes 80 %, and to see when a session stopped because the limit was hit. Claude Code gives a program the usage percentage and reset time of both windows through the **status line** mechanism: a command declared in the settings receives that JSON on stdin. OpenArbitre already passes its own settings to every session it launches, so it declares **its own** command there, never a script of the user's, and stores the latest reading. The user's own status line is untouched.
 
-The facts bend the frame. Claude Code exposes **no consumption, no ceiling and no percentage** to a program: it only writes, after the fact, a rejected request with the limit's type and its reset time (`03_archi.md`). So "warn at 80 %" (AC-31.2) and "estimated moment of reaching it" (AC-31.1) cannot be built from what the tool gives; the frame's own edge case ("a provider that does not expose its limit: consumption shown without estimate, marked") becomes the **normal** case for this tool. And the two limits seen are account-wide: a fallback model of the same provider does not escape them, so the wait is the main path and the fallback the exception. The story is written for that, and says so in the open.
+One thing is not known and decides how much of this works for background sessions: whether a `--bg` session (no terminal) runs its status line command at all. It is settled by the live run shared with ST-38b (`arbitrations.md`, A-1). Without it, the only source left is the record of a limit being **hit** in the transcript, and the gauges say "unavailable".
 
 ## Target users
 
-- **The pilot**: wants to know at a glance which sessions are blocked by a limit and until when, to not have to relaunch anything, to declare once what a role falls back to, and to see what the switches and waits were.
-- **An agent session**: is woken when the limit lifts, or continues on the fallback of its role.
+- **The pilot**: wants the two gauges always in view in the interface, a warning at 80 % of the 5-hour window, and to know which sessions are blocked by a hit limit and until when.
 
 ## User Stories
 
-### US-1 : A limit is noticed and its end is known
-**As** the pilot, **I want** a session that stopped for a usage limit to say so and say until when, **so that** I stop finding idle sessions without knowing why.
+### US-1 : The usage gauges, from a source OpenArbitre owns
+**As** the pilot, **I want** to read my 5-hour and 7-day usage and when each resets, **so that** I see a limit coming instead of finding stopped sessions.
 
 **Acceptance Criteria:**
-- [ ] AC-1.1 : Within one poll of the session's last message, a session whose conversation ended on a usage-limit rejection shows "waiting for a limit" with the kind of limit (five hours, weekly, other) and the time it lifts.
-- [ ] AC-1.2 : The pilot is alerted once per limit event on that session, whatever the wait (minutes or days): the alert names the time it lifts. It is never repeated while the wait stands.
-- [ ] AC-1.3 : A session that went on working after the rejection (the limit lifted, or the tool retried) no longer shows the wait.
-- [ ] AC-1.4 : A limit event is kept: which session, which limit, when it hit, when it lifts, what the module did about it. The pilot can read the last ones, per provider.
-- [ ] AC-1.5 : An account-wide limit event is shown on the provider, not only on the session that hit it: the other live sessions of that provider are listed as exposed.
+- [ ] AC-1.1 : For each of the two windows (5 hours, 7 days) the pilot reads the percentage used and the reset time, and the time of the reading.
+- [ ] AC-1.2 : The reading comes from the sessions OpenArbitre launched, through a command OpenArbitre declares for them. The pilot's own status line and settings are not read, written or required.
+- [ ] AC-1.3 : A window whose reset time has passed is no longer shown as a value ("reset, waiting for a new reading"). A reading older than 15 minutes is shown with its time and marked old.
+- [ ] AC-1.4 : When no reading exists (no session reported, the tool gives none, or the account has no such limits), each gauge says "unavailable" and why, never 0 %.
+- [ ] AC-1.5 : A reading that is not a number between 0 and 100, or a reset time that is not plausible, is ignored for that window; the other window is kept.
 
-**Cases:** nominal: a coder hits the five-hour limit, shows the wait until 04:40, one alert; edge: the weekly limit lifts in four days, one alert, the session waits; edge: two sessions hit the same limit, one event per session, the provider line shows one limit and both sessions; error: the tool's last line is unreadable, the session shows no wait (never a guessed one).
+**Cases:** nominal: two sessions running, 5 h at 23.5 % resetting at 14:20, 7 d at 41.2 %; edge: only the 5-hour window is present (the tool may omit either independently); edge: the 5-hour window passes its reset with no new reading: "reset"; error: percentage 140, or text; edge: no session ever reported: "unavailable".
 
-### US-2 : The session goes on when the limit lifts
-**As** the pilot, **I want** a waiting session to start working again by itself when its limit lifts, **so that** hours of quota are not wasted waiting for me.
-
-**Acceptance Criteria:**
-- [ ] AC-2.1 : At the lift time (plus a short margin), the session is woken with a short message saying the limit lifted and to continue, through the same route as the pilot's pushed answers (ST-38b): never while it works, never against the work item's cap or phase rules.
-- [ ] AC-2.2 : If the session is rejected again right after the wake, the module waits for the new lift time; after three failed wakes for one event it stops and alerts once ("limit not lifting").
-- [ ] AC-2.3 : A session the pilot stopped on purpose while it waited is not woken.
-- [ ] AC-2.4 : The wake is visible: it appears in the event with its time and outcome.
-
-**Cases:** nominal: lift at 04:40, wake at 04:41, session continues; edge: the machine restarted during the wait (session stopped, not by the pilot), the wake resumes it; error: pilot stopped it, nothing happens; edge: still rejected at the wake, backoff, then alert after three tries.
-
-### US-3 : A fallback model per role, used when it can help
-**As** the pilot, **I want** to declare, for each role, the models a session may fall back to when its model's limit is reached, **so that** cheap work continues on another model instead of waiting.
+### US-2 : A warning before the 5-hour limit
+**As** the pilot, **I want** to be alerted once when the 5-hour usage passes 80 %, **so that** I can arrange my work before sessions stop.
 
 **Acceptance Criteria:**
-- [ ] AC-3.1 : The pilot declares an ordered list of fallback models for a role (at most three), in the same declaration as its model and effort. A session cannot declare or change it.
-- [ ] AC-3.2 : When a limit that is specific to the session's model is reached and the role has an untried fallback, the session continues on the first untried fallback of its role, and never on a model the role does not declare.
-- [ ] AC-3.3 : When the limit is account-wide, or its scope is not known, or the role has no fallback, or the tool cannot continue a conversation on another model, the session waits (US-2).
-- [ ] AC-3.4 : Each switch is visible: which session, model before and after, why, until when the first model is limited. It is kept.
-- [ ] AC-3.5 : After a switch the session is not flagged as running "the wrong model" (ST-38b gap alert) and keeps showing its role's primary model next to the one it runs.
+- [ ] AC-2.1 : When the 5-hour usage reaches 80 % or more, one alert is raised for that window; it names the percentage and the reset time.
+- [ ] AC-2.2 : It is not repeated for the same window, even if the usage goes under and over 80 % again, nor at each new reading. A new window (a later reset time) can raise a new alert.
+- [ ] AC-2.3 : The alert stays visible until its window resets, and is readable by every surface that reads the usage.
 
-**Cases:** nominal: a limit specific to the main model, two coders with a fallback switch, the decider without one waits; edge: first fallback also limited, the second is tried; edge: all fallbacks tried, wait; error: a five-hour account-wide limit, no switch even with fallbacks declared.
+**Cases:** nominal: 79 % then 81 %, one alert; edge: exactly 80 %, alert; edge: 85 % at the first reading ever, alert; edge: 90 % then 70 % then 90 % in one window, still one; edge: next window, a new alert.
 
-### US-4 : What consumption is known, and what is not
-**As** the pilot, **I want** to see how much OpenArbitre's own sessions consumed and to be told plainly what the tool does not let me see, **so that** I do not read an invented percentage.
+### US-3 : A limit that was hit, and until when
+**As** the pilot, **I want** a session that stopped because the limit was hit to say so and say until when, **so that** idle sessions do not stay unexplained.
 
 **Acceptance Criteria:**
-- [ ] AC-4.1 : The pilot reads, per provider, the consumption of the sessions the module started (per session and per role) as the tool counts it, marked "OpenArbitre sessions only".
-- [ ] AC-4.2 : Where the tool exposes no ceiling, no estimate of the moment of reaching a limit is shown, and the line says "ceiling not exposed by the tool".
-- [ ] AC-4.3 : The rules "warning before a limit" and "estimated end" are shown as watched rules of the provider, with the reason (existing watched-rule list).
-- [ ] AC-4.4 : The number "sessions running out of the limit" of the overview can be read from one read-only action (the screen itself is an interface story).
+- [ ] AC-3.1 : Within one poll of the session's last message, a session whose conversation ended on a usage-limit rejection shows "limit hit" with the kind of limit (five hours, weekly, other) and the time it lifts.
+- [ ] AC-3.2 : The pilot is alerted once per limit event on that session, naming the time it lifts. Never repeated while the event stands.
+- [ ] AC-3.3 : When the session goes on working after the rejection, the event is closed and no longer shown.
+- [ ] AC-3.4 : Events are kept and readable (the last ones: session, kind, hit time, lift time).
+- [ ] AC-3.5 : This is the **only** source of limit information when the status line source gives no reading (US-1 AC-1.4): the gauge side says "unavailable" and the event side still shows what was hit.
 
-**Cases:** nominal: two sessions with counts, no estimate, marked; edge: the count of one session cannot be read, it shows "unknown", never 0; edge: a provider that does expose a ceiling later (a future launcher) is displayed with its estimate by the same view.
+**Cases:** nominal: a coder hits the 5-hour limit at 03:12, shows "limit hit until 04:40", one alert; edge: the weekly limit lifts tomorrow, one alert; edge: the tool's last line is unreadable, no event (never guessed).
+
+### US-4 : Always in view in the interface
+**As** the pilot, **I want** the two gauges and the alerts on every screen of the React interface, **so that** I do not have to open a page to know.
+
+**Acceptance Criteria:**
+- [ ] AC-4.1 : The two gauges (5 h, 7 d) with percentage, reset time and age of the reading are visible on every screen, not only the overview.
+- [ ] AC-4.2 : The 80 % alert and the number of sessions blocked by a hit limit are shown with them; an alert is announced like the existing alerts of the interface (readable by a screen reader).
+- [ ] AC-4.3 : An "unavailable" gauge says why in words and is visibly not a value (no empty bar that reads as 0 %).
+- [ ] AC-4.4 : The overview's number "sessions running out of the limit" (wireframe `01a`, stub until now) is real.
+
+**Cases:** nominal: both gauges, one alert; edge: the server cannot answer, the block says it cannot read, not "0 %"; edge: the usage action is missing from the server's catalogue, the block is greyed with its story (the existing real-or-greyed rule).
 
 ## Business rules
 
-- A limit is a fact of the tool read from what the tool wrote; the module never infers a limit from a silence.
-- A session never moves to a model its role does not declare. The pilot alone declares roles and their fallbacks.
-- A wake never interrupts a turn, never ignores the cap or the phase rules, and never revives a session the pilot stopped.
-- One alert per limit event per session.
+- The usage shown is the account's, as of the last reading of a session OpenArbitre launched; it is never computed, extrapolated or estimated by the module.
+- OpenArbitre never reads, edits or depends on the user's own settings or status line script.
+- One alert per window (80 %) and one per limit event; never repeated while the situation stands.
+- An absent reading is "unavailable", never zero.
 
 ## Out of scope
 
-- Other providers and their keys (RG-30.5); a fallback to another provider. The view already carries a provider key, one value today.
-- Predicting a limit, a pilot-declared budget, a spending cap per chantier; the "warning at 80 %" (not buildable from the tool's output, see arbitrations A-1).
-- Account-level consumption by sessions the module did not start (the pilot's terminal sessions).
-- Returning a session to the main model after a switch (AMB-34: arbitrations A-4).
-- Choosing the model of a session from its task or cost; the orchestrator's decisions (ST-50).
-- A screen: the interface stories wire the overview number and the roles form to the actions added here.
-- Pausing running sessions before a limit hits.
+- Waking a session when its limit lifts, fallback models per role, several providers and models, a switch of model (all `backlog.md` BL-6).
+- A pilot-declared budget, a spending cap, an estimate of the moment a limit will be reached (the percentage and reset time are shown as given).
+- The spend limit behind a gateway (`rate_limits.spend_limit`).
+- Usage by sessions the module did not start, except as the account percentage that the module's sessions report.
+- Alert at 80 % of the 7-day window (asked for the 5-hour window only).
+- Pausing or stopping sessions as the usage grows.
+- Notification delivery outside the interface (the bell, browser notifications: no story yet).
 
 ## Hypotheses
 
-- [HYPOTHESIS] The last assistant line of the conversation's transcript carries the rejection (`error: rate_limit`, `quotaLimits`) as it did in the 12 local samples; the format is undocumented, so the read fails soft to "no event".
-- [HYPOTHESIS] A background session that hit a limit ends its turn (state idle or done) rather than looping; not measured with `--bg` (listed for the live run, `arbitrations.md` A-5).
-- [HYPOTHESIS] Continuing a conversation on another model needs the saved flags re-passed with `--model` (a copy with a new id, S7 Q4); not measured. The fallback switch ships behind a capability that the live run turns on.
-- [HYPOTHESIS] Only `five_hour` and `seven_day` limits exist for this account's sessions; a model-specific limit type has never been seen locally and its name is unverified.
-- [HYPOTHESIS] Semi-trusted agents (as ST-38a/b).
+- [HYPOTHESIS] A `--bg` session runs its status line command; **unknown**, settled by the live run (A-1). Without it, only US-3 gives information.
+- [HYPOTHESIS] The pilot's account type returns `rate_limits`: the documentation says only claude.ai Pro, Max and Ultra subscribers (or a gateway with a spend limit), and `claude auth status` on this machine says `subscriptionType: team`. The pilot's own status line script reads those fields; whether they show for him is to check (A-2).
+- [HYPOTHESIS] The usage of a window does not need to be monotonic: the newest reading wins.
+- [HYPOTHESIS] The last assistant line of the transcript carries the limit rejection as in the 12 local samples (US-3); undocumented, fail-soft.
+- [HYPOTHESIS] Semi-trusted agents (as ST-38a): a session can report a false usage; the guard is validation, not trust.
 
 ## Open questions
 
-All in `arbitrations.md` (A-1 to A-8).
+`arbitrations.md` (A-1 to A-3).

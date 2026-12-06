@@ -1,147 +1,153 @@
-# Architectural framing: ST-43, Seeing usage limits coming, and work that goes on without me
+# Architectural framing: ST-43, Seeing usage limits coming (v3, reduced scope)
 
-Sources: `02_specs.md` (RG-ST43-*), frame `.ctdd/cadre/03_archi.md` (port `Launcher`, store layout), ST-38b `03_archi.md` (read from `origin/st-38b/story`; its `role.rs`, `wake.rs`, transcript tail read and push are designed, not merged), ST-38a/ST-39 decision records, S7 `.ctdd/spikes/S7.md`, code at `5ebd796`. Descriptive: the plan decides the how. Phase 3 applied by hand: the `architecte` skill returned instructions only.
+Sources: `02_specs.md` (RG-ST43-*), frame `.ctdd/cadre/03_archi.md` (port `Launcher`, store layout), ST-38a (`write_files`, session identity proof), ST-38b `03_archi.md` (read from `origin/st-38b/story`; transcript tail and `tool_session`, for US-3 only), S7 `.ctdd/spikes/S7.md`, the Claude Code status line documentation, code at `a3f58ba`. Descriptive: the plan decides the how. Phase 3 applied by hand: the `architecte` skill returned instructions only. v2 of this file (commit `a3f58ba`) was written before the status line source was known and is superseded.
 
 ## Claude Code facts (each with where it was checked)
 
-Installed: `claude --version` = 2.1.337 (run 2026-12-06). All checks are read-only (`--help`, field names of local files); no session was started. Values read are limit kinds, epoch seconds and counts; no conversation text was read beyond the one-line limit message.
+Installed: `claude --version` = 2.1.337 (2026-12-06). Documentation fetched 2026-12-07 from `https://code.claude.com/docs/en/statusline` ("Customize your status line"); line references below are to that page as fetched. Local checks are read-only; no session was started.
 
-| Question | Verdict | Checked |
+| Question | Verdict | Source |
 |---|---|---|
-| Does `agents --json` carry usage or a limit? | **No.** Fields over the 42 entries of `--all`: `id, cwd, kind, startedAt, sessionId, name, state, pid, status` (+ `waitingFor` while waiting). No model, no tokens, no limit. `claude agents --help` offers no usage option | `claude agents --json --all` run today, key set counted; `claude agents --help`; same set as S7 Q2 |
-| Is a limit **hit** observable? | **Yes, after the fact, in the transcript.** An assistant line with `error: "rate_limit"`, `apiErrorStatus: 429`, `apiError: "usage_limit_reached"`, `apiErrorParams.rate_limit_info` and `quotaLimits = {status: "rejected", resetsAt: <epoch s>, rateLimitType, overageStatus, overageDisabledReason, unifiedRateLimitFallbackAvailable, isUsingOverage, upgradePaths?, lowPriority*?}`; its text is the human line ("You've hit your 5-hour limit · resets 4:40am (Europe/Paris)"). 12 lines found in `~/.claude/projects/*/*.jsonl` across sessions, field names and values read with a script that prints only keys and these values | local transcripts read read-only on 2026-12-06 (the lines are the 2026-12-05 and 2026-12-06 rejections of the recalibration) |
-| Which limit kinds exist? | `rateLimitType` seen: **`five_hour`** (10 lines) and **`seven_day`** (2 lines); every `status` seen is `rejected`. Both are plan-wide: they belong to the account, not to a model. A model-specific kind has **not** been seen; its name is unverified. `overageStatus: "rejected"` with `overageDisabledReason: "out_of_credits"` in all samples | same read |
-| Is a **warning** or a consumption percentage exposed? | **Not found.** No `allowed_warning`, no `utilization`, no ceiling in any local line; the only `quotaLimits.status` is `rejected`. Interactive `/usage` and the status line are not scriptable here and were **not verified** | same read; `claude --help` (no usage command or option) |
-| Is a reset time given in a machine form? | **Yes**: `resetsAt` epoch seconds (UTC), also `plan_limit_line` text for the weekly one. First sample of each kind: a 5-hour hit at 00:29Z resets at 03:40Z (about 3 h later); a weekly hit at 2026-12-05T16:52Z resets at 2026-12-06T12:00Z (about 19 h later, "weekly limit · resets 1pm"). A weekly reset can thus be a day away, not always days | same read |
-| Per-session consumption? | The job file `~/.claude/jobs/<short id>/state.json` has an integer `tokens` (a running count, e.g. 147682 on one job) and `detail`, `inFlight`, `respawnFlags`, `state`. Undocumented. No ceiling next to it. In print mode the `result` event carries `total_cost_usd` and `modelUsage` (S7 Q1), unusable for a `--bg` session | local `~/.claude/jobs/*/state.json` key set read today; S7 Q1, Q4 |
-| Tool-side fallback? | `claude --help`: `--fallback-model <model>` "Models to fall back to when the main model is busy or unavailable (comma-separated, in order). The main model is tried again at the start of each turn." The help does not say it covers a usage limit (busy/unavailable reads as overload, not a quota), nor whether `--bg` honours it. `unifiedRateLimitFallbackAvailable: false` in every rejection sample hints at a tool-side fallback concept; its meaning is unverified | `claude --help` today; samples |
-| Resume on another model | `claude --bg --resume <id>` **with any flag** starts a copy with a new id and drops the saved options (S7 Q4). So continuing on a fallback is a copy; the saved `respawnFlags` in the job file would have to be re-passed. **Not measured** | S7 Q4; job file key `respawnFlags` |
-| Does a background session at a limit end its turn? | **Not measured** with `--bg`. The 12 rejections are persisted as assistant lines, so the turn ended on them in those (mostly interactive) sessions. The tool's own retry (`lowPriorityRetryAfterSeconds` 20, `lowPriorityMaxWaitSeconds` 1200 in some samples) may delay the end | samples; to confirm in the live run (`arbitrations.md` A-5) |
-| What `claude agents` shows for such a session | **Not measured**: likely `inactive` (`done`/`blocked`) after the turn | S7 Q2 vocabulary; to confirm |
+| Does a program get the usage percentage? | **Yes, through the status line command.** The command declared in settings receives a JSON session object on stdin. `rate_limits.five_hour.used_percentage` and `rate_limits.seven_day.used_percentage`: "percentage of the 5-hour or 7-day rate limit consumed, from 0 to 100". `rate_limits.five_hour.resets_at` and `rate_limits.seven_day.resets_at`: "Unix epoch seconds when the 5-hour or 7-day rate limit window resets". (Also `rate_limits.spend_limit.*` behind a Claude apps gateway: out of scope.) Example in the page: `five_hour {used_percentage: 23.5, resets_at: 1738425600}`, `seven_day {41.2, 1738857600}` | Status line docs, field table ("rate_limits.five_hour.used_percentage …" and "… resets_at" rows) and the JSON example under "Available data" |
+| When is `rate_limits` present? | "appears only for claude.ai Pro, Max, and Ultra subscribers, or behind a Claude apps gateway that sets a spend limit for you. Even then, it appears only after the first API response in the session. Each window may be independently absent, and Claude Code drops a window once its `resets_at` time passes." **This machine's account is `subscriptionType: team`** (`claude auth status`, 2026-12-07), a plan the page does not list. The pilot's own status line script `~/.claude/statusline.sh` reads `.rate_limits.five_hour`, so he likely sees it; whether it shows is to confirm (A-2) | Status line docs, notes under "Available data" (`rate_limits` bullet); `claude auth status`; first lines of `~/.claude/statusline.sh` (field names only) |
+| When does the command run? | At session start (also on resume), then on a new assistant message, `/compact`, a permission-mode change, vim-mode toggle, a change of the `command`, an optional `refreshInterval` timer (minimum 1 s), and when a rate-limit window "reaches its `resets_at` time". Updates are debounced at 300 ms, and "if a new update triggers while your script is still running, Claude Code cancels the in-flight script". "The event-driven triggers can go quiet when the main session is idle" | Status line docs, "How status lines work" |
+| Settings form | `"statusLine": {"type": "command", "command": "…", "padding": …}` in a settings file; optional `refreshInterval`. `--settings <file-or-json>` loads more settings (S7 Q1: `--settings` carries `env`, `hooks`, `sandbox`); with `--setting-sources ""` the user's own settings, including the user's status line, are not loaded in a launched session (S7) | Status line docs, "Manually configure"; `claude --help` (`--settings`, `--setting-sources`); S7 Q1, Q5 |
+| Workspace trust | The command runs "under the same workspace trust rule as hooks in settings files"; until the trust dialog is accepted "the status line stays blank". `--bg` already refuses an untrusted workspace (S7 reservation 2) | Status line docs, "Workspace trust required"; S7 |
+| **Does a `--bg` session (no terminal) run it?** | **Not known.** The documentation describes an interactive status bar and does not mention background sessions. Not measured; goes to the live run shared with ST-38b (`arbitrations.md` A-1) | Status line docs (silent); not measured |
+| Next candidate if it does not | Hook input: S7 Q5 shows every hook payload carries `session_id`, `cwd`, `transcript_path`, `permission_mode`; whether any hook payload carries `rate_limits` is **not verified** (named as the next source to check, not built) | S7 Q5; not verified |
+| Does `agents --json` carry usage? | No: fields `id, cwd, kind, startedAt, sessionId, name, state, pid, status` (+ `waitingFor`) over the 42 entries of `--all` | `claude agents --json --all`, key set counted 2026-12-06 |
+| Is a limit **hit** observable? | Yes, after the fact, in the transcript: an assistant line with `error: "rate_limit"`, `apiErrorStatus: 429`, `quotaLimits = {status: "rejected", resetsAt: <epoch s>, rateLimitType, …}`. 12 lines in `~/.claude/projects/*/*.jsonl`: `rateLimitType` `five_hour` (10) and `seven_day` (2), every status `rejected`. First weekly sample: hit 2026-12-05T16:52Z, `resetsAt` 2026-12-06T12:00Z. Undocumented format | local transcripts, field names and numbers read (no conversation text) |
 
-**Consequences that shape the design.** (1) Consumption against a ceiling cannot be built: the story reports events and the module's own token counts, marked. (2) The observed limits are account-wide, so a same-provider fallback does not help; the wait with an automatic resume is the main path, the switch is for a model-scoped kind that has not been seen yet. (3) The switch is a copy and unmeasured: it ships behind a capability the adapter does not declare until a live run.
+**Consequences.** (1) The gauges have a documented source and an undocumented-for-background one: the story ships the source and the display, and says "unavailable" until the live run proves it. (2) The same JSON arrives at every run; only two windows are used. (3) A run is cheap and may be cancelled: the entry point must be fast and its write atomic. (4) The hit event is the independent fallback and the only thing that works if background sessions do not run the command.
 
 ## Codebase scope
 
 | Module | Current role | Impact | Action |
 |---|---|---|---|
-| `crates/agents/src/launcher.rs` | port `Launcher`, `Capability`, `SimLauncher` | add `limit_event`, `consumption`, `resume_on`; `Capability::{LimitFacts, LimitCeiling, ResumeWithModel}`; `SimLauncher` scripts facts per poll, tokens, a resume on a model | modification |
-| `crates/agents/src/limit.rs` (new) | — | `LimitFact`, `parse_limit`, `scope_of`, `event_key`, `decide`, `wake_due`, event status transitions, `limit_alert` | creation (pure, Core) |
-| `crates/agents/src/adapters/claude_code.rs` | adapter | `limit_event` (shares the tail read with ST-38b `effective_model`), `consumption` (job file), declares `LimitFacts`; **not** `ResumeWithModel` | modification (Gen zone, as ST-38b) |
-| `crates/agents/src/session.rs` | state, alerts, watched rules | `Alert::{LimitReached, LimitNotLifting}`, three watched rows | modification (small) |
-| `crates/agents/src/{lib,refusal}.rs` | module list, ids | `mod limit`; `fallbacks_invalid` | one line each |
-| `crates/agents/src/role.rs` (ST-38b) | declaration validation | `fallbacks` in `Declaration`, `validate_fallbacks` | modification (after ST-38b merge) |
-| `crates/cli/src/wiring/agents_limit.rs` (new child) | — | `agents.limits.show`, the limit scan inside the refresh, event store, wake push creation, switch execution | creation |
-| `crates/cli/src/wiring/agents_session.rs` | launch, poll, stop | the poll hands the transcript-facing session list to the limit scan; `session_stop` cancels the open event; list column `limit`, `model_running` | modification (small, field additions; file is 30 KB) |
-| `crates/cli/src/wiring/agents_role.rs`, `agents_wake.rs` (ST-38b) | role set/list, push | `fallbacks` in set/list; push kind `Limit` | modification (after ST-38b merge) |
-| `crates/cli/src/wiring/agents.rs` | descriptors, dispatch | one descriptor `agents.limits.show` | small |
-| `crates/web/ui/src/` | React UI, greyed parts | none here (interface story wires the overview number) | none |
+| `crates/agents/src/limit.rs` (new) | — | `parse_usage`, `Reading`, `Gauge`/`gauge`, `high_usage`, `alert_key`; `parse_limit`, `event_key` (US-3) | creation (pure, Core) |
+| `crates/agents/src/launcher.rs` | port `Launcher`, `Capability` | `Capability::UsageReport`; `limit_event` (US-3); `SimLauncher` scripts facts | modification |
+| `crates/agents/src/session.rs` | state, alerts, watched rules | `Alert::LimitHit`; watched row for `UsageReport` | modification (small) |
+| `crates/agents/src/adapters/claude_code.rs` | adapter | `limit_event` over ST-38b's tail helper (US-3); `UsageReport` **not** declared until the live run | modification (Gen zone) |
+| `crates/agents/src/{lib,refusal}.rs` | module list, ids | `mod limit`; `usage_invalid` | one line each |
+| `crates/cli/src/wiring/agents_limit.rs` (new child) | — | `agents.usage.ingest`, `agents.limits.show`, the alert creation, the event scan (US-3) | creation |
+| `crates/cli/src/wiring/agents_session.rs` | launch, poll, stop | `write_files` adds `statusLine`; list column `limit`; the poll hands facts to the scan (US-3) | modification (small) |
+| `crates/cli/src/status_line.rs` (new), `crates/cli/src/main.rs` | entry points | the `status-line` first word, like `mcp` | creation + 3 lines |
+| `crates/cli/src/wiring/agents.rs` | descriptors, dispatch | two descriptors | small |
+| `crates/web/ui/src/usage.ts` (new), `usage.test.ts` (new) | — | `usageView`, time formatting | creation (pure) |
+| `crates/web/ui/src/App.tsx` | shell, sidebar, banners | usage block in the sidebar, alert banners | modification |
+| `crates/web/ui/src/{greyed.ts, screens/Overview.tsx, greyed.test.ts}` | greyed rule, overview | `GREYED.usage`; sub-line on `Sessions running` | small |
 | `crates/core` | frozen contract | none | none |
 
 ### Targeted tree
 ```
-crates/agents/src/limit.rs                                              new
-crates/agents/src/{launcher.rs, session.rs, lib.rs, refusal.rs}         edits
-crates/agents/src/{role.rs}                                             fallbacks (after ST-38b)
-crates/agents/src/adapters/claude_code.rs                               limit_event, consumption
-crates/agents/tests/limit.rs                                            new
-crates/agents/tests/fixtures/{rejected_five_hour.jsonl, rejected_seven_day.jsonl,
-                              rejected_sidechain_last.jsonl, not_rejected_tail.jsonl,
-                              job_state_tokens.json}                    new (from the 12 real lines, values reduced)
-crates/cli/src/wiring/agents_limit.rs                                   new
-crates/cli/src/wiring/{agents, agents_session, agents_role, agents_wake}.rs   edits
-crates/cli/tests/agents_limit.rs                                        new (store level, SimLauncher, fake claude home)
-crates/cli/tests/agents_session_live.rs                                 `#[ignore]` cases (A-5)
-docs/decisions/ST-43-limits.md                                          the why (with the code)
-CONTRIBUTING.md                                                         glossary, ids, records, actions
+crates/agents/src/limit.rs                                     new
+crates/agents/src/{launcher.rs, session.rs, lib.rs, refusal.rs}   edits
+crates/agents/src/adapters/claude_code.rs                      limit_event (US-3)
+crates/agents/tests/limit.rs                                   new
+crates/agents/tests/fixtures/{status_line_both.json, status_line_five_only.json,
+    status_line_bad_values.json, rejected_five_hour.jsonl, rejected_seven_day.jsonl,
+    rejected_sidechain_last.jsonl, not_rejected_tail.jsonl}    new (structure of the doc example and of the real lines; values reduced)
+crates/cli/src/status_line.rs                                  new
+crates/cli/src/{main.rs}                                       one first-word branch
+crates/cli/src/wiring/agents_limit.rs                          new
+crates/cli/src/wiring/{agents, agents_session}.rs              edits
+crates/cli/tests/{status_line.rs, agents_limit.rs}             new
+crates/cli/tests/agents_session_live.rs                        `#[ignore]` live cases (A-1)
+crates/web/ui/src/{usage.ts, usage.test.ts, UsageBlock.tsx}      new
+crates/web/ui/src/{App.tsx, greyed.ts, greyed.test.ts, screens/Overview.tsx}   edits
+docs/decisions/ST-43-usage.md                                  the why (with the code)
+CONTRIBUTING.md                                                glossary, ids, records, actions, entry point
 ```
 
 ## Existing patterns to follow
 
 | Pattern | Where | Follow? | Notes |
 |---|---|---|---|
-| Pure rules in `arbitre-agents`, wiring reads facts and writes | `session.rs`, `chantier.rs`, ST-38b `role.rs`, `wake.rs` | Yes | `limit.rs` takes plain values |
-| Alert on entry into a state, re-armed on leaving | `session.rs` `alert_transition` | Yes | `alerted` stamp on the event |
-| Poll loop is the only timer | ST-38a M1, ST-38b 3.7 | Yes | the scan and the wake creation run inside `agents.session.refresh`; no new thread |
-| Record first, tool second, restore on failure; launch lock | `agents_session.rs` `reserve`/`undo`/`lock` | Yes | the switch uses ST-38b's resume reservation |
-| Delivery by the push route | ST-38b `plan_delivery`, `agents/push/*` | Yes | the wake is a push of kind `Limit`; no second delivery path |
-| Add-only record fields, canonical-JSON list in a text field | `links`, `alerts_of` | Yes | `wakes`, `switches`, `fallbacks` |
-| Fail-soft undocumented-format read | ST-38b transcript tail | Yes | one tail read helper in the adapter returns the last 64 KB; `effective_model` and `limit_event` both parse it. `ponytail:` two parses per session per poll; one cached tail if it shows in a profile |
-| Watched rules for absent capabilities | `watched_rules` | Yes | three new rows |
-| `pilot_only` actions absent from sessions' catalogue | `agents_pilot.rs` | Yes | `role.set` (already), nothing new; `limits.show` is open and read-only |
-| Fake claude home for tests | ST-38b `ARBITRE_CLAUDE_HOME` | Yes | transcripts and job files |
+| Pure rules in `arbitre-agents`, wiring reads facts and writes | `session.rs`, `chantier.rs` | Yes | `limit.rs` takes plain values |
+| A first-word entry point handled before argument parsing | `main.rs` `mcp` | Yes | `status-line` the same way, with `--store` |
+| Per-session settings and env written in a private directory | `agents_session.rs` `write_files` | Yes | one key added; `private_write` as today |
+| Session identity by `ARBITRE_SESSION` and token env | ST-38a, `call.rs` `caller` | Yes | the settings' `env` reaches the status line command (it runs in the session's environment) |
+| Alert once on entry | `session.rs` `alert_transition` | Yes | US-3 per session; US-2 by create-if-absent record |
+| The refresh loop is the only timer | ST-38a M1 | Yes | no timer; reports arrive by the tool's own runs |
+| Read hook with re-read on store change | `store.tsx` `useRead` | Yes | the block uses it |
+| Real-or-greyed from the catalogue | `greyed.ts` | Yes | one entry |
+| Pure view logic tested with `node --test` | `projects.ts`, `model.ts` | Yes | `usage.ts` |
+| Add-only record fields, fail-soft undocumented read | ST-38b | Yes | `agents/usage/*`, `agents/limit/*` |
 
 ## Interfaces to define
 
 ### New
 ```
-// launcher.rs
-Capability + LimitFacts        // the tool writes rejections we can read   (claude-code: yes)
-           + LimitCeiling      // the tool exposes ceiling and consumption (claude-code: no)
-           + ResumeWithModel   // continue a conversation on another model  (claude-code: not until the live run)
-trait Launcher + {
-    fn limit_event(&self, tool_session: &str) -> Read<Option<LimitFact>>;   // Read = Ok(value) | Unread
-    fn consumption(&self, tool_ref: &str) -> Option<u64>;
-    fn resume_on(&self, reference: &str, model: &str, message: Option<&str>) -> Result<Resumed, LaunchError>;
-}
 // limit.rs
-LimitFact { kind: String, resets_at_s: u64, at_ms: u64 }
-Scope { Account, Model(String) }
+Reading { pct: f64, resets_at_s: u64 }
+Report { five_hour: Option<Reading>, seven_day: Option<Reading> }
+parse_usage(json: &str, now_ms: u64) -> Result<Report, Refused>      // usage_invalid on non-object / > 256 KiB
+Gauge { Value{pct, resets_at, read_at, old} | Reset{resets_at} | Unavailable(Reason) }
+gauge(stored: Option<Stored>, now_ms: u64) -> Gauge
+high_usage(pct: f64) -> bool                                          // >= 80.0
+alert_key(provider, window, resets_at_s) -> String
+LimitFact { kind: String, resets_at_s: u64, at_ms: u64 }              // US-3
 parse_limit(line: &str) -> Option<LimitFact>
-scope_of(kind: &str) -> Scope
-event_key(session: &str, kind: &str, resets_at_s: u64) -> String        // lim-<16 hex>
-Decision { Wait, Switch(String) }
-decide(scope: &Scope, model_in_use: &str, fallbacks: &[String], tried: &[String], caps: &[Capability]) -> Decision
-wake_due(now_ms, resets_at_ms, wakes: &[Wake]) -> WakeVerdict           // Due | NotYet | Exhausted
-EventStatus { Open, Closed, Cancelled, Failed }
+event_key(session: &str, kind: &str, resets_at_s: u64) -> String      // lim-<16 hex>
+// launcher.rs
+Capability + UsageReport
+trait Launcher + fn limit_event(&self, tool_session: &str) -> Read<Option<LimitFact>>   // Read = Ok | Unread; US-3
+// status_line.rs
+run(args: &[&str]) -> ExitCode                                        // reads stdin, calls agents.usage.ingest, prints one empty line
+// actions
+agents.usage.ingest {json}     proven session or pilot
+agents.limits.show             open, read-only
+```
+```
+// usage.ts
+usageView(data: unknown, nowMs: number): { gauges: GaugeView[]; alerts: AlertView[]; blocked: number; events: EventView[] }
 ```
 
 ### Existing, extended
-- ST-38b `Declaration` gains `fallbacks: Vec<String>`; `agents.role.set/list` carry it; `PushKind` gains `Limit { kind }`; `Rec` gains `switches`.
-- `plan_poll`/`Update` carry `limit: Read<Option<LimitFact>>` per session so one apply writes it with the state.
+- `write_files` returns the same two paths; the settings JSON gains `statusLine`.
+- Session list rows gain `limit` (US-3); no `State` change.
 
-## Store layout (the contract the overview and ST-50 read)
+## Store layout (the contract the interface and later stories read)
 
 | Record | Id | Fields |
 |---|---|---|
-| `agents/limit/<key>` | `lim-<16 hex>` | `session`, `provider`, `kind`, `scope`, `resets_at` (ms), `at`, `status`, `wakes` (list `{at, outcome}`), `action`, `alerted` |
-| `agents/role/<role>` (ST-38b, add-only) | role word | `fallbacks` (canonical JSON list; empty = none) |
-| `agents/session/<id>` (add-only) | `s-…` | `switches` (list `{at, from, to, event, until}`) |
-| `agents/push/<key>` (ST-38b) | | `origin = limit`, `kind = Limit` |
+| `agents/usage/<provider>` | `claude-code` | `five_hour_pct`, `five_hour_resets` (ms), `five_hour_at` (ms), `seven_day_pct`, `seven_day_resets`, `seven_day_at`, `session`, `at` |
+| `agents/usage-alert/<key>` | `claude-code-five_hour-<resets_at s>` | `pct`, `resets_at`, `at` (created once) |
+| `agents/limit/<key>` | `lim-<16 hex>` | `session`, `provider`, `kind`, `resets_at` (ms), `at`, `status`, `alerted` (US-3) |
 
-Readers go through `agents.limits.show`, `agents.session.list`, `agents.role.list`, `agents.push.list`, never the raw fields.
+Readers go through `agents.limits.show` and `agents.session.list`, never the raw fields.
 
 ## For the next readers (designed for, not built)
 
-- **Overview screen.** `waiting` of `agents.limits.show` is the "sessions running out of the limit" number of the wireframe (`01a`, stub); `GREYED.overview` keeps naming the screen story. Secondary info as AC-3.4 of ST-45: the view is one list, no main-screen weight.
-- **Roles form (interface story).** Reads `fallbacks` through `agents.role.list`, writes through `agents.role.set`.
-- **A second launcher.** The union `ceiling: unknown | {…}` and `Capability::LimitCeiling` are where a forecast and the 80 % warning would plug in; nothing else changes.
+- **BL-6** (wake at lift, fallback models per role, several providers): reads `agents/limit/*` and the gauges; the event record is the hook. The v1 design is in commit `a3f58ba` (`.ctdd/stories/ST-43/` at that commit).
+- **Notifications (no story yet):** the alert records are the source of a bell.
+- **A second launcher:** `provider` is a key everywhere; `Capability::UsageReport` is per launcher.
 
 ## Constraints and limits
 
-- **Frozen contract**: no change to `arbitre-core`. New records, ids (`fallbacks_invalid`), alerts and one action are add-only and go to CONTRIBUTING.
-- **No new dependency.** `serde_json` and `sha2` are already used; the epoch is plain integer arithmetic.
-- **Transcript read**: the same 64 KB tail as ST-38b; undocumented, any failure is `Unread`/`None`. The rejection must be the last conversation line, so the cost is one tail parse.
-- **Time**: all comparisons in ms from the module's clock; the tool's `resetsAt` is seconds and is converted once. The message text (wall clock in Europe/Paris) is never parsed.
-- **Concurrency**: event writes, push creation and the switch run under the launch lock, never across a tool call (as ST-38b).
-- **Wake rides ST-38b's delivery**: idle-only, stop then resume; a human attached in a terminal to an idle session would be disconnected (ST-38b stated ceiling). The wake adds one more cause for that stop; a session in a terminal that hit a limit is the likeliest case. `ponytail:` accepted (ST-38b A-2).
-- **Backward compatibility**: sessions and roles without the new fields read as before.
+- **Frozen contract**: no change to `arbitre-core`; new records, ids, one action pair and one entry point are add-only and go to CONTRIBUTING.
+- **No new dependency**: `serde_json` and `sha2` are used already; the UI adds no package.
+- **Shell quoting**: the command line is parsed by a shell run by the tool; `<exe>` and `<store>` are quoted for it (single quotes, embedded quote escaped); a test parses the line back.
+- **Speed and cancellation**: the tool may cancel a run on the next update; one store transaction per report, no partial state. `ponytail:` a process start per message; upgrade path: none needed unless the store write shows in a profile.
+- **Trust of the report**: a launched session can report any numbers (semi-trusted). The guard is validation (range, window plausibility, size) and the proof of identity; the worst case is a wrong gauge for the pilot, who can compare with the tool's own display. Nothing acts on the number except one alert.
+- **Backward compatibility**: sessions launched before this story have no `statusLine` in their saved settings and report nothing; the gauges say "unavailable" until a new session reports.
+- **Rolling window**: the newest report wins per window; a stale session's late report could briefly show a lower or higher value (CONFLIT-2).
 
 ## Decisions
 
-1. **Events, not forecasts.** The tool gives no ceiling; the module reports what it can prove (a rejection, its lift time) and marks the rest. The alternative (a pilot-declared budget, or a ceiling learned from the hits) invents a number the tool does not stand behind.
-2. **Wait is the main path; the switch only for a model-scoped kind.** The two observed kinds are account-wide; a same-provider fallback would loop on the same wall. Unknown kinds wait.
-3. **Waiting is derived, `State` unchanged.** RG-26.1 makes state a function of the tool's report; adding a variant touches every `match` in two crates for a value that the tool never reports.
-4. **The wake is a push.** ST-38b already has idle-only delivery, the cap and phase checks, retries and alerts; a second route would duplicate them.
-5. **The pilot's stop cancels.** Without it an intentional stop would be undone at the lift; with it, a restart (no stop action) is still healed.
-6. **Switch behind a capability.** The adapter does not claim what was not measured; the decision function and the wiring are tested on the simulator and the day the live run shows the settings survive, one line turns it on.
-7. **Consumption from the job file, marked partial.** The only per-session counter the tool keeps; it covers the module's sessions only, which the label says.
+1. **The tool's own status line mechanism is the gauge source.** It is documented, gives both windows and reset times, and needs no estimate from the module. The alternative (the user's script, a transcript scan) was refused: a user script is the user's, and a scan only sees hits.
+2. **OpenArbitre owns the command.** Declared in the settings it already writes per session, so it exists only where OpenArbitre launched the session and never touches the user's configuration.
+3. **The gauge is "unavailable", not zero, when nothing was reported.** The `--bg` behaviour is unknown, so absence is a normal state that the display must carry honestly; the live run turns the capability on.
+4. **Newest report wins per window.** Simple and order-free enough; a max rule would assume the usage never falls inside a window, which the documentation does not state.
+5. **One alert per 5-hour window by record creation.** An insert-if-absent keyed on the window's reset time makes "once" a property of the store, not of a poll's memory.
+6. **Hits stay as the fallback source and the cause of idle sessions.** They are the only information when the command does not run, and the thing that actually stops work.
+7. **The interface block lives in the shell.** "Always visible" means every screen: the sidebar, not a page.
 
 ## Anti-patterns detected (existing debt that touches the story)
 
 | Anti-pattern | Where | Impact | Recommendation |
 |---|---|---|---|
-| `agents_session.rs` 30 KB, `agents.rs` 38 KB | wiring | more edits grow them | all new logic in `agents_limit.rs`; edits are field additions and one call |
-| The adapter parses undocumented files twice per poll (tail for model, tail for limit) | `claude_code.rs` (ST-38b) | double read | one tail helper; cache only if measured (`ponytail:`) |
-| ST-38a/38b live contract run never done | `docs/decisions/ST-38a-launcher.md` | `limit_event` and the wake are fixture-proven only | A-5: the same live run as ST-38b A-6, three more cases |
-| ST-38b not merged | branch `st-38b/story` | this plan names files that do not exist yet | start condition; T-tasks re-read ST-38b's merged code |
+| `agents_session.rs` 30 KB, `agents.rs` 38 KB | wiring | more edits grow them | all new logic in `agents_limit.rs`; edits are one settings key and a column |
+| ST-38a/38b live contract run never done | `docs/decisions/ST-38a-launcher.md` | the status line in `--bg` and the transcript read are fixture-proven only | A-1: one run for ST-38b and ST-43 |
+| ST-38b not merged | branch `st-38b/story` | US-3 names files that do not exist yet | US-3 is the last PR; re-read ST-38b's merged code first |
+| `App.tsx` 11.7 KB holds sidebar and banners | web | the block adds to it | a `UsageBlock` component in its own file, one line in `App.tsx` |
