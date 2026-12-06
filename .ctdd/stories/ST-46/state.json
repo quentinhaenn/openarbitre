@@ -2,7 +2,7 @@
   "feature": "ST-46 — React interface, every wireframe screen",
   "started_at": "2026-12-06T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md § ST-46 (v4.2, branch origin/plan/v4.2)",
-  "current_phase": "7_implementation",
+  "current_phase": "8_review",
   "phases": {
     "1_story": {
       "status": "done",
@@ -50,10 +50,12 @@
       "note": "TypeScript interface; no Rust skeleton. Client logic tested in src/*.test.ts"
     },
     "7_implementation": {
-      "status": "in_progress"
+      "status": "done",
+      "note": "PR 1 st-46/story, PR 2 st-46/screens, PR 3 st-46/leptos, CI PR st-46/ci"
     },
     "8_review": {
-      "status": "todo"
+      "status": "done",
+      "file": ".ctdd/stories/ST-46/07_review.md"
     }
   },
   "tasks": {
@@ -98,9 +100,9 @@
       "at": "2026-12-06T20:00:00+00:00"
     },
     "T-9": {
-      "status": "todo",
-      "note": "",
-      "at": ""
+      "status": "done",
+      "note": "branch st-46/ci: check 63-st46-web-build.sh, Node pin, setup-node step, no path under crates/",
+      "at": "2026-12-06T20:45:00+00:00"
     }
   },
   "ddd_zone": "interface",

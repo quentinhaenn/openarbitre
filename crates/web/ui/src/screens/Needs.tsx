@@ -1,7 +1,7 @@
 // Needs you (frame 01b): the requests waiting for the pilot, in the server's order, top 5 above the fold.
 import { AlertTriangle, CheckCircle2, ChevronRight, PartyPopper } from 'lucide-react'
 import { useState } from 'react'
-import type { Card as RequestCard } from '../card.ts'
+import { folder, rowVerb, type Card as RequestCard } from '../card.ts'
 import { go, useRoute } from '../route.ts'
 import { useStore } from '../store.tsx'
 import { ago, Button, Card, CardHead, cx, Empty, LevelBadge, Loading } from '../ui.tsx'
@@ -17,12 +17,6 @@ const FILTERS = {
   stale: ['Source changed', (c: RequestCard) => c.state === 'stale'],
 } as const
 type Filter = keyof typeof FILTERS
-
-export const folder = (p?: string) => p?.replace(/\/+$/, '').split('/').pop() || undefined
-
-/** Review opens the panel; only a plain authorize outside production, merge and critical targets goes from the row. */
-export const rowVerb = (c: RequestCard) =>
-  c.state === 'stale' ? 'Re-check' : c.kind !== 'authorize' ? 'Open' : c.critical || c.scope === 'production' || c.scope === 'merge' || c.state !== 'waiting' ? 'Review' : 'Authorize'
 
 function Row({ c, rank }: { c: RequestCard; rank: number }) {
   const s = useStore()
