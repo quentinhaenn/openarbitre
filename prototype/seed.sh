@@ -24,6 +24,8 @@ $A plan add "Review the new pricing page copy" --priority low --minutes 20 >/dev
 # agent gestures: 3 projects (repo = project), several categories and scopes
 dep authorize --tool claude --repo bulq-app --copy "$C/bulq-app" --title "Merge PR #212: supplier filters" \
   --command "gh pr merge 212 --squash" --object "code_review:acme/bulq-app#212" --scope merge
+dep authorize --tool codex --repo bulq-app --copy "$C/bulq-app" --title "Merge PR #212 after a rebase" \
+  --command "gh pr merge 212 --rebase" --object "code_review:acme/bulq-app#212" --scope merge
 dep authorize --tool claude --repo bulq-app --copy "$C/bulq-app" --chantier ch-hotfix --title "Deploy the login hotfix to production" \
   --command "./deploy.sh prod login-hotfix" --scope production --object "other:login-hotfix"
 dep authorize --tool claude --repo search-api --copy "$C/search-api" --title "Run the index migration on preprod" \

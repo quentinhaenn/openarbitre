@@ -61,7 +61,7 @@ function Shell() {
       <Annotations />
       {s.toast && (
         <div role="status" aria-live="polite" className="fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm text-white shadow-xl anim-fade">
-          {s.toast.tone === 'ok' ? <CheckCircle2 className="size-4 text-emerald-400" /> : s.toast.tone === 'err' ? <XCircle className="size-4 text-rose-400" /> : null}{s.toast.text}<span className="ml-1 rounded bg-white/15 px-1 text-[10px] font-semibold uppercase tracking-wide">simulated</span>
+          {s.toast.tone === 'ok' ? <CheckCircle2 className="size-4 text-emerald-400" /> : s.toast.tone === 'err' ? <XCircle className="size-4 text-rose-400" /> : null}{s.toast.text}<span title="Prototype: nothing ran. The real product shows pending, applied or error from the server." className="ml-1 rounded bg-white/15 px-1 text-[10px] font-semibold uppercase tracking-wide">simulated</span>
         </div>
       )}
     </div>
@@ -146,13 +146,13 @@ function TopBar() {
         {!(s.page === 'home') && <><ChevronRight className="size-3.5 text-zinc-300" /><span className="font-medium text-zinc-900">{s.page === 'story' ? s.storyId : PAGE_NAME[s.page]}</span></>}
       </div>
       {s.presence ? (
-        <span data-ann="window" className="flex h-7 items-center gap-1.5 rounded-full bg-emerald-50 pr-1 pl-2.5 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200">
-          <Fingerprint className="size-3.5" />Touch ID window open · {s.presence} min left
+        <span data-ann="window" title={`Merges and approvals need no touch for ${s.presence} min. Critical targets (${s.criticalTargets.join(', ')}) still ask Touch ID every time.`} className="flex h-7 items-center gap-1.5 rounded-full bg-emerald-50 pr-1 pl-2.5 text-xs font-medium whitespace-nowrap text-emerald-800 ring-1 ring-emerald-200">
+          <Fingerprint className="size-3.5" />Touch ID window · {s.presence} min · critical still asks
           <button aria-label="Close the Touch ID window" title="Close the window now" onClick={() => s.setPresence(0)} className="grid size-5 place-items-center rounded-full hover:bg-emerald-100 cursor-pointer"><X className="size-3" /></button>
         </span>
       ) : (
         <button data-ann="window" onClick={s.openWindow} title="Opening the window always asks Touch ID"
-          className="flex h-7 items-center gap-1.5 rounded-full bg-zinc-50 px-2.5 text-xs font-medium text-zinc-600 ring-1 ring-zinc-200 hover:bg-zinc-100 cursor-pointer">
+          className="flex h-7 items-center gap-1.5 rounded-full bg-zinc-50 px-2.5 text-xs font-medium whitespace-nowrap text-zinc-600 ring-1 ring-zinc-200 hover:bg-zinc-100 cursor-pointer">
           <Fingerprint className="size-3.5" />Touch ID window closed
         </button>
       )}

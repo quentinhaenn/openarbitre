@@ -1,6 +1,6 @@
 // One story: its steps and planned implementation tasks, the shared source of truth with the orchestrator.
 import { ArrowLeft, Bot, Check, ClipboardCheck, GitPullRequest, Workflow } from 'lucide-react'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { storyState, type TaskState } from '../data'
 import { useStore } from '../store'
 import { Badge, Button, Card, cx, Empty } from '../ui'
@@ -18,7 +18,13 @@ export function StoryScreen() {
   if (!x) return <Empty title="Story not found" sub="It may belong to another project." />
   const st = storyState(x)
   const count = (k: TaskState) => x.tasks.filter((t) => t.state === k).length
-  const tasks = x.tasks.filter((t) => f === 'all' || t.state === f).sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state))
+  // tasks grouped by the PR they land in: planned ranges ("T-1..T-2, then T-3..T-4") or the real PR number
+  const ranges = [...(x.plan?.prs ?? '').matchAll(/T-(\d+)\.\.T-(\d+)/g)].map((m) => [+m[1], +m[2]])
+  const groupOf = (t: (typeof x.tasks)[number]) => {
+    const n = +t.id.replace(/\D/g, ''), r = ranges.findIndex(([a, b]) => n >= a && n <= b)
+    return r >= 0 ? { idx: r, label: `Planned PR ${r + 1} of ${ranges.length}: T-${ranges[r][0]} to T-${ranges[r][1]}` } : t.pr ? { idx: t.pr, label: `PR #${t.pr}` } : { idx: 1e9, label: 'No pull request yet' }
+  }
+  const tasks = x.tasks.filter((t) => f === 'all' || t.state === f).sort((a, b) => groupOf(a).idx - groupOf(b).idx || ORDER.indexOf(a.state) - ORDER.indexOf(b.state))
   const ask = s.open.find((g) => g.orch === x.id)
   const orch = s.orchestratorOf(p)
   const withNotes = x.tasks.some((t) => t.notes?.length)
@@ -43,7 +49,7 @@ export function StoryScreen() {
             <ClipboardCheck className="mt-0.5 size-5 shrink-0 text-amber-600" />
             <div className="flex-1">
               <p className="font-semibold">Plan waiting for your review</p>
-              <p className="text-[13px] text-zinc-600">Approving lets the orchestrator move to the next step; it runs no command, so no Touch ID. The planned tasks are listed below.</p>
+              <p className="text-[13px] text-zinc-600">Approving lets the orchestrator start the next step right away; it runs no command itself, so no Touch ID. The planned tasks are listed below.</p>
               <dl className="mt-3 grid grid-cols-[110px_1fr] gap-y-1 text-[13px]">
                 <dt className="text-zinc-500">Tasks</dt><dd>{x.plan.tasks}</dd><dt className="text-zinc-500">Effort</dt><dd>{x.plan.effort}</dd>
                 <dt className="text-zinc-500">Delivery</dt><dd>{x.plan.prs}</dd><dt className="text-zinc-500">Watch out</dt><dd className="text-amber-800">{x.plan.risks}</dd>
@@ -76,11 +82,13 @@ export function StoryScreen() {
         {x.tasks.length > 0 && <table className="w-full text-left">
           <thead className="border-y border-zinc-100 bg-zinc-50/60 text-xs text-zinc-500"><tr>
             <th className="py-2 pl-4 font-medium">Task</th><th className="px-3 font-medium">Status <span className="font-normal text-zinc-500">· set by the agent</span></th><th className="px-3 font-medium">Pull request</th><th className="px-3 font-medium">Session</th>{withNotes && <th className="px-3 font-medium">Knowledge</th>}<th className="px-4 font-medium">Last update</th></tr></thead>
-          <tbody className="divide-y divide-zinc-100">{tasks.map((t) => {
+          <tbody className="divide-y divide-zinc-100">{tasks.map((t, i) => {
             const [I, cls, label] = TASK[t.state]
+            const grp = groupOf(t), newGroup = i === 0 || groupOf(tasks[i - 1]).label !== grp.label
             const ses = s.sessions.find((y) => y.name === t.session)
-            return (
-              <tr key={t.id} className={cx('hover:bg-zinc-50/70', t.state === 'progress' && 'bg-indigo-50/30', t.state === 'blocked' && 'bg-amber-50/40')}>
+            return (<Fragment key={t.id}>
+              {newGroup && <tr className="bg-zinc-50"><td colSpan={6} className="py-1.5 pl-4 text-xs font-semibold text-zinc-700"><GitPullRequest className="mr-1.5 inline size-3.5 align-[-2px]" />{grp.label}</td></tr>}
+              <tr className={cx('hover:bg-zinc-50/70', t.state === 'progress' && 'bg-indigo-50/30', t.state === 'blocked' && 'bg-amber-50/40')}>
                 <td className="py-2.5 pl-4"><span className="mr-2.5 text-xs font-semibold tabular-nums text-zinc-500">{t.id}</span><span className={cx(t.state === 'done' && 'text-zinc-500')}>{t.title}</span>{t.agentNote && <span className="mt-0.5 block pl-9 text-xs text-zinc-500 italic">{t.agentNote}</span>}</td>
                 <td className="px-3"><span className="inline-flex items-center gap-1.5 text-xs whitespace-nowrap"><I className={cx('size-3.5', cls)} />{label}{t.state === 'blocked' && (() => {
                   const g = s.open.find((y) => y.project === p && t.title.toLowerCase().split(/\W+/).filter((w) => w.length > 3).some((w) => y.title.toLowerCase().includes(w)))
@@ -91,7 +99,7 @@ export function StoryScreen() {
                   : <span className="inline-flex items-center gap-1 text-xs text-zinc-500"><Bot className="size-3" />{t.session}</span> : <span className="text-xs text-zinc-500">nobody yet</span>}</td>
                 {withNotes && <td className="px-3"><span className="flex flex-wrap gap-1">{(t.notes ?? []).map((id) => <NoteLink key={id} id={id} />)}</span></td>}
                 <td className="px-4 text-xs whitespace-nowrap text-zinc-500">{t.updated && /^\d{4}-/.test(t.updated) ? new Date(t.updated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : t.updated ?? '–'}</td>
-              </tr>)
+              </tr></Fragment>)
           })}</tbody>
         </table>}
       </Card>

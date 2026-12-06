@@ -38,3 +38,9 @@ export function GestureLevel({ g, full }: { g: Gesture; full?: boolean }) {
   const crit = useStore().criticalOf(g)
   return crit ? <span title={`Critical target “${crit}” (Settings › Safety): Touch ID is asked before every go`}><Badge className="bg-rose-600 text-white"><ShieldAlert className="size-3" />{full ? 'Critical · Touch ID on every go' : 'Critical · Touch ID'}</Badge></span> : <RiskBadge risk={g.risk} />
 }
+
+// Other active requests on the same object (PR, deploy target): the server must flag these; here derived from the object locator.
+export function useAlso() {
+  const s = useStore()
+  return (g: Gesture) => g.stale || !g.object ? [] : s.open.filter((x) => x.id !== g.id && !x.stale && x.object?.locator === g.object!.locator)
+}

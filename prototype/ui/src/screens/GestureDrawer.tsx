@@ -5,7 +5,7 @@ import { useStore } from '../store'
 import { ago, Button, cx, ProjectTag, Sheet, StateBadge } from '../ui'
 import { askedBy, RunLine } from './GestureRow'
 import { NoteLink } from './NoteCard'
-import { GestureLevel } from './Levels'
+import { GestureLevel, useAlso } from './Levels'
 
 const IMPACT: Record<string, string> = {
   production: 'Changes the live product that customers use.',
@@ -20,6 +20,7 @@ const Section = ({ title, children, ann }: { title: string; children: React.Reac
 
 export function GestureDrawer() {
   const s = useStore()
+  const alsoOf = useAlso()
   const g = s.gesture
   const [mode, setMode] = useState<'none' | 'answer' | 'refuse'>('none')
   const [text, setText] = useState('')
@@ -34,6 +35,7 @@ export function GestureDrawer() {
   const pr = g.object?.kind === 'code_review' ? g.object.locator.split('#') : null
   const isMerge = pr && g.scope === 'merge'
   const crit = s.criticalOf(g)
+  const also = alsoOf(g)
   const cl = s.checklistOf(g)
   const close = () => s.openGesture(null)
   const where = g.scope === 'production' ? 'the live product' : g.scope === 'preprod' ? 'the test environment' : g.scope === 'merge' ? 'the main branch' : 'a draft'
@@ -56,6 +58,9 @@ export function GestureDrawer() {
         </p>
       </div>
 
+      {also.length > 0 && <div data-ann="also" className="mx-6 mb-3 rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-900 ring-1 ring-amber-300">
+        <p className="flex items-start gap-2"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><span>Also requested on the same object: {also.map((x, i) => <span key={x.id}>{i > 0 && ', '}<button onClick={() => s.openGesture(x.id)} className="font-medium underline cursor-pointer">“{x.title}”</button> by {askedBy(x)}</span>)}. Authorizing one marks the others out of date.</span></p>
+      </div>}
       <div data-ann="impact" className="mx-6 mb-3 space-y-0.5 rounded-lg bg-zinc-50 px-3 py-2 text-[13px] ring-1 ring-zinc-200">
         <p className="truncate"><b className="font-medium">What:</b> {what}</p>
         <p className={cx(crit && 'text-rose-800')}><b className="font-medium">Effect:</b> {effect}</p>
@@ -84,9 +89,10 @@ export function GestureDrawer() {
               {g.form === 'decision' ? <span className="text-[13px] text-zinc-600">Choose an option below, or:</span>
                 : cl ? (confirmClose ? <span className="flex items-center gap-2 text-[13px] text-amber-900">{cl.filter((c) => !c.done).length} sub-steps not ticked. Close anyway?
                     <Button size="sm" v="primary" onClick={() => s.act(g, 'done')}>Close anyway</Button><Button size="sm" v="ghost" onClick={() => setConfirmClose(false)}>Cancel</Button></span>
-                  : <Button v="primary" onClick={() => cl.every((c) => c.done) ? s.act(g, 'done') : setConfirmClose(true)}><Check className="size-4" />Close</Button>)
+                  : cl.every((c) => c.done) ? <Button v="primary" onClick={() => s.act(g, 'done')}><Check className="size-4" />Complete and close</Button>
+                  : <Button onClick={() => setConfirmClose(true)}><Check className="size-4" />Close</Button>)
                 : g.form === 'by_hand' || g.mine ? <><Button v="primary" onClick={() => s.act(g, 'done')}><Check className="size-4" />Mark done</Button>{g.form === 'by_hand' && <Button data-open-term onClick={openTerm}><TermIcon className="size-4" />Terminal</Button>}</>
-                : <Button data-go data-ann="go" v={g.risk === 'high' || crit ? 'risky' : 'primary'} onClick={() => s.act(g, 'authorize')}>{crit ? <Fingerprint className="size-4" /> : <Check className="size-4" />}{isMerge ? 'Authorize merge' : 'Authorize'}</Button>}
+                : <Button data-go data-ann="go" v={g.risk === 'high' || crit ? 'risky' : 'primary'} onClick={() => s.act(g, 'authorize')}>{crit ? <Fingerprint className="size-4" /> : <Check className="size-4" />}{crit ? 'Authorize (Touch ID)' : isMerge ? 'Authorize merge' : 'Authorize'}</Button>}
               {!g.mine && !cl && g.form !== 'by_hand' && <Button data-ann="refuse" v="danger" onClick={() => setMode('refuse')}><X className="size-4" />Refuse</Button>}
               {!g.mine && <Button onClick={() => setMode('answer')}><MessageSquare className="size-4" />Answer</Button>}
             </div>
@@ -142,7 +148,7 @@ export function GestureDrawer() {
             <input value={step} onChange={(e) => setStep(e.target.value)} placeholder="Add a sub-step" className="h-8 flex-1 rounded-md border border-zinc-200 bg-white px-2.5 text-[13px] outline-none focus:border-indigo-400" />
             <Button size="sm" type="submit" disabled={!step.trim()}>Add</Button>
           </form>
-          <p className="mt-2 text-xs text-zinc-500">Ticks are kept on this machine and seen by the session that asked.</p>
+          <p className="mt-2 text-xs text-zinc-500">Ticks and added sub-steps are shared with the session that asked.</p>
         </Section>
       )}
 

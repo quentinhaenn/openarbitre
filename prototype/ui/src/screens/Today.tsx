@@ -1,3 +1,4 @@
+import * as Popover from '@radix-ui/react-popover'
 import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -7,6 +8,8 @@ import { CAL_FIXED, projectColor, type Gesture } from '../data'
 import { useStore } from '../store'
 import { Badge, Button, Card, CardHead, cx, Empty, hm, ProjectTag, RISK } from '../ui'
 
+// screenshot preset (#push=1), read before the hash is rewritten
+const OPEN_PUSH = !!new URLSearchParams(location.hash.slice(1)).get('push')
 const START = 8, END = 19, HOUR = 60 // px per hour
 const snap = (h: number) => Math.round(h * 4) / 4
 const fmt = (m: number) => `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}`
@@ -25,12 +28,17 @@ export function Today() {
 
   const list = useMemo(() => {
     const known = order.filter((id) => items.some((g) => g.id === id))
-    return [...known, ...items.filter((g) => !known.includes(g.id)).map((g) => g.id)].map((id) => items.find((g) => g.id === id)!)
+    // slipped tasks come first until you reorder
+    const fresh = items.filter((g) => !known.includes(g.id)).sort((a, b) => Number(isSlipped(b)) - Number(isSlipped(a)))
+    return [...known, ...fresh.map((g) => g.id)].map((id) => items.find((g) => g.id === id)!)
   }, [items, order])
   const sched = at ?? Object.fromEntries(list.slice(0, 3).map((g, i) => [g.id, [10, 13.5, 14.75][i]]))
   const load = list.reduce((n, g) => n + g.minutes, 0)
   const cap = s.capacity
-  const overflow = list.filter((_, i) => list.slice(0, i + 1).reduce((n, x) => n + x.minutes, 0) > cap)
+  // proposal: untimed tasks from the end of the list first, until the day fits; the pilot confirms
+  const overflow = (() => { const out: Gesture[] = []; let over = load - cap
+    for (const g of [...list].reverse().sort((a, b) => Number(sched[a.id] !== undefined) - Number(sched[b.id] !== undefined))) { if (over <= 0) break; out.push(g); over -= g.minutes }
+    return out })()
   const QF = { all: () => true, mine: (g: Gesture) => g.mine, agents: (g: Gesture) => !g.mine, urgent: (g: Gesture) => g.risk === 'high' || !!s.criticalOf(g) }
   const shown = list.filter(QF[qf])
   const weekend = [0, 6].includes(new Date().getDay())
@@ -59,7 +67,16 @@ export function Today() {
             <div className="flex justify-between text-xs"><span className="text-zinc-500">Planned</span><span className={cx('font-medium tabular-nums', load > cap ? 'text-rose-700' : 'text-zinc-900')}>{fmt(load)} of {fmt(cap)}</span></div>
             <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-zinc-100"><div className={cx('h-full rounded-full', load > cap ? 'bg-rose-500' : 'bg-indigo-500')} style={{ width: `${Math.min(100, (load / cap) * 100)}%` }} /></div>
             {load > cap && <p className="mt-1 text-[11px] text-rose-700">{fmt(load - cap)} too much. </p>}
-            {load > cap && <p className="mt-0.5"><button data-ann="push" onClick={() => { setPushed((p) => [...p, ...overflow.map((g) => g.id)]); s.say(`${overflow.length} moved to tomorrow`) }} className="text-[11px] font-semibold whitespace-nowrap text-rose-700 underline cursor-pointer">Push overflow to tomorrow ({overflow.length})</button></p>}
+            {load > cap && <Popover.Root defaultOpen={OPEN_PUSH}>
+              <Popover.Trigger asChild><button data-ann="push" className="mt-0.5 text-[11px] font-semibold whitespace-nowrap text-rose-700 underline cursor-pointer">Push overflow to tomorrow ({overflow.length})…</button></Popover.Trigger>
+              <Popover.Portal><Popover.Content align="end" sideOffset={6} className="z-50 w-80 rounded-xl border border-zinc-200 bg-white p-3 text-[13px] shadow-xl">
+                <p className="font-semibold">Move {overflow.length} to tomorrow?</p>
+                <p className="text-xs text-zinc-500">Proposed: tasks without a time on the calendar first, from the bottom of the list, until the day fits {fmt(cap)}.</p>
+                <ul className="my-2 space-y-1">{overflow.map((g) => <li key={g.id} className="flex items-center gap-2"><span className="flex-1 truncate">{g.title}</span><span className="text-xs text-zinc-500">{g.minutes} min{sched[g.id] !== undefined && ' · timed'}</span></li>)}</ul>
+                <div className="flex justify-end gap-2"><Popover.Close asChild><Button size="sm" v="ghost">Cancel</Button></Popover.Close>
+                  <Popover.Close asChild><Button size="sm" v="primary" onClick={() => { setPushed((p) => [...p, ...overflow.map((g) => g.id)]); s.say(`${overflow.length} moved to tomorrow`) }}>Move {overflow.length}</Button></Popover.Close></div>
+              </Popover.Content></Popover.Portal>
+            </Popover.Root>}
             {pushed.length > 0 && <p className="mt-1 text-[11px] text-zinc-500">{pushed.length} moved to tomorrow · <button className="underline cursor-pointer" onClick={() => setPushed([])}>bring back</button></p>}
           </div>
           <div className="flex items-center gap-1 border-l border-zinc-100 pl-4">
@@ -96,7 +113,7 @@ export function Today() {
           </Card>
 
           <Card className="col-span-7 overflow-hidden">
-            <span data-ann="calendar" /><CardHead title="Calendar" sub="Drag a block to move it. Grey blocks come from your calendar." right={<div className="flex rounded-lg bg-zinc-100 p-0.5 text-xs"><span className="rounded-md bg-white px-2.5 py-1 font-medium shadow-xs">Day</span><span title="Week view comes after V1" className="px-2.5 py-1 text-zinc-500">Week · after V1</span></div>} />
+            <span data-ann="calendar" /><CardHead title="Calendar" sub="Blue blocks are planned work (your tasks and agents' requests), not calendar events. Grey blocks come from your calendar." right={<div className="flex rounded-lg bg-zinc-100 p-0.5 text-xs"><span className="rounded-md bg-white px-2.5 py-1 font-medium shadow-xs">Day</span><span title="Week view comes after V1" className="px-2.5 py-1 whitespace-nowrap text-zinc-500">Week · after V1</span></div>} />
             <GridDrop gridRef={grid}>
               {Array.from({ length: END - START }, (_, i) => (
                 <div key={i} className="absolute right-0 left-0 border-t border-zinc-100" style={{ top: i * HOUR }}>
@@ -139,7 +156,7 @@ function Row({ g, i, at, onPlan }: { g: Gesture; i: number; at?: number; onPlan:
       <span className="w-4 text-right text-xs tabular-nums text-zinc-500">{i + 1}</span>
       <span className={cx('h-7 w-[3px] rounded', RISK[g.risk].bar)} />
       <button className="min-w-0 flex-1 text-left cursor-pointer" onClick={() => s.openGesture(g.id)}>
-        <span className="flex items-center gap-1.5"><span className="truncate font-medium">{g.title}</span>{isSlipped(g) && <Badge className="bg-amber-50 text-amber-800 ring-1 ring-amber-200">slipped</Badge>}</span>
+        <span className="flex items-center gap-1.5"><span className="truncate font-medium">{g.title}</span>{isSlipped(g) && <Badge className="bg-amber-100 text-amber-900 ring-1 ring-amber-300"><AlertCircle className="size-3" />Slipped from yesterday</Badge>}</span>
         <span className="flex items-center gap-2 text-xs text-zinc-500"><ProjectTag p={g.project} />· {g.minutes} min{at !== undefined && <> · <span className="text-indigo-700">at {hm(at)}</span></>}</span>
       </button>
       {at === undefined && <Button size="sm" v="ghost" className="opacity-0 group-hover:opacity-100" onClick={onPlan}><CalendarPlus className="size-3.5" />Plan</Button>}

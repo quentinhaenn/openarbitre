@@ -1,7 +1,7 @@
-import { HelpCircle, Workflow, CheckCircle2, ChevronRight, Clock, Loader2, XCircle } from 'lucide-react'
+import { AlertTriangle, HelpCircle, Workflow, CheckCircle2, ChevronRight, Clock, Loader2, XCircle } from 'lucide-react'
 import { sessionOf, type Gesture, type RunState } from '../data'
 import { useStore } from '../store'
-import { GestureLevel } from './Levels'
+import { GestureLevel, useAlso } from './Levels'
 import { ago, Button, cx, ProjectTag, RISK } from '../ui'
 
 export const primaryLabel = (g: Gesture) => g.mine ? 'Done' : g.form === 'by_hand' || g.form === 'checklist' ? 'Open' : g.form === 'decision' ? 'Answer' : 'Authorize'
@@ -12,7 +12,7 @@ export function RunLine({ r }: { r: RunState }) {
   return (
     <span className={cx('inline-flex items-center gap-1.5 text-xs font-medium',
       r.state === 'running' ? 'text-indigo-700' : r.state === 'failed' ? 'text-rose-700' : r.state === 'unknown' ? 'text-amber-800' : r.state === 'refused' || r.state === 'deferred' || r.state === 'dismissed' ? 'text-zinc-500' : 'text-emerald-700')}>
-      <I className={cx('size-3.5', r.state === 'running' && 'animate-spin')} />{r.text}{r.state !== 'running' && <span className="ml-1 rounded bg-zinc-100 px-1 text-[10px] font-medium text-zinc-600 uppercase">simulated</span>}
+      <I className={cx('size-3.5', r.state === 'running' && 'animate-spin')} />{r.text}{r.state !== 'running' && <span title="Prototype: nothing ran. The real product shows pending, applied or error from the server." className="ml-1 rounded bg-zinc-100 px-1 text-[10px] font-medium text-zinc-600 uppercase">simulated</span>}
     </span>
   )
 }
@@ -23,6 +23,7 @@ export function GestureRow({ g, rank, compact }: { g: Gesture; rank?: number; co
   const ses = sessionOf(g)
   const cl = s.checklistOf(g)
   const unknown = r?.state === 'unknown'
+  const also = useAlso()(g)
   const review = g.risk === 'high' || g.scope === 'merge' || !!s.criticalOf(g)
   // by-hand, checklist and decision requests always open the panel (one behaviour)
   const quick = () => g.form === 'decision' || g.form === 'checklist' || g.form === 'by_hand' ? s.openGesture(g.id) : s.act(g, g.mine ? 'done' : 'authorize')
@@ -40,6 +41,7 @@ export function GestureRow({ g, rank, compact }: { g: Gesture; rank?: number; co
             : <span className="truncate">{askedBy(g)}{ses ? ` in “${ses.name}”` : ''}</span>}<span>·</span><span>{g.mine ? (g.due ? `due ${g.due}` : 'no due date') : ago(g.age)}</span>
         </div>
         {cl && <Progress items={cl} />}
+        {also.length > 0 && <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-amber-800"><AlertTriangle className="size-3.5" />Also requested: “{also[0].title}” by {askedBy(also[0])}{also.length > 1 && ` +${also.length - 1}`}</p>}
         {unknown && <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-amber-900"><HelpCircle className="size-3.5" />Outcome unknown, do not retry · executor lost contact · since {new Date(r!.at ?? Date.now()).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</p>}
         {!compact && !cl && !unknown && g.command && <code className={cx('mt-1.5 block truncate font-mono text-xs', g.stale ? 'text-zinc-500 line-through' : 'text-zinc-600')}>{g.command}</code>}
       </div>
