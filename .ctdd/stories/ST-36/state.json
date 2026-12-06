@@ -1,0 +1,118 @@
+{
+  "feature": "ST-36 \u2014 The stack on screen, the presence window and the go",
+  "started_at": "2026-12-05T00:00:00+00:00",
+  "source": ".ctdd/cadre/04_plan.md \u00a7 ST-36",
+  "current_phase": "8_review_done",
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-36/01_story.md",
+      "ux": ".ctdd/stories/ST-36/01b_ux.md",
+      "questions_for_quentin": [
+        "Q1",
+        "Q2",
+        "Q3"
+      ],
+      "note": "recommendations (a) used for all three until answered"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-36/02_specs.md",
+      "version": 2,
+      "history": [
+        ".ctdd/stories/ST-36/history/02_specs_v1.md"
+      ],
+      "note": "v2 folds DA F-1 to F-7"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-36/03_archi.md"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-36/04_plan.md",
+      "version": 2,
+      "zones": ".ctdd/stories/ST-36/zones.toml",
+      "history": [
+        ".ctdd/stories/ST-36/history/04_plan_v1.md"
+      ],
+      "prs": {
+        "PR 1": "T-1, T-2, T-3",
+        "PR 2": "T-4, T-5, T-6",
+        "PR 3": "T-7, T-8"
+      }
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-36/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "BLOCKED",
+          "findings": {
+            "blocking": [
+              "F-1"
+            ],
+            "major": [
+              "F-2",
+              "F-3",
+              "F-4",
+              "F-5"
+            ],
+            "minor": [
+              "F-6",
+              "F-7"
+            ]
+          },
+          "changes_applied": true
+        },
+        {
+          "iteration": 2,
+          "verdict": "PASSE AVEC RESERVES",
+          "findings": {
+            "blocking": [],
+            "major": [],
+            "minor": [
+              "F-8",
+              "F-9"
+            ]
+          },
+          "changes_applied": false
+        }
+      ],
+      "history": [
+        ".ctdd/stories/ST-36/history/05_da_review_v1.md"
+      ]
+    },
+    "6_skeleton": {
+      "status": "done",
+      "note": "T-1..T-3, T-9 skeleton earlier; T-4..T-8 tests and code in one commit per task"
+    },
+    "7_implementation": {
+      "status": "done",
+      "tasks": [
+        "T-1",
+        "T-2",
+        "T-3",
+        "T-4",
+        "T-5",
+        "T-6",
+        "T-7",
+        "T-8",
+        "T-9"
+      ],
+      "amendment": "2026-12-06: plain gesture cards (RG-ST36-2.5), real show contract, refresh loop wording; see 02_specs.md and 04_plan.md"
+    },
+    "8_review": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-36/07_review.md",
+      "verdict": "APPROVED",
+      "pr_body": ".ctdd/stories/ST-36/pr_body.md"
+    }
+  },
+  "ddd_zone": "core (security)",
+  "da_max_iterations": 3,
+  "questions_answered": {
+    "Q1": "a"
+  }
+}

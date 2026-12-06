@@ -18,6 +18,7 @@ mod item;
 mod merge;
 mod module;
 mod ports;
+mod presence;
 mod signal;
 #[cfg(feature = "sim")]
 mod sim_ports;
@@ -38,6 +39,7 @@ pub use item::*;
 pub use merge::*;
 pub use module::*;
 pub use ports::*;
+pub use presence::*;
 pub use signal::*;
 #[cfg(feature = "sim")]
 pub use sim_ports::*;

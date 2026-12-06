@@ -14,10 +14,13 @@ arbitre-sources = { version = "0.1.0", path = "../sources" }
 arbitre-sqlite = { version = "0.1.0", path = "../sqlite" }
 clap = { version = "4.6.7", features = ["string"] }
 # System time zone for the native clock (ST-04 plan P-12).
+getrandom = { workspace = true }
 jiff = { workspace = true, features = ["std", "tz-system"] }
 # JSON-RPC frames of `arbitre mcp` (ST-07, Q-ST07-2 b).
 serde_json = { workspace = true }
 libc = { workspace = true }
+p256 = { workspace = true, features = ["alloc", "ecdsa", "pkcs8"] }
+sha2 = { workspace = true }
 tiny_http = { workspace = true }
 
 [dev-dependencies]

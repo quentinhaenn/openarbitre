@@ -1,10 +1,24 @@
-//! One `source refresh` in flight (ST-34 RG-ST34-5.3): a call arriving during a run waits for it
-//! and returns its result. No thread, no timer: a request starts the work, a request ends it.
+//! Source refresh while `serve` runs (ST-34 RG-ST34-5.3, ST-36 T-6; RG-ST36-1.2).
+//! A call made during a run waits for it and returns its result (`joined`); the loop is one thread
+//! that wakes every `PACE`, asks `source status` and runs `source refresh` when it says `due`.
+//! Why 30 s and where the 10 s bound lives: `docs/decisions/ST-36-presence.md`.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+use arbitre_core::{Author, Value};
 
 use crate::cli::Outcome;
+use crate::modules::{self, Modules, foundation};
+use crate::{call, store};
+
+/// Wake-up period of the loop.
+pub const PACE: Duration = Duration::from_secs(30);
+/// A run lasting this long is logged once, after it ends.
+pub const SLOW: Duration = Duration::from_secs(20);
 
 static DONE: AtomicU64 = AtomicU64::new(0);
 static LAST: Mutex<Option<Outcome>> = Mutex::new(None);
@@ -24,8 +38,98 @@ pub fn joined(run: impl FnOnce() -> Outcome) -> Outcome {
     r
 }
 
+/// What one wake-up did.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Tick {
+    /// No source module is enabled.
+    NoSource,
+    NotDue,
+    Ran,
+    /// The run failed or panicked; logged, the loop goes on.
+    Failed,
+}
+
+/// One wake-up: nothing without a source module, nothing when `due` says no; a slow, failed or
+/// panicking run is logged and never stops the loop. `now` is a monotonic reading.
+pub fn tick(
+    sources: bool,
+    due: impl FnOnce() -> bool,
+    run: impl FnOnce() -> Outcome,
+    now: impl Fn() -> Duration,
+    log: &mut impl FnMut(&str),
+) -> Tick {
+    if !sources {
+        return Tick::NoSource;
+    }
+    if !due() {
+        return Tick::NotDue;
+    }
+    let start = now();
+    let r = catch_unwind(AssertUnwindSafe(run));
+    let took = now().saturating_sub(start);
+    if took >= SLOW {
+        log(&format!("refresh slow: {} s", took.as_secs()));
+    }
+    match r {
+        Ok(Ok(_)) => Tick::Ran,
+        Ok(Err(e)) => {
+            log(&format!("refresh failed: {}", e.message()));
+            Tick::Failed
+        }
+        Err(_) => {
+            log("refresh panicked");
+            Tick::Failed
+        }
+    }
+}
+
+fn due(v: &Outcome) -> bool {
+    matches!(v, Ok(Value::Object(o)) if o.get("due") == Some(&Value::Bool(true)))
+}
+
+fn wake(path: &std::path::Path, modules: &Modules, start: Instant) {
+    let Ok(Some(st)) = store::open_existing(path) else {
+        return;
+    };
+    let Ok(enabled) = foundation::enabled(&st, modules) else {
+        return;
+    };
+    let Ok(catalog) = modules::catalog(modules, |m| enabled.contains(m)) else {
+        return;
+    };
+    let find = |n: &str| catalog.actions().iter().find(|a| a.name == n);
+    let (status, refresh) = (
+        find("arbitre.source.status"),
+        find("arbitre.source.refresh"),
+    );
+    let input = || Value::Object(Default::default());
+    let call_as_system = |a| call::call(a, input(), Author::System, modules, &st);
+    tick(
+        status.is_some() && refresh.is_some(),
+        || status.is_some_and(|a| due(&call_as_system(a))),
+        || joined(|| refresh.map_or(Ok(input()), call_as_system)),
+        || start.elapsed(),
+        &mut |m| eprintln!("{m}"),
+    );
+}
+
+/// The loop thread, named `refresh` (in the documented thread set of the idle test).
+pub fn spawn(path: PathBuf) {
+    let _ = std::thread::Builder::new()
+        .name("refresh".into())
+        .spawn(move || {
+            let modules = modules::all();
+            let start = Instant::now();
+            loop {
+                wake(&path, &modules, start);
+                std::thread::sleep(PACE);
+            }
+        });
+}
+
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::sync::atomic::AtomicUsize;
     use std::thread;
     use std::time::Duration;
@@ -57,5 +161,66 @@ mod tests {
         assert_eq!(runs.load(Ordering::SeqCst), 1);
         // Nothing in flight: the next call runs.
         assert_eq!(joined(|| Ok(Value::Int(9))), Ok(Value::Int(9)));
+    }
+
+    fn secs(n: u64) -> Duration {
+        Duration::from_secs(n)
+    }
+
+    #[test]
+    fn a_wake_up_runs_only_with_a_source_module_and_a_due_reading() {
+        let ran = Cell::new(0);
+        let run = || {
+            ran.set(ran.get() + 1);
+            Ok(Value::Int(1))
+        };
+        let mut log = |_: &str| panic!("nothing to log");
+        let mut t = |s, d: bool| tick(s, || d, run, || secs(0), &mut log);
+        assert_eq!(t(false, true), Tick::NoSource);
+        assert_eq!(t(true, false), Tick::NotDue);
+        assert_eq!(ran.get(), 0);
+        assert_eq!(t(true, true), Tick::Ran);
+        assert_eq!(ran.get(), 1);
+    }
+
+    #[test]
+    fn a_slow_run_is_logged_once_at_twenty_seconds_not_before() {
+        let clock = Cell::new(0);
+        let mut lines = Vec::new();
+        let now = || secs(clock.get());
+        for took in [19, 20] {
+            clock.set(0);
+            let run = || {
+                clock.set(took);
+                Ok(Value::Int(1))
+            };
+            tick(true, || true, run, now, &mut |m: &str| {
+                lines.push(m.to_string())
+            });
+        }
+        assert_eq!(lines, ["refresh slow: 20 s"]);
+    }
+
+    #[test]
+    fn a_failing_or_panicking_run_is_contained_and_logged() {
+        let mut lines = Vec::new();
+        let mut log = |m: &str| lines.push(m.to_string());
+        let boom = || -> Outcome { panic!("boom") };
+        assert_eq!(
+            tick(true, || true, boom, || secs(0), &mut log),
+            Tick::Failed
+        );
+        let err = || Err(arbitre_core::ActionError::tool_error("x", "forge down"));
+        assert_eq!(tick(true, || true, err, || secs(0), &mut log), Tick::Failed);
+        assert_eq!(lines, ["refresh panicked", "refresh failed: forge down"]);
+    }
+
+    #[test]
+    fn due_reads_the_status_document() {
+        let v = |d: bool| Ok(Value::Object([("due".to_string(), Value::Bool(d))].into()));
+        assert!(due(&v(true)));
+        assert!(!due(&v(false)));
+        assert!(!due(&Ok(Value::Int(1))));
+        assert!(!due(&Err(arbitre_core::ActionError::tool_error("x", "y"))));
     }
 }
