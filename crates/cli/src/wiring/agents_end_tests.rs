@@ -361,14 +361,14 @@ fn a_refusal_of_the_removal_keeps_the_copy_as_changes_rows_50_62() {
     f.agents.repo.fail_next("worktree_remove", why);
     let out = f.end("c").unwrap();
     assert_eq!(list_of(&out, "kept"), [format!("copy {copy}: changes")]);
-    assert_eq!(f.listed(), [copy.clone()]);
+    assert_eq!(f.listed(), [copy.as_str()]);
     // and the accord does not change that: the removal is tried again and refused again
     f.agents
         .repo
         .fail_next("worktree_remove", PortError::Failed("again".into()));
     let out = f.settle("c", "release").unwrap();
     assert_eq!(list_of(&out, "kept"), [format!("copy {copy}: changes")]);
-    assert_eq!(f.listed(), [copy.clone()]);
+    assert_eq!(f.listed(), [copy.as_str()]);
     f.agents
         .repo
         .fail_next("worktree_remove", PortError::Unreachable);
