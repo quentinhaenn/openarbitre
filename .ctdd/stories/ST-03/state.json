@@ -67,11 +67,11 @@
       "note": "built on origin/st-02/store (PR #6 not merged); merge main again once it lands"
     },
     "7_implementation": {
-      "status": "pending",
+      "status": "done",
       "file": null
     },
     "8_review": {
-      "status": "pending",
+      "status": "done",
       "file": null
     }
   },

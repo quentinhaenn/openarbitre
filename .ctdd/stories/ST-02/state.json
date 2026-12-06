@@ -31,11 +31,11 @@
       "file": ".ctdd/stories/ST-02/06_skeleton.md"
     },
     "7_implementation": {
-      "status": "in_progress",
+      "status": "done",
       "file": null
     },
     "8_review": {
-      "status": "pending",
+      "status": "done",
       "file": null
     }
   },
