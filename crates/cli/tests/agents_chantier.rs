@@ -7,6 +7,8 @@ mod support;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
+use arbitre_core::{Author, Change, LocalChange, RecordId, Store, ready};
+use arbitre_sqlite::{Options, SqliteStore};
 use serde_json::Value as Json;
 use support::agents::*;
 use support::*;
@@ -26,10 +28,18 @@ case "$1" in
 esac
 "#;
 
+/// A fake `gh api`: prints `$FAKE_CLAUDE_DIR/pr.json`, or fails when `gh-fail` exists.
+const FAKE_GH: &str = r#"#!/bin/sh
+F="$FAKE_CLAUDE_DIR"
+[ -f "$F/gh-fail" ] && { echo boom >&2; exit 1; }
+cat "$F/pr.json"
+"#;
+
 struct Fx {
     c: Ctx,
     dir: PathBuf,
     bin: String,
+    path: String,
 }
 
 fn fx(tag: &str) -> Fx {
@@ -39,10 +49,21 @@ fn fx(tag: &str) -> Fx {
     let bin = dir.join("claude");
     std::fs::write(&bin, FAKE).unwrap();
     std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let gh_dir = dir.join("bin");
+    std::fs::create_dir_all(&gh_dir).unwrap();
+    let gh = gh_dir.join("gh");
+    std::fs::write(&gh, FAKE_GH).unwrap();
+    std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!(
+        "{}:{}",
+        gh_dir.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
     Fx {
         bin: bin.display().to_string(),
         c,
         dir,
+        path,
     }
 }
 
@@ -52,6 +73,7 @@ impl Fx {
         let mut v = vec![
             ("ARBITRE_CLAUDE", self.bin.as_str()),
             ("FAKE_CLAUDE_DIR", dir),
+            ("PATH", self.path.as_str()),
         ];
         v.extend_from_slice(extra);
         v
@@ -274,4 +296,138 @@ fn two_first_launches_at_once_make_one_record_and_one_history_row_27() {
         .filter(|e| e["kind"] == "created")
         .count();
     assert_eq!(created, 1);
+}
+
+impl Fx {
+    /// A field of a record of module `agents`, written as the pilot's side would.
+    fn plant(&self, category: &str, id: &str, field: &str, value: &str) {
+        let s = SqliteStore::open(&self.c.store, &Options::default()).unwrap();
+        let record = RecordId {
+            module: "agents".into(),
+            category: category.into(),
+            id: id.into(),
+        };
+        let change = Change::field(field, value.as_bytes());
+        let lc = LocalChange {
+            record,
+            change,
+            author: Author::System,
+        };
+        self.c.tick.set(self.c.tick.get() + 100);
+        ready(s.apply_local(NOW + 50_000 + self.c.tick.get(), &[lc])).expect("plant");
+    }
+
+    /// Every phase of `c` validated (what the pilot's decisions lead to).
+    fn validate_all(&self, c: &str) {
+        let rows = ["story", "specs", "plan", "da", "code", "review"].map(|n| {
+            serde_json::json!({"name": n, "roles": ["r"], "pilot": true, "state": "validated", "round": 1})
+        });
+        let phases = serde_json::Value::Array(rows.to_vec()).to_string();
+        self.plant("chantier", c, "phases", &phases);
+    }
+
+    fn pr(&self, merged: bool, head: &str) {
+        let state = if merged { "closed" } else { "open" };
+        let body = format!(r#"{{"state":"{state}","merged":{merged},"head":{{"sha":"{head}"}}}}"#);
+        std::fs::write(self.dir.join("pr.json"), body).unwrap();
+    }
+
+    fn items_with(&self, prefix: &str) -> usize {
+        let (_, d) = self.run(&["item", "list"], &[]);
+        let rows = d["items"].as_array().unwrap().clone();
+        let starts = |r: &&Json| r["id"].as_str().unwrap().starts_with(prefix);
+        rows.iter().filter(starts).count()
+    }
+}
+
+#[test]
+fn two_processes_ending_at_once_ask_one_question_and_return_once_prop_5() {
+    let f = fx("two-ends");
+    let a = session_of(&f.launch("alpha", "story-writer"));
+    let (code, d) = f.run(&["agents", "session", "stop", "--id", &a], &[]);
+    assert_eq!(code, 0, "{d}");
+    f.validate_all("alpha");
+    let give = [
+        "agents",
+        "chantier",
+        "review",
+        "--chantier",
+        "alpha",
+        "--locator",
+        "acme/app#7",
+    ];
+    assert_eq!(f.run(&give, &[]).0, 0);
+    // the review head is unknown here: the copy is kept (`unreadable`), the session goes
+    f.pr(true, &"f".repeat(40));
+    let args = ["agents", "chantier", "end", "--chantier", "alpha"];
+    let spawn = || {
+        let mut c = f.c.cmd(&args, &f.vars(&[]));
+        c.stdout(std::process::Stdio::piped()).spawn().unwrap()
+    };
+    let (one, two) = (spawn(), spawn());
+    let (x, y) = (
+        one.wait_with_output().unwrap(),
+        two.wait_with_output().unwrap(),
+    );
+    let say = |o: &std::process::Output| String::from_utf8_lossy(&o.stdout).into_owned();
+    let codes = (x.status.code(), y.status.code());
+    assert_eq!(codes, (Some(0), Some(0)), "{} {}", say(&x), say(&y));
+    assert_eq!(f.items_with("cl-alpha-"), 1, "one question, not two");
+    let shown = f.show("alpha");
+    assert_eq!(shown["question"], "cl-alpha-1");
+    assert_eq!(shown["end"], "ended");
+    // the session was returned once: its private files are gone
+    assert!(
+        !f.c.store
+            .parent()
+            .unwrap()
+            .join("sessions")
+            .join(&a)
+            .exists()
+    );
+    // the copy is kept and intact
+    let copy = f.c.store.parent().unwrap().join("worktrees/alpha").join(&a);
+    assert!(copy.exists());
+}
+
+#[test]
+fn every_write_of_a_work_item_waits_for_the_launch_lock_rg_1_11() {
+    let f = fx("lock");
+    f.launch("alpha", "story-writer");
+    f.validate_all("alpha");
+    f.pr(true, &"f".repeat(40));
+    let data = f.c.store.parent().unwrap().to_path_buf();
+    let held = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(data.join("sessions.lock"))
+        .unwrap();
+    held.lock().unwrap();
+    let args = ["agents", "chantier", "end", "--chantier", "alpha"];
+    let mut child =
+        f.c.cmd(&args, &f.vars(&[]))
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(800));
+    assert!(
+        child.try_wait().unwrap().is_none(),
+        "ended while the lock was held"
+    );
+    drop(held);
+    assert_eq!(child.wait().unwrap().code(), Some(0));
+    assert_eq!(f.show("alpha")["end"], "ended");
+}
+
+#[test]
+fn a_released_session_no_longer_counts_toward_the_cap() {
+    let f = fx("released-cap");
+    f.plant("settings", "pilot", "n_sessions", "1");
+    let a = session_of(&f.launch("alpha", "story-writer"));
+    let (code, d) = f.run(&f.launch_args("alpha", "story-writer"), &[]);
+    assert_eq!((code, failure(&d).2.as_str()), (1, "session_cap_reached"));
+    // the end marks the session it returns: only that mark changes
+    f.plant("session", &a, "released", "1");
+    let (code, d) = f.run(&f.launch_args("alpha", "story-writer"), &[]);
+    assert_eq!(code, 0, "{d}");
 }

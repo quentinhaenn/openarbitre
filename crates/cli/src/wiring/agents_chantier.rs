@@ -270,7 +270,11 @@ pub(super) fn unreadable(category: &str, st: &RecordState) -> Option<(&'static s
     })
 }
 
-fn writes(name: &str, rec: &Chantier, extra: Vec<(&str, String)>) -> Vec<(String, String, Change)> {
+pub(super) fn writes(
+    name: &str,
+    rec: &Chantier,
+    extra: Vec<(&str, String)>,
+) -> Vec<(String, String, Change)> {
     record(CAT, name, [rec.fields(), extra].concat())
 }
 

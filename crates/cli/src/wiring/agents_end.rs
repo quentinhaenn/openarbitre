@@ -10,7 +10,7 @@ use arbitre_agents::chantier::End;
 use arbitre_agents::refusal::{CHANTIER_NOT_ENDED, PHASE_TRANSITION_REFUSED, Refusal};
 use arbitre_agents::resource::{
     CopyFacts, Go, Head, Kind, Merge, Reason, Resource, Unavailable, Verdict, chantier_of_path,
-    copy_verdict, release_pass, session_verdict, space,
+    copy_verdict, release_pass, same_path, session_verdict, space,
 };
 use arbitre_core::{ForgeKind, ForgeState, PortError, Repo};
 
@@ -197,7 +197,7 @@ impl<S: Store, R: Repo> Env<'_, '_, S, R> {
                 .iter()
                 .any(|i| i.id == gid && i.stored == StoredStatus::Active);
             let has = |k: &str| st.text(k).is_some_and(|v| !v.is_empty());
-            if !(active && st.text("copy").as_deref() == Some(path)) {
+            if !(active && st.text("copy").is_some_and(|c| same_path(&c, path))) {
                 continue;
             }
             if has("executing") {
@@ -207,7 +207,8 @@ impl<S: Store, R: Repo> Env<'_, '_, S, R> {
             }
         }
         let live = self.sessions().await?.iter().any(|s| {
-            s.copy == path && session_verdict(s.state, s.tool_ref.is_some()) != Verdict::Recoverable
+            same_path(&s.copy, path)
+                && session_verdict(s.state, s.tool_ref.is_some()) != Verdict::Recoverable
         });
         Ok((go, live))
     }
@@ -745,3 +746,7 @@ fn report(name: &str, st: &Stored, out: &Outcome) -> Output {
 #[cfg(test)]
 #[path = "agents_end_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "agents_end_real_tests.rs"]
+mod real_tests;
