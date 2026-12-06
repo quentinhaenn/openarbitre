@@ -104,6 +104,9 @@ The current PWA (`crates/web`, served by `arbitre serve`) works, but the pilot f
 - [ ] AC-10.2 : From any item or gesture, one action opens the shared memory of its project, already scoped to it.
 - [ ] AC-10.3 : The separation updates live (a new session or gesture appears under its project without reload).
 
+- [ ] AC-10.4 : Work outside any project has its place: a plain chat with the pilot's own agent, not tied to a project, which can read the knowledge of every project. It is the entry point of the big-picture view of the work in progress everywhere.
+- [ ] AC-10.5 (to settle at specs): reading every project's knowledge conflicts with scope isolation (ST-41: a search never returns another scope; cross-project reading needs RG-26.7). Expected rule: only the pilot's own agent reads across projects, one explicit scope per query, never a launched session.
+
 ## Core of the main screen
 
 Groups 1 and 2 (US-1, US-2) are the **core of the main screen**: current gesture, decision, follow-up of the execution. The other groups hang off it (navigation, secondary panels), never in front of it.
@@ -131,7 +134,7 @@ Groups 1 and 2 (US-1, US-2) are the **core of the main screen**: current gesture
 | Edit CLAUDE.md, AGENTS.md, skills | New: no story yet. |
 | One-click merge | Partly: execution and forge port exist; the PR link on a gesture is to verify. |
 | Notifications | New: no story yet (reviewer-named needs a source reading). |
-| Projects apart, live; project knowledge in one step (US-10) | Partly: memory is scoped per project (ST-41, `project` written by a pilot-only action); a project on items and sessions and a live view to verify at specs. |
+| Projects apart, live; project knowledge in one step (US-10) | Partly: memory is scoped per project (ST-41, `project` written by a pilot-only action); a project on items and sessions and a live view to verify at specs. Out-of-project chat with cross-project reading: new (chat story, plus RG-26.7). |
 
 Each "New" row becomes a backend story only when its screen is kept after the wireframe; ST-45 opens none.
 
