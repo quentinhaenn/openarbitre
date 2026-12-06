@@ -2,43 +2,44 @@
 //! `docs/decisions/ST-41-memory.md`). Rules and stored formats: `arbitre-memory`; here the
 //! surfaces, the identity and evidence of the caller, and the text index of the store.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Place, Property, Repo, Schema, Store, Value,
+    ActionDescriptor, ActionError, Author, ModuleStore, Place, Property, Repo, Schema, Store, Value,
 };
+use arbitre_memory::fresh::{Freshness, Seen, State, split_key, to_recheck};
 use arbitre_memory::key::{Locator, valid_path};
 use arbitre_memory::ops::{self, AssertReq, Ctx, Failure, Search, Summary, View};
 use arbitre_memory::record::{Attest, Fingerprints, Project};
-use arbitre_memory::{validate, vocab};
+use arbitre_memory::validate;
 use arbitre_sources::git::Git;
 
-use super::{Env, action, list, mutating, object, prop, string, text};
+use super::{Env, action, ids, list, mutating, object, prop, string, text};
+use crate::modules::agents::{Proven, proven};
 use crate::store::{block_on, map_item, wait};
 
-const NOT_EVALUATED: &str = "not_evaluated";
-
-fn pilot(a: ActionDescriptor) -> ActionDescriptor {
+pub(super) fn pilot(a: ActionDescriptor) -> ActionDescriptor {
     ActionDescriptor {
         pilot_only: true,
         ..mutating(a)
     }
 }
 
-fn word(name: &str, description: &str, required: bool) -> Property {
+pub(super) fn word(name: &str, description: &str, required: bool) -> Property {
     prop(name, description, required, string(None))
 }
 
 /// A list input: never required on the command line, always present in the input (catalogue rule).
-fn many(name: &str, description: &str) -> Property {
+pub(super) fn many(name: &str, description: &str) -> Property {
     prop(name, description, true, list(string(None)))
 }
 
-fn flag(name: &str, description: &str) -> Property {
+pub(super) fn flag(name: &str, description: &str) -> Property {
     prop(name, description, true, Schema::Boolean)
 }
 
-fn int(name: &str, description: &str) -> Property {
+pub(super) fn int(name: &str, description: &str) -> Property {
     let schema = Schema::Integer {
         minimum: Some(0),
         maximum: None,
@@ -46,7 +47,7 @@ fn int(name: &str, description: &str) -> Property {
     prop(name, description, true, schema)
 }
 
-fn project_prop() -> Property {
+pub(super) fn project_prop() -> Property {
     word(
         "project",
         "Project of the memory; required, the projects are listed if absent.",
@@ -63,12 +64,32 @@ fn summary_props() -> Vec<Property> {
         flag("verified", "The last attestation is verified."),
         flag("untyped", "Outside the base vocabulary."),
         flag("withdrawn", "Withdrawn."),
-        word("freshness", "`not_evaluated` until ST-42.", true),
-        word("contradicted", "`not_evaluated` until ST-42.", true),
+        word(
+            "freshness",
+            "`up_to_date`, `to_recheck` or `no_path`.",
+            true,
+        ),
+        word("freshness_reason", "Why it is to recheck.", false),
+        word("contradicted", "`yes` or `no`.", true),
+        word("question", "The open question it is part of.", false),
+        flag("confirmed", "Two distinct trusted authors attested it."),
+        word(
+            "alert",
+            "`user_knowledge_withdrawn`, `user_knowledge_corrected` or `user_edge_retired` when a session undid what the pilot attested.",
+            false,
+        ),
     ]
 }
 
-fn nested(name: &str, description: &str, props: Vec<Property>) -> Property {
+pub(super) fn pending() -> Property {
+    word(
+        "reconcile",
+        "`pending` when the questions could not be written; `memory reconcile` repairs.",
+        false,
+    )
+}
+
+pub(super) fn nested(name: &str, description: &str, props: Vec<Property>) -> Property {
     prop(name, description, true, list(Schema::Object(props)))
 }
 
@@ -77,6 +98,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         vec![
             word("id", "Knowledge id.", true),
             flag(o, "State after the call."),
+            pending(),
         ]
     };
     let mut results = summary_props();
@@ -99,7 +121,8 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
             vec![
                 word("id", "Knowledge id.", true),
-                flag("untyped", "Outside the base vocabulary."),
+                flag("untyped", "Outside the current vocabulary."),
+                pending(),
                 nested(
                     "neighbours",
                     "Closest pieces of knowledge.",
@@ -119,6 +142,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             vec![
                 word("id", "Id of the individual.", true),
                 flag("changed", "False if it already had the class."),
+                pending(),
             ],
         )),
         action(
@@ -134,10 +158,9 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     false,
                 ),
                 flag("include_withdrawn", "Withdrawn ones too."),
-                word(
-                    "state",
-                    "Reserved: `to_recheck`, `contradicted`, `confirmed` need ST-42.",
-                    false,
+                many(
+                    "states",
+                    "Only knowledge in all of these states: `untyped`, `contradicted`, `to_recheck`, `confirmed`, `alerted`.",
                 ),
                 word("page", "Token of the next page.", false),
             ],
@@ -151,27 +174,6 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             "Reads a piece of knowledge with every attestation and edge.",
             vec![project_prop(), word("id", "Knowledge id.", true)],
             read_props(),
-        ),
-        action(
-            "arbitre.memory.vocabulary",
-            "The base vocabulary: classes and relations, frozen.",
-            vec![],
-            vec![
-                int("vocabulary_version", "Vocabulary version."),
-                prop("kinds", "Classes.", true, list(string(None))),
-                nested(
-                    "relations",
-                    "Relations.",
-                    vec![
-                        word("name", "Relation name.", true),
-                        word("domain", "Classes of the source.", true),
-                        word("codomain", "Classes of the target.", true),
-                        flag("single_valued", "At most one value."),
-                    ],
-                ),
-                flag("frozen", "Entries cannot change in this version."),
-                prop("refused", "Refused names.", true, list(string(None))),
-            ],
         ),
         mutating(action(
             "arbitre.memory.withdraw",
@@ -202,6 +204,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     word("name", "Project name.", true),
                     word("environment", "employer or personal.", true),
                     prop("repos", "Repositories.", true, list(string(None))),
+                    flag("readable", "Every repository is an existing directory."),
                 ],
             )],
         ),
@@ -269,11 +272,6 @@ fn read_props() -> Vec<Property> {
     out.extend([
         word("project", "Project.", true),
         word("environment", "Environment copied at creation.", true),
-        word(
-            "alert",
-            "`user_knowledge_withdrawn` when a session withdrew what a user attested.",
-            false,
-        ),
         nested("attestations", "Oldest first.", attestation),
         nested("edges", "Active and retired.", edge),
         nested(
@@ -285,7 +283,7 @@ fn read_props() -> Vec<Property> {
     out
 }
 
-fn strings(input: &Value, key: &str) -> Vec<String> {
+pub(super) fn strings(input: &Value, key: &str) -> Vec<String> {
     let Value::Object(o) = input else {
         return Vec::new();
     };
@@ -304,36 +302,63 @@ fn strings(input: &Value, key: &str) -> Vec<String> {
     }
 }
 
-fn truthy(input: &Value, key: &str) -> bool {
+pub(super) fn truthy(input: &Value, key: &str) -> bool {
     matches!(input, Value::Object(o) if o.get(key) == Some(&Value::Bool(true)))
 }
 
-fn s(x: &str) -> Value {
+pub(super) fn s(x: &str) -> Value {
     Value::Str(x.into())
 }
 
-fn list_of(xs: &[String]) -> Value {
+pub(super) fn list_of(xs: &[String]) -> Value {
     Value::List(xs.iter().map(|x| s(x)).collect())
 }
 
 /// Wraps an `ops` future: store futures are ready, a refusal keeps its own id.
-fn run<T>(fut: impl Future<Output = Result<T, Failure>>) -> Result<T, ActionError> {
+pub(super) fn run<T>(fut: impl Future<Output = Result<T, Failure>>) -> Result<T, ActionError> {
     block_on(fut)?.map_err(map_item)
 }
 
-/// Author text and `verified` of a call: a session is itself, unverified until ST-38a (D-3);
-/// the pilot's interface is `user`, verified.
-fn identity(caller: Option<String>, author: Author) -> (String, bool) {
+/// The caller's session when OpenArbitre launched it and its token matched (ST-38a). The pilot,
+/// an unstarted identity or a build without `agents` give `None`; a wrong token is refused by
+/// ST-38a (`identity_mismatch`).
+pub(super) fn session(env: &Env<'_>) -> Result<Option<Proven>, ActionError> {
+    let Some(c) = crate::call::caller() else {
+        return Ok(None);
+    };
+    if !ids(env.modules).contains(&"agents") {
+        return Ok(None);
+    }
+    let view = ModuleStore::new(env.store, "agents", env.author, env.clock);
+    block_on(proven(&view, Some(&c)))?
+}
+
+/// Author text and `verified` of a call: a proven session is itself, verified (RG-ST42-4.3); any
+/// other session is itself, unverified (D-3); the pilot's interface is `user`, verified.
+fn identity(caller: Option<String>, proven: bool, author: Author) -> (String, bool) {
     match (caller, author) {
-        (Some(c), _) => (c, false),
+        (Some(c), _) => (c, proven),
         (None, Author::UiUser) => ("user".into(), true),
         (None, Author::Assistant) => ("assistant".into(), false),
         (None, _) => ("cli".into(), false),
     }
 }
 
+pub(super) fn who(env: &Env<'_>) -> Result<(String, bool), ActionError> {
+    let me = session(env)?;
+    Ok(identity(crate::call::caller(), me.is_some(), env.author))
+}
+
+/// What a write tells beyond its own result: `reconcile: pending` when the questions are late.
+pub(super) fn with_pending(mut fields: Vec<(&'static str, Value)>, ctx: &Ctx<'_>) -> Value {
+    if ctx.pending.get() {
+        fields.push(("reconcile", s("pending")));
+    }
+    object(fields)
+}
+
 /// Seed of the ids of one call: device, time, and random bytes so two calls never share one.
-fn seed(env: &Env<'_>) -> Result<String, ActionError> {
+pub(super) fn seed(env: &Env<'_>) -> Result<String, ActionError> {
     let device = wait(env.store.device())?.hex();
     let mut r = [0u8; 6];
     getrandom::fill(&mut r)
@@ -343,7 +368,7 @@ fn seed(env: &Env<'_>) -> Result<String, ActionError> {
 }
 
 /// The project named by the input; absent or unknown refuses and lists the projects.
-fn project_of(input: &Value, env: &Env<'_>) -> Result<Project, ActionError> {
+pub(super) fn project_of(input: &Value, env: &Env<'_>) -> Result<Project, ActionError> {
     let all = wait(ops::projects(env.store))?;
     let names = all
         .iter()
@@ -364,9 +389,20 @@ fn project_of(input: &Value, env: &Env<'_>) -> Result<Project, ActionError> {
     }
 }
 
+/// The same directory by canonical path (symlinks, trailing slash); otherwise the same text.
+fn same_dir(a: &str, b: &str) -> bool {
+    match (Path::new(a).canonicalize(), Path::new(b).canonicalize()) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => a == b,
+    }
+}
+
 /// Revision and fingerprints of the caller's copy: the working copy of the current directory
 /// when it is a repository of the project; otherwise absent, never guessed (DA F-6).
-fn evidence(project: &Project, locators: &[Locator]) -> (Option<String>, Option<Fingerprints>) {
+pub(super) fn evidence(
+    project: &Project,
+    locators: &[Locator],
+) -> (Option<String>, Option<Fingerprints>) {
     let Some(cwd) = std::env::current_dir()
         .ok()
         .and_then(|d| d.to_str().map(String::from))
@@ -380,7 +416,7 @@ fn evidence(project: &Project, locators: &[Locator]) -> (Option<String>, Option<
     let Some(repo) = project
         .repos
         .iter()
-        .find(|r| **r == top || Some(r.as_str()) == name)
+        .find(|r| same_dir(r, &top) || Some(r.as_str()) == name)
     else {
         return (None, None);
     };
@@ -407,16 +443,64 @@ fn evidence(project: &Project, locators: &[Locator]) -> (Option<String>, Option<
     (revision, prints)
 }
 
-fn attestation(input: &Value, env: &Env<'_>, project: &Project, locators: &[Locator]) -> Attest {
-    let (author, verified) = identity(crate::call::caller(), env.author);
+pub(super) fn attestation(
+    input: &Value,
+    env: &Env<'_>,
+    project: &Project,
+    locators: &[Locator],
+) -> Result<Attest, ActionError> {
+    let (author, verified) = who(env)?;
     let (revision, fingerprints) = evidence(project, locators);
-    Attest {
+    Ok(Attest {
         author,
         verified,
         tool: text(input, "tool").map(String::from),
         revision,
         fingerprints,
+    })
+}
+
+/// Reads the fingerprints of a batch of results at the reader's place, once per repository
+/// (RG-ST42-3.1): a proven session sees the copy of its own repository, anyone else the default
+/// branch; a repository that cannot be read leaves its paths unreadable, never up to date.
+fn freshness(me: Option<&Proven>, batch: &[&Summary]) -> Vec<Freshness> {
+    let mut wanted: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for s in batch {
+        for (repo, path) in s.paths.iter().filter_map(|p| split_key(p)) {
+            wanted.entry(repo).or_default().insert(path);
+        }
     }
+    let mut seen: BTreeMap<String, Seen> = BTreeMap::new();
+    for (repo, paths) in wanted {
+        let list: Vec<String> = paths.iter().map(|p| (*p).into()).collect();
+        let place = match me {
+            Some(m) if same_dir(&m.repo, repo) => Place::Copy(m.copy.clone()),
+            _ => Place::Default,
+        };
+        let got = Path::new(repo)
+            .is_dir()
+            .then(|| block_on(Git.fingerprints(repo, &place, &list)).ok())
+            .flatten()
+            .and_then(Result::ok);
+        for p in list {
+            let at = match &got {
+                None => Seen::Unreadable,
+                Some(m) => m
+                    .get(&p)
+                    .cloned()
+                    .flatten()
+                    .map_or(Seen::Absent, Seen::Print),
+            };
+            seen.insert(format!("{repo}:{p}"), at);
+        }
+    }
+    batch
+        .iter()
+        .map(|s| {
+            let was = s.last.as_ref().and_then(|a| a.fingerprints.as_ref());
+            to_recheck(&s.paths, was, &seen)
+        })
+        .collect()
 }
 
 fn summary_row(x: &Summary) -> Value {
@@ -430,11 +514,24 @@ fn summary_row(x: &Summary) -> Value {
         ),
         ("untyped", Value::Bool(x.untyped)),
         ("withdrawn", Value::Bool(x.withdrawn)),
-        ("freshness", s(NOT_EVALUATED)),
-        ("contradicted", s(NOT_EVALUATED)),
+        (
+            "freshness",
+            s(x.freshness.map_or("to_recheck", |f| f.as_str())),
+        ),
+        ("contradicted", s(if x.contradicted { "yes" } else { "no" })),
+        ("confirmed", Value::Bool(x.confirmed)),
     ];
     if let Some(a) = &x.last {
         r.push(("author", s(&a.author)));
+    }
+    if let Some(Freshness::ToRecheck(why)) = x.freshness {
+        r.push(("freshness_reason", s(why.as_str())));
+    }
+    if let Some(q) = &x.question {
+        r.push(("question", s(q)));
+    }
+    if let Some(a) = x.alert {
+        r.push(("alert", s(a.as_str())));
     }
     object(r)
 }
@@ -460,53 +557,56 @@ fn assert_action(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
         statement: statement.clone(),
         concerns: concerns.clone(),
         links,
-        attest: attestation(input, env, &project, &concerns),
+        attest: attestation(input, env, &project, &concerns)?,
     };
     let seed = seed(env)?;
-    let ctx = Ctx {
-        clock: env.clock,
-        author: env.author,
-        seed: &seed,
-    };
+    let ctx = Ctx::new(env.clock, env.author, &seed);
     let id = run(ops::assert(env.store, &ctx, &project, &req))?;
     let scope = project.scope();
     let near = block_on(ops::neighbours(env.store, &scope, &statement, &id))?;
     let view = run(ops::read(env.store, &scope, &id))?;
-    Ok(object([
-        ("id", s(&id)),
-        ("untyped", Value::Bool(view.summary.untyped)),
-        (
-            "neighbours",
-            Value::List(near.iter().map(summary_row).collect()),
-        ),
-    ]))
+    Ok(with_pending(
+        vec![
+            ("id", s(&id)),
+            ("untyped", Value::Bool(view.summary.untyped)),
+            (
+                "neighbours",
+                Value::List(near.iter().map(summary_row).collect()),
+            ),
+        ],
+        &ctx,
+    ))
 }
 
 fn classify_action(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let project = project_of(input, env)?;
     let loc = Locator::parse(text(input, "locator").unwrap_or_default(), &project.repos)?;
-    let attest = attestation(input, env, &project, std::slice::from_ref(&loc));
+    let attest = attestation(input, env, &project, std::slice::from_ref(&loc))?;
     let seed = seed(env)?;
-    let ctx = Ctx {
-        clock: env.clock,
-        author: env.author,
-        seed: &seed,
-    };
+    let ctx = Ctx::new(env.clock, env.author, &seed);
     let class = text(input, "class").unwrap_or_default();
     let (id, changed) = run(ops::classify(
         env.store, &ctx, &project, &loc, class, &attest,
     ))?;
-    Ok(object([("id", s(&id)), ("changed", Value::Bool(changed))]))
+    Ok(with_pending(
+        vec![("id", s(&id)), ("changed", Value::Bool(changed))],
+        &ctx,
+    ))
 }
 
 fn search_action(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let project = project_of(input, env)?;
-    if text(input, "state").is_some() {
-        return Err(ActionError::refusal(
-            "memory_state_unavailable",
-            "freshness, contradiction and confirmation are not evaluated yet (ST-42)",
-        ));
-    }
+    let states = strings(input, "states")
+        .iter()
+        .map(|n| {
+            State::parse(n).ok_or_else(|| {
+                ActionError::refusal(
+                    "memory_state_unavailable",
+                    format!("{n:?} is not a state: untyped, contradicted, to_recheck, confirmed, alerted"),
+                )
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let concerns = match text(input, "concerns") {
         None => None,
         Some(c) => {
@@ -531,9 +631,12 @@ fn search_action(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
         kinds: strings(input, "kinds"),
         concerns,
         include_withdrawn: truthy(input, "include_withdrawn"),
+        states,
         page: text(input, "page").map(String::from),
     };
-    let found = run(ops::search(env.store, &project.scope(), &q))?;
+    let me = session(env)?;
+    let fresh = |b: &[&Summary]| freshness(me.as_ref(), b);
+    let found = run(ops::search_with(env.store, &project.scope(), &q, &fresh))?;
     let mut out = vec![(
         "results",
         Value::List(found.results.iter().map(summary_row).collect()),
@@ -602,49 +705,23 @@ fn view_value(v: &View) -> Value {
     o.insert("attestations".into(), rows(attestations.collect()));
     o.insert("edges".into(), rows(edges.collect()));
     o.insert("trace".into(), rows(trace.collect()));
-    if v.alert {
-        o.insert("alert".into(), s("user_knowledge_withdrawn"));
-    }
     Value::Object(o)
 }
 
 fn read_action(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let project = project_of(input, env)?;
     let id = text(input, "id").unwrap_or_default();
-    let view = run(ops::read(env.store, &project.scope(), id))?;
+    let me = session(env)?;
+    let fresh = |b: &[&Summary]| freshness(me.as_ref(), b);
+    let view = run(ops::read_with(env.store, &project.scope(), id, &fresh))?;
     Ok(view_value(&view))
-}
-
-fn vocabulary_action() -> Value {
-    let relations = vocab::RELATIONS.iter().map(|r| {
-        object([
-            ("name", s(r.name)),
-            ("domain", s(&r.domain.text())),
-            ("codomain", s(&r.codomain.text())),
-            ("single_valued", Value::Bool(r.single_valued)),
-        ])
-    });
-    object([
-        ("vocabulary_version", Value::Int(i64::from(vocab::VERSION))),
-        (
-            "kinds",
-            Value::List(vocab::KINDS.iter().map(|k| s(k)).collect()),
-        ),
-        ("relations", Value::List(relations.collect())),
-        ("frozen", Value::Bool(true)),
-        ("refused", Value::List(vec![])),
-    ])
 }
 
 /// `withdraw`, `restore` and `withdraw-edge`: one write each, by the caller's identity.
 fn trace_action(name: &str, input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let id = text(input, "id").unwrap_or_default();
-    let (by, _) = identity(crate::call::caller(), env.author);
-    let ctx = Ctx {
-        clock: env.clock,
-        author: env.author,
-        seed: "",
-    };
+    let (by, _) = who(env)?;
+    let ctx = Ctx::new(env.clock, env.author, "");
     let (key, state) = match name {
         "arbitre.memory.withdraw" => (
             "withdrawn",
@@ -659,7 +736,10 @@ fn trace_action(name: &str, input: &Value, env: &Env<'_>) -> Result<Value, Actio
             run(ops::withdraw_edge(env.store, &ctx, id, &by)).map(|()| true),
         ),
     };
-    Ok(object([("id", s(id)), (key, Value::Bool(state?))]))
+    Ok(with_pending(
+        vec![("id", s(id)), (key, Value::Bool(state?))],
+        &ctx,
+    ))
 }
 
 fn project_list(env: &Env<'_>) -> Result<Value, ActionError> {
@@ -669,6 +749,10 @@ fn project_list(env: &Env<'_>) -> Result<Value, ActionError> {
             ("name", s(&p.name)),
             ("environment", s(&p.environment)),
             ("repos", list_of(&p.repos)),
+            (
+                "readable",
+                Value::Bool(p.repos.iter().all(|r| Path::new(r).is_dir())),
+            ),
         ])
     });
     Ok(object([("projects", Value::List(rows.collect()))]))
@@ -677,11 +761,7 @@ fn project_list(env: &Env<'_>) -> Result<Value, ActionError> {
 fn project_set(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let name = text(input, "name").unwrap_or_default();
     let environment = text(input, "environment").unwrap_or_default();
-    let ctx = Ctx {
-        clock: env.clock,
-        author: env.author,
-        seed: "",
-    };
+    let ctx = Ctx::new(env.clock, env.author, "");
     run(ops::set_project(
         env.store,
         &ctx,
@@ -698,7 +778,6 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         "arbitre.memory.classify" => classify_action(&input, env),
         "arbitre.memory.search" => search_action(&input, env),
         "arbitre.memory.read" => read_action(&input, env),
-        "arbitre.memory.vocabulary" => Ok(vocabulary_action()),
         "arbitre.memory.project.list" => project_list(env),
         "arbitre.memory.project.set" => project_set(&input, env),
         _ => trace_action(name, &input, env),
@@ -710,20 +789,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_session_is_itself_and_unverified_the_pilot_interface_is_user_and_verified() {
-        // D-3: `verified` is true for the pilot only, until ST-38a.
-        let s = |c: &str, a| identity(Some(c.into()), a);
+    fn a_session_is_verified_only_when_proven_the_pilot_interface_is_user_and_verified() {
+        // D-3 and RG-ST42-4.3: `verified` is true for the pilot and for a proven session.
+        let s = |c: &str, proven, a| identity(Some(c.into()), proven, a);
+        let unproven = ("sess-1".to_string(), false);
+        assert_eq!(s("sess-1", false, Author::Assistant), unproven);
+        assert_eq!(s("sess-1", false, Author::UiUser), unproven);
         assert_eq!(
-            s("sess-1", Author::Assistant),
-            ("sess-1".to_string(), false)
+            s("sess-1", true, Author::Assistant),
+            ("sess-1".to_string(), true)
         );
-        assert_eq!(s("sess-1", Author::UiUser), ("sess-1".to_string(), false));
-        assert_eq!(identity(None, Author::UiUser), ("user".to_string(), true));
         assert_eq!(
-            identity(None, Author::Assistant),
+            identity(None, false, Author::UiUser),
+            ("user".to_string(), true)
+        );
+        assert_eq!(
+            identity(None, false, Author::Assistant),
             ("assistant".to_string(), false)
         );
-        assert_eq!(identity(None, Author::CliUser), ("cli".to_string(), false));
+        assert_eq!(
+            identity(None, false, Author::CliUser),
+            ("cli".to_string(), false)
+        );
     }
 
     #[test]
@@ -746,6 +833,98 @@ mod tests {
                 "arbitre.memory.withdraw-edge",
                 "arbitre.memory.project.set"
             ]
+        );
+    }
+
+    fn sh(dir: &Path, args: &[&str]) -> String {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_SYSTEM", "/dev/null")
+            .output()
+            .expect("git");
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        String::from_utf8(out.stdout).unwrap().trim().into()
+    }
+
+    /// A clone with one committed file.
+    fn clone(tag: &str, file: &str, content: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("arbitre-fresh-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        sh(&dir, &["init", "-q", "-b", "main"]);
+        for (k, v) in [("user.name", "t"), ("user.email", "t@example.com")] {
+            sh(&dir, &["config", k, v]);
+        }
+        std::fs::write(dir.join(file), content).unwrap();
+        sh(&dir, &["add", "."]);
+        sh(&dir, &["commit", "-q", "-m", "one"]);
+        dir
+    }
+
+    fn knowledge_about(paths: &[(&str, &str)]) -> Summary {
+        Summary {
+            id: "k".into(),
+            statement: "s".into(),
+            kinds: vec![],
+            last: Some(Attest {
+                author: "s".into(),
+                verified: false,
+                tool: None,
+                revision: None,
+                fingerprints: Some(
+                    paths
+                        .iter()
+                        .map(|(p, f)| ((*p).to_string(), Some((*f).to_string())))
+                        .collect(),
+                ),
+            }),
+            untyped: false,
+            withdrawn: false,
+            paths: paths.iter().map(|(p, _)| (*p).to_string()).collect(),
+            freshness: None,
+            contradicted: false,
+            question: None,
+            confirmed: false,
+            alert: None,
+        }
+    }
+
+    #[test]
+    fn a_proven_session_reads_its_own_copy_and_the_other_repositories_at_the_default_branch() {
+        // rows 31, 36 (K-9)
+        let a = clone("a", "a.txt", "one");
+        let b = clone("b", "b.txt", "bee");
+        let copy = a.with_extension("copy");
+        sh(
+            &a,
+            &["worktree", "add", "-q", "-b", "wip", copy.to_str().unwrap()],
+        );
+        std::fs::write(copy.join("a.txt"), "edited").unwrap();
+        sh(&copy, &["add", "a.txt"]);
+        let in_copy = sh(&copy, &["rev-parse", ":a.txt"]);
+        let b_blob = sh(&b, &["rev-parse", "HEAD:b.txt"]);
+        let (ka, kb) = (
+            format!("{}:a.txt", a.display()),
+            format!("{}:b.txt", b.display()),
+        );
+        let k = knowledge_about(&[(&ka, &in_copy), (&kb, &b_blob)]);
+        let me = Proven {
+            repo: a.display().to_string(),
+            copy: copy.display().to_string(),
+        };
+        let seen = |m: Option<&Proven>| freshness(m, &[&k])[0];
+        assert_eq!(
+            seen(Some(&me)),
+            Freshness::UpToDate,
+            "its copy, and B by default"
+        );
+        assert_eq!(
+            seen(None),
+            Freshness::ToRecheck(arbitre_memory::fresh::Reason::Different),
+            "a sibling reads A at the default branch"
         );
     }
 }

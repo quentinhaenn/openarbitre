@@ -22,3 +22,36 @@ Phase 8: the `reviewer` and `ponytail:ponytail-review` skills were invoked on th
 - `Tbox::apply` does not check that a removed class is still a domain, codomain or disjoint end of another entry (ceiling, left as is; the removed name only becomes refused).
 - `ops.rs::summary` still calls the version 1 `vocab::untyped`; T-5 switches it to the current `Tbox`.
 - The R-1 probe now concerns the group item `mg-` only (questions are records, A-8).
+
+# Review: ST-42 PR 2 (T-4 to T-6)
+
+Phase 8: the `reviewer` and `ponytail:ponytail-review` skills were invoked on the diff `origin/main..st-42/pr2`. Both returned instructions only; their axes and formats were applied by hand.
+
+## Verdict: APPROVED, with the gaps below named
+
+## Conformity
+| Rule | Status | Notes |
+|---|---|---|
+| RG-ST42-1.2, 1.3, INV-ST42-4, PROP-ST42-1 | covered | rows 1 to 6, 8 to 11, 56, 57; moot authors are the set before the write (found by test) |
+| RG-ST42-1.4, INV-ST42-1, 9 | covered | rows 12, 13, 15, 16 (CLI absence, MCP absence, `pilot_only`, in-process as the interface) |
+| RG-ST42-2.1 to 2.4, 2.6, PROP-ST42-2 | covered | rows 17 to 19, 21 to 26, 59 to 61; proptest on the explicit motif only |
+| RG-ST42-2.2 failure rule | covered | row 58 with `full_after`; crash leaves nothing visible |
+| RG-ST42-3.1 to 3.5, INV-ST42-8, 10 | covered | rows 29 to 31, 34, 35, 38, 39, 41, real git, launched sessions |
+| RG-ST42-3.2, 3.3 | covered | rows 32, 33, 37, 40, 42 |
+| RG-ST42-4.3, INV-ST42-6 | covered | proven token verifies, wrong token refused, unlaunched unverified |
+
+## Gaps (not hidden)
+- Row 20 (two real processes) and the 200-question stack row are not tested; the items are only the group item now, so the second is moot. Row 20 stays for PR 3's end-to-end task.
+- PROP-ST42-2 covers motif (a) only; motifs (b) and (c) are covered by literal cases.
+- Row 36 and the author's own-copy side of row 31 are tested on `freshness()` directly (unit test), not through a launched session: binding to the session copy is T-7.
+- `Proven` carries `repo` and `copy` only (`id` equals the caller text, `tool` unused): no dead field.
+- Alerts never clear unless the pilot restores or withdraws the knowledge himself; the group count stays above 0 until then. Question for Quentin, in the PR body.
+
+## Findings applied
+- Reviewer: `evidence` compared the repository entry to the toplevel as raw text (symlinked temp dirs never matched): now canonical (`same_dir`), shared with freshness.
+- Reviewer: setting name `arbitre.memory_n_promo` is invalid for `settings.set` (`is_segment` has no underscore): the setting is `arbitre.memory-n-promo`.
+- Reviewer: `version` is a reserved property name: the read input is `at_version`.
+- Ponytail: no dead code or single-implementation abstraction found beyond what the contract forces; the thin `read`/`search` wrappers stay (callers: neighbours, ST-41 tests). net: 0 lines possible.
+
+## Wrong cases tried
+15, each broken once, the named test fails (see the PR body).

@@ -143,7 +143,8 @@ fn ends(e: Ends) -> Vec<String> {
     }
 }
 
-fn is_frozen(name: &str) -> bool {
+/// An entry of version 1: neither changed nor removed.
+pub fn is_frozen(name: &str) -> bool {
     KINDS.contains(&name) || RELATIONS.iter().any(|r| r.name == name)
 }
 

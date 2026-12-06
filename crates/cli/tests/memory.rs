@@ -44,11 +44,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 fn declare(store: &Path, name: &str, env: &str, repos: &[&str]) {
     let s = SqliteStore::open(store, &Options::default()).expect("open");
     let clock = SimClock::new(1_800_000_000_000);
-    let ctx = Ctx {
-        clock: &clock,
-        author: Author::UiUser,
-        seed: "declare",
-    };
+    let ctx = Ctx::new(&clock, Author::UiUser, "declare");
     let repos: Vec<String> = repos.iter().map(|r| r.to_string()).collect();
     ready(ops::set_project(&s, &ctx, name, env, &repos)).expect("declared");
 }
@@ -147,7 +143,10 @@ fn a_finding_goes_from_one_session_to_another_with_its_provenance() {
         (hit["author"].as_str(), hit["verified"].clone()),
         (Some("sess-a"), json!(false))
     );
-    assert_eq!(hit["freshness"], "not_evaluated");
+    // the project's entry `r1` is a name, not a directory (A-6): never `up_to_date`
+    assert_eq!(hit["freshness"], "to_recheck");
+    assert_eq!(hit["freshness_reason"], "repo_unreadable");
+    assert_eq!(hit["contradicted"], "no");
 
     let read = w.ok(
         "sess-b",
@@ -251,14 +250,7 @@ fn the_scope_is_required_and_the_projects_are_listed() {
     let e = w.refused(
         "s",
         &w.elsewhere,
-        &[
-            "memory",
-            "search",
-            "--project",
-            "p",
-            "--state",
-            "to_recheck",
-        ],
+        &["memory", "search", "--project", "p", "--states", "stale"],
     );
     assert_eq!(e, "memory_state_unavailable");
 }
@@ -318,11 +310,7 @@ fn forty_five_matches_come_in_pages_of_twenty_twenty_five() {
         let clock = SimClock::new(1_800_000_000_000);
         for i in 0..45 {
             let seed = format!("seed{i}");
-            let ctx = Ctx {
-                clock: &clock,
-                author: Author::CliUser,
-                seed: &seed,
-            };
+            let ctx = Ctx::new(&clock, Author::CliUser, &seed);
             let req = AssertReq {
                 kinds: vec!["finding".into()],
                 statement: format!("common word number {i}"),
@@ -700,7 +688,7 @@ proptest! {
         let mut acknowledged: Vec<(usize, String, String)> = Vec::new();
         for (n, (who, proj)) in plan.iter().enumerate() {
             let seed = format!("seed{n}");
-            let ctx = Ctx { clock: &clock, author: Author::CliUser, seed: &seed };
+            let ctx = Ctx::new(&clock, Author::CliUser, &seed);
             let token = format!("{n:06}tok");
             let req = AssertReq {
                 kinds: vec!["finding".into()],
@@ -737,11 +725,7 @@ fn exactly_one_page_has_no_next_token_and_one_more_has() {
     };
     let add = |i: usize| {
         let seed = format!("b{i}");
-        let ctx = Ctx {
-            clock: &clock,
-            author: Author::CliUser,
-            seed: &seed,
-        };
+        let ctx = Ctx::new(&clock, Author::CliUser, &seed);
         let req = AssertReq {
             kinds: vec!["finding".into()],
             statement: format!("boundary claim {i}"),

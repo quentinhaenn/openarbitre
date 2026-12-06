@@ -5,12 +5,14 @@
 
 extern crate alloc;
 
+pub mod answer;
 pub mod contradict;
 pub mod fresh;
 pub mod key;
 pub mod ops;
 pub mod page;
 pub mod promote;
+pub mod reconcile;
 pub mod record;
 pub mod tbox;
 pub mod validate;

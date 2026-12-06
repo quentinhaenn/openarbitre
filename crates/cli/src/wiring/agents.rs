@@ -26,6 +26,7 @@ mod pilot;
 mod reply;
 #[path = "agents_session.rs"]
 mod session;
+pub(crate) use session::{Proven, proven};
 
 pub(crate) use exec::{ENVELOPE, envelope};
 

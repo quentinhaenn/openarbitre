@@ -120,13 +120,19 @@ Everything public in this repository is written in English: code, comments, mess
 | session (ST-38a) | record `agents/session/<id>` (`chantier`, `role`, `repo`, `base`, `branch`, `copy`, `model`, `effort`, `tool`, `tool_ref`, `digest`, `sandbox`, `state`, `vocabulary`, `alerts`, `started_at`); id `s-<12 hex>`; copy `<data>/worktrees/<chantier>/<id>`, branch `oa/<chantier>/<id>`; private files `<data>/sessions/<id>/{mcp,settings}.json` (0600); lock `<data>/sessions.lock`; time of the last good tool read `<data>/sessions/read-at` |
 | launcher, state, report (ST-38a) | `Launcher` (port in `arbitre-agents`: `capabilities`, `launch`, `read`, `stop`), `SimLauncher`, `ClaudeCode` (adapter); `State` (`active`, `waiting_permission`, `inactive`, `stopped`, `not_found`, `unknown`); `state_of`, `state_now`, `plan_poll`; watched rule = a rule the tool cannot hold, shown with its reason |
 | session actions (ST-38a) | `agents.session.launch`, `.list`, `.stop`, `.refresh` (the `serve` loop calls it every 10 s), `agents.settings.session-limit` (`pilot_only`) |
-| knowledge, attestation (ST-41) | item of type `knowledge` (title = statement, stored status `active`) with extension `arbitre/knowledge/<id>` (`scope`, `kinds`, `key`, `withdrawn` = `[withdrawn\|restored, by, at]`); one record `arbitre/attestation/<id>` per assertion (`author`, `verified`, `tool`, `revision`, `fingerprints`, `at`), never rewritten; `verified` true only for author `user` until ST-38a |
+| knowledge, attestation (ST-41) | item of type `knowledge` (title = statement, stored status `active`) with extension `arbitre/knowledge/<id>` (`scope`, `kinds`, `key`, `withdrawn` = `[withdrawn\|restored, by, at]`); one record `arbitre/attestation/<id>` per assertion (`author`, `verified`, `tool`, `revision`, `fingerprints`, `at`), never rewritten; `verified` true for author `user` and, since ST-42, for a launched session proven by its token |
 | typed memory edge (ST-41) | `arbitre/knowledge-edge/<edge id>` (`name`, `from`, `to`, `retired`, `retired_by`, `attestation`); `blocks` and `part_of` never join knowledge |
 | scope, project (ST-41) | scope = `(project, environment)`, the environment copied at creation; project = `arbitre/project/<name>` (`environment`, `repos`), declared by the pilot only (`arbitre.memory.project.set`, `pilot_only`), repositories disjoint across projects |
 | keyed individual, locator | knowledge standing for `<repo>:<path>` (empty path = the repository) or `session:<id>`; id `k` + 32 hex of sha256 over the canonical `[partition, locator]`; classes added by `kind_of` edges (`memory classify`) |
 | base vocabulary (ST-41) | `arbitre_memory::vocab` version 1: classes `finding`, `decision`, `trap`, `convention`, `file/component`, `session`; relations `kind_of`, `concerns`, `contradicts`, `confirms`, `derived_from`, `provenance`; `untyped` is derived, never stored, never blocking |
 | text index (ST-41) | port `TextIndex::search(&TextQuery) -> Vec<Hit>` (partition, words, `include_withdrawn`, limit, `after`); SQLite adapter: FTS5 `trigram remove_diacritics 1`, table `index_knowledge_v1` kept in the write transaction; tables named `index_*` are outside the store layout |
-| memory actions (ST-41) | `arbitre.memory.assert`, `classify`, `search`, `read`, `vocabulary`, `withdraw`, `restore`, `withdraw-edge`, `project.list`, and `project.set` (`pilot_only`); freshness and contradiction are `not_evaluated` until ST-42 |
+| memory actions (ST-41) | `arbitre.memory.assert`, `classify`, `search`, `read`, `vocabulary`, `withdraw`, `restore`, `withdraw-edge`, `project.list`, and `project.set` (`pilot_only`); results carry `freshness`, `contradicted`, `confirmed`, `alert` since ST-42 |
+| vocabulary version (ST-42) | `Tbox` folded from the built-in version 1 and the records `arbitre/tbox-version/<n>` (`at`, `by`, `change`: add, modify, remove, refuse); `Tbox::at(versions, n)`; entries of version 1 are frozen (`is_frozen`) |
+| memory question (ST-42) | `Question`, record `arbitre/memory-question/mq-<hash>` only, no item: kind `promotion` (key = name) or `contradiction` (key = motif and pair), state `open`, `answered`, `lifted` (by a session) or `moot`, `generation`; opened and closed by `reconcile::commit` inside every memory write; answered by `arbitre.memory.answer` (`pilot_only`) |
+| grouped item (ST-42) | one `pending_decision` `mg-<generation>` titled `Knowledge to arbitrate (N)`, `N` = open questions + alerts; record `arbitre/memory-question/group`; closed by the memory only (`use_memory_answer` for `item.choose`, `.done`, `.reopen`) |
+| counting author, `N` (ST-42) | a distinct verified author (the pilot or a launched session proven by its token) of an active attestation using a name; threshold setting `arbitre.memory-n-promo`, whole number from 2, default 3 |
+| freshness, reader (ST-42) | `to_recheck` over `Repo::fingerprints` at the reader's place: a proven session reads its own copy of its repository, anyone else the default branch; `up_to_date`, `to_recheck` (with a reason) or `no_path`, derived at read, never stored |
+| `reconcile: pending` (ST-42) | a write whose question ops could not be written: the write stands, `arbitre.memory.reconcile` repairs |
 
 ## Presence (ST-36)
 
@@ -140,6 +146,10 @@ Error ids added (refusals, add-only): `presence_required`, `proof_required`, `pr
 | pilot route | `POST /api/pilot/<action>`, `serve/gate.rs` `go` |
 | gate | the ordered checks of `gate::go` (window, fingerprint, proof, confirmation, fresh read, window again) |
 | lock | `Lock` (`Locked`, `Unlocked`, `Unreadable`), read by `serve/lock.rs` |
+
+## Shared memory (ST-42)
+
+Error ids added (refusals, add-only): `memory_entry_frozen`, `memory_entry_exists`, `memory_entry_unknown`, `memory_vocab_unknown_end`, `memory_question_unknown`, `memory_question_closed`, `memory_option_invalid`, `memory_withdrawn`, `memory_path_absent`, `memory_no_copy`, `use_memory_answer`. Actions: `arbitre.memory.vocabulary` (`at_version`), `.confirm`, `.correct`, `.reconcile`, and `pilot_only` `arbitre.memory.vocabulary.set`, `.vocabulary.remove`, `.answer`, `.question.list`, `.question.show` (the last two read only; the contract makes `pilot_only` imply `mutating`). Records: `arbitre/tbox-version`, `arbitre/compatible`, `arbitre/memory-question`. The ids `memory_scope_forbidden` and `memory_no_project` come with the session binding (PR 3).
 
 ## `Cargo.lock`
 
