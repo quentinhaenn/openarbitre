@@ -46,8 +46,7 @@ fn fx(tag: &str) -> Fx {
     let dir = c.store.parent().unwrap().join("fake");
     std::fs::create_dir_all(&dir).unwrap();
     let bin = dir.join("claude");
-    std::fs::write(&bin, FAKE).unwrap();
-    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    write_exec(&bin, FAKE, &[]);
     Fx {
         bin: bin.display().to_string(),
         c,

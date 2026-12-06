@@ -671,6 +671,15 @@ mod tests {
         }
     }
 
+    /// The lease is free within 5 s: a parallel test's fork can hold the lock fd for an instant (#149).
+    fn assert_free(log: &Path, what: &str) {
+        let t0 = Instant::now();
+        while probe(log) != Probe::Free {
+            assert!(t0.elapsed() < Duration::from_secs(5), "{what}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     struct Kill(&'static str);
     impl Drop for Kill {
         fn drop(&mut self) {
@@ -786,7 +795,7 @@ mod tests {
         let (log, _run) = f.running(&id, "sleep 3003 & sleep 3003", true);
         assert_eq!(probe(&log), Probe::Held);
         f.interrupt(&id, &log).expect("interrupted");
-        assert_eq!(probe(&log), Probe::Free, "the whole group is gone");
+        assert_free(&log, "the whole group is gone");
         let o = f.field(&id, "last_outcome");
         assert!(
             o.contains(r#""result":"unknown""#) && o.contains(r#""cause":"interrupted""#),
@@ -831,7 +840,7 @@ mod tests {
         let t0 = Instant::now();
         f.interrupt(&id, &log).expect("interrupted");
         assert!(t0.elapsed() >= Duration::from_secs(STOP_GRACE_SECS));
-        assert_eq!(probe(&log), Probe::Free);
+        assert_free(&log, "the stubborn group is gone");
     }
 
     #[test]

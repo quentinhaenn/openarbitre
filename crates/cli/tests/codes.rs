@@ -139,9 +139,19 @@ fn unwritable_stdout_is_output_failed() {
         if json {
             args.push("--json");
         }
-        let (reader, writer) = std::io::pipe().unwrap();
-        drop(reader);
-        let o = cmd(&home, &args).stdout(writer).output().expect("spawn");
+        // A parallel test's fork can hold the read end for an instant (#149): retry while it
+        // answers 0, a real defect still answers 0 every time.
+        let mut o;
+        let mut tries = 0;
+        loop {
+            let (reader, writer) = std::io::pipe().unwrap();
+            drop(reader);
+            o = cmd(&home, &args).stdout(writer).output().expect("spawn");
+            tries += 1;
+            if o.status.code() != Some(0) || tries == 20 {
+                break;
+            }
+        }
         assert_eq!(o.status.code(), Some(3), "json={json}");
         assert!(!o.stderr.is_empty(), "json={json}");
     }
