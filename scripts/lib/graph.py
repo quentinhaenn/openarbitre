@@ -22,11 +22,12 @@ ALLOWED: dict[str, frozenset[str]] = {
     "arbitre-calendar": frozenset({"arbitre-plan", "arbitre-core"}),
     "arbitre-sources": frozenset({"arbitre-core"}),
     "arbitre-agents": frozenset({"arbitre-core"}),
+    "arbitre-memory": frozenset({"arbitre-core"}),
     "arbitre-web": frozenset({"arbitre-core", "arbitre-plan", "arbitre-sqlite"}),
     "arbitre": frozenset(
         {"arbitre-core", "arbitre-plan", "arbitre-diff", "arbitre-sqlite",
          "arbitre-relay", "arbitre-ai", "arbitre-calendar", "arbitre-agents",
-         "arbitre-sources"}
+         "arbitre-sources", "arbitre-memory"}
     ),
 }
 
