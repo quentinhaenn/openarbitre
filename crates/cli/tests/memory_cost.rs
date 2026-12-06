@@ -4,6 +4,7 @@ use arbitre_core::*;
 use arbitre_memory::answer;
 use arbitre_memory::fresh::Freshness;
 use arbitre_memory::ops::{self, AssertReq, Ctx, Search, Summary};
+use arbitre_memory::reconcile::Snap;
 use arbitre_memory::record::{Attest, Out, Scope, Trace};
 use arbitre_plan::Plan;
 use arbitre_sources::git::Git;
@@ -227,4 +228,213 @@ fn display_times_on_1000_pieces_of_knowledge() {
         t.elapsed()
     );
     std::fs::remove_dir_all(dir).ok();
+}
+
+/// ST-62: the median of `reps` runs of `f`, in microseconds.
+fn median_us(reps: usize, mut f: impl FnMut()) -> u128 {
+    let mut t: Vec<u128> = (0..reps)
+        .map(|_| {
+            let s = Instant::now();
+            f();
+            s.elapsed().as_micros()
+        })
+        .collect();
+    t.sort_unstable();
+    t[reps / 2]
+}
+
+fn probe(i: usize, category: &str, id: &str, fields: &[&str]) -> Vec<LocalChange> {
+    fields
+        .iter()
+        .map(|f| LocalChange {
+            record: RecordId {
+                module: "arbitre".into(),
+                category: category.into(),
+                id: format!("{id}{i}"),
+            },
+            change: Change::field(f, b"\"x\""),
+            author: Author::System,
+        })
+        .collect()
+}
+
+/// ST-62: one assertion on 1,000 and 5,000 pieces, and where its time goes. Numbers go to
+/// `docs/decisions/ST-42-memory-vocabulary.md`.
+#[test]
+#[ignore = "ST-62: local measurement, prints the times; run by hand"]
+fn assertion_cost_by_size_of_the_store() {
+    let scope = Scope {
+        project: "p".into(),
+        environment: "employer".into(),
+    };
+    let project = arbitre_memory::record::Project {
+        name: "p".into(),
+        environment: "employer".into(),
+        repos: vec!["r1".into()],
+    };
+    for n in [1000usize, 5000] {
+        let dir =
+            std::env::temp_dir().join(format!("arbitre-assert-cost-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = SqliteStore::open(&dir.join("arbitre.db"), &Options::default()).unwrap();
+        let clock = SimClock::new(1_800_000_000_000);
+        let mut out = Out::new(Author::System);
+        let mut creates = Vec::new();
+        for i in 0..n {
+            let id = format!("kb{i:05}");
+            creates.push(ItemOp::Create {
+                id: Some(id.clone()),
+                kind: ItemType::Knowledge,
+                title: format!("common statement number {i} about caching and sessions"),
+                recipient: Recipient::Pilot,
+                origin_object: None,
+                parent: None,
+                due: None,
+                on_behalf_of_user: false,
+                options: vec![],
+            });
+            out.knowledge(&id, &scope, &["finding".into()], None);
+            out.attestation(&format!("at{i:05}"), &id, &attest(), 1);
+            out.attestation(&format!("bt{i:05}"), &id, &attest(), 2);
+            out.edge(&format!("e{i:05}"), "concerns", &id, "file", "x");
+            out.edge(&format!("f{i:05}"), "kind_of", &id, "trap", "x");
+            if i % 3 == 0 {
+                out.trace(
+                    &id,
+                    &Trace {
+                        withdrawn: true,
+                        by: "s".into(),
+                        at: 2,
+                    },
+                );
+            }
+        }
+        ready(apply_items(
+            &store,
+            &clock,
+            Author::System,
+            Actor::Foundation,
+            out.changes,
+            &creates,
+            &[],
+        ))
+        .unwrap();
+        // The vocabulary answers a store like this one reconciles in full once.
+        let ctx = Ctx::new(&clock, Author::CliUser, "warm");
+        ready(ops::reconcile(&store, &ctx, "user")).unwrap();
+
+        let mut k = 0;
+        let mut req = || {
+            k += 1;
+            AssertReq {
+                kinds: vec!["finding".into()],
+                statement: format!("one more claim about caching {k}"),
+                concerns: vec![],
+                links: vec![],
+                attest: attest(),
+            }
+        };
+        let mut seq = 0;
+        let total = median_us(5, || {
+            seq += 1;
+            let seed = format!("cost-{n}-{seq}");
+            let ctx = Ctx::new(&clock, Author::CliUser, Box::leak(seed.into_boxed_str()));
+            clock.advance(1);
+            ready(ops::assert(&store, &ctx, &project, &req())).unwrap();
+        });
+        println!("n={n} one assertion: {total} us");
+
+        // The same events a write raises, to time the reconcile read and compute on their own.
+        let mut probe_out = Out::new(Author::CliUser);
+        probe_out.knowledge("zz-new", &scope, &["finding".into()], None);
+        probe_out.attestation("zz-att", "zz-new", &attest(), 3);
+        probe_out.edge("zz-e", "kind_of", "zz-new", "trap", "zz-att");
+        let load = median_us(5, || {
+            ready(Snap::load_part(&store, &probe_out.events))
+                .unwrap()
+                .unwrap();
+        });
+        let (mut snap, part) = ready(Snap::load_part(&store, &probe_out.events))
+            .unwrap()
+            .unwrap();
+        let titles = std::collections::BTreeMap::new();
+        let ctx = Ctx::new(&clock, Author::CliUser, "plan");
+        snap.apply(&probe_out.events, &titles);
+        let compute = median_us(5, || {
+            let _ = snap.plan("user", &ctx, &Default::default(), Some(&part));
+        });
+        println!("n={n} reconcile read (load_part): {load} us, compute (plan): {compute} us");
+        let full = median_us(3, || {
+            ready(Snap::load(&store)).unwrap();
+        });
+        println!("n={n} the full pass would read (Snap::load): {full} us");
+        let items = median_us(5, || {
+            ready(read_items(&store)).unwrap();
+        });
+        println!("n={n} apply_items scan of the items (read_items): {items} us");
+
+        let mut i = 0;
+        let mut write = |category: &str, fields: &[&str]| {
+            median_us(7, || {
+                i += 1;
+                ready(store.apply_local(
+                    1_800_000_001_000 + i as u64,
+                    &probe(i, category, "p", fields),
+                ))
+                .unwrap();
+            })
+        };
+        let records = 5 * n;
+        let rebuild_facets = median_us(1, || store.rebuild_facets().unwrap());
+        let rebuild_text = median_us(1, || store.rebuild_index().unwrap());
+        println!(
+            "n={n} index upkeep per record, from a rebuild of {records} records: facets {} us, text index {} us (knowledge and item only)",
+            rebuild_facets / records as u128,
+            rebuild_text / records as u128
+        );
+        let six = [
+            "knowledge_id",
+            "author",
+            "verified",
+            "at",
+            "revision",
+            "tool",
+        ];
+        let floor = write("probe", &["a"]);
+        let plain = write("probe", &six);
+        let facets = write("attestation", &six);
+        println!(
+            "n={n} commit floor (1 field, fsync): {floor} us; 6 fields, no index: {plain} us; 6 fields of an attestation (facet upkeep): {facets} us"
+        );
+        let mut j = 0;
+        let item = median_us(5, || {
+            j += 1;
+            let one = ItemOp::Create {
+                id: Some(format!("zi{j}")),
+                kind: ItemType::Knowledge,
+                title: format!("fts probe {j}"),
+                recipient: Recipient::Pilot,
+                origin_object: None,
+                parent: None,
+                due: None,
+                on_behalf_of_user: false,
+                options: vec![],
+            };
+            clock.advance(1);
+            ready(apply_items(
+                &store,
+                &clock,
+                Author::System,
+                Actor::Foundation,
+                vec![],
+                &[one],
+                &[],
+            ))
+            .unwrap();
+        });
+        println!(
+            "n={n} apply_items of one item create (scan, plan, commit, text upkeep): {item} us"
+        );
+        std::fs::remove_dir_all(dir).ok();
+    }
 }

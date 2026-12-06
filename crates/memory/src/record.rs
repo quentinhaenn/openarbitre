@@ -737,6 +737,15 @@ pub fn decode_group(st: &RecordState) -> Option<Group> {
     })
 }
 
+/// Alerts counted in the title at the last reconcile, kept in the group record (the incremental
+/// step starts from it); `None` before ST-62.
+pub fn decode_group_alerts(st: &RecordState) -> Option<u64> {
+    match present(st).ok()?.val("alerts") {
+        Some(Value::Int(n)) => u64::try_from(n).ok(),
+        _ => None,
+    }
+}
+
 /// Id of the grouped item of a generation.
 pub fn group_item_id(generation: u32) -> String {
     format!("mg-{generation}")
@@ -793,6 +802,10 @@ impl Out {
     pub fn seen(&mut self, id: &str, at: u64) {
         self.events.push(Ev::Seen { id: id.into(), at });
         self.put(ALERT_SEEN, id, "at", Self::int_of(at));
+    }
+
+    pub fn group_alerts(&mut self, n: u64) {
+        self.put(QUESTION, GROUP, "alerts", Self::int_of(n));
     }
 
     pub fn group(&mut self, g: &Group) {

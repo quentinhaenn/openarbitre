@@ -30,13 +30,42 @@ Pure rules in `arbitre-memory` (`no_std`): `tbox.rs` (vocabulary versions), `con
 | search, first page of 20 | 68 ms | 70 ms |
 | read of one piece | 66 ms | 62 ms |
 | search page with freshness already stamped | | 68 ms |
-| one more assertion | 25 ms | **135 ms** (reconcile included) |
+| one more assertion | 25 ms | **135 ms** (reconcile included); 20 ms after ST-62 |
 | fingerprints of 20 files, copy | | 72 to 97 ms |
 | fingerprints of 20 files, default branch | | about 160 ms |
 | adding a single-valued constraint over 1,000 edges (10 violations, 10 questions) | | 155 ms |
 | write of the 1,000 pieces | 349 ms | 256 ms |
 
-**Verdict on the projection threshold (100 ms)**: reads stay under it, a **write crosses it** at about 750 pieces of this shape (one extra pass over the whole store per write: `Snap::load` rereads every `knowledge`, `item`, `attestation` and `knowledge-edge` record, and `build_assert` loads once more). Not built here (no real project is near 750 pieces yet; the cost is linear in pieces). The answer is the derived projection already named by ST-41 (attestations, edges, last attestation, classes), shared by `Pile::load` and `Snap::load`; open it as a story when a real project passes about 500 pieces, or earlier if the `Snap`/`Pile` double read is merged first (not measured).
+**Verdict on the projection threshold (100 ms)**: reads stay under it, a **write crossed it** at about 750 pieces of this shape: each write reread eight whole categories (`Pile::load`: attestations, edges, versions, questions, seen; then `Snap::load`: knowledge, items, compatible) to recompute contradictions, promotions and alerts, linear in pieces. (An earlier version of this note spoke of a "double read" of `Snap`/`Pile`; there was one read, of eight categories: merging reads gains nothing.) Opened as ST-62, below.
+
+## ST-62: a write reconciles only what it touches
+
+`RecordIndex` (port in `arbitre-core`, foundation amendment declared in `.ctdd/stories/ST-62/01_story.md`), table `index_facet_v1` in `arbitre-sqlite` kept in the write transaction, incremental reconcile in `arbitre-memory` (`part.rs`): a write reads the neighbours of what it touches (edges by end and name, attestations by knowledge, knowledge by kind) and the small categories (questions, versions, compatible, alert-seen). Vocabulary, compatibility and question changes, and `memory reconcile`, still reconcile in full. The alert count is stored in the `group` record (`alerts`) so the grouped title needs no scan.
+
+`cargo test --release -p arbitre --all-features --test memory_cost assertion_cost -- --ignored --nocapture`, store of N pieces (2 attestations and 2 edges each, a third withdrawn), one assertion, median of 5, Apple M4 Pro, 2026-12-06, machine shared with other sessions:
+
+| One assertion | N = 1,000 before | N = 1,000 after | N = 5,000 before | N = 5,000 after |
+|---|---|---|---|---|
+| Total | 139 to 159 ms | 20 to 22 ms | 1,841 ms | 94 ms |
+| Reconcile read | 88 ms (eight categories) | 0.12 ms | 531 ms | 0.11 ms |
+| Reconcile compute | about 55 ms | 0.002 ms | about 1.2 s | 0.002 ms |
+| Commit, `F_FULLFSYNC` (bare write of one field) | 4.0 ms | 4.0 ms | 4.7 ms | 4.0 ms |
+| Journal append and projection (6 fields, no index, minus the floor) | 0 | 0 | 0 | 0 |
+| Facet upkeep, per record | | 0.026 ms | | 0.026 ms |
+| Text index (FTS) upkeep, per knowledge or item record | 0.02 ms | 0.02 ms | 0.05 ms | 0.05 ms |
+| `apply_items` scan of every item (`read_items`) | 15 ms | 15 ms | 91 to 98 ms | 91 ms |
+| Other (decode, plan, validation) | | about 1 to 2 ms | | about 1 to 2 ms |
+
+The memory part is flat (0.1 ms to read, 0.002 ms to compute, 0.026 ms per record to index, from 1,000 to 5,000 pieces). The `before` columns come from the numbers of `.ctdd/stories/ST-62/arbitrations.md` A-1 and A-2. The facet upkeep was first 85 us (1,000) and 323 us (5,000) per record: the delete by `(category, id)` scanned the table until `index_facet_v1_id` was added.
+
+SQLite settings today, unchanged: `journal_mode = wal`, `synchronous = FULL`, `fullfsync = ON`, `checkpoint_fullfsync = ON`.
+
+**Named ceilings** (not done, arbitrated A-2: wait for a real need):
+- **Commit floor**: about 4 ms per write, almost all `F_FULLFSYNC`. Lower only by weakening `fullfsync` (a durability decision, to arbitrate).
+- **`apply_items` scans every item** (`read_items` and `plan_ops` over all items and edges) on each item write, for every module: 15 ms at 1,000, about 91 ms at 5,000. It is now the whole growth of an assertion. The fix is to plan from the touched items only, inside the frozen item system (`Plan` validates parents, loops and transitions against all items).
+- Questions, versions, compatible and alert-seen are read whole on each write: they grow with the pilot's decisions, not with pieces.
+- A promotion name used by many pieces but not yet promoted loads its usages on each write that touches it.
+- The quadratic loops of the full pass (`contradictions` over `kind_of` edges, `author_of` per edge) remain; they only run in the full pass now (vocabulary answers, `memory reconcile`: 93 ms at 1,000, 550 to 725 ms at 5,000 to read, plus compute). Maps there, only if the full pass becomes a problem.
 
 A search page of a repository adds one `git` call per repository: about 160 ms on the default branch for 20 files (several processes: reference lookup, `ls-tree`), 70 to 100 ms in a copy. A page with freshness on 1,000 pieces is therefore about 230 ms on the default branch. Ceiling, same remedy side: resolve the default reference once per repository and read the tree once (not built).
 
