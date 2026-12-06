@@ -19,11 +19,15 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
+      # Node builds the interface (63-st46-web-build.sh); same major as NODE_MAJOR in scripts/tools.env.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
       - name: tool versions
         id: tools
         run: |
           . scripts/tools.env
-          echo "tool=cargo-mutants@${CARGO_MUTANTS_VERSION},trunk@${TRUNK_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tool=cargo-mutants@${CARGO_MUTANTS_VERSION}" >> "$GITHUB_OUTPUT"
       - uses: taiki-e/install-action@682ce6c3c696a4cd5168a05f98e51aa02b877941 # v2.89.1
         with:
           tool: ${{ steps.tools.outputs.tool }}
