@@ -93,13 +93,13 @@
     },
     "T-2": {
       "status": "done",
-      "note": "PR 1 part: Observation.session_id/cwd, Launcher::effective_model, SimLauncher::set_model; resume and wake.rs move to PR 2 with their callers",
-      "at": "2026-12-06T22:46:01+00:00"
+      "note": "port resume/Resumed/ReplyToBusy, SimLauncher resume (same, copy, refuse), wake.rs pure rules; 12 wrong cases tried",
+      "at": "2026-12-06T23:19:14+00:00"
     },
     "T-3": {
       "status": "done",
-      "note": "PR 1 part: adapter reads sessionId, cwd, transcript model (fixtures, 6 tests, 7 wrong cases); resume args and parse move to PR 2",
-      "at": "2026-12-06T22:46:01+00:00"
+      "note": "adapter: resume_args, parse_resumed (S7 fixtures), declares SendReply and Resume; wrong cases tried",
+      "at": "2026-12-06T23:19:14+00:00"
     },
     "T-4": {
       "status": "done",
@@ -107,12 +107,14 @@
       "at": "2026-12-06T22:55:15+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "resume, unlinked, attach (PR 2)"
+      "status": "done",
+      "note": "agents_wake.rs resume, unlinked, attach (+_tests in process, tests/agents_wake.rs binary rows 26, 30, 73); wrong cases tried",
+      "at": "2026-12-06T23:19:15+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "answer scan, send, push list, delivery tick (PR 2)"
+      "status": "done",
+      "note": "answer scan, send, push list, delivery tick; 3 survivors killed with new tests; A-6 live test written, not run",
+      "at": "2026-12-06T23:19:15+00:00"
     },
     "T-7": {
       "status": "todo",

@@ -114,9 +114,11 @@ fn the_simulator_shows_the_conversation_and_answers_the_scripted_model() {
 
 #[test]
 fn the_adapter_reports_that_it_reads_the_model() {
-    assert!(
-        ClaudeCode::new("claude")
-            .capabilities()
-            .contains(&Capability::ModelEffective)
-    );
+    let caps = ClaudeCode::new("claude").capabilities();
+    assert!(caps.contains(&Capability::ModelEffective));
+    // the push needs these three; no launcher reaches a busy session
+    for c in [Capability::SendReply, Capability::Resume, Capability::Stop] {
+        assert!(caps.contains(&c), "{c:?}");
+    }
+    assert!(!caps.contains(&Capability::ReplyToBusy));
 }
