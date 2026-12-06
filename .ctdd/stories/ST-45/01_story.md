@@ -96,6 +96,14 @@ The current PWA (`crates/web`, served by `arbitre serve`) works, but the pilot f
 - [ ] AC-9.2 : Every screen works with the data on this machine; none requires an outside service to display.
 - [ ] AC-9.3 : A list of current wording that is jargon or ambiguous, with the plain replacement, is part of the deliverable.
 
+### US-10 : See projects apart, live
+**As** the pilot, **I want** to see live which project each item, gesture and session belongs to, and open the knowledge of a project in one step, **so that** I never mix two projects and I check what a project knows before deciding.
+**Needs covered**: US-35 (scope per project), US-26 (sessions per chantier); new emphasis from Quentin (2026-12-06).
+**Acceptance Criteria:**
+- [ ] AC-10.1 : Every item, gesture and session drawn carries its project, visible without opening it; the pile can be narrowed to one project.
+- [ ] AC-10.2 : From any item or gesture, one action opens the shared memory of its project, already scoped to it.
+- [ ] AC-10.3 : The separation updates live (a new session or gesture appears under its project without reload).
+
 ## Core of the main screen
 
 Groups 1 and 2 (US-1, US-2) are the **core of the main screen**: current gesture, decision, follow-up of the execution. The other groups hang off it (navigation, secondary panels), never in front of it.
@@ -123,6 +131,7 @@ Groups 1 and 2 (US-1, US-2) are the **core of the main screen**: current gesture
 | Edit CLAUDE.md, AGENTS.md, skills | New: no story yet. |
 | One-click merge | Partly: execution and forge port exist; the PR link on a gesture is to verify. |
 | Notifications | New: no story yet (reviewer-named needs a source reading). |
+| Projects apart, live; project knowledge in one step (US-10) | Partly: memory is scoped per project (ST-41, `project` written by a pilot-only action); a project on items and sessions and a live view to verify at specs. |
 
 Each "New" row becomes a backend story only when its screen is kept after the wireframe; ST-45 opens none.
 
