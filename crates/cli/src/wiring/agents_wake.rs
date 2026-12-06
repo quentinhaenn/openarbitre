@@ -1,6 +1,6 @@
 //! Resume, attach, send, the answer scan and the delivery tick (ST-38b RG-ST38b-2.2 to 2.4, 3.x).
 //! The rules live in `arbitre_agents::wake`; this file reads, sequences and writes. Specs and
-//! decisions: `.ctdd/stories/ST-38b/`.
+//! decisions: `docs/decisions/ST-38b-resume-push.md`.
 
 use std::collections::BTreeSet;
 use std::path::Path;

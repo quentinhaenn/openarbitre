@@ -282,3 +282,49 @@ fn item_list_filters() {
     // creation order
     assert_eq!(ids(&["item", "list"]), [a, b]);
 }
+
+#[test]
+fn where_lists_what_is_unfinished_the_same_on_every_surface_rows_68_to_71() {
+    // RG-ST38b-5.1: no done item, creation order, the same document on the CLI and the tool server
+    let c = ctx("where");
+    let (a, b, d) = (
+        c.add("fake-a", "A"),
+        c.add("fake-a", "B"),
+        c.add("fake-a", "C"),
+    );
+    c.ok(&["fake-a", "item-close", "--id", &b]);
+    let out = c.ok(&["item", "where"]);
+    let ids: Vec<&str> = out["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, [a.as_str(), d.as_str()]);
+    assert!(
+        out["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["waiting_pilot"] == true)
+    );
+    assert_eq!(
+        out["counts"],
+        serde_json::json!({"waiting_pilot": 2, "active": 2, "unknown": 0})
+    );
+    // the same after a restart (every call is a new process) and on the tool server
+    assert_eq!(c.ok(&["item", "where"]), out);
+    let mut client = support::surfaces::mcp::Client::spawn(&mut on(&c.store, &[], &["mcp"]));
+    client.handshake();
+    let r = client.call("arbitre_item_where", serde_json::json!({}));
+    assert_eq!(r["structuredContent"]["data"], out);
+    // nothing alive: an empty list and zero counts
+    c.ok(&["fake-a", "item-close", "--id", &a]);
+    c.ok(&["fake-a", "item-close", "--id", &d]);
+    let none = c.ok(&["item", "where"]);
+    assert_eq!(none["items"], serde_json::json!([]));
+    assert_eq!(
+        none["counts"],
+        serde_json::json!({"waiting_pilot": 0, "active": 0, "unknown": 0})
+    );
+}

@@ -1,5 +1,5 @@
 //! Resume and push rules (ST-38b RG-ST38b-2.2, 3.4 to 3.6). Pure: no store, no tool, no clock
-//! (`now` is an argument). Specs: `.ctdd/stories/ST-38b/02_specs.md`.
+//! (`now` is an argument). Why: `docs/decisions/ST-38b-resume-push.md`.
 
 use crate::key::strip_control;
 use crate::launcher::Capability;
