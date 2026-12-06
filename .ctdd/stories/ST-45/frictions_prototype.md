@@ -12,3 +12,5 @@ The first captures were lost (page state only, see feedback_proto_v6.md); re-dic
 - A real C-TDD cycle editor with the compiler (US-33, Spec-NL `.law` / `.spec`).
 - Ask each element directly (a story, a spec, a knowledge note, a session): an agent scoped to it.
 - The whole project governance in one place.
+- Collaborate as much as steer: the project at the centre, global knowledge linked to it.
+- Explain any design element in place: e.g. on an ER diagram, ask "why this column / this foreign key" and get the decision record or knowledge note behind it, or an agent that answers where, when, why and who (provenance from decisions, attestations, PRs).
