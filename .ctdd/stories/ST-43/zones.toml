@@ -1,9 +1,9 @@
 # ST-43 zones: format in CONTRIBUTING.md. A file not listed gets Full.
-# Full (by omission): crates/agents/src/{limit,launcher}.rs, crates/cli/src/wiring/agents_limit.rs and the
-# poll, stop and role edits of agents_session.rs and agents_role.rs (one alert per event, never wake a
-# session the pilot stopped, never a model the role does not declare).
+# Full (by omission): crates/agents/src/{limit,launcher}.rs, crates/cli/src/wiring/agents_limit.rs
+# (report validation, one alert per window and per event, newest window never overwritten by an older one).
 Std = [
   "crates/agents/src/session.rs",
+  "crates/cli/src/status_line.rs",
 ]
 Gen = [
   "crates/agents/src/adapters/claude_code.rs",
