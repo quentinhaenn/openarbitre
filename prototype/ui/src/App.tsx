@@ -9,7 +9,7 @@ import { Overview } from './screens/Overview'
 import { ProjectHome } from './screens/ProjectHome'
 import { Prs } from './screens/Prs'
 import { SessionsSheet } from './screens/Sessions'
-import { Progress } from './screens/Progress'
+import { NewTaskDialog, Progress } from './screens/Progress'
 import { Settings } from './screens/Settings'
 import { TerminalDock } from './screens/Terminals'
 import { Today } from './screens/Today'
@@ -42,6 +42,7 @@ function Shell() {
       </div>
       <GestureDrawer />
       <SessionsSheet />
+      <NewTaskDialog />
       {s.toast && (
         <div className="fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm text-white shadow-xl anim-fade">
           {s.toast.tone === 'ok' ? <CheckCircle2 className="size-4 text-emerald-400" /> : s.toast.tone === 'err' ? <XCircle className="size-4 text-rose-400" /> : null}{s.toast.text}

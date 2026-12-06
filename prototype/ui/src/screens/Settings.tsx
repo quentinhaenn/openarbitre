@@ -1,10 +1,10 @@
-import { Bell, Bot, FileText, Minus, Plus, Shield, Sparkles, X } from 'lucide-react'
+import { Bell, Bot, FileText, Layers, Minus, Plus, Shield, Sparkles, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { FILES, NOTIFS } from '../data'
+import { FILES, NOTIFS, PHASES, ZONES, type Zone } from '../data'
 import { useStore } from '../store'
 import { Button, Card, cx } from '../ui'
 
-const SECTIONS = [['agents', 'Agents', Bot], ['safety', 'Safety', Shield], ['notifs', 'Notifications', Bell], ['files', 'Instructions and skills', FileText]] as const
+const SECTIONS = [['agents', 'Agents', Bot], ['cycle', 'Cycle by zone', Layers], ['safety', 'Safety', Shield], ['notifs', 'Notifications', Bell], ['files', 'Instructions and skills', FileText]] as const
 type Sec = (typeof SECTIONS)[number][0]
 
 const Field = ({ label, effect, children }: { label: string; effect: string; children: ReactNode }) => (
@@ -66,6 +66,19 @@ export function Settings() {
                 </div>))}
             </Card>
           </>}
+          {sec === 'cycle' && <Card className="overflow-hidden">
+            <div className="px-5 pt-4 pb-3"><p className="font-semibold">Steps of the C-TDD cycle in each zone</p><p className="text-xs text-zinc-500">A story runs only the steps its zone requires; the others show as “not required”. Changing a profile applies to steps not started yet.</p></div>
+            <table className="w-full text-left text-[13px]">
+              <thead className="border-y border-zinc-100 bg-zinc-50/60 text-xs text-zinc-500"><tr><th className="py-2 pl-5 font-medium">Step</th>{(Object.keys(ZONES) as Zone[]).map((z) => <th key={z} className="px-3 font-medium" title={ZONES[z]}>{z}<span className="block font-normal text-zinc-400">{z === 'Full' ? 'critical' : z === 'Std' ? 'normal' : 'generic, CRUD'}</span></th>)}</tr></thead>
+              <tbody className="divide-y divide-zinc-100">{PHASES.map((ph, i) => (
+                <tr key={ph}><td className="py-2.5 pl-5">{i + 1}. {ph}</td>
+                  {(Object.keys(ZONES) as Zone[]).map((z) => <td key={z} className="px-3">{i === 4
+                    ? <select value={s.profiles[z].da} onChange={(e) => s.setProfiles({ ...s.profiles, [z]: { ...s.profiles[z], da: e.target.value as 'always' } })} className="h-7 rounded-md border border-zinc-200 bg-white px-1.5 text-xs">
+                        <option value="always">always</option><option value="optional">optional</option><option value="never">never</option></select>
+                    : <input type="checkbox" aria-label={`${ph} in ${z}`} checked={s.profiles[z].phases[i]} onChange={(e) => s.setProfiles({ ...s.profiles, [z]: { ...s.profiles[z], phases: s.profiles[z].phases.map((v, j) => j === i ? e.target.checked : v) } })} className="size-4 accent-indigo-600" />}</td>)}
+                </tr>))}</tbody>
+            </table>
+          </Card>}
           {sec === 'safety' && <Card>
             <div className="px-5 py-4">
               <p className="font-medium">Critical targets</p><p className="text-xs text-zinc-500">A request touching one of these always asks a fresh Touch ID, even inside the presence window.</p>

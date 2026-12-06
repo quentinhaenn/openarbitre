@@ -2,6 +2,7 @@
  {
   "id": "ST-01",
   "title": "Pure merge: HLC, writes, discarded versions",
+  "zone": "Full",
   "steps": [
    "done",
    "done",
@@ -23,6 +24,7 @@
  {
   "id": "ST-02",
   "title": "Persistence: async Store port and SQLite adapter",
+  "zone": "Full",
   "steps": [
    "done",
    "done",
@@ -44,6 +46,7 @@
  {
   "id": "ST-03",
   "title": "Action catalogue, derived CLI, exit codes",
+  "zone": "Std",
   "steps": [
    "done",
    "done",
@@ -65,6 +68,7 @@
  {
   "id": "ST-04",
   "title": "Modules you can enable, kept apart, with one generic conformance test",
+  "zone": "Std",
   "steps": [
    "done",
    "done",
@@ -86,6 +90,7 @@
  {
   "id": "ST-05",
   "title": "The planning extension of the item (create, change, finish, delete)",
+  "zone": "Full",
   "steps": [
    "done",
    "done",
@@ -107,6 +112,7 @@
  {
   "id": "ST-06",
   "title": "The sorted stack, a score you can explain, one gesture at a time",
+  "zone": "Full",
   "steps": [
    "done",
    "done",
@@ -128,6 +134,7 @@
  {
   "id": "ST-07",
   "title": "The assistant acts through MCP (arbitre mcp)",
+  "zone": "Std",
   "steps": [
    "done",
    "done",
@@ -149,6 +156,7 @@
  {
   "id": "ST-22",
   "title": "Arbitre diff check: import boundaries",
+  "zone": "Full",
   "steps": [
    "done",
    "done",
@@ -170,6 +178,7 @@
  {
   "id": "ST-33",
   "title": "Gesture deposit: forms, categories, typed objects",
+  "zone": "Full",
   "steps": [
    "done",
    "done",
@@ -191,6 +200,7 @@
  {
   "id": "ST-34",
   "title": "Sources and reconciliation, a stack that tells the truth",
+  "zone": "Full",
   "steps": [
    "done",
    "done",
@@ -212,6 +222,7 @@
  {
   "id": "ST-35",
   "title": "Arbitre serve and the local PWA: server, exposure, performance guard",
+  "zone": "Gen",
   "steps": [
    "done",
    "done",
@@ -233,6 +244,7 @@
  {
   "id": "ST-36",
   "title": "The stack on screen, the presence window and the go",
+  "zone": "Full",
   "steps": [
    "done",
    "done",
@@ -254,6 +266,7 @@
  {
   "id": "ST-37",
   "title": "Executor and lease",
+  "zone": "Full",
   "steps": [
    "done",
    "done",
@@ -275,6 +288,7 @@
  {
   "id": "ST-37b",
   "title": "Cross-story follow-up (ST-34, ST-36, ST-37)",
+  "zone": "Std",
   "steps": [
    "done",
    "done",
@@ -296,6 +310,7 @@
  {
   "id": "ST-38a",
   "title": "Sessions: launch, see the real state, one working copy per session",
+  "zone": "Full",
   "steps": [
    "done",
    "done",
@@ -317,6 +332,7 @@
  {
   "id": "ST-44",
   "title": "Pilot actions on gestures and return to the session",
+  "zone": "Full",
   "steps": [
    "done",
    "done",
@@ -338,6 +354,7 @@
  {
   "id": "ST-A1",
   "title": "Foundation amendments: items, edges, pilot-only actions, caller, shared ports, dependencies, boundary CI",
+  "zone": "Full",
   "steps": [
    "done",
    "done",
@@ -359,6 +376,7 @@
  {
   "id": "ST-41",
   "title": "Shared memory (assert, read, search)",
+  "zone": "Full",
   "steps": [
    "done",
    "done",
@@ -421,6 +439,7 @@
  {
   "id": "ST-45",
   "title": "Pilot interface design",
+  "zone": "Std",
   "steps": [
    "done",
    "progress",
@@ -440,6 +459,7 @@
  {
   "id": "ST-42",
   "title": "Shared memory: TBox, contradictions, freshness",
+  "zone": "Full",
   "steps": [
    "todo",
    "todo",
@@ -458,6 +478,7 @@
  {
   "id": "ST-39",
   "title": "End of chantier: imposed C-TDD cycle and cleanup",
+  "zone": "Std",
   "steps": [
    "todo",
    "todo",
@@ -476,6 +497,7 @@
  {
   "id": "ST-38b",
   "title": "Sessions: resume, a model per role, sandbox, pushed reply",
+  "zone": "Full",
   "steps": [
    "todo",
    "todo",
@@ -494,6 +516,7 @@
  {
   "id": "ST-43",
   "title": "See usage limits coming",
+  "zone": "Std",
   "steps": [
    "todo",
    "todo",

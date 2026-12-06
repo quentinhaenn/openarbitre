@@ -1,6 +1,6 @@
 // Global prototype state: real reads polled every 3 s, every action is a local stub.
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { load, ORCH_CHAT, ORCH_GESTURES, PRS, SESSIONS, type Gesture, type RunState, type Session } from './data'
+import { DEFAULT_PROFILES, effective, load, ORCH_CHAT, PROGRESS, type Story, type Zone, ORCH_GESTURES, PRS, SESSIONS, type Gesture, type RunState, type Session } from './data'
 
 export type Page = 'home' | 'today' | 'prs' | 'knowledge' | 'progress' | 'settings'
 export type Term = { id: string; title: string; cwd: string; prefill?: string; intro?: string[]; gestureId?: string; project: string | null }
@@ -16,6 +16,10 @@ function useStoreValue() {
   const [err, setErr] = useState('')
   const [extra, setExtra] = useState<Gesture[]>(ORCH_GESTURES)
   const [orchChat, setOrchChat] = useState(ORCH_CHAT)
+  const [profiles, setProfiles] = useState(DEFAULT_PROFILES)
+  const [zoneOf, setZoneOf] = useState<Record<string, Zone>>({})
+  const [newStories, setNewStories] = useState<Record<string, Story[]>>({})
+  const [newTask, setNewTask] = useState<{ project: string; title?: string } | null>(H.get('nt') ? { project: H.get('p') ?? 'bulq-app', title: H.get('nt')! } : null)
   const [runs, setRuns] = useState<Record<string, RunState>>({})
   const [project, setProject] = useState<string | null>(H.get('p'))
   const [page, setPage] = useState<Page>((H.get('page') as Page) ?? 'home')
@@ -75,6 +79,10 @@ function useStoreValue() {
     gesture: all.find((g) => g.id === gestureId) ?? null, openGesture: setGestureId,
     sessionsOpen, openSessions: (focus?: string) => setSessionsOpen({ focus }), closeSessions: () => setSessionsOpen(null),
     sessions, setSessions, prs: PRS.filter((p) => !merged.includes(p.n)), mergePr,
+    profiles, setProfiles, setZone: (id: string, z: Zone) => setZoneOf((m) => ({ ...m, [id]: z })),
+    storiesOf: (p: string) => [...(PROGRESS[p] ?? []), ...(newStories[p] ?? [])].map((x) => { const z = zoneOf[x.id] ?? x.zone; return effective({ ...x, zone: z }, profiles[z]) }),
+    newTask, setNewTask,
+    addStory: (p: string, x: Story) => { setNewStories((m) => ({ ...m, [p]: [...(m[p] ?? []), x] })); setNewTask(null); say(`${x.id} started in zone ${x.zone}: the orchestrator writes the first step`, 'ok') },
     orchChat, tellOrch: (p: string, t: string) => {
       setOrchChat((c) => ({ ...c, [p]: [...(c[p] ?? []), { me: true, t }, { me: false, t: 'Noted. I will fold it into the current story and tell you if it changes the plan. (stub)' }] }))
     },

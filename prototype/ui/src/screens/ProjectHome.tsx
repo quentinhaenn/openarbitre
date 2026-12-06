@@ -97,7 +97,7 @@ function Orchestrator({ project }: { project: string }) {
   )
   const kids = s.sessions.filter((x) => x.parent === o.id)
   const chat = s.orchChat[project] ?? []
-  const send = () => { if (v.trim()) { s.tellOrch(project, v); setV('') } }
+  const send = () => { if (!v.trim()) return; if (/^(new task|start|do|add)\b/i.test(v.trim())) s.setNewTask({ project, title: v.replace(/^(new task:?|start|do|add)\s*/i, '') }); else s.tellOrch(project, v); setV('') }
   return (
     <Card className="grid grid-cols-12 overflow-hidden">
       <div className="col-span-5 border-r border-zinc-100 px-5 py-4">
@@ -111,6 +111,7 @@ function Orchestrator({ project }: { project: string }) {
         <ol className="mt-3 space-y-1 border-l border-zinc-200 pl-3">{o.log.map((l) => <li key={l} className="text-xs text-zinc-600">{l}</li>)}</ol>
         <div className="mt-4 flex gap-2">
           <Button size="sm" onClick={() => s.go('progress')}><ListChecks className="size-3.5" />Progress</Button>
+          <Button size="sm" onClick={() => s.setNewTask({ project })}>New task</Button>
           <Button size="sm" v="ghost" onClick={() => s.openSessions(o.id)}>Its agents</Button>
         </div>
       </div>
@@ -119,7 +120,7 @@ function Orchestrator({ project }: { project: string }) {
           {chat.map((m, i) => <div key={i} className={cx('max-w-[85%] rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed', m.me ? 'ml-auto bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-800')}>{m.t}</div>)}
         </div>
         <div className="m-3 mt-0 flex items-center gap-2 rounded-lg border border-zinc-200 px-2 focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-100">
-          <input value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} placeholder={`Talk to the ${project} orchestrator…`} className="h-9 flex-1 bg-transparent text-[13px] outline-none" />
+          <input value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} placeholder={`Talk to the ${project} orchestrator… (“new task: …” starts one)`} className="h-9 flex-1 bg-transparent text-[13px] outline-none" />
           <button aria-label="Send" disabled={!v} onClick={send} className="grid size-7 place-items-center rounded-md bg-zinc-900 text-white disabled:opacity-30 cursor-pointer"><ArrowUp className="size-4" /></button>
         </div>
       </div>

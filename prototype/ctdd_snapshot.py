@@ -10,6 +10,7 @@ PLANNED = {'ST-42': 'Shared memory: TBox, contradictions, freshness', 'ST-39': '
            'ST-38b': 'Sessions: resume, a model per role, sandbox, pushed reply', 'ST-43': 'See usage limits coming'}
 
 TITLES = {'ST-01': 'Pure merge: HLC, writes, discarded versions'}  # the only story written in French
+ZONE = {'ST-45': 'Std', 'ST-42': 'Full', 'ST-38b': 'Full', 'ST-39': 'Std', 'ST-43': 'Std'}  # ddd_zone: core=Full, supporting=Std, generic=Gen
 prs = {}
 for p in json.loads(subprocess.run(['gh', 'pr', 'list', '--state', 'all', '--limit', '100', '--json', 'number,state,headRefName'], cwd=repo, capture_output=True, text=True).stdout or '[]'):
     m = re.match(r'(st-[0-9a-z]+)/(story|code|store|fondations|cloture|pr2|follow-up)$', p['headRefName'])
@@ -32,7 +33,9 @@ def story(sid, state, tasks=()):
     asked = sum(len(v.get('questions_for_quentin', [])) for v in ph.values() if isinstance(v, dict))
     title = TITLES.get(sid) or state.get('feature', sid).split('—', 1)[-1].split(': ', 1)[-1].strip() if sid == 'ST-37b' else TITLES.get(sid) or state.get('feature', sid).split('—', 1)[-1].strip()
     title = title[0].upper() + title[1:]
-    return {'id': sid, 'title': title, 'steps': steps, 'wait': wait, 'questions': asked,
+    z = str(state.get('ddd_zone', '')).lower()
+    zone = ZONE.get(sid) or ('Full' if z.startswith('core') else 'Gen' if z.startswith('generic') else 'Std')
+    return {'id': sid, 'title': title, 'zone': zone, 'steps': steps, 'wait': wait, 'questions': asked,
             'pr': pr and {'n': pr['number'], 'state': pr['state'].lower()}, 'tasks': list(tasks)}
 
 out = []
@@ -56,7 +59,7 @@ out = [x for x in out if x['id'] != 'ST-41'] + [s41]  # the branch carries the t
 st45 = json.loads(git('show', 'st-45/story:.ctdd/stories/ST-45/state.json'))
 s45 = story('ST-45', st45); s45['steps'][1] = 'progress'; s45['note'] = 'Throwaway prototype iterations before the specs'
 out.append(s45)
-out += [{'id': k, 'title': v, 'steps': ['todo'] * 8, 'wait': None, 'questions': 0, 'pr': None, 'tasks': []} for k, v in PLANNED.items()]
+out += [{'id': k, 'title': v, 'zone': ZONE[k], 'steps': ['todo'] * 8, 'wait': None, 'questions': 0, 'pr': None, 'tasks': []} for k, v in PLANNED.items()]
 
 dst = Path(__file__).parent / 'ui/src/progress.json'
 dst.write_text(json.dumps(out, indent=1, ensure_ascii=False))

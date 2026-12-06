@@ -152,12 +152,23 @@ export const FILES: Record<string, { text: string; what: string; affects: string
 }
 
 // ---------- C-TDD progress: openarbitre is a real snapshot (prototype/ctdd_snapshot.py), the rest is stub ----------
-export type Step = 'done' | 'progress' | 'waiting' | 'todo' | 'skipped'
+export type Step = 'done' | 'progress' | 'waiting' | 'todo' | 'skipped' | 'notreq'
+export type Zone = 'Full' | 'Std' | 'Gen'
+export type Profile = { phases: boolean[]; da: 'always' | 'optional' | 'never' }
+export const ZONES: Record<Zone, string> = { Full: 'Critical code (core rules, security, money): the full cycle.', Std: 'Normal code: no separate architecture step.', Gen: 'Generic code (CRUD, forms, glue): a quick spec, the plan, build and review.' }
+// index 4 (devil's advocate) is driven by `da`
+export const DEFAULT_PROFILES: Record<Zone, Profile> = {
+  Full: { phases: [true, true, true, true, true, true, true, true], da: 'always' },
+  Std: { phases: [true, true, false, true, true, true, true, true], da: 'always' },
+  Gen: { phases: [false, true, false, true, true, false, true, true], da: 'optional' },
+}
+export const required = (p: Profile, i: number) => i === 4 ? p.da !== 'never' : p.phases[i]
 export type TaskState = 'done' | 'progress' | 'blocked' | 'todo'
-export type Story = { id: string; title: string; steps: Step[]; wait: string | null; questions: number; pr: { n: number; state: string } | null; tasks: { id: string; title: string; state: TaskState }[]; note?: string }
+export type Story = { id: string; title: string; zone: Zone; steps: Step[]; wait: string | null; questions: number; pr: { n: number; state: string } | null; tasks: { id: string; title: string; state: TaskState }[]; note?: string }
 export const PHASES = ['Story', 'Specs', 'Architecture', 'Plan', 'Devil\'s advocate', 'Skeleton', 'Build', 'Review']
 const D = 'done' as Step, P = 'progress' as Step, W = 'waiting' as Step, T = 'todo' as Step, K = 'skipped' as Step
-const st = (id: string, title: string, steps: Step[], wait: string | null = null, pr: Story['pr'] = null, tasks: Story['tasks'] = []): Story => ({ id, title, steps, wait, questions: 0, pr, tasks })
+const ZONE_OF: Record<string, Zone> = { 'BA-14': 'Full', 'BA-15': 'Gen', 'BA-16': 'Gen', 'SA-6': 'Gen', 'SA-8': 'Full', 'SA-9': 'Gen', 'DS-1': 'Gen', 'DS-2': 'Gen', 'DS-3': 'Gen' }
+const st = (id: string, title: string, steps: Step[], wait: string | null = null, pr: Story['pr'] = null, tasks: Story['tasks'] = []): Story => ({ id, title, zone: ZONE_OF[id] ?? 'Std', steps, wait, questions: 0, pr, tasks })
 const ALL_DONE = [D, D, D, D, D, D, D, D]
 export const PROGRESS: Record<string, Story[]> = {
   openarbitre: REAL_PROGRESS as Story[],
@@ -183,7 +194,10 @@ export const PROGRESS: Record<string, Story[]> = {
   ],
 }
 export const storyState = (x: Story): 'waiting' | 'progress' | 'todo' | 'done' =>
-  x.steps.includes('waiting') ? 'waiting' : x.steps.includes('progress') ? 'progress' : x.steps.every((v) => v === 'todo') ? 'todo' : x.steps.every((v) => v === 'done' || v === 'skipped') ? 'done' : 'progress'
+  x.steps.includes('waiting') ? 'waiting' : x.steps.includes('progress') ? 'progress' : x.steps.every((v) => v === 'todo' || v === 'notreq') ? 'todo' : x.steps.every((v) => v === 'done' || v === 'skipped' || v === 'notreq') ? 'done' : 'progress'
+// phases the zone does not require and that never ran show as "not required"
+export const effective = (x: Story, p: Profile): Story => ({ ...x, steps: x.steps.map((v, i) => v === 'todo' && !required(p, i) ? 'notreq' : v) })
+export const guessZone = (t: string): Zone => /auth|pay|secur|merge|deploy|migrat|key|lease|sync/i.test(t) ? 'Full' : /crud|list|form|export|page|settings|copy|typo|email|filter/i.test(t) ? 'Gen' : 'Std'
 
 export const ORCH_CHAT: Record<string, { me: boolean; t: string }[]> = {
   'bulq-app': [{ me: false, t: 'BA-14 build is on track: client and checkout wiring done. T-3 is blocked on the payment key; it is in your requests.' }],
