@@ -52,3 +52,9 @@ The plan holds the recommended option of each entry; a different answer is cheap
 - A contradiction that reappears after an answer reopens; under Q-M2 no flood guard.
 - `Place::Default` reads `origin/HEAD`, else the checked-out head of the clone (ceiling); folder fingerprints in a copy include untracked files (ceiling).
 - Mutation testing stays suspended; the memory crate catch-up includes the new files.
+
+## Quentin's answers (2026-12-06)
+
+- **A-1, A-2, A-3, A-4, A-6, A-7**: recommendations accepted. Minor points: defaults accepted.
+- **A-5, amended**: tools only, **plus one line in the launch message saying the memory tools exist** (no memory content in it).
+- **A-8, amended**: alerts stay derived (read, search rows, `alerted` filter), **and the stack carries one small grouped item: "knowledge to arbitrate (N)"**, which counts the open memory questions (contradictions, recurring names) and the alerts on the pilot's knowledge, and opens their list. The questions stay one per pair (A-4) but take no stack slot of their own. Derived and reconciled on each write, never one item per alert. To be carried into specs, archi and plan before phase 6.
