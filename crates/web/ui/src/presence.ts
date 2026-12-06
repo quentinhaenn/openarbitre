@@ -1,0 +1,109 @@
+// The Touch ID window: reading `GET /api/presence`, the chip text, and the WebAuthn glue.
+// The proof is checked by the server (ST-36); this file only asks the browser for it.
+import { list, num, post, read, str, type Obj, type Result } from './api.ts'
+
+export type Presence = {
+  open: boolean
+  remainingS: number
+  reason?: string
+  minutes: number
+  authenticators: { id: string; label: string }[]
+}
+
+export function toPresence(d: Obj): Presence | null {
+  if (!Array.isArray(d.authenticators)) return null
+  return {
+    open: d.open === true,
+    remainingS: Math.max(0, num(d, 'remaining_s') ?? 0),
+    reason: str(d, 'reason_closed') || undefined,
+    minutes: num(d, 'minutes') ?? 15,
+    authenticators: list(d, 'authenticators').flatMap((a) => (str(a, 'id') ? [{ id: str(a, 'id')!, label: str(a, 'label') ?? '' }] : [])),
+  }
+}
+
+const WHY: Record<string, string> = {
+  expired: 'its time ran out',
+  screen_locked: 'the screen was locked',
+  lock_unreadable: 'the lock state cannot be read',
+  closed: 'you closed it',
+}
+
+/** The chip text: time left when open, why it closed otherwise. */
+export function chipText(p: Presence): string {
+  if (p.open) return p.remainingS < 60 ? `Touch ID window · ${p.remainingS} s` : `Touch ID window · ${Math.ceil(p.remainingS / 60)} min`
+  const why = p.reason && WHY[p.reason]
+  return why ? `Touch ID window closed: ${why}` : 'Touch ID window closed'
+}
+
+/** Proofs only work at http://localhost:<port> (the WebAuthn origin); the sentence otherwise. */
+export function originNote(origin: string): string | null {
+  if (origin.startsWith('http://localhost:')) return null
+  const port = origin.split(':').pop() ?? ''
+  return `Proofs only work at http://localhost:${/^\d+$/.test(port) ? port : '8406'}: open the interface there.`
+}
+
+const b64 = (buf: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+const unb64 = (t: string) => {
+  const s = t.replace(/-/g, '+').replace(/_/g, '/')
+  return Uint8Array.from(atob(s + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0))
+}
+
+/** A challenge for `purpose`, then the browser's assertion over it; the proof object or a sentence. */
+export async function touchId(ask: Obj): Promise<{ ok: true; proof: Obj } | { ok: false; text: string }> {
+  const ch = await post('presence/challenge', ask)
+  if (!ch.ok) return { ok: false, text: ch.message }
+  const challenge = str(ch.data, 'challenge')
+  if (!challenge) return { ok: false, text: 'The server sent no challenge.' }
+  try {
+    const allow = (Array.isArray(ch.data.credentials) ? (ch.data.credentials as string[]) : []).map((id) => ({ type: 'public-key' as const, id: unb64(id) }))
+    const c = (await navigator.credentials.get({
+      publicKey: { challenge: unb64(challenge), rpId: 'localhost', userVerification: 'required', allowCredentials: allow, timeout: 60000 },
+    })) as PublicKeyCredential
+    const r = c.response as AuthenticatorAssertionResponse
+    return {
+      ok: true,
+      proof: { credential_id: b64(c.rawId), client_data_json: b64(r.clientDataJSON), authenticator_data: b64(r.authenticatorData), signature: b64(r.signature) },
+    }
+  } catch (e) {
+    return { ok: false, text: `Touch ID did not complete: ${e instanceof Error ? e.message : 'the browser refused'}` }
+  }
+}
+
+export async function openWindow(): Promise<Result> {
+  const p = await touchId({ purpose: 'open' })
+  return p.ok ? post('presence/open', { proof: p.proof }) : { ok: false, id: 'touch_id', message: p.text }
+}
+
+export const closeWindow = () => post('presence/close')
+
+export async function enrol(): Promise<Result> {
+  const ch = await post('presence/challenge', { purpose: 'enrol' })
+  if (!ch.ok) return ch
+  try {
+    const c = (await navigator.credentials.create({
+      publicKey: {
+        challenge: unb64(str(ch.data, 'challenge') ?? ''),
+        rp: { name: 'arbitre', id: 'localhost' },
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'pilot', displayName: 'pilot' },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
+        attestation: 'none',
+        timeout: 60000,
+      },
+    })) as PublicKeyCredential
+    const r = c.response as AuthenticatorAttestationResponse
+    return post('presence/enrol', {
+      credential_id: b64(c.rawId),
+      client_data_json: b64(r.clientDataJSON),
+      authenticator_data: b64(r.getAuthenticatorData()),
+      spki: b64(r.getPublicKey()!),
+      alg: r.getPublicKeyAlgorithm(),
+      label: '',
+    })
+  } catch (e) {
+    return { ok: false, id: 'enrol', message: `Enrolment did not complete: ${e instanceof Error ? e.message : 'the browser refused'}` }
+  }
+}
+
+export const removeAuthenticator = (id: string) => post('presence/remove', { id })
+export const readPresence = () => read('presence').then((r) => (r.ok ? toPresence(r.data) : null))

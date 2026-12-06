@@ -1,0 +1,158 @@
+// Small primitives (Tailwind, native <dialog>). Light theme only: contrast of other themes is not verified.
+import { CircleDot, Hand, HelpCircle, Lock, ShieldAlert, X, Zap, GitMerge, FlaskConical } from 'lucide-react'
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { levelOf, type Card as RequestCard } from './card.ts'
+import { GREYED, type GreyedId } from './greyed.ts'
+
+export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
+
+type BV = 'primary' | 'outline' | 'ghost' | 'danger' | 'risky'
+const BTN: Record<BV, string> = {
+  primary: 'bg-zinc-900 text-white hover:bg-zinc-800',
+  outline: 'border border-zinc-300 bg-white hover:bg-zinc-50',
+  ghost: 'text-zinc-700 hover:bg-zinc-100',
+  risky: 'bg-rose-700 text-white hover:bg-rose-800',
+  danger: 'border border-rose-300 bg-white text-rose-800 hover:bg-rose-50',
+}
+export function Button({ v = 'outline', size = 'md', className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { v?: BV; size?: 'sm' | 'md' | 'icon' }) {
+  return (
+    <button
+      {...p}
+      className={cx(
+        'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+        size === 'sm' ? 'h-7 px-2.5 text-xs' : size === 'icon' ? 'size-8' : 'h-8 px-3 text-sm',
+        BTN[v],
+        className,
+      )}
+    />
+  )
+}
+
+export const Card = ({ className, children, ...p }: { className?: string; children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) => (
+  <div {...p} className={cx('rounded-xl border border-zinc-200 bg-white', className)}>
+    {children}
+  </div>
+)
+
+export const CardHead = ({ title, sub, right }: { title: ReactNode; sub?: ReactNode; right?: ReactNode }) => (
+  <div className="flex items-center justify-between gap-3 px-4 pt-3.5 pb-2">
+    <div>
+      <h2 className="text-sm font-semibold text-zinc-900">{title}</h2>
+      {sub && <p className="text-xs text-zinc-600">{sub}</p>}
+    </div>
+    {right}
+  </div>
+)
+
+export const Badge = ({ className, children }: { className?: string; children: ReactNode }) => (
+  <span className={cx('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap', className ?? 'bg-zinc-100 text-zinc-800')}>{children}</span>
+)
+
+const LEVEL = {
+  critical: ['bg-rose-700 text-white', ShieldAlert],
+  live: ['bg-rose-50 text-rose-800 ring-1 ring-rose-200', Zap],
+  merge: ['bg-amber-50 text-amber-900 ring-1 ring-amber-300', GitMerge],
+  test: ['bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200', FlaskConical],
+  hands: ['bg-violet-50 text-violet-800 ring-1 ring-violet-200', Hand],
+  choice: ['bg-sky-50 text-sky-800 ring-1 ring-sky-200', HelpCircle],
+} as const
+/** Colour never carries the meaning alone: icon and word beside it. */
+export function LevelBadge({ c, full }: { c: Pick<RequestCard, 'kind' | 'scope' | 'critical'>; full?: boolean }) {
+  const l = levelOf(c)
+  const [cls, I] = LEVEL[l.tone]
+  return (
+    <Badge className={cls}>
+      <I className="size-3" aria-hidden />
+      {full && l.tone === 'critical' ? 'Critical · Touch ID on every go' : l.label}
+    </Badge>
+  )
+}
+
+/** A modal on the native <dialog>: focus trap, Escape and inert background come with the platform. */
+export function Modal({ title, onClose, className, children }: { title: string; onClose: () => void; className?: string; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  useEffect(() => {
+    const d = ref.current
+    d?.showModal()
+    return () => d?.close()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={id}
+      onCancel={(e) => {
+        e.preventDefault()
+        onClose()
+      }}
+      onClick={(e) => e.target === ref.current && onClose()}
+      className={cx('m-0 border-0 bg-transparent p-0 backdrop:bg-zinc-900/30', className)}
+    >
+      <h2 id={id} className="sr-only">{title}</h2>
+      {children}
+    </dialog>
+  )
+}
+
+export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+  if (!open) return null
+  return (
+    <Modal title={title} onClose={onClose} className="fixed inset-y-0 right-0 left-auto h-full max-h-none w-[620px] max-w-[92vw]">
+      <div className="flex h-full flex-col border-l border-zinc-200 bg-white shadow-2xl">
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-100 px-5">
+          <span className="text-xs font-medium tracking-wide text-zinc-600 uppercase">{title}</span>
+          <Button v="ghost" size="icon" aria-label="Close" onClick={onClose}>
+            <X className="size-4" />
+          </Button>
+        </div>
+        <div className="flex-1 overflow-y-auto">{children}</div>
+      </div>
+    </Modal>
+  )
+}
+
+export const Empty = ({ icon: I = CircleDot, title, sub }: { icon?: typeof CircleDot; title: string; sub?: string }) => (
+  <div className="flex flex-col items-center gap-1 px-6 py-10 text-center">
+    <I className="mb-1 size-6 text-zinc-500" aria-hidden />
+    <p className="font-medium text-zinc-800">{title}</p>
+    {sub && <p className="text-xs text-zinc-600">{sub}</p>}
+  </div>
+)
+
+export const Loading = () => (
+  <div aria-busy="true" aria-label="Loading">
+    {[0, 1, 2].map((i) => (
+      <div key={i} className="mx-4 my-3 h-10 animate-pulse rounded bg-zinc-100" />
+    ))}
+  </div>
+)
+
+/** A part with no API yet: greyed, says so, names the story that makes it real. */
+export function NotYet({ part, inline, children }: { part: GreyedId; inline?: boolean; children?: ReactNode }) {
+  const g = GREYED[part]
+  return (
+    <div aria-disabled="true" className={cx('rounded-lg border border-dashed border-zinc-300 bg-zinc-50 text-zinc-600 select-none', inline ? 'px-3 py-2 text-[13px]' : 'px-5 py-5')}>
+      <p className="flex items-center gap-2 font-medium text-zinc-700">
+        <Lock className="size-3.5" aria-hidden />
+        {g.title}
+        <Badge className="bg-zinc-200 text-zinc-700">Not implemented yet</Badge>
+      </p>
+      <p className="mt-1 text-xs">
+        {g.what} Made real by {g.story}.
+      </p>
+      {children}
+    </div>
+  )
+}
+
+/** A control that exists in the frame but not in the API: disabled, with the story in its tooltip. */
+export const GreyButton = ({ part, children }: { part: GreyedId; children: ReactNode }) => (
+  <Button size="sm" disabled title={`Not implemented yet: ${GREYED[part].story}`}>
+    {children}
+  </Button>
+)
+
+export const ago = (ms: number, now = Date.now()) => {
+  const m = Math.max(0, Math.round((now - ms) / 60000))
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`
+}
