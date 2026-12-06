@@ -6,6 +6,7 @@ Project rules (CI, zones, frozen contract, glossary) live in [`CONTRIBUTING.md`]
 ## Before writing code
 
 - **C-TDD first.** No feature logic without its cycle in `.ctdd/stories/ST-xx/`: story → specs → architecture → plan → devil's advocate → skeleton → implementation → review. A go on a plan covers scaffolding, not logic.
+- **Task status as you go.** During implementation, `state.json` holds a `tasks` map, one entry per plan task (`T-1`, …): `{"status": "todo|in_progress|done|blocked", "note": "<one line>", "at": "<ISO time>"}`. The implementing agent updates it at the start and end of each task, so the pilot can follow and a cut session can resume. Phases are closed in `state.json` in the PR that merges the story.
 - **Read before you write.** Trace the real flow end to end, then search the repo for an existing helper, type or pattern before adding one. Re-implementing what lives a few files away is the most common defect.
 - **Climb the ladder, stop at the first rung that holds:** does it need to exist (YAGNI)? already in the repo? in the standard library? in a dependency already installed? one line? Only then, the minimum code that works. A new dependency is a foundation amendment (`CONTRIBUTING.md`).
 
