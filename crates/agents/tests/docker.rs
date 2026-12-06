@@ -18,6 +18,16 @@ fn fake(tag: &str) -> (CliDocker, PathBuf) {
     );
     std::fs::write(&bin, script).unwrap();
     std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // Linux: a parallel test's fork can still hold the write fd (ETXTBSY); wait until the script runs.
+    for _ in 0..100 {
+        match std::process::Command::new(&bin).arg("probe").status() {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            _ => break,
+        }
+    }
+    let _ = std::fs::remove_file(dir.join("argv.log"));
     (CliDocker::with_bin(bin.to_str().unwrap()), dir)
 }
 
