@@ -92,7 +92,7 @@ The current PWA (`crates/web`, served by `arbitre serve`) works, but the pilot f
 **As** the pilot, **I want** an interface usable on my phone, local first, in plain words, **so that** it is pleasant and unambiguous to use.
 **Needs covered**: US-2, US-1.
 **Acceptance Criteria:**
-- [ ] AC-9.1 : Every wireframe has a phone and a desktop layout.
+- [ ] AC-9.1 : Every wireframe has a desktop layout. The phone layout is a separate story (Quentin, 2026-12-06).
 - [ ] AC-9.2 : Every screen works with the data on this machine; none requires an outside service to display.
 - [ ] AC-9.3 : A list of current wording that is jargon or ambiguous, with the plain replacement, is part of the deliverable.
 
@@ -165,3 +165,13 @@ Each "New" row becomes a backend story only when its screen is kept after the wi
 - **Q-ST45-4**: notifications on a phone: local-network page only, or push when the page is closed? Recommendation: in-page and browser notifications first; push is a new story.
 - **Q-ST45-5**: editing CLAUDE.md, AGENTS.md and skills in the interface: edit in place, or open in the editor? Recommendation: wireframe "open in editor" first; in-place editing only if the iteration shows the need.
 - **Q-ST45-6**: is a wireframe on screenshots plus annotations enough, or do you want a clickable one? Recommendation: annotated screenshots of the prototype, phone and desktop, one per key journey.
+
+## Quentin's answers (2026-12-06)
+
+- **Q-ST45-1**: yes. Quentin dictates 5 to 10 pains; an agent captures screenshots to anchor them.
+- **Q-ST45-2**: the main screen shows the **top 4 to 5 gestures**, the most urgent / best scored first. Not a single gesture, not the whole pile.
+- **Q-ST45-3**: day reorganization lives in a separate **calendar view**.
+- **Q-ST45-4**: yes. In-page and browser notifications first; push is a new story.
+- **Q-ST45-5**: no. Quentin has no local editor: CLAUDE.md, AGENTS.md and skills are **edited in the interface**.
+- **Q-ST45-6**: annotated screenshots, one per key journey, **desktop only**. The phone layout is a separate story.
+- Merge in one click (US-7): two gestures, decided (pilot's own merge within the presence window; merge handed to a subagent through the gesture path).
