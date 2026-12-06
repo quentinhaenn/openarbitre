@@ -3,7 +3,6 @@
 //! into the store (the go screen is ST-36); `interrupt` success is in-process, in the module.
 mod support;
 
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -179,16 +178,6 @@ impl Ctx {
         failure(&d).2
     }
 
-    fn head(&self) -> String {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(&self.copy)
-            .args(["rev-parse", "HEAD"])
-            .output()
-            .unwrap();
-        String::from_utf8(out.stdout).unwrap().trim().to_string()
-    }
-
     fn commit(&self, name: &str) {
         std::fs::write(self.copy.join(name), name).unwrap();
         git(&self.copy, &["add", name]);
@@ -281,6 +270,20 @@ fn failure_keeps_the_go_unless_critical() {
         let all = c.signals().join("|");
         all.contains("hot: run failure (exited)") && all.contains("calm: run failure (exited)")
     });
+}
+
+#[test]
+fn unreadable_settings_count_as_critical() {
+    // row 24
+    let c = ctx("badsettings");
+    c.put_in("settings", "pilot", "critical_targets", "not json");
+    let id = c.granted("calm", "exit 3", &[]);
+    c.run(&id, &[]);
+    assert_eq!(c.settled(&id)["result"], "failure");
+    assert!(
+        c.field(&id, "authorized").is_empty(),
+        "consumed, the safe side"
+    );
 }
 
 #[test]

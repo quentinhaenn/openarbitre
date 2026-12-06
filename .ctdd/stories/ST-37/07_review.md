@@ -1,0 +1,41 @@
+# Phase 8 review: ST-37, executor and lease
+
+Range reviewed: `origin/main...HEAD` (merged `origin/main` and `origin/st-34/story`). Skills: `reviewer`, `ponytail:ponytail-review`.
+
+## Verdict: APPROVED
+
+## Specs
+
+| Rule | Status | Where |
+|---|---|---|
+| RG-ST37-1.1 steps 1 to 7 | covered | `agents_exec.rs` `take`, `checks`, `recheck_and_launch`; pure order in `exec.rs`; rows 1 to 12 in `crates/cli/tests/agents_exec.rs` |
+| RG-ST37-1.2, 1.3 (who, command bytes, environment) | covered | `exec::allowed`, `exec::bound`, `lease::Taken::launch`; tests `nobody_else_may_ask`, `the_command_sees_no_arbitre_variable_and_no_terminal`, `a_go_runs_once...` |
+| RG-ST37-2.1, 2.2 (lease, recovery) | covered | `lease.rs`; tests `lease.rs` (real `sh`, 8 parallel takes, grandchild keeps the lease), `a_dead_envelope...`, `a_request_that_recovers...` |
+| RG-ST37-3.1 to 3.5 (bound, settle, copy, lost, file) | covered | `lease::Running::wait`, `exec::settle`, `write_outcome` |
+| RG-ST37-4.1 (guards) | covered by ST-44 guards on `executing`, test `nothing_changes_under_a_running_command` |
+| RG-ST37-4.2 (source read) | partial | contract placeholder: value `closed` closes, anything else clears; ST-34 has no writer, simulated in test |
+| RG-ST37-4.3 (`copy_in_use`) | pure function + vectors, no caller until ST-39 |
+| RG-ST37-5.1 (interrupt, pilot only) | covered | in-process tests (rows 27, 28, 30, 31) and CLI absence (row 29) |
+
+ST-34 handoff: `taken_at` is written with `executing` and never cleared, so the "done outside the executor" alert no longer fires for a gesture the executor took.
+
+## Findings and dispositions
+
+- R-1 (MAJEUR, fixed during phase 7): the refusal data (blockers) was lost between the envelope and the requester; the envelope's first line now carries the encoded data. Test `a_reopened_blocker...` asserts it.
+- R-2 (MAJEUR, fixed): a test of the pending source read passed for the wrong reason (the command succeeded, which closes the item anyway); the command now fails so only the pending value can close it. Wrong case tried.
+- R-3 (MINEUR, fixed): matrix row 24 had no acceptance test; `unreadable_settings_count_as_critical` added.
+- R-4 (MINEUR, accepted, recorded in the decision file): a take landing in the microseconds between the last holder's exit and the envelope's re-take writes a `lost` outcome that the real one overwrites.
+- R-5 (MINEUR, accepted): `agents.exec.recover` and a recovering take write no signal (a module cannot); the reading shows the outcome.
+
+Mutation testing is suspended (sprint v4.1); catch-up session on `crates/agents/src/{exec,lease}.rs`. One survivor already known: `OpenOptions::mode(0o600)` (equivalent, `set_permissions` follows).
+
+## Ponytail review
+
+- `exec.rs`: `lost_cause` and `ended_cause` overlap; kept apart, one reads a lost run and the other a finished one, merging would add a boolean parameter. Left.
+- `exec::copy_in_use`: no caller until ST-39; kept, it is INV-ST37-5 and tested.
+- Nothing hand-rolled that std ships: `File::try_lock`, `CommandExt::process_group`, `mpsc::recv_timeout`. No new dependency, crate or CI row.
+- net: -0 lines worth cutting. Lean enough.
+
+## Wrong cases tried (one broken variant per behaviour, test went red)
+
+`settle` consume branch; take order (playable before the taker rule); exit mapping (`Exited` guard); recovery newer-outcome test; recheck after `executing`; copy conformity check; fingerprint-to-command binding; caller check; `ARBITRE_*` scrubbing; pending read closing; unreadable settings as critical (inverted); no `stop_group` on interrupt; interrupt not recorded; stop only while held; lock not taken; stdout not inherited by the command. Survivor: file mode at creation (equivalent).

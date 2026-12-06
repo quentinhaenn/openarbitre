@@ -1,8 +1,8 @@
 {
-  "feature": "ST-37 — Executor and lease",
+  "feature": "ST-37 \u2014 Executor and lease",
   "started_at": "2026-12-05T00:00:00+00:00",
-  "source": ".ctdd/cadre/04_plan.md § ST-37 (v4.1)",
-  "current_phase": "5_da_done_awaiting_arbitration",
+  "source": ".ctdd/cadre/04_plan.md \u00a7 ST-37 (v4.1)",
+  "current_phase": "8_review_done",
   "phases": {
     "1_story": {
       "status": "done",
@@ -45,19 +45,34 @@
           "iteration": 1,
           "verdict": "BLOCKED",
           "findings": {
-            "blocking": ["F-1"],
-            "major": ["F-2", "F-3", "F-4"],
-            "minor": ["F-5", "F-6", "F-7", "F-8", "F-9"]
+            "blocking": [
+              "F-1"
+            ],
+            "major": [
+              "F-2",
+              "F-3",
+              "F-4"
+            ],
+            "minor": [
+              "F-5",
+              "F-6",
+              "F-7",
+              "F-8",
+              "F-9"
+            ]
           },
           "changes_applied": true
         },
         {
           "iteration": 2,
-          "verdict": "PASSE AVEC RÉSERVES",
+          "verdict": "PASSE AVEC R\u00c9SERVES",
           "findings": {
             "blocking": [],
             "major": [],
-            "minor": ["F-10", "F-11"]
+            "minor": [
+              "F-10",
+              "F-11"
+            ]
           },
           "note": "reservations folded as one line each in T-2 and T-5; no iteration 3",
           "changes_applied": true
@@ -65,8 +80,25 @@
       ]
     },
     "6_skeleton": {
-      "status": "pending",
-      "note": "stop: starts after ST-44 PR 1 and PR 3 are merged and Q-ST37-1 to 3 are answered"
+      "status": "done",
+      "note": "skeleton and red tests written with each task; one commit per task"
+    },
+    "7_implementation": {
+      "status": "done",
+      "tasks": {
+        "T-1": "530deab",
+        "T-2": "c55419e",
+        "T-3_T-4": "8b8dbeb",
+        "T-5": "interrupt",
+        "T-6": "source read",
+        "T-7": "docs"
+      }
+    },
+    "8_review": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-37/07_review.md",
+      "verdict": "APPROVED",
+      "pr_body": ".ctdd/stories/ST-37/pr_body.md"
     }
   },
   "ddd_zone": "core",
