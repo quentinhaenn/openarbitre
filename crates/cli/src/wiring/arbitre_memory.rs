@@ -12,34 +12,34 @@ use arbitre_memory::fresh::{Freshness, Seen, State, split_key, to_recheck};
 use arbitre_memory::key::{Locator, valid_path};
 use arbitre_memory::ops::{self, AssertReq, Ctx, Failure, Search, Summary, View};
 use arbitre_memory::record::{Attest, Fingerprints, Project};
-use arbitre_memory::{validate, vocab};
+use arbitre_memory::validate;
 use arbitre_sources::git::Git;
 
 use super::{Env, action, ids, list, mutating, object, prop, string, text};
 use crate::modules::agents::{Proven, proven};
 use crate::store::{block_on, map_item, wait};
 
-fn pilot(a: ActionDescriptor) -> ActionDescriptor {
+pub(super) fn pilot(a: ActionDescriptor) -> ActionDescriptor {
     ActionDescriptor {
         pilot_only: true,
         ..mutating(a)
     }
 }
 
-fn word(name: &str, description: &str, required: bool) -> Property {
+pub(super) fn word(name: &str, description: &str, required: bool) -> Property {
     prop(name, description, required, string(None))
 }
 
 /// A list input: never required on the command line, always present in the input (catalogue rule).
-fn many(name: &str, description: &str) -> Property {
+pub(super) fn many(name: &str, description: &str) -> Property {
     prop(name, description, true, list(string(None)))
 }
 
-fn flag(name: &str, description: &str) -> Property {
+pub(super) fn flag(name: &str, description: &str) -> Property {
     prop(name, description, true, Schema::Boolean)
 }
 
-fn int(name: &str, description: &str) -> Property {
+pub(super) fn int(name: &str, description: &str) -> Property {
     let schema = Schema::Integer {
         minimum: Some(0),
         maximum: None,
@@ -47,7 +47,7 @@ fn int(name: &str, description: &str) -> Property {
     prop(name, description, true, schema)
 }
 
-fn project_prop() -> Property {
+pub(super) fn project_prop() -> Property {
     word(
         "project",
         "Project of the memory; required, the projects are listed if absent.",
@@ -81,7 +81,7 @@ fn summary_props() -> Vec<Property> {
     ]
 }
 
-fn pending() -> Property {
+pub(super) fn pending() -> Property {
     word(
         "reconcile",
         "`pending` when the questions could not be written; `memory reconcile` repairs.",
@@ -89,7 +89,7 @@ fn pending() -> Property {
     )
 }
 
-fn nested(name: &str, description: &str, props: Vec<Property>) -> Property {
+pub(super) fn nested(name: &str, description: &str, props: Vec<Property>) -> Property {
     prop(name, description, true, list(Schema::Object(props)))
 }
 
@@ -174,27 +174,6 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             "Reads a piece of knowledge with every attestation and edge.",
             vec![project_prop(), word("id", "Knowledge id.", true)],
             read_props(),
-        ),
-        action(
-            "arbitre.memory.vocabulary",
-            "The base vocabulary: classes and relations, frozen.",
-            vec![],
-            vec![
-                int("vocabulary_version", "Vocabulary version."),
-                prop("kinds", "Classes.", true, list(string(None))),
-                nested(
-                    "relations",
-                    "Relations.",
-                    vec![
-                        word("name", "Relation name.", true),
-                        word("domain", "Classes of the source.", true),
-                        word("codomain", "Classes of the target.", true),
-                        flag("single_valued", "At most one value."),
-                    ],
-                ),
-                flag("frozen", "Entries cannot change in this version."),
-                prop("refused", "Refused names.", true, list(string(None))),
-            ],
         ),
         mutating(action(
             "arbitre.memory.withdraw",
@@ -304,7 +283,7 @@ fn read_props() -> Vec<Property> {
     out
 }
 
-fn strings(input: &Value, key: &str) -> Vec<String> {
+pub(super) fn strings(input: &Value, key: &str) -> Vec<String> {
     let Value::Object(o) = input else {
         return Vec::new();
     };
@@ -323,27 +302,27 @@ fn strings(input: &Value, key: &str) -> Vec<String> {
     }
 }
 
-fn truthy(input: &Value, key: &str) -> bool {
+pub(super) fn truthy(input: &Value, key: &str) -> bool {
     matches!(input, Value::Object(o) if o.get(key) == Some(&Value::Bool(true)))
 }
 
-fn s(x: &str) -> Value {
+pub(super) fn s(x: &str) -> Value {
     Value::Str(x.into())
 }
 
-fn list_of(xs: &[String]) -> Value {
+pub(super) fn list_of(xs: &[String]) -> Value {
     Value::List(xs.iter().map(|x| s(x)).collect())
 }
 
 /// Wraps an `ops` future: store futures are ready, a refusal keeps its own id.
-fn run<T>(fut: impl Future<Output = Result<T, Failure>>) -> Result<T, ActionError> {
+pub(super) fn run<T>(fut: impl Future<Output = Result<T, Failure>>) -> Result<T, ActionError> {
     block_on(fut)?.map_err(map_item)
 }
 
 /// The caller's session when OpenArbitre launched it and its token matched (ST-38a). The pilot,
 /// an unstarted identity or a build without `agents` give `None`; a wrong token is refused by
 /// ST-38a (`identity_mismatch`).
-fn session(env: &Env<'_>) -> Result<Option<Proven>, ActionError> {
+pub(super) fn session(env: &Env<'_>) -> Result<Option<Proven>, ActionError> {
     let Some(c) = crate::call::caller() else {
         return Ok(None);
     };
@@ -365,13 +344,13 @@ fn identity(caller: Option<String>, proven: bool, author: Author) -> (String, bo
     }
 }
 
-fn who(env: &Env<'_>) -> Result<(String, bool), ActionError> {
+pub(super) fn who(env: &Env<'_>) -> Result<(String, bool), ActionError> {
     let me = session(env)?;
     Ok(identity(crate::call::caller(), me.is_some(), env.author))
 }
 
 /// What a write tells beyond its own result: `reconcile: pending` when the questions are late.
-fn with_pending(mut fields: Vec<(&'static str, Value)>, ctx: &Ctx<'_>) -> Value {
+pub(super) fn with_pending(mut fields: Vec<(&'static str, Value)>, ctx: &Ctx<'_>) -> Value {
     if ctx.pending.get() {
         fields.push(("reconcile", s("pending")));
     }
@@ -379,7 +358,7 @@ fn with_pending(mut fields: Vec<(&'static str, Value)>, ctx: &Ctx<'_>) -> Value 
 }
 
 /// Seed of the ids of one call: device, time, and random bytes so two calls never share one.
-fn seed(env: &Env<'_>) -> Result<String, ActionError> {
+pub(super) fn seed(env: &Env<'_>) -> Result<String, ActionError> {
     let device = wait(env.store.device())?.hex();
     let mut r = [0u8; 6];
     getrandom::fill(&mut r)
@@ -389,7 +368,7 @@ fn seed(env: &Env<'_>) -> Result<String, ActionError> {
 }
 
 /// The project named by the input; absent or unknown refuses and lists the projects.
-fn project_of(input: &Value, env: &Env<'_>) -> Result<Project, ActionError> {
+pub(super) fn project_of(input: &Value, env: &Env<'_>) -> Result<Project, ActionError> {
     let all = wait(ops::projects(env.store))?;
     let names = all
         .iter()
@@ -420,7 +399,10 @@ fn same_dir(a: &str, b: &str) -> bool {
 
 /// Revision and fingerprints of the caller's copy: the working copy of the current directory
 /// when it is a repository of the project; otherwise absent, never guessed (DA F-6).
-fn evidence(project: &Project, locators: &[Locator]) -> (Option<String>, Option<Fingerprints>) {
+pub(super) fn evidence(
+    project: &Project,
+    locators: &[Locator],
+) -> (Option<String>, Option<Fingerprints>) {
     let Some(cwd) = std::env::current_dir()
         .ok()
         .and_then(|d| d.to_str().map(String::from))
@@ -461,7 +443,7 @@ fn evidence(project: &Project, locators: &[Locator]) -> (Option<String>, Option<
     (revision, prints)
 }
 
-fn attestation(
+pub(super) fn attestation(
     input: &Value,
     env: &Env<'_>,
     project: &Project,
@@ -735,27 +717,6 @@ fn read_action(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     Ok(view_value(&view))
 }
 
-fn vocabulary_action() -> Value {
-    let relations = vocab::RELATIONS.iter().map(|r| {
-        object([
-            ("name", s(r.name)),
-            ("domain", s(&r.domain.text())),
-            ("codomain", s(&r.codomain.text())),
-            ("single_valued", Value::Bool(r.single_valued)),
-        ])
-    });
-    object([
-        ("vocabulary_version", Value::Int(i64::from(vocab::VERSION))),
-        (
-            "kinds",
-            Value::List(vocab::KINDS.iter().map(|k| s(k)).collect()),
-        ),
-        ("relations", Value::List(relations.collect())),
-        ("frozen", Value::Bool(true)),
-        ("refused", Value::List(vec![])),
-    ])
-}
-
 /// `withdraw`, `restore` and `withdraw-edge`: one write each, by the caller's identity.
 fn trace_action(name: &str, input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let id = text(input, "id").unwrap_or_default();
@@ -817,7 +778,6 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         "arbitre.memory.classify" => classify_action(&input, env),
         "arbitre.memory.search" => search_action(&input, env),
         "arbitre.memory.read" => read_action(&input, env),
-        "arbitre.memory.vocabulary" => Ok(vocabulary_action()),
         "arbitre.memory.project.list" => project_list(env),
         "arbitre.memory.project.set" => project_set(&input, env),
         _ => trace_action(name, &input, env),

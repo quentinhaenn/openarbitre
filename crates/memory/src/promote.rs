@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 
 use crate::tbox::{Entry, Sort, Tbox, normal_form, well_formed};
 
-/// Default and lowest value of the threshold `N` (setting `arbitre.memory_n_promo`, D-2).
+/// Default and lowest value of the threshold `N` (setting `arbitre.memory-n-promo`, D-2).
 pub const N_DEFAULT: usize = 3;
 pub const N_MIN: usize = 2;
 

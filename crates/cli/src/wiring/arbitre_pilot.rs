@@ -8,7 +8,7 @@ use arbitre_core::{
 };
 
 use super::{Env, action, ids, mutating, object, prop, string, text};
-use crate::store::{block_on, map_apply, map_item};
+use crate::store::{block_on, map_apply, map_item, wait};
 
 /// Names of the actions of this file.
 pub const NAMES: [&str; 4] = [
@@ -78,9 +78,23 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     ]
 }
 
+/// The grouped item of the memory is closed by the memory only (ST-42 RG-ST42-2.6).
+fn guard(id: &str, env: &Env<'_>) -> Result<(), ActionError> {
+    if wait(arbitre_memory::answer::is_group_item(env.store, id))? {
+        return Err(ActionError::refusal(
+            "use_memory_answer",
+            "the memory closes this item itself: answer its questions with `arbitre memory answer`",
+        ));
+    }
+    Ok(())
+}
+
 /// Runs one of `NAMES` (a conforming input); the actor is always the pilot.
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let get = |k: &str| text(&input, k).expect("required").to_string();
+    if name != "arbitre.settings.set" {
+        guard(&get("id"), env)?;
+    }
     match name {
         "arbitre.item.done" => set_status(get("id"), StoredStatus::Done, env),
         "arbitre.item.reopen" => set_status(get("id"), StoredStatus::Active, env),
@@ -354,5 +368,36 @@ mod tests {
             assert_eq!(e.id(), "setting_invalid", "{k} {v}");
         }
         assert_eq!(f.writes(), n);
+    }
+
+    #[test]
+    fn the_grouped_item_of_the_memory_is_closed_by_the_memory_only() {
+        // ST-42 rows 27, 61: `mg-` items are the memory's once it has its group record
+        let f = fx("group-guard");
+        f.item("ghost", "mg-1", &[("a", "Yes")]);
+        for name in ["arbitre.item.done", "arbitre.item.reopen"] {
+            f.run(name, &[("id", "mg-1")])
+                .expect("no group record yet: an ordinary item");
+        }
+        let g = arbitre_memory::record::Group {
+            generation: 1,
+            item: "mg-1".into(),
+        };
+        let mut out = arbitre_memory::record::Out::new(Author::System);
+        out.group(&g);
+        ready(f.store.apply_local(1, &out.changes)).expect("group record");
+        let n = f.writes();
+        for (name, kv) in [
+            ("arbitre.item.done", vec![("id", "mg-1")]),
+            ("arbitre.item.reopen", vec![("id", "mg-1")]),
+            ("arbitre.item.choose", vec![("id", "mg-1"), ("option", "a")]),
+        ] {
+            let e = f.run(name, &kv).unwrap_err();
+            assert_eq!(e.id(), "use_memory_answer", "{name}");
+        }
+        assert_eq!(f.writes(), n, "a refusal writes nothing");
+        f.item("ghost", "other", &[]);
+        f.run("arbitre.item.done", &[("id", "other")])
+            .expect("other items are free");
     }
 }

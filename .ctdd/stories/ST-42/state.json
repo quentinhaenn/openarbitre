@@ -120,9 +120,9 @@
       "at": "2026-12-06T14:00:00+00:00"
     },
     "T-6": {
-      "status": "in_progress",
-      "note": "surfaces: vocabulary edits, answer, question list/show, confirm, correct, reconcile, guard",
-      "at": "2026-12-06T14:00:00+00:00"
+      "status": "done",
+      "note": "arbitre_memory_vocab.rs: vocabulary (at_version), set, remove, answer, question list and show, confirm, correct, reconcile; guard use_memory_answer on mg- items; setting arbitre.memory-n-promo; CONTRIBUTING ids and glossary",
+      "at": "2026-12-06T15:00:00+00:00"
     },
     "T-7": {
       "status": "todo",

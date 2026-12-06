@@ -12,8 +12,8 @@ use crate::contradict::Motif;
 use crate::ops::{Ctx, Failure};
 use crate::reconcile::{Snap, commit};
 use crate::record::{
-    MODULE, Out, QKind, QState, QUESTION, Question, Scope, TBOX_VERSION, Trace, decode_question,
-    decode_version,
+    GROUP, MODULE, Out, QKind, QState, QUESTION, Question, Scope, TBOX_VERSION, Trace,
+    decode_group, decode_question, decode_version, record,
 };
 use crate::tbox::{Change, Entry, Tbox, Version};
 
@@ -98,6 +98,16 @@ pub struct Adjust {
     pub domain: Option<Vec<String>>,
     pub codomain: Option<Vec<String>>,
     pub single_valued: Option<bool>,
+}
+
+/// `id` names an item of the grouped stack item of the memory (`mg-<generation>`): only
+/// reconcile closes it, the pilot answers the questions (RG-ST42-2.6).
+pub async fn is_group_item<S: Store>(store: &S, id: &str) -> Result<bool, StoreError> {
+    if !id.starts_with("mg-") {
+        return Ok(false);
+    }
+    let st = store.state(&record(QUESTION, GROUP)).await?;
+    Ok(st.is_some_and(|s| decode_group(&s).is_some()))
 }
 
 pub async fn questions<S: Store>(store: &S) -> Result<Vec<Question>, StoreError> {

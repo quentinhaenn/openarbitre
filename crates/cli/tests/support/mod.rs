@@ -5,6 +5,7 @@
 
 pub mod agents;
 pub mod conformance;
+pub mod memory;
 pub mod network;
 pub mod surfaces;
 

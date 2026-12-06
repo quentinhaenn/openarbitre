@@ -81,7 +81,7 @@ impl Snap {
             .state(&record::record("settings", "pilot"))
             .await?
             .and_then(
-                |s| match s.text("arbitre.memory_n_promo").as_deref().and_then(decode) {
+                |s| match s.text("arbitre.memory-n-promo").as_deref().and_then(decode) {
                     Some(Value::Int(n)) => Some(n),
                     _ => None,
                 },
