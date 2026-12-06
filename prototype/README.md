@@ -31,3 +31,5 @@ kill $(cat prototype/serve.pid) $(cat prototype/vite.pid)
 ```
 
 No launchd agent is installed; nothing outside this worktree is touched.
+
+Wireframe deliverable (annotated screenshots, plain words, notifications): `prototype/wireframe/` (re-shoot with `prototype/wireframe/shoot.sh`).

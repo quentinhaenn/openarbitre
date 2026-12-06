@@ -4,7 +4,7 @@ import { PROJECTS, type SessionState } from '../data'
 import { useStore } from '../store'
 import { Button, cx, Empty, ProjectTag, SESSION_STATE, Sheet, StateBadge } from '../ui'
 
-const FILTERS: [string, SessionState[]][] = [['All', ['waiting', 'working', 'idle', 'finished']], ['Waiting for you', ['waiting']], ['Working', ['working']], ['Idle or finished', ['idle', 'finished']]]
+const FILTERS: [string, SessionState[]][] = [['All', ['permission', 'waiting', 'working', 'silent', 'idle', 'finished']], ['Waiting for you', ['permission', 'waiting']], ['Working', ['working']], ['Silent', ['silent']], ['Idle or finished', ['idle', 'finished']]]
 
 export function SessionsSheet() {
   const s = useStore()
@@ -14,7 +14,7 @@ export function SessionsSheet() {
   const pool = s.sessions.filter((x) => !s.project || x.project === s.project)
   const list = pool.filter((x) => FILTERS[f][1].includes(x.state))
   const cleanable = pool.filter((x) => x.state === 'idle' || x.state === 'finished')
-  const running = s.sessions.filter((x) => !x.orchestrator && (x.state === 'working' || x.state === 'waiting')).length
+  const running = s.sessions.filter((x) => !x.orchestrator && x.state !== 'idle' && x.state !== 'finished').length
   const orchs = s.sessions.filter((x) => x.orchestrator).length
   const remove = (ids: string[], verb: string) => { s.setSessions((all) => all.filter((x) => !ids.includes(x.id))); s.say(verb, 'ok') }
 
@@ -27,10 +27,10 @@ export function SessionsSheet() {
           <Button size="sm" v="primary" onClick={() => s.say('Start a session: to come (needs the session launcher)')}><Plus className="size-3.5" />Start a session</Button>
         </div>
       </div>
-      <div className="mt-4 flex gap-1 border-b border-zinc-100 px-6">
+      <div data-ann="tabs" className="mt-4 flex gap-1 border-b border-zinc-100 px-6">
         {FILTERS.map(([l, st], i) => {
           const n = pool.filter((x) => st.includes(x.state)).length
-          return <button key={l} onClick={() => setF(i)} className={cx('-mb-px border-b-2 px-2.5 pb-2 text-[13px] cursor-pointer', f === i ? 'border-zinc-900 font-medium text-zinc-900' : 'border-transparent text-zinc-500 hover:text-zinc-800')}>{l} <span className="text-zinc-400 tabular-nums">{n}</span></button>
+          return <button key={l} onClick={() => setF(i)} className={cx('-mb-px border-b-2 px-2.5 pb-2 text-[13px] cursor-pointer', f === i ? 'border-zinc-900 font-medium text-zinc-900' : 'border-transparent text-zinc-500 hover:text-zinc-800')}>{l} <span className="text-zinc-500 tabular-nums">{n}</span></button>
         })}
       </div>
       {list.length === 0 && <Empty icon={Bot} title="No session here" sub="Sessions appear as soon as an agent starts working." />}
@@ -43,8 +43,8 @@ export function SessionsSheet() {
                 <div className="flex cursor-pointer items-center gap-3 px-3 py-2.5" onClick={() => setOpen(open === x.id ? null : x.id)}>
                   {x.parent && <CornerDownRight className="ml-1 size-3.5 text-zinc-300" />}
                   {x.orchestrator ? <Workflow className="size-4 text-indigo-600" /> : <span className={cx('size-2 rounded-full', SESSION_STATE[x.state].dot)} />}
-                  <div className="min-w-0 flex-1"><p className="font-medium">{x.name}{x.orchestrator && <span className="ml-2 text-xs font-normal text-zinc-500">drives the C-TDD cycle{x.story && ` · ${x.story}`}</span>}{!x.orchestrator && !x.parent && <span className="ml-2 text-xs font-normal text-zinc-500">started by hand</span>}</p><p className="truncate text-xs text-zinc-500">{x.note} · {x.tool} · {x.since}</p></div>
-                  <StateBadge s={x.state} />
+                  <div className="min-w-0 flex-1"><p className="font-medium">{x.name}{x.orchestrator && <span className="ml-2 text-xs font-normal text-zinc-500">runs the stories{x.story && ` · ${x.story}`}</span>}{!x.orchestrator && !x.parent && <span className="ml-2 text-xs font-normal text-zinc-500">started by hand</span>}</p><p className="truncate text-xs text-zinc-500">{x.note} · {x.tool} · {x.since}</p></div>
+                  <span data-ann={open === x.id ? 'state' : undefined}><StateBadge s={x.state} /></span>
                   <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
                     {x.state === 'idle' || x.state === 'finished'
                       ? <Button size="sm" v="ghost" onClick={() => remove([x.id], `“${x.name}” cleaned up`)}><Eraser className="size-3.5" />Clean</Button>
@@ -53,7 +53,7 @@ export function SessionsSheet() {
                 </div>
                 {open === x.id && (
                   <div className="px-3 pb-3">
-                    <div className="rounded-lg bg-zinc-950 p-3 font-mono text-[12px] leading-relaxed text-zinc-300">
+                    <div data-ann="log" className="rounded-lg bg-[#18181b] p-3 font-mono text-[12px] leading-relaxed text-[#d4d4d8]">
                       {x.log.map((l) => <p key={l}><span className="text-zinc-500">›</span> {l}</p>)}
                       {x.state === 'working' && <p className="text-emerald-400">▍</p>}
                     </div>

@@ -36,7 +36,7 @@ export const RISK: Record<Risk, { label: string; cls: string; bar: string; icon:
   high: { label: 'High risk', cls: 'bg-rose-50 text-rose-700 ring-1 ring-rose-200', bar: 'bg-rose-500', icon: ShieldAlert },
   medium: { label: 'Medium risk', cls: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200', bar: 'bg-amber-500', icon: AlertTriangle },
   low: { label: 'Low risk', cls: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200', bar: 'bg-emerald-500', icon: ShieldCheck },
-  hands: { label: 'Needs your hands', cls: 'bg-violet-50 text-violet-700 ring-1 ring-violet-200', bar: 'bg-violet-500', icon: Hand },
+  hands: { label: 'By hand', cls: 'bg-violet-50 text-violet-700 ring-1 ring-violet-200', bar: 'bg-violet-500', icon: Hand },
   choice: { label: 'Your choice', cls: 'bg-sky-50 text-sky-700 ring-1 ring-sky-200', bar: 'bg-sky-500', icon: HelpCircle },
   mine: { label: 'Your task', cls: 'bg-zinc-100 text-zinc-700 ring-1 ring-zinc-200', bar: 'bg-zinc-400', icon: User },
 }
@@ -50,7 +50,9 @@ export const ProjectTag = ({ p }: { p: string | null }) => (
 )
 
 export const SESSION_STATE: Record<SessionState, { label: string; dot: string; cls: string }> = {
-  waiting: { label: 'Waiting for you', dot: 'bg-amber-500', cls: 'text-amber-800 bg-amber-50 ring-1 ring-amber-200' },
+  permission: { label: 'Waiting for your permission', dot: 'bg-amber-500', cls: 'text-amber-800 bg-amber-50 ring-1 ring-amber-200' },
+  silent: { label: 'Silent', dot: 'bg-rose-500', cls: 'text-rose-700 bg-rose-50 ring-1 ring-rose-200' },
+  waiting: { label: 'Waiting for your answer', dot: 'bg-amber-500', cls: 'text-amber-800 bg-amber-50 ring-1 ring-amber-200' },
   working: { label: 'Working', dot: 'bg-emerald-500 animate-pulse', cls: 'text-emerald-700 bg-emerald-50 ring-1 ring-emerald-200' },
   idle: { label: 'Idle', dot: 'bg-zinc-400', cls: 'text-zinc-600 bg-zinc-100 ring-1 ring-zinc-200' },
   finished: { label: 'Finished', dot: 'bg-sky-500', cls: 'text-sky-700 bg-sky-50 ring-1 ring-sky-200' },

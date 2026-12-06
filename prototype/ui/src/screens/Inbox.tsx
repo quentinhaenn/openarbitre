@@ -29,14 +29,14 @@ export function CaptureDialog() {
           <div className="flex items-center gap-2">
             <div className="flex rounded-lg bg-zinc-100 p-0.5 text-xs">{(['friction', 'need'] as const).map((k) => (
               <button key={k} onClick={() => setKind(k)} className={cx('rounded-md px-2.5 py-1 capitalize cursor-pointer', kind === k ? 'bg-white font-medium shadow-xs' : 'text-zinc-600')}>{k === 'friction' ? 'Friction' : 'Need'}</button>))}</div>
-            <span className="ml-auto inline-flex min-w-0 items-center gap-1 text-xs text-zinc-500"><MapPin className="size-3 shrink-0" /><span className="truncate">{where}</span></span>
+            <span data-ann="where" className="ml-auto inline-flex min-w-0 items-center gap-1 text-xs text-zinc-500"><MapPin className="size-3 shrink-0" /><span className="truncate">{where}</span></span>
           </div>
-          <input autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()}
+          <input data-ann="capture" autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()}
             placeholder={kind === 'friction' ? 'What got in your way? One line.' : 'What do you need here? One line.'}
             className="mt-3 h-11 w-full rounded-lg border border-zinc-200 bg-white px-3 text-[15px] outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" />
           <div className="mt-3 flex items-center gap-3">
             <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-600"><input type="checkbox" checked={shot} onChange={(e) => setShot(e.target.checked)} className="accent-indigo-600" /><Camera className="size-3.5" />Attach a screenshot of this screen</label>
-            <span className="ml-auto text-[11px] text-zinc-400">Enter to save · Esc to cancel</span>
+            <span className="ml-auto text-[11px] text-zinc-500">Enter to save · Esc to cancel</span>
             <Button v="primary" size="sm" disabled={!text.trim()} onClick={save}>Save</Button>
           </div>
         </Dialog.Content>
@@ -59,11 +59,11 @@ export function Inbox() {
       </div>
       <div className="flex gap-1 border-b border-zinc-200">{STATUS.map(([k, l]) => (
         <button key={k} onClick={() => setTab(k)} className={cx('-mb-px border-b-2 px-3 pb-2 text-[13px] cursor-pointer', tab === k ? 'border-zinc-900 font-medium' : 'border-transparent text-zinc-500 hover:text-zinc-800')}>
-          {l} <span className="text-zinc-400 tabular-nums">{s.frictions.filter((f) => f.status === k).length}</span></button>))}</div>
+          {l} <span className="text-zinc-500 tabular-nums">{s.frictions.filter((f) => f.status === k).length}</span></button>))}</div>
       <Card className="divide-y divide-zinc-100">
         {list.map((f) => (
           <div key={f.id} className="group flex items-start gap-4 px-4 py-3.5">
-            {f.shot ? <div className="grid h-12 w-20 shrink-0 place-items-center rounded-md border border-zinc-200 bg-zinc-50 text-zinc-400" title="Screenshot (placeholder)"><ImageIcon className="size-4" /></div>
+            {f.shot ? <div className="grid h-12 w-20 shrink-0 place-items-center rounded-md border border-zinc-200 bg-zinc-50 text-zinc-500" title="Screenshot (placeholder)"><ImageIcon className="size-4" /></div>
               : <div className="grid h-12 w-20 shrink-0 place-items-center">{f.kind === 'need' ? <Lightbulb className="size-5 text-sky-500" /> : <NotebookPen className="size-5 text-amber-500" />}</div>}
             <div className="min-w-0 flex-1">
               <p className="font-medium">{f.text}</p>

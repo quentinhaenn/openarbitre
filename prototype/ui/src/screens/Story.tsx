@@ -35,15 +35,15 @@ export function StoryScreen() {
           {orch && <span className="inline-flex items-center gap-1 text-xs text-zinc-500"><Workflow className="size-3.5 text-indigo-600" />Followed by the {p} orchestrator</span>}</div>
       </div>
 
-      <Card className="px-3 pt-5 pb-3"><Steps x={x} big /></Card>
+      <Card data-ann="steps" className="px-3 pt-5 pb-3"><Steps x={x} big /></Card>
 
       {x.planReview === 'waiting' && x.plan && (
-        <Card className="border-amber-300 bg-amber-50/40 px-5 py-4">
+        <Card data-ann="plan" className="border-amber-300 bg-amber-50/40 px-5 py-4">
           <div className="flex items-start gap-4">
             <ClipboardCheck className="mt-0.5 size-5 shrink-0 text-amber-600" />
             <div className="flex-1">
               <p className="font-semibold">Plan waiting for your review</p>
-              <p className="text-[13px] text-zinc-600">The build does not start until you approve it. The planned tasks are listed below.</p>
+              <p className="text-[13px] text-zinc-600">The build does not start until you approve it. The planned tasks are listed below. Approving runs nothing, so no Touch ID.</p>
               <dl className="mt-3 grid grid-cols-[110px_1fr] gap-y-1 text-[13px]">
                 <dt className="text-zinc-500">Tasks</dt><dd>{x.plan.tasks}</dd><dt className="text-zinc-500">Effort</dt><dd>{x.plan.effort}</dd>
                 <dt className="text-zinc-500">Delivery</dt><dd>{x.plan.prs}</dd><dt className="text-zinc-500">Watch out</dt><dd className="text-amber-800">{x.plan.risks}</dd>
@@ -53,7 +53,7 @@ export function StoryScreen() {
             </div>
             <div className="flex shrink-0 flex-col gap-2">
               {changes === null ? <>
-                <Button v="primary" onClick={() => s.reviewPlan(x.id, 'approved')}><Check className="size-4" />Approve the plan</Button>
+                <Button data-ann="approve" v="primary" onClick={() => s.reviewPlan(x.id, 'approved')}><Check className="size-4" />Approve the plan</Button>
                 <Button onClick={() => setChanges('')}>Request changes</Button>
               </> : <>
                 <Button v="primary" disabled={!changes.trim()} onClick={() => { s.reviewPlan(x.id, 'changes', changes); setChanges(null) }}>Send to the orchestrator</Button>
@@ -67,28 +67,28 @@ export function StoryScreen() {
 
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
-          <div><h3 className="text-sm font-semibold">Implementation tasks</h3>
+          <div><h3 data-ann="tasks" className="text-sm font-semibold">Implementation tasks</h3>
             <p className="text-xs text-zinc-500">{x.tasks.length ? x.planReview === 'waiting' ? `${x.tasks.length} planned tasks, not started: waiting for your review of the plan` : `${count('done')} of ${x.tasks.length} done · from the story's plan; ${x.pr?.state === 'merged' ? 'all done when the PR was merged' : 'each agent updates its task as it works'}` : 'No plan yet: tasks appear at step 4 (Plan).'}</p></div>
           {x.tasks.length > 0 && <div className="flex rounded-lg bg-zinc-100 p-0.5 text-xs">{(['all', ...ORDER] as const).map((k) => (
             <button key={k} onClick={() => setF(k)} className={cx('rounded-md px-2.5 py-1 cursor-pointer', f === k ? 'bg-white font-medium shadow-xs' : 'text-zinc-600')}>
-              {k === 'all' ? 'All' : TASK[k][2]} <span className="text-zinc-400 tabular-nums">{k === 'all' ? x.tasks.length : count(k)}</span></button>))}</div>}
+              {k === 'all' ? 'All' : TASK[k][2]} <span className="text-zinc-500 tabular-nums">{k === 'all' ? x.tasks.length : count(k)}</span></button>))}</div>}
         </div>
         {x.tasks.length > 0 && <table className="w-full text-left">
           <thead className="border-y border-zinc-100 bg-zinc-50/60 text-xs text-zinc-500"><tr>
-            <th className="py-2 pl-4 font-medium">Task</th><th className="px-3 font-medium">Status <span className="font-normal text-zinc-400">· set by the agent</span></th><th className="px-3 font-medium">Pull request</th><th className="px-3 font-medium">Session</th>{withNotes && <th className="px-3 font-medium">Knowledge</th>}<th className="px-4 font-medium">Last update</th></tr></thead>
+            <th className="py-2 pl-4 font-medium">Task</th><th className="px-3 font-medium">Status <span className="font-normal text-zinc-500">· set by the agent</span></th><th className="px-3 font-medium">Pull request</th><th className="px-3 font-medium">Session</th>{withNotes && <th className="px-3 font-medium">Knowledge</th>}<th className="px-4 font-medium">Last update</th></tr></thead>
           <tbody className="divide-y divide-zinc-100">{tasks.map((t) => {
             const [I, cls, label] = TASK[t.state]
             const ses = s.sessions.find((y) => y.name === t.session)
             return (
               <tr key={t.id} className={cx('hover:bg-zinc-50/70', t.state === 'progress' && 'bg-indigo-50/30', t.state === 'blocked' && 'bg-amber-50/40')}>
-                <td className="py-2.5 pl-4"><span className="mr-2.5 font-mono text-xs text-zinc-400">{t.id}</span><span className={cx(t.state === 'done' && 'text-zinc-500')}>{t.title}</span>{t.agentNote && <span className="mt-0.5 block pl-9 text-xs text-zinc-500 italic">{t.agentNote}</span>}</td>
+                <td className="py-2.5 pl-4"><span className="mr-2.5 font-mono text-xs text-zinc-500">{t.id}</span><span className={cx(t.state === 'done' && 'text-zinc-500')}>{t.title}</span>{t.agentNote && <span className="mt-0.5 block pl-9 text-xs text-zinc-500 italic">{t.agentNote}</span>}</td>
                 <td className="px-3"><span className="inline-flex items-center gap-1.5 text-xs whitespace-nowrap"><I className={cx('size-3.5', cls)} />{label}{t.state === 'blocked' && (() => {
                   const g = s.open.find((y) => y.project === p && t.title.toLowerCase().split(/\W+/).filter((w) => w.length > 3).some((w) => y.title.toLowerCase().includes(w)))
                   return g ? <button onClick={() => s.openGesture(g.id)} className="cursor-pointer"><Badge className="bg-amber-100 text-amber-900 ring-1 ring-amber-300 hover:bg-amber-200">needs you: open the request</Badge></button> : <Badge className="bg-amber-50 text-amber-800">needs you</Badge>
                 })()}</span></td>
-                <td className="px-3">{t.pr ? <a href={p === 'openarbitre' ? `https://github.com/quentinhaenn/openarbitre/pull/${t.pr}` : `https://github.com/acme/${p}/pull/${t.pr}`} target="_blank" className="inline-flex items-center gap-1 text-xs text-zinc-600 hover:text-indigo-700"><GitPullRequest className="size-3" />#{t.pr}</a> : <span className="text-xs text-zinc-400">none yet</span>}</td>
+                <td className="px-3">{t.pr ? <a href={p === 'openarbitre' ? `https://github.com/quentinhaenn/openarbitre/pull/${t.pr}` : `https://github.com/acme/${p}/pull/${t.pr}`} target="_blank" className="inline-flex items-center gap-1 text-xs text-zinc-600 hover:text-indigo-700"><GitPullRequest className="size-3" />#{t.pr}</a> : <span className="text-xs text-zinc-500">none yet</span>}</td>
                 <td className="px-3">{t.session ? ses ? <button onClick={() => s.openSessions(ses.id)} className="cursor-pointer"><Badge className="bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100"><Bot className="size-3" />{t.session}</Badge></button>
-                  : <span className="inline-flex items-center gap-1 text-xs text-zinc-500"><Bot className="size-3" />{t.session}</span> : <span className="text-xs text-zinc-400">nobody yet</span>}</td>
+                  : <span className="inline-flex items-center gap-1 text-xs text-zinc-500"><Bot className="size-3" />{t.session}</span> : <span className="text-xs text-zinc-500">nobody yet</span>}</td>
                 {withNotes && <td className="px-3"><span className="flex flex-wrap gap-1">{(t.notes ?? []).map((id) => <NoteLink key={id} id={id} />)}</span></td>}
                 <td className="px-4 text-xs whitespace-nowrap text-zinc-500">{t.updated && /^\d{4}-/.test(t.updated) ? new Date(t.updated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : t.updated ?? '–'}</td>
               </tr>)

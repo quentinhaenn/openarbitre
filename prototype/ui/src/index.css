@@ -10,6 +10,10 @@
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
 }
 
+::placeholder { color: var(--color-zinc-500); opacity: 1 }
+:where(button, a, [tabindex], input, select, textarea):focus-visible { outline: 2px solid var(--color-indigo-500); outline-offset: 2px }
+html.no-anim *, html.no-anim *::before { animation: none !important; transition: none !important }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
 html { font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased }
 body { @apply bg-zinc-50 text-zinc-900 text-sm }
 ::selection { @apply bg-indigo-100 }
@@ -33,9 +37,9 @@ html[data-theme=dracula] {
 }
 html[data-theme=dracula] { --color-indigo-500: #bd93f9; --color-indigo-600: #bd93f9; --color-indigo-700: #d6bcff; --color-indigo-50: color-mix(in srgb, #bd93f9 14%, transparent); --color-indigo-100: color-mix(in srgb, #bd93f9 22%, transparent); --color-indigo-200: color-mix(in srgb, #bd93f9 36%, transparent) }
 html[data-theme=solarized] {
-  color-scheme: light; --tint: black; --on-accent: #002b36;
-  --bg: #eee8d5; --card: #fdf6e3; --z100: #eae3cc; --z200: #ddd6bf; --z300: #c9c2ab; --z400: #93a1a1; --z500: #6f8288;
-  --z600: #586e75; --z700: #4b5f66; --z800: #073642; --z900: #002b36; --z950: #00212b;
+  color-scheme: light; --tint: black; --on-accent: #002b36; --m6: 70%; --m7: 60%;
+  --bg: #eee8d5; --card: #fdf6e3; --z100: #eae3cc; --z200: #ddd6bf; --z300: #c9c2ab; --z400: #93a1a1; --z500: #526469;
+  --z600: #47585e; --z700: #3b4b50; --z800: #073642; --z900: #002b36; --z950: #00212b;
   --red: #dc322f; --yellow: #b58900; --green: #859900; --blue: #268bd2; --purple: #6c71c4; --cyan: #2aa198; --teal: #2aa198; --orange: #cb4b16;
 }
 html[data-font=jetbrains] { --font-sans: "JetBrains Mono Variable", ui-monospace, monospace }
@@ -49,7 +53,7 @@ html[data-theme]:not([data-theme=light]) {
   --color-zinc-300: var(--z300);
   --color-zinc-400: var(--z400);
   --color-zinc-500: var(--z500);
-  --color-zinc-600: var(--z600);
+  --color-zinc-600: color-mix(in srgb, var(--z600) var(--m6, 100%), var(--tint));
   --color-zinc-700: var(--z700);
   --color-zinc-800: var(--z800);
   --color-zinc-900: var(--z900);
@@ -60,10 +64,10 @@ html[data-theme]:not([data-theme=light]) {
   --color-rose-300: color-mix(in srgb, var(--red) 50%, transparent);
   --color-rose-400: var(--red);
   --color-rose-500: var(--red);
-  --color-rose-600: var(--red);
-  --color-rose-700: color-mix(in srgb, var(--red) 78%, var(--tint));
-  --color-rose-800: color-mix(in srgb, var(--red) 78%, var(--tint));
-  --color-rose-900: color-mix(in srgb, var(--red) 78%, var(--tint));
+  --color-rose-600: color-mix(in srgb, var(--red) var(--m6, 100%), var(--tint));
+  --color-rose-700: color-mix(in srgb, var(--red) var(--m7, 78%), var(--tint));
+  --color-rose-800: color-mix(in srgb, var(--red) var(--m7, 78%), var(--tint));
+  --color-rose-900: color-mix(in srgb, var(--red) var(--m7, 78%), var(--tint));
   --color-rose-950: var(--on-accent);
   --color-amber-50: color-mix(in srgb, var(--yellow) 12%, transparent);
   --color-amber-100: color-mix(in srgb, var(--yellow) 20%, transparent);
@@ -71,10 +75,10 @@ html[data-theme]:not([data-theme=light]) {
   --color-amber-300: color-mix(in srgb, var(--yellow) 50%, transparent);
   --color-amber-400: var(--yellow);
   --color-amber-500: var(--yellow);
-  --color-amber-600: var(--yellow);
-  --color-amber-700: color-mix(in srgb, var(--yellow) 78%, var(--tint));
-  --color-amber-800: color-mix(in srgb, var(--yellow) 78%, var(--tint));
-  --color-amber-900: color-mix(in srgb, var(--yellow) 78%, var(--tint));
+  --color-amber-600: color-mix(in srgb, var(--yellow) var(--m6, 100%), var(--tint));
+  --color-amber-700: color-mix(in srgb, var(--yellow) var(--m7, 78%), var(--tint));
+  --color-amber-800: color-mix(in srgb, var(--yellow) var(--m7, 78%), var(--tint));
+  --color-amber-900: color-mix(in srgb, var(--yellow) var(--m7, 78%), var(--tint));
   --color-amber-950: var(--on-accent);
   --color-emerald-50: color-mix(in srgb, var(--green) 12%, transparent);
   --color-emerald-100: color-mix(in srgb, var(--green) 20%, transparent);
@@ -82,10 +86,10 @@ html[data-theme]:not([data-theme=light]) {
   --color-emerald-300: color-mix(in srgb, var(--green) 50%, transparent);
   --color-emerald-400: var(--green);
   --color-emerald-500: var(--green);
-  --color-emerald-600: var(--green);
-  --color-emerald-700: color-mix(in srgb, var(--green) 78%, var(--tint));
-  --color-emerald-800: color-mix(in srgb, var(--green) 78%, var(--tint));
-  --color-emerald-900: color-mix(in srgb, var(--green) 78%, var(--tint));
+  --color-emerald-600: color-mix(in srgb, var(--green) var(--m6, 100%), var(--tint));
+  --color-emerald-700: color-mix(in srgb, var(--green) var(--m7, 78%), var(--tint));
+  --color-emerald-800: color-mix(in srgb, var(--green) var(--m7, 78%), var(--tint));
+  --color-emerald-900: color-mix(in srgb, var(--green) var(--m7, 78%), var(--tint));
   --color-emerald-950: var(--on-accent);
   --color-indigo-50: color-mix(in srgb, var(--blue) 12%, transparent);
   --color-indigo-100: color-mix(in srgb, var(--blue) 20%, transparent);
@@ -93,10 +97,10 @@ html[data-theme]:not([data-theme=light]) {
   --color-indigo-300: color-mix(in srgb, var(--blue) 50%, transparent);
   --color-indigo-400: var(--blue);
   --color-indigo-500: var(--blue);
-  --color-indigo-600: var(--blue);
-  --color-indigo-700: color-mix(in srgb, var(--blue) 78%, var(--tint));
-  --color-indigo-800: color-mix(in srgb, var(--blue) 78%, var(--tint));
-  --color-indigo-900: color-mix(in srgb, var(--blue) 78%, var(--tint));
+  --color-indigo-600: color-mix(in srgb, var(--blue) var(--m6, 100%), var(--tint));
+  --color-indigo-700: color-mix(in srgb, var(--blue) var(--m7, 78%), var(--tint));
+  --color-indigo-800: color-mix(in srgb, var(--blue) var(--m7, 78%), var(--tint));
+  --color-indigo-900: color-mix(in srgb, var(--blue) var(--m7, 78%), var(--tint));
   --color-indigo-950: var(--on-accent);
   --color-violet-50: color-mix(in srgb, var(--purple) 12%, transparent);
   --color-violet-100: color-mix(in srgb, var(--purple) 20%, transparent);
@@ -104,10 +108,10 @@ html[data-theme]:not([data-theme=light]) {
   --color-violet-300: color-mix(in srgb, var(--purple) 50%, transparent);
   --color-violet-400: var(--purple);
   --color-violet-500: var(--purple);
-  --color-violet-600: var(--purple);
-  --color-violet-700: color-mix(in srgb, var(--purple) 78%, var(--tint));
-  --color-violet-800: color-mix(in srgb, var(--purple) 78%, var(--tint));
-  --color-violet-900: color-mix(in srgb, var(--purple) 78%, var(--tint));
+  --color-violet-600: color-mix(in srgb, var(--purple) var(--m6, 100%), var(--tint));
+  --color-violet-700: color-mix(in srgb, var(--purple) var(--m7, 78%), var(--tint));
+  --color-violet-800: color-mix(in srgb, var(--purple) var(--m7, 78%), var(--tint));
+  --color-violet-900: color-mix(in srgb, var(--purple) var(--m7, 78%), var(--tint));
   --color-violet-950: var(--on-accent);
   --color-sky-50: color-mix(in srgb, var(--cyan) 12%, transparent);
   --color-sky-100: color-mix(in srgb, var(--cyan) 20%, transparent);
@@ -115,10 +119,10 @@ html[data-theme]:not([data-theme=light]) {
   --color-sky-300: color-mix(in srgb, var(--cyan) 50%, transparent);
   --color-sky-400: var(--cyan);
   --color-sky-500: var(--cyan);
-  --color-sky-600: var(--cyan);
-  --color-sky-700: color-mix(in srgb, var(--cyan) 78%, var(--tint));
-  --color-sky-800: color-mix(in srgb, var(--cyan) 78%, var(--tint));
-  --color-sky-900: color-mix(in srgb, var(--cyan) 78%, var(--tint));
+  --color-sky-600: color-mix(in srgb, var(--cyan) var(--m6, 100%), var(--tint));
+  --color-sky-700: color-mix(in srgb, var(--cyan) var(--m7, 78%), var(--tint));
+  --color-sky-800: color-mix(in srgb, var(--cyan) var(--m7, 78%), var(--tint));
+  --color-sky-900: color-mix(in srgb, var(--cyan) var(--m7, 78%), var(--tint));
   --color-sky-950: var(--on-accent);
   --color-teal-50: color-mix(in srgb, var(--teal) 12%, transparent);
   --color-teal-100: color-mix(in srgb, var(--teal) 20%, transparent);
@@ -126,10 +130,10 @@ html[data-theme]:not([data-theme=light]) {
   --color-teal-300: color-mix(in srgb, var(--teal) 50%, transparent);
   --color-teal-400: var(--teal);
   --color-teal-500: var(--teal);
-  --color-teal-600: var(--teal);
-  --color-teal-700: color-mix(in srgb, var(--teal) 78%, var(--tint));
-  --color-teal-800: color-mix(in srgb, var(--teal) 78%, var(--tint));
-  --color-teal-900: color-mix(in srgb, var(--teal) 78%, var(--tint));
+  --color-teal-600: color-mix(in srgb, var(--teal) var(--m6, 100%), var(--tint));
+  --color-teal-700: color-mix(in srgb, var(--teal) var(--m7, 78%), var(--tint));
+  --color-teal-800: color-mix(in srgb, var(--teal) var(--m7, 78%), var(--tint));
+  --color-teal-900: color-mix(in srgb, var(--teal) var(--m7, 78%), var(--tint));
   --color-teal-950: var(--on-accent);
   --color-orange-50: color-mix(in srgb, var(--orange) 12%, transparent);
   --color-orange-100: color-mix(in srgb, var(--orange) 20%, transparent);
@@ -137,9 +141,9 @@ html[data-theme]:not([data-theme=light]) {
   --color-orange-300: color-mix(in srgb, var(--orange) 50%, transparent);
   --color-orange-400: var(--orange);
   --color-orange-500: var(--orange);
-  --color-orange-600: var(--orange);
-  --color-orange-700: color-mix(in srgb, var(--orange) 78%, var(--tint));
-  --color-orange-800: color-mix(in srgb, var(--orange) 78%, var(--tint));
-  --color-orange-900: color-mix(in srgb, var(--orange) 78%, var(--tint));
+  --color-orange-600: color-mix(in srgb, var(--orange) var(--m6, 100%), var(--tint));
+  --color-orange-700: color-mix(in srgb, var(--orange) var(--m7, 78%), var(--tint));
+  --color-orange-800: color-mix(in srgb, var(--orange) var(--m7, 78%), var(--tint));
+  --color-orange-900: color-mix(in srgb, var(--orange) var(--m7, 78%), var(--tint));
   --color-orange-950: var(--on-accent);
 }

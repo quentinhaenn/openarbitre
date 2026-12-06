@@ -25,7 +25,7 @@ export function Knowledge() {
       </div>
       <div className="flex items-center gap-3">
         <div className="flex h-10 max-w-xl flex-1 items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-100">
-          <Search className="size-4 text-zinc-400" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={p ? `Search ${p}…` : every ? 'Search global notes and every project…' : 'Search global notes…'} className="flex-1 bg-transparent outline-none" />
+          <Search className="size-4 text-zinc-500" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={p ? `Search ${p}…` : every ? 'Search global notes and every project…' : 'Search global notes…'} className="flex-1 bg-transparent outline-none" />
         </div>
         {!p && <div className="flex rounded-lg bg-zinc-100 p-0.5 text-[13px]">{[['Global only', false], ['Also every project', true]].map(([l, v]) => (
           <button key={String(l)} onClick={() => setEvery(v as boolean)} className={cx('rounded-md px-3 py-1 cursor-pointer', every === v ? 'bg-white font-medium shadow-xs' : 'text-zinc-600')}>{l}</button>))}</div>}
@@ -36,7 +36,7 @@ export function Knowledge() {
         <Card className="col-span-4 self-start py-1">
           {notes.map((n) => (
             <button key={n.id} onClick={() => s.setNoteFocus(n.id)} className={cx('flex w-full items-start gap-2.5 px-4 py-2.5 text-left cursor-pointer', cur?.id === n.id ? 'bg-indigo-50/70' : 'hover:bg-zinc-50')}>
-              {n.project ? <BookOpen className="mt-0.5 size-4 shrink-0 text-zinc-400" /> : <Globe className="mt-0.5 size-4 shrink-0 text-sky-500" />}
+              {n.project ? <BookOpen className="mt-0.5 size-4 shrink-0 text-zinc-500" /> : <Globe className="mt-0.5 size-4 shrink-0 text-sky-500" />}
               <span className="min-w-0 flex-1"><span className="block font-medium">{n.title}</span><span className="block truncate text-xs text-zinc-500">{n.body}</span>
                 {((!p && every) || (p && !n.project)) && <span className="mt-1 block"><NoteTag n={n} /></span>}</span>
             </button>))}

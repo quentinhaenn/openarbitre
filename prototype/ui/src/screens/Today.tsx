@@ -47,8 +47,8 @@ export function Today() {
   return (
     <div className="space-y-5">
       <div className="flex items-end justify-between gap-6">
-        <div><h1 className="text-2xl font-semibold tracking-tight">Today</h1><p className="text-zinc-500">Saturday 6 December{s.project && ` · only ${s.project}`}</p></div>
-        <Card className="flex items-center gap-5 px-4 py-2.5">
+        <div><h1 className="text-2xl font-semibold tracking-tight">Today</h1><p className="text-zinc-500">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}{s.project && ` · only ${s.project}`}</p></div>
+        <Card data-ann="capacity" className="flex items-center gap-5 px-4 py-2.5">
           <div className="w-64">
             <div className="flex justify-between text-xs"><span className="text-zinc-500">Planned</span><span className={cx('font-medium tabular-nums', load > cap ? 'text-rose-700' : 'text-zinc-900')}>{fmt(load)} of {fmt(cap)}</span></div>
             <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-zinc-100"><div className={cx('h-full rounded-full', load > cap ? 'bg-rose-500' : 'bg-indigo-500')} style={{ width: `${Math.min(100, (load / cap) * 100)}%` }} /></div>
@@ -63,12 +63,12 @@ export function Today() {
         </Card>
       </div>
 
-      {list.some(isSlipped) && <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900"><AlertCircle className="size-4" />{list.filter(isSlipped).length} tasks slipped from yesterday. They are marked below.</div>}
+      {list.some(isSlipped) && <div data-ann="slipped" className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900"><AlertCircle className="size-4" />{list.filter(isSlipped).length} tasks slipped from yesterday. They are marked below.</div>}
 
       <DndContext sensors={sensors} onDragStart={(e) => setDragging(String(e.active.id))} onDragEnd={onEnd} onDragCancel={() => setDragging(null)}>
         <div className="grid grid-cols-12 gap-6">
           <Card className="col-span-5 self-start overflow-hidden">
-            <CardHead title="In order" sub="Drag to reorder, or onto the calendar to plan. Keyboard: focus the handle, Space, arrows." />
+            <span data-ann="list" /><CardHead title="In order" sub="Drag to reorder, or onto the calendar to plan. Keyboard: focus the handle, Space, arrows." />
             <SortableContext items={list.map((g) => `l|${g.id}`)} strategy={verticalListSortingStrategy}>
               <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
                 {list.map((g, i) => {
@@ -85,15 +85,15 @@ export function Today() {
           </Card>
 
           <Card className="col-span-7 overflow-hidden">
-            <CardHead title="Calendar" sub="Drag a block to move it. Grey blocks come from your calendar." />
+            <span data-ann="calendar" /><CardHead title="Calendar" sub="Drag a block to move it. Grey blocks come from your calendar." right={<div className="flex rounded-lg bg-zinc-100 p-0.5 text-xs"><span className="rounded-md bg-white px-2.5 py-1 font-medium shadow-xs">Day</span><span title="Week view comes after V1" className="px-2.5 py-1 text-zinc-500">Week · after V1</span></div>} />
             <GridDrop gridRef={grid}>
               {Array.from({ length: END - START }, (_, i) => (
                 <div key={i} className="absolute right-0 left-0 border-t border-zinc-100" style={{ top: i * HOUR }}>
-                  <span className="absolute -top-2 left-3 bg-white px-1 text-[11px] tabular-nums text-zinc-400">{START + i}:00</span>
+                  <span className="absolute -top-2 left-3 bg-white px-1 text-[11px] tabular-nums text-zinc-500">{START + i}:00</span>
                 </div>))}
               {CAL_FIXED.map((m) => (
                 <div key={m.id} className="absolute right-3 left-16 rounded-md border border-zinc-200 bg-[repeating-linear-gradient(135deg,#f4f4f5_0_6px,#fafafa_6px_12px)] px-2.5 py-1 text-xs text-zinc-500"
-                  style={{ top: (m.start - START) * HOUR + 1, height: (m.minutes / 60) * HOUR - 2 }}>{m.title} · {hm(m.start)}</div>))}
+                  style={{ top: (m.start - START) * HOUR + 1, height: (m.minutes / 60) * HOUR - 2 }} title={`From your calendar: ${m.title}, ${hm(m.start)}, ${m.minutes} min`}>{m.title} · {hm(m.start)}</div>))}
               {list.filter((g) => sched[g.id] !== undefined).map((g) => <Block key={g.id} g={g} h={sched[g.id]} onRemove={() => { const n = { ...sched }; delete n[g.id]; setAt(n) }} />)}
               <div className="pointer-events-none absolute right-0 left-14 z-10 flex items-center" style={{ top: (nowH - START) * HOUR }}>
                 <span className="size-2 -translate-x-1 rounded-full bg-rose-500" /><span className="h-px flex-1 bg-rose-500" />
@@ -102,7 +102,7 @@ export function Today() {
           </Card>
         </div>
         <DragOverlay dropAnimation={null}>{dragged ? (
-          <div className="flex w-[360px] items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2 shadow-xl"><GripVertical className="size-4 text-zinc-400" /><span className="truncate font-medium">{dragged.title}</span><span className="ml-auto text-xs text-zinc-500">{dragged.minutes} min</span></div>
+          <div className="flex w-[360px] items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2 shadow-xl"><GripVertical className="size-4 text-zinc-500" /><span className="truncate font-medium">{dragged.title}</span><span className="ml-auto text-xs text-zinc-500">{dragged.minutes} min</span></div>
         ) : null}</DragOverlay>
       </DndContext>
     </div>
@@ -124,7 +124,7 @@ function Row({ g, i, at, onPlan }: { g: Gesture; i: number; at?: number; onPlan:
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={cx('group flex items-center gap-2 bg-white py-2 pr-3 pl-1.5', isDragging && 'opacity-40')}>
       <button {...attributes} {...listeners} aria-label={`Move ${g.title}`} className="cursor-grab rounded p-1 text-zinc-300 hover:bg-zinc-100 hover:text-zinc-600 active:cursor-grabbing"><GripVertical className="size-4" /></button>
-      <span className="w-4 text-right text-xs tabular-nums text-zinc-400">{i + 1}</span>
+      <span className="w-4 text-right text-xs tabular-nums text-zinc-500">{i + 1}</span>
       <span className={cx('h-7 w-[3px] rounded', RISK[g.risk].bar)} />
       <button className="min-w-0 flex-1 text-left cursor-pointer" onClick={() => s.openGesture(g.id)}>
         <span className="flex items-center gap-1.5"><span className="truncate font-medium">{g.title}</span>{isSlipped(g) && <Badge className="bg-amber-50 text-amber-800 ring-1 ring-amber-200">slipped</Badge>}</span>

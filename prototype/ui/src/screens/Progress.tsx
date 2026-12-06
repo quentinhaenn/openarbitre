@@ -2,7 +2,7 @@ import { Plus, Workflow, AlertCircle, ArrowUpRight, Ban, Check, Circle, GitMerge
 import { useState } from 'react'
 import * as Popover from '@radix-ui/react-popover'
 import * as Dialog from '@radix-ui/react-dialog'
-import { PHASES, guessZone, required, storyState, ZONES, type Step, type Story, type TaskState, type Zone } from '../data'
+import { ZONE_LABEL, PHASES, guessZone, required, storyState, ZONES, type Step, type Story, type TaskState, type Zone } from '../data'
 import { useStore } from '../store'
 import { Badge, Button, Card, CardHead, cx } from '../ui'
 
@@ -11,8 +11,8 @@ const STEP: Record<Step, { label: string; cls: string }> = {
   progress: { label: 'in progress', cls: 'bg-indigo-500 text-white ring-2 ring-indigo-200' },
   waiting: { label: 'waiting for you', cls: 'bg-amber-400 text-amber-950 ring-2 ring-amber-200' },
   todo: { label: 'not started', cls: 'bg-white ring-1 ring-inset ring-zinc-200' },
-  skipped: { label: 'skipped', cls: 'bg-zinc-100 text-zinc-400' },
-  notreq: { label: 'not required in this zone', cls: 'border border-dashed border-zinc-300 bg-transparent' },
+  skipped: { label: 'skipped', cls: 'bg-zinc-100 text-zinc-500' },
+  notreq: { label: 'not required for this kind of code', cls: 'border border-dashed border-zinc-300 bg-transparent' },
 }
 export const STATE_LABEL = { waiting: ['Waiting for you', 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'], progress: ['In progress', 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200'], todo: ['Not started', 'bg-zinc-100 text-zinc-600'], done: ['Done', 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'] } as const
 const BAR = { done: 'bg-emerald-500', waiting: 'bg-amber-400', progress: 'bg-indigo-500', todo: 'bg-zinc-200' } as const
@@ -55,7 +55,7 @@ export const TASK: Record<TaskState, [typeof Check, string, string]> = {
   done: [Check, 'text-emerald-600', 'Done'], progress: [Loader2, 'text-indigo-600 animate-spin', 'In progress'], blocked: [Ban, 'text-amber-600', 'Blocked'], todo: [Circle, 'text-zinc-300', 'Not started'],
 }
 const prUrl = (project: string, n: number) => project === 'openarbitre' ? `https://github.com/quentinhaenn/openarbitre/pull/${n}` : `https://github.com/acme/${project}/pull/${n}`
-export const PrBadge = ({ project, pr }: { project: string; pr: Story['pr'] }) => !pr ? <span className="text-xs text-zinc-400">no PR yet</span> : (
+export const PrBadge = ({ project, pr }: { project: string; pr: Story['pr'] }) => !pr ? <span className="text-xs text-zinc-500">no PR yet</span> : (
   <a href={prUrl(project, pr.n)} target="_blank" onClick={(e) => e.stopPropagation()}>
     <Badge className={pr.state === 'merged' ? 'bg-violet-50 text-violet-700 ring-1 ring-violet-200' : pr.state === 'open' ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-zinc-100 text-zinc-600'}>
       {pr.state === 'merged' ? <GitMerge className="size-3" /> : <GitPullRequest className="size-3" />}#{pr.n} {pr.state}</Badge></a>
@@ -79,12 +79,12 @@ export function Progress() {
     <div className="space-y-6">
       <div className="flex items-end justify-between gap-8">
         <div><h1 className="text-2xl font-semibold tracking-tight">Progress</h1>
-          <p className="text-zinc-500">{p === 'openarbitre' ? 'Real snapshot of this repository’s C-TDD files and pull requests (6 Dec).' : 'Stories of this project and their eight steps, from the C-TDD files.'}</p></div>
-        <div className="flex items-end gap-4"><div className="w-80"><ProgressBar project={p} /></div><Button v="primary" onClick={() => s.setNewTask({ project: p })}><Plus className="size-4" />New task</Button></div>
+          <p className="text-zinc-500">{p === 'openarbitre' ? 'Real snapshot of this repository’s story files and pull requests (6 Dec).' : 'Stories of this project and their eight steps.'}</p></div>
+        <div className="flex items-end gap-4"><div className="w-80"><ProgressBar project={p} /></div><Button v="primary" onClick={() => s.setNewTask({ project: p })}><Plus className="size-4" />New story</Button></div>
       </div>
 
       {waiting.length > 0 && (
-        <Card className="border-amber-200">
+        <Card data-ann="waiting" className="border-amber-200">
           <CardHead title={<span className="flex items-center gap-2"><AlertCircle className="size-4 text-amber-600" />{waiting.length} waiting for you</span>} sub="Nothing moves on these until you decide." />
           <ul className="divide-y divide-zinc-100 border-t border-zinc-100">{waiting.map((x) => (
             <li key={x.id} className="flex items-center gap-3 px-4 py-2.5">
@@ -106,7 +106,7 @@ export function Progress() {
             <p className="mb-2 text-xs font-medium text-zinc-500">Plan tasks · {x.tasks.filter((t) => t.state === 'done').length} of {x.tasks.length} done</p>
             <ul className="grid grid-cols-2 gap-x-6 gap-y-1.5">{x.tasks.map((t) => {
               const [I, cls, label] = TASK[t.state]
-              return <li key={t.id} className="flex items-center gap-2 text-[13px]" title={label}><I className={cx('size-3.5 shrink-0', cls)} /><span className="font-mono text-xs text-zinc-400">{t.id}</span><span className={cx('truncate', t.state === 'done' && 'text-zinc-500')}>{t.title}</span>{t.state === 'blocked' && <Badge className="bg-amber-50 text-amber-800">needs you</Badge>}</li>
+              return <li key={t.id} className="flex items-center gap-2 text-[13px]" title={label}><I className={cx('size-3.5 shrink-0', cls)} /><span className="font-mono text-xs text-zinc-500">{t.id}</span><span className={cx('truncate', t.state === 'done' && 'text-zinc-500')}>{t.title}</span>{t.state === 'blocked' && <Badge className="bg-amber-50 text-amber-800">needs you</Badge>}</li>
             })}</ul>
           </div>}
         </Card>
@@ -114,7 +114,7 @@ export function Progress() {
 
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
-          <h3 className="text-sm font-semibold">Stories</h3>
+          <h3 data-ann="stories" className="text-sm font-semibold">Stories</h3>
           <div className="flex rounded-lg bg-zinc-100 p-0.5 text-xs">{(['open', 'done', 'all'] as const).map((t) => (
             <button key={t} onClick={() => setTab(t)} className={cx('rounded-md px-2.5 py-1 capitalize cursor-pointer', tab === t ? 'bg-white font-medium shadow-xs' : 'text-zinc-600')}>{t === 'open' ? 'Not done' : t}</button>))}</div>
         </div>
@@ -155,16 +155,16 @@ export function ZoneBadge({ x }: { x: Story }) {
   const [add, drop] = phaseDiff(x.zone, to, s.profiles)
   return (
     <Popover.Root onOpenChange={() => setTo(x.zone)}>
-      <Popover.Trigger asChild><button title="Change the zone" className={cx('inline-flex rounded px-1.5 py-px text-[10px] font-semibold tracking-wide cursor-pointer hover:opacity-80', ZONE_CLS[x.zone])}>{x.zone.toUpperCase()}</button></Popover.Trigger>
+      <Popover.Trigger asChild><button title="Change the kind of code (and the steps it runs)" className={cx('inline-flex rounded px-1.5 py-px text-[10px] font-semibold tracking-wide cursor-pointer hover:opacity-80', ZONE_CLS[x.zone])}>{ZONE_LABEL[x.zone]}</button></Popover.Trigger>
       <Popover.Portal><Popover.Content align="start" sideOffset={6} className="z-50 w-80 space-y-2 rounded-xl border border-zinc-200 bg-white p-3 text-[13px] shadow-xl anim-fade">
-        <p className="font-semibold">Zone of {x.id}</p>
+        <p className="font-semibold">Kind of code of {x.id}</p>
         {(Object.keys(ZONES) as Zone[]).map((z) => (
           <label key={z} className={cx('flex cursor-pointer gap-2 rounded-lg p-2 ring-1', to === z ? 'bg-indigo-50/60 ring-indigo-300' : 'ring-zinc-200 hover:bg-zinc-50')}>
             <input type="radio" checked={to === z} onChange={() => setTo(z)} className="mt-0.5 accent-indigo-600" />
-            <span><b className="font-semibold">{z}</b> <span className="text-xs text-zinc-500">{ZONES[z]}</span></span>
+            <span><b className="font-semibold">{ZONE_LABEL[z]}</b> <span className="text-xs text-zinc-500">{ZONES[z]}</span></span>
           </label>))}
         {to !== x.zone && <p className="text-xs text-zinc-600">{add.length > 0 && <>Adds: <b className="text-emerald-700">{add.join(', ')}</b>. </>}{drop.length > 0 && <>Drops: <b className="text-rose-700">{drop.join(', ')}</b> (if not started).</>}{!add.length && !drop.length && 'Same steps.'}</p>}
-        <Popover.Close asChild><Button size="sm" v="primary" className="w-full" disabled={to === x.zone} onClick={() => { s.setZone(x.id, to); s.say(`${x.id} moved to zone ${to}`, 'ok') }}>Change to {to}</Button></Popover.Close>
+        <Popover.Close asChild><Button size="sm" v="primary" className="w-full" disabled={to === x.zone} onClick={() => { s.setZone(x.id, to); s.say(`${x.id} is now ${ZONE_LABEL[to].toLowerCase()} code`, 'ok') }}>Change to {ZONE_LABEL[to].toLowerCase()}</Button></Popover.Close>
       </Popover.Content></Popover.Portal>
     </Popover.Root>
   )
@@ -189,23 +189,23 @@ function NewTask({ t }: { t: { project: string; title?: string } }) {
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-zinc-900/30 anim-fade" />
         <Dialog.Content aria-describedby={undefined} className="fixed top-1/2 left-1/2 z-50 w-[560px] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl anim-fade">
-          <Dialog.Title className="text-lg font-semibold">New task in {t.project}</Dialog.Title>
-          <p className="text-xs text-zinc-500">The orchestrator runs the cycle; the zone decides how many steps it takes.</p>
+          <Dialog.Title className="text-lg font-semibold">New story in {t.project}</Dialog.Title>
+          <p className="text-xs text-zinc-500">The orchestrator runs the cycle; the kind of code decides how many steps it takes.</p>
           <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="What should be done? e.g. “Export invoices as CSV”"
             className="mt-4 h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" />
-          <p className="mt-4 mb-2 text-xs text-zinc-600"><Workflow className="mr-1 inline size-3.5 align-[-2px] text-indigo-600" />The orchestrator proposes <b>{proposed}</b>{title ? ` from “${title}”` : ''}. Keep it or pick another.</p>
+          <p className="mt-4 mb-2 text-xs text-zinc-600"><Workflow className="mr-1 inline size-3.5 align-[-2px] text-indigo-600" />The orchestrator proposes <b>{ZONE_LABEL[proposed]}</b>{title ? ` from “${title}”` : ''}. Keep it or pick another.</p>
           <div className="grid grid-cols-3 gap-2">{(Object.keys(ZONES) as Zone[]).map((k) => (
             <button key={k} onClick={() => setZone(k)} className={cx('rounded-lg p-2.5 text-left ring-1 cursor-pointer', z === k ? 'bg-indigo-50/60 ring-2 ring-indigo-400' : 'ring-zinc-200 hover:bg-zinc-50')}>
-              <span className="flex items-center gap-1.5 font-semibold">{k}{k === proposed && <span className="text-[10px] font-medium text-indigo-600">proposed</span>}</span>
+              <span className="flex items-center gap-1.5 font-semibold">{ZONE_LABEL[k]}{k === proposed && <span className="text-[10px] font-medium text-indigo-600">proposed</span>}</span>
               <span className="mt-0.5 block text-[11px] leading-snug text-zinc-500">{ZONES[k]}</span>
             </button>))}</div>
           <p className="mt-4 mb-1.5 text-xs font-medium text-zinc-500">Steps it will run</p>
           <div className="flex flex-wrap gap-1.5">{PHASES.map((ph, i) => required(prof, i)
             ? <Badge key={ph} className="bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200">{i + 1} {ph}{i === 4 && prof.da === 'optional' && ' (if needed)'}{i === 0 && z === 'Gen' && ': one line, the title'}</Badge>
-            : <Badge key={ph} className="border border-dashed border-zinc-300 bg-transparent text-zinc-400 line-through">{i + 1} {ph}</Badge>)}</div>
+            : <Badge key={ph} className="border border-dashed border-zinc-300 bg-transparent text-zinc-500 line-through">{i + 1} {ph}</Badge>)}</div>
           <div className="mt-6 flex justify-end gap-2">
             <Button v="ghost" onClick={close}>Cancel</Button>
-            <Button v="primary" disabled={!title} onClick={() => { s.addStory(t.project, { id: `${prefix}-${list.length + 40}`, title, zone: z, steps: PHASES.map((_, i) => i === PHASES.findIndex((__, j) => required(prof, j)) ? 'progress' : 'todo'), wait: null, questions: 0, pr: null, tasks: [] }); setTitle(''); setZone(null) }}>Start in {z}</Button>
+            <Button v="primary" disabled={!title} onClick={() => { s.addStory(t.project, { id: `${prefix}-${list.length + 40}`, title, zone: z, steps: PHASES.map((_, i) => i === PHASES.findIndex((__, j) => required(prof, j)) ? 'progress' : 'todo'), wait: null, questions: 0, pr: null, tasks: [] }); setTitle(''); setZone(null) }}>Start as {ZONE_LABEL[z].toLowerCase()}</Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

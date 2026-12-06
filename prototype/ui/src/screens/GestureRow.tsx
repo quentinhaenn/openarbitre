@@ -1,16 +1,16 @@
-import { Workflow, CheckCircle2, ChevronRight, Clock, Loader2, XCircle } from 'lucide-react'
+import { HelpCircle, Workflow, CheckCircle2, ChevronRight, Clock, Loader2, XCircle } from 'lucide-react'
 import { sessionOf, type Gesture, type RunState } from '../data'
 import { useStore } from '../store'
 import { ago, Button, cx, ProjectTag, RISK, RiskBadge } from '../ui'
 
-export const primaryLabel = (g: Gesture) => g.mine ? 'Mark done' : g.form === 'by_hand' ? 'I did it' : g.form === 'decision' ? 'Choose' : 'Authorize'
+export const primaryLabel = (g: Gesture) => g.mine ? 'Mark done' : g.form === 'by_hand' ? 'I did it' : g.form === 'decision' ? 'Answer' : 'Authorize'
 export const askedBy = (g: Gesture) => g.mine ? 'You' : g.tool === 'codex' ? 'Codex' : 'Claude'
 
 export function RunLine({ r }: { r: RunState }) {
-  const I = r.state === 'running' ? Loader2 : r.state === 'failed' ? XCircle : r.state === 'refused' || r.state === 'deferred' ? Clock : CheckCircle2
+  const I = r.state === 'running' ? Loader2 : r.state === 'failed' ? XCircle : r.state === 'unknown' ? HelpCircle : r.state === 'refused' || r.state === 'deferred' ? Clock : CheckCircle2
   return (
     <span className={cx('inline-flex items-center gap-1.5 text-xs font-medium',
-      r.state === 'running' ? 'text-indigo-700' : r.state === 'failed' ? 'text-rose-700' : r.state === 'refused' || r.state === 'deferred' ? 'text-zinc-500' : 'text-emerald-700')}>
+      r.state === 'running' ? 'text-indigo-700' : r.state === 'failed' ? 'text-rose-700' : r.state === 'unknown' ? 'text-amber-800' : r.state === 'refused' || r.state === 'deferred' || r.state === 'dismissed' ? 'text-zinc-500' : 'text-emerald-700')}>
       <I className={cx('size-3.5', r.state === 'running' && 'animate-spin')} />{r.text}
     </span>
   )
@@ -20,13 +20,16 @@ export function GestureRow({ g, rank, compact }: { g: Gesture; rank?: number; co
   const s = useStore()
   const r = s.runs[g.id]
   const ses = sessionOf(g)
+  const review = g.risk === 'high' || g.scope === 'merge' || !!s.criticalOf(g)
   const quick = () => g.form === 'decision' ? s.openGesture(g.id) : s.act(g, g.mine || g.form === 'by_hand' ? 'done' : 'authorize')
   return (
-    <div onClick={() => s.openGesture(g.id)} className="group relative flex cursor-pointer items-center gap-4 px-4 py-3 hover:bg-zinc-50">
+    <div data-ann={rank === 1 ? 'row1' : undefined} role="button" tabIndex={0} aria-label={`${g.title}, ${RISK[g.risk].label}${g.stale ? ', source changed' : ''}. Open details`} onClick={() => s.openGesture(g.id)}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); s.openGesture(g.id) } }}
+      className={cx('group relative flex cursor-pointer items-center gap-4 px-4 py-3 hover:bg-zinc-50 focus-visible:bg-indigo-50/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500', g.stale && 'bg-zinc-50/80')}>
       <span className={cx('absolute top-3 bottom-3 left-0 w-[3px] rounded-r', RISK[g.risk].bar)} />
-      {rank !== undefined && <span className="w-4 text-right text-xs font-medium tabular-nums text-zinc-400">{rank}</span>}
+      {rank !== undefined && <span className="w-4 text-right text-xs font-medium tabular-nums text-zinc-500">{rank}</span>}
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2"><p className="truncate font-medium text-zinc-900">{g.title}</p>{g.stale && <span className="text-[11px] text-amber-700">source changed</span>}</div>
+        <div className="flex items-center gap-2"><p className={cx('truncate font-medium', g.stale ? 'text-zinc-500 line-through decoration-zinc-400' : 'text-zinc-900')}>{g.title}</p>{g.stale && <span className="shrink-0 rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">Source changed: not to do as is</span>}</div>
         <div className="mt-0.5 flex items-center gap-2 text-xs whitespace-nowrap text-zinc-500">
           {!compact && <><ProjectTag p={g.project} /><span>·</span></>}
           {g.orch ? <span className="inline-flex items-center gap-1 font-medium text-indigo-700"><Workflow className="size-3" />Orchestrator ·<button onClick={(e) => { e.stopPropagation(); s.openStory(g.project!, g.orch!) }} className="underline-offset-2 hover:underline cursor-pointer" title={`Open story ${g.orch}`}>{g.orch}</button></span>
@@ -36,9 +39,10 @@ export function GestureRow({ g, rank, compact }: { g: Gesture; rank?: number; co
       </div>
       <RiskBadge risk={g.risk} />
       <div className="flex w-[190px] items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-        {r ? <RunLine r={r} /> : <>
-          <Button size="sm" v="ghost" className="opacity-0 group-hover:opacity-100" onClick={() => s.openGesture(g.id)}>Details</Button>
-          <Button size="sm" v={g.risk === 'high' ? 'outline' : 'primary'} onClick={g.risk === 'high' ? () => s.openGesture(g.id) : quick}>{g.risk === 'high' ? 'Review' : primaryLabel(g)}</Button>
+        {r ? <span aria-live="polite"><RunLine r={r} /></span> : g.stale ? <Button size="sm" onClick={() => s.openGesture(g.id)}>Re-check</Button> : <>
+          <Button size="sm" v="ghost" className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100" onClick={() => s.openGesture(g.id)}>Details</Button>
+          {/* high risk and merges always go through the panel, which shows what and into what */}
+          {review ? <Button size="sm" onClick={() => s.openGesture(g.id)}>Review</Button> : <Button size="sm" v="primary" onClick={quick}>{primaryLabel(g)}</Button>}
         </>}
       </div>
       <ChevronRight className="size-4 text-zinc-300 group-hover:text-zinc-500" />

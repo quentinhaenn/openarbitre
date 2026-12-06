@@ -1,8 +1,9 @@
 // THROWAWAY prototype for ST-45 (v2). Reads are real (/api), actions and everything stubbed are fake.
+import * as Dialog from '@radix-ui/react-dialog'
 import * as Popover from '@radix-ui/react-popover'
 import { NotebookPen, Bell, BookOpen, CalendarDays, ChevronLeft, ListChecks, SquareTerminal, CheckCircle2, ChevronRight, Fingerprint, GitPullRequest, Inbox, LayoutGrid, LogOut, Settings as Cog, TerminalSquare, X, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { NOTIFS, PROJECTS } from './data'
+import { NOTIFS, PROJECTS, waits } from './data'
 import { GestureDrawer } from './screens/GestureDrawer'
 import { Knowledge } from './screens/Knowledge'
 import { Overview } from './screens/Overview'
@@ -45,7 +46,7 @@ function Shell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar />
         <main className="flex-1 overflow-y-auto">
-          {s.err && <div className="mx-8 mt-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-800"><XCircle className="size-4" />The local service does not answer. Showing the last known state. <span className="text-xs opacity-70">({s.err})</span></div>}
+          {s.err && <div className="mx-8 mt-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-800"><XCircle className="size-4" />The local service does not answer. What you see is the last known state, not live; actions wait until it answers. <span className="text-xs opacity-70">({s.err})</span></div>}
           <div className="mx-auto max-w-[1320px] px-8 py-6">{screen}</div>
         </main>
         <TerminalDock />
@@ -55,8 +56,10 @@ function Shell() {
       <NewTaskDialog />
       <PrSheet />
       <CaptureDialog />
+      <TouchIdPrompt />
+      <Annotations />
       {s.toast && (
-        <div className="fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm text-white shadow-xl anim-fade">
+        <div role="status" aria-live="polite" className="fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm text-white shadow-xl anim-fade">
           {s.toast.tone === 'ok' ? <CheckCircle2 className="size-4 text-emerald-400" /> : s.toast.tone === 'err' ? <XCircle className="size-4 text-rose-400" /> : null}{s.toast.text}
         </div>
       )}
@@ -98,7 +101,7 @@ function Sidebar() {
             <div key={p.id}>
               <button onClick={() => s.go('home', p.id)} className={cx('flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-[13px] cursor-pointer',
                 active && s.page === 'home' ? 'bg-zinc-200/70 font-medium' : 'text-zinc-700 hover:bg-zinc-100')}>
-                <ChevronRight className={cx('size-3.5 text-zinc-400 transition-transform', active && 'rotate-90')} />
+                <ChevronRight className={cx('size-3.5 text-zinc-500 transition-transform', active && 'rotate-90')} />
                 <span className={cx('size-2.5 rounded-sm', p.color)} /><span className="flex-1 text-left">{p.name}</span>
                 <span className="text-[11px] tabular-nums text-zinc-500">{s.open.filter((g) => g.project === p.id).length || ''}</span>
               </button>
@@ -117,7 +120,6 @@ function Sidebar() {
       </nav>
       <div className="mt-auto space-y-0.5">
         <NavItem icon={Cog} label="Settings" active={s.page === 'settings'} onClick={() => s.go('settings', null)} />
-        <p className="px-2 pt-2 text-[11px] leading-snug text-zinc-500">Throwaway prototype: requests and own tasks are real, the rest is sample data.</p>
       </div>
     </aside>
   )
@@ -125,7 +127,7 @@ function Sidebar() {
 
 function TopBar() {
   const s = useStore()
-  const waiting = s.sessions.filter((x) => x.state === 'waiting' && (!s.project || x.project === s.project)).length
+  const waiting = s.sessions.filter((x) => waits(x.state) && (!s.project || x.project === s.project)).length
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 border-b border-zinc-200 bg-white px-5">
       {s.depth > 0 && <button onClick={() => history.back()} title={`Back to ${s.labels.current[s.depth - 1] ?? 'where you were'}`}
@@ -135,15 +137,21 @@ function TopBar() {
         <button className="text-zinc-500 hover:text-zinc-900 cursor-pointer" onClick={() => s.go('home', null)}>All projects</button>
         {s.project && <><ChevronRight className="size-3.5 text-zinc-300" />
           <button className="flex items-center gap-1 rounded-md px-1 py-0.5 font-medium hover:bg-zinc-100 cursor-pointer" onClick={() => s.go('home')}><ProjectTag p={s.project} /></button>
-          <button aria-label="Leave project" title="Leave this project" className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 cursor-pointer" onClick={() => s.setProject(null)}><X className="size-3.5" /></button></>}
+          <button aria-label="Leave project" title="Leave this project" className="rounded p-0.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 cursor-pointer" onClick={() => s.setProject(null)}><X className="size-3.5" /></button></>}
         {s.page === 'story' && s.project && <><ChevronRight className="size-3.5 text-zinc-300" /><button className="text-zinc-500 hover:text-zinc-900 cursor-pointer" onClick={() => s.go('progress')}>Progress</button></>}
         {!(s.page === 'home') && <><ChevronRight className="size-3.5 text-zinc-300" /><span className="font-medium text-zinc-900">{s.page === 'story' ? s.storyId : PAGE_NAME[s.page]}</span></>}
       </div>
-      <button onClick={() => s.setPresence(s.presence ? 0 : 15)} title="Touch ID window (click to toggle, stub)"
-        className={cx('flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium ring-1 cursor-pointer',
-          s.presence ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-zinc-50 text-zinc-500 ring-zinc-200')}>
-        <Fingerprint className="size-3.5" />{s.presence ? `Present · ${s.presence} min left` : 'Touch ID window closed'}
-      </button>
+      {s.presence ? (
+        <span data-ann="window" className="flex h-7 items-center gap-1.5 rounded-full bg-emerald-50 pr-1 pl-2.5 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200">
+          <Fingerprint className="size-3.5" />Touch ID window open · {s.presence} min left
+          <button aria-label="Close the Touch ID window" title="Close the window now" onClick={() => s.setPresence(0)} className="grid size-5 place-items-center rounded-full hover:bg-emerald-100 cursor-pointer"><X className="size-3" /></button>
+        </span>
+      ) : (
+        <button data-ann="window" onClick={s.openWindow} title="Opening the window always asks Touch ID"
+          className="flex h-7 items-center gap-1.5 rounded-full bg-zinc-50 px-2.5 text-xs font-medium text-zinc-600 ring-1 ring-zinc-200 hover:bg-zinc-100 cursor-pointer">
+          <Fingerprint className="size-3.5" />Touch ID window closed · open with Touch ID
+        </button>
+      )}
       <Button v="ghost" size="sm" onClick={() => s.openSessions()}><TerminalSquare className="size-4" />Sessions{waiting > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-[11px] text-amber-800">{waiting} waiting</span>}</Button>
       <button aria-label="Terminals" title="Terminals" onClick={() => s.terms.length ? s.setDockOpen(!s.dockOpen) : s.openTerminal({ title: s.project ?? 'home', cwd: s.project ? `~/work/${s.project}` : '~', project: s.project })}
         className={cx('relative grid size-8 place-items-center rounded-md hover:bg-zinc-100 cursor-pointer', s.dockOpen ? 'bg-zinc-100 text-zinc-900' : 'text-zinc-600')}>
@@ -159,7 +167,7 @@ function TopBar() {
 function Notifications() {
   const s = useStore()
   const [read, setRead] = useState<string[]>([])
-  const [muted, setMuted] = useState<string[]>([])
+  const muted = s.mutedKinds
   const [open, setOpen] = useState(false)
   const items = NOTIFS.filter((n) => !muted.includes(n.kind))
   const unread = items.filter((n) => !read.includes(n.id)).length
@@ -192,7 +200,7 @@ function Notifications() {
                   <p className="text-[13px] text-zinc-900">{n.text}</p>
                   <p className="mt-0.5 flex items-center gap-2 text-xs text-zinc-500"><ProjectTag p={n.project} />· {n.when} ago</p>
                 </button>
-                <button className="self-start text-[11px] text-zinc-400 opacity-0 group-hover:opacity-100 hover:text-zinc-700 cursor-pointer" onClick={() => { setMuted((m) => [...m, n.kind]); s.say(`Muted: “${n.kind}”. Turn it back on in Settings.`) }}>Mute this kind</button>
+                <button className="self-start text-[11px] text-zinc-500 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 hover:text-zinc-700 cursor-pointer" onClick={() => { s.setMuted([...muted, n.kind]); s.say(`Muted: “${n.kind}”. Turn it back on in Settings › Notifications.`) }}>Mute this kind</button>
               </li>
             ))}
             {items.length === 0 && <li className="px-4 py-8 text-center text-zinc-500">You are all caught up.</li>}
@@ -249,4 +257,45 @@ function ThemePicker() {
         <button key={id} onClick={() => setFont(id)} className={cx('rounded-md px-2 py-1 text-left text-xs cursor-pointer', font === id ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100')}>{label}</button>))}</div>
     </div>
   )
+}
+
+function TouchIdPrompt() {
+  const s = useStore()
+  const t = s.touch
+  if (!t) return null
+  return (
+    <Dialog.Root open onOpenChange={(o) => !o && s.closeTouch()}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-[90] bg-zinc-900/40 anim-fade" />
+        <Dialog.Content data-ann="touchid" aria-describedby={undefined} className="fixed top-1/2 left-1/2 z-[91] w-[380px] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-white p-6 text-center shadow-2xl anim-fade">
+          <div className={cx('mx-auto grid size-16 place-items-center rounded-full', t.critical ? 'bg-rose-50 text-rose-600' : 'bg-indigo-50 text-indigo-600')}><Fingerprint className="size-9" /></div>
+          <Dialog.Title className="mt-3 text-lg font-semibold">{t.critical ? 'Touch ID required again' : 'Touch ID'}</Dialog.Title>
+          <p className="mt-1 text-[13px] text-zinc-600">{t.why}</p>
+          {t.critical && <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-left text-xs text-rose-800 ring-1 ring-rose-200">“{t.critical}” is a critical target (Settings › Safety): Touch ID is asked for every go on it, even while the Touch ID window is open.</p>}
+          {!t.critical && <p className="mt-3 text-xs text-zinc-500">Opens the Touch ID window for 15 min: merges and approvals inside it need no touch.</p>}
+          <div className="mt-5 flex justify-center gap-2">
+            <Button v="ghost" onClick={s.closeTouch}>Cancel</Button>
+            <Button v={t.critical ? 'risky' : 'primary'} onClick={() => { s.closeTouch(); t.then() }}><Fingerprint className="size-4" />Touch the sensor (simulated)</Button>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
+// Screenshot annotations: #ann=key1,key2 draws numbered markers on [data-ann=key] elements, numbered in that order.
+function Annotations() {
+  const keys = new URLSearchParams(location.hash.slice(1)).get('ann')?.split(',') ?? []
+  const [, tick] = useState(0)
+  useEffect(() => { if (!keys.length) return; let f = 0; const loop = () => { tick((n) => n + 1); f = requestAnimationFrame(loop) }; f = requestAnimationFrame(loop); const r = () => tick((n) => n + 1); addEventListener('resize', r); return () => { cancelAnimationFrame(f); removeEventListener('resize', r) } }, [keys.length])
+  if (!keys.length) return null
+  return <>{keys.map((k, i) => {
+    const el = document.querySelector(`[data-ann="${k}"]`)
+    if (!el) return null
+    const r = el.getBoundingClientRect()
+    // inside a footer stuck to the viewport bottom: anchor to the bottom (headless resizes after layout)
+    const st = el.closest('.sticky')?.getBoundingClientRect()
+    const pos = st && Math.abs(st.bottom - innerHeight) < 2 ? { bottom: innerHeight - r.top - 20, left: Math.max(2, r.left - 30) } : { top: Math.max(2, r.top - 4), left: Math.max(2, r.left - 30) }
+    return <span key={k} className="pointer-events-none fixed z-[200] grid size-6 place-items-center rounded-full bg-fuchsia-600 text-xs font-bold text-white shadow-lg ring-2 ring-white" style={pos}>{i + 1}</span>
+  })}</>
 }

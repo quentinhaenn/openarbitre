@@ -4,14 +4,13 @@ import { NOTES, PROJECTS } from '../data'
 import { useStore } from '../store'
 import { Button, Card, CardHead, cx, Empty, SESSION_STATE, StateBadge } from '../ui'
 import { GestureRow, RunLine } from './GestureRow'
-import { Kpi } from './Overview'
 import { ProgressBar } from './Progress'
 
 export function ProjectHome() {
   const s = useStore()
   const p = PROJECTS.find((x) => x.id === s.project)!
   const gs = s.open.filter((g) => g.project === p.id)
-  const done = s.all.filter((g) => g.project === p.id && s.runs[g.id] && s.runs[g.id].state !== 'running')
+  const done = s.all.filter((g) => g.project === p.id && s.runs[g.id] && s.runs[g.id].state !== 'running' && s.runs[g.id].state !== 'unknown')
   const ses = s.sessions.filter((x) => x.project === p.id)
   const prs = s.prs.filter((x) => x.project === p.id)
   return (
@@ -24,14 +23,7 @@ export function ProjectHome() {
 
       <Orchestrator project={p.id} />
 
-      <div className="grid grid-cols-4 gap-4">
-        <Kpi label="Waiting for you" value={gs.length} sub={`${gs.filter((g) => g.risk === 'high').length} high risk`} />
-        <Kpi label="Sessions" value={ses.length} sub={`${ses.filter((x) => x.state === 'waiting').length} waiting for you`} onClick={() => s.openSessions()} />
-        <Kpi label="Pull requests for you" value={prs.length} onClick={() => s.go('prs')} />
-        <Kpi label="Done today" value={done.length + 4} sub="4 before this visit" />
-      </div>
-
-      <Card className="flex flex-wrap items-center gap-2 px-3 py-2">
+      <Card data-ann="strip" className="flex flex-wrap items-center gap-2 px-3 py-2">
         <span className="shrink-0 px-1 text-xs font-medium text-zinc-500">Sessions</span>
         {[...ses].sort((a, b) => (a.orchestrator ? 0 : a.parent ? 1 : 2) - (b.orchestrator ? 0 : b.parent ? 1 : 2)).map((x, i, arr) => (<span key={x.id} className="flex shrink-0 items-center gap-2">
           {x.parent && arr[i - 1]?.orchestrator && <ChevronRight className="size-3.5 text-zinc-300" />}
@@ -47,7 +39,7 @@ export function ProjectHome() {
       <div className="grid grid-cols-12 gap-6">
         <div className="col-span-8 space-y-6">
           <Card className="overflow-hidden">
-            <CardHead title="Needs you now" sub="Most urgent first. Click a request for its full context." right={gs.length > 5 && <button className="text-xs font-medium text-indigo-600 hover:underline cursor-pointer" onClick={() => s.go('today')}>All {gs.length} in Today</button>} />
+            <span data-ann="needs" /><CardHead title="Needs you now" sub="Most urgent first. Click a request for its full context." right={gs.length > 5 && <button className="text-xs font-medium text-indigo-600 hover:underline cursor-pointer" onClick={() => s.go('today')}>All {gs.length} in Today</button>} />
             <div className="divide-y divide-zinc-100 border-t border-zinc-100">
               {!s.loaded && [0, 1, 2].map((i) => <div key={i} className="mx-4 my-3 h-10 animate-pulse rounded bg-zinc-100" />)}
               {gs.slice(0, 5).map((g, i) => <GestureRow key={g.id} g={g} rank={i + 1} />)}
@@ -68,7 +60,7 @@ export function ProjectHome() {
             <ul className="divide-y divide-zinc-100 border-t border-zinc-100">{prs.map((x) => (
               <li key={x.n}><button onClick={() => s.openPr(x.n)} className="group flex w-full items-start gap-2.5 px-4 py-2.5 text-left hover:bg-zinc-50 cursor-pointer">
                 <GitPullRequest className={cx('mt-0.5 size-4', x.checks === 'failing' ? 'text-rose-500' : 'text-emerald-600')} />
-                <span className="min-w-0 flex-1"><span className="block truncate font-medium">{x.title}</span><span className="text-xs text-zinc-500">#{x.n}{x.session && ` · held by ${x.session}`}</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate font-medium">{x.title}</span><span className="text-xs text-zinc-500">#{x.n}{x.session && ` · worked on by ${x.session}`}</span></span>
                 <ChevronRight className="size-3.5 text-zinc-300 group-hover:text-zinc-600" /></button></li>))}
               {prs.length === 0 && <li className="px-4 py-3 text-[13px] text-zinc-500">None assigned to you.</li>}</ul>
           </Card>
@@ -76,7 +68,7 @@ export function ProjectHome() {
             <CardHead title="What this project knows" right={<button className="text-xs font-medium text-indigo-600 hover:underline cursor-pointer" onClick={() => s.go('knowledge')}>Search</button>} />
             <ul className="border-t border-zinc-100 py-1">{NOTES.filter((n) => n.project === p.id).map((n) => (
               <li key={n.id}><button onClick={() => { s.setNoteFocus(n.id); s.go('knowledge') }} className="flex w-full items-center gap-2.5 px-4 py-1.5 text-left hover:bg-zinc-50 cursor-pointer">
-                <BookOpen className="size-3.5 text-zinc-400" /><span className="flex-1 truncate">{n.title}</span><span className="text-xs text-zinc-400">{n.updated}</span></button></li>))}</ul>
+                <BookOpen className="size-3.5 text-zinc-500" /><span className="flex-1 truncate">{n.title}</span><span className="text-xs text-zinc-500">{n.updated}</span></button></li>))}</ul>
           </Card>
         </div>
       </div>
@@ -88,22 +80,31 @@ function Orchestrator({ project }: { project: string }) {
   const s = useStore()
   const o = s.orchestratorOf(project)
   const [v, setV] = useState('')
+  const [open, setOpen] = useState(false)
   if (!o) return (
-    <Card className="flex items-center gap-4 border-dashed px-5 py-4">
-      <span className="grid size-10 place-items-center rounded-xl bg-zinc-100 text-zinc-400"><Workflow className="size-5" /></span>
-      <div className="flex-1"><p className="font-semibold">No orchestrator running</p><p className="text-xs text-zinc-500">The orchestrator drives the C-TDD cycle of this project, launches the phase agents and asks you the arbitrations.</p></div>
-      <Button v="primary" onClick={() => s.startOrch(project)}><Play className="size-4" />Start the orchestrator</Button>
+    <Card className="flex items-center gap-3 border-dashed px-4 py-2.5">
+      <Workflow className="size-4 text-zinc-500" />
+      <p className="flex-1 text-[13px]"><b className="font-semibold">No orchestrator running.</b> <span className="text-zinc-500">It runs this project's stories step by step and asks you the decisions.</span></p>
+      <Button size="sm" v="primary" onClick={() => s.startOrch(project)}><Play className="size-3.5" />Start the orchestrator</Button>
     </Card>
   )
   const kids = s.sessions.filter((x) => x.parent === o.id)
   const chat = s.orchChat[project] ?? []
-  const send = () => { if (!v.trim()) return; if (/^(new task|start|do|add)\b/i.test(v.trim())) s.setNewTask({ project, title: v.replace(/^(new task:?|start|do|add)\s*/i, '') }); else s.tellOrch(project, v); setV('') }
+  const send = () => { if (!v.trim()) return; if (/^(new story|new task|start|do|add)\b/i.test(v.trim())) s.setNewTask({ project, title: v.replace(/^(new story:?|new task:?|start|do|add)\s*/i, '') }); else s.tellOrch(project, v); setV('') }
+  if (!open) return (
+    <Card data-ann="orch" className="flex items-center gap-3 px-4 py-2.5">
+      <span className="grid size-7 place-items-center rounded-lg bg-indigo-600 text-white"><Workflow className="size-4" /></span>
+      <p className="min-w-0 flex-1 truncate text-[13px]"><b className="font-semibold">Orchestrator</b> <span className="text-zinc-500">· {o.note}</span></p>
+      <StateBadge s={o.state} />
+      <Button size="sm" onClick={() => setOpen(true)}>Talk to it</Button>
+    </Card>
+  )
   return (
     <Card className="grid grid-cols-12 overflow-hidden">
       <div className="col-span-5 border-r border-zinc-100 px-5 py-4">
         <div className="flex items-center gap-3">
           <span className="grid size-10 place-items-center rounded-xl bg-indigo-600 text-white"><Workflow className="size-5" /></span>
-          <div className="flex-1"><p className="font-semibold">Orchestrator</p><p className="text-xs text-zinc-500">Drives the C-TDD cycle · {kids.length} agents under it</p></div>
+          <div className="flex-1"><p className="font-semibold">Orchestrator</p><p className="text-xs text-zinc-500">Runs this project's stories step by step and asks you the decisions · {kids.length} agents under it</p></div>
           <StateBadge s={o.state} />
         </div>
         <p className="mt-4 text-[11px] font-medium uppercase tracking-wider text-zinc-500">Doing now</p>
@@ -111,8 +112,9 @@ function Orchestrator({ project }: { project: string }) {
         <ol className="mt-3 space-y-1 border-l border-zinc-200 pl-3">{o.log.map((l) => <li key={l} className="text-xs text-zinc-600">{l}</li>)}</ol>
         <div className="mt-4 flex gap-2">
           <Button size="sm" onClick={() => s.go('progress')}><ListChecks className="size-3.5" />Progress</Button>
-          <Button size="sm" onClick={() => s.setNewTask({ project })}>New task</Button>
-          <Button size="sm" v="ghost" onClick={() => s.openSessions(o.id)}>Its agents</Button>
+          <Button size="sm" onClick={() => s.setNewTask({ project })}>New story</Button>
+          <Button size="sm" v="ghost" onClick={() => s.openSessions(o.id)}>Its sessions</Button>
+          <Button size="sm" v="ghost" onClick={() => setOpen(false)}>Fold</Button>
         </div>
       </div>
       <div className="col-span-7 flex h-[240px] flex-col bg-zinc-50/50">
@@ -120,7 +122,7 @@ function Orchestrator({ project }: { project: string }) {
           {chat.map((m, i) => <div key={i} className={cx('max-w-[85%] rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed', m.me ? 'ml-auto bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-800')}>{m.t}</div>)}
         </div>
         <div className="m-3 mt-0 flex items-center gap-2 rounded-lg border border-zinc-200 px-2 focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-100">
-          <input value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} placeholder={`Talk to the ${project} orchestrator… (“new task: …” starts one)`} className="h-9 flex-1 bg-transparent text-[13px] outline-none" />
+          <input value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} placeholder={`Talk to the ${project} orchestrator… (“new story: …” starts one)`} className="h-9 flex-1 bg-transparent text-[13px] outline-none" />
           <button aria-label="Send" disabled={!v} onClick={send} className="grid size-7 place-items-center rounded-md bg-zinc-900 text-white disabled:opacity-30 cursor-pointer"><ArrowUp className="size-4" /></button>
         </div>
       </div>
