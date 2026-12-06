@@ -170,6 +170,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     busy.current = true
     try {
       await f()
+    } catch (e) {
+      if (!(e instanceof Unreachable)) throw e
+      setSay({ ok: false, text: 'The server cannot be reached. Nothing was sent.' })
     } finally {
       busy.current = false
     }
