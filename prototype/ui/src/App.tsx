@@ -1,7 +1,7 @@
 // THROWAWAY prototype for ST-45 (v2). Reads are real (/api), actions and everything stubbed are fake.
 import * as Popover from '@radix-ui/react-popover'
-import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, GitPullRequest, Inbox, LayoutGrid, LogOut, Settings as Cog, TerminalSquare, X, XCircle } from 'lucide-react'
-import { useState } from 'react'
+import { Bell, BookOpen, CalendarDays, ListChecks, SquareTerminal, CheckCircle2, ChevronRight, Fingerprint, GitPullRequest, Inbox, LayoutGrid, LogOut, Settings as Cog, TerminalSquare, X, XCircle } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { NOTIFS, PROJECTS } from './data'
 import { GestureDrawer } from './screens/GestureDrawer'
 import { Knowledge } from './screens/Knowledge'
@@ -9,21 +9,26 @@ import { Overview } from './screens/Overview'
 import { ProjectHome } from './screens/ProjectHome'
 import { Prs } from './screens/Prs'
 import { SessionsSheet } from './screens/Sessions'
+import { Progress } from './screens/Progress'
 import { Settings } from './screens/Settings'
+import { TerminalDock } from './screens/Terminals'
 import { Today } from './screens/Today'
 import { StoreProvider, useStore, type Page } from './store'
 import { Button, cx, ProjectTag } from './ui'
+
+document.documentElement.dataset.theme = localStorage.getItem('theme') ?? 'light'
+document.documentElement.dataset.font = localStorage.getItem('font') ?? 'inter'
 
 export default function App() {
   return <StoreProvider><Shell /></StoreProvider>
 }
 
-const PAGE_NAME: Record<Page, string> = { home: 'Overview', today: 'Today', prs: 'Pull requests', knowledge: 'Knowledge', settings: 'Settings' }
+const PAGE_NAME: Record<Page, string> = { home: 'Overview', today: 'Today', prs: 'Pull requests', knowledge: 'Knowledge', progress: 'Progress', settings: 'Settings' }
 
 function Shell() {
   const s = useStore()
   const screen = s.page === 'home' ? (s.project ? <ProjectHome /> : <Overview />)
-    : s.page === 'today' ? <Today /> : s.page === 'prs' ? <Prs /> : s.page === 'knowledge' ? <Knowledge /> : <Settings />
+    : s.page === 'today' ? <Today /> : s.page === 'prs' ? <Prs /> : s.page === 'knowledge' ? <Knowledge /> : s.page === 'progress' ? <Progress /> : <Settings />
   return (
     <div className="flex h-screen overflow-hidden">
       <Sidebar />
@@ -33,6 +38,7 @@ function Shell() {
           {s.err && <div className="mx-8 mt-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-800"><XCircle className="size-4" />The local service does not answer. Showing the last known state. <span className="text-xs opacity-70">({s.err})</span></div>}
           <div className="mx-auto max-w-[1320px] px-8 py-6">{screen}</div>
         </main>
+        <TerminalDock />
       </div>
       <GestureDrawer />
       <SessionsSheet />
@@ -68,6 +74,7 @@ function Sidebar() {
         <NavItem icon={LayoutGrid} label="Overview" active={on('home', null)} onClick={() => s.go('home', null)} />
         <NavItem icon={CalendarDays} label="Today" active={on('today', null)} onClick={() => s.go('today', null)} />
         <NavItem icon={GitPullRequest} label="Pull requests" active={on('prs', null)} count={s.prs.length} onClick={() => s.go('prs', null)} />
+        <NavItem icon={BookOpen} label="Knowledge" active={on('knowledge', null)} onClick={() => s.go('knowledge', null)} />
       </nav>
       <p className="mt-6 mb-1 px-2 text-[11px] font-medium uppercase tracking-wider text-zinc-500">Projects</p>
       <nav className="space-y-0.5">
@@ -84,6 +91,7 @@ function Sidebar() {
               {active && (
                 <div className="space-y-0.5 py-0.5">
                   <NavItem indent icon={Inbox} label="Needs you" active={on('home', p.id)} onClick={() => s.go('home', p.id)} />
+                  <NavItem indent icon={ListChecks} label="Progress" active={on('progress', p.id)} onClick={() => s.go('progress', p.id)} />
                   <NavItem indent icon={CalendarDays} label="Today" active={on('today', p.id)} onClick={() => s.go('today', p.id)} />
                   <NavItem indent icon={GitPullRequest} label="Pull requests" active={on('prs', p.id)} onClick={() => s.go('prs', p.id)} />
                   <NavItem indent icon={BookOpen} label="Knowledge" active={on('knowledge', p.id)} onClick={() => s.go('knowledge', p.id)} />
@@ -119,6 +127,10 @@ function TopBar() {
         <Fingerprint className="size-3.5" />{s.presence ? `Present · ${s.presence} min left` : 'Touch ID window closed'}
       </button>
       <Button v="ghost" size="sm" onClick={() => s.openSessions()}><TerminalSquare className="size-4" />Sessions{waiting > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-[11px] text-amber-800">{waiting} waiting</span>}</Button>
+      <button aria-label="Terminals" title="Terminals" onClick={() => s.terms.length ? s.setDockOpen(!s.dockOpen) : s.openTerminal({ title: s.project ?? 'home', cwd: s.project ? `~/work/${s.project}` : '~', project: s.project })}
+        className={cx('relative grid size-8 place-items-center rounded-md hover:bg-zinc-100 cursor-pointer', s.dockOpen ? 'bg-zinc-100 text-zinc-900' : 'text-zinc-600')}>
+        <SquareTerminal className="size-4" />{s.terms.length > 0 && <span className="absolute top-0.5 right-0.5 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-zinc-800 px-0.5 text-[9px] font-semibold text-white">{s.terms.length}</span>}
+      </button>
       <Notifications />
       <Avatar />
     </header>
@@ -180,16 +192,42 @@ function Avatar() {
         <button aria-label="Your profile" className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-xs font-semibold text-white ring-2 ring-white hover:ring-indigo-100 cursor-pointer">QH</button>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content align="end" sideOffset={8} className="z-50 w-64 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-xl anim-fade">
+        <Popover.Content align="end" sideOffset={8} className="z-50 w-72 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-xl anim-fade">
           <div className="flex items-center gap-3 px-2.5 py-2">
             <div className="grid size-9 place-items-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-sm font-semibold text-white">QH</div>
             <div><p className="font-medium">Quentin</p><p className="text-xs text-zinc-500">Pilot · this Mac</p></div>
           </div>
+          <div className="my-1 h-px bg-zinc-100" />
+          <ThemePicker />
           <div className="my-1 h-px bg-zinc-100" />
           <Popover.Close asChild><button className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-zinc-100 cursor-pointer" onClick={() => s.go('settings', null)}><Cog className="size-4 text-zinc-500" />Settings</button></Popover.Close>
           <Popover.Close asChild><button className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-zinc-100 cursor-pointer" onClick={() => s.setPresence(0)}><LogOut className="size-4 text-zinc-500" />Close the Touch ID window</button></Popover.Close>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+  )
+}
+
+const THEMES = [['light', 'Light', '#ffffff', '#4f46e5'], ['tokyo', 'Tokyo Night', '#1a1b26', '#7aa2f7'], ['dracula', 'Dracula', '#282a36', '#bd93f9'], ['solarized', 'Solarized', '#fdf6e3', '#268bd2']]
+const FONTS = [['inter', 'Inter'], ['jetbrains', 'JetBrains Mono'], ['plex', 'IBM Plex'], ['system', 'System']]
+const pref = (k: string, d: string) => localStorage.getItem(k) ?? d
+
+function ThemePicker() {
+  const [theme, setTheme] = useState(() => pref('theme', 'light'))
+  const [font, setFont] = useState(() => pref('font', 'inter'))
+  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('theme', theme) }, [theme])
+  useEffect(() => { document.documentElement.dataset.font = font; localStorage.setItem('font', font) }, [font])
+  return (
+    <div className="space-y-2 px-2.5 py-1.5">
+      <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Theme</p>
+      <div className="grid grid-cols-4 gap-1.5">{THEMES.map(([id, label, bg, accent]) => (
+        <button key={id} onClick={() => setTheme(id)} title={label} className={cx('flex flex-col items-center gap-1 rounded-md p-1 text-[10px] cursor-pointer', theme === id ? 'ring-2 ring-indigo-500' : 'hover:bg-zinc-100')}>
+          <span className="flex h-7 w-full items-end gap-0.5 rounded border border-zinc-200 p-1" style={{ background: bg }}><span className="h-2 w-2 rounded-sm" style={{ background: accent }} /><span className="h-1 flex-1 rounded-sm opacity-40" style={{ background: accent }} /></span>
+          <span className="truncate text-zinc-600">{label}</span>
+        </button>))}</div>
+      <p className="pt-1 text-[11px] font-medium uppercase tracking-wider text-zinc-500">Font</p>
+      <div className="grid grid-cols-2 gap-1">{FONTS.map(([id, label]) => (
+        <button key={id} onClick={() => setFont(id)} className={cx('rounded-md px-2 py-1 text-left text-xs cursor-pointer', font === id ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100')}>{label}</button>))}</div>
+    </div>
   )
 }

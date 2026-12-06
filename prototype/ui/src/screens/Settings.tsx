@@ -30,7 +30,7 @@ const ROLES = [['Planning and specs', 'Opus', 'High'], ['Writing code', 'Sonnet'
 export function Settings() {
   const s = useStore()
   const [sec, setSec] = useState<Sec>('agents')
-  const [par, setPar] = useState(8)
+  const [par, setPar] = useState(12)
   const [roles, setRoles] = useState<Record<string, [string, string]>>(Object.fromEntries(ROLES.map(([r, m, t]) => [r, [m, t]])))
   const [targets, setTargets] = useState(['production', 'billing', 'customer data'])
   const [newT, setNewT] = useState('')
@@ -54,7 +54,7 @@ export function Settings() {
         </nav>
         <div className="col-span-9 space-y-6">
           {sec === 'agents' && <>
-            <Card><Field label="Sessions at the same time" effect="Above this, a new session waits for a free slot."><Stepper value={par} set={setPar} unit="max" min={1} max={20} /></Field></Card>
+            <Card><Field label="Sessions at the same time" effect="Above this, a new session waits for a free slot. Orchestrators (one per project) are not counted."><Stepper value={par} set={setPar} unit="max" min={1} max={20} /></Field></Card>
             <Card className="overflow-hidden">
               <div className="px-5 pt-4 pb-2"><p className="font-semibold">Model and thinking per role</p><p className="text-xs text-zinc-500">More thinking: better answers on hard tasks, slower and costlier.</p></div>
               {ROLES.map(([r]) => (

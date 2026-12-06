@@ -1,0 +1,512 @@
+[
+ {
+  "id": "ST-01",
+  "title": "Pure merge: HLC, writes, discarded versions",
+  "steps": [
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done"
+  ],
+  "wait": null,
+  "questions": 0,
+  "pr": {
+   "n": 2,
+   "state": "merged"
+  },
+  "tasks": []
+ },
+ {
+  "id": "ST-02",
+  "title": "Persistence: async Store port and SQLite adapter",
+  "steps": [
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done"
+  ],
+  "wait": null,
+  "questions": 0,
+  "pr": {
+   "n": 6,
+   "state": "merged"
+  },
+  "tasks": []
+ },
+ {
+  "id": "ST-03",
+  "title": "Action catalogue, derived CLI, exit codes",
+  "steps": [
+   "done",
+   "done",
+   "skipped",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done"
+  ],
+  "wait": null,
+  "questions": 0,
+  "pr": {
+   "n": 8,
+   "state": "merged"
+  },
+  "tasks": []
+ },
+ {
+  "id": "ST-04",
+  "title": "Modules you can enable, kept apart, with one generic conformance test",
+  "steps": [
+   "done",
+   "done",
+   "skipped",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done"
+  ],
+  "wait": null,
+  "questions": 8,
+  "pr": {
+   "n": 10,
+   "state": "merged"
+  },
+  "tasks": []
+ },
+ {
+  "id": "ST-05",
+  "title": "The planning extension of the item (create, change, finish, delete)",
+  "steps": [
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done"
+  ],
+  "wait": null,
+  "questions": 1,
+  "pr": {
+   "n": 26,
+   "state": "merged"
+  },
+  "tasks": []
+ },
+ {
+  "id": "ST-06",
+  "title": "The sorted stack, a score you can explain, one gesture at a time",
+  "steps": [
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done"
+  ],
+  "wait": null,
+  "questions": 2,
+  "pr": {
+   "n": 101,
+   "state": "merged"
+  },
+  "tasks": []
+ },
+ {
+  "id": "ST-07",
+  "title": "The assistant acts through MCP (arbitre mcp)",
+  "steps": [
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "waiting"
+  ],
+  "wait": "Acceptance test by you",
+  "questions": 3,
+  "pr": {
+   "n": 104,
+   "state": "merged"
+  },
+  "tasks": []
+ },
+ {
+  "id": "ST-22",
+  "title": "Arbitre diff check: import boundaries",
+  "steps": [
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done"
+  ],
+  "wait": null,
+  "questions": 20,
+  "pr": {
+   "n": 18,
+   "state": "merged"
+  },
+  "tasks": []
+ },
+ {
+  "id": "ST-33",
+  "title": "Gesture deposit: forms, categories, typed objects",
+  "steps": [
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done"
+  ],
+  "wait": null,
+  "questions": 5,
+  "pr": {
+   "n": 98,
+   "state": "merged"
+  },
+  "tasks": []
+ },
+ {
+  "id": "ST-34",
+  "title": "Sources and reconciliation, a stack that tells the truth",
+  "steps": [
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done"
+  ],
+  "wait": null,
+  "questions": 3,
+  "pr": {
+   "n": 106,
+   "state": "merged"
+  },
+  "tasks": []
+ },
+ {
+  "id": "ST-35",
+  "title": "Arbitre serve and the local PWA: server, exposure, performance guard",
+  "steps": [
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done"
+  ],
+  "wait": null,
+  "questions": 2,
+  "pr": {
+   "n": 102,
+   "state": "merged"
+  },
+  "tasks": []
+ },
+ {
+  "id": "ST-36",
+  "title": "The stack on screen, the presence window and the go",
+  "steps": [
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done"
+  ],
+  "wait": null,
+  "questions": 3,
+  "pr": {
+   "n": 107,
+   "state": "merged"
+  },
+  "tasks": []
+ },
+ {
+  "id": "ST-37",
+  "title": "Executor and lease",
+  "steps": [
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done"
+  ],
+  "wait": null,
+  "questions": 3,
+  "pr": {
+   "n": 108,
+   "state": "merged"
+  },
+  "tasks": []
+ },
+ {
+  "id": "ST-37b",
+  "title": "Cross-story follow-up (ST-34, ST-36, ST-37)",
+  "steps": [
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done"
+  ],
+  "wait": null,
+  "questions": 0,
+  "pr": {
+   "n": 110,
+   "state": "merged"
+  },
+  "tasks": []
+ },
+ {
+  "id": "ST-38a",
+  "title": "Sessions: launch, see the real state, one working copy per session",
+  "steps": [
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done"
+  ],
+  "wait": null,
+  "questions": 7,
+  "pr": {
+   "n": 113,
+   "state": "merged"
+  },
+  "tasks": []
+ },
+ {
+  "id": "ST-44",
+  "title": "Pilot actions on gestures and return to the session",
+  "steps": [
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "skipped",
+   "done",
+   "done"
+  ],
+  "wait": null,
+  "questions": 4,
+  "pr": {
+   "n": 105,
+   "state": "merged"
+  },
+  "tasks": []
+ },
+ {
+  "id": "ST-A1",
+  "title": "Foundation amendments: items, edges, pilot-only actions, caller, shared ports, dependencies, boundary CI",
+  "steps": [
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done"
+  ],
+  "wait": null,
+  "questions": 1,
+  "pr": {
+   "n": 28,
+   "state": "merged"
+  },
+  "tasks": []
+ },
+ {
+  "id": "ST-41",
+  "title": "Shared memory (assert, read, search)",
+  "steps": [
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done",
+   "done"
+  ],
+  "wait": null,
+  "questions": 5,
+  "pr": {
+   "n": 115,
+   "state": "merged"
+  },
+  "tasks": [
+   {
+    "id": "T-1",
+    "title": "arbitre-memory pure rules",
+    "state": "todo"
+   },
+   {
+    "id": "T-2",
+    "title": "Real Git::fingerprints",
+    "state": "todo"
+   },
+   {
+    "id": "T-3",
+    "title": "TextIndex port and the FTS adapter",
+    "state": "todo"
+   },
+   {
+    "id": "T-4",
+    "title": "Record formats and the assert transaction",
+    "state": "todo"
+   },
+   {
+    "id": "T-5",
+    "title": "Actions and surfaces",
+    "state": "todo"
+   },
+   {
+    "id": "T-6",
+    "title": "Cross-surface end-to-end",
+    "state": "todo"
+   },
+   {
+    "id": "T-7",
+    "title": "Measure display time on 1,000 pieces",
+    "state": "todo"
+   },
+   {
+    "id": "T-8",
+    "title": "Docs and plan bookkeeping",
+    "state": "todo"
+   }
+  ]
+ },
+ {
+  "id": "ST-45",
+  "title": "Pilot interface design",
+  "steps": [
+   "done",
+   "progress",
+   "todo",
+   "todo",
+   "todo",
+   "todo",
+   "todo",
+   "todo"
+  ],
+  "wait": null,
+  "questions": 0,
+  "pr": null,
+  "tasks": [],
+  "note": "Throwaway prototype iterations before the specs"
+ },
+ {
+  "id": "ST-42",
+  "title": "Shared memory: TBox, contradictions, freshness",
+  "steps": [
+   "todo",
+   "todo",
+   "todo",
+   "todo",
+   "todo",
+   "todo",
+   "todo",
+   "todo"
+  ],
+  "wait": null,
+  "questions": 0,
+  "pr": null,
+  "tasks": []
+ },
+ {
+  "id": "ST-39",
+  "title": "End of chantier: imposed C-TDD cycle and cleanup",
+  "steps": [
+   "todo",
+   "todo",
+   "todo",
+   "todo",
+   "todo",
+   "todo",
+   "todo",
+   "todo"
+  ],
+  "wait": null,
+  "questions": 0,
+  "pr": null,
+  "tasks": []
+ },
+ {
+  "id": "ST-38b",
+  "title": "Sessions: resume, a model per role, sandbox, pushed reply",
+  "steps": [
+   "todo",
+   "todo",
+   "todo",
+   "todo",
+   "todo",
+   "todo",
+   "todo",
+   "todo"
+  ],
+  "wait": null,
+  "questions": 0,
+  "pr": null,
+  "tasks": []
+ },
+ {
+  "id": "ST-43",
+  "title": "See usage limits coming",
+  "steps": [
+   "todo",
+   "todo",
+   "todo",
+   "todo",
+   "todo",
+   "todo",
+   "todo",
+   "todo"
+  ],
+  "wait": null,
+  "questions": 0,
+  "pr": null,
+  "tasks": []
+ }
+]

@@ -1,17 +1,21 @@
 // Global prototype state: real reads polled every 3 s, every action is a local stub.
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { load, PRS, SESSIONS, type Gesture, type RunState, type Session } from './data'
+import { load, ORCH_CHAT, ORCH_GESTURES, PRS, SESSIONS, type Gesture, type RunState, type Session } from './data'
 
-export type Page = 'home' | 'today' | 'prs' | 'knowledge' | 'settings'
+export type Page = 'home' | 'today' | 'prs' | 'knowledge' | 'progress' | 'settings'
+export type Term = { id: string; title: string; cwd: string; prefill?: string; intro?: string[]; gestureId?: string; project: string | null }
 
 // Deep link for screenshots: #p=<project>&page=<page>&g=<rank of request>&s=1 (sessions sheet)
 const H = new URLSearchParams(location.hash.slice(1))
+if (H.get('theme')) localStorage.setItem('theme', H.get('theme')!)
+if (H.get('term')) setTimeout(() => (document.querySelector('[data-open-term]') as HTMLElement | null)?.click(), 1500)
 
 function useStoreValue() {
   const [raw, setRaw] = useState<Gesture[]>([])
   const [loaded, setLoaded] = useState(false)
   const [err, setErr] = useState('')
-  const [extra, setExtra] = useState<Gesture[]>([])
+  const [extra, setExtra] = useState<Gesture[]>(ORCH_GESTURES)
+  const [orchChat, setOrchChat] = useState(ORCH_CHAT)
   const [runs, setRuns] = useState<Record<string, RunState>>({})
   const [project, setProject] = useState<string | null>(H.get('p'))
   const [page, setPage] = useState<Page>((H.get('page') as Page) ?? 'home')
@@ -21,6 +25,9 @@ function useStoreValue() {
   const [merged, setMerged] = useState<number[]>([])
   const [presence, setPresence] = useState(0) // minutes left in the Touch ID window, 0 = closed
   const [toast, setToast] = useState<{ text: string; tone?: 'ok' | 'err' } | null>(null)
+  const [terms, setTerms] = useState<Term[]>([])
+  const [activeTerm, setActiveTerm] = useState<string | null>(null)
+  const [dockOpen, setDockOpen] = useState(false)
   const [capacity, setCapacity] = useState(360) // minutes
   const [noteFocus, setNoteFocus] = useState<string | null>(null)
 
@@ -68,6 +75,22 @@ function useStoreValue() {
     gesture: all.find((g) => g.id === gestureId) ?? null, openGesture: setGestureId,
     sessionsOpen, openSessions: (focus?: string) => setSessionsOpen({ focus }), closeSessions: () => setSessionsOpen(null),
     sessions, setSessions, prs: PRS.filter((p) => !merged.includes(p.n)), mergePr,
+    orchChat, tellOrch: (p: string, t: string) => {
+      setOrchChat((c) => ({ ...c, [p]: [...(c[p] ?? []), { me: true, t }, { me: false, t: 'Noted. I will fold it into the current story and tell you if it changes the plan. (stub)' }] }))
+    },
+    orchestratorOf: (p: string) => sessions.find((x) => x.orchestrator && x.project === p),
+    startOrch: (p: string) => { setSessions((all) => [{ id: 'o-' + p, orchestrator: true, project: p, name: 'Orchestrator', state: 'working', tool: 'Claude', since: 'now', note: 'Reading the C-TDD files of the project…', log: ['Started by you'] }, ...all]); say(`The ${p} orchestrator is starting`, 'ok') },
+    terms, activeTerm, setActiveTerm, dockOpen, setDockOpen,
+    openTerminal: (t: Omit<Term, 'id'>) => {
+      const same = t.gestureId && terms.find((x) => x.gestureId === t.gestureId)
+      const id = same ? same.id : 't' + Date.now()
+      if (!same) setTerms((ts) => [...ts, { ...t, id }])
+      setActiveTerm(id); setDockOpen(true); setGestureId(null); setSessionsOpen(null)
+    },
+    closeTerminal: (id: string) => {
+      const rest = terms.filter((x) => x.id !== id)
+      setTerms(rest); if (activeTerm === id) setActiveTerm(rest.at(-1)?.id ?? null); if (!rest.length) setDockOpen(false)
+    },
     presence, setPresence, capacity, setCapacity, toast, say, noteFocus, setNoteFocus,
   }
 }

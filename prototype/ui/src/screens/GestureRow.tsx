@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronRight, Clock, Loader2, XCircle } from 'lucide-react'
+import { Workflow, CheckCircle2, ChevronRight, Clock, Loader2, XCircle } from 'lucide-react'
 import { sessionOf, type Gesture, type RunState } from '../data'
 import { useStore } from '../store'
 import { ago, Button, cx, ProjectTag, RISK, RiskBadge } from '../ui'
@@ -29,7 +29,8 @@ export function GestureRow({ g, rank, compact }: { g: Gesture; rank?: number; co
         <div className="flex items-center gap-2"><p className="truncate font-medium text-zinc-900">{g.title}</p>{g.stale && <span className="text-[11px] text-amber-700">source changed</span>}</div>
         <div className="mt-0.5 flex items-center gap-2 text-xs whitespace-nowrap text-zinc-500">
           {!compact && <><ProjectTag p={g.project} /><span>·</span></>}
-          <span className="truncate">{askedBy(g)}{ses ? ` in “${ses.name}”` : ''}</span><span>·</span><span>{g.mine ? (g.due ? `due ${g.due}` : 'no due date') : ago(g.age)}</span>
+          {g.orch ? <span className="inline-flex items-center gap-1 font-medium text-indigo-700"><Workflow className="size-3" />Orchestrator · {g.orch}</span>
+            : <span className="truncate">{askedBy(g)}{ses ? ` in “${ses.name}”` : ''}</span>}<span>·</span><span>{g.mine ? (g.due ? `due ${g.due}` : 'no due date') : ago(g.age)}</span>
         </div>
         {!compact && g.command && <code className="mt-1.5 block truncate font-mono text-xs text-zinc-600">{g.command}</code>}
       </div>

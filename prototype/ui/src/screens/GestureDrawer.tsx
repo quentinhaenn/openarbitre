@@ -1,4 +1,4 @@
-import { ArrowUpRight, Bot, BookOpen, CalendarClock, Check, ExternalLink, GitMerge, MessageSquare, TerminalSquare, X } from 'lucide-react'
+import { ArrowUpRight, SquareTerminal as TermIcon, Bot, BookOpen, CalendarClock, Check, ExternalLink, GitMerge, MessageSquare, TerminalSquare, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { notesOf, sessionOf, whyOf } from '../data'
 import { useStore } from '../store'
@@ -29,6 +29,11 @@ export function GestureDrawer() {
   const pr = g.object?.kind === 'code_review' ? g.object.locator.split('#') : null
   const isMerge = pr && g.scope === 'merge'
   const close = () => s.openGesture(null)
+  const openTerm = () => s.openTerminal({
+    title: g.title.split(' ').slice(0, 4).join(' '), cwd: `~/work/${g.project}`, project: g.project, gestureId: g.id,
+    intro: g.steps.map((x, i) => `${i + 1}. ${x}`).concat(g.address ? [`then: vault kv put secret/${g.project}/payment api_key=<paste>`] : []),
+    prefill: g.address ? `open ${g.address}` : g.command,
+  })
 
   return (
     <Sheet open onClose={close} title={g.mine ? 'Your task' : 'Request from an agent'} width="w-[620px]">
@@ -36,7 +41,8 @@ export function GestureDrawer() {
         <div className="mb-2 flex items-center gap-2"><ProjectTag p={g.project} /><RiskBadge risk={g.risk} /></div>
         <h2 className="text-xl font-semibold tracking-tight text-zinc-900">{g.title}</h2>
         <p className="mt-1 text-[13px] text-zinc-500">
-          {g.mine ? `Your own task${g.due ? `, due ${g.due}` : ''} · about ${g.minutes} min` : <>Asked by {askedBy(g)}{ses && <> in the session <b className="font-medium text-zinc-700">{ses.name}</b></>} · {ago(g.age)}</>}
+          {g.orch ? <>Arbitration asked by the <b className="font-medium text-zinc-700">orchestrator</b> for story {g.orch} · {ago(g.age)} · <button className="text-indigo-600 hover:underline cursor-pointer" onClick={() => { close(); s.go('progress', g.project) }}>See {g.orch} in Progress</button></>
+            : g.mine ? `Your own task${g.due ? `, due ${g.due}` : ''} · about ${g.minutes} min` : <>Asked by {askedBy(g)}{ses && <> in the session <b className="font-medium text-zinc-700">{ses.name}</b></>} · {ago(g.age)}</>}
         </p>
       </div>
 
@@ -54,7 +60,10 @@ export function GestureDrawer() {
           {g.form === 'by_hand' && <>
             <p className="mb-2 text-[13px] text-zinc-600">Agents cannot do this: it involves a secret. Follow these steps, then mark it done.</p>
             <ol className="space-y-1.5">{g.steps.map((st, i) => <li key={st} className="flex gap-2.5 text-[13px]"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-zinc-100 text-[11px] font-medium">{i + 1}</span>{st}</li>)}</ol>
-            {g.address && <a href={g.address} target="_blank" className="mt-3 inline-flex items-center gap-1 text-[13px] text-indigo-600 hover:underline">Open the console<ArrowUpRight className="size-3" /></a>}
+            <div className="mt-3 flex items-center gap-3">
+              <Button size="sm" onClick={openTerm}><TermIcon className="size-3.5" />Open a terminal here</Button>
+              {g.address && <a href={g.address} target="_blank" className="inline-flex items-center gap-1 text-[13px] text-indigo-600 hover:underline">Open the console<ArrowUpRight className="size-3" /></a>}
+            </div>
           </>}
         </Section>
       )}
@@ -62,7 +71,7 @@ export function GestureDrawer() {
       {whyOf(g) && <Section title="Why it asks"><p className="text-[13px] leading-relaxed text-zinc-700">{whyOf(g)}</p></Section>}
 
       {ses && (
-        <Section title="The session that asked">
+        <Section title={g.orch ? 'The orchestrator that asked' : 'The session that asked'}>
           <div className="rounded-lg border border-zinc-200 p-3">
             <div className="flex items-center justify-between"><span className="flex items-center gap-2 font-medium"><Bot className="size-4 text-zinc-500" />{ses.name}</span><StateBadge s={ses.state} /></div>
             <ol className="mt-2 space-y-1 border-l border-zinc-200 pl-3">{ses.log.map((l) => <li key={l} className="text-xs text-zinc-600">{l}</li>)}</ol>
@@ -98,7 +107,8 @@ export function GestureDrawer() {
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               {g.form === 'decision' ? g.options.map((o) => <Button key={o.key} v="primary" onClick={() => s.act(g, 'answer', o.label)}><Check className="size-4" />{o.label}</Button>)
-                : g.mine || g.form === 'by_hand' ? <Button v="primary" onClick={() => s.act(g, 'done')}><Check className="size-4" />{g.mine ? 'Mark done' : 'I did it'}</Button>
+                : g.form === 'by_hand' ? <><Button data-open-term v="primary" onClick={openTerm}><TermIcon className="size-4" />Open a terminal here</Button><Button onClick={() => s.act(g, 'done')}><Check className="size-4" />I did it</Button></>
+                : g.mine ? <Button v="primary" onClick={() => s.act(g, 'done')}><Check className="size-4" />Mark done</Button>
                 : <Button v={g.risk === 'high' ? 'risky' : 'primary'} onClick={() => s.act(g, 'authorize')}><Check className="size-4" />{isMerge ? 'Merge it myself' : g.risk === 'high' ? 'Authorize with Touch ID' : 'Authorize'}</Button>}
               {!g.mine && <Button v="danger" onClick={() => setMode('refuse')}><X className="size-4" />Refuse</Button>}
               {!g.mine && <Button onClick={() => setMode('answer')}><MessageSquare className="size-4" />Answer</Button>}

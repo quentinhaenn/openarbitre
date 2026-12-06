@@ -1,9 +1,10 @@
-import { ArrowRight, ArrowUp, Bot } from 'lucide-react'
+import { ArrowRight, ArrowUp, BookOpen, Bot, Workflow } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { PROJECTS, SESSIONS } from '../data'
+import { NOTES, PROJECTS, SESSIONS } from '../data'
 import { useStore } from '../store'
 import { Card, cx, RISK, SESSION_STATE } from '../ui'
 import { GestureRow } from './GestureRow'
+import { ProgressBar } from './Progress'
 
 export function Kpi({ label, value, sub, onClick, children }: { label: string; value: ReactNode; sub?: ReactNode; onClick?: () => void; children?: ReactNode }) {
   return (
@@ -20,7 +21,7 @@ export function Overview() {
   const high = s.open.filter((g) => g.risk === 'high').length
   const hands = s.open.filter((g) => g.risk === 'hands').length
   const waitingS = s.sessions.filter((x) => x.state === 'waiting').length
-  const running = s.sessions.filter((x) => x.state === 'working' || x.state === 'waiting').length
+  const running = s.sessions.filter((x) => !x.orchestrator && (x.state === 'working' || x.state === 'waiting')).length
   const LOAD_MIN = s.open.reduce((n, g) => n + g.minutes, 0)
   const CAPACITY_MIN = s.capacity
   const failing = s.prs.filter((p) => p.checks === 'failing').length
@@ -32,7 +33,7 @@ export function Overview() {
       </div>
       <div className="grid grid-cols-4 gap-4">
         <Kpi label="Waiting for you" value={s.loaded ? s.open.length : '–'} sub={<><span className="text-rose-700">{high} high risk</span> · {hands} need your hands</>} onClick={() => s.go('today', null)} />
-        <Kpi label="Sessions open" value={<>{running}<span className="text-base font-normal text-zinc-400"> / 8</span></>} sub={<><span className="text-amber-700">{waitingS} waiting for you</span> · {s.sessions.length - running} idle</>} onClick={() => s.openSessions()} />
+        <Kpi label="Sessions open" value={<>{running}<span className="text-base font-normal text-zinc-400"> / 12</span></>} sub={<><span className="text-amber-700">{waitingS} waiting for you</span> · {s.sessions.filter((x) => x.state === 'idle' || x.state === 'finished').length} idle</>} onClick={() => s.openSessions()} />
         <Kpi label="Pull requests for you" value={s.prs.length} sub={failing ? <span className="text-rose-700">{failing} with failing checks</span> : 'All checks passing'} onClick={() => s.go('prs', null)} />
         <Kpi label="Today's load" value={<>{Math.floor(LOAD_MIN / 60)} h {String(LOAD_MIN % 60).padStart(2, '0')}<span className="text-base font-normal text-zinc-400"> / {CAPACITY_MIN / 60} h</span></>} onClick={() => s.go('today', null)}>
           <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-zinc-100"><div className={cx('h-full rounded-full', LOAD_MIN > CAPACITY_MIN ? 'bg-rose-500' : 'bg-indigo-500')} style={{ width: `${Math.min(100, (LOAD_MIN / CAPACITY_MIN) * 100)}%` }} /></div>
@@ -57,6 +58,10 @@ export function Overview() {
                     <span><b className="text-sm font-semibold text-zinc-900 tabular-nums">{s.prs.filter((x) => x.project === p.id).length}</b> PRs</span>
                   </div>
                 </div>
+                <div className="grid grid-cols-2 items-start gap-6 px-4 pb-3">
+                  <OrchLine project={p.id} />
+                  <ProgressBar project={p.id} onClick={() => s.go('progress', p.id)} />
+                </div>
                 <div className="divide-y divide-zinc-100 border-t border-zinc-100">
                   {gs.slice(0, 2).map((g) => <GestureRow key={g.id} g={g} compact />)}
                   {gs.length === 0 && <p className="px-4 py-3 text-[13px] text-zinc-500">Nothing waits for you here.</p>}
@@ -73,33 +78,40 @@ export function Overview() {
   )
 }
 
-type Msg = { me: boolean; t: string }
+type Msg = { me: boolean; t: string; cite?: string[]; to?: string }
 function MyAgent() {
   const s = useStore()
-  const [msgs, setMsgs] = useState<Msg[]>([{ me: false, t: 'Since yesterday evening: 3 PRs merged in bulq-app, the nightly index rebuild failed in search-api, and docs-site drafted the v0.9 notes. The login hotfix is the one thing I would not leave waiting: customers on Safari cannot log in.' }])
+  const [msgs, setMsgs] = useState<Msg[]>([{ me: false, t: 'Since yesterday evening: 3 PRs merged in bulq-app, the nightly index rebuild failed in search-api, and docs-site drafted the v0.9 notes. The login hotfix is the one thing I would not leave waiting: customers on Safari cannot log in.', cite: ['g1'] }])
   const [v, setV] = useState('')
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }, [msgs])
   const reply = (q: string) => {
     const top = s.open[0]
     const ql = q.toLowerCase()
+    const to = PROJECTS.find((p) => ql.includes(p.id) && /tell|ask|send/.test(ql))
+    if (to) { s.tellOrch(to.id, q); return { t: `Forwarded to the ${to.id} orchestrator. Its answer lands in its chat on the project page.`, to: to.id } }
+    if (ql.includes('deploy') || ql.includes('rule')) return { t: 'Deploys to production are fine until 18:00 on weekdays. The login hotfix fits today if you authorize it before then; the rollback command is in its request.', cite: ['g1', 'n1'] }
     if (ql.includes('first')) return `Start with “${top?.title}” in ${top?.project ?? 'your own tasks'}: ${top ? RISK[top.risk].label.toLowerCase() : ''}, and the session has waited longest. Then the payment key: only you can create it.`
     if (ql.includes('stuck') || ql.includes('session')) return `${SESSIONS.filter((x) => x.state === 'waiting').length} sessions wait for you. “Docs search study” has waited 1 h for a choice; “Query cache” has been idle 2 h and can be cleaned up.`
     return 'Overnight: 3 PRs merged in bulq-app, the nightly index rebuild failed in search-api (step 2 of 3), and docs-site drafted the v0.9 notes. (I read each project separately, one at a time.)'
   }
-  const send = (q: string) => { if (!q.trim()) return; setMsgs((m) => [...m, { me: true, t: q }, { me: false, t: reply(q) }]); setV('') }
+  const send = (q: string) => { if (!q.trim()) return; const r = reply(q); setMsgs((m) => [...m, { me: true, t: q }, typeof r === 'string' ? { me: false, t: r } : { me: false, ...r }]); setV('') }
   return (
     <Card className="col-span-5 flex h-[600px] flex-col self-start">
       <div className="flex items-center gap-3 border-b border-zinc-100 px-4 py-3">
         <span className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-white"><Bot className="size-4" /></span>
-        <div><p className="font-semibold">My agent</p><p className="text-xs text-zinc-500">Not tied to a project. Can read what every project knows.</p></div>
+        <div><p className="font-semibold">My agent</p><p className="text-xs text-zinc-500">Above the project orchestrators. Reads every project and the global notes; can pass a message to an orchestrator.</p></div>
       </div>
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
-        {msgs.map((m, i) => <div key={i} className={cx('max-w-[85%] rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed', m.me ? 'ml-auto bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-800')}>{m.t}</div>)}
+        {msgs.map((m, i) => <div key={i} className={cx('max-w-[85%] rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed', m.me ? 'ml-auto bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-800')}>{m.t}
+          {m.cite && <span className="mt-1.5 flex flex-wrap gap-1">{m.cite.map((id) => { const n = NOTES.find((x) => x.id === id)!; return (
+            <button key={id} onClick={() => { s.setNoteFocus(id); s.go('knowledge', n.project) }} className="inline-flex items-center gap-1 rounded-md bg-white px-1.5 py-0.5 text-[11px] text-zinc-600 ring-1 ring-zinc-200 hover:text-indigo-700 cursor-pointer">
+              <BookOpen className="size-3" />{n.title} · {n.project ?? 'Global'}</button>) })}</span>}
+          {m.to && <button onClick={() => s.go('home', m.to)} className="mt-1.5 flex items-center gap-1 rounded-md bg-white px-1.5 py-0.5 text-[11px] text-indigo-700 ring-1 ring-zinc-200 cursor-pointer"><Workflow className="size-3" />Open the {m.to} orchestrator</button>}</div>)}
         <div ref={end} />
       </div>
       <div className="space-y-2 border-t border-zinc-100 p-3">
-        <div className="flex flex-wrap gap-1.5">{['What should I do first?', 'What happened overnight?', 'Which sessions are stuck?'].map((q) => (
+        <div className="flex flex-wrap gap-1.5">{['What should I do first?', 'Can I deploy today?', 'Tell the search-api orchestrator: 3 points is fine'].map((q) => (
           <button key={q} onClick={() => send(q)} className="rounded-full border border-zinc-200 px-2.5 py-1 text-xs text-zinc-600 hover:border-zinc-300 hover:bg-zinc-50 cursor-pointer">{q}</button>))}</div>
         <div className="flex items-center gap-2 rounded-lg border border-zinc-200 px-2 focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-100">
           <input value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send(v)} placeholder="Ask across all projects…" className="h-10 flex-1 bg-transparent text-[13px] outline-none" />
@@ -107,5 +119,18 @@ function MyAgent() {
         </div>
       </div>
     </Card>
+  )
+}
+
+function OrchLine({ project }: { project: string }) {
+  const s = useStore()
+  const o = s.orchestratorOf(project)
+  if (!o) return <button onClick={() => s.go('home', project)} className="flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-900 cursor-pointer"><Workflow className="size-3.5" />No orchestrator · <span className="font-medium text-indigo-600">Start it</span></button>
+  return (
+    <button onClick={() => s.go('home', project)} className="flex min-w-0 items-start gap-1.5 text-left text-xs cursor-pointer" title="Open the orchestrator">
+      <Workflow className="mt-px size-3.5 shrink-0 text-indigo-600" />
+      <span className="min-w-0"><span className="block truncate font-medium text-zinc-800">{o.note}</span>
+        <span className={cx(o.state === 'waiting' ? 'text-amber-700' : 'text-zinc-500')}>Orchestrator · {SESSION_STATE[o.state].label.toLowerCase()}</span></span>
+    </button>
   )
 }

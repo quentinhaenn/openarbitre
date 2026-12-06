@@ -1,4 +1,4 @@
-import { Bot, Eraser, Plus, Square, TerminalSquare } from 'lucide-react'
+import { Bot, Eraser, Workflow, CornerDownRight, Plus, Square, TerminalSquare } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { PROJECTS, type SessionState } from '../data'
 import { useStore } from '../store'
@@ -14,13 +14,14 @@ export function SessionsSheet() {
   const pool = s.sessions.filter((x) => !s.project || x.project === s.project)
   const list = pool.filter((x) => FILTERS[f][1].includes(x.state))
   const cleanable = pool.filter((x) => x.state === 'idle' || x.state === 'finished')
-  const running = s.sessions.filter((x) => x.state === 'working' || x.state === 'waiting').length
+  const running = s.sessions.filter((x) => !x.orchestrator && (x.state === 'working' || x.state === 'waiting')).length
+  const orchs = s.sessions.filter((x) => x.orchestrator).length
   const remove = (ids: string[], verb: string) => { s.setSessions((all) => all.filter((x) => !ids.includes(x.id))); s.say(verb, 'ok') }
 
   return (
     <Sheet open={!!s.sessionsOpen} onClose={s.closeSessions} title={s.project ? `Sessions in ${s.project}` : 'All sessions'} width="w-[640px]">
       <div className="flex items-center justify-between px-6 pt-5">
-        <div><p className="text-xl font-semibold tracking-tight">{running} of 8 running</p><p className="text-xs text-zinc-500">The limit of parallel sessions is set in Settings.</p></div>
+        <div><p className="text-xl font-semibold tracking-tight">{running} of 12 running</p><p className="text-xs text-zinc-500">Plus {orchs} orchestrators, one per project, outside the limit set in Settings.</p></div>
         <div className="flex gap-2">
           {cleanable.length > 0 && <Button size="sm" onClick={() => remove(cleanable.map((x) => x.id), `${cleanable.length} sessions cleaned up`)}><Eraser className="size-3.5" />Clean up {cleanable.length} idle</Button>}
           <Button size="sm" v="primary" onClick={() => s.say('Start a session: to come (needs the session launcher)')}><Plus className="size-3.5" />Start a session</Button>
@@ -37,11 +38,12 @@ export function SessionsSheet() {
         <div key={p.id} className="px-6 pt-4">
           {!s.project && <p className="mb-1.5"><ProjectTag p={p.id} /></p>}
           <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
-            {list.filter((x) => x.project === p.id).map((x) => (
+            {list.filter((x) => x.project === p.id).sort((a, b) => (a.orchestrator ? 0 : a.parent ? 1 : 2) - (b.orchestrator ? 0 : b.parent ? 1 : 2)).map((x) => (
               <li key={x.id} className={cx(open === x.id && 'bg-zinc-50/60')}>
                 <div className="flex cursor-pointer items-center gap-3 px-3 py-2.5" onClick={() => setOpen(open === x.id ? null : x.id)}>
-                  <span className={cx('size-2 rounded-full', SESSION_STATE[x.state].dot)} />
-                  <div className="min-w-0 flex-1"><p className="font-medium">{x.name}</p><p className="truncate text-xs text-zinc-500">{x.note} · {x.tool} · {x.since}</p></div>
+                  {x.parent && <CornerDownRight className="ml-1 size-3.5 text-zinc-300" />}
+                  {x.orchestrator ? <Workflow className="size-4 text-indigo-600" /> : <span className={cx('size-2 rounded-full', SESSION_STATE[x.state].dot)} />}
+                  <div className="min-w-0 flex-1"><p className="font-medium">{x.name}{x.orchestrator && <span className="ml-2 text-xs font-normal text-zinc-500">drives the C-TDD cycle{x.story && ` · ${x.story}`}</span>}{!x.orchestrator && !x.parent && <span className="ml-2 text-xs font-normal text-zinc-500">started by hand</span>}</p><p className="truncate text-xs text-zinc-500">{x.note} · {x.tool} · {x.since}</p></div>
                   <StateBadge s={x.state} />
                   <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
                     {x.state === 'idle' || x.state === 'finished'
@@ -57,7 +59,7 @@ export function SessionsSheet() {
                     </div>
                     <div className="mt-2 flex items-center gap-2">
                       <input placeholder={`Message ${x.name}…`} className="h-8 flex-1 rounded-md border border-zinc-200 bg-white px-2.5 text-[13px] outline-none focus:border-indigo-400" onKeyDown={(e) => { if (e.key === 'Enter') { s.say('Chat with a session: to come (stub)'); (e.target as HTMLInputElement).value = '' } }} />
-                      <Button size="sm" onClick={() => s.say('Embedded terminal: to come')}><TerminalSquare className="size-3.5" />Terminal</Button>
+                      <Button size="sm" onClick={() => s.openTerminal({ title: x.name, cwd: `~/work/${x.project}/.worktrees/${x.id}`, project: x.project, intro: [`Working copy of the session “${x.name}”`] })}><TerminalSquare className="size-3.5" />Terminal</Button>
                     </div>
                   </div>
                 )}
