@@ -257,6 +257,48 @@ async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>, ActionErr
     Ok(out)
 }
 
+/// Every started session with its state now (`state_now`): the one definition of `live`.
+async fn recs_now<S: Store>(
+    view: &ModuleStore<'_, S>,
+    data: &Path,
+    now: u64,
+) -> Result<Vec<(Rec, State)>, ActionError> {
+    let (cfg, at) = (settings(view).await?, read_at(data));
+    let all = recs(view).await?;
+    Ok(all
+        .into_iter()
+        .map(|r| {
+            let state = state_now(r.state, at, now, cfg.a_session_ms);
+            (r, state)
+        })
+        .collect())
+}
+
+/// A started session as plain facts (ST-49 RG-ST49-2.1).
+#[derive(Debug, Clone)]
+pub(crate) struct SessionFact {
+    pub id: String,
+    pub repo: String,
+    pub live: bool,
+}
+
+/// The started sessions with their liveness, as `session list` shows them.
+pub(crate) async fn session_facts<S: Store>(
+    view: &ModuleStore<'_, S>,
+    now: u64,
+) -> Result<Vec<SessionFact>, ActionError> {
+    let data = data_dir(&store_path()?);
+    let all = recs_now(view, &data, now).await?;
+    Ok(all
+        .into_iter()
+        .map(|(r, state)| SessionFact {
+            live: state.live(),
+            id: r.id,
+            repo: r.repo,
+        })
+        .collect())
+}
+
 async fn settings<S: Store>(view: &ModuleStore<'_, S>) -> Result<SessionSettings, ActionError> {
     let st = view.state("settings", "pilot").await.map_err(map_store)?;
     let t = |k: &str| st.as_ref().and_then(|s| s.text(k));
@@ -642,37 +684,38 @@ impl<R: arbitre_core::Repo> Agents<R> {
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let data = data_dir(&store_path()?);
-        let (cfg, at, now) = (settings(&ctx.store).await?, read_at(&data), ctx.clock.now());
         let caps = self.launcher.capabilities();
-        let rows = recs(&ctx.store).await?.into_iter().map(|r| {
-            let state = state_now(r.state, at, now, cfg.a_session_ms);
-            let watched = watched_rules(&caps, r.vocabulary_unknown)
-                .iter()
-                .map(|w| Value::Str(format!("{}: {}", w.rule, w.reason)))
-                .collect();
-            let alert = match state {
-                State::WaitingPermission => Alert::WaitingPermission.as_str(),
-                State::NotFound => Alert::NotFound.as_str(),
-                _ => "",
-            };
-            let text = |v: &str| Value::Str(v.into());
-            object([
-                ("id", text(&r.id)),
-                ("chantier", text(&r.chantier)),
-                ("role", text(&r.role)),
-                ("model_assigned", text(&r.model)),
-                ("model_effective", text("unknown")),
-                ("state", text(state.as_str())),
-                ("sandbox", text(sandbox_text(r.sandbox))),
-                ("alert", text(alert)),
-                ("tool", text(&r.tool)),
-                ("copy", text(&r.copy)),
-                ("branch", text(&r.branch)),
-                ("base", text(&r.base)),
-                ("watched", Value::List(watched)),
-                ("alerts", Value::Int(r.alerts.len() as i64)),
-            ])
-        });
+        let rows = recs_now(&ctx.store, &data, ctx.clock.now())
+            .await?
+            .into_iter()
+            .map(|(r, state)| {
+                let watched = watched_rules(&caps, r.vocabulary_unknown)
+                    .iter()
+                    .map(|w| Value::Str(format!("{}: {}", w.rule, w.reason)))
+                    .collect();
+                let alert = match state {
+                    State::WaitingPermission => Alert::WaitingPermission.as_str(),
+                    State::NotFound => Alert::NotFound.as_str(),
+                    _ => "",
+                };
+                let text = |v: &str| Value::Str(v.into());
+                object([
+                    ("id", text(&r.id)),
+                    ("chantier", text(&r.chantier)),
+                    ("role", text(&r.role)),
+                    ("model_assigned", text(&r.model)),
+                    ("model_effective", text("unknown")),
+                    ("state", text(state.as_str())),
+                    ("sandbox", text(sandbox_text(r.sandbox))),
+                    ("alert", text(alert)),
+                    ("tool", text(&r.tool)),
+                    ("copy", text(&r.copy)),
+                    ("branch", text(&r.branch)),
+                    ("base", text(&r.base)),
+                    ("watched", Value::List(watched)),
+                    ("alerts", Value::Int(r.alerts.len() as i64)),
+                ])
+            });
         Ok(object([("sessions", Value::List(rows.collect()))]))
     }
 

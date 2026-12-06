@@ -6,7 +6,6 @@ use arbitre_agents::pilot::{Extension, Facts};
 use arbitre_agents::reply::{
     Carrier, CopyCheck, Reading, State, allowed, mark_lost, needs_copy, reading,
 };
-use arbitre_agents::settings::Settings;
 use arbitre_core::{
     ActionDescriptor, ActionError, Context, Item, Output, Repo, Store, Value, decode, playable,
 };
@@ -185,13 +184,7 @@ impl<R: Repo> Agents<R> {
         let (Some(item), Some(st)) = (items.iter().find(|i| i.id == id), st) else {
             return Err(super::pilot::unknown());
         };
-        let settings_st = ctx
-            .store
-            .state("settings", "pilot")
-            .await
-            .map_err(map_store)?;
-        let targets = settings_st.and_then(|s| s.text("critical_targets"));
-        let settings = Settings::from_text(targets.as_deref()).unwrap_or_default();
+        let settings = super::critical_settings(&ctx.store).await?;
         let ext = Extension::read(|k| st.text(k));
         let is_playable = playable(&items, &edges).contains(&id);
         let blockers = super::active_blockers(&items, &edges, &id);
