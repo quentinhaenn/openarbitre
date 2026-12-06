@@ -29,3 +29,56 @@ impl Settings {
         Ok(Self { critical_targets })
     }
 }
+
+/// Session settings of the same record (ST-38a); a missing or invalid value gives the default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionSettings {
+    pub n_sessions: usize,
+    pub a_session_ms: u64,
+    pub default_sandbox: bool,
+}
+
+impl Default for SessionSettings {
+    fn default() -> Self {
+        Self {
+            n_sessions: crate::session::N_SESSIONS,
+            a_session_ms: crate::session::A_SESSION_MS,
+            default_sandbox: false,
+        }
+    }
+}
+
+impl SessionSettings {
+    /// From the stored texts of `n_sessions`, `a_session_secs` (whole, at least 1) and
+    /// `default_sandbox` (`1` or `0`).
+    pub fn from_texts(n: Option<&str>, a_secs: Option<&str>, sandbox: Option<&str>) -> Self {
+        let d = Self::default();
+        let whole = |t: Option<&str>| t.and_then(|t| t.parse::<u64>().ok()).filter(|n| *n >= 1);
+        Self {
+            n_sessions: whole(n).map_or(d.n_sessions, |n| n as usize),
+            a_session_ms: whole(a_secs).map_or(d.a_session_ms, |s| s * 1000),
+            default_sandbox: sandbox == Some("1"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn session_settings_read_whole_values_and_fall_back_on_anything_else() {
+        let s = SessionSettings::from_texts(Some("6"), Some("45"), Some("1"));
+        assert_eq!(
+            (s.n_sessions, s.a_session_ms, s.default_sandbox),
+            (6, 45_000, true)
+        );
+        for bad in [None, Some("0"), Some("-1"), Some("x"), Some("")] {
+            let s = SessionSettings::from_texts(bad, bad, bad);
+            assert_eq!(
+                (s.n_sessions, s.a_session_ms, s.default_sandbox),
+                (4, 30_000, false)
+            );
+        }
+    }
+}

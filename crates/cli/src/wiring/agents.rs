@@ -1,8 +1,10 @@
 //! Module `agents`: gesture deposits and lists (ST-33). Every rule lives in `arbitre-agents`;
 //! this file reads, sequences and writes. External I/O (git) happens outside any write.
 
+use arbitre_agents::adapters::claude_code::ClaudeCode;
 use arbitre_agents::gesture::{CopyFacts, Deposit, Form, Gesture, check};
 use arbitre_agents::key::{generation_id, id, strip_control, texts};
+use arbitre_agents::launcher::Launcher;
 use arbitre_agents::pilot::Extension;
 use arbitre_agents::refusal::{FORM_INVALID, KEY_COLLISION, Refusal};
 use arbitre_agents::report::{batch_id, parse_point, parse_question, point_id, question_id};
@@ -22,17 +24,24 @@ mod exec;
 mod pilot;
 #[path = "agents_reply.rs"]
 mod reply;
+#[path = "agents_session.rs"]
+mod session;
 
 pub(crate) use exec::{ENVELOPE, envelope};
 
 /// `R` is the git adapter, injected by `modules.rs`.
 pub struct Agents<R> {
     repo: R,
+    launcher: Box<dyn Launcher>,
 }
 
 impl<R> Agents<R> {
+    /// With Claude Code as the launcher (`ARBITRE_CLAUDE` names its executable).
     pub fn new(repo: R) -> Self {
-        Self { repo }
+        Self {
+            repo,
+            launcher: Box::new(ClaudeCode::from_env()),
+        }
     }
 }
 
@@ -97,7 +106,7 @@ fn deposit_out() -> Vec<Property> {
         word("category", "Category, absent for an agent.", false),
         prop(
             "verified",
-            "Always false before ST-38a.",
+            "True when the depositor is a started session proven by its token.",
             true,
             Schema::Boolean,
         ),
@@ -124,7 +133,7 @@ fn gesture_rows() -> Vec<Property> {
         word("recipient", "pilot or agent.", true),
         word("category", "Category.", false),
         word("status", "active, done or deleted.", true),
-        word("depositor", "unverified depositor, until ST-38a.", true),
+        word("depositor", "verified or unverified depositor.", true),
         word("authorization", "yes if the pilot gave the go.", true),
         word("stale", "yes if a go met a moved copy.", true),
         word("waiting", "Session, else tool and chantier or copy.", true),
@@ -239,11 +248,25 @@ impl<R: arbitre_core::Repo> Agents<R> {
         })
     }
 
+    /// The identity of the caller comes first (RG-ST38a-1.4); the output says what it came to.
     async fn deposit<S: Store>(
         &self,
         form: Form,
         input: &Value,
         ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let (d, unblocks) = (deposit_of(form, input), strings(input, "unblocks"));
+        let verified = self.proven(ctx, &d, &unblocks).await?;
+        let o = self.deposit_as(form, input, ctx, verified).await?;
+        Ok(with_verified(o, verified))
+    }
+
+    async fn deposit_as<S: Store>(
+        &self,
+        form: Form,
+        input: &Value,
+        ctx: &Context<'_, S>,
+        verified: bool,
     ) -> Result<Output, ActionError> {
         let d = deposit_of(form, input);
         let unblocks = strings(input, "unblocks");
@@ -299,7 +322,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                         .await;
                 }
             };
-            match self.create(ctx, &g, &key, &id, &unblocks).await {
+            match self.create(ctx, &g, &key, &id, &unblocks, verified).await {
                 Err(ItemApplyError::Refused(e))
                     if e.id() == "item_invalid" && e.message().contains("taken") =>
                 {
@@ -324,6 +347,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         key: &str,
         id: &str,
         unblocks: &[String],
+        verified: bool,
     ) -> Result<(), ItemApplyError> {
         let main = g.objects.first().map(|o| o.to_text());
         let mut ops = vec![ItemOp::Create {
@@ -353,7 +377,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("copy", g.copy.clone()),
             ("revision", g.revision.clone()),
             ("rel_dir", g.rel_dir.clone()),
-            ("verified", "0".into()),
+            ("verified", if verified { "1" } else { "0" }.into()),
             ("category", g.category.clone()),
             ("command", g.command.clone()),
             ("scope", g.scope.clone()),
@@ -464,6 +488,23 @@ impl<R: arbitre_core::Repo> Agents<R> {
             }
         }
         Err(last_error.expect("an attempt was made"))
+    }
+
+    /// The caller is a started session proven by its token; a wrong claim is refused and recorded
+    /// (RG-ST38a-1.4).
+    async fn proven<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        d: &Deposit,
+        unblocks: &[String],
+    ) -> Result<bool, ActionError> {
+        match session::caller(&ctx.store, ctx.caller.as_deref()).await {
+            Ok(by) => Ok(by.is_some()),
+            Err(e) => {
+                let r = Refusal::new("identity_mismatch", "session", e.message());
+                self.refuse(ctx, d, unblocks, e, &r).await.map(|_| false)
+            }
+        }
     }
 
     /// Records the refusal, then returns `err` (a failed record write is the error instead).
@@ -594,6 +635,14 @@ impl<'a> Plan<'a> {
             ("known", Value::Int(known as i64)),
         ])
     }
+}
+
+/// The output of a deposit with `verified` set from the caller's proof.
+fn with_verified(mut o: Output, verified: bool) -> Output {
+    if let Value::Object(m) = &mut o {
+        m.insert("verified".into(), Value::Bool(verified));
+    }
+    o
 }
 
 fn out(result: &str, g: &Gesture, id: &str, edges_added: usize, fresh: bool) -> Output {
@@ -739,6 +788,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
         .into_iter()
         .chain(pilot::descriptors())
         .chain(exec::descriptors())
+        .chain(session::descriptors())
         .collect()
     }
 
@@ -762,6 +812,11 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 | pilot::SETTINGS_SET
                 | pilot::EXEC_LIMIT_SET
                 | pilot::RESOLVE => self.pilot_action(action, &input, ctx).await,
+                session::LAUNCH => self.session_launch(&input, ctx).await,
+                session::LIST => self.session_list(ctx).await,
+                session::STOP => self.session_stop(&input, ctx).await,
+                session::REFRESH => self.session_refresh(ctx).await,
+                session::SESSION_LIMIT => session::session_limit(&input, ctx).await,
                 exec::RUN => self.run_action(&input, ctx).await,
                 exec::INTERRUPT => self.interrupt(&input, ctx).await,
                 exec::RECOVER => self.recover(ctx).await,

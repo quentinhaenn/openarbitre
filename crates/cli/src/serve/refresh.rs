@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use arbitre_agents::session::P_SESSION_SECS;
 use arbitre_core::{Author, Value};
 
 use crate::cli::Outcome;
@@ -140,9 +141,53 @@ fn recover(path: &std::path::Path, modules: &Modules) {
     }
 }
 
+/// One poll of the sessions (`agents.session.refresh`): its error text; `None` when it went well
+/// or the agents module is off.
+fn poll_sessions(path: &std::path::Path, modules: &Modules) -> Option<String> {
+    let st = store::open_existing(path).ok().flatten()?;
+    let enabled = foundation::enabled(&st, modules).ok()?;
+    let catalog = modules::catalog(modules, |m| enabled.contains(m)).ok()?;
+    let a = catalog
+        .actions()
+        .iter()
+        .find(|a| a.name == "agents.session.refresh")?;
+    let input = Value::Object(Default::default());
+    call::call(a, input, Author::System, modules, &st)
+        .err()
+        .map(|e| e.message().to_string())
+}
+
+/// A message to log: the new error text, once until it changes or clears.
+fn to_log(last: &mut Option<String>, now: Option<String>) -> Option<String> {
+    if *last == now {
+        return None;
+    }
+    last.clone_from(&now);
+    now
+}
+
+/// The session loop, named `session` (idle test), every `P_SESSION` (ST-38a RG-ST38a-2.5).
+fn spawn_sessions(path: PathBuf) {
+    let _ = std::thread::Builder::new()
+        .name("session".into())
+        .spawn(move || {
+            let modules = modules::all();
+            let mut last = None;
+            loop {
+                std::thread::sleep(Duration::from_secs(P_SESSION_SECS));
+                let r = catch_unwind(AssertUnwindSafe(|| poll_sessions(&path, &modules)));
+                let r = r.unwrap_or_else(|_| Some("session poll panicked".into()));
+                if let Some(m) = to_log(&mut last, r) {
+                    eprintln!("session poll failed: {m}");
+                }
+            }
+        });
+}
+
 /// The loop thread, named `refresh` (in the documented thread set of the idle test); it first
 /// recovers cut runs, once.
 pub fn spawn(path: PathBuf) {
+    spawn_sessions(path.clone());
     let _ = std::thread::Builder::new()
         .name("refresh".into())
         .spawn(move || {
@@ -242,6 +287,18 @@ mod tests {
         let err = || Err(arbitre_core::ActionError::tool_error("x", "forge down"));
         assert_eq!(tick(true, || true, err, || secs(0), &mut log), Tick::Failed);
         assert_eq!(lines, ["refresh panicked", "refresh failed: forge down"]);
+    }
+
+    #[test]
+    fn a_failing_poll_is_logged_once_until_it_changes_or_clears() {
+        let mut last = None;
+        let e = |m: &str| Some(m.to_string());
+        assert_eq!(to_log(&mut last, None), None);
+        assert_eq!(to_log(&mut last, e("down")), e("down"));
+        assert_eq!(to_log(&mut last, e("down")), None);
+        assert_eq!(to_log(&mut last, e("other")), e("other"));
+        assert_eq!(to_log(&mut last, None), None);
+        assert_eq!(to_log(&mut last, e("down")), e("down"));
     }
 
     #[test]

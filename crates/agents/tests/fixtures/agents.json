@@ -1,0 +1,9 @@
+[
+  {"pid": 32866, "id": "977a93cc", "cwd": "/w/s7", "kind": "background", "startedAt": 1796489327182, "sessionId": "977a93cc-e60e-43c8-bba0-813e7deb7d38", "name": "oa-s-1", "status": "waiting", "waitingFor": "permission prompt", "state": "blocked"},
+  {"pid": 100, "id": "aaaa1111", "kind": "background", "name": "oa-s-2", "status": "busy", "state": "blocked"},
+  {"pid": 101, "id": "bbbb2222", "kind": "background", "name": "oa-s-3", "status": "idle", "state": "done"},
+  {"id": "cccc3333", "kind": "background", "name": "oa-s-4", "state": "blocked"},
+  {"id": "dddd4444", "kind": "background", "name": "oa-s-5", "state": "stopped"},
+  {"id": "eeee5555", "kind": "background", "name": "oa-s-6", "state": "failed"},
+  {"pid": 17590, "kind": "interactive", "sessionId": "e1f2", "name": "me", "status": "busy"}
+]
