@@ -2,7 +2,7 @@
   "feature": "ST-49 \u2014 Project as a server notion",
   "started_at": "2026-12-06T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md \u00a7 New server stories (v4.2), issue #125",
-  "current_phase": "6_skeleton",
+  "current_phase": "8_review",
   "phases": {
     "1_story": {
       "status": "done",
@@ -75,8 +75,16 @@
       ]
     },
     "6_skeleton": {
-      "status": "todo",
-      "note": "waits for the answers to arbitrations.md and for ST-42 PR 3 to merge"
+      "status": "skipped",
+      "note": "no skeleton file: the plan's task order was followed directly"
+    },
+    "7_implementation": {
+      "status": "done",
+      "note": "PR 1 on st-49/story (T-1..T-4), PR 2 on st-49/ui (T-5, T-6)"
+    },
+    "8_review": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-49/07_review.md"
     }
   },
   "ddd_zone": "core",
@@ -104,14 +112,14 @@
       "at": "2026-12-06T20:39:14+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "not started",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "done",
+      "note": "projects.ts + test, Project.tsx, Overview cards, menu counts, project filter on Needs and Sessions; checked headless on a temporary store",
+      "at": "2026-12-06T20:57:13+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "not started",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "done",
+      "note": "CONTRIBUTING, README, decision record landed in PR 1 with the code; frame row marked done here",
+      "at": "2026-12-06T20:57:13+00:00"
     }
   }
 }

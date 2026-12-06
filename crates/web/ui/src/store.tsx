@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { changes, list, num, pilot, post, read, str, Unreachable, type Obj, type Result } from './api.ts'
 import { goPlan, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
 import { availability, catalogueOf, type Availability } from './greyed.ts'
+import { ACTION, toProjects, type Projects } from './projects.ts'
 import { closeWindow, enrol, openWindow, readPresence, removeAuthenticator, touchId, type Presence } from './presence.ts'
 
 export type Conn = 'loading' | 'live' | 'down'
@@ -249,4 +250,12 @@ export function useRead(action: string, input: Obj = {}) {
     }
   }, [action, key, gen, conn])
   return r
+}
+
+/** The project reading when the server offers it (`real`), re-read with the store; `data` is null until the first answer. */
+export function useProjects(): { real: boolean; data: Projects | null } {
+  const { can } = useStore()
+  const real = can([ACTION]).real
+  const r = useRead(ACTION)
+  return { real, data: real && r?.ok ? toProjects(r.data) : null }
 }

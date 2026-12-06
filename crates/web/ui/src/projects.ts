@@ -1,0 +1,50 @@
+// Read model of `arbitre.project.list` (ST-49): buckets, ids and counts as the server states them; nothing is derived here.
+import { list, num, str, type Obj } from './api.ts'
+
+export const ACTION = 'arbitre.project.list'
+export const NO_PROJECT = 'No project'
+
+export type Basis = 'proven' | 'declared'
+export type Bucket = { waiting: number; critical: number; live: number; requests: { id: string; basis: Basis; critical: boolean }[]; sessions: string[] }
+export type ProjectRow = Bucket & { name: string; environment: string; repos: string[] }
+export type Projects = { projects: ProjectRow[]; unassigned: Bucket | null; reason?: string }
+
+const bucket = (o: Obj): Bucket => ({
+  waiting: num(o, 'waiting') ?? 0,
+  critical: num(o, 'critical') ?? 0,
+  live: num(o, 'sessions_live') ?? 0,
+  requests: list(o, 'requests').flatMap((r) => (str(r, 'id') ? [{ id: str(r, 'id')!, basis: str(r, 'basis') === 'proven' ? ('proven' as const) : ('declared' as const), critical: r.critical === true }] : [])),
+  sessions: list(o, 'sessions').flatMap((s) => (str(s, 'id') ? [str(s, 'id')!] : [])),
+})
+
+export function toProjects(d: Obj): Projects {
+  const projects = list(d, 'projects').flatMap((p) => (str(p, 'name') ? [{ ...bucket(p), name: str(p, 'name')!, environment: str(p, 'environment') ?? '', repos: (Array.isArray(p.repos) ? p.repos : []).filter((r): r is string => typeof r === 'string') }] : []))
+  const un = d.unassigned
+  return { projects, unassigned: un && typeof un === 'object' ? bucket(un as Obj) : null, reason: str(d, 'reason') }
+}
+
+/** The ids a bucket lists, for filtering the lists the pilot already has. */
+export const idsOf = (b: Bucket | null | undefined, key: 'requests' | 'sessions'): Set<string> => new Set(key === 'requests' ? b?.requests.map((r) => r.id) : b?.sessions)
+
+/** Keeps the order of `items` and drops what the bucket does not list; an id of the bucket that `items` lacks is ignored. */
+export const only = <T extends { id: string }>(items: T[], ids: Set<string>): T[] => items.filter((i) => ids.has(i.id))
+
+/** Where each request and session sits: its project name and, for a request, how it got there. Anything unlisted is under no project. */
+export function placement(p: Projects | null) {
+  const request = new Map<string, { project: string; basis: Basis }>()
+  const session = new Map<string, string>()
+  for (const row of p?.projects ?? []) {
+    row.requests.forEach((r) => request.set(r.id, { project: row.name, basis: r.basis }))
+    row.sessions.forEach((s) => session.set(s, row.name))
+  }
+  return {
+    request: (id: string) => request.get(id) ?? { project: NO_PROJECT, basis: 'declared' as Basis },
+    session: (id: string) => session.get(id) ?? NO_PROJECT,
+  }
+}
+
+/** The label of a request placed by what the depositor said, not by proof. */
+export const DECLARED_NOTE = 'placed by what the agent said'
+
+/** A project needs the pilot now when the server counts a critical request in it. */
+export const needsNow = (p: Bucket) => p.critical > 0

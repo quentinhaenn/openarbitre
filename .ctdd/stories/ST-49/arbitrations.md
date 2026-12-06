@@ -51,3 +51,8 @@ The plan holds the recommended option of each entry; a different answer is cheap
 ## Quentin's answers (2026-12-06)
 
 - **A-1 to A-8**: all accepted as recommended. Minor points: defaults accepted.
+
+## A-9 : Reports from agents in the project counts (found in PR 2, default taken)
+- **Question**: `arbitre.project.list` counts every request that waits for the pilot, including a `blocking` report point of a session; the interface lists only authorize, by-hand and decision requests (`toCard`), so a project can read "3 waiting" with 2 rows, and "Needs you" never shows those points.
+- **Options**: (a) keep: server counts what waits, the project home says how many rows are reports; (b) count only the forms the interface shows (a server rule shaped by the client); (c) show blocking reports in Needs you (a UI story: they are asks the pilot should see).
+- **Recommendation**: (c) in a small lane U story; until then (a). Default taken: (a).

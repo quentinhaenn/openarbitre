@@ -1,0 +1,48 @@
+// The read model of the project reading. Run: node --test src/
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { idsOf, needsNow, NO_PROJECT, only, placement, toProjects } from './projects.ts'
+
+const doc = {
+  projects: [
+    { name: 'p', environment: 'employer', repos: ['/w/p'], waiting: 2, critical: 1, sessions_live: 1, requests: [{ id: 'g2', basis: 'proven', critical: true }, { id: 'g1', basis: 'declared', critical: false }], sessions: [{ id: 's1' }] },
+    { name: 'q', environment: 'personal', repos: [], waiting: 0, critical: 0, sessions_live: 0, requests: [], sessions: [] },
+    { environment: 'x' },
+  ],
+  unassigned: { waiting: 1, critical: 0, sessions_live: 0, requests: [{ id: 'g3', basis: 'declared', critical: false }], sessions: [] },
+}
+
+test('the server numbers and ids are kept as stated, a row without a name is dropped', () => {
+  const r = toProjects(doc)
+  assert.deepEqual(r.projects.map((p) => [p.name, p.waiting, p.critical, p.live]), [['p', 2, 1, 1], ['q', 0, 0, 0]])
+  assert.deepEqual(r.projects[0].requests, [{ id: 'g2', basis: 'proven', critical: true }, { id: 'g1', basis: 'declared', critical: false }])
+  assert.deepEqual(r.projects[0].sessions, ['s1'])
+  assert.equal(r.unassigned?.waiting, 1)
+  assert.equal(toProjects({ projects: [], reason: 'no_project_declared' }).reason, 'no_project_declared')
+  assert.equal(toProjects({ projects: [] }).unassigned, null)
+})
+
+test('a filter keeps the order of the pilot list and ignores an id the list does not hold', () => {
+  const ids = idsOf(toProjects(doc).projects[0], 'requests')
+  const mine = [{ id: 'g1' }, { id: 'g9' }, { id: 'g2' }]
+  assert.deepEqual(only(mine, ids), [{ id: 'g1' }, { id: 'g2' }])
+  assert.deepEqual(only([{ id: 'g1' }], idsOf(toProjects(doc).projects[0], 'requests')), [{ id: 'g1' }])
+  assert.deepEqual(only([{ id: 'g1' }], idsOf(null, 'requests')), [])
+})
+
+test('what no bucket lists is under no project, and the basis travels with the request', () => {
+  const at = placement(toProjects(doc))
+  assert.deepEqual(at.request('g2'), { project: 'p', basis: 'proven' })
+  assert.deepEqual(at.request('g1'), { project: 'p', basis: 'declared' })
+  assert.equal(at.request('g3').project, NO_PROJECT)
+  assert.equal(at.request('unknown').project, NO_PROJECT)
+  assert.equal(at.session('s1'), 'p')
+  assert.equal(at.session('s7'), NO_PROJECT)
+  assert.equal(placement(null).session('s1'), NO_PROJECT)
+})
+
+test('a project needs you now only when the server counts a critical request', () => {
+  const [p, q] = toProjects(doc).projects
+  assert.equal(needsNow(p), true)
+  assert.equal(needsNow(q), false)
+})
