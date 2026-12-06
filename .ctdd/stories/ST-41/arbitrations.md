@@ -36,3 +36,9 @@ The plan holds the recommended option of each entry; a different answer is cheap
 - Crate-edge CI row for `arbitre-memory` is a `ci-change` PR needing your label (R-6).
 - Row 3 of the frame matrix ("search of another project from a launched session") needs RG-26.7 (ST-42/ST-38a): not tested here, explicit scope only.
 - Display-time threshold (AC-5.2) is measured in T-7 on your Mac, no timing assertion in CI.
+
+## Quentin's answers (2026-12-06)
+
+All recommendations accepted: A-1 (a), A-2 (a), A-3 (a), A-4 (a), A-5 (a); minor points: defaults taken.
+- A-4, granularity: fingerprints stay per file. A change anywhere in a cited file marks every knowledge citing it "to recheck". Accepted as a known ceiling: mark it with a `ponytail:` comment at the fingerprint call. A finer mechanism (line range, symbol) is to design later, once ST-42 shows how noisy file granularity is (backlog).
+- A-5: withdrawal is reversible by design (restore), which is the point: a knowledge withdrawn by mistake is restored with its attestations and edges.

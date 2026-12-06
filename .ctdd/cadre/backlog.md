@@ -66,3 +66,11 @@ Placed into `04_plan.md` at the recalibration after ST-04. Each entry is a raw n
 **Open at placement time.** Lane and position in `04_plan.md`, the foundation stories it needs (generic item, "blocks" relation), first sources supported by the adapter.
 
 **Status (plan v4): placed.** Foundation in ST-A1 (lane F); lane A: S7 → ST-33 (gesture deposit) → ST-44 (pilot actions on gestures, answer read back by the session) → ST-37 (executor) → ST-38a (launch, real state) → ST-39 (enforced cycle, cleanup) → ST-38b (resume, model per role), then ST-43 (limits, right after V1); lane U: S6 → ST-35 (`arbitre serve`, local PWA) → ST-34 (sources, reconciliation) → ST-36 (stack on screen, presence window, go). Plan v4.1. Shared memory (B12) in ST-41 and ST-42. Context isolation (B11) is V2; US-33 is out of the plan.
+
+## BL-5: finer fingerprint granularity for knowledge
+
+**Need.** Knowledge fingerprints are per file (ST-41, A-4): one change anywhere in a large cited file marks every knowledge citing it "to recheck".
+
+**Idea.** Fingerprint a narrower part (line range, symbol) robust to edits elsewhere in the file. Quentin wants to design it as an exercise.
+
+**Open at placement time.** Trigger: ST-42 shows the noise is real. Mechanism and its stability under edits above the cited part.

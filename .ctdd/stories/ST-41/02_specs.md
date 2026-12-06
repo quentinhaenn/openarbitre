@@ -9,7 +9,7 @@
 
 | Term | Definition |
 |---|---|
-| knowledge | Item of type `knowledge`: kinds (classes), statement, scope, at least one attestation, stored status `active` or `deleted` (= withdrawn). Never work. |
+| knowledge | Item of type `knowledge`: kinds (classes), statement, scope, at least one attestation, core status stays `active`; withdrawal is the `withdrawn` field of the knowledge record (RG-ST41-3.1, A-5). Never work. |
 | scope | `(project, environment)`; the environment is copied from the project at creation and never changes. |
 | attestation | Immutable record of one assertion: `{author, verified, tool?, revision?, fingerprints, at}`. |
 | keyed individual | Knowledge standing for a file/component `(repo, path)` or a session; at most one active per key and scope; its id is derived from `(scope, key)`. |
