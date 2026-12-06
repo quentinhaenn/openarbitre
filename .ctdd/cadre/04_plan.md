@@ -114,7 +114,7 @@ Les risques R-1 à R-13 de la v3 restent valables pour leurs stories (toutes apr
 | G-4 | Horodatages par story dans `state.json` | À chaque passage de main, dès la soirée 1 | faible |
 | **G-4b** | Recalibrage précoce : `c` et charge réelle sous cinq voies ; repli appliqué ou non | Fin de la soirée 3 | faible : 1 point |
 | G-5 | Recalibrage au jalon J1 | Fin de `ST-37` | moyenne : 2 points |
-| **G-6** | **Bascule de la bande** : consignes de l'orchestrateur et des sessions → `arbitre` (dépôt, lecture de la réponse) au lieu des listes de tâches ; retrait de `kanban.py` et du mod. Critère : 7 soirées pilotées sans l'ancienne bande | Juste après J1 | moyenne : 2 points |
+| **G-6** | **Bascule de la bande** : consignes de l'orchestrateur et des sessions → `arbitre` (dépôt, lecture de la réponse) au lieu des listes de tâches ; retrait de `kanban.py` et du mod. Critère (G-5, 2026-12-06) : aucun critère de durée ; la bande n'est retirée que quand Quentin dit « c'est bon », c'est-à-dire quand il juge son usage d'`arbitre` fluide (`recalibration_j1.md`) | Juste après J1 | moyenne : 2 points |
 | **G-7** | Achat d'une clé de sécurité externe, **seulement si S6 (1) échoue** | Soirée 2 | faible ; J1 glisse du délai de livraison |
 
 ## Gestes réservés à Quentin
@@ -448,7 +448,7 @@ Charge d'arbitrage par soirée, en points : 4,8 · 3,4 · 4,7 · 4,6 · 4,4 · 4
 | Decision diff en CI | ST-24 | 7 (13/12) |
 | **J0 — piloter sa journée** (pile triée et scorée, geste courant, en CLI ; gestes des agents visibles, sans action du pilote) | ST-A1, ST-05, ST-06, ST-33 | **7 (13/12)** |
 | **J1 — premier jalon utilisable : sa journée et les gestes de ses agents** (bande refaite : dépôt, pile juste à l'écran, fenêtre Touch ID, go, exécuteur, **réponse et issue lues par la session**) | **ST-A1, ST-05, ST-06, ST-33, ST-44, S6, ST-35, ST-34, ST-36, ST-37** | **10 (16/12)** |
-| Bascule de la bande (G-6), critère tenu | G-6 | 17 au plus tôt (23/12) |
+| Bascule de la bande (G-6) | G-6 | quand Quentin juge son usage fluide (G-5) |
 | État réel des sessions, lancement | ST-38a | 12 (18/12) |
 | Ménage et cycle imposé | ST-39 | 15 (21/12) |
 | **V1** (mémoire complète, sessions reprises, modèle par rôle) | ST-42, ST-39, ST-38b | **17 (23/12)** |
