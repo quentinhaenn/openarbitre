@@ -110,19 +110,19 @@
       "at": "2026-12-06T00:00:00+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "not started",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "done",
+      "note": "records, reconcile.rs (commit with question ops, retry once, pending), answer.rs, confirm, correct; memory tests",
+      "at": "2026-12-06T13:00:00+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "not started",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "done",
+      "note": "agents::proven, verified identity, freshness at the reader's place, derived states and states filter in results, project list readable",
+      "at": "2026-12-06T14:00:00+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "not started",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "in_progress",
+      "note": "surfaces: vocabulary edits, answer, question list/show, confirm, correct, reconcile, guard",
+      "at": "2026-12-06T14:00:00+00:00"
     },
     "T-7": {
       "status": "todo",

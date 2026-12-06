@@ -187,6 +187,7 @@ pub(super) struct Rec {
     id: String,
     chantier: String,
     role: String,
+    repo: String,
     base: String,
     branch: String,
     copy: String,
@@ -234,6 +235,7 @@ async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>, ActionErr
             id,
             chantier: t("chantier"),
             role: t("role"),
+            repo: t("repo"),
             base: t("base"),
             branch: t("branch"),
             copy: t("copy"),
@@ -306,6 +308,25 @@ async fn caller_with<S: Store>(
             format!("{caller} is a started session and the token presented is not its own"),
         )),
     }
+}
+
+/// A session proven by its token, as the memory needs it (ST-42 RG-ST42-4.3).
+#[derive(Debug, Clone)]
+pub(crate) struct Proven {
+    pub repo: String,
+    pub copy: String,
+}
+
+/// The started session that `caller` names, proven by the token presented; `None` for the pilot
+/// or an unstarted identity.
+pub(crate) async fn proven<S: Store>(
+    view: &ModuleStore<'_, S>,
+    caller_id: Option<&str>,
+) -> Result<Option<Proven>, ActionError> {
+    Ok(caller(view, caller_id).await?.map(|r| Proven {
+        repo: r.repo,
+        copy: r.copy,
+    }))
 }
 
 fn read_at_path(data: &Path) -> PathBuf {

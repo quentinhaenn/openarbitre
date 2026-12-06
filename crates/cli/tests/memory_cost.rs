@@ -131,11 +131,7 @@ fn display_times_on_1000_pieces_of_knowledge() {
         links: vec![],
         attest: attest(),
     };
-    let ctx = Ctx {
-        clock: &clock,
-        author: Author::CliUser,
-        seed: "cost",
-    };
+    let ctx = Ctx::new(&clock, Author::CliUser, "cost");
     let t = Instant::now();
     ready(ops::assert(&store, &ctx, &project, &req)).unwrap();
     println!("one more assertion: {:?}", t.elapsed());

@@ -52,11 +52,7 @@ fn req(statement: &str, concerns: &[&str], attest: Attest) -> AssertReq {
 impl Fx {
     fn ctx<'a>(&'a self, seed: &'a str, author: Author) -> Ctx<'a> {
         self.clock.advance(1);
-        Ctx {
-            clock: &self.clock,
-            author,
-            seed,
-        }
+        Ctx::new(&self.clock, author, seed)
     }
 
     fn assert(&self, seed: &str, p: &Project, r: &AssertReq) -> Result<String, Failure> {
@@ -109,7 +105,7 @@ fn a_finding_on_a_file_is_readable_with_its_attestation_and_edge() {
         (v.edges[0].edge.name.as_str(), v.edges[0].edge.retired),
         ("concerns", false)
     );
-    assert!(!v.summary.untyped && !v.alert);
+    assert!(!v.summary.untyped && v.summary.alert.is_none());
 }
 
 #[test]
@@ -366,12 +362,20 @@ fn a_session_withdrawing_user_knowledge_raises_the_alert() {
     assert_eq!((kept.author.as_str(), kept.verified), ("user", true));
     withdraw(&f, &id, "user", true).unwrap();
     assert!(
-        !ready(ops::read(&f.store, &p.scope(), &id)).unwrap().alert,
+        ready(ops::read(&f.store, &p.scope(), &id))
+            .unwrap()
+            .summary
+            .alert
+            .is_none(),
         "the pilot itself"
     );
     withdraw(&f, &id, "user", false).unwrap();
     withdraw(&f, &id, "s-7", true).unwrap();
-    assert!(ready(ops::read(&f.store, &p.scope(), &id)).unwrap().alert);
+    let alert = ready(ops::read(&f.store, &p.scope(), &id))
+        .unwrap()
+        .summary
+        .alert;
+    assert_eq!(alert.map(|a| a.as_str()), Some("user_knowledge_withdrawn"));
 }
 
 #[test]
