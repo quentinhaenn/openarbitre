@@ -400,6 +400,57 @@ impl Snap {
         .collect()
     }
 
+    /// The grouped item following `total`, and the alert count kept in its record.
+    fn group_ops(&self, total: usize, alerts: usize, out: &mut Out) -> Vec<ItemOp> {
+        let counted = u64::try_from(alerts).unwrap_or(u64::MAX);
+        let mut ops = Vec::new();
+        let mut group_written = false;
+        let title = format!("Knowledge to arbitrate ({total})");
+        let live = self.group_item.as_ref().filter(|(active, _)| *active);
+        let item = || {
+            let g = self.pile.group.as_ref();
+            g.map(|g| g.item.clone()).unwrap_or_default()
+        };
+        match (total > 0, live) {
+            (true, None) => {
+                let generation = self.pile.group.as_ref().map_or(1, |g| g.generation + 1);
+                let id = group_item_id(generation);
+                out.group(&Group {
+                    generation,
+                    item: id.clone(),
+                });
+                out.group_alerts(counted);
+                group_written = true;
+                ops.push(ItemOp::Create {
+                    id: Some(id),
+                    kind: ItemType::PendingDecision,
+                    title,
+                    recipient: Recipient::Pilot,
+                    origin_object: None,
+                    parent: None,
+                    due: None,
+                    on_behalf_of_user: false,
+                    options: Vec::new(),
+                });
+            }
+            (true, Some((_, old))) if *old != title => ops.push(ItemOp::Update {
+                id: item(),
+                title: Some(title),
+                kind: None,
+                due: None,
+            }),
+            (false, Some(_)) => ops.push(ItemOp::SetStatus {
+                id: item(),
+                to: StoredStatus::Done,
+            }),
+            _ => {}
+        }
+        if !group_written && self.pile.group.is_some() && self.pile.group_alerts != Some(counted) {
+            out.group_alerts(counted);
+        }
+        ops
+    }
+
     /// The question ops of the state: one record per contradiction and per candidate name, the
     /// grouped item following `N`.
     /// With `part`, the snapshot holds only the neighbours of the write (`Snap::load_part`) and
@@ -502,65 +553,13 @@ impl Snap {
             }
         }
 
-        let mut ops = Vec::new();
         let alerts = match part {
             None => self.alerts(),
             Some(p) => {
                 (p.stored_alerts + self.alerts_of(&p.alert_ids)).saturating_sub(p.alerts_before)
             }
         };
-        let total = open + alerts;
-        let counted = u64::try_from(alerts).unwrap_or(u64::MAX);
-        let mut group_written = false;
-        let title = format!("Knowledge to arbitrate ({total})");
-        let live = self.group_item.as_ref().filter(|(active, _)| *active);
-        match (total > 0, live) {
-            (true, None) => {
-                let generation = self.pile.group.as_ref().map_or(1, |g| g.generation + 1);
-                let item = group_item_id(generation);
-                out.group(&Group {
-                    generation,
-                    item: item.clone(),
-                });
-                out.group_alerts(counted);
-                group_written = true;
-                ops.push(ItemOp::Create {
-                    id: Some(item),
-                    kind: ItemType::PendingDecision,
-                    title,
-                    recipient: Recipient::Pilot,
-                    origin_object: None,
-                    parent: None,
-                    due: None,
-                    on_behalf_of_user: false,
-                    options: Vec::new(),
-                });
-            }
-            (true, Some((_, old))) if *old != title => ops.push(ItemOp::Update {
-                id: self
-                    .pile
-                    .group
-                    .as_ref()
-                    .map(|g| g.item.clone())
-                    .unwrap_or_default(),
-                title: Some(title),
-                kind: None,
-                due: None,
-            }),
-            (false, Some(_)) => ops.push(ItemOp::SetStatus {
-                id: self
-                    .pile
-                    .group
-                    .as_ref()
-                    .map(|g| g.item.clone())
-                    .unwrap_or_default(),
-                to: StoredStatus::Done,
-            }),
-            _ => {}
-        }
-        if !group_written && self.pile.group.is_some() && self.pile.group_alerts != Some(counted) {
-            out.group_alerts(counted);
-        }
+        let ops = self.group_ops(open + alerts, alerts, &mut out);
         Planned {
             changes: out.changes,
             ops,

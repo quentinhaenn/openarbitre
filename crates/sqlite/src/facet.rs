@@ -168,9 +168,7 @@ pub(crate) fn lookup(
 }
 
 /// Rows of the table, `(category, field, normal, key, id)` sorted (tests: rebuild equals upkeep).
-pub(crate) fn rows(
-    tx: &Transaction,
-) -> Result<Vec<(String, String, bool, String, String)>, StoreError> {
+pub(crate) fn rows(tx: &Transaction) -> Result<Vec<super::FacetRow>, StoreError> {
     tx.prepare(&format!(
         "SELECT category, field, normal, key, id FROM {TABLE} ORDER BY category, field, normal, key, id"
     ))

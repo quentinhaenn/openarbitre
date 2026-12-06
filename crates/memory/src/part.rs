@@ -14,7 +14,7 @@ use crate::record::{
     self, Attestation, Ev, Knowledge, MemEdge, QKind, decode_attestation, decode_compatible,
     decode_edge, decode_knowledge,
 };
-use crate::tbox::{Sort, normal_form, well_formed};
+use crate::tbox::{Sort, Tbox, normal_form, well_formed};
 
 /// What an incremental reconcile is restricted to: the snapshot holds the neighbours of what the
 /// write touches, not the store.
@@ -52,14 +52,14 @@ impl<S: Store + RecordIndex> Load<'_, S> {
     }
 
     async fn knowledge(&mut self, id: &str) -> Result<Option<Knowledge>, StoreError> {
-        if self.first(0, id) {
-            if let Some(k) = knowledge(self.store, id).await? {
-                let st = self.store.state(&record::record("item", id)).await?;
-                if let Some(t) = st.and_then(|s| text_of(&s, "title")) {
-                    self.titles.insert(id.into(), t);
-                }
-                self.know.insert(id.into(), k);
+        if self.first(0, id)
+            && let Some(k) = knowledge(self.store, id).await?
+        {
+            let st = self.store.state(&record::record("item", id)).await?;
+            if let Some(t) = st.and_then(|s| text_of(&s, "title")) {
+                self.titles.insert(id.into(), t);
             }
+            self.know.insert(id.into(), k);
         }
         Ok(self.know.get(id).cloned())
     }
@@ -151,6 +151,143 @@ impl<S: Store + RecordIndex> Load<'_, S> {
     }
 }
 
+/// What the events of a write touch.
+#[derive(Default)]
+struct Seeds {
+    /// Knowledge written, traced or attested.
+    touched: BTreeSet<String>,
+    /// Knowledge whose edges are read: touched ones, sources of touched edges, and more.
+    subjects: BTreeSet<String>,
+    /// Knowledge and edges whose alert may change.
+    alert_ids: BTreeSet<String>,
+    /// Names used by what is touched, before the promotion filter.
+    raw_names: BTreeSet<String>,
+}
+
+impl Seeds {
+    fn edge_names(&mut self, e: &MemEdge) {
+        self.raw_names.insert(e.name.clone());
+        if e.name == "kind_of" {
+            self.raw_names.insert(e.to.clone());
+        }
+    }
+}
+
+impl<S: Store + RecordIndex> Load<'_, S> {
+    async fn seeds(&mut self, events: &[Ev]) -> Result<Seeds, StoreError> {
+        let mut seeds = Seeds::default();
+        for ev in events {
+            match ev {
+                Ev::Knowledge { id, kinds, .. } => {
+                    seeds.touched.insert(id.clone());
+                    seeds.raw_names.extend(kinds.iter().cloned());
+                }
+                Ev::Trace { id, .. } => {
+                    seeds.touched.insert(id.clone());
+                }
+                Ev::Attestation(a) => {
+                    seeds.touched.insert(a.knowledge_id.clone());
+                }
+                Ev::Edge(e) => {
+                    seeds.subjects.insert(e.from.clone());
+                    seeds.alert_ids.insert(e.id.clone());
+                    seeds.edge_names(e);
+                    self.edge(&e.id).await?;
+                    self.knowledge(&e.to).await?;
+                }
+                Ev::Retire { id, .. } => {
+                    seeds.alert_ids.insert(id.clone());
+                    if let Some(e) = self.edge(id).await? {
+                        seeds.subjects.insert(e.from.clone());
+                        seeds.edge_names(&e);
+                    }
+                }
+                Ev::Seen { id, .. } => {
+                    seeds.alert_ids.insert(id.clone());
+                }
+                Ev::Version(_) | Ev::Compatible(_) | Ev::Question(_) => {}
+            }
+        }
+        seeds.alert_ids.extend(seeds.touched.iter().cloned());
+        seeds.subjects.extend(seeds.touched.iter().cloned());
+        Ok(seeds)
+    }
+
+    /// Adds the subjects the pairs of the write depend on, and reads every subject's edges.
+    async fn widen(
+        &mut self,
+        seeds: &mut Seeds,
+        pile: &Pile,
+        tbox: &Tbox,
+    ) -> Result<(), StoreError> {
+        // Edges into a touched knowledge that can make a pair: their sources are subjects too.
+        let mut pairing: BTreeSet<String> = tbox
+            .entries()
+            .filter(|r| r.sort == Sort::Relation && r.single_valued)
+            .map(|r| r.name.clone())
+            .collect();
+        pairing.insert("contradicts".into());
+        for id in &seeds.touched {
+            for e in self.edges_by(&TO, id).await? {
+                if pairing.contains(&normal_form(&e.name)) {
+                    seeds.subjects.insert(e.from);
+                }
+            }
+        }
+        // The open questions are re-checked against the same universe.
+        let open = pile
+            .questions
+            .iter()
+            .filter(|q| q.kind == QKind::Contradiction && q.is_open());
+        for p in open.filter_map(|q| q.pair.as_ref()) {
+            for id in [&p.a, &p.b] {
+                if p.motif == Motif::Explicit {
+                    seeds.subjects.insert(id.clone());
+                } else if let Some(e) = self.edge(id).await? {
+                    seeds.subjects.insert(e.from);
+                }
+            }
+        }
+        for s in seeds.subjects.clone() {
+            let edges = self.neighbourhood(&s).await?;
+            if seeds.touched.contains(&s) {
+                edges.iter().for_each(|e| seeds.edge_names(e));
+                let kinds = self.knowledge(&s).await?.map(|k| k.kinds);
+                seeds.raw_names.extend(kinds.unwrap_or_default());
+            }
+        }
+        Ok(())
+    }
+
+    /// Knowledge, attestations and edges needed to count the alerts of `ids`.
+    async fn alerts(&mut self, ids: &BTreeSet<String>) -> Result<(), StoreError> {
+        for id in ids {
+            if self.knowledge(id).await?.is_some() {
+                self.attestations_of(id).await?;
+            }
+            if let Some(e) = self.edge(id).await? {
+                self.attestation(&e.attestation).await?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Promotion names to reconcile: usable candidates among `raw`, and those with an open question.
+fn promotion_names(pile: &Pile, tbox: &Tbox, raw: &BTreeSet<String>) -> BTreeSet<String> {
+    let open = pile
+        .questions
+        .iter()
+        .filter(|q| q.kind == QKind::Promotion && q.is_open());
+    let mut names: BTreeSet<String> = open.map(|q| q.key.clone()).collect();
+    names.extend(
+        raw.iter()
+            .filter_map(|n| well_formed(n))
+            .filter(|n| tbox.entry(n).is_none() && !tbox.is_refused(n)),
+    );
+    names
+}
+
 impl Snap {
     /// The snapshot for the incremental reconcile of `events`, or `None` when only the full pass
     /// is right: no event, a vocabulary, compatibility or question change, or a group record that
@@ -182,126 +319,15 @@ impl Snap {
             atts: BTreeMap::new(),
             asked: BTreeSet::new(),
         };
-
-        // What the events touch.
-        let mut touched: BTreeSet<String> = BTreeSet::new();
-        let mut subjects: BTreeSet<String> = BTreeSet::new();
-        let mut alert_ids: BTreeSet<String> = BTreeSet::new();
-        let mut raw_names: BTreeSet<String> = BTreeSet::new();
-        for ev in events {
-            match ev {
-                Ev::Knowledge { id, kinds, .. } => {
-                    touched.insert(id.clone());
-                    raw_names.extend(kinds.iter().cloned());
-                }
-                Ev::Trace { id, .. } => {
-                    touched.insert(id.clone());
-                }
-                Ev::Attestation(a) => {
-                    touched.insert(a.knowledge_id.clone());
-                }
-                Ev::Edge(e) => {
-                    subjects.insert(e.from.clone());
-                    alert_ids.insert(e.id.clone());
-                    raw_names.insert(e.name.clone());
-                    if e.name == "kind_of" {
-                        raw_names.insert(e.to.clone());
-                    }
-                    ld.edge(&e.id).await?;
-                    ld.knowledge(&e.to).await?;
-                }
-                Ev::Retire { id, .. } => {
-                    alert_ids.insert(id.clone());
-                    if let Some(e) = ld.edge(id).await? {
-                        subjects.insert(e.from.clone());
-                        raw_names.insert(e.name.clone());
-                        if e.name == "kind_of" {
-                            raw_names.insert(e.to.clone());
-                        }
-                    }
-                }
-                Ev::Seen { id, .. } => {
-                    alert_ids.insert(id.clone());
-                }
-                Ev::Version(_) | Ev::Compatible(_) | Ev::Question(_) => {}
-            }
-        }
-        alert_ids.extend(touched.iter().cloned());
-        subjects.extend(touched.iter().cloned());
-
-        // Edges into a touched knowledge that can make a pair: their sources are subjects too.
-        let mut pairing: BTreeSet<String> = tbox
-            .entries()
-            .filter(|r| r.sort == Sort::Relation && r.single_valued)
-            .map(|r| r.name.clone())
-            .collect();
-        pairing.insert("contradicts".into());
-        for id in &touched {
-            for e in ld.edges_by(&TO, id).await? {
-                if pairing.contains(&normal_form(&e.name)) {
-                    subjects.insert(e.from);
-                }
-            }
-        }
-        // The open questions are re-checked against the same universe.
-        for q in pile
-            .questions
-            .iter()
-            .filter(|q| q.kind == QKind::Contradiction && q.is_open())
-        {
-            let Some(p) = &q.pair else { continue };
-            for id in [&p.a, &p.b] {
-                if p.motif == Motif::Explicit {
-                    subjects.insert(id.clone());
-                } else if let Some(e) = ld.edge(id).await? {
-                    subjects.insert(e.from);
-                }
-            }
-        }
-        for s in &subjects {
-            for e in ld.neighbourhood(s).await? {
-                if touched.contains(s) {
-                    raw_names.insert(e.name.clone());
-                    if e.name == "kind_of" {
-                        raw_names.insert(e.to.clone());
-                    }
-                }
-            }
-            if touched.contains(s) {
-                let kinds = ld.knowledge(s).await?.map(|k| k.kinds).unwrap_or_default();
-                raw_names.extend(kinds);
-            }
-        }
-
-        // Promotion names: usable candidates, and those with an open question.
-        let open_keys: BTreeSet<&str> = pile
-            .questions
-            .iter()
-            .filter(|q| q.kind == QKind::Promotion && q.is_open())
-            .map(|q| q.key.as_str())
-            .collect();
-        let mut names: BTreeSet<String> = open_keys.iter().map(|k| (*k).into()).collect();
-        names.extend(
-            raw_names
-                .iter()
-                .filter_map(|n| well_formed(n))
-                .filter(|n| tbox.entry(n).is_none() && !tbox.is_refused(n)),
-        );
+        let mut seeds = ld.seeds(events).await?;
+        ld.widen(&mut seeds, &pile, &tbox).await?;
+        let names = promotion_names(&pile, &tbox, &seeds.raw_names);
         // ponytail: a name used by many pieces and not yet promoted loads all its usages; small
         // categories are read whole (docs/decisions/ST-42-memory-vocabulary.md, ST-62 ceilings).
         for n in &names {
             ld.usage(n).await?;
         }
-
-        // Alerts of the ids that can change.
-        for id in &alert_ids {
-            if ld.knowledge(id).await?.is_some() {
-                ld.attestations_of(id).await?;
-            }
-            if let Some(e) = ld.edge(id).await? {
-                ld.attestation(&e.attestation).await?;
-            }
-        }
+        ld.alerts(&seeds.alert_ids).await?;
 
         pile.attestations = ld.atts.into_values().collect();
         pile.attestations
@@ -310,8 +336,8 @@ impl Snap {
         let (group_item, n) = tail(store, &pile).await?;
         let open_before = pile.questions.iter().filter(|q| q.is_open()).count();
         let stored_alerts = usize::try_from(pile.group_alerts.unwrap_or(0)).unwrap_or(0);
-        let statements = ld.titles;
-        let snap = Self::from_parts(pile, ld.know, statements, compatible, group_item, n);
+        let snap = Self::from_parts(pile, ld.know, ld.titles, compatible, group_item, n);
+        let alert_ids = seeds.alert_ids;
         let alerts_before = snap.alerts_of(&alert_ids);
         let part = Part {
             names,

@@ -17,6 +17,9 @@ use arbitre_core::{
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior};
 
+/// `(category, field, normal, key, id)` of the facet index.
+pub type FacetRow = (String, String, bool, String, String);
+
 /// Opening options.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
@@ -776,7 +779,7 @@ impl SqliteStore {
     }
 
     /// Test hook: rows of the facet index, sorted.
-    pub fn facets(&self) -> Result<Vec<(String, String, bool, String, String)>, StoreError> {
+    pub fn facets(&self) -> Result<Vec<FacetRow>, StoreError> {
         self.read(facet::rows)
     }
 
