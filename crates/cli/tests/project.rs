@@ -323,6 +323,27 @@ fn a_stopped_session_is_listed_but_not_live() {
 }
 
 #[test]
+fn a_gesture_record_without_its_item_is_skipped() {
+    // row 17: never fatal, the other rows stay
+    let f = fx("ghost");
+    let id = deposit(&f, &[], &f.c.copy(), "Merge real", &[]);
+    let st = SqliteStore::open(&f.c.store, &Options::default()).unwrap();
+    let lc = LocalChange {
+        record: RecordId {
+            module: "agents".into(),
+            category: "gesture".into(),
+            id: "g-ghost".into(),
+        },
+        change: Change::field("repo", f.c.copy().as_bytes()),
+        author: Author::System,
+    };
+    ready(st.apply_local(1_768_485_900_000, &[lc])).unwrap();
+    drop(st);
+    let p = list(&f, &[])["projects"][0].clone();
+    assert_eq!(ids(&p, "requests"), [id.as_str()]);
+}
+
+#[test]
 #[ignore = "ST-49 T-4: local measurement, prints the time; run by hand"]
 fn project_list_on_300_requests_and_50_sessions() {
     let f = fx("cost");
