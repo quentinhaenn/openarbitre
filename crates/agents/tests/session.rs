@@ -248,13 +248,19 @@ fn a_missing_capability_marks_its_rule_watched_with_a_reason() {
             "reply to a running session",
             "resume with link",
             "freshness of the tool's own report",
-            "model in use"
+            "model in use",
+            "memory in the session"
         ]
     );
-    let only_reply: Vec<_> =
-        watched_rules(&[SendReply, Resume, FreshReport, ModelEffective], false);
+    let only_reply: Vec<_> = watched_rules(
+        &[SendReply, Resume, FreshReport, ModelEffective, Memory],
+        false,
+    );
     assert_eq!(only_reply, vec![]);
-    let vocab = watched_rules(&[SendReply, Resume, FreshReport, ModelEffective], true);
+    let vocab = watched_rules(
+        &[SendReply, Resume, FreshReport, ModelEffective, Memory],
+        true,
+    );
     assert_eq!(vocab.len(), 1);
     assert_eq!(vocab[0].rule, "state vocabulary");
 }
@@ -278,4 +284,16 @@ fn state_words_round_trip_and_only_stopped_and_not_found_are_not_live() {
         assert_eq!(s.live(), !matches!(s, State::Stopped | State::NotFound));
     }
     assert_eq!(State::parse("busy"), None);
+}
+
+#[test]
+fn the_launch_message_gains_the_memory_line_only_with_the_capability_and_a_prompt() {
+    let with = launch_message("fix the build", true).unwrap();
+    assert_eq!(with, format!("fix the build\n\n{MEMORY_LINE}"));
+    assert_eq!(
+        launch_message("fix the build", false).unwrap(),
+        "fix the build"
+    );
+    assert_eq!(launch_message("", true), None);
+    assert_eq!(MEMORY_LINE.lines().count(), 1, "one line");
 }

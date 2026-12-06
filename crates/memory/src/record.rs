@@ -791,10 +791,7 @@ impl Out {
     }
 
     pub fn seen(&mut self, id: &str, at: u64) {
-        self.events.push(Ev::Seen {
-            id: id.into(),
-            at,
-        });
+        self.events.push(Ev::Seen { id: id.into(), at });
         self.put(ALERT_SEEN, id, "at", Self::int_of(at));
     }
 

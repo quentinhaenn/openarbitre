@@ -19,10 +19,10 @@ use crate::key::{Locator, key_id, neighbour_terms, path_matches};
 use crate::page::{PAGE, decode_cursor, encode_cursor};
 use crate::reconcile::commit;
 use crate::record::{
-    ALERT_SEEN, ATTESTATION, Attest, Attestation, EDGE, ENVIRONMENTS, GROUP, Group, KNOWLEDGE, Knowledge,
-    MemEdge, Out, PROJECT, Project, QKind, QUESTION, Question, Scope, Trace, decode_attestation,
-    decode_edge, decode_group, decode_knowledge, decode_project, decode_question, decode_seen,
-    record, trace_from_text,
+    ALERT_SEEN, ATTESTATION, Attest, Attestation, EDGE, ENVIRONMENTS, GROUP, Group, KNOWLEDGE,
+    Knowledge, MemEdge, Out, PROJECT, Project, QKind, QUESTION, Question, Scope, Trace,
+    decode_attestation, decode_edge, decode_group, decode_knowledge, decode_project,
+    decode_question, decode_seen, record, trace_from_text,
 };
 use crate::tbox::{Tbox, Version};
 use crate::validate;
@@ -436,7 +436,9 @@ pub async fn correct<S: Store>(
 pub async fn seen<S: Store>(store: &S, ctx: &Ctx<'_>, id: &str) -> Result<(), Failure> {
     let pile = Pile::load(store).await?;
     let at = match knowledge(store, id).await? {
-        Some(k) => pile.knowledge_alert(&k).map(|_| k.trace.as_ref().map_or(0, |t| t.at)),
+        Some(k) => pile
+            .knowledge_alert(&k)
+            .map(|_| k.trace.as_ref().map_or(0, |t| t.at)),
         None => pile
             .edges
             .iter()

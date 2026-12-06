@@ -695,7 +695,10 @@ mod tests {
         assert_eq!(none.unwrap_err().id(), "memory_no_alert");
         let done = f.run("arbitre.memory.seen", input([("id", s(&mine))]));
         assert_eq!(word(&done.expect("seen"), "id"), mine);
-        assert_eq!(group(&f), Some(("Knowledge to arbitrate (1)".into(), false)));
+        assert_eq!(
+            group(&f),
+            Some(("Knowledge to arbitrate (1)".into(), false))
+        );
     }
 
     #[test]

@@ -191,7 +191,7 @@ impl ClaudeCode {
 impl Launcher for ClaudeCode {
     fn capabilities(&self) -> Vec<Capability> {
         use Capability::*;
-        vec![Launch, ReadState, Restrict, Stop]
+        vec![Launch, ReadState, Restrict, Stop, Memory]
     }
 
     fn launch(&self, spec: &LaunchSpec) -> Result<String, LaunchError> {

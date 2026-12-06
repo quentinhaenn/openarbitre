@@ -20,6 +20,7 @@ F="$FAKE_CLAUDE_DIR"
 case "$1" in
   --bg)
     echo "$ARBITRE_SESSION $ARBITRE_SESSION_TOKEN" >> "$F/env.log"
+    echo "$*" >> "$F/args.log"
     n=$(( $(cat "$F/agents.ndjson" 2>/dev/null | wc -l) + 1 ))
     printf '{"id":"fk%s","name":"%s","kind":"background","status":"busy","state":"blocked"}\n' "$n" "$3" >> "$F/agents.ndjson"
     echo "backgrounded · fk$n · $3"
@@ -89,18 +90,24 @@ impl Fx {
 
     /// Starts a session and returns `(id, token)`.
     pub fn launch(&self, chantier: &str) -> (String, String) {
-        let copy = self.c.copy();
-        let args = [
+        let (_, id, token) = self.launch_on(chantier, &self.c.copy(), &[]);
+        (id, token)
+    }
+
+    /// Starts a session on `repo` with `extra` flags: `(result, id, token)`.
+    pub fn launch_on(&self, chantier: &str, repo: &str, extra: &[&str]) -> (Json, String, String) {
+        let mut args = vec![
             "agents",
             "session",
             "launch",
             "--chantier",
             chantier,
             "--repo",
-            copy.as_str(),
+            repo,
             "--role",
             "dev",
         ];
+        args.extend(extra);
         let vars = [
             ("ARBITRE_CLAUDE", self.bin.as_str()),
             ("FAKE_CLAUDE_DIR", self.dir.to_str().unwrap()),
@@ -113,7 +120,33 @@ impl Fx {
             .lines()
             .find(|l| l.starts_with(&format!("{id} ")))
             .unwrap();
-        (id, line.split(' ').nth(1).unwrap().to_string())
+        let token = line.split(' ').nth(1).unwrap().to_string();
+        (d, id, token)
+    }
+
+    /// A repository with one commit, next to the clone: its path.
+    pub fn repo(&self, name: &str) -> String {
+        let dir = self.elsewhere.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        sh(&dir, &["init", "-q", "-b", "main"]);
+        sh(&dir, &["config", "user.name", "t"]);
+        sh(&dir, &["config", "user.email", "t@example.com"]);
+        std::fs::write(dir.join("b.txt"), "b one").unwrap();
+        sh(&dir, &["add", "b.txt"]);
+        sh(&dir, &["commit", "-q", "-m", "b one"]);
+        dir.display().to_string()
+    }
+
+    /// The working copy of a session (from `agents session list`).
+    pub fn copy_of(&self, id: &str) -> PathBuf {
+        let d = self.c.ok(&["agents", "session", "list"]);
+        let row = d["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == id)
+            .unwrap();
+        PathBuf::from(row["copy"].as_str().unwrap())
     }
 
     /// `(exit code, data or error)` of `args` run from `cwd` as the given session variables.

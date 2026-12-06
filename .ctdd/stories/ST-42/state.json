@@ -125,9 +125,9 @@
       "at": "2026-12-06T15:00:00+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "not started",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "done",
+      "note": "binding by canonical repo (memory_scope_forbidden, memory_no_project), session-copy evidence, project list filtered, Capability::Memory + watched row, launch line, launch result memory (A-9); rows 31 own side, 36, 44-49, 53, 54",
+      "at": "2026-12-06T19:30:15+00:00"
     },
     "T-8": {
       "status": "todo",
