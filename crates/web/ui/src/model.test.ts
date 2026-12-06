@@ -1,0 +1,33 @@
+// Mappers of plan items and sessions. Run: node --test src/
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { hm, STATE, toItem, toSession } from './model.ts'
+
+test('a plan item keeps what the server states and nothing else', () => {
+  const i = toItem({ id: 'a1', title: 'Write', position: 3, type: 'gesture', priority: 'high', urgent: true, due: '2026-12-08', duration: 45, duration_origin: 'proposed', creator: 'agents', overdue: true })!
+  assert.deepEqual(i, { id: 'a1', title: 'Write', type: 'gesture', position: 3, priority: 'high', urgent: true, overdue: true, due: '2026-12-08', minutes: 45, proposed: true, creator: 'agents' })
+  const d = toItem({ id: 'a2', title: 'T', position: 1 })!
+  assert.deepEqual([d.urgent, d.overdue, d.minutes, d.proposed, d.priority], [false, false, 0, false, 'normal'])
+})
+
+test('an item without id, title or position is dropped, not guessed', () => {
+  assert.equal(toItem({ title: 'x', position: 1 }), null)
+  assert.equal(toItem({ id: 'x', position: 1 }), null)
+  assert.equal(toItem({ id: 'x', title: 'x' }), null)
+})
+
+test('minutes read as hours', () => {
+  assert.equal(hm(0), '0 h')
+  assert.equal(hm(45), '0 h 45')
+  assert.equal(hm(65), '1 h 05')
+  assert.equal(hm(120), '2 h')
+})
+
+test('a session keeps the server state; unknown states fall back to the unknown wording', () => {
+  const s = toSession({ id: 's1', role: 'build', state: 'waiting_permission', tool: 'claude', chantier: 'ST-1', branch: 'b', copy: '/x/y', alert: '', watched: ['r'] })!
+  assert.equal(s.state, 'waiting_permission')
+  assert.equal(STATE[s.state].label, 'Waiting for your permission')
+  assert.equal(toSession({ role: 'x' }), null)
+  assert.equal(toSession({ id: 's2' })!.state, 'unknown')
+  assert.equal(STATE.unknown.label, 'Unknown: no recent report')
+})

@@ -38,7 +38,7 @@ function Shell() {
     prs: <Placeholder title="Pull requests" part="prs" />,
     progress: <Placeholder title="Progress" part="progress" />,
     inbox: <Placeholder title="Inbox" part="inbox" />,
-    project: <Placeholder title={r.project ?? 'Project'} part="orchestrator" />,
+    project: <Placeholder title={r.project ?? 'Project'} part="orchestrator" also={['overview', 'messages']} />,
   }[r.page]
   return (
     <div className="flex h-screen overflow-hidden">
@@ -165,6 +165,9 @@ function TopBar() {
             {chipText(p)}
           </button>
         ))}
+      <Button v="ghost" size="icon" disabled aria-label="Note a friction (not implemented yet)" title="Note a friction: not implemented yet (ST-54)">
+        <NotebookPen className="size-4" />
+      </Button>
       <Button v="ghost" size="icon" disabled aria-label="Notifications (not implemented yet)" title="Notifications: not implemented yet">
         <Bell className="size-4" />
       </Button>
