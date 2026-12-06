@@ -188,9 +188,24 @@ pub async fn assert<S: Store>(
     project: &Project,
     req: &AssertReq,
 ) -> Result<String, Failure> {
-    let (id, out, ops) = build_assert(store, ctx, project, req).await?;
-    commit(store, ctx, &req.attest.author, out, ops).await?;
-    Ok(id)
+    let once = || async {
+        let (id, out, ops) = build_assert(store, ctx, project, req).await?;
+        commit(store, ctx, &req.attest.author, out, ops).await?;
+        Ok(id)
+    };
+    taken_retry(once().await, once).await
+}
+
+/// A keyed individual created by two writers at once: the second is refused `item_invalid`
+/// (id taken); it replans once on a fresh read and finds the individual there.
+async fn taken_retry<T, F: Future<Output = Result<T, Failure>>>(
+    first: Result<T, Failure>,
+    again: impl FnOnce() -> F,
+) -> Result<T, Failure> {
+    match first {
+        Err(Failure::Refused(e)) if e.id() == "item_invalid" => again().await,
+        r => r,
+    }
 }
 
 async fn build_assert<S: Store>(
@@ -249,6 +264,18 @@ async fn build_assert<S: Store>(
 /// Gives a keyed individual a class: `kind_of(individual, class)` with its own attestation.
 /// Returns the individual's id and whether anything was written.
 pub async fn classify<S: Store>(
+    store: &S,
+    ctx: &Ctx<'_>,
+    project: &Project,
+    loc: &Locator,
+    class: &str,
+    attest: &Attest,
+) -> Result<(String, bool), Failure> {
+    let once = || classify_once(store, ctx, project, loc, class, attest);
+    taken_retry(once().await, once).await
+}
+
+async fn classify_once<S: Store>(
     store: &S,
     ctx: &Ctx<'_>,
     project: &Project,

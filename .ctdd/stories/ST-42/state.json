@@ -130,9 +130,9 @@
       "at": "2026-12-06T19:30:15+00:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "not started",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "done",
+      "note": "e2e through the binary (promotion, contradiction, freshness, correct, seen); row 20 by two real processes; classify and assert retry a taken keyed individual",
+      "at": "2026-12-06T19:32:52+00:00"
     },
     "T-9": {
       "status": "todo",
