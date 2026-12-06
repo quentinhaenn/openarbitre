@@ -129,7 +129,8 @@ impl Fx {
                 author: Author::System,
             })
             .collect();
-        ready(s.apply_local(NOW, &lcs)).expect("record");
+        self.c.tick.set(self.c.tick.get() + 100);
+        ready(s.apply_local(NOW + 50_000 + self.c.tick.get(), &lcs)).expect("record");
     }
 }
 
@@ -281,4 +282,142 @@ fn the_pilots_actions_are_hidden_and_refused_on_the_command_line_rows_37_53() {
     }
     assert!(help.stdout.contains("resume"), "{}", help.stdout);
     assert!(help.stdout.contains("unlinked"), "{}", help.stdout);
+}
+
+impl Fx {
+    fn gesture_field(&self, id: &str, field: &str) -> String {
+        let r = RecordId {
+            module: "agents".into(),
+            category: "gesture".into(),
+            id: id.into(),
+        };
+        let s = SqliteStore::open(&self.c.store, &Options::default()).unwrap();
+        let st = ready(s.state(&r)).unwrap().unwrap();
+        st.text(field).unwrap_or_default()
+    }
+
+    fn declare(&self) {
+        let fields = [("model", "sonnet"), ("effort", "high"), ("set_at", "1")];
+        self.put("role", "story-writer", &fields);
+    }
+}
+
+#[test]
+fn a_restart_changes_nothing_and_the_pending_pushes_are_delivered_later_rows_38_62() {
+    // every call of the binary is a process dropped and rebuilt on the same store
+    let f = fx("restart");
+    f.declare();
+    let a = f.launch("alpha");
+    f.tool_says(&[("fk1", &format!("oa-{a}"), r#","state":"stopped""#)]);
+    f.ok(&["agents", "session", "refresh"]);
+    let link = r#"[{"at":5,"by":"launcher","from":"old","to":"fk1"}]"#;
+    f.put("session", &a, &[("links", link)]);
+    for (key, created) in [("push-1", "1"), ("push-2", "2")] {
+        let text = format!("OpenArbitre: message from the pilot: {key} [{key}]");
+        let fields = [
+            ("session", a.as_str()),
+            ("origin", "pilot"),
+            ("kind", "pilot"),
+            ("text", text.as_str()),
+            ("state", "pending"),
+            ("attempts", "0"),
+            ("created_at", created),
+        ];
+        f.put("push", key, &fields);
+    }
+    let read = || {
+        let l = f.ok(&["agents", "session", "list"])["sessions"][0].clone();
+        let r = f.ok(&["agents", "role", "list"])["roles"].clone();
+        let p = f.ok(&["agents", "push", "list"])["pushes"].clone();
+        (l, r, p)
+    };
+    let (row, roles, pushes) = read();
+    assert_eq!(row["state"], "stopped");
+    assert_eq!(row["links"][0]["to"], "fk1");
+    assert_eq!(
+        (
+            row["pending_replies"].as_i64(),
+            row["model_source"].as_str()
+        ),
+        (Some(2), Some("role"))
+    );
+    assert_eq!(
+        (roles[0]["model"].as_str(), roles[0]["effort"].as_str()),
+        (Some("sonnet"), Some("high"))
+    );
+    assert_eq!(pushes.as_array().unwrap().len(), 2);
+    assert_eq!(
+        read(),
+        (row, roles, pushes),
+        "reading twice changes nothing"
+    );
+    // delivered later, one per tick, oldest first
+    f.ok(&["agents", "session", "refresh"]);
+    f.ok(&["agents", "session", "refresh"]);
+    let states: Vec<String> = f.ok(&["agents", "push", "list"])["pushes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["state"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(states, ["delivered", "delivered"]);
+    let argv = f.log("argv.log");
+    let (one, two) = (argv.find("push-1 [push-1]"), argv.find("push-2 [push-2]"));
+    assert!(one.is_some() && two.is_some() && one < two, "{argv}");
+    assert_eq!(f.log("resume.log").lines().count(), 2);
+}
+
+#[test]
+fn a_go_given_by_the_pilot_reaches_the_session_that_asked_at_the_next_tick() {
+    // the whole chain: a proven session deposits, the pilot's go is written, the tick delivers
+    let f = fx("chain");
+    f.declare();
+    let a = f.launch("alpha");
+    f.tool_says(&[(
+        "fk1",
+        &format!("oa-{a}"),
+        r#","status":"idle","state":"done""#,
+    )]);
+    f.ok(&["agents", "session", "refresh"]);
+    let token = f.token_of(&a);
+    let flags = [
+        "--title",
+        "Merge PR 36 of app",
+        "--command",
+        "gh pr merge 36",
+        "--object",
+        "code_review:acme/app#36",
+    ];
+    let args = f.c.deposit_args("authorize", &flags);
+    let (code, d) = f.run(
+        &args,
+        &[("ARBITRE_SESSION", &a), ("ARBITRE_SESSION_TOKEN", &token)],
+    );
+    assert_eq!(code, 0, "{d}");
+    let gid = id_of(&d);
+    let fp = f.gesture_field(&gid, "fingerprint");
+    let go = serde_json::json!({"at": 7, "fingerprint": fp}).to_string();
+    f.put("gesture", &gid, &[("authorized", go.as_str())]);
+    f.ok(&["agents", "session", "refresh"]);
+    let pushes = f.ok(&["agents", "push", "list"])["pushes"].clone();
+
+    assert_eq!(pushes.as_array().unwrap().len(), 1, "{pushes}");
+    assert_eq!(
+        (
+            pushes[0]["state"].as_str(),
+            pushes[0]["via"].as_str(),
+            pushes[0]["origin"].as_str()
+        ),
+        (
+            Some("delivered"),
+            Some("same"),
+            Some(format!("gesture:{gid}").as_str())
+        )
+    );
+    assert_eq!(f.log("stop.log").trim(), "fk1");
+    assert_eq!(f.log("resume.log").trim(), "fk1");
+    let want = format!(
+        "OpenArbitre: the pilot gave the go on gesture {gid}. go given; run it with agents gesture run --gesture <id> ["
+    );
+    assert!(f.log("argv.log").contains(&want), "{}", f.log("argv.log"));
 }

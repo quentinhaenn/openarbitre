@@ -1,5 +1,5 @@
 //! Role declarations: `role set` (pilot only), `role list`, and the reader launch uses (ST-38b
-//! RG-ST38b-1.1). The rules live in `arbitre_agents::role`. Specs: `.ctdd/stories/ST-38b/`.
+//! RG-ST38b-1.1). The rules live in `arbitre_agents::role`. Why: `docs/decisions/ST-38b-resume-push.md`.
 
 use arbitre_agents::role::{Declaration, validate_effort, validate_model, validate_role};
 use arbitre_core::{ActionDescriptor, Status};
