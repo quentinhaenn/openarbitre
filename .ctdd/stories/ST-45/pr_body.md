@@ -14,5 +14,3 @@ Design story: no production code. The deliverable is the wireframe the interface
 **Requirements for the rebuild found on the way** (also in the frames' notes): every action shows pending / applied / error from the server; presence and critical-target prompts enforced by the server; the server flags two active requests on the same object; frictions stored in the arbitre store at capture; per-task status written by the implementing agent (`AGENTS.md`, #117); file edits carry a version check.
 
 **Not decided here:** the order of the rebuild and the backend stories (orchestrator and chat, terminals, C-TDD progress reading, assigned PRs with decision-diff summary, Inbox, project as a server notion, global knowledge, sub-steps). They are placed in the plan next.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
