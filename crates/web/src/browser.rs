@@ -523,6 +523,7 @@ fn stack_view(st: St, s: Stack) -> impl IntoView {
 
 fn settings_view(st: St) -> impl IntoView {
     let minutes = RwSignal::new(String::new());
+    let secs = RwSignal::new(String::new());
     let targets = RwSignal::new(String::new());
     let set = move |action: &'static str, input: Value| {
         let body = encode(&Value::Object([("input".to_string(), input)].into()));
@@ -569,6 +570,19 @@ fn settings_view(st: St) -> impl IntoView {
                     ("key".to_string(), Value::Str("arbitre.presence_minutes".into())),
                     ("value".to_string(), Value::Str(minutes.get_untracked())),
                 ].into()),
+            )>"Save"</button>
+            <h3>"Execution time limit"</h3>
+            <label>"Seconds (1 to 86400) "
+                <input type="number" min="1" max="86400"
+                    prop:value=move || secs.get()
+                    on:input=move |ev| secs.set(event_target_value(&ev)) />
+            </label>
+            <button on:click=move |_| set(
+                "agents.settings.exec-limit",
+                Value::Object([(
+                    "d_exec_secs".to_string(),
+                    Value::Int(secs.get_untracked().trim().parse().unwrap_or(0)),
+                )].into()),
             )>"Save"</button>
             <h3>"Critical targets"</h3>
             <p class="why">"One per line. Saving replaces the whole list; the current list cannot be read yet."</p>

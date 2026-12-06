@@ -1,6 +1,7 @@
 //! Pilot actions on gestures, `resolve`, `settings set` and the redeposit (ST-44). The rules
 //! live in `arbitre_agents::pilot`; this file reads, decides, writes (`03_archi.md`).
 
+use arbitre_agents::exec::D_EXEC_MAX_SECS;
 use arbitre_agents::pilot::{
     Authorized, Extension, Facts, Go, SendBack, Unreadable, conform, done, grant_checks,
     grant_copy, resolve, revoke, send_back, validate_targets, withdraw,
@@ -19,6 +20,7 @@ pub const REVOKE: &str = "agents.gesture.revoke";
 pub const SEND_BACK: &str = "agents.gesture.send-back";
 pub const DONE: &str = "agents.gesture.done";
 pub const SETTINGS_SET: &str = "agents.settings.set";
+pub const EXEC_LIMIT_SET: &str = "agents.settings.exec-limit";
 pub const RESOLVE: &str = "agents.gesture.resolve";
 
 fn pilot(a: ActionDescriptor) -> ActionDescriptor {
@@ -105,6 +107,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 true,
                 list(string(None)),
             )],
+        )),
+        pilot(action(
+            EXEC_LIMIT_SET,
+            "Sets the longest an execution may last (`d_exec_secs`).",
+            vec![d_exec()],
+            vec![d_exec()],
         )),
         mutating({
             let mut input = session_read();
@@ -229,6 +237,7 @@ impl<R: Repo> Agents<R> {
             SEND_BACK => send_back_gesture(&s(input, "id"), &s(input, "note"), ctx).await,
             DONE => done_gesture(&s(input, "id"), ctx).await,
             SETTINGS_SET => settings_set(&strings(input, "critical_targets"), ctx).await,
+            EXEC_LIMIT_SET => exec_limit_set(input, ctx).await,
             _ => self.resolve_gesture(input, ctx).await,
         }
     }
@@ -485,6 +494,30 @@ async fn settings_set<S: Store>(
     )]))
 }
 
+fn d_exec() -> Property {
+    let schema = Schema::Integer {
+        minimum: Some(1),
+        maximum: Some(D_EXEC_MAX_SECS),
+    };
+    prop("d_exec_secs", "Seconds, 1 to 86400.", true, schema)
+}
+
+/// Stores `d_exec_secs` (read at each take, ST-37); the schema bounds the value.
+async fn exec_limit_set<S: Store>(
+    input: &Value,
+    ctx: &Context<'_, S>,
+) -> Result<Output, ActionError> {
+    let Value::Object(o) = input else {
+        unreachable!("input conforms to an object schema")
+    };
+    let Some(&Value::Int(n)) = o.get("d_exec_secs") else {
+        unreachable!("d_exec_secs is required")
+    };
+    let w = record("settings", "pilot", vec![("d_exec_secs", n.to_string())]);
+    ctx.store.apply(&w).await.map_err(map_apply)?;
+    Ok(object([("d_exec_secs", Value::Int(n))]))
+}
+
 #[cfg(test)]
 mod tests {
     use arbitre_agents::settings::Settings;
@@ -652,7 +685,7 @@ mod tests {
             let a = all.iter().find(|a| a.name == n).expect(n);
             (a.pilot_only, a.mutating)
         };
-        for n in [GRANT, REVOKE, SEND_BACK, DONE, SETTINGS_SET] {
+        for n in [GRANT, REVOKE, SEND_BACK, DONE, SETTINGS_SET, EXEC_LIMIT_SET] {
             assert_eq!(flags(n), (true, true), "{n}");
         }
         assert_eq!(flags(RESOLVE), (false, true));
@@ -1062,6 +1095,19 @@ mod tests {
         assert_eq!(stored(), ["prod", "app"], "a refusal writes nothing");
         set(&[]).unwrap();
         assert!(stored().is_empty());
+    }
+
+    #[test]
+    fn exec_limit_is_stored_where_the_executor_reads_it() {
+        let f = fx("exec-limit");
+        let set = |n: i64| {
+            let v = object([("d_exec_secs", Value::Int(n))]);
+            f.call_on(&f.store, sim("h", true), None, EXEC_LIMIT_SET, v)
+        };
+        let view = ModuleStore::new(&f.store, "agents", Author::UiUser, &f.clock);
+        assert_eq!(get(&set(900).unwrap(), "d_exec_secs"), Value::Int(900));
+        let st = block_on(view.state("settings", "pilot")).unwrap().unwrap();
+        assert_eq!(st.unwrap().text("d_exec_secs").as_deref(), Some("900"));
     }
 
     fn deposit_at(f: &Fx, head: &str, clean: bool) -> Result<Value, ActionError> {

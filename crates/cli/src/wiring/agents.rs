@@ -760,6 +760,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 | pilot::SEND_BACK
                 | pilot::DONE
                 | pilot::SETTINGS_SET
+                | pilot::EXEC_LIMIT_SET
                 | pilot::RESOLVE => self.pilot_action(action, &input, ctx).await,
                 exec::RUN => self.run_action(&input, ctx).await,
                 exec::INTERRUPT => self.interrupt(&input, ctx).await,

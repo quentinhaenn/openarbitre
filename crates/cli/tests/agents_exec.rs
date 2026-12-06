@@ -720,3 +720,39 @@ fn a_source_read_kept_during_the_run_is_applied_once_after_it() {
     c.settled(&id);
     assert_eq!(c.status(&id), "active", "nothing pending: nothing applied");
 }
+
+#[test]
+fn any_pending_source_read_other_than_closed_is_cleared_and_closes_nothing() {
+    // ST-34/ST-37 contract (RG-ST37-4.2): `closed` closes the gesture, any other value only clears
+    for value in ["open", "Closed", "done"] {
+        let c = ctx("pending-other");
+        let id = c.granted("other", "sleep 1; exit 2", &[]);
+        c.run(&id, &[]);
+        c.running(&id);
+        c.put(&id, "pending_source_read", value);
+        c.settled(&id);
+        assert!(c.field(&id, "pending_source_read").is_empty(), "{value}");
+        assert_eq!(c.status(&id), "active", "{value}");
+    }
+}
+
+#[test]
+fn serve_start_closes_a_run_a_restart_cut() {
+    // a gesture left `executing` with a free lease: serve's start recovers it, no request needed
+    let c = ctx("serve-recover");
+    let id = c.granted("cut", "exit 0", &[]);
+    c.put(&id, "executing", r#"{"started":1}"#);
+    let env = support::surfaces::Env {
+        store: c.store.clone(),
+        vars: vec![],
+    };
+    let _server = support::surfaces::gui::Server::start(&env, &[]);
+    until("the cut run is closed", || {
+        c.field(&id, "executing").is_empty()
+    });
+    let o: Json = serde_json::from_str(&c.field(&id, "last_outcome")).unwrap();
+    assert_eq!(
+        (o["result"].as_str(), o["cause"].as_str()),
+        (Some("unknown"), Some("lost"))
+    );
+}
