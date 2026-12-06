@@ -57,3 +57,7 @@ Defaults (the recommendation) hold in specs and plan until you answer. Nothing b
 - **M8** A crash between creating the record and the tool launch leaves a record without tool reference and a copy; listed `unknown`, cleaned by ST-39 (`ponytail:` ceiling).
 - **M9** Sandbox on: the card states the `/tmp` write hole (accepted 2026-12-05); a sandboxed session also writes `.claude/.cc-writes/` in its copy, ignored from the copy's git status by an exclude entry (to confirm in the contract run).
 - **M10** Interface: no screen designed. Minimum shown through the catalogue (`agents.session.list`): state, chantier, role, models, sandbox, watched rules, alert. **Flag for the interface story**: session card (state, watched list, `/tmp` note), alert list entry "waiting for permission" and "session introuvable", cap setting field.
+
+## Quentin's answers (2026-12-06)
+
+All recommendations accepted: A1 to A7 (A6: the local contract run is allowed, one session, cheapest model, low effort, $0.10 cap) and M1 (own 10 s session loop beside the 30 s source loop). Minor points M2 to M10: defaults taken.
