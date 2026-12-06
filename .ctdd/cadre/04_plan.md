@@ -84,7 +84,7 @@ The sprint v4.1 ends with the V1 and the mutation catch-up (§ Mutation). ST-46 
 
 | Story | Lane | Content | Dependencies | Size, arbitration, hours |
 |---|---|---|---|---|
-| **ST-49: project as a server notion** | F | A project groups repositories; gestures, sessions, work items and knowledge carry it. Seeded by the `project` record of ST-41. Makes the project parts of ST-46 real. | ST-41, ST-38a | M, strong (foundation contract), ≈ 3 h |
+| **ST-49: project as a server notion** | F | A project groups repositories; gestures, sessions, work items and knowledge carry it. Seeded by the `project` record of ST-41. Makes the project parts of ST-46 real. | ST-41, ST-38a | M, strong (foundation contract), ≈ 3 h. **Done 2026-12-06** (server PR 1, interface PR 2; decision `docs/decisions/ST-49-project.md`) |
 | **ST-50: orchestrator per project and its chat** | A | One orchestrator session per project (a role, outside the `N_sessions` limit), its state in one line, a chat thread with it (send through `send_reply`, read from the session report). The cross-project "my agent" chat (01a section 2) waits for ST-55. | ST-38b, ST-49 | L, strong, ≈ 4 h |
 | **ST-51: terminals** | A, U | A terminal on a session's copy, from the interface. `tiny_http` has no WebSocket: a short spike at the head of the story picks the transport without a new server framework. Local only, pilot route. May fold into ST-50 (Q-G5-1). | ST-50 | M, strong, ≈ 3 h |
 | **ST-52: C-TDD progress and task status** | A | Phases and the `tasks` map read per work item (ST-39 store; `state.json` of the repository for work not launched by OpenArbitre); the "waiting for plan review" state; approve and request changes as pilot actions (not a go, no presence). | ST-39 | M, medium, ≈ 2.5 h |

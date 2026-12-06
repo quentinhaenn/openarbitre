@@ -16,8 +16,9 @@ export function availability(catalogue: Set<string> | null, needs: string[]): Av
 /** Parts without an API yet: what the frame shows, and the story that makes it real. */
 export type Greyed = { title: string; what: string; story: string }
 export const GREYED = {
-  overview: { title: 'Overview of every project', what: 'Four numbers across projects, “My agent”, and the projects that need you now, as cards.', story: 'ST-49, ST-50 (project as a server notion)' },
-  orchestrator: { title: 'Orchestrator of the project', what: 'What it does now, its state, and a chat to talk to it.', story: 'ST-49, ST-50' },
+  overview: { title: 'My agent and ranking by risk', what: 'The “My agent” chat, the story progress on each project card, and the projects ranked by high risk (today a project needs you now when a critical request waits).', story: 'ST-55 (my agent), ST-52 (progress), no story yet (ranking by high risk)' },
+  projects: { title: 'Projects: cards, menu counts and project home', what: 'Requests and sessions grouped by project, with counts.', story: 'ST-49 (needs a server with arbitre.project.list)' },
+  orchestrator: { title: 'Orchestrator of the project', what: 'What it does now, its state, and a chat to talk to it.', story: 'ST-50' },
   messages: { title: 'Message box and terminal of a session', what: 'Talk to a session, enter its terminal.', story: 'ST-50, ST-51' },
   progress: { title: 'Progress of the stories', what: 'Every story with its eight steps, what waits for you, task status and plan review.', story: 'ST-52' },
   prs: { title: 'Pull requests', what: 'Pull requests for you, what each decides, rules that must hold, checks, Merge now and Hand to an agent.', story: 'ST-53' },
