@@ -1,0 +1,110 @@
+{
+  "feature": "ST-59 — Slipped from yesterday and capacity",
+  "started_at": "2026-12-06T00:00:00+00:00",
+  "source": ".ctdd/cadre/04_plan.md § ST-59 (v4.2)",
+  "current_phase": "7_implementation",
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-59/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-59/02_specs.md",
+      "questions_for_quentin": [
+        "A-1",
+        "A-2",
+        "A-3"
+      ],
+      "note": "defaults hold (recommendations) until answered"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-59/03_archi.md",
+      "note": "Supporting zone"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-59/04_plan.md",
+      "version": 2,
+      "zones": ".ctdd/stories/ST-59/zones.toml"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-59/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "PASSE AVEC RÉSERVES",
+          "findings": {
+            "blocking": [],
+            "major": [
+              "F-1",
+              "F-2"
+            ],
+            "minor": [
+              "F-3",
+              "F-4",
+              "F-5"
+            ]
+          },
+          "changes_applied": true
+        }
+      ]
+    },
+    "6_skeleton": {
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "in_progress"
+    },
+    "8_review": {
+      "status": "todo"
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "rules and unit tests",
+      "at": "2026-12-06T20:03:05+00:00"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "codec, flags, revalidate",
+      "at": "2026-12-06T20:04:08+00:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "edit --planned",
+      "at": "2026-12-06T20:04:08+00:00"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "capacity, day, overflow",
+      "at": "2026-12-06T20:04:08+00:00"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "push",
+      "at": "2026-12-06T20:04:09+00:00"
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "CLI end to end",
+      "at": "2026-12-06T00:00:00+00:00"
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "Today screen and dist",
+      "at": "2026-12-06T00:00:00+00:00"
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "CI, review, PR body",
+      "at": "2026-12-06T00:00:00+00:00"
+    }
+  },
+  "ddd_zone": "supporting",
+  "da_max_iterations": 3,
+  "arbitrations": ".ctdd/stories/ST-59/arbitrations.md"
+}

@@ -1,0 +1,2 @@
+# ST-59 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/plan/src/day.rs, item.rs, lib.rs, actions.rs (rules and actions).

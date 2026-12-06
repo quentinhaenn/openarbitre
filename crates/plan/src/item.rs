@@ -172,6 +172,27 @@ pub fn rank_change(rank: &str) -> Change {
     Change::field("rank", format!("\"{rank}\"").as_bytes())
 }
 
+/// The planned day of `plan/item/<id>`: `None` when absent or empty. Stored as a JSON string
+/// `YYYY-MM-DD` (ST-59 RG-ST59-1); `Err(stored text)` when it does not decode.
+pub fn planned_of(st: &RecordState) -> Result<Option<String>, String> {
+    let Some(v) = st.text("planned_day") else {
+        return Ok(None);
+    };
+    match v.strip_prefix('"').and_then(|r| r.strip_suffix('"')) {
+        Some("") => Ok(None),
+        Some(d) if crate::day::valid_date(d) => Ok(Some(d.to_string())),
+        _ => Err(v),
+    }
+}
+
+/// The change that stores the planned day, or clears it (`None`).
+pub fn planned_change(day: Option<&str>) -> Change {
+    Change::field(
+        "planned_day",
+        format!("\"{}\"", day.unwrap_or("")).as_bytes(),
+    )
+}
+
 /// What `plan.edit` asks for.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Edit {
@@ -182,6 +203,8 @@ pub struct Edit {
     pub priority: Option<Priority>,
     pub urgent: Option<bool>,
     pub minutes: Option<u32>,
+    pub planned: Option<String>,
+    pub remove_planned: bool,
 }
 
 /// Refusal `not_creator`, naming the creator.
@@ -207,7 +230,13 @@ pub fn check_edit(
     if *edit == Edit::default() {
         return refuse(
             "nothing_to_change",
-            "nothing to change: give at least one of --title, --type, --due, --remove-due, --priority, --urgent, --minutes",
+            "nothing to change: give at least one of --title, --type, --due, --remove-due, --priority, --urgent, --minutes, --planned, --remove-planned",
+        );
+    }
+    if edit.planned.is_some() && edit.remove_planned {
+        return refuse(
+            "conflicting_options",
+            "--planned and --remove-planned exclude each other",
         );
     }
     if edit.due.is_some() && edit.remove_due {
@@ -314,8 +343,8 @@ pub(crate) fn object<const N: usize>(kv: [(&str, Value); N]) -> Value {
     )
 }
 
-/// The output object of an item; `due`, `overdue`, `urgent`, `position` only when they carry a
-/// value. `planned` is the planned day, `not planned` without one (RG-ST06-1.2).
+/// The output object of an item; `due`, `overdue`, `slipped`, `later`, `urgent`, `position` only
+/// when they carry a value. `planned` is the planned day, `not planned` without one (RG-ST06-1.2).
 pub fn to_value(
     item: &Item,
     ext: Extension,
@@ -347,6 +376,13 @@ pub fn to_value(
         today,
     ) {
         put("overdue", Value::Bool(true));
+    }
+    let active = item.stored == StoredStatus::Active;
+    if crate::day::slipped(planned, active, today) {
+        put("slipped", Value::Bool(true));
+    }
+    if crate::day::later(planned, active, today) {
+        put("later", Value::Bool(true));
     }
     if ext.urgent {
         put("urgent", Value::Bool(true));

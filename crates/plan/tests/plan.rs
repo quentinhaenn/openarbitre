@@ -691,6 +691,11 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
             "plan.now",
             "plan.move",
             "plan.apply",
+            "plan.day",
+            "plan.overflow",
+            "plan.push",
+            "plan.capacity.show",
+            "plan.capacity.set",
             "plan.weights.show",
             "plan.weights.set"
         ]
@@ -708,7 +713,17 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
         .filter(|d| !d.mutating)
         .map(|d| d.name.as_str())
         .collect();
-    assert_eq!(reads, ["plan.list", "plan.show", "plan.weights.show"]);
+    assert_eq!(
+        reads,
+        [
+            "plan.list",
+            "plan.show",
+            "plan.day",
+            "plan.overflow",
+            "plan.capacity.show",
+            "plan.weights.show"
+        ]
+    );
     Catalog::build(&[], &[("plan", a)]).expect("valid catalogue");
 }
 
@@ -1286,4 +1301,263 @@ fn the_pinned_question_is_the_first_in_stack_order() {
     assert_eq!(sub(&v, "question", "id"), Some(q1));
     assert_eq!(sub(&v, "urgent", "id"), Some(q3));
     let _ = q2;
+}
+
+// ST-59: planned day, slipped, capacity, overflow, push (cases 1 to 11 of the specs)
+
+fn task(h: &H, title: &str, minutes: i64) -> String {
+    add_as(h, title, &[("minutes", Value::Int(minutes))])
+}
+
+fn flags(v: &Value) -> (bool, bool) {
+    (
+        get(v, "slipped") == Some(&Value::Bool(true)),
+        get(v, "later") == Some(&Value::Bool(true)),
+    )
+}
+
+fn by_title(h: &H, title: &str) -> Value {
+    h.list(None)
+        .into_iter()
+        .find(|v| text(v, "title") == title)
+        .expect(title)
+}
+
+fn capacity(h: &H, minutes: i64) {
+    h.call(
+        "plan.capacity.set",
+        inp(&[("minutes", Value::Int(minutes))]),
+    )
+    .unwrap();
+}
+
+fn ids(v: &[&str]) -> Value {
+    Value::List(v.iter().map(|i| s(i)).collect())
+}
+
+fn moves(h: &H) -> Vec<String> {
+    match get(&h.call("plan.overflow", inp(&[])).unwrap(), "moves") {
+        Some(Value::List(l)) => l.iter().map(|m| text(m, "id")).collect(),
+        other => panic!("moves: {other:?}"),
+    }
+}
+
+#[test]
+fn slipped_later_and_the_planned_day() {
+    let h = h();
+    for t in ["early", "today", "late", "none"] {
+        task(&h, t, 30);
+    }
+    for (t, day) in [
+        ("early", "2026-01-14"),
+        ("today", TODAY),
+        ("late", "2026-01-16"),
+    ] {
+        let id = text(&by_title(&h, t), "id");
+        h.edit(&id, &[("planned", s(day))]).unwrap();
+    }
+    let seen = |t: &str| {
+        let v = by_title(&h, t);
+        (text(&v, "planned"), flags(&v))
+    };
+    assert_eq!(seen("early"), ("2026-01-14".into(), (true, false)));
+    assert_eq!(seen("today"), (TODAY.into(), (false, false)));
+    assert_eq!(seen("late"), ("2026-01-16".into(), (false, true)));
+    assert_eq!(seen("none"), ("not planned".into(), (false, false)));
+    // done never slips
+    let early = text(&by_title(&h, "early"), "id");
+    let done = h.id_only("plan.done", &early).unwrap();
+    assert_eq!(flags(&done), (false, false));
+    assert_eq!(text(&done, "planned"), "2026-01-14");
+    assert_eq!(err(h.edit(&early, &[("planned", s(TODAY))])), "finished");
+    // taking the day back
+    let late = text(&by_title(&h, "late"), "id");
+    let v = h.edit(&late, &[("remove_planned", s("yes"))]).unwrap();
+    assert_eq!(
+        (text(&v, "planned").as_str(), flags(&v)),
+        ("not planned", (false, false))
+    );
+}
+
+#[test]
+fn planned_and_remove_planned_exclude_each_other_and_count_as_a_change() {
+    let h = h();
+    let id = task(&h, "t", 30);
+    let both = [("planned", s(TODAY)), ("remove_planned", s("yes"))];
+    assert_eq!(err(h.edit(&id, &both)), "conflicting_options");
+    assert_eq!(err(h.edit(&id, &[])), "nothing_to_change");
+    h.edit(&id, &[("planned", s(TODAY))]).unwrap();
+    assert_eq!(
+        h.ext_fields(&id)
+            .into_iter()
+            .find(|(f, _)| f == "planned_day"),
+        Some(("planned_day".into(), "\"2026-01-15\"".into()))
+    );
+}
+
+#[test]
+fn a_bad_stored_day_or_capacity_reads_as_unset_and_revalidate_names_it() {
+    let h = h();
+    let id = task(&h, "t", 30);
+    write_ext(&h, &id, "planned_day", "\"2026-02-30\"");
+    assert_eq!(text(&by_title(&h, "t"), "planned"), "not planned");
+    ready(h.view("plan").apply(&[(
+        "settings".into(),
+        "capacity".into(),
+        Change::field("minutes", b"0"),
+    )]))
+    .unwrap();
+    assert_eq!(int(&h.call("plan.day", inp(&[])).unwrap(), "capacity"), 360);
+    let problems = |category: &str, id: &str| {
+        ready(Module::<SimStore>::revalidate(
+            &Plan,
+            &[(category.to_string(), id.to_string())],
+            &h.view("plan"),
+        ))
+        .unwrap()
+        .into_iter()
+        .map(|p| p.id)
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(problems("item", &id), ["bad_planned"]);
+    assert_eq!(problems("settings", "capacity"), ["bad_capacity"]);
+    write_ext(&h, &id, "planned_day", "\"\"");
+    assert_eq!(problems("item", &id), Vec::<String>::new(), "empty = none");
+}
+
+#[test]
+fn capacity_defaults_to_six_hours_and_refuses_out_of_range() {
+    let h = h();
+    let show = |h: &H| int(&h.call("plan.capacity.show", inp(&[])).unwrap(), "minutes");
+    assert_eq!(show(&h), 360);
+    capacity(&h, 90);
+    assert_eq!(show(&h), 90);
+    for bad in [0, 1441, -5] {
+        let r = h.call("plan.capacity.set", inp(&[("minutes", Value::Int(bad))]));
+        assert_eq!(err(r), "capacity_out_of_range", "{bad}");
+    }
+    assert_eq!(
+        err(h.call("plan.capacity.set", inp(&[]))),
+        "capacity_out_of_range"
+    );
+    assert_eq!(show(&h), 90, "refusals changed nothing");
+    capacity(&h, 1440);
+    assert_eq!(show(&h), 1440);
+}
+
+#[test]
+fn day_counts_the_load_against_the_capacity_without_later_tasks() {
+    let h = h();
+    capacity(&h, 60);
+    for (t, m) in [("a", 30), ("b", 30), ("c", 45), ("later", 90)] {
+        task(&h, t, m);
+    }
+    let later = text(&by_title(&h, "later"), "id");
+    h.edit(&later, &[("planned", s("2026-01-16"))]).unwrap();
+    let a = text(&by_title(&h, "a"), "id");
+    h.edit(&a, &[("planned", s("2026-01-10"))]).unwrap();
+    let d = h.call("plan.day", inp(&[])).unwrap();
+    let got = ["capacity", "load", "over", "fits", "slipped", "later"].map(|k| int(&d, k));
+    assert_eq!(got, [60, 105, 45, 2, 1, 1]);
+    assert_eq!(text(&d, "date"), TODAY);
+}
+
+#[test]
+fn overflow_is_the_tail_after_the_fitting_prefix_and_writes_nothing() {
+    let h = h();
+    capacity(&h, 60);
+    task(&h, "a", 30);
+    task(&h, "b", 30);
+    let o = h.call("plan.overflow", inp(&[])).unwrap();
+    assert_eq!(moves(&h), Vec::<String>::new(), "load = capacity fits");
+    assert_eq!(text(&o, "note"), "the day fits: nothing to push");
+    let c = task(&h, "c", 1);
+    let d = task(&h, "d", 20);
+    let o = h.call("plan.overflow", inp(&[])).unwrap();
+    assert_eq!(
+        moves(&h),
+        [c.clone(), d.clone()],
+        "one minute over: the bottom goes"
+    );
+    assert_eq!(
+        (int(&o, "minutes"), text(&o, "to")),
+        (21, "2026-01-16".into())
+    );
+    assert_eq!(get(&o, "note"), None);
+    let before = h.snapshot();
+    h.call("plan.overflow", inp(&[])).unwrap();
+    h.call("plan.day", inp(&[])).unwrap();
+    h.call("plan.capacity.show", inp(&[])).unwrap();
+    assert_eq!(h.snapshot(), before, "reads write nothing");
+}
+
+#[test]
+fn a_first_task_longer_than_the_day_stays() {
+    let h = h();
+    capacity(&h, 60);
+    task(&h, "big", 90);
+    let small = task(&h, "small", 5);
+    assert_eq!(moves(&h), [small]);
+    assert_eq!(int(&h.call("plan.day", inp(&[])).unwrap(), "fits"), 1);
+}
+
+#[test]
+fn push_moves_exactly_the_shown_tasks_and_bring_back_undoes_it() {
+    let h = h();
+    capacity(&h, 60);
+    task(&h, "a", 30);
+    task(&h, "b", 30);
+    let c = task(&h, "c", 10);
+    let d = task(&h, "d", 10);
+    let r = h
+        .call("plan.push", inp(&[("ids", ids(&[&d, &c]))]))
+        .unwrap();
+    assert_eq!((int(&r, "moved"), text(&r, "to")), (2, "2026-01-16".into()));
+    for t in ["c", "d"] {
+        let v = by_title(&h, t);
+        assert_eq!(
+            (text(&v, "planned").as_str(), flags(&v)),
+            ("2026-01-16", (false, true))
+        );
+    }
+    assert_eq!(text(&by_title(&h, "a"), "planned"), "not planned");
+    let day = h.call("plan.day", inp(&[])).unwrap();
+    assert_eq!(
+        [int(&day, "load"), int(&day, "over"), int(&day, "later")],
+        [60, 0, 2]
+    );
+    assert_eq!(
+        err(h.call("plan.push", inp(&[("ids", ids(&[&c, &d]))]))),
+        "nothing_to_push"
+    );
+    // bring one back
+    let v = h.edit(&c, &[("remove_planned", s("yes"))]).unwrap();
+    assert_eq!(flags(&v), (false, false));
+    assert_eq!(int(&h.call("plan.day", inp(&[])).unwrap(), "load"), 70);
+}
+
+#[test]
+fn push_refuses_a_list_that_is_not_the_one_shown_and_writes_nothing() {
+    let h = h();
+    capacity(&h, 30);
+    let a = task(&h, "a", 30);
+    let b = task(&h, "b", 10);
+    let c = task(&h, "c", 10);
+    let before = h.snapshot();
+    let attempts = [
+        ("partial", ids(&[&b])),
+        ("extra", ids(&[&a, &b, &c])),
+        ("duplicate", ids(&[&b, &b])),
+        ("prefix", ids(&[&b[..4], &c[..4]])),
+        ("empty", ids(&[])),
+        ("other task", ids(&[&a, &c])),
+    ];
+    for (name, list) in attempts {
+        let r = h.call("plan.push", inp(&[("ids", list)]));
+        assert_eq!(err(r), "proposal_changed", "{name}");
+    }
+    assert_eq!(err(h.call("plan.push", inp(&[]))), "proposal_changed");
+    assert_eq!(h.snapshot(), before);
+    h.call("plan.push", inp(&[("ids", ids(&[&b, &c]))]))
+        .unwrap();
 }

@@ -1,0 +1,265 @@
+//! Actions of the day: capacity, day summary, overflow proposal, push (ST-59,
+//! `.ctdd/stories/ST-59/`). No rule lives here: the rules are in `day`.
+
+use alloc::boxed::Box;
+use alloc::collections::BTreeSet;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+
+use arbitre_core::{ActionError, Change, Context, Item, Property, Schema, Store, Value};
+
+use crate::actions::first_sight;
+use crate::item::{self, object};
+use crate::{Pile, day, map_store, own_changes, prop, today, write};
+
+fn int_schema() -> Schema {
+    Schema::Integer {
+        minimum: None,
+        maximum: None,
+    }
+}
+
+fn text_schema() -> Schema {
+    Schema::String {
+        min_length: None,
+        max_length: None,
+    }
+}
+
+fn count(n: usize) -> Value {
+    Value::Int(i64::try_from(n).unwrap_or(i64::MAX))
+}
+
+fn minutes(n: u64) -> Value {
+    Value::Int(i64::try_from(n).unwrap_or(i64::MAX))
+}
+
+/// The capacity of a day in minutes: the setting, or the default (RG-ST59-3).
+async fn capacity<S: Store>(ctx: &Context<'_, S>) -> Result<u32, ActionError> {
+    let st = ctx
+        .store
+        .state("settings", "capacity")
+        .await
+        .map_err(map_store)?;
+    Ok(st
+        .and_then(|s| s.text("minutes"))
+        .and_then(|t| day::decode_capacity(&t).ok())
+        .unwrap_or(day::DEFAULT_CAPACITY))
+}
+
+pub(crate) fn capacity_props() -> Vec<Property> {
+    vec![prop(
+        "minutes",
+        "Minutes of work in a day, 1 to 1440.",
+        true,
+        Schema::Integer {
+            minimum: Some(1),
+            maximum: Some(i64::from(day::MAX_CAPACITY)),
+        },
+    )]
+}
+
+pub(crate) async fn capacity_show<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionError> {
+    Ok(object([(
+        "minutes",
+        Value::Int(i64::from(capacity(ctx).await?)),
+    )]))
+}
+
+/// `plan.capacity.set`: the setting record next to the weights (RG-ST59-3).
+pub(crate) async fn capacity_set<S: Store>(
+    input: &Value,
+    ctx: &Context<'_, S>,
+) -> Result<Value, ActionError> {
+    let given = match input {
+        Value::Object(o) => match o.get("minutes") {
+            Some(Value::Int(m)) => day::decode_capacity(&m.to_string()).ok(),
+            _ => None,
+        },
+        _ => None,
+    };
+    let Some(m) = given else {
+        return Err(ActionError::refusal(
+            "capacity_out_of_range",
+            format!("capacity is 1 to {} minutes", day::MAX_CAPACITY),
+        ));
+    };
+    let own = vec![(
+        "settings".to_string(),
+        "capacity".to_string(),
+        Change::field("minutes", m.to_string().as_bytes()),
+    )];
+    write(&ctx.store, own, &[]).await?;
+    Ok(object([("minutes", Value::Int(i64::from(m)))]))
+}
+
+/// The day list (the stack without the `later` items, in stack order) and how many of it fit.
+fn day_list<'a>(pile: &'a Pile, today: &str, capacity: u32) -> (Vec<&'a Item>, usize) {
+    let list: Vec<&Item> = pile
+        .order
+        .iter()
+        .filter_map(|r| pile.find(&r.id))
+        .filter(|i| !day::later(pile.planned(&i.id).as_deref(), true, today))
+        .collect();
+    let durations: Vec<u32> = list.iter().map(|i| pile.ext(i).duration).collect();
+    let fits = day::fits(&durations, capacity);
+    (list, fits)
+}
+
+fn total(pile: &Pile, items: &[&Item]) -> u64 {
+    items.iter().map(|i| u64::from(pile.ext(i).duration)).sum()
+}
+
+/// `plan.day`: planned load against capacity, where it runs out (RG-ST59-4).
+pub(crate) async fn summary<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionError> {
+    let pile = first_sight(ctx, None).await?;
+    let (today, cap) = (today(ctx.clock), capacity(ctx).await?);
+    let (list, fits) = day_list(&pile, &today, cap);
+    let load = total(&pile, &list);
+    let slipped = pile
+        .order
+        .iter()
+        .filter(|r| day::slipped(pile.planned(&r.id).as_deref(), true, &today))
+        .count();
+    Ok(object([
+        ("capacity", Value::Int(i64::from(cap))),
+        ("date", Value::Str(today)),
+        ("fits", count(fits)),
+        ("later", count(pile.order.len() - list.len())),
+        ("load", minutes(load)),
+        ("over", minutes(load.saturating_sub(u64::from(cap)))),
+        ("slipped", count(slipped)),
+    ]))
+}
+
+pub(crate) fn summary_props() -> Vec<Property> {
+    let int = |name: &str, what: &str| prop(name, what, true, int_schema());
+    vec![
+        int("capacity", "Capacity of the day, minutes."),
+        prop("date", "Today.", true, text_schema()),
+        int("fits", "Tasks of the day list that fit in the capacity."),
+        int("later", "Active tasks planned for a later day."),
+        int("load", "Planned minutes of the day list."),
+        int("over", "Minutes over the capacity, 0 when it fits."),
+        int("slipped", "Active tasks planned for an earlier day."),
+    ]
+}
+
+/// What the push would move and the day it moves to: tomorrow, and the tasks after the fitting
+/// prefix.
+fn proposal<'a>(
+    pile: &'a Pile,
+    today: &str,
+    cap: u32,
+) -> Result<(String, Vec<&'a Item>), ActionError> {
+    let to = day::tomorrow(today)
+        .ok_or_else(|| ActionError::tool_error("internal_error", "today is not a date"))?;
+    let (list, fits) = day_list(pile, today, cap);
+    Ok((to, list[fits..].to_vec()))
+}
+
+/// `plan.overflow`: the proposal of frame 04b; writes nothing (RG-ST59-5).
+pub(crate) async fn overflow<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionError> {
+    let pile = first_sight(ctx, None).await?;
+    let (to, moves) = proposal(&pile, &today(ctx.clock), capacity(ctx).await?)?;
+    let lines = moves
+        .iter()
+        .map(|i| {
+            object([
+                ("duration", Value::Int(i64::from(pile.ext(i).duration))),
+                ("id", Value::Str(i.id.clone())),
+                ("title", Value::Str(i.title.clone())),
+            ])
+        })
+        .collect();
+    let mut out = object([
+        ("minutes", minutes(total(&pile, &moves))),
+        ("moves", Value::List(lines)),
+        ("to", Value::Str(to)),
+    ]);
+    if let (Value::Object(o), true) = (&mut out, moves.is_empty()) {
+        o.insert(
+            "note".into(),
+            Value::Str("the day fits: nothing to push".into()),
+        );
+    }
+    Ok(out)
+}
+
+pub(crate) fn overflow_props() -> Vec<Property> {
+    let line = Schema::Object(vec![
+        prop("duration", "Minutes.", true, int_schema()),
+        prop("id", "Item id.", true, text_schema()),
+        prop("title", "Title.", true, text_schema()),
+    ]);
+    vec![
+        prop("minutes", "Minutes that would move.", true, int_schema()),
+        prop(
+            "moves",
+            "Tasks that would move, in list order.",
+            true,
+            Schema::List(Box::new(line)),
+        ),
+        prop("note", "Why nothing moves.", false, text_schema()),
+        prop("to", "The day they would move to.", true, text_schema()),
+    ]
+}
+
+/// `plan.push`: plans the proposal's tasks for tomorrow, only if `ids` are exactly the proposal's
+/// (RG-ST59-6).
+pub(crate) async fn push<S: Store>(
+    input: &Value,
+    ctx: &Context<'_, S>,
+) -> Result<Value, ActionError> {
+    let pile = first_sight(ctx, None).await?;
+    let (to, moves) = proposal(&pile, &today(ctx.clock), capacity(ctx).await?)?;
+    if moves.is_empty() {
+        return Err(ActionError::refusal(
+            "nothing_to_push",
+            "the day fits: nothing to push",
+        ));
+    }
+    let given: Vec<&str> = match input {
+        Value::Object(o) => match o.get("ids") {
+            Some(Value::List(l)) => l
+                .iter()
+                .filter_map(|v| match v {
+                    Value::Str(s) => Some(s.as_str()),
+                    _ => None,
+                })
+                .collect(),
+            _ => vec![],
+        },
+        _ => vec![],
+    };
+    let proposed: BTreeSet<&str> = moves.iter().map(|i| i.id.as_str()).collect();
+    if given.len() != proposed.len() || given.iter().copied().collect::<BTreeSet<_>>() != proposed {
+        return Err(ActionError::refusal(
+            "proposal_changed",
+            "the tasks to push changed: read the proposal again with arbitre plan overflow",
+        ));
+    }
+    let mut own = Vec::new();
+    for i in &moves {
+        if pile.record(&i.id).is_none() {
+            own.extend(own_changes(&i.id, &pile.ext(i)));
+        }
+        own.push((
+            "item".to_string(),
+            i.id.clone(),
+            item::planned_change(Some(&to)),
+        ));
+    }
+    write(&ctx.store, own, &[]).await?;
+    Ok(object([
+        ("moved", count(moves.len())),
+        ("to", Value::Str(to)),
+    ]))
+}
+
+pub(crate) fn push_props() -> Vec<Property> {
+    vec![
+        prop("moved", "Tasks planned for tomorrow.", true, int_schema()),
+        prop("to", "The day they were planned for.", true, text_schema()),
+    ]
+}
