@@ -3,7 +3,7 @@
 ## Traçabilité
 - Sources qui font foi : `01_story.md` (dont « Arbitrages de Quentin (2026-12-05) » et suivants), `02_specs.md` (SPEC-US-19 à 35), `03_archi.md` (« Extension du 2026-12-05 » et « Arbitrages de Quentin sur l'architecture (2026-12-05) »), `05b_da_specs_v4.md` (toutes les sections d'arbitrage), **`05c_da_plan_v4.md` (revue du plan v4 et « Arbitrages de Quentin (2026-12-05) » : mode berserk, garde de performance, ST-37 dans J1)**, `recalibration_measures.md` (coefficients mesurés), `backlog.md`, `CADRAGE.md`, `CONTRIBUTING.md` (règles de CI), état des stories dans `.ctdd/stories/`.
 - Version précédente : v4 du 2026-12-05 (historique git), elle-même issue de `history/04_plan_v3.md` (validée le 2026-11-03, recalibrée le 2026-11-06) et de sa revue `history/05_da_review_v3.md`.
-- Date : 2026-12-05 · Statut : **v4.1 validée**. **v4.2 du 2026-12-06** (§ « What changes from v4.1 to v4.2 ») : **DRAFT**, à soumettre à Quentin · Cycle sans code.
+- Date : 2026-12-05 · Statut : **v4.1 validée**. **v4.2 du 2026-12-06** (§ « What changes from v4.1 to v4.2 ») : **approuvée par Quentin** · Cycle sans code.
 - **Objet de la v4** : le recalibrage qui place le module agents et la mémoire partagée. **Objet de la v4.1** : résoudre F-1 à F-14 de `05c_da_plan_v4.md` et appliquer le mode berserk. Ce qui reste valide de la v3 est gardé : identifiants des stories, règles de collision et d'intégration, amendement du socle, fiches des stories hors V1. **Une fiche v3 non reprise ici fait foi telle quelle dans `history/04_plan_v3.md`**, avec les seuls écarts listés au § « Après la V1 ».
 - Identifiants stables. Nouveaux en v4 : `ST-A1` (amendement du socle), `ST-33` à `ST-43`, spike `S7`. Le spike « trousseau hors session » de la v3, appelé S6, devient **S8** : le nom S6 est pris par l'archi du 2026-12-05 (WebAuthn, verrouillage, performance de `serve`). **Nouveaux en v4.1** : `ST-44` (actions du pilote sur les gestes, retour à la session), `ST-38a` et `ST-38b` (ST-38 scindée, comme ST-15a/15b en v3), PR `CI-1` et `CI-35` (`ci-change`), gestes `G-4b`, `G-6`, `G-7`.
 - Déjà fait, sans story : ST-01 à ST-04 (socle), spikes S1-A, S4 (S4-R), S5, et le **réglage des agents** (`AGENTS.md`, fusionné : `e42a07e`).
@@ -41,7 +41,7 @@ Written in English (`CONTRIBUTING.md`, "Language"); the v4.1 sections stay in Fr
 |---|---|---|
 | J1 | planned at evening 10 | merged on 2026-12-06 (G-5) |
 | Unit | evenings and lane minutes | **hours of active session** (lane minutes / 2.0 / 60, G-5); the usage budget, not the calendar, is the constraint |
-| Interface | Leptos PWA (`arbitre-web`), lane U ends with ST-36 | **React rebuild of the ST-45 wireframe, screen by screen** (ST-46 to ST-48), lane U; the Leptos code is removed at the end of ST-48 |
+| Interface | Leptos PWA (`arbitre-web`), lane U ends with ST-36 | **React rebuild of the whole ST-45 wireframe in one story** (ST-46), lane U; missing backend greyed as "Not implemented yet"; the Leptos code is removed at its end |
 | New server needs | none | **nine stories** (ST-49 to ST-57) taken from the stubs of the wireframe |
 | V1 | ST-42, ST-39, ST-38b; ST-43 right after | same stories, still first; **ST-43 is part of the V1** (Q-G5-2) |
 | Lane D | ST-23 onwards after the V1 | unchanged order; ST-23 → ST-24 now also feed the decision summary of ST-53 |
@@ -49,34 +49,25 @@ Written in English (`CONTRIBUTING.md`, "Language"); the v4.1 sections stay in Fr
 ### Priority when lanes compete for the usage budget
 
 1. **Rest of the V1**: ST-42 (F); ST-39 → ST-38b → ST-43 (A). Sheets above, unchanged.
-2. **Rebuild of screens 1 to 3** (U): they need almost no new backend, so they run in parallel with the V1 from now on.
+2. **Interface rebuild** (U, ST-46): needs no new backend, so it runs in parallel with the V1 from now on.
 3. **New server stories**, each with the screens that wait for it.
 4. **Lane D** when budget is left.
 
-The sprint v4.1 ends with the V1 and the mutation catch-up (§ Mutation). The rebuild stories that start before the catch-up run under the same suspension.
+The sprint v4.1 ends with the V1 and the mutation catch-up (§ Mutation). ST-46 starts before the catch-up and runs under the same suspension.
 
 ### Lane U: the React rebuild
 
-Shared completion criteria for ST-46 to ST-48: the listed frames reproduced on real data from `arbitre serve`; every row and action reachable by keyboard; empty, loading and "service down" states (frame 07b); AA contrast on the light theme; the client derives nothing the server can state (risk, project, age come from the API); plain words from `wireframe/jargon.md`.
+**One story, one session (Quentin, 2026-12-06).** The throwaway prototype (`proto/st-45`, `prototype/ui/`, about 2,800 lines of React) already holds every screen; the rebuild is mostly mechanical, so it is not split per screen.
 
-#### ST-46: React shell, Needs you and the request panel
-- **Frames**: 01b (sections 3 and 4), 01c (all but section 2), 02a, 02b, 03b, 07a, 07b.
-- **Server additions (small)**: project (derived from the copy name until ST-49), creation time and risk in `agents.gesture.list` / `show`; the `unknown` outcome mapped; a `defer` action ("Remind me", `pilot_only`).
-- **Build**: Vite, React and TypeScript under `crates/web`, lockfile committed, exact versions, `ignore-scripts`, each dependency justified in the PR; the built files committed and served by `arbitre serve` as today. A `ci-change` PR adds the check "committed build = sources". The Node/npm foundation amendment (decision ST-45) is declared in this story.
-- **Dependencies**: none left (ST-36, ST-37, ST-44 merged). **Size** M, arbitration medium, **≈ 3 h**.
+#### ST-46: React interface, every wireframe screen
+- **Frames**: all of `wireframe/` (01a to 10b), plus Settings.
+- **Real where the API exists today** (`review_proto_v5.md`, section 5): Needs you and the request panel (`agents.gesture.*`), presence and Touch ID (`/api/presence`, pilot routes), Settings › Safety (`agents.settings.set`, `arbitre.settings.set`), Today (`plan.*`), Sessions (`agents.session.*`), Knowledge (`arbitre.memory.*`).
+- **Everything else is shown greyed, marked "Not implemented yet"** with the story that makes it real (ST-49 to ST-57, lane D, calendar after the V1). No fake data reaches the build: the prototype's `data.ts` and simulated store are not carried over.
+- **Completion**: frames reproduced on real data where it exists; every row and action reachable by keyboard; empty, loading and "service down" states (07b); AA contrast on the light theme; the client derives nothing the server can state (a field the API lacks is shown absent, not guessed); plain words from `wireframe/jargon.md`. At the end, the Leptos code and its build step are removed.
+- **Build**: Vite, React and TypeScript under `crates/web`, lockfile committed, exact versions, `ignore-scripts`, each dependency justified in the PR (start from the prototype's list, drop what is unused); the built files committed and served by `arbitre serve` as today. A `ci-change` PR adds the check "committed build = sources". The Node/npm foundation amendment (decision ST-45) is declared here.
+- **Dependencies**: none left (ST-36, ST-37, ST-38a, ST-41, ST-44 merged). **Size** L, arbitration medium, **≈ 4 h**.
 
-#### ST-47: presence chip and Settings › Safety
-- **Frames**: 02a (chip), 05b (section 1), Settings › Safety (critical targets, maximum run, window length), passkey enrolment.
-- **Server additions**: time left in the window, read from `/api/presence`.
-- **Dependencies**: ST-46. **Size** S, arbitration weak, **≈ 1.5 h**.
-
-#### ST-48: Today
-- **Frames**: 04, 04b; calendar blocks stay stubs (calendar sources come after the V1).
-- **Server additions**: "slipped from yesterday" rule and the push-overflow proposal, both pure in `arbitre-plan`; a capacity setting.
-- **End of the story**: the React interface covers every Leptos screen (stack, go, enrolment), so the Leptos code and its build step are removed.
-- **Dependencies**: ST-46. **Size** M, arbitration medium, **≈ 3 h**.
-
-#### Later screens, each landing with its server story
+#### Greyed parts, each made real by its server story
 
 | Frames | Server story |
 |---|---|
@@ -93,7 +84,7 @@ Shared completion criteria for ST-46 to ST-48: the listed frames reproduced on r
 
 | Story | Lane | Content | Dependencies | Size, arbitration, hours |
 |---|---|---|---|---|
-| **ST-49: project as a server notion** | F | A project groups repositories; gestures, sessions, work items and knowledge carry it. Seeded by the `project` record of ST-41. Replaces the copy-name guess of ST-46. | ST-41, ST-38a | M, strong (foundation contract), ≈ 3 h |
+| **ST-49: project as a server notion** | F | A project groups repositories; gestures, sessions, work items and knowledge carry it. Seeded by the `project` record of ST-41. Makes the project parts of ST-46 real. | ST-41, ST-38a | M, strong (foundation contract), ≈ 3 h |
 | **ST-50: orchestrator per project and its chat** | A | One orchestrator session per project (a role, outside the `N_sessions` limit), its state in one line, a chat thread with it (send through `send_reply`, read from the session report). The cross-project "my agent" chat (01a section 2) waits for ST-55. | ST-38b, ST-49 | L, strong, ≈ 4 h |
 | **ST-51: terminals** | A, U | A terminal on a session's copy, from the interface. `tiny_http` has no WebSocket: a short spike at the head of the story picks the transport without a new server framework. Local only, pilot route. May fold into ST-50 (Q-G5-1). | ST-50 | M, strong, ≈ 3 h |
 | **ST-52: C-TDD progress and task status** | A | Phases and the `tasks` map read per work item (ST-39 store; `state.json` of the repository for work not launched by OpenArbitre); the "waiting for plan review" state; approve and request changes as pilot actions (not a go, no presence). | ST-39 | M, medium, ≈ 2.5 h |
@@ -109,7 +100,7 @@ Shared completion criteria for ST-46 to ST-48: the listed frames reproduced on r
 |---|---|---|
 | F | ST-42 → ST-49 → ST-55 → ST-54 | 3.5 + 3 + 3 + 1.5 |
 | A | ST-39 → ST-38b → ST-43 → ST-57 → ST-52 → ST-56 → ST-50 → ST-51 | 3.5 + 2.5 + 2.5 + 2.5 + 2.5 + 2.5 + 4 + 3 |
-| U | ST-46 → ST-47 → ST-48 → ST-53 (list and merge), then the later screens as their stories land | 3 + 1.5 + 3 + 4 |
+| U | ST-46 → ST-53 (list and merge) | 4 + 4 |
 | D | ST-23 → ST-24 → … (v3 sheets) | when budget is left |
 
 Ownership is unchanged except lane U, which owns `crates/web` (React) and the pilot routes of `serve/` it adds. Lane A keeps `arbitre-agents` alone, so its stories stay in series: it is the critical path again.
@@ -120,7 +111,7 @@ Ownership is unchanged except lane U, which owns `crates/web` (React) and the pi
 |---|---|---|
 | **V1** (shared memory complete, enforced cycle and cleanup, resumed sessions, model per role, limits seen) | ST-42, ST-39, ST-38b, ST-43 | ≈ 8.5 h of active session (lane A) |
 | End of sprint v4.1 | V1 + mutation catch-up | V1 + ≈ half a day |
-| **J2, the interface used daily** (Needs you, panel, presence, Today in React; Leptos gone) | ST-46, ST-47, ST-48 | ≈ 7.5 h, in parallel with the V1; G-6 likely here |
+| **J2, the interface used daily** (every screen in React, real where the API exists; Leptos gone) | ST-46 | ≈ 4 h, in parallel with the V1; G-6 likely here |
 | **J3, the cockpit** (overview and project home on real data, orchestrator chat, progress, PRs) | ST-49, ST-50, ST-52, ST-53 | after the V1, ≈ 14 h on lane A |
 
 ### Points to decide (plan level, v4.2)
@@ -129,7 +120,7 @@ Ownership is unchanged except lane U, which owns `crates/web` (React) and the pi
 |---|---|---|
 | PL-16 | Where ST-52 reads the phases | The ST-39 store for work launched by OpenArbitre; `state.json` only for repositories it does not run (this one, today). One reader, two sources. |
 | PL-17 | ST-51 as its own story or inside ST-50 | Its own story, after ST-50; fold it in only if the ST-50 cycle shows the terminal is the chat's transport. |
-| PL-18 | Rebuild before the V1 ends | Yes: lane U is idle and ST-46 to ST-48 need almost no new backend. |
+| PL-18 | Rebuild before the V1 ends, in one story | **Decided by Quentin (2026-12-06)**: yes, one session for the whole interface, missing backend greyed. |
 
 ## Contexte technique
 - **Codebase au 2026-12-05** : `arbitre-core` (no_std : hlc, write, merge, port `Store` asynchrone, catalog, module, signal, port `Ai`, `sim`), `arbitre-sqlite` (journal, projection reconstruite à la lecture, WAL), `arbitre` (CLI dérivée du catalogue, `modules.rs`, `tests/support/` : `Surface`, `conformance.rs`, `Observer`). Pas encore là : `arbitre-plan`, `arbitre-diff` (ST-22 à la phase 4), MCP, `arbitre-web`.
