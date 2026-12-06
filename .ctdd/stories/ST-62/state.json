@@ -1,0 +1,9 @@
+{
+  "feature": "ST-62 - Memory write that does not scale with the store (#150)",
+  "current_phase": "1_story",
+  "phases": {
+    "1_story": {"status": "done", "file": ".ctdd/stories/ST-62/01_story.md"},
+    "2_specs": {"status": "blocked", "note": "A-1: needs a new port in arbitre-core (foundation amendment)"}
+  },
+  "tasks": {}
+}
