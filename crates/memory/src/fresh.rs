@@ -136,6 +136,11 @@ pub fn alert_edge(retired_by: Option<&str>, attested_by: &str) -> Option<Alert> 
         .then_some(Alert::UserEdgeRetired)
 }
 
+/// An alert counts in N unless the pilot marked it seen at or after its time (RG-ST42-3.6).
+pub fn unseen(alert_at: u64, seen_at: Option<u64>) -> bool {
+    seen_at.is_none_or(|s| alert_at > s)
+}
+
 /// Names of the `states` filter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -293,6 +298,15 @@ mod tests {
         assert_eq!(alert_edge(Some("user"), "user"), None);
         assert_eq!(alert_edge(None, "user"), None);
         assert_eq!(alert_edge(Some("s1"), "s2"), None);
+    }
+
+    #[test]
+    fn an_alert_counts_until_seen_at_or_after_its_time() {
+        assert!(unseen(5, None));
+        assert!(unseen(5, Some(4)), "a newer alert");
+        assert!(!unseen(5, Some(5)));
+        assert!(!unseen(5, Some(6)));
+        assert!(!unseen(0, Some(0)), "an edge");
     }
 
     #[test]

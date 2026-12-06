@@ -1,32 +1,27 @@
-## ST-42 PR 2: records, reconcile in every write, identity, surfaces (T-4 to T-6)
+## ST-42: shared memory (PR 3 of 3: T-7 to T-9, seen action)
 
-Second of three PRs of ST-42 (`.ctdd/stories/ST-42/04_plan.md`). PR 1 (pure rules) is merged. T-7 to T-9 (session binding, launch line, `Capability::Memory`, end to end, measure, docs) are **not** in this PR. Reading A-8 as Quentin confirmed on 2026-12-06: questions are records only, one grouped item `mg-<generation>` "Knowledge to arbitrate (N)".
+Last PR of ST-42 (`.ctdd/stories/ST-42/04_plan.md`), closes #34. PR 1 (pure rules) and PR 2 (records, reconcile, surfaces) are merged. This PR merges the story: phase 8 closed in `state.json`.
 
 ### What changes
-- **T-4** `crates/memory`: records `tbox-version`, `compatible`, `memory-question` (+ `group`); `reconcile.rs` (state after the write = stored state + typed events of the batch, so question ops ride in the same `apply_items`); `answer.rs` (vocabulary set/remove, `answer`, listing, examples); `ops.rs` (`confirm`, `correct`, `reconcile`, every write goes through `commit`; `withdraw`, `restore`, `withdraw_edge` left `apply_local`).
-- **T-5** wiring: `agents::proven` (verified identity by token), freshness at the reader's place (proven session: its copy; others: default branch), `freshness`, `contradicted`, `question`, `confirmed`, `alert` in `search` and `read`, `states` filter, `project list` `readable`.
-- **T-6** `arbitre_memory_vocab.rs`: `vocabulary` (`at_version`), pilot-only `vocabulary set|remove`, `answer`, `question list|show`; open `confirm`, `correct`, `reconcile`; guard `use_memory_answer` on `mg-` items in `item.choose|done|reopen`; 11 error ids and glossary in `CONTRIBUTING.md`.
+- **T-10 (Quentin, 2026-12-06): "seen" on alerts.** `arbitre.memory.seen <id>` (`pilot_only`): the alert leaves N, the knowledge is untouched, a new withdrawal of the same knowledge counts again. Record `arbitre/alert-seen/<id>`; `alert_seen` in `read` and `search` rows. Written in specs (RG-ST42-3.6, rows 62 to 65), archi (13), plan (T-10), `arbitrations.md`. Answers the question of PR 2.
+- **T-7** session binding: a proven session acts in the project whose repository contains its own (canonical path): `memory_scope_forbidden`, `memory_no_project`; `project list` shows only its own; attestations take revision and fingerprints from its own copy (absent once removed). `Capability::Memory` (Claude adapter, `SimLauncher`), watched row, one launch-message line (A-5) via `session::launch_message`; launch result `memory`.
+- **T-8** end to end through the binary (`memory_e2e.rs`), row 20 by two real processes. It found a defect: two writers creating the same keyed individual at once, the second refused `item_invalid`; `classify` and `assert` now replan once.
+- **T-9** `memory_cost.rs` extended and run, `docs/decisions/ST-42-memory-vocabulary.md`, `CONTRIBUTING.md`, README, frame fiche.
 
 ### Trade-offs and where to find them
-- `reconcile::commit`: one retry on a fresh read, then the write goes through without question ops and reports `reconcile: pending` (F-2, F-12: no message matching). `Snap::load` rereads whole categories on each write (`ponytail:`); T-9 measures.
-- Moot records the counting authors **before** the write (a first version recorded the ones left and flapped; found by test).
-- `pilot_only` implies `mutating` in the core contract, so `question list` and `question show` are declared mutating though they write nothing.
-- Setting is `arbitre.memory-n-promo`, not `memory_n_promo`: `settings.set` names are `is_segment` (no underscore). Read input is `at_version` (`version` is reserved).
-- `states` filter: every listed state must hold.
-- `Proven` carries `repo` and `copy` only; evidence still uses the current directory (canonical-path match now); binding to the session copy is T-7.
-- Group item id after a lost group record: ceiling, `memory reconcile` cannot skip a taken `mg-<n>`.
+- **Launch result does not name the project (A-9, default taken, reversible).** The `agents` module cannot read the memory's projects (namespaced store, frozen core): `memory` is `tools` or `none: launcher without memory capability`; the project is resolved at each memory call. `arbitrations.md` has the alternatives.
+- The launch line is added only when the launch has a prompt (`launch_message`); no prompt, no message.
+- **Measure**: a write is 135 ms with 1,000 pieces (ST-41: 25 ms), over the 100 ms threshold; reads stay at 70 ms; 20 files of git fingerprints cost about 160 ms on the default branch. Verdict and remedy in the decision record; the projection is not built here. Question below.
+- A PR 2 test relied on a launched session confirming from the current directory; with binding it uses its own copy: test adapted (`memory_vocab.rs`).
 
 ### Question for Quentin
-Alerts (a session undid what you attested) count in N and never clear by themselves: you clear one by restoring or withdrawing the knowledge yourself. Do you want an explicit acknowledge action (a stored `acknowledged` mark)? Not built.
+Open a follow-up story for the projection (write above 100 ms from about 750 pieces)? Recommendation: not yet, no project is near it; first merge the double read (`Snap::load` and `build_assert`).
 
-### Gaps against the plan (named)
-Row 20 (two real processes) and the 200-question stack are not tested (questions no longer have items; row 20 goes with T-8). PROP-ST42-2 proptest covers the explicit motif; motifs (b), (c) by literal cases. Row 36 and the author-copy side of row 31 are tested on `freshness()` directly.
-
-### Wrong cases tried (15)
-Each broken once, the named test fails: lift loop disabled (`an_explicit_contradiction_*`); unverified authors count (`unlaunched_sessions_*`); moot without prior authors (`moot_does_not_flap_*`); generation not incremented (`an_explicit_contradiction_*`); failed question write refuses the assertion (`a_failed_question_write_*`); group title never updated (`the_group_item_follows_n_*`); closed question answered again (`accepting_adds_a_version_*`); `keep_first` drops the first (`keeping_one_side_*`); `both` not recorded (`both_hold_*`); proven session reads default branch (`a_proven_session_reads_*`); every session verified (`a_session_is_verified_only_when_proven`); guard lets `mg-` through (`the_grouped_item_of_the_memory_*`); `to_recheck` filter ignored (`the_states_filter_*`); confirm of a withdrawn knowledge (`confirm_adds_an_attestation_*`); correct leaves the old active (`a_correction_is_one_batch_*`).
+### Wrong cases tried
+Each broken once, the named test fails: `unseen` boundary `>=` (`an_alert_counts_until_seen_*`); `Ev::Seen` ignored by reconcile (`seen_takes_an_alert_out_of_n_*`); `seen` not `pilot_only` (`the_pilot_actions_are_absent_*`); binding off, any project allowed (`a_launched_session_is_bound_*`); evidence ignores the session copy (`a_session_attests_from_its_own_copy_*`); project list not filtered (`a_launched_session_is_bound_*`); proven session reads its repository at the default branch (`a_session_attests_*`, `a_session_reads_its_repository_*`); other repositories read at a copy (`a_session_reads_its_repository_*`); launch line dropped (`the_launch_message_gains_*`); taken-individual retry off (`two_real_processes_*`, failed twice).
 
 ### Mutation catch-up (suspended this sprint)
-Files to mutate: `crates/memory/src/{reconcile,answer,ops,record}.rs` (plus PR 1's `tbox,contradict,promote,fresh,vocab`).
+Files to mutate: `crates/memory/src/{reconcile,answer,ops,record,fresh}.rs` (new here: `Pile::knowledge_alert`, `edge_alert`, `seen`, `taken_retry`, `unseen`) plus PR 1's `tbox,contradict,promote,vocab`; `crates/agents/src/session.rs` (`launch_message`).
 
 ### Checks
-`scripts/ci.sh` green locally (no mutation). Phase 8 in `07_review.md` under "PR 2".
+`scripts/ci.sh` green locally (an earlier run hit a flake under load in the `lease` timeout test, unrelated; it passes alone and in the green run). Phase 8 in `07_review.md` under "PR 3".

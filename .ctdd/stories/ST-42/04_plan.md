@@ -96,14 +96,22 @@ Three PRs, in this order: **PR 1** (T-1 to T-3: pure rules), **PR 2** (T-4 to T-
 - **Zone**: Supporting / Std. **Refs**: RG-ST42-4.1, 4.2; INV-ST42-7; AC-26.6. **[A-5]**
 - **Dependencies**: T-5.
 - **Deliverable**: `project_of` binds a proven session (`proven`, T-5) by canonical repository path (default project, `memory_scope_forbidden`, `memory_no_project`); `evidence` uses the session's copy (absent when removed); `project list` filtered; `session_launch` result field `memory`; one fixed line in the launch message (`LaunchSpec.prompt`) saying the memory tools exist, only for a launcher with `Capability::Memory` (A-5 amended); `Capability::Memory` in `launcher.rs`, `watched_rules` row in `session.rs`, declared by the claude adapter and `SimLauncher`.
+- **Note (A-9)**: the `memory` field of the launch result cannot name the project (the `agents` namespace cannot read it): `tools` or `none: launcher without memory capability`; the project is resolved at each memory call.
 - **Completion**: rows 44 to 54 (and the launch-message line: present with the capability, absent without, no memory content) with simulated sessions (the ST-38a tests that assert the watched list or the `SimLauncher` capability set are updated for the new row) (real session records, tokens, `SimLauncher` with and without the capability): one session binds to its project and cannot read or write the other; a wrong token is refused by ST-38a; a repository of no project launches with `memory: none`; the attestation carries the session copy's head and fingerprints whatever the tool server's current directory.
 - **Effort**: M (70).
+
+### T-10 : A "seen" action on alerts (Quentin, 2026-12-06)
+- **Zone**: Core / Full (record, `unseen`, `ops::seen`) and Supporting (wiring). **Refs**: RG-ST42-3.6, 2.6; INV-ST42-10; rows 62 to 65. Done first in PR 3 because T-8 shows it.
+- **Dependencies**: T-4, T-6.
+- **Deliverable**: `record.rs` category `alert-seen`, `Out::seen`, `Ev::Seen`, `Pile.seen`; `fresh::unseen`; `Pile::knowledge_alert` and `Pile::edge_alert` (one place for the alert, used by `summary`, the reconcile count and `seen`); `ops::seen`; `Summary.alert_seen`; wiring `arbitre.memory.seen` (`pilot_only`), row field `alert_seen`; `memory_no_alert` in `CONTRIBUTING.md`.
+- **Completion**: rows 62 to 65 (rule-level, store-level and through the binary); a new withdrawal counts again; the knowledge, its trace and its `alerted` match unchanged.
+- **Effort**: S (40).
 
 ### T-8 : Cross-surface end to end
 - **Zone**: Supporting. **Refs**: US-1 to US-4 nominal paths; rows 1, 4, 17, 24, 29, 32, 44.
 - **Dependencies**: T-6, T-7.
 - **Deliverable**: one test through the real binary on a real temporary repository: pilot declares a project (in-process `UiUser`), three simulated launched sessions write `debt`, the pilot accepts the question, two sessions state opposite versions, the pilot keeps one, a file changes, a sibling reads `to_recheck` and confirms, a session corrects a convention of the pilot and the alert shows.
-- **Completion**: the whole flow passes; the open-question stack equals the derived contradictions at the end.
+- **Completion**: the whole flow passes; the open-question stack equals the derived contradictions at the end; row 20 by **two real processes** asserting opposite statements then `reconcile`; the alert is marked seen and N falls.
 - **Effort**: M (50).
 
 ### T-9 : Measure, docs, plan bookkeeping

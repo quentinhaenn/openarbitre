@@ -2,7 +2,7 @@
   "feature": "ST-42 \u2014 Shared memory (vocabulary, contradictions, freshness)",
   "started_at": "2026-12-06T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md \u00a7 ST-42 (v4.1)",
-  "current_phase": "7_implementation",
+  "current_phase": "8_review",
   "phases": {
     "1_story": {
       "status": "done",
@@ -86,8 +86,13 @@
       "note": "Quentin's answers 2026-12-06 carried into specs/archi/plan; questions are records only (A-8)"
     },
     "7_implementation": {
-      "status": "in_progress",
-      "note": "PR 1 (T-1..T-3) implemented; PR 2 and PR 3 not started"
+      "status": "done",
+      "note": "PR 1 (T-1..T-3), PR 2 (T-4..T-6), PR 3 (T-7..T-10) implemented"
+    },
+    "8_review": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-42/07_review.md",
+      "note": "PR 1, PR 2, PR 3 parts; reviewer and ponytail-review applied"
     }
   },
   "ddd_zone": "core",
@@ -125,19 +130,24 @@
       "at": "2026-12-06T15:00:00+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "not started",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "done",
+      "note": "binding by canonical repo (memory_scope_forbidden, memory_no_project), session-copy evidence, project list filtered, Capability::Memory + watched row, launch line, launch result memory (A-9); rows 31 own side, 36, 44-49, 53, 54",
+      "at": "2026-12-06T19:30:15+00:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "not started",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "done",
+      "note": "e2e through the binary (promotion, contradiction, freshness, correct, seen); row 20 by two real processes; classify and assert retry a taken keyed individual",
+      "at": "2026-12-06T19:32:52+00:00"
     },
     "T-9": {
-      "status": "todo",
-      "note": "not started",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "done",
+      "note": "memory_cost extended and run (write 135 ms crosses 100 ms: verdict in docs/decisions/ST-42-memory-vocabulary.md), CONTRIBUTING, README, frame fiche",
+      "at": "2026-12-06T19:35:14+00:00"
+    },
+    "T-10": {
+      "status": "done",
+      "note": "seen action on alerts (done first in PR 3)",
+      "at": "2026-12-06T19:44:19+00:00"
     }
   }
 }

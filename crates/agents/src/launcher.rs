@@ -16,6 +16,8 @@ pub enum Capability {
     FreshReport,
     /// The tool reports the model in use.
     ModelEffective,
+    /// The session reaches the shared memory (tools) and is told so in its launch message.
+    Memory,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -121,6 +123,7 @@ impl SimLauncher {
             Resume,
             FreshReport,
             ModelEffective,
+            Memory,
         ];
         Self(Arc::new(Mutex::new(Sim {
             caps,

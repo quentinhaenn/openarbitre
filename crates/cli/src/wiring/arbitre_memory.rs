@@ -78,6 +78,12 @@ fn summary_props() -> Vec<Property> {
             "`user_knowledge_withdrawn`, `user_knowledge_corrected` or `user_edge_retired` when a session undid what the pilot attested.",
             false,
         ),
+        prop(
+            "alert_seen",
+            "With an alert: the pilot marked it seen (it no longer counts).",
+            false,
+            Schema::Boolean,
+        ),
     ]
 }
 
@@ -367,15 +373,36 @@ pub(super) fn seed(env: &Env<'_>) -> Result<String, ActionError> {
     Ok(format!("{device}-{}-{hex}", env.clock.now()))
 }
 
-/// The project named by the input; absent or unknown refuses and lists the projects.
+/// The project of the call. A bound session (proven, ST-38a) gets the project whose repositories
+/// contain its own, by canonical path, and no other (RG-ST42-4.1); anyone else names it, and the
+/// declared projects are listed when it is absent or unknown.
 pub(super) fn project_of(input: &Value, env: &Env<'_>) -> Result<Project, ActionError> {
     let all = wait(ops::projects(env.store))?;
+    let named = text(input, "project");
+    if let Some(me) = session(env)? {
+        let own = all
+            .into_iter()
+            .find(|p| p.repos.iter().any(|r| same_dir(r, &me.repo)))
+            .ok_or_else(|| {
+                ActionError::refusal(
+                    "memory_no_project",
+                    "the repository of this session belongs to no declared project",
+                )
+            })?;
+        return match named {
+            Some(n) if n != own.name => Err(ActionError::refusal(
+                "memory_scope_forbidden",
+                format!("this session acts in the memory of {:?} only", own.name),
+            )),
+            _ => Ok(own),
+        };
+    }
     let names = all
         .iter()
         .map(|p| p.name.as_str())
         .collect::<Vec<_>>()
         .join(", ");
-    match text(input, "project") {
+    match named {
         None => Err(ActionError::refusal(
             "memory_scope_required",
             format!("name the project; declared: [{names}]"),
@@ -397,27 +424,22 @@ fn same_dir(a: &str, b: &str) -> bool {
     }
 }
 
-/// Revision and fingerprints of the caller's copy: the working copy of the current directory
-/// when it is a repository of the project; otherwise absent, never guessed (DA F-6).
+/// Revision and fingerprints of the caller's copy: a bound session's own copy (absent once the
+/// copy is removed), otherwise the working copy of the current directory when it is a repository
+/// of the project; never guessed (RG-ST42-4.1, DA F-6).
 pub(super) fn evidence(
     project: &Project,
     locators: &[Locator],
+    me: Option<&Proven>,
 ) -> (Option<String>, Option<Fingerprints>) {
-    let Some(cwd) = std::env::current_dir()
-        .ok()
-        .and_then(|d| d.to_str().map(String::from))
-    else {
-        return (None, None);
+    let (top, repo) = match me {
+        Some(m) => (
+            Path::new(&m.copy).is_dir().then(|| m.copy.clone()),
+            project.repos.iter().find(|r| same_dir(r, &m.repo)),
+        ),
+        None => here(project),
     };
-    let Some(top) = Git::toplevel(&cwd) else {
-        return (None, None);
-    };
-    let name = Path::new(&top).file_name().and_then(|n| n.to_str());
-    let Some(repo) = project
-        .repos
-        .iter()
-        .find(|r| same_dir(r, &top) || Some(r.as_str()) == name)
-    else {
+    let (Some(top), Some(repo)) = (top, repo) else {
         return (None, None);
     };
     let revision = block_on(Git.head(&top)).ok().and_then(Result::ok);
@@ -443,14 +465,34 @@ pub(super) fn evidence(
     (revision, prints)
 }
 
+/// The working copy of the current directory and the repository entry of the project it is.
+fn here(project: &Project) -> (Option<String>, Option<&String>) {
+    let top = std::env::current_dir()
+        .ok()
+        .and_then(|d| d.to_str().map(String::from))
+        .and_then(|cwd| Git::toplevel(&cwd));
+    let name = top
+        .as_deref()
+        .and_then(|t| Path::new(t).file_name())
+        .and_then(|n| n.to_str());
+    let repo = top.as_deref().and_then(|t| {
+        project
+            .repos
+            .iter()
+            .find(|r| same_dir(r, t) || Some(r.as_str()) == name)
+    });
+    (top, repo)
+}
+
 pub(super) fn attestation(
     input: &Value,
     env: &Env<'_>,
     project: &Project,
     locators: &[Locator],
 ) -> Result<Attest, ActionError> {
-    let (author, verified) = who(env)?;
-    let (revision, fingerprints) = evidence(project, locators);
+    let me = session(env)?;
+    let (author, verified) = identity(crate::call::caller(), me.is_some(), env.author);
+    let (revision, fingerprints) = evidence(project, locators, me.as_ref());
     Ok(Attest {
         author,
         verified,
@@ -532,6 +574,7 @@ fn summary_row(x: &Summary) -> Value {
     }
     if let Some(a) = x.alert {
         r.push(("alert", s(a.as_str())));
+        r.push(("alert_seen", Value::Bool(x.alert_seen)));
     }
     object(r)
 }
@@ -743,7 +786,10 @@ fn trace_action(name: &str, input: &Value, env: &Env<'_>) -> Result<Value, Actio
 }
 
 fn project_list(env: &Env<'_>) -> Result<Value, ActionError> {
-    let all = wait(ops::projects(env.store))?;
+    let mut all = wait(ops::projects(env.store))?;
+    if let Some(me) = session(env)? {
+        all.retain(|p| p.repos.iter().any(|r| same_dir(r, &me.repo)));
+    }
     let rows = all.iter().map(|p| {
         object([
             ("name", s(&p.name)),
@@ -889,6 +935,7 @@ mod tests {
             question: None,
             confirmed: false,
             alert: None,
+            alert_seen: false,
         }
     }
 

@@ -113,7 +113,7 @@ Names follow the code: the frame's `a_classe` is `kind_of`, `constat` is `findin
 
 #### RG-ST42-2.6 : One grouped stack item "knowledge to arbitrate (N)" `@Invariant`
 - **Ref:** US-2, US-3; A-8 amended; Q-M4
-- **Formal:** `N = open questions (promotion and contradiction, all scopes) + alerts on the pilot's knowledge (RG-ST42-3.4)`. While `N > 0` exactly one active `pending_decision` item exists for the pilot, created by `Actor::Foundation`, id `mg-<generation>`, title `Knowledge to arbitrate (<N>)` (a number only, no name, no statement), with a record `arbitre/memory-question/group` `{kind: group, generation, item}`. Reconcile (every write that reconciles questions, same batch) creates it when `N` goes above 0, rewrites its title (`ItemOp::Update`) when `N` changes, and sets it done when `N` returns to 0; a later `N > 0` opens the next generation (same liveness rule as questions). Questions stay one per pair (A-4) and take **no stack slot of their own**: they are records only (no item), listed by `memory question list` and answered through `memory answer <question id>`; this supersedes the item-per-question wording of RG-ST42-2.2 (liveness: a question is open iff its record is `open`; reopening a closed one writes `generation + 1`), RG-ST42-2.5 (the guard covers the group item `mg-` only) and the `mq-<record>-<generation>` item ids (the question id is the record id `mq-<H>`). Never one item per alert; nothing is stored about alerts. The group item is closed only by reconcile: `item.choose`, `item.done` and `item.reopen` refuse it `use_memory_answer` (id prefix `mg-`).
+- **Formal:** `N = open questions (promotion and contradiction, all scopes) + alerts on the pilot's knowledge not marked seen (RG-ST42-3.4, 3.6)`. While `N > 0` exactly one active `pending_decision` item exists for the pilot, created by `Actor::Foundation`, id `mg-<generation>`, title `Knowledge to arbitrate (<N>)` (a number only, no name, no statement), with a record `arbitre/memory-question/group` `{kind: group, generation, item}`. Reconcile (every write that reconciles questions, same batch) creates it when `N` goes above 0, rewrites its title (`ItemOp::Update`) when `N` changes, and sets it done when `N` returns to 0; a later `N > 0` opens the next generation (same liveness rule as questions). Questions stay one per pair (A-4) and take **no stack slot of their own**: they are records only (no item), listed by `memory question list` and answered through `memory answer <question id>`; this supersedes the item-per-question wording of RG-ST42-2.2 (liveness: a question is open iff its record is `open`; reopening a closed one writes `generation + 1`), RG-ST42-2.5 (the guard covers the group item `mg-` only) and the `mq-<record>-<generation>` item ids (the question id is the record id `mq-<H>`). Never one item per alert; nothing is stored about alerts. The group item is closed only by reconcile: `item.choose`, `item.done` and `item.reopen` refuse it `use_memory_answer` (id prefix `mg-`).
 - **Errors:** none (reconcile never refuses a write, RG-ST42-2.2).
 
 #### Case matrix: US-2
@@ -164,6 +164,11 @@ Names follow the code: the frame's `a_classe` is `kind_of`, `constat` is `findin
 - **Ref:** US-3, US-2; RG-35.6; INV-ST41-8
 - **Formal:** each result and each `read` carries `untyped`, `contradicted`, `freshness`, `confirmed`, `alert`. Output types follow ST-41's string fields so agents' code does not change (ST-41 A-2): `freshness` in {`up_to_date`, `to_recheck`, `no_path`}, `contradicted` in {`yes`, `no`}; new sibling fields `freshness_reason` and `question` (item id, when open). The filter `states` accepts `untyped`, `contradicted`, `to_recheck`, `confirmed`, `alerted`; it runs while a page is filled (as the kind filter), so a page is never short of matches that exist. `memory_state_unavailable` remains only for an unknown state name.
 
+#### RG-ST42-3.6 : The pilot marks an alert seen `@Invariant`
+- **Ref:** US-3/AC-3.6; RG-35.14; Q-M4; A-8 (Quentin, 2026-12-06); INV-ST42-10
+- **Formal:** `seen(id)` (action `pilot_only`, `Actor::Pilot`) takes the id of a knowledge or of an edge whose alert (RG-ST42-3.4) stands, and writes one record `arbitre/alert-seen/<id>` with `at` = the time of the withdrawal it acknowledges (the `at` of the knowledge's latest trace; `0` for an edge, which is retired once). An alert **counts in N** iff `seen(id)` is absent or the alert's `at` is greater than the recorded one: a new withdrawal of the same knowledge (restored, then withdrawn again by a session) is a new alert and counts again. Nothing else changes: the knowledge, its trace and its attestations are untouched, the alert stays in `read` and `search` (with `alert_seen: true`) and the `alerted` filter still matches it. The record is written in the same batch as the reconcile step, so the grouped item follows N at once (RG-ST42-2.6). Idempotent: marking a seen alert seen again writes the same record.
+- **Errors:** an id with no standing alert (unknown, no withdrawal by a session, the pilot's own act, an edge not retired by a session) -> `memory_no_alert`, nothing written; call from the CLI or the tool server -> `pilot_only` (core).
+
 #### Case matrix: US-3
 
 | # | Case | Type | Input | State | Expected | Rule |
@@ -183,6 +188,10 @@ Names follow the code: the frame's `a_classe` is `kind_of`, `constat` is `findin
 | 41 | Filter `to_recheck` over many pages | Edge | 45 knowledge, 30 stale | | pages 20 and 10, no gap | 3.5 |
 | 42 | Confirm a withdrawn knowledge | Error | | withdrawn | `memory_withdrawn` | 3.2 |
 | 43 | Unverified authors | Edge | two unlaunched sessions confirm | | attestations added; `confirmed` stays false | 3.2 (A-1) |
+| 62 | Mark an alert seen | Nominal | `seen(k)` | session corrected `k`, N = 1 | N = 0, group item done; `k` untouched, still `alerted`, `alert_seen: true` | 3.6 |
+| 63 | A new alert counts again | Edge | `seen(k)`, then `k` restored by the pilot and withdrawn again by a session | | N = 1 again | 3.6 |
+| 64 | Seen without alert | Error | `seen(k)` on a knowledge nobody withdrew, on the pilot's own withdrawal, on an unknown id | | `memory_no_alert`, nothing written | 3.6 |
+| 65 | Seen is pilot only | Error | CLI or tool call | | `pilot_only`; absent from help and tools | 3.6 |
 
 ## SPEC-US-4: A launched session gets its project's memory
 
@@ -195,7 +204,7 @@ Names follow the code: the frame's `a_classe` is `kind_of`, `constat` is `findin
 - **Ref:** US-4/AC-4.4, 4.5; RG-26.7, RG-26.5
 - **External state:** declared projects; launcher capabilities.
 - **Simulator:** `SimLauncher` with and without the memory capability; declared projects in the store.
-- **Formal:** `agents session launch` result carries `memory`: the project name, or `none: no project for this repository`; the launch message (`LaunchSpec.prompt`) gains **one fixed line** saying the memory tools exist (`arbitre memory ...`, `vocabulary` readable; A-5 amended), with no project name, no vocabulary and no memory content, and only when the launcher has `Capability::Memory`; a session on a repository of no project is launched all the same. A launcher without capability `Memory` makes the rule "memory in the session" appear in the watched rules of `session list` with its reason; the command line stays available. The launched tool server config already lists every action of the catalogue (ST-38a), so no further wiring is needed for the capable launcher.
+- **Formal:** `agents session launch` result carries `memory`: `tools` when the launcher has `Capability::Memory`, otherwise `none: launcher without memory capability` (the project is not resolved at launch: the `agents` module reads only its own namespace, so the project of the repository is resolved at the session's first memory call, `memory_no_project` when there is none; A-9); the launch message (`LaunchSpec.prompt`) gains **one fixed line** saying the memory tools exist (`arbitre memory ...`, `vocabulary` readable; A-5 amended), with no project name, no vocabulary and no memory content, and only when the launcher has `Capability::Memory`; a session on a repository of no project is launched all the same. A launcher without capability `Memory` makes the rule "memory in the session" appear in the watched rules of `session list` with its reason; the command line stays available. The launched tool server config already lists every action of the catalogue (ST-38a), so no further wiring is needed for the capable launcher.
 - **Errors:** none refused at launch for lack of a project (AC-4.4).
 
 #### RG-ST42-4.3 : Verified authorship `@Invariant`
@@ -208,7 +217,7 @@ Names follow the code: the frame's `a_classe` is `kind_of`, `constat` is `findin
 |---|---|---|---|---|---|---|
 | 44 | Memory at launch | Nominal | launch on a repo of project A; session searches without a project | A has knowledge | A's knowledge; attestation `verified` with the copy's head | 4.1 (US-26 row 12) |
 | 45 | Other project | Error | session names B | | `memory_scope_forbidden` | 4.1 |
-| 46 | Repository of no project | Edge | launch | repo in no project | launched; result `memory: none`; scoped actions `memory_no_project`; `vocabulary` works | 4.2 (US-26 row 13) |
+| 46 | Repository of no project | Edge | launch | repo in no project | launched all the same; scoped actions `memory_no_project`; `vocabulary` works | 4.1, 4.2 (US-26 row 13) |
 | 47 | Launcher without memory capability | Edge | `SimLauncher.without(Memory)` | | rule listed as watched | 4.2 |
 | 48 | Attestation from the copy | Nominal | session asserts on a file; tool server cwd elsewhere | | revision and fingerprints of the session's copy | 4.1 |
 | 49 | `project list` | Edge | bound session | 2 projects | only its own | 4.1 |
@@ -259,7 +268,7 @@ Names follow the code: the frame's `a_classe` is `kind_of`, `constat` is `findin
 - `INV-ST42-7` : a bound session acts in the memory of its repository's project only, otherwise refused (INV-178).
 - `INV-ST42-8` : freshness depends on file contents only, never on a commit surviving; never `up_to_date` unless computed.
 - `INV-ST42-9` : the pilot's answers, vocabulary edits and project declarations are `pilot_only`: absent from CLI help and tool server.
-- `INV-ST42-10` : an alert is derived from the withdrawal or retirement trace; never blocking; the pilot's own acts never alert.
+- `INV-ST42-10` : an alert is derived from the withdrawal or retirement trace; never blocking; the pilot's own acts never alert; the pilot may mark one seen (it leaves N, nothing else changes) and a new alert counts again.
 
 ### @Property
 - `PROP-ST42-1` : a name outside the vocabulary used by `>= N` distinct trusted authors in one scope and not refused gives exactly one question, all scopes together, storing the definition only; accepted: version n+1; refused: never again; below `N` before the answer: moot, not flapping (PROP-59). Simulator: launched sessions, pilot.
@@ -281,5 +290,7 @@ Names follow the code: the frame's `a_classe` is `kind_of`, `constat` is `findin
 - D-7 `question show(id, environment)` is `pilot_only` (the interface reads it) and takes the environment explicitly; no global "current environment" exists (A-5 minor).
 - D-8 Frame row 12 amended in plan fiche: one question per violating pair, no parent (A-4).
 - D-9 `confirm` in no copy is refused for path-bearing knowledge (`memory_no_copy`).
+- D-14 Alerts can be marked seen by the pilot (RG-ST42-3.6, Quentin 2026-12-06): one record `arbitre/alert-seen/<id>`; error id `memory_no_alert` added to D-10.
+- D-15 The launch result does not name the project (A-9): the `agents` namespace cannot read the memory's projects.
 - D-13 A-5 and A-8 amended by Quentin (2026-12-06): one launch-message line, one grouped stack item `mg-<generation>`; alerts stay derived (RG-ST42-3.4) and only their count feeds the group item.
-- D-10 Error ids added (add-only, in `CONTRIBUTING.md`): `memory_entry_frozen`, `memory_entry_exists`, `memory_entry_unknown`, `memory_vocab_unknown_end`, `memory_question_unknown`, `memory_question_closed`, `memory_option_invalid`, `memory_withdrawn`, `memory_path_absent`, `memory_no_copy`, `memory_scope_forbidden`, `memory_no_project`, `use_memory_answer`.
+- D-10 Error ids added (add-only, in `CONTRIBUTING.md`): `memory_entry_frozen`, `memory_entry_exists`, `memory_entry_unknown`, `memory_vocab_unknown_end`, `memory_question_unknown`, `memory_question_closed`, `memory_option_invalid`, `memory_withdrawn`, `memory_path_absent`, `memory_no_copy`, `memory_scope_forbidden`, `memory_no_project`, `use_memory_answer`, `memory_no_alert`.

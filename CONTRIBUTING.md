@@ -132,6 +132,8 @@ Everything public in this repository is written in English: code, comments, mess
 | grouped item (ST-42) | one `pending_decision` `mg-<generation>` titled `Knowledge to arbitrate (N)`, `N` = open questions + alerts; record `arbitre/memory-question/group`; closed by the memory only (`use_memory_answer` for `item.choose`, `.done`, `.reopen`) |
 | counting author, `N` (ST-42) | a distinct verified author (the pilot or a launched session proven by its token) of an active attestation using a name; threshold setting `arbitre.memory-n-promo`, whole number from 2, default 3 |
 | freshness, reader (ST-42) | `to_recheck` over `Repo::fingerprints` at the reader's place: a proven session reads its own copy of its repository, anyone else the default branch; `up_to_date`, `to_recheck` (with a reason) or `no_path`, derived at read, never stored |
+| alert seen (ST-42) | record `arbitre/alert-seen/<knowledge or edge id>` (`at` = time of the withdrawal acknowledged, 0 for an edge), written by the pilot only (`arbitre.memory.seen`); the alert leaves `N`, nothing else changes, a later withdrawal is a new alert |
+| session binding (ST-42) | a proven session acts in the project whose repository contains its own (canonical path); `Proven { repo, copy }`; its attestations take revision and fingerprints from its copy |
 | `reconcile: pending` (ST-42) | a write whose question ops could not be written: the write stands, `arbitre.memory.reconcile` repairs |
 
 ## Presence (ST-36)
@@ -149,7 +151,7 @@ Error ids added (refusals, add-only): `presence_required`, `proof_required`, `pr
 
 ## Shared memory (ST-42)
 
-Error ids added (refusals, add-only): `memory_entry_frozen`, `memory_entry_exists`, `memory_entry_unknown`, `memory_vocab_unknown_end`, `memory_question_unknown`, `memory_question_closed`, `memory_option_invalid`, `memory_withdrawn`, `memory_path_absent`, `memory_no_copy`, `use_memory_answer`. Actions: `arbitre.memory.vocabulary` (`at_version`), `.confirm`, `.correct`, `.reconcile`, and `pilot_only` `arbitre.memory.vocabulary.set`, `.vocabulary.remove`, `.answer`, `.question.list`, `.question.show` (the last two read only; the contract makes `pilot_only` imply `mutating`). Records: `arbitre/tbox-version`, `arbitre/compatible`, `arbitre/memory-question`. The ids `memory_scope_forbidden` and `memory_no_project` come with the session binding (PR 3).
+Error ids added (refusals, add-only): `memory_entry_frozen`, `memory_entry_exists`, `memory_entry_unknown`, `memory_vocab_unknown_end`, `memory_question_unknown`, `memory_question_closed`, `memory_option_invalid`, `memory_withdrawn`, `memory_path_absent`, `memory_no_copy`, `memory_scope_forbidden`, `memory_no_project`, `memory_no_alert`, `use_memory_answer`. Actions: `arbitre.memory.vocabulary` (`at_version`), `.confirm`, `.correct`, `.reconcile`, and `pilot_only` `arbitre.memory.vocabulary.set`, `.vocabulary.remove`, `.answer`, `.question.list`, `.question.show` (the last two read only; the contract makes `pilot_only` imply `mutating`), `.seen`. Records: `arbitre/tbox-version`, `arbitre/compatible`, `arbitre/memory-question`, `arbitre/alert-seen`. A launched session is bound to the project of its repository (`memory_scope_forbidden`, `memory_no_project`); the launcher capability `Capability::Memory` gives its launch message one line about the memory tools.
 
 ## `Cargo.lock`
 

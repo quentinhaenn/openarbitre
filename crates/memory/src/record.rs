@@ -29,6 +29,8 @@ pub const PROJECT: &str = "project";
 pub const TBOX_VERSION: &str = "tbox-version";
 pub const COMPATIBLE: &str = "compatible";
 pub const QUESTION: &str = "memory-question";
+/// Alerts the pilot marked seen (RG-ST42-3.6): `alert-seen/<id>`, field `at`.
+pub const ALERT_SEEN: &str = "alert-seen";
 /// Id of the record of the grouped stack item among the questions.
 pub const GROUP: &str = "group";
 
@@ -302,6 +304,11 @@ pub enum Ev {
     Version(Version),
     Compatible(Pair),
     Question(Question),
+    /// An alert acknowledged: `at` is the time of the withdrawal seen.
+    Seen {
+        id: String,
+        at: u64,
+    },
 }
 
 /// Collects the changes of one batch for `author`, and what they mean (`Ev`).
@@ -716,6 +723,11 @@ pub struct Group {
     pub item: String,
 }
 
+/// `at` of an `alert-seen` record, `None` if malformed.
+pub fn decode_seen(st: &RecordState) -> Option<u64> {
+    present(st).ok().map(|f| f.int("at"))
+}
+
 pub fn decode_group(st: &RecordState) -> Option<Group> {
     let f = present(st).ok()?;
     (f.text("kind").as_deref() == Some("group")).then_some(())?;
@@ -776,6 +788,11 @@ impl Out {
         if let Some(a) = &q.answer {
             self.put_text(QUESTION, id, "answer", a);
         }
+    }
+
+    pub fn seen(&mut self, id: &str, at: u64) {
+        self.events.push(Ev::Seen { id: id.into(), at });
+        self.put(ALERT_SEEN, id, "at", Self::int_of(at));
     }
 
     pub fn group(&mut self, g: &Group) {

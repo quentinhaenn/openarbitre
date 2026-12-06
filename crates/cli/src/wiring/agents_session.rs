@@ -9,10 +9,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use arbitre_agents::adapters::claude_code::tool_name;
-use arbitre_agents::launcher::{LaunchError, LaunchSpec};
+use arbitre_agents::launcher::{Capability, LaunchError, LaunchSpec};
 use arbitre_agents::session::{
     Alert, Identity, State, T_READ_SECS, Tracked, branch_name, check_cap, check_start, copy_path,
-    identify, plan_poll, state_now, valid_name, watched_rules,
+    identify, launch_message, plan_poll, state_now, valid_name, watched_rules,
 };
 use arbitre_agents::settings::SessionSettings;
 use arbitre_core::{Status, decode};
@@ -99,6 +99,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("branch", "Branch of the copy.", true),
         word("tool_ref", "The tool's reference.", true),
         word("sandbox", "Sandbox note.", true),
+        word(
+            "memory",
+            "`tools` when the session is told about the shared memory, else `none: <why>`.",
+            true,
+        ),
     ];
     let limit = vec![
         prop(
@@ -476,12 +481,13 @@ impl<R: arbitre_core::Repo> Agents<R> {
             sandbox,
         };
         self.reserve(ctx, &ask, &rec, &data).await?;
-        let spec = match self.make_copy(&ask, &rec, &store, &data).await {
+        let memory = caps.contains(&Capability::Memory);
+        let spec = match self.make_copy(&ask, &rec, &store, &data, memory).await {
             Ok(spec) => spec,
             Err(e) => return self.undo(ctx, &ask, &rec, &data, e).await,
         };
         match self.launcher.launch(&spec) {
-            Ok(tool_ref) => self.started(ctx, &ask, &rec, tool_ref).await,
+            Ok(tool_ref) => self.started(ctx, &ask, &rec, tool_ref, memory).await,
             Err(e) => self.undo(ctx, &ask, &rec, &data, tool_ref_error(e)).await,
         }
     }
@@ -553,6 +559,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         rec: &Reserved,
         store: &Path,
         data: &Path,
+        memory: bool,
     ) -> Result<LaunchSpec, ActionError> {
         let failed = |why: String| refuse("copy_failed", why);
         if let Some(parent) = Path::new(&rec.copy).parent() {
@@ -577,7 +584,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 ("ARBITRE_SESSION".into(), rec.id.clone()),
                 (TOKEN_VAR.into(), rec.token.clone()),
             ],
-            prompt: opt(&ask.prompt),
+            prompt: launch_message(&ask.prompt, memory),
             max_budget_usd: None,
         })
     }
@@ -607,6 +614,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         ask: &Start,
         rec: &Reserved,
         tool_ref: String,
+        memory: bool,
     ) -> Result<Output, ActionError> {
         let w = record(CAT, &rec.id, vec![("tool_ref", tool_ref.clone())]);
         ctx.store.apply(&w).await.map_err(map_apply)?;
@@ -618,6 +626,14 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("branch", Value::Str(rec.branch.clone())),
             ("tool_ref", Value::Str(tool_ref)),
             ("sandbox", Value::Str(sandbox_text(rec.sandbox).into())),
+            (
+                "memory",
+                Value::Str(if memory {
+                    "tools".into()
+                } else {
+                    "none: launcher without memory capability".into()
+                }),
+            ),
         ]))
     }
 

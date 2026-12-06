@@ -1,9 +1,12 @@
 use std::time::Instant;
 
 use arbitre_core::*;
-use arbitre_memory::ops::{self, AssertReq, Ctx, Search};
+use arbitre_memory::answer;
+use arbitre_memory::fresh::Freshness;
+use arbitre_memory::ops::{self, AssertReq, Ctx, Search, Summary};
 use arbitre_memory::record::{Attest, Out, Scope, Trace};
 use arbitre_plan::Plan;
+use arbitre_sources::git::Git;
 use arbitre_sqlite::{Options, SqliteStore};
 
 fn attest() -> Attest {
@@ -31,9 +34,11 @@ fn gesture(i: usize) -> ItemOp {
 }
 
 /// 1,000 pieces of knowledge (a third withdrawn, two edges each) and 3 gestures; times the stack,
-/// a search, a reading and one more assertion. Numbers go to `docs/decisions/ST-41-memory.md`.
+/// a search, a reading and one more assertion; then (ST-42) a search page with freshness, real git
+/// fingerprints of 20 files, and a write adding a single-valued constraint over the data. Numbers
+/// go to `docs/decisions/ST-41-memory.md` and `ST-42-memory-vocabulary.md`.
 #[test]
-#[ignore = "ST-41 T-7: local measurement, prints the times; run by hand"]
+#[ignore = "ST-41 T-7, ST-42 T-9: local measurement, prints the times; run by hand"]
 fn display_times_on_1000_pieces_of_knowledge() {
     let dir = std::env::temp_dir().join(format!("arbitre-memory-cost-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -134,6 +139,92 @@ fn display_times_on_1000_pieces_of_knowledge() {
     let ctx = Ctx::new(&clock, Author::CliUser, "cost");
     let t = Instant::now();
     ready(ops::assert(&store, &ctx, &project, &req)).unwrap();
-    println!("one more assertion: {:?}", t.elapsed());
+    println!("one more assertion (reconcile included): {:?}", t.elapsed());
+
+    let stamp = |b: &[&Summary]| b.iter().map(|_| Freshness::UpToDate).collect::<Vec<_>>();
+    let t = Instant::now();
+    let found = ready(ops::search_with(&store, &scope, &q, &stamp)).unwrap();
+    println!(
+        "search page of {} with freshness stamped: {:?}",
+        found.results.len(),
+        t.elapsed()
+    );
+
+    let repo = dir.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    let git = |args: &[&str]| {
+        let ok = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&repo)
+            .args(args)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_SYSTEM", "/dev/null")
+            .status()
+            .unwrap();
+        assert!(ok.success(), "{args:?}");
+    };
+    git(&["init", "-q", "-b", "main"]);
+    git(&["config", "user.name", "t"]);
+    git(&["config", "user.email", "t@example.com"]);
+    let paths: Vec<String> = (0..20).map(|i| format!("f{i}.txt")).collect();
+    for p in &paths {
+        std::fs::write(repo.join(p), "content").unwrap();
+    }
+    git(&["add", "."]);
+    git(&["commit", "-q", "-m", "files"]);
+    let root = repo.display().to_string();
+    for (label, place) in [
+        ("default branch", Place::Default),
+        ("copy", Place::Copy(root.clone())),
+    ] {
+        let t = Instant::now();
+        ready(Git.fingerprints(&root, &place, &paths)).unwrap();
+        println!("fingerprints of 20 files, {label}: {:?}", t.elapsed());
+    }
+
+    let mut more = Out::new(Author::System);
+    for i in 0..1000 {
+        let (from, to) = (format!("kb{i:04}"), format!("kb{:04}", (i + 1) % 1000));
+        more.edge(
+            &format!("d{i:04}"),
+            "depends_on",
+            &from,
+            &to,
+            &format!("at{i:04}"),
+        );
+    }
+    for i in 0..10 {
+        // active pieces only: a third are withdrawn (every id divisible by 3)
+        let (from, to) = (
+            format!("kb{:04}", 3 * i + 1),
+            format!("kb{:04}", 500 + 3 * i),
+        );
+        more.edge(
+            &format!("g{i:04}"),
+            "depends_on",
+            &from,
+            &to,
+            &format!("at{i:04}"),
+        );
+    }
+    ready(apply_items(
+        &store,
+        &clock,
+        Author::System,
+        Actor::Foundation,
+        more.changes,
+        &[],
+        &[],
+    ))
+    .unwrap();
+    let ctx = Ctx::new(&clock, Author::UiUser, "constraint");
+    let t = Instant::now();
+    let entry = arbitre_memory::tbox::Entry::relation("depends_on", &[], &[], true);
+    ready(answer::set_entry(&store, &ctx, entry)).unwrap();
+    println!(
+        "a single-valued constraint over 1,000 edges, {} questions raised: {:?}",
+        ready(answer::questions(&store)).unwrap().len(),
+        t.elapsed()
+    );
     std::fs::remove_dir_all(dir).ok();
 }

@@ -129,6 +129,7 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         "arbitre.memory.project.set",
         "arbitre.memory.question.list",
         "arbitre.memory.question.show",
+        "arbitre.memory.seen",
         "arbitre.memory.vocabulary.remove",
         "arbitre.memory.vocabulary.set",
         "arbitre.settings.set",
