@@ -239,9 +239,9 @@ fn confirm_and_correct_work_from_a_copy_and_refuse_from_nowhere() {
         "login is slow",
         &["--concerns", &f.file()],
     );
-    // row 40: no copy
+    // row 40: an unlaunched caller outside any repository is in no copy
     let (code, d) = f.mem(
-        &vars(&s[1]),
+        &[],
         &f.elsewhere,
         &["memory", "confirm", "--project", "p", "--id", &k],
     );
@@ -249,6 +249,8 @@ fn confirm_and_correct_work_from_a_copy_and_refuse_from_nowhere() {
     // the file changes, the sibling confirms what it sees (row 32)
     f.commit("two");
     assert_eq!(f.fresh(&k).0, "to_recheck");
+    let own = |who: &Who| f.copy_of(&who[0].1);
+    sh(&own(&s[1]), &["merge", "-q", "main"]);
     f.ok(
         &vars(&s[1]),
         &copy,
@@ -300,9 +302,10 @@ fn confirm_and_correct_work_from_a_copy_and_refuse_from_nowhere() {
         &["memory", "confirm", "--project", "p", "--id", &k],
     );
     assert_eq!((code, failure(&d).2.as_str()), (1, "memory_withdrawn"));
-    // row 33: the file is gone from the confirmer's copy
+    // row 33: the file is gone from the confirmer's copy (a session confirms from its own)
     sh(&copy, &["rm", "-q", "a.txt"]);
     sh(&copy, &["commit", "-q", "-m", "gone"]);
+    sh(&own(&s[0]), &["merge", "-q", "main"]);
     let (code, d) = f.mem(
         &vars(&s[0]),
         &copy,

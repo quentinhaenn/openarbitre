@@ -11,7 +11,6 @@ use arbitre_memory::ops::{self, AssertReq, Ctx};
 use arbitre_memory::record::{Attest, Project, QKind, Question};
 use arbitre_memory::tbox::Entry;
 use support::memory::*;
-use support::*;
 
 type Who = Vec<(String, String)>;
 
