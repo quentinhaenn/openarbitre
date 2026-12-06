@@ -128,15 +128,15 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
 }
 
 /// Item, extension and graph facts of one gesture.
-struct Loaded {
-    item: Item,
-    ext: Extension,
-    playable: bool,
-    blockers: Vec<String>,
+pub(super) struct Loaded {
+    pub(super) item: Item,
+    pub(super) ext: Extension,
+    pub(super) playable: bool,
+    pub(super) blockers: Vec<String>,
 }
 
 impl Loaded {
-    fn facts(&self) -> Facts<'_> {
+    pub(super) fn facts(&self) -> Facts<'_> {
         Facts {
             item: &self.item,
             ext: &self.ext,
@@ -147,7 +147,7 @@ impl Loaded {
 }
 
 /// `None` if there is no such gesture (an item without extension is not one).
-async fn load<S: Store>(
+pub(super) async fn load<S: Store>(
     view: &ModuleStore<'_, S>,
     id: &str,
 ) -> Result<Option<Loaded>, ActionError> {
@@ -176,11 +176,17 @@ pub(super) fn not_yours() -> ActionError {
     Refusal::new(UNKNOWN, "gesture", "no such gesture for this identity").to_action_error()
 }
 
-async fn pilot_load<S: Store>(view: &ModuleStore<'_, S>, id: &str) -> Result<Loaded, ActionError> {
+pub(super) async fn pilot_load<S: Store>(
+    view: &ModuleStore<'_, S>,
+    id: &str,
+) -> Result<Loaded, ActionError> {
     load(view, id).await?.ok_or_else(unknown)
 }
 
-fn fields(id: &str, fields: Vec<(&str, String)>) -> Vec<(String, String, arbitre_core::Change)> {
+pub(super) fn fields(
+    id: &str,
+    fields: Vec<(&str, String)>,
+) -> Vec<(String, String, arbitre_core::Change)> {
     record("gesture", id, fields)
 }
 
@@ -191,11 +197,11 @@ fn changed_obj(id: &str, changed: bool) -> Output {
     ])
 }
 
-fn refused(r: Refusal) -> ActionError {
+pub(super) fn refused(r: Refusal) -> ActionError {
     r.to_action_error()
 }
 
-async fn write<S: Store>(
+pub(super) async fn write<S: Store>(
     ctx: &Context<'_, S>,
     own: &[(String, String, arbitre_core::Change)],
     ops: &[ItemOp],

@@ -95,3 +95,7 @@ required-features = ["test-actions"]
 [[test]]
 name = "source"
 required-features = ["test-actions"]
+
+[[test]]
+name = "agents_exec"
+required-features = ["test-actions"]

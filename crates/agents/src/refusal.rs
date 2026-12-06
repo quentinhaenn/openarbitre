@@ -17,6 +17,14 @@ pub const REVISION_STALE: &str = "gesture_revision_stale";
 pub const EXECUTING: &str = "gesture_executing";
 pub const NOT_SENT_BACK: &str = "gesture_not_sent_back";
 pub const NOTE_INVALID: &str = "gesture_note_invalid";
+pub const NOT_AUTHORIZED: &str = "gesture_not_authorized";
+pub const NOT_YOURS: &str = "gesture_not_yours";
+pub const RUNNING: &str = "gesture_running";
+pub const NOT_RUNNING: &str = "gesture_not_running";
+pub const STARTING: &str = "gesture_starting";
+pub const COPY_UNREADABLE: &str = "gesture_copy_unreadable";
+pub const EXEC_UNAVAILABLE: &str = "gesture_exec_unavailable";
+pub const OUTCOME_RECOVERED: &str = "gesture_outcome_recovered";
 pub const SETTINGS_INVALID: &str = "settings_invalid";
 
 #[derive(Debug, Clone, PartialEq, Eq)]

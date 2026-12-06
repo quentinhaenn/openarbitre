@@ -82,10 +82,8 @@ mod tests {
     #[test]
     fn the_reader_answers_without_crashing() {
         let l = read();
-        if cfg!(target_os = "macos") {
-            // Locked can only be seen by a human at the keyboard; a test session is not.
-            assert_ne!(l, Lock::Locked);
-        } else {
+        // On macOS the answer is the real screen state (locked while the Mac sleeps): no value to pin.
+        if !cfg!(target_os = "macos") {
             assert_eq!(l, Lock::Unreadable);
         }
     }

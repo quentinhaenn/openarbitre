@@ -197,6 +197,7 @@ fn main() {
     if words.first() == Some(&"mcp") {
         std::process::exit(mcp::run(&words[1..]).into());
     }
+    modules::exec_envelope_if_asked(&words);
     let scan = pre_scan(&words);
     let json = scan.json;
     let serving = words.first() == Some(&"serve");

@@ -1,0 +1,722 @@
+//! ST-37 T-3, T-4, T-5, T-6: the executor through the real binary, real `sh`, real git
+//! (matrix rows 1 to 26, 29, 31; PROP-ST37-1 to 6, 8, 9). The pilot's go is written straight
+//! into the store (the go screen is ST-36); `interrupt` success is in-process, in the module.
+mod support;
+
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use arbitre_core::{
+    Actor, Author, Change, ItemOp, LocalChange, Recipient, RecordId, SimClock, Store, apply_items,
+    ready,
+};
+use arbitre_sqlite::{Options, SqliteStore};
+use serde_json::Value as Json;
+use support::agents::*;
+use support::*;
+
+const S1: &[(&str, &str)] = &[("ARBITRE_SESSION", "s1")];
+
+fn until(what: &str, mut ok: impl FnMut() -> bool) {
+    let t0 = Instant::now();
+    while !ok() {
+        assert!(t0.elapsed() < Duration::from_secs(40), "timed out: {what}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+impl Ctx {
+    fn store_handle(&self) -> SqliteStore {
+        SqliteStore::open(&self.store, &Options::default()).unwrap()
+    }
+
+    fn put_in(&self, category: &str, id: &str, field: &str, value: &str) {
+        let lc = LocalChange {
+            record: RecordId {
+                module: "agents".into(),
+                category: category.into(),
+                id: id.into(),
+            },
+            change: Change::field(field, value.as_bytes()),
+            author: Author::System,
+        };
+        self.tick.set(self.tick.get() + 100);
+        let at = NOW + 50_000 + self.tick.get();
+        ready(self.store_handle().apply_local(at, &[lc])).expect("put");
+    }
+
+    fn put(&self, id: &str, field: &str, value: &str) {
+        self.put_in("gesture", id, field, value);
+    }
+
+    fn field(&self, id: &str, field: &str) -> String {
+        let r = RecordId {
+            module: "agents".into(),
+            category: "gesture".into(),
+            id: id.into(),
+        };
+        let st = ready(self.store_handle().state(&r)).unwrap().unwrap();
+        st.text(field).unwrap_or_default()
+    }
+
+    /// A gesture whose command is `cmd`, deposited by session `s1`, with the pilot's go.
+    fn granted(&self, title: &str, cmd: &str, extra: &[&str]) -> String {
+        let id = self.deposit_cmd(title, cmd, extra);
+        self.grant(&id);
+        id
+    }
+
+    fn deposit_cmd(&self, title: &str, cmd: &str, extra: &[&str]) -> String {
+        let flags = [
+            &["--title", title, "--command", cmd, "--object", "other:x"][..],
+            extra,
+        ]
+        .concat();
+        let args = self.deposit_args("authorize", &flags);
+        let (code, d) = self.with(&args, S1);
+        assert_eq!(code, 0, "{d}");
+        id_of(&d)
+    }
+
+    fn grant(&self, id: &str) {
+        let fp = self.field(id, "fingerprint");
+        let a = serde_json::json!({"at": 1, "fingerprint": fp}).to_string();
+        self.put(id, "authorized", &a);
+    }
+
+    fn run_cmd(&self, id: &str, vars: &[(&str, &str)], extra: &[&str]) -> Command {
+        self.cmd(
+            &[&["agents", "gesture", "run", "--gesture", id][..], extra].concat(),
+            vars,
+        )
+    }
+
+    /// `(exit code, data or error)` of `agents gesture run`.
+    fn run(&self, id: &str, vars: &[(&str, &str)]) -> (i32, Json) {
+        let r = support::run(&mut self.run_cmd(id, vars, &[]));
+        let d = doc(&r);
+        (r.code, if r.code == 0 { success(&d) } else { d })
+    }
+
+    fn reading(&self, id: &str) -> Json {
+        let copy = self.copy();
+        let (code, d) = self.with(
+            &[
+                "agents",
+                "reply",
+                "--gesture",
+                id,
+                "--tool",
+                "claude",
+                "--copy",
+                &copy,
+            ],
+            S1,
+        );
+        assert_eq!(code, 0, "{d}");
+        d
+    }
+
+    /// Waits for the run to be closed: `executing` cleared and an outcome written.
+    fn settled(&self, id: &str) -> Json {
+        until("outcome", || {
+            self.field(id, "executing").is_empty() && !self.field(id, "last_outcome").is_empty()
+        });
+        serde_json::from_str(&self.field(id, "last_outcome")).unwrap()
+    }
+
+    fn running(&self, id: &str) {
+        until("executing", || self.field(id, "executing").contains("pgid"));
+    }
+
+    fn log(&self, id: &str) -> String {
+        let p = self
+            .store
+            .parent()
+            .unwrap()
+            .join("exec")
+            .join(format!("{id}.log"));
+        std::fs::read_to_string(p).unwrap_or_default()
+    }
+
+    fn set_d_exec(&self, secs: u32) {
+        self.put_in("settings", "pilot", "d_exec_secs", &secs.to_string());
+    }
+
+    fn status(&self, id: &str) -> String {
+        let d = self.ok(&["agents", "gesture", "show", "--id", id]);
+        d["status"].as_str().unwrap().to_string()
+    }
+
+    /// Messages of the signals left so far, read or not.
+    fn signals(&self) -> Vec<String> {
+        let recs = ready(self.store_handle().records("arbitre", "signal")).unwrap();
+        recs.iter()
+            .filter_map(|(_, st)| st.text("message"))
+            .collect()
+    }
+
+    fn pilot_op(&self, op: ItemOp) {
+        let clock = SimClock::new(NOW + 90_000 + self.tick.get());
+        self.tick.set(self.tick.get() + 100);
+        let (store, ops) = (self.store_handle(), [op]);
+        let r = apply_items(
+            &store,
+            &clock,
+            Author::CliUser,
+            Actor::Pilot,
+            vec![],
+            &ops,
+            &[],
+        );
+        ready(r).expect("pilot op");
+    }
+
+    fn refusal_of(&self, id: &str, vars: &[(&str, &str)]) -> String {
+        let (code, d) = self.run(id, vars);
+        assert_eq!(code, 1, "{d}");
+        failure(&d).2
+    }
+
+    fn commit(&self, name: &str) {
+        std::fs::write(self.copy.join(name), name).unwrap();
+        git(&self.copy, &["add", name]);
+        git(&self.copy, &["commit", "-q", "-m", name]);
+    }
+}
+
+/// Kills the commands matching `pattern` on drop: a failing test leaves no `sleep` behind.
+struct Reaper(&'static str);
+impl Drop for Reaper {
+    fn drop(&mut self) {
+        let _ = Command::new("pkill").args(["-KILL", "-f", self.0]).output();
+    }
+}
+
+#[test]
+fn a_go_runs_once_in_the_copy_and_closes_the_gesture() {
+    // rows 1, 18, 26; INV-ST37-2 (bytes, directory with a space), taken_at (ST-34 handoff)
+    let c = ctx("ok");
+    std::fs::create_dir_all(c.copy.join("sub dir")).unwrap();
+    let id = c.granted(
+        "run it",
+        "pwd; printf 'a  b\\tc\\n'; cat; echo $0",
+        &["--dir", "sub dir"],
+    );
+    let (code, d) = c.run(&id, &[]);
+    assert_eq!((code, d["result"].as_str()), (0, Some("taken")), "{d}");
+    let o = c.settled(&id);
+    assert_eq!(
+        (
+            o["result"].as_str(),
+            o["cause"].as_str(),
+            o["code"].as_i64(),
+            o["copy_changed"].as_bool()
+        ),
+        (Some("success"), Some("exited"), Some(0), Some(false))
+    );
+    let dir = std::fs::canonicalize(c.copy.join("sub dir")).unwrap();
+    assert!(
+        c.log(&id).contains(&format!("{}\n", dir.display())),
+        "{}",
+        c.log(&id)
+    );
+    assert!(
+        c.log(&id).contains("a  b\tc\n"),
+        "bytes of the command kept"
+    );
+    assert!(c.log(&id).starts_with("--- run "));
+    assert_eq!(c.status(&id), "done");
+    assert!(c.field(&id, "authorized").is_empty(), "consumed");
+    assert!(
+        !c.field(&id, "taken_at").is_empty(),
+        "ST-34: the take is recorded"
+    );
+    let r = c.reading(&id);
+    assert_eq!(r["state"], "done");
+    assert_eq!(r["outcome"]["result"], "success");
+}
+
+#[test]
+fn failure_keeps_the_go_unless_critical() {
+    // rows 19, 20
+    let c = ctx("fail");
+    c.settings("[\"prod\"]");
+    let calm = c.granted("calm", "exit 3", &[]);
+    c.run(&calm, &[]);
+    let o = c.settled(&calm);
+    assert_eq!(
+        (o["result"].as_str(), o["code"].as_i64()),
+        (Some("failure"), Some(3))
+    );
+    assert!(!c.field(&calm, "authorized").is_empty(), "kept");
+    assert_eq!(c.status(&calm), "active");
+    // asked again: runs again with no new go
+    c.run(&calm, &[]);
+    until("second run", || {
+        c.log(&calm).matches("--- run").count() == 2
+    });
+    c.settled(&calm);
+
+    let hot = c.granted("hot", "exit 3", &["--target", "prod"]);
+    c.run(&hot, &[]);
+    let o = c.settled(&hot);
+    assert_eq!(o["result"], "failure");
+    assert!(c.field(&hot, "authorized").is_empty(), "consumed");
+    assert_eq!(c.status(&hot), "active", "still playable for the pilot");
+    assert_eq!(c.refusal_of(&hot, &[]), "gesture_not_authorized");
+    // an alert for the pilot, in both cases
+    until("alerts", || {
+        let all = c.signals().join("|");
+        all.contains("hot: run failure (exited)") && all.contains("calm: run failure (exited)")
+    });
+}
+
+#[test]
+fn unreadable_settings_count_as_critical() {
+    // row 24
+    let c = ctx("badsettings");
+    c.put_in("settings", "pilot", "critical_targets", "not json");
+    let id = c.granted("calm", "exit 3", &[]);
+    c.run(&id, &[]);
+    assert_eq!(c.settled(&id)["result"], "failure");
+    assert!(
+        c.field(&id, "authorized").is_empty(),
+        "consumed, the safe side"
+    );
+}
+
+#[test]
+fn the_duration_bound_stops_the_group_and_the_outcome_is_unknown() {
+    // rows 21, 22
+    let c = ctx("timeout");
+    c.set_d_exec(1);
+    c.settings("[\"prod\"]");
+    let _reap = Reaper("sleep 3001");
+    let hot = c.granted("hot", "sleep 3001 & sleep 3001", &["--target", "prod"]);
+    let calm = c.granted("calm", "sleep 3001", &[]);
+    for id in [&hot, &calm] {
+        c.run(id, &[]);
+        let o = c.settled(id);
+        assert_eq!(
+            (o["result"].as_str(), o["cause"].as_str()),
+            (Some("unknown"), Some("timeout"))
+        );
+    }
+    assert!(c.field(&hot, "authorized").is_empty());
+    assert!(!c.field(&calm, "authorized").is_empty());
+    assert_eq!(c.status(&calm), "active");
+}
+
+#[test]
+fn a_commit_during_the_run_is_noted_not_cancelled() {
+    // row 23
+    let c = ctx("commit");
+    let id = c.granted("commits", "git commit --allow-empty -q -m inside", &[]);
+    c.run(&id, &[]);
+    let o = c.settled(&id);
+    assert_eq!(
+        (o["result"].as_str(), o["copy_changed"].as_bool()),
+        (Some("success"), Some(true))
+    );
+}
+
+#[test]
+fn the_command_sees_no_arbitre_variable_and_no_terminal() {
+    // INV-ST37-2 environment, row 10
+    let c = ctx("env");
+    let id = c.granted("env", "env; cat", &[]);
+    c.run(&id, &[("ARBITRE_SESSION", "s1"), ("ARBITRE_SECRET", "x")]);
+    let o = c.settled(&id);
+    assert_eq!(o["result"], "success");
+    let log = c.log(&id);
+    assert!(!log.contains("ARBITRE_"), "{log}");
+    assert!(log.lines().any(|l| l == "GIT_TERMINAL_PROMPT=0"));
+}
+
+#[test]
+fn eight_requests_at_once_give_one_run() {
+    // row 12, PROP-ST37-1
+    let c = ctx("race");
+    let id = c.granted("slow", "sleep 2", &[]);
+    let kids: Vec<_> = (0..8)
+        .map(|_| {
+            c.run_cmd(&id, &[], &[])
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    let docs: Vec<Json> = kids
+        .into_iter()
+        .map(|k| serde_json::from_slice(&k.wait_with_output().unwrap().stdout).unwrap())
+        .collect();
+    let taken = docs.iter().filter(|d| d["ok"] == true).count();
+    let busy = docs
+        .iter()
+        .filter(|d| d["error"]["id"] == "gesture_running")
+        .count();
+    assert_eq!((taken, busy), (1, 7), "{docs:?}");
+    c.settled(&id);
+    assert_eq!(c.log(&id).matches("--- run").count(), 1);
+}
+
+#[test]
+fn a_moved_head_a_dirty_tracked_file_or_a_missing_copy_refuse_and_clear_the_go() {
+    // rows 2, 3, 5
+    let c = ctx("stale");
+    let id = c.granted("moved", "touch ran.txt", &[]);
+    c.commit("b.txt");
+    assert_eq!(c.refusal_of(&id, &[]), "gesture_revision_stale");
+    assert!(c.field(&id, "authorized").is_empty());
+    assert!(c.field(&id, "stale").contains("head_moved"));
+    assert!(!c.copy.join("ran.txt").exists());
+    assert!(c.field(&id, "executing").is_empty());
+
+    let c = ctx("dirty");
+    let id = c.granted("dirty", "touch ran.txt", &[]);
+    std::fs::write(c.copy.join("a.txt"), "changed").unwrap();
+    assert_eq!(c.refusal_of(&id, &[]), "gesture_revision_stale");
+    assert!(c.field(&id, "stale").contains("tracked_modified"));
+    assert!(!c.copy.join("ran.txt").exists());
+
+    let c = ctx("gone");
+    let id = c.granted("gone", "touch ran.txt", &[]);
+    std::fs::remove_dir_all(&c.copy).unwrap();
+    assert_eq!(c.refusal_of(&id, &[]), "gesture_revision_stale");
+    assert!(c.field(&id, "stale").contains("copy_missing"));
+}
+
+#[test]
+fn an_untracked_file_does_not_stop_the_run() {
+    // row 4: the residual risk is accepted
+    let c = ctx("untracked");
+    let id = c.granted("untracked", "echo fine", &[]);
+    std::fs::write(c.copy.join("new.txt"), "x").unwrap();
+    c.run(&id, &[]);
+    assert_eq!(c.settled(&id)["result"], "success");
+}
+
+#[test]
+fn nobody_else_may_ask() {
+    // row 7, INV-ST37-3
+    let c = ctx("who");
+    let id = c.granted("mine", "echo mine", &["--chantier", "alpha"]);
+    let (code, d) = c.run(&id, &[("ARBITRE_SESSION", "s2")]);
+    assert_eq!((code, failure(&d).2.as_str()), (1, "gesture_not_yours"));
+    let (code, d) = {
+        let r = support::run(&mut c.run_cmd(
+            &id,
+            &[("ARBITRE_SESSION", "s2")],
+            &["--chantier", "beta"],
+        ));
+        (r.code, doc(&r))
+    };
+    assert_eq!((code, failure(&d).2.as_str()), (1, "gesture_not_yours"));
+    assert!(c.log(&id).is_empty());
+    // the declared chantier is enough
+    let r =
+        support::run(&mut c.run_cmd(&id, &[("ARBITRE_SESSION", "s2")], &["--chantier", "alpha"]));
+    assert_eq!(r.code, 0, "{}", r.stdout);
+    assert_eq!(c.settled(&id)["result"], "success");
+}
+
+#[test]
+fn what_is_not_a_valid_go_refuses_with_its_reason() {
+    // row 6, 11: absent, other fingerprint, recipient agent, stale marker, altered command
+    let c = ctx("rule");
+    let id = c.deposit_cmd("no go", "touch ran.txt", &[]);
+    assert_eq!(c.refusal_of(&id, &[]), "gesture_not_authorized");
+    c.put(&id, "authorized", r#"{"at":1,"fingerprint":"other"}"#);
+    assert_eq!(c.refusal_of(&id, &[]), "gesture_not_authorized");
+
+    let id = c.granted("altered", "touch ran.txt", &[]);
+    c.put(&id, "command", "touch evil.txt");
+    assert_eq!(c.refusal_of(&id, &[]), "gesture_not_authorized");
+
+    let id = c.granted("sent back", "touch ran.txt", &[]);
+    c.pilot_op(ItemOp::SetRecipient {
+        id: id.clone(),
+        to: Recipient::Agent,
+    });
+    assert_eq!(c.refusal_of(&id, &[]), "gesture_not_authorized");
+
+    let id = c.granted("stale marker", "touch ran.txt", &[]);
+    c.put(
+        &id,
+        "stale",
+        r#"{"at":1,"reason":"head_moved","seen_head":"x"}"#,
+    );
+    assert_eq!(c.refusal_of(&id, &[]), "gesture_not_authorized");
+    assert!(!c.copy.join("ran.txt").exists() && !c.copy.join("evil.txt").exists());
+}
+
+#[test]
+fn a_reopened_blocker_refuses_and_keeps_the_go() {
+    // row 8
+    let c = ctx("blocked");
+    let id = c.granted("later", "touch ran.txt", &[]);
+    let flags = [
+        "--title",
+        "blocker",
+        "--command",
+        "x",
+        "--object",
+        "other:y",
+        "--unblocks",
+        id.as_str(),
+    ];
+    let (code, d) = c.with(&c.deposit_args("authorize", &flags), S1);
+    assert_eq!(code, 0, "{d}");
+    let (code, d) = c.run(&id, &[]);
+    assert_eq!(code, 1);
+    let e = &d["error"];
+    assert_eq!(e["id"], "gesture_not_playable");
+    assert_eq!(d["data"]["blockers"].as_array().unwrap().len(), 1, "{d}");
+    assert!(!c.field(&id, "authorized").is_empty(), "kept");
+    assert!(!c.copy.join("ran.txt").exists());
+}
+
+#[test]
+fn a_copy_git_cannot_read_decides_nothing() {
+    // row 9
+    let c = ctx("git");
+    let id = c.granted("unreadable", "touch ran.txt", &[]);
+    std::fs::write(c.copy.join(".git").join("HEAD"), "garbage\n").unwrap();
+    assert_eq!(c.refusal_of(&id, &[]), "gesture_copy_unreadable");
+    assert!(!c.field(&id, "authorized").is_empty());
+    assert!(c.field(&id, "stale").is_empty() && c.field(&id, "executing").is_empty());
+}
+
+#[test]
+fn nothing_changes_under_a_running_command() {
+    // INV-ST37-4: the guard, through a non-pilot action; the state reads `executing`
+    let c = ctx("guard");
+    let id = c.granted("guarded", "sleep 3", &[]);
+    let _reap = Reaper("sleep 3$");
+    c.run(&id, &[]);
+    c.running(&id);
+    let r = c.reading(&id);
+    assert_eq!(r["state"], "executing");
+    let copy = c.copy();
+    let args = [
+        "agents",
+        "gesture",
+        "resolve",
+        "--gesture",
+        &id,
+        "--tool",
+        "claude",
+        "--copy",
+        &copy,
+        "--as",
+        "withdrawn",
+    ];
+    let (code, d) = c.with(&args, S1);
+    assert_eq!((code, failure(&d).2.as_str()), (1, "gesture_executing"));
+    assert_eq!(c.refusal_of(&id, &[]), "gesture_running");
+    c.settled(&id);
+}
+
+#[test]
+fn a_dead_envelope_keeps_the_lease_and_recovery_closes_the_run() {
+    // rows 13, 15, 16; PROP-ST37-2, 3
+    let c = ctx("lost-alive");
+    let id = c.granted("orphan", "touch ran.txt; sleep 4", &[]);
+    c.run(&id, &[]);
+    c.running(&id);
+    let pat = format!("exec-envelope {id}");
+    let k = Command::new("pkill")
+        .args(["-KILL", "-f", &pat])
+        .status()
+        .unwrap();
+    assert!(k.success(), "the envelope was running");
+    // the command lives on: the lease is held, a take is refused, nothing is recovered
+    assert_eq!(c.refusal_of(&id, &[]), "gesture_running");
+    let d = c.ok(&["agents", "exec", "recover"]);
+    assert_eq!(d["recovered"].as_array().unwrap().len(), 0);
+    // reading: running, and what to do once the process is gone is not yet asked
+    assert_eq!(c.reading(&id)["state"], "executing");
+    until("command ended", || {
+        let d = c.ok(&["agents", "exec", "recover"]);
+        !d["recovered"].as_array().unwrap().is_empty()
+    });
+    let o: Json = serde_json::from_str(&c.field(&id, "last_outcome")).unwrap();
+    assert_eq!(
+        (o["result"].as_str(), o["cause"].as_str()),
+        (Some("unknown"), Some("lost"))
+    );
+    assert!(c.field(&id, "executing").is_empty());
+    // twice: one outcome
+    let at = o["at"].clone();
+    assert_eq!(
+        c.ok(&["agents", "exec", "recover"])["recovered"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+    assert_eq!(
+        serde_json::from_str::<Json>(&c.field(&id, "last_outcome")).unwrap()["at"],
+        at
+    );
+    // non-critical, so the go was kept
+    assert!(!c.field(&id, "authorized").is_empty());
+}
+
+#[test]
+fn a_request_that_recovers_a_lost_run_never_launches() {
+    // rows 14, 11c; PROP-ST37-8
+    let c = ctx("lost-gone");
+    let _reap = Reaper("sleep 3002");
+    let id = c.granted("vanished", "echo again; sleep 3002", &[]);
+    c.run(&id, &[]);
+    c.running(&id);
+    let pgid = serde_json::from_str::<Json>(&c.field(&id, "executing")).unwrap()["pgid"]
+        .as_i64()
+        .unwrap();
+    Command::new("pkill")
+        .args(["-KILL", "-f", &format!("exec-envelope {id}")])
+        .status()
+        .unwrap();
+    Command::new("kill")
+        .args(["-KILL", "--", &format!("-{pgid}")])
+        .status()
+        .unwrap();
+    // read-only: the reading says what to run
+    until("lost reading", || {
+        c.reading(&id)["next"]
+            .as_str()
+            .is_some_and(|n| n.contains("agents exec recover"))
+    });
+    assert!(
+        c.field(&id, "last_outcome").is_empty(),
+        "reading wrote nothing"
+    );
+    // the first answer that is not "running" is the recovery, and it launches nothing
+    let mut answer = String::new();
+    until("lease free", || {
+        answer = c.refusal_of(&id, &[]);
+        answer != "gesture_running"
+    });
+    assert_eq!(answer, "gesture_outcome_recovered");
+    assert_eq!(c.log(&id).matches("--- run").count(), 1);
+    let o: Json = serde_json::from_str(&c.field(&id, "last_outcome")).unwrap();
+    assert_eq!(
+        (o["result"].as_str(), o["cause"].as_str()),
+        (Some("unknown"), Some("lost"))
+    );
+    assert!(c.field(&id, "executing").is_empty());
+    // asked again, the kept go runs
+    c.run(&id, &[]);
+    until("second run", || c.log(&id).matches("--- run").count() == 2);
+}
+
+#[test]
+fn the_wait_for_the_envelope_is_bounded() {
+    // US-1: the requester answers `taking` after 10 s and reads the outcome later
+    let c = ctx("taking");
+    let id = c.granted("slow start", "echo late", &[]);
+    let pause = c.store.parent().unwrap().join("pause");
+    std::fs::write(&pause, "").unwrap();
+    let t0 = Instant::now();
+    let out = c
+        .run_cmd(
+            &id,
+            &[("ARBITRE_TEST_PAUSE_FILE", pause.to_str().unwrap())],
+            &[],
+        )
+        .output()
+        .unwrap();
+    let d = success(&serde_json::from_slice::<Json>(&out.stdout).unwrap());
+    assert_eq!(d["result"].as_str(), Some("taking"), "{d}");
+    assert!(t0.elapsed() >= Duration::from_secs(10));
+    std::fs::remove_file(&pause).unwrap();
+    assert_eq!(c.settled(&id)["result"], "success");
+}
+
+#[test]
+fn a_go_withdrawn_between_the_check_and_the_write_never_runs() {
+    // row 11b, PROP-ST37-9
+    let c = ctx("recheck");
+    let id = c.granted("raced", "touch ran.txt", &[]);
+    let pause = c.store.parent().unwrap().join("pause");
+    std::fs::write(&pause, "").unwrap();
+    let mut k = c
+        .run_cmd(
+            &id,
+            &[("ARBITRE_TEST_PAUSE_FILE", pause.to_str().unwrap())],
+            &[],
+        )
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    until("the take reached the pause", || c.log_exists(&id));
+    c.put(&id, "authorized", "");
+    std::fs::remove_file(&pause).unwrap();
+    let out = k.wait().unwrap();
+    assert_eq!(out.code(), Some(1));
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!c.copy.join("ran.txt").exists());
+    assert!(c.field(&id, "executing").is_empty());
+}
+
+impl Ctx {
+    fn log_exists(&self, id: &str) -> bool {
+        self.store
+            .parent()
+            .unwrap()
+            .join("exec")
+            .join(format!("{id}.log"))
+            .exists()
+    }
+}
+
+#[test]
+fn run_refuses_an_unknown_or_hostile_gesture_before_anything() {
+    let c = ctx("unknown");
+    for bad in ["nope", "../x", "g-0123456789abcdef"] {
+        assert_eq!(c.refusal_of(bad, &[]), "gesture_unknown", "{bad}");
+    }
+    assert!(
+        !c.store.parent().unwrap().join("exec").exists(),
+        "no file was created"
+    );
+}
+
+#[test]
+fn interrupt_is_not_offered_to_the_cli() {
+    // row 29, INV-ST37-7
+    let c = ctx("pilotonly");
+    let help = support::run(&mut c.cmd(&["agents", "gesture", "--help"], &[]));
+    assert!(
+        help.stdout.contains("run") && !help.stdout.contains("interrupt"),
+        "{}",
+        help.stdout
+    );
+    let r = support::run(&mut c.cmd(&["agents", "gesture", "interrupt", "--id", "g-1"], &[]));
+    let d = doc(&r);
+    assert_eq!((r.code, failure(&d).2.as_str()), (1, "pilot_only"));
+}
+
+#[test]
+fn a_source_read_kept_during_the_run_is_applied_once_after_it() {
+    // PROP-ST37-6 with a simulated writer: ST-34 has no writer for the field yet
+    let c = ctx("pending");
+    let id = c.granted("closing", "sleep 1; exit 2", &[]);
+    c.run(&id, &[]);
+    c.running(&id);
+    c.put(&id, "pending_source_read", "closed");
+    c.settled(&id);
+    assert!(c.field(&id, "pending_source_read").is_empty());
+    assert_eq!(c.status(&id), "done");
+
+    let id = c.granted("untouched", "exit 2", &[]);
+    c.run(&id, &[]);
+    c.settled(&id);
+    assert_eq!(c.status(&id), "active", "nothing pending: nothing applied");
+}

@@ -1,0 +1,106 @@
+{
+  "feature": "ST-37 \u2014 Executor and lease",
+  "started_at": "2026-12-05T00:00:00+00:00",
+  "source": ".ctdd/cadre/04_plan.md \u00a7 ST-37 (v4.1)",
+  "current_phase": "8_review_done",
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-37/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-37/02_specs.md",
+      "version": 2,
+      "history": [
+        ".ctdd/stories/ST-37/history/02_specs_v1.md"
+      ],
+      "questions_for_quentin": [
+        "Q-ST37-1",
+        "Q-ST37-2",
+        "Q-ST37-3"
+      ],
+      "note": "defaults hold (recommendation) until answered; v2 folds DA iteration 1"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-37/03_archi.md",
+      "note": "typestate chosen for the in-process lease lifecycle (three plain structs, no markers); recorded in the file"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-37/04_plan.md",
+      "version": 2,
+      "zones": ".ctdd/stories/ST-37/zones.toml",
+      "history": [
+        ".ctdd/stories/ST-37/history/04_plan_v1.md"
+      ],
+      "note": "3 PRs: T-1 pure rules; T-2 to T-5 lease, run, recovery, interrupt; T-6, T-7 source read and docs"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-37/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "BLOCKED",
+          "findings": {
+            "blocking": [
+              "F-1"
+            ],
+            "major": [
+              "F-2",
+              "F-3",
+              "F-4"
+            ],
+            "minor": [
+              "F-5",
+              "F-6",
+              "F-7",
+              "F-8",
+              "F-9"
+            ]
+          },
+          "changes_applied": true
+        },
+        {
+          "iteration": 2,
+          "verdict": "PASSE AVEC R\u00c9SERVES",
+          "findings": {
+            "blocking": [],
+            "major": [],
+            "minor": [
+              "F-10",
+              "F-11"
+            ]
+          },
+          "note": "reservations folded as one line each in T-2 and T-5; no iteration 3",
+          "changes_applied": true
+        }
+      ]
+    },
+    "6_skeleton": {
+      "status": "done",
+      "note": "skeleton and red tests written with each task; one commit per task"
+    },
+    "7_implementation": {
+      "status": "done",
+      "tasks": {
+        "T-1": "530deab",
+        "T-2": "c55419e",
+        "T-3_T-4": "8b8dbeb",
+        "T-5": "interrupt",
+        "T-6": "source read",
+        "T-7": "docs"
+      }
+    },
+    "8_review": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-37/07_review.md",
+      "verdict": "APPROVED",
+      "pr_body": ".ctdd/stories/ST-37/pr_body.md"
+    }
+  },
+  "ddd_zone": "core",
+  "da_max_iterations": 3
+}

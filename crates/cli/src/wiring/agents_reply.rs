@@ -3,7 +3,9 @@
 
 use arbitre_agents::gesture::{is_critical, parse_object};
 use arbitre_agents::pilot::{Extension, Facts};
-use arbitre_agents::reply::{Carrier, CopyCheck, Reading, State, allowed, needs_copy, reading};
+use arbitre_agents::reply::{
+    Carrier, CopyCheck, Reading, State, allowed, mark_lost, needs_copy, reading,
+};
 use arbitre_agents::settings::Settings;
 use arbitre_core::{
     ActionDescriptor, ActionError, Context, Item, Output, Repo, Store, Value, decode, playable,
@@ -199,7 +201,8 @@ impl<R: Repo> Agents<R> {
             playable: is_playable,
             blockers: blockers.clone(),
         };
-        let r = reading(&facts, &CopyCheck::Skipped);
+        let mut r = reading(&facts, &CopyCheck::Skipped);
+        mark_lost(&mut r, super::exec::is_lost(&id, &ext));
         let t = |k: &str| st.text(k).unwrap_or_default();
         let str_list = |k: &str| -> Vec<String> {
             st.text(k)
@@ -357,7 +360,9 @@ impl<R: Repo> Agents<R> {
                 true => CopyCheck::from(self.copy_state(ext).await),
                 false => CopyCheck::Skipped,
             };
-            readings.push(reading(&facts, &copy));
+            let mut r = reading(&facts, &copy);
+            mark_lost(&mut r, super::exec::is_lost(&item.id, ext));
+            readings.push(r);
         }
         if !want.is_empty() {
             let (Some((item, ext)), Some(r)) = (mine.first(), readings.first()) else {
