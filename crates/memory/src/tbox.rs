@@ -12,17 +12,7 @@ use crate::vocab::{EdgeEnds, Ends, KINDS, RELATIONS};
 /// Longest name, in characters, in normal form.
 pub const NAME_MAX: usize = 64;
 
-/// Trim, lowercase, inner whitespace collapsed to one space.
-pub fn normal_form(name: &str) -> String {
-    let mut out = String::new();
-    for w in name.split_whitespace() {
-        if !out.is_empty() {
-            out.push(' ');
-        }
-        out.extend(w.chars().flat_map(char::to_lowercase));
-    }
-    out
-}
+pub use arbitre_core::normal_form;
 
 /// The normal form of `name` when it is well formed: 1 to `NAME_MAX` characters, no control character.
 pub fn well_formed(name: &str) -> Option<String> {

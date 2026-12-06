@@ -10,19 +10,19 @@ use alloc::vec::Vec;
 use core::cell::Cell;
 
 use arbitre_core::{
-    ActionError, Author, Clock, Hit, ItemApplyError, ItemOp, ItemType, Recipient, Store,
-    StoreError, TextIndex, TextQuery, edge_id, item_id,
+    ActionError, Author, Clock, Hit, ItemApplyError, ItemOp, ItemType, Recipient, RecordIndex,
+    Store, StoreError, TextIndex, TextQuery, edge_id, item_id,
 };
 
 use crate::fresh::{Alert, Freshness, State, alert, alert_edge, confirmed, split_key, unseen};
 use crate::key::{Locator, key_id, neighbour_terms, path_matches};
 use crate::page::{PAGE, decode_cursor, encode_cursor};
-use crate::reconcile::commit;
+use crate::reconcile::{commit, commit_full};
 use crate::record::{
     ALERT_SEEN, ATTESTATION, Attest, Attestation, EDGE, ENVIRONMENTS, GROUP, Group, KNOWLEDGE,
     Knowledge, MemEdge, Out, PROJECT, Project, QKind, QUESTION, Question, Scope, Trace,
-    decode_attestation, decode_edge, decode_group, decode_knowledge, decode_project,
-    decode_question, decode_seen, record, trace_from_text,
+    decode_attestation, decode_edge, decode_group, decode_group_alerts, decode_knowledge,
+    decode_project, decode_question, decode_seen, record, trace_from_text,
 };
 use crate::tbox::{Tbox, Version};
 use crate::validate;
@@ -41,6 +41,8 @@ pub struct Ctx<'a> {
     pub seed: &'a str,
     /// Set by a write whose question ops could not be written (`reconcile: pending`, D-4).
     pub pending: Cell<bool>,
+    /// Reconcile the whole store on every write (the equivalence test's reference).
+    pub full: bool,
 }
 
 impl<'a> Ctx<'a> {
@@ -50,7 +52,14 @@ impl<'a> Ctx<'a> {
             author,
             seed,
             pending: Cell::new(false),
+            full: false,
         }
+    }
+
+    /// The same context, reconciling in full.
+    pub fn full(mut self) -> Self {
+        self.full = true;
+        self
     }
 }
 
@@ -182,7 +191,7 @@ pub struct AssertReq {
 
 /// Writes knowledge, its keyed individuals, edges and first attestation in one transaction;
 /// returns its id. A target of another scope or an unknown one refuses and writes nothing.
-pub async fn assert<S: Store>(
+pub async fn assert<S: Store + RecordIndex>(
     store: &S,
     ctx: &Ctx<'_>,
     project: &Project,
@@ -263,7 +272,7 @@ async fn build_assert<S: Store>(
 
 /// Gives a keyed individual a class: `kind_of(individual, class)` with its own attestation.
 /// Returns the individual's id and whether anything was written.
-pub async fn classify<S: Store>(
+pub async fn classify<S: Store + RecordIndex>(
     store: &S,
     ctx: &Ctx<'_>,
     project: &Project,
@@ -275,7 +284,7 @@ pub async fn classify<S: Store>(
     taken_retry(once().await, once).await
 }
 
-async fn classify_once<S: Store>(
+async fn classify_once<S: Store + RecordIndex>(
     store: &S,
     ctx: &Ctx<'_>,
     project: &Project,
@@ -316,7 +325,7 @@ async fn classify_once<S: Store>(
 }
 
 /// Withdraws (`on`) or restores a knowledge; traced, never erased (RG-ST41-3.1).
-pub async fn withdraw<S: Store>(
+pub async fn withdraw<S: Store + RecordIndex>(
     store: &S,
     ctx: &Ctx<'_>,
     id: &str,
@@ -349,7 +358,7 @@ pub async fn withdraw<S: Store>(
 }
 
 /// Retires a typed edge; its attestation stays (RG-ST41-3.1).
-pub async fn withdraw_edge<S: Store>(
+pub async fn withdraw_edge<S: Store + RecordIndex>(
     store: &S,
     ctx: &Ctx<'_>,
     id: &str,
@@ -371,7 +380,7 @@ pub async fn withdraw_edge<S: Store>(
 
 /// Adds an attestation to a knowledge: the confirmer's fingerprints, read by the wiring at the
 /// confirmer's copy (RG-ST42-3.2). Refuses a withdrawn knowledge and another scope's.
-pub async fn confirm<S: Store>(
+pub async fn confirm<S: Store + RecordIndex>(
     store: &S,
     ctx: &Ctx<'_>,
     scope: &Scope,
@@ -419,7 +428,7 @@ pub async fn concerns<S: Store>(
 /// Replaces a knowledge by a corrected one, in one batch: the new knowledge with the same kinds
 /// and `concerns`, `derived_from(new, old)`, the old one withdrawn by the caller (RG-ST42-3.3).
 /// Returns the new id. A file or a session is not corrected.
-pub async fn correct<S: Store>(
+pub async fn correct<S: Store + RecordIndex>(
     store: &S,
     ctx: &Ctx<'_>,
     project: &Project,
@@ -460,7 +469,11 @@ pub async fn correct<S: Store>(
 
 /// The pilot marks the standing alert on a knowledge or an edge seen (RG-ST42-3.6): one record, in
 /// the batch of the reconcile step so the grouped title follows N. Idempotent.
-pub async fn seen<S: Store>(store: &S, ctx: &Ctx<'_>, id: &str) -> Result<(), Failure> {
+pub async fn seen<S: Store + RecordIndex>(
+    store: &S,
+    ctx: &Ctx<'_>,
+    id: &str,
+) -> Result<(), Failure> {
     let pile = Pile::load(store).await?;
     let at = match knowledge(store, id).await? {
         Some(k) => pile
@@ -480,8 +493,12 @@ pub async fn seen<S: Store>(store: &S, ctx: &Ctx<'_>, id: &str) -> Result<(), Fa
 }
 
 /// Reconciles the questions of the whole store (RG-ST42-2.2, D-4): idempotent.
-pub async fn reconcile<S: Store>(store: &S, ctx: &Ctx<'_>, by: &str) -> Result<(), Failure> {
-    commit(store, ctx, by, Out::new(ctx.author), Vec::new()).await
+pub async fn reconcile<S: Store + RecordIndex>(
+    store: &S,
+    ctx: &Ctx<'_>,
+    by: &str,
+) -> Result<(), Failure> {
+    commit_full(store, ctx, by, Out::new(ctx.author), Vec::new()).await
 }
 
 /// The attestations and edges of the store, read once for a whole page of results, with the
@@ -492,6 +509,7 @@ pub struct Pile {
     pub versions: Vec<Version>,
     pub questions: Vec<Question>,
     pub group: Option<Group>,
+    pub group_alerts: Option<u64>,
     /// Alerts the pilot marked seen: id and the `at` acknowledged.
     pub seen: BTreeMap<String, u64>,
 }
@@ -501,25 +519,36 @@ impl Pile {
     // measured threshold is crossed (docs/decisions/ST-41-memory.md).
     pub async fn load<S: Store>(store: &S) -> Result<Self, StoreError> {
         let m = crate::record::MODULE;
-        let mut attestations: Vec<_> = store
+        let mut pile = Self::small(store).await?;
+        pile.attestations = store
             .records(m, ATTESTATION)
             .await?
             .iter()
             .filter_map(|(r, s)| decode_attestation(&r.id, s).ok())
             .collect();
-        attestations.sort_by(|a, b| (a.at, &a.id).cmp(&(b.at, &b.id)));
-        let edges = store
+        pile.attestations
+            .sort_by(|a, b| (a.at, &a.id).cmp(&(b.at, &b.id)));
+        pile.edges = store
             .records(m, EDGE)
             .await?
             .iter()
             .filter_map(|(r, s)| decode_edge(&r.id, s).ok())
             .collect();
+        Ok(pile)
+    }
+
+    /// The categories that stay small whatever the number of pieces (no attestation, no edge):
+    /// versions, questions, group, seen.
+    pub(crate) async fn small<S: Store>(store: &S) -> Result<Self, StoreError> {
+        let m = crate::record::MODULE;
         let versions = crate::answer::versions(store).await?;
         let mut questions = Vec::new();
         let mut group = None;
+        let mut group_alerts = None;
         for (r, s) in store.records(m, QUESTION).await? {
             if r.id == GROUP {
                 group = decode_group(&s);
+                group_alerts = decode_group_alerts(&s);
             } else if let Ok(q) = decode_question(&r.id, &s) {
                 questions.push(q);
             }
@@ -531,11 +560,12 @@ impl Pile {
             .filter_map(|(r, s)| Some((r.id.clone(), decode_seen(s)?)))
             .collect();
         Ok(Self {
-            attestations,
-            edges,
+            attestations: Vec::new(),
+            edges: Vec::new(),
             versions,
             questions,
             group,
+            group_alerts,
             seen,
         })
     }

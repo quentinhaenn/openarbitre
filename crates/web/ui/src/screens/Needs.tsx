@@ -3,7 +3,8 @@ import { AlertTriangle, CheckCircle2, ChevronRight, PartyPopper } from 'lucide-r
 import { useState } from 'react'
 import { folder, rowVerb, type Card as RequestCard } from '../card.ts'
 import { go, useRoute } from '../route.ts'
-import { useStore } from '../store.tsx'
+import { DECLARED_NOTE, NO_PROJECT, placement, type Basis } from '../projects.ts'
+import { useProjects, useStore } from '../store.tsx'
 import { ago, Button, Card, CardHead, cx, Empty, LevelBadge, Loading } from '../ui.tsx'
 import { Panel } from './Panel.tsx'
 
@@ -18,7 +19,8 @@ const FILTERS = {
 } as const
 type Filter = keyof typeof FILTERS
 
-function Row({ c, rank }: { c: RequestCard; rank: number }) {
+/** `project` names where the request sits when the list mixes projects; `basis` says how the server placed it. */
+export function Row({ c, rank, project, basis }: { c: RequestCard; rank: number; project?: string; basis?: Basis }) {
   const s = useStore()
   const stale = c.state === 'stale'
   const open = () => go({ page: 'needs', g: c.id })
@@ -46,6 +48,8 @@ function Row({ c, rank }: { c: RequestCard; rank: number }) {
         <div className="mt-0.5 flex items-center gap-2 text-xs whitespace-nowrap text-zinc-600">
           {folder(c.copy) && <span title={c.copy}>{folder(c.copy)}</span>}
           <span>· asked {ago(c.modifiedAt)}</span>
+          {project && <span>· {project}</span>}
+          {basis === 'declared' && <span>· {DECLARED_NOTE}</span>}
           {!c.verified && <span>· unverified depositor</span>}
         </div>
         {c.state === 'executing' && <p className="mt-1 text-xs font-medium text-indigo-800">{c.status}</p>}
@@ -71,25 +75,41 @@ export function Needs() {
   const r = useRoute()
   const [all, setAll] = useState(false)
   const [f, setF] = useState<Filter>('all')
-  const shown = all ? cards.filter(FILTERS[f][1]) : cards.slice(0, 5)
+  const [proj, setProj] = useState('')
+  const pr = useProjects()
+  const at = placement(pr.data)
+  const mine = proj ? cards.filter((c) => at.request(c.id).project === proj) : cards
+  const shown = all ? mine.filter(FILTERS[f][1]) : mine.slice(0, 5)
   const noAgents = !can(['agents.gesture.list']).real
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Needs you</h1>
-        <p className="text-zinc-600">Every request waiting for you, most urgent first (the order of your list). Requests are not grouped by project yet: that comes with ST-49.</p>
+        <p className="text-zinc-600">Every request waiting for you, most urgent first (the order of your list).</p>
       </div>
       <Card className="overflow-hidden">
         <CardHead
-          title={`${cards.length} waiting`}
+          title={`${mine.length} waiting`}
           sub="Click a request for its full context."
-          right={cards.length > 5 && <button className="cursor-pointer text-xs font-medium text-indigo-700 hover:underline" onClick={() => setAll(!all)}>{all ? 'Top 5 only' : `See all ${cards.length}`}</button>}
+          right={<div className="flex items-center gap-3">
+            {pr.data && (
+              <label className="flex items-center gap-1.5 text-xs text-zinc-700">
+                Project
+                <select value={proj} onChange={(e) => setProj(e.target.value)} className="h-7 rounded-md border border-zinc-300 bg-white px-1.5 text-xs">
+                  <option value="">All ({cards.length})</option>
+                  {pr.data.projects.map((p) => <option key={p.name} value={p.name}>{p.name} ({p.waiting})</option>)}
+                  {pr.data.unassigned && <option value={NO_PROJECT}>{NO_PROJECT} ({pr.data.unassigned.waiting})</option>}
+                </select>
+              </label>
+            )}
+            {mine.length > 5 && <button className="cursor-pointer text-xs font-medium text-indigo-700 hover:underline" onClick={() => setAll(!all)}>{all ? 'Top 5 only' : `See all ${mine.length}`}</button>}
+          </div>}
         />
         {all && (
           <div className="flex flex-wrap gap-1.5 px-4 pb-2.5">
             {(Object.keys(FILTERS) as Filter[]).map((k) => (
               <button key={k} aria-pressed={f === k} onClick={() => setF(k)} className={cx('cursor-pointer rounded-full px-2.5 py-0.5 text-xs ring-1', f === k ? 'bg-zinc-900 text-white ring-zinc-900' : 'text-zinc-800 ring-zinc-300 hover:bg-zinc-50')}>
-                {FILTERS[k][0]} <span className="tabular-nums opacity-80">{cards.filter(FILTERS[k][1]).length}</span>
+                {FILTERS[k][0]} <span className="tabular-nums opacity-80">{mine.filter(FILTERS[k][1]).length}</span>
               </button>
             ))}
           </div>
@@ -97,14 +117,14 @@ export function Needs() {
         <div className="divide-y divide-zinc-100 border-t border-zinc-100">
           {!loaded && <Loading />}
           {shown.map((c, i) => (
-            <Row key={c.id} c={c} rank={i + 1} />
+            <Row key={c.id} c={c} rank={i + 1} project={pr.data ? at.request(c.id).project : undefined} basis={pr.data && at.request(c.id).project !== NO_PROJECT ? at.request(c.id).basis : undefined} />
           ))}
-          {!all && cards.length > 5 && (
+          {!all && mine.length > 5 && (
             <button onClick={() => setAll(true)} className="w-full cursor-pointer px-4 py-2 text-left text-xs font-medium text-indigo-700 hover:bg-zinc-50">
-              See all {cards.length} requests, with filters
+              See all {mine.length} requests, with filters
             </button>
           )}
-          {loaded && cards.length === 0 && <Empty icon={noAgents ? AlertTriangle : PartyPopper} title={noAgents ? 'The agents module is off' : 'Nothing waits for you'} sub={noAgents ? 'Turn it on to receive requests from agents.' : 'Agents ask here when they need you.'} />}
+          {loaded && mine.length === 0 && <Empty icon={noAgents ? AlertTriangle : PartyPopper} title={noAgents ? 'The agents module is off' : cards.length ? 'No request in this project' : 'Nothing waits for you'} sub={noAgents ? 'Turn it on to receive requests from agents.' : 'Agents ask here when they need you.'} />}
         </div>
       </Card>
       {recent.length > 0 && (

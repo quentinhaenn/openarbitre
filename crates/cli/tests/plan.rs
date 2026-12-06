@@ -392,3 +392,70 @@ fn first_use_needs_no_setup() {
     let r = call(&["plan", "add", "x"]);
     assert_eq!(r.code, 4, "{}", r.stdout);
 }
+
+/// ST-59: slipped, capacity, proposal and push through the binary; "today" is the 16th in Tokyo.
+#[test]
+fn slipped_capacity_overflow_and_push_through_the_binary() {
+    let c = ctx("plan-day", "Asia/Tokyo");
+    let add = |t: &str, m: &str| {
+        c.ok(&["plan", "add", "--title", t, "--minutes", m])["id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    assert_eq!(c.ok(&["plan", "capacity", "show"])["minutes"], 360);
+    assert_eq!(
+        c.ok(&["plan", "capacity", "set", "--minutes", "60"])["minutes"],
+        60
+    );
+    assert_eq!(
+        c.fails(&["plan", "capacity", "set", "--minutes", "0"]).0,
+        2,
+        "the schema refuses it"
+    );
+    let (a, b, last) = (add("a", "30"), add("b", "30"), add("c", "20"));
+    // planned the 15th = yesterday in Tokyo, though still the 15th in UTC
+    let v = c.ok(&["plan", "edit", "--id", &a, "--planned", "2026-01-15"]);
+    assert_eq!(
+        (&v["planned"], &v["slipped"]),
+        (&"2026-01-15".into(), &true.into())
+    );
+    let d = c.ok(&["plan", "day"]);
+    assert_eq!(
+        (
+            &d["date"],
+            &d["load"],
+            &d["over"],
+            &d["fits"],
+            &d["slipped"]
+        ),
+        (
+            &"2026-01-16".into(),
+            &80.into(),
+            &20.into(),
+            &2.into(),
+            &1.into()
+        )
+    );
+    let o = c.ok(&["plan", "overflow"]);
+    assert_eq!(o["to"], "2026-01-17");
+    assert_eq!(o["moves"][0]["id"], last.as_str());
+    assert_eq!(
+        c.fails(&["plan", "push", "--ids", &b]).1,
+        "proposal_changed"
+    );
+    let p = c.ok(&["plan", "push", "--ids", &last]);
+    assert_eq!((&p["moved"], &p["to"]), (&1.into(), &"2026-01-17".into()));
+    let l = c.ok(&["plan", "list"]);
+    let flags: Vec<_> = l["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| (i["title"].as_str().unwrap(), i.get("later").is_some()))
+        .collect();
+    assert_eq!(flags, [("a", false), ("b", false), ("c", true)]);
+    assert_eq!(c.ok(&["plan", "day"])["over"], 0);
+    let r = c.run(&["plan", "overflow"], false);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(r.stdout.contains("note: the day fits"), "{}", r.stdout);
+}
