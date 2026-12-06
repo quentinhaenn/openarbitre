@@ -38,3 +38,9 @@ v1 of this file (commit `a3f58ba`, eight questions about forecast, switch, wake 
 - An 80 % banner can be hidden in the page (back after a reload); there is no stored acknowledge.
 - A report with no session identity is accepted as a pilot-origin report (the gauge is the account's).
 - PR 3 (limit-hit events) waits for ST-38b to merge; PR 1 and 2 do not.
+
+## Quentin's answers (2026-12-07)
+
+- **A-1**: yes, the live run shared with ST-38b.
+- **A-2**: yes, his own status line shows the 5 h percentage on this account.
+- **A-3, changed**: not a sub-line on the overview card. The usage gauges (5 h and 7 d, reset time) sit **in the top bar, next to the Touch ID window chip**, visible on every screen: it is global, shared information he wants to see at all times. The sidebar block is dropped in favour of the top bar. PR 2 is amended accordingly.
