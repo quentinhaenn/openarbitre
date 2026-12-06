@@ -16,7 +16,7 @@ Phase 8: the `reviewer` and `ponytail:ponytail-review` skills were invoked on th
 
 ## Findings applied
 - Reviewer: row 14 (starting vocabulary has no exclusive pair) had no test: added. `Tbox::fold` skipping a version that no longer applies was untested: added.
-- Ponytail: `promote::sort_of` was a one-line `if` with no caller: deleted (the wiring picks the sort in T-4). `Tbox::at` cloned the versions: `fold` takes an iterator (-3 lines). `fresh::confirmed` hand-rolled sort and dedup: `BTreeSet`. net: -12 lines.
+- Ponytail: `promote::sort_of` was a one-line `if` with no caller: deleted (the wiring picks the sort in T-4). `Tbox::at` cloned the versions: `fold` takes an iterator (-3 lines). `fresh::confirmed` hand-rolled sort and dedup: `BTreeSet`. net: one copy of the alert rule removed.
 
 ## Open points for PR 2
 - `Tbox::apply` does not check that a removed class is still a domain, codomain or disjoint end of another entry (ceiling, left as is; the removed name only becomes refused).
@@ -55,3 +55,32 @@ Phase 8: the `reviewer` and `ponytail:ponytail-review` skills were invoked on th
 
 ## Wrong cases tried
 15, each broken once, the named test fails (see the PR body).
+
+# Review: ST-42 PR 3 (T-7 to T-10)
+
+Phase 8: the `reviewer` and `ponytail:ponytail-review` skills were invoked on the diff `origin/main..st-42/pr3`. Both returned instructions only; their axes and formats were applied by hand.
+
+## Verdict: APPROVED
+
+## Conformity
+| Rule | Status | Notes |
+|---|---|---|
+| RG-ST42-4.1, INV-ST42-7 | covered | rows 44, 45, 49, 53, 54; row 46 (no project); rows 31 (own copy) and 36 through launched sessions |
+| RG-ST42-4.2 | covered, one deviation | launch line only with `Capability::Memory` and a prompt (unit + binary); the result does not name the project (A-9) |
+| RG-ST42-2.2 concurrency, row 20 | covered | two real processes, 6 rounds, one question per individual after `reconcile` |
+| RG-ST42-3.6, INV-ST42-10 (seen) | covered | rows 62 to 65 (rule, store, interface in process, CLI and MCP absence) |
+| T-8 flow | covered | promotion, contradiction, freshness and confirm, correct with alert, seen, open questions equal derived contradictions |
+
+## Findings applied
+- Reviewer: row 20 found a real defect, two writers creating the same keyed individual: the second was refused `item_invalid`. `classify` and `assert` now replan once.
+- Reviewer: PR 2 tests assumed a launched session confirms from the current directory; binding makes it use its own copy. Tests rewritten (sessions merge `main` in their copy), row 40 uses an unlaunched caller.
+- Reviewer: the measure found a write at 135 ms (threshold 100 ms): verdict in the decision record, projection not built.
+- Ponytail: the alert is computed in one place (`Pile::knowledge_alert`, `edge_alert`), removing the copy in `Snap::alerts` and `summary`. Nothing else to cut. net: one copy of the alert rule removed.
+
+## Gaps (not hidden)
+- Row 47 (launcher without capability) is tested on the pure rule and `watched_rules`, not through a launch with `SimLauncher` (the `Agents` launcher is built from the environment).
+- `taken_retry` covers `classify` and `assert` only; `correct` creates no individual.
+- `lease::timeout_stops_the_whole_group_with_its_grandchild` failed once under load on the shared Mac and passed alone (not touched by this PR).
+
+## Wrong cases tried
+Listed in the PR body.

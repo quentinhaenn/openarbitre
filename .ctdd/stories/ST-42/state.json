@@ -2,7 +2,7 @@
   "feature": "ST-42 \u2014 Shared memory (vocabulary, contradictions, freshness)",
   "started_at": "2026-12-06T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md \u00a7 ST-42 (v4.1)",
-  "current_phase": "7_implementation",
+  "current_phase": "8_review",
   "phases": {
     "1_story": {
       "status": "done",
@@ -86,8 +86,13 @@
       "note": "Quentin's answers 2026-12-06 carried into specs/archi/plan; questions are records only (A-8)"
     },
     "7_implementation": {
-      "status": "in_progress",
-      "note": "PR 1 (T-1..T-3) implemented; PR 2 and PR 3 not started"
+      "status": "done",
+      "note": "PR 1 (T-1..T-3), PR 2 (T-4..T-6), PR 3 (T-7..T-10) implemented"
+    },
+    "8_review": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-42/07_review.md",
+      "note": "PR 1, PR 2, PR 3 parts; reviewer and ponytail-review applied"
     }
   },
   "ddd_zone": "core",
@@ -141,8 +146,8 @@
     },
     "T-10": {
       "status": "done",
-      "note": "seen: alert-seen record, fresh::unseen, ops::seen, pilot_only action, alert_seen in rows; 3 wrong cases",
-      "at": "2026-12-06T19:26:09+00:00"
+      "note": "seen action on alerts (done first in PR 3)",
+      "at": "2026-12-06T19:44:19+00:00"
     }
   }
 }
