@@ -1,8 +1,8 @@
 {
-  "feature": "ST-39 — End of work item (enforced cycle and cleanup)",
+  "feature": "ST-39 \u2014 End of work item (enforced cycle and cleanup)",
   "started_at": "2026-12-06T00:00:00+00:00",
-  "source": ".ctdd/cadre/04_plan.md § ST-39 (v4.1, v4.2 PL-16)",
-  "current_phase": "5_da_done_awaiting_arbitration",
+  "source": ".ctdd/cadre/04_plan.md \u00a7 ST-39 (v4.1, v4.2 PL-16)",
+  "current_phase": "7_implementation",
   "phases": {
     "1_story": {
       "status": "done",
@@ -62,7 +62,7 @@
         },
         {
           "iteration": 2,
-          "verdict": "PASSE AVEC RÉSERVES",
+          "verdict": "PASSE AVEC R\u00c9SERVES",
           "findings": {
             "blocking": [],
             "major": [],
@@ -90,14 +90,50 @@
   "da_max_iterations": 3,
   "arbitrations": ".ctdd/stories/ST-39/arbitrations.md",
   "tasks": {
-    "T-1": {"status": "todo", "note": "chantier.rs: cycle, state machine, gate, ended, codec", "at": "2026-12-06T00:00:00+00:00"},
-    "T-2": {"status": "todo", "note": "resource.rs: markers, verdicts, Kind port, release_pass", "at": "2026-12-06T00:00:00+00:00"},
-    "T-3": {"status": "todo", "note": "Git::is_ancestor real, squash fixture", "at": "2026-12-06T00:00:00+00:00"},
-    "T-4": {"status": "todo", "note": "Docker port, adapter, simulator, error ids", "at": "2026-12-06T00:00:00+00:00"},
-    "T-5": {"status": "todo", "note": "records, cycle actions, decision items, foundation guard", "at": "2026-12-06T00:00:00+00:00"},
-    "T-6": {"status": "todo", "note": "launch gate, merge gate at go and take, withdrawal", "at": "2026-12-06T00:00:00+00:00"},
-    "T-7": {"status": "todo", "note": "kinds over facts, resources, end, settle", "at": "2026-12-06T00:00:00+00:00"},
-    "T-8": {"status": "todo", "note": "end to end with real git, untracked guard", "at": "2026-12-06T00:00:00+00:00"},
-    "T-9": {"status": "todo", "note": "decision doc, CONTRIBUTING, local checks", "at": "2026-12-06T00:00:00+00:00"}
+    "T-1": {
+      "status": "done",
+      "note": "chantier.rs + tests (15 literal + proptest); 8 wrong cases tried",
+      "at": "2026-12-06T20:34:53+00:00"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "resource.rs + tests (15); 14 wrong cases tried",
+      "at": "2026-12-06T20:37:54+00:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "real is_ancestor in sources, 3 wrong cases tried",
+      "at": "2026-12-06T20:37:54+00:00"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "docker.rs port/adapter/sim, refusal ids; 2 wrong cases tried",
+      "at": "2026-12-06T20:34:53+00:00"
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "records, cycle actions, decision items, foundation guard",
+      "at": "2026-12-06T00:00:00+00:00"
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "launch gate, merge gate at go and take, withdrawal",
+      "at": "2026-12-06T00:00:00+00:00"
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "kinds over facts, resources, end, settle",
+      "at": "2026-12-06T00:00:00+00:00"
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "end to end with real git, untracked guard",
+      "at": "2026-12-06T00:00:00+00:00"
+    },
+    "T-9": {
+      "status": "todo",
+      "note": "decision doc, CONTRIBUTING, local checks",
+      "at": "2026-12-06T00:00:00+00:00"
+    }
   }
 }

@@ -103,8 +103,72 @@ fn awkward_path_is_read_and_never_interpreted() {
 #[test]
 fn unimplemented_operations_say_so() {
     let want = || PortError::Failed(NOT_IMPLEMENTED.into());
-    assert_eq!(ready(Git.is_ancestor("r", "a", "b")), Err(want()));
     assert_eq!(ready(Git.default_branch("r")), Err(want()));
+}
+
+/// Commit with a file change on the current branch; returns its id.
+fn commit(d: &Path, file: &str, text: &str) -> String {
+    std::fs::write(d.join(file), text).unwrap();
+    git(d, &["add", file]);
+    git(d, &["commit", "-q", "-m", text]);
+    git(d, &["rev-parse", "HEAD"]).trim().to_string()
+}
+
+fn anc(d: &Path, a: &str, b: &str) -> Result<bool, PortError> {
+    ready(Git.is_ancestor(s(d), a, b))
+}
+
+#[test]
+fn is_ancestor_ancestor_equal_descendant_and_unrelated() {
+    let d = repo("anc");
+    let one = git(&d, &["rev-parse", "HEAD"]).trim().to_string();
+    let two = commit(&d, "a.txt", "two");
+    assert_eq!(anc(&d, &one, &two), Ok(true));
+    assert_eq!(anc(&d, &two, &two), Ok(true));
+    assert_eq!(anc(&d, &two, &one), Ok(false));
+    git(&d, &["checkout", "-q", "-b", "side", &one]);
+    let side = commit(&d, "b.txt", "side");
+    assert_eq!(anc(&d, &side, &two), Ok(false));
+    assert_eq!(anc(&d, &two, &side), Ok(false));
+}
+
+#[test]
+fn is_ancestor_with_a_commit_unknown_locally_is_an_error_not_false() {
+    let d = repo("anc-unknown");
+    let one = git(&d, &["rev-parse", "HEAD"]).trim().to_string();
+    let unknown = "1".repeat(40);
+    assert!(matches!(anc(&d, &one, &unknown), Err(PortError::Failed(_))));
+    assert!(matches!(anc(&d, &unknown, &one), Err(PortError::Failed(_))));
+}
+
+#[test]
+fn is_ancestor_refuses_anything_that_is_not_a_hex_id_before_calling_git() {
+    let d = repo("anc-hex");
+    let one = git(&d, &["rev-parse", "HEAD"]).trim().to_string();
+    let no = Err(PortError::Failed("not a commit id".into()));
+    for bad in ["", "--help", "HEAD", "main", "zz", "abc", "-1234"] {
+        assert_eq!(anc(&d, bad, &one), no, "{bad:?}");
+        assert_eq!(anc(&d, &one, bad), no, "{bad:?}");
+    }
+    let gone = Path::new("/nonexistent-dir");
+    assert_eq!(anc(gone, &one, &one), Err(PortError::NotFound));
+}
+
+/// RG-ST39-4.1 (c): after a squash merge the copy head is not an ancestor of the squash commit;
+/// only the review head (recorded from the forge) equals it.
+#[test]
+fn is_ancestor_squash_fixture_head_is_not_an_ancestor_of_the_squash_commit() {
+    let d = repo("squash");
+    git(&d, &["checkout", "-q", "-b", "feature"]);
+    commit(&d, "f.txt", "feature one");
+    let head = commit(&d, "f.txt", "feature two");
+    git(&d, &["checkout", "-q", "main"]);
+    git(&d, &["merge", "--squash", "feature"]);
+    git(&d, &["commit", "-q", "-m", "squash"]);
+    let squash = git(&d, &["rev-parse", "HEAD"]).trim().to_string();
+    git(&d, &["branch", "-D", "feature"]);
+    assert_eq!(anc(&d, &head, &squash), Ok(false));
+    assert_eq!(anc(&d, &head, &head), Ok(true));
 }
 
 fn canon(p: &str) -> String {

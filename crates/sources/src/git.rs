@@ -61,9 +61,33 @@ fn worktrees(repo: &str) -> Result<Vec<(String, Option<String>)>, PortError> {
     Ok(all)
 }
 
-// ponytail: ancestry, protected branch and default branch are not implemented yet.
+// ponytail: protected branch and default branch are not implemented yet.
 fn stub<'a, T: 'a>() -> LocalBoxFuture<'a, Result<T, PortError>> {
     done(Err(PortError::Failed(NOT_IMPLEMENTED.into())))
+}
+
+/// `merge-base --is-ancestor a b`: exit 0 yes, 1 no, anything else (unknown commit) an error.
+/// Both ids must be hexadecimal, so neither can pass for an option.
+fn ancestor(repo: &str, a: &str, b: &str) -> Result<bool, PortError> {
+    let hex = |s: &str| (4..=64).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_hexdigit());
+    if !hex(a) || !hex(b) {
+        return Err(PortError::Failed("not a commit id".into()));
+    }
+    if !Path::new(repo).is_dir() {
+        return Err(PortError::NotFound);
+    }
+    let out = Command::new("git")
+        .args(["-c", "core.fsmonitor=false", "-C", repo])
+        .args(["merge-base", "--is-ancestor", a, b])
+        .output()
+        .map_err(|_| PortError::Unreachable)?;
+    match out.status.code() {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => Err(PortError::Failed(
+            String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        )),
+    }
 }
 
 /// Git id of `path` (empty = the whole tree): blob of a file, tree of a folder; `None` if absent.
@@ -139,11 +163,11 @@ impl Repo for Git {
 
     fn is_ancestor<'a>(
         &'a self,
-        _: &'a str,
-        _: &'a str,
-        _: &'a str,
+        repo: &'a str,
+        ancestor_id: &'a str,
+        commit: &'a str,
     ) -> LocalBoxFuture<'a, Result<bool, PortError>> {
-        stub()
+        done(ancestor(repo, ancestor_id, commit))
     }
 
     fn on_protected_branch<'a>(
