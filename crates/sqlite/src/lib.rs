@@ -22,6 +22,8 @@ pub struct Options {
     pub wait: Duration,
     /// Test hook: name of a registered fault VFS (E-ST02-2).
     pub vfs: Option<String>,
+    /// `false`: a missing file is an error, never a new store (serve, P-12).
+    pub create: bool,
 }
 
 impl Default for Options {
@@ -29,6 +31,7 @@ impl Default for Options {
         Self {
             wait: Duration::from_secs(5),
             vfs: None,
+            create: true,
         }
     }
 }
@@ -124,7 +127,10 @@ impl SqliteStore {
     }
 
     fn open_once(path: &Path, options: &Options, deadline: Instant) -> Result<Self, StoreError> {
-        let flags = OpenFlags::default();
+        let mut flags = OpenFlags::default();
+        if !options.create {
+            flags.remove(OpenFlags::SQLITE_OPEN_CREATE);
+        }
         let mut conn = match &options.vfs {
             Some(vfs) => Connection::open_with_flags_and_vfs(path, flags, vfs.as_str()),
             None => Connection::open_with_flags(path, flags),
