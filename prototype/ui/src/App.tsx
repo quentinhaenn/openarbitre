@@ -1,302 +1,195 @@
-import { useEffect, useMemo, useState } from 'react'
-
-// THROWAWAY prototype for ST-45. Reads are real (/api), actions and everything marked "stub" are fake.
-
-type G = {
-  id: string; title: string; project: string; tool: string; form: string; category: string
-  scope: string; command: string; object?: { kind: string; locator: string }
-  options: string[]; steps: string[]; mine?: boolean; score: number; stub?: boolean
-}
-type Run = { state: 'running' | 'success' | 'failed' | 'refused'; text: string }
-
-const api = async (a: string, input: object = {}) =>
-  (await (await fetch(`/api/${a}?input=${encodeURIComponent(JSON.stringify(input))}`)).json()).data
-
-const SCOPE_RISK: Record<string, [string, number, string]> = {
-  production: ['HIGH risk: changes the live product', 100, 'high'],
-  merge: ['MEDIUM risk: changes the main branch', 70, 'med'],
-  preprod: ['LOW risk: test environment only', 40, 'low'],
-  draft: ['LOW risk: draft, nothing is published', 20, 'low'],
-}
-const PRIO: Record<string, number> = { high: 30, normal: 10, low: 0 }
-const TOOLS: Record<string, string> = { claude: 'Claude agent', codex: 'Codex agent' }
-
-async function load(): Promise<G[]> {
-  const [gl, pl] = await Promise.all([api('agents.gesture.list'), api('plan.list')])
-  const agents: G[] = await Promise.all(
-    (gl.gestures as { id: string; title: string; waiting: string }[]).map(async (g) => {
-      const s = await api('agents.gesture.show', { id: g.id })
-      const [riskText, sc] = s.scope ? SCOPE_RISK[s.scope] ?? ['', 30, ''] : ['', 30, '']
-      const by = s.form === 'by_hand' ? 55 : s.form === 'decision' ? 50 : 0
-      return {
-        id: g.id, title: g.title, project: (s.copy as string).split('/').pop()!, tool: g.waiting.split(' ')[0],
-        form: s.form, category: s.category, scope: s.scope ?? '', command: s.command ?? s.question ?? '',
-        object: s.objects?.[0], options: (s.options ?? []).map((o: { key: string; label: string }) => `${o.key.toUpperCase()}: ${o.label}`), steps: s.steps ?? [],
-        score: Math.max(sc, by) + (riskText ? 0 : 0),
-      }
-    }),
-  )
-  const mine: G[] = (pl.items as { id: string; title: string; priority: string; urgent?: boolean; due?: string }[])
-    .filter((i) => !i.id.startsWith('g-'))
-    .map((i) => ({
-      id: i.id, title: i.title, project: 'No project', tool: 'me', form: 'mine', category: 'mine',
-      scope: '', command: i.due ? `due ${i.due}` : '', options: [], steps: [], mine: true,
-      score: PRIO[i.priority] + (i.urgent ? 60 : 0) + (i.due ? 15 : 0),
-    }))
-  return [...agents, ...mine].sort((a, b) => b.score - a.score)
-}
-
-const SESSIONS = [
-  { p: 'bulq-app', name: 'login hotfix', st: 'Waiting for permission', note: 'wants to run ./deploy.sh' },
-  { p: 'bulq-app', name: 'supplier filters', st: 'Working', note: 'writing tests' },
-  { p: 'search-api', name: 'ranking change', st: 'Waiting for your answer', note: 'which boost value?' },
-  { p: 'search-api', name: 'index migration', st: 'Idle', note: 'finished 20 min ago' },
-  { p: 'docs-site', name: 'release notes', st: 'Working', note: 'reading the changelog' },
-  { p: 'docs-site', name: 'search engine study', st: 'Stopped', note: 'stopped by you yesterday' },
-]
-const NOTES: Record<string, [string, string][]> = {
-  'bulq-app': [['Supplier filters design', 'Filters are applied server side; the front only sends the query.'], ['Release rules', 'Hotfixes go to production only after a preprod check.']],
-  'search-api': [['Ranking notes', 'Boost values are tuned on the 50-query benchmark.'], ['Index layout', 'One index per tenant, rebuilt nightly.']],
-  'docs-site': [['Writing style', 'Short sentences, one idea each.'], ['Search options', 'Two candidates: built-in or hosted.']],
-}
-const PROJECTS = Object.keys(NOTES)
-const NAV = ['Today', 'Merge', 'Sessions', 'Projects', 'My agent', 'Calendar', 'Settings'] as const
-type Page = (typeof NAV)[number] | 'Knowledge'
+// THROWAWAY prototype for ST-45 (v2). Reads are real (/api), actions and everything stubbed are fake.
+import * as Popover from '@radix-ui/react-popover'
+import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, GitPullRequest, Inbox, LayoutGrid, LogOut, Settings as Cog, TerminalSquare, X, XCircle } from 'lucide-react'
+import { useState } from 'react'
+import { NOTIFS, PROJECTS } from './data'
+import { GestureDrawer } from './screens/GestureDrawer'
+import { Knowledge } from './screens/Knowledge'
+import { Overview } from './screens/Overview'
+import { ProjectHome } from './screens/ProjectHome'
+import { Prs } from './screens/Prs'
+import { SessionsSheet } from './screens/Sessions'
+import { Settings } from './screens/Settings'
+import { Today } from './screens/Today'
+import { StoreProvider, useStore, type Page } from './store'
+import { Button, cx, ProjectTag } from './ui'
 
 export default function App() {
-  const [gs, setGs] = useState<G[]>([])
-  const [err, setErr] = useState('')
-  const [page, setPage] = useState<Page>('Today')
-  const [proj, setProj] = useState('')        // project filter / current project
-  const [runs, setRuns] = useState<Record<string, Run>>({})
-  const [toast, setToast] = useState('')
-  const [bell, setBell] = useState(false)
-  const [extra, setExtra] = useState<G[]>([])  // stub: gestures deposited from the prototype
-
-  useEffect(() => {
-    const t = () => load().then((g) => { setGs(g); setErr('') }).catch((e) => setErr(String(e)))
-    t(); const i = setInterval(t, 3000); return () => clearInterval(i)
-  }, [])
-  const say = (m: string) => { setToast(m); setTimeout(() => setToast(''), 6000) }
-  const all = useMemo(() => [...extra, ...gs].filter((g) => !runs[g.id] || runs[g.id].state === 'running').sort((a, b) => b.score - a.score), [gs, extra, runs])
-  const goKnowledge = (p: string) => { setProj(p); setPage('Knowledge') }
-
-  const act = (g: G, verb: string, detail = '') => {
-    if (verb === 'refuse') { setRuns((r) => ({ ...r, [g.id]: { state: 'refused', text: 'Refused. The agent is told.' } })); return say(`STUB: refuse "${g.title}" (no presence needed)`) }
-    say(`STUB: Touch ID window would be checked, then: ${verb} ${detail || g.command}`)
-    setRuns((r) => ({ ...r, [g.id]: { state: 'running', text: 'Running…' } }))
-    setTimeout(() => setRuns((r) => ({ ...r, [g.id]: g.scope === 'production' ? { state: 'failed', text: 'Failed: the deploy script stopped at step 2' } : { state: 'success', text: 'Done' } })), 4000)
-  }
-  const ctx = { gs: all, act, runs, say, goKnowledge, setPage, setProj, proj, extra, setExtra }
-  const shown = proj && page === 'Today' ? all.filter((g) => g.project === proj) : all
-
-  return (
-    <div className="app">
-      <nav>
-        <h1>Arbitre</h1>
-        {NAV.map((n) => <a key={n} className={page === n ? 'on' : ''} onClick={() => { setPage(n); if (n !== 'Projects') setProj('') }}>{n}</a>)}
-        <small>Throwaway prototype: reads are real, actions are stubs.</small>
-      </nav>
-      <main>
-        <header>
-          <select value={proj} onChange={(e) => setProj(e.target.value)}>
-            <option value="">All projects</option>{PROJECTS.map((p) => <option key={p}>{p}</option>)}
-          </select>
-          <button onClick={() => setBell(!bell)}>Notifications (3)</button>
-        </header>
-        {bell && <Notifs close={() => setBell(false)} go={(p) => { setBell(false); setPage(p) }} />}
-        {err && <p className="err">The local service is not answering: {err}</p>}
-        {page === 'Today' && <Today {...ctx} gs={shown.slice(0, 5)} total={shown.length} />}
-        {page === 'Merge' && <Merge {...ctx} />}
-        {page === 'Sessions' && <Sessions proj={proj} goKnowledge={goKnowledge} />}
-        {page === 'Projects' && <Projects {...ctx} />}
-        {page === 'Knowledge' && <Knowledge proj={proj} />}
-        {page === 'My agent' && <Agent gs={all} />}
-        {page === 'Calendar' && <Calendar gs={all} say={say} />}
-        {page === 'Settings' && <Settings say={say} />}
-      </main>
-      {toast && <div className="toast">{toast}</div>}
-    </div>
-  )
+  return <StoreProvider><Shell /></StoreProvider>
 }
 
-type Ctx = ReturnType<typeof useCtx>
-const useCtx = () => null as unknown as { gs: G[]; act: (g: G, v: string, d?: string) => void; runs: Record<string, Run>; say: (m: string) => void; goKnowledge: (p: string) => void; setPage: (p: Page) => void; setProj: (p: string) => void; proj: string; extra: G[]; setExtra: (g: G[]) => void }
+const PAGE_NAME: Record<Page, string> = { home: 'Overview', today: 'Today', prs: 'Pull requests', knowledge: 'Knowledge', settings: 'Settings' }
 
-const riskOf = (g: G) => g.mine ? 'Your own task' : g.form === 'by_hand' ? 'Needs you by hand (a secret is involved)' : g.form === 'decision' ? 'A choice only you can make' : SCOPE_RISK[g.scope]?.[0] ?? 'Risk not stated'
-const riskCls = (g: G) => SCOPE_RISK[g.scope]?.[2] ?? 'low'
-
-function Card({ g, c, big }: { g: G; c: Ctx; big?: boolean }) {
-  const r = c.runs[g.id]
-  const obj = g.object ? `${g.object.kind === 'code_review' ? 'Pull request' : 'Object'} ${g.object.locator}` : ''
+function Shell() {
+  const s = useStore()
+  const screen = s.page === 'home' ? (s.project ? <ProjectHome /> : <Overview />)
+    : s.page === 'today' ? <Today /> : s.page === 'prs' ? <Prs /> : s.page === 'knowledge' ? <Knowledge /> : <Settings />
   return (
-    <div className={`card ${riskCls(g)} ${big ? 'big' : ''}`}>
-      <div className="row"><b>{g.title}</b><span className="chip">{g.project}</span></div>
-      <div className="meta">
-        <span>Asked by: {g.mine ? 'you' : TOOLS[g.tool] ?? g.tool}</span>
-        {obj && <span>On: {obj}</span>}
-        <span className={`risk ${riskCls(g)}`}>{riskOf(g)}</span>
+    <div className="flex h-screen overflow-hidden">
+      <Sidebar />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar />
+        <main className="flex-1 overflow-y-auto">
+          {s.err && <div className="mx-8 mt-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-800"><XCircle className="size-4" />The local service does not answer. Showing the last known state. <span className="text-xs opacity-70">({s.err})</span></div>}
+          <div className="mx-auto max-w-[1320px] px-8 py-6">{screen}</div>
+        </main>
       </div>
-      {g.command && !g.mine && <pre>{g.command}</pre>}
-      {g.steps.length > 0 && <ol>{g.steps.map((s) => <li key={s}>{s}</li>)}</ol>}
-      {r ? (
-        <div className={`run ${r.state}`}>{r.state === 'running' ? '⏳ ' : r.state === 'success' ? '✓ ' : '✗ '}{r.text}{r.state === 'running' && <i className="bar" />}</div>
-      ) : (
-        <div className="row actions">
-          {g.form === 'decision' ? g.options.length ? g.options.map((o, i) => <button key={i} onClick={() => c.act(g, 'answer', o)}>Answer {o}</button>) : null
-            : g.form === 'by_hand' ? <button className="go" onClick={() => c.act(g, 'mark done')}>I did it</button>
-            : g.mine ? <button className="go" onClick={() => c.act(g, 'mark done')}>Done</button>
-            : <button className="go" onClick={() => c.act(g, 'authorize')}>Authorize</button>}
-          {!g.mine && <button onClick={() => c.act(g, 'refuse')}>Refuse</button>}
-          {g.object?.kind === 'code_review' && <button onClick={() => { c.setPage('Merge') }}>Merge options</button>}
-          {!g.mine && <button className="link" onClick={() => c.goKnowledge(g.project)}>What does {g.project} know?</button>}
+      <GestureDrawer />
+      <SessionsSheet />
+      {s.toast && (
+        <div className="fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm text-white shadow-xl anim-fade">
+          {s.toast.tone === 'ok' ? <CheckCircle2 className="size-4 text-emerald-400" /> : s.toast.tone === 'err' ? <XCircle className="size-4 text-rose-400" /> : null}{s.toast.text}
         </div>
       )}
     </div>
   )
 }
 
-function Today(p: Ctx & { total: number }) {
+function NavItem({ icon: I, label, active, count, onClick, indent }: { icon: typeof Inbox; label: string; active: boolean; count?: number; onClick: () => void; indent?: boolean }) {
   return (
-    <section>
-      <h2>What needs you now</h2>
-      <p className="sub">Top {p.gs.length} of {p.total}, most urgent first. {p.proj && <>Narrowed to {p.proj}. <a onClick={() => p.setProj('')}>Show all</a></>}</p>
-      <p className="banner">2 tasks slipped from yesterday. <a onClick={() => p.setPage('Calendar')}>Reorganize the day</a></p>
-      {p.gs.length === 0 && <p>Nothing to do. Your agents are not waiting for you.</p>}
-      {p.gs.map((g, i) => <Card key={g.id} g={g} c={p} big={i === 0} />)}
-      <p className="sub">{p.total > 5 && `${p.total - 5} more waiting behind these.`}</p>
-    </section>
+    <button onClick={onClick} className={cx('flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-[13px] cursor-pointer', indent && 'pl-7',
+      active ? 'bg-zinc-200/70 font-medium text-zinc-900' : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900')}>
+      <I className="size-4 shrink-0 opacity-80" /><span className="flex-1 truncate">{label}</span>
+      {!!count && <span className="rounded-full bg-zinc-200 px-1.5 text-[11px] font-medium tabular-nums text-zinc-700">{count}</span>}
+    </button>
   )
 }
 
-function Merge(p: Ctx) {
-  const prs = p.gs.filter((g) => g.object?.kind === 'code_review')
-  const [win, setWin] = useState(false)
-  const [sel, setSel] = useState(0)
-  const g = prs[sel]
-  if (!g) return <section><h2>Merge</h2><p>No pull request is waiting.</p></section>
-  const [repo, n] = g.object!.locator.split('#')
+function Sidebar() {
+  const s = useStore()
+  const on = (p: Page, proj: string | null) => s.page === p && s.project === proj
   return (
-    <section>
-      <h2>Merge a pull request</h2>
-      <select value={sel} onChange={(e) => setSel(+e.target.value)}>{prs.map((x, i) => <option key={x.id} value={i}>{x.title}</option>)}</select>
-      <p className="sub">Will merge pull request #{n} ({g.title}) into <b>main</b> of <b>{repo}</b> ({g.project}).</p>
-      <p><a href={`https://github.com/${repo}/pull/${n}`} target="_blank" className="btn">Open the pull request</a> <small>opens on GitHub to read it</small></p>
-      <div className="two">
-        <div className="card med"><h3>Merge it myself</h3><p>You do it now, one click. Nothing is sent to an agent.</p>
-          <p>Presence window: <b>{win ? 'open (14 min left)' : 'closed'}</b> <a onClick={() => setWin(!win)}>(toggle, stub)</a></p>
-          <button className="go" onClick={() => { p.say(win ? `STUB: merged #${n} into main` : 'STUB: Touch ID asked once, window opens 15 min, then merged'); setWin(true) }}>Merge now</button>
-          <small> {win ? 'No Touch ID needed.' : 'Touch ID once, then one click for every merge.'}</small></div>
-        <div className="card low"><h3>Hand the merge to an agent</h3><p>An agent merges for you. You still authorize the order first, like any other gesture.</p>
-          <button onClick={() => { p.setExtra([{ ...g, id: 'x-' + Date.now(), title: `Agent merges #${n} into main (${g.project})`, score: 75 }, ...p.extra]); p.say('STUB: a new gesture was added to your pile') ; p.setPage('Today') }}>Hand it to an agent</button></div>
+    <aside className="flex w-60 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50/80 px-3 py-3">
+      <div className="mb-4 flex items-center gap-2 px-2 pt-1">
+        <div className="grid size-7 place-items-center rounded-lg bg-zinc-900 text-sm font-bold text-white">A</div>
+        <span className="font-semibold tracking-tight">Arbitre</span>
       </div>
-    </section>
+      <nav className="space-y-0.5">
+        <NavItem icon={LayoutGrid} label="Overview" active={on('home', null)} onClick={() => s.go('home', null)} />
+        <NavItem icon={CalendarDays} label="Today" active={on('today', null)} onClick={() => s.go('today', null)} />
+        <NavItem icon={GitPullRequest} label="Pull requests" active={on('prs', null)} count={s.prs.length} onClick={() => s.go('prs', null)} />
+      </nav>
+      <p className="mt-6 mb-1 px-2 text-[11px] font-medium uppercase tracking-wider text-zinc-500">Projects</p>
+      <nav className="space-y-0.5">
+        {PROJECTS.map((p) => {
+          const active = s.project === p.id
+          return (
+            <div key={p.id}>
+              <button onClick={() => s.go('home', p.id)} className={cx('flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-[13px] cursor-pointer',
+                active && s.page === 'home' ? 'bg-zinc-200/70 font-medium' : 'text-zinc-700 hover:bg-zinc-100')}>
+                <ChevronRight className={cx('size-3.5 text-zinc-400 transition-transform', active && 'rotate-90')} />
+                <span className={cx('size-2.5 rounded-sm', p.color)} /><span className="flex-1 text-left">{p.name}</span>
+                <span className="text-[11px] tabular-nums text-zinc-500">{s.open.filter((g) => g.project === p.id).length || ''}</span>
+              </button>
+              {active && (
+                <div className="space-y-0.5 py-0.5">
+                  <NavItem indent icon={Inbox} label="Needs you" active={on('home', p.id)} onClick={() => s.go('home', p.id)} />
+                  <NavItem indent icon={CalendarDays} label="Today" active={on('today', p.id)} onClick={() => s.go('today', p.id)} />
+                  <NavItem indent icon={GitPullRequest} label="Pull requests" active={on('prs', p.id)} onClick={() => s.go('prs', p.id)} />
+                  <NavItem indent icon={BookOpen} label="Knowledge" active={on('knowledge', p.id)} onClick={() => s.go('knowledge', p.id)} />
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </nav>
+      <div className="mt-auto space-y-0.5">
+        <NavItem icon={Cog} label="Settings" active={s.page === 'settings'} onClick={() => s.go('settings', null)} />
+        <p className="px-2 pt-2 text-[11px] leading-snug text-zinc-500">Throwaway prototype: requests and own tasks are real, the rest is sample data.</p>
+      </div>
+    </aside>
   )
 }
 
-function Sessions({ proj }: { proj: string; goKnowledge: (p: string) => void }) {
+function TopBar() {
+  const s = useStore()
+  const waiting = s.sessions.filter((x) => x.state === 'waiting' && (!s.project || x.project === s.project)).length
   return (
-    <section><h2>Sessions <small>(stub data: no session source exists yet)</small></h2>
-      {PROJECTS.filter((x) => !proj || x === proj).map((pr) => (
-        <div key={pr}><h3>{pr}</h3>
-          {SESSIONS.filter((s) => s.p === pr).map((s) => (
-            <div key={s.name} className="card slim row"><b>{s.name}</b>
-              <span className={`pill ${s.st.startsWith('Waiting') ? 'wait' : ''}`}>{s.st}</span><span className="grow">{s.note}</span>
-              {s.st === 'Stopped' || s.st === 'Idle' ? <button>Launch</button> : <button>Stop</button>}</div>))}
-        </div>))}
-    </section>
+    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-zinc-200 bg-white px-5">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px]">
+        <button className="text-zinc-500 hover:text-zinc-900 cursor-pointer" onClick={() => s.go('home', null)}>All projects</button>
+        {s.project && <><ChevronRight className="size-3.5 text-zinc-300" />
+          <button className="flex items-center gap-1 rounded-md px-1 py-0.5 font-medium hover:bg-zinc-100 cursor-pointer" onClick={() => s.go('home')}><ProjectTag p={s.project} /></button>
+          <button aria-label="Leave project" title="Leave this project" className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 cursor-pointer" onClick={() => s.setProject(null)}><X className="size-3.5" /></button></>}
+        {!(s.page === 'home') && <><ChevronRight className="size-3.5 text-zinc-300" /><span className="font-medium text-zinc-900">{PAGE_NAME[s.page]}</span></>}
+      </div>
+      <button onClick={() => s.setPresence(s.presence ? 0 : 15)} title="Touch ID window (click to toggle, stub)"
+        className={cx('flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium ring-1 cursor-pointer',
+          s.presence ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-zinc-50 text-zinc-500 ring-zinc-200')}>
+        <Fingerprint className="size-3.5" />{s.presence ? `Present · ${s.presence} min left` : 'Touch ID window closed'}
+      </button>
+      <Button v="ghost" size="sm" onClick={() => s.openSessions()}><TerminalSquare className="size-4" />Sessions{waiting > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-[11px] text-amber-800">{waiting} waiting</span>}</Button>
+      <Notifications />
+      <Avatar />
+    </header>
   )
 }
 
-function Projects(p: Ctx) {
+function Notifications() {
+  const s = useStore()
+  const [read, setRead] = useState<string[]>([])
+  const [muted, setMuted] = useState<string[]>([])
+  const [open, setOpen] = useState(false)
+  const items = NOTIFS.filter((n) => !muted.includes(n.kind))
+  const unread = items.filter((n) => !read.includes(n.id)).length
+  const follow = (n: (typeof NOTIFS)[number]) => {
+    setRead((r) => [...r, n.id]); setOpen(false)
+    if (n.target.type === 'prs') return s.go('prs', n.project)
+    if (n.target.type === 'session') return s.openSessions(n.target.id)
+    const t = n.target.match; const g = s.all.find((x) => x.title.toLowerCase().includes(t))
+    s.go('home', n.project); if (g) s.openGesture(g.id)
+  }
   return (
-    <section><h2>Projects</h2>
-      {PROJECTS.map((pr) => {
-        const mine = p.gs.filter((g) => g.project === pr)
-        return <div key={pr} className="card slim"><div className="row"><b>{pr}</b><span className="grow">{mine.length} waiting for you · {SESSIONS.filter((s) => s.p === pr).length} sessions</span>
-          <button onClick={() => { p.setProj(pr); p.setPage('Today') }}>Show its gestures</button><button className="go" onClick={() => p.goKnowledge(pr)}>Open its knowledge</button></div>
-          {mine.map((g) => <div key={g.id} className="sub">• {g.title}</div>)}</div>
-      })}
-    </section>
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger asChild>
+        <button aria-label="Notifications" className="relative grid size-8 place-items-center rounded-md text-zinc-600 hover:bg-zinc-100 cursor-pointer">
+          <Bell className="size-4" />{unread > 0 && <span className="absolute top-1 right-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold text-white">{unread}</span>}
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content align="end" sideOffset={8} className="z-50 w-[400px] rounded-xl border border-zinc-200 bg-white shadow-xl anim-fade">
+          <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-2.5">
+            <span className="font-semibold">Notifications</span>
+            <button className="text-xs text-zinc-500 hover:text-zinc-900 cursor-pointer" onClick={() => setRead(NOTIFS.map((n) => n.id))}>Mark all as read</button>
+          </div>
+          <ul className="max-h-[420px] divide-y divide-zinc-100 overflow-y-auto">
+            {items.map((n) => (
+              <li key={n.id} className="group flex gap-3 px-4 py-3 hover:bg-zinc-50">
+                <span className={cx('mt-1.5 size-2 shrink-0 rounded-full', read.includes(n.id) ? 'bg-transparent' : 'bg-indigo-500')} />
+                <button className="min-w-0 flex-1 text-left cursor-pointer" onClick={() => follow(n)}>
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">{n.kind}</p>
+                  <p className="text-[13px] text-zinc-900">{n.text}</p>
+                  <p className="mt-0.5 flex items-center gap-2 text-xs text-zinc-500"><ProjectTag p={n.project} />· {n.when} ago</p>
+                </button>
+                <button className="self-start text-[11px] text-zinc-400 opacity-0 group-hover:opacity-100 hover:text-zinc-700 cursor-pointer" onClick={() => { setMuted((m) => [...m, n.kind]); s.say(`Muted: “${n.kind}”. Turn it back on in Settings.`) }}>Mute this kind</button>
+              </li>
+            ))}
+            {items.length === 0 && <li className="px-4 py-8 text-center text-zinc-500">You are all caught up.</li>}
+          </ul>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   )
 }
 
-function Knowledge({ proj }: { proj: string }) {
-  const [q, setQ] = useState('')
-  const notes = (NOTES[proj] ?? []).filter(([t, b]) => (t + b).toLowerCase().includes(q.toLowerCase()))
+function Avatar() {
+  const s = useStore()
   return (
-    <section><h2>Knowledge of {proj || '(pick a project)'} <small>(stub notes, scoped to this project only)</small></h2>
-      <input placeholder={`Search ${proj}…`} value={q} onChange={(e) => setQ(e.target.value)} />
-      {notes.map(([t, b]) => <div key={t} className="card slim"><b>{t}</b><p>{b}</p></div>)}
-      {notes.length === 0 && <p>Nothing found in this project.</p>}
-    </section>
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <button aria-label="Your profile" className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-xs font-semibold text-white ring-2 ring-white hover:ring-indigo-100 cursor-pointer">QH</button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content align="end" sideOffset={8} className="z-50 w-64 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-xl anim-fade">
+          <div className="flex items-center gap-3 px-2.5 py-2">
+            <div className="grid size-9 place-items-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-sm font-semibold text-white">QH</div>
+            <div><p className="font-medium">Quentin</p><p className="text-xs text-zinc-500">Pilot · this Mac</p></div>
+          </div>
+          <div className="my-1 h-px bg-zinc-100" />
+          <Popover.Close asChild><button className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-zinc-100 cursor-pointer" onClick={() => s.go('settings', null)}><Cog className="size-4 text-zinc-500" />Settings</button></Popover.Close>
+          <Popover.Close asChild><button className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left hover:bg-zinc-100 cursor-pointer" onClick={() => s.setPresence(0)}><LogOut className="size-4 text-zinc-500" />Close the Touch ID window</button></Popover.Close>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   )
-}
-
-function Agent({ gs }: { gs: G[] }) {
-  const [msgs, setMsgs] = useState([{ me: false, t: 'Hello. I can read every project. Ask me what is going on, or what to do first.' }])
-  const [v, setV] = useState('')
-  const send = () => { if (!v) return; setMsgs([...msgs, { me: true, t: v }, { me: false, t: `STUB reply. Right now ${gs.length} things wait for you; the most urgent is "${gs[0]?.title}".` }]); setV('') }
-  return (
-    <section className="two"><div><h2>My agent <small>(not tied to a project, stub)</small></h2>
-      <div className="chat">{msgs.map((m, i) => <p key={i} className={m.me ? 'me' : ''}>{m.t}</p>)}</div>
-      <div className="row"><input className="grow" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} placeholder="Ask across all projects…" /><button onClick={send}>Send</button></div></div>
-      <div><h2>Big picture</h2>{PROJECTS.map((pr) => <div key={pr} className="card slim"><b>{pr}</b><br />{gs.filter((g) => g.project === pr).length} waiting for you · {SESSIONS.filter((s) => s.p === pr && s.st === 'Working').length} sessions working</div>)}</div>
-    </section>
-  )
-}
-
-function Calendar({ gs, say }: { gs: G[]; say: (m: string) => void }) {
-  const mine = gs.filter((g) => g.mine)
-  const [order, setOrder] = useState<string[]>([])
-  const list = [...mine].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id) || b.score - a.score)
-  const mv = (i: number, d: number) => { const ids = list.map((x) => x.id); const j = i + d; if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; setOrder(ids); say(`Moved "${list[i].title}" ${d < 0 ? 'earlier' : 'later'} (local only)`) }
-  const load = 90 + 45 + 20 + 30 * 3
-  return (
-    <section><h2>Plan the day</h2>
-      <p>Load: <b>{load} min</b> of 420 min capacity. <progress max={420} value={Math.min(load, 420)} /> {load > 420 ? 'Too much for today.' : ''}</p>
-      <p className="banner">Slipped from yesterday: Reply to the audit questions, Review the new pricing page copy</p>
-      <div className="day">{list.map((g, i) => <div key={g.id} className="block" style={{ top: 40 + i * 70 }}>{9 + i * 2}:00 · {g.title}
-        <span><button onClick={() => mv(i, -1)}>Earlier</button><button onClick={() => mv(i, 1)}>Later</button><button onClick={() => say('STUB: moved to tomorrow')}>Tomorrow</button></span></div>)}
-        <div className="block agent" style={{ top: 40 + list.length * 70 }}>Agent gestures (3 of 30 min each)</div></div>
-      <p className="sub">Week view and free-form blocks: after V1 (not drawn).</p>
-    </section>
-  )
-}
-
-const FILES: Record<string, string> = {
-  'CLAUDE.md': '@AGENTS.md\n',
-  'AGENTS.md': '# AGENTS.md\n\nRules for any agent working in this repository.\n- Read before you write.\n- Comments say what, in one line.\n',
-  'skill: review-pr': '---\nname: review-pr\n---\nReview a pull request for correctness, then write the result as a comment.\n',
-}
-function Settings({ say }: { say: (m: string) => void }) {
-  const [f, setF] = useState('AGENTS.md')
-  const [txt, setTxt] = useState<Record<string, string>>(FILES)
-  return (
-    <section><h2>Settings</h2>
-      <div className="two">
-        <div className="card slim"><h3>Safety</h3>
-          <label>Targets that always ask a fresh Touch ID<br /><input defaultValue="production, billing" /></label><small>Effect: a go on these needs a new touch.</small>
-          <label>Longest a run may take (minutes)<br /><input type="number" defaultValue={10} /></label><small>Effect: longer runs are stopped.</small>
-          <label>Presence window (minutes)<br /><input type="number" defaultValue={15} /></label></div>
-        <div className="card slim"><h3>Which model does what</h3>
-          {['Writing code', 'Reviewing', 'Mechanical tasks'].map((r) => <label key={r}>{r}<br /><select><option>Sonnet</option><option>Opus</option><option>Haiku</option></select></label>)}
-          <h3>Notifications</h3>{['I am named reviewer', 'A session waits for me', 'A run failed'].map((n) => <label key={n}><input type="checkbox" defaultChecked /> {n}</label>)}</div></div>
-      <h3>Agent instructions and skills</h3>
-      <div className="row">{Object.keys(FILES).map((k) => <button key={k} className={f === k ? 'go' : ''} onClick={() => setF(k)}>{k}</button>)}</div>
-      <p className="sub">{f === 'CLAUDE.md' ? 'Read by every Claude session.' : f === 'AGENTS.md' ? 'Rules for every agent, whatever the tool.' : 'A reusable skill agents can call.'} Affects: 6 sessions in 3 projects (stub).</p>
-      <textarea rows={12} value={txt[f]} onChange={(e) => setTxt({ ...txt, [f]: e.target.value })} />
-      <div><button className="go" onClick={() => say(`STUB: ${f} saved`)}>Save {f}</button> <button onClick={() => setTxt({ ...txt, [f]: FILES[f] })}>Discard changes</button></div>
-    </section>
-  )
-}
-
-function Notifs({ close, go }: { close: () => void; go: (p: Page) => void }) {
-  const items: [string, string, Page][] = [
-    ['You are named reviewer on PR #214 (bulq-app)', 'Open the merge screen', 'Merge'],
-    ['The login hotfix session waits for permission', 'Open sessions', 'Sessions'],
-    ['The index migration run failed (search-api)', 'Open today', 'Today'],
-  ]
-  return <div className="panel"><div className="row"><b>Notifications</b><button className="grow" onClick={close}>Close</button></div>
-    {items.map(([t, l, p]) => <div key={t} className="card slim"><p>{t}</p><button onClick={() => go(p)}>{l}</button> <button>Silence this kind</button></div>)}</div>
 }
