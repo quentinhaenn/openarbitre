@@ -6,6 +6,8 @@
 
 With agentic AI, the human becomes the bottleneck: steering a swarm of agents, understanding the code they produce, and owning it. openarbitre and C-TDD exist so that this human capacity does not cap what agents can deliver.
 
+The goal is to **keep human mastery of the project**, even when it no longer sits in the raw code: mastery at a higher level of abstraction, but mastery still. If the agents stop tomorrow, the human still knows the system, what it handles and above all why: every decision keeps its where, when, why and who, reachable from the element it shaped.
+
 ## Preprint (planned)
 
 Target: an arXiv preprint bundling
