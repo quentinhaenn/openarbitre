@@ -1,0 +1,38 @@
+* { box-sizing: border-box }
+body { margin: 0; font: 15px/1.45 system-ui, sans-serif; color: #1b1f24; background: #f4f5f7 }
+.app { display: flex; min-height: 100vh }
+nav { width: 190px; background: #1b2430; color: #cfd6e0; padding: 16px; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0 }
+nav h1 { color: #fff; font-size: 20px; margin: 0 0 12px }
+nav a { padding: 8px 10px; border-radius: 6px; cursor: pointer }
+nav a.on, nav a:hover { background: #33425a; color: #fff }
+nav small { margin-top: auto; opacity: .6 }
+main { flex: 1; padding: 0 28px 40px; max-width: 980px }
+header { display: flex; justify-content: space-between; padding: 14px 0 }
+section h2 { margin: 8px 0 4px } h3 { margin: 10px 0 6px }
+small, .sub { color: #5b6573; font-size: 13px }
+.card { background: #fff; border: 1px solid #d9dde3; border-left: 6px solid #9aa4b2; border-radius: 8px; padding: 12px 16px; margin: 10px 0 }
+.card.big { padding: 18px 20px; box-shadow: 0 2px 8px #0002 }
+.card.slim { padding: 8px 14px; border-left-color: #cfd6e0 }
+.card.high { border-left-color: #c62828 } .card.med { border-left-color: #ef8f00 } .card.low { border-left-color: #2e7d32 }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap } .grow { flex: 1 }
+.meta { display: flex; gap: 16px; flex-wrap: wrap; margin: 6px 0; font-size: 13px; color: #3c4653 }
+.risk { font-weight: 600 } .risk.high { color: #c62828 } .risk.med { color: #b36b00 } .risk.low { color: #2e7d32 }
+.chip, .pill { background: #e8ecf2; border-radius: 12px; padding: 2px 10px; font-size: 12px } .pill.wait { background: #ffe0b2; font-weight: 600 }
+pre { background: #f0f2f5; padding: 6px 10px; border-radius: 6px; margin: 6px 0; overflow: auto }
+button, .btn { font: inherit; padding: 6px 14px; border: 1px solid #aab3c0; background: #fff; border-radius: 6px; cursor: pointer; text-decoration: none; color: inherit; display: inline-block }
+button:hover { background: #eef1f5 } button.go { background: #1565c0; color: #fff; border-color: #1565c0 }
+button.link { border: 0; background: none; color: #1565c0; text-decoration: underline }
+a { color: #1565c0; cursor: pointer }
+.actions { margin-top: 8px }
+.run { padding: 8px; border-radius: 6px; margin-top: 8px; font-weight: 600 } .run.running { background: #e3f2fd } .run.success { background: #e8f5e9 } .run.failed { background: #ffebee } .run.refused { background: #eee }
+.bar { display: block; height: 3px; background: linear-gradient(90deg, #1565c0 30%, transparent 30%) 0 0/60px 3px; animation: m 1s linear infinite; margin-top: 6px } @keyframes m { to { background-position: 60px 0 } }
+.banner { background: #fff4d6; padding: 8px 12px; border-radius: 6px }
+.err { background: #ffebee; padding: 8px }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px } .two > * { min-width: 0 }
+.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1b2430; color: #fff; padding: 12px 20px; border-radius: 8px; max-width: 70vw; z-index: 9 }
+.panel { position: absolute; right: 28px; top: 56px; width: 380px; background: #fff; border: 1px solid #aab3c0; border-radius: 8px; padding: 12px; box-shadow: 0 6px 20px #0003; z-index: 5 }
+input, select, textarea { font: inherit; padding: 6px 8px; border: 1px solid #aab3c0; border-radius: 6px; max-width: 100% } textarea { width: 100%; font-family: ui-monospace, monospace }
+label { display: block; margin: 8px 0 }
+.chat { background: #fff; border: 1px solid #d9dde3; border-radius: 8px; padding: 10px; min-height: 240px; margin-bottom: 8px } .chat p { margin: 6px 0; background: #eef1f5; padding: 6px 10px; border-radius: 8px; width: fit-content; max-width: 85% } .chat p.me { background: #d6e8ff; margin-left: auto }
+.day { position: relative; height: 480px; background: repeating-linear-gradient(#fff 0 69px, #e5e8ee 69px 70px); border: 1px solid #d9dde3; border-radius: 8px }
+.block { position: absolute; left: 10px; right: 10px; height: 60px; background: #dcebff; border-left: 5px solid #1565c0; border-radius: 6px; padding: 6px 10px; display: flex; justify-content: space-between; gap: 8px } .block.agent { background: #eee; border-left-color: #777 } .block span { display: flex; gap: 4px; align-items: start }
