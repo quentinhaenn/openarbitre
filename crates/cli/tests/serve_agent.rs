@@ -2,7 +2,6 @@
 //! matrix US-5 rows 1 to 8, PROP-ST35-7). The real launchd is never touched.
 mod support;
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use support::*;
@@ -32,8 +31,7 @@ fn rig(tag: &str) -> Rig {
         calls.display(),
         h = home.display()
     );
-    std::fs::write(&launchctl, script).unwrap();
-    std::fs::set_permissions(&launchctl, std::fs::Permissions::from_mode(0o755)).unwrap();
+    write_exec(&launchctl, &script, &[&calls]);
     Rig {
         home,
         store,

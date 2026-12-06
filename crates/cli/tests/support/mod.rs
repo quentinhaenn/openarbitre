@@ -19,6 +19,26 @@ use arbitre_core::{
 };
 use arbitre_sqlite::{Options, SqliteStore};
 
+/// Writes an executable script and waits until it can run. Linux: a parallel test's fork can
+/// still hold the write fd (ETXTBSY, #149), so run it once (probe) and retry while busy; `logs`
+/// are files the probe may have created, removed afterwards.
+pub fn write_exec(path: &Path, body: &str, logs: &[&Path]) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::write(path, body).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for _ in 0..100 {
+        match Command::new(path).env_clear().arg("probe").output() {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            _ => break,
+        }
+    }
+    for l in logs {
+        let _ = std::fs::remove_file(l);
+    }
+}
+
 /// Fresh empty directory under the system temp dir.
 pub fn tmp(tag: &str) -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);

@@ -30,7 +30,16 @@ impl Drop for Reaper {
 }
 
 fn launch(path: &Path, cwd: &Path, command: &str) -> (arbitre_agents::lease::Running, Reaper) {
-    let taken = take(path).expect("take");
+    // A parallel test's fork can hold the previous run's lock fd for an instant (#149).
+    let mut taken = None;
+    until("lease free to take", || match take(path) {
+        Err(TakeError::Busy) => false,
+        t => {
+            taken = Some(t);
+            true
+        }
+    });
+    let taken = taken.unwrap().expect("take");
     let l = Launch {
         command,
         cwd,
@@ -39,6 +48,11 @@ fn launch(path: &Path, cwd: &Path, command: &str) -> (arbitre_agents::lease::Run
     let r = taken.launch(&l).expect("launch");
     let reaper = Reaper(r.pgid);
     (r, reaper)
+}
+
+/// The lease is free within 10 s: a parallel test's fork can hold the lock fd for an instant (#149).
+fn free(p: &Path, what: &str) {
+    until(what, || probe(p) == Probe::Free);
 }
 
 fn until(what: &str, mut ok: impl FnMut() -> bool) {
@@ -71,7 +85,7 @@ fn r1_the_lease_survives_the_envelope_and_frees_with_the_last_holder() {
     assert_eq!(probe(&p), Probe::Held);
     assert!(matches!(take(&p), Err(TakeError::Busy)));
     assert_eq!(stop_group(pgid, &p), Stop::Gone);
-    assert_eq!(probe(&p), Probe::Free);
+    free(&p, "the last holder is gone");
     assert!(take(&p).is_ok());
 }
 
@@ -167,7 +181,7 @@ fn timeout_stops_the_whole_group_with_its_grandchild() {
     assert_eq!(probe(&p), Probe::Held, "the guard holds it again");
     assert!(e.guard.is_some());
     drop(e);
-    assert_eq!(probe(&p), Probe::Free, "no process of the group is left");
+    free(&p, "no process of the group is left");
 }
 
 #[test]
@@ -180,7 +194,7 @@ fn a_command_ignoring_sigterm_is_killed_after_the_grace() {
     let took = t0.elapsed();
     assert!(e.timed_out && took >= Duration::from_secs(5), "{took:?}");
     drop(e);
-    assert_eq!(probe(&p), Probe::Free);
+    free(&p, "the stubborn group is gone");
 }
 
 #[test]

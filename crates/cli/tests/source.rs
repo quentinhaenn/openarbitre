@@ -53,10 +53,7 @@ fn ctx(tag: &str) -> Ctx {
     let gh = home.join("bin");
     std::fs::create_dir_all(gh.join("empty")).unwrap();
     let script = gh.join("gh");
-    std::fs::write(&script, FAKE_GH).unwrap();
-    let mut perms = std::fs::metadata(&script).unwrap().permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
-    std::fs::set_permissions(&script, perms).unwrap();
+    write_exec(&script, FAKE_GH, &[]);
     let c = Ctx {
         store: home.join("arbitre.db"),
         copy,

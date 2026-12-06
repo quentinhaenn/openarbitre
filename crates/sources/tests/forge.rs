@@ -19,16 +19,31 @@ fn tmp() -> PathBuf {
     d
 }
 
+/// Writes an executable script and waits until it can run. Linux: a parallel test's fork can
+/// still hold the write fd (ETXTBSY, #149), so run it once (probe) and retry while busy; `logs`
+/// are files the probe may have created, removed afterwards.
+fn write_exec(path: &std::path::Path, body: &str, logs: &[&std::path::Path]) {
+    std::fs::write(path, body).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for _ in 0..100 {
+        match std::process::Command::new(path).arg("probe").output() {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            _ => break,
+        }
+    }
+    for l in logs {
+        let _ = std::fs::remove_file(l);
+    }
+}
+
 /// A fake `gh`: records its arguments, then runs `body`.
 fn fake(body: &str) -> (String, PathBuf) {
     let d = tmp();
     let p = d.join("gh");
-    std::fs::write(
-        &p,
-        format!("#!/bin/sh\necho \"$@\" >> '{}/args'\n{body}\n", d.display()),
-    )
-    .unwrap();
-    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let script = format!("#!/bin/sh\necho \"$@\" >> '{}/args'\n{body}\n", d.display());
+    write_exec(&p, &script, &[&d.join("args")]);
     (p.to_str().unwrap().into(), d)
 }
 
