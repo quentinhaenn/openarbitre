@@ -22,3 +22,6 @@
 ## Wrong case tried (each broke a test)
 
 settle consume branch; take order; exit mapping; recovery newer-outcome; recheck after `executing`; copy conformity; fingerprint-to-command binding; caller check; `ARBITRE_*` scrubbing; pending read closing; unreadable settings as critical; no group stop on interrupt; interrupt not recorded; stop while the lease is free; lock not taken; output not inherited.
+
+### Boy-scout
+- `serve/lock.rs` test (ST-36) asserted "not locked" against the real screen state: red whenever the Mac sleeps. The macOS branch now pins nothing.
