@@ -30,8 +30,6 @@ export const GREYED = {
   remind: { title: 'Remind me', what: 'Move a request down your list for an hour, an afternoon or a day.', story: 'no story yet (a small defer action)' },
   answerText: { title: 'Answer with text', what: 'Reply to the agent in free text.', story: 'ST-50, ST-51 (chat with a session)' },
   calendar: { title: 'Calendar', what: 'Day view with your calendar events and planned blocks.', story: 'after the V1 (calendar source)' },
-  slipped: { title: 'Slipped from yesterday', what: 'Tasks that slipped from the day before, marked in the list.', story: 'no story yet (slipped-day logic)' },
-  capacity: { title: 'Capacity of the day', what: 'Planned load against what you can do, and “Push overflow to tomorrow”.', story: 'no story yet (a capacity setting)' },
   agentSettings: { title: 'Agents: models, thinking, parallel sessions', what: 'Model and thinking per role, sessions at the same time.', story: 'no story yet (model and thinking per role)' },
   cycle: { title: 'Steps by kind of code', what: 'Which steps each kind of code goes through.', story: 'no story yet (zone profiles)' },
   notifications: { title: 'Notifications', what: 'The bell, the seven kinds, mute and browser notifications.', story: 'no story yet' },

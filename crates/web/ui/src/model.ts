@@ -1,20 +1,50 @@
 // Pure mappers from API data to what the screens show; no DOM, tested by model.test.ts.
-import { num, str, strings, type Obj } from './api.ts'
+import { list, num, str, strings, type Obj } from './api.ts'
 
-export type Item = { id: string; title: string; type: string; position: number; priority: string; urgent: boolean; overdue: boolean; due?: string; minutes: number; proposed: boolean; creator: string }
+export type Item = { id: string; title: string; type: string; position: number; priority: string; urgent: boolean; overdue: boolean; slipped: boolean; later: boolean; planned?: string; due?: string; minutes: number; proposed: boolean; creator: string }
 
 export const toItem = (o: Obj): Item | null => {
   const id = str(o, 'id')
   const title = str(o, 'title')
   const position = num(o, 'position')
   if (!id || !title || position === undefined) return null
-  return { id, title, type: str(o, 'type') ?? '', position, priority: str(o, 'priority') ?? 'normal', urgent: o.urgent === true, overdue: o.overdue === true, due: str(o, 'due'), minutes: num(o, 'duration') ?? 0, proposed: str(o, 'duration_origin') === 'proposed', creator: str(o, 'creator') ?? '' }
+  return { id, title, type: str(o, 'type') ?? '', position, priority: str(o, 'priority') ?? 'normal', urgent: o.urgent === true, overdue: o.overdue === true, slipped: o.slipped === true, later: o.later === true, planned: str(o, 'planned') === 'not planned' ? undefined : str(o, 'planned'), due: str(o, 'due'), minutes: num(o, 'duration') ?? 0, proposed: str(o, 'duration_origin') === 'proposed', creator: str(o, 'creator') ?? '' }
 }
 
 /** Minutes as "1 h 05". */
 export const hm = (m: number) => `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}`
 
-export type Session = { id: string; role: string; state: string; tool: string; chantier: string; branch: string; copy: string; alert: string; watched: string[] }
+/** `plan.day`: the load of today against the capacity (ST-59). */
+export type Day = { date: string; capacity: number; load: number; over: number; fits: number; slipped: number; later: number }
+
+export const toDay = (o: Obj): Day | null => {
+  const date = str(o, 'date')
+  const n = ['capacity', 'load', 'over', 'fits', 'slipped', 'later'].map((k) => num(o, k))
+  if (!date || n.some((x) => x === undefined)) return null
+  const [capacity, load, over, fits, slipped, later] = n as number[]
+  return { date, capacity, load, over, fits, slipped, later }
+}
+
+/** `plan.overflow`: what the push would move (frame 04b). */
+export type Proposal = { to: string; minutes: number; moves: { id: string; title: string; duration: number }[] }
+
+export const toProposal = (o: Obj): Proposal | null => {
+  const to = str(o, 'to')
+  const minutes = num(o, 'minutes')
+  if (!to || minutes === undefined) return null
+  const moves = list(o, 'moves').flatMap((m) => (str(m, 'id') && str(m, 'title') ? [{ id: str(m, 'id')!, title: str(m, 'title')!, duration: num(m, 'duration') ?? 0 }] : []))
+  return { to, minutes, moves }
+}
+
+/** Where a move button sends the task: the stack position of its visible neighbour, so hidden (later) tasks never swallow a click. */
+export const neighbourPosition = (visible: Item[], n: number, dir: -1 | 1): number | null => visible[n + dir]?.position ?? null
+
+/** Capacity after a click on minus or plus: half-hour steps within 30 min to 24 h. */
+export const stepCapacity = (minutes: number, dir: -1 | 1): number => Math.min(1440, Math.max(30, minutes + dir * 30))
+
+export const slippedLine = (n: number) => `${n} task${n === 1 ? '' : 's'} slipped from yesterday. ${n === 1 ? 'It is' : 'They are'} marked below.`
+
+export type Session ={ id: string; role: string; state: string; tool: string; chantier: string; branch: string; copy: string; alert: string; watched: string[] }
 
 export const toSession = (o: Obj): Session | null => {
   const id = str(o, 'id')

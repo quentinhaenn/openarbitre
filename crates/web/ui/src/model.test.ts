@@ -1,13 +1,51 @@
 // Mappers of plan items and sessions. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { hm, STATE, toItem, toSession } from './model.ts'
+import { hm, neighbourPosition, slippedLine, STATE, stepCapacity, toDay, toItem, toProposal, toSession } from './model.ts'
 
 test('a plan item keeps what the server states and nothing else', () => {
   const i = toItem({ id: 'a1', title: 'Write', position: 3, type: 'gesture', priority: 'high', urgent: true, due: '2026-12-08', duration: 45, duration_origin: 'proposed', creator: 'agents', overdue: true })!
-  assert.deepEqual(i, { id: 'a1', title: 'Write', type: 'gesture', position: 3, priority: 'high', urgent: true, overdue: true, due: '2026-12-08', minutes: 45, proposed: true, creator: 'agents' })
+  assert.deepEqual(i, { id: 'a1', title: 'Write', type: 'gesture', position: 3, priority: 'high', urgent: true, overdue: true, slipped: false, later: false, planned: undefined, due: '2026-12-08', minutes: 45, proposed: true, creator: 'agents' })
   const d = toItem({ id: 'a2', title: 'T', position: 1 })!
   assert.deepEqual([d.urgent, d.overdue, d.minutes, d.proposed, d.priority], [false, false, 0, false, 'normal'])
+})
+
+test('a planned day, slipped and later come from the server flags', () => {
+  const s = toItem({ id: 'a', title: 'T', position: 1, planned: '2026-12-05', slipped: true })!
+  assert.deepEqual([s.planned, s.slipped, s.later], ['2026-12-05', true, false])
+  const l = toItem({ id: 'b', title: 'T', position: 2, planned: '2026-12-07', later: true })!
+  assert.deepEqual([l.slipped, l.later], [false, true])
+  assert.equal(toItem({ id: 'c', title: 'T', position: 3, planned: 'not planned' })!.planned, undefined)
+})
+
+test('the day needs all its numbers; the proposal keeps the moves the server lists', () => {
+  assert.deepEqual(toDay({ date: '2026-12-06', capacity: 360, load: 550, over: 190, fits: 11, slipped: 2, later: 0 }), { date: '2026-12-06', capacity: 360, load: 550, over: 190, fits: 11, slipped: 2, later: 0 })
+  assert.equal(toDay({ date: '2026-12-06', capacity: 360, load: 550, over: 190, fits: 11, slipped: 2 }), null)
+  const p = toProposal({ to: '2026-12-07', minutes: 45, moves: [{ id: 'x', title: 'X', duration: 30 }, { id: 'y' }, { id: 'z', title: 'Z', duration: 15 }] })!
+  assert.deepEqual(p.moves.map((m) => m.id), ['x', 'z'])
+  assert.equal(toProposal({ minutes: 1 }), null)
+})
+
+test('a move button goes to its visible neighbour, past hidden later tasks', () => {
+  const at = (position: number) => toItem({ id: `i${position}`, title: 't', position })!
+  const visible = [at(1), at(4), at(5)]
+  assert.equal(neighbourPosition(visible, 1, -1), 1)
+  assert.equal(neighbourPosition(visible, 1, 1), 5)
+  assert.equal(neighbourPosition(visible, 0, -1), null)
+  assert.equal(neighbourPosition(visible, 2, 1), null)
+})
+
+test('capacity moves by half hours within 30 min and 24 h', () => {
+  assert.equal(stepCapacity(360, 1), 390)
+  assert.equal(stepCapacity(360, -1), 330)
+  assert.equal(stepCapacity(30, -1), 30)
+  assert.equal(stepCapacity(1440, 1), 1440)
+  assert.equal(stepCapacity(1430, 1), 1440)
+})
+
+test('the banner counts and agrees in number', () => {
+  assert.equal(slippedLine(1), '1 task slipped from yesterday. It is marked below.')
+  assert.equal(slippedLine(2), '2 tasks slipped from yesterday. They are marked below.')
 })
 
 test('an item without id, title or position is dropped, not guessed', () => {

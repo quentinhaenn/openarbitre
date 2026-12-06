@@ -1,19 +1,24 @@
-// Today (frame 04): your list in the server's order. Real: plan.list, move, done, add. Greyed: slipped, capacity, push overflow, calendar.
-import { AlertCircle, ArrowDown, ArrowUp, Check } from 'lucide-react'
-import { useState } from 'react'
-import { list, post, type Result } from '../api.ts'
-import { hm, toItem, type Item } from '../model.ts'
+// Today (frames 04, 04b): your list in the server's order, the day against its capacity, what slipped, the overflow proposal. Real: plan.list, move, done, add, day, capacity, overflow, push. Greyed: calendar.
+import { AlertCircle, ArrowDown, ArrowUp, Check, Minus, Plus, Undo2 } from 'lucide-react'
+import { Fragment, useState } from 'react'
+import { list, post, read, type Result } from '../api.ts'
+import { hm, neighbourPosition, slippedLine, stepCapacity, toDay, toItem, toProposal, type Item, type Proposal } from '../model.ts'
 import { outcomeLine } from '../card.ts'
 import { href } from '../route.ts'
 import { useRead, useStore } from '../store.tsx'
-import { Badge, Button, Card, CardHead, Empty, Loading, NotYet } from '../ui.tsx'
+import { Badge, Button, Card, CardHead, cx, Empty, Loading, Modal, NotYet } from '../ui.tsx'
 
 export function Today() {
   const s = useStore()
   const r = useRead('plan.list')
+  const dayRead = useRead('plan.day')
   const [title, setTitle] = useState('')
   const [minutes, setMinutes] = useState('')
+  const [proposal, setProposal] = useState<Proposal | null>(null)
   const items = r?.ok ? list(r.data, 'items').flatMap((o) => toItem(o) ?? []) : []
+  const visible = items.filter((i) => !i.later)
+  const later = items.filter((i) => i.later)
+  const day = dayRead?.ok ? toDay(dayRead.data) : null
   const off = !s.can(['plan.list', 'plan.move']).real
   const say = async (p: Promise<Result>) => {
     try {
@@ -24,13 +29,25 @@ export function Today() {
     }
     s.reload()
   }
-  const move = (i: Item, to: number) => say(post('plan.move', { id: i.id, to }))
+  const move = (i: Item, to: number | null) => to !== null && say(post('plan.move', { id: i.id, to }))
   const add = () => {
     const n = Number(minutes)
     void say(post('plan.add', { title: title.trim(), ...(minutes && Number.isInteger(n) ? { minutes: n } : {}) }))
     setTitle('')
     setMinutes('')
   }
+  const openProposal = async () => {
+    const x = await read('plan.overflow').catch(() => null)
+    const p = x?.ok ? toProposal(x.data) : null
+    if (p) setProposal(p)
+    else s.setSay(x ? outcomeLine(x) : { ok: false, text: 'The server cannot be reached.' })
+  }
+  const push = (p: Proposal) => {
+    setProposal(null)
+    void say(post('plan.push', { ids: p.moves.map((m) => m.id) }))
+  }
+  const over = day ? day.over > 0 : false
+  const toMove = day ? visible.length - day.fits : 0
   return (
     <div className="space-y-5">
       <div className="flex items-end justify-between gap-6">
@@ -38,16 +55,43 @@ export function Today() {
           <h1 className="text-2xl font-semibold tracking-tight">Today</h1>
           <p className="text-zinc-600">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         </div>
-        <Card className="px-4 py-2.5">
-          <p className="text-xs text-zinc-600">Planned</p>
-          <p className="text-lg font-semibold tabular-nums">{hm(items.reduce((n, i) => n + i.minutes, 0))}</p>
-        </Card>
+        {day && (
+          <Card className="w-96 px-4 py-2.5">
+            <div className="flex items-baseline justify-between text-xs text-zinc-600">
+              <span>Planned</span>
+              <span className={cx('text-sm font-semibold tabular-nums', over ? 'text-rose-700' : 'text-zinc-900')}>{hm(day.load)} of {hm(day.capacity)}</span>
+            </div>
+            <div className="my-1.5 h-2 overflow-hidden rounded-full bg-zinc-100" role="progressbar" aria-label="Planned load" aria-valuemin={0} aria-valuemax={day.capacity} aria-valuenow={Math.min(day.load, day.capacity)}>
+              <div className={cx('h-full', over ? 'bg-rose-600' : 'bg-emerald-600')} style={{ width: `${Math.min(100, (day.load / day.capacity) * 100)}%` }} />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0 text-xs">
+                {over ? (
+                  <>
+                    <p className="text-rose-700">{hm(day.over)} too much.</p>
+                    <button type="button" className="cursor-pointer font-medium text-rose-700 underline" onClick={() => void openProposal()}>Push overflow to tomorrow ({toMove})…</button>
+                  </>
+                ) : (
+                  <p className="text-zinc-600">The day fits.</p>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 text-xs text-zinc-600">
+                Capacity
+                <Button size="icon" v="ghost" aria-label="Less capacity" disabled={day.capacity <= 30} onClick={() => void say(post('plan.capacity.set', { minutes: stepCapacity(day.capacity, -1) }))}><Minus className="size-4" /></Button>
+                <span className="w-12 text-center text-sm font-semibold text-zinc-900 tabular-nums">{hm(day.capacity)}</span>
+                <Button size="icon" v="ghost" aria-label="More capacity" disabled={day.capacity >= 1440} onClick={() => void say(post('plan.capacity.set', { minutes: stepCapacity(day.capacity, 1) }))}><Plus className="size-4" /></Button>
+              </div>
+            </div>
+          </Card>
+        )}
       </div>
-      <div className="grid grid-cols-3 gap-3">
-        <NotYet part="capacity" inline />
-        <NotYet part="slipped" inline />
-        <NotYet part="calendar" inline />
-      </div>
+      {day && day.slipped > 0 && (
+        <p role="status" className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
+          <AlertCircle className="size-4" aria-hidden />
+          {slippedLine(day.slipped)}
+        </p>
+      )}
+      <NotYet part="calendar" inline />
       <Card className="overflow-hidden">
         <CardHead title="In order" sub="The server's order. Move a task up or down with the buttons (keyboard friendly)." />
         <form className="flex gap-2 px-4 pb-3" onSubmit={(e) => { e.preventDefault(); if (title.trim()) add() }}>
@@ -57,32 +101,79 @@ export function Today() {
         </form>
         {!r && <Loading />}
         <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
-          {items.map((i, n) => (
-            <li key={i.id} className="flex items-center gap-3 px-4 py-2.5">
-              <span className="w-5 text-right text-xs text-zinc-600 tabular-nums">{i.position}</span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">
-                  {i.creator === 'agents' ? <a className="hover:underline" href={href({ page: 'needs', g: i.id })}>{i.title}</a> : i.title}
-                </p>
-                <p className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-600">
-                  {i.minutes} min{i.proposed && ' (proposed)'}
-                  {i.due && <span>· due {i.due}</span>}
-                  {i.urgent && <Badge className="bg-rose-50 text-rose-800 ring-1 ring-rose-200">Urgent</Badge>}
-                  {i.overdue && <Badge className="bg-amber-100 text-amber-900"><AlertCircle className="size-3" aria-hidden />Overdue</Badge>}
-                  {i.priority !== 'normal' && <span>· {i.priority} priority</span>}
-                  {i.creator === 'agents' && <span>· asked by an agent</span>}
-                </p>
-              </div>
-              <Button size="icon" v="ghost" aria-label={`Move ${i.title} up`} disabled={n === 0} onClick={() => void move(i, i.position - 1)}><ArrowUp className="size-4" /></Button>
-              <Button size="icon" v="ghost" aria-label={`Move ${i.title} down`} disabled={n === items.length - 1} onClick={() => void move(i, i.position + 1)}><ArrowDown className="size-4" /></Button>
-              {i.creator !== 'agents' && (
-                <Button size="sm" onClick={() => void say(post('plan.done', { id: i.id }))}><Check className="size-3.5" aria-hidden />Done</Button>
+          {visible.map((i, n) => (
+            <Fragment key={i.id}>
+              <li className="flex items-center gap-3 px-4 py-2.5">
+                <span className="w-5 text-right text-xs text-zinc-600 tabular-nums">{n + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">
+                    {i.creator === 'agents' ? <a className="hover:underline" href={href({ page: 'needs', g: i.id })}>{i.title}</a> : i.title}
+                  </p>
+                  <p className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-600">
+                    {i.minutes} min{i.proposed && ' (proposed)'}
+                    {i.due && <span>· due {i.due}</span>}
+                    {i.slipped && <Badge className="bg-amber-100 text-amber-900"><AlertCircle className="size-3" aria-hidden /><span title={i.planned ? `Planned for ${i.planned}` : undefined}>Slipped from yesterday</span></Badge>}
+                    {i.urgent && <Badge className="bg-rose-50 text-rose-800 ring-1 ring-rose-200">Urgent</Badge>}
+                    {i.overdue && <Badge className="bg-amber-100 text-amber-900"><AlertCircle className="size-3" aria-hidden />Overdue</Badge>}
+                    {i.priority !== 'normal' && <span>· {i.priority} priority</span>}
+                    {i.creator === 'agents' && <span>· asked by an agent</span>}
+                  </p>
+                </div>
+                {i.slipped && <Button size="sm" v="ghost" onClick={() => void say(post('plan.edit', { id: i.id, remove_planned: 'yes' }))}>Keep for today</Button>}
+                <Button size="icon" v="ghost" aria-label={`Move ${i.title} up`} disabled={n === 0} onClick={() => void move(i, neighbourPosition(visible, n, -1))}><ArrowUp className="size-4" /></Button>
+                <Button size="icon" v="ghost" aria-label={`Move ${i.title} down`} disabled={n === visible.length - 1} onClick={() => void move(i, neighbourPosition(visible, n, 1))}><ArrowDown className="size-4" /></Button>
+                {i.creator !== 'agents' && (
+                  <Button size="sm" onClick={() => void say(post('plan.done', { id: i.id }))}><Check className="size-3.5" aria-hidden />Done</Button>
+                )}
+              </li>
+              {day && over && n === day.fits - 1 && n < visible.length - 1 && (
+                <li aria-label="Over capacity below this line" className="flex items-center gap-2 bg-rose-50 px-4 py-1 text-[11px] font-medium text-rose-700">
+                  <span className="h-px flex-1 bg-rose-300" />
+                  Over capacity below this line
+                  <span className="h-px flex-1 bg-rose-300" />
+                </li>
               )}
-            </li>
+            </Fragment>
           ))}
-          {r && items.length === 0 && <Empty title="Nothing planned" sub="Your list is empty." />}
+          {r && visible.length === 0 && <Empty title="Nothing planned" sub="Your list is empty." />}
         </ul>
       </Card>
+      {later.length > 0 && (
+        <Card className="overflow-hidden">
+          <CardHead title={`Planned for later (${later.length})`} sub="Out of today's load. Bring one back to plan it today." />
+          <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
+            {later.map((i) => (
+              <li key={i.id} className="flex items-center gap-3 px-4 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{i.title}</p>
+                  <p className="text-xs text-zinc-600">{i.minutes} min · planned for {i.planned}</p>
+                </div>
+                <Button size="sm" onClick={() => void say(post('plan.edit', { id: i.id, remove_planned: 'yes' }))}><Undo2 className="size-3.5" aria-hidden />Bring back</Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      {proposal && (
+        <Modal title={`Move ${proposal.moves.length} to tomorrow?`} onClose={() => setProposal(null)} className="fixed top-24 left-1/2 -translate-x-1/2">
+          <Card className="w-[420px] max-w-[92vw] p-4 shadow-2xl">
+            <h2 className="text-sm font-semibold">Move {proposal.moves.length} to tomorrow?</h2>
+            <p className="mb-2 text-xs text-zinc-600">Proposed: tasks from the bottom of the list, until the day fits {hm(day?.capacity ?? 0)}. Nothing moves until you confirm.</p>
+            <ul className="mb-3 space-y-1 text-[13px]">
+              {proposal.moves.map((m) => (
+                <li key={m.id} className="flex justify-between gap-3">
+                  <span className="truncate">{m.title}</span>
+                  <span className="shrink-0 text-xs text-zinc-600 tabular-nums">{m.duration} min</span>
+                </li>
+              ))}
+            </ul>
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setProposal(null)} autoFocus>Cancel</Button>
+              <Button v="primary" disabled={proposal.moves.length === 0} onClick={() => push(proposal)}>Move {proposal.moves.length}</Button>
+            </div>
+          </Card>
+        </Modal>
+      )}
     </div>
   )
 }
