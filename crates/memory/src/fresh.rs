@@ -1,9 +1,8 @@
 //! Derived states of a knowledge: freshness, `confirmed`, alerts, filter names (RG-ST42-3.1 to 3.5).
 //! Pure comparisons over given fingerprints; reading them is the wiring's job.
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
-use alloc::vec::Vec;
 
 use crate::record::{Fingerprints, Trace};
 
@@ -95,14 +94,12 @@ pub fn to_recheck(
 
 /// At least two distinct trusted authors among `(author, verified)` of the attestations (A-1).
 pub fn confirmed(attestations: &[(&str, bool)]) -> bool {
-    let mut seen: Vec<&str> = attestations
+    let trusted: BTreeSet<&str> = attestations
         .iter()
         .filter(|(_, v)| *v)
         .map(|(a, _)| *a)
         .collect();
-    seen.sort_unstable();
-    seen.dedup();
-    seen.len() >= 2
+    trusted.len() >= 2
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -166,6 +163,7 @@ impl State {
 mod tests {
     use super::*;
     use alloc::string::ToString;
+    use alloc::vec::Vec;
 
     fn fp(xs: &[(&str, Option<&str>)]) -> Fingerprints {
         xs.iter()

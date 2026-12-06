@@ -57,15 +57,6 @@ pub fn candidate(
         .any(|a| moot.is_none_or(|m| a.iter().any(|x| !m.contains(x))))
 }
 
-/// `relation` when an active edge uses the name, otherwise `class` (D-3).
-pub fn sort_of(used_as_edge: bool) -> Sort {
-    if used_as_edge {
-        Sort::Relation
-    } else {
-        Sort::Class
-    }
-}
-
 /// The most frequent name, ties by smallest name.
 pub fn most_frequent<'a>(names: impl IntoIterator<Item = &'a str>) -> Option<String> {
     let mut count: BTreeMap<String, usize> = BTreeMap::new();
@@ -198,8 +189,6 @@ mod tests {
     #[test]
     fn the_proposal_takes_frequent_known_classes_and_single_value_rule() {
         let t = Tbox::base();
-        assert_eq!(sort_of(true), Sort::Relation);
-        assert_eq!(sort_of(false), Sort::Class);
         let one = |v: &str| vec![v.to_string()];
         let p = proposal(
             "Depends_On",

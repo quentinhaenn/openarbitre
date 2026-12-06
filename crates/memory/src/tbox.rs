@@ -174,8 +174,8 @@ impl Tbox {
 
     /// `current`: the base plus every stored version in order. A stored version that no longer
     /// applies (it was validated when written) is skipped.
-    pub fn fold(versions: &[Version]) -> Self {
-        versions.iter().fold(Self::base(), |t, v| {
+    pub fn fold<'a>(versions: impl IntoIterator<Item = &'a Version>) -> Self {
+        versions.into_iter().fold(Self::base(), |t, v| {
             t.apply(v.n, &v.change)
                 .unwrap_or(Self { version: v.n, ..t })
         })
@@ -183,8 +183,7 @@ impl Tbox {
 
     /// The vocabulary as it was at version `n`.
     pub fn at(versions: &[Version], n: u32) -> Self {
-        let upto: Vec<Version> = versions.iter().filter(|v| v.n <= n).cloned().collect();
-        Self::fold(&upto)
+        Self::fold(versions.iter().filter(|v| v.n <= n))
     }
 
     pub fn entry(&self, name: &str) -> Option<&Entry> {
@@ -365,6 +364,12 @@ mod tests {
         assert!(at(4).entry("depends_on").unwrap().single_valued);
         assert!(at(5).entry("depends_on").is_none() && at(5).is_refused("Depends_On"));
         assert_eq!(Tbox::fold(&vs), at(5));
+        let stale = [vs[0].clone(), vs[0].clone()];
+        assert_eq!(
+            Tbox::fold(&stale).version,
+            2,
+            "a version that no longer applies is skipped"
+        );
     }
 
     #[test]

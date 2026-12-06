@@ -239,6 +239,16 @@ mod tests {
     }
 
     #[test]
+    fn the_starting_vocabulary_has_no_exclusive_pair() {
+        let n = [node("i", Some("r:src/migrations"), "m")];
+        let e = [
+            edge("e1", "kind_of", "i", "trap"),
+            edge("e2", "kind_of", "i", "convention"),
+        ];
+        assert!(contradictions(&n, &e, &Tbox::base(), &none()).is_empty());
+    }
+
+    #[test]
     fn a_compatible_pair_is_excluded_for_its_motif_only() {
         let t = with_version_min();
         let n = [
