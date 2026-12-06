@@ -80,6 +80,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
 
 /// The grouped item of the memory is closed by the memory only (ST-42 RG-ST42-2.6).
 fn guard(id: &str, env: &Env<'_>) -> Result<(), ActionError> {
+    if id.starts_with("ph-") || id.starts_with("cl-") {
+        return Err(ActionError::refusal(
+            "use_chantier_decide",
+            "the work item's module closes this item itself: use `agents chantier decide` or `settle`",
+        ));
+    }
     if wait(arbitre_memory::answer::is_group_item(env.store, id))? {
         return Err(ActionError::refusal(
             "use_memory_answer",
@@ -399,5 +405,31 @@ mod tests {
         f.item("ghost", "other", &[]);
         f.run("arbitre.item.done", &[("id", "other")])
             .expect("other items are free");
+    }
+
+    #[test]
+    fn the_phase_and_end_question_items_are_closed_by_the_chantier_module_only() {
+        // ST-39 row 23, INV-ST39-15
+        let f = fx("chantier-guard");
+        f.item("ghost", "ph-0123", &[("validate", "Validate")]);
+        f.item("ghost", "cl-c-1", &[("release", "Release")]);
+        let n = f.writes();
+        for id in ["ph-0123", "cl-c-1"] {
+            for (name, kv) in [
+                ("arbitre.item.done", vec![("id", id)]),
+                ("arbitre.item.reopen", vec![("id", id)]),
+                (
+                    "arbitre.item.choose",
+                    vec![("id", id), ("option", "validate")],
+                ),
+            ] {
+                let e = f.run(name, &kv).unwrap_err();
+                assert_eq!(e.id(), "use_chantier_decide", "{name} {id}");
+            }
+        }
+        assert_eq!(f.writes(), n, "a refusal writes nothing");
+        f.item("ghost", "pho", &[]);
+        f.run("arbitre.item.done", &[("id", "pho")])
+            .expect("an id that only looks alike is free");
     }
 }

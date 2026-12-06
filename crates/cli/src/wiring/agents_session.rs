@@ -189,21 +189,23 @@ fn refuse(id: &'static str, message: impl Into<String>) -> ActionError {
 /// A started session, as stored.
 #[derive(Debug, Clone)]
 pub(super) struct Rec {
-    id: String,
-    chantier: String,
-    role: String,
-    repo: String,
+    pub(super) id: String,
+    pub(super) chantier: String,
+    pub(super) role: String,
+    pub(super) repo: String,
     base: String,
     branch: String,
-    copy: String,
+    pub(super) copy: String,
     model: String,
     tool: String,
-    tool_ref: Option<String>,
+    pub(super) tool_ref: Option<String>,
     digest: String,
     sandbox: bool,
-    state: Option<State>,
+    pub(super) state: Option<State>,
     vocabulary_unknown: bool,
     alerts: Vec<(String, i64)>,
+    /// Its private files are removed and it no longer counts (ST-39 RG-ST39-4.2).
+    pub(super) released: bool,
 }
 
 fn alerts_of(text: &str) -> Vec<(String, i64)> {
@@ -229,7 +231,7 @@ fn alerts_text(alerts: &[(String, i64)]) -> String {
     encode(&Value::List(rows.collect()))
 }
 
-async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>, ActionError> {
+pub(super) async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>, ActionError> {
     let mut out = Vec::new();
     for (id, st) in view.records(CAT).await.map_err(map_store)? {
         if st.status != Status::Present {
@@ -252,6 +254,7 @@ async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>, ActionErr
             state: State::parse(&t("state")),
             vocabulary_unknown: t("vocabulary") == "1",
             alerts: alerts_of(&t("alerts")),
+            released: t("released") == "1",
         });
     }
     Ok(out)
@@ -397,8 +400,9 @@ fn write_read_at(data: &Path, ms: u64) -> std::io::Result<()> {
     std::fs::rename(tmp, p)
 }
 
-/// Exclusive lock from the live count to the insert (RG-ST38a-1.1 step 3).
-fn lock(data: &Path) -> Result<File, ActionError> {
+/// Exclusive lock from the live count to the insert (RG-ST38a-1.1 step 3); ST-39 also holds it
+/// around every write of a work item record (RG-ST39-1.11). Not re-entrant: take it once.
+pub(super) fn lock(data: &Path) -> Result<File, ActionError> {
     let io = |e: std::io::Error| ActionError::tool_error("session_lock_failed", e.to_string());
     std::fs::create_dir_all(data).map_err(io)?;
     let f = OpenOptions::new()
@@ -522,15 +526,18 @@ impl<R: arbitre_core::Repo> Agents<R> {
             base,
             sandbox,
         };
-        self.reserve(ctx, &ask, &rec, &data).await?;
+        let created = self.reserve(ctx, &ask, &rec, &data).await?;
         let memory = caps.contains(&Capability::Memory);
         let spec = match self.make_copy(&ask, &rec, &store, &data, memory).await {
             Ok(spec) => spec,
-            Err(e) => return self.undo(ctx, &ask, &rec, &data, e).await,
+            Err(e) => return self.undo(ctx, &ask, &rec, &data, created, e).await,
         };
         match self.launcher.launch(&spec) {
             Ok(tool_ref) => self.started(ctx, &ask, &rec, tool_ref, memory).await,
-            Err(e) => self.undo(ctx, &ask, &rec, &data, tool_ref_error(e)).await,
+            Err(e) => {
+                let why = tool_ref_error(e);
+                self.undo(ctx, &ask, &rec, &data, created, why).await
+            }
         }
     }
 
@@ -555,21 +562,26 @@ impl<R: arbitre_core::Repo> Agents<R> {
         Ok(head)
     }
 
-    /// Step 3: under the lock, the cap, then the record (no tool reference yet).
+    /// Step 3: under the lock, the phase check (ST-39 RG-ST39-1.4), the cap, then the session
+    /// record (no tool reference yet) with the work item's record when this launch creates it.
+    /// `true` when it did.
     async fn reserve<S: Store>(
         &self,
         ctx: &Context<'_, S>,
         ask: &Start,
         rec: &Reserved,
         data: &Path,
-    ) -> Result<(), ActionError> {
+    ) -> Result<bool, ActionError> {
         let _lock = lock(data)?;
         let (cfg, at) = (settings(&ctx.store).await?, read_at(data));
         let now = ctx.clock.now();
+        let new = self
+            .launch_gate(ctx, &ask.chantier, &ask.repo, &ask.role)
+            .await?;
         let live = recs(&ctx.store)
             .await?
             .iter()
-            .filter(|r| r.chantier == ask.chantier)
+            .filter(|r| r.chantier == ask.chantier && !r.released)
             .filter(|r| state_now(r.state, at, now, cfg.a_session_ms).live())
             .count();
         check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
@@ -587,11 +599,10 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("sandbox", if rec.sandbox { "1" } else { "0" }.into()),
             ("started_at", now.to_string()),
         ];
-        ctx.store
-            .apply(&record(CAT, &rec.id, fields))
-            .await
-            .map_err(map_apply)?;
-        Ok(())
+        let created = !new.is_empty();
+        let writes = [record(CAT, &rec.id, fields), new].concat();
+        ctx.store.apply(&writes).await.map_err(map_apply)?;
+        Ok(created)
     }
 
     /// Steps 4 and 5: the copy, then the private files.
@@ -631,13 +642,15 @@ impl<R: arbitre_core::Repo> Agents<R> {
         })
     }
 
-    /// A refused start leaves no record and no copy (PROP-ST38a-3), then returns `why`.
+    /// A refused start leaves no record and no copy (PROP-ST38a-3), then returns `why`; the work
+    /// item record this launch created goes too, unless another session references it.
     async fn undo<S: Store>(
         &self,
         ctx: &Context<'_, S>,
         ask: &Start,
         rec: &Reserved,
         data: &Path,
+        created: bool,
         why: ActionError,
     ) -> Result<Output, ActionError> {
         if Path::new(&rec.copy).exists() {
@@ -646,6 +659,9 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let _ = std::fs::remove_dir_all(data.join("sessions").join(&rec.id));
         let gone = vec![(CAT.to_string(), rec.id.clone(), Change::Delete)];
         ctx.store.apply(&gone).await.map_err(map_apply)?;
+        if created {
+            self.forget_chantier(ctx, &ask.chantier, data).await?;
+        }
         Err(why)
     }
 

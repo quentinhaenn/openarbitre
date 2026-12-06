@@ -24,13 +24,19 @@ pub fn exec_envelope_if_asked(words: &[&str]) {
     }
 }
 
+/// Longest a forge read of the work item module may take.
+const FORGE_TIMEOUT_MS: u64 = 5_000;
+
 pub type Modules = Vec<Box<dyn Module<SqliteStore>>>;
 
 /// Toggleable modules of this build.
 pub fn all() -> Modules {
     #[cfg_attr(not(feature = "test-actions"), allow(unused_mut))]
     let mut all: Modules = vec![
-        Box::new(agents::Agents::new(arbitre_sources::git::Git)),
+        Box::new(agents::Agents::new(
+            arbitre_sources::git::Git,
+            arbitre_sources::forge::Gh::new(FORGE_TIMEOUT_MS),
+        )),
         Box::new(diff::Diff),
         Box::new(arbitre_plan::Plan),
     ];

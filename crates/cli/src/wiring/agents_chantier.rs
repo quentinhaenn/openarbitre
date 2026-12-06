@@ -1,0 +1,719 @@
+//! Work items: stored phases, cycle, launch and merge gates (ST-39). The rules live in
+//! `arbitre_agents::chantier`; this file reads, sequences and writes. The end and the cleanup
+//! are in `agents_end.rs`. Specs and decisions: `.ctdd/stories/ST-39/`.
+
+use std::path::Path;
+
+use arbitre_agents::chantier::{
+    Chantier, Spec, Step, builtin, decode_specs, encode_specs, validate_cycle,
+};
+use arbitre_agents::key::id;
+use arbitre_agents::pilot::Extension;
+use arbitre_agents::refusal::{
+    CHANTIER_UNKNOWN, PHASE_CYCLE_INVALID, PHASE_INVALID, PHASE_TRANSITION_REFUSED, REVIEW_SET,
+    Refusal,
+};
+use arbitre_agents::resource::chantier_of_path;
+use arbitre_agents::session::valid_name;
+use arbitre_core::{RecordState, Status};
+
+use super::session::{Rec, caller, lock, recs};
+use super::*;
+
+pub const SHOW: &str = "agents.chantier.show";
+pub const LIST: &str = "agents.chantier.list";
+pub const SUBMIT: &str = "agents.chantier.submit";
+pub const DECIDE: &str = "agents.chantier.decide";
+pub const REOPEN: &str = "agents.chantier.reopen";
+pub const AMEND: &str = "agents.chantier.amend";
+pub const CYCLE_SET: &str = "agents.chantier.cycle-set";
+pub const REVIEW: &str = "agents.chantier.review";
+pub const NAMES: [&str; 8] = [SHOW, LIST, SUBMIT, DECIDE, REOPEN, AMEND, CYCLE_SET, REVIEW];
+
+pub(super) const CAT: &str = "chantier";
+const CYCLE: &str = "cycle";
+const LOCATOR_MAX: usize = 200;
+
+fn int() -> Schema {
+    Schema::Integer {
+        minimum: Some(0),
+        maximum: None,
+    }
+}
+
+fn pilot(a: ActionDescriptor) -> ActionDescriptor {
+    ActionDescriptor {
+        pilot_only: true,
+        ..mutating(a)
+    }
+}
+
+fn rows(fields: Vec<Property>) -> Schema {
+    Schema::Object(fields)
+}
+
+/// Output schema of `show`: the contract ST-52 reads (`03_archi.md`, store layout). Add-only.
+fn show_out() -> Vec<Property> {
+    let phase = vec![
+        word("name", "Phase name.", true),
+        prop("roles", "Roles allowed.", true, list(string(None))),
+        prop("pilot", "The pilot validates it.", true, Schema::Boolean),
+        word(
+            "state",
+            "closed, in_progress, to_validate or validated.",
+            true,
+        ),
+        prop("round", "Hand-overs of this phase.", true, int()),
+    ];
+    let entry = vec![
+        prop("at", "Time, ms.", true, int()),
+        word(
+            "kind",
+            "created, submitted, validated, resumed, reopened, amended, ended, abandoned or cycle_bypassed.",
+            true,
+        ),
+        word("phase", "Phase, if any.", true),
+        word("by", "pilot, system or a session id.", true),
+    ];
+    vec![
+        word("chantier", "Work item.", true),
+        word(
+            "cycle",
+            "enforced, or `no cycle` (created before ST-39).",
+            true,
+        ),
+        word("source", "repo, default or builtin.", true),
+        word(
+            "current",
+            "Current phase, empty when all are validated.",
+            true,
+        ),
+        word("end", "Empty, ended, outside_cycle or abandoned.", true),
+        word("alert", "Empty or cycle_bypassed.", true),
+        word("review", "Main review, if given.", true),
+        prop("freed", "Bytes returned at the end.", true, int()),
+        word("decision", "Open decision item, if any.", true),
+        word("question", "Open end question item, if any.", true),
+        prop("phases", "The phases, in order.", true, list(rows(phase))),
+        prop("history", "Append-only history.", true, list(rows(entry))),
+    ]
+}
+
+pub fn descriptors() -> Vec<ActionDescriptor> {
+    let name = || named("chantier", "Work item name, [a-z0-9-]+.");
+    let phases = || {
+        lines(
+            "phase",
+            "NAME=ROLE[,ROLE...] (add :auto when the pilot need not validate), in order.",
+        )
+    };
+    let listed = vec![
+        word("chantier", "Work item.", true),
+        word("current", "Current phase.", true),
+        word("end", "Final state, if any.", true),
+        word("alert", "cycle_bypassed, if any.", true),
+        word("review", "Main review, if given.", true),
+    ];
+    vec![
+        action(
+            SHOW,
+            "Shows the phases of a work item.",
+            vec![name()],
+            show_out(),
+        ),
+        action(
+            LIST,
+            "Lists the work items that follow a cycle.",
+            vec![],
+            vec![prop("chantiers", "Work items.", true, list(rows(listed)))],
+        ),
+        mutating(action(
+            SUBMIT,
+            "Hands the current phase over (a session of the work item).",
+            vec![name()],
+            vec![
+                word("chantier", "Work item.", true),
+                word("phase", "Phase handed over.", true),
+                word(
+                    "state",
+                    "to_validate, or validated when the pilot need not.",
+                    true,
+                ),
+            ],
+        )),
+        pilot(action(
+            DECIDE,
+            "Answers a phase to validate: validate, resume or back-<phase>.",
+            vec![name(), named("option", "validate, resume or back-<phase>.")],
+            vec![
+                word("chantier", "Work item.", true),
+                word("current", "Current phase.", true),
+            ],
+        )),
+        pilot(action(
+            REOPEN,
+            "Sends a work item back to a phase; later phases close.",
+            vec![name(), named("phase", "A validated or current phase.")],
+            vec![
+                word("chantier", "Work item.", true),
+                word("current", "Current phase.", true),
+            ],
+        )),
+        pilot(action(
+            AMEND,
+            "Replaces the phases that are not validated.",
+            vec![name(), phases()],
+            vec![
+                word("chantier", "Work item.", true),
+                word("current", "Current phase.", true),
+            ],
+        )),
+        pilot(action(
+            CYCLE_SET,
+            "Sets the cycle of new work items: the default, or one repository's.",
+            vec![
+                word("repo", "Repository path; absent sets the default.", false),
+                phases(),
+            ],
+            vec![
+                word("scope", "default or the repository.", true),
+                prop("phases", "Phases stored.", true, int()),
+            ],
+        )),
+        mutating(action(
+            REVIEW,
+            "Gives the main review of a work item (a session once, the pilot any time).",
+            vec![
+                name(),
+                named("locator", "Review `owner/repo#n` or its URL."),
+            ],
+            vec![
+                word("chantier", "Work item.", true),
+                word("review", "The review now stored.", true),
+            ],
+        )),
+    ]
+}
+
+fn to_error(r: Refusal) -> ActionError {
+    r.to_action_error()
+}
+
+fn unknown_chantier() -> ActionError {
+    to_error(Refusal::new(
+        CHANTIER_UNKNOWN,
+        "chantier",
+        "no such work item",
+    ))
+}
+
+/// A work item as stored: the rules' part and the wiring's.
+pub(super) struct Stored {
+    pub(super) rec: Chantier,
+    #[allow(dead_code)] // read by the end of a work item (ST-39 PR 3)
+    pub(super) repo: String,
+    pub(super) source: String,
+    pub(super) decision: String,
+    pub(super) question: String,
+    pub(super) freed: u64,
+}
+
+fn present(st: Option<RecordState>) -> Option<RecordState> {
+    st.filter(|s| s.status == Status::Present)
+}
+
+/// `None` when the work item has no record (created before ST-39, or never launched).
+pub(super) async fn load<S: Store>(
+    view: &ModuleStore<'_, S>,
+    name: &str,
+) -> Result<Option<Stored>, ActionError> {
+    let Some(st) = present(view.state(CAT, name).await.map_err(map_store)?) else {
+        return Ok(None);
+    };
+    let bad = || {
+        let why = format!("chantier {name}: a stored field does not decode");
+        ActionError::tool_error("chantier_record_invalid", why)
+    };
+    let Some(rec) = Chantier::decode(|k| st.text(k)).map_err(|_| bad())? else {
+        return Ok(None);
+    };
+    let t = |k: &str| st.text(k).unwrap_or_default();
+    Ok(Some(Stored {
+        rec,
+        repo: t("repo"),
+        source: t("cycle_source"),
+        decision: t("decision"),
+        question: t("question"),
+        freed: t("freed").parse().unwrap_or(0),
+    }))
+}
+
+/// The problem a stored record of `category` raises, if it no longer decodes.
+pub(super) fn unreadable(category: &str, st: &RecordState) -> Option<(&'static str, String)> {
+    if st.status != Status::Present {
+        return None;
+    }
+    if category == CYCLE {
+        let bad = decode_specs(&st.text("phases").unwrap_or_default()).is_err();
+        return bad.then(|| {
+            (
+                PHASE_CYCLE_INVALID,
+                "stored cycle is not valid: the built-in cycle is used".into(),
+            )
+        });
+    }
+    let bad = Chantier::decode(|k| st.text(k)).is_err();
+    bad.then(|| {
+        (
+            "chantier_record_invalid",
+            "phases, history or end do not decode".into(),
+        )
+    })
+}
+
+fn writes(name: &str, rec: &Chantier, extra: Vec<(&str, String)>) -> Vec<(String, String, Change)> {
+    record(CAT, name, [rec.fields(), extra].concat())
+}
+
+/// The cycle a new work item gets: its repository's, else the default, else the built-in one.
+/// A stored cycle that no longer satisfies RG-ST39-1.2 gives the built-in one.
+async fn cycle_for<S: Store>(
+    view: &ModuleStore<'_, S>,
+    repo: &str,
+) -> Result<(Vec<Spec>, &'static str), ActionError> {
+    let scopes = [("repo", id("r-", repo)), ("default", "default".to_string())];
+    for (source, rid) in scopes
+        .into_iter()
+        .filter(|(s, _)| *s != "repo" || !repo.is_empty())
+    {
+        if let Some(st) = present(view.state(CYCLE, &rid).await.map_err(map_store)?) {
+            let stored = decode_specs(&st.text("phases").unwrap_or_default());
+            return Ok(stored.map_or_else(|_| (builtin(), "builtin"), |specs| (specs, source)));
+        }
+    }
+    Ok((builtin(), "builtin"))
+}
+
+/// `NAME=ROLE[,ROLE][:auto]` lines as a phase list.
+fn parse_specs(input: &[String]) -> Result<Vec<Spec>, Refusal> {
+    let bad = |i: usize| {
+        Refusal::new(
+            PHASE_INVALID,
+            &format!("phase[{i}]"),
+            "expected NAME=ROLE[,ROLE][:auto]",
+        )
+    };
+    let mut out = Vec::new();
+    for (i, line) in input.iter().enumerate() {
+        let (name, rest) = line.split_once('=').ok_or_else(|| bad(i))?;
+        let (roles, pilot) = rest
+            .strip_suffix(":auto")
+            .map_or((rest, true), |r| (r, false));
+        let roles = roles.split(',').map(String::from).collect();
+        out.push(Spec {
+            name: name.into(),
+            roles,
+            pilot,
+        });
+    }
+    Ok(out)
+}
+
+fn current_name(c: &Chantier) -> String {
+    c.current()
+        .map(|i| c.phases[i].name.clone())
+        .unwrap_or_default()
+}
+
+fn list_of(items: &[String]) -> Value {
+    Value::List(items.iter().map(|s| Value::Str(s.clone())).collect())
+}
+
+fn show_of(name: &str, st: &Stored) -> Output {
+    let text = |v: &str| Value::Str(v.into());
+    let phases = st.rec.phases.iter().map(|p| {
+        object([
+            ("name", text(&p.name)),
+            ("roles", list_of(&p.roles)),
+            ("pilot", Value::Bool(p.pilot)),
+            ("state", text(p.state.as_str())),
+            ("round", Value::Int(i64::from(p.round))),
+        ])
+    });
+    let history = st.rec.history.iter().map(|e| {
+        object([
+            ("at", Value::Int(e.at as i64)),
+            ("kind", text(&e.kind)),
+            ("phase", text(&e.phase)),
+            ("by", text(&e.by)),
+        ])
+    });
+    object([
+        ("chantier", text(name)),
+        ("cycle", text("enforced")),
+        ("source", text(&st.source)),
+        ("current", text(&current_name(&st.rec))),
+        ("end", text(st.rec.end.as_str())),
+        (
+            "alert",
+            text(if st.rec.alert { "cycle_bypassed" } else { "" }),
+        ),
+        ("review", text(&st.rec.review)),
+        ("freed", Value::Int(st.freed as i64)),
+        ("decision", text(&st.decision)),
+        ("question", text(&st.question)),
+        ("phases", Value::List(phases.collect())),
+        ("history", Value::List(history.collect())),
+    ])
+}
+
+/// A work item with no record: not enforced (RG-ST39-1.1, assumption).
+fn no_cycle(name: &str) -> Output {
+    let text = |v: &str| Value::Str(v.into());
+    let none = || Value::List(Vec::new());
+    object([
+        ("chantier", text(name)),
+        ("cycle", text("no cycle")),
+        ("source", text("")),
+        ("current", text("")),
+        ("end", text("")),
+        ("alert", text("")),
+        ("review", text("")),
+        ("freed", Value::Int(0)),
+        ("decision", text("")),
+        ("question", text("")),
+        ("phases", none()),
+        ("history", none()),
+    ])
+}
+
+/// Sessions' and gestures' work items a gesture is tied to (RG-ST39-2.1): its verified
+/// depositor's, its copy's marker, the one it declared.
+fn tied(data: &Path, ext: &Extension, sessions: &[Rec]) -> Vec<String> {
+    let mut out = Vec::new();
+    if ext.verified
+        && let Some(r) = sessions.iter().find(|r| r.id == ext.session)
+    {
+        out.push(r.chantier.clone());
+    }
+    out.extend(chantier_of_path(&data.to_string_lossy(), &ext.copy));
+    if valid_name(&ext.chantier) {
+        out.push(ext.chantier.clone());
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+impl<R: arbitre_core::Repo> Agents<R> {
+    pub(super) async fn chantier_action<S: Store>(
+        &self,
+        name: &str,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let c = s(input, "chantier");
+        match name {
+            SHOW => match load(&ctx.store, &c).await? {
+                Some(st) => Ok(show_of(&c, &st)),
+                None => Ok(no_cycle(&c)),
+            },
+            LIST => list_chantiers(&ctx.store).await,
+            SUBMIT => self.submit(&c, ctx).await,
+            DECIDE => {
+                let option = s(input, "option");
+                let next = self
+                    .transition(ctx, &c, |r, now| r.decide(&option, now))
+                    .await?;
+                Ok(moved(&c, &next))
+            }
+            REOPEN => {
+                let phase = s(input, "phase");
+                let next = self
+                    .transition(ctx, &c, |r, now| r.reopen(&phase, now))
+                    .await?;
+                Ok(moved(&c, &next))
+            }
+            AMEND => {
+                let list = parse_specs(&strings(input, "phase")).map_err(to_error)?;
+                let next = self
+                    .transition(ctx, &c, |r, now| r.amend(&list, now))
+                    .await?;
+                Ok(moved(&c, &next))
+            }
+            CYCLE_SET => cycle_set(&s(input, "repo"), &strings(input, "phase"), ctx).await,
+            _ => self.review(&c, &s(input, "locator"), ctx).await,
+        }
+    }
+
+    /// The one write path of a transition (RG-ST39-1.11): under the lock, read, apply the rule,
+    /// write the record, the decision item and the merge-go withdrawal in one batch.
+    async fn transition<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        name: &str,
+        run: impl FnOnce(&Chantier, u64) -> Result<Step, Refusal>,
+    ) -> Result<Chantier, ActionError> {
+        let data = self.data()?;
+        let _lock = lock(&data)?;
+        let st = load(&ctx.store, name).await?.ok_or_else(unknown_chantier)?;
+        let step = run(&st.rec, ctx.clock.now()).map_err(to_error)?;
+        self.write_step(ctx, name, &data, &st, &step).await?;
+        Ok(step.next)
+    }
+
+    async fn write_step<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        name: &str,
+        data: &Path,
+        st: &Stored,
+        step: &Step,
+    ) -> Result<(), ActionError> {
+        let (items, _) = ctx.store.items().await.map_err(map_store)?;
+        let mut ops = close_item(&items, &st.decision);
+        let mut decision = String::new();
+        if let Some(d) = &step.open {
+            decision = d.item_id(name);
+            ops.push(ItemOp::Create {
+                id: Some(decision.clone()),
+                kind: ItemType::PendingDecision,
+                title: format!("{name}: phase {} is ready to validate", d.phase),
+                recipient: Recipient::Pilot,
+                origin_object: None,
+                parent: None,
+                due: None,
+                on_behalf_of_user: false,
+                options: d.options.clone(),
+            });
+        }
+        let mut own = writes(name, &step.next, vec![("decision", decision)]);
+        if !step.next.all_validated() {
+            own.extend(self.withdraw(ctx, data, name, &items).await?);
+        }
+        pilot::write(ctx, &own, &ops).await
+    }
+
+    /// RG-ST39-1.9: the `authorized` mark of the active, not-executing merge gestures tied to
+    /// `name` is cleared.
+    async fn withdraw<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        data: &Path,
+        name: &str,
+        items: &[Item],
+    ) -> Result<Vec<(String, String, Change)>, ActionError> {
+        let sessions = recs(&ctx.store).await?;
+        let mut out = Vec::new();
+        for (gid, st) in ctx.store.records("gesture").await.map_err(map_store)? {
+            let active = items
+                .iter()
+                .any(|i| i.id == gid && i.stored == StoredStatus::Active);
+            let ext = Extension::read(|k| st.text(k));
+            let held = st.text("authorized").is_some_and(|a| !a.is_empty());
+            let mine = tied(data, &ext, &sessions).iter().any(|c| c == name);
+            if active && held && !ext.executing && ext.scope == "merge" && mine {
+                out.extend(pilot::fields(&gid, vec![("authorized", String::new())]));
+            }
+        }
+        Ok(out)
+    }
+
+    /// RG-ST39-1.5: the proven session of the work item, in a role of the current phase.
+    async fn submit<S: Store>(
+        &self,
+        name: &str,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let by = caller(&ctx.store, ctx.caller.as_deref()).await?;
+        let Some(by) = by.filter(|b| b.chantier == name) else {
+            let why = "only a session of this work item hands a phase over";
+            return Err(to_error(Refusal::new(
+                PHASE_TRANSITION_REFUSED,
+                "caller",
+                why,
+            )));
+        };
+        let before = load(&ctx.store, name).await?.ok_or_else(unknown_chantier)?;
+        let phase = current_name(&before.rec);
+        let next = self
+            .transition(ctx, name, |r, now| r.submit(&by.role, &by.id, now))
+            .await?;
+        let state = next
+            .phases
+            .iter()
+            .find(|p| p.name == phase)
+            .map_or("", |p| p.state.as_str());
+        Ok(object([
+            ("chantier", Value::Str(name.into())),
+            ("phase", Value::Str(phase)),
+            ("state", Value::Str(state.into())),
+        ]))
+    }
+
+    /// RG-ST39-2.3: a session sets the main review once, the pilot may change it.
+    async fn review<S: Store>(
+        &self,
+        name: &str,
+        locator: &str,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let ok = !locator.is_empty()
+            && locator.chars().count() <= LOCATOR_MAX
+            && !locator.chars().any(char::is_control);
+        if !ok {
+            let why = "1 to 200 characters, no control character";
+            return Err(to_error(Refusal::new(PHASE_INVALID, "locator", why)));
+        }
+        let by = caller(&ctx.store, ctx.caller.as_deref()).await?;
+        let data = self.data()?;
+        let _lock = lock(&data)?;
+        let st = load(&ctx.store, name).await?.ok_or_else(unknown_chantier)?;
+        st.rec.live().map_err(to_error)?;
+        if let Some(b) = &by {
+            let moved = !st.rec.review.is_empty() && st.rec.review != locator;
+            if b.chantier != name || moved {
+                let why = "a session gives the review of its own work item once";
+                return Err(to_error(Refusal::new(REVIEW_SET, "locator", why)));
+            }
+        }
+        let w = record(CAT, name, vec![("review", locator.to_string())]);
+        ctx.store.apply(&w).await.map_err(map_apply)?;
+        Ok(object([
+            ("chantier", Value::Str(name.into())),
+            ("review", Value::Str(locator.into())),
+        ]))
+    }
+
+    /// RG-ST39-1.1, 1.4, under the launch lock and before the cap: the stored phases allow
+    /// `role`. Returns the writes that create the record when this launch is the first (nothing
+    /// is written until the launch's own record is, so a refusal leaves nothing).
+    pub(super) async fn launch_gate<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        name: &str,
+        repo: &str,
+        role: &str,
+    ) -> Result<Vec<(String, String, Change)>, ActionError> {
+        if let Some(st) = load(&ctx.store, name).await? {
+            st.rec.launch_allowed(role).map_err(to_error)?;
+            return Ok(Vec::new());
+        }
+        let now = ctx.clock.now();
+        let (specs, source) = cycle_for(&ctx.store, repo).await?;
+        let rec = Chantier::create(&specs, "system", now);
+        rec.launch_allowed(role).map_err(to_error)?;
+        let extra = vec![
+            ("repo", repo.to_string()),
+            ("cycle_source", source.to_string()),
+            ("decision", String::new()),
+            ("created_at", now.to_string()),
+        ];
+        Ok(writes(name, &rec, extra))
+    }
+
+    /// A failed launch deletes the record it created when no session references the work item.
+    pub(super) async fn forget_chantier<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        name: &str,
+        data: &Path,
+    ) -> Result<(), ActionError> {
+        let _lock = lock(data)?;
+        if recs(&ctx.store).await?.iter().any(|r| r.chantier == name) {
+            return Ok(());
+        }
+        let gone = vec![(CAT.to_string(), name.to_string(), Change::Delete)];
+        ctx.store.apply(&gone).await.map_err(map_apply)?;
+        Ok(())
+    }
+
+    /// RG-ST39-2.2: a merge go needs every phase of every work item the gesture is tied to.
+    pub(super) async fn merge_gate<S: Store>(
+        &self,
+        view: &ModuleStore<'_, S>,
+        ext: &Extension,
+    ) -> Result<(), ActionError> {
+        if ext.scope != "merge" {
+            return Ok(());
+        }
+        let sessions = recs(view).await?;
+        for c in tied(&self.data()?, ext, &sessions) {
+            if let Some(st) = load(view, &c).await? {
+                st.rec.gate(&c).map_err(to_error)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `SetStatus done` of the item `id` when it is still active.
+pub(super) fn close_item(items: &[Item], id: &str) -> Vec<ItemOp> {
+    let open = !id.is_empty()
+        && items
+            .iter()
+            .any(|i| i.id == id && i.stored == StoredStatus::Active);
+    let to = StoredStatus::Done;
+    open.then(|| ItemOp::SetStatus { id: id.into(), to })
+        .into_iter()
+        .collect()
+}
+
+fn moved(name: &str, next: &Chantier) -> Output {
+    object([
+        ("chantier", Value::Str(name.into())),
+        ("current", Value::Str(current_name(next))),
+    ])
+}
+
+async fn list_chantiers<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, ActionError> {
+    let mut out = Vec::new();
+    for (name, st) in view.records(CAT).await.map_err(map_store)? {
+        if st.status != Status::Present {
+            continue;
+        }
+        let text = |v: &str| Value::Str(v.into());
+        let row = match Chantier::decode(|k| st.text(k)) {
+            Ok(Some(c)) => [
+                ("current", text(&current_name(&c))),
+                ("end", text(c.end.as_str())),
+                ("alert", text(if c.alert { "cycle_bypassed" } else { "" })),
+                ("review", text(&c.review)),
+            ],
+            _ => [
+                ("current", text("unreadable")),
+                ("end", text("")),
+                ("alert", text("")),
+                ("review", text("")),
+            ],
+        };
+        out.push(object([("chantier", text(&name))].into_iter().chain(row)));
+    }
+    Ok(object([("chantiers", Value::List(out))]))
+}
+
+/// RG-ST39-1.2: the cycle of new work items; existing ones are untouched.
+async fn cycle_set<S: Store>(
+    repo: &str,
+    input: &[String],
+    ctx: &Context<'_, S>,
+) -> Result<Output, ActionError> {
+    let specs = parse_specs(input).map_err(to_error)?;
+    validate_cycle(&specs).map_err(to_error)?;
+    let rid = if repo.is_empty() {
+        "default".to_string()
+    } else {
+        id("r-", repo)
+    };
+    let w = record(CYCLE, &rid, vec![("phases", encode_specs(&specs))]);
+    ctx.store.apply(&w).await.map_err(map_apply)?;
+    let scope = if repo.is_empty() { "default" } else { repo };
+    Ok(object([
+        ("scope", Value::Str(scope.into())),
+        ("phases", Value::Int(specs.len() as i64)),
+    ]))
+}
+
+#[cfg(test)]
+#[path = "agents_chantier_tests.rs"]
+pub(super) mod tests;

@@ -226,6 +226,7 @@ impl<R: Repo> Agents<R> {
         };
         let ok = allowed(&caller, &g.session, &g.l.ext.chantier);
         take_checks(&g.l.facts(), ok).map_err(refused)?;
+        self.merge_gate(&ctx.store, &g.l.ext).await?;
         bound(&g.l.ext.fingerprint, &g.command, &g.rel_dir)
             .then_some(())
             .and_then(|()| rel_dir(&g.rel_dir))
@@ -624,7 +625,10 @@ fn envelope_run(
         ai: None,
         caller: None,
     };
-    let agents = Agents::new(arbitre_sources::git::Git);
+    let agents = Agents::new(
+        arbitre_sources::git::Git,
+        arbitre_sources::forge::Gh::new(5_000),
+    );
     let taking = crate::store::block_on(agents.take(&ctx, id, who, store))??;
     line("taken".into());
     if let Some(Alert(m)) = crate::store::block_on(agents.finish(&ctx, taking))?? {
@@ -647,7 +651,7 @@ mod test_hook {
 
 #[cfg(test)]
 mod tests {
-    use arbitre_core::{LocalBoxFuture, Module, SimClock, SimRepo};
+    use arbitre_core::{LocalBoxFuture, Module, SimClock, SimForge, SimRepo};
 
     use std::time::Instant;
 
@@ -694,7 +698,7 @@ mod tests {
             let repo = SimRepo::default();
             repo.add("/w", "main", "h1");
             repo.set_clean("/w", true);
-            Agents::new(repo)
+            Agents::new(repo, SimForge::default())
         }
 
         fn deposit(&self, target: &str) -> String {
@@ -765,7 +769,10 @@ mod tests {
 
     #[test]
     fn the_catalogue_offers_run_and_recover_but_interrupt_only_to_the_pilot() {
-        let all = Module::<arbitre_sqlite::SqliteStore>::actions(&Agents::new(SimRepo::default()));
+        let all = Module::<arbitre_sqlite::SqliteStore>::actions(&Agents::new(
+            SimRepo::default(),
+            SimForge::default(),
+        ));
         let flags = |n: &str| {
             let a = all.iter().find(|a| a.name == n).expect(n);
             (a.pilot_only, a.mutating)

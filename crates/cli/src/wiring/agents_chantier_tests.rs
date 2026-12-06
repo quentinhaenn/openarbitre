@@ -1,0 +1,662 @@
+//! Store-level tests of the work item actions and gates (ST-39 T-5, T-6; matrix rows of US-1 to
+//! US-3). Sessions are planted (their token cannot be presented in-process); the launch and the
+//! hand-over of a real session are in `crates/cli/tests/agents_chantier.rs`.
+
+use std::path::PathBuf;
+
+use arbitre_agents::chantier::{Chantier, End, State as P, builtin};
+use arbitre_agents::exec::Executing;
+use arbitre_core::{
+    Author, LocalBoxFuture, Module, ModuleStore, Problem, RecordId, SimClock, SimForge, SimRepo,
+    check_pilot,
+};
+
+use super::*;
+use crate::store::block_on;
+
+pub(crate) struct Fx {
+    pub dir: PathBuf,
+    pub store: arbitre_sqlite::SqliteStore,
+    pub clock: SimClock,
+    pub agents: Agents<SimRepo>,
+}
+
+pub(crate) fn fx(tag: &str) -> Fx {
+    let dir = std::env::temp_dir().join(format!("arbitre-chantier-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let store = crate::store::open(&dir.join("s.db")).expect("store");
+    let agents = Agents::new(SimRepo::default(), SimForge::default()).with_data(dir.clone());
+    Fx {
+        dir,
+        store,
+        clock: SimClock::new(1_000),
+        agents,
+    }
+}
+
+pub(crate) fn val(kv: &[(&str, &str)], lists: &[(&str, &[&str])]) -> Value {
+    let strs = kv.iter().map(|(k, v)| (*k, Value::Str((*v).into())));
+    let lists = lists.iter().map(|(k, v)| {
+        let items = v.iter().map(|x| Value::Str((*x).into())).collect();
+        (*k, Value::List(items))
+    });
+    object(strs.chain(lists))
+}
+
+pub(crate) fn txt(v: &Value, k: &str) -> String {
+    input_text(v, k).unwrap_or_default().to_string()
+}
+
+pub(crate) fn refused<T: std::fmt::Debug>(r: Result<T, ActionError>) -> String {
+    r.expect_err("a refusal").id().to_string()
+}
+
+impl Fx {
+    pub fn ctx(&self, caller: Option<&str>) -> Context<'_, arbitre_sqlite::SqliteStore> {
+        self.clock.advance(1);
+        let author = Author::UiUser;
+        Context {
+            author,
+            clock: &self.clock,
+            store: ModuleStore::new(&self.store, "agents", author, &self.clock),
+            ai: None,
+            caller: caller.map(Into::into),
+        }
+    }
+
+    pub fn run_as(
+        &self,
+        caller: Option<&str>,
+        name: &str,
+        args: Value,
+    ) -> Result<Value, ActionError> {
+        let ctx = self.ctx(caller);
+        let run: LocalBoxFuture<'_, _> = self.agents.execute(name, args, &ctx);
+        block_on(run).expect("ready")
+    }
+
+    pub fn run(
+        &self,
+        name: &str,
+        kv: &[(&str, &str)],
+        lists: &[(&str, &[&str])],
+    ) -> Result<Value, ActionError> {
+        self.run_as(None, name, val(kv, lists))
+    }
+
+    /// The first launch of `c` in `role`: the gate, then the writes it returns.
+    pub fn open(&self, c: &str, role: &str) -> Result<(), ActionError> {
+        let ctx = self.ctx(None);
+        let w = block_on(self.agents.launch_gate(&ctx, c, "/r", role)).expect("ready")?;
+        block_on(ctx.store.apply(&w))
+            .expect("ready")
+            .expect("applied");
+        Ok(())
+    }
+
+    pub fn get(&self, c: &str) -> Chantier {
+        self.stored(c).rec
+    }
+
+    pub fn stored(&self, c: &str) -> Stored {
+        let ctx = self.ctx(None);
+        let st = block_on(load(&ctx.store, c))
+            .expect("ready")
+            .expect("loads");
+        st.expect("a record")
+    }
+
+    /// Writes `rec` as the state of `c` (a state reached by the pilot's earlier work).
+    pub fn put(&self, c: &str, rec: &Chantier) {
+        let ctx = self.ctx(None);
+        let w = writes(c, rec, vec![]);
+        block_on(ctx.store.apply(&w))
+            .expect("ready")
+            .expect("applied");
+    }
+
+    /// `c` with its first `n` phases validated.
+    pub fn up_to(&self, c: &str, n: usize) -> Chantier {
+        self.open(c, "story-writer").unwrap();
+        let mut rec = self.get(c);
+        for _ in 0..n {
+            let role = rec.phases[rec.current().unwrap()].roles[0].clone();
+            let sub = rec.submit(&role, "s", 1).unwrap().next;
+            rec = sub.decide("validate", 1).unwrap().next;
+        }
+        self.put(c, &rec);
+        rec
+    }
+
+    pub fn field(&self, cat: &str, id: &str, k: &str) -> String {
+        let view = ModuleStore::new(&self.store, "agents", Author::UiUser, &self.clock);
+        let st = block_on(view.state(cat, id)).unwrap().unwrap();
+        st.and_then(|s| s.text(k)).unwrap_or_default()
+    }
+
+    pub fn put_field(&self, cat: &str, id: &str, k: &str, v: &str) {
+        let ctx = self.ctx(None);
+        let w = record(cat, id, vec![(k, v.into())]);
+        block_on(ctx.store.apply(&w)).unwrap().unwrap();
+    }
+
+    pub fn items(&self) -> Vec<Item> {
+        let ctx = self.ctx(None);
+        block_on(ctx.store.items()).unwrap().unwrap().0
+    }
+
+    pub fn item_status(&self, id: &str) -> Option<StoredStatus> {
+        self.items()
+            .into_iter()
+            .find(|i| i.id == id)
+            .map(|i| i.stored)
+    }
+
+    /// A session record of `c` (planted: its token cannot be presented in-process).
+    pub fn session(&self, id: &str, c: &str, role: &str) {
+        let fields = vec![
+            ("chantier", c.into()),
+            ("role", role.into()),
+            ("state", "active".into()),
+        ];
+        let ctx = self.ctx(None);
+        block_on(ctx.store.apply(&record("session", id, fields)))
+            .unwrap()
+            .unwrap();
+    }
+
+    /// Writes a hand-over as the action does, returns the id of its decision item.
+    pub fn hand_over(&self, c: &str, role: &str) -> String {
+        let step = self.get(c).submit(role, "s-1", 5).unwrap();
+        let ctx = self.ctx(None);
+        let st = self.stored(c);
+        block_on(self.agents.write_step(&ctx, c, &self.dir, &st, &step))
+            .unwrap()
+            .unwrap();
+        step.open.unwrap().item_id(c)
+    }
+}
+
+#[test]
+fn the_first_launch_creates_the_list_from_the_builtin_cycle_row_1() {
+    let f = fx("create");
+    f.open("c", "story-writer").unwrap();
+    let shown = f.run(SHOW, &[("chantier", "c")], &[]).unwrap();
+    assert_eq!(txt(&shown, "cycle"), "enforced");
+    assert_eq!(txt(&shown, "source"), "builtin");
+    assert_eq!(txt(&shown, "current"), "story");
+    let Value::Object(o) = &shown else { panic!() };
+    let Some(Value::List(phases)) = o.get("phases") else {
+        panic!()
+    };
+    assert_eq!(phases.len(), 6);
+    let Some(Value::List(h)) = o.get("history") else {
+        panic!()
+    };
+    assert_eq!(h.len(), 1);
+    assert_eq!(f.stored("c").repo, "/r");
+}
+
+#[test]
+fn the_launch_gate_rows_2_3_4_25() {
+    let f = fx("gate");
+    assert_eq!(refused(f.open("new", "codeur")), "phase_role_refused");
+    // a refused first launch leaves no record at all (row 71, first half)
+    let shown = f.run(SHOW, &[("chantier", "new")], &[]).unwrap();
+    assert_eq!(txt(&shown, "cycle"), "no cycle");
+    f.up_to("c", 2);
+    assert_eq!(refused(f.open("c", "codeur")), "phase_role_refused");
+    assert_eq!(f.open("c", "planner"), Ok(()));
+    f.up_to("done", 6);
+    assert_eq!(refused(f.open("done", "reviewer")), "phase_role_refused");
+}
+
+#[test]
+fn a_changed_file_in_a_copy_changes_nothing_row_5() {
+    let f = fx("file");
+    f.open("c", "story-writer").unwrap();
+    let before = f.get("c");
+    let copy = f.dir.join("worktrees/c/s-1");
+    std::fs::create_dir_all(&copy).unwrap();
+    std::fs::write(copy.join("cycle.json"), r#"[{"name":"code"}]"#).unwrap();
+    assert_eq!(f.get("c"), before);
+    assert_eq!(refused(f.open("c", "codeur")), "phase_role_refused");
+}
+
+#[test]
+fn the_repository_cycle_beats_the_default_which_beats_the_builtin_row_6() {
+    let f = fx("cycles");
+    let dflt = f
+        .run(CYCLE_SET, &[], &[("phase", &["a=r1", "b=r2:auto"])])
+        .unwrap();
+    assert_eq!(txt(&dflt, "scope"), "default");
+    f.open("d", "r1").unwrap();
+    assert_eq!(f.stored("d").source, "default");
+    assert!(!f.get("d").phases[1].pilot);
+    let one: &[&str] = &["only=story-writer"];
+    f.run(CYCLE_SET, &[("repo", "/r")], &[("phase", one)])
+        .unwrap();
+    f.open("e", "story-writer").unwrap();
+    assert_eq!(f.stored("e").source, "repo");
+    assert_eq!(f.get("e").phases.len(), 1);
+    // existing work items are untouched by a later cycle-set
+    assert_eq!(f.get("d").phases.len(), 2);
+}
+
+#[test]
+fn a_corrupt_stored_cycle_gives_the_builtin_and_a_problem_row_7() {
+    let f = fx("corrupt");
+    f.put_field("cycle", "default", "phases", "[{\"name\":\"X\"}]");
+    f.open("c", "story-writer").unwrap();
+    assert_eq!(f.stored("c").source, "builtin");
+    let records = vec![("cycle".to_string(), "default".to_string())];
+    let view = ModuleStore::new(&f.store, "agents", Author::UiUser, &f.clock);
+    let run: LocalBoxFuture<'_, _> =
+        Module::<arbitre_sqlite::SqliteStore>::revalidate(&f.agents, &records, &view);
+    let problems: Vec<Problem> = block_on(run).unwrap().unwrap();
+    assert_eq!(problems.len(), 1);
+    assert_eq!(problems[0].id, "phase_cycle_invalid");
+    let at = RecordId {
+        module: "agents".into(),
+        category: "cycle".into(),
+        id: "default".into(),
+    };
+    assert_eq!(problems[0].record, at);
+}
+
+#[test]
+fn a_malformed_cycle_is_refused_with_the_field_and_nothing_is_stored_row_8() {
+    let f = fx("malformed");
+    let many: Vec<String> = (0..13).map(|i| format!("p{i}=r")).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    let cases: [(&[&str], &str); 4] = [
+        (&many, "phases"),
+        (&["a=r", "a=r"], "phases[1].name"),
+        (&["a="], "phases[0].roles"),
+        (&["nonsense"], "phase[0]"),
+    ];
+    for (phases, field) in cases {
+        let e = f.run(CYCLE_SET, &[], &[("phase", phases)]).unwrap_err();
+        assert_eq!(e.id(), "phase_invalid", "{phases:?}");
+        assert!(e.message().contains(field), "{} / {field}", e.message());
+    }
+    assert_eq!(f.field("cycle", "default", "phases"), "");
+}
+
+#[test]
+fn resume_closes_the_item_and_answering_twice_writes_nothing_rows_14_16() {
+    let f = fx("decide");
+    f.up_to("c", 2);
+    let item = f.hand_over("c", "planner");
+    assert_eq!(f.item_status(&item), Some(StoredStatus::Active));
+    let the_item = f.items().into_iter().find(|i| i.id == item).unwrap();
+    let keys: Vec<&str> = the_item.options.iter().map(|o| o.0.as_str()).collect();
+    assert_eq!(keys, ["validate", "resume", "back-story", "back-specs"]);
+    assert_eq!(f.stored("c").decision, item);
+    f.run(DECIDE, &[("chantier", "c"), ("option", "resume")], &[])
+        .unwrap();
+    assert_eq!(f.item_status(&item), Some(StoredStatus::Done));
+    assert_eq!(f.get("c").phases[2].state, P::InProgress);
+    assert_eq!(f.stored("c").decision, "");
+    let before = f.field(CAT, "c", "history");
+    let again = f.run(DECIDE, &[("chantier", "c"), ("option", "validate")], &[]);
+    assert_eq!(refused(again), "phase_transition_refused");
+    assert_eq!(f.field(CAT, "c", "history"), before);
+}
+
+#[test]
+fn validate_opens_the_next_phase_and_back_reopens_rows_13_15() {
+    let f = fx("decide2");
+    f.up_to("c", 2);
+    f.hand_over("c", "planner");
+    f.run(DECIDE, &[("chantier", "c"), ("option", "validate")], &[])
+        .unwrap();
+    assert_eq!(f.get("c").current(), Some(3));
+    f.hand_over("c", "devil-advocate");
+    let back = f
+        .run(DECIDE, &[("chantier", "c"), ("option", "back-specs")], &[])
+        .unwrap();
+    assert_eq!(txt(&back, "current"), "specs");
+    let rec = f.get("c");
+    let states: Vec<&str> = rec.phases.iter().map(|p| p.state.as_str()).collect();
+    let want = [
+        "validated",
+        "in_progress",
+        "closed",
+        "closed",
+        "closed",
+        "closed",
+    ];
+    assert_eq!(states, want);
+    assert_eq!(rec.history.last().unwrap().kind, "reopened");
+}
+
+#[test]
+fn the_pilot_actions_are_pilot_only_and_absent_from_sessions_row_17() {
+    let f = fx("pilot-only");
+    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&f.agents);
+    for n in [DECIDE, REOPEN, AMEND, CYCLE_SET] {
+        let a = all.iter().find(|a| a.name == n).expect(n);
+        assert!(a.pilot_only && a.mutating, "{n}");
+        assert_eq!(
+            check_pilot(a, Author::CliUser).unwrap_err().id(),
+            "pilot_only"
+        );
+        assert!(check_pilot(a, Author::UiUser).is_ok());
+    }
+    for n in [SHOW, LIST, SUBMIT, REVIEW] {
+        let a = all.iter().find(|a| a.name == n).expect(n);
+        assert!(!a.pilot_only, "{n}");
+    }
+}
+
+#[test]
+fn amend_replaces_the_unvalidated_suffix_and_supersedes_the_item_rows_18_to_22() {
+    let f = fx("amend");
+    f.up_to("c", 3);
+    let item = f.hand_over("c", "devil-advocate");
+    let phases: &[&str] = &["code=codeur", "review=reviewer"];
+    let ok = f
+        .run(AMEND, &[("chantier", "c")], &[("phase", phases)])
+        .unwrap();
+    assert_eq!(txt(&ok, "current"), "code");
+    let rec = f.get("c");
+    let names: Vec<String> = rec
+        .phases
+        .iter()
+        .map(|p| format!("{}:{}", p.name, p.state.as_str()))
+        .collect();
+    let want = [
+        "story:validated",
+        "specs:validated",
+        "plan:validated",
+        "code:in_progress",
+        "review:closed",
+    ];
+    assert_eq!(names, want);
+    assert_eq!(f.item_status(&item), Some(StoredStatus::Done));
+    let late = f.run(DECIDE, &[("chantier", "c"), ("option", "validate")], &[]);
+    assert_eq!(refused(late), "phase_transition_refused");
+    // 19: nothing validated, empty list
+    let g = fx("amend2");
+    g.up_to("d", 0);
+    let empty = g.run(AMEND, &[("chantier", "d")], &[("phase", &[])]);
+    assert_eq!(refused(empty), "phase_invalid");
+    // 21: a name already validated
+    let clash = f.run(AMEND, &[("chantier", "c")], &[("phase", &["specs=x"])]);
+    assert_eq!(refused(clash), "phase_invalid");
+}
+
+#[test]
+fn a_transition_after_the_end_is_refused_and_writes_nothing_row_72() {
+    let f = fx("final");
+    let rec = f.up_to("c", 6).finish(End::Ended, "pilot", 9);
+    f.put("c", &rec);
+    let before = f.field(CAT, "c", "history");
+    let cases = [
+        (REOPEN, vec![("chantier", "c"), ("phase", "review")]),
+        (DECIDE, vec![("chantier", "c"), ("option", "validate")]),
+        (REVIEW, vec![("chantier", "c"), ("locator", "o/r#1")]),
+    ];
+    for (name, kv) in cases {
+        assert_eq!(refused(f.run(name, &kv, &[])), "chantier_ended", "{name}");
+    }
+    let amend = f.run(AMEND, &[("chantier", "c")], &[("phase", &["x=r"])]);
+    assert_eq!(refused(amend), "chantier_ended");
+    assert_eq!(refused(f.open("c", "reviewer")), "chantier_ended");
+    assert_eq!(f.field(CAT, "c", "history"), before);
+}
+
+#[test]
+fn an_unknown_work_item_is_refused_by_transitions_and_shown_without_cycle() {
+    let f = fx("unknown");
+    let r = f.run(REOPEN, &[("chantier", "ghost"), ("phase", "plan")], &[]);
+    assert_eq!(refused(r), "chantier_unknown");
+    let shown = f.run(SHOW, &[("chantier", "ghost")], &[]).unwrap();
+    assert_eq!(txt(&shown, "cycle"), "no cycle");
+}
+
+#[test]
+fn the_review_is_set_by_the_pilot_and_a_locator_is_checked() {
+    let f = fx("review");
+    f.open("c", "story-writer").unwrap();
+    f.run(REVIEW, &[("chantier", "c"), ("locator", "acme/app#1")], &[])
+        .unwrap();
+    f.run(REVIEW, &[("chantier", "c"), ("locator", "acme/app#2")], &[])
+        .unwrap();
+    assert_eq!(f.get("c").review, "acme/app#2");
+    let empty = f.run(REVIEW, &[("chantier", "c"), ("locator", "")], &[]);
+    assert_eq!(refused(empty), "phase_invalid");
+    let long = "x".repeat(201);
+    let r = f.run(REVIEW, &[("chantier", "c"), ("locator", &long)], &[]);
+    assert_eq!(refused(r), "phase_invalid");
+    let ok = "x".repeat(200);
+    assert!(
+        f.run(REVIEW, &[("chantier", "c"), ("locator", &ok)], &[])
+            .is_ok()
+    );
+}
+
+#[test]
+fn a_corrupted_phases_field_is_a_tool_error_and_a_problem_never_a_panic() {
+    let f = fx("bad-phases");
+    f.open("c", "story-writer").unwrap();
+    f.put_field(CAT, "c", "phases", "{broken");
+    let e = f.run(SHOW, &[("chantier", "c")], &[]).unwrap_err();
+    assert_eq!(e.id(), "chantier_record_invalid");
+    let records = vec![(CAT.to_string(), "c".to_string())];
+    let view = ModuleStore::new(&f.store, "agents", Author::UiUser, &f.clock);
+    let run: LocalBoxFuture<'_, _> =
+        Module::<arbitre_sqlite::SqliteStore>::revalidate(&f.agents, &records, &view);
+    let problems = block_on(run).unwrap().unwrap();
+    assert_eq!(problems[0].id, "chantier_record_invalid");
+}
+
+#[test]
+fn the_output_of_show_has_the_fields_st_52_reads() {
+    let f = fx("schema");
+    f.open("c", "story-writer").unwrap();
+    let shown = f.run(SHOW, &[("chantier", "c")], &[]).unwrap();
+    let Value::Object(o) = &shown else { panic!() };
+    let names: Vec<&str> = o.keys().map(String::as_str).collect();
+    let want = [
+        "alert", "chantier", "current", "cycle", "decision", "end", "freed", "history", "phases",
+        "question", "review", "source",
+    ];
+    assert_eq!(names, want);
+    let Some(Value::List(phases)) = o.get("phases") else {
+        panic!()
+    };
+    let Value::Object(p) = &phases[0] else {
+        panic!()
+    };
+    let keys: Vec<&str> = p.keys().map(String::as_str).collect();
+    assert_eq!(keys, ["name", "pilot", "roles", "round", "state"]);
+    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&f.agents);
+    let d = all.iter().find(|a| a.name == SHOW).unwrap();
+    let Schema::Object(props) = &d.output else {
+        panic!("an object schema")
+    };
+    let mut doc: Vec<&str> = props.iter().map(|p| p.name.as_str()).collect();
+    doc.sort();
+    assert_eq!(doc, want);
+}
+
+// ---- merge gate (rows 24, 28 to 35, 69, 70) ----
+
+impl Fx {
+    /// A merge gesture deposited from `copy`, optionally declaring `chantier`.
+    fn merge_gesture(&self, copy: &str, chantier: &str, scope: &str) -> String {
+        self.agents.repo.add(copy, "main", "h1");
+        let mut kv = vec![
+            ("title", "Merge PR 36 of repo X"),
+            ("tool", "t"),
+            ("repo", "r"),
+            ("copy", copy),
+            ("command", "gh pr merge 36"),
+            ("scope", scope),
+        ];
+        if !chantier.is_empty() {
+            kv.push(("chantier", chantier));
+        }
+        let objects: &[&str] = &["code_review:acme/app#36"];
+        let lists = [("unblocks", &[][..]), ("object", objects)];
+        let r = self.run("agents.gesture.authorize", &kv, &lists).unwrap();
+        txt(&r, "id")
+    }
+
+    fn grant(&self, id: &str) -> Result<Value, ActionError> {
+        let fp = self.field("gesture", id, "fingerprint");
+        self.run(
+            "agents.gesture.grant",
+            &[("id", id), ("fingerprint", &fp)],
+            &[],
+        )
+    }
+
+    fn marked(&self, c: &str, s: &str) -> String {
+        self.dir
+            .join(format!("worktrees/{c}/{s}"))
+            .display()
+            .to_string()
+    }
+}
+
+#[test]
+fn a_merge_go_needs_every_phase_validated_rows_28_29() {
+    let f = fx("go");
+    f.up_to("c", 5);
+    let id = f.merge_gesture(&f.marked("c", "s-1"), "", "merge");
+    let e = f.grant(&id).unwrap_err();
+    assert_eq!(e.id(), "phase_not_validated");
+    assert!(
+        e.message().contains("c: review is in_progress"),
+        "{}",
+        e.message()
+    );
+    assert_eq!(f.field("gesture", &id, "authorized"), "");
+    f.up_to("d", 6);
+    let ok = f.merge_gesture(&f.marked("d", "s-1"), "", "merge");
+    assert!(f.grant(&ok).is_ok());
+    assert_ne!(f.field("gesture", &ok, "authorized"), "");
+}
+
+#[test]
+fn the_gate_holds_through_marker_declaration_and_verified_depositor_rows_30_31_69_70() {
+    let f = fx("tied");
+    f.up_to("c", 2);
+    f.up_to("other", 6);
+    // 30: the marker alone
+    let id = f.merge_gesture(&f.marked("c", "s-1"), "", "merge");
+    assert_eq!(refused(f.grant(&id)), "phase_not_validated");
+    // 31: declares `other` (done) while the copy is in `c`: gated as `c`
+    let id = f.merge_gesture(&f.marked("c", "s-2"), "other", "merge");
+    assert_eq!(refused(f.grant(&id)), "phase_not_validated");
+    // 69: a verified session of `c` deposits for the main repository, no declaration
+    let id = f.merge_gesture("/main-repo", "", "merge");
+    f.session("s-9", "c", "planner");
+    f.put_field("gesture", &id, "session", "s-9");
+    f.put_field("gesture", &id, "verified", "1");
+    assert_eq!(refused(f.grant(&id)), "phase_not_validated");
+    // 70: a verified session of `other` declares `c`: refused naming c
+    let id = f.merge_gesture("/main-repo-2", "c", "merge");
+    f.session("s-8", "other", "reviewer");
+    f.put_field("gesture", &id, "session", "s-8");
+    f.put_field("gesture", &id, "verified", "1");
+    let e = f.grant(&id).unwrap_err();
+    assert!(e.message().contains("c: "), "{}", e.message());
+}
+
+#[test]
+fn an_unverified_session_claim_does_not_tie_a_gesture_row_32() {
+    let f = fx("unverified");
+    f.up_to("c", 2);
+    let id = f.merge_gesture("/main-repo", "", "merge");
+    f.session("s-9", "c", "planner");
+    f.put_field("gesture", &id, "session", "s-9");
+    // verified stays 0: the claim is a name, not a proof
+    assert!(f.grant(&id).is_ok());
+}
+
+#[test]
+fn foreign_copies_and_other_scopes_are_not_gated_rows_32_33() {
+    let f = fx("free");
+    f.up_to("c", 2);
+    let foreign = f.merge_gesture("/w-foreign", "", "merge");
+    assert!(
+        f.grant(&foreign).is_ok(),
+        "no work item with a record: not gated"
+    );
+    let preprod = f.merge_gesture(&f.marked("c", "s-1"), "", "preprod");
+    assert!(f.grant(&preprod).is_ok(), "only merge is gated");
+}
+
+#[test]
+fn a_go_given_then_a_phase_reopened_is_withdrawn_unless_it_is_running_rows_24_34_35() {
+    let f = fx("withdraw");
+    f.up_to("c", 6);
+    let idle = f.merge_gesture(&f.marked("c", "s-1"), "", "merge");
+    let running = f.merge_gesture(&f.marked("c", "s-2"), "", "merge");
+    f.grant(&idle).unwrap();
+    f.grant(&running).unwrap();
+    let run = Executing {
+        started: 1,
+        pgid: None,
+    }
+    .encode();
+    f.put_field("gesture", &running, "executing", &run);
+    f.run(REOPEN, &[("chantier", "c"), ("phase", "review")], &[])
+        .unwrap();
+    assert_eq!(f.field("gesture", &idle, "authorized"), "", "go withdrawn");
+    assert_ne!(
+        f.field("gesture", &running, "authorized"),
+        "",
+        "a running go stays"
+    );
+    // the take re-checks: a go that survived (raced) is refused by the gate itself
+    let ctx = f.ctx(None);
+    let g = block_on(pilot::load(&ctx.store, &running))
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    let e = block_on(f.agents.merge_gate(&ctx.store, &g.ext))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(e.id(), "phase_not_validated");
+}
+
+#[test]
+fn a_record_created_by_a_failed_launch_goes_unless_a_session_holds_it_row_71() {
+    let f = fx("forget");
+    f.open("gone", "story-writer").unwrap();
+    let ctx = f.ctx(None);
+    block_on(f.agents.forget_chantier(&ctx, "gone", &f.dir))
+        .unwrap()
+        .unwrap();
+    assert!(
+        block_on(load(&ctx.store, "gone"))
+            .unwrap()
+            .unwrap()
+            .is_none()
+    );
+    f.open("kept", "story-writer").unwrap();
+    f.session("s-1", "kept", "story-writer");
+    block_on(f.agents.forget_chantier(&ctx, "kept", &f.dir))
+        .unwrap()
+        .unwrap();
+    assert!(
+        block_on(load(&ctx.store, "kept"))
+            .unwrap()
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn the_builtin_cycle_is_what_a_missing_cycle_gives() {
+    let f = fx("builtin");
+    f.open("c", "story-writer").unwrap();
+    let names: Vec<String> = f.get("c").phases.iter().map(|p| p.name.clone()).collect();
+    let want: Vec<String> = builtin().iter().map(|s| s.name.clone()).collect();
+    assert_eq!(names, want);
+}

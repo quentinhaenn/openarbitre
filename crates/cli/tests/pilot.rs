@@ -114,6 +114,10 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         .map(|n| n.as_str().expect("name"))
         .collect();
     let want = [
+        "agents.chantier.amend",
+        "agents.chantier.cycle-set",
+        "agents.chantier.decide",
+        "agents.chantier.reopen",
         "agents.gesture.done",
         "agents.gesture.grant",
         "agents.gesture.interrupt",
