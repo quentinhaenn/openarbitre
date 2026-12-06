@@ -1,0 +1,35 @@
+{
+  "feature": "ST-45 — Pilot interface design",
+  "started_at": "2026-12-06T00:00:00+00:00",
+  "source": ".ctdd/cadre/recalibration_j1.md § Quentin's answers (Q-G5-1)",
+  "current_phase": "1_story_done",
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-45/01_story.md"
+    },
+    "2_specs": {
+      "status": "pending"
+    },
+    "3_archi": {
+      "status": "pending"
+    },
+    "4_plan": {
+      "status": "pending"
+    },
+    "5_da": {
+      "status": "pending"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "ddd_zone": "interface",
+  "da_max_iterations": 3
+}
