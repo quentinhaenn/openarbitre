@@ -2441,7 +2441,7 @@ Une session qui corrige une connaissance portant une attestation de l'utilisateu
 - `INV-164` : amender (pilote seul) remplace la suite des phases non validées ; phases validées et historique inchangés ; première phase nouvelle en cours — source : RG-32.6
 - `INV-165` : bac à sable choisi par session (hérité d'une session parente), affiché ; demandé sans capacité `restreindre` → lancement refusé — source : RG-25.14
 - `INV-166` : serveur de l'interface sur l'adresse de bouclage, Host et Origin contrôlés, aucune écriture par GET, non encadrable — source : RG-25.15
-- `INV-167` : connaissance = élément de type `connaissance` (classes, énoncé, portée, ≥ 1 attestation, actif ou supprimé) ; jamais dans une pile, ni jouable, ni dans `débloque` ou le score ; ni `bloque` ni `partie_de` — source : RG-35.1
+- `INV-167` : connaissance = élément de type `connaissance` (classes, énoncé, portée, ≥ 1 attestation, retirée ou non : champ `withdrawn` de l'extension, statut stocké toujours `actif`, A-5 de ST-41) ; jamais dans une pile, ni jouable, ni dans `débloque` ou le score ; ni `bloque` ni `partie_de` — source : RG-35.1
 - `INV-168` : portée `(projet, environnement)` fixée à la création, environnement copié ; aucune arête entre deux portées — source : RG-35.2
 - `INV-169` : attestation jamais modifiée ; vérifiée ⇔ session lancée portant son identité ou utilisateur ; révision et empreintes des chemins concernés d'une session lancée lues par OpenArbitre dans sa copie de travail — source : RG-35.3
 - `INV-170` : affirmer écrit tout ou rien ; jamais refusé pour un motif de typage — source : RG-35.4, RG-35.9

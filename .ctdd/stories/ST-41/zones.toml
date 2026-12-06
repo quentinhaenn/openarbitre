@@ -1,0 +1,10 @@
+# ST-41 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/memory/src/*.rs (rules, formats, operations).
+Std = [
+  "crates/core/src/text_index.rs",
+  "crates/cli/src/wiring/arbitre_memory.rs",
+]
+Gen = [
+  "crates/sqlite/src/index.rs",
+  "crates/sources/src/git.rs",
+]

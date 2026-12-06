@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use arbitre_core::{LocalBoxFuture, Place, PortError, Repo};
 
@@ -15,14 +16,21 @@ pub const NOT_IMPLEMENTED: &str = "not implemented yet";
 /// Stdout of `git -C repo args`; spawn error `Unreachable`, absent directory `NotFound`,
 /// any other failure `Failed(stderr)`.
 fn git(repo: &str, args: &[&str]) -> Result<String, PortError> {
+    git_index(repo, None, args)
+}
+
+/// `git`, optionally on another index file (`GIT_INDEX_FILE`).
+fn git_index(repo: &str, index: Option<&Path>, args: &[&str]) -> Result<String, PortError> {
     if !Path::new(repo).is_dir() {
         return Err(PortError::NotFound);
     }
-    let out = Command::new("git")
-        .args(["-c", "core.fsmonitor=false", "-C", repo])
-        .args(args)
-        .output()
-        .map_err(|_| PortError::Unreachable)?;
+    let mut cmd = Command::new("git");
+    cmd.args(["-c", "core.fsmonitor=false", "-C", repo])
+        .args(args);
+    if let Some(i) = index {
+        cmd.env("GIT_INDEX_FILE", i);
+    }
+    let out = cmd.output().map_err(|_| PortError::Unreachable)?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
@@ -53,9 +61,71 @@ fn worktrees(repo: &str) -> Result<Vec<(String, Option<String>)>, PortError> {
     Ok(all)
 }
 
-// ponytail: ancestry, protected branches and fingerprints wait for ST-42.
+// ponytail: ancestry, protected branch and default branch are not implemented yet.
 fn stub<'a, T: 'a>() -> LocalBoxFuture<'a, Result<T, PortError>> {
     done(Err(PortError::Failed(NOT_IMPLEMENTED.into())))
+}
+
+/// Git id of `path` (empty = the whole tree): blob of a file, tree of a folder; `None` if absent.
+/// In a copy the uncommitted state counts. Paths come validated and follow `--`.
+fn fingerprint(repo: &str, place: &Place, path: &str) -> Result<Option<String>, PortError> {
+    let id = |s: String| Some(s.trim().to_string()).filter(|s| !s.is_empty());
+    match place {
+        Place::Default => {
+            let head = git(repo, &["symbolic-ref", "-q", "refs/remotes/origin/HEAD"]);
+            let rev = head.as_deref().map_or("HEAD", str::trim);
+            if path.is_empty() {
+                return git(repo, &["rev-parse", &format!("{rev}^{{tree}}")]).map(id);
+            }
+            let line = git(repo, &["ls-tree", rev, "--", path])?;
+            Ok(line.split_whitespace().nth(2).map(str::to_string))
+        }
+        Place::Copy(dir) => {
+            let full = Path::new(dir).join(path);
+            if full.is_file() {
+                git(dir, &["hash-object", "--", path]).map(id)
+            } else if full.is_dir() {
+                tree_of_copy(dir, path)
+            } else {
+                Ok(None)
+            }
+        }
+    }
+}
+
+/// Tree id of a folder of the working copy, through a scratch index so the real one is untouched.
+fn tree_of_copy(dir: &str, path: &str) -> Result<Option<String>, PortError> {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let index = std::env::temp_dir().join(format!(
+        "arbitre-index-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
+    let run = |args: &[&str]| git_index(dir, Some(&index), args);
+    let built = (|| {
+        run(&["add", "--", if path.is_empty() { "." } else { path }])?;
+        let prefix = format!("--prefix={path}/");
+        let args: &[&str] = if path.is_empty() {
+            &["write-tree"]
+        } else {
+            &["write-tree", &prefix]
+        };
+        // A folder with nothing in it has no tree to write: absent.
+        Ok(run(args)
+            .ok()
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty()))
+    })();
+    let _ = std::fs::remove_file(&index);
+    built
+}
+
+impl Git {
+    /// Root of the working copy that contains `dir`, `None` outside any.
+    pub fn toplevel(dir: &str) -> Option<String> {
+        let top = git(dir, &["rev-parse", "--show-toplevel"]).ok()?;
+        Some(top.trim().to_string()).filter(|t| !t.is_empty())
+    }
 }
 
 impl Repo for Git {
@@ -85,11 +155,16 @@ impl Repo for Git {
 
     fn fingerprints<'a>(
         &'a self,
-        _: &'a str,
-        _: &'a Place,
-        _: &'a [String],
+        repo: &'a str,
+        place: &'a Place,
+        paths: &'a [String],
     ) -> LocalBoxFuture<'a, Result<BTreeMap<String, Option<String>>, PortError>> {
-        stub()
+        done(
+            paths
+                .iter()
+                .map(|p| Ok((p.clone(), fingerprint(repo, place, p)?)))
+                .collect(),
+        )
     }
 
     fn worktree_add<'a>(

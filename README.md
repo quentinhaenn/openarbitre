@@ -41,6 +41,10 @@ The `agents` module lets any agent tool hand over what only the pilot can do, as
 
 A gesture that cites a `code_review` or `ci_run` is checked against the forge by `arbitre source refresh` (read-only `gh api`, authenticated `gh` required). A merged or closed review, or a passed CI run, as the main object closes the gesture; a closed secondary object only flags it; an unreachable forge leaves everything as it was and shows the gesture as `unknown` (`arbitre source status`: `due`, `age`, `unknown`). Nothing runs by itself: no timer, no resident thread, a read never calls the forge; only `source refresh` does, at most 20 calls (`sources.budget`), 5 s each (`sources.timeout`), skipping objects read less than 120 s ago (`sources.max_age`). By-hand gestures nobody can verify join one grouped question only when the pilot flags them (`source suspect`, answered by `source answer`; both pilot-only). Limits: a CI run counts only when it passed; branches, secrets and other non-forge objects are not readable. Design: [docs/decisions/ST-34-sources.md](docs/decisions/ST-34-sources.md).
 
+### Shared memory
+
+Sessions and the pilot keep what they learn about a project: `arbitre memory assert` records a finding, decision, trap or convention with the files it concerns, `search` finds it (words of any form, accents ignored, 20 per page), `read` shows every attestation, `withdraw` and `restore` take it out and bring it back without erasing anything, `classify` labels a file or session, `vocabulary` lists the base classes. Each piece carries who said it and the git revision and file fingerprints of the writer's copy; it is **unverified** until sessions are launched by OpenArbitre. A project, its environment and its repositories are declared by the pilot only (`memory project set`, interface only). A search covers one project and never shows another's. Freshness and contradiction are `not_evaluated` for now. Design, formats and measured display time: [docs/decisions/ST-41-memory.md](docs/decisions/ST-41-memory.md).
+
 ## Stack
 
 - Rust everywhere: foundation, CLI (`arbitre plan`, `arbitre diff`), MCP server.

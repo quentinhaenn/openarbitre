@@ -13,7 +13,7 @@ use crate::modules::{self, Modules};
 use crate::store;
 
 /// `ARBITRE_SESSION` when set, non-empty and UTF-8 (RG-STA1-8.1).
-fn caller() -> Option<String> {
+pub(crate) fn caller() -> Option<String> {
     std::env::var("ARBITRE_SESSION")
         .ok()
         .filter(|v| !v.is_empty())

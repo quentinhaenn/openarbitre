@@ -125,6 +125,7 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         "arbitre.item.choose",
         "arbitre.item.done",
         "arbitre.item.reopen",
+        "arbitre.memory.project.set",
         "arbitre.settings.set",
         "arbitre.source.answer",
         "arbitre.source.suspect",

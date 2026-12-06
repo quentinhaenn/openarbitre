@@ -26,6 +26,7 @@ mod sim_ports;
 mod sim_store;
 mod source;
 mod store;
+mod text_index;
 mod value;
 mod write;
 
@@ -47,5 +48,6 @@ pub use sim_ports::*;
 pub use sim_store::*;
 pub use source::*;
 pub use store::*;
+pub use text_index::*;
 pub use value::*;
 pub use write::*;
