@@ -11,6 +11,8 @@ use crate::refusal::*;
 
 /// Default `D_exec`, seconds (Q1).
 pub const D_EXEC_DEFAULT_SECS: u64 = 1800;
+/// Upper bound the settings action accepts for `d_exec_secs` (one day).
+pub const D_EXEC_MAX_SECS: i64 = 86_400;
 /// Grace between `SIGTERM` and `SIGKILL`, seconds.
 pub const STOP_GRACE_SECS: u64 = 5;
 /// Variables always set on the command (RG-ST37-1.3).

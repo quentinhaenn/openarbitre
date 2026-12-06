@@ -113,12 +113,41 @@ fn wake(path: &std::path::Path, modules: &Modules, start: Instant) {
     );
 }
 
-/// The loop thread, named `refresh` (in the documented thread set of the idle test).
+/// Closes the runs a restart cut (`agents.exec.recover`, ST-37); a no-op without the agents module.
+fn recover(path: &std::path::Path, modules: &Modules) {
+    let Ok(Some(st)) = store::open_existing(path) else {
+        return;
+    };
+    let Ok(enabled) = foundation::enabled(&st, modules) else {
+        return;
+    };
+    let Ok(catalog) = modules::catalog(modules, |m| enabled.contains(m)) else {
+        return;
+    };
+    if let Some(a) = catalog
+        .actions()
+        .iter()
+        .find(|a| a.name == "agents.exec.recover")
+        && let Err(e) = call::call(
+            a,
+            Value::Object(Default::default()),
+            Author::System,
+            modules,
+            &st,
+        )
+    {
+        eprintln!("recover failed: {}", e.message());
+    }
+}
+
+/// The loop thread, named `refresh` (in the documented thread set of the idle test); it first
+/// recovers cut runs, once.
 pub fn spawn(path: PathBuf) {
     let _ = std::thread::Builder::new()
         .name("refresh".into())
         .spawn(move || {
             let modules = modules::all();
+            recover(&path, &modules);
             let start = Instant::now();
             loop {
                 wake(&path, &modules, start);

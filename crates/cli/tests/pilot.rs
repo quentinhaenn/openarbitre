@@ -119,6 +119,7 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         "agents.gesture.interrupt",
         "agents.gesture.revoke",
         "agents.gesture.send-back",
+        "agents.settings.exec-limit",
         "agents.settings.set",
         "arbitre.item.choose",
         "arbitre.item.done",
