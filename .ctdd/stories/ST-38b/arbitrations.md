@@ -72,3 +72,8 @@ Defaults (the recommendation) hold in specs and plan until you answer. Nothing b
 ## Quentin's answers
 
 Pending.
+
+## Quentin's answers (2026-12-06)
+
+- **A-1, A-3 to A-9**: recommendations accepted. Minor points M1 to M9: defaults accepted.
+- **A-2, amended**: push by stop then resume to idle or stopped sessions, as recommended, **plus a check at the head of PR 3**. Quentin asked why a running session cannot be messaged, since Claude Code sessions message each other (`SendMessage`). Checked on 2026-12-06 with Claude Code 2.1.337: that tool is internal to Claude Code and callable only from inside a Claude session; `claude --help` and `claude agents --help` offer no command to send text to a running session, and no channel option. Relaying through a helper Claude session or depending on the internal mechanism is rejected (token cost, undocumented, may change). PR 3 starts by searching the Claude Code documentation for a supported way to push a message into a running session; if one exists, it replaces stop-then-resume and also reaches busy sessions.
