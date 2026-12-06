@@ -19,3 +19,10 @@ Defaults hold (recommendations) until Quentin answers; each is reversible.
 
 ## A-5 Outcome after a go
 - `agents.gesture.show` carries `state` (authorized, executing, done) but not the executor result; "failed" and "outcome unknown" (02b) cannot be shown from it. Greyed, no story yet. Default: as is.
+
+## Quentin's answers (2026-12-06)
+
+- **A-2**: keep the strict "committed build = sources" check; fall back to building and committing from CI only if the Linux run actually fails.
+- **A-3**: yes, three small stories for the greyed parts without one (defer / Remind me; slipped from yesterday and capacity; a "why" field on the deposit), added to the plan.
+- **A-5**: the executor outcome (failed, unknown) in `agents.gesture.show` gets its own small story, added to the plan.
+- **"Declare a project" form in Knowledge**: kept until ST-49.
