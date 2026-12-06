@@ -1,4 +1,4 @@
-import { ArrowUp, BookOpen, CheckCircle2, ChevronRight, GitPullRequest, ListChecks, PartyPopper, Play, Workflow } from 'lucide-react'
+import { Pin, ArrowUp, BookOpen, CheckCircle2, ChevronRight, GitPullRequest, ListChecks, PartyPopper, Play, Workflow } from 'lucide-react'
 import { useState } from 'react'
 import { NOTES, PROJECTS } from '../data'
 import { useStore } from '../store'
@@ -9,7 +9,8 @@ import { ProgressBar } from './Progress'
 export function ProjectHome() {
   const s = useStore()
   const p = PROJECTS.find((x) => x.id === s.project)!
-  const gs = s.open.filter((g) => g.project === p.id)
+  const pins = s.pinned.filter((g) => g.project === p.id)
+  const gs = s.open.filter((g) => g.project === p.id && !pins.includes(g))
   const done = s.all.filter((g) => g.project === p.id && s.runs[g.id] && s.runs[g.id].state !== 'running' && s.runs[g.id].state !== 'unknown')
   const ses = s.sessions.filter((x) => x.project === p.id)
   const prs = s.prs.filter((x) => x.project === p.id)
@@ -38,6 +39,10 @@ export function ProjectHome() {
 
       <div className="grid grid-cols-12 gap-6">
         <div className="col-span-8 space-y-6">
+          {pins.length > 0 && <Card data-ann="pinned" className="overflow-hidden border-violet-200">
+            <CardHead title={<span className="flex items-center gap-2"><Pin className="size-4 text-violet-600" />In progress for you</span>} sub="Stays here until every sub-step is ticked or you close it." />
+            <div className="divide-y divide-zinc-100 border-t border-zinc-100">{pins.map((g) => <GestureRow key={g.id} g={g} />)}</div>
+          </Card>}
           <Card className="overflow-hidden">
             <span data-ann="needs" /><CardHead title="Needs you now" sub="Most urgent first. Click a request for its full context." right={gs.length > 5 && <button className="text-xs font-medium text-indigo-600 hover:underline cursor-pointer" onClick={() => s.go('today')}>All {gs.length} in Today</button>} />
             <div className="divide-y divide-zinc-100 border-t border-zinc-100">

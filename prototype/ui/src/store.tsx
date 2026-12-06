@@ -42,6 +42,11 @@ function useStoreValue() {
   const [prId, setPrId] = useState<number | null>(H.get('pr') ? +H.get('pr')! : null)
   const [frictions, setFrictions] = useState<Friction[]>(FRICTIONS)
   const [capture, setCapture] = useState(!!H.get('cap'))
+  // checklist ticks and pilot-added sub-steps survive reloads
+  const [ticks, setTicks] = useState<Record<string, boolean>>(() => JSON.parse(localStorage.getItem('ticks') ?? (H.get('ticks') ? JSON.stringify(Object.fromEntries(H.get('ticks')!.split(',').map((k) => [k, true]))) : '{}')))
+  const [added, setAdded] = useState<Record<string, { id: string; text: string }[]>>(() => JSON.parse(localStorage.getItem('added') ?? '{}'))
+  useEffect(() => { localStorage.setItem('ticks', JSON.stringify(ticks)) }, [ticks])
+  useEffect(() => { localStorage.setItem('added', JSON.stringify(added)) }, [added])
   const [planReview, setPlanReview] = useState<Record<string, 'approved' | 'changes'>>({})
 
   // Browser history: every place (screen, project, story, drawer, sessions panel, note) is one entry; Back restores it.
@@ -137,6 +142,10 @@ function useStoreValue() {
   const mergePr = (n: number) => needPresence(`Merge PR #${n} into main`, () => { setMerged((m) => [...m, n]); say(`PR #${n} merged into main`, 'ok') })
 
   return {
+    pinned: open.filter((g) => g.checklist && !(g.checklist.concat(added[g.id] ?? [])).every((c) => ticks[c.id])),
+    checklistOf: (g: Gesture) => g.checklist ? [...g.checklist, ...(added[g.id] ?? [])].map((c) => ({ ...c, done: !!ticks[c.id] })) : null,
+    tick: (id: string) => setTicks((t) => ({ ...t, [id]: !t[id] })),
+    addStep: (gid: string, text: string) => setAdded((a) => ({ ...a, [gid]: [...(a[gid] ?? []), { id: `${gid}-p${Date.now()}`, text }] })),
     touch, closeTouch: () => setTouch(null), criticalTargets, setCriticalTargets, criticalOf, recheck, dismiss, checkLive,
     mutedKinds, setMuted: (k: string[]) => { setMutedKinds(k); localStorage.setItem('muted', JSON.stringify(k)) },
     openWindow: () => needPresence('Open the Touch ID window for 15 min', () => say('Touch ID window open for 15 min', 'ok')),

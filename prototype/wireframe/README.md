@@ -70,7 +70,7 @@ Other deliverables: [jargon.md](jargon.md) (plain words, AC-9.3), [notifications
 ## Journey 6: review a plan before the build
 
 ### 06-plan-review.png
-1. The story's 8 steps; "Design" is dashed: not required for this kind of code (Normal).
+1. The story's 8 steps; "Architecture" is dashed: not required for this kind of code (Normal).
 2. "Plan waiting for your review": tasks, effort, how it is delivered, what to watch.
 3. Approve (runs nothing, so no Touch ID) or Request changes (a note to the orchestrator). The same review is a request in Needs you.
 4. The planned tasks, each with the status its agent sets. *Stub; needs a plan-status file written by the agent and a "waiting for plan review" state in the orchestrator.*
@@ -94,3 +94,12 @@ Other deliverables: [jargon.md](jargon.md) (plain words, AC-9.3), [notifications
 ### 09-progress.png (real data for openarbitre)
 1. What waits for me across the project's stories (here: ST-07 acceptance test).
 2. Every story with its kind of code and its 8 steps (done, in progress, waiting for you, not started, skipped, not required). Read from this repository's story files and pull requests by `prototype/ctdd_snapshot.py`.
+
+## Journey 10: a request with sub-steps
+
+### 10a-subgestures-pinned.png
+1. The top-bar pin: the open request with sub-steps and its progress ("3/6"); a click lists every pinned request and opens one. It stays until every sub-step is ticked or the request is closed.
+2. "In progress for you": pinned at the top of the project's Needs you, above the ranked list, with its progress bar. *Stub; needs a checklist field on the deposit (agents can deposit one) and a tick action.*
+
+### 10b-subgestures-panel.png
+1. The sub-steps: each ticked by the pilot (kept across reloads, seen by the session that asked); "Add a sub-step" for the pilot; "Close the request" says how many are not ticked.

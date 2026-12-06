@@ -24,3 +24,6 @@ shot 07a-stale-request     "p=bulq-app&g=2&ann=stale"
 shot 07b-service-down      "p=bulq-app&sim=down"
 shot 08-capture-friction   "p=bulq-app&cap=1&ann=where,capture"
 shot 09-progress           "p=openarbitre&page=progress&ann=waiting,stories"
+shot 10a-subgestures-pinned "p=openarbitre&ticks=c-oa-0,c-oa-1,c-oa-2&ann=pin,pinned"
+shot 10b-subgestures-panel  "p=openarbitre&g=0&ticks=c-oa-0,c-oa-1,c-oa-2&ann=checklist"
+./gallery.py

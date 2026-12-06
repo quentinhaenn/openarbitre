@@ -23,7 +23,7 @@ One word per concept on screen. Left: the internal or ambiguous term (code, spec
 | orchestrator | **orchestrator** | Explained once on screen: "runs this project's stories step by step and asks you the decisions". |
 | chantier | **story** | |
 | story (C-TDD) vs task | **story** = a piece of work run through the steps; **task** = one implementation task of its plan | "New story" starts one. |
-| C-TDD phases 1 to 8 | **Story, Specs, Design, Plan, Challenge, Test scaffold, Build, Review** | Architecture → Design; Devil's advocate → Challenge; Skeleton → Test scaffold. |
+| C-TDD phases 1 to 8 | **Story, Specs, Architecture, Plan, Challenge, Test scaffold, Build, Review** | Architecture stays (system design, not interface design); Devil's advocate → Challenge; Skeleton → Test scaffold. |
 | zone Full / Std / Gen | **Critical / Normal / Generic** (kind of code) | Settings section "Steps by kind of code". |
 | phase not required by the zone | **not required for this kind of code** | Differs from **skipped** (decided during the story). |
 | invariants | **Rules that must hold** | In the PR panel. |

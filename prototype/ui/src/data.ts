@@ -5,7 +5,7 @@ export type Risk = 'high' | 'medium' | 'low' | 'hands' | 'choice' | 'mine'
 export type Gesture = {
   id: string; title: string; project: string | null; tool: string; form: string; scope: string
   command: string; object?: { kind: string; locator: string }; options: { key: string; label: string }[]
-  steps: string[]; address?: string; mine: boolean; risk: Risk; score: number; minutes: number; orch?: string; planOf?: string; staleWhy?: string; handed?: number
+  steps: string[]; address?: string; mine: boolean; risk: Risk; score: number; minutes: number; orch?: string; planOf?: string; staleWhy?: string; handed?: number; checklist?: { id: string; text: string }[]
   due?: string; urgent?: boolean; stale: boolean; age: number
 }
 export type RunState = { state: 'running' | 'success' | 'failed' | 'unknown' | 'refused' | 'deferred' | 'answered' | 'dismissed'; text: string }
@@ -64,7 +64,7 @@ export const SESSIONS: Session[] = [
     log: ['Launched the build of BA-14 (4 tasks)', 'BA-12 and BA-13 wait for your go', 'Asked you 3 questions on the BA-15 specs'] },
   { id: 'o2', orchestrator: true, story: 'SA-7', project: 'search-api', name: 'Orchestrator', state: 'waiting', tool: 'Claude', since: '5 h', note: 'SA-7 Ranking boosts: one decision waits for you',
     log: ['SA-7 build: T-1, T-2 done', 'Regression threshold not set in the specs', 'Asked you to choose it'] },
-  { id: 'o4', orchestrator: true, story: 'ST-45', project: 'openarbitre', name: 'Orchestrator', state: 'waiting', tool: 'Claude', since: '9 h', note: 'ST-45: prototype v3, waiting for you',
+  { id: 'o4', orchestrator: true, story: 'ST-45', project: 'openarbitre', name: 'Orchestrator', state: 'waiting', tool: 'Claude', since: '9 h', note: 'ST-45: prototype v7, waiting for your test by hand',
     log: ['ST-41 merged (PR #115)', 'ST-45 prototype v2 accepted', 'Building prototype v3, then your feedback'] },
   { id: 's1', parent: 'o1', project: 'bulq-app', name: 'Supplier filters', state: 'permission', tool: 'Claude', since: '6 min', asks: 'PR #212', note: 'PR #212 ready, asks to merge',
     log: ['Wrote 14 tests for the filter query builder', 'All checks pass on PR #212', 'Asked you to merge PR #212 into main'] },
@@ -176,7 +176,7 @@ export type Step = 'done' | 'progress' | 'waiting' | 'todo' | 'skipped' | 'notre
 export type Zone = 'Full' | 'Std' | 'Gen'
 export type Profile = { phases: boolean[]; da: 'always' | 'optional' | 'never' }
 export const ZONE_LABEL: Record<Zone, string> = { Full: 'Critical', Std: 'Normal', Gen: 'Generic' }
-export const ZONES: Record<Zone, string> = { Full: 'Critical code (core rules, security, money): the full cycle.', Std: 'Normal code: no separate design step.', Gen: 'Generic code (CRUD, forms, glue): a one-line story, a quick spec, the plan, build and review.' }
+export const ZONES: Record<Zone, string> = { Full: 'Critical code (core rules, security, money): the full cycle.', Std: 'Normal code: no separate architecture step.', Gen: 'Generic code (CRUD, forms, glue): a one-line story, a quick spec, the plan, build and review.' }
 // index 4 (devil's advocate) is driven by `da`
 export const DEFAULT_PROFILES: Record<Zone, Profile> = {
   Full: { phases: [true, true, true, true, true, true, true, true], da: 'always' },
@@ -186,7 +186,7 @@ export const DEFAULT_PROFILES: Record<Zone, Profile> = {
 export const required = (p: Profile, i: number) => i === 4 ? p.da !== 'never' : p.phases[i]
 export type TaskState = 'done' | 'progress' | 'blocked' | 'todo'
 export type Story = { id: string; title: string; zone: Zone; planReview?: 'waiting' | 'approved' | 'changes'; steps: Step[]; wait: string | null; questions: number; pr: { n: number; state: string } | null; plan?: { tasks: number; effort: string; prs: string; risks: string }; tasks: { id: string; title: string; state: TaskState; agentNote?: string; pr?: number | null; session?: string; updated?: string; notes?: string[] }[]; note?: string }
-export const PHASES = ['Story', 'Specs', 'Design', 'Plan', 'Challenge', 'Test scaffold', 'Build', 'Review']
+export const PHASES = ['Story', 'Specs', 'Architecture', 'Plan', 'Challenge', 'Test scaffold', 'Build', 'Review']
 const D = 'done' as Step, P = 'progress' as Step, W = 'waiting' as Step, T = 'todo' as Step, K = 'skipped' as Step
 const ZONE_OF: Record<string, Zone> = { 'BA-14': 'Full', 'BA-15': 'Gen', 'BA-16': 'Gen', 'SA-6': 'Gen', 'SA-8': 'Full', 'DS-1': 'Gen', 'DS-2': 'Gen', 'DS-3': 'Gen' }
 const st = (id: string, title: string, steps: Step[], wait: string | null = null, pr: Story['pr'] = null, tasks: Story['tasks'] = []): Story => ({ id, title, zone: ZONE_OF[id] ?? 'Std', steps, wait, questions: 0, pr, tasks })
@@ -243,7 +243,21 @@ export const ORCH_CHAT: Record<string, { me: boolean; t: string }[]> = {
   openarbitre: [{ me: false, t: 'ST-41 is merged. ST-45: prototype v3 is up; I wait for your feedback before the specs. ST-07 still needs your acceptance test.' }],
 }
 // Arbitrations asked by orchestrators (stub requests)
+// Requests holding a checklist of sub-steps the pilot ticks (stub, one per project)
+const cl = (id: string, project: string, title: string, command: string, items: string[], age: number): Gesture => ({ id, title, project, tool: 'claude', form: 'checklist', scope: '', command,
+  options: [], steps: [], mine: false, risk: 'hands', score: 57, minutes: 30, stale: false, age, checklist: items.map((text, i) => ({ id: `${id}-${i}`, text })) })
+export const CHECKLIST_GESTURES: Gesture[] = [
+  cl('c-oa', 'openarbitre', 'Test prototype v6 by hand', 'The ST-45 session asks you to try what screenshots cannot show.',
+    ['The Touch ID prompt', 'The two merge paths', 'A stale request', 'Check the live state', 'Keyboard on rows', 'A dark theme'], 12),
+  cl('c-ba', 'bulq-app', 'Check the login hotfix on Safari by hand', 'The Login hotfix session asks you to confirm on real devices before it closes the story.',
+    ['Log in on Safari (Mac)', 'Log in on Safari (iPhone)', 'Private window', 'Log out, then in again'], 30),
+  cl('c-sa', 'search-api', 'Verify the index migration on preprod', 'The Index migration session asks you to spot-check results after the run.',
+    ['Search 5 known queries', 'Compare top-3 with yesterday', 'Check the rebuild time in the logs'], 50),
+  cl('c-ds', 'docs-site', 'Proofread the v0.9 release notes', 'The Release notes session asks a human read before publishing.',
+    ['Read the highlights', 'Check every link', 'Spot names that must not be public'], 70),
+]
 export const ORCH_GESTURES: Gesture[] = [
+  ...CHECKLIST_GESTURES,
   { id: 'o-stale', title: 'Merge PR #205: CSV export of suppliers', project: 'bulq-app', tool: 'claude', form: 'authorize', scope: 'merge', command: 'gh pr merge 205 --squash', object: { kind: 'code_review', locator: 'acme/bulq-app#205' },
     options: [], steps: [], mine: false, risk: 'medium', score: 66, minutes: 10, stale: true, age: 95, staleWhy: 'PR #205 was already merged on GitHub 20 min ago (by hand). The request no longer matches its source.' },
   { id: 'o-sa9', title: 'SA-9: review the plan before the build starts', project: 'search-api', tool: 'claude', form: 'decision', scope: '', command: 'The plan of SA-9 Synonyms is ready: 4 tasks, 2 PRs, about 5 h of agent work. Approve it to start the build.',

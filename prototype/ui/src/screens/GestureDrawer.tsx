@@ -22,6 +22,7 @@ export function GestureDrawer() {
   const g = s.gesture
   const [mode, setMode] = useState<'none' | 'answer' | 'refuse'>('none')
   const [text, setText] = useState('')
+  const [step, setStep] = useState('')
   useEffect(() => { setMode('none'); setText('') }, [g?.id])
   if (!g) return <Sheet open={false} onClose={() => {}} title="">{null}</Sheet>
   const r = s.runs[g.id]
@@ -30,6 +31,7 @@ export function GestureDrawer() {
   const pr = g.object?.kind === 'code_review' ? g.object.locator.split('#') : null
   const isMerge = pr && g.scope === 'merge'
   const crit = s.criticalOf(g)
+  const cl = s.checklistOf(g)
   const close = () => s.openGesture(null)
   const openTerm = () => s.openTerminal({
     title: g.title.split(' ').slice(0, 4).join(' '), cwd: `~/work/${g.project}`, project: g.project, gestureId: g.id,
@@ -60,7 +62,7 @@ export function GestureDrawer() {
               {pr && <><dt className="text-zinc-500">Pull request</dt><dd><a className="inline-flex items-center gap-1 text-indigo-600 hover:underline" href={`https://github.com/${pr[0]}/pull/${pr[1]}`} target="_blank">{pr[0]} #{pr[1]}<ArrowUpRight className="size-3" /></a></dd></>}
             </dl>
           </>}
-          {g.form === 'decision' && <p className="text-[15px] font-medium">{g.command}</p>}
+          {(g.form === 'decision' || g.form === 'checklist') && <p className="text-[15px] font-medium">{g.command}</p>}
           {g.form === 'by_hand' && <>
             <p className="mb-2 text-[13px] text-zinc-600">Agents cannot do this: it involves a secret. Follow these steps, then mark it done.</p>
             <ol className="space-y-1.5">{g.steps.map((st, i) => <li key={st} className="flex gap-2.5 text-[13px]"><span className="grid size-5 shrink-0 place-items-center rounded-full bg-zinc-100 text-[11px] font-medium">{i + 1}</span>{st}</li>)}</ol>
@@ -69,6 +71,21 @@ export function GestureDrawer() {
               {g.address && <a href={g.address} target="_blank" className="inline-flex items-center gap-1 text-[13px] text-indigo-600 hover:underline">Open the console<ArrowUpRight className="size-3" /></a>}
             </div>
           </>}
+        </Section>
+      )}
+
+      {cl && (
+        <Section ann="checklist" title={`Sub-steps · ${cl.filter((c) => c.done).length}/${cl.length} done`}>
+          <ul className="space-y-1">{cl.map((c) => (
+            <li key={c.id}><label className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 hover:bg-zinc-50">
+              <input type="checkbox" checked={c.done} onChange={() => s.tick(c.id)} className="size-4 accent-violet-600" />
+              <span className={cx('text-[13px]', c.done && 'text-zinc-500 line-through')}>{c.text}</span>
+            </label></li>))}</ul>
+          <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (step.trim()) { s.addStep(g.id, step.trim()); setStep('') } }}>
+            <input value={step} onChange={(e) => setStep(e.target.value)} placeholder="Add a sub-step" className="h-8 flex-1 rounded-md border border-zinc-200 bg-white px-2.5 text-[13px] outline-none focus:border-indigo-400" />
+            <Button size="sm" type="submit" disabled={!step.trim()}>Add</Button>
+          </form>
+          <p className="mt-2 text-xs text-zinc-500">Ticks are kept on this machine and seen by the session that asked.</p>
         </Section>
       )}
 
@@ -119,10 +136,11 @@ export function GestureDrawer() {
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               {g.form === 'decision' ? g.options.map((o) => <Button key={o.key} v="primary" onClick={() => s.act(g, 'answer', o.label)}><Check className="size-4" />{o.label}</Button>)
+                : cl ? <Button v="primary" onClick={() => s.act(g, 'done')}><Check className="size-4" />{cl.every((c) => c.done) ? 'All done: close the request' : `Close the request (${cl.filter((c) => !c.done).length} not ticked)`}</Button>
                 : g.form === 'by_hand' ? <><Button data-open-term v="primary" onClick={openTerm}><TermIcon className="size-4" />Open a terminal here</Button><Button onClick={() => s.act(g, 'done')}><Check className="size-4" />I did it</Button></>
                 : g.mine ? <Button v="primary" onClick={() => s.act(g, 'done')}><Check className="size-4" />Mark done</Button>
                 : <Button data-go data-ann="go" v={g.risk === 'high' ? 'risky' : 'primary'} onClick={() => s.act(g, 'authorize')}><Check className="size-4" />{isMerge ? `Authorize: the agent merges #${pr![1]} into main` : 'Authorize'}</Button>}
-              {!g.mine && <Button data-ann="refuse" v="danger" onClick={() => setMode('refuse')}><X className="size-4" />Refuse</Button>}
+              {!g.mine && !cl && <Button data-ann="refuse" v="danger" onClick={() => setMode('refuse')}><X className="size-4" />Refuse</Button>}
               {!g.mine && <Button onClick={() => setMode('answer')}><MessageSquare className="size-4" />Answer</Button>}
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">

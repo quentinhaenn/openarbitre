@@ -1,7 +1,7 @@
 // THROWAWAY prototype for ST-45 (v2). Reads are real (/api), actions and everything stubbed are fake.
 import * as Dialog from '@radix-ui/react-dialog'
 import * as Popover from '@radix-ui/react-popover'
-import { NotebookPen, Bell, BookOpen, CalendarDays, ChevronLeft, ListChecks, SquareTerminal, CheckCircle2, ChevronRight, Fingerprint, GitPullRequest, Inbox, LayoutGrid, LogOut, Settings as Cog, TerminalSquare, X, XCircle } from 'lucide-react'
+import { Pin, NotebookPen, Bell, BookOpen, CalendarDays, ChevronLeft, ListChecks, SquareTerminal, CheckCircle2, ChevronRight, Fingerprint, GitPullRequest, Inbox, LayoutGrid, LogOut, Settings as Cog, TerminalSquare, X, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NOTIFS, PROJECTS, waits } from './data'
 import { GestureDrawer } from './screens/GestureDrawer'
@@ -149,9 +149,10 @@ function TopBar() {
       ) : (
         <button data-ann="window" onClick={s.openWindow} title="Opening the window always asks Touch ID"
           className="flex h-7 items-center gap-1.5 rounded-full bg-zinc-50 px-2.5 text-xs font-medium text-zinc-600 ring-1 ring-zinc-200 hover:bg-zinc-100 cursor-pointer">
-          <Fingerprint className="size-3.5" />Touch ID window closed · open with Touch ID
+          <Fingerprint className="size-3.5" />Touch ID window closed
         </button>
       )}
+      <PinChip />
       <Button v="ghost" size="sm" onClick={() => s.openSessions()}><TerminalSquare className="size-4" />Sessions{waiting > 0 && <span className="rounded-full bg-amber-100 px-1.5 text-[11px] text-amber-800">{waiting} waiting</span>}</Button>
       <button aria-label="Terminals" title="Terminals" onClick={() => s.terms.length ? s.setDockOpen(!s.dockOpen) : s.openTerminal({ title: s.project ?? 'home', cwd: s.project ? `~/work/${s.project}` : '~', project: s.project })}
         className={cx('relative grid size-8 place-items-center rounded-md hover:bg-zinc-100 cursor-pointer', s.dockOpen ? 'bg-zinc-100 text-zinc-900' : 'text-zinc-600')}>
@@ -298,4 +299,29 @@ function Annotations() {
     const pos = st && Math.abs(st.bottom - innerHeight) < 2 ? { bottom: innerHeight - r.top - 20, left: Math.max(2, r.left - 30) } : { top: Math.max(2, r.top - 4), left: Math.max(2, r.left - 30) }
     return <span key={k} className="pointer-events-none fixed z-[200] grid size-6 place-items-center rounded-full bg-fuchsia-600 text-xs font-bold text-white shadow-lg ring-2 ring-white" style={pos}>{i + 1}</span>
   })}</>
+}
+
+// Requests with sub-steps still open: pinned in the top bar until done or closed.
+function PinChip() {
+  const s = useStore()
+  const pins = s.project ? s.pinned.filter((g) => g.project === s.project) : s.pinned
+  if (!pins.length) return null
+  const prog = (g: (typeof pins)[number]) => { const c = s.checklistOf(g)!; return `${c.filter((x) => x.done).length}/${c.length}` }
+  return (
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <button data-ann="pin" title="In progress for you" className="flex h-7 max-w-[260px] items-center gap-1.5 rounded-full bg-violet-50 px-2.5 text-xs font-medium text-violet-800 ring-1 ring-violet-200 hover:bg-violet-100 cursor-pointer">
+          <Pin className="size-3.5 shrink-0" /><span className="tabular-nums">{prog(pins[0])}</span><span className="truncate">{pins[0].title}</span>{pins.length > 1 && <span className="shrink-0 rounded-full bg-violet-200 px-1.5">+{pins.length - 1}</span>}
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content align="end" sideOffset={8} className="z-50 w-80 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-xl anim-fade">
+          <p className="px-2.5 pt-1.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-zinc-500">In progress for you</p>
+          {pins.map((g) => (
+            <Popover.Close asChild key={g.id}><button onClick={() => { s.go('home', g.project); s.openGesture(g.id) }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left hover:bg-zinc-100 cursor-pointer">
+              <span className="font-mono text-xs tabular-nums text-violet-700">{prog(g)}</span><span className="min-w-0 flex-1 truncate text-[13px]">{g.title}</span><ProjectTag p={g.project} /></button></Popover.Close>))}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  )
 }

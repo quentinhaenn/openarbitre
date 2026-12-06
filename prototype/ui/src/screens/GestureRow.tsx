@@ -3,7 +3,7 @@ import { sessionOf, type Gesture, type RunState } from '../data'
 import { useStore } from '../store'
 import { ago, Button, cx, ProjectTag, RISK, RiskBadge } from '../ui'
 
-export const primaryLabel = (g: Gesture) => g.mine ? 'Mark done' : g.form === 'by_hand' ? 'I did it' : g.form === 'decision' ? 'Answer' : 'Authorize'
+export const primaryLabel = (g: Gesture) => g.mine ? 'Mark done' : g.form === 'by_hand' ? 'I did it' : g.form === 'decision' ? 'Answer' : g.form === 'checklist' ? 'Open checklist' : 'Authorize'
 export const askedBy = (g: Gesture) => g.mine ? 'You' : g.tool === 'codex' ? 'Codex' : 'Claude'
 
 export function RunLine({ r }: { r: RunState }) {
@@ -20,8 +20,9 @@ export function GestureRow({ g, rank, compact }: { g: Gesture; rank?: number; co
   const s = useStore()
   const r = s.runs[g.id]
   const ses = sessionOf(g)
+  const cl = s.checklistOf(g)
   const review = g.risk === 'high' || g.scope === 'merge' || !!s.criticalOf(g)
-  const quick = () => g.form === 'decision' ? s.openGesture(g.id) : s.act(g, g.mine || g.form === 'by_hand' ? 'done' : 'authorize')
+  const quick = () => g.form === 'decision' || g.form === 'checklist' ? s.openGesture(g.id) : s.act(g, g.mine || g.form === 'by_hand' ? 'done' : 'authorize')
   return (
     <div data-ann={rank === 1 ? 'row1' : undefined} role="button" tabIndex={0} aria-label={`${g.title}, ${RISK[g.risk].label}${g.stale ? ', source changed' : ''}. Open details`} onClick={() => s.openGesture(g.id)}
       onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); s.openGesture(g.id) } }}
@@ -35,7 +36,8 @@ export function GestureRow({ g, rank, compact }: { g: Gesture; rank?: number; co
           {g.orch ? <span className="inline-flex items-center gap-1 font-medium text-indigo-700"><Workflow className="size-3" />Orchestrator ·<button onClick={(e) => { e.stopPropagation(); s.openStory(g.project!, g.orch!) }} className="underline-offset-2 hover:underline cursor-pointer" title={`Open story ${g.orch}`}>{g.orch}</button></span>
             : <span className="truncate">{askedBy(g)}{ses ? ` in “${ses.name}”` : ''}</span>}<span>·</span><span>{g.mine ? (g.due ? `due ${g.due}` : 'no due date') : ago(g.age)}</span>
         </div>
-        {!compact && g.command && <code className="mt-1.5 block truncate font-mono text-xs text-zinc-600">{g.command}</code>}
+        {cl && <Progress items={cl} />}
+        {!compact && !cl && g.command && <code className="mt-1.5 block truncate font-mono text-xs text-zinc-600">{g.command}</code>}
       </div>
       <RiskBadge risk={g.risk} />
       <div className="flex w-[190px] items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
@@ -47,5 +49,15 @@ export function GestureRow({ g, rank, compact }: { g: Gesture; rank?: number; co
       </div>
       <ChevronRight className="size-4 text-zinc-300 group-hover:text-zinc-500" />
     </div>
+  )
+}
+
+export function Progress({ items }: { items: { done: boolean }[] }) {
+  const n = items.filter((c) => c.done).length
+  return (
+    <span className="mt-1.5 flex items-center gap-2 text-xs font-medium text-zinc-600">
+      <span className="h-1.5 w-28 overflow-hidden rounded-full bg-zinc-100"><span className={cx('block h-full rounded-full', n === items.length ? 'bg-emerald-500' : 'bg-violet-500')} style={{ width: `${(n / items.length) * 100}%` }} /></span>
+      <span className="tabular-nums">{n}/{items.length}</span> sub-steps done
+    </span>
   )
 }
