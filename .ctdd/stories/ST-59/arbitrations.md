@@ -14,3 +14,7 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 ## A-3 : What slips, without a calendar?
 - **Question**: no task carries a day today, so nothing slips until a day exists. Days come from `plan edit --planned`, from the push, or (later) from the calendar.
 - **Recommendation**: ship as is; a day only exists when the pilot or the push gives one. An automatic "planned today at first sight" would write on every read.
+
+## Quentin's answers (2026-12-06)
+
+A-1, A-2, A-3: defaults accepted (slipped tasks marked, not moved; capacity setting open; nothing slips until a task carries a day).
