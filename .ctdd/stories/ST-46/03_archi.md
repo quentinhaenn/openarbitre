@@ -30,7 +30,7 @@ Files are served by the existing `static_file` (js, css, png, ico, webmanifest h
 
 ## Leptos removal (last PR)
 
-Delete `crates/web/src/*.rs`, `Cargo.toml`, `Trunk.toml`, old `index.html`/`style.css`/icons at the crate root; remove the member and the Leptos/wasm-bindgen workspace dependencies from the root `Cargo.toml`, refresh `Cargo.lock`; tighten the CSP; `62-sta1-wasm.sh` already skips an absent `arbitre-web`.
+Delete `crates/web/src/*.rs`, `Cargo.toml`, `Trunk.toml`, old `index.html`/`style.css`/icons at the crate root; remove the Leptos/wasm-bindgen workspace dependencies from the root `Cargo.toml`, add `exclude = ["crates/web"]` (the `crates/*` glob would otherwise look for a manifest there), refresh `Cargo.lock`; the `serve install` hint and its test name `npm run build`; tighten the CSP; `62-sta1-wasm.sh` already skips an absent `arbitre-web`.
 
 ## CI
 

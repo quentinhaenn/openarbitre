@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse, UNEXPECTED, type Obj } from './api.ts'
-import { goPlan, levelOf, outcomeLine, pilotCall, sentence, toCard, withExtras } from './card.ts'
+import { folder, goPlan, levelOf, outcomeLine, pilotCall, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
 
 const show = (extra: Obj = {}): Obj => ({
   id: 'g1', title: 'Deploy it', form: 'authorize', state: 'waiting', playable: true, verified: true, critical: false,
@@ -85,4 +85,29 @@ test('result documents: data, refusal, and anything else', () => {
   assert.deepEqual(parse('<html>'), { ok: false, id: 'unexpected', message: UNEXPECTED })
   assert.deepEqual(outcomeLine(parse('{"data":{"changed":false},"ok":true}')), { ok: true, text: 'Already answered.' })
   assert.deepEqual(outcomeLine(parse('{"data":{},"ok":true}')), { ok: true, text: 'Done.' })
+})
+
+test('a row authorizes by itself only for a plain authorize; everything else opens the panel', () => {
+  const v = (extra: Obj) => rowVerb(toCard(show(extra))!)
+  assert.equal(v({ scope: 'preprod' }), 'Authorize')
+  assert.equal(v({ scope: 'merge' }), 'Review')
+  assert.equal(v({ scope: 'production' }), 'Review')
+  assert.equal(v({ scope: 'preprod', critical: true }), 'Review')
+  assert.equal(v({ scope: 'preprod', state: 'authorized' }), 'Review')
+  assert.equal(v({ form: 'by_hand' }), 'Open')
+  assert.equal(v({ state: 'stale' }), 'Re-check')
+})
+
+test('a pull request link is built only from a clean owner/repo#number', () => {
+  const o = (locator: string) => prOf({ objects: [{ kind: 'code_review', locator }] })
+  assert.deepEqual(o('acme/bulq-app#212'), { repo: 'acme/bulq-app', n: '212' })
+  assert.equal(o('../evil/x#1'), null)
+  assert.equal(o('a/b?x=1#2'), null)
+  assert.equal(o('acme/bulq-app#12a'), null)
+  assert.equal(prOf({ objects: [{ kind: 'ci_run', locator: 'a/b#1' }] }), null)
+})
+
+test('the working copy shows as its last folder', () => {
+  assert.equal(folder('/x/demo/bulq-app/'), 'bulq-app')
+  assert.equal(folder(undefined), undefined)
 })

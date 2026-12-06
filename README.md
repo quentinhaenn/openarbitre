@@ -48,7 +48,7 @@ Sessions and the pilot keep what they learn about a project: `arbitre memory ass
 ## Stack
 
 - Rust everywhere: foundation, CLI (`arbitre plan`, `arbitre diff`), MCP server.
-- Front end in Rust compiled to WebAssembly with Leptos, shipped as a PWA for desktop and phone. Tauri may come later for an installable app with the same interface.
+- Front end in React and TypeScript (`crates/web/ui`, built files committed in `crates/web/dist`), shipped as a PWA. Node is needed only to change the interface, never to build or run the Rust side ([docs/decisions/ST-45-interface-stack.md](docs/decisions/ST-45-interface-stack.md)). Tauri may come later for an installable app with the same interface.
 - Code analysis (decision diff): tree-sitter and Ruff's parser.
 
 ## Building
@@ -133,11 +133,11 @@ On macOS, keep it running as a per-user launchd agent:
 
 ```sh
 cargo build --release
-(cd crates/web && trunk build)          # the PWA, into crates/web/dist
+# the interface is committed in crates/web/dist; after changing crates/web/ui: (cd crates/web/ui && npm ci && npm run build)
 target/release/arbitre serve install    # prints address, agent, interface, log
 ```
 
-`serve install` copies the interface next to the store (`<data>/web/`), writes `~/Library/LaunchAgents/dev.openarbitre.serve.plist` for the binary you ran it with (run it again after moving the binary) and loads it; `--port` and `--store` are recorded in it. Open `http://localhost:8406`: the page lists the items and follows changes made from a terminal; it is installable (Dock icon) but has no offline mode. The agent restarts after a crash no sooner than every 30 seconds and not after a clean stop. Logs: `~/Library/Logs/arbitre-serve.log`. Status: `launchctl print gui/$(id -u)/dev.openarbitre.serve`. Remove it with `arbitre serve uninstall` (the store, the interface copy and the log stay).
+`serve install` copies the interface next to the store (`<data>/web/`), writes `~/Library/LaunchAgents/dev.openarbitre.serve.plist` for the binary you ran it with (run it again after moving the binary) and loads it; `--port` and `--store` are recorded in it. Open `http://localhost:8406`: the page shows what waits for you and follows changes made from a terminal; it is installable (Dock icon) but has no offline mode. The agent restarts after a crash no sooner than every 30 seconds and not after a clean stop. Logs: `~/Library/Logs/arbitre-serve.log`. Status: `launchctl print gui/$(id -u)/dev.openarbitre.serve`. Remove it with `arbitre serve uninstall` (the store, the interface copy and the log stay).
 
 ### Presence window
 

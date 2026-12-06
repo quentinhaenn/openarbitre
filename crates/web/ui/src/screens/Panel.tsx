@@ -1,11 +1,10 @@
 // The request panel (frames 01c, 03b, 07a): what it asks, the action bar, the detail. Real data, greyed where the API has none.
 import { AlertTriangle, ArrowUpRight, Check, ExternalLink, MessageSquare, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { effectWords, whereWords, type Card as RequestCard } from '../card.ts'
+import { effectWords, folder, prOf, whereWords, type Card as RequestCard } from '../card.ts'
 import { go } from '../route.ts'
 import { useStore } from '../store.tsx'
 import { ago, Button, cx, GreyButton, LevelBadge, NotYet, Sheet } from '../ui.tsx'
-import { folder } from './Needs.tsx'
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <section className="border-t border-zinc-100 px-6 py-4">
@@ -13,13 +12,6 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
     {children}
   </section>
 )
-
-/** `owner/repo#N` to a pull request link, when the main object is a review. */
-const prOf = (c: RequestCard) => {
-  const o = c.objects.find((x) => x.kind === 'code_review')
-  const m = o && /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(o.locator)
-  return m ? { repo: m[1], n: m[2] } : null
-}
 
 function What({ c }: { c: RequestCard }) {
   const pr = prOf(c)

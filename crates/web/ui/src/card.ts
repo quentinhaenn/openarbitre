@@ -202,3 +202,17 @@ export function sentence(id: string, message: string): string {
 /** The line shown after a pilot request. */
 export const outcomeLine = (r: Result): { ok: boolean; text: string } =>
   r.ok ? { ok: true, text: r.data.changed === false ? 'Already answered.' : 'Done.' } : { ok: false, text: sentence(r.id, r.message) }
+
+/** The last folder of a path ("/a/b/" gives "b"). */
+export const folder = (p?: string) => p?.replace(/\/+$/, '').split('/').pop() || undefined
+
+/** What a row offers: Review opens the panel; only a plain authorize outside production, merge and critical targets goes from the row. */
+export const rowVerb = (c: Pick<Card, 'kind' | 'state' | 'scope' | 'critical'>) =>
+  c.state === 'stale' ? 'Re-check' : c.kind !== 'authorize' ? 'Open' : c.critical || c.scope === 'production' || c.scope === 'merge' || c.state !== 'waiting' ? 'Review' : 'Authorize'
+
+/** `owner/repo#N` of the main review object, as a pull request; anything else gives null (no link built from odd text). */
+export const prOf = (c: Pick<Card, 'objects'>) => {
+  const o = c.objects.find((x) => x.kind === 'code_review')
+  const m = o && /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(o.locator)
+  return m ? { repo: m[1], n: m[2] } : null
+}
