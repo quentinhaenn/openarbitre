@@ -1,9 +1,9 @@
 // One story: its steps and planned implementation tasks, the shared source of truth with the orchestrator.
-import { ArrowLeft, Bot, GitPullRequest, Workflow } from 'lucide-react'
+import { ArrowLeft, Bot, Check, ClipboardCheck, GitPullRequest, Workflow } from 'lucide-react'
 import { useState } from 'react'
 import { storyState, type TaskState } from '../data'
 import { useStore } from '../store'
-import { Badge, Card, cx, Empty } from '../ui'
+import { Badge, Button, Card, cx, Empty } from '../ui'
 import { NoteLink } from './NoteCard'
 import { PrBadge, STATE_LABEL, Steps, TASK, ZoneBadge } from './Progress'
 
@@ -14,6 +14,7 @@ export function StoryScreen() {
   const p = s.project!
   const x = s.storiesOf(p).find((y) => y.id === s.storyId)
   const [f, setF] = useState<TaskState | 'all'>('all')
+  const [changes, setChanges] = useState<string | null>(null)
   if (!x) return <Empty title="Story not found" sub="It may belong to another project." />
   const st = storyState(x)
   const count = (k: TaskState) => x.tasks.filter((t) => t.state === k).length
@@ -36,23 +37,51 @@ export function StoryScreen() {
 
       <Card className="px-3 pt-5 pb-3"><Steps x={x} big /></Card>
 
+      {x.planReview === 'waiting' && x.plan && (
+        <Card className="border-amber-300 bg-amber-50/40 px-5 py-4">
+          <div className="flex items-start gap-4">
+            <ClipboardCheck className="mt-0.5 size-5 shrink-0 text-amber-600" />
+            <div className="flex-1">
+              <p className="font-semibold">Plan waiting for your review</p>
+              <p className="text-[13px] text-zinc-600">The build does not start until you approve it. The planned tasks are listed below.</p>
+              <dl className="mt-3 grid grid-cols-[110px_1fr] gap-y-1 text-[13px]">
+                <dt className="text-zinc-500">Tasks</dt><dd>{x.plan.tasks}</dd><dt className="text-zinc-500">Effort</dt><dd>{x.plan.effort}</dd>
+                <dt className="text-zinc-500">Delivery</dt><dd>{x.plan.prs}</dd><dt className="text-zinc-500">Watch out</dt><dd className="text-amber-800">{x.plan.risks}</dd>
+              </dl>
+              {changes !== null && <textarea autoFocus rows={2} value={changes} onChange={(e) => setChanges(e.target.value)} placeholder="What should change in the plan? The orchestrator reads it."
+                className="mt-3 w-full resize-none rounded-lg border border-zinc-200 bg-white px-3 py-2 text-[13px] outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" />}
+            </div>
+            <div className="flex shrink-0 flex-col gap-2">
+              {changes === null ? <>
+                <Button v="primary" onClick={() => s.reviewPlan(x.id, 'approved')}><Check className="size-4" />Approve the plan</Button>
+                <Button onClick={() => setChanges('')}>Request changes</Button>
+              </> : <>
+                <Button v="primary" disabled={!changes.trim()} onClick={() => { s.reviewPlan(x.id, 'changes', changes); setChanges(null) }}>Send to the orchestrator</Button>
+                <Button v="ghost" onClick={() => setChanges(null)}>Cancel</Button>
+              </>}
+            </div>
+          </div>
+        </Card>
+      )}
+      {x.planReview === 'changes' && <Card className="flex items-center gap-3 px-5 py-3 text-[13px]"><Workflow className="size-4 text-indigo-600" />You asked for changes: the orchestrator is reworking the plan and will ask you again.</Card>}
+
       <Card className="overflow-hidden">
         <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
           <div><h3 className="text-sm font-semibold">Implementation tasks</h3>
-            <p className="text-xs text-zinc-500">{x.tasks.length ? `${count('done')} of ${x.tasks.length} done · from the story's plan; agents update it as they work` : 'No plan yet: tasks appear at step 4 (Plan).'}</p></div>
+            <p className="text-xs text-zinc-500">{x.tasks.length ? x.planReview === 'waiting' ? `${x.tasks.length} planned tasks, not started: waiting for your review of the plan` : `${count('done')} of ${x.tasks.length} done · from the story's plan; ${x.pr?.state === 'merged' ? 'all done when the PR was merged' : 'each agent updates its task as it works'}` : 'No plan yet: tasks appear at step 4 (Plan).'}</p></div>
           {x.tasks.length > 0 && <div className="flex rounded-lg bg-zinc-100 p-0.5 text-xs">{(['all', ...ORDER] as const).map((k) => (
             <button key={k} onClick={() => setF(k)} className={cx('rounded-md px-2.5 py-1 cursor-pointer', f === k ? 'bg-white font-medium shadow-xs' : 'text-zinc-600')}>
               {k === 'all' ? 'All' : TASK[k][2]} <span className="text-zinc-400 tabular-nums">{k === 'all' ? x.tasks.length : count(k)}</span></button>))}</div>}
         </div>
         {x.tasks.length > 0 && <table className="w-full text-left">
           <thead className="border-y border-zinc-100 bg-zinc-50/60 text-xs text-zinc-500"><tr>
-            <th className="py-2 pl-4 font-medium">Task</th><th className="px-3 font-medium">Status</th><th className="px-3 font-medium">Pull request</th><th className="px-3 font-medium">Session</th>{withNotes && <th className="px-3 font-medium">Knowledge</th>}<th className="px-4 font-medium">Last update</th></tr></thead>
+            <th className="py-2 pl-4 font-medium">Task</th><th className="px-3 font-medium">Status <span className="font-normal text-zinc-400">· set by the agent</span></th><th className="px-3 font-medium">Pull request</th><th className="px-3 font-medium">Session</th>{withNotes && <th className="px-3 font-medium">Knowledge</th>}<th className="px-4 font-medium">Last update</th></tr></thead>
           <tbody className="divide-y divide-zinc-100">{tasks.map((t) => {
             const [I, cls, label] = TASK[t.state]
             const ses = s.sessions.find((y) => y.name === t.session)
             return (
               <tr key={t.id} className={cx('hover:bg-zinc-50/70', t.state === 'progress' && 'bg-indigo-50/30', t.state === 'blocked' && 'bg-amber-50/40')}>
-                <td className="py-2.5 pl-4"><span className="mr-2.5 font-mono text-xs text-zinc-400">{t.id}</span><span className={cx(t.state === 'done' && 'text-zinc-500')}>{t.title}</span></td>
+                <td className="py-2.5 pl-4"><span className="mr-2.5 font-mono text-xs text-zinc-400">{t.id}</span><span className={cx(t.state === 'done' && 'text-zinc-500')}>{t.title}</span>{t.agentNote && <span className="mt-0.5 block pl-9 text-xs text-zinc-500 italic">{t.agentNote}</span>}</td>
                 <td className="px-3"><span className="inline-flex items-center gap-1.5 text-xs whitespace-nowrap"><I className={cx('size-3.5', cls)} />{label}{t.state === 'blocked' && (() => {
                   const g = s.open.find((y) => y.project === p && t.title.toLowerCase().split(/\W+/).filter((w) => w.length > 3).some((w) => y.title.toLowerCase().includes(w)))
                   return g ? <button onClick={() => s.openGesture(g.id)} className="cursor-pointer"><Badge className="bg-amber-100 text-amber-900 ring-1 ring-amber-300 hover:bg-amber-200">needs you: open the request</Badge></button> : <Badge className="bg-amber-50 text-amber-800">needs you</Badge>

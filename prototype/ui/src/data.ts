@@ -5,7 +5,7 @@ export type Risk = 'high' | 'medium' | 'low' | 'hands' | 'choice' | 'mine'
 export type Gesture = {
   id: string; title: string; project: string | null; tool: string; form: string; scope: string
   command: string; object?: { kind: string; locator: string }; options: { key: string; label: string }[]
-  steps: string[]; address?: string; mine: boolean; risk: Risk; score: number; minutes: number; orch?: string
+  steps: string[]; address?: string; mine: boolean; risk: Risk; score: number; minutes: number; orch?: string; planOf?: string
   due?: string; urgent?: boolean; stale: boolean; age: number
 }
 export type RunState = { state: 'running' | 'success' | 'failed' | 'refused' | 'deferred' | 'answered'; text: string }
@@ -171,10 +171,10 @@ export const DEFAULT_PROFILES: Record<Zone, Profile> = {
 }
 export const required = (p: Profile, i: number) => i === 4 ? p.da !== 'never' : p.phases[i]
 export type TaskState = 'done' | 'progress' | 'blocked' | 'todo'
-export type Story = { id: string; title: string; zone: Zone; steps: Step[]; wait: string | null; questions: number; pr: { n: number; state: string } | null; tasks: { id: string; title: string; state: TaskState; pr?: number | null; session?: string; updated?: string; notes?: string[] }[]; note?: string }
+export type Story = { id: string; title: string; zone: Zone; planReview?: 'waiting' | 'approved' | 'changes'; steps: Step[]; wait: string | null; questions: number; pr: { n: number; state: string } | null; plan?: { tasks: number; effort: string; prs: string; risks: string }; tasks: { id: string; title: string; state: TaskState; agentNote?: string; pr?: number | null; session?: string; updated?: string; notes?: string[] }[]; note?: string }
 export const PHASES = ['Story', 'Specs', 'Architecture', 'Plan', 'Devil\'s advocate', 'Skeleton', 'Build', 'Review']
 const D = 'done' as Step, P = 'progress' as Step, W = 'waiting' as Step, T = 'todo' as Step, K = 'skipped' as Step
-const ZONE_OF: Record<string, Zone> = { 'BA-14': 'Full', 'BA-15': 'Gen', 'BA-16': 'Gen', 'SA-6': 'Gen', 'SA-8': 'Full', 'SA-9': 'Gen', 'DS-1': 'Gen', 'DS-2': 'Gen', 'DS-3': 'Gen' }
+const ZONE_OF: Record<string, Zone> = { 'BA-14': 'Full', 'BA-15': 'Gen', 'BA-16': 'Gen', 'SA-6': 'Gen', 'SA-8': 'Full', 'DS-1': 'Gen', 'DS-2': 'Gen', 'DS-3': 'Gen' }
 const st = (id: string, title: string, steps: Step[], wait: string | null = null, pr: Story['pr'] = null, tasks: Story['tasks'] = []): Story => ({ id, title, zone: ZONE_OF[id] ?? 'Std', steps, wait, questions: 0, pr, tasks })
 const ALL_DONE = [D, D, D, D, D, D, D, D]
 export const PROGRESS: Record<string, Story[]> = {
@@ -185,14 +185,17 @@ export const PROGRESS: Record<string, Story[]> = {
     st('BA-13', 'Login loop on Safari (hotfix)', [D, D, K, D, D, K, D, W], 'Deploy the login hotfix', { n: 215, state: 'open' }),
     st('BA-14', 'Payment setup', [D, D, D, D, D, D, P, T], null, null, [
       { id: 'T-1', title: 'Payment client and its port', state: 'done' }, { id: 'T-2', title: 'Checkout wiring', state: 'done' },
-      { id: 'T-3', title: 'Payment API key in the vault', state: 'blocked', notes: ['n3', 'g2'] }, { id: 'T-4', title: 'End-to-end test on the sandbox', state: 'todo' }]),
+      { id: 'T-3', title: 'Payment API key in the vault', state: 'blocked', notes: ['n3', 'g2'], agentNote: 'Agent: blocked, no key in the vault yet' }, { id: 'T-4', title: 'End-to-end test on the sandbox', state: 'todo' }]),
     st('BA-15', 'Onboarding emails', [D, W, T, T, T, T, T, T], '3 questions in the specs'), st('BA-16', 'Invoices export', [T, T, T, T, T, T, T, T]),
   ],
   'search-api': [
     st('SA-5', 'Tenant indexes', ALL_DONE, null, { n: 48, state: 'merged' }), st('SA-6', 'Query cache spike', ALL_DONE, null, { n: 51, state: 'merged' }),
     st('SA-7', 'Ranking boosts', [D, D, D, D, D, D, W, T], 'Choose the regression threshold', { n: 57, state: 'draft' }, [
-      { id: 'T-1', title: 'Benchmark harness', state: 'done' }, { id: 'T-2', title: 'Boost tuning', state: 'done' }, { id: 'T-3', title: 'Regression guard in CI', state: 'progress' }]),
-    st('SA-8', 'Index layout v2', [D, D, D, D, D, D, D, W], 'Run the migration on preprod', { n: 55, state: 'open' }), st('SA-9', 'Synonyms', [D, T, T, T, T, T, T, T]),
+      { id: 'T-1', title: 'Benchmark harness', state: 'done' }, { id: 'T-2', title: 'Boost tuning', state: 'done' }, { id: 'T-3', title: 'Regression guard in CI', state: 'progress', agentNote: 'Agent: guard written, waits for the threshold you choose' }]),
+    st('SA-8', 'Index layout v2', [D, D, D, D, D, D, D, W], 'Run the migration on preprod', { n: 55, state: 'open' }), { ...st('SA-9', 'Synonyms', [D, D, T, W, T, T, T, T], 'Review the plan', null, [
+      { id: 'T-1', title: 'Synonym table and its loader', state: 'todo' }, { id: 'T-2', title: 'Query expansion with a cap of 3 synonyms', state: 'todo' },
+      { id: 'T-3', title: 'Benchmark guard: no top-3 drop above the threshold', state: 'todo' }, { id: 'T-4', title: 'Admin page to edit synonyms', state: 'todo' }]),
+      plan: { tasks: 4, effort: 'about 5 h of agent work', prs: '2 PRs: T-1..T-2, then T-3..T-4', risks: 'T-2 changes ranking for every tenant' } },
   ],
   'docs-site': [
     st('DS-1', 'New theme', ALL_DONE, null, { n: 80, state: 'merged' }), st('DS-2', 'Typo sweep', [D, K, K, D, K, K, D, D], null, { n: 88, state: 'merged' }),
@@ -210,8 +213,9 @@ if (st45) st45.tasks = [
   { id: 'P-1', title: 'Prototype v1, first screens', state: 'done', pr: null, session: 'ST-45 interface prototype', updated: '2026-12-06' },
   { id: 'P-2', title: 'Prototype v2, redesign after feedback', state: 'done', pr: null, session: 'ST-45 interface prototype', updated: '2026-12-06' },
   { id: 'P-3', title: 'Prototype v3, terminals, progress, orchestrators, zones', state: 'done', pr: null, session: 'ST-45 interface prototype', updated: '2026-12-06' },
-  { id: 'P-4', title: 'Prototype v4, story tasks, knowledge cards, back navigation', state: 'progress', pr: null, session: 'ST-45 interface prototype', updated: 'now', notes: ['g3'] },
-  { id: 'P-5', title: 'Annotated wireframe, one screenshot per journey', state: 'todo' },
+  { id: 'P-4', title: 'Prototype v4, story tasks, knowledge cards, back navigation', state: 'done', pr: null, session: 'ST-45 interface prototype', updated: '2026-12-06', notes: ['g3'] },
+  { id: 'P-5', title: 'Prototype v5, friction inbox, PR decisions, plan review', state: 'progress', pr: null, session: 'ST-45 interface prototype', updated: '2 min ago', agentNote: 'Agent: PR panel done, now the plan review banner' },
+  { id: 'P-6', title: 'Annotated wireframe, one screenshot per journey', state: 'todo', agentNote: 'Agent: waits for your go on the prototype' },
 ]
 export const storyState = (x: Story): 'waiting' | 'progress' | 'todo' | 'done' =>
   x.steps.includes('waiting') ? 'waiting' : x.steps.includes('progress') ? 'progress' : x.steps.every((v) => v === 'todo' || v === 'notreq') ? 'todo' : x.steps.every((v) => v === 'done' || v === 'skipped' || v === 'notreq') ? 'done' : 'progress'
@@ -226,8 +230,40 @@ export const ORCH_CHAT: Record<string, { me: boolean; t: string }[]> = {
 }
 // Arbitrations asked by orchestrators (stub requests)
 export const ORCH_GESTURES: Gesture[] = [
+  { id: 'o-sa9', title: 'SA-9: review the plan before the build starts', project: 'search-api', tool: 'claude', form: 'decision', scope: '', command: 'The plan of SA-9 Synonyms is ready: 4 tasks, 2 PRs, about 5 h of agent work. Approve it to start the build.',
+    options: [{ key: 'a', label: 'Approve the plan' }], steps: [], mine: false, risk: 'choice', score: 52, minutes: 15, stale: false, age: 20, orch: 'SA-9', planOf: 'SA-9' },
   { id: 'o-sa7', title: 'SA-7: choose the ranking regression threshold', project: 'search-api', tool: 'claude', form: 'decision', scope: '', command: 'How much may top-3 hits drop before CI fails the build?',
     options: [{ key: 'a', label: '1 point (strict)' }, { key: 'b', label: '3 points (recommended)' }], steps: [], mine: false, risk: 'choice', score: 58, minutes: 10, stale: false, age: 35, orch: 'SA-7' },
   { id: 'o-ba15', title: 'BA-15: 3 questions on the onboarding emails specs', project: 'bulq-app', tool: 'claude', form: 'decision', scope: '', command: 'Send the welcome email at signup or after the first login? (2 more questions in the specs)',
     options: [{ key: 'a', label: 'At signup (recommended)' }, { key: 'b', label: 'After the first login' }], steps: [], mine: false, risk: 'choice', score: 45, minutes: 15, stale: false, age: 80, orch: 'BA-15' },
+]
+
+// PR decision diff (stub): what the PR decides, read instead of the code
+export type Decision = { text: string; risk: 'high' | 'medium' | 'low'; files: string[] }
+export const PR_DETAIL: Record<number, { decisions: Decision[]; invariants: [string, boolean][]; checks: [string, 'passing' | 'failing' | 'running'][] }> = {
+  212: { decisions: [
+    { text: 'Filters are applied on the server; the page only sends the query', risk: 'low', files: ['api/suppliers/filter.rs', 'web/catalogue/filters.tsx'] },
+    { text: 'A new index on suppliers(category, region) to keep the list under 200 ms', risk: 'medium', files: ['migrations/0042_supplier_filters.sql'] },
+    { text: 'Unknown filter values are ignored instead of failing the request', risk: 'medium', files: ['api/suppliers/filter.rs'] }],
+    invariants: [['No supplier data crosses tenants', true], ['Every query is paginated', true], ['Migrations are reversible', true]],
+    checks: [['Tests (412)', 'passing'], ['Lint', 'passing'], ['Review agent', 'passing']] },
+  215: { decisions: [{ text: 'The session cookie is set with SameSite=Lax so Safari keeps it', risk: 'high', files: ['auth/session.rs'] }],
+    invariants: [['Sessions expire after 12 h', true], ['No token in the URL', true]], checks: [['Tests (88)', 'passing'], ['Preprod login check', 'passing']] },
+  209: { decisions: [{ text: 'Upgrade the date library to the next major version', risk: 'medium', files: ['package.json', 'web/utils/dates.ts'] }],
+    invariants: [['Dates are shown in the user time zone', false]], checks: [['Tests (402)', 'failing'], ['Lint', 'passing']] },
+  57: { decisions: [{ text: 'New boost values from the 50-query benchmark', risk: 'medium', files: ['ranking/boosts.toml'] }, { text: 'Ties are broken by freshness instead of id', risk: 'low', files: ['ranking/score.rs'] }],
+    invariants: [['Ranking is deterministic for one query', true]], checks: [['Tests', 'running'], ['Benchmark', 'running']] },
+  55: { decisions: [{ text: 'Index layout v2: one index per tenant and per language', risk: 'high', files: ['index/layout.rs', 'scripts/migrate_v2.sh'] }, { text: 'The old index is kept 7 days for rollback', risk: 'low', files: ['scripts/migrate_v2.sh'] }],
+    invariants: [['No tenant sees another tenant result', true], ['Rebuild is resumable', true]], checks: [['Tests (230)', 'passing'], ['Dry run on a copy', 'passing']] },
+  91: { decisions: [{ text: 'Release notes v0.9 grouped by feature, not by PR', risk: 'low', files: ['docs/releases/v0.9.md'] }],
+    invariants: [['Every merged PR since v0.8 is listed', true]], checks: [['Link check', 'passing']] },
+}
+
+export type Friction = { id: string; text: string; kind: 'friction' | 'need'; where: string; nav: string; when: string; shot: boolean; status: 'new' | 'triaged' | 'story' | 'dropped' }
+export const FRICTIONS: Friction[] = [
+  { id: 'f1', text: 'I cannot see why the login hotfix is high risk without opening it', kind: 'friction', where: 'bulq-app · Needs you', nav: 'p=bulq-app', when: '10 min ago', shot: true, status: 'new' },
+  { id: 'f2', text: 'Want to answer the 3 BA-15 questions in one go, not one by one', kind: 'need', where: 'bulq-app · “BA-15: 3 questions…”', nav: 'p=bulq-app', when: '25 min ago', shot: false, status: 'new' },
+  { id: 'f3', text: 'The calendar should show agent work blocks, not only mine', kind: 'need', where: 'All projects · Today', nav: 'page=today', when: '1 h ago', shot: true, status: 'new' },
+  { id: 'f4', text: 'Session names are too long in the strip', kind: 'friction', where: 'search-api · Needs you', nav: 'p=search-api', when: 'yesterday', shot: false, status: 'triaged' },
+  { id: 'f5', text: 'Copy the PR summary into the merge message', kind: 'need', where: 'All projects · Pull requests', nav: 'page=prs', when: 'yesterday', shot: false, status: 'story' },
 ]

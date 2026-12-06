@@ -1,6 +1,6 @@
 // THROWAWAY prototype for ST-45 (v2). Reads are real (/api), actions and everything stubbed are fake.
 import * as Popover from '@radix-ui/react-popover'
-import { Bell, BookOpen, CalendarDays, ChevronLeft, ListChecks, SquareTerminal, CheckCircle2, ChevronRight, Fingerprint, GitPullRequest, Inbox, LayoutGrid, LogOut, Settings as Cog, TerminalSquare, X, XCircle } from 'lucide-react'
+import { NotebookPen, Bell, BookOpen, CalendarDays, ChevronLeft, ListChecks, SquareTerminal, CheckCircle2, ChevronRight, Fingerprint, GitPullRequest, Inbox, LayoutGrid, LogOut, Settings as Cog, TerminalSquare, X, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NOTIFS, PROJECTS } from './data'
 import { GestureDrawer } from './screens/GestureDrawer'
@@ -11,6 +11,8 @@ import { Prs } from './screens/Prs'
 import { SessionsSheet } from './screens/Sessions'
 import { NewTaskDialog, Progress } from './screens/Progress'
 import { StoryScreen } from './screens/Story'
+import { CaptureDialog, Inbox as InboxScreen } from './screens/Inbox'
+import { PrSheet } from './screens/Prs'
 import { Settings } from './screens/Settings'
 import { TerminalDock } from './screens/Terminals'
 import { Today } from './screens/Today'
@@ -24,12 +26,19 @@ export default function App() {
   return <StoreProvider><Shell /></StoreProvider>
 }
 
-const PAGE_NAME: Record<Page, string> = { home: 'Overview', today: 'Today', prs: 'Pull requests', knowledge: 'Knowledge', progress: 'Progress', story: 'Story', settings: 'Settings' }
+const PAGE_NAME: Record<Page, string> = { home: 'Overview', today: 'Today', prs: 'Pull requests', knowledge: 'Knowledge', progress: 'Progress', story: 'Story', inbox: 'Inbox', settings: 'Settings' }
 
 function Shell() {
   const s = useStore()
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement
+      if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !e.altKey && !el.closest('input, textarea, select, .xterm, [contenteditable]')) { e.preventDefault(); s.setCapture(true) }
+    }
+    addEventListener('keydown', k); return () => removeEventListener('keydown', k)
+  }, [s])
   const screen = s.page === 'home' ? (s.project ? <ProjectHome /> : <Overview />)
-    : s.page === 'today' ? <Today /> : s.page === 'prs' ? <Prs /> : s.page === 'knowledge' ? <Knowledge /> : s.page === 'progress' ? <Progress /> : s.page === 'story' ? <StoryScreen /> : <Settings />
+    : s.page === 'today' ? <Today /> : s.page === 'prs' ? <Prs /> : s.page === 'knowledge' ? <Knowledge /> : s.page === 'progress' ? <Progress /> : s.page === 'story' ? <StoryScreen /> : s.page === 'inbox' ? <InboxScreen /> : <Settings />
   return (
     <div className="flex h-screen overflow-hidden">
       <Sidebar />
@@ -44,6 +53,8 @@ function Shell() {
       <GestureDrawer />
       <SessionsSheet />
       <NewTaskDialog />
+      <PrSheet />
+      <CaptureDialog />
       {s.toast && (
         <div className="fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm text-white shadow-xl anim-fade">
           {s.toast.tone === 'ok' ? <CheckCircle2 className="size-4 text-emerald-400" /> : s.toast.tone === 'err' ? <XCircle className="size-4 text-rose-400" /> : null}{s.toast.text}
@@ -77,6 +88,7 @@ function Sidebar() {
         <NavItem icon={CalendarDays} label="Today" active={on('today', null)} onClick={() => s.go('today', null)} />
         <NavItem icon={GitPullRequest} label="Pull requests" active={on('prs', null)} count={s.prs.length} onClick={() => s.go('prs', null)} />
         <NavItem icon={BookOpen} label="Knowledge" active={on('knowledge', null)} onClick={() => s.go('knowledge', null)} />
+        <NavItem icon={NotebookPen} label="Inbox" active={on('inbox', null)} count={s.frictions.filter((f) => f.status === 'new').length} onClick={() => s.go('inbox', null)} />
       </nav>
       <p className="mt-6 mb-1 px-2 text-[11px] font-medium uppercase tracking-wider text-zinc-500">Projects</p>
       <nav className="space-y-0.5">
@@ -137,6 +149,7 @@ function TopBar() {
         className={cx('relative grid size-8 place-items-center rounded-md hover:bg-zinc-100 cursor-pointer', s.dockOpen ? 'bg-zinc-100 text-zinc-900' : 'text-zinc-600')}>
         <SquareTerminal className="size-4" />{s.terms.length > 0 && <span className="absolute top-0.5 right-0.5 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-zinc-800 px-0.5 text-[9px] font-semibold text-white">{s.terms.length}</span>}
       </button>
+      <button aria-label="Note a friction (F)" title="Note a friction or a need (F)" onClick={() => s.setCapture(true)} className="grid size-8 place-items-center rounded-md text-zinc-600 hover:bg-zinc-100 cursor-pointer"><NotebookPen className="size-4" /></button>
       <Notifications />
       <Avatar />
     </header>

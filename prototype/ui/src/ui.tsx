@@ -16,7 +16,7 @@ const BTN: Record<BV, string> = {
   danger: 'bg-white border border-rose-200 text-rose-700 hover:bg-rose-50',
 }
 export function Button({ v = 'outline', size = 'md', className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { v?: BV; size?: 'sm' | 'md' | 'icon' }) {
-  return <button {...p} className={cx('inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-indigo-500 focus-visible:outline-offset-2',
+  return <button {...p} className={cx('inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-indigo-500 focus-visible:outline-offset-2',
     size === 'sm' ? 'h-7 px-2.5 text-xs' : size === 'icon' ? 'size-8' : 'h-8 px-3 text-sm', BTN[v], className)} />
 }
 

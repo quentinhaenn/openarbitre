@@ -1,4 +1,4 @@
-import { ArrowUp, ArrowUpRight, BookOpen, CheckCircle2, ChevronRight, GitPullRequest, ListChecks, PartyPopper, Play, Workflow } from 'lucide-react'
+import { ArrowUp, BookOpen, CheckCircle2, ChevronRight, GitPullRequest, ListChecks, PartyPopper, Play, Workflow } from 'lucide-react'
 import { useState } from 'react'
 import { NOTES, PROJECTS } from '../data'
 import { useStore } from '../store'
@@ -66,10 +66,10 @@ export function ProjectHome() {
           <Card>
             <CardHead title="Pull requests for you" right={<button className="text-xs font-medium text-indigo-600 hover:underline cursor-pointer" onClick={() => s.go('prs')}>All</button>} />
             <ul className="divide-y divide-zinc-100 border-t border-zinc-100">{prs.map((x) => (
-              <li key={x.n}><a href={`https://github.com/${x.repo}/pull/${x.n}`} target="_blank" className="group flex items-start gap-2.5 px-4 py-2.5 hover:bg-zinc-50">
+              <li key={x.n}><button onClick={() => s.openPr(x.n)} className="group flex w-full items-start gap-2.5 px-4 py-2.5 text-left hover:bg-zinc-50 cursor-pointer">
                 <GitPullRequest className={cx('mt-0.5 size-4', x.checks === 'failing' ? 'text-rose-500' : 'text-emerald-600')} />
                 <span className="min-w-0 flex-1"><span className="block truncate font-medium">{x.title}</span><span className="text-xs text-zinc-500">#{x.n}{x.session && ` · held by ${x.session}`}</span></span>
-                <ArrowUpRight className="size-3.5 text-zinc-300 group-hover:text-zinc-600" /></a></li>))}
+                <ChevronRight className="size-3.5 text-zinc-300 group-hover:text-zinc-600" /></button></li>))}
               {prs.length === 0 && <li className="px-4 py-3 text-[13px] text-zinc-500">None assigned to you.</li>}</ul>
           </Card>
           <Card>
