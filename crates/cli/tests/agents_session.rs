@@ -1,0 +1,727 @@
+//! ST-38a T-4, T-5, T-6: sessions through the real binary, real git, and a fake `claude`
+//! script that plays the tool at the process boundary (matrix rows of US-1 and US-2;
+//! PROP-ST38a-2 to 5). The live tool is the ignored test in `agents_session_live.rs`.
+mod support;
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::process::Command;
+
+use arbitre_core::{Author, Change, LocalChange, RecordId, Store, ready};
+use arbitre_sqlite::{Options, SqliteStore};
+use serde_json::Value as Json;
+use support::agents::*;
+use support::*;
+
+const FAKE: &str = r#"#!/bin/sh
+F="$FAKE_CLAUDE_DIR"
+echo "$@" >> "$F/argv.log"
+case "$1" in
+  --bg)
+    echo "$ARBITRE_SESSION $ARBITRE_SESSION_TOKEN" >> "$F/env.log"
+    [ -f "$F/slow" ] && sleep 1
+    if [ -f "$F/untrusted" ]; then echo 'Error: Workspace not trusted. Run `claude` once.' >&2; exit 1; fi
+    if [ -f "$F/refuse" ]; then echo 'Error: nope' >&2; exit 1; fi
+    n=$(( $(cat "$F/agents.ndjson" 2>/dev/null | wc -l) + 1 ))
+    printf '{"id":"fk%s","name":"%s","kind":"background","status":"busy","state":"blocked"}\n' "$n" "$3" >> "$F/agents.ndjson"
+    echo "backgrounded · fk$n · $3"
+    ;;
+  agents)
+    echo called >> "$F/read.log"
+    [ -f "$F/readfail" ] && { echo boom >&2; exit 1; }
+    printf '['; paste -sd, "$F/agents.ndjson" 2>/dev/null; printf ']\n'
+    ;;
+  stop) echo "$2" >> "$F/stop.log"; echo "stopped $2" ;;
+esac
+"#;
+
+struct Fx {
+    c: Ctx,
+    dir: PathBuf,
+    bin: String,
+}
+
+fn fx(tag: &str) -> Fx {
+    let c = ctx(tag);
+    let dir = c.store.parent().unwrap().join("fake");
+    std::fs::create_dir_all(&dir).unwrap();
+    let bin = dir.join("claude");
+    std::fs::write(&bin, FAKE).unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    Fx {
+        bin: bin.display().to_string(),
+        c,
+        dir,
+    }
+}
+
+impl Fx {
+    fn vars<'a>(&'a self, extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+        let dir = self.dir.to_str().unwrap();
+        let mut v = vec![
+            ("ARBITRE_CLAUDE", self.bin.as_str()),
+            ("FAKE_CLAUDE_DIR", dir),
+        ];
+        v.extend_from_slice(extra);
+        v
+    }
+
+    fn run(&self, args: &[&str], extra: &[(&str, &str)]) -> (i32, Json) {
+        self.c.with(args, &self.vars(extra))
+    }
+
+    fn ok(&self, args: &[&str]) -> Json {
+        let (code, d) = self.run(args, &[]);
+        assert_eq!(code, 0, "{args:?}: {d}");
+        d
+    }
+
+    fn refused(&self, args: &[&str], extra: &[(&str, &str)]) -> String {
+        let (code, d) = self.run(args, extra);
+        assert_eq!(code, 1, "{args:?}: {d}");
+        failure(&d).2
+    }
+
+    fn launch_args<'a>(&'a self, chantier: &'a str, flags: &[&'a str]) -> Vec<&'a str> {
+        let mut a = vec![
+            "agents",
+            "session",
+            "launch",
+            "--chantier",
+            chantier,
+            "--repo",
+            self.c.copy.to_str().unwrap(),
+            "--role",
+            "dev",
+        ];
+        a.extend(flags);
+        a
+    }
+
+    fn launch(&self, chantier: &str, flags: &[&str]) -> Json {
+        self.ok(&self.launch_args(chantier, flags))
+    }
+
+    fn list(&self) -> Vec<Json> {
+        self.ok(&["agents", "session", "list"])["sessions"]
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+
+    fn row(&self, id: &str) -> Json {
+        self.list().into_iter().find(|r| r["id"] == id).unwrap()
+    }
+
+    fn log(&self, name: &str) -> String {
+        std::fs::read_to_string(self.dir.join(name)).unwrap_or_default()
+    }
+
+    /// What the tool lists: `(id, name, extra JSON fields)`.
+    fn tool_says(&self, rows: &[(&str, &str, &str)]) {
+        let lines: Vec<String> = rows
+            .iter()
+            .map(|(id, name, rest)| {
+                format!(r#"{{"id":"{id}","name":"{name}","kind":"background"{rest}}}"#)
+            })
+            .collect();
+        std::fs::write(self.dir.join("agents.ndjson"), lines.join("\n") + "\n").unwrap();
+    }
+
+    fn token_of(&self, session: &str) -> String {
+        let log = self.log("env.log");
+        let line = log
+            .lines()
+            .find(|l| l.starts_with(&format!("{session} ")))
+            .unwrap_or_else(|| panic!("no env line for {session}: {log}"));
+        line.split(' ').nth(1).unwrap().to_string()
+    }
+
+    fn worktrees(&self) -> usize {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(&self.c.copy)
+            .args(["worktree", "list", "--porcelain"])
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .lines()
+            .filter(|l| l.starts_with("worktree "))
+            .count()
+    }
+
+    fn branches(&self) -> String {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(&self.c.copy)
+            .args(["branch", "--list", "oa/*"])
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    }
+
+    fn refresh(&self) -> Json {
+        self.ok(&["agents", "session", "refresh"])
+    }
+
+    fn put_setting(&self, field: &str, value: &str) {
+        let s = SqliteStore::open(&self.c.store, &Options::default()).unwrap();
+        let lc = LocalChange {
+            record: RecordId {
+                module: "agents".into(),
+                category: "settings".into(),
+                id: "pilot".into(),
+            },
+            change: Change::field(field, value.as_bytes()),
+            author: Author::System,
+        };
+        ready(s.apply_local(NOW, &[lc])).expect("setting");
+    }
+
+    /// Nothing left by a refused start: no record, copy, branch or file.
+    fn nothing_left(&self) {
+        assert_eq!(self.list().len(), 0);
+        assert_eq!(self.worktrees(), 1);
+        assert_eq!(self.branches(), "");
+        let sessions = self.c.store.parent().unwrap().join("sessions");
+        let left = std::fs::read_dir(sessions).map_or(0, |d| d.count());
+        assert_eq!(left, 0);
+    }
+}
+
+#[test]
+fn a_start_makes_one_copy_one_branch_and_a_session_that_is_unknown_until_polled() {
+    // rows US-1 1, 7; INV-ST38a-2; INV-ST38a-6 (the token is in no stored field and no output)
+    let f = fx("start");
+    let a = f.launch(
+        "alpha",
+        &["--model", "haiku", "--effort", "low", "--prompt", "do work"],
+    );
+    let b = f.launch("alpha", &[]);
+    let ia = a["session"].as_str().unwrap();
+    assert_ne!(a["session"], b["session"]);
+    assert_ne!(a["copy"], b["copy"]);
+    assert_ne!(a["branch"], b["branch"]);
+    assert_eq!(a["branch"], format!("oa/alpha/{ia}"));
+    assert!(
+        a["copy"]
+            .as_str()
+            .unwrap()
+            .ends_with(&format!("worktrees/alpha/{ia}"))
+    );
+    assert!(
+        std::path::Path::new(a["copy"].as_str().unwrap())
+            .join("a.txt")
+            .is_file()
+    );
+    assert_eq!(f.worktrees(), 3);
+    assert_eq!(a["tool_ref"], "fk1");
+    let row = f.row(ia);
+    assert_eq!(row["state"], "unknown");
+    assert_eq!(row["sandbox"], "no sandbox");
+    assert_eq!(
+        (
+            row["model_assigned"].as_str(),
+            row["model_effective"].as_str()
+        ),
+        (Some("haiku"), Some("unknown"))
+    );
+    let watched = row["watched"].to_string();
+    assert!(
+        watched.contains("reply to a running session") && watched.contains("freshness"),
+        "{watched}"
+    );
+    // the exact argument vector, in the copy; the identity is in the environment only
+    let home = f.c.store.parent().unwrap().display().to_string();
+    let want = format!(
+        "--bg --name oa-{ia} --model haiku --effort low --strict-mcp-config --mcp-config {home}/sessions/{ia}/mcp.json --settings {home}/sessions/{ia}/settings.json --setting-sources project --permission-mode default -- do work"
+    );
+    assert_eq!(
+        f.log("argv.log").lines().find(|l| l.starts_with("--bg")),
+        Some(want.as_str())
+    );
+    let token = f.token_of(ia);
+    assert_eq!(token.len(), 32);
+    assert!(!f.log("argv.log").contains(&token));
+    // private files outside the copy
+    let mcp = std::fs::read_to_string(format!("{home}/sessions/{ia}/mcp.json")).unwrap();
+    assert!(mcp.contains(&token) && mcp.contains(ia));
+    let mode = std::fs::metadata(format!("{home}/sessions/{ia}/mcp.json"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600);
+    // the token appears in no stored field and no output
+    for (_, w) in snapshot(&f.c.store).0 {
+        assert!(!format!("{w:?}").contains(&token), "token stored: {w:?}");
+    }
+    assert!(
+        !a.to_string().contains(&token) && !f.list().iter().any(|r| r.to_string().contains(&token))
+    );
+}
+
+#[test]
+fn the_cap_refuses_at_n_and_leaves_nothing_and_two_concurrent_starts_at_n_minus_one_give_one() {
+    // rows US-1 2, 3; PROP-ST38a-2
+    let f = fx("cap");
+    f.put_setting("n_sessions", "3");
+    f.launch("alpha", &[]);
+    f.launch("beta", &[]);
+    f.launch("alpha", &[]);
+    f.launch("beta", &[]);
+    // the cap is per chantier: alpha has 2 of 3, beta 2 of 3; make the race at 2 of 3
+    std::fs::write(f.dir.join("slow"), "").unwrap();
+    let launch = |_: u8| {
+        let args = f.launch_args("alpha", &[]);
+        let mut cmd = f.c.cmd(&args, &f.vars(&[]));
+        std::thread::spawn(move || support::run(&mut cmd))
+    };
+    let (t1, t2) = (launch(1), launch(2));
+    let codes = [t1.join().unwrap().code, t2.join().unwrap().code];
+    assert_eq!(codes.iter().filter(|c| **c == 0).count(), 1, "{codes:?}");
+    assert_eq!(
+        f.list().iter().filter(|r| r["chantier"] == "alpha").count(),
+        3
+    );
+    let before = (f.worktrees(), f.list().len(), f.c.writes());
+    assert_eq!(
+        f.refused(&f.launch_args("alpha", &[]), &[]),
+        "session_cap_reached"
+    );
+    assert_eq!((f.worktrees(), f.list().len(), f.c.writes()), before);
+}
+
+#[test]
+fn a_stopped_session_does_not_count_and_the_other_chantiers_are_not_capped() {
+    let f = fx("cap-stopped");
+    f.put_setting("n_sessions", "1");
+    let a = f.launch("alpha", &[]);
+    assert_eq!(
+        f.refused(&f.launch_args("alpha", &[]), &[]),
+        "session_cap_reached"
+    );
+    f.launch("beta", &[]);
+    f.ok(&[
+        "agents",
+        "session",
+        "stop",
+        "--id",
+        a["session"].as_str().unwrap(),
+    ]);
+    f.launch("alpha", &[]);
+}
+
+#[test]
+fn every_refused_start_leaves_nothing_behind() {
+    // rows US-1 4, 5, 11; PROP-ST38a-3
+    let f = fx("refused");
+    std::fs::write(f.dir.join("refuse"), "").unwrap();
+    assert_eq!(
+        f.refused(&f.launch_args("alpha", &[]), &[]),
+        "launch_refused"
+    );
+    f.nothing_left();
+    std::fs::remove_file(f.dir.join("refuse")).unwrap();
+    std::fs::write(f.dir.join("untrusted"), "").unwrap();
+    let (code, d) = f.run(&f.launch_args("alpha", &[]), &[]);
+    assert_eq!((code, failure(&d).2.as_str()), (1, "repo_not_trusted"));
+    assert!(d["error"]["message"].as_str().unwrap().contains("trust"));
+    f.nothing_left();
+    std::fs::remove_file(f.dir.join("untrusted")).unwrap();
+    // the tool cannot even be started
+    let (code, d) = f.run(
+        &f.launch_args("alpha", &[]),
+        &[("ARBITRE_CLAUDE", "/nonexistent/claude")],
+    );
+    assert_eq!((code, failure(&d).2.as_str()), (3, "launch_failed"));
+    f.nothing_left();
+    // a repository that does not exist, a bad chantier, a base that is not the head
+    let mut args = f.launch_args("alpha", &[]);
+    args[6] = "/nonexistent/repo";
+    assert_eq!(f.refused(&args, &[]), "copy_failed");
+    assert_eq!(
+        f.refused(&f.launch_args("Alpha", &[]), &[]),
+        "chantier_invalid"
+    );
+    assert_eq!(
+        f.refused(&f.launch_args("alpha", &["--base", "deadbeef"]), &[]),
+        "base_unsupported"
+    );
+    f.nothing_left();
+    // the head itself is accepted and stored
+    let head = String::from_utf8(
+        Command::new("git")
+            .arg("-C")
+            .arg(&f.c.copy)
+            .args(["rev-parse", "HEAD"])
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    let s = f.launch("alpha", &["--base", head.trim()]);
+    assert_eq!(f.row(s["session"].as_str().unwrap())["base"], head.trim());
+}
+
+#[test]
+fn a_sandboxed_session_cannot_start_one_without_sandbox() {
+    // rows US-1 12; RG-ST38a-1.5
+    let f = fx("sandbox");
+    let a = f.launch("alpha", &["--sandbox", "yes"]);
+    let ia = a["session"].as_str().unwrap();
+    assert_eq!(
+        f.row(ia)["sandbox"],
+        "sandbox on, writes under /tmp stay allowed"
+    );
+    let home = f.c.store.parent().unwrap().display().to_string();
+    let settings = std::fs::read_to_string(format!("{home}/sessions/{ia}/settings.json")).unwrap();
+    assert!(
+        settings.contains(r#""sandbox":{"enabled":true}"#),
+        "{settings}"
+    );
+    let token = f.token_of(ia);
+    let by = [
+        ("ARBITRE_SESSION", ia),
+        ("ARBITRE_SESSION_TOKEN", token.as_str()),
+    ];
+    assert_eq!(
+        f.refused(&f.launch_args("alpha", &["--sandbox", "no"]), &by),
+        "sandbox_downgrade"
+    );
+    // a downgrade is also refused by default (no flag, setting off)
+    assert_eq!(
+        f.refused(&f.launch_args("alpha", &[]), &by),
+        "sandbox_downgrade"
+    );
+    let (code, d) = f.run(&f.launch_args("alpha", &["--sandbox", "yes"]), &by);
+    assert_eq!(code, 0, "{d}");
+    // a wrong token is a mismatch, not a downgrade check
+    let wrong = [("ARBITRE_SESSION", ia), ("ARBITRE_SESSION_TOKEN", "nope")];
+    assert_eq!(
+        f.refused(&f.launch_args("alpha", &[]), &wrong),
+        "identity_mismatch"
+    );
+}
+
+#[test]
+fn the_default_sandbox_is_a_setting() {
+    let f = fx("sandbox-default");
+    f.put_setting("default_sandbox", "1");
+    let a = f.launch("alpha", &[]);
+    assert_eq!(
+        f.row(a["session"].as_str().unwrap())["sandbox"],
+        "sandbox on, writes under /tmp stay allowed"
+    );
+    let b = f.launch("alpha", &["--sandbox", "no"]);
+    assert_eq!(
+        f.row(b["session"].as_str().unwrap())["sandbox"],
+        "no sandbox"
+    );
+}
+
+#[test]
+fn polling_gives_the_real_state_alerts_once_and_ages_to_unknown() {
+    // US-2 rows 1, 2, 3, 4, 10, 11, 13; PROP-ST38a-1 through the binary
+    let f = fx("poll");
+    let a = f.launch("alpha", &[]);
+    let (id, name) = (
+        a["session"].as_str().unwrap().to_string(),
+        format!("oa-{}", a["session"].as_str().unwrap()),
+    );
+    assert_eq!(f.row(&id)["state"], "unknown");
+    let r = f.refresh();
+    assert_eq!(
+        (r["changed"].as_i64(), r["alerts"].as_i64()),
+        (Some(1), Some(0))
+    );
+    assert_eq!(f.row(&id)["state"], "active");
+    // nothing changed: no write
+    let writes = f.c.writes();
+    assert_eq!(f.refresh()["changed"], 0);
+    assert_eq!(f.c.writes(), writes);
+    // permission wait: one alert over three polls
+    let waiting = r#","status":"waiting","waitingFor":"permission prompt","state":"blocked""#;
+    f.tool_says(&[("fk1", &name, waiting)]);
+    assert_eq!(f.refresh()["alerts"], 1);
+    assert_eq!(f.refresh()["alerts"], 0);
+    assert_eq!(f.refresh()["alerts"], 0);
+    let row = f.row(&id);
+    assert_eq!(
+        (
+            row["state"].as_str(),
+            row["alert"].as_str(),
+            row["alerts"].as_i64()
+        ),
+        (
+            Some("waiting_permission"),
+            Some("waiting for permission"),
+            Some(1)
+        )
+    );
+    // wait, active, wait: a second alert
+    f.tool_says(&[("fk1", &name, r#","status":"busy","state":"blocked""#)]);
+    f.refresh();
+    f.tool_says(&[("fk1", &name, waiting)]);
+    f.refresh();
+    assert_eq!(f.row(&id)["alerts"], 2);
+    // not polled for a while: unknown (age 30 s fresh, 31 s not); nothing else changes
+    let now = (NOW + 1_000).to_string();
+    let at = |ms: u64| -> Json {
+        let t = (NOW + ms).to_string();
+        let (code, d) = f.c.with(
+            &["agents", "session", "list"],
+            &f.vars(&[("ARBITRE_TEST_NOW", t.as_str())]),
+        );
+        assert_eq!(code, 0);
+        d["sessions"][0].clone()
+    };
+    let _ = now;
+    assert_eq!(at(25_000)["state"], "waiting_permission");
+    assert_eq!(at(1_000_000)["state"], "unknown");
+    assert_eq!(at(1_000_000)["alerts"], 2);
+}
+
+#[test]
+fn a_vanished_session_is_not_found_once_a_failed_read_changes_nothing_and_an_unknown_word_is_watched()
+ {
+    // US-2 rows 7, 8, 9; INV-ST38a-5
+    let f = fx("vanish");
+    let a = f.launch("alpha", &[]);
+    let (id, name) = (
+        a["session"].as_str().unwrap().to_string(),
+        format!("oa-{}", a["session"].as_str().unwrap()),
+    );
+    f.refresh();
+    // a failing tool: the poll fails, nothing is written, the session is not lost
+    std::fs::write(f.dir.join("readfail"), "").unwrap();
+    let writes = f.c.writes();
+    assert_eq!(
+        f.refused_or_tool_error(&["agents", "session", "refresh"]),
+        "session_read_failed"
+    );
+    assert_eq!(f.c.writes(), writes);
+    assert_eq!(f.row(&id)["state"], "active");
+    std::fs::remove_file(f.dir.join("readfail")).unwrap();
+    // an unknown value: unknown + the rule "state vocabulary" watched, then cleared
+    f.tool_says(&[("fk1", &name, r#","status":"dreaming""#)]);
+    f.refresh();
+    let row = f.row(&id);
+    assert_eq!(row["state"], "unknown");
+    assert!(row["watched"].to_string().contains("state vocabulary"));
+    f.tool_says(&[("fk1", &name, r#","status":"busy","state":"blocked""#)]);
+    f.refresh();
+    assert!(
+        !f.row(&id)["watched"]
+            .to_string()
+            .contains("state vocabulary")
+    );
+    // vanished from a good read: not found, one alert, still listed
+    f.tool_says(&[]);
+    assert_eq!(f.refresh()["alerts"], 1);
+    assert_eq!(f.refresh()["alerts"], 0);
+    let row = f.row(&id);
+    assert_eq!(
+        (row["state"].as_str(), row["alert"].as_str()),
+        (Some("not_found"), Some("session introuvable"))
+    );
+}
+
+impl Fx {
+    fn refused_or_tool_error(&self, args: &[&str]) -> String {
+        let (code, d) = self.run(args, &[]);
+        assert_eq!(code, 3, "{args:?}: {d}");
+        failure(&d).2
+    }
+}
+
+#[test]
+fn stopped_by_the_tool_is_listed_stopped_and_an_idle_poll_does_not_read() {
+    let f = fx("stopped");
+    let _ = f.c.go(&["module", "enable", "--module", "agents"]);
+    // no session started: the tool is never read
+    f.refresh();
+    assert_eq!(f.log("read.log"), "");
+    let a = f.launch("alpha", &[]);
+    let name = format!("oa-{}", a["session"].as_str().unwrap());
+    f.tool_says(&[("fk1", &name, r#","state":"stopped""#)]);
+    f.refresh();
+    assert_eq!(f.row(a["session"].as_str().unwrap())["state"], "stopped");
+    // the tool forgets it: still stopped, no alert
+    f.tool_says(&[]);
+    assert_eq!(f.refresh()["alerts"], 0);
+    assert_eq!(f.row(a["session"].as_str().unwrap())["state"], "stopped");
+}
+
+#[test]
+fn stop_keeps_the_copy_refuses_the_dead_the_strangers_and_a_copy_in_use() {
+    // rows US-1 13, 14; RG-ST38a-1.6
+    let f = fx("stop");
+    let a = f.launch("alpha", &[]);
+    let b = f.launch("beta", &[]);
+    let c = f.launch("alpha", &[]);
+    let (ia, ib, ic) = (
+        a["session"].as_str().unwrap(),
+        b["session"].as_str().unwrap(),
+        c["session"].as_str().unwrap(),
+    );
+    // a session of another chantier cannot stop it; one of the same chantier can
+    let tb = f.token_of(ib);
+    let by_b = [
+        ("ARBITRE_SESSION", ib),
+        ("ARBITRE_SESSION_TOKEN", tb.as_str()),
+    ];
+    assert_eq!(
+        f.refused(&["agents", "session", "stop", "--id", ia], &by_b),
+        "stop_not_allowed"
+    );
+    assert_eq!(f.log("stop.log"), "");
+    // a gesture authorized in the copy holds it
+    let copy = a["copy"].as_str().unwrap();
+    let (code, d) = f.run(
+        &[
+            "agents",
+            "gesture",
+            "authorize",
+            "--title",
+            "Merge PR #36 of app",
+            "--tool",
+            "claude",
+            "--repo",
+            "app",
+            "--copy",
+            copy,
+            "--command",
+            "gh pr merge 36",
+            "--object",
+            "code_review:acme/app#36",
+        ],
+        &[],
+    );
+    assert_eq!(code, 0, "{d}");
+    let gid = id_of(&d);
+    let s = SqliteStore::open(&f.c.store, &Options::default()).unwrap();
+    let lc = LocalChange {
+        record: RecordId {
+            module: "agents".into(),
+            category: "gesture".into(),
+            id: gid.clone(),
+        },
+        change: Change::field("authorized", br#"{"at":1,"fingerprint":"x"}"#),
+        author: Author::System,
+    };
+    ready(s.apply_local(NOW + 99_000, &[lc])).unwrap();
+    assert_eq!(
+        f.refused(&["agents", "session", "stop", "--id", ia], &[]),
+        "copy_in_use"
+    );
+    assert_eq!(f.log("stop.log"), "");
+    f.c.close(&gid);
+    let tc = f.token_of(ic);
+    let by_c = [
+        ("ARBITRE_SESSION", ic),
+        ("ARBITRE_SESSION_TOKEN", tc.as_str()),
+    ];
+    let d = f.run(&["agents", "session", "stop", "--id", ia], &by_c).1;
+    assert_eq!(d["state"], "stopped", "{d}");
+    assert_eq!(f.log("stop.log").trim(), "fk1");
+    assert_eq!(f.row(ia)["state"], "stopped");
+    assert!(std::path::Path::new(copy).is_dir(), "the copy stays");
+    assert_eq!(
+        f.refused(&["agents", "session", "stop", "--id", ia], &[]),
+        "session_not_live"
+    );
+    assert_eq!(
+        f.refused(&["agents", "session", "stop", "--id", "s-nope"], &[]),
+        "session_not_live"
+    );
+}
+
+#[test]
+fn a_deposit_is_verified_with_the_sessions_own_token_only() {
+    // rows US-1 8, 9, 10, 15; PROP-ST38a-5
+    let f = fx("deposit");
+    let (a, b) = (f.launch("alpha", &[]), f.launch("alpha", &[]));
+    let (ia, ib) = (
+        a["session"].as_str().unwrap(),
+        b["session"].as_str().unwrap(),
+    );
+    let (ta, tb) = (f.token_of(ia), f.token_of(ib));
+    let copy = f.c.copy();
+    let dep = |title: &str, vars: &[(&str, &str)]| {
+        let args = [
+            "agents",
+            "gesture",
+            "authorize",
+            "--title",
+            title,
+            "--tool",
+            "claude",
+            "--repo",
+            "app",
+            "--copy",
+            copy.as_str(),
+            "--command",
+            "gh pr merge 36",
+            "--object",
+            "code_review:acme/app#36",
+        ];
+        f.run(&args, vars)
+    };
+    let (code, d) = dep(
+        "Merge PR #36 of app",
+        &[
+            ("ARBITRE_SESSION", ia),
+            ("ARBITRE_SESSION_TOKEN", ta.as_str()),
+        ],
+    );
+    assert_eq!((code, d["verified"].as_bool()), (0, Some(true)), "{d}");
+    let g = f.c.gestures();
+    assert_eq!(g[0]["depositor"], "verified depositor");
+    assert_eq!(g[0]["waiting"], ia);
+    // b presents a's id with its own token: refused, recorded, nothing deposited
+    let (code, d) = dep(
+        "Merge PR #37 of app",
+        &[
+            ("ARBITRE_SESSION", ia),
+            ("ARBITRE_SESSION_TOKEN", tb.as_str()),
+        ],
+    );
+    assert_eq!((code, failure(&d).2.as_str()), (1, "identity_mismatch"));
+    let (code, d) = dep("Merge PR #38 of app", &[("ARBITRE_SESSION", ib)]);
+    assert_eq!((code, failure(&d).2.as_str()), (1, "identity_mismatch"));
+    assert_eq!(f.c.gestures().len(), 1);
+    assert_eq!(
+        f.c.ok(&["agents", "refusal", "list"])["refusals"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    // no identity, or an id naming no started session: accepted, unverified
+    let (code, d) = dep("Merge PR #39 of app", &[]);
+    assert_eq!((code, d["verified"].as_bool()), (0, Some(false)));
+    let (code, d) = dep("Merge PR #40 of app", &[("ARBITRE_SESSION", "s-unknown")]);
+    assert_eq!((code, d["verified"].as_bool()), (0, Some(false)));
+    // the previous deposit is unchanged
+    let all = f.c.gestures();
+    let verified: Vec<_> = all
+        .iter()
+        .filter(|g| g["depositor"] == "verified depositor")
+        .collect();
+    assert_eq!(verified.len(), 1);
+    assert_eq!(verified[0]["waiting"], ia);
+}
+
+#[test]
+fn the_session_limit_is_the_pilots_alone() {
+    // RG-ST38a-1.3, M2: refused by the CLI, absent from its help
+    let f = fx("limit");
+    let (code, d) = f.run(
+        &["agents", "settings", "session-limit", "--n-sessions", "2"],
+        &[],
+    );
+    assert_eq!((code, failure(&d).2.as_str()), (1, "pilot_only"));
+    let help = support::run(&mut f.c.cmd(&["agents", "settings", "--help"], &[]));
+    assert!(!help.stdout.contains("session-limit"), "{}", help.stdout);
+}

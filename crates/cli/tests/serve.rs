@@ -711,7 +711,7 @@ fn memory_after_start_on_a_seeded_store_stays_under_the_bound() {
 #[test]
 fn idle_threads() {
     // RG-ST35-4.6: main, accept and 4 to 6 pool threads (unnamed, so `arbitre`), 4 workers,
-    // the watcher, the signal thread, and (ST-36) the refresh loop. The presence thread exists
+    // the watcher, the signal thread, the refresh loop (ST-36) and the session loop (ST-38a). The presence thread exists
     // only while a window is open. Nothing else.
     let e = env("serve-threads");
     let s = Server::start(&e, &[]);
@@ -722,10 +722,16 @@ fn idle_threads() {
         *seen.entry(comm.trim().to_string()).or_default() += 1;
     }
     let get = |k: &str| seen.get(k).copied().unwrap_or(0);
-    assert_eq!(seen.len(), 5, "{seen:?}");
+    assert_eq!(seen.len(), 6, "{seen:?}");
     assert_eq!(
-        (get("worker"), get("watch"), get("signal"), get("refresh")),
-        (4, 1, 1, 1),
+        (
+            get("worker"),
+            get("watch"),
+            get("signal"),
+            get("refresh"),
+            get("session")
+        ),
+        (4, 1, 1, 1, 1),
         "{seen:?}"
     );
     assert!((6..=8).contains(&get("arbitre")), "{seen:?}");

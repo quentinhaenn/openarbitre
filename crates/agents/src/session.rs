@@ -1,0 +1,321 @@
+//! Session rules, pure (ST-38a). Specs: `.ctdd/stories/ST-38a/02_specs.md`.
+
+use crate::launcher::{Capability, Observation, ReadError};
+
+/// Defaults of the settings (RG-ST38a-1.3, 2.1, 2.2, 2.5).
+pub const N_SESSIONS: usize = 4;
+pub const A_SESSION_MS: u64 = 30_000;
+pub const P_SESSION_SECS: u64 = 10;
+pub const T_READ_SECS: u64 = 8;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Active,
+    WaitingPermission,
+    Inactive,
+    Stopped,
+    NotFound,
+    Unknown,
+}
+
+impl State {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            State::Active => "active",
+            State::WaitingPermission => "waiting_permission",
+            State::Inactive => "inactive",
+            State::Stopped => "stopped",
+            State::NotFound => "not_found",
+            State::Unknown => "unknown",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<State> {
+        [
+            State::Active,
+            State::WaitingPermission,
+            State::Inactive,
+            State::Stopped,
+            State::NotFound,
+            State::Unknown,
+        ]
+        .into_iter()
+        .find(|x| x.as_str() == s)
+    }
+
+    /// Counts toward the cap: anything not stopped or not found (`unknown` included).
+    pub fn live(self) -> bool {
+        !matches!(self, State::Stopped | State::NotFound)
+    }
+}
+
+/// One observation of a session; `observed_at` is our reading time in ms (RG-ST38a-2.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Report {
+    pub state: State,
+    pub observed_at: u64,
+}
+
+/// The report's state while fresh (age up to `a_session_ms` included), else `unknown`.
+pub fn state_of(report: Option<&Report>, now: u64, a_session_ms: u64) -> State {
+    match report {
+        Some(r) if now.saturating_sub(r.observed_at) <= a_session_ms => r.state,
+        _ => State::Unknown,
+    }
+}
+
+/// State shown now from the stored last observation and the time of the last good read
+/// (`read_at`). An ended session (stopped, not found) stays so; the others age (RG-ST38a-2.1).
+pub fn state_now(
+    stored: Option<State>,
+    read_at: Option<u64>,
+    now: u64,
+    a_session_ms: u64,
+) -> State {
+    match stored {
+        Some(s @ (State::Stopped | State::NotFound)) => s,
+        _ => {
+            let report = stored
+                .zip(read_at)
+                .map(|(state, observed_at)| Report { state, observed_at });
+            state_of(report.as_ref(), now, a_session_ms)
+        }
+    }
+}
+
+/// State of one raw tool entry; `true` when the vocabulary is not known (rule "state vocabulary").
+pub fn map_observation(
+    status: Option<&str>,
+    state: Option<&str>,
+    waiting_for: Option<&str>,
+) -> (State, bool) {
+    let unknown = (State::Unknown, true);
+    if matches!(state, Some("stopped" | "failed")) {
+        return (State::Stopped, false);
+    }
+    match waiting_for {
+        Some("permission prompt") => return (State::WaitingPermission, false),
+        Some(_) => return unknown,
+        None => {}
+    }
+    match status {
+        Some("busy") => return (State::Active, false),
+        Some("idle") => return (State::Inactive, false),
+        Some("waiting") | None => {}
+        Some(_) => return unknown,
+    }
+    match state {
+        Some("blocked" | "done") => (State::Inactive, false),
+        _ => unknown,
+    }
+}
+
+/// An alert of the poll (RG-ST38a-2.2, 2.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Alert {
+    WaitingPermission,
+    NotFound,
+}
+
+impl Alert {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Alert::WaitingPermission => "waiting for permission",
+            Alert::NotFound => "session introuvable",
+        }
+    }
+}
+
+/// One alert per entry into a state; leaving it re-arms (`prev` = last observed state).
+pub fn alert_transition(prev: Option<State>, new: State) -> Option<Alert> {
+    match new {
+        State::WaitingPermission if prev != Some(new) => Some(Alert::WaitingPermission),
+        State::NotFound if prev != Some(new) => Some(Alert::NotFound),
+        _ => None,
+    }
+}
+
+/// A refusal of a start: stable error id and message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refused {
+    pub id: &'static str,
+    pub message: String,
+}
+
+fn refused(id: &'static str, message: &str) -> Refused {
+    Refused {
+        id,
+        message: message.into(),
+    }
+}
+
+/// Steps 1 and 2 of RG-ST38a-1.1 plus the downgrade guard of RG-ST38a-1.5.
+pub fn check_start(
+    caps: &[Capability],
+    sandbox: bool,
+    caller_sandboxed: bool,
+) -> Result<(), Refused> {
+    let has = |c| caps.contains(&c);
+    if !has(Capability::Launch) {
+        return Err(refused(
+            "launcher_cannot_launch",
+            "this tool cannot start sessions",
+        ));
+    }
+    if sandbox && !has(Capability::Restrict) {
+        return Err(refused(
+            "sandbox_unsupported",
+            "this tool cannot restrict a session",
+        ));
+    }
+    if caller_sandboxed && !sandbox {
+        return Err(refused(
+            "sandbox_downgrade",
+            "a sandboxed session cannot start one without sandbox",
+        ));
+    }
+    Ok(())
+}
+
+/// Step 3 of RG-ST38a-1.1: `live` sessions of the chantier against `n_sessions`.
+pub fn check_cap(live: usize, n_sessions: usize) -> Result<(), Refused> {
+    if live >= n_sessions {
+        return Err(refused(
+            "session_cap_reached",
+            &format!("{live} live sessions in this chantier, the limit is {n_sessions}"),
+        ));
+    }
+    Ok(())
+}
+
+/// What a deposit's identity claim comes to (RG-ST38a-1.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Identity {
+    Verified,
+    Mismatch,
+    /// `ARBITRE_SESSION` names no started session.
+    Unstarted,
+}
+
+/// `stored` = digest of the started session named by the claim (`None` if none is);
+/// `claimed` = digest of the token presented.
+pub fn identify(stored: Option<&str>, claimed: Option<&str>) -> Identity {
+    match (stored, claimed) {
+        (None, _) => Identity::Unstarted,
+        (Some(s), Some(c)) if s == c => Identity::Verified,
+        _ => Identity::Mismatch,
+    }
+}
+
+/// A rule that can only be reported, with its reason (RG-ST38a-3.1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Watched {
+    pub rule: &'static str,
+    pub reason: &'static str,
+}
+
+/// Every rule whose capability the tool lacks, then "state vocabulary" while a value is unknown.
+pub fn watched_rules(caps: &[Capability], vocabulary_unknown: bool) -> Vec<Watched> {
+    let table = [
+        (
+            Capability::SendReply,
+            "reply to a running session",
+            "no path to a running session",
+        ),
+        (
+            Capability::Resume,
+            "resume with link",
+            "not offered by this tool yet",
+        ),
+        (
+            Capability::FreshReport,
+            "freshness of the tool's own report",
+            "the tool reports no timestamp: age is our reading time",
+        ),
+        (
+            Capability::ModelEffective,
+            "model in use",
+            "the tool does not report it for this session",
+        ),
+    ];
+    let mut out: Vec<Watched> = table
+        .into_iter()
+        .filter(|(c, ..)| !caps.contains(c))
+        .map(|(_, rule, reason)| Watched { rule, reason })
+        .collect();
+    if vocabulary_unknown {
+        out.push(Watched {
+            rule: "state vocabulary",
+            reason: "the tool reported a value not known here",
+        });
+    }
+    out
+}
+
+/// `[a-z0-9-]+` (path and branch safety, RG-ST38a-1.2).
+pub fn valid_name(s: &str) -> bool {
+    !s.is_empty()
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// `<data>/worktrees/<chantier>/<session>`.
+pub fn copy_path(data: &str, chantier: &str, session: &str) -> String {
+    format!("{data}/worktrees/{chantier}/{session}")
+}
+
+/// `oa/<chantier>/<session>`.
+pub fn branch_name(chantier: &str, session: &str) -> String {
+    format!("oa/{chantier}/{session}")
+}
+
+/// A started session as the poll sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tracked {
+    pub id: String,
+    pub tool_ref: Option<String>,
+    /// Last observed state, `None` before the first poll.
+    pub state: Option<State>,
+    pub vocabulary_unknown: bool,
+}
+
+/// What a poll changes on one session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Update {
+    pub id: String,
+    pub state: State,
+    pub vocabulary_unknown: bool,
+    pub alert: Option<Alert>,
+}
+
+/// Changes only. A failed read changes nothing (INV-ST38a-5); a session with a tool reference
+/// absent from a good read becomes `not_found` unless it already ended.
+pub fn plan_poll(sessions: &[Tracked], read: &Result<Vec<Observation>, ReadError>) -> Vec<Update> {
+    let Ok(seen) = read else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for s in sessions {
+        let Some(tool_ref) = &s.tool_ref else {
+            continue;
+        };
+        let (state, vocab) = match seen.iter().find(|o| &o.tool_ref == tool_ref) {
+            Some(o) => map_observation(
+                o.status.as_deref(),
+                o.state.as_deref(),
+                o.waiting_for.as_deref(),
+            ),
+            None if matches!(s.state, Some(State::Stopped | State::NotFound)) => continue,
+            None => (State::NotFound, false),
+        };
+        if s.state != Some(state) || s.vocabulary_unknown != vocab {
+            out.push(Update {
+                id: s.id.clone(),
+                state,
+                vocabulary_unknown: vocab,
+                alert: alert_transition(s.state, state),
+            });
+        }
+    }
+    out
+}

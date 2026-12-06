@@ -1,0 +1,242 @@
+//! The `Launcher` port: how a tool starts, shows and stops sessions (ST-38a, RG-ST38a-1.1, 2.x).
+//! Blocking calls, run under the action thread. The tool is data: no rule names it.
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Capability {
+    Launch,
+    ReadState,
+    SendReply,
+    Restrict,
+    Stop,
+    Resume,
+    /// The tool's report carries its own timestamp.
+    FreshReport,
+    /// The tool reports the model in use.
+    ModelEffective,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct LaunchSpec {
+    pub name: String,
+    pub copy: String,
+    pub model: Option<String>,
+    pub effort: Option<String>,
+    pub sandbox: bool,
+    pub settings_file: String,
+    pub mcp_config: String,
+    /// Identity of the session; passed to the process, never on a command line.
+    pub env: Vec<(String, String)>,
+    pub prompt: Option<String>,
+    pub max_budget_usd: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LaunchError {
+    Refused(String),
+    Untrusted,
+    Other(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReadError {
+    Timeout,
+    Failed(String),
+    Unparsable(String),
+}
+
+/// One session as the tool shows it: raw words, mapped by `session::map_observation`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Observation {
+    pub tool_ref: String,
+    pub name: String,
+    pub status: Option<String>,
+    pub state: Option<String>,
+    pub waiting_for: Option<String>,
+}
+
+pub trait Launcher {
+    fn capabilities(&self) -> Vec<Capability>;
+    /// Starts a session in `spec.copy`; the tool reference on success.
+    fn launch(&self, spec: &LaunchSpec) -> Result<String, LaunchError>;
+    /// Every session the tool lists, within `timeout`.
+    fn read(&self, timeout: Duration) -> Result<Vec<Observation>, ReadError>;
+    fn stop(&self, tool_ref: &str) -> Result<(), String>;
+}
+
+/// How `SimLauncher::launch` answers.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Mode {
+    #[default]
+    Accept,
+    Refuse(String),
+    Untrusted,
+}
+
+/// `(at ms, status, state, waiting_for)`.
+type Row = (u64, Option<String>, Option<String>, Option<String>);
+
+#[derive(Debug, Default)]
+struct Entry {
+    obs: Observation,
+    /// The last row not after `now` applies.
+    script: Vec<Row>,
+    vanish_at: Option<u64>,
+    stopped: bool,
+}
+
+#[derive(Debug, Default)]
+struct Sim {
+    caps: Vec<Capability>,
+    mode: Mode,
+    read_error: Option<ReadError>,
+    now: u64,
+    entries: Vec<Entry>,
+    launched: Vec<LaunchSpec>,
+    stopped: Vec<String>,
+}
+
+/// Scripted launcher; clones share one state. Time is set by the test (`set_now`).
+#[derive(Debug, Clone)]
+pub struct SimLauncher(Arc<Mutex<Sim>>);
+
+impl Default for SimLauncher {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SimLauncher {
+    /// Every capability, accepting launches.
+    pub fn new() -> Self {
+        use Capability::*;
+        let caps = vec![
+            Launch,
+            ReadState,
+            SendReply,
+            Restrict,
+            Stop,
+            Resume,
+            FreshReport,
+            ModelEffective,
+        ];
+        Self(Arc::new(Mutex::new(Sim {
+            caps,
+            ..Sim::default()
+        })))
+    }
+
+    fn with<T>(&self, f: impl FnOnce(&mut Sim) -> T) -> T {
+        f(&mut self.0.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    pub fn without(self, cap: Capability) -> Self {
+        self.with(|s| s.caps.retain(|c| *c != cap));
+        self
+    }
+
+    pub fn set_mode(&self, mode: Mode) {
+        self.with(|s| s.mode = mode);
+    }
+
+    /// Every read fails with `e` (a hang is `Timeout`); `None` restores it.
+    pub fn set_read_error(&self, e: Option<ReadError>) {
+        self.with(|s| s.read_error = e);
+    }
+
+    pub fn set_now(&self, ms: u64) {
+        self.with(|s| s.now = ms);
+    }
+
+    /// From `at` ms the session `name` shows these words (empty = absent).
+    pub fn script(&self, name: &str, at: u64, status: &str, state: &str, waiting_for: &str) {
+        let some = |s: &str| (!s.is_empty()).then(|| s.to_string());
+        let row = (at, some(status), some(state), some(waiting_for));
+        self.with(|s| {
+            if let Some(e) = s.entries.iter_mut().find(|e| e.obs.name == name) {
+                e.script.push(row);
+            }
+        });
+    }
+
+    /// From `at` ms the session `name` is absent from the tool's list.
+    pub fn vanish(&self, name: &str, at: u64) {
+        self.with(|s| {
+            if let Some(e) = s.entries.iter_mut().find(|e| e.obs.name == name) {
+                e.vanish_at = Some(at);
+            }
+        });
+    }
+
+    pub fn launched(&self) -> Vec<LaunchSpec> {
+        self.with(|s| s.launched.clone())
+    }
+
+    pub fn stopped(&self) -> Vec<String> {
+        self.with(|s| s.stopped.clone())
+    }
+}
+
+impl Launcher for SimLauncher {
+    fn capabilities(&self) -> Vec<Capability> {
+        self.with(|s| s.caps.clone())
+    }
+
+    fn launch(&self, spec: &LaunchSpec) -> Result<String, LaunchError> {
+        self.with(|s| match s.mode.clone() {
+            Mode::Refuse(why) => Err(LaunchError::Refused(why)),
+            Mode::Untrusted => Err(LaunchError::Untrusted),
+            Mode::Accept => {
+                let tool_ref = format!("sim-{}", s.entries.len() + 1);
+                s.launched.push(spec.clone());
+                let first = (s.now, Some("busy".into()), Some("blocked".into()), None);
+                s.entries.push(Entry {
+                    obs: Observation {
+                        tool_ref: tool_ref.clone(),
+                        name: spec.name.clone(),
+                        ..Observation::default()
+                    },
+                    script: vec![first],
+                    ..Entry::default()
+                });
+                Ok(tool_ref)
+            }
+        })
+    }
+
+    fn read(&self, _timeout: Duration) -> Result<Vec<Observation>, ReadError> {
+        self.with(|s| {
+            if let Some(e) = &s.read_error {
+                return Err(e.clone());
+            }
+            let now = s.now;
+            Ok(s.entries
+                .iter()
+                .filter(|e| e.vanish_at.is_none_or(|v| now < v))
+                .map(|e| {
+                    let mut o = e.obs.clone();
+                    if let Some((_, st, state, w)) = e.script.iter().rfind(|r| r.0 <= now) {
+                        (o.status, o.state, o.waiting_for) = (st.clone(), state.clone(), w.clone());
+                    }
+                    if e.stopped {
+                        (o.status, o.state, o.waiting_for) = (None, Some("stopped".into()), None);
+                    }
+                    o
+                })
+                .collect())
+        })
+    }
+
+    fn stop(&self, tool_ref: &str) -> Result<(), String> {
+        self.with(|s| {
+            let Some(e) = s.entries.iter_mut().find(|e| e.obs.tool_ref == tool_ref) else {
+                return Err(format!("no session {tool_ref}"));
+            };
+            e.stopped = true;
+            s.stopped.push(tool_ref.into());
+            Ok(())
+        })
+    }
+}

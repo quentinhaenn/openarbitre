@@ -1,0 +1,1 @@
+Error: Workspace not trusted. Run `claude` in this directory once to accept the trust prompt.

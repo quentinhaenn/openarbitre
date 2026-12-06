@@ -106,3 +106,76 @@ fn unimplemented_operations_say_so() {
     assert_eq!(ready(Git.is_ancestor("r", "a", "b")), Err(want()));
     assert_eq!(ready(Git.default_branch("r")), Err(want()));
 }
+
+fn canon(p: &str) -> String {
+    s(&Path::new(p).canonicalize().unwrap()).to_string()
+}
+
+#[test]
+fn worktree_add_makes_path_and_branch_at_head_and_a_second_add_fails_clean() {
+    let d = repo("wt-add");
+    let wt = tmp("wt-add-copy").join("a copy");
+    ready(Git.worktree_add(s(&d), s(&wt), "oa/c/s-1")).unwrap();
+    assert!(wt.join("a.txt").is_file());
+    assert_eq!(
+        git(&wt, &["rev-parse", "HEAD"]),
+        git(&d, &["rev-parse", "HEAD"])
+    );
+    assert_eq!(git(&wt, &["branch", "--show-current"]).trim(), "oa/c/s-1");
+    let before = git(&d, &["branch", "--list"]);
+    assert!(matches!(
+        ready(Git.worktree_add(s(&d), s(&wt), "oa/c/s-2")),
+        Err(PortError::Failed(_))
+    ));
+    assert_eq!(git(&d, &["branch", "--list"]), before);
+}
+
+#[test]
+fn worktree_add_from_a_detached_head() {
+    let d = repo("wt-detached");
+    git(&d, &["checkout", "-q", "--detach"]);
+    let wt = tmp("wt-detached-copy").join("c");
+    ready(Git.worktree_add(s(&d), s(&wt), "oa/c/s-1")).unwrap();
+    assert_eq!(
+        git(&wt, &["rev-parse", "HEAD"]),
+        git(&d, &["rev-parse", "HEAD"])
+    );
+}
+
+#[test]
+fn worktree_remove_refuses_a_modified_copy_and_removes_a_clean_one_with_its_branch() {
+    let d = repo("wt-remove");
+    let wt = tmp("wt-remove-copy").join("c");
+    ready(Git.worktree_add(s(&d), s(&wt), "oa/c/s-1")).unwrap();
+    std::fs::write(wt.join("a.txt"), "changed").unwrap();
+    assert!(matches!(
+        ready(Git.worktree_remove(s(&d), s(&wt))),
+        Err(PortError::Failed(_))
+    ));
+    assert_eq!(
+        std::fs::read_to_string(wt.join("a.txt")).unwrap(),
+        "changed"
+    );
+    git(&wt, &["checkout", "-q", "--", "a.txt"]);
+    ready(Git.worktree_remove(s(&d), s(&wt))).unwrap();
+    assert!(!wt.exists());
+    assert!(!git(&d, &["branch", "--list"]).contains("oa/c/s-1"));
+}
+
+#[test]
+fn worktree_list_is_sorted_and_handles_spaces() {
+    let d = repo("wt-list");
+    let base = tmp("wt-list-copies");
+    let (b, a) = (base.join("b copy"), base.join("a copy"));
+    ready(Git.worktree_add(s(&d), s(&b), "oa/c/s-b")).unwrap();
+    ready(Git.worktree_add(s(&d), s(&a), "oa/c/s-a")).unwrap();
+    let listed = ready(Git.worktree_list(s(&d))).unwrap();
+    let mut sorted = listed.clone();
+    sorted.sort();
+    assert_eq!(listed, sorted);
+    let mut want = vec![canon(s(&d)), canon(s(&a)), canon(s(&b))];
+    let mut got: Vec<String> = listed.iter().map(|p| canon(p)).collect();
+    want.sort();
+    got.sort();
+    assert_eq!(got, want);
+}
