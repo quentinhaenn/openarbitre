@@ -110,6 +110,13 @@ class TestGraph(unittest.TestCase):
         m = meta({"arbitre-plan": ["arbitre-sqlite"], "arbitre-sqlite": ["arbitre-core"], "arbitre-core": []})
         self.assertTrue(graph.rule_edges(m))
 
+    def test_memory_edges(self):
+        base = {"arbitre-core": []}
+        self.assertEqual(graph.rule_edges(meta({"arbitre-memory": ["arbitre-core"], **base})), [])
+        for dst in ("arbitre-sqlite", "arbitre-sources", "arbitre-plan"):
+            m = meta({"arbitre-memory": ["arbitre-core", dst], dst: ["arbitre-core"], **base})
+            self.assertTrue(graph.rule_edges(m), dst)
+
     def test_module_edges(self):
         base = {"arbitre-core": []}
         for src, dst in (("arbitre-plan", "arbitre-diff"), ("arbitre-diff", "arbitre-sources"),
