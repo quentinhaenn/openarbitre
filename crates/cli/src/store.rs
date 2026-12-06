@@ -82,9 +82,15 @@ pub fn open_existing(path: &Path) -> Result<Option<SqliteStore>, ActionError> {
     if !head.starts_with(b"SQLite format 3\0") || head.get(68..72) != Some(&b"ARBT"[..]) {
         return Err(map_store(StoreError::Corrupted(Damage::NotAStore)));
     }
-    SqliteStore::open(path, &Options::default())
-        .map(Some)
-        .map_err(map_store)
+    // No create flag: a file removed since the check is `None`, never a new store (P-12).
+    let no_create = Options {
+        create: false,
+        ..Options::default()
+    };
+    match SqliteStore::open(path, &no_create) {
+        Err(_) if !path.exists() => Ok(None),
+        r => r.map(Some).map_err(map_store),
+    }
 }
 
 /// `StoreError` → `ToolError` with the ids of RG-ST03-3.3.
@@ -331,6 +337,14 @@ mod tests {
         let q = d.join("b.db");
         drop(open(&q).expect("created"));
         assert!(open_existing(&q).expect("store").is_some());
+        // The open itself must not create (the check-then-open race, without timing luck).
+        let gone = d.join("gone.db");
+        let no_create = Options {
+            create: false,
+            ..Options::default()
+        };
+        assert!(SqliteStore::open(&gone, &no_create).is_err());
+        assert!(!gone.exists());
         let _ = std::fs::remove_dir_all(d);
     }
 
