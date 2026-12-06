@@ -1,9 +1,10 @@
-import { ArrowRight, ArrowUp, BookOpen, Bot, Workflow } from 'lucide-react'
+import { ArrowRight, ArrowUp, Bot, Workflow } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { NOTES, PROJECTS, SESSIONS } from '../data'
+import { PROJECTS, SESSIONS } from '../data'
 import { useStore } from '../store'
 import { Card, cx, RISK, SESSION_STATE } from '../ui'
 import { GestureRow } from './GestureRow'
+import { NoteLink } from './NoteCard'
 import { ProgressBar } from './Progress'
 
 export function Kpi({ label, value, sub, onClick, children }: { label: string; value: ReactNode; sub?: ReactNode; onClick?: () => void; children?: ReactNode }) {
@@ -104,9 +105,7 @@ function MyAgent() {
       </div>
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
         {msgs.map((m, i) => <div key={i} className={cx('max-w-[85%] rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed', m.me ? 'ml-auto bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-800')}>{m.t}
-          {m.cite && <span className="mt-1.5 flex flex-wrap gap-1">{m.cite.map((id) => { const n = NOTES.find((x) => x.id === id)!; return (
-            <button key={id} onClick={() => { s.setNoteFocus(id); s.go('knowledge', n.project) }} className="inline-flex items-center gap-1 rounded-md bg-white px-1.5 py-0.5 text-[11px] text-zinc-600 ring-1 ring-zinc-200 hover:text-indigo-700 cursor-pointer">
-              <BookOpen className="size-3" />{n.title} · {n.project ?? 'Global'}</button>) })}</span>}
+          {m.cite && <span className="mt-1.5 flex flex-wrap gap-1">{m.cite.map((id) => <NoteLink key={id} id={id} />)}</span>}
           {m.to && <button onClick={() => s.go('home', m.to)} className="mt-1.5 flex items-center gap-1 rounded-md bg-white px-1.5 py-0.5 text-[11px] text-indigo-700 ring-1 ring-zinc-200 cursor-pointer"><Workflow className="size-3" />Open the {m.to} orchestrator</button>}</div>)}
         <div ref={end} />
       </div>

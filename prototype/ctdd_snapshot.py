@@ -12,13 +12,20 @@ PLANNED = {'ST-42': 'Shared memory: TBox, contradictions, freshness', 'ST-39': '
 TITLES = {'ST-01': 'Pure merge: HLC, writes, discarded versions'}  # the only story written in French
 ZONE = {'ST-45': 'Std', 'ST-42': 'Full', 'ST-38b': 'Full', 'ST-39': 'Std', 'ST-43': 'Std'}  # ddd_zone: core=Full, supporting=Std, generic=Gen
 prs = {}
-for p in json.loads(subprocess.run(['gh', 'pr', 'list', '--state', 'all', '--limit', '100', '--json', 'number,state,headRefName'], cwd=repo, capture_output=True, text=True).stdout or '[]'):
+for p in json.loads(subprocess.run(['gh', 'pr', 'list', '--state', 'all', '--limit', '100', '--json', 'number,state,headRefName,mergedAt'], cwd=repo, capture_output=True, text=True).stdout or '[]'):
     m = re.match(r'(st-[0-9a-z]+)/(story|code|store|fondations|cloture|pr2|follow-up)$', p['headRefName'])
     if m: prs.setdefault(m[1].upper().replace('ST-A1', 'ST-A1'), p)
 
 def status(v):
     s = (v.get('status', '') if isinstance(v, dict) else str(v)).lower()
     return 'done' if s.startswith(('done', 'passe')) else 'skipped' if s.startswith('skipped') else 'progress' if 'progress' in s else 'todo'
+
+TASK_RE = r'^#+ *(T-\d+[a-z]?) *[:—–-] *(.*)$'
+def plan_tasks(sid, text, pr):
+    when = (pr or {}).get('mergedAt', '')[:10]
+    merged = bool(pr and pr['state'] == 'MERGED')
+    return [{'id': t, 'title': re.sub(r'\*\*.*?\*\*', '', n).replace('`', '').strip(), 'state': 'done' if merged else 'todo',
+             'pr': pr and pr['number'], 'session': f'{sid} build', 'updated': when or 'not started'} for t, n in re.findall(TASK_RE, text, re.M)]
 
 def story(sid, state, tasks=()):
     ph = state.get('phases', {})
@@ -42,7 +49,8 @@ out = []
 for d in sorted((repo / '.ctdd/stories').iterdir()):
     f = d / 'state.json'
     st = json.loads(f.read_text()) if f.exists() else {'feature': (d / '01_story.md').read_text().splitlines()[0].lstrip('# '), 'phases': {k: {'status': 'done'} for k in STEPS}}
-    out.append(story(d.name, st))
+    plan = d / '04_plan.md'
+    out.append(story(d.name, st, plan_tasks(d.name, plan.read_text(), prs.get(d.name.upper())) if plan.exists() else ()))
 
 # ST-41 lives on its open branch; tasks from its plan, done ones from the branch commits
 st41 = json.loads(git('show', 'origin/st-41/story:.ctdd/stories/ST-41/state.json'))
@@ -50,8 +58,7 @@ plan41 = git('show', 'origin/st-41/story:.ctdd/stories/ST-41/04_plan.md')
 log41 = git('log', '--format=%s', 'main..origin/st-41/story')
 done = set(re.findall(r'T-\d', ' '.join(re.findall(r'\((T-[^)]*)\)', log41)).replace('..', ' ')))
 for a, b in re.findall(r'T-(\d)\.\.T-(\d)', log41): done |= {f'T-{i}' for i in range(int(a), int(b) + 1)}
-tasks = [{'id': t, 'title': re.sub(r'\*\*.*?\*\*', '', n).replace('`', '').strip(), 'state': 'done' if t in done else 'todo'}
-         for t, n in re.findall(r'^### (T-\d+) : (.*)$', plan41, re.M)]
+tasks = [{**t, 'state': 'done' if t['id'] in done or t['state'] == 'done' else 'todo'} for t in plan_tasks('ST-41', plan41, prs.get('ST-41'))]
 s41 = story('ST-41', st41, tasks)
 if all(t['state'] == 'done' for t in tasks): s41['steps'][6] = 'done'
 out = [x for x in out if x['id'] != 'ST-41'] + [s41]  # the branch carries the task detail

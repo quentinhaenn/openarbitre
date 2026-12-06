@@ -1,8 +1,8 @@
 // Global prototype state: real reads polled every 3 s, every action is a local stub.
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DEFAULT_PROFILES, effective, load, ORCH_CHAT, PROGRESS, type Story, type Zone, ORCH_GESTURES, PRS, SESSIONS, type Gesture, type RunState, type Session } from './data'
 
-export type Page = 'home' | 'today' | 'prs' | 'knowledge' | 'progress' | 'settings'
+export type Page = 'home' | 'today' | 'prs' | 'knowledge' | 'progress' | 'story' | 'settings'
 export type Term = { id: string; title: string; cwd: string; prefill?: string; intro?: string[]; gestureId?: string; project: string | null }
 
 // Deep link for screenshots: #p=<project>&page=<page>&g=<rank of request>&s=1 (sessions sheet)
@@ -33,7 +33,35 @@ function useStoreValue() {
   const [activeTerm, setActiveTerm] = useState<string | null>(null)
   const [dockOpen, setDockOpen] = useState(false)
   const [capacity, setCapacity] = useState(360) // minutes
-  const [noteFocus, setNoteFocus] = useState<string | null>(null)
+  const [noteFocus, setNoteFocus] = useState<string | null>(H.get('note'))
+  const [storyId, setStoryId] = useState<string | null>(H.get('story'))
+
+  // Browser history: every place (screen, project, story, drawer, sessions panel, note) is one entry; Back restores it.
+  const navKey = new URLSearchParams(Object.entries({ p: project, page: page === 'home' ? null : page, story: page === 'story' ? storyId : null,
+    note: page === 'knowledge' ? noteFocus : null, gid: gestureId, ses: sessionsOpen ? sessionsOpen.focus ?? '1' : null }).filter(([, v]) => v) as [string, string][]).toString()
+  const labels = useRef<string[]>([])
+  const [depth, setDepth] = useState(0)
+  const firstNav = useRef(true)
+  useEffect(() => {
+    if (location.hash.slice(1) === navKey) { firstNav.current = false; return }
+    const i = (history.state?.i ?? 0) + (firstNav.current ? 0 : 1)
+    const where = { home: project ? 'Needs you' : 'Overview', today: 'Today', prs: 'Pull requests', knowledge: 'Knowledge', progress: 'Progress', story: storyId ?? 'Story', settings: 'Settings' }[page]
+    const g = gestureId && all.find((x) => x.id === gestureId)
+    labels.current[i] = g ? `“${g.title}”` : sessionsOpen ? 'Sessions' : `${project ?? 'All projects'} · ${where}`
+    if (firstNav.current) history.replaceState({ i }, '', '#' + navKey)
+    else history.pushState({ i }, '', '#' + navKey)
+    firstNav.current = false
+    setDepth(i)
+  }, [navKey])
+  useEffect(() => {
+    const on = () => {
+      const h = new URLSearchParams(location.hash.slice(1))
+      setProject(h.get('p')); setPage((h.get('page') as Page) ?? 'home'); setStoryId(h.get('story')); setNoteFocus(h.get('note'))
+      setGestureId(h.get('gid')); setSessionsOpen(h.get('ses') ? { focus: h.get('ses') === '1' ? undefined : h.get('ses')! } : null)
+      setDepth(history.state?.i ?? 0)
+    }
+    addEventListener('popstate', on); return () => removeEventListener('popstate', on)
+  }, [])
 
   useEffect(() => {
     let first = H.get('g')
@@ -79,6 +107,8 @@ function useStoreValue() {
     gesture: all.find((g) => g.id === gestureId) ?? null, openGesture: setGestureId,
     sessionsOpen, openSessions: (focus?: string) => setSessionsOpen({ focus }), closeSessions: () => setSessionsOpen(null),
     sessions, setSessions, prs: PRS.filter((p) => !merged.includes(p.n)), mergePr,
+    depth, labels, storyId,
+    openStory: (project: string, id: string) => { setGestureId(null); setProject(project); setStoryId(id); setPage('story') },
     profiles, setProfiles, setZone: (id: string, z: Zone) => setZoneOf((m) => ({ ...m, [id]: z })),
     storiesOf: (p: string) => [...(PROGRESS[p] ?? []), ...(newStories[p] ?? [])].map((x) => { const z = zoneOf[x.id] ?? x.zone; return effective({ ...x, zone: z }, profiles[z]) }),
     newTask, setNewTask,

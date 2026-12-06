@@ -100,7 +100,7 @@ export const WHY: [string, string][] = [
 ]
 export const whyOf = (g: Gesture) => WHY.find(([k]) => g.title.toLowerCase().includes(k.toLowerCase()))?.[1]
 
-export type Note = { id: string; project: string | null; title: string; body: string; tags: string[]; updated: string; relevant?: string[] } // project null = global
+export type Note = { id: string; project: string | null; title: string; body: string; tags: string[]; updated: string; relevant?: string[]; kind?: string; attested?: string; fresh?: 'fresh' | 'aging' | 'stale' } // project null = global
 export const NOTES: Note[] = [
   { id: 'n1', project: 'bulq-app', title: 'Release rules', body: 'Hotfixes go to production only after a preprod check. A deploy outside working hours needs a second look.', tags: ['hotfix', 'production', 'deploy'], updated: '3 d' },
   { id: 'n2', project: 'bulq-app', title: 'Supplier filters design', body: 'Filters are applied server side; the front only sends the query.', tags: ['supplier', 'pr #212'], updated: '1 d' },
@@ -116,6 +116,13 @@ export const NOTES: Note[] = [
   { id: 'g4', project: null, title: 'Choosing an outside service', body: 'Prefer what runs locally. An outside service needs a monthly cost ceiling and an exit plan written down.', tags: ['search engine', 'hosted', 'service'], updated: '1 m', relevant: ['docs-site', 'search-api'] },
   { id: 'g5', project: null, title: 'My working hours', body: 'Deep work 9:00 to 12:00, no meetings. Reviews and merges after lunch.', tags: ['planning'], updated: '2 m' },
 ]
+const META: Record<string, Partial<Note>> = {
+  n1: { kind: 'rule', attested: 'by the Login hotfix session, 2 d ago', fresh: 'fresh' }, n3: { kind: 'rule', attested: 'by you, 2 w ago', fresh: 'aging' },
+  n4: { kind: 'fact', attested: 'by the Login hotfix session, 1 h ago', fresh: 'fresh' }, n5: { kind: 'fact', attested: 'by the Index migration session, 4 d ago', fresh: 'aging' },
+  n7: { kind: 'decision', attested: 'by the Docs search study session, 1 h ago', fresh: 'fresh' }, g1: { kind: 'convention', attested: 'by you, 1 w ago', fresh: 'fresh' },
+  g2: { kind: 'convention', attested: 'by you, 3 w ago', fresh: 'aging' }, g4: { kind: 'convention', attested: 'by you, 1 m ago', fresh: 'stale' },
+}
+NOTES.forEach((n) => Object.assign(n, { kind: 'fact', attested: `by a session, ${n.updated} ago`, fresh: 'fresh' }, META[n.id]))
 export const globalFor = (p: string) => NOTES.filter((n) => !n.project && n.relevant?.includes(p))
 export const notesOf = (g: Gesture) => NOTES.filter((n) => (n.project === g.project || (!n.project && n.relevant?.includes(g.project ?? ''))) && n.tags.some((t) => g.title.toLowerCase().includes(t)))
 
@@ -155,16 +162,16 @@ export const FILES: Record<string, { text: string; what: string; affects: string
 export type Step = 'done' | 'progress' | 'waiting' | 'todo' | 'skipped' | 'notreq'
 export type Zone = 'Full' | 'Std' | 'Gen'
 export type Profile = { phases: boolean[]; da: 'always' | 'optional' | 'never' }
-export const ZONES: Record<Zone, string> = { Full: 'Critical code (core rules, security, money): the full cycle.', Std: 'Normal code: no separate architecture step.', Gen: 'Generic code (CRUD, forms, glue): a quick spec, the plan, build and review.' }
+export const ZONES: Record<Zone, string> = { Full: 'Critical code (core rules, security, money): the full cycle.', Std: 'Normal code: no separate architecture step.', Gen: 'Generic code (CRUD, forms, glue): a one-line story, a quick spec, the plan, build and review.' }
 // index 4 (devil's advocate) is driven by `da`
 export const DEFAULT_PROFILES: Record<Zone, Profile> = {
   Full: { phases: [true, true, true, true, true, true, true, true], da: 'always' },
   Std: { phases: [true, true, false, true, true, true, true, true], da: 'always' },
-  Gen: { phases: [false, true, false, true, true, false, true, true], da: 'optional' },
+  Gen: { phases: [true, true, false, true, true, false, true, true], da: 'optional' }, // story = one line, the task's title
 }
 export const required = (p: Profile, i: number) => i === 4 ? p.da !== 'never' : p.phases[i]
 export type TaskState = 'done' | 'progress' | 'blocked' | 'todo'
-export type Story = { id: string; title: string; zone: Zone; steps: Step[]; wait: string | null; questions: number; pr: { n: number; state: string } | null; tasks: { id: string; title: string; state: TaskState }[]; note?: string }
+export type Story = { id: string; title: string; zone: Zone; steps: Step[]; wait: string | null; questions: number; pr: { n: number; state: string } | null; tasks: { id: string; title: string; state: TaskState; pr?: number | null; session?: string; updated?: string; notes?: string[] }[]; note?: string }
 export const PHASES = ['Story', 'Specs', 'Architecture', 'Plan', 'Devil\'s advocate', 'Skeleton', 'Build', 'Review']
 const D = 'done' as Step, P = 'progress' as Step, W = 'waiting' as Step, T = 'todo' as Step, K = 'skipped' as Step
 const ZONE_OF: Record<string, Zone> = { 'BA-14': 'Full', 'BA-15': 'Gen', 'BA-16': 'Gen', 'SA-6': 'Gen', 'SA-8': 'Full', 'SA-9': 'Gen', 'DS-1': 'Gen', 'DS-2': 'Gen', 'DS-3': 'Gen' }
@@ -178,7 +185,7 @@ export const PROGRESS: Record<string, Story[]> = {
     st('BA-13', 'Login loop on Safari (hotfix)', [D, D, K, D, D, K, D, W], 'Deploy the login hotfix', { n: 215, state: 'open' }),
     st('BA-14', 'Payment setup', [D, D, D, D, D, D, P, T], null, null, [
       { id: 'T-1', title: 'Payment client and its port', state: 'done' }, { id: 'T-2', title: 'Checkout wiring', state: 'done' },
-      { id: 'T-3', title: 'Payment API key in the vault', state: 'blocked' }, { id: 'T-4', title: 'End-to-end test on the sandbox', state: 'todo' }]),
+      { id: 'T-3', title: 'Payment API key in the vault', state: 'blocked', notes: ['n3', 'g2'] }, { id: 'T-4', title: 'End-to-end test on the sandbox', state: 'todo' }]),
     st('BA-15', 'Onboarding emails', [D, W, T, T, T, T, T, T], '3 questions in the specs'), st('BA-16', 'Invoices export', [T, T, T, T, T, T, T, T]),
   ],
   'search-api': [
@@ -193,6 +200,19 @@ export const PROGRESS: Record<string, Story[]> = {
     st('DS-4', 'Docs search', [D, W, T, T, T, T, T, T], 'Choose the docs search engine'),
   ],
 }
+for (const [p, list] of Object.entries(PROGRESS)) if (p !== 'openarbitre') for (const x of list) x.tasks.forEach((t) => Object.assign(t, {
+  pr: x.pr?.n ?? null, session: SESSIONS.find((y) => y.project === p && !y.orchestrator && x.title.toLowerCase().includes(y.name.toLowerCase().split(' ')[0]))?.name ?? `${x.id} build`,
+  updated: { done: 'yesterday', progress: '12 min ago', blocked: '25 min ago', todo: 'not started' }[t.state],
+}))
+// ST-45 has no plan yet (step 4); its prototype iterations stand in as tasks (stub)
+const st45 = (REAL_PROGRESS as Story[]).find((x) => x.id === 'ST-45')
+if (st45) st45.tasks = [
+  { id: 'P-1', title: 'Prototype v1, first screens', state: 'done', pr: null, session: 'ST-45 interface prototype', updated: '2026-12-06' },
+  { id: 'P-2', title: 'Prototype v2, redesign after feedback', state: 'done', pr: null, session: 'ST-45 interface prototype', updated: '2026-12-06' },
+  { id: 'P-3', title: 'Prototype v3, terminals, progress, orchestrators, zones', state: 'done', pr: null, session: 'ST-45 interface prototype', updated: '2026-12-06' },
+  { id: 'P-4', title: 'Prototype v4, story tasks, knowledge cards, back navigation', state: 'progress', pr: null, session: 'ST-45 interface prototype', updated: 'now', notes: ['g3'] },
+  { id: 'P-5', title: 'Annotated wireframe, one screenshot per journey', state: 'todo' },
+]
 export const storyState = (x: Story): 'waiting' | 'progress' | 'todo' | 'done' =>
   x.steps.includes('waiting') ? 'waiting' : x.steps.includes('progress') ? 'progress' : x.steps.every((v) => v === 'todo' || v === 'notreq') ? 'todo' : x.steps.every((v) => v === 'done' || v === 'skipped' || v === 'notreq') ? 'done' : 'progress'
 // phases the zone does not require and that never ran show as "not required"

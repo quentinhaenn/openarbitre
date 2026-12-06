@@ -19,7 +19,128 @@
    "n": 2,
    "state": "merged"
   },
-  "tasks": []
+  "tasks": [
+   {
+    "id": "T-0",
+    "title": "Gestes préalables, envoi initial, protection de main",
+    "state": "done",
+    "pr": 2,
+    "session": "ST-01 build",
+    "updated": "2026-11-04"
+   },
+   {
+    "id": "T-1",
+    "title": "Assainir le workspace et déclarer les dépendances communes",
+    "state": "done",
+    "pr": 2,
+    "session": "ST-01 build",
+    "updated": "2026-11-04"
+   },
+   {
+    "id": "T-2",
+    "title": "Décision de dépendances et guide de contribution",
+    "state": "done",
+    "pr": 2,
+    "session": "ST-01 build",
+    "updated": "2026-11-04"
+   },
+   {
+    "id": "T-3",
+    "title": "Marques, horloge hybride, avances, port Clock (hlc.rs, clock.rs)",
+    "state": "done",
+    "pr": 2,
+    "session": "ST-01 build",
+    "updated": "2026-11-04"
+   },
+   {
+    "id": "T-4",
+    "title": "Écritures et validation de lot (write.rs)",
+    "state": "done",
+    "pr": 2,
+    "session": "ST-01 build",
+    "updated": "2026-11-04"
+   },
+   {
+    "id": "T-5",
+    "title": "Journal, écriture locale, fusion, projection, écartées, anomalies (merge.rs, partie 1)",
+    "state": "done",
+    "pr": 2,
+    "session": "ST-01 build",
+    "updated": "2026-11-04"
+   },
+   {
+    "id": "T-6",
+    "title": "Conflits et rapports triés (merge.rs, partie 2)",
+    "state": "done",
+    "pr": 2,
+    "session": "ST-01 build",
+    "updated": "2026-11-04"
+   },
+   {
+    "id": "T-7",
+    "title": "Appareils simulés, oracle causal et propriétés de convergence",
+    "state": "done",
+    "pr": 2,
+    "session": "ST-01 build",
+    "updated": "2026-11-04"
+   },
+   {
+    "id": "T-8",
+    "title": "Aide graphe.py (arêtes, interdites, communes, pureté)",
+    "state": "done",
+    "pr": 2,
+    "session": "ST-01 build",
+    "updated": "2026-11-04"
+   },
+   {
+    "id": "T-9",
+    "title": "Aide mutation.py (zones, équivalents, scores, rapport)",
+    "state": "done",
+    "pr": 2,
+    "session": "ST-01 build",
+    "updated": "2026-11-04"
+   },
+   {
+    "id": "T-10",
+    "title": "Exécuteur ci.sh, versions épinglées et les six contrôles",
+    "state": "done",
+    "pr": 2,
+    "session": "ST-01 build",
+    "updated": "2026-11-04"
+   },
+   {
+    "id": "T-11",
+    "title": "Workflows GitHub Actions et juge",
+    "state": "done",
+    "pr": 2,
+    "session": "ST-01 build",
+    "updated": "2026-11-04"
+   },
+   {
+    "id": "T-12",
+    "title": "Démonstrations rouges (branches jetables, jamais envoyées)",
+    "state": "done",
+    "pr": 2,
+    "session": "ST-01 build",
+    "updated": "2026-11-04"
+   },
+   {
+    "id": "T-13",
+    "title": "Passe de simplification (arbitrage de l'archi)",
+    "state": "done",
+    "pr": 2,
+    "session": "ST-01 build",
+    "updated": "2026-11-04"
+   },
+   {
+    "id": "T-14",
+    "title": "PR de ST-01, mutation sur elle-même, check requis",
+    "state": "done",
+    "pr": 2,
+    "session": "ST-01 build",
+    "updated": "2026-11-04"
+   }
+  ]
  },
  {
   "id": "ST-02",
@@ -41,7 +162,136 @@
    "n": 6,
    "state": "merged"
   },
-  "tasks": []
+  "tasks": [
+   {
+    "id": "T-1",
+    "title": "Exclude Gen-zone files from CI mutation",
+    "state": "done",
+    "pr": 6,
+    "session": "ST-02 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-2",
+    "title": "Open, label and merge PR 1",
+    "state": "done",
+    "pr": 6,
+    "session": "ST-02 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-3",
+    "title": "Scaffold arbitre-sqlite, core test target, zones",
+    "state": "done",
+    "pr": 6,
+    "session": "ST-02 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-4",
+    "title": "Restored clock, rebuild, stamp_local (store.rs part 1)",
+    "state": "done",
+    "pr": 6,
+    "session": "ST-02 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-5",
+    "title": "Received path, idempotence, Q-A guard (store.rs part 2)",
+    "state": "done",
+    "pr": 6,
+    "session": "ST-02 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-6",
+    "title": "Contract suite and reference model (support/contract.rs)",
+    "state": "done",
+    "pr": 6,
+    "session": "ST-02 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-7",
+    "title": "SimStore with fault injection; non-Send compile test",
+    "state": "done",
+    "pr": 6,
+    "session": "ST-02 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-8",
+    "title": "SQLite open: creation, verification, settings, error mapping",
+    "state": "done",
+    "pr": 6,
+    "session": "ST-02 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-9",
+    "title": "SQLite impl Store; contract suite on SQLite; first poll; busy",
+    "state": "done",
+    "pr": 6,
+    "session": "ST-02 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-10",
+    "title": "Forced-stop harness (E-ST02-1) and concurrent creation",
+    "state": "done",
+    "pr": 6,
+    "session": "ST-02 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-11",
+    "title": "Interleaved processes (E-ST02-3)",
+    "state": "done",
+    "pr": 6,
+    "session": "ST-02 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-12",
+    "title": "Full storage (E-ST02-2) with a fault VFS",
+    "state": "done",
+    "pr": 6,
+    "session": "ST-02 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-13",
+    "title": "Open-time check (Q-P5), damage and incompatible versions (E-ST02-4)",
+    "state": "done",
+    "pr": 6,
+    "session": "ST-02 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-14",
+    "title": "Glossary rows in CONTRIBUTING.md",
+    "state": "done",
+    "pr": 6,
+    "session": "ST-02 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-15",
+    "title": "Measure CI time on CI, settle run counts, full local verdict",
+    "state": "done",
+    "pr": 6,
+    "session": "ST-02 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-16",
+    "title": "Finish and merge PR 2",
+    "state": "done",
+    "pr": 6,
+    "session": "ST-02 build",
+    "updated": "2026-11-05"
+   }
+  ]
  },
  {
   "id": "ST-03",
@@ -63,7 +313,72 @@
    "n": 8,
    "state": "merged"
   },
-  "tasks": []
+  "tasks": [
+   {
+    "id": "T-1",
+    "title": "Skeleton — scaffold, types, red tests, zones",
+    "state": "done",
+    "pr": 8,
+    "session": "ST-03 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-2",
+    "title": "Value, canonical JSON, human rendering, categories, result document",
+    "state": "done",
+    "pr": 8,
+    "session": "ST-03 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-3",
+    "title": "Descriptor, schema subset, catalogue build, conformance",
+    "state": "done",
+    "pr": 8,
+    "session": "ST-03 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-4",
+    "title": "Store location, opening, error mapping",
+    "state": "done",
+    "pr": 8,
+    "session": "ST-03 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-5",
+    "title": "Test module and module list",
+    "state": "done",
+    "pr": 8,
+    "session": "ST-03 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-6",
+    "title": "Derived command line and the main pipeline",
+    "state": "done",
+    "pr": 8,
+    "session": "ST-03 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-7",
+    "title": "Published exit-code table and glossary",
+    "state": "done",
+    "pr": 8,
+    "session": "ST-03 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-8",
+    "title": "Finish and merge the ST-03 PR",
+    "state": "done",
+    "pr": 8,
+    "session": "ST-03 build",
+    "updated": "2026-11-05"
+   }
+  ]
  },
  {
   "id": "ST-04",
@@ -85,7 +400,72 @@
    "n": 10,
    "state": "merged"
   },
-  "tasks": []
+  "tasks": [
+   {
+    "id": "T-1",
+    "title": "Skeleton — types, signatures, red tests, zones",
+    "state": "done",
+    "pr": 10,
+    "session": "ST-04 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-2",
+    "title": "Core module contract and store view",
+    "state": "done",
+    "pr": 10,
+    "session": "ST-04 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-3",
+    "title": "Time zone and pinned time",
+    "state": "done",
+    "pr": 10,
+    "session": "ST-04 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-4",
+    "title": "Foundation dispatcher, enabled state, main pipeline",
+    "state": "done",
+    "pr": 10,
+    "session": "ST-04 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-5",
+    "title": "Fake module and revalidation on enable",
+    "state": "done",
+    "pr": 10,
+    "session": "ST-04 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-6",
+    "title": "Signals",
+    "state": "done",
+    "pr": 10,
+    "session": "ST-04 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-7",
+    "title": "Observer, surface registry, generic conformance test",
+    "state": "done",
+    "pr": 10,
+    "session": "ST-04 build",
+    "updated": "2026-11-05"
+   },
+   {
+    "id": "T-8",
+    "title": "Docs, glossary, close the PR",
+    "state": "done",
+    "pr": 10,
+    "session": "ST-04 build",
+    "updated": "2026-11-05"
+   }
+  ]
  },
  {
   "id": "ST-05",
@@ -107,7 +487,48 @@
    "n": 26,
    "state": "merged"
   },
-  "tasks": []
+  "tasks": [
+   {
+    "id": "T-0",
+    "title": "Gate — ST-A1 PR 1 merged",
+    "state": "done",
+    "pr": 26,
+    "session": "ST-05 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-1",
+    "title": "Skeleton — crate, signatures, red tests, zones",
+    "state": "done",
+    "pr": 26,
+    "session": "ST-05 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-2",
+    "title": "Pure rules (item.rs)",
+    "state": "done",
+    "pr": 26,
+    "session": "ST-05 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-3",
+    "title": "Actions, transaction, revalidation (lib.rs)",
+    "state": "done",
+    "pr": 26,
+    "session": "ST-05 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-4",
+    "title": "CLI acceptance, docs, PR",
+    "state": "done",
+    "pr": 26,
+    "session": "ST-05 build",
+    "updated": "2026-12-05"
+   }
+  ]
  },
  {
   "id": "ST-06",
@@ -129,7 +550,96 @@
    "n": 101,
    "state": "merged"
   },
-  "tasks": []
+  "tasks": [
+   {
+    "id": "T-0",
+    "title": "Gate and facts (10 min)",
+    "state": "done",
+    "pr": 101,
+    "session": "ST-06 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-1",
+    "title": "Skeleton: crate layout, signatures, red tests (50 min)",
+    "state": "done",
+    "pr": 101,
+    "session": "ST-06 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-2",
+    "title": "Rank keys and stack order (35 min)",
+    "state": "done",
+    "pr": 101,
+    "session": "ST-06 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-3",
+    "title": "Score, weights, breakdown, proposed order (35 min)",
+    "state": "done",
+    "pr": 101,
+    "session": "ST-06 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-4",
+    "title": "Insertion, first sight, move, apply (50 min)",
+    "state": "done",
+    "pr": 101,
+    "session": "ST-06 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-5",
+    "title": "Wiring of PR 1 (80 min)",
+    "state": "done",
+    "pr": 101,
+    "session": "ST-06 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-6",
+    "title": "Properties and PR 1 close (30 min)",
+    "state": "done",
+    "pr": 101,
+    "session": "ST-06 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-7",
+    "title": "Current gesture, pinned question, announcement (35 min)",
+    "state": "done",
+    "pr": 101,
+    "session": "ST-06 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-8",
+    "title": "plan now, shown clearing (45 min)",
+    "state": "done",
+    "pr": 101,
+    "session": "ST-06 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-9",
+    "title": "Properties of US-34 (30 min)",
+    "state": "done",
+    "pr": 101,
+    "session": "ST-06 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-10",
+    "title": "Display cost, measurement, PR 2 close (30 min)",
+    "state": "done",
+    "pr": 101,
+    "session": "ST-06 build",
+    "updated": "2026-12-05"
+   }
+  ]
  },
  {
   "id": "ST-07",
@@ -173,7 +683,120 @@
    "n": 18,
    "state": "merged"
   },
-  "tasks": []
+  "tasks": [
+   {
+    "id": "T-0",
+    "title": "Mutation copies keep .git (PR 0, ci-change)",
+    "state": "done",
+    "pr": 18,
+    "session": "ST-22 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-1",
+    "title": "Crate arbitre-diff, the port and the fact model",
+    "state": "done",
+    "pr": 18,
+    "session": "ST-22 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-2",
+    "title": "Invariants file reading, every problem with its position",
+    "state": "done",
+    "pr": 18,
+    "session": "ST-22 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-3",
+    "title": "The pure check: matching, verdict, suspect, unreadable, bypass, not checked",
+    "state": "done",
+    "pr": 18,
+    "session": "ST-22 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-4",
+    "title": "Report value, schema, error ids, headline",
+    "state": "done",
+    "pr": 18,
+    "session": "ST-22 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-5",
+    "title": "Rust reader, crate and module identity",
+    "state": "done",
+    "pr": 18,
+    "session": "ST-22 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-6",
+    "title": "Rust reader, use trees, extern crate, resolution, macro bodies, errors",
+    "state": "done",
+    "pr": 18,
+    "session": "ST-22 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-7",
+    "title": "Rust reader, code paths and macro arguments",
+    "state": "done",
+    "pr": 18,
+    "session": "ST-22 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-8",
+    "title": "Repository listing and disk reading (shell), check(cwd)",
+    "state": "done",
+    "pr": 18,
+    "session": "ST-22 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-9",
+    "title": "Wiring and CLI acceptance",
+    "state": "done",
+    "pr": 18,
+    "session": "ST-22 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-10",
+    "title": "Dogfooding, user documentation, frame amendment",
+    "state": "done",
+    "pr": 18,
+    "session": "ST-22 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-11",
+    "title": "Trials on 2–3 Rust OSS repositories",
+    "state": "done",
+    "pr": 18,
+    "session": "ST-22 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-12",
+    "title": "Gate for PR 1",
+    "state": "done",
+    "pr": 18,
+    "session": "ST-22 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-13",
+    "title": "The judge runs main's binary (PR 2, ci-change)",
+    "state": "done",
+    "pr": 18,
+    "session": "ST-22 build",
+    "updated": "2026-12-05"
+   }
+  ]
  },
  {
   "id": "ST-33",
@@ -195,7 +818,64 @@
    "n": 98,
    "state": "merged"
   },
-  "tasks": []
+  "tasks": [
+   {
+    "id": "T-1",
+    "title": "arbitre-sources and the Git adapter",
+    "state": "done",
+    "pr": 98,
+    "session": "ST-33 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-2",
+    "title": "arbitre-agents skeleton, keys, strip, settings reader",
+    "state": "done",
+    "pr": 98,
+    "session": "ST-33 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-3",
+    "title": "Gesture rules (pure)",
+    "state": "done",
+    "pr": 98,
+    "session": "ST-33 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-5",
+    "title": "Module wiring: three deposit actions, refusal record, listings",
+    "state": "done",
+    "pr": 98,
+    "session": "ST-33 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-4",
+    "title": "Report rules (pure)",
+    "state": "done",
+    "pr": 98,
+    "session": "ST-33 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-6",
+    "title": "Report action and framing batch",
+    "state": "done",
+    "pr": 98,
+    "session": "ST-33 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-7",
+    "title": "Revalidate, docs, PR bodies",
+    "state": "done",
+    "pr": 98,
+    "session": "ST-33 build",
+    "updated": "2026-12-05"
+   }
+  ]
  },
  {
   "id": "ST-34",
@@ -217,7 +897,64 @@
    "n": 106,
    "state": "merged"
   },
-  "tasks": []
+  "tasks": [
+   {
+    "id": "T-1",
+    "title": "Reconciliation types and reconcile_source",
+    "state": "done",
+    "pr": 106,
+    "session": "ST-34 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-2",
+    "title": "Unknown, flags, candidates, question, due",
+    "state": "done",
+    "pr": 106,
+    "session": "ST-34 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-3",
+    "title": "Gh forge adapter",
+    "state": "done",
+    "pr": 106,
+    "session": "ST-34 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-4",
+    "title": "Bounded reads",
+    "state": "done",
+    "pr": 106,
+    "session": "ST-34 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-5",
+    "title": "Glue and action",
+    "state": "done",
+    "pr": 106,
+    "session": "ST-34 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-6",
+    "title": "Serve guard",
+    "state": "done",
+    "pr": 106,
+    "session": "ST-34 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-7",
+    "title": "Docs and state",
+    "state": "done",
+    "pr": 106,
+    "session": "ST-34 build",
+    "updated": "2026-12-05"
+   }
+  ]
  },
  {
   "id": "ST-35",
@@ -239,7 +976,112 @@
    "n": 102,
    "state": "merged"
   },
-  "tasks": []
+  "tasks": [
+   {
+    "id": "T-1",
+    "title": "Zones file and the call extraction",
+    "state": "done",
+    "pr": 102,
+    "session": "ST-35 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-2",
+    "title": "Exposure rules, pure",
+    "state": "done",
+    "pr": 102,
+    "session": "ST-35 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-3",
+    "title": "Refusal log and change registry, pure",
+    "state": "done",
+    "pr": 102,
+    "session": "ST-35 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-4a",
+    "title": "The process: arguments, bind, store check, signals, workers, stop",
+    "state": "done",
+    "pr": 102,
+    "session": "ST-35 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-4b",
+    "title": "Routes, validation, containment, static files",
+    "state": "done",
+    "pr": 102,
+    "session": "ST-35 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-5",
+    "title": "Watcher and /api/changes",
+    "state": "done",
+    "pr": 102,
+    "session": "ST-35 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-6",
+    "title": "The GUI test surface and the generic parity",
+    "state": "done",
+    "pr": 102,
+    "session": "ST-35 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-7",
+    "title": "Idle guarantees, decision record, local measure",
+    "state": "done",
+    "pr": 102,
+    "session": "ST-35 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-8",
+    "title": "arbitre-web: crate, pure view model, workspace health",
+    "state": "done",
+    "pr": 102,
+    "session": "ST-35 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-9",
+    "title": "Leptos mount, fetch loop, manifest, icons",
+    "state": "done",
+    "pr": 102,
+    "session": "ST-35 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-10",
+    "title": "serve install and uninstall",
+    "state": "done",
+    "pr": 102,
+    "session": "ST-35 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-11",
+    "title": "README and G-2",
+    "state": "done",
+    "pr": 102,
+    "session": "ST-35 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-12",
+    "title": "The three scripts",
+    "state": "done",
+    "pr": 102,
+    "session": "ST-35 build",
+    "updated": "2026-12-05"
+   }
+  ]
  },
  {
   "id": "ST-36",
@@ -261,7 +1103,80 @@
    "n": 107,
    "state": "merged"
   },
-  "tasks": []
+  "tasks": [
+   {
+    "id": "T-1",
+    "title": "Presence window, authenticator record, limits (pure, core)",
+    "state": "done",
+    "pr": 107,
+    "session": "ST-36 build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-2",
+    "title": "WebAuthn verification, base64url, challenge store (pure, native)",
+    "state": "done",
+    "pr": 107,
+    "session": "ST-36 build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-3",
+    "title": "View model of the page (pure, crates/web)",
+    "state": "done",
+    "pr": 107,
+    "session": "ST-36 build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-4",
+    "title": "Lock reader, presence shell and presence routes",
+    "state": "done",
+    "pr": 107,
+    "session": "ST-36 build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-5",
+    "title": "The gate and the pilot route",
+    "state": "done",
+    "pr": 107,
+    "session": "ST-36 build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-6",
+    "title": "Refresh loop",
+    "state": "done",
+    "pr": 107,
+    "session": "ST-36 build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-7",
+    "title": "The page",
+    "state": "done",
+    "pr": 107,
+    "session": "ST-36 build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-8",
+    "title": "Decision record, README, error ids, zones, state",
+    "state": "done",
+    "pr": 107,
+    "session": "ST-36 build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-9",
+    "title": "Reorder on screen (Q3 (b))",
+    "state": "done",
+    "pr": 107,
+    "session": "ST-36 build",
+    "updated": "2026-12-06"
+   }
+  ]
  },
  {
   "id": "ST-37",
@@ -283,7 +1198,64 @@
    "n": 108,
    "state": "merged"
   },
-  "tasks": []
+  "tasks": [
+   {
+    "id": "T-1",
+    "title": "Exec rules, pure (PR 1)",
+    "state": "done",
+    "pr": 108,
+    "session": "ST-37 build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-2",
+    "title": "Lease typestate and process group (PR 2)",
+    "state": "done",
+    "pr": 108,
+    "session": "ST-37 build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-3",
+    "title": "Run action and envelope (PR 2)",
+    "state": "done",
+    "pr": 108,
+    "session": "ST-37 build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-4",
+    "title": "Recovery (PR 2)",
+    "state": "done",
+    "pr": 108,
+    "session": "ST-37 build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-5",
+    "title": "Interrupt (PR 2)",
+    "state": "done",
+    "pr": 108,
+    "session": "ST-37 build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-6",
+    "title": "Source read applied after the outcome (PR 3)",
+    "state": "done",
+    "pr": 108,
+    "session": "ST-37 build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-7",
+    "title": "Docs, state, PR bodies (PR 3)",
+    "state": "done",
+    "pr": 108,
+    "session": "ST-37 build",
+    "updated": "2026-12-06"
+   }
+  ]
  },
  {
   "id": "ST-37b",
@@ -327,7 +1299,72 @@
    "n": 113,
    "state": "merged"
   },
-  "tasks": []
+  "tasks": [
+   {
+    "id": "T-1",
+    "title": "Pure session rules",
+    "state": "done",
+    "pr": 113,
+    "session": "ST-38a build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-2",
+    "title": "Launcher port and SimLauncher",
+    "state": "done",
+    "pr": 113,
+    "session": "ST-38a build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-3",
+    "title": "Real Repo::worktree_add/remove/list in Git",
+    "state": "done",
+    "pr": 113,
+    "session": "ST-38a build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-4",
+    "title": "Start, list, stop actions and the settings",
+    "state": "done",
+    "pr": 113,
+    "session": "ST-38a build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-5",
+    "title": "Verified deposit",
+    "state": "done",
+    "pr": 113,
+    "session": "ST-38a build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-6",
+    "title": "Poll loop and alerts",
+    "state": "done",
+    "pr": 113,
+    "session": "ST-38a build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-7",
+    "title": "Claude Code adapter on fixtures",
+    "state": "done",
+    "pr": 113,
+    "session": "ST-38a build",
+    "updated": "2026-12-06"
+   },
+   {
+    "id": "T-8",
+    "title": "Local contract test and docs",
+    "state": "done",
+    "pr": 113,
+    "session": "ST-38a build",
+    "updated": "2026-12-06"
+   }
+  ]
  },
  {
   "id": "ST-44",
@@ -349,7 +1386,72 @@
    "n": 105,
    "state": "merged"
   },
-  "tasks": []
+  "tasks": [
+   {
+    "id": "T-1",
+    "title": "pilot.rs, decisions of the pilot actions",
+    "state": "done",
+    "pr": 105,
+    "session": "ST-44 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-2",
+    "title": "reply.rs, identity and reading",
+    "state": "done",
+    "pr": 105,
+    "session": "ST-44 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-3",
+    "title": "In-process harness, grant, revoke, settings set",
+    "state": "done",
+    "pr": 105,
+    "session": "ST-44 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-3b",
+    "title": "send-back, done, resolve",
+    "state": "done",
+    "pr": 105,
+    "session": "ST-44 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-3c",
+    "title": "Withdraw one's own gesture (Q1 (b))",
+    "state": "done",
+    "pr": 105,
+    "session": "ST-44 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-5",
+    "title": "Redeposit after a stale revision",
+    "state": "done",
+    "pr": 105,
+    "session": "ST-44 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-4",
+    "title": "agents.reply and list columns",
+    "state": "done",
+    "pr": 105,
+    "session": "ST-44 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-6",
+    "title": "revalidate, docs, PR bodies",
+    "state": "done",
+    "pr": 105,
+    "session": "ST-44 build",
+    "updated": "2026-12-05"
+   }
+  ]
  },
  {
   "id": "ST-A1",
@@ -371,7 +1473,104 @@
    "n": 28,
    "state": "merged"
   },
-  "tasks": []
+  "tasks": [
+   {
+    "id": "T-1",
+    "title": "Skeleton — types, signatures, red tests, zones",
+    "state": "done",
+    "pr": 28,
+    "session": "ST-A1 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-2",
+    "title": "Item validation, closing rule, derived status",
+    "state": "done",
+    "pr": 28,
+    "session": "ST-A1 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-3",
+    "title": "Graph functions",
+    "state": "done",
+    "pr": 28,
+    "session": "ST-A1 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-4",
+    "title": "plan_ops, apply_items, view reads, Context.caller",
+    "state": "done",
+    "pr": 28,
+    "session": "ST-A1 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-5",
+    "title": "Foundation item actions, caller wiring, reserved words",
+    "state": "done",
+    "pr": 28,
+    "session": "ST-A1 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-6",
+    "title": "Repo port and SimRepo; docs; PR 1",
+    "state": "done",
+    "pr": 28,
+    "session": "ST-A1 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-7",
+    "title": "pilot_only in the catalogue and check_pilot",
+    "state": "done",
+    "pr": 28,
+    "session": "ST-A1 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-8",
+    "title": "CLI: hide, refuse, author check",
+    "state": "done",
+    "pr": 28,
+    "session": "ST-A1 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-9",
+    "title": "Foundation pilot actions: done, choose, settings",
+    "state": "done",
+    "pr": 28,
+    "session": "ST-A1 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-10",
+    "title": "Conformance check 7 amended, Surface::pilot, Forge + SimForge",
+    "state": "done",
+    "pr": 28,
+    "session": "ST-A1 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-11",
+    "title": "A-7 dependencies; docs; PR 2",
+    "state": "done",
+    "pr": 28,
+    "session": "ST-A1 build",
+    "updated": "2026-12-05"
+   },
+   {
+    "id": "T-12",
+    "title": "Crate-edge rule, wasm32 extension, trunk",
+    "state": "done",
+    "pr": 28,
+    "session": "ST-A1 build",
+    "updated": "2026-12-05"
+   }
+  ]
  },
  {
   "id": "ST-41",
@@ -397,42 +1596,66 @@
    {
     "id": "T-1",
     "title": "arbitre-memory pure rules",
-    "state": "todo"
+    "state": "done",
+    "pr": 115,
+    "session": "ST-41 build",
+    "updated": "2026-12-06"
    },
    {
     "id": "T-2",
     "title": "Real Git::fingerprints",
-    "state": "todo"
+    "state": "done",
+    "pr": 115,
+    "session": "ST-41 build",
+    "updated": "2026-12-06"
    },
    {
     "id": "T-3",
     "title": "TextIndex port and the FTS adapter",
-    "state": "todo"
+    "state": "done",
+    "pr": 115,
+    "session": "ST-41 build",
+    "updated": "2026-12-06"
    },
    {
     "id": "T-4",
     "title": "Record formats and the assert transaction",
-    "state": "todo"
+    "state": "done",
+    "pr": 115,
+    "session": "ST-41 build",
+    "updated": "2026-12-06"
    },
    {
     "id": "T-5",
     "title": "Actions and surfaces",
-    "state": "todo"
+    "state": "done",
+    "pr": 115,
+    "session": "ST-41 build",
+    "updated": "2026-12-06"
    },
    {
     "id": "T-6",
     "title": "Cross-surface end-to-end",
-    "state": "todo"
+    "state": "done",
+    "pr": 115,
+    "session": "ST-41 build",
+    "updated": "2026-12-06"
    },
    {
     "id": "T-7",
     "title": "Measure display time on 1,000 pieces",
-    "state": "todo"
+    "state": "done",
+    "pr": 115,
+    "session": "ST-41 build",
+    "updated": "2026-12-06"
    },
    {
     "id": "T-8",
     "title": "Docs and plan bookkeeping",
-    "state": "todo"
+    "state": "done",
+    "pr": 115,
+    "session": "ST-41 build",
+    "updated": "2026-12-06"
    }
   ]
  },

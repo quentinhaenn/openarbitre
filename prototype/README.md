@@ -8,6 +8,8 @@ Real data: requests from agents (`agents.gesture.list/show`) and your own tasks 
 C-TDD progress of the `openarbitre` project is a real snapshot of this repo: `prototype/ctdd_snapshot.py` reads `.ctdd/stories/*/state.json`, the ST-41 branch and `gh pr list` into `ui/src/progress.json` (rerun it to refresh).
 Stubbed: orchestrators and their chats, terminals (no PTY), the other projects' progress, global notes, every action (authorize, refuse, answer, defer, merge, hand to an agent), Touch ID / presence window, sessions, pull requests, knowledge notes, my-agent chat, notifications, calendar events, settings and the file editor.
 
+The URL hash is the navigation state (browser Back works): `p`, `page` (also `story`), `story=<id>`, `note=<id>`, `gid=<request id>`, `ses=<session id>`. Plan tasks of openarbitre stories come from their real `04_plan.md` (done when the story's PR is merged).
+
 Deep links (for screenshots): `#p=<project>&page=today|prs|knowledge|progress|settings&g=<rank>&s=<session id>&theme=light|tokyo|dracula|solarized&term=1` (term opens a terminal from the drawer), e.g. `#p=bulq-app&g=0` opens the top request of bulq-app in its drawer. Headless capture: `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --window-size=1440,960 --virtual-time-budget=8000 --screenshot=out.png "http://127.0.0.1:15173/#p=bulq-app"`.
 
 All commands from the worktree root.

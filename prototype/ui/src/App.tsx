@@ -1,6 +1,6 @@
 // THROWAWAY prototype for ST-45 (v2). Reads are real (/api), actions and everything stubbed are fake.
 import * as Popover from '@radix-ui/react-popover'
-import { Bell, BookOpen, CalendarDays, ListChecks, SquareTerminal, CheckCircle2, ChevronRight, Fingerprint, GitPullRequest, Inbox, LayoutGrid, LogOut, Settings as Cog, TerminalSquare, X, XCircle } from 'lucide-react'
+import { Bell, BookOpen, CalendarDays, ChevronLeft, ListChecks, SquareTerminal, CheckCircle2, ChevronRight, Fingerprint, GitPullRequest, Inbox, LayoutGrid, LogOut, Settings as Cog, TerminalSquare, X, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NOTIFS, PROJECTS } from './data'
 import { GestureDrawer } from './screens/GestureDrawer'
@@ -10,6 +10,7 @@ import { ProjectHome } from './screens/ProjectHome'
 import { Prs } from './screens/Prs'
 import { SessionsSheet } from './screens/Sessions'
 import { NewTaskDialog, Progress } from './screens/Progress'
+import { StoryScreen } from './screens/Story'
 import { Settings } from './screens/Settings'
 import { TerminalDock } from './screens/Terminals'
 import { Today } from './screens/Today'
@@ -23,12 +24,12 @@ export default function App() {
   return <StoreProvider><Shell /></StoreProvider>
 }
 
-const PAGE_NAME: Record<Page, string> = { home: 'Overview', today: 'Today', prs: 'Pull requests', knowledge: 'Knowledge', progress: 'Progress', settings: 'Settings' }
+const PAGE_NAME: Record<Page, string> = { home: 'Overview', today: 'Today', prs: 'Pull requests', knowledge: 'Knowledge', progress: 'Progress', story: 'Story', settings: 'Settings' }
 
 function Shell() {
   const s = useStore()
   const screen = s.page === 'home' ? (s.project ? <ProjectHome /> : <Overview />)
-    : s.page === 'today' ? <Today /> : s.page === 'prs' ? <Prs /> : s.page === 'knowledge' ? <Knowledge /> : s.page === 'progress' ? <Progress /> : <Settings />
+    : s.page === 'today' ? <Today /> : s.page === 'prs' ? <Prs /> : s.page === 'knowledge' ? <Knowledge /> : s.page === 'progress' ? <Progress /> : s.page === 'story' ? <StoryScreen /> : <Settings />
   return (
     <div className="flex h-screen overflow-hidden">
       <Sidebar />
@@ -115,12 +116,16 @@ function TopBar() {
   const waiting = s.sessions.filter((x) => x.state === 'waiting' && (!s.project || x.project === s.project)).length
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 border-b border-zinc-200 bg-white px-5">
+      {s.depth > 0 && <button onClick={() => history.back()} title={`Back to ${s.labels.current[s.depth - 1] ?? 'where you were'}`}
+        className="flex h-7 max-w-[220px] shrink-0 items-center gap-1 rounded-md border border-zinc-200 pr-2.5 pl-1.5 text-xs text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 cursor-pointer">
+        <ChevronLeft className="size-3.5 shrink-0" /><span className="truncate">{s.labels.current[s.depth - 1] ?? 'Back'}</span></button>}
       <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px]">
         <button className="text-zinc-500 hover:text-zinc-900 cursor-pointer" onClick={() => s.go('home', null)}>All projects</button>
         {s.project && <><ChevronRight className="size-3.5 text-zinc-300" />
           <button className="flex items-center gap-1 rounded-md px-1 py-0.5 font-medium hover:bg-zinc-100 cursor-pointer" onClick={() => s.go('home')}><ProjectTag p={s.project} /></button>
           <button aria-label="Leave project" title="Leave this project" className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 cursor-pointer" onClick={() => s.setProject(null)}><X className="size-3.5" /></button></>}
-        {!(s.page === 'home') && <><ChevronRight className="size-3.5 text-zinc-300" /><span className="font-medium text-zinc-900">{PAGE_NAME[s.page]}</span></>}
+        {s.page === 'story' && s.project && <><ChevronRight className="size-3.5 text-zinc-300" /><button className="text-zinc-500 hover:text-zinc-900 cursor-pointer" onClick={() => s.go('progress')}>Progress</button></>}
+        {!(s.page === 'home') && <><ChevronRight className="size-3.5 text-zinc-300" /><span className="font-medium text-zinc-900">{s.page === 'story' ? s.storyId : PAGE_NAME[s.page]}</span></>}
       </div>
       <button onClick={() => s.setPresence(s.presence ? 0 : 15)} title="Touch ID window (click to toggle, stub)"
         className={cx('flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium ring-1 cursor-pointer',

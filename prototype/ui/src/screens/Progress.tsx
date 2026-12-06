@@ -14,7 +14,7 @@ const STEP: Record<Step, { label: string; cls: string }> = {
   skipped: { label: 'skipped', cls: 'bg-zinc-100 text-zinc-400' },
   notreq: { label: 'not required in this zone', cls: 'border border-dashed border-zinc-300 bg-transparent' },
 }
-const STATE_LABEL = { waiting: ['Waiting for you', 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'], progress: ['In progress', 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200'], todo: ['Not started', 'bg-zinc-100 text-zinc-600'], done: ['Done', 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'] } as const
+export const STATE_LABEL = { waiting: ['Waiting for you', 'bg-amber-50 text-amber-800 ring-1 ring-amber-200'], progress: ['In progress', 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200'], todo: ['Not started', 'bg-zinc-100 text-zinc-600'], done: ['Done', 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'] } as const
 const BAR = { done: 'bg-emerald-500', waiting: 'bg-amber-400', progress: 'bg-indigo-500', todo: 'bg-zinc-200' } as const
 
 function StepIcon({ s }: { s: Step }) {
@@ -51,11 +51,11 @@ export function ProgressBar({ project, onClick }: { project: string; onClick?: (
   )
 }
 
-const TASK: Record<TaskState, [typeof Check, string, string]> = {
+export const TASK: Record<TaskState, [typeof Check, string, string]> = {
   done: [Check, 'text-emerald-600', 'Done'], progress: [Loader2, 'text-indigo-600 animate-spin', 'In progress'], blocked: [Ban, 'text-amber-600', 'Blocked'], todo: [Circle, 'text-zinc-300', 'Not started'],
 }
 const prUrl = (project: string, n: number) => project === 'openarbitre' ? `https://github.com/quentinhaenn/openarbitre/pull/${n}` : `https://github.com/acme/${project}/pull/${n}`
-const PrBadge = ({ project, pr }: { project: string; pr: Story['pr'] }) => !pr ? <span className="text-xs text-zinc-400">no PR yet</span> : (
+export const PrBadge = ({ project, pr }: { project: string; pr: Story['pr'] }) => !pr ? <span className="text-xs text-zinc-400">no PR yet</span> : (
   <a href={prUrl(project, pr.n)} target="_blank" onClick={(e) => e.stopPropagation()}>
     <Badge className={pr.state === 'merged' ? 'bg-violet-50 text-violet-700 ring-1 ring-violet-200' : pr.state === 'open' ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-zinc-100 text-zinc-600'}>
       {pr.state === 'merged' ? <GitMerge className="size-3" /> : <GitPullRequest className="size-3" />}#{pr.n} {pr.state}</Badge></a>
@@ -88,7 +88,7 @@ export function Progress() {
           <CardHead title={<span className="flex items-center gap-2"><AlertCircle className="size-4 text-amber-600" />{waiting.length} waiting for you</span>} sub="Nothing moves on these until you decide." />
           <ul className="divide-y divide-zinc-100 border-t border-zinc-100">{waiting.map((x) => (
             <li key={x.id} className="flex items-center gap-3 px-4 py-2.5">
-              <span className="w-14 font-mono text-xs text-zinc-500">{x.id}</span><span className="flex-1 truncate">{x.title}</span>
+              <span className="w-14 font-mono text-xs text-zinc-500">{x.id}</span><button onClick={() => s.openStory(p, x.id)} className="flex-1 truncate text-left hover:text-indigo-700 hover:underline cursor-pointer">{x.title}</button>
               <span className="text-[13px] font-medium text-amber-800">{x.wait}</span>
               <button onClick={() => follow(x)} className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:underline cursor-pointer">{s.open.some((g) => g.orch === x.id || (x.wait && g.title.toLowerCase().includes(x.wait.toLowerCase().split(' ').slice(-2).join(' ')))) ? 'Open the request' : x.pr ? `Open PR #${x.pr.n}` : 'Open'}<ArrowUpRight className="size-3" /></button>
             </li>))}</ul>
@@ -98,7 +98,7 @@ export function Progress() {
       {active.map((x) => (
         <Card key={x.id}>
           <div className="flex items-start justify-between gap-4 px-5 pt-4">
-            <div><p className="flex items-center gap-2 text-xs text-zinc-500"><span className="font-mono">{x.id}</span> · {STATE_LABEL[storyState(x)][0].toLowerCase()} <ZoneBadge x={x} /></p><h3 className="text-base font-semibold">{x.title}</h3></div>
+            <div><p className="flex items-center gap-2 text-xs text-zinc-500"><span className="font-mono">{x.id}</span> · {STATE_LABEL[storyState(x)][0].toLowerCase()} <ZoneBadge x={x} /></p><button onClick={() => s.openStory(p, x.id)} className="text-left text-base font-semibold hover:text-indigo-700 hover:underline cursor-pointer">{x.title}</button></div>
             <PrBadge project={p} pr={x.pr} />
           </div>
           <div className="px-3 pt-4 pb-2"><Steps x={x} big /></div>
@@ -124,7 +124,7 @@ export function Progress() {
             const st = storyState(x)
             return (
               <tr key={x.id} className="hover:bg-zinc-50/70">
-                <td className="py-2.5 pl-4"><span className="mr-2.5 font-mono text-xs text-zinc-500">{x.id}</span><span className="mr-2"><ZoneBadge x={x} /></span><span className="font-medium">{x.title}</span>{x.wait && <span className="ml-2 text-xs text-amber-800">· {x.wait}</span>}</td>
+                <td className="py-2.5 pl-4"><span className="mr-2.5 font-mono text-xs text-zinc-500">{x.id}</span><span className="mr-2"><ZoneBadge x={x} /></span><button onClick={() => s.openStory(p, x.id)} className="font-medium hover:text-indigo-700 hover:underline cursor-pointer">{x.title}</button>{x.wait && <span className="ml-2 text-xs text-amber-800">· {x.wait}</span>}</td>
                 <td className="px-3"><Steps x={x} /></td>
                 <td className="px-3"><Badge className={STATE_LABEL[st][1]}>{STATE_LABEL[st][0]}</Badge></td>
                 <td className="px-3"><PrBadge project={p} pr={x.pr} /></td>
@@ -149,7 +149,7 @@ const phaseDiff = (from: Zone, to: Zone, prof: ReturnType<typeof useStore>['prof
 }
 
 // Zone badge; click to change the zone and see which steps come or go.
-function ZoneBadge({ x }: { x: Story }) {
+export function ZoneBadge({ x }: { x: Story }) {
   const s = useStore()
   const [to, setTo] = useState<Zone>(x.zone)
   const [add, drop] = phaseDiff(x.zone, to, s.profiles)
@@ -201,7 +201,7 @@ function NewTask({ t }: { t: { project: string; title?: string } }) {
             </button>))}</div>
           <p className="mt-4 mb-1.5 text-xs font-medium text-zinc-500">Steps it will run</p>
           <div className="flex flex-wrap gap-1.5">{PHASES.map((ph, i) => required(prof, i)
-            ? <Badge key={ph} className="bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200">{i + 1} {ph}{i === 4 && prof.da === 'optional' && ' (if needed)'}</Badge>
+            ? <Badge key={ph} className="bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200">{i + 1} {ph}{i === 4 && prof.da === 'optional' && ' (if needed)'}{i === 0 && z === 'Gen' && ': one line, the title'}</Badge>
             : <Badge key={ph} className="border border-dashed border-zinc-300 bg-transparent text-zinc-400 line-through">{i + 1} {ph}</Badge>)}</div>
           <div className="mt-6 flex justify-end gap-2">
             <Button v="ghost" onClick={close}>Cancel</Button>

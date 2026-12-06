@@ -4,6 +4,7 @@ import { notesOf, sessionOf, whyOf } from '../data'
 import { useStore } from '../store'
 import { ago, Button, cx, ProjectTag, RiskBadge, Sheet, StateBadge } from '../ui'
 import { askedBy, RunLine } from './GestureRow'
+import { NoteLink } from './NoteCard'
 
 const IMPACT: Record<string, string> = {
   production: 'Changes the live product that customers use.',
@@ -41,7 +42,7 @@ export function GestureDrawer() {
         <div className="mb-2 flex items-center gap-2"><ProjectTag p={g.project} /><RiskBadge risk={g.risk} /></div>
         <h2 className="text-xl font-semibold tracking-tight text-zinc-900">{g.title}</h2>
         <p className="mt-1 text-[13px] text-zinc-500">
-          {g.orch ? <>Arbitration asked by the <b className="font-medium text-zinc-700">orchestrator</b> for story {g.orch} · {ago(g.age)} · <button className="text-indigo-600 hover:underline cursor-pointer" onClick={() => { close(); s.go('progress', g.project) }}>See {g.orch} in Progress</button></>
+          {g.orch ? <>Arbitration asked by the <b className="font-medium text-zinc-700">orchestrator</b> for story {g.orch} · {ago(g.age)} · <button className="text-indigo-600 hover:underline cursor-pointer" onClick={() => s.openStory(g.project!, g.orch!)}>Open story {g.orch}</button></>
             : g.mine ? `Your own task${g.due ? `, due ${g.due}` : ''} · about ${g.minutes} min` : <>Asked by {askedBy(g)}{ses && <> in the session <b className="font-medium text-zinc-700">{ses.name}</b></>} · {ago(g.age)}</>}
         </p>
       </div>
@@ -86,9 +87,9 @@ export function GestureDrawer() {
       {!g.mine && (
         <Section title={`What ${g.project} knows about this`}>
           {notes.length ? <ul className="space-y-1">{notes.map((n) => (
-            <li key={n.id}><button className="group flex w-full items-start gap-2.5 rounded-md p-2 text-left hover:bg-zinc-50 cursor-pointer" onClick={() => { close(); s.setNoteFocus(n.id); s.go('knowledge', n.project) }}>
-              <BookOpen className="mt-0.5 size-4 shrink-0 text-zinc-400" /><span><span className="font-medium group-hover:text-indigo-700">{n.title}</span><span className="block text-xs text-zinc-500">{n.body}</span></span>
-            </button></li>))}</ul>
+            <li key={n.id}><NoteLink id={n.id} onNavigate={close}><button className="group flex w-full items-start gap-2.5 rounded-md p-2 text-left hover:bg-zinc-50 cursor-pointer">
+              <BookOpen className="mt-0.5 size-4 shrink-0 text-zinc-400" /><span><span className="font-medium group-hover:text-indigo-700">{n.title}</span>{!n.project && <span className="ml-1.5 text-[11px] text-sky-700">Global</span>}<span className="block text-xs text-zinc-500">{n.body}</span></span>
+            </button></NoteLink></li>))}</ul>
             : <p className="text-[13px] text-zinc-500">No note in this project mentions this request.</p>}
         </Section>
       )}
