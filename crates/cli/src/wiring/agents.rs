@@ -3,7 +3,7 @@
 
 use arbitre_agents::adapters::claude_code::ClaudeCode;
 use arbitre_agents::adapters::docker::{CliDocker, Docker};
-use arbitre_agents::gesture::{CopyFacts, Deposit, Form, Gesture, check};
+use arbitre_agents::gesture::{CopyFacts, Deposit, Form, Gesture, check, is_critical};
 use arbitre_agents::key::{generation_id, id, strip_control, texts};
 use arbitre_agents::launcher::Launcher;
 use arbitre_agents::pilot::Extension;
@@ -31,7 +31,7 @@ mod pilot;
 mod reply;
 #[path = "agents_session.rs"]
 mod session;
-pub(crate) use session::{Proven, proven};
+pub(crate) use session::{Proven, proven, session_facts};
 
 pub(crate) use exec::{ENVELOPE, envelope};
 
@@ -933,6 +933,53 @@ pub(super) fn active_blockers(items: &[Item], edges: &[Edge], id: &str) -> Vec<S
 
 fn yes(b: bool) -> Value {
     Value::Str(if b { "yes" } else { "no" }.into())
+}
+
+/// `critical_targets` as `gesture show` reads them; an unreadable setting is empty.
+pub(super) async fn critical_settings<S: Store>(
+    view: &ModuleStore<'_, S>,
+) -> Result<Settings, ActionError> {
+    let st = view.state("settings", "pilot").await.map_err(map_store)?;
+    let targets = st.and_then(|s| s.text("critical_targets"));
+    Ok(Settings::from_text(targets.as_deref()).unwrap_or_default())
+}
+
+/// A waiting request as plain facts (ST-49 RG-ST49-2.1).
+#[derive(Debug, Clone)]
+pub(crate) struct RequestFact {
+    pub id: String,
+    pub verified: bool,
+    /// Session the depositor named, empty when none.
+    pub session: String,
+    pub repo: String,
+    pub critical: bool,
+}
+
+/// The requests that wait for the pilot: item active, addressed to the pilot. A gesture without its item is
+/// skipped, as in `gesture list`.
+pub(crate) async fn waiting<S: Store>(
+    view: &ModuleStore<'_, S>,
+) -> Result<Vec<RequestFact>, ActionError> {
+    let (items, _) = view.items().await.map_err(map_store)?;
+    let settings = critical_settings(view).await?;
+    let mut out = Vec::new();
+    for (id, st) in view.records("gesture").await.map_err(map_store)? {
+        let live = |i: &&Item| {
+            i.id == id && i.stored == StoredStatus::Active && i.recipient == Recipient::Pilot
+        };
+        if items.iter().find(live).is_none() {
+            continue;
+        }
+        let t = |k: &str| st.text(k).unwrap_or_default();
+        out.push(RequestFact {
+            verified: t("verified") == "1",
+            session: t("session"),
+            repo: t("repo"),
+            critical: is_critical(&settings, &t("target"), &t("command")),
+            id,
+        });
+    }
+    Ok(out)
 }
 
 async fn gestures<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, ActionError> {

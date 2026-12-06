@@ -417,7 +417,7 @@ pub(super) fn project_of(input: &Value, env: &Env<'_>) -> Result<Project, Action
 }
 
 /// The same directory by canonical path (symlinks, trailing slash); otherwise the same text.
-fn same_dir(a: &str, b: &str) -> bool {
+pub(super) fn same_dir(a: &str, b: &str) -> bool {
     match (Path::new(a).canonicalize(), Path::new(b).canonicalize()) {
         (Ok(x), Ok(y)) => x == y,
         _ => a == b,

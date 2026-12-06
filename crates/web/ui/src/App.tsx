@@ -8,10 +8,11 @@ import { Knowledge } from './screens/Knowledge.tsx'
 import { Needs } from './screens/Needs.tsx'
 import { Overview } from './screens/Overview.tsx'
 import { Placeholder } from './screens/Placeholder.tsx'
+import { Project } from './screens/Project.tsx'
 import { SessionsScreen } from './screens/Sessions.tsx'
 import { Settings } from './screens/Settings.tsx'
 import { Today } from './screens/Today.tsx'
-import { StoreProvider, useRead, useStore } from './store.tsx'
+import { StoreProvider, useProjects, useRead, useStore } from './store.tsx'
 import { Button, cx, Modal } from './ui.tsx'
 
 export default function App() {
@@ -38,7 +39,7 @@ function Shell() {
     prs: <Placeholder title="Pull requests" part="prs" />,
     progress: <Placeholder title="Progress" part="progress" />,
     inbox: <Placeholder title="Inbox" part="inbox" />,
-    project: <Placeholder title={r.project ?? 'Project'} part="orchestrator" also={['overview', 'messages']} />,
+    project: <Project />,
   }[r.page]
   return (
     <div className="flex h-screen overflow-hidden">
@@ -97,7 +98,9 @@ function NavItem({ icon: I, label, page, project, count, indent, grey }: { icon:
 function Sidebar() {
   const { cards, catalogue } = useStore()
   const projects = useRead('arbitre.memory.project.list')
-  const names = projects?.ok ? list(projects.data, 'projects').flatMap((p) => (str(p, 'name') ? [str(p, 'name')!] : [])) : []
+  const pr = useProjects()
+  const counts = new Map((pr.data?.projects ?? []).map((p) => [p.name, p.waiting]))
+  const names = pr.data ? [...counts.keys()] : projects?.ok ? list(projects.data, 'projects').flatMap((p) => (str(p, 'name') ? [str(p, 'name')!] : [])) : []
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50 px-3 py-3">
       <div className="mb-4 flex items-center gap-2 px-2 pt-1">
@@ -119,7 +122,7 @@ function Sidebar() {
           <p className="mt-6 mb-1 px-2 text-[11px] font-medium tracking-wider text-zinc-600 uppercase">Projects</p>
           <nav aria-label="Projects" className="space-y-0.5">
             {names.map((n) => (
-              <NavItem key={n} icon={ChevronRight} label={n} page="project" project={n} />
+              <NavItem key={n} icon={ChevronRight} label={n} page="project" project={n} count={counts.get(n)} />
             ))}
           </nav>
         </>

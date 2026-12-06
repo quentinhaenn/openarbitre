@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 99e9505176f36c1fc8716fd6f1c5124dfe601e9e2a90d661dab69909b05272d7 # shrinks to plan = [Classify(1, 2, 0), WithdrawEdge(0), Classify(1, 2, 0), Say(0, 0, None)]
