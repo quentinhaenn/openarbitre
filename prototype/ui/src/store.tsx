@@ -40,7 +40,7 @@ function useStoreValue() {
   const [noteFocus, setNoteFocus] = useState<string | null>(H.get('note'))
   const [storyId, setStoryId] = useState<string | null>(H.get('story'))
   const [prId, setPrId] = useState<number | null>(H.get('pr') ? +H.get('pr')! : null)
-  const [frictions, setFrictions] = useState<Friction[]>(FRICTIONS)
+  const [frictions, setFrictions] = useState<Friction[]>(() => JSON.parse(localStorage.getItem('frictions') ?? 'null') ?? FRICTIONS) // saved by CaptureDialog
   const [capture, setCapture] = useState(!!H.get('cap'))
   // checklist ticks and pilot-added sub-steps survive reloads
   const [ticks, setTicks] = useState<Record<string, boolean>>(() => JSON.parse(localStorage.getItem('ticks') ?? (H.get('ticks') ? JSON.stringify(Object.fromEntries(H.get('ticks')!.split(',').map((k) => [k, true]))) : '{}')))
