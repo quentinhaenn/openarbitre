@@ -21,6 +21,8 @@ mod memory;
 mod memory_vocab;
 #[path = "arbitre_pilot.rs"]
 mod pilot;
+#[path = "arbitre_project.rs"]
+mod project;
 #[path = "sources.rs"]
 pub mod sources;
 #[cfg(feature = "test-actions")]
@@ -194,6 +196,7 @@ pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
     all.extend(memory::descriptors());
     all.extend(memory_vocab::descriptors());
     all.extend(pilot::descriptors());
+    all.extend(project::descriptors());
     all.extend(sources::descriptors());
     #[cfg(feature = "test-actions")]
     all.extend(test::descriptors());
@@ -207,6 +210,7 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         "arbitre.module.disable" => switch(&input, false, env),
         "arbitre.module.list" => list_modules(env),
         n if pilot::NAMES.contains(&n) => pilot::execute(n, input, env),
+        project::NAME => project::execute(name, input, env),
         n if sources::NAMES.contains(&n) => sources::execute(n, input, env),
         n if memory_vocab::NAMES.contains(&n) => memory_vocab::execute(n, input, env),
         n if n.starts_with("arbitre.item.") => item::execute(n, input, env),
