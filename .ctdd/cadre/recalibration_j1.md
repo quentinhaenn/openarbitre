@@ -46,3 +46,9 @@ Reading the numbers honestly:
 - **Q-G5-1 — Placement of the three new items.** Recommendation: the design story now, in lane U, in parallel with ST-38a (which is mostly backend), so new screens are built once; chat as a new story right after ST-38b, reusing `send_reply`; the terminal after chat, since it may turn out to be part of it.
 - **Q-G5-2 — ST-43 (see limits coming) earlier?** Usage limits were today's real bottleneck. Recommendation: keep it right after ST-38b (it depends on it), but treat it as part of V1.
 - **Q-G5-3 — Required status check on `main`.** Branch protection does not require the `ci` check: PRs #109 and #110 were merged before their CI ran (both turned out green). Recommendation: make `ci` a required check (a repository setting, Quentin's gesture).
+
+## Quentin's answers (2026-12-06)
+
+- **Q-G5-1**: design story (ST-45) starts when Quentin is back. Usual framing, plus one iteration on a throwaway local interface (Vite, faster to set up than Leptos/wasm) calling the real `serve` API, never merged; only the wireframe is kept. Chat and terminal are framed in it as screens to come.
+- **Q-G5-2**: accepted. ST-43 is part of V1.
+- **Q-G5-3**: declined. No required check while the project is solo and sprinting, and CI also runs locally. Whoever merges waits for the `ci` check to exist and pass.
