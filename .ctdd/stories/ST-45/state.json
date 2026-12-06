@@ -2,32 +2,41 @@
   "feature": "ST-45 — Pilot interface design",
   "started_at": "2026-12-06T00:00:00+00:00",
   "source": ".ctdd/cadre/recalibration_j1.md § Quentin's answers (Q-G5-1)",
-  "current_phase": "1_story_done",
+  "current_phase": "wireframe_frozen",
   "phases": {
     "1_story": {
       "status": "done",
       "file": ".ctdd/stories/ST-45/01_story.md"
     },
     "2_specs": {
-      "status": "pending"
+      "status": "done",
+      "note": "design iterations v1-v10 on a throwaway prototype (branch proto/st-45, never merged); feedback_proto_v*.md, frictions_prototype.md"
     },
     "3_archi": {
-      "status": "pending"
+      "status": "done",
+      "note": "interface stack decided: docs/decisions/ST-45-interface-stack.md (React)"
     },
     "4_plan": {
-      "status": "pending"
+      "status": "skipped",
+      "note": "design story: the rebuild and the backend stories are planned in the frame (04_plan.md) from the wireframe"
     },
     "5_da": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-45/review_proto_v5.md",
+      "note": "plus two external roasts: roast_v8.md (not ready), roast_v9.md (ready with fixes); all accepted fixes in v10"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "skipped",
+      "note": "no production code in this story"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "skipped",
+      "note": "no production code in this story"
     },
     "8_review": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-45/wireframe/README.md",
+      "note": "deliverable: frozen wireframe (19 frames, jargon.md, notifications.md, wireframe-roast.pdf)"
     }
   },
   "ddd_zone": "interface",
