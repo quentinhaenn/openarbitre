@@ -17,13 +17,14 @@ use super::{Env, action, mutating, object, prop, text};
 use crate::store::wait;
 
 /// Names of the actions of this file.
-pub const NAMES: [&str; 9] = [
+pub const NAMES: [&str; 10] = [
     "arbitre.memory.vocabulary",
     "arbitre.memory.vocabulary.set",
     "arbitre.memory.vocabulary.remove",
     "arbitre.memory.answer",
     "arbitre.memory.question.list",
     "arbitre.memory.question.show",
+    "arbitre.memory.seen",
     "arbitre.memory.confirm",
     "arbitre.memory.correct",
     "arbitre.memory.reconcile",
@@ -200,6 +201,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 )],
             ]
             .concat(),
+        )),
+        pilot(action(
+            "arbitre.memory.seen",
+            "Marks the alert on a knowledge or an edge as seen: it leaves the count of the grouped item, nothing else changes.",
+            vec![word("id", "Id of the knowledge or the edge.", true)],
+            vec![word("id", "Id.", true), pending()],
         )),
         mutating(action(
             "arbitre.memory.confirm",
@@ -487,6 +494,12 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         "arbitre.memory.answer" => answer_action(&input, env),
         "arbitre.memory.question.list" => question_list(&input, env),
         "arbitre.memory.question.show" => question_show(&input, env),
+        "arbitre.memory.seen" => {
+            let id = text(&input, "id").unwrap_or_default();
+            let c = ctx(env, "");
+            run(ops::seen(env.store, &c, id))?;
+            Ok(with_pending(vec![("id", s(id))], &c))
+        }
         "arbitre.memory.confirm" => confirm(&input, env),
         "arbitre.memory.correct" => correct(&input, env),
         _ => reconcile(&input, env),
@@ -531,7 +544,7 @@ mod tests {
         }
 
         /// A launched session says `kinds`.
-        fn say(&self, who: &str, kind: &str, statement: &str) {
+        fn say(&self, who: &str, kind: &str, statement: &str) -> String {
             let project = Project {
                 name: "p".into(),
                 environment: "employer".into(),
@@ -553,7 +566,7 @@ mod tests {
             };
             let seed = format!("{who}-{statement}");
             let ctx = Ctx::new(&SystemClock, Author::CliUser, &seed);
-            ready(ops::assert(&self.store, &ctx, &project, &req)).expect("asserted");
+            ready(ops::assert(&self.store, &ctx, &project, &req)).expect("asserted")
         }
     }
 
@@ -664,6 +677,28 @@ mod tests {
     }
 
     #[test]
+    fn the_pilot_marks_an_alert_seen_and_the_count_falls() {
+        // rows 62, 64
+        let f = fx("seen");
+        let mine = f.say("user", "convention", "tabs");
+        let ctx = Ctx::new(&SystemClock, Author::CliUser, "");
+        ready(ops::withdraw(&f.store, &ctx, &mine, "s-1", true)).expect("withdrawn");
+        let group = |f: &Fx| {
+            let (items, _) = ready(arbitre_core::read_items(&f.store)).expect("items");
+            items
+                .into_iter()
+                .find(|i| i.id == "mg-1")
+                .map(|i| (i.title, i.stored == arbitre_core::StoredStatus::Active))
+        };
+        assert_eq!(group(&f), Some(("Knowledge to arbitrate (1)".into(), true)));
+        let none = f.run("arbitre.memory.seen", input([("id", s("nope"))]));
+        assert_eq!(none.unwrap_err().id(), "memory_no_alert");
+        let done = f.run("arbitre.memory.seen", input([("id", s(&mine))]));
+        assert_eq!(word(&done.expect("seen"), "id"), mine);
+        assert_eq!(group(&f), Some(("Knowledge to arbitrate (1)".into(), false)));
+    }
+
+    #[test]
     fn the_action_lists_name_exactly_the_pilot_only_ones() {
         let all = descriptors();
         let pilot_only: Vec<&str> = all
@@ -679,6 +714,7 @@ mod tests {
                 "arbitre.memory.answer",
                 "arbitre.memory.question.list",
                 "arbitre.memory.question.show",
+                "arbitre.memory.seen",
             ]
         );
         let names: Vec<&str> = all.iter().map(|a| a.name.as_str()).collect();

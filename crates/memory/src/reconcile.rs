@@ -13,7 +13,6 @@ use arbitre_core::{
 };
 
 use crate::contradict::{Edge, Node, Pair, contradictions};
-use crate::fresh::{alert, alert_edge};
 use crate::ops::{Ctx, Failure, Pile};
 use crate::promote::{Usage, candidate, counting_authors, n_promo, proposal};
 use crate::record::{
@@ -137,6 +136,9 @@ impl Snap {
                 }
                 Ev::Compatible(p) => {
                     self.compatible.insert(p.clone());
+                }
+                Ev::Seen { id, at } => {
+                    self.pile.seen.insert(id.clone(), *at);
                 }
                 Ev::Question(q) => {
                     self.pile.questions.retain(|o| o.id != q.id);
@@ -323,29 +325,17 @@ impl Snap {
         proposal(name, sort, &from, &to, &values, tbox)
     }
 
-    /// Alerts on the pilot's knowledge and edges (RG-ST42-3.4).
+    /// Alerts on the pilot's knowledge and edges that count in N (RG-ST42-3.4, 3.6).
     fn alerts(&self) -> usize {
-        let knowledge = self.knowledge.values().filter(|k| {
-            let authors: Vec<&str> = self
-                .pile
-                .attestations
-                .iter()
-                .filter(|a| a.knowledge_id == k.id)
-                .map(|a| a.attest.author.as_str())
-                .collect();
-            let trace: Vec<_> = k.trace.iter().cloned().collect();
-            let corrected = self
-                .pile
-                .edges
-                .iter()
-                .any(|e| !e.retired && e.name == "derived_from" && e.to == k.id);
-            alert(&trace, &authors, corrected).is_some()
-        });
-        let edges = self.pile.edges.iter().filter(|e| {
-            self.author_of(&e.attestation)
-                .and_then(|(a, _)| alert_edge(e.retired_by.as_deref(), a))
-                .is_some()
-        });
+        let knowledge = self
+            .knowledge
+            .values()
+            .filter(|k| self.pile.knowledge_alert(k).is_some_and(|(_, n)| n));
+        let edges = self
+            .pile
+            .edges
+            .iter()
+            .filter(|e| self.pile.edge_alert(e).is_some_and(|(_, n)| n));
         knowledge.count() + edges.count()
     }
 

@@ -91,3 +91,8 @@ Internal: `arbitre-core` <- `arbitre-memory`; `arbitre-agents` -> core (Capabili
 | Folder fingerprints in a copy count untracked files | folder-level statements may read `to_recheck` from debris | `ponytail:` ceiling (specs D-12) |
 | One name used as kind and as relation | two sorts, one question | sort rule of specs D-3 |
 | Wiring file `arbitre_memory.rs` is 751 lines | review size | new child file for the pilot-only and question actions |
+
+## Decisions added in PR 3
+
+13. **Alerts marked seen (Quentin, 2026-12-06).** One category `alert-seen`, record id = knowledge or edge id, field `at` (the trace time of the alert acknowledged, `0` for an edge). `Pile` loads it with the other categories; one pure predicate `fresh::unseen(alert_at, seen_at)` decides whether an alert counts; the alert of a knowledge or an edge is computed in one place (`Pile::knowledge_alert`, `Pile::edge_alert`) for `summary`, the reconcile count and `seen`. `ops::seen` is one `commit` (record plus the reconcile step in the same batch), so the grouped title follows N at once. Wiring: `arbitre.memory.seen`, `pilot_only`, input `id`, no project needed (the pilot sees every scope).
+14. **Launch result and project (A-9).** `ModuleStore` is namespaced: `session_launch` (module `agents`) cannot read the memory's `project` records, and the frozen core stays untouched. The result `memory` therefore says whether the launcher offers the memory (`tools` or `none: launcher without memory capability`); the project is resolved from the session's repository at each memory call (`project_of`), as RG-ST42-4.1 already requires. The launch line is added in `make_copy` when the launcher has `Capability::Memory`.

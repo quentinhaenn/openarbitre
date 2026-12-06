@@ -138,6 +138,11 @@
       "status": "todo",
       "note": "not started",
       "at": "2026-12-06T00:00:00+00:00"
+    },
+    "T-10": {
+      "status": "done",
+      "note": "seen: alert-seen record, fresh::unseen, ops::seen, pilot_only action, alert_seen in rows; 3 wrong cases",
+      "at": "2026-12-06T19:26:09+00:00"
     }
   }
 }

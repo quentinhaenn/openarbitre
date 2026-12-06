@@ -648,6 +648,61 @@ fn the_pilots_own_withdrawal_leaves_the_count_unchanged() {
 }
 
 #[test]
+fn seen_takes_an_alert_out_of_n_and_a_new_alert_counts_again() {
+    // rows 62, 63
+    let f = fx();
+    let p = project("p", "employer");
+    let id = f.say(&p, &who("user", true), &["convention"], "tabs", &[]);
+    f.withdraw(&id, "s-9", true);
+    assert_eq!(f.group(1).unwrap().0, "Knowledge to arbitrate (1)");
+    let before = f.read(&p, &id);
+    assert!(!before.summary.alert_seen);
+    ready(ops::seen(&f.store, &f.ctx(), &id)).unwrap();
+    assert!(!f.group(1).unwrap().1, "N is 0: the group item is done");
+    let after = f.read(&p, &id);
+    assert!(after.summary.withdrawn, "the knowledge is untouched");
+    assert_eq!(after.trace, before.trace);
+    assert_eq!(
+        after.summary.alert.map(|a| a.as_str()),
+        Some("user_knowledge_withdrawn")
+    );
+    assert!(after.summary.alert_seen);
+    ready(ops::seen(&f.store, &f.ctx(), &id)).unwrap();
+    assert!(!f.group(1).unwrap().1, "seen twice is seen");
+    f.withdraw(&id, "user", false);
+    f.withdraw(&id, "s-9", true);
+    assert_eq!(f.group(2).unwrap().0, "Knowledge to arbitrate (1)");
+    assert!(!f.read(&p, &id).summary.alert_seen);
+}
+
+#[test]
+fn seen_on_an_alert_of_an_edge_and_only_on_a_standing_alert() {
+    // rows 62, 64
+    let f = fx();
+    let p = project("p", "employer");
+    let other = f.say(&p, &who("s-0", false), &["finding"], "b", &[]);
+    let id = f.say(
+        &p,
+        &who("user", true),
+        &["finding"],
+        "a",
+        &[("contradicts", &other)],
+    );
+    let edge = f.read(&p, &id).edges[0].edge.id.clone();
+    let err = |f: &Fx, x: &str| refused(ready(ops::seen(&f.store, &f.ctx(), x)).unwrap_err());
+    assert_eq!(err(&f, &edge), "memory_no_alert", "not retired");
+    assert_eq!(err(&f, &id), "memory_no_alert", "not withdrawn");
+    assert_eq!(err(&f, "nope"), "memory_no_alert", "unknown");
+    f.withdraw(&id, "user", true);
+    assert_eq!(err(&f, &id), "memory_no_alert", "the pilot's own act");
+    f.withdraw(&id, "user", false);
+    ready(ops::withdraw_edge(&f.store, &f.ctx(), &edge, "s-1")).unwrap();
+    assert_eq!(f.group(1).unwrap().0, "Knowledge to arbitrate (1)");
+    ready(ops::seen(&f.store, &f.ctx(), &edge)).unwrap();
+    assert!(!f.group(1).unwrap().1);
+}
+
+#[test]
 fn the_group_item_follows_n_and_the_next_one_opens_the_next_generation() {
     // row 59
     let f = fx();

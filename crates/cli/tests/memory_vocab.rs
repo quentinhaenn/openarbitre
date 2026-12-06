@@ -74,7 +74,7 @@ fn the_pilot_actions_are_absent_from_help_and_tools_and_refused_by_the_cli() {
             .collect()
     };
     let memory = commands(&help(&["memory"]));
-    for hidden in ["answer", "question"] {
+    for hidden in ["answer", "question", "seen"] {
         assert!(!memory.iter().any(|c| c == hidden), "{memory:?}");
     }
     for shown in ["confirm", "correct", "reconcile", "vocabulary"] {
@@ -96,6 +96,8 @@ fn the_pilot_actions_are_absent_from_help_and_tools_and_refused_by_the_cli() {
     let args = ["memory", "vocabulary", "set", "--name", "x"];
     let (code, d) = f.mem(&[], &f.elsewhere, &args);
     assert_eq!((code, failure(&d).2.as_str()), (1, "pilot_only"));
+    let (code, d) = f.mem(&[], &f.elsewhere, &["memory", "seen", "--id", "k-x"]);
+    assert_eq!((code, failure(&d).2.as_str()), (1, "pilot_only"), "row 65");
     let mut c = Client::spawn(&mut on(&f.c.store, &[], &["mcp"]));
     c.handshake();
     let tools = c.tools();
@@ -105,6 +107,7 @@ fn the_pilot_actions_are_absent_from_help_and_tools_and_refused_by_the_cli() {
         "question_show",
         "vocabulary_set",
         "vocabulary_remove",
+        "seen",
     ] {
         assert!(
             !tools.contains(&format!("arbitre_memory_{t}")),

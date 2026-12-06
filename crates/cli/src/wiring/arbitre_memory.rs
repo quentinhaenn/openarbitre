@@ -78,6 +78,12 @@ fn summary_props() -> Vec<Property> {
             "`user_knowledge_withdrawn`, `user_knowledge_corrected` or `user_edge_retired` when a session undid what the pilot attested.",
             false,
         ),
+        prop(
+            "alert_seen",
+            "With an alert: the pilot marked it seen (it no longer counts).",
+            false,
+            Schema::Boolean,
+        ),
     ]
 }
 
@@ -532,6 +538,7 @@ fn summary_row(x: &Summary) -> Value {
     }
     if let Some(a) = x.alert {
         r.push(("alert", s(a.as_str())));
+        r.push(("alert_seen", Value::Bool(x.alert_seen)));
     }
     object(r)
 }
@@ -889,6 +896,7 @@ mod tests {
             question: None,
             confirmed: false,
             alert: None,
+            alert_seen: false,
         }
     }
 

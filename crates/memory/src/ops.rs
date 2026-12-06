@@ -14,15 +14,15 @@ use arbitre_core::{
     StoreError, TextIndex, TextQuery, edge_id, item_id,
 };
 
-use crate::fresh::{Alert, Freshness, State, alert, confirmed, split_key};
+use crate::fresh::{Alert, Freshness, State, alert, alert_edge, confirmed, split_key, unseen};
 use crate::key::{Locator, key_id, neighbour_terms, path_matches};
 use crate::page::{PAGE, decode_cursor, encode_cursor};
 use crate::reconcile::commit;
 use crate::record::{
-    ATTESTATION, Attest, Attestation, EDGE, ENVIRONMENTS, GROUP, Group, KNOWLEDGE, Knowledge,
+    ALERT_SEEN, ATTESTATION, Attest, Attestation, EDGE, ENVIRONMENTS, GROUP, Group, KNOWLEDGE, Knowledge,
     MemEdge, Out, PROJECT, Project, QKind, QUESTION, Question, Scope, Trace, decode_attestation,
-    decode_edge, decode_group, decode_knowledge, decode_project, decode_question, record,
-    trace_from_text,
+    decode_edge, decode_group, decode_knowledge, decode_project, decode_question, decode_seen,
+    record, trace_from_text,
 };
 use crate::tbox::{Tbox, Version};
 use crate::validate;
@@ -431,6 +431,25 @@ pub async fn correct<S: Store>(
     Ok(new_id)
 }
 
+/// The pilot marks the standing alert on a knowledge or an edge seen (RG-ST42-3.6): one record, in
+/// the batch of the reconcile step so the grouped title follows N. Idempotent.
+pub async fn seen<S: Store>(store: &S, ctx: &Ctx<'_>, id: &str) -> Result<(), Failure> {
+    let pile = Pile::load(store).await?;
+    let at = match knowledge(store, id).await? {
+        Some(k) => pile.knowledge_alert(&k).map(|_| k.trace.as_ref().map_or(0, |t| t.at)),
+        None => pile
+            .edges
+            .iter()
+            .find(|e| e.id == id)
+            .and_then(|e| pile.edge_alert(e))
+            .map(|_| 0),
+    };
+    let at = at.ok_or_else(|| refuse("memory_no_alert", format!("no alert on {id}")))?;
+    let mut out = Out::new(ctx.author);
+    out.seen(id, at);
+    commit(store, ctx, "user", out, Vec::new()).await
+}
+
 /// Reconciles the questions of the whole store (RG-ST42-2.2, D-4): idempotent.
 pub async fn reconcile<S: Store>(store: &S, ctx: &Ctx<'_>, by: &str) -> Result<(), Failure> {
     commit(store, ctx, by, Out::new(ctx.author), Vec::new()).await
@@ -444,6 +463,8 @@ pub struct Pile {
     pub versions: Vec<Version>,
     pub questions: Vec<Question>,
     pub group: Option<Group>,
+    /// Alerts the pilot marked seen: id and the `at` acknowledged.
+    pub seen: BTreeMap<String, u64>,
 }
 
 impl Pile {
@@ -474,13 +495,47 @@ impl Pile {
                 questions.push(q);
             }
         }
+        let seen = store
+            .records(m, ALERT_SEEN)
+            .await?
+            .iter()
+            .filter_map(|(r, s)| Some((r.id.clone(), decode_seen(s)?)))
+            .collect();
         Ok(Self {
             attestations,
             edges,
             versions,
             questions,
             group,
+            seen,
         })
+    }
+
+    /// The alert on knowledge `k` (RG-ST42-3.4) and whether it counts in N (RG-ST42-3.6).
+    pub(crate) fn knowledge_alert(&self, k: &Knowledge) -> Option<(Alert, bool)> {
+        let authors: Vec<&str> = self
+            .attestations_of(&k.id)
+            .map(|a| a.attest.author.as_str())
+            .collect();
+        let trace: Vec<Trace> = k.trace.iter().cloned().collect();
+        let derived = self
+            .edges
+            .iter()
+            .any(|e| !e.retired && e.name == "derived_from" && e.to == k.id);
+        let a = alert(&trace, &authors, derived)?;
+        let at = k.trace.as_ref().map_or(0, |t| t.at);
+        Some((a, unseen(at, self.seen.get(&k.id).copied())))
+    }
+
+    /// The alert on edge `e` and whether it counts: an edge is retired once, `at` is 0.
+    pub(crate) fn edge_alert(&self, e: &MemEdge) -> Option<(Alert, bool)> {
+        let by = self
+            .attestations
+            .iter()
+            .find(|a| a.id == e.attestation)
+            .map(|a| a.attest.author.as_str())?;
+        let a = alert_edge(e.retired_by.as_deref(), by)?;
+        Some((a, unseen(0, self.seen.get(&e.id).copied())))
     }
 
     pub fn question(&self, id: &str) -> Option<&Question> {
@@ -556,6 +611,8 @@ pub struct Summary {
     pub question: Option<String>,
     pub confirmed: bool,
     pub alert: Option<Alert>,
+    /// The pilot marked the alert seen: it no longer counts in N.
+    pub alert_seen: bool,
 }
 
 /// Compares the fingerprints of a batch of results with the reader's: one answer per summary.
@@ -603,12 +660,7 @@ async fn summary<S: Store>(
         .attestations_of(&k.id)
         .map(|a| (a.attest.author.as_str(), a.attest.verified))
         .collect();
-    let authors: Vec<&str> = given.iter().map(|(a, _)| *a).collect();
-    let trace: Vec<Trace> = k.trace.iter().cloned().collect();
-    let derived = pile
-        .edges
-        .iter()
-        .any(|e| !e.retired && e.name == "derived_from" && e.to == k.id);
+    let alert = pile.knowledge_alert(k);
     Ok(Summary {
         id: k.id.clone(),
         statement: title(store, &k.id).await?,
@@ -621,7 +673,8 @@ async fn summary<S: Store>(
         contradicted: marks.contains_key(&k.id),
         question: marks.get(&k.id).cloned(),
         confirmed: confirmed(&given),
-        alert: alert(&trace, &authors, derived),
+        alert: alert.map(|(a, _)| a),
+        alert_seen: alert.is_some_and(|(_, counts)| !counts),
     })
 }
 
