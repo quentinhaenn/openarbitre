@@ -47,3 +47,7 @@ The plan holds the recommended option of each entry; a different answer is cheap
 - "No project" is shown only when it has something; the interface labels it "No project".
 - A project "needs you now" when `critical > 0` (A-5); the cards' orchestrator line, story progress and "my agent" stay greyed with ST-50, ST-52, ST-55.
 - ST-54 and ST-55 need nothing from this story beyond the project names and a membership code that treats "no project" as a normal bucket (archi decision 8).
+
+## Quentin's answers (2026-12-06)
+
+- **A-1 to A-8**: all accepted as recommended. Minor points: defaults accepted.
