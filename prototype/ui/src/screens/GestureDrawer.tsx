@@ -2,9 +2,10 @@ import { AlertTriangle, ArrowUpRight, SquareTerminal as TermIcon, Bot, BookOpen,
 import { useEffect, useState } from 'react'
 import { notesOf, sessionOf, whyOf } from '../data'
 import { useStore } from '../store'
-import { ago, Button, cx, ProjectTag, RiskBadge, Sheet, StateBadge } from '../ui'
+import { ago, Button, cx, ProjectTag, Sheet, StateBadge } from '../ui'
 import { askedBy, RunLine } from './GestureRow'
 import { NoteLink } from './NoteCard'
+import { GestureLevel } from './Levels'
 
 const IMPACT: Record<string, string> = {
   production: 'Changes the live product that customers use.',
@@ -42,7 +43,7 @@ export function GestureDrawer() {
   return (
     <Sheet open onClose={close} title={g.mine ? 'Your task' : g.orch ? 'Request from the orchestrator' : 'Request from an agent'} width="w-[620px]">
       <div className="px-6 pt-5 pb-4">
-        <div className="mb-2 flex items-center gap-2" data-ann="risk"><ProjectTag p={g.project} /><RiskBadge risk={g.risk} />{g.stale && <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">Source changed</span>}</div>
+        <div className="mb-2 flex items-center gap-2" data-ann="risk"><ProjectTag p={g.project} /><GestureLevel g={g} />{g.stale && <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">Source changed</span>}</div>
         <h2 className="text-xl font-semibold tracking-tight text-zinc-900">{g.title}</h2>
         <p className="mt-1 text-[13px] text-zinc-500">
           {g.orch ? <>Decision asked by the <b className="font-medium text-zinc-700">orchestrator</b> for story {g.orch} · {ago(g.age)} · <button className="text-indigo-600 hover:underline cursor-pointer" onClick={() => s.openStory(g.project!, g.orch!)}>Open story {g.orch}</button></>

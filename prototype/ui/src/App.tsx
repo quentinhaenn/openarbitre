@@ -12,6 +12,7 @@ import { Prs } from './screens/Prs'
 import { SessionsSheet } from './screens/Sessions'
 import { NewTaskDialog, Progress } from './screens/Progress'
 import { StoryScreen } from './screens/Story'
+import { LevelCount, useLevels } from './screens/Levels'
 import { CaptureDialog, Inbox as InboxScreen } from './screens/Inbox'
 import { PrSheet } from './screens/Prs'
 import { Settings } from './screens/Settings'
@@ -67,18 +68,19 @@ function Shell() {
   )
 }
 
-function NavItem({ icon: I, label, active, count, onClick, indent }: { icon: typeof Inbox; label: string; active: boolean; count?: number; onClick: () => void; indent?: boolean }) {
+function NavItem({ icon: I, label, active, count, onClick, indent, badge }: { icon: typeof Inbox; label: string; active: boolean; count?: number; onClick: () => void; indent?: boolean; badge?: React.ReactNode }) {
   return (
     <button onClick={onClick} className={cx('flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-[13px] cursor-pointer', indent && 'pl-7',
       active ? 'bg-zinc-200/70 font-medium text-zinc-900' : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900')}>
       <I className="size-4 shrink-0 opacity-80" /><span className="flex-1 truncate">{label}</span>
-      {!!count && <span className="rounded-full bg-zinc-200 px-1.5 text-[11px] font-medium tabular-nums text-zinc-700">{count}</span>}
+      {badge ?? (!!count && <span className="rounded-full bg-zinc-100 px-1.5 py-px text-[11px] font-semibold tabular-nums text-zinc-900 ring-1 ring-zinc-300">{count}</span>)}
     </button>
   )
 }
 
 function Sidebar() {
   const s = useStore()
+  const lv = useLevels()
   const on = (p: Page, proj: string | null) => s.page === p && s.project === proj
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50/80 px-3 py-3">
@@ -89,7 +91,7 @@ function Sidebar() {
       <nav className="space-y-0.5">
         <NavItem icon={LayoutGrid} label="Overview" active={on('home', null)} onClick={() => s.go('home', null)} />
         <NavItem icon={CalendarDays} label="Today" active={on('today', null)} onClick={() => s.go('today', null)} />
-        <NavItem icon={GitPullRequest} label="Pull requests" active={on('prs', null)} count={s.prs.length} onClick={() => s.go('prs', null)} />
+        <NavItem icon={GitPullRequest} label="Pull requests" active={on('prs', null)} badge={<LevelCount levels={s.prs.map(lv.ofPr)} />} onClick={() => s.go('prs', null)} />
         <NavItem icon={BookOpen} label="Knowledge" active={on('knowledge', null)} onClick={() => s.go('knowledge', null)} />
         <NavItem icon={NotebookPen} label="Inbox" active={on('inbox', null)} count={s.frictions.filter((f) => f.status === 'new').length} onClick={() => s.go('inbox', null)} />
       </nav>
@@ -103,7 +105,7 @@ function Sidebar() {
                 active && s.page === 'home' ? 'bg-zinc-200/70 font-medium' : 'text-zinc-700 hover:bg-zinc-100')}>
                 <ChevronRight className={cx('size-3.5 text-zinc-500 transition-transform', active && 'rotate-90')} />
                 <span className={cx('size-2.5 rounded-sm', p.color)} /><span className="flex-1 text-left">{p.name}</span>
-                <span className="text-[11px] tabular-nums text-zinc-500">{s.open.filter((g) => g.project === p.id).length || ''}</span>
+                <LevelCount levels={s.open.filter((g) => g.project === p.id).map(lv.ofGesture)} />
               </button>
               {active && (
                 <div className="space-y-0.5 py-0.5">
@@ -119,6 +121,7 @@ function Sidebar() {
         })}
       </nav>
       <div className="mt-auto space-y-0.5">
+        <NavItem icon={SquareTerminal} label="Terminals" active={s.dockOpen} count={s.terms.length} onClick={() => s.terms.length ? s.setDockOpen(!s.dockOpen) : s.openTerminal({ title: s.project ?? 'home', cwd: s.project ? `~/work/${s.project}` : '~', project: s.project })} />
         <NavItem icon={Cog} label="Settings" active={s.page === 'settings'} onClick={() => s.go('settings', null)} />
       </div>
     </aside>

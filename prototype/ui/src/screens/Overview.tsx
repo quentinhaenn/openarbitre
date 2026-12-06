@@ -4,6 +4,7 @@ import { PROJECTS, SESSIONS, waits } from '../data'
 import { useStore } from '../store'
 import { Card, cx, RISK, SESSION_STATE } from '../ui'
 import { GestureRow } from './GestureRow'
+import { LevelCount, useLevels } from './Levels'
 import { NoteLink } from './NoteCard'
 import { ProgressBar } from './Progress'
 
@@ -19,6 +20,7 @@ export function Kpi({ label, value, sub, onClick, children }: { label: string; v
 
 export function Overview() {
   const s = useStore()
+  const lv = useLevels()
   const high = s.open.filter((g) => g.risk === 'high').length
   const hands = s.open.filter((g) => g.risk === 'hands').length
   const waitingS = s.sessions.filter((x) => waits(x.state)).length
@@ -47,14 +49,13 @@ export function Overview() {
           {[...PROJECTS].sort((a, b) => (s.open.find((g) => g.project === b.id)?.score ?? 0) - (s.open.find((g) => g.project === a.id)?.score ?? 0)).map((p) => {
             const gs = s.open.filter((g) => g.project === p.id)
             const ses = s.sessions.filter((x) => x.project === p.id)
-            const worst = gs[0]?.risk
             return (
               <Card key={p.id} className="overflow-hidden">
                 <div className="flex items-center gap-3 px-4 pt-3.5 pb-3">
                   <span className={cx('grid size-8 place-items-center rounded-lg text-sm font-semibold text-white', p.color)}>{p.name[0].toUpperCase()}</span>
                   <div className="flex-1"><button onClick={() => s.go('home', p.id)} className="font-semibold hover:underline cursor-pointer">{p.name}</button><p className="text-xs text-zinc-500">{p.blurb}</p></div>
                   <div className="flex items-center gap-4 text-xs text-zinc-500">
-                    <span><b className="text-sm font-semibold text-zinc-900 tabular-nums">{gs.length}</b> waiting{worst && worst !== 'low' && <span className={cx('ml-1.5 inline-block size-1.5 rounded-full align-middle', RISK[worst].bar)} />}</span>
+                    <span className="inline-flex items-center gap-1.5"><LevelCount levels={gs.map(lv.ofGesture)} />waiting</span>
                     <span title={ses.map((x) => `${x.name}: ${SESSION_STATE[x.state].label}`).join('\n')} className="flex items-center gap-1">{ses.map((x) => <span key={x.id} className={cx('size-2 rounded-full', SESSION_STATE[x.state].dot)} />)}<span className="ml-1">{ses.length} sessions</span></span>
                     <span><b className="text-sm font-semibold text-zinc-900 tabular-nums">{s.prs.filter((x) => x.project === p.id).length}</b> PRs</span>
                   </div>

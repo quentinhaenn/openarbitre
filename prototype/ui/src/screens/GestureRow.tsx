@@ -1,7 +1,8 @@
 import { HelpCircle, Workflow, CheckCircle2, ChevronRight, Clock, Loader2, XCircle } from 'lucide-react'
 import { sessionOf, type Gesture, type RunState } from '../data'
 import { useStore } from '../store'
-import { ago, Button, cx, ProjectTag, RISK, RiskBadge } from '../ui'
+import { GestureLevel } from './Levels'
+import { ago, Button, cx, ProjectTag, RISK } from '../ui'
 
 export const primaryLabel = (g: Gesture) => g.mine ? 'Mark done' : g.form === 'by_hand' ? 'I did it' : g.form === 'decision' ? 'Answer' : g.form === 'checklist' ? 'Open checklist' : 'Authorize'
 export const askedBy = (g: Gesture) => g.mine ? 'You' : g.tool === 'codex' ? 'Codex' : 'Claude'
@@ -39,7 +40,7 @@ export function GestureRow({ g, rank, compact }: { g: Gesture; rank?: number; co
         {cl && <Progress items={cl} />}
         {!compact && !cl && g.command && <code className="mt-1.5 block truncate font-mono text-xs text-zinc-600">{g.command}</code>}
       </div>
-      <RiskBadge risk={g.risk} />
+      <GestureLevel g={g} />
       <div className="flex w-[190px] items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
         {r ? <span aria-live="polite"><RunLine r={r} /></span> : g.stale ? <Button size="sm" onClick={() => s.openGesture(g.id)}>Re-check</Button> : <>
           <Button size="sm" v="ghost" className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100" onClick={() => s.openGesture(g.id)}>Details</Button>
