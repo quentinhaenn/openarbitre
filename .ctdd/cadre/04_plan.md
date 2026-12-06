@@ -205,6 +205,7 @@ Milestone **Work goes on at a limit**.
 | PL-19 | Order of epics 7 to 11 | After 6, in the order 7, 8, 10, 9, 11; 9 or 10 may move up once epic 2 ships. Independent epics run in parallel, within the usage limit. |
 | PL-20 | Id of "Epics and roadmap in the tool" | ST-63 (next free). |
 | PL-21 | Number of epic sessions at once | At most three beyond the main session (epics 2, 3, 4), lowered when the usage gauge (ST-43) nears 80 %; the V1 session runs alone first. |
+| PL-22 | How epic sessions are launched | **Decided by Quentin (2026-12-07)**: `claude --bg`, each in its own worktree, until the OpenArbitre interface is reliable; then `arbitre agents session launch`. |
 
 ## Traçabilité
 - Sources qui font foi : `01_story.md` (dont « Arbitrages de Quentin (2026-12-05) » et suivants), `02_specs.md` (SPEC-US-19 à 35), `03_archi.md` (« Extension du 2026-12-05 » et « Arbitrages de Quentin sur l'architecture (2026-12-05) »), `05b_da_specs_v4.md` (toutes les sections d'arbitrage), **`05c_da_plan_v4.md` (revue du plan v4 et « Arbitrages de Quentin (2026-12-05) » : mode berserk, garde de performance, ST-37 dans J1)**, `recalibration_measures.md` (coefficients mesurés), `backlog.md`, `CADRAGE.md`, `CONTRIBUTING.md` (règles de CI), état des stories dans `.ctdd/stories/`.
