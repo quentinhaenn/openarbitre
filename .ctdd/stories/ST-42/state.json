@@ -135,9 +135,9 @@
       "at": "2026-12-06T19:32:52+00:00"
     },
     "T-9": {
-      "status": "todo",
-      "note": "not started",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "done",
+      "note": "memory_cost extended and run (write 135 ms crosses 100 ms: verdict in docs/decisions/ST-42-memory-vocabulary.md), CONTRIBUTING, README, frame fiche",
+      "at": "2026-12-06T19:35:14+00:00"
     },
     "T-10": {
       "status": "done",
