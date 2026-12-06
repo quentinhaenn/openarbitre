@@ -94,14 +94,14 @@
       "at": "2026-12-06T20:05:31+00:00"
     },
     "T-7": {
-      "status": "in_progress",
-      "note": "Today screen and dist",
-      "at": "2026-12-06T20:05:47+00:00"
+      "status": "done",
+      "note": "Today screen, dist rebuilt, 7 wrong cases tried",
+      "at": "2026-12-06T20:07:01+00:00"
     },
     "T-8": {
-      "status": "todo",
+      "status": "in_progress",
       "note": "CI, review, PR body",
-      "at": "2026-12-06T00:00:00+00:00"
+      "at": "2026-12-06T20:07:01+00:00"
     }
   },
   "ddd_zone": "supporting",
