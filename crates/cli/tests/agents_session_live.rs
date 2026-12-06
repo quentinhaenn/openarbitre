@@ -12,6 +12,8 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use arbitre_core::{Author, Change, LocalChange, RecordId, Store, ready};
+use arbitre_sqlite::{Options, SqliteStore};
 use serde_json::Value as Json;
 use support::*;
 
@@ -68,7 +70,7 @@ fn a_real_session_starts_is_seen_and_stops() {
         (r.code, if r.code == 0 { success(&d) } else { d })
     };
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        run_live(&live, &repo_s);
+        run_live(&live, &store, &repo_s);
     }));
     let _ = std::fs::remove_dir_all(&root);
     sh(&repo, "git", &["worktree", "prune"]);
@@ -85,8 +87,27 @@ fn a_real_session_starts_is_seen_and_stops() {
     }
 }
 
-fn run_live(live: &dyn Fn(&[&str]) -> (i32, Json), repo: &str) {
+fn declare(store: &Path, role: &str, model: &str, effort: &str) {
+    let s = SqliteStore::open(store, &Options::default()).unwrap();
+    let lcs: Vec<LocalChange> = [("model", model), ("effort", effort), ("set_at", "1")]
+        .iter()
+        .map(|(k, v)| LocalChange {
+            record: RecordId {
+                module: "agents".into(),
+                category: "role".into(),
+                id: role.into(),
+            },
+            change: Change::field(k, v.as_bytes()),
+            author: Author::System,
+        })
+        .collect();
+    ready(s.apply_local(1, &lcs)).expect("role");
+}
+
+fn run_live(live: &dyn Fn(&[&str]) -> (i32, Json), store: &Path, repo: &str) {
     assert_eq!(live(&["module", "enable", "--module", "agents"]).0, 0);
+    // the model and the effort are the role's (ST-38b); the pilot's declaration is written directly
+    declare(store, "story-writer", "haiku", "low");
     let t0 = Instant::now();
     let (code, d) = live(&[
         "agents",
@@ -98,10 +119,6 @@ fn run_live(live: &dyn Fn(&[&str]) -> (i32, Json), repo: &str) {
         repo,
         "--role",
         "story-writer",
-        "--model",
-        "haiku",
-        "--effort",
-        "low",
         "--prompt",
         "Reply with the single word ok. Use no tool.",
     ]);

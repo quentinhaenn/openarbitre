@@ -57,6 +57,9 @@ pub struct Observation {
     pub status: Option<String>,
     pub state: Option<String>,
     pub waiting_for: Option<String>,
+    /// The tool's full conversation id (`sessionId`), when it gives one.
+    pub session_id: Option<String>,
+    pub cwd: Option<String>,
 }
 
 pub trait Launcher {
@@ -66,6 +69,8 @@ pub trait Launcher {
     /// Every session the tool lists, within `timeout`.
     fn read(&self, timeout: Duration) -> Result<Vec<Observation>, ReadError>;
     fn stop(&self, tool_ref: &str) -> Result<(), String>;
+    /// The model the conversation's last own turn ran with; `None` = not read (ST-38b RG-ST38b-1.5).
+    fn effective_model(&self, tool_session: &str) -> Option<String>;
 }
 
 /// How `SimLauncher::launch` answers.
@@ -98,6 +103,8 @@ struct Sim {
     entries: Vec<Entry>,
     launched: Vec<LaunchSpec>,
     stopped: Vec<String>,
+    /// `(tool session id, model)`.
+    models: Vec<(String, String)>,
 }
 
 /// Scripted launcher; clones share one state. Time is set by the test (`set_now`).
@@ -173,6 +180,17 @@ impl SimLauncher {
         });
     }
 
+    /// The conversation of the session `name` ran its last turn with `model`.
+    pub fn set_model(&self, name: &str, model: &str) {
+        self.with(|s| {
+            let id = s.entries.iter().find(|e| e.obs.name == name);
+            if let Some(id) = id.and_then(|e| e.obs.session_id.clone()) {
+                s.models.retain(|(i, _)| *i != id);
+                s.models.push((id, model.into()));
+            }
+        });
+    }
+
     pub fn launched(&self) -> Vec<LaunchSpec> {
         self.with(|s| s.launched.clone())
     }
@@ -199,6 +217,8 @@ impl Launcher for SimLauncher {
                     obs: Observation {
                         tool_ref: tool_ref.clone(),
                         name: spec.name.clone(),
+                        session_id: Some(format!("sim-sid-{}", s.entries.len() + 1)),
+                        cwd: Some(spec.copy.clone()),
                         ..Observation::default()
                     },
                     script: vec![first],
@@ -240,6 +260,13 @@ impl Launcher for SimLauncher {
             e.stopped = true;
             s.stopped.push(tool_ref.into());
             Ok(())
+        })
+    }
+
+    fn effective_model(&self, tool_session: &str) -> Option<String> {
+        self.with(|s| {
+            let found = s.models.iter().find(|(i, _)| i == tool_session);
+            found.map(|(_, m)| m.clone())
         })
     }
 }

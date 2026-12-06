@@ -1,7 +1,8 @@
 //! Claude Code as a `Launcher` (ST-38a, S7): the only door to `claude`. Formats are not a
 //! contract of the tool; fixtures in `tests/fixtures/` are the oracle (`docs/decisions/ST-38a-launcher.md`).
 
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -109,9 +110,22 @@ pub fn parse_agents(stdout: &str) -> Result<Vec<Observation>, ReadError> {
                 status: text(e, "status"),
                 state: text(e, "state"),
                 waiting_for: text(e, "waitingFor"),
+                session_id: text(e, "sessionId"),
+                cwd: text(e, "cwd"),
             })
         })
         .collect())
+}
+
+/// Last assistant line of the session's own (not a subagent's) with a real model, from the tail of
+/// a transcript. Undocumented format: any miss is `None`. The first line may be cut: skipped.
+pub fn model_from_transcript(tail: &str) -> Option<String> {
+    tail.lines().rev().find_map(|l| {
+        let v: Value = serde_json::from_str(l).ok()?;
+        let own = v.get("type")? == "assistant" && v.get("isSidechain") != Some(&Value::Bool(true));
+        let model = v.get("message")?.get("model")?.as_str()?;
+        (own && !model.is_empty() && model != "<synthetic>").then(|| model.to_string())
+    })
 }
 
 enum Ran {
@@ -169,6 +183,42 @@ fn run(mut cmd: Command, limit: Duration) -> Ran {
     }
 }
 
+/// Variable overriding the tool's home directory (default `~/.claude`), for tests.
+pub const HOME_VAR: &str = "ARBITRE_CLAUDE_HOME";
+const TAIL_BYTES: u64 = 64 * 1024;
+
+fn claude_home() -> Option<PathBuf> {
+    let var = |k| std::env::var_os(k).filter(|v| !v.is_empty());
+    var(HOME_VAR)
+        .map(PathBuf::from)
+        .or_else(|| var("HOME").map(|h| PathBuf::from(h).join(".claude")))
+}
+
+/// `<home>/projects/<cwd slug>/<tool session>.jsonl`; the id comes from the tool, never a path.
+pub fn effective_model_in(home: &Path, tool_session: &str) -> Option<String> {
+    if tool_session.is_empty() || tool_session.contains(['/', '\\', '.']) {
+        return None;
+    }
+    let file = std::fs::read_dir(home.join("projects"))
+        .ok()?
+        .flatten()
+        .map(|d| d.path().join(format!("{tool_session}.jsonl")))
+        .find(|p| p.is_file())?;
+    model_from_transcript(&tail(&file)?)
+}
+
+/// The last 64 KB of a file as text.
+// ponytail: one tail read per live session per poll; read only on a state change if it ever shows.
+fn tail(path: &Path) -> Option<String> {
+    let mut f = std::fs::File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(len.saturating_sub(TAIL_BYTES)))
+        .ok()?;
+    let mut b = Vec::new();
+    f.read_to_end(&mut b).ok()?;
+    Some(String::from_utf8_lossy(&b).into_owned())
+}
+
 impl ClaudeCode {
     fn command(&self, args: &[&str]) -> Command {
         let mut c = Command::new(&self.bin);
@@ -191,7 +241,7 @@ impl ClaudeCode {
 impl Launcher for ClaudeCode {
     fn capabilities(&self) -> Vec<Capability> {
         use Capability::*;
-        vec![Launch, ReadState, Restrict, Stop, Memory]
+        vec![Launch, ReadState, Restrict, Stop, Memory, ModelEffective]
     }
 
     fn launch(&self, spec: &LaunchSpec) -> Result<String, LaunchError> {
@@ -225,6 +275,10 @@ impl Launcher for ClaudeCode {
 
     fn read(&self, timeout: Duration) -> Result<Vec<Observation>, ReadError> {
         self.list(timeout)
+    }
+
+    fn effective_model(&self, tool_session: &str) -> Option<String> {
+        effective_model_in(&claude_home()?, tool_session)
     }
 
     fn stop(&self, tool_ref: &str) -> Result<(), String> {

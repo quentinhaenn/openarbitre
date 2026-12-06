@@ -77,3 +77,17 @@ Pending.
 
 - **A-1, A-3 to A-9**: recommendations accepted. Minor points M1 to M9: defaults accepted.
 - **A-2, amended**: push by stop then resume to idle or stopped sessions, as recommended, **plus a check at the head of PR 3**. Quentin asked why a running session cannot be messaged, since Claude Code sessions message each other (`SendMessage`). Checked on 2026-12-06 with Claude Code 2.1.337: that tool is internal to Claude Code and callable only from inside a Claude session; `claude --help` and `claude agents --help` offer no command to send text to a running session, and no channel option. Relaying through a helper Claude session or depending on the internal mechanism is rejected (token cost, undocumented, may change). PR 3 starts by searching the Claude Code documentation for a supported way to push a message into a running session; if one exists, it replaces stop-then-resume and also reaches busy sessions.
+
+## A-2 documentation check (2026-12-06, Claude Code 2.1.337, code.claude.com docs)
+
+Result: **no supported way to push a message into a running session from outside Claude Code. Stop then resume stays.** Sources read: agent view, cross-session messaging, channels and channels reference.
+
+| Route | What the docs say | Why it does not replace stop-then-resume |
+|---|---|---|
+| Agent view peek panel | a reply typed there joins the session's queue, `/stop` stops it | interactive terminal UI, no command or API |
+| Channels (`notifications/claude/channel`) | an MCP server pushes events into a running session, queued while it is busy | research preview; a custom channel needs `--dangerously-load-development-channels` and a confirmation dialog; "if you pass it in non-interactive mode with `-p` or through the Agent SDK, Claude Code ignores the flag"; org policy `channelsEnabled`; nothing says `--bg` honours it |
+| Cross-session messaging (`SendMessage`) | a Claude session messages another by name over its inbox socket | the sender is a Claude session (helper session: rejected, token cost); delivery to a session that bypasses permission prompts can be held for approval |
+| Inbox socket | each session binds a Unix socket, path in `CLAUDE_CODE_MESSAGING_SOCKET` (exported to the session's own hooks and Bash), first line `{"type":"auth","token":...}` optional on macOS and Linux | the docs give the socket and the auth line, **not the message format after it**, nor a way for an outside process to learn the path (`/status`, in-session only; `/tmp/cc-socks-<uid>` is an implementation detail); relying on it is the undocumented route rejected on 2026-12-06 |
+| `claude --resume <id> --bg "<prompt>"` | continues the conversation in the background, same id or a copy with a `note:` | what this story already uses |
+
+To watch: the inbox socket becomes a supported route the day its message format is documented. The adapter is the only place that would change (`Launcher::resume` stays the fallback). Reversible: A-2 stands.
