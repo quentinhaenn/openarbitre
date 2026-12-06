@@ -121,9 +121,9 @@
       "at": "2026-12-06T20:53:47+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "kinds over facts, resources, end, settle",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "done",
+      "note": "agents_end.rs: kinds, resources, end, settle, abandon (+_tests, 20 tests); 17 wrong cases tried; order compose/copy/session untested (gap)",
+      "at": "2026-12-06T20:59:37+00:00"
     },
     "T-8": {
       "status": "todo",

@@ -3,7 +3,9 @@
 //! hand-over of a real session are in `crates/cli/tests/agents_chantier.rs`.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 
+use arbitre_agents::adapters::docker::SimDocker;
 use arbitre_agents::chantier::{Chantier, End, State as P, builtin};
 use arbitre_agents::exec::Executing;
 use arbitre_core::{
@@ -14,23 +16,44 @@ use arbitre_core::{
 use super::*;
 use crate::store::block_on;
 
+/// The forge a test keeps a handle on (the module owns a box).
+pub(crate) struct Shared(pub Rc<SimForge>);
+
+impl arbitre_core::Forge for Shared {
+    fn read<'a>(
+        &'a self,
+        kind: arbitre_core::ForgeKind,
+        locator: &'a str,
+    ) -> LocalBoxFuture<'a, Result<arbitre_core::ForgeObject, arbitre_core::PortError>> {
+        self.0.read(kind, locator)
+    }
+}
+
 pub(crate) struct Fx {
     pub dir: PathBuf,
     pub store: arbitre_sqlite::SqliteStore,
     pub clock: SimClock,
     pub agents: Agents<SimRepo>,
+    pub forge: Rc<SimForge>,
+    pub docker: SimDocker,
 }
 
 pub(crate) fn fx(tag: &str) -> Fx {
     let dir = std::env::temp_dir().join(format!("arbitre-chantier-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let store = crate::store::open(&dir.join("s.db")).expect("store");
-    let agents = Agents::new(SimRepo::default(), SimForge::default()).with_data(dir.clone());
+    let forge = Rc::new(SimForge::default());
+    let docker = SimDocker::default();
+    let agents = Agents::new(SimRepo::default(), Shared(forge.clone()))
+        .with_docker(docker.clone())
+        .with_data(dir.clone());
     Fx {
         dir,
         store,
         clock: SimClock::new(1_000),
         agents,
+        forge,
+        docker,
     }
 }
 

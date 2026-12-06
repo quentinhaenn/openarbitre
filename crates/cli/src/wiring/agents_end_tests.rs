@@ -1,0 +1,573 @@
+//! Store-level tests of the end and the cleanup (ST-39 T-7; matrix rows 36 to 39, 41 to 49, 51 to
+//! 68, 73; PROP-ST39-2 to 5). Ports are simulators; real git is in
+//! `crates/cli/tests/agents_chantier.rs`.
+
+use arbitre_agents::adapters::docker::Docker;
+use arbitre_agents::chantier::End;
+use arbitre_core::{Author, ForgeKind, ForgeObject, ForgeState, Module, PortError, check_pilot};
+
+use super::super::chantier::tests::{Fx, fx, refused, txt};
+use super::*;
+use crate::store::block_on;
+
+const REVIEW_AT: &str = "acme/app#7";
+
+fn int_of(v: &Value, k: &str) -> i64 {
+    let Value::Object(o) = v else {
+        panic!("object")
+    };
+    match o.get(k) {
+        Some(Value::Int(n)) => *n,
+        other => panic!("{k}: {other:?}"),
+    }
+}
+
+fn list_of(v: &Value, k: &str) -> Vec<String> {
+    let Value::Object(o) = v else {
+        panic!("object")
+    };
+    let Some(Value::List(items)) = o.get(k) else {
+        panic!("{k}")
+    };
+    items
+        .iter()
+        .map(|i| match i {
+            Value::Str(s) => s.clone(),
+            other => format!("{other:?}"),
+        })
+        .collect()
+}
+
+fn review(state: ForgeState, head: &str) -> ForgeObject {
+    ForgeObject {
+        state,
+        version: 1,
+        head: Some(head.into()),
+        passed: false,
+    }
+}
+
+impl Fx {
+    /// `c` with every phase validated and its review given, merged at head `h1`.
+    fn merged(&self, c: &str) {
+        self.up_to(c, 6);
+        let kv = [("chantier", c), ("locator", REVIEW_AT)];
+        self.run("agents.chantier.review", &kv, &[]).unwrap();
+        self.agents.repo.add("/r", "main", "h0");
+        let merged = review(ForgeState::Merged, "h1");
+        self.forge.put(ForgeKind::Review, REVIEW_AT, merged);
+    }
+
+    fn end(&self, c: &str) -> Result<Value, ActionError> {
+        self.run(END, &[("chantier", c)], &[])
+    }
+
+    fn settle(&self, c: &str, answer: &str) -> Result<Value, ActionError> {
+        self.run(SETTLE, &[("chantier", c), ("answer", answer)], &[])
+    }
+
+    /// A session record of `c` in `state` (`tool_ref` empty: a launch that crashed).
+    fn session_in(&self, id: &str, c: &str, copy: &str, state: &str, tool_ref: &str) {
+        for (k, v) in [
+            ("chantier", c),
+            ("role", "reviewer"),
+            ("copy", copy),
+            ("state", state),
+            ("tool_ref", tool_ref),
+        ] {
+            self.put_field("session", id, k, v);
+        }
+        let dir = self.dir.join("sessions").join(id);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("mcp.json"), "{}").unwrap();
+    }
+
+    /// A copy of `c`: a worktree of `/r` at `head`, `bytes` of files, a stopped session.
+    fn copy(&self, c: &str, id: &str, head: &str, bytes: usize) -> String {
+        let path = self.dir.join(format!("worktrees/{c}/{id}"));
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::write(path.join("f"), vec![b'x'; bytes]).unwrap();
+        let p = path.display().to_string();
+        self.agents.repo.add(&p, "main", head);
+        block_on(self.agents.repo.worktree_add("/r", &p, "b"))
+            .unwrap()
+            .unwrap();
+        self.session_in(id, c, &p, "stopped", "fk");
+        p
+    }
+
+    fn listed(&self) -> Vec<String> {
+        block_on(self.agents.repo.worktree_list("/r"))
+            .unwrap()
+            .unwrap()
+    }
+
+    fn released(&self, session: &str) -> String {
+        self.field("session", session, "released")
+    }
+
+    fn questions(&self) -> Vec<Item> {
+        let all = self.items();
+        all.into_iter()
+            .filter(|i| i.id.starts_with("cl-"))
+            .collect()
+    }
+}
+
+#[test]
+fn a_clean_merged_copy_is_returned_when_equal_or_an_ancestor_rows_46_47() {
+    let f = fx("return");
+    f.merged("c");
+    f.copy("c", "s-1", "h1", 5);
+    let anc = f.copy("c", "s-2", "h0", 7);
+    f.agents.repo.add_ancestry(&anc, "h0", "h1");
+    let out = f.end("c").unwrap();
+    assert_eq!(txt(&out, "end"), "ended");
+    assert_eq!(list_of(&out, "kept"), Vec::<String>::new());
+    assert_eq!(f.listed(), Vec::<String>::new());
+    assert_eq!(
+        int_of(&out, "freed"),
+        12,
+        "freed is the sum of the copies' sizes"
+    );
+    assert_eq!(f.stored("c").freed, 12);
+    assert_eq!(txt(&out, "question"), "");
+}
+
+#[test]
+fn a_copy_not_proven_lands_in_one_question_with_its_reason_rows_48_49_52_54() {
+    let f = fx("kept");
+    f.merged("c");
+    let other = f.copy("c", "s-1", "h9", 1);
+    let dirty = f.copy("c", "s-2", "h1", 1);
+    f.agents.repo.set_clean(&dirty, false);
+    let live = f.copy("c", "s-4", "h1", 1);
+    f.session_in("s-4", "c", &live, "active", "fk4");
+    let gone = f.copy("c", "s-5", "h1", 1);
+    let out = f.end("c").unwrap();
+    let kept = list_of(&out, "kept");
+    let has = |p: &str, why: &str| kept.contains(&format!("copy {p}: {why}"));
+    assert!(has(&other, "not_proven"), "{kept:?}");
+    assert!(has(&dirty, "changes"), "{kept:?}");
+    assert!(has(&live, "session_live"), "{kept:?}");
+    assert!(!kept.iter().any(|k| k.contains(&gone)), "{kept:?}");
+    assert!(!f.listed().contains(&gone));
+    // one question, with the count in its title
+    let q = f.questions();
+    assert_eq!(q.len(), 1);
+    assert_eq!(q[0].id, "cl-c-1");
+    assert!(q[0].title.starts_with("Cleanup of c: "), "{}", q[0].title);
+    assert_eq!(txt(&out, "question"), "cl-c-1");
+    assert_eq!(f.stored("c").question, "cl-c-1");
+}
+
+#[test]
+fn an_authorized_go_keeps_the_copy_and_a_running_one_survives_the_accord_rows_52_53() {
+    let f = fx("go");
+    f.merged("c");
+    let go = f.copy("c", "s-1", "h1", 1);
+    let run = f.copy("c", "s-2", "h1", 1);
+    for (id, copy, field, value) in [
+        ("g-1", &go, "authorized", "{\"at\":1,\"fingerprint\":\"F\"}"),
+        ("g-2", &run, "executing", "{\"started\":1}"),
+    ] {
+        f.put_field("gesture", id, "copy", copy);
+        f.put_field("gesture", id, field, value);
+        plant_item(&f, id);
+    }
+    let out = f.end("c").unwrap();
+    let kept = list_of(&out, "kept");
+    assert!(
+        kept.contains(&format!("copy {go}: go_authorized")),
+        "{kept:?}"
+    );
+    assert!(
+        kept.contains(&format!("copy {run}: go_running")),
+        "{kept:?}"
+    );
+    // the accord covers the authorized go, never the running one (rows 53, 75)
+    let after = f.settle("c", "release").unwrap();
+    assert_eq!(list_of(&after, "kept"), [format!("copy {run}: go_running")]);
+    assert_eq!(f.listed(), [run]);
+}
+
+/// The item that makes a gesture record active.
+fn plant_item(f: &Fx, id: &str) {
+    let ctx = f.ctx(None);
+    let op = ItemOp::Create {
+        id: Some(id.into()),
+        kind: ItemType::Gesture,
+        title: "g".into(),
+        recipient: Recipient::Pilot,
+        origin_object: None,
+        parent: None,
+        due: None,
+        on_behalf_of_user: false,
+        options: vec![],
+    };
+    block_on(ctx.store.apply_items(&[], &[op]))
+        .unwrap()
+        .unwrap();
+}
+
+#[test]
+fn the_end_waits_for_the_review_and_names_the_reason_rows_38_39_68() {
+    let f = fx("not-ended");
+    f.merged("c");
+    f.forge
+        .put(ForgeKind::Review, REVIEW_AT, review(ForgeState::Open, "h1"));
+    let e = f.end("c").unwrap_err();
+    assert_eq!(e.id(), "chantier_not_ended");
+    assert!(e.message().contains("not merged"), "{}", e.message());
+    // forge unreachable: not ended, reason unreadable, nothing written
+    f.forge.fail_next(PortError::Unreachable);
+    let e = f.end("c").unwrap_err();
+    assert_eq!(e.id(), "chantier_not_ended");
+    assert!(e.message().contains("unreadable"), "{}", e.message());
+    assert_eq!(f.get("c").end, End::None);
+    // a phase left and no review merged
+    f.up_to("d", 5);
+    let e = f.end("d").unwrap_err();
+    assert!(
+        e.message().contains("review is in_progress"),
+        "{}",
+        e.message()
+    );
+}
+
+#[test]
+fn no_main_review_and_all_phases_validated_ends_row_38() {
+    let f = fx("no-review");
+    f.up_to("c", 6);
+    f.agents.repo.add("/r", "main", "h0");
+    let out = f.end("c").unwrap();
+    assert_eq!(txt(&out, "end"), "ended");
+}
+
+#[test]
+fn a_merge_outside_the_cycle_ends_with_an_alert_and_closes_the_item_rows_37_73() {
+    let f = fx("outside");
+    f.merged("c");
+    f.up_to("d", 5);
+    f.agents.repo.add("/r", "main", "h0");
+    // d: review in progress, merged in the forge anyway
+    f.run(
+        "agents.chantier.review",
+        &[("chantier", "d"), ("locator", REVIEW_AT)],
+        &[],
+    )
+    .unwrap();
+    let sub = f.get("d").submit("reviewer", "s", 9).unwrap();
+    let ctx = f.ctx(None);
+    block_on(f.agents.write_step(&ctx, "d", &f.dir, &f.stored("d"), &sub))
+        .unwrap()
+        .unwrap();
+    let item = f.stored("d").decision;
+    assert_eq!(f.item_status(&item), Some(StoredStatus::Active));
+    let out = f.end("d").unwrap();
+    assert_eq!(txt(&out, "end"), "outside_cycle");
+    assert_eq!(f.get("d").end, End::OutsideCycle);
+    assert!(f.get("d").alert);
+    assert_eq!(f.item_status(&item), Some(StoredStatus::Done), "superseded");
+    assert_eq!(f.stored("d").decision, "");
+    let shown = f
+        .run("agents.chantier.show", &[("chantier", "d")], &[])
+        .unwrap();
+    assert_eq!(txt(&shown, "alert"), "cycle_bypassed");
+}
+
+#[test]
+fn a_second_end_returns_nothing_twice_and_keeps_one_question_row_61() {
+    let f = fx("twice");
+    f.merged("c");
+    let kept = f.copy("c", "s-1", "h9", 3);
+    f.copy("c", "s-2", "h1", 4);
+    let first = f.end("c").unwrap();
+    // the clean copy and the two stopped sessions go; the unproven copy waits
+    assert_eq!(int_of(&first, "released"), 3);
+    assert_eq!(
+        list_of(&first, "kept"),
+        [format!("copy {kept}: not_proven")]
+    );
+    let again = f.end("c").unwrap();
+    assert_eq!(int_of(&again, "released"), 0);
+    assert_eq!(int_of(&again, "freed"), 0);
+    assert_eq!(f.questions().len(), 1);
+    assert_eq!(txt(&again, "question"), "cl-c-1");
+    assert_eq!(f.stored("c").freed, 4, "freed is counted once");
+}
+
+#[test]
+fn the_verdict_is_read_at_the_return_not_at_the_decision_row_59() {
+    let f = fx("push");
+    f.merged("c");
+    let copy = f.copy("c", "s-1", "h9", 2);
+    let first = f.end("c").unwrap();
+    assert_eq!(
+        list_of(&first, "kept"),
+        [format!("copy {copy}: not_proven")]
+    );
+    // the pilot pushes: the copy now equals the review head
+    f.agents.repo.set_head(&copy, "h1");
+    let again = f.end("c").unwrap();
+    assert_eq!(list_of(&again, "kept"), Vec::<String>::new());
+    assert_eq!(f.listed(), Vec::<String>::new());
+    assert_eq!(
+        f.questions().len(),
+        1,
+        "the question stays; nothing second is opened"
+    );
+    assert_eq!(f.stored("c").freed, 2);
+}
+
+#[test]
+fn a_forge_failure_at_the_return_keeps_the_copy_unreadable_row_60() {
+    let f = fx("forge-down");
+    f.merged("c");
+    let copy = f.copy("c", "s-1", "h1", 1);
+    // the end is already settled by a first call that kept nothing back
+    f.agents.repo.set_clean(&copy, false);
+    f.end("c").unwrap();
+    f.agents.repo.set_clean(&copy, true);
+    f.forge.fail_next(PortError::Failed("rate limit".into()));
+    let out = f.end("c").unwrap();
+    assert_eq!(list_of(&out, "kept"), [format!("copy {copy}: unreadable")]);
+    assert_eq!(f.listed(), [copy]);
+}
+
+#[test]
+fn settle_release_never_removes_a_dirty_copy_and_removes_an_unpushed_clean_one_rows_62_63() {
+    let f = fx("settle");
+    f.merged("c");
+    let dirty = f.copy("c", "s-1", "h1", 1);
+    f.agents.repo.set_clean(&dirty, false);
+    let unpushed = f.copy("c", "s-2", "h9", 1);
+    f.end("c").unwrap();
+    let out = f.settle("c", "release").unwrap();
+    assert_eq!(list_of(&out, "kept"), [format!("copy {dirty}: changes")]);
+    assert_eq!(f.listed(), [dirty], "the dirty copy is intact");
+    assert!(!f.listed().contains(&unpushed));
+    assert_eq!(f.questions()[0].stored, StoredStatus::Done);
+    assert_eq!(f.stored("c").question, "");
+}
+
+#[test]
+fn a_refusal_of_the_removal_keeps_the_copy_as_changes_rows_50_62() {
+    // what real git does to a copy with untracked files (`worktree remove` without force)
+    let f = fx("refuses");
+    f.merged("c");
+    let copy = f.copy("c", "s-1", "h1", 1);
+    let why = PortError::Failed("contains modified or untracked files".into());
+    f.agents.repo.fail_next("worktree_remove", why);
+    let out = f.end("c").unwrap();
+    assert_eq!(list_of(&out, "kept"), [format!("copy {copy}: changes")]);
+    assert_eq!(f.listed(), [copy.clone()]);
+    // and the accord does not change that: the removal is tried again and refused again
+    f.agents
+        .repo
+        .fail_next("worktree_remove", PortError::Failed("again".into()));
+    let out = f.settle("c", "release").unwrap();
+    assert_eq!(list_of(&out, "kept"), [format!("copy {copy}: changes")]);
+    assert_eq!(f.listed(), [copy.clone()]);
+    f.agents
+        .repo
+        .fail_next("worktree_remove", PortError::Unreachable);
+    let out = f.end("c").unwrap();
+    assert_eq!(list_of(&out, "kept"), [format!("copy {copy}: unreadable")]);
+}
+
+#[test]
+fn settle_keep_closes_the_item_and_returns_nothing_row_64() {
+    let f = fx("keep");
+    f.merged("c");
+    let copy = f.copy("c", "s-1", "h9", 1);
+    f.end("c").unwrap();
+    let out = f.settle("c", "keep").unwrap();
+    assert_eq!(int_of(&out, "released"), 0);
+    assert_eq!(f.listed(), [copy]);
+    assert_eq!(f.questions()[0].stored, StoredStatus::Done);
+    // answered: a second answer is refused, and a later end opens a new question
+    assert_eq!(refused(f.settle("c", "keep")), "phase_transition_refused");
+    f.end("c").unwrap();
+    assert_eq!(f.questions().len(), 2);
+    assert_eq!(f.stored("c").question, "cl-c-2");
+}
+
+#[test]
+fn abandon_is_final_and_lists_every_copy_as_not_proven_rows_41_51() {
+    let f = fx("abandon");
+    f.up_to("c", 2);
+    f.agents.repo.add("/r", "main", "h0");
+    f.run(
+        "agents.chantier.review",
+        &[("chantier", "c"), ("locator", REVIEW_AT)],
+        &[],
+    )
+    .unwrap();
+    f.forge
+        .put(ForgeKind::Review, REVIEW_AT, review(ForgeState::Open, "h1"));
+    let copy = f.copy("c", "s-1", "h1", 1);
+    let out = f.run(ABANDON, &[("chantier", "c")], &[]).unwrap();
+    assert_eq!(txt(&out, "end"), "abandoned");
+    assert_eq!(list_of(&out, "kept"), [format!("copy {copy}: not_proven")]);
+    assert_eq!(f.get("c").end, End::Abandoned);
+    assert_eq!(
+        refused(f.run(ABANDON, &[("chantier", "c")], &[])),
+        "chantier_ended"
+    );
+}
+
+#[test]
+fn a_stopped_session_and_a_crashed_leftover_are_returned_a_live_one_is_not_rows_54_55_56() {
+    let f = fx("sessions");
+    f.merged("c");
+    let dir = |id: &str| f.dir.join("sessions").join(id);
+    f.session_in("s-stopped", "c", "", "stopped", "fk1");
+    f.session_in("s-crashed", "c", "", "", "");
+    f.session_in("s-live", "c", "", "active", "fk2");
+    let out = f.end("c").unwrap();
+    assert_eq!(list_of(&out, "kept"), ["session s-live: session_live"]);
+    assert_eq!(int_of(&out, "released"), 2);
+    assert!(!dir("s-stopped").exists() && !dir("s-crashed").exists());
+    assert!(dir("s-live").exists());
+    assert_eq!(
+        (f.released("s-stopped"), f.released("s-crashed")),
+        ("1".into(), "1".into())
+    );
+    assert_eq!(f.released("s-live"), "");
+    // a released session is not listed again
+    let again = f.end("c").unwrap();
+    assert_eq!(int_of(&again, "released"), 0);
+}
+
+#[test]
+fn a_compose_project_named_after_a_copy_goes_down_without_volumes_rows_57_58_66() {
+    let f = fx("compose");
+    f.merged("c");
+    f.copy("c", "s-1", "h1", 1);
+    f.copy("c", "s-2", "h1", 1);
+    for p in ["s-1", "s-2", "foreign"] {
+        f.docker.add_project(p);
+    }
+    let out = f.end("c").unwrap();
+    assert_eq!(f.docker.downs(), ["s-1", "s-2"]);
+    assert_eq!(f.docker.projects().unwrap(), ["foreign"]);
+    assert_eq!(
+        int_of(&out, "released"),
+        6,
+        "two projects, two copies, two sessions"
+    );
+}
+
+#[test]
+fn a_failing_down_keeps_that_project_and_the_others_continue_row_58() {
+    let f = fx("down-fails");
+    f.merged("c");
+    f.copy("c", "s-1", "h1", 1);
+    f.docker.add_project("s-1");
+    f.docker.set_down_error(Some("daemon"));
+    let out = f.end("c").unwrap();
+    assert_eq!(list_of(&out, "kept"), ["compose s-1: unreadable"]);
+    assert_eq!(
+        f.listed(),
+        Vec::<String>::new(),
+        "the copy and the session still went"
+    );
+    assert_eq!(f.questions().len(), 1);
+}
+
+#[test]
+fn resources_lists_rows_space_outside_and_an_unavailable_kind_rows_42_43_44() {
+    let f = fx("resources");
+    f.merged("c");
+    f.copy("c", "s-1", "h1", 10);
+    f.copy("c", "s-2", "h9", 30);
+    f.docker.add_project("s-1");
+    f.docker.add_project("elsewhere");
+    let out = f.run(RESOURCES, &[("chantier", "c")], &[]).unwrap();
+    let Value::Object(o) = &out else { panic!() };
+    let Some(Value::List(rows)) = o.get("resources") else {
+        panic!()
+    };
+    // 1 project, 2 copies, 2 sessions
+    assert_eq!(rows.len(), 5);
+    assert_eq!(int_of(&out, "space"), 40);
+    let text = |r: &Value, k: &str| txt(r, k);
+    let verdicts: Vec<(String, String)> = rows
+        .iter()
+        .map(|r| (text(r, "kind"), text(r, "verdict")))
+        .collect();
+    assert!(verdicts.contains(&("copy".into(), "recoverable".into())));
+    assert!(verdicts.contains(&("copy".into(), "kept: not_proven".into())));
+    let outside = list_of_objects(&out, "outside");
+    assert_eq!(outside, ["compose elsewhere"]);
+    // nothing was touched by a listing
+    assert_eq!(f.docker.downs(), Vec::<String>::new());
+    f.docker.set_unavailable(true);
+    let out = f.run(RESOURCES, &[("chantier", "c")], &[]).unwrap();
+    assert_eq!(list_of(&out, "unavailable"), ["compose"]);
+    let Value::Object(o) = &out else { panic!() };
+    let Some(Value::List(rows)) = o.get("resources") else {
+        panic!()
+    };
+    assert!(rows.iter().all(|r| txt(r, "kind") != "compose"));
+}
+
+fn list_of_objects(v: &Value, k: &str) -> Vec<String> {
+    let Value::Object(o) = v else { panic!() };
+    let Some(Value::List(rows)) = o.get(k) else {
+        panic!()
+    };
+    rows.iter()
+        .map(|r| format!("{} {}", txt(r, "kind"), txt(r, "id")))
+        .collect()
+}
+
+#[test]
+fn an_unreadable_docker_at_the_end_is_reported_not_taken_for_none_row_44() {
+    let f = fx("no-docker");
+    f.merged("c");
+    f.docker.set_unavailable(true);
+    let out = f.end("c").unwrap();
+    assert_eq!(list_of(&out, "unavailable"), ["compose"]);
+}
+
+#[test]
+fn a_foreign_copy_outside_the_data_directory_is_never_listed_or_returned_row_66() {
+    let f = fx("foreign");
+    f.merged("c");
+    f.agents.repo.add("/elsewhere/copy", "main", "h1");
+    block_on(f.agents.repo.worktree_add("/r", "/elsewhere/copy", "x"))
+        .unwrap()
+        .unwrap();
+    // and a copy of another work item is not this one's
+    let theirs = f.copy("other", "s-9", "h1", 1);
+    let out = f.end("c").unwrap();
+    assert_eq!(int_of(&out, "released"), 0);
+    let mut want = vec!["/elsewhere/copy".to_string(), theirs];
+    want.sort();
+    assert_eq!(f.listed(), want);
+}
+
+#[test]
+fn the_end_actions_flags_and_the_phase_order_of_a_release() {
+    let f = fx("flags");
+    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&f.agents);
+    for n in [SETTLE, ABANDON] {
+        let a = all.iter().find(|a| a.name == n).expect(n);
+        assert!(a.pilot_only && a.mutating, "{n}");
+        assert_eq!(
+            check_pilot(a, Author::CliUser).unwrap_err().id(),
+            "pilot_only"
+        );
+    }
+    for n in [RESOURCES, END] {
+        let a = all.iter().find(|a| a.name == n).expect(n);
+        assert!(!a.pilot_only, "{n}");
+    }
+    assert!(!all.iter().find(|a| a.name == RESOURCES).unwrap().mutating);
+    assert_eq!(refused(f.end("ghost")), "chantier_unknown");
+    assert_eq!(refused(f.settle("ghost", "keep")), "chantier_unknown");
+    f.up_to("c", 1);
+    assert_eq!(refused(f.settle("c", "keep")), "phase_transition_refused");
+}
