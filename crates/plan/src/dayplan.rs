@@ -26,12 +26,8 @@ fn text_schema() -> Schema {
     }
 }
 
-fn count(n: usize) -> Value {
-    Value::Int(i64::try_from(n).unwrap_or(i64::MAX))
-}
-
-fn minutes(n: u64) -> Value {
-    Value::Int(i64::try_from(n).unwrap_or(i64::MAX))
+fn count(n: impl TryInto<i64>) -> Value {
+    Value::Int(n.try_into().unwrap_or(i64::MAX))
 }
 
 /// The capacity of a day in minutes: the setting, or the default (RG-ST59-3).
@@ -126,8 +122,8 @@ pub(crate) async fn summary<S: Store>(ctx: &Context<'_, S>) -> Result<Value, Act
         ("date", Value::Str(today)),
         ("fits", count(fits)),
         ("later", count(pile.order.len() - list.len())),
-        ("load", minutes(load)),
-        ("over", minutes(load.saturating_sub(u64::from(cap)))),
+        ("load", count(load)),
+        ("over", count(load.saturating_sub(u64::from(cap)))),
         ("slipped", count(slipped)),
     ]))
 }
@@ -173,7 +169,7 @@ pub(crate) async fn overflow<S: Store>(ctx: &Context<'_, S>) -> Result<Value, Ac
         })
         .collect();
     let mut out = object([
-        ("minutes", minutes(total(&pile, &moves))),
+        ("minutes", count(total(&pile, &moves))),
         ("moves", Value::List(lines)),
         ("to", Value::Str(to)),
     ]);

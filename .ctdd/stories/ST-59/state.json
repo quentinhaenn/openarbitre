@@ -2,7 +2,7 @@
   "feature": "ST-59 — Slipped from yesterday and capacity",
   "started_at": "2026-12-06T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md § ST-59 (v4.2)",
-  "current_phase": "7_implementation",
+  "current_phase": "8_review",
   "phases": {
     "1_story": {
       "status": "done",
@@ -56,10 +56,10 @@
       "status": "done"
     },
     "7_implementation": {
-      "status": "in_progress"
+      "status": "done"
     },
     "8_review": {
-      "status": "todo"
+      "status": "done"
     }
   },
   "tasks": {
@@ -99,9 +99,9 @@
       "at": "2026-12-06T20:07:01+00:00"
     },
     "T-8": {
-      "status": "in_progress",
-      "note": "CI, review, PR body",
-      "at": "2026-12-06T20:07:01+00:00"
+      "status": "done",
+      "note": "ci green, review written",
+      "at": "2026-12-06T20:18:01+00:00"
     }
   },
   "ddd_zone": "supporting",
