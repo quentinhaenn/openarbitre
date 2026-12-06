@@ -89,14 +89,14 @@
       "at": "2026-12-06T20:04:09+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "CLI end to end",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "done",
+      "note": "tz wrong case tried",
+      "at": "2026-12-06T20:05:31+00:00"
     },
     "T-7": {
-      "status": "todo",
+      "status": "in_progress",
       "note": "Today screen and dist",
-      "at": "2026-12-06T00:00:00+00:00"
+      "at": "2026-12-06T20:05:47+00:00"
     },
     "T-8": {
       "status": "todo",
