@@ -52,12 +52,11 @@ pub fn method_allowed(kind: Kind, method: &str) -> bool {
 
 /// Headers of every response; never any `Access-Control-*`.
 pub fn security_headers(kind: Kind) -> Vec<(&'static str, &'static str)> {
-    // `unsafe-inline` for scripts: trunk's loader is inline; the page renders no markup from data.
+    // Scripts and styles from the same origin only: the React build has no inline script (ST-46).
     let mut h = vec![
         (
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; \
-             img-src 'self' data:; frame-ancestors 'none'",
+            "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'",
         ),
         ("X-Content-Type-Options", "nosniff"),
     ];
@@ -135,11 +134,10 @@ mod tests {
         for k in [Kind::Page, Kind::Read, Kind::Write] {
             let h = security_headers(k);
             let get = |n: &str| h.iter().find(|(k, _)| *k == n).map(|(_, v)| *v);
-            assert!(
-                get("Content-Security-Policy")
-                    .unwrap()
-                    .contains("frame-ancestors 'none'")
-            );
+            let csp = get("Content-Security-Policy").unwrap();
+            assert!(csp.contains("frame-ancestors 'none'"));
+            assert!(csp.starts_with("default-src 'self';"));
+            assert!(!csp.contains("unsafe"), "{csp}");
             assert_eq!(get("X-Content-Type-Options"), Some("nosniff"));
             assert_eq!(
                 get("Cache-Control"),

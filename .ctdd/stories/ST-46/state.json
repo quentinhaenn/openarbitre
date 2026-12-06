@@ -93,9 +93,9 @@
       "at": "2026-12-06T19:30:00+00:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "",
-      "at": ""
+      "status": "done",
+      "note": "Leptos crate, Trunk and workspace deps removed; CSP tightened with a test; install hint, README and decisions updated",
+      "at": "2026-12-06T20:00:00+00:00"
     },
     "T-9": {
       "status": "todo",
