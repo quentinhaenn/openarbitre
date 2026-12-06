@@ -1,6 +1,8 @@
 pub mod adapters {
     pub mod claude_code;
+    pub mod docker;
 }
+pub mod chantier;
 pub mod exec;
 pub mod gesture;
 pub mod key;
@@ -10,5 +12,6 @@ pub mod pilot;
 pub mod refusal;
 pub mod reply;
 pub mod report;
+pub mod resource;
 pub mod session;
 pub mod settings;

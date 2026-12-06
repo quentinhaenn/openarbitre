@@ -26,6 +26,16 @@ pub const COPY_UNREADABLE: &str = "gesture_copy_unreadable";
 pub const EXEC_UNAVAILABLE: &str = "gesture_exec_unavailable";
 pub const OUTCOME_RECOVERED: &str = "gesture_outcome_recovered";
 pub const SETTINGS_INVALID: &str = "settings_invalid";
+pub const PHASE_ROLE_REFUSED: &str = "phase_role_refused";
+pub const PHASE_NOT_VALIDATED: &str = "phase_not_validated";
+pub const PHASE_INVALID: &str = "phase_invalid";
+pub const PHASE_TRANSITION_REFUSED: &str = "phase_transition_refused";
+pub const CHANTIER_UNKNOWN: &str = "chantier_unknown";
+pub const CHANTIER_ENDED: &str = "chantier_ended";
+pub const CHANTIER_NOT_ENDED: &str = "chantier_not_ended";
+pub const REVIEW_SET: &str = "review_set";
+/// Problem id (not a refusal): a stored cycle that no longer satisfies RG-ST39-1.2.
+pub const PHASE_CYCLE_INVALID: &str = "phase_cycle_invalid";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal {

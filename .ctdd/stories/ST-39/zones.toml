@@ -1,0 +1,9 @@
+# ST-39 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/agents/src/{chantier,resource}.rs and the gate and end code of
+# crates/cli/src/wiring/agents_chantier.rs (never return unsaved work, enforced cycle).
+Std = [
+  "crates/sources/src/git.rs",
+]
+Gen = [
+  "crates/agents/src/adapters/docker.rs",
+]
