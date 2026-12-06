@@ -456,7 +456,7 @@ fn tool_ref_error(e: LaunchError) -> ActionError {
 impl<R: arbitre_core::Repo> Agents<R> {
     /// Steps 1 to 7 of RG-ST38a-1.1; a refusal at any step leaves nothing behind.
     // ponytail: a crash between the record insert and the launch leaves a record and a copy
-    // (shown `unknown`); ST-39 cleans them.
+    // (shown `unknown`); the end of the work item returns them (`agents_end.rs`).
     pub(super) async fn session_launch<S: Store>(
         &self,
         input: &Value,

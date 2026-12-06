@@ -303,3 +303,25 @@ fn a_review_head_unknown_locally_keeps_the_copy_unreadable_r3() {
     assert!(copy.exists());
     let _ = Module::<arbitre_sqlite::SqliteStore>::id(&r.agents);
 }
+
+/// R-6: the time `resources` takes on a copy with a build directory. Run by hand:
+/// `cargo test -p arbitre --all-features --bin arbitre -- --ignored --nocapture timing`.
+#[test]
+#[ignore = "ST-39: local timing, creates 40,000 files"]
+fn timing_of_resources_on_a_copy_with_a_build_directory() {
+    let r = real("timing");
+    let copy = r.copy("c", "s-1");
+    r.finished("c");
+    let target = copy.join("target/debug");
+    std::fs::create_dir_all(&target).unwrap();
+    for i in 0..40_000 {
+        std::fs::write(target.join(format!("f{i}")), [0u8; 64]).unwrap();
+    }
+    let start = std::time::Instant::now();
+    let out = r
+        .run("agents.chantier.resources", &[("chantier", "c")])
+        .unwrap();
+    println!("resources over 40,000 files: {:?}", start.elapsed());
+    let Value::Object(o) = out else { panic!() };
+    assert!(matches!(o.get("space"), Some(Value::Int(n)) if *n >= 40_000 * 64));
+}

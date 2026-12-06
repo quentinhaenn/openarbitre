@@ -95,6 +95,36 @@ fn a_failing_docker_is_failed_and_a_missing_binary_is_unavailable() {
     assert_eq!(missing.down("a"), Err(DockerError::Unavailable));
 }
 
+/// R-2: `down -p <name>` resolves a project without its compose file. Needs a running Docker
+/// daemon and the image `busybox`; run by hand, never in CI.
+#[test]
+#[ignore = "ST-39: local, needs Docker"]
+fn down_by_name_removes_a_project_started_from_a_file_it_no_longer_has() {
+    let dir = std::env::temp_dir().join(format!("arbitre-docker-live-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("compose.yml");
+    std::fs::write(
+        &file,
+        "services:\n  probe:\n    image: busybox\n    command: sleep 300\n",
+    )
+    .unwrap();
+    let name = "arbitre-st39-probe";
+    let compose = |args: &[&str]| {
+        let out = std::process::Command::new("docker")
+            .args(["compose", "-p", name, "-f", file.to_str().unwrap()])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    };
+    compose(&["up", "-d"]);
+    let d = CliDocker::new();
+    assert!(d.projects().unwrap().iter().any(|p| p == name));
+    std::fs::remove_file(&file).unwrap();
+    d.down(name).unwrap();
+    assert!(!d.projects().unwrap().iter().any(|p| p == name));
+}
+
 #[test]
 fn the_simulator_records_downs_and_injects_failures() {
     let s = SimDocker::default();

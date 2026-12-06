@@ -131,9 +131,9 @@
       "at": "2026-12-06T21:03:23+00:00"
     },
     "T-9": {
-      "status": "todo",
-      "note": "decision doc, CONTRIBUTING, local checks",
-      "at": "2026-12-06T00:00:00+00:00"
+      "status": "done",
+      "note": "decision doc, CONTRIBUTING, README, frame fiche, 2 ignored local tests (timing run: 0.72 s; compose down not run, daemon off)",
+      "at": "2026-12-06T21:08:22+00:00"
     }
   }
 }
