@@ -1,0 +1,143 @@
+{
+  "feature": "ST-42 \u2014 Shared memory (vocabulary, contradictions, freshness)",
+  "started_at": "2026-12-06T00:00:00+00:00",
+  "source": ".ctdd/cadre/04_plan.md \u00a7 ST-42 (v4.1)",
+  "current_phase": "7_implementation",
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-42/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-42/02_specs.md",
+      "version": 2,
+      "questions_for_quentin": [
+        "A-1",
+        "A-2",
+        "A-3",
+        "A-4",
+        "A-5",
+        "A-6",
+        "A-7",
+        "A-8"
+      ],
+      "note": "defaults hold (recommendations) until answered; v2 folds DA iteration 1"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-42/03_archi.md",
+      "note": "v2: one vocabulary record kind, mq- item ids, proven accessor, failed question write never refuses"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-42/04_plan.md",
+      "version": 2,
+      "zones": ".ctdd/stories/ST-42/zones.toml",
+      "note": "3 PRs: T-1..T-3 pure rules; T-4..T-6 records, reconcile, identity, surfaces; T-7..T-9 launch binding, end to end, measure and docs"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-42/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "BLOCKED",
+          "findings": {
+            "blocking": [
+              "F-1"
+            ],
+            "major": [
+              "F-2",
+              "F-3",
+              "F-4",
+              "F-5"
+            ],
+            "minor": [
+              "F-6",
+              "F-7",
+              "F-8",
+              "F-9",
+              "F-10",
+              "F-11"
+            ]
+          },
+          "changes_applied": true
+        },
+        {
+          "iteration": 2,
+          "verdict": "PASSE AVEC R\u00c9SERVES",
+          "findings": {
+            "blocking": [],
+            "major": [],
+            "minor": [
+              "F-12",
+              "F-13"
+            ]
+          },
+          "note": "reservations folded into T-4 and arbitrations.md; no iteration 3",
+          "changes_applied": true
+        }
+      ]
+    },
+    "6_skeleton": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-42/06_skeleton.md",
+      "note": "Quentin's answers 2026-12-06 carried into specs/archi/plan; questions are records only (A-8)"
+    },
+    "7_implementation": {
+      "status": "in_progress",
+      "note": "PR 1 (T-1..T-3) implemented; PR 2 and PR 3 not started"
+    }
+  },
+  "ddd_zone": "core",
+  "da_max_iterations": 3,
+  "arbitrations": ".ctdd/stories/ST-42/arbitrations.md",
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "tbox.rs: fold, at, apply, normal_form, well_formed, untyped over Tbox; vocab::untyped delegates",
+      "at": "2026-12-06T00:00:00+00:00"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "contradict.rs and promote.rs pure, permutation proptest",
+      "at": "2026-12-06T00:00:00+00:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "fresh.rs: to_recheck, confirmed, alert, alert_edge, State",
+      "at": "2026-12-06T00:00:00+00:00"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "not started",
+      "at": "2026-12-06T00:00:00+00:00"
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "not started",
+      "at": "2026-12-06T00:00:00+00:00"
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "not started",
+      "at": "2026-12-06T00:00:00+00:00"
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "not started",
+      "at": "2026-12-06T00:00:00+00:00"
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "not started",
+      "at": "2026-12-06T00:00:00+00:00"
+    },
+    "T-9": {
+      "status": "todo",
+      "note": "not started",
+      "at": "2026-12-06T00:00:00+00:00"
+    }
+  }
+}

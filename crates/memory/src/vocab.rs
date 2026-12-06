@@ -23,13 +23,6 @@ pub enum Ends {
 }
 
 impl Ends {
-    fn admits(self, kinds: &[String]) -> bool {
-        match self {
-            Self::Any => true,
-            Self::Kinds(ks) => kinds.iter().any(|k| ks.contains(&k.as_str())),
-        }
-    }
-
     /// Text shown by `vocabulary`.
     pub fn text(self) -> String {
         match self {
@@ -85,15 +78,9 @@ pub struct EdgeEnds<'a> {
     pub to: &'a [String],
 }
 
-/// A class or a relation is outside the vocabulary, or an edge outside its domain or codomain.
+/// A class or a relation is outside the version 1 vocabulary (`Tbox::untyped` for the current one).
 pub fn untyped(kinds: &[String], edges: &[EdgeEnds<'_>]) -> bool {
-    kinds.iter().any(|k| !KINDS.contains(&k.as_str()))
-        || edges.iter().any(|e| {
-            !RELATIONS
-                .iter()
-                .find(|r| r.name == e.name)
-                .is_some_and(|r| r.domain.admits(e.from) && r.codomain.admits(e.to))
-        })
+    crate::tbox::Tbox::base().untyped(kinds, edges)
 }
 
 #[cfg(test)]
