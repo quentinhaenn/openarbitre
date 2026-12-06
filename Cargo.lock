@@ -85,6 +85,7 @@ dependencies = [
  "arbitre-agents",
  "arbitre-core",
  "arbitre-diff",
+ "arbitre-memory",
  "arbitre-plan",
  "arbitre-sources",
  "arbitre-sqlite",
@@ -125,6 +126,15 @@ dependencies = [
  "toml_edit",
  "tree-sitter",
  "tree-sitter-rust",
+]
+
+[[package]]
+name = "arbitre-memory"
+version = "0.1.0"
+dependencies = [
+ "arbitre-core",
+ "proptest",
+ "sha2 0.11.3",
 ]
 
 [[package]]

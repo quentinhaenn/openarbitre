@@ -2,7 +2,7 @@
   "feature": "ST-41 — Shared memory (assert, read, search)",
   "started_at": "2026-12-06T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md § ST-41 (v4.1)",
-  "current_phase": "5_da_done",
+  "current_phase": "7_implementation",
   "phases": {
     "1_story": {"status": "done", "file": ".ctdd/stories/ST-41/01_story.md"},
     "2_specs": {
@@ -32,7 +32,15 @@
         {"iteration": 2, "verdict": "PASSE AVEC RÉSERVES", "findings": {"blocking": [], "major": [], "minor": ["F-8", "F-9"]}, "note": "reservations folded; no iteration 3", "changes_applied": true}
       ]
     },
-    "6_skeleton": {"status": "waiting", "note": "waits for Quentin's arbitration (arbitrations.md)"}
+    "6_skeleton": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-41/06_skeleton.md",
+      "note": "Quentin accepted every recommendation of arbitrations.md (2026-12-06)"
+    },
+    "7_implementation": {
+      "status": "in_progress",
+      "pr_commits": {"ci": "st-41/ci", "pr1": "T-1..T-3", "pr2": "T-4..T-6", "pr3": "T-7, T-8"}
+    }
   },
   "ddd_zone": "core",
   "da_max_iterations": 3,

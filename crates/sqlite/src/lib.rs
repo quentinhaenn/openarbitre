@@ -1,5 +1,7 @@
 //! SQLite adapter of the `Store` port, layout v1 (ST-02 archi "SQLite adapter"; plan P-1, P-7 to P-11).
 
+mod index;
+
 use std::cell::RefCell;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -7,9 +9,9 @@ use std::time::{Duration, Instant};
 use std::collections::BTreeSet;
 
 use arbitre_core::{
-    ApplyError, Author, Cause, Change, ClockState, Damage, DeviceId, Field, FieldValue,
+    ApplyError, Author, Cause, Change, ClockState, Damage, DeviceId, Field, FieldValue, Hit,
     LocalChange, Position, RecordId, RecordState, Report, Seen, Stamp, Store, StoreError,
-    TargetKind, Watermark, Write, rebuild, receive, stamp_local, validate,
+    TargetKind, TextIndex, TextQuery, Watermark, Write, rebuild, receive, stamp_local, validate,
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior};
 
@@ -151,6 +153,7 @@ impl SqliteStore {
             Err(StoreError::StorageFull | StoreError::Unavailable(Cause::Busy)) => {}
             other => other?,
         }
+        index::ensure(&mut conn, device)?;
         Ok(Self {
             conn: RefCell::new(conn),
             device,
@@ -202,7 +205,7 @@ fn inspect(conn: &mut Connection) -> Result<Option<(DeviceId, i64)>, StoreError>
         .pragma_query_value(None, "user_version", |r| r.get(0))
         .map_err(map)?;
     let mut tables = tx
-        .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+        .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'index\\_%' ESCAPE '\\'")
         .map_err(map)?
         .query_map([], |r| r.get::<_, String>(0))
         .map_err(map)?
@@ -656,6 +659,7 @@ impl Store for SqliteStore {
                 insert(tx, w)?;
             }
             set_clock(tx, k)?;
+            index::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
             Ok(writes)
         })
     }
@@ -670,6 +674,7 @@ impl Store for SqliteStore {
                 insert(tx, w)?;
             }
             set_clock(tx, got.clock)?;
+            index::upkeep(tx, self.device, got.new.iter().map(|w| &w.record))?;
             Ok(got.report)
         })
     }
@@ -733,6 +738,26 @@ impl Store for SqliteStore {
             )
             .map_err(map)?;
             Ok(())
+        })
+    }
+}
+
+impl TextIndex for SqliteStore {
+    async fn search(&self, q: &TextQuery<'_>) -> Result<Vec<Hit>, StoreError> {
+        self.read(|tx| index::search(tx, q))
+    }
+}
+
+impl SqliteStore {
+    /// Test hook: entries of the text index, `(id, partition, withdrawn, text)` by id.
+    pub fn indexed(&self) -> Result<Vec<(String, String, bool, String)>, StoreError> {
+        self.read(index::rows)
+    }
+
+    /// Empties the text index and refills it from the log.
+    pub fn rebuild_index(&self) -> Result<(), StoreError> {
+        self.exec(TransactionBehavior::Immediate, |tx| {
+            index::reindex_all(tx, self.device)
         })
     }
 }
