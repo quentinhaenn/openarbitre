@@ -88,7 +88,7 @@ function useStoreValue() {
         setGestureId(pick?.id ?? null); first = null
         // screenshot presets: rs=<state> sets the run state of the picked request; tid=1 shows its Touch ID prompt
         const rs = H.get('rs')
-        if (pick && rs) setRuns((r) => ({ ...r, [pick.id]: { state: rs as RunState['state'], text: rs === 'unknown' ? 'Outcome unknown: the executor lost contact during the run. The deploy may or may not have happened.' : rs === 'running' ? 'Running… the executor reports the outcome' : 'Done. The session is told and carries on.' } }))
+        if (pick && rs) setRuns((r) => ({ ...r, [pick.id]: { state: rs as RunState['state'], at: Date.now() - 4 * 60000, text: rs === 'unknown' ? 'Outcome unknown: the executor lost contact during the run. The deploy may or may not have happened.' : rs === 'running' ? 'Running… the executor reports the outcome' : 'Done. The session is told and carries on.' } }))
         if (pick && H.get('tid')) setTimeout(() => document.querySelector<HTMLElement>('[data-go]')?.click(), 600)
       }
     }).catch((e) => { setErr(String(e)); setLoaded(true) })
@@ -124,7 +124,7 @@ function useStoreValue() {
       setRuns((r) => ({ ...r, [g.id]: { state: 'running', text: 'Running… the executor reports the outcome' } }))
       // stub outcome: production shows the "unknown" case (connection lost mid-run)
       setTimeout(() => setRuns((r) => ({ ...r, [g.id]: g.scope === 'production'
-        ? { state: 'unknown', text: 'Outcome unknown: the executor lost contact during the run. The deploy may or may not have happened.' }
+        ? { state: 'unknown', at: Date.now(), text: 'Outcome unknown: the executor lost contact during the run. The deploy may or may not have happened.' }
         : { state: 'success', text: 'Done. The session is told and carries on.' } })), 3500)
     }, criticalOf(g))
   }

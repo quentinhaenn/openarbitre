@@ -34,7 +34,7 @@ export function LevelCount({ levels, className }: { levels: Level[]; className?:
 }
 
 // In lists each level keeps its colour, icon and word; critical (a critical target) gets its own badge.
-export function GestureLevel({ g }: { g: Gesture }) {
+export function GestureLevel({ g, full }: { g: Gesture; full?: boolean }) {
   const crit = useStore().criticalOf(g)
-  return crit ? <Badge className="bg-rose-600 text-white"><ShieldAlert className="size-3" />Critical · {crit}</Badge> : <RiskBadge risk={g.risk} />
+  return crit ? <span title={`Critical target “${crit}” (Settings › Safety): Touch ID is asked before every go`}><Badge className="bg-rose-600 text-white"><ShieldAlert className="size-3" />{full ? 'Critical · Touch ID on every go' : 'Critical · Touch ID'}</Badge></span> : <RiskBadge risk={g.risk} />
 }

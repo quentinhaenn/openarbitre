@@ -147,3 +147,7 @@ html[data-theme]:not([data-theme=light]) {
   --color-orange-900: color-mix(in srgb, var(--orange) var(--m7, 78%), var(--tint));
   --color-orange-950: var(--on-accent);
 }
+
+aside[data-c="1"] .hide-c { display: none }
+aside[data-c="1"] .c-indent { padding-left: .5rem }
+aside[data-c="1"] nav svg.lucide-chevron-right { display: none }

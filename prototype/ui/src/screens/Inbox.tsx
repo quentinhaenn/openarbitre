@@ -37,7 +37,7 @@ export function CaptureDialog() {
             placeholder={kind === 'friction' ? 'What got in your way? One line.' : 'What do you need here? One line.'}
             className="mt-3 h-11 w-full rounded-lg border border-zinc-200 bg-white px-3 text-[15px] outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" />
           <div className="mt-3 flex items-center gap-3">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-600"><input type="checkbox" checked={shot} onChange={(e) => setShot(e.target.checked)} className="accent-indigo-600" /><Camera className="size-3.5" />Attach a screenshot of this screen</label>
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-600"><input type="checkbox" checked={shot} onChange={(e) => setShot(e.target.checked)} className="accent-indigo-600" /><Camera className="size-3.5" />Attach a screenshot of this screen <span className="text-zinc-500">(stays on this machine)</span></label>
             <span className="ml-auto text-[11px] text-zinc-500">Enter to save · Esc to cancel</span>
             <Button v="primary" size="sm" disabled={!text.trim()} onClick={save}>Save</Button>
           </div>

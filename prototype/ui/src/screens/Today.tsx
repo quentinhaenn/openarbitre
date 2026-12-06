@@ -15,7 +15,9 @@ const nowH = (() => { const d = new Date(); const h = d.getHours() + d.getMinute
 
 export function Today() {
   const s = useStore()
-  const items = s.scoped(s.open)
+  const [pushed, setPushed] = useState<string[]>([])
+  const [qf, setQf] = useState<'all' | 'mine' | 'agents' | 'urgent'>('all')
+  const items = s.scoped(s.open).filter((g) => !pushed.includes(g.id))
   const [order, setOrder] = useState<string[]>([])
   const [at, setAt] = useState<Record<string, number> | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
@@ -28,6 +30,10 @@ export function Today() {
   const sched = at ?? Object.fromEntries(list.slice(0, 3).map((g, i) => [g.id, [10, 13.5, 14.75][i]]))
   const load = list.reduce((n, g) => n + g.minutes, 0)
   const cap = s.capacity
+  const overflow = list.filter((_, i) => list.slice(0, i + 1).reduce((n, x) => n + x.minutes, 0) > cap)
+  const QF = { all: () => true, mine: (g: Gesture) => g.mine, agents: (g: Gesture) => !g.mine, urgent: (g: Gesture) => g.risk === 'high' || !!s.criticalOf(g) }
+  const shown = list.filter(QF[qf])
+  const weekend = [0, 6].includes(new Date().getDay())
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
 
   const onEnd = ({ active, over, delta, activatorEvent }: DragEndEvent) => {
@@ -52,7 +58,9 @@ export function Today() {
           <div className="w-64">
             <div className="flex justify-between text-xs"><span className="text-zinc-500">Planned</span><span className={cx('font-medium tabular-nums', load > cap ? 'text-rose-700' : 'text-zinc-900')}>{fmt(load)} of {fmt(cap)}</span></div>
             <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-zinc-100"><div className={cx('h-full rounded-full', load > cap ? 'bg-rose-500' : 'bg-indigo-500')} style={{ width: `${Math.min(100, (load / cap) * 100)}%` }} /></div>
-            {load > cap && <p className="mt-1 text-[11px] text-rose-700">{fmt(load - cap)} too much: move something to tomorrow</p>}
+            {load > cap && <p className="mt-1 text-[11px] text-rose-700">{fmt(load - cap)} too much. </p>}
+            {load > cap && <p className="mt-0.5"><button data-ann="push" onClick={() => { setPushed((p) => [...p, ...overflow.map((g) => g.id)]); s.say(`${overflow.length} moved to tomorrow`) }} className="text-[11px] font-semibold whitespace-nowrap text-rose-700 underline cursor-pointer">Push overflow to tomorrow ({overflow.length})</button></p>}
+            {pushed.length > 0 && <p className="mt-1 text-[11px] text-zinc-500">{pushed.length} moved to tomorrow · <button className="underline cursor-pointer" onClick={() => setPushed([])}>bring back</button></p>}
           </div>
           <div className="flex items-center gap-1 border-l border-zinc-100 pl-4">
             <span className="mr-1 text-xs text-zinc-500">Capacity</span>
@@ -69,9 +77,12 @@ export function Today() {
         <div className="grid grid-cols-12 gap-6">
           <Card className="col-span-5 self-start overflow-hidden">
             <span data-ann="list" /><CardHead title="In order" sub="Drag to reorder, or onto the calendar to plan. Keyboard: focus the handle, Space, arrows." />
-            <SortableContext items={list.map((g) => `l|${g.id}`)} strategy={verticalListSortingStrategy}>
+            <div data-ann="filters" className="flex flex-wrap gap-1.5 px-4 pb-2.5">{([['all', 'All'], ['mine', 'Mine'], ['agents', 'From agents'], ['urgent', 'Critical or high']] as const).map(([k, l]) => (
+              <button key={k} onClick={() => setQf(k)} className={cx('rounded-full px-2.5 py-0.5 text-xs ring-1 cursor-pointer', qf === k ? 'bg-zinc-900 text-white ring-zinc-900' : 'text-zinc-700 ring-zinc-300 hover:bg-zinc-50')}>
+                {l} <span className="tabular-nums opacity-70">{list.filter(QF[k]).length}</span></button>))}</div>
+            <SortableContext items={shown.map((g) => `l|${g.id}`)} strategy={verticalListSortingStrategy}>
               <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
-                {list.map((g, i) => {
+                {shown.map((g, i) => {
                   const before = list.slice(0, i).reduce((n, x) => n + x.minutes, 0)
                   const cut = before <= cap && before + g.minutes > cap
                   return <Fragment key={g.id}>
@@ -91,7 +102,8 @@ export function Today() {
                 <div key={i} className="absolute right-0 left-0 border-t border-zinc-100" style={{ top: i * HOUR }}>
                   <span className="absolute -top-2 left-3 bg-white px-1 text-[11px] tabular-nums text-zinc-500">{START + i}:00</span>
                 </div>))}
-              {CAL_FIXED.map((m) => (
+              {weekend && <p className="absolute top-2 right-3 left-16 z-10 rounded-md bg-zinc-50 px-2.5 py-1 text-xs text-zinc-500 ring-1 ring-zinc-200">Weekend: no meetings in your calendar today.</p>}
+              {(weekend ? [] : CAL_FIXED).map((m) => (
                 <div key={m.id} className="absolute right-3 left-16 rounded-md border border-zinc-200 bg-[repeating-linear-gradient(135deg,#f4f4f5_0_6px,#fafafa_6px_12px)] px-2.5 py-1 text-xs text-zinc-500"
                   style={{ top: (m.start - START) * HOUR + 1, height: (m.minutes / 60) * HOUR - 2 }} title={`From your calendar: ${m.title}, ${hm(m.start)}, ${m.minutes} min`}>{m.title} · {hm(m.start)}</div>))}
               {list.filter((g) => sched[g.id] !== undefined).map((g) => <Block key={g.id} g={g} h={sched[g.id]} onRemove={() => { const n = { ...sched }; delete n[g.id]; setAt(n) }} />)}

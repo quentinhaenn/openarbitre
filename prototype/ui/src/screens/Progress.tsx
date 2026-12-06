@@ -88,7 +88,7 @@ export function Progress() {
           <CardHead title={<span className="flex items-center gap-2"><AlertCircle className="size-4 text-amber-600" />{waiting.length} waiting for you</span>} sub="Nothing moves on these until you decide." />
           <ul className="divide-y divide-zinc-100 border-t border-zinc-100">{waiting.map((x) => (
             <li key={x.id} className="flex items-center gap-3 px-4 py-2.5">
-              <span className="w-14 font-mono text-xs text-zinc-500">{x.id}</span><button onClick={() => s.openStory(p, x.id)} className="flex-1 truncate text-left hover:text-indigo-700 hover:underline cursor-pointer">{x.title}</button>
+              <span className="w-14 text-xs font-semibold tabular-nums text-zinc-600">{x.id}</span><button onClick={() => s.openStory(p, x.id)} className="flex-1 truncate text-left hover:text-indigo-700 hover:underline cursor-pointer">{x.title}</button>
               <span className="text-[13px] font-medium text-amber-800">{x.wait}</span>
               <button onClick={() => follow(x)} className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:underline cursor-pointer">{s.open.some((g) => g.orch === x.id || (x.wait && g.title.toLowerCase().includes(x.wait.toLowerCase().split(' ').slice(-2).join(' ')))) ? 'Open the request' : x.pr ? `Open PR #${x.pr.n}` : 'Open'}<ArrowUpRight className="size-3" /></button>
             </li>))}</ul>
@@ -98,7 +98,7 @@ export function Progress() {
       {active.map((x) => (
         <Card key={x.id}>
           <div className="flex items-start justify-between gap-4 px-5 pt-4">
-            <div><p className="flex items-center gap-2 text-xs text-zinc-500"><span className="font-mono">{x.id}</span> · {STATE_LABEL[storyState(x)][0].toLowerCase()} <ZoneBadge x={x} /></p><button onClick={() => s.openStory(p, x.id)} className="text-left text-base font-semibold hover:text-indigo-700 hover:underline cursor-pointer">{x.title}</button></div>
+            <div><p className="flex items-center gap-2 text-xs text-zinc-500"><span className="font-semibold tabular-nums text-zinc-700">{x.id}</span> · {STATE_LABEL[storyState(x)][0].toLowerCase()} <ZoneBadge x={x} /></p><button onClick={() => s.openStory(p, x.id)} className="text-left text-base font-semibold hover:text-indigo-700 hover:underline cursor-pointer">{x.title}</button></div>
             <PrBadge project={p} pr={x.pr} />
           </div>
           <div className="px-3 pt-4 pb-2"><Steps x={x} big /></div>
@@ -106,7 +106,7 @@ export function Progress() {
             <p className="mb-2 text-xs font-medium text-zinc-500">Plan tasks · {x.tasks.filter((t) => t.state === 'done').length} of {x.tasks.length} done</p>
             <ul className="grid grid-cols-2 gap-x-6 gap-y-1.5">{x.tasks.map((t) => {
               const [I, cls, label] = TASK[t.state]
-              return <li key={t.id} className="flex items-center gap-2 text-[13px]" title={label}><I className={cx('size-3.5 shrink-0', cls)} /><span className="font-mono text-xs text-zinc-500">{t.id}</span><span className={cx('truncate', t.state === 'done' && 'text-zinc-500')}>{t.title}</span>{t.state === 'blocked' && <Badge className="bg-amber-50 text-amber-800">needs you</Badge>}</li>
+              return <li key={t.id} className="flex items-center gap-2 text-[13px]" title={label}><I className={cx('size-3.5 shrink-0', cls)} /><span className="text-xs font-semibold tabular-nums text-zinc-500">{t.id}</span><span className={cx('truncate', t.state === 'done' && 'text-zinc-500')}>{t.title}</span>{t.state === 'blocked' && <Badge className="bg-amber-50 text-amber-800">needs you</Badge>}</li>
             })}</ul>
           </div>}
         </Card>
@@ -119,12 +119,12 @@ export function Progress() {
             <button key={t} onClick={() => setTab(t)} className={cx('rounded-md px-2.5 py-1 capitalize cursor-pointer', tab === t ? 'bg-white font-medium shadow-xs' : 'text-zinc-600')}>{t === 'open' ? 'Not done' : t}</button>))}</div>
         </div>
         <table className="w-full text-left">
-          <thead className="border-y border-zinc-100 bg-zinc-50/60 text-xs text-zinc-500"><tr><th className="py-2 pl-4 font-medium">Story</th><th className="px-3 font-medium">Steps 1 to 8</th><th className="px-3 font-medium">State</th><th className="px-3 font-medium">Pull request</th></tr></thead>
+          <thead className="border-y border-zinc-100 bg-zinc-50/60 text-xs text-zinc-500"><tr><th className="py-2 pl-4 font-medium">Story</th><th className="px-3 font-medium"><span className="flex gap-1" title={PHASES.map((p, i) => `${i + 1} ${p}`).join(", ")}>{PHASES.map((p, i) => <span key={p} className="w-[18px] text-center tabular-nums" title={p}>{i + 1}</span>)}</span></th><th className="px-3 font-medium">State</th><th className="px-3 font-medium">Pull request</th></tr></thead>
           <tbody className="divide-y divide-zinc-100">{shown.map((x) => {
             const st = storyState(x)
             return (
               <tr key={x.id} className="hover:bg-zinc-50/70">
-                <td className="py-2.5 pl-4"><span className="mr-2.5 font-mono text-xs text-zinc-500">{x.id}</span><span className="mr-2"><ZoneBadge x={x} /></span><button onClick={() => s.openStory(p, x.id)} className="font-medium hover:text-indigo-700 hover:underline cursor-pointer">{x.title}</button>{x.wait && <span className="ml-2 text-xs text-amber-800">· {x.wait}</span>}</td>
+                <td className="py-2.5 pl-4"><span className="mr-2.5 text-xs font-semibold tabular-nums text-zinc-600">{x.id}</span><span className="mr-2"><ZoneBadge x={x} /></span><button onClick={() => s.openStory(p, x.id)} className="font-medium hover:text-indigo-700 hover:underline cursor-pointer">{x.title}</button>{x.wait && <span className="ml-2 text-xs text-amber-800">· {x.wait}</span>}</td>
                 <td className="px-3"><Steps x={x} /></td>
                 <td className="px-3"><Badge className={STATE_LABEL[st][1]}>{STATE_LABEL[st][0]}</Badge></td>
                 <td className="px-3"><PrBadge project={p} pr={x.pr} /></td>

@@ -5,10 +5,17 @@ import { useStore } from '../store'
 import { Button, Card, CardHead, cx, Empty, SESSION_STATE, StateBadge } from '../ui'
 import { GestureRow, RunLine } from './GestureRow'
 import { ProgressBar } from './Progress'
+import { useLevels } from './Levels'
+import type { Gesture } from '../data'
 
 export function ProjectHome() {
   const s = useStore()
   const p = PROJECTS.find((x) => x.id === s.project)!
+  const lv = useLevels()
+  const [all, setAll] = useState(false)
+  const [f, setF] = useState<keyof typeof FILTER>('all')
+  const FILTER = { all: () => true, urgent: (g: Gesture) => ['critical', 'high'].includes(lv.ofGesture(g)), merges: (g: Gesture) => g.scope === 'merge', hands: (g: Gesture) => g.form === 'by_hand' || g.form === 'checklist', choices: (g: Gesture) => g.form === 'decision', stale: (g: Gesture) => g.stale }
+  const FILTERS: [keyof typeof FILTER, string][] = [['all', 'All'], ['urgent', 'Critical or high'], ['merges', 'Merges'], ['hands', 'By hand'], ['choices', 'Choices'], ['stale', 'Source changed']]
   const pins = s.pinned.filter((g) => g.project === p.id)
   const gs = s.open.filter((g) => g.project === p.id && !pins.includes(g))
   const done = s.all.filter((g) => g.project === p.id && s.runs[g.id] && s.runs[g.id].state !== 'running' && s.runs[g.id].state !== 'unknown')
@@ -44,10 +51,14 @@ export function ProjectHome() {
             <div className="divide-y divide-zinc-100 border-t border-zinc-100">{pins.map((g) => <GestureRow key={g.id} g={g} />)}</div>
           </Card>}
           <Card className="overflow-hidden">
-            <span data-ann="needs" /><CardHead title="Needs you now" sub="Most urgent first. Click a request for its full context." right={gs.length > 5 && <button className="text-xs font-medium text-indigo-600 hover:underline cursor-pointer" onClick={() => s.go('today')}>All {gs.length} in Today</button>} />
+            <span data-ann="needs" /><CardHead title="Needs you now" sub="Most urgent first. Click a request for its full context." right={gs.length > 5 && <button className="text-xs font-medium text-indigo-600 hover:underline cursor-pointer" onClick={() => setAll(!all)}>{all ? 'Top 5 only' : `See all ${gs.length}`}</button>} />
+            {all && <div className="flex flex-wrap gap-1.5 px-4 pb-2.5">{FILTERS.map(([k, l]) => (
+              <button key={k} onClick={() => setF(k)} className={cx('rounded-full px-2.5 py-0.5 text-xs ring-1 cursor-pointer', f === k ? 'bg-zinc-900 text-white ring-zinc-900' : 'text-zinc-700 ring-zinc-300 hover:bg-zinc-50')}>
+                {l} <span className="tabular-nums opacity-70">{gs.filter(FILTER[k]).length}</span></button>))}</div>}
             <div className="divide-y divide-zinc-100 border-t border-zinc-100">
               {!s.loaded && [0, 1, 2].map((i) => <div key={i} className="mx-4 my-3 h-10 animate-pulse rounded bg-zinc-100" />)}
-              {gs.slice(0, 5).map((g, i) => <GestureRow key={g.id} g={g} rank={i + 1} />)}
+              {(all ? gs.filter(FILTER[f]) : gs.slice(0, 5)).map((g, i) => <GestureRow key={g.id} g={g} rank={i + 1} />)}
+              {!all && gs.length > 5 && <button onClick={() => setAll(true)} className="w-full px-4 py-2 text-left text-xs font-medium text-indigo-600 hover:bg-zinc-50 cursor-pointer">See all {gs.length} requests, with filters</button>}
               {s.loaded && gs.length === 0 && <Empty icon={PartyPopper} title="Nothing waits for you in this project" sub="Its sessions are working on their own." />}
             </div>
           </Card>

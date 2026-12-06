@@ -27,7 +27,7 @@ export function StoryScreen() {
       <div className="flex items-start justify-between gap-6">
         <div>
           <button onClick={() => s.go('progress')} className="mb-2 inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-zinc-900 cursor-pointer"><ArrowLeft className="size-3" />All stories</button>
-          <p className="flex items-center gap-2 text-xs text-zinc-500"><span className="font-mono">{x.id}</span><ZoneBadge x={x} /><Badge className={STATE_LABEL[st][1]}>{STATE_LABEL[st][0]}</Badge></p>
+          <p className="flex items-center gap-2 text-xs text-zinc-500"><span className="font-semibold tabular-nums text-zinc-700">{x.id}</span><ZoneBadge x={x} /><Badge className={STATE_LABEL[st][1]}>{STATE_LABEL[st][0]}</Badge></p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">{x.title}</h1>
           {x.wait && <p className="mt-1 text-[13px] text-amber-800">Waiting for you: {x.wait}{ask && <> · <button className="font-medium text-indigo-600 hover:underline cursor-pointer" onClick={() => s.openGesture(ask.id)}>Open the request</button></>}</p>}
         </div>
@@ -43,7 +43,7 @@ export function StoryScreen() {
             <ClipboardCheck className="mt-0.5 size-5 shrink-0 text-amber-600" />
             <div className="flex-1">
               <p className="font-semibold">Plan waiting for your review</p>
-              <p className="text-[13px] text-zinc-600">The build does not start until you approve it. The planned tasks are listed below. Approving runs nothing, so no Touch ID.</p>
+              <p className="text-[13px] text-zinc-600">Approving lets the orchestrator move to the next step; it runs no command, so no Touch ID. The planned tasks are listed below.</p>
               <dl className="mt-3 grid grid-cols-[110px_1fr] gap-y-1 text-[13px]">
                 <dt className="text-zinc-500">Tasks</dt><dd>{x.plan.tasks}</dd><dt className="text-zinc-500">Effort</dt><dd>{x.plan.effort}</dd>
                 <dt className="text-zinc-500">Delivery</dt><dd>{x.plan.prs}</dd><dt className="text-zinc-500">Watch out</dt><dd className="text-amber-800">{x.plan.risks}</dd>
@@ -53,7 +53,7 @@ export function StoryScreen() {
             </div>
             <div className="flex shrink-0 flex-col gap-2">
               {changes === null ? <>
-                <Button data-ann="approve" v="primary" onClick={() => s.reviewPlan(x.id, 'approved')}><Check className="size-4" />Approve the plan</Button>
+                <Button data-ann="approve" v="primary" onClick={() => s.reviewPlan(x.id, 'approved')}><Check className="size-4" />Approve: next step</Button>
                 <Button onClick={() => setChanges('')}>Request changes</Button>
               </> : <>
                 <Button v="primary" disabled={!changes.trim()} onClick={() => { s.reviewPlan(x.id, 'changes', changes); setChanges(null) }}>Send to the orchestrator</Button>
@@ -81,7 +81,7 @@ export function StoryScreen() {
             const ses = s.sessions.find((y) => y.name === t.session)
             return (
               <tr key={t.id} className={cx('hover:bg-zinc-50/70', t.state === 'progress' && 'bg-indigo-50/30', t.state === 'blocked' && 'bg-amber-50/40')}>
-                <td className="py-2.5 pl-4"><span className="mr-2.5 font-mono text-xs text-zinc-500">{t.id}</span><span className={cx(t.state === 'done' && 'text-zinc-500')}>{t.title}</span>{t.agentNote && <span className="mt-0.5 block pl-9 text-xs text-zinc-500 italic">{t.agentNote}</span>}</td>
+                <td className="py-2.5 pl-4"><span className="mr-2.5 text-xs font-semibold tabular-nums text-zinc-500">{t.id}</span><span className={cx(t.state === 'done' && 'text-zinc-500')}>{t.title}</span>{t.agentNote && <span className="mt-0.5 block pl-9 text-xs text-zinc-500 italic">{t.agentNote}</span>}</td>
                 <td className="px-3"><span className="inline-flex items-center gap-1.5 text-xs whitespace-nowrap"><I className={cx('size-3.5', cls)} />{label}{t.state === 'blocked' && (() => {
                   const g = s.open.find((y) => y.project === p && t.title.toLowerCase().split(/\W+/).filter((w) => w.length > 3).some((w) => y.title.toLowerCase().includes(w)))
                   return g ? <button onClick={() => s.openGesture(g.id)} className="cursor-pointer"><Badge className="bg-amber-100 text-amber-900 ring-1 ring-amber-300 hover:bg-amber-200">needs you: open the request</Badge></button> : <Badge className="bg-amber-50 text-amber-800">needs you</Badge>

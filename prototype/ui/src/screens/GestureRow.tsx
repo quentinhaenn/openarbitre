@@ -4,7 +4,7 @@ import { useStore } from '../store'
 import { GestureLevel } from './Levels'
 import { ago, Button, cx, ProjectTag, RISK } from '../ui'
 
-export const primaryLabel = (g: Gesture) => g.mine ? 'Mark done' : g.form === 'by_hand' ? 'I did it' : g.form === 'decision' ? 'Answer' : g.form === 'checklist' ? 'Open checklist' : 'Authorize'
+export const primaryLabel = (g: Gesture) => g.mine ? 'Done' : g.form === 'by_hand' || g.form === 'checklist' ? 'Open' : g.form === 'decision' ? 'Answer' : 'Authorize'
 export const askedBy = (g: Gesture) => g.mine ? 'You' : g.tool === 'codex' ? 'Codex' : 'Claude'
 
 export function RunLine({ r }: { r: RunState }) {
@@ -12,7 +12,7 @@ export function RunLine({ r }: { r: RunState }) {
   return (
     <span className={cx('inline-flex items-center gap-1.5 text-xs font-medium',
       r.state === 'running' ? 'text-indigo-700' : r.state === 'failed' ? 'text-rose-700' : r.state === 'unknown' ? 'text-amber-800' : r.state === 'refused' || r.state === 'deferred' || r.state === 'dismissed' ? 'text-zinc-500' : 'text-emerald-700')}>
-      <I className={cx('size-3.5', r.state === 'running' && 'animate-spin')} />{r.text}
+      <I className={cx('size-3.5', r.state === 'running' && 'animate-spin')} />{r.text}{r.state !== 'running' && <span className="ml-1 rounded bg-zinc-100 px-1 text-[10px] font-medium text-zinc-600 uppercase">simulated</span>}
     </span>
   )
 }
@@ -22,12 +22,14 @@ export function GestureRow({ g, rank, compact }: { g: Gesture; rank?: number; co
   const r = s.runs[g.id]
   const ses = sessionOf(g)
   const cl = s.checklistOf(g)
+  const unknown = r?.state === 'unknown'
   const review = g.risk === 'high' || g.scope === 'merge' || !!s.criticalOf(g)
-  const quick = () => g.form === 'decision' || g.form === 'checklist' ? s.openGesture(g.id) : s.act(g, g.mine || g.form === 'by_hand' ? 'done' : 'authorize')
+  // by-hand, checklist and decision requests always open the panel (one behaviour)
+  const quick = () => g.form === 'decision' || g.form === 'checklist' || g.form === 'by_hand' ? s.openGesture(g.id) : s.act(g, g.mine ? 'done' : 'authorize')
   return (
     <div data-ann={rank === 1 ? 'row1' : undefined} role="button" tabIndex={0} aria-label={`${g.title}, ${RISK[g.risk].label}${g.stale ? ', source changed' : ''}. Open details`} onClick={() => s.openGesture(g.id)}
       onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); s.openGesture(g.id) } }}
-      className={cx('group relative flex cursor-pointer items-center gap-4 px-4 py-3 hover:bg-zinc-50 focus-visible:bg-indigo-50/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500', g.stale && 'bg-zinc-50/80')}>
+      className={cx('group relative flex cursor-pointer items-center gap-4 px-4 py-3 hover:bg-zinc-50 focus-visible:bg-indigo-50/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-500', g.stale && 'bg-zinc-50/80', unknown && 'bg-amber-50/70')}>
       <span className={cx('absolute top-3 bottom-3 left-0 w-[3px] rounded-r', RISK[g.risk].bar)} />
       {rank !== undefined && <span className="w-4 text-right text-xs font-medium tabular-nums text-zinc-500">{rank}</span>}
       <div className="min-w-0 flex-1">
@@ -38,11 +40,12 @@ export function GestureRow({ g, rank, compact }: { g: Gesture; rank?: number; co
             : <span className="truncate">{askedBy(g)}{ses ? ` in “${ses.name}”` : ''}</span>}<span>·</span><span>{g.mine ? (g.due ? `due ${g.due}` : 'no due date') : ago(g.age)}</span>
         </div>
         {cl && <Progress items={cl} />}
-        {!compact && !cl && g.command && <code className="mt-1.5 block truncate font-mono text-xs text-zinc-600">{g.command}</code>}
+        {unknown && <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-amber-900"><HelpCircle className="size-3.5" />Outcome unknown, do not retry · executor lost contact · since {new Date(r!.at ?? Date.now()).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</p>}
+        {!compact && !cl && !unknown && g.command && <code className={cx('mt-1.5 block truncate font-mono text-xs', g.stale ? 'text-zinc-500 line-through' : 'text-zinc-600')}>{g.command}</code>}
       </div>
       <GestureLevel g={g} />
       <div className="flex w-[190px] items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-        {r ? <span aria-live="polite"><RunLine r={r} /></span> : g.stale ? <Button size="sm" onClick={() => s.openGesture(g.id)}>Re-check</Button> : <>
+        {unknown ? <Button size="sm" v="primary" onClick={() => s.checkLive(g)}>Check live state</Button> : r ? <span aria-live="polite"><RunLine r={r} /></span> : g.stale ? <Button size="sm" onClick={() => s.openGesture(g.id)}>Re-check</Button> : <>
           <Button size="sm" v="ghost" className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100" onClick={() => s.openGesture(g.id)}>Details</Button>
           {/* high risk and merges always go through the panel, which shows what and into what */}
           {review ? <Button size="sm" onClick={() => s.openGesture(g.id)}>Review</Button> : <Button size="sm" v="primary" onClick={quick}>{primaryLabel(g)}</Button>}

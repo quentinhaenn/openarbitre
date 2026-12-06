@@ -9,7 +9,8 @@ Closed list: nothing else notifies. Each kind shows in the bell and, if enabled,
 | 3 | The orchestrator asks a decision | A decision or a plan review from a project orchestrator. | Its request (and from there its story). |
 | 4 | A run failed or its outcome is unknown | After a go, the executor reports a failure or lost contact during the run. | The request with its outcome. |
 | 5 | A request no longer matches its source | A PR got merged or a ticket closed elsewhere. | The request, to re-check or dismiss it. |
-| 6 | A session went idle or silent | No work, or no sign of life, for 30 min. | The Sessions panel on that session. |
+| 6 | A session went silent | No sign of life for 30 min while it should be working (possibly stuck). | The Sessions panel on that session. |
+| 7 | A session went idle | Nothing left to do for 30 min; it can be cleaned up. | The Sessions panel on that session. |
 
 Not notified on purpose: new own tasks, knowledge updates, merges you did yourself, a session working normally.
 

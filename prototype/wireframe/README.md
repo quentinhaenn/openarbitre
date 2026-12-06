@@ -1,5 +1,7 @@
 # ST-45 wireframe: annotated desktop screenshots
 
+Every action in the prototype is simulated: toasts and outcomes carry a SIMULATED tag. In the real product each action shows pending / applied / error from the server, and file edits carry a version check.
+
 Desktop only (1440x960), Light theme (other themes are a later story: contrast is not verified for them). Shot from the throwaway prototype with `./shoot.sh`; each number matches a magenta marker on the image. **Real** = read from `arbitre serve` today; **stub** = sample data, with the backend it needs.
 
 Other deliverables: [jargon.md](jargon.md) (plain words, AC-9.3), [notifications.md](notifications.md) (what notifies, AC-8.1).
@@ -9,30 +11,30 @@ Other deliverables: [jargon.md](jargon.md) (plain words, AC-9.3), [notifications
 ### 01a-overview.png: the big picture
 1. Four numbers across projects: waiting requests (and how many are high risk or by hand), sessions running out of the limit, pull requests for me, today's load against capacity. Each opens its screen. *Stub except the count of requests (real).*
 2. My agent: the chat not tied to a project; it reads every project's knowledge and the global notes, cites them as cards, and can pass a message to a project's orchestrator. *Stub; needs a chat story and the cross-project read rule (RG-26.7, AC-10.5).*
-3. One card per project, ordered by its most urgent request: orchestrator line, story progress, top 2 requests. *Requests real; orchestrator and progress stub.*
+3. Projects that need you now (something critical or high) come first as cards: orchestrator line, story progress, top 2 requests. The others fold into one line each under "Show all N projects" (built for ~10 projects). Counts: a red pill with a dot for critical + high, a grey one for the rest, full breakdown on hover. *Requests real; orchestrator and progress stub.*
 
 ### 01b-project-needs-you.png: a project's home
 1. The orchestrator in one line (what it does now, its state); "Talk to it" unfolds its chat. *Stub; needs an orchestrator-per-project story.*
 2. Sessions of the project: the orchestrator, then the sessions under it, then the ones started by hand; each state in words. *Stub; real source is `agents.session.list` (ST-38a).*
-3. Needs you: the top 5 requests, most urgent first, above the fold. *Real (`agents.gesture.list/show`); risk and order derived client side.*
-4. One request: title, origin (session or orchestrator), age, command, risk in words with an icon. Merges and high-risk requests show **Review** (they open the panel); low-risk ones can be authorized from the row. A request whose source changed is struck through with **Re-check** (row 3). Rows are keyboard reachable (Tab, Enter).
+3. Needs you: the top 5 requests, most urgent first, above the fold; "See all N" opens the whole list with filters (critical or high, merges, by hand, choices, source changed), built for ~200 requests. Requests with sub-steps sit above it in "In progress for you". *Real (`agents.gesture.list/show`); risk and order derived client side.*
+4. One request: title, origin (session or orchestrator), age, command, level in words with an icon. A request on a critical target says **Critical · Touch ID** on the row. Merges, high-risk and critical requests show **Review** (they open the panel); low-risk ones can be authorized from the row; by-hand, checklist and choice requests always open the panel (**Open**). A request whose source changed is struck through with **Re-check** (row 3). Rows are keyboard reachable (Tab, Enter).
 
 ### 01c-decide.png: the request panel
-1. Project and risk.
-2. What will happen: the exact command, where, effect, the PR it touches.
-3. Why it asks, in the agent's words. *Stub text; needs a "why" field on the deposit.*
-4. The session that asked, its last steps, "Enter the session", "Answer it". *Stub session data.*
-5. What the project knows about this (project and global notes); hover or click opens a card, not the page. *Stub; needs gesture-to-note links (ST-41/42).*
-6. The go: on a merge an agent asked for, the button says what and into what ("Authorize: the agent merges #212 into main"). *Real action exists (`agents.gesture.authorize`).*
-7. Refuse (with an optional reason) and Answer are separate, labelled actions; "Remind me" moves it down my list (needs a small defer action).
+1. Project and level.
+2. Impact in two lines: what happens and its effect ("The agent merges PR #212 into main of acme/bulq-app").
+3. The action bar, at the top and sticky: Authorize (short, stable label), Refuse (optional reason), Answer, "Remind me" (moves it down my list; needs a small defer action), the Touch ID rule. *Real action exists (`agents.gesture.authorize`).*
+4. What will happen in detail: the exact command, where, effect, the PR.
+5. Why it asks, in the agent's words. *Stub text; needs a "why" field on the deposit.*
+6. The session that asked, its last steps, "Enter the session", "Answer it". *Stub session data.*
+7. What the project knows, folded to 2 titles ("Show the summaries"); hover or click opens a card. *Stub; needs gesture-to-note links (ST-41/42).*
 
 ## Journey 2: after the go, follow the run to its outcome
 
 ### 02a-critical-touch-id.png
-1. Touch ID prompt. The Touch ID window opens only through it (never one click on the chip). A critical target ("production", from Settings › Safety, `critical_targets`) asks again on every go, even while the window is open; the panel shows "Critical target: production". *Real backend: presence (ST-36), `critical_targets` (ST-44).*
+1. Touch ID prompt, before the order is sent. The Touch ID window opens only through it (never one click on the chip). A critical target ("production", from Settings › Safety, `critical_targets`) shows **Critical · Touch ID on every go** on the row and the panel, and asks again on every go, even while the window is open. *Real backend: presence (ST-36, the proof is checked server side by the pilot route), `critical_targets` (ST-44).*
 
 ### 02b-unknown-outcome.png
-1. The outcome after a go: running, then done, failed or **outcome unknown** (the executor lost contact). On unknown there is no retry (it could deploy twice): "Check the live state" or "Ask the session to check". The row in the list shows the same state. *Real outcomes from the executor (ST-37); live-state check is new.*
+1. The outcome after a go: running, then done, failed or **outcome unknown** (the executor lost contact). On unknown there is no retry (it could deploy twice): "Check live state" or "Ask the session to check". The row in the list is locked the same way: "Outcome unknown, do not retry", the cause and the time, and "Check live state" as its only action. *Real outcomes from the executor (ST-37); live-state check is new.*
 
 ## Journey 3: see what a session waits for, answer it
 
@@ -42,16 +44,18 @@ Other deliverables: [jargon.md](jargon.md) (plain words, AC-9.3), [notifications
 3. Its last steps, a message box and a terminal (both stubs; chat and terminal stories don't exist yet). Stop, clean, start a session. *Real source: `agents.session.list/stop/launch` (ST-38a).*
 
 ### 03b-answer-decision.png
-1. Why it asks.
-2. The session that asked. The choices are the buttons themselves ("Built-in, simple", "Hosted…"), plus Refuse and Answer with text. *Real: `agents.gesture.decide`.*
+1. The action bar for a choice: "Choose an option below", or Refuse, or Answer with text.
+2. The options in the body, each with its own Choose button. *Real: `agents.gesture.decide`.*
+3. Why it asks.
 
 ## Journey 4: reorganize the day
 
 ### 04-reorganize-day.png
-1. Planned load against capacity; capacity up or down; red when over, with "move something to tomorrow".
+1. Planned load against capacity; capacity up or down; red when over, with **Push overflow to tomorrow (N)** (and "bring back").
 2. Tasks that slipped from yesterday. *Stub: needs the slipped-day logic (new).*
-3. The list in order: drag, or keyboard on the handle (Space, arrows); a line marks where capacity runs out. *Real reads (`plan.list`); reorder exists (`plan.move`).*
-4. Day calendar: drag blocks, drop tasks from the list; grey blocks come from my calendar (stub, after V1); week view marked "after V1".
+3. Quick filters: all, mine, from agents, critical or high.
+4. The list in order: drag, or keyboard on the handle (Space, arrows); a line marks where capacity runs out. *Real reads (`plan.list`); reorder exists (`plan.move`).*
+5. Day calendar: drag blocks, drop tasks from the list; grey blocks come from my calendar (stub, after V1; none on a weekend); week view marked "after V1".
 
 ## Journey 5: merge a pull request
 
@@ -60,8 +64,9 @@ Other deliverables: [jargon.md](jargon.md) (plain words, AC-9.3), [notifications
 2. What it decides: each decision with its risk and files (instead of the code). *Stub; needs the decision-diff story (US-16/17).*
 3. Rules that must hold, ok or violated (a violated one blocks the merge).
 4. Checks.
-5. **Merge into main myself**: pilot-only, one click while the Touch ID window is open; Touch ID once when closed (journey 2a prompt), never once per merge.
-6. **Hand to an agent**: deposits one request in Needs you, authorized once (01c item 6). If an agent already asked to merge this PR, the panel links to that request instead of offering both. *Needs: PR reading source, pilot merge route behind presence.*
+5. Merge state, exclusive: **Direct merge (by you)** or **Agent merge requested #id**, never both.
+6. **Merge now**: pilot-only, one click while the Touch ID window is open; Touch ID once when closed (journey 2a prompt), never once per merge.
+7. **Hand to an agent**: deposits one request in Needs you, authorized once; the state then switches to "Agent merge requested". *Needs: PR reading source, pilot merge route behind presence.*
 
 ### 05b-pr-window-open.png
 1. Window open, time left, close button.
@@ -69,16 +74,20 @@ Other deliverables: [jargon.md](jargon.md) (plain words, AC-9.3), [notifications
 
 ## Journey 6: review a plan before the build
 
+### 05c-pr-agent-merge.png
+1. A PR an agent already asked to merge: the state says **Agent merge requested #id**; Merge now and Hand to an agent are gone, only "Open the agent's request" remains.
+
 ### 06-plan-review.png
 1. The story's 8 steps; "Architecture" is dashed: not required for this kind of code (Normal).
 2. "Plan waiting for your review": tasks, effort, how it is delivered, what to watch.
-3. Approve (runs nothing, so no Touch ID) or Request changes (a note to the orchestrator). The same review is a request in Needs you.
+3. **Approve: next step** lets the orchestrator move to the next step; it runs no command, so no Touch ID. Or Request changes (a note to the orchestrator). The same review is a request in Needs you.
 4. The planned tasks, each with the status its agent sets. *Stub; needs a plan-status file written by the agent and a "waiting for plan review" state in the orchestrator.*
 
 ## Journey 7: states that are not "to do"
 
 ### 07a-stale-request.png
-1. A request whose source changed (PR merged by hand): it cannot be authorized as is; "Ask the session to re-check" or "Dismiss". *Real flag (`stale`, ST-34).*
+1. The obsolete command is greyed and struck: "Obsolete: its source changed, this command will not run".
+2. The action bar: the reason (PR #207 merged by hand), then **Re-check** or **Dismiss**; no Authorize. *Real flag (`stale`, ST-34).*
 
 ### 07b-service-down.png
 - The local service does not answer: banner, the list shows the last known state, actions wait. (Empty states: "Nothing waits for you in this project"; loading: grey placeholder rows.)
@@ -87,7 +96,7 @@ Other deliverables: [jargon.md](jargon.md) (plain words, AC-9.3), [notifications
 
 ### 08-capture-friction.png
 1. Where I am, attached automatically (project, screen, open request or story).
-2. One line, Enter to save (opened with the pen icon or the F key). The Inbox lists them for triage: make it a story, backlog, drop. *Stub; could ride on `arbitre.item.*`.*
+2. One line, Enter to save (opened with the pen icon or the F key, ignored while typing in a field). An attached screenshot stays on this machine. The Inbox lists them for triage: make it a story, backlog, drop. *Stub; could ride on `arbitre.item.*`.*
 
 ## Journey 9: where a project stands
 
@@ -102,4 +111,8 @@ Other deliverables: [jargon.md](jargon.md) (plain words, AC-9.3), [notifications
 2. "In progress for you": pinned at the top of the project's Needs you, above the ranked list, with its progress bar. *Stub; needs a checklist field on the deposit (agents can deposit one) and a tick action.*
 
 ### 10b-subgestures-panel.png
-1. The sub-steps: each ticked by the pilot (kept across reloads, seen by the session that asked); "Add a sub-step" for the pilot; "Close the request" says how many are not ticked.
+1. The sub-steps: each ticked by the pilot (kept across reloads, seen by the session that asked); "Add a sub-step" for the pilot; **Close** asks for confirmation while sub-steps are not ticked ("3 sub-steps not ticked. Close anyway?").
+
+## Layout notes
+- While a side panel is open, the sidebar folds to icons so the page behind keeps its width; button labels are short and stable ("Authorize merge", "Merge now", "Re-check", "Close").
+- Story ids use the regular font (the mono zero read as an 8: "ST-07" looked like "ST-87"); the step columns carry their numbers 1 to 8.

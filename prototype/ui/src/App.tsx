@@ -61,7 +61,7 @@ function Shell() {
       <Annotations />
       {s.toast && (
         <div role="status" aria-live="polite" className="fixed bottom-5 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm text-white shadow-xl anim-fade">
-          {s.toast.tone === 'ok' ? <CheckCircle2 className="size-4 text-emerald-400" /> : s.toast.tone === 'err' ? <XCircle className="size-4 text-rose-400" /> : null}{s.toast.text}
+          {s.toast.tone === 'ok' ? <CheckCircle2 className="size-4 text-emerald-400" /> : s.toast.tone === 'err' ? <XCircle className="size-4 text-rose-400" /> : null}{s.toast.text}<span className="ml-1 rounded bg-white/15 px-1 text-[10px] font-semibold uppercase tracking-wide">simulated</span>
         </div>
       )}
     </div>
@@ -70,10 +70,10 @@ function Shell() {
 
 function NavItem({ icon: I, label, active, count, onClick, indent, badge }: { icon: typeof Inbox; label: string; active: boolean; count?: number; onClick: () => void; indent?: boolean; badge?: React.ReactNode }) {
   return (
-    <button onClick={onClick} className={cx('flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-[13px] cursor-pointer', indent && 'pl-7',
+    <button onClick={onClick} title={label} className={cx('flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-[13px] cursor-pointer', indent && 'pl-7 c-indent',
       active ? 'bg-zinc-200/70 font-medium text-zinc-900' : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900')}>
-      <I className="size-4 shrink-0 opacity-80" /><span className="flex-1 truncate">{label}</span>
-      {badge ?? (!!count && <span className="rounded-full bg-zinc-100 px-1.5 py-px text-[11px] font-semibold tabular-nums text-zinc-900 ring-1 ring-zinc-300">{count}</span>)}
+      <I className="size-4 shrink-0 opacity-80" /><span className="hide-c flex-1 truncate">{label}</span>
+      {badge ? <span className="hide-c">{badge}</span> : (!!count && <span className="hide-c rounded-full bg-zinc-100 px-1.5 py-px text-[11px] font-semibold tabular-nums text-zinc-900 ring-1 ring-zinc-300">{count}</span>)}
     </button>
   )
 }
@@ -83,10 +83,11 @@ function Sidebar() {
   const lv = useLevels()
   const on = (p: Page, proj: string | null) => s.page === p && s.project === proj
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50/80 px-3 py-3">
+    // folds to icons while a side panel is open, so the page behind keeps its width
+    <aside data-c={s.gesture || s.prId || s.sessionsOpen ? '1' : '0'} className="flex w-60 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50/80 px-3 py-3 transition-[width] data-[c=1]:w-14 data-[c=1]:px-1.5">
       <div className="mb-4 flex items-center gap-2 px-2 pt-1">
         <div className="grid size-7 place-items-center rounded-lg bg-zinc-900 text-sm font-bold text-white">A</div>
-        <span className="font-semibold tracking-tight">Arbitre</span>
+        <span className="hide-c font-semibold tracking-tight">Arbitre</span>
       </div>
       <nav className="space-y-0.5">
         <NavItem icon={LayoutGrid} label="Overview" active={on('home', null)} onClick={() => s.go('home', null)} />
@@ -95,7 +96,7 @@ function Sidebar() {
         <NavItem icon={BookOpen} label="Knowledge" active={on('knowledge', null)} onClick={() => s.go('knowledge', null)} />
         <NavItem icon={NotebookPen} label="Inbox" active={on('inbox', null)} count={s.frictions.filter((f) => f.status === 'new').length} onClick={() => s.go('inbox', null)} />
       </nav>
-      <p className="mt-6 mb-1 px-2 text-[11px] font-medium uppercase tracking-wider text-zinc-500">Projects</p>
+      <p className="hide-c mt-6 mb-1 px-2 text-[11px] font-medium uppercase tracking-wider text-zinc-500">Projects</p>
       <nav className="space-y-0.5">
         {PROJECTS.map((p) => {
           const active = s.project === p.id
@@ -104,8 +105,8 @@ function Sidebar() {
               <button onClick={() => s.go('home', p.id)} className={cx('flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-[13px] cursor-pointer',
                 active && s.page === 'home' ? 'bg-zinc-200/70 font-medium' : 'text-zinc-700 hover:bg-zinc-100')}>
                 <ChevronRight className={cx('size-3.5 text-zinc-500 transition-transform', active && 'rotate-90')} />
-                <span className={cx('size-2.5 rounded-sm', p.color)} /><span className="flex-1 text-left">{p.name}</span>
-                <LevelCount levels={s.open.filter((g) => g.project === p.id).map(lv.ofGesture)} />
+                <span title={p.name} className={cx('size-2.5 shrink-0 rounded-sm', p.color)} /><span className="hide-c flex-1 text-left">{p.name}</span>
+                <span className="hide-c"><LevelCount levels={s.open.filter((g) => g.project === p.id).map(lv.ofGesture)} /></span>
               </button>
               {active && (
                 <div className="space-y-0.5 py-0.5">

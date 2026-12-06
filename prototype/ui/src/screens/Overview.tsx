@@ -21,6 +21,10 @@ export function Kpi({ label, value, sub, onClick, children }: { label: string; v
 export function Overview() {
   const s = useStore()
   const lv = useLevels()
+  const [showAll, setShowAll] = useState(false)
+  const urgentIn = (p: string) => s.open.some((g) => g.project === p && ['critical', 'high'].includes(lv.ofGesture(g)))
+  // ponytail: 4 sample projects; at scale this list pages or virtualizes
+  const sorted = [...PROJECTS].sort((a, b) => Number(urgentIn(b.id)) - Number(urgentIn(a.id)) || (s.open.find((g) => g.project === b.id)?.score ?? 0) - (s.open.find((g) => g.project === a.id)?.score ?? 0))
   const high = s.open.filter((g) => g.risk === 'high').length
   const hands = s.open.filter((g) => g.risk === 'hands').length
   const waitingS = s.sessions.filter((x) => waits(x.state)).length
@@ -45,8 +49,8 @@ export function Overview() {
       <div className="grid grid-cols-12 gap-6">
         <MyAgent />
         <div className="col-span-7 space-y-4">
-          <div data-ann="projects" className="flex items-baseline justify-between"><h2 className="font-semibold">Projects</h2><span className="text-xs text-zinc-500">Ordered by their most urgent request</span></div>
-          {[...PROJECTS].sort((a, b) => (s.open.find((g) => g.project === b.id)?.score ?? 0) - (s.open.find((g) => g.project === a.id)?.score ?? 0)).map((p) => {
+          <div data-ann="projects" className="flex items-baseline justify-between"><h2 className="font-semibold">Projects</h2><span className="text-xs text-zinc-500">Those with something critical or high first</span></div>
+          {sorted.filter((p) => showAll || urgentIn(p.id)).map((p) => {
             const gs = s.open.filter((g) => g.project === p.id)
             const ses = s.sessions.filter((x) => x.project === p.id)
             return (
@@ -74,6 +78,16 @@ export function Overview() {
               </Card>
             )
           })}
+          {sorted.some((p) => !urgentIn(p.id)) && (
+            <Card className="overflow-hidden">
+              <button onClick={() => setShowAll(!showAll)} className="flex w-full items-center justify-between px-4 py-2.5 text-[13px] font-medium text-zinc-700 hover:bg-zinc-50 cursor-pointer">
+                <span>{showAll ? 'Show only the projects that need you now' : `Show all ${sorted.length} projects`}</span><ArrowRight className={cx('size-3.5 transition-transform', showAll ? '-rotate-90' : 'rotate-90')} /></button>
+              {!showAll && <ul className="divide-y divide-zinc-100 border-t border-zinc-100">{sorted.filter((p) => !urgentIn(p.id)).map((p) => (
+                <li key={p.id}><button onClick={() => s.go('home', p.id)} className="flex w-full items-center gap-3 px-4 py-2 text-left text-[13px] hover:bg-zinc-50 cursor-pointer">
+                  <span className={cx('size-2.5 rounded-sm', p.color)} /><span className="flex-1 font-medium">{p.name}</span>
+                  <LevelCount levels={s.open.filter((g) => g.project === p.id).map(lv.ofGesture)} /><span className="text-xs text-zinc-500">waiting, nothing urgent</span></button></li>))}</ul>}
+            </Card>
+          )}
         </div>
       </div>
     </div>

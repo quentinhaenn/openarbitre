@@ -17,7 +17,7 @@ $A module enable --module agents >/dev/null
 dep() { $A agents gesture "$@" >/dev/null; }
 
 # own items
-$A plan add "Prepare the Friday demo" --priority high --urgent yes --due 2026-12-08 --minutes 90 >/dev/null
+$A plan add "Prepare the Tuesday demo" --priority high --urgent yes --due 2026-12-08 --minutes 90 >/dev/null
 $A plan add "Reply to the audit questions" --priority normal --due 2026-12-07 --minutes 45 >/dev/null
 $A plan add "Review the new pricing page copy" --priority low --minutes 20 >/dev/null
 

@@ -8,7 +8,7 @@ export type Gesture = {
   steps: string[]; address?: string; mine: boolean; risk: Risk; score: number; minutes: number; orch?: string; planOf?: string; staleWhy?: string; handed?: number; checklist?: { id: string; text: string }[]
   due?: string; urgent?: boolean; stale: boolean; age: number
 }
-export type RunState = { state: 'running' | 'success' | 'failed' | 'unknown' | 'refused' | 'deferred' | 'answered' | 'dismissed'; text: string }
+export type RunState = { state: 'running' | 'success' | 'failed' | 'unknown' | 'refused' | 'deferred' | 'answered' | 'dismissed'; text: string; at?: number }
 
 const api = async (a: string, input: object = {}) => {
   const r = await fetch(`/api/${a}?input=${encodeURIComponent(JSON.stringify(input))}`)
@@ -146,7 +146,8 @@ export const NOTIF_KINDS: [string, string][] = [
   ['The orchestrator asks a decision', 'A decision or a plan review from a project orchestrator. Opens its request.'],
   ['A run failed or its outcome is unknown', 'After a go, the executor reports a failure or lost contact. Opens the request with its outcome.'],
   ['A request no longer matches its source', 'A PR got merged or a ticket closed elsewhere. Opens the request to re-check it.'],
-  ['A session went idle or silent', 'No work or no sign of life for 30 min. Opens the Sessions panel.'],
+  ['A session went silent', 'No sign of life for 30 min while it should be working. Opens the Sessions panel on it.'],
+  ['A session went idle', 'Nothing left to do for 30 min; it can be cleaned up. Opens the Sessions panel on it.'],
 ]
 export const NOTIFS: Notif[] = [
   { id: 'x1', kind: 'A session waits for you', text: 'Login hotfix asks to deploy to production', project: 'bulq-app', when: '11 min', target: { type: 'gesture', match: 'login hotfix' } },
@@ -154,8 +155,9 @@ export const NOTIFS: Notif[] = [
   { id: 'x3', kind: 'A run failed or its outcome is unknown', text: 'Nightly index rebuild failed at step 2 of 3', project: 'search-api', when: '1 h', target: { type: 'session', id: 's5' } },
   { id: 'x4', kind: 'A session waits for you', text: 'Docs search study asks you to choose an engine', project: 'docs-site', when: '1 h', target: { type: 'gesture', match: 'docs search engine' } },
   { id: 'x6', kind: 'The orchestrator asks a decision', text: 'search-api orchestrator asks you to review the SA-9 plan', project: 'search-api', when: '20 min', target: { type: 'gesture', match: 'sa-9' } },
-  { id: 'x7', kind: 'A request no longer matches its source', text: 'PR #205 was merged by hand: its merge request is out of date', project: 'bulq-app', when: '20 min', target: { type: 'gesture', match: 'pr #205' } },
-  { id: 'x5', kind: 'A session went idle or silent', text: 'Query cache has had nothing to do for 2 h', project: 'search-api', when: '2 h', target: { type: 'session', id: 's7' } },
+  { id: 'x7', kind: 'A request no longer matches its source', text: 'PR #207 was merged by hand: its merge request is out of date', project: 'bulq-app', when: '20 min', target: { type: 'gesture', match: 'pr #207' } },
+  { id: 'x8', kind: 'A session went silent', text: 'Onboarding emails: no sign of life for 40 min', project: 'bulq-app', when: '10 min', target: { type: 'session', id: 's4' } },
+  { id: 'x5', kind: 'A session went idle', text: 'Query cache has had nothing to do for 2 h', project: 'search-api', when: '2 h', target: { type: 'session', id: 's7' } },
 ]
 
 export const CAL_FIXED = [
@@ -258,10 +260,10 @@ export const CHECKLIST_GESTURES: Gesture[] = [
 ]
 export const ORCH_GESTURES: Gesture[] = [
   ...CHECKLIST_GESTURES,
-  { id: 'o-stale', title: 'Merge PR #205: CSV export of suppliers', project: 'bulq-app', tool: 'claude', form: 'authorize', scope: 'merge', command: 'gh pr merge 205 --squash', object: { kind: 'code_review', locator: 'acme/bulq-app#205' },
-    options: [], steps: [], mine: false, risk: 'medium', score: 66, minutes: 10, stale: true, age: 95, staleWhy: 'PR #205 was already merged on GitHub 20 min ago (by hand). The request no longer matches its source.' },
+  { id: 'o-stale', title: 'Merge PR #207: CSV export of suppliers', project: 'bulq-app', tool: 'claude', form: 'authorize', scope: 'merge', command: 'gh pr merge 207 --squash', object: { kind: 'code_review', locator: 'acme/bulq-app#207' },
+    options: [], steps: [], mine: false, risk: 'medium', score: 66, minutes: 10, stale: true, age: 95, staleWhy: 'PR #207 was already merged on GitHub 20 min ago (by hand). The request no longer matches its source.' },
   { id: 'o-sa9', title: 'SA-9: review the plan before the build starts', project: 'search-api', tool: 'claude', form: 'decision', scope: '', command: 'The plan of SA-9 Synonyms is ready: 4 tasks, 2 PRs, about 5 h of agent work. Approve it to start the build.',
-    options: [{ key: 'a', label: 'Approve the plan' }], steps: [], mine: false, risk: 'choice', score: 52, minutes: 15, stale: false, age: 20, orch: 'SA-9', planOf: 'SA-9' },
+    options: [{ key: 'a', label: 'Approve: move to the next step' }], steps: [], mine: false, risk: 'choice', score: 52, minutes: 15, stale: false, age: 20, orch: 'SA-9', planOf: 'SA-9' },
   { id: 'o-sa7', title: 'SA-7: choose the ranking regression threshold', project: 'search-api', tool: 'claude', form: 'decision', scope: '', command: 'How much may top-3 hits drop before CI fails the build?',
     options: [{ key: 'a', label: '1 point (strict)' }, { key: 'b', label: '3 points (recommended)' }], steps: [], mine: false, risk: 'choice', score: 58, minutes: 10, stale: false, age: 35, orch: 'SA-7' },
   { id: 'o-ba15', title: 'BA-15: 3 questions on the onboarding emails specs', project: 'bulq-app', tool: 'claude', form: 'decision', scope: '', command: 'Send the welcome email at signup or after the first login? (2 more questions in the specs)',

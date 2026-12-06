@@ -46,7 +46,7 @@ export function Prs() {
                   <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}><div className="flex justify-end gap-1.5">
                     <a href={url} target="_blank"><Button size="sm"><ExternalLink className="size-3.5" />Open on GitHub</Button></a>
                     {s.open.some((g) => g.object?.locator === `${p.repo}#${p.n}` && !g.stale)
-                      ? <Button size="sm" onClick={() => s.openPr(p.n)}><Bot className="size-3.5" />An agent asked</Button>
+                      ? <Button size="sm" onClick={() => s.openPr(p.n)} title="An agent merge is requested; direct merge is off"><Bot className="size-3.5" />Agent merge requested</Button>
                       : <Button size="sm" v="primary" disabled={p.checks !== 'passing'} onClick={() => s.mergePr(p.n)}><GitMerge className="size-3.5" />{p.checks !== 'passing' ? `Checks ${p.checks === 'failing' ? 'fail' : 'running'}` : 'Merge into main'}</Button>}
                   </div></td>
                 </tr>
@@ -96,14 +96,17 @@ export function PrSheet() {
           <ul className="space-y-1.5">{d.checks.map(([t, st]) => { const C = CHECKS[st]; return <li key={t} className="flex items-center gap-2 text-[13px]"><C.icon className={cx('size-4', C.cls)} />{t}<span className={cx('text-xs', C.cls)}>· {st === 'passing' ? 'pass' : st === 'failing' ? 'fail' : 'running'}</span></li> })}</ul>
         </section>
         <div className="sticky bottom-0 space-y-2 border-t border-zinc-200 bg-white/95 px-6 py-4 backdrop-blur">
-          {agentReq ? <p className="flex items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-[13px] text-indigo-900"><Bot className="size-4" />An agent already asked to merge this PR.
-            <button className="font-medium underline cursor-pointer" onClick={() => { s.openPr(null); s.openGesture(agentReq.id) }}>Open its request</button></p> : null}
+          {/* exclusive merge state: either I merge directly, or an agent merge is requested (never both) */}
+          <p data-ann="mergestate" className="flex items-center gap-2 text-[13px]"><span className="text-zinc-500">Merge state:</span>
+            {agentReq ? <Badge className="bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200"><Bot className="size-3" />Agent merge requested · #{agentReq.id.slice(-4)}</Badge>
+              : <Badge className="bg-zinc-100 text-zinc-800 ring-1 ring-zinc-300"><GitMerge className="size-3" />Direct merge (by you)</Badge>}</p>
           <div className="flex items-center gap-2">
-          <Button data-ann="merge" v="primary" disabled={blocked || !!agentReq} onClick={() => { s.mergePr(p.n); s.openPr(null) }}><GitMerge className="size-4" />Merge into main myself</Button>
-          {!agentReq && <Button data-ann="hand" disabled={blocked} onClick={() => { s.handMerge(p); s.openPr(null) }}><Bot className="size-4" />Hand to an agent</Button>}
-          <a href={`https://github.com/${p.repo}/pull/${p.n}`} target="_blank"><Button v="ghost"><ExternalLink className="size-4" />Open on GitHub</Button></a>
+          {agentReq ? <Button v="primary" onClick={() => { s.openPr(null); s.openGesture(agentReq.id) }}><Bot className="size-4" />Open the agent's request</Button> : <>
+            <Button data-ann="merge" v="primary" disabled={blocked} onClick={() => { s.mergePr(p.n); s.openPr(null) }}><GitMerge className="size-4" />Merge now</Button>
+            <Button data-ann="hand" disabled={blocked} onClick={() => { s.handMerge(p); s.openPr(null) }}><Bot className="size-4" />Hand to an agent</Button></>}
+          <a href={`https://github.com/${p.repo}/pull/${p.n}`} target="_blank"><Button v="ghost"><ExternalLink className="size-4" />GitHub</Button></a>
           </div>
-          <p className="text-xs text-zinc-500">{p.checks !== 'passing' || d.invariants.some(([, ok]) => !ok) ? `Merge blocked: ${[p.checks !== 'passing' && 'checks not passing', d.invariants.some(([, ok]) => !ok) && 'an invariant is violated'].filter(Boolean).join(' and ')}.` : s.presence ? 'No Touch ID needed (window open).' : 'Touch ID once, then the window stays open.'} Handing it to an agent adds one request in Needs you, authorized once.</p>
+          <p className="text-xs text-zinc-500">{p.checks !== 'passing' || d.invariants.some(([, ok]) => !ok) ? `Merge blocked: ${[p.checks !== 'passing' && 'checks not passing', d.invariants.some(([, ok]) => !ok) && 'an invariant is violated'].filter(Boolean).join(' and ')}.` : s.presence ? 'No Touch ID needed (window open).' : 'Touch ID once, then the window stays open.'} Merge now and Hand to an agent exclude each other: handing it adds one request in Needs you, authorized once.</p>
         </div>
       </>}
     </Sheet>
