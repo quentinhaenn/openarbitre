@@ -27,6 +27,7 @@ tiny_http = { workspace = true }
 [dev-dependencies]
 # `ready` (single-poll store futures) is behind `sim`.
 arbitre-core = { version = "0.1.0", path = "../core", features = ["sim"] }
+proptest = { workspace = true }
 
 [features]
 # Test module `test` (crates/cli/src/wiring/test.rs); never shipped (ST-03 plan P-9).

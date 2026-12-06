@@ -6,6 +6,8 @@
 extern crate alloc;
 
 pub mod key;
+pub mod ops;
 pub mod page;
+pub mod record;
 pub mod validate;
 pub mod vocab;
