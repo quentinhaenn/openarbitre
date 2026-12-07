@@ -101,19 +101,19 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "",
-      "at": ""
+      "status": "done",
+      "note": "block.rs: Recurring, days grammar, taken; unit tests",
+      "at": "2026-12-07T05:12:10+01:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "",
-      "at": ""
+      "status": "done",
+      "note": "blockact.rs, descriptors, revalidate bad_block, tests/blocks.rs",
+      "at": "2026-12-07T05:12:10+01:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "",
-      "at": ""
+      "status": "done",
+      "note": "capacities/capacity_of in dayplan.rs, weekend always closed, plan.day.blocks",
+      "at": "2026-12-07T05:12:10+01:00"
     },
     "T-4": {
       "status": "todo",

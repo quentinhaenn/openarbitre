@@ -26,3 +26,7 @@ required-features = ["arbitre-core/sim"]
 [[test]]
 name = "agenda"
 required-features = ["arbitre-core/sim", "sim"]
+
+[[test]]
+name = "blocks"
+required-features = ["arbitre-core/sim", "sim"]
