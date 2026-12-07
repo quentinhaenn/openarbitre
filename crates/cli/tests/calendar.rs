@@ -56,7 +56,7 @@ const SCRUBBED: [&str; 4] = [
 
 const TOKEN: &str = r#"{"access_token": "at-secret-marker-9e", "expires_in": 3599}"#;
 /// A two-hour meeting on the 15th, 09:00 to 11:00 UTC.
-const EVENTS: &str = r#"{"items": [{"id": "m1", "start": {"dateTime": "2026-01-15T09:00:00Z"},
+const EVENTS: &str = r#"{"items": [{"id": "m1", "summary": "Dentist", "start": {"dateTime": "2026-01-15T09:00:00Z"},
   "end": {"dateTime": "2026-01-15T11:00:00Z"}}]}"#;
 
 struct Rig {
@@ -101,6 +101,10 @@ impl Rig {
     }
 
     fn plan_day(&self, observer: &Observer, extra: &[(&str, &str)]) -> (Run, Json) {
+        self.plan(observer, extra, &["plan", "day", "--json"])
+    }
+
+    fn plan(&self, observer: &Observer, extra: &[(&str, &str)], args: &[&str]) -> (Run, Json) {
         let store = self.home.join("arbitre.db");
         let mut vars = observer.env();
         vars.push(("ARBITRE_TEST_NOW".into(), NOW.into()));
@@ -111,7 +115,7 @@ impl Rig {
         for (k, v) in extra {
             vars.push((k.into(), v.into()));
         }
-        let r = run(&mut on(&store, &vars, &["plan", "day", "--json"]));
+        let r = run(&mut on(&store, &vars, args));
         assert_eq!(r.code, 0, "{}{}", r.stdout, r.stderr);
         let d = success(&doc(&r));
         (r, d)
@@ -179,6 +183,14 @@ fn cases_45_55_a_read_goes_through_the_proxy_to_the_two_hosts_for_the_bound_acco
         "{}",
         stdin[0]
     );
+}
+
+#[test]
+fn a_title_of_the_calendar_reaches_the_timeline() {
+    let rig = Rig::new("cal-title", &[("a@example.com", REFRESH_A)]);
+    let o = Observer::start(Mode::Open);
+    let (_, d) = rig.plan(&o, &[], &["plan", "day", "timeline", "--json"]);
+    assert_eq!(d["events"][0]["title"], "Dentist");
 }
 
 #[test]

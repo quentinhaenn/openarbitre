@@ -65,8 +65,7 @@ fn event(e: CalEvent) -> Event {
         },
         free: e.free,
         own: e.own,
-        // ponytail: the title joins here once `CalEvent` has one (ST-84 PR 1).
-        title: String::new(),
+        title: e.title,
     }
 }
 
@@ -527,7 +526,7 @@ mod tests {
     }
 
     #[test]
-    fn an_event_keeps_its_seven_fields() {
+    fn an_event_keeps_its_eight_fields() {
         let e = event(CalEvent {
             id: "e1".into(),
             start: 10,
@@ -548,7 +547,7 @@ mod tests {
                 response: Response::Tentative,
                 free: true,
                 own: true,
-                title: String::new(),
+                title: "T".into(),
             }
         );
         assert_eq!(
