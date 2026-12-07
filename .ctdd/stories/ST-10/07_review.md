@@ -83,3 +83,35 @@ net: -0 lines possible.
 
 ### Wrong cases tried (17, all caught)
 oauth (unit): state check removed (4 tests); challenge without sha256 (`case_36`); store without refresh token (`case_40`); `exp` not checked and `aud` not checked and email not validated (`case_37b`, wrong-audience test); stray request ends the wait (`cases_37_42`); disconnect keeps the credential when the revoke fails; `state` dropped from the consent URL (`case_35`); `error` honoured before the state check (`classify_needs_the_state...`). CLI: store selector honoured without the feature (`the_store_selector_counts_only...`); `ARBITRE_OPEN` honoured without the feature; `connect` prints the client secret (P-2 test); `status` counts `free` wrongly; `disconnect` hides the not-revoked note; `--secret-stdin` ignored; `status` marks the last account as used.
+
+## PR 3 (`st-10/calendar-read`): `plan.day.timeline`, Today timeline, decision record, live test
+
+Reviewer skill and `ponytail:ponytail-review` invoked on the PR 3 diff (T-7; T-8 and T-9 blocked on the pilot gesture).
+
+### Verdict: APPROVED after the fix below
+
+### Conformity
+| Item | Status | Notes |
+|---|---|---|
+| Crate rule | ok | `timeline` reads through `&dyn Agenda` only; no calendar-crate import |
+| Contract, add-only | ok | one line in `CONTRIBUTING.md`; open read action, no error id, no frozen type changed; output documented in `timeline_props` |
+| Free and declined excluded | ok | `!e.free && response != Declined`; own blocks kept; empty or inverted events dropped; wrong case (filter removed) fails the test |
+| Local minutes, day boundary | ok after R-1 | events crossing midnight clip to 0 / 1440 (tested both sides) |
+| `#[ignore]` | ok | reason and story id (`ST-10 T-8 (pilot gesture)`) |
+| UI greying | ok | `TIMELINE_NEEDS`, `NotYet` without the action |
+
+### Findings
+- R-1 (MAJOR, fixed): minutes were elapsed time since local midnight, so on a DST day (23 or 25 hours) every event after the change was drawn one hour off against the `H:00` grid, and `to` could reach 1380 or 1500 instead of the documented 0 to 1440. Now the wall-clock minute through `jiff`, 0 and 1440 outside the day. Test `the_timeline_uses_wall_clock_minutes_on_a_dst_day_and_clips_at_midnight` (Europe/Paris, 2026-03-29, plus an event from the previous day and one into the next): fails on the old code, passes now.
+- R-2 (MINOR, fixed): the "touching events" UI test caught neither `>=` to `>` in cluster closing nor `<=` to `<` in lane choice. Now two identical events followed by one touching both (`[[0,2],[1,2],[0,1]]`); each mutation tried, each fails the UI suite.
+- R-3 (MINOR, accepted): the now line and grid placement in `Timeline.tsx` have no test (DOM, no harness in the repo); `place`, `hours`, `toTimeline` are tested.
+- R-4 (open, carried from PR 2 R-4): `calendar status` still lacks last-read time and counts per `eventType`; they serve T-8.
+- Note (pilot decision 2026-12-07, follow-up story): event titles must flow everywhere, AI included. The timeline carries none by design here; not a defect of this PR.
+
+### Ponytail review
+Lean already: one closure, one action, no new dependency (`jiff` already used). net: -0 lines possible.
+
+### Checks
+`cargo fmt --check`, clippy `-D warnings` (arbitre-plan, arbitre-calendar, arbitre) clean; `arbitre-plan` + `arbitre-calendar` 348 passed, 2 ignored; UI 192 passed, build OK, dist unchanged.
+
+### Conformance (`arbitre --test conformance`)
+Not related to this diff (no `crates/cli` file touched). Run alone with `--test-threads=1`, it still fails and differently each time: shared target dir run: check_5 (`disable fake-a`, usage error) and check_7; own target dir run: check_5 and check_6 with `no hang` (the per-run timeout of `run_timed`), 8 of 10 passing, 141 s and 239 s. The machine carries several agents (load around 6) and the suite spawns the binary hundreds of times; the failures are timeouts or a binary rebuilt under it by another session, not logic. To confirm on a quiet machine: GitHub `ci` is the gate.

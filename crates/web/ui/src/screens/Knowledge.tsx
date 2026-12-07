@@ -5,8 +5,8 @@ import { list, num, post, str, strings, Unreachable, type Obj, type Result } fro
 import { sentence } from '../card.ts'
 import { answerWait } from '../day.ts'
 import { GLOBAL_SCOPES } from '../projects.ts'
-import { alertOf, CONFIRM_NOTE, QUESTION_NEEDS, statementOf } from '../questions.ts'
-import { href, useRoute } from '../route.ts'
+import { alertOf, assertInput, CONFIRM_NOTE, NOTE_KINDS, NOTE_MAX, QUESTION_NEEDS, statementOf } from '../questions.ts'
+import { useRoute } from '../route.ts'
 import { useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty } from '../ui.tsx'
 import { Questions } from './Questions.tsx'
@@ -51,6 +51,20 @@ export function Knowledge() {
     }
   }
   const newStatement = statementOf(typed)
+  const [note, setNote] = useState({ kind: 'finding', text: '', files: '' })
+  const noteInput = project ? assertInput(project, note.kind, note.text, note.files) : null
+  const addNote = async () => {
+    if (!noteInput) return
+    try {
+      const r = await post('arbitre.memory.assert', noteInput)
+      said(r, 'Note added.')
+      if (r.ok) setNote({ ...note, text: '', files: '' })
+      st.reload()
+    } catch (e) {
+      if (!(e instanceof Unreachable)) throw e
+      st.setSay({ ok: false, text: 'The server cannot be reached. Nothing was sent.' })
+    }
+  }
   const atts = detail?.ok && cur ? list(detail.data, 'attestations') : []
   return (
     <div className="space-y-5">
@@ -59,8 +73,23 @@ export function Knowledge() {
         <p className="text-zinc-600">Notes of one project, or global notes (`global:employer`, `global:personal`) that hold across projects. One scope is searched at a time.</p>
       </div>
       {projects?.ok && declared.length === 0 && <Empty icon={BookOpen} title="No project declared" sub="Knowledge is kept per project." />}
-      <a className="inline-block text-[13px] text-indigo-700 hover:underline" href={href({ page: 'new-project' })}>New project</a>
       <Questions />
+      {names.length > 0 && project && (
+        <details className="rounded-xl border border-zinc-200 bg-white px-4 py-2.5">
+          <summary className="cursor-pointer text-[13px] font-medium">Add a note to {project}</summary>
+          <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); void addNote() }}>
+            <div className="flex items-center gap-3">
+              <select aria-label="Kind" value={note.kind} onChange={(e) => setNote({ ...note, kind: e.target.value })} className="h-9 rounded-lg border border-zinc-300 bg-white px-2">
+                {NOTE_KINDS.map((k) => <option key={k}>{k}</option>)}
+              </select>
+              <span className="text-xs text-zinc-600 tabular-nums">{[...note.text].length} / {NOTE_MAX}</span>
+            </div>
+            <textarea aria-label="Note" rows={3} value={note.text} onChange={(e) => setNote({ ...note, text: e.target.value })} placeholder="What is known" className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2" />
+            <textarea aria-label="Files it concerns" rows={2} value={note.files} onChange={(e) => setNote({ ...note, files: e.target.value })} placeholder="Optional, one per line: <repo>:<path>" className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 font-mono text-xs" />
+            <Button size="sm" type="submit" disabled={!noteInput}>Add note</Button>
+          </form>
+        </details>
+      )}
       {alerts.length > 0 && (
         <Card>
           <CardHead title="Alerted notes" sub="A session undid something you confirmed." />
