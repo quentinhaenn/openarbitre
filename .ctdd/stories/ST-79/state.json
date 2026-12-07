@@ -1,0 +1,28 @@
+{
+  "feature": "ST-79 \u2014 Connect GitHub per environment",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": "pilot need 2026-12-07",
+  "cycle": "full",
+  "current_phase": 1,
+  "phases": {
+    "1_story": {
+      "status": "validated",
+      "file": ".ctdd/stories/ST-79/01_story.md",
+      "questions_for_quentin": [
+        "A-1",
+        "A-2",
+        "A-3",
+        "A-4",
+        "A-5",
+        "A-6"
+      ],
+      "validated": "2026-12-07 (pilot: all defaults)"
+    },
+    "7_implementation": {
+      "status": "todo"
+    },
+    "8_review": {
+      "status": "todo"
+    }
+  }
+}
