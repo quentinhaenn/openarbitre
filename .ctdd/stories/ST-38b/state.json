@@ -2,7 +2,7 @@
   "feature": "ST-38b — Sessions: resume, one model per role, sandbox choice, pushed reply (F-9)",
   "started_at": "2026-12-06T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md § ST-38b (v4.1, v4.2: ST-43 and ST-50 read it)",
-  "current_phase": "7_implementation",
+  "current_phase": "done",
   "phases": {
     "1_story": {
       "status": "done",
@@ -71,16 +71,16 @@
       ]
     },
     "6_skeleton": {
-      "status": "pending",
-      "note": "after Quentin's answers to arbitrations.md (A-1, A-3, A-4, A-8 change code)"
+      "status": "skipped",
+      "note": "Quentin answered before implementation; types written with the code in T-1 to T-4"
     },
     "7_implementation": {
       "status": "done",
-      "note": "T-1 to T-8, 3 stacked PRs; the plan's PR 1 held the resume port and wake.rs, moved to PR 2"
+      "note": "T-1 to T-8, 3 stacked PRs; the plan's PR 1 held the resume port and wake.rs, moved to PR 2; merged as #166, #184, #187 (2026-12-07)"
     },
     "8_review": {
       "status": "done",
-      "note": "APPROVED with named gaps; PR 2 merge waits for A-6 (file: .ctdd/stories/ST-38b/07_review.md)"
+      "note": "APPROVED with named gaps (07_review.md); A-6 live run left to Quentin as an ignored test"
     }
   },
   "ddd_zone": "core",
@@ -126,6 +126,11 @@
       "status": "done",
       "note": "restart and chain tests, decision doc, CONTRIBUTING; live cases written in PR 2 (A-6 not run)",
       "at": "2026-12-06T23:38:26+00:00"
+    },
+    "T-9": {
+      "status": "done",
+      "note": "PRs rebased on main, A-2 re-check 2026-12-07 (unchanged), merged #166 #184 #187",
+      "at": "2026-12-07T12:00:00+00:00"
     }
   }
 }
