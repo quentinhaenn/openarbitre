@@ -31,3 +31,15 @@ Notes kept:
 net: -1 line applied.
 
 Mutation testing is suspended during sprint v4.1 (AGENTS.md); not run.
+
+## Independent review
+
+Fresh adversarial read of the diff (`reviewer` and `ponytail:ponytail-review` invoked, applied here). Verdict: merge after the fix below (made, pushed).
+
+- Readers of `critical_targets`: deposit, `gesture show`, waiting list and executor all go through `critical_targets()` / `Critical`; the only other `Settings::from_text` uses are `settings_get` (refuses on unreadable) and the record-validity check (reports it). No `unwrap_or_default` reading left in `crates/cli` or `crates/agents`.
+- Finding, fixed: the pilot gate (`serve/gate.rs`) read `critical` as `matches!(.., Some(Bool(true)))`, so a `show` card without the flag was not critical (fail open). Now critical unless the card says `false`; test `a_card_without_the_critical_flag_asks_the_proof` fails on the old code.
+- Deposit refusal: same rule and same inputs (`g.target`, `d.command`) as `scope_rules`; only non-production scopes under an unreadable setting are refused, production passes. No legitimate flow broken: the pilot repairs the setting through Settings (`settings.set` does not read the old value).
+- `agents.settings.get`: `pilot_only`, returns the list only to the pilot route, writes nothing; no leak found.
+- UI: Save is off before a read and after a failed read (`read` stays null); no retry loop (effect keyed on `open`).
+- Wrong cases tried, each caught: `Critical::is` unreadable treated as not critical (agents_reply, agents_deposit); production condition inverted in the deposit (agents_deposit); `settings_get` returning empty on unreadable (settings_get test). All reverted.
+- Left open: a Settings page loaded before another writer changes the list can save over that change (single pilot, accepted). Mutation catch-up owed on these Full-zone files.
