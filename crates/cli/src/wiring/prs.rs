@@ -1,0 +1,558 @@
+//! Module `prs`: pull requests for me (ST-53; `.ctdd/stories/ST-53/`). Rules: `arbitre_prs`;
+//! `gh` adapter: `wiring/pulls.rs`. One GitHub account per environment, stored in
+//! `prs/account/<environment>`; every merge leaves `prs/merge/<environment>/<locator>@<head>`.
+
+use std::collections::BTreeSet;
+
+use arbitre_core::{
+    ActionDescriptor, ActionError, Change, Context, LocalBoxFuture, LoggedAs, Module, ModuleStore,
+    Output, Problem, Property, Schema, Status, Store, StoreError, Value,
+};
+use arbitre_prs::{
+    Checked, MergeError, PullForge, ReadError, Refusal, Token, Verdict, blocker, decide, head_ok,
+    login_ok, message_ok, message_with_override, parse_locator, title_ok,
+};
+
+use super::foundation::{list, object, prop, string, text};
+
+const ENVIRONMENTS: [&str; 2] = ["employer", "personal"];
+
+pub struct Prs {
+    forge: Box<dyn PullForge>,
+}
+
+impl Prs {
+    pub fn new(forge: impl PullForge + 'static) -> Self {
+        Self {
+            forge: Box::new(forge),
+        }
+    }
+}
+
+fn environment() -> Property {
+    let words = ENVIRONMENTS.iter().map(ToString::to_string).collect();
+    prop(
+        "environment",
+        "Which GitHub account: employer or personal.",
+        true,
+        Schema::Enum(words),
+    )
+}
+
+fn descriptor(
+    name: &str,
+    summary: &str,
+    input: Vec<Property>,
+    output: Vec<Property>,
+) -> ActionDescriptor {
+    ActionDescriptor {
+        name: name.into(),
+        summary: summary.into(),
+        input: Schema::Object(input),
+        output: Schema::Object(output),
+        mutating: false,
+        logged_as: LoggedAs::None,
+        requires_network: BTreeSet::new(),
+        pilot_only: false,
+    }
+}
+
+fn int() -> Schema {
+    Schema::Integer {
+        minimum: Some(0),
+        maximum: None,
+    }
+}
+
+fn pr_props() -> Vec<Property> {
+    let s = || string(None);
+    let check = Schema::Object(vec![
+        prop("name", "Check name.", true, s()),
+        prop("state", "success, failure, pending or none.", true, s()),
+    ]);
+    vec![
+        prop("locator", "owner/repo#n.", true, s()),
+        prop("title", "Title.", true, s()),
+        prop("author", "Author login.", true, s()),
+        prop("base", "Base branch.", true, s()),
+        prop("head_ref", "Head branch.", true, s()),
+        prop("head", "Head commit.", true, s()),
+        prop("state", "open, closed or merged.", true, s()),
+        prop("draft", "Draft.", true, Schema::Boolean),
+        prop("cross_repo", "Opened from a fork.", true, Schema::Boolean),
+        prop("mergeable", "mergeable, conflicting or unknown.", true, s()),
+        prop("merge_state", "GitHub's merge state, lowercase.", true, s()),
+        prop("checks", "Rollup of the checks.", true, s()),
+        prop("items", "The checks, at most 50.", true, list(check)),
+        prop("review", "Review decision.", true, s()),
+        prop(
+            "roles",
+            "assignee and/or review_requested.",
+            true,
+            list(s()),
+        ),
+        prop("additions", "Lines added.", true, int()),
+        prop("deletions", "Lines removed.", true, int()),
+        prop("updated_at", "Last update.", true, s()),
+        prop("blocker", "Why it cannot be merged now.", false, s()),
+        prop("blocker_message", "The same, in words.", false, s()),
+    ]
+}
+
+fn decision() -> Vec<Property> {
+    vec![
+        prop(
+            "decision_state",
+            "pass, fail or unreadable; set by the interface's gate, never by the caller.",
+            false,
+            string(None),
+        ),
+        prop(
+            "decision_rules",
+            "Violated rules, one per line; set by the gate.",
+            false,
+            string(None),
+        ),
+    ]
+}
+
+fn merge_input() -> Vec<Property> {
+    let s = || string(None);
+    vec![
+        environment(),
+        prop("locator", "owner/repo#n.", true, s()),
+        prop("head", "Head commit the pilot saw.", true, s()),
+        prop("title", "Merge commit title.", true, s()),
+        prop("message", "Merge commit message; may be empty.", true, s()),
+        prop(
+            "override_reason",
+            "Why Merge anyway; allows a failed decision summary only.",
+            false,
+            s(),
+        ),
+    ]
+    .into_iter()
+    .chain(decision())
+    .collect()
+}
+
+fn refuse(r: &Refusal) -> ActionError {
+    ActionError::refusal(r.id(), r.message())
+}
+
+fn invalid(what: &str) -> ActionError {
+    ActionError::refusal("pr_input_invalid", what)
+}
+
+fn read_error(e: ReadError) -> ActionError {
+    match e {
+        ReadError::Unreachable => {
+            ActionError::tool_error("forge_unreachable", "GitHub cannot be reached")
+        }
+        ReadError::NotFound => {
+            ActionError::refusal("pr_not_found", "the pull request was not found")
+        }
+        ReadError::Failed(m) => ActionError::tool_error("forge_failed", m),
+    }
+}
+
+fn store_error(e: StoreError) -> ActionError {
+    ActionError::tool_error("storage_unavailable", format!("{e:?}"))
+}
+
+fn state_str<T: std::fmt::Debug>(v: T) -> String {
+    format!("{v:?}").to_lowercase()
+}
+
+fn pr_value(pr: &arbitre_prs::Pr) -> Value {
+    let s = |x: &str| Value::Str(x.into());
+    let n = |x: u64| Value::Int(i64::try_from(x).unwrap_or(i64::MAX));
+    let items = pr
+        .items
+        .iter()
+        .map(|c| object([("name", s(&c.name)), ("state", s(&state_str(c.state)))]))
+        .collect();
+    let roles = pr
+        .roles
+        .iter()
+        .map(|r| {
+            s(match r {
+                arbitre_prs::Role::Assignee => "assignee",
+                arbitre_prs::Role::ReviewRequested => "review_requested",
+            })
+        })
+        .collect();
+    let mut v = vec![
+        ("locator", s(&pr.locator)),
+        ("title", s(&pr.title)),
+        ("author", s(&pr.author)),
+        ("base", s(&pr.base)),
+        ("head_ref", s(&pr.head_ref)),
+        ("head", s(&pr.head)),
+        ("state", s(&state_str(pr.state))),
+        ("draft", Value::Bool(pr.draft)),
+        ("cross_repo", Value::Bool(pr.cross_repo)),
+        ("mergeable", s(&state_str(pr.mergeable))),
+        ("merge_state", s(&pr.merge_state)),
+        ("checks", s(&state_str(pr.checks))),
+        ("items", Value::List(items)),
+        ("review", s(&pr.review)),
+        ("roles", Value::List(roles)),
+        ("additions", n(pr.additions)),
+        ("deletions", n(pr.deletions)),
+        ("updated_at", s(&pr.updated_at)),
+    ];
+    if pr.state == arbitre_prs::PrState::Open
+        && let Some(b) = blocker(pr)
+    {
+        v.push(("blocker", s(b.id())));
+        v.push(("blocker_message", s(&b.message())));
+    }
+    object(v)
+}
+
+async fn login_of<S: Store>(
+    view: &ModuleStore<'_, S>,
+    env: &str,
+) -> Result<Option<String>, StoreError> {
+    let state = view.state("account", env).await?;
+    Ok(state
+        .filter(|s| s.status == Status::Present)
+        .and_then(|s| s.text("login")))
+}
+
+impl Prs {
+    /// The token of the account bound to `env`: never the ambient one (RG-ST53-5.1).
+    async fn token<S: Store>(
+        &self,
+        view: &ModuleStore<'_, S>,
+        env: &str,
+    ) -> Result<Token, ActionError> {
+        let login = login_of(view, env)
+            .await
+            .map_err(store_error)?
+            .ok_or_else(|| {
+                ActionError::refusal(
+                    "pr_account_unset",
+                    format!("no GitHub account is set for {env}"),
+                )
+            })?;
+        self.forge.token(&login).map_err(|e| {
+            let arbitre_prs::AccountError::Unavailable(m) = e;
+            ActionError::refusal("pr_account_unavailable", m)
+        })
+    }
+
+    async fn list_prs<S: Store>(
+        &self,
+        view: &ModuleStore<'_, S>,
+        env: &str,
+    ) -> Result<Output, ActionError> {
+        let token = self.token(view, env).await?;
+        let l = self.forge.list(&token).map_err(read_error)?;
+        Ok(object([
+            ("environment", Value::Str(env.into())),
+            ("viewer", Value::Str(l.viewer)),
+            ("truncated", Value::Bool(l.truncated)),
+            ("prs", Value::List(l.prs.iter().map(pr_value).collect())),
+        ]))
+    }
+
+    async fn accounts<S: Store>(&self, view: &ModuleStore<'_, S>) -> Result<Output, ActionError> {
+        let mut rows = Vec::new();
+        for env in ENVIRONMENTS {
+            let mut row = vec![("environment", Value::Str(env.into()))];
+            if let Some(login) = login_of(view, env).await.map_err(store_error)? {
+                row.push(("login", Value::Str(login)));
+            }
+            rows.push(object(row));
+        }
+        Ok(object([("accounts", Value::List(rows))]))
+    }
+
+    async fn set_account<S: Store>(
+        &self,
+        view: &ModuleStore<'_, S>,
+        env: &str,
+        login: &str,
+    ) -> Result<Output, ActionError> {
+        if !login_ok(login) {
+            return Err(invalid(
+                "a GitHub login is 1 to 39 letters, digits or hyphens",
+            ));
+        }
+        let change = (
+            "account".to_string(),
+            env.to_string(),
+            Change::field("login", login.as_bytes()),
+        );
+        view.apply(&[change])
+            .await
+            .map_err(|e| ActionError::tool_error("storage_unavailable", format!("{e:?}")))?;
+        Ok(object([
+            ("environment", Value::Str(env.into())),
+            ("login", Value::Str(login.into())),
+        ]))
+    }
+
+    async fn merge<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        input: &Value,
+    ) -> Result<Output, ActionError> {
+        let t = |k: &str| text(input, k).unwrap_or_default();
+        let (env, locator, head, title, message) = (
+            t("environment"),
+            t("locator"),
+            t("head"),
+            t("title"),
+            t("message"),
+        );
+        if parse_locator(locator).is_none() {
+            return Err(invalid("the locator is owner/repo#n"));
+        }
+        if !head_ok(head) {
+            return Err(invalid("the head is 40 lowercase hexadecimal digits"));
+        }
+        if !title_ok(title) {
+            return Err(invalid("the title is 1 to 256 characters on one line"));
+        }
+        if !message_ok(message) {
+            return Err(invalid("the message is at most 20000 characters"));
+        }
+        let verdict = verdict_of(input);
+        let token = self.token(&ctx.store, env).await?;
+        let pr = self.forge.get(&token, locator).map_err(read_error)?;
+        let reason = text(input, "override_reason");
+        let checked = decide(&pr, head, verdict.as_ref(), reason).map_err(|r| refuse(&r))?;
+        let sent = match (checked, reason, &verdict) {
+            (Checked::Overridden, Some(r), Some(v)) => message_with_override(message, r, v),
+            _ => message.to_string(),
+        };
+        let merge_sha = match self.forge.merge(&token, locator, head, title, &sent) {
+            Ok(a) => a.merge_sha,
+            Err(MergeError::Unknown) => self.confirm(&token, locator, head)?,
+            Err(e) => return Err(merge_error(e)),
+        };
+        let mut fields = vec![
+            ("environment", env.to_string()),
+            ("locator", locator.to_string()),
+            ("head", head.to_string()),
+            ("method", "merge".to_string()),
+            ("title", title.to_string()),
+            ("merge_sha", merge_sha.clone()),
+            ("at", ctx.clock.now().to_string()),
+        ];
+        if let (Checked::Overridden, Some(r), Some(v)) = (checked, reason, &verdict) {
+            fields.push(("override_reason", r.trim().to_string()));
+            let check = if matches!(v, Verdict::Unreadable) {
+                "unreadable"
+            } else {
+                "fail"
+            };
+            fields.push(("override_check", check.to_string()));
+        }
+        let id = format!("{env}/{locator}@{head}");
+        let changes: Vec<_> = fields
+            .iter()
+            .map(|(k, v)| {
+                (
+                    "merge".to_string(),
+                    id.clone(),
+                    Change::field(k, v.as_bytes()),
+                )
+            })
+            .collect();
+        let recorded = ctx.store.apply(&changes).await.is_ok();
+        let check = match checked {
+            Checked::Done => "checked",
+            Checked::Overridden => "overridden",
+            Checked::NotAvailable => "not_available",
+        };
+        Ok(object([
+            ("environment", Value::Str(env.into())),
+            ("locator", Value::Str(locator.into())),
+            ("merge_sha", Value::Str(merge_sha)),
+            ("recorded", Value::Bool(recorded)),
+            ("decision_check", Value::Str(check.into())),
+        ]))
+    }
+
+    /// The merge request may have reached GitHub: read again and decide (RG-ST53-3.5). Ours only
+    /// if it is merged, of the head the pilot saw, with a merge commit; else unconfirmed.
+    fn confirm(&self, token: &Token, locator: &str, head: &str) -> Result<String, ActionError> {
+        match self.forge.get(token, locator) {
+            Ok(pr) if pr.state == arbitre_prs::PrState::Merged && pr.head == head => {
+                match pr.merge_sha.filter(|m| !m.is_empty()) {
+                    Some(sha) => Ok(sha),
+                    None => Err(unconfirmed(
+                        "merged, but GitHub gave no merge commit: refresh the list",
+                    )),
+                }
+            }
+            Ok(pr) if pr.state == arbitre_prs::PrState::Merged => Err(unconfirmed(
+                "the pull request was merged at another commit than the one you saw",
+            )),
+            Ok(_) => Err(unconfirmed("the merge did not happen; ask again")),
+            Err(_) => Err(unconfirmed(
+                "GitHub did not answer: cannot tell whether it merged",
+            )),
+        }
+    }
+}
+
+fn unconfirmed(m: &str) -> ActionError {
+    ActionError::refusal("pr_merge_unconfirmed", m)
+}
+
+fn merge_error(e: MergeError) -> ActionError {
+    match e {
+        MergeError::HeadMoved => refuse(&Refusal::HeadMoved),
+        MergeError::Refused(m) => ActionError::refusal("pr_merge_refused", m),
+        MergeError::Forbidden => {
+            ActionError::refusal("pr_forbidden", "this account may not merge here")
+        }
+        MergeError::NotFound => read_error(ReadError::NotFound),
+        MergeError::Unreachable => read_error(ReadError::Unreachable),
+        MergeError::Unknown => unconfirmed("cannot tell whether it merged"),
+    }
+}
+
+/// The gate's verdict carried by `decision_state`; `None` when the gate sent none.
+fn verdict_of(input: &Value) -> Option<Verdict> {
+    let rules = text(input, "decision_rules")
+        .map(|r| r.lines().map(str::to_string).collect())
+        .unwrap_or_default();
+    Some(match text(input, "decision_state")? {
+        "pass" => Verdict::Pass,
+        "fail" => Verdict::Fail(rules),
+        _ => Verdict::Unreadable,
+    })
+}
+
+impl<S: Store> Module<S> for Prs {
+    fn id(&self) -> &'static str {
+        "prs"
+    }
+
+    fn actions(&self) -> Vec<ActionDescriptor> {
+        let pilot = |a: ActionDescriptor| ActionDescriptor {
+            pilot_only: true,
+            mutating: true,
+            ..a
+        };
+        vec![
+            descriptor(
+                "prs.account.list",
+                "The GitHub login bound to each environment.",
+                vec![],
+                vec![prop(
+                    "accounts",
+                    "One row per environment.",
+                    true,
+                    list(Schema::Object(vec![
+                        prop("environment", "Environment.", true, string(None)),
+                        prop(
+                            "login",
+                            "Bound login; absent when none.",
+                            false,
+                            string(None),
+                        ),
+                    ])),
+                )],
+            ),
+            pilot(descriptor(
+                "prs.account.set",
+                "Binds a GitHub login to an environment.",
+                vec![
+                    environment(),
+                    prop("login", "GitHub login.", true, string(None)),
+                ],
+                vec![
+                    prop("environment", "Environment.", true, string(None)),
+                    prop("login", "Bound login.", true, string(None)),
+                ],
+            )),
+            descriptor(
+                "prs.list",
+                "Open pull requests assigned to the account or waiting for its review.",
+                vec![environment()],
+                vec![
+                    prop("environment", "Environment.", true, string(None)),
+                    prop(
+                        "viewer",
+                        "Login GitHub reports for the token.",
+                        true,
+                        string(None),
+                    ),
+                    prop(
+                        "truncated",
+                        "More exist than are listed.",
+                        true,
+                        Schema::Boolean,
+                    ),
+                    prop(
+                        "prs",
+                        "Pull requests.",
+                        true,
+                        list(Schema::Object(pr_props())),
+                    ),
+                ],
+            ),
+            pilot(descriptor(
+                "prs.merge",
+                "Merges a pull request with a merge commit.",
+                merge_input(),
+                vec![
+                    prop("environment", "Environment.", true, string(None)),
+                    prop("locator", "owner/repo#n.", true, string(None)),
+                    prop("merge_sha", "The merge commit.", true, string(None)),
+                    prop(
+                        "recorded",
+                        "The merge record was written.",
+                        true,
+                        Schema::Boolean,
+                    ),
+                    prop(
+                        "decision_check",
+                        "checked, not_available or overridden.",
+                        true,
+                        string(None),
+                    ),
+                ],
+            )),
+        ]
+    }
+
+    fn execute<'a>(
+        &'a self,
+        action: &'a str,
+        input: Value,
+        ctx: &'a Context<'a, S>,
+    ) -> LocalBoxFuture<'a, Result<Output, ActionError>> {
+        Box::pin(async move {
+            let env = text(&input, "environment").unwrap_or_default();
+            match action {
+                "prs.list" => self.list_prs(&ctx.store, env).await,
+                "prs.account.list" => self.accounts(&ctx.store).await,
+                "prs.account.set" => {
+                    let login = text(&input, "login").unwrap_or_default();
+                    self.set_account(&ctx.store, env, login).await
+                }
+                _ => self.merge(ctx, &input).await,
+            }
+        })
+    }
+
+    fn revalidate<'a>(
+        &'a self,
+        _records: &'a [(String, String)],
+        _view: &'a ModuleStore<'a, S>,
+    ) -> LocalBoxFuture<'a, Result<Vec<Problem>, StoreError>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+}
+
+#[cfg(test)]
+#[path = "prs_tests.rs"]
+mod tests;

@@ -94,6 +94,7 @@ dependencies = [
  "arbitre-inbox",
  "arbitre-memory",
  "arbitre-plan",
+ "arbitre-prs",
  "arbitre-sources",
  "arbitre-sqlite",
  "clap",
@@ -173,6 +174,10 @@ dependencies = [
  "arbitre-core",
  "jiff",
 ]
+
+[[package]]
+name = "arbitre-prs"
+version = "0.1.0"
 
 [[package]]
 name = "arbitre-sources"

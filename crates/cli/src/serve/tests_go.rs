@@ -33,6 +33,7 @@ const ORIGIN: &str = "http://localhost:8406";
 thread_local! {
     static SHOW: RefCell<Option<Outcome>> = const { RefCell::new(None) };
     static CALLS: RefCell<Vec<(String, Author)>> = const { RefCell::new(Vec::new()) };
+    static LAST_INPUT: RefCell<Option<Value>> = const { RefCell::new(None) };
 }
 
 fn spy(
@@ -46,6 +47,7 @@ fn spy(
         return SHOW.with(|s| s.borrow().clone().expect("a card was set"));
     }
     CALLS.with(|c| c.borrow_mut().push((a.name.clone(), author)));
+    LAST_INPUT.with(|l| *l.borrow_mut() = Some(input.clone()));
     let id = match &input {
         Value::Object(o) => o.get("id").cloned().unwrap_or(Value::Str(String::new())),
         _ => Value::Str(String::new()),
@@ -148,12 +150,12 @@ fn fx(tag: &str) -> Fx {
     let path = d.join("a.db");
     let store = SqliteStore::open(&path, &Options::default()).unwrap();
     let device = crate::store::wait(store.device()).unwrap();
-    let change = arbitre_core::LocalChange {
+    let on = |m: &str| arbitre_core::LocalChange {
         record: state_record(device),
-        change: state_change("agents", true),
+        change: state_change(m, true),
         author: Author::System,
     };
-    block_on(store.apply_local(NOW, &[change]))
+    block_on(store.apply_local(NOW, &[on("agents"), on("prs")]))
         .unwrap()
         .unwrap();
     drop(store);
@@ -955,4 +957,44 @@ fn a_malformed_body_is_input_invalid() {
         405
     );
     assert_eq!(post(&f, "presence/nope", "{}").status, 404);
+}
+
+// ---- ST-53: the merge is a pilot action --------------------------------------------------------
+
+fn merge(f: &Fx) -> Resp {
+    let input = r#"{"environment":"employer","locator":"a/b#1","head":"0123456789abcdef0123456789abcdef01234567","title":"t","message":"","decision_state":"pass"}"#;
+    post(f, "pilot/prs.merge", &format!(r#"{{"input":{input}}}"#))
+}
+
+#[test]
+fn a_merge_with_the_window_closed_never_reaches_the_action() {
+    let f = fx("prs-closed");
+    assert_eq!(merge(&f).id(), "presence_required");
+    assert!(calls().is_empty(), "{:?}", calls());
+}
+
+#[test]
+fn a_merge_with_the_window_open_reaches_the_action_once() {
+    let f = Fx::enrolled_open("prs-open");
+    assert_eq!(merge(&f).json["ok"], true);
+    assert_eq!(calls(), ["prs.merge"]);
+}
+
+#[test]
+fn the_gate_drops_a_verdict_sent_by_the_client() {
+    let f = Fx::enrolled_open("prs-verdict");
+    assert_eq!(merge(&f).json["ok"], true);
+    let seen = LAST_INPUT.with(|l| l.borrow().clone()).expect("reached");
+    let Value::Object(o) = seen else {
+        panic!("not an object")
+    };
+    assert!(!o.contains_key("decision_state"), "{o:?}");
+}
+
+#[test]
+fn the_generic_route_refuses_a_merge() {
+    let f = Fx::enrolled_open("prs-generic");
+    let r = post(&f, "prs.merge", "{}");
+    assert_ne!(r.json["ok"], true);
+    assert!(calls().is_empty(), "{:?}", calls());
 }
