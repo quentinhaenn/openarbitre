@@ -36,8 +36,6 @@ pub(crate) struct Fx {
     pub agents: Agents<SimRepo>,
     pub forge: Rc<SimForge>,
     pub docker: SimDocker,
-    /// `open` stores the six-phase cycle as the default one when none is stored.
-    pub legacy: bool,
 }
 
 /// The six-phase cycle these tests were written on (ST-39).
@@ -53,8 +51,8 @@ pub(crate) fn legacy_specs() -> Vec<Spec> {
 }
 
 pub(crate) fn fx(tag: &str) -> Fx {
-    let mut f = fx_builtin(tag);
-    f.legacy = true;
+    let f = fx_builtin(tag);
+    f.put_field("cycle", "default", "phases", &encode_specs(&legacy_specs()));
     f
 }
 
@@ -75,7 +73,6 @@ pub(crate) fn fx_builtin(tag: &str) -> Fx {
         agents,
         forge,
         docker,
-        legacy: false,
     }
 }
 
@@ -132,14 +129,6 @@ impl Fx {
     /// The first launch of `c` in `role`: the gate, then the writes it returns.
     pub fn open(&self, c: &str, role: &str) -> Result<(), ActionError> {
         let ctx = self.ctx(None);
-        if self.legacy
-            && block_on(ctx.store.state("cycle", "default"))
-                .unwrap()
-                .unwrap()
-                .is_none()
-        {
-            self.put_field("cycle", "default", "phases", &encode_specs(&legacy_specs()));
-        }
         let w = block_on(self.agents.launch_gate(&ctx, c, "/r", role)).expect("ready")?;
         block_on(ctx.store.apply(&w))
             .expect("ready")
@@ -319,7 +308,7 @@ fn a_corrupt_stored_cycle_gives_the_builtin_and_a_problem_row_7() {
 
 #[test]
 fn a_malformed_cycle_is_refused_with_the_field_and_nothing_is_stored_row_8() {
-    let f = fx("malformed");
+    let f = fx_builtin("malformed");
     let many: Vec<String> = (0..13).map(|i| format!("p{i}=r")).collect();
     let many: Vec<&str> = many.iter().map(String::as_str).collect();
     let cases: [(&[&str], &str); 4] = [

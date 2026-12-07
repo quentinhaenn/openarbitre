@@ -1050,6 +1050,7 @@ const DECIDE_NOTE: &str = "agents.chantier.decide";
 /// Work item `c` with its plan handed over by `s-a` (a planner session, `words` for the tool) and
 /// waiting for the pilot; returns the tool reference of `s-a`. `with_session` false plants none.
 fn plan_waiting(w: &W, with_session: bool, words: (&str, &str, &str)) -> String {
+    use super::super::chantier::tests::legacy_specs;
     use arbitre_agents::chantier::Chantier;
     let tool_ref = if with_session {
         let r = w.session("s-a", "c", words);
@@ -1058,7 +1059,7 @@ fn plan_waiting(w: &W, with_session: bool, words: (&str, &str, &str)) -> String 
     } else {
         String::new()
     };
-    let mut rec = Chantier::create(&super::super::chantier::tests::legacy_specs(), "system", 1);
+    let mut rec = Chantier::create(&legacy_specs(), "system", 1);
     for _ in 0..2 {
         let role = rec.phases[rec.current().unwrap()].roles[0].clone();
         rec = rec.submit(&role, "s-1", 2).unwrap().next;

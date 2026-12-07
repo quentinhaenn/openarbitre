@@ -13,7 +13,7 @@ use arbitre_core::{
 };
 use arbitre_sources::git::Git;
 
-use super::super::chantier::tests::{Shared, txt};
+use super::super::chantier::tests::{Shared, legacy_specs, txt};
 use super::super::chantier::writes;
 use super::*;
 use crate::store::block_on;
@@ -121,7 +121,7 @@ impl Real {
 
     /// `c` with every phase validated, `repo` as its repository and the review given.
     fn finished(&self, c: &str) {
-        let mut rec = Chantier::create(&super::super::chantier::tests::legacy_specs(), "system", 1);
+        let mut rec = Chantier::create(&legacy_specs(), "system", 1);
         while let Some(i) = rec.current() {
             let role = rec.phases[i].roles[0].clone();
             let sub = rec.submit(&role, "s", 1).unwrap().next;
