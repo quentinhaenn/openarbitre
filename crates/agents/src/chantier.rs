@@ -154,6 +154,10 @@ pub struct Entry {
     pub by: String,
     /// The pilot's note of a `resumed` entry, empty otherwise (ST-52 RG-ST52-9).
     pub note: String,
+    /// Commit the next phase's copy starts at (ST-76 RG-76-3), empty when none.
+    pub base: String,
+    /// Submit warnings (ST-76 RG-76-5), empty when none.
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -209,13 +213,54 @@ pub struct Step {
     pub open: Option<Decision>,
 }
 
+/// The work item's alert (RG-76-7): a kind, stored as text; a pilot decision clears it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Alert {
+    None,
+    CycleBypassed,
+    CapReached,
+    CycleLightened,
+}
+
+impl Alert {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Alert::None => "",
+            Alert::CycleBypassed => "cycle_bypassed",
+            Alert::CapReached => "cap_reached",
+            Alert::CycleLightened => "cycle_lightened",
+        }
+    }
+
+    fn parse(s: &str) -> Option<Alert> {
+        [
+            Alert::None,
+            Alert::CycleBypassed,
+            Alert::CapReached,
+            Alert::CycleLightened,
+        ]
+        .into_iter()
+        .find(|x| x.as_str() == s)
+    }
+}
+
+/// The pilot's confirmation of `sheet` (RG-76-2): the cycle chosen, the commit whose sheet the
+/// pilot saw (stored as the phase's `base`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Confirm<'a> {
+    pub light: bool,
+    /// Light chosen against a Full proposal: raises `cycle_lightened`.
+    pub lightened: bool,
+    pub base: &'a str,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chantier {
     pub phases: Vec<Phase>,
     pub history: Vec<Entry>,
     pub review: String,
     pub end: End,
-    pub alert: bool,
+    pub alert: Alert,
 }
 
 fn transition(why: impl Into<String>) -> Refusal {
@@ -255,7 +300,7 @@ impl Chantier {
             history: Vec::new(),
             review: String::new(),
             end: End::None,
-            alert: false,
+            alert: Alert::None,
         };
         c.log("created", "", by, now);
         c
@@ -274,6 +319,8 @@ impl Chantier {
             phase,
             by,
             note,
+            base: String::new(),
+            warnings: Vec::new(),
         });
     }
 
@@ -399,35 +446,74 @@ impl Chantier {
         self.decide_with(option, "", now)
     }
 
-    /// `decide` with the pilot's note (ST-52 RG-ST52-9): `resume` only, cleaned, 500 characters.
+    /// `decide` with the pilot's note (ST-52 RG-ST52-9): `resume` and `back-<phase>`, cleaned,
+    /// 500 characters.
     pub fn decide_with(&self, option: &str, note: &str, now: u64) -> Result<Step, Refusal> {
+        self.decide_in(option, note, false, None, now)
+    }
+
+    /// `decide_with` where `idle` (some session ran and none is live) lets `resume` act on an
+    /// `in_progress` phase and bump its round (RG-76-6), and `confirm` is the pilot's cycle
+    /// choice on `validate` of `sheet` (RG-76-2). Every pilot decision clears the alert.
+    pub fn decide_in(
+        &self,
+        option: &str,
+        note: &str,
+        idle: bool,
+        confirm: Option<&Confirm>,
+        now: u64,
+    ) -> Result<Step, Refusal> {
         self.live()?;
-        let i = self
-            .current()
-            .filter(|i| self.phases[*i].state == State::ToValidate);
-        let i = i.ok_or_else(|| transition("no phase is waiting for a decision"))?;
+        let cur = self.current();
+        let waiting = cur.filter(|i| self.phases[*i].state == State::ToValidate);
+        let stalled = cur
+            .filter(|i| self.phases[*i].state == State::InProgress && idle)
+            .filter(|_| option == "resume");
+        let Some(i) = waiting.or(stalled) else {
+            let busy = cur.is_some_and(|i| self.phases[i].state == State::InProgress);
+            return Err(transition(if busy && option == "resume" {
+                "the phase is in progress: resume needs every session ended"
+            } else {
+                "no phase is waiting for a decision"
+            }));
+        };
+        if confirm.is_some() && (option != "validate" || self.phases[i].name != "sheet") {
+            return Err(invalid(
+                "cycle",
+                "a cycle goes with validate of the sheet only",
+            ));
+        }
         let note = clean_note(note);
         let bare = || match &note {
             Ok(n) if n.is_empty() => Ok(()),
-            Ok(_) => Err(invalid("note", "a note goes with resume only")),
+            Ok(_) => Err(invalid(
+                "note",
+                "a note goes with resume or back-<phase> only",
+            )),
             Err(e) => Err(e.clone()),
         };
         let mut n = self.clone();
+        n.alert = Alert::None;
         match option {
             "validate" => {
                 bare()?;
-                n.validate_at(i, "pilot", now);
+                match confirm {
+                    Some(c) => n.confirm_at(i, c, now),
+                    None => n.validate_at(i, "pilot", now),
+                }
             }
             "resume" => {
                 let note = note?;
+                if waiting.is_none() {
+                    n.phases[i].round += 1;
+                }
                 n.phases[i].state = State::InProgress;
                 let name = n.phases[i].name.clone();
                 n.log_note("resumed", &name, "pilot", &note, now);
             }
             o => match o.strip_prefix("back-") {
                 Some(p) if self.phases[..i].iter().any(|x| x.name == p) => {
-                    bare()?;
-                    return self.reopen(p, now);
+                    return self.reopen_with(p, &note?, now);
                 }
                 _ => return Err(transition(format!("unknown option {o}"))),
             },
@@ -438,8 +524,33 @@ impl Chantier {
         })
     }
 
+    /// Validates `sheet` on the pilot's choice: Light drops `da` and `skeleton`; the commit
+    /// whose sheet matched is stored on the `validated` entry; a Light against a Full proposal
+    /// raises `cycle_lightened`.
+    fn confirm_at(&mut self, i: usize, c: &Confirm, now: u64) {
+        if c.light {
+            let after = self.phases.split_off(i + 1);
+            let kept = after
+                .into_iter()
+                .filter(|p| !matches!(p.name.as_str(), "da" | "skeleton"));
+            self.phases.extend(kept);
+        }
+        self.validate_at(i, "pilot", now);
+        if let Some(e) = self.history.last_mut() {
+            e.base = c.base.into();
+        }
+        if c.lightened {
+            self.alert = Alert::CycleLightened;
+        }
+    }
+
     /// RG-ST39-1.7: `phase` (validated or current) in progress, every later phase closed.
     pub fn reopen(&self, phase: &str, now: u64) -> Result<Step, Refusal> {
+        self.reopen_with(phase, "", now)
+    }
+
+    /// `reopen` with the pilot's note, already cleaned (RG-76-3: `back-<phase>` takes one).
+    fn reopen_with(&self, phase: &str, note: &str, now: u64) -> Result<Step, Refusal> {
         self.live()?;
         let k = self.phases.iter().position(|p| p.name == phase);
         let k = k.ok_or_else(|| invalid("phase", "unknown phase"))?;
@@ -447,11 +558,12 @@ impl Chantier {
             return Err(invalid("phase", "not reached yet"));
         }
         let mut n = self.clone();
+        n.alert = Alert::None;
         n.phases[k].state = State::InProgress;
         n.phases[k + 1..]
             .iter_mut()
             .for_each(|p| p.state = State::Closed);
-        n.log("reopened", phase, "pilot", now);
+        n.log_note("reopened", phase, "pilot", note, now);
         Ok(Step {
             next: n,
             open: None,
@@ -483,6 +595,7 @@ impl Chantier {
             return Err(invalid("phases", "1 to 12 phases with the validated ones"));
         }
         let mut n = self.clone();
+        n.alert = Alert::None;
         n.phases.truncate(kept);
         for (i, s) in list.iter().enumerate() {
             n.phases.push(Phase::of(
@@ -526,7 +639,7 @@ impl Chantier {
         n.end = end;
         match end {
             End::OutsideCycle => {
-                n.alert = true;
+                n.alert = Alert::CycleBypassed;
                 n.log("cycle_bypassed", "", by, now);
                 n.log("ended", "", by, now);
             }
@@ -554,6 +667,12 @@ impl Chantier {
                 if !e.note.is_empty() {
                     o["note"] = Value::String(e.note.clone());
                 }
+                if !e.base.is_empty() {
+                    o["base"] = Value::String(e.base.clone());
+                }
+                if !e.warnings.is_empty() {
+                    o["warnings"] = json!(e.warnings);
+                }
                 o
             })
             .collect();
@@ -562,10 +681,7 @@ impl Chantier {
             ("history", Value::Array(history).to_string()),
             ("review", self.review.clone()),
             ("end", self.end.as_str().into()),
-            (
-                "alert",
-                if self.alert { "cycle_bypassed" } else { "" }.into(),
-            ),
+            ("alert", self.alert.as_str().into()),
         ]
     }
 
@@ -593,7 +709,7 @@ impl Chantier {
             history,
             review: t("review"),
             end,
-            alert: !t("alert").is_empty(),
+            alert: Alert::parse(&t("alert")).ok_or(Malformed)?,
         }))
     }
 }
@@ -610,6 +726,13 @@ fn str_in(o: &Value, k: &str) -> Result<String, Malformed> {
         .and_then(Value::as_str)
         .map(String::from)
         .ok_or(Malformed)
+}
+
+fn opt_str(o: &Value, k: &str) -> Result<String, Malformed> {
+    match o.get(k) {
+        None => Ok(String::new()),
+        Some(n) => n.as_str().map(String::from).ok_or(Malformed),
+    }
 }
 
 fn roles_in(o: &Value) -> Result<Vec<String>, Malformed> {
@@ -635,9 +758,16 @@ fn entry_of(o: &Value) -> Result<Entry, Malformed> {
         kind: str_in(o, "kind")?,
         phase: str_in(o, "phase")?,
         by: str_in(o, "by")?,
-        note: match o.get("note") {
-            None => String::new(),
-            Some(n) => n.as_str().map(String::from).ok_or(Malformed)?,
+        note: opt_str(o, "note")?,
+        base: opt_str(o, "base")?,
+        warnings: match o.get("warnings") {
+            None => Vec::new(),
+            Some(w) => w
+                .as_array()
+                .ok_or(Malformed)?
+                .iter()
+                .map(|x| x.as_str().map(String::from).ok_or(Malformed))
+                .collect::<Result<_, _>>()?,
         },
     })
 }

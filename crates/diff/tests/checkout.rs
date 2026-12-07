@@ -6,7 +6,8 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use arbitre_diff::checkout::{
-    default_base, has_commit, main_tree, origin_repo, parse_origin, with_checkout, zone_files,
+    blob_at, default_base, has_commit, main_tree, origin_repo, parse_origin, with_checkout,
+    zone_files,
 };
 
 fn tmp(tag: &str) -> PathBuf {
@@ -284,4 +285,13 @@ fn has_commit_cases() {
     assert!(!has_commit(&d, "-x"));
     let tree = git(&d, &["rev-parse", "HEAD^{tree}"]);
     assert!(!has_commit(&d, &tree), "a tree is not a commit");
+}
+
+#[test]
+fn blob_at_reads_the_committed_text_and_none_for_an_absent_path() {
+    let (root, sha) = repo("blob", &[("a/b.txt", "one\n")]);
+    put(&root, "a/b.txt", "changed in the tree\n");
+    assert_eq!(blob_at(&root, &sha, "a/b.txt"), Ok(Some("one\n".into())));
+    assert_eq!(blob_at(&root, &sha, "a/none.txt"), Ok(None));
+    assert!(blob_at(&root, "-x", "a/b.txt").is_err());
 }

@@ -65,8 +65,31 @@ impl Fx {
         v
     }
 
+    /// A launch is followed by a hand-over of its phase: its key is free again (ST-76 RG-76-6;
+    /// these tests count launches, not keys).
     fn run(&self, args: &[&str], extra: &[(&str, &str)]) -> (i32, Json) {
-        self.c.with(args, &self.vars(extra))
+        let (code, d) = self.c.with(args, &self.vars(extra));
+        let launch = args.starts_with(&["agents", "session", "launch"]);
+        if let (0, true, Some(id)) = (code, launch, d["session"].as_str()) {
+            self.free_key(id);
+        }
+        (code, d)
+    }
+
+    fn free_key(&self, id: &str) {
+        let s = SqliteStore::open(&self.c.store, &Options::default()).unwrap();
+        let record = RecordId {
+            module: "agents".into(),
+            category: "session".into(),
+            id: id.into(),
+        };
+        let lc = LocalChange {
+            record,
+            change: Change::field("round", b"9"),
+            author: Author::System,
+        };
+        self.c.tick.set(self.c.tick.get() + 100);
+        ready(s.apply_local(NOW + 50_000 + self.c.tick.get(), &[lc])).expect("plant");
     }
 
     fn ok(&self, args: &[&str]) -> Json {
@@ -320,14 +343,22 @@ fn the_cap_refuses_at_n_and_leaves_nothing_and_two_concurrent_starts_at_n_minus_
     f.launch("beta", &[]);
     // the cap is per chantier: alpha has 2 of 3, beta 2 of 3; make the race at 2 of 3
     std::fs::write(f.dir.join("slow"), "").unwrap();
+    // same chantier, phase and round = same key: the key is checked before the cap
     let launch = |_: u8| {
         let args = f.launch_args("alpha", &[]);
         let mut cmd = f.c.cmd(&args, &f.vars(&[]));
         std::thread::spawn(move || support::run(&mut cmd))
     };
     let (t1, t2) = (launch(1), launch(2));
-    let codes = [t1.join().unwrap().code, t2.join().unwrap().code];
+    let (r1, r2) = (t1.join().unwrap(), t2.join().unwrap());
+    let codes = [r1.code, r2.code];
     assert_eq!(codes.iter().filter(|c| **c == 0).count(), 1, "{codes:?}");
+    let loser = if r1.code == 0 { &r2 } else { &r1 };
+    let d: Json = serde_json::from_str(loser.stdout.trim()).unwrap();
+    assert_eq!(support::failure(&d).2, "launch_exists");
+    for r in f.list() {
+        f.free_key(r["id"].as_str().unwrap());
+    }
     assert_eq!(
         f.list().iter().filter(|r| r["chantier"] == "alpha").count(),
         3

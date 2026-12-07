@@ -206,7 +206,22 @@ impl O {
         self.put("push", key, fields);
     }
 
+    /// A hand-over of the work item's first phase, so the next launch has a new key (RG-76-6).
+    fn hand_over(&self, chantier: &str) {
+        use super::super::chantier::{load, writes};
+        let ctx = self.ctx();
+        let Some(st) = block_on(load(&ctx.store, chantier)).unwrap().unwrap() else {
+            return;
+        };
+        let mut rec = st.rec;
+        rec.phases[0].round += 1;
+        block_on(ctx.store.apply(&writes(chantier, &rec, vec![])))
+            .unwrap()
+            .unwrap();
+    }
+
     fn story(&self, chantier: &str) -> Result<Value, ActionError> {
+        self.hand_over(chantier);
         self.call(
             "agents.session.launch",
             &[

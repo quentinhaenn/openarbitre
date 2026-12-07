@@ -101,6 +101,19 @@ pub fn zone_files(root: &Path, sha: &str) -> Result<Vec<(String, String)>, Strin
     Ok(files)
 }
 
+/// The text of the file `path` in the tree of `sha`; `None` when absent.
+pub fn blob_at(root: &Path, sha: &str, path: &str) -> Result<Option<String>, String> {
+    rev_ok(sha)?;
+    let listed = run(root, &["ls-tree", "--name-only", sha, "--", path])?;
+    if listed.iter().all(u8::is_ascii_whitespace) {
+        return Ok(None);
+    }
+    let blob = run(root, &["cat-file", "blob", &format!("{sha}:{path}")])?;
+    String::from_utf8(blob)
+        .map(Some)
+        .map_err(|_| format!("{path}: not valid UTF-8"))
+}
+
 fn has_ref(root: &Path, name: &str) -> bool {
     run(
         root,

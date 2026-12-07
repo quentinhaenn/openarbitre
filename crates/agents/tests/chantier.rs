@@ -2,8 +2,8 @@
 //! 28, 29, 36 to 38 at rule level; PROP-ST39-1, 3).
 
 use arbitre_agents::chantier::{
-    Chantier, End, Spec, State, builtin_full, builtin_light, decode_specs, encode_specs,
-    validate_cycle,
+    Alert, Chantier, Confirm, End, Spec, State, builtin_full, builtin_light, decode_specs,
+    encode_specs, validate_cycle,
 };
 use arbitre_agents::refusal::*;
 use proptest::prelude::*;
@@ -311,7 +311,7 @@ fn finish_is_final_and_every_transition_refuses_row_72() {
     assert_eq!(id(f.decide("validate", 10)), CHANTIER_ENDED);
     assert_eq!(id(f.launch_allowed("reviewer")), CHANTIER_ENDED);
     let o = upto(5).finish(End::OutsideCycle, "pilot", 9);
-    assert!(o.alert);
+    assert_eq!(o.alert, Alert::CycleBypassed);
     let kinds: Vec<&str> = o
         .history
         .iter()
@@ -489,16 +489,28 @@ fn a_note_is_one_line_without_control_characters_case_37() {
 }
 
 #[test]
-fn a_note_goes_with_resume_only_case_38() {
+fn a_note_goes_with_resume_or_back_only_case_38() {
     let w = waiting_plan();
-    for o in ["validate", "back-specs"] {
-        let r = w.decide_with(o, "please", 6).unwrap_err();
-        assert_eq!((r.id, r.field.as_str()), (PHASE_INVALID, "note"), "{o}");
-    }
+    let r = w.decide_with("validate", "please", 6).unwrap_err();
+    assert_eq!((r.id, r.field.as_str()), (PHASE_INVALID, "note"));
     assert_eq!(
         id(w.decide_with("nope", "please", 6)),
         PHASE_TRANSITION_REFUSED
     );
+    // back-<phase> keeps the pilot's note on its `reopened` entry (ST-76 RG-76-3)
+    let back = w
+        .decide_with("back-specs", "  fix\tthe  spec ", 6)
+        .unwrap()
+        .next;
+    let e = back.history.last().unwrap();
+    assert_eq!(
+        (e.kind.as_str(), e.phase.as_str(), e.note.as_str()),
+        ("reopened", "specs", "fix the spec")
+    );
+    let r = w
+        .decide_with("back-specs", &"é".repeat(501), 6)
+        .unwrap_err();
+    assert_eq!((r.id, r.field.as_str()), (PHASE_INVALID, "note"));
     // without a note the options behave as before
     assert!(w.decide_with("validate", "  ", 6).is_ok());
     assert!(w.decide_with("back-specs", "", 6).is_ok());
@@ -549,4 +561,122 @@ fn the_note_survives_the_record_and_an_old_history_decodes_case_41() {
     assert_eq!(d.history[0].note, "");
     let bad = r#"[{"at":1,"kind":"resumed","phase":"plan","by":"pilot","note":3}]"#;
     assert!(Chantier::decode(with(bad)).is_err());
+}
+
+#[test]
+fn the_alert_is_a_kind_and_a_pilot_decision_clears_it_rg_76_7() {
+    let get = |text: &'static str| {
+        move |k: &str| match k {
+            "phases" => Some(encode_phases(&upto(2))),
+            "alert" => Some(text.to_string()),
+            _ => None,
+        }
+    };
+    let alert = |t: &'static str| Chantier::decode(get(t)).map(|c| c.unwrap().alert);
+    assert_eq!(alert("").unwrap(), Alert::None);
+    assert_eq!(alert("cycle_bypassed").unwrap(), Alert::CycleBypassed);
+    assert_eq!(alert("cap_reached").unwrap(), Alert::CapReached);
+    assert_eq!(alert("cycle_lightened").unwrap(), Alert::CycleLightened);
+    assert!(alert("other").is_err());
+    for kind in [Alert::CapReached, Alert::CycleLightened] {
+        let mut w = waiting_plan();
+        w.alert = kind;
+        assert_eq!(w.decide("validate", 6).unwrap().next.alert, Alert::None);
+        let mut r = upto(2);
+        r.alert = kind;
+        assert_eq!(r.reopen("plan", 6).unwrap().next.alert, Alert::None);
+        assert_eq!(r.amend(&[], 6).unwrap().next.alert, Alert::None);
+    }
+}
+
+fn encode_phases(c: &Chantier) -> String {
+    c.fields()
+        .into_iter()
+        .find(|(k, _)| *k == "phases")
+        .unwrap()
+        .1
+}
+
+#[test]
+fn entry_base_and_warnings_round_trip_and_old_entries_decode_rg_76_3() {
+    let sub = upto(2).submit("planner", "s-a", 5).unwrap().next;
+    let confirm = Confirm {
+        light: false,
+        lightened: false,
+        base: "abc123",
+    };
+    let mut sheet = Chantier::create(&builtin_full(), "system", 1);
+    sheet = sheet.submit("planner", "s-a", 2).unwrap().next;
+    sheet = sheet
+        .decide_in("validate", "", false, Some(&confirm), 3)
+        .unwrap()
+        .next;
+    let fields = sheet.fields();
+    let get = |k: &str| fields.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone());
+    let back = Chantier::decode(get).unwrap().unwrap();
+    assert_eq!(back, sheet);
+    assert_eq!(back.history.last().unwrap().base, "abc123");
+    // an entry with neither field (stored before ST-76) reads with empty ones
+    assert!(
+        sub.history
+            .iter()
+            .all(|e| e.base.is_empty() && e.warnings.is_empty())
+    );
+    let history = fields
+        .iter()
+        .find(|(k, _)| *k == "history")
+        .unwrap()
+        .1
+        .clone();
+    assert!(history.contains(r#""base":"abc123""#), "{history}");
+}
+
+#[test]
+fn light_drops_da_and_skeleton_and_goes_with_the_sheet_only_rg_76_2() {
+    let confirm = |light| Confirm {
+        light,
+        lightened: light,
+        base: "b",
+    };
+    let mut c = Chantier::create(&builtin_full(), "system", 1);
+    c = c.submit("planner", "s", 2).unwrap().next;
+    let r = c
+        .decide_in("resume", "", false, Some(&confirm(true)), 3)
+        .unwrap_err();
+    assert_eq!((r.id, r.field.as_str()), (PHASE_INVALID, "cycle"));
+    let l = c
+        .decide_in("validate", "", false, Some(&confirm(true)), 3)
+        .unwrap()
+        .next;
+    let names: Vec<&str> = l.phases.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["sheet", "code", "review"]);
+    assert_eq!(l.phases[1].state, State::InProgress);
+    assert_eq!(l.alert, Alert::CycleLightened);
+    // a phase that is not the sheet takes no confirmation
+    let w = waiting_plan();
+    let r = w
+        .decide_in("validate", "", false, Some(&confirm(false)), 6)
+        .unwrap_err();
+    assert_eq!((r.id, r.field.as_str()), (PHASE_INVALID, "cycle"));
+}
+
+#[test]
+fn resume_on_an_in_progress_phase_needs_idle_and_bumps_the_round_rg_76_6() {
+    let c = upto(2);
+    assert_eq!(id(c.decide_with("resume", "", 6)), PHASE_TRANSITION_REFUSED);
+    let n = c.decide_in("resume", "again", true, None, 6).unwrap().next;
+    assert_eq!(
+        (n.phases[2].round, n.phases[2].state),
+        (1, State::InProgress)
+    );
+    assert_eq!(n.history.last().unwrap().note, "again");
+    // idle never lets validate or back act on an in-progress phase
+    assert_eq!(
+        id(c.decide_in("validate", "", true, None, 6)),
+        PHASE_TRANSITION_REFUSED
+    );
+    assert_eq!(
+        id(c.decide_in("back-story", "", true, None, 6)),
+        PHASE_TRANSITION_REFUSED
+    );
 }

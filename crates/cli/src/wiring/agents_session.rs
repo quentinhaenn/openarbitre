@@ -292,6 +292,9 @@ pub(super) struct Rec {
     pub(super) resuming: Option<u64>,
     /// Its private files are removed and it no longer counts (ST-39 RG-ST39-4.2).
     pub(super) released: bool,
+    /// Launch key with `chantier` (ST-76 RG-76-6); empty and 0 before ST-76.
+    pub(super) phase: String,
+    pub(super) round: u32,
 }
 
 fn alerts_of(text: &str) -> Vec<(String, i64)> {
@@ -351,6 +354,8 @@ pub(super) async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>
             links: links_of(&t("links")),
             resuming: t("resuming").parse().ok(),
             released: t("released") == "1",
+            phase: t("phase"),
+            round: t("round").parse().unwrap_or(0),
         });
     }
     Ok(out)
@@ -762,8 +767,8 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let now = ctx.clock.now();
         let all = recs(&ctx.store).await?;
         let state_of = |r: &Rec| state_now(r.state, at, now, cfg.a_session_ms);
-        let new = if ask.orchestrates.is_empty() {
-            let new = self
+        let (new, key) = if ask.orchestrates.is_empty() {
+            let gate = self
                 .launch_gate(ctx, &ask.chantier, &ask.repo, &ask.role)
                 .await?;
             let live = all
@@ -772,7 +777,8 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 .filter(|r| state_of(r).live())
                 .count();
             check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
-            new
+            let key = [("phase", gate.phase), ("round", gate.round.to_string())];
+            (gate.writes, key.to_vec())
         } else {
             // no gate, no cap: one per project instead (ST-50 RG-ST50-1.2, 1.3)
             let same: Vec<_> = all
@@ -781,7 +787,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 .map(|r| (r.id.clone(), state_of(r)))
                 .collect();
             check_unique(&same).map_err(|r| refuse(r.id, r.message))?;
-            Vec::new()
+            (Vec::new(), Vec::new())
         };
         let fields = vec![
             ("chantier", ask.chantier.clone()),
@@ -800,7 +806,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("started_at", now.to_string()),
         ];
         let created = !new.is_empty();
-        let mut fields = fields;
+        let mut fields = [fields, key].concat();
         if !ask.orchestrates.is_empty() {
             fields.push(("orchestrates", ask.orchestrates.clone()));
         }

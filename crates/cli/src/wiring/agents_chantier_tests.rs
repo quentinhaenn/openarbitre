@@ -129,7 +129,9 @@ impl Fx {
     /// The first launch of `c` in `role`: the gate, then the writes it returns.
     pub fn open(&self, c: &str, role: &str) -> Result<(), ActionError> {
         let ctx = self.ctx(None);
-        let w = block_on(self.agents.launch_gate(&ctx, c, "/r", role)).expect("ready")?;
+        let w = block_on(self.agents.launch_gate(&ctx, c, "/r", role))
+            .expect("ready")?
+            .writes;
         block_on(ctx.store.apply(&w))
             .expect("ready")
             .expect("applied");
@@ -502,8 +504,22 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
     let Value::Object(o) = &shown else { panic!() };
     let names: Vec<&str> = o.keys().map(String::as_str).collect();
     let want = [
-        "alert", "chantier", "current", "cycle", "decision", "end", "freed", "history", "phases",
-        "question", "review", "source",
+        "alert",
+        "chantier",
+        "current",
+        "cycle",
+        "decision",
+        "end",
+        "freed",
+        "history",
+        "phases",
+        "proposal",
+        "question",
+        "review",
+        "sheet_commit",
+        "sheet_digest",
+        "source",
+        "warnings",
     ];
     assert_eq!(names, want);
     let Some(Value::List(phases)) = o.get("phases") else {
@@ -701,4 +717,481 @@ fn the_builtin_cycle_is_what_a_missing_cycle_gives() {
     let names: Vec<String> = f.get("c").phases.iter().map(|p| p.name.clone()).collect();
     let want: Vec<String> = builtin_full().iter().map(|s| s.name.clone()).collect();
     assert_eq!(names, want);
+}
+
+// ---- ST-76 PR 2: alert kind, session key, caps, confirmation on the sheet digest ----
+
+/// The commit of the copy once `SHEET` is committed (dates and identity are fixed).
+const COMMIT: &str = "e71dd124532dfab714f41c1d54d2ce615ca78cd6";
+/// SHA-256 of `COMMIT`, a newline and `SHEET`.
+const DIGEST: &str = "63e0fff78e8fe7c64219c65d3ba5db3c4c32166ff99fdf3a14551b58f8ea6c4b";
+const SHEET: &str =
+    "**RG-9-1 x**\n**T-1 t**\n- Rules: RG-9-1\n- Files: crates/a/src/x.rs\n- Reuse: y\n";
+
+fn git(dir: &std::path::Path, args: &[&str]) {
+    let cfg = [
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t",
+        "-c",
+        "commit.gpgsign=false",
+    ];
+    let out = std::process::Command::new("git")
+        .current_dir(dir)
+        .env("GIT_AUTHOR_DATE", "2026-01-01T00:00:00Z")
+        .env("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")
+        .args(cfg)
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}");
+}
+
+fn rev(dir: &std::path::Path) -> String {
+    let out = std::process::Command::new("git")
+        .current_dir(dir)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    String::from_utf8(out.stdout).unwrap().trim().into()
+}
+
+impl Fx {
+    /// Commit everything in the copy of `st-9` and make the repository port report it as head.
+    fn commit_copy(&self, msg: &str) -> String {
+        let copy = self.dir.join("copy");
+        git(&copy, &["add", "-A"]);
+        git(&copy, &["commit", "-q", "-m", msg]);
+        let sha = rev(&copy);
+        self.agents.repo.set_head(&copy.to_string_lossy(), &sha);
+        sha
+    }
+
+    /// A session record with its launch key (planted, stopped).
+    fn keyed(&self, id: &str, c: &str, role: &str, phase: &str, round: u32) {
+        let fields = vec![
+            ("chantier", c.into()),
+            ("role", role.into()),
+            ("state", "stopped".into()),
+            ("phase", phase.into()),
+            ("round", round.to_string()),
+        ];
+        let ctx = self.ctx(None);
+        block_on(ctx.store.apply(&record("session", id, fields)))
+            .unwrap()
+            .unwrap();
+    }
+
+    /// Work item `st-9` of a real repository (base zones `zones`), its sheet submitted by `s-1`
+    /// from a clean copy at commit `c0ffee`; the pilot has yet to answer.
+    fn sheeted(&self, zones: &str) {
+        let root = self.dir.join("repo");
+        std::fs::create_dir_all(root.join(".ctdd/stories/ST-8")).unwrap();
+        std::fs::create_dir_all(root.join("scripts")).unwrap();
+        std::fs::write(root.join(".ctdd/stories/ST-8/zones.toml"), zones).unwrap();
+        std::fs::write(
+            root.join("scripts/full-paths.toml"),
+            "Full = [\"crates/b/src/y.rs\"]\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("CONTRIBUTING.md"),
+            "# C\n\n## Frozen contract (ST-04)\n\n- Tooling `crates/f/`.\n\n## Next\n",
+        )
+        .unwrap();
+        git(&root, &["init", "-q", "-b", "main"]);
+        git(&root, &["add", "-A"]);
+        git(&root, &["commit", "-q", "-m", "c"]);
+        let copy = self.dir.join("copy");
+        std::fs::create_dir_all(copy.join(".ctdd/stories/ST-9")).unwrap();
+        std::fs::write(copy.join(".ctdd/stories/ST-9/01_story.md"), SHEET).unwrap();
+        git(&copy, &["init", "-q", "-b", "main"]);
+        git(&copy, &["add", "-A"]);
+        git(&copy, &["commit", "-q", "-m", "sheet"]);
+        let head = rev(&copy);
+        let (root, copy) = (root.to_string_lossy(), copy.to_string_lossy());
+        self.agents.repo.add(&copy, "main", &head);
+        self.open("st-9", "planner").unwrap();
+        self.put_field(CAT, "st-9", "repo", &root);
+        self.keyed("s-1", "st-9", "planner", "sheet", 1);
+        self.put_field("session", "s-1", "copy", &copy);
+        let step = self.get("st-9").submit("planner", "s-1", 5).unwrap();
+        self.put("st-9", &step.next);
+    }
+
+    fn validate_sheet(&self, extra: &[(&str, &str)]) -> Result<Value, ActionError> {
+        let base = [("chantier", "st-9"), ("option", "validate")];
+        self.run(DECIDE, &[&base[..], extra].concat(), &[])
+    }
+
+    fn names(&self, c: &str) -> Vec<String> {
+        self.get(c).phases.iter().map(|p| p.name.clone()).collect()
+    }
+}
+
+#[test]
+fn show_reads_the_sheet_digest_commit_and_the_proposal_with_size_l_until_given() {
+    let f = fx_builtin("sheet-show");
+    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
+    let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
+    assert_eq!(txt(&shown, "sheet_digest"), DIGEST);
+    assert_eq!(txt(&shown, "sheet_commit"), COMMIT);
+    let Value::Object(o) = &shown else { panic!() };
+    let want = object([
+        ("cycle", Value::Str("full".into())),
+        ("reasons", Value::List(vec![Value::Str("size_l".into())])),
+    ]);
+    assert_eq!(o.get("proposal"), Some(&want));
+}
+
+#[test]
+fn the_pilot_confirms_light_on_a_std_file_and_the_phase_base_is_stored() {
+    let f = fx_builtin("sheet-light");
+    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
+    let d = [("sheet_digest", DIGEST), ("cycle", "light"), ("size", "S")];
+    let out = f.validate_sheet(&d).unwrap();
+    assert_eq!(txt(&out, "current"), "code");
+    assert_eq!(f.names("st-9"), ["sheet", "code", "review"]);
+    let rec = f.get("st-9");
+    let e = rec.history.iter().find(|e| e.kind == "validated").unwrap();
+    assert_eq!((e.phase.as_str(), e.base.as_str()), ("sheet", COMMIT));
+    assert_eq!(rec.alert, Alert::None);
+    assert_eq!(f.field(CAT, "st-9", "lightened"), "");
+    let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
+    let Value::Object(o) = &shown else { panic!() };
+    let Some(Value::List(h)) = o.get("history") else {
+        panic!()
+    };
+    assert!(h.iter().any(|r| txt(r, "base") == COMMIT));
+}
+
+#[test]
+fn full_is_the_default_and_the_base_is_stored_too() {
+    let f = fx_builtin("sheet-full");
+    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
+    let out = f.validate_sheet(&[("sheet_digest", DIGEST)]).unwrap();
+    assert_eq!(txt(&out, "current"), "da");
+    assert_eq!(
+        f.names("st-9"),
+        ["sheet", "da", "skeleton", "code", "review"]
+    );
+    let rec = f.get("st-9");
+    let e = rec.history.iter().find(|e| e.kind == "validated").unwrap();
+    assert_eq!(e.base, COMMIT);
+}
+
+#[test]
+fn light_against_a_full_proposal_is_the_pilots_and_raises_cycle_lightened() {
+    let f = fx_builtin("sheet-lightened");
+    // the file has no zone on the base: the proposal is Full, reason zone_not_on_base
+    f.sheeted("Std = [\"crates/other/**\"]\n");
+    let d = [("sheet_digest", DIGEST), ("cycle", "light"), ("size", "S")];
+    f.validate_sheet(&d).unwrap();
+    assert_eq!(f.names("st-9"), ["sheet", "code", "review"]);
+    assert_eq!(f.get("st-9").alert, Alert::CycleLightened);
+    assert_eq!(f.field(CAT, "st-9", "lightened"), "zone_not_on_base");
+    let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
+    assert_eq!(txt(&shown, "alert"), "cycle_lightened");
+    // the next pilot decision clears the alert
+    let step = f.get("st-9").submit("codeur", "s-2", 9).unwrap();
+    f.put("st-9", &step.next);
+    f.run(DECIDE, &[("chantier", "st-9"), ("option", "validate")], &[])
+        .unwrap();
+    assert_eq!(f.get("st-9").alert, Alert::None);
+}
+
+#[test]
+fn a_size_l_given_at_decide_keeps_the_proposal_full() {
+    let f = fx_builtin("sheet-reasons");
+    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
+    // a size given at decide is read: L keeps the proposal Full, light is then the pilot's call
+    let d = [("sheet_digest", DIGEST), ("cycle", "light"), ("size", "L")];
+    f.validate_sheet(&d).unwrap();
+    assert_eq!(f.get("st-9").alert, Alert::CycleLightened);
+    assert_eq!(f.field(CAT, "st-9", "lightened"), "size_l");
+}
+
+#[test]
+fn a_stale_or_missing_digest_is_refused_gesture_changed_and_writes_nothing() {
+    let f = fx_builtin("sheet-stale");
+    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
+    let before = f.get("st-9");
+    assert_eq!(
+        refused(f.validate_sheet(&[("sheet_digest", "abc")])),
+        "gesture_changed"
+    );
+    assert_eq!(refused(f.validate_sheet(&[])), "gesture_changed");
+    // the sheet is edited and committed after `show`
+    let path = f.dir.join("copy/.ctdd/stories/ST-9/01_story.md");
+    std::fs::write(path, format!("{SHEET}one more line\n")).unwrap();
+    f.commit_copy("edit");
+    assert_eq!(
+        refused(f.validate_sheet(&[("sheet_digest", DIGEST)])),
+        "gesture_changed"
+    );
+    assert_eq!(f.get("st-9"), before);
+}
+
+#[test]
+fn a_commit_of_another_file_after_show_changes_the_digest() {
+    let f = fx_builtin("sheet-other-file");
+    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
+    let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
+    let read = txt(&shown, "sheet_digest");
+    std::fs::write(f.dir.join("copy/other.txt"), "x").unwrap();
+    f.commit_copy("other");
+    assert_eq!(
+        refused(f.validate_sheet(&[("sheet_digest", &read)])),
+        "gesture_changed"
+    );
+    assert_eq!(f.get("st-9").phases[0].state, P::ToValidate);
+}
+
+#[test]
+fn an_untracked_sheet_is_not_read_and_validate_is_refused() {
+    let f = fx_builtin("sheet-untracked");
+    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
+    let copy = f.dir.join("copy");
+    git(
+        &copy,
+        &["rm", "-q", "--cached", ".ctdd/stories/ST-9/01_story.md"],
+    );
+    std::fs::write(copy.join(".gitignore"), "01_story.md\n").unwrap();
+    f.commit_copy("untrack");
+    let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
+    assert_eq!(txt(&shown, "sheet_digest"), "");
+    assert_eq!(
+        refused(f.validate_sheet(&[("sheet_digest", DIGEST)])),
+        "gesture_changed"
+    );
+}
+
+#[test]
+fn a_work_item_with_no_story_cannot_validate_a_sheet() {
+    let f = fx_builtin("sheet-nostory");
+    f.open("c", "planner").unwrap();
+    f.keyed("s-1", "c", "planner", "sheet", 1);
+    let step = f.get("c").submit("planner", "s-1", 5).unwrap();
+    f.put("c", &step.next);
+    let kv = [("chantier", "c"), ("option", "validate")];
+    assert_eq!(refused(f.run(DECIDE, &kv, &[])), "phase_invalid");
+    assert_eq!(f.get("c").phases[0].state, P::ToValidate);
+}
+
+#[test]
+fn the_sheet_inputs_are_optional_and_the_action_stays_pilot_only() {
+    let f = fx_builtin("sheet-session");
+    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
+    // and the action stays pilot-only for every other author
+    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&f.agents);
+    let a = all.iter().find(|a| a.name == DECIDE).unwrap();
+    for who in [Author::CliUser, Author::Assistant, Author::System] {
+        assert_eq!(check_pilot(a, who).unwrap_err().id(), "pilot_only");
+    }
+    let Schema::Object(props) = &a.input else {
+        panic!("an object schema")
+    };
+    for k in ["cycle", "size", "sheet_digest"] {
+        assert!(props.iter().any(|p| p.name == k && !p.required), "{k}");
+    }
+}
+
+#[test]
+fn cycle_size_and_digest_are_validated_and_belong_to_the_sheet_only() {
+    let f = fx_builtin("sheet-misuse");
+    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
+    assert_eq!(
+        refused(f.validate_sheet(&[("sheet_digest", DIGEST), ("cycle", "medium")])),
+        "phase_invalid"
+    );
+    assert_eq!(
+        refused(f.validate_sheet(&[("sheet_digest", DIGEST), ("size", "XL")])),
+        "phase_invalid"
+    );
+    // resume with a cycle, and a later phase with a cycle
+    let kv = [
+        ("chantier", "st-9"),
+        ("option", "resume"),
+        ("cycle", "light"),
+    ];
+    assert_eq!(refused(f.run(DECIDE, &kv, &[])), "phase_invalid");
+    let g = fx("misuse-legacy");
+    g.up_to("c", 1);
+    g.hand_over("c", "specificateur");
+    let kv = [
+        ("chantier", "c"),
+        ("option", "validate"),
+        ("cycle", "light"),
+    ];
+    assert_eq!(refused(g.run(DECIDE, &kv, &[])), "phase_invalid");
+    assert_eq!(g.get("c").phases[1].state, P::ToValidate);
+}
+
+#[test]
+fn the_alert_kinds_round_trip_through_the_record() {
+    let f = fx_builtin("alert-kinds");
+    f.open("c", "planner").unwrap();
+    for (alert, text) in [
+        (Alert::CapReached, "cap_reached"),
+        (Alert::CycleLightened, "cycle_lightened"),
+        (Alert::CycleBypassed, "cycle_bypassed"),
+    ] {
+        let mut rec = f.get("c");
+        rec.alert = alert;
+        f.put("c", &rec);
+        assert_eq!(f.field(CAT, "c", "alert"), text);
+        assert_eq!(f.get("c").alert, alert);
+        let shown = f.run(SHOW, &[("chantier", "c")], &[]).unwrap();
+        assert_eq!(txt(&shown, "alert"), text);
+    }
+    // a stored cycle_bypassed (ST-39) still reads back; an unknown kind does not decode
+    f.put_field(CAT, "c", "alert", "cycle_bypassed");
+    assert_eq!(f.get("c").alert, Alert::CycleBypassed);
+    f.put_field(CAT, "c", "alert", "nonsense");
+    assert_eq!(
+        f.run(SHOW, &[("chantier", "c")], &[]).unwrap_err().id(),
+        "chantier_record_invalid"
+    );
+}
+
+#[test]
+fn a_key_with_a_session_is_refused_launch_exists_also_when_it_ended() {
+    let f = fx_builtin("key");
+    f.open("c", "planner").unwrap();
+    assert_eq!(f.keyed_gate("c", "planner"), ("sheet".to_string(), 1));
+    f.keyed("s-1", "c", "planner", "sheet", 1);
+    assert_eq!(refused(f.open("c", "planner")), "launch_exists");
+    // after a hand-over the round, hence the key, is new
+    let mut rec = f.get("c");
+    rec.phases[0].round = 1;
+    f.put("c", &rec);
+    assert_eq!(f.keyed_gate("c", "planner"), ("sheet".to_string(), 2));
+}
+
+impl Fx {
+    /// `(phase, round)` the gate gives a launch of `role`, `("", 0)` when refused.
+    fn keyed_gate(&self, c: &str, role: &str) -> (String, u32) {
+        let ctx = self.ctx(None);
+        match block_on(self.agents.launch_gate(&ctx, c, "/r", role)).unwrap() {
+            Ok(g) => (g.phase, g.round),
+            Err(_) => (String::new(), 0),
+        }
+    }
+
+    /// `c` with `da` current (round `round`), after a validated sheet.
+    fn at_da(&self, c: &str, round: u32) {
+        self.open(c, "planner").unwrap();
+        let rec = self.get(c).submit("planner", "s", 1).unwrap().next;
+        let mut rec = rec.decide("validate", 1).unwrap().next;
+        rec.phases[1].round = round;
+        self.put(c, &rec);
+    }
+}
+
+#[test]
+fn the_key_round_follows_the_hand_overs() {
+    let f = fx_builtin("round");
+    f.open("c", "planner").unwrap();
+    f.keyed("s-1", "c", "planner", "sheet", 1);
+    let rec = f.get("c").submit("planner", "s-1", 1).unwrap().next;
+    let rec = rec.decide("resume", 2).unwrap().next;
+    f.put("c", &rec);
+    assert_eq!(f.keyed_gate("c", "planner"), ("sheet".to_string(), 2));
+}
+
+#[test]
+fn the_fourth_da_launch_is_refused_cycle_cap_reached_and_alerts() {
+    let f = fx_builtin("cap-da");
+    f.at_da("c", 2);
+    f.keyed("s-1", "c", "devil-advocate", "da", 1);
+    f.keyed("s-2", "c", "devil-advocate", "da", 2);
+    // two launches: a third is allowed
+    assert_eq!(f.keyed_gate("c", "devil-advocate"), ("da".to_string(), 3));
+    f.at_da("d", 3);
+    for (i, r) in [1, 2, 3].into_iter().enumerate() {
+        f.keyed(&format!("d-{i}"), "d", "devil-advocate", "da", r);
+    }
+    assert_eq!(refused(f.open("d", "devil-advocate")), "cycle_cap_reached");
+    assert_eq!(f.get("d").alert, Alert::CapReached);
+    let shown = f.run(SHOW, &[("chantier", "d")], &[]).unwrap();
+    assert_eq!(txt(&shown, "alert"), "cap_reached");
+    // a pilot decision clears it: resume needs every session ended, which they are
+    f.run(DECIDE, &[("chantier", "d"), ("option", "resume")], &[])
+        .unwrap();
+    assert_eq!(f.get("d").alert, Alert::None);
+}
+
+#[test]
+fn the_third_fix_round_of_code_is_refused_and_two_are_allowed() {
+    let f = fx_builtin("cap-code");
+    f.open("c", "planner").unwrap();
+    let mut rec = f.get("c");
+    for _ in 0..3 {
+        let role = rec.phases[rec.current().unwrap()].roles[0].clone();
+        rec = rec.submit(&role, "s", 1).unwrap().next;
+        rec = rec.decide("validate", 1).unwrap().next;
+    }
+    assert_eq!(rec.phases[rec.current().unwrap()].name, "code");
+    for n in 1..=3 {
+        rec = rec.reopen("code", 5).unwrap().next;
+        f.put("c", &rec);
+        let want = if n <= 2 {
+            ("code".to_string(), 1)
+        } else {
+            (String::new(), 0)
+        };
+        assert_eq!(f.keyed_gate("c", "codeur"), want, "reopened {n}");
+    }
+    assert_eq!(refused(f.open("c", "codeur")), "cycle_cap_reached");
+    assert_eq!(f.get("c").alert, Alert::CapReached);
+}
+
+#[test]
+fn resume_acts_on_an_in_progress_phase_whose_sessions_all_ended_and_bumps_the_round() {
+    let f = fx_builtin("resume");
+    f.open("c", "planner").unwrap();
+    let resume = |note: &str| {
+        f.run(
+            DECIDE,
+            &[("chantier", "c"), ("option", "resume"), ("note", note)],
+            &[],
+        )
+    };
+    // no session ever ran: nothing crashed
+    assert_eq!(refused(resume("")), "phase_transition_refused");
+    // a live session: refused
+    f.session("s-live", "c", "planner");
+    assert_eq!(refused(resume("")), "phase_transition_refused");
+    assert_eq!(f.get("c").phases[0].round, 0);
+    // every session ended: a new round
+    f.put_field("session", "s-live", "state", "stopped");
+    resume("retry").unwrap();
+    let rec = f.get("c");
+    assert_eq!(
+        (rec.phases[0].round, rec.phases[0].state),
+        (1, P::InProgress)
+    );
+    let e = rec.history.last().unwrap();
+    assert_eq!((e.kind.as_str(), e.note.as_str()), ("resumed", "retry"));
+}
+
+#[test]
+fn back_takes_a_note_kept_on_the_reopened_entry() {
+    let f = fx("back-note");
+    f.up_to("c", 2);
+    f.hand_over("c", "planner");
+    let kv = [
+        ("chantier", "c"),
+        ("option", "back-specs"),
+        ("note", "redo the specs"),
+    ];
+    f.run(DECIDE, &kv, &[]).unwrap();
+    let rec = f.get("c");
+    let e = rec.history.last().unwrap();
+    assert_eq!(
+        (e.kind.as_str(), e.phase.as_str(), e.note.as_str()),
+        ("reopened", "specs", "redo the specs")
+    );
+    assert_eq!(rec.phases[1].state, P::InProgress);
 }
