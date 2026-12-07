@@ -329,6 +329,13 @@ class TestJudge(unittest.TestCase):
             self.assertTrue(rouge, path)
             self.assertTrue(any(path in l for l in lines))
 
+    def test_action_yml_exact_path_protected(self):
+        rouge, lines = self.judge(["action.yml"])
+        self.assertTrue(rouge)
+        self.assertEqual(lines, ["protected path touched: action.yml"])
+        self.assertFalse(self.judge(["action.ymlx", "docs/action.yml"])[0])
+        self.assertFalse(self.judge(["action.yml"], labels={"ci-change"})[0])
+
     def test_ctdd_and_crates_alone_green(self):
         self.assertFalse(self.judge([".ctdd/stories/ST-02/02_specs.md", "crates/core/src/merge.rs"])[0])
 
