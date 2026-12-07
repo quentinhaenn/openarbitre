@@ -50,10 +50,19 @@ export const DECLARED_NOTE = 'placed by what the agent said'
 export const needsNow = (p: Bucket) => p.critical > 0
 
 /** The input of `arbitre.memory.project.set` from the form fields; null while the name is blank. */
-export function projectInput(name: string, environment: string, repos: string) {
+export function projectInput(name: string, environment: string, repos: string[]) {
   const n = name.trim()
-  return n ? { name: n, environment, repos: repos.split(',').map((r) => r.trim()).filter(Boolean) } : null
+  return n ? { name: n, environment, repos } : null
 }
+
+/** A typed repository path as stored: trimmed, no trailing slash (the picker suggests directories with one). */
+export const cleanRepo = (t: string) => (t.trim().length > 1 ? t.trim().replace(/\/+$/, '') : t.trim())
+
+/** The input of `arbitre.dirs.list` for what is typed: only an absolute path is worth a call. */
+export const dirsInput = (typed: string) => (typed.startsWith('/') ? { path: typed } : null)
+
+/** The page of a project just declared. */
+export const projectPage = (name: string) => ({ page: 'project' as const, project: name.trim() })
 
 /** The two global scopes of the memory (ST-55). */
 export const GLOBAL_SCOPES = ['global:employer', 'global:personal']
@@ -63,3 +72,7 @@ export const scopesOf = (p: Projects | null, requestId: string): string[] => {
   const { project } = placement(p).request(requestId)
   return project === NO_PROJECT ? GLOBAL_SCOPES : [project]
 }
+
+/** The first notes of an `arbitre.memory.search` answer, for the project page. */
+export const topNotes = (d: Obj, n = 3): { id: string; statement: string }[] =>
+  list(d, 'results').flatMap((o) => (str(o, 'id') && str(o, 'statement') ? [{ id: str(o, 'id')!, statement: str(o, 'statement')! }] : [])).slice(0, n)

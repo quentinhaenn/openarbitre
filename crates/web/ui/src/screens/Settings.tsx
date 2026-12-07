@@ -1,13 +1,15 @@
 // Settings (frame set, Safety first): real where a pilot setting action exists; the rest greyed.
-import { Bell, Boxes, Bot, FileText, Fingerprint, Layers, Palette, Shield } from 'lucide-react'
+import { Bell, Boxes, Bot, FileText, Fingerprint, GitPullRequest, Layers, Palette, Shield } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { useStore } from '../store.tsx'
+import { useRead, useStore } from '../store.tsx'
 import { useRoute } from '../route.ts'
 import { describe, label, note } from '../modules.ts'
-import { Button, Card, cx, NotYet } from '../ui.tsx'
+import { Button, Card, ChipInput, cx, NotYet } from '../ui.tsx'
 import type { GreyedId } from '../greyed.ts'
 import { pilot, read } from '../api.ts'
-import { canSave, readTargets, toList, type TargetsRead } from '../settings.ts'
+import { outcomeLine } from '../card.ts'
+import { ENVIRONMENTS, toAccounts, toConnect, type Connect } from '../prs.ts'
+import { canSave, readTargets, toneOf, type TargetsRead } from '../settings.ts'
 import { canDeclare, declareInput, EFFORTS, MODELS, rolesOf, type RoleRow } from '../agentSettings.ts'
 import { FONTS, pref, setPref, THEMES } from '../theme.ts'
 
@@ -15,13 +17,14 @@ const SECTIONS = [
   ['modules', 'Modules', Boxes],
   ['safety', 'Safety', Shield],
   ['appearance', 'Appearance', Palette],
+  ['github', 'GitHub', GitPullRequest],
   ['agents', 'Agents', Bot],
   ['cycle', 'Steps by kind of code', Layers],
   ['notifs', 'Notifications', Bell],
   ['files', 'Instructions and skills', FileText],
 ] as const
 type Sec = (typeof SECTIONS)[number][0]
-const GREY: Record<Exclude<Sec, 'safety' | 'modules' | 'appearance' | 'agents'>, GreyedId> = { cycle: 'cycle', notifs: 'notifications', files: 'files' }
+const GREY: Record<Exclude<Sec, 'safety' | 'modules' | 'appearance' | 'github' | 'agents'>, GreyedId> = { cycle: 'cycle', notifs: 'notifications', files: 'files' }
 
 const Field = ({ label, effect, children }: { label: string; effect: string; children: ReactNode }) => (
   <div className="flex items-center justify-between gap-8 border-t border-zinc-100 px-5 py-4 first:border-t-0">
@@ -47,13 +50,13 @@ function Number1({ label, unit, min, max, current, onSave }: { label: string; un
 
 function Safety() {
   const s = useStore()
-  const [targets, setTargets] = useState('')
+  const [targets, setTargets] = useState<string[]>([])
   const [read, setRead] = useState<TargetsRead>(null)
   const open = s.presence?.open
   const load = (r: Awaited<ReturnType<typeof s.readSetting>>) => {
     const t = readTargets(r)
     setRead(t)
-    if (t) setTargets(t.text)
+    if (t) setTargets(t.targets)
     else if (r) s.setSay({ ok: false, text: 'The critical targets could not be read, so Save stays off.' })
   }
   // The window is open: read the stored list without a new Touch ID.
@@ -83,11 +86,11 @@ function Safety() {
         </Field>
         <div className="border-t border-zinc-100 px-5 py-4">
           <p className="font-medium">Critical targets</p>
-          <p className="text-xs text-zinc-600">One per line. A request whose target or command mentions one asks Touch ID every time, even while the window is open. Saving replaces the whole list. Save is off until the current list has been read.</p>
-          <textarea aria-label="Critical targets" rows={4} value={targets} disabled={!read} onChange={(e) => setTargets(e.target.value)} className="mt-3 w-full rounded-md border border-zinc-300 px-2.5 py-2 text-[13px]" />
+          <p className="text-xs text-zinc-600">Press Enter to add one, × to remove. A request whose target or command mentions one asks Touch ID every time, even while the window is open. Saving replaces the whole list. Save is off until the current list has been read.</p>
+          <ChipInput label="Critical targets" values={targets} onChange={setTargets} tone={toneOf} disabled={!read} placeholder="Add a target" />
           <div className="mt-2 flex gap-2">
             {!read && <Button size="sm" onClick={() => void s.readSetting('agents.settings.get').then(load)}>Read the current list</Button>}
-            <Button size="sm" disabled={!canSave(read)} onClick={() => void s.setting('agents.settings.set', { critical_targets: toList(targets) })}>Save</Button>
+            <Button size="sm" disabled={!canSave(read)} onClick={() => void s.setting('agents.settings.set', { critical_targets: targets })}>Save</Button>
           </div>
         </div>
       </Card>
@@ -167,6 +170,64 @@ function Appearance() {
   )
 }
 
+/** One row per environment: the bound login, and gh's web login that finds it (ST-79). Binding is `prs.account.set`. */
+function GitHub() {
+  const s = useStore()
+  const accounts = useRead('prs.account.list')
+  const logins = accounts?.ok ? toAccounts(accounts.data) : {}
+  const [env, setEnv] = useState<string | null>(null)
+  const [c, setC] = useState<Connect | null>(null)
+  const can = s.can(['prs.account.connect', 'prs.account.connection', 'prs.account.set']).real
+  useEffect(() => {
+    if (!env) return
+    let alive = true
+    const tick = async () => {
+      const r = await pilot('prs.account.connection', { input: {} }).catch(() => null)
+      const x = r?.ok ? toConnect(r.data) : null
+      if (!alive || !x) return
+      setC(x)
+      if (x.state === 'running') return
+      setEnv(null)
+      if (x.state === 'failed') return s.setSay({ ok: false, text: x.reason ?? 'The GitHub login failed.' })
+      if (x.state !== 'done' || !x.login) return
+      const b = await s.runInWindow('prs.account.set', { environment: x.environment, login: x.login }, `Open the Touch ID window to set the ${x.environment} GitHub account.`)
+      if (!b) return s.setSay({ ok: false, text: `Signed in as ${x.login}, but not set for ${x.environment}: connect again.` })
+      s.setSay(b.ok ? { ok: true, text: `${x.environment} is ${x.login}.` } : outcomeLine(b))
+      if (b.ok) s.reload()
+    }
+    const t = setInterval(() => void tick(), 1000)
+    return () => {
+      alive = false
+      clearInterval(t)
+    }
+  }, [env])
+  const connect = async (e: string) => {
+    const r = await s.runInWindow('prs.account.connect', { environment: e }, `Open the Touch ID window to connect GitHub for ${e}.`)
+    if (!r) return
+    if (r.ok) {
+      setC(null)
+      setEnv(e)
+    } else s.setSay(outcomeLine(r))
+  }
+  return (
+    <Card>
+      {!can && <p className="px-5 py-3 text-[13px] text-zinc-600">This server cannot connect GitHub from here: enable the prs module.</p>}
+      {ENVIRONMENTS.map((e) => (
+        <Field key={e} label={e[0].toUpperCase() + e.slice(1)} effect={logins[e] ? `Signed in as ${logins[e]}.` : 'Not connected.'}>
+          <div className="text-right">
+            <Button size="sm" disabled={!can || env !== null} onClick={() => void connect(e)}>Connect GitHub</Button>
+            {env === e && c?.state === 'running' && (
+              <p role="status" className="mt-2 text-[13px]">
+                {c.code ? <>Type <code className="font-mono text-base font-semibold">{c.code}</code> at {c.url ? <a className="text-indigo-800 underline" href={c.url} target="_blank" rel="noreferrer">{c.url}</a> : 'GitHub'}.</> : 'Waiting for the code from gh…'}
+              </p>
+            )}
+          </div>
+        </Field>
+      ))}
+    </Card>
+  )
+}
+
 function Modules({ focus }: { focus?: string }) {
   const s = useStore()
   const [pending, setPending] = useState<string | null>(null)
@@ -223,7 +284,7 @@ export function Settings() {
             </button>
           ))}
         </nav>
-        <div className="col-span-9 space-y-6">{sec === 'safety' ? <Safety /> : sec === 'appearance' ? <Appearance /> : sec === 'modules' ? <Modules focus={route.m} /> : sec === 'agents' ? <Agents /> : <NotYet part={GREY[sec]} />}</div>
+        <div className="col-span-9 space-y-6">{sec === 'safety' ? <Safety /> : sec === 'appearance' ? <Appearance /> : sec === 'github' ? <GitHub /> : sec === 'modules' ? <Modules focus={route.m} /> : sec === 'agents' ? <Agents /> : <NotYet part={GREY[sec]} />}</div>
       </div>
     </div>
   )
