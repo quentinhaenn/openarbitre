@@ -117,24 +117,24 @@
       "at": "2026-12-07T05:17:46+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "question.rs: keys, ids, options, invalid scan, derive",
-      "at": ""
+      "status": "done",
+      "note": "question.rs: predicate, derive (every stored status), pinned, create/retire ops; unit tests",
+      "at": "2026-12-07T09:00:00+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "Pile::is_question, filters, apply creates and retires",
-      "at": ""
+      "status": "done",
+      "note": "is_plan_question filters (day list, week candidates, plan.day later count); apply creates and retires in one write; state/retire in the answer",
+      "at": "2026-12-07T09:00:00+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "arbitre.item.answer in arbitre_pilot.rs (pilot_only), guard, catalogue test, CONTRIBUTING line",
-      "at": ""
+      "status": "done",
+      "note": "arbitre.item.answer (pilot_only) and guard in arbitre_pilot.rs; real-catalogue test; CONTRIBUTING line; pilot.rs names",
+      "at": "2026-12-07T09:00:00+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "two-store merge test; answer atomicity; 07_review.md; PR 2",
-      "at": ""
+      "status": "done",
+      "note": "two-store merge, retire, closed never recreated, agenda failure, pinned tests; wrong cases; 07_review_pr2.md; PR 2",
+      "at": "2026-12-07T09:00:00+00:00"
     },
     "T-8": {
       "status": "todo",

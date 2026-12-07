@@ -7,11 +7,12 @@ use std::path::PathBuf;
 use support::*;
 
 /// Command words of every pilot-only action of the build.
-const PILOT_CALLS: [&[&str]; 5] = [
+const PILOT_CALLS: [&[&str]; 6] = [
     &["fake-a", "approve"],
     &["item", "done", "--id", "x"],
     &["item", "reopen", "--id", "x"],
     &["item", "choose", "--id", "x", "--option", "a"],
+    &["item", "answer", "--id", "x", "--option", "plan:2099-01-01"],
     &["settings", "set", "--key", "arbitre.x", "--value", "1"],
 ];
 
@@ -45,6 +46,7 @@ fn pilot_only_actions_are_absent_from_help_at_every_level() {
         (&["item"], "done"),
         (&["item"], "reopen"),
         (&["item"], "choose"),
+        (&["item"], "answer"),
     ] {
         let text = help(&s, path);
         assert!(!text.contains(word), "{path:?} shows {word}: {text}");
@@ -134,6 +136,7 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         "agents.settings.exec-limit",
         "agents.settings.session-limit",
         "agents.settings.set",
+        "arbitre.item.answer",
         "arbitre.item.choose",
         "arbitre.item.done",
         "arbitre.item.reopen",
