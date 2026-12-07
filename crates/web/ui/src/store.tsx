@@ -5,6 +5,7 @@ import { byDeferral, goPlan, liveCheck, LIVE_SAID, outcomeLine, pilotCall, toCar
 import { availability, catalogueOf, modulesOf, type Availability, type Mod } from './greyed.ts'
 import { ACTION, toProjects, type Projects } from './projects.ts'
 import { decideInput, noteLine } from './progress.ts'
+import { toAccounts, toPrList, type PrList } from './prs.ts'
 import { closeWindow, enrol, openWindow, readPresence, removeAuthenticator, touchId, type Presence } from './presence.ts'
 
 export type Conn = 'loading' | 'live' | 'down'
@@ -351,4 +352,15 @@ export function useProjects(): { real: boolean; data: Projects | null } {
   const real = can([ACTION]).real
   const r = useRead(ACTION)
   return { real, data: real && r?.ok ? toProjects(r.data) : null }
+}
+
+/** The open PR lists of the environments with a GitHub login, re-read with the store (empty when the prs module is off). */
+export function usePrLists(): PrList[] {
+  const { can } = useStore()
+  const real = can(['prs.list', 'prs.account.list']).real
+  const acc = useRead('prs.account.list', {}, real)
+  const logins = acc?.ok ? toAccounts(acc.data) : {}
+  const a = useRead('prs.list', { environment: 'employer' }, real && !!logins.employer)
+  const b = useRead('prs.list', { environment: 'personal' }, real && !!logins.personal)
+  return [a, b].flatMap((r) => (real && r?.ok ? (toPrList(r.data) ?? []) : []))
 }

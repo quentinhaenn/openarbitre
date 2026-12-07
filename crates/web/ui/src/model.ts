@@ -109,3 +109,6 @@ export const inFilter = (sessions: Session[], words: string[]): Session[] => ses
 /** "No sign of activity for 40 min" (floored minutes); nothing without `silent_secs`. */
 export const silentLine = (s: Pick<Session, 'shown' | 'state' | 'silentSecs'>): string | undefined =>
   shownOf(s) === 'silent' && s.silentSecs !== undefined ? `No sign of activity for ${Math.floor(s.silentSecs / 60)} min` : undefined
+
+/** The sessions "Clean up" ends: shown idle and still held by the server (`agents.session.stop` releases them). */
+export const cleanable = (sessions: Session[]): Session[] => sessions.filter((s) => shownOf(s) === 'idle' && s.state !== 'stopped' && s.state !== 'not_found')

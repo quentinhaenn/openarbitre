@@ -1,7 +1,7 @@
 // Mappers of plan items and sessions. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { filterItems, hm, inFilter, positionAt, SESSION_FILTERS, shownOf, silentLine, slippedLine, STATE, stepCapacity, toDay, toItem, toProposal, toSession } from './model.ts'
+import { cleanable, filterItems, hm, inFilter, positionAt, SESSION_FILTERS, shownOf, silentLine, slippedLine, STATE, stepCapacity, toDay, toItem, toProposal, toSession } from './model.ts'
 
 test('a plan item keeps what the server states and nothing else', () => {
   const i = toItem({ id: 'a1', title: 'Write', position: 3, type: 'gesture', priority: 'high', urgent: true, due: '2026-12-08', duration: 45, duration_origin: 'proposed', creator: 'agents', overdue: true })!
@@ -109,4 +109,9 @@ test('the silent line floors the minutes and needs silent_secs', () => {
   assert.equal(s({ shown: 'silent', silent_secs: 2400 }), 'No sign of activity for 40 min')
   assert.equal(s({ shown: 'silent' }), undefined)
   assert.equal(s({ shown: 'working', silent_secs: 2400 }), undefined)
+})
+
+test('Clean up ends the idle sessions the server still holds, not working, stopped or unknown ones', () => {
+  const s = (id: string, state: string) => toSession({ id, state })!
+  assert.deepEqual(cleanable([s('a', 'inactive'), s('b', 'active'), s('c', 'stopped'), s('d', 'not_found'), s('e', 'weird')]).map((x) => x.id), ['a'])
 })
