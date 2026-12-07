@@ -121,7 +121,7 @@ fn drain(mut pipe: impl Read + Send + 'static) -> thread::JoinHandle<String> {
 }
 
 /// Maps a failed `gh` to a port error: 404 `NotFound`, quota `Failed("rate limit: ...")`.
-fn exit_error(stderr: &str, code: Option<i32>) -> PortError {
+pub(crate) fn exit_error(stderr: &str, code: Option<i32>) -> PortError {
     let msg = stderr.trim();
     let low = msg.to_lowercase();
     if low.contains("404") || low.contains("not found") {
@@ -135,13 +135,36 @@ fn exit_error(stderr: &str, code: Option<i32>) -> PortError {
     }
 }
 
+/// Which account a `gh` child acts as (ST-53 RG-ST53-5.1).
+pub(crate) enum Auth<'a> {
+    /// The machine's own sign-in (ST-34 reads).
+    Ambient,
+    /// No token variable at all: for `gh auth token`.
+    Bare,
+    /// This token only, as `GH_TOKEN`; the other token variables are removed.
+    Token(&'a str),
+}
+
 impl Gh {
     /// Stdout of `gh args`; the child lives only for the call and is killed at the timeout.
     fn run(&self, args: &[String]) -> Result<String, PortError> {
-        let mut child = Command::new(&self.bin)
-            .args(args)
+        self.run_as(args, &Auth::Ambient)
+    }
+
+    pub(crate) fn run_as(&self, args: &[String], auth: &Auth) -> Result<String, PortError> {
+        let mut cmd = Command::new(&self.bin);
+        cmd.args(args)
             .env("GH_PROMPT_DISABLED", "1")
-            .env("GH_NO_UPDATE_NOTIFIER", "1")
+            .env("GH_NO_UPDATE_NOTIFIER", "1");
+        if !matches!(auth, Auth::Ambient) {
+            for v in ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN"] {
+                cmd.env_remove(v);
+            }
+        }
+        if let Auth::Token(t) = auth {
+            cmd.env("GH_TOKEN", t);
+        }
+        let mut child = cmd
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

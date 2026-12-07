@@ -2,4 +2,5 @@
 
 pub mod forge;
 pub mod git;
+pub mod pulls;
 pub mod refresh;

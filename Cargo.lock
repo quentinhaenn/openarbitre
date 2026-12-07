@@ -70,6 +70,7 @@ dependencies = [
  "arbitre-diff",
  "arbitre-memory",
  "arbitre-plan",
+ "arbitre-prs",
  "arbitre-sources",
  "arbitre-sqlite",
  "clap",
@@ -130,10 +131,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "arbitre-prs"
+version = "0.1.0"
+
+[[package]]
 name = "arbitre-sources"
 version = "0.1.0"
 dependencies = [
  "arbitre-core",
+ "arbitre-prs",
  "serde_json",
 ]
 
