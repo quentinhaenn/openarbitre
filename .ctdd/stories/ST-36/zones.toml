@@ -1,7 +1,6 @@
 # ST-36 zones: format in CONTRIBUTING.md. A file not listed gets Full.
 # Full (by omission): crates/core/src/presence.rs, crates/cli/src/serve/{webauthn,gate}.rs
 Std = [
-  "crates/cli/src/serve/presence.rs",
   "crates/cli/src/serve/expose.rs",
   "crates/cli/src/serve/log.rs",
   "crates/web/src/stack.rs",
@@ -10,10 +9,14 @@ Std = [
   "crates/web/src/presence.rs",
 ]
 Gen = [
-  "crates/cli/src/serve/lock.rs",
   "crates/cli/src/serve/refresh.rs",
   "crates/cli/src/serve/routes.rs",
   "crates/cli/src/serve/mod.rs",
   "crates/web/src/browser.rs",
   "crates/web/src/main.rs",
+]
+# Listed in scripts/full-paths.toml: always Full (RG-76-8).
+Full = [
+  "crates/cli/src/serve/presence.rs",
+  "crates/cli/src/serve/lock.rs",
 ]

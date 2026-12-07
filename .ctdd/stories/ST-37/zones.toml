@@ -1,5 +1,8 @@
 # ST-37 zones: format in CONTRIBUTING.md. A file not listed gets Full.
 # Full (by omission): crates/agents/src/{exec,lease}.rs
 Std = [
+]
+# Listed in scripts/full-paths.toml: always Full (RG-76-8).
+Full = [
   "crates/cli/src/wiring/agents_exec.rs",
 ]
