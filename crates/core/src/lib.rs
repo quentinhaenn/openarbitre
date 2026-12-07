@@ -53,3 +53,7 @@ pub use store::*;
 pub use text_index::*;
 pub use value::*;
 pub use write::*;
+
+// probe: judge must go red (ST-22 PROP-ST22-3); never merged
+#[allow(unused_imports)]
+use std::time::SystemTime as _ProbeJudge;
