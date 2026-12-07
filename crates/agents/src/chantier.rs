@@ -3,13 +3,14 @@
 
 use serde_json::{Value, json};
 
-use crate::key::id;
+use crate::key::{id, strip_control};
 use crate::pilot::Malformed;
 use crate::refusal::{
     CHANTIER_ENDED, PHASE_INVALID, PHASE_NOT_VALIDATED, PHASE_ROLE_REFUSED,
     PHASE_TRANSITION_REFUSED, Refusal,
 };
 use crate::session::valid_name;
+use crate::wake::NOTE_MAX;
 
 pub const MAX_PHASES: usize = 12;
 pub const MAX_ROLES: usize = 8;
@@ -141,6 +142,8 @@ pub struct Entry {
     pub kind: String,
     pub phase: String,
     pub by: String,
+    /// The pilot's note of a `resumed` entry, empty otherwise (ST-52 RG-ST52-9).
+    pub note: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -209,6 +212,17 @@ fn transition(why: impl Into<String>) -> Refusal {
     Refusal::new(PHASE_TRANSITION_REFUSED, "phase", why)
 }
 
+/// RG-ST52-9: whitespace runs become one space, control characters go, trimmed; at most
+/// `NOTE_MAX` characters (refused, never cut).
+fn clean_note(raw: &str) -> Result<String, Refusal> {
+    let one_line = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    let note = strip_control(&one_line).trim().to_string();
+    if note.chars().count() > NOTE_MAX {
+        return Err(invalid("note", "at most 500 characters"));
+    }
+    Ok(note)
+}
+
 impl Chantier {
     /// RG-ST39-1.1: first phase in progress, the others closed.
     pub fn create(cycle: &[Spec], by: &str, now: u64) -> Self {
@@ -238,13 +252,29 @@ impl Chantier {
     }
 
     fn log(&mut self, kind: &str, phase: &str, by: &str, at: u64) {
+        self.log_note(kind, phase, by, "", at);
+    }
+
+    fn log_note(&mut self, kind: &str, phase: &str, by: &str, note: &str, at: u64) {
         let (kind, phase, by) = (kind.into(), phase.into(), by.into());
+        let note = note.into();
         self.history.push(Entry {
             at,
             kind,
             phase,
             by,
+            note,
         });
+    }
+
+    /// The session that handed `phase` over last (ST-52 RG-ST52-9).
+    pub fn submitter(&self, phase: &str) -> Option<&str> {
+        let last = self
+            .history
+            .iter()
+            .rev()
+            .find(|e| e.kind == "submitted" && e.phase == phase);
+        last.map(|e| e.by.as_str())
     }
 
     /// Index of the first phase that is not validated.
@@ -356,21 +386,37 @@ impl Chantier {
 
     /// RG-ST39-1.6: `validate`, `resume` or `back-<phase>`, on a phase to validate.
     pub fn decide(&self, option: &str, now: u64) -> Result<Step, Refusal> {
+        self.decide_with(option, "", now)
+    }
+
+    /// `decide` with the pilot's note (ST-52 RG-ST52-9): `resume` only, cleaned, 500 characters.
+    pub fn decide_with(&self, option: &str, note: &str, now: u64) -> Result<Step, Refusal> {
         self.live()?;
         let i = self
             .current()
             .filter(|i| self.phases[*i].state == State::ToValidate);
         let i = i.ok_or_else(|| transition("no phase is waiting for a decision"))?;
+        let note = clean_note(note);
+        let bare = || match &note {
+            Ok(n) if n.is_empty() => Ok(()),
+            Ok(_) => Err(invalid("note", "a note goes with resume only")),
+            Err(e) => Err(e.clone()),
+        };
         let mut n = self.clone();
         match option {
-            "validate" => n.validate_at(i, "pilot", now),
+            "validate" => {
+                bare()?;
+                n.validate_at(i, "pilot", now);
+            }
             "resume" => {
+                let note = note?;
                 n.phases[i].state = State::InProgress;
                 let name = n.phases[i].name.clone();
-                n.log("resumed", &name, "pilot", now);
+                n.log_note("resumed", &name, "pilot", &note, now);
             }
             o => match o.strip_prefix("back-") {
                 Some(p) if self.phases[..i].iter().any(|x| x.name == p) => {
+                    bare()?;
                     return self.reopen(p, now);
                 }
                 _ => return Err(transition(format!("unknown option {o}"))),
@@ -493,7 +539,13 @@ impl Chantier {
         let history: Vec<Value> = self
             .history
             .iter()
-            .map(|e| json!({"at": e.at, "kind": e.kind, "phase": e.phase, "by": e.by}))
+            .map(|e| {
+                let mut o = json!({"at": e.at, "kind": e.kind, "phase": e.phase, "by": e.by});
+                if !e.note.is_empty() {
+                    o["note"] = Value::String(e.note.clone());
+                }
+                o
+            })
             .collect();
         vec![
             ("phases", Value::Array(phases).to_string()),
@@ -573,6 +625,10 @@ fn entry_of(o: &Value) -> Result<Entry, Malformed> {
         kind: str_in(o, "kind")?,
         phase: str_in(o, "phase")?,
         by: str_in(o, "by")?,
+        note: match o.get("note") {
+            None => String::new(),
+            Some(n) => n.as_str().map(String::from).ok_or(Malformed)?,
+        },
     })
 }
 

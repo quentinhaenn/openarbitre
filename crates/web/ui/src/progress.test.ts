@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { absolute, canReview, cells, groups, kindWord, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, waitingForPlan, windowMessage, type Story } from './progress.ts'
+import { absolute, canReview, cells, decideInput, noteLine, NOTE_MAX, groups, kindWord, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, waitingForPlan, windowMessage, type Story } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', unreadable: false, ...o })
@@ -92,6 +92,22 @@ test('the buttons exist for a store story with an open decision only, and need t
 
 test('approve sends validate and request changes sends resume', () => {
   assert.deepEqual({ ...OPTION }, { approve: 'validate', changes: 'resume' })
+})
+
+test('only changes requested carry a note, trimmed, and a blank one is not sent (case 44)', () => {
+  assert.deepEqual(decideInput('c', OPTION.changes, '  tighten T-2 \n'), { chantier: 'c', option: 'resume', note: 'tighten T-2' })
+  assert.deepEqual(decideInput('c', OPTION.changes, ' \n '), { chantier: 'c', option: 'resume' })
+  assert.deepEqual(decideInput('c', OPTION.changes), { chantier: 'c', option: 'resume' })
+  assert.deepEqual(decideInput('c', OPTION.approve, 'left over text'), { chantier: 'c', option: 'validate' })
+  assert.equal(NOTE_MAX, 500)
+})
+
+test('the line after an answer says whether the note reached a session (case 44)', () => {
+  assert.equal(noteLine('', { push: 'push-1' }), null)
+  assert.equal(noteLine('  ', {}), null)
+  assert.equal(noteLine('fix', { push: 'push-1' }), 'Plan sent back with your note.')
+  assert.match(noteLine('fix', { push: '' })!, /kept in the history; no session could receive it/)
+  assert.match(noteLine('fix', {})!, /no session could receive it/)
 })
 
 test('a project shows its repo stories and the store stories of its repositories', () => {

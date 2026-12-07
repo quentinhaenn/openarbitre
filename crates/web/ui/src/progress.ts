@@ -161,3 +161,18 @@ export const windowMessage = (open: boolean | undefined): string | null => (open
 
 /** The `agents.chantier.decide` option of each button. */
 export const OPTION = { approve: 'validate', changes: 'resume' } as const
+
+/** Longest note the server accepts (`wake::NOTE_MAX`). */
+export const NOTE_MAX = 500
+
+/** Input of `agents.chantier.decide`: a `note` only with changes requested, and only when it is not blank. */
+export const decideInput = (chantier: string, option: string, note = ''): Obj => {
+  const n = option === OPTION.changes ? note.trim() : ''
+  return n ? { chantier, option, note: n } : { chantier, option }
+}
+
+/** The line after an answer that carried a note; `null` when none was given (the usual line stands). */
+export const noteLine = (note: string, data: Obj): string | null => {
+  if (!note.trim()) return null
+  return str(data, 'push') ? 'Plan sent back with your note.' : 'Plan sent back. The note is kept in the history; no session could receive it.'
+}

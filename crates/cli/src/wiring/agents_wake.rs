@@ -853,7 +853,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
     }
 }
 
-fn new_push(
+pub(super) fn new_push(
     key: &str,
     session: &str,
     origin: &str,

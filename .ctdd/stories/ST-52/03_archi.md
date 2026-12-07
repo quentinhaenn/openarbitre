@@ -28,3 +28,24 @@ Decisions
 13. **`skipped` is a step state** (frame 09.2), with a `reason`; it neither blocks `current` nor counts as validated.
 11. **Merge key**: `ponytail:` store rows match `state.json` rows by story name only, not by repo (two repositories with the same story id collapse onto one store row); key by (repo, name) if that happens. The rows core is `agents_progress::rows(view, data, repos)` (`pub(super)`, ST-63 calls it in-process).
 10. **Task source of a store story** is the copy's `.ctdd/stories/<work item uppercase-insensitive>/state.json`; no "only directory" fallback (a copy holds every story). Work item named after the story id is a stated convention (AGENTS.md).
+
+# PR 3: the note (archi addendum)
+
+Zone **Full** (the pilot action `decide`, the history codec, the contract line); `Progress.tsx` and `progress.ts` stay Gen. This is the one place ST-52 touches `crates/agents/`, as the plan's PR 1 header foresaw ("a separate story"): run here as a follow-up slice of the same story.
+
+| File | Role | Change |
+|---|---|---|
+| `crates/agents/src/chantier.rs` | `Entry.note`; `decide_with(option, note, now)` (cleaning, cap, which options); `decide(option, now)` stays and calls it with an empty note; `submitter(phase)`; codec writes `note` only when non-empty | extend |
+| `crates/agents/tests/chantier.rs` | rules and codec (cases 35 to 38, 41) | extend |
+| `crates/cli/src/wiring/agents_chantier.rs` | descriptor: optional `note` input, `push` output, `note` in `show` history rows; a `decide` method under the lock builds the push record in the same batch (`write_step_with`) | extend |
+| `crates/cli/src/wiring/agents_wake.rs` | `new_push` becomes `pub(super)`: the one push constructor | one word |
+| `crates/cli/src/wiring/agents_wake_tests.rs` | cases 33, 34, 39, 40, 42, 43 end to end with a `SimLauncher` | extend |
+| `CONTRIBUTING.md` | one contract line: `decide` input `note`, history `note`, output `push` | one line |
+| `crates/web/ui/src/{progress.ts,progress.test.ts,store.tsx,screens/Progress.tsx}`, `crates/web/dist/` | `NOTE_MAX`, `decideInput`, `noteLine`; the textarea; wording removed | extend, rebuild |
+
+Decisions
+14. **Reuse the ST-38b push** (`new_push`, `PushKind::Pilot`, `push_tick`): the note is a pilot message with context, not a new kind. One queue, one delivery, one alert rule. The key is deterministic (`push_key`): no randomness, no second writer.
+15. **Same batch**: the push record rides in the `own` writes of the transition (`pilot::write`), so a crash leaves both or neither. The push is a notice and the history holds the note, so a lost push is harmless (ST-38b decision 2).
+16. **Target = submitter of the phase** (A-9): the session of the work item that handed the plan over is the one whose role fits the phase after `resume` and that knows the plan. The project's orchestrator session (frame wording "a note to the orchestrator") is a different session that a work item does not name; reversible by changing `submitter` to a lookup of the orchestrator.
+17. **`resume` only** (A-10): see RG-ST52-9. `ponytail:` a note on `back-<phase>` needs a push to a session of the reopened phase's roles; add when the screen offers `back-` (A-4).
+18. **No schema max on `note`**: the rule refuses over 500 after cleaning; the input size is bounded by the pilot route's body limit. `ponytail:` a schema `max_length` if a caller other than the screen sends megabytes.

@@ -39,7 +39,7 @@ A story is waiting for plan review when `waiting = plan`. The row carries its pl
 ## RG-ST52-5: Approve and request changes, existing actions only
 - **Approve** = `agents.chantier.decide {chantier, option: "validate"}` (pilot only, `POST /api/pilot/agents.chantier.decide`, body `{input: {chantier, option}}`, `pilotRoute` -> `gate::go`). The phase becomes `validated`, the next one starts (ST-39 RG-ST39-1.x). `gate::go` requires the open presence window for every pilot action (`window(ctx)`, `gate.rs`): without it the answer is the refusal `presence_required`, shown with its message and a pointer to open the window. No go gesture, no confirmation, no new action, no presence rule change (A-6).
 - **Request changes** = `agents.chantier.decide {chantier, option: "resume"}`: the plan step returns to `in_progress`, later steps stay closed, a `resumed` history entry is written. `back-<phase>` is the other answer, to an earlier step; the screen offers none by default (A-4).
-- **The note**: `decide` takes `chantier` and `option` only, and a `ph-` decision item refuses `choose`. **No existing field carries a note**: gap, see arbitrations A-3. Until answered, "Request changes" sends `resume` without a note, and the screen says so.
+- **The note**: PR 1 and PR 2 had no field to carry it (arbitrations A-3). PR 3 adds the optional `note` of `decide` and relays it to the session: RG-ST52-9 and 10 below.
 - The screen offers both buttons (enabled only while the presence window is open, else the message) only when the row's `source` is `store`, `waiting = plan` and `decision` is not empty. A refusal (`phase_transition_refused`, e.g. someone answered first) shows its message and re-reads.
 
 ## RG-ST52-6: Frame fields added in PR 2 (add-only) `@Invariant`
@@ -81,3 +81,43 @@ Approve (`validate`) and Request changes (`resume`) exist when `canReview` (stor
 | 21 | pilot route `decide validate` with the presence window closed | refusal `presence_required`, plan still `to_validate` | 5 |
 | 22 | store story, work item `st-52`, copy holds 25 story directories | tasks of `ST-52/state.json` only; work item `epic-x` finds none | 2 |
 | 23 | store record with `end` `abandoned` | row `end` abandoned, `decision` empty, no buttons | 1, 5 |
+
+# PR 3: the note of "Request changes" (follow-up slice, full cycle)
+
+Sources: arbitrations A-3 (option b), A-9, A-10; frame 06 (`.ctdd/stories/ST-45/wireframe/README.md` journey 6, step 3: "Request changes (a note to the orchestrator)"); `crates/agents/src/chantier.rs` (`decide`, `Entry`, codec), `crates/agents/src/wake.rs` (`push_text`, `NOTE_MAX`), `crates/cli/src/wiring/agents_chantier.rs` (`transition`, `write_step`), `agents_wake.rs` (`new_push`, `push_tick`, `reserve_resume`), `docs/decisions/ST-38b-resume-push.md`. Zone: **Full** for `chantier.rs` and the wiring (pilot action, history codec, contract line); the screen stays Gen.
+
+## Glossary (additions)
+| Term | Definition |
+|---|---|
+| note | text the pilot adds when sending a plan back; stored in the `resumed` history entry and pushed to the session that handed the phase over. |
+| submitter | `by` of the last `submitted` history entry of the phase being decided: a session id of the work item. |
+
+## RG-ST52-9: The note on `decide` `@Invariant`
+`agents.chantier.decide` gains an optional input `note` (string, add-only; absent = empty). Refusals are `phase_invalid` with field `note` (the existing id), raised after the existing ones (ended, nothing waiting, unknown option), before anything is written.
+- **Cleaning** (one rule, `Chantier::decide_with`): every run of whitespace, line breaks included, becomes one space; control characters are stripped (`strip_control`); the result is trimmed. A note empty after cleaning is **no note**: no refusal, nothing stored, no push.
+- **Cap**: 500 characters after cleaning (`wake::NOTE_MAX`, the number already used for the cut of a sent-back note and of a pushed body: one number for "a note"). More is refused, never cut: the pilot wrote it, and a silently shortened request changes what he asked for. The screen stops at 500 and shows the count.
+- **Which options**: `resume` only. `validate` (Approve sends no note, frame 06) and `back-<phase>` with a non-empty note are refused. Why: a note has a reader only through the push, and the push wakes the submitter in the phase's roles (`reserve_resume` -> `launch_allowed`); after `back-<phase>` the phase's roles are not the submitter's, so the push would fail on every tick. Refused rather than ignored: a note that vanishes without a word is worse than an error (A-10).
+- **Stored**: the `resumed` entry gains `note`. The history entry is add-only: the JSON key `note` is written only when non-empty, so a record without notes is byte-identical to one written before; an entry without the key decodes with an empty note. `agents.chantier.show` history rows gain `note` (empty when none).
+- **Relayed** (the ST-38b path, no second one): in the same batch as the transition, one push record (`push`, origin `pilot`, kind `pilot`, state `pending`, text from `wake::push_text(PushKind::Pilot)`: `changes requested on the <phase> phase of <chantier>: <note>`) for the **submitter**, provided: the note is non-empty, the option is `resume`, a non-released session record of this work item has that id, and the launcher can push (`can_push`). Delivery, waiting for an idle session, retries, the alert after 10 minutes: the ST-38b rules (`push_tick`), unchanged. Push id = `push_key(chantier, "changes", <time ms>)`; a repeated call cannot queue twice since the second `decide` finds no phase waiting.
+- **No session to reach**: no submitter entry, a released or unknown session, or a launcher that cannot push: the decision applies, the note is stored in the history, no push is queued. Never a refusal (the pilot's answer must not depend on a session's health).
+- **Output** (add-only): `push` = the push id, empty when none was queued. The screen says which.
+- **Unchanged**: pilot only, presence window (A-6), the lock, the decision item closed in the same batch, `withdraw`.
+
+## RG-ST52-10: The note on the screen `@Invariant`
+"Request changes" shows a note field (textarea, 500 characters, count shown) in the plan review panel, only when `canReview`. Approve sends no `note` key. Request changes sends `note` only when non-empty after trimming; the screen never demands one. After a successful answer the line reads "Plan sent back with your note." when `push` is non-empty, "Plan sent back. The note is kept in the history; no session could receive it." when a note was given and `push` is empty, and the existing "Done." when no note was given. The note is kept when the answer is refused, emptied when it succeeds, and the field belongs to its story (switching story shows an empty field). A line under the field says sessions of the work item can read the note. The "note is not sent" sentence is removed. Pure helpers in `progress.ts`: `NOTE_MAX`, `decideInput`, `noteLine`.
+
+## Cases (PR 3)
+| # | Case | Expected | Rule |
+|---|---|---|---|
+| 33 | plan `to_validate`, submitted by `s-a`; `decide resume` with note `tighten T-2` | plan `in_progress`; the `resumed` entry has `note`; one push `pending` to `s-a`, text `OpenArbitre: message from the pilot: changes requested on the plan phase of c: tighten T-2 [push-...]`; output `push` = its id | 9 |
+| 34 | the push of 33, tick on a stopped `s-a` | delivered by the existing delivery: the tool is resumed with that text | 9 |
+| 35 | note `" \n\t "` or absent | as before: no `note` key stored, no push, `push` empty | 9 |
+| 36 | note of 500 characters; of 501; of 501 spaces then `x` | accepted, and the text delivered to the tool contains all 500 characters; refused `phase_invalid` (plan still `to_validate`, no push, no entry); accepted (cleaned to `x`) | 9 |
+| 37 | note `"a\r\n b\u{7}\tc"` | stored `a b c` | 9 |
+| 38 | `validate` with a note; `back-specs` with a note | refused `phase_invalid`, plan still `to_validate`; `validate` with an empty note is the old behaviour | 9 |
+| 39 | submitter session released, or its record absent, or no `submitted` entry | decision applied, note stored, `push` empty, no push record | 9 |
+| 40 | launcher without `SendReply` | decision applied, note stored, no push record | 9 |
+| 41 | a history written before this slice (no `note` key); an entry whose `note` is not a string | decodes with empty note; the second does not decode (`chantier_record_invalid`) | 9 |
+| 42 | `show` after case 33 | the `resumed` history row has `note`; other rows `""` | 9 |
+| 43 | `decide resume` twice with a note | the second is refused `phase_transition_refused`; one push only | 9 |
+| 44 | screen: textarea only when `canReview`; Approve payload has no `note`; Request changes payload carries the trimmed note, none when empty; count and limit 500; the three result lines | `progress.test.ts` | 10 |

@@ -17,6 +17,8 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Options**: (a) no note in this story: "Request changes" = `decide resume`, the screen says the note is not sent; (b) a follow-up story adds an optional `note` to `decide`, stored add-only in the history entry (touches `crates/agents/`, `Entry` and its codec, when the crate is free); (c) send the note as a reply to the work item's session through the existing reply path (to be checked, the session may be stopped).
 - **Recommendation**: (a) now, (b) as a small follow-up story; (c) is fragile.
 
+- **Decided (Quentin, 2026-12-07): option (b) plus the relay of (c) through the ST-38b pushed reply (PR 3).** Detail of the two choices left to the implementer: A-9, A-10.
+
 ## A-4 : Which button sends the plan back, `resume` or `back-<phase>`?
 - **Question**: "Request changes" on a plan that is `to_validate` can keep the plan current (`resume`, the planner reworks) or go back to the specs (`back-specs`).
 - **Options**: (a) `resume` only; (b) also a menu of earlier steps.
@@ -32,3 +34,13 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Question**: the story said approve has "no presence window". The pilot route runs every pilot action through `gate::go`, which requires the open window (`crates/cli/src/serve/gate.rs`, `window`). `agents.chantier.decide` is pilot-only, so approving a plan from the screen needs the window; so does Request changes.
 - **Options**: (a) keep it: the screen disables the buttons with "open the presence window" while it is closed (no go, no confirmation); (b) a second route or a non-pilot variant of `decide` without the window: changes the presence and authorization rules (frozen contract, full cycle, a story of its own).
 - **Recommendation**: (a): a plan approval starts agent work, the window is the existing proof of presence, and the cost is one Touch ID the pilot already gives for every other answer.
+
+## A-9 : Which session receives the note?
+- **Question**: frame 06 says "a note to the orchestrator". A work item has sessions (planner, skeleton, ...); the project's orchestrator session is another one and no work item names it.
+- **Options**: (a) the session that handed the plan over (the `submitted` entry of the phase): its role fits the phase after `resume`, it knows the plan; (b) the orchestrator session of the project (needs a lookup by repo, `orchestrates`; a work item without one has no reader).
+- **Default taken (a)**, reversible: only `Chantier::submitter` and its caller change. No session to reach is never a refusal: the note stays in the history.
+
+## A-10 : A note with `validate` or `back-<phase>`: refused or ignored?
+- **Question**: the screen sends a note only with Request changes (`resume`). An API caller may send one with another option.
+- **Options**: (a) refuse `phase_invalid` field `note` (loud, nothing written); (b) ignore it (silent loss); (c) accept on `back-<phase>` and store it without a push (no reader).
+- **Default taken (a)**, reversible by relaxing one condition in `decide_with`. A push after `back-<phase>` would fail on every tick (the submitter's role is not allowed in the earlier phase, `reserve_resume`).
