@@ -2,7 +2,7 @@
 
 ## PR 2, interface (T-5, T-6)
 
-Phase 8: the `reviewer` and `ponytail:ponytail-review` skills were invoked on the diff `origin/main..st-70/pr2`. Both returned instructions only; their axes and formats were applied by hand. PR 1 (server, T-1 to T-4) is not written yet and gets its own section.
+Phase 8: the `reviewer` and `ponytail:ponytail-review` skills were invoked on the diff `origin/main..st-70/pr2`. Both returned instructions only; their axes and formats were applied by hand. PR 1 (server) has its own section below.
 
 ### Verdict: APPROVED, with the gaps below named
 
@@ -43,3 +43,45 @@ Survivors: none.
 
 ### Mutation catch-up (suspended this sprint)
 `crates/web/ui` is TypeScript; no mutation tool applies.
+
+## PR 1, server (T-1 to T-4)
+
+Phase 8: the `reviewer` and `ponytail:ponytail-review` skills were invoked on the diff `origin/main..st-70/pr1`. Both returned instructions only; their axes and formats were applied by hand.
+
+### Verdict: APPROVED
+
+### Conformity
+| Rule | Status | Notes |
+|---|---|---|
+| RG-ST70-1.1 derivation, rows 1 to 9 | covered | `agents_shown.rs` unit tests with literal words, boundary 1 800 000 / 1 800 001 ms, proptest for the closed list |
+| RG-ST70-1.2 read only, INV-ST70-3 | covered | row 12: same rows twice, same number of store writes |
+| RG-ST70-2.1 asks, rows 8 to 10, 9b | covered | store tests: decision, by-hand, authorize, go, consumed go, sent back, unproven, unnamed, two asks |
+| RG-ST70-3.1 last sign, rows 11, 11c, 11d | covered | temp-home tests with `set_times`; Sim scripted answers on the list |
+| Contract line, glossary, decision record | covered | `CONTRIBUTING.md` (2 rows, 1 bullet), `docs/decisions/ST-70-session-states.md` |
+| A-1 to A-6 defaults | held | A-6: port method `Launcher::last_sign` |
+
+### Gaps (not hidden)
+- Row 11b (long command shown silent) is a stated ceiling, not tested.
+- "Reads the sign for an `active` session only" is an optimisation: dropping the guard gives the same words, so no test can kill it (equivalent mutant).
+- The proptest repeats the threshold of the code; the boundary is held by the unit and store tests.
+- No check against a real Claude home by eye.
+
+### Findings applied
+- Ponytail: the empty-depositor `remove("")` after the loop folded into the filter of `asks`.
+- Reviewer: `transcript_file` is one helper shared by `effective_model_in` and `last_sign_in` (no copy; ST-43 had not defined one).
+
+### Wrong cases tried
+Each broken once, the named test fails, then restored:
+1. Id guard removed in `transcript_file`: `no_file_no_home_or_an_odd_id_gives_none`.
+2. Sub-agent folder ignored: `a_newer_sub_agent_transcript_wins...`.
+3. `>=` instead of `>` on the age: `silence_is_strictly_after_thirty_minutes...` and `the_threshold_is_exact_to_the_millisecond_row_2`.
+4. Rows 4 and 5 swapped: `the_tool_prompt_comes_before_an_ask...`.
+5. Rows 1 to 3 after row 5: `an_ended_session_shows_no_wait...` (unit and store).
+6. Authorized requests counted: `a_failed_critical_run...`, `an_authorize_waits...`.
+7. `verified` ignored: `an_unproven_or_unnamed_depositor_gives_no_ask_row_10`.
+8. `waiting()` ignores the recipient: `a_request_addressed_to_the_agent_is_no_ask_row_9`.
+Survivor: the `active`-only guard on the sign read (equivalent).
+
+### Mutation catch-up (suspended this sprint)
+`crates/cli/src/wiring/agents_shown.rs`, `crates/cli/src/wiring/agents_session.rs` (`session_list`), `crates/cli/src/wiring/agents.rs` (`waiting`), `crates/agents/src/adapters/claude_code.rs` (`transcript_file`, `last_sign_in`), `crates/agents/src/launcher.rs` (`SimLauncher::last_sign`).
+

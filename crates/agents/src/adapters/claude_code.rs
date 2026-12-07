@@ -223,16 +223,37 @@ fn claude_home() -> Option<PathBuf> {
 }
 
 /// `<home>/projects/<cwd slug>/<tool session>.jsonl`; the id comes from the tool, never a path.
-pub fn effective_model_in(home: &Path, tool_session: &str) -> Option<String> {
+fn transcript_file(home: &Path, tool_session: &str) -> Option<PathBuf> {
     if tool_session.is_empty() || tool_session.contains(['/', '\\', '.']) {
         return None;
     }
-    let file = std::fs::read_dir(home.join("projects"))
+    std::fs::read_dir(home.join("projects"))
         .ok()?
         .flatten()
         .map(|d| d.path().join(format!("{tool_session}.jsonl")))
-        .find(|p| p.is_file())?;
-    model_from_transcript(&tail(&file)?)
+        .find(|p| p.is_file())
+}
+
+pub fn effective_model_in(home: &Path, tool_session: &str) -> Option<String> {
+    model_from_transcript(&tail(&transcript_file(home, tool_session)?)?)
+}
+
+/// Latest write time (ms) over the transcript and `<id>/subagents/*.jsonl` (ST-70 RG-ST70-3.1).
+// ponytail: a `read_dir` of `projects/` per call; cache per list call if it shows in a timing
+// (`docs/decisions/ST-70-session-states.md`).
+pub fn last_sign_in(home: &Path, tool_session: &str) -> Option<u64> {
+    let main = transcript_file(home, tool_session)?;
+    let subs = std::fs::read_dir(main.with_extension("").join("subagents"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|d| d.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "jsonl"));
+    let ms = |p: PathBuf| {
+        let t = std::fs::metadata(p).ok()?.modified().ok()?;
+        Some(t.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64)
+    };
+    std::iter::once(main).chain(subs).filter_map(ms).max()
 }
 
 /// The last 64 KB of a file as text.
@@ -332,6 +353,10 @@ impl Launcher for ClaudeCode {
 
     fn effective_model(&self, tool_session: &str) -> Option<String> {
         effective_model_in(&claude_home()?, tool_session)
+    }
+
+    fn last_sign(&self, tool_session: &str) -> Option<u64> {
+        last_sign_in(&claude_home()?, tool_session)
     }
 
     fn stop(&self, tool_ref: &str) -> Result<(), String> {

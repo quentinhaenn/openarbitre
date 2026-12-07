@@ -41,6 +41,8 @@ mod reply;
 mod role;
 #[path = "agents_session.rs"]
 mod session;
+#[path = "agents_shown.rs"]
+mod shown;
 #[path = "agents_wake.rs"]
 mod wake;
 pub(crate) use session::{Proven, proven, session_facts};
@@ -1009,6 +1011,10 @@ pub(crate) struct RequestFact {
     pub session: String,
     pub repo: String,
     pub critical: bool,
+    /// The gesture form (`decision`, `by_hand`, `authorize`).
+    pub form: String,
+    /// A go is recorded (ST-70 asks).
+    pub authorized: bool,
 }
 
 /// The requests that wait for the pilot: item active, addressed to the pilot. A gesture without its item is
@@ -1032,6 +1038,8 @@ pub(crate) async fn waiting<S: Store>(
             session: t("session"),
             repo: t("repo"),
             critical: is_critical(&settings, &t("target"), &t("command")),
+            form: t("form"),
+            authorized: !t("authorized").is_empty(),
             id,
         });
     }
