@@ -63,3 +63,7 @@ export const scopesOf = (p: Projects | null, requestId: string): string[] => {
   const { project } = placement(p).request(requestId)
   return project === NO_PROJECT ? GLOBAL_SCOPES : [project]
 }
+
+/** The first notes of an `arbitre.memory.search` answer, for the project page. */
+export const topNotes = (d: Obj, n = 3): { id: string; statement: string }[] =>
+  list(d, 'results').flatMap((o) => (str(o, 'id') && str(o, 'statement') ? [{ id: str(o, 'id')!, statement: str(o, 'statement')! }] : [])).slice(0, n)
