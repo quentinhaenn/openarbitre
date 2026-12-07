@@ -37,3 +37,13 @@ First fit instead of prefix (`case_3_the_day_keeps_a_prefix_not_a_first_fit`); l
 ## Mutation catch-up (suspended in sprint v4.1)
 
 `crates/plan/src/arbitrate.rs`, `crates/plan/src/dayarb.rs`, `crates/plan/src/week.rs` (`due_late`), `crates/plan/src/weekplan.rs` (`candidates`).
+
+## Independent review
+
+Read adversarially (the `reviewer` and `ponytail-review` skills return instructions only). Specs, arbitrations, `arbitrate.rs`, `dayarb.rs`, the `week.rs`/`weekplan.rs` diff, ST-12 week tests (green, `due_late` is the same expression as before).
+
+Verdict: APPROVED. Prefix rule, window `T+1..T+7`, overflow seed from `T+8`, fixpoint, amended-not-recomputed, apply guard and `proposal_changed` all match the specs.
+
+- R-1 is right: an urgent question offering a day the same proposal just filled would be wrong at the next read. R-2 is right: the schema type is one text.
+- [MINOR, fixed] Three survivors from wrong cases tried: window of 6 or 8 days (no test at the `T+7`/`T+8` boundary); late-by-push for an item with no room in the window (the `noroom` branch of the fixpoint); R-1 itself (urgent question reading the base room instead of the room after the pushes). Three tests added in `arbitrate.rs`; each mutation now fails.
+- [MINOR, fixed] `.filter(|i| !urgent.contains(i))` in the fixpoint was dead: the pushed and no-room items come from the non-urgent rest. Removed.

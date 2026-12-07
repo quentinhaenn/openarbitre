@@ -177,7 +177,6 @@ pub(crate) fn arbitrate_day(
                     .copied()
                     .filter(|&i| due_late(list[i].due.as_deref(), None)),
             )
-            .filter(|i| !urgent.contains(i))
             .collect();
         if late.is_empty() {
             break r;
@@ -708,5 +707,42 @@ mod tests {
         assert_eq!(ids(&p.stay), ["p"]);
         assert_eq!(changes(&p), ["t@2026-01-13"]);
         assert_eq!(p.moves[0].why, Why::New);
+    }
+
+    #[test]
+    fn the_pushing_window_ends_on_t_plus_7() {
+        let list = [on(item("a", 360), MON), on(item("b", 100), MON)];
+        let mut c = [0u32; 14];
+        (c[0], c[7]) = (360, 360);
+        let p = day(&c, &[], &list);
+        assert_eq!(changes(&p), ["b@2026-01-19"]);
+        assert!(p.questions.is_empty());
+        let mut c = [0u32; 14];
+        (c[0], c[8]) = (360, 360);
+        let p = day(&c, &[], &list);
+        assert!(p.changes.is_empty());
+        assert_eq!(p.questions[0].options[1].0, "plan:2026-01-20");
+    }
+
+    #[test]
+    fn a_due_item_with_no_room_in_the_window_comes_in_today() {
+        let mut c = [0u32; 14];
+        (c[0], c[9]) = (360, 360);
+        let list = [on(item("a", 360), MON), due(item("b", 120), "2026-01-13")];
+        let p = day(&c, &[], &list);
+        assert_eq!((ids(&p.stay), p.stay[0].why), (vec!["b"], Why::Urgent));
+        assert_eq!(p.questions[0].item, "a");
+    }
+
+    #[test]
+    fn an_urgent_question_offers_the_room_left_after_the_pushes() {
+        let list = [
+            hot(on(item("u1", 240), MON)),
+            hot(on(item("u2", 240), MON)),
+            on(item("p", 300), MON),
+        ];
+        let p = week(&[], &list);
+        assert_eq!(changes(&p), ["p@2026-01-13"]);
+        assert_eq!(p.questions[0].options[1].0, "plan:2026-01-14");
     }
 }
