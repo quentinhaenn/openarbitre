@@ -72,3 +72,34 @@ PASSES WITH RESERVATIONS. The shape holds: a pure mapping, a one-function transp
 
 ## Open for the independent read
 Whether `keyring` binds items to the creating binary (A-7, measured in T-6); whether the Desktop client works without a `client_secret` (the page says optional; the guide and `--secret-stdin` cover both).
+
+---
+
+# Independent read (second pass)
+
+Reader: independent agent, adversarial on security, 2026-12-07. Read: all of `.ctdd/stories/ST-10/`, `docs/google-calendar-setup.md`, S8, ST-01 dependencies, ST-11 specs, `crates/plan/src/agenda.rs`, `Cargo.lock` (no `tokio`, `reqwest`, `rustls`, `ureq`, `hyper`, `ring`; `tiny_http`, `jiff`, `sha2`, `getrandom` present). Pages fetched: Google native-app OAuth <https://developers.google.com/identity/protocols/oauth2/native-app> ("Always use PKCE", `state` recommended, secret optional, "Desktop apps are public clients", refresh tokens "always returned for installed applications"); Google OpenID Connect <https://developers.google.com/identity/openid-connect/openid-connect> (step 5, direct-channel exemption from signature validation); curl manpage <https://curl.se/docs/manpage.html> (`-q` only as first parameter; config escapes; `-K -` reads stdin); `keyring` <https://docs.rs/keyring/4.2.0/keyring/> and `apple-native-keyring-store` <https://docs.rs/apple-native-keyring-store/latest/apple_native_keyring_store/> (nothing about ACLs). Not verified by running: any keychain behaviour, curl's config-error echo, ureq's proxy handling.
+
+Verdict: PASSES WITH RESERVATIONS. Findings I was confident about are applied to specs, plan and archi; choices are in `arbitrations.md` (A-3, A-5, A-7 annotated).
+
+## Blocking
+- **I-1 PR 1 could not pass its own cases.** Cases 45, 46, 55 run through the binary and need the agenda built from the stored account, but `modules.rs` was in T-6 (PR 2). Applied: moved to T-3; PR 1 reads index and 0600 file store (selected by a `test-actions` variable on every OS).
+- **I-2 curl hardening missing**: no `-q` (a `~/.curlrc` with `proxy`, `insecure`, `location` or `output` silently changes a request carrying the refresh token), no `--proto =https` or redirect limit, and curl's stderr can echo a config line holding a secret. Applied in RG-ST10-6: first arg `-q`, `--proto =https --proto-redir =https --max-redirs 0 --tlsv1.2`, scrubbed `CURL_*`/`SSL_CERT_*`, stderr discarded and classified by exit code; cases 45b, 45c.
+- **I-3 curl resolved from `PATH`**: a same-user `curl` earlier on `PATH` receives every secret on stdin. Applied: absolute `/usr/bin/curl` on macOS; override `ARBITRE_CURL` only under `test-actions` (case 45d). launchd: ST-11's plist sets no `PATH`; launchd's default is `/usr/bin:/bin:/usr/sbin:/sbin`, which holds curl, so the job works. It carries no `HTTPS_PROXY`: a user behind a proxy sees the job fail `Unreachable` (documented limit, minor).
+
+## Major
+- **I-4 A-7 names a feature that does not exist.** keyring 4.x is a facade over `keyring-core` and store crates and has no ACL API. Applied: archi and A-7 reworded; T-6 measurement made precise (identical copy passes, `security -w` dialog, other build dialog; `cargo tree` for the real crate list); the file store ruled out as a macOS fallback.
+- **I-5 account id unvalidated** though it names the keychain account, an index line and a file (`calendar.google.<id>`): a newline forges an index line, `/` or `..` escapes the directory. Applied: charset and length check, case 37b.
+- **I-6 id_token checks too thin.** Google's no-signature exemption assumes a client secret over a direct channel; a Desktop client may have none. Applied: check `aud`, `iss`, `exp`, `email_verified`.
+- **I-7 a wrong `state` ended the flow**: a local process or web page probing the port aborts `connect` (denial only; PKCE protects the code). Applied: 400 and keep waiting.
+- **I-8 rotated `refresh_token`** in a refresh answer ignored: the stored one would die silently. Applied (case 37c).
+- **I-9 A-5 honesty**: not silent today (ST-09 AC-2.2, ST-11 signal), but interactive day views show the full setting with one line of cause. Options in A-5; recommend (a+).
+
+## Minor
+- I-10 `disconnect` with Google unreachable: delete locally anyway, say the token was not revoked (applied to T-6).
+- I-11 The `test-actions` base-URL override (T-5) must be a `cfg`, not a runtime variable (applied to the plan; enforce at review).
+- I-12 YAGNI: the 0600 file store is now a PR 1 test vehicle; ship it as `cfg(not(target_os = "macos"))` only. The index file stays (keyring cannot enumerate). Nothing else to cut.
+- I-13 Observer: two hosts are right (`oauth2.googleapis.com` token and revoke, `www.googleapis.com` events; the browser contacts `accounts.google.com`). Tests never reach the network: fake curl plus the observer's proxy env (cut mode refuses real connections even if the fake were missed). `ALLOWED` rows are inert in PR 1: acceptable.
+- I-14 Consent, status and disconnect outside the catalogue: confirmed (RG-ST10-7, case 51); residual of F-5 stands.
+
+## Checks that found nothing
+Loopback + PKCE S256 + `state` match Google's page; `access_type=offline` is harmless; the 7-day risk on Internal apps is unchanged (T-8 measures); secrets on stdin are absent from `ps` and the environment.
