@@ -6,6 +6,7 @@ use arbitre_core::{ActionDescriptor, ActionError, Property, Schema, Value};
 use arbitre_memory::answer::{self, Adjust};
 use arbitre_memory::key::Locator;
 use arbitre_memory::ops::{self, Ctx};
+use arbitre_memory::reach::Access;
 use arbitre_memory::record::{QKind, Question};
 use arbitre_memory::tbox::{Entry, Sort, is_frozen};
 
@@ -424,7 +425,7 @@ fn locators(keys: &[String], repos: &[String]) -> Vec<Locator> {
 }
 
 fn confirm(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
-    let project = project_of(input, env)?;
+    let project = project_of(input, env, Access::Write)?;
     let id = text(input, "id").unwrap_or_default();
     let keys = run(ops::concerns(env.store, &project.scope(), id))?;
     let files: Vec<Locator> = locators(&keys, &project.repos)
@@ -453,7 +454,7 @@ fn confirm(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
 }
 
 fn correct(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
-    let project = project_of(input, env)?;
+    let project = project_of(input, env, Access::Write)?;
     let id = text(input, "id").unwrap_or_default();
     let keys = run(ops::concerns(env.store, &project.scope(), id))?;
     let attest = attestation(input, env, &project, &locators(&keys, &project.repos))?;
@@ -467,7 +468,7 @@ fn correct(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
 }
 
 fn reconcile(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
-    project_of(input, env)?;
+    project_of(input, env, Access::Write)?;
     let (by, _) = who(env)?;
     let c = ctx(env, "");
     run(ops::reconcile(env.store, &c, &by))?;

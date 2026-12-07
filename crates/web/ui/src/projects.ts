@@ -54,3 +54,12 @@ export function projectInput(name: string, environment: string, repos: string) {
   const n = name.trim()
   return n ? { name: n, environment, repos: repos.split(',').map((r) => r.trim()).filter(Boolean) } : null
 }
+
+/** The two global scopes of the memory (ST-55). */
+export const GLOBAL_SCOPES = ['global:employer', 'global:personal']
+
+/** The scopes to ask for the notes of a request: its project, or both global scopes when it has none. */
+export const scopesOf = (p: Projects | null, requestId: string): string[] => {
+  const { project } = placement(p).request(requestId)
+  return project === NO_PROJECT ? GLOBAL_SCOPES : [project]
+}

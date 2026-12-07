@@ -30,7 +30,7 @@ fn fake_language_violation_through_unchanged_core() {
         (
             v.at.as_str(),
             v.from.as_str(),
-            v.imports.as_str(),
+            v.imports.as_deref().unwrap(),
             v.invariant.as_str()
         ),
         ("a/x.fake:1:8", "fake:a", "fake:b/c", "a-not-b")

@@ -38,14 +38,14 @@ One owner per path. Merge commits, one at a time.
 - Wrong case tried: read the working tree instead of the checkout (case 16's dirty edit leaks, test fails); `main_tree` returning the cwd (case 37 fails).
 
 ### T-5: `diff.summarize`, `lib::summarize`, the record (Full lib / Gen wiring, 0.7 h, deps: T-1 to T-4, **ST-24 merged**)
-`arbitre_diff::summarize(cwd, head, base) -> Result<Computed, ActionError>` (RG-ST64-5 steps 1 to 6); wiring: descriptor, `store_summary` / `stored_summary` (RG-ST64-4), default-base-only storing `[DA F-4]`, clone entry write (RG-ST64-8), `revalidate` problem `summary_unreadable`.
-- Completion: cases 12 (summarize part), 13, 14, 15, 16, 17, 18, 19, 20, 21, 29 through the binary on temp repositories (human and `--json`); conformance and `network.rs` green with `diff` enabled (case 40) `[DA F-7]`.
-- Wrong case tried: store when `--base` is given (case 18 fails); write unconditionally (case 14's log-gain assertion fails); skip the head existence check (case 20 fails).
+`arbitre_diff::summarize(cwd, head, base) -> Result<Computed, ActionError>` (RG-ST64-5 steps 1 to 6); wiring: descriptor with `--pr` (RG-ST64-7 write mode: clone entry re-verified, `has_commit`, `git fetch` with deadline and env `[DA F-12]`, head from `FETCH_HEAD`), `store_summary` / `stored_summary` (RG-ST64-4), default-base-only storing `[DA F-4]`, clone entry write (RG-ST64-8), `revalidate` problem `summary_unreadable`.
+- Completion: cases 12 (summarize part), 13, 14, 15, 16, 17, 18, 19, 20, 21, 25, 26 (summarize part), 27, 28, 29 through the binary on temp repositories (human and `--json`); conformance and `network.rs` green with `diff` enabled (case 40) `[DA F-7]`.
+- Wrong case tried: store when `--base` is given (case 18 fails); write unconditionally (case 14's log-gain assertion fails); skip the head existence check (case 20 fails); fetch before checking the clone's origin (case 24 runs the shim, fails); build the refspec with a destination (case 28 fails).
 
-### T-6: `diff.summary` and the fallback (Gen wiring, 0.6 h, deps: T-5, T-9)
-Descriptor; RG-ST64-1 with `pr_locator`; stored lookup; fallback (RG-ST64-7): clone entry re-verified, `has_commit`, `git fetch` with deadline and env `[DA F-12]`, compute, store, answer; errors in the spec's order.
-- Completion: cases 22 to 28 and 30 through the binary; the fetch uses `url.<bare>.insteadOf` over `https://github.com/o/r`, so no network is touched; a fetch shim proves case 26 (no fetch when the head is present) and that the stored path never fetches (INV-ST64-4); `git for-each-ref` before and after (case 28).
-- Wrong case tried: answer a record whose `head` differs (case 30 fails); fetch before checking the clone's origin (case 24 runs the shim, fails); build the refspec with a destination (case 28 fails).
+### T-6: `diff.summary`, a pure read (Gen wiring, 0.5 h, deps: T-5, T-9)
+Descriptor; RG-ST64-1 with `pr_locator`; stored lookup; on a miss the clone path in read mode (RG-ST64-7): clone entry re-verified, `has_commit`, compute, answer; **no store write, no fetch**; errors in the spec's order.
+- Completion: cases 22, 23, 24, 26 (read part), 30 and 41 through the binary; a fetch shim proves that `summary` never fetches, with the head present or absent (INV-ST64-4); case 41 compares the store (records and log) and the clone's object listing before and after, for a hit, a compute and a `head_unavailable` (INV-ST64-7).
+- Wrong case tried: answer a record whose `head` differs (case 30 fails); call `store_summary` on the compute path (case 41's store comparison fails); run `git fetch` on a missing head (case 41's shim fails); check out the head into the clone's own object database instead of a temp checkout (the object listing changes, case 41 fails).
 
 ### T-7: acceptance through the binary and a real push (tests, 0.6 h, deps: T-3, T-5, T-6)
 `crates/cli/tests/diff_summary.rs`: the G1 fixture, a bare remote, `arbitre diff hook install` then `git push` (cases 34, 35 with `ARBITRE_STORE` pointing at an unwritable file and with the module disabled), case 33, case 39 is T-8's.
@@ -53,7 +53,7 @@ Descriptor; RG-ST64-1 with `pr_locator`; stored lookup; fallback (RG-ST64-7): cl
 - Wrong case tried: run case 34 with the hook not installed (no record: the test distinguishes the two states).
 
 ### T-8: greyed text, docs, push step line (Gen/doc, 0.3 h, deps: T-5 merged for the `AGENTS.md` line)
-`greyed.ts` + `greyed.test.ts` (case 39); `docs/diff-check.md` "Decision summary" (command, hook, record, fallback, limits of RG-ST64-13, that enabling module `diff` is what turns the gate on `[DA F-6]`, uninstall = delete the file); `CONTRIBUTING.md` glossary rows; **`AGENTS.md` bullet** (RG-ST64-11) last, after the command exists on `main`.
+`greyed.ts` + `greyed.test.ts` (case 39); `docs/diff-check.md` "Decision summary" (command, hook, record, `summarize --pr`, limits of RG-ST64-13, that enabling module `diff` is what turns the gate on `[DA F-6]`, uninstall = delete the file); `CONTRIBUTING.md` glossary rows; **`AGENTS.md` bullet** (RG-ST64-11) last, after the command exists on `main`.
 - Completion: `npm`/vitest of `crates/web/ui` for `greyed.test.ts` only; `docs.rs` test of `crates/cli/tests` green; the bullet reads: "Before every `git push`, run `arbitre diff summarize` (stores the decision summary of the head; a failure goes in the PR body and never stops the push; `arbitre diff hook install` makes git do it)".
 - Wrong case tried: remove `ST-64` from the greyed text (the test fails).
 

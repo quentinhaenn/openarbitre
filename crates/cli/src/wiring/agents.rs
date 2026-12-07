@@ -23,6 +23,8 @@ use crate::store::{map_apply, map_item, map_store};
 mod chantier;
 #[path = "agents_end.rs"]
 mod end;
+#[path = "agents_epic.rs"]
+mod epic;
 #[path = "agents_exec.rs"]
 mod exec;
 #[path = "agents_pilot.rs"]
@@ -840,6 +842,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
         .chain(chantier::descriptors())
         .chain(progress::descriptors())
         .chain(end::descriptors())
+        .chain(epic::descriptors())
         .collect()
     }
 
@@ -878,6 +881,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 n if chantier::NAMES.contains(&n) => self.chantier_action(n, &input, ctx).await,
                 progress::LIST => self.progress_list(&input, ctx).await,
                 n if end::NAMES.contains(&n) => self.end_action(n, &input, ctx).await,
+                n if epic::NAMES.contains(&n) => self.epic_action(n, &input, ctx).await,
                 exec::RUN => self.run_action(&input, ctx).await,
                 exec::INTERRUPT => self.interrupt(&input, ctx).await,
                 exec::RECOVER => self.recover(ctx).await,

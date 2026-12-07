@@ -41,10 +41,10 @@ Pure: no I/O, no clock.
 - Namespace `diff`, category `summary`, id = the head sha (40 hex), one field `body` = `arbitre_core::encode` of the contract output (`verdict, head, base, rules, zones`; keys in the core's canonical order).
 - **Write** (`store_summary`): if the record's `body` already equals the new bytes, **no write** (INV-ST64-2); otherwise one `apply` of the field (last write wins: a later computation for the same head replaces the earlier one, D-3). A record is never deleted by this story.
 - **Read** (`stored_summary(head)`): `Some(summary)` iff the record exists, `body` decodes, has the contract shape, and its `head` equals the id. Anything else is `None` (a damaged record is recomputed, not trusted). `Module::revalidate` reports a record that fails this as problem `summary_unreadable`.
-- Only `diff.summarize` and the fallback of `diff.summary` write (RG-ST64-5, 7). Nothing else of the module's namespace changes.
+- Only `diff.summarize` writes (RG-ST64-5, 7); `diff.summary` is a pure read. Nothing else of the module's namespace changes.
 
 ### RG-ST64-5: `diff.summarize` (write)
-Catalogue action `diff.summarize`, `mutating: true`, `logged_as: None`, offline (`requires_network` empty). CLI: `arbitre diff summarize [--head <sha>] [--base <rev>]`. Input: `head` optional (40 hex lowercase, default `HEAD`), `base` optional (ST-24's rule: non-empty, not starting with `-`). Output: the contract output plus `written` (bool: `false` when an identical record existed). Order:
+Catalogue action `diff.summarize`, `mutating: true`, `logged_as: None`, offline (`requires_network` empty). CLI: `arbitre diff summarize [--head <sha>] [--base <rev>] [--pr <owner/repo#n>]`. Input: `head` optional (40 hex lowercase, default `HEAD`), `pr` optional (locator as RG-ST64-1; with `pr`, the root is the registered clone and the head is resolved by RG-ST64-7.2 when `head` is absent), `base` optional (ST-24's rule: non-empty, not starting with `-`). Output: the contract output plus `written` (bool: `false` when an identical record existed). Order:
 1. Repository root of the working directory (`not_a_repository` as ST-22). Head = `git rev-parse --verify --end-of-options <head>^{commit}`; absent: refusal `head_unavailable`.
 2. Base: the input `base`, else the default base; neither ref exists: `check_failed_unreadable` ("no base: origin/main and main are absent; pass --base").
 3. Data-only checkout of the head sha (RG-ST64-9): the check never reads the working tree, so uncommitted or untracked files cannot change a summary stored under a sha (INV-ST64-1).
@@ -56,18 +56,20 @@ Catalogue action `diff.summarize`, `mutating: true`, `logged_as: None`, offline 
 Human output (CLI, `render`): the value, as every action. Exit codes by category as everywhere: summary `fail` is **not** an error (exit 0): the verdict is data.
 
 ### RG-ST64-6: `diff.summary` (read)
-Catalogue action `diff.summary`, `mutating: false`, `requires_network` empty (D-5: the declared set has no value for a git remote; see Q-4). Input as RG-ST64-1. Output: the contract output, nothing added.
+Catalogue action `diff.summary`, `mutating: false`, `requires_network` empty. A **pure read**: no store write, no `git fetch`, no object written into the clone (frozen serve rule "no write by GET", ST-35 INV-166; D-5, Q-4). Input as RG-ST64-1. Output: the contract output, nothing added.
 1. RG-ST64-1 (`pr_input_invalid`).
 2. `stored_summary(head)`: found, answer it. `pr` plays no part in this lookup (the same sha is the same code, whichever PR carries it).
-3. Not found: fallback (RG-ST64-7). Its errors are the answer.
+3. Not found: the clone path (RG-ST64-7) in read mode: compute offline, **do not store**. Its errors are the answer.
 Postcondition: on success `output.head == input.head`.
 
-### RG-ST64-7: the fallback
-Runs only when step 3 of RG-ST64-6 is reached. `(owner, repo, n)` come from the locator.
+### RG-ST64-7: the clone path
+Used by `diff.summary` (read mode: no fetch, no store) and `diff.summarize --pr` (write mode: fetch and store). `(owner, repo, n)` come from the locator.
 1. **Clone** (Q-1, as reopened by Q-3): the clone entry for `lower(owner)/lower(repo)` (RG-ST64-8), re-verified now: its path is an existing directory, a git repository, whose `origin` URL (`git config --get remote.origin.url`, the raw value: `insteadOf` rewrites apply to the fetch, not to the identity) parses as `github.com` + `owner/repo` (ssh `git@github.com:o/r(.git)`, `https://github.com/o/r(.git)`, `ssh://git@github.com/o/r(.git)`, case-insensitive). No entry, or any check failing: refusal `pr_not_local`.
-2. **Head present?** `git cat-file -e <head>^{commit}` in the clone. If not: `git fetch --no-tags --quiet origin refs/pull/<n>/head` (Q-2), no destination ref (only `FETCH_HEAD` is written, no branch, no tag, no remote-tracking ref moves), deadline 60 s, `GIT_TERMINAL_PROMPT=0`, `core.fsmonitor=false`, no credential beyond what the clone already has. Then `<head>` must exist as a commit; else refusal `head_unavailable` (network down, no such PR, or the PR's head moved on: the sha asked for is not the one fetched). The fetch runs in `crates/cli` wiring only; `arbitre-diff` opens no connection (INV-ST64-4).
-3. Compute as RG-ST64-5 steps 2 to 6 in the clone (default base only), store it (RG-ST64-4), answer it. The base is the clone's local `origin/main` or `main`, **not refreshed** (D-6, Q-4): `base` in the answer says which commit was used.
-The fallback is the single network path of the story.
+2. **Head present?** `git cat-file -e <head>^{commit}` in the clone.
+   - **Read mode**: absent gives refusal `head_unavailable` (not computed and not present locally). Never a fetch.
+   - **Write mode (`summarize --pr`)**: absent triggers `git fetch --no-tags --quiet origin refs/pull/<n>/head` (Q-2), no destination ref (only `FETCH_HEAD` is written, no branch, no tag, no remote-tracking ref moves), deadline 60 s, `GIT_TERMINAL_PROMPT=0`, `core.fsmonitor=false`, no credential beyond what the clone already has. Without `--head`, the head is `FETCH_HEAD`'s commit; with `--head`, it must equal it. Then the head must exist as a commit; else refusal `head_unavailable` (network down, no such PR, or the PR's head moved on: the sha asked for is not the one fetched). The fetch runs in `crates/cli` wiring only; `arbitre-diff` opens no connection (INV-ST64-4).
+3. Compute as RG-ST64-5 steps 2 to 6 in the clone (default base only). Read mode answers it and **stores nothing**; write mode stores it (RG-ST64-4) and answers it. The base is the clone's local `origin/main` or `main`, **not refreshed** (D-6, Q-4): `base` in the answer says which commit was used.
+`summarize --pr` is the single network path of the story.
 
 ### RG-ST64-8: clone entries
 Record `diff/clone/<lower(owner)>/<lower(repo)>`, field `path` = absolute path of the clone's **main working tree** (for a linked worktree, the directory that holds the shared `.git`; for a bare repository, the git directory), written by `diff.summarize` and `diff.hook.install` when `origin` parses as GitHub (RG-ST64-7.1) and the stored path differs. No entry is ever written from an unparsable origin. This replaces "the clone of a declared project" (Q-1) because a module cannot read another namespace (Q-3).
@@ -86,16 +88,17 @@ Catalogue action `diff.hook.install` (CLI `arbitre diff hook install`), `mutatin
 `AGENTS.md`, section "Git and PRs", gains one bullet: before every `git push`, run `arbitre diff summarize` (it stores the decision summary of the pushed head; a failure is reported in the PR body and never a reason to skip the push; `arbitre diff hook install` makes git do it). Added in the last task, once the command is on `main` (T-8).
 
 ### RG-ST64-12: the greyed panel and the docs
-`crates/web/ui/src/greyed.ts`: the `prs` entry's `story` field becomes `'ST-53 (merge), ST-24 and ST-64 (what it decides, rules that must hold)'`; `greyed.test.ts` asserts the text. `docs/diff-check.md` gains "Decision summary" (command, hook, record, fallback, the limits of RG-ST64-13) and the exit/error table. Glossary rows in `CONTRIBUTING.md`: summary, record, clone entry, default base, data-only checkout.
+`crates/web/ui/src/greyed.ts`: the `prs` entry's `story` field becomes `'ST-53 (merge), ST-24 and ST-64 (what it decides, rules that must hold)'`; `greyed.test.ts` asserts the text. `docs/diff-check.md` gains "Decision summary" (command, hook, record, `summarize --pr`, the limits of RG-ST64-13) and the exit/error table. Glossary rows in `CONTRIBUTING.md`: summary, record, clone entry, default base, data-only checkout.
 
 ### RG-ST64-13: stated limits (docs, not code comments)
-Local main moved by the pusher moves the default base (the CI judge and the merge are the defence); the fallback base is not refreshed; no pruning of records; the hook delays the push by the time of one check and has no timeout; `git push --no-verify` and a clone without the hook bypass it (the push step and the fallback cover them); `weakened` is an alert, never a verdict.
+Local main moved by the pusher moves the default base (the CI judge and the merge are the defence); the clone-path base is not refreshed; no pruning of records; the hook delays the push by the time of one check and has no timeout; `git push --no-verify` and a clone without the hook bypass it (the push step and the fallback cover them); `weakened` is an alert, never a verdict.
 
 ## Invariants
 - INV-ST64-1: the summary stored under a sha is a function of that sha's tree, the base sha and the invariants and zones files in those two trees: uncommitted and untracked files never reach it.
 - INV-ST64-2: recomputing for the same sha, base and code writes nothing (no new write in the log), and the answer is byte-identical.
 - INV-ST64-3: `git push` never fails because of the hook: whatever `arbitre` does (missing, error, exit 3 or 4), the hook exits 0.
-- INV-ST64-4: `arbitre-diff` opens no connection and runs no `git fetch`; the only network path is RG-ST64-7.2, and it is not reached when a record exists.
+- INV-ST64-4: `arbitre-diff` opens no connection and runs no `git fetch`; the only network path is RG-ST64-7.2 in write mode (`summarize --pr`); `diff.summary` never reaches it.
+- INV-ST64-7: `diff.summary` is a pure read: the store (every record, the log) and the clone's object database are byte-identical before and after any call, whatever the outcome.
 - INV-ST64-5: `rules` lists every declared rule of base ∪ head exactly once, `ok` ones included, sorted; `verdict = fail` iff some rule is `violated`.
 - INV-ST64-6: `diff.summary` never answers a summary whose `head` is not the input `head`.
 - INV-ST64-7: `diff.summary` and `diff.summarize` write only in namespace `diff`; the `pr`'s repository is used only after RG-ST64-1 and only to find a registered clone.
@@ -122,18 +125,19 @@ Fixture G1: a temporary git repository with `.arbitre/invariants.toml` declaring
 | 15 | New head, old kept | `summarize` on B, commit C, `summarize` on C | both sha answerable, each with its own `head` |
 | 16 | Dirty tree | B summarized with an uncommitted edit adding a violation and an untracked file | stored summary is B's (case 4), working tree untouched, `git status` unchanged |
 | 17 | `--head` other than HEAD | `summarize --head <B>` while HEAD is C | record for B |
-| 18 | `--base` is computed, not stored | `summarize --base <A>` | `written: false`, `summary` for B still fails with the fallback's `pr_not_local` |
+| 18 | `--base` is computed, not stored | `summarize --base <A>` | `written: false`, `summary` for B still fails with `pr_not_local` |
 | 19 | No base ref | repo without `main` or `origin/main`, no `--base` | `check_failed_unreadable`, "no base" |
 | 20 | Head unknown | `summarize --head <40 hex absent>` | `head_unavailable` |
 | 21 | Bad input | `summarize --head ABC`, `--base -x` | `summarize_input_invalid`, exit 2 class, nothing run |
 | 22 | `pr_input_invalid` | `pr` = `a/b#0`, `a/b#01`, `a/../x#1`, `a b/c#1`, `a/b`, empty; head uppercase, 39 chars, 41 chars | `pr_input_invalid` each, before any read |
 | 23 | `pr_not_local` | no record, no clone entry | `pr_not_local` |
 | 24 | Entry points to a deleted path / origin mismatch | entry then clone removed or origin changed | `pr_not_local` |
-| 25 | Fallback fetches | no record; clone entry; `remote.origin.url = https://github.com/o/r` with `url.<bare path>.insteadOf = https://github.com/o/r`, the local bare repository holding `refs/pull/7/head` = B | summary computed, stored, answered; second call needs no fetch |
-| 26 | Head present, no fetch | B already in the clone | no `git fetch` run (a fetch shim fails the test if called) |
-| 27 | Head not fetchable | `refs/pull/7/head` absent, or points to another sha | `head_unavailable`, nothing stored |
+| 25 | `summarize --pr` fetches | no record; clone entry; `remote.origin.url = https://github.com/o/r` with `url.<bare path>.insteadOf = https://github.com/o/r`, the local bare repository holding `refs/pull/7/head` = B; `summarize --pr o/r#7` | fetched, computed, stored, answered; then `summary` for B needs no fetch |
+| 26 | Head present, no fetch | B already in the clone; `summarize --pr o/r#7`, and `summary` | no `git fetch` run by either (a fetch shim fails the test if called) |
+| 27 | Head not fetchable | `refs/pull/7/head` absent, or points to another sha; `summarize --pr` | `head_unavailable`, nothing stored |
 | 28 | Fetch writes no ref | after case 25 | `git for-each-ref` identical, `FETCH_HEAD` only new |
-| 29 | Damaged record | body not JSON, or `head` differs from id | treated as absent: fallback or `pr_not_local`; `revalidate` reports `summary_unreadable` |
+| 41 | `summary` is a pure read | no record; B present in the clone; then B absent from the clone (the bare remote holds it) | first: computed and answered, records, log and the clone's object listing unchanged, a second call identical; second: `head_unavailable`, no fetch (shim), store and objects unchanged |
+| 29 | Damaged record | body not JSON, or `head` differs from id | treated as absent: computed offline by `summary` (not stored), recomputed and replaced by `summarize`, else `pr_not_local`; `revalidate` reports `summary_unreadable` |
 | 30 | Mismatch refused | record stored under id X whose body says head Y | never answered for X (INV-ST64-6) |
 | 31 | Hook install, fresh | clone without `pre-push` | file with the marker, mode 0755, `installed`; second run `unchanged` |
 | 32 | Hook foreign | existing `pre-push` without marker | `hook_foreign`, file bytes unchanged |
@@ -151,10 +155,10 @@ Fixture G1: a temporary git repository with `.arbitre/invariants.toml` declaring
 - D-2: the declared names are re-read (head file, base blob) instead of asked of ST-24, so ST-24's code is untouched. ST-24 could expose them later (follow-up F-a).
 - D-3: last write wins on the same head; an overwrite happens only when bytes differ, and only for the default base (D-4).
 - D-4: a summary computed against a chosen `--base` is never stored, so the pilot's gate input cannot be replaced from the command line or through MCP (residual: moving local `main` is not prevented, Q-6).
-- D-5: `diff.summary` stays declared read-only although the fallback fills the record: the fill is a cache keyed by content (the sha), idempotent, in the module's own namespace. Alternative in Q-4.
-- D-6: the fallback does not fetch the base: Q-2 allows `refs/pull/<n>/head` only.
+- D-5: `diff.summary` is a pure read (no store write, no fetch): the interface reads it through the GET route and "no write by GET" is frozen (ST-35 INV-166). Computed without storing, on every call while no record exists; the pilot stores through `summarize` (`--pr` for another contributor's PR). Q-4.
+- D-6: `summarize --pr` does not fetch the base: Q-2 allows `refs/pull/<n>/head` only.
 - D-7: a foreign `pre-push` is never edited or chained: refuse and say how.
 - D-8: a rule that a weakening and a violation both touch is `violated`; `weakened` carries 0 violations.
 
 ## Open questions
-`arbitrations.md`: Q-3 (clone lookup, reopens Q-1), Q-4 (read action that fills a cache, base not refreshed), Q-5 (ST-53's gate must pass `head`), Q-6 (`--base` computes but does not store), all defaulted, pending Quentin.
+`arbitrations.md`: Q-3 (clone lookup, reopens Q-1), Q-4 (decided: pure read; stale base documented), Q-5 (ST-53's gate must pass `head`), Q-6 (`--base` computes but does not store); Q-3, Q-5, Q-6 defaulted, pending Quentin.

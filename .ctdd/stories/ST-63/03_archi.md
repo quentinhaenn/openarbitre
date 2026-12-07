@@ -55,7 +55,7 @@ UI Drop button --POST /api/pilot/agents.epic.drop--> agents_epic::drop
 
 ## Ceilings (`ponytail:` comments, one line each, pointing to `docs/decisions/ST-63-epics.md`)
 - `list` calls ST-52's core once per call (one directory listing per distinct repo plus its store read), on every store generation the page sees; a cache when it measures slow.
-- Story files are read in the declared repo only: a story whose `state.json` sits on an unmerged branch in another worktree shows no files (A-7).
+- Story files are read by ST-52's reader in the declared repo and in `<repo>/.claude/worktrees/*` (A-7 answered (b) by Quentin, 2026-12-07; implemented in ST-52, not here): a story in progress in an epic session shows its phases live. A worktree outside `<repo>/.claude/worktrees` shows no files.
 - A store row is matched by name only (not scoped to the epic's repo): a work item of another project with the same name would show.
 - The work item link is by naming convention: a work item named otherwise shows no progress; an explicit work item name per story can be added later (add-only).
 - Last declaration wins; no history of an epic's changes.

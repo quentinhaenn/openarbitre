@@ -54,7 +54,10 @@ fn std_probe_breaks_core_no_std_at_the_right_place() {
     let v = &r.violations[0];
     assert_eq!(v.invariant, "core-no-std");
     assert_eq!(v.at, format!("{CORE_LIB}:{line}:5"));
-    assert_eq!(v.imports, "rust:std::collections::BTreeMap");
+    assert_eq!(
+        v.imports.as_deref(),
+        Some("rust:std::collections::BTreeMap")
+    );
 }
 
 #[test]
