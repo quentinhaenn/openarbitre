@@ -87,6 +87,14 @@ pub(super) fn rows(st: &arbitre_core::RecordState) -> Vec<Value> {
         .collect()
 }
 
+/// Adds `subs` to a `show` output when the record has some.
+pub(super) fn push_rows(o: &mut Vec<(&'static str, Value)>, st: &arbitre_core::RecordState) {
+    let subs = rows(st);
+    if !subs.is_empty() {
+        o.push(("subs", Value::List(subs)));
+    }
+}
+
 pub(super) fn rows_prop() -> Property {
     prop(
         "subs",

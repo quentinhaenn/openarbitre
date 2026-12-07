@@ -327,10 +327,7 @@ impl<R: Repo> Agents<R> {
         if let Some(until) = ext.deferred_until {
             o.push(("deferred_until", Value::Int(until)));
         }
-        let subs = super::subs::rows(&st);
-        if !subs.is_empty() {
-            o.push(("subs", Value::List(subs)));
-        }
+        super::subs::push_rows(&mut o, &st);
         if lost && r.state == State::Executing {
             o.push(("run_lost", Value::Bool(true)));
         }
