@@ -102,19 +102,19 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
+      "status": "done",
       "note": "arbitrate.rs: pure day proposal; due_late factored out of week.rs",
-      "at": ""
+      "at": "2026-12-07T05:10:37+00:00"
     },
     "T-2": {
-      "status": "todo",
+      "status": "done",
       "note": "dayarb.rs: plan.arbitrate, plan.arbitrate.apply, descriptors",
-      "at": ""
+      "at": "2026-12-07T05:10:37+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "tests/arbitrate.rs; wrong cases; 07_review.md; PR 1",
-      "at": ""
+      "status": "done",
+      "note": "tests/arbitrate.rs; wrong cases; 07_review_pr1.md; PR 1",
+      "at": "2026-12-07T05:17:46+00:00"
     },
     "T-4": {
       "status": "todo",
