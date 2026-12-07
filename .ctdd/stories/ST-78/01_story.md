@@ -1,138 +1,168 @@
-# ST-78: Project setup (declare, trust, first knowledge base and epics, in one pass), v2
+# ST-78: Project setup (declare, trust, first knowledge base and epics, in one pass), v3
 
-Full cycle (`CONTRIBUTING.md`, `docs/decisions/light-cycle.md`): the launch path is a Full zone (`scripts/full-paths.toml`: `launcher.rs`, `agents_session.rs`). Phases 1 to 4 in one sheet (story, specs, architecture, plan), as ST-76 did. v1 (phase 1, pilot's need and A-n questions) is in `history/01_story_v1.md`. Pilot, 2026-12-07: all A-n defaults accepted.
+Full cycle (`CONTRIBUTING.md`, `docs/decisions/light-cycle.md`): the launch path is a Full zone (`scripts/full-paths.toml`: `launcher.rs`, `agents_session.rs`). Phases 1 to 4 in one sheet, as ST-76 did. v1 (pilot's need, A-n questions) is in `history/01_story_v1.md`, v2 in `history/01_story_v2.md`. v3 folds the devil's advocate pass 1 (`05_da_review.md`, F-1 to F-13, BLOCKED) and the pilot's arbitrations. Pass 2 reviews the folded points only.
 
 ## 1. Story
 
 **Need.** A project is declared by name + environment + repositories (`screens/NewProject.tsx`, `arbitre.memory.project.set`, Touch ID), then nothing: the knowledge base is empty and the epics already in progress are invisible. The pilot wants: create the project, give the repositories, say "I trust this repository", then one setup pass that proposes a first knowledge base and the epics to declare. Nothing is written without the pilot.
 
-**Gives the pilot.** One click per repository, one read-only session, one list to tick and validate.
+**Gives the pilot.** One click per repository, one confined read-only session, one list to review page by page.
 
-**Out of scope.** Importing stories (already read from `<repo>/.ctdd/stories`, shown in Progress: A-6), writing from the session (A-3), a trust that replaces the tool's own trust prompt (A-2), server-side duplicate detection (N-2), removing the copy.
+**Out of scope.** Importing stories (read from `<repo>/.ctdd/stories`, shown in Progress: A-6), writing from the session (A-3), a trust that replaces the tool's own trust prompt (A-2), server-side duplicate detection of knowledge (N-2), a "dismiss" gesture (pending stays pending).
 
-**Frozen contract.** Add-only; every item is in section 3 and written into `CONTRIBUTING.md` and `docs/glossary.md` by T-5 and T-9.
+**Frozen contract.** Add-only; every item is in section 4 and written into `CONTRIBUTING.md` and `docs/glossary.md` by T-5 and T-9.
 
-## 2. Specs
+## 2. Arbitrations (pilot, Quentin, 2026-12-07)
 
-Rule id `RG-78-n`; each acceptance criterion (AC) is a test with literal expected values. Acceptance criteria of v1 (AC-1 to AC-7) map as: AC-1 RG-78-6, AC-2 RG-78-1, AC-3 RG-78-2 and RG-78-3, AC-5 RG-78-4, AC-6 RG-78-5 and RG-78-6, AC-7 RG-78-4.
+- **No product cap** on knowledge items or epics in a proposal: no knowledge may be lost. Unvalidated items stay "to decide" indefinitely; the pilot can come back later. Only technical bounds remain: per item, per call, and the session budget (RG-78-2).
+- **N-1**: repository membership is the pilot's decision only. The UI offers declared repositories; the memory write refuses outside (`memory_repo_outside_project`). The agents module does not check the declaration.
+- **N-2, N-3** defaults accepted: no server-side duplicate check (the session searches memory and skips pending items); role `setup` declared by the pilot wins, else alias `sonnet`.
+- A-1 to A-6 defaults (v1) stand.
+
+## 3. Specs
+
+Rule id `RG-78-n`; each acceptance criterion (AC) is a test with literal expected values. v1 ACs map: AC-1 RG-78-6, AC-2 RG-78-1, AC-3 RG-78-2/3, AC-5 RG-78-4, AC-6 RG-78-5/6, AC-7 RG-78-4.
 
 **RG-78-1 Trust is the pilot's, per project and repository, revocable.**
-- Record `agents/trust/<key>` (fields `project`, `repo`, `at`), `key` = `setup::key(project, repo)` (12 hex of FNV-1a over `project`, a NUL, `repo`; `key::id`). Action `agents.trust.set` `{project, repo, trusted: yes|no}`, `pilot_only` (GUI, presence): `yes` writes, `no` deletes; both idempotent. `repo` is an absolute path with no `..`; `project` passes `validate_project`.
-- Declaring a repository never trusts it. A session cannot call it (`pilot_only`).
-- N-1 (new, default below): the agents module reads only its own namespace, so it cannot check the repository against the project declaration. The check is made where the declaration is readable: the UI offers only declared repositories, and the apply step is refused by the existing `memory_repo_outside_project` when a locator leaves the project. This replaces v1 AC-2's "a path not declared on the project is refused" at the trust step.
-- AC: `yes` then `no` leaves no record; `yes` twice leaves one; a relative path, a `..` path or a bad project: refused `trust_invalid`, a bad project `project_invalid`; a session caller: `pilot_only`.
+- Record `agents/trust/<key>` (`project`, `repo`, `at`), `key` = `setup::key(project, repo)` (12 hex of FNV-1a over `project`, a NUL, `repo`; `key::id`). Action `agents.trust.set` `{project, repo, trusted: yes|no}`, `pilot_only`: `yes` writes, `no` deletes; both idempotent. `repo` must exist and is canonicalized (`std::fs::canonicalize`) before the key is computed, so `/a/b/` and `/a/b` are one record (F-13); `project` passes `validate_project`.
+- `no` also stops the live setup session of that `(project, repo)` (`stop_live`) (F-6).
+- Declaring a repository never trusts it. A session cannot call it.
+- AC: `yes` then `no` leaves no record; `yes` twice leaves one; `/a/b/` and `/a/b` give the same key; a relative, `..` or missing path: `trust_invalid`; a bad project: `project_invalid`; a session caller: refused (RG-78-3); `no` while a setup session is live: the session is stopped.
+- Limit (F-11): a repository declared in two projects gets the memory scope of the first one (`project_of`); the setup record names its project. Stated in the glossary, not enforced (the agents module cannot read declarations, N-1).
 
-**RG-78-2 One setup session per project and repository, launched by the plain launcher.**
-- `agents.setup.start` `{project, repo}`, `pilot_only`. Refused `repo_not_trusted` when no trust record matches `(project, repo)` exactly (path compared as stored). Then one launch through the same path as `session start` (capabilities, sandbox check, `launch_of`), role `setup` (A-1), no work item of the cycle, no phase gate.
-- Pseudo work item `setup-<key>` (prefix reserved: `chantier_invalid` for any hand launch, as `orch-`); session record gains add-only field `setup` (= `key`); record `agents/setup/<key>` (`project`, `repo`, `session`, `started_at`) is written in the same atomic apply as the session record, under the launch lock.
-- Key `(project, repo, "setup")` = `key`. Refused `launch_exists` when the record's session is live, or when it has a proposal not fully applied (RG-78-5). A session ended without a proposal, or a fully applied proposal, allows a new launch (A-5); the new record replaces the old one; the old session is released (`release_session`).
-- Model: the declaration of role `setup` (`agents.role.set`), else the alias `sonnet` with source `role` (N-3). Effort: the role's, else none.
-- Message (`setup::prompt(project, repo)`, fixed frame, repository content named as data): read this repository only, call `arbitre.memory.search` for what is already known and skip it (A-5, N-2), then call `agents.setup.submit` once with the document of RG-78-4; never write.
-- AC (`SimLauncher`): untrusted: `repo_not_trusted`, nothing stored; trusted: one session, role `setup`, model `sonnet`, record `agents/setup/<key>`; second start while live: `launch_exists`; second start after the proposal was submitted and not applied: `launch_exists`; after full apply, or after the session stopped with no proposal: a new session, the old one released; a hand `session start` with chantier `setup-abc`: `chantier_invalid`; a failing launch leaves no record (the `undo` path).
+**RG-78-2 One setup record per project and repository, started by the plain launcher.**
+- `agents.setup.start` `{project, repo}`, `pilot_only`; `repo` canonicalized as in RG-78-1. Refused `repo_not_trusted` without a matching trust record. Then one launch through the path of `session start` (capabilities, sandbox check, `launch_of`), role `setup`, no work item of the cycle, no phase gate.
+- Pseudo work item `setup-<key>` (prefix reserved: `chantier_invalid` for any hand launch, as `orch-`); session record gains add-only field `setup` (= `key`).
+- **One record per `(project, repo)`**: `agents/setup/<key>` = `{project, repo, session, started_at, summary, final, items[]}`. It is never replaced and never emptied: a new start keeps `items` (F-10), sets `session` and clears `final`. Written in the same atomic apply as the session record, under the launch lock.
+- `launch_exists` only when the record's session is live. A new start is allowed once the session ended, whatever is still pending. On a new start the old session is released (`release_session`) and the old copy removed with `worktree_remove` (it refuses a dirty copy, a tripwire: reported, not fatal) (F-7).
+- Model: role `setup` declaration, else alias `sonnet` (source `role`); effort: the role's, else none. Budget (F-9): `max_budget_usd = setup::BUDGET_USD` (default 2.00, Q-4), applied to role `setup` only. It bounds output and so proposal growth without dropping anything stored.
+- Prompt (`setup::prompt(project, repo)`, fixed frame, repository content named as data): read this repository only; call `arbitre.memory.search` for what is known and `agents.setup.show` for items already pending, and skip both (A-5, N-2); call `agents.setup.submit` as many times as needed, `final: yes` on the last; every knowledge item names its `files`; never write.
+- AC (`SimLauncher`): untrusted: `repo_not_trusted`, nothing stored; trusted: one session, role `setup`, model `sonnet`, `max_budget_usd = 2.0`, record `agents/setup/<key>`; start while live: `launch_exists`; start after the session ended with 3 items pending: new session, the 3 items still in the record, old session released, old copy removed; hand `session start` with chantier `setup-abc`: `chantier_invalid`; a failing launch leaves no record (the `undo` path).
 
-**RG-78-3 The session is read-only (A-3), by construction, not by the prompt.**
-- Tools: new add-only `LaunchSpec.tools` (`Option<String>`), the adapter adds `--tools <list>` (the tool's own help: "Built-in tools to make available"; MCP tools come from `--mcp-config` and are unchanged). Setup passes `Read,Grep,Glob`: no `Bash`, no edit, no web, so no write, no network, no `gh`. Sandbox as the launch settings give it.
-- Memory: a proven session of role `setup` reads its project's scope and writes none: `project_of` with `Access::Write` refuses `memory_scope_forbidden` (the ST-71 `reads_all` precedent, one new flag `Proven.read_only`).
-- Launches: a session of role `setup` calling `agents.session.start`, `agents.story.draft` or `agents.orchestrator.start` is refused `setup_no_launch` (the `my_agent_no_launch` pattern).
-- Epics: `agents.epic.open` is already `pilot_only`, so a session is refused.
-- AC: `launch_args` of a spec with `tools = Some("Read,Grep,Glob")` holds `--tools Read,Grep,Glob` once and a spec without holds none; a setup session's `arbitre.memory.assert` is refused `memory_scope_forbidden` while its `arbitre.memory.search` works; its `session start` is refused `setup_no_launch`; a session of another role is unchanged (existing tests).
-- `ponytail:` other session-callable actions that deposit requests for the pilot (gestures, push) stay open: they queue, they write no record the pilot did not see. Review point for the devil's advocate.
+**RG-78-3 The session is confined and read-only, by construction (F-1, F-2, F-3).**
+- Launch: new add-only `LaunchSpec.tools: Option<String>`. When `Some(list)`, the adapter adds `--restricted --tools <list>`: `--restricted` ignores user, project and local settings files (a repository's hooks, `env` and `apiKeyHelper` do not run) and confines the file tools to the working directory; `--tools` removes `Bash`, edit and web. Setup passes `Read,Grep,Glob`. Our sandbox and status line come through `--settings`, which `--restricted` keeps. If `--restricted` does not combine with `--setting-sources project`, the adapter drops that flag when `tools` is `Some` (decided by the live test).
+- Live proof (`#[ignore = "live contract, ST-78"]`, the `agents_session_live` pattern): a copy whose `.claude/settings.json` holds a `SessionStart` hook that touches a file; the launch with `tools = Some("Read,Grep,Glob")` leaves the file absent, and a `Read` of a path outside the copy is refused. The `launch_args` string test is a fixture only, not the proof.
+- Resume and wake: refused for role `setup` (`setup_no_resume`; `agents.session.resume` and the push wake). A stopped setup is started again (RG-78-2). Replaces the unmeasured resume behaviour.
+- Surface, deny by default: a verified session of role `setup` may call only `setup::ALLOWED` = `arbitre.memory.search`, `arbitre.memory.read`, `arbitre.project.list`, `arbitre.memory.vocabulary`, `agents.setup.submit`, `agents.setup.show`; any other action is refused `setup_forbidden`, checked once where the MCP call is dispatched. Replaces v2's `setup_no_launch`, `Proven.read_only` and `ponytail:` note (F-8: the launch checks on `story.draft` and `orchestrator.start` were dead code, both are `pilot_only`). `agents.epic.open` is not `pilot_only` and is covered here.
+- AC: `launch_args` with `tools = Some("Read,Grep,Glob")` holds `--restricted --tools Read,Grep,Glob` once; `None` holds neither; a setup session calling each catalogue action is allowed for exactly the 6 above and gets `setup_forbidden` otherwise, **with a test that iterates the whole catalogue and fails when an action is neither on the list nor refused** (a new action added later fails it); `agents.epic.open`, `arbitre.memory.assert`, `agents.session.start`: `setup_forbidden`; resume of a setup session: `setup_no_resume`; other roles unchanged (existing tests).
 
-**RG-78-4 The session submits one proposal; it writes nothing else.**
-- `agents.setup.submit` `{proposal}` (text, JSON, at most 65,536 bytes), session caller only: the caller must be a verified session whose `setup` field matches an `agents/setup/<key>` record whose `session` is that session (else `setup_unknown`; this is the scope rule: a session of another project, another repository or an older round is refused). A record that already holds a proposal: `setup_submitted`. Empty, unreadable or over-size text, or neither list present: `setup_invalid`.
-- Document: `{"summary": text, "knowledge": [{"kind", "text", "files": [path]}], "epics": [{"title", "milestone", "stories": ["ID=Title"]}]}`. `summary` optional, at most 2,000 characters, lists the stories already in progress (A-6).
-- Pure `setup::parse` keeps valid candidates and returns `dropped` rows `{what, index, reason}`: `kind_unknown` (not `convention|trap|finding|structure`), `text_invalid` (empty after cleaning, over 2,000 characters), `file_outside` (a file absolute, with `..`, or empty), `too_many` (knowledge past 30, epics past 10, in order), `epic_invalid` (what `Epic::declare` refuses: title, milestone, stories 1 to 30). Candidates get ids `k1…`, `e1…` by position among the kept ones; an epic name is the title slug (`[a-z0-9-]`, 40 characters at most, `-2`, `-3` on a collision within the proposal). `structure` maps to the class `file/component`; the other three are classes of the base vocabulary.
-- The proposal (cleaned candidates, `dropped`, `summary`) is stored on `agents/setup/<key>`. Nothing is written to memory or to epics.
-- AC: a document with 31 knowledge items keeps 30 and drops one `too_many`; kind `idea`: `kind_unknown`; file `../x`: `file_outside`; second submit: `setup_submitted`; submit from the pilot route or from a session of another repository: `setup_unknown`; `{}`: `setup_invalid`; after any submit, `arbitre.memory.search` of the project and `agents.epic.list` are unchanged.
+**RG-78-4 The session appends proposals; it writes nothing else (F-9).**
+- `agents.setup.submit` `{proposal, final?: yes}` (text JSON), session caller only: the caller must be a verified session whose `setup` field matches an `agents/setup/<key>` record whose `session` is that session (else `setup_unknown`: another project, repository or an older round). Trust is re-checked: no trust record, `repo_not_trusted` (F-6). After `final: yes`, `setup_final`. Empty, unreadable or over 65,536 bytes (a transport bound per call, not a cap on the proposal), or no list present: `setup_invalid`.
+- Document: `{"summary"?: text <= 2,000 chars, "knowledge": [{"kind", "text", "files": [path]}], "epics": [{"title", "milestone", "stories": ["ID=Title"]}]}`. A submit appends; `summary` replaces the previous one. **No count cap**: items are appended until `final` or the end of the session (budget).
+- Pure `setup::parse` keeps valid candidates and returns `dropped` rows `{what, index, reason}`: `kind_unknown` (not `convention|trap|finding|structure`), `text_invalid` (empty after cleaning, over 2,000 characters), `file_outside` (absolute, `..`, empty or over 300 characters; files past 20 per item dropped the same way), `files_missing` (knowledge with no file) (F-4), `epic_invalid` (what `Epic::declare` refuses, called by the wiring). `structure` maps to class `file/component`; the others are classes of the base vocabulary.
+- **Global ids**: `k<n>`, `e<n>` follow the kept items already stored (`k31` after `k30`), stable across appends and rounds. An epic name is the title slug (`[a-z0-9-]`, 40 characters at most, `-2`, `-3` on a collision within the record).
+- Each stored item is `{id, ..., state: pending|applied}`. `dropped` rows are kept on the record, last 200 (`ponytail:` ceiling on dropped rows only, they are not knowledge).
+- AC: submits of 2 then 1 knowledge give `k1,k2,k3`; a new round after a new start gives `k4`; 100 items in one record are all kept; kind `idea`: `kind_unknown`; file `../x`: `file_outside`; knowledge without file: `files_missing`; submit after `final`: `setup_final`; from the pilot route or a session of another repository: `setup_unknown`; after trust `no`: `repo_not_trusted`; `{}`: `setup_invalid`; after any submit, `arbitre.memory.search` and `agents.epic.list` are unchanged.
 
-**RG-78-5 Show and mark: the batch is idempotent.**
-- `agents.setup.show` `{project}` (read): one row per `agents/setup` record or `agents/trust` record of the project: `repo`, `trusted` (bool), `state` (`none` trusted and never started, `running`, `ended` session over with no proposal, `proposed`, `applied`), `session`, `summary`, `knowledge` rows `{id, kind, class, text, files}`, `epics` rows `{id, name, title, milestone, stories}`, `dropped`, `applied` (ids). `running` is read from the session record the way `session list` does (`state_now`).
-- `agents.setup.mark` `{project, repo, applied: [id]}`, `pilot_only`: adds the ids to the record's `applied` set (union, so a repeat changes nothing); an id the proposal lacks: `setup_invalid`; no record: `setup_unknown`. `state` is `applied` when every id is in the set (a proposal with no candidate is `applied` at once).
-- AC: mark `k1` twice: `applied = [k1]`; mark `k9` on a proposal with 2 items: `setup_invalid`; all ids marked: `state = applied` and a new start is allowed (RG-78-2); a session caller: `pilot_only`.
+**RG-78-5 Show and mark: items stay pending until decided.**
+- `agents.setup.show` `{project}` (read; a setup session gets only its own record): one row per `agents/setup` or `agents/trust` record of the project: `repo`, `trusted`, `state` (`none` trusted and never started; `running`; `ended`), `session`, `final`, `summary`, `pending` and `applied` counts, `knowledge` rows `{id, kind, class, text, files, state}`, `epics` rows `{id, name, title, milestone, stories, state, exists}`, `dropped`. `exists` is true when the epic name is already declared in the repo (F-5). `running` is read from the session record (`state_now`).
+- `agents.setup.mark` `{project, repo, applied: [id]}`, `pilot_only`: sets those items `applied` (idempotent); an unknown id: `setup_invalid`; no record: `setup_unknown`. Allowed after trust revocation (it records what was applied).
+- When the session has ended and no item is pending, the copy is removed (`worktree_remove`) (F-7).
+- `ponytail:` `show` returns every row; the ceiling is the session budget, upgrade path is server-side paging.
+- AC: mark `k1` twice: 1 applied; mark `k9` on a 2-item record: `setup_invalid`; after a new start the pending items are still listed; an epic whose slug is declared: `exists = true`; session ended and last item marked: the copy is removed; a session caller of `mark`: refused.
 
-**RG-78-6 Batch validation in the interface (A-3).**
-- Project screen, per declared repository: "I trust this repository" (calls `agents.trust.set`, Touch ID window) and "Set up this project", disabled until trusted, and while `state` is `running`.
-- A proposal is one list: knowledge and epics, all ticked, text editable, files shown, `dropped` and `summary` shown. One "Validate" in one Touch ID window sends, in order, `arbitre.memory.assert` for each ticked unapplied knowledge (`kinds: [class]`, `statement` = the edited text, `concerns` = `<repo>:<file>` per file) and `agents.epic.open` for each ticked unapplied epic (`name`, `title`, `milestone`, `repo`, `story` lines), then one `agents.setup.mark` with the ids whose call succeeded, even when a later one failed. Nothing ticked: nothing sent. A failed call is shown with its refusal id and the others still go.
-- Ticks and edits are local state; the proposal on screen is the server's `show`.
-- AC (client tests, literal values): a proposal of 2 knowledge and 1 epic, all ticked, yields calls `[assert k1, assert k2, epic.open e1, mark [k1,k2,e1]]`; with `k2` unticked: `[assert k1, epic.open e1, mark [k1,e1]]`; with `k1` already applied: it is not sent; nothing ticked: no call; a failed `assert k1` still sends the epic and marks `[e1]`; the button is disabled while untrusted and while `running`; the edited text is what `assert` receives.
+**RG-78-6 Page-by-page review in the interface (A-3, F-4, F-5, F-6, F-12).**
+- Project screen, per declared repository: "I trust this repository" (`agents.trust.set`, Touch ID window) and "Set up this project", disabled until trusted and while `running`.
+- The proposal is a list of pending items, **20 per page, all unticked** (the pilot ticks what he has checked); text editable, files shown, `dropped` and `summary` shown; an epic with `exists` reads "replaces <name>" and stays unticked. Paging is a screen limit, not a proposal cap. "Validate" acts on the ticked items of the current page, in one Touch ID window, in order: for each, `arbitre.memory.assert` (`kinds: [class]`, `statement` = edited text, `concerns` = `<repo>:<file>` per file, `links: ["setup:<key>"]` as provenance) or `agents.epic.open` (`name`, `title`, `milestone`, `repo`, `story` lines), then `agents.setup.mark [id]` right after each success (per-item mark). A failed call is shown with its refusal id; the others still go. Nothing ticked: nothing sent.
+- Validate is disabled when `trusted = false`.
+- Limit (F-12): at-least-once for one item after a crash (memory has no exact-duplicate check, N-2); `epic.open` replays are idempotent.
+- AC (client tests, literal values): page with k1, k2, e1 ticked yields `[assert k1, mark [k1], assert k2, mark [k2], epic.open e1, mark [e1]]`; k2 unticked: no k2 call; k1 already applied: not listed; nothing ticked: no call; failed `assert k1` still sends the epic and marks `[e1]`; 45 items give pages of 20, 20, 5; every item starts unticked; an `exists` epic is unticked and labelled "replaces <name>"; `assert` carries `links ["setup:<key>"]`; Validate and "Set up" disabled while untrusted (Validate also when `trusted = false`), "Set up" also while `running`; the edited text is what `assert` receives.
 
-## 3. Architecture
+## 4. Architecture
 
-Logic in `crates/agents` (foundation only); wiring calls it. No new dependency. Flow: `agents.trust.set` (pilot) → record; `agents.setup.start` (pilot) → trust check → `launch_setup` → `launch_of` (setup branch of `reserve`) → `Launcher` with `tools`; session → `agents.setup.submit` → `setup::parse` → record; UI → `show`, then the existing `memory.assert` and `epic.open`, then `mark`. Reused as is: `launch_of`, `check_start`, `reserve` lock, `undo`, `release_session`, `caller`, `state_now`, `Epic::declare`, `arbitre.memory.assert`, `agents.epic.open`, `runInWindow`.
+Logic in `crates/agents` (foundation only); wiring calls it. No new dependency. Flow: `agents.trust.set` → record; `agents.setup.start` → trust check → `launch_setup` → `launch_of` with `tools` and budget → confined session → `agents.setup.submit` (repeated, then `final`) → `setup::parse` → append to the record; UI → `show`, then the existing `memory.assert` / `epic.open`, then `mark`. Reused as is: `launch_of`, `check_start`, `reserve` lock, `undo`, `release_session`, `stop_live`, `worktree_remove`, `caller`, `state_now`, `Epic::declare`, `arbitre.memory.assert` (`links`), `agents.epic.open`, `runInWindow`.
 
 | Change | Where | Zone |
 |---|---|---|
-| constants, `key`, `prompt`, `parse`, `Candidate`, `Dropped` | new `crates/agents/src/setup.rs` | Std |
+| constants (`ALLOWED`, `BUDGET_USD`), `key`, `prompt`, `parse`, `Candidate`, `Dropped` | new `crates/agents/src/setup.rs` | Std |
 | error ids | `crates/agents/src/refusal.rs`, `lib.rs` | Std |
 | `LaunchSpec.tools` | `crates/agents/src/launcher.rs` | Full (list) |
-| `--tools` in `launch_args` | `crates/agents/src/adapters/claude_code.rs` | Gen |
-| setup branch of `reserve`, `Start.setup`, reserved prefix, `launch_setup`, role default, session field `setup`, `setup_no_launch`, `Proven.read_only` | `crates/cli/src/wiring/agents_session.rs` | Full (list) |
-| memory write refusal for a read-only session | `crates/cli/src/wiring/arbitre_memory.rs` | Full (ST-41) |
+| `--restricted --tools` in `launch_args` | `crates/agents/src/adapters/claude_code.rs` | Gen |
+| setup branch of `reserve`, `launch_setup`, reserved prefix, role default, budget, session field `setup`, resume/wake refusal, `stop_live` on revoke | `crates/cli/src/wiring/agents_session.rs`, `agents_wake.rs` | Full (list) |
+| deny-by-default check for role `setup` at MCP dispatch | `crates/cli/src/mcp/` (dispatch) | to confirm against `scripts/full-paths.toml`, Full if listed |
 | trust, start, submit, show, mark: descriptors and handlers | new `crates/cli/src/wiring/agents_setup.rs`, `agents.rs` | Std |
-| setup panel, model of `show` | `Project.tsx`, new `SetupPanel.tsx`, `setup.ts`, `crates/web/dist` | Gen |
+| setup panel, paging, model of `show` | `Project.tsx`, new `SetupPanel.tsx`, `setup.ts`, `crates/web/dist` | Gen |
+| live contract test | `crates/cli/tests/agents_setup_live.rs` (`#[ignore]`) | Std |
 | contract text | `CONTRIBUTING.md`, `docs/glossary.md` | n/a |
 
 **Contract additions (all add-only).**
-- Actions: `agents.trust.set`, `agents.setup.start`, `agents.setup.mark` (`pilot_only`, added to the pilot action list: `crates/cli/tests/pilot.rs`), `agents.setup.submit` (session), `agents.setup.show` (read).
+- Actions: `agents.trust.set`, `agents.setup.start`, `agents.setup.mark` (`pilot_only`, in `crates/cli/tests/pilot.rs`), `agents.setup.submit` (session), `agents.setup.show` (read).
 - Records: `agents/trust/<key>`, `agents/setup/<key>` in the `agents` namespace; session record field `setup`.
-- Error ids: `setup_invalid`, `setup_submitted`, `setup_unknown`, `setup_no_launch`, `trust_invalid` (refusals); `repo_not_trusted`, `launch_exists`, `chantier_invalid`, `memory_scope_forbidden`, `project_invalid`, `pilot_only` exist. Drop reasons (not errors): `kind_unknown`, `text_invalid`, `file_outside`, `too_many`, `epic_invalid`.
-- Port: `LaunchSpec.tools` (`Option<String>`; `Default` is `None`, so existing launches are unchanged). No `Launcher` method, no `Repo` method, no frozen Rust type changed.
-- Role `setup` (data, declarable by `agents.role.set`); reserved work item prefix `setup-`.
+- Error ids: `setup_invalid`, `setup_final`, `setup_unknown`, `setup_forbidden`, `setup_no_resume`, `trust_invalid`; existing: `repo_not_trusted`, `launch_exists`, `chantier_invalid`, `project_invalid`, `pilot_only`. Drop reasons (not errors): `kind_unknown`, `text_invalid`, `file_outside`, `files_missing`, `epic_invalid`.
+- Port: `LaunchSpec.tools` (`Option<String>`, `Default` `None`; existing launches unchanged). No `Launcher` or `Repo` method, no frozen Rust type changed.
+- Role `setup` (data, `agents.role.set`); reserved prefix `setup-`; provenance link `setup:<key>` on asserted knowledge.
 - Not changed: `memory assert`, `agents.epic.*`, the cycle machine, `launch_machine`.
+- The orchestrator has the same worktree leak (`agents_orchestrator.rs:278`): noted, out of scope.
 
-## 4. Plan
+## 5. Plan
 
-Two PRs, each merges on green CI. PR 1 (T-1 to T-5) touches the Full list (`launcher.rs`, `agents_session.rs`) and `arbitre_memory.rs`: it gets the independent devil's advocate on its skeleton. PR 2 (T-6 to T-9) is Std and Gen only. Nothing is exposed in the interface before PR 2, so PR 1 alone changes no screen. One fresh subagent per task.
+Two PRs, each merges on green CI. PR 1 (T-1 to T-5) touches the Full list and the MCP dispatch: independent devil's advocate on its skeleton (pass 2 on the folded points F-1, F-2, F-3, F-6, F-7 first). PR 2 (T-6 to T-9) is Std and Gen and the larger one (append, ids, show, UI paging): T-7 and T-8 stay separate subagents. PR 1 alone changes no screen. One fresh subagent per task.
 
 **T-1 Pure setup rules, part 1** (PR 1)
-- Rules: RG-78-1, RG-78-2
+- Rules: RG-78-1, RG-78-2, RG-78-3
 - Files: crates/agents/src/setup.rs, crates/agents/src/lib.rs, crates/agents/src/refusal.rs
-- Reuse: `key::id` and `fnv1a64`, `orchestrator::chantier_of` and `reserved` (same shape), `story::prompt` (fixed frame, data markers), `validate_project`.
+- Reuse: `key::id`, `fnv1a64`, `orchestrator::chantier_of` and `reserved`, `story::prompt`, `validate_project`.
 
-**T-2 `LaunchSpec.tools` and `--tools`** (PR 1)
+**T-2 `LaunchSpec.tools`, `--restricted --tools`, live proof** (PR 1)
 - Rules: RG-78-3
-- Files: crates/agents/src/launcher.rs, crates/agents/src/adapters/claude_code.rs, crates/cli/src/wiring/agents_session.rs (the one `LaunchSpec` literal in `make_copy`)
-- Reuse: `launch_args` and its fixture tests in `crates/agents/tests/claude_code.rs`; `SimLauncher` records the spec it launched (check; add the field to its record if not); `Default` derive of `LaunchSpec`.
+- Files: crates/agents/src/launcher.rs, crates/agents/src/adapters/claude_code.rs, crates/cli/src/wiring/agents_session.rs (`make_copy` literal), crates/cli/tests/agents_setup_live.rs
+- Reuse: `launch_args` and its fixture tests in `crates/agents/tests/claude_code.rs`; `SimLauncher` spec record; `agents_session_live` pattern. Run the live test once by hand and put the result in the PR.
 
-**T-3 Trust, start, setup branch of the launch** (PR 1)
-- Rules: RG-78-1, RG-78-2
-- Files: crates/cli/src/wiring/agents_setup.rs, crates/cli/src/wiring/agents.rs, crates/cli/src/wiring/agents_session.rs
-- Reuse: `launch_of`, `reserve` (third branch next to the orchestrator's `check_unique`), `undo`, `forget_chantier` not needed (no gate record), `release_session`, `launch_orchestrator` (shape of `launch_setup`), `agents_epic.rs` descriptors helpers (`named`, `lines`, `pilot`), `role::declaration` and `assigned`, the `orch-` check in `session_launch`.
+**T-3 Trust, start, setup branch, resume refusal, cleanup** (PR 1)
+- Rules: RG-78-1, RG-78-2, RG-78-3 (resume), F-6, F-7
+- Files: crates/cli/src/wiring/agents_setup.rs, agents.rs, agents_session.rs, agents_wake.rs
+- Reuse: `launch_of`, `reserve` (branch next to `check_unique`), `undo`, `release_session`, `stop_live`, `worktree_remove`, `launch_orchestrator` (shape of `launch_setup`), `agents_epic.rs` helpers, `role::declaration`, the `orch-` check in `session_launch`.
 
-**T-4 Read-only session** (PR 1)
+**T-4 Deny-by-default surface for role `setup`** (PR 1)
 - Rules: RG-78-3
-- Files: crates/cli/src/wiring/agents_session.rs, crates/cli/src/wiring/arbitre_memory.rs
-- Reuse: `Proven` and `proven()`, `reads_all` branch of `project_of`, `MY_AGENT_NO_LAUNCH` check in `session_launch` and the two other launching actions.
+- Files: crates/cli/src/mcp/ (dispatch), crates/cli/src/wiring/agents_session.rs (role of the proven caller), catalogue test
+- Reuse: `proven()` and the caller role, the action catalogue (`mcp/tools.rs`), the `my_agent_no_launch` refusal pattern.
 
 **T-5 Contract text, PR 1** (PR 1)
-- Rules: RG-78-1, RG-78-2, RG-78-3
+- Rules: RG-78-1 to RG-78-3
 - Files: CONTRIBUTING.md, docs/glossary.md, crates/cli/tests/pilot.rs
-- Reuse: the ST-63 and ST-71 add-only lines of the frozen-contract section.
+- Reuse: the ST-63 and ST-71 add-only lines.
 
 **T-6 Pure proposal parser** (PR 2)
 - Rules: RG-78-4
 - Files: crates/agents/src/setup.rs
-- Reuse: `key::strip_control`, `serde_json` (already a dependency), the limits of `Epic::declare` (`agents_epic.rs`: wiring, so the parser only checks shape and the wiring drops `epic_invalid` by calling `Epic::declare`), the statement limit of `memory assert` (2,000).
+- Reuse: `key::strip_control`, `serde_json`, the statement limit of `memory assert` (2,000); the wiring drops `epic_invalid` via `Epic::declare`.
 
-**T-7 Submit, show, mark** (PR 2)
-- Rules: RG-78-4, RG-78-5
-- Files: crates/cli/src/wiring/agents_setup.rs, crates/cli/src/wiring/agents.rs, crates/agents/src/refusal.rs
-- Reuse: `caller` (verified session), `recs`, `state_now`, `Epic::declare`, `epic_list` row shape, `record` and `apply` helpers of `agents_epic.rs`.
+**T-7 Submit (append), show, mark** (PR 2)
+- Rules: RG-78-4, RG-78-5, F-5, F-6, F-7
+- Files: crates/cli/src/wiring/agents_setup.rs, agents.rs, crates/agents/src/refusal.rs
+- Reuse: `caller`, `recs`, `state_now`, `Epic::declare`, `epic_list` row shape (`exists`), `record` and `apply` of `agents_epic.rs`, `worktree_remove`.
 
-**T-8 Interface: trust, setup, batch validation** (PR 2)
+**T-8 Interface: trust, setup, paging, validation** (PR 2)
 - Rules: RG-78-6
-- Files: crates/web/ui/src/setup.ts, crates/web/ui/src/setup.test.ts, crates/web/ui/src/screens/SetupPanel.tsx, crates/web/ui/src/screens/Project.tsx, crates/web/dist
-- Reuse: `useRead`, `runInWindow`, `projects.ts` (repos of a project), `Button`, `Card`, `Badge` of `ui.tsx`; the `ProjectProgress` slot in `Project.tsx`; `npm test` and the dist rebuild (`CONTRIBUTING.md`).
+- Files: crates/web/ui/src/setup.ts, setup.test.ts, screens/SetupPanel.tsx, screens/Project.tsx, crates/web/dist
+- Reuse: `useRead`, `runInWindow`, `projects.ts`, `Button`, `Card`, `Badge`, the `ProjectProgress` slot; `npm test` and the dist rebuild.
 
 **T-9 Contract text, PR 2** (PR 2)
-- Rules: RG-78-4, RG-78-5, RG-78-6
+- Rules: RG-78-4 to RG-78-6
 - Files: CONTRIBUTING.md, docs/glossary.md, crates/cli/tests/pilot.rs
-- Reuse: the T-5 lines (one ST-78 entry, amended).
+- Reuse: the T-5 lines (one ST-78 entry, amended); the glossary notes the F-11 limit.
 
-**PR split.** PR 1: T-1 to T-5, "trust and launch gate" (a pilot can trust and start a read-only session whose result nothing reads yet). PR 2: T-6 to T-9, "proposal and batch validation". Each PR states one wrong case tried per rule; phase 8 review per PR (`reviewer`, `ponytail-review`, `07_review.md`).
+**PR split.** PR 1 "trust, launch gate, confinement" (T-1 to T-5). PR 2 "proposal, append and page-by-page validation" (T-6 to T-9). Each PR states one wrong case tried per rule; phase 8 review per PR (`reviewer`, `ponytail-review`, `07_review.md`).
 
-## 5. Pilot questions (new, defaults apply unless you say otherwise)
+## 6. DA findings folded (v3)
 
-- N-1 Declared-repository check. The agents module cannot read the project declaration (own namespace only). Default: not checked at trust or start; the UI offers only declared repositories and the apply step is refused by `memory_repo_outside_project`. Alternative: move trust into the foundation (`arbitre.project.trust`, record `arbitre/trust`) and give the agents module a read port: a frozen-contract amendment, not worth it.
-- N-2 Duplicates (A-5). Default: the session is told to search memory and skip known statements; no server-side exact-text check (it would need the agents module to read memory). The pilot unticks what is repeated.
-- N-3 Model. Default: role `setup` declared by the pilot wins, else the alias `sonnet`.
+| Finding | Where | Fix (as proposed unless noted) |
+|---|---|---|
+| F-1 | RG-78-3, T-2 | `--restricted --tools` and the live hook test. Simpler: one field `tools` implies both flags, no `restricted` field |
+| F-2 | RG-78-3, T-4 | deny-by-default allow-list and catalogue test |
+| F-3 | RG-78-3, T-3 | refuse resume and wake (not measured) |
+| F-4 | RG-78-4, RG-78-6 | `links setup:<key>`, unticked, `files` required |
+| F-5 | RG-78-5, RG-78-6 | `exists`, "replaces X", unticked |
+| F-6 | RG-78-1, 4, 6 | revoke stops the session, submit refuses, Validate disabled |
+| F-7 | RG-78-2, 5 | `worktree_remove` on replacement and when all decided |
+| F-8 | RG-78-3 | `setup_no_launch` dropped (dead code) |
+| F-9 | RG-78-2, 4, 6 | append until `final`, per-item and per-call bounds, global ids, budget, UI paging. Simpler: no store ceiling, the budget is the bound |
+| F-10 | RG-78-2, 4, 5 | one record per repository carried across rounds (simpler than `<n>` records), relaunch once ended, per-item state. Simpler: the session reads pending items through `show` instead of a prompt listing (no prompt growth) |
+| F-11 | RG-78-1 | stated limit |
+| F-12 | RG-78-6 | per-item mark right after each success |
+| F-13 | RG-78-1, 2 | canonicalize |
+
+## 7. Pilot questions (new, default applies unless you say otherwise)
+
+- Q-4 Setup budget. Default `max_budget_usd = 2.00` per session, constant `setup::BUDGET_USD`, not declarable per role. It bounds output and so proposal growth; a repository that needs more is started again (pending items kept, A-5). Alternative: no default, role-level declaration only.
