@@ -4,6 +4,13 @@
   "source": "pilot need 2026-12-07",
   "cycle": "full",
   "current_phase": 5,
+  "tasks": {
+    "T-1": {"status": "done", "note": "setup.rs (key, names, ALLOWED, prompt, no-resume), 8 error ids, 5 unit tests", "at": "2026-12-07T22:30:00+01:00", "pr": 1},
+    "T-2": {"status": "done", "note": "LaunchSpec.tools and --restricted --tools; live test written, run result in the PR", "at": "2026-12-07T22:45:00+01:00", "pr": 1},
+    "T-3": {"status": "done", "note": "agents.trust.set, agents.setup.start, setup branch of reserve, resume and send refusal, 15 unit tests", "at": "2026-12-07T22:50:00+01:00", "pr": 1},
+    "T-4": {"status": "done", "note": "deny-by-default gate in mcp/call.rs, catalogue test and MCP test through the binary", "at": "2026-12-07T22:55:00+01:00", "pr": 1},
+    "T-5": {"status": "done", "note": "CONTRIBUTING.md and glossary lines, pilot.rs action list", "at": "2026-12-07T23:00:00+01:00", "pr": 1}
+  },
   "phases": {
     "1_story": {
       "status": "validated",

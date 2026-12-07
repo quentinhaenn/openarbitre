@@ -3,13 +3,17 @@
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use arbitre_agents::setup;
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Schema, Value, check_pilot, conforms, decode, encode,
+    ActionDescriptor, ActionError, Author, ModuleStore, Schema, Value, check_pilot, conforms,
+    decode, encode,
 };
+use arbitre_sqlite::SqliteStore;
 use serde_json::{Value as Json, json};
 
 use super::tools;
 use crate::cli::Outcome;
+use crate::clock::SystemClock;
 use crate::modules::{self, Modules};
 use crate::store;
 
@@ -113,6 +117,7 @@ fn run(
         None => store::open(&located.path?)?,
     };
     catch_unwind(AssertUnwindSafe(|| {
+        setup_gate(modules, &store, &action.name)?;
         crate::call::call(action, input, Author::Assistant, modules, &store)
     }))
     .unwrap_or_else(|_| {
@@ -121,6 +126,21 @@ fn run(
             "crash; details on standard error",
         ))
     })
+}
+
+/// A verified session of role `setup` reaches `setup::ALLOWED` only (ST-78 RG-78-3, deny by default).
+fn setup_gate(modules: &Modules, store: &SqliteStore, action: &str) -> Result<(), ActionError> {
+    let Some(me) = crate::call::caller() else {
+        return Ok(());
+    };
+    if !modules::ids(modules).contains(&"agents") {
+        return Ok(());
+    }
+    let view = ModuleStore::new(store, "agents", Author::Assistant, &SystemClock);
+    match store::block_on(modules::is_setup(&view, Some(&me)))?? {
+        true => setup::check_allowed(action).map_err(|r| ActionError::refusal(r.id, r.message)),
+        false => Ok(()),
+    }
 }
 
 #[cfg(all(test, feature = "test-actions"))]
@@ -157,6 +177,40 @@ mod tests {
         assert_eq!(id(json!({"text": "a", "level": "x"})), "invalid_value");
         assert_eq!(id(json!([1])), "invalid_value");
         assert_eq!(id(json!("a")), "invalid_value");
+    }
+
+    /// Deny by default (ST-78 RG-78-3): a new action is refused to a setup session until the list
+    /// names it; the literal list below changes only with `setup::ALLOWED`.
+    #[test]
+    fn the_catalogue_is_refused_to_a_setup_session_but_for_the_allowed_actions() {
+        let c = modules::catalog(&modules::all(), |_| true).unwrap();
+        let passes: Vec<&str> = c
+            .actions()
+            .iter()
+            .map(|a| a.name.as_str())
+            .filter(|n| setup::check_allowed(n).is_ok())
+            .collect();
+        let mut want = vec![
+            "arbitre.memory.read",
+            "arbitre.memory.search",
+            "arbitre.memory.vocabulary",
+            "arbitre.project.list",
+        ];
+        want.sort();
+        let mut got = passes.clone();
+        got.sort();
+        assert_eq!(got, want);
+        let refused = c.actions().len() - passes.len();
+        assert!(refused > 100, "{refused}");
+        for a in c.actions() {
+            let r = setup::check_allowed(&a.name);
+            assert_eq!(
+                r.is_ok(),
+                setup::ALLOWED.contains(&a.name.as_str()),
+                "{}",
+                a.name
+            );
+        }
     }
 
     #[test]

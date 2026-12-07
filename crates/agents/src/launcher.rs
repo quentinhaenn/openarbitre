@@ -46,6 +46,8 @@ pub struct LaunchSpec {
     pub env: Vec<(String, String)>,
     pub prompt: Option<String>,
     pub max_budget_usd: Option<String>,
+    /// `Some(list)`: a confined session (`--restricted --tools <list>`, ST-78 RG-78-3).
+    pub tools: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -50,6 +50,15 @@ pub const USAGE_INVALID: &str = "usage_invalid";
 pub const PRECHECK_FAILED: &str = "precheck_failed";
 pub const CYCLE_CAP_REACHED: &str = "cycle_cap_reached";
 pub const LAUNCH_EXISTS: &str = "launch_exists";
+pub const REPO_NOT_TRUSTED: &str = "repo_not_trusted";
+pub const SETUP_INVALID: &str = "setup_invalid";
+pub const SETUP_FINAL: &str = "setup_final";
+pub const SETUP_UNKNOWN: &str = "setup_unknown";
+pub const SETUP_FORBIDDEN: &str = "setup_forbidden";
+pub const SETUP_NO_RESUME: &str = "setup_no_resume";
+pub const SETUP_FULL: &str = "setup_full";
+pub const SETUP_UNSAFE: &str = "setup_unsafe";
+pub const TRUST_INVALID: &str = "trust_invalid";
 /// Problem id (not a refusal): a stored cycle that no longer satisfies RG-ST39-1.2.
 pub const PHASE_CYCLE_INVALID: &str = "phase_cycle_invalid";
 

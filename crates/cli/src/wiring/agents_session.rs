@@ -12,7 +12,7 @@ use std::time::Duration;
 use arbitre_agents::adapters::claude_code::tool_name;
 use arbitre_agents::launcher::{Capability, LaunchError, LaunchSpec, Observation};
 use arbitre_agents::orchestrator::{self, check_plain_role, check_unique, reserved};
-use arbitre_agents::refusal::MY_AGENT_NO_LAUNCH;
+use arbitre_agents::refusal::{LAUNCH_EXISTS, MY_AGENT_NO_LAUNCH};
 use arbitre_agents::role::{
     ModelSource, assigned, effort_of, gap, gap_alert, validate_effort, validate_role,
 };
@@ -21,6 +21,7 @@ use arbitre_agents::session::{
     copy_path, identify, launch_message, plan_poll, state_now, valid_name, watched_rules,
 };
 use arbitre_agents::settings::SessionSettings;
+use arbitre_agents::setup;
 use arbitre_agents::story;
 use arbitre_agents::wake::resuming;
 use arbitre_core::{Status, decode};
@@ -485,6 +486,15 @@ pub(crate) async fn proven<S: Store>(
     }))
 }
 
+/// Whether `caller_id` is a session proven by its token whose role is `setup` (ST-78).
+pub(crate) async fn is_setup<S: Store>(
+    view: &ModuleStore<'_, S>,
+    caller_id: Option<&str>,
+) -> Result<bool, ActionError> {
+    let by = caller(view, caller_id).await?;
+    Ok(by.is_some_and(|r| r.role == setup::ROLE))
+}
+
 fn read_at_path(data: &Path) -> PathBuf {
     data.join("sessions").join("read-at")
 }
@@ -552,6 +562,10 @@ struct Start {
     orchestrates: String,
     /// A machine launch (ST-76): `base` is a stored commit the copy starts at. Never set from input.
     machine: bool,
+    /// `(key, project)` of a setup launch (ST-78): no gate, no cap, `setup` stamped on the record.
+    setup: Option<(String, String)>,
+    /// Confined session (`--restricted --tools`), else `None`.
+    tools: Option<String>,
 }
 
 fn start_of(input: &Value) -> Start {
@@ -567,6 +581,8 @@ fn start_of(input: &Value) -> Start {
         sandbox: input_text(input, "sandbox").map(|v| v == "yes"),
         orchestrates: String::new(),
         machine: false,
+        setup: None,
+        tools: None,
     }
 }
 
@@ -629,8 +645,8 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ));
         }
         let ask = start_of(input);
-        if reserved(&ask.chantier) {
-            return Err(refuse("chantier_invalid", "orch- is reserved"));
+        if reserved(&ask.chantier) || setup::reserved(&ask.chantier) {
+            return Err(refuse("chantier_invalid", "orch- and setup- are reserved"));
         }
         check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
         self.launch_of(ask, ctx).await
@@ -650,6 +666,27 @@ impl<R: arbitre_core::Repo> Agents<R> {
             role: orchestrator::ROLE.into(),
             prompt: orchestrator::prompt(project),
             orchestrates: project.into(),
+            ..start_of(&Value::Object(Default::default()))
+        };
+        self.launch_of(ask, ctx).await
+    }
+
+    /// `agents.setup.start` after its checks: a confined launch of the role `setup` in the pseudo
+    /// work item of `(project, repo)` (ST-78 RG-78-2, RG-78-3).
+    pub(super) async fn launch_setup<S: Store>(
+        &self,
+        key: &str,
+        project: &str,
+        repo: &str,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let ask = Start {
+            chantier: setup::chantier_of(key),
+            repo: repo.into(),
+            role: setup::ROLE.into(),
+            prompt: setup::prompt(project, repo),
+            setup: Some((key.into(), project.into())),
+            tools: Some(setup::TOOLS.into()),
             ..start_of(&Value::Object(Default::default()))
         };
         self.launch_of(ask, ctx).await
@@ -709,7 +746,10 @@ impl<R: arbitre_core::Repo> Agents<R> {
             validate_effort(&ask.effort).map_err(|r| refuse(r.id, r.message))?;
         }
         let declared = super::role::declaration(&ctx.store, &ask.role).await?;
-        let (model, source) = assigned(declared.as_ref());
+        let (model, source) = match (&declared, ask.setup.is_some()) {
+            (None, true) => (Some("sonnet".to_string()), ModelSource::Role),
+            _ => assigned(declared.as_ref()),
+        };
         let input_effort = Some(ask.effort.as_str()).filter(|e| !e.is_empty());
         ask.effort = effort_of(input_effort, declared.as_ref()).unwrap_or_default();
         (ask.model, ask.source) = (model.unwrap_or_default(), source);
@@ -802,7 +842,24 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let now = ctx.clock.now();
         let all = recs(&ctx.store).await?;
         let state_of = |r: &Rec| state_now(r.state, at, now, cfg.a_session_ms);
-        let (new, key) = if ask.orchestrates.is_empty() {
+        let mut extra = Vec::new();
+        let (new, key) = if let Some((setup_key, project)) = &ask.setup {
+            // no gate, no cap: one live session per (project, repo) instead (ST-78 RG-78-2)
+            let prior = ctx
+                .store
+                .state(super::setup::SETUP, setup_key)
+                .await
+                .map_err(map_store)?;
+            let prior = prior.and_then(|p| p.text("session")).unwrap_or_default();
+            if all
+                .iter()
+                .any(|r| r.id == prior && !r.released && state_of(r).live())
+            {
+                return Err(refuse(LAUNCH_EXISTS, format!("{prior} is still running")));
+            }
+            extra = super::setup::start_writes(setup_key, project, &ask.repo, &rec.id, now);
+            (Vec::new(), vec![("setup", setup_key.clone())])
+        } else if ask.orchestrates.is_empty() {
             let gate = self
                 .launch_gate(ctx, &ask.chantier, &ask.repo, &ask.role)
                 .await?;
@@ -849,7 +906,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             let alert = [(Alert::RoleUndeclared.as_str().to_string(), now as i64)];
             fields.push(("alerts", alerts_text(&alert)));
         }
-        let writes = [record(CAT, &rec.id, fields), new].concat();
+        let writes = [record(CAT, &rec.id, fields), new, extra].concat();
         ctx.store.apply(&writes).await.map_err(map_apply)?;
         Ok(created)
     }
@@ -895,6 +952,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ],
             prompt: launch_message(&ask.prompt, memory),
             max_budget_usd: None,
+            tools: ask.tools.clone(),
         })
     }
 
