@@ -1,0 +1,103 @@
+format = 1
+id = "openarbitre-152"
+repo = "https://github.com/quentinhaenn/openarbitre.git"
+pr = 152
+title = "ST-39 (2/3): work item records, cycle actions, launch and merge gates"
+base = "3e27286e0a47b5bf09f173db908df5d7479668b9"
+head = "80ecba8cff45973dd6d8b98fe9303890b68771fe"
+split = "dev"
+changed = [
+  ".ctdd/stories/ST-39/state.json",
+  "crates/agents/src/chantier.rs",
+  "crates/agents/src/pilot.rs",
+  "crates/cli/Cargo.toml",
+  "crates/cli/src/modules.rs",
+  "crates/cli/src/wiring/agents.rs",
+  "crates/cli/src/wiring/agents_chantier.rs",
+  "crates/cli/src/wiring/agents_chantier_tests.rs",
+  "crates/cli/src/wiring/agents_end.rs",
+  "crates/cli/src/wiring/agents_exec.rs",
+  "crates/cli/src/wiring/agents_pilot.rs",
+  "crates/cli/src/wiring/agents_session.rs",
+  "crates/cli/src/wiring/arbitre_pilot.rs",
+  "crates/cli/tests/agents_chantier.rs",
+  "crates/cli/tests/agents_session.rs",
+  "crates/cli/tests/agents_session_live.rs",
+  "crates/cli/tests/pilot.rs",
+  "crates/cli/tests/support/memory.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_chantier_tests.rs"
+line = 26
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_chantier_tests.rs"
+line = 220
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_chantier_tests.rs"
+line = 221
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_exec.rs"
+line = 670
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_pilot.rs"
+line = 541
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_session.rs"
+line = 5
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_session.rs"
+line = 388
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_session.rs"
+line = 398
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_session.rs"
+line = 399
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_session.rs"
+line = 400
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_session.rs"
+line = 407
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_session.rs"
+line = 420
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_session.rs"
+line = 619
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_session.rs"
+line = 659
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/arbitre_pilot.rs"
+line = 196
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/arbitre_pilot.rs"
+line = 197
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

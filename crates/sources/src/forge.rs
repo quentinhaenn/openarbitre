@@ -44,15 +44,23 @@ fn number_ok(n: &str) -> bool {
     !n.starts_with('0') && !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())
 }
 
+/// `(owner, repo, number)` of an `owner/repo#n` locator; `None` outside the ST-33 grammar.
+pub fn pr_locator(locator: &str) -> Option<(&str, &str, u64)> {
+    let (repo, n) = locator.split_once('#')?;
+    let (o, r) = repo.split_once('/')?;
+    if !(segment_ok(o) && segment_ok(r) && number_ok(n)) {
+        return None;
+    }
+    Some((o, r, n.parse().ok()?))
+}
+
 /// The `gh` arguments reading `locator`; refuses a locator outside the ST-33 grammar
 /// (`..`, space, shell characters) before anything runs.
 pub fn argv(kind: ForgeKind, locator: &str) -> Result<Vec<String>, PortError> {
     let path = match kind {
-        ForgeKind::Review => locator.split_once('#').and_then(|(repo, n)| {
-            let (o, r) = repo.split_once('/')?;
-            (segment_ok(o) && segment_ok(r) && number_ok(n))
-                .then(|| format!("repos/{o}/{r}/pulls/{n}"))
-        }),
+        ForgeKind::Review => {
+            pr_locator(locator).map(|(o, r, n)| format!("repos/{o}/{r}/pulls/{n}"))
+        }
         ForgeKind::CiRun => match locator.split('/').collect::<Vec<_>>()[..] {
             [o, r, "runs", n] if segment_ok(o) && segment_ok(r) && number_ok(n) => {
                 Some(format!("repos/{o}/{r}/actions/runs/{n}"))

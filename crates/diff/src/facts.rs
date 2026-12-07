@@ -124,6 +124,15 @@ pub struct Reference {
     pub target: QName,
 }
 
+/// A type leaf of a binding's declared type; `ty` as written, `name` the binding's identifier.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Typed {
+    pub at: Location,
+    pub from: QName,
+    pub name: String,
+    pub ty: QName,
+}
+
 /// Which invariants an unreadable file may concern (RG-ST22-3.3, D-11).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Scope {
@@ -145,11 +154,57 @@ pub struct Extraction {
     /// Every module found, unreadable files included.
     pub modules: Vec<QName>,
     pub references: Vec<Reference>,
+    /// Resolved calls of functions and macros (ST-23).
+    pub calls: Vec<Reference>,
+    pub typed: Vec<Typed>,
     pub unreadable: Vec<Unreadable>,
     /// Handled extension but no identity (no package, custom target path).
     pub not_checked: Vec<String>,
     /// Files this reader handled, with the modules they may hold (counts `checked_files`).
     pub checked: Vec<(String, Scope)>,
+}
+
+/// A dependency of a manifest: every `section=spec` it appears under, sorted (ST-26 RG-ST26-3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dependency {
+    pub manifest: String,
+    pub name: String,
+    pub specs: Vec<String>,
+    pub line: u32,
+}
+
+/// A bare-`pub` item of a library crate's file; `module` is the file's module name (ST-26 RG-ST26-4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicItem {
+    pub file: String,
+    pub module: String,
+    pub kind: &'static str,
+    pub path: String,
+    pub signature: String,
+    pub line: u32,
+}
+
+/// A file module and its file (ST-26 RG-ST26-5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Module {
+    pub name: QName,
+    pub file: String,
+}
+
+/// A manifest read; `settings` is its canonical tree minus dependency tables, `None` when it does not parse.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Manifest {
+    pub path: String,
+    pub settings: Option<String>,
+}
+
+/// What a reader says about a snapshot's structure, for the decisions extractor (ST-26).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Structure {
+    pub dependencies: Vec<Dependency>,
+    pub public_items: Vec<PublicItem>,
+    pub modules: Vec<Module>,
+    pub manifests: Vec<Manifest>,
 }
 
 /// One per language; registered in `readers()`.
@@ -164,6 +219,10 @@ pub trait Reader {
     fn example(&self) -> &'static str;
     fn handles(&self, path: &str) -> bool;
     fn read(&self, snapshot: &Snapshot) -> Extraction;
+    /// Dependencies, public items and manifests of `files`, and every file module (ST-26); a language without it adds nothing.
+    fn structure(&self, _snapshot: &Snapshot, _files: &[String]) -> Structure {
+        Structure::default()
+    }
 }
 
 #[cfg(test)]

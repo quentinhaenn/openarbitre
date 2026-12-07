@@ -277,7 +277,7 @@ fn a_start_makes_one_copy_one_branch_and_a_session_that_is_unknown_until_polled(
     );
     let watched = row["watched"].to_string();
     assert!(
-        watched.contains("reply to a running session") && watched.contains("freshness"),
+        watched.contains("reply to a busy session") && watched.contains("freshness"),
         "{watched}"
     );
     // the exact argument vector, in the copy; the identity is in the environment only
@@ -901,6 +901,48 @@ fn a_gap_is_flagged_once_per_entry_unknown_is_never_flagged_and_the_last_value_i
         model_view(&f.row(ia)),
         (Some("claude-opus-5-1"), Some("yes"), Some(2))
     );
+}
+
+/// A rejection line at 2099-01-01T00:00:00Z lifting an hour later (structure of a real line).
+const REJECTION: &str = r#"{"isSidechain":false,"type":"assistant","timestamp":"2099-01-01T00:00:00Z","quotaLimits":{"status":"rejected","resetsAt":4070912400,"rateLimitType":"five_hour"},"error":"rate_limit","apiErrorStatus":429}"#;
+
+#[test]
+fn a_rejection_in_the_transcript_is_an_open_limit_with_one_alert_until_the_session_moves_on() {
+    // ST-43 rows 31 to 33, 44 through the real binary and a real transcript file
+    let f = fx("limit-hit");
+    let a = f.launch("alpha", &[]);
+    let id = a["session"].as_str().unwrap();
+    f.idle("fk1", id, "sid-1");
+    let base = f.row(id)["alerts"].as_i64().unwrap(); // the undeclared role alerts at launch
+    let dir = f.dir.join("claude-home/projects/-x");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("sid-1.jsonl");
+    std::fs::write(&path, format!("{{\"type\":\"user\"}}\n{REJECTION}\n")).unwrap();
+    // the first poll learns the conversation id, the scan after it reads the transcript
+    assert_eq!(f.poll()["alerts"], 1);
+    for _ in 0..2 {
+        assert_eq!(f.poll()["alerts"], 0);
+    }
+    let row = f.row(id);
+    assert_eq!(
+        row["limit"],
+        serde_json::json!({"kind": "five_hour", "resets_at": 4070912400000u64})
+    );
+    assert_eq!(row["alerts"], base + 1);
+    let shown = f.ok(&["agents", "limits", "show"]);
+    assert_eq!(shown["blocked"], 1);
+    assert_eq!(shown["events"][0]["status"], "open");
+    // an unreadable transcript changes nothing; a later line closes the event
+    std::fs::remove_file(&path).unwrap();
+    f.poll();
+    assert_eq!(f.row(id)["limit"]["kind"], "five_hour");
+    std::fs::write(&path, format!("{REJECTION}\n{{\"type\":\"user\"}}\n")).unwrap();
+    f.poll();
+    assert_eq!(f.row(id)["limit"], serde_json::json!({}));
+    let shown = f.ok(&["agents", "limits", "show"]);
+    assert_eq!(shown["blocked"], 0);
+    assert_eq!(shown["events"][0]["status"], "closed");
+    assert_eq!(f.row(id)["alerts"], base + 1);
 }
 
 #[test]

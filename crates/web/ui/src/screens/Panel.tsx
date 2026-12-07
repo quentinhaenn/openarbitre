@@ -1,9 +1,14 @@
 // The request panel (frames 01c, 03b, 07a): what it asks, the action bar, the detail. Real data, greyed where the API has none.
-import { AlertTriangle, ArrowUpRight, Check, ExternalLink, MessageSquare, X } from 'lucide-react'
+import { AlertTriangle, ArrowUpRight, BookOpen, Check, ExternalLink, MessageSquare, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { effectWords, folder, prOf, whereWords, type Card as RequestCard } from '../card.ts'
+import { deferChoices, deferredLine, DISMISS_NOTE, effectWords, folder, isDeferred, outcomeLine, prOf, whereWords, type Card as RequestCard } from '../card.ts'
+import { askCheck } from '../askCheck.ts'
+import { toSession } from '../model.ts'
+import { needsWindow, SEND } from '../orchestrator.ts'
 import { go } from '../route.ts'
-import { useStore } from '../store.tsx'
+import { list, str, strings } from '../api.ts'
+import { scopesOf } from '../projects.ts'
+import { useProjects, useRead, useStore } from '../store.tsx'
 import { ago, Button, cx, GreyButton, LevelBadge, NotYet, Sheet } from '../ui.tsx'
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
@@ -38,6 +43,67 @@ function What({ c }: { c: RequestCard }) {
   )
 }
 
+const KNOWLEDGE = 'arbitre.memory.search'
+
+/** The notes of one scope that concern this request (`gesture:<id>`), folded to two titles (01c, 8). */
+function Notes({ scope, id }: { scope: string; id: string }) {
+  const r = useRead(KNOWLEDGE, { project: scope, concerns: `gesture:${id}`, kinds: [], include_withdrawn: false })
+  const [all, setAll] = useState(false)
+  const [open, setOpen] = useState<string | null>(null)
+  const notes = r?.ok ? list(r.data, 'results') : []
+  if (notes.length === 0) return null
+  return (
+    <Section title={scope.startsWith('global:') ? `What the ${scope.slice(7)} global notes know about this` : `What ${scope} knows about this`}>
+      <ul className="space-y-1.5">
+        {(all ? notes : notes.slice(0, 2)).map((n) => {
+          const nid = str(n, 'id') ?? ''
+          const shown = all || open === nid
+          return (
+            <li key={nid} className="rounded-lg border border-zinc-200 px-3 py-2">
+              <button className="flex w-full cursor-pointer items-center gap-2 text-left text-[13px] font-medium" aria-expanded={shown} onClick={() => setOpen(open === nid ? null : nid)}>
+                <BookOpen className="size-4 shrink-0 text-zinc-600" aria-hidden />
+                <span className={cx('min-w-0 flex-1', !shown && 'truncate')}>{str(n, 'statement')}</span>
+              </button>
+              {shown && <p className="mt-1 pl-6 text-xs text-zinc-600">{strings(n, 'kinds').join(', ')}{str(n, 'author') && ` · ${str(n, 'author')}`}</p>}
+            </li>
+          )
+        })}
+      </ul>
+      {notes.length > 2 && <button className="mt-2 cursor-pointer text-[13px] text-indigo-700 hover:underline" onClick={() => setAll(!all)}>{all ? 'Fold the summaries' : `Show the summaries (${notes.length})`}</button>}
+    </Section>
+  )
+}
+
+/** What the project (or the global notes) know about this request; greyed when the server has no memory search. */
+function Knows({ id }: { id: string }) {
+  const s = useStore()
+  const { data } = useProjects()
+  if (!s.can([KNOWLEDGE]).real) return <Section title="What is known"><NotYet part="knowledge" inline /></Section>
+  return <>{scopesOf(data, id).map((sc) => <Notes key={sc} scope={sc} id={id} />)}</>
+}
+
+/** "Ask the session to check": a pilot message to the session that ran it; grey with the reason when it cannot go (needs the open window, like every message). */
+function AskCheckButton({ c }: { c: RequestCard }) {
+  const { can, presence, run, setSay } = useStore()
+  const r = useRead('agents.session.list')
+  const sessions = r?.ok ? list(r.data, 'sessions').flatMap((o) => toSession(o) ?? []) : []
+  const plan = askCheck(c, sessions)
+  const why = plan.t === 'grey' ? plan.why : !can([SEND]).real ? `Not available on this server: it lacks ${SEND}.` : needsWindow(presence?.open)
+  return (
+    <Button
+      size="sm"
+      disabled={!!why || plan.t === 'grey'}
+      title={why ?? undefined}
+      onClick={() => {
+        if (plan.t !== 'send') return
+        void run(SEND, { id: plan.session, text: plan.text }).then((x) => setSay(x === null ? { ok: false, text: 'Nothing was sent: the window closed or another action is running.' } : x.ok ? { ok: true, text: 'Asked the session to check.' } : outcomeLine(x)))
+      }}
+    >
+      Ask the session to check
+    </Button>
+  )
+}
+
 function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   const s = useStore()
   const [refusing, setRefusing] = useState(false)
@@ -48,6 +114,30 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   }, [c.id])
   const has = (t: string) => c.actions.some((a) => a.t === t)
   const win = s.presence
+  const canDefer = s.can(['agents.gesture.defer']).real
+  const unknown = (
+    <>
+      <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900 ring-1 ring-amber-300">
+        <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+        {c.status}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button v="primary" onClick={() => void s.checkLive()}>Check live state</Button>
+        <AskCheckButton c={c} />
+      </div>
+    </>
+  )
+  // A go that stands is withdrawn here; once it is withdrawn (waiting) the request can be authorized again, below the same notice.
+  if (c.run === 'unknown' && c.state !== 'waiting')
+    return (
+      <div className="space-y-2">
+        {unknown}
+        <div className="flex flex-wrap items-center gap-2">
+          {has('withdraw') && <Button size="sm" onClick={() => void s.act(c, { t: 'withdraw' })}>Withdraw the go</Button>}
+          {has('sendBack') && <Button size="sm" onClick={() => void s.act(c, { t: 'sendBack' })}>Send back</Button>}
+        </div>
+      </div>
+    )
   if (c.state === 'stale')
     return (
       <div className="space-y-2">
@@ -57,7 +147,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
         </p>
         <div className="flex gap-2">
           <Button v="primary" onClick={() => void s.recheck()}>Re-check</Button>
-          <Button onClick={() => void s.act(c, { t: 'sendBack' })}>Send back</Button>
+          <Button onClick={() => void s.act(c, { t: 'sendBack' }, DISMISS_NOTE)}>Dismiss</Button>
         </div>
       </div>
     )
@@ -87,6 +177,8 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   const crit = c.critical
   return (
     <div className="space-y-3">
+      {c.run === 'unknown' && unknown}
+      {c.run === 'failed' && <p role="status" className="rounded-lg bg-rose-50 px-3 py-2 text-[13px] text-rose-900 ring-1 ring-rose-200">{c.status}</p>}
       <div className="flex flex-wrap items-center gap-2">
         {c.kind === 'decision' && <span className="text-[13px] text-zinc-700">Choose an option below, or:</span>}
         {c.kind === 'by_hand' && (
@@ -105,9 +197,23 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
         <GreyButton part="answerText"><MessageSquare className="size-3.5" aria-hidden />Answer</GreyButton>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+        {isDeferred(c, Date.now()) && (
+          <>
+            <span className="text-zinc-700">{deferredLine(c)}.</span>
+            {canDefer && <Button size="sm" onClick={() => void s.act(c, { t: 'defer', minutes: 0 }).then(close)}>Show now</Button>}
+          </>
+        )}
         <span className="text-zinc-600">Remind me:</span>
-        <GreyButton part="remind">in 1 hour</GreyButton>
-        <GreyButton part="remind">tomorrow</GreyButton>
+        {canDefer ? (
+          deferChoices(new Date()).map((d) => (
+            <Button key={d.label} size="sm" onClick={() => void s.act(c, { t: 'defer', minutes: d.minutes }).then(close)}>{d.label}</Button>
+          ))
+        ) : (
+          <>
+            <GreyButton part="remind">in 1 hour</GreyButton>
+            <GreyButton part="remind">tomorrow</GreyButton>
+          </>
+        )}
       </div>
       {crit ? (
         <p className="text-xs text-rose-800">Critical target “{c.target ?? c.confirmText}” (<a className="underline" href="#/settings">Settings › Safety</a>): Touch ID before the order, every time, even with the window open.</p>
@@ -208,7 +314,8 @@ export function Panel({ id }: { id?: string }) {
         )}
         {c.category && <p className="mt-3 text-xs text-zinc-600">Category: {c.category.replace('_', ' ')}</p>}
       </Section>
-      <Section title="More context"><div className="space-y-2"><NotYet part="why" inline /><NotYet part="substeps" inline /><NotYet part="messages" inline /><NotYet part="knowledge" inline /></div></Section>
+      <Section title="More context"><div className="space-y-2"><NotYet part="why" inline /><NotYet part="substeps" inline /><NotYet part="messages" inline /></div></Section>
+      <Knows id={c.id} />
     </Sheet>
   )
 }

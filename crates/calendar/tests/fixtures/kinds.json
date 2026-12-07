@@ -1,0 +1,26 @@
+{
+  "kind": "calendar#events",
+  "items": [
+    {
+      "id": "ooo", "status": "confirmed", "eventType": "outOfOffice",
+      "start": {"dateTime": "2026-12-07T13:00:00Z"}, "end": {"dateTime": "2026-12-07T15:00:00Z"},
+      "attendees": [{"email": "me@example.com", "self": true, "responseStatus": "accepted"}]
+    },
+    {
+      "id": "focus", "status": "confirmed", "eventType": "focusTime",
+      "start": {"dateTime": "2026-12-07T08:00:00Z"}, "end": {"dateTime": "2026-12-07T10:00:00Z"}
+    },
+    {
+      "id": "transparent-meeting", "status": "confirmed", "transparency": "transparent",
+      "start": {"dateTime": "2026-12-07T10:00:00Z"}, "end": {"dateTime": "2026-12-07T11:00:00Z"}
+    },
+    {
+      "id": "opaque-meeting", "status": "confirmed",
+      "start": {"dateTime": "2026-12-07T10:00:00Z"}, "end": {"dateTime": "2026-12-07T11:00:00Z"}
+    },
+    {
+      "id": "birthday", "status": "confirmed", "eventType": "birthday",
+      "start": {"date": "2026-12-07"}, "end": {"date": "2026-12-08"}
+    }
+  ]
+}

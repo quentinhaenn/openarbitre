@@ -1,13 +1,54 @@
 // The API client mapping: show data to card, card to pilot call, refusal sentences. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parse, UNEXPECTED, type Obj } from './api.ts'
-import { folder, goPlan, levelOf, outcomeLine, pilotCall, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
+import { parse, UNEXPECTED, type Obj, type Result } from './api.ts'
+import { byDeferral, deferChoices, deferredLine, isDeferred, DISMISS_NOTE, liveCheck, folder, goPlan, levelOf, outcomeLine, pilotCall, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
 
 const show = (extra: Obj = {}): Obj => ({
   id: 'g1', title: 'Deploy it', form: 'authorize', state: 'waiting', playable: true, verified: true, critical: false,
   fingerprint: 'fp1', modified_at: 100, command: 'deploy.sh', scope: 'merge', target: 'prod-eu', blockers: [],
   objects: [{ kind: 'code_review', locator: 'o/r#7', seen_version: '7' }], options: [], steps: [], ...extra,
+})
+
+test('a deferral is read from show and sent as a pilot call with the usual seen', () => {
+  assert.equal(toCard(show())!.deferredUntil, undefined)
+  const c = toCard(show({ deferred_until: 5000 }))!
+  assert.equal(c.deferredUntil, 5000)
+  assert.deepEqual(pilotCall(c, { t: 'defer', minutes: 60 }), { name: 'agents.gesture.defer', body: { input: { id: 'g1', minutes: 60 }, seen: { fingerprint: 'fp1', version: 7 } } })
+  assert.deepEqual(c.actions.map((a) => a.t), ['go', 'sendBack', 'done'], 'the state and its actions are unchanged')
+})
+
+test('deferred means still ahead: equal is not deferred, and a passed time is not', () => {
+  const at = (n?: number) => ({ deferredUntil: n })
+  assert.equal(isDeferred(at(1001), 1000), true)
+  assert.equal(isDeferred(at(1000), 1000), false)
+  assert.equal(isDeferred(at(999), 1000), false)
+  assert.equal(isDeferred(at(), 1000), false)
+})
+
+test('deferred cards go below the others, each group keeping its order, and come back when the time passes', () => {
+  const l = [{ id: 'a', deferredUntil: 2000 }, { id: 'b' }, { id: 'c', deferredUntil: 500 }, { id: 'd', deferredUntil: 3000 }, { id: 'e' }]
+  assert.deepEqual(byDeferral(l, 1000).map((c) => c.id), ['b', 'c', 'e', 'a', 'd'])
+  assert.deepEqual(byDeferral(l, 2500).map((c) => c.id), ['a', 'b', 'c', 'e', 'd'])
+  assert.deepEqual(byDeferral(l, 5000).map((c) => c.id), ['a', 'b', 'c', 'd', 'e'])
+})
+
+test('the line says when the request comes back', () => {
+  assert.equal(deferredLine({ deferredUntil: 14 * 3600000 + 2 * 60000 }), 'Reminds you at 14:02 UTC')
+})
+
+test('the choices: an hour, this afternoon only before noon, tomorrow at 9', () => {
+  assert.deepEqual(deferChoices(new Date(2026, 11, 7, 10, 30)), [
+    { label: 'in 1 hour', minutes: 60 },
+    { label: 'this afternoon', minutes: 210 },
+    { label: 'tomorrow', minutes: 1350 },
+  ])
+  assert.deepEqual(deferChoices(new Date(2026, 11, 7, 12, 0)), [
+    { label: 'in 1 hour', minutes: 60 },
+    { label: 'tomorrow', minutes: 1260 },
+  ])
+  assert.deepEqual(deferChoices(new Date(2026, 11, 7, 11, 59, 30)).map((d) => d.label), ['in 1 hour', 'this afternoon', 'tomorrow'])
+  assert.equal(deferChoices(new Date(2026, 11, 7, 23, 0)).at(-1)!.minutes, 600)
 })
 
 test('a waiting authorize card offers go, send back and done', () => {
@@ -110,4 +151,95 @@ test('a pull request link is built only from a clean owner/repo#number', () => {
 test('the working copy shows as its last folder', () => {
   assert.equal(folder('/x/demo/bulq-app/'), 'bulq-app')
   assert.equal(folder(undefined), undefined)
+})
+const T = 62_640_000
+const out = (o: Obj) => ({ outcome: { result: 'failure', at: T, copy_changed: false, ...o } })
+const ran = (extra: Obj) => toCard(show(extra))!
+
+test('a run in progress says running; a lost one is unknown with no go', () => {
+  const r = ran({ state: 'executing', executing_since: T })
+  assert.deepEqual([r.run, r.status], ['running', 'Running since 17:24 UTC'])
+  const l = ran({ state: 'executing', executing_since: T, run_lost: true })
+  assert.equal(l.run, 'unknown')
+  assert.match(l.status!, /^Outcome unknown since 17:24 UTC: the executor lost contact\./)
+  assert.equal(l.unknownLine, 'Outcome unknown, do not retry · the executor lost contact · since 17:24 UTC')
+  assert.equal(rowVerb(l), 'Check live state')
+})
+
+test('a failed run keeps the go and says so; a critical one says it was used up', () => {
+  const kept = ran({ state: 'authorized', authorized_at: T - 1, ...out({ code: 2, cause: 'exited' }) })
+  assert.equal(kept.run, 'failed')
+  assert.equal(kept.status, 'Run failed (exit 2) at 17:24 UTC. The go still stands; withdraw it to stop a retry.')
+  assert.deepEqual(kept.actions.map((a) => a.t), ['withdraw', 'sendBack'])
+  const used = ran({ state: 'waiting', ...out({ code: 3 }) })
+  assert.equal(used.status, 'Run failed (exit 3) at 17:24 UTC. The go was used up.')
+  assert.deepEqual(used.actions.map((a) => a.t), ['go', 'sendBack', 'done'])
+  assert.equal(ran({ state: 'authorized', authorized_at: T - 1, ...out({}) }).status!.startsWith('Run failed (ended by a signal) at 17:24 UTC.'), true)
+})
+
+test('a newer go hides the older outcome, and the boundary shows it', () => {
+  const newer = ran({ state: 'authorized', authorized_at: T + 1, ...out({ code: 2 }) })
+  assert.deepEqual([newer.run, newer.status], [undefined, 'Authorized at 17:24 UTC'])
+  assert.equal(ran({ state: 'authorized', authorized_at: T, ...out({ code: 2 }) }).run, 'failed')
+})
+
+test('success reads as ran; an old failure on a done request is not shown; never run shows none', () => {
+  assert.equal(ran({ state: 'done', ...out({ result: 'success' }) }).status, 'Ran successfully at 17:24 UTC.')
+  assert.deepEqual([ran({ state: 'done', ...out({ code: 1 }) }).run, ran({ state: 'done' }).status], [undefined, 'Done'])
+  assert.equal(ran({}).run, undefined)
+})
+
+test('unknown outcome: no done; Authorize only once the go is withdrawn (waiting), never while it stands', () => {
+  const t = ran({ state: 'waiting', ...out({ result: 'unknown', cause: 'timeout' }) })
+  assert.equal(t.run, 'unknown')
+  assert.deepEqual(t.actions.map((a) => a.t), ['go', 'sendBack'])
+  assert.match(t.unknownLine!, /the run passed its time limit · since 17:24 UTC$/)
+  assert.match(t.status!, /running it again could repeat it/)
+  const a = ran({ state: 'authorized', authorized_at: T - 1, ...out({ result: 'unknown', cause: 'interrupted' }) })
+  assert.deepEqual(a.actions.map((x) => x.t), ['withdraw', 'sendBack'])
+  assert.match(a.unknownLine!, /you stopped it/)
+  assert.match(a.status!, /The server refuses a re-run while this go stands/)
+  assert.match(ran({ state: 'authorized', authorized_at: T - 1, ...out({ result: 'unknown' }) }).unknownLine!, /the executor could not tell/)
+})
+
+test('a stale request after a run keeps the stale rendering and offers no go', () => {
+  const c = ran({ state: 'stale', stale_reason: 'merged', stale_instruction: 're-check', ...out({ code: 2 }) })
+  assert.deepEqual([c.run, c.status], [undefined, 'Source changed (merged): re-check'])
+  assert.deepEqual(c.actions.map((a) => a.t), ['sendBack'])
+})
+
+test('an unreadable or odd outcome shows nothing', () => {
+  assert.equal(ran({ state: 'authorized', outcome: { result: 'maybe', at: T } }).run, undefined)
+  assert.equal(ran({ state: 'authorized', outcome: { at: T } }).run, undefined)
+})
+test('check live state settles runs, re-reads sources when offered, and nothing else', async () => {
+  const ok: Result = { ok: true, data: {} }
+  const calls: string[] = []
+  const call = async (a: string) => (calls.push(a), ok)
+  await liveCheck(call, () => true)
+  assert.deepEqual(calls, ['agents.exec.recover', 'arbitre.source.refresh'])
+  calls.length = 0
+  await liveCheck(call, () => false)
+  assert.deepEqual(calls, ['agents.exec.recover'])
+  calls.length = 0
+  const refused: Result = { ok: false, id: 'storage_unavailable', message: 'x' }
+  assert.equal(await liveCheck(async (a) => (calls.push(a), refused), () => true), refused)
+  assert.deepEqual(calls, ['agents.exec.recover'])
+})
+test('a lost run with no recorded start drops the "since" part, nowhere an empty time', () => {
+  const c = ran({ state: 'executing', run_lost: true })
+  assert.equal(c.run, 'unknown')
+  assert.equal(c.unknownLine, 'Outcome unknown, do not retry · the executor lost contact')
+  assert.match(c.status!, /^Outcome unknown: the executor lost contact\./)
+})
+
+test('Dismiss on a stale request is a send-back carrying a one-line note the server accepts', () => {
+  assert.ok(DISMISS_NOTE.length <= 200 && !/[\r\n]/.test(DISMISS_NOTE))
+  const c = ran({ state: 'stale', stale_reason: 'merged', stale_instruction: 're-check' })
+  assert.deepEqual(pilotCall(c, { t: 'sendBack' }, DISMISS_NOTE).body.input, { id: 'g1', note: 'Dismissed by the pilot: its source changed.' })
+})
+
+test('the session id of the request is carried for Ask the session to check', () => {
+  assert.equal(ran({ session: 's1' }).session, 's1')
+  assert.equal(ran({}).session, '')
 })

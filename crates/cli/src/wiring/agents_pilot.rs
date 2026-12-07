@@ -3,8 +3,8 @@
 
 use arbitre_agents::exec::D_EXEC_MAX_SECS;
 use arbitre_agents::pilot::{
-    Authorized, Extension, Facts, Go, SendBack, Unreadable, conform, done, grant_checks,
-    grant_copy, resolve, revoke, send_back, validate_targets, withdraw,
+    Authorized, DEFER_MAX_MINUTES, Extension, Facts, Go, SendBack, Unreadable, conform, defer,
+    done, grant_checks, grant_copy, resolve, revoke, send_back, validate_targets, withdraw,
 };
 use arbitre_agents::refusal::{EXECUTING, Refusal, UNKNOWN};
 use arbitre_agents::reply::{Carrier, allowed};
@@ -19,7 +19,9 @@ pub const GRANT: &str = "agents.gesture.grant";
 pub const REVOKE: &str = "agents.gesture.revoke";
 pub const SEND_BACK: &str = "agents.gesture.send-back";
 pub const DONE: &str = "agents.gesture.done";
+pub const DEFER: &str = "agents.gesture.defer";
 pub const SETTINGS_SET: &str = "agents.settings.set";
+pub const SETTINGS_GET: &str = "agents.settings.get";
 pub const EXEC_LIMIT_SET: &str = "agents.settings.exec-limit";
 pub const RESOLVE: &str = "agents.gesture.resolve";
 
@@ -91,6 +93,47 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     Schema::Boolean,
                 ),
             ],
+        )),
+        pilot(action(
+            DEFER,
+            "Moves a gesture down the pilot's list for some minutes (0 shows it again); the agent sees nothing.",
+            vec![
+                gesture_id(),
+                prop(
+                    "minutes",
+                    "Minutes from now, 0 to 10080 (0 clears).",
+                    true,
+                    Schema::Integer {
+                        minimum: Some(0),
+                        maximum: Some(DEFER_MAX_MINUTES),
+                    },
+                ),
+            ],
+            {
+                let mut out = changed_out();
+                out.push(prop(
+                    "deferred_until",
+                    "Time it comes back (ms); absent once cleared.",
+                    false,
+                    Schema::Integer {
+                        minimum: Some(0),
+                        maximum: None,
+                    },
+                ));
+                out
+            },
+        )),
+        // `mutating` only because `pilot_only` requires it (RG-STA1-9.1); it writes nothing.
+        pilot(action(
+            SETTINGS_GET,
+            "Reads the critical targets of the pilot; refused if the stored value is unreadable.",
+            vec![],
+            vec![prop(
+                "critical_targets",
+                "The list stored (empty when none).",
+                true,
+                list(string(None)),
+            )],
         )),
         pilot(action(
             SETTINGS_SET,
@@ -236,6 +279,7 @@ impl<R: Repo> Agents<R> {
             REVOKE => revoke_gesture(&s(input, "id"), ctx).await,
             SEND_BACK => send_back_gesture(&s(input, "id"), &s(input, "note"), ctx).await,
             DONE => done_gesture(&s(input, "id"), ctx).await,
+            DEFER => defer_gesture(input, ctx).await,
             SETTINGS_SET => settings_set(&strings(input, "critical_targets"), ctx).await,
             EXEC_LIMIT_SET => exec_limit_set(input, ctx).await,
             _ => self.resolve_gesture(input, ctx).await,
@@ -482,6 +526,53 @@ async fn done_gesture<S: Store>(id: &str, ctx: &Context<'_, S>) -> Result<Output
     ]))
 }
 
+/// RG-ST58-1.2: one field written, nothing else of the request changes.
+async fn defer_gesture<S: Store>(
+    input: &Value,
+    ctx: &Context<'_, S>,
+) -> Result<Output, ActionError> {
+    let id = s(input, "id");
+    let Some(&Value::Int(minutes)) = (match input {
+        Value::Object(o) => o.get("minutes"),
+        _ => None,
+    }) else {
+        unreachable!("minutes is required")
+    };
+    let l = pilot_load(&ctx.store, &id).await?;
+    let until = defer(&l.facts(), minutes, ctx.clock.now() as i64).map_err(refused)?;
+    let changed = until != l.ext.deferred_until;
+    if changed {
+        let text = until.map(|u| u.to_string()).unwrap_or_default();
+        ctx.store
+            .apply(&fields(&id, vec![("deferred_until", text)]))
+            .await
+            .map_err(map_apply)?;
+    }
+    let mut out = vec![("id", Value::Str(id)), ("changed", Value::Bool(changed))];
+    out.extend(until.map(|u| ("deferred_until", Value::Int(u))));
+    Ok(object(out))
+}
+
+pub(super) async fn settings_get<S: Store>(ctx: &Context<'_, S>) -> Result<Output, ActionError> {
+    let st = ctx
+        .store
+        .state("settings", "pilot")
+        .await
+        .map_err(map_store)?;
+    let targets = st.and_then(|s| s.text("critical_targets"));
+    let s = Settings::from_text(targets.as_deref()).map_err(|why| {
+        refused(Refusal::new(
+            arbitre_agents::refusal::SETTINGS_INVALID,
+            "critical_targets",
+            why,
+        ))
+    })?;
+    Ok(object([(
+        "critical_targets",
+        Value::List(s.critical_targets.into_iter().map(Value::Str).collect()),
+    )]))
+}
+
 async fn settings_set<S: Store>(
     targets: &[String],
     ctx: &Context<'_, S>,
@@ -523,7 +614,7 @@ async fn exec_limit_set<S: Store>(
 mod tests {
     use arbitre_agents::settings::Settings;
     use arbitre_core::{
-        Author, LocalBoxFuture, Module, ModuleStore, PortError, SimClock, SimForge, SimRepo,
+        Author, Clock, LocalBoxFuture, Module, ModuleStore, PortError, SimClock, SimForge, SimRepo,
     };
 
     use super::*;
@@ -694,6 +785,7 @@ mod tests {
         for n in [GRANT, REVOKE, SEND_BACK, DONE, SETTINGS_SET, EXEC_LIMIT_SET] {
             assert_eq!(flags(n), (true, true), "{n}");
         }
+        assert_eq!(flags(SETTINGS_GET), (true, true), "hidden from sessions");
         assert_eq!(flags(RESOLVE), (false, true));
         assert_eq!(flags("agents.reply"), (false, false));
     }
@@ -876,6 +968,106 @@ mod tests {
         assert!(a.join().unwrap() && b.join().unwrap(), "neither fails");
         assert_eq!(f.go_fp(&id), Some(fp.clone()));
         assert_eq!(f.state(&id, "h1"), "authorized");
+    }
+
+    impl Fx {
+        fn defer_call(&self, id: &str, minutes: i64) -> Result<Value, ActionError> {
+            let args = object([
+                ("id", Value::Str(id.into())),
+                ("minutes", Value::Int(minutes)),
+            ]);
+            self.call_on(&self.store, sim("h1", true), None, DEFER, args)
+        }
+    }
+
+    #[test]
+    fn defer_moves_one_field_and_nothing_else_of_the_request() {
+        let f = fx("defer");
+        let (id, fp) = f.gesture();
+        f.grant("h1", &id, &fp).unwrap();
+        let shown = |f: &Fx| {
+            let Value::Object(mut o) = f.call("h1", "agents.gesture.show", &[("id", &id)]).unwrap()
+            else {
+                panic!("object")
+            };
+            o.remove("deferred_until");
+            o
+        };
+        let (before, state, writes) = (shown(&f), f.state(&id, "h1"), f.writes(&id));
+        let r = f.defer_call(&id, 60).unwrap();
+        let until = f.clock.now() as i64 + 3_600_000;
+        assert_eq!(get(&r, "changed"), Value::Bool(true));
+        assert_eq!(get(&r, "deferred_until"), Value::Int(until));
+        assert_eq!(f.field(&id, "deferred_until"), until.to_string());
+        assert_eq!(f.writes(&id), writes + 1);
+        assert_eq!(
+            shown(&f),
+            before,
+            "state, fingerprint, modified_at, go, recipient, status"
+        );
+        assert_eq!(f.state(&id, "h1"), state, "the agent's reading is the same");
+        let shown_until = f.call("h1", "agents.gesture.show", &[("id", &id)]).unwrap();
+        assert_eq!(get(&shown_until, "deferred_until"), Value::Int(until));
+    }
+
+    #[test]
+    fn deferring_again_replaces_the_time_and_zero_clears_it() {
+        let f = fx("defer-again");
+        let (id, _) = f.gesture();
+        f.defer_call(&id, 60).unwrap();
+        let r = f.defer_call(&id, 240).unwrap();
+        let until = f.clock.now() as i64 + 240 * 60_000;
+        assert_eq!(get(&r, "deferred_until"), Value::Int(until));
+        assert_eq!(f.field(&id, "deferred_until"), until.to_string());
+        let writes = f.writes(&id);
+        let r = f.defer_call(&id, 0).unwrap();
+        assert_eq!(get(&r, "changed"), Value::Bool(true));
+        assert!(matches!(&r, Value::Object(o) if !o.contains_key("deferred_until")));
+        assert_eq!(f.field(&id, "deferred_until"), "");
+        assert_eq!(f.writes(&id), writes + 1);
+        let shown = f.call("h1", "agents.gesture.show", &[("id", &id)]).unwrap();
+        assert!(matches!(&shown, Value::Object(o) if !o.contains_key("deferred_until")));
+        let writes = f.writes(&id);
+        let r = f.defer_call(&id, 0).unwrap();
+        assert_eq!(get(&r, "changed"), Value::Bool(false), "nothing to clear");
+        assert_eq!(f.writes(&id), writes);
+    }
+
+    #[test]
+    fn a_refused_deferral_writes_nothing() {
+        let f = fx("defer-refused");
+        let (id, _) = f.gesture();
+        assert_eq!(refused(f.defer_call("g-nope", 60)), "gesture_unknown");
+        f.call("h1", SEND_BACK, &[("id", &id)]).unwrap();
+        let writes = f.writes(&id);
+        assert_eq!(refused(f.defer_call(&id, 60)), "gesture_not_authorizable");
+        assert_eq!(f.field(&id, "deferred_until"), "");
+        assert_eq!(f.writes(&id), writes);
+        let (done, _) = f.gesture();
+        f.call("h1", DONE, &[("id", &done)]).unwrap();
+        assert_eq!(refused(f.defer_call(&done, 60)), "gesture_not_authorizable");
+    }
+
+    #[test]
+    fn defer_is_a_pilot_only_action_whose_minutes_are_bounded() {
+        let all = Module::<arbitre_sqlite::SqliteStore>::actions(&Agents::new(
+            sim("h", true),
+            SimForge::default(),
+        ));
+        let a = all.iter().find(|a| a.name == DEFER).expect("defer");
+        assert_eq!((a.pilot_only, a.mutating), (true, true));
+        let Schema::Object(props) = &a.input else {
+            panic!("an object input")
+        };
+        let minutes = props.iter().find(|p| p.name == "minutes").expect("minutes");
+        assert!(minutes.required);
+        assert!(matches!(
+            minutes.schema,
+            Schema::Integer {
+                minimum: Some(0),
+                maximum: Some(10_080)
+            }
+        ));
     }
 
     #[test]
@@ -1101,6 +1293,41 @@ mod tests {
         assert_eq!(stored(), ["prod", "app"], "a refusal writes nothing");
         set(&[]).unwrap();
         assert!(stored().is_empty());
+    }
+
+    #[test]
+    fn settings_get_reads_the_list_and_refuses_an_unreadable_one() {
+        let f = fx("settings-get");
+        let get = || {
+            f.call_on(
+                &f.store,
+                sim("h", true),
+                None,
+                SETTINGS_GET,
+                input(&[], &[]),
+            )
+        };
+        assert_eq!(get().unwrap(), input(&[], &[("critical_targets", &[])]));
+        f.call_on(
+            &f.store,
+            sim("h", true),
+            None,
+            SETTINGS_SET,
+            input(&[], &[("critical_targets", &["prod", "app"])]),
+        )
+        .unwrap();
+        assert_eq!(
+            get().unwrap(),
+            input(&[], &[("critical_targets", &["prod", "app"])])
+        );
+        let view = ModuleStore::new(&f.store, "agents", Author::UiUser, &f.clock);
+        let bad = record(
+            "settings",
+            "pilot",
+            vec![("critical_targets", "not json".into())],
+        );
+        block_on(view.apply(&bad)).unwrap().unwrap();
+        assert_eq!(refused(get()), "settings_invalid");
     }
 
     #[test]

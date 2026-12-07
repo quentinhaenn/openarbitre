@@ -25,6 +25,7 @@ pub const STARTING: &str = "gesture_starting";
 pub const COPY_UNREADABLE: &str = "gesture_copy_unreadable";
 pub const EXEC_UNAVAILABLE: &str = "gesture_exec_unavailable";
 pub const OUTCOME_RECOVERED: &str = "gesture_outcome_recovered";
+pub const OUTCOME_UNKNOWN: &str = "gesture_outcome_unknown";
 pub const SETTINGS_INVALID: &str = "settings_invalid";
 pub const PHASE_ROLE_REFUSED: &str = "phase_role_refused";
 pub const PHASE_NOT_VALIDATED: &str = "phase_not_validated";
@@ -34,6 +35,15 @@ pub const CHANTIER_UNKNOWN: &str = "chantier_unknown";
 pub const CHANTIER_ENDED: &str = "chantier_ended";
 pub const CHANTIER_NOT_ENDED: &str = "chantier_not_ended";
 pub const REVIEW_SET: &str = "review_set";
+pub const PROJECT_INVALID: &str = "project_invalid";
+pub const ORCHESTRATOR_EXISTS: &str = "orchestrator_exists";
+pub const USE_ORCHESTRATOR_START: &str = "use_orchestrator_start";
+pub const NOT_ORCHESTRATOR: &str = "not_orchestrator";
+pub const SAY_INVALID: &str = "say_invalid";
+pub const THREAD_FORBIDDEN: &str = "thread_forbidden";
+pub const ORCHESTRATOR_NO_MERGE: &str = "orchestrator_no_merge";
+pub const ORCHESTRATOR_UNKNOWN: &str = "orchestrator_unknown";
+pub const USAGE_INVALID: &str = "usage_invalid";
 /// Problem id (not a refusal): a stored cycle that no longer satisfies RG-ST39-1.2.
 pub const PHASE_CYCLE_INVALID: &str = "phase_cycle_invalid";
 

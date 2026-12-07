@@ -1,0 +1,34 @@
+format = 1
+id = "openarbitre-155"
+repo = "https://github.com/quentinhaenn/openarbitre.git"
+pr = 155
+title = "test: wait out transient fork-held fds in tests that spawn (fixes #149)"
+base = "e8bad62092e30b501e1284700ba1fbc2b396d80b"
+head = "5ebd796b21445a8833c980fe629e74ac59e84925"
+split = "dev"
+changed = [
+  "crates/agents/tests/lease.rs",
+  "crates/cli/src/wiring/agents_exec.rs",
+  "crates/cli/tests/agents_session.rs",
+  "crates/cli/tests/codes.rs",
+  "crates/cli/tests/serve_agent.rs",
+  "crates/cli/tests/source.rs",
+  "crates/cli/tests/support/memory.rs",
+  "crates/cli/tests/support/mod.rs",
+  "crates/sources/tests/forge.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_exec.rs"
+line = 670
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

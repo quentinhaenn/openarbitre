@@ -1,0 +1,3 @@
+# ST-08 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/plan/src/lib.rs (wiring in `add` and `Pile`).
+Std = ["crates/plan/src/duration.rs"]

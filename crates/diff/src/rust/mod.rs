@@ -2,10 +2,13 @@
 
 mod cargo;
 mod parse;
+mod structure;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::facts::{Extraction, Location, QName, Reader, Reference, Scope, Snapshot, Unreadable};
+use crate::facts::{
+    Extraction, Location, QName, Reader, Reference, Scope, Snapshot, Structure, Typed, Unreadable,
+};
 
 pub struct Rust;
 
@@ -79,6 +82,10 @@ impl Reader for Rust {
         }
         out
     }
+
+    fn structure(&self, snapshot: &Snapshot, files: &[String]) -> Structure {
+        structure::structure(snapshot, files)
+    }
 }
 
 struct Parsed {
@@ -137,7 +144,81 @@ fn read_crate(snapshot: &Snapshot, krate: &cargo::Crate, out: &mut Extraction) {
             }
         }
     }
+    read_calls_and_types(&parsed, krate, &known, out);
 }
+
+/// Resolves calls through each module's `use` names and builds the typed facts (ST-23).
+fn read_calls_and_types(
+    parsed: &[Parsed],
+    krate: &cargo::Crate,
+    known: &BTreeSet<Vec<String>>,
+    out: &mut Extraction,
+) {
+    let full = |m: &[String]| -> Vec<String> {
+        std::iter::once(krate.name.clone())
+            .chain(m.iter().cloned())
+            .collect()
+    };
+    // `use` names first, so a `use` after the call still resolves it.
+    // ponytail: names are per module, not per block; the first by offset wins on a conflict.
+    let mut names: BTreeMap<(Vec<String>, String), Vec<String>> = BTreeMap::new();
+    for f in parsed {
+        let mut uses: Vec<_> = f.facts.uses.iter().collect();
+        uses.sort_by_key(|u| u.at);
+        for u in uses {
+            let cur = full(&[f.module.as_slice(), u.module.as_slice()].concat());
+            names
+                .entry((cur, u.name.clone()))
+                .or_insert_with(|| u.segs.clone());
+        }
+    }
+    for f in parsed {
+        for c in &f.facts.calls {
+            let cur = full(&[f.module.as_slice(), c.module.as_slice()].concat());
+            let target = match names.get(&(cur.clone(), c.segs[0].clone())) {
+                Some(leaf) => {
+                    let segs = [leaf.as_slice(), &c.segs[1..]].concat();
+                    resolve(&segs, &cur, false, known, &krate.prelude)
+                }
+                None if c.is_macro
+                    && c.segs.len() == 1
+                    && PRELUDE_MACROS.contains(&c.segs[0].as_str()) =>
+                {
+                    Some(vec!["std".to_string(), c.segs[0].clone()])
+                }
+                None => resolve(&c.segs, &cur, true, known, &krate.prelude),
+            };
+            if let Some(target) = target {
+                out.calls.push(Reference {
+                    at: Location::at(&f.path, &f.text, c.at),
+                    from: qname(cur),
+                    target: qname(target),
+                });
+            }
+        }
+        for t in &f.facts.typed {
+            out.typed.push(Typed {
+                at: Location::at(&f.path, &f.text, t.at),
+                from: qname(full(&[f.module.as_slice(), t.module.as_slice()].concat())),
+                name: t.name.clone(),
+                ty: qname(t.segs.clone()),
+            });
+        }
+    }
+}
+
+/// Macros of the standard prelude, resolved to `std::<name>` when written bare.
+const PRELUDE_MACROS: [&str; 9] = [
+    "print",
+    "println",
+    "eprint",
+    "eprintln",
+    "dbg",
+    "panic",
+    "todo",
+    "unimplemented",
+    "unreachable",
+];
 
 /// Edition-2018 uniform paths (D-12). `cur` starts with the crate name. `code`: a path written
 /// in code counts only when it starts at a crate or a known module.

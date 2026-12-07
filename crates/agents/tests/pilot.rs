@@ -296,6 +296,22 @@ fn codecs_round_trip_and_malformed_is_none() {
     assert_eq!(o("failure").unwrap().unwrap().result, "failure");
     assert_eq!(o("unknown").unwrap().unwrap().result, "unknown");
     assert_eq!(o("maybe"), Err(Malformed));
+    let full = Outcome::decode(
+        r#"{"at":5,"cause":"timeout","code":3,"copy_changed":false,"result":"failure"}"#,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        (full.cause.as_deref(), full.code, full.at),
+        (Some("timeout"), Some(3), 5)
+    );
+    let bare = o("failure").unwrap().unwrap();
+    assert_eq!((bare.cause, bare.code), (None, None));
+    let odd =
+        Outcome::decode(r#"{"at":1,"cause":7,"code":"x","copy_changed":true,"result":"failure"}"#)
+            .unwrap()
+            .unwrap();
+    assert_eq!((odd.cause, odd.code), (None, None));
     assert_eq!(
         Outcome::decode(r#"{"at":1,"result":"success"}"#),
         Err(Malformed)
@@ -339,6 +355,71 @@ fn settings_targets() {
     assert_eq!(
         v(&[&"a".repeat(201)]).unwrap_err().field,
         "critical_targets"
+    );
+}
+
+// ---- ST-58: defer a request -----------------------------------------------------------------
+
+#[test]
+fn a_deferral_is_now_plus_the_minutes_and_zero_clears() {
+    let (i, e) = (item(Active, Pilot), ext());
+    let f = facts(&i, &e, true);
+    assert_eq!(defer(&f, 60, 1_000), Ok(Some(3_601_000)));
+    assert_eq!(defer(&f, 1, 0), Ok(Some(60_000)));
+    assert_eq!(defer(&f, 0, 1_000), Ok(None));
+}
+
+#[test]
+fn a_deferral_is_bounded_to_a_week() {
+    let (i, e) = (item(Active, Pilot), ext());
+    let f = facts(&i, &e, true);
+    assert_eq!(DEFER_MAX_MINUTES, 10_080);
+    assert_eq!(defer(&f, 10_080, 0), Ok(Some(604_800_000)));
+    assert_eq!(defer(&f, 10_081, 0), Ok(Some(604_800_000)));
+    assert_eq!(defer(&f, i64::MAX, 0), Ok(Some(604_800_000)));
+    assert_eq!(defer(&f, -5, 7), Ok(None));
+}
+
+#[test]
+fn only_an_active_request_for_the_pilot_can_be_deferred() {
+    let e = ext();
+    assert_eq!(
+        id(defer(&facts(&item(Done, Pilot), &e, true), 60, 0)),
+        NOT_AUTHORIZABLE
+    );
+    assert_eq!(
+        id(defer(&facts(&item(Deleted, Pilot), &e, true), 60, 0)),
+        NOT_AUTHORIZABLE
+    );
+    assert_eq!(
+        id(defer(&facts(&item(Active, Agent), &e, true), 60, 0)),
+        NOT_AUTHORIZABLE
+    );
+}
+
+#[test]
+fn a_request_in_any_state_can_be_deferred() {
+    let i = item(Active, Pilot);
+    let mut e = ext();
+    e.authorized = authorized("F1");
+    e.stale = stale("head_moved");
+    e.executing = true;
+    assert_eq!(defer(&facts(&i, &e, false), 60, 0), Ok(Some(3_600_000)));
+}
+
+#[test]
+fn the_deferral_is_read_from_its_field() {
+    let read = |v: &'static str| {
+        Extension::read(move |k| (k == "deferred_until").then(|| v.to_string())).deferred_until
+    };
+    assert_eq!(read("3600000"), Some(3_600_000));
+    assert_eq!(read(""), None);
+    assert_eq!(read("soon"), None);
+    assert_eq!(Extension::read(|_| None).deferred_until, None);
+    let bad = Extension::read(|k| (k == "deferred_until").then(|| "soon".to_string()));
+    assert!(
+        bad.unreadable.is_empty(),
+        "an unreadable deferral is not a problem"
     );
 }
 

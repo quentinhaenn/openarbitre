@@ -74,3 +74,15 @@ Placed into `04_plan.md` at the recalibration after ST-04. Each entry is a raw n
 **Idea.** Fingerprint a narrower part (line range, symbol) robust to edits elsewhere in the file. Quentin wants to design it as an exercise.
 
 **Open at placement time.** Trigger: ST-42 shows the noise is real. Mechanism and its stability under edits above the cited part.
+
+## BL-6: work that goes on when a usage limit hits, and several providers
+
+**Raised by Quentin, 2026-12-07 (ST-43 cycle).**
+
+**Need.** When a usage limit is hit, sessions should carry on without the pilot: wake a waiting session when its limit lifts, and move a session to a fallback model declared for its role (QD-4, AC-31.3 of US-31, RG-31.3, PROP-56). Later, several providers and models (RG-30.5), where a fallback can really escape a limit.
+
+**Why deferred.** One provider today, and the limits seen so far (`five_hour`, `seven_day`) are account-wide, so a same-provider fallback model does not escape them; waking at the lift is the only part with value now and it rests on unmeasured tool behaviour (resume of a background session). ST-43 delivers what makes the situation visible first: the 5-hour and 7-day gauges, the 80 % alert and the limit-hit event.
+
+**Idea.** The v1 design is kept in `.ctdd/stories/ST-43/` at commit `a3f58ba` (specs RG-ST43-1.x to 3.x there): a wake push at `resets_at` plus a margin through the ST-38b push route, backoff and a stop after three tries, cancelled by the pilot's stop; fallbacks as an ordered list in the role declaration, used only for a model-scoped limit kind, behind a capability until a live run shows a resume on another model keeps the session's settings; the tool's own `--fallback-model` flag to test first.
+
+**Open at placement time.** Trigger: a second provider, or a model-scoped limit kind seen in a transcript, or the pilot losing hours again to a limit that lifted unnoticed. Whether `--fallback-model` covers a usage limit and `--bg`; whether `claude --bg --resume <id>` after a lift works against the real tool (ST-38b live run).

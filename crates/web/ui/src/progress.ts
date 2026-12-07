@@ -1,0 +1,163 @@
+// Story progress (ST-52): rows of `agents.progress.list` and the pure rules the screens use.
+import { list, num, str, type Obj } from './api.ts'
+
+export const ACTION = 'agents.progress.list'
+
+export type Step = { name: string; state: string; reason: string }
+export type Task = { id: string; status: string; note: string; at: string; pr: number }
+export type Story = {
+  story: string
+  title: string
+  kind: string
+  repo: string
+  source: string
+  current: string
+  waiting: string
+  end: string
+  steps: Step[]
+  tasks: Task[]
+  plan: { effort: string; delivery: string; watch: string }
+  decision: string
+  unreadable: boolean
+}
+
+export function toStories(d: Obj): Story[] {
+  return list(d, 'stories').flatMap((o) => {
+    const story = str(o, 'story')
+    if (!story) return []
+    const plan = (o.plan && typeof o.plan === 'object' ? o.plan : {}) as Obj
+    return [{
+      story,
+      title: str(o, 'title') ?? '',
+      kind: str(o, 'kind') ?? '',
+      repo: str(o, 'repo') ?? '',
+      source: str(o, 'source') ?? '',
+      current: str(o, 'current') ?? '',
+      waiting: str(o, 'waiting') ?? '',
+      end: str(o, 'end') ?? '',
+      steps: list(o, 'steps').map((s) => ({ name: str(s, 'name') ?? '', state: str(s, 'state') ?? '', reason: str(s, 'reason') ?? '' })),
+      tasks: list(o, 'tasks').flatMap((t) => (str(t, 'id') ? [{ id: str(t, 'id')!, status: str(t, 'status') ?? 'todo', note: str(t, 'note') ?? '', at: str(t, 'at') ?? '', pr: num(t, 'pr') ?? 0 }] : [])),
+      plan: { effort: str(plan, 'effort') ?? '', delivery: str(plan, 'delivery') ?? '', watch: str(plan, 'watch') ?? '' },
+      decision: str(o, 'decision') ?? '',
+      unreadable: o.unreadable === true,
+    }]
+  })
+}
+
+/** The server takes absolute paths only and refuses the whole call otherwise; at most 20. */
+export const absolute = (repos: string[]): string[] => [...new Set(repos.filter((r) => r.startsWith('/')))].slice(0, 20)
+
+/** A project's stories: repo stories were read from its repos; a store story counts when its repository is one of them. */
+export const ofProject = (all: Story[], repos: string[]): Story[] => all.filter((s) => s.source === 'repo' || repos.includes(s.repo))
+
+// ---- the 8 columns (frame 09.2) ----
+
+export const COLUMNS = ['Story', 'Specs', 'Architecture', 'Plan', 'Challenge', 'Test scaffold', 'Build', 'Review'] as const
+export type CellState = 'done' | 'progress' | 'waiting' | 'todo' | 'skipped' | 'na'
+export type Cell = { label: string; state: CellState }
+
+/** Columns (0-based) a step name fills; the store's `code` covers scaffold and build. */
+function slots(name: string): number[] {
+  if (name === 'code') return [5, 6]
+  if (name.startsWith('impl')) return [6]
+  if (name.startsWith('review')) return [7]
+  const i = ['story', 'specs', 'archi', 'plan', 'da', 'skeleton'].indexOf(name)
+  return i < 0 ? [] : [i]
+}
+
+function cellOf(s: Step): CellState {
+  if (s.state === 'validated') return 'done'
+  if (s.state === 'in_progress') return 'progress'
+  if (s.state === 'to_validate') return 'waiting'
+  if (s.state === 'skipped') return /not required/i.test(s.reason) ? 'na' : 'skipped'
+  return 'todo'
+}
+
+/** Eight cells; a step the story does not have is "not required" (light cycle, store cycle), none at all for an unreadable story. */
+export function cells(s: Story): Cell[] {
+  const out: Cell[] = COLUMNS.map((label) => ({ label, state: s.unreadable ? 'todo' : 'na' }))
+  for (const step of s.steps) for (const i of slots(step.name)) out[i].state = cellOf(step)
+  return out
+}
+
+export const CELL_WORDS: Record<CellState, string> = { done: 'done', progress: 'in progress', waiting: 'waiting for you', todo: 'not started', skipped: 'skipped', na: 'not required for this kind of code' }
+
+// ---- kind of code, state ----
+
+const KIND: Record<string, string> = { full: 'Critical', std: 'Normal', gen: 'Generic' }
+export const kindWord = (kind: string): string => KIND[kind] ?? ''
+
+/** The title without the leading "ST-52 — " the files carry. */
+export function titleOf(s: Story): string {
+  const t = s.title.trim()
+  const rest = t.slice(s.story.length)
+  return t.toLowerCase().startsWith(s.story.toLowerCase()) && /^[\s—–:-]/.test(rest) ? rest.replace(/^[\s—–:-]+/, '') : t
+}
+
+export type State = 'unreadable' | 'waiting' | 'ended' | 'done' | 'progress' | 'todo'
+export function stateOf(s: Story): State {
+  if (s.unreadable) return 'unreadable'
+  if (s.end) return 'ended'
+  if (s.waiting === 'plan' || s.steps.some((x) => x.state === 'to_validate')) return 'waiting'
+  if (s.steps.length > 0 && s.current === '') return 'done'
+  if (s.steps.some((x) => x.state === 'validated' || x.state === 'in_progress')) return 'progress'
+  return 'todo'
+}
+
+const END: Record<string, string> = { ended: 'Ended', abandoned: 'Abandoned', outside_cycle: 'Outside the cycle' }
+export const STATE_WORDS: Record<Exclude<State, 'ended'>, string> = { unreadable: 'Unreadable', waiting: 'Waiting for you', done: 'Done', progress: 'In progress', todo: 'Not started' }
+export const stateWord = (s: Story): string => {
+  const st = stateOf(s)
+  return st === 'ended' ? (END[s.end] ?? 'Ended') : STATE_WORDS[st]
+}
+
+export const finished = (s: Story): boolean => ['done', 'ended'].includes(stateOf(s))
+
+export function summary(all: Story[]) {
+  const n = (st: State) => all.filter((s) => stateOf(s) === st).length
+  return { total: all.length, done: all.filter(finished).length, waiting: n('waiting'), running: n('progress') }
+}
+
+// ---- waiting for me (frame 09.1) and Needs you (frame 06.3) ----
+
+/** Stories whose plan waits for the pilot. */
+export const waitingForPlan = (all: Story[]): Story[] => all.filter((s) => s.waiting === 'plan')
+
+export type PlanEntry = { id: string; story: string; title: string }
+/** The "plan review" entries merged into a project's Needs you list; opens the panel of `story`. */
+export const needsEntries = (all: Story[]): PlanEntry[] =>
+  waitingForPlan(all).map((s) => ({ id: `plan:${s.story}`, story: s.story, title: `Review the plan: ${titleOf(s) || s.story}` }))
+
+// ---- plan review (frame 06) ----
+
+export type Group = { header: string; tasks: Task[] }
+/** Tasks grouped by planned PR in order; a task with no `pr` is in PR 1. */
+export function groups(tasks: Task[]): Group[] {
+  const by = new Map<number, Task[]>()
+  for (const t of tasks) by.set(t.pr || 1, [...(by.get(t.pr || 1) ?? []), t])
+  const keys = [...by.keys()].sort((a, b) => a - b)
+  return keys.map((k, i) => {
+    const ts = by.get(k)!
+    const range = ts.length > 1 ? `${ts[0].id} to ${ts[ts.length - 1].id}` : ts[0].id
+    return { header: `Planned PR ${i + 1} of ${keys.length}: ${range}`, tasks: ts }
+  })
+}
+
+export const TASK_WORDS: Record<string, string> = { todo: 'Not started', in_progress: 'In progress', done: 'Done', blocked: 'Blocked' }
+export const taskCounts = (tasks: Task[]) => ({
+  all: tasks.length,
+  todo: tasks.filter((t) => t.status === 'todo').length,
+  in_progress: tasks.filter((t) => t.status === 'in_progress').length,
+  blocked: tasks.filter((t) => t.status === 'blocked').length,
+  done: tasks.filter((t) => t.status === 'done').length,
+})
+
+/** Approve and Request changes exist only for a store story whose plan waits with an open decision. */
+export const canReview = (s: Story): boolean => s.source === 'store' && s.waiting === 'plan' && s.decision !== '' && !s.end
+
+export const WINDOW_CLOSED = 'Open the Touch ID window to answer: approving or asking for changes needs it.'
+/** Why the buttons are disabled, or null when the window is open. */
+export const windowMessage = (open: boolean | undefined): string | null => (open ? null : WINDOW_CLOSED)
+
+/** The `agents.chantier.decide` option of each button. */
+export const OPTION = { approve: 'validate', changes: 'resume' } as const

@@ -112,8 +112,8 @@ pub async fn set_project<S: Store>(
     repos: &[String],
 ) -> Result<(), Failure> {
     let bad = |why: &str| refuse("memory_invalid", why);
-    if name.trim().is_empty() || name.contains(':') {
-        return Err(bad("the project name is empty or has a `:`"));
+    if name.trim().is_empty() || name.contains(':') || name == crate::record::GLOBAL {
+        return Err(bad("the project name is empty, has a `:` or is `global`"));
     }
     if !ENVIRONMENTS.contains(&environment) {
         return Err(bad("the environment is `employer` or `personal`"));
@@ -728,7 +728,7 @@ async fn summary<S: Store>(
     for e in pile.edges_from(&k.id) {
         if let Some(t) = knowledge(store, &e.to).await? {
             targets.insert(e.to.clone(), pile.classes(&t));
-            let key = t.key.as_deref().filter(|key| !key.starts_with("session:"));
+            let key = t.key.as_deref().filter(|key| Locator::has_path(key));
             if e.name == "concerns" && key.and_then(split_key).is_some() {
                 paths.extend(key.map(String::from));
             }

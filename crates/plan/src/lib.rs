@@ -5,12 +5,22 @@
 extern crate alloc;
 
 mod actions;
+pub mod agenda;
+mod arbitrate;
+pub mod block;
+mod blockact;
 pub mod current;
 pub mod day;
+mod dayarb;
 mod dayplan;
+pub mod duration;
 mod item;
+mod question;
+mod recompute;
 pub mod score;
 pub mod stack;
+mod week;
+mod weekplan;
 
 use alloc::boxed::Box;
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -20,7 +30,7 @@ use alloc::vec::Vec;
 use arbitre_core::{
     ActionDescriptor, ActionError, ApplyError, Cause, Change, Clock, Context, Item, ItemApplyError,
     ItemOp, ItemType, LocalBoxFuture, LoggedAs, Module, ModuleStore, Output, Problem, Property,
-    Recipient, RecordId, Schema, Store, StoreError, StoredStatus, Value, is_work, may_set_status,
+    Recipient, RecordId, Schema, Status, Store, StoreError, StoredStatus, Value, may_set_status,
 };
 use arbitre_core::{Edge, playable, unblocks};
 
@@ -29,9 +39,22 @@ use stack::Ranked;
 
 use item::object;
 pub use item::*;
+pub(crate) use question::is_work;
+pub use question::{is_plan_question, option_day};
 
-/// The module `plan`.
-pub struct Plan;
+/// The module `plan`; with an agenda, the capacity of a day follows the calendar (ST-09).
+#[derive(Default)]
+pub struct Plan {
+    agenda: Option<Box<dyn agenda::Agenda>>,
+}
+
+impl Plan {
+    pub fn with_agenda(agenda: Box<dyn agenda::Agenda>) -> Self {
+        Self {
+            agenda: Some(agenda),
+        }
+    }
+}
 
 pub(crate) fn prop(name: &str, description: &str, required: bool, schema: Schema) -> Property {
     Property {
@@ -256,7 +279,7 @@ fn minutes_of(input: &Value) -> Option<u32> {
 }
 
 /// Today's date `YYYY-MM-DD` in the clock's time zone.
-pub(crate) fn today(clock: &dyn Clock) -> String {
+pub fn today(clock: &dyn Clock) -> String {
     let ts = i64::try_from(clock.now())
         .ok()
         .and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok())
@@ -339,6 +362,22 @@ impl Pile {
         self.record(&item.id)
             .and_then(|st| Extension::decode(st, item.kind).ok())
             .unwrap_or_else(|| Extension::default_for(item.kind))
+    }
+
+    /// The durations the pilot fixed, on items not deleted; an undecodable extension counts for none.
+    fn corrections(&self) -> Vec<duration::Correction> {
+        self.items
+            .iter()
+            .filter(|i| is_work(i) && i.stored != StoredStatus::Deleted)
+            .filter_map(|i| {
+                let ext = Extension::decode(self.record(&i.id)?, i.kind).ok()?;
+                (ext.origin == Origin::Fixed).then(|| duration::Correction {
+                    kind: i.kind,
+                    title: i.title.clone(),
+                    minutes: ext.duration,
+                })
+            })
+            .collect()
     }
 
     fn find(&self, id: &str) -> Option<&Item> {
@@ -443,6 +482,10 @@ async fn add<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Act
         ));
     }
     let mut ext = Extension::default_for(kind);
+    if minutes_of(input).is_none() {
+        let pile = Pile::load(&ctx.store, None).await?;
+        ext.duration = duration::propose(kind, title, &pile.corrections());
+    }
     if let Some(p) = str_of(input, "priority").and_then(Priority::from_word) {
         ext.priority = p;
     }
@@ -646,7 +689,7 @@ impl<S: Store> Module<S> for Plan {
                 true,
             )
         };
-        vec![
+        let mut all = vec![
             action(
                 "plan.add",
                 "Adds an item to your pile.",
@@ -788,13 +831,13 @@ impl<S: Store> Module<S> for Plan {
                 "plan.capacity.show",
                 "Shows your capacity for a day.",
                 vec![],
-                dayplan::capacity_props(),
+                dayplan::capacity_show_props(),
                 false,
             ),
             action(
                 "plan.capacity.set",
-                "Changes your capacity for a day.",
-                dayplan::capacity_props(),
+                "Changes your capacity for a day, or for one weekday.",
+                dayplan::capacity_set_props(),
                 dayplan::capacity_props(),
                 true,
             ),
@@ -812,7 +855,12 @@ impl<S: Store> Module<S> for Plan {
                 actions::weight_props(true),
                 true,
             ),
-        ]
+        ];
+        all.extend(blockact::descriptors());
+        all.extend(weekplan::descriptors());
+        all.extend(dayarb::descriptors());
+        all.extend(recompute::descriptors());
+        all
     }
 
     fn execute<'a>(
@@ -830,13 +878,21 @@ impl<S: Store> Module<S> for Plan {
                 "plan.now" => actions::now(ctx).await,
                 "plan.move" => actions::move_item(&input, ctx).await,
                 "plan.apply" => actions::apply(ctx).await,
-                "plan.day" => dayplan::summary(ctx).await,
-                "plan.overflow" => dayplan::overflow(ctx).await,
-                "plan.push" => dayplan::push(&input, ctx).await,
+                "plan.day" => dayplan::summary(ctx, self.agenda.as_deref()).await,
+                "plan.overflow" => dayplan::overflow(ctx, self.agenda.as_deref()).await,
+                "plan.push" => dayplan::push(&input, ctx, self.agenda.as_deref()).await,
                 "plan.capacity.show" => dayplan::capacity_show(ctx).await,
                 "plan.capacity.set" => dayplan::capacity_set(&input, ctx).await,
                 "plan.weights.show" => actions::weights_show(ctx).await,
                 "plan.weights.set" => actions::weights_set(&input, ctx).await,
+                "plan.week" => weekplan::week(&input, ctx, self.agenda.as_deref()).await,
+                "plan.week.apply" => weekplan::apply(&input, ctx, self.agenda.as_deref()).await,
+                "plan.arbitrate" => dayarb::arbitrate(ctx, self.agenda.as_deref()).await,
+                "plan.arbitrate.apply" => dayarb::apply(&input, ctx, self.agenda.as_deref()).await,
+                "plan.recompute" => recompute::recompute(ctx, self.agenda.as_deref()).await,
+                "plan.block.set" => blockact::set(&input, ctx).await,
+                "plan.block.remove" => blockact::remove(&input, ctx).await,
+                "plan.block.list" => blockact::list(ctx).await,
                 _ => set_status(action.rsplit('.').next().unwrap_or(action), &input, ctx).await,
             }
         })
@@ -885,17 +941,26 @@ impl<S: Store> Module<S> for Plan {
                 for (f, v) in Weights::decode(st.as_ref()).1 {
                     problems.push(problem(category, id, "bad_weight", format!("w_{f}: {v}")));
                 }
-                if let Some(Err(v)) = st
-                    .as_ref()
-                    .and_then(|s| s.text("minutes"))
-                    .map(|t| day::decode_capacity(&t))
-                {
-                    problems.push(problem(
-                        category,
-                        id,
-                        "bad_capacity",
-                        format!("minutes: {v}"),
-                    ));
+                let bad = |name: &str, decode: fn(&str) -> Result<u32, String>| {
+                    let t = st.as_ref()?.text(name)?;
+                    decode(&t).err().map(|v| format!("{name}: {v}"))
+                };
+                let days = block::WORDS
+                    .iter()
+                    .map(|w| bad(w, day::decode_day_capacity));
+                for msg in days.chain([bad("minutes", day::decode_capacity)]).flatten() {
+                    problems.push(problem(category, id, "bad_capacity", msg));
+                }
+            }
+            for (category, id) in records.iter().filter(|(c, _)| c == "block") {
+                let Some(st) = view.state(category, id).await? else {
+                    continue;
+                };
+                if st.status != Status::Present {
+                    continue;
+                }
+                if let Err(v) = block::Recurring::decode(&st) {
+                    problems.push(problem(category, id, "bad_block", v));
                 }
             }
             Ok(problems)

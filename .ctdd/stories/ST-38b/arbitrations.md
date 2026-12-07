@@ -91,3 +91,11 @@ Result: **no supported way to push a message into a running session from outside
 | `claude --resume <id> --bg "<prompt>"` | continues the conversation in the background, same id or a copy with a `note:` | what this story already uses |
 
 To watch: the inbox socket becomes a supported route the day its message format is documented. The adapter is the only place that would change (`Launcher::resume` stays the fallback). Reversible: A-2 stands.
+
+## A-2 re-check at the head of PR 3 (2026-12-07, code.claude.com docs)
+
+Result unchanged: **no supported way for an outside program to push into a running session; stop then resume stays.** What moved since 2026-12-06:
+- Cross-session messaging is now a documented page (`cross-session-messaging`): "Claude discovers the target with `ListAgents` and sends with `SendMessage`". The sender is still a Claude session.
+- Inbox socket: a script may send `{"type":"auth","token":"<token>"}` as its first line, the path is in `/status` ("Peer address") or `CLAUDE_CODE_MESSAGING_SOCKET` (exported to the session's own hooks and Bash). The message format after the auth line is still not documented; an outside process still cannot learn the path or token.
+- Channels: still research preview. Allowlisted plugins (telegram, discord, imessage, fakechat) need only `--channels plugin:<name>@claude-plugins-official` and work with `-p`; a custom channel still needs `--dangerously-load-development-channels` (ignored with `-p` or the Agent SDK). `--bg` is not documented for either.
+- Agent view / `--bg`: start, attach and stop only; `claude --resume <id> --bg "..."` is what this story uses.

@@ -1,0 +1,16 @@
+{
+  "feature": "ST-75 - Capacity per weekday, settable, weekend 0 by default",
+  "current_phase": "8_review",
+  "cycle": "light",
+  "phases": {
+    "1_story": {"status": "done", "file": ".ctdd/stories/ST-75/01_story.md"},
+    "7_implementation": {"status": "done"},
+    "8_review": {"status": "in_progress", "file": ".ctdd/stories/ST-75/07_review.md"}
+  },
+  "tasks": {
+    "T-1": {"status": "done", "note": "WeekCaps, closed on base 0", "at": "2026-12-07"},
+    "T-2": {"status": "done", "note": "plan.capacity.set weekday, show, revalidate", "at": "2026-12-07"},
+    "T-3": {"status": "done", "note": "5 new tests, 3 updated, 7 wrong cases killed", "at": "2026-12-07"},
+    "T-4": {"status": "in_progress", "note": "review, checks, PR", "at": "2026-12-07"}
+  }
+}

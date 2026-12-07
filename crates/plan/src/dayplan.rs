@@ -2,15 +2,17 @@
 //! `.ctdd/stories/ST-59/`). No rule lives here: the rules are in `day`.
 
 use alloc::boxed::Box;
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use arbitre_core::{ActionError, Change, Context, Item, Property, Schema, Store, Value};
 
 use crate::actions::first_sight;
+use crate::agenda::Agenda;
+use crate::block::{self, Recurring};
 use crate::item::{self, object};
-use crate::{Pile, day, map_store, own_changes, prop, today, write};
+use crate::{Pile, blockact, day, map_store, own_changes, prop, today, write};
 
 fn int_schema() -> Schema {
     Schema::Integer {
@@ -26,64 +28,189 @@ fn text_schema() -> Schema {
     }
 }
 
-fn count(n: impl TryInto<i64>) -> Value {
+pub(crate) fn count(n: impl TryInto<i64>) -> Value {
     Value::Int(n.try_into().unwrap_or(i64::MAX))
 }
 
-/// The capacity of a day in minutes: the setting, or the default (RG-ST59-3).
-async fn capacity<S: Store>(ctx: &Context<'_, S>) -> Result<u32, ActionError> {
+/// The capacity of each weekday in minutes, Monday first: its own setting, else the default
+/// (`minutes`, or 6 h) on Monday to Friday and 0 on Saturday and Sunday (ST-75).
+async fn capacity<S: Store>(ctx: &Context<'_, S>) -> Result<day::WeekCaps, ActionError> {
     let st = ctx
         .store
         .state("settings", "capacity")
         .await
         .map_err(map_store)?;
-    Ok(st
-        .and_then(|s| s.text("minutes"))
+    let field = |name: &str| st.as_ref().and_then(|s| s.text(name));
+    let base = field("minutes")
         .and_then(|t| day::decode_capacity(&t).ok())
-        .unwrap_or(day::DEFAULT_CAPACITY))
+        .unwrap_or(day::DEFAULT_CAPACITY);
+    let mut caps = [base, base, base, base, base, 0, 0];
+    for (cap, word) in caps.iter_mut().zip(block::WORDS) {
+        if let Some(m) = field(word).and_then(|t| day::decode_day_capacity(&t).ok()) {
+            *cap = m;
+        }
+    }
+    Ok(caps)
+}
+
+/// What one day offers: its capacity net of the recurring blocks, and the minutes they take.
+pub(crate) struct DayCap {
+    pub date: String,
+    /// Weekend or an all-day absence (the calendar's `closed`).
+    pub closed: bool,
+    pub capacity: u32,
+    pub blocks: u32,
+}
+
+/// Capacity of the `n` days from `from`, one agenda read: the calendar's when an agenda reads, else
+/// the weekday settings, less the blocks; with the reason (`none`, `read` or the port
+/// error id). ST-09 RG-ST09-4, ST-12 RG-ST12-2, 7.
+pub(crate) async fn capacities<S: Store>(
+    ctx: &Context<'_, S>,
+    agenda: Option<&dyn Agenda>,
+    from: &str,
+    n: u32,
+) -> Result<(Vec<DayCap>, &'static str), ActionError> {
+    let bases = capacity(ctx).await?;
+    let tz = ctx.clock.timezone();
+    let (cals, source) = match agenda {
+        None => (day::bare_days(&bases, &tz, from, n), "none"),
+        Some(a) => match day::read_days(a, &bases, &tz, from, n).await {
+            Ok(days) => (days, "read"),
+            Err(e) => (day::bare_days(&bases, &tz, from, n), e.id()),
+        },
+    };
+    let blocks: Vec<Recurring> = blockact::stored(ctx)
+        .await?
+        .into_iter()
+        .filter_map(|(_, b)| b.ok())
+        .collect();
+    let caps = cals
+        .iter()
+        .filter_map(|d| {
+            let weekday = d.date.parse::<jiff::civil::Date>().ok()?.weekday();
+            let blocks = block::taken(&blocks, weekday, d.capacity);
+            Some(DayCap {
+                date: d.date.clone(),
+                closed: d.closed,
+                capacity: d.capacity - blocks,
+                blocks,
+            })
+        })
+        .collect();
+    Ok((caps, source))
+}
+
+/// Capacity of one date: `capacities` for a single day.
+pub(crate) async fn capacity_of<S: Store>(
+    ctx: &Context<'_, S>,
+    agenda: Option<&dyn Agenda>,
+    date: &str,
+) -> Result<(DayCap, &'static str), ActionError> {
+    let (caps, source) = capacities(ctx, agenda, date, 1).await?;
+    let cap = caps
+        .into_iter()
+        .next()
+        .ok_or_else(|| ActionError::tool_error("internal_error", "the date is not a date"))?;
+    Ok((cap, source))
 }
 
 pub(crate) fn capacity_props() -> Vec<Property> {
     vec![prop(
         "minutes",
-        "Minutes of work in a day, 1 to 1440.",
+        "Minutes of work in a day, 1 to 1440; with a weekday, 0 closes it.",
         true,
         Schema::Integer {
-            minimum: Some(1),
+            minimum: Some(0),
             maximum: Some(i64::from(day::MAX_CAPACITY)),
         },
     )]
 }
 
-pub(crate) async fn capacity_show<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionError> {
-    Ok(object([(
-        "minutes",
-        Value::Int(i64::from(capacity(ctx).await?)),
-    )]))
+pub(crate) fn capacity_set_props() -> Vec<Property> {
+    let mut props = capacity_props();
+    props.push(prop(
+        "weekday",
+        "Set this weekday only (mon to sun); without it, the default of Monday to Friday.",
+        false,
+        Schema::Enum(block::WORDS.iter().map(|w| (*w).to_string()).collect()),
+    ));
+    props
 }
 
-/// `plan.capacity.set`: the setting record next to the weights (RG-ST59-3).
+pub(crate) fn capacity_show_props() -> Vec<Property> {
+    let mut props = capacity_props();
+    props[0].description = "The default minutes of Monday to Friday.".to_string();
+    for w in block::WORDS {
+        props.push(prop(
+            w,
+            "Minutes of this weekday, 0 when closed.",
+            true,
+            Schema::Integer {
+                minimum: Some(0),
+                maximum: Some(i64::from(day::MAX_CAPACITY)),
+            },
+        ));
+    }
+    props
+}
+
+pub(crate) async fn capacity_show<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionError> {
+    let st = ctx
+        .store
+        .state("settings", "capacity")
+        .await
+        .map_err(map_store)?;
+    let base = st
+        .and_then(|s| s.text("minutes"))
+        .and_then(|t| day::decode_capacity(&t).ok())
+        .unwrap_or(day::DEFAULT_CAPACITY);
+    let mut shown = BTreeMap::from([("minutes".to_string(), Value::Int(i64::from(base)))]);
+    for (w, m) in block::WORDS.iter().zip(capacity(ctx).await?) {
+        shown.insert((*w).to_string(), Value::Int(i64::from(m)));
+    }
+    Ok(Value::Object(shown))
+}
+
+/// `plan.capacity.set`: the setting record next to the weights (RG-ST59-3); with a `weekday`, that
+/// day's own capacity, 0 allowed (ST-75).
 pub(crate) async fn capacity_set<S: Store>(
     input: &Value,
     ctx: &Context<'_, S>,
 ) -> Result<Value, ActionError> {
-    let given = match input {
-        Value::Object(o) => match o.get("minutes") {
-            Some(Value::Int(m)) => day::decode_capacity(&m.to_string()).ok(),
-            _ => None,
-        },
+    let get = |k: &str| match input {
+        Value::Object(o) => o.get(k).cloned(),
+        _ => None,
+    };
+    let field = match get("weekday") {
+        None => "minutes".to_string(),
+        Some(Value::Str(w)) if block::WORDS.contains(&w.as_str()) => w,
+        Some(_) => {
+            return Err(ActionError::refusal(
+                "capacity_out_of_range",
+                "weekday is mon, tue, wed, thu, fri, sat or sun",
+            ));
+        }
+    };
+    let given = match get("minutes") {
+        Some(Value::Int(m)) if field == "minutes" => day::decode_capacity(&m.to_string()).ok(),
+        Some(Value::Int(m)) => day::decode_day_capacity(&m.to_string()).ok(),
         _ => None,
     };
     let Some(m) = given else {
         return Err(ActionError::refusal(
             "capacity_out_of_range",
-            format!("capacity is 1 to {} minutes", day::MAX_CAPACITY),
+            format!(
+                "capacity is {} to {} minutes",
+                u8::from(field == "minutes"),
+                day::MAX_CAPACITY
+            ),
         ));
     };
     let own = vec![(
         "settings".to_string(),
         "capacity".to_string(),
-        Change::field("minutes", m.to_string().as_bytes()),
+        Change::field(&field, m.to_string().as_bytes()),
     )];
     write(&ctx.store, own, &[]).await?;
     Ok(object([("minutes", Value::Int(i64::from(m)))]))
@@ -107,9 +234,14 @@ fn total(pile: &Pile, items: &[&Item]) -> u64 {
 }
 
 /// `plan.day`: planned load against capacity, where it runs out (RG-ST59-4).
-pub(crate) async fn summary<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionError> {
+pub(crate) async fn summary<S: Store>(
+    ctx: &Context<'_, S>,
+    agenda: Option<&dyn Agenda>,
+) -> Result<Value, ActionError> {
     let pile = first_sight(ctx, None).await?;
-    let (today, cap) = (today(ctx.clock), capacity(ctx).await?);
+    let today = today(ctx.clock);
+    let (day_cap, source) = capacity_of(ctx, agenda, &today).await?;
+    let cap = day_cap.capacity;
     let (list, fits) = day_list(&pile, &today, cap);
     let load = total(&pile, &list);
     let slipped = pile
@@ -117,26 +249,52 @@ pub(crate) async fn summary<S: Store>(ctx: &Context<'_, S>) -> Result<Value, Act
         .iter()
         .filter(|r| day::slipped(pile.planned(&r.id).as_deref(), true, &today))
         .count();
+    let over = load.saturating_sub(u64::from(cap));
+    let later = (pile.order.iter())
+        .filter_map(|r| pile.find(&r.id))
+        .filter(|i| day::later(pile.planned(&i.id).as_deref(), true, &today))
+        .count();
     Ok(object([
+        ("agenda", Value::Str(source.into())),
+        ("blocks", Value::Int(i64::from(day_cap.blocks))),
         ("capacity", Value::Int(i64::from(cap))),
         ("date", Value::Str(today)),
         ("fits", count(fits)),
-        ("later", count(pile.order.len() - list.len())),
+        ("later", count(later)),
         ("load", count(load)),
-        ("over", count(load.saturating_sub(u64::from(cap)))),
+        ("over", count(over)),
+        ("overflow", Value::Bool(over > 0)),
         ("slipped", count(slipped)),
     ]))
+}
+
+/// The `agenda` output property shared by `plan.day`, `plan.overflow` and `plan.push`.
+fn agenda_prop() -> Property {
+    prop(
+        "agenda",
+        "`none`, `read`, or why the calendar was not read.",
+        true,
+        text_schema(),
+    )
 }
 
 pub(crate) fn summary_props() -> Vec<Property> {
     let int = |name: &str, what: &str| prop(name, what, true, int_schema());
     vec![
-        int("capacity", "Capacity of the day, minutes."),
+        agenda_prop(),
+        int("blocks", "Minutes of the day taken by recurring blocks."),
+        int("capacity", "Capacity of the day net of blocks, minutes."),
         prop("date", "Today.", true, text_schema()),
         int("fits", "Tasks of the day list that fit in the capacity."),
         int("later", "Active tasks planned for a later day."),
         int("load", "Planned minutes of the day list."),
         int("over", "Minutes over the capacity, 0 when it fits."),
+        prop(
+            "overflow",
+            "The load is over the capacity.",
+            true,
+            Schema::Boolean,
+        ),
         int("slipped", "Active tasks planned for an earlier day."),
     ]
 }
@@ -155,9 +313,14 @@ fn proposal<'a>(
 }
 
 /// `plan.overflow`: the proposal of frame 04b; writes nothing (RG-ST59-5).
-pub(crate) async fn overflow<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionError> {
+pub(crate) async fn overflow<S: Store>(
+    ctx: &Context<'_, S>,
+    agenda: Option<&dyn Agenda>,
+) -> Result<Value, ActionError> {
     let pile = first_sight(ctx, None).await?;
-    let (to, moves) = proposal(&pile, &today(ctx.clock), capacity(ctx).await?)?;
+    let today = today(ctx.clock);
+    let (cap, source) = capacity_of(ctx, agenda, &today).await?;
+    let (to, moves) = proposal(&pile, &today, cap.capacity)?;
     let lines = moves
         .iter()
         .map(|i| {
@@ -169,6 +332,7 @@ pub(crate) async fn overflow<S: Store>(ctx: &Context<'_, S>) -> Result<Value, Ac
         })
         .collect();
     let mut out = object([
+        ("agenda", Value::Str(source.into())),
         ("minutes", count(total(&pile, &moves))),
         ("moves", Value::List(lines)),
         ("to", Value::Str(to)),
@@ -189,6 +353,7 @@ pub(crate) fn overflow_props() -> Vec<Property> {
         prop("title", "Title.", true, text_schema()),
     ]);
     vec![
+        agenda_prop(),
         prop("minutes", "Minutes that would move.", true, int_schema()),
         prop(
             "moves",
@@ -206,9 +371,12 @@ pub(crate) fn overflow_props() -> Vec<Property> {
 pub(crate) async fn push<S: Store>(
     input: &Value,
     ctx: &Context<'_, S>,
+    agenda: Option<&dyn Agenda>,
 ) -> Result<Value, ActionError> {
     let pile = first_sight(ctx, None).await?;
-    let (to, moves) = proposal(&pile, &today(ctx.clock), capacity(ctx).await?)?;
+    let today = today(ctx.clock);
+    let (cap, source) = capacity_of(ctx, agenda, &today).await?;
+    let (to, moves) = proposal(&pile, &today, cap.capacity)?;
     if moves.is_empty() {
         return Err(ActionError::refusal(
             "nothing_to_push",
@@ -248,6 +416,7 @@ pub(crate) async fn push<S: Store>(
     }
     write(&ctx.store, own, &[]).await?;
     Ok(object([
+        ("agenda", Value::Str(source.into())),
         ("moved", count(moves.len())),
         ("to", Value::Str(to)),
     ]))
@@ -255,6 +424,7 @@ pub(crate) async fn push<S: Store>(
 
 pub(crate) fn push_props() -> Vec<Property> {
     vec![
+        agenda_prop(),
         prop("moved", "Tasks planned for tomorrow.", true, int_schema()),
         prop("to", "The day they were planned for.", true, text_schema()),
     ]

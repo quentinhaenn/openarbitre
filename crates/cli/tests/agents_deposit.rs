@@ -545,6 +545,26 @@ fn draft_scope_and_multi_line_command_are_accepted_critical_target_is_not() {
 }
 
 #[test]
+fn unreadable_critical_targets_make_every_deposit_critical() {
+    let c = ctx("badtargets");
+    c.settings("not json");
+    let flags = [
+        "--title",
+        "Merge PR #36 of app",
+        "--command",
+        "gh x",
+        "--scope",
+        "preprod",
+    ];
+    assert_eq!(
+        c.refused(&c.deposit_args("authorize", &flags)),
+        "gesture_scope_invalid"
+    );
+    let (code, _) = c.authorize("Merge PR #36 of app", &[]);
+    assert_eq!(code, 0, "production scope is still accepted");
+}
+
+#[test]
 fn revalidate_reports_a_corrupted_extension_and_settings_never_fatal() {
     let c = ctx("revalidate");
     let id = id_of(&c.authorize("Merge PR #36 of app", &[]).1);

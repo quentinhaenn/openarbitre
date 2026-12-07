@@ -1,0 +1,27 @@
+format = 1
+id = "regex-1154"
+repo = "https://github.com/rust-lang/regex.git"
+pr = 1154
+title = "Make `Input::new` guard against incorrect `AsRef` implementations"
+base = "027eebd6fde307076603530c999afcfd271bb037"
+head = "fbd2537a58008c1045bc063b30a3e1f130742aac"
+split = "dev"
+changed = [
+  "CHANGELOG.md",
+  "regex-automata/src/util/search.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+[[violation]]
+invariant = "probe-automata-no-alloc-vec"
+file = "regex-automata/src/util/search.rs"
+line = 1197
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"
