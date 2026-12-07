@@ -1,12 +1,9 @@
 # ST-42 zones: format in CONTRIBUTING.md. A file not listed gets Full.
-# Full (by omission): crates/memory/src/*.rs (rules, formats, operations).
+# Full (by omission): crates/memory/src/*.rs (rules, formats, operations); launcher, sessions and pilot-only actions stay Full (lowered by mistake, restored 2026-12-07).
 Std = [
-  "crates/agents/src/launcher.rs",
-  "crates/agents/src/session.rs",
   "crates/cli/src/wiring/arbitre_memory.rs",
   "crates/cli/src/wiring/arbitre_memory_vocab.rs",
   "crates/cli/src/wiring/agents_session.rs",
-  "crates/cli/src/wiring/arbitre_pilot.rs",
 ]
 Gen = [
   "crates/sources/src/git.rs",
