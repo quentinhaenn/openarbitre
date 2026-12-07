@@ -106,7 +106,13 @@ fn display_times_on_1000_pieces_of_knowledge() {
     for name in ["plan.list", "plan.list", "plan.now", "plan.now"] {
         let t = Instant::now();
         let input = Value::Object(Default::default());
-        ready(Module::<SqliteStore>::execute(&Plan, name, input, &ctx)).expect(name);
+        ready(Module::<SqliteStore>::execute(
+            &Plan::default(),
+            name,
+            input,
+            &ctx,
+        ))
+        .expect(name);
         println!("{name}: {:?}", t.elapsed());
     }
     let q = Search {

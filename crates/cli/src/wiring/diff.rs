@@ -1,13 +1,329 @@
-//! Module `diff`: action `diff.check` (ST-22). Every rule lives in `arbitre-diff`.
+//! Module `diff`: `diff.check` (ST-22), `diff.summarize`, `diff.summary`, `diff.hook.install`
+//! (ST-64). Every rule lives in `arbitre-diff`; this file owns the store records, the clone
+//! registry and the one `git fetch` (`summarize --pr`).
 
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Context, LocalBoxFuture, LoggedAs, Module, ModuleStore, Output,
-    Problem, Schema, Store, StoreError, Value,
+    ActionDescriptor, ActionError, Change, Context, LocalBoxFuture, LoggedAs, Module, ModuleStore,
+    Output, Problem, RecordId, Schema, Status, Store, StoreError, Value,
 };
+use arbitre_diff::summary::Summary;
+use arbitre_diff::{checkout, hook, repo};
+use arbitre_sources::forge::pr_locator;
+
+use super::foundation::{object, prop, string, text};
+use crate::store::{map_apply, map_store};
 
 pub struct Diff;
+
+const SUMMARY: &str = "summary";
+const CLONE: &str = "clone";
+const FETCH_DEADLINE: Duration = Duration::from_secs(60);
+
+fn refusal(id: &str, message: impl Into<String>) -> ActionError {
+    ActionError::refusal(id, message)
+}
+
+fn head_ok(h: &str) -> bool {
+    h.len() == 40 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn current_dir() -> Result<PathBuf, ActionError> {
+    std::env::current_dir().map_err(|_| {
+        arbitre_diff::report::repository_unreadable("cannot read the working directory")
+    })
+}
+
+/// `diff.summarize` and `diff.summary` answers: the contract keys.
+fn output() -> Schema {
+    arbitre_diff::summary::output_schema()
+}
+
+fn summarize_output() -> Schema {
+    let Schema::Object(mut props) = output() else {
+        unreachable!("the summary schema is an object")
+    };
+    props.push(prop(
+        "written",
+        "Whether a record was written (false when an identical one existed or --base was given).",
+        true,
+        Schema::Boolean,
+    ));
+    Schema::Object(props)
+}
+
+fn present(st: Option<arbitre_core::RecordState>) -> Option<arbitre_core::RecordState> {
+    st.filter(|s| matches!(s.status, Status::Present))
+}
+
+/// The stored summary of `head`, if the record decodes and says `head` (INV-ST64-6).
+async fn stored<S: Store>(
+    view: &ModuleStore<'_, S>,
+    head: &str,
+) -> Result<Option<Summary>, ActionError> {
+    let st = present(view.state(SUMMARY, head).await.map_err(map_store)?);
+    let body = st.and_then(|s| s.text("body"));
+    Ok(body.and_then(|b| Summary::from_body(head, b.as_bytes())))
+}
+
+/// Writes the record unless an identical one exists; `true` when written (RG-ST64-4).
+async fn store<S: Store>(view: &ModuleStore<'_, S>, s: &Summary) -> Result<bool, ActionError> {
+    let body = s.to_body();
+    let old = present(view.state(SUMMARY, &s.head).await.map_err(map_store)?);
+    if old
+        .and_then(|o| o.text("body"))
+        .is_some_and(|t| t.as_bytes() == body)
+    {
+        return Ok(false);
+    }
+    let change = Change::field("body", &body);
+    view.apply(&[(SUMMARY.into(), s.head.clone(), change)])
+        .await
+        .map_err(map_apply)?;
+    Ok(true)
+}
+
+/// Records the main working tree of the clone at `root` under its GitHub origin (RG-ST64-8).
+async fn register<S: Store>(view: &ModuleStore<'_, S>, root: &Path) {
+    let Some((owner, repo)) = checkout::origin_repo(root) else {
+        return;
+    };
+    let Ok(main) = checkout::main_tree(root) else {
+        return;
+    };
+    let (id, path) = (
+        format!("{owner}/{repo}"),
+        main.to_string_lossy().into_owned(),
+    );
+    let known = present(view.state(CLONE, &id).await.ok().flatten()).and_then(|s| s.text("path"));
+    if known.as_deref() != Some(path.as_str()) {
+        let _ = view
+            .apply(&[(CLONE.into(), id, Change::field("path", path.as_bytes()))])
+            .await;
+    }
+}
+
+/// The registered clone of `owner/repo`, re-verified: a directory, main working tree, same origin.
+async fn clone_of<S: Store>(
+    view: &ModuleStore<'_, S>,
+    owner: &str,
+    repo: &str,
+) -> Result<PathBuf, ActionError> {
+    let key = (owner.to_ascii_lowercase(), repo.to_ascii_lowercase());
+    let not_local = || {
+        refusal(
+            "pr_not_local",
+            format!(
+                "no local clone of {owner}/{repo} is registered; run `arbitre diff summarize` inside it"
+            ),
+        )
+    };
+    let id = format!("{}/{}", key.0, key.1);
+    let st = present(view.state(CLONE, &id).await.map_err(map_store)?);
+    let path = st
+        .and_then(|s| s.text("path"))
+        .map(PathBuf::from)
+        .ok_or_else(not_local)?;
+    let same = path.is_dir()
+        && checkout::origin_repo(&path).as_ref() == Some(&key)
+        && checkout::main_tree(&path).ok().as_deref() == Some(path.as_path());
+    same.then_some(path).ok_or_else(not_local)
+}
+
+/// `git fetch origin refs/pull/<n>/head` in `root`: `FETCH_HEAD` only, no ref moves (RG-ST64-7.2).
+fn fetch_pull(root: &Path, n: u64) -> Result<(), String> {
+    let mut c = Command::new("git");
+    c.current_dir(root)
+        .args([
+            "-c",
+            "core.fsmonitor=false",
+            "fetch",
+            "--no-tags",
+            "--quiet",
+            "origin",
+        ])
+        .arg(format!("refs/pull/{n}/head"))
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    for var in [
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_PREFIX",
+    ] {
+        c.env_remove(var);
+    }
+    let mut child = c.spawn().map_err(|e| format!("cannot run git ({e})"))?;
+    let start = Instant::now();
+    loop {
+        match child.try_wait().map_err(|e| e.to_string())? {
+            Some(s) if s.success() => return Ok(()),
+            Some(s) => return Err(format!("git fetch failed ({s})")),
+            None if start.elapsed() > FETCH_DEADLINE => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("git fetch timed out".into());
+            }
+            None => std::thread::sleep(Duration::from_millis(20)),
+        }
+    }
+}
+
+/// The head of `summarize --pr`: `head` when already in the clone, else the fetched one (which `head` must equal).
+fn pull_head(root: &Path, n: u64, head: Option<&str>) -> Result<String, ActionError> {
+    let gone = || {
+        refusal(
+            "head_unavailable",
+            "the pull request head is neither in the clone nor fetchable",
+        )
+    };
+    if let Some(h) = head.filter(|h| checkout::has_commit(root, h)) {
+        return Ok(h.into());
+    }
+    fetch_pull(root, n).map_err(|_| gone())?;
+    let fetched = checkout::commit_sha(root, "FETCH_HEAD").ok_or_else(gone)?;
+    match head {
+        Some(h) if h != fetched => Err(gone()),
+        _ => Ok(fetched),
+    }
+}
+
+fn pr_invalid() -> ActionError {
+    refusal(
+        "pr_input_invalid",
+        "pr must be <owner>/<repo>#<n> and head 40 lowercase hex characters",
+    )
+}
+
+fn with_written(v: Value, written: bool) -> Value {
+    let Value::Object(mut m) = v else {
+        unreachable!("a summary is an object")
+    };
+    m.insert("written".into(), Value::Bool(written));
+    Value::Object(m)
+}
+
+async fn summarize<S: Store>(
+    input: &Value,
+    view: &ModuleStore<'_, S>,
+) -> Result<Output, ActionError> {
+    let (head, base, pr) = (text(input, "head"), text(input, "base"), text(input, "pr"));
+    if head.is_some_and(|h| !head_ok(h)) || base.is_some_and(|b| b.is_empty() || b.starts_with('-'))
+    {
+        return Err(refusal(
+            "summarize_input_invalid",
+            "head must be 40 lowercase hex characters; base a revision, not an option",
+        ));
+    }
+    let located = match pr {
+        Some(p) => Some(pr_locator(p).ok_or_else(pr_invalid)?),
+        None => None,
+    };
+    let (root, head) = match located {
+        Some((owner, repo, n)) => {
+            let root = clone_of(view, owner, repo).await?;
+            let head = pull_head(&root, n, head)?;
+            (root, Some(head))
+        }
+        None => (current_dir()?, head.map(String::from)),
+    };
+    let computed = arbitre_diff::summarize(&root, head.as_deref(), base)?;
+    let written = computed.default_base && store(view, &computed.summary).await?;
+    register(view, &repo::root(&root)?).await;
+    Ok(with_written(computed.summary.to_value(), written))
+}
+
+async fn summary<S: Store>(
+    input: &Value,
+    view: &ModuleStore<'_, S>,
+) -> Result<Output, ActionError> {
+    let head = text(input, "head")
+        .filter(|h| head_ok(h))
+        .ok_or_else(pr_invalid)?;
+    let (owner, repo, _) = text(input, "pr")
+        .and_then(pr_locator)
+        .ok_or_else(pr_invalid)?;
+    if let Some(found) = stored(view, head).await? {
+        return Ok(found.to_value());
+    }
+    let root = clone_of(view, owner, repo).await?;
+    if !checkout::has_commit(&root, head) {
+        return Err(refusal(
+            "head_unavailable",
+            "no stored summary, and the head is not in the local clone",
+        ));
+    }
+    Ok(arbitre_diff::summarize(&root, Some(head), None)?
+        .summary
+        .to_value())
+}
+
+/// The hooks directory the pilot's own git configuration names (`core.hooksPath` honoured).
+fn hooks_dir(root: &Path) -> Result<PathBuf, ActionError> {
+    let out = Command::new("git")
+        .current_dir(root)
+        .args(["rev-parse", "--git-path", "hooks"])
+        .output()
+        .map_err(|e| ActionError::tool_error("hook_unwritable", format!("cannot run git ({e})")))?;
+    let dir = String::from_utf8_lossy(&out.stdout);
+    Ok(root.join(dir.trim()))
+}
+
+async fn install_hook<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, ActionError> {
+    let cwd = current_dir()?;
+    let root = repo::root(&cwd)?;
+    if cwd.canonicalize().ok() != root.canonicalize().ok() {
+        return Err(refusal(
+            "hook_not_at_root",
+            format!("run it from the repository root: {}", root.display()),
+        ));
+    }
+    let done = hook::install(&hooks_dir(&root)?).map_err(|e| match e {
+        hook::HookError::Foreign(p) => refusal(
+            "hook_foreign",
+            format!(
+                "{} exists and is not ours; add `arbitre diff summarize --head \"$sha\" || true` to its loop by hand",
+                p.display()
+            ),
+        ),
+        hook::HookError::Io(e) => ActionError::tool_error("hook_unwritable", e),
+    })?;
+    register(view, &root).await;
+    let state = match done.state {
+        hook::State::Installed => "installed",
+        hook::State::Unchanged => "unchanged",
+    };
+    Ok(object([
+        ("path", Value::Str(done.path.display().to_string())),
+        ("state", Value::Str(state.into())),
+    ]))
+}
+
+fn descriptor(
+    name: &str,
+    summary: &str,
+    input: Vec<arbitre_core::Property>,
+    output: Schema,
+    mutating: bool,
+) -> ActionDescriptor {
+    ActionDescriptor {
+        name: name.into(),
+        summary: summary.into(),
+        input: Schema::Object(input),
+        output,
+        mutating,
+        logged_as: LoggedAs::None,
+        requires_network: BTreeSet::new(),
+        pilot_only: false,
+    }
+}
 
 impl<S: Store> Module<S> for Diff {
     fn id(&self) -> &'static str {
@@ -15,37 +331,105 @@ impl<S: Store> Module<S> for Diff {
     }
 
     fn actions(&self) -> Vec<ActionDescriptor> {
-        vec![ActionDescriptor {
-            name: "diff.check".into(),
-            summary: "Checks the repository's import boundaries (.arbitre/invariants.toml).".into(),
-            input: Schema::Object(vec![]),
-            output: arbitre_diff::output_schema(),
-            mutating: false,
-            logged_as: LoggedAs::None,
-            requires_network: BTreeSet::new(),
-            pilot_only: false,
-        }]
+        let base = |d: &str| prop("base", d, false, string(None));
+        vec![
+            descriptor(
+                "diff.check",
+                "Checks the repository's import boundaries (.arbitre/invariants.toml); with --base, also the invariants of the merge-base and which ones the change weakens.",
+                vec![base(
+                    "Revision to compare with: its merge-base with HEAD supplies the invariants that still apply.",
+                )],
+                arbitre_diff::output_schema(),
+                false,
+            ),
+            descriptor(
+                "diff.summarize",
+                "Computes the decision summary of a commit against the merge-base with main and stores it under the commit's sha; with --pr, of another contributor's pull request (fetches its head).",
+                vec![
+                    prop(
+                        "head",
+                        "Commit to summarize, 40 lowercase hex (default HEAD).",
+                        false,
+                        string(None),
+                    ),
+                    base(
+                        "Revision to compare with (default origin/main, else main); a summary against another base is shown, never stored.",
+                    ),
+                    prop(
+                        "pr",
+                        "Pull request <owner>/<repo>#<n>: use the registered clone and fetch refs/pull/<n>/head if missing.",
+                        false,
+                        string(None),
+                    ),
+                ],
+                summarize_output(),
+                true,
+            ),
+            descriptor(
+                "diff.summary",
+                "Reads the decision summary of a pull request head: the stored one, else computed offline from the local clone; never fetches, never writes.",
+                vec![
+                    prop("pr", "Pull request <owner>/<repo>#<n>.", true, string(None)),
+                    prop("head", "Head commit, 40 lowercase hex.", true, string(None)),
+                ],
+                output(),
+                false,
+            ),
+            descriptor(
+                "diff.hook.install",
+                "Installs the opt-in pre-push hook that stores the decision summary of each pushed branch; it never blocks the push.",
+                vec![],
+                Schema::Object(vec![
+                    prop("path", "The hook file.", true, string(None)),
+                    prop("state", "installed or unchanged.", true, string(None)),
+                ]),
+                true,
+            ),
+        ]
     }
 
     fn execute<'a>(
         &'a self,
-        _action: &'a str,
-        _input: Value,
-        _ctx: &'a Context<'a, S>,
+        action: &'a str,
+        input: Value,
+        ctx: &'a Context<'a, S>,
     ) -> LocalBoxFuture<'a, Result<Output, ActionError>> {
-        Box::pin(async {
-            let cwd = std::env::current_dir().map_err(|_| {
-                arbitre_diff::report::repository_unreadable("cannot read the working directory")
-            })?;
-            arbitre_diff::check(&cwd)
+        Box::pin(async move {
+            match action {
+                "diff.summarize" => summarize(&input, &ctx.store).await,
+                "diff.summary" => summary(&input, &ctx.store).await,
+                "diff.hook.install" => install_hook(&ctx.store).await,
+                _ => arbitre_diff::check_against(&current_dir()?, text(&input, "base")),
+            }
         })
     }
 
+    /// A summary record that does not decode, or whose head is not its id, is `summary_unreadable`.
     fn revalidate<'a>(
         &'a self,
-        _records: &'a [(String, String)],
-        _view: &'a ModuleStore<'a, S>,
+        records: &'a [(String, String)],
+        view: &'a ModuleStore<'a, S>,
     ) -> LocalBoxFuture<'a, Result<Vec<Problem>, StoreError>> {
-        Box::pin(async { Ok(Vec::new()) })
+        Box::pin(async move {
+            let mut problems = Vec::new();
+            for (category, id) in records.iter().filter(|(c, _)| c == SUMMARY) {
+                let Some(st) = present(view.state(category, id).await?) else {
+                    continue;
+                };
+                let body = st.text("body");
+                if body.is_none_or(|b| Summary::from_body(id, b.as_bytes()).is_none()) {
+                    problems.push(Problem {
+                        record: RecordId {
+                            module: view.module().into(),
+                            category: category.clone(),
+                            id: id.clone(),
+                        },
+                        id: "summary_unreadable".into(),
+                        message: format!("summary {id}: not a summary of that head"),
+                    });
+                }
+            }
+            Ok(problems)
+        })
     }
 }

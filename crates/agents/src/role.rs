@@ -1,5 +1,5 @@
 //! Role declarations and the model gap (ST-38b RG-ST38b-1.x). Pure: no store, no tool.
-//! Specs: `.ctdd/stories/ST-38b/02_specs.md`.
+//! Why: `docs/decisions/ST-38b-resume-push.md`.
 
 use crate::chantier::word;
 use crate::session::{Alert, Refused};

@@ -9,6 +9,8 @@ use crate::facts::Snapshot;
 /// A crate and its files with their module path inside the crate.
 pub struct Crate {
     pub name: String,
+    /// The package has a lib target of this name.
+    pub lib: bool,
     pub prelude: BTreeSet<String>,
     pub files: Vec<(String, Vec<String>)>,
 }
@@ -193,8 +195,10 @@ pub fn layout(snapshot: &Snapshot) -> Layout {
                     .push((path.clone(), format!("{lib}#{kind}")));
             }
             Some(Target::Crate(name, module)) => {
+                let lib = pkg.lib_name.as_ref().unwrap_or(&pkg.name) == &name && has("src/lib.rs");
                 let c = crates.entry((dir, name.clone())).or_insert_with(|| Crate {
                     name,
+                    lib,
                     prelude: ["std", "core", "alloc"]
                         .iter()
                         .map(ToString::to_string)

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use arbitre_core::*;
-use arbitre_plan::*;
+use arbitre_plan::Plan;
 
 const NOW: u64 = 1_768_485_900_000;
 
@@ -51,7 +51,12 @@ impl R {
             ai: None,
             caller: None,
         };
-        ready(Module::<SimStore>::execute(&Plan, name, input, &ctx))
+        ready(Module::<SimStore>::execute(
+            &Plan::default(),
+            name,
+            input,
+            &ctx,
+        ))
     }
 
     fn add(&self, kv: &[(&str, Value)]) -> String {
@@ -410,7 +415,15 @@ fn calls_for(name: &str, n: usize) -> usize {
         ai: None,
         caller: None,
     };
-    let run = || ready(Module::<Counting>::execute(&Plan, name, inp(&[]), &ctx)).expect(name);
+    let run = || {
+        ready(Module::<Counting>::execute(
+            &Plan::default(),
+            name,
+            inp(&[]),
+            &ctx,
+        ))
+        .expect(name)
+    };
     run(); // first sight ranks the batch
     store.calls.set(0);
     run();

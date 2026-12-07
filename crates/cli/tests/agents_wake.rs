@@ -1,0 +1,423 @@
+//! ST-38b T-5, T-6 through the real binary: what an in-process test cannot do, a proven session
+//! (its token) and two processes at once (matrix rows 26, 30, 73). A fake `claude` script plays
+//! the tool at the process boundary; the other rows are in `agents_wake_tests.rs` (in-process).
+mod support;
+
+use std::path::PathBuf;
+
+use arbitre_core::{Author, Change, LocalChange, RecordId, Store, ready};
+use arbitre_sqlite::{Options, SqliteStore};
+use serde_json::Value as Json;
+use support::agents::*;
+use support::*;
+
+const FAKE: &str = r#"#!/bin/sh
+F="$FAKE_CLAUDE_DIR"
+echo "$@" >> "$F/argv.log"
+case "$1" in
+  --bg)
+    if [ "$2" = "--resume" ]; then
+      echo "$3" >> "$F/resume.log"
+      [ -f "$F/slow" ] && sleep 1
+      echo "note: woke session $3 with its saved options"
+      echo "backgrounded · $3 · woken"
+      exit 0
+    fi
+    echo "$ARBITRE_SESSION $ARBITRE_SESSION_TOKEN" >> "$F/env.log"
+    n=$(( $(cat "$F/agents.ndjson" 2>/dev/null | wc -l) + 1 ))
+    printf '{"id":"fk%s","name":"%s","kind":"background","status":"busy","state":"blocked"}\n' "$n" "$3" >> "$F/agents.ndjson"
+    echo "backgrounded · fk$n · $3"
+    ;;
+  agents)
+    printf '['; paste -sd, "$F/agents.ndjson" 2>/dev/null; printf ']\n'
+    ;;
+  stop) echo "$2" >> "$F/stop.log"; echo "stopped $2" ;;
+esac
+"#;
+
+struct Fx {
+    c: Ctx,
+    dir: PathBuf,
+    bin: String,
+}
+
+fn fx(tag: &str) -> Fx {
+    let c = ctx(tag);
+    let dir = c.store.parent().unwrap().join("fake");
+    std::fs::create_dir_all(&dir).unwrap();
+    let bin = dir.join("claude");
+    write_exec(&bin, FAKE, &[]);
+    Fx {
+        bin: bin.display().to_string(),
+        c,
+        dir,
+    }
+}
+
+impl Fx {
+    fn vars<'a>(&'a self, extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+        let mut v = vec![
+            ("ARBITRE_CLAUDE", self.bin.as_str()),
+            ("FAKE_CLAUDE_DIR", self.dir.to_str().unwrap()),
+        ];
+        v.extend_from_slice(extra);
+        v
+    }
+
+    fn run(&self, args: &[&str], extra: &[(&str, &str)]) -> (i32, Json) {
+        self.c.with(args, &self.vars(extra))
+    }
+
+    fn ok(&self, args: &[&str]) -> Json {
+        let (code, d) = self.run(args, &[]);
+        assert_eq!(code, 0, "{args:?}: {d}");
+        d
+    }
+
+    fn launch(&self, chantier: &str) -> String {
+        let repo = self.c.copy.to_str().unwrap();
+        let args = [
+            "agents",
+            "session",
+            "launch",
+            "--chantier",
+            chantier,
+            "--repo",
+            repo,
+            "--role",
+            "story-writer",
+        ];
+        self.ok(&args)["session"].as_str().unwrap().to_string()
+    }
+
+    fn log(&self, name: &str) -> String {
+        std::fs::read_to_string(self.dir.join(name)).unwrap_or_default()
+    }
+
+    fn token_of(&self, session: &str) -> String {
+        let log = self.log("env.log");
+        let line = log.lines().find(|l| l.starts_with(&format!("{session} ")));
+        line.expect("an env line")
+            .split(' ')
+            .nth(1)
+            .unwrap()
+            .to_string()
+    }
+
+    /// What the tool lists: `(id, name, extra JSON fields)`.
+    fn tool_says(&self, rows: &[(&str, &str, &str)]) {
+        let lines: Vec<String> = rows
+            .iter()
+            .map(|(id, name, rest)| {
+                format!(r#"{{"id":"{id}","name":"{name}","kind":"background"{rest}}}"#)
+            })
+            .collect();
+        std::fs::write(self.dir.join("agents.ndjson"), lines.join("\n") + "\n").unwrap();
+    }
+
+    fn put(&self, category: &str, id: &str, fields: &[(&str, &str)]) {
+        let s = SqliteStore::open(&self.c.store, &Options::default()).unwrap();
+        let lcs: Vec<LocalChange> = fields
+            .iter()
+            .map(|(k, v)| LocalChange {
+                record: RecordId {
+                    module: "agents".into(),
+                    category: category.into(),
+                    id: id.into(),
+                },
+                change: Change::field(k, v.as_bytes()),
+                author: Author::System,
+            })
+            .collect();
+        self.c.tick.set(self.c.tick.get() + 100);
+        ready(s.apply_local(NOW + 50_000 + self.c.tick.get(), &lcs)).expect("record");
+    }
+}
+
+#[test]
+fn two_resumes_at_once_with_one_place_left_give_one_winner_row_26() {
+    let f = fx("race");
+    let ids: Vec<String> = (0..3).map(|_| f.launch("alpha")).collect();
+    f.put("settings", "pilot", &[("n_sessions", "2")]);
+    // two stopped, one idle: one live of two, one place left
+    let stopped = r#","state":"stopped""#;
+    let idle = r#","status":"idle","state":"done""#;
+    let name = |i: usize| format!("oa-{}", ids[i]);
+    f.tool_says(&[
+        ("fk1", &name(0), stopped),
+        ("fk2", &name(1), stopped),
+        ("fk3", &name(2), idle),
+    ]);
+    f.ok(&["agents", "session", "refresh"]);
+    std::fs::write(f.dir.join("slow"), "").unwrap();
+    let go = |id: &str| {
+        let args = ["agents", "session", "resume", "--id", id];
+        let mut cmd = f.c.cmd(&args, &f.vars(&[]));
+        std::thread::spawn(move || support::run(&mut cmd))
+    };
+    let (t1, t2) = (go(&ids[0]), go(&ids[1]));
+    let (r1, r2) = (t1.join().unwrap(), t2.join().unwrap());
+    let mut codes = [r1.code, r2.code];
+    codes.sort();
+    assert_eq!(codes, [0, 1], "{} {}", r1.stdout, r2.stdout);
+    let loser = if r1.code == 1 { &r1 } else { &r2 };
+    assert_eq!(failure(&doc(loser)).2, "session_cap_reached");
+    assert_eq!(
+        f.log("resume.log").lines().count(),
+        1,
+        "the tool was called once"
+    );
+}
+
+#[test]
+fn a_session_resumes_only_its_own_chantiers_sessions_row_30() {
+    let f = fx("not-allowed");
+    let (a, b) = (f.launch("alpha"), f.launch("beta"));
+    f.tool_says(&[("fk1", &format!("oa-{a}"), r#","state":"stopped""#)]);
+    f.ok(&["agents", "session", "refresh"]);
+    let token = f.token_of(&b);
+    let (code, d) = f.run(
+        &["agents", "session", "resume", "--id", &a],
+        &[("ARBITRE_SESSION", &b), ("ARBITRE_SESSION_TOKEN", &token)],
+    );
+    assert_eq!((code, failure(&d).2.as_str()), (1, "resume_not_allowed"));
+    assert_eq!(f.log("resume.log"), "");
+    // the pilot may
+    let d = f.ok(&["agents", "session", "resume", "--id", &a]);
+    assert_eq!(d["via"], "same");
+    assert_eq!(f.log("resume.log").trim(), "fk1");
+}
+
+#[test]
+fn a_session_reads_only_its_own_pushes_without_the_text_and_the_pilot_all_of_them_row_73() {
+    let f = fx("push-list");
+    let (a, b) = (f.launch("alpha"), f.launch("alpha"));
+    for (key, session, text) in [
+        ("push-a", a.as_str(), "OpenArbitre: for a [push-a]"),
+        ("push-b", b.as_str(), "OpenArbitre: for b [push-b]"),
+        ("push-p", a.as_str(), "OpenArbitre: pilot says [push-p]"),
+    ] {
+        f.put(
+            "push",
+            key,
+            &[
+                ("session", session),
+                ("origin", "pilot"),
+                ("kind", "pilot"),
+                ("text", text),
+                ("state", "pending"),
+                ("attempts", "0"),
+                ("created_at", "1"),
+            ],
+        );
+    }
+    let token = f.token_of(&a);
+    let (code, d) = f.run(
+        &["agents", "push", "list"],
+        &[("ARBITRE_SESSION", &a), ("ARBITRE_SESSION_TOKEN", &token)],
+    );
+    assert_eq!(code, 0, "{d}");
+    let rows = d["pushes"].as_array().unwrap();
+    let ids: Vec<&str> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["push-a", "push-p"]);
+    assert!(rows.iter().all(|r| r.get("text").is_none()), "{rows:?}");
+    assert!(!d.to_string().contains("for b"));
+    // a wrong token is a mismatch, not a list
+    let (code, d) = f.run(
+        &["agents", "push", "list"],
+        &[("ARBITRE_SESSION", &a), ("ARBITRE_SESSION_TOKEN", "nope")],
+    );
+    assert_eq!((code, failure(&d).2.as_str()), (1, "identity_mismatch"));
+    // the pilot sees everything, with the text
+    let d = f.ok(&["agents", "push", "list"]);
+    let rows = d["pushes"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    assert!(
+        rows.iter()
+            .all(|r| r["text"].as_str().unwrap().starts_with("OpenArbitre:"))
+    );
+}
+
+#[test]
+fn the_pilots_actions_are_hidden_and_refused_on_the_command_line_rows_37_53() {
+    let f = fx("pilot-only");
+    let a = f.launch("alpha");
+    for args in [
+        vec![
+            "agents",
+            "session",
+            "send",
+            "--id",
+            a.as_str(),
+            "--text",
+            "hi",
+        ],
+        vec![
+            "agents",
+            "session",
+            "attach",
+            "--id",
+            a.as_str(),
+            "--tool-ref",
+            "x",
+        ],
+    ] {
+        let (code, d) = f.run(&args, &[]);
+        assert_eq!(
+            (code, failure(&d).2.as_str()),
+            (1, "pilot_only"),
+            "{args:?}"
+        );
+    }
+    let help = support::run(&mut f.c.cmd(&["agents", "session", "--help"], &f.vars(&[])));
+    for hidden in ["send", "attach"] {
+        assert!(
+            !help
+                .stdout
+                .lines()
+                .any(|l| l.trim_start().starts_with(hidden)),
+            "{hidden} listed: {}",
+            help.stdout
+        );
+    }
+    assert!(help.stdout.contains("resume"), "{}", help.stdout);
+    assert!(help.stdout.contains("unlinked"), "{}", help.stdout);
+}
+
+impl Fx {
+    fn gesture_field(&self, id: &str, field: &str) -> String {
+        let r = RecordId {
+            module: "agents".into(),
+            category: "gesture".into(),
+            id: id.into(),
+        };
+        let s = SqliteStore::open(&self.c.store, &Options::default()).unwrap();
+        let st = ready(s.state(&r)).unwrap().unwrap();
+        st.text(field).unwrap_or_default()
+    }
+
+    fn declare(&self) {
+        let fields = [("model", "sonnet"), ("effort", "high"), ("set_at", "1")];
+        self.put("role", "story-writer", &fields);
+    }
+}
+
+#[test]
+fn a_restart_changes_nothing_and_the_pending_pushes_are_delivered_later_rows_38_62() {
+    // every call of the binary is a process dropped and rebuilt on the same store
+    let f = fx("restart");
+    f.declare();
+    let a = f.launch("alpha");
+    f.tool_says(&[("fk1", &format!("oa-{a}"), r#","state":"stopped""#)]);
+    f.ok(&["agents", "session", "refresh"]);
+    let link = r#"[{"at":5,"by":"launcher","from":"old","to":"fk1"}]"#;
+    f.put("session", &a, &[("links", link)]);
+    for (key, created) in [("push-1", "1"), ("push-2", "2")] {
+        let text = format!("OpenArbitre: message from the pilot: {key} [{key}]");
+        let fields = [
+            ("session", a.as_str()),
+            ("origin", "pilot"),
+            ("kind", "pilot"),
+            ("text", text.as_str()),
+            ("state", "pending"),
+            ("attempts", "0"),
+            ("created_at", created),
+        ];
+        f.put("push", key, &fields);
+    }
+    let read = || {
+        let l = f.ok(&["agents", "session", "list"])["sessions"][0].clone();
+        let r = f.ok(&["agents", "role", "list"])["roles"].clone();
+        let p = f.ok(&["agents", "push", "list"])["pushes"].clone();
+        (l, r, p)
+    };
+    let (row, roles, pushes) = read();
+    assert_eq!(row["state"], "stopped");
+    assert_eq!(row["links"][0]["to"], "fk1");
+    assert_eq!(
+        (
+            row["pending_replies"].as_i64(),
+            row["model_source"].as_str()
+        ),
+        (Some(2), Some("role"))
+    );
+    assert_eq!(
+        (roles[0]["model"].as_str(), roles[0]["effort"].as_str()),
+        (Some("sonnet"), Some("high"))
+    );
+    assert_eq!(pushes.as_array().unwrap().len(), 2);
+    assert_eq!(
+        read(),
+        (row, roles, pushes),
+        "reading twice changes nothing"
+    );
+    // delivered later, one per tick, oldest first
+    f.ok(&["agents", "session", "refresh"]);
+    f.ok(&["agents", "session", "refresh"]);
+    let states: Vec<String> = f.ok(&["agents", "push", "list"])["pushes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["state"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(states, ["delivered", "delivered"]);
+    let argv = f.log("argv.log");
+    let (one, two) = (argv.find("push-1 [push-1]"), argv.find("push-2 [push-2]"));
+    assert!(one.is_some() && two.is_some() && one < two, "{argv}");
+    assert_eq!(f.log("resume.log").lines().count(), 2);
+}
+
+#[test]
+fn a_go_given_by_the_pilot_reaches_the_session_that_asked_at_the_next_tick() {
+    // the whole chain: a proven session deposits, the pilot's go is written, the tick delivers
+    let f = fx("chain");
+    f.declare();
+    let a = f.launch("alpha");
+    f.tool_says(&[(
+        "fk1",
+        &format!("oa-{a}"),
+        r#","status":"idle","state":"done""#,
+    )]);
+    f.ok(&["agents", "session", "refresh"]);
+    let token = f.token_of(&a);
+    let flags = [
+        "--title",
+        "Merge PR 36 of app",
+        "--command",
+        "gh pr merge 36",
+        "--object",
+        "code_review:acme/app#36",
+    ];
+    let args = f.c.deposit_args("authorize", &flags);
+    let (code, d) = f.run(
+        &args,
+        &[("ARBITRE_SESSION", &a), ("ARBITRE_SESSION_TOKEN", &token)],
+    );
+    assert_eq!(code, 0, "{d}");
+    let gid = id_of(&d);
+    let fp = f.gesture_field(&gid, "fingerprint");
+    let go = serde_json::json!({"at": 7, "fingerprint": fp}).to_string();
+    f.put("gesture", &gid, &[("authorized", go.as_str())]);
+    f.ok(&["agents", "session", "refresh"]);
+    let pushes = f.ok(&["agents", "push", "list"])["pushes"].clone();
+
+    assert_eq!(pushes.as_array().unwrap().len(), 1, "{pushes}");
+    assert_eq!(
+        (
+            pushes[0]["state"].as_str(),
+            pushes[0]["via"].as_str(),
+            pushes[0]["origin"].as_str()
+        ),
+        (
+            Some("delivered"),
+            Some("same"),
+            Some(format!("gesture:{gid}").as_str())
+        )
+    );
+    assert_eq!(f.log("stop.log").trim(), "fk1");
+    assert_eq!(f.log("resume.log").trim(), "fk1");
+    let want = format!(
+        "OpenArbitre: the pilot gave the go on gesture {gid}. go given; run it with agents gesture run --gesture <id> ["
+    );
+    assert!(f.log("argv.log").contains(&want), "{}", f.log("argv.log"));
+}

@@ -15,9 +15,40 @@ pub struct RawRef {
     pub code: bool,
 }
 
+/// A call before resolution; `module` is relative to the file's module.
+#[derive(Debug, PartialEq, Eq)]
+pub struct RawCall {
+    pub at: usize,
+    pub module: Vec<String>,
+    pub segs: Vec<String>,
+    /// `name!(…)`: a bare name may be a prelude macro.
+    pub is_macro: bool,
+}
+
+/// A `use` leaf: `name` (alias or last segment) stands for `segs` in `module`.
+#[derive(Debug, PartialEq, Eq)]
+pub struct RawUse {
+    pub at: usize,
+    pub module: Vec<String>,
+    pub name: String,
+    pub segs: Vec<String>,
+}
+
+/// A type leaf of the declared type of binding `name`, as written.
+#[derive(Debug, PartialEq, Eq)]
+pub struct RawTyped {
+    pub at: usize,
+    pub module: Vec<String>,
+    pub name: String,
+    pub segs: Vec<String>,
+}
+
 #[derive(Debug, Default)]
 pub struct FileFacts {
     pub refs: Vec<RawRef>,
+    pub calls: Vec<RawCall>,
+    pub uses: Vec<RawUse>,
+    pub typed: Vec<RawTyped>,
     /// Inline modules, relative to the file's module.
     pub inline: Vec<Vec<String>>,
     /// First syntax error outside macro bodies: (byte offset, detail).
@@ -80,6 +111,13 @@ fn first_error(tree: &Tree) -> Option<(usize, String)> {
         stack.extend(n.children(&mut c));
     }
     best
+}
+
+/// How a `use` leaf binds its name.
+enum Bind {
+    Name,
+    Alias(String),
+    Glob,
 }
 
 enum Action {
@@ -161,10 +199,11 @@ impl Walker<'_> {
     }
 
     fn visit(&mut self, n: Node, module: &[String], macro_depth: usize) -> Action {
+        self.call_or_binding(n, module);
         match n.kind() {
             "use_declaration" => {
                 if let Some(arg) = n.child_by_field_name("argument") {
-                    self.use_leaves(arg, &mut Vec::new(), arg.start_byte(), module);
+                    self.use_leaves(arg, &mut Vec::new(), arg.start_byte(), module, &Bind::Name);
                 }
                 Action::Skip
             }
@@ -214,6 +253,92 @@ impl Walker<'_> {
         }
     }
 
+    /// Records the call, or the typed binding, that `n` is (ST-23); nothing else.
+    fn call_or_binding(&mut self, n: Node, module: &[String]) {
+        match n.kind() {
+            "call_expression" => {
+                let f = n.child_by_field_name("function").map(|f| match f.kind() {
+                    "generic_function" => f.child_by_field_name("function").unwrap_or(f),
+                    _ => f,
+                });
+                self.call(f, module, false);
+            }
+            "macro_invocation" => self.call(n.child_by_field_name("macro"), module, true),
+            "field_declaration" | "const_item" | "static_item" => {
+                self.typed(
+                    n.child_by_field_name("name"),
+                    n.child_by_field_name("type"),
+                    module,
+                );
+            }
+            "let_declaration" => {
+                self.typed(
+                    n.child_by_field_name("pattern"),
+                    n.child_by_field_name("type"),
+                    module,
+                );
+            }
+            "parameter" if n.parent().is_some_and(|p| p.kind() == "parameters") => {
+                self.typed(
+                    n.child_by_field_name("pattern"),
+                    n.child_by_field_name("type"),
+                    module,
+                );
+            }
+            "function_item" | "function_signature_item" => {
+                self.typed(
+                    n.child_by_field_name("name"),
+                    n.child_by_field_name("return_type"),
+                    module,
+                );
+            }
+            _ => {}
+        }
+    }
+
+    fn call(&mut self, path: Option<Node>, module: &[String], is_macro: bool) {
+        if let Some(p) = path
+            && let Some(segs) = segments(p, self.text)
+        {
+            self.facts.calls.push(RawCall {
+                at: p.start_byte(),
+                module: module.to_vec(),
+                segs,
+                is_macro,
+            });
+        }
+    }
+
+    /// One `RawTyped` per type leaf of `ty`, when `name` is a plain identifier.
+    fn typed(&mut self, name: Option<Node>, ty: Option<Node>, module: &[String]) {
+        let (Some(name), Some(ty)) = (name, ty) else {
+            return;
+        };
+        if !matches!(name.kind(), "identifier" | "field_identifier") {
+            return;
+        }
+        let name = text_of(name, self.text).to_string();
+        let mut stack = vec![ty];
+        while let Some(n) = stack.pop() {
+            let segs = match n.kind() {
+                "primitive_type" => Some(vec![text_of(n, self.text).to_string()]),
+                "type_identifier" | "scoped_type_identifier" => segments(n, self.text),
+                _ => None,
+            };
+            if let Some(segs) = segs {
+                self.facts.typed.push(RawTyped {
+                    at: n.start_byte(),
+                    module: module.to_vec(),
+                    name: name.clone(),
+                    segs,
+                });
+            } else {
+                let mut c = n.walk();
+                stack.extend(n.named_children(&mut c));
+            }
+        }
+    }
+
     fn push(&mut self, at: usize, module: &[String], segs: Vec<String>, code: bool) {
         self.facts.refs.push(RawRef {
             at,
@@ -224,11 +349,23 @@ impl Walker<'_> {
     }
 
     /// One reference per leaf; a group member's location is the member's first character.
-    fn use_leaves(&mut self, n: Node, prefix: &mut Vec<String>, at: usize, module: &[String]) {
+    fn use_leaves(
+        &mut self,
+        n: Node,
+        prefix: &mut Vec<String>,
+        at: usize,
+        module: &[String],
+        bind: &Bind,
+    ) {
         match n.kind() {
             "use_as_clause" | "use_wildcard" => {
+                let bind = match (n.kind(), n.child_by_field_name("alias")) {
+                    ("use_wildcard", _) => Bind::Glob,
+                    (_, Some(a)) => Bind::Alias(text_of(a, self.text).to_string()),
+                    _ => Bind::Name,
+                };
                 if let Some(p) = n.child_by_field_name("path").or_else(|| n.named_child(0)) {
-                    self.use_leaves(p, prefix, at, module);
+                    self.use_leaves(p, prefix, at, module, &bind);
                 }
             }
             "scoped_use_list" => {
@@ -243,13 +380,13 @@ impl Walker<'_> {
                 };
                 let keep = prefix.len();
                 prefix.extend(path);
-                self.use_leaves(list, prefix, at, module);
+                self.use_leaves(list, prefix, at, module, bind);
                 prefix.truncate(keep);
             }
             "use_list" => {
                 let mut c = n.walk();
                 for item in n.named_children(&mut c) {
-                    self.use_leaves(item, prefix, item.start_byte(), module);
+                    self.use_leaves(item, prefix, item.start_byte(), module, bind);
                 }
             }
             _ => {
@@ -259,6 +396,19 @@ impl Walker<'_> {
                 segs.splice(0..0, prefix.iter().cloned());
                 if segs.len() > 1 && segs.last().is_some_and(|s| s == "self") {
                     segs.pop();
+                }
+                let name = match bind {
+                    Bind::Alias(a) => Some(a.clone()),
+                    Bind::Name => segs.last().cloned(),
+                    Bind::Glob => None,
+                };
+                if let Some(name) = name {
+                    self.facts.uses.push(RawUse {
+                        at,
+                        module: module.to_vec(),
+                        name,
+                        segs: segs.clone(),
+                    });
                 }
                 self.push(at, module, segs, false);
             }
@@ -336,6 +486,16 @@ impl Walker<'_> {
                 segs.push(toks[j + 2].2.to_string());
                 j += 2;
             }
+            let prev = i.checked_sub(1).map(|k| toks[k].2);
+            let next = toks.get(j + 1).map(|t| t.2);
+            if !matches!(prev, Some("." | "fn")) && matches!(next, Some("(" | "!")) {
+                self.facts.calls.push(RawCall {
+                    at: toks[i].1,
+                    module: module.to_vec(),
+                    segs: segs.clone(),
+                    is_macro: next == Some("!"),
+                });
+            }
             if segs.len() > 1 {
                 self.push(toks[i].1, module, segs, true);
             }
@@ -374,5 +534,147 @@ mod tests {
         assert_eq!(segs("extern crate std;"), ["std"]);
         assert_eq!(segs("use super::money::Money;"), ["super::money::Money"]);
         assert_eq!(segs("use ::std::fmt;"), ["::std::fmt"]);
+    }
+
+    fn calls(src: &str) -> Vec<(usize, String, bool)> {
+        let mut v: Vec<_> = parse_file(src)
+            .calls
+            .iter()
+            .map(|c| (c.at, c.segs.join("::"), c.is_macro))
+            .collect();
+        v.sort();
+        v
+    }
+
+    fn call(at: usize, p: &str, m: bool) -> (usize, String, bool) {
+        (at, p.to_string(), m)
+    }
+
+    #[test]
+    fn path_turbofish_and_bare_calls() {
+        assert_eq!(
+            calls("fn f() { std::process::exit(1); }"),
+            [call(9, "std::process::exit", false)]
+        );
+        assert_eq!(
+            calls("fn f() { std::mem::take::<u8>(&mut x); }"),
+            [call(9, "std::mem::take", false)]
+        );
+        assert_eq!(calls("fn f() { exit(1); }"), [call(9, "exit", false)]);
+    }
+
+    #[test]
+    fn macro_calls_and_method_calls() {
+        assert_eq!(
+            calls("fn f() { dbg!(x); std::dbg!(x); }"),
+            [call(9, "dbg", true), call(18, "std::dbg", true)]
+        );
+        assert_eq!(calls("fn f() { x.exit(); }"), []);
+    }
+
+    #[test]
+    fn calls_inside_macro_arguments() {
+        assert_eq!(
+            calls("fn f() { println!(\"{}\", std::process::exit(1)); }"),
+            [
+                call(9, "println", true),
+                call(24, "std::process::exit", false)
+            ]
+        );
+        assert_eq!(
+            calls("fn f() { println!(\"{}\", exit(1)); }"),
+            [call(9, "println", true), call(24, "exit", false)]
+        );
+        assert_eq!(
+            calls("fn f() { println!(\"{}\", dbg!(1)); }"),
+            [call(9, "println", true), call(24, "dbg", true)]
+        );
+        // A method call or a definition inside a macro argument is no call.
+        assert_eq!(
+            calls("fn f() { println!(\"{}\", x.exit()); }"),
+            [call(9, "println", true)]
+        );
+        assert_eq!(calls("fn f() { m!(fn exit() {}); }"), [call(9, "m", true)]);
+    }
+
+    #[test]
+    fn use_names_with_aliases_and_no_glob() {
+        let f = parse_file("use std::process::{self, exit as quit}; use std::io::*;");
+        let u: Vec<_> = f
+            .uses
+            .iter()
+            .map(|u| (u.at, u.name.as_str(), u.segs.join("::")))
+            .collect();
+        assert_eq!(
+            u,
+            [
+                (19, "process", "std::process".to_string()),
+                (25, "quit", "std::process::exit".to_string()),
+            ]
+        );
+    }
+
+    fn typed(src: &str) -> Vec<(usize, String, String)> {
+        let mut v: Vec<_> = parse_file(src)
+            .typed
+            .iter()
+            .map(|t| (t.at, t.name.clone(), t.segs.join("::")))
+            .collect();
+        v.sort();
+        v
+    }
+
+    fn ty(at: usize, name: &str, t: &str) -> (usize, String, String) {
+        (at, name.to_string(), t.to_string())
+    }
+
+    #[test]
+    fn typed_leaves_of_a_field() {
+        assert_eq!(typed("struct I { amount: f64 }"), [ty(19, "amount", "f64")]);
+        assert_eq!(
+            typed("struct I { amount: Option<f64> }"),
+            [ty(19, "amount", "Option"), ty(26, "amount", "f64")]
+        );
+        assert_eq!(
+            typed("struct I { amount: std::primitive::f64 }"),
+            [ty(19, "amount", "std::primitive::f64")]
+        );
+        assert_eq!(
+            typed("enum E { V { amount: &f64 } }"),
+            [ty(22, "amount", "f64")]
+        );
+    }
+
+    #[test]
+    fn typed_bindings_of_every_kind() {
+        assert_eq!(
+            typed("fn pay(amount: f64) -> f64 { let total: f64 = 1.0; total }"),
+            [
+                ty(15, "amount", "f64"),
+                ty(23, "pay", "f64"),
+                ty(40, "total", "f64")
+            ]
+        );
+        assert_eq!(
+            typed("const AMOUNT: f64 = 1.0; static P: f64 = 1.0;"),
+            [ty(14, "AMOUNT", "f64"), ty(35, "P", "f64")]
+        );
+        assert_eq!(
+            typed("trait T { fn amount(&self) -> f64; }"),
+            [ty(30, "amount", "f64")]
+        );
+    }
+
+    #[test]
+    fn bindings_that_are_not_read() {
+        for src in [
+            "struct P(f64);",
+            "fn f() { let c = |amount: f64| amount; }",
+            "fn f((amount, b): (f64, f64)) {}",
+            "fn f() { m!(let amount: f64 = 1.0;); }",
+            "fn f() { let amount = 1.5; }",
+        ] {
+            assert_eq!(typed(src), [], "{src}");
+        }
     }
 }

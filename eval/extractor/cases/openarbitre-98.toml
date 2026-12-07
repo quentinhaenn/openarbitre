@@ -1,0 +1,55 @@
+format = 1
+id = "openarbitre-98"
+repo = "https://github.com/quentinhaenn/openarbitre.git"
+pr = 98
+title = "ST-33: gesture deposit (authorise, by hand, decision), reports, refusals"
+base = "27e2f75ecfd902c97c24bb9792ba69e89ed91431"
+head = "0bc8d33949f474c2c7a861cb5871cbbe928cc562"
+split = "test"
+changed = [
+  ".ctdd/stories/ST-33/01_story.md",
+  ".ctdd/stories/ST-33/01b_ux.md",
+  ".ctdd/stories/ST-33/02_specs.md",
+  ".ctdd/stories/ST-33/03_archi.md",
+  ".ctdd/stories/ST-33/04_plan.md",
+  ".ctdd/stories/ST-33/05_da_review.md",
+  ".ctdd/stories/ST-33/history/02_specs_v1.md",
+  ".ctdd/stories/ST-33/history/04_plan_v1.md",
+  ".ctdd/stories/ST-33/history/05_da_review_v1.md",
+  ".ctdd/stories/ST-33/pr_body.md",
+  ".ctdd/stories/ST-33/state.json",
+  ".ctdd/stories/ST-33/zones.toml",
+  "CONTRIBUTING.md",
+  "Cargo.lock",
+  "README.md",
+  "crates/agents/Cargo.toml",
+  "crates/agents/src/gesture.rs",
+  "crates/agents/src/key.rs",
+  "crates/agents/src/lib.rs",
+  "crates/agents/src/refusal.rs",
+  "crates/agents/src/report.rs",
+  "crates/agents/src/settings.rs",
+  "crates/agents/tests/gesture.rs",
+  "crates/agents/tests/key.rs",
+  "crates/agents/tests/report.rs",
+  "crates/cli/Cargo.toml",
+  "crates/cli/src/modules.rs",
+  "crates/cli/src/wiring/agents.rs",
+  "crates/cli/tests/agents_deposit.rs",
+  "crates/cli/tests/agents_report.rs",
+  "crates/sources/Cargo.toml",
+  "crates/sources/src/git.rs",
+  "crates/sources/src/lib.rs",
+  "crates/sources/tests/git.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

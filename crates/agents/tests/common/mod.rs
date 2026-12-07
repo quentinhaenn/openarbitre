@@ -63,6 +63,8 @@ pub fn outcome(result: &str, copy_changed: bool) -> Option<Outcome> {
         result: result.into(),
         at: 9,
         copy_changed,
+        cause: None,
+        code: None,
     })
 }
 

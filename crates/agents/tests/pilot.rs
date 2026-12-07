@@ -296,6 +296,22 @@ fn codecs_round_trip_and_malformed_is_none() {
     assert_eq!(o("failure").unwrap().unwrap().result, "failure");
     assert_eq!(o("unknown").unwrap().unwrap().result, "unknown");
     assert_eq!(o("maybe"), Err(Malformed));
+    let full = Outcome::decode(
+        r#"{"at":5,"cause":"timeout","code":3,"copy_changed":false,"result":"failure"}"#,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        (full.cause.as_deref(), full.code, full.at),
+        (Some("timeout"), Some(3), 5)
+    );
+    let bare = o("failure").unwrap().unwrap();
+    assert_eq!((bare.cause, bare.code), (None, None));
+    let odd =
+        Outcome::decode(r#"{"at":1,"cause":7,"code":"x","copy_changed":true,"result":"failure"}"#)
+            .unwrap()
+            .unwrap();
+    assert_eq!((odd.cause, odd.code), (None, None));
     assert_eq!(
         Outcome::decode(r#"{"at":1,"result":"success"}"#),
         Err(Malformed)

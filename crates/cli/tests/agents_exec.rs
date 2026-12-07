@@ -251,6 +251,16 @@ fn failure_keeps_the_go_unless_critical() {
     );
     assert!(!c.field(&calm, "authorized").is_empty(), "kept");
     assert_eq!(c.status(&calm), "active");
+    // ST-61: show carries the outcome, and no lost run
+    let shown = c.ok(&["agents", "gesture", "show", "--id", &calm]);
+    assert_eq!(shown["outcome"]["result"], "failure");
+    assert_eq!(shown["outcome"]["code"], 3);
+    assert_eq!(shown["outcome"]["cause"], "exited");
+    let stored: Json = serde_json::from_str(&c.field(&calm, "last_outcome")).unwrap();
+    assert_eq!(shown["outcome"]["at"], stored["at"]);
+    assert!(shown["outcome"]["at"].as_i64().unwrap() > 0);
+    assert_eq!(shown["outcome"]["copy_changed"], stored["copy_changed"]);
+    assert!(shown.get("run_lost").is_none());
     // asked again: runs again with no new go
     c.run(&calm, &[]);
     until("second run", || {
@@ -539,6 +549,9 @@ fn a_dead_envelope_keeps_the_lease_and_recovery_closes_the_run() {
     assert_eq!(d["recovered"].as_array().unwrap().len(), 0);
     // reading: running, and what to do once the process is gone is not yet asked
     assert_eq!(c.reading(&id)["state"], "executing");
+    // ST-61: the process lives, so the run is not lost
+    let shown = c.ok(&["agents", "gesture", "show", "--id", &id]);
+    assert!(shown.get("run_lost").is_none());
     until("command ended", || {
         let d = c.ok(&["agents", "exec", "recover"]);
         !d["recovered"].as_array().unwrap().is_empty()
@@ -595,6 +608,10 @@ fn a_request_that_recovers_a_lost_run_never_launches() {
         c.field(&id, "last_outcome").is_empty(),
         "reading wrote nothing"
     );
+    // ST-61: show says the run is lost and has no outcome yet
+    let shown = c.ok(&["agents", "gesture", "show", "--id", &id]);
+    assert_eq!(shown["run_lost"], true);
+    assert!(shown.get("outcome").is_none());
     // the first answer that is not "running" is the recovery, and it launches nothing
     let mut answer = String::new();
     until("lease free", || {
@@ -609,6 +626,11 @@ fn a_request_that_recovers_a_lost_run_never_launches() {
         (Some("unknown"), Some("lost"))
     );
     assert!(c.field(&id, "executing").is_empty());
+    let shown = c.ok(&["agents", "gesture", "show", "--id", &id]);
+    assert_eq!(shown["outcome"]["result"], "unknown");
+    assert_eq!(shown["outcome"]["cause"], "lost");
+    assert!(shown.get("outcome").unwrap().get("code").is_none());
+    assert!(shown.get("run_lost").is_none());
     // asked again, the kept go runs
     c.run(&id, &[]);
     until("second run", || c.log(&id).matches("--- run").count() == 2);

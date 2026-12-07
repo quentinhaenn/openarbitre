@@ -20,6 +20,7 @@ pub const REVOKE: &str = "agents.gesture.revoke";
 pub const SEND_BACK: &str = "agents.gesture.send-back";
 pub const DONE: &str = "agents.gesture.done";
 pub const SETTINGS_SET: &str = "agents.settings.set";
+pub const SETTINGS_GET: &str = "agents.settings.get";
 pub const EXEC_LIMIT_SET: &str = "agents.settings.exec-limit";
 pub const RESOLVE: &str = "agents.gesture.resolve";
 
@@ -91,6 +92,18 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     Schema::Boolean,
                 ),
             ],
+        )),
+        // `mutating` only because `pilot_only` requires it (RG-STA1-9.1); it writes nothing.
+        pilot(action(
+            SETTINGS_GET,
+            "Reads the critical targets of the pilot; refused if the stored value is unreadable.",
+            vec![],
+            vec![prop(
+                "critical_targets",
+                "The list stored (empty when none).",
+                true,
+                list(string(None)),
+            )],
         )),
         pilot(action(
             SETTINGS_SET,
@@ -482,6 +495,26 @@ async fn done_gesture<S: Store>(id: &str, ctx: &Context<'_, S>) -> Result<Output
     ]))
 }
 
+pub(super) async fn settings_get<S: Store>(ctx: &Context<'_, S>) -> Result<Output, ActionError> {
+    let st = ctx
+        .store
+        .state("settings", "pilot")
+        .await
+        .map_err(map_store)?;
+    let targets = st.and_then(|s| s.text("critical_targets"));
+    let s = Settings::from_text(targets.as_deref()).map_err(|why| {
+        refused(Refusal::new(
+            arbitre_agents::refusal::SETTINGS_INVALID,
+            "critical_targets",
+            why,
+        ))
+    })?;
+    Ok(object([(
+        "critical_targets",
+        Value::List(s.critical_targets.into_iter().map(Value::Str).collect()),
+    )]))
+}
+
 async fn settings_set<S: Store>(
     targets: &[String],
     ctx: &Context<'_, S>,
@@ -694,6 +727,7 @@ mod tests {
         for n in [GRANT, REVOKE, SEND_BACK, DONE, SETTINGS_SET, EXEC_LIMIT_SET] {
             assert_eq!(flags(n), (true, true), "{n}");
         }
+        assert_eq!(flags(SETTINGS_GET), (true, true), "hidden from sessions");
         assert_eq!(flags(RESOLVE), (false, true));
         assert_eq!(flags("agents.reply"), (false, false));
     }
@@ -1101,6 +1135,41 @@ mod tests {
         assert_eq!(stored(), ["prod", "app"], "a refusal writes nothing");
         set(&[]).unwrap();
         assert!(stored().is_empty());
+    }
+
+    #[test]
+    fn settings_get_reads_the_list_and_refuses_an_unreadable_one() {
+        let f = fx("settings-get");
+        let get = || {
+            f.call_on(
+                &f.store,
+                sim("h", true),
+                None,
+                SETTINGS_GET,
+                input(&[], &[]),
+            )
+        };
+        assert_eq!(get().unwrap(), input(&[], &[("critical_targets", &[])]));
+        f.call_on(
+            &f.store,
+            sim("h", true),
+            None,
+            SETTINGS_SET,
+            input(&[], &[("critical_targets", &["prod", "app"])]),
+        )
+        .unwrap();
+        assert_eq!(
+            get().unwrap(),
+            input(&[], &[("critical_targets", &["prod", "app"])])
+        );
+        let view = ModuleStore::new(&f.store, "agents", Author::UiUser, &f.clock);
+        let bad = record(
+            "settings",
+            "pilot",
+            vec![("critical_targets", "not json".into())],
+        );
+        block_on(view.apply(&bad)).unwrap().unwrap();
+        assert_eq!(refused(get()), "settings_invalid");
     }
 
     #[test]

@@ -28,6 +28,7 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Recommendation**: (a): parsing prose is brittle; tasks without `pr` fall in group 1.
 
 ## A-6 : Approve needs the presence window (Touch ID)
+- **Answered 2026-12-07 by Quentin: option (a).** The presence window is kept, no go gesture; the buttons are disabled while it is closed.
 - **Question**: the story said approve has "no presence window". The pilot route runs every pilot action through `gate::go`, which requires the open window (`crates/cli/src/serve/gate.rs`, `window`). `agents.chantier.decide` is pilot-only, so approving a plan from the screen needs the window; so does Request changes.
 - **Options**: (a) keep it: the screen disables the buttons with "open the presence window" while it is closed (no go, no confirmation); (b) a second route or a non-pilot variant of `decide` without the window: changes the presence and authorization rules (frozen contract, full cycle, a story of its own).
 - **Recommendation**: (a): a plan approval starts agent work, the window is the existing proof of presence, and the cost is one Touch ID the pilot already gives for every other answer.

@@ -1,0 +1,167 @@
+{
+  "feature": "ST-12 — Plan the week",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": ".ctdd/cadre/history/04_plan_v3.md § ST-12; .ctdd/cadre/04_plan.md v4.3 epic 5; issue #71",
+  "current_phase": "5_da",
+  "depends_on": [
+    "PR #204 (ST-09)",
+    "PR #199 (ST-08)"
+  ],
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-12/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-12/02_specs.md",
+      "questions_for_quentin": [
+        "A-1",
+        "A-2",
+        "A-3",
+        "A-4",
+        "A-5",
+        "A-6",
+        "A-7",
+        "A-8",
+        "A-9",
+        "A-10",
+        "A-11",
+        "A-12"
+      ],
+      "note": "defaults hold until answered; A-8, A-10, A-11, A-12 default taken 2026-12-07"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-12/03_archi.md"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-12/04_plan.md",
+      "version": 2,
+      "zones": ".ctdd/stories/ST-12/zones.toml"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-12/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "PASSES WITH RESERVATIONS",
+          "findings": {
+            "blocking": [],
+            "major": [
+              "F-1",
+              "F-2",
+              "F-3",
+              "F-4",
+              "F-5"
+            ],
+            "minor": [
+              "F-6",
+              "F-7",
+              "F-8",
+              "F-9",
+              "F-10"
+            ]
+          },
+          "changes_applied": true
+        },
+        {
+          "iteration": 2,
+          "verdict": "PASSES WITH RESERVATIONS",
+          "independent": true,
+          "findings": {
+            "blocking": [
+              "B-1"
+            ],
+            "major": [
+              "M-1",
+              "M-2",
+              "M-3",
+              "M-4",
+              "M-5",
+              "M-6"
+            ],
+            "minor": [
+              "m-1",
+              "m-2",
+              "m-3",
+              "m-4",
+              "m-5",
+              "m-6",
+              "m-7"
+            ]
+          },
+          "changes_applied": true
+        }
+      ],
+      "note": "independent read done (iteration 2); defaults A-8, A-10, A-11, A-12 taken 2026-12-07, reversible"
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "block.rs: Recurring, days grammar, taken; unit tests",
+      "at": "2026-12-07T05:12:10+01:00"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "blockact.rs, descriptors, revalidate bad_block, tests/blocks.rs",
+      "at": "2026-12-07T05:12:10+01:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "capacities/capacity_of in dayplan.rs, weekend always closed, plan.day.blocks",
+      "at": "2026-12-07T05:12:10+01:00"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "week.rs: window, plan_week, unit tests; DayCap gets date and closed",
+      "at": "2026-12-07T09:00:00+01:00"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "weekplan.rs: plan.week, plan.week.apply, descriptors",
+      "at": "2026-12-07T09:00:00+01:00"
+    },
+    "T-6": {
+      "status": "done",
+      "note": "tests/week.rs: module tests, properties, wrong cases tried; 07_review_pr1b.md",
+      "at": "2026-12-07T09:00:00+01:00"
+    },
+    "T-7": {
+      "status": "done",
+      "note": "week.ts + week.test.ts",
+      "at": "2026-12-07T04:38:22.720Z"
+    },
+    "T-8": {
+      "status": "done",
+      "note": "Today week view (screens/Week.tsx), WEEK_NEEDS in greyed.ts",
+      "at": "2026-12-07T04:38:22.720Z"
+    },
+    "T-9": {
+      "status": "done",
+      "note": "npm test, tsc, build, dist committed; 07_review_pr2.md",
+      "at": "2026-12-07T04:38:22.720Z"
+    }
+  },
+  "pr_split": {
+    "2": [
+      "T-7",
+      "T-8",
+      "T-9"
+    ],
+    "1a": [
+      "T-1",
+      "T-2",
+      "T-3"
+    ],
+    "1b": [
+      "T-4",
+      "T-5",
+      "T-6"
+    ]
+  },
+  "arbitrations": ".ctdd/stories/ST-12/arbitrations.md"
+}

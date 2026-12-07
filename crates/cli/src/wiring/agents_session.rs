@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use arbitre_agents::adapters::claude_code::tool_name;
 use arbitre_agents::launcher::{Capability, LaunchError, LaunchSpec, Observation};
+use arbitre_agents::orchestrator::{self, check_plain_role, check_unique, reserved};
 use arbitre_agents::role::{
     ModelSource, assigned, effort_of, gap, gap_alert, validate_effort, validate_role,
 };
@@ -19,11 +20,13 @@ use arbitre_agents::session::{
     copy_path, identify, launch_message, plan_poll, state_now, valid_name, watched_rules,
 };
 use arbitre_agents::settings::SessionSettings;
+use arbitre_agents::wake::resuming;
 use arbitre_core::{Status, decode};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use super::exec::{data_dir, store_path};
+use super::wake::{Link, links_of};
 use super::*;
 
 pub const LAUNCH: &str = "agents.session.launch";
@@ -36,7 +39,7 @@ const CAT: &str = "session";
 const TOKEN_VAR: &str = "ARBITRE_SESSION_TOKEN";
 const TMP_NOTE: &str = "sandbox on, writes under /tmp stay allowed";
 /// Alerts kept per session (the oldest go first).
-const KEEP_ALERTS: usize = 50;
+pub(super) const KEEP_ALERTS: usize = 50;
 
 fn int(min: i64, max: i64) -> Schema {
     Schema::Integer {
@@ -59,6 +62,7 @@ fn list_rows() -> Vec<Property> {
         "model_source",
         "model_gap",
         "parent",
+        "orchestrates",
         "state",
         "sandbox",
         "alert",
@@ -75,6 +79,28 @@ fn list_rows() -> Vec<Property> {
         list(string(None)),
     ));
     rows.push(prop("alerts", "Alerts raised.", true, int(0, i64::MAX)));
+    let link = ["from", "to", "by"].map(|n| word(n, "Link fact.", true));
+    rows.push(prop(
+        "links",
+        "Tool references the session went through, oldest first.",
+        true,
+        list(Schema::Object(link.into())),
+    ));
+    rows.push(prop(
+        "pending_replies",
+        "Pushes waiting for this session.",
+        true,
+        int(0, i64::MAX),
+    ));
+    rows.push(prop(
+        "limit",
+        "The open usage-limit hit: `kind` and `resets_at` (ms); empty when none.",
+        true,
+        Schema::Object(vec![
+            word("kind", "Window of the limit.", false),
+            prop("resets_at", "Lift time (ms).", false, int(0, i64::MAX)),
+        ]),
+    ));
     rows
 }
 
@@ -196,7 +222,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     ]
 }
 
-fn refuse(id: &'static str, message: impl Into<String>) -> ActionError {
+pub(super) fn refuse(id: &'static str, message: impl Into<String>) -> ActionError {
     ActionError::refusal(id, message)
 }
 
@@ -214,17 +240,25 @@ pub(super) struct Rec {
     /// `None` on a session started before ST-38b.
     model_source: Option<ModelSource>,
     model_effective: String,
-    gap: bool,
+    pub(super) gap: bool,
     /// The tool's conversation id, read from the poll.
-    tool_session: String,
-    parent: String,
+    pub(super) tool_session: String,
+    pub(super) parent: String,
+    /// The project this session orchestrates, else empty (ST-50).
+    pub(super) orchestrates: String,
+    /// Its own activity line and the time (ms) it said it (ST-50 `say`).
+    pub(super) doing: String,
+    pub(super) doing_at: Option<u64>,
     tool: String,
     pub(super) tool_ref: Option<String>,
     digest: String,
-    sandbox: bool,
+    pub(super) sandbox: bool,
     pub(super) state: Option<State>,
     vocabulary_unknown: bool,
-    alerts: Vec<(String, i64)>,
+    pub(super) alerts: Vec<(String, i64)>,
+    pub(super) links: Vec<Link>,
+    /// Stamp (ms) while a resume or a wake runs; the poll skips the session for `RESUMING_MS`.
+    pub(super) resuming: Option<u64>,
     /// Its private files are removed and it no longer counts (ST-39 RG-ST39-4.2).
     pub(super) released: bool,
 }
@@ -245,7 +279,7 @@ fn alerts_of(text: &str) -> Vec<(String, i64)> {
         .collect()
 }
 
-fn alerts_text(alerts: &[(String, i64)]) -> String {
+pub(super) fn alerts_text(alerts: &[(String, i64)]) -> String {
     let rows = alerts
         .iter()
         .map(|(k, at)| object([("kind", Value::Str(k.clone())), ("at", Value::Int(*at))]));
@@ -273,6 +307,9 @@ pub(super) async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>
             gap: t("gap") == "1",
             tool_session: t("tool_session"),
             parent: t("parent"),
+            orchestrates: t("orchestrates"),
+            doing: t("doing"),
+            doing_at: t("doing_at").parse().ok(),
             tool: t("tool"),
             tool_ref: st.text("tool_ref").filter(|r| !r.is_empty()),
             digest: t("digest"),
@@ -280,6 +317,8 @@ pub(super) async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>
             state: State::parse(&t("state")),
             vocabulary_unknown: t("vocabulary") == "1",
             alerts: alerts_of(&t("alerts")),
+            links: links_of(&t("links")),
+            resuming: t("resuming").parse().ok(),
             released: t("released") == "1",
         });
     }
@@ -287,7 +326,7 @@ pub(super) async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>
 }
 
 /// Every started session with its state now (`state_now`): the one definition of `live`.
-async fn recs_now<S: Store>(
+pub(super) async fn recs_now<S: Store>(
     view: &ModuleStore<'_, S>,
     data: &Path,
     now: u64,
@@ -328,7 +367,9 @@ pub(crate) async fn session_facts<S: Store>(
         .collect())
 }
 
-async fn settings<S: Store>(view: &ModuleStore<'_, S>) -> Result<SessionSettings, ActionError> {
+pub(super) async fn settings<S: Store>(
+    view: &ModuleStore<'_, S>,
+) -> Result<SessionSettings, ActionError> {
     let st = view.state("settings", "pilot").await.map_err(map_store)?;
     let t = |k: &str| st.as_ref().and_then(|s| s.text(k));
     Ok(SessionSettings::from_texts(
@@ -338,11 +379,11 @@ async fn settings<S: Store>(view: &ModuleStore<'_, S>) -> Result<SessionSettings
     ))
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(super) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn random_hex(n: usize) -> Result<String, ActionError> {
+pub(super) fn random_hex(n: usize) -> Result<String, ActionError> {
     let mut b = vec![0u8; n];
     getrandom::fill(&mut b)
         .map_err(|e| ActionError::tool_error("random_unavailable", e.to_string()))?;
@@ -369,7 +410,7 @@ pub(super) async fn caller<S: Store>(
     caller_with(view, c, claimed_digest().as_deref()).await
 }
 
-async fn caller_with<S: Store>(
+pub(super) async fn caller_with<S: Store>(
     view: &ModuleStore<'_, S>,
     caller: &str,
     claimed: Option<&str>,
@@ -410,7 +451,7 @@ fn read_at_path(data: &Path) -> PathBuf {
 }
 
 /// Time (ms) of the last good read of the tool on this device.
-fn read_at(data: &Path) -> Option<u64> {
+pub(super) fn read_at(data: &Path) -> Option<u64> {
     std::fs::read_to_string(read_at_path(data))
         .ok()?
         .trim()
@@ -468,6 +509,8 @@ struct Start {
     base: String,
     prompt: String,
     sandbox: Option<bool>,
+    /// The project of an orchestrator start (ST-50), else empty.
+    orchestrates: String,
 }
 
 fn start_of(input: &Value) -> Start {
@@ -481,6 +524,7 @@ fn start_of(input: &Value) -> Start {
         base: s(input, "base"),
         prompt: s(input, "prompt"),
         sandbox: input_text(input, "sandbox").map(|v| v == "yes"),
+        orchestrates: String::new(),
     }
 }
 
@@ -489,7 +533,7 @@ fn opt(s: &str) -> Option<String> {
 }
 
 /// Files of one session: the tool-server config and the settings, identity in `env`.
-fn write_files(
+pub(super) fn write_files(
     dir: &Path,
     id: &str,
     token: &str,
@@ -503,7 +547,9 @@ fn write_files(
         "args": ["mcp", "--store", store.to_string_lossy()],
         "env": env,
     }}});
-    let mut settings = json!({"env": env});
+    let store_text = store.to_string_lossy();
+    let status = crate::status_line::command(&exe, &store_text);
+    let mut settings = json!({"env": env, "statusLine": {"type": "command", "command": status}});
     if sandbox {
         settings["sandbox"] = json!({"enabled": true});
     }
@@ -533,7 +579,38 @@ impl<R: arbitre_core::Repo> Agents<R> {
         input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let mut ask = start_of(input);
+        let ask = start_of(input);
+        if reserved(&ask.chantier) {
+            return Err(refuse("chantier_invalid", "orch- is reserved"));
+        }
+        check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
+        self.launch_of(ask, ctx).await
+    }
+
+    /// `agents.orchestrator.start` after its own checks: a launch of the role `orchestrator` in the
+    /// pseudo work item of `project` (ST-50 RG-ST50-1.1, 1.4).
+    pub(super) async fn launch_orchestrator<S: Store>(
+        &self,
+        project: &str,
+        repo: &str,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let ask = Start {
+            chantier: orchestrator::chantier_of(project),
+            repo: repo.into(),
+            role: orchestrator::ROLE.into(),
+            prompt: orchestrator::prompt(project),
+            orchestrates: project.into(),
+            ..start_of(&Value::Object(Default::default()))
+        };
+        self.launch_of(ask, ctx).await
+    }
+
+    async fn launch_of<S: Store>(
+        &self,
+        mut ask: Start,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
         if !valid_name(&ask.chantier) {
             return Err(refuse("chantier_invalid", "chantier must match [a-z0-9-]+"));
         }
@@ -555,7 +632,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         check_start(&caps, sandbox, by.as_ref().is_some_and(|c| c.sandbox))
             .map_err(|r| refuse(r.id, r.message))?;
         let base = self.base_of(&ask).await?;
-        let store = store_path()?;
+        let store = self.store_file()?;
         let data = data_dir(&store);
         let (id, token) = (format!("s-{}", random_hex(6)?), random_hex(16)?);
         let rec = Reserved {
@@ -579,6 +656,14 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 let why = tool_ref_error(e);
                 self.undo(ctx, &ask, &rec, &data, created, why).await
             }
+        }
+    }
+
+    /// The store file: the data directory's own under test, else the process's.
+    fn store_file(&self) -> Result<PathBuf, ActionError> {
+        match &self.data {
+            Some(d) => Ok(d.join("arbitre.db")),
+            None => store_path(),
         }
     }
 
@@ -616,16 +701,29 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let _lock = lock(data)?;
         let (cfg, at) = (settings(&ctx.store).await?, read_at(data));
         let now = ctx.clock.now();
-        let new = self
-            .launch_gate(ctx, &ask.chantier, &ask.repo, &ask.role)
-            .await?;
-        let live = recs(&ctx.store)
-            .await?
-            .iter()
-            .filter(|r| r.chantier == ask.chantier && !r.released)
-            .filter(|r| state_now(r.state, at, now, cfg.a_session_ms).live())
-            .count();
-        check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
+        let all = recs(&ctx.store).await?;
+        let state_of = |r: &Rec| state_now(r.state, at, now, cfg.a_session_ms);
+        let new = if ask.orchestrates.is_empty() {
+            let new = self
+                .launch_gate(ctx, &ask.chantier, &ask.repo, &ask.role)
+                .await?;
+            let live = all
+                .iter()
+                .filter(|r| r.chantier == ask.chantier && !r.released)
+                .filter(|r| state_of(r).live())
+                .count();
+            check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
+            new
+        } else {
+            // no gate, no cap: one per project instead (ST-50 RG-ST50-1.2, 1.3)
+            let same: Vec<_> = all
+                .iter()
+                .filter(|r| r.orchestrates == ask.orchestrates && !r.released)
+                .map(|r| (r.id.clone(), state_of(r)))
+                .collect();
+            check_unique(&same).map_err(|r| refuse(r.id, r.message))?;
+            Vec::new()
+        };
         let fields = vec![
             ("chantier", ask.chantier.clone()),
             ("role", ask.role.clone()),
@@ -644,6 +742,9 @@ impl<R: arbitre_core::Repo> Agents<R> {
         ];
         let created = !new.is_empty();
         let mut fields = fields;
+        if !ask.orchestrates.is_empty() {
+            fields.push(("orchestrates", ask.orchestrates.clone()));
+        }
         if ask.source == ModelSource::ToolDefault {
             let alert = [(Alert::RoleUndeclared.as_str().to_string(), now as i64)];
             fields.push(("alerts", alerts_text(&alert)));
@@ -748,21 +849,19 @@ impl<R: arbitre_core::Repo> Agents<R> {
         &self,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let data = data_dir(&store_path()?);
+        let data = self.data()?;
         let caps = self.launcher.capabilities();
+        let waiting = self.pending_replies(&ctx.store).await?;
+        let limits = super::limit::open_limits(&ctx.store).await?;
         let rows = recs_now(&ctx.store, &data, ctx.clock.now())
             .await?
             .into_iter()
             .map(|(r, state)| {
-                let watched = watched_rules(&caps, r.vocabulary_unknown)
+                let watched = watched_rules(&caps, r.vocabulary_unknown, !r.links.is_empty())
                     .iter()
                     .map(|w| Value::Str(format!("{}: {}", w.rule, w.reason)))
                     .collect();
-                let alert = match state {
-                    State::WaitingPermission => Alert::WaitingPermission.as_str(),
-                    State::NotFound => Alert::NotFound.as_str(),
-                    _ => "",
-                };
+                let alert = alert_word(state);
                 let text = |v: &str| Value::Str(v.into());
                 object([
                     ("id", text(&r.id)),
@@ -776,6 +875,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                     ),
                     ("model_gap", text(if r.gap { "yes" } else { "no" })),
                     ("parent", text(&r.parent)),
+                    ("orchestrates", text(&r.orchestrates)),
                     ("state", text(state.as_str())),
                     ("sandbox", text(sandbox_text(r.sandbox))),
                     ("alert", text(alert)),
@@ -785,6 +885,15 @@ impl<R: arbitre_core::Repo> Agents<R> {
                     ("base", text(&r.base)),
                     ("watched", Value::List(watched)),
                     ("alerts", Value::Int(r.alerts.len() as i64)),
+                    (
+                        "links",
+                        Value::List(r.links.iter().map(link_value).collect()),
+                    ),
+                    (
+                        "pending_replies",
+                        Value::Int(waiting.iter().filter(|s| **s == r.id).count() as i64),
+                    ),
+                    ("limit", super::limit::limit_value(limits.get(&r.id))),
                 ])
             });
         Ok(object([("sessions", Value::List(rows.collect()))]))
@@ -811,20 +920,31 @@ impl<R: arbitre_core::Repo> Agents<R> {
         if matches!(rec.state, Some(State::Stopped | State::NotFound)) {
             return Err(not_live());
         }
+        self.stop_live(ctx, rec, &tool_ref).await?;
+        Ok(object([
+            ("id", Value::Str(rec.id.clone())),
+            ("state", Value::Str(State::Stopped.as_str().into())),
+        ]))
+    }
+
+    /// The stop itself: no gesture holds the copy, the tool stops, the state is stored (also
+    /// `agents.orchestrator.retire`).
+    pub(super) async fn stop_live<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        rec: &Rec,
+        tool_ref: &str,
+    ) -> Result<(), ActionError> {
         self.copy_in_use(ctx, rec).await?;
         self.launcher
-            .stop(&tool_ref)
+            .stop(tool_ref)
             .map_err(|e| ActionError::tool_error("stop_failed", e))?;
         let w = record(
             CAT,
             &rec.id,
             vec![("state", State::Stopped.as_str().into())],
         );
-        ctx.store.apply(&w).await.map_err(map_apply)?;
-        Ok(object([
-            ("id", Value::Str(rec.id.clone())),
-            ("state", Value::Str(State::Stopped.as_str().into())),
-        ]))
+        ctx.store.apply(&w).await.map_err(map_apply).map(drop)
     }
 
     /// `copy_in_use`: a gesture Authorized or Running still references the copy (ST-37 AC-4.3).
@@ -856,8 +976,25 @@ impl<R: arbitre_core::Repo> Agents<R> {
         &self,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let data = data_dir(&store_path()?);
+        let (mut changed, mut raised) = self.poll_once(ctx).await?;
+        // the scan and the delivery (RG-ST38b-3.7); a delivery called the tool, so read it again
+        if self.push_round(ctx).await?
+            && let Ok((c, a)) = self.poll_once(ctx).await
+        {
+            (changed, raised) = (changed + c, raised + a);
+        }
+        raised += self.limit_scan(ctx).await?;
+        Ok(object([
+            ("changed", Value::Int(changed)),
+            ("alerts", Value::Int(raised)),
+        ]))
+    }
+
+    /// One read under `T_read`, the rules, one write of what changed: `(sessions changed, alerts)`.
+    async fn poll_once<S: Store>(&self, ctx: &Context<'_, S>) -> Result<(i64, i64), ActionError> {
+        let data = self.data()?;
         let all = recs(&ctx.store).await?;
+        let now = ctx.clock.now();
         let tracked: Vec<Tracked> = all
             .iter()
             .map(|r| Tracked {
@@ -865,13 +1002,11 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 tool_ref: r.tool_ref.clone(),
                 state: r.state,
                 vocabulary_unknown: r.vocabulary_unknown,
+                resuming: resuming(r.resuming, now),
             })
             .collect();
         if tracked.iter().all(|t| t.tool_ref.is_none()) {
-            return Ok(object([
-                ("changed", Value::Int(0)),
-                ("alerts", Value::Int(0)),
-            ]));
+            return Ok((0, 0));
         }
         let read = self.launcher.read(Duration::from_secs(T_READ_SECS));
         if let Err(e) = &read {
@@ -881,7 +1016,6 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ));
         }
         let updates = plan_poll(&tracked, &read);
-        let now = ctx.clock.now();
         let mut per: BTreeMap<String, Pending> = BTreeMap::new();
         for u in &updates {
             let fields = vec![
@@ -911,10 +1045,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         }
         write_read_at(&data, now)
             .map_err(|e| ActionError::tool_error("session_read_failed", e.to_string()))?;
-        Ok(object([
-            ("changed", Value::Int(updates.len() as i64)),
-            ("alerts", Value::Int(raised)),
-        ]))
+        Ok((updates.len() as i64, raised))
     }
 }
 
@@ -1012,6 +1143,24 @@ struct Reserved {
     base: String,
     sandbox: bool,
     parent: String,
+}
+
+/// The alert a state shows in a listing, else empty.
+pub(super) fn alert_word(state: State) -> &'static str {
+    match state {
+        State::WaitingPermission => Alert::WaitingPermission.as_str(),
+        State::NotFound => Alert::NotFound.as_str(),
+        _ => "",
+    }
+}
+
+fn link_value(l: &Link) -> Value {
+    let text = |v: &str| Value::Str(v.into());
+    object([
+        ("from", text(&l.from)),
+        ("to", text(&l.to)),
+        ("by", text(&l.by)),
+    ])
 }
 
 fn model_text(ask: &Start) -> String {

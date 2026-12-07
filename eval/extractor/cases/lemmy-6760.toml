@@ -1,0 +1,26 @@
+format = 1
+id = "lemmy-6760"
+repo = "https://github.com/LemmyNet/lemmy.git"
+pr = 6760
+title = "Add missing unique indexes for notifications (fixes #6759)"
+base = "804fcd301b7e975151490aab4fc24a68f414779c"
+head = "d76835424cd59ffa8a9a49c78a4ca219db7e6474"
+split = "dev"
+changed = [
+  "crates/api/api_utils/src/notify.rs",
+  "crates/db_schema/src/source/notification.rs",
+  "crates/db_views/notification/src/tests.rs",
+  "migrations/2026-11-13-092139-0000_notification-unique/down.sql",
+  "migrations/2026-11-13-092139-0000_notification-unique/up.sql",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

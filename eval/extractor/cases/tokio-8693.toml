@@ -1,0 +1,25 @@
+format = 1
+id = "tokio-8693"
+repo = "https://github.com/tokio-rs/tokio.git"
+pr = 8693
+title = "chore: prepare Tokio v1.54.1"
+base = "5ed619bbaba87357ee5103d71b75e7c84cad99c9"
+head = "b53b2001ed2ccfd9b87e32a0c6da1a1eebdc80b8"
+split = "dev"
+changed = [
+  "README.md",
+  "tokio/CHANGELOG.md",
+  "tokio/Cargo.toml",
+  "tokio/README.md",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

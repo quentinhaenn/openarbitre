@@ -112,8 +112,8 @@ pub async fn set_project<S: Store>(
     repos: &[String],
 ) -> Result<(), Failure> {
     let bad = |why: &str| refuse("memory_invalid", why);
-    if name.trim().is_empty() || name.contains(':') {
-        return Err(bad("the project name is empty or has a `:`"));
+    if name.trim().is_empty() || name.contains(':') || name == crate::record::GLOBAL {
+        return Err(bad("the project name is empty, has a `:` or is `global`"));
     }
     if !ENVIRONMENTS.contains(&environment) {
         return Err(bad("the environment is `employer` or `personal`"));
@@ -355,6 +355,33 @@ pub async fn withdraw<S: Store + RecordIndex>(
         },
     );
     commit(store, ctx, by, out, Vec::new()).await
+}
+
+/// Refuses a knowledge, or an edge leaving one, that is not in `scope`; a withdrawn one passes.
+pub async fn in_scope<S: Store>(
+    store: &S,
+    scope: &Scope,
+    id: &str,
+    edge: bool,
+) -> Result<(), Failure> {
+    let owner = if edge {
+        let e = state_of(store, EDGE, id)
+            .await?
+            .and_then(|s| decode_edge(id, &s).ok());
+        match e {
+            Some(e) => e.from,
+            None => return Err(refuse("memory_not_found", format!("no edge {id}"))),
+        }
+    } else {
+        String::from(id)
+    };
+    match knowledge(store, &owner).await? {
+        Some(k) if &k.scope == scope => Ok(()),
+        _ => Err(refuse(
+            "memory_not_found",
+            format!("no knowledge {owner} in this project"),
+        )),
+    }
 }
 
 /// Retires a typed edge; its attestation stays (RG-ST41-3.1).
@@ -701,7 +728,7 @@ async fn summary<S: Store>(
     for e in pile.edges_from(&k.id) {
         if let Some(t) = knowledge(store, &e.to).await? {
             targets.insert(e.to.clone(), pile.classes(&t));
-            let key = t.key.as_deref().filter(|key| !key.starts_with("session:"));
+            let key = t.key.as_deref().filter(|key| Locator::has_path(key));
             if e.name == "concerns" && key.and_then(split_key).is_some() {
                 paths.extend(key.map(String::from));
             }

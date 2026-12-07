@@ -1,0 +1,13 @@
+{
+  "feature": "ST-65 — Turn modules on from the interface",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": "Quentin's first real use, 2026-12-07",
+  "current_phase": "5_da",
+  "phases": {
+    "1_story": {"status": "done", "file": ".ctdd/stories/ST-65/01_story.md"},
+    "2_specs": {"status": "done", "file": ".ctdd/stories/ST-65/02_specs.md"},
+    "3_archi": {"status": "done", "file": ".ctdd/stories/ST-65/03_archi.md", "note": "new pilot-only action arbitre.module.switch; gate and core untouched"},
+    "4_plan": {"status": "done", "file": ".ctdd/stories/ST-65/04_plan.md", "zones": ".ctdd/stories/ST-65/zones.toml"},
+    "5_da": {"status": "done", "file": ".ctdd/stories/ST-65/05_da_review.md", "note": "PASS, F-1 to F-3 folded, F-4 and F-5 open as A-1 and A-4"}
+  }
+}

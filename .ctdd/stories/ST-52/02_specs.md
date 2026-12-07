@@ -14,9 +14,9 @@ Sources: `01_story.md`; code read at `368db29`: `crates/agents/src/chantier.rs` 
 ## RG-ST52-1: One reader, two sources `@Invariant`
 `agents.progress.list` (open read, new, add-only) -> `{stories: [row]}`; input: `repo` (list of repository paths, optional, at most 20, each absolute with no `..` component; a path that breaks this is a usage refusal `input_invalid`, not a silent skip).
 
-Row: `{story, source, current, waiting, end, steps: [{name, state}], tasks: [{id, status, note, at, pr}], decision, unreadable}`. `waiting` is `plan` or empty (not the main review locator `review` of `show`). `end` = the record's `end` (store source, else empty). No counts: the screen counts `tasks` (one place, AC-2.2).
+Row: `{story, source, current, waiting, end, steps: [{name, state, reason}], tasks: [{id, status, note, at, pr}], decision, unreadable}`. `waiting` is `plan` or empty (not the main review locator `review` of `show`). `end` = the record's `end` (store source, else empty). No counts: the screen counts `tasks` (one place, AC-2.2).
 - **Store source**: one row per work item record that decodes (`Chantier::decode`): `steps` = its phases in order with their stored state; `current` = the current phase or empty; `decision` = the open decision item id (as `agents.chantier.show` gives it). Tasks come from RG-ST52-2. A record that does not decode gives a row `{story, unreadable: true}` and no steps.
-- **Repo source**: for each `repo` given, every `<repo>/.ctdd/stories/<dir>/state.json` (at most 200 directories per repo, in name order): `story` = the directory name; `steps` per RG-ST52-3; tasks from the same file. Only that one fixed leaf is ever opened: it must be a regular file (checked with `symlink_metadata`, a symlink at `.ctdd`, `stories`, `<dir>` or the file is skipped as unreadable), at most 1 MiB; `note` is cut at 200 characters. Output carries only the row fields, never raw file text.
+- **Repo source**: for each `repo` given, every `<repo>/.ctdd/stories/<dir>/state.json` and, alike, every `<repo>/.claude/worktrees/<w>/.ctdd/stories/<dir>/state.json` (A-7; a worktree that is a symlink is skipped; at most 200 worktrees). **One cap of 200 story directories per repo, worktrees counted in it, the checkout first**, each root in name order. When a story is in several places, the file with the latest modification time wins (an unreadable one loses to any readable one): `story` = the directory name; `steps` per RG-ST52-3; tasks from the same file. Only that one fixed leaf is ever opened: it must be a regular file (checked with `symlink_metadata`, a symlink at `.ctdd`, `stories`, `<dir>` or the file is skipped as unreadable), at most 1 MiB; `note` is cut at 200 characters. Output carries only the row fields, never raw file text.
 - **Merge**: a repo row whose story name equals a store row's, compared lowercase, is dropped (the store wins: phases live in the store, never in the branch, PL-16). Convention this relies on: a work item is named after its story id lowercased (`st-52`); a work item named otherwise shows twice and its tasks are not found (stated in `AGENTS.md`, T-4). Rows are sorted by `story`, lowercase text.
 - **Errors**: a missing `repo` directory or `.ctdd/stories` gives no rows; an unreadable or malformed `state.json` gives `{story, unreadable: true}`. Never a refusal.
 - Nothing written. Never calls the forge.
@@ -29,8 +29,8 @@ Row: `{story, source, current, waiting, end, steps: [{name, state}], tasks: [{id
 
 ## RG-ST52-3: Steps of a repo story `@Invariant`
 `phases` keys are `<n>_<name>` (`1_story`, `5_da`; recorded variants exist: `7_impl`, `8_review_done_awaiting_pr`). `name` = the key without its numeric prefix, shown as written (no attempt to clean a suffix); order = the number, then the key. A key without a numeric prefix is skipped. A file with no `phases` object is `unreadable`; `current_phase` of any type (string, number, absent, `"done"`) is accepted and only compared as text.
-- Statuses recorded in this repository: `done`, `done_pr1`, `done_pr2`, `skipped` (with or without a trailing reason), `passe_avec_reserves`, `pending`. Rule: `pending` and a missing status -> not validated; `to_validate` -> `to_validate`; `in_progress` -> `in_progress`; any other text -> `validated`. A not validated step whose key equals `current_phase` -> `in_progress`, else `closed`.
-- `current` = the first step not `validated`, empty when all are.
+- Statuses recorded in this repository: `done`, `done_pr1`, `done_pr2`, `skipped` (with or without a trailing reason), `passe_avec_reserves`, `pending`. Rule: `pending` and a missing status -> not validated; `to_validate` -> `to_validate`; `in_progress` -> `in_progress`; a status starting with `skipped` -> `skipped`, its `reason` being the rest of the text without the separators `(`, `)`, `:`, `-` and spaces at its ends (empty when none), cut at 200 characters; any other text -> `validated`. Every step carries `reason`, empty unless skipped. A not validated step whose key equals `current_phase` -> `in_progress`, else `closed`.
+- `current` = the first step neither `validated` nor `skipped`, empty when none: a story whose only open steps are skipped is finished.
 - `waiting` = `plan` when the step named `plan` (key `4_plan`) is `to_validate`, else empty (same for both sources).
 
 ## RG-ST52-4: Waiting for plan review `@Invariant`
@@ -41,6 +41,15 @@ A story is waiting for plan review when `waiting = plan`. The row carries its pl
 - **Request changes** = `agents.chantier.decide {chantier, option: "resume"}`: the plan step returns to `in_progress`, later steps stay closed, a `resumed` history entry is written. `back-<phase>` is the other answer, to an earlier step; the screen offers none by default (A-4).
 - **The note**: `decide` takes `chantier` and `option` only, and a `ph-` decision item refuses `choose`. **No existing field carries a note**: gap, see arbitrations A-3. Until answered, "Request changes" sends `resume` without a note, and the screen says so.
 - The screen offers both buttons (enabled only while the presence window is open, else the message) only when the row's `source` is `store`, `waiting = plan` and `decision` is not empty. A refusal (`phase_transition_refused`, e.g. someone answered first) shows its message and re-reads.
+
+## RG-ST52-6: Frame fields added in PR 2 (add-only) `@Invariant`
+Row gains `kind` (`full`, `std`, `gen` or empty: strongest zone with at least one path in the story directory's `zones.toml`, read next to the chosen `state.json`, same regular-file and 1 MiB rules), `title` (`feature` of the file, cut at 200), `repo` (store source: the work item's `repo`, else empty) and `plan: {effort, delivery, watch}` (optional top-level `plan` object of `state.json`, strings cut at 200, empty when absent). A story with no `zones.toml` has an empty kind. Cases: 28 `Std` + `Gen` lists -> `std`; 29 only `Gen` -> `gen`; 30 empty arrays or commented lines -> empty; 31 `plan` keys reach the row, a file without them gives empty strings; 32 `feature` becomes `title`.
+
+## RG-ST52-7: Columns and states of the screen (`progress.ts`) `@Invariant`
+Step names fill columns 1 to 8 (story, specs, archi, plan, da, skeleton, impl*, review*); the store step `code` fills 6 and 7. A column no step fills is "not required". `validated` -> done, `in_progress` -> in progress, `to_validate` -> waiting, `closed` -> not started, `skipped` -> "not required" when the reason says so, else skipped. Story state: unreadable, ended (`end` set), waiting (plan waits or any step `to_validate`), done (steps and none open), in progress, not started. Tasks group by `pr` (none = 1), header `Planned PR <rank> of <groups>: <first id> to <last id>` (one task: its id alone). The waiting strip is the rows with `waiting = plan`; the Needs you entry is `Review the plan: <title>`.
+
+## RG-ST52-8: Buttons and the window `@Invariant`
+Approve (`validate`) and Request changes (`resume`) exist when `canReview` (store source, `waiting = plan`, open decision, not ended) and are disabled while `presence.open` is false, with the message to open the Touch ID window. They call `agents.chantier.decide` through the pilot route; the screen reads again afterwards.
 
 ## Cases
 | # | Case | Expected | Rule |
@@ -60,7 +69,11 @@ A story is waiting for plan review when `waiting = plan`. The row carries its pl
 | 13 | repo story waiting for plan review | `waiting` shown, no buttons | 5 |
 | 14 | `repo` path does not exist | no rows from it, no refusal | 1 |
 | 15 | work item with no record (before ST-39) | no store row; a row only if a repo `state.json` matches | 1 |
-| 16 | repo `state.json` with `5_da` `skipped`, `8_review` `done_pr1`, `3_archi` `passe_avec_reserves` | all three `validated`; story not stuck on them | 3 |
+| 16 | repo `state.json` with `8_review` `done_pr1`, `3_archi` `passe_avec_reserves` | both `validated`; story not stuck on them | 3 |
+| 24 | `5_da` status `skipped (not required)`, all else done | step `skipped`, reason `not required`, `current` empty | 3 |
+| 25 | the same story in the checkout and in `<repo>/.claude/worktrees/w1`, the worktree file newer (then older) | the newer file's tasks (checkout's when it is newer) | 1 |
+| 26 | worktree `state.json` a symlink to another JSON file, or the worktree itself a symlink | refused: the checkout's row stays, the target is never read | 1 |
+| 27 | checkout holds 200 story dirs and a worktree one more | 200 rows, the extra one absent | 1 |
 | 17 | `current_phase` is `"done"`, or the number `4`, or absent | accepted, no `unreadable`; all done -> `current` empty | 3 |
 | 18 | no `phases` object, or a `state.json` that is a symlink to another file | `{story, unreadable: true}`, target never read | 1, 3 |
 | 19 | `repo` relative, containing `..`, or 21 entries | refusal `input_invalid`; nothing read | 1 |

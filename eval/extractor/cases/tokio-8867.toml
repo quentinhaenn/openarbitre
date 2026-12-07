@@ -1,0 +1,23 @@
+format = 1
+id = "tokio-8867"
+repo = "https://github.com/tokio-rs/tokio.git"
+pr = 8867
+title = "rt: handle panicking join wakers in task harness"
+base = "82e70af0bf9c6cf5012461e9ac0dfcba179435d9"
+head = "9350ba3213cdb066b88c9327cd116da84c4f761e"
+split = "dev"
+changed = [
+  "tokio/src/runtime/task/harness.rs",
+  "tokio/tests/join_handle_panic.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

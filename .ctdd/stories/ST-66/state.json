@@ -1,0 +1,11 @@
+{
+  "feature": "ST-66 - Create a project where projects live",
+  "current_phase": "8_review",
+  "cycle": "light",
+  "tasks": {
+    "T-1": {"status": "done", "note": "projectInput + test", "at": "2026-12-07"},
+    "T-2": {"status": "done", "note": "NewProject screen, route", "at": "2026-12-07"},
+    "T-3": {"status": "done", "note": "sidebar, overview, Knowledge link; greyed.ts story pointers", "at": "2026-12-07"},
+    "T-4": {"status": "done", "note": "dist built, tests pass, 07_review.md", "at": "2026-12-07"}
+  }
+}

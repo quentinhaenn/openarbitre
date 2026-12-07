@@ -4,6 +4,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::limit::LimitFact;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Capability {
     Launch,
@@ -18,6 +20,17 @@ pub enum Capability {
     ModelEffective,
     /// The session reaches the shared memory (tools) and is told so in its launch message.
     Memory,
+    /// A reply reaches a session while it works. Declared by no launcher in V1.
+    ReplyToBusy,
+    /// The tool runs OpenArbitre's status line command in a launched session (ST-43).
+    UsageReport,
+}
+
+/// What the tool answered to a resume: the reference now, and whether it started a copy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Resumed {
+    pub tool_ref: String,
+    pub copy: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -62,6 +75,13 @@ pub struct Observation {
     pub cwd: Option<String>,
 }
 
+/// An answer that may not be had: a failed read is never "nothing there" (ST-43 RG-ST43-3.1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Read<T> {
+    Seen(T),
+    Unread,
+}
+
 pub trait Launcher {
     fn capabilities(&self) -> Vec<Capability>;
     /// Starts a session in `spec.copy`; the tool reference on success.
@@ -69,8 +89,13 @@ pub trait Launcher {
     /// Every session the tool lists, within `timeout`.
     fn read(&self, timeout: Duration) -> Result<Vec<Observation>, ReadError>;
     fn stop(&self, tool_ref: &str) -> Result<(), String>;
+    /// Starts the conversation `reference` again in the background, with `message` as its next
+    /// prompt (ST-38b RG-ST38b-2.3).
+    fn resume(&self, reference: &str, message: Option<&str>) -> Result<Resumed, LaunchError>;
     /// The model the conversation's last own turn ran with; `None` = not read (ST-38b RG-ST38b-1.5).
     fn effective_model(&self, tool_session: &str) -> Option<String>;
+    /// The usage-limit rejection the conversation ends on, if any (ST-43 RG-ST43-3.1).
+    fn limit_event(&self, tool_session: &str) -> Read<Option<LimitFact>>;
 }
 
 /// How `SimLauncher::launch` answers.
@@ -105,6 +130,15 @@ struct Sim {
     stopped: Vec<String>,
     /// `(tool session id, model)`.
     models: Vec<(String, String)>,
+    /// `(tool session id, answer)`; a conversation not scripted ends on no limit.
+    limits: Vec<(String, Read<Option<LimitFact>>)>,
+    /// `(reference, message)` of each resume.
+    resumed: Vec<(String, Option<String>)>,
+    reads: usize,
+    /// `(read number, session name, status, state, waiting_for)`: applied when that read is made.
+    after: Vec<(usize, String, [String; 3])>,
+    /// A resume always starts a copy.
+    force_copy: bool,
 }
 
 /// Scripted launcher; clones share one state. Time is set by the test (`set_now`).
@@ -131,6 +165,7 @@ impl SimLauncher {
             FreshReport,
             ModelEffective,
             Memory,
+            UsageReport,
         ];
         Self(Arc::new(Mutex::new(Sim {
             caps,
@@ -191,6 +226,37 @@ impl SimLauncher {
         });
     }
 
+    /// What the conversation of the session `name` ends on, as `limit_event` answers it.
+    pub fn set_limit(&self, name: &str, answer: Read<Option<LimitFact>>) {
+        self.with(|s| {
+            let id = s.entries.iter().find(|e| e.obs.name == name);
+            if let Some(id) = id.and_then(|e| e.obs.session_id.clone()) {
+                s.limits.retain(|(i, _)| *i != id);
+                s.limits.push((id, answer));
+            }
+        });
+    }
+
+    pub fn resumed(&self) -> Vec<(String, Option<String>)> {
+        self.with(|s| s.resumed.clone())
+    }
+
+    /// From the `reads`-th read of the tool the session `name` shows these words (empty = absent).
+    pub fn script_after_reads(&self, name: &str, reads: usize, status: &str, state: &str, w: &str) {
+        let words = [status, state, w].map(String::from);
+        self.with(|s| s.after.push((reads, name.into(), words)));
+    }
+
+    /// Every resume starts a copy, as the tool does for a running session.
+    pub fn set_force_copy(&self, on: bool) {
+        self.with(|s| s.force_copy = on);
+    }
+
+    /// How many times the tool was read.
+    pub fn reads(&self) -> usize {
+        self.with(|s| s.reads)
+    }
+
     pub fn launched(&self) -> Vec<LaunchSpec> {
         self.with(|s| s.launched.clone())
     }
@@ -231,6 +297,16 @@ impl Launcher for SimLauncher {
 
     fn read(&self, _timeout: Duration) -> Result<Vec<Observation>, ReadError> {
         self.with(|s| {
+            s.reads += 1;
+            let (reads, now) = (s.reads, s.now);
+            let some = |w: &String| (!w.is_empty()).then(|| w.clone());
+            let (due, later): (Vec<_>, Vec<_>) = s.after.drain(..).partition(|a| a.0 <= reads);
+            s.after = later;
+            for (_, name, [status, state, w]) in due {
+                if let Some(e) = s.entries.iter_mut().find(|e| e.obs.name == name) {
+                    e.script.push((now, some(&status), some(&state), some(&w)));
+                }
+            }
             if let Some(e) = &s.read_error {
                 return Err(e.clone());
             }
@@ -263,10 +339,71 @@ impl Launcher for SimLauncher {
         })
     }
 
+    fn resume(&self, reference: &str, message: Option<&str>) -> Result<Resumed, LaunchError> {
+        self.with(|s| {
+            s.resumed
+                .push((reference.into(), message.map(String::from)));
+            match s.mode.clone() {
+                Mode::Refuse(why) => Err(LaunchError::Refused(why)),
+                Mode::Untrusted => Err(LaunchError::Untrusted),
+                Mode::Accept => {
+                    let now = s.now;
+                    let i = s.entries.iter().position(|e| e.obs.tool_ref == reference);
+                    let Some(i) = i else {
+                        return Err(LaunchError::Refused(format!("no session {reference}")));
+                    };
+                    let busy = (now, Some("busy".into()), Some("blocked".into()), None);
+                    let force = s.force_copy;
+                    let e = &mut s.entries[i];
+                    let shown = e
+                        .script
+                        .iter()
+                        .rfind(|r| r.0 <= now)
+                        .and_then(|r| r.2.as_deref());
+                    let ended = e.stopped
+                        || e.vanish_at.is_some_and(|v| v <= now)
+                        || matches!(shown, Some("stopped" | "failed"));
+                    if ended && !force {
+                        // an ended conversation wakes in place, as the tool does
+                        (e.stopped, e.vanish_at) = (false, None);
+                        e.script.push(busy);
+                        return Ok(Resumed {
+                            tool_ref: reference.into(),
+                            copy: false,
+                        });
+                    }
+                    // a running one (or any, when forced) is not resumed: the tool starts a copy
+                    let mut obs = e.obs.clone();
+                    let n = s.entries.len() + 1;
+                    obs.name = format!("{}-copy", obs.name);
+                    (obs.tool_ref, obs.session_id) =
+                        (format!("sim-{n}"), Some(format!("sim-sid-{n}")));
+                    let tool_ref = obs.tool_ref.clone();
+                    s.entries.push(Entry {
+                        obs,
+                        script: vec![busy],
+                        ..Entry::default()
+                    });
+                    Ok(Resumed {
+                        tool_ref,
+                        copy: true,
+                    })
+                }
+            }
+        })
+    }
+
     fn effective_model(&self, tool_session: &str) -> Option<String> {
         self.with(|s| {
             let found = s.models.iter().find(|(i, _)| i == tool_session);
             found.map(|(_, m)| m.clone())
+        })
+    }
+
+    fn limit_event(&self, tool_session: &str) -> Read<Option<LimitFact>> {
+        self.with(|s| {
+            let found = s.limits.iter().find(|(i, _)| i == tool_session);
+            found.map_or(Read::Seen(None), |(_, a)| a.clone())
         })
     }
 }

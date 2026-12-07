@@ -62,7 +62,7 @@ Inputs: `01_story.md`, `02_specs.md` (RG-ST63-*, INV-ST63-*, PROP-ST63-*), `03_a
 - **Completion**: tests with ST-52's own fixtures (a store row and a repo row; no row); `finished` for all steps validated, one not, no steps, `unreadable`; epic for all, some, zero; case-insensitive match (`ST-63` and `st-63`); failing call leaves epics intact (cases 15 to 18); wrong case: count a story with no steps as finished, or match case-sensitively (cases 17, 15 must fail).
 - **Effort**: S (40 min).
 
-**PR 2 gate**: `scripts/ci.sh` green; this repository's own epic-2 declaration shows ST-52 with its steps (manual check in the PR body; story files of an unmerged branch are not read: A-7).
+**PR 2 gate**: `scripts/ci.sh` green; this repository's own epic-2 declaration shows ST-52 with its steps (manual check in the PR body; story files in `<repo>/.claude/worktrees/*` are read by ST-52, A-7 (b)).
 
 ### PR 3: the epics on the Progress page (UI; needs ST-52's UI merged; rebuild `crates/web/dist`)
 

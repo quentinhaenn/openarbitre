@@ -1,0 +1,63 @@
+{
+  "feature": "ST-27 - Accept or reject each decision",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": ".ctdd/cadre/04_plan.md v4.3 epic 3, order 7; .ctdd/cadre/history/04_plan_v3.md ST-27",
+  "current_phase": "5_da",
+  "start_condition": "T-1 (library) may start now; T-2 and T-3 on a fixture summary; PR 2 ready only when ST-26 PR 4 (with ST-28's digest) is merged",
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-27/01_story.md",
+      "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6"],
+      "answers": {
+        "A-1": "default (pending Quentin): diff.verdict.set is pilot_only (interface route behind presence); CLI, MCP and the route read through diff.verdict.list. Departs from the sheet's 'identical by CLI and MCP'",
+        "A-2": "default (pending Quentin): verdicts are records in the pilot's store, no file of the branch is a source; a mirror file is ST-29's decision. Departs from cadre D-5",
+        "A-3": "default (pending Quentin): a rejection is a signal, not a gate (AMB-19)",
+        "A-4": "default (pending Quentin): key (PR locator, decision id); bound by the decision's digest (ST-28), head and summary stored",
+        "A-5": "pending Quentin, blocks nothing: the interface control; recommended row buttons plus expanded reason, new frame 05d",
+        "A-6": "default (pending Quentin): reason optional, 200 characters, no control characters, dropped on to_review"
+      }
+    },
+    "1b_ux": {"status": "done", "file": ".ctdd/stories/ST-27/01b_ux.md"},
+    "2_specs": {"status": "done", "file": ".ctdd/stories/ST-27/02_specs.md", "note": "includes the contract with ST-28 (coordinated 2026-12-07)"},
+    "3_archi": {"status": "done", "file": ".ctdd/stories/ST-27/03_archi.md"},
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-27/04_plan.md",
+      "version": "2",
+      "zones": ".ctdd/stories/ST-27/zones.toml"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-27/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "PASSE AVEC RESERVES",
+          "findings": {"blocking": ["F-1"], "major": ["F-2", "F-3", "F-4", "F-5", "F-6", "F-7", "F-8", "F-9"], "minor": ["F-10", "F-11"]},
+          "resolution": "folded into specs, architecture and plan v2; the blocking one (F-1) is resolved by the pilot_only default and flagged to Quentin (A-1); no new iteration"
+        }
+      ]
+    },
+    "6_skeleton": {"status": "todo"},
+    "7_implementation": {"status": "todo"},
+    "8_review": {"status": "todo"}
+  },
+  "prs": {
+    "PR 1": "T-1: crates/diff/src/verdict.rs, lib.rs, tests/verdict.rs, glossary rows; library only",
+    "PR 2": "T-2, T-3, T-4: wiring/diff.rs, wiring/diff_verdict.rs, serve/tests_verdict.rs, tests/diff_verdict.rs, docs, CONTRIBUTING.md; draft until ST-26 PR 4 (with digest) is merged"
+  },
+  "gestures": {
+    "A-1/A-2": "Quentin confirms or reverses the two departures from the cadre (pilot-only write, store not file)",
+    "A-5": "Quentin chooses the interface control and its frame"
+  },
+  "tasks": {
+    "T-1": {"status": "done", "note": "verdict rule and record, Full, library; PR 1 on st-27/pr1; review in 07_review.md", "at": "2026-12-07", "pr": 1},
+    "T-2": {"status": "todo", "note": "diff.verdict.set and .list, Std wiring; end to end after ST-26 PR 4 (0.9 h)", "at": "2026-12-07"},
+    "T-3": {"status": "todo", "note": "CLI, MCP and serve route tests (0.5 h)", "at": "2026-12-07"},
+    "T-4": {"status": "todo", "note": "docs, glossary, contract lines (0.3 h)", "at": "2026-12-07"}
+  },
+  "ddd_zone": "core (verdict.rs), supporting (wiring)",
+  "mutation": "suspended (sprint v4.1); catch-up on crates/diff/src/verdict.rs (Full, 85 %) and crates/cli/src/wiring/diff_verdict.rs (Std, 70 %)",
+  "da_max_iterations": 3
+}

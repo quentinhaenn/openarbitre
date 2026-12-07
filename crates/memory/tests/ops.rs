@@ -465,3 +465,60 @@ fn projects_keep_repositories_disjoint_and_the_old_scope_keeps_its_environment()
     let old = ready(ops::knowledge(&f.store, &id)).unwrap().unwrap();
     assert_eq!(old.scope.environment, "employer", "a copy, not a reference");
 }
+#[test]
+fn a_global_note_is_in_no_project_and_in_no_other_environment() {
+    let f = fx();
+    let g = Project::global("employer", vec!["r1".into()]);
+    let p = project("p", "employer", &["r1"]);
+    let id = f
+        .assert("s1", &g, &req("keep it simple", &[], session("s-1")))
+        .unwrap();
+    let v = ready(ops::read(&f.store, &g.scope(), &id)).unwrap();
+    assert_eq!(
+        (v.scope.project.as_str(), v.scope.environment.as_str()),
+        ("global", "employer")
+    );
+    for other in [p.scope(), Scope::global("personal")] {
+        let e = ready(ops::read(&f.store, &other, &id)).unwrap_err();
+        assert_eq!(refused(e), "memory_not_found");
+    }
+    let mut link = req("in p", &[], session("s-1"));
+    link.links = vec![("confirms".into(), id)];
+    assert_eq!(
+        f.assert("s2", &p, &link).map_err(refused),
+        Err("memory_scope_mismatch".to_string())
+    );
+}
+
+#[test]
+fn a_project_cannot_be_named_global() {
+    let f = fx();
+    let ctx = f.ctx("", Author::UiUser);
+    let e = ready(ops::set_project(
+        &f.store,
+        &ctx,
+        "global",
+        "employer",
+        &["r9".into()],
+    ))
+    .unwrap_err();
+    assert_eq!(refused(e), "memory_invalid");
+    assert!(ready(ops::projects(&f.store)).unwrap().is_empty());
+}
+
+#[test]
+fn a_note_about_a_gesture_has_a_gesture_individual_and_no_path() {
+    let f = fx();
+    let g = Project::global("employer", vec!["r1".into()]);
+    let mut r = req("decide with care", &["gesture:rq1"], session("s-1"));
+    r.attest.fingerprints = None;
+    let id = f.assert("s1", &g, &r).unwrap();
+    let v = ready(ops::read(&f.store, &g.scope(), &id)).unwrap();
+    assert!(v.summary.paths.is_empty());
+    let key = arbitre_memory::key::key_id(&g.scope().partition(), &Locator::Gesture("rq1".into()));
+    let target = ready(ops::read(&f.store, &g.scope(), &key)).unwrap();
+    assert_eq!(
+        (target.summary.statement.as_str(), target.summary.kinds),
+        ("gesture:rq1", vec!["gesture".to_string()])
+    );
+}
