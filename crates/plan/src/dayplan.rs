@@ -285,7 +285,19 @@ pub(crate) async fn timeline<S: Store>(
             Err(e) => (e.id(), Vec::new()),
         },
     };
-    let minute = |ms: i64| (ms.clamp(win.start, win.end) - win.start) / 60_000;
+    // Wall-clock minute (a DST day has 23 or 25 hours); outside the day, 0 or 1440.
+    let minute = |ms: i64| {
+        if ms <= win.start {
+            return 0;
+        }
+        if ms >= win.end {
+            return 1440;
+        }
+        jiff::Timestamp::from_millisecond(ms).map_or(0, |t| {
+            let z = t.to_zoned(tz.clone());
+            i64::from(z.hour()) * 60 + i64::from(z.minute())
+        })
+    };
     let mut shown: Vec<_> = events
         .iter()
         .filter(|e| {

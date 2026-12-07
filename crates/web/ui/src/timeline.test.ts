@@ -24,8 +24,10 @@ test('overlapping events take lanes, a cluster shares its lane count, a later ev
   assert.deepEqual(p.map((x) => [x.from, x.lane, x.lanes]), [[540, 0, 2], [600, 1, 2], [630, 0, 2], [900, 0, 1]])
 })
 
-test('touching events do not overlap', () => {
+test('touching events do not overlap: they neither share a lane nor widen the cluster before them', () => {
   assert.deepEqual(place([e(540, 600), e(600, 660)]).map((x) => [x.lane, x.lanes]), [[0, 1], [0, 1]])
+  const p = place([e(540, 600), e(540, 600), e(600, 660)])
+  assert.deepEqual(p.map((x) => [x.lane, x.lanes]), [[0, 2], [1, 2], [0, 1]])
 })
 
 test('clock pads the minutes', () => {

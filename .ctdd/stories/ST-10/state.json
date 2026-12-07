@@ -101,6 +101,16 @@
         }
       ],
       "note": "independent read done (iteration 2); open for Quentin: A-3 (curl vs ureq), A-5 (a+), A-7 conditional wording"
+    },
+    "7_implementation": {
+      "status": "done",
+      "note": "PR 1 and 2 merged; PR 3: T-7 done; T-8 and T-9 blocked on the pilot gesture"
+    },
+    "8_review": {
+      "status": "approved",
+      "file": ".ctdd/stories/ST-10/07_review.md",
+      "verdict": "APPROVED (PR 3 after one fix)",
+      "note": "PR 3 reviewed 2026-12-07; T-8, T-9 and the open R-3/R-4 wait for the pilot gesture"
     }
   },
   "tasks": {

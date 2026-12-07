@@ -737,3 +737,31 @@ fn the_timeline_without_a_readable_calendar_is_empty_and_says_why() {
         (0, "agenda_unreachable".to_string())
     );
 }
+
+#[test]
+fn the_timeline_uses_wall_clock_minutes_on_a_dst_day_and_clips_at_midnight() {
+    // 2026-03-29 in Paris: clocks jump 02:00 -> 03:00 (23-hour day, starts 2026-03-28T23:00Z).
+    let paris = jiff::tz::TimeZone::get("Europe/Paris").unwrap();
+    let day = day::day_bounds("2026-03-29", &paris).unwrap();
+    let m = m(true);
+    m.clock.set_timezone(paris);
+    m.clock.set(u64::try_from(day.start + 11 * H).unwrap()); // 12:00 local
+    let at = |id: &str, a: i64, b: i64| Event {
+        start: a,
+        end: b,
+        ..ev(id, 0, 1)
+    };
+    m.sim.add(at("nine", day.start + 8 * H, day.start + 9 * H)); // 09:00-10:00 local
+    m.sim.add(at("in", day.start - 2 * H, day.start + H)); // from the day before, to 01:00
+    m.sim.add(at("out", day.end - H, day.end + 2 * H)); // from 23:00, into the next day
+    let t = m.call("plan.day.timeline", inp(&[])).unwrap();
+    assert_eq!(
+        rows(&t),
+        [
+            (0, 60, "meeting".to_string()),
+            (540, 600, "meeting".to_string()),
+            (1380, 1440, "meeting".to_string())
+        ]
+    );
+    assert_eq!(int(&t, "now"), 720);
+}
