@@ -15,7 +15,7 @@ Phase 4 applied by hand: the `planner` skill returned instructions only; its for
 
 ## Technical context
 - **Codebase**: new `arbitre-prs`; `arbitre-sources` (`pulls.rs`); `crates/cli` wiring (`prs.rs`, `modules.rs`, `serve/routes.rs`); `crates/web/ui`.
-- **Stack**: Rust 2024, `serde_json` (already shared), `gh` as a subprocess with fixed argv, `SimPullForge`; React and vitest (no new package).
+- **Stack**: Rust 2024 (`arbitre-prs` has no dependency; `serde_json` stays in the adapter), `gh` as a subprocess with fixed argv, `SimPullForge`; React and vitest (no new package).
 - **Patterns**: pure rules plus thin wiring; port + simulator + adapter; `pilot_only` through the ST-36 gate; `refresh::joined`; view-model in `.ts`.
 
 ## Pre-plan analysis

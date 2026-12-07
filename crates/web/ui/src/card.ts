@@ -1,6 +1,7 @@
 // A request (gesture) card: a pure function of the `agents.gesture.show` data, and the pilot call it can make.
 // Ported from the Leptos `card.rs`; field names are the show contract. Words: wireframe/jargon.md.
 import { list, num, str, strings, type Obj, type Result } from './api.ts'
+import { PR_SENTENCE } from './prs.ts'
 
 export type Kind = 'authorize' | 'by_hand' | 'decision'
 export type State = 'waiting' | 'blocked' | 'authorized' | 'stale' | 'executing' | 'answered' | 'done' | 'sent_back' | 'withdrawn'
@@ -170,6 +171,7 @@ export function levelOf(c: Pick<Card, 'kind' | 'scope' | 'critical'>): { label: 
 
 // Refusal ids to plain sentences. The id is never the only text.
 const SENTENCE: Record<string, [string, boolean]> = {
+  ...PR_SENTENCE,
   presence_required: ['open the Touch ID window first.', false],
   proof_required: ['this target is critical; confirm with Touch ID.', false],
   proof_invalid: ['the proof was not accepted; try again from http://localhost.', false],

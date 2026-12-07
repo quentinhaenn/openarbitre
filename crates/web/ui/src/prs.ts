@@ -1,0 +1,168 @@
+// Pull requests for me (ST-53; frames 05a to 05c): pure functions of `prs.list` and the two open reads (sessions, requests).
+import { list, num, str, strings, type Obj } from './api.ts'
+import type { Card } from './card.ts'
+import type { Session } from './model.ts'
+
+export const ENVIRONMENTS = ['employer', 'personal'] as const
+export type Environment = (typeof ENVIRONMENTS)[number]
+
+export type CheckState = 'success' | 'failure' | 'pending' | 'none'
+export type Pr = {
+  locator: string
+  title: string
+  author: string
+  headRef: string
+  head: string
+  draft: boolean
+  crossRepo: boolean
+  checks: CheckState
+  items: { name: string; state: string }[]
+  roles: string[]
+  additions: number
+  deletions: number
+  updatedAt: string
+  /** Why a merge is not possible now (a refusal id), when it is not. */
+  blocker?: string
+  blockerText?: string
+}
+export type PrList = { environment: string; viewer: string; truncated: boolean; prs: Pr[] }
+
+const CHECKS: CheckState[] = ['success', 'failure', 'pending', 'none']
+
+/** `null` when the document is not a `prs.list` answer. */
+export function toPrList(d: Obj): PrList | null {
+  const environment = str(d, 'environment')
+  const viewer = str(d, 'viewer')
+  if (!environment || viewer === undefined || !Array.isArray(d.prs)) return null
+  const prs = list(d, 'prs').flatMap((o): Pr[] => {
+    const locator = str(o, 'locator')
+    const head = str(o, 'head')
+    if (!locator || !head) return []
+    return [
+      {
+        locator,
+        title: str(o, 'title') ?? locator,
+        author: str(o, 'author') ?? '',
+        headRef: str(o, 'head_ref') ?? '',
+        head,
+        draft: o.draft === true,
+        crossRepo: o.cross_repo === true,
+        checks: CHECKS.find((c) => c === str(o, 'checks')) ?? 'none',
+        items: list(o, 'items').map((c) => ({ name: str(c, 'name') ?? '', state: str(c, 'state') ?? 'none' })),
+        roles: strings(o, 'roles'),
+        additions: num(o, 'additions') ?? 0,
+        deletions: num(o, 'deletions') ?? 0,
+        updatedAt: str(o, 'updated_at') ?? '',
+        blocker: str(o, 'blocker'),
+        blockerText: str(o, 'blocker_message'),
+      },
+    ]
+  })
+  return { environment, viewer, truncated: d.truncated === true, prs }
+}
+
+/** The environments with a login: `prs.account.list`. */
+export const toAccounts = (d: Obj): Record<string, string> =>
+  Object.fromEntries(list(d, 'accounts').flatMap((a) => (str(a, 'environment') && str(a, 'login') ? [[str(a, 'environment')!, str(a, 'login')!]] : [])))
+
+/** "acme/app #7" from `acme/app#7`, and its parts. */
+export const locatorParts = (locator: string) => {
+  const m = /^([\w.-]+)\/([\w.-]+)#([1-9]\d*)$/.exec(locator)
+  return m && m[1] !== '.' && m[1] !== '..' && m[2] !== '.' && m[2] !== '..' ? { owner: m[1], repo: m[2], n: m[3] } : null
+}
+export const githubUrl = (locator: string): string | null => {
+  const p = locatorParts(locator)
+  return p ? `https://github.com/${p.owner}/${p.repo}/pull/${p.n}` : null
+}
+export const locatorText = (locator: string) => locator.replace('#', ' #')
+
+export const ROLE: Record<string, string> = { review_requested: 'Review requested', assignee: 'Assigned' }
+export const roleWords = (roles: string[]) => roles.map((r) => ROLE[r] ?? r).join(' · ')
+
+export const checksWords = (c: CheckState) => ({ success: 'Checks pass', failure: 'Checks fail', pending: 'Checks running', none: 'No checks' })[c]
+
+/** The session that holds a PR: its branch is the PR's head branch, and the PR is not from a fork (RG-ST53-2.1). The last listed wins. */
+export function holder(pr: Pick<Pr, 'headRef' | 'crossRepo'>, sessions: Session[] | null): Session | null {
+  if (!sessions || pr.crossRepo || !pr.headRef) return null
+  return sessions.filter((s) => s.branch === pr.headRef).at(-1) ?? null
+}
+
+/** The active request of scope merge citing this PR (RG-ST53-6.3). */
+export const agentRequest = (pr: Pick<Pr, 'locator'>, cards: Card[]): Card | null =>
+  cards.find((c) => c.scope === 'merge' && c.objects.some((o) => o.kind === 'code_review' && o.locator === pr.locator)) ?? null
+
+/** The project of a row: the holder's, else the one of the request, else none (RG-ST53-6.2). */
+export function projectOf(session: Session | null, request: Card | null, at: { session: (id: string) => string; request: (id: string) => { project: string } }, none: string): string {
+  if (session) return at.session(session.id)
+  if (request) return at.request(request.id).project
+  return none
+}
+
+/** The sentence under the buttons (RG-ST53-6.4). */
+export const footerText = (windowOpen: boolean) =>
+  `${windowOpen ? 'No Touch ID needed (window open).' : 'Touch ID once, then the window stays open.'} Merge now and Hand to an agent exclude each other: handing it adds one request in Needs you, authorized once.`
+
+/** The question asked before a merge while the session works or a phase waits (RG-ST53-2.2); `null` when none is needed. `phase`: the work item's current (first unvalidated) phase. */
+export function confirmText(s: Session | null, phase: string): string | null {
+  const busy = s && (s.state === 'active' || s.state === 'waiting_permission')
+  const parts = [busy ? `The session ${s.role || s.id} is still ${s.state === 'active' ? 'working' : 'waiting for your permission'} on this branch.` : '', s && phase ? `The step “${phase}” of its story is not validated yet.` : '']
+  const text = parts.filter(Boolean).join(' ')
+  return text ? `${text} Merge anyway?` : null
+}
+
+/** The input of `prs.merge` (the page never sends a decision: the server's gate adds it). */
+export const mergeInput = (environment: string, pr: Pick<Pr, 'locator' | 'head'>, title: string, message: string, reason = ''): Obj => ({
+  environment,
+  locator: pr.locator,
+  head: pr.head,
+  title,
+  message,
+  ...(reason.trim() ? { override_reason: reason.trim() } : {}),
+})
+
+/** The commit title offered: one line of at most 256 characters. */
+export const defaultTitle = (pr: Pick<Pr, 'locator' | 'title'>) => `Merge ${pr.locator}: ${pr.title}`.replace(/\p{Cc}/gu, ' ').slice(0, 256)
+
+/** A failed decision summary or an unreadable one: the two refusals "Merge anyway" answers. */
+export const mergeAnywayOffered = (id: string) => id === 'pr_decision_failed' || id === 'pr_decision_unreadable'
+
+const BLOCKER: Record<string, string> = {
+  pr_draft: 'It is a draft.',
+  pr_conflict: 'It has a merge conflict.',
+  pr_mergeability_unknown: 'GitHub has not computed mergeability yet: check again in a moment.',
+  pr_checks_failed: 'Checks are failing.',
+  pr_checks_pending: 'Checks are still running.',
+  pr_checks_missing: 'It has no checks.',
+  pr_behind: 'The branch is behind its base.',
+  pr_blocked: 'The repository’s rules block the merge (a review is probably missing).',
+}
+
+/** Why Merge now is off for a row, in words; the server's own sentence if the id is new. */
+export const blockerWords = (pr: Pick<Pr, 'blocker' | 'blockerText'>): string | null => (pr.blocker ? (BLOCKER[pr.blocker] ?? pr.blockerText ?? pr.blocker) : null)
+
+/** Why Merge now is off for a row, `null` when it is on: an old list first, then a draft or what the server says blocks it. */
+export const mergeOff = (pr: Pick<Pr, 'draft' | 'blocker' | 'blockerText'>, old: boolean): string | null =>
+  old ? 'The list is old: read it again before merging.' : pr.draft ? BLOCKER.pr_draft : blockerWords(pr)
+
+/** Refusal ids of `prs.*` to plain sentences (merged into `card.ts` SENTENCE). The boolean says the server's message is appended. */
+export const PR_SENTENCE: Record<string, [string, boolean]> = {
+  ...Object.fromEntries(Object.entries(BLOCKER).map(([k, v]) => [k, [v, false]])),
+  pr_input_invalid: ['the pull request, the commit title or the account is not valid.', true],
+  pr_not_found: ['GitHub does not know this pull request for this account.', false],
+  pr_not_open: ['the pull request is not open any more.', true],
+  pr_head_moved: ['the pull request changed since you saw it: read it again before merging.', false],
+  pr_merge_refused: ['GitHub refused the merge.', true],
+  pr_forbidden: ['this GitHub account may not merge here.', false],
+  pr_merge_unconfirmed: ['the merge may or may not have happened: refresh the list before trying again.', true],
+  pr_account_unset: ['no GitHub account is set for this environment.', false],
+  pr_account_unavailable: ['this GitHub account is not signed in on this machine.', true],
+  pr_decision_failed: ['a rule that must hold is violated. Merge anyway needs a written reason.', true],
+  pr_decision_unreadable: ['the decision summary could not be read. Merge anyway needs a written reason.', false],
+  pr_override_reason_invalid: ['the reason must be one line of at most 500 characters.', false],
+  forge_unreachable: ['GitHub cannot be reached.', false],
+  forge_failed: ['GitHub failed.', true],
+}
+
+/** The line after a merge: what the decision check did. */
+export const mergedText = (locator: string, decisionCheck: string) =>
+  `Merged ${locatorText(locator)}. ${({ checked: 'Decision check passed.', overridden: 'Merged anyway: the reason is in the commit and the journal.', not_available: 'Decision check not available yet.' } as Record<string, string>)[decisionCheck] ?? ''}`.trim()
