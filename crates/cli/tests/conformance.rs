@@ -18,8 +18,8 @@ use support::*;
 
 const NOW: &str = "1768485900000";
 
-/// Hosts each network kind may reach in open mode (RG-ST04-4.4): `(kind, host)`. An adapter
-/// story adds its rows.
+/// Hosts each network kind may reach in open mode (RG-ST04-4.4): `(kind, host)`. Empty in
+/// ST-04; an adapter story adds its rows.
 const ALLOWED: &[(&str, &str)] = &[
     ("calendar", "oauth2.googleapis.com"),
     ("calendar", "www.googleapis.com"),
