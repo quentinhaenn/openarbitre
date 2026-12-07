@@ -63,7 +63,7 @@
         }
       ],
       "verdict": "PASSE AVEC RÉSERVES",
-      "note": "reserves: A-6 (no exit for an orchestrator) and A-7 (Touch ID window per message) await Quentin; ST-38b PR 1 and PR 2 must be on main before PR 1 opens"
+      "note": "A-6 answered (b) and A-7 answered (keep) on 2026-12-07, specs v3 with `agents.orchestrator.retire`, plan v3 with T-5b; ST-38b PR 1 and PR 2 must be on main before PR 1 opens"
     },
     "6_skeleton": {
       "status": "pending"

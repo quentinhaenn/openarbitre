@@ -1,6 +1,6 @@
 # ST-50: arbitrations for Quentin
 
-Defaults (the recommendation) hold in specs and plan until you answer. Nothing below blocks phases 1 to 5. A-1 is the PL-17 question; A-2, A-3 and A-6 change code; A-4, A-5 and A-7 change a default. A-6 and A-7 come from the devil's advocate review (`05_da_review.md`).
+Defaults (the recommendation) hold in specs and plan until you answer. Nothing below blocks phases 1 to 5. A-1 is the PL-17 question; A-2, A-3 and A-6 change code; A-4, A-5 and A-7 change a default. A-6 (answered (b)) and A-7 (answered: keep) come from the devil's advocate review (`05_da_review.md`).
 
 ## Decisions
 
@@ -41,12 +41,14 @@ Defaults (the recommendation) hold in specs and plan until you answer. Nothing b
 - **Question**: nothing releases an orchestrator. `end`, `abandon`, `resources` and `settle` need a work item record, and the pseudo work item has none (`agents_end.rs` `end_run`: `unknown_chantier`); a session is returned only inside them. A started orchestrator counts for the one-per-project rule forever, so a lost one (tool conversation gone, copy deleted) blocks its project, and its copy and private files are never returned. A stopped one is fine: a message wakes it.
 - **Options**: (a) nothing now: stated limit; a lost conversation is re-linked with `agents.session.attach` (ST-38b), anything else is a store edit; (b) a `pilot_only` `agents.orchestrator.retire {project}`: refused while the session is live, then returns it as `end` does (marks `released`, removes its private files, copy kept unless clean) and frees the project for a new start; about 40 min more in T-2 and one button; (c) give the pseudo work item a record so `end` works: reopens the exemption from the gate and the cap that this design avoids.
 - **Recommendation**: (a) for this story, (b) as the first follow-up the day a project is stuck.
+- **Answered 2026-12-07, by Quentin: (b).** Built in this story: `pilot_only` `agents.orchestrator.retire {project}` (`02_specs.md` RG-ST50-1.6, `04_plan.md` T-5b). Differences from the option text: it stops a live session itself (instead of being refused while live), and it keeps the copy (no ST-39 copy-return rules; the simplest safe choice). Chat history kept; a later start works.
 - **Why**: (a) costs nothing, the failure is rare (the session has to be lost or its copy deleted by hand) and has a documented repair path for the likelier half; (b) is small but is a new pilot action, a new return path to test against the copy rules of ST-39, and nobody has needed it yet. (c) is rejected: it undoes decision 2 of `03_archi.md`. The cost of (a) is honest: until then, the released branches of the rule and the thread are tested with a seeded record.
 
 ### A-7 : Does each chat message need the Touch ID window? (new, from the review)
 - **Question**: `agents.session.send` and `agents.orchestrator.start` are `pilot_only` (ST-38b, this story). The interface runs a `pilot_only` action only through the Touch ID window (`gate::go` refuses a closed window with `presence_required`; the open route refuses them). So every chat message, and the first Start, needs the window open, or a Touch ID prompt that opens it.
 - **Options**: (a) keep: the window is normally open while the pilot works (15 minutes by default); a closed one costs one touch; (b) a window-free send for the orchestrator chat only: a new route and a new action beside ST-38b's `send`, so a local process could talk to the orchestrator without a touch; (c) keep for Start, window-free for Send.
 - **Recommendation**: (a).
+- **Answered 2026-12-07, by Quentin: (a), keep.** Chat messages need the Touch ID window open, with no prompt while it is open; no new window-free route.
 - **Why**: a message to a session is an instruction that reaches a model session with the pilot's rights; ST-38b made it `pilot_only` on purpose, and the window is the product's one guard for that. (b) and (c) would reopen ST-38b's decision for comfort. The cost: a chat after the window closed asks for a touch first; the screen says so in words (row 69) and keeps the text.
 
 ## Minor points (grouped, defaults taken)
@@ -61,4 +63,4 @@ Defaults (the recommendation) hold in specs and plan until you answer. Nothing b
 
 ## Quentin's answers
 
-Pending (A-1 to A-7).
+Answered 2026-12-07 by Quentin: A-6 (b) retire built in this story; A-7 keep (the window for each message). Pending: A-1 to A-5 (defaults hold).
