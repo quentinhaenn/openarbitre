@@ -43,6 +43,8 @@ mod reply;
 mod role;
 #[path = "agents_session.rs"]
 mod session;
+#[path = "agents_shown.rs"]
+mod shown;
 #[path = "agents_wake.rs"]
 mod wake;
 pub(crate) use session::{Proven, proven, session_facts};
@@ -894,6 +896,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 | pilot::REVOKE
                 | pilot::SEND_BACK
                 | pilot::DONE
+                | pilot::DEFER
                 | pilot::SETTINGS_SET
                 | pilot::EXEC_LIMIT_SET
                 | pilot::RESOLVE => self.pilot_action(action, &input, ctx).await,
@@ -1034,6 +1037,10 @@ pub(crate) struct RequestFact {
     pub session: String,
     pub repo: String,
     pub critical: bool,
+    /// The gesture form (`decision`, `by_hand`, `authorize`).
+    pub form: String,
+    /// A go is recorded (ST-70 asks).
+    pub authorized: bool,
 }
 
 /// The requests that wait for the pilot: item active, addressed to the pilot. A gesture without its item is
@@ -1057,6 +1064,8 @@ pub(crate) async fn waiting<S: Store>(
             session: t("session"),
             repo: t("repo"),
             critical: critical.is(&t("target"), &t("command")),
+            form: t("form"),
+            authorized: !t("authorized").is_empty(),
             id,
         });
     }

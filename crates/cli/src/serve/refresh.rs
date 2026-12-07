@@ -21,22 +21,41 @@ pub const PACE: Duration = Duration::from_secs(30);
 /// A run lasting this long is logged once, after it ends.
 pub const SLOW: Duration = Duration::from_secs(20);
 
-static DONE: AtomicU64 = AtomicU64::new(0);
-static LAST: Mutex<Option<Outcome>> = Mutex::new(None);
+/// Calls that arrive while a run is in progress share its result.
+pub struct Flight {
+    done: AtomicU64,
+    last: Mutex<Option<Outcome>>,
+}
 
-/// Runs `run` unless another call finished one while this one waited its turn.
-pub fn joined(run: impl FnOnce() -> Outcome) -> Outcome {
-    let arrived = DONE.load(Ordering::SeqCst);
-    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
-    if DONE.load(Ordering::SeqCst) > arrived
-        && let Some(r) = last.as_ref()
-    {
-        return r.clone();
+impl Flight {
+    pub const fn new() -> Self {
+        Self {
+            done: AtomicU64::new(0),
+            last: Mutex::new(None),
+        }
     }
-    let r = run();
-    *last = Some(r.clone());
-    DONE.fetch_add(1, Ordering::SeqCst);
-    r
+
+    /// Runs `run` unless another call finished one while this one waited its turn.
+    pub fn joined(&self, run: impl FnOnce() -> Outcome) -> Outcome {
+        let arrived = self.done.load(Ordering::SeqCst);
+        let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        if self.done.load(Ordering::SeqCst) > arrived
+            && let Some(r) = last.as_ref()
+        {
+            return r.clone();
+        }
+        let r = run();
+        *last = Some(r.clone());
+        self.done.fetch_add(1, Ordering::SeqCst);
+        r
+    }
+}
+
+static SOURCE: Flight = Flight::new();
+
+/// The flight of the source refresh.
+pub fn joined(run: impl FnOnce() -> Outcome) -> Outcome {
+    SOURCE.joined(run)
 }
 
 /// What one wake-up did.
@@ -211,6 +230,26 @@ mod tests {
     use arbitre_core::Value;
 
     use super::*;
+
+    #[test]
+    fn calls_during_one_run_of_a_flight_share_it_and_another_flight_is_apart() {
+        let (a, b) = (Flight::new(), Flight::new());
+        let runs = AtomicUsize::new(0);
+        let slow = || {
+            runs.fetch_add(1, Ordering::SeqCst);
+            thread::sleep(Duration::from_millis(300));
+            Ok(Value::Int(1))
+        };
+        thread::scope(|s| {
+            let calls: Vec<_> = (0..3).map(|_| s.spawn(|| a.joined(slow))).collect();
+            thread::sleep(Duration::from_millis(100));
+            assert_eq!(b.joined(|| Ok(Value::Int(2))), Ok(Value::Int(2)));
+            for c in calls {
+                assert_eq!(c.join().unwrap(), Ok(Value::Int(1)));
+            }
+        });
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+    }
 
     #[test]
     fn a_call_during_a_run_returns_its_result_and_runs_nothing() {

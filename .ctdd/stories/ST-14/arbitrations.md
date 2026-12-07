@@ -7,21 +7,18 @@ Defaults below are taken and the work continues; each is reversible before or af
 - **Options**: (a) the bare neutral marker `Focus`; (b) `Focus — busy` or another fixed word; (c) no block is drawn until a subject exists; (d) a truncated item title.
 - **Default**: (a). It carries nothing from the item and reads naturally. (d) leaks; (c) makes the plan invisible until every item is labelled; (b) adds a word for no gain.
 - **Recommendation**: (a). The neutral title is one constant (`NEUTRAL`).
-- **Decision (Quentin, 2026-12-07):** neutral title `Focus` kept.
 
 ## A-2: Who may set a public subject, and is the title guarded? **needs you**
 - **Question**: `plan.edit --public` decides what colleagues read. `plan.edit` is open to any caller (ST-12 A-8); an agent session could set a subject, even the item's own title.
 - **Options**: (a) open, like every `plan.edit` field; the real gate is ST-15b, which shows the exact titles it is about to write and writes only on your go; (b) `pilot_only` (interface only, no CLI, no MCP) for the subject; (c) open, plus a refusal when the subject contains the item's title.
 - **Default**: (a). Nothing is visible to colleagues until ST-15b writes, and the preview shows it. (b) costs a new wiring action and a UI before the terminal user can label anything; (c) polices a case the pilot may want and is bypassed by one letter.
 - **Recommendation**: (a) now, and make ST-15b's write confirmation show every title (a condition recorded in ST-15b's story). If you want pilot-only, it is a separate change to the foundation's author rules.
-- **Decision (Quentin, 2026-12-07):** open to any caller, on the condition that ST-15b's write confirmation shows every title.
 
 ## A-3: Work hours **needs you**
 - **Question**: ST-09 counts the whole local day; a block needs a time of day.
 - **Options**: (a) fixed 09:00 to 18:00 local, constants; (b) a setting (`plan.hours.set`, default 09:00 to 18:00); (c) derive from the capacity setting (a day starting at 09:00 and lasting capacity plus lunch).
 - **Default**: (a): one pair of constants (`WORK_START`, `WORK_END`). Your real hours are the only input; (b) is an action, a record and a screen for a value that may never change.
 - **Recommendation**: (a), and tell me your hours if not 09:00 to 18:00. (b) is a small follow-up when a second value exists.
-- **Decision (Quentin, 2026-12-07):** work hours 09:00 to 18:00 as constants.
 
 ## A-4: Today's blocks and the clock
 - **Options**: (a) nothing before now (rounded up to the grid) is free; (b) ignore the time of day.
@@ -57,18 +54,15 @@ Defaults below are taken and the work continues; each is reversible before or af
 ## A-10: 15-minute grid
 - **Default**: starts on a 15-minute grid anchored at the local midnight (`GRID = 15`; `1` turns it off). Costs up to 14 minutes after a meeting that ends off-grid.
 - **Recommendation**: keep.
-- **Decision (Quentin, 2026-12-07):** kept.
 
 ## A-11: A screen for the preview
 - **Options**: (a) none in this story: CLI and MCP only; (b) a third PR, Gen zone, a day timeline in the Today card.
 - **Default**: (a). The timeline (frame 04's greyed calendar) is more useful once ST-15b writes; the answer already has the structure (`view` apart from `items`).
 - **Recommendation**: (a); (b) as its own story after ST-15b if you want it.
-- **Decision (Quentin, 2026-12-07):** CHANGED. Option (b), narrowed: the block preview is shown in Today's existing day view (wireframe frame 04), not as a separate timeline story. A small Gen-zone PR is added to the plan as PR 3 (`04_plan.md`), after PR 1 (the preview data) and independent of PR 2.
 
 ## A-12: Drawing on an unread calendar
 - **Default**: drawn anyway (a fallback calendar with no meetings), flagged `writable: false`; ST-15b writes only when `writable`. Refusing to draw would hide the preview when the calendar is down.
 - **Recommendation**: as default.
-- **Decision (Quentin, 2026-12-07):** kept.
 
 ## A-13: Placement order
 - **Options**: (a) first fit with consumption (a small later item may take an earlier gap), as `plan_week` (ST-12 A-2); (b) a cursor that never goes back (strict chronological order of the stack, gaps unused).
@@ -87,6 +81,3 @@ Defaults below are taken and the work continues; each is reversible before or af
 - **Options**: (a) opaque key from the start: `<date>/<hex FNV-1a 64 of the item id>`; (b) clear key, hash in the adapter if S3-V finds the marker visible; (c) a stored random per-item token.
 - **Default**: (a). (b) breaks the join (the calendar returns the hash, the wanted list holds the clear key) and does not cover the event id; (c) is a new record for what a pure function gives.
 - **Recommendation**: (a). The daily key `<date>/daily` holds nothing of any item. Only the date remains, which `start` shows anyway.
-
-## Other items
-- **Decision (Quentin, 2026-12-07):** every other technical default (A-4 to A-9, A-13 to A-15) kept.

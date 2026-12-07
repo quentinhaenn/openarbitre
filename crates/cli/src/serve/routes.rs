@@ -16,6 +16,7 @@ use super::changes::Answer;
 use super::expose::{self, Kind, MAX_BODY};
 use super::gate::{self, Run};
 use super::presence::{self, Presence};
+use super::refresh::Flight;
 use crate::cli::Outcome;
 use crate::modules::{self, Modules, foundation};
 use crate::store;
@@ -285,9 +286,14 @@ fn api(
     if let Err(m) = conforms(&action.input, &input) {
         return invalid(kind, &m);
     }
+    let personal = foundation::text(&input, "environment") == Some("personal");
     let run = || call(action, input, Author::UiUser, modules, &store);
     let r = if name == "arbitre.source.refresh" {
         super::refresh::joined(run)
+    } else if name == "prs.list" {
+        // One GitHub call per environment for the tabs polling together (ST-53 RG-ST53-1.7).
+        static PRS: [Flight; 2] = [Flight::new(), Flight::new()];
+        PRS[usize::from(personal)].joined(run)
     } else {
         run()
     };

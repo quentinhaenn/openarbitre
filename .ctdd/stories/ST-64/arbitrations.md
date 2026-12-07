@@ -29,8 +29,6 @@ Questions found in phases 2 to 5 (2026-12-07). Each is defaulted so the plan can
 - (X) A second store handle opened from the wiring: a back door around the isolation. Rejected.
 **Recommendation: (O) now, (P) as a follow-up (F-f) if the pilot finds `pr_not_local` too often.** The lookup is one function, so the swap is small. Built as (O).
 
-**Answer (Quentin, 2026-12-07):** default kept.
-
 ## Q-4: `diff.summary` is a pure read; the base is not refreshed. Decided by the orchestrator, 2026-12-07
 **Decision 1 (replaces the default).** `diff.summary` writes nothing: no store write, no `git fetch` (objects written into a clone are a write too). Reason: the frozen serve rule "no write by GET" (ST-35, INV-166), and the interface reads `diff.summary` through the GET route. Behaviour: stored summary for the head if any; else, if the head's objects are in the registered clone, computed offline **without storing**; else `head_unavailable`. The fetch moves to the mutating action: `diff.summarize --pr <owner/repo#n>` resolves the clone, fetches `refs/pull/<n>/head` if missing (60 s, CLI wiring only), computes and stores. Contract with epic 4 unchanged (same input, output, four error codes); `head_unavailable` now also means "not computed and not present locally". Cost: an unstored summary is recomputed on each call.
 **Decision 2 (kept as documented).** Q-2 allows fetching `refs/pull/<n>/head` only, so the base is the clone's local `origin/main` (or `main`), possibly stale. A stale base can show a spurious `weakened` and extra `changed_files`, never a spurious `violated`. The answer carries `base`, so the panel can show it. Built so.
@@ -44,5 +42,3 @@ Questions found in phases 2 to 5 (2026-12-07). Each is defaulted so the plan can
 **Problem.** The story sheet writes `arbitre diff summarize [--base <rev>]` storing under HEAD's sha. Anyone who can run the action (an agent through MCP) could store a summary computed against `--base HEAD` (no changed files, no weakening, `pass`) over a `fail`, which defeats ST-53's "the gate never takes the verdict from the client".
 **Options.** (a) Store only when no `--base` was given (default base = `origin/main`, else `main`); `--base` is a what-if (printed, `written: false`). (b) Store always, as written. (c) Drop the flag.
 **Recommendation: (a).** Residual: moving the local `main` before summarizing is not prevented; the CI judge and the pilot's merge are the defence (stated in the docs). A repository whose trunk is not `main` needs a configurable trunk (follow-up F-h).
-
-**Answer (Quentin, 2026-12-07):** default kept.

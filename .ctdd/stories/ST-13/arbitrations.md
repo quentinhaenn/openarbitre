@@ -81,6 +81,3 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Predicate**: a public free function `arbitre_plan::is_plan_question(&Item)` (the wiring guard needs it); no `Pile` method, nothing else needs one.
 - **`plan.arbitrate` lists** `new`, `open` and `closed` derived questions; an open question the situation no longer derives appears only in `retire`.
 - **Reopened question** (active with a choice): treated as closed, never retired, never recreated.
-
-## Decision (pilot)
-- **Decision (Quentin, 2026-12-07):** all defaults kept (A-4, A-12, A-13, A-14 and every other item); nothing changes in the specs or the plan.

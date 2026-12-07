@@ -1,7 +1,7 @@
 {
-  "feature": "ST-10 — Google calendar read",
+  "feature": "ST-10 \u2014 Google calendar read",
   "started_at": "2026-12-07T00:00:00+00:00",
-  "source": ".ctdd/cadre/history/04_plan_v3.md § ST-10; .ctdd/cadre/04_plan.md v4.3 epic 5; issue #69",
+  "source": ".ctdd/cadre/history/04_plan_v3.md \u00a7 ST-10; .ctdd/cadre/04_plan.md v4.3 epic 5; issue #69",
   "current_phase": "5_da",
   "cycle": "full",
   "size": "M",
@@ -120,19 +120,19 @@
       "at": "2026-12-07T06:42:37Z"
     },
     "T-4": {
-      "status": "todo",
-      "note": "oauth.rs pure part (PR 2)",
-      "at": ""
+      "status": "done",
+      "note": "oauth.rs pure part: verifier, S256, URL, id_token checks, cases 35-36, 40-41 (PR 2)",
+      "at": "2026-12-07T12:00:00Z"
     },
     "T-5": {
-      "status": "todo",
-      "note": "loopback listener and connect flow on a fake token server (PR 2)",
-      "at": ""
+      "status": "done",
+      "note": "loopback listener, connect flow on fake curl and fake browser, cases 37-39, 42-44, P-2 (PR 2)",
+      "at": "2026-12-07T12:00:00Z"
     },
     "T-6": {
-      "status": "todo",
-      "note": "keychain store, ACL measurement, calendar commands, review, PR 2 (needs keyring amendment)",
-      "at": ""
+      "status": "done",
+      "note": "keychain store (keyring 4.2.0), status, disconnect, review; ACL measurement partial: security -w and rebuilt-binary reads not run (R-3); status lacks last-read and eventType counts (R-4)",
+      "at": "2026-12-07T12:00:00Z"
     },
     "T-7": {
       "status": "todo",

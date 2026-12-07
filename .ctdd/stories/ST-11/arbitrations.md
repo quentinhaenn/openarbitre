@@ -45,13 +45,8 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Options**: (a) all three PRs as planned; (b) PR 1 now (`plan.recompute`, by hand or from the interface at open), PR 2 and 3 after ST-10, when an overnight read matters; (c) PR 1 and PR 2 now (registry for ST-19), install later; (d) drop the story, keep nothing.
 - **Default**: (b) for PR 2 and 3 (held, not deleted: the documents stay valid). PR 1 proceeds.
 - **Recommendation**: (b). It costs one PR for the behaviour you can use, and avoids a daily job with nothing to read. Reversible: PR 2 and 3 are specified.
-- **Decision (Quentin, 2026-12-07):** (b) kept (PR 1 now, PR 2 and 3 after ST-10).
 
 ## A-9: Run deadline
 - **Options**: (a) a watchdog thread, 60 s for the run, signal and exit 1; (b) none, the adapter alone bounds its reads.
 - **Default**: (a). S8 saw a blocked job with no failure code; launchd then starts no later fire.
 - **Recommendation**: (a); 60 s is a constant to tune with the first real calendar read.
-- **Decision (Quentin, 2026-12-07):** 60 s watchdog kept.
-
-## A-10: Locked keychain (from spike S8)
-- **Decision (Quentin, 2026-12-07):** the runner skips its run when the keychain is locked (no dialog, no hang); the computation happens on open anyway.

@@ -2,7 +2,7 @@
   "feature": "ST-53 — Pull requests for me (list and merge; decision summary is a second slice)",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md § epic 4 row 8 (v4.3), ST-53 sheet (v4.2)",
-  "current_phase": "6_skeleton",
+  "current_phase": "done",
   "phases": {
     "1_story": {
       "status": "done",
@@ -34,9 +34,25 @@
           "iteration": 1,
           "verdict": "BLOCKED",
           "findings": {
-            "blocking": ["F-1", "F-2"],
-            "major": ["F-3", "F-4", "F-5", "F-6", "F-7", "F-8", "F-9"],
-            "minor": ["F-10", "F-11", "F-12", "F-13"]
+            "blocking": [
+              "F-1",
+              "F-2"
+            ],
+            "major": [
+              "F-3",
+              "F-4",
+              "F-5",
+              "F-6",
+              "F-7",
+              "F-8",
+              "F-9"
+            ],
+            "minor": [
+              "F-10",
+              "F-11",
+              "F-12",
+              "F-13"
+            ]
           },
           "changes_applied": true
         },
@@ -46,7 +62,11 @@
           "findings": {
             "blocking": [],
             "major": [],
-            "minor": ["F-14", "F-15", "F-16"]
+            "minor": [
+              "F-14",
+              "F-15",
+              "F-16"
+            ]
           },
           "note": "reservations accepted; F-16 (merge may complete up to ~16 s after a lock) to confirm with Quentin; no iteration 3",
           "changes_applied": true
@@ -54,26 +74,62 @@
       ]
     },
     "6_skeleton": {
-      "status": "todo"
+      "status": "done",
+      "note": "no separate file: the ports and signatures were written with the tests (light on ceremony, full cycle kept)"
     },
     "7_implementation": {
-      "status": "todo"
+      "status": "done",
+      "note": "PR 1 (T-1 to T-5) done; PR 2 (T-6 to T-8, interface) still todo"
     },
     "8_review": {
-      "status": "todo"
+      "status": "done",
+      "file": ".ctdd/stories/ST-53/07_review.md",
+      "note": "PR 1 and PR 2 reviewed (skills applied by hand)"
     }
   },
   "ddd_zone": "core",
   "da_max_iterations": 3,
   "arbitrations": ".ctdd/stories/ST-53/arbitrations.md",
   "tasks": {
-    "T-1": { "status": "todo", "note": "crate arbitre-prs: model, port, rules, sim", "at": "" },
-    "T-2": { "status": "todo", "note": "GhPulls adapter (spike R-1 first)", "at": "" },
-    "T-3": { "status": "todo", "note": "module prs, accounts, wiring, single flight; conformance run first (R-2)", "at": "" },
-    "T-4": { "status": "todo", "note": "CONTRIBUTING amendment, decision doc", "at": "" },
-    "T-5": { "status": "todo", "note": "PR 1 review gate", "at": "" },
-    "T-6": { "status": "todo", "note": "prs.ts view-model, greyed ids, store wiring", "at": "" },
-    "T-7": { "status": "todo", "note": "Prs screen and panel", "at": "" },
-    "T-8": { "status": "todo", "note": "dist build, PR 2 review gate", "at": "" }
+    "T-1": {
+      "status": "done",
+      "note": "crate arbitre-prs, no dependency: model, port, rules, sim; 20 rule tests; wrong cases tried",
+      "at": "2026-12-07T00:00:00+00:00"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "GhPulls in arbitre-sources; 17 adapter tests; wrong cases tried: -F for -f, sha dropped, ambient token kept, 409 as forbidden",
+      "at": "2026-12-07T00:00:00+00:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "module prs, gate decision step, single flight, 20 module tests, 4 gate unit tests, 3 serve tests; wrong cases tried",
+      "at": "2026-12-07T00:00:00+00:00"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "CONTRIBUTING amendment and glossary rows, docs/decisions/ST-53-pull-requests.md",
+      "at": "2026-12-07T00:00:00+00:00"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "PR 1 review gate; no local ci.sh (repo rule): fmt, clippy and crate tests local, full CI on GitHub",
+      "at": "2026-12-07T00:00:00+00:00"
+    },
+    "T-6": {
+      "status": "done",
+      "note": "prs.ts view-model, greyed ids prsSummary and prsHand, store.run; node tests, wrong cases tried",
+      "at": "2026-12-07T00:00:00+00:00"
+    },
+    "T-7": {
+      "status": "done",
+      "note": "screens/Prs.tsx: lists per environment, account form, panel, Merge now, Merge anyway",
+      "at": "2026-12-07T00:00:00+00:00"
+    },
+    "T-8": {
+      "status": "done",
+      "note": "dist rebuilt, review notes added to 07_review.md",
+      "at": "2026-12-07T00:00:00+00:00"
+    }
   }
 }

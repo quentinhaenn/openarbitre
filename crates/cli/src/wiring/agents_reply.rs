@@ -82,6 +82,7 @@ pub fn show_descriptor() -> ActionDescriptor {
             out("stale_reason"),
             out("stale_instruction"),
             prop("executing_since", "When execution started.", false, int()),
+            prop("deferred_until", "When a deferral ends (ms).", false, int()),
             prop(
                 "run_lost",
                 "True when the run's process is gone and no outcome is written.",
@@ -318,6 +319,9 @@ impl<R: Repo> Agents<R> {
             && let Some(started) = r.started
         {
             o.push(("executing_since", Value::Int(started)));
+        }
+        if let Some(until) = ext.deferred_until {
+            o.push(("deferred_until", Value::Int(until)));
         }
         if lost && r.state == State::Executing {
             o.push(("run_lost", Value::Bool(true)));

@@ -1,6 +1,7 @@
 // A request (gesture) card: a pure function of the `agents.gesture.show` data, and the pilot call it can make.
 // Ported from the Leptos `card.rs`; field names are the show contract. Words: wireframe/jargon.md.
 import { list, num, str, strings, type Obj, type Result } from './api.ts'
+import { PR_SENTENCE } from './prs.ts'
 
 export type Kind = 'authorize' | 'by_hand' | 'decision'
 export type State = 'waiting' | 'blocked' | 'authorized' | 'stale' | 'executing' | 'answered' | 'done' | 'sent_back' | 'withdrawn'
@@ -9,6 +10,7 @@ export type Action =
   | { t: 'withdraw' }
   | { t: 'sendBack' }
   | { t: 'done' }
+  | { t: 'defer'; minutes: number }
   | { t: 'choose'; key: string; label: string }
 
 export type RunState = 'running' | 'done' | 'failed' | 'unknown'
@@ -40,6 +42,8 @@ export type Card = {
   staleReason?: string
   staleInstruction?: string
   modifiedAt: number
+  /** "Remind me" (ST-58): the request sits below the others until then (ms). */
+  deferredUntil?: number
   /** How the last run ended (ST-61); none for a request never run or whose go is newer than the run. */
   run?: RunState
   /** Row line of an unknown outcome: the cause and the time. */
@@ -155,6 +159,7 @@ export function toCard(d: Obj): Card | null {
     staleReason: str(d, 'stale_reason'),
     staleInstruction: str(d, 'stale_instruction'),
     modifiedAt,
+    deferredUntil: num(d, 'deferred_until'),
     mainVersion: main && str(main, 'seen_version') && /^\d+$/.test(str(main, 'seen_version')!) ? Number(str(main, 'seen_version')) : undefined,
     confirmText: target ?? (main ? str(main, 'locator') : undefined),
   }
@@ -170,12 +175,43 @@ export function pilotCall(c: Card, a: Action, note = ''): { name: string; body: 
         ? ['agents.gesture.revoke', { id }]
         : a.t === 'done'
           ? ['agents.gesture.done', { id }]
-          : a.t === 'sendBack'
-            ? ['agents.gesture.send-back', note ? { id, note } : { id }]
-            : ['arbitre.item.choose', { id, option: a.key }]
+          : a.t === 'defer'
+            ? ['agents.gesture.defer', { id, minutes: a.minutes }]
+            : a.t === 'sendBack'
+              ? ['agents.gesture.send-back', note ? { id, note } : { id }]
+              : ['arbitre.item.choose', { id, option: a.key }]
   const seen: Obj = { fingerprint: c.fingerprint }
   if (c.mainVersion !== undefined) seen.version = c.mainVersion
   return { name, body: { input, seen } }
+}
+
+/** Deferred means `deferredUntil` is still ahead; the stored time is never cleared when it passes. */
+export const isDeferred = (c: Pick<Card, 'deferredUntil'>, now: number) => c.deferredUntil !== undefined && c.deferredUntil > now
+
+/** The cards not deferred first, then the deferred, each group in its given order. */
+export const byDeferral = <T extends Pick<Card, 'deferredUntil'>>(cards: T[], now: number): T[] => [
+  ...cards.filter((c) => !isDeferred(c, now)),
+  ...cards.filter((c) => isDeferred(c, now)),
+]
+
+/** "Reminds you at 14:02 UTC" for a deferred card. */
+export const deferredLine = (c: Pick<Card, 'deferredUntil'>) => `Reminds you at ${clockText(c.deferredUntil ?? 0)}`
+
+const AFTERNOON_H = 14
+const MORNING_H = 9
+/** The "Remind me" choices in local time (wireframe jargon.md): an hour; this afternoon, only before noon; tomorrow morning. */
+export function deferChoices(now: Date): { label: string; minutes: number }[] {
+  const at = (days: number, h: number) => {
+    const t = new Date(now)
+    t.setDate(t.getDate() + days)
+    t.setHours(h, 0, 0, 0)
+    return Math.ceil((t.getTime() - now.getTime()) / 60000)
+  }
+  return [
+    { label: 'in 1 hour', minutes: 60 },
+    ...(now.getHours() < 12 ? [{ label: 'this afternoon', minutes: at(0, AFTERNOON_H) }] : []),
+    { label: 'tomorrow', minutes: at(1, MORNING_H) },
+  ]
 }
 
 /** What pressing Go needs before the request can be made (a production go is typed). */
@@ -213,6 +249,7 @@ export function levelOf(c: Pick<Card, 'kind' | 'scope' | 'critical'>): { label: 
 
 // Refusal ids to plain sentences. The id is never the only text.
 const SENTENCE: Record<string, [string, boolean]> = {
+  ...PR_SENTENCE,
   presence_required: ['open the Touch ID window first.', false],
   proof_required: ['this target is critical; confirm with Touch ID.', false],
   proof_invalid: ['the proof was not accepted; try again from http://localhost.', false],

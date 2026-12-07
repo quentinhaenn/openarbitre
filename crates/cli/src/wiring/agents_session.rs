@@ -27,6 +27,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use super::exec::{data_dir, store_path};
+use super::shown::{Shown, asks, shown};
 use super::wake::{Link, links_of};
 use super::*;
 
@@ -91,6 +92,13 @@ fn list_rows() -> Vec<Property> {
         "pending_replies",
         "Pushes waiting for this session.",
         true,
+        int(0, i64::MAX),
+    ));
+    rows.push(word("shown", "The word the screen shows (ST-70).", true));
+    rows.push(prop(
+        "silent_secs",
+        "Seconds since the last sign, present when shown is silent.",
+        false,
         int(0, i64::MAX),
     ));
     rows.push(prop(
@@ -864,17 +872,25 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let caps = self.launcher.capabilities();
         let waiting = self.pending_replies(&ctx.store).await?;
         let limits = super::limit::open_limits(&ctx.store).await?;
-        let rows = recs_now(&ctx.store, &data, ctx.clock.now())
+        let now = ctx.clock.now();
+        let ask_of = asks(&super::waiting(&ctx.store).await?);
+        let rows = recs_now(&ctx.store, &data, now)
             .await?
             .into_iter()
             .map(|(r, state)| {
+                // the transcript is read for a running session only (RG-ST70-3.1)
+                let sign = (state == State::Active && !r.tool_session.is_empty())
+                    .then(|| self.launcher.last_sign(&r.tool_session))
+                    .flatten();
+                let age = sign.map(|t| now.saturating_sub(t));
+                let word = shown(state, ask_of.get(&r.id).copied(), age);
                 let watched = watched_rules(&caps, r.vocabulary_unknown, !r.links.is_empty())
                     .iter()
                     .map(|w| Value::Str(format!("{}: {}", w.rule, w.reason)))
                     .collect();
                 let alert = alert_word(state);
                 let text = |v: &str| Value::Str(v.into());
-                object([
+                let mut row = vec![
                     ("id", text(&r.id)),
                     ("chantier", text(&r.chantier)),
                     ("role", text(&r.role)),
@@ -905,7 +921,12 @@ impl<R: arbitre_core::Repo> Agents<R> {
                         Value::Int(waiting.iter().filter(|s| **s == r.id).count() as i64),
                     ),
                     ("limit", super::limit::limit_value(limits.get(&r.id))),
-                ])
+                    ("shown", text(word.as_str())),
+                ];
+                if let Some(a) = age.filter(|_| word == Shown::Silent) {
+                    row.push(("silent_secs", Value::Int((a / 1000) as i64)));
+                }
+                object(row)
             });
         Ok(object([("sessions", Value::List(rows.collect()))]))
     }
