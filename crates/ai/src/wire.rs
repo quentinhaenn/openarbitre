@@ -99,10 +99,10 @@ pub fn valid_key(k: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
+/// Inside a quoted config string only `"`, `\` and control characters are special (a space is
+/// fine: the macOS data directory is `Application Support`).
 fn valid_path(p: &str) -> bool {
-    !p.is_empty()
-        && p.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'/'))
+    !p.is_empty() && !p.chars().any(|c| c.is_control() || matches!(c, '"' | '\\'))
 }
 
 /// The curl config for stdin: constants, the validated key and the body file path; no request byte.
@@ -371,9 +371,18 @@ mod tests {
         for k in ["", "a b", "a\"b", "a\nb", "@x", "a\\b", "a;b", "a\u{7f}"] {
             assert_eq!(c(Some(k), "/b", u), Err(AiError::Unreachable), "{k:?}");
         }
-        for p in ["", "/a b", "/a\"b", "/a\nb", "/a@b", "/é"] {
+        for p in ["", "/a\"b", "/a\nb", "/a\\b", "/a\rb", "/a\u{7f}b"] {
             assert_eq!(c(Some("k"), p, u), Err(AiError::Unreachable), "{p:?}");
         }
+        // a space (macOS `Application Support`) is fine inside the quotes
+        assert!(
+            c(
+                Some("k"),
+                "/Users/x/Library/Application Support/arbitre/.b",
+                u
+            )
+            .is_ok()
+        );
         assert_eq!(
             c(Some("k"), "/b", "https://x\"y"),
             Err(AiError::Unreachable)

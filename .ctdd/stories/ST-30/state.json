@@ -57,7 +57,7 @@
   "tasks": {
     "T-1": {"status": "done", "note": "provider.rs, consent.rs, may_prompt, read-time trust: tests green, wrong cases tried", "at": "2026-12-07T08:58:55+01:00", "pr": 1},
     "T-2": {"status": "done", "note": "wire.rs: bodies, answers, constants-only config, mapping: tests green, wrong cases tried", "at": "2026-12-07T08:58:55+01:00", "pr": 1},
-    "T-3": {"status": "in_progress", "note": "adapter.rs: started", "at": "2026-12-07T08:58:55+01:00", "pr": 1},
+    "T-3": {"status": "done", "note": "adapter.rs: curl run, real-curl stub and shim tests green, wrong cases tried", "at": "2026-12-07T09:02:48+01:00", "pr": 1},
     "T-4": {"status": "todo", "note": "wiring/ai.rs, ai command, call.rs, store data_dir, Std (0.6 h)", "at": "2026-12-07", "pr": 2},
     "T-5": {"status": "todo", "note": "fake-a.ask, tests through CLI and MCP, catalogue-wide directory test, observer, conformance rows, live tests (0.7 h)", "at": "2026-12-07", "pr": 2},
     "T-6": {"status": "todo", "note": "docs, decision record, glossary, contract lines (0.3 h)", "at": "2026-12-07", "pr": 2}
