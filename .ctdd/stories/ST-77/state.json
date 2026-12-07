@@ -1,0 +1,16 @@
+{
+  "feature": "ST-77 — UI prototype gaps (themes, inbox keyboard triage, level badges)",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "cycle": "light",
+  "current_phase": 8,
+  "phases": {
+    "1_story": { "status": "validated", "file": ".ctdd/stories/ST-77/01_story.md", "note": "light cycle: one sheet" },
+    "7_implementation": { "status": "validated", "note": "T-1 to T-3 done in one PR" },
+    "8_review": { "status": "to_validate", "note": "waiting for the pilot" }
+  },
+  "tasks": {
+    "T-1": { "status": "done", "note": "theme.ts, 4 themes + 4 fonts in Settings > Appearance, applied in main.tsx", "at": "2026-12-07T18:00:00Z" },
+    "T-2": { "status": "done", "note": "triageKey/moveCur/targetsOf/exportMd, key handler in Inbox", "at": "2026-12-07T18:00:00Z" },
+    "T-3": { "status": "done", "note": "levelSplit, LevelCount, project sub-menu, route keeps project", "at": "2026-12-07T18:00:00Z" }
+  }
+}

@@ -18,7 +18,7 @@ import { SessionsScreen } from './screens/Sessions.tsx'
 import { Settings } from './screens/Settings.tsx'
 import { Today } from './screens/Today.tsx'
 import { StoreProvider, useProjects, useRead, useStore } from './store.tsx'
-import { Button, cx, Modal } from './ui.tsx'
+import { Button, cx, LevelCount, Modal } from './ui.tsx'
 import { UsageChips, useUsage, type Usage } from './UsageChips.tsx'
 
 export default function App() {
@@ -81,7 +81,12 @@ function Shell() {
               </button>
             </p>
           ))}
-          <div className="mx-auto max-w-[1320px] px-8 py-6">{screen}</div>
+          <div className="mx-auto max-w-[1320px] px-8 py-6">
+            {r.project && ['today', 'prs', 'progress'].includes(r.page) && (
+              <p role="status" className="mb-4 text-xs text-zinc-600">{r.project} is selected, but this screen's data does not say which project each item belongs to: everything is shown.</p>
+            )}
+            {screen}
+          </div>
         </main>
       </div>
       <TouchPrompt />
@@ -96,7 +101,7 @@ function Shell() {
   )
 }
 
-function NavItem({ icon: I, label, page, project, count, indent, grey }: { icon: typeof Inbox; label: string; page: Page; project?: string; count?: number; indent?: boolean; grey?: boolean }) {
+function NavItem({ icon: I, label, page, project, count, badge, indent, grey }: { icon: typeof Inbox; label: string; page: Page; project?: string; count?: number; badge?: ReactNode; indent?: boolean; grey?: boolean }) {
   const r = useRoute()
   const active = r.page === page && r.project === project
   return (
@@ -108,19 +113,20 @@ function NavItem({ icon: I, label, page, project, count, indent, grey }: { icon:
     >
       <I className="size-4 shrink-0" aria-hidden />
       <span className="flex-1 truncate">{label}</span>
-      {!!count && <span className="rounded-full bg-white px-1.5 py-px text-[11px] font-semibold tabular-nums ring-1 ring-zinc-300">{count}</span>}
+      {badge ?? (!!count && <span className="rounded-full bg-white px-1.5 py-px text-[11px] font-semibold tabular-nums ring-1 ring-zinc-300">{count}</span>)}
     </a>
   )
 }
 
 function Sidebar() {
   const { cards, catalogue } = useStore()
+  const selected = useRoute().project
   const projects = useRead('arbitre.memory.project.list')
   const pr = useProjects()
   const inbox = useRead('inbox.list')
   const waiting = inbox?.ok ? toFrictions(inbox.data).length : 0
-  const counts = new Map((pr.data?.projects ?? []).map((p) => [p.name, p.waiting]))
-  const names = pr.data ? [...counts.keys()] : projects?.ok ? list(projects.data, 'projects').flatMap((p) => (str(p, 'name') ? [str(p, 'name')!] : [])) : []
+  const rows = new Map((pr.data?.projects ?? []).map((p) => [p.name, p]))
+  const names = pr.data ? [...rows.keys()] : projects?.ok ? list(projects.data, 'projects').flatMap((p) => (str(p, 'name') ? [str(p, 'name')!] : [])) : []
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50 px-3 py-3">
       <div className="mb-4 flex items-center gap-2 px-2 pt-1">
@@ -129,7 +135,7 @@ function Sidebar() {
       </div>
       <nav aria-label="Main" className="space-y-0.5">
         <NavItem icon={LayoutGrid} label="Overview" page="overview" />
-        <NavItem icon={Inbox} label="Needs you" page="needs" count={cards.length} />
+        <NavItem icon={Inbox} label="Needs you" page="needs" badge={<LevelCount critical={cards.filter((c) => c.critical).length} total={cards.length} />} />
         <NavItem icon={CalendarDays} label="Today" page="today" />
         <NavItem icon={TerminalSquare} label="Sessions" page="sessions" />
         <NavItem icon={GitPullRequest} label="Pull requests" page="prs" />
@@ -142,7 +148,19 @@ function Sidebar() {
           <p className="mt-6 mb-1 px-2 text-[11px] font-medium tracking-wider text-zinc-600 uppercase">Projects</p>
           <nav aria-label="Projects" className="space-y-0.5">
             {names.map((n) => (
-              <NavItem key={n} icon={ChevronRight} label={n} page="project" project={n} count={counts.get(n)} />
+              <div key={n}>
+                <NavItem icon={ChevronRight} label={n} page="project" project={n} badge={<LevelCount critical={rows.get(n)?.critical ?? 0} total={rows.get(n)?.waiting ?? 0} />} />
+                {selected === n && (
+                  <div className="space-y-0.5 py-0.5">
+                    <NavItem indent icon={Inbox} label="Needs you" page="needs" project={n} />
+                    <NavItem indent icon={ListChecks} label="Progress" page="progress" project={n} />
+                    <NavItem indent icon={CalendarDays} label="Today" page="today" project={n} />
+                    <NavItem indent icon={TerminalSquare} label="Sessions" page="sessions" project={n} />
+                    <NavItem indent icon={GitPullRequest} label="Pull requests" page="prs" project={n} />
+                    <NavItem indent icon={BookOpen} label="Knowledge" page="knowledge" project={n} />
+                  </div>
+                )}
+              </div>
             ))}
             <NavItem icon={FolderPlus} label="New project" page="new-project" />
           </nav>

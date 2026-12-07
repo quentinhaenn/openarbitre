@@ -1,8 +1,10 @@
-// Hash routes: `#/<page>[/<project>][?g=<request id>]`. Back and Forward work because every place is one entry.
+// Hash routes: `#/<page>[/<project>][?g=<request id>]`; the project rides on the pages the sidebar's project menu opens. Back and Forward work because every place is one entry.
 import { useSyncExternalStore } from 'react'
 
 export const PAGES = ['overview', 'needs', 'today', 'sessions', 'prs', 'knowledge', 'progress', 'inbox', 'settings', 'project', 'new-project'] as const
 export type Page = (typeof PAGES)[number]
+/** Pages that keep the selected project in their hash. */
+const WITH_PROJECT: Page[] = ['project', 'needs', 'today', 'sessions', 'prs', 'knowledge', 'progress']
 export type Route = { page: Page; project?: string; g?: string; m?: string }
 
 export function parseRoute(hash: string): Route {
@@ -14,7 +16,7 @@ export function parseRoute(hash: string): Route {
 }
 
 export function hashOf(r: Route): string {
-  const path = r.page === 'project' && r.project ? `project/${encodeURIComponent(r.project)}` : r.page
+  const path = WITH_PROJECT.includes(r.page) && r.project ? `${r.page}/${encodeURIComponent(r.project)}` : r.page
   const q = [r.g && `g=${encodeURIComponent(r.g)}`, r.m && `m=${encodeURIComponent(r.m)}`].filter(Boolean).join('&')
   return `#/${path}${q ? `?${q}` : ''}`
 }

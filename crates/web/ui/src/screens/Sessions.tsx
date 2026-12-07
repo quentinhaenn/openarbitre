@@ -1,11 +1,12 @@
 // Sessions (frame 03a): real list, state, stop and start (`agents.session.*`), a message box per row; the terminal stays greyed.
 import { Bot, MessageSquare, Plus, Square } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { list, post, type Result } from '../api.ts'
 import { inFilter, SESSION_FILTERS, SHOWN, shownOf, silentLine, toSession, type Session } from '../model.ts'
 import { outcomeLine } from '../card.ts'
 import { groupSessions, PUSHES, toPushes } from '../orchestrator.ts'
 import { NO_PROJECT, placement } from '../projects.ts'
+import { useRoute } from '../route.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty, GreyButton, Loading, ModuleOff } from '../ui.tsx'
 import { Bubble, MessageBox } from './Orchestrator.tsx'
@@ -68,7 +69,9 @@ export function SessionsScreen() {
   const st = useStore()
   const r = useRead('agents.session.list')
   const [f, setF] = useState(0)
-  const [proj, setProj] = useState('')
+  const route = useRoute()
+  const [proj, setProj] = useState(route.project ?? '')
+  useEffect(() => setProj(route.project ?? ''), [route.project])
   const pr = useProjects()
   const at = placement(pr.data)
   const [form, setForm] = useState(false)

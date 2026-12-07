@@ -1,7 +1,7 @@
 // The read model of the friction inbox. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { checkDraft, contextOf, isCaptureKey, reposOf, toFrictions } from './inbox.ts'
+import { checkDraft, contextOf, exportMd, isCaptureKey, moveCur, reposOf, targetsOf, toFrictions, triageKey, type Friction } from './inbox.ts'
 
 test('a draft is the trimmed text and the repository; blank, over 1000, the closing marker or no repository cannot go', () => {
   assert.deepEqual(checkDraft('  slow\nsearch \t', ' /r '), { ok: true, text: 'slowsearch', repo: '/r' })
@@ -53,4 +53,44 @@ test('F opens the capture, but not while typing in a field or with a modifier', 
   assert.equal(isCaptureKey({ key: 'f', target: { tagName: 'DIV', isContentEditable: true } }), false)
   assert.equal(isCaptureKey({ key: 'f', target: null, metaKey: true }), false)
   assert.equal(isCaptureKey({ key: 'g', target: null }), false)
+})
+
+const body = { tagName: 'BODY' }
+const rows = (...ids: string[]): Friction[] => ids.map((id) => ({ id, text: `t-${id}`, at: 0, status: 'new', kind: 'friction' }))
+
+test('keyboard triage: j moves to row 2, k back, never outside the list', () => {
+  assert.deepEqual(triageKey({ key: 'j', target: body }), { kind: 'move', delta: 1 })
+  assert.deepEqual(triageKey({ key: 'k', target: body }), { kind: 'move', delta: -1 })
+  assert.equal(moveCur(0, 1, 3), 1)
+  assert.equal(moveCur(2, 1, 3), 2)
+  assert.equal(moveCur(0, -1, 3), 0)
+})
+
+test('keyboard triage: x and space select, s/b/d send to story, backlog, drop', () => {
+  assert.deepEqual(triageKey({ key: 'x', target: body }), { kind: 'select' })
+  assert.deepEqual(triageKey({ key: ' ', target: body }), { kind: 'select' })
+  assert.deepEqual(triageKey({ key: 's', target: body }), { kind: 'to', to: 'story' })
+  assert.deepEqual(triageKey({ key: 'B', target: body }), { kind: 'to', to: 'backlog' })
+  assert.deepEqual(triageKey({ key: 'd', target: body }), { kind: 'to', to: 'drop' })
+  assert.equal(triageKey({ key: 'u', target: body }), null)
+})
+
+test('keyboard triage: ignored while typing, with a modifier, and space on a button', () => {
+  for (const tagName of ['INPUT', 'TEXTAREA', 'SELECT']) assert.equal(triageKey({ key: 'd', target: { tagName } }), null)
+  assert.equal(triageKey({ key: 'd', target: { isContentEditable: true } }), null)
+  assert.equal(triageKey({ key: 'd', target: body, metaKey: true }), null)
+  assert.equal(triageKey({ key: ' ', target: { tagName: 'BUTTON' } }), null)
+})
+
+test('a triage key acts on the selection when there is one, else on the current row', () => {
+  const r = rows('a', 'b', 'c')
+  assert.deepEqual(targetsOf(r, [], 1), ['b'])
+  assert.deepEqual(targetsOf(r, ['c', 'a'], 1), ['a', 'c'])
+  assert.deepEqual(targetsOf(r, ['gone'], 2), ['c'])
+  assert.deepEqual(targetsOf([], [], 0), [])
+})
+
+test('export lists every entry with its status, kind and project', () => {
+  const f: Friction[] = [{ id: 'a', text: 'slow', at: 0, status: 'new', kind: 'friction', project: 'p' }, { id: 'b', text: 'want X', at: 0, status: 'drop', kind: 'need' }]
+  assert.equal(exportMd(f), '# Frictions and needs (Arbitre inbox)\n\n- [new] (friction) slow (p)\n- [drop] (need) want X\n')
 })

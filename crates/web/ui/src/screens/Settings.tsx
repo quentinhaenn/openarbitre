@@ -1,5 +1,5 @@
 // Settings (frame set, Safety first): real where a pilot setting action exists; the rest greyed.
-import { Bell, Boxes, Bot, FileText, Fingerprint, Layers, Shield } from 'lucide-react'
+import { Bell, Boxes, Bot, FileText, Fingerprint, Layers, Palette, Shield } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useStore } from '../store.tsx'
 import { useRoute } from '../route.ts'
@@ -8,17 +8,19 @@ import { Button, Card, cx, NotYet } from '../ui.tsx'
 import type { GreyedId } from '../greyed.ts'
 import { pilot } from '../api.ts'
 import { canSave, readTargets, toList, type TargetsRead } from '../settings.ts'
+import { FONTS, pref, setPref, THEMES } from '../theme.ts'
 
 const SECTIONS = [
   ['modules', 'Modules', Boxes],
   ['safety', 'Safety', Shield],
+  ['appearance', 'Appearance', Palette],
   ['agents', 'Agents', Bot],
   ['cycle', 'Steps by kind of code', Layers],
   ['notifs', 'Notifications', Bell],
   ['files', 'Instructions and skills', FileText],
 ] as const
 type Sec = (typeof SECTIONS)[number][0]
-const GREY: Record<Exclude<Sec, 'safety' | 'modules'>, GreyedId> = { agents: 'agentSettings', cycle: 'cycle', notifs: 'notifications', files: 'files' }
+const GREY: Record<Exclude<Sec, 'safety' | 'modules' | 'appearance'>, GreyedId> = { agents: 'agentSettings', cycle: 'cycle', notifs: 'notifications', files: 'files' }
 
 const Field = ({ label, effect, children }: { label: string; effect: string; children: ReactNode }) => (
   <div className="flex items-center justify-between gap-8 border-t border-zinc-100 px-5 py-4 first:border-t-0">
@@ -92,6 +94,35 @@ function Safety() {
   )
 }
 
+function Appearance() {
+  const [theme, setTheme] = useState(() => pref(localStorage, 'theme'))
+  const [font, setFont] = useState(() => pref(localStorage, 'font'))
+  return (
+    <Card>
+      <Field label="Theme" effect="Kept on this browser.">
+        <div role="group" aria-label="Theme" className="flex gap-2">
+          {THEMES.map((t) => (
+            <button key={t.id} aria-pressed={theme === t.id} onClick={() => (setPref('theme', t.id), setTheme(t.id))} className={cx('flex cursor-pointer flex-col items-center gap-1 rounded-md p-1 text-xs', theme === t.id ? 'ring-2 ring-indigo-600' : 'hover:bg-zinc-100')}>
+              <span className="flex h-7 w-16 items-end gap-0.5 rounded border border-zinc-300 p-1" style={{ background: t.bg }}>
+                <span className="h-2 w-2 rounded-sm" style={{ background: t.accent }} />
+                <span className="h-1 flex-1 rounded-sm opacity-40" style={{ background: t.accent }} />
+              </span>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </Field>
+      <Field label="Font" effect="Inter, JetBrains Mono and IBM Plex are used when installed on this machine, else the system font.">
+        <div role="group" aria-label="Font" className="flex gap-1">
+          {FONTS.map((f) => (
+            <button key={f.id} aria-pressed={font === f.id} onClick={() => (setPref('font', f.id), setFont(f.id))} className={cx('cursor-pointer rounded-md px-2.5 py-1 text-[13px]', font === f.id ? 'bg-zinc-900 text-white' : 'text-zinc-700 hover:bg-zinc-100')}>{f.label}</button>
+          ))}
+        </div>
+      </Field>
+    </Card>
+  )
+}
+
 function Modules({ focus }: { focus?: string }) {
   const s = useStore()
   const [pending, setPending] = useState<string | null>(null)
@@ -148,7 +179,7 @@ export function Settings() {
             </button>
           ))}
         </nav>
-        <div className="col-span-9 space-y-6">{sec === 'safety' ? <Safety /> : sec === 'modules' ? <Modules focus={route.m} /> : <NotYet part={GREY[sec]} />}</div>
+        <div className="col-span-9 space-y-6">{sec === 'safety' ? <Safety /> : sec === 'appearance' ? <Appearance /> : sec === 'modules' ? <Modules focus={route.m} /> : <NotYet part={GREY[sec]} />}</div>
       </div>
     </div>
   )
