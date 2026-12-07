@@ -264,7 +264,7 @@ fn account_set_and_merge_are_pilot_only() {
         .collect();
     assert_eq!(
         read,
-        ["prs.account.list", "prs.account.connect.status", "prs.list"]
+        ["prs.account.list", "prs.account.connection", "prs.list"]
     );
     let refused = arbitre_core::check_pilot(&all[1], Author::Assistant).expect_err("refused");
     assert_eq!(refused.id(), "pilot_only");
@@ -614,9 +614,7 @@ esac
 
 fn status(f: &Fixture) -> Value {
     for _ in 0..250 {
-        let s = f
-            .run("prs.account.connect.status", obj(&[]))
-            .expect("status");
+        let s = f.run("prs.account.connection", obj(&[])).expect("status");
         if field(&s, "state") != Value::Str("running".into()) {
             return s;
         }
@@ -641,6 +639,19 @@ fn connect_reports_the_login_and_binds_nothing_itself() {
         rows.iter()
             .all(|r| matches!(r, Value::Object(o) if !o.contains_key("login")))
     );
+}
+
+#[test]
+fn connect_status_and_its_one_time_code_are_for_the_interface_only() {
+    let mut f = fixture("connect-author");
+    connected(&mut f, "employer", "emp-login");
+    for a in [Author::Assistant, Author::CliUser, Author::System] {
+        let e = f
+            .as_author(a, "prs.account.connection", obj(&[]))
+            .unwrap_err();
+        assert_eq!(e.id(), "pilot_only", "{a:?}");
+    }
+    assert!(f.run("prs.account.connection", obj(&[])).is_ok());
 }
 
 #[test]

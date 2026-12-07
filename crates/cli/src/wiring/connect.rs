@@ -236,9 +236,24 @@ fn watch(
     } else {
         Err(("login_failed", "gh exited without signing in".into()))
     };
+    if result.is_ok() {
+        restore_active(bin, before);
+    }
     let mut g = lock(inner);
     g.child = None;
     g.result = Some(result);
+}
+
+/// `gh auth login` makes the new account active machine-wide; puts the previous one back.
+fn restore_active(bin: &str, before: &[(String, bool)]) {
+    let Some((prev, _)) = before.iter().find(|(_, active)| *active) else {
+        return;
+    };
+    let _ = Command::new(bin)
+        .args(["auth", "switch", "--hostname", "github.com", "--user", prev])
+        .env("GH_PROMPT_DISABLED", "1")
+        .stdin(Stdio::null())
+        .output();
 }
 
 #[cfg(test)]

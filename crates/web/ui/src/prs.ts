@@ -63,7 +63,7 @@ export function toPrList(d: Obj): PrList | null {
 
 export type Connect = { state: 'idle' | 'running' | 'done' | 'failed'; environment: string; code?: string; url?: string; login?: string; reason?: string }
 
-/** `prs.account.connect.status`: gh's web login (ST-79). The URL is kept only if it is a github.com page. */
+/** `prs.account.connection`: gh's web login (ST-79). The URL is kept only if it is a github.com page. */
 export function toConnect(d: Obj): Connect | null {
   const state = str(d, 'state')
   const environment = str(d, 'environment')

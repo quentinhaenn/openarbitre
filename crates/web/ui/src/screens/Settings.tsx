@@ -133,12 +133,12 @@ function GitHub() {
   const logins = accounts?.ok ? toAccounts(accounts.data) : {}
   const [env, setEnv] = useState<string | null>(null)
   const [c, setC] = useState<Connect | null>(null)
-  const can = s.can(['prs.account.connect', 'prs.account.connect.status', 'prs.account.set']).real
+  const can = s.can(['prs.account.connect', 'prs.account.connection', 'prs.account.set']).real
   useEffect(() => {
     if (!env) return
     let alive = true
     const tick = async () => {
-      const r = await read('prs.account.connect.status').catch(() => null)
+      const r = await read('prs.account.connection').catch(() => null)
       const x = r?.ok ? toConnect(r.data) : null
       if (!alive || !x) return
       setC(x)

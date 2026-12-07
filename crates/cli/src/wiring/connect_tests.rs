@@ -8,6 +8,9 @@ use super::*;
 
 const OLD: &str = r#"{"state":"success","active":true,"host":"github.com","login":"old-one","tokenSource":"keyring","scopes":"repo","gitProtocol":"https"}"#;
 
+const OLD_IDLE: &str =
+    r#"{"state":"success","active":false,"host":"github.com","login":"old-one"}"#;
+
 fn dir() -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
     let d = std::env::temp_dir().join(format!(
@@ -29,7 +32,8 @@ fn script(login_body: &str, new_login: &str) -> (String, PathBuf) {
     let body = format!(
         r#"#!/bin/sh
 case "$1 $2" in
-"auth status") if [ -e "{d}/signed" ]; then echo '{{"hosts":{{"github.com":[{new},{OLD}]}}}}'; else echo '{{"hosts":{{"github.com":[{OLD}]}}}}'; fi ;;
+"auth status") O='{OLD}'; [ -e "{d}/noactive" ] && O='{OLD_IDLE}'; if [ -e "{d}/signed" ]; then N='{new}'; echo '{{"hosts":{{"github.com":['"$N,$O"']}}}}'; else echo '{{"hosts":{{"github.com":['"$O"']}}}}'; fi ;;
+"auth switch") echo "$@" > "{d}/switch" ;;
 "auth login") echo "$@" > "{d}/argv"; {login_body}; touch "{d}/signed" ;;
 esac
 "#,
@@ -214,4 +218,27 @@ fn dropping_the_connect_kills_the_child() {
     assert!(alive());
     drop(c);
     assert!(!alive());
+}
+
+#[test]
+fn the_previously_active_account_is_put_back_after_a_login() {
+    let (bin, d) = script(PRINTS, "new-one");
+    let c = Connect::with_bin(&bin, 5_000, 2_000);
+    c.start("personal").unwrap();
+    assert_eq!(finished(&c).result, Some(Ok("new-one".into())));
+    let switch = std::fs::read_to_string(d.join("switch")).unwrap();
+    assert_eq!(
+        switch.trim(),
+        "auth switch --hostname github.com --user old-one"
+    );
+}
+
+#[test]
+fn nothing_is_switched_when_no_account_was_active() {
+    let (bin, d) = script(PRINTS, "new-one");
+    std::fs::write(d.join("noactive"), "").unwrap();
+    let c = Connect::with_bin(&bin, 5_000, 2_000);
+    c.start("personal").unwrap();
+    assert_eq!(finished(&c).result, Some(Ok("new-one".into())));
+    assert!(!d.join("switch").exists());
 }

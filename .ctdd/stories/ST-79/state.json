@@ -22,7 +22,9 @@
       "status": "done"
     },
     "8_review": {
-      "status": "todo"
+      "status": "done",
+      "file": ".ctdd/stories/ST-79/07_review.md",
+      "verdict": "APPROVED"
     }
   },
   "tasks": {
