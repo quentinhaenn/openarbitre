@@ -12,12 +12,10 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use arbitre_agents::exec::*;
-use arbitre_agents::gesture::is_critical;
 use arbitre_agents::key::rel_dir;
 use arbitre_agents::lease::{self, Launch, Running, TakeError, Taken, log_path, probe, stop_group};
 use arbitre_agents::pilot::CopyState;
 use arbitre_agents::refusal::*;
-use arbitre_agents::settings::Settings;
 use arbitre_core::{ActionDescriptor, ActionError, Author, Clock, Context, ItemOp, Output, Repo};
 use arbitre_core::{ModuleStore, Store, StoredStatus, Value, decode, encode};
 
@@ -489,13 +487,11 @@ impl<R: Repo> Agents<R> {
     }
 }
 
-/// `critical_targets` read against the gesture; an unreadable setting counts as critical.
+/// Whether the gesture is critical; an unreadable setting or a failed read counts as critical.
 async fn critical_of<S: Store>(ctx: &Context<'_, S>, g: &Gest) -> bool {
-    let Ok(st) = ctx.store.state("settings", "pilot").await else {
-        return true;
-    };
-    let targets = st.and_then(|s| s.text("critical_targets"));
-    !Settings::from_text(targets.as_deref()).is_ok_and(|s| !is_critical(&s, &g.target, &g.command))
+    critical_targets(&ctx.store)
+        .await
+        .map_or(true, |c| c.is(&g.target, &g.command))
 }
 
 /// The first line the envelope prints: `taken`, or `refused\t<id>\t<message>`.

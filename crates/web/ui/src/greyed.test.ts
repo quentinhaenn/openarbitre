@@ -1,7 +1,7 @@
 // The real-or-greyed decision and the Touch ID chip. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { availability, catalogueOf, GREYED, WEEK_NEEDS } from './greyed.ts'
+import { availability, catalogueOf, DAY_NEEDS, GREYED, WEEK_NEEDS } from './greyed.ts'
 import { chipText, originNote, toPresence } from './presence.ts'
 
 const cat = catalogueOf({ actions: [{ name: 'plan.list' }, { name: 'agents.session.list' }, { bad: 1 }] })
@@ -18,6 +18,10 @@ test('an unread catalogue greys everything', () => {
 
 test('every greyed part names the story or says there is none', () => {
   for (const [id, g] of Object.entries(GREYED)) assert.match(g.story, /ST-\d+|no story yet|after the V1/, id)
+})
+
+test('the pull request panel names the merge story and the decision-diff stories', () => {
+  assert.equal(GREYED.prs.story, 'ST-53 (merge), ST-24 and ST-64 (what it decides, rules that must hold)')
 })
 
 test('the chip shows the time left, rounded up, and why a window closed', () => {
@@ -46,4 +50,15 @@ test('each week control greys alone when the server lacks its action', () => {
   assert.deepEqual(availability(without('plan.block.set'), WEEK_NEEDS.blockSet), { real: false, missing: ['plan.block.set'] })
   assert.deepEqual(availability(without('plan.block.remove'), WEEK_NEEDS.blockRemove), { real: false, missing: ['plan.block.remove'] })
   assert.deepEqual(availability(without('plan.block.set'), WEEK_NEEDS.blockRemove), { real: true })
+})
+
+test('each day control greys alone when the server lacks its action', () => {
+  const all = ['plan.arbitrate', 'plan.arbitrate.apply', 'arbitre.item.answer']
+  const without = (a: string) => new Set(all.filter((x) => x !== a))
+  assert.deepEqual(availability(new Set(all), [...DAY_NEEDS.apply, ...DAY_NEEDS.answer]), { real: true })
+  assert.deepEqual(availability(without('plan.arbitrate'), DAY_NEEDS.view), { real: false, missing: ['plan.arbitrate'] })
+  assert.deepEqual(availability(without('plan.arbitrate.apply'), DAY_NEEDS.apply), { real: false, missing: ['plan.arbitrate.apply'] })
+  assert.deepEqual(availability(without('arbitre.item.answer'), DAY_NEEDS.answer), { real: false, missing: ['arbitre.item.answer'] })
+  assert.deepEqual(availability(without('arbitre.item.answer'), DAY_NEEDS.apply), { real: true })
+  assert.deepEqual(availability(without('plan.arbitrate.apply'), DAY_NEEDS.view), { real: true })
 })

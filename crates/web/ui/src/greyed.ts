@@ -22,13 +22,20 @@ export const WEEK_NEEDS = {
   blockRemove: ['plan.block.remove'],
 } as const satisfies Record<string, string[]>
 
+/** Actions behind each control of the day proposal (ST-13): a server lacking one greys only that control. */
+export const DAY_NEEDS = {
+  view: ['plan.arbitrate'],
+  apply: ['plan.arbitrate', 'plan.arbitrate.apply'],
+  answer: ['arbitre.item.answer'],
+} as const satisfies Record<string, string[]>
+
 /** Parts without an API yet: what the frame shows, and the story that makes it real. */
 export type Greyed = { title: string; what: string; story: string }
 export const GREYED = {
   overview: { title: 'My agent', what: 'The “My agent” chat above the project orchestrators, not tied to a project.', story: 'ST-71 (my agent chat)' },
   projects: { title: 'Projects: cards, menu counts and project home', what: 'Requests and sessions grouped by project, with counts.', story: 'ST-49 (needs a server with arbitre.project.list)' },
   messages: { title: 'Terminal of a session', what: 'Enter the terminal of a session.', story: 'ST-51' },
-  prs: { title: 'Pull requests', what: 'Pull requests for you, what each decides, rules that must hold, checks, Merge now and Hand to an agent.', story: 'ST-53' },
+  prs: { title: 'Pull requests', what: 'Pull requests for you, what each decides, rules that must hold, checks, Merge now and Hand to an agent.', story: 'ST-53 (merge), ST-24 and ST-64 (what it decides, rules that must hold)' },
   inbox: { title: 'Inbox of frictions and needs', what: 'Note a friction in one line from any screen, triage it later.', story: 'ST-54' },
   knowledge: { title: 'What the project knows, in the request panel', what: 'Notes linked to a request.', story: 'ST-55 (needs a server with arbitre.memory.search)' },
   substeps: { title: 'Sub-steps on a request', what: 'A checklist ticked by you, seen by the session that asked.', story: 'ST-56' },
@@ -40,6 +47,7 @@ export const GREYED = {
   agentSettings: { title: 'Agents: models, thinking, parallel sessions', what: 'Model and thinking per role, sessions at the same time.', story: 'no story yet (model and thinking per role)' },
   cycle: { title: 'Steps by kind of code', what: 'Which steps each kind of code goes through.', story: 'no story yet (zone profiles)' },
   notifications: { title: 'Notifications', what: 'The bell, the seven kinds, mute and browser notifications.', story: 'no story yet' },
+  usage: { title: 'Usage gauges', what: 'The 5-hour and 7-day usage with reset time, and the 80 % alert.', story: 'ST-43 (needs a server with agents.limits.show)' },
   files: { title: 'Instructions and skills', what: 'Edit CLAUDE.md, AGENTS.md and skills for every session.', story: 'no story yet' },
 } as const satisfies Record<string, Greyed>
 export type GreyedId = keyof typeof GREYED

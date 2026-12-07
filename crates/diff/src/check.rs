@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::compare;
 use crate::facts::{Extraction, Location, QName, Reader, Reference, Scope, Snapshot};
 use crate::invariants::{self, Bypass, Invariant, Invariants, Issue, Rule};
 use crate::report::{Bypassed, Report, Suspect, UnreadableEntry, Violation};
@@ -56,6 +57,73 @@ fn extension(path: &str) -> Option<&str> {
 
 /// The report for declared `invariants` on `snapshot`.
 pub fn run(invariants: &Invariants, snapshot: &Snapshot, readers: &[&dyn Reader]) -> Report {
+    run_detailed(invariants, snapshot, readers).0
+}
+
+/// `run`, plus the files read without error that some invariant's scope reaches (ST-26 RG-ST26-8).
+pub fn run_detailed(
+    invariants: &Invariants,
+    snapshot: &Snapshot,
+    readers: &[&dyn Reader],
+) -> (Report, BTreeSet<String>) {
+    let all = extract(snapshot, readers);
+    let covered = covered(invariants, &all);
+    (report(invariants, &all, snapshot, readers), covered)
+}
+
+fn covered(invariants: &Invariants, all: &Extraction) -> BTreeSet<String> {
+    let broken: BTreeSet<&str> = all.unreadable.iter().map(|u| u.path.as_str()).collect();
+    all.checked
+        .iter()
+        .filter(|(p, _)| !broken.contains(p.as_str()))
+        .filter(|(_, s)| invariants.invariants.iter().any(|i| in_scope(s, i)))
+        .map(|(p, _)| p.clone())
+        .collect()
+}
+
+/// The report of `head` applied together with every `base` invariant it does not repeat
+/// (RG-ST24-4 to 7); `sha` and `changed` come from the repository.
+pub fn run_union(
+    base: &Invariants,
+    head: &Invariants,
+    sha_changed: (&str, Vec<String>),
+    snapshot: &Snapshot,
+    readers: &[&dyn Reader],
+) -> Report {
+    run_union_detailed(base, head, sha_changed, snapshot, readers).0
+}
+
+/// `run_union`, plus the covered files of the union (see `run_detailed`).
+pub fn run_union_detailed(
+    base: &Invariants,
+    head: &Invariants,
+    (sha, changed): (&str, Vec<String>),
+    snapshot: &Snapshot,
+    readers: &[&dyn Reader],
+) -> (Report, BTreeSet<String>) {
+    let all = extract(snapshot, readers);
+    let u = compare::union(base, head);
+    let covered = covered(&u, &all);
+    let mut r = report(&u, &all, snapshot, readers);
+    r.invariants = u
+        .invariants
+        .iter()
+        .map(|i| &i.name)
+        .collect::<BTreeSet<_>>()
+        .len();
+    r.weakened = compare::weakened(
+        base,
+        head,
+        &violations(base, &all),
+        &violations(head, &all),
+        &r.suspect,
+    );
+    r.base = Some(sha.to_string());
+    r.changed_files = changed;
+    (r, covered)
+}
+
+fn extract(snapshot: &Snapshot, readers: &[&dyn Reader]) -> Extraction {
     let mut all = Extraction::default();
     for r in readers {
         let e = r.read(snapshot);
@@ -67,7 +135,16 @@ pub fn run(invariants: &Invariants, snapshot: &Snapshot, readers: &[&dyn Reader]
         all.not_checked.extend(e.not_checked);
         all.checked.extend(e.checked);
     }
-    let (unreadable, bypassed) = unreadable_and_bypassed(invariants, &all, snapshot);
+    all
+}
+
+fn report(
+    invariants: &Invariants,
+    all: &Extraction,
+    snapshot: &Snapshot,
+    readers: &[&dyn Reader],
+) -> Report {
+    let (unreadable, bypassed) = unreadable_and_bypassed(invariants, all, snapshot);
     let mut not_checked: BTreeSet<String> = all.not_checked.iter().cloned().collect();
     not_checked.extend(
         snapshot
@@ -86,23 +163,21 @@ pub fn run(invariants: &Invariants, snapshot: &Snapshot, readers: &[&dyn Reader]
         not_checked: not_checked.into_iter().collect(),
         suspect: suspect(invariants, &all.modules),
         unreadable,
-        violations: violations(invariants, &all),
+        violations: violations(invariants, all),
+        ..Report::default()
     }
 }
 
 fn violations(invariants: &Invariants, all: &Extraction) -> Vec<Violation> {
-    // (at, invariant, rule, found, from, description): the set dedups and orders.
-    let mut found: BTreeSet<(Location, String, &str, String, String, String)> = BTreeSet::new();
+    // Key (at, invariant, rule, found) dedups and orders; the first version listed (head's,
+    // in a union) keeps its description (RG-ST24-5).
+    type Key = (Location, String, &'static str, String);
+    let mut found: BTreeMap<Key, (String, String)> = BTreeMap::new();
     for i in &invariants.invariants {
         let mut add = |at: &Location, rule, what: String, from: &QName| {
-            found.insert((
-                at.clone(),
-                i.name.clone(),
-                rule,
-                what,
-                from.to_string(),
-                i.description.clone(),
-            ));
+            found
+                .entry((at.clone(), i.name.clone(), rule, what))
+                .or_insert_with(|| (from.to_string(), i.description.clone()));
         };
         match &i.rule {
             Rule::Imports(list) => hits(i, list, &all.references, |r| {
@@ -132,7 +207,7 @@ fn violations(invariants: &Invariants, all: &Extraction) -> Vec<Violation> {
     found
         .into_iter()
         .map(
-            |(at, invariant, rule, found, from, description)| Violation {
+            |((at, invariant, rule, found), (from, description))| Violation {
                 at: at.to_string(),
                 description,
                 from,
@@ -164,7 +239,8 @@ fn suspect(invariants: &Invariants, modules: &[QName]) -> Vec<Suspect> {
             no_code_matches: i.from.to_string(),
         })
         .collect();
-    out.sort_by(|a, b| a.invariant.cmp(&b.invariant));
+    out.sort_by(|a, b| (&a.invariant, &a.no_code_matches).cmp(&(&b.invariant, &b.no_code_matches)));
+    out.dedup();
     out
 }
 

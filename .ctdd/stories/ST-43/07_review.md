@@ -30,3 +30,26 @@ Phase 8: the `reviewer` and `ponytail:ponytail-review` skills were invoked on th
 
 ## Mutation catch-up (suspended this sprint)
 `crates/agents/src/limit.rs`, `crates/cli/src/wiring/agents_limit.rs`, `crates/cli/src/status_line.rs`.
+
+# PR 2 section (T-4, T-5: the interface)
+
+Phase 8: `ponytail:ponytail-review` invoked on `origin/st-43-pr1..st-43-2`, applied by hand; the `reviewer` axes (conformity to RG-ST43-4.x as amended by A-3, mutation by hand) applied by hand.
+
+## Verdict: APPROVED, with the gaps below named.
+
+## Conformity
+| Rule | Status | Notes |
+|---|---|---|
+| RG-ST43-4.2, INV-ST43-8 | covered | `usage.test.ts`: 79.9 / 80, age 14 / 15 / 16 min, reset at `nowMs == resets_at`, unavailable, weekday, malformed |
+| RG-ST43-4.3 (amended by A-3: top bar, not sidebar) | covered, page not unit-tested | chips next to the Touch ID chip, one `role="alert"` banner per alert with Hide (memory only), `GREYED.usage` when the catalogue lacks the action, "cannot read the usage" on a failed read; looked at in the real page (see PR body) |
+| RG-ST43-4.4 | deferred | the "n blocked" sub-line needs `blocked` from PR 3 |
+
+## Gaps
+- No React test harness in the repo: the component and the banner are checked by eye in the real page, not by a test.
+- Greyed and failed-read chips were not looked at in a browser.
+
+## Findings applied
+- Ponytail: nothing to cut; one read shared by the chips and the banners (a hook called once in `Shell`).
+
+## Wrong cases tried
+`usage.ts`: `>` for `>=` at 80; age `>=` for `>`; reset `>` for `>=`; alert `<` for `<=` at the reset; percentage upper bound dropped; weekday never shown (always `HH:MM`); unavailable short text showing `0 %`. Each made `usage.test.ts` fail.

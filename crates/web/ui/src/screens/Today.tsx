@@ -1,10 +1,11 @@
-// Today (frames 04, 04b): your list in the server's order, the day against its capacity, what slipped, the overflow proposal. Real: plan.list, move, done, add, day, capacity, overflow, push. Greyed: calendar.
+// Today (frames 04, 04b): your list in the server's order, the day against its capacity, what slipped, the overflow proposal. Real: plan.list, move, done, add, day, capacity, overflow, push. The Calendar card shows the day proposal (arbitrate) or the week; its timeline stays greyed.
 import { AlertCircle, ArrowDown, ArrowUp, Check, GripVertical, Minus, Plus, Undo2 } from 'lucide-react'
 import { Fragment, useState } from 'react'
 import { list, post, read, type Result } from '../api.ts'
 import { filterItems, FILTERS, hm, positionAt, slippedLine, stepCapacity, toDay, toItem, toProposal, type Filter, type Item, type Proposal } from '../model.ts'
 import { outcomeLine } from '../card.ts'
-import { WEEK_NEEDS } from '../greyed.ts'
+import { DAY_NEEDS, WEEK_NEEDS } from '../greyed.ts'
+import { DayView } from './Day.tsx'
 import { WeekView } from './Week.tsx'
 import { href } from '../route.ts'
 import { useRead, useStore } from '../store.tsx'
@@ -20,6 +21,7 @@ export function Today() {
   const [filter, setFilter] = useState<Filter>('all')
   const [view, setView] = useState<'day' | 'week'>('day')
   const weekReal = s.can([...WEEK_NEEDS.view]).real
+  const dayReal = s.can([...DAY_NEEDS.view]).real
   const [drag, setDrag] = useState<{ from: number; over: number | null } | null>(null)
   const items = r?.ok ? list(r.data, 'items').flatMap((o) => toItem(o) ?? []) : []
   const today = items.filter((i) => !i.later)
@@ -115,7 +117,7 @@ export function Today() {
             <Button size="sm" v={view === 'week' ? 'primary' : 'outline'} aria-pressed={view === 'week'} disabled={!weekReal} title={weekReal ? undefined : 'This server has no week plan yet.'} onClick={() => setView('week')}>Week</Button>
           </div>
         </div>
-        {view === 'week' && weekReal ? <WeekView /> : <NotYet part="calendar" inline />}
+        {view === 'week' && weekReal ? <WeekView /> : dayReal ? <DayView /> : <NotYet part="calendar" inline />}
       </Card>
       <Card className="overflow-hidden">
         <CardHead title="In order" sub="The server's order. Drag a task by its handle, or focus the handle and press the up or down arrow; the buttons do the same." />

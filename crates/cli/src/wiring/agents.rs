@@ -7,7 +7,9 @@ use arbitre_agents::gesture::{CopyFacts, Deposit, Form, Gesture, check, is_criti
 use arbitre_agents::key::{generation_id, id, strip_control, texts};
 use arbitre_agents::launcher::Launcher;
 use arbitre_agents::pilot::Extension;
-use arbitre_agents::refusal::{FORM_INVALID, KEY_COLLISION, ORCHESTRATOR_NO_MERGE, Refusal};
+use arbitre_agents::refusal::{
+    FORM_INVALID, KEY_COLLISION, ORCHESTRATOR_NO_MERGE, Refusal, SCOPE_INVALID,
+};
 use arbitre_agents::report::{batch_id, parse_point, parse_question, point_id, question_id};
 use arbitre_agents::settings::Settings;
 use arbitre_core::{
@@ -337,10 +339,20 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let d = deposit_of(form, input);
         let unblocks = strings(input, "unblocks");
         let view = &ctx.store;
-        let state = view.state("settings", "pilot").await.map_err(map_store)?;
-        let targets = state.and_then(|st| st.text("critical_targets"));
-        let settings = Settings::from_text(targets.as_deref()).unwrap_or_default();
-        let g = match check(&d, &settings) {
+        let critical = critical_targets(view).await?;
+        let checked =
+            check(&d, critical.0.as_ref().unwrap_or(&Settings::default())).and_then(|g| {
+                if critical.is(&g.target, &d.command) && g.scope != "production" {
+                    Err(Refusal::new(
+                        SCOPE_INVALID,
+                        "scope",
+                        "critical target needs production",
+                    ))
+                } else {
+                    Ok(g)
+                }
+            });
+        let g = match checked {
             Ok(g) => g,
             Err(r) => {
                 return self
@@ -879,6 +891,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 "agents.gesture.decide" => self.deposit(Form::Decision, &input, ctx).await,
                 "agents.report" => self.report(&input, ctx).await,
                 "agents.gesture.list" => gestures(&ctx.store).await,
+                pilot::SETTINGS_GET => pilot::settings_get(ctx).await,
                 pilot::GRANT
                 | pilot::REVOKE
                 | pilot::SEND_BACK
@@ -993,13 +1006,24 @@ fn yes(b: bool) -> Value {
     Value::Str(if b { "yes" } else { "no" }.into())
 }
 
-/// `critical_targets` as `gesture show` reads them; an unreadable setting is empty.
-pub(super) async fn critical_settings<S: Store>(
+/// The pilot's `critical_targets`; unreadable (`None`) makes every request critical (ST-44b).
+/// The one reading for the deposit, `gesture show`, the waiting list and the executor.
+pub(super) struct Critical(Option<Settings>);
+
+impl Critical {
+    pub(super) fn is(&self, target: &str, command: &str) -> bool {
+        self.0
+            .as_ref()
+            .is_none_or(|s| is_critical(s, target, command))
+    }
+}
+
+pub(super) async fn critical_targets<S: Store>(
     view: &ModuleStore<'_, S>,
-) -> Result<Settings, ActionError> {
+) -> Result<Critical, ActionError> {
     let st = view.state("settings", "pilot").await.map_err(map_store)?;
     let targets = st.and_then(|s| s.text("critical_targets"));
-    Ok(Settings::from_text(targets.as_deref()).unwrap_or_default())
+    Ok(Critical(Settings::from_text(targets.as_deref()).ok()))
 }
 
 /// A waiting request as plain facts (ST-49 RG-ST49-2.1).
@@ -1023,7 +1047,7 @@ pub(crate) async fn waiting<S: Store>(
     view: &ModuleStore<'_, S>,
 ) -> Result<Vec<RequestFact>, ActionError> {
     let (items, _) = view.items().await.map_err(map_store)?;
-    let settings = critical_settings(view).await?;
+    let critical = critical_targets(view).await?;
     let mut out = Vec::new();
     for (id, st) in view.records("gesture").await.map_err(map_store)? {
         let live = |i: &&Item| {
@@ -1037,7 +1061,7 @@ pub(crate) async fn waiting<S: Store>(
             verified: t("verified") == "1",
             session: t("session"),
             repo: t("repo"),
-            critical: is_critical(&settings, &t("target"), &t("command")),
+            critical: critical.is(&t("target"), &t("command")),
             form: t("form"),
             authorized: !t("authorized").is_empty(),
             id,

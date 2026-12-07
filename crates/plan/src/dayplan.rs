@@ -187,13 +187,17 @@ pub(crate) async fn summary<S: Store>(
         .filter(|r| day::slipped(pile.planned(&r.id).as_deref(), true, &today))
         .count();
     let over = load.saturating_sub(u64::from(cap));
+    let later = (pile.order.iter())
+        .filter_map(|r| pile.find(&r.id))
+        .filter(|i| day::later(pile.planned(&i.id).as_deref(), true, &today))
+        .count();
     Ok(object([
         ("agenda", Value::Str(source.into())),
         ("blocks", Value::Int(i64::from(day_cap.blocks))),
         ("capacity", Value::Int(i64::from(cap))),
         ("date", Value::Str(today)),
         ("fits", count(fits)),
-        ("later", count(pile.order.len() - list.len())),
+        ("later", count(later)),
         ("load", count(load)),
         ("over", count(over)),
         ("overflow", Value::Bool(over > 0)),

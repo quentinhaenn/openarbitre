@@ -1,0 +1,388 @@
+//! ST-24: revision reads and `check_against` on real two-commit git repositories, no network
+//! (RG-ST24-1 to 8, cases 1, 2, 4 to 6, 14 to 19, 21 to 23).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use arbitre_core::{ActionError, Category, Value, encode};
+use arbitre_diff::{check, check_against, repo};
+
+fn tmp(tag: &str) -> PathBuf {
+    static N: AtomicU32 = AtomicU32::new(0);
+    let p = std::env::temp_dir().join(format!(
+        "arbitre-base-{}-{}-{tag}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = fs::remove_dir_all(&p);
+    fs::create_dir_all(&p).unwrap();
+    p.canonicalize().unwrap()
+}
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .current_dir(dir)
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+fn put(dir: &Path, rel: &str, text: &str) {
+    let p = dir.join(rel);
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    fs::write(p, text).unwrap();
+}
+
+fn commit(dir: &Path, msg: &str) -> String {
+    git(dir, &["add", "-A"]);
+    git(dir, &["commit", "-q", "--allow-empty", "-m", msg]);
+    git(dir, &["rev-parse", "HEAD"])
+}
+
+const PKG: &str = "[package]\nname = \"demo\"\n";
+const INV: &str = ".arbitre/invariants.toml";
+const CLEAN: &str = "pub struct M;\n";
+const DIRTY: &str = "use std::fmt;\npub struct M;\n";
+const A_NO_STORE: &str = "[[invariant]]\nname = \"a-no-store\"\ndescription = \"No store.\"\nfrom = \"rust:demo\"\nnever_imports = [\"rust:demo_store\"]\n";
+const B_NO_STD: &str = "[[invariant]]\nname = \"b-no-std\"\ndescription = \"No std.\"\nfrom = \"rust:demo\"\nnever_imports = [\"rust:std\"]\n";
+
+fn i2() -> String {
+    format!("format = 1\n{A_NO_STORE}{B_NO_STD}")
+}
+
+fn only_a() -> String {
+    format!("format = 1\n{A_NO_STORE}")
+}
+
+/// Commit A (`lib`, `inv`), then the working tree at commit B built by `pr`.
+fn pr(tag: &str, lib: &str, inv: Option<&str>, change: impl FnOnce(&Path)) -> (PathBuf, String) {
+    let d = tmp(tag);
+    git(&d, &["init", "-q"]);
+    put(&d, "Cargo.toml", PKG);
+    put(&d, "src/lib.rs", lib);
+    if let Some(i) = inv {
+        put(&d, INV, i);
+    }
+    let a = commit(&d, "base");
+    change(&d);
+    commit(&d, "pr");
+    (d, a)
+}
+
+fn data(e: &ActionError) -> String {
+    encode(e.data().expect("data"))
+}
+
+fn weakened_of(e: &ActionError) -> String {
+    let d = data(e);
+    let i = d.find("\"weakened\":[").expect("weakened");
+    let rest = &d[i + 11..];
+    rest[..=rest.find(']').unwrap()].to_string()
+}
+
+fn removed(name: &str, n: usize) -> String {
+    format!(
+        "{{\"detail\":\"removed from .arbitre/invariants.toml; the base version still applies\",\"invariant\":\"{name}\",\"kind\":\"removed\",\"violations\":{n}}}"
+    )
+}
+
+#[test]
+fn removed_and_violated_fails_with_the_base_rule() {
+    let (d, a) = pr("c2", CLEAN, Some(&i2()), |d| {
+        put(d, INV, &only_a());
+        put(d, "src/lib.rs", DIRTY);
+    });
+    assert!(check(&d).is_ok(), "without --base the removal passes");
+    let e = check_against(&d, Some(&a)).unwrap_err();
+    assert_eq!((e.category(), e.id()), (Category::Refusal, "check_failed"));
+    assert_eq!(
+        e.message(),
+        "diff check failed: 1 violation, 1 invariant weakened"
+    );
+    let json = data(&e);
+    assert!(json.contains(&format!("\"base\":\"{a}\"")), "{json}");
+    assert!(json.contains("\"at\":\"src/lib.rs:1:5\""), "{json}");
+    assert!(
+        json.contains("\"changed_files\":[\".arbitre/invariants.toml\",\"src/lib.rs\"]"),
+        "{json}"
+    );
+    assert!(
+        json.contains("\"counts\":{\"bypassed\":0,\"changed_files\":2,"),
+        "{json}"
+    );
+    assert_eq!(weakened_of(&e), format!("[{}]", removed("b-no-std", 1)));
+    assert_eq!(data(&e), data(&check_against(&d, Some(&a)).unwrap_err()));
+}
+
+#[test]
+fn deleted_or_emptied_file_does_not_end_the_check() {
+    for (tag, change) in [("c4", None), ("c5", Some("# nothing left\n"))] {
+        let (d, a) = pr(tag, CLEAN, Some(&i2()), |d| {
+            match change {
+                None => fs::remove_file(d.join(INV)).unwrap(),
+                Some(t) => put(d, INV, t),
+            }
+            put(d, "src/lib.rs", DIRTY);
+        });
+        let e = check_against(&d, Some(&a)).unwrap_err();
+        assert_eq!(
+            e.message(),
+            "diff check failed: 1 violation, 2 invariants weakened",
+            "{tag}"
+        );
+        assert_eq!(
+            weakened_of(&e),
+            format!("[{},{}]", removed("a-no-store", 0), removed("b-no-std", 1)),
+            "{tag}"
+        );
+    }
+}
+
+#[test]
+fn deleted_file_with_clean_code_passes_with_two_removed() {
+    let (d, a) = pr("c6", CLEAN, Some(&i2()), |d| {
+        fs::remove_file(d.join(INV)).unwrap()
+    });
+    let v = check_against(&d, Some(&a)).unwrap();
+    let json = encode(&v);
+    assert!(json.contains("\"verdict\":\"pass\""), "{json}");
+    assert!(!json.contains("no invariant declared"), "{json}");
+    assert!(
+        json.contains("\"counts\":{\"bypassed\":0,\"changed_files\":1,"),
+        "{json}"
+    );
+    assert!(
+        json.contains(&format!(
+            "\"weakened\":[{},{}]",
+            removed("a-no-store", 0),
+            removed("b-no-std", 0)
+        )),
+        "{json}"
+    );
+}
+
+#[test]
+fn base_without_a_file_adds_no_weakening() {
+    let (d, a) = pr("c14", DIRTY, None, |d| put(d, INV, &i2()));
+    let e = check_against(&d, Some(&a)).unwrap_err();
+    assert_eq!(e.message(), "diff check failed: 1 violation");
+    let json = data(&e);
+    assert!(json.contains("\"weakened\":[]"), "{json}");
+    assert!(json.contains(&format!("\"base\":\"{a}\"")), "{json}");
+}
+
+#[test]
+fn nothing_declared_at_both_ends_is_the_note_with_the_base_keys() {
+    let (d, a) = pr("none", DIRTY, None, |d| put(d, "README.md", "x\n"));
+    let json = encode(&check_against(&d, Some(&a)).unwrap());
+    assert!(
+        json.contains("\"note\":\"no invariant declared; write them in .arbitre/invariants.toml\""),
+        "{json}"
+    );
+    assert!(json.contains("\"changed_files\":[\"README.md\"]"), "{json}");
+}
+
+#[test]
+fn refused_base_file_is_treated_as_none_with_a_note() {
+    let broken = "format = 2\n";
+    let (d, a) = pr("c15", CLEAN, Some(broken), |d| put(d, INV, &i2()));
+    let json = encode(&check_against(&d, Some(&a)).unwrap());
+    assert!(
+        json.contains("\"note\":\"base invariants file refused (1 problem): treated as none\""),
+        "{json}"
+    );
+    assert!(json.contains("\"weakened\":[]"), "{json}");
+    assert!(json.contains("\"invariants\":2"), "{json}");
+}
+
+#[test]
+fn head_file_refused_wins_over_the_base() {
+    let (d, a) = pr("c16", CLEAN, Some(&i2()), |d| {
+        put(d, INV, "format = 1\n[[invariant]]\nname = \"x\"\n")
+    });
+    let e = check_against(&d, Some(&a)).unwrap_err();
+    assert_eq!(
+        (e.category(), e.id()),
+        (Category::ToolError, "invariants_refused")
+    );
+    // base_invalid (shape) comes before reading the head file; base_unreadable after it.
+    assert_eq!(
+        check_against(&d, Some("-x")).unwrap_err().id(),
+        "base_invalid"
+    );
+    assert_eq!(
+        check_against(&d, Some(&"0".repeat(40))).unwrap_err().id(),
+        "invariants_refused"
+    );
+}
+
+#[test]
+fn missing_or_malformed_base_is_a_tool_error() {
+    let (d, _) = pr("c17", CLEAN, Some(&i2()), |_| {});
+    let zeros = "0".repeat(40);
+    let e = check_against(&d, Some(&zeros)).unwrap_err();
+    assert_eq!(
+        (e.category(), e.id()),
+        (Category::ToolError, "base_unreadable")
+    );
+    assert_eq!(
+        e.message(),
+        format!(
+            "cannot read base {zeros}: no merge-base with the checked-out code; fetch the history (actions/checkout: fetch-depth: 0)"
+        )
+    );
+    for bad in ["-x", "", "--output=/tmp/arbitre-never"] {
+        let e = check_against(&d, Some(bad)).unwrap_err();
+        assert_eq!(
+            (e.category(), e.id()),
+            (Category::ToolError, "base_invalid"),
+            "{bad:?}"
+        );
+        assert_eq!(e.message(), "base must be a revision, not an option");
+    }
+    assert!(!Path::new("/tmp/arbitre-never").exists());
+    // Refused before any process starts: a directory git cannot run in still says base_invalid.
+    assert_eq!(
+        repo::merge_base(&d.join("nowhere"), "-x").unwrap_err().id(),
+        "base_invalid"
+    );
+}
+
+#[test]
+fn shallow_clone_without_the_base_is_base_unreadable() {
+    let (d, a) = pr("shallow", CLEAN, Some(&i2()), |d| {
+        put(d, "src/lib.rs", DIRTY)
+    });
+    let c = tmp("shallow-clone");
+    let url = format!("file://{}", d.display());
+    git(&c, &["clone", "-q", "--depth", "1", &url, "w"]);
+    let e = check_against(&c.join("w"), Some(&a)).unwrap_err();
+    assert_eq!(e.id(), "base_unreadable");
+}
+
+#[test]
+fn base_is_the_merge_base_not_the_tip() {
+    let (d, a) = pr("c23", CLEAN, Some(&i2()), |d| put(d, "pr.txt", "pr\n"));
+    // The target branch advances after the PR branched: unrelated change to the invariants.
+    git(&d, &["branch", "target", &a]);
+    git(&d, &["switch", "-q", "target"]);
+    put(&d, INV, &only_a());
+    put(&d, "other.txt", "x\n");
+    let tip = commit(&d, "target moves on");
+    git(&d, &["switch", "-q", "-"]);
+    assert_eq!(repo::merge_base(&d, "target").unwrap(), a);
+    assert_ne!(repo::merge_base(&d, "target").unwrap(), tip);
+    let v = check_against(&d, Some("target")).unwrap();
+    let json = encode(&v);
+    assert!(json.contains("\"weakened\":[]"), "{json}");
+    assert!(json.contains("\"changed_files\":[\"pr.txt\"]"), "{json}");
+}
+
+#[test]
+fn base_equal_to_head_adds_exactly_three_keys() {
+    let (d, _) = pr("c19", CLEAN, Some(&i2()), |_| {});
+    let plain = check(&d).unwrap();
+    let with = check_against(&d, Some("HEAD")).unwrap();
+    let (Value::Object(mut with), Value::Object(plain)) = (with, plain) else {
+        unreachable!()
+    };
+    assert_eq!(with.remove("weakened"), Some(Value::List(vec![])));
+    assert_eq!(with.remove("changed_files"), Some(Value::List(vec![])));
+    assert_eq!(
+        with.remove("base"),
+        Some(Value::Str(git(&d, &["rev-parse", "HEAD"])))
+    );
+    let Some(Value::Object(c)) = with.get_mut("counts") else {
+        unreachable!()
+    };
+    assert_eq!(c.remove("weakened"), Some(Value::Int(0)));
+    assert_eq!(c.remove("changed_files"), Some(Value::Int(0)));
+    assert_eq!(Value::Object(with), Value::Object(plain));
+}
+
+#[test]
+fn no_base_is_the_old_check() {
+    let (d, _) = pr("c1", DIRTY, Some(&only_a()), |_| {});
+    assert_eq!(check(&d), check_against(&d, None));
+    let e = check_against(&tmp("outside"), Some("-x")).unwrap_err();
+    assert_eq!(e.id(), "not_a_repository");
+}
+
+#[test]
+fn changed_lists_tracked_paths_sorted_and_without_renames() {
+    let (d, a) = pr("c21", CLEAN, Some(&i2()), |d| {
+        put(d, "src/lib.rs", DIRTY);
+        fs::remove_file(d.join(INV)).unwrap();
+        put(d, "b/new.txt", "n\n");
+        put(d, "a dir/space name.txt", "n\n");
+    });
+    put(&d, "untracked.txt", "u\n");
+    assert_eq!(
+        repo::changed(&d, &a).unwrap(),
+        [
+            ".arbitre/invariants.toml",
+            "a dir/space name.txt",
+            "b/new.txt",
+            "src/lib.rs"
+        ]
+    );
+    assert_eq!(repo::changed(&d, "HEAD").unwrap(), Vec::<String>::new());
+}
+
+#[test]
+fn invariants_blob_at_a_revision() {
+    let (d, a) = pr("blob", CLEAN, Some(&i2()), |d| {
+        fs::remove_file(d.join(INV)).unwrap()
+    });
+    assert_eq!(repo::read_invariants_at(&d, &a), Ok(Some(i2())));
+    let head = git(&d, &["rev-parse", "HEAD"]);
+    assert_eq!(repo::read_invariants_at(&d, &head), Ok(None));
+}
+
+#[test]
+fn invariants_blob_symlink_directory_and_bad_utf8_are_refused() {
+    let issue = |d: &Path| {
+        repo::read_invariants_at(d, &git(d, &["rev-parse", "HEAD"]))
+            .unwrap_err()
+            .to_string()
+    };
+    let (d, _) = pr("link", CLEAN, None, |d| {
+        fs::create_dir_all(d.join(".arbitre")).unwrap();
+        std::os::unix::fs::symlink("elsewhere.toml", d.join(INV)).unwrap();
+    });
+    assert_eq!(
+        issue(&d),
+        format!("{INV}: cannot read the file (symbolic link)")
+    );
+    let (d, _) = pr("dir", CLEAN, None, |d| {
+        put(d, ".arbitre/invariants.toml/x", "x")
+    });
+    assert_eq!(
+        issue(&d),
+        format!("{INV}: cannot read the file (not a regular file)")
+    );
+    let (d, _) = pr("utf8", CLEAN, None, |d| {
+        fs::create_dir_all(d.join(".arbitre")).unwrap();
+        fs::write(d.join(INV), [0xff, 0xfe, b'\n']).unwrap();
+    });
+    assert_eq!(
+        issue(&d),
+        format!("{INV}: cannot read the file (not valid UTF-8)")
+    );
+}
