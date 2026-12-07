@@ -569,8 +569,8 @@ fn case_15_a_second_urgent_item_that_does_not_fit_is_a_question_not_a_change() {
     assert_eq!(text(&list(&again, "questions")[0], "state"), "open");
     assert_eq!(
         m.planned().values().filter(|d| *d == "not planned").count(),
-        2,
-        "u2 and the question item"
+        1,
+        "u2 only: the question is not listed"
     );
 }
 
@@ -831,6 +831,12 @@ fn case_41_a_question_is_not_work() {
     assert_eq!(stay(&d).len(), 1);
     assert!(list(&d, "moves").is_empty() && list(&d, "changes").is_empty());
     let q = &m.questions()[0];
+    let listed = m.call("plan.list", inp(&[])).unwrap();
+    assert!(list(&listed, "items").iter().all(|i| text(i, "id") != q.id));
+    for name in ["plan.edit", "plan.move"] {
+        let e = m.call(name, inp(&[("id", s(&q.id)), ("day", s("2099-01-01"))]));
+        assert!(e.is_err(), "{name} reaches a question");
+    }
     let day = m.call("plan.day", inp(&[])).unwrap();
     assert_eq!((int(&day, "load"), int(&day, "later")), (480, 0));
     let week = m.call("plan.week", inp(&[("span", n(14))])).unwrap();

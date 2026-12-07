@@ -12,7 +12,7 @@ use crate::actions::first_sight;
 use crate::agenda::Agenda;
 use crate::block::{self, Recurring};
 use crate::item::{self, object};
-use crate::{Pile, blockact, day, is_plan_question, map_store, own_changes, prop, today, write};
+use crate::{Pile, blockact, day, map_store, own_changes, prop, today, write};
 
 fn int_schema() -> Schema {
     Schema::Integer {
@@ -159,7 +159,6 @@ fn day_list<'a>(pile: &'a Pile, today: &str, capacity: u32) -> (Vec<&'a Item>, u
         .order
         .iter()
         .filter_map(|r| pile.find(&r.id))
-        .filter(|i| !is_plan_question(i))
         .filter(|i| !day::later(pile.planned(&i.id).as_deref(), true, today))
         .collect();
     let durations: Vec<u32> = list.iter().map(|i| pile.ext(i).duration).collect();
@@ -190,9 +189,7 @@ pub(crate) async fn summary<S: Store>(
     let over = load.saturating_sub(u64::from(cap));
     let later = (pile.order.iter())
         .filter_map(|r| pile.find(&r.id))
-        .filter(|i| {
-            !is_plan_question(i) && day::later(pile.planned(&i.id).as_deref(), true, &today)
-        })
+        .filter(|i| day::later(pile.planned(&i.id).as_deref(), true, &today))
         .count();
     Ok(object([
         ("agenda", Value::Str(source.into())),

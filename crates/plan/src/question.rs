@@ -19,6 +19,11 @@ pub fn is_plan_question(i: &Item) -> bool {
         && i.id.starts_with(PREFIX)
 }
 
+/// Work for the stack and its actions: not knowledge, not a question of the day (RG-ST13-6).
+pub(crate) fn is_work(i: &Item) -> bool {
+    arbitre_core::is_work(i) && !is_plan_question(i)
+}
+
 /// The day of an option key `plan:<YYYY-MM-DD>`.
 pub fn option_day(key: &str) -> Option<&str> {
     key.strip_prefix("plan:").filter(|d| valid_date(d))
