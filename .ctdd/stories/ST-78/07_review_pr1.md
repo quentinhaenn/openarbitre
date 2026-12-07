@@ -98,3 +98,13 @@ net: -10 lines done.
 - Live test (`crates/cli/tests/agents_setup_live.rs`): it now requires at least 2 `Read` calls and 2 tool results, else it fails as inconclusive. `watch` waits for 2 results. Wrong case: the old assertion (`any Read`) passes on a transcript holding a single `Read`; the new one fails it. Checked by reading the counts on the real transcript (2 tool calls, then 2 retries). The run on the new code passed (`reads: 7; tool results: 4`).
 - Catalogue test: the tautological loop is removed. The literal list assertion stays and fails if `ALLOWED` gains a catalogue action.
 - `setup_unsafe` removed from `refusal.rs`, `CONTRIBUTING.md` and the sheet (RG-78-3 records the measure; P2-2 row updated).
+
+## Fixes after review (R-1 to R-7)
+
+- **R-1** (`agents_setup.rs`, `restore_start`): after a failed launch, the restore runs under `lock(data)` and re-reads the record: if its `session` names an existing session record, nothing is written or deleted; otherwise `before` is put back (or the record deleted on a first start). `reserve` already reads the prior session under the same lock, so a second start is refused there. Remaining limit, in a `ponytail:` line: `before` is still read outside the lock (`reserve` takes the lock itself, not re-entrant), so the rule protects a racing start but one lock around the whole start would close the rest. The interleaving cannot be forced on the simulated ports: the test `a_restore_leaves_the_record_of_an_existing_session` calls `restore_start` directly with a stale `before`. Wrong case tried: the guard made always false, the test fails (the live record was overwritten).
+- **R-2**: `session_attach` calls `check_no_resume` (`setup_no_resume`). Test `a_setup_session_is_not_attached`. Wrong case tried: line removed, the test fails.
+- **R-3**: `arbitre_agents::setup::check_plain_role` (`setup_forbidden`) in `session_launch`: the role `setup` is taken with `agents.setup.start` only. Test `a_hand_launch_of_the_role_setup_is_refused`. Wrong case tried: check removed, the test fails.
+- **R-7**: test `a_dirty_old_copy_is_kept_not_forced` (`SimRepo::fail_next("worktree_remove")`): `old_copy = kept`, the copy is still listed, the session is released, the new record is set. Wrong case tried: `kept` answered `removed`, the test fails.
+- **R-5, R-6**: left as is. R-5: the four PR 2 ids stay declared in PR 1 (add-only, no cost). R-6: `trust no` on a vanished path is `trust_invalid`; `agents.session.stop` stops the session.
+
+Verdict after fixes: APPROVED.

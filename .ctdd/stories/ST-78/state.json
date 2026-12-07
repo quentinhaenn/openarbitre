@@ -81,9 +81,10 @@
       "status": "todo"
     },
     "8_review": {
-      "status": "in_progress",
+      "status": "done",
+      "verdict": "APPROVED after fixes",
       "file": ".ctdd/stories/ST-78/07_review_pr1.md",
-      "note": "PR 1: CHANGES REQUESTED, R-1 MAJOR (stale restore of the setup record under two concurrent starts) left to the author; minors R-2..R-7; live test strengthened, setup_unsafe dropped. PR 2 review to come"
+      "note": "PR 1: R-1 (restore under lock, only if the record names no existing session), R-2, R-3, R-7 fixed with tests; R-5, R-6 left; live test strengthened, setup_unsafe dropped. PR 2 review to come"
     }
   }
 }
