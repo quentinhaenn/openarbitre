@@ -1,13 +1,13 @@
 // Memory questions rules. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { alertOf, proposal, statementOf, toQuestions } from './questions.ts'
+import { alertOf, proposal, sidesOf, statementOf, toExamples, toQuestions } from './questions.ts'
 
 const qs = toQuestions({
   questions: [
     { id: 'mq-1', kind: 'promotion', key: 'owns', state: 'open', sort: 'relation', domain: ['Person'], codomain: [] },
     { id: 'mq-2', kind: 'promotion', key: 'Dog', state: 'open', sort: 'class' },
-    { id: 'mq-3', kind: 'contradiction', key: 'single_valued:owns', state: 'open', first: 'a', second: 'b' },
+    { id: 'mq-3', kind: 'contradiction', key: 'single_valued:owns', state: 'open', first: 'a', second: 'b', motif: 'explicit' },
     { kind: 'promotion', key: 'no-id' },
     { id: 'mq-4' },
   ],
@@ -34,4 +34,14 @@ test('an alert is worded; a seen one has no button; no alert gives null', () => 
 test('an empty corrected statement is refused', () => {
   assert.equal(statementOf('   '), null)
   assert.equal(statementOf(' new text '), 'new text')
+})
+
+test('sides are told apart only for an explicit pair shown in one project', () => {
+  const ex = toExamples({ examples: [{ project: 'p', statements: ['x holds', 'x does not hold'] }, { statements: ['no project'] }] })
+  assert.deepEqual(ex, [{ project: 'p', statements: ['x holds', 'x does not hold'] }])
+  assert.deepEqual(sidesOf(qs[2], ex), ['x holds', 'x does not hold'])
+  assert.equal(sidesOf({ ...qs[2], motif: 'disjoint' }, ex), null)
+  assert.equal(sidesOf(qs[2], [{ project: 'p', statements: ['one'] }]), null)
+  assert.equal(sidesOf(qs[2], [...ex, { project: 'q', statements: ['y'] }]), null)
+  assert.equal(sidesOf(qs[2], []), null)
 })
