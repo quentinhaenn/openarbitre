@@ -10,11 +10,11 @@
       "file": ".ctdd/stories/ST-28/01_story.md",
       "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5"],
       "answers": {
-        "A-1": "default (pending Quentin): modified = change of a digest of the decision's facts, added to ST-26's Decision",
-        "A-2": "default (pending Quentin): a stored line of heads per branch or PR; --since overrides",
-        "A-3": "default (pending Quentin): a modified decision loses its rejection too, back to review",
-        "A-4": "default (pending Quentin): stale rejections counted with stale acceptances (reworded from lost, ST-27 store)",
-        "A-5": "superseded by ST-27 A-2 (verdicts in the store), pending Quentin"
+        "A-1": "Quentin 2026-12-07: default kept, modified = change of a digest of the decision's facts, added to ST-26's Decision",
+        "A-2": "Quentin 2026-12-07: default kept, a stored line of heads per branch or PR; --since overrides",
+        "A-3": "Quentin 2026-12-07: default kept, a modified decision loses its rejection too, back to review",
+        "A-4": "Quentin 2026-12-07: default kept, stale rejections counted with stale acceptances (reworded from lost, ST-27 store)",
+        "A-5": "Quentin 2026-12-07: decided by ST-27 A-2, verdicts live in the store"
       }
     },
     "1b_ux": {"status": "done", "file": ".ctdd/stories/ST-28/01b_ux.md"},
