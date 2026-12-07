@@ -42,6 +42,18 @@ fn the_listing_fixture_maps_to_the_s7_states() {
 }
 
 #[test]
+fn a_session_does_not_inherit_the_google_client_secret() {
+    let mut cmd = std::process::Command::new("claude");
+    scrub(&mut cmd);
+    let removed: Vec<_> = cmd
+        .get_envs()
+        .filter(|(_, v)| v.is_none())
+        .map(|(k, _)| k.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(removed, ["ARBITRE_GOOGLE_CLIENT_SECRET"]);
+}
+
+#[test]
 fn an_unknown_vocabulary_is_unknown_and_watched_not_dropped() {
     let all = parse_agents(&fixture("agents_unknown.json")).unwrap();
     assert_eq!(all.len(), 1);

@@ -3,7 +3,17 @@
   "started_at": "2026-12-08T00:00:00+00:00",
   "source": "pilot decisions 2026-12-07",
   "cycle": "full",
-  "current_phase": 5,
+  "current_phase": 7,
+  "tasks": {
+    "T-1": {"status": "done", "note": "scope, client lookup (F-7), per-calendar read, title, 404 skip and shared deadline (F-6); live calendarList probe is ignored, run by hand", "at": "2026-12-08T12:00:00+00:00", "pr": 1},
+    "T-2": {"status": "done", "note": "foundation actions connect/connection/disconnect, accept guard (F-1, F-2), delete before unbind (F-3)", "at": "2026-12-08T12:00:00+00:00", "pr": 1},
+    "T-3": {"status": "done", "note": "calendars.set, show, union agenda (F-4), Google cache per account (F-5, mirror file kept)", "at": "2026-12-08T12:00:00+00:00", "pr": 1},
+    "T-4": {"status": "done", "note": "contract text, pilot list", "at": "2026-12-08T12:00:00+00:00", "pr": 1},
+    "T-5": {"status": "todo", "note": "PR 2"},
+    "T-6": {"status": "todo", "note": "PR 2; F-8 decided: all titles, private included, as data not instructions"},
+    "T-7": {"status": "todo", "note": "PR 3"},
+    "T-8": {"status": "todo", "note": "PR 2 and PR 3"}
+  },
   "phases": {
     "1_story": {
       "status": "to_validate",
