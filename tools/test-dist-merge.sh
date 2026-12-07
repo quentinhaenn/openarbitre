@@ -18,6 +18,7 @@ g "$b" init -q -b main
 g "$b" config user.email t@example.org
 g "$b" config user.name t
 ln -s "$root/$ui/node_modules" "$b/$ui/node_modules"
+echo "node_modules" >>"$b/.git/info/exclude" # the ui .gitignore only matches a directory, not this symlink
 build() { (cd "$1/$ui" && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vite build) >/dev/null; }
 g "$b" add -A && g "$b" commit -qm base
 for s in a b; do
