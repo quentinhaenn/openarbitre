@@ -1,0 +1,68 @@
+{
+  "feature": "ST-15a — Block reconciliation (pure rule, on the simulator)",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": ".ctdd/cadre/history/04_plan_v3.md § ST-15a; .ctdd/cadre/04_plan.md v4.3 epic 5 row 8; issue #74",
+  "current_phase": "5_da",
+  "cycle": "full",
+  "size": "M",
+  "depends_on": [
+    "ST-14 (assumed interface, arbitrations.md A-1; types not needed)",
+    "ST-09, ST-10 (merged)"
+  ],
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-15a/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-15a/02_specs.md",
+      "questions_for_quentin": [
+        "A-2",
+        "A-4",
+        "A-5"
+      ],
+      "note": "defaults hold until answered; A-1 is an assumption on ST-14"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-15a/03_architecture.md"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-15a/04_plan.md",
+      "version": 2,
+      "zones": ".ctdd/stories/ST-15a/zones.toml"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-15a/05_devil_advocate.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "PASSES WITH RESERVATIONS",
+          "independent": false,
+          "findings": {
+            "blocking": [
+              "F-1"
+            ],
+            "major": [
+              "F-2",
+              "F-3",
+              "F-4",
+              "F-5",
+              "F-6"
+            ],
+            "minor": [
+              "F-7",
+              "F-8",
+              "F-9"
+            ]
+          },
+          "changes_applied": true
+        }
+      ]
+    }
+  },
+  "tasks": {}
+}
