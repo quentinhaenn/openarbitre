@@ -4,17 +4,19 @@
 
 use arbitre_core::{
     ActionDescriptor, ActionError, Actor, Change, ItemOp, LocalChange, RecordId, StoredStatus,
-    Value, apply_items, decode, encode, is_segment,
+    Value, apply_items, decode, encode, is_segment, read_items,
 };
+use arbitre_plan::{is_plan_question, option_day, planned_change, today};
 
 use super::{Env, action, ids, mutating, object, prop, string, text};
 use crate::store::{block_on, map_apply, map_item, wait};
 
 /// Names of the actions of this file.
-pub const NAMES: [&str; 4] = [
+pub const NAMES: [&str; 5] = [
     "arbitre.item.done",
     "arbitre.item.reopen",
     "arbitre.item.choose",
+    "arbitre.item.answer",
     "arbitre.settings.set",
 ];
 
@@ -67,6 +69,20 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         )),
         pilot(action(
+            "arbitre.item.answer",
+            "Answers a question of the day: plans its item for the option's day and closes it.",
+            vec![
+                id(),
+                prop("option", "Option key `plan:<date>`.", true, string(None)),
+            ],
+            vec![
+                prop("id", "Question id.", true, string(None)),
+                prop("chosen", "The option chosen.", true, string(None)),
+                prop("item", "The item planned.", true, string(None)),
+                prop("planned", "The day it is planned for.", true, string(None)),
+            ],
+        )),
+        pilot(action(
             "arbitre.settings.set",
             "Sets a setting `<owner>.<name>` to a JSON value.",
             vec![
@@ -86,6 +102,16 @@ fn guard(id: &str, env: &Env<'_>) -> Result<(), ActionError> {
             "the work item's module closes this item itself: use `agents chantier decide` or `settle`",
         ));
     }
+    if wait(read_items(env.store))?
+        .0
+        .iter()
+        .any(|i| i.id == id && is_plan_question(i))
+    {
+        return Err(ActionError::refusal(
+            "use_item_answer",
+            "a question of the day is answered with `arbitre.item.answer`",
+        ));
+    }
     if wait(arbitre_memory::answer::is_group_item(env.store, id))? {
         return Err(ActionError::refusal(
             "use_memory_answer",
@@ -98,6 +124,9 @@ fn guard(id: &str, env: &Env<'_>) -> Result<(), ActionError> {
 /// Runs one of `NAMES` (a conforming input); the actor is always the pilot.
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let get = |k: &str| text(&input, k).expect("required").to_string();
+    if name == "arbitre.item.answer" {
+        return answer(&get("id"), &get("option"), env);
+    }
     if name != "arbitre.settings.set" {
         guard(&get("id"), env)?;
     }
@@ -118,6 +147,71 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         }
         _ => set_setting(&get("key"), &get("value"), env),
     }
+}
+
+/// The day's option of a question of the day: the planned day and `Choose`, in one apply as the
+/// pilot (ST-13 RG-ST13-8).
+fn answer(id: &str, option: &str, env: &Env<'_>) -> Result<Value, ActionError> {
+    let refuse = |code: &str, why: String| Err(ActionError::refusal(code, why));
+    let (items, _) = wait(read_items(env.store))?;
+    let Some(q) = items.iter().find(|i| i.id == id) else {
+        return refuse("item_not_found", format!("no item {id}"));
+    };
+    if !is_plan_question(q) {
+        return refuse(
+            "not_a_question",
+            format!("{id} is not a question of the day"),
+        );
+    }
+    if q.stored != StoredStatus::Active || q.chosen.is_some() {
+        return refuse("question_closed", format!("{id} is already closed"));
+    }
+    let day = (q.options.iter().find(|(k, _)| k == option)).and_then(|(k, _)| option_day(k));
+    let Some(day) = day else {
+        return refuse(
+            "option_invalid",
+            format!("{option:?} is not an option of {id}"),
+        );
+    };
+    let item = q.origin_object.clone().unwrap_or_default();
+    let live = items
+        .iter()
+        .any(|i| i.id == item && i.stored == StoredStatus::Active);
+    if day < today(env.clock).as_str() || !live {
+        return refuse(
+            "question_stale",
+            format!("{id} is out of date: read the day again"),
+        );
+    }
+    let planned = LocalChange {
+        record: RecordId {
+            module: "plan".into(),
+            category: "item".into(),
+            id: item.clone(),
+        },
+        change: planned_change(Some(day)),
+        author: env.author,
+    };
+    let ops = [ItemOp::Choose {
+        id: id.into(),
+        option: option.into(),
+    }];
+    let run = apply_items(
+        env.store,
+        env.clock,
+        env.author,
+        Actor::Pilot,
+        vec![planned],
+        &ops,
+        &[],
+    );
+    block_on(run)?.map_err(map_item)?;
+    Ok(object([
+        ("id", Value::Str(id.into())),
+        ("chosen", Value::Str(option.into())),
+        ("item", Value::Str(item)),
+        ("planned", Value::Str(day.into())),
+    ]))
 }
 
 fn pilot_apply(env: &Env<'_>, op: ItemOp) -> Result<usize, ActionError> {
@@ -431,5 +525,149 @@ mod tests {
         f.item("ghost", "pho", &[]);
         f.run("arbitre.item.done", &[("id", "pho")])
             .expect("an id that only looks alike is free");
+    }
+
+    const FUTURE: &str = "2099-01-01";
+    const PAST: &str = "2000-01-01";
+
+    /// An open question of module `plan` about item `x`, with a `plan:` option per day.
+    fn question(f: &Fx, id: &str, x: &str, days: &[&str]) {
+        let options = days
+            .iter()
+            .map(|d| (format!("plan:{d}"), format!("day {d}")))
+            .collect();
+        let ops = [ItemOp::Create {
+            id: Some(id.into()),
+            kind: ItemType::PendingDecision,
+            title: "q".into(),
+            recipient: Recipient::Pilot,
+            origin_object: Some(x.into()),
+            parent: None,
+            due: None,
+            on_behalf_of_user: false,
+            options,
+        }];
+        f.apply("plan", &ops);
+    }
+
+    fn planned(f: &Fx, x: &str) -> Option<String> {
+        let rec = RecordId {
+            module: "plan".into(),
+            category: "item".into(),
+            id: x.into(),
+        };
+        ready(f.store.state(&rec))
+            .expect("state")?
+            .text("planned_day")
+    }
+
+    fn answer(f: &Fx, id: &str, option: &str) -> Result<Value, ActionError> {
+        f.run("arbitre.item.answer", &[("id", id), ("option", option)])
+    }
+
+    fn day(d: &str) -> String {
+        format!("plan:{d}")
+    }
+
+    #[test]
+    fn answer_plans_the_item_and_closes_the_question() {
+        // ST-13 case 46
+        let f = fx("answer");
+        f.item("ghost", "x", &[]);
+        question(&f, "plan-q-urgent-d-x", "x", &[PAST, FUTURE]);
+        let out = answer(&f, "plan-q-urgent-d-x", &day(FUTURE)).expect("answered");
+        assert_eq!(text(&out, "item"), Some("x"));
+        assert_eq!(text(&out, "planned"), Some(FUTURE));
+        assert_eq!(planned(&f, "x").as_deref(), Some("\"2099-01-01\""));
+        let (items, _) = ready(arbitre_core::read_items(&f.store)).expect("items");
+        let q = items
+            .iter()
+            .find(|i| i.id == "plan-q-urgent-d-x")
+            .expect("q");
+        assert_eq!(q.stored, StoredStatus::Done);
+        assert_eq!(q.chosen.as_deref(), Some("plan:2099-01-01"));
+    }
+
+    #[test]
+    fn answer_refuses_and_writes_nothing() {
+        // ST-13 cases 47, 48
+        let f = fx("answer-bad");
+        f.item("ghost", "x", &[]);
+        f.item("ghost", "plain", &[("plan:2099-01-01", "d")]);
+        question(&f, "plan-q-a", "x", &[PAST, FUTURE]);
+        question(&f, "plan-q-gone", "nobody", &[FUTURE]);
+        question(&f, "plan-q-done", "x", &[FUTURE]);
+        answer(&f, "plan-q-done", &day(FUTURE)).expect("first answer");
+        let n = f.writes();
+        let id = |r: Result<Value, ActionError>| r.unwrap_err().id().to_string();
+        let closed = answer(&f, "plan-q-done", &day(FUTURE));
+        assert_eq!(id(closed), "question_closed");
+        let other = answer(&f, "plan-q-a", "plan:2099-01-02");
+        assert_eq!(id(other), "option_invalid");
+        assert_eq!(id(answer(&f, "plan-q-a", "soon")), "option_invalid");
+        let past = answer(&f, "plan-q-a", &day(PAST));
+        assert_eq!(id(past), "question_stale");
+        let gone = answer(&f, "plan-q-gone", &day(FUTURE));
+        assert_eq!(id(gone), "question_stale");
+        assert_eq!(id(answer(&f, "plain", &day(FUTURE))), "not_a_question");
+        assert_eq!(id(answer(&f, "nope", &day(FUTURE))), "item_not_found");
+        assert_eq!(f.writes(), n, "a refusal writes nothing");
+        assert_eq!(planned(&f, "nobody"), None);
+    }
+
+    #[test]
+    fn a_reopened_question_is_closed_and_cannot_be_answered_again() {
+        let f = fx("answer-reopened");
+        f.item("ghost", "x", &[]);
+        question(&f, "plan-q-a", "x", &[FUTURE]);
+        answer(&f, "plan-q-a", &day(FUTURE)).expect("first answer");
+        let reopen = ItemOp::SetStatus {
+            id: "plan-q-a".into(),
+            to: StoredStatus::Active,
+        };
+        pilot_apply(&f.env(), reopen).expect("reopened");
+        let n = f.writes();
+        let e = answer(&f, "plan-q-a", &day(FUTURE)).unwrap_err();
+        assert_eq!(e.id(), "question_closed");
+        assert_eq!(f.writes(), n);
+    }
+
+    #[test]
+    fn a_question_of_the_day_is_answered_by_answer_only() {
+        // ST-13 case 49: the predicate, not the prefix
+        let f = fx("answer-guard");
+        f.item("ghost", "x", &[]);
+        question(&f, "plan-q-a", "x", &[FUTURE]);
+        f.item("ghost", "plan-q-look", &[("a", "Yes")]);
+        let n = f.writes();
+        for (name, kv) in [
+            ("arbitre.item.done", vec![("id", "plan-q-a")]),
+            ("arbitre.item.reopen", vec![("id", "plan-q-a")]),
+            (
+                "arbitre.item.choose",
+                vec![("id", "plan-q-a"), ("option", "plan:2099-01-01")],
+            ),
+        ] {
+            let e = f.run(name, &kv).unwrap_err();
+            assert_eq!(e.id(), "use_item_answer", "{name}");
+        }
+        assert_eq!(f.writes(), n);
+        f.run("arbitre.item.done", &[("id", "plan-q-look")])
+            .expect("an id that only looks alike, from another creator, is free");
+    }
+
+    #[test]
+    fn answer_is_pilot_only() {
+        // ST-13 case 47: the author check is the dispatcher's (`execute` alone never runs it)
+        let a = descriptors()
+            .into_iter()
+            .find(|a| a.name == "arbitre.item.answer")
+            .expect("declared");
+        assert!(a.pilot_only && a.mutating);
+        for author in [Author::CliUser, Author::Assistant] {
+            let e = arbitre_core::check_pilot(&a, author).unwrap_err();
+            assert_eq!(e.id(), "pilot_only", "{author:?}");
+        }
+        assert!(arbitre_core::check_pilot(&a, Author::UiUser).is_ok());
     }
 }

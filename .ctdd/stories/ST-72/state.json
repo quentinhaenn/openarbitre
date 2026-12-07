@@ -32,7 +32,7 @@
     "T-2": { "status": "done", "note": "NEXT_UNKNOWN in reading", "at": "2026-12-07T00:00:00+00:00" },
     "T-3": { "status": "done", "note": "lost-run message, existing tests", "at": "2026-12-07T00:00:00+00:00" },
     "T-4": { "status": "done", "note": "integration tests: cli, mcp session, page route, unlocks", "at": "2026-12-07T00:00:00+00:00" },
-    "T-5": { "status": "done", "note": "card.ts go under waiting + unknown", "at": "2026-12-07T00:00:00+00:00" },
+    "T-5": { "status": "done", "note": "A-5 done in #232; one copy sentence fixed, dist rebuilt", "at": "2026-12-07T00:00:00+00:00" },
     "T-6": { "status": "done", "note": "contract line, decision record, review", "at": "2026-12-07T00:00:00+00:00" }
   }
 }

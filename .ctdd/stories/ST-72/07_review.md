@@ -18,18 +18,16 @@ One pure rule (`exec::outcome_unknown_since_go`), one refusal id, one step in `t
 | RG-2.2 (PROP-4) | Covered | the lost-run test: recover twice, still refused |
 | RG-3.1 (INV-3) | Covered | `a_locked_request_reads_authorized_and_says_not_to_run`, and the real `agents reply` in the surfaces test |
 | RG-3.2 | Covered | reason reworded; lost-run test still expects `gesture_outcome_recovered` first |
-| RG-4.1 | Covered | `card.test.ts`: `go` in `waiting`, no `go` in `authorized`, `done` removed |
+| RG-4.1 | Covered by #232 (ST-61) | `card.test.ts` on main: `go` only in `waiting`, none in `authorized`; ST-72 only fixes the copy ("the server refuses a re-run while this go stands") |
 | PROP-3 | Covered | eight simultaneous requests, eight refusals, one launch in total |
 | Matrix 6, 7 | Covered | critical request: `gesture_not_authorized`, then a later go runs |
 | Matrix 2 | Covered | failure with the go kept still re-runs |
 
 ## Conformity to the plan
-T-1 to T-5 done as planned. T-6: the contract line and the ST-37 decision record are edited. One deviation: the pilot's withdraw and grant need presence (the page's own route), so the unlock tests write the go into the store, as the rest of `agents_exec.rs` does; the grant and revoke actions themselves are ST-44's. `crates/web/dist` was not rebuilt (`tsc` and `vite` are not installed in this checkout); the page source is tested with `npm test`.
+T-1 to T-4 and T-6 done as planned. T-5: #232 already brought Authorize back in state `waiting` (A-5); ST-72 keeps one sentence fix in `card.ts` and its test, and the rebuilt `crates/web/dist`. The pilot's withdraw and grant need presence (the page's own route), so the unlock tests write the go into the store, as the rest of `agents_exec.rs` does.
 
 ## Issues
 
-### [MINOR] R-1: dist not rebuilt
-- The tracked `crates/web/dist` bundle does not yet carry the `Authorize again` button. Action: rebuild with `npm run build` where the toolchain is installed (or let the CI or the next UI story do it).
 
 ### [MINOR] R-2: mutation not run
 - The gate is suspended during sprint v4.1. Catch-up files: `crates/agents/src/exec.rs`, `crates/agents/src/reply.rs`.

@@ -1,7 +1,7 @@
 //! `agents.reply`: what a session reads of its gestures (ST-44 RG-ST44-3.1 to 3.5). Reads
 //! only; the rules are in `arbitre_agents::reply`.
 
-use arbitre_agents::gesture::{is_critical, parse_object};
+use arbitre_agents::gesture::parse_object;
 use arbitre_agents::pilot::{Extension, Facts};
 use arbitre_agents::reply::{
     Carrier, CopyCheck, Reading, State, allowed, mark_lost, needs_copy, reading,
@@ -77,6 +77,7 @@ pub fn show_descriptor() -> ActionDescriptor {
             out("directory"),
             out("address"),
             out("question"),
+            out("session"),
             prop("authorized_at", "When the go was given.", false, int()),
             out("stale_reason"),
             out("stale_instruction"),
@@ -205,7 +206,7 @@ impl<R: Repo> Agents<R> {
         let (Some(item), Some(st)) = (items.iter().find(|i| i.id == id), st) else {
             return Err(super::pilot::unknown());
         };
-        let settings = super::critical_settings(&ctx.store).await?;
+        let settings = super::critical_targets(&ctx.store).await?;
         let ext = Extension::read(|k| st.text(k));
         let is_playable = playable(&items, &edges).contains(&id);
         let blockers = super::active_blockers(&items, &edges, &id);
@@ -279,10 +280,7 @@ impl<R: Repo> Agents<R> {
                 Value::List(blockers.into_iter().map(Value::Str).collect()),
             ),
             ("verified", Value::Bool(t("verified") == "1")),
-            (
-                "critical",
-                Value::Bool(is_critical(&settings, &target, &command)),
-            ),
+            ("critical", Value::Bool(settings.is(&target, &command))),
             ("modified_at", Value::Int(modified_at)),
             ("objects", Value::List(objects)),
             ("steps", Value::List(steps)),
@@ -301,6 +299,7 @@ impl<R: Repo> Agents<R> {
             ("directory", t("rel_dir")),
             ("address", t("address")),
             ("question", t("question")),
+            ("session", t("session")),
         ] {
             if !val.is_empty() {
                 o.push((out_k, Value::Str(val)));

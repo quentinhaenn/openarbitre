@@ -30,3 +30,59 @@ Phase 8: the `reviewer` and `ponytail:ponytail-review` skills were invoked on th
 
 ## Mutation catch-up (suspended this sprint)
 `crates/agents/src/limit.rs`, `crates/cli/src/wiring/agents_limit.rs`, `crates/cli/src/status_line.rs`.
+
+# PR 2 section (T-4, T-5: the interface)
+
+Phase 8: `ponytail:ponytail-review` invoked on `origin/st-43-pr1..st-43-2`, applied by hand; the `reviewer` axes (conformity to RG-ST43-4.x as amended by A-3, mutation by hand) applied by hand.
+
+## Verdict: APPROVED, with the gaps below named.
+
+## Conformity
+| Rule | Status | Notes |
+|---|---|---|
+| RG-ST43-4.2, INV-ST43-8 | covered | `usage.test.ts`: 79.9 / 80, age 14 / 15 / 16 min, reset at `nowMs == resets_at`, unavailable, weekday, malformed |
+| RG-ST43-4.3 (amended by A-3: top bar, not sidebar) | covered, page not unit-tested | chips next to the Touch ID chip, one `role="alert"` banner per alert with Hide (memory only), `GREYED.usage` when the catalogue lacks the action, "cannot read the usage" on a failed read; looked at in the real page (see PR body) |
+| RG-ST43-4.4 | deferred | the "n blocked" sub-line needs `blocked` from PR 3 |
+
+## Gaps
+- No React test harness in the repo: the component and the banner are checked by eye in the real page, not by a test.
+- Greyed and failed-read chips were not looked at in a browser.
+
+## Findings applied
+- Ponytail: nothing to cut; one read shared by the chips and the banners (a hook called once in `Shell`).
+
+## Wrong cases tried
+`usage.ts`: `>` for `>=` at 80; age `>=` for `>`; reset `>` for `>=`; alert `<` for `<=` at the reset; percentage upper bound dropped; weekday never shown (always `HH:MM`); unavailable short text showing `0 %`. Each made `usage.test.ts` fail.
+
+# PR 3 section (T-6 to T-8: limit hit events, live cases, documents)
+
+Phase 8: the `reviewer` and `ponytail:ponytail-review` skills were invoked on `origin/main..st-43-3`; both returned instructions only, their axes and formats applied by hand.
+
+## Verdict: APPROVED, with the gaps below named.
+
+## Conformity
+| Rule | Status | Notes |
+|---|---|---|
+| RG-ST43-3.1, INV-ST43-6 | covered | `crates/agents/tests/limit_event.rs`: real-shaped fixtures, each of the five fields removed or mistyped, kind bounds, both lift bounds on a whole-second line, timestamp shapes, 64 KB tail, cut line is `Unread` |
+| RG-ST43-3.2, PROP-ST43-4 | covered | `agents_limit_events_tests.rs`: one record and one alert over five polls, no alert for a passed lift, restart, alert cap; real binary and a written transcript in `agents_session.rs` |
+| RG-ST43-3.3 | covered | `Unread` never closes, a later line closes, same key after close ignored, new lift is a new event |
+| RG-ST43-3.4, 4.1, INV-ST43-7 | covered | `limit` column, `blocked` (live sessions only), last 10 newest first; `State` unchanged |
+| RG-ST43-3.5, PROP-ST43-5 | covered | gauges unavailable with an event, a report leaves events untouched |
+| RG-ST43-4.4 | covered | `blockedText` (`usage.test.ts`), sub-line on `Sessions running`, `dist` rebuilt |
+| A-1 live cases | written, not run | two `#[ignore = "ST-43 A-1 live run"]`; `UsageReport` stays off |
+
+## Gaps
+- Event key is FNV-1a 64 (`key::id`), not SHA-256 as RG-ST43-3.2 says: `arbitre-agents` has no `sha2` and a new dependency is a foundation amendment (decision record).
+- The sub-line is not tested in a rendered page (no React harness); `blockedText` is.
+- Open events of a session that ended stay open (listed, but not counted in `blocked`).
+- No live case can provoke a limit hit.
+
+## Findings applied
+- Reviewer: the 8-day and 1-hour bounds survived the first test set (the fixture line's 87 ms hid the equality); a whole-second line now pins them. `24:00:00` was accepted by a mutant; the leap-day lines now carry a lift that fits.
+- Ponytail: no new dependency, crate or trait; `Read<T>` and `parse_limit` are the specs' names (kept). `iso_ms` and `utc_text` are 12 lines of arithmetic each instead of a date crate. Nothing to cut.
+
+## Wrong cases tried
+`limit.rs`: `error` not checked; status code not checked; `rejected` not checked; lift bound `<` for `<=` (ahead) and `>` for `>=` (behind); kind length 0 allowed, 32 refused; uppercase allowed; non-JSON line skipped instead of `Unread`; sidechain not skipped; date month shift, year shift, leap-year term, hour 24; key without the session. `claude_code.rs`: missing transcript read as "no fact". `launcher.rs`: unscripted conversation `Unread`. `agents_limit.rs`: `Unread` closes; known key not checked; alert for a passed lift; `blocked` counts ended sessions; no close on another key; stopped sessions read; list of 11; oldest first. `agents_session.rs`: scan not called; `limit` column always empty. `usage.ts`: `blocked` 0 shown. Each made a named test fail (two equality survivors found and fixed above; `resetsAt >= 0` is equivalent, the lower bound already refuses 0).
+
+## Mutation catch-up (suspended this sprint)
+`crates/agents/src/limit.rs`, `crates/cli/src/wiring/agents_limit.rs`, `crates/cli/src/status_line.rs` (unchanged since PR 1).

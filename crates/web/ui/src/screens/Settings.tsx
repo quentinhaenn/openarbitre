@@ -1,9 +1,11 @@
 // Settings (frame set, Safety first): real where a pilot setting action exists; the rest greyed.
 import { Bell, Bot, FileText, Fingerprint, Layers, Shield } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useStore } from '../store.tsx'
 import { Button, Card, cx, NotYet } from '../ui.tsx'
 import type { GreyedId } from '../greyed.ts'
+import { pilot } from '../api.ts'
+import { canSave, readTargets, toList, type TargetsRead } from '../settings.ts'
 
 const SECTIONS = [
   ['safety', 'Safety', Shield],
@@ -40,6 +42,18 @@ function Number1({ label, unit, min, max, current, onSave }: { label: string; un
 function Safety() {
   const s = useStore()
   const [targets, setTargets] = useState('')
+  const [read, setRead] = useState<TargetsRead>(null)
+  const open = s.presence?.open
+  const load = (r: Awaited<ReturnType<typeof s.readSetting>>) => {
+    const t = readTargets(r)
+    setRead(t)
+    if (t) setTargets(t.text)
+    else if (r) s.setSay({ ok: false, text: 'The critical targets could not be read, so Save stays off.' })
+  }
+  // The window is open: read the stored list without a new Touch ID.
+  useEffect(() => {
+    if (open && !read) void pilot('agents.settings.get', { input: {} }).then(load)
+  }, [open])
   const auths = s.presence?.authenticators ?? []
   return (
     <>
@@ -63,9 +77,12 @@ function Safety() {
         </Field>
         <div className="border-t border-zinc-100 px-5 py-4">
           <p className="font-medium">Critical targets</p>
-          <p className="text-xs text-zinc-600">One per line. A request whose target or command mentions one asks Touch ID every time, even while the window is open. Saving replaces the whole list; the current list cannot be read yet.</p>
-          <textarea aria-label="Critical targets" rows={4} value={targets} onChange={(e) => setTargets(e.target.value)} className="mt-3 w-full rounded-md border border-zinc-300 px-2.5 py-2 text-[13px]" />
-          <Button size="sm" className="mt-2" onClick={() => void s.setting('agents.settings.set', { critical_targets: targets.split('\n').map((t) => t.trim()).filter(Boolean) })}>Save</Button>
+          <p className="text-xs text-zinc-600">One per line. A request whose target or command mentions one asks Touch ID every time, even while the window is open. Saving replaces the whole list. Save is off until the current list has been read.</p>
+          <textarea aria-label="Critical targets" rows={4} value={targets} disabled={!read} onChange={(e) => setTargets(e.target.value)} className="mt-3 w-full rounded-md border border-zinc-300 px-2.5 py-2 text-[13px]" />
+          <div className="mt-2 flex gap-2">
+            {!read && <Button size="sm" onClick={() => void s.readSetting('agents.settings.get').then(load)}>Read the current list</Button>}
+            <Button size="sm" disabled={!canSave(read)} onClick={() => void s.setting('agents.settings.set', { critical_targets: toList(targets) })}>Save</Button>
+          </div>
         </div>
       </Card>
     </>
