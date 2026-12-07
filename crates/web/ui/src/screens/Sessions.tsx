@@ -7,7 +7,7 @@ import { outcomeLine } from '../card.ts'
 import { groupSessions, PUSHES, toPushes } from '../orchestrator.ts'
 import { NO_PROJECT, placement } from '../projects.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
-import { Badge, Button, Card, CardHead, cx, Empty, GreyButton, Loading } from '../ui.tsx'
+import { Badge, Button, Card, CardHead, cx, Empty, GreyButton, Loading, ModuleOff } from '../ui.tsx'
 import { Bubble, MessageBox } from './Orchestrator.tsx'
 
 const live = (s: Session) => s.state !== 'stopped' && s.state !== 'not_found'
@@ -76,7 +76,9 @@ export function SessionsScreen() {
   const every = r?.ok ? list(r.data, 'sessions').flatMap((o) => toSession(o) ?? []) : []
   const all = proj ? every.filter((s) => at.session(s.id) === proj) : every
   const shown = groupSessions(inFilter(all, SESSION_FILTERS[f][1]), proj ? every.find((s) => s.orchestrates === proj)?.id : undefined)
-  const off = !st.can(['agents.session.list']).real
+  const need = st.can(['agents.session.list'])
+  const off = !need.real
+  const moduleOff = need.real ? undefined : need.moduleOff
   const act = useSessionAct()
   return (
     <div className="space-y-5">
@@ -113,6 +115,7 @@ export function SessionsScreen() {
           </form>
         </Card>
       )}
+      {moduleOff && <ModuleOff module={moduleOff} />}
       <Card className="overflow-hidden">
         <CardHead title="Sessions" />
         <div className="flex gap-1 border-b border-zinc-100 px-4">

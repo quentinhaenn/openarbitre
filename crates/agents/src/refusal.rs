@@ -25,6 +25,7 @@ pub const STARTING: &str = "gesture_starting";
 pub const COPY_UNREADABLE: &str = "gesture_copy_unreadable";
 pub const EXEC_UNAVAILABLE: &str = "gesture_exec_unavailable";
 pub const OUTCOME_RECOVERED: &str = "gesture_outcome_recovered";
+pub const OUTCOME_UNKNOWN: &str = "gesture_outcome_unknown";
 pub const SETTINGS_INVALID: &str = "settings_invalid";
 pub const PHASE_ROLE_REFUSED: &str = "phase_role_refused";
 pub const PHASE_NOT_VALIDATED: &str = "phase_not_validated";

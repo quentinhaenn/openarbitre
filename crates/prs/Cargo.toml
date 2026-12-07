@@ -1,0 +1,8 @@
+[package]
+name = "arbitre-prs"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+# No dependency: rules, port and simulator over plain values (ST-53).

@@ -1,0 +1,86 @@
+{
+  "feature": "ST-15a — Block reconciliation (pure rule, on the simulator)",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": ".ctdd/cadre/history/04_plan_v3.md § ST-15a; .ctdd/cadre/04_plan.md v4.3 epic 5 row 8; issue #74",
+  "current_phase": "5_da",
+  "cycle": "full",
+  "size": "M",
+  "depends_on": [
+    "ST-14 (interface settled, arbitrations.md A-1; PR 3 pins needs ST-14 PR 1 on main)",
+    "ST-09, ST-10 (merged)"
+  ],
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-15a/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-15a/02_specs.md",
+      "questions_for_quentin": [
+        "A-2",
+        "A-4",
+        "A-5",
+        "A-10"
+      ],
+      "note": "defaults hold until answered; A-1 settled with ST-14 (its A-14, A-15); A-10 (pins) grows the size to M-L"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-15a/03_archi.md"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-15a/04_plan.md",
+      "version": 2,
+      "zones": ".ctdd/stories/ST-15a/zones.toml"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-15a/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "PASSES WITH RESERVATIONS",
+          "independent": false,
+          "findings": {
+            "blocking": [
+              "F-1"
+            ],
+            "major": [
+              "F-2",
+              "F-3",
+              "F-4",
+              "F-5",
+              "F-6"
+            ],
+            "minor": [
+              "F-7",
+              "F-8",
+              "F-9"
+            ]
+          },
+          "changes_applied": true
+        },
+        {
+          "iteration": 2,
+          "verdict": "PASSES WITH RESERVATIONS",
+          "independent": true,
+          "findings": {
+            "blocking": ["I-1", "I-2"],
+            "major": ["I-3", "I-4", "I-5", "I-6"],
+            "minor": ["I-7", "I-8"]
+          },
+          "changes_applied": true
+        }
+      ]
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "PR 1 st-15a/port: Block.key, OwnBlock, Patch, own_blocks, update; sim marker rules; Google stub; tests on literals",
+      "at": "2026-12-07T12:00:00+00:00"
+    }
+  }
+}

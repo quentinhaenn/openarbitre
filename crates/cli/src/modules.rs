@@ -10,8 +10,17 @@ pub mod foundation;
 #[path = "wiring/agents.rs"]
 mod agents;
 
+#[path = "wiring/calendar.rs"]
+pub mod calendar;
+
 #[path = "wiring/diff.rs"]
 mod diff;
+
+#[path = "wiring/prs.rs"]
+mod prs;
+
+#[path = "wiring/pulls.rs"]
+mod pulls;
 
 #[cfg(feature = "test-actions")]
 #[path = "wiring/fake.rs"]
@@ -27,6 +36,10 @@ pub fn exec_envelope_if_asked(words: &[&str]) {
 /// Longest a forge read of the work item module may take.
 const FORGE_TIMEOUT_MS: u64 = 5_000;
 
+/// Longest a pull request list read, and a merge call, may take.
+const PRS_LIST_MS: u64 = 10_000;
+const PRS_MERGE_MS: u64 = 8_000;
+
 pub type Modules = Vec<Box<dyn Module<SqliteStore>>>;
 
 /// Toggleable modules of this build.
@@ -38,7 +51,16 @@ pub fn all() -> Modules {
             arbitre_sources::forge::Gh::new(FORGE_TIMEOUT_MS),
         )),
         Box::new(diff::Diff),
-        Box::new(arbitre_plan::Plan::default()),
+        Box::new(prs::Prs::new(pulls::GhPulls::new(
+            PRS_LIST_MS,
+            PRS_MERGE_MS,
+        ))),
+        // The capacity follows the calendar of the first connected account, if any (ST-10).
+        Box::new(
+            calendar::agenda()
+                .map_or_else(arbitre_plan::Plan::default, arbitre_plan::Plan::with_agenda),
+        ),
+        Box::new(arbitre_inbox::Inbox),
     ];
     #[cfg(feature = "test-actions")]
     all.extend(fake::modules());

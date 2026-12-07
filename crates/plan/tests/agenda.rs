@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use arbitre_core::*;
 use arbitre_plan::Plan;
-use arbitre_plan::agenda::{Agenda, AgendaError, Block, Event, Response, SimAgenda};
+use arbitre_plan::agenda::{Agenda, AgendaError, Block, Event, Patch, Response, SimAgenda};
 use arbitre_plan::day::{self, Interval, calendar_day};
 
 /// 2026-01-15 (a Thursday) 00:00 UTC.
@@ -107,10 +107,16 @@ fn an_absence_or_a_weekend_closes_the_day() {
     off.response = Response::Declined;
     assert_eq!(cap(450, "2026-01-15", &[off]), 450);
     for date in ["2026-01-17", "2026-01-18"] {
-        let d = calendar_day(450, date, &UTC, &[]).unwrap();
+        let d = calendar_day(0, date, &UTC, &[]).unwrap();
         assert_eq!((d.capacity, d.closed, d.free), (0, true, vec![]), "{date}");
     }
     assert_eq!(cap(450, "2026-01-19", &[]), 450, "monday");
+    let open = calendar_day(450, "2026-01-17", &UTC, &[]).unwrap();
+    assert_eq!(
+        (open.capacity, open.closed),
+        (450, false),
+        "a Saturday with a base is open"
+    );
 }
 
 #[test]
@@ -167,14 +173,20 @@ fn a_dst_day_has_its_own_length_and_days_tile() {
         day::day_bounds("2026-10-26", &tz).unwrap(),
     );
     assert_eq!(a.end, b.start);
-    let d = calendar_day(450, "2026-03-29", &tz, &[]).unwrap();
-    assert!(d.closed, "a Sunday");
+    let d = calendar_day(0, "2026-03-29", &tz, &[]).unwrap();
+    assert!(d.closed, "a base of 0");
     let d = calendar_day(450, "2026-03-27", &tz, &[]).unwrap();
     assert_eq!(d.free.len(), 1);
 }
 
 fn read_days(a: &dyn Agenda, n: u32) -> Result<Vec<day::DayCalendar>, AgendaError> {
-    ready(day::read_days(a, 450, &UTC, "2026-01-15", n))
+    ready(day::read_days(
+        a,
+        &[450, 450, 450, 450, 450, 0, 0],
+        &UTC,
+        "2026-01-15",
+        n,
+    ))
 }
 
 #[test]
@@ -197,6 +209,7 @@ fn a_week_is_one_read_and_follows_the_simulator() {
 fn the_simulator_writes_own_blocks_and_fails_on_demand() {
     let sim = SimAgenda::default();
     let block = Block {
+        key: "2026-01-15/aa".into(),
         title: "work".into(),
         start: D0 + 9 * H,
         end: D0 + 11 * H,
@@ -235,6 +248,200 @@ fn the_simulator_writes_own_blocks_and_fails_on_demand() {
     }
     sim.set_failure(None);
     assert!(ready(sim.events(0, 1)).is_ok());
+}
+
+const K1: &str = "2026-01-15/aa";
+
+fn block(key: &str, from_h: i64, to_h: i64) -> Block {
+    Block {
+        key: key.into(),
+        title: "work".into(),
+        start: D0 + from_h * H,
+        end: D0 + to_h * H,
+    }
+}
+
+fn own(sim: &SimAgenda) -> Vec<arbitre_plan::agenda::OwnBlock> {
+    ready(sim.own_blocks(D0, D0 + 24 * H)).unwrap()
+}
+
+#[test]
+fn own_blocks_carry_key_title_and_the_written_span() {
+    let sim = SimAgenda::default();
+    sim.add(ev("meeting", 8, 9));
+    let id = ready(sim.create(&block(K1, 10, 12))).unwrap();
+    let got = own(&sim);
+    assert_eq!(got.len(), 1, "a meeting is not an own block");
+    assert_eq!(got[0].id, id);
+    assert_eq!(got[0].key, K1);
+    assert_eq!(got[0].title, "work");
+    assert_eq!((got[0].start, got[0].end), (D0 + 10 * H, D0 + 12 * H));
+    assert_eq!(got[0].written, Some((D0 + 10 * H, D0 + 12 * H)));
+    assert!(
+        ready(sim.own_blocks(D0 + 12 * H, D0 + 13 * H))
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn case_20_an_own_event_without_a_well_formed_key_is_not_an_own_block() {
+    let sim = SimAgenda::default();
+    for (i, key) in ["", "x", "2026-01-15/", "2026-1-15/aa", "2026-01-15-aa"]
+        .into_iter()
+        .enumerate()
+    {
+        let mut e = ev(&format!("m{i}"), 9, 10);
+        e.own = true;
+        sim.add_marked(e, key, "t", None);
+    }
+    let mut bare = ev("bare", 9, 10);
+    bare.own = true;
+    sim.add(bare);
+    assert!(own(&sim).is_empty());
+    for id in ["m0", "m1", "m2", "m3", "m4", "bare"] {
+        assert_eq!(ready(sim.delete(id)), Err(AgendaError::Refused), "{id}");
+    }
+    assert_eq!(ready(sim.events(D0, D0 + 24 * H)).unwrap().len(), 6);
+}
+
+#[test]
+fn case_32_update_and_delete_refuse_a_foreign_id() {
+    let sim = SimAgenda::default();
+    sim.add(ev("meeting", 9, 10));
+    let patch = Patch {
+        title: Some("x".into()),
+        span: Some((D0, D0 + H)),
+    };
+    assert_eq!(
+        ready(sim.update("meeting", &patch)),
+        Err(AgendaError::Refused)
+    );
+    assert_eq!(
+        ready(sim.update("ghost", &patch)),
+        Err(AgendaError::Refused)
+    );
+    assert_eq!(ready(sim.delete("meeting")), Err(AgendaError::Refused));
+    let got = ready(sim.events(D0, D0 + 24 * H)).unwrap();
+    assert_eq!(got, [ev("meeting", 9, 10)]);
+}
+
+#[test]
+fn case_33_create_of_an_existing_key_is_refused() {
+    let sim = SimAgenda::default();
+    ready(sim.create(&block(K1, 9, 10))).unwrap();
+    assert_eq!(
+        ready(sim.create(&block(K1, 14, 15))),
+        Err(AgendaError::Refused)
+    );
+    assert_eq!(own(&sim).len(), 1);
+    ready(sim.create(&block("2026-01-15/bb", 14, 15))).unwrap();
+    assert_eq!(own(&sim).len(), 2);
+}
+
+#[test]
+fn case_34_create_with_an_empty_span_or_a_malformed_key_is_refused() {
+    let sim = SimAgenda::default();
+    assert_eq!(
+        ready(sim.create(&block(K1, 10, 10))),
+        Err(AgendaError::Refused)
+    );
+    assert_eq!(
+        ready(sim.create(&block("daily", 10, 11))),
+        Err(AgendaError::Refused)
+    );
+    assert!(own(&sim).is_empty());
+}
+
+#[test]
+fn update_patches_the_title_alone_or_with_the_span_and_rearms_written() {
+    let sim = SimAgenda::default();
+    let id = ready(sim.create(&block(K1, 10, 12))).unwrap();
+    let moved = (D0 + 14 * H, D0 + 15 * H);
+    let patch = Patch {
+        title: None,
+        span: Some(moved),
+    };
+    ready(sim.update(&id, &patch)).unwrap();
+    let b = own(&sim).remove(0);
+    assert_eq!((b.start, b.end, b.written), (moved.0, moved.1, Some(moved)));
+    assert_eq!(b.title, "work", "title untouched");
+    let patch = Patch {
+        title: Some("Focus".into()),
+        span: None,
+    };
+    ready(sim.update(&id, &patch)).unwrap();
+    let b = own(&sim).remove(0);
+    assert_eq!((b.title.as_str(), b.written), ("Focus", Some(moved)));
+    let bad = Patch {
+        title: Some("lost".into()),
+        span: Some((moved.1, moved.0)),
+    };
+    assert_eq!(ready(sim.update(&id, &bad)), Err(AgendaError::Refused));
+    assert_eq!(
+        own(&sim)[0].title,
+        "Focus",
+        "a refused patch changes nothing"
+    );
+}
+
+#[test]
+fn a_title_patch_leaves_written_of_a_touched_block() {
+    let sim = SimAgenda::default();
+    let written = Some((D0 + 10 * H, D0 + 11 * H));
+    sim.add_marked(ev("b", 15, 16), "2026-01-15/bb", "t", written);
+    let patch = Patch {
+        title: Some("Focus".into()),
+        span: None,
+    };
+    ready(sim.update("b", &patch)).unwrap();
+    let b = own(&sim).remove(0);
+    assert_eq!(
+        (b.title.as_str(), b.start, b.written),
+        ("Focus", D0 + 15 * H, written)
+    );
+}
+
+#[test]
+fn own_blocks_window_excludes_a_block_starting_at_to() {
+    let sim = SimAgenda::default();
+    ready(sim.create(&block(K1, 10, 12))).unwrap();
+    assert!(
+        ready(sim.own_blocks(D0 + 8 * H, D0 + 10 * H))
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        ready(sim.own_blocks(D0 + 8 * H, D0 + 10 * H + 1))
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn a_marker_without_written_stays_none_and_a_hand_move_leaves_written() {
+    let sim = SimAgenda::default();
+    let mut e = ev("a", 9, 10);
+    e.own = true;
+    sim.add_marked(e, K1, "t", None);
+    assert_eq!(own(&sim)[0].written, None);
+    let mut e = ev("b", 11, 12);
+    e.own = true;
+    sim.add_marked(e, "2026-01-15/bb", "t", Some((D0 + 10 * H, D0 + 11 * H)));
+    let b = own(&sim).remove(1);
+    assert_eq!(b.start, D0 + 11 * H);
+    assert_eq!(b.written, Some((D0 + 10 * H, D0 + 11 * H)));
+}
+
+#[test]
+fn new_methods_fail_on_demand() {
+    let sim = SimAgenda::default();
+    let id = ready(sim.create(&block(K1, 9, 10))).unwrap();
+    sim.set_failure(Some(AgendaError::Unreachable));
+    let e = AgendaError::Unreachable;
+    assert_eq!(ready(sim.own_blocks(0, D0 * 2)), Err(e));
+    assert_eq!(ready(sim.update(&id, &Patch::default())), Err(e));
 }
 
 #[test]
@@ -378,6 +585,7 @@ fn the_capacity_follows_the_simulator_and_own_blocks_do_not_count() {
     assert!(m.sim.remove("a"));
     assert_eq!(int(&m.day(), "capacity"), 450);
     let block = Block {
+        key: "2026-01-15/aa".into(),
         title: "work".into(),
         start: D0 + 9 * H,
         end: D0 + 12 * H,

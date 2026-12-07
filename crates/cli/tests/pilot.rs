@@ -123,6 +123,7 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         "agents.chantier.reopen",
         "agents.chantier.settle",
         "agents.epic.drop",
+        "agents.gesture.defer",
         "agents.gesture.done",
         "agents.gesture.grant",
         "agents.gesture.interrupt",
@@ -148,11 +149,14 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         "arbitre.memory.seen",
         "arbitre.memory.vocabulary.remove",
         "arbitre.memory.vocabulary.set",
+        "arbitre.module.switch",
         "arbitre.settings.set",
         "arbitre.source.answer",
         "arbitre.source.suspect",
         "fake-a.approve",
         "fake-b.approve",
+        "prs.account.set",
+        "prs.merge",
     ];
     assert_eq!(got, want);
 }

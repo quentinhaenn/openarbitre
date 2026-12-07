@@ -1,0 +1,13 @@
+# ST-30 zones: consent and the local/remote rule are a security boundary (Full); the wire formats, the curl
+# runner and the wiring are Supporting (Std). Existing files (main.rs, call.rs, modules.rs, store.rs) keep the
+# zone other stories gave them (Gen through ST-01's `crates/cli/src/**`); nothing is lowered.
+Full = [
+  "crates/ai/src/consent.rs",
+  "crates/ai/src/provider.rs",
+]
+Std = [
+  "crates/ai/src/lib.rs",
+  "crates/ai/src/wire.rs",
+  "crates/ai/src/adapter.rs",
+  "crates/cli/src/wiring/ai.rs",
+]

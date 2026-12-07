@@ -3,6 +3,8 @@ import { CircleDot, Hand, HelpCircle, Lock, ShieldAlert, X, Zap, GitMerge, Flask
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { levelOf, type Card as RequestCard } from './card.ts'
 import { GREYED, type GreyedId } from './greyed.ts'
+import { offSentence } from './modules.ts'
+import { href } from './route.ts'
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 
@@ -144,6 +146,13 @@ export function NotYet({ part, inline, children }: { part: GreyedId; inline?: bo
     </div>
   )
 }
+
+/** A part whose module is off: says so and links to Settings › Modules; the link never flips by itself (ST-65). */
+export const ModuleOff = ({ module, className }: { module: string; className?: string }) => (
+  <p className={cx('text-[13px] text-zinc-700', className)}>
+    {offSentence(module)} <a className="font-medium text-indigo-700 underline" href={href({ page: 'settings', m: module })}>Turn on</a>
+  </p>
+)
 
 /** A control that exists in the frame but not in the API: disabled, with the story in its tooltip. */
 export const GreyButton = ({ part, children }: { part: GreyedId; children: ReactNode }) => (

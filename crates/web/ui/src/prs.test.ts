@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { outcomeLine, toCard } from './card.ts'
+import { toSession } from './model.ts'
+import {
+  agentRequest, blockerWords, confirmText, defaultTitle, footerText, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, projectOf, roleWords, toAccounts, toDecisions, decisionsNote, toPrList,
+} from './prs.ts'
+
+const pr = { locator: 'acme/app#7', headRef: 'oa/login/s-aaaaaaaaaaaa', crossRepo: false }
+const session = (o: object) => toSession({ id: 's1', role: 'Login hotfix', state: 'active', branch: 'oa/login/s-aaaaaaaaaaaa', chantier: 'login', ...o })!
+const request = (o: object) =>
+  toCard({ id: 'cf9c1111', form: 'authorize', state: 'waiting', playable: true, modified_at: 1, scope: 'merge', objects: [{ kind: 'code_review', locator: 'acme/app#7' }], ...o })!
+
+test('the list is decoded as text, with roles, checks and the blocker', () => {
+  const l = toPrList({
+    environment: 'employer',
+    viewer: 'pilot',
+    truncated: true,
+    prs: [
+      { locator: 'acme/app#7', head: 'a'.repeat(40), title: 'Fix <img onerror=x>', checks: 'success', roles: ['assignee', 'review_requested'], additions: 18, deletions: 4, items: [{ name: 'ci', state: 'success' }], blocker: 'pr_behind', blocker_message: 'x' },
+      { title: 'no locator' },
+    ],
+  })!
+  assert.equal(l.prs.length, 1)
+  assert.equal(l.prs[0].title, 'Fix <img onerror=x>')
+  assert.equal(roleWords(l.prs[0].roles), 'Assigned · Review requested')
+  assert.equal(blockerWords(l.prs[0]), 'The branch is behind its base.')
+  assert.equal(l.truncated, true)
+  assert.equal(toPrList({ viewer: 'x' }), null)
+})
+
+test('accounts: only the set environments', () => {
+  assert.deepEqual(toAccounts({ accounts: [{ environment: 'employer', login: 'emp' }, { environment: 'personal' }] }), { employer: 'emp' })
+})
+
+test('the holder is the session on the head branch, never for a fork, the last listed wins', () => {
+  assert.equal(holder(pr, [session({ id: 'a' }), session({ id: 'b' })])?.id, 'b')
+  assert.equal(holder(pr, [session({ branch: 'other' })]), null)
+  assert.equal(holder({ ...pr, crossRepo: true }, [session({})]), null)
+  assert.equal(holder(pr, null), null)
+  assert.equal(holder({ ...pr, headRef: '' }, [session({ branch: '' })]), null)
+})
+
+test('the project comes from the holder, else the request, else none', () => {
+  const at = { session: (id: string) => `P-${id}`, request: (id: string) => ({ project: `Q-${id}` }) }
+  assert.equal(projectOf(session({}), request({}), at, 'No project'), 'P-s1')
+  assert.equal(projectOf(null, request({}), at, 'No project'), 'Q-cf9c1111')
+  assert.equal(projectOf(null, null, at, 'No project'), 'No project')
+})
+
+test('an agent request is an active merge request citing this PR, nothing else', () => {
+  assert.equal(agentRequest(pr, [request({})])?.id, 'cf9c1111')
+  assert.equal(agentRequest(pr, [request({ scope: 'production' })]), null)
+  assert.equal(agentRequest(pr, [request({ objects: [{ kind: 'code_review', locator: 'acme/app#8' }] })]), null)
+  assert.equal(agentRequest(pr, [request({ objects: [{ kind: 'ci_run', locator: 'acme/app#7' }] })]), null)
+})
+
+test('the footer sentence follows the window', () => {
+  assert.equal(footerText(false), 'Touch ID once, then the window stays open. Merge now and Hand to an agent exclude each other: handing it adds one request in Needs you, authorized once.')
+  assert.equal(footerText(true), 'No Touch ID needed (window open). Merge now and Hand to an agent exclude each other: handing it adds one request in Needs you, authorized once.')
+})
+
+test('a merge asks once, naming the session and the unvalidated step', () => {
+  assert.equal(confirmText(session({}), 'Plan'), 'The session Login hotfix is still working on this branch. The step “Plan” of its story is not validated yet. Merge anyway?')
+  assert.equal(confirmText(session({ state: 'waiting_permission' }), ''), 'The session Login hotfix is still waiting for your permission on this branch. Merge anyway?')
+  assert.equal(confirmText(session({ state: 'stopped' }), 'Plan'), 'The step “Plan” of its story is not validated yet. Merge anyway?')
+  assert.equal(confirmText(session({ state: 'stopped' }), ''), null)
+  assert.equal(confirmText(null, 'Plan'), null)
+})
+
+test('the merge input carries the reason only when there is one, never a decision', () => {
+  const p = { locator: 'acme/app#7', head: 'a'.repeat(40) }
+  assert.deepEqual(mergeInput('employer', p, 't', '', '  '), { environment: 'employer', locator: 'acme/app#7', head: 'a'.repeat(40), title: 't', message: '' })
+  const o = mergeInput('personal', p, 't', 'm', ' hotfix ')
+  assert.equal(o.override_reason, 'hotfix')
+  assert.equal('decision_state' in o, false)
+})
+
+test('Merge anyway is offered for a failed or unreadable summary only', () => {
+  assert.equal(mergeAnywayOffered('pr_decision_failed'), true)
+  assert.equal(mergeAnywayOffered('pr_decision_unreadable'), true)
+  for (const id of ['pr_draft', 'pr_checks_failed', 'pr_head_moved', 'pr_override_reason_invalid']) assert.equal(mergeAnywayOffered(id), false, id)
+})
+
+test('every refusal id of the server has a plain sentence', () => {
+  const ids = ['pr_input_invalid', 'pr_not_found', 'pr_not_open', 'pr_head_moved', 'pr_draft', 'pr_conflict', 'pr_mergeability_unknown', 'pr_checks_failed', 'pr_checks_pending', 'pr_checks_missing', 'pr_blocked', 'pr_behind', 'pr_merge_refused', 'pr_forbidden', 'pr_merge_unconfirmed', 'pr_account_unset', 'pr_account_unavailable', 'pr_decision_failed', 'pr_decision_unreadable', 'pr_override_reason_invalid', 'forge_unreachable', 'forge_failed']
+  for (const id of ids) assert.doesNotMatch(outcomeLine({ ok: false, id, message: '' }).text, /^Refused: $/, id)
+  assert.equal(outcomeLine({ ok: false, id: 'pr_draft', message: '' }).text, 'Refused: It is a draft.')
+  assert.match(outcomeLine({ ok: false, id: 'pr_decision_failed', message: 'the decision summary fails: a, b' }).text, /a, b/)
+})
+
+test('after a merge the line says what the decision check did', () => {
+  assert.equal(mergedText('acme/app#7', 'not_available'), 'Merged acme/app #7. Decision check not available yet.')
+  assert.equal(mergedText('acme/app#7', 'checked'), 'Merged acme/app #7. Decision check passed.')
+  assert.match(mergedText('acme/app#7', 'overridden'), /Merged anyway/)
+})
+
+test('link and title are built from the locator, text only', () => {
+  assert.equal(githubUrl('acme/app#7'), 'https://github.com/acme/app/pull/7')
+  assert.equal(githubUrl('../x#1'), null)
+  assert.equal(locatorText('acme/app#7'), 'acme/app #7')
+  assert.equal(defaultTitle({ locator: 'a/b#1', title: 'x\ny' }), 'Merge a/b#1: x y')
+  assert.equal(defaultTitle({ locator: 'a/b#1', title: 'z'.repeat(400) }).length, 256)
+})
+
+test('Merge now is off for an old list, a draft or a blocker, on otherwise', () => {
+  const ok = { draft: false }
+  assert.equal(mergeOff(ok, false), null)
+  assert.equal(mergeOff(ok, true), 'The list is old: read it again before merging.')
+  assert.equal(mergeOff({ draft: true }, false), 'It is a draft.')
+  assert.equal(mergeOff({ draft: false, blocker: 'pr_checks_failed' }, false), 'Checks are failing.')
+})
+
+const dec = (risk: string, coverage = 'respects') => ({ id: 'd1', category: 'api', summary: 'New endpoint', files: ['a.rs', 'b.rs'], locations: [], risk, coverage })
+const first = (d: unknown) => (d as { items: { risk: string; coverage: string }[] }).items[0]
+test('decisions keep the four risks and the three coverages', () => {
+  for (const r of ['high', 'medium', 'low', 'unrated']) assert.equal(first(toDecisions({ decisions: [dec(r)] })).risk, r)
+  for (const c of ['respects', 'violates', 'uncovered']) assert.equal(first(toDecisions({ decisions: [dec('low', c)] })).coverage, c)
+  assert.deepEqual(toDecisions({ decisions: [dec('high', 'violates')] }), { kind: 'list', items: [{ id: 'd1', category: 'api', summary: 'New endpoint', files: ['a.rs', 'b.rs'], risk: 'high', coverage: 'violates' }] })
+})
+test('decisions absent, too large, empty and unknown values', () => {
+  assert.deepEqual(toDecisions({ verdict: 'pass' }), { kind: 'absent' })
+  assert.equal(decisionsNote(toDecisions({})), 'Decisions: not computed yet.')
+  assert.deepEqual(toDecisions({ decisions_error: 'change_too_large' }), { kind: 'too_large' })
+  assert.equal(decisionsNote({ kind: 'too_large' }), 'Change too large to list its decisions.')
+  assert.equal(decisionsNote(toDecisions({ decisions: [] })), 'No decision in this change.')
+  const u = toDecisions({ decisions: [dec('critical', 'maybe'), { id: '', summary: 'x' }] })
+  assert.equal((u as { items: unknown[] }).items.length, 1)
+  assert.deepEqual([first(u).risk, first(u).coverage], ['unknown', 'unknown'])
+})

@@ -77,10 +77,33 @@ pub fn show_descriptor() -> ActionDescriptor {
             out("directory"),
             out("address"),
             out("question"),
+            out("session"),
             prop("authorized_at", "When the go was given.", false, int()),
             out("stale_reason"),
             out("stale_instruction"),
             prop("executing_since", "When execution started.", false, int()),
+            prop("deferred_until", "When a deferral ends (ms).", false, int()),
+            prop(
+                "run_lost",
+                "True when the run's process is gone and no outcome is written.",
+                false,
+                Schema::Boolean,
+            ),
+            nested(
+                "outcome",
+                vec![
+                    word("result", "success, failure or unknown.", true),
+                    prop("at", "When the run ended.", true, int()),
+                    prop(
+                        "copy_changed",
+                        "The copy changed during the run.",
+                        true,
+                        Schema::Boolean,
+                    ),
+                    word("cause", "exited, timeout, interrupted or lost.", false),
+                    prop("code", "Exit status, when there is one.", false, int()),
+                ],
+            ),
             nested(
                 "answer",
                 vec![word("option", "Key.", true), word("label", "Text.", true)],
@@ -195,7 +218,8 @@ impl<R: Repo> Agents<R> {
             blockers: blockers.clone(),
         };
         let mut r = reading(&facts, &CopyCheck::Skipped);
-        mark_lost(&mut r, super::exec::is_lost(&id, &ext));
+        let lost = super::exec::is_lost(&id, &ext);
+        mark_lost(&mut r, lost);
         let t = |k: &str| st.text(k).unwrap_or_default();
         let str_list = |k: &str| -> Vec<String> {
             st.text(k)
@@ -276,6 +300,7 @@ impl<R: Repo> Agents<R> {
             ("directory", t("rel_dir")),
             ("address", t("address")),
             ("question", t("question")),
+            ("session", t("session")),
         ] {
             if !val.is_empty() {
                 o.push((out_k, Value::Str(val)));
@@ -294,6 +319,22 @@ impl<R: Repo> Agents<R> {
             && let Some(started) = r.started
         {
             o.push(("executing_since", Value::Int(started)));
+        }
+        if let Some(until) = ext.deferred_until {
+            o.push(("deferred_until", Value::Int(until)));
+        }
+        if lost && r.state == State::Executing {
+            o.push(("run_lost", Value::Bool(true)));
+        }
+        if let Some(out) = &ext.last_outcome {
+            let mut f = vec![
+                ("result", Value::Str(out.result.clone())),
+                ("at", Value::Int(out.at)),
+                ("copy_changed", Value::Bool(out.copy_changed)),
+            ];
+            f.extend(out.cause.clone().map(|c| ("cause", Value::Str(c))));
+            f.extend(out.code.map(|c| ("code", Value::Int(c))));
+            o.push(("outcome", object(f)));
         }
         if let Some((opt, label)) = r.answer {
             o.push((

@@ -1,6 +1,7 @@
 // A request (gesture) card: a pure function of the `agents.gesture.show` data, and the pilot call it can make.
 // Ported from the Leptos `card.rs`; field names are the show contract. Words: wireframe/jargon.md.
 import { list, num, str, strings, type Obj, type Result } from './api.ts'
+import { PR_SENTENCE } from './prs.ts'
 
 export type Kind = 'authorize' | 'by_hand' | 'decision'
 export type State = 'waiting' | 'blocked' | 'authorized' | 'stale' | 'executing' | 'answered' | 'done' | 'sent_back' | 'withdrawn'
@@ -9,7 +10,11 @@ export type Action =
   | { t: 'withdraw' }
   | { t: 'sendBack' }
   | { t: 'done' }
+  | { t: 'defer'; minutes: number }
   | { t: 'choose'; key: string; label: string }
+
+export type RunState = 'running' | 'done' | 'failed' | 'unknown'
+export type Outcome = { result: string; at: number; cause?: string; code?: number }
 
 export type Card = {
   id: string
@@ -30,11 +35,19 @@ export type Card = {
   fingerprint: string
   critical: boolean
   verified: boolean
+  /** The session that deposited it (and may have run it); empty when unknown. */
+  session: string
   /** Sentence replacing the actions (blocked, authorized, stale...). */
   status?: string
   staleReason?: string
   staleInstruction?: string
   modifiedAt: number
+  /** "Remind me" (ST-58): the request sits below the others until then (ms). */
+  deferredUntil?: number
+  /** How the last run ended (ST-61); none for a request never run or whose go is newer than the run. */
+  run?: RunState
+  /** Row line of an unknown outcome: the cause and the time. */
+  unknownLine?: string
   /** Version of the main object as displayed (sent back with every pilot call). */
   mainVersion?: number
   /** What a production go must be typed with: the target, else the main object's locator. */
@@ -51,6 +64,24 @@ export function clockText(ms: number): string {
   return `${p(Math.floor(m / 60) % 24)}:${p(m % 60)} UTC`
 }
 
+const CAUSE: Record<string, string> = {
+  lost: 'the executor lost contact',
+  timeout: 'the run passed its time limit',
+  interrupted: 'you stopped it',
+}
+/** Plain words for an unknown outcome's cause. */
+export const causeWords = (cause?: string) => (cause && CAUSE[cause]) || 'the executor could not tell'
+
+/** Run state of a card (ST-61 RG-1.2): the first matching row wins. */
+export function runOf(state: State, outcome: Outcome | undefined, authorizedAt: number | undefined, lost: boolean): RunState | undefined {
+  if (state === 'executing') return lost ? 'unknown' : 'running'
+  if (state !== 'waiting' && state !== 'authorized' && state !== 'done') return undefined
+  if (!outcome) return undefined
+  if (state !== 'done' && authorizedAt !== undefined && outcome.at < authorizedAt) return undefined
+  if (state === 'done' && outcome.result !== 'success') return undefined
+  return outcome.result === 'success' ? 'done' : outcome.result === 'failure' ? 'failed' : outcome.result === 'unknown' ? 'unknown' : undefined
+}
+
 /** `null` when the document is not a gesture card. */
 export function toCard(d: Obj): Card | null {
   const kind = KINDS.find((k) => k === str(d, 'form'))
@@ -63,7 +94,10 @@ export function toCard(d: Obj): Card | null {
   const objects = list(d, 'objects').flatMap((o) => (str(o, 'kind') && str(o, 'locator') ? [{ kind: str(o, 'kind')!, locator: str(o, 'locator')! }] : []))
   const main = list(d, 'objects')[0]
   const target = str(d, 'target') || undefined
-  const actions: Action[] =
+  const od = d.outcome as Obj | undefined
+  const outcome: Outcome | undefined = od && str(od, 'result') && num(od, 'at') !== undefined ? { result: str(od, 'result')!, at: num(od, 'at')!, cause: str(od, 'cause'), code: num(od, 'code') } : undefined
+  const run = runOf(state, outcome, num(d, 'authorized_at'), d.run_lost === true)
+  const baseActions: Action[] =
     state === 'waiting'
       ? kind === 'authorize'
         ? [{ t: 'go' }, { t: 'sendBack' }, { t: 'done' }]
@@ -75,6 +109,7 @@ export function toCard(d: Obj): Card | null {
         : state === 'stale'
           ? [{ t: 'sendBack' }]
           : []
+  const actions = run === 'unknown' ? baseActions.filter((a) => a.t !== 'done') : baseActions
   const when = (k: string) => (num(d, k) === undefined ? '' : clockText(num(d, k)!))
   const answer = d.answer as Obj | undefined
   const note = str(d, 'note')
@@ -88,6 +123,15 @@ export function toCard(d: Obj): Card | null {
     done: 'Done',
     sent_back: note ? `Sent back: ${note}` : 'Sent back',
     withdrawn: 'Withdrawn by the agent',
+  }
+  const at = run === 'unknown' && state === 'executing' ? when('executing_since') : outcome ? clockText(outcome.at) : ''
+  const since = at ? ` since ${at}` : ''
+  const cause = causeWords(state === 'executing' ? 'lost' : outcome?.cause)
+  const runStatus: Record<RunState, string | undefined> = {
+    running: undefined,
+    done: `Ran successfully at ${at}.`,
+    failed: `Run failed ${outcome?.code === undefined ? '(ended by a signal)' : `(exit ${outcome.code})`} at ${at}. ${state === 'authorized' ? 'The go still stands; withdraw it to stop a retry.' : 'The go was used up.'}`,
+    unknown: `Outcome unknown${since}: ${cause}. The command may or may not have happened; running it again could repeat it. Check the live state first.${state === 'authorized' ? ' The server refuses a re-run while this go stands: withdraw it, then give a new go to run again.' : ''}`,
   }
   return {
     id,
@@ -108,10 +152,14 @@ export function toCard(d: Obj): Card | null {
     fingerprint: str(d, 'fingerprint') ?? '',
     critical: d.critical === true,
     verified: d.verified === true,
-    status: status[state],
+    session: str(d, 'session') ?? '',
+    status: (run && runStatus[run]) || status[state],
+    run,
+    unknownLine: run === 'unknown' ? `Outcome unknown, do not retry · ${cause}${at ? ` · since ${at}` : ''}` : undefined,
     staleReason: str(d, 'stale_reason'),
     staleInstruction: str(d, 'stale_instruction'),
     modifiedAt,
+    deferredUntil: num(d, 'deferred_until'),
     mainVersion: main && str(main, 'seen_version') && /^\d+$/.test(str(main, 'seen_version')!) ? Number(str(main, 'seen_version')) : undefined,
     confirmText: target ?? (main ? str(main, 'locator') : undefined),
   }
@@ -127,12 +175,43 @@ export function pilotCall(c: Card, a: Action, note = ''): { name: string; body: 
         ? ['agents.gesture.revoke', { id }]
         : a.t === 'done'
           ? ['agents.gesture.done', { id }]
-          : a.t === 'sendBack'
-            ? ['agents.gesture.send-back', note ? { id, note } : { id }]
-            : ['arbitre.item.choose', { id, option: a.key }]
+          : a.t === 'defer'
+            ? ['agents.gesture.defer', { id, minutes: a.minutes }]
+            : a.t === 'sendBack'
+              ? ['agents.gesture.send-back', note ? { id, note } : { id }]
+              : ['arbitre.item.choose', { id, option: a.key }]
   const seen: Obj = { fingerprint: c.fingerprint }
   if (c.mainVersion !== undefined) seen.version = c.mainVersion
   return { name, body: { input, seen } }
+}
+
+/** Deferred means `deferredUntil` is still ahead; the stored time is never cleared when it passes. */
+export const isDeferred = (c: Pick<Card, 'deferredUntil'>, now: number) => c.deferredUntil !== undefined && c.deferredUntil > now
+
+/** The cards not deferred first, then the deferred, each group in its given order. */
+export const byDeferral = <T extends Pick<Card, 'deferredUntil'>>(cards: T[], now: number): T[] => [
+  ...cards.filter((c) => !isDeferred(c, now)),
+  ...cards.filter((c) => isDeferred(c, now)),
+]
+
+/** "Reminds you at 14:02 UTC" for a deferred card. */
+export const deferredLine = (c: Pick<Card, 'deferredUntil'>) => `Reminds you at ${clockText(c.deferredUntil ?? 0)}`
+
+const AFTERNOON_H = 14
+const MORNING_H = 9
+/** The "Remind me" choices in local time (wireframe jargon.md): an hour; this afternoon, only before noon; tomorrow morning. */
+export function deferChoices(now: Date): { label: string; minutes: number }[] {
+  const at = (days: number, h: number) => {
+    const t = new Date(now)
+    t.setDate(t.getDate() + days)
+    t.setHours(h, 0, 0, 0)
+    return Math.ceil((t.getTime() - now.getTime()) / 60000)
+  }
+  return [
+    { label: 'in 1 hour', minutes: 60 },
+    ...(now.getHours() < 12 ? [{ label: 'this afternoon', minutes: at(0, AFTERNOON_H) }] : []),
+    { label: 'tomorrow', minutes: at(1, MORNING_H) },
+  ]
 }
 
 /** What pressing Go needs before the request can be made (a production go is typed). */
@@ -170,6 +249,7 @@ export function levelOf(c: Pick<Card, 'kind' | 'scope' | 'critical'>): { label: 
 
 // Refusal ids to plain sentences. The id is never the only text.
 const SENTENCE: Record<string, [string, boolean]> = {
+  ...PR_SENTENCE,
   presence_required: ['open the Touch ID window first.', false],
   proof_required: ['this target is critical; confirm with Touch ID.', false],
   proof_invalid: ['the proof was not accepted; try again from http://localhost.', false],
@@ -211,12 +291,25 @@ export const outcomeLine = (r: Result): { ok: boolean; text: string } =>
 export const folder = (p?: string) => p?.replace(/\/+$/, '').split('/').pop() || undefined
 
 /** What a row offers: Review opens the panel; only a plain authorize outside production, merge and critical targets goes from the row. */
-export const rowVerb = (c: Pick<Card, 'kind' | 'state' | 'scope' | 'critical'>) =>
-  c.state === 'stale' ? 'Re-check' : c.kind !== 'authorize' ? 'Open' : c.critical || c.scope === 'production' || c.scope === 'merge' || c.state !== 'waiting' ? 'Review' : 'Authorize'
+export const rowVerb = (c: Pick<Card, 'kind' | 'state' | 'scope' | 'critical' | 'run'>) =>
+  c.run === 'unknown' ? 'Check live state' : c.state === 'stale' ? 'Re-check' : c.kind !== 'authorize' ? 'Open' : c.critical || c.scope === 'production' || c.scope === 'merge' || c.state !== 'waiting' ? 'Review' : 'Authorize'
 
 /** `owner/repo#N` of the main review object, as a pull request; anything else gives null (no link built from odd text). */
 export const prOf = (c: Pick<Card, 'objects'>) => {
   const o = c.objects.find((x) => x.kind === 'code_review')
   const m = o && /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(o.locator)
   return m ? { repo: m[1], n: m[2] } : null
+}
+/** Frame 07a "Dismiss": the closest existing action is send-back (the request leaves the pilot's list, the agent reads this note). */
+export const DISMISS_NOTE = 'Dismissed by the pilot: its source changed.'
+
+/** What "Check live state" tells the pilot (ST-61 RG-3.1). */
+export const LIVE_SAID = 'Checked: runs settled, sources re-read. This cannot look inside a deploy target.'
+
+/** Settle lost runs, then re-read the sources when offered; the first refusal is the result. Never a pilot call. */
+export async function liveCheck(call: (action: string) => Promise<Result>, offered: (action: string) => boolean): Promise<Result> {
+  const r = await call('agents.exec.recover')
+  if (!r.ok) return r
+  if (offered('arbitre.source.refresh')) await call('arbitre.source.refresh')
+  return r
 }

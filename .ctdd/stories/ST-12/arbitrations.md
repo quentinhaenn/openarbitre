@@ -60,6 +60,7 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Default**: (a): it holds with ST-09 and ST-59 as merged or proposed.
 - **Default taken 2026-12-07**: (b) in ST-12 docs only: the single `capacity_of(date)` lands in PR 1a (T-3), which amends ST-09 A-5; PR #204 is not touched. `plan.day` on a Saturday shows 0 after PR 1a. (ST-09's arbitration file is not on this branch, so no pointer line is added there: when #204 merges, add one line to its A-5 saying "superseded by ST-12 A-10".)
 - **Recommendation**: (b). A weekend is not a calendar fact; one source of truth; the pilot who works one Saturday sets it by hand. One line and a test in #204.
+- Superseded by ST-75 (2026-12-07): a capacity per weekday, Saturday and Sunday 0 by default and settable; a day at 0 is closed. One rule stays, the weekend is no longer special.
 
 ## A-11: Urgent and overdue items in the week plan (independent read)
 - **Question**: RG-13.3 says an urgent item is "not placed automatically" and a question is asked (ST-13). Until then the top of the stack (first sight puts urgent items first) is absent from the week, reserves no capacity, and the only way out is `plan.edit --planned`.
