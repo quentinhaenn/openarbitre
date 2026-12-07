@@ -1,0 +1,7 @@
+# ST-70 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# This story edits no Full file: crates/agents/src/{session,launcher,lib}.rs stay untouched.
+# agents_session.rs (Std, ST-38a) and adapters/claude_code.rs (Gen, ST-38a) keep their zone.
+# The interface (crates/web/ui, dist) is not Rust and has no zone.
+Std = [
+  "crates/cli/src/wiring/agents_shown.rs",
+]
