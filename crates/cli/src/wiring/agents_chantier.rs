@@ -46,13 +46,6 @@ pub(super) const CAT: &str = "chantier";
 const CYCLE: &str = "cycle";
 const LOCATOR_MAX: usize = 200;
 
-fn int() -> Schema {
-    Schema::Integer {
-        minimum: Some(0),
-        maximum: None,
-    }
-}
-
 fn pilot(a: ActionDescriptor) -> ActionDescriptor {
     ActionDescriptor {
         pilot_only: true,
