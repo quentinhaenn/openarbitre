@@ -10,6 +10,7 @@ import { pilot, read } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { ENVIRONMENTS, toAccounts, toConnect, type Connect } from '../prs.ts'
 import { canSave, readTargets, toList, type TargetsRead } from '../settings.ts'
+import { canDeclare, declareInput, EFFORTS, MODELS, rolesOf, type RoleRow } from '../agentSettings.ts'
 import { FONTS, pref, setPref, THEMES } from '../theme.ts'
 
 const SECTIONS = [
@@ -23,7 +24,7 @@ const SECTIONS = [
   ['files', 'Instructions and skills', FileText],
 ] as const
 type Sec = (typeof SECTIONS)[number][0]
-const GREY: Record<Exclude<Sec, 'safety' | 'modules' | 'appearance' | 'github'>, GreyedId> = { agents: 'agentSettings', cycle: 'cycle', notifs: 'notifications', files: 'files' }
+const GREY: Record<Exclude<Sec, 'safety' | 'modules' | 'appearance' | 'github' | 'agents'>, GreyedId> = { cycle: 'cycle', notifs: 'notifications', files: 'files' }
 
 const Field = ({ label, effect, children }: { label: string; effect: string; children: ReactNode }) => (
   <div className="flex items-center justify-between gap-8 border-t border-zinc-100 px-5 py-4 first:border-t-0">
@@ -92,6 +93,49 @@ function Safety() {
             <Button size="sm" disabled={!canSave(read)} onClick={() => void s.setting('agents.settings.set', { critical_targets: toList(targets) })}>Save</Button>
           </div>
         </div>
+      </Card>
+    </>
+  )
+}
+
+function Agents() {
+  const s = useStore()
+  const [rows, setRows] = useState<RoleRow[] | null>(null)
+  const can = s.catalogue?.has('agents.role.set') === true
+  const load = () => void read('agents.role.list').then((r) => setRows(rolesOf(r)))
+  useEffect(load, [])
+  const edit = (role: string, patch: Partial<RoleRow>) => setRows((rs) => rs && rs.map((r) => (r.role === role ? { ...r, ...patch } : r)))
+  const sel = 'h-8 rounded-md border border-zinc-300 bg-transparent px-2 text-[13px]'
+  return (
+    <>
+      <Card>
+        <Field label="Sessions at the same time" effect="Above this, a new session in a chantier waits for a free slot (1 to 100). The current value cannot be read yet.">
+          <Number1 label="Sessions at the same time" unit="max" min={1} max={100} onSave={(n) => void s.setting('agents.settings.session-limit', { n_sessions: n })} />
+        </Field>
+      </Card>
+      <Card className="overflow-hidden">
+        <div className="px-5 pt-4 pb-2">
+          <p className="font-semibold">Model and thinking per role</p>
+          <p className="text-xs text-zinc-600">Read at each launch. A role without a model runs on the tool&apos;s default; a saved model cannot be cleared here. More thinking: better answers on hard tasks, slower and costlier.</p>
+        </div>
+        {!can && <p className="px-5 py-3 text-[13px] text-zinc-600">This server cannot set roles: it lacks agents.role.set.</p>}
+        {rows === null && <p className="border-t border-zinc-100 px-5 py-3 text-[13px] text-zinc-600">Reading the roles…</p>}
+        {rows?.map((r) => (
+          <div key={r.role} className="flex items-center gap-3 border-t border-zinc-100 px-5 py-3">
+            <span className="flex-1 font-medium">{r.role}</span>
+            <select aria-label={`${r.role} model`} className={sel} value={r.model} onChange={(e) => edit(r.role, { model: e.target.value })}>
+              <option value="">tool default</option>
+              {r.model && !(MODELS as readonly string[]).includes(r.model) && <option value={r.model}>{r.model}</option>}
+              {MODELS.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+            <span className="text-xs text-zinc-600">thinking</span>
+            <select aria-label={`${r.role} thinking`} className={sel} value={r.effort} onChange={(e) => edit(r.role, { effort: e.target.value })}>
+              <option value="">tool default</option>
+              {EFFORTS.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+            <Button size="sm" disabled={!can || !canDeclare(r)} onClick={() => void s.setting('agents.role.set', declareInput(r)).then(load)}>Save</Button>
+          </div>
+        ))}
       </Card>
     </>
   )
@@ -240,7 +284,7 @@ export function Settings() {
             </button>
           ))}
         </nav>
-        <div className="col-span-9 space-y-6">{sec === 'safety' ? <Safety /> : sec === 'appearance' ? <Appearance /> : sec === 'github' ? <GitHub /> : sec === 'modules' ? <Modules focus={route.m} /> : <NotYet part={GREY[sec]} />}</div>
+        <div className="col-span-9 space-y-6">{sec === 'safety' ? <Safety /> : sec === 'appearance' ? <Appearance /> : sec === 'github' ? <GitHub /> : sec === 'modules' ? <Modules focus={route.m} /> : sec === 'agents' ? <Agents /> : <NotYet part={GREY[sec]} />}</div>
       </div>
     </div>
   )

@@ -1,8 +1,8 @@
 // Sessions (frame 03a): real list, state, stop and start (`agents.session.*`), a message box per row; the terminal stays greyed.
-import { Bot, MessageSquare, Plus, Square } from 'lucide-react'
+import { Bot, Eraser, MessageSquare, Plus, Square } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { list, post, type Result } from '../api.ts'
-import { inFilter, SESSION_FILTERS, SHOWN, shownOf, silentLine, toSession, type Session } from '../model.ts'
+import { cleanable, inFilter, SESSION_FILTERS, SHOWN, shownOf, silentLine, toSession, type Session } from '../model.ts'
 import { outcomeLine } from '../card.ts'
 import { groupSessions, PUSHES, toPushes } from '../orchestrator.ts'
 import { NO_PROJECT, placement } from '../projects.ts'
@@ -83,6 +83,7 @@ export function SessionsScreen() {
   const off = !need.real
   const moduleOff = need.real ? undefined : need.moduleOff
   const act = useSessionAct()
+  const idle = cleanable(all)
   return (
     <div className="space-y-5">
       <div className="flex items-end justify-between">
@@ -100,6 +101,7 @@ export function SessionsScreen() {
             </select>
           </label>
         )}
+        {idle.length > 0 && <Button disabled={off} onClick={() => void act(Promise.all(idle.map((x) => post('agents.session.stop', { id: x.id }))).then((rs) => rs.find((x) => !x.ok) ?? rs[0]))}><Eraser className="size-3.5" aria-hidden />Clean up {idle.length} idle</Button>}
         <Button v="primary" disabled={off} onClick={() => setForm(!form)}><Plus className="size-4" aria-hidden />Start a session</Button>
       </div>
       {form && (

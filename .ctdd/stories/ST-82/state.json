@@ -1,0 +1,16 @@
+{
+  "feature": "ST-82 — UI prototype gaps (PR badge, avatar menu, project page, clean up)",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "cycle": "light",
+  "current_phase": 8,
+  "phases": {
+    "1_story": { "status": "done", "file": ".ctdd/stories/ST-82/01_story.md", "note": "light cycle: one sheet" },
+    "7_implementation": { "status": "done", "note": "T-1 to T-3 done in one PR" },
+    "8_review": { "status": "done", "verdict": "APPROVED", "file": ".ctdd/stories/ST-82/07_review.md" }
+  },
+  "tasks": {
+    "T-1": { "status": "done", "note": "prsWaiting, prsOfProject, usePrLists, sidebar badge, avatar menu", "at": "2026-12-07T20:00:00Z" },
+    "T-2": { "status": "done", "note": "topNotes, project page PR and knowledge cards", "at": "2026-12-07T20:00:00Z" },
+    "T-3": { "status": "done", "note": "cleanable, Clean up N idle", "at": "2026-12-07T20:00:00Z" }
+  }
+}
