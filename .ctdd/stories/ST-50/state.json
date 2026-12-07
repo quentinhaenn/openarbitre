@@ -1,8 +1,8 @@
 {
-  "feature": "ST-50 — Orchestrator per project and its chat",
+  "feature": "ST-50 \u2014 Orchestrator per project and its chat",
   "started_at": "2026-12-07T00:00:00+00:00",
-  "source": ".ctdd/cadre/04_plan.md § Plan v4.3, epic 2, ST-50 (PL-17)",
-  "current_phase": "8_review",
+  "source": ".ctdd/cadre/04_plan.md \u00a7 Plan v4.3, epic 2, ST-50 (PL-17)",
+  "current_phase": "done",
   "phases": {
     "1_story": {
       "status": "done",
@@ -53,7 +53,7 @@
         },
         {
           "iteration": 2,
-          "verdict": "PASSE AVEC RÉSERVES",
+          "verdict": "PASSE AVEC R\u00c9SERVES",
           "findings": {
             "blocking": [],
             "major": [],
@@ -62,7 +62,7 @@
           "changes_applied": false
         }
       ],
-      "verdict": "PASSE AVEC RÉSERVES",
+      "verdict": "PASSE AVEC R\u00c9SERVES",
       "note": "A-6 answered (b) and A-7 answered (keep) on 2026-12-07, specs v3 with `agents.orchestrator.retire`, plan v3 with T-5b; ST-38b PR 1 and PR 2 must be on main before PR 1 opens"
     },
     "6_skeleton": {
@@ -70,12 +70,12 @@
     },
     "7_implementation": {
       "status": "done",
-      "note": "PR 1 done"
+      "note": "PR 1 and PR 2 done"
     },
     "8_review": {
-      "status": "in_progress",
+      "status": "done",
       "file": ".ctdd/stories/ST-50/07_review.md",
-      "note": "PR 1 reviewed"
+      "note": "PR 1 and PR 2 reviewed"
     }
   },
   "ddd_zone": "core",
@@ -108,16 +108,19 @@
       "at": "2026-12-07T01:07:02+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "UI read model and words (PR 2)"
+      "status": "done",
+      "note": "orchestrator.ts: line, thread, delivery words, session order; orchestrator.test.ts; wrong cases tried",
+      "at": "2026-12-07T06:00:00+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "project home and overview (PR 2)"
+      "status": "done",
+      "note": "Orchestrator.tsx; Project and Overview; store.run; A-7 no prompt",
+      "at": "2026-12-07T06:00:00+00:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "Sessions message box, rebuild dist (PR 2; needs ST-38b PR 2)"
+      "status": "done",
+      "note": "Sessions message box, Terminal greyed ST-51; dist rebuilt",
+      "at": "2026-12-07T06:00:00+00:00"
     },
     "T-5b": {
       "status": "done",

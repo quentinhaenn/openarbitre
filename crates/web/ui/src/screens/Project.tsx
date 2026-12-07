@@ -1,15 +1,16 @@
-// Project home (frame 01b, sections 2 and 3): the sessions and the requests of one project, as the server groups them.
-// Section 1 (the orchestrator) stays greyed.
+// Project home (frame 01b): the orchestrator line and chat, the sessions and the requests of one project, as the server groups them.
 import { FolderGit2 } from 'lucide-react'
 import { list } from '../api.ts'
 import { toSession } from '../model.ts'
+import { groupSessions } from '../orchestrator.ts'
 import { idsOf, only, needsNow } from '../projects.ts'
 import { useRoute } from '../route.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { needsEntries, ofProject } from '../progress.ts'
-import { Badge, Button, Card, CardHead, Empty, Loading, NotYet } from '../ui.tsx'
+import { Badge, Button, Card, CardHead, Empty, Loading } from '../ui.tsx'
 import { openStory, ProjectProgress, useStories } from './Progress.tsx'
 import { Row } from './Needs.tsx'
+import { OrchestratorLine, useOrchestrators } from './Orchestrator.tsx'
 import { Placeholder } from './Placeholder.tsx'
 import { SessionRow, useSessionAct } from './Sessions.tsx'
 
@@ -19,12 +20,13 @@ export function Project() {
   const pr = useProjects()
   const sessions = useRead('agents.session.list')
   const act = useSessionAct()
+  const orch = useOrchestrators().byProject?.get(name)
   const repos = pr.data?.projects.find((p) => p.name === name)?.repos ?? []
   const all = useStories(repos)
   const stories = all ? ofProject(all, repos) : null
-  if (!pr.real) return <Placeholder title={name} part="orchestrator" also={['overview', 'messages']} />
+  if (!pr.real) return <Placeholder title={name} part="projects" also={['overview']} />
   const row = pr.data?.projects.find((p) => p.name === name)
-  const mine = only(sessions?.ok ? list(sessions.data, 'sessions').flatMap((o) => toSession(o) ?? []) : [], idsOf(row, 'sessions'))
+  const mine = groupSessions(only(sessions?.ok ? list(sessions.data, 'sessions').flatMap((o) => toSession(o) ?? []) : [], idsOf(row, 'sessions')), orch?.session)
   const requests = only(cards, idsOf(row, 'requests'))
   const plans = needsEntries(stories ?? [])
   return (
@@ -46,7 +48,7 @@ export function Project() {
       {pr.data && !row &&<Empty title="No such project" sub="It is not declared on this device." />}
       {row && (
         <>
-          <NotYet part="orchestrator" />
+          <OrchestratorLine project={name} repos={row.repos} />
           <Card className="overflow-hidden">
             <CardHead title={`${row.live} running of ${row.sessions.length} sessions`} sub="Sessions started on this project's repositories." />
             {!sessions && <Loading />}

@@ -43,7 +43,11 @@ The chat is turn based: a message to a working orchestrator waits until its turn
 
 ## Window (A-7, answered: keep)
 
-`start`, `retire` and `send` are `pilot_only`: they need the Touch ID window. A message after the window closed costs one touch; the screen says so in words and keeps the text. No window-free route was added.
+`start`, `retire` and `send` are `pilot_only`: they need the Touch ID window. A message after the window closed costs one touch; the screen says so in words and keeps the text. No window-free route was added. The interface never opens the prompt for these: the buttons are disabled with the sentence "Open the Touch ID window first" while it is closed (`store.run`, `orchestrator.ts` `needsWindow`).
+
+## Interface fiche
+
+Frames 01a.3, 01b.1, 01b.2 and 03a are real: `screens/Orchestrator.tsx` (line, chat, start, retire, message box), `Sessions.tsx` (Message per row, Terminal greyed with ST-51). The words are pure functions in `ui/src/orchestrator.ts`. Left out: the session chips of 01b.2 (the existing list keeps its rows, ordered), the live step lines of 03a.
 
 ## What the next stories read
 
