@@ -277,7 +277,7 @@ fn a_start_makes_one_copy_one_branch_and_a_session_that_is_unknown_until_polled(
     );
     let watched = row["watched"].to_string();
     assert!(
-        watched.contains("reply to a running session") && watched.contains("freshness"),
+        watched.contains("reply to a busy session") && watched.contains("freshness"),
         "{watched}"
     );
     // the exact argument vector, in the copy; the identity is in the environment only

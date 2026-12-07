@@ -33,6 +33,8 @@ mod reply;
 mod role;
 #[path = "agents_session.rs"]
 mod session;
+#[path = "agents_wake.rs"]
+mod wake;
 pub(crate) use session::{Proven, proven, session_facts};
 
 pub(crate) use exec::{ENVELOPE, envelope};
@@ -63,6 +65,12 @@ impl<R> Agents<R> {
     #[cfg(test)]
     fn with_docker(mut self, docker: impl Docker + 'static) -> Self {
         self.docker = Box::new(docker);
+        self
+    }
+
+    #[cfg(test)]
+    fn with_launcher(mut self, launcher: impl Launcher + 'static) -> Self {
+        self.launcher = Box::new(launcher);
         self
     }
 
@@ -826,6 +834,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
         .chain(exec::descriptors())
         .chain(session::descriptors())
         .chain(role::descriptors())
+        .chain(wake::descriptors())
         .chain(chantier::descriptors())
         .chain(end::descriptors())
         .collect()
@@ -855,6 +864,11 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 session::LIST => self.session_list(ctx).await,
                 session::STOP => self.session_stop(&input, ctx).await,
                 session::REFRESH => self.session_refresh(ctx).await,
+                wake::RESUME => self.session_resume(&input, ctx).await,
+                wake::UNLINKED => self.session_unlinked(&input, ctx).await,
+                wake::ATTACH => self.session_attach(&input, ctx).await,
+                wake::SEND => self.session_send(&input, ctx).await,
+                wake::PUSH_LIST => self.push_list(&input, ctx).await,
                 role::SET => self.role_set(&input, ctx).await,
                 role::LIST => self.role_list(ctx).await,
                 session::SESSION_LIMIT => session::session_limit(&input, ctx).await,

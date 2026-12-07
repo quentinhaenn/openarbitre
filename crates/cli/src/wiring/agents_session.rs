@@ -19,11 +19,13 @@ use arbitre_agents::session::{
     copy_path, identify, launch_message, plan_poll, state_now, valid_name, watched_rules,
 };
 use arbitre_agents::settings::SessionSettings;
+use arbitre_agents::wake::resuming;
 use arbitre_core::{Status, decode};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use super::exec::{data_dir, store_path};
+use super::wake::{Link, links_of};
 use super::*;
 
 pub const LAUNCH: &str = "agents.session.launch";
@@ -36,7 +38,7 @@ const CAT: &str = "session";
 const TOKEN_VAR: &str = "ARBITRE_SESSION_TOKEN";
 const TMP_NOTE: &str = "sandbox on, writes under /tmp stay allowed";
 /// Alerts kept per session (the oldest go first).
-const KEEP_ALERTS: usize = 50;
+pub(super) const KEEP_ALERTS: usize = 50;
 
 fn int(min: i64, max: i64) -> Schema {
     Schema::Integer {
@@ -75,6 +77,19 @@ fn list_rows() -> Vec<Property> {
         list(string(None)),
     ));
     rows.push(prop("alerts", "Alerts raised.", true, int(0, i64::MAX)));
+    let link = ["from", "to", "by"].map(|n| word(n, "Link fact.", true));
+    rows.push(prop(
+        "links",
+        "Tool references the session went through, oldest first.",
+        true,
+        list(Schema::Object(link.into())),
+    ));
+    rows.push(prop(
+        "pending_replies",
+        "Pushes waiting for this session.",
+        true,
+        int(0, i64::MAX),
+    ));
     rows
 }
 
@@ -196,7 +211,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     ]
 }
 
-fn refuse(id: &'static str, message: impl Into<String>) -> ActionError {
+pub(super) fn refuse(id: &'static str, message: impl Into<String>) -> ActionError {
     ActionError::refusal(id, message)
 }
 
@@ -224,7 +239,10 @@ pub(super) struct Rec {
     sandbox: bool,
     pub(super) state: Option<State>,
     vocabulary_unknown: bool,
-    alerts: Vec<(String, i64)>,
+    pub(super) alerts: Vec<(String, i64)>,
+    pub(super) links: Vec<Link>,
+    /// Stamp (ms) while a resume or a wake runs; the poll skips the session for `RESUMING_MS`.
+    pub(super) resuming: Option<u64>,
     /// Its private files are removed and it no longer counts (ST-39 RG-ST39-4.2).
     pub(super) released: bool,
 }
@@ -245,7 +263,7 @@ fn alerts_of(text: &str) -> Vec<(String, i64)> {
         .collect()
 }
 
-fn alerts_text(alerts: &[(String, i64)]) -> String {
+pub(super) fn alerts_text(alerts: &[(String, i64)]) -> String {
     let rows = alerts
         .iter()
         .map(|(k, at)| object([("kind", Value::Str(k.clone())), ("at", Value::Int(*at))]));
@@ -280,6 +298,8 @@ pub(super) async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>
             state: State::parse(&t("state")),
             vocabulary_unknown: t("vocabulary") == "1",
             alerts: alerts_of(&t("alerts")),
+            links: links_of(&t("links")),
+            resuming: t("resuming").parse().ok(),
             released: t("released") == "1",
         });
     }
@@ -328,7 +348,9 @@ pub(crate) async fn session_facts<S: Store>(
         .collect())
 }
 
-async fn settings<S: Store>(view: &ModuleStore<'_, S>) -> Result<SessionSettings, ActionError> {
+pub(super) async fn settings<S: Store>(
+    view: &ModuleStore<'_, S>,
+) -> Result<SessionSettings, ActionError> {
     let st = view.state("settings", "pilot").await.map_err(map_store)?;
     let t = |k: &str| st.as_ref().and_then(|s| s.text(k));
     Ok(SessionSettings::from_texts(
@@ -338,11 +360,11 @@ async fn settings<S: Store>(view: &ModuleStore<'_, S>) -> Result<SessionSettings
     ))
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(super) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn random_hex(n: usize) -> Result<String, ActionError> {
+pub(super) fn random_hex(n: usize) -> Result<String, ActionError> {
     let mut b = vec![0u8; n];
     getrandom::fill(&mut b)
         .map_err(|e| ActionError::tool_error("random_unavailable", e.to_string()))?;
@@ -410,7 +432,7 @@ fn read_at_path(data: &Path) -> PathBuf {
 }
 
 /// Time (ms) of the last good read of the tool on this device.
-fn read_at(data: &Path) -> Option<u64> {
+pub(super) fn read_at(data: &Path) -> Option<u64> {
     std::fs::read_to_string(read_at_path(data))
         .ok()?
         .trim()
@@ -748,13 +770,14 @@ impl<R: arbitre_core::Repo> Agents<R> {
         &self,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let data = data_dir(&store_path()?);
+        let data = self.data()?;
         let caps = self.launcher.capabilities();
+        let waiting = self.pending_replies(&ctx.store).await?;
         let rows = recs_now(&ctx.store, &data, ctx.clock.now())
             .await?
             .into_iter()
             .map(|(r, state)| {
-                let watched = watched_rules(&caps, r.vocabulary_unknown)
+                let watched = watched_rules(&caps, r.vocabulary_unknown, !r.links.is_empty())
                     .iter()
                     .map(|w| Value::Str(format!("{}: {}", w.rule, w.reason)))
                     .collect();
@@ -785,6 +808,14 @@ impl<R: arbitre_core::Repo> Agents<R> {
                     ("base", text(&r.base)),
                     ("watched", Value::List(watched)),
                     ("alerts", Value::Int(r.alerts.len() as i64)),
+                    (
+                        "links",
+                        Value::List(r.links.iter().map(link_value).collect()),
+                    ),
+                    (
+                        "pending_replies",
+                        Value::Int(waiting.iter().filter(|s| **s == r.id).count() as i64),
+                    ),
                 ])
             });
         Ok(object([("sessions", Value::List(rows.collect()))]))
@@ -856,8 +887,24 @@ impl<R: arbitre_core::Repo> Agents<R> {
         &self,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let data = data_dir(&store_path()?);
+        let (mut changed, mut raised) = self.poll_once(ctx).await?;
+        // the scan and the delivery (RG-ST38b-3.7); a delivery called the tool, so read it again
+        if self.push_round(ctx).await?
+            && let Ok((c, a)) = self.poll_once(ctx).await
+        {
+            (changed, raised) = (changed + c, raised + a);
+        }
+        Ok(object([
+            ("changed", Value::Int(changed)),
+            ("alerts", Value::Int(raised)),
+        ]))
+    }
+
+    /// One read under `T_read`, the rules, one write of what changed: `(sessions changed, alerts)`.
+    async fn poll_once<S: Store>(&self, ctx: &Context<'_, S>) -> Result<(i64, i64), ActionError> {
+        let data = self.data()?;
         let all = recs(&ctx.store).await?;
+        let now = ctx.clock.now();
         let tracked: Vec<Tracked> = all
             .iter()
             .map(|r| Tracked {
@@ -865,13 +912,11 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 tool_ref: r.tool_ref.clone(),
                 state: r.state,
                 vocabulary_unknown: r.vocabulary_unknown,
+                resuming: resuming(r.resuming, now),
             })
             .collect();
         if tracked.iter().all(|t| t.tool_ref.is_none()) {
-            return Ok(object([
-                ("changed", Value::Int(0)),
-                ("alerts", Value::Int(0)),
-            ]));
+            return Ok((0, 0));
         }
         let read = self.launcher.read(Duration::from_secs(T_READ_SECS));
         if let Err(e) = &read {
@@ -881,7 +926,6 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ));
         }
         let updates = plan_poll(&tracked, &read);
-        let now = ctx.clock.now();
         let mut per: BTreeMap<String, Pending> = BTreeMap::new();
         for u in &updates {
             let fields = vec![
@@ -911,10 +955,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         }
         write_read_at(&data, now)
             .map_err(|e| ActionError::tool_error("session_read_failed", e.to_string()))?;
-        Ok(object([
-            ("changed", Value::Int(updates.len() as i64)),
-            ("alerts", Value::Int(raised)),
-        ]))
+        Ok((updates.len() as i64, raised))
     }
 }
 
@@ -1012,6 +1053,15 @@ struct Reserved {
     base: String,
     sandbox: bool,
     parent: String,
+}
+
+fn link_value(l: &Link) -> Value {
+    let text = |v: &str| Value::Str(v.into());
+    object([
+        ("from", text(&l.from)),
+        ("to", text(&l.to)),
+        ("by", text(&l.by)),
+    ])
 }
 
 fn model_text(ask: &Start) -> String {
