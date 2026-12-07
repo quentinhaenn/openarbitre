@@ -129,6 +129,7 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         "agents.session.attach",
         "agents.session.send",
         "agents.settings.exec-limit",
+        "agents.settings.get",
         "agents.settings.session-limit",
         "agents.settings.set",
         "arbitre.item.choose",
