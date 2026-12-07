@@ -17,7 +17,20 @@
     "2_specs": {
       "status": "done",
       "file": ".ctdd/stories/ST-13/02_specs.md",
-      "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7", "A-8", "A-9", "A-10", "A-11"],
+      "questions_for_quentin": [
+        "A-1",
+        "A-2",
+        "A-3",
+        "A-4",
+        "A-5",
+        "A-6",
+        "A-7",
+        "A-8",
+        "A-9",
+        "A-10",
+        "A-12",
+        "A-13"
+      ],
       "note": "defaults hold until answered"
     },
     "3_archi": {
@@ -27,7 +40,7 @@
     "4_plan": {
       "status": "done",
       "file": ".ctdd/stories/ST-13/04_plan.md",
-      "version": 2,
+      "version": 3,
       "zones": ".ctdd/stories/ST-13/zones.toml"
     },
     "5_da": {
@@ -39,26 +52,107 @@
           "verdict": "PASSES WITH RESERVATIONS",
           "independent": false,
           "findings": {
-            "blocking": ["F-1", "F-2"],
-            "major": ["F-3", "F-4", "F-5", "F-6", "F-7"],
-            "minor": ["F-8", "F-9", "F-10"]
+            "blocking": [
+              "F-1",
+              "F-2"
+            ],
+            "major": [
+              "F-3",
+              "F-4",
+              "F-5",
+              "F-6",
+              "F-7"
+            ],
+            "minor": [
+              "F-8",
+              "F-9",
+              "F-10"
+            ]
+          },
+          "changes_applied": true
+        },
+        {
+          "iteration": 2,
+          "verdict": "PASSES WITH RESERVATIONS",
+          "independent": true,
+          "findings": {
+            "blocking": [
+              "B-1"
+            ],
+            "major": [
+              "M-1",
+              "M-2",
+              "M-3",
+              "M-4",
+              "M-5",
+              "M-6"
+            ],
+            "minor": [
+              "m-1",
+              "m-2",
+              "m-3",
+              "m-4",
+              "m-5",
+              "m-6",
+              "m-7"
+            ]
           },
           "changes_applied": true
         }
       ],
-      "note": "self-applied (the skill returns instructions only); an independent pass is advised before PR 1 code (A-11)"
+      "note": "iteration 2 is an independent read; fixes applied to 02-04 (plan v3); choices A-4, A-12, A-13 for Quentin"
     }
   },
   "tasks": {
-    "T-1": {"status": "todo", "note": "arbitrate.rs: pure day proposal; due_late factored out of week.rs", "at": ""},
-    "T-2": {"status": "todo", "note": "dayarb.rs: plan.arbitrate, plan.arbitrate.apply, descriptors", "at": ""},
-    "T-3": {"status": "todo", "note": "tests/arbitrate.rs; wrong cases; 07_review.md; PR 1", "at": ""},
-    "T-4": {"status": "todo", "note": "question.rs: keys, ids, options, invalid scan, derive", "at": ""},
-    "T-5": {"status": "todo", "note": "Pile::is_question, filters, apply creates and retires", "at": ""},
-    "T-6": {"status": "todo", "note": "wiring arbitre.plan.answer (pilot_only) and the guard", "at": ""},
-    "T-7": {"status": "todo", "note": "two-store merge and invalid-merge tests; 07_review.md; PR 2", "at": ""},
-    "T-8": {"status": "todo", "note": "day.ts mappers and tests", "at": ""},
-    "T-9": {"status": "todo", "note": "Today proposal panel and questions; greyed.ts", "at": ""},
-    "T-10": {"status": "todo", "note": "npm test, tsc, build dist, review; PR 3", "at": ""}
+    "T-1": {
+      "status": "todo",
+      "note": "arbitrate.rs: pure day proposal; due_late factored out of week.rs",
+      "at": ""
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "dayarb.rs: plan.arbitrate, plan.arbitrate.apply, descriptors",
+      "at": ""
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "tests/arbitrate.rs; wrong cases; 07_review.md; PR 1",
+      "at": ""
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "question.rs: keys, ids, options, invalid scan, derive",
+      "at": ""
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "Pile::is_question, filters, apply creates and retires",
+      "at": ""
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "arbitre.item.answer in arbitre_pilot.rs (pilot_only), guard, catalogue test, CONTRIBUTING line",
+      "at": ""
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "two-store merge and invalid-merge tests; 07_review.md; PR 2",
+      "at": ""
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "day.ts mappers and tests",
+      "at": ""
+    },
+    "T-9": {
+      "status": "todo",
+      "note": "Today proposal panel and questions; greyed.ts",
+      "at": ""
+    },
+    "T-10": {
+      "status": "todo",
+      "note": "npm test, tsc, build dist, review; PR 3",
+      "at": ""
+    }
   }
 }

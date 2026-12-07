@@ -20,9 +20,11 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Recommendation**: (a).
 
 ## A-4: Who may apply a proposal, who may answer a question?
-- **Options**: (a) apply open to any caller (the log keeps the author), answer `pilot_only` (interface only); (b) both pilot-only; (c) both open.
-- **Default**: (a). Applying only moves planned days, like `plan.push` and ST-12 A-8; answering decides for you (RG-G6) and can drop or retype an item, so an agent session may not. Cost: no answer from the terminal; the screen (PR 3) is the way, and the pilot-only answer waits for PR 2.
-- **Recommendation**: (a). If you want to answer from the terminal, the pilot CLI route of `arbitre_pilot.rs` can carry it later.
+- **Options**: (a) apply open to any caller (the log keeps the author), answer `pilot_only` (interface only); (b) both pilot-only; (c) both open; (d) as (a), plus a way to answer from the terminal.
+- **Default**: (a). Applying only moves planned days, like `plan.push` and ST-12 A-8; answering decides for you (RG-G6) and can drop or retype an item, so an agent session may not. The action is `arbitre.item.answer`, `pilot_only`: every other pilot decision (`arbitre.item.choose`, `memory answer`, the sources answer) already works this way, runs on `POST /api/pilot/<action>` and needs the presence window (Touch ID) like them. No frozen type, presence code or gate changes.
+- **Cost, verified in the code**: there is no terminal route. `serve/routes.rs` refuses a `pilot_only` action on the generic route and conformance check 7 keeps `pilot_only` out of CLI and MCP; the earlier sentence "the pilot CLI route of `arbitre_pilot.rs` can carry it later" was wrong (the file says no surface offers them but the GUI). A terminal answer therefore means a foundation amendment (a new author or route), which this story does not make. Meanwhile the terminal user settles the situation with existing open actions (`plan.edit` shortens an item, `plan.move`, `plan.push`): the question then retires itself. What he cannot do from the terminal is "today anyway" on an urgent item that does not fit.
+- **Gap between PR 2 and PR 3**: PR 2 creates questions that nothing can answer until PR 3 puts them on the Today screen. Merge PR 2 and PR 3 back to back (or hold PR 2's question creation behind PR 3).
+- **Recommendation**: (a). Answer from the terminal only if it hurts in use, as its own foundation story.
 
 ## A-5: When capacity grows, pull work forward?
 - **Options**: (a) no: show `free` minutes, you move items by hand; (b) propose pulling items from later days.
@@ -54,6 +56,16 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Recommendation**: (a).
 
 ## A-11: Second independent devil's advocate pass
-- **Question**: the pass in `05_da_review.md` was applied by the cycle itself (the skill returns instructions only). ST-12's independent pass found a blocking issue the self-review missed.
-- **Default**: ask for an independent read before PR 1's code starts; the cycle does not wait for it to open the docs PR.
-- **Recommendation**: do it, it is cheap against a wrong foundation.
+- **Done** (second pass, "Independent read" in `05_da_review.md`): it found a blocking issue the self-review missed again (the action name, below). Nothing left to decide here.
+
+## A-12: Friday: five questions for items that obviously go to Monday?
+- **Question**: your framing asks when an overflowing item has "no room left in the week". The week window ends on Sunday (ST-12), so on a Friday every pushed item has no room in it (the weekend is closed) and Monday is outside: one `overflow` question per pushed item, each "keep today over capacity" or "Monday".
+- **Options**: (a) keep the rule as written (window = rest of the week; asks every Friday); (b) look for room in the next 7 days (T+1 to T+7): a Friday item goes to Monday as a plain move; a question only when no day of those 7 has room but one later in the 14 does.
+- **Default**: (a), because it is your wording.
+- **Recommendation**: (b). It keeps the question for a real overload and is one constant in `arbitrate.rs`.
+
+## A-13: Order the questions: urgent first, the rest later?
+- **Question**: the story is size L and carries three question kinds. `overflow` is the Friday case above; `invalid` is the only one that edits a foreign item (type, title, drop) and needs `core::valid` scanning; `urgent` needs only `plan:<date>` answers.
+- **Options**: (a) all three in PR 2 as written; (b) PR 2 carries the `urgent` question only (answers `plan:<date>`, no foreign-item edit); `overflow` and `invalid` follow as their own small stories, and until then an overflowing item with no room is a warning, an invalid item stays out of the day silently; (c) as (b) with `overflow` kept (it is the same answer shape).
+- **Default**: (a) (the v3 completion criterion CONFLIT-1 is `invalid`).
+- **Recommendation**: (c) if the budget is tight: PR 1 (the proposal) is the value and ships first anyway; `invalid` is the only part that brings the foreign-item edits, and the answer action is much simpler without them.

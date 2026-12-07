@@ -68,3 +68,42 @@ Back to the planner for F-1, F-2, F-3, F-4, F-6 and the wrong cases (done in v2:
 
 ## Iteration 1 changes applied (plan v2)
 Renamed the answer action to `arbitre.plan.answer` in all files; guard and answer use the question predicate; T-4 states the all-status existence check; wrong cases added; story states the AC-13.4 change; RG-ST13-3 explains `after`; Known consequences completed.
+
+# Independent read (iteration 2)
+
+Second pass by a separate reader, adversarial, on `01` to `04` v2 and the merged code (`crates/plan/src/{week,weekplan,dayplan,day,lib,item}.rs`, `crates/core/src/{item,catalog,module}.rs`, `crates/cli/src/wiring/arbitre_pilot.rs`, `crates/cli/src/serve/{gate,routes}.rs`, `CONTRIBUTING.md`). Verdict: **PASSES WITH RESERVATIONS**; one blocking finding, proved by running it. Fixes the reader was sure of are applied to `02` to `04` (plan v3); choices are in `arbitrations.md` A-4, A-12, A-13.
+
+## Blocking
+
+#### B-1: the action name `arbitre.plan.answer` makes the catalogue refuse the module `plan`
+- **Proof**: `Catalog::build` reserves the first command word of every foundation action (`command_path` drops the leading `arbitre`, so `arbitre.plan.answer` reserves `plan`) and refuses a module whose id is reserved. A scratch test (not committed) returned `module id "plan": reserved by foundation action "arbitre.plan.answer"`. The binary would not start. `arbitre.memory.*` and `arbitre.item.*` work because `memory` and `item` are in `RESERVED_WORDS` and no module has those ids.
+- **Fix (applied)**: the action is `arbitre.item.answer` (the word `item` is already reserved), the error id `use_item_answer`, the code lives in `arbitre_pilot.rs` next to `choose` (no new wiring file). T-6 gets a test that builds the real catalogue with the module `plan`.
+
+## Major
+
+- **M-1 Late items are pushed silently** (`02` RG-ST13-2). `d*(e)` was measured on later items only, and today's own list is not in `load`, so `d*` is always today: a non-marked item due tomorrow, ranked last, is pushed to a day after its due date without being urgent. ST-12 does not have the hole because its `rem` counts items planned today. **Fix (applied)**: "late by push" fixpoint (a pushed item whose destination is after its due date, or none, joins the urgent set; at most `|L|` rounds); `due < T` is already covered by the shared rule; case 55.
+- **M-2 Retire on a failed calendar read loses a question for the day** (RG-ST13-5, case 32). On a port error the capacity is the setting's, the derived set differs, the apply retires the open urgent question (`Deleted`, id taken); the next good read derives the same id, finds it taken, and the urgent item stays over capacity with no question. **Fix (applied)**: retire only when `agenda` is `none` or `read`; case 56; wrong case added. Case 57 documents the same flapping without a calendar problem (shorten, lengthen: no second question, warning only).
+- **M-3 "Held" is dead logic** (RG-ST13-5, case 22, F-8, a wrong case). An item with a derived question is `unfit` or without a day, so it never has a change; an item that gets a change has no derived question. The filter could never drop anything. **Fix (applied)**: removed (glossary, rule, `after`, archi, plan); AC-3.4 holds by construction; case 22 rewritten (shorten the item: question retired, move applied).
+- **M-4 Case 18 had a wrong expected value**. Cap 360, urgent 60 stays, the 480 is not kept by the lone-task rule (`stay` not empty) but no day has 480 free: it is not "pushed", it stays with `too_long`; `after` 540, `over` 180. **Fix (applied)**.
+- **M-5 PR 2 ships questions that nothing can answer** (A-4). The answer is pilot-only and the screen is PR 3; the terminal has no route (below). **Fix**: A-4 states it; merge PR 2 and PR 3 back to back, or hold question creation behind PR 3.
+- **M-6 Friday asks five questions** (A-12). The week window ends Sunday with a closed weekend: every pushed item has "no room in the week" and gets an `overflow` question. Decision for Quentin; recommendation: look for room in T+1 to T+7.
+
+## Minor
+
+- **m-1 Authorization, checked (the asked point 1)**. A pilot-only wiring action that applies as the pilot and edits a foreign item is the ST-A1 / ST-34 D-6 / ST-42 pattern: `pilot_only` descriptor, `check_pilot` (author `UiUser`), the presence window of `serve/gate.rs` `go` (it also reads `id` as a gesture card: a non-gesture id returns `None`, as for `arbitre.item.choose`). It changes no frozen type, no gate and no presence code. What it needs is bookkeeping: ST-50 recorded `use_orchestrator_start` in the "Frozen contract" list of `CONTRIBUTING.md`, so T-6 now adds the ST-13 line (error ids and the action), under the `ci-change` label.
+- **m-2 A-4's "no answer from the terminal" is real and its escape was wrong**. No CLI pilot route exists; `serve/routes.rs` refuses `pilot_only` on the generic route and conformance check 7 keeps them out of CLI and MCP. Quentin at the terminal can settle a situation with `plan.edit`, `plan.move`, `plan.push`, but not "today anyway". A-4 now says so and gives option (d).
+- **m-3 FNV is a third copy and has no collision handling**. `fnv1a64` lives in `agents/key.rs` (the plan crate cannot depend on `agents`) and inline in `core::item_id`; AGENTS.md asks a shared helper at the third copy. Item ids are free text, so the key itself is a valid id: **applied**, `plan-q-urgent-<T>-<item id>` etc. (readable, unambiguous, no hash, no collision, nothing to reuse).
+- **m-4 `Pile::questions()` already exists** (all open decisions of the stack). The predicate is renamed `Pile::is_plan_question`.
+- **m-5 `plan.edit` and `plan.move` reach a question item** (the module created it); retyping it turns it into work. Accepted, Known consequence.
+- **m-6 Case 47's `pilot_only`** is enforced by the dispatcher, not by `execute`; the test goes through the dispatcher (as the memory answer test). Noted in the case.
+- **m-7 T-4 is said to run beside T-1** but PR 2 waits for PR 1 and for `Pile::is_plan_question`; run it after.
+
+## Checked, no flaw
+
+- **Atomicity and ids (point 2)**: `Create` on a taken id fails in memory (`plan_ops`), before any write, so the all-status existence check is the right guard. Two processes that both pass it write the same fields (merge per field): no duplicate. Two devices: same id, one item. A Deleted question keeps its id: never recreated (documented).
+- **ST-12 consistency (point 3)**: `plan.arbitrate.apply` only writes `planned` for items of `L` (none, undecodable, or `≤ T`), plus the pushed ones: later items are read as load only. `kept` in `plan_week` is `planned ≥ today`, so after an apply `plan.week` finds nothing to place. Fill mode and the week's candidate filter are not touched except for the question predicate. The two paths (`plan.week` first fit in stack order, `plan.arbitrate` prefix) differ by design (A-3).
+- **Cases (point 5)**: 1, 2, 9, 13, 15, 17, 19, 33 (360 - 180), 40 (Saturday window to next Sunday), 42, 45 checked against the code: correct. 18 fixed, 22 rewritten; 55 to 57 added.
+- **Size (point 4)**: PR 1 (T-1 to T-3) is the value and ships alone; each task names cases and a wrong case. What to cut, in order: `invalid` (the only part that edits foreign items), then `overflow`; see A-13. Not cut by the reader: it is Quentin's call.
+
+## Changes applied (plan v3)
+`arbitre.item.answer` and `use_item_answer` everywhere; `Pile::is_plan_question`; ids = keys; late-by-push fixpoint; held removed; retire only on a trusted read; cases 18, 22, 42, 47 fixed and 55 to 57 added; T-6 catalogue test and CONTRIBUTING line; wrong cases added; A-4 rewritten, A-11 closed, A-12 and A-13 added.

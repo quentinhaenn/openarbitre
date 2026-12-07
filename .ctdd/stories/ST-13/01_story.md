@@ -57,7 +57,7 @@ The pilot, each morning (or when his day changed), at the terminal or on the Tod
 **As** the pilot, **I want** the proposal and the questions on the Today screen, **so that** I need no terminal.
 
 - [ ] AC-4.1: Today shows the proposal with a control per move, **Accept** (the checked moves) and the load before and after.
-- [ ] AC-4.2: Open questions are listed with their options as buttons; the generic choose on the item is refused with a pointer to the plan answer.
+- [ ] AC-4.2: Open questions are listed with their options as buttons; the generic choose on the item is refused with a pointer to `arbitre.item.answer`.
 - [ ] AC-4.3: Offered only when the catalogue has the actions (greyed otherwise); no calendar needed.
 
 ## Difference from AC-13.4 and 13.5 of the v3 story
