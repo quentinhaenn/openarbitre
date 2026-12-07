@@ -119,12 +119,15 @@ impl SentBack {
     }
 }
 
-/// `{"result","at","copy_changed"}`; written by ST-37, read here.
+/// `{"result","at","copy_changed"}` plus optional `cause`, `code`; written by ST-37, read here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Outcome {
     pub result: String,
     pub at: i64,
     pub copy_changed: bool,
+    /// Absent or of another type reads as `None` (records written before ST-37).
+    pub cause: Option<String>,
+    pub code: Option<i64>,
 }
 
 impl Outcome {
@@ -141,6 +144,8 @@ impl Outcome {
             result,
             at: int_of(&o, "at")?,
             copy_changed,
+            cause: str_of(&o, "cause").ok(),
+            code: int_of(&o, "code").ok(),
         }))
     }
 }

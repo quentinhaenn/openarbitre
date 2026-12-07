@@ -608,6 +608,7 @@ fn show_returns_the_card_of_one_gesture_and_writes_nothing() {
     assert_eq!(d["blockers"], serde_json::json!([]));
     assert_eq!(d["verified"], false);
     assert_eq!(d["critical"], false);
+    assert_eq!(d["session"], "s1");
     assert_eq!(d["copy"], c.copy().as_str());
     assert_eq!(d["directory"], ".");
     assert_eq!(

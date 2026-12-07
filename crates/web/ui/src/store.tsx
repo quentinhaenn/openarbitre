@@ -1,7 +1,7 @@
 // Page state: everything shown comes from `arbitre serve`, re-read on each change of the store.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { changes, list, num, pilot, post, read, str, Unreachable, type Obj, type Result } from './api.ts'
-import { goPlan, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
+import { goPlan, liveCheck, LIVE_SAID, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
 import { availability, catalogueOf, type Availability } from './greyed.ts'
 import { ACTION, toProjects, type Projects } from './projects.ts'
 import { closeWindow, enrol, openWindow, readPresence, removeAuthenticator, touchId, type Presence } from './presence.ts'
@@ -32,6 +32,8 @@ type Value = {
   confirmAsk: ConfirmAsk | null
   act: (c: Card, a: Action, note?: string) => Promise<void>
   recheck: () => Promise<void>
+  /** "Check live state" on an unknown outcome: settle lost runs, re-read sources, re-read cards. */
+  checkLive: () => Promise<void>
   /** A pilot action that is not about one request (settings): window first, then the pilot route. */
   setting: (action: string, input: Obj) => Promise<void>
   /** A read-only pilot action (settings): the window first, then the answer; `null` if no window. */
@@ -254,14 +256,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const enrolHere = useCallback(async () => finish(await enrol()), [finish])
   const removeKey = useCallback(async (id: string) => finish(await removeAuthenticator(id)), [finish])
   const recheck = useCallback(async () => finish(await post('arbitre.source.refresh')), [finish])
+  const checkLive = useCallback(async () => {
+    const r = await liveCheck((a) => post(a), (a) => availability(catalogue, [a]).real)
+    setSay(r.ok ? { ok: true, text: LIVE_SAID } : outcomeLine(r))
+    await refresh().catch(() => setConn('down'))
+  }, [catalogue, refresh])
   const toggleWindow = useCallback(async () => {
     if (presence?.open) return finish(await closeWindow())
     if (await ensureWindow('Open the Touch ID window: merges and approvals then need no touch until it closes.')) await refresh().catch(() => setConn('down'))
   }, [presence?.open, finish, ensureWindow, refresh])
 
   const value = useMemo<Value>(
-    () => ({ conn, gen, catalogue, can: (n) => availability(catalogue, n), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, setting, readSetting, decide, run, enrolHere, removeKey, toggleWindow, reload }),
-    [conn, gen, catalogue, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, setting, readSetting, decide, run, enrolHere, removeKey, toggleWindow, reload],
+    () => ({ conn, gen, catalogue, can: (n) => availability(catalogue, n), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, decide, run, enrolHere, removeKey, toggleWindow, reload }),
+    [conn, gen, catalogue, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, decide, run, enrolHere, removeKey, toggleWindow, reload],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
