@@ -1,0 +1,57 @@
+{
+  "feature": "ST-11 — Recalculate overnight, tool closed",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": ".ctdd/cadre/history/04_plan_v3.md § ST-11; .ctdd/cadre/04_plan.md v4.3 epic 5; issue #70",
+  "current_phase": "5_da",
+  "cycle": "full",
+  "size": "M",
+  "depends_on": [
+    "ST-12 and ST-13 (merged)",
+    "ST-35 (merged, agent.rs helper)",
+    "not blocked by S8 / ST-10: credentials path is the Agenda port error"
+  ],
+  "phases": {
+    "1_story": { "status": "done", "file": ".ctdd/stories/ST-11/01_story.md" },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-11/02_specs.md",
+      "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7"],
+      "note": "defaults hold until answered; see arbitrations.md"
+    },
+    "3_archi": { "status": "done", "file": ".ctdd/stories/ST-11/03_archi.md" },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-11/04_plan.md",
+      "version": 2,
+      "zones": ".ctdd/stories/ST-11/zones.toml"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-11/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "PASSES WITH RESERVATIONS",
+          "independent": false,
+          "findings": {
+            "blocking": ["F-1"],
+            "major": ["F-2", "F-3", "F-4", "F-5", "F-6"],
+            "minor": ["F-7", "F-8", "F-9", "F-10", "F-11"]
+          },
+          "changes_applied": true
+        }
+      ],
+      "note": "no independent pass; advisable if A-1 or A-3 changes"
+    }
+  },
+  "tasks": {
+    "T-1": { "status": "todo", "note": "plan.recompute action (PR 1)", "at": "" },
+    "T-2": { "status": "todo", "note": "recompute module tests, review, PR 1", "at": "" },
+    "T-3": { "status": "todo", "note": "deposit_once, tasks.rs registry and runner (PR 2)", "at": "" },
+    "T-4": { "status": "todo", "note": "background-task command, test agenda hook (PR 2)", "at": "" },
+    "T-5": { "status": "todo", "note": "binary integration tests, review, PR 2", "at": "" },
+    "T-6": { "status": "todo", "note": "agent.rs load extraction, plist_job, --at (PR 3)", "at": "" },
+    "T-7": { "status": "todo", "note": "install/uninstall wiring, docs, decision record (PR 3)", "at": "" },
+    "T-8": { "status": "todo", "note": "real macOS check, review, PR 3", "at": "" }
+  }
+}

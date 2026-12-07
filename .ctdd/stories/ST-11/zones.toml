@@ -1,0 +1,4 @@
+# ST-11 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full by omission: crates/plan/src/recompute.rs, dayarb.rs, lib.rs (the recompute rule and action).
+Std = ["crates/cli/src/tasks.rs", "crates/cli/src/signals.rs"]
+Gen = ["crates/cli/src/serve/agent.rs", "crates/cli/src/main.rs", "crates/cli/src/modules.rs", "crates/cli/src/wiring/fake.rs"]
