@@ -43,6 +43,9 @@ pub const SAY_INVALID: &str = "say_invalid";
 pub const THREAD_FORBIDDEN: &str = "thread_forbidden";
 pub const ORCHESTRATOR_NO_MERGE: &str = "orchestrator_no_merge";
 pub const ORCHESTRATOR_UNKNOWN: &str = "orchestrator_unknown";
+pub const RELAY_UNKNOWN: &str = "relay_unknown";
+pub const RELAY_DONE: &str = "relay_done";
+pub const MY_AGENT_NO_LAUNCH: &str = "my_agent_no_launch";
 pub const USAGE_INVALID: &str = "usage_invalid";
 /// Problem id (not a refusal): a stored cycle that no longer satisfies RG-ST39-1.2.
 pub const PHASE_CYCLE_INVALID: &str = "phase_cycle_invalid";

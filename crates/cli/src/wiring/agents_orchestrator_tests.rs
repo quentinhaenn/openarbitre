@@ -1171,3 +1171,101 @@ fn timing_of_a_thread_of_1000_messages() {
     assert_eq!(f.thread(ACME).len(), 200);
     eprintln!("thread of 1000 chat records: {:?}", t0.elapsed());
 }
+impl O {
+    fn say_obj(&self, session: &str, v: Value) -> Result<Value, ActionError> {
+        let ctx = self.ctx();
+        let digest = token_digest(&self.token(session));
+        let by = block_on(caller_with(&ctx.store, session, Some(&digest))).expect("ready")?;
+        block_on(say(by, &v, &ctx)).expect("ready")
+    }
+}
+
+fn says(text: &str, cites: &[&str], relay: Option<(&str, &str)>) -> Value {
+    let mut f = vec![
+        ("text", Value::Str(text.into())),
+        (
+            "cites",
+            Value::List(cites.iter().map(|c| Value::Str((*c).into())).collect()),
+        ),
+    ];
+    if let Some((p, t)) = relay {
+        f.push(("relay_project", Value::Str(p.into())));
+        f.push(("relay_text", Value::Str(t.into())));
+    }
+    object(f)
+}
+
+#[test]
+fn my_agent_proposes_a_relay_and_the_pilot_passes_it_once() {
+    let f = o("my-agent");
+    let me = f.started("my:agent");
+    let a = f.started(ACME);
+    f.refresh();
+    let pushes = f.ids("push");
+    let relay = Some((ACME, "3  points\nis fine"));
+    let cites = ["k1@global:employer", "k2@acme"];
+    let said = f.say_obj(&me, says("ok", &cites, relay)).unwrap();
+    let id = txt(&said, "message");
+    assert_eq!(f.ids("push"), pushes, "say writes no push");
+    assert_eq!(
+        f.ids("chantier"),
+        Vec::<String>::new(),
+        "no work item record"
+    );
+    let row = &f.thread("my:agent")[0];
+    assert_eq!(txt(row, "relay_project"), ACME);
+    assert_eq!(txt(row, "relay_text"), "3 points is fine");
+    assert_eq!(txt(row, "relay_push"), "");
+    assert_eq!(items(row, "cites").len(), 2);
+    let r = f.say_obj(&a, says("x", &[], Some((ACME, "y"))));
+    assert_eq!(refused(r), "say_invalid");
+    let p = f.ok("agents.orchestrator.pass", &[("message", &id)]);
+    assert_eq!(txt(&p, "result"), "passed");
+    assert_eq!(txt(&p, "session"), a);
+    let key = txt(&p, "push");
+    assert_eq!(
+        f.field("push", &key, "text"),
+        format!("OpenArbitre: message from the pilot: via my agent: 3 points is fine [{key}]")
+    );
+    let row = &f.thread("my:agent")[0];
+    assert_eq!(txt(row, "relay_push"), key);
+    assert_eq!(txt(row, "relay_state"), "pending");
+    let again = f.call("agents.orchestrator.pass", &[("message", &id)]);
+    assert_eq!(refused(again), "relay_done");
+    assert_eq!(f.ids("push").len(), pushes.len() + 1, "one push only");
+    let nope = f.call("agents.orchestrator.pass", &[("message", "m-nope")]);
+    assert_eq!(refused(nope), "relay_unknown");
+    let plain = txt(&f.say_obj(&me, says("hi", &[], None)).unwrap(), "message");
+    let r = f.call("agents.orchestrator.pass", &[("message", &plain)]);
+    assert_eq!(refused(r), "relay_unknown");
+    let lone = f
+        .say_obj(&me, says("hi", &[], Some(("nowhere", "z"))))
+        .unwrap();
+    let r = f.call(
+        "agents.orchestrator.pass",
+        &[("message", &txt(&lone, "message"))],
+    );
+    assert_eq!(refused(r), "orchestrator_unknown");
+    assert_eq!(f.ids("push").len(), pushes.len() + 1);
+}
+
+#[test]
+fn cites_and_relay_are_bounded_at_say() {
+    let f = o("my-agent-bounds");
+    let me = f.started("my:agent");
+    let none = f.ids("chat");
+    let many = ["a@p", "b@p", "c@p", "d@p", "e@p", "f@p"];
+    let only_doing = object([
+        ("doing", Value::Str("d".into())),
+        ("cites", Value::List(vec![Value::Str("a@p".into())])),
+    ]);
+    for v in [
+        says("x", &many, None),
+        says("x", &["nobody"], None),
+        says("x", &[], Some(("my:agent", "y"))),
+        only_doing,
+    ] {
+        assert_eq!(refused(f.say_obj(&me, v)), "say_invalid");
+    }
+    assert_eq!(f.ids("chat"), none);
+}

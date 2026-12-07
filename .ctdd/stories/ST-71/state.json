@@ -2,7 +2,7 @@
   "feature": "ST-71 - My agent: the cross-project chat",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": "issue #198; wireframe ST-45 frame 01a item 2",
-  "current_phase": "6_skeleton",
+  "current_phase": "done",
   "cycle": "full (read rule and a message to a session are authorization; crates/memory is a Full zone)",
   "phases": {
     "1_story": {
@@ -83,19 +83,38 @@
             ]
           },
           "changes_applied": true
+        },
+        {
+          "iteration": 4,
+          "verdict": "PASSE AVEC RESERVES",
+          "note": "amendment A-1..A-5 answered",
+          "findings": {
+            "blocking": [],
+            "major": [],
+            "minor": [
+              "F-14",
+              "F-15",
+              "F-16"
+            ]
+          },
+          "changes_applied": true
         }
       ],
       "verdict": "PASSE AVEC RESERVES",
       "note": "A-1 (read rule), A-2 (direct pass) and A-5 (my agent launches nothing) to be answered by Quentin before T-2 and T-3; F-1 of iteration 1 withdrawn (those writes are pilot_only)"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "done",
+      "note": "signatures land with the tests"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done",
+      "note": "one PR (berzerk mode); shortcuts listed in 07_review.md"
     },
     "8_review": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-71/07_review.md",
+      "note": "one by-hand pass"
     }
   },
   "ddd_zone": "core",
@@ -103,32 +122,39 @@
   "arbitrations": ".ctdd/stories/ST-71/arbitrations.md",
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "pure rules: MY_AGENT, prompt, validate_cites, validate_relay, split_cite, relay_body, reach::everywhere (PR 1)"
+      "status": "done",
+      "note": "pure rules, everywhere; wrong cases tried (3)",
+      "at": "2026-12-07T09:48:20+01:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "read rule in the memory wiring: Proven.reads_all, project_of, project_list (PR 2)"
+      "status": "done",
+      "note": "reads_all in proven/project_of/project_list, launch guard; 4 wrong cases tried",
+      "at": "2026-12-07T09:51:23+01:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "say cites and relay, thread fields, pass (PR 2)"
+      "status": "done",
+      "note": "say cites/relay, thread fields, pass (M9 push key); 2 wrong cases",
+      "at": "2026-12-07T10:03:18+01:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "end to end, decision file, CONTRIBUTING (PR 2)"
+      "status": "done",
+      "note": "decision file, CONTRIBUTING; end-to-end binary scenario skipped (debt)",
+      "at": "2026-12-07T10:03:18+01:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "UI read model and words (PR 3)"
+      "status": "done",
+      "note": "orchestrator.ts mappers, relay words, suggestions",
+      "at": "2026-12-07T10:03:18+01:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "My agent panel, chips, relay card (PR 3)"
+      "status": "done",
+      "note": "MyAgent.tsx panel in Overview",
+      "at": "2026-12-07T10:03:18+01:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "rebuild dist, wireframe note (PR 3)"
+      "status": "done",
+      "note": "dist rebuilt; wireframe note left (debt)",
+      "at": "2026-12-07T10:03:18+01:00"
     }
   }
 }

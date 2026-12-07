@@ -122,3 +122,38 @@ test('the orchestrator and message entries of the greyed list are gone, the term
   assert.match(GREYED.messages.what, /terminal/i)
   assert.equal(GREYED.answerText.story, 'ST-50, ST-51 (chat with a session)')
 })
+import { relayWords, splitCite, suggestions } from './orchestrator.ts'
+
+test('a cite splits at its first @ and needs both parts', () => {
+  assert.deepEqual(splitCite('k1@global:employer'), { id: 'k1', scope: 'global:employer' })
+  assert.deepEqual(splitCite('k1@a@b'), { id: 'k1', scope: 'a@b' })
+  for (const bad of ['k1', '@a', 'k1@']) assert.equal(splitCite(bad), null, bad)
+})
+
+test('the relay words are the seven sentences, from server fields only', () => {
+  const r = (state: string, waitingOn = '') => relayWords({ project: 'acme', text: 't', push: 'p', state, waitingOn })
+  assert.equal(r('pending', 'active'), 'Waiting: the orchestrator is working')
+  assert.equal(r('pending', 'waiting_permission'), 'Waiting: it needs your permission (see its request)')
+  assert.equal(r('pending', 'not_found'), 'Waiting: the session is not reachable')
+  assert.equal(r('pending', 'inactive'), 'Sending')
+  assert.equal(r('delivered'), 'Delivered')
+  assert.equal(r('failed'), 'Not delivered')
+  assert.equal(r('skipped'), 'Not delivered: the session was returned')
+})
+
+test('suggestions: two fixed chips, a third once a project has an orchestrator', () => {
+  assert.deepEqual(suggestions([]), ['What should I do first?', 'Can I deploy today?'])
+  assert.equal(suggestions(['search-api', 'docs'])[2], 'Tell the search-api orchestrator: ')
+})
+
+test('a thread row carries its cites and relay', () => {
+  const d = { messages: [{ id: 'm-1', from: 'orchestrator', at: '5', text: 'ok', cites: ['k@acme'], relay_project: 'acme', relay_text: 'go', relay_push: '', relay_state: '', relay_waiting_on: '' }] }
+  const [m] = toThread(d)
+  assert.deepEqual(m.cites, ['k@acme'])
+  assert.deepEqual(m.relay, { project: 'acme', text: 'go', push: '', state: '', waitingOn: '' })
+  assert.equal(toThread({ messages: [{ id: 'm-2', from: 'pilot', at: '6' }] })[0].relay, undefined)
+})
+
+test('My agent is no longer a greyed stub', () => {
+  assert.equal('overview' in GREYED, false)
+})

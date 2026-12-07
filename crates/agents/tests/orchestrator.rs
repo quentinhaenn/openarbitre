@@ -255,3 +255,113 @@ proptest! {
         prop_assert_eq!(t, want);
     }
 }
+fn s(v: &[&str]) -> Vec<String> {
+    v.iter().map(|x| x.to_string()).collect()
+}
+
+#[test]
+fn my_agent_has_its_own_first_instruction_and_projects_keep_theirs() {
+    assert_eq!(MY_AGENT, "my:agent");
+    let p = prompt(MY_AGENT);
+    assert!(p.starts_with("You are the pilot's agent: you belong to no project"));
+    assert!(p.chars().count() <= 1000);
+    assert!(p.ends_with("never merge and never authorize."));
+    assert!(!p.starts_with('-'));
+    assert!(p.contains("global:employer or global:personal"));
+    assert!(prompt("acme").starts_with("You are the orchestrator of the project acme."));
+    assert!(prompt("acme").ends_with("never merge and never authorize."));
+}
+
+#[test]
+fn cites_are_bounded_split_at_the_first_at_and_deduplicated() {
+    let ok = |v: &[&str], t| validate_cites(&s(v), t);
+    assert_eq!(ok(&[], false).unwrap(), Vec::<String>::new());
+    assert_eq!(
+        ok(&["k1@global:employer", "k2@acme"], true).unwrap(),
+        s(&["k1@global:employer", "k2@acme"])
+    );
+    assert_eq!(id(ok(&["k1@acme"], false)), "say_invalid");
+    let five = ["a@p", "b@p", "c@p", "d@p", "e@p"];
+    assert_eq!(ok(&five, true).unwrap().len(), 5);
+    assert_eq!(
+        id(ok(&["a@p", "b@p", "c@p", "d@p", "e@p", "f@p"], true)),
+        "say_invalid"
+    );
+    let big = |n: usize, m: usize| format!("{}@{}", "i".repeat(n), "s".repeat(m));
+    assert_eq!(id(ok(&[&big(128, 64)], true)), "ok");
+    assert_eq!(id(ok(&[&big(129, 1)], true)), "say_invalid");
+    assert_eq!(id(ok(&[&big(1, 65)], true)), "say_invalid");
+    for bad in [
+        "nobody",
+        "@acme",
+        "k1@",
+        "k\u{7}@a",
+        "k1@a\nb",
+        "k1@a\u{200b}",
+    ] {
+        assert_eq!(id(ok(&[bad], true)), "say_invalid", "{bad:?}");
+    }
+    assert_eq!(
+        ok(&["k1@a", "k2@a", "k1@a"], true).unwrap(),
+        s(&["k1@a", "k2@a"])
+    );
+    assert_eq!(ok(&["k1@global:a@b"], true).unwrap(), s(&["k1@global:a@b"]));
+}
+
+#[test]
+fn a_cite_splits_at_its_first_at() {
+    assert_eq!(
+        split_cite("k1@global:employer"),
+        Some(("k1", "global:employer"))
+    );
+    assert_eq!(split_cite("k1@a@b"), Some(("k1", "a@b")));
+    assert_eq!(split_cite("k1"), None);
+    assert_eq!(split_cite("@a"), None);
+    assert_eq!(split_cite("k1@"), None);
+}
+
+#[test]
+fn a_relay_is_both_parts_one_line_text_and_only_my_agent() {
+    let r = validate_relay;
+    assert_eq!(r(None, None, true, false).unwrap(), None);
+    assert_eq!(r(None, None, false, true).unwrap(), None);
+    assert_eq!(
+        r(Some(" acme "), Some("3  points\nis fine"), true, true).unwrap(),
+        Some(Relay {
+            project: "acme".into(),
+            text: "3 points is fine".into()
+        })
+    );
+    assert_eq!(id(r(Some("acme"), None, true, true)), "say_invalid");
+    assert_eq!(id(r(None, Some("x"), true, true)), "say_invalid");
+    assert_eq!(id(r(Some("acme"), Some("x"), false, true)), "say_invalid");
+    assert_eq!(id(r(Some("acme"), Some("x"), true, false)), "say_invalid");
+    assert_eq!(
+        id(r(Some("my:agent"), Some("x"), true, true)),
+        "say_invalid"
+    );
+    assert_eq!(
+        id(r(Some(" my:agent"), Some("x"), true, true)),
+        "say_invalid"
+    );
+    assert_eq!(id(r(Some("acme"), Some("  "), true, true)), "say_invalid");
+    let text = |n: usize| "a".repeat(n);
+    for (n, want) in [(899, "ok"), (900, "ok"), (901, "say_invalid")] {
+        assert_eq!(id(r(Some("acme"), Some(&text(n)), true, true)), want, "{n}");
+    }
+    assert_eq!(id(r(Some(&text(64)), Some("x"), true, true)), "ok");
+    assert_eq!(id(r(Some(&text(65)), Some("x"), true, true)), "say_invalid");
+}
+
+#[test]
+fn a_relay_body_is_prefixed_and_survives_the_push_line() {
+    assert_eq!(relay_body("x"), "via my agent: x");
+    let key = "k1";
+    let body = relay_body("3 points is fine");
+    let line = push_text(&PushKind::Pilot { text: &body }, key);
+    assert_eq!(
+        line,
+        "OpenArbitre: message from the pilot: via my agent: 3 points is fine [k1]"
+    );
+    assert_eq!(pilot_text(&line, key), "via my agent: 3 points is fine");
+}

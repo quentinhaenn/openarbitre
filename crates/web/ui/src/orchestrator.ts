@@ -8,6 +8,9 @@ export const START = 'agents.orchestrator.start'
 export const RETIRE = 'agents.orchestrator.retire'
 export const SEND = 'agents.session.send'
 export const PUSHES = 'agents.push.list'
+export const PASS = 'agents.orchestrator.pass'
+/** The label of the pilot's cross-project agent (ST-71). */
+export const MY_AGENT = 'my:agent'
 
 export type Orchestrator = { project: string; session: string; state: string; doing: string; doingAge?: number; pending: number; alert: string; gap: boolean }
 
@@ -37,7 +40,36 @@ export const lineOf = (o: Orchestrator): Line => ({
   warn: o.gap ? 'It runs on a model other than its role’s.' : undefined,
 })
 
-export type ThreadRow = { id: string; at: number; from: 'pilot' | 'orchestrator'; text: string; state: string; attempts: number; error: string; waitingOn: string }
+export type Relay = { project: string; text: string; push: string; state: string; waitingOn: string }
+export type ThreadRow = { id: string; at: number; from: 'pilot' | 'orchestrator'; text: string; state: string; attempts: number; error: string; waitingOn: string; cites?: string[]; relay?: Relay }
+
+/** RG-ST71-5.2: a cite `<id>@<scope>` split at its first `@`; null when either part is empty. */
+export const splitCite = (e: string): { id: string; scope: string } | null => {
+  const i = e.indexOf('@')
+  return i > 0 && i < e.length - 1 ? { id: e.slice(0, i), scope: e.slice(i + 1) } : null
+}
+
+/** RG-ST71-5.3: where a passed relay stands, in words, from the server's fields only. */
+export const relayWords = (r: Relay): string => {
+  switch (r.state) {
+    case 'pending':
+      return r.waitingOn === 'active' ? 'Waiting: the orchestrator is working'
+        : r.waitingOn === 'waiting_permission' ? 'Waiting: it needs your permission (see its request)'
+        : r.waitingOn === 'unknown' || r.waitingOn === 'not_found' ? 'Waiting: the session is not reachable'
+        : 'Sending'
+    case 'delivered':
+      return 'Delivered'
+    case 'failed':
+      return 'Not delivered'
+    case 'skipped':
+      return 'Not delivered: the session was returned'
+    default:
+      return ''
+  }
+}
+
+/** The suggestion chips: two fixed, and one that addresses the first project with an orchestrator. */
+export const suggestions = (projects: string[]): string[] => ['What should I do first?', 'Can I deploy today?', ...(projects[0] ? [`Tell the ${projects[0]} orchestrator: `] : [])]
 
 /** Rows as the server sorted them (oldest first); a row without id, side or time is dropped, not guessed. */
 export const toThread = (d: Obj): ThreadRow[] =>
@@ -46,7 +78,10 @@ export const toThread = (d: Obj): ThreadRow[] =>
     const from = str(o, 'from')
     const at = Number(str(o, 'at'))
     if (!id || (from !== 'pilot' && from !== 'orchestrator') || !Number.isFinite(at) || str(o, 'at') === '') return []
-    return [{ id, at, from, text: str(o, 'text') ?? '', state: str(o, 'state') ?? '', attempts: num(o, 'attempts') ?? 0, error: str(o, 'error') ?? '', waitingOn: str(o, 'waiting_on') ?? '' }]
+    const project = str(o, 'relay_project') ?? ''
+    const relay = project ? { project, text: str(o, 'relay_text') ?? '', push: str(o, 'relay_push') ?? '', state: str(o, 'relay_state') ?? '', waitingOn: str(o, 'relay_waiting_on') ?? '' } : undefined
+    const cites = Array.isArray(o.cites) ? (o.cites as unknown[]).filter((c): c is string => typeof c === 'string') : []
+    return [{ id, at, from, text: str(o, 'text') ?? '', state: str(o, 'state') ?? '', attempts: num(o, 'attempts') ?? 0, error: str(o, 'error') ?? '', waitingOn: str(o, 'waiting_on') ?? '', cites, relay }]
   })
 
 const HEAD = 'OpenArbitre: message from the pilot: '

@@ -11,7 +11,7 @@ use arbitre_core::{
 use arbitre_memory::fresh::{Freshness, Seen, State, split_key, to_recheck};
 use arbitre_memory::key::{Locator, valid_path};
 use arbitre_memory::ops::{self, AssertReq, Ctx, Failure, Search, Summary, View};
-use arbitre_memory::reach::{Access, allowed};
+use arbitre_memory::reach::{Access, allowed, everywhere};
 use arbitre_memory::record::{Attest, ENVIRONMENTS, Fingerprints, GLOBAL, Project};
 use arbitre_memory::validate;
 use arbitre_sources::git::Git;
@@ -388,8 +388,10 @@ pub(super) fn project_of(
 ) -> Result<Project, ActionError> {
     let all = wait(ops::projects(env.store))?;
     let named = text(input, "project");
-    let own = match session(env)? {
-        Some(me) => Some(
+    let me = session(env)?;
+    let reads_all = me.as_ref().is_some_and(|m| m.reads_all);
+    let own = match me {
+        Some(me) if !reads_all => Some(
             all.iter()
                 .find(|p| p.repos.iter().any(|r| same_dir(r, &me.repo)))
                 .cloned()
@@ -400,7 +402,7 @@ pub(super) fn project_of(
                     )
                 })?,
         ),
-        None => None,
+        _ => None,
     };
     let target = match (named, &own) {
         (Some(n), _) if n == GLOBAL || n.starts_with("global:") => {
@@ -442,11 +444,15 @@ pub(super) fn project_of(
             )
         })?,
     };
-    allowed(
-        own.as_ref().map(Project::scope).as_ref(),
-        &target.scope(),
-        access,
-    )?;
+    if reads_all {
+        everywhere(&target.scope(), access)?;
+    } else {
+        allowed(
+            own.as_ref().map(Project::scope).as_ref(),
+            &target.scope(),
+            access,
+        )?;
+    }
     Ok(target)
 }
 
@@ -852,7 +858,7 @@ fn trace_action(name: &str, input: &Value, env: &Env<'_>) -> Result<Value, Actio
 
 fn project_list(env: &Env<'_>) -> Result<Value, ActionError> {
     let mut all = wait(ops::projects(env.store))?;
-    if let Some(me) = session(env)? {
+    if let Some(me) = session(env)?.filter(|m| !m.reads_all) {
         all.retain(|p| p.repos.iter().any(|r| same_dir(r, &me.repo)));
     }
     let rows = all.iter().map(|p| {
@@ -1026,6 +1032,7 @@ mod tests {
         let me = Proven {
             repo: a.display().to_string(),
             copy: copy.display().to_string(),
+            reads_all: false,
         };
         let seen = |m: Option<&Proven>| freshness(m, &[&k])[0];
         assert_eq!(
