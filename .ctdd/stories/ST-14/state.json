@@ -1,0 +1,65 @@
+{
+  "feature": "ST-14 — Block plan and privacy preview",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": ".ctdd/cadre/history/04_plan_v3.md § ST-14; .ctdd/cadre/04_plan.md v4.3 epic 5 row 7; issue #73",
+  "current_phase": "5_da",
+  "cycle": "full",
+  "size": "M",
+  "depends_on": [
+    "ST-12 week plan (merged)",
+    "ST-13 arbitrate the day (merged)",
+    "ST-10 Google read (merged)"
+  ],
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-14/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-14/02_specs.md",
+      "questions_for_quentin": ["A-1", "A-2", "A-3"],
+      "note": "defaults hold until answered; A-4 to A-13 are reversible technical defaults"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-14/03_archi.md"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-14/04_plan.md",
+      "version": 2,
+      "zones": ".ctdd/stories/ST-14/zones.toml"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-14/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "PASSES WITH RESERVATIONS",
+          "independent": false,
+          "findings": {
+            "blocking": ["F-1", "F-2", "F-3", "F-4"],
+            "major": ["F-5", "F-6", "F-7", "F-8", "F-9", "F-10", "F-11"],
+            "minor": ["F-12", "F-13", "F-14", "F-15"]
+          },
+          "changes_applied": true
+        },
+        {
+          "iteration": 2,
+          "verdict": "PASSES WITH RESERVATIONS",
+          "independent": true,
+          "findings": {
+            "blocking": ["I-1", "I-2"],
+            "major": ["I-3", "I-4", "I-5"],
+            "minor": ["I-6", "I-7", "I-8"]
+          },
+          "changes_applied": true
+        }
+      ],
+      "note": "independent pass done (iteration 2); merge order with ST-15a in arbitrations A-14"
+    }
+  },
+  "tasks": {}
+}
