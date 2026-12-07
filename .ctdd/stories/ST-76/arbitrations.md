@@ -2,32 +2,24 @@
 
 Defaults below are taken and the work continues; a different answer is cheap to apply.
 
-## A-1 : Where do budgets, caps and `check_command` live?
-- **Question**: new optional settings need a stored field; a new field in a stored record may be a record-layout change, which is frozen.
-- **Options**: (a) caps 3 and 2 as constants, budgets and check command as additive optional fields of `agents/settings/pilot`; (b) all constants, no budget setting.
-- **Default**: (a). If the frozen-contract review says additive fields still need an amendment, fall back to (b) for budgets and open an amendment story. Possible frozen-contract touch.
+## Closed
 
-## A-2 : Idempotence key of the launch
-- **Question**: "one launch per (work item, phase, round, task)" needs the session record to carry phase and task; if it does not, adding them is a record change (frozen).
-- **Options**: (a) derive from the session name (`<work item>-<phase>-<n>`, `valid_name`); (b) new fields on the session record.
-- **Default**: (a). Possible frozen-contract touch only with (b).
+- **A-1 (budgets, caps, `check_command`)**: closed 2026-12-07. Budget alert and `check_command` cut (YAGNI); caps 3 and 2 are constants; no settings field added.
+- **A-2 (idempotence key)**: closed 2026-12-07 by the pilot (F-2). Key `(work item, phase, round, task)` stored as add-only session fields `phase`, `round`, `task`; a launch for an existing key is refused `launch_exists`, also after restart.
+- **A-3 (usage source)**: closed, moot: the budget is cut.
+- **A-4 (story size)**: closed 2026-12-07 by the pilot (F-1). Size and cycle are confirmed by the pilot when validating `sheet`, pilot route behind presence; until then Full; no agent can choose Light.
+- **A-6 (failed precheck goes back one phase)**: closed, replaced: prechecks run at `submit` and refuse it (`precheck_failed`); no send-back, no machine-made transition.
 
-## A-3 : Where does the token/turn usage of a phase come from?
-- **Question**: the adapter exposes `ARBITRE_CLAUDE_BUDGET_USD` and a model read from transcripts; per-session token counts may not be readable.
-- **Default**: budget in turns and, where the adapter can read it, tokens; unreadable = no alert (RG-76-8). The USD cap is untouched.
+## Kept
 
-## A-4 : Where does the story size (S/M/L) come from?
-- **Default**: the pilot states it when creating the work item; no size = Full.
+- **A-5 Existing work items and phase names.** ST-39 builtin names (`story, specs, plan, da, code, review`) become `sheet, da, skeleton, code, review`. Default: no migration, new work items only; a cycle set with `cycle-set` still wins.
+- **A-7 Skeleton in the light cycle.** Default: none, as in `light-cycle.md`.
+- **A-8 A task the pilot wants to skip.** Default: `agents.chantier.task-set <T> done` (`pilot_only`).
 
-## A-5 : Existing work items and phase names
-- **Question**: ST-39 builtin names (`story, specs, plan, da, code, review`) become `sheet, da, skeleton, code, review`.
-- **Default**: no migration, new work items only; a cycle set with `cycle-set` still wins.
+## New (defaults taken)
 
-## A-6 : Which phase does a failed precheck go back to?
-- **Default**: one phase back (`da` to `sheet`, `review` to `code`), findings as the note of the history entry.
-
-## A-7 : Skeleton in the light cycle
-- **Default**: none, as in `light-cycle.md`; tests are written with the code.
-
-## A-8 : A task the pilot wants to skip
-- **Default**: the pilot marks it `done` through the existing reply/`resume` path; no new action.
+- **A-9 Retry after a crash bumps `round`.** `decide resume` is accepted on an `in_progress` phase whose sessions all ended without submit, and `task-set todo` does the same for a task, so the key changes and the launch is allowed. Default: yes, pilot only. Alternative: an explicit `relaunch` action.
+- **A-10 What the freeze reads.** The plan is parsed from `01_story.md` at the head of the sheet's branch when the pilot validates; the answer lists the tasks and files frozen. Default: accept (the pilot reads the same text in the review pane). Alternative: bind the gesture to a digest of the sheet (`object_changed`, as ST-36).
+- **A-11 Light against a Full proposal.** Default: refused (`light_not_allowed`), the confirmation does not waive `light-cycle.md`. Alternative: the pilot may override, with the reasons logged.
+- **A-12 Next task launched without a fresh presence gesture.** The chain after a task `done` is bounded by the frozen plan and the caps. Default: accepted. Alternative: pilot validates each task (defeats the point of the machine).
+- **A-13 State of tasks shown on the progress screen.** The screen keeps reading the copy's `state.json` (ST-52); the machine's statuses live in `agents/plan/<work item>`. Default: both exist, the stored one rules; showing the stored one on the screen is a follow-up.

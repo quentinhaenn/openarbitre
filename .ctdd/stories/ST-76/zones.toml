@@ -1,8 +1,10 @@
 # ST-76 zones: format in CONTRIBUTING.md. A file not listed gets Full.
 # Full (by omission): crates/agents/src/{chantier,machine}.rs and the launch path of
-# crates/cli/src/wiring/{agents_chantier,agents_session}.rs (executor, launch, enforced cycle).
+# crates/cli/src/wiring/{agents_chantier,agents_session}.rs. They are also in
+# scripts/full-paths.toml (RG-76-9), which no story's zones can lower.
 Std = [
   "crates/agents/src/cycle.rs",
+  "crates/agents/src/sheet.rs",
   "crates/agents/src/precheck.rs",
 ]
 Gen = [
