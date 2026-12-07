@@ -26,8 +26,8 @@ Rule id `RG-76-n`; acceptance criteria (AC) are tests with literal expected valu
 - Every work item is created Full, whoever creates it. No agent action sets Light.
 - `agents.chantier.show` adds `proposal` (pure `propose(facts)`, reasons included) and `sheet_digest` (SHA-256 of `01_story.md` at the head of the branch of the session that submitted `sheet`, `Chantier::submitter`). Facts: the size the pilot gives, the files named in the sheet's task bullets, their zones on the base (`origin/main`), the Full-paths list (RG-76-8).
 - `decide validate sheet` takes `sheet_digest` (required) and add-only `cycle` (`full|light`, default full), `size` (`S|M|L`). Digest differs from the current sheet: refused `gesture_changed` (existing id and pattern, `reply.rs` `live_reason`; the pilot re-reads). `cycle` and `size` are honoured only there, on the pilot route behind presence.
-- Light only if ALL: size S or M; every named file has zone `Gen` or `Std` on the base; none in the Full-paths list or the frozen-contract list; at least one file. A file with no zone on the base is `Full`. Light against a Full proposal: `light_not_allowed`, reasons returned. Confirming Light drops `da` and `skeleton`.
-- AC: base `Std`, one file, size S: Light, `[sheet, code, review]`; the file declared only by the story's own `zones.toml`: Full, reason `zone_not_on_base`; size L: Full; a Full-paths file: Full; `cycle: light` from a session or without presence: refused (`not_pilot_action` / `presence_required`); `light` against Full: `light_not_allowed`; sheet edited after `show`: `gesture_changed`.
+- Light only if ALL: size S or M; every named file has zone `Gen` or `Std` on the base; none in the Full-paths list or the frozen-contract list; at least one file. A file with no zone on the base is `Full`. Light against a Full proposal: allowed for the pilot (A-11, pilot 2026-12-07): the proposal's reasons are stored on the work item and its alert becomes `cycle_lightened`. Confirming Light drops `da` and `skeleton`.
+- AC: base `Std`, one file, size S: Light, `[sheet, code, review]`; the file declared only by the story's own `zones.toml`: Full, reason `zone_not_on_base`; size L: Full; a Full-paths file: Full; `cycle: light` from a session or without presence: refused (`not_pilot_action` / `presence_required`); `light` against Full by the pilot: Light, alert `cycle_lightened`, reasons stored; sheet edited after `show`: `gesture_changed`.
 
 **RG-76-3 One session per phase, launched by code.**
 - When the pilot validates phase `p` (or reopens a phase, below) and a launch is due, the wiring launches one session: role = first role of the phase, model = `role::assigned`, same launch path and gate as `session start`. No next phase: nothing (merge gate as today).
@@ -52,7 +52,7 @@ Rule id `RG-76-n`; acceptance criteria (AC) are tests with literal expected valu
 - Crash mid-phase: no reconciler; `decide resume` on an `in_progress` phase whose sessions all ended bumps `round` (A-9).
 - AC: same key twice, also after rebuilding in-memory state: `launch_exists`; 4th `da` launch, 3rd fix round: `cycle_cap_reached`; a hand launch counts.
 
-**RG-76-7 Alert is a kind.** `alert` becomes text: empty, `cycle_bypassed` (kept), `cap_reached`. Old values decode; a pilot decision clears. AC: `cap_reached` round-trips; stored `cycle_bypassed` reads back; a pilot decision clears.
+**RG-76-7 Alert is a kind.** `alert` becomes text: empty, `cycle_bypassed` (kept), `cap_reached`, `cycle_lightened`. Old values decode; a pilot decision clears. AC: `cap_reached` round-trips; stored `cycle_bypassed` reads back; a pilot decision clears.
 
 **RG-76-8 Repository list of Full paths.** `scripts/full-paths.toml` (patterns as zones) lists the paths always `Full`: `crates/agents/src/{chantier,machine,launcher,session,pilot,exec,role,wake}.rs`, `crates/cli/src/wiring/{agents_session,agents_chantier,agents_exec,agents_pilot,agents_wake}.rs`, `crates/cli/src/serve/{presence,gate,lock}.rs`. Under `scripts/` (protected: red without Quentin's `ci-change` label).
 - The judge applies it to the `zones.toml` files a PR adds or changes (F-20): an entry listing a listed path as `Std` or `Gen` is red. Existing files are untouched by the rule, so main stays green.
@@ -80,7 +80,7 @@ Logic in `crates/agents` (foundation only); wiring calls it. No new dependency. 
 - Session record fields `phase`, `round`.
 - Work item `alert` values (RG-76-7), in the schemas of `agents.chantier.list` and `show`.
 - Inputs `cycle`, `size`, `sheet_digest` on `agents.chantier.decide`; outputs `proposal`, `sheet_digest` on `agents.chantier.show`.
-- Error ids `light_not_allowed`, `precheck_failed`, `cycle_cap_reached`, `launch_exists` (`gesture_changed` exists).
+- Error ids `precheck_failed`, `cycle_cap_reached`, `launch_exists` (`gesture_changed` exists).
 - Not contract (ci-change PR): `scripts/full-paths.toml`, the judge rule, the nine `zones.toml`.
 - Cut from v2: `agents/plan` record, `agents.chantier.task`, `task-set`, session field `task`, ids `task_not_current`, alerts `task_blocked`, `task_open`.
 
