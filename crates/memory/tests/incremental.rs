@@ -274,3 +274,29 @@ fn a_full_pass_after_incremental_writes_changes_nothing() {
         "the scenario raised questions"
     );
 }
+
+/// Counterexample of #285: found by the property, replayed here step by step.
+#[test]
+fn issue_285_plan_keeps_both_sides_equal() {
+    use Step::*;
+    let plan = [
+        Say(0, 0, None),
+        Classify(0, 0, 0),
+        Say(0, 0, None),
+        Disjoint,
+        Say(0, 0, None),
+        Say(0, 0, None),
+        Say(0, 0, None),
+        Say(1, 3, Some((1, 2))),
+        Say(0, 0, Some((1, 6))),
+        Say(0, 1, Some((1, 9))),
+    ];
+    let (inc, full) = (Side::new(false), Side::new(true));
+    let (mut ids_i, mut edges_i, mut ids_f, mut edges_f) = (vec![], vec![], vec![], vec![]);
+    for (n, step) in plan.iter().enumerate() {
+        let a = run(&inc, &mut ids_i, &mut edges_i, step);
+        let b = run(&full, &mut ids_f, &mut edges_f, step);
+        assert_eq!(a, b, "result of step {n}");
+        assert_eq!(inc.dump(), full.dump(), "state after step {n}: {step:?}");
+    }
+}
