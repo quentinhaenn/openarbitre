@@ -380,3 +380,126 @@ fn a_client_without_secret_sends_none() {
             .all(|(k, _)| k != "client_secret")
     );
 }
+fn with_calendars(mut r: Rig, ids: &[&str]) -> Rig {
+    let g = r.google;
+    r.google = g.with_calendars(ids.iter().map(|s| s.to_string()).collect());
+    r
+}
+
+/// One event `id` whose summary is `title`, as an `events.list` page.
+fn page_of(id: &str, title: &str) -> String {
+    format!(
+        r#"{{"items":[{{"id":"{id}","status":"confirmed","summary":"{title}","start":{{"dateTime":"2026-12-07T09:00:00Z"}},"end":{{"dateTime":"2026-12-07T10:00:00Z"}}}}]}}"#
+    )
+}
+
+#[test]
+fn st84_each_selected_calendar_is_read_and_the_id_is_encoded() {
+    let answer = route(|s| {
+        let id = if s.url.contains("/calendars/team%40x.com/") {
+            "t1"
+        } else {
+            "same"
+        };
+        Ok((200, page_of(id, "Dentist")))
+    });
+    let r = with_calendars(rig("a@example.com", 0, answer), &["primary", "team@x.com"]);
+    let ids: Vec<_> = r
+        .google
+        .events(FROM, TO)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.id)
+        .collect();
+    assert_eq!(ids, ["same", "t1"]);
+    let urls: Vec<String> = events_calls(&r).into_iter().map(|c| c.url).collect();
+    assert!(
+        urls[0].starts_with("https://www.googleapis.com/calendar/v3/calendars/primary/events?")
+    );
+    assert!(
+        urls[1]
+            .starts_with("https://www.googleapis.com/calendar/v3/calendars/team%40x.com/events?")
+    );
+}
+
+#[test]
+fn st84_an_unknown_calendar_is_skipped_unless_every_one_is() {
+    let answer = |gone: &'static [&'static str]| {
+        route(move |s| {
+            if gone
+                .iter()
+                .any(|g| s.url.contains(&format!("/calendars/{g}/")))
+            {
+                Ok((404, "{}".into()))
+            } else {
+                Ok((200, page_of("e1", "Dentist")))
+            }
+        })
+    };
+    let one_gone = with_calendars(
+        rig("a@example.com", 0, answer(&["old%40x.com"])),
+        &["primary", "old@x.com"],
+    );
+    assert_eq!(one_gone.google.events(FROM, TO).unwrap().len(), 1);
+    let all_gone = with_calendars(
+        rig("a@example.com", 0, answer(&["old%40x.com"])),
+        &["old@x.com"],
+    );
+    assert_eq!(all_gone.google.events(FROM, TO), Err(CalError::Refused));
+}
+
+#[test]
+fn st84_a_shared_deadline_ends_the_read_whatever_the_calendars() {
+    let r = rig("a@example.com", 0, route(|_| Ok((200, page_of("e1", "x")))));
+    let spent = r.clock.load(Ordering::SeqCst);
+    assert!(matches!(
+        r.google.events_until(FROM, TO, spent),
+        Err(CalError::Unreachable(_))
+    ));
+}
+
+#[test]
+fn st84_the_same_event_id_in_two_calendars_gives_two_events() {
+    let r = with_calendars(
+        rig(
+            "a@example.com",
+            0,
+            route(|_| Ok((200, page_of("e1", "Dentist")))),
+        ),
+        &["primary", "other@x.com"],
+    );
+    assert_eq!(r.google.events(FROM, TO).unwrap().len(), 2);
+}
+
+#[test]
+fn st84_the_title_is_the_summary_and_empty_without_one() {
+    let body = r#"{"items":[
+      {"id":"a","summary":"Dentist","start":{"dateTime":"2026-12-07T09:00:00Z"},"end":{"dateTime":"2026-12-07T10:00:00Z"}},
+      {"id":"b","start":{"dateTime":"2026-12-07T11:00:00Z"},"end":{"dateTime":"2026-12-07T12:00:00Z"}}]}"#;
+    let r = rig("a@example.com", 0, route(move |_| Ok((200, body.into()))));
+    let titles: Vec<_> = r
+        .google
+        .events(FROM, TO)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.title)
+        .collect();
+    assert_eq!(titles, ["Dentist", ""]);
+    assert!(
+        events_calls(&r)[0].url.contains("summary"),
+        "FIELDS asks for the summary"
+    );
+}
+
+#[test]
+fn st84_a_title_loses_control_characters_and_is_cut_at_200() {
+    let long = "é".repeat(300);
+    let r = rig(
+        "a@example.com",
+        0,
+        route(move |_| Ok((200, page_of("a", &format!("A\\nB\\u0007{long}"))))),
+    );
+    let t = r.google.events(FROM, TO).unwrap().remove(0).title;
+    assert_eq!(t.chars().count(), 200);
+    assert!(t.starts_with("ABé"));
+}

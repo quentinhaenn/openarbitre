@@ -3,7 +3,55 @@
   "started_at": "2026-12-08T00:00:00+00:00",
   "source": "pilot decisions 2026-12-07",
   "cycle": "full",
-  "current_phase": 5,
+  "current_phase": 7,
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "scope, client lookup (F-7), per-calendar read, title, 404 skip and shared deadline (F-6); live calendarList probe is ignored, run by hand",
+      "at": "2026-12-08T12:00:00+00:00",
+      "pr": 1
+    },
+    "T-2": {
+      "status": "done",
+      "note": "foundation actions connect/connection/disconnect, accept guard (F-1, F-2), delete before unbind (F-3)",
+      "at": "2026-12-08T12:00:00+00:00",
+      "pr": 1
+    },
+    "T-3": {
+      "status": "done",
+      "note": "calendars.set, show, union agenda (F-4), Google cache per account (F-5, mirror file kept)",
+      "at": "2026-12-08T12:00:00+00:00",
+      "pr": 1
+    },
+    "T-4": {
+      "status": "done",
+      "note": "contract text, pilot list",
+      "at": "2026-12-08T12:00:00+00:00",
+      "pr": 1
+    },
+    "T-5": {
+      "status": "done",
+      "note": "environment on plan.capacity.set/show, day capacity = sum, personal 0 allowed (F-9)",
+      "at": "2026-12-08T00:00:00+00:00",
+      "pr": 2
+    },
+    "T-6": {
+      "status": "done",
+      "note": "Event.title (PR 2) wired from CalEvent.title (PR 1); F-8 decided: all titles, private included, as data not instructions",
+      "at": "2026-12-08T00:00:00+00:00",
+      "pr": 2
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "PR 3"
+    },
+    "T-8": {
+      "status": "in_progress",
+      "note": "PR 2 part of CONTRIBUTING.md done; PR 3 part todo",
+      "at": "2026-12-08T00:00:00+00:00",
+      "pr": 2
+    }
+  },
   "phases": {
     "1_story": {
       "status": "to_validate",
@@ -48,26 +96,6 @@
     },
     "8_review": {
       "status": "todo"
-    }
-  },
-  "tasks": {
-    "T-5": {
-      "status": "done",
-      "note": "environment on plan.capacity.set/show, day capacity = sum, personal 0 allowed (F-9)",
-      "at": "2026-12-08T00:00:00+00:00",
-      "pr": 2
-    },
-    "T-6": {
-      "status": "done",
-      "note": "Event.title + title on plan.day.timeline; wiring maps empty until PR 1 adds CalEvent.title",
-      "at": "2026-12-08T00:00:00+00:00",
-      "pr": 2
-    },
-    "T-8": {
-      "status": "in_progress",
-      "note": "PR 2 part of CONTRIBUTING.md done; PR 3 part todo",
-      "at": "2026-12-08T00:00:00+00:00",
-      "pr": 2
     }
   }
 }
