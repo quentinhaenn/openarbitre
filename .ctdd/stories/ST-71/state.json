@@ -2,7 +2,7 @@
   "feature": "ST-71 - My agent: the cross-project chat",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": "issue #198; wireframe ST-45 frame 01a item 2",
-  "current_phase": "6_skeleton",
+  "current_phase": "7_implementation",
   "cycle": "full (read rule and a message to a session are authorization; crates/memory is a Full zone)",
   "phases": {
     "1_story": {
@@ -83,16 +83,32 @@
             ]
           },
           "changes_applied": true
+        },
+        {
+          "iteration": 4,
+          "verdict": "PASSE AVEC RESERVES",
+          "note": "amendment A-1..A-5 answered",
+          "findings": {
+            "blocking": [],
+            "major": [],
+            "minor": [
+              "F-14",
+              "F-15",
+              "F-16"
+            ]
+          },
+          "changes_applied": true
         }
       ],
       "verdict": "PASSE AVEC RESERVES",
       "note": "A-1 (read rule), A-2 (direct pass) and A-5 (my agent launches nothing) to be answered by Quentin before T-2 and T-3; F-1 of iteration 1 withdrawn (those writes are pilot_only)"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "done",
+      "note": "signatures land with the tests"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "in_progress"
     },
     "8_review": {
       "status": "pending"
@@ -103,12 +119,14 @@
   "arbitrations": ".ctdd/stories/ST-71/arbitrations.md",
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "pure rules: MY_AGENT, prompt, validate_cites, validate_relay, split_cite, relay_body, reach::everywhere (PR 1)"
+      "status": "done",
+      "note": "pure rules, everywhere; wrong cases tried (3)",
+      "at": "2026-12-07T09:48:20+01:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "read rule in the memory wiring: Proven.reads_all, project_of, project_list (PR 2)"
+      "status": "in_progress",
+      "note": "read rule in memory wiring",
+      "at": "2026-12-07T09:48:20+01:00"
     },
     "T-3": {
       "status": "todo",
