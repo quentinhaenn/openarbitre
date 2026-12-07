@@ -16,7 +16,7 @@ export function availability(catalogue: Set<string> | null, needs: string[]): Av
 /** Parts without an API yet: what the frame shows, and the story that makes it real. */
 export type Greyed = { title: string; what: string; story: string }
 export const GREYED = {
-  overview: { title: 'My agent and ranking by risk', what: 'The “My agent” chat, the story progress on each overview card, and the projects ranked by high risk (today a project needs you now when a critical request waits).', story: 'ST-71 (my agent chat), ST-63 (progress on cards, ranking by high risk)' },
+  overview: { title: 'My agent', what: 'The “My agent” chat above the project orchestrators, not tied to a project.', story: 'ST-71 (my agent chat)' },
   projects: { title: 'Projects: cards, menu counts and project home', what: 'Requests and sessions grouped by project, with counts.', story: 'ST-49 (needs a server with arbitre.project.list)' },
   messages: { title: 'Terminal of a session', what: 'Enter the terminal of a session.', story: 'ST-51' },
   prs: { title: 'Pull requests', what: 'Pull requests for you, what each decides, rules that must hold, checks, Merge now and Hand to an agent.', story: 'ST-53' },
