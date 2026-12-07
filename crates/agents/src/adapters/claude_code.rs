@@ -9,8 +9,9 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use crate::launcher::{
-    Capability, LaunchError, LaunchSpec, Launcher, Observation, ReadError, Resumed,
+    Capability, LaunchError, LaunchSpec, Launcher, Observation, Read as Answer, ReadError, Resumed,
 };
+use crate::limit::{LimitFact, limit_in_tail};
 
 /// Variable naming the `claude` executable (default `claude`).
 pub const BIN_VAR: &str = "ARBITRE_CLAUDE";
@@ -223,6 +224,21 @@ fn claude_home() -> Option<PathBuf> {
 }
 
 /// `<home>/projects/<cwd slug>/<tool session>.jsonl`; the id comes from the tool, never a path.
+pub fn effective_model_in(home: &Path, tool_session: &str) -> Option<String> {
+    model_from_transcript(&transcript_tail(home, tool_session)?)
+}
+
+/// The usage-limit rejection the conversation ends on; a transcript not found or not read is
+/// `Unread` (ST-43 RG-ST43-3.1).
+pub fn limit_event_in(home: &Path, tool_session: &str) -> Answer<Option<LimitFact>> {
+    transcript_tail(home, tool_session).map_or(Answer::Unread, |t| limit_in_tail(&t))
+}
+
+fn transcript_tail(home: &Path, tool_session: &str) -> Option<String> {
+    tail(&transcript_file(home, tool_session)?)
+}
+
+/// The conversation's transcript file, shared by every transcript reader.
 fn transcript_file(home: &Path, tool_session: &str) -> Option<PathBuf> {
     if tool_session.is_empty() || tool_session.contains(['/', '\\', '.']) {
         return None;
@@ -232,10 +248,6 @@ fn transcript_file(home: &Path, tool_session: &str) -> Option<PathBuf> {
         .flatten()
         .map(|d| d.path().join(format!("{tool_session}.jsonl")))
         .find(|p| p.is_file())
-}
-
-pub fn effective_model_in(home: &Path, tool_session: &str) -> Option<String> {
-    model_from_transcript(&tail(&transcript_file(home, tool_session)?)?)
 }
 
 /// Latest write time (ms) over the transcript and `<id>/subagents/*.jsonl` (ST-70 RG-ST70-3.1).
@@ -299,6 +311,7 @@ impl Launcher for ClaudeCode {
             ModelEffective,
             SendReply,
             Resume,
+            // UsageReport: add after the A-1 live run (`docs/decisions/ST-43-usage.md`)
         ]
     }
 
@@ -357,6 +370,10 @@ impl Launcher for ClaudeCode {
 
     fn last_sign(&self, tool_session: &str) -> Option<u64> {
         last_sign_in(&claude_home()?, tool_session)
+    }
+
+    fn limit_event(&self, tool_session: &str) -> Answer<Option<LimitFact>> {
+        claude_home().map_or(Answer::Unread, |h| limit_event_in(&h, tool_session))
     }
 
     fn stop(&self, tool_ref: &str) -> Result<(), String> {

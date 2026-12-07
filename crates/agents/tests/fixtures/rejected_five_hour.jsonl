@@ -1,0 +1,5 @@
+{"parentUuid":null,"isSidechain":false,"type":"user","uuid":"u1","timestamp":"2026-12-07T01:58:00.000Z","message":{"role":"user","content":"x"},"sessionId":"sid-1"}
+{"parentUuid":"u1","isSidechain":false,"type":"assistant","uuid":"u2","timestamp":"2026-12-07T01:59:00.000Z","message":{"role":"assistant","model":"claude-sonnet-5-5","content":[]},"sessionId":"sid-1"}
+{"parentUuid":"u2","isSidechain":false,"type":"user","uuid":"u3","timestamp":"2026-12-07T02:01:50.000Z","message":{"role":"user","content":"x"},"sessionId":"sid-1"}
+{"parentUuid":"u3","isSidechain":false,"type":"assistant","uuid":"u4","timestamp":"2026-12-07T02:01:54.087Z","message":{"role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"x"}]},"apiError":"usage_limit_reached","quotaLimits":{"status":"rejected","resetsAt":1796616000,"unifiedRateLimitFallbackAvailable":false,"rateLimitType":"five_hour","overageStatus":"rejected","isUsingOverage":false},"error":"rate_limit","isApiErrorMessage":true,"apiErrorStatus":429,"apiErrorType":"rate_limit_error","sessionId":"sid-1"}
+{"type":"system","subtype":"x","timestamp":"2026-12-07T02:01:55.000Z","sessionId":"sid-1"}

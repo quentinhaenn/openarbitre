@@ -1,7 +1,7 @@
 // The usage view. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { resetTime, usageView } from './usage.ts'
+import { blockedText, resetTime, usageView } from './usage.ts'
 
 const at = (d: number, h: number, m: number) => new Date(2026, 11, d, h, m).getTime() // 7 Dec 2026 is a Monday
 const NOW = at(7, 11, 0)
@@ -58,4 +58,13 @@ test('alerts: live ones with their words, past or malformed ones dropped', () =>
   const live = { window: 'five_hour', pct: '82.5', resets_at: at(7, 14, 20), at: NOW }
   const a = view(val('82.5'), NOW, [live, { ...live, resets_at: NOW }, { ...live, pct: 'x' }, { pct: '90' }]).alerts
   assert.deepEqual(a, [{ key: String(at(7, 14, 20)), text: '5-hour usage reached 82.5 %: sessions may stop at the limit. It resets 14:20.' }])
+})
+
+test('the overview says how many sessions the limit blocks, and nothing at 0 or on bad data', () => {
+  assert.equal(blockedText({ blocked: 2 }), '2 blocked by the usage limit')
+  assert.equal(blockedText({ blocked: 1 }), '1 blocked by the usage limit')
+  assert.equal(blockedText({ blocked: 0 }), undefined)
+  assert.equal(blockedText({ blocked: -1 }), undefined)
+  assert.equal(blockedText({ blocked: '2' }), undefined)
+  assert.equal(blockedText({}), undefined)
 })
