@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use arbitre_core::*;
-use arbitre_sources::forge::{Gh, argv, parse};
+use arbitre_sources::forge::{Gh, argv, parse, pr_locator};
 
 fn tmp() -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
@@ -212,4 +212,29 @@ fn a_large_answer_does_not_block_the_child() {
     let (bin, _) = fake(&say(&body));
     let o = read(&Gh::with_bin(&bin, 5000), ForgeKind::Review, "o/r#1").unwrap();
     assert_eq!(o.state, ForgeState::Open);
+}
+
+#[test]
+fn pr_locator_grammar() {
+    assert_eq!(pr_locator("o/r#12"), Some(("o", "r", 12)));
+    assert_eq!(pr_locator("Acme-1/r.x_y#7"), Some(("Acme-1", "r.x_y", 7)));
+    for bad in [
+        "a/b#0",
+        "a/b#01",
+        "a/../x#1",
+        "a b/c#1",
+        "a/b",
+        "",
+        "a/b#",
+        "a/b#1x",
+        "#1",
+        "/b#1",
+        "a/#1",
+        "./b#1",
+        "a/b#-1",
+        "a/b/c#1",
+        "a/b#99999999999999999999999",
+    ] {
+        assert_eq!(pr_locator(bad), None, "{bad:?}");
+    }
 }
