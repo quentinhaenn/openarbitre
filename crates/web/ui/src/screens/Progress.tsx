@@ -1,0 +1,260 @@
+// Progress (frames 09 and 06): every story with its eight steps, what waits for the pilot, the plan review.
+import { AlertTriangle, ArrowLeft, Check, ClipboardCheck, Hourglass, Loader, X } from 'lucide-react'
+import { useState } from 'react'
+import { ACTION, absolute, canReview, CELL_WORDS, cells, COLUMNS, finished, groups, kindWord, OPTION, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, waitingForPlan, windowMessage, type CellState, type Story } from '../progress.ts'
+import { go, href, useRoute } from '../route.ts'
+import { useProjects, useRead, useStore } from '../store.tsx'
+import { Badge, Button, Card, CardHead, cx, Empty, Loading } from '../ui.tsx'
+
+/** The stories of the store plus those of `repos`; `null` until the first answer or when the server lacks the action. */
+export function useStories(repos: string[]): Story[] | null {
+  const { can } = useStore()
+  const r = useRead(ACTION, { repo: absolute(repos) })
+  return can([ACTION]).real && r?.ok ? toStories(r.data) : null
+}
+
+const CELL: Record<CellState, string> = {
+  done: 'bg-emerald-600 text-white',
+  progress: 'bg-indigo-500 text-white',
+  waiting: 'bg-amber-400 text-zinc-900',
+  todo: 'border border-zinc-300 bg-white',
+  skipped: 'bg-zinc-100 text-zinc-500',
+  na: 'border border-dashed border-zinc-300 bg-white',
+}
+const KIND_BADGE: Record<string, string> = { Critical: 'bg-rose-50 text-rose-800 ring-1 ring-rose-200', Normal: 'bg-sky-50 text-sky-800 ring-1 ring-sky-200', Generic: 'bg-zinc-100 text-zinc-800' }
+const STATE_BADGE: Record<string, string> = { waiting: 'bg-amber-50 text-amber-900 ring-1 ring-amber-300', progress: 'bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200', done: 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200' }
+
+function CellMark({ state, label, n }: { state: CellState; label: string; n: number }) {
+  return (
+    <span title={`${n} ${label}: ${CELL_WORDS[state]}`} className={cx('grid size-[18px] place-items-center rounded text-[10px] font-bold', CELL[state])}>
+      <span className="sr-only">{`${n} ${label}: ${CELL_WORDS[state]}`}</span>
+      {state === 'done' && <Check className="size-3" aria-hidden />}
+      {state === 'progress' && <Loader className="size-3" aria-hidden />}
+      {state === 'waiting' && '!'}
+    </span>
+  )
+}
+
+const KindBadge = ({ kind }: { kind: string }) => (kindWord(kind) ? <Badge className={KIND_BADGE[kindWord(kind)]}>{kindWord(kind)}</Badge> : null)
+
+/** Frame 09.1: stories whose plan waits for the pilot. */
+export function WaitingStrip({ stories }: { stories: Story[] }) {
+  const w = waitingForPlan(stories)
+  return (
+    <Card className="overflow-hidden">
+      <CardHead title={`${w.length} waiting for you`} sub={w.length ? 'Nothing moves on these until you decide.' : 'No plan waits for your review.'} />
+      {w.map((s) => (
+        <a key={s.story} href={href({ page: 'progress', g: s.story })} className="flex items-center gap-4 border-t border-zinc-100 px-4 py-2.5 hover:bg-zinc-50">
+          <span className="w-16 shrink-0 font-medium">{s.story}</span>
+          <span className="min-w-0 flex-1 truncate">{titleOf(s)}</span>
+          <span className="font-medium text-amber-900">Plan review by you</span>
+        </a>
+      ))}
+    </Card>
+  )
+}
+
+const TABS = [['Not done', (s: Story) => !finished(s)], ['Done', finished], ['All', () => true]] as const
+
+/** Frame 09.2: every story, its kind of code and its eight steps. */
+export function StoriesTable({ stories }: { stories: Story[] }) {
+  const [tab, setTab] = useState(0)
+  const shown = stories.filter(TABS[tab][1])
+  return (
+    <Card className="overflow-hidden">
+      <CardHead
+        title="Stories"
+        right={
+          <div className="flex gap-1">
+            {TABS.map(([l, f], i) => (
+              <button key={l} aria-pressed={tab === i} onClick={() => setTab(i)} className={cx('cursor-pointer rounded-md px-2.5 py-1 text-xs', tab === i ? 'bg-zinc-900 font-medium text-white' : 'text-zinc-700 hover:bg-zinc-100')}>
+                {l} <span className="tabular-nums">{stories.filter(f).length}</span>
+              </button>
+            ))}
+          </div>
+        }
+      />
+      <table className="w-full border-t border-zinc-100 text-[13px]">
+        <thead>
+          <tr className="text-left text-xs text-zinc-600">
+            <th className="px-4 py-2 font-medium">Story</th>
+            <th className="px-2 py-2 font-medium">
+              <span className="flex gap-[6px]">{COLUMNS.map((c, i) => <span key={c} title={c} className="w-[18px] text-center">{i + 1}</span>)}</span>
+            </th>
+            <th className="px-2 py-2 font-medium">State</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((s) => (
+            <tr key={s.story} className="border-t border-zinc-100 hover:bg-zinc-50">
+              <td className="px-4 py-2.5">
+                <a href={href({ page: 'progress', g: s.story })} className="flex items-center gap-2 hover:underline">
+                  <span className="shrink-0 font-medium">{s.story}</span>
+                  <KindBadge kind={s.kind} />
+                  <span className="truncate">{titleOf(s)}</span>
+                </a>
+              </td>
+              <td className="px-2 py-2.5">
+                <span className="flex gap-[6px]">{cells(s).map((c, i) => <CellMark key={c.label} state={c.state} label={c.label} n={i + 1} />)}</span>
+              </td>
+              <td className="px-2 py-2.5">
+                <Badge className={STATE_BADGE[stateOf(s)]}>{stateWord(s)}</Badge>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {shown.length === 0 && <Empty title="No story here" />}
+      <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-zinc-100 px-4 py-2.5 text-xs text-zinc-600">
+        {(Object.keys(CELL) as CellState[]).map((k) => (
+          <span key={k} className="flex items-center gap-1.5"><span className={cx('size-3 rounded', CELL[k])} aria-hidden />{CELL_WORDS[k]}</span>
+        ))}
+        <span className="ml-auto">Steps: {COLUMNS.map((c, i) => `${i + 1} ${c}`).join(' · ')}</span>
+      </p>
+    </Card>
+  )
+}
+
+/** Frames 09 and 01b: done / waiting / running as one bar, and the count line. */
+function SummaryBar({ stories, link }: { stories: Story[]; link?: boolean }) {
+  const sum = summary(stories)
+  const w = (n: number) => `${sum.total ? (n / sum.total) * 100 : 0}%`
+  return (
+    <div className={link ? 'max-w-md' : 'w-[320px]'}>
+      <div role="img" aria-label={`${sum.done} of ${sum.total} stories done`} className="flex h-1.5 overflow-hidden rounded-full bg-zinc-200">
+        <span className="bg-emerald-600" style={{ width: w(sum.done) }} />
+        <span className="bg-amber-400" style={{ width: w(sum.waiting) }} />
+        <span className="bg-indigo-500" style={{ width: w(sum.running) }} />
+      </div>
+      <p className="mt-1 text-xs text-zinc-600">{sum.done}/{sum.total} stories done · {sum.waiting} wait for you · {sum.running} running{link && <> · <a className="text-indigo-700 hover:underline" href={href({ page: 'progress' })}>Open Progress</a></>}</p>
+    </div>
+  )
+}
+
+/** Frame 01b: a project's stories as a compact section. */
+export function ProjectProgress({ stories }: { stories: Story[] }) {
+  return (
+    <div className="space-y-3">
+      <SummaryBar stories={stories} link />
+      <StoriesTable stories={stories} />
+    </div>
+  )
+}
+
+const PLAN_ROWS = [['Effort', 'effort'], ['Delivery', 'delivery'], ['Watch out', 'watch']] as const
+
+/** Frame 06: steps, the plan waiting for review, its tasks grouped by planned pull request. */
+function PlanReview({ s }: { s: Story }) {
+  const { presence, decide } = useStore()
+  const [filter, setFilter] = useState<string>('all')
+  const msg = windowMessage(presence?.open)
+  const counts = taskCounts(s.tasks)
+  const shownTasks = s.tasks.filter((t) => filter === 'all' || t.status === filter)
+  return (
+    <div className="space-y-5">
+      <div>
+        <a href={href({ page: 'progress' })} className="mb-2 inline-flex items-center gap-1 text-[13px] text-zinc-600 hover:underline"><ArrowLeft className="size-3.5" aria-hidden />All stories</a>
+        <p className="flex items-center gap-2 text-sm"><span className="font-medium">{s.story}</span><KindBadge kind={s.kind} /><Badge className={STATE_BADGE[stateOf(s)]}>{stateWord(s)}</Badge></p>
+        <h1 className="text-2xl font-semibold tracking-tight">{titleOf(s) || s.story}</h1>
+      </div>
+      <Card className="px-4 py-4">
+        <ol className="flex justify-between">
+          {cells(s).map((c, i) => (
+            <li key={c.label} className="flex flex-col items-center gap-1.5 text-xs text-zinc-700">
+              <CellMark state={c.state} label={c.label} n={i + 1} />
+              <span className={cx(c.state === 'waiting' && 'font-semibold text-amber-900', c.state === 'na' && 'text-zinc-500')}>{c.label}</span>
+            </li>
+          ))}
+        </ol>
+      </Card>
+      {s.waiting === 'plan' && (
+        <Card className="flex items-start justify-between gap-6 p-4">
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-2 font-semibold"><ClipboardCheck className="size-4 text-amber-700" aria-hidden />Plan waiting for your review</h2>
+            <p className="mt-1 text-[13px] text-zinc-600">Approving lets the orchestrator start the next step right away; it runs no command itself. The planned tasks are listed below.</p>
+            <dl className="mt-3 grid grid-cols-[80px_1fr] gap-y-1 text-[13px]">
+              <dt className="text-zinc-600">Tasks</dt>
+              <dd>{counts.all}</dd>
+              {PLAN_ROWS.map(([label, key]) => (
+                <div key={key} className="contents">
+                  <dt className="text-zinc-600">{label}</dt>
+                  <dd className={key === 'watch' ? 'text-amber-900' : ''}>{s.plan[key] || 'not stated in the plan'}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <div className="w-[230px] shrink-0 space-y-2">
+            {canReview(s) ? (
+              <>
+                <Button v="primary" className="w-full" disabled={!!msg} onClick={() => void decide(s.story, OPTION.approve)}><Check className="size-4" aria-hidden />Approve: next step</Button>
+                <Button className="w-full" disabled={!!msg} onClick={() => void decide(s.story, OPTION.changes)}>Request changes</Button>
+                {msg && <p role="status" className="text-xs text-amber-900">{msg}</p>}
+                <p className="text-xs text-zinc-600">Request changes sends the plan back to the planner. A note to the orchestrator is not sent yet: it is not supported by the server.</p>
+              </>
+            ) : (
+              <p className="text-xs text-zinc-600">{s.source === 'repo' ? 'This story lives in a repository, not in the store: answer in the orchestrator session.' : 'Nothing to answer here.'}</p>
+            )}
+          </div>
+        </Card>
+      )}
+      <Card className="overflow-hidden">
+        <CardHead
+          title="Implementation tasks"
+          sub={s.waiting === 'plan' && counts.all === counts.todo ? `${counts.all} planned tasks, not started: waiting for your review of the plan` : `${counts.done} of ${counts.all} done`}
+          right={
+            <div className="flex gap-1 text-xs">
+              {([['all', 'All'], ['in_progress', 'In progress'], ['blocked', 'Blocked'], ['todo', 'Not started'], ['done', 'Done']] as const).map(([k, l]) => (
+                <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)} className={cx('cursor-pointer rounded-md px-2 py-1', filter === k ? 'bg-zinc-900 text-white' : 'text-zinc-700 hover:bg-zinc-100')}>{l} <span className="tabular-nums">{counts[k]}</span></button>
+              ))}
+            </div>
+          }
+        />
+        {s.tasks.length === 0 && <Empty title="No planned tasks" sub="The agent writes them in the story's state.json." />}
+        {groups(shownTasks).map((g) => (
+          <div key={g.header} className="border-t border-zinc-100">
+            <p className="bg-zinc-50 px-4 py-2 text-xs font-semibold text-zinc-800">{g.header}</p>
+            {g.tasks.map((t) => (
+              <div key={t.id} className="flex items-center gap-4 border-t border-zinc-100 px-4 py-2.5 text-[13px]">
+                <code className="w-10 shrink-0 font-mono text-xs text-zinc-700">{t.id}</code>
+                <span className="min-w-0 flex-1 truncate" title={t.note}>{t.note || 'no note'}</span>
+                <span className={cx('flex w-28 items-center gap-1.5', t.status === 'blocked' && 'font-medium text-rose-800')}>
+                  {t.status === 'done' ? <Check className="size-3.5 text-emerald-700" aria-hidden /> : t.status === 'blocked' ? <X className="size-3.5" aria-hidden /> : <Hourglass className="size-3.5 text-zinc-500" aria-hidden />}
+                  {TASK_WORDS[t.status] ?? t.status}
+                </span>
+                <span className="w-24 text-xs text-zinc-600">{t.pr ? `PR ${t.pr}` : 'PR not said'}</span>
+                <span className="w-40 text-right text-xs text-zinc-600">{t.at || 'not started'}</span>
+              </div>
+            ))}
+          </div>
+        ))}
+      </Card>
+    </div>
+  )
+}
+
+export function Progress() {
+  const r = useRoute()
+  const pr = useProjects()
+  const { can, catalogue } = useStore()
+  const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
+  const one = r.g ? stories?.find((s) => s.story.toLowerCase() === r.g!.toLowerCase()) : undefined
+  if (!catalogue) return <Loading />
+  if (!can([ACTION]).real) return <p className="text-zinc-600">This server does not offer {ACTION}.</p>
+  if (!stories) return <Loading />
+  if (r.g) return one ? <PlanReview s={one} /> : <div className="space-y-4"><a href={href({ page: 'progress' })} className="text-[13px] text-indigo-700 hover:underline">All stories</a><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
+  return (
+    <div className="space-y-6">
+      <div className="flex items-end justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Progress</h1>
+          <p className="text-zinc-600">Stories of the store and of the story files in your projects' repositories.</p>
+        </div>
+        <SummaryBar stories={stories} />
+      </div>
+      <WaitingStrip stories={stories} />
+      <StoriesTable stories={stories} />
+    </div>
+  )
+}
+
+export const openStory = (story: string) => go({ page: 'progress', g: story })
