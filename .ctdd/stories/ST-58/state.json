@@ -1,0 +1,37 @@
+{
+  "feature": "ST-58 — Defer a request (Remind me)",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": "issue #139; .ctdd/cadre/04_plan.md § epic 4 row 1 (v4.3); wireframe 01c and jargon.md",
+  "current_phase": "5_da_done",
+  "phases": {
+    "1_story": { "status": "done", "file": ".ctdd/stories/ST-58/01_story.md", "note": "full cycle: new pilot_only action, stored field, show field" },
+    "2_specs": { "status": "done", "file": ".ctdd/stories/ST-58/02_specs.md", "note": "A-1 to A-7 take their defaults" },
+    "3_archi": { "status": "done", "file": ".ctdd/stories/ST-58/03_archi.md", "note": "crates/agents: pilot.rs only" },
+    "4_plan": { "status": "done", "file": ".ctdd/stories/ST-58/04_plan.md", "version": 2, "zones": ".ctdd/stories/ST-58/zones.toml" },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-58/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "PASSE AVEC RÉSERVES",
+          "findings": { "blocking": [], "major": ["F-1", "F-2", "F-3", "F-4", "F-5"], "minor": ["F-6", "F-7", "F-8"] },
+          "changes_applied": true
+        }
+      ]
+    },
+    "6_skeleton": { "status": "todo", "note": "no separate skeleton: additive fields and one action" },
+    "7_implementation": { "status": "todo" },
+    "8_review": { "status": "todo" }
+  },
+  "ddd_zone": "core",
+  "da_max_iterations": 3,
+  "arbitrations": ".ctdd/stories/ST-58/arbitrations.md",
+  "tasks": {
+    "T-1": { "status": "todo", "note": "rule, field read, DEFER_MAX_MINUTES", "at": "2026-12-07T00:00:00+00:00" },
+    "T-2": { "status": "todo", "note": "action, dispatch, show field", "at": "2026-12-07T00:00:00+00:00" },
+    "T-3": { "status": "todo", "note": "catalogue lists, contract lines", "at": "2026-12-07T00:00:00+00:00" },
+    "T-4": { "status": "todo", "note": "page: card.ts, store, panel, row, dist", "at": "2026-12-07T00:00:00+00:00" },
+    "T-5": { "status": "todo", "note": "wrong cases, review, PR body", "at": "2026-12-07T00:00:00+00:00" }
+  }
+}
