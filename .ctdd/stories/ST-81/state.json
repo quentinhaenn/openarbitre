@@ -14,8 +14,10 @@
       "note": "T-1, T-2 done in one PR"
     },
     "8_review": {
-      "status": "to_validate",
-      "note": "review to run"
+      "status": "validated",
+      "file": ".ctdd/stories/ST-81/07_review.md",
+      "verdict": "APPROVED",
+      "note": "server shapes, roles, efforts checked; dist clean"
     }
   },
   "tasks": {
