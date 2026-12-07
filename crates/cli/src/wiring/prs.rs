@@ -13,19 +13,27 @@ use arbitre_prs::{
     login_ok, message_ok, message_with_override, parse_locator, title_ok,
 };
 
+use super::connect::Connect;
 use super::foundation::{list, object, prop, string, text};
 
 const ENVIRONMENTS: [&str; 2] = ["employer", "personal"];
 
 pub struct Prs {
     forge: Box<dyn PullForge>,
+    connect: Connect,
 }
 
 impl Prs {
     pub fn new(forge: impl PullForge + 'static) -> Self {
         Self {
             forge: Box::new(forge),
+            connect: Connect::new(),
         }
+    }
+
+    #[cfg(test)]
+    fn with_connect(self, connect: Connect) -> Self {
+        Self { connect, ..self }
     }
 }
 
@@ -295,6 +303,57 @@ impl Prs {
         ]))
     }
 
+    /// The login obtained by the running or last connect; refused when the other environment
+    /// holds it (one account per environment). Binding stays `prs.account.set`.
+    async fn connect_status<S: Store>(
+        &self,
+        view: &ModuleStore<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let snap = self.connect.snapshot();
+        let mut v = vec![("environment", Value::Str(snap.env.clone()))];
+        let mut put = |k: &'static str, x: Option<String>| {
+            if let Some(x) = x {
+                v.push((k, Value::Str(x)));
+            }
+        };
+        put("code", snap.code);
+        put("url", snap.url);
+        let result = match snap.result {
+            Some(Ok(login)) => {
+                let mut taken = false;
+                for e in ENVIRONMENTS.iter().filter(|e| **e != snap.env) {
+                    let bound = login_of(view, e).await.map_err(store_error)?;
+                    taken |= bound.is_some_and(|b| b.eq_ignore_ascii_case(&login));
+                }
+                if taken {
+                    Some(Err((
+                        "login_other_environment",
+                        format!("{login} is bound to the other environment"),
+                    )))
+                } else {
+                    Some(Ok(login))
+                }
+            }
+            r => r,
+        };
+        let state = match &result {
+            Some(Ok(_)) => "done",
+            Some(Err(_)) => "failed",
+            None if snap.running => "running",
+            None => "idle",
+        };
+        put("state", Some(state.into()));
+        match result {
+            Some(Ok(login)) => put("login", Some(login)),
+            Some(Err((id, why))) => {
+                put("refusal", Some(id.into()));
+                put("reason", Some(why));
+            }
+            None => {}
+        }
+        Ok(object(v))
+    }
+
     async fn merge<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -473,6 +532,31 @@ impl<S: Store> Module<S> for Prs {
                     prop("login", "Bound login.", true, string(None)),
                 ],
             )),
+            pilot(descriptor(
+                "prs.account.connect",
+                "Starts gh's web login; the login obtained is read with prs.account.connect.status.",
+                vec![environment()],
+                vec![prop("environment", "Environment.", true, string(None))],
+            )),
+            descriptor(
+                "prs.account.connect.status",
+                "State of the GitHub login: its one-time code and URL, then the login obtained.",
+                vec![],
+                vec![
+                    prop("environment", "Environment asked.", true, string(None)),
+                    prop(
+                        "state",
+                        "idle, running, done or failed.",
+                        true,
+                        string(None),
+                    ),
+                    prop("code", "One-time code.", false, string(None)),
+                    prop("url", "Where to type it.", false, string(None)),
+                    prop("login", "Login obtained (done).", false, string(None)),
+                    prop("refusal", "Refusal id (failed).", false, string(None)),
+                    prop("reason", "Why (failed).", false, string(None)),
+                ],
+            ),
             descriptor(
                 "prs.list",
                 "Open pull requests assigned to the account or waiting for its review.",
@@ -535,6 +619,13 @@ impl<S: Store> Module<S> for Prs {
             match action {
                 "prs.list" => self.list_prs(&ctx.store, env).await,
                 "prs.account.list" => self.accounts(&ctx.store).await,
+                "prs.account.connect" => {
+                    self.connect
+                        .start(env)
+                        .map_err(|(id, why)| ActionError::refusal(id, why))?;
+                    Ok(object([("environment", Value::Str(env.into()))]))
+                }
+                "prs.account.connect.status" => self.connect_status(&ctx.store).await,
                 "prs.account.set" => {
                     let login = text(&input, "login").unwrap_or_default();
                     self.set_account(&ctx.store, env, login).await

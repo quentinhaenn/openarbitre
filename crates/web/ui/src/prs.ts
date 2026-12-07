@@ -61,6 +61,17 @@ export function toPrList(d: Obj): PrList | null {
   return { environment, viewer, truncated: d.truncated === true, prs }
 }
 
+export type Connect = { state: 'idle' | 'running' | 'done' | 'failed'; environment: string; code?: string; url?: string; login?: string; reason?: string }
+
+/** `prs.account.connect.status`: gh's web login (ST-79). The URL is kept only if it is a github.com page. */
+export function toConnect(d: Obj): Connect | null {
+  const state = str(d, 'state')
+  const environment = str(d, 'environment')
+  if (!(state === 'idle' || state === 'running' || state === 'done' || state === 'failed') || environment === undefined) return null
+  const url = str(d, 'url')
+  return { state, environment, code: str(d, 'code'), url: url?.startsWith('https://github.com/') ? url : undefined, login: str(d, 'login'), reason: str(d, 'reason') }
+}
+
 /** The environments with a login: `prs.account.list`. */
 export const toAccounts = (d: Obj): Record<string, string> =>
   Object.fromEntries(list(d, 'accounts').flatMap((a) => (str(a, 'environment') && str(a, 'login') ? [[str(a, 'environment')!, str(a, 'login')!]] : [])))
