@@ -75,11 +75,12 @@
       "note": "after Quentin's answers to arbitrations.md (A-1, A-3, A-4, A-8 change code)"
     },
     "7_implementation": {
-      "status": "in_progress",
-      "note": "PR 1 done (T-1 to T-4); PR 2 (T-5, T-6, resume port and adapter, wake.rs) and PR 3 (T-7, T-8) next"
+      "status": "done",
+      "note": "T-1 to T-8, 3 stacked PRs; the plan's PR 1 held the resume port and wake.rs, moved to PR 2"
     },
     "8_review": {
-      "status": "pending"
+      "status": "done",
+      "note": "APPROVED with named gaps; PR 2 merge waits for A-6 (file: .ctdd/stories/ST-38b/07_review.md)"
     }
   },
   "ddd_zone": "core",
@@ -117,12 +118,14 @@
       "at": "2026-12-06T23:19:15+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "arbitre.item.where (PR 3)"
+      "status": "done",
+      "note": "arbitre.item.where + where_of (unit, proptest, binary, MCP parity); 5 wrong cases tried",
+      "at": "2026-12-06T23:38:26+00:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "restart end to end, live cases, documents (PR 3)"
+      "status": "done",
+      "note": "restart and chain tests, decision doc, CONTRIBUTING; live cases written in PR 2 (A-6 not run)",
+      "at": "2026-12-06T23:38:26+00:00"
     }
   }
 }
