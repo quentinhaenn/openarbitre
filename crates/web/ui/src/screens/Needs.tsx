@@ -1,6 +1,6 @@
 // Needs you (frame 01b): the requests waiting for the pilot, in the server's order, top 5 above the fold.
 import { AlertTriangle, CheckCircle2, ChevronRight, PartyPopper } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { deferredLine, folder, isDeferred, isPinned, rowVerb, subsCount, type Card as RequestCard } from '../card.ts'
 import { go, useRoute } from '../route.ts'
 import { DECLARED_NOTE, NO_PROJECT, placement, type Basis } from '../projects.ts'
@@ -107,7 +107,8 @@ export function Needs() {
   const r = useRoute()
   const [all, setAll] = useState(false)
   const [f, setF] = useState<Filter>('all')
-  const [proj, setProj] = useState('')
+  const [proj, setProj] = useState(r.project ?? '')
+  useEffect(() => setProj(r.project ?? ''), [r.project])
   const pr = useProjects()
   const at = placement(pr.data)
   const mine = proj ? cards.filter((c) => at.request(c.id).project === proj) : cards

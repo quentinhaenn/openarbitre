@@ -6,7 +6,7 @@ import { sentence } from '../card.ts'
 import { answerWait } from '../day.ts'
 import { GLOBAL_SCOPES } from '../projects.ts'
 import { alertOf, CONFIRM_NOTE, QUESTION_NEEDS, statementOf } from '../questions.ts'
-import { href } from '../route.ts'
+import { href, useRoute } from '../route.ts'
 import { useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty } from '../ui.tsx'
 import { Questions } from './Questions.tsx'
@@ -21,7 +21,9 @@ export function Knowledge() {
   const projects = useRead('arbitre.memory.project.list')
   const declared = projects?.ok ? list(projects.data, 'projects').flatMap((p) => str(p, 'name') ?? []) : []
   const names = projects?.ok ? [...declared, ...GLOBAL_SCOPES] : []
-  const [project, setProject] = useState('')
+  const route = useRoute()
+  const [project, setProject] = useState(route.project ?? '')
+  useEffect(() => { if (route.project) setProject(route.project) }, [route.project])
   const [q, setQ] = useState('')
   const [words, setWords] = useState('')
   const [open, setOpen] = useState<string | null>(null)

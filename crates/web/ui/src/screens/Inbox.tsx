@@ -1,8 +1,8 @@
 // Inbox of frictions: a one-line capture from any screen (`Capture`), the list, and triage. Real: inbox.add, list, triage. Off until the module is enabled.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { post, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
-import { checkDraft, cleanText, contextOf, DRAFT, KINDS, NEEDS, reposOf, TEXT_MAX, toFrictions, TRIAGE, type Friction, type Kind } from '../inbox.ts'
+import { checkDraft, cleanText, contextOf, DRAFT, exportMd, KINDS, moveCur, NEEDS, reposOf, targetsOf, TEXT_MAX, toFrictions, TRIAGE, triageKey, type Friction, type Kind } from '../inbox.ts'
 import { needsWindow } from '../orchestrator.ts'
 import { useRoute } from '../route.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
@@ -113,9 +113,10 @@ function HandBox({ f, repos, onClose }: { f: Friction; repos: string[]; onClose:
   )
 }
 
-function Row({ f, triage, hand }: { f: Friction; triage?: (to: string) => void; hand?: { why: string | null; open: () => void } }) {
+function Row({ f, triage, hand, cur, picked, onPick }: { f: Friction; triage?: (to: string) => void; hand?: { why: string | null; open: () => void }; cur?: boolean; picked?: boolean; onPick?: () => void }) {
   return (
-    <li className="flex items-center gap-3 px-4 py-2.5">
+    <li aria-current={cur ? 'true' : undefined} className={cx('flex items-center gap-3 px-4 py-2.5', picked && 'bg-indigo-50', cur && 'ring-2 ring-inset ring-indigo-600')}>
+      {onPick && <input type="checkbox" aria-label="Select" checked={!!picked} onChange={onPick} />}
       <div className="min-w-0 flex-1">
         <p className="font-medium">{f.text}</p>
         <p className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-600">
@@ -145,6 +146,34 @@ export function Inbox() {
   const all = r?.ok ? toFrictions(r.data) : []
   const fresh = all.filter((f) => f.status === 'new')
   const done = all.filter((f) => f.status !== 'new').reverse()
+  const [cur, setCur] = useState(0)
+  const [sel, setSel] = useState<string[]>([])
+  const here = Math.max(0, Math.min(cur, fresh.length - 1))
+  const act = (ids: string[], to: string) => {
+    setSel([])
+    void say(Promise.all(ids.map((id) => post('inbox.triage', { id, to }))).then((rs) => rs.find((x) => !x.ok) ?? rs[0]), ids.length > 1 ? `${ids.length} items triaged.` : 'Done.')
+  }
+  const toggle = (id: string) => setSel((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
+  useEffect(() => {
+    if (!real || handing) return
+    const on = (e: KeyboardEvent) => {
+      const k = triageKey(e)
+      if (!k) return
+      e.preventDefault()
+      if (k.kind === 'move') setCur(moveCur(here, k.delta, fresh.length))
+      else if (k.kind === 'select') fresh[here] && toggle(fresh[here].id)
+      else if (fresh.length) act(targetsOf(fresh, sel, here), k.to)
+    }
+    addEventListener('keydown', on)
+    return () => removeEventListener('keydown', on)
+  })
+  const exportAll = () => {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([exportMd(all)], { type: 'text/markdown' }))
+    a.download = 'frictions.md'
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
   const canEnable = !real && s.can(['arbitre.module.enable']).real
   return (
     <div className="space-y-5">
@@ -159,10 +188,17 @@ export function Inbox() {
       {real && (
         <>
           <Card className="overflow-hidden">
-            <CardHead title={`To triage (${fresh.length})`} sub="Note a friction or a need from any screen: the pen in the top bar, or the F key." />
+            <CardHead title={`To triage (${fresh.length})`} sub="Note a friction or a need from any screen: the pen in the top bar, or the F key. Here: j/k move, x or space select, s story, b backlog, d drop." right={<Button size="sm" onClick={exportAll}>Export</Button>} />
+            {sel.length > 0 && (
+              <div className="flex items-center gap-2 border-t border-zinc-100 px-4 py-2 text-[13px]">
+                <b>{sel.length} selected</b>
+                {TRIAGE.map((x) => <Button key={x.to} size="sm" onClick={() => act(sel, x.to)}>{x.label}</Button>)}
+                <Button size="sm" v="ghost" onClick={() => setSel([])}>Clear</Button>
+              </div>
+            )}
             {!r && <Loading />}
             <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
-              {fresh.map((f) => <Row key={f.id} f={f} triage={(to) => void say(post('inbox.triage', { id: f.id, to }))} hand={{ why: handWhy, open: () => setHanding(f) }} />)}
+              {fresh.map((f, i) => <Row key={f.id} f={f} cur={i === here} picked={sel.includes(f.id)} onPick={() => toggle(f.id)} triage={(to) => void say(post('inbox.triage', { id: f.id, to }))} hand={{ why: handWhy, open: () => setHanding(f) }} />)}
               {r && fresh.length === 0 && <Empty title="Nothing to triage" sub="Frictions and needs you note show up here." />}
             </ul>
           </Card>

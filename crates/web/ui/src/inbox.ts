@@ -21,12 +21,40 @@ export const toFrictions = (d: Obj): Friction[] =>
     return id && text ? [{ id, text, at: num(o, 'at') ?? 0, status: str(o, 'status') ?? 'new', kind: str(o, 'kind') === 'need' ? 'need' : 'friction', project: str(o, 'project'), screen: str(o, 'screen'), ref: str(o, 'ref'), screenshot: str(o, 'screenshot') }] : []
   })
 
+type KeyEvent = { key: string; target: unknown; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }
+type Target = { tagName?: string; isContentEditable?: boolean } | null
+const plain = (e: KeyEvent) => !e.ctrlKey && !e.metaKey && !e.altKey
+const typingIn = (t: Target) => !!t && (t.isContentEditable === true || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName ?? ''))
+
 /** The F key opens the capture, unless the pilot is typing in a field. */
-export const isCaptureKey = (e: { key: string; target: unknown; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }) => {
-  const t = e.target as { tagName?: string; isContentEditable?: boolean } | null
-  const typing = !!t && (t.isContentEditable === true || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName ?? ''))
-  return e.key.toLowerCase() === 'f' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey
+export const isCaptureKey = (e: KeyEvent) => e.key.toLowerCase() === 'f' && !typingIn(e.target as Target) && plain(e)
+
+export type TriageKey = { kind: 'move'; delta: 1 | -1 } | { kind: 'select' } | { kind: 'to'; to: (typeof TRIAGE)[number]['to'] }
+
+/** Keyboard triage (ST-77): j/k move, x or space select, s/b/d send to story/backlog/drop. Ignored while typing; space leaves buttons and links alone. */
+export function triageKey(e: KeyEvent): TriageKey | null {
+  const t = e.target as Target
+  if (typingIn(t) || !plain(e)) return null
+  const k = e.key.toLowerCase()
+  if (k === 'j') return { kind: 'move', delta: 1 }
+  if (k === 'k') return { kind: 'move', delta: -1 }
+  if (k === 'x') return { kind: 'select' }
+  if (k === ' ') return ['BUTTON', 'A'].includes(t?.tagName ?? '') ? null : { kind: 'select' }
+  const to = { s: 'story', b: 'backlog', d: 'drop' }[k]
+  return to ? { kind: 'to', to: to as 'story' | 'backlog' | 'drop' } : null
 }
+
+/** The row after moving `delta` from `cur`, kept inside a list of `n` rows. */
+export const moveCur = (cur: number, delta: number, n: number) => Math.max(0, Math.min(n - 1, cur + delta))
+
+/** The ids a triage key acts on: the selection, else the current row. */
+export const targetsOf = (rows: Friction[], sel: string[], cur: number): string[] => {
+  const picked = rows.filter((f) => sel.includes(f.id)).map((f) => f.id)
+  return picked.length ? picked : rows[cur] ? [rows[cur].id] : []
+}
+
+/** The whole inbox as Markdown, for the Export button. */
+export const exportMd = (fs: Friction[]) => ['# Frictions and needs (Arbitre inbox)', '', ...fs.map((f) => `- [${f.status}] (${f.kind}) ${f.text}${f.project ? ` (${f.project})` : ''}`), ''].join('\n')
 
 /** Where the pilot is when they note a friction: the screen, its project, the request open. */
 export const contextOf = (r: Route): Obj => ({ screen: r.page, ...(r.project ? { project: r.project } : {}), ...(r.g ? { ref: r.g } : {}) })

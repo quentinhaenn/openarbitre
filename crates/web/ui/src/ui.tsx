@@ -1,8 +1,9 @@
-// Small primitives (Tailwind, native <dialog>). Light theme only: contrast of other themes is not verified.
+// Small primitives (Tailwind, native <dialog>). Contrast is verified for the Light theme only (other themes: ST-77, ported as is).
 import { CircleDot, Hand, HelpCircle, Lock, ShieldAlert, X, Zap, GitMerge, FlaskConical } from 'lucide-react'
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { levelOf, type Card as RequestCard } from './card.ts'
 import { GREYED, type GreyedId } from './greyed.ts'
+import { levelSplit } from './levels.ts'
 import { offSentence } from './modules.ts'
 import { href } from './route.ts'
 
@@ -45,6 +46,18 @@ export const CardHead = ({ title, sub, right }: { title: ReactNode; sub?: ReactN
     {right}
   </div>
 )
+
+/** Sidebar count: red for critical, grey for the rest (levels.ts). Nothing when empty. */
+export function LevelCount({ critical, total }: { critical: number; total: number }) {
+  const { urgent, rest, label } = levelSplit(critical, total)
+  if (!urgent && !rest) return null
+  return (
+    <span aria-label={label} title={label} className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums">
+      {urgent > 0 && <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 py-px pr-1.5 pl-1 text-white"><span className="size-1.5 rounded-full bg-white" />{urgent}</span>}
+      {rest > 0 && <span className="rounded-full bg-white px-1.5 py-px ring-1 ring-zinc-300">{rest}</span>}
+    </span>
+  )
+}
 
 export const Badge = ({ className, children }: { className?: string; children: ReactNode }) => (
   <span className={cx('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap', className ?? 'bg-zinc-100 text-zinc-800')}>{children}</span>
