@@ -1,0 +1,16 @@
+{
+  "feature": "ST-68 - Seed the knowledge base with frozen specs and code principles",
+  "cycle": "light",
+  "current_phase": "8_review",
+  "phases": {
+    "1_story": {"status": "done", "file": ".ctdd/stories/ST-68/01_story.md"},
+    "7_implementation": {"status": "done"},
+    "8_review": {"status": "done", "file": ".ctdd/stories/ST-68/07_review.md"}
+  },
+  "tasks": {
+    "T-1": {"status": "done", "note": "tools/seed manifest and script", "at": "2026-12-07"},
+    "T-2": {"status": "done", "note": "memory_seed.rs acceptance test, wrong case tried", "at": "2026-12-07"},
+    "T-3": {"status": "done", "note": "story, arbitrations, state", "at": "2026-12-07"},
+    "T-4": {"status": "done", "note": "phase 8 review", "at": "2026-12-07"}
+  }
+}
