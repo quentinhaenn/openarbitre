@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { countsLine, leftByProject, stepsText, toLeft } from './left.ts'
+
+const doc = {
+  blocks: [
+    { repo: '/w/a', stories_left: 1, tasks_left: 2, gestures_waiting: 0, milestones: [{ milestone: 'Cockpit', done: false, stories_left: 1, tasks_left: 2, gestures_waiting: 0, epics: [{ name: 'epic-2', title: 'Orchestration', stories_left: 1, tasks_left: 2, gestures_waiting: 0, stories: [{ id: 'ST-52', title: 'Progress', state: 'left', steps: [{ name: 'code', state: 'in_progress' }, { name: 'review', state: 'not_started' }], tasks: [{ id: 'T-2', status: 'in_progress', note: 'write the reader' }, { id: 'T-3', status: 'todo', note: 'wire' }], gestures: [] }] }] }, { milestone: 'V1', done: true, stories_left: 0, tasks_left: 0, gestures_waiting: 0, epics: [] }] },
+    { repo: '/w/x', stories_left: 1, tasks_left: 0, gestures_waiting: 1, milestones: [] },
+    { repo: '/w/a2', stories_left: 2, tasks_left: 1, gestures_waiting: 1, milestones: [] },
+  ],
+  totals: { stories_left: 4, tasks_left: 3, gestures_waiting: 2 },
+}
+const projects = [{ name: 'openarbitre', repos: ['/w/a', '/w/a2'] }]
+
+test('the answer is read as the screen needs it, no story finished in sight', () => {
+  const l = toLeft(doc)
+  const m = l.blocks[0].milestones
+  assert.equal(m.length, 2)
+  assert.equal(m[0].milestone, 'Cockpit')
+  assert.equal(m[0].epics[0].stories.map((s) => s.id).join(), 'ST-52')
+  assert.equal(m[1].done, true)
+  assert.equal(m[1].epics.length, 0)
+  assert.equal(stepsText(m[0].epics[0].stories[0]), 'code (in progress), review (not started)')
+  assert.equal(countsLine(m[0]), '1 story left · 2 tasks left · 0 waiting for you')
+  assert.equal(countsLine(l.totals), '4 stories left · 3 tasks left · 2 waiting for you')
+})
+
+test('a story with no progress says so', () => {
+  const s = { id: 'ST-7', title: '', state: 'no_progress', steps: [], tasks: [], gestures: [] }
+  assert.equal(stepsText(s), 'not started, no progress yet')
+})
+
+test('repositories of one project merge, the rest is "No project" and last', () => {
+  const g = leftByProject(toLeft(doc).blocks, projects)
+  assert.deepEqual(g.map((x) => x.project), ['openarbitre', 'No project'])
+  assert.deepEqual(g[0].counts, { stories: 3, tasks: 3, gestures: 1 })
+  assert.equal(g[0].blocks.length, 2)
+})
+
+test('an empty or malformed answer reads as nothing left', () => {
+  assert.deepEqual(toLeft({}), { blocks: [], totals: { stories: 0, tasks: 0, gestures: 0 }, reason: undefined })
+})

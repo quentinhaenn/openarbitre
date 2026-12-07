@@ -121,3 +121,12 @@ PR 1 is useful alone and answers the daily question; PRs 2 to 4 each ship a visi
 - Forecast credibility: few samples at first; the read always says `estimate: plan` or `measured, n=<k>` so the pilot sees how firm a date is.
 - Sessions must declare `after` for the critical path to mean anything; without it every story is independent and the path is the longest chain by capacity (stated in the read).
 - A forecast is not a promise: the wording says "forecast", never "will".
+
+## 8. Arbitrations (pilot, Quentin, 2026-12-07)
+
+A-1 to A-8 accepted with their defaults, with this change to the capacity (A-8):
+
+- **Capacity is per environment, in the plan module.** `plan.capacity.set` and `plan.capacity.show` get an add-only `environment` input/field (`employer` default, `personal`); absent = today's single capacity read as `employer`. One source of truth: the day planner uses it too, and ST-86 (PR 3) reads it. The `agents/capacity/<environment>` record of A-8 is dropped.
+- **Settings > Environments (delivered by ST-84).** One page groups the GitHub account, the calendars and the capacity per environment. ST-86 does not build any capacity input.
+- Folded phases: story validated; specs, architecture and devil's advocate are folded into this sheet for PR 1 only (light cycle, `docs/decisions/light-cycle.md`: size M, zones `Std`/`Gen`, add-only read action, no authorization, presence or executor). PRs 2 to 4 decide their own cycle.
+- PR 1 deviation, noted: the epic store and the progress reader live in the `agents` wiring (`crates/cli/src/wiring/`), not in `crates/agents`, so `remaining` sits in `agents_roadmap.rs` there. A module cannot read the foundation's projects, so `agents.roadmap.left` groups by repository (input `repo`); the interface maps repositories to projects (`roadmap.ts`). The `project` input of RG-86-3 and RG-86-11 becomes `repo` for the read; project totals are a follow-up.

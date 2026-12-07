@@ -6,6 +6,7 @@ import { outcomeLine } from '../card.ts'
 import { go, href, useRoute } from '../route.ts'
 import { byProject, DROP, LIST, outsideEpics, projectOf, toEpics, type Epic } from '../roadmap.ts'
 import { NO_PROJECT } from '../projects.ts'
+import { countsLine, LEFT, leftByProject, stepsText, toLeft, type LeftStory } from '../left.ts'
 import { useOrchestrators } from './Orchestrator.tsx'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading } from '../ui.tsx'
@@ -334,12 +335,68 @@ function Roadmap({ epics, projects }: { epics: ReturnType<typeof toEpics>; proje
   )
 }
 
+/** ST-86: one story left: what waits for the pilot, steps left, tasks left; finished work is not shown. */
+function LeftStoryRow({ s }: { s: LeftStory }) {
+  return (
+    <li className="border-t border-zinc-100 px-4 py-2.5 text-[13px]">
+      <p className="flex items-center gap-2"><a href={href({ page: 'progress', g: s.id })} className="font-medium hover:underline">{s.id}</a><span className="truncate">{s.title}</span></p>
+      <p className="text-zinc-700"><span className="text-zinc-600">Steps left: </span>{stepsText(s)}</p>
+      {s.tasks.length > 0 && <p className="text-zinc-700"><span className="text-zinc-600">Tasks left: </span>{s.tasks.map((t) => (t.note ? `${t.id} ${t.note}` : t.id)).join(', ')}</p>}
+      {s.gestures.length > 0 && (
+        <p className="mt-1 flex flex-wrap items-center gap-2"><span className="text-zinc-600">Waiting for you:</span>
+          {s.gestures.map((g) => <a key={g} href={href({ page: 'progress', g: s.id })} className="rounded-md bg-amber-50 px-2 py-0.5 font-medium text-amber-900 ring-1 ring-amber-300 hover:bg-amber-100">{g.charAt(0).toUpperCase() + g.slice(1)}</a>)}
+        </p>
+      )}
+    </li>
+  )
+}
+
+/** ST-86 (RG-86-4): what is left by project, milestone, epic and story. */
+function WhatsLeft() {
+  const pr = useProjects()
+  const { can } = useStore()
+  const real = can([LEFT]).real
+  const r = useRead(LEFT, {}, real)
+  if (!real) return <p className="text-zinc-600">This server does not offer {LEFT}.</p>
+  if (!r) return <Loading />
+  if (!r.ok) return <p role="status" className="text-amber-900">{r.message}</p>
+  const left = toLeft(r.data)
+  if (!left.blocks.length) return <Empty title="No epic declared yet" sub="Orchestrating sessions declare them." />
+  const groups = leftByProject(left.blocks, pr.data?.projects ?? [])
+  return (
+    <section aria-label="What's left" className="space-y-4">
+      <p className="text-[13px] font-medium text-zinc-800">{countsLine(left.totals)}{groups.length > 1 && ` · ${groups.length} projects`}</p>
+      {groups.map((g) => (
+        <div key={g.project} className="space-y-2">
+          <h2 className="text-sm font-semibold text-zinc-900">{g.project} <span className="font-normal text-zinc-600">{countsLine(g.counts)}</span></h2>
+          {g.blocks.flatMap((b) => b.milestones).map((m, i) => (
+            <Card key={`${m.milestone}-${i}`} className="overflow-hidden">
+              <details open={!m.done}>
+                <summary className="cursor-pointer px-4 py-2.5 font-medium">{m.milestone} <span className="font-normal text-zinc-600">{m.done ? 'done' : countsLine(m)}</span></summary>
+                {m.done && <p className="px-4 pb-2.5 text-xs text-zinc-600">Nothing left in this milestone.</p>}
+                {m.epics.map((e) => (
+                  <div key={e.name}>
+                    <p className="bg-zinc-50 px-4 py-2 text-xs font-semibold text-zinc-800">Epic: {e.title}</p>
+                    <ul>{e.stories.map((s) => <LeftStoryRow key={s.id} s={s} />)}</ul>
+                  </div>
+                ))}
+              </details>
+            </Card>
+          ))}
+        </div>
+      ))}
+      {left.reason && <p role="status" className="text-xs text-amber-900">Some progress is missing: {left.reason}.</p>}
+    </section>
+  )
+}
+
 export function Progress() {
   const r = useRoute()
   const pr = useProjects()
   const { can, catalogue } = useStore()
   const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
   const epics = useEpics()
+  const [tab, setTab] = useState<'left' | 'epics'>('left')
   const one = r.g ? stories?.find((s) => s.story.toLowerCase() === r.g!.toLowerCase()) : undefined
   if (!catalogue) return <Loading />
   if (!can([ACTION]).real) return <p className="text-zinc-600">This server does not offer {ACTION}.</p>
@@ -354,9 +411,18 @@ export function Progress() {
         </div>
         <SummaryBar stories={stories} />
       </div>
-      <WaitingStrip stories={stories} />
-      {epics && <Roadmap epics={epics} projects={pr.data?.projects ?? []} />}
-      <StoriesTable stories={outsideEpics(stories, epics?.epics ?? [])} />
+      <div role="tablist" aria-label="Progress views" className="flex gap-1 text-sm">
+        {([['left', "What's left"], ['epics', 'Epics']] as const).map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cx('cursor-pointer rounded-md px-3 py-1.5', tab === k ? 'bg-zinc-900 font-medium text-white' : 'text-zinc-700 hover:bg-zinc-100')}>{l}</button>
+        ))}
+      </div>
+      {tab === 'left' ? <WhatsLeft /> : (
+        <>
+          <WaitingStrip stories={stories} />
+          {epics && <Roadmap epics={epics} projects={pr.data?.projects ?? []} />}
+          <StoriesTable stories={outsideEpics(stories, epics?.epics ?? [])} />
+        </>
+      )}
     </div>
   )
 }

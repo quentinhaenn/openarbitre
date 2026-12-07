@@ -431,7 +431,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
 }
 
 /// RG-ST63-2: read only; an undecodable record is listed in `unreadable`.
-async fn epic_list<S: Store>(
+pub(super) async fn epic_list<S: Store>(
     only: &str,
     view: &ModuleStore<'_, S>,
     data: &Path,
