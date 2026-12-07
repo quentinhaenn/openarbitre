@@ -32,18 +32,54 @@ pub(crate) fn count(n: impl TryInto<i64>) -> Value {
     Value::Int(n.try_into().unwrap_or(i64::MAX))
 }
 
-/// The capacity of each weekday in minutes, Monday first: its own setting, else the default
-/// (`minutes`, or 6 h) on Monday to Friday and 0 on Saturday and Sunday (ST-75).
-async fn capacity<S: Store>(ctx: &Context<'_, S>) -> Result<day::WeekCaps, ActionError> {
+/// Environments with a capacity record; `employer` is the default and owns `settings/capacity`
+/// (ST-84 RG-84-4).
+const ENVIRONMENTS: [&str; 2] = ["employer", "personal"];
+
+fn capacity_record(environment: &str) -> &'static str {
+    if environment == "personal" {
+        "capacity-personal"
+    } else {
+        "capacity"
+    }
+}
+
+/// `personal` may be 0 again (F-9); `employer` keeps 1 to 1440.
+fn decode_default(environment: &str, text: &str) -> Option<u32> {
+    if environment == "personal" {
+        day::decode_day_capacity(text).ok()
+    } else {
+        day::decode_capacity(text).ok()
+    }
+}
+
+fn default_of(environment: &str) -> u32 {
+    if environment == "personal" {
+        0
+    } else {
+        day::DEFAULT_CAPACITY
+    }
+}
+
+/// The capacity of each weekday of one environment in minutes, Monday first: its own setting, else
+/// the default (`minutes`, or 6 h) on Monday to Friday and 0 on Saturday and Sunday (ST-75).
+/// `personal` without a record counts 0 (A-6).
+async fn env_capacity<S: Store>(
+    ctx: &Context<'_, S>,
+    environment: &str,
+) -> Result<day::WeekCaps, ActionError> {
     let st = ctx
         .store
-        .state("settings", "capacity")
+        .state("settings", capacity_record(environment))
         .await
         .map_err(map_store)?;
+    if st.is_none() && environment == "personal" {
+        return Ok([0; 7]);
+    }
     let field = |name: &str| st.as_ref().and_then(|s| s.text(name));
     let base = field("minutes")
-        .and_then(|t| day::decode_capacity(&t).ok())
-        .unwrap_or(day::DEFAULT_CAPACITY);
+        .and_then(|t| decode_default(environment, &t))
+        .unwrap_or(default_of(environment));
     let mut caps = [base, base, base, base, base, 0, 0];
     for (cap, word) in caps.iter_mut().zip(block::WORDS) {
         if let Some(m) = field(word).and_then(|t| day::decode_day_capacity(&t).ok()) {
@@ -51,6 +87,30 @@ async fn capacity<S: Store>(ctx: &Context<'_, S>) -> Result<day::WeekCaps, Actio
         }
     }
     Ok(caps)
+}
+
+/// The day capacity: the sum over the environments (A-6), at most a whole day.
+async fn capacity<S: Store>(ctx: &Context<'_, S>) -> Result<day::WeekCaps, ActionError> {
+    let mut sum = [0u32; 7];
+    for env in ENVIRONMENTS {
+        for (t, c) in sum.iter_mut().zip(env_capacity(ctx, env).await?) {
+            *t = t.saturating_add(c).min(day::MAX_CAPACITY);
+        }
+    }
+    Ok(sum)
+}
+
+/// The `environment` input of `plan.capacity.*`: absent is `employer`.
+fn environment_of(input: &Value) -> Result<&'static str, ActionError> {
+    let bad = || ActionError::refusal("environment_invalid", "environment is employer or personal");
+    match input {
+        Value::Object(o) => match o.get("environment") {
+            None => Ok("employer"),
+            Some(Value::Str(e)) => ENVIRONMENTS.into_iter().find(|k| k == e).ok_or_else(bad),
+            Some(_) => Err(bad()),
+        },
+        _ => Ok("employer"),
+    }
 }
 
 /// What one day offers: its capacity net of the recurring blocks, and the minutes they take.
@@ -127,8 +187,18 @@ pub(crate) fn capacity_props() -> Vec<Property> {
     )]
 }
 
+fn environment_prop() -> Property {
+    prop(
+        "environment",
+        "`employer` (default) or `personal`.",
+        false,
+        Schema::Enum(ENVIRONMENTS.iter().map(|e| (*e).to_string()).collect()),
+    )
+}
+
 pub(crate) fn capacity_set_props() -> Vec<Property> {
     let mut props = capacity_props();
+    props.push(environment_prop());
     props.push(prop(
         "weekday",
         "Set this weekday only (mon to sun); without it, the default of Monday to Friday.",
@@ -140,6 +210,7 @@ pub(crate) fn capacity_set_props() -> Vec<Property> {
 
 pub(crate) fn capacity_show_props() -> Vec<Property> {
     let mut props = capacity_props();
+    props.push(environment_prop());
     props[0].description = "The default minutes of Monday to Friday.".to_string();
     for w in block::WORDS {
         props.push(prop(
@@ -155,18 +226,22 @@ pub(crate) fn capacity_show_props() -> Vec<Property> {
     props
 }
 
-pub(crate) async fn capacity_show<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionError> {
+pub(crate) async fn capacity_show<S: Store>(
+    input: &Value,
+    ctx: &Context<'_, S>,
+) -> Result<Value, ActionError> {
+    let env = environment_of(input)?;
     let st = ctx
         .store
-        .state("settings", "capacity")
+        .state("settings", capacity_record(env))
         .await
         .map_err(map_store)?;
     let base = st
         .and_then(|s| s.text("minutes"))
-        .and_then(|t| day::decode_capacity(&t).ok())
-        .unwrap_or(day::DEFAULT_CAPACITY);
+        .and_then(|t| decode_default(env, &t))
+        .unwrap_or(default_of(env));
     let mut shown = BTreeMap::from([("minutes".to_string(), Value::Int(i64::from(base)))]);
-    for (w, m) in block::WORDS.iter().zip(capacity(ctx).await?) {
+    for (w, m) in block::WORDS.iter().zip(env_capacity(ctx, env).await?) {
         shown.insert((*w).to_string(), Value::Int(i64::from(m)));
     }
     Ok(Value::Object(shown))
@@ -178,6 +253,7 @@ pub(crate) async fn capacity_set<S: Store>(
     input: &Value,
     ctx: &Context<'_, S>,
 ) -> Result<Value, ActionError> {
+    let env = environment_of(input)?;
     let get = |k: &str| match input {
         Value::Object(o) => o.get(k).cloned(),
         _ => None,
@@ -193,7 +269,7 @@ pub(crate) async fn capacity_set<S: Store>(
         }
     };
     let given = match get("minutes") {
-        Some(Value::Int(m)) if field == "minutes" => day::decode_capacity(&m.to_string()).ok(),
+        Some(Value::Int(m)) if field == "minutes" => decode_default(env, &m.to_string()),
         Some(Value::Int(m)) => day::decode_day_capacity(&m.to_string()).ok(),
         _ => None,
     };
@@ -202,14 +278,14 @@ pub(crate) async fn capacity_set<S: Store>(
             "capacity_out_of_range",
             format!(
                 "capacity is {} to {} minutes",
-                u8::from(field == "minutes"),
+                u8::from(field == "minutes" && env != "personal"),
                 day::MAX_CAPACITY
             ),
         ));
     };
     let own = vec![(
         "settings".to_string(),
-        "capacity".to_string(),
+        capacity_record(env).to_string(),
         Change::field(&field, m.to_string().as_bytes()),
     )];
     write(&ctx.store, own, &[]).await?;
@@ -266,6 +342,100 @@ pub(crate) async fn summary<S: Store>(
         ("overflow", Value::Bool(over > 0)),
         ("slipped", count(slipped)),
     ]))
+}
+
+/// `plan.day.timeline`: the day's calendar events and the tool's own blocks, as local minutes of
+/// the day (with its title, ST-84). Declined and "available" events take no time and are left out.
+pub(crate) async fn timeline<S: Store>(
+    ctx: &Context<'_, S>,
+    agenda: Option<&dyn Agenda>,
+) -> Result<Value, ActionError> {
+    let tz = ctx.clock.timezone();
+    let date = today(ctx.clock);
+    let win = day::day_bounds(&date, &tz)
+        .ok_or_else(|| ActionError::tool_error("internal_error", "the date is not a date"))?;
+    let (source, events) = match agenda {
+        None => ("none", Vec::new()),
+        Some(a) => match a.events(win.start, win.end).await {
+            Ok(e) => ("read", e),
+            Err(e) => (e.id(), Vec::new()),
+        },
+    };
+    // Wall-clock minute (a DST day has 23 or 25 hours); outside the day, 0 or 1440.
+    let minute = |ms: i64| {
+        if ms <= win.start {
+            return 0;
+        }
+        if ms >= win.end {
+            return 1440;
+        }
+        jiff::Timestamp::from_millisecond(ms).map_or(0, |t| {
+            let z = t.to_zoned(tz.clone());
+            i64::from(z.hour()) * 60 + i64::from(z.minute())
+        })
+    };
+    let mut shown: Vec<_> = events
+        .iter()
+        .filter(|e| {
+            e.start < e.end
+                && e.start < win.end
+                && e.end > win.start
+                && (e.own || (!e.free && e.response != crate::agenda::Response::Declined))
+        })
+        .collect();
+    shown.sort_by_key(|e| (e.start, e.end));
+    let rows = shown
+        .into_iter()
+        .map(|e| {
+            let kind = if e.own { "block" } else { "meeting" };
+            object([
+                ("all_day", Value::Bool(e.all_day)),
+                ("from", Value::Int(minute(e.start))),
+                ("kind", Value::Str(kind.into())),
+                ("title", Value::Str(e.title.clone())),
+                ("to", Value::Int(minute(e.end))),
+            ])
+        })
+        .collect();
+    let now = i64::try_from(ctx.clock.now()).unwrap_or(win.end);
+    Ok(object([
+        ("agenda", Value::Str(source.into())),
+        ("date", Value::Str(date)),
+        ("events", Value::List(rows)),
+        ("now", Value::Int(minute(now))),
+    ]))
+}
+
+pub(crate) fn timeline_props() -> Vec<Property> {
+    let int = |name: &str, what: &str| prop(name, what, true, int_schema());
+    let row = vec![
+        prop("all_day", "An all-day event.", true, Schema::Boolean),
+        int("from", "Local minute of the day it starts, 0 to 1440."),
+        prop(
+            "kind",
+            "`meeting` or `block` (written by the tool).",
+            true,
+            text_schema(),
+        ),
+        prop(
+            "title",
+            "The event's title, empty when none.",
+            true,
+            text_schema(),
+        ),
+        int("to", "Local minute of the day it ends, 0 to 1440."),
+    ];
+    vec![
+        agenda_prop(),
+        prop("date", "Today.", true, text_schema()),
+        prop(
+            "events",
+            "Today's events, by start.",
+            true,
+            Schema::List(Box::new(Schema::Object(row))),
+        ),
+        int("now", "Local minute of the day now."),
+    ]
 }
 
 /// The `agenda` output property shared by `plan.day`, `plan.overflow` and `plan.push`.

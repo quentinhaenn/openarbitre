@@ -17,6 +17,9 @@ pub mod calendar;
 #[path = "wiring/diff.rs"]
 mod diff;
 
+#[path = "wiring/connect.rs"]
+mod connect;
+
 #[path = "wiring/prs.rs"]
 mod prs;
 

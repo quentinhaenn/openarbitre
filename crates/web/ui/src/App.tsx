@@ -1,5 +1,5 @@
 // The shell: sidebar, top bar, banners, and the prompts that stand between a click and a pilot action.
-import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, FolderPlus, GitPullRequest, Inbox, LayoutGrid, ListChecks, NotebookPen, Settings as Cog, SquareTerminal, TerminalSquare, X, XCircle } from 'lucide-react'
+import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, FolderPlus, GitPullRequest, Inbox, LayoutGrid, ListChecks, NotebookPen, Settings as Cog, SquareTerminal, TerminalSquare, User, X, XCircle } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { list, str } from './api.ts'
 import { isPinned, subsCount } from './card.ts'
@@ -16,8 +16,10 @@ import { Progress } from './screens/Progress.tsx'
 import { Project } from './screens/Project.tsx'
 import { SessionsScreen } from './screens/Sessions.tsx'
 import { Settings } from './screens/Settings.tsx'
+import { TerminalDock } from './screens/TerminalDock.tsx'
 import { Today } from './screens/Today.tsx'
-import { StoreProvider, useProjects, useRead, useStore } from './store.tsx'
+import { prsWaiting } from './prs.ts'
+import { StoreProvider, usePrLists, useProjects, useRead, useStore } from './store.tsx'
 import { Button, cx, LevelCount, Modal } from './ui.tsx'
 import { UsageChips, useUsage, type Usage } from './UsageChips.tsx'
 
@@ -36,6 +38,7 @@ function Shell() {
   const r = useRoute()
   const note = originNote(location.origin)
   const usage = useUsage()
+  const [dock, setDock] = useState(false)
   const [hidden, setHidden] = useState<string[]>([]) // banners hidden in this page; back after a reload
   const alerts = usage.greyed ? [] : (usage.view?.alerts ?? []).filter((a) => !hidden.includes(a.key))
   const screen: ReactNode = {
@@ -53,7 +56,7 @@ function Shell() {
   }[r.page]
   return (
     <div className="flex h-screen overflow-hidden">
-      <Sidebar />
+      <Sidebar dock={dock} onDock={() => setDock(!dock)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar usage={usage} />
         <main className="flex-1 overflow-y-auto">
@@ -88,6 +91,7 @@ function Shell() {
             {screen}
           </div>
         </main>
+        <TerminalDock show={dock} onHide={() => setDock(false)} />
       </div>
       <TouchPrompt />
       <ConfirmPrompt />
@@ -118,12 +122,13 @@ function NavItem({ icon: I, label, page, project, count, badge, indent, grey }: 
   )
 }
 
-function Sidebar() {
+function Sidebar({ dock, onDock }: { dock: boolean; onDock: () => void }) {
   const { cards, catalogue } = useStore()
   const selected = useRoute().project
   const projects = useRead('arbitre.memory.project.list')
   const pr = useProjects()
   const inbox = useRead('inbox.list')
+  const prWaiting = prsWaiting(usePrLists())
   const waiting = inbox?.ok ? toFrictions(inbox.data).length : 0
   const rows = new Map((pr.data?.projects ?? []).map((p) => [p.name, p]))
   const names = pr.data ? [...rows.keys()] : projects?.ok ? list(projects.data, 'projects').flatMap((p) => (str(p, 'name') ? [str(p, 'name')!] : [])) : []
@@ -138,7 +143,7 @@ function Sidebar() {
         <NavItem icon={Inbox} label="Needs you" page="needs" badge={<LevelCount critical={cards.filter((c) => c.critical).length} total={cards.length} />} />
         <NavItem icon={CalendarDays} label="Today" page="today" />
         <NavItem icon={TerminalSquare} label="Sessions" page="sessions" />
-        <NavItem icon={GitPullRequest} label="Pull requests" page="prs" />
+        <NavItem icon={GitPullRequest} label="Pull requests" page="prs" count={prWaiting} />
         <NavItem icon={BookOpen} label="Knowledge" page="knowledge" />
         <NavItem icon={ListChecks} label="Progress" page="progress" />
         <NavItem icon={NotebookPen} label="Inbox" page="inbox" count={waiting} />
@@ -167,10 +172,10 @@ function Sidebar() {
         </>
       )}
       <div className="mt-auto space-y-0.5">
-        <p className="flex h-8 items-center gap-2.5 px-2 text-[13px] text-zinc-500" title="Terminals: not implemented yet (ST-51)">
+        <button onClick={onDock} aria-expanded={dock} className={cx('flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 text-[13px]', dock ? 'bg-zinc-200/70 font-medium text-zinc-900' : 'text-zinc-700 hover:bg-zinc-100')}>
           <SquareTerminal className="size-4" aria-hidden />
           Terminals
-        </p>
+        </button>
         <NavItem icon={Cog} label="Settings" page="settings" />
       </div>
     </aside>
@@ -250,7 +255,26 @@ function TopBar({ usage }: { usage: Usage }) {
       <Button v="ghost" size="icon" disabled aria-label="Notifications (not implemented yet)" title="Notifications: not implemented yet">
         <Bell className="size-4" />
       </Button>
+      <Avatar />
     </header>
+  )
+}
+
+/** The avatar menu: Settings, and the same close action as the chip's X. */
+function Avatar() {
+  const s = useStore()
+  const open = s.presence?.open === true
+  const item = 'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] hover:bg-zinc-50 disabled:cursor-not-allowed disabled:text-zinc-500'
+  return (
+    <details className="relative">
+      <summary aria-label="Your menu" className="grid size-8 cursor-pointer list-none place-items-center rounded-full bg-zinc-900 text-white">
+        <User className="size-4" aria-hidden />
+      </summary>
+      <div className="absolute right-0 z-20 mt-1 w-56 rounded-lg bg-white p-1 shadow-lg ring-1 ring-zinc-200">
+        <a className={item} href={href({ page: 'settings' })}><Cog className="size-4" aria-hidden />Settings</a>
+        <button className={item} disabled={!open} title={open ? undefined : 'The Touch ID window is closed'} onClick={() => void s.toggleWindow()}><Fingerprint className="size-4" aria-hidden />Close the Touch ID window</button>
+      </div>
+    </details>
   )
 }
 
@@ -309,7 +333,7 @@ function ConfirmPrompt() {
         <p className="text-lg font-semibold">This is production</p>
         <label className="mt-2 block text-[13px] text-zinc-700">
           Type <b className="font-mono">{c.text}</b> to confirm.
-          <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-2 h-9 w-full rounded-md border border-zinc-300 px-2.5 font-mono text-[13px]" />
+          <input data-autofocus value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-2 h-9 w-full rounded-md border border-zinc-300 px-2.5 font-mono text-[13px]" />
         </label>
         <div className="mt-4 flex justify-end gap-2">
           <Button v="ghost" onClick={() => c.done(null)}>Cancel</Button>

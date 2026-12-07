@@ -215,27 +215,23 @@ pub async fn answer<S: Store + RecordIndex>(
     commit(store, ctx, PILOT, out, Vec::new()).await
 }
 
-/// Up to three statements per scope of `environment` that show the question, none for a scope of
-/// another environment (Q-M1, D-10). Read at display, never stored.
-pub async fn examples<S: Store>(
-    store: &S,
-    q: &Question,
+/// Knowledge ids a side of a pair stands for: the id itself, or the two ends of an edge.
+fn side_ids(snap: &Snap, id: &str) -> Vec<String> {
+    match snap.pile.edges.iter().find(|e| e.id == id) {
+        Some(e) => alloc::vec![e.from.clone(), e.to.clone()],
+        None => alloc::vec![id.into()],
+    }
+}
+
+/// Up to three statements per scope of `environment` among `ids`.
+fn by_scope(
+    snap: &Snap,
+    ids: impl IntoIterator<Item = String>,
     environment: &str,
-) -> Result<Vec<(Scope, Vec<String>)>, Failure> {
-    let snap = Snap::load(store).await?;
-    let ids: BTreeSet<String> = match (&q.pair, q.kind) {
-        (Some(p), _) => [&p.a, &p.b]
-            .into_iter()
-            .flat_map(|id| match snap.pile.edges.iter().find(|e| e.id == *id) {
-                Some(e) => alloc::vec![e.from.clone(), e.to.clone()],
-                None => alloc::vec![id.clone()],
-            })
-            .collect(),
-        (None, _) => snap.using(&q.key),
-    };
+) -> Vec<(Scope, Vec<String>)> {
     let mut by_scope: alloc::collections::BTreeMap<String, (Scope, Vec<String>)> =
         alloc::collections::BTreeMap::new();
-    for id in ids {
+    for id in ids.into_iter().collect::<BTreeSet<_>>() {
         let Some((scope, statement)) = snap.shown(&id) else {
             continue;
         };
@@ -249,5 +245,48 @@ pub async fn examples<S: Store>(
             slot.1.push(statement);
         }
     }
-    Ok(by_scope.into_values().collect())
+    by_scope.into_values().collect()
+}
+
+/// Up to three statements per scope of `environment` that show the question, none for a scope of
+/// another environment (Q-M1, D-10). Read at display, never stored.
+pub async fn examples<S: Store>(
+    store: &S,
+    q: &Question,
+    environment: &str,
+) -> Result<Vec<(Scope, Vec<String>)>, Failure> {
+    let snap = Snap::load(store).await?;
+    let ids: Vec<String> = match &q.pair {
+        Some(p) => [&p.a, &p.b]
+            .into_iter()
+            .flat_map(|id| side_ids(&snap, id))
+            .collect(),
+        None => snap.using(&q.key).into_iter().collect(),
+    };
+    Ok(by_scope(&snap, ids, environment))
+}
+
+/// A contradiction's statements per scope, split by side: `first` is `pair.a` (what
+/// `keep_first` keeps), `second` is `pair.b`. Empty for a question without a pair.
+pub async fn sides<S: Store>(
+    store: &S,
+    q: &Question,
+    environment: &str,
+) -> Result<Vec<(Scope, Vec<String>, Vec<String>)>, Failure> {
+    let Some(p) = &q.pair else {
+        return Ok(Vec::new());
+    };
+    let snap = Snap::load(store).await?;
+    let first = by_scope(&snap, side_ids(&snap, &p.a), environment);
+    let mut second = by_scope(&snap, side_ids(&snap, &p.b), environment);
+    let mut out = Vec::new();
+    for (scope, a) in first {
+        let at = second
+            .iter()
+            .position(|(s, _)| s.partition() == scope.partition());
+        let b = at.map(|i| second.remove(i).1).unwrap_or_default();
+        out.push((scope, a, b));
+    }
+    out.extend(second.into_iter().map(|(s, b)| (s, Vec::new(), b)));
+    Ok(out)
 }

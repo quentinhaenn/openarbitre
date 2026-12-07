@@ -115,13 +115,6 @@ pub fn show_descriptor() -> ActionDescriptor {
     )
 }
 
-fn int() -> Schema {
-    Schema::Integer {
-        minimum: Some(0),
-        maximum: None,
-    }
-}
-
 fn nested(name: &str, props: Vec<Property>) -> Property {
     prop(name, "Facts of the state.", false, Schema::Object(props))
 }

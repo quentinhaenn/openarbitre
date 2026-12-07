@@ -84,7 +84,7 @@ pub fn read_card(run: &Run, id: &str) -> Result<Option<Gesture>, ActionError> {
     }))
 }
 
-fn window(ctx: &Ctx) -> Result<(), ActionError> {
+pub fn window(ctx: &Ctx) -> Result<(), ActionError> {
     if ctx.presence.is_open() {
         Ok(())
     } else {

@@ -1,8 +1,8 @@
 {
-  "feature": "ST-51 — Terminals",
+  "feature": "ST-51 — Terminals (redo 2026-12-07: a shell in a project copy)",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md § Plan v4.3, epic 2, ST-51 (PL-17)",
-  "current_phase": "6_skeleton",
+  "current_phase": "8_review",
   "phases": {
     "1_story": {
       "status": "done",
@@ -78,10 +78,12 @@
       "status": "pending"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done",
+      "note": "light cycle, see 01_story.md 'Redo 2026-12-07'; earlier phases describe the abandoned attach design"
     },
     "8_review": {
-      "status": "pending"
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-51/07_review.md"
     }
   },
   "ddd_zone": "core",
@@ -89,56 +91,24 @@
   "arbitrations": ".ctdd/stories/ST-51/arbitrations.md",
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "live probes: claude attach under a pty incl. what the client allows (f), browser EventSource on the upgraded stream, xterm.js under the CSP (PR 1; needs Quentin go for one session)"
+      "status": "done",
+      "note": "serve/terminal.rs: pty, ring, supervisor, registry",
+      "at": "2026-12-07T00:00:00+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "pure rules: terminal.rs (PR 1)"
+      "status": "done",
+      "note": "serve/terminal_route.rs: route, allowed dirs, gates",
+      "at": "2026-12-07T00:00:00+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "attach_args, Launcher::attach, open/close functions, record; no descriptor (PR 1)"
+      "status": "done",
+      "note": "UI dock, terminal.ts, xtermCsp.ts, dist",
+      "at": "2026-12-07T00:00:00+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "decision file, CONTRIBUTING rows (PR 1)"
-    },
-    "T-5": {
-      "status": "todo",
-      "note": "pty, registry, end rules in serve/terminal.rs (PR 2)"
-    },
-    "T-6": {
-      "status": "todo",
-      "note": "routes, stream_origin_ok, gate, upgrade stream, descriptors and dispatch arm (PR 2)"
-    },
-    "T-7": {
-      "status": "todo",
-      "note": "in-crate stream tests with injected Presence and a fake claude (PR 2)"
-    },
-    "T-8": {
-      "status": "todo",
-      "note": "measures, ST-35 addendum (PR 2)"
-    },
-    "T-9": {
-      "status": "todo",
-      "note": "xterm.js amendment and CSP check (PR 3; only if A-1 (a))"
-    },
-    "T-10": {
-      "status": "todo",
-      "note": "pure client: terminal.ts (PR 3)"
-    },
-    "T-11": {
-      "status": "todo",
-      "note": "panel and three entry points (PR 3; needs ST-50 PR 2)"
-    },
-    "T-12": {
-      "status": "todo",
-      "note": "dist and wording (PR 3)"
-    },
-    "T-13": {
-      "status": "todo",
-      "note": "recent output, last steps (PR 4, optional; only if A-3 (b); touches crates/agents)"
+      "status": "done",
+      "note": "decision file, CONTRIBUTING, glossary, zones",
+      "at": "2026-12-07T00:00:00+00:00"
     }
   }
 }

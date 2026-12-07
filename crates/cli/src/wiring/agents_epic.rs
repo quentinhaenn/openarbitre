@@ -196,13 +196,6 @@ fn progress_row() -> Schema {
     }
 }
 
-fn int() -> Schema {
-    Schema::Integer {
-        minimum: Some(0),
-        maximum: None,
-    }
-}
-
 pub fn descriptors() -> Vec<ActionDescriptor> {
     let story = vec![
         word("id", "Story id.", true),
@@ -431,7 +424,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
 }
 
 /// RG-ST63-2: read only; an undecodable record is listed in `unreadable`.
-async fn epic_list<S: Store>(
+pub(super) async fn epic_list<S: Store>(
     only: &str,
     view: &ModuleStore<'_, S>,
     data: &Path,

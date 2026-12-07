@@ -40,6 +40,8 @@ mod pilot;
 mod progress;
 #[path = "agents_reply.rs"]
 mod reply;
+#[path = "agents_roadmap.rs"]
+mod roadmap;
 #[path = "agents_role.rs"]
 mod role;
 #[path = "agents_session.rs"]
@@ -108,6 +110,13 @@ impl<R> Agents<R> {
 
 fn word(name: &str, description: &str, required: bool) -> Property {
     prop(name, description, required, string(None))
+}
+
+fn int() -> Schema {
+    Schema::Integer {
+        minimum: Some(0),
+        maximum: None,
+    }
 }
 
 fn named(name: &str, description: &str) -> Property {
@@ -906,6 +915,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
         .chain(progress::descriptors())
         .chain(end::descriptors())
         .chain(epic::descriptors())
+        .chain(roadmap::descriptors())
         .chain(setup::descriptors())
         .chain(subs::descriptors())
         .collect()
@@ -958,6 +968,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 progress::LIST => self.progress_list(&input, ctx).await,
                 n if end::NAMES.contains(&n) => self.end_action(n, &input, ctx).await,
                 n if epic::NAMES.contains(&n) => self.epic_action(n, &input, ctx).await,
+                roadmap::LEFT => self.roadmap_left(&input, ctx).await,
                 n if setup::NAMES.contains(&n) => self.setup_action(n, &input, ctx).await,
                 n if subs::NAMES.contains(&n) => self.subs_action(n, &input, ctx).await,
                 exec::RUN => self.run_action(&input, ctx).await,
