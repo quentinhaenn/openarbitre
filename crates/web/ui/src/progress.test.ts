@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { absolute, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, waitingForPlan, windowMessage, type Story } from './progress.ts'
+import { absolute, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, waitingForPlan, windowMessage, type Story } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
@@ -156,4 +156,14 @@ test('submit warnings are read from show and said per file', () => {
   assert.deepEqual(warningsOf({}), [])
   assert.equal(warningWord('full_zone_in_light crates/a/src/x.rs:0'), 'Critical-zone file in a light cycle: crates/a/src/x.rs')
   assert.equal(warningWord('other crates/b.rs:12'), 'other: crates/b.rs:12')
+})
+
+test('a task update shows as a short age, and what is not a date stays as it came', () => {
+  const now = Date.parse('2026-12-07T12:00:00Z')
+  assert.equal(sinceWords('2026-12-07T11:59:30Z', now), 'just now')
+  assert.equal(sinceWords('2026-12-07T11:55:00Z', now), '5 min ago')
+  assert.equal(sinceWords('2026-12-07T09:00:00Z', now), '3 h ago')
+  assert.equal(sinceWords('2026-12-04T12:00:00Z', now), '3 d ago')
+  assert.equal(sinceWords('2026-12-07T12:05:00Z', now), 'just now')
+  assert.equal(sinceWords('yesterday', now), 'yesterday')
 })

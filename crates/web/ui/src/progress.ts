@@ -1,5 +1,6 @@
 // Story progress (ST-52): rows of `agents.progress.list` and the pure rules the screens use.
 import { list, num, str, type Obj } from './api.ts'
+import { ageWords } from './orchestrator.ts'
 
 export const ACTION = 'agents.progress.list'
 
@@ -144,6 +145,12 @@ export function groups(tasks: Task[]): Group[] {
     const range = ts.length > 1 ? `${ts[0].id} to ${ts[ts.length - 1].id}` : ts[0].id
     return { header: `Planned PR ${i + 1} of ${keys.length}: ${range}`, tasks: ts }
   })
+}
+
+/** A task's last update as a short age ("3 h ago"); text that is not a date is shown as it came. */
+export function sinceWords(at: string, now: number): string {
+  const t = Date.parse(at)
+  return Number.isNaN(t) ? at : (ageWords((now - t) / 1000) ?? 'just now')
 }
 
 export const TASK_WORDS: Record<string, string> = { todo: 'Not started', in_progress: 'In progress', done: 'Done', blocked: 'Blocked' }

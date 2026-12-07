@@ -1,7 +1,7 @@
 // The real-or-greyed decision and the Touch ID chip. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { availability, catalogueOf, DAY_NEEDS, GREYED, modulesOf, WEEK_NEEDS } from './greyed.ts'
+import { availability, catalogueOf, DAY_NEEDS, GREYED, modulesOf, TIMELINE_NEEDS, WEEK_NEEDS } from './greyed.ts'
 import { chipText, originNote, toPresence } from './presence.ts'
 
 const cat = catalogueOf({ actions: [{ name: 'plan.list' }, { name: 'agents.session.list' }, { bad: 1 }] })
@@ -62,6 +62,11 @@ test('each week control greys alone when the server lacks its action', () => {
   assert.deepEqual(availability(without('plan.block.set'), WEEK_NEEDS.blockSet), { real: false, missing: ['plan.block.set'] })
   assert.deepEqual(availability(without('plan.block.remove'), WEEK_NEEDS.blockRemove), { real: false, missing: ['plan.block.remove'] })
   assert.deepEqual(availability(without('plan.block.set'), WEEK_NEEDS.blockRemove), { real: true })
+})
+
+test('the timeline is real only with plan.day.timeline', () => {
+  assert.deepEqual(availability(new Set(['plan.day.timeline']), [...TIMELINE_NEEDS]), { real: true })
+  assert.deepEqual(availability(new Set(['plan.day']), [...TIMELINE_NEEDS]), { real: false, missing: ['plan.day.timeline'] })
 })
 
 test('each day control greys alone when the server lacks its action', () => {

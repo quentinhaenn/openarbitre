@@ -809,6 +809,13 @@ impl<S: Store> Module<S> for Plan {
                 false,
             ),
             action(
+                "plan.day.timeline",
+                "Shows today's calendar events and your blocks by time.",
+                vec![],
+                dayplan::timeline_props(),
+                false,
+            ),
+            action(
                 "plan.overflow",
                 "Shows what would move to tomorrow to fit the day.",
                 vec![],
@@ -879,6 +886,7 @@ impl<S: Store> Module<S> for Plan {
                 "plan.move" => actions::move_item(&input, ctx).await,
                 "plan.apply" => actions::apply(ctx).await,
                 "plan.day" => dayplan::summary(ctx, self.agenda.as_deref()).await,
+                "plan.day.timeline" => dayplan::timeline(ctx, self.agenda.as_deref()).await,
                 "plan.overflow" => dayplan::overflow(ctx, self.agenda.as_deref()).await,
                 "plan.push" => dayplan::push(&input, ctx, self.agenda.as_deref()).await,
                 "plan.capacity.show" => dayplan::capacity_show(ctx).await,

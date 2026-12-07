@@ -1,7 +1,7 @@
 // Progress (frames 09 and 06): every story with its eight steps, what waits for the pilot, the plan review.
-import { AlertTriangle, ArrowLeft, Check, ClipboardCheck, Hourglass, Loader, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Check, ClipboardCheck, GitPullRequest, Hourglass, Loader, X } from 'lucide-react'
 import { useState } from 'react'
-import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_WORDS, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, noteTarget, OPTION, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, waitingForPlan, windowMessage, type CellState, type Story } from '../progress.ts'
+import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_WORDS, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, noteTarget, OPTION, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, waitingForPlan, windowMessage, type CellState, type Story } from '../progress.ts'
 import { outcomeLine } from '../card.ts'
 import { go, href, useRoute } from '../route.ts'
 import { byProject, DROP, LIST, outsideEpics, projectOf, toEpics, type Epic } from '../roadmap.ts'
@@ -256,6 +256,13 @@ function PlanReview({ s }: { s: Story }) {
         {groups(shownTasks).map((g) => (
           <div key={g.header} className="border-t border-zinc-100">
             <p className="bg-zinc-50 px-4 py-2 text-xs font-semibold text-zinc-800">{g.header}</p>
+            <div className="flex items-center gap-4 border-t border-zinc-100 px-4 py-1.5 text-xs text-zinc-600">
+              <span className="w-10 shrink-0">Task</span>
+              <span className="min-w-0 flex-1">Note</span>
+              <span className="w-28">Status</span>
+              <span className="w-24" title="Pull request this task lands in"><GitPullRequest className="size-3.5" aria-hidden /><span className="sr-only">Pull request</span></span>
+              <span className="w-40 text-right">Last update</span>
+            </div>
             {g.tasks.map((t) => (
               <div key={t.id} className="flex items-center gap-4 border-t border-zinc-100 px-4 py-2.5 text-[13px]">
                 <code className="w-10 shrink-0 font-mono text-xs text-zinc-700">{t.id}</code>
@@ -265,7 +272,7 @@ function PlanReview({ s }: { s: Story }) {
                   {TASK_WORDS[t.status] ?? t.status}
                 </span>
                 <span className="w-24 text-xs text-zinc-600">{t.pr ? `PR ${t.pr}` : 'PR not said'}</span>
-                <span className="w-40 text-right text-xs text-zinc-600">{t.at || 'not started'}</span>
+                <span className="w-40 text-right text-xs text-zinc-600" title={t.at || undefined}>{t.at ? sinceWords(t.at, Date.now()) : 'not started'}</span>
               </div>
             ))}
           </div>
