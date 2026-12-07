@@ -36,9 +36,19 @@ The pilot, following several stories at once from the Progress screen or a proje
 - [ ] AC-3.3 : **Request changes** sends the plan back for rework; it keeps the plan step current and the later steps closed.
 - [ ] AC-3.4 : For a story known only by its `state.json` there is nothing to write: the review is shown, the buttons are absent, and the screen says where to answer.
 
+### US-4 : Match the frozen frames (added for PR 2, ST-45 wireframe journeys 6, 9 and frame 01b)
+**As** the pilot, **I want** the Progress screen and the plan review to look like the frozen frames, **so that** I follow the project at a glance.
+
+- [ ] AC-4.1 (09.2) : Each story shows its kind of code (Critical / Normal / Generic, the strongest zone of its `zones.toml`) and its steps as eight numbered columns 1 to 8, in one of six states: done, in progress, waiting for you, not started, skipped, not required. A step skipped with the reason "not required", or a step the story's cycle does not have (light cycle, store cycle), is "not required" (dashed).
+- [ ] AC-4.2 (09.1) : A strip lists the stories whose plan waits for the pilot.
+- [ ] AC-4.3 (06.2, 06.4) : The plan review shows effort, delivery and what to watch from the optional `plan` keys of `state.json`, and the tasks under the header "Planned PR n of m: T-a to T-b".
+- [ ] AC-4.4 (06.3) : A plan waiting for review is also an entry "Review the plan" in the project's Needs you list, opening the panel.
+- [ ] AC-4.5 (06.3) : Approve and Request changes are disabled, with a message, while the presence window is closed; Request changes says no note is sent yet.
+- [ ] AC-4.6 (01b) : The project home shows the stories of its repositories (repo stories read from them, store stories whose repository is one of them).
+- [ ] AC-4.7 : openarbitre itself (no store work item) shows its stories from its repository's `.ctdd/stories/*/state.json` and worktrees.
+
 ## Out of scope (stated)
-- "Effort, how it is delivered, what to watch" of frame 06 point 2: not in the `tasks` map; stays a stub.
-- The step columns by kind of code (frame 09): stories show their own steps; "not required for this kind of code" waits for zone profiles.
-- Roadmap and epics (ST-63), the "what waits for me" strip of the project (already real through Needs you).
+- The "Pull request" column of frame 09.2 and "Open PR #n" of the strip: needs a forge read (ST-53).
+- Roadmap and epics (ST-63).
 - Writing task status from the interface: agents write it, the pilot only reads.
 - A note typed with "Request changes" if no existing field can carry it (arbitration A-3).

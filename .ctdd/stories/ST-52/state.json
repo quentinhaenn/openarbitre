@@ -30,7 +30,7 @@
       "questions_for_quentin": ["A-6"]
     },
     "6_skeleton": {"status": "done", "note": "PR 1: module, descriptor and signatures written with their tests, same commit"},
-    "7_implementation": {"status": "in_progress", "note": "PR 1 (T-1 to T-4) done; PR 2 (T-5 to T-7) pending"},
+    "7_implementation": {"status": "in_progress", "note": "PR 1 (T-1 to T-4) done; PR 2 (T-5 to T-7) done, PR 3 (request-changes note, crates/agents) pending ST-38b"},
     "8_review": {"status": "in_progress", "note": "PR 1 reviewed (07_review.md); the story ends with PR 2"}
   },
   "tasks": {
@@ -38,9 +38,9 @@
     "T-2": {"status": "done", "note": "readers, merge, worktrees (A-7), rows core, registration", "at": "2026-12-07T10:30:00Z"},
     "T-3": {"status": "done", "note": "binary test and in-process tests incl. decide", "at": "2026-12-07T10:30:00Z"},
     "T-4": {"status": "done", "note": "AGENTS.md: pr, to_validate, naming", "at": "2026-12-07T10:30:00Z"},
-    "T-5": {"status": "todo", "note": "", "at": ""},
-    "T-6": {"status": "todo", "note": "", "at": ""},
-    "T-7": {"status": "todo", "note": "", "at": ""}
+    "T-5": {"status": "done", "note": "kind, title, repo, plan on the row; progress.ts and tests", "at": "2026-12-07T14:00:00Z", "pr": 2},
+    "T-6": {"status": "done", "note": "Progress page, plan review, store.decide", "at": "2026-12-07T14:00:00Z", "pr": 2},
+    "T-7": {"status": "done", "note": "project home, Needs you entry, dist rebuilt", "at": "2026-12-07T14:00:00Z", "pr": 2}
   },
   "ddd_zone": "std",
   "da_max_iterations": 3,

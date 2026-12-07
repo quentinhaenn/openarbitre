@@ -35,11 +35,22 @@ pub(super) struct Row {
     pub(super) value: Value,
 }
 
+#[derive(Default)]
 pub struct Parsed {
     /// `(name, state, reason)`; the reason is empty unless the step is skipped.
     steps: Vec<(String, &'static str, String)>,
     tasks: Vec<Task>,
+    /// `plan.{effort, delivery, watch}` of the file, empty when absent.
+    plan: [String; 3],
+    /// Strongest zone of the story's `zones.toml`: full, std, gen or empty.
+    kind: &'static str,
+    /// `feature` of the file, empty when absent.
+    title: String,
+    /// The work item's repository path (store source), else empty.
+    repo: String,
 }
+
+const ZONES: [(&str, &str); 3] = [("Full", "full"), ("Std", "std"), ("Gen", "gen")];
 
 pub fn descriptors() -> Vec<ActionDescriptor> {
     let step = vec![
@@ -66,8 +77,26 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             },
         ),
     ];
+    let plan = vec![
+        word("effort", "Planned effort, free text.", true),
+        word("delivery", "How the plan is delivered, free text.", true),
+        word("watch", "What to watch, free text.", true),
+    ];
     let row = vec![
         word("story", "Story name.", true),
+        word("kind", "Kind of code: full, std, gen or empty.", true),
+        word("title", "`feature` of state.json, empty when absent.", true),
+        word(
+            "repo",
+            "Repository path of a store story, else empty.",
+            true,
+        ),
+        prop(
+            "plan",
+            "Plan summary from state.json.",
+            true,
+            Schema::Object(plan),
+        ),
         word("source", "store or repo.", true),
         word("current", "First step not validated.", true),
         word("waiting", "plan when the plan waits for review.", true),
@@ -141,7 +170,59 @@ pub fn read_state(text: &str) -> Option<Parsed> {
         let n = t.id.strip_prefix("T-").and_then(|n| n.parse::<u64>().ok());
         (n.is_none(), n, t.id.clone())
     });
-    Some(Parsed { steps, tasks })
+    let plan = ["effort", "delivery", "watch"].map(|k| {
+        let v = doc.pointer(&format!("/plan/{k}"));
+        let text = v.and_then(Json::as_str).unwrap_or_default();
+        text.chars().take(NOTE_MAX).collect()
+    });
+    Some(Parsed {
+        steps,
+        tasks,
+        plan,
+        kind: "",
+        repo: String::new(),
+        title: doc
+            .get("feature")
+            .and_then(Json::as_str)
+            .unwrap_or_default()
+            .chars()
+            .take(NOTE_MAX)
+            .collect(),
+    })
+}
+
+/// Strongest zone with at least one path in a `zones.toml` (`Full` > `Std` > `Gen`); empty if none.
+/// ponytail: line scan, not TOML; files left unlisted are Full by omission (CONTRIBUTING.md) but
+/// read as the strongest listed zone. Parse the file if that matters.
+pub fn zone_kind(text: &str) -> &'static str {
+    let mut seen = [false; 3];
+    let mut open = None;
+    for line in text.lines() {
+        let line = line.split('#').next().unwrap_or_default().trim();
+        let key = ZONES.iter().position(|(z, _)| {
+            line.strip_prefix(z)
+                .is_some_and(|r| r.trim_start().starts_with('='))
+        });
+        open = key.or(open);
+        if let Some(i) = open {
+            seen[i] |= line.contains('"');
+            if line.contains(']') {
+                open = None;
+            }
+        }
+    }
+    ZONES
+        .iter()
+        .zip(seen)
+        .find(|(_, s)| *s)
+        .map_or("", |((_, k), _)| k)
+}
+
+fn kind_in(dir: &Path) -> &'static str {
+    let file = dir.join("zones.toml");
+    regular(&file)
+        .and_then(|_| std::fs::read_to_string(file).ok())
+        .map_or("", |t| zone_kind(&t))
 }
 
 fn task_of(id: &str, t: &Json) -> Task {
@@ -188,6 +269,17 @@ fn row(story: &str, source: &str, p: &Parsed, end_decision: [&str; 2], unreadabl
     });
     object([
         ("story", text(story)),
+        ("kind", text(p.kind)),
+        ("title", text(&p.title)),
+        ("repo", text(&p.repo)),
+        (
+            "plan",
+            object([
+                ("effort", text(&p.plan[0])),
+                ("delivery", text(&p.plan[1])),
+                ("watch", text(&p.plan[2])),
+            ]),
+        ),
         ("source", text(source)),
         ("current", text(current.map_or("", |(n, ..)| n))),
         ("waiting", text(if plan { "plan" } else { "" })),
@@ -200,11 +292,7 @@ fn row(story: &str, source: &str, p: &Parsed, end_decision: [&str; 2], unreadabl
 }
 
 fn unreadable(story: &str, source: &str) -> Value {
-    let none = Parsed {
-        steps: Vec::new(),
-        tasks: Vec::new(),
-    };
-    row(story, source, &none, ["", ""], true)
+    row(story, source, &Parsed::default(), ["", ""], true)
 }
 
 /// A regular file of at most 1 MiB, never through a symlink (RG-ST52-1).
@@ -287,13 +375,17 @@ fn story_row(stories: &Path, dir: &str) -> Option<(SystemTime, Value)> {
         return bad();
     };
     let at = m.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+    let p = Parsed {
+        kind: kind_in(&path),
+        ..p
+    };
     Some((at, row(dir, "repo", &p, ["", ""], false)))
 }
 
-/// RG-ST52-2: tasks from the newest copy's `.ctdd/stories/<story>/state.json`; none when absent.
-fn store_tasks(data: &Path, name: &str) -> Vec<Task> {
+/// RG-ST52-2: tasks, plan and kind from the newest copy's `.ctdd/stories/<story>/`; empty when absent.
+fn store_copy(data: &Path, name: &str) -> Parsed {
     if !valid_name(name) {
-        return Vec::new();
+        return Parsed::default();
     }
     let copies = data.join("worktrees").join(name);
     let newest = names(&copies)
@@ -305,17 +397,19 @@ fn store_tasks(data: &Path, name: &str) -> Vec<Task> {
                 .into_iter()
                 .find(|d| d.to_lowercase() == name)?;
             let dir = stories.join(dir);
-            let file = dir.join("state.json");
             plain_dir(&dir).then_some(())?;
-            let meta = regular(&file)?;
-            Some((meta.modified().ok()?, file))
+            let meta = regular(&dir.join("state.json"))?;
+            Some((meta.modified().ok()?, dir))
         })
         .max_by_key(|(at, _)| *at);
-    newest
-        .and_then(|(_, file)| std::fs::read_to_string(file).ok())
-        .and_then(|t| read_state(&t))
-        .map(|p| p.tasks)
-        .unwrap_or_default()
+    let parsed = newest.and_then(|(_, dir)| {
+        let text = std::fs::read_to_string(dir.join("state.json")).ok()?;
+        read_state(&text).map(|p| Parsed {
+            kind: kind_in(&dir),
+            ..p
+        })
+    });
+    parsed.unwrap_or_default()
 }
 
 async fn store_rows<S: Store>(
@@ -334,9 +428,12 @@ async fn store_rows<S: Store>(
                     .iter()
                     .map(|p| (p.name.clone(), p.state.as_str(), String::new()))
                     .collect();
-                let tasks = store_tasks(data, &name);
                 let decision = st.text("decision").unwrap_or_default();
-                let p = Parsed { steps, tasks };
+                let p = Parsed {
+                    steps,
+                    repo: st.text("repo").unwrap_or_default(),
+                    ..store_copy(data, &name)
+                };
                 row(&name, "store", &p, [c.end.as_str(), &decision], false)
             }
             Ok(None) => continue,
