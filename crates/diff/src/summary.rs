@@ -53,7 +53,7 @@ fn unreadable<T>(why: &str) -> Result<T, Unreadable> {
     Err(Unreadable(why.into()))
 }
 
-fn field<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
+pub(crate) fn field<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     match v {
         Value::Object(m) => m.get(key),
         _ => None,
@@ -250,8 +250,8 @@ pub fn output_schema() -> Schema {
         ),
         prop(
             "zones",
-            "Zones of the changed files, Full first.",
-            Schema::List(Box::new(names(&["Full", "Std", "Gen"]))),
+            "Zones of the changed files: Full, Std or Gen, Full first.",
+            Schema::List(Box::new(text())),
         ),
     ])
 }

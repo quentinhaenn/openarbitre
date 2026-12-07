@@ -160,6 +160,14 @@ pub fn origin_repo(root: &Path) -> Option<(String, String)> {
     parse_origin(&text(out))
 }
 
+/// Full sha of the commit `rev` names (`None` when it names none).
+pub fn commit_sha(root: &Path, rev: &str) -> Option<String> {
+    rev_ok(rev).ok()?;
+    let spec = format!("{rev}^{{commit}}");
+    let out = run(root, &["rev-parse", "--verify", "--end-of-options", &spec]).ok()?;
+    Some(text(out).trim().to_string())
+}
+
 /// Whether `sha` is a commit of the repository.
 pub fn has_commit(root: &Path, sha: &str) -> bool {
     rev_ok(sha).is_ok() && run(root, &["cat-file", "-e", &format!("{sha}^{{commit}}")]).is_ok()
