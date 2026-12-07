@@ -80,6 +80,7 @@ test('keyboard triage: ignored while typing, with a modifier, and space on a but
   assert.equal(triageKey({ key: 'd', target: { isContentEditable: true } }), null)
   assert.equal(triageKey({ key: 'd', target: body, metaKey: true }), null)
   assert.equal(triageKey({ key: ' ', target: { tagName: 'BUTTON' } }), null)
+  assert.equal(triageKey({ key: ' ', target: { tagName: 'A' } }), null)
 })
 
 test('a triage key acts on the selection when there is one, else on the current row', () => {
