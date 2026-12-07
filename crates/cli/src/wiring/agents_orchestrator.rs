@@ -381,7 +381,8 @@ pub(super) async fn say<S: Store>(
     input: &Value,
     ctx: &Context<'_, S>,
 ) -> Result<Output, ActionError> {
-    let by = by.ok_or_else(|| {
+    // a retired (released) orchestrator no longer speaks for its project
+    let by = by.filter(|r| !r.released).ok_or_else(|| {
         let r = not_orchestrator();
         refuse(r.id, r.message)
     })?;

@@ -2,7 +2,7 @@
   "feature": "ST-50 — Orchestrator per project and its chat",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md § Plan v4.3, epic 2, ST-50 (PL-17)",
-  "current_phase": "7_implementation",
+  "current_phase": "8_review",
   "phases": {
     "1_story": {
       "status": "done",
@@ -69,10 +69,13 @@
       "status": "pending"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done",
+      "note": "PR 1 done"
     },
     "8_review": {
-      "status": "pending"
+      "status": "in_progress",
+      "file": ".ctdd/stories/ST-50/07_review.md",
+      "note": "PR 1 reviewed"
     }
   },
   "ddd_zone": "core",

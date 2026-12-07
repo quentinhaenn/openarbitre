@@ -983,6 +983,20 @@ fn retire_stops_a_live_session_releases_it_and_keeps_the_copy_and_the_words_rows
 }
 
 #[test]
+fn a_retired_orchestrator_with_its_token_no_longer_says_review_r1() {
+    let f = o("say-retired");
+    let a = f.started(ACME);
+    f.refresh();
+    f.say_as(&a, &[("text", "before")]).unwrap();
+    f.retire(ACME).unwrap();
+    assert_eq!(
+        refused(f.say_as(&a, &[("text", "after")])),
+        "not_orchestrator"
+    );
+    assert_eq!(f.ids("chat").len(), 1);
+}
+
+#[test]
 fn retire_of_a_stopped_session_does_not_call_the_tool_row_71() {
     let f = o("retire-stopped");
     let a = f.started(ACME);
