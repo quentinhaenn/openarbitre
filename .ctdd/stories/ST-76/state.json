@@ -1,16 +1,17 @@
 {
-  "feature": "ST-76 \u2014 Deterministic C-TDD cycle (minimal full cycle)",
+  "feature": "ST-76 — Deterministic C-TDD cycle (minimal full cycle)",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": "pilot decision 2026-12-07",
-  "current_phase": "5_da",
+  "current_phase": 6,
   "phases": {
     "1_story": {
-      "status": "to_validate",
+      "status": "validated",
       "file": ".ctdd/stories/ST-76/01_story.md",
-      "note": "v3.1 (refocus + pass-3 fixes); phases 1 to 4 in one sheet"
+      "note": "v3.1 (refocus + pass-3 fixes); phases 1 to 4 in one sheet",
+      "validated": "2026-12-07 (pilot go)"
     },
     "2_specs": {
-      "status": "to_validate",
+      "status": "validated",
       "file": ".ctdd/stories/ST-76/01_story.md",
       "questions_for_quentin": [
         "A-5",
@@ -19,24 +20,28 @@
         "A-11",
         "A-14",
         "A-15"
-      ]
+      ],
+      "validated": "2026-12-07 (pilot go)"
     },
     "3_archi": {
-      "status": "to_validate",
-      "file": ".ctdd/stories/ST-76/01_story.md"
+      "status": "validated",
+      "file": ".ctdd/stories/ST-76/01_story.md",
+      "validated": "2026-12-07 (pilot go)"
     },
     "4_plan": {
-      "status": "to_validate",
+      "status": "validated",
       "file": ".ctdd/stories/ST-76/01_story.md",
       "zones": ".ctdd/stories/ST-76/zones.toml",
-      "note": "4 PRs: T-1 (ci-change), T-2..T-4, T-5..T-7, T-8..T-9"
+      "note": "4 PRs: T-1 (ci-change), T-2..T-4, T-5..T-7, T-8..T-9",
+      "validated": "2026-12-07 (pilot go)"
     },
     "5_da": {
-      "status": "to_validate",
+      "status": "validated",
       "file": ".ctdd/stories/ST-76/05_da_review.md",
       "verdict": "RESERVES",
       "iteration": 3,
-      "note": "pass 3 (last) done and folded into v3.1: F-24..F-27 and minors fixed; no further pass; pilot gives the plan go"
+      "note": "pass 3 (last) done and folded into v3.1: F-24..F-27 and minors fixed; no further pass; pilot gives the plan go",
+      "validated": "2026-12-07 (pilot go)"
     },
     "6_skeleton": {
       "status": "todo"
