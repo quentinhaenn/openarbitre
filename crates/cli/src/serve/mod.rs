@@ -10,8 +10,12 @@ pub mod log;
 pub mod presence;
 pub mod refresh;
 pub mod routes;
+pub mod terminal;
+mod terminal_route;
 #[cfg(test)]
 mod tests_go;
+#[cfg(test)]
+mod tests_terminal;
 pub mod watch;
 pub mod webauthn;
 

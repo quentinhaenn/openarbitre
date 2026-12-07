@@ -17,6 +17,7 @@ use super::expose::{self, Kind, MAX_BODY};
 use super::gate::{self, Run};
 use super::presence::{self, Presence};
 use super::refresh::Flight;
+use super::terminal::Registry;
 use crate::cli::Outcome;
 use crate::modules::{self, Modules, foundation};
 use crate::store;
@@ -33,6 +34,9 @@ pub struct Ctx {
     pub presence: Presence,
     /// The forge the go reads (ST-36 RG-ST36-4.3).
     pub forge: Box<dyn Forge + Send + Sync>,
+    /// The open shells and the program they run (ST-51).
+    pub terminals: Registry,
+    pub shell: String,
 }
 
 impl Ctx {
@@ -45,6 +49,8 @@ impl Ctx {
             web,
             presence: Presence::new(Box::new(clock), Box::new(super::lock::read)),
             forge: Box::new(arbitre_sources::forge::Gh::new(FORGE_TIMEOUT_MS)),
+            terminals: Registry::default(),
+            shell: std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into()),
         }
     }
 }
@@ -100,11 +106,11 @@ fn reply(kind: Kind, status: u16, content_type: &str, body: Vec<u8>) -> Reply {
     }
 }
 
-fn text(status: u16, body: &str) -> Reply {
+pub(super) fn text(status: u16, body: &str) -> Reply {
     reply(Kind::Page, status, "text/plain; charset=utf-8", body.into())
 }
 
-fn refused(mut r: Reply, rule: &'static str, value: &str) -> Reply {
+pub(super) fn refused(mut r: Reply, rule: &'static str, value: &str) -> Reply {
     r.refused = Some(Refusal {
         rule,
         value: value.into(),
@@ -225,6 +231,12 @@ fn api(
     call: CallFn,
 ) -> Reply {
     let method = req.method.as_str();
+    // Polled every 80 ms: only `open` needs the catalogue.
+    if let Some(rest) = name.strip_prefix("terminal/")
+        && rest != "open"
+    {
+        return super::terminal_route::route(ctx, req, rest, query, body, None);
+    }
     let fail = |e: ActionError| document_reply(Kind::Read, 200, &Err(e));
     let Some(store) = (match store::open_existing(&ctx.store) {
         Ok(s) => s,
@@ -249,6 +261,9 @@ fn api(
     };
     if name == "presence" || name.starts_with("presence/") {
         return presence_route(ctx, req, name, query, body, &run);
+    }
+    if let Some(rest) = name.strip_prefix("terminal/") {
+        return super::terminal_route::route(ctx, req, rest, query, body, Some(&run));
     }
     if let Some(action) = name.strip_prefix("pilot/") {
         return pilot_route(ctx, req, action, query, body, &run);
@@ -370,7 +385,7 @@ fn presence_route(
 /// `None` only for the open window's secret (ST-85). Closed: the gate's `presence_required`
 /// (rule 4.1), refused here so a window opened while the body is read lets nothing through (D-9).
 /// Open, secret missing or wrong: `presence_secret` (rule 5.5).
-fn presence_refusal(ctx: &Ctx, req: &Req) -> Option<Reply> {
+pub(crate) fn presence_refusal(ctx: &Ctx, req: &Req) -> Option<Reply> {
     if ctx.presence.secret_ok(&req.presence) {
         return None;
     }
@@ -432,13 +447,13 @@ fn pilot_route(
     outcome_reply(Kind::Write, "4.1", gate::go(ctx, run, a, &b))
 }
 
-fn invalid(kind: Kind, message: &str) -> Reply {
+pub(super) fn invalid(kind: Kind, message: &str) -> Reply {
     let e = ActionError::usage("input_invalid", message);
     document_reply(kind, 400, &Err(e))
 }
 
 /// The input object: `?input=` for a read, the body for a write.
-fn input(req: &Req, query: &str, body: &mut dyn Read) -> Result<Value, Reply> {
+pub(super) fn input(req: &Req, query: &str, body: &mut dyn Read) -> Result<Value, Reply> {
     let kind = if req.method == "POST" {
         Kind::Write
     } else {
