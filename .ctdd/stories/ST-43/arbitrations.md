@@ -44,3 +44,9 @@ v1 of this file (commit `a3f58ba`, eight questions about forecast, switch, wake 
 - **A-1**: yes, the live run shared with ST-38b.
 - **A-2**: yes, his own status line shows the 5 h percentage on this account.
 - **A-3, changed**: not a sub-line on the overview card. The usage gauges (5 h and 7 d, reset time) sit **in the top bar, next to the Touch ID window chip**, visible on every screen: it is global, shared information he wants to see at all times. The sidebar block is dropped in favour of the top bar. PR 2 is amended accordingly.
+
+## A-4 (PR 3, 2026-12-07): hash of the limit-hit event key
+RG-ST43-3.2 says SHA-256; `arbitre-agents` has no `sha2`, and adding it is a foundation amendment. The key only dedupes events (not a security boundary).
+- Option 1 (default taken, reversible): FNV-1a through the existing `key::id`.
+- Option 2: add `sha2` to `arbitre-agents` and follow the spec literally.
+Recommendation: option 1; the spec line is to be amended if Quentin agrees.
