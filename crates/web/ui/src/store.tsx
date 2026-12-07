@@ -4,6 +4,7 @@ import { changes, list, num, pilot, post, read, str, Unreachable, type Obj, type
 import { byDeferral, goPlan, liveCheck, LIVE_SAID, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
 import { availability, catalogueOf, modulesOf, type Availability, type Mod } from './greyed.ts'
 import { ACTION, toProjects, type Projects } from './projects.ts'
+import { decideInput, noteLine } from './progress.ts'
 import { closeWindow, enrol, openWindow, readPresence, removeAuthenticator, touchId, type Presence } from './presence.ts'
 
 export type Conn = 'loading' | 'live' | 'down'
@@ -43,7 +44,7 @@ type Value = {
   /** A read-only pilot action (settings): the window first, then the answer; `null` if no window. */
   readSetting: (action: string) => Promise<Result | null>
   /** Answer the open phase decision of a story (`agents.chantier.decide`); the buttons wait for the open window. */
-  decide: (chantier: string, option: string) => Promise<void>
+  decide: (chantier: string, option: string, note?: string, project?: string) => Promise<boolean>
   /** A pilot action whose result the caller shows (message box, start, retire): window open, else nothing is sent (A-7, no prompt); null when it did not run. */
   run: (action: string, input: Obj) => Promise<Result | null>
   /** Like `run`, but opens the Touch ID window first (merge, account): window first, then the pilot route; `null` when nothing was sent. */
@@ -171,9 +172,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const askTouch = useCallback((a: Omit<TouchAsk, 'done'>) => new Promise<boolean>((res) => setTouchAsk({ ...a, done: (ok) => (setTouchAsk(null), res(ok)) })), [])
   const askConfirm = useCallback((text: string) => new Promise<string | null>((res) => setConfirmAsk({ text, done: (v) => (setConfirmAsk(null), res(v)) })), [])
   const reload = useCallback(() => setNudge((n) => n + 1), [])
-  const finish = useCallback(async (r: Result) => {
+  const finish = useCallback(async (r: Result, text?: string) => {
     const o = outcomeLine(r)
-    setSay({ ok: o.ok, text: o.text })
+    setSay({ ok: o.ok, text: text ?? o.text })
     await refresh().catch(() => setConn('down'))
   }, [refresh])
 
@@ -252,7 +253,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [ensureWindow],
   )
   const decide = useCallback(
-    (chantier: string, option: string) => alone(async () => finish(await pilot('agents.chantier.decide', { input: { chantier, option } }))),
+    async (chantier: string, option: string, note = '', project = ''): Promise<boolean> => {
+      let ok = false
+      await alone(async () => {
+        const r = await pilot('agents.chantier.decide', { input: decideInput(chantier, option, note, project) })
+        ok = r.ok
+        await finish(r, r.ok ? (noteLine(note, r.data) ?? undefined) : undefined)
+      })
+      return ok
+    },
     [alone, finish],
   )
   const run = useCallback(

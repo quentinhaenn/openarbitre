@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { absolute, canReview, cells, groups, kindWord, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, waitingForPlan, windowMessage, type Story } from './progress.ts'
+import { absolute, canReview, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, waitingForPlan, windowMessage, type Story } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', unreadable: false, ...o })
@@ -92,6 +92,30 @@ test('the buttons exist for a store story with an open decision only, and need t
 
 test('approve sends validate and request changes sends resume', () => {
   assert.deepEqual({ ...OPTION }, { approve: 'validate', changes: 'resume' })
+})
+
+test('only changes requested carry a note and its project, trimmed, and a blank one is not sent (case 44)', () => {
+  assert.deepEqual(decideInput('c', OPTION.changes, '  tighten T-2 \n', 'p1'), { chantier: 'c', option: 'resume', note: 'tighten T-2', project: 'p1' })
+  assert.deepEqual(decideInput('c', OPTION.changes, 'x'), { chantier: 'c', option: 'resume', note: 'x' })
+  assert.deepEqual(decideInput('c', OPTION.changes, ' \n ', 'p1'), { chantier: 'c', option: 'resume' })
+  assert.deepEqual(decideInput('c', OPTION.changes), { chantier: 'c', option: 'resume' })
+  assert.deepEqual(decideInput('c', OPTION.approve, 'left over text', 'p1'), { chantier: 'c', option: 'validate' })
+  assert.equal(NOTE_MAX, 500)
+})
+
+test('the panel says where the note goes before it is sent (case 45)', () => {
+  assert.equal(noteTarget('p1', true), 'Your note goes to the orchestrator of p1.')
+  assert.equal(noteTarget('p1', false), 'p1 has no orchestrator: your note goes to the session that wrote the plan.')
+  assert.match(noteTarget('', true), /No project holds this repository/)
+})
+
+test('the line after an answer says who got the note (case 44)', () => {
+  assert.equal(noteLine('', { sent_to: 'orchestrator' }), null)
+  assert.equal(noteLine('  ', {}), null)
+  assert.equal(noteLine('fix', { sent_to: 'orchestrator' }), "Plan sent back. Your note went to the project's orchestrator.")
+  assert.equal(noteLine('fix', { sent_to: 'submitter' }), 'Plan sent back. Your note went to the session that wrote the plan, because the project has no orchestrator.')
+  assert.match(noteLine('fix', { sent_to: '' })!, /kept in the history; no session could receive it/)
+  assert.match(noteLine('fix', {})!, /no session could receive it/)
 })
 
 test('a project shows its repo stories and the store stories of its repositories', () => {

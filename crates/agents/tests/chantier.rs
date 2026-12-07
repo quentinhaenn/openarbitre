@@ -408,3 +408,122 @@ proptest! {
         }
     }
 }
+
+// ---- ST-52 PR 3: the note of "Request changes" (RG-ST52-9, cases 33, 35 to 38, 41) ----
+
+fn waiting_plan() -> Chantier {
+    upto(2).submit("planner", "s-a", 5).unwrap().next
+}
+
+fn note_of(c: &Chantier) -> String {
+    c.history.last().unwrap().note.clone()
+}
+
+fn noted(raw: &str) -> Chantier {
+    waiting_plan().decide_with("resume", raw, 6).unwrap().next
+}
+
+#[test]
+fn a_note_is_stored_on_the_resumed_entry_and_nowhere_else_case_33() {
+    let c = noted("tighten T-2");
+    let last = c.history.last().unwrap();
+    assert_eq!(
+        (last.kind.as_str(), last.note.as_str()),
+        ("resumed", "tighten T-2")
+    );
+    assert!(
+        c.history[..c.history.len() - 1]
+            .iter()
+            .all(|e| e.note.is_empty())
+    );
+    assert_eq!(states(&c)[2], "in_progress");
+}
+
+#[test]
+fn no_note_or_a_blank_one_stores_nothing_case_35() {
+    for raw in ["", " \n\t ", "\u{7}\u{200b}"] {
+        assert_eq!(note_of(&noted(raw)), "", "{raw:?}");
+    }
+    let fields = waiting_plan().decide("resume", 6).unwrap().next.fields();
+    let history = &fields.iter().find(|(k, _)| *k == "history").unwrap().1;
+    assert!(!history.contains("note"), "{history}");
+}
+
+#[test]
+fn the_cap_is_500_characters_after_cleaning_and_refuses_never_cuts_case_36() {
+    let ok = "é".repeat(500);
+    assert_eq!(note_of(&noted(&ok)), ok);
+    let r = waiting_plan()
+        .decide_with("resume", &"é".repeat(501), 6)
+        .unwrap_err();
+    assert_eq!((r.id, r.field.as_str()), (PHASE_INVALID, "note"));
+    assert_eq!(note_of(&noted(&format!("{}x", " ".repeat(501)))), "x");
+}
+
+#[test]
+fn a_note_is_one_line_without_control_characters_case_37() {
+    assert_eq!(note_of(&noted("a\r\n b\u{7}\tc")), "a b c");
+}
+
+#[test]
+fn a_note_goes_with_resume_only_case_38() {
+    let w = waiting_plan();
+    for o in ["validate", "back-specs"] {
+        let r = w.decide_with(o, "please", 6).unwrap_err();
+        assert_eq!((r.id, r.field.as_str()), (PHASE_INVALID, "note"), "{o}");
+    }
+    assert_eq!(
+        id(w.decide_with("nope", "please", 6)),
+        PHASE_TRANSITION_REFUSED
+    );
+    // without a note the options behave as before
+    assert!(w.decide_with("validate", "  ", 6).is_ok());
+    assert!(w.decide_with("back-specs", "", 6).is_ok());
+}
+
+#[test]
+fn the_other_refusals_come_before_the_note_ones() {
+    assert_eq!(
+        id(upto(2).decide_with("resume", "x", 6)),
+        PHASE_TRANSITION_REFUSED
+    );
+    let long = "x".repeat(501);
+    assert_eq!(
+        id(upto(6).decide_with("resume", &long, 6)),
+        PHASE_TRANSITION_REFUSED
+    );
+}
+
+#[test]
+fn the_submitter_is_the_last_session_that_handed_the_phase_over() {
+    let w = waiting_plan();
+    assert_eq!(w.submitter("plan"), Some("s-a"));
+    assert_eq!(w.submitter("specs"), Some("s-1"));
+    assert_eq!(w.submitter("da"), None);
+    let r = w.decide("resume", 6).unwrap().next;
+    let again = r.submit("planner", "s-b", 7).unwrap().next;
+    assert_eq!(again.submitter("plan"), Some("s-b"));
+    assert_eq!(fresh().submitter("story"), None);
+}
+
+#[test]
+fn the_note_survives_the_record_and_an_old_history_decodes_case_41() {
+    let c = noted("tighten");
+    let fields = c.fields();
+    let get = |k: &str| fields.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone());
+    assert_eq!(Chantier::decode(get), Ok(Some(c.clone())));
+    let with = |h: &'static str| {
+        move |n: &str| {
+            if n == "history" {
+                Some(h.to_string())
+            } else {
+                get(n)
+            }
+        }
+    };
+    let old = r#"[{"at":1,"kind":"created","phase":"","by":"system"}]"#;
+    let d = Chantier::decode(with(old)).unwrap().unwrap();
+    assert_eq!(d.history[0].note, "");
+    let bad = r#"[{"at":1,"kind":"resumed","phase":"plan","by":"pilot","note":3}]"#;
+    assert!(Chantier::decode(with(bad)).is_err());
+}
