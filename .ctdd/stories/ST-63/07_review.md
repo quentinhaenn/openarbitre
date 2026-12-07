@@ -71,3 +71,31 @@ Phase 8, PR 2: the `reviewer` and `ponytail:ponytail-review` skills were invoked
 ## Gaps
 - Mutation catch-up (suspended this sprint): `crates/cli/src/wiring/agents_epic.rs`.
 - RG-ST63-3.4 (reader failure) untested.
+
+# PR 3: the roadmap and overview cards (T-5 to T-7)
+
+## Reviewer findings
+- **Frame coverage**: Progress shows epics grouped by project (epic card: milestone, "n of m done", story rows shared with the flat list, Drop). Overview cards carry the story bar, projects with critical + high come first, the others fold under "Show all N projects". Applied.
+- **Drop** (A-8): button disabled while the Touch ID window is closed, inline confirmation, `agents.epic.drop` through the pilot route (`run`). No UI test (no component test harness in `crates/web/ui`); the pure parts are tested.
+- **"High" has no server source**: ST-49 states only `critical`. High is derived in the client: a non-critical request whose scope is `production` (the "Live product" badge). Kept; a server-stated level replaces it later.
+- **Gap**: a declared story with no progress row links to a story page that says "No such story". Not fixed; small follow-up.
+- **Inconsistency**: the project home still marks "Needs you now" on critical only (`needsNow`); the overview uses critical + high. Left to avoid touching ST-49's rule here.
+- **Visual check** (headless Chrome, temp store): step columns misaligned from card to card, fixed with a fixed-layout table; overview cards set to one per row as in frame 01a.
+
+## Ponytail findings
+- `EpicStory.title` unused: applied (deleted).
+- `need` called `urgency` twice per project: applied.
+- A `cardProgress` wrapper was dropped before review: `summary(ofProject(...))` exists and is tested; the card test calls them together.
+- net: -3 lines, applied.
+
+## Wrong cases tried (roadmap.test.ts)
+- `projectOf` takes the first of two matches, or no trailing-slash trim: fail.
+- `byProject` without "No project" last: fails.
+- `outsideEpics` case-sensitive: fails.
+- `urgency` counts critical cards as high, or any scope as high: fail.
+- `fold` unsorted, zero counted as needing, label counting only the folded: fail.
+- `total` taken from the stories length: survived first; a case with `stories_total` 5 and one story was added, fails now.
+
+## Gaps
+- Mutation catch-up (suspended): the PR is TypeScript only, outside `cargo mutants`.
+- Untested: the Drop button and the fold markup (visual check only).

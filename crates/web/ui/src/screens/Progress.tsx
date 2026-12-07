@@ -2,7 +2,9 @@
 import { AlertTriangle, ArrowLeft, Check, ClipboardCheck, Hourglass, Loader, X } from 'lucide-react'
 import { useState } from 'react'
 import { ACTION, absolute, canReview, CELL_WORDS, cells, COLUMNS, finished, groups, kindWord, OPTION, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, waitingForPlan, windowMessage, type CellState, type Story } from '../progress.ts'
+import { outcomeLine } from '../card.ts'
 import { go, href, useRoute } from '../route.ts'
+import { byProject, DROP, LIST, outsideEpics, toEpics, type Epic } from '../roadmap.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading } from '../ui.tsx'
 
@@ -54,6 +56,42 @@ export function WaitingStrip({ stories }: { stories: Story[] }) {
   )
 }
 
+/** The story row of frame 09.2, shared by the flat list and the epic cards. */
+export function StoryTable({ stories }: { stories: Story[] }) {
+  return (
+      <table className="w-full table-fixed border-t border-zinc-100 text-[13px]">
+        <thead>
+          <tr className="text-left text-xs text-zinc-600">
+            <th className="px-4 py-2 font-medium">Story</th>
+            <th className="w-[220px] px-2 py-2 font-medium">
+              <span className="flex gap-[6px]">{COLUMNS.map((c, i) => <span key={c} title={c} className="w-[18px] text-center">{i + 1}</span>)}</span>
+            </th>
+            <th className="w-[170px] px-2 py-2 font-medium">State</th>
+          </tr>
+        </thead>
+        <tbody>
+          {stories.map((s) => (
+            <tr key={s.story} className="border-t border-zinc-100 hover:bg-zinc-50">
+              <td className="px-4 py-2.5">
+                <a href={href({ page: 'progress', g: s.story })} className="flex items-center gap-2 hover:underline">
+                  <span className="shrink-0 font-medium">{s.story}</span>
+                  <KindBadge kind={s.kind} />
+                  <span className="truncate">{titleOf(s)}</span>
+                </a>
+              </td>
+              <td className="px-2 py-2.5">
+                <span className="flex gap-[6px]">{cells(s).map((c, i) => <CellMark key={c.label} state={c.state} label={c.label} n={i + 1} />)}</span>
+              </td>
+              <td className="px-2 py-2.5">
+                <Badge className={STATE_BADGE[stateOf(s)]}>{stateWord(s)}</Badge>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+  )
+}
+
 const TABS = [['Not done', (s: Story) => !finished(s)], ['Done', finished], ['All', () => true]] as const
 
 /** Frame 09.2: every story, its kind of code and its eight steps. */
@@ -74,36 +112,7 @@ export function StoriesTable({ stories }: { stories: Story[] }) {
           </div>
         }
       />
-      <table className="w-full border-t border-zinc-100 text-[13px]">
-        <thead>
-          <tr className="text-left text-xs text-zinc-600">
-            <th className="px-4 py-2 font-medium">Story</th>
-            <th className="px-2 py-2 font-medium">
-              <span className="flex gap-[6px]">{COLUMNS.map((c, i) => <span key={c} title={c} className="w-[18px] text-center">{i + 1}</span>)}</span>
-            </th>
-            <th className="px-2 py-2 font-medium">State</th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((s) => (
-            <tr key={s.story} className="border-t border-zinc-100 hover:bg-zinc-50">
-              <td className="px-4 py-2.5">
-                <a href={href({ page: 'progress', g: s.story })} className="flex items-center gap-2 hover:underline">
-                  <span className="shrink-0 font-medium">{s.story}</span>
-                  <KindBadge kind={s.kind} />
-                  <span className="truncate">{titleOf(s)}</span>
-                </a>
-              </td>
-              <td className="px-2 py-2.5">
-                <span className="flex gap-[6px]">{cells(s).map((c, i) => <CellMark key={c.label} state={c.state} label={c.label} n={i + 1} />)}</span>
-              </td>
-              <td className="px-2 py-2.5">
-                <Badge className={STATE_BADGE[stateOf(s)]}>{stateWord(s)}</Badge>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <StoryTable stories={shown} />
       {shown.length === 0 && <Empty title="No story here" />}
       <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-zinc-100 px-4 py-2.5 text-xs text-zinc-600">
         {(Object.keys(CELL) as CellState[]).map((k) => (
@@ -116,11 +125,11 @@ export function StoriesTable({ stories }: { stories: Story[] }) {
 }
 
 /** Frames 09 and 01b: done / waiting / running as one bar, and the count line. */
-function SummaryBar({ stories, link }: { stories: Story[]; link?: boolean }) {
+export function SummaryBar({ stories, link, card }: { stories: Story[]; link?: boolean; card?: boolean }) {
   const sum = summary(stories)
   const w = (n: number) => `${sum.total ? (n / sum.total) * 100 : 0}%`
   return (
-    <div className={link ? 'max-w-md' : 'w-[320px]'}>
+    <div className={card ? '' : link ? 'max-w-md' : 'w-[320px]'}>
       <div role="img" aria-label={`${sum.done} of ${sum.total} stories done`} className="flex h-1.5 overflow-hidden rounded-full bg-zinc-200">
         <span className="bg-emerald-600" style={{ width: w(sum.done) }} />
         <span className="bg-amber-400" style={{ width: w(sum.waiting) }} />
@@ -232,11 +241,71 @@ function PlanReview({ s }: { s: Story }) {
   )
 }
 
+/** The epics of the server; `null` until the first answer or when the server lacks the action. */
+function useEpics() {
+  const { can } = useStore()
+  const real = can([LIST]).real
+  const r = useRead(LIST, {}, real)
+  return real && r?.ok ? toEpics(r.data) : null
+}
+
+const DROP_WINDOW = 'Open the Touch ID window to drop an epic.'
+
+/** An epic: milestone, "n of m done", its stories as the usual rows, and the pilot's Drop with a confirmation. */
+function EpicCard({ e }: { e: Epic }) {
+  const { presence, run, setSay } = useStore()
+  const [ask, setAsk] = useState(false)
+  const open = !!presence?.open
+  const drop = async () => {
+    const r = await run(DROP, { epic: e.name })
+    setAsk(false)
+    if (r) setSay(outcomeLine(r))
+  }
+  return (
+    <Card className="overflow-hidden">
+      <CardHead
+        title={<span className="flex items-center gap-2">{e.title}<Badge className="bg-zinc-100 text-zinc-800">{e.milestone}</Badge></span>}
+        sub={<><span className="tabular-nums">{e.done} of {e.total}</span> stories done</>}
+        right={
+          ask ? (
+            <div className="flex items-center gap-2 text-[13px]">
+              <span>Drop {e.name}? Work items and story files stay.</span>
+              <Button size="sm" disabled={!open} onClick={() => void drop()}>Drop</Button>
+              <Button size="sm" onClick={() => setAsk(false)}>Cancel</Button>
+            </div>
+          ) : (
+            <Button size="sm" disabled={!open} title={open ? undefined : DROP_WINDOW} onClick={() => setAsk(true)}>Drop this epic</Button>
+          )
+        }
+      />
+      {e.stories.length ? <StoryTable stories={e.stories.map((s) => s.story)} /> : <Empty title="No story declared" />}
+    </Card>
+  )
+}
+
+/** Journey 9: epics grouped by the project their repository belongs to. */
+function Roadmap({ epics, projects }: { epics: ReturnType<typeof toEpics>; projects: { name: string; repos: string[] }[] }) {
+  if (!epics.epics.length && !epics.unreadable.length) return null
+  return (
+    <section aria-label="Epics" className="space-y-4">
+      {byProject(epics.epics, projects).map((g) => (
+        <div key={g.project} className="space-y-3">
+          <h2 className="text-sm font-semibold text-zinc-900">{g.project}</h2>
+          {g.epics.map((e) => <EpicCard key={e.name} e={e} />)}
+        </div>
+      ))}
+      {epics.reason && <p role="status" className="text-xs text-amber-900">Some progress is missing: {epics.reason}.</p>}
+      {epics.unreadable.length > 0 && <p role="status" className="text-xs text-amber-900">{epics.unreadable.length} epic(s) cannot be read: {epics.unreadable.map((u) => u.record).join(', ')}.</p>}
+    </section>
+  )
+}
+
 export function Progress() {
   const r = useRoute()
   const pr = useProjects()
   const { can, catalogue } = useStore()
   const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
+  const epics = useEpics()
   const one = r.g ? stories?.find((s) => s.story.toLowerCase() === r.g!.toLowerCase()) : undefined
   if (!catalogue) return <Loading />
   if (!can([ACTION]).real) return <p className="text-zinc-600">This server does not offer {ACTION}.</p>
@@ -252,7 +321,8 @@ export function Progress() {
         <SummaryBar stories={stories} />
       </div>
       <WaitingStrip stories={stories} />
-      <StoriesTable stories={stories} />
+      {epics && <Roadmap epics={epics} projects={pr.data?.projects ?? []} />}
+      <StoriesTable stories={outsideEpics(stories, epics?.epics ?? [])} />
     </div>
   )
 }
