@@ -57,6 +57,15 @@ Rule ids `RG-88-n`; criteria are tests with literal expected values.
 
 ## Open questions for the pilot
 
+Pilot decision (Quentin, 2026-12-07): A-1 to A-7 accepted as their defaults below.
+
+Pilot decisions (2026-12-07):
+- Formal diagrams (UML, ER, state machines) produced in a project are readable in the app.
+- Renderer chosen by the user: Mermaid by default, PlantUML when installed locally.
+- Rendering is SVG (PlantUML `-tsvg`), shown zoomable with pan and zoom. No external rendering service.
+- A "Documents" tab per project lists the phase documents and the diagrams.
+- Once validated, diagrams are absorbed into the project memory (knowledge base).
+
 - A-1 Where are answers stored? Default: in the work item store (add-only `answers`) and carried in the next launch message; the next session transcribes them into `arbitrations.md`. The tool never commits (no branch to push to, and the main session is not needed).
 - A-2 Machine-readable shape. Default: the one-line forms of RG-88-3 for new sheets only; legacy sheets are shown as text, not parsed, not rewritten. A brief update of the `story-writer` and `devil-advocate` agents (phase 4) makes sessions write this shape.
 - A-3 Absorption trigger. Default: once, at story close (last phase validated), one batch per story; per phase would propose decisions the next phase supersedes.
