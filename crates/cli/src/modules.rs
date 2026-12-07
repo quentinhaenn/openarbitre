@@ -46,6 +46,7 @@ pub fn all() -> Modules {
             calendar::agenda()
                 .map_or_else(arbitre_plan::Plan::default, arbitre_plan::Plan::with_agenda),
         ),
+        Box::new(arbitre_inbox::Inbox),
     ];
     #[cfg(feature = "test-actions")]
     all.extend(fake::modules());

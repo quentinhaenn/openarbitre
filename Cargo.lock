@@ -91,6 +91,7 @@ dependencies = [
  "arbitre-calendar",
  "arbitre-core",
  "arbitre-diff",
+ "arbitre-inbox",
  "arbitre-memory",
  "arbitre-plan",
  "arbitre-sources",
@@ -147,6 +148,13 @@ dependencies = [
  "toml_edit",
  "tree-sitter",
  "tree-sitter-rust",
+]
+
+[[package]]
+name = "arbitre-inbox"
+version = "0.1.0"
+dependencies = [
+ "arbitre-core",
 ]
 
 [[package]]

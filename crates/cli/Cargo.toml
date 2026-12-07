@@ -10,6 +10,7 @@ arbitre-agents = { version = "0.1.0", path = "../agents" }
 arbitre-calendar = { version = "0.1.0", path = "../calendar" }
 arbitre-core = { version = "0.1.0", path = "../core" }
 arbitre-diff = { version = "0.1.0", path = "../diff" }
+arbitre-inbox = { version = "0.1.0", path = "../inbox" }
 arbitre-memory = { version = "0.1.0", path = "../memory" }
 arbitre-plan = { version = "0.1.0", path = "../plan" }
 arbitre-sources = { version = "0.1.0", path = "../sources" }
@@ -85,6 +86,10 @@ required-features = ["test-actions"]
 
 [[test]]
 name = "plan"
+required-features = ["test-actions"]
+
+[[test]]
+name = "inbox"
 required-features = ["test-actions"]
 
 [[test]]
