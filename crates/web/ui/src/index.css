@@ -16,20 +16,20 @@ html { font-feature-settings: "cv11", "ss01" }
 /* Themes: palette variables remapped per theme (Settings, theme.ts) */
 html[data-theme=tokyo] {
   color-scheme: dark; --tint: white; --on-accent: #1a1b26;
-  --bg: #1a1b26; --card: #1f2335; --z100: #292e42; --z200: #3b4261; --z300: #545c7e; --z400: #737aa2; --z500: #8a93bd;
-  --z600: #a9b1d6; --z700: #b4bce0; --z800: #c0caf5; --z900: #c8d3f5; --z950: #dbe2fb;
+  --bg: #1a1b26; --card: #1f2335; --z100: #292e42; --z200: #444c6e; --z300: #5f6891; --z400: #9aa3cc; --z500: #a9b2d9;
+  --z600: #bcc4e8; --z700: #cbd2f0; --z800: #d6dcf8; --z900: #e2e7fc; --z950: #f1f4ff;
   --red: #f7768e; --yellow: #e0af68; --green: #9ece6a; --blue: #7aa2f7; --purple: #bb9af7; --cyan: #7dcfff; --teal: #73daca; --orange: #ff9e64;
 }
 html[data-theme=dracula] {
   color-scheme: dark; --tint: white; --on-accent: #21222c;
-  --bg: #21222c; --card: #282a36; --z100: #343746; --z200: #44475a; --z300: #565973; --z400: #6272a4; --z500: #8590b8;
+  --bg: #21222c; --card: #282a36; --z100: #343746; --z200: #44475a; --z300: #565973; --z400: #98a4d4; --z500: #a2acd4;
   --z600: #b4b8cf; --z700: #d0d2e0; --z800: #e6e6ef; --z900: #f8f8f2; --z950: #ffffff;
   --red: #ff5555; --yellow: #f1fa8c; --green: #50fa7b; --blue: #8be9fd; --purple: #bd93f9; --cyan: #8be9fd; --teal: #50fa7b; --orange: #ffb86c;
 }
 html[data-theme=dracula] { --color-indigo-500: #bd93f9; --color-indigo-600: #bd93f9; --color-indigo-700: #d6bcff; --color-indigo-50: color-mix(in srgb, #bd93f9 14%, transparent); --color-indigo-100: color-mix(in srgb, #bd93f9 22%, transparent); --color-indigo-200: color-mix(in srgb, #bd93f9 36%, transparent) }
 html[data-theme=solarized] {
   color-scheme: light; --tint: black; --on-accent: #002b36; --m6: 70%; --m7: 60%;
-  --bg: #eee8d5; --card: #fdf6e3; --z100: #eae3cc; --z200: #ddd6bf; --z300: #c9c2ab; --z400: #93a1a1; --z500: #526469;
+  --bg: #eee8d5; --card: #fdf6e3; --z100: #eae3cc; --z200: #ddd6bf; --z300: #c9c2ab; --z400: #55696f; --z500: #526469;
   --z600: #47585e; --z700: #3b4b50; --z800: #073642; --z900: #002b36; --z950: #00212b;
   --red: #dc322f; --yellow: #b58900; --green: #859900; --blue: #268bd2; --purple: #6c71c4; --cyan: #2aa198; --teal: #2aa198; --orange: #cb4b16;
 }

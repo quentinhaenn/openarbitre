@@ -35,3 +35,12 @@ export const alertOf = (o: Obj): { text: string; seen: boolean } | null => {
 export const statementOf = (typed: string): string | null => typed.trim() || null
 
 export const CONFIRM_NOTE = 'Confirm attests the note as read on the default branch.'
+
+export const NOTE_KINDS = ['finding', 'decision', 'trap', 'convention'] as const
+export const NOTE_MAX = 2000
+
+/** The input of `arbitre.memory.assert` from the form; `null` while the text is blank or over the limit. `files`: one `<repo>:<path>` per line, optional. */
+export const assertInput = (project: string, kind: string, typed: string, files: string) => {
+  const statement = statementOf(typed)
+  return statement && [...statement].length <= NOTE_MAX ? { project, kinds: [kind], statement, concerns: files.split('\n').map((f) => f.trim()).filter(Boolean), links: [] } : null
+}

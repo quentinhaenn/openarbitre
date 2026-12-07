@@ -209,7 +209,7 @@ export function Today() {
               ))}
             </ul>
             <div className="flex justify-end gap-2">
-              <Button onClick={() => setProposal(null)} autoFocus>Cancel</Button>
+              <Button onClick={() => setProposal(null)} data-autofocus>Cancel</Button>
               <Button v="primary" disabled={proposal.moves.length === 0} onClick={() => push(proposal)}>Move {proposal.moves.length}</Button>
             </div>
           </Card>

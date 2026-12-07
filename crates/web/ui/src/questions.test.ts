@@ -1,7 +1,7 @@
 // Memory questions rules. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { alertOf, proposal, statementOf, toQuestions } from './questions.ts'
+import { alertOf, assertInput, NOTE_MAX, proposal, statementOf, toQuestions } from './questions.ts'
 
 const qs = toQuestions({
   questions: [
@@ -34,4 +34,15 @@ test('an alert is worded; a seen one has no button; no alert gives null', () => 
 test('an empty corrected statement is refused', () => {
   assert.equal(statementOf('   '), null)
   assert.equal(statementOf(' new text '), 'new text')
+})
+
+test('a new note carries its scope, kind, trimmed text and the files it concerns', () => {
+  assert.deepEqual(assertInput('global:personal', 'trap', ' never rebase main ', ' r1:src/a.rs \n\n r1:src/b.rs'), { project: 'global:personal', kinds: ['trap'], statement: 'never rebase main', concerns: ['r1:src/a.rs', 'r1:src/b.rs'], links: [] })
+  assert.deepEqual(assertInput('p', 'finding', 'x', '')?.concerns, [])
+})
+
+test('a blank note, or one over the limit, is not sent', () => {
+  assert.equal(assertInput('p', 'finding', '   ', ''), null)
+  assert.notEqual(assertInput('p', 'finding', 'x'.repeat(NOTE_MAX), ''), null)
+  assert.equal(assertInput('p', 'finding', 'x'.repeat(NOTE_MAX + 1), ''), null)
 })

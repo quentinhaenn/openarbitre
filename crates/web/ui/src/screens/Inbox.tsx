@@ -47,7 +47,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
           <p className="truncate text-xs text-zinc-600" title="Kept with where you are">{where}</p>
         </div>
         <label className="sr-only" htmlFor="friction-text">What got in your way</label>
-        <input id="friction-text" autoFocus maxLength={500} value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === 'need' ? 'What do you need? One line.' : 'What got in your way? One line.'} className="mt-3 h-10 w-full rounded-md border-2 border-indigo-500 px-3 text-[13px]" />
+        <input id="friction-text" data-autofocus maxLength={500} value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === 'need' ? 'What do you need? One line.' : 'What got in your way? One line.'} className="mt-3 h-10 w-full rounded-md border-2 border-indigo-500 px-3 text-[13px]" />
         <div className="mt-3 flex items-center justify-between gap-3 text-xs text-zinc-600">
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={shot !== null} onChange={(e) => setShot(e.target.checked ? '' : null)} />
@@ -91,7 +91,7 @@ function HandBox({ f, repos, onClose }: { f: Friction; repos: string[]; onClose:
       <form className="space-y-3 rounded-2xl bg-white p-4 shadow-2xl" onSubmit={(e) => { e.preventDefault(); void send() }}>
         <p className="text-[13px] text-zinc-700">An agent drafts a story from this friction, in its own copy, and opens a pull request. The text is sent as a note to describe, not as instructions.</p>
         <label className="sr-only" htmlFor="hand-text">The friction</label>
-        <textarea id="hand-text" autoFocus rows={5} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border-2 border-indigo-500 px-3 py-2 text-[13px]" />
+        <textarea id="hand-text" data-autofocus rows={5} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border-2 border-indigo-500 px-3 py-2 text-[13px]" />
         <p className={cx('text-right text-xs tabular-nums', n > TEXT_MAX ? 'text-red-700' : 'text-zinc-600')}>{n} / {TEXT_MAX}</p>
         <label className="block text-xs text-zinc-600" htmlFor="hand-repo">Repository</label>
         {repos.length > 0 ? (
