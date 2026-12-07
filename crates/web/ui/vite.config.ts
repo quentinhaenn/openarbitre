@@ -5,7 +5,18 @@ import { defineConfig } from 'vite'
 // Build goes to ../dist (committed, served by `arbitre serve`). `npm run dev` proxies /api to a dev server.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  build: { outDir: '../dist', emptyOutDir: true },
+  build: {
+    outDir: '../dist',
+    emptyOutDir: true,
+    // Unhashed names: a fixed file set lets the merge driver rebuild dist (ST-73).
+    rollupOptions: {
+      output: {
+        entryFileNames: 'assets/[name].js',
+        chunkFileNames: 'assets/[name].js',
+        assetFileNames: 'assets/[name][extname]',
+      },
+    },
+  },
   server: {
     port: 15173,
     proxy: {
