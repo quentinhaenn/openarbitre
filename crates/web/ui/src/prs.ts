@@ -166,3 +166,30 @@ export const PR_SENTENCE: Record<string, [string, boolean]> = {
 /** The line after a merge: what the decision check did. */
 export const mergedText = (locator: string, decisionCheck: string) =>
   `Merged ${locatorText(locator)}. ${({ checked: 'Decision check passed.', overridden: 'Merged anyway: the reason is in the commit and the journal.', not_available: 'Decision check not available yet.' } as Record<string, string>)[decisionCheck] ?? ''}`.trim()
+
+export type Decision = { id: string; category: string; summary: string; files: string[]; risk: string; coverage: string }
+/** What the panel shows of `decisions` in a `diff.summary` answer (add-only key, never read by the gate). */
+export type Decisions = { kind: 'absent' } | { kind: 'too_large' } | { kind: 'list'; items: Decision[] }
+
+const RISKS = ['high', 'medium', 'low', 'unrated']
+const COVERAGES = ['respects', 'violates', 'uncovered']
+
+/** An unknown risk or coverage is shown as `unknown`, never as a known value. */
+export function toDecisions(d: Obj): Decisions {
+  if (str(d, 'decisions_error') === 'change_too_large') return { kind: 'too_large' }
+  if (!Array.isArray(d.decisions)) return { kind: 'absent' }
+  const items = list(d, 'decisions').flatMap((o): Decision[] => {
+    const id = str(o, 'id')
+    const summary = str(o, 'summary')
+    if (!id || !summary) return []
+    const risk = str(o, 'risk') ?? ''
+    const coverage = str(o, 'coverage') ?? ''
+    return [{ id, category: str(o, 'category') ?? '', summary, files: strings(o, 'files'), risk: RISKS.includes(risk) ? risk : 'unknown', coverage: COVERAGES.includes(coverage) ? coverage : 'unknown' }]
+  })
+  return { kind: 'list', items }
+}
+
+export const RISK_WORDS: Record<string, string> = { high: 'High risk', medium: 'Medium risk', low: 'Low risk', unrated: 'Not rated (no zone file)', unknown: 'Risk unknown' }
+export const COVERAGE_WORDS: Record<string, string> = { respects: 'Respects the rules', violates: 'Violates a rule', uncovered: 'No rule covers it', unknown: 'Coverage unknown' }
+export const decisionsNote = (d: Decisions) =>
+  d.kind === 'absent' ? 'Decisions: not computed yet.' : d.kind === 'too_large' ? 'Change too large to list its decisions.' : d.items.length === 0 ? 'No decision in this change.' : ''

@@ -6,7 +6,7 @@ import { outcomeLine } from '../card.ts'
 import { toSession, type Session } from '../model.ts'
 import { NO_PROJECT, placement } from '../projects.ts'
 import {
-  agentRequest, checksWords, confirmText, defaultTitle, ENVIRONMENTS, footerText, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, projectOf, roleWords, toAccounts, toPrList, type CheckState, type Pr, type PrList,
+  agentRequest, checksWords, confirmText, defaultTitle, ENVIRONMENTS, footerText, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, projectOf, roleWords, toAccounts, toDecisions, toPrList, COVERAGE_WORDS, decisionsNote, RISK_WORDS, type CheckState, type Decisions, type Pr, type PrList,
 } from '../prs.ts'
 import { go } from '../route.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
@@ -164,6 +164,43 @@ function Environment({ environment, login, loaded, sessions, projects, onOpen, o
   )
 }
 
+/** "What it decides": the `decisions` of `diff.summary` for the head shown (read only once the action exists). */
+function DecisionList({ locator, head, available }: { locator: string; head: string; available: boolean }) {
+  const [d, setD] = useState<Decisions | null>(null)
+  useEffect(() => {
+    setD(null)
+    if (!available) return
+    let alive = true
+    read('diff.summary', { pr: locator, head })
+      .then((r) => alive && setD(r.ok ? toDecisions(r.data) : { kind: 'absent' }))
+      .catch(() => alive && setD({ kind: 'absent' }))
+    return () => {
+      alive = false
+    }
+  }, [locator, head, available])
+  if (!available || !d) return null
+  const note = decisionsNote(d)
+  return (
+    <div className="mt-3">
+      {note && <p className="text-[13px] text-zinc-700">{note}</p>}
+      {d.kind === 'list' && (
+        <ul className="space-y-2">
+          {d.items.map((x) => (
+            <li key={x.id} className="text-[13px]">
+              <p>{x.summary}</p>
+              <p className="flex flex-wrap gap-x-3 text-xs text-zinc-600">
+                <span>{RISK_WORDS[x.risk]}</span>
+                <span>{COVERAGE_WORDS[x.coverage]}</span>
+              </p>
+              {x.files.length > 0 && <p className="truncate text-xs text-zinc-600">{x.files.join(', ')}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function PanelOf({ environment, pr, list: l, sessions, at, onClose }: { environment: string; pr: Pr; list: ReturnType<typeof useEnvList>; sessions: Session[] | null; at: ReturnType<typeof placement>; onClose: () => void }) {
   const st = useStore()
   const s = holder(pr, sessions)
@@ -228,6 +265,7 @@ function PanelOf({ environment, pr, list: l, sessions, at, onClose }: { environm
       <section className="border-t border-zinc-100 px-6 py-4">
         <NotYet part="prsSummary" inline />
         {!st.can(['diff.summary']).real && <p className="mt-2 text-xs text-zinc-700">Decision check not available yet: the merge is not checked against the rules.</p>}
+        <DecisionList locator={pr.locator} head={pr.head} available={st.can(['diff.summary']).real} />
       </section>
       <section className="border-t border-zinc-100 px-6 py-4">
         <h3 className="mb-2 text-[11px] font-medium tracking-wider text-zinc-600 uppercase">Checks</h3>

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { outcomeLine, toCard } from './card.ts'
 import { toSession } from './model.ts'
 import {
-  agentRequest, blockerWords, confirmText, defaultTitle, footerText, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, projectOf, roleWords, toAccounts, toPrList,
+  agentRequest, blockerWords, confirmText, defaultTitle, footerText, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, projectOf, roleWords, toAccounts, toDecisions, decisionsNote, toPrList,
 } from './prs.ts'
 
 const pr = { locator: 'acme/app#7', headRef: 'oa/login/s-aaaaaaaaaaaa', crossRepo: false }
@@ -109,4 +109,22 @@ test('Merge now is off for an old list, a draft or a blocker, on otherwise', () 
   assert.equal(mergeOff(ok, true), 'The list is old: read it again before merging.')
   assert.equal(mergeOff({ draft: true }, false), 'It is a draft.')
   assert.equal(mergeOff({ draft: false, blocker: 'pr_checks_failed' }, false), 'Checks are failing.')
+})
+
+const dec = (risk: string, coverage = 'respects') => ({ id: 'd1', category: 'api', summary: 'New endpoint', files: ['a.rs', 'b.rs'], locations: [], risk, coverage })
+const first = (d: unknown) => (d as { items: { risk: string; coverage: string }[] }).items[0]
+test('decisions keep the four risks and the three coverages', () => {
+  for (const r of ['high', 'medium', 'low', 'unrated']) assert.equal(first(toDecisions({ decisions: [dec(r)] })).risk, r)
+  for (const c of ['respects', 'violates', 'uncovered']) assert.equal(first(toDecisions({ decisions: [dec('low', c)] })).coverage, c)
+  assert.deepEqual(toDecisions({ decisions: [dec('high', 'violates')] }), { kind: 'list', items: [{ id: 'd1', category: 'api', summary: 'New endpoint', files: ['a.rs', 'b.rs'], risk: 'high', coverage: 'violates' }] })
+})
+test('decisions absent, too large, empty and unknown values', () => {
+  assert.deepEqual(toDecisions({ verdict: 'pass' }), { kind: 'absent' })
+  assert.equal(decisionsNote(toDecisions({})), 'Decisions: not computed yet.')
+  assert.deepEqual(toDecisions({ decisions_error: 'change_too_large' }), { kind: 'too_large' })
+  assert.equal(decisionsNote({ kind: 'too_large' }), 'Change too large to list its decisions.')
+  assert.equal(decisionsNote(toDecisions({ decisions: [] })), 'No decision in this change.')
+  const u = toDecisions({ decisions: [dec('critical', 'maybe'), { id: '', summary: 'x' }] })
+  assert.equal((u as { items: unknown[] }).items.length, 1)
+  assert.deepEqual([first(u).risk, first(u).coverage], ['unknown', 'unknown'])
 })
