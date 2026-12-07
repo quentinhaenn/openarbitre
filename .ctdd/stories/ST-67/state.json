@@ -3,16 +3,16 @@
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": "GitHub issue #278",
   "cycle": "light",
-  "current_phase": "1_story",
+  "current_phase": "8_review",
   "phases": {
     "1_story": { "status": "done", "file": ".ctdd/stories/ST-60/01_story.md" },
-    "7_implementation": { "status": "todo" },
-    "8_review": { "status": "todo", "file": ".ctdd/stories/ST-67/07_review.md" }
+    "7_implementation": { "status": "done" },
+    "8_review": { "status": "to_validate", "file": ".ctdd/stories/ST-67/07_review.md" }
   },
   "tasks": {
-    "T-1": { "status": "todo", "note": "story.rs prompt frame (agents)", "at": "2026-12-07T00:00:00+00:00" },
-    "T-2": { "status": "todo", "note": "launch_story and action", "at": "2026-12-07T00:00:00+00:00" },
-    "T-3": { "status": "todo", "note": "interface, dist", "at": "2026-12-07T00:00:00+00:00" },
-    "T-4": { "status": "todo", "note": "reviewer and ponytail-review", "at": "2026-12-07T00:00:00+00:00" }
+    "T-1": { "status": "done", "note": "story.rs prompt frame (agents)", "at": "2026-12-07T12:00:00+00:00" },
+    "T-2": { "status": "done", "note": "launch_story and action", "at": "2026-12-07T12:10:00+00:00" },
+    "T-3": { "status": "done", "note": "interface, dist", "at": "2026-12-07T12:20:00+00:00" },
+    "T-4": { "status": "in_progress", "note": "self-check written; the pilot runs the real review", "at": "2026-12-07T12:30:00+00:00" }
   }
 }

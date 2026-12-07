@@ -2,9 +2,10 @@
 import { useState } from 'react'
 import { post, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
-import { contextOf, KINDS, NEEDS, toFrictions, TRIAGE, type Friction, type Kind } from '../inbox.ts'
+import { checkDraft, cleanText, contextOf, DRAFT, KINDS, NEEDS, reposOf, TEXT_MAX, toFrictions, TRIAGE, type Friction, type Kind } from '../inbox.ts'
+import { needsWindow } from '../orchestrator.ts'
 import { useRoute } from '../route.ts'
-import { useRead, useStore } from '../store.tsx'
+import { useProjects, useRead, useStore } from '../store.tsx'
 import { ago, Badge, Button, Card, CardHead, cx, Empty, Loading, Modal } from '../ui.tsx'
 
 /** Runs a call, shows its outcome line, re-reads the store. */
@@ -63,7 +64,56 @@ export function Capture({ onClose }: { onClose: () => void }) {
   )
 }
 
-function Row({ f, triage }: { f: Friction; triage?: (to: string) => void }) {
+/** Hand a friction to a story-writer session (ST-67): editable text, repository, then the item is triaged `story`. */
+function HandBox({ f, repos, onClose }: { f: Friction; repos: string[]; onClose: () => void }) {
+  const { run, setSay, reload } = useStore()
+  const [text, setText] = useState(f.text)
+  const [repo, setRepo] = useState(repos[0] ?? '')
+  const [busy, setBusy] = useState(false)
+  const d = checkDraft(text, repo)
+  const n = [...cleanText(text)].length
+  const send = async () => {
+    if (!d.ok || busy) return
+    setBusy(true)
+    const r = await run(DRAFT, { text: d.text, repo: d.repo })
+    if (!r || !r.ok) {
+      setSay(r ? outcomeLine(r) : { ok: false, text: 'Nothing was sent: open the Touch ID window first.' })
+      return setBusy(false)
+    }
+    // launch first, then triage: a failed triage leaves the item `new` while the session runs (A-4)
+    const t = await post('inbox.triage', { id: f.id, to: 'story' }).catch(() => null)
+    setSay(t?.ok ? { ok: true, text: 'A story-writer session started on it.' } : { ok: false, text: 'A session started, but the item could not be marked: it stays new.' })
+    reload()
+    onClose()
+  }
+  return (
+    <Modal title="Hand to an agent" onClose={onClose} className="fixed top-[12%] left-1/2 w-[560px] max-w-[92vw] -translate-x-1/2">
+      <form className="space-y-3 rounded-2xl bg-white p-4 shadow-2xl" onSubmit={(e) => { e.preventDefault(); void send() }}>
+        <p className="text-[13px] text-zinc-700">An agent drafts a story from this friction, in its own copy, and opens a pull request. The text is sent as a note to describe, not as instructions.</p>
+        <label className="sr-only" htmlFor="hand-text">The friction</label>
+        <textarea id="hand-text" autoFocus rows={5} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border-2 border-indigo-500 px-3 py-2 text-[13px]" />
+        <p className={cx('text-right text-xs tabular-nums', n > TEXT_MAX ? 'text-red-700' : 'text-zinc-600')}>{n} / {TEXT_MAX}</p>
+        <label className="block text-xs text-zinc-600" htmlFor="hand-repo">Repository</label>
+        {repos.length > 0 ? (
+          <select id="hand-repo" value={repo} onChange={(e) => setRepo(e.target.value)} className="h-8 w-full rounded-md border border-zinc-300 px-2 text-[13px]">
+            {repos.map((r) => <option key={r} value={r}>{r}</option>)}
+          </select>
+        ) : (
+          <input id="hand-repo" value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="/Users/me/code/repo" className="h-8 w-full rounded-md border border-zinc-300 px-2.5 text-[13px]" />
+        )}
+        <div className="flex items-center justify-between gap-3">
+          <p role="status" className="text-xs text-amber-900">{!d.ok && text.trim() ? d.why : ''}</p>
+          <span className="flex gap-2">
+            <Button type="button" onClick={onClose}>Cancel</Button>
+            <Button type="submit" v="primary" disabled={!d.ok || busy}>Send</Button>
+          </span>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function Row({ f, triage, hand }: { f: Friction; triage?: (to: string) => void; hand?: { why: string | null; open: () => void } }) {
   return (
     <li className="flex items-center gap-3 px-4 py-2.5">
       <div className="min-w-0 flex-1">
@@ -78,6 +128,7 @@ function Row({ f, triage }: { f: Friction; triage?: (to: string) => void }) {
           {!triage && <Badge className="bg-zinc-200 text-zinc-700">{f.status}</Badge>}
         </p>
       </div>
+      {triage && hand && <Button size="sm" disabled={!!hand.why} title={hand.why ?? undefined} onClick={hand.open}>Hand to an agent</Button>}
       {triage && TRIAGE.map((t) => <Button key={t.to} size="sm" v={t.to === 'drop' ? 'ghost' : 'outline'} onClick={() => triage(t.to)}>{t.label}</Button>)}
     </li>
   )
@@ -88,6 +139,9 @@ export function Inbox() {
   const say = useSay()
   const r = useRead('inbox.list', { status: 'all' })
   const real = s.can(NEEDS).real
+  const pr = useProjects()
+  const [handing, setHanding] = useState<Friction | null>(null)
+  const handWhy = !s.can([DRAFT]).real ? `Not available on this server: it lacks ${DRAFT}.` : needsWindow(s.presence?.open)
   const all = r?.ok ? toFrictions(r.data) : []
   const fresh = all.filter((f) => f.status === 'new')
   const done = all.filter((f) => f.status !== 'new').reverse()
@@ -108,10 +162,11 @@ export function Inbox() {
             <CardHead title={`To triage (${fresh.length})`} sub="Note a friction or a need from any screen: the pen in the top bar, or the F key." />
             {!r && <Loading />}
             <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
-              {fresh.map((f) => <Row key={f.id} f={f} triage={(to) => void say(post('inbox.triage', { id: f.id, to }))} />)}
+              {fresh.map((f) => <Row key={f.id} f={f} triage={(to) => void say(post('inbox.triage', { id: f.id, to }))} hand={{ why: handWhy, open: () => setHanding(f) }} />)}
               {r && fresh.length === 0 && <Empty title="Nothing to triage" sub="Frictions and needs you note show up here." />}
             </ul>
           </Card>
+          {handing && <HandBox f={handing} repos={reposOf(handing.project, pr.data?.projects ?? [])} onClose={() => setHanding(null)} />}
           {done.length > 0 && (
             <Card className="overflow-hidden">
               <CardHead title={`Triaged (${done.length})`} />
