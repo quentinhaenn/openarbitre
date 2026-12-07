@@ -27,3 +27,4 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 
 ## A-5: Weekend
 - **Default**: capacity 0 on Saturday and Sunday only when a calendar is connected (so no calendar = ST-59 exactly). `fits` still keeps the first task.
+- Superseded by ST-12 A-10 (2026-12-07): the weekend is always closed, with or without a calendar.

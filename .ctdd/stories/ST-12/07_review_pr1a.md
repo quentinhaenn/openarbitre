@@ -25,3 +25,10 @@ Phase 8, T-1 to T-3. The `reviewer` and `ponytail:ponytail-review` skills return
 
 ## Mutation catch-up (suspended during sprint v4.1)
 `block.rs`, `blockact.rs`, `dayplan.rs` (`capacities`, `capacity_of`), `day.rs` (`bare_days`, `dates`).
+
+## Independent review
+Read adversarially against `origin/main`, specs cases 8 to 12, 31 to 36, 42, 46, A-8 and A-10. Six mutants run by hand, all killed: deleted records no longer filtered, calendar cap removed from `taken`, fallback reason replaced by `read`, undecodable block counted as 1440, `WEEKDAYS` with Saturday, weekday offset from Sunday.
+- No contract type changed (`arbitre-core` untouched); one source of truth holds: `capacity_of` wraps `capacities`, weekend closed in `calendar_day` for read and fallback alike, the fallback names the port error id.
+- Note for PR 1b: `capacities` drops a date `calendar_day` cannot bound, and `DayCap` carries no date, so with `n > 1` a dropped day would shift the rest. Unreachable with generated dates short of year 9999; 1b should add `date` to `DayCap` (it needs it anyway) and test `n > 1`, which no test exercises yet.
+- Bitmask weekday set and `DayCap` are small and justified; no change asked.
+- ST-09 A-5 now carries the "superseded by ST-12 A-10" line.
