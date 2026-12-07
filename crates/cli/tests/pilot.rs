@@ -115,59 +115,13 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         .iter()
         .map(|n| n.as_str().expect("name"))
         .collect();
-    let want = [
-        "agents.chantier.abandon",
-        "agents.chantier.amend",
-        "agents.chantier.cycle-set",
-        "agents.chantier.decide",
-        "agents.chantier.reopen",
-        "agents.chantier.settle",
-        "agents.epic.drop",
-        "agents.gesture.defer",
-        "agents.gesture.done",
-        "agents.gesture.grant",
-        "agents.gesture.interrupt",
-        "agents.gesture.revoke",
-        "agents.gesture.send-back",
-        "agents.gesture.sub-add",
-        "agents.gesture.tick",
-        "agents.orchestrator.pass",
-        "agents.orchestrator.retire",
-        "agents.orchestrator.start",
-        "agents.role.set",
-        "agents.session.attach",
-        "agents.session.send",
-        "agents.settings.exec-limit",
-        "agents.settings.get",
-        "agents.settings.session-limit",
-        "agents.settings.set",
-        "agents.story.draft",
-        "arbitre.calendar.connect",
-        "arbitre.calendar.connection",
-        "arbitre.calendar.disconnect",
-        "arbitre.dirs.list",
-        "arbitre.environment.calendars.set",
-        "arbitre.item.answer",
-        "arbitre.item.choose",
-        "arbitre.item.done",
-        "arbitre.item.reopen",
-        "arbitre.memory.answer",
-        "arbitre.memory.project.set",
-        "arbitre.memory.question.list",
-        "arbitre.memory.question.show",
-        "arbitre.memory.seen",
-        "arbitre.memory.vocabulary.remove",
-        "arbitre.memory.vocabulary.set",
-        "arbitre.module.switch",
-        "arbitre.settings.set",
-        "arbitre.source.answer",
-        "arbitre.source.suspect",
-        "fake-a.approve",
-        "fake-b.approve",
-        "prs.account.connect",
-        "prs.account.connection",
-        "prs.account.set",
-        "prs.merge",
-    ];
+    // One file per story in tests/pilot_only/ (ST-89): a new pilot_only action adds its own file.
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/pilot_only");
+    let mut want: Vec<String> = Vec::new();
+    for f in std::fs::read_dir(dir).expect("pilot_only dir") {
+        let text = std::fs::read_to_string(f.expect("entry").path()).expect("read");
+        want.extend(text.lines().map(str::to_owned));
+    }
+    want.sort();
     assert_eq!(got, want);
 }
