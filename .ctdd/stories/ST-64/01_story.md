@@ -39,7 +39,7 @@ Catalogue action `diff.summary`, read-only, reachable from CLI, MCP and the inte
 - T-4 (0.2): `greyed.ts` text; docs `docs/diff-check.md` section "Decision summary".
 - Review (phase 8): `reviewer` and `ponytail-review`, `07_review.md`.
 
-## Open questions (default taken, reversible)
+## Questions (both accepted by Quentin, 2026-12-07)
 
 - Q-1: how a locator finds its local clone. Default: the clone of a declared project (ST-49) whose `origin` remote is `github.com/<owner>/<repo>`; else `pr_not_local`. Alternative: a path argument.
 - Q-2: fetching the head is network in the CLI wiring only (`git fetch origin refs/pull/<n>/head`, no credentials beyond the clone's). Default: yes, since the summary is otherwise unusable for PRs the pilot has not checked out.
