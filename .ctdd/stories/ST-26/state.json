@@ -10,12 +10,12 @@
       "file": ".ctdd/stories/ST-26/01_story.md",
       "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6"],
       "answers": {
-        "A-1": "default (pending Quentin): one decision per dependency, per file for the public API",
-        "A-2": "default (pending Quentin): risk unrated when the repository declares no zone; invariants file always high",
-        "A-3": "default (pending Quentin): 80% recall and 70% precision per measured category on dev, plus beating the path baseline on precision without losing recall; asked again with the baseline table at T-6",
-        "A-4": "default (pending Quentin): 1000 changed files, above that no decisions and decisions_error change_too_large",
-        "A-5": "default (pending Quentin): AMB-18 and CONFLIT-15 as written, coverage matched by file",
-        "A-6": "default (pending Quentin): test split below target is recorded as is, no retuning, PR draft, summary wiring waits"
+        "A-1": "Quentin 2026-12-07: default kept, one decision per dependency, per file for the public API",
+        "A-2": "Quentin 2026-12-07: default kept, risk unrated when the repository declares no zone; invariants file always high",
+        "A-3": "Quentin 2026-12-07: default kept, 80% recall and 70% precision per measured category on dev, plus beating the path baseline on precision without losing recall; asked again with the baseline table at T-6",
+        "A-4": "Quentin 2026-12-07: default kept, 1000 changed files, above that no decisions and decisions_error change_too_large",
+        "A-5": "Quentin 2026-12-07: default kept, AMB-18 and CONFLIT-15 as written, coverage matched by file",
+        "A-6": "Quentin 2026-12-07: default kept, test split below target is recorded as is, no retuning, PR draft, summary wiring waits"
       }
     },
     "1b_ux": {"status": "done", "file": ".ctdd/stories/ST-26/01b_ux.md"},

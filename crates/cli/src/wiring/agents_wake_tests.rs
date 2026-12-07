@@ -1042,3 +1042,6 @@ fn a_delivery_planned_on_a_state_the_session_left_is_refused_before_the_tool() {
     assert_eq!(w.field("session", "s-a", "state"), "stopped");
     assert_eq!(w.field("session", "s-a", "resuming"), "");
 }
+
+#[path = "agents_shown_tests.rs"]
+mod shown_tests;

@@ -63,7 +63,7 @@ Cases:
 22. The request URL, parsed, has `singleEvents=true`, exact `timeMin` and `timeMax` for a given window, `primary` as calendar.
 23. `from == to`: no HTTP call (the fake transport counts zero).
 24. Duplicate id across pages: once.
-24b. Fake clock and fake transport where each page takes 15 s: the third page is not requested; result `Unreachable` at 40 s, not 150 s.
+24b. Fake clock and fake transport where each page takes 15 s: the third call is clamped to the budget left (10 s); result `Unreachable` at 40 s, not 150 s.
 
 ## RG-ST10-3: Errors map to the port's three `@Invariant`
 | Cause | Port error |
