@@ -256,6 +256,10 @@ fn failure_keeps_the_go_unless_critical() {
     assert_eq!(shown["outcome"]["result"], "failure");
     assert_eq!(shown["outcome"]["code"], 3);
     assert_eq!(shown["outcome"]["cause"], "exited");
+    let stored: Json = serde_json::from_str(&c.field(&calm, "last_outcome")).unwrap();
+    assert_eq!(shown["outcome"]["at"], stored["at"]);
+    assert!(shown["outcome"]["at"].as_i64().unwrap() > 0);
+    assert_eq!(shown["outcome"]["copy_changed"], stored["copy_changed"]);
     assert!(shown.get("run_lost").is_none());
     // asked again: runs again with no new go
     c.run(&calm, &[]);
