@@ -18,7 +18,7 @@ use p256::pkcs8::EncodePublicKey;
 use sha2::{Digest, Sha256};
 
 use super::presence::Presence;
-use super::routes::{Ctx, Handled, Req, handle};
+use super::routes::{CallFn, Ctx, Handled, Req, handle};
 use super::webauthn::{b64url_decode, b64url_encode};
 use crate::cli::Outcome;
 use crate::modules::{self, Modules};
@@ -207,6 +207,18 @@ impl Resp {
 }
 
 fn request(fx: &Fx, method: &str, url: &str, body: &str, extra: impl Fn(&mut Req)) -> Resp {
+    request_via(fx, spy, method, url, body, extra)
+}
+
+/// `request` through the dispatcher `call` (the real one in `tests_verdict.rs`).
+fn request_via(
+    fx: &Fx,
+    call: CallFn,
+    method: &str,
+    url: &str,
+    body: &str,
+    extra: impl Fn(&mut Req),
+) -> Resp {
     let mut req = Req {
         method: method.into(),
         url: url.into(),
@@ -216,7 +228,7 @@ fn request(fx: &Fx, method: &str, url: &str, body: &str, extra: impl Fn(&mut Req
         content_length: None,
     };
     extra(&mut req);
-    let Handled::Reply(r) = handle(&fx.ctx, &req, &mut body.as_bytes(), &fx.modules, spy) else {
+    let Handled::Reply(r) = handle(&fx.ctx, &req, &mut body.as_bytes(), &fx.modules, call) else {
         panic!("parked")
     };
     Resp {
@@ -956,3 +968,6 @@ fn a_malformed_body_is_input_invalid() {
     );
     assert_eq!(post(&f, "presence/nope", "{}").status, 404);
 }
+
+#[path = "tests_verdict.rs"]
+mod verdict;

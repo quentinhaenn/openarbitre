@@ -53,9 +53,9 @@
   },
   "tasks": {
     "T-1": {"status": "done", "note": "verdict rule and record, Full, library; PR 1 on st-27/pr1; review in 07_review.md", "at": "2026-12-07", "pr": 1},
-    "T-2": {"status": "todo", "note": "diff.verdict.set and .list, Std wiring; end to end after ST-26 PR 4 (0.9 h)", "at": "2026-12-07"},
-    "T-3": {"status": "todo", "note": "CLI, MCP and serve route tests (0.5 h)", "at": "2026-12-07"},
-    "T-4": {"status": "todo", "note": "docs, glossary, contract lines (0.3 h)", "at": "2026-12-07"}
+    "T-2": {"status": "done", "note": "diff.verdict.set and .list, Std wiring; end to end after ST-26 PR 4 (0.9 h)", "at": "2026-12-07T00:00:00Z", "pr": 2},
+    "T-3": {"status": "done", "note": "CLI, MCP and serve route tests (0.5 h)", "at": "2026-12-07", "pr": 2},
+    "T-4": {"status": "done", "note": "docs, glossary, contract lines (0.3 h)", "at": "2026-12-07", "pr": 2}
   },
   "ddd_zone": "core (verdict.rs), supporting (wiring)",
   "mutation": "suspended (sprint v4.1); catch-up on crates/diff/src/verdict.rs (Full, 85 %) and crates/cli/src/wiring/diff_verdict.rs (Std, 70 %)",

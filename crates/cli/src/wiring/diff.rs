@@ -17,6 +17,10 @@ use arbitre_sources::forge::pr_locator;
 
 use super::foundation::{object, prop, string, text};
 use crate::store::{map_apply, map_store};
+use verdicts::VERDICT;
+
+#[path = "diff_verdict.rs"]
+mod verdicts;
 
 pub struct Diff;
 
@@ -386,6 +390,9 @@ impl<S: Store> Module<S> for Diff {
                 true,
             ),
         ]
+        .into_iter()
+        .chain(verdicts::descriptors())
+        .collect()
     }
 
     fn execute<'a>(
@@ -399,12 +406,16 @@ impl<S: Store> Module<S> for Diff {
                 "diff.summarize" => summarize(&input, &ctx.store).await,
                 "diff.summary" => summary(&input, &ctx.store).await,
                 "diff.hook.install" => install_hook(&ctx.store).await,
+                "diff.verdict.set" | "diff.verdict.list" => {
+                    verdicts::execute(action, &input, ctx).await
+                }
                 _ => arbitre_diff::check_against(&current_dir()?, text(&input, "base")),
             }
         })
     }
 
-    /// A summary record that does not decode, or whose head is not its id, is `summary_unreadable`.
+    /// A summary record that does not decode, or whose head is not its id, is `summary_unreadable`;
+    /// a verdict record that does not decode is `verdict_unreadable`.
     fn revalidate<'a>(
         &'a self,
         records: &'a [(String, String)],
@@ -412,20 +423,30 @@ impl<S: Store> Module<S> for Diff {
     ) -> LocalBoxFuture<'a, Result<Vec<Problem>, StoreError>> {
         Box::pin(async move {
             let mut problems = Vec::new();
-            for (category, id) in records.iter().filter(|(c, _)| c == SUMMARY) {
+            for (category, id) in records.iter().filter(|(c, _)| c == SUMMARY || c == VERDICT) {
                 let Some(st) = present(view.state(category, id).await?) else {
                     continue;
                 };
                 let body = st.text("body");
-                if body.is_none_or(|b| Summary::from_body(id, b.as_bytes()).is_none()) {
+                let (problem, what) = if category == SUMMARY {
+                    let bad = body.is_none_or(|b| Summary::from_body(id, b.as_bytes()).is_none());
+                    (
+                        bad.then_some("summary_unreadable"),
+                        "not a summary of that head",
+                    )
+                } else {
+                    let bad = verdicts::unreadable(id, body.as_deref());
+                    (bad.then_some("verdict_unreadable"), "not a verdict")
+                };
+                if let Some(pid) = problem {
                     problems.push(Problem {
                         record: RecordId {
                             module: view.module().into(),
                             category: category.clone(),
                             id: id.clone(),
                         },
-                        id: "summary_unreadable".into(),
-                        message: format!("summary {id}: not a summary of that head"),
+                        id: pid.into(),
+                        message: format!("{category} {id}: {what}"),
                     });
                 }
             }

@@ -71,6 +71,10 @@ name = "diff"
 required-features = ["test-actions"]
 
 [[test]]
+name = "diff_verdict"
+required-features = ["test-actions"]
+
+[[test]]
 name = "items"
 required-features = ["test-actions"]
 
