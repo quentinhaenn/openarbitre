@@ -32,11 +32,11 @@
       "note": "4 PRs: T-1 (ci-change), T-2..T-4, T-5..T-7, T-8..T-9"
     },
     "5_da": {
-      "status": "done",
-      "file": ".ctdd/stories/ST-76/history/05_da_review_v2.md",
-      "verdict": "BLOQUE",
-      "iteration": 2,
-      "note": "pass 2 done; v3 refocus (task chain removed) answers F-15..F-21; pass 3 pending"
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-76/05_da_review.md",
+      "verdict": "RESERVES",
+      "iteration": 3,
+      "note": "pass 3 (last): F-15..F-21 resolved or partly; majors F-24 base commit, F-25 Light precheck vs A-11, F-26 Repo port, F-27 send-back note/resume"
     },
     "6_skeleton": {
       "status": "todo"
