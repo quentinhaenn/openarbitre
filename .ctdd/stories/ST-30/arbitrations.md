@@ -49,3 +49,19 @@ Defaults below are taken (recorded in `state.json` as "default (pending Quentin)
 - **Options**: (a) request `{prompt, system?, max_tokens?}`, answer `{text}`; extra keys ignored so ST-31 can grow it; no model default: `--model` is required at `ai use`; a malformed request or an unusable provider answer is `Unreachable` (the port is frozen and has no "bad request"); (b) several messages and roles now; (c) default model ids baked in.
 - **Recommendation**: (a): two consumers will say what they need; model ids age faster than the code (c); (b) is speculative. Cost of the `Unreachable` for a malformed answer: the message from `ai::error` cannot tell it from a network failure.
 - **Default taken**: (a). **Reversible**: yes (add-only).
+
+---
+
+## Second pass (independent devil's advocate review, `05_da_review.md` F-15 to F-25)
+
+### A-1, second pass
+Default (a) stays, **on conditions**: `-q` first, a rebuilt child environment, `/usr/bin/curl` before `PATH` (F-16, F-23); no attacker text in the config, the body in a 0600 temporary file read with `data-binary = "@file"` and the key charset-restricted (F-15). Verified on curl 8.7.1: `~/.curlrc` is loaded with `--config -`; `data = "@path"` sends a file; an unknown `\c` drops the backslash. `ureq` is the stronger answer for secrets and parsing, and costs an amendment and ST-19's decision; if you would rather decide the client once for ST-30 and ST-19, pick (b) now. The `ureq` dependency count is unmeasured.
+
+### A-4, second pass
+Recommendation changed: store a **port**, not an endpoint URL; the host `127.0.0.1` is a constant in the code. This removes the URL parser, the `localhost` resolution and the IPv6 and backslash cases (F-18). Cost: no non-default loopback host. Answer (a) "by destination" still holds; only its mechanism changes.
+
+### A-5, second pass
+(a) still the default, but its stated limit is incomplete: a same-user process that can only write files (no shell, no pty) can forge `ai.json` and `ai-consent.json`, and `ARBITRE_AI_DIR` honoured in production lets the MCP client's own config redirect the directory (F-17). Recommended: `ARBITRE_AI_DIR` only under `test-actions`; owner and mode checks on read; the third limit written in AC-4.8 and the docs. Decide whether option (b) (pilot-route consent) must land **before ST-31**, because ST-31 is the first story where a forged consent sends code out; this story alone does not make the barrier hold against an agent in an editor with a write-file tool.
+
+### A-6, second pass
+(a) stays. The other vendors' keys must stay out of the child's environment and curl's own stderr must be discarded (F-16); key charset `[A-Za-z0-9._-]+` (F-15).
