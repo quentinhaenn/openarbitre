@@ -1,3 +1,4 @@
+mod calendar_cmd;
 mod call;
 mod cli;
 mod clock;
@@ -197,6 +198,9 @@ fn main() {
     let words: Vec<&str> = words.iter().map(|w| w.as_ref()).collect();
     if words.first() == Some(&"mcp") {
         std::process::exit(mcp::run(&words[1..]).into());
+    }
+    if words.first() == Some(&"calendar") {
+        std::process::exit(calendar_cmd::run(&words[1..]).into());
     }
     if words.first() == Some(&"status-line") {
         std::process::exit(status_line::run(&words[1..]).into());
