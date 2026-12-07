@@ -51,3 +51,31 @@ INV-ST53-1 to 12 each have at least one test above (guard order, `sha` always se
 - `Network` has no forge member, so `prs.list` makes a `gh` call without a declared network (A-7). The conformance outcome is in the PR body; no change to `Network` without Quentin's go.
 - The shape read from `diff.summary` (`verdict`, `rules[{name, state}]`) is an assumption (A-10), to confirm when epic 3 lands it. Absent action: allowed and reported `not_available`.
 - Mutation testing is suspended this sprint: `crates/prs/src/rules.rs` (Full) and `crates/sources/src/pulls.rs` go to the catch-up session.
+
+## Independent review
+
+A fresh adversarial read of the diff against `main`, with the `reviewer` and `ponytail:ponytail-review` skills. Verdict: **merge after the fix below (done)**; nothing blocking is left.
+
+### Checked and holding
+
+- **Gate bypass.** `prs.merge` and `prs.account.set` are `pilot_only`: the generic `/api/<action>` route refuses them (`presence_required`), MCP and the CLI do not list them and the foundation refuses any author other than the interface user. `pilot/<action>` calls `window()` before anything else.
+- **Client verdict.** `decision_input` removes `decision_state` and `decision_rules` before it injects its own; fail and unreadable fail closed. No other path sets a verdict.
+- **Override reason.** Trimmed, 1 to 500 characters, no control character, checked first (so a blank reason is refused even on a pass). It is written as the `Decision-Override` trailer of the merge commit (visible on the PR) and in `override_reason` of the merge record. A reason on a pass or an absent summary is ignored, not recorded.
+- **Merge pinning.** `merge_method=merge`, `sha=<head>`, `commit_title` and `commit_message` always sent; `-f` only, never `-F`. `decide` also re-reads the head.
+- **Token.** `Token` has no `Debug` or `Display`; it goes only into the child's `GH_TOKEN`, other token variables removed; `gh auth token` runs with none; one account per environment, no ambient fallback.
+- **Injection.** Locator, head, login and title are validated against a grammar before they reach argv, a path or the GraphQL text; a login cannot start with `-`.
+- **Contract amendment.** Additive only (action names, record names, error ids, one port); no frozen type changed.
+- **Mutations tried, all killed:** `decide` allowing an override without a reason (3 tests fail); `reason_ok` minimum 1 to 0 (2 tests fail); the gate no longer calling `with_decision` for `prs.merge` (survived at first, see R-1).
+
+### Findings
+
+- **R-1 (major, fixed).** `gate::go` calling `with_decision` for `prs.merge` was untested: the unit tests only covered `decision_input`. Without that call a client-sent `decision_state: pass` would reach the module, and with `diff.summary` present a fail would go unseen. Mutation survived. Fixed by `the_gate_drops_a_verdict_sent_by_the_client` in `tests_go.rs` (real route, spy records the input); it now fails under the mutation.
+- **R-2 (minor, left).** The verdict is read from `diff.summary` for the locator, not for the head the pilot saw. A head that moves in between is caught by `decide` and by `sha`, so it is a refusal, not a bypass; epic 3 should accept a head.
+- **R-3 (minor, left).** `confirm` after a lost answer treats any merged state as ours (another actor could have merged it) and may record an empty `merge_sha`. Ceiling accepted.
+- **R-4 (minor, left).** `reason_ok` accepts invisible non-whitespace characters (zero-width space), so a reason can look blank. Pilot's own input; a stricter grammar can wait.
+- **R-5 (pre-existing).** `serve::routes::tests::calls_carry_the_interface_user_for_a_read_and_a_write` fails on this branch without my change (it needs the `arbitre.test` action, a `test-actions` feature test); not caused by this PR.
+- **Ponytail.** `set_account` repeats the `storage_unavailable` mapping of `store_error` but the error types differ; leave. No other cut: `net: -0 lines possible.`
+
+### Not run
+
+`scripts/ci.sh` (repo rule); only `cargo test -p arbitre-prs`, `cargo test -p arbitre serve::` and `prs`, clippy and `cargo fmt --check`.
