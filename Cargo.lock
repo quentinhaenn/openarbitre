@@ -66,6 +66,7 @@ name = "arbitre"
 version = "0.1.0"
 dependencies = [
  "arbitre-agents",
+ "arbitre-calendar",
  "arbitre-core",
  "arbitre-diff",
  "arbitre-memory",
@@ -100,6 +101,15 @@ dependencies = [
  "libc",
  "serde_json",
  "tiny_http",
+]
+
+[[package]]
+name = "arbitre-calendar"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "proptest",
+ "serde_json",
 ]
 
 [[package]]
