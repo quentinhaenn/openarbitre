@@ -56,14 +56,15 @@ export const stepCapacity = (minutes: number, dir: -1 | 1): number => Math.min(1
 
 export const slippedLine = (n: number) => `${n} task${n === 1 ? '' : 's'} slipped from yesterday. ${n === 1 ? 'It is' : 'They are'} marked below.`
 
-export type Session = { id: string; role: string; state: string; tool: string; chantier: string; branch: string; copy: string; alert: string; watched: string[]; parent: string; orchestrates: string }
+export type Session = { id: string; role: string; state: string; tool: string; chantier: string; branch: string; copy: string; alert: string; watched: string[]; parent: string; orchestrates: string; shown?: string; silentSecs?: number }
 
 export const toSession = (o: Obj): Session | null => {
   const id = str(o, 'id')
-  return id ? { id, role: str(o, 'role') ?? '', state: str(o, 'state') ?? 'unknown', tool: str(o, 'tool') ?? '', chantier: str(o, 'chantier') ?? '', branch: str(o, 'branch') ?? '', copy: str(o, 'copy') ?? '', alert: str(o, 'alert') ?? '', watched: strings(o, 'watched'), parent: str(o, 'parent') ?? '', orchestrates: str(o, 'orchestrates') ?? '' } : null
+  return id ? { id, role: str(o, 'role') ?? '', state: str(o, 'state') ?? 'unknown', tool: str(o, 'tool') ?? '', chantier: str(o, 'chantier') ?? '', branch: str(o, 'branch') ?? '', copy: str(o, 'copy') ?? '', alert: str(o, 'alert') ?? '', watched: strings(o, 'watched'), parent: str(o, 'parent') ?? '', orchestrates: str(o, 'orchestrates') ?? '', shown: str(o, 'shown'), silentSecs: num(o, 'silent_secs') } : null
 }
 
 // The states the server reports (agents session.rs); "waiting for your answer" and "silent" are not server states yet.
+/** Server states (`state`): the orchestrator line keeps these words (ST-70 A-5). */
 export const STATE: Record<string, { label: string; dot: string }> = {
   active: { label: 'Working', dot: 'bg-emerald-600' },
   waiting_permission: { label: 'Waiting for your permission', dot: 'bg-amber-600' },
@@ -72,3 +73,39 @@ export const STATE: Record<string, { label: string; dot: string }> = {
   not_found: { label: 'Not found', dot: 'bg-rose-600' },
   unknown: { label: 'Unknown: no recent report', dot: 'bg-rose-600' },
 }
+
+/** ST-70 RG-ST70-4.1: the words of the Sessions panel (frame 03a), from `shown`. */
+export const SHOWN: Record<string, { label: string; dot: string }> = {
+  working: { label: 'Working', dot: 'bg-emerald-600' },
+  waiting_permission: { label: 'Waiting for your permission', dot: 'bg-amber-600' },
+  waiting_answer: { label: 'Waiting for your answer', dot: 'bg-amber-600' },
+  silent: { label: 'Silent', dot: 'bg-rose-600' },
+  idle: { label: 'Idle', dot: 'bg-zinc-500' },
+  finished: { label: 'Finished', dot: 'bg-sky-600' },
+  not_found: { label: 'Not found', dot: 'bg-rose-600' },
+  unknown: { label: 'Unknown: no recent report', dot: 'bg-rose-600' },
+}
+
+const FROM_STATE: Record<string, string> = { active: 'working', inactive: 'idle', stopped: 'finished' }
+
+/** The panel word of a session: `shown`, else its server `state` (server without `shown`); a word outside the list reads `unknown`. */
+export const shownOf = (s: Pick<Session, 'shown' | 'state'>): string => {
+  const w = s.shown ?? FROM_STATE[s.state] ?? s.state
+  return w in SHOWN ? w : 'unknown'
+}
+
+/** Frame 03a filters, in order, with the words each one holds. */
+export const SESSION_FILTERS: [string, string[]][] = [
+  ['All', Object.keys(SHOWN)],
+  ['Waiting for you', ['waiting_permission', 'waiting_answer']],
+  ['Working', ['working']],
+  ['Silent', ['silent']],
+  ['Idle or finished', ['idle', 'finished', 'not_found', 'unknown']],
+]
+
+/** Rows of one filter tab. */
+export const inFilter = (sessions: Session[], words: string[]): Session[] => sessions.filter((s) => words.includes(shownOf(s)))
+
+/** "No sign of activity for 40 min" (floored minutes); nothing without `silent_secs`. */
+export const silentLine = (s: Pick<Session, 'shown' | 'state' | 'silentSecs'>): string | undefined =>
+  shownOf(s) === 'silent' && s.silentSecs !== undefined ? `No sign of activity for ${Math.floor(s.silentSecs / 60)} min` : undefined

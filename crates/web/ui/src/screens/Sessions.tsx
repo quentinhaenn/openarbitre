@@ -2,7 +2,7 @@
 import { Bot, MessageSquare, Plus, Square } from 'lucide-react'
 import { useState } from 'react'
 import { list, post, type Result } from '../api.ts'
-import { STATE, toSession, type Session } from '../model.ts'
+import { inFilter, SESSION_FILTERS, SHOWN, shownOf, silentLine, toSession, type Session } from '../model.ts'
 import { outcomeLine } from '../card.ts'
 import { groupSessions, PUSHES, toPushes } from '../orchestrator.ts'
 import { NO_PROJECT, placement } from '../projects.ts'
@@ -10,12 +10,6 @@ import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty, GreyButton, Loading } from '../ui.tsx'
 import { Bubble, MessageBox } from './Orchestrator.tsx'
 
-const FILTERS: [string, string[]][] = [
-  ['All', Object.keys(STATE)],
-  ['Waiting for you', ['waiting_permission']],
-  ['Working', ['active']],
-  ['Idle or stopped', ['inactive', 'stopped', 'not_found', 'unknown']],
-]
 const live = (s: Session) => s.state !== 'stopped' && s.state !== 'not_found'
 
 /** Stop a session (or any call on a session): say the outcome, then re-read. */
@@ -50,16 +44,18 @@ function Messages({ s }: { s: Session }) {
 
 export function SessionRow({ s, onStop, project }: { s: Session; onStop: (p: Promise<Result>) => Promise<void>; project?: string }) {
   const [open, setOpen] = useState(false)
+  const quiet = silentLine(s)
   return (
     <li>
       <div className="flex items-center gap-3 px-4 py-3">
-        <span className={cx('size-2 shrink-0 rounded-full', (STATE[s.state] ?? STATE.unknown).dot)} aria-hidden />
+        <span className={cx('size-2 shrink-0 rounded-full', SHOWN[shownOf(s)].dot)} aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium">{s.orchestrates ? 'Orchestrator' : s.role || s.id}{s.orchestrates && <span className="ml-2 text-xs font-normal text-zinc-600">runs {s.orchestrates}</span>}{s.chantier && !s.orchestrates && <span className="ml-2 text-xs font-normal text-zinc-600">story {s.chantier}</span>}{project && <span className="ml-2 text-xs font-normal text-zinc-600">{project}</span>}</p>
           <p className="truncate text-xs text-zinc-600" title={s.copy}>{s.tool} · {s.branch} · {s.copy.split('/').pop()}</p>
+          {quiet && <p className="text-xs text-rose-800">{quiet}</p>}
           {s.alert && <p className="text-xs text-amber-900">{s.alert}</p>}
         </div>
-        <Badge>{(STATE[s.state] ?? STATE.unknown).label}</Badge>
+        <Badge>{SHOWN[shownOf(s)].label}</Badge>
         <Button size="sm" v="ghost" aria-expanded={open} onClick={() => setOpen(!open)}><MessageSquare className="size-3.5" aria-hidden />Message</Button>
         {live(s) && <Button size="sm" v="ghost" className="text-rose-800" onClick={() => void onStop(post('agents.session.stop', { id: s.id }))}><Square className="size-3.5" aria-hidden />Stop</Button>}
       </div>
@@ -79,7 +75,7 @@ export function SessionsScreen() {
   const [v, setV] = useState({ repo: '', chantier: '', role: '' })
   const every = r?.ok ? list(r.data, 'sessions').flatMap((o) => toSession(o) ?? []) : []
   const all = proj ? every.filter((s) => at.session(s.id) === proj) : every
-  const shown = groupSessions(all.filter((s) => FILTERS[f][1].includes(s.state)), proj ? every.find((s) => s.orchestrates === proj)?.id : undefined)
+  const shown = groupSessions(inFilter(all, SESSION_FILTERS[f][1]), proj ? every.find((s) => s.orchestrates === proj)?.id : undefined)
   const off = !st.can(['agents.session.list']).real
   const act = useSessionAct()
   return (
@@ -120,9 +116,9 @@ export function SessionsScreen() {
       <Card className="overflow-hidden">
         <CardHead title="Sessions" />
         <div className="flex gap-1 border-b border-zinc-100 px-4">
-          {FILTERS.map(([l, states], i) => (
+          {SESSION_FILTERS.map(([l, words], i) => (
             <button key={l} aria-pressed={f === i} onClick={() => setF(i)} className={cx('-mb-px cursor-pointer border-b-2 px-2.5 pb-2 text-[13px]', f === i ? 'border-zinc-900 font-medium text-zinc-900' : 'border-transparent text-zinc-600 hover:text-zinc-900')}>
-              {l} <span className="tabular-nums">{all.filter((s) => states.includes(s.state)).length}</span>
+              {l} <span className="tabular-nums">{inFilter(all, words).length}</span>
             </button>
           ))}
         </div>

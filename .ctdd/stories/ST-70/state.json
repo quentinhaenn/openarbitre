@@ -30,7 +30,7 @@
     "T-2": {"status": "todo", "note": "", "at": ""},
     "T-3": {"status": "todo", "note": "", "at": ""},
     "T-4": {"status": "todo", "note": "", "at": ""},
-    "T-5": {"status": "todo", "note": "", "at": ""},
-    "T-6": {"status": "todo", "note": "", "at": ""}
+    "T-5": {"status": "done", "note": "PR 2: shown words, filters, fallback in model.ts; Sessions.tsx; 10 wrong cases killed", "at": "2026-12-07T00:00:00+00:00"},
+    "T-6": {"status": "done", "note": "PR 2: dist rebuilt (npm ci, npm run build)", "at": "2026-12-07T00:00:00+00:00"}
   }
 }
