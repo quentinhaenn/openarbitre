@@ -14,6 +14,7 @@ pub mod repo;
 pub mod report;
 pub mod rust;
 pub mod summary;
+pub mod verdict;
 pub mod zones;
 
 use std::collections::BTreeSet;
