@@ -198,6 +198,8 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     vec![
                         word("project", "Project.", true),
                         many("statements", "At most three."),
+                        many("first", "Of those, the side `keep_first` keeps."),
+                        many("second", "Of those, the side `keep_second` keeps."),
                     ],
                 )],
             ]
@@ -406,10 +408,21 @@ fn question_show(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
         &q,
         text(input, "environment").unwrap_or_default(),
     ))?;
+    let sides = run(answer::sides(
+        env.store,
+        &q,
+        text(input, "environment").unwrap_or_default(),
+    ))?;
     let examples = found.iter().map(|(scope, statements)| {
+        let side = sides
+            .iter()
+            .find(|(s, ..)| s.partition() == scope.partition());
+        let (first, second) = side.map_or((&[][..], &[][..]), |(_, a, b)| (a, b));
         object([
             ("project", s(&scope.project)),
             ("statements", list_of(statements)),
+            ("first", list_of(first)),
+            ("second", list_of(second)),
         ])
     });
     let mut row = question_row(&q);
