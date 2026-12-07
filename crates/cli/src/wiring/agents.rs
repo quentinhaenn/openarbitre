@@ -894,6 +894,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 | pilot::REVOKE
                 | pilot::SEND_BACK
                 | pilot::DONE
+                | pilot::DEFER
                 | pilot::SETTINGS_SET
                 | pilot::EXEC_LIMIT_SET
                 | pilot::RESOLVE => self.pilot_action(action, &input, ctx).await,
