@@ -429,7 +429,7 @@ fn the_cap_the_phase_the_copy_and_the_prompt_refuse_before_the_tool_rows_25_27_2
     // a work item in `story` refuses a planner
     w.open("d", "story-writer");
     w.session("s-d", "d", STOPPED);
-    w.set("s-d", "role", "planner");
+    w.set("s-d", "role", "codeur");
     w.refresh();
     assert_eq!(
         refused(w.call("agents.session.resume", &[("id", "s-d")])),
@@ -937,7 +937,7 @@ fn a_refused_check_never_stops_the_session_and_is_not_a_try_row_58() {
     let w2 = fresh("refused-phase");
     w2.open("c", "story-writer");
     w2.session("s-a", "c", IDLE);
-    w2.set("s-a", "role", "planner");
+    w2.set("s-a", "role", "codeur");
     w2.go("g-1", "s-a", 1);
     w2.refresh();
     assert_eq!(txt(&w2.pushes()[0], "error"), "phase_role_refused");
@@ -1050,7 +1050,7 @@ const DECIDE_NOTE: &str = "agents.chantier.decide";
 /// Work item `c` with its plan handed over by `s-a` (a planner session, `words` for the tool) and
 /// waiting for the pilot; returns the tool reference of `s-a`. `with_session` false plants none.
 fn plan_waiting(w: &W, with_session: bool, words: (&str, &str, &str)) -> String {
-    use arbitre_agents::chantier::{Chantier, builtin};
+    use arbitre_agents::chantier::Chantier;
     let tool_ref = if with_session {
         let r = w.session("s-a", "c", words);
         w.set("s-a", "role", "planner");
@@ -1058,7 +1058,7 @@ fn plan_waiting(w: &W, with_session: bool, words: (&str, &str, &str)) -> String 
     } else {
         String::new()
     };
-    let mut rec = Chantier::create(&builtin(), "system", 1);
+    let mut rec = Chantier::create(&super::super::chantier::tests::legacy_specs(), "system", 1);
     for _ in 0..2 {
         let role = rec.phases[rec.current().unwrap()].roles[0].clone();
         rec = rec.submit(&role, "s-1", 2).unwrap().next;

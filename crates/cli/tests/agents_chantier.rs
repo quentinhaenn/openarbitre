@@ -155,13 +155,13 @@ fn the_first_launch_starts_at_the_first_phase_and_a_coder_is_refused_rows_1_2_4(
     f.launch("alpha", "story-writer");
     let shown = f.show("alpha");
     assert_eq!(shown["cycle"], "enforced");
-    assert_eq!(shown["current"], "story");
-    assert_eq!(shown["phases"].as_array().unwrap().len(), 6);
+    assert_eq!(shown["current"], "sheet");
+    assert_eq!(shown["phases"].as_array().unwrap().len(), 5);
     // row 2: the story is current, a coder is still refused, with the phase and the roles
     let (code, d) = f.run(&f.launch_args("alpha", "codeur"), &[]);
     assert_eq!(code, 1);
     assert!(
-        d["error"]["message"].as_str().unwrap().contains("story"),
+        d["error"]["message"].as_str().unwrap().contains("sheet"),
         "{d}"
     );
     assert!(
@@ -181,7 +181,7 @@ fn a_session_hands_its_phase_over_and_the_pilot_sees_one_decision_rows_9_11_12()
     assert_eq!(code, 0, "{d}");
     assert_eq!(
         (d["phase"].as_str(), d["state"].as_str()),
-        (Some("story"), Some("to_validate"))
+        (Some("sheet"), Some("to_validate"))
     );
     let shown = f.show("alpha");
     assert!(
@@ -221,7 +221,7 @@ fn a_session_of_another_work_item_cannot_hand_this_one_over() {
         (code, failure(&d).2.as_str()),
         (1, "phase_transition_refused")
     );
-    assert_eq!(f.show("alpha")["current"], "story");
+    assert_eq!(f.show("alpha")["current"], "sheet");
     assert_eq!(f.show("alpha")["phases"][0]["state"], "in_progress");
 }
 
@@ -319,7 +319,7 @@ impl Fx {
 
     /// Every phase of `c` validated (what the pilot's decisions lead to).
     fn validate_all(&self, c: &str) {
-        let rows = ["story", "specs", "plan", "da", "code", "review"].map(|n| {
+        let rows = ["sheet", "da", "skeleton", "code", "review"].map(|n| {
             serde_json::json!({"name": n, "roles": ["r"], "pilot": true, "state": "validated", "round": 1})
         });
         let phases = serde_json::Value::Array(rows.to_vec()).to_string();

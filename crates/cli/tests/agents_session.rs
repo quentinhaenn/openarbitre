@@ -858,9 +858,9 @@ fn an_undeclared_role_launches_with_the_tool_default_shows_it_and_alerts_once() 
 fn the_phase_gate_still_comes_first() {
     // row 18
     let f = fx("role-phase");
-    f.put_role("planner", "opus", "");
+    f.put_role("codeur", "opus", "");
     f.launch("alpha", &[]);
-    let (code, d) = launch_with(&f, "alpha", "planner", &[]);
+    let (code, d) = launch_with(&f, "alpha", "codeur", &[]);
     assert_eq!((code, failure(&d).2.as_str()), (1, "phase_role_refused"));
     assert_eq!(f.list().len(), 1);
 }

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
 
-use arbitre_agents::chantier::{Chantier, builtin};
+use arbitre_agents::chantier::Chantier;
 use arbitre_core::{
     Author, ForgeKind, ForgeObject, ForgeState, LocalBoxFuture, Module, ModuleStore, SimClock,
     SimForge,
@@ -121,7 +121,7 @@ impl Real {
 
     /// `c` with every phase validated, `repo` as its repository and the review given.
     fn finished(&self, c: &str) {
-        let mut rec = Chantier::create(&builtin(), "system", 1);
+        let mut rec = Chantier::create(&super::super::chantier::tests::legacy_specs(), "system", 1);
         while let Some(i) = rec.current() {
             let role = rec.phases[i].roles[0].clone();
             let sub = rec.submit(&role, "s", 1).unwrap().next;

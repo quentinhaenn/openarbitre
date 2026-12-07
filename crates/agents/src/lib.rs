@@ -3,6 +3,7 @@ pub mod adapters {
     pub mod docker;
 }
 pub mod chantier;
+pub mod cycle;
 pub mod exec;
 pub mod gesture;
 pub mod key;
@@ -12,6 +13,7 @@ pub mod limit;
 pub mod note;
 pub mod orchestrator;
 pub mod pilot;
+pub mod precheck;
 pub mod refusal;
 pub mod reply;
 pub mod report;
@@ -19,5 +21,6 @@ pub mod resource;
 pub mod role;
 pub mod session;
 pub mod settings;
+pub mod sheet;
 pub mod story;
 pub mod wake;
