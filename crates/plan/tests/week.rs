@@ -555,6 +555,33 @@ fn case_25_apply_refuses_when_the_proposal_changed_and_writes_nothing() {
 }
 
 #[test]
+fn case_25_apply_refuses_a_change_that_is_no_longer_proposed() {
+    let m = m(false);
+    m.task("a", 100);
+    let b = m.task("b", 100);
+    let shown = texts(&m.week(&[SPAN7]), "changes").join(",");
+    m.edit(&b, &[("planned", s(&date(3)))]);
+    assert_eq!(
+        refusal(m.apply(&[SPAN7, ("changes", s(&shown))])),
+        "proposal_changed"
+    );
+    assert_eq!(m.planned()["a"], "not planned");
+}
+
+#[test]
+fn a_changes_value_that_is_not_text_is_refused_not_ignored() {
+    let m = m(false);
+    m.task("a", 100);
+    for bad in [n(1), Value::List(vec![s("x@2026-01-12")])] {
+        assert_eq!(
+            refusal(m.apply(&[SPAN7, ("changes", bad)])),
+            "proposal_changed"
+        );
+    }
+    assert_eq!(m.planned()["a"], "not planned");
+}
+
+#[test]
 fn case_26_changes_are_compared_as_a_set_and_an_empty_text_is_the_empty_set() {
     let m = m(false);
     m.task("a", 300);
@@ -685,13 +712,21 @@ fn properties_hold_over_generated_weeks() {
             ));
         }
         let mut kept = BTreeMap::new();
+        let mut marked = BTreeMap::new();
         for i in 0..2 + r.next(8) {
             let minutes = [30, 60, 90, 120, 240, 400][r.next(6) as usize];
             let title = format!("t{i}");
             let mut extra = vec![];
             match r.next(8) {
-                0 => extra.push(("urgent", s("yes"))),
-                1 => extra.push(("due", s(&date(r.next(5) as i64)))),
+                0 => {
+                    extra.push(("urgent", s("yes")));
+                    marked.insert(title.clone(), None);
+                }
+                1 => {
+                    let due = date(r.next(5) as i64);
+                    extra.push(("due", s(&due)));
+                    marked.insert(title.clone(), Some(due));
+                }
                 _ => {}
             }
             let id = m.task_with(&title, minutes, &extra);
@@ -716,6 +751,16 @@ fn properties_hold_over_generated_weeks() {
                 new == 0 || load <= cap,
                 "seed {seed}: {new} placed, load {load} cap {cap}"
             );
+            for x in list(d, "items").iter().filter(|x| flag(x, "new")) {
+                match marked.get(&text(x, "title")) {
+                    Some(None) => panic!("seed {seed}: an urgent task was placed"),
+                    Some(Some(due)) => assert!(
+                        text(d, "date") <= *due,
+                        "seed {seed}: placed after its due date"
+                    ),
+                    None => {}
+                }
+            }
             let closed = flag(d, "closed");
             assert!(!closed || new == 0, "seed {seed}: closed day takes nothing");
         }
