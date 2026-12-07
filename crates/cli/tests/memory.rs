@@ -610,7 +610,13 @@ fn the_stack_the_count_and_the_next_gesture_ignore_a_thousand_pieces_of_knowledg
     };
     let ask = |name: &str| {
         let input = Value::Object(Default::default());
-        ready(Module::<SqliteStore>::execute(&Plan, name, input, &ctx)).expect(name)
+        ready(Module::<SqliteStore>::execute(
+            &Plan::default(),
+            name,
+            input,
+            &ctx,
+        ))
+        .expect(name)
     };
     let before = (ask("plan.list"), ask("plan.now"));
     bulk(

@@ -9,6 +9,9 @@ rust-version.workspace = true
 arbitre-core = { version = "0.1.0", path = "../core" }
 jiff = { workspace = true, features = ["alloc"] }
 
+[features]
+sim = []
+
 [dev-dependencies]
 arbitre-core = { version = "0.1.0", path = "../core", features = ["sim"] }
 
@@ -19,3 +22,7 @@ required-features = ["arbitre-core/sim"]
 [[test]]
 name = "props"
 required-features = ["arbitre-core/sim"]
+
+[[test]]
+name = "agenda"
+required-features = ["arbitre-core/sim", "sim"]

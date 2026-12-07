@@ -38,7 +38,7 @@ pub fn all() -> Modules {
             arbitre_sources::forge::Gh::new(FORGE_TIMEOUT_MS),
         )),
         Box::new(diff::Diff),
-        Box::new(arbitre_plan::Plan),
+        Box::new(arbitre_plan::Plan::default()),
     ];
     #[cfg(feature = "test-actions")]
     all.extend(fake::modules());
