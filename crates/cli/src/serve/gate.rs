@@ -205,22 +205,23 @@ fn minutes_ok(input: &Value) -> Result<(), ActionError> {
 const SUMMARY: &str = "diff.summary";
 
 /// `input` of `prs.merge` with the gate's verdict; any caller-sent `decision_*` is dropped.
-/// `summary`: what `diff.summary` answered, `None` when no such action is in the catalogue.
-/// Pass, or fail naming the `violated` rules; anything else, or an error, is unreadable
-/// (fail closed; `weakened` rules do not fail). Shape assumed: ST-53 arbitration A-10.
+/// `summary`: what `diff.summary` answered for the head the pilot saw, `None` when the catalogue
+/// has no such action. Contract: ST-64 (`02_specs.md`, A-10): pass, or fail naming the
+/// `violated` rules; a call error, another head, an unknown verdict or rule state is
+/// unreadable (fail closed); `weakened` rules do not fail.
 pub fn decision_input(input: Value, summary: Option<Result<Value, ActionError>>) -> Value {
     let Value::Object(mut o) = input else {
         return input;
     };
     o.remove("decision_state");
     o.remove("decision_rules");
+    let head = match o.get("head") {
+        Some(Value::Str(h)) => h.clone(),
+        _ => String::new(),
+    };
     let (state, rules) = match summary {
         None => return Value::Object(o),
-        Some(Ok(v)) => match text(&v, "verdict") {
-            Some("pass") => ("pass", Vec::new()),
-            Some("fail") => ("fail", violated(&v)),
-            _ => ("unreadable", Vec::new()),
-        },
+        Some(Ok(v)) => read_summary(&v, &head),
         Some(Err(_)) => ("unreadable", Vec::new()),
     };
     o.insert("decision_state".into(), Value::Str(state.into()));
@@ -230,16 +231,28 @@ pub fn decision_input(input: Value, summary: Option<Result<Value, ActionError>>)
     Value::Object(o)
 }
 
-fn violated(v: &Value) -> Vec<String> {
+fn read_summary(v: &Value, head: &str) -> (&'static str, Vec<String>) {
+    const UNREADABLE: (&str, Vec<String>) = ("unreadable", Vec::new());
     let Some(Value::List(rules)) = get(v, "rules") else {
-        return Vec::new();
+        return UNREADABLE;
     };
-    rules
-        .iter()
-        .filter(|r| text(r, "state") == Some("violated"))
-        .filter_map(|r| text(r, "name"))
-        .map(|n| n.replace(['\n', '\r'], " "))
-        .collect()
+    let known = |r: &Value| matches!(text(r, "state"), Some("ok" | "violated" | "weakened"));
+    if text(v, "head") != Some(head) || !rules.iter().all(known) {
+        return UNREADABLE;
+    }
+    match text(v, "verdict") {
+        Some("pass") => ("pass", Vec::new()),
+        Some("fail") => {
+            let named = rules
+                .iter()
+                .filter(|r| text(r, "state") == Some("violated"))
+                .filter_map(|r| text(r, "name"))
+                .map(|n| n.replace(['\n', '\r'], " "))
+                .collect();
+            ("fail", named)
+        }
+        _ => UNREADABLE,
+    }
 }
 
 fn with_decision(run: &Run, input: Value) -> Value {
@@ -249,8 +262,14 @@ fn with_decision(run: &Run, input: Value) -> Value {
         .iter()
         .find(|a| a.name == SUMMARY)
         .map(|a| {
-            let locator = text(&input, "locator").unwrap_or_default();
-            let arg = Value::Object([("pr".to_string(), Value::Str(locator.into()))].into());
+            let at = |k: &str| Value::Str(text(&input, k).unwrap_or_default().into());
+            let arg = Value::Object(
+                [
+                    ("pr".to_string(), at("locator")),
+                    ("head".to_string(), at("head")),
+                ]
+                .into(),
+            );
             (run.call)(a, arg, Author::UiUser, run.modules, run.store)
         });
     decision_input(input, summary)
@@ -298,6 +317,8 @@ pub fn go(ctx: &Ctx, run: &Run, action: &ActionDescriptor, body: &Value) -> Outc
 mod decision_tests {
     use super::*;
 
+    const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
+
     fn obj(kv: &[(&str, Value)]) -> Value {
         Value::Object(kv.iter().map(|(k, v)| (k.to_string(), v.clone())).collect())
     }
@@ -324,13 +345,17 @@ mod decision_tests {
 
     #[test]
     fn client_pass_is_replaced_by_the_summary_fail() {
-        let sent = obj(&[("decision_state", s("pass"))]);
+        let sent = obj(&[("decision_state", s("pass")), ("head", s(HEAD))]);
         let rules = vec![
             rule("a", "violated"),
             rule("w", "weakened"),
             rule("b", "violated"),
         ];
-        let summary = obj(&[("verdict", s("fail")), ("rules", Value::List(rules))]);
+        let summary = obj(&[
+            ("verdict", s("fail")),
+            ("head", s(HEAD)),
+            ("rules", Value::List(rules)),
+        ]);
         let out = decision_input(sent, Some(Ok(summary)));
         assert_eq!(state_of(&out), Some("fail"));
         assert_eq!(text(&out, "decision_rules"), Some("a\nb"));
@@ -340,9 +365,10 @@ mod decision_tests {
     fn weakened_only_is_a_pass() {
         let summary = obj(&[
             ("verdict", s("pass")),
+            ("head", s(HEAD)),
             ("rules", Value::List(vec![rule("w", "weakened")])),
         ]);
-        let out = decision_input(obj(&[]), Some(Ok(summary)));
+        let out = decision_input(obj(&[("head", s(HEAD))]), Some(Ok(summary)));
         assert_eq!(state_of(&out), Some("pass"));
         assert_eq!(text(&out, "decision_rules"), None);
     }
@@ -352,8 +378,45 @@ mod decision_tests {
         let err = ActionError::tool_error("x", "boom");
         let out = decision_input(obj(&[]), Some(Err(err)));
         assert_eq!(state_of(&out), Some("unreadable"));
-        let odd = obj(&[("verdict", s("maybe"))]);
-        let out = decision_input(obj(&[]), Some(Ok(odd)));
+        let odd = obj(&[
+            ("verdict", s("maybe")),
+            ("head", s(HEAD)),
+            ("rules", Value::List(vec![])),
+        ]);
+        let out = decision_input(obj(&[("head", s(HEAD))]), Some(Ok(odd)));
         assert_eq!(state_of(&out), Some("unreadable"));
+    }
+
+    #[test]
+    fn a_summary_of_another_head_is_unreadable() {
+        let other = "f".repeat(40);
+        let summary = obj(&[
+            ("verdict", s("pass")),
+            ("head", s(&other)),
+            ("rules", Value::List(vec![])),
+        ]);
+        let out = decision_input(obj(&[("head", s(HEAD))]), Some(Ok(summary)));
+        assert_eq!(state_of(&out), Some("unreadable"));
+    }
+
+    #[test]
+    fn an_unknown_rule_state_is_unreadable() {
+        let rules = Value::List(vec![rule("a", "ok"), rule("b", "skipped")]);
+        let summary = obj(&[("verdict", s("pass")), ("head", s(HEAD)), ("rules", rules)]);
+        let out = decision_input(obj(&[("head", s(HEAD))]), Some(Ok(summary)));
+        assert_eq!(state_of(&out), Some("unreadable"));
+    }
+
+    #[test]
+    fn unknown_keys_are_ignored_and_the_matching_head_reads() {
+        let summary = obj(&[
+            ("verdict", s("pass")),
+            ("head", s(HEAD)),
+            ("base", s("b")),
+            ("zones", Value::List(vec![])),
+            ("rules", Value::List(vec![rule("a", "ok")])),
+        ]);
+        let out = decision_input(obj(&[("head", s(HEAD))]), Some(Ok(summary)));
+        assert_eq!(state_of(&out), Some("pass"));
     }
 }

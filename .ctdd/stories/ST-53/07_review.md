@@ -49,7 +49,7 @@ INV-ST53-1 to 12 each have at least one test above (guard order, `sha` always se
 
 - Matrix row 22 (record write fails after the merge): no test; see above.
 - `Network` has no forge member, so `prs.list` makes a `gh` call without a declared network (A-7). The conformance outcome is in the PR body; no change to `Network` without Quentin's go.
-- The shape read from `diff.summary` (`verdict`, `rules[{name, state}]`) is an assumption (A-10), to confirm when epic 3 lands it. Absent action: allowed and reported `not_available`.
+- `diff.summary` is read with epic 3's final contract (ST-64): input `{pr, head}`, answer for the same head only (A-10). Absent action: allowed and reported `not_available`.
 - Mutation testing is suspended this sprint: `crates/prs/src/rules.rs` (Full) and `crates/sources/src/pulls.rs` go to the catch-up session.
 
 ## Independent review
