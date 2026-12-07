@@ -616,6 +616,23 @@ mod tests {
     }
 
     #[test]
+    fn a_reopened_question_is_closed_and_cannot_be_answered_again() {
+        let f = fx("answer-reopened");
+        f.item("ghost", "x", &[]);
+        question(&f, "plan-q-a", "x", &[FUTURE]);
+        answer(&f, "plan-q-a", &day(FUTURE)).expect("first answer");
+        let reopen = ItemOp::SetStatus {
+            id: "plan-q-a".into(),
+            to: StoredStatus::Active,
+        };
+        pilot_apply(&f.env(), reopen).expect("reopened");
+        let n = f.writes();
+        let e = answer(&f, "plan-q-a", &day(FUTURE)).unwrap_err();
+        assert_eq!(e.id(), "question_closed");
+        assert_eq!(f.writes(), n);
+    }
+
+    #[test]
     fn a_question_of_the_day_is_answered_by_answer_only() {
         // ST-13 case 49: the predicate, not the prefix
         let f = fx("answer-guard");
