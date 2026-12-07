@@ -23,3 +23,13 @@ Nothing to delete: one new file of 45 lines, one extracted helper, no trait, no 
 
 ## Tests that fail when the code is wrong
 Each behaviour broken once, the named tests fail (see the PR body, "Wrong case tried"). Case 17 (random days, clock jumps, calendar on and off) fails on every variant that touches the stored set.
+
+## Independent review
+Separate session, diff `origin/main...HEAD`, `reviewer` and `ponytail-review` axes applied by hand (the skills return instructions only). No blocking finding, no code change.
+
+- `question_ops` extraction: `plan.arbitrate.apply` keeps its behaviour (`create = true`, `asked` from the helper, `retired` still `stored.retire.len()`). Wrong cases tried on the shared function: never create (arbitrate 12 tests fail, recompute 13), drop the retire ops (arbitrate 3, recompute 5). Both actions' tests catch each.
+- `plan.recompute`: `write` gets an empty `own`, so no planned day can be written; one `propose` call, hence one calendar read and one clock read. Wrong cases tried in `recompute.rs`: `create` forced on a port failure (3 tests fail), closed-day skip removed (4 fail).
+- ST-13 rules (two options, id checked over every stored status, retire only on none or read agenda, reopened never recreated) live in `question::derive`, untouched and not duplicated.
+- CONTRIBUTING add-only: one line added, nothing reworded.
+- Over-engineering: none; why-comments: one line each, pointing to the story.
+- Ran: `cargo fmt --check`, clippy `-D warnings` on `arbitre-plan` and `arbitre` (all targets, all features), `cargo test -p arbitre-plan --all-features`, `cargo test -p arbitre --all-features --test conformance --test plan -- --test-threads=2`.
