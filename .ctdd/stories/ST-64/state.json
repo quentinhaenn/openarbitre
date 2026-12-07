@@ -5,5 +5,9 @@
   "source": ".ctdd/cadre/04_plan.md § Plan v4.3, epic 3 story 4",
   "current_phase": 1,
   "contract": "agreed with epic 4 (ST-53 A-10) on 2026-12-07",
+  "answers": {
+    "Q-1": "Quentin 2026-12-07: accepted (clone found through declared projects by origin)",
+    "Q-2": "Quentin 2026-12-07: accepted (CLI fetches refs/pull/n/head; network in the wiring only)"
+  },
   "tasks": {}
 }
