@@ -11,7 +11,8 @@ use arbitre_core::{
 use arbitre_memory::fresh::{Freshness, Seen, State, split_key, to_recheck};
 use arbitre_memory::key::{Locator, valid_path};
 use arbitre_memory::ops::{self, AssertReq, Ctx, Failure, Search, Summary, View};
-use arbitre_memory::record::{Attest, Fingerprints, Project};
+use arbitre_memory::reach::{Access, allowed};
+use arbitre_memory::record::{Attest, ENVIRONMENTS, Fingerprints, GLOBAL, Project};
 use arbitre_memory::validate;
 use arbitre_sources::git::Git;
 
@@ -50,7 +51,7 @@ pub(super) fn int(name: &str, description: &str) -> Property {
 pub(super) fn project_prop() -> Property {
     word(
         "project",
-        "Project of the memory; required, the projects are listed if absent.",
+        "Project of the memory, or `global:employer` / `global:personal`; required, the scopes are listed if absent.",
         false,
     )
 }
@@ -121,7 +122,10 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "What is known, at most 2,000 characters.",
                     true,
                 ),
-                many("concerns", "`<repo>:<path>` or `session:<id>` it is about."),
+                many(
+                    "concerns",
+                    "`<repo>:<path>`, `session:<id>` or `gesture:<id>` it is about.",
+                ),
                 many("links", "Typed edges `<name>:<knowledge id>`."),
                 word("tool", "Declared tool of the author.", false),
             ],
@@ -160,7 +164,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 many("kinds", "Only these classes."),
                 word(
                     "concerns",
-                    "Only knowledge about `<repo>:<path prefix>`.",
+                    "Only knowledge about `<repo>:<path prefix>` or `gesture:<id>`.",
                     false,
                 ),
                 flag("include_withdrawn", "Withdrawn ones too."),
@@ -373,47 +377,86 @@ pub(super) fn seed(env: &Env<'_>) -> Result<String, ActionError> {
     Ok(format!("{device}-{}-{hex}", env.clock.now()))
 }
 
-/// The project of the call. A bound session (proven, ST-38a) gets the project whose repositories
-/// contain its own, by canonical path, and no other (RG-ST42-4.1); anyone else names it, and the
-/// declared projects are listed when it is absent or unknown.
-pub(super) fn project_of(input: &Value, env: &Env<'_>) -> Result<Project, ActionError> {
+/// The scope of the call, as a project. A bound session (proven, ST-38a) has the project whose
+/// repositories contain its own (RG-ST42-4.1); `global` or `global:<environment>` is the global
+/// scope (RG-ST55-1.1). `reach::allowed` decides what a bound session may use (RG-ST55-2.1); anyone
+/// else names one scope, and the declared projects are listed when it is absent or unknown.
+pub(super) fn project_of(
+    input: &Value,
+    env: &Env<'_>,
+    access: Access,
+) -> Result<Project, ActionError> {
     let all = wait(ops::projects(env.store))?;
     let named = text(input, "project");
-    if let Some(me) = session(env)? {
-        let own = all
-            .into_iter()
-            .find(|p| p.repos.iter().any(|r| same_dir(r, &me.repo)))
-            .ok_or_else(|| {
-                ActionError::refusal(
-                    "memory_no_project",
-                    "the repository of this session belongs to no declared project",
-                )
-            })?;
-        return match named {
-            Some(n) if n != own.name => Err(ActionError::refusal(
-                "memory_scope_forbidden",
-                format!("this session acts in the memory of {:?} only", own.name),
-            )),
-            _ => Ok(own),
-        };
-    }
-    let names = all
-        .iter()
-        .map(|p| p.name.as_str())
-        .collect::<Vec<_>>()
-        .join(", ");
-    match named {
-        None => Err(ActionError::refusal(
-            "memory_scope_required",
-            format!("name the project; declared: [{names}]"),
-        )),
-        Some(n) => all.into_iter().find(|p| p.name == n).ok_or_else(|| {
+    let own = match session(env)? {
+        Some(me) => Some(
+            all.iter()
+                .find(|p| p.repos.iter().any(|r| same_dir(r, &me.repo)))
+                .cloned()
+                .ok_or_else(|| {
+                    ActionError::refusal(
+                        "memory_no_project",
+                        "the repository of this session belongs to no declared project",
+                    )
+                })?,
+        ),
+        None => None,
+    };
+    let target = match (named, &own) {
+        (Some(n), _) if n == GLOBAL || n.starts_with("global:") => {
+            let environment = match (n.strip_prefix("global:"), &own) {
+                (Some(e), _) => e,
+                (None, Some(o)) => o.environment.as_str(),
+                (None, None) => "",
+            };
+            if !ENVIRONMENTS.contains(&environment) {
+                return Err(ActionError::refusal(
+                    "memory_invalid",
+                    "name the environment: global:employer or global:personal",
+                ));
+            }
+            let repos = all
+                .iter()
+                .filter(|p| p.environment == environment)
+                .flat_map(|p| p.repos.clone())
+                .collect();
+            Project::global(environment, repos)
+        }
+        (None, Some(o)) => o.clone(),
+        (Some(n), Some(o)) if n == o.name => o.clone(),
+        (Some(n), Some(_)) => Project {
+            name: n.into(),
+            environment: String::new(),
+            repos: Vec::new(),
+        },
+        (None, None) => {
+            return Err(ActionError::refusal(
+                "memory_scope_required",
+                format!("name the project; declared: [{}]", listed(&all)),
+            ));
+        }
+        (Some(n), None) => all.iter().find(|p| p.name == n).cloned().ok_or_else(|| {
             ActionError::refusal(
                 "memory_project_unknown",
-                format!("no project {n:?}; declared: [{names}]"),
+                format!("no project {n:?}; declared: [{}]", listed(&all)),
             )
-        }),
-    }
+        })?,
+    };
+    allowed(
+        own.as_ref().map(Project::scope).as_ref(),
+        &target.scope(),
+        access,
+    )?;
+    Ok(target)
+}
+
+/// Names a caller may give: the declared projects and the two global scopes.
+fn listed(all: &[Project]) -> String {
+    all.iter()
+        .map(|p| p.name.as_str())
+        .chain(["global:employer", "global:personal"])
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The same directory by canonical path (symlinks, trailing slash); otherwise the same text.
@@ -579,13 +622,24 @@ fn summary_row(x: &Summary) -> Value {
     object(r)
 }
 
+/// A locator of the scope; a session belongs to a project, so the global scope cites none (RG-ST55-1.3).
+fn locator(text: &str, project: &Project) -> Result<Locator, ActionError> {
+    match Locator::parse(text, &project.repos)? {
+        Locator::Session(_) if project.name == GLOBAL => Err(ActionError::refusal(
+            "memory_locator_invalid",
+            "a global note cites no session",
+        )),
+        l => Ok(l),
+    }
+}
+
 fn assert_action(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
-    let project = project_of(input, env)?;
+    let project = project_of(input, env, Access::Write)?;
     let kinds = validate::kinds(&strings(input, "kinds"))?;
     let statement = validate::statement(text(input, "statement").unwrap_or_default())?;
     let concerns = strings(input, "concerns")
         .iter()
-        .map(|t| Locator::parse(t, &project.repos))
+        .map(|t| locator(t, &project))
         .collect::<Result<Vec<_>, _>>()?;
     let links = strings(input, "links")
         .iter()
@@ -622,8 +676,8 @@ fn assert_action(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
 }
 
 fn classify_action(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
-    let project = project_of(input, env)?;
-    let loc = Locator::parse(text(input, "locator").unwrap_or_default(), &project.repos)?;
+    let project = project_of(input, env, Access::Write)?;
+    let loc = locator(text(input, "locator").unwrap_or_default(), &project)?;
     let attest = attestation(input, env, &project, std::slice::from_ref(&loc))?;
     let seed = seed(env)?;
     let ctx = Ctx::new(env.clock, env.author, &seed);
@@ -638,7 +692,7 @@ fn classify_action(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
 }
 
 fn search_action(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
-    let project = project_of(input, env)?;
+    let project = project_of(input, env, Access::Read)?;
     let states = strings(input, "states")
         .iter()
         .map(|n| {
@@ -654,17 +708,22 @@ fn search_action(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
         None => None,
         Some(c) => {
             let (repo, prefix) = c.split_once(':').unwrap_or((c, ""));
-            if !project.repos.iter().any(|r| r == repo) {
-                return Err(ActionError::refusal(
-                    "memory_repo_outside_project",
-                    format!("{repo:?} is not a repository of the project"),
-                ));
-            }
-            if !valid_path(prefix) {
-                return Err(ActionError::refusal(
-                    "memory_locator_invalid",
-                    "the path prefix is not a clean relative path",
-                ));
+            // `gesture:<id>`: the id has no `/`, so the component-wise prefix match is equality
+            if repo == "gesture" {
+                Locator::parse(c, &[])?;
+            } else {
+                if !project.repos.iter().any(|r| r == repo) {
+                    return Err(ActionError::refusal(
+                        "memory_repo_outside_project",
+                        format!("{repo:?} is not a repository of the project"),
+                    ));
+                }
+                if !valid_path(prefix) {
+                    return Err(ActionError::refusal(
+                        "memory_locator_invalid",
+                        "the path prefix is not a clean relative path",
+                    ));
+                }
             }
             Some((repo.to_string(), prefix.to_string()))
         }
@@ -752,7 +811,7 @@ fn view_value(v: &View) -> Value {
 }
 
 fn read_action(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
-    let project = project_of(input, env)?;
+    let project = project_of(input, env, Access::Read)?;
     let id = text(input, "id").unwrap_or_default();
     let me = session(env)?;
     let fresh = |b: &[&Summary]| freshness(me.as_ref(), b);

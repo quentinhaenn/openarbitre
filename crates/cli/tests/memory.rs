@@ -417,7 +417,7 @@ fn classify_gives_an_individual_two_classes_and_vocabulary_is_frozen() {
         ),
         (json!(1), json!(true), json!([]))
     );
-    assert_eq!(v["kinds"].as_array().unwrap().len(), 6);
+    assert_eq!(v["kinds"].as_array().unwrap().len(), 7);
 }
 
 #[test]
