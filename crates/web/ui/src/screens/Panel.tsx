@@ -1,7 +1,7 @@
 // The request panel (frames 01c, 03b, 07a): what it asks, the action bar, the detail. Real data, greyed where the API has none.
 import { AlertTriangle, ArrowUpRight, BookOpen, Check, ExternalLink, MessageSquare, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { DISMISS_NOTE, effectWords, folder, outcomeLine, prOf, whereWords, type Card as RequestCard } from '../card.ts'
+import { deferChoices, deferredLine, DISMISS_NOTE, effectWords, folder, isDeferred, outcomeLine, prOf, whereWords, type Card as RequestCard } from '../card.ts'
 import { askCheck } from '../askCheck.ts'
 import { toSession } from '../model.ts'
 import { needsWindow, SEND } from '../orchestrator.ts'
@@ -114,6 +114,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   }, [c.id])
   const has = (t: string) => c.actions.some((a) => a.t === t)
   const win = s.presence
+  const canDefer = s.can(['agents.gesture.defer']).real
   const unknown = (
     <>
       <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900 ring-1 ring-amber-300">
@@ -196,9 +197,23 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
         <GreyButton part="answerText"><MessageSquare className="size-3.5" aria-hidden />Answer</GreyButton>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+        {isDeferred(c, Date.now()) && (
+          <>
+            <span className="text-zinc-700">{deferredLine(c)}.</span>
+            {canDefer && <Button size="sm" onClick={() => void s.act(c, { t: 'defer', minutes: 0 }).then(close)}>Show now</Button>}
+          </>
+        )}
         <span className="text-zinc-600">Remind me:</span>
-        <GreyButton part="remind">in 1 hour</GreyButton>
-        <GreyButton part="remind">tomorrow</GreyButton>
+        {canDefer ? (
+          deferChoices(new Date()).map((d) => (
+            <Button key={d.label} size="sm" onClick={() => void s.act(c, { t: 'defer', minutes: d.minutes }).then(close)}>{d.label}</Button>
+          ))
+        ) : (
+          <>
+            <GreyButton part="remind">in 1 hour</GreyButton>
+            <GreyButton part="remind">tomorrow</GreyButton>
+          </>
+        )}
       </div>
       {crit ? (
         <p className="text-xs text-rose-800">Critical target “{c.target ?? c.confirmText}” (<a className="underline" href="#/settings">Settings › Safety</a>): Touch ID before the order, every time, even with the window open.</p>
