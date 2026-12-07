@@ -148,12 +148,12 @@ fn fx(tag: &str) -> Fx {
     let path = d.join("a.db");
     let store = SqliteStore::open(&path, &Options::default()).unwrap();
     let device = crate::store::wait(store.device()).unwrap();
-    let change = arbitre_core::LocalChange {
+    let on = |m: &str| arbitre_core::LocalChange {
         record: state_record(device),
-        change: state_change("agents", true),
+        change: state_change(m, true),
         author: Author::System,
     };
-    block_on(store.apply_local(NOW, &[change]))
+    block_on(store.apply_local(NOW, &[on("agents"), on("prs")]))
         .unwrap()
         .unwrap();
     drop(store);
@@ -947,4 +947,33 @@ fn a_malformed_body_is_input_invalid() {
         405
     );
     assert_eq!(post(&f, "presence/nope", "{}").status, 404);
+}
+
+// ---- ST-53: the merge is a pilot action --------------------------------------------------------
+
+fn merge(f: &Fx) -> Resp {
+    let input = r#"{"environment":"employer","locator":"a/b#1","head":"0123456789abcdef0123456789abcdef01234567","title":"t","message":"","decision_state":"pass"}"#;
+    post(f, "pilot/prs.merge", &format!(r#"{{"input":{input}}}"#))
+}
+
+#[test]
+fn a_merge_with_the_window_closed_never_reaches_the_action() {
+    let f = fx("prs-closed");
+    assert_eq!(merge(&f).id(), "presence_required");
+    assert!(calls().is_empty(), "{:?}", calls());
+}
+
+#[test]
+fn a_merge_with_the_window_open_reaches_the_action_once() {
+    let f = Fx::enrolled_open("prs-open");
+    assert_eq!(merge(&f).json["ok"], true);
+    assert_eq!(calls(), ["prs.merge"]);
+}
+
+#[test]
+fn the_generic_route_refuses_a_merge() {
+    let f = Fx::enrolled_open("prs-generic");
+    let r = post(&f, "prs.merge", "{}");
+    assert_ne!(r.json["ok"], true);
+    assert!(calls().is_empty(), "{:?}", calls());
 }

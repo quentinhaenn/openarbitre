@@ -1,0 +1,524 @@
+//! Module `prs` against the simulated forge and a real store (ST-53 T-3; matrix rows 1, 4, 5,
+//! 14, 19 to 22, 24, 37 to 43, 47 to 59). The window and the gate: `serve/gate.rs`, `tests/serve.rs`.
+
+use std::rc::Rc;
+
+use arbitre_core::{ActionError, Author, Category, Context, Module, ModuleStore, SimClock, Value};
+use arbitre_prs::sim::{Script, SimPullForge};
+use arbitre_prs::{
+    AccountError, CheckState, Listing, MergeAnswer, MergeError, Mergeable, Pr, PrState, PullForge,
+    ReadError, Role, Token,
+};
+use arbitre_sqlite::SqliteStore;
+
+use super::*;
+use crate::store::block_on;
+
+const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
+const OTHER: &str = "ffffffffffffffffffffffffffffffffffffffff";
+const LOC: &str = "acme/app#7";
+
+/// The simulator, shared with the module under test.
+struct Shared(Rc<SimPullForge>);
+
+impl PullForge for Shared {
+    fn token(&self, login: &str) -> Result<Token, AccountError> {
+        self.0.token(login)
+    }
+    fn list(&self, t: &Token) -> Result<Listing, ReadError> {
+        self.0.list(t)
+    }
+    fn get(&self, t: &Token, l: &str) -> Result<Pr, ReadError> {
+        self.0.get(t, l)
+    }
+    fn merge(
+        &self,
+        t: &Token,
+        l: &str,
+        h: &str,
+        title: &str,
+        message: &str,
+    ) -> Result<MergeAnswer, MergeError> {
+        self.0.merge(t, l, h, title, message)
+    }
+}
+
+fn clean() -> Pr {
+    Pr {
+        locator: LOC.into(),
+        title: "Fix".into(),
+        author: "agent".into(),
+        base: "main".into(),
+        head_ref: "x".into(),
+        head: HEAD.into(),
+        state: PrState::Open,
+        draft: false,
+        cross_repo: false,
+        mergeable: Mergeable::Mergeable,
+        merge_state: "clean".into(),
+        checks: CheckState::Success,
+        items: vec![],
+        review: String::new(),
+        roles: vec![Role::Assignee],
+        additions: 1,
+        deletions: 0,
+        updated_at: "2026-12-07T10:00:00Z".into(),
+        merge_sha: None,
+    }
+}
+
+struct Fixture {
+    sim: Rc<SimPullForge>,
+    prs: Prs,
+    store: SqliteStore,
+    clock: SimClock,
+}
+
+fn fixture(tag: &str) -> Fixture {
+    let dir = std::env::temp_dir().join(format!("arbitre-prs-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let sim = Rc::new(SimPullForge::default());
+    sim.sign_in("emp");
+    sim.sign_in("per");
+    sim.put(clean());
+    Fixture {
+        prs: Prs::new(Shared(sim.clone())),
+        sim,
+        store: crate::store::open(&dir.join("s.db")).expect("store"),
+        clock: SimClock::new(5_000),
+    }
+}
+
+fn obj(kv: &[(&str, &str)]) -> Value {
+    Value::Object(
+        kv.iter()
+            .map(|(k, v)| (k.to_string(), Value::Str(v.to_string())))
+            .collect(),
+    )
+}
+
+impl Fixture {
+    fn run(&self, action: &str, input: Value) -> Result<Value, ActionError> {
+        self.as_author(Author::UiUser, action, input)
+    }
+
+    fn as_author(&self, author: Author, action: &str, input: Value) -> Result<Value, ActionError> {
+        let ctx = Context {
+            author,
+            clock: &self.clock,
+            store: ModuleStore::new(&self.store, "prs", author, &self.clock),
+            ai: None,
+            caller: None,
+        };
+        block_on(Module::<SqliteStore>::execute(
+            &self.prs, action, input, &ctx,
+        ))
+        .expect("store")
+    }
+
+    fn bind(&self, env: &str, login: &str) {
+        self.run(
+            "prs.account.set",
+            obj(&[("environment", env), ("login", login)]),
+        )
+        .expect("bound");
+    }
+
+    fn merge_with(&self, extra: &[(&str, &str)]) -> Result<Value, ActionError> {
+        let mut kv = vec![
+            ("environment", "employer"),
+            ("locator", LOC),
+            ("head", HEAD),
+            ("title", "Merge #7"),
+            ("message", "body"),
+        ];
+        kv.extend_from_slice(extra);
+        self.run("prs.merge", obj(&kv))
+    }
+
+    fn merge(&self) -> Result<Value, ActionError> {
+        self.merge_with(&[])
+    }
+
+    fn merges(&self) -> Vec<(String, arbitre_core::RecordState)> {
+        let view = ModuleStore::new(&self.store, "prs", Author::UiUser, &self.clock);
+        block_on(view.records("merge"))
+            .expect("store")
+            .expect("records")
+    }
+
+    fn calls(&self, op: &str) -> usize {
+        self.sim.calls().iter().filter(|c| c.op == op).count()
+    }
+}
+
+fn id(r: Result<Value, ActionError>) -> String {
+    r.map_or_else(|e| e.id().to_string(), |_| "ok".into())
+}
+
+fn field(v: &Value, k: &str) -> Value {
+    let Value::Object(o) = v else {
+        panic!("object")
+    };
+    o.get(k).cloned().unwrap_or_else(|| panic!("no {k}"))
+}
+
+#[test]
+fn clean_merge_uses_the_employer_account_and_leaves_a_record() {
+    let f = fixture("clean");
+    f.bind("employer", "emp");
+    f.bind("personal", "per");
+    let out = f.merge().expect("merged");
+    assert_eq!(field(&out, "merge_sha"), Value::Str(format!("m{HEAD}")));
+    assert_eq!(field(&out, "recorded"), Value::Bool(true));
+    assert_eq!(
+        field(&out, "decision_check"),
+        Value::Str("not_available".into())
+    );
+    let calls = f.sim.calls();
+    assert!(calls.iter().all(|c| c.login == "emp"), "{calls:?}");
+    let last = calls.last().expect("merge call");
+    assert_eq!(
+        (last.op, last.title.as_str(), last.message.as_str()),
+        ("merge", "Merge #7", "body")
+    );
+    let records = f.merges();
+    assert_eq!(records.len(), 1);
+    let (rid, state) = &records[0];
+    assert_eq!(rid, &format!("employer/{LOC}@{HEAD}"));
+    assert_eq!(state.text("method").as_deref(), Some("merge"));
+    assert_eq!(state.text("environment").as_deref(), Some("employer"));
+    assert_eq!(state.text("override_reason"), None);
+}
+
+#[test]
+fn the_list_of_an_environment_is_read_with_its_own_account() {
+    let f = fixture("list");
+    f.bind("employer", "emp");
+    f.bind("personal", "per");
+    f.run("prs.list", obj(&[("environment", "personal")]))
+        .expect("list");
+    assert_eq!(
+        f.sim
+            .calls()
+            .iter()
+            .map(|c| c.login.as_str())
+            .collect::<Vec<_>>(),
+        ["per"]
+    );
+}
+
+#[test]
+fn without_an_account_nothing_reaches_the_forge() {
+    let f = fixture("unset");
+    assert_eq!(id(f.merge()), "pr_account_unset");
+    assert_eq!(
+        id(f.run("prs.list", obj(&[("environment", "employer")]))),
+        "pr_account_unset"
+    );
+    f.bind("employer", "nobody");
+    assert_eq!(id(f.merge()), "pr_account_unavailable");
+    assert!(f.sim.calls().is_empty());
+    assert!(f.merges().is_empty());
+}
+
+#[test]
+fn account_set_rejects_a_bad_login_and_writes_nothing() {
+    let f = fixture("login");
+    for bad in ["-x", &"a".repeat(40), "a b", ""] {
+        let r = f.run(
+            "prs.account.set",
+            obj(&[("environment", "employer"), ("login", bad)]),
+        );
+        assert_eq!(id(r), "pr_input_invalid", "{bad:?}");
+    }
+    let listed = f.run("prs.account.list", obj(&[])).expect("list");
+    let Value::List(rows) = field(&listed, "accounts") else {
+        panic!("list")
+    };
+    assert_eq!(rows.len(), 2);
+    assert!(
+        rows.iter()
+            .all(|r| matches!(r, Value::Object(o) if !o.contains_key("login")))
+    );
+}
+
+#[test]
+fn account_set_and_merge_are_pilot_only() {
+    let f = fixture("pilot");
+    let all = Module::<SqliteStore>::actions(&f.prs);
+    let only: Vec<_> = all
+        .iter()
+        .filter(|a| a.pilot_only)
+        .map(|a| a.name.as_str())
+        .collect();
+    assert_eq!(only, ["prs.account.set", "prs.merge"]);
+    let read: Vec<_> = all
+        .iter()
+        .filter(|a| !a.mutating)
+        .map(|a| a.name.as_str())
+        .collect();
+    assert_eq!(read, ["prs.account.list", "prs.list"]);
+    let refused = arbitre_core::check_pilot(&all[1], Author::Assistant).expect_err("refused");
+    assert_eq!(refused.id(), "pilot_only");
+}
+
+#[test]
+fn a_stale_head_is_refused_before_any_merge_call() {
+    let f = fixture("stale");
+    f.bind("employer", "emp");
+    let other = "f".repeat(40);
+    let r = f.merge_with(&[("head", other.as_str())]);
+    assert_eq!(id(r), "pr_head_moved");
+    assert_eq!(f.calls("merge"), 0);
+    assert!(f.merges().is_empty());
+}
+
+#[test]
+fn a_head_that_moves_during_the_call_is_refused_by_github() {
+    let f = fixture("race");
+    f.bind("employer", "emp");
+    f.sim.race_after_next_get(&"e".repeat(40));
+    assert_eq!(id(f.merge()), "pr_head_moved");
+    assert_eq!(f.calls("merge"), 1);
+    assert_eq!(f.sim.state_of(LOC), Some(PrState::Open));
+    assert!(f.merges().is_empty());
+}
+
+#[test]
+fn a_second_merge_is_refused_and_the_record_stays_single() {
+    let f = fixture("twice");
+    f.bind("employer", "emp");
+    f.merge().expect("first");
+    let r = f.merge().expect_err("second");
+    assert_eq!(
+        (r.id(), r.message()),
+        ("pr_not_open", "the pull request is already merged")
+    );
+    assert_eq!(f.merges().len(), 1);
+    assert_eq!(f.calls("merge"), 1);
+}
+
+#[test]
+fn a_lost_answer_is_settled_by_reading_again() {
+    let f = fixture("unknown");
+    f.bind("employer", "emp");
+    f.sim.script_merge(Script::UnknownApplied);
+    let out = f.merge().expect("merged after re-read");
+    assert_eq!(field(&out, "merge_sha"), Value::Str(format!("m{HEAD}")));
+
+    let g = fixture("unknown2");
+    g.bind("employer", "emp");
+    g.sim.script_merge(Script::UnknownLost);
+    assert_eq!(id(g.merge()), "pr_merge_unconfirmed");
+}
+
+#[test]
+fn github_refusals_map_to_their_ids() {
+    for (e, want) in [
+        (MergeError::Refused("nope".into()), "pr_merge_refused"),
+        (MergeError::Forbidden, "pr_forbidden"),
+        (MergeError::HeadMoved, "pr_head_moved"),
+        (MergeError::NotFound, "pr_not_found"),
+    ] {
+        let f = fixture("map");
+        f.bind("employer", "emp");
+        f.sim.script_merge(Script::Fail(e));
+        assert_eq!(id(f.merge()), want);
+        assert!(f.merges().is_empty());
+    }
+}
+
+#[test]
+fn inputs_are_checked_and_the_message_goes_through_literally() {
+    let f = fixture("input");
+    f.bind("employer", "emp");
+    for bad in [
+        [("locator", "../x#1")],
+        [("locator", "a/b#01")],
+        [("head", "ABC")],
+        [("title", "a\nb")],
+        [("title", "")],
+    ] {
+        assert_eq!(id(f.merge_with(&bad)), "pr_input_invalid", "{bad:?}");
+    }
+    assert!(f.sim.calls().is_empty());
+    f.merge_with(&[("message", "@/etc/hosts")]).expect("merged");
+    assert_eq!(f.sim.calls().last().expect("call").message, "@/etc/hosts");
+    let g = fixture("empty");
+    g.bind("employer", "emp");
+    g.merge_with(&[("message", "")]).expect("merged");
+    assert_eq!(g.sim.calls().last().expect("call").message, "");
+}
+
+#[test]
+fn a_passing_verdict_merges_and_says_checked() {
+    let f = fixture("pass");
+    f.bind("employer", "emp");
+    let out = f.merge_with(&[("decision_state", "pass")]).expect("merged");
+    assert_eq!(field(&out, "decision_check"), Value::Str("checked".into()));
+}
+
+#[test]
+fn a_failed_verdict_refuses_and_names_the_rules() {
+    let f = fixture("fail");
+    f.bind("employer", "emp");
+    let e = f
+        .merge_with(&[("decision_state", "fail"), ("decision_rules", "a\nb")])
+        .expect_err("refused");
+    assert_eq!(e.id(), "pr_decision_failed");
+    assert!(e.message().contains('a') && e.message().contains('b'));
+    assert!(e.message().contains("Merge anyway"));
+    assert_eq!(f.calls("merge"), 0);
+    assert!(f.merges().is_empty());
+    let u = fixture("unreadable");
+    u.bind("employer", "emp");
+    assert_eq!(
+        id(u.merge_with(&[("decision_state", "unreadable")])),
+        "pr_decision_unreadable"
+    );
+}
+
+#[test]
+fn merge_anyway_merges_with_the_reason_on_the_pr_and_in_the_record() {
+    let f = fixture("override");
+    f.bind("employer", "emp");
+    let reason = "hotfix, rule a is being rewritten";
+    let out = f
+        .merge_with(&[
+            ("decision_state", "fail"),
+            ("decision_rules", "a\nb"),
+            ("override_reason", reason),
+        ])
+        .expect("merged");
+    assert_eq!(
+        field(&out, "decision_check"),
+        Value::Str("overridden".into())
+    );
+    let sent = f.sim.calls().last().expect("call").message.clone();
+    assert_eq!(
+        sent,
+        format!("body\n\nDecision-Override: {reason}\nDecision-Check: fail (a, b)")
+    );
+    let (_, state) = &f.merges()[0];
+    assert_eq!(state.text("override_reason").as_deref(), Some(reason));
+    assert_eq!(state.text("override_check").as_deref(), Some("fail"));
+}
+
+#[test]
+fn a_blank_or_malformed_reason_is_refused() {
+    for reason in ["", "   ", "\t", "two\nlines", &"x".repeat(501)] {
+        let f = fixture("blank");
+        f.bind("employer", "emp");
+        let r = f.merge_with(&[
+            ("decision_state", "fail"),
+            ("decision_rules", "a"),
+            ("override_reason", reason),
+        ]);
+        assert_eq!(id(r), "pr_override_reason_invalid", "{reason:?}");
+        assert_eq!(f.calls("merge"), 0);
+    }
+}
+
+#[test]
+fn an_unreadable_summary_can_be_overridden() {
+    let f = fixture("unreadable-override");
+    f.bind("employer", "emp");
+    f.merge_with(&[
+        ("decision_state", "unreadable"),
+        ("override_reason", "urgent"),
+    ])
+    .expect("merged");
+    assert!(
+        f.sim
+            .calls()
+            .last()
+            .expect("call")
+            .message
+            .ends_with("Decision-Check: unreadable")
+    );
+}
+
+#[test]
+fn a_reason_with_a_pass_or_no_verdict_leaves_no_trace() {
+    for state in [Some("pass"), None] {
+        let f = fixture("reason-pass");
+        f.bind("employer", "emp");
+        let mut extra = vec![("override_reason", "just in case")];
+        if let Some(s) = state {
+            extra.push(("decision_state", s));
+        }
+        f.merge_with(&extra).expect("merged");
+        assert_eq!(f.sim.calls().last().expect("call").message, "body");
+        assert_eq!(f.merges()[0].1.text("override_reason"), None);
+    }
+}
+
+#[test]
+fn merge_anyway_does_not_pass_another_row() {
+    let mut cases: Vec<(Pr, &str, &str)> = Vec::new();
+    let mut draft = clean();
+    draft.draft = true;
+    cases.push((draft, HEAD, "pr_draft"));
+    let mut failing = clean();
+    failing.checks = CheckState::Failure;
+    cases.push((failing, HEAD, "pr_checks_failed"));
+    cases.push((clean(), OTHER, "pr_head_moved"));
+    for (pr, head, want) in cases {
+        let f = fixture("other-rows");
+        f.bind("employer", "emp");
+        f.sim.put(pr);
+        let r = f.merge_with(&[
+            ("head", head),
+            ("decision_state", "fail"),
+            ("decision_rules", "a"),
+            ("override_reason", "urgent"),
+        ]);
+        assert_eq!(id(r), want);
+        assert_eq!(f.calls("merge"), 0);
+    }
+}
+
+#[test]
+fn a_list_carries_roles_and_the_reason_a_merge_is_blocked() {
+    let f = fixture("rows");
+    f.bind("employer", "emp");
+    let mut behind = clean();
+    behind.merge_state = "behind".into();
+    f.sim.set_listing(
+        "emp",
+        Listing {
+            viewer: "emp".into(),
+            prs: vec![clean(), behind],
+            truncated: true,
+        },
+    );
+    let out = f
+        .run("prs.list", obj(&[("environment", "employer")]))
+        .expect("list");
+    assert_eq!(field(&out, "truncated"), Value::Bool(true));
+    let Value::List(rows) = field(&out, "prs") else {
+        panic!("list")
+    };
+    assert_eq!(
+        field(&rows[0], "roles"),
+        Value::List(vec![Value::Str("assignee".into())])
+    );
+    assert!(matches!(&rows[0], Value::Object(o) if !o.contains_key("blocker")));
+    assert_eq!(field(&rows[1], "blocker"), Value::Str("pr_behind".into()));
+}
+
+#[test]
+fn a_forge_that_cannot_be_reached_is_a_tool_error() {
+    let f = fixture("down");
+    f.bind("employer", "emp");
+    f.sim.fail_list(ReadError::Unreachable);
+    let e = f
+        .run("prs.list", obj(&[("environment", "employer")]))
+        .expect_err("down");
+    assert_eq!(
+        (e.id(), e.category()),
+        ("forge_unreachable", Category::ToolError)
+    );
+}

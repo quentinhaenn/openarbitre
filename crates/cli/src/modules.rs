@@ -13,6 +13,9 @@ mod agents;
 #[path = "wiring/diff.rs"]
 mod diff;
 
+#[path = "wiring/prs.rs"]
+mod prs;
+
 #[cfg(feature = "test-actions")]
 #[path = "wiring/fake.rs"]
 mod fake;
@@ -27,6 +30,10 @@ pub fn exec_envelope_if_asked(words: &[&str]) {
 /// Longest a forge read of the work item module may take.
 const FORGE_TIMEOUT_MS: u64 = 5_000;
 
+/// Longest a pull request list read, and a merge call, may take.
+const PRS_LIST_MS: u64 = 10_000;
+const PRS_MERGE_MS: u64 = 8_000;
+
 pub type Modules = Vec<Box<dyn Module<SqliteStore>>>;
 
 /// Toggleable modules of this build.
@@ -38,6 +45,10 @@ pub fn all() -> Modules {
             arbitre_sources::forge::Gh::new(FORGE_TIMEOUT_MS),
         )),
         Box::new(diff::Diff),
+        Box::new(prs::Prs::new(arbitre_sources::pulls::GhPulls::new(
+            PRS_LIST_MS,
+            PRS_MERGE_MS,
+        ))),
         Box::new(arbitre_plan::Plan),
     ];
     #[cfg(feature = "test-actions")]

@@ -202,6 +202,60 @@ fn minutes_ok(input: &Value) -> Result<(), ActionError> {
     }
 }
 
+const SUMMARY: &str = "diff.summary";
+
+/// `input` of `prs.merge` with the gate's verdict; any caller-sent `decision_*` is dropped.
+/// `summary`: what `diff.summary` answered, `None` when no such action is in the catalogue.
+/// Pass, or fail naming the `violated` rules; anything else, or an error, is unreadable
+/// (fail closed; `weakened` rules do not fail). Shape assumed: ST-53 arbitration A-10.
+pub fn decision_input(input: Value, summary: Option<Result<Value, ActionError>>) -> Value {
+    let Value::Object(mut o) = input else {
+        return input;
+    };
+    o.remove("decision_state");
+    o.remove("decision_rules");
+    let (state, rules) = match summary {
+        None => return Value::Object(o),
+        Some(Ok(v)) => match text(&v, "verdict") {
+            Some("pass") => ("pass", Vec::new()),
+            Some("fail") => ("fail", violated(&v)),
+            _ => ("unreadable", Vec::new()),
+        },
+        Some(Err(_)) => ("unreadable", Vec::new()),
+    };
+    o.insert("decision_state".into(), Value::Str(state.into()));
+    if !rules.is_empty() {
+        o.insert("decision_rules".into(), Value::Str(rules.join("\n")));
+    }
+    Value::Object(o)
+}
+
+fn violated(v: &Value) -> Vec<String> {
+    let Some(Value::List(rules)) = get(v, "rules") else {
+        return Vec::new();
+    };
+    rules
+        .iter()
+        .filter(|r| text(r, "state") == Some("violated"))
+        .filter_map(|r| text(r, "name"))
+        .map(|n| n.replace(['\n', '\r'], " "))
+        .collect()
+}
+
+fn with_decision(run: &Run, input: Value) -> Value {
+    let summary = run
+        .catalog
+        .actions()
+        .iter()
+        .find(|a| a.name == SUMMARY)
+        .map(|a| {
+            let locator = text(&input, "locator").unwrap_or_default();
+            let arg = Value::Object([("pr".to_string(), Value::Str(locator.into()))].into());
+            (run.call)(a, arg, Author::UiUser, run.modules, run.store)
+        });
+    decision_input(input, summary)
+}
+
 /// The gate, then the action (RG-ST36-4.1). `body`: `{input, seen?, confirm?, proof?}`.
 pub fn go(ctx: &Ctx, run: &Run, action: &ActionDescriptor, body: &Value) -> Outcome {
     if !action.pilot_only {
@@ -233,5 +287,73 @@ pub fn go(ctx: &Ctx, run: &Run, action: &ActionDescriptor, body: &Value) -> Outc
         grant(ctx, run, id.unwrap_or_default(), &g, body)?;
     }
     minutes_ok(&input)?;
+    let input = if action.name == "prs.merge" {
+        with_decision(run, input)
+    } else {
+        input
+    };
     (run.call)(action, input, Author::UiUser, run.modules, run.store)
+}
+#[cfg(test)]
+mod decision_tests {
+    use super::*;
+
+    fn obj(kv: &[(&str, Value)]) -> Value {
+        Value::Object(kv.iter().map(|(k, v)| (k.to_string(), v.clone())).collect())
+    }
+
+    fn s(x: &str) -> Value {
+        Value::Str(x.into())
+    }
+
+    fn rule(name: &str, state: &str) -> Value {
+        obj(&[("name", s(name)), ("state", s(state))])
+    }
+
+    fn state_of(v: &Value) -> Option<&str> {
+        text(v, "decision_state")
+    }
+
+    #[test]
+    fn client_decision_is_dropped_when_no_summary_exists() {
+        let sent = obj(&[("locator", s("a/b#1")), ("decision_state", s("pass"))]);
+        let out = decision_input(sent, None);
+        assert_eq!(state_of(&out), None);
+        assert_eq!(text(&out, "locator"), Some("a/b#1"));
+    }
+
+    #[test]
+    fn client_pass_is_replaced_by_the_summary_fail() {
+        let sent = obj(&[("decision_state", s("pass"))]);
+        let rules = vec![
+            rule("a", "violated"),
+            rule("w", "weakened"),
+            rule("b", "violated"),
+        ];
+        let summary = obj(&[("verdict", s("fail")), ("rules", Value::List(rules))]);
+        let out = decision_input(sent, Some(Ok(summary)));
+        assert_eq!(state_of(&out), Some("fail"));
+        assert_eq!(text(&out, "decision_rules"), Some("a\nb"));
+    }
+
+    #[test]
+    fn weakened_only_is_a_pass() {
+        let summary = obj(&[
+            ("verdict", s("pass")),
+            ("rules", Value::List(vec![rule("w", "weakened")])),
+        ]);
+        let out = decision_input(obj(&[]), Some(Ok(summary)));
+        assert_eq!(state_of(&out), Some("pass"));
+        assert_eq!(text(&out, "decision_rules"), None);
+    }
+
+    #[test]
+    fn error_and_unknown_shape_are_unreadable() {
+        let err = ActionError::tool_error("x", "boom");
+        let out = decision_input(obj(&[]), Some(Err(err)));
+        assert_eq!(state_of(&out), Some("unreadable"));
+        let odd = obj(&[("verdict", s("maybe"))]);
+        let out = decision_input(obj(&[]), Some(Ok(odd)));
+        assert_eq!(state_of(&out), Some("unreadable"));
+    }
 }
