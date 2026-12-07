@@ -11,7 +11,7 @@ pub mod foundation;
 mod agents;
 
 #[path = "wiring/calendar.rs"]
-mod calendar;
+pub mod calendar;
 
 #[path = "wiring/diff.rs"]
 mod diff;

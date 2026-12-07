@@ -2,7 +2,7 @@
 
 OpenArbitre reads your Google Calendar through an OAuth client **you** create in your own Google Cloud project. Nothing is shared with the project's authors, and no credential lives in this repository. The steps below are done once per Google account. Sources are the official Google pages linked in each step; the console wording was checked against them on 2026-12-07 and can drift, so trust the page if the screen differs.
 
-> Status: the Google Cloud steps (1 to 5) work today. Step 6 (`arbitre calendar connect`) **exists only after ST-10 lands** (`.ctdd/stories/ST-10/`).
+> Status: the Google Cloud steps (1 to 5) work today. Step 6 (`arbitre calendar connect`) exists since ST-10 PR 2 (`.ctdd/stories/ST-10/`); it has not yet been run against a real Google account (PR 3).
 
 ## What you need
 
@@ -39,7 +39,7 @@ The Google pages word the 7-day rule for External apps only and do not say outri
 - **Client secret**: Google's own page says "Desktop apps are public clients and cannot keep secrets confidential" ([OAuth 2.0 for desktop apps](https://developers.google.com/identity/protocols/oauth2/native-app)). It is therefore not a secret in the cryptographic sense, but treat it as private anyway: never commit it, never paste it into an issue. `arbitre` stores it with your token in the system keychain, and only ever reads it from standard input (so it does not appear in your shell history or the process list).
 - The same page lists the secret as optional in the token exchange. In practice the Desktop client type may still demand it; pass it if the console shows one.
 
-## 6. First consent: after ST-10 lands
+## 6. First consent
 
 ```
 printf '%s\n' "<client secret>" | arbitre calendar connect --client-id "<client id>" --secret-stdin
@@ -52,9 +52,19 @@ arbitre calendar status      # connected account, scope, last read, counts per e
 arbitre plan day             # the day's capacity now follows the calendar
 ```
 
-`arbitre calendar disconnect` revokes the token at Google and deletes the keychain item.
+`arbitre calendar disconnect` revokes the token at Google and deletes the keychain item; if Google cannot be reached it still deletes the local credential and says the token was not revoked. Off macOS the credential is a mode 0600 file under `$XDG_CONFIG_HOME/openarbitre/` (readable by any process of your user).
 
 macOS may show one keychain dialog the first time. Click **Always Allow** only if it names `arbitre`; any other name means something else is reaching for the secret: refuse it.
+
+## Keep the keychain from asking again after a rebuild (macOS)
+
+The keychain item names the binary that created it by its code identity. A binary built by `cargo build` is signed ad hoc, and an ad-hoc signature "identifies exactly one instance of code" (`man codesign`): after a rebuild or an upgrade, macOS asks again. To keep one identity across builds, sign `arbitre` yourself with a stable code signing identity. This is your gesture: `arbitre` never signs itself.
+
+1. List the identities you can sign with: `security find-identity -v -p codesigning`. Use one of those names (an Apple Developer certificate, or a code signing certificate you created in your own keychain; creating one is Apple's procedure, not covered here).
+2. Sign, replacing the existing signature: `codesign -f -s "<identity>" target/release/arbitre` (`-f` replaces a signature, `-s` names the identity; `man codesign`). Repeat after every build, then run `connect` again once if the keychain item was created by an earlier identity.
+3. Check: `codesign -dv target/release/arbitre` must show `Authority=` lines and no `Signature=adhoc`, and `codesign -d -r- target/release/arbitre` must print a `designated =>` requirement that names your certificate, not `cdhash H"..."` (an ad-hoc binary prints the `cdhash` form).
+
+`arbitre` offers no command that prints a calendar secret: the keychain item is used inside `arbitre calendar` and the planner only. A prompt that names another program is something else reaching for it: refuse it.
 
 ## Reconnecting
 

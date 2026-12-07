@@ -1,5 +1,6 @@
 //! The `Agenda` port over Google Calendar (ST-10): conversions and the first stored account.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 use arbitre_calendar::{CalError, CalEvent, CalResponse, Curl, Google, Store, system_now};
@@ -70,7 +71,7 @@ fn error(e: CalError) -> AgendaError {
 }
 
 /// `$XDG_CONFIG_HOME/openarbitre`, else `$HOME/.config/openarbitre`.
-fn config_dir() -> Option<PathBuf> {
+pub fn config_dir() -> Option<PathBuf> {
     let var = |k| {
         std::env::var_os(k)
             .filter(|v| !v.is_empty())
@@ -80,15 +81,18 @@ fn config_dir() -> Option<PathBuf> {
     Some(base.join("openarbitre"))
 }
 
-/// The 0600 file store; macOS reads it only when a test selects it (the keychain store joins
-/// in ST-10 PR 2, `.ctdd/stories/ST-10/04_plan.md`).
-fn store() -> Option<Store> {
-    let selected = cfg!(feature = "test-actions")
-        && std::env::var("ARBITRE_CALENDAR_STORE").is_ok_and(|v| v == "file");
-    if cfg!(target_os = "macos") && !selected {
-        return None;
-    }
-    Some(Store::file(config_dir()?))
+/// `ARBITRE_CALENDAR_STORE=file` picks the 0600 files, in a `test-actions` build only.
+fn file_selected(over: Option<OsString>, allowed: bool) -> bool {
+    allowed && over.is_some_and(|v| v == "file")
+}
+
+/// The login keychain on macOS, the 0600 files elsewhere (and when a test selects them).
+pub fn store() -> Option<Store> {
+    let file = file_selected(
+        std::env::var_os("ARBITRE_CALENDAR_STORE"),
+        cfg!(feature = "test-actions"),
+    );
+    Some(Store::system(config_dir()?, file))
 }
 
 /// The agenda of the first connected account (id order), none when nobody is connected. Reads
@@ -128,6 +132,15 @@ mod tests {
             jiff::tz::TimeZone::UTC,
             Box::new(|| 0),
         ))
+    }
+
+    #[test]
+    fn the_store_selector_counts_only_in_a_test_build() {
+        let file = Some(OsString::from("file"));
+        assert!(file_selected(file.clone(), true));
+        assert!(!file_selected(file, false));
+        assert!(!file_selected(None, true));
+        assert!(!file_selected(Some("keychain".into()), true));
     }
 
     #[test]
