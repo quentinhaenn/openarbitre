@@ -9,6 +9,7 @@ pub mod extract;
 pub mod facts;
 pub mod hook;
 pub mod invariants;
+pub mod line;
 pub mod repo;
 pub mod report;
 pub mod rust;

@@ -53,16 +53,32 @@ pub fn class(path: &str) -> Option<Class> {
     }
 }
 
+/// Lines without blank lines, trailing spaces and, with a prefix, comment lines.
+fn norm_text(t: &str, comment: Option<&str>) -> Vec<String> {
+    t.lines()
+        .map(str::trim_end)
+        .filter(|l| !l.is_empty() && comment.is_none_or(|c| !l.trim_start().starts_with(c)))
+        .map(str::to_string)
+        .collect()
+}
+
 /// Equal once blank lines, trailing spaces and, with a prefix, comment lines are dropped.
 pub fn same_text(a: &str, b: &str, comment: Option<&str>) -> bool {
-    let norm = |t: &str| -> Vec<String> {
-        t.lines()
-            .map(str::trim_end)
-            .filter(|l| !l.is_empty() && comment.is_none_or(|c| !l.trim_start().starts_with(c)))
-            .map(str::to_string)
-            .collect()
-    };
-    norm(a) == norm(b)
+    norm_text(a, comment) == norm_text(b, comment)
+}
+
+/// The text `same_content` compares, as one string: a file's substance (ST-28 RG-ST28-1).
+pub fn normalised(class: Class, path: &str, text: &str) -> String {
+    let lines = |c| norm_text(text, c).join("\n");
+    match class {
+        Class::Migration => lines(Some("--")),
+        Class::Config if path.ends_with(".toml") => match Document::parse(text) {
+            Ok(d) => canon_table(d.as_table()),
+            Err(_) => lines(Some("#")),
+        },
+        Class::Config if path.ends_with(".yml") || path.ends_with(".yaml") => lines(Some("#")),
+        Class::Config => lines(None),
+    }
 }
 
 /// Same parsed tree (comments, layout, key order ignored); one side unparsable counts as different.

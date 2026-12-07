@@ -22,7 +22,8 @@ pub fn baseline(
         let moved = status != Status::Modified;
         let mut push = |category: Category| {
             let summary = format!("changes {} {p}", category.as_str());
-            out.push(decision(category, p, summary, &[(p, 1)]));
+            // The baseline reads no facts: empty substance (eval only, never stored).
+            out.push(decision(category, p, summary, "", &[(p, 1)]));
         };
         if paths::is_manifest(p) {
             push(Category::Dependency);
