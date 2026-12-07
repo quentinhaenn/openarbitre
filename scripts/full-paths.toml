@@ -1,0 +1,19 @@
+# Paths always `Full`: no story's `zones.toml` may lower them (RG-76-8, enforced by scripts/lib/judge.py).
+Full = [
+  "crates/agents/src/chantier.rs",
+  "crates/agents/src/machine.rs",
+  "crates/agents/src/launcher.rs",
+  "crates/agents/src/session.rs",
+  "crates/agents/src/pilot.rs",
+  "crates/agents/src/exec.rs",
+  "crates/agents/src/role.rs",
+  "crates/agents/src/wake.rs",
+  "crates/cli/src/wiring/agents_session.rs",
+  "crates/cli/src/wiring/agents_chantier.rs",
+  "crates/cli/src/wiring/agents_exec.rs",
+  "crates/cli/src/wiring/agents_pilot.rs",
+  "crates/cli/src/wiring/agents_wake.rs",
+  "crates/cli/src/serve/presence.rs",
+  "crates/cli/src/serve/gate.rs",
+  "crates/cli/src/serve/lock.rs",
+]

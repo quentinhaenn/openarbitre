@@ -317,11 +317,14 @@ def zones_with(**additions: str) -> dict[str, str]:
     return {**ZONES_BASE, **{f".ctdd/stories/{k.replace('_', '-')}/zones.toml": v for k, v in additions.items()}}
 
 
+FULL_PATHS = 'Full = ["crates/agents/src/launcher.rs", "crates/cli/src/serve/lock.rs"]\n'
+
+
 class TestJudge(unittest.TestCase):
     """T-11: A-8 rules on `judge`, in-memory data."""
 
-    def judge(self, changes, zones_head=None, labels=frozenset()):
-        return judge.judge(changes, ZONES_BASE, ZONES_BASE if zones_head is None else zones_head, RS_BASE, set(labels))
+    def judge(self, changes, zones_head=None, labels=frozenset(), full_paths=FULL_PATHS):
+        return judge.judge(changes, ZONES_BASE, ZONES_BASE if zones_head is None else zones_head, RS_BASE, set(labels), full_paths)
 
     def test_protected_paths_red(self):
         for path in ("scripts/lib/mutation.py", "scripts/ci.d/45-st05-prep.sh", ".github/workflows/ci.yml", ".gitleaksignore", ".cargo/config.toml", ".arbitre/invariants.toml"):
@@ -369,6 +372,31 @@ class TestJudge(unittest.TestCase):
 
     def test_label_and_crates_red(self):
         self.assertTrue(self.judge(["scripts/lib/mutation.py", "crates/core/src/hlc.rs"], labels={"ci-change"})[0])
+
+    def test_changed_zones_lowering_full_path_red(self):
+        zones = ".ctdd/stories/ST-05/zones.toml"
+        rouge, lines = self.judge([zones], zones_with(ST_05='Std = ["crates/agents/src/launcher.rs"]\n'))
+        self.assertTrue(rouge)
+        self.assertEqual(lines, [f"full path lowered: {zones} lists crates/agents/src/launcher.rs as Std (crates/agents/src/launcher.rs)"])
+        rouge, lines = self.judge([zones], zones_with(ST_05='Gen = ["crates/cli/src/serve/**"]\n'))
+        self.assertEqual(lines, [f"full path lowered: {zones} lists crates/cli/src/serve/lock.rs as Gen (crates/cli/src/serve/**)"])
+
+    def test_untouched_zones_not_judged_for_full_paths(self):
+        head = zones_with(ST_05='Std = ["crates/agents/src/launcher.rs"]\n')
+        self.assertEqual(self.judge([".ctdd/stories/ST-02/02_specs.md"], head), (False, []))
+
+    def test_changed_zones_keeping_full_path_full_green(self):
+        zones = ".ctdd/stories/ST-05/zones.toml"
+        head = zones_with(ST_05='Std = ["crates/agents/src/other.rs"]\nFull = ["crates/agents/src/launcher.rs"]\n')
+        self.assertEqual(self.judge([zones], head), (False, []))
+
+    def test_full_paths_list_unreadable_red(self):
+        zones = ".ctdd/stories/ST-05/zones.toml"
+        head = zones_with(ST_05='Full = ["crates/core/src/clock.rs"]\n')
+        for bad in (None, "Full = [\n", "Std = []\n"):
+            rouge, lines = self.judge([zones], head, full_paths=bad)
+            self.assertTrue(rouge, bad)
+            self.assertTrue(lines[0].startswith("full-paths list unreadable"), bad)
 
 
 if __name__ == "__main__":

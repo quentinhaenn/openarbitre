@@ -1,7 +1,6 @@
 # ST-61 zones: format in CONTRIBUTING.md. A file not listed gets Full.
 # Nothing here decides authorization: the outcome is read, never written.
 Std = [
-  "crates/agents/src/pilot.rs",
   "crates/cli/src/wiring/agents_reply.rs",
 ]
 Gen = [
@@ -9,4 +8,8 @@ Gen = [
   "crates/web/ui/src/store.tsx",
   "crates/web/ui/src/screens/Panel.tsx",
   "crates/web/ui/src/screens/Needs.tsx",
+]
+# Listed in scripts/full-paths.toml: always Full (RG-76-8).
+Full = [
+  "crates/agents/src/pilot.rs",
 ]
