@@ -125,6 +125,12 @@ class TestGraph(unittest.TestCase):
         self.assertTrue(graph.rule_edges(meta({"arbitre-inbox": ["arbitre-core", "arbitre-sqlite"],
                                                "arbitre-sqlite": ["arbitre-core"], **base})))
 
+    def test_sources_may_reach_prs_only(self):
+        base = {"arbitre-core": [], "arbitre-prs": []}
+        self.assertEqual(graph.rule_edges(meta({"arbitre-sources": ["arbitre-core", "arbitre-prs"], **base})), [])
+        self.assertTrue(graph.rule_edges(meta({"arbitre-sources": ["arbitre-core", "arbitre-inbox"],
+                                               "arbitre-inbox": ["arbitre-core"], **base})))
+
     def test_module_edges(self):
         base = {"arbitre-core": []}
         for src, dst in (("arbitre-plan", "arbitre-diff"), ("arbitre-diff", "arbitre-sources"),
