@@ -22,7 +22,6 @@ export const GREYED = {
   messages: { title: 'Message box and terminal of a session', what: 'Talk to a session, enter its terminal.', story: 'ST-50, ST-51' },
   progress: { title: 'Progress of the stories', what: 'Every story with its eight steps, what waits for you, task status and plan review.', story: 'ST-52' },
   prs: { title: 'Pull requests', what: 'Pull requests for you, what each decides, rules that must hold, checks, Merge now and Hand to an agent.', story: 'ST-53' },
-  inbox: { title: 'Inbox of frictions and needs', what: 'Note a friction in one line from any screen, triage it later.', story: 'ST-54' },
   knowledge: { title: 'What the project knows, in the request panel', what: 'Notes linked to a request.', story: 'ST-55 (after ST-42)' },
   substeps: { title: 'Sub-steps on a request', what: 'A checklist ticked by you, seen by the session that asked.', story: 'ST-56' },
   sameObject: { title: 'Also requested on the same object', what: 'Another active request on the same pull request, branch or deploy.', story: 'ST-57' },

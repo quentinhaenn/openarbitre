@@ -1,0 +1,8 @@
+# ST-54 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+Std = ["crates/inbox/src/**"]
+Gen = [
+  "crates/web/ui/src/inbox.ts",
+  "crates/web/ui/src/screens/Inbox.tsx",
+  "crates/web/ui/src/App.tsx",
+  "crates/web/ui/src/greyed.ts",
+]

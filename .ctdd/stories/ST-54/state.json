@@ -1,0 +1,20 @@
+{
+  "feature": "ST-54 - Friction inbox",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": ".ctdd/cadre/04_plan.md (v4.3)",
+  "cycle": "light",
+  "current_phase": "8_review",
+  "phases": {
+    "1_story": {"status": "done", "file": ".ctdd/stories/ST-54/01_story.md"},
+    "7_implementation": {"status": "done"},
+    "8_review": {"status": "done", "file": ".ctdd/stories/ST-54/07_review.md"}
+  },
+  "tasks": {
+    "T-1": {"status": "done", "note": "crate arbitre-inbox; 9 wrong cases tried", "at": "2026-12-07T09:40:00+00:00"},
+    "T-2": {"status": "done", "note": "module wired, CLI test", "at": "2026-12-07T09:50:00+00:00"},
+    "T-3": {"status": "done", "note": "UI real, dist rebuilt, 2 wrong cases tried", "at": "2026-12-07T10:10:00+00:00"},
+    "T-4": {"status": "in_progress", "note": "review written, ci.sh", "at": "2026-12-07T10:20:00+00:00"}
+  },
+  "zones": ".ctdd/stories/ST-54/zones.toml",
+  "arbitrations": ".ctdd/stories/ST-54/arbitrations.md"
+}

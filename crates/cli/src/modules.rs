@@ -39,6 +39,7 @@ pub fn all() -> Modules {
         )),
         Box::new(diff::Diff),
         Box::new(arbitre_plan::Plan),
+        Box::new(arbitre_inbox::Inbox),
     ];
     #[cfg(feature = "test-actions")]
     all.extend(fake::modules());

@@ -2,8 +2,10 @@
 import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, GitPullRequest, Inbox, LayoutGrid, ListChecks, NotebookPen, Settings as Cog, SquareTerminal, TerminalSquare, X, XCircle } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { list, str } from './api.ts'
+import { isCaptureKey, NEEDS, toFrictions } from './inbox.ts'
 import { chipText, originNote } from './presence.ts'
 import { href, useRoute, type Page } from './route.ts'
+import { Capture, Inbox as InboxScreen } from './screens/Inbox.tsx'
 import { Knowledge } from './screens/Knowledge.tsx'
 import { Needs } from './screens/Needs.tsx'
 import { Overview } from './screens/Overview.tsx'
@@ -38,7 +40,7 @@ function Shell() {
     settings: <Settings />,
     prs: <Placeholder title="Pull requests" part="prs" />,
     progress: <Placeholder title="Progress" part="progress" />,
-    inbox: <Placeholder title="Inbox" part="inbox" />,
+    inbox: <InboxScreen />,
     project: <Project />,
   }[r.page]
   return (
@@ -99,6 +101,8 @@ function Sidebar() {
   const { cards, catalogue } = useStore()
   const projects = useRead('arbitre.memory.project.list')
   const pr = useProjects()
+  const inbox = useRead('inbox.list')
+  const waiting = inbox?.ok ? toFrictions(inbox.data).length : 0
   const counts = new Map((pr.data?.projects ?? []).map((p) => [p.name, p.waiting]))
   const names = pr.data ? [...counts.keys()] : projects?.ok ? list(projects.data, 'projects').flatMap((p) => (str(p, 'name') ? [str(p, 'name')!] : [])) : []
   return (
@@ -115,7 +119,7 @@ function Sidebar() {
         <NavItem icon={GitPullRequest} label="Pull requests" page="prs" grey />
         <NavItem icon={BookOpen} label="Knowledge" page="knowledge" />
         <NavItem icon={ListChecks} label="Progress" page="progress" grey />
-        <NavItem icon={NotebookPen} label="Inbox" page="inbox" grey />
+        <NavItem icon={NotebookPen} label="Inbox" page="inbox" count={waiting} />
       </nav>
       {catalogue && names.length > 0 && (
         <>
@@ -142,6 +146,14 @@ function TopBar() {
   const s = useStore()
   const r = useRoute()
   const p = s.presence
+  const [capture, setCapture] = useState(false)
+  const ready = s.can(NEEDS).real
+  useEffect(() => {
+    if (!ready) return
+    const key = (e: KeyboardEvent) => isCaptureKey(e) && (e.preventDefault(), setCapture(true))
+    addEventListener('keydown', key)
+    return () => removeEventListener('keydown', key)
+  }, [ready])
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 border-b border-zinc-200 bg-white px-5">
       <nav aria-label="Where you are" className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px]">
@@ -168,9 +180,10 @@ function TopBar() {
             {chipText(p)}
           </button>
         ))}
-      <Button v="ghost" size="icon" disabled aria-label="Note a friction (not implemented yet)" title="Note a friction: not implemented yet (ST-54)">
+      <Button v="ghost" size="icon" disabled={!ready} aria-label="Note a friction" title={ready ? 'Note a friction (F)' : 'Note a friction: turn the inbox on in the Inbox screen'} onClick={() => setCapture(true)}>
         <NotebookPen className="size-4" />
       </Button>
+      {capture && <Capture onClose={() => setCapture(false)} />}
       <Button v="ghost" size="icon" disabled aria-label="Notifications (not implemented yet)" title="Notifications: not implemented yet">
         <Bell className="size-4" />
       </Button>
