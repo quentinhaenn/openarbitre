@@ -13,7 +13,7 @@
     "T-1": { "status": "done", "note": "Today links by prefix", "at": "2026-12-07T12:00:00+00:00" },
     "T-2": { "status": "done", "note": "questions list, promotions, alerts", "at": "2026-12-07T12:00:00+00:00" },
     "T-3": { "status": "done", "note": "confirm and correct", "at": "2026-12-07T12:00:00+00:00" },
-    "T-4": { "status": "blocked", "note": "contradiction statements need the memory environment rule, see A-1", "at": "2026-12-07T00:00:00+00:00" },
+    "T-4": { "status": "done", "note": "A-1 settled in the UI (explicit environment choice); Keep first/second only when sides are known, else Both", "at": "2026-12-07T18:00:00+00:00" },
     "T-5": { "status": "in_progress", "note": "dist rebuilt, self-check in 07_review.md; the real review is the pilot's", "at": "2026-12-07T12:00:00+00:00" }
   }
 }

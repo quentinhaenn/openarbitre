@@ -1,7 +1,7 @@
 # ST-69 review (self-check only; the real review is run by the pilot)
 
 - AC-1..AC-5 covered in `crates/web/ui` (`questions.ts`, `screens/Questions.tsx`, `screens/Knowledge.tsx`, `day.ts`); AC-6: only `crates/web/ui`, dist and this story folder changed.
-- T-4 blocked (A-1): contradictions are listed with their key; Keep first, Keep second and Both stay greyed.
+- T-4 resumed (see `01_story.md`): environment chosen by the pilot, statements shown, Both always, Keep first/second when sides are known.
 - Tests: `questions.test.ts`, `day.test.ts`; each behaviour broken once and watched to fail (see the PR body).
 - Not checked by a test: the three screens (no DOM test harness in `crates/web/ui`), only `tsc` and the build.
 

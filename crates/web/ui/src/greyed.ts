@@ -52,7 +52,6 @@ export const GREYED = {
   cycle: { title: 'Steps by kind of code', what: 'Which steps each kind of code goes through.', story: 'no story yet (zone profiles)' },
   notifications: { title: 'Notifications', what: 'The bell, the seven kinds, mute and browser notifications.', story: 'no story yet' },
   usage: { title: 'Usage gauges', what: 'The 5-hour and 7-day usage with reset time, and the 80 % alert.', story: 'ST-43 (needs a server with agents.limits.show)' },
-  contradiction: { title: 'Settle a contradiction', what: 'Keep first, keep second or both, with the statements of each side.', story: 'ST-69 A-1 (needs the memory environment rule; answer from the CLI meanwhile)' },
   files: { title: 'Instructions and skills', what: 'Edit CLAUDE.md, AGENTS.md and skills for every session.', story: 'no story yet' },
 } as const satisfies Record<string, Greyed>
 export type GreyedId = keyof typeof GREYED
