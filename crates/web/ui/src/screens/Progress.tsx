@@ -1,10 +1,12 @@
 // Progress (frames 09 and 06): every story with its eight steps, what waits for the pilot, the plan review.
 import { AlertTriangle, ArrowLeft, Check, ClipboardCheck, Hourglass, Loader, X } from 'lucide-react'
 import { useState } from 'react'
-import { ACTION, absolute, canReview, CELL_WORDS, cells, COLUMNS, finished, groups, kindWord, OPTION, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, waitingForPlan, windowMessage, type CellState, type Story } from '../progress.ts'
+import { ACTION, absolute, canReview, CELL_WORDS, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, noteTarget, OPTION, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, waitingForPlan, windowMessage, type CellState, type Story } from '../progress.ts'
 import { outcomeLine } from '../card.ts'
 import { go, href, useRoute } from '../route.ts'
-import { byProject, DROP, LIST, outsideEpics, toEpics, type Epic } from '../roadmap.ts'
+import { byProject, DROP, LIST, outsideEpics, projectOf, toEpics, type Epic } from '../roadmap.ts'
+import { NO_PROJECT } from '../projects.ts'
+import { useOrchestrators } from './Orchestrator.tsx'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading } from '../ui.tsx'
 
@@ -156,6 +158,10 @@ const PLAN_ROWS = [['Effort', 'effort'], ['Delivery', 'delivery'], ['Watch out',
 function PlanReview({ s }: { s: Story }) {
   const { presence, decide } = useStore()
   const [filter, setFilter] = useState<string>('all')
+  const [note, setNote] = useState('')
+  const found = projectOf(s.repo, useProjects().data?.projects ?? [])
+  const project = found === NO_PROJECT ? '' : found
+  const hasOrchestrator = !!useOrchestrators().byProject?.has(project)
   const msg = windowMessage(presence?.open)
   const counts = taskCounts(s.tasks)
   const shownTasks = s.tasks.filter((t) => filter === 'all' || t.status === filter)
@@ -196,9 +202,20 @@ function PlanReview({ s }: { s: Story }) {
             {canReview(s) ? (
               <>
                 <Button v="primary" className="w-full" disabled={!!msg} onClick={() => void decide(s.story, OPTION.approve)}><Check className="size-4" aria-hidden />Approve: next step</Button>
-                <Button className="w-full" disabled={!!msg} onClick={() => void decide(s.story, OPTION.changes)}>Request changes</Button>
+                <textarea
+                  aria-label="Note for the session that wrote the plan"
+                  rows={3}
+                  maxLength={NOTE_MAX}
+                  value={note}
+                  placeholder="Note for the planner (optional)"
+                  onChange={(e) => setNote(e.target.value)}
+                  className="w-full rounded-md border border-zinc-300 px-2.5 py-2 text-[13px]"
+                />
+                <p className="text-right text-xs text-zinc-600">{note.length} / {NOTE_MAX}</p>
+                <p className="text-xs text-zinc-600">{noteTarget(project, hasOrchestrator)}</p>
+                <Button className="w-full" disabled={!!msg} onClick={() => void decide(s.story, OPTION.changes, note, project).then((ok) => ok && setNote(''))}>Request changes</Button>
                 {msg && <p role="status" className="text-xs text-amber-900">{msg}</p>}
-                <p className="text-xs text-zinc-600">Request changes sends the plan back to the planner. A note to the orchestrator is not sent yet: it is not supported by the server.</p>
+                <p className="text-xs text-zinc-600">Request changes sends the plan back to the planner. Sessions of this story can read your note.</p>
               </>
             ) : (
               <p className="text-xs text-zinc-600">{s.source === 'repo' ? 'This story lives in a repository, not in the store: answer in the orchestrator session.' : 'Nothing to answer here.'}</p>
@@ -310,7 +327,7 @@ export function Progress() {
   if (!catalogue) return <Loading />
   if (!can([ACTION]).real) return <p className="text-zinc-600">This server does not offer {ACTION}.</p>
   if (!stories) return <Loading />
-  if (r.g) return one ? <PlanReview s={one} /> : <div className="space-y-4"><a href={href({ page: 'progress' })} className="text-[13px] text-indigo-700 hover:underline">All stories</a><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
+  if (r.g) return one ? <PlanReview key={one.story} s={one} /> : <div className="space-y-4"><a href={href({ page: 'progress' })} className="text-[13px] text-indigo-700 hover:underline">All stories</a><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
   return (
     <div className="space-y-6">
       <div className="flex items-end justify-between">

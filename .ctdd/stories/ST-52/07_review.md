@@ -78,3 +78,39 @@ No logic was added in review. The loading gate and the bar were seen on screen (
 
 ## Mutation catch-up (suspended this sprint)
 `crates/cli/src/wiring/agents_progress.rs` (`zone_kind`, `kind_in`, `store_copy`).
+
+# Review: ST-52 PR 3 (T-8 to T-10, the note of "Request changes")
+
+Phase 8: `reviewer` and `ponytail:ponytail-review` invoked on `origin/main...st-52/pr3`. Both returned instructions only; their axes and formats were applied by hand. Full cycle (phases 1 to 5 are the PR 3 addenda of `02_specs.md`, `03_archi.md`, `04_plan.md`, `05_da_review.md`).
+
+## Verdict: APPROVED
+
+## Conformity
+| Rule | Status | Notes |
+|---|---|---|
+| RG-ST52-9 cleaning, cap, `resume` only | covered | `crates/agents/tests/chantier.rs`: cases 33, 35 to 38 and the order of refusals; boundary 500 / 501 in characters (multi-byte), whitespace padding |
+| RG-ST52-9 stored, add-only codec | covered | key absent when empty (byte-identical record), old history decodes, non-string `note` refused (case 41) |
+| RG-ST52-9 relay and no session to reach | covered | `agents_wake_tests.rs`: queued for the submitter, same batch, delivered by the existing `push_tick` with the exact text, 500 characters whole, no push for: no record, released, other work item, launcher without `SendReply` (cases 33, 34, 36, 39, 40, 42, 43) |
+| RG-ST52-10 screen | covered | `progress.test.ts` (`decideInput`, `noteLine`); `Progress.tsx` is Gen: textarea, count, field kept on refusal and emptied on success checked by reading the code and by `tsc` (no component test in the repository) |
+| DA F-10, F-11 | addressed | field state in the specs and code; 500-character delivery test |
+| DA F-12 | accepted | note readable through `show`; screen line says sessions can read it |
+| Plan T-8 to T-10 | conform | files match the plan table |
+
+## Findings applied
+- Self-review, caught by the new test: the first draft of `decide_with` refused a note before the option was known, so `nope` plus a note answered `phase_invalid` instead of `phase_transition_refused`; the spec orders the existing refusals first. Fixed (`bare()` per arm), test `a_note_goes_with_resume_only_case_38` caught it.
+- Self-review: a test local `w` shadowed the fixture function `w`; renamed `w1`.
+
+## Findings rejected
+- Ponytail: `write_step` is now a 3-line wrapper of `write_step_with`. Kept: two other test files call `write_step` with five arguments, and ST-61 and ST-70 touch neighbouring files; folding it means editing those callers (rebase conflicts) for -6 lines.
+- Ponytail: `decide` in the wiring repeats four lines of `transition`. Kept: `transition` takes a pure closure and returns the next record; the push needs the record before and after, under the same lock.
+- Reviewer: a push for a submitter whose session has no tool reference stays pending and alerts after 10 minutes. Existing ST-38b rule (DA F-13), no new case.
+- Reviewer: `maxLength` of the textarea counts UTF-16 units, the server counts characters: the screen is stricter for astral characters, never looser.
+
+## Wrong cases tried
+Each behaviour broken once, its test seen failing, then restored (see `pr_body_3.md`): cap `> NOTE_MAX + 1`; `bare()` removed in the `validate` arm and in the `back-` arm; `log_note` replaced by `log`; `.rev()` removed from `submitter`; `strip_control` removed; `note` written even when empty; `can_push` filter removed; session-of-this-work-item check removed; `!released` check removed; the push writes dropped from the batch; UI `decideInput` sending the note with Approve or untrimmed; `noteLine` branches swapped.
+
+## Addendum: A-9 decided (T-11), recipient = the project's orchestrator
+Re-review of the delta: `of_project` shared with `orchestrator_retire` (one lookup, ST-50 file touched by one function), `note_push` picks orchestrator, else submitter, else none; `project` and `sent_to` add-only; the screen derives the project with `projectOf` and says where the note goes before and after. Wrong cases tried, each seen failing then restored: the `!project.is_empty()` guard removed (notes went to ordinary sessions: 3 tests fail), `r.orchestrates == project` replaced by `true` (an orchestrator of another project used: 2 tests), `!r.released` removed (a retired orchestrator used), submitter preferred over the orchestrator (orchestrator test), UI `project` dropped from `decideInput`, `noteTarget` condition inverted, `noteLine` wordings swapped (`progress.test.ts`). Ponytail: no new layer; `Sent` is a 3-field result struct replacing a tuple that had grown to three parts.
+
+## Mutation catch-up (suspended this sprint)
+`crates/agents/src/chantier.rs` (`clean_note`, `decide_with`, `submitter`, the history codec), `crates/cli/src/wiring/agents_chantier.rs` (`decide`, `note_push`), `crates/cli/src/wiring/agents_orchestrator.rs` (`of_project`).

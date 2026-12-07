@@ -49,6 +49,52 @@ Phase 5 applied by hand as an independent reader (`devil-advocate` skill: 7 axes
 ## Axes without a finding
 - Completeness of US-1 to US-3 against the plan: nothing left after fixes. Two-source merge (store wins, lowercase): sound given the naming convention. `crates/agents/` untouched: `Chantier::decode`, `decide`, `resume` exist with the claimed behaviour (`chantier.rs:358-383`; `back-` only to earlier phases). `to_validate` and `plan` match `builtin()`. Race on `decide`: reuses the lock of `transition`.
 
+## PR 3, iteration 1 (specs RG-ST52-9, 10, archi 14 to 18, plan T-8 to T-10): PASSES WITH RESERVES
+
+`devil-advocate` skill invoked; it returned its method only, applied by hand as an independent reader on the PR 3 addendum. Code read to check the claims: `chantier.rs` (`decide`, `Entry`, codec), `wake.rs` (`push_text`, `NOTE_MAX`), `agents_wake.rs` (`reserve_resume`, `push_tick`, `new_push`), `agents_chantier.rs` (`transition`, `write_step`), `agents_pilot.rs` (`write`), `agents_chantier_tests.rs` and `agents_progress_tests.rs` (callers of `write_step` and `decide`). No blocking finding.
+
+### [MAJOR] F-10 : The screen's field state after an answer is unspecified
+- **Axis**: Edge cases. **Source**: RG-ST52-10; `store.tsx` `decide` (a refusal such as `phase_transition_refused` re-reads and keeps the panel). **Tasks**: T-10.
+- **Description**: nothing says whether the typed note survives a refusal (window closed, someone answered first) or a success; a lost 500-character note on a refusal, or a stale note re-sent on the next plan round, are both possible.
+- **Proof**: the specs state the payload and the result lines only.
+- **Fix applied**: RG-ST52-10: the note is kept on a refusal, emptied on success, and the field is keyed by story.
+
+### [MAJOR] F-11 : A note must arrive whole, the 500 cap is only checked on the rule
+- **Axis**: Edge cases. **Source**: `wake.rs` `push_text` (body cut to `MSG_MAX` minus head and key, silently); case 36. **Tasks**: T-9.
+- **Description**: the cap of 500 is argued to be safe against the cut of the pushed body (1000), but no case proves the 500-character note reaches the tool unchanged with a long work item name and phase name.
+- **Proof**: case 33 uses a short note; a future change of the wording prefix could cut a note with no test failing.
+- **Fix applied**: case 36 extended: the text delivered to the tool for a 500-character note contains it whole.
+
+### [MINOR] F-12 : `show` is an open read, so any session reads every note
+- **Axis**: Sécurité. **Source**: RG-ST52-9 ("`show` history rows gain `note`"); `agents.push.list` hides push text from sessions on purpose. **Tasks**: T-9.
+- **Description**: the push text is withheld from a session's `push list`, but the same text is readable by every proven session through `show`.
+- **Proof**: contradiction of intent between the two reads.
+- **Resolution**: kept and stated (archi 15): the note is pilot-written text meant for a session of that work item, capped at 500, and the read route must be able to serve it when a push is lost (ST-38b decision 2). Not secret by construction; the pilot is told on the screen that sessions can read it (T-10 wording).
+
+### [MINOR] F-13 : Submitter without a tool reference
+- **Axis**: Cas d'erreur. **Source**: `reserve_resume` (`session_no_reference`). **Tasks**: T-9.
+- **Description**: a submitter record with no `tool_ref` accepts the push, which then fails its checks each tick.
+- **Resolution**: covered by the existing ST-38b rule (error recorded, alert after 10 minutes, `push list` shows it); no new case.
+
+### [MINOR] F-14 : `Entry` is a public struct
+- **Axis**: Régressions. **Source**: `chantier.rs` `Entry` (all fields `pub`). **Tasks**: T-8.
+- **Description**: a new field breaks any literal outside the crate.
+- **Resolution**: checked by search: the only constructors are `log` and `entry_of`; the existing `decide(option, now)` keeps its signature (callers in `crates/agents/tests/chantier.rs`, `agents_chantier_tests.rs`, `agents_end*_tests.rs` unchanged).
+
+## Axes without a finding
+Complétude: every rule has a case and a task. Cohérence: one push constructor, one delivery, presence rule untouched. Sécurité of the relay: text is cleaned (`strip_control`) and prefixed, the push goes to a session record of the same work item only. Régressions of the codec: key written only when non-empty, byte-identical records.
+
+## PR 3, verdict: PASSES WITH RESERVES
+F-10 and F-11 folded into the specs (below the cases); no arbitration needed beyond A-9 and A-10 (defaults taken).
+
+### PR 3, iteration 2 (A-9 decided: the project's orchestrator, T-11)
+Checked against `agents_orchestrator.rs` (`orchestrator_retire`, `list`), `arbitre_project.rs`, `arbitre_memory.rs` (`project_of`), `module.rs` (`ModuleStore`), `roadmap.ts` (`projectOf`).
+- **[MAJOR] F-15 : the server cannot derive the project.** `ops::projects` needs the raw store; `Context.store` is the agents module's namespace (`ModuleStore` has no cross-module read) and modules do not depend on each other. Resolution: the screen derives it with the existing `projectOf` and sends `project`; archi 19 states the trust (a lookup key, pilot-only action; a wrong key is a wrong recipient, never a wrong write).
+- **[MAJOR] F-16 : an empty project matches every non-orchestrator session.** `orchestrates` is empty on ordinary sessions, so a bare equality would send the note to any session. `of_project` returns none for an empty project; case 46 (`project` empty with an orchestrator of `p1` present) covers it.
+- **[MINOR] F-17 : a retired orchestrator.** `of_project` ignores released sessions (same predicate as `orchestrator_retire`); case 46.
+- **[MINOR] F-18 : the orchestrator's pseudo work item has no stored record.** `reserve_resume` loads none, so no phase gate applies; verified by the orchestrator delivery test.
+Verdict unchanged: passes with reserves, no blocking finding.
+
 ## Iteration 2 (specs v2, plan v2): PASSES WITH RESERVES
 
 Re-checked against the same code: no blocking finding left. Reserve: the presence behaviour relies on existing gate tests (`serve/tests_go.rs`); A-6 awaits Quentin (default (a) holds).

@@ -43,3 +43,17 @@ Total 190 min.
 - Risk: the pilot route needs the presence window (`gate.rs` `window`): Approve is disabled with a message while it is closed; a test run through the real route is not needed (existing gate tests).
 - Risk: a finished story of this repository (25 stories, all steps done) clutters the page: the screen groups stories with `current` empty and no tasks left under a collapsed "finished" line (T-6).
 - Risk: `decide validate` asked directly for a repo-only story: no record, the existing refusal (`chantier_unknown`) is shown; the buttons are absent (case 13).
+
+## PR 3: the note (T-8 to T-10), full cycle
+
+Phases 1 to 4 for this slice are this addendum (specs RG-ST52-9, 10, cases 33 to 44; archi decisions 14 to 18). Mutation testing stays suspended: each behaviour has one test tried against one wrong variant, listed in the PR body. `crates/agents` is touched on purpose (see archi): only `chantier.rs`.
+
+| Task | Content | Files | Min |
+|---|---|---|---|
+| T-8 | Rules: `Entry.note`, codec (key only when non-empty, optional on decode, non-string refused), `decide_with` (clean, cap 500, resume only), `submitter`; tests of cases 35 to 38, 41 and `submitter`; each tried against one wrong variant | `crates/agents/src/chantier.rs`, `crates/agents/tests/chantier.rs` | 30 |
+| T-9 | Wiring: descriptor (`note`, `push`, `show` history `note`), `decide` under the lock with the push in the same batch (`write_step_with`), `new_push` `pub(super)`; contract line; tests of cases 33, 34, 39, 40, 42, 43 | `wiring/agents_chantier.rs`, `agents_wake.rs`, `agents_wake_tests.rs`, `CONTRIBUTING.md` | 40 |
+| T-10 | Screen: `NOTE_MAX`, `decideInput`, `noteLine` with tests (case 44); textarea on Request changes; `store.decide` takes the note and shows `noteLine`; "not sent" wording removed; rebuilt `crates/web/dist` | `progress.ts`, `progress.test.ts`, `store.tsx`, `screens/Progress.tsx`, `crates/web/dist/` | 25 |
+
+| T-11 | A-9 decided: recipient = the project's orchestrator, else the submitter. `project` input and `sent_to` output; `of_project`; screen derives the project (`projectOf`), says where the note goes, sends `project`; contract line; tests of cases 45 to 48; dist rebuilt | `wiring/agents_chantier.rs`, `agents_orchestrator.rs`, `agents_wake_tests.rs`, `progress.ts`, `progress.test.ts`, `store.tsx`, `screens/Progress.tsx`, `CONTRIBUTING.md`, `crates/web/dist/` | 40 |
+
+Order: T-8, T-9, T-10, T-11 sequential (each needs the previous output). Risks: `agents_wake.rs`, `agents_chantier.rs` may also be edited by other sessions (ST-70, ST-61): the diff here is small; whoever merges second rebases.
