@@ -1,6 +1,6 @@
-# Implementation plan: ST-50, Orchestrator per project and its chat (v2)
+# Implementation plan: ST-50, Orchestrator per project and its chat (v3)
 
-Phase 4 applied by hand: the `planner` skill returned instructions only; its format and rules were followed. v2: devil's advocate iteration 1 applied (`05_da_review.md`); v1 is in git history.
+Phase 4 applied by hand: the `planner` skill returned instructions only; its format and rules were followed. v2: devil's advocate iteration 1 applied (`05_da_review.md`); v3 (2026-12-07): A-6 answered (b), the pilot action `agents.orchestrator.retire` is built in T-5b (new, 40 min); v1 is in git history.
 
 ## Traceability
 - Inputs: `01_story.md`, `02_specs.md` (RG-ST50-*, INV-ST50-*, PROP-ST50-*), `03_archi.md`; frame `.ctdd/cadre/04_plan.md` v4.3 epic 2, sheet ST-50 (L, strong, ≈ 4 h) and PL-17.
@@ -17,12 +17,12 @@ Phase 4 applied by hand: the `planner` skill returned instructions only; its for
 - **One writer at a time**: PR 1 below is the only PR of this story that touches `crates/agents/` and `agents_session.rs`; no other lane-A story may hold either while it is open (v4.3 rule for epic sessions). PR 2 touches only `crates/web` (lane U) and may overlap another lane-A story.
 - Mutation testing is **suspended this sprint** (`AGENTS.md`): no task runs it; the catch-up covers `crates/agents/src/orchestrator.rs` and `agents_orchestrator.rs`. Every test asserts literal values and boundaries; each is tried against one broken variant and the PR says so ("wrong case tried").
 - **Reserved name and no-merge guard (devil's advocate F-1, F-3)**: T-2 adds two refusals the v1 plan lacked: the plain launch refuses names starting `orch-`; a merge deposit by a proven orchestrator is refused. Both are one branch each.
-- Estimates are human-scale. Sum of tasks: 540 min (v1 sum was 540; T-2 and T-7 grew, T-3, T-4 and T-8 shrank). Divided as agents work (at least 3) it is about 3 h against the ≈ 4 h of the sheet: the margin pays for the ST-38b rebase and the live-run wait. If time is short, **T-8 (Sessions message box) is the cut**: it is the only part the sheet's journey 01 does not need (03a is Journey 3).
+- Estimates are human-scale. Sum of tasks: 580 min (v2: 540, plus 40 for T-5b `retire`). Divided as agents work (at least 3) it is about 3 h against the ≈ 4 h of the sheet: the margin pays for the ST-38b rebase and the live-run wait. If time is short, **T-8 (Sessions message box) is the cut**: it is the only part the sheet's journey 01 does not need (03a is Journey 3).
 - **Task status**: `state.json` holds the `tasks` map; the implementing agent updates it at the start and end of each task (`AGENTS.md`).
-- Two PRs, each green by itself: **PR 1** (T-1 to T-5: the server; the only PR of the story that touches `crates/agents/`; it also edits ST-38b's `agents_wake.rs` for visibility only), **PR 2** (T-6 to T-8: the interface, with `crates/web/dist` rebuilt; green without PR 1 because every action is greyed when the catalogue lacks it, and `scripts/ci.sh` runs the committed-build check). If PR 1 proves too heavy to review (about 6 Rust files and 360 min human), the cut is between T-3 and T-4: T-1 to T-3 need only ST-38b PR 1, T-4 and T-5 need PR 2 (named, not planned).
+- Two PRs, each green by itself: **PR 1** (T-1 to T-5b: the server; the only PR of the story that touches `crates/agents/`; it also edits ST-38b's `agents_wake.rs` for visibility only), **PR 2** (T-6 to T-8: the interface, with `crates/web/dist` rebuilt; green without PR 1 because every action is greyed when the catalogue lacks it, and `scripts/ci.sh` runs the committed-build check). If PR 1 proves too heavy to review (about 6 Rust files and 400 min human), the cut is between T-3 and T-4: T-1 to T-3 need only ST-38b PR 1, T-4, T-5b and T-5 need PR 2 (named, not planned).
 
 ## Technical context
-- **Codebase**: `arbitre-agents` (new `orchestrator.rs`; one `mod` line, seven ids), wiring (new `agents_orchestrator.rs`; edits to `agents.rs`, `agents_session.rs`), UI (`crates/web/ui/src`, new `screens/Orchestrator.tsx`; edits to `model.ts`, `greyed.ts`, `projects.ts`, three screens), `crates/web/dist` rebuilt.
+- **Codebase**: `arbitre-agents` (new `orchestrator.rs`; one `mod` line, eight ids), wiring (new `agents_orchestrator.rs`; edits to `agents.rs`, `agents_session.rs`), UI (`crates/web/ui/src`, new `screens/Orchestrator.tsx`; edits to `model.ts`, `greyed.ts`, `projects.ts`, three screens), `crates/web/dist` rebuilt.
 - **Stack**: Rust 2024, `proptest`, `SimLauncher`, `SimRepo`; React 19, TypeScript, Tailwind (no new package); `node --test` for the pure mappers. **No new dependency, no new crate.**
 - **Patterns**: pure rules plus thin wiring; launch lock; `pilot_only`; add-only fields (`03_archi.md`).
 
@@ -38,7 +38,7 @@ Phase 4 applied by hand: the `planner` skill returned instructions only; its for
 - A live view or terminal: ST-51.
 - A WebSocket or a new timer for the chat: not built; the store generation long poll and the 10 s refresh already carry it.
 - A `limit` input on the thread, `THREAD_DEFAULT`/`THREAD_MAX` and `limit_invalid`: not built (the UI never passes one); the thread returns the last 200. Three error ids for one `say` check (`say_empty`, `say_invalid`, `doing_invalid`): one id. Nine ids became seven, one of them new for a need the review found.
-- A `retire` gesture and a release path for the pseudo work item: not built (A-6); the cost is stated in the specs (RG-ST50-1.2).
+- A record for the pseudo work item so `end` works: not built (A-6 (c), rejected); the exit is the pilot action `retire` (T-5b). ST-39's copy-return rules for the orchestrator's copy: not built, the copy is kept (RG-ST50-1.6).
 - A copy of the pilot's messages in `agents/chat`: not built (derived from the pushes); the separate `chat` record stays because no existing record can hold the orchestrator's words (a push is a delivery machine, `agents.report` carries items).
 
 ### Under-engineering detected
@@ -61,7 +61,7 @@ Phase 4 applied by hand: the `planner` skill returned instructions only; its for
 | R-5 | The `agents_session.rs` edits conflict with another story | Medium | rebase pain | one writer rule; the edits are field additions and one branch |
 | R-6 | The full read of the chat category grows | Low | slow `thread` | `ponytail:` in code and `03_archi.md`; a measure in T-5 (1000 messages) |
 | R-7 | Dist drift (build differs from sources) | Low | CI red | `npm ci && npm run build` in T-8, `dist` committed in the same PR |
-| R-8 | A lost or broken orchestrator blocks its project (no exit, A-6) | Low | the pilot edits the store or re-links with `attach` | stated in RG-ST50-1.2; the answer to A-6 decides a `retire` gesture |
+| R-8 | A lost or broken orchestrator blocks its project | Low | `agents.orchestrator.retire` (T-5b), then a new start; `attach` re-links a lost conversation | RG-ST50-1.6; A-6 (b) |
 | R-9 | ST-38b changes the wrapped push text | Medium | the pilot's side of the thread shows the wrapper | `pilot_text` returns the line whole when it does not match; row 68 pins the format; the plan re-reads `origin/st-38b/pr2` before T-4 |
 
 ## Tasks
@@ -69,7 +69,7 @@ Phase 4 applied by hand: the `planner` skill returned instructions only; its for
 ### T-1 : The pure rules
 - **Zone**: Core / Full. **Refs**: RG-ST50-1.1 (validation), 1.2 (`check_unique`), 1.3 (`chantier_of`, `reserved`), 1.4 (`prompt`), 2.2 (`doing_shown`), 3.2 (`validate_say`), 3.3 (`thread`, `pilot_text`); INV-ST50-3, 6, 7; matrix rows 9, 14, 23, 29 to 32, 36, 38, 39, 41, 44, 63 (pure part), 68.
 - **Dependencies**: none (ST-38b not needed).
-- **Deliverable**: `crates/agents/src/orchestrator.rs` and its tests `crates/agents/tests/orchestrator.rs`; `mod orchestrator;` in `lib.rs`; the seven error ids in `refusal.rs`.
+- **Deliverable**: `crates/agents/src/orchestrator.rs` and its tests `crates/agents/tests/orchestrator.rs`; `mod orchestrator;` in `lib.rs`; the eight error ids in `refusal.rs` (`orchestrator_unknown` for T-5b).
 - **Completion**: literal tests: `chantier_of("acme")` is `orch-` plus the 12 hex characters of its sha256 (value written in the test) and a valid work item name; `validate_project` at 0, 1, 64, 65 characters, trimmed, control character; `validate_say` at 0, 1, 4000, 4001 (text), 0, 1, 140, 141 (doing), neither (all `say_invalid`), whitespace collapse, newline kept in text and removed from doing, bidi override and ANSI removed; `reserved` on `orch-0123456789ab`, `orch-`, `orch`, `orchestra`; `pilot_text` on a line built by the real `push_text` shape (prefix, text, ` [key]`), on a line without prefix, with another key, and on an empty text; `doing_shown` for each of the six states (live and not), with and without a value; `prompt` literal text, ≤ 1000, never starts with `-`, name with a control character; `check_unique` empty, one stopped, one active; `thread`: order by `(at, source, id)` (the pilot's `push-b` before `m-a` on equal time, `m-1` before `m-2`), the cut keeps the last 200 of 201, empty inputs; proptest: for any two input lists the result is sorted and at most 200 long and contains the last 200 of the union.
 - **Effort**: M (60).
 
@@ -96,10 +96,17 @@ Phase 4 applied by hand: the `planner` skill returned instructions only; its for
 
 ### T-5 : End to end, restart, documents · PR 1
 - **Zone**: Generic (tests, docs). **Refs**: all of PR 1; PROP-ST50-1.
-- **Dependencies**: T-4.
-- **Deliverable**: `crates/cli/tests/agents_orchestrator.rs`: the binary against one store: start; the pilot sends; the tick delivers (ST-38b) with `SimLauncher`; the orchestrator (a proven caller with the session's token) says text and doing; `list` and `thread` read the exchange; the process is dropped and rebuilt on the same store, the stop and wake by a push, a second orchestrator session seeded after the first is marked `released` in the store (no action does it): the thread reads the same rows plus the new (row 45); a read of 1000 messages is timed and its figure written in the decision file (R-6). `docs/decisions/ST-50-orchestrator.md` (the why: designation field, pseudo work item, its re-check condition and the reserved prefix, no exit and A-6, no merge deposit, `say` against the transcript, derived and unwrapped pilot side, thread belongs to the pilot, the A-1 transport ceiling and the PL-17 outcome of this cycle, what ST-52, ST-55 and ST-51 read). `CONTRIBUTING.md`: the seven ids, records, session fields, actions, the reserved `orch-` prefix, glossary (`orchestrator`, `say`, `doing`, `thread`, `pseudo work item`). The list of pilot actions for the interface fiche.
+- **Dependencies**: T-5b.
+- **Deliverable**: `crates/cli/tests/agents_orchestrator.rs`: the binary against one store: start; the pilot sends; the tick delivers (ST-38b) with `SimLauncher`; the orchestrator (a proven caller with the session's token) says text and doing; `list` and `thread` read the exchange; the process is dropped and rebuilt on the same store, the stop and wake by a push, the orchestrator retired by the real `retire` and a second one started: the thread reads the same rows plus the new (row 45); a read of 1000 messages is timed and its figure written in the decision file (R-6). `docs/decisions/ST-50-orchestrator.md` (the why: designation field, pseudo work item, its re-check condition and the reserved prefix, `retire` as the exit (A-6 (b)) and the kept copy, no merge deposit, `say` against the transcript, derived and unwrapped pilot side, thread belongs to the pilot, the A-1 transport ceiling and the PL-17 outcome of this cycle, what ST-52, ST-55 and ST-51 read). `CONTRIBUTING.md`: the eight ids, records, session fields, actions (five, `agents.orchestrator.retire` among them, `pilot_only`), the reserved `orch-` prefix, glossary (`orchestrator`, `say`, `doing`, `thread`, `pseudo work item`). The list of pilot actions for the interface fiche.
 - **Completion**: `scripts/ci.sh` green; the PR body states the wrong cases tried and where the trade-offs are in the code; draft PR, marked ready when green; opened only after ST-38b PR 1 and PR 2 are on `main`.
 - **Effort**: M (60).
+
+### T-5b : Retire · PR 1
+- **Zone**: Core / Full (a pilot action that stops a session and releases a record). **Refs**: RG-ST50-1.6; INV-ST50-9, INV-ST50-2; matrix rows 4, 21, 41, 70 to 76; PROP-ST50-1.
+- **Dependencies**: T-2 (start, record fields), T-4 (the thread and the push layout for rows 41 and 70).
+- **Deliverable**: `agents_orchestrator.rs`: `retire {project}` (validation, launch lock, find the non-released session of the project, `orchestrator_unknown`; stop a live one through the core of `session_stop`; release the record as `Sessions::release` does in `agents_end.rs`: remove `<data>/sessions/<id>`, write `released = 1`; copy untouched; output `{result, project, session, stopped, copy}`); `pub(super)` on those two pieces, no behaviour change; descriptor (`pilot_only`) and dispatch in `agents.rs`; the id `orchestrator_unknown` (T-1 holds the list); `ponytail:` on the kept copy.
+- **Completion**: rows 70 to 76 against a real store with `SimLauncher`: retire a live orchestrator (`stopped yes`, launcher `stop` called once, record `released`, private files gone, copy dir and a file in it unchanged, chat and push records byte for byte), retire a stopped one (no `stop` call), then `start` works and the thread shows both sessions; retire with none and with only a released one (`orchestrator_unknown`, nothing written); invalid project; `copy_in_use` and a failing `stop` leave the record unreleased; the catalogue of a session lacks `retire` and a session call is refused (row 73); a pending push to the stopped orchestrator, retired before the tick, is `skipped` and shown (row 41); the **wrong cases**: release without stopping a live session, row 70 fails (launcher `stop` count); remove the copy, row 76 fails; skip the `orchestrator_unknown` check, row 72 fails. Rows 4, 21 and 41 now use `retire` instead of a seeded record.
+- **Effort**: S (40).
 
 ### T-6 : Read model and words (UI, pure)
 - **Zone**: not Rust (client tests). **Refs**: RG-ST50-4.1 to 4.3, 4.5; PROP-ST50-2; matrix rows 49 to 51, 55, 58, 61.
@@ -125,7 +132,7 @@ Phase 4 applied by hand: the `planner` skill returned instructions only; its for
 ## Execution order
 
 ```
-PR 1:  T-1 ──→ T-2 ──→ T-3 ──→ T-4 ──→ T-5          (open after ST-38b PR 1 and PR 2 are on main)
+PR 1:  T-1 ──→ T-2 ──→ T-3 ──→ T-4 ──→ T-5b ──→ T-5   (open after ST-38b PR 1 and PR 2 are on main)
 PR 2:  T-6 (parallel to PR 1) ──→ T-7 ──→ T-8        (merge after PR 1; T-8 needs ST-38b PR 2)
 ```
 
@@ -141,5 +148,6 @@ PR 2:  T-6 (parallel to PR 1) ──→ T-7 ──→ T-8        (merge after PR
 | INV-ST50-6 | T-1, T-3 | rows 18, 23 |
 | INV-ST50-7 | T-1, T-4 | rows 36 to 41, 44, 68, proptest of the merge |
 | INV-ST50-8 | T-2 | rows 65, 66; wrong case: remove the refusal |
-| PROP-ST50-1 | T-5 | row 45: rebuild, stop and wake, seeded release and restart |
+| INV-ST50-9 | T-5b | rows 70 to 76; wrong cases: no stop of a live session, remove the copy, skip the unknown check |
+| PROP-ST50-1 | T-5, T-5b | row 45: rebuild, stop and wake, retire and restart |
 | PROP-ST50-2 | T-6, T-7 | `node --test` of every sentence and label; the build |
