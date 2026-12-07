@@ -13,7 +13,7 @@ use crate::agenda::Agenda;
 use crate::dayplan::{capacities, count};
 use crate::item::{self, object};
 use crate::week::{self, Candidate, Line, WeekPlan};
-use crate::{Pile, action, is_plan_question, prop, text_schema, today, write};
+use crate::{Pile, action, prop, text_schema, today, write};
 
 fn window_error(m: impl Into<String>) -> ActionError {
     ActionError::refusal("week_window_invalid", m.into())
@@ -41,7 +41,6 @@ fn window_input(input: &Value) -> Result<(Option<&str>, Option<i64>), ActionErro
 pub(crate) fn candidates(pile: &Pile) -> Vec<Candidate> {
     (pile.order.iter())
         .filter_map(|r| pile.find(&r.id))
-        .filter(|i| !is_plan_question(i))
         .map(|i| {
             let ext = pile.ext(i);
             Candidate {

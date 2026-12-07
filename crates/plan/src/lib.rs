@@ -29,8 +29,7 @@ use alloc::vec::Vec;
 use arbitre_core::{
     ActionDescriptor, ActionError, ApplyError, Cause, Change, Clock, Context, Item, ItemApplyError,
     ItemOp, ItemType, LocalBoxFuture, LoggedAs, Module, ModuleStore, Output, Problem, Property,
-    Recipient, RecordId, Schema, Status, Store, StoreError, StoredStatus, Value, is_work,
-    may_set_status,
+    Recipient, RecordId, Schema, Status, Store, StoreError, StoredStatus, Value, may_set_status,
 };
 use arbitre_core::{Edge, playable, unblocks};
 
@@ -39,6 +38,7 @@ use stack::Ranked;
 
 use item::object;
 pub use item::*;
+pub(crate) use question::is_work;
 pub use question::{is_plan_question, option_day};
 
 /// The module `plan`; with an agenda, the capacity of a day follows the calendar (ST-09).
