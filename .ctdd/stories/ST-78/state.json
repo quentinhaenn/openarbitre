@@ -1,9 +1,41 @@
 {
-  "feature": "ST-78 \u2014 Project setup (trust, first knowledge base, epics to import)",
+  "feature": "ST-78 — Project setup (trust, first knowledge base, epics to import)",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": "pilot need 2026-12-07",
   "cycle": "full",
-  "current_phase": 1,
+  "current_phase": 5,
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "setup.rs (key, names, ALLOWED, prompt, no-resume), 8 error ids, 5 unit tests",
+      "at": "2026-12-07T22:30:00+01:00",
+      "pr": 1
+    },
+    "T-2": {
+      "status": "done",
+      "note": "LaunchSpec.tools and --restricted --tools; live test measured 2026-12-07: hook silent, path and symlink reads refused; setup_unsafe dropped",
+      "at": "2026-12-07T23:59:00+01:00",
+      "pr": 1
+    },
+    "T-3": {
+      "status": "done",
+      "note": "agents.trust.set, agents.setup.start, setup branch of reserve, resume and send refusal, 15 unit tests",
+      "at": "2026-12-07T22:50:00+01:00",
+      "pr": 1
+    },
+    "T-4": {
+      "status": "done",
+      "note": "deny-by-default gate in mcp/call.rs, catalogue test and MCP test through the binary",
+      "at": "2026-12-07T22:55:00+01:00",
+      "pr": 1
+    },
+    "T-5": {
+      "status": "done",
+      "note": "CONTRIBUTING.md and glossary lines, pilot.rs action list",
+      "at": "2026-12-07T23:00:00+01:00",
+      "pr": 1
+    }
+  },
   "phases": {
     "1_story": {
       "status": "validated",
@@ -16,19 +48,31 @@
         "A-5",
         "A-6"
       ],
-      "validated": "2026-12-07 (pilot: all defaults)"
+      "validated": "2026-12-07 (pilot: all defaults)",
+      "note": "v2: phases 1 to 4 in one sheet"
     },
     "2_specs": {
-      "status": "todo"
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-78/01_story.md",
+      "note": "N-1, N-2, N-3 accepted 2026-12-07; no product cap; Q-4 closed: round limit 70/35"
     },
     "3_archi": {
-      "status": "todo"
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-78/01_story.md"
     },
     "4_plan": {
-      "status": "todo"
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-78/01_story.md",
+      "zones": ".ctdd/stories/ST-78/zones.toml",
+      "note": "v3.1: pass 2 folded; 2 PRs: T-1..T-5 (Full list, MCP dispatch), T-6..T-9 (Std, Gen)",
+      "version": "v3.1"
     },
     "5_da": {
-      "status": "todo"
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-78/05_da_review.md",
+      "verdict": "RESERVES",
+      "pass": 2,
+      "note": "pass 2 RESERVES folded in v3.1; skeleton may start. Was: pass 2 (folded points): RESERVES. Majors P2-1 (submit/mark lost update), P2-2 (symlink out of the copy, live test), P2-3 (per-round count limit 70/35, Q-4 decision: semantics). Pass 1 blocking F-1, F-2, F-9, F-10 folded"
     },
     "6_skeleton": {
       "status": "todo"
@@ -37,7 +81,10 @@
       "status": "todo"
     },
     "8_review": {
-      "status": "todo"
+      "status": "done",
+      "verdict": "APPROVED after fixes",
+      "file": ".ctdd/stories/ST-78/07_review_pr1.md",
+      "note": "PR 1: R-1 (restore under lock, only if the record names no existing session), R-2, R-3, R-7 fixed with tests; R-5, R-6 left; live test strengthened, setup_unsafe dropped. PR 2 review to come"
     }
   }
 }

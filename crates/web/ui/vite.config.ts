@@ -8,7 +8,7 @@ export default defineConfig({
   build: {
     outDir: '../dist',
     emptyOutDir: true,
-    // Unhashed names (fixed file set).
+    // Unhashed names: a fixed file set lets the merge driver rebuild dist (ST-73).
     rollupOptions: {
       output: {
         entryFileNames: 'assets/[name].js',

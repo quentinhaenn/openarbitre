@@ -73,6 +73,9 @@ pub fn launch_args(spec: &LaunchSpec) -> Vec<String> {
         ]
         .map(String::from),
     );
+    if let Some(t) = &spec.tools {
+        a.extend(["--restricted", "--tools", t].map(String::from));
+    }
     if let Some(p) = &spec.prompt {
         a.extend(["--".to_string(), p.clone()]);
     }

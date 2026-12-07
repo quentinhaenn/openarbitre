@@ -1,7 +1,6 @@
-# ST-51 zones: format in CONTRIBUTING.md. A file not listed gets Full.
-# Full: the pure rules (caps, size, ring, who may enter a session) and the open/close actions (an
-# authorization boundary). Std: the pty, registry and stream glue, whose rules are the Full ones.
-# Gen: the binary test. The interface (crates/web/ui, dist) is not Rust and has no zone.
-Full = ["crates/agents/src/terminal.rs", "crates/cli/src/wiring/agents_terminal.rs"]
+# ST-51 zones (redo 2026-12-07): format in CONTRIBUTING.md. A file not listed gets Full.
+# Full: the route that gates a shell (window, origin, allowed directories). Std: the pty and its
+# supervisor. Gen: the tests. The interface (crates/web/ui, dist) is not Rust and has no zone.
+Full = ["crates/cli/src/serve/terminal_route.rs"]
 Std = ["crates/cli/src/serve/terminal.rs"]
-Gen = ["crates/cli/tests/serve_terminal.rs"]
+Gen = ["crates/cli/src/serve/terminal_tests.rs", "crates/cli/src/serve/tests_terminal.rs"]

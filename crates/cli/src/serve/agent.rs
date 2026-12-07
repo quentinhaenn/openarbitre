@@ -140,7 +140,7 @@ pub fn install(host: &Host, i: &Install) -> Result<Value, ActionError> {
     if !i.web_src.join("index.html").is_file() {
         return Err(ActionError::refusal(
             "interface_not_built",
-            "the interface is not built: run scripts/build-ui.sh, then retry",
+            "the interface is not built: run npm run build in crates/web/ui, then retry",
         ));
     }
     let (plist_path, log) = (host.plist_path(), host.log_path());

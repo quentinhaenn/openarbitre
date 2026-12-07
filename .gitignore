@@ -4,4 +4,3 @@ __pycache__/
 .claude/
 .ctdd/cadre/formal/*.png
 .ctdd/cadre/formal/*.pdf
-/crates/web/dist

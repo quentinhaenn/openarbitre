@@ -95,6 +95,7 @@ fn the_argument_vector_is_exact_and_never_carries_the_token() {
         ],
         prompt: Some("--do it".into()),
         max_budget_usd: None,
+        tools: None,
     };
     let args = launch_args(&spec);
     assert_eq!(
@@ -136,4 +137,28 @@ fn model_effort_budget_and_prompt_are_optional() {
     assert!(!args.contains(&"--".to_string()));
     let at = args.iter().position(|a| a == "--max-budget-usd").unwrap();
     assert_eq!(args[at + 1], "0.10");
+}
+
+#[test]
+fn tools_add_restricted_and_the_list_once_and_none_adds_neither() {
+    let confined = LaunchSpec {
+        name: "oa-s".into(),
+        tools: Some("Read,Grep,Glob".into()),
+        prompt: Some("go".into()),
+        ..LaunchSpec::default()
+    };
+    let args = launch_args(&confined);
+    let at = args.iter().position(|a| a == "--restricted").unwrap();
+    assert_eq!(
+        args[at..at + 3],
+        ["--restricted", "--tools", "Read,Grep,Glob"]
+    );
+    assert_eq!(args.iter().filter(|a| *a == "--restricted").count(), 1);
+    assert_eq!(args.iter().filter(|a| *a == "--tools").count(), 1);
+    // the prompt stays last, after `--`; our MCP set stays the only one
+    assert_eq!(args[args.len() - 2..], ["--", "go"]);
+    assert!(args.contains(&"--strict-mcp-config".to_string()));
+    let plain = launch_args(&LaunchSpec::default());
+    assert!(!plain.contains(&"--restricted".to_string()));
+    assert!(!plain.contains(&"--tools".to_string()));
 }
