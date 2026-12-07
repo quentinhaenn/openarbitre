@@ -65,6 +65,8 @@ fn event(e: CalEvent) -> Event {
         },
         free: e.free,
         own: e.own,
+        // ponytail: the title joins here once `CalEvent` has one (ST-84 PR 1).
+        title: String::new(),
     }
 }
 
@@ -546,6 +548,7 @@ mod tests {
                 response: Response::Tentative,
                 free: true,
                 own: true,
+                title: String::new(),
             }
         );
         assert_eq!(

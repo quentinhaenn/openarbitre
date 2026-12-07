@@ -1,0 +1,54 @@
+{
+  "feature": "ST-86 — What's left, milestones and Gantt",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": "pilot need 2026-12-07",
+  "current_phase": 7,
+  "phases": {
+    "1_story": {
+      "status": "validated",
+      "file": ".ctdd/stories/ST-86/01_story.md",
+      "note": "validated by the pilot 2026-12-07; A-1 to A-8 accepted, capacity per environment in the plan module (section 8)"
+    },
+    "2_specs": {
+      "status": "skipped (folded in the sheet, light cycle for PR 1)"
+    },
+    "3_architecture": {
+      "status": "skipped (folded in the sheet, light cycle for PR 1)"
+    },
+    "4_devil_advocate": {
+      "status": "skipped (folded in the sheet, light cycle for PR 1)"
+    },
+    "5_plan": {
+      "status": "skipped (folded in the sheet, light cycle for PR 1)"
+    },
+    "6_skeleton": {
+      "status": "skipped (folded in the sheet, light cycle for PR 1)"
+    },
+    "7_implementation": {
+      "status": "in_progress",
+      "note": "PR 1 what is left"
+    }
+  },
+  "ddd_zone": "full",
+  "cycle": "full (PR 1: light)",
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "pure remaining + agents.roadmap.left (CLI, MCP, interface)",
+      "at": "2026-12-07T00:00:00Z",
+      "pr": 1
+    },
+    "T-2": {
+      "status": "in_progress",
+      "note": "What is left tab, default of Progress (UI)",
+      "at": "2026-12-07T00:00:00Z",
+      "pr": 1
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "docs, local checks, draft PR",
+      "at": "2026-12-07T00:00:00Z",
+      "pr": 1
+    }
+  }
+}
