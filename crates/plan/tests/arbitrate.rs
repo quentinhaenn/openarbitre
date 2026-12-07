@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use arbitre_core::*;
-use arbitre_plan::Plan;
 use arbitre_plan::agenda::{AgendaError, Event, Response, SimAgenda};
+use arbitre_plan::{Plan, is_plan_question};
 
 /// 2026-01-15 (a Thursday) 14:05 UTC.
 const NOW: u64 = 1_768_485_900_000;
@@ -23,9 +23,13 @@ struct M {
 }
 
 fn m(connected: bool) -> M {
+    on_device(1, connected)
+}
+
+fn on_device(device: u128, connected: bool) -> M {
     let sim = Rc::new(SimAgenda::default());
     M {
-        store: SimStore::new(DeviceId::from_u128(1)),
+        store: SimStore::new(DeviceId::from_u128(device)),
         clock: SimClock::new(NOW),
         plan: if connected {
             Plan::with_agenda(Box::new(sim.clone()))
@@ -185,6 +189,38 @@ impl M {
             .record
             .id
             .clone()
+    }
+
+    /// The question items of `plan`, whatever their status.
+    fn questions(&self) -> Vec<Item> {
+        let view = ModuleStore::new(&self.store, "plan", Author::CliUser, &self.clock);
+        let (items, _) = ready(view.items()).unwrap();
+        items.into_iter().filter(is_plan_question).collect()
+    }
+
+    /// The pilot answers question `id` with `option` (the `Choose` of `arbitre.item.answer`).
+    fn answer(&self, id: &str, option: &str) {
+        let ops = [ItemOp::Choose {
+            id: id.into(),
+            option: option.into(),
+        }];
+        let run = apply_items(
+            &self.store,
+            &self.clock,
+            Author::UiUser,
+            Actor::Pilot,
+            vec![],
+            &ops,
+            &[],
+        );
+        ready(run).expect("answered");
+    }
+
+    /// Everything this device wrote, applied on `other`.
+    fn sync_to(&self, other: &M) {
+        let all = ready(self.store.writes_since(Position::START)).unwrap();
+        let batch: Vec<_> = all.into_iter().map(|(_, w)| w).collect();
+        ready(other.store.apply(&batch)).expect("merge");
     }
 
     fn plan_records(&self) -> usize {
@@ -512,13 +548,29 @@ fn case_15_a_second_urgent_item_that_does_not_fit_is_a_question_not_a_change() {
         "today anyway: 480 of 360 min, 120 over"
     );
     assert_eq!(list(&d, "changes").len(), 1, "u2 gets no change");
-    let before = m.plan_records();
     let out = m.apply(&[]).unwrap();
-    assert_eq!((int(&out, "planned"), int(&out, "asked")), (1, 0));
-    assert_eq!(m.plan_records(), before, "PR 1 stores no question");
+    assert_eq!((int(&out, "planned"), int(&out, "asked")), (1, 1));
+    let stored = m.questions();
+    assert_eq!(stored.len(), 1);
+    let (it, opts) = (&stored[0], &stored[0].options);
+    assert_eq!(it.id, text(q, "id"));
+    assert_eq!(
+        (it.kind, it.recipient, it.origin_object.as_deref()),
+        (
+            ItemType::PendingDecision,
+            Recipient::Pilot,
+            Some(text(q, "item").as_str())
+        )
+    );
+    assert_eq!(it.creator.as_text(), "plan");
+    assert_eq!(opts.len(), 2);
+    assert_eq!(opts[1].0, format!("plan:{}", date(1)));
+    let again = m.day();
+    assert_eq!(text(&list(&again, "questions")[0], "state"), "open");
     assert_eq!(
         m.planned().values().filter(|d| *d == "not planned").count(),
-        1
+        1,
+        "u2 only: the question is not listed"
     );
 }
 
@@ -741,4 +793,212 @@ fn properties_hold_over_generated_days() {
         );
         assert_eq!(m.planned(), after, "seed {seed}");
     }
+}
+
+/// Two urgent items of 240 minutes: the first stays, the second asks. Returns the second's id.
+fn urgent_pair(m: &M) -> String {
+    m.hot("u1", 240);
+    m.hot("u2", 240);
+    let d = m.day();
+    text(&list(&d, "questions")[0], "item")
+}
+
+fn ids_of(v: &[Item]) -> Vec<String> {
+    v.iter().map(|i| i.id.clone()).collect()
+}
+
+#[test]
+fn case_54_applying_twice_stores_one_question() {
+    let m = m(false);
+    urgent_pair(&m);
+    assert_eq!(int(&m.apply(&[]).unwrap(), "asked"), 1);
+    let out = m.apply(&[]).unwrap();
+    assert_eq!((int(&out, "asked"), int(&out, "retired")), (0, 0));
+    assert_eq!(m.questions().len(), 1);
+}
+
+#[test]
+fn case_41_a_question_is_not_work() {
+    let m = m(false);
+    urgent_pair(&m);
+    m.apply(&[]).unwrap();
+    let d = m.day();
+    assert_eq!(
+        int(field(&d, "before"), "load"),
+        480,
+        "two tasks, no question"
+    );
+    assert_eq!(stay(&d).len(), 1);
+    assert!(list(&d, "moves").is_empty() && list(&d, "changes").is_empty());
+    let q = &m.questions()[0];
+    let listed = m.call("plan.list", inp(&[])).unwrap();
+    assert!(list(&listed, "items").iter().all(|i| text(i, "id") != q.id));
+    for name in ["plan.edit", "plan.move"] {
+        let e = m.call(name, inp(&[("id", s(&q.id)), ("day", s("2099-01-01"))]));
+        assert!(e.is_err(), "{name} reaches a question");
+    }
+    let day = m.call("plan.day", inp(&[])).unwrap();
+    assert_eq!((int(&day, "load"), int(&day, "later")), (480, 0));
+    let week = m.call("plan.week", inp(&[("span", n(14))])).unwrap();
+    let in_week = list(&week, "days")
+        .iter()
+        .flat_map(|d| list(d, "items"))
+        .any(|i| text(i, "id") == q.id);
+    assert!(!in_week);
+    let ov = m.call("plan.overflow", inp(&[])).unwrap();
+    assert!(list(&ov, "moves").iter().all(|x| text(x, "id") != q.id));
+}
+
+#[test]
+fn case_43_a_question_whose_item_now_fits_is_retired_and_the_item_gets_its_change() {
+    let m = m(false);
+    let u2 = urgent_pair(&m);
+    m.apply(&[]).unwrap();
+    let qid = m.questions()[0].id.clone();
+    m.edit(&u2, &[("minutes", n(60))]);
+    let d = m.day();
+    assert_eq!(texts(&d, "retire"), std::slice::from_ref(&qid));
+    assert!(list(&d, "questions").is_empty());
+    assert!(texts(&d, "changes").iter().any(|c| c.starts_with(&u2)));
+    let out = m.apply(&[]).unwrap();
+    assert_eq!((int(&out, "retired"), int(&out, "asked")), (1, 0));
+    assert_eq!(m.questions()[0].stored, StoredStatus::Deleted);
+    assert_eq!(m.planned()["u2"], date(0));
+}
+
+#[test]
+fn case_45_57_a_retired_question_is_never_recreated() {
+    let m = m(false);
+    let u2 = urgent_pair(&m);
+    m.apply(&[]).unwrap();
+    m.edit(&u2, &[("minutes", n(60))]);
+    m.apply(&[]).unwrap();
+    m.edit(&u2, &[("minutes", n(240))]);
+    let d = m.day();
+    let q = list(&d, "questions");
+    assert!(q.is_empty() || text(&q[0], "state") == "closed", "{q:?}");
+    assert_eq!(int(&m.apply(&[]).unwrap(), "asked"), 0);
+    assert_eq!(m.questions().len(), 1, "still the one, Deleted");
+}
+
+#[test]
+fn case_44_yesterdays_open_question_is_retired_and_today_has_its_own() {
+    let m = m(false);
+    urgent_pair(&m);
+    m.apply(&[]).unwrap();
+    let old = m.questions()[0].id.clone();
+    m.clock.advance(DAY as u64);
+    let out = m.apply(&[]).unwrap();
+    assert_eq!((int(&out, "retired"), int(&out, "asked")), (1, 1));
+    let all = m.questions();
+    assert_eq!(all.len(), 2);
+    let open: Vec<&Item> = all
+        .iter()
+        .filter(|i| i.stored == StoredStatus::Active)
+        .collect();
+    assert_eq!(open.len(), 1);
+    assert_ne!(open[0].id, old);
+    assert!(open[0].id.contains(&date(1)));
+}
+
+#[test]
+fn case_56_an_agenda_failure_retires_nothing() {
+    let m = m(true);
+    m.sim.add(event("meet", D0 + 9 * H, D0 + 13 * H));
+    m.hot("u1", 100);
+    m.hot("u2", 100);
+    assert_eq!(int(&m.apply(&[]).unwrap(), "asked"), 1);
+    let qid = m.questions()[0].id.clone();
+    m.sim.set_failure(Some(AgendaError::Unreachable));
+    let d = m.day();
+    assert_eq!(text(&d, "agenda"), "agenda_unreachable");
+    assert!(
+        list(&d, "questions").is_empty(),
+        "the setting's capacity fits both"
+    );
+    assert!(list(&d, "retire").is_empty());
+    assert_eq!(int(&m.apply(&[]).unwrap(), "retired"), 0);
+    assert_eq!(m.questions()[0].stored, StoredStatus::Active);
+    m.sim.set_failure(None);
+    let d = m.day();
+    assert_eq!(text(&list(&d, "questions")[0], "id"), qid);
+    assert_eq!(text(&list(&d, "questions")[0], "state"), "open");
+}
+
+#[test]
+fn case_23_24_an_item_answered_today_anyway_is_pinned_and_takes_room_first() {
+    let m = m(false);
+    let u2 = urgent_pair(&m);
+    m.apply(&[]).unwrap();
+    let q = m.questions()[0].id.clone();
+    m.answer(&q, &format!("plan:{}", date(0)));
+    let d = m.day();
+    let kept = list(&d, "stay");
+    assert_eq!(kept.len(), 1);
+    assert_eq!(text(&kept[0], "id"), u2, "the pinned item takes the room");
+    let q2 = &list(&d, "questions")[0];
+    assert_ne!(text(q2, "item"), u2);
+    assert_eq!(int(&m.apply(&[]).unwrap(), "asked"), 1);
+}
+
+#[test]
+fn case_25_an_item_answered_for_a_later_day_leaves_the_list() {
+    let m = m(false);
+    let u2 = urgent_pair(&m);
+    m.apply(&[]).unwrap();
+    let q = m.questions()[0].id.clone();
+    m.edit(&u2, &[("planned", s(&date(1)))]);
+    m.answer(&q, &format!("plan:{}", date(1)));
+    let d = m.day();
+    assert!(
+        list(&d, "questions")
+            .iter()
+            .all(|x| text(x, "state") == "closed")
+    );
+    assert_eq!(stay(&d).len(), 1);
+}
+
+#[test]
+fn case_27_28_questions_follow_the_apply_but_a_refused_apply_stores_none() {
+    let m = m(false);
+    urgent_pair(&m);
+    let shown = texts(&m.day(), "changes");
+    let bad = format!("{},nobody@{}", shown[0], date(0));
+    assert_eq!(
+        refusal(m.apply(&[("changes", s(&bad))])),
+        "proposal_changed"
+    );
+    assert!(m.questions().is_empty(), "nothing written, no question");
+    let out = m.apply(&[("changes", s(""))]).unwrap();
+    assert_eq!((int(&out, "planned"), int(&out, "asked")), (0, 1));
+}
+
+#[test]
+fn case_42_two_devices_computing_the_same_day_end_with_one_question() {
+    let (x, y) = (on_device(1, false), on_device(2, false));
+    urgent_pair(&x);
+    x.sync_to(&y);
+    assert_eq!(int(&x.apply(&[]).unwrap(), "asked"), 1);
+    assert_eq!(
+        int(&y.apply(&[]).unwrap(), "asked"),
+        1,
+        "y has not seen x's question"
+    );
+    x.sync_to(&y);
+    y.sync_to(&x);
+    let (qx, qy) = (x.questions(), y.questions());
+    assert_eq!((qx.len(), qy.len()), (1, 1));
+    assert_eq!(ids_of(&qx), ids_of(&qy));
+    assert_eq!(qx[0].options, qy[0].options);
+    assert_eq!(int(&x.apply(&[]).unwrap(), "asked"), 0);
+}
+
+#[test]
+fn question_states_are_listed_in_the_proposal() {
+    let m = m(false);
+    urgent_pair(&m);
+    let before = m.day();
+    assert_eq!(text(&list(&before, "questions")[0], "state"), "new");
+    m.apply(&[]).unwrap();
+    assert_eq!(text(&list(&m.day(), "questions")[0], "state"), "open");
 }

@@ -93,5 +93,7 @@ mod tests {
         let test_actions = cfg!(feature = "test-actions");
         let has = |n: &str| c.actions().iter().any(|a| a.name == n);
         assert!(!test_actions || (has("arbitre.test.echo") && has("fake-a.put")));
+        // The answer is under `item`: a first word `plan` would refuse the module `plan` (ST-13).
+        assert!(has("arbitre.item.answer") && has("plan.arbitrate.apply"));
     }
 }
