@@ -1,0 +1,4 @@
+# ST-50 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/agents/src/orchestrator.rs, crates/cli/src/wiring/agents_orchestrator.rs and the
+# launch edits of agents_session.rs (who may write the thread, the exemption from the cap and the phases, one
+# orchestrator per project). The interface (crates/web/ui, dist) is not Rust and has no zone.
