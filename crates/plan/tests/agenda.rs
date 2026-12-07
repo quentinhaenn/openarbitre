@@ -22,6 +22,7 @@ fn ev(id: &str, from_h: i64, to_h: i64) -> Event {
         response: Response::Accepted,
         free: false,
         own: false,
+        title: String::new(),
     }
 }
 
@@ -764,4 +765,21 @@ fn the_timeline_uses_wall_clock_minutes_on_a_dst_day_and_clips_at_midnight() {
         ]
     );
     assert_eq!(int(&t, "now"), 720);
+}
+#[test]
+fn st84_the_timeline_carries_the_title_and_stores_none() {
+    let m = m(true);
+    let mut dentist = ev("d", 9, 10);
+    dentist.title = "Dentist".into();
+    m.sim.add(dentist);
+    m.sim.add(ev("x", 13, 14));
+    let t = m.call("plan.day.timeline", inp(&[])).unwrap();
+    let Value::List(l) = field(&t, "events") else {
+        panic!("events")
+    };
+    let titles: Vec<_> = l
+        .iter()
+        .map(|r| format!("{:?}", field(r, "title")))
+        .collect();
+    assert_eq!(titles, [r#"Str("Dentist")"#, r#"Str("")"#]);
 }
