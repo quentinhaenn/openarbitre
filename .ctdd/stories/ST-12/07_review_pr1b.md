@@ -21,3 +21,14 @@ net: -9 lines taken (shared `count`, dead branch).
 
 ## Wrong cases tried (each broken once, tests failed)
 See the PR body.
+
+## Independent review
+
+Read adversarially against specs, A-1..A-12 and the diff. Placement (first fit in stack order, kept days fixed, slipped re-placed, urgent/overdue never placed, `suggest` display only, `too_long` vs `no_room`, no day over capacity), window validation before any read, set guard and single write: all as specified; no frozen-contract change; nothing to cut.
+
+Mutations tried, tests run with each (all killed unless noted):
+- kept items movable, 30 minutes of overfill, last fit instead of first, kept items not reserving capacity, `suggest` pushed into `changes`, guard dropped, guard as subset, window checked after the read: killed.
+- Urgent item placed, due date ignored, `too_long` with no open day: survived the property test (only unit cases caught them). Fixed: the property test now also asserts no urgent task is placed and no due task is placed after its due date.
+- Guard accepting a superset of the proposal (a shown change no longer proposed): survived. Fixed: test `case_25_apply_refuses_a_change_that_is_no_longer_proposed`.
+
+Finding fixed: `plan.week.apply` with `changes` present but not text (number, list) skipped the guard and wrote the plan. It now counts as a different set: `proposal_changed`, nothing written (test `a_changes_value_that_is_not_text_is_refused_not_ignored`).

@@ -13,7 +13,7 @@ use crate::agenda::Agenda;
 use crate::dayplan::{capacities, count};
 use crate::item::{self, object};
 use crate::week::{self, Candidate, Line, WeekPlan};
-use crate::{action, prop, str_of, text_schema, today, write};
+use crate::{action, prop, text_schema, today, write};
 
 fn window_error(m: impl Into<String>) -> ActionError {
     ActionError::refusal("week_window_invalid", m.into())
@@ -145,7 +145,15 @@ pub(crate) async fn apply<S: Store>(
     agenda: Option<&dyn Agenda>,
 ) -> Result<Value, ActionError> {
     let (_, plan) = propose(input, ctx, agenda).await?;
-    if let Some(given) = str_of(input, "changes") {
+    let given = match input {
+        Value::Object(o) => match o.get("changes") {
+            None => None,
+            Some(Value::Str(g)) => Some(g.as_str()),
+            Some(_) => Some("?"), // not text: never equals a proposal
+        },
+        _ => None,
+    };
+    if let Some(given) = given {
         let given: BTreeSet<&str> = given
             .split(',')
             .map(str::trim)
