@@ -36,6 +36,8 @@ type Value = {
   setting: (action: string, input: Obj) => Promise<void>
   /** Answer the open phase decision of a story (`agents.chantier.decide`); the buttons wait for the open window. */
   decide: (chantier: string, option: string) => Promise<void>
+  /** A pilot action whose result the caller shows (message box, start, retire): window open, else nothing is sent (A-7, no prompt); null when it did not run. */
+  run: (action: string, input: Obj) => Promise<Result | null>
   enrolHere: () => Promise<void>
   removeKey: (id: string) => Promise<void>
   toggleWindow: () => Promise<void>
@@ -226,6 +228,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     (chantier: string, option: string) => alone(async () => finish(await pilot('agents.chantier.decide', { input: { chantier, option } }))),
     [alone, finish],
   )
+  const run = useCallback(
+    async (action: string, input: Obj): Promise<Result | null> => {
+      if (busy.current || !presence?.open) return null
+      busy.current = true
+      try {
+        const r = await pilot(action, { input })
+        await refresh().catch(() => setConn('down'))
+        return r
+      } catch (e) {
+        if (!(e instanceof Unreachable)) throw e
+        return { ok: false, id: 'unreachable', message: '' }
+      } finally {
+        busy.current = false
+      }
+    },
+    [presence?.open, refresh],
+  )
   const enrolHere = useCallback(async () => finish(await enrol()), [finish])
   const removeKey = useCallback(async (id: string) => finish(await removeAuthenticator(id)), [finish])
   const recheck = useCallback(async () => finish(await post('arbitre.source.refresh')), [finish])
@@ -235,18 +254,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [presence?.open, finish, ensureWindow, refresh])
 
   const value = useMemo<Value>(
-    () => ({ conn, gen, catalogue, can: (n) => availability(catalogue, n), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, setting, decide, enrolHere, removeKey, toggleWindow, reload }),
-    [conn, gen, catalogue, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, setting, decide, enrolHere, removeKey, toggleWindow, reload],
+    () => ({ conn, gen, catalogue, can: (n) => availability(catalogue, n), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, setting, decide, run, enrolHere, removeKey, toggleWindow, reload }),
+    [conn, gen, catalogue, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, setting, decide, run, enrolHere, removeKey, toggleWindow, reload],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 
-/** Re-reads `action` whenever the store changes; keeps the last answer while the service is down. */
-export function useRead(action: string, input: Obj = {}) {
+/** Re-reads `action` whenever the store changes; keeps the last answer while the service is down; reads nothing when `enabled` is false (action not in the catalogue). */
+export function useRead(action: string, input: Obj = {}, enabled = true) {
   const { gen, conn } = useStore()
   const [r, setR] = useState<Result | null>(null)
   const key = JSON.stringify(input)
   useEffect(() => {
+    if (!enabled) return
     let alive = true
     read(action, JSON.parse(key) as Obj)
       .then((x) => alive && setR(x))
@@ -254,7 +274,7 @@ export function useRead(action: string, input: Obj = {}) {
     return () => {
       alive = false
     }
-  }, [action, key, gen, conn])
+  }, [action, key, gen, conn, enabled])
   return r
 }
 

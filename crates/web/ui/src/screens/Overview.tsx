@@ -6,6 +6,8 @@ import { href } from '../route.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Card, Empty, NotYet } from '../ui.tsx'
 import { hm } from '../model.ts'
+import type { Orchestrator } from '../orchestrator.ts'
+import { OrchestratorCardLine, useOrchestrators } from './Orchestrator.tsx'
 
 const Kpi = ({ label, value, sub, to }: { label: string; value: ReactNode; sub?: string; to?: string }) => (
   <Card className="px-4 py-3.5">
@@ -15,7 +17,7 @@ const Kpi = ({ label, value, sub, to }: { label: string; value: ReactNode; sub?:
   </Card>
 )
 
-function ProjectCard({ p }: { p: ProjectRow }) {
+function ProjectCard({ p, o }: { p: ProjectRow; o?: Orchestrator }) {
   const { cards } = useStore()
   const top = only(cards, idsOf(p, 'requests')).slice(0, 2)
   return (
@@ -27,6 +29,7 @@ function ProjectCard({ p }: { p: ProjectRow }) {
       <p className="text-xs text-zinc-600">
         <span className="tabular-nums">{p.waiting}</span> waiting{p.critical > 0 && <> ({p.critical} critical)</>} · <span className="tabular-nums">{p.live}</span> running
       </p>
+      {o && <OrchestratorCardLine o={o} />}
       {top.length > 0 && (
         <ul className="space-y-1 text-[13px]">
           {top.map((c) => (
@@ -45,6 +48,7 @@ export function Overview() {
   const sessions = useRead('agents.session.list')
   const plan = useRead('plan.list')
   const pr = useProjects()
+  const orch = useOrchestrators().byProject
   const running = sessions?.ok ? list(sessions.data, 'sessions').filter((s) => !['stopped', 'not_found'].includes(str(s, 'state') ?? '')).length : '–'
   const minutes = plan?.ok ? hm(list(plan.data, 'items').reduce((n, i) => n + (num(i, 'duration') ?? 0), 0)) : '–'
   const rows = [...(pr.data?.projects ?? [])].sort((a, b) => Number(needsNow(b)) - Number(needsNow(a)))
@@ -69,7 +73,7 @@ export function Overview() {
           {pr.data && rows.length === 0 && <Card><Empty title="No project declared" sub="Create one with New project." /></Card>}
           <div className="grid grid-cols-3 gap-4">
             {rows.map((p) => (
-              <ProjectCard key={p.name} p={p} />
+              <ProjectCard key={p.name} p={p} o={orch?.get(p.name)} />
             ))}
           </div>
           {pr.data?.unassigned && (
