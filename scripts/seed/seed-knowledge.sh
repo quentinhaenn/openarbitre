@@ -67,6 +67,7 @@ while IFS=$'\t' read -r scope file kind pat; do
   [ -f "$REPO/$file" ] || { echo "missing source: $REPO/$file" >&2; exit 1; }
   existing=$(pieces "$target" "$REPO:$file")
   sections "$REPO/$file" "$pat"
+  [ -z "$(cat "$tmp"/*.key | sort | uniq -d)" ] || { echo "duplicate section key in $file" >&2; exit 1; }
   for keyfile in "$tmp"/*.key; do
     [ -e "$keyfile" ] || continue
     tag="[seed:$file#$(<"$keyfile")]"
