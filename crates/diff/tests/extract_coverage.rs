@@ -21,6 +21,7 @@ fn decision(id: &str, files: &[&str]) -> Decision {
         id: id.into(),
         category: Category::Config,
         summary: format!("summary of {id}"),
+        digest: String::new(),
         origin: Origin::Structural,
         files: files.iter().map(|s| (*s).to_string()).collect(),
         locations: files.iter().map(|f| ((*f).to_string(), 1)).collect(),
