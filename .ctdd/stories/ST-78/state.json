@@ -1,0 +1,54 @@
+{
+  "feature": "ST-78 \u2014 Project setup (trust, first knowledge base, epics to import)",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": "pilot need 2026-12-07",
+  "cycle": "full",
+  "current_phase": 4,
+  "phases": {
+    "1_story": {
+      "status": "validated",
+      "file": ".ctdd/stories/ST-78/01_story.md",
+      "questions_for_quentin": [
+        "A-1",
+        "A-2",
+        "A-3",
+        "A-4",
+        "A-5",
+        "A-6"
+      ],
+      "validated": "2026-12-07 (pilot: all defaults)",
+      "note": "v2: phases 1 to 4 in one sheet"
+    },
+    "2_specs": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-78/01_story.md",
+      "questions_for_quentin": [
+        "N-1",
+        "N-2",
+        "N-3"
+      ]
+    },
+    "3_archi": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-78/01_story.md"
+    },
+    "4_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-78/01_story.md",
+      "zones": ".ctdd/stories/ST-78/zones.toml",
+      "note": "2 PRs: T-1..T-5 (Full list), T-6..T-9 (Std, Gen)"
+    },
+    "5_da": {
+      "status": "todo"
+    },
+    "6_skeleton": {
+      "status": "todo"
+    },
+    "7_implementation": {
+      "status": "todo"
+    },
+    "8_review": {
+      "status": "todo"
+    }
+  }
+}
