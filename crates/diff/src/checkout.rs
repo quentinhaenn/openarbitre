@@ -32,9 +32,11 @@ pub fn with_checkout<T>(root: &Path, sha: &str, f: impl FnOnce(&Path) -> T) -> R
         N.fetch_add(1, Ordering::Relaxed)
     ));
     let tmp_arg = tmp.to_string_lossy().into_owned();
-    let _ = run(root, &["worktree", "prune"]);
     let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
     let hooks = format!("core.hooksPath={null}");
+    // Prune and remove delete entries and `.git/worktrees` under a concurrent add: they never overlap it.
+    let lock = add_lock(root)?;
+    let _ = run(root, &["worktree", "prune"]);
     let out = git(
         root,
         &[
@@ -43,21 +45,43 @@ pub fn with_checkout<T>(root: &Path, sha: &str, f: impl FnOnce(&Path) -> T) -> R
     )
     .env("GIT_LFS_SKIP_SMUDGE", "1")
     .output()
-    .map_err(|e| format!("cannot run git ({e})"))?;
+    .map_err(|e| format!("cannot run git ({e})"));
+    drop(lock);
+    let out = out?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        return Err(err
+        let line = err
             .lines()
-            .next()
-            .unwrap_or("git worktree add failed")
-            .into());
+            .find(|l| l.starts_with("fatal:") || l.starts_with("error:"))
+            .or_else(|| err.lines().next());
+        return Err(line.unwrap_or("git worktree add failed").into());
     }
     let result = f(&tmp);
+    // Remove deletes `.git/worktrees` once empty, under a concurrent add: same lock.
+    let _lock = add_lock(root).ok();
     if run(root, &["worktree", "remove", "--force", &tmp_arg]).is_err() {
         let _ = fs::remove_dir_all(&tmp);
         let _ = run(root, &["worktree", "prune"]);
     }
     Ok(result)
+}
+
+/// Exclusive lock on `<git common dir>/arbitre-checkout.lock`, across threads and processes; released on drop.
+fn add_lock(root: &Path) -> Result<fs::File, String> {
+    let dir = text(run(
+        root,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )?);
+    let path = Path::new(dir.trim()).join("arbitre-checkout.lock");
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+        .map_err(|e| format!("cannot open {} ({e})", path.display()))?;
+    file.lock()
+        .map_err(|e| format!("cannot lock {} ({e})", path.display()))?;
+    Ok(file)
 }
 
 /// The `.ctdd/stories/<story>/zones.toml` files of the tree of `sha`, as `(path, text)`.
