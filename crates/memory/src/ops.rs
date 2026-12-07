@@ -357,6 +357,33 @@ pub async fn withdraw<S: Store + RecordIndex>(
     commit(store, ctx, by, out, Vec::new()).await
 }
 
+/// Refuses a knowledge, or an edge leaving one, that is not in `scope`; a withdrawn one passes.
+pub async fn in_scope<S: Store>(
+    store: &S,
+    scope: &Scope,
+    id: &str,
+    edge: bool,
+) -> Result<(), Failure> {
+    let owner = if edge {
+        let e = state_of(store, EDGE, id)
+            .await?
+            .and_then(|s| decode_edge(id, &s).ok());
+        match e {
+            Some(e) => e.from,
+            None => return Err(refuse("memory_not_found", format!("no edge {id}"))),
+        }
+    } else {
+        String::from(id)
+    };
+    match knowledge(store, &owner).await? {
+        Some(k) if &k.scope == scope => Ok(()),
+        _ => Err(refuse(
+            "memory_not_found",
+            format!("no knowledge {owner} in this project"),
+        )),
+    }
+}
+
 /// Retires a typed edge; its attestation stays (RG-ST41-3.1).
 pub async fn withdraw_edge<S: Store + RecordIndex>(
     store: &S,
