@@ -10,16 +10,19 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **A-4 (story size)**: closed 2026-12-07 by the pilot (F-1). Size and cycle are confirmed by the pilot when validating `sheet`, pilot route behind presence; until then Full; no agent can choose Light.
 - **A-6 (failed precheck goes back one phase)**: closed, replaced: prechecks run at `submit` and refuse it (`precheck_failed`); no send-back, no machine-made transition.
 
+- **R-1 Refocus**: decided 2026-12-07 by the pilot. Per-task session orchestration is removed from ST-76 (no task chain, no `agents/plan` record, no `task`/`task-set`, no task in the key); per-task saving stays with `AGENTS.md` (one fresh subagent per plan task inside the code session's copy).
+- **A-8, A-12, A-13**: closed, moot (no tasks, no chain).
+- **A-10**: closed, answered: the pilot's validation of `sheet` is bound to a digest of the sheet it saw (`gesture_changed`); nothing is frozen.
+
 ## Kept
 
 - **A-5 Existing work items and phase names.** ST-39 builtin names (`story, specs, plan, da, code, review`) become `sheet, da, skeleton, code, review`. Default: no migration, new work items only; a cycle set with `cycle-set` still wins.
 - **A-7 Skeleton in the light cycle.** Default: none, as in `light-cycle.md`.
-- **A-8 A task the pilot wants to skip.** Default: `agents.chantier.task-set <T> done` (`pilot_only`).
 
 ## New (defaults taken)
 
-- **A-9 Retry after a crash bumps `round`.** `decide resume` is accepted on an `in_progress` phase whose sessions all ended without submit, and `task-set todo` does the same for a task, so the key changes and the launch is allowed. Default: yes, pilot only. Alternative: an explicit `relaunch` action.
-- **A-10 What the freeze reads.** The plan is parsed from `01_story.md` at the head of the sheet's branch when the pilot validates; the answer lists the tasks and files frozen. Default: accept (the pilot reads the same text in the review pane). Alternative: bind the gesture to a digest of the sheet (`object_changed`, as ST-36).
+- **A-14 Branch of a launched phase (F-18).** The pilot asked for the work item's own branch; a branch cannot be checked out in two copies and a launch never reuses a copy, so each phase's branch starts at the head of the previous phase's last submitting session's branch (a linear chain, one copy each). Alternative: one branch name per work item, previous copy removed first (risk: unpushed work).
+- **A-15 Nine `zones.toml` corrected, not six (F-20).** A search of every `zones.toml` found three more that lower a Full-paths path: ST-37 and ST-72 (`agents_exec.rs`), ST-36 (`presence.rs`, `lock.rs`). Default: correct all nine in T-1. Alternative: the six only (the rule judges changed files, so main stays green either way).
+
+- **A-9 Retry after a crash bumps `round`.** `decide resume` is accepted on an `in_progress` phase whose sessions all ended without submit, so the key changes and the launch is allowed. Default: yes, pilot only. Alternative: an explicit `relaunch` action.
 - **A-11 Light against a Full proposal.** Default: refused (`light_not_allowed`), the confirmation does not waive `light-cycle.md`. Alternative: the pilot may override, with the reasons logged.
-- **A-12 Next task launched without a fresh presence gesture.** The chain after a task `done` is bounded by the frozen plan and the caps. Default: accepted. Alternative: pilot validates each task (defeats the point of the machine).
-- **A-13 State of tasks shown on the progress screen.** The screen keeps reading the copy's `state.json` (ST-52); the machine's statuses live in `agents/plan/<work item>`. Default: both exist, the stored one rules; showing the stored one on the screen is a follow-up.

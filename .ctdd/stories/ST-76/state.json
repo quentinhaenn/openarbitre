@@ -1,5 +1,5 @@
 {
-  "feature": "ST-76 — Deterministic C-TDD cycle (minimal full cycle)",
+  "feature": "ST-76 \u2014 Deterministic C-TDD cycle (minimal full cycle)",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": "pilot decision 2026-12-07",
   "current_phase": "5_da",
@@ -7,7 +7,7 @@
     "1_story": {
       "status": "to_validate",
       "file": ".ctdd/stories/ST-76/01_story.md",
-      "note": "v2; phases 1 to 4 in one sheet"
+      "note": "v3 (refocus); phases 1 to 4 in one sheet"
     },
     "2_specs": {
       "status": "to_validate",
@@ -15,12 +15,10 @@
       "questions_for_quentin": [
         "A-5",
         "A-7",
-        "A-8",
         "A-9",
-        "A-10",
         "A-11",
-        "A-12",
-        "A-13"
+        "A-14",
+        "A-15"
       ]
     },
     "3_archi": {
@@ -34,11 +32,11 @@
       "note": "4 PRs: T-1 (ci-change), T-2..T-4, T-5..T-7, T-8..T-9"
     },
     "5_da": {
-      "status": "to_validate",
-      "file": ".ctdd/stories/ST-76/05_da_review.md",
+      "status": "done",
+      "file": ".ctdd/stories/ST-76/history/05_da_review_v2.md",
       "verdict": "BLOQUE",
       "iteration": 2,
-      "note": "pass 2: F-1,2,4,5,7,8,10-14 resolved; F-3,6,9 partly; new F-15 (blocking: task chain vs live session and copy reuse) to F-23; A-12 acceptable with F-16, F-17"
+      "note": "pass 2 done; v3 refocus (task chain removed) answers F-15..F-21; pass 3 pending"
     },
     "6_skeleton": {
       "status": "todo"
@@ -53,7 +51,7 @@
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "full-paths list and judge rule",
+      "note": "full-paths list, judge rule, nine zones corrected",
       "at": "2026-12-07T00:00:00Z",
       "pr": 0
     },
@@ -71,7 +69,7 @@
     },
     "T-4": {
       "status": "todo",
-      "note": "proposal and full paths on the base",
+      "note": "proposal",
       "at": "2026-12-07T00:00:00Z",
       "pr": 1
     },
@@ -83,7 +81,7 @@
     },
     "T-6": {
       "status": "todo",
-      "note": "confirmation, frozen plan, task actions",
+      "note": "confirmation bound to sheet digest",
       "at": "2026-12-07T00:00:00Z",
       "pr": 2
     },
@@ -101,7 +99,7 @@
     },
     "T-9": {
       "status": "todo",
-      "note": "alerts on the progress screen",
+      "note": "cap alert on the screen",
       "at": "2026-12-07T00:00:00Z",
       "pr": 3
     }
