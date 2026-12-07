@@ -283,6 +283,29 @@ proptest! {
 }
 
 #[test]
+fn a_locked_request_reads_authorized_and_says_not_to_run() {
+    // ST-72 INV-3, matrix 21, 22
+    let i = item(Active, Pilot);
+    let mut e = ext();
+    e.authorized = authorized("F1"); // go at 5
+    for (at, next) in [(9, NEXT_UNKNOWN), (5, NEXT_UNKNOWN), (4, NEXT_AUTHORIZED)] {
+        e.last_outcome = Some(Outcome {
+            at,
+            ..outcome("unknown", false).unwrap()
+        });
+        let r = read(&i, &e, true, CopyCheck::Read(CopyState::Conforming));
+        assert_eq!(
+            (r.state, r.next.as_str()),
+            (State::Authorized, next),
+            "at {at}"
+        );
+    }
+    e.last_outcome = outcome("failure", false);
+    let r = read(&i, &e, true, CopyCheck::Read(CopyState::Conforming));
+    assert_eq!(r.next, NEXT_AUTHORIZED);
+}
+
+#[test]
 fn a_lost_run_names_the_recovery_without_changing_its_state() {
     use arbitre_agents::reply::{NEXT_EXECUTING, NEXT_LOST, mark_lost};
     let i = item(Active, Pilot);

@@ -1,0 +1,8 @@
+{
+  "kind": "calendar#events",
+  "nextPageToken": "tok 2/+",
+  "items": [
+    {"id": "a1", "status": "confirmed", "start": {"dateTime": "2026-12-07T09:00:00Z"}, "end": {"dateTime": "2026-12-07T10:00:00Z"}},
+    {"id": "a2", "status": "confirmed", "start": {"dateTime": "2026-12-07T11:00:00Z"}, "end": {"dateTime": "2026-12-07T12:00:00Z"}}
+  ]
+}
