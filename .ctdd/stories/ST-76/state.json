@@ -2,7 +2,7 @@
   "feature": "ST-76 \u2014 Deterministic C-TDD cycle (minimal full cycle)",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": "pilot decision 2026-12-07",
-  "current_phase": 7,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "validated",
@@ -52,10 +52,11 @@
       "note": "T-1 to T-9 done over PR 0 to 3"
     },
     "8_review": {
-      "status": "to_validate",
+      "status": "validated",
       "file": ".ctdd/stories/ST-76/07_review.md",
-      "verdict": "CHANGES REQUIRED",
-      "note": "closing review after PR 3: 3 major, 4 minor, all fixed in pr3-fix (see Fixes after review); re-check by the pilot"
+      "verdict": "APPROVED after fixes",
+      "note": "closing review after PR 3: 3 major, 4 minor, all fixed in pr3-fix (see Fixes after review); re-check by the pilot",
+      "validated": "2026-12-07 (pilot)"
     }
   },
   "tasks": {
@@ -116,5 +117,6 @@
   },
   "ddd_zone": "full",
   "da_max_iterations": 3,
-  "arbitrations": ".ctdd/stories/ST-76/arbitrations.md"
+  "arbitrations": ".ctdd/stories/ST-76/arbitrations.md",
+  "closed_at": "2026-12-07"
 }

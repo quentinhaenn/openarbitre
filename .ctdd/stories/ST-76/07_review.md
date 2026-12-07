@@ -1,6 +1,8 @@
 # Code review: ST-76 Deterministic C-TDD cycle (closing review, PR 3 #292 on top of PR 0-2)
 
-## Verdict: CHANGES REQUIRED
+## Verdict: APPROVED after fixes (pilot, 2026-12-07)
+
+Initial verdict on `2365dbd`: CHANGES REQUIRED. All findings fixed in `27074d93` (see "Fixes after review").
 
 Reviewer: phase-8 reviewer (did not write the code), reviewer method plus a ponytail pass. Head reviewed: `st-76/pr3` at `2365dbd`.
 
