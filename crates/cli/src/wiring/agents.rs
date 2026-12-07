@@ -6,6 +6,7 @@ use arbitre_agents::adapters::docker::{CliDocker, Docker};
 use arbitre_agents::gesture::{CopyFacts, Deposit, Form, Gesture, check, is_critical};
 use arbitre_agents::key::{generation_id, id, strip_control, texts};
 use arbitre_agents::launcher::Launcher;
+use arbitre_agents::note;
 use arbitre_agents::pilot::Extension;
 use arbitre_agents::refusal::{
     FORM_INVALID, KEY_COLLISION, ORCHESTRATOR_NO_MERGE, Refusal, SCOPE_INVALID,
@@ -45,6 +46,8 @@ mod role;
 mod session;
 #[path = "agents_shown.rs"]
 mod shown;
+#[path = "agents_subs.rs"]
+mod subs;
 #[path = "agents_wake.rs"]
 mod wake;
 pub(crate) use session::{Proven, proven, session_facts};
@@ -146,6 +149,15 @@ fn common() -> Vec<Property> {
             Schema::Enum(["pilot", "agent"].map(String::from).into()),
         ),
         lines("unblocks", "Item id this gesture blocks (repeatable)."),
+        word(
+            "why",
+            "Why you ask, in your own words (300 characters at most).",
+            false,
+        ),
+        lines(
+            "sub",
+            "A sub-step the pilot ticks (repeatable, 12 at most, 200 characters each).",
+        ),
     ]
 }
 
@@ -352,8 +364,18 @@ impl<R: arbitre_core::Repo> Agents<R> {
                     Ok(g)
                 }
             });
-        let g = match checked {
-            Ok(g) => g,
+        let checked = checked.and_then(|g| {
+            let why = note::why(&s(input, "why"))?;
+            Ok((
+                g,
+                note::Extra {
+                    why,
+                    subs: note::subs(&strings(input, "sub"))?,
+                },
+            ))
+        });
+        let (g, extra) = match checked {
+            Ok(x) => x,
             Err(r) => {
                 return self
                     .refuse(ctx, &d, &unblocks, r.to_action_error(), &r)
@@ -400,7 +422,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                         .await;
                 }
             };
-            match self.create(ctx, &g, &key, &id, &unblocks, verified).await {
+            match self.create(ctx, &g, &extra, &id, &unblocks, verified).await {
                 Err(ItemApplyError::Refused(e))
                     if e.id() == "item_invalid" && e.message().contains("taken") =>
                 {
@@ -422,11 +444,12 @@ impl<R: arbitre_core::Repo> Agents<R> {
         &self,
         ctx: &Context<'_, S>,
         g: &Gesture,
-        key: &str,
+        extra: &note::Extra,
         id: &str,
         unblocks: &[String],
         verified: bool,
     ) -> Result<(), ItemApplyError> {
+        let key = g.key();
         let main = g.objects.first().map(|o| o.to_text());
         let mut ops = vec![ItemOp::Create {
             id: Some(id.into()),
@@ -445,9 +468,9 @@ impl<R: arbitre_core::Repo> Agents<R> {
             to: t.clone(),
         }));
         let objects = texts(&g.objects.iter().map(|o| o.to_text()).collect::<Vec<_>>());
-        let fields = vec![
+        let mut fields = vec![
             ("form", g.form.as_str().to_string()),
-            ("key", key.to_string()),
+            ("key", key),
             ("tool", g.tool.clone()),
             ("session", ctx.caller.clone().unwrap_or_default()),
             ("chantier", g.chantier.clone()),
@@ -469,6 +492,12 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("deposited_at", ctx.clock.now().to_string()),
             ("modified_at", ctx.clock.now().to_string()),
         ];
+        if !extra.why.is_empty() {
+            fields.push(("why", extra.why.clone()));
+        }
+        if !extra.subs.is_empty() {
+            fields.push(("subs", note::encode_list(&extra.subs)));
+        }
         ctx.store
             .apply_items(&record("gesture", id, fields), &ops)
             .await
@@ -875,6 +904,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
         .chain(progress::descriptors())
         .chain(end::descriptors())
         .chain(epic::descriptors())
+        .chain(subs::descriptors())
         .collect()
     }
 
@@ -925,6 +955,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 progress::LIST => self.progress_list(&input, ctx).await,
                 n if end::NAMES.contains(&n) => self.end_action(n, &input, ctx).await,
                 n if epic::NAMES.contains(&n) => self.epic_action(n, &input, ctx).await,
+                n if subs::NAMES.contains(&n) => self.subs_action(n, &input, ctx).await,
                 exec::RUN => self.run_action(&input, ctx).await,
                 exec::INTERRUPT => self.interrupt(&input, ctx).await,
                 exec::RECOVER => self.recover(ctx).await,

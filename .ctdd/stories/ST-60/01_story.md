@@ -54,7 +54,7 @@ Additive only: one optional input `sub` (a list, like `step` and `object`) on th
 
 ### Acceptance criteria
 - AC-1: a deposit with `sub` = 3 texts: `show` returns `subs` = 3 rows `{text, done: false}`; one without `sub`: no `subs`, and the descriptors differ from today only by the new optional property.
-- AC-2: `agents.gesture.tick {id, index, done}` (`done` defaults to true; false unticks) survives a restart and is visible to the session through `show`.
+- AC-2: `agents.gesture.tick {id, index, untick}` (`untick` is a flag, false by default; true unticks) survives a restart and is visible to the session through `show`.
 - AC-3: `agents.gesture.sub-add {id, text}` appends; earlier ticks are kept.
 - AC-4 (boundary): 12 sub-steps accepted, a 13th refused (deposit and add); 200 characters accepted, 201 refused; `index` equal to the count refused; tick or add on a done or deleted request refused.
 - AC-5: tick and add leave `authorized`, `fingerprint`, `revision`, `stale` and `modified_at` unchanged.

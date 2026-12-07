@@ -4,6 +4,7 @@ import { Fragment, useState } from 'react'
 import { list, post, read, type Result } from '../api.ts'
 import { filterItems, FILTERS, hm, positionAt, slippedLine, stepCapacity, toDay, toItem, toProposal, type Filter, type Item, type Proposal } from '../model.ts'
 import { outcomeLine } from '../card.ts'
+import { requestLink } from '../day.ts'
 import { DAY_NEEDS, WEEK_NEEDS } from '../greyed.ts'
 import { DayView } from './Day.tsx'
 import { WeekView } from './Week.tsx'
@@ -147,7 +148,7 @@ export function Today() {
                 <span className="w-5 text-right text-xs text-zinc-600 tabular-nums">{n + 1}</span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">
-                    {i.creator === 'agents' ? <a className="hover:underline" href={href({ page: 'needs', g: i.id })}>{i.title}</a> : i.title}
+                    {i.creator === 'agents' ? <a className="hover:underline" href={href(requestLink(i.id))}>{i.title}</a> : i.title}
                   </p>
                   <p className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-600">
                     {i.minutes} min{i.proposed && ' (proposed)'}

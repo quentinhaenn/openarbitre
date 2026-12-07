@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from './api.ts'
-import { answerOutcome, answerWait, applyInput, applyOutcome, changeOf, controls, loadWords, openQuestions, rows, toDayProposal, toggle, warningWords, whyWords } from './day.ts'
+import { answerOutcome, answerWait, applyInput, applyOutcome, changeOf, controls, loadWords, openQuestions, requestLink, rows, toDayProposal, toggle, warningWords, whyWords } from './day.ts'
 
 const p = toDayProposal({
   date: '2026-12-07',
@@ -101,4 +101,12 @@ test('answering: the planned day, each refusal in words, the window never prompt
   assert.match(answerWait(true, false)!, /Open the Touch ID window/)
   assert.match(answerWait(true, undefined)!, /Open the Touch ID window/)
   assert.match(answerWait(false, true)!, /cannot take answers/)
+})
+
+test('an agent item leads by its id prefix: mg- Knowledge, ph- and cl- Progress, else its request', () => {
+  assert.deepEqual(requestLink('mg-1'), { page: 'knowledge' })
+  assert.deepEqual(requestLink('ph-st-5'), { page: 'progress' })
+  assert.deepEqual(requestLink('cl-9'), { page: 'progress' })
+  assert.deepEqual(requestLink('g-abc'), { page: 'needs', g: 'g-abc' })
+  assert.deepEqual(requestLink('xmg-1'), { page: 'needs', g: 'xmg-1' })
 })

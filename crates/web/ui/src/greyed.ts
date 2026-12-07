@@ -44,9 +44,7 @@ export const GREYED = {
   prsHand: { title: 'Hand to an agent', what: 'Deposit one merge request in Needs you instead of merging yourself.', story: 'ST-57' },
   messages: { title: 'Terminal of a session', what: 'Enter the terminal of a session.', story: 'ST-51' },
   knowledge: { title: 'What the project knows, in the request panel', what: 'Notes linked to a request.', story: 'ST-55 (needs a server with arbitre.memory.search)' },
-  substeps: { title: 'Sub-steps on a request', what: 'A checklist ticked by you, seen by the session that asked.', story: 'ST-56' },
   sameObject: { title: 'Also requested on the same object', what: 'Another active request on the same pull request, branch or deploy.', story: 'ST-57' },
-  why: { title: 'Why it asks', what: 'The agent’s own words on a request.', story: 'ST-60 (why it asks)' },
   remind: { title: 'Remind me', what: 'Move a request down your list for an hour, an afternoon or a day.', story: 'ST-58 (needs a server with agents.gesture.defer)' },
   answerText: { title: 'Answer with text', what: 'Reply to the agent in free text.', story: 'ST-50, ST-51 (chat with a session)' },
   calendar: { title: 'Calendar', what: 'Timeline of the day with your calendar events and planned blocks.', story: 'after the V1 (calendar source)' },
@@ -54,6 +52,7 @@ export const GREYED = {
   cycle: { title: 'Steps by kind of code', what: 'Which steps each kind of code goes through.', story: 'no story yet (zone profiles)' },
   notifications: { title: 'Notifications', what: 'The bell, the seven kinds, mute and browser notifications.', story: 'no story yet' },
   usage: { title: 'Usage gauges', what: 'The 5-hour and 7-day usage with reset time, and the 80 % alert.', story: 'ST-43 (needs a server with agents.limits.show)' },
+  contradiction: { title: 'Settle a contradiction', what: 'Keep first, keep second or both, with the statements of each side.', story: 'ST-69 A-1 (needs the memory environment rule; answer from the CLI meanwhile)' },
   files: { title: 'Instructions and skills', what: 'Edit CLAUDE.md, AGENTS.md and skills for every session.', story: 'no story yet' },
 } as const satisfies Record<string, Greyed>
 export type GreyedId = keyof typeof GREYED

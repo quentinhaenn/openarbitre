@@ -129,6 +129,8 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         "agents.gesture.interrupt",
         "agents.gesture.revoke",
         "agents.gesture.send-back",
+        "agents.gesture.sub-add",
+        "agents.gesture.tick",
         "agents.orchestrator.pass",
         "agents.orchestrator.retire",
         "agents.orchestrator.start",
