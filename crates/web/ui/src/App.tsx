@@ -16,6 +16,7 @@ import { Progress } from './screens/Progress.tsx'
 import { Project } from './screens/Project.tsx'
 import { SessionsScreen } from './screens/Sessions.tsx'
 import { Settings } from './screens/Settings.tsx'
+import { TerminalDock } from './screens/TerminalDock.tsx'
 import { Today } from './screens/Today.tsx'
 import { StoreProvider, useProjects, useRead, useStore } from './store.tsx'
 import { Button, cx, LevelCount, Modal } from './ui.tsx'
@@ -36,6 +37,7 @@ function Shell() {
   const r = useRoute()
   const note = originNote(location.origin)
   const usage = useUsage()
+  const [dock, setDock] = useState(false)
   const [hidden, setHidden] = useState<string[]>([]) // banners hidden in this page; back after a reload
   const alerts = usage.greyed ? [] : (usage.view?.alerts ?? []).filter((a) => !hidden.includes(a.key))
   const screen: ReactNode = {
@@ -53,7 +55,7 @@ function Shell() {
   }[r.page]
   return (
     <div className="flex h-screen overflow-hidden">
-      <Sidebar />
+      <Sidebar dock={dock} onDock={() => setDock(!dock)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar usage={usage} />
         <main className="flex-1 overflow-y-auto">
@@ -88,6 +90,7 @@ function Shell() {
             {screen}
           </div>
         </main>
+        <TerminalDock show={dock} onHide={() => setDock(false)} />
       </div>
       <TouchPrompt />
       <ConfirmPrompt />
@@ -118,7 +121,7 @@ function NavItem({ icon: I, label, page, project, count, badge, indent, grey }: 
   )
 }
 
-function Sidebar() {
+function Sidebar({ dock, onDock }: { dock: boolean; onDock: () => void }) {
   const { cards, catalogue } = useStore()
   const selected = useRoute().project
   const projects = useRead('arbitre.memory.project.list')
@@ -167,10 +170,10 @@ function Sidebar() {
         </>
       )}
       <div className="mt-auto space-y-0.5">
-        <p className="flex h-8 items-center gap-2.5 px-2 text-[13px] text-zinc-500" title="Terminals: not implemented yet (ST-51)">
+        <button onClick={onDock} aria-expanded={dock} className={cx('flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 text-[13px]', dock ? 'bg-zinc-200/70 font-medium text-zinc-900' : 'text-zinc-700 hover:bg-zinc-100')}>
           <SquareTerminal className="size-4" aria-hidden />
           Terminals
-        </p>
+        </button>
         <NavItem icon={Cog} label="Settings" page="settings" />
       </div>
     </aside>
