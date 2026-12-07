@@ -6,10 +6,12 @@ extern crate alloc;
 
 mod actions;
 pub mod agenda;
+mod arbitrate;
 pub mod block;
 mod blockact;
 pub mod current;
 pub mod day;
+mod dayarb;
 mod dayplan;
 pub mod duration;
 mod item;
@@ -853,6 +855,7 @@ impl<S: Store> Module<S> for Plan {
         ];
         all.extend(blockact::descriptors());
         all.extend(weekplan::descriptors());
+        all.extend(dayarb::descriptors());
         all
     }
 
@@ -880,6 +883,8 @@ impl<S: Store> Module<S> for Plan {
                 "plan.weights.set" => actions::weights_set(&input, ctx).await,
                 "plan.week" => weekplan::week(&input, ctx, self.agenda.as_deref()).await,
                 "plan.week.apply" => weekplan::apply(&input, ctx, self.agenda.as_deref()).await,
+                "plan.arbitrate" => dayarb::arbitrate(ctx, self.agenda.as_deref()).await,
+                "plan.arbitrate.apply" => dayarb::apply(&input, ctx, self.agenda.as_deref()).await,
                 "plan.block.set" => blockact::set(&input, ctx).await,
                 "plan.block.remove" => blockact::remove(&input, ctx).await,
                 "plan.block.list" => blockact::list(ctx).await,
