@@ -1,7 +1,7 @@
 // The request panel (frames 01c, 03b, 07a): what it asks, the action bar, the detail. Real data, greyed where the API has none.
 import { AlertTriangle, ArrowUpRight, BookOpen, Check, ExternalLink, MessageSquare, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { deferChoices, deferredLine, DISMISS_NOTE, effectWords, folder, isDeferred, outcomeLine, prOf, whereWords, type Card as RequestCard } from '../card.ts'
+import { closeAsk, closeLabel, deferChoices, deferredLine, DISMISS_NOTE, effectWords, folder, isDeferred, outcomeLine, prOf, SUB_MAX, SUBS_MAX, subsCount, subsOpen, whereWords, type Card as RequestCard } from '../card.ts'
 import { askCheck } from '../askCheck.ts'
 import { toSession } from '../model.ts'
 import { needsWindow, SEND } from '../orchestrator.ts'
@@ -40,6 +40,57 @@ function What({ c }: { c: RequestCard }) {
         </p>
       )}
     </div>
+  )
+}
+
+/** Closes after the confirmation owed while sub-steps are not ticked (frame 10b). */
+const confirmed = (c: RequestCard) => {
+  const q = closeAsk(c)
+  return q === null || window.confirm(q)
+}
+
+const SUBS = ['agents.gesture.tick', 'agents.gesture.sub-add']
+
+/** The checklist of a request: the pilot ticks and adds, the session reads (frame 10b). */
+function SubSteps({ c, close }: { c: RequestCard; close: () => void }) {
+  const s = useStore()
+  const [text, setText] = useState('')
+  const can = s.can(SUBS)
+  const open = subsOpen(c)
+  const { done, total } = subsCount(c)
+  if (total === 0) return null
+  const add = () => {
+    const v = text.trim()
+    if (v) void s.act(c, { t: 'subAdd', text: v }).then(() => setText(''))
+  }
+  return (
+    <Section title={`Sub-steps ${done}/${total}`}>
+      <div className="mb-2 h-1.5 overflow-hidden rounded-full bg-zinc-100" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+        <div className="h-full bg-indigo-600" style={{ width: `${(done / total) * 100}%` }} />
+      </div>
+      <ul className="space-y-1.5">
+        {c.subs.map((st, i) => (
+          <li key={i} className="flex items-center gap-2.5 text-[13px]">
+            <input type="checkbox" id={`sub-${i}`} checked={st.done} disabled={!can.real || !open} onChange={() => void s.act(c, { t: 'tick', index: i, on: !st.done })} className="size-4 cursor-pointer" />
+            <label htmlFor={`sub-${i}`} className={cx(st.done && 'text-zinc-600 line-through')}>{st.text}</label>
+          </li>
+        ))}
+      </ul>
+      {!can.real && <p className="mt-2 text-xs text-zinc-600">Not available on this server: it lacks {can.missing.join(', ')}.</p>}
+      {can.real && open && (
+        <>
+          <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); add() }}>
+            <input aria-label="Add a sub-step" placeholder="Add a sub-step" maxLength={SUB_MAX} value={text} onChange={(e) => setText(e.target.value)} className="h-8 min-w-0 flex-1 rounded-md border border-zinc-300 px-2.5 text-[13px]" />
+            <Button size="sm" disabled={!text.trim() || total >= SUBS_MAX} title={total >= SUBS_MAX ? `${SUBS_MAX} sub-steps at most` : undefined} onClick={add}>Add</Button>
+          </form>
+          {c.actions.some((a) => a.t === 'done') && (
+            <div className="mt-3">
+              <Button size="sm" v="primary" onClick={() => confirmed(c) && void s.act(c, { t: 'done' }).then(close)}>{closeLabel(c)}</Button>
+            </div>
+          )}
+        </>
+      )}
+    </Section>
   )
 }
 
@@ -182,7 +233,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
       <div className="flex flex-wrap items-center gap-2">
         {c.kind === 'decision' && <span className="text-[13px] text-zinc-700">Choose an option below, or:</span>}
         {c.kind === 'by_hand' && (
-          <Button v="primary" onClick={() => void s.act(c, { t: 'done' })}>
+          <Button v="primary" onClick={() => confirmed(c) && void s.act(c, { t: 'done' })}>
             <Check className="size-4" aria-hidden />Mark done
           </Button>
         )}
@@ -314,7 +365,11 @@ export function Panel({ id }: { id?: string }) {
         )}
         {c.category && <p className="mt-3 text-xs text-zinc-600">Category: {c.category.replace('_', ' ')}</p>}
       </Section>
-      <Section title="More context"><div className="space-y-2"><NotYet part="why" inline /><NotYet part="substeps" inline /><NotYet part="messages" inline /></div></Section>
+      <SubSteps c={c} close={close} />
+      <Section title="Why it asks">
+        {c.why ? <p className="text-[13px] whitespace-pre-wrap">{c.why}</p> : <p className="text-[13px] text-zinc-600">The agent gave no reason.</p>}
+      </Section>
+      <Section title="More context"><div className="space-y-2"><NotYet part="messages" inline /></div></Section>
       <Knows id={c.id} />
     </Sheet>
   )

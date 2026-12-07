@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse, UNEXPECTED, type Obj, type Result } from './api.ts'
-import { byDeferral, deferChoices, deferredLine, isDeferred, DISMISS_NOTE, liveCheck, folder, goPlan, levelOf, outcomeLine, pilotCall, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
+import { closeAsk, closeLabel, isPinned, subsCount, subsOpen, byDeferral, deferChoices, deferredLine, isDeferred, DISMISS_NOTE, liveCheck, folder, goPlan, levelOf, outcomeLine, pilotCall, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
 
 const show = (extra: Obj = {}): Obj => ({
   id: 'g1', title: 'Deploy it', form: 'authorize', state: 'waiting', playable: true, verified: true, critical: false,
@@ -242,4 +242,43 @@ test('Dismiss on a stale request is a send-back carrying a one-line note the ser
 test('the session id of the request is carried for Ask the session to check', () => {
   assert.equal(ran({ session: 's1' }).session, 's1')
   assert.equal(ran({}).session, '')
+})
+
+test('why and sub-steps are read from show; a card without them has none', () => {
+  const none = toCard(show())!
+  assert.equal(none.why, undefined)
+  assert.deepEqual(none.subs, [])
+  const c = toCard(show({ why: '<b>x</b> needs main', subs: [{ text: 'a', done: true }, { text: 'b', done: false }, { done: true }] }))!
+  assert.equal(c.why, '<b>x</b> needs main')
+  assert.deepEqual(c.subs, [{ text: 'a', done: true }, { text: 'b', done: false }])
+  assert.equal(toCard(show({ why: '' }))!.why, undefined)
+})
+
+test('tick and add are pilot calls with the usual seen', () => {
+  const c = toCard(show())!
+  assert.deepEqual(pilotCall(c, { t: 'tick', index: 2, on: false }), { name: 'agents.gesture.tick', body: { input: { id: 'g1', index: 2, untick: true }, seen: { fingerprint: 'fp1', version: 7 } } })
+  assert.deepEqual(pilotCall(c, { t: 'subAdd', text: 'more' }).body.input, { id: 'g1', text: 'more' })
+  assert.equal(pilotCall(c, { t: 'subAdd', text: 'more' }).name, 'agents.gesture.sub-add')
+})
+
+test('pinned while sub-steps are open and the request is open; progress counts the ticks', () => {
+  const subs = (...d: boolean[]) => d.map((done, i) => ({ text: `s${i}`, done }))
+  assert.deepEqual(subsCount({ subs: subs(true, false, true) }), { done: 2, total: 3 })
+  assert.equal(isPinned({ state: 'waiting', subs: subs(true, false) }), true)
+  assert.equal(isPinned({ state: 'waiting', subs: subs(true, true) }), false, 'all ticked')
+  assert.equal(isPinned({ state: 'waiting', subs: [] }), false, 'no sub-step')
+  assert.equal(isPinned({ state: 'done', subs: subs(false) }), false, 'closed')
+  assert.equal(subsOpen({ state: 'authorized' }), true)
+  assert.equal(subsOpen({ state: 'sent_back' }), false)
+})
+
+test('closing asks while sub-steps are open; the last tick only renames the button', () => {
+  const subs = (...d: boolean[]) => d.map((done, i) => ({ text: `s${i}`, done }))
+  assert.equal(closeAsk({ subs: subs(true, false, false, true) }), '2 sub-steps not ticked. Close anyway?')
+  assert.equal(closeAsk({ subs: subs(false) }), '1 sub-step not ticked. Close anyway?')
+  assert.equal(closeAsk({ subs: subs(true, true) }), null)
+  assert.equal(closeAsk({ subs: [] }), null)
+  assert.equal(closeLabel({ subs: subs(true, false) }), 'Close')
+  assert.equal(closeLabel({ subs: subs(true, true) }), 'Complete and close')
+  assert.equal(closeLabel({ subs: [] }), 'Close')
 })

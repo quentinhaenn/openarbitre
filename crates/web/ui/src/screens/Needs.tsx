@@ -1,7 +1,7 @@
 // Needs you (frame 01b): the requests waiting for the pilot, in the server's order, top 5 above the fold.
 import { AlertTriangle, CheckCircle2, ChevronRight, PartyPopper } from 'lucide-react'
 import { useState } from 'react'
-import { deferredLine, folder, isDeferred, rowVerb, type Card as RequestCard } from '../card.ts'
+import { deferredLine, folder, isDeferred, isPinned, rowVerb, subsCount, type Card as RequestCard } from '../card.ts'
 import { go, useRoute } from '../route.ts'
 import { DECLARED_NOTE, NO_PROJECT, placement, type Basis } from '../projects.ts'
 import { useProjects, useStore } from '../store.tsx'
@@ -77,6 +77,31 @@ export function Row({ c, rank, project, basis }: { c: RequestCard; rank: number;
   )
 }
 
+/** "In progress for you" (frame 10a): requests with sub-steps still open, above the ranked list. */
+export function Pinned({ cards }: { cards: RequestCard[] }) {
+  const pinned = cards.filter(isPinned)
+  if (pinned.length === 0) return null
+  return (
+    <Card className="overflow-hidden">
+      <CardHead title="In progress for you" sub="Requests with sub-steps you have not ticked all." />
+      <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
+        {pinned.map((c) => {
+          const { done, total } = subsCount(c)
+          return (
+            <li key={c.id}>
+              <button className="flex w-full cursor-pointer items-center gap-4 px-4 py-3 text-left hover:bg-zinc-50" onClick={() => go({ page: 'needs', g: c.id })}>
+                <span className="min-w-0 flex-1 truncate font-medium">{c.title}</span>
+                <span className="h-1.5 w-24 overflow-hidden rounded-full bg-zinc-100" aria-hidden><span className="block h-full bg-indigo-600" style={{ width: `${(done / total) * 100}%` }} /></span>
+                <span className="w-10 text-right text-xs text-zinc-700 tabular-nums">{done}/{total}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </Card>
+  )
+}
+
 export function Needs() {
   const { cards, recent, loaded, can } = useStore()
   const r = useRoute()
@@ -96,6 +121,7 @@ export function Needs() {
         <h1 className="text-2xl font-semibold tracking-tight">Needs you</h1>
         <p className="text-zinc-600">Every request waiting for you, most urgent first (the order of your list).</p>
       </div>
+      <Pinned cards={mine} />
       <Card className="overflow-hidden">
         <CardHead
           title={`${mine.length} waiting`}
