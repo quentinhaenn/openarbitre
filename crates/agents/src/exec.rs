@@ -226,13 +226,37 @@ pub fn taker_rule(f: &Facts) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Steps 3 to 5 of RG-ST37-1.1, the first refusal wins (`who` is `allowed(..)` already
+/// ST-72: a go is held and the last outcome is unknown and not older than it (equal times lock),
+/// or cannot be read (fails closed, like an unreadable `authorized`).
+pub fn outcome_unknown_since_go(ext: &Extension) -> bool {
+    let Some(a) = &ext.authorized else {
+        return false;
+    };
+    ext.unreadable.contains(&"last_outcome")
+        || ext
+            .last_outcome
+            .as_ref()
+            .is_some_and(|o| o.result == Res::Unknown.as_str() && o.at >= a.at)
+}
+
+/// ST-72 step 4b, also the recheck after the lease is held.
+pub fn outcome_guard(ext: &Extension) -> Result<(), Refusal> {
+    if !outcome_unknown_since_go(ext) {
+        return Ok(());
+    }
+    let why = "the last run's outcome is unknown or unreadable; running again could repeat it. \
+               The pilot checks the live state, or withdraws the go and gives a new one";
+    denied(OUTCOME_UNKNOWN, "outcome", why)
+}
+
+/// Steps 3 to 5 of RG-ST37-1.1 plus ST-72's 4b, the first refusal wins (`who` is `allowed(..)` already
 /// evaluated by the wiring).
 pub fn take_checks(f: &Facts, who: bool) -> Result<(), Refusal> {
     if !who {
         return denied(NOT_YOURS, "gesture", "not your gesture");
     }
     taker_rule(f)?;
+    outcome_guard(f.ext)?;
     if !f.playable {
         let why = format!("blocked by {}", f.blockers.join(", "));
         return Err(Refusal::new(NOT_PLAYABLE, "gesture", why).with_blockers(f.blockers.clone()));

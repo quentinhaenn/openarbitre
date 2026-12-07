@@ -157,7 +157,7 @@ test('unknown outcome: no done; Authorize only once the go is withdrawn (waiting
   const a = ran({ state: 'authorized', authorized_at: T - 1, ...out({ result: 'unknown', cause: 'interrupted' }) })
   assert.deepEqual(a.actions.map((x) => x.t), ['withdraw', 'sendBack'])
   assert.match(a.unknownLine!, /you stopped it/)
-  assert.match(a.status!, /the session could still run it again/)
+  assert.match(a.status!, /The server refuses a re-run while this go stands/)
   assert.match(ran({ state: 'authorized', authorized_at: T - 1, ...out({ result: 'unknown' }) }).unknownLine!, /the executor could not tell/)
 })
 

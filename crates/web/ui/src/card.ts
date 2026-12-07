@@ -127,7 +127,7 @@ export function toCard(d: Obj): Card | null {
     running: undefined,
     done: `Ran successfully at ${at}.`,
     failed: `Run failed ${outcome?.code === undefined ? '(ended by a signal)' : `(exit ${outcome.code})`} at ${at}. ${state === 'authorized' ? 'The go still stands; withdraw it to stop a retry.' : 'The go was used up.'}`,
-    unknown: `Outcome unknown${since}: ${cause}. The command may or may not have happened; running it again could repeat it. Check the live state first.${state === 'authorized' ? ' Withdraw the go: the session could still run it again.' : ''}`,
+    unknown: `Outcome unknown${since}: ${cause}. The command may or may not have happened; running it again could repeat it. Check the live state first.${state === 'authorized' ? ' The server refuses a re-run while this go stands: withdraw it, then give a new go to run again.' : ''}`,
   }
   return {
     id,

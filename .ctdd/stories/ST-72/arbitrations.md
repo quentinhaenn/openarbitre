@@ -13,12 +13,12 @@ Each item has a reversible default, taken unless Quentin says otherwise.
 - Default: (a). The page offers no run button; the pilot's lever is withdraw plus re-grant. Easy to relax later (one condition).
 
 ## A-3: an unreadable `last_outcome`
-- Options: (a) **it counts as absent, like every unreadable extension field** (`Extension`, ST-44); (b) it locks (the safe side, like unreadable settings count as critical).
-- Default: (a). (b) would wedge the request for good: a re-grant cannot clear a corrupt outcome. The warning "last_outcome unreadable" stays visible in the reading.
+- Options: (a) it counts as absent, like every unreadable extension field (`Extension`, ST-44); (b) **it locks (the safe side, like unreadable settings count as critical)**.
+- Default: **(b)**. After independent review: the executor fails closed, like an unreadable `authorized`; to confirm by Quentin. Ceiling: a re-grant cannot clear a corrupt outcome, so that request stays refused (deposit it again); the case needs a hand-edited store.
 
 ## A-4: outcome time equal to the go time
 - Options: (a) **locked (`outcome.at >= go.at`)**, the same comparison as ST-61 A-2; (b) unlocked.
-- Default: (a). Times are seconds: a re-grant in the very second of the outcome stays locked until a grant in a later second. Cost: one more grant.
+- Default: (a). Times are milliseconds: a grant in the very millisecond of the outcome stays locked (practically never); the pilot grants again.
 
 ## A-5: the page after a withdrawal (the requirement cannot be met without it)
 - Finding: ST-61 hides Authorize whenever the run state is unknown, including after the pilot withdrew the go (state `waiting`, no go time, outcome still shown) and after a critical unknown run (go used up). Withdraw plus re-grant is then impossible from the page, and the pilot cannot grant on the CLI (pilot-only).

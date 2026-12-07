@@ -8,7 +8,7 @@
 
 | Term | Definition |
 |---|---|
-| Go | `authorized` = {fingerprint, at}: the pilot's authorization and its time (seconds, store clock). |
+| Go | `authorized` = {fingerprint, at}: the pilot's authorization and its time (milliseconds, store clock). |
 | Outcome | `last_outcome` = {result, at, ...}; `result` in `success`, `failure`, `unknown`. |
 | Locked | The state rule below holds: `run` is refused. |
 | Unlock | Any change after which the rule stops holding. |
@@ -19,19 +19,19 @@
 - Ref AC: US-1/AC-1.1, 1.3, 1.4; A-3, A-4.
 - Expression, on a gesture's decoded extension `e`:
   `locked(e) = e.authorized is present AND e.last_outcome is present AND e.last_outcome.result = "unknown" AND e.last_outcome.at >= e.authorized.at`
-- A missing go, a missing or unreadable outcome, a `success` or `failure` result, or an outcome strictly older than the go: not locked. Equal times: locked.
+- A missing go, a missing outcome, a `success` or `failure` result, or an outcome strictly older than the go: not locked. Equal times: locked. A go held with an **unreadable** `last_outcome` (`unreadable` names it): locked, it fails closed like an unreadable `authorized` (A-3, after independent review).
 - Pure function in `crates/agents/src/exec.rs` (`outcome_unknown_since_go`), no I/O.
 
 **RG-1.2: where the rule sits in the take** `@Property`
 - Ref AC: US-1/AC-1.1, 1.5.
 - Amends RG-ST37-1.1 with a step 4b, between the taker rule (step 4) and the playable check (step 5): `locked(e)` -> refuse `gesture_outcome_unknown`. Steps 1 to 3 are unchanged, so the order is: `gesture_running`, `gesture_outcome_recovered` (a lost run), `gesture_not_yours`, `gesture_not_authorized`, **`gesture_outcome_unknown`**, `gesture_not_playable`, stale/`copy_unreadable`.
-- Implemented inside `exec::take_checks`, so the recheck of step 7 (taker rule only) is unchanged: outcomes are written only under the lease the envelope holds, so none appears between the check and the launch.
+- Implemented as `exec::outcome_guard`, called by `take_checks` and again by `recheck_and_launch` on the fresh read: the first read happens before the lease, so another take may have ended unknown in between (independent review, race).
 - Post on refusal: the lease is released, `executing` is never written, nothing is launched, no field is written (no stale marker).
 - External state: the stored extension (`authorized`, `last_outcome`). Simulator: real store, `write_exec` fake executables.
 
 **RG-1.3: the refusal** `@Invariant`
 - Ref AC: US-1/AC-1.2, US-3/AC-3.2.
-- Id `gesture_outcome_unknown` (a refusal, exit code 1, category `refusal`), field `outcome`, reason: "the last run's outcome is unknown; running again could repeat it. The pilot checks the live state, or withdraws the go and gives a new one". No blockers.
+- Id `gesture_outcome_unknown` (a refusal, exit code 1, category `refusal`), field `outcome`, reason: "the last run's outcome is unknown or unreadable; running again could repeat it. The pilot checks the live state, or withdraws the go and gives a new one". No blockers.
 - Surfaces: the take runs in the envelope, which prints `refused<TAB>gesture_outcome_unknown<TAB>message<TAB>data` on its first line; the `run` action turns it into the refusal. So the **CLI** (`agents gesture run`), the **MCP** tool (`agents_gesture_run`, what a session calls with its token) and the **pilot's page route** (`/api/agents.gesture.run`, `ctx.author = UiUser`) give the same id and message. No surface has its own check.
 - Additive error id: listed in CONTRIBUTING's frozen-contract amendments (error ids may be added).
 
@@ -39,7 +39,7 @@
 
 **RG-2.1: unlock by a new go** `@Property`
 - Ref AC: US-2/AC-2.1, 2.3.
-- Withdraw (`agents.gesture.revoke`) clears `authorized`; a new grant writes `authorized.at = now` (strictly after the outcome unless in the same second, A-4). Then `locked` is false and `run` proceeds through the normal checks.
+- Withdraw (`agents.gesture.revoke`) clears `authorized`; a new grant writes `authorized.at = now` (strictly after the outcome unless in the same millisecond, A-4). Then `locked` is false and `run` proceeds through the normal checks.
 - A repeated grant with the same fingerprint while the go is held is `Unchanged` (ST-44) and does not restamp `at`: it does not unlock. The pilot withdraws first.
 - A stale marker clears the go (`gesture_not_authorized` takes over); a new go then follows RG-2.1.
 
@@ -52,7 +52,7 @@
 
 **RG-3.1: the reply's next line** `@Property`
 - Ref AC: US-3/AC-3.1.
-- In `reading()`, the branch "go held, state `authorized`" sets `next` to `NEXT_UNKNOWN` ("the outcome of the last run is unknown; do not run it again; the pilot checks the live state, or withdraws the go and gives a new one") when `locked(e)`; the state stays `authorized` (INV-ST44-4, closed set). Otherwise `NEXT_AUTHORIZED`.
+- In `reading()`, the branch "go held, state `authorized`" sets `next` to `NEXT_UNKNOWN` ("the last run's outcome is unknown or unreadable: do not run it again; the pilot checks the live state, or withdraws the go and gives a new one") when `locked(e)`; the state stays `authorized` (INV-ST44-4, closed set). Otherwise `NEXT_AUTHORIZED`.
 - Read-only, as every reading.
 
 **RG-3.2: the lost-run message** `@Invariant`
@@ -78,14 +78,14 @@
 | 5 | Unknown from before a re-granted go | held, at 300 | unknown at 200 | session | runs |
 | 6 | Critical, unknown | consumed | unknown | session | `gesture_not_authorized` (existing) |
 | 7 | Critical, unknown, then new go | held, at 300 | unknown at 200 | session | runs |
-| 8 | Withdraw, same-second regrant | held, at 200 | unknown at 200 | session | `gesture_outcome_unknown` (A-4) |
+| 8 | Withdraw, same-millisecond regrant | held, at 200 | unknown at 200 | session | `gesture_outcome_unknown` (A-4) |
 | 9 | Withdraw only | none | unknown | session | `gesture_not_authorized` |
 | 10 | Same-fingerprint grant while held | held (unchanged) | unknown | session | `gesture_outcome_unknown` |
 | 11 | Lost run, kept go | held | none, executing | session | first `gesture_outcome_recovered`, then `gesture_outcome_unknown` |
 | 12 | Recovery of a lost run | held | unknown (new) | any | still locked |
 | 13 | Outcome resolved to success | consumed | success | any | not locked (`gesture_not_authorized`: go used) |
 | 14 | Outcome resolved to failure with go held | held | failure | any | runs |
-| 15 | Unreadable outcome | held | unreadable | session | runs, warning in the reading (A-3) |
+| 15 | Unreadable outcome | held | unreadable | session | `gesture_outcome_unknown`, fails closed (A-3) |
 | 16 | Pilot via the page route | held | unknown | pilot | `gesture_outcome_unknown` (A-2) |
 | 17 | Another caller's gesture, locked | held | unknown | other session | `gesture_not_yours` first |
 | 18 | Eight simultaneous requests | held | unknown | session | eight refusals, no run, no `executing` |
@@ -114,7 +114,7 @@
 ## Candidate invariants
 
 ### @Invariant
-- `INV-1`: `locked` is false for each non-matching row of RG-1.1 and true for the matching ones, with literal expectations at the equal-time and one-second-older boundaries.
+- `INV-1`: `locked` is false for each non-matching row of RG-1.1 and true for the matching ones, with literal expectations at the equal-time and one-millisecond-older boundaries.
 - `INV-2`: `take_checks` returns `gesture_outcome_unknown` after `gesture_not_authorized` and before `gesture_not_playable`.
 - `INV-3`: a locked request reads state `authorized` and the NEXT_UNKNOWN sentence.
 
