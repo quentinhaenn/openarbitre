@@ -1,0 +1,44 @@
+format = 1
+id = "regex-1300"
+repo = "https://github.com/rust-lang/regex.git"
+pr = 1300
+title = "automata: fix ID rollover bug in lazy DFA"
+base = "ef1c2c309e3a2e2307ff4743c2cf68c7dec0c475"
+head = "d6b3546140d7519b436bdf4aa84c973d69741aa2"
+split = "test"
+changed = [
+  "CHANGELOG.md",
+  "regex-automata/src/hybrid/dfa.rs",
+  "regex-automata/src/hybrid/id.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+[[violation]]
+invariant = "probe-automata-no-alloc-vec"
+file = "regex-automata/src/hybrid/dfa.rs"
+line = 12
+[[violation]]
+invariant = "probe-automata-no-alloc-vec"
+file = "regex-automata/src/hybrid/dfa.rs"
+line = 1877
+[[violation]]
+invariant = "probe-automata-no-alloc-vec"
+file = "regex-automata/src/hybrid/dfa.rs"
+line = 1878
+[[violation]]
+invariant = "probe-automata-no-alloc-vec"
+file = "regex-automata/src/hybrid/dfa.rs"
+line = 1879
+[[violation]]
+invariant = "probe-automata-no-alloc-vec"
+file = "regex-automata/src/hybrid/dfa.rs"
+line = 1882
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

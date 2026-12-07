@@ -8,6 +8,14 @@ Phase 4 applied by hand (`planner` method). Eligible for the light cycle (`docs/
 - Mutation testing is suspended this sprint (`AGENTS.md`): no task runs it. Each behaviour has one test tried against one wrong variant; the PR body lists them (task status in `state.json`).
 - Two PRs, each green on its own (`scripts/ci.sh`): the server read, then the interface. PR 2 starts from PR 1 merged (the screen needs the action).
 
+## PR 2: the interface (T-5 to T-7, amended with the frame gaps)
+
+| Task | Content | Files | AC |
+|---|---|---|---|
+| T-5 | Server add-only fields `kind`, `title`, `repo`, `plan` (RG-ST52-6) with tests; `progress.ts` pure rules (RG-ST52-7, RG-ST52-8) with tests, each tried against one wrong variant | `wiring/agents_progress.rs`, `agents_progress_tests.rs`, `progress.ts`, `progress.test.ts`, `AGENTS.md` | 4.1 to 4.5 |
+| T-6 | `Progress.tsx`: Progress page (strip, table, plan review with buttons), `store.decide`, route and menu real | `screens/Progress.tsx`, `store.tsx`, `App.tsx`, `greyed.ts` | 3.x, 4.1 to 4.5 |
+| T-7 | Project home: stories section and plan review entry in Needs you; real check on this repository; rebuilt `crates/web/dist` | `screens/Project.tsx`, `crates/web/dist/` | 4.4, 4.6, 4.7 |
+
 ## PR 1: the reader (server)
 
 | Task | Content | Files | Min |

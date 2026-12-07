@@ -1,0 +1,57 @@
+format = 1
+id = "openarbitre-105"
+repo = "https://github.com/quentinhaenn/openarbitre.git"
+pr = 105
+title = "ST-44: pilot actions on gestures and return to the session"
+base = "67e40d84bdb2c8932336a44a9a614675968eda44"
+head = "8c8d35be1d033c2b96245ece0de8301ba5e27ba7"
+split = "dev"
+changed = [
+  ".ctdd/stories/ST-44/01_story.md",
+  ".ctdd/stories/ST-44/01b_ux.md",
+  ".ctdd/stories/ST-44/02_specs.md",
+  ".ctdd/stories/ST-44/03_archi.md",
+  ".ctdd/stories/ST-44/04_plan.md",
+  ".ctdd/stories/ST-44/05_da_review.md",
+  ".ctdd/stories/ST-44/07_review.md",
+  ".ctdd/stories/ST-44/history/01_story_v1.md",
+  ".ctdd/stories/ST-44/history/02_specs_v1.md",
+  ".ctdd/stories/ST-44/history/04_plan_v1.md",
+  ".ctdd/stories/ST-44/history/05_da_review_v1.md",
+  ".ctdd/stories/ST-44/pr_body.md",
+  ".ctdd/stories/ST-44/state.json",
+  ".ctdd/stories/ST-44/zones.toml",
+  "CONTRIBUTING.md",
+  "README.md",
+  "crates/agents/src/gesture.rs",
+  "crates/agents/src/lib.rs",
+  "crates/agents/src/pilot.rs",
+  "crates/agents/src/refusal.rs",
+  "crates/agents/src/reply.rs",
+  "crates/agents/tests/common/mod.rs",
+  "crates/agents/tests/pilot.rs",
+  "crates/agents/tests/reply.rs",
+  "crates/cli/src/wiring/agents.rs",
+  "crates/cli/src/wiring/agents_pilot.rs",
+  "crates/cli/src/wiring/agents_reply.rs",
+  "crates/cli/tests/agents_deposit.rs",
+  "crates/cli/tests/agents_reply.rs",
+  "crates/cli/tests/pilot.rs",
+  "crates/cli/tests/support/agents.rs",
+  "crates/cli/tests/support/mod.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_pilot.rs"
+line = 499
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

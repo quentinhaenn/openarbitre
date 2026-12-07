@@ -49,6 +49,12 @@ export const DECLARED_NOTE = 'placed by what the agent said'
 /** A project needs the pilot now when the server counts a critical request in it. */
 export const needsNow = (p: Bucket) => p.critical > 0
 
+/** The input of `arbitre.memory.project.set` from the form fields; null while the name is blank. */
+export function projectInput(name: string, environment: string, repos: string) {
+  const n = name.trim()
+  return n ? { name: n, environment, repos: repos.split(',').map((r) => r.trim()).filter(Boolean) } : null
+}
+
 /** The two global scopes of the memory (ST-55). */
 export const GLOBAL_SCOPES = ['global:employer', 'global:personal']
 

@@ -346,20 +346,10 @@ impl<S: Store, R: Repo> Kind for Sessions<'_, '_, '_, S, R> {
     /// The private files go and the record is marked; the conversation is the tool's (A-1).
     fn release<'a>(&'a self, r: &'a Resource) -> LocalBoxFuture<'a, Result<(), Reason>> {
         Box::pin(async move {
-            let dir = self.0.data.join("sessions").join(&r.id);
-            match std::fs::remove_dir_all(&dir) {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(_) => return Err(Reason::Unreadable),
-            }
-            let w = record("session", &r.id, vec![("released", "1".into())]);
-            self.0
-                .ctx
-                .store
-                .apply(&w)
+            let store = &self.0.ctx.store;
+            release_session(&self.0.data, store, &r.id)
                 .await
-                .map_err(|_| Reason::Unreadable)?;
-            Ok(())
+                .map_err(|()| Reason::Unreadable)
         })
     }
 }
@@ -390,6 +380,23 @@ impl<S: Store, R: Repo> Compose<'_, '_, '_, S, R> {
             other,
         ))
     }
+}
+
+/// A session's private files go and its record is marked `released` (shared with ST-50 `retire`).
+pub(super) async fn release_session<S: Store>(
+    data: &Path,
+    view: &ModuleStore<'_, S>,
+    id: &str,
+) -> Result<(), ()> {
+    let dir = data.join("sessions").join(id);
+    match std::fs::remove_dir_all(&dir) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return Err(()),
+    }
+    let w = record("session", id, vec![("released", "1".into())]);
+    view.apply(&w).await.map_err(|_| ())?;
+    Ok(())
 }
 
 impl<S: Store, R: Repo> Kind for Compose<'_, '_, '_, S, R> {
