@@ -5,6 +5,7 @@
 extern crate alloc;
 
 mod actions;
+pub mod agenda;
 pub mod current;
 pub mod day;
 mod dayplan;
@@ -31,8 +32,19 @@ use stack::Ranked;
 use item::object;
 pub use item::*;
 
-/// The module `plan`.
-pub struct Plan;
+/// The module `plan`; with an agenda, the capacity of a day follows the calendar (ST-09).
+#[derive(Default)]
+pub struct Plan {
+    agenda: Option<Box<dyn agenda::Agenda>>,
+}
+
+impl Plan {
+    pub fn with_agenda(agenda: Box<dyn agenda::Agenda>) -> Self {
+        Self {
+            agenda: Some(agenda),
+        }
+    }
+}
 
 pub(crate) fn prop(name: &str, description: &str, required: bool, schema: Schema) -> Property {
     Property {
@@ -851,9 +863,9 @@ impl<S: Store> Module<S> for Plan {
                 "plan.now" => actions::now(ctx).await,
                 "plan.move" => actions::move_item(&input, ctx).await,
                 "plan.apply" => actions::apply(ctx).await,
-                "plan.day" => dayplan::summary(ctx).await,
-                "plan.overflow" => dayplan::overflow(ctx).await,
-                "plan.push" => dayplan::push(&input, ctx).await,
+                "plan.day" => dayplan::summary(ctx, self.agenda.as_deref()).await,
+                "plan.overflow" => dayplan::overflow(ctx, self.agenda.as_deref()).await,
+                "plan.push" => dayplan::push(&input, ctx, self.agenda.as_deref()).await,
                 "plan.capacity.show" => dayplan::capacity_show(ctx).await,
                 "plan.capacity.set" => dayplan::capacity_set(&input, ctx).await,
                 "plan.weights.show" => actions::weights_show(ctx).await,
