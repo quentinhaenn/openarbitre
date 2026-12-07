@@ -261,6 +261,8 @@ impl<R: Repo> Agents<R> {
         let fresh = read(ctx, &g.id).await?;
         // ponytail: a revoke racing this recheck is ST-44's field-level last-writer-wins (ST-37-executor.md)
         taker_rule(&fresh.l.facts()).map_err(refused)?;
+        // another take may have ended unknown since `take` read: the state read there is stale
+        outcome_guard(&fresh.l.ext).map_err(refused)?;
         let settings = ctx
             .store
             .state("settings", "pilot")
@@ -831,6 +833,46 @@ mod tests {
                 .contains(r#""cause":"interrupted""#)
         );
         assert_ne!(f.field(&id, "authorized"), "");
+    }
+
+    #[test]
+    fn a_real_revoke_and_grant_lift_the_lock_on_the_same_clock() {
+        // ST-72: presence blocks the page route in a binary test, so the pilot's actions run
+        // in-process; the go's `at` and the outcome's `at` come from the same clock
+        let _k = Kill("sleep 3007");
+        let f = fx("regrant");
+        let id = f.deposit("app");
+        let fp = f.field(&id, "fingerprint");
+        let s = |v: &str| Value::Str(v.into());
+        let pilot = |name: &str, input: Value| {
+            let ctx = f.ctx();
+            let agents = f.agents();
+            let run: LocalBoxFuture<'_, _> = agents.execute(name, input, &ctx);
+            block_on(run).expect("ready").expect(name);
+        };
+        let locked = || {
+            let ctx = f.ctx();
+            let g = block_on(read(&ctx, &id)).expect("ready").expect("read");
+            outcome_unknown_since_go(&g.l.ext)
+        };
+        let grant = || {
+            pilot(
+                "agents.gesture.grant",
+                object([("id", s(&id)), ("fingerprint", s(&fp))]),
+            )
+        };
+        f.clock.set(2_000);
+        grant();
+        let (log, _run) = f.running(&id, "sleep 3007", true);
+        f.interrupt(&id, &log).expect("interrupted");
+        assert!(f.field(&id, "last_outcome").contains(r#""at":2000"#));
+        assert!(locked(), "unknown outcome at the go's own time");
+        f.clock.set(3_000);
+        pilot("agents.gesture.revoke", object([("id", s(&id))]));
+        assert_eq!(f.field(&id, "authorized"), "");
+        grant();
+        assert!(f.field(&id, "authorized").contains(r#""at":3000"#));
+        assert!(!locked(), "a go given after the outcome unlocks");
     }
 
     #[test]

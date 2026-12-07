@@ -161,8 +161,16 @@ fn unknown_outcome_locks_while_not_older_than_the_go() {
         ..go()
     };
     assert!(
-        !outcome_unknown_since_go(&unreadable),
-        "A-3: unreadable counts as absent"
+        outcome_unknown_since_go(&unreadable),
+        "A-3: unreadable fails closed"
+    );
+    let no_go_unreadable = Extension {
+        authorized: None,
+        ..unreadable
+    };
+    assert!(
+        !outcome_unknown_since_go(&no_go_unreadable),
+        "no go: nothing to lock"
     );
 }
 

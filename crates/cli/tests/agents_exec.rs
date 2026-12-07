@@ -854,7 +854,7 @@ fn a_locked_request_is_refused_on_the_cli_the_session_and_the_page() {
         r["next"]
             .as_str()
             .unwrap()
-            .starts_with("the last run's outcome is unknown: do not run it again"),
+            .starts_with("the last run's outcome is unknown or unreadable: do not run it again"),
         "{r}"
     );
 }
@@ -934,6 +934,51 @@ fn eight_requests_on_a_locked_request_all_refuse_and_launch_nothing() {
         assert_eq!(d["error"]["id"], "gesture_outcome_unknown", "{d}");
     }
     c.nothing_launched(&id);
+}
+
+#[test]
+fn an_unknown_outcome_written_after_the_check_still_stops_the_launch() {
+    // ST-72 race: another take ends unknown between this take's read and its launch
+    let c = ctx("st72-race-recheck");
+    let id = c.granted("raced", "echo x >> runs.txt", &[]);
+    let pause = c.store.parent().unwrap().join("pause");
+    std::fs::write(&pause, "").unwrap();
+    let k = c
+        .run_cmd(
+            &id,
+            &[("ARBITRE_TEST_PAUSE_FILE", pause.to_str().unwrap())],
+            &[],
+        )
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    until("the take reached the pause", || c.log_exists(&id));
+    let unknown = json!({"result": "unknown", "at": NOW + 900_000, "copy_changed": false, "cause": "timeout"});
+    c.put(&id, "last_outcome", &unknown.to_string());
+    std::fs::remove_file(&pause).unwrap();
+    let d: Json = serde_json::from_slice(&k.wait_with_output().unwrap().stdout).unwrap();
+    assert_eq!(d["error"]["id"], "gesture_outcome_unknown", "{d}");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(c.runs(), 0, "never launched");
+    assert!(c.field(&id, "executing").is_empty());
+}
+
+#[test]
+fn an_unreadable_outcome_with_a_go_held_fails_closed() {
+    // A-3 after the independent review
+    let c = ctx("st72-unreadable");
+    let id = c.granted("garbled", "echo x >> runs.txt", &[]);
+    c.put(&id, "last_outcome", "not json");
+    assert_eq!(c.run_on(&Cli, S1, &id).1, "gesture_outcome_unknown");
+    assert_eq!(c.runs(), 0);
+    let r = c.reading(&id);
+    assert_eq!(r["state"], "authorized");
+    assert!(
+        r["next"].as_str().unwrap().contains("do not run it again"),
+        "{r}"
+    );
 }
 
 #[test]

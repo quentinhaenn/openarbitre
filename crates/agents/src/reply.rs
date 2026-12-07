@@ -52,7 +52,7 @@ impl State {
 
 pub const NEXT_WAITING: &str = "the pilot has not answered; continue other work or end your turn";
 pub const NEXT_AUTHORIZED: &str = "go given; run it with agents gesture run --gesture <id>";
-pub const NEXT_UNKNOWN: &str = "the last run's outcome is unknown: do not run it again; the pilot checks the live state, or withdraws the go and gives a new one";
+pub const NEXT_UNKNOWN: &str = "the last run's outcome is unknown or unreadable: do not run it again; the pilot checks the live state, or withdraws the go and gives a new one";
 pub const NEXT_EXECUTING: &str = "running; read again later";
 pub const NEXT_LOST: &str =
     "the run's process is gone and its outcome was lost; run agents exec recover";

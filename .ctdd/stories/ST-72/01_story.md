@@ -65,7 +65,7 @@ After a run whose outcome is unknown (the executor lost contact, the run passed 
 
 ## Assumptions
 
-- [HYPOTHESIS] Equal times lock (A-4). [HYPOTHESIS] An unreadable outcome does not lock (A-3). [HYPOTHESIS] The pilot is not exempt (A-2). [HYPOTHESIS] The page offers Authorize after a withdrawal (A-5).
+- [HYPOTHESIS] Equal times lock (A-4). [HYPOTHESIS] An unreadable outcome locks, fails closed (A-3). [HYPOTHESIS] The pilot is not exempt (A-2). [HYPOTHESIS] The page offers Authorize after a withdrawal (A-5).
 
 ## Open questions
 

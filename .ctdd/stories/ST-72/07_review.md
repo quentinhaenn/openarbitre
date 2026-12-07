@@ -24,7 +24,13 @@ One pure rule (`exec::outcome_unknown_since_go`), one refusal id, one step in `t
 | Matrix 2 | Covered | failure with the go kept still re-runs |
 
 ## Conformity to the plan
-T-1 to T-4 and T-6 done as planned. T-5: #232 already brought Authorize back in state `waiting` (A-5); ST-72 keeps one sentence fix in `card.ts` and its test, and the rebuilt `crates/web/dist`. The pilot's withdraw and grant need presence (the page's own route), so the unlock tests write the go into the store, as the rest of `agents_exec.rs` does.
+T-1 to T-4 and T-6 done as planned. T-5: #232 already brought Authorize back in state `waiting` (A-5); ST-72 keeps one sentence fix in `card.ts` and its test, and the rebuilt `crates/web/dist`. The pilot's withdraw and grant need presence (the page's own route), so the unlock tests write the go into the store, as the rest of `agents_exec.rs` does; one in-process test (`a_real_revoke_and_grant_lift_the_lock_on_the_same_clock`) runs the real revoke and grant actions and the real interrupt on one clock.
+
+## Independent review findings (after the first verdict) and fixes
+- **Major, race**: `take` read the gesture before the lease, so the guard ran on a stale snapshot; another take could end unknown, release, and this one launch. Fix: `exec::outcome_guard` is also called in `recheck_and_launch` on the fresh read. Test: `an_unknown_outcome_written_after_the_check_still_stops_the_launch` (writes the outcome in the `between_check_and_write` pause). Wrong case: the recheck line removed, the test fails.
+- **Major, fail-open**: an unreadable `last_outcome` counted as absent. Fix: with a go held it locks (A-3 now fail-closed; to confirm by Quentin). Tests: the unit table inverted, `an_unreadable_outcome_with_a_go_held_fails_closed`. Wrong case: the `unreadable` term replaced by `false`, both fail. Reason and `next` sentences say "unknown or unreadable".
+- **Minor**: the real revoke and grant lifting the lock on one clock is covered in-process (presence blocks the page route in a binary test).
+- **Minor**: spec RG-3.1 quote aligned with `NEXT_UNKNOWN`.
 
 ## Issues
 
