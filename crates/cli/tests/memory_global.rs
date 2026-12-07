@@ -198,3 +198,32 @@ fn a_global_note_cites_a_declared_file_but_no_session() {
         "row 6"
     );
 }
+
+#[test]
+fn a_launched_session_cannot_withdraw_a_global_note() {
+    // ST-55 with the by-id scope check of #177
+    let f = fx("global-withdraw");
+    let id = assert_in(&f, &[], "global:employer", &[]).1["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (sid, token) = f.launch("c0");
+    let me = proven(&sid, &token);
+    for action in ["withdraw", "restore"] {
+        let (c, d) = f.mem(&vars(&me), &f.elsewhere, &["memory", action, "--id", &id]);
+        assert_eq!((c, code(&d).as_str()), (1, "memory_not_found"), "{action}");
+    }
+    let r = f.ok(
+        &[],
+        &f.elsewhere,
+        &[
+            "memory",
+            "read",
+            "--project",
+            "global:employer",
+            "--id",
+            &id,
+        ],
+    );
+    assert_eq!(r["withdrawn"], false);
+}

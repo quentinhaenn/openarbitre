@@ -824,7 +824,7 @@ fn read_action(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
 fn trace_action(name: &str, input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let id = text(input, "id").unwrap_or_default();
     if session(env)?.is_some() {
-        let scope = project_of(input, env)?.scope();
+        let scope = project_of(input, env, Access::Write)?.scope();
         let edge = name == "arbitre.memory.withdraw-edge";
         run(ops::in_scope(env.store, &scope, id, edge))?;
     }
