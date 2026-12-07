@@ -53,12 +53,12 @@
     "G-3": "Quentin labels about 40 case files in eval/extractor/cases/ (about 2 h, two sittings); command: cargo run -q -p arbitre-diff --bin diff-eval -- status"
   },
   "tasks": {
-    "T-1": {"status": "todo", "note": "case format, loader, synthetic set (0.5 h)", "at": "2026-12-07"},
-    "T-2": {"status": "todo", "note": "units, scores, integer ratios, gates (0.5 h)", "at": "2026-12-07"},
-    "T-3": {"status": "todo", "note": "predictions, status and score commands (0.4 h)", "at": "2026-12-07"},
-    "T-4": {"status": "todo", "note": "materialise, add, prelabel (0.6 h)", "at": "2026-12-07"},
+    "T-1": {"status": "done", "note": "case format, loader, predictions parse, skeleton, synthetic set; tests/eval_case.rs; 3 wrong cases tried", "at": "2026-12-07T00:47:14Z"},
+    "T-2": {"status": "done", "note": "units, scores, integer ratios, gates; tests/eval_score.rs; 4 wrong cases tried", "at": "2026-12-07T00:47:15Z"},
+    "T-3": {"status": "done", "note": "predictions, status, score commands through the binary; tests/eval_cli.rs; 2 wrong cases tried", "at": "2026-12-07T00:51:43Z"},
+    "T-4": {"status": "done", "note": "add, prelabel, materialising in the dev binary; tests/eval_tools.rs on local repos; 3 wrong cases tried", "at": "2026-12-07T00:51:43Z"},
     "T-5": {"status": "todo", "note": "candidate selection, skeletons, pre-labelling; needs ST-23 merged (0.5 h)", "at": "2026-12-07"},
-    "T-6": {"status": "todo", "note": "labelling guide, selection record, glossary (0.3 h)", "at": "2026-12-07"},
+    "T-6": {"status": "done", "note": "labelling guide with three real examples, selection record, glossary rows", "at": "2026-12-07T00:53:12Z"},
     "T-7": {"status": "todo", "note": "G-3: Quentin labels the set (his gesture, about 2 h)", "at": "2026-12-07"}
   },
   "ddd_zone": "supporting",
