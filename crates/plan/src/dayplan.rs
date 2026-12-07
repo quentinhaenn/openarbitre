@@ -268,6 +268,81 @@ pub(crate) async fn summary<S: Store>(
     ]))
 }
 
+/// `plan.day.timeline`: the day's calendar events and the tool's own blocks, as local minutes of
+/// the day (never a title). Declined and "available" events take no time and are left out.
+pub(crate) async fn timeline<S: Store>(
+    ctx: &Context<'_, S>,
+    agenda: Option<&dyn Agenda>,
+) -> Result<Value, ActionError> {
+    let tz = ctx.clock.timezone();
+    let date = today(ctx.clock);
+    let win = day::day_bounds(&date, &tz)
+        .ok_or_else(|| ActionError::tool_error("internal_error", "the date is not a date"))?;
+    let (source, events) = match agenda {
+        None => ("none", Vec::new()),
+        Some(a) => match a.events(win.start, win.end).await {
+            Ok(e) => ("read", e),
+            Err(e) => (e.id(), Vec::new()),
+        },
+    };
+    let minute = |ms: i64| (ms.clamp(win.start, win.end) - win.start) / 60_000;
+    let mut shown: Vec<_> = events
+        .iter()
+        .filter(|e| {
+            e.start < e.end
+                && e.start < win.end
+                && e.end > win.start
+                && (e.own || (!e.free && e.response != crate::agenda::Response::Declined))
+        })
+        .collect();
+    shown.sort_by_key(|e| (e.start, e.end));
+    let rows = shown
+        .into_iter()
+        .map(|e| {
+            let kind = if e.own { "block" } else { "meeting" };
+            object([
+                ("all_day", Value::Bool(e.all_day)),
+                ("from", Value::Int(minute(e.start))),
+                ("kind", Value::Str(kind.into())),
+                ("to", Value::Int(minute(e.end))),
+            ])
+        })
+        .collect();
+    let now = i64::try_from(ctx.clock.now()).unwrap_or(win.end);
+    Ok(object([
+        ("agenda", Value::Str(source.into())),
+        ("date", Value::Str(date)),
+        ("events", Value::List(rows)),
+        ("now", Value::Int(minute(now))),
+    ]))
+}
+
+pub(crate) fn timeline_props() -> Vec<Property> {
+    let int = |name: &str, what: &str| prop(name, what, true, int_schema());
+    let row = vec![
+        prop("all_day", "An all-day event.", true, Schema::Boolean),
+        int("from", "Local minute of the day it starts, 0 to 1440."),
+        prop(
+            "kind",
+            "`meeting` or `block` (written by the tool).",
+            true,
+            text_schema(),
+        ),
+        int("to", "Local minute of the day it ends, 0 to 1440."),
+    ];
+    vec![
+        agenda_prop(),
+        prop("date", "Today.", true, text_schema()),
+        prop(
+            "events",
+            "Today's events, by start.",
+            true,
+            Schema::List(Box::new(Schema::Object(row))),
+        ),
+        int("now", "Local minute of the day now."),
+    ]
+}
+
 /// The `agenda` output property shared by `plan.day`, `plan.overflow` and `plan.push`.
 fn agenda_prop() -> Property {
     prop(

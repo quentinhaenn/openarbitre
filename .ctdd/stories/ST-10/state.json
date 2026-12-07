@@ -1,7 +1,7 @@
 {
-  "feature": "ST-10 \u2014 Google calendar read",
+  "feature": "ST-10 — Google calendar read",
   "started_at": "2026-12-07T00:00:00+00:00",
-  "source": ".ctdd/cadre/history/04_plan_v3.md \u00a7 ST-10; .ctdd/cadre/04_plan.md v4.3 epic 5; issue #69",
+  "source": ".ctdd/cadre/history/04_plan_v3.md § ST-10; .ctdd/cadre/04_plan.md v4.3 epic 5; issue #69",
   "current_phase": "5_da",
   "cycle": "full",
   "size": "M",
@@ -135,18 +135,18 @@
       "at": "2026-12-07T12:00:00Z"
     },
     "T-7": {
-      "status": "todo",
-      "note": "decision record (PR 3)",
-      "at": ""
+      "status": "done",
+      "note": "docs/decisions/ST-10-google-calendar.md; plan.day.timeline action and Today timeline (UI) added with it; live test written, ignored for the pilot gesture",
+      "at": "2026-12-07T21:40:00Z"
     },
     "T-8": {
-      "status": "todo",
-      "note": "real run after the gesture, fixtures vs real kinds (PR 3)",
+      "status": "blocked",
+      "note": "blocked: needs the pilot's OAuth client and `arbitre calendar connect`; test crates/calendar/tests/live.rs",
       "at": ""
     },
     "T-9": {
-      "status": "todo",
-      "note": "real job check from launchd, review, PR 3",
+      "status": "blocked",
+      "note": "blocked: needs the gesture, then background-task install and the keychain ACL runs",
       "at": ""
     }
   }

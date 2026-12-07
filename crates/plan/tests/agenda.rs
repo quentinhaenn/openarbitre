@@ -684,3 +684,56 @@ fn overflow_and_push_name_the_reason_when_the_calendar_fails() {
     assert_eq!(agenda_of(&r), "agenda_credentials");
     assert_eq!(int(&r, "moved"), 1);
 }
+fn rows(v: &Value) -> Vec<(i64, i64, String)> {
+    let Value::List(l) = field(v, "events") else {
+        panic!("events")
+    };
+    l.iter()
+        .map(|r| {
+            let Value::Str(k) = field(r, "kind") else {
+                panic!("kind")
+            };
+            (int(r, "from"), int(r, "to"), k.clone())
+        })
+        .collect()
+}
+
+#[test]
+fn the_timeline_lists_meetings_and_blocks_in_local_minutes() {
+    let m = m(true);
+    m.sim.add(ev("late", 13, 14));
+    m.sim.add(ev("early", 9, 10));
+    let mut free = ev("free", 11, 12);
+    free.free = true;
+    m.sim.add(free);
+    let mut no = ev("no", 12, 13);
+    no.response = Response::Declined;
+    m.sim.add(no);
+    let mut own = ev("own", 15, 16);
+    own.own = true;
+    m.sim.add(own);
+    let t = m.call("plan.day.timeline", inp(&[])).unwrap();
+    assert_eq!(
+        rows(&t),
+        [
+            (540, 600, "meeting".to_string()),
+            (780, 840, "meeting".to_string()),
+            (900, 960, "block".to_string())
+        ]
+    );
+    assert_eq!((int(&t, "now"), agenda_of(&t)), (845, "read".to_string()));
+}
+
+#[test]
+fn the_timeline_without_a_readable_calendar_is_empty_and_says_why() {
+    let t = m(false).call("plan.day.timeline", inp(&[])).unwrap();
+    assert_eq!((rows(&t).len(), agenda_of(&t)), (0, "none".to_string()));
+    let c = m(true);
+    c.sim.add(ev("a", 9, 10));
+    c.sim.set_failure(Some(AgendaError::Unreachable));
+    let t = c.call("plan.day.timeline", inp(&[])).unwrap();
+    assert_eq!(
+        (rows(&t).len(), agenda_of(&t)),
+        (0, "agenda_unreachable".to_string())
+    );
+}
