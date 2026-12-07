@@ -1,0 +1,24 @@
+format = 1
+id = "tokio-8764"
+repo = "https://github.com/tokio-rs/tokio.git"
+pr = 8764
+title = "Merge 'tokio-1.53.x' into 'tokio-1.54.x'"
+base = "7cd2d899b4d3892d8fe2582ad8974ba358137953"
+head = "bc9f85774b97a14e3ac657aca361f62035c95357"
+split = "dev"
+changed = [
+  "deny.toml",
+  "tokio/src/runtime/io/driver/uring.rs",
+  "tokio/tests/fs_uring.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

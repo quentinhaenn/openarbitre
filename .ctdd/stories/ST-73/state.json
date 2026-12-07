@@ -1,0 +1,19 @@
+{
+  "feature": "ST-73 — Rebuild the interface build on merge instead of conflicting",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": "GitHub issue #266",
+  "cycle": "light",
+  "current_phase": "8_review_done",
+  "phases": {
+    "1_story": { "status": "done", "file": ".ctdd/stories/ST-73/01_story.md" },
+    "7_implementation": { "status": "done" },
+    "8_review": { "status": "done", "verdict": "APPROVED", "file": ".ctdd/stories/ST-73/07_review.md" }
+  },
+  "tasks": {
+    "T-1": { "status": "done", "note": "fixed asset names, dist rebuilt", "at": "2026-12-07T00:00:00+00:00" },
+    "T-2": { "status": "done", "note": "gitattributes, driver, setup script", "at": "2026-12-07T00:00:00+00:00" },
+    "T-3": { "status": "done", "note": "hand-run test, wrong case tried (keep ours)", "at": "2026-12-07T00:00:00+00:00" },
+    "T-4": { "status": "done", "note": "CONTRIBUTING", "at": "2026-12-07T00:00:00+00:00" },
+    "T-5": { "status": "done", "note": "reviewer and ponytail-review", "at": "2026-12-07T00:00:00+00:00" }
+  }
+}

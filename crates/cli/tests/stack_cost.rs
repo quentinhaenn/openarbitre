@@ -39,7 +39,7 @@ fn list_and_now_on_1000_items() {
     for name in ["plan.list", "plan.list", "plan.now", "plan.now"] {
         let t = Instant::now();
         ready(Module::<SqliteStore>::execute(
-            &Plan,
+            &Plan::default(),
             name,
             Value::Object(Default::default()),
             &ctx,

@@ -10,11 +10,17 @@ pub mod foundation;
 #[path = "wiring/agents.rs"]
 mod agents;
 
+#[path = "wiring/calendar.rs"]
+pub mod calendar;
+
 #[path = "wiring/diff.rs"]
 mod diff;
 
 #[path = "wiring/prs.rs"]
 mod prs;
+
+#[path = "wiring/pulls.rs"]
+mod pulls;
 
 #[cfg(feature = "test-actions")]
 #[path = "wiring/fake.rs"]
@@ -45,11 +51,16 @@ pub fn all() -> Modules {
             arbitre_sources::forge::Gh::new(FORGE_TIMEOUT_MS),
         )),
         Box::new(diff::Diff),
-        Box::new(prs::Prs::new(arbitre_sources::pulls::GhPulls::new(
+        Box::new(prs::Prs::new(pulls::GhPulls::new(
             PRS_LIST_MS,
             PRS_MERGE_MS,
         ))),
-        Box::new(arbitre_plan::Plan),
+        // The capacity follows the calendar of the first connected account, if any (ST-10).
+        Box::new(
+            calendar::agenda()
+                .map_or_else(arbitre_plan::Plan::default, arbitre_plan::Plan::with_agenda),
+        ),
+        Box::new(arbitre_inbox::Inbox),
     ];
     #[cfg(feature = "test-actions")]
     all.extend(fake::modules());
@@ -104,5 +115,7 @@ mod tests {
         let test_actions = cfg!(feature = "test-actions");
         let has = |n: &str| c.actions().iter().any(|a| a.name == n);
         assert!(!test_actions || (has("arbitre.test.echo") && has("fake-a.put")));
+        // The answer is under `item`: a first word `plan` would refuse the module `plan` (ST-13).
+        assert!(has("arbitre.item.answer") && has("plan.arbitrate.apply"));
     }
 }

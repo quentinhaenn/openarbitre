@@ -67,3 +67,8 @@ Checked frame by frame against `.ctdd/stories/ST-45/wireframe/README.md` and 05a
 
 ## A-12 : Error categories
 - **Decided by Quentin, 2026-12-07**: an unreachable or failing forge (`forge_unreachable`, `forge_failed`) is a tool error; every other `pr_*` outcome is a refusal. Confirmed as built.
+
+## A-13 : Interface questions (ST-53 interface PR)
+- **Hand to an agent stays with ST-57?** Decided by Quentin, 2026-12-07: defaults (yes, the button stays disabled with "ST-57").
+- **"Merge anyway" offered only on a failed or unreadable decision summary?** Decided by Quentin, 2026-12-07: defaults (yes, never on a passing one).
+- **Does the list refresh by itself every 60 s?** Decided by Quentin, 2026-12-07: defaults (yes, every 60 s).

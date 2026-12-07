@@ -1,0 +1,26 @@
+format = 1
+id = "regex-1421"
+repo = "https://github.com/rust-lang/regex.git"
+pr = 1421
+title = "chore(release): 1.13.2"
+base = "6d6400a80d6a0ca4a95b2ae317298407412a5a41"
+head = "4226f214c56e584304520adb9080bcc4c792390e"
+split = "dev"
+changed = [
+  "CHANGELOG.md",
+  "Cargo.toml",
+  "regex-automata/Cargo.toml",
+  "regex-cli/Cargo.toml",
+  "regex-syntax/Cargo.toml",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

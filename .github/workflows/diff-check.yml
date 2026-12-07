@@ -1,0 +1,83 @@
+# Self-test of the root action.yml (ST-24, T-7): proves the Action works, not that a PR cannot edit it.
+# `pull_request` runs the PR's own action; action.yml is a judge-protected path (ci-change).
+# Actions pinned by commit SHA; original tag in the comment.
+name: diff-check
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  # The repository passes its own invariants against the PR base.
+  self:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./
+  # Exit codes through the Action (ST-24 cases 2, 3, 17 = case 26) on a throwaway repository.
+  fixture:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: removed-and-violated, money: "use std::fmt;", base: "", expect: "1"}
+          - {name: removed-code-clean, money: "pub struct Money(i64);", base: "", expect: "0"}
+          - {name: missing-history, money: "pub struct Money(i64);", base: "0000000000000000000000000000000000000000", expect: "3"}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: build fixture
+        id: fixture
+        env:
+          MONEY: ${{ matrix.money }}
+          BASE_OVERRIDE: ${{ matrix.base }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/fixture"
+          mkdir -p "$d/core/src" "$d/.arbitre"
+          cd "$d"
+          git init -q
+          git config user.name t
+          git config user.email t@t
+          printf '[workspace]\nmembers = ["core"]\n' > Cargo.toml
+          printf '[package]\nname = "demo-core"\n' > core/Cargo.toml
+          printf 'mod money;\n' > core/src/lib.rs
+          printf 'pub struct Money(i64);\n' > core/src/money.rs
+          inv() { printf '[[invariant]]\nname = "%s"\ndescription = "d"\nfrom = "rust:demo_core"\nnever_imports = ["%s"]\n\n' "$1" "$2"; }
+          { printf 'format = 1\n\n'; inv core-alone rust:demo_store; inv core-no-std rust:std; } > .arbitre/invariants.toml
+          git add -A
+          git commit -q -m base
+          base=$(git rev-parse HEAD)
+          { printf 'format = 1\n\n'; inv core-alone rust:demo_store; } > .arbitre/invariants.toml
+          printf '%s\n' "$MONEY" > core/src/money.rs
+          git add -A
+          git commit -q -m head
+          echo "dir=$d" >> "$GITHUB_OUTPUT"
+          echo "base=${BASE_OVERRIDE:-$base}" >> "$GITHUB_OUTPUT"
+      - id: check
+        uses: ./
+        continue-on-error: true
+        with:
+          base: ${{ steps.fixture.outputs.base }}
+          working-directory: ${{ steps.fixture.outputs.dir }}
+      - name: assert exit code
+        env:
+          GOT: ${{ steps.check.outputs.exit-code }}
+          EXPECT: ${{ matrix.expect }}
+          OUTCOME: ${{ steps.check.outcome }}
+        run: |
+          echo "exit-code=$GOT outcome=$OUTCOME expected exit-code=$EXPECT"
+          [ "$GOT" = "$EXPECT" ]
+          if [ "$EXPECT" = 0 ]; then [ "$OUTCOME" = success ]; else [ "$OUTCOME" = failure ]; fi
+  # Hostile text never forges a second workflow command (INV-ST24-6, case 25).
+  escaping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: filter escapes hostile text
+        run: |
+          set -euo pipefail
+          got=$(printf '%s' '{"data":{"violations":[{"at":"core/src/money.rs:1:5","invariant":"inv","description":"x%\n::error::forged","rule":"never_imports","found":"rust:std"}]}}' | jq -r -f action/annotate.jq)
+          want='::error file=core/src/money.rs,line=1,col=5,title=inv::x%25%0A::error::forged (never_imports: rust:std)'
+          [ "$got" = "$want" ] || { printf 'got:  %s\nwant: %s\n' "$got" "$want"; exit 1; }

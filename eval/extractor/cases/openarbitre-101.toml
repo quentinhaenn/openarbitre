@@ -1,0 +1,45 @@
+format = 1
+id = "openarbitre-101"
+repo = "https://github.com/quentinhaenn/openarbitre.git"
+pr = 101
+title = "ST-06: sorted stack, score and one gesture at a time"
+base = "0bc8d33949f474c2c7a861cb5871cbbe928cc562"
+head = "c33ec5041674c8c5fa8489825bcd0099b170d860"
+split = "test"
+changed = [
+  ".ctdd/stories/ST-06/01_story.md",
+  ".ctdd/stories/ST-06/01b_ux.md",
+  ".ctdd/stories/ST-06/02_specs.md",
+  ".ctdd/stories/ST-06/03_archi.md",
+  ".ctdd/stories/ST-06/04_plan.md",
+  ".ctdd/stories/ST-06/05_da_review.md",
+  ".ctdd/stories/ST-06/history/04_plan_v1.md",
+  ".ctdd/stories/ST-06/state.json",
+  ".ctdd/stories/ST-06/zones.toml",
+  "CONTRIBUTING.md",
+  "crates/cli/tests/plan.rs",
+  "crates/cli/tests/stack_cost.rs",
+  "crates/plan/Cargo.toml",
+  "crates/plan/src/actions.rs",
+  "crates/plan/src/current.rs",
+  "crates/plan/src/item.rs",
+  "crates/plan/src/lib.rs",
+  "crates/plan/src/score.rs",
+  "crates/plan/src/stack.rs",
+  "crates/plan/tests/current.rs",
+  "crates/plan/tests/plan.rs",
+  "crates/plan/tests/props.rs",
+  "crates/plan/tests/score.rs",
+  "crates/plan/tests/stack.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

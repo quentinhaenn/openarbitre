@@ -15,6 +15,8 @@ use crate::refusal::*;
 pub const NOTE_MAX: usize = 200;
 pub const TARGET_MAX: usize = 200;
 pub const RESULTS: [&str; 3] = ["success", "failure", "unknown"];
+/// Longest deferral, in minutes (one week); the action's schema bounds the input the same way.
+pub const DEFER_MAX_MINUTES: i64 = 10_080;
 
 pub(crate) type Obj = BTreeMap<String, Value>;
 
@@ -119,12 +121,15 @@ impl SentBack {
     }
 }
 
-/// `{"result","at","copy_changed"}`; written by ST-37, read here.
+/// `{"result","at","copy_changed"}` plus optional `cause`, `code`; written by ST-37, read here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Outcome {
     pub result: String,
     pub at: i64,
     pub copy_changed: bool,
+    /// Absent or of another type reads as `None` (records written before ST-37).
+    pub cause: Option<String>,
+    pub code: Option<i64>,
 }
 
 impl Outcome {
@@ -141,6 +146,8 @@ impl Outcome {
             result,
             at: int_of(&o, "at")?,
             copy_changed,
+            cause: str_of(&o, "cause").ok(),
+            code: int_of(&o, "code").ok(),
         }))
     }
 }
@@ -171,6 +178,8 @@ pub struct Extension {
     /// The depositor was a started session proven by its token (`verified` = 1).
     pub verified: bool,
     pub last_outcome: Option<Outcome>,
+    /// `deferred_until` (ms): the request sits lower in the pilot's list until then (ST-58).
+    pub deferred_until: Option<i64>,
     pub unreadable: Vec<&'static str>,
 }
 
@@ -218,6 +227,7 @@ impl Extension {
             scope: t("scope"),
             verified: t("verified") == "1",
             last_outcome,
+            deferred_until: t("deferred_until").parse().ok(),
             unreadable: bad,
         }
     }
@@ -409,6 +419,17 @@ pub fn send_back(f: &Facts, note: &str) -> Result<SendBack, Refusal> {
     let known = f.ext.sent_back.as_ref().map(|s| s.note.as_str());
     let note = (flip || (!clean.is_empty() && known != Some(clean.as_str()))).then_some(clean);
     Ok(SendBack { flip, note })
+}
+
+/// RG-ST58-1.1: the new `deferred_until` (`None` clears), `minutes` clamped to the allowed range.
+/// Any state may be deferred: it only orders the pilot's list.
+pub fn defer(f: &Facts, minutes: i64, now: i64) -> Result<Option<i64>, Refusal> {
+    open(f, ())?;
+    if f.item.recipient == Recipient::Agent {
+        return not_authorizable("addressed to an agent");
+    }
+    let m = minutes.clamp(0, DEFER_MAX_MINUTES);
+    Ok((m > 0).then(|| now + m * 60_000))
 }
 
 /// RG-ST44-1.4: `true` if the item becomes done.

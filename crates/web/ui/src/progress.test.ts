@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { absolute, canReview, cells, groups, kindWord, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, waitingForPlan, windowMessage, type Story } from './progress.ts'
+
+const step = (name: string, state: string, reason = '') => ({ name, state, reason })
+const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', unreadable: false, ...o })
+const task = (id: string, pr = 0, status = 'todo') => ({ id, status, note: '', at: '', pr })
+const states = (s: Story) => cells(s).map((c) => c.state)
+
+test('the eight columns follow the step names of a repo story', () => {
+  const s = story({ story: 'ST-1', steps: [step('story', 'validated'), step('specs', 'in_progress'), step('archi', 'closed'), step('plan', 'to_validate'), step('da', 'skipped', 'skipped by hand'), step('skeleton', 'closed'), step('implementation', 'closed'), step('review_done', 'validated')] })
+  assert.deepEqual(states(s), ['done', 'progress', 'todo', 'waiting', 'skipped', 'todo', 'todo', 'done'])
+})
+
+test('a skipped step "not required" and every absent step read as not required', () => {
+  const s = story({ story: 'ST-1', steps: [step('story', 'validated'), step('da', 'skipped', 'Not required for Gen'), step('plan', 'validated')] })
+  assert.deepEqual(states(s), ['done', 'na', 'na', 'done', 'na', 'na', 'na', 'na'])
+})
+
+test('the store step "code" fills scaffold and build, an unreadable story has no dashed cells', () => {
+  const s = story({ story: 'st-1', source: 'store', steps: [step('story', 'validated'), step('specs', 'validated'), step('plan', 'validated'), step('da', 'validated'), step('code', 'in_progress'), step('review', 'closed')] })
+  assert.deepEqual(states(s), ['done', 'done', 'na', 'done', 'done', 'progress', 'progress', 'todo'])
+  assert.deepEqual(states(story({ story: 'x', unreadable: true })), Array(8).fill('todo'))
+})
+
+test('the kind of code is said in plain words', () => {
+  assert.deepEqual(['full', 'std', 'gen', '', 'other'].map(kindWord), ['Critical', 'Normal', 'Generic', '', ''])
+})
+
+test('the title loses the story id the file puts in front of it', () => {
+  assert.equal(titleOf(story({ story: 'ST-52', title: 'ST-52 — C-TDD progress' })), 'C-TDD progress')
+  assert.equal(titleOf(story({ story: 'st-52', title: 'ST-52: C-TDD progress' })), 'C-TDD progress')
+  assert.equal(titleOf(story({ story: 'ST-5', title: 'ST-52 — other' })), 'ST-52 — other')
+  assert.equal(titleOf(story({ story: 'ST-5', title: 'Plain' })), 'Plain')
+})
+
+test('state: waiting beats progress, a finished cycle is done, an end is its own word', () => {
+  const done = [step('story', 'validated'), step('da', 'skipped')]
+  assert.equal(stateOf(story({ story: 'a', steps: done })), 'done')
+  assert.equal(stateOf(story({ story: 'a', steps: [step('story', 'validated'), step('plan', 'to_validate')], current: 'plan', waiting: 'plan' })), 'waiting')
+  assert.equal(stateOf(story({ story: 'a', steps: [step('story', 'validated'), step('specs', 'closed')], current: 'specs' })), 'progress')
+  assert.equal(stateOf(story({ story: 'a', steps: [step('story', 'closed')], current: 'story' })), 'todo')
+  assert.equal(stateOf(story({ story: 'a', steps: [], unreadable: true })), 'unreadable')
+  assert.equal(stateWord(story({ story: 'a', end: 'abandoned', steps: done })), 'Abandoned')
+})
+
+test('the summary counts finished, waiting and running stories', () => {
+  const a = story({ story: 'a', steps: [step('story', 'validated')] })
+  const b = story({ story: 'b', steps: [step('story', 'validated'), step('plan', 'to_validate')], current: 'plan', waiting: 'plan' })
+  const c = story({ story: 'c', steps: [step('story', 'in_progress')], current: 'story' })
+  const d = story({ story: 'd', end: 'ended' })
+  assert.deepEqual(summary([a, b, c, d]), { total: 4, done: 2, waiting: 1, running: 1 })
+})
+
+test('tasks group by planned PR with the literal header, no pr goes to PR 1', () => {
+  const g = groups([task('T-1'), task('T-2', 1), task('T-3', 2), task('T-4', 2), task('T-5', 2)])
+  assert.deepEqual(g.map((x) => x.header), ['Planned PR 1 of 2: T-1 to T-2', 'Planned PR 2 of 2: T-3 to T-5'])
+  assert.deepEqual(g[1].tasks.map((t) => t.id), ['T-3', 'T-4', 'T-5'])
+  assert.deepEqual(groups([task('T-7')]).map((x) => x.header), ['Planned PR 1 of 1: T-7'])
+  assert.deepEqual(groups([task('T-1', 1), task('T-2', 3)]).map((x) => x.header), ['Planned PR 1 of 2: T-1', 'Planned PR 2 of 2: T-2'])
+  assert.deepEqual(groups([]), [])
+})
+
+test('task counts per status', () => {
+  const t = [task('T-1', 0, 'done'), task('T-2', 0, 'blocked'), task('T-3'), task('T-4', 0, 'in_progress'), task('T-5', 0, 'done')]
+  assert.deepEqual(taskCounts(t), { all: 5, todo: 1, in_progress: 1, blocked: 1, done: 2 })
+})
+
+test('the waiting strip lists the stories whose plan waits, nothing else', () => {
+  const plan = story({ story: 'a', waiting: 'plan', title: 'ST-9 — x' })
+  const other = story({ story: 'b', steps: [step('review', 'to_validate')] })
+  assert.deepEqual(waitingForPlan([other, plan]).map((s) => s.story), ['a'])
+})
+
+test('Needs you gets one plan review entry per waiting story', () => {
+  const plan = story({ story: 'ST-9', waiting: 'plan', title: 'ST-9 — Synonyms' })
+  assert.deepEqual(needsEntries([story({ story: 'b' }), plan]), [{ id: 'plan:ST-9', story: 'ST-9', title: 'Review the plan: Synonyms' }])
+  assert.deepEqual(needsEntries([story({ story: 'c', waiting: 'plan' })]).map((e) => e.title), ['Review the plan: c'])
+})
+
+test('the buttons exist for a store story with an open decision only, and need the window', () => {
+  const ok = story({ story: 'a', source: 'store', waiting: 'plan', decision: 'ph-1' })
+  assert.equal(canReview(ok), true)
+  assert.equal(canReview({ ...ok, source: 'repo' }), false)
+  assert.equal(canReview({ ...ok, decision: '' }), false)
+  assert.equal(canReview({ ...ok, waiting: '' }), false)
+  assert.equal(canReview({ ...ok, end: 'abandoned' }), false)
+  assert.equal(windowMessage(true), null)
+  assert.match(windowMessage(false)!, /Touch ID window/)
+  assert.match(windowMessage(undefined)!, /Touch ID window/)
+})
+
+test('approve sends validate and request changes sends resume', () => {
+  assert.deepEqual({ ...OPTION }, { approve: 'validate', changes: 'resume' })
+})
+
+test('a project shows its repo stories and the store stories of its repositories', () => {
+  const a = story({ story: 'a' })
+  const b = story({ story: 'b', source: 'store', repo: '/p' })
+  const c = story({ story: 'c', source: 'store', repo: '/other' })
+  const d = story({ story: 'd', source: 'store' })
+  assert.deepEqual(ofProject([a, b, c, d], ['/p']).map((s) => s.story), ['a', 'b'])
+})
+
+test('rows are read from the action output, repos are filtered to absolute paths', () => {
+  const rows = toStories({ stories: [{ story: 'ST-1', title: 't', kind: 'std', source: 'repo', steps: [{ name: 'story', state: 'validated', reason: '' }], tasks: [{ id: 'T-1', status: 'done', pr: 2 }, { bad: 1 }], plan: { effort: '5 h', delivery: 'd', watch: 'w' }, unreadable: false }, { nope: 1 }] })
+  assert.equal(rows.length, 1)
+  assert.deepEqual([rows[0].kind, rows[0].plan.effort, rows[0].tasks.length, rows[0].tasks[0].pr], ['std', '5 h', 1, 2])
+  assert.deepEqual(absolute(['/a', 'owner/name', '/a', '/b']), ['/a', '/b'])
+  assert.equal(absolute(Array.from({ length: 30 }, (_, i) => `/r${i}`)).length, 20)
+})

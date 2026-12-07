@@ -2,7 +2,7 @@
   "feature": "ST-38b — Sessions: resume, one model per role, sandbox choice, pushed reply (F-9)",
   "started_at": "2026-12-06T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md § ST-38b (v4.1, v4.2: ST-43 and ST-50 read it)",
-  "current_phase": "7_implementation",
+  "current_phase": "done",
   "phases": {
     "1_story": {
       "status": "done",
@@ -71,15 +71,16 @@
       ]
     },
     "6_skeleton": {
-      "status": "pending",
-      "note": "after Quentin's answers to arbitrations.md (A-1, A-3, A-4, A-8 change code)"
+      "status": "skipped",
+      "note": "Quentin answered before implementation; types written with the code in T-1 to T-4"
     },
     "7_implementation": {
-      "status": "in_progress",
-      "note": "PR 1 done (T-1 to T-4); PR 2 (T-5, T-6, resume port and adapter, wake.rs) and PR 3 (T-7, T-8) next"
+      "status": "done",
+      "note": "T-1 to T-8, 3 stacked PRs; the plan's PR 1 held the resume port and wake.rs, moved to PR 2; merged as #166, #184, #187 (2026-12-07)"
     },
     "8_review": {
-      "status": "pending"
+      "status": "done",
+      "note": "APPROVED with named gaps (07_review.md); A-6 live run left to Quentin as an ignored test"
     }
   },
   "ddd_zone": "core",
@@ -93,13 +94,13 @@
     },
     "T-2": {
       "status": "done",
-      "note": "PR 1 part: Observation.session_id/cwd, Launcher::effective_model, SimLauncher::set_model; resume and wake.rs move to PR 2 with their callers",
-      "at": "2026-12-06T22:46:01+00:00"
+      "note": "port resume/Resumed/ReplyToBusy, SimLauncher resume (same, copy, refuse), wake.rs pure rules; 12 wrong cases tried",
+      "at": "2026-12-06T23:19:14+00:00"
     },
     "T-3": {
       "status": "done",
-      "note": "PR 1 part: adapter reads sessionId, cwd, transcript model (fixtures, 6 tests, 7 wrong cases); resume args and parse move to PR 2",
-      "at": "2026-12-06T22:46:01+00:00"
+      "note": "adapter: resume_args, parse_resumed (S7 fixtures), declares SendReply and Resume; wrong cases tried",
+      "at": "2026-12-06T23:19:14+00:00"
     },
     "T-4": {
       "status": "done",
@@ -107,20 +108,29 @@
       "at": "2026-12-06T22:55:15+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "resume, unlinked, attach (PR 2)"
+      "status": "done",
+      "note": "agents_wake.rs resume, unlinked, attach (+_tests in process, tests/agents_wake.rs binary rows 26, 30, 73); wrong cases tried",
+      "at": "2026-12-06T23:19:15+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "answer scan, send, push list, delivery tick (PR 2)"
+      "status": "done",
+      "note": "answer scan, send, push list, delivery tick; 3 survivors killed with new tests; A-6 live test written, not run",
+      "at": "2026-12-06T23:19:15+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "arbitre.item.where (PR 3)"
+      "status": "done",
+      "note": "arbitre.item.where + where_of (unit, proptest, binary, MCP parity); 5 wrong cases tried",
+      "at": "2026-12-06T23:38:26+00:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "restart end to end, live cases, documents (PR 3)"
+      "status": "done",
+      "note": "restart and chain tests, decision doc, CONTRIBUTING; live cases written in PR 2 (A-6 not run)",
+      "at": "2026-12-06T23:38:26+00:00"
+    },
+    "T-9": {
+      "status": "done",
+      "note": "PRs rebased on main, A-2 re-check 2026-12-07 (unchanged), merged #166 #184 #187",
+      "at": "2026-12-07T12:00:00+00:00"
     }
   }
 }

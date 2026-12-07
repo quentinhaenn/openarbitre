@@ -1,0 +1,1 @@
+{"session_id":"00000000-0000-0000-0000-000000000000","model":{"id":"claude-haiku","display_name":"Haiku"},"workspace":{"current_dir":"/tmp/work"},"cost":{"total_cost_usd":0.01},"context_window":{"used_percentage":8},"rate_limits":{"five_hour":{"used_percentage":23.5,"resets_at":1738425600},"seven_day":{"used_percentage":41.2,"resets_at":1738857600},"spend_limit":{"used":1}}}

@@ -4,8 +4,9 @@
 use std::collections::BTreeSet;
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Actor, BadRecord, Edge, Item, ItemOp, Property, Schema, Value,
-    apply_items, playable, read_edges, read_items, status, unblocks, unblocks_direct,
+    ActionDescriptor, ActionError, Actor, BadRecord, Edge, Item, ItemOp, ItemStatus, Property,
+    Recipient, Schema, StoredStatus, Value, apply_items, playable, read_edges, read_items, status,
+    unblocks, unblocks_direct,
 };
 
 use super::{Env, action, list, mutating, object, prop, string, text};
@@ -54,6 +55,12 @@ fn item_props() -> Vec<Property> {
         count("unblocks", "Active items it unblocks, transitively."),
         count("unblocks_direct", "Active items it blocks directly."),
     ]
+}
+
+fn where_props() -> Vec<Property> {
+    let mut props = item_props();
+    props.push(flag("waiting_pilot", "Active and addressed to the pilot."));
+    props
 }
 
 fn bad_props() -> Property {
@@ -134,6 +141,24 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             "Shows one item and its edges.",
             vec![word("id", "Item id.", true)],
             show,
+        ),
+        action(
+            "arbitre.item.where",
+            "Where were we: the active and the unknown items, the pilot's first, then oldest first.",
+            vec![],
+            vec![
+                prop("items", "Items.", true, list(Schema::Object(where_props()))),
+                prop(
+                    "counts",
+                    "How many of each.",
+                    true,
+                    Schema::Object(vec![
+                        count("waiting_pilot", "Active items waiting for the pilot."),
+                        count("active", "Active items."),
+                        count("unknown", "Items whose source was not read in time."),
+                    ]),
+                ),
+            ],
         ),
         edge_op(
             "arbitre.item.edge.retire",
@@ -238,6 +263,40 @@ fn list_items(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     ]))
 }
 
+/// RG-ST38b-5.1: the same reading as `list`, only what is not finished (INV-ST38b-10): active or
+/// unknown, never done or deleted; the pilot's first, the order of the pile kept.
+fn where_of(items: &[Item], edges: &[Edge], now: u64) -> Value {
+    let ok = playable(items, edges);
+    let mut rows = Vec::new();
+    let (mut waiting, mut active, mut unknown) = (0, 0, 0);
+    for i in items {
+        let live = match status(i, None, now) {
+            ItemStatus::Stored(StoredStatus::Active) => true,
+            ItemStatus::Unknown => false,
+            ItemStatus::Stored(_) => continue,
+        };
+        let mine = live && i.recipient == Recipient::Pilot;
+        let (a, u, w) = (live as i64, !live as i64, mine as i64);
+        (active, unknown, waiting) = (active + a, unknown + u, waiting + w);
+        let mut r = row(i, items, edges, &ok, now);
+        r.push(("waiting_pilot", Value::Bool(mine)));
+        rows.push((mine, r));
+    }
+    rows.sort_by_key(|(mine, _)| !mine);
+    let rows = rows.into_iter().map(|(_, r)| object(r)).collect();
+    let counts = object([
+        ("waiting_pilot", Value::Int(waiting)),
+        ("active", Value::Int(active)),
+        ("unknown", Value::Int(unknown)),
+    ]);
+    object([("items", Value::List(rows)), ("counts", counts)])
+}
+
+fn where_were_we(env: &Env<'_>) -> Result<Value, ActionError> {
+    let (items, edges, _) = piles(env)?;
+    Ok(where_of(&items, &edges, env.clock.now()))
+}
+
 fn show(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let id = text(input, "id").expect("id is required");
     let (items, edges, _) = piles(env)?;
@@ -300,7 +359,116 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
     match name {
         "arbitre.item.list" => list_items(&input, env),
         "arbitre.item.show" => show(&input, env),
+        "arbitre.item.where" => where_were_we(env),
         "arbitre.item.edge.retire" => edge_change(&input, env, true),
         _ => edge_change(&input, env, false),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use arbitre_core::{Creator, DeviceId, Stamp};
+    use proptest::prelude::*;
+
+    use super::*;
+
+    fn item(n: u64, stored: StoredStatus, to: Recipient, creator: Creator) -> Item {
+        Item {
+            id: format!("i-{n}"),
+            created: Stamp {
+                l: n,
+                c: 0,
+                a: DeviceId::from_u128(1),
+            },
+            via: None,
+            title: format!("t{n}"),
+            kind: arbitre_core::ItemType::Gesture,
+            stored,
+            creator,
+            origin_object: None,
+            recipient: to,
+            parent: None,
+            due: None,
+            options: vec![],
+            chosen: None,
+        }
+    }
+
+    fn ids(v: &Value) -> Vec<String> {
+        let Value::Object(o) = v else {
+            panic!("object")
+        };
+        let Some(Value::List(rows)) = o.get("items") else {
+            panic!("items")
+        };
+        rows.iter()
+            .map(|r| text(r, "id").expect("id").to_string())
+            .collect()
+    }
+
+    fn counts(v: &Value) -> [i64; 3] {
+        let Value::Object(o) = v else {
+            panic!("object")
+        };
+        let Some(Value::Object(c)) = o.get("counts") else {
+            panic!("counts")
+        };
+        ["waiting_pilot", "active", "unknown"].map(|k| match c.get(k) {
+            Some(Value::Int(n)) => *n,
+            other => panic!("{k}: {other:?}"),
+        })
+    }
+
+    #[test]
+    fn mixed_piles_give_the_unfinished_ones_the_pilots_first_rows_68_69() {
+        use StoredStatus::{Active, Deleted, Done};
+        let m = || Creator::Module("m".into());
+        let source = || Creator::Source("s".into());
+        let items = [
+            item(1, Done, Recipient::Pilot, m()),
+            item(2, Active, Recipient::Agent, m()),
+            item(3, Active, Recipient::Pilot, m()),
+            item(4, Deleted, Recipient::Pilot, m()),
+            item(5, Active, Recipient::Pilot, source()),
+            item(6, Active, Recipient::Pilot, m()),
+            item(7, Done, Recipient::Agent, m()),
+        ];
+        let out = where_of(&items, &[], 1_000);
+        // the pilot's active ones first (3, 6), then the others oldest first (2, 5 unknown)
+        assert_eq!(ids(&out), ["i-3", "i-6", "i-2", "i-5"]);
+        assert_eq!(counts(&out), [2, 3, 1]);
+        let empty = where_of(&items[..1], &[], 1_000);
+        assert_eq!((ids(&empty), counts(&empty)), (vec![], [0, 0, 0]));
+        assert_eq!(counts(&where_of(&[], &[], 1)), [0, 0, 0]);
+    }
+
+    proptest! {
+        #[test]
+        fn never_a_done_or_deleted_item_and_always_every_unfinished_one(
+            piles in proptest::collection::vec((0u8..3, any::<bool>(), 0u8..2), 0..30),
+        ) {
+            let items: Vec<Item> = piles
+                .iter()
+                .enumerate()
+                .map(|(n, (st, pilot, who))| {
+                    let stored = [StoredStatus::Active, StoredStatus::Done, StoredStatus::Deleted][*st as usize];
+                    let to = if *pilot { Recipient::Pilot } else { Recipient::Agent };
+                    let by = if *who == 0 { Creator::Module("m".into()) } else { Creator::Source("s".into()) };
+                    item(n as u64, stored, to, by)
+                })
+                .collect();
+            let out = where_of(&items, &[], 5);
+            let want: BTreeSet<String> = items
+                .iter()
+                .filter(|i| i.stored == StoredStatus::Active)
+                .map(|i| i.id.clone())
+                .collect();
+            let got = ids(&out);
+            prop_assert_eq!(got.iter().cloned().collect::<BTreeSet<_>>(), want);
+            prop_assert_eq!(got.len(), items.iter().filter(|i| i.stored == StoredStatus::Active).count());
+            let [w, a, u] = counts(&out);
+            prop_assert_eq!(a + u, got.len() as i64);
+            prop_assert!(w <= a);
+        }
     }
 }

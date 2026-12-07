@@ -685,6 +685,14 @@ fn critical() {
 }
 
 #[test]
+fn a_card_without_the_critical_flag_asks_the_proof() {
+    let f = Fx::enrolled_open("noflag");
+    let json = r#"{"fingerprint":"fp1","id":"g1","modified_at":1,"objects":[],"scope":"merge","target":""}"#;
+    SHOW.with(|s| *s.borrow_mut() = Some(Ok(decode(json).expect("card json"))));
+    assert_eq!(f.go("").id(), "proof_required");
+}
+
+#[test]
 fn a_critical_go_needs_a_fresh_proof_bound_to_this_gesture_and_content() {
     let f = Fx::enrolled_open("critical");
     critical();

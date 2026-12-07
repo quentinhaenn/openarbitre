@@ -1,0 +1,22 @@
+format = 1
+id = "regex-1281"
+repo = "https://github.com/rust-lang/regex.git"
+pr = 1281
+title = "Reduce crate size by excluding fuzz/ and record/"
+base = "cf00423af182b5d02695fe0f047626583c86cc35"
+head = "71233b59a972616e83f1244661b729e152a84e80"
+split = "test"
+changed = [
+  "Cargo.toml",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

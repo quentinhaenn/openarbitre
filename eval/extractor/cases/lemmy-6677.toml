@@ -1,0 +1,22 @@
+format = 1
+id = "lemmy-6677"
+repo = "https://github.com/LemmyNet/lemmy.git"
+pr = 6677
+title = "Add a few clippy lint expects for plugins.rs"
+base = "fa06109ec169c6679cb6a03e301658d0a1555bae"
+head = "38f7b57007286daf4e0b234a2d3e4985119263a8"
+split = "dev"
+changed = [
+  "crates/api/api_utils/src/plugins.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

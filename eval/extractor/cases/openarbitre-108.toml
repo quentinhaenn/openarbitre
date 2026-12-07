@@ -1,0 +1,63 @@
+format = 1
+id = "openarbitre-108"
+repo = "https://github.com/quentinhaenn/openarbitre.git"
+pr = 108
+title = "ST-37: executor and lease"
+base = "15e2e1e25e1ac9abcda76226df26240a3a7a0366"
+head = "6c2e77be779805faafd261683dcbd6c3a1e0559e"
+split = "dev"
+changed = [
+  ".ctdd/stories/ST-37/01_story.md",
+  ".ctdd/stories/ST-37/02_specs.md",
+  ".ctdd/stories/ST-37/03_archi.md",
+  ".ctdd/stories/ST-37/04_plan.md",
+  ".ctdd/stories/ST-37/05_da_review.md",
+  ".ctdd/stories/ST-37/07_review.md",
+  ".ctdd/stories/ST-37/history/02_specs_v1.md",
+  ".ctdd/stories/ST-37/history/04_plan_v1.md",
+  ".ctdd/stories/ST-37/pr_body.md",
+  ".ctdd/stories/ST-37/state.json",
+  ".ctdd/stories/ST-37/zones.toml",
+  "CONTRIBUTING.md",
+  "README.md",
+  "crates/agents/src/exec.rs",
+  "crates/agents/src/lease.rs",
+  "crates/agents/src/lib.rs",
+  "crates/agents/src/pilot.rs",
+  "crates/agents/src/refusal.rs",
+  "crates/agents/src/reply.rs",
+  "crates/agents/tests/exec.rs",
+  "crates/agents/tests/lease.rs",
+  "crates/agents/tests/reply.rs",
+  "crates/cli/Cargo.toml",
+  "crates/cli/src/main.rs",
+  "crates/cli/src/modules.rs",
+  "crates/cli/src/serve/lock.rs",
+  "crates/cli/src/wiring/agents.rs",
+  "crates/cli/src/wiring/agents_exec.rs",
+  "crates/cli/src/wiring/agents_pilot.rs",
+  "crates/cli/src/wiring/agents_reply.rs",
+  "crates/cli/tests/agents_exec.rs",
+  "crates/cli/tests/agents_reply.rs",
+  "crates/cli/tests/pilot.rs",
+  "docs/decisions/ST-37-executor.md",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_exec.rs"
+line = 666
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_pilot.rs"
+line = 505
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

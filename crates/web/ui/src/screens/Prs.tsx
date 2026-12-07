@@ -95,7 +95,7 @@ function Environment({ environment, login, loaded, sessions, projects, onOpen, o
   const [v, setV] = useState('')
   const at = placement(projects)
   const set = async () => {
-    const r = await st.run('prs.account.set', { environment, login: v.trim() }, `Open the Touch ID window to set the ${environment} GitHub account.`)
+    const r = await st.runInWindow('prs.account.set', { environment, login: v.trim() }, `Open the Touch ID window to set the ${environment} GitHub account.`)
     if (!r) return
     st.setSay(r.ok ? { ok: true, text: `The ${environment} account is ${v.trim()}.` } : outcomeLine(r))
     if (r.ok) {
@@ -235,7 +235,7 @@ function PanelOf({ environment, pr, list: l, sessions, at, onClose }: { environm
   const open = st.presence?.open === true
   const merge = async (why = '') => {
     setAsking(false)
-    const r = await st.run('prs.merge', mergeInput(environment, pr, title, message, why), `Open the Touch ID window to merge ${locatorText(pr.locator)}.`)
+    const r = await st.runInWindow('prs.merge', mergeInput(environment, pr, title, message, why), `Open the Touch ID window to merge ${locatorText(pr.locator)}.`)
     if (!r) return
     if (r.ok) {
       const text = mergedText(pr.locator, str(r.data, 'decision_check') ?? '')

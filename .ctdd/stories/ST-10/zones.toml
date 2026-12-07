@@ -1,0 +1,13 @@
+# ST-10 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/calendar/src/events.rs, oauth.rs, credential.rs.
+# http.rs moved from Gen to Std in PR 2 (it carries every curl hardening flag; I-3 of 07_review.md).
+Std = [
+  "crates/calendar/src/lib.rs",
+  "crates/calendar/src/google.rs",
+  "crates/calendar/src/http.rs",
+]
+Gen = [
+  "crates/cli/src/wiring/calendar.rs",
+  "crates/cli/src/calendar_cmd.rs",
+  "crates/cli/src/modules.rs",
+]

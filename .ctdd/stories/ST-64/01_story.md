@@ -18,21 +18,21 @@ The pilot reads, in one place and without the code, what a pull request does to 
   - The agents' workflow runs it before every `git push`. It is one line in the session's push step, and the C-TDD cycle already runs local checks before pushing.
   - `arbitre diff hook install` (opt-in, per clone) writes a `pre-push` hook that runs `arbitre diff summarize` for each pushed head. The hook **never blocks the push**: a failure prints a warning and exits 0. The merge gate blocks; the push does not.
   - **Head moves are covered by the push.** A PR's head only changes through a push (or a forced push), and every push runs the hook or the workflow line. Local commits that are never pushed need no summary. No file watcher, no daemon.
-- **Fallback for a PR nobody summarized locally** (another contributor's PR): `diff.summary` fetches `refs/pull/<n>/head` into the clone found through the declared projects (Q-1, Q-2), computes the summary, and stores it like a local one. This is the only network path, and it lives in the CLI wiring only.
+- **A PR nobody summarized locally** (another contributor's PR): `arbitre diff summarize --pr <owner/repo#n>` resolves the clone found through the declared projects (Q-1, Q-2), fetches `refs/pull/<n>/head` if missing, computes the summary and stores it. This is the only network path, and it lives in the CLI wiring only. `diff.summary` never fetches and never writes (pure read, Q-4): it answers from the store, else computes offline when the head is already in the clone, else `head_unavailable`.
 
 ## Contract with epic 4 (agreed 2026-12-07, amended the same day; mirrored in ST-53 `02_specs.md`, A-10)
 
 Same shape as agreed. Only where the answer comes from changes: the stored summary for that head.
 
-- **Read action** `diff.summary`, read-only for the caller, reachable from CLI, MCP and the interface's read route.
+- **Read action** `diff.summary`, a pure read (no store write, no fetch, no side effect; the interface reads it through the GET route, "no write by GET", ST-35 INV-166), reachable from CLI, MCP and that route.
 - **Input**: `{pr: "<owner/repo#n>", head: "<40 lowercase hex>"}`. Locator grammar of ST-33/ST-53 (segments `[A-Za-z0-9._-]`, never `.`/`..`, `n` without a leading zero).
-- **Answer**: the stored summary whose `head` equals `input.head`. If none is stored, the fallback computes and stores it first.
+- **Answer**: the stored summary whose `head` equals `input.head`. If none is stored and the head's objects are in the registered clone, the summary is computed offline and returned **without being stored**; else `head_unavailable`.
 - **Output** (success): `{verdict: "pass"|"fail", head: "<sha checked>", base: "<merge-base sha>", rules: [{name, state: "ok"|"violated"|"weakened", violations: <n>}], zones: [...]}`.
   - `verdict = "fail"` iff at least one rule has `state = "violated"`; `weakened` alone passes (ST-24 A-2).
   - `rules` lists **every** declared rule of base ∪ head, `ok` ones included, sorted by name.
   - `state` is a closed set of three values. New keys may be added later (`decisions` once ST-26 lands, with `risk` and `files` per decision); consumers ignore unknown keys.
   - `output.head` equals `input.head`; a consumer treats a mismatch as unreadable.
-- **Errors** (a consumer reads all of them as "unreadable"): `pr_input_invalid` (locator or head outside the grammar), `pr_not_local` (no stored summary for that head and no local clone of that repository), `head_unavailable` (no stored summary and the head cannot be fetched), `check_failed_unreadable` (the check could not read the code or the invariants).
+- **Errors** (a consumer reads all of them as "unreadable"): `pr_input_invalid` (locator or head outside the grammar), `pr_not_local` (no stored summary for that head and no local clone of that repository), `head_unavailable` (no stored summary, and the head is not computed nor present locally), `check_failed_unreadable` (the check could not read the code or the invariants).
 - An absent action means "not available yet" (ST-53's rule).
 
 ## Acceptance criteria
@@ -44,7 +44,7 @@ Same shape as agreed. Only where the answer comes from changes: the stored summa
 5. **Offline**: in a clone with no remote, `arbitre diff summarize` stores a summary for HEAD, and `diff.summary` with that head answers it without any network.
 6. After a new commit and a push (hook installed), the stored summary for the new head exists, and the old head's summary is still readable under its own sha.
 7. The hook never makes `git push` fail, including when `arbitre` is missing or the check errors.
-8. Fallback: no stored summary, PR head fetchable → computed, stored, answered; head not fetchable → `head_unavailable`.
+8. Pure read: no stored summary, head present in the clone → computed and answered, store and clone object database unchanged; head absent → `head_unavailable`, nothing fetched. `summarize --pr`: head fetchable → fetched, computed, stored; not fetchable → `head_unavailable`.
 9. Each error of the contract, with its exact code, on its own case.
 10. The interface's greyed PR panel (`crates/web/ui/src/greyed.ts`, `prs`/`prsSummary`) names this story and the decision-diff stories beside ST-53.
 
@@ -52,13 +52,13 @@ Same shape as agreed. Only where the answer comes from changes: the stored summa
 
 - `summary` as a pure function over the ST-24 report and the declared rules → `rules[]`, `verdict`, `zones`.
 - Storage keyed by head sha, in the diff module's namespace.
-- `diff.summarize` (write) and `diff.summary` (read, with fallback) in the CLI wiring.
+- `diff.summarize` (write, with `--pr`) and `diff.summary` (pure read, offline compute from the clone) in the CLI wiring.
 - `arbitre diff hook install`: opt-in `pre-push` hook that never blocks.
 - Agents' push step: one line calling `arbitre diff summarize`.
 - `greyed.ts` text; `docs/diff-check.md` section "Decision summary".
 
 ## Questions
 
-- Q-1 (accepted by Quentin, 2026-12-07): the clone of a declared project (ST-49) whose `origin` remote is `github.com/<owner>/<repo>` is used for the fallback; else `pr_not_local`.
-- Q-2 (accepted by Quentin, 2026-12-07): the fallback fetches `git fetch origin refs/pull/<n>/head` in the CLI wiring only, with no credentials beyond the clone's.
+- Q-1 (accepted by Quentin, 2026-12-07): the clone of a declared project (ST-49) whose `origin` remote is `github.com/<owner>/<repo>` is used for `diff.summary` and `summarize --pr`; else `pr_not_local`.
+- Q-2 (accepted by Quentin, 2026-12-07): `summarize --pr` fetches `git fetch origin refs/pull/<n>/head` in the CLI wiring only, with no credentials beyond the clone's. `diff.summary` never fetches (Q-4).
 - A-1 (decided by Quentin, 2026-12-07): offline first, stored by head, local triggers. Trigger chosen by epic 3 (reversible): the command, plus the opt-in `pre-push` hook, plus the agents' push step; head moves are covered by the push. Details in `arbitrations.md`.

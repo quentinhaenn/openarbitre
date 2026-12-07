@@ -1,0 +1,4 @@
+# ST-13 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/plan/src/arbitrate.rs, question.rs, dayarb.rs, week.rs, dayplan.rs, weekplan.rs, lib.rs
+# (rules and actions), crates/cli/src/wiring/plan_question.rs and the guard edit of arbitre_pilot.rs (the pilot-only
+# answer). The interface (crates/web/ui, dist) is not Rust and has no zone.

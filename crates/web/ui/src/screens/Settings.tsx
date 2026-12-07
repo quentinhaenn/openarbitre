@@ -1,11 +1,16 @@
 // Settings (frame set, Safety first): real where a pilot setting action exists; the rest greyed.
-import { Bell, Bot, FileText, Fingerprint, Layers, Shield } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { Bell, Boxes, Bot, FileText, Fingerprint, Layers, Shield } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useStore } from '../store.tsx'
+import { useRoute } from '../route.ts'
+import { describe, label, note } from '../modules.ts'
 import { Button, Card, cx, NotYet } from '../ui.tsx'
 import type { GreyedId } from '../greyed.ts'
+import { pilot } from '../api.ts'
+import { canSave, readTargets, toList, type TargetsRead } from '../settings.ts'
 
 const SECTIONS = [
+  ['modules', 'Modules', Boxes],
   ['safety', 'Safety', Shield],
   ['agents', 'Agents', Bot],
   ['cycle', 'Steps by kind of code', Layers],
@@ -13,7 +18,7 @@ const SECTIONS = [
   ['files', 'Instructions and skills', FileText],
 ] as const
 type Sec = (typeof SECTIONS)[number][0]
-const GREY: Record<Exclude<Sec, 'safety'>, GreyedId> = { agents: 'agentSettings', cycle: 'cycle', notifs: 'notifications', files: 'files' }
+const GREY: Record<Exclude<Sec, 'safety' | 'modules'>, GreyedId> = { agents: 'agentSettings', cycle: 'cycle', notifs: 'notifications', files: 'files' }
 
 const Field = ({ label, effect, children }: { label: string; effect: string; children: ReactNode }) => (
   <div className="flex items-center justify-between gap-8 border-t border-zinc-100 px-5 py-4 first:border-t-0">
@@ -40,6 +45,18 @@ function Number1({ label, unit, min, max, current, onSave }: { label: string; un
 function Safety() {
   const s = useStore()
   const [targets, setTargets] = useState('')
+  const [read, setRead] = useState<TargetsRead>(null)
+  const open = s.presence?.open
+  const load = (r: Awaited<ReturnType<typeof s.readSetting>>) => {
+    const t = readTargets(r)
+    setRead(t)
+    if (t) setTargets(t.text)
+    else if (r) s.setSay({ ok: false, text: 'The critical targets could not be read, so Save stays off.' })
+  }
+  // The window is open: read the stored list without a new Touch ID.
+  useEffect(() => {
+    if (open && !read) void pilot('agents.settings.get', { input: {} }).then(load)
+  }, [open])
   const auths = s.presence?.authenticators ?? []
   return (
     <>
@@ -63,17 +80,59 @@ function Safety() {
         </Field>
         <div className="border-t border-zinc-100 px-5 py-4">
           <p className="font-medium">Critical targets</p>
-          <p className="text-xs text-zinc-600">One per line. A request whose target or command mentions one asks Touch ID every time, even while the window is open. Saving replaces the whole list; the current list cannot be read yet.</p>
-          <textarea aria-label="Critical targets" rows={4} value={targets} onChange={(e) => setTargets(e.target.value)} className="mt-3 w-full rounded-md border border-zinc-300 px-2.5 py-2 text-[13px]" />
-          <Button size="sm" className="mt-2" onClick={() => void s.setting('agents.settings.set', { critical_targets: targets.split('\n').map((t) => t.trim()).filter(Boolean) })}>Save</Button>
+          <p className="text-xs text-zinc-600">One per line. A request whose target or command mentions one asks Touch ID every time, even while the window is open. Saving replaces the whole list. Save is off until the current list has been read.</p>
+          <textarea aria-label="Critical targets" rows={4} value={targets} disabled={!read} onChange={(e) => setTargets(e.target.value)} className="mt-3 w-full rounded-md border border-zinc-300 px-2.5 py-2 text-[13px]" />
+          <div className="mt-2 flex gap-2">
+            {!read && <Button size="sm" onClick={() => void s.readSetting('agents.settings.get').then(load)}>Read the current list</Button>}
+            <Button size="sm" disabled={!canSave(read)} onClick={() => void s.setting('agents.settings.set', { critical_targets: toList(targets) })}>Save</Button>
+          </div>
         </div>
       </Card>
     </>
   )
 }
 
+function Modules({ focus }: { focus?: string }) {
+  const s = useStore()
+  const [pending, setPending] = useState<string | null>(null)
+  const [notes, setNotes] = useState<Record<string, string[]>>({})
+  const can = s.catalogue?.has('arbitre.module.switch') === true
+  useEffect(() => {
+    if (focus && s.modules) document.getElementById(`module-${focus}`)?.focus()
+  }, [focus, s.modules === null])
+  if (!s.modules) return <p className="text-zinc-600">Reading the modules…</p>
+  const flip = async (id: string, on: boolean) => {
+    setPending(id)
+    const r = await s.switchModule(id, on)
+    setNotes((n) => ({ ...n, [id]: note(r) }))
+    setPending(null)
+  }
+  return (
+    <Card>
+      {!can && <p className="px-5 py-3 text-[13px] text-zinc-600">This server cannot turn modules on or off from here: it lacks arbitre.module.switch.</p>}
+      {s.modules.map((m) => (
+        <Field key={m.id} label={label(m.id)} effect={describe(m.id)}>
+          <div className="text-right">
+            <label className="flex items-center gap-2 text-[13px]">
+              {m.enabled ? 'On' : 'Off'}
+              <button id={`module-${m.id}`} role="switch" aria-checked={m.enabled} aria-label={`${label(m.id)} module`} disabled={!can || pending !== null} onClick={() => void flip(m.id, !m.enabled)} className={cx('h-6 w-11 cursor-pointer rounded-full p-0.5 transition-colors disabled:cursor-not-allowed disabled:opacity-50', m.enabled ? 'bg-zinc-900' : 'bg-zinc-300')}>
+                <span className={cx('block size-5 rounded-full bg-white transition-transform', m.enabled && 'translate-x-5')} />
+              </button>
+            </label>
+            {(notes[m.id] ?? []).map((t) => <p key={t} className="mt-1 text-xs text-zinc-600">{t}</p>)}
+          </div>
+        </Field>
+      ))}
+    </Card>
+  )
+}
+
 export function Settings() {
-  const [sec, setSec] = useState<Sec>('safety')
+  const route = useRoute()
+  const [sec, setSec] = useState<Sec>(route.m ? 'modules' : 'safety')
+  useEffect(() => {
+    if (route.m) setSec('modules')
+  }, [route.m])
   return (
     <div className="space-y-5">
       <div>
@@ -89,7 +148,7 @@ export function Settings() {
             </button>
           ))}
         </nav>
-        <div className="col-span-9 space-y-6">{sec === 'safety' ? <Safety /> : <NotYet part={GREY[sec]} />}</div>
+        <div className="col-span-9 space-y-6">{sec === 'safety' ? <Safety /> : sec === 'modules' ? <Modules focus={route.m} /> : <NotYet part={GREY[sec]} />}</div>
       </div>
     </div>
   )

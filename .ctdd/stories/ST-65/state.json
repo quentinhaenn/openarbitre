@@ -1,0 +1,24 @@
+{
+  "feature": "ST-65 — Turn modules on from the interface",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": "Quentin's first real use, 2026-12-07",
+  "current_phase": "8_review",
+  "phases": {
+    "1_story": {"status": "done", "file": ".ctdd/stories/ST-65/01_story.md"},
+    "2_specs": {"status": "done", "file": ".ctdd/stories/ST-65/02_specs.md"},
+    "3_archi": {"status": "done", "file": ".ctdd/stories/ST-65/03_archi.md", "note": "new pilot-only action arbitre.module.switch; gate and core untouched"},
+    "4_plan": {"status": "done", "file": ".ctdd/stories/ST-65/04_plan.md", "zones": ".ctdd/stories/ST-65/zones.toml"},
+    "5_da": {"status": "done", "file": ".ctdd/stories/ST-65/05_da_review.md", "note": "PASS, F-1 to F-3 folded, F-4 and F-5 open as A-1 and A-4"},
+    "6_skeleton": {"status": "done", "note": "light path: tests and code in one pass"},
+    "7_implementation": {"status": "done", "note": "T-1 to T-6"},
+    "8_review": {"status": "done", "file": ".ctdd/stories/ST-65/07_review.md", "note": "APPROVED, fast pass, debt listed"}
+  },
+  "tasks": {
+    "T-1": {"status": "done", "note": "arbitre.module.switch + DEFAULT_ON plan, agents", "at": "2026-12-07T10:00:00+00:00"},
+    "T-2": {"status": "done", "note": "cases 6 and 7 in tests/serve.rs; applied switch under window not tested (debt)", "at": "2026-12-07T10:05:00+00:00"},
+    "T-3": {"status": "done", "note": "CONTRIBUTING frozen line", "at": "2026-12-07T10:06:00+00:00"},
+    "T-4": {"status": "done", "note": "greyed.ts reasons, modules in store", "at": "2026-12-07T10:10:00+00:00"},
+    "T-5": {"status": "done", "note": "Settings Modules, ModuleOff link, route ?m=", "at": "2026-12-07T10:15:00+00:00"},
+    "T-6": {"status": "done", "note": "npm test, tsc, vite build, dist committed; 07_review.md", "at": "2026-12-07T10:25:00+00:00"}
+  }
+}

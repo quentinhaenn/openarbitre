@@ -1,0 +1,22 @@
+format = 1
+id = "tokio-8727"
+repo = "https://github.com/tokio-rs/tokio.git"
+pr = 8727
+title = "docs: state UnboundedReceiver::recv_many returns before limit is full"
+base = "6e3d753fccf81e91567f6bc8799fdc1df860bc47"
+head = "697a8ff0d0809412e8f3c30bcbadd38cb8a33a8a"
+split = "dev"
+changed = [
+  "tokio/src/sync/mpsc/unbounded.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

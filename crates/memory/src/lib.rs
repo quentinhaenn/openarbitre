@@ -14,6 +14,7 @@ pub mod ops;
 pub mod page;
 pub mod part;
 pub mod promote;
+pub mod reach;
 pub mod reconcile;
 pub mod record;
 pub mod tbox;
