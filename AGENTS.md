@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Rules for any agent (or human) working in this repository, whatever the tool. `CLAUDE.md` only imports this file.
-Project rules (CI, zones, frozen contract, glossary) live in [`CONTRIBUTING.md`](CONTRIBUTING.md): read it too; this file does not repeat it.
+Project rules (CI, zones, frozen contract) live in [`CONTRIBUTING.md`](CONTRIBUTING.md): read it too; this file does not repeat it. Open [`docs/glossary.md`](docs/glossary.md) only when a term is unclear.
 
 ## Before writing code
 
@@ -46,6 +46,13 @@ The code leaves a PR cleaner than it was found: a hollow test, dead code or a mi
 - Open the PR as a draft, mark it ready when done. The body states the trade-offs made and where to find them in the code, for a targeted review. A PR too complex to review is split.
 - No AI attribution trailer (`Co-Authored-By`) in commits; the AI policy is in `CONTRIBUTING.md`.
 - A push refused by a guard is a stop: report it, never work around it.
+
+## Agents and tokens
+
+- **Model per role.** Mechanical work (fmt, clippy fixes, renames, moving text, dist rebuild, measurements): Haiku. Story, specs, plan, skeleton, implementation and review in zones `Gen`/`Std`, epic and orchestration sessions, UX prototyping: Sonnet. Opus only for one devil's-advocate or review pass on a `Full` zone or the frozen contract.
+- **One fresh subagent per plan task (`T-n`), or per PR at most.** Never one agent chaining phases or tasks: the cost is the context re-read on every turn.
+- **Task brief.** The planner writes, under each task of `04_plan.md`, a short brief: rules covered (ids), files touched, existing helpers to reuse. The task's agent gets that brief and reads only what it points to, not the whole `.ctdd` story.
+- **Quiet outputs.** `cargo test -q`, the tail of failing logs only, no full CI logs in context.
 
 ## Language
 
