@@ -1,0 +1,36 @@
+{
+  "kind": "calendar#events",
+  "items": [
+    {
+      "kind": "calendar#event", "id": "meet-offset", "status": "confirmed",
+      "summary": "Synthetic meeting",
+      "start": {"dateTime": "2026-12-07T09:00:00+01:00", "timeZone": "Europe/Paris"},
+      "end": {"dateTime": "2026-12-07T10:00:00+01:00", "timeZone": "Europe/Paris"},
+      "eventType": "default"
+    },
+    {
+      "kind": "calendar#event", "id": "abc_20261207T090000Z", "status": "confirmed",
+      "recurringEvent": "abc", "recurringEventId": "abc",
+      "start": {"dateTime": "2026-12-07T09:00:00Z"}, "end": {"dateTime": "2026-12-07T09:30:00Z"},
+      "originalStartTime": {"dateTime": "2026-12-07T09:00:00Z"}
+    },
+    {
+      "kind": "calendar#event", "id": "abc_20261214T090000Z", "status": "confirmed",
+      "recurringEventId": "abc",
+      "start": {"dateTime": "2026-12-14T09:00:00Z"}, "end": {"dateTime": "2026-12-14T09:30:00Z"},
+      "originalStartTime": {"dateTime": "2026-12-14T09:00:00Z"}
+    },
+    {
+      "kind": "calendar#event", "id": "abc_20261221T090000Z", "status": "confirmed",
+      "recurringEventId": "abc",
+      "start": {"dateTime": "2026-12-21T09:00:00Z"}, "end": {"dateTime": "2026-12-21T09:30:00Z"},
+      "originalStartTime": {"dateTime": "2026-12-21T09:00:00Z"}
+    },
+    {
+      "kind": "calendar#event", "id": "mov_20261207T150000Z", "status": "confirmed",
+      "recurringEventId": "mov",
+      "start": {"dateTime": "2026-12-07T17:00:00Z"}, "end": {"dateTime": "2026-12-07T17:45:00Z"},
+      "originalStartTime": {"dateTime": "2026-12-07T15:00:00Z"}
+    }
+  ]
+}

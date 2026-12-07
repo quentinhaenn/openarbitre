@@ -1,0 +1,3 @@
+# ST-15a zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/plan/src/reconcile.rs, blocksync.rs, agenda.rs, lib.rs, crates/cli/src/wiring/calendar.rs
+# (PROP-14 is blocking; the port is shared with ST-10 and ST-15b).
