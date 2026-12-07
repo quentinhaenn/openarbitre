@@ -1,7 +1,7 @@
 // Needs you (frame 01b): the requests waiting for the pilot, in the server's order, top 5 above the fold.
 import { AlertTriangle, CheckCircle2, ChevronRight, PartyPopper } from 'lucide-react'
 import { useState } from 'react'
-import { folder, rowVerb, type Card as RequestCard } from '../card.ts'
+import { deferredLine, folder, isDeferred, rowVerb, type Card as RequestCard } from '../card.ts'
 import { go, useRoute } from '../route.ts'
 import { DECLARED_NOTE, NO_PROJECT, placement, type Basis } from '../projects.ts'
 import { useProjects, useStore } from '../store.tsx'
@@ -48,6 +48,7 @@ export function Row({ c, rank, project, basis }: { c: RequestCard; rank: number;
         <div className="mt-0.5 flex items-center gap-2 text-xs whitespace-nowrap text-zinc-600">
           {folder(c.copy) && <span title={c.copy}>{folder(c.copy)}</span>}
           <span>· asked {ago(c.modifiedAt)}</span>
+          {isDeferred(c, Date.now()) && <span>· {deferredLine(c).toLowerCase()}</span>}
           {project && <span>· {project}</span>}
           {basis === 'declared' && <span>· {DECLARED_NOTE}</span>}
           {!c.verified && <span>· unverified depositor</span>}
