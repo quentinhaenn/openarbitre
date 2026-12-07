@@ -35,7 +35,7 @@ export const GREYED = {
   overview: { title: 'My agent', what: 'The “My agent” chat above the project orchestrators, not tied to a project.', story: 'ST-71 (my agent chat)' },
   projects: { title: 'Projects: cards, menu counts and project home', what: 'Requests and sessions grouped by project, with counts.', story: 'ST-49 (needs a server with arbitre.project.list)' },
   messages: { title: 'Terminal of a session', what: 'Enter the terminal of a session.', story: 'ST-51' },
-  prs: { title: 'Pull requests', what: 'Pull requests for you, what each decides, rules that must hold, checks, Merge now and Hand to an agent.', story: 'ST-53' },
+  prs: { title: 'Pull requests', what: 'Pull requests for you, what each decides, rules that must hold, checks, Merge now and Hand to an agent.', story: 'ST-53 (merge), ST-24 and ST-64 (what it decides, rules that must hold)' },
   inbox: { title: 'Inbox of frictions and needs', what: 'Note a friction in one line from any screen, triage it later.', story: 'ST-54' },
   knowledge: { title: 'What the project knows, in the request panel', what: 'Notes linked to a request.', story: 'ST-55 (needs a server with arbitre.memory.search)' },
   substeps: { title: 'Sub-steps on a request', what: 'A checklist ticked by you, seen by the session that asked.', story: 'ST-56' },

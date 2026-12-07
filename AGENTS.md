@@ -42,6 +42,7 @@ The code leaves a PR cleaner than it was found: a hollow test, dead code or a mi
 - `main` is protected: every change goes through a PR, `.ctdd/` and docs included.
 - One working copy (worktree) per agent session; never two sessions in the same checkout. A worktree is removed once its work is on the remote.
 - Before pushing, run the fast local checks on what the change touches: `cargo fmt --check`, `cargo clippy -p <crate> --all-targets --all-features -- -D warnings` and `cargo test -p <crate> --all-features` for each touched crate (plus `npm test` and the dist rebuild for `crates/web/ui`). The full `scripts/ci.sh` is the GitHub `ci` check, which gates the merge: merge only on green. Run `scripts/ci.sh` locally only for what GitHub cannot do (local measures, live runs), or alone on the machine. Group or squash commits first. Never `--no-verify`. Why: `docs/decisions/remote-ci-gate.md`.
+- Before every `git push`, run `arbitre diff summarize` (stores the decision summary of the head; a failure goes in the PR body and never stops the push; `arbitre diff hook install` makes git do it).
 - Open the PR as a draft, mark it ready when done. The body states the trade-offs made and where to find them in the code, for a targeted review. A PR too complex to review is split.
 - No AI attribution trailer (`Co-Authored-By`) in commits; the AI policy is in `CONTRIBUTING.md`.
 - A push refused by a guard is a stop: report it, never work around it.
