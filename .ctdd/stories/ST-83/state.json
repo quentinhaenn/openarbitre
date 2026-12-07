@@ -1,0 +1,17 @@
+{
+  "feature": "ST-83 — sessions write their findings; contradiction sides",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "cycle": "full",
+  "current_phase": 8,
+  "phases": {
+    "1_story": {"status": "validated", "file": ".ctdd/stories/ST-83/01_story.md", "note": "phases 1 to 4 in one sheet"},
+    "5_devils_advocate": {"status": "validated", "note": "folded into the Opus review"},
+    "7_implementation": {"status": "validated", "note": "T-1 to T-3 done in one PR"},
+    "8_review": {"status": "done", "file": ".ctdd/stories/ST-83/07_review.md", "note": "verdict APPROVED; wiring tests added (explicit + edge sides), schema wording fixed, 2 minors left", "verdict": "APPROVED"}
+  },
+  "tasks": {
+    "T-1": {"status": "done", "note": "MEMORY_LINE sentence, literal test", "at": "2026-12-07T20:00:00Z"},
+    "T-2": {"status": "done", "note": "answer::sides, question.show first/second, CONTRIBUTING", "at": "2026-12-07T20:00:00Z"},
+    "T-3": {"status": "done", "note": "sides test, wrong case tried", "at": "2026-12-07T20:00:00Z"}
+  }
+}

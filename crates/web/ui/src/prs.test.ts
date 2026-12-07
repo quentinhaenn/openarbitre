@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { outcomeLine, toCard } from './card.ts'
 import { toSession } from './model.ts'
 import {
-  agentRequest, blockerWords, confirmText, defaultTitle, footerText, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, prsOfProject, prsWaiting, projectOf, roleWords, toAccounts, toDecisions, decisionsNote, toPrList,
+  agentRequest, blockerWords, confirmText, defaultTitle, footerText, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, prsOfProject, prsWaiting, projectOf, roleWords, toAccounts, toConnect, toDecisions, decisionsNote, toPrList,
 } from './prs.ts'
 
 const pr = { locator: 'acme/app#7', headRef: 'oa/login/s-aaaaaaaaaaaa', crossRepo: false }
@@ -27,6 +27,15 @@ test('the list is decoded as text, with roles, checks and the blocker', () => {
   assert.equal(blockerWords(l.prs[0]), 'The branch is behind its base.')
   assert.equal(l.truncated, true)
   assert.equal(toPrList({ viewer: 'x' }), null)
+})
+
+test('connect status: the state, the code, the login; a foreign URL is dropped', () => {
+  assert.deepEqual(toConnect({ state: 'running', environment: 'employer', code: 'AB12-CD34', url: 'https://github.com/login/device' }), { state: 'running', environment: 'employer', code: 'AB12-CD34', url: 'https://github.com/login/device', login: undefined, reason: undefined })
+  assert.equal(toConnect({ state: 'running', environment: 'employer', url: 'https://evil.example/x' })?.url, undefined)
+  assert.equal(toConnect({ state: 'done', environment: 'personal', login: 'me' })?.login, 'me')
+  assert.equal(toConnect({ state: 'failed', environment: 'personal', refusal: 'login_timeout', reason: 'too long' })?.reason, 'too long')
+  assert.equal(toConnect({ state: 'weird', environment: 'personal' }), null)
+  assert.equal(toConnect({ state: 'done' }), null)
 })
 
 test('accounts: only the set environments', () => {

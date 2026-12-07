@@ -232,7 +232,7 @@ pub struct Watched {
 
 /// The one line a launch message gains for a launcher with `Capability::Memory` (ST-42 RG-ST42-4.2):
 /// that the memory tools exist, nothing of their content.
-pub const MEMORY_LINE: &str = "OpenArbitre shares what this project knows through the `arbitre memory` tools (search, read, assert, confirm, correct); `arbitre memory vocabulary` lists the names to use.";
+pub const MEMORY_LINE: &str = "OpenArbitre shares what this project knows through the `arbitre memory` tools (search, read, assert, confirm, correct); `arbitre memory vocabulary` lists the names to use. As you work, record findings, decisions, traps and conventions with `arbitre memory assert`, with the files they concern.";
 
 /// The launch message: the pilot's prompt, then the memory line when the launcher offers it. No
 /// prompt, no message: the session is not given a task by this line alone.

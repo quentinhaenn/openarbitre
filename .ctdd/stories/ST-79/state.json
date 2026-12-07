@@ -1,9 +1,9 @@
 {
-  "feature": "ST-79 \u2014 Connect GitHub per environment",
+  "feature": "ST-79 — Connect GitHub per environment",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": "pilot need 2026-12-07",
-  "cycle": "full",
-  "current_phase": 1,
+  "cycle": "light",
+  "current_phase": 7,
   "phases": {
     "1_story": {
       "status": "validated",
@@ -16,13 +16,32 @@
         "A-5",
         "A-6"
       ],
-      "validated": "2026-12-07 (pilot: all defaults)"
+      "validated": "2026-12-07 (pilot: all defaults, light cycle)"
     },
     "7_implementation": {
-      "status": "todo"
+      "status": "done"
     },
     "8_review": {
-      "status": "todo"
+      "status": "done",
+      "file": ".ctdd/stories/ST-79/07_review.md",
+      "verdict": "APPROVED"
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "parse_line, parse_logins, pick in wiring/connect.rs, literal gh output",
+      "at": "2026-12-07T12:00:00+00:00"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "prs.account.connect (pilot) and .status; binding stays prs.account.set",
+      "at": "2026-12-07T12:00:00+00:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "Settings GitHub section: polling, then prs.account.set in the open window",
+      "at": "2026-12-07T12:00:00+00:00"
     }
   }
 }

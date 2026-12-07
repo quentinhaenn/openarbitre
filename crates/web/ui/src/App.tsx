@@ -330,7 +330,7 @@ function ConfirmPrompt() {
         <p className="text-lg font-semibold">This is production</p>
         <label className="mt-2 block text-[13px] text-zinc-700">
           Type <b className="font-mono">{c.text}</b> to confirm.
-          <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-2 h-9 w-full rounded-md border border-zinc-300 px-2.5 font-mono text-[13px]" />
+          <input data-autofocus value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-2 h-9 w-full rounded-md border border-zinc-300 px-2.5 font-mono text-[13px]" />
         </label>
         <div className="mt-4 flex justify-end gap-2">
           <Button v="ghost" onClick={() => c.done(null)}>Cancel</Button>

@@ -1,0 +1,40 @@
+{
+  "feature": "ST-80 \u2014 UI frictions batch (new project, themes, critical targets, progress headers, knowledge)",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "cycle": "light",
+  "current_phase": 8,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-80/01_story.md",
+      "note": "light cycle: one sheet"
+    },
+    "7_implementation": {
+      "status": "done",
+      "note": "T-1 to T-3 done in one PR"
+    },
+    "8_review": {
+      "status": "done",
+      "verdict": "APPROVED",
+      "file": ".ctdd/stories/ST-80/07_review.md",
+      "note": "R-1 fixed: dirs.list pilot-only"
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "arbitre.dirs.list read action, 3 Rust tests, wrong cases tried",
+      "at": "2026-12-07T21:20:00Z"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "ChipInput, repo picker, targets chips, redirect after creation",
+      "at": "2026-12-07T21:20:00Z"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "modal focus, theme contrast, progress headers, knowledge form, link removed",
+      "at": "2026-12-07T21:20:00Z"
+    }
+  }
+}
