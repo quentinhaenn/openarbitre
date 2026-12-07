@@ -2,7 +2,7 @@
   "feature": "ST-53 — Pull requests for me (list and merge; decision summary is a second slice)",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md § epic 4 row 8 (v4.3), ST-53 sheet (v4.2)",
-  "current_phase": "8_review",
+  "current_phase": "done",
   "phases": {
     "1_story": {
       "status": "done",
@@ -82,9 +82,9 @@
       "note": "PR 1 (T-1 to T-5) done; PR 2 (T-6 to T-8, interface) still todo"
     },
     "8_review": {
-      "status": "todo",
+      "status": "done",
       "file": ".ctdd/stories/ST-53/07_review.md",
-      "note": "PR 1 review; PR 2 review at its own gate"
+      "note": "PR 1 and PR 2 reviewed (skills applied by hand)"
     }
   },
   "ddd_zone": "core",
@@ -112,24 +112,24 @@
       "at": "2026-12-07T00:00:00+00:00"
     },
     "T-5": {
-      "status": "in_progress",
-      "note": "PR 1 review gate",
+      "status": "done",
+      "note": "PR 1 review gate; no local ci.sh (repo rule): fmt, clippy and crate tests local, full CI on GitHub",
       "at": "2026-12-07T00:00:00+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "prs.ts view-model, greyed ids, store wiring",
-      "at": ""
+      "status": "done",
+      "note": "prs.ts view-model, greyed ids prsSummary and prsHand, store.run; node tests, wrong cases tried",
+      "at": "2026-12-07T00:00:00+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "Prs screen and panel",
-      "at": ""
+      "status": "done",
+      "note": "screens/Prs.tsx: lists per environment, account form, panel, Merge now, Merge anyway",
+      "at": "2026-12-07T00:00:00+00:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "dist build, PR 2 review gate",
-      "at": ""
+      "status": "done",
+      "note": "dist rebuilt, review notes added to 07_review.md",
+      "at": "2026-12-07T00:00:00+00:00"
     }
   }
 }

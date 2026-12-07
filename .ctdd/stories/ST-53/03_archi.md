@@ -7,7 +7,7 @@ Sources: `02_specs.md` (RG-ST53-*), `CADRAGE.md` (modules depend on the foundati
 | Module | Current role | Impact | Action |
 |---|---|---|---|
 | `crates/core` (`Forge`, `ForgeObject`, `PortError`, `pilot_only`, `check_pilot`) | frozen ports and contract | none: `Forge` stays read only; `PortError` reused as is | none |
-| `crates/prs` (**new**, `arbitre-prs`; deps `arbitre-core`, `serde_json` already shared) | — | the port `PullForge`, the types (`Pr`, `Checks`, `Merge`), the pure rules (`decide`, `blocker`, rollup, input checks), the simulator `SimPullForge`, the module codec of the merge record | new |
+| `crates/prs` (**new**, `arbitre-prs`; no dependency: the adapter owns `serde_json`, the wiring owns the record) | — | the port `PullForge`, the types (`Pr`, `Checks`, `Merge`), the pure rules (`decide`, `blocker`, rollup, input checks), the simulator `SimPullForge`, the module codec of the merge record | new |
 | `crates/sources` | native adapters (`Gh` for `Forge`, `Git`) | new `pulls.rs`: `GhPulls` implements `PullForge` over `gh api` (GraphQL list, `GET pulls/n`, `PUT pulls/n/merge`), reusing `Gh`'s runner, timeout, `segment_ok`/`number_ok` and `exit_error` (made `pub(crate)`) | new file + small edit of `forge.rs` |
 | `crates/cli/src/wiring/prs.rs` (**new**) | — | module `prs`: descriptors `prs.list` and `prs.account.list` (read), `prs.merge` and `prs.account.set` (`pilot_only`), dispatch, the record writes; holds `Box<dyn PullForge>` | new |
 | `crates/cli/src/modules.rs` | list of modules | one `mod` line, one line in `all()` | modification (2 lines) |

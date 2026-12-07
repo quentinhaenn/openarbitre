@@ -60,3 +60,15 @@ Checked frame by frame against `.ctdd/stories/ST-45/wireframe/README.md` and 05a
 - **Requirement (Quentin, 2026-12-07, from frame 05a "a violated rule blocks the merge")**: the pilot's merge is refused server-side when the decision summary's verdict is fail. Epic 3 will offer the read-only catalogue action `diff.summary` (input a PR or base revision; output a verdict, every declared rule `ok`/`violated`/`weakened`, the zones touched). Until it exists: no verdict, the merge goes on and the answer says "decision check not available yet". The check lives in the pure `decide` (RG-ST53-3.3 row 10, RG-ST53-3.8); the gate reads the action through the catalogue, never by importing epic 3's crate, and ignores any verdict the client sends.
 - **Override, decided by Quentin, 2026-12-07: yes, in this story.** Principle: the pilot can always derogate, explicitly and traced. "Merge anyway" is the same pilot-only `prs.merge` behind presence, with a required written reason (`override_reason`; empty or blank refused; one line, at most 500 characters). Trace: **in the merge commit message** (two trailer lines, `Decision-Override: <reason>` and `Decision-Check: fail (<rules>)`), the smallest place visible on the PR with no extra API call or permission, and in the merge record (`override_reason`, `override_check`). Only the decision rows are derogable (head moved, draft, conflict, checks, repository rules, not open are not). Rejected: a PR comment (a second call, needs comment permission, can fail after the merge) and a flag without reason.
 - **Choices taken, to confirm**: (1) an existing `diff.summary` that fails or answers an unknown shape refuses the merge (`pr_decision_unreadable`) unless overridden: fail closed, only an absent action is "not available"; (2) `weakened` alone is not a fail (the summary's own `verdict` decides; the gate lists only `violated` names); (3) the gate passes `{pr, head}` and reads `{verdict, head, rules[{name, state}]}`: epic 3's final contract (ST-64, 2026-12-07), no longer an assumption; (4) a valid reason with a pass or absent verdict is ignored and not recorded as an override.
+
+
+## A-11 : Known limit, no test for a store failure after a merge
+- **Decided by Quentin, 2026-12-07**: no fault-injector test for a store failure after a merge (matrix row 22, `recorded = false`). Accepted as a known limit; the code path is `ctx.store.apply(..).is_ok()` in `crates/cli/src/wiring/prs.rs`.
+
+## A-12 : Error categories
+- **Decided by Quentin, 2026-12-07**: an unreachable or failing forge (`forge_unreachable`, `forge_failed`) is a tool error; every other `pr_*` outcome is a refusal. Confirmed as built.
+
+## A-13 : Interface questions (ST-53 interface PR)
+- **Hand to an agent stays with ST-57?** Decided by Quentin, 2026-12-07: defaults (yes, the button stays disabled with "ST-57").
+- **"Merge anyway" offered only on a failed or unreadable decision summary?** Decided by Quentin, 2026-12-07: defaults (yes, never on a passing one).
+- **Does the list refresh by itself every 60 s?** Decided by Quentin, 2026-12-07: defaults (yes, every 60 s).

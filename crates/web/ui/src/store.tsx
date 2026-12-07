@@ -46,6 +46,8 @@ type Value = {
   decide: (chantier: string, option: string) => Promise<void>
   /** A pilot action whose result the caller shows (message box, start, retire): window open, else nothing is sent (A-7, no prompt); null when it did not run. */
   run: (action: string, input: Obj) => Promise<Result | null>
+  /** Like `run`, but opens the Touch ID window first (merge, account): window first, then the pilot route; `null` when nothing was sent. */
+  runInWindow: (action: string, input: Obj, why: string) => Promise<Result | null>
   enrolHere: () => Promise<void>
   removeKey: (id: string) => Promise<void>
   toggleWindow: () => Promise<void>
@@ -282,6 +284,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     [alone, ensureWindow, refresh],
   )
+  const runInWindow = useCallback(async (action: string, input: Obj, why: string): Promise<Result | null> => {
+    if (busy.current) return null
+    busy.current = true
+    try {
+      if (!(await ensureWindow(why))) return null
+      return await pilot(action, { input })
+    } catch (e) {
+      if (!(e instanceof Unreachable)) throw e
+      setSay({ ok: false, text: 'The server cannot be reached. Nothing was sent.' })
+      return null
+    } finally {
+      busy.current = false
+    }
+  }, [ensureWindow])
   const enrolHere =useCallback(async () => finish(await enrol()), [finish])
   const removeKey = useCallback(async (id: string) => finish(await removeAuthenticator(id)), [finish])
   const recheck = useCallback(async () => finish(await post('arbitre.source.refresh')), [finish])
@@ -296,8 +312,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [presence?.open, finish, ensureWindow, refresh])
 
   const value = useMemo<Value>(
-    () => ({ conn, gen, catalogue, modules, switchModule, can: (n) => availability(catalogue, n, modules), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, decide, run, enrolHere, removeKey, toggleWindow, reload }),
-    [conn, gen, catalogue, modules, switchModule, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, decide, run, enrolHere, removeKey, toggleWindow, reload],
+    () => ({ conn, gen, catalogue, modules, switchModule, can: (n) => availability(catalogue, n, modules), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, decide, run, runInWindow, enrolHere, removeKey, toggleWindow, reload }),
+    [conn, gen, catalogue, modules, switchModule, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, decide, run, runInWindow, enrolHere, removeKey, toggleWindow, reload],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

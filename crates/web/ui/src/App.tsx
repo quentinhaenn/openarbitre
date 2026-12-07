@@ -10,7 +10,7 @@ import { Knowledge } from './screens/Knowledge.tsx'
 import { NewProject } from './screens/NewProject.tsx'
 import { Needs } from './screens/Needs.tsx'
 import { Overview } from './screens/Overview.tsx'
-import { Placeholder } from './screens/Placeholder.tsx'
+import { Prs } from './screens/Prs.tsx'
 import { Progress } from './screens/Progress.tsx'
 import { Project } from './screens/Project.tsx'
 import { SessionsScreen } from './screens/Sessions.tsx'
@@ -44,8 +44,8 @@ function Shell() {
     sessions: <SessionsScreen />,
     knowledge: <Knowledge />,
     settings: <Settings />,
-    prs: <Placeholder title="Pull requests" part="prs" />,
-    progress: <Progress />,
+    prs: <Prs />,
+        progress: <Progress />,
     inbox: <InboxScreen />,
     project: <Project />,
     'new-project': <NewProject />,
@@ -131,7 +131,7 @@ function Sidebar() {
         <NavItem icon={Inbox} label="Needs you" page="needs" count={cards.length} />
         <NavItem icon={CalendarDays} label="Today" page="today" />
         <NavItem icon={TerminalSquare} label="Sessions" page="sessions" />
-        <NavItem icon={GitPullRequest} label="Pull requests" page="prs" grey />
+        <NavItem icon={GitPullRequest} label="Pull requests" page="prs" />
         <NavItem icon={BookOpen} label="Knowledge" page="knowledge" />
         <NavItem icon={ListChecks} label="Progress" page="progress" />
         <NavItem icon={NotebookPen} label="Inbox" page="inbox" count={waiting} />
