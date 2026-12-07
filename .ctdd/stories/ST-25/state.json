@@ -57,8 +57,8 @@
     "T-2": {"status": "done", "note": "units, scores, integer ratios, gates; tests/eval_score.rs; 4 wrong cases tried", "at": "2026-12-07T00:47:15Z"},
     "T-3": {"status": "done", "note": "predictions, status, score commands through the binary; tests/eval_cli.rs; 2 wrong cases tried", "at": "2026-12-07T00:51:43Z"},
     "T-4": {"status": "done", "note": "add, prelabel, materialising in the dev binary; tests/eval_tools.rs on local repos; 3 wrong cases tried", "at": "2026-12-07T00:51:43Z"},
-    "T-5": {"status": "todo", "note": "candidate selection, skeletons, pre-labelling; needs ST-23 merged (0.5 h)", "at": "2026-12-07"},
-    "T-6": {"status": "done", "note": "labelling guide with three real examples, selection record, glossary rows", "at": "2026-12-07T00:53:12Z"},
+    "T-5": {"status": "done", "note": "40 cases (34 dev, 6 test), 18 with violations, 4 candidates dropped on changed mismatch; status exit 0, to label: 40; record in docs/decisions/ST-25-eval-set.md", "at": "2026-12-07"},
+    "T-6": {"status": "done", "note": "labelling guide with three real examples, selection record, glossary rows; dry reading on tokio #8818 and lemmy #6797 (outside the set) done in PR 2: two guide gaps fixed (Cargo.toml change without dependency is config; behaviour-only PR is cosmetic = true)", "at": "2026-12-07T03:00:00Z"},
     "T-7": {"status": "todo", "note": "G-3: Quentin labels the set (his gesture, about 2 h)", "at": "2026-12-07"}
   },
   "ddd_zone": "supporting",

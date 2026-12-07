@@ -1,12 +1,16 @@
 //! `arbitre diff check`: import boundaries (ST-22). Language-neutral core, one reader per language.
 
 pub mod check;
+pub mod checkout;
 pub mod eval;
 pub mod facts;
+pub mod hook;
 pub mod invariants;
 pub mod repo;
 pub mod report;
 pub mod rust;
+pub mod summary;
+pub mod zones;
 
 use std::path::Path;
 

@@ -1,0 +1,5 @@
+# ST-65 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/cli/src/wiring/arbitre.rs (foundation catalogue, new pilot-only action).
+Gen = [
+  "crates/web/ui/**",
+]

@@ -1,0 +1,30 @@
+format = 1
+id = "lemmy-6765"
+repo = "https://github.com/LemmyNet/lemmy.git"
+pr = 6765
+title = "Add an optional username claim to OAuth providers"
+base = "1e01405f282866a90d6f917ccaf2601fab34b1f4"
+head = "804fcd301b7e975151490aab4fc24a68f414779c"
+split = "dev"
+changed = [
+  "crates/api/api_crud/src/oauth_provider/create.rs",
+  "crates/api/api_crud/src/oauth_provider/update.rs",
+  "crates/api/api_crud/src/user/create.rs",
+  "crates/db_schema/src/source/oauth_provider.rs",
+  "crates/db_schema_file/src/schema.rs",
+  "crates/db_views/site/src/api.rs",
+  "crates/utils/src/error.rs",
+  "migrations/2026-11-17-120000-0000_oauth_username_claim/down.sql",
+  "migrations/2026-11-17-120000-0000_oauth_username_claim/up.sql",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

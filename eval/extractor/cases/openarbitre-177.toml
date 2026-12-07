@@ -1,0 +1,44 @@
+format = 1
+id = "openarbitre-177"
+repo = "https://github.com/quentinhaenn/openarbitre.git"
+pr = 177
+title = "Scope check on withdrawing and restoring a note"
+base = "130fcb77ef95c07f41199951c908b2688aca74b5"
+head = "f4675b4c8ac03fabdcbf366be3e1cd11ed07f8d5"
+split = "dev"
+changed = [
+  ".ctdd/stories/ST-42b/01_story.md",
+  ".ctdd/stories/ST-42b/07_review.md",
+  ".ctdd/stories/ST-42b/state.json",
+  ".ctdd/stories/ST-42b/zones.toml",
+  "crates/cli/src/wiring/arbitre_memory.rs",
+  "crates/cli/tests/memory_launch.rs",
+  "crates/memory/src/ops.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/arbitre_memory.rs"
+line = 907
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/arbitre_memory.rs"
+line = 908
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/arbitre_memory.rs"
+line = 913
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/arbitre_memory.rs"
+line = 958
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

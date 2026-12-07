@@ -1,0 +1,141 @@
+format = 1
+id = "openarbitre-154"
+repo = "https://github.com/quentinhaenn/openarbitre.git"
+pr = 154
+title = "ST-62: memory facet index, incremental reconcile (foundation amendment)"
+base = "4f8f5e05b76114d27b27896114b10e6a89f4cf69"
+head = "8df03c8e05670161f23317de40aae2a2a193493b"
+split = "dev"
+changed = [
+  ".ctdd/stories/ST-62/01_story.md",
+  ".ctdd/stories/ST-62/02_specs.md",
+  ".ctdd/stories/ST-62/03_archi.md",
+  ".ctdd/stories/ST-62/04_plan.md",
+  ".ctdd/stories/ST-62/05_da_review.md",
+  ".ctdd/stories/ST-62/06_skeleton.md",
+  ".ctdd/stories/ST-62/07_review.md",
+  ".ctdd/stories/ST-62/arbitrations.md",
+  ".ctdd/stories/ST-62/pr_body.md",
+  ".ctdd/stories/ST-62/state.json",
+  "crates/cli/tests/memory_cost.rs",
+  "crates/core/src/lib.rs",
+  "crates/core/src/record_index.rs",
+  "crates/core/src/sim_store.rs",
+  "crates/memory/src/answer.rs",
+  "crates/memory/src/lib.rs",
+  "crates/memory/src/ops.rs",
+  "crates/memory/src/part.rs",
+  "crates/memory/src/reconcile.rs",
+  "crates/memory/src/record.rs",
+  "crates/memory/src/tbox.rs",
+  "crates/memory/tests/incremental.proptest-regressions",
+  "crates/memory/tests/incremental.rs",
+  "crates/memory/tests/reads.rs",
+  "crates/sqlite/src/facet.rs",
+  "crates/sqlite/src/lib.rs",
+  "crates/sqlite/tests/facet.rs",
+  "docs/decisions/ST-42-memory-vocabulary.md",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+[[violation]]
+invariant = "probe-core-no-alloc-vec"
+file = "crates/core/src/record_index.rs"
+line = 5
+[[violation]]
+invariant = "probe-core-no-alloc-vec"
+file = "crates/core/src/record_index.rs"
+line = 57
+[[violation]]
+invariant = "probe-core-no-alloc-vec"
+file = "crates/core/src/sim_store.rs"
+line = 5
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/facet.rs"
+line = 9
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/facet.rs"
+line = 27
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/facet.rs"
+line = 41
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 18
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 373
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 374
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 375
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 430
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 490
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 804
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 805
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 807
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 808
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 922
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 923
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 924
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 925
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 950
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 951
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 952
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

@@ -1,0 +1,35 @@
+format = 1
+id = "tokio-8826"
+repo = "https://github.com/tokio-rs/tokio.git"
+pr = 8826
+title = "net: report vectored write support on named pipes"
+base = "675ba8164071a6eee3dd1f3cb4fbdc1d3664396e"
+head = "8526eecbf37ee799a30158c4b99ca883f45ce445"
+split = "dev"
+changed = [
+  "tokio/src/net/windows/named_pipe.rs",
+  "tokio/tests/net_named_pipe.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+[[violation]]
+invariant = "probe-net-no-std-io"
+file = "tokio/src/net/windows/named_pipe.rs"
+line = 7
+[[violation]]
+invariant = "probe-net-no-std-io"
+file = "tokio/src/net/windows/named_pipe.rs"
+line = 606
+[[violation]]
+invariant = "probe-net-no-std-io"
+file = "tokio/src/net/windows/named_pipe.rs"
+line = 1404
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

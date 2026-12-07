@@ -1,0 +1,131 @@
+format = 1
+id = "openarbitre-121"
+repo = "https://github.com/quentinhaenn/openarbitre.git"
+pr = 121
+title = "fix: serve never recreates a deleted store (no-create open)"
+base = "71ed4746de690a426981f8fa30bfe6a50382e251"
+head = "cf20b4098dd9d4f1436bc924912f075feeba3e94"
+split = "dev"
+changed = [
+  "crates/cli/src/store.rs",
+  "crates/sqlite/src/lib.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/store.rs"
+line = 5
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/store.rs"
+line = 57
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/store.rs"
+line = 178
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/store.rs"
+line = 292
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/store.rs"
+line = 299
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/store.rs"
+line = 304
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/store.rs"
+line = 325
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/store.rs"
+line = 327
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/store.rs"
+line = 332
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/store.rs"
+line = 348
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 16
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 367
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 368
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 369
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 424
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 484
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 774
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 775
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 777
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 778
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 892
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 893
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 894
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 895
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 920
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 921
+[[violation]]
+invariant = "probe-sqlite-no-rusqlite"
+file = "crates/sqlite/src/lib.rs"
+line = 922
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

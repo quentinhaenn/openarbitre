@@ -1,10 +1,11 @@
 // The shell: sidebar, top bar, banners, and the prompts that stand between a click and a pilot action.
-import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, GitPullRequest, Inbox, LayoutGrid, ListChecks, NotebookPen, Settings as Cog, SquareTerminal, TerminalSquare, X, XCircle } from 'lucide-react'
+import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, FolderPlus, GitPullRequest, Inbox, LayoutGrid, ListChecks, NotebookPen, Settings as Cog, SquareTerminal, TerminalSquare, X, XCircle } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { list, str } from './api.ts'
 import { chipText, originNote } from './presence.ts'
 import { href, useRoute, type Page } from './route.ts'
 import { Knowledge } from './screens/Knowledge.tsx'
+import { NewProject } from './screens/NewProject.tsx'
 import { Needs } from './screens/Needs.tsx'
 import { Overview } from './screens/Overview.tsx'
 import { Placeholder } from './screens/Placeholder.tsx'
@@ -24,7 +25,7 @@ export default function App() {
   )
 }
 
-const TITLE: Record<Page, string> = { overview: 'Overview', needs: 'Needs you', today: 'Today', sessions: 'Sessions', prs: 'Pull requests', knowledge: 'Knowledge', progress: 'Progress', inbox: 'Inbox', settings: 'Settings', project: 'Project' }
+const TITLE: Record<Page, string> = { overview: 'Overview', needs: 'Needs you', today: 'Today', sessions: 'Sessions', prs: 'Pull requests', knowledge: 'Knowledge', progress: 'Progress', inbox: 'Inbox', settings: 'Settings', project: 'Project', 'new-project': 'New project' }
 
 function Shell() {
   const s = useStore()
@@ -41,6 +42,7 @@ function Shell() {
     progress: <Progress />,
     inbox: <Placeholder title="Inbox" part="inbox" />,
     project: <Project />,
+    'new-project': <NewProject />,
   }[r.page]
   return (
     <div className="flex h-screen overflow-hidden">
@@ -118,13 +120,14 @@ function Sidebar() {
         <NavItem icon={ListChecks} label="Progress" page="progress" />
         <NavItem icon={NotebookPen} label="Inbox" page="inbox" grey />
       </nav>
-      {catalogue && names.length > 0 && (
+      {catalogue && (
         <>
           <p className="mt-6 mb-1 px-2 text-[11px] font-medium tracking-wider text-zinc-600 uppercase">Projects</p>
           <nav aria-label="Projects" className="space-y-0.5">
             {names.map((n) => (
               <NavItem key={n} icon={ChevronRight} label={n} page="project" project={n} count={counts.get(n)} />
             ))}
+            <NavItem icon={FolderPlus} label="New project" page="new-project" />
           </nav>
         </>
       )}

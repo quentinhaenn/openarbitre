@@ -1,0 +1,31 @@
+format = 1
+id = "regex-1385"
+repo = "https://github.com/rust-lang/regex.git"
+pr = 1385
+title = "automata: replace uses of deprecated module integer constants"
+base = "ada2a5a6a08c8038daed9f77e1b4d9a3ca9930da"
+head = "72d650cb0a880a01ab6dc2137c0888e8f89740f7"
+split = "dev"
+changed = [
+  "regex-automata/src/nfa/thompson/pikevm.rs",
+  "regex-automata/src/util/primitives.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+[[violation]]
+invariant = "probe-automata-no-alloc-vec"
+file = "regex-automata/src/nfa/thompson/pikevm.rs"
+line = 11
+[[violation]]
+invariant = "probe-automata-no-alloc-vec"
+file = "regex-automata/src/util/primitives.rs"
+line = 35
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

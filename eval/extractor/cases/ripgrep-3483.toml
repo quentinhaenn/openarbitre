@@ -1,0 +1,29 @@
+format = 1
+id = "ripgrep-3483"
+repo = "https://github.com/BurntSushi/ripgrep.git"
+pr = 3483
+title = "index: add grep-index crate"
+base = "d958105d412b6a1ad014cb0e5832a9b029fa4977"
+head = "be739c7910288905d966f87607b28435d1576295"
+split = "dev"
+changed = [
+  "Cargo.lock",
+  "Cargo.toml",
+  "crates/index/Cargo.toml",
+  "crates/index/LICENSE-MIT",
+  "crates/index/README.md",
+  "crates/index/UNLICENSE",
+  "crates/index/src/lib.rs",
+  "crates/index/src/literal.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

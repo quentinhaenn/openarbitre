@@ -27,8 +27,8 @@ A decision has a `category` and the `files` (from the case's `changed` list) whe
 
 1. **One decision per intent, not per file.** A decision lists every file where its intent shows. A pull request with 40 changed files and 5 intents has 5 decisions.
 2. A file may appear in two decisions (a `Cargo.toml` that adds a dependency and a workspace member: `dependency` and `module`).
-3. Behaviour changes inside a function are not structural: no decision.
-4. `Cargo.lock` alone is not a decision. With a `Cargo.toml` change it follows it; you do not list it.
+3. Behaviour changes inside a function are not structural: no decision. A pull request that only does that decides nothing: `cosmetic = true` (the flag means "no structural decision", not only "formatting").
+4. `Cargo.lock` alone is not a decision. With a `Cargo.toml` change it follows it; you do not list it. A `Cargo.toml` change that touches no dependency (a feature, a target setting, metadata, a version) is `config`.
 5. Renaming an exported item is a `public_api` decision; renaming a private one decides nothing.
 6. A pull request that only formats, fixes a typo, rewrites a comment or renames something private decides nothing: set `cosmetic = true` and write no decision. A case with a decision and `cosmetic = true` is refused.
 7. Tests and documentation travel with the decision they accompany. Alone, they are `other` (or `cosmetic` when they only fix wording).

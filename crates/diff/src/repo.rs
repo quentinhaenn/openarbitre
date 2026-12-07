@@ -13,7 +13,7 @@ use crate::report::{not_a_repository, repository_unreadable};
 
 /// `git` that reads neither the machine's config nor `GIT_*` variables and runs nothing
 /// the repository's own config names (INV-ST22-16, archi m-C).
-fn git(cwd: &Path, args: &[&str]) -> Command {
+pub(crate) fn git(cwd: &Path, args: &[&str]) -> Command {
     let mut c = Command::new("git");
     c.current_dir(cwd)
         .args([
@@ -38,7 +38,7 @@ fn git(cwd: &Path, args: &[&str]) -> Command {
 }
 
 /// Runs `git`; `Err` carries git's first stderr line (or why it did not start).
-fn run(cwd: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+pub(crate) fn run(cwd: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     let out = git(cwd, args)
         .output()
         .map_err(|e| format!("cannot run git ({e})"))?;
