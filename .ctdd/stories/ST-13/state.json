@@ -137,19 +137,19 @@
       "at": "2026-12-07T09:00:00+00:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "day.ts mappers and tests",
-      "at": ""
+      "status": "done",
+      "note": "day.ts mappers, ticks, outcomes; day.test.ts",
+      "at": "2026-12-07T06:00:00+00:00"
     },
     "T-9": {
-      "status": "todo",
-      "note": "Today proposal panel and questions; greyed.ts",
-      "at": ""
+      "status": "done",
+      "note": "screens/Day.tsx in the Calendar card; DAY_NEEDS in greyed.ts",
+      "at": "2026-12-07T06:00:00+00:00"
     },
     "T-10": {
-      "status": "todo",
-      "note": "npm test, tsc, build dist, review; PR 3",
-      "at": ""
+      "status": "done",
+      "note": "npm test, tsc, build dist, review; wrong cases, review_pr3, PR 3",
+      "at": "2026-12-07T06:10:00+00:00"
     }
   }
 }

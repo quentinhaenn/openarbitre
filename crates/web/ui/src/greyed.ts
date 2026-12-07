@@ -22,6 +22,13 @@ export const WEEK_NEEDS = {
   blockRemove: ['plan.block.remove'],
 } as const satisfies Record<string, string[]>
 
+/** Actions behind each control of the day proposal (ST-13): a server lacking one greys only that control. */
+export const DAY_NEEDS = {
+  view: ['plan.arbitrate'],
+  apply: ['plan.arbitrate', 'plan.arbitrate.apply'],
+  answer: ['arbitre.item.answer'],
+} as const satisfies Record<string, string[]>
+
 /** Parts without an API yet: what the frame shows, and the story that makes it real. */
 export type Greyed = { title: string; what: string; story: string }
 export const GREYED = {
