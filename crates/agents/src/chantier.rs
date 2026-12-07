@@ -409,6 +409,30 @@ impl Chantier {
         })
     }
 
+    /// `submit` storing on the `submitted` entry the head the next copy starts at and the
+    /// precheck warnings (RG-76-3, RG-76-5).
+    pub fn submit_with(
+        &self,
+        role: &str,
+        by: &str,
+        base: &str,
+        warnings: &[String],
+        now: u64,
+    ) -> Result<Step, Refusal> {
+        let mut step = self.submit(role, by, now)?;
+        let entry = step
+            .next
+            .history
+            .iter_mut()
+            .rev()
+            .find(|e| e.kind == "submitted");
+        if let Some(e) = entry {
+            e.base = base.into();
+            e.warnings = warnings.to_vec();
+        }
+        Ok(step)
+    }
+
     fn validate_at(&mut self, i: usize, by: &str, now: u64) {
         self.phases[i].state = State::Validated;
         let name = self.phases[i].name.clone();

@@ -44,7 +44,7 @@ type Value = {
   /** A read-only pilot action (settings): the window first, then the answer; `null` if no window. */
   readSetting: (action: string) => Promise<Result | null>
   /** Answer the open phase decision of a story (`agents.chantier.decide`); the buttons wait for the open window. */
-  decide: (chantier: string, option: string, note?: string, project?: string) => Promise<boolean>
+  decide: (chantier: string, option: string, note?: string, project?: string, extend?: boolean) => Promise<boolean>
   /** A pilot action whose result the caller shows (message box, start, retire): window open, else nothing is sent (A-7, no prompt); null when it did not run. */
   run: (action: string, input: Obj) => Promise<Result | null>
   /** Like `run`, but opens the Touch ID window first (merge, account): window first, then the pilot route; `null` when nothing was sent. */
@@ -253,10 +253,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [ensureWindow],
   )
   const decide = useCallback(
-    async (chantier: string, option: string, note = '', project = ''): Promise<boolean> => {
+    async (chantier: string, option: string, note = '', project = '', extend = false): Promise<boolean> => {
       let ok = false
       await alone(async () => {
-        const r = await pilot('agents.chantier.decide', { input: decideInput(chantier, option, note, project) })
+        const r = await pilot('agents.chantier.decide', { input: decideInput(chantier, option, note, project, extend) })
         ok = r.ok
         await finish(r, r.ok ? (noteLine(note, r.data) ?? undefined) : undefined)
       })

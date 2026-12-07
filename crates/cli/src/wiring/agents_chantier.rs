@@ -10,10 +10,14 @@ use arbitre_agents::chantier::{
 };
 use arbitre_agents::cycle::{Facts, FileFact, Size, Zone, propose};
 use arbitre_agents::key::id;
+use arbitre_agents::machine::next_launch;
 use arbitre_agents::pilot::Extension;
+use arbitre_agents::precheck::{
+    Changed, CodeInput, Finding, Outcome, precheck_code, precheck_sheet,
+};
 use arbitre_agents::refusal::{
     CHANGED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, LAUNCH_EXISTS, PHASE_CYCLE_INVALID,
-    PHASE_INVALID, PHASE_TRANSITION_REFUSED, REVIEW_SET, Refusal,
+    PHASE_INVALID, PHASE_TRANSITION_REFUSED, PRECHECK_FAILED, REVIEW_SET, Refusal,
 };
 use arbitre_agents::resource::chantier_of_path;
 use arbitre_agents::session::valid_name;
@@ -24,7 +28,7 @@ use arbitre_diff::{checkout, zones};
 use sha2::{Digest, Sha256};
 
 use super::orchestrator::of_project;
-use super::session::{Rec, caller, hex, lock, recs, recs_now};
+use super::session::{Rec, caller, hex, is_commit, lock, recs, recs_now};
 use super::wake::{new_push, push_key};
 use super::*;
 
@@ -194,6 +198,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "to_validate, or validated when the pilot need not.",
                     true,
                 ),
+                prop(
+                    "warnings",
+                    "Precheck warnings, else empty.",
+                    false,
+                    list(string(None)),
+                ),
             ],
         )),
         pilot(action(
@@ -219,6 +229,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 ),
                 word("size", "With validate of the sheet: S, M or L.", false),
                 word(
+                    "extend_cap",
+                    "Pilot only, with resume or back-<phase> on a phase at its launch cap: `true` restarts that phase's cap count from now and clears the cap_reached alert.",
+                    false,
+                ),
+                word(
                     "project",
                     "Project of the work item's repository, when it has one: where the note goes.",
                     false,
@@ -237,6 +252,16 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "orchestrator, submitter (the project has no orchestrator) or empty.",
                     true,
                 ),
+                word(
+                    "launched",
+                    "Session the machine started, else empty.",
+                    false,
+                ),
+                word(
+                    "launch_refused",
+                    "Error id when the machine's launch was refused, else empty.",
+                    false,
+                ),
             ],
         )),
         pilot(action(
@@ -246,6 +271,16 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             vec![
                 word("chantier", "Work item.", true),
                 word("current", "Current phase.", true),
+                word(
+                    "launched",
+                    "Session the machine started, else empty.",
+                    false,
+                ),
+                word(
+                    "launch_refused",
+                    "Error id when the machine's launch was refused, else empty.",
+                    false,
+                ),
             ],
         )),
         pilot(action(
@@ -312,6 +347,11 @@ pub(super) struct Stored {
     pub(super) decision: String,
     pub(super) question: String,
     pub(super) freed: u64,
+    /// Reasons the pilot lightened a Full proposal (RG-76-2), empty when he did not.
+    pub(super) lightened: String,
+    /// Launches and reopenings of `da` and `code` already spent when the pilot last extended the cap (RG-76-6).
+    pub(super) cap_da: usize,
+    pub(super) cap_code: usize,
 }
 
 fn present(st: Option<RecordState>) -> Option<RecordState> {
@@ -341,6 +381,9 @@ pub(super) async fn load<S: Store>(
         decision: t("decision"),
         question: t("question"),
         freed: t("freed").parse().unwrap_or(0),
+        lightened: t("lightened"),
+        cap_da: t("cap_da").parse().unwrap_or(0),
+        cap_code: t("cap_code").parse().unwrap_or(0),
     }))
 }
 
@@ -555,6 +598,7 @@ struct Ask {
     digest: String,
     cycle: String,
     size: String,
+    extend_cap: bool,
 }
 
 fn parse_size(v: &str) -> Result<Size, ActionError> {
@@ -645,6 +689,59 @@ fn facts_of(root: &Path, num: &str, text: &str, size: Size) -> Facts {
     Facts { size, files }
 }
 
+// ponytail: one process per submit of `code`; move to `arbitre_diff` if another caller needs it.
+/// The files changed from `base` to `head` in `copy` with their added lines `(line, text)`.
+fn added_lines(copy: &Path, base: &str, head: &str) -> Result<Vec<Changed>, String> {
+    if !is_commit(base) || !is_commit(head) {
+        return Err("the launch base or the head is not a commit id".into());
+    }
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(copy)
+        .args([
+            "-c",
+            "core.quotepath=off",
+            "diff",
+            "--unified=0",
+            "--no-renames",
+        ])
+        .args(["--no-color", "--no-ext-diff", base, head, "--"])
+        .output()
+        .map_err(|e| format!("cannot run git ({e})"))?;
+    if !out.status.success() {
+        return Err("the diff since the launch base cannot be read".into());
+    }
+    let mut files: Vec<Changed> = Vec::new();
+    let mut line = 0usize;
+    let mut in_hunk = false;
+    for l in String::from_utf8_lossy(&out.stdout).lines() {
+        if l.starts_with("diff --git ") {
+            in_hunk = false;
+        } else if !in_hunk && let Some(path) = l.strip_prefix("+++ ") {
+            if path != "/dev/null" {
+                let path = path.strip_prefix("b/").unwrap_or(path);
+                files.push(Changed {
+                    path: path.into(),
+                    added: Vec::new(),
+                });
+            }
+        } else if !in_hunk && l.starts_with("--- ") {
+            continue;
+        } else if let Some(h) = l.strip_prefix("@@ ") {
+            in_hunk = true;
+            let plus = h.split(' ').find(|p| p.starts_with('+')).unwrap_or("+0");
+            let start = plus[1..].split(',').next().unwrap_or("0");
+            line = start.parse().unwrap_or(0);
+        } else if let Some(text) = l.strip_prefix('+')
+            && let Some(f) = files.last_mut()
+        {
+            f.added.push((line, text.into()));
+            line += 1;
+        }
+    }
+    Ok(files)
+}
+
 impl<R: arbitre_core::Repo> Agents<R> {
     /// The sheet of the session that submitted `sheet`, as committed in its copy, and the
     /// proposal for it. Empty when there is no such session, copy or sheet.
@@ -706,6 +803,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                     digest: s(input, "sheet_digest"),
                     cycle: s(input, "cycle"),
                     size: s(input, "size"),
+                    extend_cap: s(input, "extend_cap") == "true",
                 };
                 self.decide(&c, &ask, ctx).await
             }
@@ -714,7 +812,11 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 let next = self
                     .transition(ctx, &c, |r, now| r.reopen(&phase, now))
                     .await?;
-                Ok(moved(&c, &next))
+                let mut out = moved(&c, &next);
+                let repo = load(&ctx.store, &c).await?.map(|s| s.repo);
+                self.launch_next(ctx, &c, &repo.unwrap_or_default(), &next, &mut out)
+                    .await;
+                Ok(out)
             }
             AMEND => {
                 let list = parse_specs(&strings(input, "phase")).map_err(to_error)?;
@@ -753,6 +855,43 @@ impl<R: arbitre_core::Repo> Agents<R> {
         ask: &Ask,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
+        let (mut out, next, repo) = self.decide_write(name, ask, ctx).await?;
+        self.launch_next(ctx, name, &repo, &next, &mut out).await;
+        Ok(out)
+    }
+
+    /// The machine's launch after a pilot decision, outside the lock the decision took (a launch
+    /// takes it again). Its refusal never undoes the decision: the phase stays `in_progress`,
+    /// the id is returned as `launch_refused` and the pilot can launch by hand (RG-76-3).
+    async fn launch_next<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        name: &str,
+        repo: &str,
+        next: &Chantier,
+        out: &mut Output,
+    ) {
+        let story = story_of(name).map(|(id, _)| id);
+        let (mut started, mut refused) = (String::new(), String::new());
+        if let Some(l) = next_launch(next, name, story.as_deref()) {
+            let run = self.launch_machine(name, repo, &l.role, &l.base, &l.message, ctx);
+            match run.await {
+                Ok(o) => started = input_text(&o, "session").unwrap_or_default().to_string(),
+                Err(e) => refused = e.id().to_string(),
+            }
+        }
+        if let Value::Object(o) = out {
+            o.insert("launched".into(), Value::Str(started));
+            o.insert("launch_refused".into(), Value::Str(refused));
+        }
+    }
+
+    async fn decide_write<S: Store>(
+        &self,
+        name: &str,
+        ask: &Ask,
+        ctx: &Context<'_, S>,
+    ) -> Result<(Output, Chantier, String), ActionError> {
         let data = self.data()?;
         let _lock = lock(&data)?;
         let st = load(&ctx.store, name).await?.ok_or_else(unknown_chantier)?;
@@ -763,11 +902,17 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 .iter()
                 .filter(|(r, _)| r.chantier == name && !r.released)
         };
-        let idle = mine().next().is_some() && mine().all(|(_, s)| !s.live());
+        let ran = sessions.iter().any(|(r, _)| r.chantier == name);
+        let idle = ran && mine().all(|(_, s)| !s.live());
         let on_sheet = st.rec.current().is_some_and(|i| {
             let p = &st.rec.phases[i];
             p.name == "sheet" && p.state == Phase::ToValidate
         }) && ask.option == "validate";
+        let moves_on = ask.option == "resume" || ask.option.starts_with("back-");
+        if ask.extend_cap && !moves_on {
+            let why = "extend_cap goes with resume or back-<phase> only";
+            return Err(to_error(Refusal::new(PHASE_INVALID, "extend_cap", why)));
+        }
         let mut extra = Vec::new();
         let step = if on_sheet {
             if story_of(name).is_none() {
@@ -794,9 +939,12 @@ impl<R: arbitre_core::Repo> Agents<R> {
             }
             let (proposed_light, reasons) = seen.proposal.unwrap_or((false, Vec::new()));
             let lightened = light && !proposed_light;
-            if lightened {
-                extra = record(CAT, name, vec![("lightened", reasons.join(","))]);
-            }
+            let why = if lightened {
+                reasons.join(",")
+            } else {
+                String::new()
+            };
+            extra = record(CAT, name, vec![("lightened", why)]);
             let confirm = Confirm {
                 light,
                 lightened,
@@ -817,6 +965,29 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 .decide_in(&ask.option, &ask.note, idle, None, now)
                 .map_err(to_error)?
         };
+        if ask.extend_cap {
+            let spent = |p: &str| {
+                sessions
+                    .iter()
+                    .filter(|(r, _)| r.chantier == name && r.phase == p)
+                    .count()
+            };
+            let reopened = |p: &str| {
+                step.next
+                    .history
+                    .iter()
+                    .filter(|e| e.kind == "reopened" && e.phase == p)
+                    .count()
+            };
+            let field = match current_name(&step.next).as_str() {
+                "da" => Some(("cap_da", spent("da"))),
+                "code" => Some(("cap_code", reopened("code"))),
+                _ => None,
+            };
+            if let Some((k, n)) = field {
+                extra.extend(record(CAT, name, vec![(k, n.to_string())]));
+            }
+        }
         let mut sent = self
             .note_push(ctx, name, &ask.project, &st.rec, &step.next, now)
             .await?;
@@ -828,7 +999,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             o.insert("push".into(), Value::Str(sent.push));
             o.insert("sent_to".into(), Value::Str(sent.to.into()));
         }
-        Ok(out)
+        Ok((out, step.next, st.repo))
     }
 
     /// The push of a note (ST-52 RG-ST52-9): to the orchestrator of `project` when it has a live
@@ -966,10 +1137,23 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 why,
             )));
         };
+        self.submit_by(&by, name, ctx).await
+    }
+
+    /// `submit` of the proven session `by`: prechecks, then the transition.
+    async fn submit_by<S: Store>(
+        &self,
+        by: &Rec,
+        name: &str,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
         let before = load(&ctx.store, name).await?.ok_or_else(unknown_chantier)?;
         let phase = current_name(&before.rec);
+        let (base, warnings) = self.check_submit(by, name, &before, &phase).await?;
         let next = self
-            .transition(ctx, name, |r, now| r.submit(&by.role, &by.id, now))
+            .transition(ctx, name, |r, now| {
+                r.submit_with(&by.role, &by.id, &base, &warnings, now)
+            })
             .await?;
         let state = next
             .phases
@@ -980,7 +1164,104 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("chantier", Value::Str(name.into())),
             ("phase", Value::Str(phase)),
             ("state", Value::Str(state.into())),
+            ("warnings", list_of(&warnings)),
         ]))
+    }
+
+    /// The head the next copy starts at, and the prechecks of RG-76-5 for a story's `sheet` and
+    /// `code`: a finding refuses the submit (`precheck_failed`), a warning is returned. A
+    /// session with no copy has no head (empty) and no precheck.
+    async fn check_submit(
+        &self,
+        by: &Rec,
+        name: &str,
+        st: &Stored,
+        phase: &str,
+    ) -> Result<(String, Vec<String>), ActionError> {
+        if by.copy.is_empty() {
+            return Ok((String::new(), Vec::new()));
+        }
+        let head = self.repo.head(&by.copy).await.ok();
+        let (Some((story, num)), "sheet" | "code") = (story_of(name), phase) else {
+            return Ok((head.unwrap_or_default(), Vec::new()));
+        };
+        let fail = |why: String| to_error(Refusal::new(PRECHECK_FAILED, "phase", why));
+        let head = head.ok_or_else(|| fail("the copy's head cannot be read".into()))?;
+        let copy = Path::new(&by.copy);
+        let at = |sha: &str, file: &str| {
+            let path = format!(".ctdd/stories/{story}/{file}");
+            checkout::blob_at(copy, sha, &path)
+        };
+        let root = Path::new(&st.repo);
+        let on_base = checkout::default_base(root)
+            .and_then(|b| checkout::zone_files(root, &b).ok())
+            .and_then(|f| zones::parse(&f).ok());
+        let outcome =
+            if phase == "sheet" {
+                let text = at(&head, "01_story.md").ok().flatten();
+                let own = at(&head, "zones.toml").ok().flatten();
+                let own = own.and_then(|t| zones::parse(&[("zones.toml", t)]).ok());
+                let has = |f: &str| {
+                    let known = |z: &Option<zones::Zones>| {
+                        z.as_ref()
+                            .is_some_and(|z| zones::covered_zone(f, z).is_some())
+                    };
+                    known(&on_base) || known(&own)
+                };
+                let findings = match text {
+                    Some(t) => precheck_sheet(&t, &num, has),
+                    None => vec![Finding {
+                        rule: "sheet_missing",
+                        file: "01_story.md".into(),
+                        line: 0,
+                    }],
+                };
+                Outcome {
+                    findings,
+                    warnings: Vec::new(),
+                }
+            } else {
+                let sheet_at =
+                    st.rec.history.iter().rev().find(|e| {
+                        e.phase == "sheet" && e.kind == "validated" && !e.base.is_empty()
+                    });
+                let sheet = at(
+                    sheet_at.map_or(head.as_str(), |e| e.base.as_str()),
+                    "01_story.md",
+                );
+                let named: Vec<String> = sheet
+                    .ok()
+                    .flatten()
+                    .map(|t| {
+                        let sheet = parse_sheet(&t, &num);
+                        sheet.files().iter().map(|f| f.to_string()).collect()
+                    })
+                    .unwrap_or_default();
+                let changed = added_lines(copy, &by.base, &head).map_err(fail)?;
+                let phases = |n: &str| st.rec.phases.iter().any(|p| p.name == n);
+                let state_json = at(&head, "state.json").ok().flatten().unwrap_or_default();
+                let input = CodeInput {
+                    story_id: &story,
+                    state_json: &state_json,
+                    named: &named,
+                    changed: &changed,
+                    light: phases("sheet") && !phases("skeleton"),
+                    lightened: !st.lightened.is_empty(),
+                };
+                let full = |p: &str| {
+                    on_base
+                        .as_ref()
+                        .is_none_or(|z| zones::zone_of(p, z) == zones::Zone::Full)
+                };
+                precheck_code(&input, full)
+            };
+        let show = |f: &Finding| format!("{} {}:{}", f.rule, f.file, f.line);
+        if !outcome.findings.is_empty() {
+            let all: Vec<String> = outcome.findings.iter().take(20).map(show).collect();
+            return Err(fail(all.join("; ")));
+        }
+        let warned = outcome.warnings.iter().map(show).collect();
+        Ok((head, warned))
     }
 
     /// RG-ST39-2.3: a session sets the main review once, the pilot may change it.
@@ -1045,8 +1326,8 @@ impl<R: arbitre_core::Repo> Agents<R> {
             };
             let launched = |p: &str| mine().filter(|r| r.phase == p).count();
             let over = match phase.as_str() {
-                "da" => launched("da") >= 3,
-                "code" => reopened("code") > 2,
+                "da" => launched("da").saturating_sub(st.cap_da) >= 3,
+                "code" => reopened("code").saturating_sub(st.cap_code) > 2,
                 _ => false,
             };
             if over {

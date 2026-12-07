@@ -1,0 +1,205 @@
+//! The launch the machine owes after a pilot decision (ST-76 RG-76-3, RG-76-9). Pure: a function
+//! of the work item alone, no store, no clock, no session read, no model.
+
+use crate::chantier::{Chantier, State};
+
+/// What to start: the phase's first role, on the stored `base`, with this message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Launch {
+    pub role: String,
+    /// A stored commit, empty for the first phase (the repository head).
+    pub base: String,
+    pub message: String,
+}
+
+/// The branch tip: the latest commit stored by a `submitted` or `validated` entry (the line is
+/// linear, A-14).
+fn tip(c: &Chantier) -> &str {
+    let kept = |e: &&crate::chantier::Entry| matches!(e.kind.as_str(), "submitted" | "validated");
+    let with_base = c.history.iter().rev().filter(kept);
+    with_base
+        .map(|e| e.base.as_str())
+        .find(|b| !b.is_empty())
+        .unwrap_or_default()
+}
+
+/// The session the pilot's last decision calls for, if any: the current phase is `in_progress`
+/// because the pilot validated the one before, resumed it or sent the work back to it. A fix
+/// round and a first launch both start on the branch tip.
+/// `story` is the story id (`ST-76`) when the work item is named after one.
+pub fn next_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Launch> {
+    c.live().ok()?;
+    let i = c.current()?;
+    let phase = &c.phases[i];
+    let last = c.history.last()?;
+    let decided =
+        last.by == "pilot" && matches!(last.kind.as_str(), "validated" | "resumed" | "reopened");
+    if phase.state != State::InProgress || !decided {
+        return None;
+    }
+    let role = phase.roles.first()?.clone();
+    let round = phase.round + 1;
+    let note = matches!(last.kind.as_str(), "resumed" | "reopened")
+        .then_some(last.note.as_str())
+        .filter(|n| !n.is_empty());
+    let skeleton = c.phases.iter().any(|p| p.name == "skeleton");
+    let message = message(name, &phase.name, round, &role, story, skeleton, note);
+    Some(Launch {
+        role,
+        base: tip(c).into(),
+        message,
+    })
+}
+
+fn message(
+    name: &str,
+    phase: &str,
+    round: u32,
+    role: &str,
+    story: Option<&str>,
+    skeleton: bool,
+    note: Option<&str>,
+) -> String {
+    let mut m = format!("Work item {name}, phase {phase}, round {round}, role {role}.\n");
+    m.push_str("Files to read:\n- AGENTS.md, section \"Agents and tokens\"\n");
+    if let Some(s) = story {
+        let dir = format!(".ctdd/stories/{s}");
+        m.push_str(&format!("- {dir}/01_story.md\n- {dir}/arbitrations.md\n"));
+        match phase {
+            "skeleton" => m.push_str(&format!("- {dir}/05_da_review.md\n")),
+            "code" if skeleton => {
+                m.push_str("- the skeleton files committed by the skeleton phase\n")
+            }
+            "review" => m.push_str(&format!("- {dir}/07_review.md\n")),
+            _ => {}
+        }
+        if let Some(n) = note {
+            m.push_str(&format!("Pilot's note: {n}\nReview: {dir}/07_review.md\n"));
+        }
+    } else if let Some(n) = note {
+        m.push_str(&format!("Pilot's note: {n}\n"));
+    }
+    m
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chantier::builtin_full;
+
+    /// `sheet` submitted by `s-1` at `c1`, validated by the pilot on `c1`; `da` is in progress.
+    fn after_sheet() -> Chantier {
+        let c = Chantier::create(&builtin_full(), "system", 1);
+        let c = c.submit_with("planner", "s-1", "c0", &[], 2).unwrap().next;
+        let confirm = crate::chantier::Confirm {
+            light: false,
+            lightened: false,
+            base: "c1",
+        };
+        c.decide_in("validate", "", false, Some(&confirm), 3)
+            .unwrap()
+            .next
+    }
+
+    #[test]
+    fn validating_the_sheet_launches_da_on_the_sheet_base_with_its_files() {
+        let l = next_launch(&after_sheet(), "st-76", Some("ST-76")).unwrap();
+        assert_eq!((l.role.as_str(), l.base.as_str()), ("devil-advocate", "c1"));
+        assert_eq!(
+            l.message,
+            "Work item st-76, phase da, round 1, role devil-advocate.\n\
+             Files to read:\n\
+             - AGENTS.md, section \"Agents and tokens\"\n\
+             - .ctdd/stories/ST-76/01_story.md\n\
+             - .ctdd/stories/ST-76/arbitrations.md\n"
+        );
+    }
+
+    #[test]
+    fn a_phase_waiting_for_the_pilot_launches_nothing() {
+        let c = Chantier::create(&builtin_full(), "system", 1);
+        assert_eq!(next_launch(&c, "x", None), None);
+        let c = c.submit_with("planner", "s-1", "c0", &[], 2).unwrap().next;
+        assert_eq!(next_launch(&c, "x", None), None);
+    }
+
+    #[test]
+    fn only_a_pilot_entry_calls_for_a_launch() {
+        let mut c = after_sheet();
+        c.history.last_mut().unwrap().by = "s-9".into();
+        assert_eq!(next_launch(&c, "x", None), None);
+    }
+
+    #[test]
+    fn a_fix_round_starts_on_the_branch_tip_with_the_note_and_the_review() {
+        let mut c = after_sheet();
+        for (role, by, base) in [
+            ("devil-advocate", "s-2", "c2"),
+            ("skeleton", "s-3", "c3"),
+            ("codeur", "s-4", "c4"),
+        ] {
+            c = c.submit_with(role, by, base, &[], 5).unwrap().next;
+            c = c.decide("validate", 6).unwrap().next;
+        }
+        c = c.submit_with("reviewer", "s-5", "c5", &[], 7).unwrap().next;
+        let back = c.decide_with("back-code", "fix the edge", 8).unwrap().next;
+        let l = next_launch(&back, "st-76", Some("ST-76")).unwrap();
+        assert_eq!((l.role.as_str(), l.base.as_str()), ("codeur", "c5"));
+        assert!(
+            l.message.ends_with(
+                "Pilot's note: fix the edge\nReview: .ctdd/stories/ST-76/07_review.md\n"
+            ),
+            "{}",
+            l.message
+        );
+    }
+
+    #[test]
+    fn the_second_review_starts_on_the_fix_not_on_the_first_review_base() {
+        let mut c = Chantier::create(&crate::chantier::builtin_light(), "system", 1);
+        c = c.submit_with("planner", "s-1", "c1", &[], 2).unwrap().next;
+        c = c.decide("validate", 3).unwrap().next;
+        c = c.submit_with("codeur", "s-2", "c2", &[], 4).unwrap().next;
+        c = c.decide("validate", 5).unwrap().next;
+        c = c.submit_with("reviewer", "s-3", "c3", &[], 6).unwrap().next;
+        c = c.decide_with("back-code", "fix", 7).unwrap().next;
+        let fix = next_launch(&c, "st-9", Some("ST-9")).unwrap();
+        assert_eq!(fix.base, "c3");
+        assert!(fix.message.contains("07_review.md"), "{}", fix.message);
+        c = c.submit_with("codeur", "s-4", "c4", &[], 8).unwrap().next;
+        c = c.decide("validate", 9).unwrap().next;
+        let again = next_launch(&c, "st-9", Some("ST-9")).unwrap();
+        assert_eq!(
+            (again.role.as_str(), again.base.as_str()),
+            ("reviewer", "c4")
+        );
+    }
+
+    #[test]
+    fn code_reads_the_skeleton_only_in_a_cycle_that_has_one() {
+        let mut c = after_sheet();
+        let l = |c: &Chantier| next_launch(c, "x", Some("ST-1")).unwrap().message;
+        for (role, by) in [("devil-advocate", "s-2"), ("skeleton", "s-3")] {
+            c = c.submit_with(role, by, "c9", &[], 5).unwrap().next;
+            c = c.decide("validate", 6).unwrap().next;
+        }
+        assert!(l(&c).contains("- the skeleton files committed by the skeleton phase\n"));
+        let mut light = Chantier::create(&crate::chantier::builtin_light(), "system", 1);
+        light = light
+            .submit_with("planner", "s-1", "c0", &[], 2)
+            .unwrap()
+            .next;
+        light = light.decide("validate", 3).unwrap().next;
+        assert!(!l(&light).contains("skeleton"));
+    }
+
+    #[test]
+    fn nothing_after_the_last_phase_and_nothing_once_ended() {
+        let mut c = Chantier::create(&crate::chantier::builtin_light(), "system", 1);
+        for role in ["planner", "codeur", "reviewer"] {
+            c = c.submit_with(role, "s", "c", &[], 2).unwrap().next;
+            c = c.decide("validate", 3).unwrap().next;
+        }
+        assert_eq!(next_launch(&c, "x", None), None);
+    }
+}

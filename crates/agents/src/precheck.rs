@@ -57,8 +57,6 @@ pub struct Changed {
 pub struct CodeInput<'a> {
     /// `ST-76`: the id an `#[ignore]` reason must carry.
     pub story_id: &'a str,
-    /// Work item name, the story id lowercased (`st-76`).
-    pub item: &'a str,
     /// Text of the story's `state.json`.
     pub state_json: &'a str,
     /// Files named in the sheet's task bullets.
@@ -82,8 +80,8 @@ fn crate_of(path: &str) -> Option<&str> {
     Some(&path[..="crates/".len() + end])
 }
 
-fn excluded(path: &str, item: &str, named: &[String]) -> bool {
-    let story_dir = format!(".ctdd/stories/{item}/");
+fn excluded(path: &str, story: &str, named: &[String]) -> bool {
+    let story_dir = format!(".ctdd/stories/{story}/");
     if path.starts_with(&story_dir) || path.starts_with("crates/web/dist/") || path == "Cargo.lock"
     {
         return true;
@@ -106,7 +104,7 @@ fn weak(line: &str) -> bool {
 /// `code` phase; `is_full(path)`: zone `Full` on the base.
 pub fn precheck_code(i: &CodeInput, is_full: impl Fn(&str) -> bool) -> Outcome {
     let mut o = Outcome::default();
-    let state = format!(".ctdd/stories/{}/state.json", i.item);
+    let state = format!(".ctdd/stories/{}/state.json", i.story_id);
     let tasks = serde_json::from_str::<serde_json::Value>(i.state_json)
         .ok()
         .and_then(|v| v.get("tasks").and_then(|t| t.as_object().cloned()))
@@ -121,7 +119,7 @@ pub fn precheck_code(i: &CodeInput, is_full: impl Fn(&str) -> bool) -> Outcome {
         }
     }
     for c in i.changed {
-        if !excluded(&c.path, i.item, i.named) && !i.named.contains(&c.path) {
+        if !excluded(&c.path, i.story_id, i.named) && !i.named.contains(&c.path) {
             o.findings.push(found("file_not_planned", &c.path, 0));
         }
         if !c.path.ends_with(".rs") {
@@ -151,7 +149,8 @@ pub fn precheck_code(i: &CodeInput, is_full: impl Fn(&str) -> bool) -> Outcome {
         } else {
             &mut o.findings
         };
-        for c in i.changed.iter().filter(|c| is_full(&c.path)) {
+        let counted = |c: &&Changed| !excluded(&c.path, i.story_id, i.named) && is_full(&c.path);
+        for c in i.changed.iter().filter(counted) {
             sink.push(found("full_zone_in_light", &c.path, 0));
         }
     }
@@ -217,7 +216,6 @@ mod tests {
     fn code<'a>(named: &'a [String], changed: &'a [Changed], state: &'a str) -> CodeInput<'a> {
         CodeInput {
             story_id: "ST-76",
-            item: "st-76",
             state_json: state,
             named,
             changed,
@@ -245,7 +243,7 @@ mod tests {
     fn a_clean_code_submit_passes_with_state_and_dist_and_lock_changed() {
         let changed = [
             ch("crates/a/src/x.rs", &["assert_eq!(f(), 3);"]),
-            ch(".ctdd/stories/st-76/state.json", &[]),
+            ch(".ctdd/stories/ST-76/state.json", &[]),
             ch("crates/web/dist/app.js", &[]),
             ch("Cargo.lock", &[]),
             ch("crates/a/src/lib.rs", &[]),
@@ -265,13 +263,13 @@ mod tests {
         let o = precheck_code(&code(&n, &[], todo), |_| false);
         assert_eq!(
             rules(&o.findings),
-            [("tasks_not_done", ".ctdd/stories/st-76/state.json#T-3", 0)]
+            [("tasks_not_done", ".ctdd/stories/ST-76/state.json#T-3", 0)]
         );
         for bad in ["{}", r#"{"tasks":{}}"#, "not json"] {
             let o = precheck_code(&code(&n, &[], bad), |_| false);
             assert_eq!(
                 rules(&o.findings),
-                [("tasks_not_done", ".ctdd/stories/st-76/state.json", 0)]
+                [("tasks_not_done", ".ctdd/stories/ST-76/state.json", 0)]
             );
         }
     }
@@ -333,6 +331,30 @@ mod tests {
         assert_eq!(
             precheck_code(&code(&n, &value, DONE), |_| false),
             Outcome::default()
+        );
+    }
+
+    #[test]
+    fn light_does_not_count_the_excluded_files_even_when_their_zone_is_full() {
+        let n = named();
+        let changed = [
+            ch(".ctdd/stories/ST-76/state.json", &[]),
+            ch("crates/web/dist/app.js", &[]),
+            ch("Cargo.lock", &[]),
+        ];
+        let mut i = code(&n, &changed, DONE);
+        i.light = true;
+        assert_eq!(precheck_code(&i, |_| true), Outcome::default());
+    }
+
+    #[test]
+    fn the_story_directory_is_the_story_id_not_the_lowercased_work_item() {
+        let n = named();
+        let changed = [ch(".ctdd/stories/st-76/state.json", &[])];
+        let o = precheck_code(&code(&n, &changed, DONE), |_| false);
+        assert_eq!(
+            rules(&o.findings),
+            [("file_not_planned", ".ctdd/stories/st-76/state.json", 0)]
         );
     }
 

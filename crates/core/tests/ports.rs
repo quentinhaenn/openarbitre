@@ -77,6 +77,88 @@ fn worktrees_add_list_remove() {
 }
 
 #[test]
+fn worktree_add_at_the_sim_records_the_start_and_remove_forgets_it() {
+    let r = sim();
+    ready(r.worktree_add_at("r", "/w", "b", "c1")).unwrap();
+    assert_eq!(r.worktree_start("r", "/w"), Some("c1".to_string()));
+    assert_eq!(ready(r.worktree_list("r")).unwrap(), ["/w"]);
+    assert!(matches!(
+        ready(r.worktree_add_at("r", "/w", "c", "c2")),
+        Err(PortError::Failed(_))
+    ));
+    assert_eq!(r.worktree_start("r", "/w"), Some("c1".to_string()));
+    ready(r.worktree_remove("r", "/w")).unwrap();
+    assert_eq!(r.worktree_start("r", "/w"), None);
+}
+
+/// A port that only has `worktree_add`: the default body of `worktree_add_at` applies.
+struct OnlyAdd;
+
+impl Repo for OnlyAdd {
+    fn head<'a>(&'a self, _: &'a str) -> LocalBoxFuture<'a, Result<String, PortError>> {
+        unreachable!()
+    }
+    fn tracked_clean<'a>(&'a self, _: &'a str) -> LocalBoxFuture<'a, Result<bool, PortError>> {
+        unreachable!()
+    }
+    fn is_ancestor<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a str,
+        _: &'a str,
+    ) -> LocalBoxFuture<'a, Result<bool, PortError>> {
+        unreachable!()
+    }
+    fn on_protected_branch<'a>(
+        &'a self,
+        _: &'a str,
+    ) -> LocalBoxFuture<'a, Result<bool, PortError>> {
+        unreachable!()
+    }
+    fn fingerprints<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a Place,
+        _: &'a [String],
+    ) -> LocalBoxFuture<'a, Result<BTreeMap<String, Option<String>>, PortError>> {
+        unreachable!()
+    }
+    fn worktree_add<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a str,
+        _: &'a str,
+    ) -> LocalBoxFuture<'a, Result<(), PortError>> {
+        Box::pin(std::future::ready(Ok(())))
+    }
+    fn worktree_remove<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a str,
+    ) -> LocalBoxFuture<'a, Result<(), PortError>> {
+        unreachable!()
+    }
+    fn worktree_list<'a>(
+        &'a self,
+        _: &'a str,
+    ) -> LocalBoxFuture<'a, Result<Vec<String>, PortError>> {
+        unreachable!()
+    }
+    fn default_branch<'a>(&'a self, _: &'a str) -> LocalBoxFuture<'a, Result<String, PortError>> {
+        unreachable!()
+    }
+}
+
+#[test]
+fn worktree_add_at_default_body_delegates_when_start_is_empty_and_refuses_otherwise() {
+    assert_eq!(ready(OnlyAdd.worktree_add_at("r", "/w", "b", "")), Ok(()));
+    assert!(matches!(
+        ready(OnlyAdd.worktree_add_at("r", "/w", "b", "c1")),
+        Err(PortError::Failed(_))
+    ));
+}
+
+#[test]
 fn an_unknown_repository_is_not_found_everywhere() {
     let r = sim();
     assert_eq!(ready(r.head("x")), Err(PortError::NotFound));

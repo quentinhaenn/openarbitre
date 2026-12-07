@@ -18,6 +18,8 @@ export type Story = {
   tasks: Task[]
   plan: { effort: string; delivery: string; watch: string }
   decision: string
+  /** The work item's alert kind (`cap_reached`, `cycle_lightened`, ...), empty when none; from `agents.chantier.list`. */
+  alert: string
   unreadable: boolean
 }
 
@@ -39,6 +41,7 @@ export function toStories(d: Obj): Story[] {
       tasks: list(o, 'tasks').flatMap((t) => (str(t, 'id') ? [{ id: str(t, 'id')!, status: str(t, 'status') ?? 'todo', note: str(t, 'note') ?? '', at: str(t, 'at') ?? '', pr: num(t, 'pr') ?? 0 }] : [])),
       plan: { effort: str(plan, 'effort') ?? '', delivery: str(plan, 'delivery') ?? '', watch: str(plan, 'watch') ?? '' },
       decision: str(o, 'decision') ?? '',
+      alert: '',
       unreadable: o.unreadable === true,
     }]
   })
@@ -166,10 +169,10 @@ export const OPTION = { approve: 'validate', changes: 'resume' } as const
 export const NOTE_MAX = 500
 
 /** Input of `agents.chantier.decide`: a `note` (with the `project` it goes through) only with changes requested, and only when it is not blank. */
-export const decideInput = (chantier: string, option: string, note = '', project = ''): Obj => {
+export const decideInput = (chantier: string, option: string, note = '', project = '', extend = false): Obj => {
   const n = option === OPTION.changes ? note.trim() : ''
-  if (!n) return { chantier, option }
-  return project ? { chantier, option, note: n, project } : { chantier, option, note: n }
+  const base: Obj = !n ? { chantier, option } : project ? { chantier, option, note: n, project } : { chantier, option, note: n }
+  return extend && option === OPTION.changes ? { ...base, extend_cap: 'true' } : base
 }
 
 /** Where the note will go, said before the pilot sends it; `project` is empty for a repository in no project. */
@@ -188,3 +191,36 @@ export const noteLine = (note: string, data: Obj): string | null => {
   if (to === 'submitter') return 'Plan sent back. Your note went to the session that wrote the plan, because the project has no orchestrator.'
   return 'Plan sent back. The note is kept in the history; no session could receive it.'
 }
+
+export const CHANTIER_LIST = 'agents.chantier.list'
+export const CHANTIER_SHOW = 'agents.chantier.show'
+
+/** What the pilot reads for the alerts the machine raises (RG-76-7); other kinds say nothing here. */
+export const ALERT_WORDS: Record<string, string> = {
+  cap_reached: 'Launch cap reached: the machine started no session for this story. Allow one more round, or abandon the story.',
+  cycle_lightened: 'You chose the light cycle against the proposal: Full-zone files only warn at submit.',
+}
+export const ALERT_SHORT: Record<string, string> = { cap_reached: 'Cap reached', cycle_lightened: 'Light cycle' }
+export const alertWord = (a: string): string => ALERT_WORDS[a] ?? ''
+
+/** Work item name to alert kind, from `agents.chantier.list`. */
+export const alertsOf = (d: Obj): Record<string, string> =>
+  Object.fromEntries(list(d, 'chantiers').flatMap((o) => (str(o, 'chantier') && str(o, 'alert') ? [[str(o, 'chantier')!, str(o, 'alert')!]] : [])))
+
+/** A story's work item is named after it, lowercased. */
+export const withAlerts = (all: Story[], d: Obj): Story[] => {
+  const a = alertsOf(d)
+  return all.map((s) => ({ ...s, alert: a[s.story.toLowerCase()] ?? '' }))
+}
+
+const WARNING_WORDS: Record<string, string> = { full_zone_in_light: 'Critical-zone file in a light cycle' }
+
+/** `rule file:line` of a submit warning, in words (`:0` means the whole file). */
+export function warningWord(w: string): string {
+  const i = w.indexOf(' ')
+  const [rule, rest] = i < 0 ? [w, ''] : [w.slice(0, i), w.slice(i + 1)]
+  return `${WARNING_WORDS[rule] ?? rule}: ${rest.replace(/:0$/, '')}`
+}
+
+/** The warnings of the last submit, from `agents.chantier.show`. */
+export const warningsOf = (d: Obj): string[] => (Array.isArray(d.warnings) ? d.warnings.filter((w): w is string => typeof w === 'string') : [])
