@@ -124,29 +124,34 @@
       "at": "2026-12-07T09:48:20+01:00"
     },
     "T-2": {
-      "status": "in_progress",
-      "note": "read rule in memory wiring",
-      "at": "2026-12-07T09:48:20+01:00"
+      "status": "done",
+      "note": "reads_all in proven/project_of/project_list, launch guard; 4 wrong cases tried",
+      "at": "2026-12-07T09:51:23+01:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "say cites and relay, thread fields, pass (PR 2)"
+      "status": "done",
+      "note": "say cites/relay, thread fields, pass (M9 push key); 2 wrong cases",
+      "at": "2026-12-07T10:03:18+01:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "end to end, decision file, CONTRIBUTING (PR 2)"
+      "status": "done",
+      "note": "decision file, CONTRIBUTING; end-to-end binary scenario skipped (debt)",
+      "at": "2026-12-07T10:03:18+01:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "UI read model and words (PR 3)"
+      "status": "done",
+      "note": "orchestrator.ts mappers, relay words, suggestions",
+      "at": "2026-12-07T10:03:18+01:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "My agent panel, chips, relay card (PR 3)"
+      "status": "done",
+      "note": "MyAgent.tsx panel in Overview",
+      "at": "2026-12-07T10:03:18+01:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "rebuild dist, wireframe note (PR 3)"
+      "status": "done",
+      "note": "dist rebuilt; wireframe note left (debt)",
+      "at": "2026-12-07T10:03:18+01:00"
     }
   }
 }

@@ -40,7 +40,7 @@ export function OrchestratorCardLine({ o }: { o: Orchestrator }) {
 }
 
 /** One row of a thread: the pilot's on the right with its delivery in words, the other's on the left. */
-export function Bubble({ r, who }: { r: ThreadRow; who?: string }) {
+export function Bubble({ r, who, name = 'Orchestrator' }: { r: ThreadRow; who?: string; name?: string }) {
   const mine = r.from === 'pilot'
   const words = deliveryWords(r, who)
   const bad = r.state === 'failed' || r.state === 'skipped'
@@ -48,7 +48,7 @@ export function Bubble({ r, who }: { r: ThreadRow; who?: string }) {
     <li className={cx('flex flex-col gap-0.5', mine ? 'items-end' : 'items-start')}>
       <p className={cx('max-w-[80%] rounded-lg px-3 py-2 text-[13px] whitespace-pre-wrap', mine ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-900')}>{r.text}</p>
       <p className="text-[11px] text-zinc-600">
-        {mine ? 'You' : 'Orchestrator'} · <time title={new Date(r.at).toISOString()}>{ago(r.at)}</time>
+        {mine ? 'You' : name} · <time title={new Date(r.at).toISOString()}>{ago(r.at)}</time>
         {words && <span className={cx('ml-1.5', bad ? 'font-medium text-rose-800' : r.state === 'delivered' ? 'text-emerald-800' : 'text-amber-900')}>{words}</span>}
       </p>
     </li>
@@ -56,9 +56,9 @@ export function Bubble({ r, who }: { r: ThreadRow; who?: string }) {
 }
 
 /** The text box and Send (Ctrl or Cmd with Enter). A-7: needs the open Touch ID window, never prompts; the text stays when nothing went. */
-export function MessageBox({ session, label }: { session: string; label: string }) {
+export function MessageBox({ session, label, initial = '' }: { session: string; label: string; initial?: string }) {
   const { can, presence, run } = useStore()
-  const [text, setText] = useState('')
+  const [text, setText] = useState(initial)
   const [err, setErr] = useState('')
   const [sending, setSending] = useState(false)
   const offered = can([SEND]).real

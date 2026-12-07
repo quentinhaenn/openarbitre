@@ -12,6 +12,7 @@ use std::time::Duration;
 use arbitre_agents::adapters::claude_code::tool_name;
 use arbitre_agents::launcher::{Capability, LaunchError, LaunchSpec, Observation};
 use arbitre_agents::orchestrator::{self, check_plain_role, check_unique, reserved};
+use arbitre_agents::refusal::MY_AGENT_NO_LAUNCH;
 use arbitre_agents::role::{
     ModelSource, assigned, effort_of, gap, gap_alert, validate_effort, validate_role,
 };
@@ -432,6 +433,8 @@ pub(super) async fn caller_with<S: Store>(
 pub(crate) struct Proven {
     pub repo: String,
     pub copy: String,
+    /// My agent, not released: reads every scope, writes none (ST-71 RG-ST71-2.1).
+    pub reads_all: bool,
 }
 
 /// The started session that `caller` names, proven by the token presented; `None` for the pilot
@@ -441,6 +444,7 @@ pub(crate) async fn proven<S: Store>(
     caller_id: Option<&str>,
 ) -> Result<Option<Proven>, ActionError> {
     Ok(caller(view, caller_id).await?.map(|r| Proven {
+        reads_all: r.orchestrates == orchestrator::MY_AGENT && !r.released,
         repo: r.repo,
         copy: r.copy,
     }))
@@ -579,6 +583,13 @@ impl<R: arbitre_core::Repo> Agents<R> {
         input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
+        let by = caller(&ctx.store, ctx.caller.as_deref()).await?;
+        if by.is_some_and(|r| r.orchestrates == orchestrator::MY_AGENT) {
+            return Err(refuse(
+                MY_AGENT_NO_LAUNCH,
+                "my agent reads and proposes; it launches no session",
+            ));
+        }
         let ask = start_of(input);
         if reserved(&ask.chantier) {
             return Err(refuse("chantier_invalid", "orch- is reserved"));

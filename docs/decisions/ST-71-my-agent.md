@@ -1,0 +1,14 @@
+# ST-71: My agent, the cross-project chat
+
+Story files: `.ctdd/stories/ST-71/`. Answers of 2026-12-07 (A-1 to A-5): `arbitrations.md`.
+
+## Decisions
+
+1. **My agent is the orchestrator of the reserved label `my:agent`.** `orchestrates` already carries the pilot's designation, the one-per-label rule, `say`, `thread` and `retire`; a label no project name can take (`:`, `set_project`) reuses all of it. No new start action, no `kind` field.
+2. **Read rule amendment (A-1).** `Proven.reads_all` is true for a proven, non-released session with `orchestrates = my:agent`, derived at each call. `project_of` then resolves names as for an unbound caller (no own project, no `memory_no_project`) and `reach::everywhere` allows `Read` for every scope and refuses `Write` (`memory_scope_forbidden`). `project_list` returns every project to it. Every other session is bound as ST-55 left it (INV-ST55-1). A released my agent is bound as a plain session. `withdraw`, `restore` and `withdraw-edge` take no `project` input, so my agent meets `memory_scope_required` there: still a refusal, nothing written.
+3. **Stated limit (R-10).** My agent's token file (`<data>/sessions/<id>`, 0600) is readable by any process of the same OS user (ST-38a); with decision 2 that token reads every project and both globals, so the employer and personal partitions meet for it. The launch settings only set `sandbox.enabled` (`agents_session.rs` `settings["sandbox"]`): no read denial on that directory is configured, so the sandbox check found nothing that closes the limit. Not changed here.
+4. **My agent launches nothing (A-5).** `session_launch` refuses a caller whose record has `orchestrates = my:agent` (`my_agent_no_launch`): a child would be bound to a project and write its memory. Stricter than the specs: a released my agent is refused too.
+5. **A relay is a proposal until the pilot passes it (A-2).** `say` stores `relay_project` and `relay_text` (one line, 900 characters) on the chat record, only for my agent, and writes no push. `agents.orchestrator.pass {message}` is `pilot_only` (the interface runs it behind the Touch ID window): under the launch lock it queues a pilot push from the *stored* text, prefixed `via my agent: `. Never a direct send.
+6. **Once only without a new record (M9).** The push key is `push-relay-<message id>`: "passed" is the existence of that push, so a race or a second click gives `relay_done` and no `agents/relay` category exists. A failed or skipped push is not retried by `pass`: the pilot writes the text in the box.
+7. **Cites are references.** `cites` are `<id>@<scope>` strings, bounded (5, 128, 64); the agents module cannot read memory, so shape is checked and the interface reads the note itself.
+8. **Repository (A-3) and environments (A-4).** The pilot picks the repository at start; my agent reads both environments, one scope per call.

@@ -911,6 +911,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 orchestrator::SAY => self.orchestrator_say(&input, ctx).await,
                 orchestrator::LIST => self.orchestrator_list(ctx).await,
                 orchestrator::THREAD => self.orchestrator_thread(&input, ctx).await,
+                orchestrator::PASS => self.orchestrator_pass(&input, ctx).await,
                 role::SET => self.role_set(&input, ctx).await,
                 role::LIST => self.role_list(ctx).await,
                 limit::INGEST => limit::usage_ingest(&input, ctx).await,
