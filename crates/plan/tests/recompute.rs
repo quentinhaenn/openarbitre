@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use arbitre_core::*;
-use arbitre_plan::agenda::{Agenda, AgendaError, Block, Event, Response, SimAgenda};
+use arbitre_plan::agenda::{
+    Agenda, AgendaError, Block, Event, OwnBlock, Patch, Response, SimAgenda,
+};
 use arbitre_plan::{Plan, is_plan_question};
 
 /// 2026-01-15 (a Thursday) 14:05 UTC.
@@ -25,8 +27,22 @@ impl Agenda for Counting {
         self.reads.set(self.reads.get() + 1);
         self.inner.events(from, to)
     }
+    fn own_blocks(
+        &self,
+        from: i64,
+        to: i64,
+    ) -> LocalBoxFuture<'_, Result<Vec<OwnBlock>, AgendaError>> {
+        self.inner.own_blocks(from, to)
+    }
     fn create<'a>(&'a self, b: &'a Block) -> LocalBoxFuture<'a, Result<String, AgendaError>> {
         self.inner.create(b)
+    }
+    fn update<'a>(
+        &'a self,
+        id: &'a str,
+        p: &'a Patch,
+    ) -> LocalBoxFuture<'a, Result<(), AgendaError>> {
+        self.inner.update(id, p)
     }
     fn delete<'a>(&'a self, id: &'a str) -> LocalBoxFuture<'a, Result<(), AgendaError>> {
         self.inner.delete(id)

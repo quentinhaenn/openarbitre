@@ -76,5 +76,11 @@
       ]
     }
   },
-  "tasks": {}
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "PR 1 st-15a/port: Block.key, OwnBlock, Patch, own_blocks, update; sim marker rules; Google stub; tests on literals",
+      "at": "2026-12-07T12:00:00+00:00"
+    }
+  }
 }
