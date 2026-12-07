@@ -2,7 +2,7 @@
   "feature": "ST-71 - My agent: the cross-project chat",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": "issue #198; wireframe ST-45 frame 01a item 2",
-  "current_phase": "7_implementation",
+  "current_phase": "done",
   "cycle": "full (read rule and a message to a session are authorization; crates/memory is a Full zone)",
   "phases": {
     "1_story": {
@@ -108,10 +108,13 @@
       "note": "signatures land with the tests"
     },
     "7_implementation": {
-      "status": "in_progress"
+      "status": "done",
+      "note": "one PR (berzerk mode); shortcuts listed in 07_review.md"
     },
     "8_review": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-71/07_review.md",
+      "note": "one by-hand pass"
     }
   },
   "ddd_zone": "core",
