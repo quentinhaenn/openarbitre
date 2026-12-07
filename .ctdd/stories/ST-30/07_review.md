@@ -37,3 +37,19 @@ Reviewers invoked: `reviewer` (conformity to specs, plan, DA) and `ponytail:pony
 ### Mutation (suspended in sprint v4.1)
 
 Catch-up on `crates/ai/src/provider.rs`, `consent.rs` (Full, 85 %) and `crates/ai/src/wire.rs`, `adapter.rs` (Std, 70 %). Expected survivors to look at first: the uid comparison in `consent::trusted`, the `MAX_OUT` comparison in `adapter::run`.
+
+### Independent review of PR 1 (#255)
+
+Verdict: no hole in the shipped code; two security tests were hollow. Findings and fixes:
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 (major) | Removing `m.uid() == me &&` left every test green | `consent::trusted_by(m, me)` split out; `owner_check_compares_the_uid` tests `uid` (true) and `uid + 1` (false), no root needed. Wrong case: the comparison removed, the test fails |
+| 2 (major) | The environment test compared the child's variables with `ENV_ALLOW` itself | `tests/adapter.rs` holds the spec list as a literal (`SPEC_ENV`) and asserts `ENV_ALLOW` equals it; `init` sets canaries `CURL_HOME`, `XDG_CONFIG_HOME`, `ALL_PROXY`, `SSL_CERT_FILE`, another vendor's key; the shim must see the proxy and certificate ones and none of the others. Wrong case: `CURL_HOME` or `XDG_CONFIG_HOME` added to `ENV_ALLOW`, the test fails |
+| 3 (major, unverified) | OpenAI-style bodies may need `max_completion_tokens` and the `developer` role | `ponytail:` note in `wire::body`; plan T-5 and `state.json` require the live test on `gpt`, `claude` and `mistral` before PR 2 merges, with a per-provider body fix if refused |
+| 4 | No real-curl case with a space in the device directory | `case_18_a_device_directory_with_a_space_in_its_name` (`Application Support/arbitre`). Wrong case: space refused in `valid_path`, the test fails |
+| 5 | INV-ST30-6 said core and `serde_json` only | Amended in `02_specs.md` ("core, `serde_json` and `libc` (euid, `O_NOFOLLOW`)"); `// SAFETY:` on the `geteuid` call |
+| 6 | The output cap was not isolated | `case_34` adds a valid answer padded past 1 MiB then `\n200`. Wrong case: `MAX_OUT` raised to 1 GiB, the test fails |
+| 7 | Timing bounds too tight for loaded runners | `case_34` upper bound 20 s (shim sleeps 30 s), `case_27` 15 s (stub sleeps 20 s) |
+
+Follow-ups for PR 2 (minor): `ARBITRE_CURL` / `ARBITRE_TEST_AI_ENDPOINT` seams gated by `cfg(feature = "test-actions")`; a stale body file left after SIGKILL of the parent; the spec wording "random" names (the name is pid, nanoseconds and a counter; `O_EXCL` is what matters).

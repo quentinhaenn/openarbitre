@@ -130,9 +130,14 @@ pub fn read(dir: &Path, file: &str) -> Option<String> {
 
 #[cfg(unix)]
 fn trusted(m: &fs::Metadata) -> bool {
+    // SAFETY: geteuid has no preconditions and cannot fail.
+    trusted_by(m, unsafe { libc::geteuid() })
+}
+
+/// A file or directory owned by `me` with no group or world write bit.
+#[cfg(unix)]
+fn trusted_by(m: &fs::Metadata, me: u32) -> bool {
     use std::os::unix::fs::MetadataExt;
-    // SAFETY: geteuid has no preconditions.
-    let me = unsafe { libc::geteuid() };
     (m.is_file() || m.is_dir()) && m.uid() == me && m.mode() & 0o022 == 0
 }
 
@@ -361,6 +366,18 @@ mod tests {
             assert_eq!(unsafe { libc::chown(c.as_ptr(), 12345, 12345) }, 0);
             assert_eq!(read(&d, CONSENT_FILE), None);
         }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn owner_check_compares_the_uid() {
+        use std::os::unix::fs::MetadataExt;
+        let d = tmp();
+        write(&d, CONSENT_FILE, &to_body(Provider::Claude, 1)).unwrap();
+        let m = fs::metadata(d.join(CONSENT_FILE)).unwrap();
+        assert!(trusted_by(&m, m.uid()));
+        assert!(!trusted_by(&m, m.uid() + 1));
         let _ = fs::remove_dir_all(&d);
     }
 

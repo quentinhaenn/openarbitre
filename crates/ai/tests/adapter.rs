@@ -22,6 +22,24 @@ fn tmp(tag: &str) -> PathBuf {
     d
 }
 
+/// The spec list (RG-ST30-7), written here, not read from the code.
+const SPEC_ENV: [&str; 14] = [
+    "PATH",
+    "HOME",
+    "LANG",
+    "HTTP_PROXY",
+    "http_proxy",
+    "HTTPS_PROXY",
+    "https_proxy",
+    "ALL_PROXY",
+    "all_proxy",
+    "NO_PROXY",
+    "no_proxy",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "CURL_CA_BUNDLE",
+];
+
 const SECRET: &str = "TOP-SECRET-MARKER";
 
 /// Process environment shared by every test: a `HOME` holding a hostile `.curlrc`, the keys.
@@ -40,6 +58,11 @@ fn init() {
             std::env::set_var("ANTHROPIC_API_KEY", "sk-ant-test-key");
             std::env::set_var("OPENAI_API_KEY", "bad key");
             std::env::remove_var("MISTRAL_API_KEY");
+            std::env::set_var("LANG", "C");
+            std::env::set_var("ALL_PROXY", "http://127.0.0.1:1");
+            std::env::set_var("SSL_CERT_FILE", "/canary/cert.pem");
+            std::env::set_var("CURL_HOME", "/canary/curl-home");
+            std::env::set_var("XDG_CONFIG_HOME", "/canary/xdg");
         }
     });
 }
@@ -238,9 +261,9 @@ fn case_27_failures_map_and_nothing_follows() {
     let (r, n, _) = one(Reply::Redirect, 20_000);
     assert_eq!((r, n), (Err(AiError::Unreachable), 1));
     // the delay
-    let (r, _, took) = one(Reply::Sleep(6), 1_000);
+    let (r, _, took) = one(Reply::Sleep(20), 1_000);
     assert_eq!(r, Err(AiError::Timeout));
-    assert!(took < Duration::from_secs(4), "{took:?}");
+    assert!(took < Duration::from_secs(15), "{took:?}");
     // a closed port
     let closed = {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -337,13 +360,27 @@ fn case_29_remote_argv_environment_and_stdin() {
         !env.contains("ANTHROPIC_API_KEY"),
         "the key is not in the environment either"
     );
-    for line in env.lines() {
-        let name = line.split('=').next().unwrap();
-        assert!(
-            arbitre_ai::adapter::ENV_ALLOW.contains(&name)
-                || ["PWD", "SHLVL", "_", "OLDPWD"].contains(&name),
-            "unexpected variable {name}"
-        );
+    // exactly the spec's list (RG-ST30-7), written here, not read from the code
+    assert_eq!(arbitre_ai::adapter::ENV_ALLOW, SPEC_ENV);
+    let seen: std::collections::BTreeMap<&str, &str> = env
+        .lines()
+        .filter_map(|l| l.split_once('='))
+        .filter(|(k, _)| !["PWD", "SHLVL", "_", "OLDPWD"].contains(k))
+        .collect();
+    // canaries set in `init`: the proxy and certificate ones pass, the others do not
+    assert_eq!(seen["ALL_PROXY"], "http://127.0.0.1:1");
+    assert_eq!(seen["SSL_CERT_FILE"], "/canary/cert.pem");
+    assert_eq!(seen["LANG"], "C");
+    for k in [
+        "CURL_HOME",
+        "XDG_CONFIG_HOME",
+        "OPENAI_API_KEY",
+        "ANTHROPIC_API_KEY",
+    ] {
+        assert!(!seen.contains_key(k), "{k} leaked");
+    }
+    for k in seen.keys() {
+        assert!(SPEC_ENV.contains(k), "unexpected variable {k}");
     }
     assert_eq!(
         files(&dir),
@@ -444,13 +481,20 @@ fn case_34_plumbing_never_panics_and_ends() {
     // stdout over 1 MiB
     let (_, big) = shim("head -c 1100000 /dev/zero\n");
     assert_eq!(ask(&a(big), "p", 5000), Err(AiError::Unreachable));
+    // a valid answer padded past 1 MiB: only the cap refuses it
+    let (_, padded) = shim(
+        "printf '%s' '{\"content\":[{\"type\":\"text\",\"text\":\"'\n\
+         head -c 1100000 /dev/zero | tr '\\0' a\n\
+         printf '%s\\n%s' '\"}]}' 200\n",
+    );
+    assert_eq!(ask(&a(padded), "p", 5000), Err(AiError::Unreachable));
     // a shim that sleeps without reading: the parent deadline (t + 2 s) ends it, body file removed
     let (_, sleeper) = shim("exec sleep 30\n");
     let t = Instant::now();
     assert_eq!(ask(&a(sleeper), "p", 1000), Err(AiError::Timeout));
     let took = t.elapsed();
     assert!(
-        took >= Duration::from_secs(2) && took < Duration::from_secs(6),
+        took >= Duration::from_secs(2) && took < Duration::from_secs(20),
         "{took:?}"
     );
     let mut left = files(&dir);
@@ -459,4 +503,20 @@ fn case_34_plumbing_never_panics_and_ends() {
         left,
         vec![CONSENT_FILE.to_string(), SETTINGS_FILE.to_string()]
     );
+}
+
+#[test]
+fn case_18_a_device_directory_with_a_space_in_its_name() {
+    init();
+    if !have_curl() {
+        return;
+    }
+    let s = stub(Reply::Ok);
+    let dir = tmp("sp").join("Application Support").join("arbitre");
+    let st = Settings::new(Provider::Local, "m", Some(s.port)).unwrap();
+    write(&dir, SETTINGS_FILE, &st.to_body()).unwrap();
+    let a = Adapter::new(Some(dir.clone()));
+    assert_eq!(text(ask(&a, "hi", 20_000).unwrap()), "ok");
+    assert_eq!(s.recs.lock().unwrap().len(), 1);
+    assert_eq!(files(&dir), vec![SETTINGS_FILE.to_string()]);
 }

@@ -32,6 +32,9 @@ fn msg(role: &str, content: &str) -> Value {
 }
 
 /// The vendor's JSON body (canonical); a request that does not fit is `Unreachable`.
+// ponytail: one OpenAI-style body for gpt, mistral and local (`max_tokens`, `system` role); recent
+// OpenAI models may want `max_completion_tokens` and `developer`. Unverified: per-provider bodies
+// if the PR 2 live test is refused (04_plan T-5).
 pub fn body(provider: Provider, model: &str, req: &Value) -> Result<String, AiError> {
     let Value::Object(o) = req else {
         return Err(AiError::Unreachable);
