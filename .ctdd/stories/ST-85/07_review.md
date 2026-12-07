@@ -67,3 +67,15 @@ Lean already. Ship. (The fix makes `cookie_refusal` reuse the gate's refusal ins
 `cargo fmt --check`, `cargo clippy --all-targets --all-features -D warnings`: clean. `cargo test -p arbitre --all-features`: unit 517/517 with the new test, every integration target green; `conformance` timed out (`no hang`, a CLI call over 10 s, load ~5 from other sessions) in the full run and `check_5_every_subset_works_alone` passes alone; no presence or serve code on that path. UI `npm test` 190/190, `npm run build`: dist unchanged.
 
 Wrong case tried: R-1's test against the PR's `cookie_refusal`: fails (`left: None`); passes after the fix.
+
+---
+
+# Second review (Opus, head fa97efba): fixes
+
+- **R-1 (blocking), resolved**: `presence/enrol` and the `enrol` challenge need the secret once a key exists (`routes::presence_route`); the first enrolment stays open. UI sends the header. Test `a_second_enrolment_needs_the_secret_the_first_does_not`.
+- **R-2 (blocking), resolved**: `presence/remove` needs the secret; UI sends it; D-9 sentence on enrol/remove corrected. Test `removing_an_authenticator_needs_the_secret`.
+- **R-3, resolved**: `secret_ok` docstring and D-9 say the terminal routes come with ST-51; `presence_refusal` is private (`gate::window` stays `pub`, `routes` calls it).
+- **R-4, resolved**: `pilot_route` re-checks the secret after the body is read. Test `a_window_reopened_while_the_body_is_read_does_not_keep_the_old_secret`.
+- **R-5, resolved**: OPTIONS asserts exact statuses (403 cross-origin, 405 same-origin); `api.test.ts` trap removed, `openWindow` stores the reply secret and `closeWindow` clears it (mocked fetch).
+
+Wrong case tried: each new Rust test fails with its check disabled (remove, enrol, post-body re-check); UI tests fail with the `remove` header dropped and with `closeWindow` not clearing the secret.

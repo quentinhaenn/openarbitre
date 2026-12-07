@@ -1,28 +1,46 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { pilot, post, setSecret } from './api.ts'
+import { closeWindow, openWindow, removeAuthenticator } from './presence.ts'
 
-const seen: Record<string, string>[] = []
-const trap = { setItem: () => assert.fail('the secret must not be persisted'), getItem: () => null }
+const seen: { url: string; header?: string }[] = []
+const buf = new Uint8Array([1, 2, 3]).buffer
+Object.defineProperty(globalThis, 'navigator', {
+  configurable: true,
+  value: { credentials: { get: async () => ({ rawId: buf, response: { clientDataJSON: buf, authenticatorData: buf, signature: buf } }) } },
+})
 Object.assign(globalThis, {
-  localStorage: trap,
-  sessionStorage: trap,
-  fetch: async (_u: string, init?: RequestInit) => {
-    seen.push({ ...(init?.headers as Record<string, string>) })
-    return new Response('{"ok":true,"data":{}}')
+  fetch: async (url: string, init?: RequestInit) => {
+    seen.push({ url, header: (init?.headers as Record<string, string>)['X-Arbitre-Presence'] })
+    const data = url.endsWith('presence/challenge') ? { challenge: 'AAAA', credentials: [] } : url.endsWith('presence/open') ? { secret: 's-open' } : {}
+    return new Response(JSON.stringify({ ok: true, data }))
   },
 })
+const last = () => seen[seen.length - 1]
 
 test('pilot calls carry the secret header, other calls never do', async () => {
   setSecret('s3cret')
   await pilot('agents.gesture.done', {})
+  assert.equal(last().header, 's3cret')
   await post('presence/close')
-  assert.equal(seen[0]['X-Arbitre-Presence'], 's3cret')
-  assert.equal(seen[1]['X-Arbitre-Presence'], undefined)
+  assert.equal(last().header, undefined)
 })
 
-test('without a secret (page reloaded, window closed) no header is sent', async () => {
+test('remove carries the secret when one is held', async () => {
+  setSecret('s3cret')
+  await removeAuthenticator('a1')
+  assert.equal(last().url, '/api/presence/remove')
+  assert.equal(last().header, 's3cret')
+})
+
+test('openWindow keeps the secret of the reply, closeWindow drops it', async () => {
   setSecret(null)
   await pilot('agents.gesture.done', {})
-  assert.equal(seen[2]['X-Arbitre-Presence'], undefined)
+  assert.equal(last().header, undefined)
+  assert.equal((await openWindow()).ok, true)
+  await pilot('agents.gesture.done', {})
+  assert.equal(last().header, 's-open')
+  await closeWindow()
+  await pilot('agents.gesture.done', {})
+  assert.equal(last().header, undefined)
 })

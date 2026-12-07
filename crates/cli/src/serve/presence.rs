@@ -160,7 +160,7 @@ impl Presence {
     }
 
     /// True when one of the `X-Arbitre-Presence` values is the open window's secret (constant time).
-    /// Pilot routes and the terminal routes call it (ST-85).
+    /// Called via `routes::presence_refusal` (pilot, enrol, remove); the terminal routes will too (ST-51).
     pub fn secret_ok(&self, values: &[String]) -> bool {
         if !self.is_open() {
             return false;

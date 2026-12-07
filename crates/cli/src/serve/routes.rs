@@ -339,10 +339,24 @@ fn presence_route(
     if !matches!(verb, "challenge" | "open" | "close" | "enrol" | "remove") {
         return text(404, "unknown action");
     }
+    // Once a key exists, enrolling and removing need the window's secret (D-9).
+    let keyed = || presence::enrolled(run.store).is_ok_and(|k| !k.is_empty());
+    if (verb == "remove" || (verb == "enrol" && keyed()))
+        && let Some(r) = presence_refusal(ctx, req)
+    {
+        return r;
+    }
     let b = match input(req, query, body) {
         Ok(v) => v,
         Err(r) => return r,
     };
+    if verb == "challenge"
+        && presence::text(&b, "purpose") == Some("enrol")
+        && keyed()
+        && let Some(r) = presence_refusal(ctx, req)
+    {
+        return r;
+    }
     let r = match verb {
         "challenge" => presence::challenge(ctx, run, &b),
         "open" => presence::open(ctx, run.store, &b),
@@ -356,7 +370,7 @@ fn presence_route(
 /// `None` only for the open window's secret (ST-85). Closed: the gate's `presence_required`
 /// (rule 4.1), refused here so a window opened while the body is read lets nothing through (D-9).
 /// Open, secret missing or wrong: `presence_secret` (rule 5.5).
-pub fn presence_refusal(ctx: &Ctx, req: &Req) -> Option<Reply> {
+fn presence_refusal(ctx: &Ctx, req: &Req) -> Option<Reply> {
     if ctx.presence.secret_ok(&req.presence) {
         return None;
     }
@@ -409,6 +423,12 @@ fn pilot_route(
         Ok(v) => v,
         Err(r) => return r,
     };
+    // Read again: the window may have closed and reopened while the body was read.
+    if a.pilot_only
+        && let Some(r) = presence_refusal(ctx, req)
+    {
+        return r;
+    }
     outcome_reply(Kind::Write, "4.1", gate::go(ctx, run, a, &b))
 }
 

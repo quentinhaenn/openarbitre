@@ -83,7 +83,7 @@ export async function closeWindow(): Promise<Result> {
 }
 
 export async function enrol(): Promise<Result> {
-  const ch = await post('presence/challenge', { purpose: 'enrol' })
+  const ch = await post('presence/challenge', { purpose: 'enrol' }, true)
   if (!ch.ok) return ch
   try {
     const c = (await navigator.credentials.create({
@@ -105,11 +105,11 @@ export async function enrol(): Promise<Result> {
       spki: b64(r.getPublicKey()!),
       alg: r.getPublicKeyAlgorithm(),
       label: '',
-    })
+    }, true)
   } catch (e) {
     return { ok: false, id: 'enrol', message: `Enrolment did not complete: ${e instanceof Error ? e.message : 'the browser refused'}` }
   }
 }
 
-export const removeAuthenticator = (id: string) => post('presence/remove', { id })
+export const removeAuthenticator = (id: string) => post('presence/remove', { id }, true)
 export const readPresence = () => read('presence').then((r) => (r.ok ? toPresence(r.data) : null))
