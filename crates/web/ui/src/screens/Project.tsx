@@ -12,6 +12,7 @@ import { openStory, ProjectProgress, useStories } from './Progress.tsx'
 import { Pinned, Row } from './Needs.tsx'
 import { OrchestratorLine, useOrchestrators } from './Orchestrator.tsx'
 import { Placeholder } from './Placeholder.tsx'
+import { SetupPanel } from './SetupPanel.tsx'
 import { SessionRow, useSessionAct } from './Sessions.tsx'
 
 export function Project() {
@@ -77,6 +78,7 @@ export function Project() {
               {loaded && requests.length === 0 && plans.length === 0 && <Empty title="Nothing waits for you here" sub="Agents on this project ask here when they need you." />}
             </div>
           </Card>
+          <SetupPanel project={name} />
           {stories ? <ProjectProgress stories={stories} /> : <Loading />}
         </>
       )}

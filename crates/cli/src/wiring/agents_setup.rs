@@ -1,22 +1,30 @@
-//! Project setup: trust and start (ST-78 RG-78-1, RG-78-2). The rules live in
+//! Project setup: trust, start, submit, show, mark (ST-78 RG-78-1, 2, 4, 5). The rules live in
 //! `arbitre_agents::setup`; this file reads, sequences and writes. Specs: `.ctdd/stories/ST-78/`.
 
 use std::path::{Component, Path};
 
 use arbitre_agents::orchestrator::validate_project;
-use arbitre_agents::refusal::{REPO_NOT_TRUSTED, TRUST_INVALID};
+use arbitre_agents::refusal::{
+    REPO_NOT_TRUSTED, SETUP_FINAL, SETUP_FULL, SETUP_INVALID, SETUP_UNKNOWN, TRUST_INVALID,
+};
 use arbitre_agents::setup as rules;
-use arbitre_core::{ActionDescriptor, Status};
+use arbitre_core::{ActionDescriptor, RecordState, Status, decode};
 
 use super::end::release_session;
-use super::session::{lock, recs, recs_now, refuse};
+use super::epic::{CAT as EPIC, Epic};
+use super::session::{Rec, caller, lock, recs, recs_now, refuse};
 use super::*;
 
 pub const TRUST_SET: &str = "agents.trust.set";
 pub const START: &str = "agents.setup.start";
-pub const NAMES: [&str; 2] = [TRUST_SET, START];
+pub const SUBMIT: &str = "agents.setup.submit";
+pub const SHOW: &str = "agents.setup.show";
+pub const MARK: &str = "agents.setup.mark";
+pub const NAMES: [&str; 5] = [TRUST_SET, START, SUBMIT, SHOW, MARK];
 
 const TRUST: &str = "trust";
+/// Dropped rows kept on a record (`ponytail:` ceiling on rows that are not knowledge).
+const DROPPED_KEEP: usize = 200;
 /// The setup record `agents/setup/<key>`.
 pub(super) const SETUP: &str = "setup";
 /// What a start writes and a failed start restores.
@@ -40,7 +48,107 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         "result", "session", "project", "key", "chantier", "copy", "branch", "tool_ref", "sandbox",
         "model", "memory", "old_copy",
     ];
+    let int = || Schema::Integer {
+        minimum: Some(0),
+        maximum: None,
+    };
+    let rows = |fields: &[&str]| {
+        let props = fields.iter().map(|k| word(k, "Row field.", false));
+        list(Schema::Object(props.collect()))
+    };
+    let counts = vec![
+        prop("knowledge", "Knowledge items kept.", true, int()),
+        prop("epics", "Epics kept.", true, int()),
+        prop("remaining_knowledge", "Slots left this round.", true, int()),
+        prop("remaining_epics", "Slots left this round.", true, int()),
+        prop("final", "The record is final.", true, Schema::Boolean),
+        prop("ids", "Ids of the kept items.", true, list(string(None))),
+        prop(
+            "dropped",
+            "Candidates left out.",
+            true,
+            rows(&["what", "reason"]),
+        ),
+    ];
+    let repo_row = vec![
+        word("repo", "Repository path.", true),
+        word("key", "Setup key.", true),
+        prop("trusted", "A trust record exists.", true, Schema::Boolean),
+        word("state", "none, running or ended.", true),
+        word("session", "Session of the last start.", true),
+        prop("final", "The last submit came.", true, Schema::Boolean),
+        word("summary", "Summary of the session.", true),
+        prop("pending", "Items to decide.", true, int()),
+        prop("applied", "Items applied.", true, int()),
+        prop(
+            "knowledge",
+            "Knowledge items.",
+            true,
+            rows(&["id", "kind", "class", "text", "files", "state"]),
+        ),
+        prop(
+            "epics",
+            "Epic items.",
+            true,
+            rows(&[
+                "id",
+                "name",
+                "title",
+                "milestone",
+                "stories",
+                "state",
+                "exists",
+            ]),
+        ),
+        prop(
+            "dropped",
+            "Candidates left out.",
+            true,
+            rows(&["what", "reason"]),
+        ),
+    ];
     vec![
+        mutating(action(
+            SUBMIT,
+            "Appends a proposal (knowledge, epics) to the setup record; writes nothing else.",
+            vec![
+                named(
+                    "proposal",
+                    "JSON {summary?, knowledge [{kind, text, files}], epics [{title, milestone, stories}]}.",
+                ),
+                prop(
+                    "final",
+                    "yes on the last call.",
+                    false,
+                    Schema::Enum(vec!["yes".to_string()]),
+                ),
+            ],
+            counts,
+        )),
+        action(
+            SHOW,
+            "Lists the repositories of a project: trust, setup state, proposal items.",
+            vec![named("project", "Project name, 1 to 64 characters.")],
+            vec![prop(
+                "repos",
+                "One row per repository.",
+                true,
+                list(Schema::Object(repo_row)),
+            )],
+        ),
+        pilot(action(
+            MARK,
+            "Marks proposal items as applied (what the pilot wrote).",
+            vec![
+                named("project", "Project name, 1 to 64 characters."),
+                named("repo", "Absolute path of the repository."),
+                lines("applied", "Item ids (k1, e2), 1 or more."),
+            ],
+            vec![
+                prop("marked", "Ids newly marked.", true, list(string(None))),
+                prop("pending", "Items still to decide.", true, int()),
+            ],
+        )),
         pilot(action(
             TRUST_SET,
             "Trusts, or stops trusting, a repository for the setup of a project.",
@@ -161,6 +269,14 @@ impl<R: arbitre_core::Repo> Agents<R> {
     ) -> Result<Output, ActionError> {
         match name {
             TRUST_SET => self.trust_set(input, ctx).await,
+            SUBMIT | SHOW => {
+                let me = caller(&ctx.store, ctx.caller.as_deref()).await?;
+                match name {
+                    SUBMIT => self.setup_submit(me, input, ctx).await,
+                    _ => self.setup_show(me, input, ctx).await,
+                }
+            }
+            MARK => self.setup_mark(input, ctx).await,
             _ => self.setup_start(input, ctx).await,
         }
     }
@@ -270,6 +386,323 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 Err(_) => "kept",
             },
         )
+    }
+}
+
+/// A string field of an item (`""` when absent).
+fn field<'a>(item: &'a Value, k: &str) -> &'a str {
+    match item {
+        Value::Object(o) => match o.get(k) {
+            Some(Value::Str(s)) => s,
+            _ => "",
+        },
+        _ => "",
+    }
+}
+
+fn text(v: &str) -> Value {
+    Value::Str(v.into())
+}
+
+fn strs(v: &[String]) -> Value {
+    Value::List(v.iter().map(|x| text(x)).collect())
+}
+
+fn list_of(st: &RecordState, k: &str) -> Vec<Value> {
+    match st.text(k).as_deref().and_then(decode) {
+        Some(Value::List(l)) => l,
+        _ => Vec::new(),
+    }
+}
+
+fn count(st: &RecordState, k: &str) -> usize {
+    st.text(k).and_then(|v| v.parse().ok()).unwrap_or(0)
+}
+
+fn pending(items: &[Value]) -> usize {
+    let p = |i: &&Value| field(i, "state") == "pending";
+    items.iter().filter(p).count()
+}
+
+fn dropped_row(d: &rules::Dropped) -> Value {
+    let index = Value::Int(d.index as i64);
+    object([
+        ("what", text(d.what)),
+        ("index", index),
+        ("reason", text(d.reason)),
+    ])
+}
+
+fn full(what: &str, asked: usize, left: usize) -> ActionError {
+    let why =
+        format!("{what}: {asked} sent, {left} slots left this round; send fewer or final yes");
+    refuse(SETUP_FULL, why)
+}
+
+impl<R: arbitre_core::Repo> Agents<R> {
+    /// RG-78-4: the caller's proof, the round limits, then one append under the lock.
+    async fn setup_submit<S: Store>(
+        &self,
+        me: Option<Rec>,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let mine = me.as_ref().filter(|r| r.role == rules::ROLE);
+        let key = mine.and_then(|r| r.chantier.strip_prefix(rules::RESERVED));
+        let (Some(me), Some(key)) = (mine, key) else {
+            let why = "only a setup session submits a proposal";
+            return Err(refuse(SETUP_UNKNOWN, why));
+        };
+        let _lock = lock(&self.data()?)?;
+        let st = ctx.store.state(SETUP, key).await.map_err(map_store)?;
+        let live = |s: &RecordState| {
+            s.status == Status::Present && s.text("session").as_deref() == Some(&me.id)
+        };
+        let Some(st) = st.filter(live) else {
+            return Err(refuse(
+                SETUP_UNKNOWN,
+                "this is not the session of its record",
+            ));
+        };
+        if !trusted(&ctx.store, key).await? {
+            return Err(refuse(
+                REPO_NOT_TRUSTED,
+                "the repository is no longer trusted",
+            ));
+        }
+        if st.text("final").as_deref() == Some("yes") {
+            return Err(refuse(SETUP_FINAL, "this round is final"));
+        }
+        let mut parsed =
+            rules::parse(&s(input, "proposal")).map_err(|r| refuse(r.id, r.message))?;
+        let repo = st.text("repo").unwrap_or_default();
+        let mut epics = Vec::new();
+        for (index, c) in std::mem::take(&mut parsed.epics) {
+            match Epic::declare(&c.title, &c.milestone, &repo, &c.stories, ctx.clock.now()) {
+                Ok(e) => epics.push(e),
+                Err(_) => parsed.dropped.push(rules::Dropped {
+                    what: "epic",
+                    index,
+                    reason: "epic_invalid",
+                }),
+            }
+        }
+        let (rk, re) = (count(&st, "round_knowledge"), count(&st, "round_epics"));
+        let (nk, ne) = (parsed.knowledge.len(), epics.len());
+        if rk + nk > rules::ROUND_KNOWLEDGE {
+            return Err(full("knowledge", nk, rules::ROUND_KNOWLEDGE - rk));
+        }
+        if re + ne > rules::ROUND_EPICS {
+            return Err(full("epics", ne, rules::ROUND_EPICS - re));
+        }
+        let mut items = list_of(&st, "items");
+        let mut names: Vec<String> = items.iter().map(|i| field(i, "name").into()).collect();
+        let n_of =
+            |p: &str, v: &[Value]| v.iter().filter(|i| field(i, "id").starts_with(p)).count();
+        let (mut k, mut e) = (n_of("k", &items), n_of("e", &items));
+        let mut ids = Vec::new();
+        for c in parsed.knowledge {
+            k += 1;
+            ids.push(format!("k{k}"));
+            items.push(object([
+                ("id", text(&format!("k{k}"))),
+                ("kind", text(&c.kind)),
+                ("class", text(c.class)),
+                ("text", Value::Str(c.text)),
+                ("files", strs(&c.files)),
+                ("state", text("pending")),
+            ]));
+        }
+        for c in epics {
+            e += 1;
+            ids.push(format!("e{e}"));
+            let name = rules::slug(&c.title, &names);
+            names.push(name.clone());
+            let lines: Vec<String> = c
+                .stories
+                .iter()
+                .map(|x| format!("{}={}", x.id, x.title))
+                .collect();
+            items.push(object([
+                ("id", text(&format!("e{e}"))),
+                ("name", Value::Str(name)),
+                ("title", Value::Str(c.title)),
+                ("milestone", Value::Str(c.milestone)),
+                ("stories", strs(&lines)),
+                ("state", text("pending")),
+            ]));
+        }
+        let mut dropped = list_of(&st, "dropped");
+        dropped.extend(parsed.dropped.iter().map(dropped_row));
+        dropped.drain(..dropped.len().saturating_sub(DROPPED_KEEP));
+        let last = s(input, "final") == "yes";
+        let mut fields = vec![
+            ("items", encode(&Value::List(items))),
+            ("dropped", encode(&Value::List(dropped))),
+            ("round_knowledge", (rk + nk).to_string()),
+            ("round_epics", (re + ne).to_string()),
+        ];
+        fields.extend(parsed.summary.map(|sum| ("summary", sum)));
+        if last {
+            fields.push(("final", "yes".into()));
+        }
+        let w = record(SETUP, key, fields);
+        ctx.store.apply(&w).await.map_err(map_apply)?;
+        let left = |max: usize, used: usize| Value::Int((max - used) as i64);
+        Ok(object([
+            ("knowledge", Value::Int(nk as i64)),
+            ("epics", Value::Int(ne as i64)),
+            ("remaining_knowledge", left(rules::ROUND_KNOWLEDGE, rk + nk)),
+            ("remaining_epics", left(rules::ROUND_EPICS, re + ne)),
+            ("final", Value::Bool(last)),
+            ("ids", strs(&ids)),
+            (
+                "dropped",
+                Value::List(parsed.dropped.iter().map(dropped_row).collect()),
+            ),
+        ]))
+    }
+
+    /// RG-78-5: one row per repository of the project (a setup session sees its own); an ended
+    /// session with nothing pending loses its copy (F-7).
+    async fn setup_show<S: Store>(
+        &self,
+        me: Option<Rec>,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let project =
+            validate_project(&s(input, "project")).map_err(|r| refuse(r.id, r.message))?;
+        let own = me.filter(|r| r.role == rules::ROLE).map(|r| {
+            r.chantier
+                .strip_prefix(rules::RESERVED)
+                .unwrap_or_default()
+                .to_string()
+        });
+        let mine = |st: &RecordState| {
+            st.status == Status::Present && st.text("project").as_deref() == Some(&project)
+        };
+        let mut keys: Vec<(String, String, Option<RecordState>, bool)> = Vec::new();
+        for (key, st) in ctx.store.records(SETUP).await.map_err(map_store)? {
+            if mine(&st) {
+                keys.push((key, st.text("repo").unwrap_or_default(), Some(st), false));
+            }
+        }
+        for (key, st) in ctx.store.records(TRUST).await.map_err(map_store)? {
+            if !mine(&st) {
+                continue;
+            }
+            match keys.iter_mut().find(|k| k.0 == key) {
+                Some(k) => k.3 = true,
+                None => keys.push((key, st.text("repo").unwrap_or_default(), None, true)),
+            }
+        }
+        keys.retain(|k| own.as_ref().is_none_or(|o| *o == k.0));
+        keys.sort_by(|a, b| a.0.cmp(&b.0));
+        let data = self.data()?;
+        let all = recs_now(&ctx.store, &data, ctx.clock.now()).await?;
+        let mut rows = Vec::new();
+        for (key, repo, st, trust) in keys {
+            let get = |k: &str| st.as_ref().and_then(|s| s.text(k)).unwrap_or_default();
+            let items = st.as_ref().map(|s| list_of(s, "items")).unwrap_or_default();
+            let session = get("session");
+            let live = all.iter().any(|(r, now)| r.id == session && now.live());
+            let state = match (&st, live) {
+                (None, _) => "none",
+                (_, true) => "running",
+                _ => "ended",
+            };
+            if state == "ended" && pending(&items) == 0 {
+                self.drop_old(ctx, &data, Some(&session)).await?;
+            }
+            let (mut knowledge, mut epics) = (Vec::new(), Vec::new());
+            for i in &items {
+                let Value::Object(o) = i else { continue };
+                let mut o = o.clone();
+                if field(i, "id").starts_with('e') {
+                    let there = ctx
+                        .store
+                        .state(EPIC, field(i, "name"))
+                        .await
+                        .map_err(map_store)?;
+                    let there = there.is_some_and(|s| s.status == Status::Present);
+                    o.insert("exists".into(), Value::Bool(there));
+                    epics.push(Value::Object(o));
+                } else {
+                    knowledge.push(Value::Object(o));
+                }
+            }
+            let n = pending(&items);
+            rows.push(object([
+                ("repo", Value::Str(repo)),
+                ("key", Value::Str(key)),
+                ("trusted", Value::Bool(trust)),
+                ("state", text(state)),
+                ("session", Value::Str(session)),
+                ("final", Value::Bool(get("final") == "yes")),
+                ("summary", Value::Str(get("summary"))),
+                ("pending", Value::Int(n as i64)),
+                ("applied", Value::Int((items.len() - n) as i64)),
+                ("knowledge", Value::List(knowledge)),
+                ("epics", Value::List(epics)),
+                (
+                    "dropped",
+                    Value::List(
+                        st.as_ref()
+                            .map(|s| list_of(s, "dropped"))
+                            .unwrap_or_default(),
+                    ),
+                ),
+            ]));
+        }
+        Ok(object([("repos", Value::List(rows))]))
+    }
+
+    /// RG-78-5: the listed ids become `applied`; an unknown id changes nothing. The copy goes
+    /// when this closes the last pending item of an ended session.
+    async fn setup_mark<S: Store>(
+        &self,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let (_, _, key) = target(input)?;
+        let ids = strings(input, "applied");
+        let data = self.data()?;
+        let (marked, left, session) = {
+            let _lock = lock(&data)?;
+            let st = ctx.store.state(SETUP, &key).await.map_err(map_store)?;
+            let Some(st) = st.filter(|s| s.status == Status::Present) else {
+                return Err(refuse(SETUP_UNKNOWN, "no setup record for this repository"));
+            };
+            let mut items = list_of(&st, "items");
+            let known = |id: &String| items.iter().any(|i| field(i, "id") == id);
+            if ids.is_empty() || !ids.iter().all(known) {
+                return Err(refuse(SETUP_INVALID, "applied: known item ids, 1 or more"));
+            }
+            let mut marked = Vec::new();
+            for i in items.iter_mut() {
+                let id = field(i, "id").to_string();
+                if let Value::Object(o) = i
+                    && ids.contains(&id)
+                    && matches!(o.get("state"), Some(Value::Str(s)) if s == "pending")
+                {
+                    o.insert("state".into(), text("applied"));
+                    marked.push(id);
+                }
+            }
+            let left = pending(&items);
+            let w = record(SETUP, &key, vec![("items", encode(&Value::List(items)))]);
+            ctx.store.apply(&w).await.map_err(map_apply)?;
+            (marked, left, st.text("session").unwrap_or_default())
+        };
+        if left == 0 {
+            let all = recs_now(&ctx.store, &data, ctx.clock.now()).await?;
+            if all.iter().any(|(r, now)| r.id == session && !now.live()) {
+                self.drop_old(ctx, &data, Some(&session)).await?;
+            }
+        }
+        let n = Value::Int(left as i64);
+        Ok(object([("marked", strs(&marked)), ("pending", n)]))
     }
 }
 
