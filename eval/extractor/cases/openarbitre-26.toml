@@ -1,0 +1,41 @@
+format = 1
+id = "openarbitre-26"
+repo = "https://github.com/quentinhaenn/openarbitre.git"
+pr = 26
+title = "ST-05: planning items (add, edit, done, reopen, delete, list, show)"
+base = "f1d08162aeb90360fddf33db242887edbb235bb5"
+head = "0ff4f2d5c6e2f07cb2cff31b7185136a8198ed88"
+split = "dev"
+changed = [
+  ".ctdd/stories/ST-05/01_story.md",
+  ".ctdd/stories/ST-05/01b_ux.md",
+  ".ctdd/stories/ST-05/02_specs.md",
+  ".ctdd/stories/ST-05/03_archi.md",
+  ".ctdd/stories/ST-05/04_plan.md",
+  ".ctdd/stories/ST-05/05_da_review.md",
+  ".ctdd/stories/ST-05/history/04_plan_v1.md",
+  ".ctdd/stories/ST-05/pr_body.md",
+  ".ctdd/stories/ST-05/state.json",
+  ".ctdd/stories/ST-05/zones.toml",
+  "CONTRIBUTING.md",
+  "Cargo.lock",
+  "README.md",
+  "crates/cli/Cargo.toml",
+  "crates/cli/src/modules.rs",
+  "crates/cli/tests/plan.rs",
+  "crates/plan/Cargo.toml",
+  "crates/plan/src/item.rs",
+  "crates/plan/src/lib.rs",
+  "crates/plan/tests/plan.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

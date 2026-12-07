@@ -1,0 +1,31 @@
+format = 1
+id = "ripgrep-3574"
+repo = "https://github.com/BurntSushi/ripgrep.git"
+pr = 3574
+title = "cargo: remove the `homepage` field"
+base = "cff2849fd49557c2184a3b2858469a2bfbe20753"
+head = "756a945f65ac0c91e1f625209fafa57f1531bada"
+split = "dev"
+changed = [
+  "Cargo.toml",
+  "crates/cli/Cargo.toml",
+  "crates/globset/Cargo.toml",
+  "crates/grep/Cargo.toml",
+  "crates/ignore/Cargo.toml",
+  "crates/matcher/Cargo.toml",
+  "crates/pcre2/Cargo.toml",
+  "crates/printer/Cargo.toml",
+  "crates/regex/Cargo.toml",
+  "crates/searcher/Cargo.toml",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

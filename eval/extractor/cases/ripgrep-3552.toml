@@ -1,0 +1,30 @@
+format = 1
+id = "ripgrep-3552"
+repo = "https://github.com/BurntSushi/ripgrep.git"
+pr = 3552
+title = "searcher: fix \"a I/O\" -> \"an I/O\" in Sink::Error docs"
+base = "b01c1f46e69c85ded372dfc21078081e3f9aa7b2"
+head = "0c8f5f1a89675ab52af49025bf4794091fc6232f"
+split = "dev"
+changed = [
+  "crates/searcher/src/sink.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+[[violation]]
+invariant = "probe-searcher-no-std-io"
+file = "crates/searcher/src/sink.rs"
+line = 1
+[[violation]]
+invariant = "probe-searcher-no-std-io"
+file = "crates/searcher/src/sink.rs"
+line = 518
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

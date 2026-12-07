@@ -1,0 +1,68 @@
+{
+  "feature": "ST-30 - Multi-provider AI adapter",
+  "cycle": "full (consent is a security subject, zone Full)",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": ".ctdd/cadre/04_plan.md v4.3 epic 3, order 10; .ctdd/cadre/history/04_plan_v3.md ST-30",
+  "current_phase": 5,
+  "phases_done": ["1_story", "2_specs", "3_archi", "4_plan", "5_da"],
+  "start_condition": "none beyond main; PR 1 (library) and PR 2 (wiring) in order; ST-31 and ST-32 wait for this story",
+  "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7", "A-8"],
+  "answers": {
+    "A-1": "default (pending Quentin): system curl as a subprocess, no new dependency, on condition F-15 (constants-only config, body file, key charset), F-16 (-q first, allow-listed env, stderr null, --proto-redir), F-18 (port not URL); ponytail: ureq via a foundation amendment if ST-19 needs a client. Options b (ureq) and c (reqwest) are foundation amendments",
+    "A-2": "default (pending Quentin): provider setting in a device file written only by the terminal command, not a catalogue action (cadre F-41)",
+    "A-3": "default (pending Quentin): port is Ai/AiError::NotConfigured; commands arbitre ai use|consent|revoke; providers claude, gpt, mistral, local",
+    "A-4": "default (pending Quentin): local = constant host 127.0.0.1 plus a stored port, no URL stored or parsed; remote endpoints are constants",
+    "A-5": "default (pending Quentin): terminal consent, typed provider name; three limits documented (shell, pty, same-user file write); pilot-route consent NOT required before ST-31 by default, question put to Quentin explicitly",
+    "A-6": "default (pending Quentin): API keys from the vendors' environment variables, never stored",
+    "A-7": "default (pending Quentin): timeout is the caller's, capped at 300000 ms, consumers default 60000 ms (AMB-13)",
+    "A-8": "default (pending Quentin): request {prompt, system?, max_tokens?}, answer {text}; --model required; unusable answer is Unreachable"
+  },
+  "phases": {
+    "1_story": {"status": "done", "file": ".ctdd/stories/ST-30/01_story.md"},
+    "2_specs": {"status": "done", "file": ".ctdd/stories/ST-30/02_specs.md"},
+    "3_archi": {"status": "done", "file": ".ctdd/stories/ST-30/03_archi.md"},
+    "4_plan": {"status": "done", "file": ".ctdd/stories/ST-30/04_plan.md", "version": "3", "zones": ".ctdd/stories/ST-30/zones.toml"},
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-30/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "PASSE AVEC RESERVES",
+          "findings": {"blocking": ["F-1"], "major": ["F-2", "F-3", "F-4", "F-5", "F-6", "F-7", "F-8", "F-9", "F-10"], "minor": ["F-11", "F-12", "F-13", "F-14"]},
+          "resolution": "folded into specs, architecture and plan v2; the blocking one (F-1, no HTTP client) resolved by the curl default and flagged to Quentin (A-1); no new iteration"
+        },
+        {
+          "iteration": 2,
+          "reviewer": "independent devil's advocate",
+          "verdict": "PASSE AVEC RESERVES (close to blocking on F-16 and F-17)",
+          "findings": {"major": ["F-15", "F-16", "F-17", "F-18", "F-19", "F-20"], "minor": ["F-21", "F-22", "F-23", "F-24", "F-25"]},
+          "resolution": "folded into specs, architecture and plan v3 by the planner; no new iteration"
+        }
+      ]
+    },
+    "6_skeleton": {"status": "todo"},
+    "7_implementation": {"status": "todo"},
+    "8_review": {"status": "todo"}
+  },
+  "prs": {
+    "PR 1": "T-1, T-2, T-3: crates/ai (provider.rs, consent.rs, wire.rs, adapter.rs, lib.rs, tests); nothing wired",
+    "PR 2": "T-4, T-5, T-6: wiring/ai.rs, main.rs, call.rs, store.rs data_dir, fake.rs ask, tests/ai.rs, conformance ALLOWED rows, docs, CONTRIBUTING.md"
+  },
+  "gestures": {
+    "A-1": "Quentin confirms curl, or picks an in-process client (a foundation amendment PR first, with his label)",
+    "A-5": "Quentin decides whether the pilot-route consent must land before ST-31 (default: no)",
+    "live": "one hand-run live test per wire format before ST-31 opens (DA F-13)"
+  },
+  "tasks": {
+    "T-1": {"status": "done", "note": "provider.rs, consent.rs, may_prompt, read-time trust: tests green, wrong cases tried", "at": "2026-12-07T08:58:55+01:00", "pr": 1},
+    "T-2": {"status": "done", "note": "wire.rs: bodies, answers, constants-only config, mapping: tests green, wrong cases tried", "at": "2026-12-07T08:58:55+01:00", "pr": 1},
+    "T-3": {"status": "done", "note": "adapter.rs: curl run, real-curl stub and shim tests green, wrong cases tried", "at": "2026-12-07T09:02:48+01:00", "pr": 1},
+    "T-4": {"status": "todo", "note": "wiring/ai.rs, ai command, call.rs, store data_dir, Std (0.6 h)", "at": "2026-12-07", "pr": 2},
+    "T-5": {"status": "todo", "note": "fake-a.ask, tests through CLI and MCP, catalogue-wide directory test, observer, conformance rows, live tests (0.7 h); live test must cover gpt, claude and mistral before PR 2 merges, fix the body per provider if refused", "at": "2026-12-07", "pr": 2},
+    "T-6": {"status": "todo", "note": "docs, decision record, glossary, contract lines (0.3 h)", "at": "2026-12-07", "pr": 2}
+  },
+  "ddd_zone": "supporting (security-critical: consent and the local rule)",
+  "mutation": "suspended (sprint v4.1); catch-up on crates/ai/src/provider.rs and consent.rs (Full, 85 %), crates/ai/src/wire.rs, adapter.rs and crates/cli/src/wiring/ai.rs (Std, 70 %)",
+  "da_max_iterations": 3
+}

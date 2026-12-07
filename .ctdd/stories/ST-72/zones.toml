@@ -1,0 +1,9 @@
+# ST-72 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/agents/src/{exec,reply,refusal}.rs and the integration tests (authorization, executor).
+Std = [
+  "crates/cli/src/wiring/agents_exec.rs",
+]
+Gen = [
+  "crates/web/ui/src/card.ts",
+  "crates/web/ui/src/screens/Panel.tsx",
+]

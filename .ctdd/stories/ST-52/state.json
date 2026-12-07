@@ -2,7 +2,7 @@
   "feature": "ST-52 — C-TDD progress and task status",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md § Plan v4.3, epic 2 (ST-52, PL-16)",
-  "current_phase": "7_implementation",
+  "current_phase": "done",
   "phases": {
     "1_story": {"status": "done", "file": ".ctdd/stories/ST-52/01_story.md"},
     "2_specs": {
@@ -30,17 +30,17 @@
       "questions_for_quentin": ["A-6"]
     },
     "6_skeleton": {"status": "done", "note": "PR 1: module, descriptor and signatures written with their tests, same commit"},
-    "7_implementation": {"status": "in_progress", "note": "PR 1 (T-1 to T-4) done; PR 2 (T-5 to T-7) pending"},
-    "8_review": {"status": "in_progress", "note": "PR 1 reviewed (07_review.md); the story ends with PR 2"}
+    "7_implementation": {"status": "done", "note": "PR 1 (T-1 to T-4) and PR 2 (T-5 to T-7) done. PR 3 remains (request-changes note, crates/agents, after ST-38b): the story issue stays open until it lands"},
+    "8_review": {"status": "done", "note": "PR 1 and PR 2 reviewed (07_review.md); PR 3 gets its own review section"}
   },
   "tasks": {
     "T-1": {"status": "done", "note": "read_state, skipped state, 8 parser tests", "at": "2026-12-07T10:30:00Z"},
     "T-2": {"status": "done", "note": "readers, merge, worktrees (A-7), rows core, registration", "at": "2026-12-07T10:30:00Z"},
     "T-3": {"status": "done", "note": "binary test and in-process tests incl. decide", "at": "2026-12-07T10:30:00Z"},
     "T-4": {"status": "done", "note": "AGENTS.md: pr, to_validate, naming", "at": "2026-12-07T10:30:00Z"},
-    "T-5": {"status": "todo", "note": "", "at": ""},
-    "T-6": {"status": "todo", "note": "", "at": ""},
-    "T-7": {"status": "todo", "note": "", "at": ""}
+    "T-5": {"status": "done", "note": "kind, title, repo, plan on the row; progress.ts and tests", "at": "2026-12-07T14:00:00Z", "pr": 2},
+    "T-6": {"status": "done", "note": "Progress page, plan review, store.decide", "at": "2026-12-07T14:00:00Z", "pr": 2},
+    "T-7": {"status": "done", "note": "project home, Needs you entry, dist rebuilt", "at": "2026-12-07T14:00:00Z", "pr": 2}
   },
   "ddd_zone": "std",
   "da_max_iterations": 3,

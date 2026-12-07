@@ -1,0 +1,153 @@
+{
+  "feature": "ST-10 — Google calendar read",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": ".ctdd/cadre/history/04_plan_v3.md § ST-10; .ctdd/cadre/04_plan.md v4.3 epic 5; issue #69",
+  "current_phase": "5_da",
+  "cycle": "full",
+  "size": "M",
+  "depends_on": [
+    "ST-09 (merged)",
+    "foundation amendment: keyring (A-7), before T-6",
+    "gesture of Quentin: docs/google-calendar-setup.md, before T-8"
+  ],
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-10/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-10/02_specs.md",
+      "questions_for_quentin": [
+        "A-1",
+        "A-2",
+        "A-3",
+        "A-4",
+        "A-5",
+        "A-6",
+        "A-7",
+        "A-8",
+        "A-9"
+      ],
+      "note": "defaults hold until answered; A-7 (keyring amendment) needs an answer before T-6; see arbitrations.md"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-10/03_archi.md"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-10/04_plan.md",
+      "version": 1,
+      "zones": ".ctdd/stories/ST-10/zones.toml"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-10/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "PASSES WITH RESERVATIONS",
+          "independent": false,
+          "findings": {
+            "blocking": [
+              "F-1"
+            ],
+            "major": [
+              "F-2",
+              "F-3",
+              "F-4",
+              "F-5",
+              "F-6",
+              "F-7"
+            ],
+            "minor": [
+              "F-8",
+              "F-9",
+              "F-10",
+              "F-11",
+              "F-12"
+            ]
+          },
+          "changes_applied": true
+        },
+        {
+          "iteration": 2,
+          "verdict": "PASSES WITH RESERVATIONS",
+          "independent": true,
+          "findings": {
+            "blocking": [
+              "I-1",
+              "I-2",
+              "I-3"
+            ],
+            "major": [
+              "I-4",
+              "I-5",
+              "I-6",
+              "I-7",
+              "I-8",
+              "I-9"
+            ],
+            "minor": [
+              "I-10",
+              "I-11",
+              "I-12",
+              "I-13",
+              "I-14"
+            ]
+          },
+          "changes_applied": true
+        }
+      ],
+      "note": "independent read done (iteration 2); open for Quentin: A-3 (curl vs ureq), A-5 (a+), A-7 conditional wording"
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "events.rs, fixtures, cases 1-19 and P-1 (PR 1)",
+      "at": "2026-12-07T06:42:37Z"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "http.rs hardened curl, google.rs, credential.rs types and 0600 file store, cases 20-34, 45b-d, 47-49 (PR 1)",
+      "at": "2026-12-07T06:42:37Z"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "wiring/calendar.rs, modules.rs, ALLOWED rows, binary tests with fake curl and observer (PR 1)",
+      "at": "2026-12-07T06:42:37Z"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "oauth.rs pure part (PR 2)",
+      "at": ""
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "loopback listener and connect flow on a fake token server (PR 2)",
+      "at": ""
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "keychain store, ACL measurement, calendar commands, review, PR 2 (needs keyring amendment)",
+      "at": ""
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "decision record (PR 3)",
+      "at": ""
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "real run after the gesture, fixtures vs real kinds (PR 3)",
+      "at": ""
+    },
+    "T-9": {
+      "status": "todo",
+      "note": "real job check from launchd, review, PR 3",
+      "at": ""
+    }
+  }
+}

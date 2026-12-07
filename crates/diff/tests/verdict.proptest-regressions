@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 19ed4a17238d6c5bf9a74f756c934182f8854bbf9efbffe2d7793c741067cb22 # shrinks to decisions = {}, reviews = [("/", "0", 0), ("#", "0", 0)]
+cc 234598780b471b67d48be4550fa3945e2601b15aff794e2b41b5f60bd7882e9b # shrinks to decisions = {}, reviews = [("a", "0", 2)]

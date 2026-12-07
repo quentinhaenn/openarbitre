@@ -123,6 +123,9 @@ pub enum Alert {
     ReplyUndelivered,
     /// A pushed reply failed `K_TRIES` times.
     ReplyFailed,
+    /// The conversation ended on a usage-limit rejection (ST-43 RG-ST43-3.2); the stored text
+    /// adds the lift time.
+    LimitHit,
 }
 
 impl Alert {
@@ -134,6 +137,7 @@ impl Alert {
             Alert::ModelGap => "model gap",
             Alert::ReplyUndelivered => "reply not delivered",
             Alert::ReplyFailed => "reply failed",
+            Alert::LimitHit => "limit hit",
         }
     }
 }
@@ -272,6 +276,11 @@ pub fn watched_rules(caps: &[Capability], vocabulary_unknown: bool, linked: bool
             Capability::Memory,
             "memory in the session",
             "the tool is not told about the memory tools: `arbitre memory` stays available",
+        ),
+        (
+            Capability::UsageReport,
+            "usage readings",
+            "not shown to run for a background session yet: the usage gauge may stay unavailable; limit hits are still read from the transcript",
         ),
     ];
     let mut out: Vec<Watched> = table

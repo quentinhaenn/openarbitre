@@ -582,6 +582,15 @@ fn a_deposit_from_a_new_head_refreezes_the_gesture_and_drops_the_go() {
 }
 
 #[test]
+fn show_says_critical_when_the_critical_targets_are_unreadable() {
+    let c = ctx("showbad");
+    let id = c.deposit_as("merge one", Some("s1"));
+    c.settings("not json");
+    let d = c.ok(&["agents", "gesture", "show", "--id", &id]);
+    assert_eq!(d["critical"], true);
+}
+
+#[test]
 fn show_returns_the_card_of_one_gesture_and_writes_nothing() {
     let c = ctx("show");
     let id = c.deposit_as("merge one", Some("s1"));
@@ -599,6 +608,7 @@ fn show_returns_the_card_of_one_gesture_and_writes_nothing() {
     assert_eq!(d["blockers"], serde_json::json!([]));
     assert_eq!(d["verified"], false);
     assert_eq!(d["critical"], false);
+    assert_eq!(d["session"], "s1");
     assert_eq!(d["copy"], c.copy().as_str());
     assert_eq!(d["directory"], ".");
     assert_eq!(
