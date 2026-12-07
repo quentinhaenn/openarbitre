@@ -26,3 +26,14 @@ Wrong cases tried: listed in the PR body. One weak test was found and fixed by i
 - Nothing else to cut: no placement, no cache, no work-hours window, no `f_tient`.
 
 net: -0 lines possible.
+
+## Independent review
+
+Read independently on the diff against main; 14 mutations tried by hand on `day.rs`, `dayplan.rs`, `agenda.rs`.
+
+- Capacity rules checked: union of counted events, floor 0, absence closes the day, declined/free/own ignored, ceiling on the total, clipping, DST windows of 23 and 25 h tile. No correctness bug found.
+- Frozen contract: `crates/core` untouched. `sim` is not a default feature and no crate enables it outside tests.
+- Surviving mutant 1: the zone used by `plan.day` (`ctx.clock.timezone()` replaced by UTC) passed all tests. Fixed: `the_day_is_the_clock_zone_day` (Europe/Paris).
+- Surviving mutant 2 (by reading): an own all-day event closing the day was untested. Fixed: `an_own_all_day_event_does_not_close_the_day`.
+- Both new tests were checked to fail on the broken code.
+- Open, for the pilot: `plan.overflow` and `plan.push` fall back silently to the setting on a port error (DA F-9). `proposal_changed` protects the data, but the pilot is not told the capacity was not the calendar's; adding an `agenda` field to both outputs would close it.

@@ -433,3 +433,25 @@ fn push_moves_what_the_calendar_capacity_leaves_over() {
     let d = m.day();
     assert_eq!((int(&d, "load"), int(&d, "over")), (270, 0));
 }
+
+#[test]
+fn the_day_is_the_clock_zone_day() {
+    let m = m(true);
+    m.set_capacity(450);
+    m.clock
+        .set_timezone(jiff::tz::TimeZone::get("Europe/Paris").unwrap());
+    // 23:00 UTC is 00:00 the next day in Paris: not today there.
+    m.sim.add(ev("a", 23, 24));
+    assert_eq!(int(&m.day(), "capacity"), 450);
+    // 08:00 UTC is 09:00 in Paris: today.
+    m.sim.add(ev("b", 8, 9));
+    assert_eq!(int(&m.day(), "capacity"), 390);
+}
+
+#[test]
+fn an_own_all_day_event_does_not_close_the_day() {
+    let mut off = ev("a", 0, 24);
+    off.all_day = true;
+    off.own = true;
+    assert_eq!(cap(450, "2026-01-15", &[off]), 450);
+}
