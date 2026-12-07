@@ -1,0 +1,36 @@
+{
+  "feature": "ST-70 — Session states as the wireframe lists them",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": "issue #197; drift audit 2026-12-07 item 1.6; wireframe ST-45 03a",
+  "current_phase": "5_da",
+  "phases": {
+    "1_story": {"status": "done", "file": ".ctdd/stories/ST-70/01_story.md"},
+    "2_specs": {"status": "done", "file": ".ctdd/stories/ST-70/02_specs.md", "version": 2, "note": "A-1 to A-5 pending"},
+    "3_archi": {"status": "done", "file": ".ctdd/stories/ST-70/03_archi.md", "note": "full cycle chosen in doubt; shown state derived at list time, no State variant, no stored field"},
+    "4_plan": {"status": "done", "file": ".ctdd/stories/ST-70/04_plan.md", "version": 2, "zones": ".ctdd/stories/ST-70/zones.toml", "note": "2 PRs: server T-1..T-4 (opens after #212 merges), interface T-5..T-6; 230 min"},
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-70/05_da_review.md",
+      "iterations": [
+        {"iteration": 1, "verdict": "PASSE AVEC RÉSERVES", "findings": {"blocking": [], "major": ["F-1", "F-2"], "minor": ["F-3", "F-4", "F-5"]}, "changes_applied": true},
+        {"iteration": 2, "reader": "independent session", "verdict": "PASSE AVEC RÉSERVES", "findings": {"blocking": [], "major": ["F-6", "F-7", "F-8", "F-9", "F-10"], "minor": ["F-11", "F-12", "F-13", "F-14", "F-15", "F-16", "F-17", "F-18"]}, "changes_applied": true}
+      ],
+      "verdict": "PASSE AVEC RÉSERVES",
+      "note": "iteration 1 by the writing session, iteration 2 by an independent session; new arbitration A-6, A-1 and A-5 amended; F-2 stays a stated ceiling"
+    },
+    "6_skeleton": {"status": "pending"},
+    "7_implementation": {"status": "pending"},
+    "8_review": {"status": "pending"}
+  },
+  "ddd_zone": "std (launcher.rs is Full)",
+  "da_max_iterations": 3,
+  "arbitrations": ".ctdd/stories/ST-70/arbitrations.md",
+  "tasks": {
+    "T-1": {"status": "todo", "note": "", "at": ""},
+    "T-2": {"status": "todo", "note": "", "at": ""},
+    "T-3": {"status": "todo", "note": "", "at": ""},
+    "T-4": {"status": "todo", "note": "", "at": ""},
+    "T-5": {"status": "todo", "note": "", "at": ""},
+    "T-6": {"status": "todo", "note": "", "at": ""}
+  }
+}
