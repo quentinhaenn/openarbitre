@@ -28,3 +28,23 @@ Not tried: `applies` on summary (no summary parameter exists; case 36 pins the b
 
 ### Mutation
 Suspended (sprint v4.1). Catch-up: `crates/diff/src/verdict.rs` (Full, 85 %).
+
+## PR 2 (wiring: `diff.verdict.set`, `diff.verdict.list`)
+
+Verdict: APPROVED, draft until ST-26 PR 4.
+
+### Conformity
+RG-ST27-1 (`verdict_unreadable` in `revalidate`), RG-ST27-4 (set grammar, digest and text taken from the stored summary, idempotence ignoring `at`), RG-ST27-5 (list, pure read) and the `pilot_only` rule are covered by `diff_verdict_tests.rs` (17), `serve/tests_verdict.rs` (4) and `tests/diff_verdict.rs` (5). T-2 to T-4 done.
+
+### Findings
+- [MINOR, kept] Case 17: `state` is a string, so a bad state is `verdict_invalid`, not `input_invalid` (the catalogue refuses `_` in enum values). Decision by the pilot: stays a string.
+- [MINOR, kept] Case 10: GET of a pilot action is 405; POST on the generic route is `presence_required`.
+- [MINOR, kept] `set` and `list` cannot write end to end until ST-26 PR 4 (`decisions_unavailable`); `ask`/`record`/`document` take the summary as a `Value` so module tests can feed a fixture.
+- [MINOR, open] Wrong case that survived: `list` also calling `set`. Not catchable end to end before ST-26 PR 4; INV-166 end-to-end test lands with it.
+- Ponytail: no helper duplicated (`head_ok`, `descriptor`, `summary` reused); no cut found beyond the test volume, which is the specified matrix. Lean already.
+
+### Wrong cases tried (each run, test failed, code restored)
+`pilot_only` false (7 tests); input field renamed `id`; `summary` accepted as input; `at` compared in idempotence; `decision_unknown` removed; prefix without `/`; reason kept on `to_review`; digest taken from summary text; idempotence disabled; `revalidate` skipping verdict records. Survived: see above.
+
+### Mutation
+Suspended (sprint v4.1). Catch-up: `crates/cli/src/wiring/diff_verdict.rs` (Std, 70 %).

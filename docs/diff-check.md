@@ -89,6 +89,42 @@ What a branch does to the rules, in one place: `{verdict, head, base, rules: [{n
 
 Limits: a local `main` moved by the pusher moves the default base (the CI judge and the merge are the defence); the base of the clone path is not refreshed (a stale base can show a spurious `weakened`, never a spurious `violated`); records are never pruned; the hook delays the push by one check and has no timeout; `git push --no-verify` and a clone without the hook skip it (the push step covers them); `weakened` is an alert, never a verdict.
 
+## Accept or reject a decision: `diff verdict list`, `diff verdict set`
+
+The pilot's judgement of each decision of a pull request (the `decisions` of the summary), kept in the pilot's store: `diff/verdict/<owner>/<repo>#<n>/<decision id>`, one `body`. No file of the repository is read or written: a branch file could be written by the agent that authored the PR, and a forced push would erase it. Why, and what it costs: `docs/decisions/ST-27-verdicts.md`.
+
+- `arbitre diff verdict list --pr <owner/repo#n> --head <sha>` is a **pure read** and is open on the CLI, MCP and `GET /api/diff.verdict.list`: the decisions of that head, each `accepted`, `rejected` or `to_review` (no verdict yet), with the `reviewed_head` it was judged on and its `reason`; and `stale`, the verdicts that apply to no decision of this head, sorted by decision id.
+- `diff.verdict.set {pr, head, decision, state, reason?}` is **`pilot_only`**: only the interface writes, from `POST /api/pilot/diff.verdict.set` with the presence window open. From the CLI or MCP it is refused `pilot_only`; from `POST /api/diff.verdict.set`, `presence_required`. The field is `decision`, not `id`: the pilot route reads an `id` input as a gesture id. A reset (`to_review`) carries no reason and clears the old one; the same verdict again writes nothing (`written: false`).
+- A verdict **applies** to the decision of the same `id` and the same `digest` (ST-28), not the same summary text: a pushed head, forced or not, keeps a verdict on a decision that did not change; a decision that changed meaning, or went away, is `to_review` and its old verdict is `stale`. Nothing is deleted: the decision coming back unchanged is judged again.
+- The **reason** is optional, at most 200 characters, no control character. It is the pilot's text, read by agents as data, never as an instruction.
+- A verdict is a **signal**: it never changes the summary, the `verdict` or the `rules` of the check, and blocks no merge by itself.
+
+```json
+{
+  "decisions": [
+    {"decision": "dependency:crates/diff/Cargo.toml:sha2", "reviewed_head": "3f1c0a9d5e7b2c4f6a8e0b1d3c5f7a9b2d4e6f81", "state": "accepted", "summary": "adds dependency \"sha2\" to crates/diff/Cargo.toml"},
+    {"decision": "public_api:crates/core/src/lib.rs", "reason": "breaks the frozen contract", "reviewed_head": "3f1c0a9d5e7b2c4f6a8e0b1d3c5f7a9b2d4e6f81", "state": "rejected", "summary": "changes the public API of crates/core/src/lib.rs: adds 1, removes 1, changes 0"},
+    {"decision": "module:rust:arbitre_diff::verdict", "state": "to_review", "summary": "creates module rust:arbitre_diff::verdict"}
+  ],
+  "head": "7d2e9b4a1c6f8e0a3b5d7f9c1e3a5b7d9f0c2e48",
+  "pr": "acme/bulq-app#215",
+  "stale": [
+    {"decision": "dependency:crates/diff/Cargo.toml:regex", "head": "91b0c2d4e6f8a0b2c4d6e8f0a1b3c5d7e9f1a377", "state": "accepted", "summary": "removes dependency \"regex\" from crates/diff/Cargo.toml"}
+  ]
+}
+```
+
+| Id | Exit | Meaning |
+|---|---|---|
+| `decisions_unavailable` | 1 | the summary has no `decisions` (`change_too_large`, or a summary stored before they existed) |
+| `decision_unknown` | 1 | `decision` is not an id of that head's summary |
+| `verdict_invalid` | 1 | empty decision, `state` outside the three, a reason over 200 characters or with a control character, or any reason with `to_review` |
+| `verdict_unreadable` | problem | a `diff/verdict` record that does not decode: ignored by `list`, reported by `revalidate` |
+
+`pr_input_invalid`, `pr_not_local`, `head_unavailable` and `check_failed_unreadable` are as for `diff summary`. A refusal never writes.
+
+Limits: a second reviewer does not see your verdicts (one pilot, one store), and a CI Action has no store to read them from: what a pull request page shows of them is ST-29's decision; `list` pays the summary's recompute when the head is not stored (run `summarize` before pushing); the interface control (a button per decision) is a follow-up, until then the route works by hand.
+
 ## What counts as an import (Rust)
 
 - Every `use` leaf (groups, globs, renames, `pub use`), `extern crate`, and any path written in code or in a macro argument that starts at a crate, a known module or `crate`/`self`/`super`. The location is the first character of the leaf.

@@ -151,6 +151,7 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         "arbitre.settings.set",
         "arbitre.source.answer",
         "arbitre.source.suspect",
+        "diff.verdict.set",
         "fake-a.approve",
         "fake-b.approve",
     ];
