@@ -25,3 +25,4 @@ Each item had a reversible default. Quentin's answers are dated 2026-12-07.
 ## A-6: frame 07a "Dismiss" (Quentin: the wireframe is the requirement)
 - A stale request offers "Re-check" or "Dismiss", not "Send back".
 - No dismiss action exists. **Mapped to the closest existing one: `agents.gesture.send-back`** with the fixed note "Dismissed by the pilot: its source changed." (`DISMISS_NOTE` in `card.ts`). Effect: the request leaves the pilot's list and the agent reads the note. It is not a close of the item: a dedicated pilot "dismiss" that closes it would be a new action (story to open if wanted).
+- **Decided by Quentin, 2026-12-07**: keep the send-back with the note. A real pilot "dismiss and close" only if dismissed items come back (then its own story).
