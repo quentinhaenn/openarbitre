@@ -22,8 +22,8 @@ Defaults below are taken (recorded in `state.json` as "default (pending Quentin)
 
 ## A-4 : What makes a provider "local" (cadre F-41)
 - **Question**: "a local model needs no consent": local by label, by stored flag, or by destination.
-- **Options**: (a) by destination: `local` is the only provider with a configurable endpoint, and the endpoint host must be `localhost`, `127.0.0.1` or `[::1]`, checked at `ai use` and at **every call**; remote endpoints are constants in the code; (b) by label only; (c) an allow-list of hosts you maintain.
-- **Recommendation**: (a): (b) is an exemption anyone with write access to the file can open; (c) is a setting that grows. Cost of (a): a self-hosted model on another machine of yours (a server at home) is "remote" and needs the consent flow, which names a provider and host; a custom remote endpoint is out of scope (follow-up).
+- **Options**: (a) by destination: `local` is the only provider with a configurable value, a **port**; the host is the constant `127.0.0.1` in the code (no URL stored, no parser, no `localhost` resolution; v3 of the plan, after the second review: the first draft stored an endpoint URL checked by a hand-written parser, F-18); remote endpoints are constants too; (b) by label only; (c) an allow-list of hosts you maintain.
+- **Recommendation**: (a) with the port: (b) is an exemption anyone with write access to the file can open; (c) is a setting that grows. Cost of (a): a self-hosted model on another machine of yours (a server at home) is "remote" and needs the consent flow, which names a provider and host; a custom remote endpoint is out of scope (follow-up).
 - **Default taken**: (a). **Reversible**: yes.
 
 ## A-5 : The consent gesture, and what it does not stop (cadre F-49)
@@ -65,3 +65,10 @@ Recommendation changed: store a **port**, not an endpoint URL; the host `127.0.0
 
 ### A-6, second pass
 (a) stays. The other vendors' keys must stay out of the child's environment and curl's own stderr must be discarded (F-16); key charset `[A-Za-z0-9._-]+` (F-15).
+
+### Questions that changed in v3 (planner, after the second pass)
+- **A-1**: default unchanged (curl), now **conditional** on F-15, F-16 and F-18, all applied in plan v3 (T-1 to T-3). `ponytail:` ceiling in `adapter.rs`: "secret transport through a child process; ureq via a foundation amendment if ST-19 needs a client". Hours went from 3.0 to 3.5.
+- **A-4**: mechanism changed to a stored port on the constant host `127.0.0.1`; the question is the same (a destination rule, not a label), with the cost that a loopback server on another host, or IPv6-only, is out of scope.
+- **A-5, now two questions**: (1) is the terminal consent enough, with its three written limits (shell, pty, same-user file write)? Default yes. (2) **must the pilot-route consent (option b) land before ST-31?** Default taken: **no**, ST-31 may open without it, because ST-31 sends code only on an explicit local command and the limits are documented. But ST-31 is the first story where a forged consent sends code out, so this is the last cheap moment to say yes. Yes adds a pilot-only action and a panel control (the interface part is yours, as in ST-27's A-5) and about 1 to 1.5 h before ST-31. Reversible both ways until ST-31 ships.
+- **A-6**: unchanged, plus the key charset and the allow-listed child environment as conditions of the default.
+- **New defaults without a question** (folded as specs): `ARBITRE_AI_DIR` is test-only; owner and mode checks on read; a catalogue-wide test that no action changes the device directory.

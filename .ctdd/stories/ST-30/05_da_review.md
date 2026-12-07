@@ -176,3 +176,18 @@ Reading: `ureq` is the better engineering answer to secret handling and injectio
 
 ## Recommendation (second pass)
 Return to the Planner for F-15, F-16, F-17, F-18, F-19, F-20 (they change T-1, T-2, T-3, T-4, T-6 and add one cli test). F-21 to F-25 can be folded in without another review round. Then to the Skeleton.
+
+## Resolution of the second pass (planner, plan v3)
+| Finding | Where folded |
+|---|---|
+| F-15 | RG-ST30-6 and 7 (constants-only config, body in a 0600 `O_EXCL` file, key `[A-Za-z0-9._-]+`, no escaper), T-2, T-3; first-pass F-4 superseded |
+| F-16 | RG-ST30-7 (`-q` first, allow-listed environment, stderr null, `--proto-redir`), T-3, case 29 |
+| F-17 | AC-4.8 (third limit), AC-4.9, RG-ST30-2 (read-time trust), RG-ST30-9 (`ARBITRE_AI_DIR` test-only), cases 32 and 33, T-1, T-4, T-5, T-6; A-5 question "before ST-31?" |
+| F-18 | RG-ST30-1 (port, constant host), A-4, cases 2, 3, 9, T-1 |
+| F-19 | T-3 (real curl, hostile `.curlrc`, hand-written parser test dropped), case 18 |
+| F-20 | `may_prompt` (RG-ST30-2, T-1, T-4), case 21 |
+| F-21 | T-2 (verbatim vendor examples), T-3 (remote argv asserted by the shim; the 302 test says it is local), live test |
+| F-22 | RG-ST30-7 (clamp first, stdin thread, deadline from spawn, 1 MiB kill), case 34, T-3 |
+| F-23 | RG-ST30-7 (`/usr/bin/curl` first, path printed by `ai use`) |
+| F-24 | disappears with F-15 (no control-character rule) |
+| F-25 | T-5 (empty `HOME`, case 24 paired with case 25) |

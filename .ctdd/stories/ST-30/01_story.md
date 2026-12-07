@@ -35,22 +35,24 @@ Size M. Without value alone (first consumer ST-31). Zones: consent and the local
 - [ ] AC-4.2: it prints the CONFLIT-16 warning (source code, excerpts of diffs, will be sent to that provider's service, on explicit commands only; names the provider and its host) and writes the consent **only if the typed answer is exactly the provider name**; anything else writes nothing.
 - [ ] AC-4.3: the consent names **one** provider and lives on the device **outside the Store** (a file; never synced, never written by an action). Consent for `claude` does not allow `gpt`: switching needs a new consent; a new consent replaces the old.
 - [ ] AC-4.4: without a consent naming the configured provider, a remote provider is `AiError::NotConfigured` **before any connection** (zero network attempts, PROP-2 observer), whatever the surface: CLI, MCP, serve.
-- [ ] AC-4.5: `local` needs no consent. "Local" is the **loopback endpoint**, checked at each call, not a label (F-41): the endpoint host must be `localhost`, `127.0.0.1` or `[::1]`; anything else is refused at `ai use` and again at call time.
+- [ ] AC-4.5: `local` needs no consent. "Local" is a **destination**, not a label (F-41, F-18): the only configurable thing is a port, and the host is the constant `127.0.0.1` in the code. No URL is stored or parsed; no host from a file or a flag reaches `curl`.
 - [ ] AC-4.6: `arbitre ai revoke` deletes the consent (no terminal needed: it only restricts); the next call is `NotConfigured`.
 - [ ] AC-4.7: `ai` is absent from the MCP tool list and from the catalogue (INV-ST30-1).
-- [ ] AC-4.8: the consent's limit is written in the doc: an agent with a shell on the machine can read your code, run `curl`, or drive a pseudo-terminal (F-49). The barrier is aimed at the MCP surface (arbitrations A-5).
+- [ ] AC-4.8: the consent's limits are written in the doc, three of them: an agent with a shell can read your code and run `curl` itself; it can drive a pseudo-terminal (F-49); and **any process of your own account that can write a file (an editor agent with a write tool, a script) can write `ai.json` and `ai-consent.json` by hand** (F-17). The sentence: "the consent file protects against the MCP surface and against a mistaken call, not against a process of your own account." Mitigations: files are read only if owned by the current user and not group- or world-writable, and `ARBITRE_AI_DIR` is honoured only in test builds.
+- [ ] AC-4.9: no action of the catalogue, on any surface, changes the device directory (INV-ST30-3), proved by a test over the whole catalogue.
 
 ## Global business rules
 - The consent is read at **every call**, never cached: revoking takes effect at once.
 - A key is read from an environment variable, never stored by the tool, never put on a command line.
-- Remote endpoints are fixed in the code; only `local` has a configurable endpoint, and only on the loopback.
+- Remote endpoints are fixed in the code; `local` has one configurable value, a port, on the constant host `127.0.0.1`.
+- No attacker-controlled byte reaches curl's option parser: the request body goes in a private temporary file, the key is charset-restricted.
 - No automatic call: the adapter is built per action call and does nothing until `complete` is called.
 
 ## Out of scope (named follow-ups)
 1. The actions that use the AI (ST-31 proposals, ST-32 invariants): they declare `requires_network: ai` and call `ctx.ai`.
 2. A pilot-route consent behind the presence window (ST-36's gesture) instead of the terminal: option b of A-5.
 3. An in-process HTTP client (`ureq` / `reqwest`): needed anyway by the relay (ST-19, port `Transport`); the wire layer here does not change when it lands (A-1).
-4. Streaming, tool use, token accounting, several providers at once, a custom remote endpoint (Azure, a proxy): none asked.
+4. Streaming, tool use, token accounting, several providers at once, a custom remote endpoint (Azure, a proxy), a local server on another host or IPv6 only: none asked.
 5. Windows (the store has no default location there either).
 
 ## Hypotheses
