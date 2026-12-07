@@ -22,12 +22,12 @@ Every piece cites its source file (`--concerns <repo>:<file>`), so freshness (ST
 From the main checkout of openarbitre, on `main` and clean, with the real store:
 
 ```sh
-scripts/seed/seed-knowledge.sh
+tools/seed/seed-knowledge.sh
 ```
 
 Prints `seed: created=N corrected=N confirmed=N unchanged=N`. Needs `bash`, `jq`, and `arbitre` on the `PATH` (`ARBITRE=<binary>` to override). The project must already be declared in the interface (`memory project set`; interface only, not in the CLI) and `REPO` must be the path as declared (default: the checkout holding the script).
 
-Settings, as variables at the top of the script: `PROJECT` (default `openarbitre`), `GLOBAL_SCOPE` (default `global:personal`, see `arbitrations.md` A-1), `REPO`, `ARBITRE`. Rows: `scripts/seed/knowledge.tsv` (`scope`, file, class, regex of the headings kept).
+Settings, as variables at the top of the script: `PROJECT` (default `openarbitre`), `GLOBAL_SCOPE` (default `global:personal`, see `arbitrations.md` A-1), `REPO`, `ARBITRE`. Rows: `tools/seed/knowledge.tsv` (`scope`, file, class, regex of the headings kept).
 
 ## Idempotence: the tag convention
 
@@ -52,7 +52,7 @@ Test: `crates/cli/tests/memory_seed.rs` runs the real script and the real binary
 
 ## Tasks
 
-- T-1: manifest and script (`scripts/seed/`).
+- T-1: manifest and script (`tools/seed/`).
 - T-2: acceptance test, wrong case.
 - T-3: this story, `arbitrations.md`, `state.json`.
 - T-4: phase 8 review (`07_review.md`).

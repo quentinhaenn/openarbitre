@@ -1,4 +1,4 @@
-//! ST-68: `scripts/seed/seed-knowledge.sh` is idempotent and keyed by its tag line.
+//! ST-68: `tools/seed/seed-knowledge.sh` is idempotent and keyed by its tag line.
 mod support;
 
 use std::path::{Path, PathBuf};
@@ -72,7 +72,7 @@ fn seed(tag: &str) -> Seed {
 impl Seed {
     fn seed(&self) -> String {
         let out = Command::new("bash")
-            .arg(root().join("scripts/seed/seed-knowledge.sh"))
+            .arg(root().join("tools/seed/seed-knowledge.sh"))
             .env("ARBITRE", env!("CARGO_BIN_EXE_arbitre"))
             .env("ARBITRE_STORE", &self.store)
             .env("REPO", &self.repo)

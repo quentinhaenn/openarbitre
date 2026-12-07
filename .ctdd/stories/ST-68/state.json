@@ -8,7 +8,7 @@
     "8_review": {"status": "done", "file": ".ctdd/stories/ST-68/07_review.md"}
   },
   "tasks": {
-    "T-1": {"status": "done", "note": "scripts/seed manifest and script", "at": "2026-12-07"},
+    "T-1": {"status": "done", "note": "tools/seed manifest and script", "at": "2026-12-07"},
     "T-2": {"status": "done", "note": "memory_seed.rs acceptance test, wrong case tried", "at": "2026-12-07"},
     "T-3": {"status": "done", "note": "story, arbitrations, state", "at": "2026-12-07"},
     "T-4": {"status": "done", "note": "phase 8 review", "at": "2026-12-07"}

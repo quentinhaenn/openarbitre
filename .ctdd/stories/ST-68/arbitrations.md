@@ -2,7 +2,7 @@
 
 ## A-1: the global scope is `global:personal` (assumption)
 
-openarbitre lives under `~/Perso`, so it is a personal project and the principles go to `global:personal`. The repository declares no environment (`.arbitre/` holds only `invariants.toml`; the environment is stored with the project, `memory project list`). One variable (`GLOBAL_SCOPE`, top of `scripts/seed/seed-knowledge.sh`) changes it. To check before running: `arbitre memory project list` must show `openarbitre` with environment `personal`.
+openarbitre lives under `~/Perso`, so it is a personal project and the principles go to `global:personal`. The repository declares no environment (`.arbitre/` holds only `invariants.toml`; the environment is stored with the project, `memory project list`). One variable (`GLOBAL_SCOPE`, top of `tools/seed/seed-knowledge.sh`) changes it. To check before running: `arbitre memory project list` must show `openarbitre` with environment `personal`.
 
 ## A-2: the stable key is a tag in the statement (decided by the coordinator, option 1)
 
