@@ -343,14 +343,19 @@ fn the_cap_refuses_at_n_and_leaves_nothing_and_two_concurrent_starts_at_n_minus_
     f.launch("beta", &[]);
     // the cap is per chantier: alpha has 2 of 3, beta 2 of 3; make the race at 2 of 3
     std::fs::write(f.dir.join("slow"), "").unwrap();
+    // same chantier, phase and round = same key: the key is checked before the cap
     let launch = |_: u8| {
         let args = f.launch_args("alpha", &[]);
         let mut cmd = f.c.cmd(&args, &f.vars(&[]));
         std::thread::spawn(move || support::run(&mut cmd))
     };
     let (t1, t2) = (launch(1), launch(2));
-    let codes = [t1.join().unwrap().code, t2.join().unwrap().code];
+    let (r1, r2) = (t1.join().unwrap(), t2.join().unwrap());
+    let codes = [r1.code, r2.code];
     assert_eq!(codes.iter().filter(|c| **c == 0).count(), 1, "{codes:?}");
+    let loser = if r1.code == 0 { &r2 } else { &r1 };
+    let d: Json = serde_json::from_str(loser.stdout.trim()).unwrap();
+    assert_eq!(support::failure(&d).2, "launch_exists");
     for r in f.list() {
         f.free_key(r["id"].as_str().unwrap());
     }

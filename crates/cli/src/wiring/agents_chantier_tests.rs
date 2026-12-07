@@ -721,8 +721,10 @@ fn the_builtin_cycle_is_what_a_missing_cycle_gives() {
 
 // ---- ST-76 PR 2: alert kind, session key, caps, confirmation on the sheet digest ----
 
-/// SHA-256 of `SHEET`.
-const DIGEST: &str = "296592b4ce187fe3a4f067f78a1d014f157ef1fc44a72544b911f161c3a92c32";
+/// The commit of the copy once `SHEET` is committed (dates and identity are fixed).
+const COMMIT: &str = "e71dd124532dfab714f41c1d54d2ce615ca78cd6";
+/// SHA-256 of `COMMIT`, a newline and `SHEET`.
+const DIGEST: &str = "63e0fff78e8fe7c64219c65d3ba5db3c4c32166ff99fdf3a14551b58f8ea6c4b";
 const SHEET: &str =
     "**RG-9-1 x**\n**T-1 t**\n- Rules: RG-9-1\n- Files: crates/a/src/x.rs\n- Reuse: y\n";
 
@@ -737,6 +739,8 @@ fn git(dir: &std::path::Path, args: &[&str]) {
     ];
     let out = std::process::Command::new("git")
         .current_dir(dir)
+        .env("GIT_AUTHOR_DATE", "2026-01-01T00:00:00Z")
+        .env("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")
         .args(cfg)
         .args(args)
         .output()
@@ -744,7 +748,26 @@ fn git(dir: &std::path::Path, args: &[&str]) {
     assert!(out.status.success(), "git {args:?}");
 }
 
+fn rev(dir: &std::path::Path) -> String {
+    let out = std::process::Command::new("git")
+        .current_dir(dir)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .unwrap();
+    String::from_utf8(out.stdout).unwrap().trim().into()
+}
+
 impl Fx {
+    /// Commit everything in the copy of `st-9` and make the repository port report it as head.
+    fn commit_copy(&self, msg: &str) -> String {
+        let copy = self.dir.join("copy");
+        git(&copy, &["add", "-A"]);
+        git(&copy, &["commit", "-q", "-m", msg]);
+        let sha = rev(&copy);
+        self.agents.repo.set_head(&copy.to_string_lossy(), &sha);
+        sha
+    }
+
     /// A session record with its launch key (planted, stopped).
     fn keyed(&self, id: &str, c: &str, role: &str, phase: &str, round: u32) {
         let fields = vec![
@@ -783,8 +806,12 @@ impl Fx {
         let copy = self.dir.join("copy");
         std::fs::create_dir_all(copy.join(".ctdd/stories/ST-9")).unwrap();
         std::fs::write(copy.join(".ctdd/stories/ST-9/01_story.md"), SHEET).unwrap();
+        git(&copy, &["init", "-q", "-b", "main"]);
+        git(&copy, &["add", "-A"]);
+        git(&copy, &["commit", "-q", "-m", "sheet"]);
+        let head = rev(&copy);
         let (root, copy) = (root.to_string_lossy(), copy.to_string_lossy());
-        self.agents.repo.add(&copy, "main", "c0ffee");
+        self.agents.repo.add(&copy, "main", &head);
         self.open("st-9", "planner").unwrap();
         self.put_field(CAT, "st-9", "repo", &root);
         self.keyed("s-1", "st-9", "planner", "sheet", 1);
@@ -809,7 +836,7 @@ fn show_reads_the_sheet_digest_commit_and_the_proposal_with_size_l_until_given()
     f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
     let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
     assert_eq!(txt(&shown, "sheet_digest"), DIGEST);
-    assert_eq!(txt(&shown, "sheet_commit"), "c0ffee");
+    assert_eq!(txt(&shown, "sheet_commit"), COMMIT);
     let Value::Object(o) = &shown else { panic!() };
     let want = object([
         ("cycle", Value::Str("full".into())),
@@ -828,7 +855,7 @@ fn the_pilot_confirms_light_on_a_std_file_and_the_phase_base_is_stored() {
     assert_eq!(f.names("st-9"), ["sheet", "code", "review"]);
     let rec = f.get("st-9");
     let e = rec.history.iter().find(|e| e.kind == "validated").unwrap();
-    assert_eq!((e.phase.as_str(), e.base.as_str()), ("sheet", "c0ffee"));
+    assert_eq!((e.phase.as_str(), e.base.as_str()), ("sheet", COMMIT));
     assert_eq!(rec.alert, Alert::None);
     assert_eq!(f.field(CAT, "st-9", "lightened"), "");
     let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
@@ -836,7 +863,7 @@ fn the_pilot_confirms_light_on_a_std_file_and_the_phase_base_is_stored() {
     let Some(Value::List(h)) = o.get("history") else {
         panic!()
     };
-    assert!(h.iter().any(|r| txt(r, "base") == "c0ffee"));
+    assert!(h.iter().any(|r| txt(r, "base") == COMMIT));
 }
 
 #[test]
@@ -851,7 +878,7 @@ fn full_is_the_default_and_the_base_is_stored_too() {
     );
     let rec = f.get("st-9");
     let e = rec.history.iter().find(|e| e.kind == "validated").unwrap();
-    assert_eq!(e.base, "c0ffee");
+    assert_eq!(e.base, COMMIT);
 }
 
 #[test]
@@ -895,9 +922,10 @@ fn a_stale_or_missing_digest_is_refused_gesture_changed_and_writes_nothing() {
         "gesture_changed"
     );
     assert_eq!(refused(f.validate_sheet(&[])), "gesture_changed");
-    // the sheet is edited after `show`
+    // the sheet is edited and committed after `show`
     let path = f.dir.join("copy/.ctdd/stories/ST-9/01_story.md");
     std::fs::write(path, format!("{SHEET}one more line\n")).unwrap();
+    f.commit_copy("edit");
     assert_eq!(
         refused(f.validate_sheet(&[("sheet_digest", DIGEST)])),
         "gesture_changed"
@@ -906,15 +934,55 @@ fn a_stale_or_missing_digest_is_refused_gesture_changed_and_writes_nothing() {
 }
 
 #[test]
-fn a_session_cannot_set_the_cycle_the_size_or_the_digest() {
+fn a_commit_of_another_file_after_show_changes_the_digest() {
+    let f = fx_builtin("sheet-other-file");
+    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
+    let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
+    let read = txt(&shown, "sheet_digest");
+    std::fs::write(f.dir.join("copy/other.txt"), "x").unwrap();
+    f.commit_copy("other");
+    assert_eq!(
+        refused(f.validate_sheet(&[("sheet_digest", &read)])),
+        "gesture_changed"
+    );
+    assert_eq!(f.get("st-9").phases[0].state, P::ToValidate);
+}
+
+#[test]
+fn an_untracked_sheet_is_not_read_and_validate_is_refused() {
+    let f = fx_builtin("sheet-untracked");
+    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
+    let copy = f.dir.join("copy");
+    git(
+        &copy,
+        &["rm", "-q", "--cached", ".ctdd/stories/ST-9/01_story.md"],
+    );
+    std::fs::write(copy.join(".gitignore"), "01_story.md\n").unwrap();
+    f.commit_copy("untrack");
+    let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
+    assert_eq!(txt(&shown, "sheet_digest"), "");
+    assert_eq!(
+        refused(f.validate_sheet(&[("sheet_digest", DIGEST)])),
+        "gesture_changed"
+    );
+}
+
+#[test]
+fn a_work_item_with_no_story_cannot_validate_a_sheet() {
+    let f = fx_builtin("sheet-nostory");
+    f.open("c", "planner").unwrap();
+    f.keyed("s-1", "c", "planner", "sheet", 1);
+    let step = f.get("c").submit("planner", "s-1", 5).unwrap();
+    f.put("c", &step.next);
+    let kv = [("chantier", "c"), ("option", "validate")];
+    assert_eq!(refused(f.run(DECIDE, &kv, &[])), "phase_invalid");
+    assert_eq!(f.get("c").phases[0].state, P::ToValidate);
+}
+
+#[test]
+fn the_sheet_inputs_are_optional_and_the_action_stays_pilot_only() {
     let f = fx_builtin("sheet-session");
     f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
-    for extra in [("cycle", "light"), ("size", "S"), ("sheet_digest", DIGEST)] {
-        let kv = [("chantier", "st-9"), ("option", "validate"), extra];
-        let r = f.run_as(Some("s-1"), DECIDE, val(&kv, &[]));
-        assert_eq!(refused(r), "pilot_only", "{extra:?}");
-    }
-    assert_eq!(f.get("st-9").phases[0].state, P::ToValidate);
     // and the action stays pilot-only for every other author
     let all = Module::<arbitre_sqlite::SqliteStore>::actions(&f.agents);
     let a = all.iter().find(|a| a.name == DECIDE).unwrap();

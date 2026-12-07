@@ -599,6 +599,7 @@ fn frozen_paths(contributing: &str) -> Vec<String> {
         .collect()
 }
 
+// ponytail: runs git processes on every `show`; cost if the UI polls it, then cache by head.
 /// The facts of RG-76-2 for the files named in `text`, read on the base of the repository
 /// (`origin/main`, else `main`). A file with no zone there has none; a Full-paths list that
 /// does not read counts every file as listed.
@@ -665,24 +666,16 @@ impl<R: arbitre_core::Repo> Agents<R> {
         else {
             return Ok(none);
         };
-        // ponytail: the sheet is read from the clean copy; an untracked sheet is not caught
-        if !self.repo.tracked_clean(&r.copy).await.unwrap_or(false) {
-            return Ok(none);
-        }
         let Ok(commit) = self.repo.head(&r.copy).await else {
             return Ok(none);
         };
-        let path = Path::new(&r.copy)
-            .join(".ctdd/stories")
-            .join(&story)
-            .join("01_story.md");
-        let Ok(bytes) = std::fs::read(path) else {
+        let path = format!(".ctdd/stories/{story}/01_story.md");
+        let Ok(Some(text)) = checkout::blob_at(Path::new(&r.copy), &commit, &path) else {
             return Ok(none);
         };
-        let text = String::from_utf8_lossy(&bytes);
         let p = propose(&facts_of(Path::new(&st.repo), &num, &text, size));
         Ok(SheetView {
-            digest: hex(&Sha256::digest(&bytes)),
+            digest: hex(&Sha256::digest(format!("{commit}\n{text}"))),
             commit,
             proposal: Some((p.light, p.reasons)),
         })
@@ -760,11 +753,6 @@ impl<R: arbitre_core::Repo> Agents<R> {
         ask: &Ask,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let pilot_inputs = [&ask.digest, &ask.cycle, &ask.size];
-        if ctx.caller.is_some() && pilot_inputs.iter().any(|v| !v.is_empty()) {
-            let why = "the cycle, its size and the sheet digest are the pilot's";
-            return Err(to_error(Refusal::new("pilot_only", "cycle", why)));
-        }
         let data = self.data()?;
         let _lock = lock(&data)?;
         let st = load(&ctx.store, name).await?.ok_or_else(unknown_chantier)?;
@@ -782,6 +770,10 @@ impl<R: arbitre_core::Repo> Agents<R> {
         }) && ask.option == "validate";
         let mut extra = Vec::new();
         let step = if on_sheet {
+            if story_of(name).is_none() {
+                let why = "no story sheet for this work item: amend the cycle";
+                return Err(to_error(Refusal::new(PHASE_INVALID, "chantier", why)));
+            }
             let size = parse_size(&ask.size)?;
             let light = match ask.cycle.as_str() {
                 "" | "full" => false,
