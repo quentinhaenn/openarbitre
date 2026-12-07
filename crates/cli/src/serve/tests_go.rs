@@ -33,6 +33,7 @@ const ORIGIN: &str = "http://localhost:8406";
 thread_local! {
     static SHOW: RefCell<Option<Outcome>> = const { RefCell::new(None) };
     static CALLS: RefCell<Vec<(String, Author)>> = const { RefCell::new(Vec::new()) };
+    static LAST_INPUT: RefCell<Option<Value>> = const { RefCell::new(None) };
 }
 
 fn spy(
@@ -46,6 +47,7 @@ fn spy(
         return SHOW.with(|s| s.borrow().clone().expect("a card was set"));
     }
     CALLS.with(|c| c.borrow_mut().push((a.name.clone(), author)));
+    LAST_INPUT.with(|l| *l.borrow_mut() = Some(input.clone()));
     let id = match &input {
         Value::Object(o) => o.get("id").cloned().unwrap_or(Value::Str(String::new())),
         _ => Value::Str(String::new()),
@@ -968,6 +970,17 @@ fn a_merge_with_the_window_open_reaches_the_action_once() {
     let f = Fx::enrolled_open("prs-open");
     assert_eq!(merge(&f).json["ok"], true);
     assert_eq!(calls(), ["prs.merge"]);
+}
+
+#[test]
+fn the_gate_drops_a_verdict_sent_by_the_client() {
+    let f = Fx::enrolled_open("prs-verdict");
+    assert_eq!(merge(&f).json["ok"], true);
+    let seen = LAST_INPUT.with(|l| l.borrow().clone()).expect("reached");
+    let Value::Object(o) = seen else {
+        panic!("not an object")
+    };
+    assert!(!o.contains_key("decision_state"), "{o:?}");
 }
 
 #[test]
