@@ -89,6 +89,21 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   }, [c.id])
   const has = (t: string) => c.actions.some((a) => a.t === t)
   const win = s.presence
+  if (c.run === 'unknown')
+    return (
+      <div className="space-y-2">
+        <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900 ring-1 ring-amber-300">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {c.status}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button v="primary" onClick={() => void s.checkLive()}>Check live state</Button>
+          <GreyButton part="askCheck">Ask the session to check</GreyButton>
+          {has('withdraw') && <Button size="sm" onClick={() => void s.act(c, { t: 'withdraw' })}>Withdraw the go</Button>}
+          {has('sendBack') && <Button size="sm" onClick={() => void s.act(c, { t: 'sendBack' })}>Send back</Button>}
+        </div>
+      </div>
+    )
   if (c.state === 'stale')
     return (
       <div className="space-y-2">
@@ -128,6 +143,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   const crit = c.critical
   return (
     <div className="space-y-3">
+      {c.run === 'failed' && <p role="status" className="rounded-lg bg-rose-50 px-3 py-2 text-[13px] text-rose-900 ring-1 ring-rose-200">{c.status}</p>}
       <div className="flex flex-wrap items-center gap-2">
         {c.kind === 'decision' && <span className="text-[13px] text-zinc-700">Choose an option below, or:</span>}
         {c.kind === 'by_hand' && (

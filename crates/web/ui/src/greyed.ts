@@ -35,6 +35,7 @@ export const GREYED = {
   sameObject: { title: 'Also requested on the same object', what: 'Another active request on the same pull request, branch or deploy.', story: 'ST-57' },
   why: { title: 'Why it asks', what: 'The agent’s own words on a request.', story: 'ST-60 (why it asks)' },
   remind: { title: 'Remind me', what: 'Move a request down your list for an hour, an afternoon or a day.', story: 'ST-58 (defer a request)' },
+  askCheck: { title: 'Ask the session to check', what: 'Ask the session that ran it to check the live state.', story: 'ST-50 (chat with a session)' },
   answerText: { title: 'Answer with text', what: 'Reply to the agent in free text.', story: 'ST-50, ST-51 (chat with a session)' },
   calendar: { title: 'Calendar', what: 'Timeline of the day with your calendar events and planned blocks.', story: 'after the V1 (calendar source)' },
   agentSettings: { title: 'Agents: models, thinking, parallel sessions', what: 'Model and thinking per role, sessions at the same time.', story: 'no story yet (model and thinking per role)' },

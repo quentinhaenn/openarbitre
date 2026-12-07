@@ -11,6 +11,9 @@ export type Action =
   | { t: 'done' }
   | { t: 'choose'; key: string; label: string }
 
+export type RunState = 'running' | 'done' | 'failed' | 'unknown'
+export type Outcome = { result: string; at: number; cause?: string; code?: number }
+
 export type Card = {
   id: string
   title: string
@@ -35,6 +38,10 @@ export type Card = {
   staleReason?: string
   staleInstruction?: string
   modifiedAt: number
+  /** How the last run ended (ST-61); none for a request never run or whose go is newer than the run. */
+  run?: RunState
+  /** Row line of an unknown outcome: the cause and the time. */
+  unknownLine?: string
   /** Version of the main object as displayed (sent back with every pilot call). */
   mainVersion?: number
   /** What a production go must be typed with: the target, else the main object's locator. */
@@ -51,6 +58,24 @@ export function clockText(ms: number): string {
   return `${p(Math.floor(m / 60) % 24)}:${p(m % 60)} UTC`
 }
 
+const CAUSE: Record<string, string> = {
+  lost: 'the executor lost contact',
+  timeout: 'the run passed its time limit',
+  interrupted: 'you stopped it',
+}
+/** Plain words for an unknown outcome's cause. */
+export const causeWords = (cause?: string) => (cause && CAUSE[cause]) || 'the executor could not tell'
+
+/** Run state of a card (ST-61 RG-1.2): the first matching row wins. */
+export function runOf(state: State, outcome: Outcome | undefined, authorizedAt: number | undefined, lost: boolean): RunState | undefined {
+  if (state === 'executing') return lost ? 'unknown' : 'running'
+  if (state !== 'waiting' && state !== 'authorized' && state !== 'done') return undefined
+  if (!outcome) return undefined
+  if (state !== 'done' && authorizedAt !== undefined && outcome.at < authorizedAt) return undefined
+  if (state === 'done' && outcome.result !== 'success') return undefined
+  return outcome.result === 'success' ? 'done' : outcome.result === 'failure' ? 'failed' : outcome.result === 'unknown' ? 'unknown' : undefined
+}
+
 /** `null` when the document is not a gesture card. */
 export function toCard(d: Obj): Card | null {
   const kind = KINDS.find((k) => k === str(d, 'form'))
@@ -63,7 +88,10 @@ export function toCard(d: Obj): Card | null {
   const objects = list(d, 'objects').flatMap((o) => (str(o, 'kind') && str(o, 'locator') ? [{ kind: str(o, 'kind')!, locator: str(o, 'locator')! }] : []))
   const main = list(d, 'objects')[0]
   const target = str(d, 'target') || undefined
-  const actions: Action[] =
+  const od = d.outcome as Obj | undefined
+  const outcome: Outcome | undefined = od && str(od, 'result') && num(od, 'at') !== undefined ? { result: str(od, 'result')!, at: num(od, 'at')!, cause: str(od, 'cause'), code: num(od, 'code') } : undefined
+  const run = runOf(state, outcome, num(d, 'authorized_at'), d.run_lost === true)
+  const baseActions: Action[] =
     state === 'waiting'
       ? kind === 'authorize'
         ? [{ t: 'go' }, { t: 'sendBack' }, { t: 'done' }]
@@ -75,6 +103,7 @@ export function toCard(d: Obj): Card | null {
         : state === 'stale'
           ? [{ t: 'sendBack' }]
           : []
+  const actions = run === 'unknown' ? baseActions.filter((a) => a.t !== 'go' && a.t !== 'done') : baseActions
   const when = (k: string) => (num(d, k) === undefined ? '' : clockText(num(d, k)!))
   const answer = d.answer as Obj | undefined
   const note = str(d, 'note')
@@ -88,6 +117,14 @@ export function toCard(d: Obj): Card | null {
     done: 'Done',
     sent_back: note ? `Sent back: ${note}` : 'Sent back',
     withdrawn: 'Withdrawn by the agent',
+  }
+  const at = run === 'unknown' && state === 'executing' ? when('executing_since') : outcome ? clockText(outcome.at) : ''
+  const cause = causeWords(state === 'executing' ? 'lost' : outcome?.cause)
+  const runStatus: Record<RunState, string | undefined> = {
+    running: undefined,
+    done: `Ran successfully at ${at}.`,
+    failed: `Run failed ${outcome?.code === undefined ? '(ended by a signal)' : `(exit ${outcome.code})`} at ${at}. ${state === 'authorized' ? 'The go still stands; withdraw it to stop a retry.' : 'The go was used up.'}`,
+    unknown: `Outcome unknown since ${at}: ${cause}. The command may or may not have happened; running it again could repeat it. Check the live state first.${state === 'authorized' ? ' Withdraw the go: the session could still run it again.' : ''}`,
   }
   return {
     id,
@@ -108,7 +145,9 @@ export function toCard(d: Obj): Card | null {
     fingerprint: str(d, 'fingerprint') ?? '',
     critical: d.critical === true,
     verified: d.verified === true,
-    status: status[state],
+    status: (run && runStatus[run]) || status[state],
+    run,
+    unknownLine: run === 'unknown' ? `Outcome unknown, do not retry · ${cause} · since ${at}` : undefined,
     staleReason: str(d, 'stale_reason'),
     staleInstruction: str(d, 'stale_instruction'),
     modifiedAt,
@@ -211,12 +250,22 @@ export const outcomeLine = (r: Result): { ok: boolean; text: string } =>
 export const folder = (p?: string) => p?.replace(/\/+$/, '').split('/').pop() || undefined
 
 /** What a row offers: Review opens the panel; only a plain authorize outside production, merge and critical targets goes from the row. */
-export const rowVerb = (c: Pick<Card, 'kind' | 'state' | 'scope' | 'critical'>) =>
-  c.state === 'stale' ? 'Re-check' : c.kind !== 'authorize' ? 'Open' : c.critical || c.scope === 'production' || c.scope === 'merge' || c.state !== 'waiting' ? 'Review' : 'Authorize'
+export const rowVerb = (c: Pick<Card, 'kind' | 'state' | 'scope' | 'critical' | 'run'>) =>
+  c.run === 'unknown' ? 'Check live state' : c.state === 'stale' ? 'Re-check' : c.kind !== 'authorize' ? 'Open' : c.critical || c.scope === 'production' || c.scope === 'merge' || c.state !== 'waiting' ? 'Review' : 'Authorize'
 
 /** `owner/repo#N` of the main review object, as a pull request; anything else gives null (no link built from odd text). */
 export const prOf = (c: Pick<Card, 'objects'>) => {
   const o = c.objects.find((x) => x.kind === 'code_review')
   const m = o && /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(o.locator)
   return m ? { repo: m[1], n: m[2] } : null
+}
+/** What "Check live state" tells the pilot (ST-61 RG-3.1). */
+export const LIVE_SAID = 'Checked: runs settled, sources re-read. This cannot look inside a deploy target.'
+
+/** Settle lost runs, then re-read the sources when offered; the first refusal is the result. Never a pilot call. */
+export async function liveCheck(call: (action: string) => Promise<Result>, offered: (action: string) => boolean): Promise<Result> {
+  const r = await call('agents.exec.recover')
+  if (!r.ok) return r
+  if (offered('arbitre.source.refresh')) await call('arbitre.source.refresh')
+  return r
 }

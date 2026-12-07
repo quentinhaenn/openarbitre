@@ -133,6 +133,8 @@ fn recovery_decision() {
         result: "success".into(),
         at,
         copy_changed: false,
+        cause: None,
+        code: None,
     };
     let with = |at| Extension {
         last_outcome: Some(outcome(at)),
