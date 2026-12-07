@@ -1,0 +1,2 @@
+# ST-23 zones: everything else in crates/diff/src defaults to Full.
+Std = ["crates/diff/src/rust/**"]

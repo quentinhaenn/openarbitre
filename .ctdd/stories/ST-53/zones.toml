@@ -1,0 +1,15 @@
+# ST-53 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full: the merge guard (authorization of a merge), nothing else.
+Full = [
+  "crates/prs/src/rules.rs",
+]
+Std = [
+  "crates/prs/src/lib.rs",
+  "crates/prs/src/port.rs",
+  "crates/prs/src/model.rs",
+  "crates/prs/src/sim.rs",
+  "crates/sources/src/pulls.rs",
+]
+Gen = [
+  "crates/cli/src/wiring/prs.rs",
+]

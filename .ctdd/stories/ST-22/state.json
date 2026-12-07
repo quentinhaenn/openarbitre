@@ -187,6 +187,13 @@
       "note": "G-22b (Quentin confirms the two descriptions of .arbitre/invariants.toml) still open"
     }
   },
+  "tasks": {
+    "T-13": {
+      "status": "done",
+      "note": "judge builds main's arbitre, runs diff check on the head worktree; .arbitre/ protected",
+      "at": "2026-12-07T12:00:00Z"
+    }
+  },
   "ddd_zone": "core",
   "da_max_iterations": 3
 }

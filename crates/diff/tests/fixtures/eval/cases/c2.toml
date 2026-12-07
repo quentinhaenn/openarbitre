@@ -1,0 +1,23 @@
+format = 1
+id = "c2"
+repo = "https://github.com/acme/demo"
+base = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+head = "ccccccccccccccccccccccccccccccccccccccc5"
+split = "dev"
+changed = [
+  "Cargo.toml",
+  "ci.yml",
+]
+labelled = true
+
+[[decision]]
+category = "dependency"
+files = ["Cargo.toml"]
+
+[[decision]]
+category = "dependency"
+files = ["Cargo.toml"]
+
+[[decision]]
+category = "config"
+files = ["ci.yml"]

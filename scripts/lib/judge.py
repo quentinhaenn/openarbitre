@@ -9,7 +9,7 @@ import sys
 
 from mutation import ZONES, RedError, read_zones, zone_of
 
-PROTECTED = (".github/", "scripts/", ".cargo/", ".gitleaksignore")
+PROTECTED = (".github/", "scripts/", ".cargo/", ".gitleaksignore", ".arbitre/")
 LABEL = "ci-change"
 
 
