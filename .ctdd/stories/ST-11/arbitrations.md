@@ -27,9 +27,10 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 
 ## A-5: Where is a failure seen?
 - **Question**: signals reach the CLI at the next command (stderr); the interface has no signal surface. A screen user would not see "the calendar was not read overnight".
-- **Options**: (a) signal only; the screen shows the live `agenda` field of `plan.arbitrate` when the read fails (already so); (b) add a signal strip to the interface (a story of its own); (c) store an item "reconnect your calendar" in Needs you.
+- **Options**: (a) signal only; the screen shows the live `agenda` field of `plan.arbitrate` when the read fails (already so); (b) add a signal strip to the interface (a story of its own); (c) store an item "reconnect your calendar" (Needs you shows agent gestures only, so this would also need a new card source).
 - **Default**: (a). (c) is a new item kind and a create/retire rule for an advice, not a decision.
-- **Recommendation**: (a) now; (b) as a separate story if you want signals on screen.
+- **Checked (independent read)**: no `signal` in `crates/cli/src/serve` or `crates/web/ui/src`; the screen shows `agenda` on Day and Week only. A failed night is "never silently wrong" (live proposal, "N questions will be asked when you apply"), not "never silent" on screen.
+- **Recommendation**: (a) now; (b) as a separate story (a signal read action plus one line on Day) once ST-10 makes a failure possible. Today the source is `none`, which never fails.
 
 ## A-6: Where does the install command live?
 - **Options**: (a) `arbitre background-task install|uninstall`, in the CLI crate beside `serve install`, not a catalogue action; (b) `arbitre plan schedule install` (v3), a module action.
@@ -38,3 +39,14 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 
 ## A-7: Names
 - **Default**: command `arbitre background-task`, registry `crates/cli/src/tasks.rs`, task `plan_recompute` (snake_case, doubles as the signal source), action `plan.recompute`. Reversible by rename before the code.
+
+## A-8: Is the story worth three PRs now?
+- **Facts (independent read)**: the proposal is computed live at open and the job applies no move, so the job's only effect is that questions are open on the Day screen without pressing Apply. Source `none` cannot fail, so the calendar path (the reason for S8, the signal, the deadline) has no effect before ST-10. The interface could call `plan.recompute` on open at no launchd cost.
+- **Options**: (a) all three PRs as planned; (b) PR 1 now (`plan.recompute`, by hand or from the interface at open), PR 2 and 3 after ST-10, when an overnight read matters; (c) PR 1 and PR 2 now (registry for ST-19), install later; (d) drop the story, keep nothing.
+- **Default**: (b) for PR 2 and 3 (held, not deleted: the documents stay valid). PR 1 proceeds.
+- **Recommendation**: (b). It costs one PR for the behaviour you can use, and avoids a daily job with nothing to read. Reversible: PR 2 and 3 are specified.
+
+## A-9: Run deadline
+- **Options**: (a) a watchdog thread, 60 s for the run, signal and exit 1; (b) none, the adapter alone bounds its reads.
+- **Default**: (a). S8 saw a blocked job with no failure code; launchd then starts no later fire.
+- **Recommendation**: (a); 60 s is a constant to tune with the first real calendar read.

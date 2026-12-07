@@ -26,6 +26,8 @@ Zone: **Full** for the recompute rule (`crates/plan/src/recompute.rs`); **Std** 
 9. **Linux is a document.** `OnCalendar` plus `Persistent=true` is the exact analogue; writing install code for a platform with one user and no test machine is YAGNI. A `ponytail:` comment on `install_job`'s refusal names the ceiling and the upgrade (a `systemd` branch of `load`).
 10. **Concurrency.** The job and `serve` open the store separately, as the CLI does; two job runs at once (login plus fire) could both create the same question: the second `Create` on a taken id refuses the atomic write, the task fails with a signal and the next fire recovers (known consequence, cheap: the failure leaves the first run's result in place). Not worth a lock.
 
+11. **A deadline for the run (S8).** A keychain read can block on a dialog and a network read without a network can block long; launchd never starts a second instance of a running job, so one hang kills every later fire silently. A watchdog thread (sleep `DEADLINE`, deposit the signal, `process::exit(1)`) is the smallest cut: a blocking call cannot be cancelled from inside. The Google adapter (ST-10) bounds its own read too; this one is the backstop. Ceiling: one deadline for the whole run (`ponytail:`), per task if ST-19's sync needs longer.
+
 ## Flow of `plan.recompute`
 `propose` (`first_sight`, **one** agenda read for `H`, `arbitrate_day`, `derive`) → `caps[0].closed`: output `skipped: closed_day`, no write → source `none`/`read`: ops = create the `new` questions + retire the gone → one `write` (empty ops: no write) → output (`skipped: none`). The closed test reads the first day of the capacities `propose` already has: no second calendar read.
 
@@ -39,6 +41,8 @@ Zone: **Full** for the recompute rule (`crates/plan/src/recompute.rs`); **Std** 
 - A fire during a dark wake (no network) fails the read; the night's questions are then not stored (the live proposal still shows them) until the next fire, login or a manual `arbitre plan recompute`.
 - After a failed read, yesterday's open questions stay open until a successful run; `question_stale` keeps an answer from applying a past date.
 - Re-run `arbitre background-task install` after moving or reinstalling the binary (the plist records its path).
+- The job exists from login (S8 Q4): never before it, on a reboot the run at login (`RunAtLoad`) can precede the network and fail `agenda_unreachable` (a signal, the live proposal unaffected); an hourly `StartInterval` (A-2 b) is the upgrade if this happens in use.
+- Questions stored overnight show on the Day screen (state `open`), not in "Needs you" (gestures only): the badge count does not change.
 - ST-10 inherits the test "the job context (launchd) can read the credential"; nothing here proves it.
 - A weekday holiday is a worked day until a calendar (all-day absence) says otherwise (AMB-7).
 - On a closed day the job writes nothing, so a question of Friday stays open over the weekend and is retired Monday by the dated key.

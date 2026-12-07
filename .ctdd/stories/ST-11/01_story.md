@@ -10,7 +10,7 @@ The overnight job keeps the week plan current so that the morning proposal is re
 
 With today's code the week plan is the planned day of each item, amended each morning by `plan.arbitrate.apply`. The calendar is read live by every `plan.arbitrate` / `plan.day` call (`capacities`, one read, no cache). So the proposal is always computed fresh at open, and what an overnight job can add is exactly this:
 
-1. **Store the day's questions** (`plan.arbitrate.apply` already creates them next to the moves): the urgent item that does not fit, the pushed item with no room this week. They wait in "Needs you" at wake-up, with their options. Questions of a past day, whose situation is gone, are retired.
+1. **Store the day's questions** (`plan.arbitrate.apply` already creates them next to the moves): the urgent item that does not fit, the pushed item with no room this week. They wait as open questions on the Day screen ("Questions for you", answerable without pressing Apply first; `Needs you` lists agent gestures only and does not show them), with their options. Questions of a past day, whose situation is gone, are retired.
 2. **Read the calendar once** (when one is connected) and say so: the result states which capacity the questions rest on (`read`, `none` = the setting, or the port error id). When the read fails, the job stores nothing new and tells the pilot (signal), so a question never rests on a wrong capacity.
 3. **Write no planned day.** The moves (slipped, new, urgent that fits, pushed items) stay a proposal until he accepts or adjusts them.
 
@@ -23,6 +23,8 @@ Not done (YAGNI, see `03_archi.md`): a cache of capacities (no calendar is conne
 - **Closed day: the job does nothing** (weekend, calendar absence). RG-13.4 says "worked day"; the weekend rule is the one `capacities` already has.
 - **No holiday calendar** (AMB-7 stays open; an all-day absence in a connected calendar closes the day).
 - **Stateless**: no "last run" record. Idempotence and catch-up come from the rule (a pure function of store, calendar, clock), not from state. launchd does the catch-up (verified in `man launchd.plist`: a missed calendar interval fires at wake, coalesced; a Mac that was off runs the job at login with `RunAtLoad`).
+- **After login only** (S8 Q4): a LaunchAgent exists from the GUI login; before it nothing runs, and there is no "waiting for login" state to show. "Overnight" means: the Mac awake or asleep with the session open fires at the interval (at wake when asleep); a Mac off at fire time runs the job at the next login (`RunAtLoad`).
+- **A failed night is never silently wrong, not never silent**: the screen computes the proposal live, so a failed or missing overnight run only leaves the questions unstored, and the Day screen says so ("N questions will be asked when you apply") and shows `agenda` when the live read fails. The signal reaches the CLI; a signal on screen is a separate story (A-5, A-8).
 - **Signals are shown by the CLI only**: `signals::show_and_mark` runs at the next `arbitre` command; the interface has no signal surface (no `signal` in `crates/web/ui/src`). The live `agenda` field of `plan.arbitrate` is the screen-side cue (A-5).
 
 ## Target user
@@ -31,11 +33,11 @@ The pilot, at the first opening of the day, at the terminal or on the Today scre
 ## User Stories
 
 ### US-1: Questions wait for me at wake-up
-**As** the pilot, **I want** the questions of the day stored overnight, **so that** "Needs you" is ready when I open the tool.
-- [ ] AC-1.1: After the job runs on a worked day, every question `plan.arbitrate` would show for today exists as an open item (ST-13 ids), with no planned day changed.
+**As** the pilot, **I want** the questions of the day stored overnight, **so that** the Day screen's "Questions for you" is ready, answerable with no Apply first, when I open the tool.
+- [ ] AC-1.1: After the job runs on a worked day, every question `plan.arbitrate` showed as `new` for today exists as an open item (ST-13 ids; an answered or retired one stays as it is), with no planned day changed.
 - [ ] AC-1.2: Running the job again with the same store, calendar and clock changes nothing (INV-56, RG-13.7).
 - [ ] AC-1.3: A question of an earlier day whose situation is gone is retired by the next run; an answered or retired question is never recreated.
-- [ ] AC-1.4: On a closed day (weekend, all-day absence) the job writes nothing.
+- [ ] AC-1.4: On a closed day (weekend, all-day absence) the job stores no question, retires none and changes no planned day (the rank sync of `first_sight` aside, as for every plan action).
 
 ### US-2: It runs without the tool open, and catches up
 **As** the pilot, **I want** the job to run by itself and to run late when the Mac slept, **so that** I never depend on having opened the tool.
@@ -47,7 +49,8 @@ The pilot, at the first opening of the day, at the terminal or on the Today scre
 **As** the pilot, **I want** to be told when the calendar could not be read or a task failed, **so that** I do not trust a stale picture.
 - [ ] AC-3.1: Credentials unavailable or expired (`AgendaError::CredentialsUnavailable`), or the calendar unreachable: no new question, open questions kept, a signal naming the day and the reason, shown at the next command; the live `plan.arbitrate` reports the same `agenda` id.
 - [ ] AC-3.2: A task that fails deposits a signal and does not stop the next tasks; the process exit code is 1 and the error is on standard error (the launchd log).
-- [ ] AC-3.3: The same failure twice the same day gives one signal.
+- [ ] AC-3.3: The same failure twice the same day gives one signal. No signal on a closed day (nothing was owed).
+- [ ] AC-3.4: A run that hangs (a keychain dialog, a network read without answer: S8 Q1, Q2) is cut at a deadline: a signal, exit 1. Without it launchd never starts the next fire while the first still runs, and the job is dead and silent.
 
 ### US-4: One command, a registry
 **As** a maintainer, **I want** the job to be one command running a list of tasks, **so that** ST-19 adds the sync with one line.
