@@ -246,7 +246,7 @@ pub fn state_record(device: DeviceId) -> RecordId {
 }
 
 /// Modules on until their state field says otherwise (first-use comfort).
-pub const DEFAULT_ON: [&str; 1] = ["plan"];
+pub const DEFAULT_ON: [&str; 2] = ["plan", "agents"];
 
 /// Enabled modules among `build`: a field `b"1"` enables, `b"0"` disables; no field gives
 /// the default (on for `DEFAULT_ON`, else off); fields naming ids outside `build` are
