@@ -30,3 +30,20 @@ Sim delete lets a foreign id through; update lets a foreign id through; create a
 
 ### Mutation catch-up (suspended)
 `crates/plan/src/agenda.rs`.
+
+## Independent review (PR 1)
+
+Diff read against `02_specs.md` and `04_plan.md` T-1, not against the PR body. Verdict: APPROVED after two test fixes.
+
+### Findings
+- I-1 [MINOR, fixed] Wrong case "title-only `update` re-arms `written`" survived: the one test moved the span first, so `written` equalled the span either way. Added `a_title_patch_leaves_written_of_a_touched_block` (touched block, literal expected `written`).
+- I-2 [MINOR, fixed] Wrong case "`own_blocks` window accepts `start == to`" survived: only the `end == from` edge was tested. Added `own_blocks_window_excludes_a_block_starting_at_to`.
+- I-3 [MINOR, fixed] "`create` refuses a malformed key" was in no spec. Kept: it follows from RG-ST15-2 (`own_blocks` returns well-formed keys only; a block created with another key would be invisible and recreated each run). Written into RG-ST15-6 so spec and port agree.
+- I-4 [INFO] Ownership cannot be bypassed in the sim: `update` and `delete` both go through `State::own` (marker with a well-formed key); an `own: true` event with no marker is foreign. `remove` and `add_marked` stay test helpers. `GoogleAgenda` answering `Refused` is safe: no caller of the new methods exists before ST-15b, and `Refused` is a skip, never a write.
+- I-5 [INFO] Case 36 (attendee flag) is deferred to PR 2 as the plan says; the trait doc says "never a foreign event", which holds for the sim as it stands.
+
+### Wrong cases tried (this review)
+Update ownership check dropped (case 32 fails); existing-key refusal dropped (case 33); title patch re-arms `written` (fails after I-1); window `start <= to` (fails after I-2); delete lets a foreign id through (cases 20, 32); create does not stamp `written`; window `end >= from`. All caught; sources restored.
+
+### Ponytail
+`ponytail:ponytail-review` on the diff: lean already, nothing to cut.

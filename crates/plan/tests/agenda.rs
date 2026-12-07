@@ -374,6 +374,40 @@ fn update_patches_the_title_alone_or_with_the_span_and_rearms_written() {
 }
 
 #[test]
+fn a_title_patch_leaves_written_of_a_touched_block() {
+    let sim = SimAgenda::default();
+    let written = Some((D0 + 10 * H, D0 + 11 * H));
+    sim.add_marked(ev("b", 15, 16), "2026-01-15/bb", "t", written);
+    let patch = Patch {
+        title: Some("Focus".into()),
+        span: None,
+    };
+    ready(sim.update("b", &patch)).unwrap();
+    let b = own(&sim).remove(0);
+    assert_eq!(
+        (b.title.as_str(), b.start, b.written),
+        ("Focus", D0 + 15 * H, written)
+    );
+}
+
+#[test]
+fn own_blocks_window_excludes_a_block_starting_at_to() {
+    let sim = SimAgenda::default();
+    ready(sim.create(&block(K1, 10, 12))).unwrap();
+    assert!(
+        ready(sim.own_blocks(D0 + 8 * H, D0 + 10 * H))
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        ready(sim.own_blocks(D0 + 8 * H, D0 + 10 * H + 1))
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
 fn a_marker_without_written_stays_none_and_a_hand_move_leaves_written() {
     let sim = SimAgenda::default();
     let mut e = ev("a", 9, 10);
