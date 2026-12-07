@@ -929,10 +929,23 @@ fn eight_requests_on_a_locked_request_all_refuse_and_launch_nothing() {
                 .unwrap()
         })
         .collect();
-    for k in kids {
-        let d: Json = serde_json::from_slice(&k.wait_with_output().unwrap().stdout).unwrap();
-        assert_eq!(d["error"]["id"], "gesture_outcome_unknown", "{d}");
-    }
+    // the lease comes before the checks (RG-ST37-1.1): a loser of the lease is refused `gesture_running`
+    let ids: Vec<String> = kids
+        .into_iter()
+        .map(|k| {
+            let d: Json = serde_json::from_slice(&k.wait_with_output().unwrap().stdout).unwrap();
+            d["error"]["id"].as_str().unwrap_or_default().to_string()
+        })
+        .collect();
+    assert!(
+        ids.iter()
+            .all(|i| i == "gesture_outcome_unknown" || i == "gesture_running"),
+        "{ids:?}"
+    );
+    assert!(
+        ids.iter().any(|i| i == "gesture_outcome_unknown"),
+        "the lease holder meets the lock: {ids:?}"
+    );
     c.nothing_launched(&id);
 }
 

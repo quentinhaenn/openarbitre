@@ -1,0 +1,14 @@
+{
+  "kind": "calendar#events",
+  "items": [
+    {"id": "day1", "status": "confirmed", "start": {"date": "2026-12-08"}, "end": {"date": "2026-12-09"}},
+    {"id": "multi", "status": "confirmed", "start": {"date": "2026-12-08"}, "end": {"date": "2026-12-11"}},
+    {"id": "dst-fall", "status": "confirmed", "start": {"date": "2026-10-25"}, "end": {"date": "2026-10-26"}},
+    {"id": "dst-spring", "status": "confirmed", "start": {"date": "2027-03-28"}, "end": {"date": "2027-03-29"}},
+    {
+      "id": "wl", "status": "confirmed", "eventType": "workingLocation", "transparency": "transparent",
+      "start": {"date": "2026-12-08"}, "end": {"date": "2026-12-09"},
+      "workingLocationProperties": {"type": "homeOffice", "homeOffice": {}}
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "kind": "calendar#events",
+  "items": [
+    {
+      "id": "declined-self", "status": "confirmed",
+      "start": {"dateTime": "2026-12-07T10:00:00Z"}, "end": {"dateTime": "2026-12-07T11:00:00Z"},
+      "attendees": [
+        {"email": "boss@example.com", "organizer": true, "responseStatus": "accepted"},
+        {"email": "me@example.com", "self": true, "responseStatus": "declined"},
+        {"email": "other@example.com", "responseStatus": "accepted"}
+      ]
+    },
+    {
+      "id": "declined-other", "status": "confirmed",
+      "start": {"dateTime": "2026-12-07T10:00:00Z"}, "end": {"dateTime": "2026-12-07T11:00:00Z"},
+      "attendees": [
+        {"email": "me@example.com", "self": true, "responseStatus": "accepted"},
+        {"email": "other@example.com", "responseStatus": "declined"}
+      ]
+    },
+    {
+      "id": "needs-action", "status": "confirmed",
+      "start": {"dateTime": "2026-12-07T10:00:00Z"}, "end": {"dateTime": "2026-12-07T11:00:00Z"},
+      "attendees": [{"email": "me@example.com", "self": true, "responseStatus": "needsAction"}]
+    },
+    {
+      "id": "tentative", "status": "confirmed",
+      "start": {"dateTime": "2026-12-07T10:00:00Z"}, "end": {"dateTime": "2026-12-07T11:00:00Z"},
+      "attendees": [{"email": "me@example.com", "self": true, "responseStatus": "tentative"}]
+    },
+    {
+      "id": "accepted", "status": "confirmed",
+      "start": {"dateTime": "2026-12-07T10:00:00Z"}, "end": {"dateTime": "2026-12-07T11:00:00Z"},
+      "attendees": [{"email": "me@example.com", "self": true, "responseStatus": "accepted"}]
+    },
+    {
+      "id": "no-attendees", "status": "confirmed",
+      "start": {"dateTime": "2026-12-07T10:00:00Z"}, "end": {"dateTime": "2026-12-07T11:00:00Z"}
+    },
+    {
+      "id": "cancelled-occurrence", "status": "cancelled",
+      "recurringEventId": "abc",
+      "originalStartTime": {"dateTime": "2026-12-14T09:00:00Z"}
+    },
+    {
+      "id": "block-1", "status": "confirmed", "summary": "Focus block",
+      "start": {"dateTime": "2026-12-07T14:00:00Z"}, "end": {"dateTime": "2026-12-07T15:00:00Z"},
+      "extendedProperties": {"private": {"openarbitre.block": "1"}}
+    },
+    {
+      "id": "lookalike", "status": "confirmed", "summary": "Focus block",
+      "start": {"dateTime": "2026-12-07T14:00:00Z"}, "end": {"dateTime": "2026-12-07T15:00:00Z"},
+      "extendedProperties": {"private": {"something": "else"}}
+    }
+  ]
+}
