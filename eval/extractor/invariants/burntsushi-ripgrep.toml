@@ -1,0 +1,20 @@
+# Probe rules (ST-25): not repository policy, only to give the pre-labelling something to find.
+format = 1
+
+[[invariant]]
+name = "probe-searcher-no-std-io"
+description = "Probe: the searcher does not import std::io."
+from = "rust:grep_searcher"
+never_imports = ["rust:std::io"]
+
+[[invariant]]
+name = "probe-ignore-no-std-path"
+description = "Probe: the ignore crate does not import std::path."
+from = "rust:ignore"
+never_imports = ["rust:std::path"]
+
+[[invariant]]
+name = "probe-printer-no-fmt"
+description = "Probe: the printer does not import std::fmt."
+from = "rust:grep_printer"
+never_imports = ["rust:std::fmt"]

@@ -270,3 +270,102 @@ fn a_session_on_a_repository_of_no_project_launches_with_the_vocabulary_only_and
     let v = f.ok(&vars(&me), &f.elsewhere, &["memory", "vocabulary"]);
     assert_eq!(v["vocabulary_version"], 1);
 }
+
+/// Project `q` (own repository) holds a note and an edge; `p` is the session's project.
+fn two_projects(tag: &str) -> (Fx, Vec<(String, String)>, String, String, String) {
+    let f = fx(tag);
+    let other = f.repo("other");
+    f.declare("q", &[&other]);
+    let (id, token) = f.launch("c0");
+    let on_q = |s: &str, extra: &[&str]| {
+        let mut a = vec!["memory", "assert", "--project", "q", "--kinds", "finding"];
+        a.extend(["--statement", s]);
+        a.extend(extra);
+        f.ok(&[], &f.elsewhere, &a)["id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let note = on_q("note of q", &[]);
+    let linked = on_q("linked", &["--links", &format!("depends_on:{note}")]);
+    let edge = read_q(&f, &linked)["edges"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    (f, proven(&id, &token), note, linked, edge)
+}
+
+fn read_q(f: &Fx, id: &str) -> Json {
+    f.ok(
+        &[],
+        &f.elsewhere,
+        &["memory", "read", "--project", "q", "--id", id],
+    )
+}
+
+fn refused_as_absent(f: &Fx, me: &[(String, String)], verb: &str, id: &str) {
+    let (code, d) = f.mem(&vars(me), &f.elsewhere, &["memory", verb, "--id", id]);
+    let (_, _, code_id) = failure(&d);
+    assert_eq!((code, code_id.as_str()), (1, "memory_not_found"), "{d}");
+}
+
+#[test]
+fn a_session_cannot_withdraw_a_note_of_another_project() {
+    let (f, me, note, ..) = two_projects("w-foreign");
+    refused_as_absent(&f, &me, "withdraw", &note);
+    assert_eq!(read_q(&f, &note)["withdrawn"], false, "state unchanged");
+}
+
+#[test]
+fn a_session_cannot_restore_a_note_of_another_project() {
+    let (f, me, note, ..) = two_projects("r-foreign");
+    f.ok(&[], &f.elsewhere, &["memory", "withdraw", "--id", &note]);
+    refused_as_absent(&f, &me, "restore", &note);
+    assert_eq!(read_q(&f, &note)["withdrawn"], true, "state unchanged");
+}
+
+#[test]
+fn a_session_cannot_withdraw_an_edge_of_another_project() {
+    let (f, me, _, linked, edge) = two_projects("e-foreign");
+    refused_as_absent(&f, &me, "withdraw-edge", &edge);
+    assert_eq!(
+        read_q(&f, &linked)["edges"][0]["retired"],
+        false,
+        "state unchanged"
+    );
+}
+
+#[test]
+fn a_session_still_withdraws_restores_and_retires_in_its_own_project() {
+    let f = fx("own");
+    let (id, token) = f.launch("c0");
+    let me = proven(&id, &token);
+    let a = f.assert_on(&[], &f.elsewhere, "target", &[]);
+    let b = f.ok(
+        &[],
+        &f.elsewhere,
+        &[
+            "memory",
+            "assert",
+            "--project",
+            "p",
+            "--kinds",
+            "finding",
+            "--statement",
+            "src",
+            "--links",
+            &format!("depends_on:{a}"),
+        ],
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let edge = read(&f, &[], &b)["edges"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let run = |verb: &str, id: &str| f.ok(&vars(&me), &f.elsewhere, &["memory", verb, "--id", id]);
+    assert_eq!(run("withdraw", &a)["withdrawn"], true);
+    assert_eq!(run("restore", &a)["withdrawn"], false);
+    assert_eq!(run("withdraw-edge", &edge)["retired"], true);
+}

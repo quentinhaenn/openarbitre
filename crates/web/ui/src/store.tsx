@@ -1,7 +1,7 @@
 // Page state: everything shown comes from `arbitre serve`, re-read on each change of the store.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { changes, list, num, pilot, post, read, str, Unreachable, type Obj, type Result } from './api.ts'
-import { goPlan, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
+import { goPlan, liveCheck, LIVE_SAID, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
 import { availability, catalogueOf, type Availability } from './greyed.ts'
 import { ACTION, toProjects, type Projects } from './projects.ts'
 import { closeWindow, enrol, openWindow, readPresence, removeAuthenticator, touchId, type Presence } from './presence.ts'
@@ -32,8 +32,16 @@ type Value = {
   confirmAsk: ConfirmAsk | null
   act: (c: Card, a: Action, note?: string) => Promise<void>
   recheck: () => Promise<void>
+  /** "Check live state" on an unknown outcome: settle lost runs, re-read sources, re-read cards. */
+  checkLive: () => Promise<void>
   /** A pilot action that is not about one request (settings): window first, then the pilot route. */
   setting: (action: string, input: Obj) => Promise<void>
+  /** A read-only pilot action (settings): the window first, then the answer; `null` if no window. */
+  readSetting: (action: string) => Promise<Result | null>
+  /** Answer the open phase decision of a story (`agents.chantier.decide`); the buttons wait for the open window. */
+  decide: (chantier: string, option: string) => Promise<void>
+  /** A pilot action whose result the caller shows (message box, start, retire): window open, else nothing is sent (A-7, no prompt); null when it did not run. */
+  run: (action: string, input: Obj) => Promise<Result | null>
   enrolHere: () => Promise<void>
   removeKey: (id: string) => Promise<void>
   toggleWindow: () => Promise<void>
@@ -220,27 +228,58 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }),
     [alone, ensureWindow, finish],
   )
+  const readSetting = useCallback(
+    async (action: string) => ((await ensureWindow('Open the Touch ID window to read this setting.')) ? pilot(action, { input: {} }) : null),
+    [ensureWindow],
+  )
+  const decide = useCallback(
+    (chantier: string, option: string) => alone(async () => finish(await pilot('agents.chantier.decide', { input: { chantier, option } }))),
+    [alone, finish],
+  )
+  const run = useCallback(
+    async (action: string, input: Obj): Promise<Result | null> => {
+      if (busy.current || !presence?.open) return null
+      busy.current = true
+      try {
+        const r = await pilot(action, { input })
+        await refresh().catch(() => setConn('down'))
+        return r
+      } catch (e) {
+        if (!(e instanceof Unreachable)) throw e
+        return { ok: false, id: 'unreachable', message: '' }
+      } finally {
+        busy.current = false
+      }
+    },
+    [presence?.open, refresh],
+  )
   const enrolHere = useCallback(async () => finish(await enrol()), [finish])
   const removeKey = useCallback(async (id: string) => finish(await removeAuthenticator(id)), [finish])
   const recheck = useCallback(async () => finish(await post('arbitre.source.refresh')), [finish])
+  const checkLive = useCallback(async () => {
+    const r = await liveCheck((a) => post(a), (a) => availability(catalogue, [a]).real)
+    setSay(r.ok ? { ok: true, text: LIVE_SAID } : outcomeLine(r))
+    await refresh().catch(() => setConn('down'))
+  }, [catalogue, refresh])
   const toggleWindow = useCallback(async () => {
     if (presence?.open) return finish(await closeWindow())
     if (await ensureWindow('Open the Touch ID window: merges and approvals then need no touch until it closes.')) await refresh().catch(() => setConn('down'))
   }, [presence?.open, finish, ensureWindow, refresh])
 
   const value = useMemo<Value>(
-    () => ({ conn, gen, catalogue, can: (n) => availability(catalogue, n), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, setting, enrolHere, removeKey, toggleWindow, reload }),
-    [conn, gen, catalogue, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, setting, enrolHere, removeKey, toggleWindow, reload],
+    () => ({ conn, gen, catalogue, can: (n) => availability(catalogue, n), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, decide, run, enrolHere, removeKey, toggleWindow, reload }),
+    [conn, gen, catalogue, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, decide, run, enrolHere, removeKey, toggleWindow, reload],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 
-/** Re-reads `action` whenever the store changes; keeps the last answer while the service is down. */
-export function useRead(action: string, input: Obj = {}) {
+/** Re-reads `action` whenever the store changes; keeps the last answer while the service is down; reads nothing when `enabled` is false (action not in the catalogue). */
+export function useRead(action: string, input: Obj = {}, enabled = true) {
   const { gen, conn } = useStore()
   const [r, setR] = useState<Result | null>(null)
   const key = JSON.stringify(input)
   useEffect(() => {
+    if (!enabled) return
     let alive = true
     read(action, JSON.parse(key) as Obj)
       .then((x) => alive && setR(x))
@@ -248,7 +287,7 @@ export function useRead(action: string, input: Obj = {}) {
     return () => {
       alive = false
     }
-  }, [action, key, gen, conn])
+  }, [action, key, gen, conn, enabled])
   return r
 }
 

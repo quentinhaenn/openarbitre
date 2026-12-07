@@ -1,0 +1,9 @@
+# ST-43 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/agents/src/{limit,launcher,session}.rs, crates/cli/src/wiring/agents_limit.rs
+# (report validation, one alert per window and per event, newest window never overwritten by an older one).
+Std = [
+  "crates/cli/src/status_line.rs",
+]
+Gen = [
+  "crates/agents/src/adapters/claude_code.rs",
+]

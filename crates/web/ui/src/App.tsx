@@ -1,5 +1,5 @@
 // The shell: sidebar, top bar, banners, and the prompts that stand between a click and a pilot action.
-import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, GitPullRequest, Inbox, LayoutGrid, ListChecks, NotebookPen, Settings as Cog, SquareTerminal, TerminalSquare, X, XCircle } from 'lucide-react'
+import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, FolderPlus, GitPullRequest, Inbox, LayoutGrid, ListChecks, NotebookPen, Settings as Cog, SquareTerminal, TerminalSquare, X, XCircle } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { list, str } from './api.ts'
 import { isCaptureKey, NEEDS, toFrictions } from './inbox.ts'
@@ -7,15 +7,18 @@ import { chipText, originNote } from './presence.ts'
 import { href, useRoute, type Page } from './route.ts'
 import { Capture, Inbox as InboxScreen } from './screens/Inbox.tsx'
 import { Knowledge } from './screens/Knowledge.tsx'
+import { NewProject } from './screens/NewProject.tsx'
 import { Needs } from './screens/Needs.tsx'
 import { Overview } from './screens/Overview.tsx'
 import { Placeholder } from './screens/Placeholder.tsx'
+import { Progress } from './screens/Progress.tsx'
 import { Project } from './screens/Project.tsx'
 import { SessionsScreen } from './screens/Sessions.tsx'
 import { Settings } from './screens/Settings.tsx'
 import { Today } from './screens/Today.tsx'
 import { StoreProvider, useProjects, useRead, useStore } from './store.tsx'
 import { Button, cx, Modal } from './ui.tsx'
+import { UsageChips, useUsage, type Usage } from './UsageChips.tsx'
 
 export default function App() {
   return (
@@ -25,12 +28,15 @@ export default function App() {
   )
 }
 
-const TITLE: Record<Page, string> = { overview: 'Overview', needs: 'Needs you', today: 'Today', sessions: 'Sessions', prs: 'Pull requests', knowledge: 'Knowledge', progress: 'Progress', inbox: 'Inbox', settings: 'Settings', project: 'Project' }
+const TITLE: Record<Page, string> = { overview: 'Overview', needs: 'Needs you', today: 'Today', sessions: 'Sessions', prs: 'Pull requests', knowledge: 'Knowledge', progress: 'Progress', inbox: 'Inbox', settings: 'Settings', project: 'Project', 'new-project': 'New project' }
 
 function Shell() {
   const s = useStore()
   const r = useRoute()
   const note = originNote(location.origin)
+  const usage = useUsage()
+  const [hidden, setHidden] = useState<string[]>([]) // banners hidden in this page; back after a reload
+  const alerts = usage.greyed ? [] : (usage.view?.alerts ?? []).filter((a) => !hidden.includes(a.key))
   const screen: ReactNode = {
     overview: <Overview />,
     needs: <Needs />,
@@ -39,15 +45,16 @@ function Shell() {
     knowledge: <Knowledge />,
     settings: <Settings />,
     prs: <Placeholder title="Pull requests" part="prs" />,
-    progress: <Placeholder title="Progress" part="progress" />,
+    progress: <Progress />,
     inbox: <InboxScreen />,
     project: <Project />,
+    'new-project': <NewProject />,
   }[r.page]
   return (
     <div className="flex h-screen overflow-hidden">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar />
+        <TopBar usage={usage} />
         <main className="flex-1 overflow-y-auto">
           {s.conn === 'down' && (
             <div role="alert" className="mx-8 mt-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-900">
@@ -65,6 +72,14 @@ function Shell() {
               No authenticator is enrolled: enrol this device in <a className="underline" href={href({ page: 'settings' })}>Settings</a> to open a Touch ID window.
             </p>
           )}
+          {alerts.map((a) => (
+            <p key={a.key} role="alert" className="mx-8 mt-4 flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+              <span className="flex-1">{a.text}</span>
+              <button aria-label="Hide this alert" onClick={() => setHidden([...hidden, a.key])} className="grid size-5 cursor-pointer place-items-center rounded-full hover:bg-amber-100">
+                <X className="size-3" />
+              </button>
+            </p>
+          ))}
           <div className="mx-auto max-w-[1320px] px-8 py-6">{screen}</div>
         </main>
       </div>
@@ -118,16 +133,17 @@ function Sidebar() {
         <NavItem icon={TerminalSquare} label="Sessions" page="sessions" />
         <NavItem icon={GitPullRequest} label="Pull requests" page="prs" grey />
         <NavItem icon={BookOpen} label="Knowledge" page="knowledge" />
-        <NavItem icon={ListChecks} label="Progress" page="progress" grey />
+        <NavItem icon={ListChecks} label="Progress" page="progress" />
         <NavItem icon={NotebookPen} label="Inbox" page="inbox" count={waiting} />
       </nav>
-      {catalogue && names.length > 0 && (
+      {catalogue && (
         <>
           <p className="mt-6 mb-1 px-2 text-[11px] font-medium tracking-wider text-zinc-600 uppercase">Projects</p>
           <nav aria-label="Projects" className="space-y-0.5">
             {names.map((n) => (
               <NavItem key={n} icon={ChevronRight} label={n} page="project" project={n} count={counts.get(n)} />
             ))}
+            <NavItem icon={FolderPlus} label="New project" page="new-project" />
           </nav>
         </>
       )}
@@ -142,7 +158,7 @@ function Sidebar() {
   )
 }
 
-function TopBar() {
+function TopBar({ usage }: { usage: Usage }) {
   const s = useStore()
   const r = useRoute()
   const p = s.presence
@@ -161,6 +177,7 @@ function TopBar() {
         <ChevronRight className="size-3.5 text-zinc-500" aria-hidden />
         <span className="font-medium text-zinc-900">{r.page === 'project' ? r.project : TITLE[r.page]}</span>
       </nav>
+      <UsageChips usage={usage} />
       {p &&
         (p.open ? (
           <span className="flex h-7 items-center gap-1.5 rounded-full bg-emerald-50 pr-1 pl-2.5 text-xs font-medium whitespace-nowrap text-emerald-900 ring-1 ring-emerald-300" title="Critical targets still ask Touch ID on every go.">

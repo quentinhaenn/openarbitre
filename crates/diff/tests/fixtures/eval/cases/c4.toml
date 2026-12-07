@@ -1,0 +1,20 @@
+format = 1
+id = "c4"
+repo = "https://github.com/acme/demo"
+base = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+head = "ccccccccccccccccccccccccccccccccccccccc0"
+split = "test"
+changed = [
+  "db/001.sql",
+  "src/lib.rs",
+  "src/new.rs",
+]
+labelled = true
+
+[[decision]]
+category = "module"
+files = ["src/new.rs", "src/lib.rs"]
+
+[[decision]]
+category = "migration"
+files = ["db/001.sql"]

@@ -9,7 +9,8 @@ import sys
 
 from mutation import ZONES, RedError, read_zones, zone_of
 
-PROTECTED = (".github/", "scripts/", ".cargo/", ".gitleaksignore")
+PROTECTED = (".github/", "scripts/", ".cargo/", ".gitleaksignore", ".arbitre/")
+PROTECTED_FILES = ("action.yml",)  # exact paths: `startswith` would also match `action.ymlx`
 LABEL = "ci-change"
 
 
@@ -28,7 +29,7 @@ def judge(
     unreadable head `zones.toml` ⇒ red. Without label: non-empty list ⇒ red.
     With label: lists shown, red only if a path under `crates/` is touched.
     """
-    lines = [f"protected path touched: {c}" for c in changes if c.startswith(PROTECTED)]
+    lines = [f"protected path touched: {c}" for c in changes if c.startswith(PROTECTED) or c in PROTECTED_FILES]
     try:
         base = read_zones(zones_base)
         head = read_zones(zones_head)

@@ -1,0 +1,49 @@
+format = 1
+id = "lemmy-6761"
+repo = "https://github.com/LemmyNet/lemmy.git"
+pr = 6761
+title = "Add low_bandwidth_mode user setting (fixes #6616)"
+base = "d4fd3bce01ccd310ce695ee8a3c61518d3919869"
+head = "1e01405f282866a90d6f917ccaf2601fab34b1f4"
+split = "dev"
+changed = [
+  "crates/api/api/src/local_user/save_settings.rs",
+  "crates/db_schema/src/source/local_user.rs",
+  "crates/db_schema_file/src/enums.rs",
+  "crates/db_schema_file/src/schema.rs",
+  "crates/db_views/registration_applications/src/impls.rs",
+  "crates/db_views/site/src/api.rs",
+  "migrations/2026-11-11-000000-0000_low_bandwidth_mode/down.sql",
+  "migrations/2026-11-11-000000-0000_low_bandwidth_mode/up.sql",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+[[violation]]
+invariant = "probe-api-not-schema"
+file = "crates/api/api/src/local_user/save_settings.rs"
+line = 14
+[[violation]]
+invariant = "probe-api-not-schema"
+file = "crates/api/api/src/local_user/save_settings.rs"
+line = 15
+[[violation]]
+invariant = "probe-api-not-schema"
+file = "crates/api/api/src/local_user/save_settings.rs"
+line = 16
+[[violation]]
+invariant = "probe-api-not-schema"
+file = "crates/api/api/src/local_user/save_settings.rs"
+line = 17
+[[violation]]
+invariant = "probe-api-not-schema"
+file = "crates/api/api/src/local_user/save_settings.rs"
+line = 19
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

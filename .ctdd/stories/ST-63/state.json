@@ -1,0 +1,121 @@
+{
+  "feature": "ST-63 - Epics and roadmap in the tool",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": ".ctdd/cadre/04_plan.md - Plan v4.3: by epics, epic 2, ST-63",
+  "current_phase": "done",
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-63/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-63/02_specs.md",
+      "note": "A-1 answered (a) by Quentin 2026-12-07; A-2 to A-6 assumed at recommendation; revised after DA (repo validated, no by/verified, project derived in UI, drop via button)"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-63/03_archi.md",
+      "note": "epic = agents/epic/<name> record, not an item; no crates/agents/ change"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-63/04_plan.md",
+      "zones": ".ctdd/stories/ST-63/zones.toml",
+      "note": "3 PRs: T-1..T-3 declare and read (no dependency), T-4 join ST-52 rows (needs ST-52 server PR), T-5..T-7 epics on ST-52 Progress page + dist (needs ST-52 UI PR)"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-63/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "BLOCKED",
+          "findings": {
+            "blocking": [
+              "F-1",
+              "F-2",
+              "F-3",
+              "F-4"
+            ],
+            "major": [
+              "F-5",
+              "F-6",
+              "F-7"
+            ],
+            "minor": [
+              "F-8",
+              "F-9",
+              "F-10"
+            ]
+          }
+        },
+        {
+          "iteration": 2,
+          "verdict": "PASSES WITH RESERVATIONS",
+          "findings": {
+            "blocking": [],
+            "major": [
+              "R-1 (open: two asks to ST-52)"
+            ],
+            "minor": [
+              "R-2"
+            ]
+          }
+        }
+      ],
+      "verdict": "PASSES WITH RESERVATIONS",
+      "note": "A-7 and A-8 added to arbitrations; 7 findings addressed to ST-52"
+    },
+    "6_skeleton": {
+      "status": "done",
+      "note": "agents_epic.rs types and descriptors, tests for PR 1"
+    },
+    "7_implementation": {
+      "status": "done",
+      "note": "PR 1, PR 2 and PR 3 (T-5..T-7) done"
+    },
+    "8_review": {
+      "status": "done",
+      "note": "PR 1, PR 2 and PR 3 reviewed",
+      "file": ".ctdd/stories/ST-63/07_review.md"
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "agents_epic.rs: Epic, parse_stories, validation, codec",
+      "at": "2026-12-07T00:00:00+00:00"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "open, list, drop, registration (3 lines in agents.rs), CLI binary test, pilot names list",
+      "at": "2026-12-07T00:00:00+00:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "CONTRIBUTING bullet, glossary rows, docs/decisions/ST-63-epics.md",
+      "at": "2026-12-07T00:00:00+00:00"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "list joins ST-52 rows: one reader call, 20 distinct repos max, finished and stories_finished derived",
+      "at": "2026-12-07T00:00:00+00:00"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "roadmap.ts: toEpics, projectOf, byProject, outsideEpics, urgency, fold; node tests, wrong cases tried",
+      "at": "2026-12-07T05:50:00+00:00"
+    },
+    "T-6": {
+      "status": "done",
+      "note": "epics section and Drop (pilot, confirmation, window) on the Progress page, StoryTable shared; overview cards with progress, ranking critical + high, fold; greyed.ts",
+      "at": "2026-12-07T05:50:00+00:00"
+    },
+    "T-7": {
+      "status": "done",
+      "note": "dist rebuilt and committed",
+      "at": "2026-12-07T05:50:00+00:00"
+    }
+  }
+}

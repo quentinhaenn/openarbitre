@@ -1,0 +1,20 @@
+# Probe rules (ST-25): not repository policy, only to give the pre-labelling something to find.
+format = 1
+
+[[invariant]]
+name = "probe-automata-no-alloc-vec"
+description = "Probe: the engines do not import alloc::vec."
+from = "rust:regex_automata"
+never_imports = ["rust:alloc::vec"]
+
+[[invariant]]
+name = "probe-syntax-no-alloc-string"
+description = "Probe: the parser does not import alloc::string."
+from = "rust:regex_syntax"
+never_imports = ["rust:alloc::string"]
+
+[[invariant]]
+name = "probe-lite-no-alloc-vec"
+description = "Probe: the lite crate does not import alloc::vec."
+from = "rust:regex_lite"
+never_imports = ["rust:alloc::vec"]

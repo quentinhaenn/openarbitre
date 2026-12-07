@@ -6,13 +6,14 @@ use alloc::string::String;
 pub const VERSION: u32 = 1;
 
 /// Classes of the starting vocabulary (stored names, English; D-1).
-pub const KINDS: [&str; 6] = [
+pub const KINDS: [&str; 7] = [
     "finding",
     "decision",
     "trap",
     "convention",
     "file/component",
     "session",
+    "gesture",
 ];
 
 /// Which classes an end of a relation takes.

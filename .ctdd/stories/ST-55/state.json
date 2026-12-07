@@ -1,0 +1,79 @@
+{
+  "feature": "ST-55 - Global memory",
+  "current_phase": "8_review",
+  "cycle": "full (the read rule is authorization; crates/memory is a Full zone)",
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-55/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-55/02_specs.md"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-55/03_archi.md"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-55/04_plan.md"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-55/05_da_review.md"
+    },
+    "6_skeleton": {
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-55/07_review.md"
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "reach.rs",
+      "at": "2026-12-07"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "Locator::Gesture, has_path",
+      "at": "2026-12-07"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "Project::global, reserved name, gesture class",
+      "at": "2026-12-07"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "concerns gesture via existing filter",
+      "at": "2026-12-07"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "wiring project_of/locator; by-id scope check moved to its own security-fix PR",
+      "at": "2026-12-07"
+    },
+    "T-6": {
+      "status": "done",
+      "note": "memory_global.rs",
+      "at": "2026-12-07"
+    },
+    "T-7": {
+      "status": "done",
+      "note": "Panel, Knowledge, dist",
+      "at": "2026-12-07"
+    },
+    "T-8": {
+      "status": "done",
+      "note": "decision record, review",
+      "at": "2026-12-07"
+    }
+  }
+}

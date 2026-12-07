@@ -66,6 +66,7 @@ name = "arbitre"
 version = "0.1.0"
 dependencies = [
  "arbitre-agents",
+ "arbitre-calendar",
  "arbitre-core",
  "arbitre-diff",
  "arbitre-inbox",
@@ -94,6 +95,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "arbitre-ai"
+version = "0.1.0"
+dependencies = [
+ "arbitre-core",
+ "libc",
+ "serde_json",
+ "tiny_http",
+]
+
+[[package]]
+name = "arbitre-calendar"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "proptest",
+ "serde_json",
+]
+
+[[package]]
 name = "arbitre-core"
 version = "0.1.0"
 dependencies = [
@@ -108,6 +128,7 @@ version = "0.1.0"
 dependencies = [
  "arbitre-core",
  "proptest",
+ "sha2",
  "toml_edit",
  "tree-sitter",
  "tree-sitter-rust",

@@ -1,0 +1,2 @@
+note: woke session 977a93cc with its saved options (--effort, --name, --setting-sources, --settings, --permission-mode, --tools, --model).
+backgrounded · 977a93cc · s7-bg

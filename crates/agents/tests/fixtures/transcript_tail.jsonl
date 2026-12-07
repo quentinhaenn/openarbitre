@@ -1,0 +1,8 @@
+cut-in-half","message":{"model":"claude-haiku-4-5"}}
+{"type":"assistant","message":{"role":"assistant","model":"claude-opus-5-1"}}
+{"type":"user","sessionId":"977a93cc","message":{"role":"user","content":"hi"}}
+{"type":"assistant","isSidechain":false,"requestedModel":"sonnet","sessionId":"977a93cc","message":{"role":"assistant","model":"claude-sonnet-5-5","content":[]}}
+{"type":"user","message":{"role":"user","content":"go on"}}
+{"type":"assistant","isSidechain":true,"message":{"role":"assistant","model":"claude-haiku-4-5","content":[]}}
+{"type":"assistant","isSidechain":false,"message":{"role":"assistant","model":"<synthetic>","content":[]}}
+{"type":"system","message":{"model":"claude-opus-5-1"}}

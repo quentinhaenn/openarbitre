@@ -6,8 +6,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use arbitre_core::{
-    ActionError, Actor, Change, Item, ItemOp, ItemType, RecordState, StoredStatus, Value, is_work,
-    may_edit,
+    ActionError, Actor, Change, Item, ItemOp, ItemType, RecordState, StoredStatus, Value, may_edit,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -300,7 +299,7 @@ pub fn resolve<'a>(prefix: &str, items: &'a [Item]) -> Result<&'a Item, ActionEr
     let mut hits: Vec<&Item> = items
         .iter()
         .filter(|i| {
-            is_work(i)
+            crate::is_work(i)
                 && i.recipient == arbitre_core::Recipient::Pilot
                 && i.stored != StoredStatus::Deleted
                 && i.id.starts_with(prefix)

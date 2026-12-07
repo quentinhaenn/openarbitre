@@ -1,0 +1,64 @@
+{
+  "feature": "ST-24 - PR check in CI",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": ".ctdd/cadre/04_plan.md v4.3 epic 3, order 3; .ctdd/cadre/history/04_plan_v3.md ST-24",
+  "current_phase": "8_review",
+  "start_condition": "ST-23 merged (T-2 and T-3 depend on its Rule and report shape; T-1 and T-5 may start earlier)",
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-24/01_story.md",
+      "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7"],
+      "answers": {
+        "A-1": "Quentin 2026-12-07: default kept, merge-base of the revision and HEAD",
+        "A-2": "Quentin 2026-12-07: default kept, a weakening alone is an alert, exit 0; fail-on-weakened a follow-up",
+        "A-3": "Quentin 2026-12-07: default kept, a head-added bypass applies and is reported as bypass_added",
+        "A-4": "Quentin 2026-12-07: default kept, a refused base file is treated as none, with a note",
+        "A-5": "Quentin 2026-12-07: default kept, protect action.yml in the judge, in PR 2",
+        "A-6": "Quentin 2026-12-07: default kept, the Action builds arbitre from its own ref; prebuilt binary a follow-up",
+        "A-7": "Quentin 2026-12-07: default kept, require the check on main after a few green PRs (his gesture)"
+      }
+    },
+    "1b_ux": {"status": "done", "file": ".ctdd/stories/ST-24/01b_ux.md"},
+    "2_specs": {"status": "done", "file": ".ctdd/stories/ST-24/02_specs.md"},
+    "3_archi": {"status": "done", "file": ".ctdd/stories/ST-24/03_archi.md"},
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-24/04_plan.md",
+      "version": "2",
+      "zones": ".ctdd/stories/ST-24/zones.toml"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-24/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "PASSE AVEC RESERVES",
+          "findings": {"blocking": [], "major": ["F-1", "F-2", "F-3", "F-4", "F-5", "F-6", "F-7", "F-8"], "minor": ["F-9", "F-10", "F-11", "F-12", "F-13", "F-14", "F-15"]},
+          "resolution": "folded into specs and plan v2; no new iteration"
+        }
+      ]
+    },
+    "6_skeleton": {"status": "done", "note": "PR 1: tests first per task"},
+    "7_implementation": {"status": "done", "note": "PR 1 (T-1 to T-6); T-7, T-8 are PR 2"},
+    "8_review": {"status": "done", "file": ".ctdd/stories/ST-24/07_review.md", "note": "PR 1"}
+  },
+  "prs": {
+    "PR 1": "T-1 to T-6: crates/diff, crates/cli, action.yml, action/annotate.jq, docs",
+    "PR 2": "T-7, T-8: .github/workflows/diff-check.yml, scripts/lib/judge.py, test_ci.py; ci-change label by Quentin, no crates/ path"
+  },
+  "tasks": {
+    "T-1": {"status": "done", "note": "repo.rs: check_rev, merge_base, read_invariants_at, changed", "at": "2026-12-07T11:00:00+00:00"},
+    "T-2": {"status": "done", "note": "compare.rs: union, loosened, weakened", "at": "2026-12-07T11:00:00+00:00"},
+    "T-3": {"status": "done", "note": "check::run_union, report keys, schema, headline", "at": "2026-12-07T11:00:00+00:00"},
+    "T-4": {"status": "done", "note": "lib::check_against, wiring --base, precedence", "at": "2026-12-07T11:00:00+00:00"},
+    "T-5": {"status": "done", "note": "action.yml, action/annotate.jq, local runs", "at": "2026-12-07T11:00:00+00:00"},
+    "T-6": {"status": "done", "note": "CLI acceptance diff_base.rs, docs, glossary", "at": "2026-12-07T11:00:00+00:00"},
+    "T-7": {"status": "done", "note": "diff-check.yml: self, fixture 1/0/3, escaping", "at": "2026-12-07"},
+    "T-8": {"status": "done", "note": "judge.py PROTECTED_FILES exact match + test", "at": "2026-12-07"}
+  },
+  "ddd_zone": "core",
+  "mutation": "suspended (sprint v4.1); catch-up on crates/diff/src/{compare,check,report,repo,lib}.rs",
+  "da_max_iterations": 3
+}

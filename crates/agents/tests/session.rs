@@ -69,6 +69,7 @@ fn every_state_follows_every_state() {
                 tool_ref: Some("r".into()),
                 state: Some(from),
                 vocabulary_unknown: false,
+                resuming: false,
             };
             let raw = match to {
                 State::Active => ("busy", "blocked", ""),
@@ -99,6 +100,7 @@ fn obs(tool_ref: &str, (status, state, waiting): (&str, &str, &str)) -> Observat
         status: some(status),
         state: some(state),
         waiting_for: some(waiting),
+        ..Observation::default()
     }
 }
 
@@ -139,6 +141,7 @@ fn a_wait_seen_over_three_polls_alerts_once_and_wait_active_wait_alerts_twice() 
         tool_ref: Some("r".into()),
         state: None,
         vocabulary_unknown: false,
+        resuming: false,
     };
     let mut alerts = 0;
     for raw in [wait, wait, wait, busy, wait] {
@@ -157,6 +160,7 @@ fn a_failed_read_changes_nothing_and_a_good_read_without_the_session_loses_it_on
         tool_ref: Some("r".into()),
         state,
         vocabulary_unknown: false,
+        resuming: false,
     };
     for e in [
         ReadError::Timeout,
@@ -189,6 +193,7 @@ fn nothing_is_planned_when_nothing_changed() {
         tool_ref: Some("r".into()),
         state: Some(State::Active),
         vocabulary_unknown: false,
+        resuming: false,
     };
     assert_eq!(
         plan_poll(&[t], &Ok(vec![obs("r", ("busy", "blocked", ""))])),
@@ -234,35 +239,87 @@ fn identity_matches_only_its_own_digest() {
 #[test]
 fn a_missing_capability_marks_its_rule_watched_with_a_reason() {
     use Capability::*;
+    // nothing lacks but `ReplyToBusy`, which no launcher has (ST-38b RG-ST38b-3.8)
     let sim_all = SimLauncher::new();
-    let none: Vec<_> = watched_rules(
-        &arbitre_agents::launcher::Launcher::capabilities(&sim_all),
-        false,
+    let all = arbitre_agents::launcher::Launcher::capabilities(&sim_all);
+    let busy = watched_rules(&all, false, false);
+    assert_eq!(
+        busy.iter().map(|w| w.rule).collect::<Vec<_>>(),
+        ["reply to a busy session"]
     );
-    assert_eq!(none, vec![]);
+    assert_eq!(
+        busy[0].reason,
+        "delivered when the session is idle or stopped, never while it works"
+    );
     let caps = [Launch, ReadState, Restrict, Stop];
-    let rules: Vec<_> = watched_rules(&caps, false).iter().map(|w| w.rule).collect();
+    let rules: Vec<_> = watched_rules(&caps, false, false)
+        .iter()
+        .map(|w| w.rule)
+        .collect();
     assert_eq!(
         rules,
         [
-            "reply to a running session",
+            "push of a reply",
             "resume with link",
+            "reply to a busy session",
             "freshness of the tool's own report",
             "model in use",
-            "memory in the session"
+            "memory in the session",
+            "usage readings"
         ]
     );
-    let only_reply: Vec<_> = watched_rules(
-        &[SendReply, Resume, FreshReport, ModelEffective, Memory],
-        false,
+    let full = [
+        SendReply,
+        Resume,
+        FreshReport,
+        ModelEffective,
+        Memory,
+        UsageReport,
+    ];
+    let vocab = watched_rules(&full, true, false);
+    assert_eq!(
+        vocab.iter().map(|w| w.rule).collect::<Vec<_>>(),
+        ["reply to a busy session", "state vocabulary"]
     );
-    assert_eq!(only_reply, vec![]);
-    let vocab = watched_rules(
-        &[SendReply, Resume, FreshReport, ModelEffective, Memory],
-        true,
+}
+
+#[test]
+fn a_session_with_a_link_shows_the_identity_rule_and_one_without_does_not() {
+    use Capability::*;
+    let full = [
+        SendReply,
+        Resume,
+        FreshReport,
+        ModelEffective,
+        Memory,
+        UsageReport,
+    ];
+    let linked = watched_rules(&full, false, true);
+    let rules: Vec<_> = linked.iter().map(|w| w.rule).collect();
+    assert_eq!(
+        rules,
+        ["reply to a busy session", "identity after a resume"]
     );
-    assert_eq!(vocab.len(), 1);
-    assert_eq!(vocab[0].rule, "state vocabulary");
+    let plain = watched_rules(&full, false, false);
+    assert!(plain.iter().all(|w| w.rule != "identity after a resume"));
+}
+
+#[test]
+fn a_session_a_resume_reserved_is_left_alone_by_the_poll() {
+    // RG-ST38b-2.2: the poll cannot write the old `stopped` over the reservation
+    let mut t = Tracked {
+        id: "s-1".into(),
+        tool_ref: Some("sim-1".into()),
+        state: Some(State::Unknown),
+        vocabulary_unknown: false,
+        resuming: true,
+    };
+    let read = Ok(vec![obs("sim-1", ("", "stopped", ""))]);
+    assert_eq!(plan_poll(&[t.clone()], &read), vec![]);
+    t.resuming = false;
+    let ups = plan_poll(&[t], &read);
+    assert_eq!(ups.len(), 1);
+    assert_eq!(ups[0].state, State::Stopped);
 }
 
 #[test]

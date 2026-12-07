@@ -1,7 +1,7 @@
 // Hash routes: `#/<page>[/<project>][?g=<request id>]`. Back and Forward work because every place is one entry.
 import { useSyncExternalStore } from 'react'
 
-export const PAGES = ['overview', 'needs', 'today', 'sessions', 'prs', 'knowledge', 'progress', 'inbox', 'settings', 'project'] as const
+export const PAGES = ['overview', 'needs', 'today', 'sessions', 'prs', 'knowledge', 'progress', 'inbox', 'settings', 'project', 'new-project'] as const
 export type Page = (typeof PAGES)[number]
 export type Route = { page: Page; project?: string; g?: string }
 

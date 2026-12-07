@@ -117,6 +117,14 @@ class TestGraph(unittest.TestCase):
             m = meta({"arbitre-memory": ["arbitre-core", dst], dst: ["arbitre-core"], **base})
             self.assertTrue(graph.rule_edges(m), dst)
 
+    def test_inbox_and_prs_edges(self):
+        base = {"arbitre-core": []}
+        self.assertEqual(graph.rule_edges(meta({"arbitre-inbox": ["arbitre-core"], **base})), [])
+        self.assertEqual(graph.rule_edges(meta({"arbitre-prs": [], **base})), [])
+        self.assertTrue(graph.rule_edges(meta({"arbitre-prs": ["arbitre-core"], **base})))
+        self.assertTrue(graph.rule_edges(meta({"arbitre-inbox": ["arbitre-core", "arbitre-sqlite"],
+                                               "arbitre-sqlite": ["arbitre-core"], **base})))
+
     def test_module_edges(self):
         base = {"arbitre-core": []}
         for src, dst in (("arbitre-plan", "arbitre-diff"), ("arbitre-diff", "arbitre-sources"),
@@ -316,10 +324,17 @@ class TestJudge(unittest.TestCase):
         return judge.judge(changes, ZONES_BASE, ZONES_BASE if zones_head is None else zones_head, RS_BASE, set(labels))
 
     def test_protected_paths_red(self):
-        for path in ("scripts/lib/mutation.py", "scripts/ci.d/45-st05-prep.sh", ".github/workflows/ci.yml", ".gitleaksignore", ".cargo/config.toml"):
+        for path in ("scripts/lib/mutation.py", "scripts/ci.d/45-st05-prep.sh", ".github/workflows/ci.yml", ".gitleaksignore", ".cargo/config.toml", ".arbitre/invariants.toml"):
             rouge, lines = self.judge([path])
             self.assertTrue(rouge, path)
             self.assertTrue(any(path in l for l in lines))
+
+    def test_action_yml_exact_path_protected(self):
+        rouge, lines = self.judge(["action.yml"])
+        self.assertTrue(rouge)
+        self.assertEqual(lines, ["protected path touched: action.yml"])
+        self.assertFalse(self.judge(["action.ymlx", "docs/action.yml"])[0])
+        self.assertFalse(self.judge(["action.yml"], labels={"ci-change"})[0])
 
     def test_ctdd_and_crates_alone_green(self):
         self.assertFalse(self.judge([".ctdd/stories/ST-02/02_specs.md", "crates/core/src/merge.rs"])[0])

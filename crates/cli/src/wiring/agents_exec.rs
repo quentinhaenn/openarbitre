@@ -12,12 +12,10 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use arbitre_agents::exec::*;
-use arbitre_agents::gesture::is_critical;
 use arbitre_agents::key::rel_dir;
 use arbitre_agents::lease::{self, Launch, Running, TakeError, Taken, log_path, probe, stop_group};
 use arbitre_agents::pilot::CopyState;
 use arbitre_agents::refusal::*;
-use arbitre_agents::settings::Settings;
 use arbitre_core::{ActionDescriptor, ActionError, Author, Clock, Context, ItemOp, Output, Repo};
 use arbitre_core::{ModuleStore, Store, StoredStatus, Value, decode, encode};
 
@@ -182,7 +180,7 @@ impl<R: Repo> Agents<R> {
         };
         if recovery(Probe::Free, &g.l.ext) == Recovery::Lost {
             self.close_lost(ctx, &g).await?;
-            let why = "the previous run's outcome was lost and is now unknown; ask again to rerun";
+            let why = "the previous run's outcome was lost and is now unknown; do not run it again until the pilot has checked the live state or given a new go";
             return Err(refused(Refusal::new(OUTCOME_RECOVERED, "gesture", why)));
         }
         self.checks(ctx, &g, who).await?;
@@ -263,6 +261,8 @@ impl<R: Repo> Agents<R> {
         let fresh = read(ctx, &g.id).await?;
         // ponytail: a revoke racing this recheck is ST-44's field-level last-writer-wins (ST-37-executor.md)
         taker_rule(&fresh.l.facts()).map_err(refused)?;
+        // another take may have ended unknown since `take` read: the state read there is stale
+        outcome_guard(&fresh.l.ext).map_err(refused)?;
         let settings = ctx
             .store
             .state("settings", "pilot")
@@ -489,13 +489,11 @@ impl<R: Repo> Agents<R> {
     }
 }
 
-/// `critical_targets` read against the gesture; an unreadable setting counts as critical.
+/// Whether the gesture is critical; an unreadable setting or a failed read counts as critical.
 async fn critical_of<S: Store>(ctx: &Context<'_, S>, g: &Gest) -> bool {
-    let Ok(st) = ctx.store.state("settings", "pilot").await else {
-        return true;
-    };
-    let targets = st.and_then(|s| s.text("critical_targets"));
-    !Settings::from_text(targets.as_deref()).is_ok_and(|s| !is_critical(&s, &g.target, &g.command))
+    critical_targets(&ctx.store)
+        .await
+        .map_or(true, |c| c.is(&g.target, &g.command))
 }
 
 /// The first line the envelope prints: `taken`, or `refused\t<id>\t<message>`.
@@ -835,6 +833,46 @@ mod tests {
                 .contains(r#""cause":"interrupted""#)
         );
         assert_ne!(f.field(&id, "authorized"), "");
+    }
+
+    #[test]
+    fn a_real_revoke_and_grant_lift_the_lock_on_the_same_clock() {
+        // ST-72: presence blocks the page route in a binary test, so the pilot's actions run
+        // in-process; the go's `at` and the outcome's `at` come from the same clock
+        let _k = Kill("sleep 3007");
+        let f = fx("regrant");
+        let id = f.deposit("app");
+        let fp = f.field(&id, "fingerprint");
+        let s = |v: &str| Value::Str(v.into());
+        let pilot = |name: &str, input: Value| {
+            let ctx = f.ctx();
+            let agents = f.agents();
+            let run: LocalBoxFuture<'_, _> = agents.execute(name, input, &ctx);
+            block_on(run).expect("ready").expect(name);
+        };
+        let locked = || {
+            let ctx = f.ctx();
+            let g = block_on(read(&ctx, &id)).expect("ready").expect("read");
+            outcome_unknown_since_go(&g.l.ext)
+        };
+        let grant = || {
+            pilot(
+                "agents.gesture.grant",
+                object([("id", s(&id)), ("fingerprint", s(&fp))]),
+            )
+        };
+        f.clock.set(2_000);
+        grant();
+        let (log, _run) = f.running(&id, "sleep 3007", true);
+        f.interrupt(&id, &log).expect("interrupted");
+        assert!(f.field(&id, "last_outcome").contains(r#""at":2000"#));
+        assert!(locked(), "unknown outcome at the go's own time");
+        f.clock.set(3_000);
+        pilot("agents.gesture.revoke", object([("id", s(&id))]));
+        assert_eq!(f.field(&id, "authorized"), "");
+        grant();
+        assert!(f.field(&id, "authorized").contains(r#""at":3000"#));
+        assert!(!locked(), "a go given after the outcome unlocks");
     }
 
     #[test]

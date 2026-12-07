@@ -97,6 +97,7 @@ fn first_alert(wait_at: u64, offset: u64, fail_first: u32) -> Option<u64> {
         tool_ref: Some("sim-1".into()),
         state: None,
         vocabulary_unknown: false,
+        resuming: false,
     };
     let (mut now, mut n) = (offset, 0);
     while now <= wait_at + 120_000 {

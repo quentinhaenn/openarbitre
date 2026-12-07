@@ -115,6 +115,17 @@ pub fn map_observation(
 pub enum Alert {
     WaitingPermission,
     NotFound,
+    /// The launch's role has no declaration (ST-38b RG-ST38b-1.4).
+    RoleUndeclared,
+    /// The model in use is not the role's (ST-38b RG-ST38b-1.5).
+    ModelGap,
+    /// A pushed reply waited `D_PUSH` (ST-38b RG-ST38b-3.6).
+    ReplyUndelivered,
+    /// A pushed reply failed `K_TRIES` times.
+    ReplyFailed,
+    /// The conversation ended on a usage-limit rejection (ST-43 RG-ST43-3.2); the stored text
+    /// adds the lift time.
+    LimitHit,
 }
 
 impl Alert {
@@ -122,6 +133,11 @@ impl Alert {
         match self {
             Alert::WaitingPermission => "waiting for permission",
             Alert::NotFound => "session introuvable",
+            Alert::RoleUndeclared => "role undeclared",
+            Alert::ModelGap => "model gap",
+            Alert::ReplyUndelivered => "reply not delivered",
+            Alert::ReplyFailed => "reply failed",
+            Alert::LimitHit => "limit hit",
         }
     }
 }
@@ -229,17 +245,22 @@ pub fn launch_message(prompt: &str, memory: bool) -> Option<String> {
 }
 
 /// Every rule whose capability the tool lacks, then "state vocabulary" while a value is unknown.
-pub fn watched_rules(caps: &[Capability], vocabulary_unknown: bool) -> Vec<Watched> {
+pub fn watched_rules(caps: &[Capability], vocabulary_unknown: bool, linked: bool) -> Vec<Watched> {
     let table = [
         (
             Capability::SendReply,
-            "reply to a running session",
-            "no path to a running session",
+            "push of a reply",
+            "the tool cannot be woken with a message: the read route (agents reply) is the only one",
         ),
         (
             Capability::Resume,
             "resume with link",
             "not offered by this tool yet",
+        ),
+        (
+            Capability::ReplyToBusy,
+            "reply to a busy session",
+            "delivered when the session is idle or stopped, never while it works",
         ),
         (
             Capability::FreshReport,
@@ -256,12 +277,23 @@ pub fn watched_rules(caps: &[Capability], vocabulary_unknown: bool) -> Vec<Watch
             "memory in the session",
             "the tool is not told about the memory tools: `arbitre memory` stays available",
         ),
+        (
+            Capability::UsageReport,
+            "usage readings",
+            "not shown to run for a background session yet: the usage gauge may stay unavailable; limit hits are still read from the transcript",
+        ),
     ];
     let mut out: Vec<Watched> = table
         .into_iter()
         .filter(|(c, ..)| !caps.contains(c))
         .map(|(_, rule, reason)| Watched { rule, reason })
         .collect();
+    if linked {
+        out.push(Watched {
+            rule: "identity after a resume",
+            reason: "a copy or a conversation resumed outside may not carry the session identity: its deposits read as unverified",
+        });
+    }
     if vocabulary_unknown {
         out.push(Watched {
             rule: "state vocabulary",
@@ -296,6 +328,8 @@ pub struct Tracked {
     /// Last observed state, `None` before the first poll.
     pub state: Option<State>,
     pub vocabulary_unknown: bool,
+    /// A resume reserved it a moment ago: the poll leaves it alone (ST-38b RG-ST38b-2.2).
+    pub resuming: bool,
 }
 
 /// What a poll changes on one session.
@@ -315,7 +349,7 @@ pub fn plan_poll(sessions: &[Tracked], read: &Result<Vec<Observation>, ReadError
     };
     let mut out = Vec::new();
     for s in sessions {
-        let Some(tool_ref) = &s.tool_ref else {
+        let Some(tool_ref) = s.tool_ref.as_ref().filter(|_| !s.resuming) else {
             continue;
         };
         let (state, vocab) = match seen.iter().find(|o| &o.tool_ref == tool_ref) {

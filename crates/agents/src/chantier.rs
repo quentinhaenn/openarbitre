@@ -97,7 +97,7 @@ pub fn builtin() -> Vec<Spec> {
     ]
 }
 
-fn word(s: &str) -> bool {
+pub fn word(s: &str) -> bool {
     s.len() <= MAX_WORD && valid_name(s)
 }
 

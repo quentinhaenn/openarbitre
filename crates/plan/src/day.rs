@@ -2,6 +2,9 @@
 //! `.ctdd/stories/ST-59/`).
 
 use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+
+use crate::agenda::{Event, Response};
 
 /// Capacity of a day without a setting: 6 h.
 pub const DEFAULT_CAPACITY: u32 = 360;
@@ -49,6 +52,162 @@ pub fn decode_capacity(text: &str) -> Result<u32, String> {
         Ok(m @ 1..=MAX_CAPACITY) => Ok(m),
         _ => Err(text.to_string()),
     }
+}
+
+/// A span of epoch milliseconds, end excluded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Interval {
+    pub start: i64,
+    pub end: i64,
+}
+
+/// What the calendar says about one date (ST-09 RG-ST09-2, 3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DayCalendar {
+    pub date: String,
+    /// Minutes: the base minus the busy time; 0 on a closed day.
+    pub capacity: u32,
+    /// Weekend, or an absence overlaps the day.
+    pub closed: bool,
+    /// Merged counted events, clipped to the day.
+    pub busy: Vec<Interval>,
+    /// The day minus `busy`; empty on a closed day.
+    pub free: Vec<Interval>,
+}
+
+/// The local day of `date` in `tz`: 23 or 25 hours on a DST change.
+pub fn day_bounds(date: &str, tz: &jiff::tz::TimeZone) -> Option<Interval> {
+    let d: jiff::civil::Date = date.parse().ok()?;
+    let ms = |d: jiff::civil::Date| Some(d.to_zoned(tz.clone()).ok()?.timestamp().as_millisecond());
+    Some(Interval {
+        start: ms(d)?,
+        end: ms(d.tomorrow().ok()?)?,
+    })
+}
+
+fn available(e: &Event) -> bool {
+    !e.own && !e.free && e.response != Response::Declined
+}
+
+/// An event that takes time from the day.
+fn counted(e: &Event) -> bool {
+    available(e) && !e.all_day
+}
+
+/// Capacity, busy and free intervals of `date`, from the events overlapping it (any others are
+/// ignored). `None` when `date` is not a date.
+pub fn calendar_day(
+    base: u32,
+    date: &str,
+    tz: &jiff::tz::TimeZone,
+    events: &[Event],
+) -> Option<DayCalendar> {
+    let win = day_bounds(date, tz)?;
+    let weekday = date.parse::<jiff::civil::Date>().ok()?.weekday();
+    let overlaps = |e: &&Event| e.start < e.end && e.start < win.end && e.end > win.start;
+    let closed = matches!(
+        weekday,
+        jiff::civil::Weekday::Saturday | jiff::civil::Weekday::Sunday
+    ) || events
+        .iter()
+        .filter(overlaps)
+        .any(|e| available(e) && e.all_day);
+    let mut spans: Vec<Interval> = events
+        .iter()
+        .filter(overlaps)
+        .filter(|e| counted(e))
+        .map(|e| Interval {
+            start: e.start.max(win.start),
+            end: e.end.min(win.end),
+        })
+        .collect();
+    spans.sort_by_key(|i| i.start);
+    let mut busy: Vec<Interval> = Vec::new();
+    for i in spans {
+        match busy.last_mut() {
+            Some(last) if i.start <= last.end => last.end = last.end.max(i.end),
+            _ => busy.push(i),
+        }
+    }
+    let taken: i64 = busy.iter().map(|i| i.end - i.start).sum();
+    let minutes = u32::try_from((taken + 59_999) / 60_000).unwrap_or(u32::MAX);
+    let mut free = Vec::new();
+    if !closed {
+        let mut from = win.start;
+        for i in &busy {
+            if i.start > from {
+                free.push(Interval {
+                    start: from,
+                    end: i.start,
+                });
+            }
+            from = i.end;
+        }
+        if from < win.end {
+            free.push(Interval {
+                start: from,
+                end: win.end,
+            });
+        }
+    }
+    Some(DayCalendar {
+        date: date.to_string(),
+        capacity: if closed {
+            0
+        } else {
+            base.saturating_sub(minutes)
+        },
+        closed,
+        busy,
+        free,
+    })
+}
+
+/// Up to `n` consecutive dates from `from`; none when `from` is not a date.
+fn dates(from: &str, n: u32) -> Vec<String> {
+    let mut dates = Vec::new();
+    let mut d: Option<jiff::civil::Date> = from.parse().ok();
+    for _ in 0..n {
+        let Some(cur) = d else { break };
+        dates.push(cur.to_string());
+        d = cur.tomorrow().ok();
+    }
+    dates
+}
+
+/// The `n` days from `from` on no events: the base, weekends closed.
+pub(crate) fn bare_days(
+    base: u32,
+    tz: &jiff::tz::TimeZone,
+    from: &str,
+    n: u32,
+) -> Vec<DayCalendar> {
+    dates(from, n)
+        .iter()
+        .filter_map(|d| calendar_day(base, d, tz, &[]))
+        .collect()
+}
+
+/// `n` consecutive dates from `from`, one agenda read for all of them.
+pub async fn read_days(
+    agenda: &dyn crate::agenda::Agenda,
+    base: u32,
+    tz: &jiff::tz::TimeZone,
+    from: &str,
+    n: u32,
+) -> Result<Vec<DayCalendar>, crate::agenda::AgendaError> {
+    let dates = dates(from, n);
+    let (Some(first), Some(last)) = (dates.first(), dates.last()) else {
+        return Ok(Vec::new());
+    };
+    let (Some(a), Some(b)) = (day_bounds(first, tz), day_bounds(last, tz)) else {
+        return Ok(Vec::new());
+    };
+    let events = agenda.events(a.start, b.end).await?;
+    Ok(dates
+        .iter()
+        .filter_map(|d| calendar_day(base, d, tz, &events))
+        .collect())
 }
 
 #[cfg(test)]
