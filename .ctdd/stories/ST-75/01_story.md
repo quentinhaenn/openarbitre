@@ -34,5 +34,5 @@ Asked by Quentin on 2026-12-07 (issue #264). Replaces ST-12 A-10 ("the weekend i
 
 - T-1 `day.rs`: `WeekCaps`, `decode_day_capacity`, `calendar_day` closed on base 0, `bare_days` and `read_days` per weekday.
 - T-2 `dayplan.rs`, `lib.rs`: `capacity` per weekday, `plan.capacity.set` with `weekday`, `plan.capacity.show` output, `revalidate`.
-- T-3 Tests (`blocks.rs`, `agenda.rs`, `plan.rs`), a wrong case tried for each behaviour.
+- T-3 Tests (`blocks.rs`, `agenda.rs`, `plan.rs`, and `crates/cli/tests/plan.rs`: a default of 0 is now a refusal instead of a usage error, the weekday form works through the binary), a wrong case tried for each behaviour.
 - T-4 Phase 8 review (`reviewer` and `ponytail-review`, `07_review.md`), checks, PR.

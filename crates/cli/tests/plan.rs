@@ -409,9 +409,35 @@ fn slipped_capacity_overflow_and_push_through_the_binary() {
         60
     );
     assert_eq!(
-        c.fails(&["plan", "capacity", "set", "--minutes", "0"]).0,
+        c.fails(&["plan", "capacity", "set", "--minutes", "0"]).1,
+        "capacity_out_of_range",
+        "a default of 0 is refused"
+    );
+    let sat = ["plan", "capacity", "set", "--weekday", "sat", "--minutes"];
+    assert_eq!(c.ok(&[&sat[..], &["90"]].concat())["minutes"], 90);
+    let shown = c.ok(&["plan", "capacity", "show"]);
+    assert_eq!(
+        (&shown["sat"], &shown["sun"], &shown["mon"]),
+        (&90.into(), &0.into(), &60.into())
+    );
+    assert_eq!(
+        c.fails(&[&sat[..], &["1441"]].concat()).0,
         2,
         "the schema refuses it"
+    );
+    assert_eq!(
+        c.fails(&[
+            "plan",
+            "capacity",
+            "set",
+            "--weekday",
+            "funday",
+            "--minutes",
+            "5"
+        ])
+        .0,
+        2,
+        "the schema refuses an unknown weekday"
     );
     let (a, b, last) = (add("a", "30"), add("b", "30"), add("c", "20"));
     // planned the 15th = yesterday in Tokyo, though still the 15th in UTC
