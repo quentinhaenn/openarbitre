@@ -286,7 +286,12 @@ fn dogfooding_on_the_checkout() {
     let r = on_home(&home, &["diff", "check"], true);
     assert_eq!(r.code, 0, "{}", r.stdout);
     let data = success(&doc(&r));
-    assert_eq!(data["counts"]["invariants"], 2);
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.arbitre/invariants.toml");
+    let declared = std::fs::read_to_string(file)
+        .unwrap()
+        .matches("[[invariant]]")
+        .count();
+    assert_eq!(data["counts"]["invariants"], declared);
     assert_eq!(data["counts"]["suspect"], 0);
     assert_eq!(data["counts"]["unreadable"], 0);
     let nc: Vec<&str> = data["not_checked"]
