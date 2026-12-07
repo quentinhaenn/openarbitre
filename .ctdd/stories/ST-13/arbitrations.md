@@ -25,6 +25,8 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Cost, verified in the code**: there is no terminal route. `serve/routes.rs` refuses a `pilot_only` action on the generic route and conformance check 7 keeps `pilot_only` out of CLI and MCP; the earlier sentence "the pilot CLI route of `arbitre_pilot.rs` can carry it later" was wrong (the file says no surface offers them but the GUI). A terminal answer therefore means a foundation amendment (a new author or route), which this story does not make. Meanwhile the terminal user settles the situation with existing open actions (`plan.edit` shortens an item, `plan.move`, `plan.push`): the question then retires itself. What he cannot do from the terminal is "today anyway" on an urgent item that does not fit.
 - **Gap between PR 2 and PR 3**: PR 2 creates questions that nothing can answer until PR 3 puts them on the Today screen. Merge PR 2 and PR 3 back to back (or hold PR 2's question creation behind PR 3).
 - **Recommendation**: (a). Answer from the terminal only if it hurts in use, as its own foundation story.
+- **Default taken 2026-12-07**: (a), pilot-only answer; PR 2 and PR 3 merge back to back. The CONTRIBUTING frozen-contract line goes in PR 2 (no `ci-change` label: it is for `scripts/ci.d/`, `scripts/lib/`, `.github/`).
+
 
 ## A-5: When capacity grows, pull work forward?
 - **Options**: (a) no: show `free` minutes, you move items by hand; (b) propose pulling items from later days.
@@ -63,9 +65,13 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Options**: (a) keep the rule as written (window = rest of the week; asks every Friday); (b) look for room in the next 7 days (T+1 to T+7): a Friday item goes to Monday as a plain move; a question only when no day of those 7 has room but one later in the 14 does.
 - **Default**: (a), because it is your wording.
 - **Recommendation**: (b). It keeps the question for a real overload and is one constant in `arbitrate.rs`.
+- **Default taken 2026-12-07**: (b). Pushed items look for room in `T+1` to `T+7` (a Friday item goes to Monday as a plain move); an `overflow` question only when none of those has room and a day in `T+8` to `T+13` does. Specs RG-ST13-2 and 4, cases 19, 19b, 40.
+
 
 ## A-13: Order the questions: urgent first, the rest later?
 - **Question**: the story is size L and carries three question kinds. `overflow` is the Friday case above; `invalid` is the only one that edits a foreign item (type, title, drop) and needs `core::valid` scanning; `urgent` needs only `plan:<date>` answers.
 - **Options**: (a) all three in PR 2 as written; (b) PR 2 carries the `urgent` question only (answers `plan:<date>`, no foreign-item edit); `overflow` and `invalid` follow as their own small stories, and until then an overflowing item with no room is a warning, an invalid item stays out of the day silently; (c) as (b) with `overflow` kept (it is the same answer shape).
 - **Default**: (a) (the v3 completion criterion CONFLIT-1 is `invalid`).
 - **Recommendation**: (c) if the budget is tight: PR 1 (the proposal) is the value and ships first anyway; `invalid` is the only part that brings the foreign-item edits, and the answer action is much simpler without them.
+- **Default taken 2026-12-07**: the `invalid` question is cut (RG-ST13-7 deferred, cases 50 to 53 removed, AC-3.3 deferred); `urgent` and `overflow` stay. The answer's only option shape is `plan:<date>`: no foreign-item edit remains. The `invalid` question is a later story.
+

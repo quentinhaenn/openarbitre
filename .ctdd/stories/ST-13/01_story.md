@@ -8,7 +8,7 @@ The core of the agenda is arbitrating the daily load on top of the week plan. Ea
 
 The tool shows a **proposal of what moves**: which items stay today, which go to which later day of the week, which urgent item comes in today and what it pushes out. The pilot accepts it, or adjusts (accepts only some moves, or edits a day by hand and asks again). The week plan is **amended by that day's choices**: only the planned day of items on today's list is written, nothing is recomputed from scratch.
 
-Where the tool cannot decide, it **asks a question instead of guessing**: an urgent item that does not fit the day, an overflowing item with no room left in the week, an item made invalid by a merge. A question is an item of type decision in the foundation stack with a deterministic key (RG-13.7).
+Where the tool cannot decide, it **asks a question instead of guessing**: an urgent item that does not fit the day, an overflowing item with no room in the next seven days. (The item made invalid by a merge is deferred, A-13.) A question is an item of type decision in the foundation stack with a deterministic key (RG-13.7).
 
 This story is the interactive path, on demand, on a simulated or absent calendar. The overnight recompute (ST-11) comes later.
 
@@ -33,7 +33,7 @@ The pilot, each morning (or when his day changed), at the terminal or on the Tod
 - [ ] AC-1.1: The proposal lists today's items with a reason each: `slipped`, `new`, `urgent`, `planned` (already planned today); and the moves: item, reason (the same four words), the day it leaves (if any) and the day it goes to (today for a slipped or new item that stays, a later day for a pushed one).
 - [ ] AC-1.2: Items planned on a later day are never moved (INV-54); a later day's load counts in where pushed items fit.
 - [ ] AC-1.3: Today's capacity is net of calendar events and recurring blocks (ST-09, ST-12) and the proposal shows load before and after against it.
-- [ ] AC-1.4: With no urgent, slipped or new item the moves are exactly what `plan.overflow` shows today, except that the day they go to is the first later day of the week with room (not always tomorrow), and a closed day keeps nothing (`plan.overflow` keeps the first task even then).
+- [ ] AC-1.4: With no urgent, slipped or new item the moves are exactly what `plan.overflow` shows today, except that the day they go to is the first later day of the next seven with room (not always tomorrow), and a closed day keeps nothing (`plan.overflow` keeps the first task even then).
 - [ ] AC-1.5: The result depends only on stored data, the calendar and the clock, not on the device (AC-1.5 of ST-12).
 
 ### US-2: Accept it, or adjust
@@ -47,8 +47,8 @@ The pilot, each morning (or when his day changed), at the terminal or on the Tod
 **As** the pilot, **I want** a question with concrete choices where there is no right answer, **so that** the tool never guesses.
 
 - [ ] AC-3.1: An urgent or overdue item that does not fit today (even with every other item pushed out) produces one question when it has two or more choices: plan it today anyway (over capacity), or plan it on the first later day where it fits.
-- [ ] AC-3.2: An item pushed out of today with no room left in this week produces one question when a day after the week has room: keep it today (over capacity), or move it to that day. With no such day there is no question, a warning instead (`too_long` or `no_room`), and the item stays.
-- [ ] AC-3.3: An item invalid after a merge (title empty, dated commitment without due date) produces one question, with two choices that need no typed value.
+- [ ] AC-3.2: An item pushed out of today with no room left in this week produces one question when a day after the next seven has room: keep it today (over capacity), or move it to that day. With no such day there is no question, a warning instead (`too_long` or `no_room`), and the item stays.
+- [~] AC-3.3: deferred (A-13): the question for an item invalid after a merge is not in this story.
 - [ ] AC-3.4: While a question is open, nothing related to its item moves; the other moves of the proposal still apply.
 - [ ] AC-3.5: Answering applies the chosen effect, closes the question and changes nothing else, in one write; answering a closed question is refused.
 - [ ] AC-3.6: Two devices computing the same situation produce the same question id; after a merge there is one question. The same situation never gives two open questions (RG-13.7).

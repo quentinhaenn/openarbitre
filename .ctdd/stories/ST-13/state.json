@@ -21,15 +21,12 @@
         "A-1",
         "A-2",
         "A-3",
-        "A-4",
         "A-5",
         "A-6",
         "A-7",
         "A-8",
         "A-9",
-        "A-10",
-        "A-12",
-        "A-13"
+        "A-10"
       ],
       "note": "defaults hold until answered"
     },
@@ -40,7 +37,7 @@
     "4_plan": {
       "status": "done",
       "file": ".ctdd/stories/ST-13/04_plan.md",
-      "version": 3,
+      "version": 4,
       "zones": ".ctdd/stories/ST-13/zones.toml"
     },
     "5_da": {
@@ -100,7 +97,7 @@
           "changes_applied": true
         }
       ],
-      "note": "iteration 2 is an independent read; fixes applied to 02-04 (plan v3); choices A-4, A-12, A-13 for Quentin"
+      "note": "iteration 2 independent; defaults taken 2026-12-07: A-4 keep pilot-only, A-12 look T+1..T+7, A-13 invalid question cut"
     }
   },
   "tasks": {
@@ -136,7 +133,7 @@
     },
     "T-7": {
       "status": "todo",
-      "note": "two-store merge and invalid-merge tests; 07_review.md; PR 2",
+      "note": "two-store merge test; answer atomicity; 07_review.md; PR 2",
       "at": ""
     },
     "T-8": {

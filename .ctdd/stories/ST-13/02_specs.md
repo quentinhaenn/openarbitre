@@ -6,11 +6,11 @@ Sources: `01_story.md`, SPEC-US-13 (RG-13.3, 13.5, 13.7, RG-G6), ST-12 specs (`.
 | Term | Definition |
 |---|---|
 | today `T` | the clock's local date, read once. |
-| week `W` | `week::window(T, None, None)`: from `T` through the Sunday of its week, or through the Sunday of the next week when `T` is a Saturday or a Sunday (ST-12 RG-ST12-1). |
-| horizon `H` | the 14 days from `T`. One agenda read for `H` (`capacities`); `W` is a prefix of `H`. |
+| pushing window `P` | the 7 days after `T` (`T+1` to `T+7`), a prefix of `H` (A-12: a Friday item goes to Monday as a plain move; the week's Sunday is not a limit). |
+| horizon `H` | the 14 days from `T`. One agenda read for `H` (`capacities`); `P` is a prefix of `H`. |
 | `cap(d)` | effective capacity of day `d`: calendar (or setting, weekend closed) minus recurring blocks (ST-12 RG-ST12-2). 0 on a closed day. |
 | question item | an item of type `pending_decision` created by module `plan` with an id starting `plan-q-` (RG-ST13-6). It is not work: it has no load and never moves. |
-| day list `L` | the active stack members of the pilot (not question items; not invalid items, RG-ST13-7) whose planned day is none, undecodable, or `≤ T`; in stack order `(rank, id)`. |
+| day list `L` | the active stack members of the pilot (not question items) whose planned day is none, undecodable, or `≤ T`; in stack order `(rank, id)`. |
 | later items | members planned after `T`. `load(d)` = Σ duration of the later items planned on `d`, for `d` in `H`. |
 | `rem(d)` | `cap(d) − load(d) −` minutes already sent to `d` by this proposal. May be negative. |
 | why | per item of `L`, in this precedence: `urgent`, `slipped` (planned before `T`), `new` (no planned day, or one that does not decode), `planned` (planned `T`). |
@@ -36,7 +36,7 @@ k = length of the longest prefix of R whose durations sum to ≤ max(room, 0)
 if cap(T) > 0 and stay is empty and unfit is empty and R is not empty: k = max(k, 1)   # ST-59: a lone first task is kept
 stay += R[..k]; pushed = R[k..]
 for e in pushed (stack order):
-    d = first d in W, d > T, with rem(d) ≥ duration(e)
+    d = first d in P with rem(d) ≥ duration(e)
     if d exists:  move e to d; rem(d) −= duration(e)
     else: no-room handling (RG-ST13-4)
 ```
@@ -52,13 +52,12 @@ for e in pushed (stack order):
 - `before = Σ duration(L)`; `after = Σ duration` of the items that remain on today's list after the changes: `stay`, unfit items and items of no-room handling. `over(x) = max(0, x − cap(T))`. Both are in the answer with `cap(T)` and `cap(T)`'s `blocks`; `free = max(0, cap(T) − after)` is shown so the pilot sees when capacity grew (no pull from later days, A-5).
 
 ## RG-ST13-4: When the tool asks `@Invariant`
-A question exists only with two or more concrete options (RG-13.5). Option keys: `plan:<YYYY-MM-DD>` (set the item's planned day to that date), `type:gesture`, `title:untitled`, `drop`. Each option has a label saying its effect (day, minutes used, minutes over).
+A question exists only with two or more concrete options (RG-13.5). The only option key is `plan:<YYYY-MM-DD>` (set the item's planned day to that date); no option edits the item itself. Each option has a label saying its effect (day, minutes used, minutes over).
 - **`urgent`** (item `u` in `unfit`): options `plan:<T>` (today anyway, `over` minutes over capacity) and `plan:<d>` where `d` is the first day `> T` in `H` with `cap(d) − load(d) ≥ duration(u)`; no such `d`: no question.
-- **`overflow`** (item `e` pushed with no day in `W`): options `plan:<T>` (keep today, over capacity) and `plan:<d>` where `d` is the first day in `H` after `W` with `cap(d) − load(d) − (minutes sent there) ≥ duration(e)`; no such `d`: no question.
+- **`overflow`** (item `e` pushed with no day in `P`, A-12): options `plan:<T>` (keep today, over capacity) and `plan:<d>` where `d` is the first day in `H` after `P` (`T+8` to `T+13`) with `cap(d) − load(d) − (minutes sent there) ≥ duration(e)`; no such `d`: no question.
 - No question: a warning instead, `too_long` (duration longer than the widest `cap` of `H`, which is open) or `no_room`; the item keeps its day (no change). The word is the one ST-12 uses (RG-ST12-3).
-- **`invalid`** (RG-ST13-7).
 - A question exists per item (one question per item and situation); its title names the item, its minutes and what is wrong.
-- Question ids (RG-13.7) are the key itself: `plan-q-urgent-<T>-<item id>`, `plan-q-overflow-<T>-<item id>`, `plan-q-invalid-<reason>-<item id>` (`reason` is `title` or `due`; `T` is `YYYY-MM-DD`, so the kind and the date have fixed shapes and the id is unambiguous). Same situation, same id, on every device. No hash: no new FNV copy (`core::item_id` and `agents::key` already hold two), no collision to guard.
+- Question ids (RG-13.7) are the key itself: `plan-q-urgent-<T>-<item id>`, `plan-q-overflow-<T>-<item id>` (`T` is `YYYY-MM-DD`, so the kind and the date have fixed shapes and the id is unambiguous). Same situation, same id, on every device. No hash: no new FNV copy (`core::item_id` and `agents::key` already hold two), no collision to guard.
 
 ## RG-ST13-5: Question lifecycle `@Property`
 - **Open**: apply creates the question item for every derived key whose id does not exist: type `pending_decision`, recipient pilot, creator `plan`, `origin_object` = the item, `options`, title. Created in the same write as the accepted changes.
@@ -71,14 +70,13 @@ A question exists only with two or more concrete options (RG-13.5). Option keys:
 - A question item (creator `plan`, type `pending_decision`, id `plan-q-…`) is in the stack like any decision of the pilot, but is excluded from: the day list, `plan.day`/`overflow`/`push` load, the week plan's candidates (ST-12) and every change of this story. One predicate, `Pile::is_plan_question`, used by all.
 - The generic pilot routes `arbitre.item.choose`, `done` and `reopen` refuse a question item, recognised by the predicate and not by the id prefix alone: `use_item_answer` (as `ph-`/`cl-` items, `arbitre_pilot.rs` `guard`); the answer is `arbitre.item.answer`.
 
-## RG-ST13-7: Invalid items `@Invariant`
-- An active pilot member `i` with `core::valid(i)` failing is **invalid**: empty title (`reason title`) or a dated commitment without due date (`reason due`); title is checked first. It is excluded from `L` (no load, no move) and derives one `invalid` question: reason `title`: options `title:untitled` ("Title it (untitled)") and `drop`; reason `due`: options `type:gesture` ("Make it a gesture, keep the title") and `drop`.
-- `drop` sets the item `Deleted` (a tombstone; the discarded values stay in the log, RG-2.4). The scan is by `plan.arbitrate.apply`; `Module::revalidate` is not extended (it receives only the module's own records).
+## RG-ST13-7: Invalid items: deferred (A-13)
+- No `invalid` question in this story: an item made invalid by a merge stays in the day list as any item; the pilot fixes it with `plan.edit`. It is the only question kind that would edit a foreign item, and it is left to its own story (the v3 CONFLIT-1 criterion moves with it).
 
 ## RG-ST13-8: Actions `@Invariant`
 - `plan.arbitrate {}`: not mutating, like `plan.day` it ranks first-sight items. Answer: `{date, agenda, capacity, blocks, before, after, free, stay: [{id, title, duration, why}], moves: [{id, title, duration, why, from?, to}], questions: [{id, kind, item, title, options: [{key, label}], state}], retire: [id], warnings: [{id, title, duration, reason}], changes: [..]}`. `state` is `new` (to be created), `open` or `closed`. `before`/`after` are `{load, over}`. `changes` are the ids and days of every move, in stack order; `questions` sorted by id.
 - `plan.arbitrate.apply {changes?}`: mutating, open to any caller (A-4). Recomputes. With `changes` given (a comma-separated or list of `id@day`, an empty text is the empty set): every given change must be in the recomputed `changes`, else refusal `proposal_changed`, nothing written; given a subset, only those are written. With none given: all. In one write: the accepted planned days (extension record created when missing, as `plan.push`), the question items to create, the question items to retire. Returns `{planned, asked, retired}`.
-- `arbitre.item.answer {id, option}`: `pilot_only` (`Author::UiUser` only), wiring layer (`arbitre_pilot.rs`, next to `arbitre.item.choose`; the name stays under `item` because a first command word `plan` would be reserved by the foundation and the catalogue would refuse the module `plan`, `Catalog::build`). Refusals: `not_a_question` (not a question item), `question_closed`, `option_invalid` (not among the stored options), `question_stale` (a `plan:<date>` option dated before today). Effect and `Choose` in one apply as the pilot: `plan:<date>` writes the planned day (extension record created when missing); `type:gesture` updates the type; `title:untitled` the title; `drop` sets `Deleted`; then the question is chosen and `Done`. Nothing else changes (RG-13.5).
+- `arbitre.item.answer {id, option}`: `pilot_only` (`Author::UiUser` only), wiring layer (`arbitre_pilot.rs`, next to `arbitre.item.choose`; the name stays under `item` because a first command word `plan` would be reserved by the foundation and the catalogue would refuse the module `plan`, `Catalog::build`). Refusals: `not_a_question` (not a question item), `question_closed`, `option_invalid` (not among the stored options), `question_stale` (a `plan:<date>` option dated before today). Effect and `Choose` in one apply as the pilot: `plan:<date>` writes the planned day (extension record created when missing); then the question is chosen and `Done`. Nothing else changes (RG-13.5).
 - Neither apply action touches durations, ranks or priorities beyond first-sight ranking.
 
 ## Cases
@@ -102,7 +100,8 @@ A question exists only with two or more concrete options (RG-13.5). Option keys:
 | 16 | today closed, list of three items and one urgent | the three go to later days, urgent asks | 2, 4 |
 | 17 | cap 360, first item 480 alone, nothing urgent | kept (ST-59) | 2 |
 | 18 | same with an urgent 60 coming in | the lone-task rule does not apply (`stay` not empty): the 480 is in `pushed` but no day has 480 free, so warning `too_long`, no change, it stays; `after` 540, `over` 180 | 2, 4 |
-| 19 | Friday, window Fri-Sun, pushed item, Monday has room | `overflow` question: `plan:Fri`, `plan:Mon` | 4 |
+| 19 | Friday, pushed item, Monday has room | plain move to Monday, no question (A-12) | 2 |
+| 19b | pushed item, no room in `T+1` to `T+7`, room on `T+9` | `overflow` question: `plan:<T>`, `plan:<T+9>` | 4 |
 | 20 | pushed item, every day of the 14 full | no question, warning `no_room`, no change | 4 |
 | 21 | pushed item longer than the widest open day | warning `too_long` | 4 |
 | 22 | item with an open urgent question, then the pilot shortens it so it fits | question retired; the item gets its change; nothing moved while it was open | 5 |
@@ -123,7 +122,7 @@ A question exists only with two or more concrete options (RG-13.5). Option keys:
 | 37 | same data in two insertion orders | identical output | 2 |
 | 38 | planned day stored as `soon` | new | 2 |
 | 39 | planned today, capacity dropped | tail pushed to a later day | 2 |
-| 40 | `T` a Saturday | `cap(T)` 0: all of `L` goes to Monday or later (window = next week) | 1, 2 |
+| 40 | `T` a Saturday | `cap(T)` 0: all of `L` goes to Monday or later (`P` = Sunday to next Saturday) | 1, 2 |
 | 41 | question item exists in the stack | not in `L`, `before`, week plan, `plan.day` load | 6 |
 | 42 | same situation computed on two devices, then merged | same id (`plan-q-urgent-<T>-<id>`); one question item after the exchange | 4, 5 |
 | 43 | open question, the pilot lowers the duration so it fits | next apply retires it (`Deleted`), `retire` lists it | 5 |
@@ -133,18 +132,15 @@ A question exists only with two or more concrete options (RG-13.5). Option keys:
 | 47 | answer a closed question; unknown option; non-question id; author CLI/assistant | `question_closed`; `option_invalid`; `not_a_question`; `pilot_only` (through the dispatcher, as the memory answer test does: `execute` alone never checks it); nothing written | 8 |
 | 48 | answer `plan:<yesterday>` | `question_stale`, nothing written | 8 |
 | 49 | `arbitre.item.choose`/`done`/`reopen` on a question item | `use_item_answer` | 6 |
-| 50 | simulated merge: A makes it a dated commitment with a due date, B later clears the due date; exchange | merged item invalid, one `invalid` question (`type:gesture`, `drop`) | 7, 4 |
-| 51 | invalid item, empty title | question `title:untitled`, `drop` | 7 |
-| 52 | invalid item | no load, no move; stays out of `L` | 7 |
-| 53 | answer `type:gesture` / `drop` | item valid / `Deleted`; question `Done` | 7, 8 |
-| 54 | apply twice on a fresh invalid item | one question item | 5 |
+| 54 | apply twice on a fresh urgent unfit item | one question item | 5 |
 | 55 | Monday, item due Tuesday ranked last, Monday full of planned items, Tuesday full of later items, Wednesday free | round 1 pushes it to Wednesday, after its due date: it becomes urgent, round 2 takes it first today (change `@Mon`, why `urgent`) and the tail of the others is pushed; not a silent push to Wednesday | 2 |
 | 56 | an urgent question is open, the agenda then fails (setting capacity) and the apply runs | the open question is **not** retired; with the agenda back it is still the one open question | 5 |
 | 57 | the pilot shortens an urgent item (question retired), then lengthens it again the same day | no second question (id taken), item over capacity, warning only: Known consequence | 5 |
 
 ## Known consequences (not defects)
 - An item with an open question stays where it is: until the pilot answers, the day can be over capacity by it (`after` shows it).
-- A question never comes back for the same key once closed (answered or retired): an item that becomes invalid again after being fixed gets no second question (same key, id taken); an answered urgent question is not re-asked the same day.
+- A question never comes back for the same key once closed (answered or retired): an answered urgent question is not re-asked the same day.
+- Not in this story (A-13): the `invalid` question (merge-broken items stay in the list), the only kind that edited a foreign item.
 - Nothing is pulled forward from later days when capacity grew (A-5); `free` tells the pilot.
 - Questions are not rate-limited: five overflowing items give five questions. Grouping is deferred (RENVOI-6, A-6).
 - Two devices with different calendars derive different options for one key: the fields merge per field (last write wins) and the pilot sees one question.
