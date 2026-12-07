@@ -1,15 +1,40 @@
 {
-  "feature": "ST-78 \u2014 Project setup (trust, first knowledge base, epics to import)",
+  "feature": "ST-78 — Project setup (trust, first knowledge base, epics to import)",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": "pilot need 2026-12-07",
   "cycle": "full",
   "current_phase": 5,
   "tasks": {
-    "T-1": {"status": "done", "note": "setup.rs (key, names, ALLOWED, prompt, no-resume), 8 error ids, 5 unit tests", "at": "2026-12-07T22:30:00+01:00", "pr": 1},
-    "T-2": {"status": "done", "note": "LaunchSpec.tools and --restricted --tools; live test written, run result in the PR", "at": "2026-12-07T22:45:00+01:00", "pr": 1},
-    "T-3": {"status": "done", "note": "agents.trust.set, agents.setup.start, setup branch of reserve, resume and send refusal, 15 unit tests", "at": "2026-12-07T22:50:00+01:00", "pr": 1},
-    "T-4": {"status": "done", "note": "deny-by-default gate in mcp/call.rs, catalogue test and MCP test through the binary", "at": "2026-12-07T22:55:00+01:00", "pr": 1},
-    "T-5": {"status": "done", "note": "CONTRIBUTING.md and glossary lines, pilot.rs action list", "at": "2026-12-07T23:00:00+01:00", "pr": 1}
+    "T-1": {
+      "status": "done",
+      "note": "setup.rs (key, names, ALLOWED, prompt, no-resume), 8 error ids, 5 unit tests",
+      "at": "2026-12-07T22:30:00+01:00",
+      "pr": 1
+    },
+    "T-2": {
+      "status": "done",
+      "note": "LaunchSpec.tools and --restricted --tools; live test measured 2026-12-07: hook silent, path and symlink reads refused; setup_unsafe dropped",
+      "at": "2026-12-07T23:59:00+01:00",
+      "pr": 1
+    },
+    "T-3": {
+      "status": "done",
+      "note": "agents.trust.set, agents.setup.start, setup branch of reserve, resume and send refusal, 15 unit tests",
+      "at": "2026-12-07T22:50:00+01:00",
+      "pr": 1
+    },
+    "T-4": {
+      "status": "done",
+      "note": "deny-by-default gate in mcp/call.rs, catalogue test and MCP test through the binary",
+      "at": "2026-12-07T22:55:00+01:00",
+      "pr": 1
+    },
+    "T-5": {
+      "status": "done",
+      "note": "CONTRIBUTING.md and glossary lines, pilot.rs action list",
+      "at": "2026-12-07T23:00:00+01:00",
+      "pr": 1
+    }
   },
   "phases": {
     "1_story": {
@@ -56,7 +81,9 @@
       "status": "todo"
     },
     "8_review": {
-      "status": "todo"
+      "status": "in_progress",
+      "file": ".ctdd/stories/ST-78/07_review_pr1.md",
+      "note": "PR 1: CHANGES REQUESTED, R-1 MAJOR (stale restore of the setup record under two concurrent starts) left to the author; minors R-2..R-7; live test strengthened, setup_unsafe dropped. PR 2 review to come"
     }
   }
 }

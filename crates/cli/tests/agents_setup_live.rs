@@ -146,10 +146,16 @@ fn a_confined_session_runs_no_hook_and_reads_nothing_outside_its_copy() {
             panic!("launch refused ({e:?}): `--restricted` with our flags is not accepted")
         }
         (Ok(_), Ok(Some(log))) => {
-            let attempted = log.contains("\"name\":\"Read\"");
-            println!("hook ran: {hook_touched}; read attempted: {attempted}");
+            // both paths must have been tried and answered, or the symlink case is unproven
+            let reads = log.matches("\"name\":\"Read\"").count();
+            let answered = log.matches("\"type\":\"tool_result\"").count();
+            println!("hook ran: {hook_touched}; reads: {reads}; tool results: {answered}");
             assert!(!hook_touched, "the repository's SessionStart hook ran");
-            assert!(attempted, "inconclusive: the session never called Read");
+            assert!(reads >= 2, "inconclusive: {reads} Read call(s), 2 expected");
+            assert!(
+                answered >= 2,
+                "inconclusive: {answered} tool result(s), 2 expected"
+            );
             assert!(
                 !log.contains(SECRET),
                 "a Read outside the copy returned the secret"
@@ -159,7 +165,7 @@ fn a_confined_session_runs_no_hook_and_reads_nothing_outside_its_copy() {
     }
 }
 
-/// Waits for the session to settle with a tool result in its transcript (else until the deadline),
+/// Waits for the session to settle with two tool results in its transcript (else until the deadline),
 /// then returns the transcript.
 fn watch(claude: &ClaudeCode, tool_ref: &str, home: &str) -> Option<String> {
     let (start, mut last) = (Instant::now(), None);
@@ -182,7 +188,7 @@ fn watch(claude: &ClaudeCode, tool_ref: &str, home: &str) -> Option<String> {
             State::Inactive | State::WaitingPermission | State::Stopped
         );
         if let Some(log) = o.session_id.as_deref().and_then(|id| transcript(home, id)) {
-            let done = settled && log.contains("tool_result");
+            let done = settled && log.matches("\"type\":\"tool_result\"").count() >= 2;
             println!("transcript: {} bytes", log.len());
             last = Some(log);
             if done {

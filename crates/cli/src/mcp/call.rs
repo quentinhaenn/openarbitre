@@ -202,15 +202,6 @@ mod tests {
         assert_eq!(got, want);
         let refused = c.actions().len() - passes.len();
         assert!(refused > 100, "{refused}");
-        for a in c.actions() {
-            let r = setup::check_allowed(&a.name);
-            assert_eq!(
-                r.is_ok(),
-                setup::ALLOWED.contains(&a.name.as_str()),
-                "{}",
-                a.name
-            );
-        }
     }
 
     #[test]
