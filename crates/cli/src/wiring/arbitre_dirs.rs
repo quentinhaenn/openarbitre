@@ -5,13 +5,15 @@ use std::path::{Path, PathBuf};
 
 use arbitre_core::{ActionDescriptor, ActionError, Value};
 
+use super::memory::pilot;
 use super::{Env, action, list, object, prop, string, text};
 
 pub const NAME: &str = "arbitre.dirs.list";
 const CAP: usize = 30;
 
 pub fn descriptors() -> Vec<ActionDescriptor> {
-    vec![action(
+    // Interface only (path picker); `pilot` implies `mutating`, it writes nothing.
+    vec![pilot(action(
         NAME,
         "Subdirectories under the home directory whose path starts with the typed absolute path.",
         vec![prop(
@@ -26,7 +28,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             true,
             list(string(None)),
         )],
-    )]
+    ))]
 }
 
 /// Directories of `typed`'s parent whose name starts with its last segment; a trailing `/` lists the children.
@@ -122,6 +124,17 @@ mod tests {
             "path_invalid"
         );
         assert!(!names(&h, &format!("{t}/work/")).contains(&"/work/out".to_string()));
+    }
+
+    #[test]
+    fn the_action_is_offered_to_the_interface_only() {
+        use arbitre_core::{Author, check_pilot};
+        let a = &descriptors()[0];
+        assert!(a.pilot_only);
+        assert!(check_pilot(a, Author::UiUser).is_ok());
+        for who in [Author::CliUser, Author::Assistant, Author::System] {
+            assert_eq!(check_pilot(a, who).unwrap_err().id(), "pilot_only");
+        }
     }
 
     #[test]
