@@ -8,6 +8,7 @@ mod actions;
 pub mod current;
 pub mod day;
 mod dayplan;
+pub mod duration;
 mod item;
 pub mod score;
 pub mod stack;
@@ -341,6 +342,22 @@ impl Pile {
             .unwrap_or_else(|| Extension::default_for(item.kind))
     }
 
+    /// The durations the pilot fixed, on items not deleted; an undecodable extension counts for none.
+    fn corrections(&self) -> Vec<duration::Correction> {
+        self.items
+            .iter()
+            .filter(|i| is_work(i) && i.stored != StoredStatus::Deleted)
+            .filter_map(|i| {
+                let ext = Extension::decode(self.record(&i.id)?, i.kind).ok()?;
+                (ext.origin == Origin::Fixed).then(|| duration::Correction {
+                    kind: i.kind,
+                    title: i.title.clone(),
+                    minutes: ext.duration,
+                })
+            })
+            .collect()
+    }
+
     fn find(&self, id: &str) -> Option<&Item> {
         self.items.iter().find(|i| i.id == id)
     }
@@ -443,6 +460,10 @@ async fn add<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Act
         ));
     }
     let mut ext = Extension::default_for(kind);
+    if minutes_of(input).is_none() {
+        let pile = Pile::load(&ctx.store, None).await?;
+        ext.duration = duration::propose(kind, title, &pile.corrections());
+    }
     if let Some(p) = str_of(input, "priority").and_then(Priority::from_word) {
         ext.priority = p;
     }
