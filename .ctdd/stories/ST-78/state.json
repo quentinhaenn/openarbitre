@@ -3,7 +3,7 @@
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": "pilot need 2026-12-07",
   "cycle": "full",
-  "current_phase": 4,
+  "current_phase": 5,
   "phases": {
     "1_story": {
       "status": "validated",
@@ -39,7 +39,10 @@
       "note": "2 PRs: T-1..T-5 (Full list), T-6..T-9 (Std, Gen)"
     },
     "5_da": {
-      "status": "todo"
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-78/05_da_review.md",
+      "verdict": "BLOCKED",
+      "note": "blocking F-1 (project hooks bypass --tools), F-2 (epic.open not pilot_only, MCP surface), F-9/F-10 (no-cap pilot decision vs RG-78-2/4/5); sheet v3 needed"
     },
     "6_skeleton": {
       "status": "todo"
