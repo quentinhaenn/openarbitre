@@ -39,31 +39,31 @@ function Shell({ dir, shown, onGone }: { dir: string; shown: boolean; onGone: ()
         const cols = fit()
         if (!cols) return
         term.resize(cols, ROWS)
-        if (id) void post(`terminal/${id}/size`, { cols, rows: ROWS })
+        if (id) void post(`terminal/${id}/size`, { cols, rows: ROWS }, true)
       }, SIZE_DELAY_MS)
     }
     const ro = new ResizeObserver(() => refit.current())
     ro.observe(el)
     term.onData((data) => {
-      if (id) queue = queue.then(() => post(`terminal/${id}/in`, { data }).then((r) => !r.ok && setNote(refusalSentence(r.id, r.message)), () => undefined))
+      if (id) queue = queue.then(() => post(`terminal/${id}/in`, { data }, true).then((r) => !r.ok && setNote(refusalSentence(r.id, r.message)), () => undefined))
     })
     void (async () => {
       const cols = fit() || 80
       term.resize(cols, ROWS)
       let r
       try {
-        r = await post('terminal/open', { dir, cols, rows: ROWS })
+        r = await post('terminal/open', { dir, cols, rows: ROWS }, true)
       } catch {
         return setNote('The server cannot be reached.')
       }
       if (!r.ok) return setNote(refusalSentence(r.id, r.message))
       id = String(r.data.terminal)
-      if (gone) return void post(`terminal/${id}/close`)
+      if (gone) return void post(`terminal/${id}/close`, {}, true)
       setNote('')
       let from = 0
       while (!gone) {
         try {
-          const o = await post(`terminal/${id}/out`, { from })
+          const o = await post(`terminal/${id}/out`, { from }, true)
           if (!o.ok) return setNote(refusalSentence(o.id, o.message))
           if (o.data.reset === true) term.reset()
           const bytes = decode(String(o.data.data))
@@ -85,7 +85,7 @@ function Shell({ dir, shown, onGone }: { dir: string; shown: boolean; onGone: ()
       gone = true
       clearTimeout(sized)
       ro.disconnect()
-      if (id) void post(`terminal/${id}/close`)
+      if (id) void post(`terminal/${id}/close`, {}, true)
       term.dispose()
     }
   }, [dir])

@@ -82,13 +82,9 @@ pub fn route(
         Some((id, v @ ("in" | "out" | "size" | "close"))) => (id, v),
         _ => return plain(404, "unknown action"),
     };
-    // A close or a read needs no window (a read of a shell the window ended says so); the id is the capability.
-    if !matches!(verb, "close" | "out") && !ctx.presence.is_open() {
-        let e = refuse(
-            "presence_required",
-            "open the presence window first (Touch ID)",
-        );
-        return refused(document_reply(Kind::Write, 200, &Err(e)), "5.1", "terminal");
+    // The window's secret, once, before the body (ST-85); a closed window is refused too.
+    if let Some(r) = super::routes::presence_refusal(ctx, req) {
+        return r;
     }
     let b = if verb == "close" {
         Value::Object(Default::default())

@@ -385,7 +385,7 @@ fn presence_route(
 /// `None` only for the open window's secret (ST-85). Closed: the gate's `presence_required`
 /// (rule 4.1), refused here so a window opened while the body is read lets nothing through (D-9).
 /// Open, secret missing or wrong: `presence_secret` (rule 5.5).
-fn presence_refusal(ctx: &Ctx, req: &Req) -> Option<Reply> {
+pub(crate) fn presence_refusal(ctx: &Ctx, req: &Req) -> Option<Reply> {
     if ctx.presence.secret_ok(&req.presence) {
         return None;
     }

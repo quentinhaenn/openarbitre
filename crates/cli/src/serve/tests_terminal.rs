@@ -63,6 +63,7 @@ fn fx(tag: &str, window: bool) -> Fx {
 
 fn req(method: &str, url: &str) -> Req {
     Req {
+        presence: vec![],
         method: method.into(),
         url: url.into(),
         hosts: vec![format!("localhost:{PORT}")],
@@ -83,7 +84,15 @@ fn run(fx: &Fx, r: Req, body: &str) -> (u16, String, Option<&'static str>, serde
 }
 
 fn post(fx: &Fx, path: &str, body: &str) -> (u16, String, Option<&'static str>, serde_json::Value) {
-    run(fx, req("POST", &format!("/api/terminal/{path}")), body)
+    let mut r = req("POST", &format!("/api/terminal/{path}"));
+    r.presence = fx.ctx.presence.secret().into_iter().collect();
+    run(fx, r, body)
+}
+
+fn post_with(fx: &Fx, path: &str, body: &str, secret: &str) -> String {
+    let mut r = req("POST", &format!("/api/terminal/{path}"));
+    r.presence = vec![secret.into()];
+    run(fx, r, body).1
 }
 
 const OPEN: &str = r#"{"dir":"/tmp","cols":80,"rows":24}"#;
@@ -168,29 +177,70 @@ fn a_shell_opens_in_a_project_repository_or_a_session_copy_and_runs_a_command() 
 }
 
 #[test]
-fn input_and_size_need_the_window_but_a_read_and_a_close_do_not() {
+fn every_route_needs_the_window_secret() {
+    let f = fx("secret", true);
+    let id = post(&f, "open", OPEN).3["terminal"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let secret = f.ctx.presence.secret().unwrap();
+    let routes = [
+        ("open".to_string(), OPEN),
+        (format!("{id}/in"), r#"{"data":"x"}"#),
+        (format!("{id}/size"), r#"{"cols":90,"rows":20}"#),
+        (format!("{id}/out"), r#"{"from":0}"#),
+    ];
+    for (path, body) in &routes {
+        let (status, err, rule, _) = run(&f, req("POST", &format!("/api/terminal/{path}")), body);
+        assert_eq!(
+            (status, err.as_str(), rule),
+            (200, "presence_secret", Some("5.5")),
+            "{path}"
+        );
+        assert_eq!(
+            post_with(&f, path, body, "wrong"),
+            "presence_secret",
+            "{path}"
+        );
+        assert_eq!(post_with(&f, path, body, &secret), "", "{path}");
+    }
+    let close = format!("{id}/close");
+    assert_eq!(
+        run(&f, req("POST", &format!("/api/terminal/{close}")), "").1,
+        "presence_secret"
+    );
+    assert_eq!(post(&f, &close, "").1, "");
+}
+
+#[test]
+fn a_closed_window_refuses_every_route_and_ends_the_shell() {
     let f = fx("window", true);
-    let (_, _, _, data) = post(&f, "open", OPEN);
-    let id = data["terminal"].as_str().unwrap().to_string();
+    let id = post(&f, "open", OPEN).3["terminal"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let secret = f.ctx.presence.secret().unwrap();
     f.ctx.presence.close();
-    assert_eq!(
-        post(&f, &format!("{id}/in"), r#"{"data":"x"}"#).1,
-        "presence_required"
-    );
-    assert_eq!(
-        post(&f, &format!("{id}/size"), r#"{"cols":90,"rows":20}"#).1,
-        "presence_required"
-    );
-    // the supervisor ends it as `window`; the page can still read that
+    for (path, body) in [
+        (format!("{id}/in"), r#"{"data":"x"}"#),
+        (format!("{id}/size"), r#"{"cols":90,"rows":20}"#),
+        (format!("{id}/out"), r#"{"from":0}"#),
+        (format!("{id}/close"), ""),
+    ] {
+        assert_eq!(
+            post_with(&f, &path, body, &secret),
+            "presence_required",
+            "{path}"
+        );
+    }
     let until = Instant::now() + Duration::from_secs(10);
-    loop {
-        let (status, err, _, d) = post(&f, &format!("{id}/out"), r#"{"from":0}"#);
-        assert_eq!((status, err.as_str()), (200, ""));
-        if d["ended"] == "window" {
-            break;
-        }
+    while f
+        .ctx
+        .terminals
+        .get(&id)
+        .is_some_and(|t| t.out(0).ended.is_none())
+    {
         assert!(Instant::now() < until, "not ended");
         std::thread::sleep(Duration::from_millis(50));
     }
-    assert_eq!(post(&f, &format!("{id}/close"), "").0, 200);
 }
