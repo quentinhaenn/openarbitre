@@ -87,7 +87,8 @@ Pull requests that wait for the pilot are spread over GitHub, and the pilot cann
 
 **Acceptance Criteria:**
 - [ ] AC-4.1: The panel shows those two sections as not yet available (greyed, naming the story), keyed on the pull request's repository, number and head commit.
-- [ ] AC-4.2: Nothing in the merge depends on the summary: its absence never blocks a merge in this story.
+- [ ] AC-4.2: When the decision summary exists and its verdict is fail, the merge is refused and the violated rules are listed (frame 05a, "a violated rule blocks the merge"). When the summary is not available yet, the merge is not blocked and the screen says "decision check not available yet". When it exists but cannot be read, the merge is refused (nothing is assumed).
+- [ ] AC-4.3: There is no override of a fail verdict in this story (A-10).
 
 ## Global rules
 
@@ -99,7 +100,7 @@ Pull requests that wait for the pilot are spread over GitHub, and the pilot cann
 
 Left out of the frames on purpose (reasons in `arbitrations.md`, A-9):
 - "Hand to an agent" (frame 05a, 05c): it deposits a request in Needs you and is bound to the exclusion rules of ST-57; shown disabled with the story named.
-- The decision count in a row and the content of "What it decides" / "Rules that must hold", and "a violated rule blocks the merge" (README 05a item 3): epic 3's summary; this story only keeps the seam (AC-4.1).
+- (Moved in scope on 2026-12-07: the verdict check, AC-4.2.) The decision count in a row and the content of "What it decides" / "Rules that must hold", and "a violated rule blocks the merge" (README 05a item 3): epic 3's summary; this story only keeps the seam (AC-4.1).
 - The "pull requests for me" number on the overview (frame 01a): it would read GitHub on every overview open; stays greyed.
 - The server side of "a pilot merge marks an agent merge request stale, and the reverse": ST-57.
 
@@ -114,6 +115,7 @@ Left out of the frames on purpose (reasons in `arbitrations.md`, A-9):
 
 - Decided (A-1): "for me" = assigned to the pilot or review requested of them.
 - Decided (Quentin, 2026-12-07): merge commit only (A-2); one GitHub account per environment, employer or personal, never the ambient account (A-5).
+- Decided (A-10, Quentin, 2026-12-07): a fail verdict of the decision summary refuses the merge server-side; no override in this story.
 - Decided (A-3, A-4): merging with checks running or absent is refused; an unvalidated work item phase is warned, not blocking.
 
 ## Open questions

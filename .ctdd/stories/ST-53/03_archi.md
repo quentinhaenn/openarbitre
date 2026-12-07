@@ -13,7 +13,7 @@ Sources: `02_specs.md` (RG-ST53-*), `CADRAGE.md` (modules depend on the foundati
 | `crates/cli/src/modules.rs` | list of modules | one `mod` line, one line in `all()` | modification (2 lines) |
 | `crates/cli/Cargo.toml`, `crates/sources/Cargo.toml` | deps | `arbitre-prs` path dependency (an in-repo crate: not a new shared dependency) | 1 line each |
 | `crates/cli/src/serve/routes.rs` | route table | `prs.list` goes through a single-flight `joined`, like `arbitre.source.refresh`; the pilot route is unchanged | modification (small) |
-| `crates/cli/src/serve/gate.rs` | the gate | **none** (RG-ST53-3.1: window first; the action does its own checks) | none |
+| `crates/cli/src/serve/gate.rs` | the gate | one small step for `prs.merge` (RG-ST53-3.8): drop a client `decision`, call `diff.summary` through `run.call` if the catalogue has it, set `decision`; a pure mapping function `decision_input` carries the rule. The window and the merge's own checks are unchanged | modification (small) |
 | `crates/agents/` | sessions, work items | **none**; read only through `agents.session.list` and `agents.chantier.show` in the interface | none |
 | `crates/web/ui` | the interface | real `prs` screen (one list per environment, account form), panel, merge flow, greyed ids; `dist` rebuilt | modification |
 | `CONTRIBUTING.md`, `docs/decisions/ST-53-pull-requests.md` | contract and why | amendment note, glossary rows, error ids, new records | docs |
@@ -70,7 +70,9 @@ trait PullForge:
 Port `Accounts::token(login) -> Result<Token, AccountError>` (adapter: `gh auth token --user`; `Token` has no `Debug`/`Display`). Types `Pr`, `Checks`, `Check`, `Listing`, `MergeAnswer { merge_sha }`; pure `decide(&Pr, head: &str) -> Result<(), Refusal>`, `blocker(&Pr) -> Option<Refusal>`, `rollup(&[Check]) -> CheckState`, `merge_input_ok`, `RefusalId::as_str`.
 
 ### Existing, unchanged
-`Forge`, `ForgeObject`, `PortError`, `ActionDescriptor` (`pilot_only`), `gate::go`, `Presence`.
+`Forge`, `ForgeObject`, `PortError`, `ActionDescriptor` (`pilot_only`), `Presence`. `gate::go` gains the one step above.
+
+`decide(&Pr, head, Option<&Verdict>) -> Result<Checked, Refusal>`; `Verdict` is `Pass`, `Fail(Vec<String>)`, `Unreadable`. Error ids added: `pr_decision_failed`, `pr_decision_unreadable`.
 
 ## DDD classification and rigor
 
@@ -102,7 +104,7 @@ Zones file: `.ctdd/stories/ST-53/zones.toml`. Mutation testing is suspended this
 
 | Anti-pattern | Where | Impact | Recommendation |
 |---|---|---|---|
-| `gate.rs` has an `agents.gesture.grant` special case by action name | `gate::go` | tempts a `prs.merge` branch there | do not add one: the action holds its own checks (decision 3) |
+| `gate.rs` has an `agents.gesture.grant` special case by action name | `gate::go` | a second case for `prs.merge` is now needed | keep it to the one reading of `diff.summary` (a module cannot call another module's action; the gate owns the catalogue); every merge rule stays in `decide` |
 | `Forge` documented read only while ST-36's `fresh` reads through it | `core/ports.rs` | none | leave; `PullForge` is separate |
 | `Gh::run` is private to `forge.rs` | `forge.rs` | `GhPulls` needs it | make it `pub(crate)` and share; do not copy the runner (DRY) |
 | 4 blocking workers | `serve/mod.rs` | slow forge starves the page | single flight and timeouts (RG-ST53-1.7); revisit if a second slow read appears |

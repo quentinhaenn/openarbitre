@@ -24,6 +24,7 @@
 | holder | The session whose `branch` equals the PR's head branch, for a same-repository PR only. Computed by the interface from `agents.session.list`; never stored. |
 | merge record | `prs/merge/<id>`: `environment`, `locator`, `head`, `method` (`merge`), `title`, `merge_sha`, `at`; written once per successful merge. |
 | pilot route | `POST /api/pilot/<action>` (ST-36); the gate is `gate::go`. |
+| decision verdict | `Verdict`: `Pass`, `Fail(violated rule names)`, `Unreadable`; read by the gate from the catalogue action `diff.summary` (epic 3: read only; input a PR, output a verdict, every declared rule `ok`/`violated`/`weakened`, the zones touched). Absent from the catalogue = no verdict (not available yet). ST-53 never imports epic 3's code. |
 
 ## SPEC-US-1: The list
 
@@ -90,6 +91,7 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 **RG-ST53-3.3 : The merge guard `decide`** `@Invariant`
 - **Réf AC:** AC-3.3, 3.4
 - **Pre:** `pr` read now (RG-ST53-3.4), `head` the pilot saw.
+- **Signature:** `decide(pr, head, verdict: Option<&Verdict>) -> Result<Checked, Refusal>`, `Checked` = `Done` (verdict `Pass`) or `NotAvailable` (verdict absent: allowed, and the answer says the decision check is not available yet).
 - **Post:** `Mergeable` iff all hold, else the **first failing** refusal in this order:
 
 | # | Condition to pass | Refusal id (refusal) |
@@ -103,9 +105,17 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 | 7 | `checks.state ≠ pending` | `pr_checks_pending` (A-3: refused) |
 | 8 | `checks.state ≠ none` | `pr_checks_missing` (A-3: refused) |
 | 9 | `merge_state = clean` | `pr_behind` if `behind`, else `pr_blocked` |
+| 10 | verdict is not `Fail` (`Unreadable` counts as failing) | `pr_decision_failed` (lists the violated rules) / `pr_decision_unreadable` |
 
-  Rows 6 to 8 and 3 to 5 and 9 are exactly `blocker` of RG-ST53-1.4 (INV-ST53-2).
+  Rows 3 to 9 are exactly `blocker` of RG-ST53-1.4 (INV-ST53-2); row 10 is the decision verdict and is not part of `blocker` (the list does not call `diff.summary`).
 - **Errors:** none beyond the table. Pure: no I/O, no clock.
+
+**RG-ST53-3.8 : The decision verdict is read by the gate, never taken from the client** `@Invariant`
+- **Réf AC:** AC-4.2, 4.3
+- **Formal:** for the action `prs.merge` the gate (`gate::go`, after the window and input checks, before the call) removes any `decision` key the client sent, then, if the catalogue of this request contains `diff.summary`, calls it as `UiUser` with `{pr: <locator>}` and sets `decision` in the action input: `{state: "pass"}`, `{state: "fail", violated: [names]}` (names of the rules whose status is `violated`; `weakened` alone is a pass) or `{state: "unreadable"}` (the call failed or answered a shape this story does not know); if the catalogue lacks `diff.summary` it sets nothing. The action maps `decision` to `Option<Verdict>` and passes it to `decide`. The call goes through `(run.call)` on the catalogue, so ST-53 depends on the action name and the shape above, not on epic 3's crate. The shape is an assumption to confirm with epic 3 (A-10).
+- **Errors:** `pr_decision_failed` (refusal, message lists the violated rule names, at most 20, each cut to 120 characters), `pr_decision_unreadable` (refusal). The verdict check runs **last** (row 10), so cheap GitHub facts refuse first; the summary call itself is made before the GitHub read (the gate has no GitHub access) and its result is used only if the guard reaches row 10.
+- **Answer:** `prs.merge` returns `decision_check`: `checked` or `not_available`.
+- **No override** (A-10): there is no input, setting or action that lets a merge pass a `Fail`.
 
 **RG-ST53-3.4 : Read fresh, then merge on the head** `@Property`
 - **Réf AC:** AC-3.3, 3.7
@@ -165,9 +175,9 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 
 ## SPEC-US-4: Seam for the decision summary
 
-**RG-ST53-4.1 : Keyed, greyed, never blocking** `@Invariant`
+**RG-ST53-4.1 : Keyed, greyed, and blocking only through the verdict** `@Invariant`
 - **Réf AC:** AC-4.1, 4.2
-- **Formal:** a PR row exposes `locator` and `head` and nothing else for the summary; a violated rule that blocks the merge (README 05a item 3) is the summary slice's rule and will enter `decide` as an input then, not now; the panel's two sections render through the existing `NotYet` with a greyed id `prsSummary` (story: epic 3, "Decision summary of a pull request"). `decide` takes no summary input. When epic 3 lands it adds a reader keyed `(locator, head)` and a rule of its own; no field of `prs.list` or `prs.merge` changes.
+- **Formal:** a PR row exposes `locator` and `head` and nothing else for the summary; the panel's two sections ("What it decides", "Rules that must hold") render through `NotYet` with the greyed id `prsSummary` until epic 3 supplies their content. The merge is blocked by the summary only through the verdict of RG-ST53-3.8 (`diff.summary` read by the gate; `decide` row 10); the day epic 3 lands, no field of `prs.list` or `prs.merge` changes and the panel sections fill from the same action.
 
 ## Matrix of cases
 
@@ -219,6 +229,12 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 | 46 | Footer sentence by window state | Frame 05a, 05b | closed / open | the two sentences | 6.4 |
 | 42 | Lists of two environments at once | Load | | two flights, each its own account | 1.7 |
 | 43 | Merge started from the employer list | Nominal | `environment = employer` | employer token used; record carries `environment` | 3.4, 5.1 |
+| 47 | Verdict fail with two violated rules | Error | `Fail(["a","b"])`, PR otherwise clean | `pr_decision_failed`, message names `a` and `b`, no merge | 3.3 row 10, 3.8 |
+| 48 | Verdict pass | Nominal | `Pass` | merged, `decision_check = checked` | 3.8 |
+| 49 | No `diff.summary` in the catalogue | Edge | no verdict | merged, `decision_check = not_available` | 3.8 |
+| 50 | `diff.summary` fails or answers an unknown shape | Error | `Unreadable` | `pr_decision_unreadable`, no merge | 3.8 |
+| 51 | Client sends `decision: {state: pass}` | Security | summary says fail or is absent | the client's key is dropped; the gate's verdict (or none) is used | 3.8 |
+| 52 | Rules only `weakened` | Edge | summary `pass` with a weakened rule | merged | 3.8 |
 
 ## Dependencies
 
@@ -228,7 +244,7 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 | ST-36 gate and presence | Internal | window, pilot route | Blocking, unchanged |
 | `agents.session.list`, `agents.chantier.show` | Internal (open read actions) | holder and cycle warning | Non-blocking: absent = "No session" |
 | `crates/agents/` | Internal | **not touched**: read through its open actions only | None |
-| Epic 3 decision summary | Future | second slice | Non-blocking |
+| `diff.summary` (epic 3) | Future catalogue action | read through the catalogue by the gate; absent = not available | Non-blocking until it exists, then blocking on `Fail` |
 
 ## Conflicts and ambiguities
 
@@ -253,6 +269,7 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 - `INV-ST53-8`: a merge request always carries `merge_method=merge`, `sha` and an explicit `commit_title` and `commit_message`.
 - `INV-ST53-9`: no call reaches GitHub without a token of the requested environment's account; a missing account is `pr_account_unset` (no ambient fallback); the token is never in an argument, an error text or the store.
 - `INV-ST53-10`: `prs.account.set` is `pilot_only`; a login outside GitHub's grammar is refused.
+- `INV-ST53-11`: `decide` refuses a `Fail` verdict with the violated names, refuses `Unreadable`, allows `Pass` and an absent verdict (reporting `NotAvailable`); a client-supplied verdict never reaches `decide`.
 
 ### @Property (stateful, simulator)
 - `PROP-ST53-1`: with `SimPullForge`, a head change between `get` and `merge` yields `pr_head_moved` and no merged state.
