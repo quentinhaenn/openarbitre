@@ -1,0 +1,56 @@
+name: arbitre diff check
+description: Fails a pull request that breaks an invariant of .arbitre/invariants.toml, and warns when it removes or weakens one.
+inputs:
+  base:
+    description: Revision to compare with (merge-base with HEAD); empty runs without the comparison.
+    default: ${{ github.event.pull_request.base.sha }}
+  working-directory:
+    description: Directory inside the repository to check.
+    default: "."
+outputs:
+  exit-code:
+    description: Exit code of `arbitre diff check` (0 pass, 1 check failed, 3 tool error).
+    value: ${{ steps.check.outputs.exit-code }}
+runs:
+  using: composite
+  steps:
+    # Builds from the action's own checkout; docs/diff-check.md, "In CI".
+    - name: build arbitre
+      shell: bash
+      env:
+        CARGO_TARGET_DIR: ${{ runner.temp }}/arbitre-target
+      run: |
+        set -euo pipefail
+        cd "$GITHUB_ACTION_PATH"
+        rustup toolchain install --profile minimal
+        cargo build --release --locked -p arbitre
+        echo "ARBITRE_BIN=$CARGO_TARGET_DIR/release/arbitre" >> "$GITHUB_ENV"
+    - name: enable the diff module
+      shell: bash
+      env:
+        ARBITRE_STORE: ${{ runner.temp }}/arbitre-store
+      run: |
+        set -euo pipefail
+        "$ARBITRE_BIN" module enable --module diff
+    - name: diff check
+      id: check
+      shell: bash
+      env:
+        ARBITRE_STORE: ${{ runner.temp }}/arbitre-store
+        BASE: ${{ inputs.base }}
+        WORKDIR: ${{ inputs.working-directory }}
+      run: |
+        set -uo pipefail
+        cd "$WORKDIR" || exit 3
+        args=(diff check)
+        if [ -n "$BASE" ]; then
+          args+=("--base=$BASE")
+        else
+          echo "::notice::no base revision: weakened invariants are not detected"
+        fi
+        json=$("$ARBITRE_BIN" "${args[@]}" --json)
+        code=$?
+        printf '%s\n' "$json" | jq -r -f "$GITHUB_ACTION_PATH/action/annotate.jq" || true
+        "$ARBITRE_BIN" "${args[@]}"
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        exit "$code"

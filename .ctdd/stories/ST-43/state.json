@@ -74,8 +74,8 @@
     "T-1": {"status": "done", "note": "limit.rs pure usage rules, UsageReport capability, watched row, usage_invalid", "at": "2026-12-07T01:01:55Z"},
     "T-2": {"status": "done", "note": "agents.usage.ingest, agents.limits.show, alert record (PR 1)", "at": "2026-12-07T01:16:41Z"},
     "T-3": {"status": "done", "note": "status-line entry point, statusLine in write_files, quoting (PR 1)", "at": "2026-12-07T01:16:41Z"},
-    "T-4": {"status": "todo", "note": "usage.ts view logic and tests (PR 2)"},
-    "T-5": {"status": "todo", "note": "UsageBlock, banners, greyed entry, overview sub-line, dist (PR 2)"},
+    "T-4": {"status": "done", "note": "usage.ts usageView and formatter, usage.test.ts (PR 2)", "at": "2026-12-07T02:10:00Z"},
+    "T-5": {"status": "done", "note": "gauges in the top bar (A-3), 80 % banners, GREYED.usage, dist; overview sub-line left to PR 3 (needs blocked) (PR 2)", "at": "2026-12-07T02:10:00Z"},
     "T-6": {"status": "todo", "note": "limit-hit parse, port, adapter, fixtures (PR 3, needs ST-38b)"},
     "T-7": {"status": "todo", "note": "hit events in the poll, list column, blocked count (PR 3)"},
     "T-8": {"status": "todo", "note": "live cases (ignored), decision record, CONTRIBUTING (PR 3)"}
