@@ -36,4 +36,4 @@ Read independently on the diff against main; 14 mutations tried by hand on `day.
 - Surviving mutant 1: the zone used by `plan.day` (`ctx.clock.timezone()` replaced by UTC) passed all tests. Fixed: `the_day_is_the_clock_zone_day` (Europe/Paris).
 - Surviving mutant 2 (by reading): an own all-day event closing the day was untested. Fixed: `an_own_all_day_event_does_not_close_the_day`.
 - Both new tests were checked to fail on the broken code.
-- Open, for the pilot: `plan.overflow` and `plan.push` fall back silently to the setting on a port error (DA F-9). `proposal_changed` protects the data, but the pilot is not told the capacity was not the calendar's; adding an `agenda` field to both outputs would close it.
+- Closed (DA F-9 reversed on the pilot's call): `plan.overflow` and `plan.push` now carry the same `agenda` field as `plan.day` (`none`, `read` or the error id), through one descriptor helper (`agenda_prop`) and the same `effective` call. Test `overflow_and_push_name_the_reason_when_the_calendar_fails`; wrong cases tried: push and overflow hard-coding `read`, both caught.

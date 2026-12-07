@@ -157,15 +157,20 @@ pub(crate) async fn summary<S: Store>(
     ]))
 }
 
+/// The `agenda` output property shared by `plan.day`, `plan.overflow` and `plan.push`.
+fn agenda_prop() -> Property {
+    prop(
+        "agenda",
+        "`none`, `read`, or why the calendar was not read.",
+        true,
+        text_schema(),
+    )
+}
+
 pub(crate) fn summary_props() -> Vec<Property> {
     let int = |name: &str, what: &str| prop(name, what, true, int_schema());
     vec![
-        prop(
-            "agenda",
-            "`none`, `read`, or why the calendar was not read.",
-            true,
-            text_schema(),
-        ),
+        agenda_prop(),
         int("capacity", "Capacity of the day, minutes."),
         prop("date", "Today.", true, text_schema()),
         int("fits", "Tasks of the day list that fit in the capacity."),
@@ -202,7 +207,7 @@ pub(crate) async fn overflow<S: Store>(
 ) -> Result<Value, ActionError> {
     let pile = first_sight(ctx, None).await?;
     let today = today(ctx.clock);
-    let (cap, _) = effective(ctx, agenda, &today).await?;
+    let (cap, source) = effective(ctx, agenda, &today).await?;
     let (to, moves) = proposal(&pile, &today, cap)?;
     let lines = moves
         .iter()
@@ -215,6 +220,7 @@ pub(crate) async fn overflow<S: Store>(
         })
         .collect();
     let mut out = object([
+        ("agenda", Value::Str(source.into())),
         ("minutes", count(total(&pile, &moves))),
         ("moves", Value::List(lines)),
         ("to", Value::Str(to)),
@@ -235,6 +241,7 @@ pub(crate) fn overflow_props() -> Vec<Property> {
         prop("title", "Title.", true, text_schema()),
     ]);
     vec![
+        agenda_prop(),
         prop("minutes", "Minutes that would move.", true, int_schema()),
         prop(
             "moves",
@@ -256,7 +263,7 @@ pub(crate) async fn push<S: Store>(
 ) -> Result<Value, ActionError> {
     let pile = first_sight(ctx, None).await?;
     let today = today(ctx.clock);
-    let (cap, _) = effective(ctx, agenda, &today).await?;
+    let (cap, source) = effective(ctx, agenda, &today).await?;
     let (to, moves) = proposal(&pile, &today, cap)?;
     if moves.is_empty() {
         return Err(ActionError::refusal(
@@ -297,6 +304,7 @@ pub(crate) async fn push<S: Store>(
     }
     write(&ctx.store, own, &[]).await?;
     Ok(object([
+        ("agenda", Value::Str(source.into())),
         ("moved", count(moves.len())),
         ("to", Value::Str(to)),
     ]))
@@ -304,6 +312,7 @@ pub(crate) async fn push<S: Store>(
 
 pub(crate) fn push_props() -> Vec<Property> {
     vec![
+        agenda_prop(),
         prop("moved", "Tasks planned for tomorrow.", true, int_schema()),
         prop("to", "The day they were planned for.", true, text_schema()),
     ]

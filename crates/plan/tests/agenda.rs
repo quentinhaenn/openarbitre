@@ -455,3 +455,24 @@ fn an_own_all_day_event_does_not_close_the_day() {
     off.own = true;
     assert_eq!(cap(450, "2026-01-15", &[off]), 450);
 }
+
+#[test]
+fn overflow_and_push_name_the_reason_when_the_calendar_fails() {
+    let m = m(true);
+    m.set_capacity(450);
+    m.task("one", 400);
+    m.task("two", 100);
+    let ok = m.call("plan.overflow", inp(&[])).unwrap();
+    assert_eq!(agenda_of(&ok), "read");
+    m.sim.set_failure(Some(AgendaError::Unreachable));
+    let o = m.call("plan.overflow", inp(&[])).unwrap();
+    assert_eq!(agenda_of(&o), "agenda_unreachable");
+    let Value::List(moves) = field(&o, "moves") else {
+        panic!()
+    };
+    let ids = Value::List(moves.iter().map(|x| field(x, "id").clone()).collect());
+    m.sim.set_failure(Some(AgendaError::CredentialsUnavailable));
+    let r = m.call("plan.push", inp(&[("ids", ids)])).unwrap();
+    assert_eq!(agenda_of(&r), "agenda_credentials");
+    assert_eq!(int(&r, "moved"), 1);
+}
