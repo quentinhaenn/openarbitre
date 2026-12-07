@@ -55,9 +55,9 @@
     "live": "one hand-run live test per wire format before ST-31 opens (DA F-13)"
   },
   "tasks": {
-    "T-1": {"status": "todo", "note": "provider.rs and consent.rs, the rule, may_prompt, read-time trust, Full (0.7 h)", "at": "2026-12-07", "pr": 1},
-    "T-2": {"status": "todo", "note": "wire.rs: bodies, answers, constants-only config, mapping, Std (0.4 h)", "at": "2026-12-07", "pr": 1},
-    "T-3": {"status": "todo", "note": "adapter.rs: impl Ai, curl run (-q, env allow-list, body file, deadline), real-curl stub tests, Std (0.8 h)", "at": "2026-12-07", "pr": 1},
+    "T-1": {"status": "done", "note": "provider.rs, consent.rs, may_prompt, read-time trust: tests green, wrong cases tried", "at": "2026-12-07T08:58:55+01:00", "pr": 1},
+    "T-2": {"status": "done", "note": "wire.rs: bodies, answers, constants-only config, mapping: tests green, wrong cases tried", "at": "2026-12-07T08:58:55+01:00", "pr": 1},
+    "T-3": {"status": "in_progress", "note": "adapter.rs: started", "at": "2026-12-07T08:58:55+01:00", "pr": 1},
     "T-4": {"status": "todo", "note": "wiring/ai.rs, ai command, call.rs, store data_dir, Std (0.6 h)", "at": "2026-12-07", "pr": 2},
     "T-5": {"status": "todo", "note": "fake-a.ask, tests through CLI and MCP, catalogue-wide directory test, observer, conformance rows, live tests (0.7 h)", "at": "2026-12-07", "pr": 2},
     "T-6": {"status": "todo", "note": "docs, decision record, glossary, contract lines (0.3 h)", "at": "2026-12-07", "pr": 2}

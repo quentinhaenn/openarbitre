@@ -93,6 +93,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "arbitre-ai"
+version = "0.1.0"
+dependencies = [
+ "arbitre-core",
+ "libc",
+ "serde_json",
+ "tiny_http",
+]
+
+[[package]]
 name = "arbitre-core"
 version = "0.1.0"
 dependencies = [
