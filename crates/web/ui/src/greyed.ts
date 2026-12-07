@@ -16,11 +16,10 @@ export function availability(catalogue: Set<string> | null, needs: string[]): Av
 /** Parts without an API yet: what the frame shows, and the story that makes it real. */
 export type Greyed = { title: string; what: string; story: string }
 export const GREYED = {
-  overview: { title: 'My agent and ranking by risk', what: 'The “My agent” chat, the story progress on each project card, and the projects ranked by high risk (today a project needs you now when a critical request waits).', story: 'ST-50 (my agent chat), ST-52 (progress), no story yet (ranking by high risk)' },
+  overview: { title: 'My agent and ranking by risk', what: 'The “My agent” chat, the story progress on each overview card, and the projects ranked by high risk (today a project needs you now when a critical request waits).', story: 'ST-71 (my agent chat), ST-63 (progress on cards, ranking by high risk)' },
   projects: { title: 'Projects: cards, menu counts and project home', what: 'Requests and sessions grouped by project, with counts.', story: 'ST-49 (needs a server with arbitre.project.list)' },
   orchestrator: { title: 'Orchestrator of the project', what: 'What it does now, its state, and a chat to talk to it.', story: 'ST-50' },
   messages: { title: 'Message box and terminal of a session', what: 'Talk to a session, enter its terminal.', story: 'ST-50, ST-51' },
-  progress: { title: 'Progress of the stories', what: 'Every story with its eight steps, what waits for you, task status and plan review.', story: 'ST-52' },
   prs: { title: 'Pull requests', what: 'Pull requests for you, what each decides, rules that must hold, checks, Merge now and Hand to an agent.', story: 'ST-53' },
   inbox: { title: 'Inbox of frictions and needs', what: 'Note a friction in one line from any screen, triage it later.', story: 'ST-54' },
   knowledge: { title: 'What the project knows, in the request panel', what: 'Notes linked to a request.', story: 'ST-55 (needs a server with arbitre.memory.search)' },

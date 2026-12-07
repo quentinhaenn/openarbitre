@@ -9,6 +9,7 @@ import { NewProject } from './screens/NewProject.tsx'
 import { Needs } from './screens/Needs.tsx'
 import { Overview } from './screens/Overview.tsx'
 import { Placeholder } from './screens/Placeholder.tsx'
+import { Progress } from './screens/Progress.tsx'
 import { Project } from './screens/Project.tsx'
 import { SessionsScreen } from './screens/Sessions.tsx'
 import { Settings } from './screens/Settings.tsx'
@@ -38,7 +39,7 @@ function Shell() {
     knowledge: <Knowledge />,
     settings: <Settings />,
     prs: <Placeholder title="Pull requests" part="prs" />,
-    progress: <Placeholder title="Progress" part="progress" />,
+    progress: <Progress />,
     inbox: <Placeholder title="Inbox" part="inbox" />,
     project: <Project />,
     'new-project': <NewProject />,
@@ -116,7 +117,7 @@ function Sidebar() {
         <NavItem icon={TerminalSquare} label="Sessions" page="sessions" />
         <NavItem icon={GitPullRequest} label="Pull requests" page="prs" grey />
         <NavItem icon={BookOpen} label="Knowledge" page="knowledge" />
-        <NavItem icon={ListChecks} label="Progress" page="progress" grey />
+        <NavItem icon={ListChecks} label="Progress" page="progress" />
         <NavItem icon={NotebookPen} label="Inbox" page="inbox" grey />
       </nav>
       {catalogue && (
