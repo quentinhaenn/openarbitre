@@ -7,7 +7,7 @@ use support::*;
 fn inbox_is_off_until_enabled_then_adds_lists_and_triages() {
     let home = tmp("inbox-flow");
     let call = |args: &[&str]| on_home(&home, args, true);
-    assert_ne!(call(&["inbox", "list"]).code, 0, "off by default");
+    assert_eq!(call(&["inbox", "list"]).code, 4, "off by default");
     assert_eq!(call(&["module", "enable", "--module", "inbox"]).code, 0);
 
     let added = call(&[
@@ -40,6 +40,9 @@ fn inbox_is_off_until_enabled_then_adds_lists_and_triages() {
             .len(),
         0
     );
+
+    let bogus = call(&["inbox", "triage", "--id", &id, "--to", "bogus"]);
+    assert_eq!(bogus.code, 2, "{}", bogus.stderr);
 
     let again = call(&["inbox", "triage", "--id", &id, "--to", "drop"]);
     assert_ne!(again.code, 0);
