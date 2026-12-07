@@ -179,8 +179,9 @@ On a `Cargo.lock` conflict, never merge it by hand: take `main`'s (`git checkout
 
 - It runs on `pull_request_target`, from `main`'s code. It reads the PR as data (`git diff`, `git show`) and executes none of it. **`judge.yml` never checks out the PR head** into the working tree: otherwise PR code would run with the base's privileges.
 - It returns `red` if the PR:
-  - touches a path under `.github/` or `scripts/`, whether added, modified or deleted;
+  - touches a path under `.github/`, `scripts/` or `.arbitre/` (the import-boundary invariants), whether added, modified or deleted;
   - lowers the effective zone of an existing `.rs` file (see "Zones").
+- One exception, data only: the judge builds `arbitre` from `main`, adds a worktree of the head in `$RUNNER_TEMP/head` (hooks off, LFS smudge off) and runs `arbitre diff check` there with a throwaway store. Nothing is built or run from the head; a boundary violation fails the job, label or not.
 - With the `ci-change` label, these lists are only displayed, but the PR must not touch any path under `crates/`.
 - **The `ci-change` label is set by Quentin alone, never by an agent.**
 

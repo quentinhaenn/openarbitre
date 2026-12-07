@@ -28,3 +28,18 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           CI_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+      # Import boundaries (ST-22): main's binary, the head's files as data only.
+      - name: build arbitre from the base
+        run: |
+          rustup toolchain install
+          cargo build --locked --release -p arbitre
+      - name: arbitre diff check on the head
+        run: |
+          GIT_LFS_SKIP_SMUDGE=1 git -c core.hooksPath=/dev/null worktree add --detach "$RUNNER_TEMP/head" "$HEAD"
+          arbitre="$PWD/target/release/arbitre"
+          export ARBITRE_STORE="$RUNNER_TEMP/store"
+          "$arbitre" module enable --module diff
+          cd "$RUNNER_TEMP/head"
+          "$arbitre" --json diff check
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
