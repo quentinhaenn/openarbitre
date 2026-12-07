@@ -34,3 +34,31 @@ Plan deviations, all documented in `03_archi.md` and `docs/decisions/ST-55-globa
 3. `set_project` without the `global` check: `ops::a_project_cannot_be_named_global` fails.
 4. `assert_action` checking `Access::Read` instead of `Write`: the session test fails (global write allowed).
 (An equivalent mutation, `!= Write` for `== Read`, was spotted: only two variants.)
+
+## Independent review
+
+Fresh adversarial read by a second session (`reviewer` and `ponytail:ponytail-review` applied to `git diff origin/main...HEAD`, `crates/web/dist` skipped). Scope: authorization of the memory scopes (RG-ST55-2.1, decision D-3).
+
+**Verdict: merge after the fix below (done).**
+
+### Authorization trace
+
+- Single dispatch: every `arbitre.memory.*` action reaches `memory::execute` or `memory_vocab::execute` (`wiring/arbitre.rs`); no web or MCP route reads the store on its own.
+- Scoped actions (assert, classify, search, read, confirm, correct, reconcile) all call `project_of(.., Access)`, which ends in `reach::allowed` after the target is built. Nothing reads or writes before it.
+- Locators: `session:` and `gesture:` are keys inside the caller's own scope; `ops` filters by `k.scope == scope` on read, classify, concerns and edges (`memory_scope_mismatch` for a link to another scope), so a locator or an edge cannot reach global or another project.
+- Crafted names, for a bound session: `Global`, ` global`, `global `, `global:`, `global:employer:x`, `global:personal` all fall to the dummy-project branch or the environment check and end in `memory_scope_forbidden` or `memory_invalid`; only exactly `global` or `global:<own environment>` reads. For an unbound caller they are `memory_project_unknown` or `memory_invalid`. `set_project` refuses `global` and any `:`.
+- Pilot-only actions (answer, question list and show, seen, vocabulary set and remove, project.set) are not available to a launched session. Withdraw, restore and withdraw-edge by id are out of scope (PR #177).
+
+### Findings
+
+- R-1 (MAJEUR, fixed, commit `ST-55: test that a session cannot confirm, correct or reconcile global`): mutation `Access::Write` to `Access::Read` in `confirm`, `correct` and `reconcile` (`arbitre_memory_vocab.rs`) survived every existing suite, so a session could confirm or correct a global note unnoticed. New test `a_launched_session_neither_confirms_nor_corrects_nor_reconciles_global` kills it.
+- R-2 (MINEUR, left): a declared repository named `gesture` would make `concerns: gesture:x` ambiguous in `search_action` (same pre-existing hole for `session`). `set_project` could refuse both names.
+- R-3 (MINEUR, left): frame 01c item 8 is met (two titles folded, "Show the summaries", a title opens its detail) but there is no hover card, and a request with a project shows only that project's notes, the global ones only for a project-less request (RG-ST55-3.2 as written). The panel has no component test (R-3 of the author, still open).
+- Ponytail: nothing to cut beyond what the author already weighed. `net: -0 lines possible`.
+
+### Wrong cases tried (each reverted)
+
+1. `reach.rs`: `requested == own` replaced by `requested.project == own.project` (environment ignored): `reach::tests` fail (2).
+2. `reach.rs`: global clause `*requested == Scope::global(&own.environment)` replaced by `requested.project == "global"`: `bound_session_scopes` fails.
+3. `project_of`: `(Some(n), Some(o)) if n == o.name` replaced by `(Some(_), Some(o))`: `memory_global` fails.
+4. `Access::Write` to `Access::Read` in confirm, correct, reconcile: survived before R-1, now fails `memory_global`.
