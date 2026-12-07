@@ -1,0 +1,32 @@
+{
+  "feature": "ST-12 — Plan the week",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": ".ctdd/cadre/history/04_plan_v3.md § ST-12; .ctdd/cadre/04_plan.md v4.3 epic 5; issue #71",
+  "current_phase": "5_da",
+  "depends_on": ["PR #204 (ST-09)", "PR #199 (ST-08)"],
+  "phases": {
+    "1_story": {"status": "done", "file": ".ctdd/stories/ST-12/01_story.md"},
+    "2_specs": {"status": "done", "file": ".ctdd/stories/ST-12/02_specs.md", "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7", "A-8", "A-9"], "note": "defaults hold until answered"},
+    "3_archi": {"status": "done", "file": ".ctdd/stories/ST-12/03_archi.md"},
+    "4_plan": {"status": "done", "file": ".ctdd/stories/ST-12/04_plan.md", "version": 2, "zones": ".ctdd/stories/ST-12/zones.toml"},
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-12/05_da_review.md",
+      "iterations": [{"iteration": 1, "verdict": "PASSES WITH RESERVATIONS", "findings": {"blocking": [], "major": ["F-1", "F-2", "F-3", "F-4", "F-5"], "minor": ["F-6", "F-7", "F-8", "F-9", "F-10"]}, "changes_applied": true}],
+      "note": "applied by the writing session (the skill returned instructions only): an independent read is still owed"
+    }
+  },
+  "tasks": {
+    "T-1": {"status": "todo", "note": "", "at": ""},
+    "T-2": {"status": "todo", "note": "", "at": ""},
+    "T-3": {"status": "todo", "note": "", "at": ""},
+    "T-4": {"status": "todo", "note": "", "at": ""},
+    "T-5": {"status": "todo", "note": "", "at": ""},
+    "T-6": {"status": "todo", "note": "", "at": ""},
+    "T-7": {"status": "todo", "note": "", "at": ""},
+    "T-8": {"status": "todo", "note": "", "at": ""},
+    "T-9": {"status": "todo", "note": "", "at": ""}
+  },
+  "pr_split": {"1a": ["T-1", "T-2", "T-3"], "1b": ["T-4", "T-5", "T-6"], "2": ["T-7", "T-8", "T-9"]},
+  "arbitrations": ".ctdd/stories/ST-12/arbitrations.md"
+}
