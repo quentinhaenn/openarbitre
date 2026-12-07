@@ -73,11 +73,11 @@
     },
     "7_implementation": {
       "status": "in_progress",
-      "note": "PR 1 (T-1..T-3) done; T-4..T-7 in PR 2 and 3"
+      "note": "PR 1 (T-1..T-3) and PR 2 (T-4) done; T-5..T-7 in PR 3"
     },
     "8_review": {
       "status": "in_progress",
-      "note": "PR 1 reviewed",
+      "note": "PR 1 and PR 2 reviewed",
       "file": ".ctdd/stories/ST-63/07_review.md"
     }
   },
@@ -98,9 +98,9 @@
       "at": "2026-12-07T00:00:00+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "join ST-52 progress rows, one call per list (needs ST-52 server PR merged)",
-      "at": ""
+      "status": "done",
+      "note": "list joins ST-52 rows: one reader call, 20 distinct repos max, finished and stories_finished derived",
+      "at": "2026-12-07T00:00:00+00:00"
     },
     "T-5": {
       "status": "todo",

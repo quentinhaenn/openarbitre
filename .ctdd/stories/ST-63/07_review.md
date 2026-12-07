@@ -34,3 +34,40 @@ Phase 8, PR 1: the `reviewer` and `ponytail:ponytail-review` skills were invoked
 ## Gaps
 - Mutation catch-up (suspended this sprint): `crates/cli/src/wiring/agents_epic.rs`.
 - No cap on the number of distinct repositories across epics: PR 2 must pass at most 20 repos to the progress reader (ST-52 `check`).
+# Review: ST-63 (PR 2 of 3, T-4)
+
+Phase 8, PR 2: the `reviewer` and `ponytail:ponytail-review` skills were invoked on `origin/main...HEAD`. Both returned instructions only; their axes and formats were applied by hand.
+
+## Verdict: APPROVED for PR 2
+
+## Conformity
+| Rule | Status | Notes |
+|---|---|---|
+| RG-ST63-3.1 (one call, distinct repos, lowercase match) | covered | `progress_matches_the_story_id_case_insensitively_*`, `epics_sharing_a_repo_count_once_toward_the_cap` |
+| RG-ST63-3.2 (row verbatim, absent when no row) | covered | same test; `a_store_row_wins_over_a_repo_row` |
+| RG-ST63-3.3 (`finished`, `stories_finished`, epic `finished`) | covered | `a_story_is_finished_when_*`, `the_epic_is_finished_for_all_stories_*` |
+| RG-ST63-3.4 (reader failure gives `reason`, epics intact) | code only | no test: the store cannot be made to fail from this fixture |
+| Cap of 20 repos (PR 1 gap) | covered | `at_most_20_distinct_repos_are_read_and_the_rest_is_said` |
+
+## Reviewer findings
+- **Output schema**: the output is checked with exactly the declared keys, so a verbatim row would break when ST-52 PR 2 adds `kind`, `title`, `repo`, `plan`. **Applied by design**: the `progress` schema is the row schema of `agents.progress.list` itself (`progress_row()`), so the two cannot drift.
+- **Unreadable guard**: `finished` first checked `unreadable` as well as the steps; breaking it changed no test because an unreadable row has no steps. **Applied**: clause deleted, comment says so.
+- **Matching by name only** (not scoped to the epic's repo): ST-52's `ponytail:` ceiling, kept, stated in the decision file.
+- **Gap**: RG-ST63-3.4 failure path has no test (see table).
+
+## Ponytail findings
+- `progress_row()` extracts the schema from the sibling descriptor: 8 lines, replaces a second copy of 9 fields that would drift. Kept.
+- The unreadable clause in `finished`: **applied** (-1 line, dead).
+- `Progress` alias, `read_progress`: each has one purpose and several uses. Nothing else to cut.
+- net: -1 line, applied.
+
+## Wrong cases tried
+- Match case-sensitive (`progress.get(&s.id)`): five tests fail.
+- `finished` ignoring `skipped`: `a_story_is_finished_when_*` and the epic test fail.
+- No-steps counted finished (`!steps.is_empty()` removed): `a_story_is_finished_when_*` fails.
+- Repo dedup off: `epics_sharing_a_repo_count_once_toward_the_cap` fails (5 repos reported as beyond the cap).
+- Unreadable check removed: no failure; the clause was dead and is deleted.
+
+## Gaps
+- Mutation catch-up (suspended this sprint): `crates/cli/src/wiring/agents_epic.rs`.
+- RG-ST63-3.4 (reader failure) untested.
