@@ -3,9 +3,10 @@ import { FolderGit2 } from 'lucide-react'
 import { list } from '../api.ts'
 import { toSession } from '../model.ts'
 import { groupSessions } from '../orchestrator.ts'
-import { idsOf, only, needsNow } from '../projects.ts'
-import { useRoute } from '../route.ts'
-import { useProjects, useRead, useStore } from '../store.tsx'
+import { idsOf, only, needsNow, topNotes } from '../projects.ts'
+import { locatorText, prsOfProject, roleWords } from '../prs.ts'
+import { href, useRoute } from '../route.ts'
+import { usePrLists, useProjects, useRead, useStore } from '../store.tsx'
 import { needsEntries, ofProject } from '../progress.ts'
 import { Badge, Button, Card, CardHead, Empty, Loading } from '../ui.tsx'
 import { openStory, ProjectProgress, useStories } from './Progress.tsx'
@@ -24,6 +25,9 @@ export function Project() {
   const repos = pr.data?.projects.find((p) => p.name === name)?.repos ?? []
   const all = useStories(repos)
   const stories = all ? ofProject(all, repos) : null
+  const prs = prsOfProject(usePrLists().flatMap((l) => l.prs), repos)
+  const know = useRead('arbitre.memory.search', { project: name, words: '', kinds: [], include_withdrawn: false }, useStore().can(['arbitre.memory.search']).real)
+  const notes = know?.ok ? topNotes(know.data) : null
   if (!pr.real) return <Placeholder title={name} part="projects" />
   const row = pr.data?.projects.find((p) => p.name === name)
   const mine = groupSessions(only(sessions?.ok ? list(sessions.data, 'sessions').flatMap((o) => toSession(o) ?? []) : [], idsOf(row, 'sessions')), orch?.session)
@@ -77,6 +81,28 @@ export function Project() {
               {loaded && requests.length === 0 && plans.length === 0 && <Empty title="Nothing waits for you here" sub="Agents on this project ask here when they need you." />}
             </div>
           </Card>
+          <div className="grid gap-6 md:grid-cols-2">
+            <Card className="overflow-hidden">
+              <CardHead title="Pull requests for you" sub="Matched to this project by repository name." />
+              <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
+                {prs.map((p) => (
+                  <li key={p.locator} className="px-4 py-2.5">
+                    <a className="block truncate font-medium hover:underline" href={href({ page: 'prs', project: name })}>{p.title}</a>
+                    <span className="block truncate text-xs text-zinc-600">{locatorText(p.locator)} · {roleWords(p.roles)}{p.draft && ' · Draft'}</span>
+                  </li>
+                ))}
+              </ul>
+              {prs.length === 0 && <Empty title="No pull request here" sub="None assigned to you or asking your review on this project's repositories." />}
+            </Card>
+            <Card className="overflow-hidden">
+              <CardHead title="What this project knows" sub={<a className="underline" href={href({ page: 'knowledge', project: name })}>Open Knowledge</a>} />
+              <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
+                {(notes ?? []).map((n) => <li key={n.id} className="px-4 py-2.5 text-[13px]">{n.statement}</li>)}
+              </ul>
+              {notes && notes.length === 0 && <Empty title="No note yet" sub="Notes appear as agents and you record what the project knows." />}
+              {!notes && <p className="border-t border-zinc-100 px-4 py-3 text-xs text-zinc-600">Notes are not available: this server has no memory search.</p>}
+            </Card>
+          </div>
           {stories ? <ProjectProgress stories={stories} /> : <Loading />}
         </>
       )}
