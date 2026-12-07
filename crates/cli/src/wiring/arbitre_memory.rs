@@ -760,9 +760,15 @@ fn read_action(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     Ok(view_value(&view))
 }
 
-/// `withdraw`, `restore` and `withdraw-edge`: one write each, by the caller's identity.
+/// `withdraw`, `restore` and `withdraw-edge`: one write each, by the caller's identity; a bound
+/// session acts on its project's records only (ST-42b).
 fn trace_action(name: &str, input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let id = text(input, "id").unwrap_or_default();
+    if session(env)?.is_some() {
+        let scope = project_of(input, env)?.scope();
+        let edge = name == "arbitre.memory.withdraw-edge";
+        run(ops::in_scope(env.store, &scope, id, edge))?;
+    }
     let (by, _) = who(env)?;
     let ctx = Ctx::new(env.clock, env.author, "");
     let (key, state) = match name {
