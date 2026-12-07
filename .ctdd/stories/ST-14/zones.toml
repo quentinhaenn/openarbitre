@@ -1,0 +1,2 @@
+# ST-14 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/plan/src/draw.rs, drawact.rs, item.rs, lib.rs (rules, privacy, actions).
