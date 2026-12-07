@@ -4,7 +4,7 @@
 use arbitre_core::{Author, Position, Store};
 use serde_json::json;
 
-use super::super::chantier::tests::{Fx, fx, refused, val};
+use super::super::chantier::tests::{Fx, fx, fx_builtin, refused, val};
 use super::*;
 use crate::store::block_on;
 
@@ -178,7 +178,7 @@ fn an_unchanged_reading_is_not_written_under_60_s_and_is_from_61_s_row_16c() {
 
 #[test]
 fn a_refused_report_writes_nothing_row_8() {
-    let f = fx("usage-bad");
+    let f = fx_builtin("usage-bad");
     for bad in ["not json", "[1]", &" ".repeat(262_145)] {
         let e = ingest(&f, NOW, bad, "").unwrap_err();
         assert_eq!(e.id(), "usage_invalid");
@@ -264,7 +264,7 @@ fn an_alert_is_listed_until_its_window_resets_row_29() {
 
 #[test]
 fn a_window_already_past_its_reset_stores_nothing_and_alerts_nothing_row_30() {
-    let f = fx("usage-past");
+    let f = fx_builtin("usage-past");
     let past = rep(Some((90.0, NOW / 1000 - 1)), None);
     ingest(&f, NOW, &past, "").unwrap();
     assert!(writes(&f).is_empty());
@@ -302,7 +302,7 @@ fn a_stored_reading_that_no_longer_reads_is_unavailable_never_a_number() {
 
 #[test]
 fn no_report_writes_outside_the_two_record_families() {
-    let f = fx("usage-families");
+    let f = fx_builtin("usage-families");
     let seven = rep(
         Some((85.0, NOW / 1000 + 3 * H)),
         Some((10.0, NOW / 1000 + 72 * H)),

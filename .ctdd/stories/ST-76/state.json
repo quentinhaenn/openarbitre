@@ -61,21 +61,21 @@
       "pr": 0
     },
     "T-2": {
-      "status": "todo",
-      "note": "two built-in cycles",
-      "at": "2026-12-07T00:00:00Z",
+      "status": "done",
+      "note": "done: builtin_full/builtin_light, wiring tests moved to a legacy fixture",
+      "at": "2026-12-07T14:39:31Z",
       "pr": 1
     },
     "T-3": {
-      "status": "todo",
-      "note": "sheet parser and prechecks",
-      "at": "2026-12-07T00:00:00Z",
+      "status": "done",
+      "note": "done: sheet parser, pure sheet and code prechecks",
+      "at": "2026-12-07T14:39:31Z",
       "pr": 1
     },
     "T-4": {
-      "status": "todo",
-      "note": "proposal",
-      "at": "2026-12-07T00:00:00Z",
+      "status": "done",
+      "note": "done: propose(Facts), zones::covered_zone",
+      "at": "2026-12-07T14:39:31Z",
       "pr": 1
     },
     "T-5": {

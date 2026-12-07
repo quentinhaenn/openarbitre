@@ -86,16 +86,26 @@ impl Phase {
     }
 }
 
-/// Story, specs, plan, devil's advocate, code, review (A-5).
-pub fn builtin() -> Vec<Spec> {
+/// Full cycle (RG-76-1): sheet, devil's advocate, skeleton, code, review.
+pub fn builtin_full() -> Vec<Spec> {
     vec![
-        Spec::new("story", &["story-writer"], true),
-        Spec::new("specs", &["specificateur", "architecte"], true),
-        Spec::new("plan", &["planner"], true),
+        Spec::new(
+            "sheet",
+            &["planner", "story-writer", "specificateur", "architecte"],
+            true,
+        ),
         Spec::new("da", &["devil-advocate"], true),
-        Spec::new("code", &["skeleton", "codeur"], true),
+        Spec::new("skeleton", &["skeleton"], true),
+        Spec::new("code", &["codeur"], true),
         Spec::new("review", &["reviewer"], true),
     ]
+}
+
+/// Light cycle (RG-76-1): sheet, code, review.
+pub fn builtin_light() -> Vec<Spec> {
+    let mut v = builtin_full();
+    v.retain(|s| matches!(s.name.as_str(), "sheet" | "code" | "review"));
+    v
 }
 
 pub fn word(s: &str) -> bool {

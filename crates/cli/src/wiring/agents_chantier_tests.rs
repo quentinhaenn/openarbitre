@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use arbitre_agents::adapters::docker::SimDocker;
-use arbitre_agents::chantier::{Chantier, End, State as P, builtin};
+use arbitre_agents::chantier::{Chantier, End, Spec, State as P, builtin_full, encode_specs};
 use arbitre_agents::exec::Executing;
 use arbitre_core::{
     Author, LocalBoxFuture, Module, ModuleStore, Problem, RecordId, SimClock, SimForge, SimRepo,
@@ -38,7 +38,26 @@ pub(crate) struct Fx {
     pub docker: SimDocker,
 }
 
+/// The six-phase cycle these tests were written on (ST-39).
+pub(crate) fn legacy_specs() -> Vec<Spec> {
+    vec![
+        Spec::new("story", &["story-writer"], true),
+        Spec::new("specs", &["specificateur", "architecte"], true),
+        Spec::new("plan", &["planner"], true),
+        Spec::new("da", &["devil-advocate"], true),
+        Spec::new("code", &["skeleton", "codeur"], true),
+        Spec::new("review", &["reviewer"], true),
+    ]
+}
+
 pub(crate) fn fx(tag: &str) -> Fx {
+    let f = fx_builtin(tag);
+    f.put_field("cycle", "default", "phases", &encode_specs(&legacy_specs()));
+    f
+}
+
+/// A fixture with no stored cycle: new work items get the built-in one.
+pub(crate) fn fx_builtin(tag: &str) -> Fx {
     let dir = std::env::temp_dir().join(format!("arbitre-chantier-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let store = crate::store::open(&dir.join("s.db")).expect("store");
@@ -202,17 +221,17 @@ impl Fx {
 
 #[test]
 fn the_first_launch_creates_the_list_from_the_builtin_cycle_row_1() {
-    let f = fx("create");
+    let f = fx_builtin("create");
     f.open("c", "story-writer").unwrap();
     let shown = f.run(SHOW, &[("chantier", "c")], &[]).unwrap();
     assert_eq!(txt(&shown, "cycle"), "enforced");
     assert_eq!(txt(&shown, "source"), "builtin");
-    assert_eq!(txt(&shown, "current"), "story");
+    assert_eq!(txt(&shown, "current"), "sheet");
     let Value::Object(o) = &shown else { panic!() };
     let Some(Value::List(phases)) = o.get("phases") else {
         panic!()
     };
-    assert_eq!(phases.len(), 6);
+    assert_eq!(phases.len(), 5);
     let Some(Value::List(h)) = o.get("history") else {
         panic!()
     };
@@ -289,7 +308,7 @@ fn a_corrupt_stored_cycle_gives_the_builtin_and_a_problem_row_7() {
 
 #[test]
 fn a_malformed_cycle_is_refused_with_the_field_and_nothing_is_stored_row_8() {
-    let f = fx("malformed");
+    let f = fx_builtin("malformed");
     let many: Vec<String> = (0..13).map(|i| format!("p{i}=r")).collect();
     let many: Vec<&str> = many.iter().map(String::as_str).collect();
     let cases: [(&[&str], &str); 4] = [
@@ -677,9 +696,9 @@ fn a_record_created_by_a_failed_launch_goes_unless_a_session_holds_it_row_71() {
 
 #[test]
 fn the_builtin_cycle_is_what_a_missing_cycle_gives() {
-    let f = fx("builtin");
+    let f = fx_builtin("builtin");
     f.open("c", "story-writer").unwrap();
     let names: Vec<String> = f.get("c").phases.iter().map(|p| p.name.clone()).collect();
-    let want: Vec<String> = builtin().iter().map(|s| s.name.clone()).collect();
+    let want: Vec<String> = builtin_full().iter().map(|s| s.name.clone()).collect();
     assert_eq!(names, want);
 }

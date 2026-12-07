@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use arbitre_diff::zones::{Zone, Zones, glob, parse, summarize, zone_of};
+use arbitre_diff::zones::{Zone, Zones, covered_zone, glob, parse, summarize, zone_of};
 
 fn zones(texts: &[&str]) -> Zones {
     let files: Vec<(String, &str)> = texts
@@ -122,4 +122,13 @@ fn the_repositorys_own_zones_files_parse() {
         .collect();
     assert!(!files.is_empty());
     parse(&files).unwrap();
+}
+
+#[test]
+fn covered_zone_is_none_when_no_pattern_covers_the_path() {
+    let z = zones(&[G1]);
+    assert_eq!(covered_zone("app/x.rs", &z), Some(Zone::Std));
+    assert_eq!(covered_zone("docs/a/b.md", &z), Some(Zone::Gen));
+    assert_eq!(covered_zone("other/x.rs", &z), None);
+    assert_eq!(zone_of("other/x.rs", &z), Zone::Full);
 }

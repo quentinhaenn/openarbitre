@@ -80,15 +80,19 @@ pub fn parse<P: AsRef<str>, T: AsRef<str>>(files: &[(P, T)]) -> Result<Zones, Zo
     Ok(zones)
 }
 
-/// The strictest zone of a pattern covering `path`; uncovered is `Full`.
-pub fn zone_of(path: &str, zones: &Zones) -> Zone {
+/// The strictest zone of a pattern covering `path`; `None` when no pattern covers it.
+pub fn covered_zone(path: &str, zones: &Zones) -> Option<Zone> {
     zones
         .patterns
         .iter()
         .filter(|(_, p)| glob(p, path))
         .map(|(z, _)| *z)
         .min()
-        .unwrap_or(Zone::Full)
+}
+
+/// The strictest zone of a pattern covering `path`; uncovered is `Full`.
+pub fn zone_of(path: &str, zones: &Zones) -> Zone {
+    covered_zone(path, zones).unwrap_or(Zone::Full)
 }
 
 /// The distinct zones of `changed`, `Full` first; no zones file gives `[]`.

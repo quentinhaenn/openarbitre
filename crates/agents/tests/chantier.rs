@@ -2,13 +2,26 @@
 //! 28, 29, 36 to 38 at rule level; PROP-ST39-1, 3).
 
 use arbitre_agents::chantier::{
-    Chantier, End, Spec, State, builtin, decode_specs, encode_specs, validate_cycle,
+    Chantier, End, Spec, State, builtin_full, builtin_light, decode_specs, encode_specs,
+    validate_cycle,
 };
 use arbitre_agents::refusal::*;
 use proptest::prelude::*;
 
+/// Six-phase fixture the machine tests were written on (ST-39); the built-ins are tested below.
+fn legacy() -> Vec<Spec> {
+    vec![
+        Spec::new("story", &["story-writer"], true),
+        Spec::new("specs", &["specificateur", "architecte"], true),
+        Spec::new("plan", &["planner"], true),
+        Spec::new("da", &["devil-advocate"], true),
+        Spec::new("code", &["skeleton", "codeur"], true),
+        Spec::new("review", &["reviewer"], true),
+    ]
+}
+
 fn fresh() -> Chantier {
-    Chantier::create(&builtin(), "system", 1)
+    Chantier::create(&legacy(), "system", 1)
 }
 
 fn states(c: &Chantier) -> Vec<&'static str> {
@@ -52,13 +65,23 @@ fn create_opens_the_first_phase_and_logs_it() {
 }
 
 #[test]
-fn builtin_cycle_order_roles_and_validity() {
-    let b = builtin();
-    let names: Vec<&str> = b.iter().map(|s| s.name.as_str()).collect();
-    assert_eq!(names, ["story", "specs", "plan", "da", "code", "review"]);
-    assert_eq!(b[1].roles, ["specificateur", "architecte"]);
-    assert!(b.iter().all(|s| s.pilot));
-    assert_eq!(validate_cycle(&b), Ok(()));
+fn builtin_cycles_order_roles_and_validity() {
+    let full = builtin_full();
+    let names: Vec<&str> = full.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["sheet", "da", "skeleton", "code", "review"]);
+    assert_eq!(
+        full[0].roles,
+        ["planner", "story-writer", "specificateur", "architecte"]
+    );
+    assert_eq!(full[3].roles, ["codeur"]);
+    assert!(full.iter().all(|s| s.pilot));
+    assert_eq!(validate_cycle(&full), Ok(()));
+    let light = builtin_light();
+    let names: Vec<&str> = light.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["sheet", "code", "review"]);
+    assert_eq!(light[0], full[0]);
+    assert!(light.iter().all(|s| s.pilot));
+    assert_eq!(validate_cycle(&light), Ok(()));
 }
 
 #[test]
@@ -96,7 +119,7 @@ fn submit_asks_the_pilot_with_one_option_per_earlier_phase() {
 
 #[test]
 fn submit_without_pilot_validates_and_opens_the_next() {
-    let mut cycle = builtin();
+    let mut cycle = legacy();
     cycle[0].pilot = false;
     let c = Chantier::create(&cycle, "system", 1);
     let step = c.submit("story-writer", "s-1", 2).unwrap();
@@ -331,7 +354,7 @@ fn record_fields_round_trip_and_unreadable_is_malformed() {
 
 #[test]
 fn stored_cycle_round_trip_and_invalid_is_rejected() {
-    let b = builtin();
+    let b = legacy();
     assert_eq!(decode_specs(&encode_specs(&b)), Ok(b));
     assert!(decode_specs("garbage").is_err());
     // well-formed JSON but 13 phases: no longer a valid cycle

@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use arbitre_agents::chantier::{
-    Chantier, Spec, Step, builtin, decode_specs, encode_specs, validate_cycle,
+    Chantier, Spec, Step, builtin_full, decode_specs, encode_specs, validate_cycle,
 };
 use arbitre_agents::key::id;
 use arbitre_agents::pilot::Extension;
@@ -330,10 +330,10 @@ async fn cycle_for<S: Store>(
     {
         if let Some(st) = present(view.state(CYCLE, &rid).await.map_err(map_store)?) {
             let stored = decode_specs(&st.text("phases").unwrap_or_default());
-            return Ok(stored.map_or_else(|_| (builtin(), "builtin"), |specs| (specs, source)));
+            return Ok(stored.map_or_else(|_| (builtin_full(), "builtin"), |specs| (specs, source)));
         }
     }
-    Ok((builtin(), "builtin"))
+    Ok((builtin_full(), "builtin"))
 }
 
 /// `NAME=ROLE[,ROLE][:auto]` lines as a phase list.
