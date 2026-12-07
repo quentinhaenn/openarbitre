@@ -22,6 +22,11 @@ Branch `st-52/pr2`, on top of `st-52/pr1` (#178, rebase onto `main` once it merg
 Covered: 09.1, 09.2 (kind, 8 columns, 6 states, tabs, legend, summary), 06.1 to 06.4, 06.3 (Needs you entry), 01b stories section.
 Left out: the **Pull request column** and "Open PR #n" of 09 (needs a forge read, ST-53); the "Session" and PR columns of the 06 task table (not in `state.json`); a title/header progress bar on 01b (text summary instead); the "New story" button.
 
+### Phase 8 review and visual check
+`07_review.md` ("PR 2"). Real screens seen (built binary, temp store, headless Chrome): Progress page, project home, plan review; they match the frames except the gaps listed there. Applied: loading state until the catalogue is read (the page flashed "server does not offer"), header progress bar of 09 and 01b (`SummaryBar`). Kind: kept as "strongest listed zone" with the unlisted-is-Full limit justified in the review. PR 3 (request-changes note) remains, the story issue stays open. The story's `state.json` closes phases 7 and 8 for PR 1 and 2.
+
+Left out now: also the Session column of 06 and the project filter of 09 (see the review table).
+
 ### Wrong cases tried
 Each broken once, a named test failed: store `code` slot, "not required" reason match, group count in the header, default PR 1, waiting strip also taking any `to_validate`, Needs you title prefix, `canReview` without the store check, window message inverted, kind words swapped, relative repos kept, project filter dropping repo stories, `OPTION.approve` (survived, test added). Server: zone order inverted, plan keys swapped, `feature` read from `title`, comment stripping removed (survived, test added). Checked on this repository: 25 stories read, none unreadable, kinds full / std / empty.
 

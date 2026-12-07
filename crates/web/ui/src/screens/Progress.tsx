@@ -115,12 +115,27 @@ export function StoriesTable({ stories }: { stories: Story[] }) {
   )
 }
 
+/** Frames 09 and 01b: done / waiting / running as one bar, and the count line. */
+function SummaryBar({ stories, link }: { stories: Story[]; link?: boolean }) {
+  const sum = summary(stories)
+  const w = (n: number) => `${sum.total ? (n / sum.total) * 100 : 0}%`
+  return (
+    <div className={link ? 'max-w-md' : 'w-[320px]'}>
+      <div role="img" aria-label={`${sum.done} of ${sum.total} stories done`} className="flex h-1.5 overflow-hidden rounded-full bg-zinc-200">
+        <span className="bg-emerald-600" style={{ width: w(sum.done) }} />
+        <span className="bg-amber-400" style={{ width: w(sum.waiting) }} />
+        <span className="bg-indigo-500" style={{ width: w(sum.running) }} />
+      </div>
+      <p className="mt-1 text-xs text-zinc-600">{sum.done}/{sum.total} stories done · {sum.waiting} wait for you · {sum.running} running{link && <> · <a className="text-indigo-700 hover:underline" href={href({ page: 'progress' })}>Open Progress</a></>}</p>
+    </div>
+  )
+}
+
 /** Frame 01b: a project's stories as a compact section. */
 export function ProjectProgress({ stories }: { stories: Story[] }) {
-  const sum = summary(stories)
   return (
     <div className="space-y-3">
-      <p className="text-xs text-zinc-600">{sum.done}/{sum.total} stories done · {sum.waiting} wait for you · {sum.running} running · <a className="text-indigo-700 hover:underline" href={href({ page: 'progress' })}>Open Progress</a></p>
+      <SummaryBar stories={stories} link />
       <StoriesTable stories={stories} />
     </div>
   )
@@ -220,13 +235,13 @@ function PlanReview({ s }: { s: Story }) {
 export function Progress() {
   const r = useRoute()
   const pr = useProjects()
-  const { can } = useStore()
+  const { can, catalogue } = useStore()
   const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
   const one = r.g ? stories?.find((s) => s.story.toLowerCase() === r.g!.toLowerCase()) : undefined
+  if (!catalogue) return <Loading />
   if (!can([ACTION]).real) return <p className="text-zinc-600">This server does not offer {ACTION}.</p>
   if (!stories) return <Loading />
   if (r.g) return one ? <PlanReview s={one} /> : <div className="space-y-4"><a href={href({ page: 'progress' })} className="text-[13px] text-indigo-700 hover:underline">All stories</a><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
-  const sum = summary(stories)
   return (
     <div className="space-y-6">
       <div className="flex items-end justify-between">
@@ -234,7 +249,7 @@ export function Progress() {
           <h1 className="text-2xl font-semibold tracking-tight">Progress</h1>
           <p className="text-zinc-600">Stories of the store and of the story files in your projects' repositories.</p>
         </div>
-        <p className="text-[13px] text-zinc-700">{sum.done}/{sum.total} stories done · {sum.waiting} wait for you · {sum.running} running</p>
+        <SummaryBar stories={stories} />
       </div>
       <WaitingStrip stories={stories} />
       <StoriesTable stories={stories} />
