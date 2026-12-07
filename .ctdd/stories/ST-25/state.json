@@ -1,0 +1,67 @@
+{
+  "feature": "ST-25 - Extractor eval harness",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": ".ctdd/cadre/04_plan.md v4.3 epic 3, order 5; .ctdd/cadre/history/04_plan_v3.md ST-25",
+  "current_phase": "6_skeleton",
+  "start_condition": "T-1 to T-4 and T-6 may start now (no dependency on ST-23 or ST-24); T-5 needs ST-23 merged; T-7 (G-3) is Quentin's labelling, after PR 2",
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-25/01_story.md",
+      "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7"],
+      "answers": {
+        "A-1": "default (pending Quentin): 40 cases, may stop at 30",
+        "A-2": "default (pending Quentin): 16 from this repository, 24 from tokio, ripgrep, regex, lemmy",
+        "A-3": "default (pending Quentin): hit = (category, file) pair; lines a follow-up",
+        "A-4": "default (pending Quentin): dev/test split, 1 in 4 held out by head hash",
+        "A-5": "default (pending Quentin): set committed in eval/extractor/, references only",
+        "A-6": "default (pending Quentin): Quentin labels from scratch; agent draft only as a later second reader",
+        "A-7": "default (pending Quentin): targets decided once the first numbers exist; gates have no default"
+      }
+    },
+    "1b_ux": {"status": "done", "file": ".ctdd/stories/ST-25/01b_ux.md"},
+    "2_specs": {"status": "done", "file": ".ctdd/stories/ST-25/02_specs.md"},
+    "3_archi": {"status": "done", "file": ".ctdd/stories/ST-25/03_archi.md"},
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-25/04_plan.md",
+      "version": "2",
+      "zones": ".ctdd/stories/ST-25/zones.toml"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-25/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "PASSE AVEC RESERVES",
+          "findings": {"blocking": [], "major": ["F-1", "F-2", "F-3", "F-4", "F-5", "F-6", "F-10", "F-11"], "minor": ["F-7", "F-8", "F-9", "F-12", "F-13", "F-14"]},
+          "resolution": "folded into specs, architecture and plan v2; no new iteration"
+        }
+      ]
+    },
+    "6_skeleton": {"status": "pending"},
+    "7_implementation": {"status": "pending"},
+    "8_review": {"status": "pending"}
+  },
+  "prs": {
+    "PR 1": "T-1 to T-4, T-6: crates/diff (src/eval, src/bin/diff-eval.rs, tests), docs; no .github/ or scripts/ path, no ci-change",
+    "PR 2": "T-5: eval/extractor/{cases,invariants}; needs ST-23 merged",
+    "PR 3": "T-7: Quentin's labels (G-3), committed as written"
+  },
+  "gestures": {
+    "G-3": "Quentin labels about 40 case files in eval/extractor/cases/ (about 2 h, two sittings); command: cargo run -q -p arbitre-diff --bin diff-eval -- status"
+  },
+  "tasks": {
+    "T-1": {"status": "todo", "note": "case format, loader, synthetic set (0.5 h)", "at": "2026-12-07"},
+    "T-2": {"status": "todo", "note": "units, scores, integer ratios, gates (0.5 h)", "at": "2026-12-07"},
+    "T-3": {"status": "todo", "note": "predictions, status and score commands (0.4 h)", "at": "2026-12-07"},
+    "T-4": {"status": "todo", "note": "materialise, add, prelabel (0.6 h)", "at": "2026-12-07"},
+    "T-5": {"status": "todo", "note": "candidate selection, skeletons, pre-labelling; needs ST-23 merged (0.5 h)", "at": "2026-12-07"},
+    "T-6": {"status": "todo", "note": "labelling guide, selection record, glossary (0.3 h)", "at": "2026-12-07"},
+    "T-7": {"status": "todo", "note": "G-3: Quentin labels the set (his gesture, about 2 h)", "at": "2026-12-07"}
+  },
+  "ddd_zone": "supporting",
+  "mutation": "suspended (sprint v4.1); catch-up on crates/diff/src/eval/{case,score,prelabel}.rs",
+  "da_max_iterations": 3
+}
