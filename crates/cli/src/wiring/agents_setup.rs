@@ -119,6 +119,39 @@ async fn trusted<S: Store>(view: &ModuleStore<'_, S>, key: &str) -> Result<bool,
     Ok(st.is_some_and(|s| s.status == Status::Present))
 }
 
+/// After a failed launch, under the lock: put `before` back, unless the record now names an
+/// existing session (a concurrent start won: its record stays).
+// ponytail: `before` is read outside the lock (reserve takes the lock itself, not re-entrant);
+// this rule protects a racing start, one lock around the whole start would close the rest.
+async fn restore_start<S: Store>(
+    ctx: &Context<'_, S>,
+    data: &Path,
+    key: &str,
+    before: Option<&arbitre_core::RecordState>,
+) -> Result<(), ActionError> {
+    let _lock = lock(data)?;
+    let now = ctx.store.state(SETUP, key).await.map_err(map_store)?;
+    let named = now
+        .filter(|s| s.status == Status::Present)
+        .and_then(|s| s.text("session"))
+        .unwrap_or_default();
+    if recs(&ctx.store).await?.iter().any(|r| r.id == named) {
+        return Ok(());
+    }
+    let back = match before {
+        Some(st) => record(
+            SETUP,
+            key,
+            START_FIELDS
+                .map(|k| (k, st.text(k).unwrap_or_default()))
+                .to_vec(),
+        ),
+        None => vec![(SETUP.to_string(), key.to_string(), Change::Delete)],
+    };
+    ctx.store.apply(&back).await.map_err(map_apply)?;
+    Ok(())
+}
+
 impl<R: arbitre_core::Repo> Agents<R> {
     pub(super) async fn setup_action<S: Store>(
         &self,
@@ -198,18 +231,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let out = match self.launch_setup(&key, &project, &repo, ctx).await {
             Ok(out) => out,
             Err(e) => {
-                let _lock = lock(&data)?;
-                let back = match &before {
-                    Some(st) => record(
-                        SETUP,
-                        &key,
-                        START_FIELDS
-                            .map(|k| (k, st.text(k).unwrap_or_default()))
-                            .to_vec(),
-                    ),
-                    None => vec![(SETUP.to_string(), key.clone(), Change::Delete)],
-                };
-                ctx.store.apply(&back).await.map_err(map_apply)?;
+                restore_start(ctx, &data, &key, before.as_ref()).await?;
                 return Err(e);
             }
         };

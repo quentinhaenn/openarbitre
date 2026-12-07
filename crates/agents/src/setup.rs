@@ -57,6 +57,17 @@ pub fn check_allowed(action: &str) -> Result<(), Refused> {
     ))
 }
 
+/// The role `setup` is taken with `agents.setup.start` only: it alone carries `--restricted`.
+pub fn check_plain_role(role: &str) -> Result<(), Refused> {
+    if role == ROLE {
+        return Err(refused(
+            SETUP_FORBIDDEN,
+            "the role setup is taken with agents.setup.start",
+        ));
+    }
+    Ok(())
+}
+
 /// A setup session is never resumed nor woken: it is started again (RG-78-2).
 pub fn check_no_resume(role: &str) -> Result<(), Refused> {
     if role == ROLE {

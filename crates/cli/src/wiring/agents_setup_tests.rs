@@ -390,3 +390,89 @@ fn a_setup_session_is_neither_resumed_nor_pushed_to() {
     assert_eq!(f.ids("push"), Vec::<String>::new());
     assert!(f.sim.resumed().is_empty());
 }
+
+#[test]
+fn a_setup_session_is_not_attached() {
+    let f = fixture("attach");
+    f.trust(&f.repo, "yes").unwrap();
+    let session = txt(&f.start().unwrap(), "session");
+    f.end(&session);
+    let kv = [("id", session.as_str()), ("tool_ref", "by-hand")];
+    assert_eq!(
+        refused(f.call("agents.session.attach", &kv)),
+        "setup_no_resume"
+    );
+    assert_ne!(f.field("session", &session, "tool_ref"), "by-hand");
+}
+
+#[test]
+fn a_hand_launch_of_the_role_setup_is_refused() {
+    let f = fixture("handrole");
+    let kv = [
+        ("chantier", "plain"),
+        ("repo", f.repo.as_str()),
+        ("role", "setup"),
+    ];
+    assert_eq!(
+        refused(f.call("agents.session.launch", &kv)),
+        "setup_forbidden"
+    );
+    assert!(f.sim.launched().is_empty());
+    assert_eq!(f.ids("session"), Vec::<String>::new());
+}
+
+#[test]
+fn a_dirty_old_copy_is_kept_not_forced() {
+    let f = fixture("kept");
+    f.trust(&f.repo, "yes").unwrap();
+    let first = txt(&f.start().unwrap(), "session");
+    f.end(&first);
+    let old_copy = f.field("session", &first, "copy");
+    f.agents
+        .repo
+        .fail_next("worktree_remove", arbitre_core::PortError::NotFound);
+    let out = f.start().unwrap();
+    assert_eq!(txt(&out, "old_copy"), "kept");
+    assert!(f.worktrees().contains(&old_copy));
+    assert_eq!(f.field("session", &first, "released"), "1");
+    assert_eq!(f.field("setup", &f.key(), "session"), txt(&out, "session"));
+}
+
+/// R-1: a failed start that read an older record never overwrites nor deletes the record of a
+/// session that exists (the interleaving itself cannot be forced on the simulated ports).
+#[test]
+fn a_restore_leaves_the_record_of_an_existing_session() {
+    let f = fixture("restore-live");
+    f.trust(&f.repo, "yes").unwrap();
+    let live = txt(&f.start().unwrap(), "session");
+    let key = f.key();
+    let data = f.dir.join("data");
+    let ctx = f.ctx();
+    let stale = block_on(ctx.store.state(SETUP, &key))
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    // the record names a live session: neither a first-start delete nor a restore touches it
+    block_on(restore_start(&ctx, &data, &key, None))
+        .unwrap()
+        .unwrap();
+    f.put("setup", &key, vec![("round_knowledge", "2".into())]);
+    block_on(restore_start(&ctx, &data, &key, Some(&stale)))
+        .unwrap()
+        .unwrap();
+    assert_eq!(f.ids("setup"), std::slice::from_ref(&key));
+    assert_eq!(f.field("setup", &key, "session"), live);
+    assert_eq!(f.field("setup", &key, "round_knowledge"), "2");
+    // the record names no existing session: the restore applies
+    f.put("setup", &key, vec![("session", "s-gone".into())]);
+    block_on(restore_start(&ctx, &data, &key, Some(&stale)))
+        .unwrap()
+        .unwrap();
+    assert_eq!(f.field("setup", &key, "session"), live);
+    assert_eq!(f.field("setup", &key, "round_knowledge"), "0");
+    f.put("setup", &key, vec![("session", "s-gone".into())]);
+    block_on(restore_start(&ctx, &data, &key, None))
+        .unwrap()
+        .unwrap();
+    assert_eq!(f.ids("setup"), Vec::<String>::new());
+}

@@ -649,6 +649,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             return Err(refuse("chantier_invalid", "orch- and setup- are reserved"));
         }
         check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
+        setup::check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
         self.launch_of(ask, ctx).await
     }
 

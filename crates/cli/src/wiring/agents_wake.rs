@@ -449,6 +449,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             .iter()
             .find(|r| r.id == id && !r.released)
             .ok_or_else(|| refuse("session_unknown", format!("{id} is not a started session")))?;
+        check_no_resume(&rec.role).map_err(|r| refuse(r.id, r.message))?;
         let state = state_now(rec.state, at, now, cfg.a_session_ms);
         if state.live() {
             return Err(refuse(
