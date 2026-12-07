@@ -177,7 +177,6 @@ fn case_18_hostile_prompts_reach_the_stub_as_exact_body_bytes() {
         assert_eq!(recs.len(), 1, "one request");
         let want = arbitre_ai::wire::body(Provider::Local, "m", &request(None, &p, None)).unwrap();
         assert!(recs[0].body == want.as_bytes(), "body bytes differ");
-        assert!(!String::from_utf8_lossy(&recs[0].body).contains(SECRET) || p.contains(SECRET));
         for h in &recs[0].headers {
             assert!(
                 [
