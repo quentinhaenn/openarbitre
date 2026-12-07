@@ -4,11 +4,11 @@ use std::path::PathBuf;
 
 use arbitre_calendar::{CalError, CalEvent, CalResponse, Curl, Google, Store, system_now};
 use arbitre_core::{Clock, LocalBoxFuture};
-use arbitre_plan::agenda::{Agenda, AgendaError, Block, Event, Response};
+use arbitre_plan::agenda::{Agenda, AgendaError, Block, Event, OwnBlock, Patch, Response};
 
 use crate::clock::SystemClock;
 
-/// Read-only: no write scope is held, so `create` and `delete` are `Refused`.
+/// Read-only: no write scope is held, so `create`, `update` and `delete` are `Refused`; `own_blocks` too until ST-15b.
 pub struct GoogleAgenda(Google);
 
 impl Agenda for GoogleAgenda {
@@ -17,6 +17,22 @@ impl Agenda for GoogleAgenda {
             let found = self.0.events(from, to).map_err(error)?;
             Ok(found.into_iter().map(event).collect())
         })
+    }
+
+    fn own_blocks(
+        &self,
+        _from: i64,
+        _to: i64,
+    ) -> LocalBoxFuture<'_, Result<Vec<OwnBlock>, AgendaError>> {
+        Box::pin(async { Err(AgendaError::Refused) })
+    }
+
+    fn update<'a>(
+        &'a self,
+        _id: &'a str,
+        _patch: &'a Patch,
+    ) -> LocalBoxFuture<'a, Result<(), AgendaError>> {
+        Box::pin(async { Err(AgendaError::Refused) })
     }
 
     fn create<'a>(&'a self, _block: &'a Block) -> LocalBoxFuture<'a, Result<String, AgendaError>> {
@@ -115,15 +131,21 @@ mod tests {
     }
 
     #[test]
-    fn case_28_create_and_delete_are_refused_without_a_call() {
+    fn case_28_writes_and_own_blocks_are_refused_without_a_call() {
         let a = google();
         let block = Block {
+            key: "2026-01-15/daily".into(),
             title: "x".into(),
             start: 1,
             end: 2,
         };
         assert_eq!(ready(a.create(&block)), Err(AgendaError::Refused));
         assert_eq!(ready(a.delete("id")), Err(AgendaError::Refused));
+        assert_eq!(
+            ready(a.update("id", &Patch::default())),
+            Err(AgendaError::Refused)
+        );
+        assert_eq!(ready(a.own_blocks(0, 1)), Err(AgendaError::Refused));
     }
 
     #[test]
