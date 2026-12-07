@@ -1,0 +1,105 @@
+format = 1
+id = "openarbitre-102"
+repo = "https://github.com/quentinhaenn/openarbitre.git"
+pr = 102
+title = "ST-35: arbitre serve and the local PWA"
+base = "c33ec5041674c8c5fa8489825bcd0099b170d860"
+head = "9c2a051f97f1f3ba9448fa63464b973f855a9a19"
+split = "dev"
+changed = [
+  ".ctdd/stories/ST-35/01_story.md",
+  ".ctdd/stories/ST-35/01b_ux.md",
+  ".ctdd/stories/ST-35/02_specs.md",
+  ".ctdd/stories/ST-35/03_archi.md",
+  ".ctdd/stories/ST-35/04_plan.md",
+  ".ctdd/stories/ST-35/05_da_review.md",
+  ".ctdd/stories/ST-35/history/04_plan_v1.md",
+  ".ctdd/stories/ST-35/state.json",
+  ".ctdd/stories/ST-35/zones.toml",
+  "Cargo.lock",
+  "Cargo.toml",
+  "README.md",
+  "crates/cli/Cargo.toml",
+  "crates/cli/src/call.rs",
+  "crates/cli/src/main.rs",
+  "crates/cli/src/serve/agent.rs",
+  "crates/cli/src/serve/changes.rs",
+  "crates/cli/src/serve/expose.rs",
+  "crates/cli/src/serve/log.rs",
+  "crates/cli/src/serve/mod.rs",
+  "crates/cli/src/serve/refresh.rs",
+  "crates/cli/src/serve/routes.rs",
+  "crates/cli/src/serve/watch.rs",
+  "crates/cli/tests/serve.rs",
+  "crates/cli/tests/serve_agent.rs",
+  "crates/cli/tests/support/surfaces/gui.rs",
+  "crates/cli/tests/support/surfaces/mod.rs",
+  "crates/web/Cargo.toml",
+  "crates/web/Trunk.toml",
+  "crates/web/apple-touch-icon.png",
+  "crates/web/favicon.ico",
+  "crates/web/icon.png",
+  "crates/web/index.html",
+  "crates/web/manifest.webmanifest",
+  "crates/web/src/browser.rs",
+  "crates/web/src/lib.rs",
+  "crates/web/src/main.rs",
+  "crates/web/style.css",
+  "docs/decisions/ST-01-dependencies.md",
+  "docs/decisions/ST-35-serve.md",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/serve/agent.rs"
+line = 99
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/serve/agent.rs"
+line = 100
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/serve/agent.rs"
+line = 106
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/serve/agent.rs"
+line = 147
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/serve/agent.rs"
+line = 150
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/serve/agent.rs"
+line = 153
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/serve/agent.rs"
+line = 171
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/serve/routes.rs"
+line = 354
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/serve/routes.rs"
+line = 438
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/serve/watch.rs"
+line = 66
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/serve/watch.rs"
+line = 185
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"
