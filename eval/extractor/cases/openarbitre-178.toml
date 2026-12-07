@@ -1,0 +1,127 @@
+format = 1
+id = "openarbitre-178"
+repo = "https://github.com/quentinhaenn/openarbitre.git"
+pr = 178
+title = "C-TDD progress and task status: the reader (1/2)"
+base = "94d784014598d8ef464d97143e420199b0fc42cd"
+head = "a8e7c10ceb57cb77ab7736cecb32b650fe5c231d"
+split = "dev"
+changed = [
+  ".ctdd/stories/ST-52/01_story.md",
+  ".ctdd/stories/ST-52/02_specs.md",
+  ".ctdd/stories/ST-52/03_archi.md",
+  ".ctdd/stories/ST-52/04_plan.md",
+  ".ctdd/stories/ST-52/07_review.md",
+  ".ctdd/stories/ST-52/arbitrations.md",
+  ".ctdd/stories/ST-52/pr_body_1.md",
+  ".ctdd/stories/ST-52/state.json",
+  "AGENTS.md",
+  "crates/cli/Cargo.toml",
+  "crates/cli/src/wiring/agents.rs",
+  "crates/cli/src/wiring/agents_progress.rs",
+  "crates/cli/src/wiring/agents_progress_tests.rs",
+  "crates/cli/tests/agents_progress.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress.rs"
+line = 211
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress.rs"
+line = 212
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress.rs"
+line = 217
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress.rs"
+line = 221
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress.rs"
+line = 270
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress.rs"
+line = 279
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress.rs"
+line = 283
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress.rs"
+line = 315
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress_tests.rs"
+line = 146
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress_tests.rs"
+line = 148
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress_tests.rs"
+line = 150
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress_tests.rs"
+line = 186
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress_tests.rs"
+line = 187
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress_tests.rs"
+line = 277
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress_tests.rs"
+line = 306
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress_tests.rs"
+line = 331
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress_tests.rs"
+line = 335
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress_tests.rs"
+line = 353
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress_tests.rs"
+line = 453
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress_tests.rs"
+line = 491
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress_tests.rs"
+line = 493
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress_tests.rs"
+line = 529
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_progress_tests.rs"
+line = 533
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

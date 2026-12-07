@@ -1,0 +1,33 @@
+format = 1
+id = "lemmy-6774"
+repo = "https://github.com/LemmyNet/lemmy.git"
+pr = 6774
+title = "Configurable rate limits for resending the verification email"
+base = "83c9b951a21858324641c585f47254692b5c3aa8"
+head = "d7fd1f56b6edabbad50c980b73ea80daa86fa9f9"
+split = "dev"
+changed = [
+  "crates/api/api_crud/src/site/create.rs",
+  "crates/api/api_crud/src/site/update.rs",
+  "crates/api/api_utils/src/utils.rs",
+  "crates/api/routes/src/lib.rs",
+  "crates/db_schema/src/impls/local_site_rate_limit.rs",
+  "crates/db_schema/src/source/local_site_rate_limit.rs",
+  "crates/db_schema_file/src/schema.rs",
+  "crates/db_views/site/src/api.rs",
+  "crates/utils/src/rate_limit/backend.rs",
+  "crates/utils/src/rate_limit/mod.rs",
+  "migrations/2026-11-19-180000-0000_verification_email_rate_limits/down.sql",
+  "migrations/2026-11-19-180000-0000_verification_email_rate_limits/up.sql",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

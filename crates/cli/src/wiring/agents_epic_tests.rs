@@ -312,3 +312,148 @@ fn open_caps_the_number_of_epics_but_not_a_redeclaration() {
     f.run(DROP, &[("epic", "e1")], &[]).unwrap();
     assert!(open(&f, "e50", &r, OK).is_ok());
 }
+
+fn plant(root: &str, dir: &str, text: &str) {
+    let d = std::path::Path::new(root).join(".ctdd/stories").join(dir);
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("state.json"), text).unwrap();
+}
+
+fn listed(f: &Fx) -> Value {
+    f.run(LIST, &[], &[]).unwrap()
+}
+
+fn get<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
+    let Value::Object(o) = v else { panic!() };
+    o.get(k)
+}
+
+fn epics_of(out: &Value) -> Vec<Value> {
+    let Some(Value::List(l)) = get(out, "epics") else {
+        panic!()
+    };
+    l.clone()
+}
+
+fn story(e: &Value, i: usize) -> &Value {
+    let Some(Value::List(l)) = get(e, "stories") else {
+        panic!()
+    };
+    &l[i]
+}
+
+fn done_of(e: &Value, i: usize) -> bool {
+    get(story(e, i), "finished") == Some(&Value::Bool(true))
+}
+
+const ALL: &str =
+    r#"{"phases":{"1_story":{"status":"done"},"2_specs":{"status":"skipped (small)"}}}"#;
+const SOME: &str = r#"{"current_phase":"2_specs","phases":{"1_story":{"status":"done"},"2_specs":{"status":"pending"}}}"#;
+const SKIP_ONLY: &str = r#"{"phases":{"1_story":{"status":"skipped"}}}"#;
+
+#[test]
+fn a_story_is_finished_when_it_has_steps_all_validated_or_skipped() {
+    let f = fx("epic-finished");
+    let r = repo(&f, "r1");
+    plant(&r, "ST-1", ALL);
+    plant(&r, "ST-2", SOME);
+    plant(&r, "ST-3", r#"{"phases":{}}"#);
+    plant(&r, "ST-4", "not json");
+    plant(&r, "ST-5", SKIP_ONLY);
+    let ids = ["ST-1=A", "ST-2=B", "ST-3=C", "ST-4=D", "ST-5=E", "ST-6=F"];
+    open(&f, "e", &r, &ids).unwrap();
+    let e = &epics_of(&listed(&f))[0];
+    let got: Vec<bool> = (0..6).map(|i| done_of(e, i)).collect();
+    assert_eq!(got, [true, false, false, false, true, false]);
+    assert_eq!(get(e, "stories_finished"), Some(&Value::Int(2)));
+    assert_eq!(get(e, "stories_total"), Some(&Value::Int(6)));
+    assert_eq!(get(e, "finished"), Some(&Value::Bool(false)));
+    let p = get(story(e, 3), "progress").unwrap();
+    assert_eq!(get(p, "unreadable"), Some(&Value::Bool(true)));
+}
+
+#[test]
+fn the_epic_is_finished_for_all_stories_not_for_some_or_none() {
+    let f = fx("epic-epic-finished");
+    let r = repo(&f, "r1");
+    plant(&r, "ST-1", ALL);
+    plant(&r, "ST-2", ALL);
+    plant(&r, "ST-3", SOME);
+    open(&f, "all", &r, &["ST-1=A", "ST-2=B"]).unwrap();
+    open(&f, "some", &r, &["ST-1=A", "ST-3=C"]).unwrap();
+    open(&f, "none", &r, &["ST-9=Z"]).unwrap();
+    let by: Vec<(String, Value, Value)> = epics_of(&listed(&f))
+        .iter()
+        .map(|e| {
+            let (a, b) = (get(e, "finished"), get(e, "stories_finished"));
+            (txt(e, "name"), a.unwrap().clone(), b.unwrap().clone())
+        })
+        .collect();
+    let want = |n: &str, fin: bool, k: i64| (n.to_string(), Value::Bool(fin), Value::Int(k));
+    assert!(by.contains(&want("all", true, 2)), "{by:?}");
+    assert!(by.contains(&want("some", false, 1)), "{by:?}");
+    assert!(by.contains(&want("none", false, 0)), "{by:?}");
+}
+
+#[test]
+fn progress_matches_the_story_id_case_insensitively_and_embeds_the_row_verbatim() {
+    let f = fx("epic-case");
+    let r = repo(&f, "r1");
+    plant(&r, "ST-7", ALL);
+    open(&f, "e", &r, &["st-7=Lower", "ST-8=Absent"]).unwrap();
+    let e = &epics_of(&listed(&f))[0];
+    let p = get(story(e, 0), "progress").expect("matched");
+    assert_eq!(txt(p, "story"), "ST-7");
+    assert_eq!(txt(p, "source"), "repo");
+    assert_eq!(txt(story(e, 0), "id"), "st-7");
+    assert_eq!(txt(story(e, 1), "id"), "ST-8");
+    assert_eq!(get(story(e, 1), "progress"), None);
+    assert_eq!(get(story(e, 1), "finished"), Some(&Value::Bool(false)));
+}
+
+#[test]
+fn a_store_row_wins_over_a_repo_row() {
+    let f = fx("epic-store");
+    let r = repo(&f, "r1");
+    plant(&r, "st-2", ALL);
+    f.open("st-2", "story-writer").unwrap();
+    open(&f, "e", &r, &["ST-2=B"]).unwrap();
+    let e = &epics_of(&listed(&f))[0];
+    let p = get(story(e, 0), "progress").unwrap();
+    assert_eq!(txt(p, "source"), "store");
+    assert!(!done_of(e, 0));
+}
+
+#[test]
+fn at_most_20_distinct_repos_are_read_and_the_rest_is_said() {
+    let f = fx("epic-read-cap");
+    for i in 0..21 {
+        let r = repo(&f, &format!("r{i}"));
+        plant(&r, &format!("ST-{i}"), ALL);
+        open(&f, &format!("e{i:02}"), &r, &[&format!("ST-{i}=S")]).unwrap();
+        f.clock.advance(1);
+    }
+    let out = listed(&f);
+    let es = epics_of(&out);
+    assert_eq!(es.len(), 21);
+    assert!(done_of(&es[19], 0) && done_of(&es[0], 0));
+    assert!(!done_of(&es[20], 0), "the 21st repository is not read");
+    assert_eq!(get(story(&es[20], 0), "progress"), None);
+    assert_eq!(
+        txt(&out, "reason"),
+        "progress not read for 1 repositories beyond the first 20"
+    );
+}
+
+#[test]
+fn epics_sharing_a_repo_count_once_toward_the_cap() {
+    let f = fx("epic-dedup");
+    let r = repo(&f, "r1");
+    plant(&r, "ST-1", ALL);
+    for i in 0..25 {
+        open(&f, &format!("e{i:02}"), &r, &["ST-1=A"]).unwrap();
+    }
+    let out = listed(&f);
+    assert_eq!(get(&out, "reason"), None);
+    assert!(epics_of(&out).iter().all(|e| done_of(e, 0)));
+}

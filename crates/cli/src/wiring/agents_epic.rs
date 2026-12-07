@@ -1,7 +1,8 @@
 //! Epics: declared groupings of stories with a milestone, record `agents/epic/<name>` (ST-63).
 //! Rules, ceilings and the CLI line: `docs/decisions/ST-63-epics.md`; specs `.ctdd/stories/ST-63/`.
 
-use std::path::{Component, Path};
+use std::collections::HashMap;
+use std::path::{Component, Path, PathBuf};
 
 use arbitre_agents::resource::same_path;
 use arbitre_core::{RecordState, Status, decode};
@@ -22,6 +23,7 @@ const REPO_MAX: usize = 300;
 const STORIES_MAX: usize = 30;
 const ID_MAX: usize = 16;
 const EPICS_MAX: usize = 50;
+const REPOS_MAX: usize = 20; // ST-52's reader takes 20 repos at most
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Story {
@@ -183,6 +185,17 @@ impl Epic {
     }
 }
 
+/// The row schema of `agents.progress.list`, so a verbatim row always conforms.
+fn progress_row() -> Schema {
+    let Schema::Object(out) = super::progress::descriptors().remove(0).output else {
+        unreachable!("an object")
+    };
+    match out.into_iter().next().map(|p| p.schema) {
+        Some(Schema::List(row)) => *row,
+        _ => unreachable!("a list of rows"),
+    }
+}
+
 fn int() -> Schema {
     Schema::Integer {
         minimum: Some(0),
@@ -194,6 +207,18 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     let story = vec![
         word("id", "Story id.", true),
         word("title", "Story title.", true),
+        prop(
+            "finished",
+            "At least one step, all validated or skipped.",
+            true,
+            Schema::Boolean,
+        ),
+        prop(
+            "progress",
+            "The progress row of the story (agents.progress.list), absent when it has none.",
+            false,
+            progress_row(),
+        ),
     ];
     let epic = vec![
         word("name", "Epic name.", true),
@@ -250,6 +275,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             "Lists the declared epics.",
             vec![word("epic", "Only this epic.", false)],
             vec![
+                word(
+                    "reason",
+                    "Why some progress is missing, else absent.",
+                    false,
+                ),
                 prop("epics", "Epics.", true, list(Schema::Object(epic))),
                 prop(
                     "unreadable",
@@ -278,9 +308,39 @@ fn present(st: Option<RecordState>) -> Option<RecordState> {
     st.filter(|s| s.status == Status::Present)
 }
 
-fn epic_row(name: &str, e: &Epic) -> Value {
+/// Finished: at least one step (an unreadable record has none), every step validated or skipped.
+fn finished(row: &Value) -> bool {
+    let Value::Object(o) = row else { return false };
+    let Some(Value::List(steps)) = o.get("steps") else {
+        return false;
+    };
+    let done = |s: &Value| match s {
+        Value::Object(s) => {
+            matches!(s.get("state"), Some(Value::Str(x)) if x == "validated" || x == "skipped")
+        }
+        _ => false,
+    };
+    !steps.is_empty() && steps.iter().all(done)
+}
+
+/// Rows of the progress reader by lowercase story name.
+type Progress = HashMap<String, Value>;
+
+fn epic_row(name: &str, e: &Epic, progress: &Progress) -> Value {
     let t = |v: &str| Value::Str(v.into());
-    let story = |s: &Story| object([("id", t(&s.id)), ("title", t(&s.title))]);
+    let story = |s: &Story| {
+        let row = progress.get(&s.id.to_lowercase());
+        let done = row.is_some_and(finished);
+        let mut fields = vec![
+            ("id", t(&s.id)),
+            ("title", t(&s.title)),
+            ("finished", Value::Bool(done)),
+        ];
+        fields.extend(row.map(|r| ("progress", r.clone())));
+        (object(fields), done)
+    };
+    let stories: Vec<(Value, bool)> = e.stories.iter().map(story).collect();
+    let n = stories.iter().filter(|(_, d)| *d).count();
     object([
         ("name", t(name)),
         ("title", t(&e.title)),
@@ -288,13 +348,12 @@ fn epic_row(name: &str, e: &Epic) -> Value {
         ("repo", t(&e.repo)),
         ("created_at", Value::Int(e.created_at as i64)),
         ("updated_at", Value::Int(e.updated_at as i64)),
-        // ponytail: progress joins in PR 2 (RG-ST63-3); docs/decisions/ST-63-epics.md
-        ("stories_finished", Value::Int(0)),
+        ("stories_finished", Value::Int(n as i64)),
         ("stories_total", Value::Int(e.stories.len() as i64)),
-        ("finished", Value::Bool(false)),
+        ("finished", Value::Bool(n == stories.len())),
         (
             "stories",
-            Value::List(e.stories.iter().map(story).collect()),
+            Value::List(stories.into_iter().map(|(s, _)| s).collect()),
         ),
     ])
 }
@@ -308,7 +367,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
     ) -> Result<Output, ActionError> {
         match name {
             OPEN => self.epic_open(input, ctx).await,
-            LIST => epic_list(&s(input, "epic"), &ctx.store).await,
+            LIST => epic_list(&s(input, "epic"), &ctx.store, &self.data()?).await,
             _ => epic_drop(&s(input, "epic"), ctx).await,
         }
     }
@@ -372,7 +431,11 @@ impl<R: arbitre_core::Repo> Agents<R> {
 }
 
 /// RG-ST63-2: read only; an undecodable record is listed in `unreadable`.
-async fn epic_list<S: Store>(only: &str, view: &ModuleStore<'_, S>) -> Result<Output, ActionError> {
+async fn epic_list<S: Store>(
+    only: &str,
+    view: &ModuleStore<'_, S>,
+    data: &Path,
+) -> Result<Output, ActionError> {
     let mut epics = Vec::new();
     let mut unreadable = Vec::new();
     for (name, st) in view.records(CAT).await.map_err(map_store)? {
@@ -388,11 +451,49 @@ async fn epic_list<S: Store>(only: &str, view: &ModuleStore<'_, S>) -> Result<Ou
         }
     }
     epics.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
-    let rows = epics.iter().map(|(_, n, e)| epic_row(n, e)).collect();
-    Ok(object([
+    let (progress, reason) = read_progress(epics.iter().map(|(.., e)| &e.repo), view, data).await;
+    let rows = epics
+        .iter()
+        .map(|(_, n, e)| epic_row(n, e, &progress))
+        .collect();
+    let mut out = vec![
         ("epics", Value::List(rows)),
         ("unreadable", Value::List(unreadable)),
-    ]))
+    ];
+    out.extend(reason.map(|r| ("reason", Value::Str(r))));
+    Ok(object(out))
+}
+
+/// RG-ST63-3.1, 3.4: one reader call over the distinct repos, the first 20 in epic order; the
+/// rows by lowercase story name and why some are missing (reader failed, repos beyond 20).
+async fn read_progress<'a, S: Store>(
+    epic_repos: impl Iterator<Item = &'a String>,
+    view: &ModuleStore<'_, S>,
+    data: &Path,
+) -> (Progress, Option<String>) {
+    let mut repos: Vec<PathBuf> = Vec::new();
+    for r in epic_repos {
+        let p = PathBuf::from(r);
+        if !repos.contains(&p) {
+            repos.push(p);
+        }
+    }
+    if repos.is_empty() {
+        return (Progress::new(), None);
+    }
+    let cut = repos.len().saturating_sub(REPOS_MAX);
+    repos.truncate(REPOS_MAX);
+    match super::progress::rows(view, data, &repos).await {
+        Ok(rows) => {
+            let note = (cut > 0)
+                .then(|| format!("progress not read for {cut} repositories beyond the first 20"));
+            (rows.into_iter().map(|r| (r.key, r.value)).collect(), note)
+        }
+        Err(e) => (
+            Progress::new(),
+            Some(format!("progress not read: {}", e.message())),
+        ),
+    }
 }
 
 /// RG-ST63-4: deletes the record only.

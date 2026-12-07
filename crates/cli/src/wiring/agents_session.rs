@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use arbitre_agents::adapters::claude_code::tool_name;
 use arbitre_agents::launcher::{Capability, LaunchError, LaunchSpec, Observation};
+use arbitre_agents::orchestrator::{self, check_plain_role, check_unique, reserved};
 use arbitre_agents::role::{
     ModelSource, assigned, effort_of, gap, gap_alert, validate_effort, validate_role,
 };
@@ -61,6 +62,7 @@ fn list_rows() -> Vec<Property> {
         "model_source",
         "model_gap",
         "parent",
+        "orchestrates",
         "state",
         "sandbox",
         "alert",
@@ -229,14 +231,19 @@ pub(super) struct Rec {
     /// `None` on a session started before ST-38b.
     model_source: Option<ModelSource>,
     model_effective: String,
-    gap: bool,
+    pub(super) gap: bool,
     /// The tool's conversation id, read from the poll.
     tool_session: String,
-    parent: String,
+    pub(super) parent: String,
+    /// The project this session orchestrates, else empty (ST-50).
+    pub(super) orchestrates: String,
+    /// Its own activity line and the time (ms) it said it (ST-50 `say`).
+    pub(super) doing: String,
+    pub(super) doing_at: Option<u64>,
     tool: String,
     pub(super) tool_ref: Option<String>,
     digest: String,
-    sandbox: bool,
+    pub(super) sandbox: bool,
     pub(super) state: Option<State>,
     vocabulary_unknown: bool,
     pub(super) alerts: Vec<(String, i64)>,
@@ -291,6 +298,9 @@ pub(super) async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>
             gap: t("gap") == "1",
             tool_session: t("tool_session"),
             parent: t("parent"),
+            orchestrates: t("orchestrates"),
+            doing: t("doing"),
+            doing_at: t("doing_at").parse().ok(),
             tool: t("tool"),
             tool_ref: st.text("tool_ref").filter(|r| !r.is_empty()),
             digest: t("digest"),
@@ -307,7 +317,7 @@ pub(super) async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>
 }
 
 /// Every started session with its state now (`state_now`): the one definition of `live`.
-async fn recs_now<S: Store>(
+pub(super) async fn recs_now<S: Store>(
     view: &ModuleStore<'_, S>,
     data: &Path,
     now: u64,
@@ -391,7 +401,7 @@ pub(super) async fn caller<S: Store>(
     caller_with(view, c, claimed_digest().as_deref()).await
 }
 
-async fn caller_with<S: Store>(
+pub(super) async fn caller_with<S: Store>(
     view: &ModuleStore<'_, S>,
     caller: &str,
     claimed: Option<&str>,
@@ -490,6 +500,8 @@ struct Start {
     base: String,
     prompt: String,
     sandbox: Option<bool>,
+    /// The project of an orchestrator start (ST-50), else empty.
+    orchestrates: String,
 }
 
 fn start_of(input: &Value) -> Start {
@@ -503,6 +515,7 @@ fn start_of(input: &Value) -> Start {
         base: s(input, "base"),
         prompt: s(input, "prompt"),
         sandbox: input_text(input, "sandbox").map(|v| v == "yes"),
+        orchestrates: String::new(),
     }
 }
 
@@ -557,7 +570,38 @@ impl<R: arbitre_core::Repo> Agents<R> {
         input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let mut ask = start_of(input);
+        let ask = start_of(input);
+        if reserved(&ask.chantier) {
+            return Err(refuse("chantier_invalid", "orch- is reserved"));
+        }
+        check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
+        self.launch_of(ask, ctx).await
+    }
+
+    /// `agents.orchestrator.start` after its own checks: a launch of the role `orchestrator` in the
+    /// pseudo work item of `project` (ST-50 RG-ST50-1.1, 1.4).
+    pub(super) async fn launch_orchestrator<S: Store>(
+        &self,
+        project: &str,
+        repo: &str,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let ask = Start {
+            chantier: orchestrator::chantier_of(project),
+            repo: repo.into(),
+            role: orchestrator::ROLE.into(),
+            prompt: orchestrator::prompt(project),
+            orchestrates: project.into(),
+            ..start_of(&Value::Object(Default::default()))
+        };
+        self.launch_of(ask, ctx).await
+    }
+
+    async fn launch_of<S: Store>(
+        &self,
+        mut ask: Start,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
         if !valid_name(&ask.chantier) {
             return Err(refuse("chantier_invalid", "chantier must match [a-z0-9-]+"));
         }
@@ -579,7 +623,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         check_start(&caps, sandbox, by.as_ref().is_some_and(|c| c.sandbox))
             .map_err(|r| refuse(r.id, r.message))?;
         let base = self.base_of(&ask).await?;
-        let store = store_path()?;
+        let store = self.store_file()?;
         let data = data_dir(&store);
         let (id, token) = (format!("s-{}", random_hex(6)?), random_hex(16)?);
         let rec = Reserved {
@@ -603,6 +647,14 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 let why = tool_ref_error(e);
                 self.undo(ctx, &ask, &rec, &data, created, why).await
             }
+        }
+    }
+
+    /// The store file: the data directory's own under test, else the process's.
+    fn store_file(&self) -> Result<PathBuf, ActionError> {
+        match &self.data {
+            Some(d) => Ok(d.join("arbitre.db")),
+            None => store_path(),
         }
     }
 
@@ -640,16 +692,29 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let _lock = lock(data)?;
         let (cfg, at) = (settings(&ctx.store).await?, read_at(data));
         let now = ctx.clock.now();
-        let new = self
-            .launch_gate(ctx, &ask.chantier, &ask.repo, &ask.role)
-            .await?;
-        let live = recs(&ctx.store)
-            .await?
-            .iter()
-            .filter(|r| r.chantier == ask.chantier && !r.released)
-            .filter(|r| state_now(r.state, at, now, cfg.a_session_ms).live())
-            .count();
-        check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
+        let all = recs(&ctx.store).await?;
+        let state_of = |r: &Rec| state_now(r.state, at, now, cfg.a_session_ms);
+        let new = if ask.orchestrates.is_empty() {
+            let new = self
+                .launch_gate(ctx, &ask.chantier, &ask.repo, &ask.role)
+                .await?;
+            let live = all
+                .iter()
+                .filter(|r| r.chantier == ask.chantier && !r.released)
+                .filter(|r| state_of(r).live())
+                .count();
+            check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
+            new
+        } else {
+            // no gate, no cap: one per project instead (ST-50 RG-ST50-1.2, 1.3)
+            let same: Vec<_> = all
+                .iter()
+                .filter(|r| r.orchestrates == ask.orchestrates && !r.released)
+                .map(|r| (r.id.clone(), state_of(r)))
+                .collect();
+            check_unique(&same).map_err(|r| refuse(r.id, r.message))?;
+            Vec::new()
+        };
         let fields = vec![
             ("chantier", ask.chantier.clone()),
             ("role", ask.role.clone()),
@@ -668,6 +733,9 @@ impl<R: arbitre_core::Repo> Agents<R> {
         ];
         let created = !new.is_empty();
         let mut fields = fields;
+        if !ask.orchestrates.is_empty() {
+            fields.push(("orchestrates", ask.orchestrates.clone()));
+        }
         if ask.source == ModelSource::ToolDefault {
             let alert = [(Alert::RoleUndeclared.as_str().to_string(), now as i64)];
             fields.push(("alerts", alerts_text(&alert)));
@@ -783,11 +851,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                     .iter()
                     .map(|w| Value::Str(format!("{}: {}", w.rule, w.reason)))
                     .collect();
-                let alert = match state {
-                    State::WaitingPermission => Alert::WaitingPermission.as_str(),
-                    State::NotFound => Alert::NotFound.as_str(),
-                    _ => "",
-                };
+                let alert = alert_word(state);
                 let text = |v: &str| Value::Str(v.into());
                 object([
                     ("id", text(&r.id)),
@@ -801,6 +865,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                     ),
                     ("model_gap", text(if r.gap { "yes" } else { "no" })),
                     ("parent", text(&r.parent)),
+                    ("orchestrates", text(&r.orchestrates)),
                     ("state", text(state.as_str())),
                     ("sandbox", text(sandbox_text(r.sandbox))),
                     ("alert", text(alert)),
@@ -844,20 +909,31 @@ impl<R: arbitre_core::Repo> Agents<R> {
         if matches!(rec.state, Some(State::Stopped | State::NotFound)) {
             return Err(not_live());
         }
+        self.stop_live(ctx, rec, &tool_ref).await?;
+        Ok(object([
+            ("id", Value::Str(rec.id.clone())),
+            ("state", Value::Str(State::Stopped.as_str().into())),
+        ]))
+    }
+
+    /// The stop itself: no gesture holds the copy, the tool stops, the state is stored (also
+    /// `agents.orchestrator.retire`).
+    pub(super) async fn stop_live<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        rec: &Rec,
+        tool_ref: &str,
+    ) -> Result<(), ActionError> {
         self.copy_in_use(ctx, rec).await?;
         self.launcher
-            .stop(&tool_ref)
+            .stop(tool_ref)
             .map_err(|e| ActionError::tool_error("stop_failed", e))?;
         let w = record(
             CAT,
             &rec.id,
             vec![("state", State::Stopped.as_str().into())],
         );
-        ctx.store.apply(&w).await.map_err(map_apply)?;
-        Ok(object([
-            ("id", Value::Str(rec.id.clone())),
-            ("state", Value::Str(State::Stopped.as_str().into())),
-        ]))
+        ctx.store.apply(&w).await.map_err(map_apply).map(drop)
     }
 
     /// `copy_in_use`: a gesture Authorized or Running still references the copy (ST-37 AC-4.3).
@@ -1055,6 +1131,15 @@ struct Reserved {
     base: String,
     sandbox: bool,
     parent: String,
+}
+
+/// The alert a state shows in a listing, else empty.
+pub(super) fn alert_word(state: State) -> &'static str {
+    match state {
+        State::WaitingPermission => Alert::WaitingPermission.as_str(),
+        State::NotFound => Alert::NotFound.as_str(),
+        _ => "",
+    }
 }
 
 fn link_value(l: &Link) -> Value {

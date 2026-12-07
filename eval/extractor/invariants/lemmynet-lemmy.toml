@@ -1,0 +1,20 @@
+# Probe rules (ST-25): not repository policy, only to give the pre-labelling something to find.
+format = 1
+
+[[invariant]]
+name = "probe-api-not-schema"
+description = "Probe: the API crate does not import the schema crate."
+from = "rust:lemmy_api"
+never_imports = ["rust:lemmy_db_schema"]
+
+[[invariant]]
+name = "probe-utils-not-schema"
+description = "Probe: shared utilities do not import the schema crate."
+from = "rust:lemmy_utils"
+never_imports = ["rust:lemmy_db_schema"]
+
+[[invariant]]
+name = "probe-apub-not-views"
+description = "Probe: federation does not import database views."
+from = "rust:lemmy_apub"
+never_imports = ["rust:lemmy_db_views"]

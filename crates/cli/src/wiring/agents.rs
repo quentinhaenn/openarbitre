@@ -7,7 +7,7 @@ use arbitre_agents::gesture::{CopyFacts, Deposit, Form, Gesture, check, is_criti
 use arbitre_agents::key::{generation_id, id, strip_control, texts};
 use arbitre_agents::launcher::Launcher;
 use arbitre_agents::pilot::Extension;
-use arbitre_agents::refusal::{FORM_INVALID, KEY_COLLISION, Refusal};
+use arbitre_agents::refusal::{FORM_INVALID, KEY_COLLISION, ORCHESTRATOR_NO_MERGE, Refusal};
 use arbitre_agents::report::{batch_id, parse_point, parse_question, point_id, question_id};
 use arbitre_agents::settings::Settings;
 use arbitre_core::{
@@ -29,6 +29,8 @@ mod epic;
 mod exec;
 #[path = "agents_limit.rs"]
 mod limit;
+#[path = "agents_orchestrator.rs"]
+mod orchestrator;
 #[path = "agents_pilot.rs"]
 mod pilot;
 #[path = "agents_progress.rs"]
@@ -307,6 +309,18 @@ impl<R: arbitre_core::Repo> Agents<R> {
     ) -> Result<Output, ActionError> {
         let (d, unblocks) = (deposit_of(form, input), strings(input, "unblocks"));
         let verified = self.proven(ctx, &d, &unblocks).await?;
+        if verified && d.scope == "merge" {
+            let by = orchestrator::orchestrator_of(&ctx.store, ctx.caller.as_deref()).await?;
+            if by.is_some() {
+                let e = orchestrator::no_merge();
+                let r = Refusal::new(
+                    ORCHESTRATOR_NO_MERGE,
+                    "scope",
+                    "no merge from an orchestrator",
+                );
+                return self.refuse(ctx, &d, &unblocks, e, &r).await;
+            }
+        }
         let o = self.deposit_as(form, input, ctx, verified).await?;
         Ok(with_verified(o, verified))
     }
@@ -842,6 +856,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
         .chain(role::descriptors())
         .chain(limit::descriptors())
         .chain(wake::descriptors())
+        .chain(orchestrator::descriptors())
         .chain(chantier::descriptors())
         .chain(progress::descriptors())
         .chain(end::descriptors())
@@ -878,6 +893,11 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 wake::ATTACH => self.session_attach(&input, ctx).await,
                 wake::SEND => self.session_send(&input, ctx).await,
                 wake::PUSH_LIST => self.push_list(&input, ctx).await,
+                orchestrator::START => self.orchestrator_start(&input, ctx).await,
+                orchestrator::RETIRE => self.orchestrator_retire(&input, ctx).await,
+                orchestrator::SAY => self.orchestrator_say(&input, ctx).await,
+                orchestrator::LIST => self.orchestrator_list(ctx).await,
+                orchestrator::THREAD => self.orchestrator_thread(&input, ctx).await,
                 role::SET => self.role_set(&input, ctx).await,
                 role::LIST => self.role_list(ctx).await,
                 limit::INGEST => limit::usage_ingest(&input, ctx).await,

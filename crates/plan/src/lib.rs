@@ -5,6 +5,9 @@
 extern crate alloc;
 
 mod actions;
+pub mod agenda;
+pub mod block;
+mod blockact;
 pub mod current;
 pub mod day;
 mod dayplan;
@@ -12,6 +15,8 @@ pub mod duration;
 mod item;
 pub mod score;
 pub mod stack;
+mod week;
+mod weekplan;
 
 use alloc::boxed::Box;
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -21,7 +26,8 @@ use alloc::vec::Vec;
 use arbitre_core::{
     ActionDescriptor, ActionError, ApplyError, Cause, Change, Clock, Context, Item, ItemApplyError,
     ItemOp, ItemType, LocalBoxFuture, LoggedAs, Module, ModuleStore, Output, Problem, Property,
-    Recipient, RecordId, Schema, Store, StoreError, StoredStatus, Value, is_work, may_set_status,
+    Recipient, RecordId, Schema, Status, Store, StoreError, StoredStatus, Value, is_work,
+    may_set_status,
 };
 use arbitre_core::{Edge, playable, unblocks};
 
@@ -31,8 +37,19 @@ use stack::Ranked;
 use item::object;
 pub use item::*;
 
-/// The module `plan`.
-pub struct Plan;
+/// The module `plan`; with an agenda, the capacity of a day follows the calendar (ST-09).
+#[derive(Default)]
+pub struct Plan {
+    agenda: Option<Box<dyn agenda::Agenda>>,
+}
+
+impl Plan {
+    pub fn with_agenda(agenda: Box<dyn agenda::Agenda>) -> Self {
+        Self {
+            agenda: Some(agenda),
+        }
+    }
+}
 
 pub(crate) fn prop(name: &str, description: &str, required: bool, schema: Schema) -> Property {
     Property {
@@ -667,7 +684,7 @@ impl<S: Store> Module<S> for Plan {
                 true,
             )
         };
-        vec![
+        let mut all = vec![
             action(
                 "plan.add",
                 "Adds an item to your pile.",
@@ -833,7 +850,10 @@ impl<S: Store> Module<S> for Plan {
                 actions::weight_props(true),
                 true,
             ),
-        ]
+        ];
+        all.extend(blockact::descriptors());
+        all.extend(weekplan::descriptors());
+        all
     }
 
     fn execute<'a>(
@@ -851,13 +871,18 @@ impl<S: Store> Module<S> for Plan {
                 "plan.now" => actions::now(ctx).await,
                 "plan.move" => actions::move_item(&input, ctx).await,
                 "plan.apply" => actions::apply(ctx).await,
-                "plan.day" => dayplan::summary(ctx).await,
-                "plan.overflow" => dayplan::overflow(ctx).await,
-                "plan.push" => dayplan::push(&input, ctx).await,
+                "plan.day" => dayplan::summary(ctx, self.agenda.as_deref()).await,
+                "plan.overflow" => dayplan::overflow(ctx, self.agenda.as_deref()).await,
+                "plan.push" => dayplan::push(&input, ctx, self.agenda.as_deref()).await,
                 "plan.capacity.show" => dayplan::capacity_show(ctx).await,
                 "plan.capacity.set" => dayplan::capacity_set(&input, ctx).await,
                 "plan.weights.show" => actions::weights_show(ctx).await,
                 "plan.weights.set" => actions::weights_set(&input, ctx).await,
+                "plan.week" => weekplan::week(&input, ctx, self.agenda.as_deref()).await,
+                "plan.week.apply" => weekplan::apply(&input, ctx, self.agenda.as_deref()).await,
+                "plan.block.set" => blockact::set(&input, ctx).await,
+                "plan.block.remove" => blockact::remove(&input, ctx).await,
+                "plan.block.list" => blockact::list(ctx).await,
                 _ => set_status(action.rsplit('.').next().unwrap_or(action), &input, ctx).await,
             }
         })
@@ -917,6 +942,17 @@ impl<S: Store> Module<S> for Plan {
                         "bad_capacity",
                         format!("minutes: {v}"),
                     ));
+                }
+            }
+            for (category, id) in records.iter().filter(|(c, _)| c == "block") {
+                let Some(st) = view.state(category, id).await? else {
+                    continue;
+                };
+                if st.status != Status::Present {
+                    continue;
+                }
+                if let Err(v) = block::Recurring::decode(&st) {
+                    problems.push(problem(category, id, "bad_block", v));
                 }
             }
             Ok(problems)

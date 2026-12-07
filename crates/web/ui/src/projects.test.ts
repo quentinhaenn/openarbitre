@@ -1,7 +1,13 @@
 // The read model of the project reading. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { GLOBAL_SCOPES, idsOf, needsNow, NO_PROJECT, only, placement, scopesOf, toProjects } from './projects.ts'
+import { GLOBAL_SCOPES, idsOf, needsNow, NO_PROJECT, only, placement, projectInput, scopesOf, toProjects } from './projects.ts'
+
+test('the project form becomes a trimmed name and a clean repository list, and a blank name submits nothing', () => {
+  assert.deepEqual(projectInput('  acme ', 'personal', ' /a , ,/b,'), { name: 'acme', environment: 'personal', repos: ['/a', '/b'] })
+  assert.deepEqual(projectInput('x', 'employer', '')?.repos, [])
+  assert.equal(projectInput('   ', 'employer', '/a'), null)
+})
 
 const doc = {
   projects: [
