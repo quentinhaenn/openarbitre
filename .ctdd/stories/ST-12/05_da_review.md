@@ -70,3 +70,35 @@ No blocking finding was open after iteration 1; no second iteration run (same au
 
 ## Recommendation (iteration 1, before the changes above)
 Return to the Planner for F-1 to F-5: state the logging kind and a read-back case, fix replan versus a later `from`, decide the malformed-day overwrite, split PR 1 in two, and write the limit of urgent items. F-6 to F-10 are one-line folds.
+---
+
+# Independent read (iteration 2)
+
+Independent pass (not the writing session), phase 5. Read: `AGENTS.md`, `CONTRIBUTING.md`, all of `.ctdd/stories/ST-12/`, SPEC-US-13 (`.ctdd/cadre/02_specs.md` RG-13.1 to 13.8), `crates/plan/src/{day,dayplan,actions}.rs` and `duration.rs` on `main`, `day.rs`, `dayplan.rs` and `.ctdd/stories/ST-09/arbitrations.md` on `st-09/capacity` (PR #204), `crates/core/src/module.rs` (`check_pilot`). The `devil-advocate` skill only returns instructions; applied by hand, adversarially. Verdict: **PASSES WITH RESERVATIONS** (one blocking contradiction, fixed; three choices for Quentin).
+
+## Blocking
+- **B-1: "one capacity function" contradicts the weekend rule.** RG-ST12-7 and archi decision 4 say `plan.day` and the week plan "cannot disagree"; "Known consequences" says they do on a weekend. Verified in #204: `effective` (dayplan.rs) returns the bare setting without an agenda or on error (weekend open), and `calendar_day` closes Saturday and Sunday on any successful read (ST-09 A-5); the week plan closes the weekend always. Two rules, and a `sat` block (case 10) is taken or not depending on the path. *Fix applied*: one function `capacity_of(date, weekend_closed)`, flag set by the caller, divergence stated, case 46. *Choice*: A-10 (recommend one rule, amending ST-09).
+
+## Major
+- **M-1: `too_long` on a closed window.** Case 39 (Sunday, `span` 1) expects `no_room`, the pseudocode gives `too_long` (every duration exceeds max cap 0). *Fix applied*: `too_long` only when max cap > 0.
+- **M-2: case 43 wrong.** 2026-12-29 is a Tuesday; 5 days end Saturday 2027-01-02, no Sunday. *Fix applied*.
+- **M-3: AC-1.2 vs optional `changes`.** From the CLI without `changes`, "exactly what I was shown" is false, and A-5's "replan goes through the shown proposal" was not in the rule: `apply --replan` could reshuffle the week blind. *Fix applied*: `replan` without `changes` refused (`changes_required`, add-only), empty text is the empty set, case 47, AC-1.2 narrowed.
+- **M-4: urgent items.** RG-13.3 does say "not placed automatically", so the skip is spec-conform, not a defect. For the pilot the top of the stack is missing from the week, reserves nothing, and a day set by hand can overfill. *Fix applied*: stated as known consequence. *Choice*: A-11 (recommend a display-only `suggest`).
+- **M-5: A-8 too narrow and mis-justified.** Blocks move no item, but an agent can also remove blocks and call `plan.week.apply` (replan shuffles every day). Verified: no plan action is `pilot_only`; `plan.capacity.set` and `plan.edit` are open; `pilot_only` means interface only (`check_pilot` needs `Author::UiUser`), which would cut the CLI and RG-8's symmetry. Not an authorization question in the CONTRIBUTING sense (no gesture authorization, presence or executor): the cycle settles it, no foundation amendment. *Fix applied*: A-8 widened to the three mutators with the precedent; RG-ST12-5 reworded (the log keeps the author). *Choice*: confirm A-8 (a).
+- **M-6: T-8 (screen) had no test that can fail.** *Fix applied*: logic in `week.ts`, tested; one `greyed` test per missing action. T-7's "case 26 client side" dropped (set comparison is server side).
+
+## Minor
+- m-1: default window from Saturday or Sunday was closed days only. Fixed: through next Sunday, case 48.
+- m-2: due date with a duration longer than every day: precedence unstated. Fixed (`urgent` first), case 49.
+- m-3: "active stack item" undefined. Fixed: the set `plan.stack` lists.
+- m-4: unlisted limits added to Known consequences: whole-day capacity when asked at 15:00 (ST-09 A-2), AC-1.5 per agenda and zone, `replan` clearing days back onto today's list.
+- m-5: plan said #199 open; it is on `main`. Fixed.
+- m-6: T-5 ships actions whose tests are in T-6 (same PR 1b): acceptable.
+- m-7 (YAGNI): `replan` is not in the pilot's framing and carries the most rules. *Choice*: A-12 (recommend defer). Block `title` and the `daily` word are small; left.
+
+## Checked, no fault
+- Idempotence (fill): `rem` only shrinks, an unplaced item stays unplaced, the second run is empty; replan recomputes from the same empty window.
+- Device independence: pure function, stored durations (`Pile::ext`), insertion order tested (case 29).
+- Apply guard: a day rollover between show and apply changes `changes` and is refused (safe); CLI without `changes` applies a fresh fill (safe by construction).
+- PR split 1a/1b/2: each PR has tests that can fail.
+- Frozen contract untouched; `changes_required` is an add-only id.
