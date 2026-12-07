@@ -66,6 +66,8 @@ pub struct Req {
     pub hosts: Vec<String>,
     pub origins: Vec<String>,
     pub fetch_sites: Vec<String>,
+    /// `X-Arbitre-Presence` header values (ST-85).
+    pub presence: Vec<String>,
     pub content_length: Option<u64>,
 }
 
@@ -352,10 +354,24 @@ fn presence_route(
     if !matches!(verb, "challenge" | "open" | "close" | "enrol" | "remove") {
         return text(404, "unknown action");
     }
+    // Once a key exists, enrolling and removing need the window's secret (D-9).
+    let keyed = || presence::enrolled(run.store).is_ok_and(|k| !k.is_empty());
+    if (verb == "remove" || (verb == "enrol" && keyed()))
+        && let Some(r) = presence_refusal(ctx, req)
+    {
+        return r;
+    }
     let b = match input(req, query, body) {
         Ok(v) => v,
         Err(r) => return r,
     };
+    if verb == "challenge"
+        && presence::text(&b, "purpose") == Some("enrol")
+        && keyed()
+        && let Some(r) = presence_refusal(ctx, req)
+    {
+        return r;
+    }
     let r = match verb {
         "challenge" => presence::challenge(ctx, run, &b),
         "open" => presence::open(ctx, run.store, &b),
@@ -364,6 +380,31 @@ fn presence_route(
         _ => presence::remove(ctx, run.store, &b),
     };
     outcome_reply(kind, "5.4", r)
+}
+
+/// `None` only for the open window's secret (ST-85). Closed: the gate's `presence_required`
+/// (rule 4.1), refused here so a window opened while the body is read lets nothing through (D-9).
+/// Open, secret missing or wrong: `presence_secret` (rule 5.5).
+fn presence_refusal(ctx: &Ctx, req: &Req) -> Option<Reply> {
+    if ctx.presence.secret_ok(&req.presence) {
+        return None;
+    }
+    let (rule, e) = match gate::window(ctx) {
+        Err(e) => ("4.1", e),
+        Ok(()) => (
+            "5.5",
+            ActionError::refusal(
+                "presence_secret",
+                "reload the page and open the presence window again",
+            ),
+        ),
+    };
+    let id = e.id().to_string();
+    Some(refused(
+        document_reply(Kind::Write, 200, &Err(e)),
+        rule,
+        &id,
+    ))
 }
 
 /// `POST /api/pilot/<action>`: the one way a pilot action runs from the interface (RG-ST36-5.1).
@@ -387,10 +428,22 @@ fn pilot_route(
     let Some(a) = run.catalog.actions().iter().find(|a| a.name == action) else {
         return text(404, "unknown action");
     };
+    // A non-pilot action keeps the gate's `not_pilot_action` (ST-65 case 7).
+    if a.pilot_only
+        && let Some(r) = presence_refusal(ctx, req)
+    {
+        return r;
+    }
     let b = match input(req, query, body) {
         Ok(v) => v,
         Err(r) => return r,
     };
+    // Read again: the window may have closed and reopened while the body was read.
+    if a.pilot_only
+        && let Some(r) = presence_refusal(ctx, req)
+    {
+        return r;
+    }
     outcome_reply(Kind::Write, "4.1", gate::go(ctx, run, a, &b))
 }
 
@@ -586,6 +639,7 @@ mod tests {
             hosts: vec!["localhost:1".into()],
             origins: vec!["http://localhost:1".into()],
             fetch_sites: vec![],
+            presence: vec![],
             content_length: None,
         };
         let modules = modules::all();
