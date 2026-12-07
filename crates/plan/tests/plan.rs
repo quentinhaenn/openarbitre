@@ -703,15 +703,21 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
             "plan.capacity.show",
             "plan.capacity.set",
             "plan.weights.show",
-            "plan.weights.set"
+            "plan.weights.set",
+            "plan.block.set",
+            "plan.block.remove",
+            "plan.block.list"
         ]
     );
     assert!(a.iter().all(|d| d.requires_network.is_empty()));
-    let delete = a.iter().find(|d| d.name == "plan.delete").unwrap();
-    assert_eq!(delete.logged_as, LoggedAs::Delete);
+    let deletes = ["plan.delete", "plan.block.remove"];
+    for name in deletes {
+        let d = a.iter().find(|d| d.name == name).unwrap();
+        assert_eq!(d.logged_as, LoggedAs::Delete, "{name}");
+    }
     assert!(
         a.iter()
-            .filter(|d| d.name != "plan.delete")
+            .filter(|d| !deletes.contains(&d.name.as_str()))
             .all(|d| d.logged_as == LoggedAs::None)
     );
     let reads: Vec<_> = a
@@ -727,7 +733,8 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
             "plan.day",
             "plan.overflow",
             "plan.capacity.show",
-            "plan.weights.show"
+            "plan.weights.show",
+            "plan.block.list"
         ]
     );
     Catalog::build(&[], &[("plan", a)]).expect("valid catalogue");

@@ -163,6 +163,31 @@ pub fn calendar_day(
     })
 }
 
+/// Up to `n` consecutive dates from `from`; none when `from` is not a date.
+fn dates(from: &str, n: u32) -> Vec<String> {
+    let mut dates = Vec::new();
+    let mut d: Option<jiff::civil::Date> = from.parse().ok();
+    for _ in 0..n {
+        let Some(cur) = d else { break };
+        dates.push(cur.to_string());
+        d = cur.tomorrow().ok();
+    }
+    dates
+}
+
+/// The `n` days from `from` on no events: the base, weekends closed.
+pub(crate) fn bare_days(
+    base: u32,
+    tz: &jiff::tz::TimeZone,
+    from: &str,
+    n: u32,
+) -> Vec<DayCalendar> {
+    dates(from, n)
+        .iter()
+        .filter_map(|d| calendar_day(base, d, tz, &[]))
+        .collect()
+}
+
 /// `n` consecutive dates from `from`, one agenda read for all of them.
 pub async fn read_days(
     agenda: &dyn crate::agenda::Agenda,
@@ -171,13 +196,7 @@ pub async fn read_days(
     from: &str,
     n: u32,
 ) -> Result<Vec<DayCalendar>, crate::agenda::AgendaError> {
-    let mut dates = Vec::new();
-    let mut d: Option<jiff::civil::Date> = from.parse().ok();
-    for _ in 0..n {
-        let Some(cur) = d else { break };
-        dates.push(cur.to_string());
-        d = cur.tomorrow().ok();
-    }
+    let dates = dates(from, n);
     let (Some(first), Some(last)) = (dates.first(), dates.last()) else {
         return Ok(Vec::new());
     };
