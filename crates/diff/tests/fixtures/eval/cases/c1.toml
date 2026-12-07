@@ -1,0 +1,25 @@
+format = 1
+id = "c1"
+repo = "https://github.com/acme/demo"
+pr = 11
+base = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+head = "ccccccccccccccccccccccccccccccccccccccc4"
+split = "dev"
+changed = [
+  "Cargo.toml",
+  "src/lib.rs",
+]
+labelled = true
+
+[[violation]]
+invariant = "no-std"
+file = "src/lib.rs"
+line = 3
+
+[[decision]]
+category = "dependency"
+files = ["Cargo.toml"]
+
+[[decision]]
+category = "public_api"
+files = ["src/lib.rs"]

@@ -1,0 +1,14 @@
+format = 1
+id = "c5"
+repo = "https://github.com/acme/demo"
+base = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+head = "ccccccccccccccccccccccccccccccccccccccc7"
+split = "dev"
+changed = [
+  "Cargo.toml",
+]
+labelled = false
+
+[[decision]]
+category = "dependency"
+files = ["Cargo.toml"]

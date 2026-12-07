@@ -1,0 +1,11 @@
+format = 1
+id = "c3"
+repo = "https://github.com/acme/demo"
+base = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+head = "ccccccccccccccccccccccccccccccccccccccc6"
+split = "dev"
+changed = [
+  "src/lib.rs",
+]
+labelled = true
+cosmetic = true
