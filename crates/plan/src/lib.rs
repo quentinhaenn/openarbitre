@@ -15,6 +15,7 @@ mod dayarb;
 mod dayplan;
 pub mod duration;
 mod item;
+mod question;
 pub mod score;
 pub mod stack;
 mod week;
@@ -38,6 +39,7 @@ use stack::Ranked;
 
 use item::object;
 pub use item::*;
+pub use question::{is_plan_question, option_day};
 
 /// The module `plan`; with an agenda, the capacity of a day follows the calendar (ST-09).
 #[derive(Default)]
@@ -276,7 +278,7 @@ fn minutes_of(input: &Value) -> Option<u32> {
 }
 
 /// Today's date `YYYY-MM-DD` in the clock's time zone.
-pub(crate) fn today(clock: &dyn Clock) -> String {
+pub fn today(clock: &dyn Clock) -> String {
     let ts = i64::try_from(clock.now())
         .ok()
         .and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok())

@@ -13,17 +13,28 @@ use crate::agenda::Agenda;
 use crate::arbitrate::{Load, Placed, Proposal, arbitrate_day};
 use crate::dayplan::{DayCap, capacities, count};
 use crate::item::{self, object};
+use crate::question::{self, Derived};
 use crate::weekplan::{candidates, date_prop, int_prop, list_of, text_prop};
 use crate::{action, prop, text_schema, today, write};
 
 /// Days read: today and the 13 after (the pushing window and the overflow reach, RG-ST13-1).
 const HORIZON: u32 = 14;
 
+/// What a call computes: today, the calendar's state, the capacities, the proposal, its questions
+/// against the stored ones.
+struct Day {
+    today: String,
+    source: &'static str,
+    caps: Vec<DayCap>,
+    plan: Proposal,
+    stored: Derived,
+}
+
 /// The day's proposal with the capacity and the calendar's state it rests on.
 async fn propose<S: Store>(
     ctx: &Context<'_, S>,
     agenda: Option<&dyn Agenda>,
-) -> Result<(String, &'static str, Vec<DayCap>, Proposal), ActionError> {
+) -> Result<Day, ActionError> {
     let today = today(ctx.clock);
     let pile = first_sight(ctx, None).await?;
     let (caps, source) = capacities(ctx, agenda, &today, HORIZON).await?;
@@ -34,8 +45,18 @@ async fn propose<S: Store>(
             _ => list.push(c),
         }
     }
-    let plan = arbitrate_day(&today, &caps, &later, &list, &BTreeSet::new());
-    Ok((today, source, caps, plan))
+    let pinned = question::pinned(&pile.items, &today);
+    let plan = arbitrate_day(&today, &caps, &later, &list, &pinned);
+    // A port failure is a different capacity: its questions are not retired (RG-ST13-5).
+    let may_retire = matches!(source, "none" | "read");
+    let stored = question::derive(&pile.items, &plan.questions, may_retire);
+    Ok(Day {
+        today,
+        source,
+        caps,
+        plan,
+        stored,
+    })
 }
 
 fn placed(p: &Placed, with_to: bool) -> Value {
@@ -72,9 +93,15 @@ pub(crate) async fn arbitrate<S: Store>(
     ctx: &Context<'_, S>,
     agenda: Option<&dyn Agenda>,
 ) -> Result<Value, ActionError> {
-    let (today, source, caps, plan) = propose(ctx, agenda).await?;
+    let Day {
+        today,
+        source,
+        caps,
+        plan,
+        stored,
+    } = propose(ctx, agenda).await?;
     let (capacity, blocks) = caps.first().map_or((0, 0), |c| (c.capacity, c.blocks));
-    let questions = plan.questions.iter().map(|q| {
+    let questions = plan.questions.iter().zip(&stored.states).map(|(q, state)| {
         let options = q.options.iter().map(|(k, l)| {
             object([
                 ("key", Value::Str(k.clone())),
@@ -86,7 +113,7 @@ pub(crate) async fn arbitrate<S: Store>(
             ("item", Value::Str(q.item.clone())),
             ("kind", Value::Str(q.kind.into())),
             ("options", Value::List(options.collect())),
-            ("state", Value::Str("new".into())),
+            ("state", Value::Str((*state).into())),
             ("title", Value::Str(q.title.clone())),
         ])
     });
@@ -115,7 +142,10 @@ pub(crate) async fn arbitrate<S: Store>(
             Value::List(plan.moves.iter().map(|p| placed(p, true)).collect()),
         ),
         ("questions", Value::List(questions.collect())),
-        ("retire", Value::List(Vec::new())),
+        (
+            "retire",
+            Value::List(stored.retire.iter().cloned().map(Value::Str).collect()),
+        ),
         (
             "stay",
             Value::List(plan.stay.iter().map(|p| placed(p, false)).collect()),
@@ -131,7 +161,7 @@ pub(crate) async fn apply<S: Store>(
     ctx: &Context<'_, S>,
     agenda: Option<&dyn Agenda>,
 ) -> Result<Value, ActionError> {
-    let (_, _, _, plan) = propose(ctx, agenda).await?;
+    let Day { plan, stored, .. } = propose(ctx, agenda).await?;
     let given = match input {
         Value::Object(o) => match o.get("changes") {
             None => None,
@@ -171,12 +201,15 @@ pub(crate) async fn apply<S: Store>(
         })
         .collect();
     let planned = own.len();
-    write(&ctx.store, own, &[]).await?;
-    // PR 2 stores the questions: none created or retired yet.
+    let new = (plan.questions.iter().zip(&stored.states)).filter(|(_, s)| **s == "new");
+    let mut ops: Vec<_> = new.map(|(q, _)| question::create(q)).collect();
+    let asked = ops.len();
+    ops.extend(stored.retire.iter().map(|id| question::retire_op(id)));
+    write(&ctx.store, own, &ops).await?;
     Ok(object([
-        ("asked", count(0)),
+        ("asked", count(asked)),
         ("planned", count(planned)),
-        ("retired", count(0)),
+        ("retired", count(stored.retire.len())),
     ]))
 }
 
@@ -221,7 +254,10 @@ fn arbitrate_props() -> Vec<Property> {
         text_prop("item", "Item id."),
         text_prop("kind", "`urgent` or `overflow`."),
         list_of("options", "Two or more options.", option),
-        text_prop("state", "`new`: computed, not stored yet."),
+        text_prop(
+            "state",
+            "`new` (apply creates it), `open` (stored, unanswered) or `closed` (answered or retired).",
+        ),
         text_prop("title", "What is wrong, naming the item."),
     ];
     let warning = vec![
@@ -259,10 +295,10 @@ fn arbitrate_props() -> Vec<Property> {
         date_prop("date", "Today.", true),
         int_prop("free", "Minutes left today after the changes."),
         list_of("moves", "Tasks sent to a later day.", placed_props(true)),
-        list_of("questions", "What the tool would ask.", question),
+        list_of("questions", "What the tool asks today.", question),
         prop(
             "retire",
-            "Open questions to retire (none until questions are stored).",
+            "Ids of open questions the situation no longer asks: apply retires them.",
             true,
             Schema::List(Box::new(text_schema(1, None))),
         ),
