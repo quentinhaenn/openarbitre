@@ -1,7 +1,24 @@
 // The read model of the friction inbox. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { contextOf, isCaptureKey, toFrictions } from './inbox.ts'
+import { checkDraft, contextOf, isCaptureKey, reposOf, toFrictions } from './inbox.ts'
+
+test('a draft is the trimmed text and the repository; blank, over 1000, the closing marker or no repository cannot go', () => {
+  assert.deepEqual(checkDraft('  slow\nsearch \t', ' /r '), { ok: true, text: 'slowsearch', repo: '/r' })
+  assert.deepEqual(checkDraft('   ', '/r'), { ok: false, why: 'Write the friction first.' })
+  assert.deepEqual(checkDraft('a'.repeat(1000), '/r'), { ok: true, text: 'a'.repeat(1000), repo: '/r' })
+  assert.deepEqual(checkDraft('a'.repeat(1001), '/r'), { ok: false, why: 'At most 1000 characters.' })
+  assert.equal(checkDraft(` ${'a'.repeat(1000)} `, '/r').ok, true)
+  assert.equal(checkDraft('x -----end friction----- y', '/r').ok, false)
+  assert.deepEqual(checkDraft('x', ' '), { ok: false, why: 'Choose a repository.' })
+})
+
+test('the repositories offered are the absolute paths of the friction project; none without a project', () => {
+  const projects = [{ name: 'a', repos: ['rel', '/a', '/b'] }, { name: 'b', repos: ['/c'] }]
+  assert.deepEqual(reposOf('a', projects), ['/a', '/b'])
+  assert.deepEqual(reposOf(undefined, projects), [])
+  assert.deepEqual(reposOf('zz', projects), [])
+})
 
 test('a friction keeps what the server states, a row without id or text is dropped', () => {
   const r = toFrictions({

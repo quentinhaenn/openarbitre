@@ -934,6 +934,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 session::LIST => self.session_list(ctx).await,
                 session::STOP => self.session_stop(&input, ctx).await,
                 session::REFRESH => self.session_refresh(ctx).await,
+                session::STORY_DRAFT => self.launch_story(&input, ctx).await,
                 wake::RESUME => self.session_resume(&input, ctx).await,
                 wake::UNLINKED => self.session_unlinked(&input, ctx).await,
                 wake::ATTACH => self.session_attach(&input, ctx).await,

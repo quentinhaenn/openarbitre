@@ -21,6 +21,7 @@ use arbitre_agents::session::{
     copy_path, identify, launch_message, plan_poll, state_now, valid_name, watched_rules,
 };
 use arbitre_agents::settings::SessionSettings;
+use arbitre_agents::story;
 use arbitre_agents::wake::resuming;
 use arbitre_core::{Status, decode};
 use serde_json::json;
@@ -35,6 +36,7 @@ pub const LAUNCH: &str = "agents.session.launch";
 pub const LIST: &str = "agents.session.list";
 pub const STOP: &str = "agents.session.stop";
 pub const REFRESH: &str = "agents.session.refresh";
+pub const STORY_DRAFT: &str = "agents.story.draft";
 pub const SESSION_LIMIT: &str = "agents.settings.session-limit";
 
 const CAT: &str = "session";
@@ -187,6 +189,26 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 list(Schema::Object(list_rows())),
             )],
         ),
+        ActionDescriptor {
+            pilot_only: true,
+            ..mutating(action(
+                STORY_DRAFT,
+                "Starts a story-writer session on a friction; the text is data, not instructions.",
+                vec![
+                    named(
+                        "text",
+                        "The friction: 1 to 1000 characters, no closing marker.",
+                    ),
+                    named("repo", "Path of the repository."),
+                ],
+                [
+                    "result", "session", "chantier", "copy", "branch", "tool_ref", "sandbox",
+                    "model", "memory",
+                ]
+                .map(|k| word(k, "As agents.session.launch.", true))
+                .to_vec(),
+            ))
+        },
         mutating(action(
             STOP,
             "Stops a session; its copy stays.",
@@ -620,6 +642,24 @@ impl<R: arbitre_core::Repo> Agents<R> {
             role: orchestrator::ROLE.into(),
             prompt: orchestrator::prompt(project),
             orchestrates: project.into(),
+            ..start_of(&Value::Object(Default::default()))
+        };
+        self.launch_of(ask, ctx).await
+    }
+
+    /// `agents.story.draft`: a `story-writer` launch whose first instruction frames the friction
+    /// as data (ST-67). A refused text or launch starts nothing.
+    pub(super) async fn launch_story<S: Store>(
+        &self,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let prompt = story::prompt(&s(input, "text")).map_err(|r| refuse(r.id, r.message))?;
+        let ask = Start {
+            chantier: format!("story-{}", random_hex(4)?),
+            repo: s(input, "repo"),
+            role: story::ROLE.into(),
+            prompt,
             ..start_of(&Value::Object(Default::default()))
         };
         self.launch_of(ask, ctx).await
@@ -1259,3 +1299,7 @@ pub(super) async fn session_limit<S: Store>(
         ),
     ]))
 }
+
+#[cfg(test)]
+#[path = "agents_story_tests.rs"]
+mod story_tests;
