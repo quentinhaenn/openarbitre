@@ -29,6 +29,8 @@ mod exec;
 mod pilot;
 #[path = "agents_reply.rs"]
 mod reply;
+#[path = "agents_role.rs"]
+mod role;
 #[path = "agents_session.rs"]
 mod session;
 pub(crate) use session::{Proven, proven, session_facts};
@@ -823,6 +825,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
         .chain(pilot::descriptors())
         .chain(exec::descriptors())
         .chain(session::descriptors())
+        .chain(role::descriptors())
         .chain(chantier::descriptors())
         .chain(end::descriptors())
         .collect()
@@ -852,6 +855,8 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 session::LIST => self.session_list(ctx).await,
                 session::STOP => self.session_stop(&input, ctx).await,
                 session::REFRESH => self.session_refresh(ctx).await,
+                role::SET => self.role_set(&input, ctx).await,
+                role::LIST => self.role_list(ctx).await,
                 session::SESSION_LIMIT => session::session_limit(&input, ctx).await,
                 n if chantier::NAMES.contains(&n) => self.chantier_action(n, &input, ctx).await,
                 n if end::NAMES.contains(&n) => self.end_action(n, &input, ctx).await,

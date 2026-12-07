@@ -13,5 +13,6 @@ pub mod refusal;
 pub mod reply;
 pub mod report;
 pub mod resource;
+pub mod role;
 pub mod session;
 pub mod settings;

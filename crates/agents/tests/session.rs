@@ -99,6 +99,7 @@ fn obs(tool_ref: &str, (status, state, waiting): (&str, &str, &str)) -> Observat
         status: some(status),
         state: some(state),
         waiting_for: some(waiting),
+        ..Observation::default()
     }
 }
 

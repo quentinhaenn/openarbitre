@@ -1,0 +1,10 @@
+# ST-38b zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/agents/src/{role,wake}.rs, crates/agents/src/launcher.rs,
+# crates/cli/src/wiring/{agents_role,agents_wake}.rs and the launch and poll edits of agents_session.rs
+# (role to model, never a stop of a busy session, resume obeys the cap and the phase).
+Std = [
+  "crates/cli/src/wiring/arbitre_item.rs",
+]
+Gen = [
+  "crates/agents/src/adapters/claude_code.rs",
+]

@@ -2,6 +2,7 @@
 //! `arbitre_agents::session`; this file reads, sequences and writes. Specs and decisions:
 //! `.ctdd/stories/ST-38a/`, `docs/decisions/ST-38a-launcher.md`.
 
+use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -9,10 +10,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use arbitre_agents::adapters::claude_code::tool_name;
-use arbitre_agents::launcher::{Capability, LaunchError, LaunchSpec};
+use arbitre_agents::launcher::{Capability, LaunchError, LaunchSpec, Observation};
+use arbitre_agents::role::{
+    ModelSource, assigned, effort_of, gap, gap_alert, validate_effort, validate_role,
+};
 use arbitre_agents::session::{
-    Alert, Identity, State, T_READ_SECS, Tracked, branch_name, check_cap, check_start, copy_path,
-    identify, launch_message, plan_poll, state_now, valid_name, watched_rules,
+    Alert, Identity, State, T_READ_SECS, Tracked, Update, branch_name, check_cap, check_start,
+    copy_path, identify, launch_message, plan_poll, state_now, valid_name, watched_rules,
 };
 use arbitre_agents::settings::SessionSettings;
 use arbitre_core::{Status, decode};
@@ -52,6 +56,9 @@ fn list_rows() -> Vec<Property> {
         "role",
         "model_assigned",
         "model_effective",
+        "model_source",
+        "model_gap",
+        "parent",
         "state",
         "sandbox",
         "alert",
@@ -75,9 +82,15 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     let start = vec![
         named("chantier", "Chantier id, [a-z0-9-]+."),
         named("repo", "Path of the repository."),
-        named("role", "Role of the session (free text)."),
-        word("model", "Model to ask for.", false),
-        word("effort", "Effort to ask for.", false),
+        named(
+            "role",
+            "Role word [a-z0-9-], 1 to 32 characters; its declared model is used.",
+        ),
+        word(
+            "effort",
+            "low, medium, high, xhigh or max (default: the role's).",
+            false,
+        ),
         word(
             "base",
             "Commit the copy starts from (the repository head).",
@@ -99,6 +112,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("branch", "Branch of the copy.", true),
         word("tool_ref", "The tool's reference.", true),
         word("sandbox", "Sandbox note.", true),
+        word("model", "The role's model, or `tool default (...)`.", true),
         word(
             "memory",
             "`tools` when the session is told about the shared memory, else `none: <why>`.",
@@ -197,6 +211,13 @@ pub(super) struct Rec {
     branch: String,
     pub(super) copy: String,
     model: String,
+    /// `None` on a session started before ST-38b.
+    model_source: Option<ModelSource>,
+    model_effective: String,
+    gap: bool,
+    /// The tool's conversation id, read from the poll.
+    tool_session: String,
+    parent: String,
     tool: String,
     pub(super) tool_ref: Option<String>,
     digest: String,
@@ -247,6 +268,11 @@ pub(super) async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>
             branch: t("branch"),
             copy: t("copy"),
             model: t("model"),
+            model_source: ModelSource::parse(&t("model_source")),
+            model_effective: t("model_effective"),
+            gap: t("gap") == "1",
+            tool_session: t("tool_session"),
+            parent: t("parent"),
             tool: t("tool"),
             tool_ref: st.text("tool_ref").filter(|r| !r.is_empty()),
             digest: t("digest"),
@@ -435,7 +461,9 @@ struct Start {
     chantier: String,
     repo: String,
     role: String,
+    /// The role's model; empty when the role has none.
     model: String,
+    source: ModelSource,
     effort: String,
     base: String,
     prompt: String,
@@ -447,7 +475,8 @@ fn start_of(input: &Value) -> Start {
         chantier: s(input, "chantier"),
         repo: s(input, "repo"),
         role: s(input, "role"),
-        model: s(input, "model"),
+        model: String::new(),
+        source: ModelSource::ToolDefault,
         effort: s(input, "effort"),
         base: s(input, "base"),
         prompt: s(input, "prompt"),
@@ -504,13 +533,24 @@ impl<R: arbitre_core::Repo> Agents<R> {
         input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let ask = start_of(input);
+        let mut ask = start_of(input);
         if !valid_name(&ask.chantier) {
             return Err(refuse("chantier_invalid", "chantier must match [a-z0-9-]+"));
         }
+        validate_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
+        if !ask.effort.is_empty() {
+            validate_effort(&ask.effort).map_err(|r| refuse(r.id, r.message))?;
+        }
+        let declared = super::role::declaration(&ctx.store, &ask.role).await?;
+        let (model, source) = assigned(declared.as_ref());
+        let input_effort = Some(ask.effort.as_str()).filter(|e| !e.is_empty());
+        ask.effort = effort_of(input_effort, declared.as_ref()).unwrap_or_default();
+        (ask.model, ask.source) = (model.unwrap_or_default(), source);
         let by = caller(&ctx.store, ctx.caller.as_deref()).await?;
         let cfg = settings(&ctx.store).await?;
-        let sandbox = ask.sandbox.unwrap_or(cfg.default_sandbox);
+        // the caller's sandbox, else the setting (INV-ST38b-9)
+        let inherited = by.as_ref().map_or(cfg.default_sandbox, |c| c.sandbox);
+        let sandbox = ask.sandbox.unwrap_or(inherited);
         let caps = self.launcher.capabilities();
         check_start(&caps, sandbox, by.as_ref().is_some_and(|c| c.sandbox))
             .map_err(|r| refuse(r.id, r.message))?;
@@ -525,6 +565,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             token,
             base,
             sandbox,
+            parent: by.as_ref().map(|c| c.id.clone()).unwrap_or_default(),
         };
         let created = self.reserve(ctx, &ask, &rec, &data).await?;
         let memory = caps.contains(&Capability::Memory);
@@ -593,6 +634,8 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("branch", rec.branch.clone()),
             ("copy", rec.copy.clone()),
             ("model", ask.model.clone()),
+            ("model_source", ask.source.as_str().into()),
+            ("parent", rec.parent.clone()),
             ("effort", ask.effort.clone()),
             ("tool", "claude".into()),
             ("digest", token_digest(&rec.token)),
@@ -600,6 +643,11 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("started_at", now.to_string()),
         ];
         let created = !new.is_empty();
+        let mut fields = fields;
+        if ask.source == ModelSource::ToolDefault {
+            let alert = [(Alert::RoleUndeclared.as_str().to_string(), now as i64)];
+            fields.push(("alerts", alerts_text(&alert)));
+        }
         let writes = [record(CAT, &rec.id, fields), new].concat();
         ctx.store.apply(&writes).await.map_err(map_apply)?;
         Ok(created)
@@ -684,6 +732,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("branch", Value::Str(rec.branch.clone())),
             ("tool_ref", Value::Str(tool_ref)),
             ("sandbox", Value::Str(sandbox_text(rec.sandbox).into())),
+            ("model", Value::Str(model_text(ask))),
             (
                 "memory",
                 Value::Str(if memory {
@@ -719,8 +768,14 @@ impl<R: arbitre_core::Repo> Agents<R> {
                     ("id", text(&r.id)),
                     ("chantier", text(&r.chantier)),
                     ("role", text(&r.role)),
-                    ("model_assigned", text(&r.model)),
-                    ("model_effective", text("unknown")),
+                    ("model_assigned", text(&assigned_text(&r))),
+                    ("model_effective", text(effective_text(&r))),
+                    (
+                        "model_source",
+                        text(r.model_source.map_or("", ModelSource::as_str)),
+                    ),
+                    ("model_gap", text(if r.gap { "yes" } else { "no" })),
+                    ("parent", text(&r.parent)),
                     ("state", text(state.as_str())),
                     ("sandbox", text(sandbox_text(r.sandbox))),
                     ("alert", text(alert)),
@@ -827,28 +882,29 @@ impl<R: arbitre_core::Repo> Agents<R> {
         }
         let updates = plan_poll(&tracked, &read);
         let now = ctx.clock.now();
-        let mut writes = Vec::new();
-        let mut raised = 0;
+        let mut per: BTreeMap<String, Pending> = BTreeMap::new();
         for u in &updates {
-            let mut alerts = all
-                .iter()
-                .find(|r| r.id == u.id)
-                .map(|r| r.alerts.clone())
-                .unwrap_or_default();
-            let mut fields = vec![
+            let fields = vec![
                 ("state", u.state.as_str().to_string()),
                 (
                     "vocabulary",
                     if u.vocabulary_unknown { "1" } else { "" }.into(),
                 ),
             ];
-            if let Some(a) = u.alert {
-                raised += 1;
-                alerts.push((a.as_str().to_string(), now as i64));
-                let skip = alerts.len().saturating_sub(KEEP_ALERTS);
-                fields.push(("alerts", alerts_text(&alerts[skip..])));
+            Pending::of(&mut per, &all, &u.id).add(fields, u.alert, now);
+        }
+        if let Ok(seen) = &read {
+            self.model_pass(&all, seen, &updates, &mut per, now);
+        }
+        let mut writes = Vec::new();
+        let mut raised = 0;
+        for (id, mut p) in per {
+            if p.raised > 0 {
+                let skip = p.alerts.len().saturating_sub(KEEP_ALERTS);
+                p.fields.push(("alerts", alerts_text(&p.alerts[skip..])));
             }
-            writes.extend(record(CAT, &u.id, fields));
+            raised += p.raised;
+            writes.extend(record(CAT, &id, p.fields));
         }
         if !writes.is_empty() {
             ctx.store.apply(&writes).await.map_err(map_apply)?;
@@ -862,6 +918,91 @@ impl<R: arbitre_core::Repo> Agents<R> {
     }
 }
 
+/// What one poll writes on one session: fields and its alert list.
+struct Pending {
+    fields: Vec<(&'static str, String)>,
+    alerts: Vec<(String, i64)>,
+    raised: i64,
+}
+
+impl Pending {
+    fn of<'a>(per: &'a mut BTreeMap<String, Pending>, all: &[Rec], id: &str) -> &'a mut Pending {
+        per.entry(id.to_string()).or_insert_with(|| Pending {
+            fields: Vec::new(),
+            alerts: all
+                .iter()
+                .find(|r| r.id == id)
+                .map(|r| r.alerts.clone())
+                .unwrap_or_default(),
+            raised: 0,
+        })
+    }
+
+    fn add(&mut self, fields: Vec<(&'static str, String)>, alert: Option<Alert>, now: u64) {
+        self.fields.extend(fields);
+        if let Some(a) = alert {
+            self.raised += 1;
+            self.alerts.push((a.as_str().to_string(), now as i64));
+        }
+    }
+}
+
+impl<R: arbitre_core::Repo> Agents<R> {
+    /// The conversation id and the effective model of every session that is running (RG-ST38b-1.5):
+    /// a value read replaces the stored one, none keeps it; the gap alerts on entry.
+    fn model_pass(
+        &self,
+        all: &[Rec],
+        seen: &[Observation],
+        updates: &[Update],
+        per: &mut BTreeMap<String, Pending>,
+        now: u64,
+    ) {
+        let reads = self
+            .launcher
+            .capabilities()
+            .contains(&Capability::ModelEffective);
+        for r in all.iter().filter(|r| !r.released) {
+            let state = updates.iter().find(|u| u.id == r.id).map(|u| u.state);
+            let running = matches!(
+                state.or(r.state),
+                Some(State::Active | State::Inactive | State::WaitingPermission)
+            );
+            let obs = seen
+                .iter()
+                .find(|o| Some(&o.tool_ref) == r.tool_ref.as_ref());
+            let Some(o) = obs.filter(|_| running) else {
+                continue;
+            };
+            let sid = o
+                .session_id
+                .clone()
+                .unwrap_or_else(|| r.tool_session.clone());
+            if sid.is_empty() {
+                continue;
+            }
+            let mut fields = Vec::new();
+            if sid != r.tool_session {
+                fields.push(("tool_session", sid.clone()));
+            }
+            let read = reads.then(|| self.launcher.effective_model(&sid)).flatten();
+            let effective = read.clone().unwrap_or_else(|| r.model_effective.clone());
+            if read.is_some_and(|m| m != r.model_effective) {
+                fields.push(("model_effective", effective.clone()));
+            }
+            let known = Some(effective.as_str()).filter(|e| !e.is_empty());
+            let now_gap = gap(r.model_source, &r.model, known);
+            let alert = (now_gap != r.gap).then(|| {
+                fields.push(("gap", if now_gap { "1" } else { "" }.into()));
+                gap_alert(r.gap, now_gap)
+            });
+            if !fields.is_empty() {
+                Pending::of(per, all, &r.id).add(fields, alert.flatten(), now);
+            }
+        }
+    }
+}
+
 /// What a start has decided before anything exists.
 struct Reserved {
     id: String,
@@ -870,6 +1011,29 @@ struct Reserved {
     branch: String,
     base: String,
     sandbox: bool,
+    parent: String,
+}
+
+fn model_text(ask: &Start) -> String {
+    match ask.source {
+        ModelSource::Role => ask.model.clone(),
+        ModelSource::ToolDefault => format!("tool default (role {} has no declaration)", ask.role),
+    }
+}
+
+fn assigned_text(r: &Rec) -> String {
+    match (r.model.is_empty(), r.model_source) {
+        (true, Some(_)) => "tool default".into(),
+        _ => r.model.clone(),
+    }
+}
+
+fn effective_text(r: &Rec) -> &str {
+    if r.model_effective.is_empty() {
+        "unknown"
+    } else {
+        &r.model_effective
+    }
 }
 
 fn sandbox_text(on: bool) -> &'static str {
