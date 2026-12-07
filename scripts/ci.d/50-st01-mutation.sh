@@ -14,9 +14,6 @@ if git ls-files | grep -E '(^|/)mutants\.toml$'; then
 fi
 
 # Suspended during sprint v4.1; catch-up session at its end (.ctdd/cadre/04_plan.md, "Mutation").
-echo "50-st01-mutation : suspended (sprint v4.1)" >&2
-exit $rc
-
 git diff "$CI_BASE...$CI_HEAD" >"$CI_OUT/diff.patch"
 if [ -s "$CI_OUT/diff.patch" ]; then
   python3 scripts/lib/mutation.py --gen-files >"$CI_OUT/gen.txt" || exit 1
