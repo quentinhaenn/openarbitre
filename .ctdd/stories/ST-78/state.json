@@ -22,10 +22,7 @@
     "2_specs": {
       "status": "to_validate",
       "file": ".ctdd/stories/ST-78/01_story.md",
-      "questions_for_quentin": [
-        "Q-4"
-      ],
-      "note": "N-1, N-2, N-3 accepted 2026-12-07; no product cap"
+      "note": "N-1, N-2, N-3 accepted 2026-12-07; no product cap; Q-4 closed: round limit 70/35"
     },
     "3_archi": {
       "status": "to_validate",
@@ -35,15 +32,15 @@
       "status": "to_validate",
       "file": ".ctdd/stories/ST-78/01_story.md",
       "zones": ".ctdd/stories/ST-78/zones.toml",
-      "note": "v3: 2 PRs: T-1..T-5 (Full list, MCP dispatch), T-6..T-9 (Std, Gen)",
-      "version": "v3"
+      "note": "v3.1: pass 2 folded; 2 PRs: T-1..T-5 (Full list, MCP dispatch), T-6..T-9 (Std, Gen)",
+      "version": "v3.1"
     },
     "5_da": {
       "status": "to_validate",
       "file": ".ctdd/stories/ST-78/05_da_review.md",
       "verdict": "RESERVES",
       "pass": 2,
-      "note": "pass 2 (folded points): RESERVES. Majors P2-1 (submit/mark lost update), P2-2 (symlink out of the copy, live test), P2-3 (per-round count limit 70/35, Q-4 decision: semantics). Pass 1 blocking F-1, F-2, F-9, F-10 folded"
+      "note": "pass 2 RESERVES folded in v3.1; skeleton may start. Was: pass 2 (folded points): RESERVES. Majors P2-1 (submit/mark lost update), P2-2 (symlink out of the copy, live test), P2-3 (per-round count limit 70/35, Q-4 decision: semantics). Pass 1 blocking F-1, F-2, F-9, F-10 folded"
     },
     "6_skeleton": {
       "status": "todo"
