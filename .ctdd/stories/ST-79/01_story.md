@@ -40,3 +40,8 @@ Accounts come from the `gh` CLI (`gh auth token --user <login>`, `wiring/pulls.r
 ## Size and zones
 
 Size M. Zones for phase 4: `crates/cli/src/wiring/prs.rs` (Gen in ST-53), `crates/cli/src/wiring/pulls.rs`; the new connect action `Full` if it lands next to the merge guard. `crates/web/ui` is not Rust.
+
+## Pilot decisions (2026-12-07)
+
+All open questions A-n: the proposed defaults are accepted.
+A-4 settled: LIGHT cycle. The button only runs gh's web login and shows the login obtained; binding it to the environment goes through the existing pilot-only `prs.account.set` (Touch ID), unchanged. No change to authorization nor to the merge guard.

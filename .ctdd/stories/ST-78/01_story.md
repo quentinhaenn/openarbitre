@@ -34,3 +34,7 @@ Today a project is declared by name + environment + repositories (`screens/NewPr
 ## Size and zones
 
 Size L, two PRs: (1) trust + launch gate; (2) proposal reader + batch UI. Zones: `Full` for `launcher.rs`, `agents_session.rs`, `role.rs` and the trust record; `Std` for the proposal parser and the memory / epic calls; the interface (`crates/web/ui`) is not Rust. Exact list in phase 4.
+
+## Pilot decisions (2026-12-07)
+
+All open questions A-n: the proposed defaults are accepted.
