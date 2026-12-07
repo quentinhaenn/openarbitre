@@ -57,7 +57,28 @@ fn extension(path: &str) -> Option<&str> {
 
 /// The report for declared `invariants` on `snapshot`.
 pub fn run(invariants: &Invariants, snapshot: &Snapshot, readers: &[&dyn Reader]) -> Report {
-    report(invariants, &extract(snapshot, readers), snapshot, readers)
+    run_detailed(invariants, snapshot, readers).0
+}
+
+/// `run`, plus the files read without error that some invariant's scope reaches (ST-26 RG-ST26-8).
+pub fn run_detailed(
+    invariants: &Invariants,
+    snapshot: &Snapshot,
+    readers: &[&dyn Reader],
+) -> (Report, BTreeSet<String>) {
+    let all = extract(snapshot, readers);
+    let covered = covered(invariants, &all);
+    (report(invariants, &all, snapshot, readers), covered)
+}
+
+fn covered(invariants: &Invariants, all: &Extraction) -> BTreeSet<String> {
+    let broken: BTreeSet<&str> = all.unreadable.iter().map(|u| u.path.as_str()).collect();
+    all.checked
+        .iter()
+        .filter(|(p, _)| !broken.contains(p.as_str()))
+        .filter(|(_, s)| invariants.invariants.iter().any(|i| in_scope(s, i)))
+        .map(|(p, _)| p.clone())
+        .collect()
 }
 
 /// The report of `head` applied together with every `base` invariant it does not repeat
@@ -65,12 +86,24 @@ pub fn run(invariants: &Invariants, snapshot: &Snapshot, readers: &[&dyn Reader]
 pub fn run_union(
     base: &Invariants,
     head: &Invariants,
-    (sha, changed): (&str, Vec<String>),
+    sha_changed: (&str, Vec<String>),
     snapshot: &Snapshot,
     readers: &[&dyn Reader],
 ) -> Report {
+    run_union_detailed(base, head, sha_changed, snapshot, readers).0
+}
+
+/// `run_union`, plus the covered files of the union (see `run_detailed`).
+pub fn run_union_detailed(
+    base: &Invariants,
+    head: &Invariants,
+    (sha, changed): (&str, Vec<String>),
+    snapshot: &Snapshot,
+    readers: &[&dyn Reader],
+) -> (Report, BTreeSet<String>) {
     let all = extract(snapshot, readers);
     let u = compare::union(base, head);
+    let covered = covered(&u, &all);
     let mut r = report(&u, &all, snapshot, readers);
     r.invariants = u
         .invariants
@@ -87,7 +120,7 @@ pub fn run_union(
     );
     r.base = Some(sha.to_string());
     r.changed_files = changed;
-    r
+    (r, covered)
 }
 
 fn extract(snapshot: &Snapshot, readers: &[&dyn Reader]) -> Extraction {

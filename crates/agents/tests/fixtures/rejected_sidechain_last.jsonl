@@ -1,0 +1,2 @@
+{"parentUuid":null,"isSidechain":false,"type":"assistant","uuid":"u1","timestamp":"2026-12-07T02:01:54.087Z","message":{"role":"assistant","model":"<synthetic>","content":[]},"quotaLimits":{"status":"rejected","resetsAt":1796616000,"rateLimitType":"five_hour"},"error":"rate_limit","isApiErrorMessage":true,"apiErrorStatus":429,"sessionId":"sid-3"}
+{"parentUuid":"u1","isSidechain":true,"type":"assistant","uuid":"u2","timestamp":"2026-12-07T02:02:10.000Z","message":{"role":"assistant","model":"claude-haiku-4-5","content":[]},"sessionId":"sid-3"}
