@@ -1,8 +1,8 @@
 //! ST-08: durations learned from corrections (RG-7.3, 7.5; PROP-11; AMB-9).
 
 use arbitre_core::*;
+use arbitre_plan::Plan;
 use arbitre_plan::duration::{Correction, propose};
-use arbitre_plan::*;
 
 const NOW: u64 = 1_768_485_900_000;
 
@@ -43,7 +43,12 @@ impl H {
             ai: None,
             caller: None,
         };
-        ready(Module::<SimStore>::execute(&Plan, name, input, &ctx))
+        ready(Module::<SimStore>::execute(
+            &Plan::default(),
+            name,
+            input,
+            &ctx,
+        ))
     }
 
     /// Adds an item; returns `(id, duration, duration_origin)`.
