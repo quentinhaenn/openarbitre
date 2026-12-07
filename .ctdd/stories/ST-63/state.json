@@ -1,0 +1,25 @@
+{
+  "feature": "ST-63 - Epics and roadmap in the tool",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": ".ctdd/cadre/04_plan.md - Plan v4.3: by epics, epic 2, ST-63",
+  "current_phase": "5_da",
+  "phases": {
+    "1_story": {"status": "done", "file": ".ctdd/stories/ST-63/01_story.md"},
+    "2_specs": {"status": "done", "file": ".ctdd/stories/ST-63/02_specs.md", "note": "A-1 to A-6 assumed at recommendation, unanswered"},
+    "3_archi": {"status": "done", "file": ".ctdd/stories/ST-63/03_archi.md", "note": "epic = agents/epic/<name> record, not an item; no crates/agents/ change"},
+    "4_plan": {"status": "done", "file": ".ctdd/stories/ST-63/04_plan.md", "zones": ".ctdd/stories/ST-63/zones.toml", "note": "3 PRs: T-1..T-3 declare and read, T-4 progress (needs ST-52), T-5..T-7 UI and dist"},
+    "5_da": {"status": "pending"},
+    "6_skeleton": {"status": "pending"},
+    "7_implementation": {"status": "pending"},
+    "8_review": {"status": "pending"}
+  },
+  "tasks": {
+    "T-1": {"status": "todo", "note": "epic record, validation, story lines (pure)", "at": ""},
+    "T-2": {"status": "todo", "note": "actions open, list, drop and plug-in in agents.rs", "at": ""},
+    "T-3": {"status": "todo", "note": "frozen contract bullet, glossary, decision record", "at": ""},
+    "T-4": {"status": "todo", "note": "join ST-52 progress reader (needs ST-52 merged)", "at": ""},
+    "T-5": {"status": "todo", "note": "roadmap read model (roadmap.ts)", "at": ""},
+    "T-6": {"status": "todo", "note": "Roadmap page replaces the progress placeholder", "at": ""},
+    "T-7": {"status": "todo", "note": "rebuild and commit crates/web/dist", "at": ""}
+  }
+}
