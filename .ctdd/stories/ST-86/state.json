@@ -1,0 +1,15 @@
+{
+  "feature": "ST-86 — What's left, milestones and Gantt",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": "pilot need 2026-12-07",
+  "current_phase": 1,
+  "phases": {
+    "1_story": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-86/01_story.md",
+      "note": "story sheet + UX note (01b_ux.md); A-1 to A-6 with defaults; PR 1 (What's left) ships alone"
+    }
+  },
+  "ddd_zone": "full",
+  "cycle": "full"
+}
