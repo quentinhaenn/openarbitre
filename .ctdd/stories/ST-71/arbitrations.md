@@ -13,6 +13,8 @@ Defaults (the recommendation) hold in specs and plan until you answer. Nothing b
 - **Recommendation**: (a).
 - **Why**: (a) is exactly what RG-ST55-2.1 and AC-10.5 ("only the pilot's own agent reads across projects") already say for "the pilot's agent"; it only gives that class a name and a way to exist, designated by the pilot's Touch-ID-gated start. It is read-only, one scope per call, so no result mixes scopes and nothing can be changed. The risk to weigh: prompt-injected content in a note could steer my agent, which can read everything (never write, never send: A-2). (b) fails the wireframe; (c) is a new subsystem for a rule that fits in one function. Not widened: other orchestrators and story sessions stay as ST-55 left them.
 
+- **Residual risk of (a) (DA F-10)**: my agent's token lives in `<data>/sessions/<id>` (0600, same OS user, ST-38a). Any process of that user able to read it calls memory as my agent: every project and both globals, so the employer and personal partitions meet for that token (today the same trick yields one project). The token boundary is ST-38a's and is not changed here; T-2 checks whether a session's sandbox denies that read and the decision file records the result.
+
 ### A-2 : How does my agent pass a message to a project's orchestrator: through the pilot, or directly? (authorization)
 - **Question**: `agents.session.send` is `pilot_only` (ST-38b): only the pilot, through the Touch ID window, writes to a session. My agent is a session, so it cannot call it. The wireframe says it "can pass a message to a project's orchestrator". Two ways to give it that.
 - **Options**:
@@ -35,6 +37,11 @@ Defaults (the recommendation) hold in specs and plan until you answer. Nothing b
 - **Recommendation**: (a).
 - **Why**: it is the rule ST-55 already wrote for this caller; (b) doubles the agent and the panel for a separation the pilot, a single person, already holds. The cost: an answer could cite a personal note and an employer one side by side; the card names each scope. Say (b) if employer and personal context must never meet in one conversation.
 
+### A-5 : May my agent launch sessions? (authorization, default: no)
+- **Question**: `agents.session.launch` is open to every proven session and takes any repository. A session launched by my agent on a repository of project B is bound to B and writes B's memory, which makes "my agent writes none" true of its own token only.
+- **Options**: (a) **Refuse the launch for my agent** (`my_agent_no_launch`, one guard in `session_launch`, RG-ST71-2.3); (b) leave it: my agent can have project sessions run, as any session can today.
+- **Recommendation**: (a). **Why**: the frame gives my agent read and a proposal, not work; the guard is one line, and (b) lets the one session that reads everything start writers in every project without the pilot. Say (b) if my agent should dispatch work.
+
 ## Minor points (grouped, defaults taken)
 - **M1 Reserved label `my:agent`**: a `:` cannot be in a project name (`crates/memory/src/ops.rs:115`), so no project can take it; chosen over `*` (a legal project name today).
 - **M2 Cites are references, not text**: the card shows what memory says; an invented or withdrawn id shows "Note not available".
@@ -42,9 +49,10 @@ Defaults (the recommendation) hold in specs and plan until you answer. Nothing b
 - **M4 My agent does not read project threads** (`thread_forbidden` stays: the pilot's words are not for sessions); it reads memory and the orchestrator list.
 - **M5 One relay per message**, 900 characters, one project; several proposals are several messages.
 - **M6 Same transport ceiling as ST-50**: a message to a working my agent waits for its turn (ST-50 A-1); the panel says so.
-- **M8 Existing gap found by the review (not fixed here, for you to schedule)**: `arbitre.memory.vocabulary.set`, `.vocabulary.remove`, `.answer` and `.seen` take no scope and are callable by **any** proven session today (`arbitre_memory_vocab.rs` `execute`). They change the shared vocabulary and question state. This story guards them for my agent only (it reads everything, so it is the riskiest caller). Recommendation: a separate security-fix PR, as ST-42b did for withdraw, giving them `pilot_only` or a scope check. Also: `zones.toml` raises `arbitre_memory.rs` to Full (it was Std), which adds it to the mutation catch-up.
+- **M8 (withdrawn in phase 5, iteration 3)**: the earlier claim that four scope-less memory writes are open to every session was false: they are `pilot_only` (`arbitre_memory_vocab.rs:706-722`). Only the zone note stays: `zones.toml` raises `arbitre_memory.rs` to Full (it was Std), which adds it to the mutation catch-up.
+- **M9 Simpler once-only for `pass` (DA F-12, left to T-3)**: the push key can be derived from the message (`push-relay-<message id>`) so "passed" is "that push exists", with no `agents/relay` category. Rows 39 and 40 hold either way; the planner of T-3 may take it if no reader of push ids objects.
 - **M7 Slicing**: one story, three PRs; only PR 1 (45 min) touches `crates/agents/`; PR 2 is `crates/cli`, PR 3 is `crates/web`.
 
 ## Quentin's answers
 
-Pending: A-1 to A-4 (defaults hold).
+Pending: A-1 to A-5 (defaults hold).

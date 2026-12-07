@@ -9,8 +9,8 @@ Sources: `02_specs.md` (RG-ST71-*), ST-50 (`03_archi.md`, `docs/decisions/ST-50-
 | `orchestrates` is a free label written by the pilot-only start; `check_unique`, `chantier_of`, the merge refusal, `say`, `list`, `thread`, `retire` all key on it | `agents_session.rs:690-745`, `agents_orchestrator.rs` | My agent is "the orchestrator of the label `my:agent`": every ST-50 mechanism applies with no new start, list, thread or retire action |
 | A project name cannot contain `:` | `crates/memory/src/ops.rs:115` | The label cannot collide with a declared project, so a project card or `byProject.get(name)` never meets it |
 | Every proven launched session is "bound": `reach::allowed` limits it to its own scope for read and write, plus its environment's global for read | `crates/memory/src/reach.rs:15-34`, `arbitre_memory.rs:384-449`, ST-55 decision "Read rule" | A my agent session as ST-55 stands reads one project and the global scope only; "the pilot's agent" of RG-ST55-2.1 has no way to exist. One amendment is needed (A-1) |
-| `project_of` is the single choke point of every scope-taking memory action, with `Access` passed by each caller; by-id withdraw, restore and withdraw-edge go through it when a session is present | `arbitre_memory.rs:637,679,695,814,827`, `arbitre_memory_vocab.rs:428,457,471` | One edit there, plus `project_list`, covers every read and every write path; no action is edited |
-| Four write actions (`vocabulary.set`, `vocabulary.remove`, `answer`, `seen`) take no scope and never call `project_of` | `arbitre_memory_vocab.rs:482-505` | the choke point does not cover them: my agent needs one explicit guard in `execute`; other sessions' access is an existing gap, left (arbitrations M8) |
+| `project_of` is the single choke point of every scope-taking memory action, with `Access` passed by each caller; by-id withdraw, restore and withdraw-edge go through it when a session is present | `arbitre_memory.rs:637,679,695,814,827`, `arbitre_memory_vocab.rs:428,457,471` | One edit there, plus `project_list`, covers every read and every write path a session can reach; no action is edited |
+| The scope-less memory actions (`vocabulary.set`, `.remove`, `answer`, `seen`, `question.list`, `question.show`) are `pilot_only` | `arbitre_memory_vocab.rs:706-722`, `core/src/module.rs:196` | a session never reaches them: no guard (phase 5, coordinator check) |
 | `Proven` is built in one place from the session record | `agents_session.rs:421-438` | `reads_all` is derived from `orchestrates` and `released` at each call, not stored |
 | A released session is still found by `caller` (token digest kept; copy and its token config kept by retire) | `agents_session.rs:404-418`; ST-50 RG-ST50-1.6 | `reads_all` must require `!released`, else a retired my agent's token reads everything |
 | `session_send` is `pilot_only`; the push it writes is built by `new_push` (file-private) | `agents_wake.rs:502-539,856` | `pass` reuses `new_push` and `push_text` (one visibility edit); no second message path |
@@ -26,11 +26,10 @@ Sources: `02_specs.md` (RG-ST71-*), ST-50 (`03_archi.md`, `docs/decisions/ST-50-
 | Module | Current role | Impact | Action |
 |---|---|---|---|
 | `crates/agents/src/orchestrator.rs` | pure ST-50 rules | `MY_AGENT`, `CITES_MAX`, `CITE_ID_MAX`, `RELAY_MAX`; `prompt` branch for `MY_AGENT`; new pure `validate_cites`, `validate_relay`, `split_cite`, `relay_body` (`validate_say` and `Say` keep their signatures: its caller `agents_orchestrator.rs:390` is in `crates/cli`, so a signature change would break PR 1 alone) | modification (Core, Full) |
-| `crates/agents/src/refusal.rs` | ids | `relay_unknown`, `relay_done` | two lines |
+| `crates/agents/src/refusal.rs` | ids | `relay_unknown`, `relay_done`, `my_agent_no_launch` | three lines |
 | `crates/memory/src/reach.rs` | the read rule | `everywhere(requested, access)`, pure | addition (Full) |
-| `crates/cli/src/wiring/agents_session.rs` | sessions, `Proven` | `Proven.reads_all` (`orchestrates == MY_AGENT && !released`) | one field, one line in `proven()` |
-| `crates/cli/src/wiring/arbitre_memory.rs` | memory wiring | `project_of`: no own project for `reads_all`, then `everywhere`; `project_list`: no narrowing; a `pub(super)` guard `my_agent_writes_nothing(env)` for scope-less writes; the one test constructor of `Proven` | modification (Full: scope rule) |
-| `crates/cli/src/wiring/arbitre_memory_vocab.rs` | vocabulary and question actions | `execute`: one call to the guard before `vocabulary.set`, `.remove`, `.answer`, `.seen` | one line per arm (Std) |
+| `crates/cli/src/wiring/agents_session.rs` | sessions, `Proven` | `Proven.reads_all` (`orchestrates == MY_AGENT && !released`); `session_launch` refuses it (`my_agent_no_launch`, RG-ST71-2.3) | one field, one line in `proven()`, one guard |
+| `crates/cli/src/wiring/arbitre_memory.rs` | memory wiring | `project_of`: no own project for `reads_all`, then `everywhere`; `project_list`: no narrowing; the one test constructor of `Proven` | modification (Full: scope rule) |
 | `crates/cli/src/wiring/agents_orchestrator.rs` | ST-50 actions | `say` inputs and chat fields; `thread` rows (cites, relay, relay state); `pass`; descriptors | modification |
 | `crates/cli/src/wiring/agents.rs` | descriptors, dispatch | descriptor `pass` (`pilot_only`), dispatch | small |
 | `crates/cli/src/wiring/agents_wake.rs` | pushes | `new_push` visibility only | one word |
@@ -85,7 +84,7 @@ pub fn everywhere(requested: &Scope, access: Access) -> Result<(), ActionError> 
 ```
 ### Existing, extended
 - `Proven { repo, copy, reads_all }`; `project_of`: `let reads_all = session(env)?.is_some_and(|m| m.reads_all)`; when set, `own = None` (the unbound resolution of names) and after the target is resolved, `everywhere(&target.scope(), access)?` replaces `allowed`.
-- `agents.orchestrator.say`: inputs `cites` (list of strings), `relay_project`, `relay_text`; `thread` row fields (RG-ST71-4.3); `pass {message}` (`pilot_only`).
+- `agents.orchestrator.say`: inputs `cites` (list of strings, required in the schema, empty = none), `relay_project`, `relay_text`; `thread` row fields (RG-ST71-4.3); `pass {message}` (`pilot_only`).
 - `agents_wake.rs`: `new_push` becomes `pub(super)`.
 ### Interface (TypeScript)
 ```

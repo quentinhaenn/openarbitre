@@ -44,3 +44,43 @@ Phase 5 applied as a separate adversarial pass after the documents were written;
 ## Iteration 2 (specs v2, plan v2): PASSES WITH RESERVATIONS
 
 No blocking or major finding left. Reservations, all for Quentin and stated in `arbitrations.md`: A-1 (the amendment is a security decision), A-2 (direct pass), M8 (four scope-less writes open to every session today, to schedule as a separate security fix). Not verified without running code: that note ids contain no `@` (R-2: T-3 asserts it on a real note id) and that MCP list-typed inputs are schema-checked (F-4).
+
+## Correction to iteration 1 (coordinator check, before iteration 3)
+
+F-1 above is **withdrawn**. `vocabulary.set`, `.vocabulary.remove`, `.answer`, `.seen`, `question.list` and `question.show` are `pilot_only` (`arbitre_memory_vocab.rs:706-722`, test `the_action_lists_name_exactly_the_pilot_only_ones`); `check_pilot` refuses them to the CLI and the tool server (`main.rs:115`, `mcp/call.rs:109`), so no session reaches them. The guard `my_agent_writes_nothing`, rows 60 and 61 and arbitration M8 are removed; INV-ST71-1 rests on `reach::everywhere` refusing `Write` for every scope-taking action. Applied below: every "writes" claim is checked against `pilot_only` first.
+
+## Iteration 3 (independent pass by a second agent; specs v2, plan v2): PASSES WITH RESERVATIONS
+
+Method: code read on `origin/st-71/story`; each claim traced to a file and line. Checked true and not repeated: `orchestrates` has one write site (`reserve`, `agents_session.rs:734`, fed by `launch_orchestrator` only; `start_of` sets it empty, so `agents.session.launch` cannot forge it); `agents.orchestrator.start` and `retire` are `pilot_only`, and `validate_project` (`orchestrator.rs:23`) accepts `my:agent` (trimmed; no `:` rule there), so the label starts through the existing action and a session cannot call it; `check_unique` keys on the label and ignores released records (`agents_session.rs:710`); a released record still verifies its token (`caller_with`), so `!released` is needed and sufficient; `say` already refuses a released caller (`agents_orchestrator.rs:373`); `thread` is refused to any proven session (`:289`); `pass` gets the window from `pilot_only` (`gate.rs:88,207`); note ids are hashes (`memory/key.rs:93`), so splitting at the first `@` holds; the my agent prompt is about 600 characters, far under `PROMPT_MAX` (the test pins it).
+
+### [BLOCKING] F-7 : `cites` cannot be declared as written
+- **Axis**: Coherence. **Source**: `crates/core/src/catalog.rs:200` (an optional list input is refused) vs RG-ST71-3.1 "optional input `cites`, a list". **Task**: T-3.
+- **Proof**: a catalogue with that descriptor fails to build, so every binary test fails, not only `say`. The same line closes F-4: with the list required, `conforms` refuses a non-list (`input_invalid`) on the tool server (`mcp/call.rs:59`) and the serve route (`routes.rs:285`), and an absent list is filled with `[]`.
+- **Fix applied**: specs 3.1, archi interfaces, plan T-3 (required list; F-4 closed by verification, no fallback).
+
+### [MAJOR] F-8 : "writes none" is bypassed by a launched child
+- **Axis**: Security. **Source**: `agents.session.launch` is not `pilot_only`; `session_launch` (`agents_session.rs:571`) takes `repo` from input whoever calls (ST-50 spec 1.3). A child on a repository of project B is proven and bound to B (`project_of`), so it asserts and withdraws in B. **Task**: T-2.
+- **Fix applied**: RG-ST71-2.3, row 62, error id `my_agent_no_launch` (PR 1 already touches `refusal.rs`), INV-ST71-1 reworded, arbitration A-5 (default: refuse). Other sessions keep launching anywhere (existing, ST-38).
+
+### [MAJOR] F-9 : The pushed text is not the text on the card
+- **Axis**: Edge cases, security. **Source**: RG-ST71-4.1 "lines kept"; `push_text` calls `strip_control` (`wake.rs:105-131`; `key.rs:59` drops every `is_control` char, newline included), so `"a\nb"` arrives `"ab"`. INV-ST71-3 and row 45 say the stored text is what is sent. **Tasks**: T-1, T-3.
+- **Fix applied**: `relay_text` is one line (collapsed like `doing`); row 45 asserts the push body contains the stored text verbatim.
+
+### [MAJOR] F-10 : A bigger prize behind an unchanged token boundary
+- **Axis**: Security. **Source**: `docs/decisions/ST-38a-launcher.md:16` (token in `<data>/sessions/<id>`, 0600, same OS user). Today a stolen session token gives one project; my agent's gives every project and both globals, breaking INV-ST55-4 for that token. **Tasks**: T-2, A-1.
+- **Fix applied**: stated in A-1, risk R-10; T-2 checks whether the session sandbox denies reading that directory and records the result in the decision file. Not closable inside this story.
+
+### [MINOR] F-11 : Cite and relay strings are the agent's, trusted in two places
+- `relay_project` is compared after trim (`" my:agent"` refused): spec 4.1 and a test case. The chip's read call must not be built by string concatenation (an id `x&project=y` adds a parameter; `validate_cites` allows `&`, `#`, spaces): T-6 line and a test row.
+
+### [MINOR] F-12 : `agents/relay` may be avoidable
+- A push key derived from the message (`push-relay-<message id>`) makes "passed" the existence of that push: no category, no record. Rows 39 and 40 hold either way. Left to T-3 (arbitration M9), not imposed.
+
+### [MINOR] F-13 : Row 45 and a failed push
+- Row 45's "extra input `text`" is refused by `conforms` before dispatch; reworded. A passed relay whose push `failed` or `skipped` cannot be passed again (`relay_done`); stated in row 39, the pilot writes it in the box.
+
+### Axes without a finding
+- Completeness: every RG has a row and a task. Regressions: `Proven` test constructors and `project_list` are listed, `allowed` is untouched. PR self-containment: each PR builds alone (`validate_say` unchanged); only PR 1 touches `crates/agents/` (plus the new id, same PR). Over-engineering: reusing the label is right; the only simplification offered is F-12.
+
+### Verdict
+PASSES WITH RESERVATIONS: no blocking finding left after F-7. A-1, A-2 and the new A-5 are for Quentin before T-2 and T-3.

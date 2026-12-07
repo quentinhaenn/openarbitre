@@ -5,34 +5,130 @@
   "current_phase": "6_skeleton",
   "cycle": "full (read rule and a message to a session are authorization; crates/memory is a Full zone)",
   "phases": {
-    "1_story": { "status": "done", "file": ".ctdd/stories/ST-71/01_story.md" },
-    "2_specs": { "status": "done", "file": ".ctdd/stories/ST-71/02_specs.md", "version": 2, "note": "A-1 to A-4 pending; defaults hold" },
-    "3_archi": { "status": "done", "file": ".ctdd/stories/ST-71/03_archi.md", "note": "my agent = orchestrator of the label my:agent; read amendment in project_of; cites are references; relay is a proposal passed by a pilot_only action" },
-    "4_plan": { "status": "done", "file": ".ctdd/stories/ST-71/04_plan.md", "version": 2, "zones": ".ctdd/stories/ST-71/zones.toml", "note": "3 PRs: PR 1 T-1 (crates/agents + crates/memory), PR 2 T-2..T-4 (crates/cli), PR 3 T-5..T-7 (crates/web); 405 min" },
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-71/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-71/02_specs.md",
+      "version": 2,
+      "note": "A-1 to A-4 pending; defaults hold"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-71/03_archi.md",
+      "note": "my agent = orchestrator of the label my:agent; read amendment in project_of; cites are references; relay is a proposal passed by a pilot_only action"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-71/04_plan.md",
+      "version": 2,
+      "zones": ".ctdd/stories/ST-71/zones.toml",
+      "note": "3 PRs: PR 1 T-1 (crates/agents + crates/memory), PR 2 T-2..T-4 (crates/cli), PR 3 T-5..T-7 (crates/web); 405 min"
+    },
     "5_da": {
       "status": "done",
       "file": ".ctdd/stories/ST-71/05_da_review.md",
       "iterations": [
-        { "iteration": 1, "verdict": "BLOCKED", "findings": { "blocking": ["F-1", "F-2"], "major": ["F-3", "F-4", "F-5"], "minor": ["F-6"] }, "changes_applied": true },
-        { "iteration": 2, "verdict": "PASSE AVEC RESERVES", "findings": { "blocking": [], "major": [], "minor": [] }, "changes_applied": false }
+        {
+          "iteration": 1,
+          "verdict": "BLOCKED",
+          "findings": {
+            "blocking": [
+              "F-1",
+              "F-2"
+            ],
+            "major": [
+              "F-3",
+              "F-4",
+              "F-5"
+            ],
+            "minor": [
+              "F-6"
+            ]
+          },
+          "changes_applied": true
+        },
+        {
+          "iteration": 2,
+          "verdict": "PASSE AVEC RESERVES",
+          "findings": {
+            "blocking": [],
+            "major": [],
+            "minor": []
+          },
+          "changes_applied": false
+        },
+        {
+          "iteration": 3,
+          "verdict": "PASSE AVEC RESERVES",
+          "note": "independent second agent",
+          "findings": {
+            "blocking": [
+              "F-7"
+            ],
+            "major": [
+              "F-8",
+              "F-9",
+              "F-10"
+            ],
+            "minor": [
+              "F-11",
+              "F-12",
+              "F-13"
+            ],
+            "withdrawn": [
+              "F-1"
+            ]
+          },
+          "changes_applied": true
+        }
       ],
       "verdict": "PASSE AVEC RESERVES",
-      "note": "A-1 (read rule amendment) and A-2 (direct pass) to be answered by Quentin before T-2 and T-3"
+      "note": "A-1 (read rule), A-2 (direct pass) and A-5 (my agent launches nothing) to be answered by Quentin before T-2 and T-3; F-1 of iteration 1 withdrawn (those writes are pilot_only)"
     },
-    "6_skeleton": { "status": "pending" },
-    "7_implementation": { "status": "pending" },
-    "8_review": { "status": "pending" }
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
   },
   "ddd_zone": "core",
   "da_max_iterations": 3,
   "arbitrations": ".ctdd/stories/ST-71/arbitrations.md",
   "tasks": {
-    "T-1": { "status": "todo", "note": "pure rules: MY_AGENT, prompt, validate_cites, validate_relay, split_cite, relay_body, reach::everywhere (PR 1)" },
-    "T-2": { "status": "todo", "note": "read rule in the memory wiring: Proven.reads_all, project_of, project_list, scope-less write guard (PR 2)" },
-    "T-3": { "status": "todo", "note": "say cites and relay, thread fields, pass (PR 2)" },
-    "T-4": { "status": "todo", "note": "end to end, decision file, CONTRIBUTING (PR 2)" },
-    "T-5": { "status": "todo", "note": "UI read model and words (PR 3)" },
-    "T-6": { "status": "todo", "note": "My agent panel, chips, relay card (PR 3)" },
-    "T-7": { "status": "todo", "note": "rebuild dist, wireframe note (PR 3)" }
+    "T-1": {
+      "status": "todo",
+      "note": "pure rules: MY_AGENT, prompt, validate_cites, validate_relay, split_cite, relay_body, reach::everywhere (PR 1)"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "read rule in the memory wiring: Proven.reads_all, project_of, project_list (PR 2)"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "say cites and relay, thread fields, pass (PR 2)"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "end to end, decision file, CONTRIBUTING (PR 2)"
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "UI read model and words (PR 3)"
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "My agent panel, chips, relay card (PR 3)"
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "rebuild dist, wireframe note (PR 3)"
+    }
   }
 }
