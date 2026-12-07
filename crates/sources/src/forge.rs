@@ -144,7 +144,7 @@ pub(crate) fn exit_error(stderr: &str, code: Option<i32>) -> PortError {
 }
 
 /// Which account a `gh` child acts as (ST-53 RG-ST53-5.1).
-pub(crate) enum Auth<'a> {
+pub enum Auth<'a> {
     /// The machine's own sign-in (ST-34 reads).
     Ambient,
     /// No token variable at all: for `gh auth token`.
@@ -159,7 +159,7 @@ impl Gh {
         self.run_as(args, &Auth::Ambient)
     }
 
-    pub(crate) fn run_as(&self, args: &[String], auth: &Auth) -> Result<String, PortError> {
+    pub fn run_as(&self, args: &[String], auth: &Auth) -> Result<String, PortError> {
         let mut cmd = Command::new(&self.bin);
         cmd.args(args)
             .env("GH_PROMPT_DISABLED", "1")

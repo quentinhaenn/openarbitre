@@ -184,7 +184,6 @@ name = "arbitre-sources"
 version = "0.1.0"
 dependencies = [
  "arbitre-core",
- "arbitre-prs",
  "serde_json",
 ]
 

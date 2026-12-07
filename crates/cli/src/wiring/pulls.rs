@@ -9,7 +9,7 @@ use arbitre_prs::{
 };
 use serde_json::Value;
 
-use crate::forge::{Auth, Gh};
+use arbitre_sources::forge::{Auth, Gh};
 
 const LIST_QUERY: &str = "query($qa: String!, $qr: String!) {
   viewer { login }
@@ -52,6 +52,7 @@ impl GhPulls {
     }
 
     /// Another executable (tests).
+    #[cfg(test)]
     pub fn with_bin(bin: &str, read_ms: u64, act_ms: u64) -> Self {
         Self {
             read: Gh::with_bin(bin, read_ms),
@@ -342,3 +343,7 @@ impl PullForge for GhPulls {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "pulls_tests.rs"]
+mod tests;

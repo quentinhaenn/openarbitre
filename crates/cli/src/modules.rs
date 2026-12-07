@@ -19,6 +19,9 @@ mod diff;
 #[path = "wiring/prs.rs"]
 mod prs;
 
+#[path = "wiring/pulls.rs"]
+mod pulls;
+
 #[cfg(feature = "test-actions")]
 #[path = "wiring/fake.rs"]
 mod fake;
@@ -48,7 +51,7 @@ pub fn all() -> Modules {
             arbitre_sources::forge::Gh::new(FORGE_TIMEOUT_MS),
         )),
         Box::new(diff::Diff),
-        Box::new(prs::Prs::new(arbitre_sources::pulls::GhPulls::new(
+        Box::new(prs::Prs::new(pulls::GhPulls::new(
             PRS_LIST_MS,
             PRS_MERGE_MS,
         ))),

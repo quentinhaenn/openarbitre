@@ -1,5 +1,5 @@
 //! Module `prs`: pull requests for me (ST-53; `.ctdd/stories/ST-53/`). Rules: `arbitre_prs`;
-//! `gh` adapter: `arbitre_sources::pulls`. One GitHub account per environment, stored in
+//! `gh` adapter: `wiring/pulls.rs`. One GitHub account per environment, stored in
 //! `prs/account/<environment>`; every merge leaves `prs/merge/<environment>/<locator>@<head>`.
 
 use std::collections::BTreeSet;

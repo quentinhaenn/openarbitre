@@ -7,7 +7,6 @@ rust-version.workspace = true
 
 [dependencies]
 arbitre-core = { version = "0.1.0", path = "../core" }
-arbitre-prs = { version = "0.1.0", path = "../prs" }
 serde_json = { workspace = true }
 
 [dev-dependencies]

@@ -5,11 +5,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
+use super::{GhPulls, get_argv, list_argv, merge_argv, parse_get, parse_listing, token_argv};
 use arbitre_prs::{
     AccountError, CheckState, MergeError, Mergeable, PrState, PullForge, ReadError, Role, Token,
-};
-use arbitre_sources::pulls::{
-    GhPulls, get_argv, list_argv, merge_argv, parse_get, parse_listing, token_argv,
 };
 
 const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
