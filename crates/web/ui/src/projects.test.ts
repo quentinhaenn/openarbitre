@@ -1,7 +1,7 @@
 // The read model of the project reading. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cleanRepo, dirsInput, GLOBAL_SCOPES, idsOf, needsNow, NO_PROJECT, only, placement, projectInput, projectPage, scopesOf, toProjects } from './projects.ts'
+import { cleanRepo, dirsInput, GLOBAL_SCOPES, idsOf, needsNow, NO_PROJECT, only, placement, projectInput, projectPage, scopesOf, toProjects, topNotes } from './projects.ts'
 
 test('the project form becomes a trimmed name and the repository list, and a blank name submits nothing', () => {
   assert.deepEqual(projectInput('  acme ', 'personal', ['/a', '/b']), { name: 'acme', environment: 'personal', repos: ['/a', '/b'] })
@@ -74,4 +74,10 @@ test('the notes of a request are asked of its project, of both global scopes whe
   assert.deepEqual(scopesOf(p, 'g1'), ['p'])
   assert.deepEqual(scopesOf(p, 'g3'), ['global:employer', 'global:personal'])
   assert.deepEqual(scopesOf(null, 'g1'), GLOBAL_SCOPES)
+})
+
+test('the project page shows the first three notes of the search, skipping rows without text', () => {
+  const r = (id: string, statement?: string) => ({ id, statement })
+  assert.deepEqual(topNotes({ results: [r('a', 'one'), r('b'), r('c', 'two'), r('d', 'three'), r('e', 'four')] }), [{ id: 'a', statement: 'one' }, { id: 'c', statement: 'two' }, { id: 'd', statement: 'three' }])
+  assert.deepEqual(topNotes({}), [])
 })
