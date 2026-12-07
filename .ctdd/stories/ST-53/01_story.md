@@ -48,7 +48,7 @@ Pull requests that wait for the pilot are spread over GitHub, and the pilot cann
 - [ ] AC-3.2: With the window closed, the click opens the Touch ID prompt first, then merges (frame 05a); with it open, no touch is asked (frame 05b).
 - [ ] AC-3.3: The merge is made on the state the pilot saw: if the pull request changed since (new commit), nothing is merged and the screen says it changed.
 - [ ] AC-3.4: A pull request that is draft, in conflict, with checks failing, running or absent, blocked by the repository's rules, behind its base, or no longer open is refused with the reason, and nothing is merged. The tool never bypasses a repository's protection.
-- [ ] AC-3.5: The pull request is merged by squash (A-2) with a commit title and message the pilot sees and can edit before confirming; the message is never taken silently from the pull request's description.
+- [ ] AC-3.5: The pull request is merged with a merge commit, never squashed (A-2), with a commit title and message the pilot sees and can edit before confirming; the message is never taken silently from the pull request's description.
 - [ ] AC-3.6: After a merge, the screen shows it merged, and OpenArbitre keeps a record of it (what, when, which commit).
 - [ ] AC-3.7: If the answer to the merge is lost (timeout), the screen does not claim success or failure: it reads the pull request again and says what it finds, or says it cannot tell.
 
@@ -58,6 +58,16 @@ Pull requests that wait for the pilot are spread over GitHub, and the pilot cann
 - Edge: the pilot's screen locks during the merge: the merge that was already sent stands; no new merge starts without presence.
 - Edge: the repository forbids squash: refused with GitHub's reason.
 - Error: GitHub unreachable at merge: refused, nothing merged, the pilot can retry.
+
+### US-5: One GitHub account per environment
+**As** the pilot, **I want** the list and the merge to run as the GitHub account of the environment (employer or personal) I am looking at, **so that** the two never mix.
+
+**Acceptance Criteria:**
+- [ ] AC-5.1: The screen shows one list per environment, each labelled "Reading as <login>".
+- [ ] AC-5.2: The pilot sets the login of an environment from the interface, behind the presence window. Nothing else (a session, the command line) can set it.
+- [ ] AC-5.3: An environment with no login set shows nothing from GitHub and says so; it never falls back to the account the machine happens to be signed in as.
+- [ ] AC-5.4: A login that is not signed in on the machine is reported by name; nothing is read or merged.
+- [ ] AC-5.5: A merge uses the account of the list it was started from.
 
 ### US-4: A seam for the decision summary
 **As** the team, **we want** the pull request panel to leave room for "What it decides" and "Rules that must hold", **so that** epic 3's summary lands without reworking this screen.
@@ -77,17 +87,15 @@ Pull requests that wait for the pilot are spread over GitHub, and the pilot cann
 - The decision summary, rules that must hold, per-decision verdicts (epic 3, second slice).
 - "Hand to an agent" and the other active request on the same pull request (ST-57).
 - Review actions (approve, request changes, comment), updating a branch that is behind, closing or reopening a pull request, creating one.
-- Merge methods other than the one chosen in A-2; merging with administrator bypass (never).
+- Merge methods other than a merge commit; merging with administrator bypass (never).
 - Pull requests of a repository the pilot's account cannot see; other forges than GitHub.
 - Notifications when a pull request becomes mergeable.
 
 ## Assumptions
 
-- [HYPOTHESIS] "For me" = assigned to the pilot or review requested of them (A-1; frame 05a says "reviewer or assignee", plan v4.3 says "assigned").
-- [HYPOTHESIS] The GitHub CLI of the machine running `serve` is signed in as the account that should merge (A-5).
-- [HYPOTHESIS] Squash is the only merge method (A-2); the repositories of the pilot squash.
-- [HYPOTHESIS] Merging with checks still running is refused (A-3).
-- [HYPOTHESIS] The direct merge is not blocked by an unvalidated work item phase; it is warned (A-4).
+- Decided (A-1): "for me" = assigned to the pilot or review requested of them.
+- Decided (Quentin, 2026-12-07): merge commit only (A-2); one GitHub account per environment, employer or personal, never the ambient account (A-5).
+- Decided (A-3, A-4): merging with checks running or absent is refused; an unvalidated work item phase is warned, not blocking.
 
 ## Open questions
 

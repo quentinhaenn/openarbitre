@@ -1,11 +1,13 @@
-# Implementation plan: ST-53, Pull requests for me (list and merge) (v2)
+# Implementation plan: ST-53, Pull requests for me (list and merge) (v3)
+
+v3 folds Quentin's answers of 2026-12-07 (`arbitrations.md`): merge commit only (A-2, the squash spike R-3 is dropped), one account per environment (A-5: new action `prs.account.set`, port `Accounts`, `environment` on list and merge, per-environment single flight), window only (A-6), A-1, A-3, A-4 as recommended.
 
 v2 folds DA iteration 1 (`05_da_review.md`): F-1 (window ceiling named), F-2 (`-f` never `-F`), F-3 (explicit squash message), F-4 (fork never holds), F-5 (cycle warning, not a rule), F-6 (lost answer verified), F-7 (single flight), F-8 to F-13 as notes or tasks.
 
 Phase 4 applied by hand: the `planner` skill returned instructions only; its format and rules were followed.
 
 ## Traceability
-- Inputs: `01_story.md`, `02_specs.md` (RG-ST53-*, INV-ST53-*, PROP-ST53-*), `03_archi.md` (decisions 1 to 9), `arbitrations.md` (defaults taken), frame `.ctdd/cadre/04_plan.md` v4.3 epic 4 row 8 (Full, L, about 4 h of session).
+- Inputs: `01_story.md`, `02_specs.md` (RG-ST53-*, INV-ST53-*, PROP-ST53-*), `03_archi.md` (decisions 1 to 10), `arbitrations.md` (defaults taken), frame `.ctdd/cadre/04_plan.md` v4.3 epic 4 row 8 (Full, L, about 4 h of session).
 - **Hard constraint: nothing under `crates/agents/` changes** (another writer). If a task needs it, stop and ask (A-8 of `arbitrations.md` lists the only candidate and why it is not needed).
 - Mutation testing is **suspended this sprint** (`AGENTS.md`): no task runs it; the catch-up covers `crates/prs/src/rules.rs` and `crates/sources/src/pulls.rs`. Every test asserts literal values and a boundary; each is tried against one broken variant and the PR says so ("wrong case tried").
 - Task status: `state.json` holds the `tasks` map; the implementing agent updates it at the start and end of each task.
@@ -21,7 +23,7 @@ Phase 4 applied by hand: the `planner` skill returned instructions only; its for
 ### Over-engineering detected
 - A cache of PRs in the store with ST-34-style readings: not built; the list is read on demand, one call, single flight (`ponytail:` ceiling: one reader; a store-side cache if the list is read from several places).
 - A server-side join of PR to session and work item: not built (module namespace rule, `crates/agents/` frozen for us); the interface joins.
-- A setting for the account, the query, the merge method: not built; constants, one line each to change (A-1, A-2, A-5).
+- A setting for the query or the merge method: not built (A-2: merge commit only). The account is a record of the module, not a settings key (A-5).
 - A per-merge Touch ID proof: not built (A-6); the gate would need a branch.
 - Update-branch, review actions, notifications, administrator bypass: not built.
 - A trait per call of the adapter: one trait, three methods.
@@ -38,10 +40,11 @@ Phase 4 applied by hand: the `planner` skill returned instructions only; its for
 |---|------|-------------|--------|------------|
 | R-1 | GraphQL `search` with `assignee:@me` and `review-requested:@me` aliases behaves differently from the REST search (`@me` resolution, drafts, fork heads) | Medium | wrong list | T-2 starts with a **local `gh api graphql` run on the real account** (spike, output saved as the parse fixture, secrets and private titles scrubbed); parse tests use that shape |
 | R-2 | Conformance check 6 (network cut) calls `prs.list` on a machine with `gh` signed in: `gh` honours the observer's proxy variables and is "seen" while `requires_network` is empty (no `Network::Forge` exists: `Network` is `Calendar`, `Relay`, `Ai`) | Medium | red CI or a frozen enum change | T-3 first step: run `cargo test -p arbitre --all-features --test conformance` locally with `gh` present. If it fails, ask A-7 (additive `Network::Forge`); never edit the test to hide it |
-| R-3 | Empty `commit_message` makes GitHub fall back to the PR body | Medium | AI trailer in the squash commit (violates `AGENTS.md`) | T-2: spike on a throwaway repo (empty message, title only) before the adapter is final; if it falls back, send the title as the message's first line and a single space-free marker rule decided with Quentin (A-2 note) |
+| R-3 | (dropped with A-2) squash message fallback | - | - | the adapter still always sends `commit_title` and `commit_message` |
 | R-4 | `mergeable` is `UNKNOWN` on first read | High | refusal on a good PR | RG-ST53-3.3 row 5 + "Check again" in the panel; no sleep in the server |
 | R-5 | A slow `gh` starves the 4 workers | Medium | page stalls | single flight (T-3), 10 s / 8 s timeouts |
-| R-6 | `viewer` is not the pilot's account | Medium | merges as the wrong account | always shown (RG-ST53-1.5); A-5 |
+| R-6 | The token of one environment is used for the other | Low | two accounts mix | the token is a parameter of every port call; sim tests assert which token acted (INV-ST53-9) |
+| R-9 | `gh auth token --user` output format or a keychain prompt blocks | Medium | list hangs | the child has the same timeout as any `gh` call; stdin closed; failure is `pr_account_unavailable` |
 | R-7 | The `prs` module is off by default | High | screen looks broken | greyed state names `arbitre module enable prs` (T-6); no foundation change |
 | R-8 | `crates/web/dist` conflicts between concurrent interface PRs | Medium | rebase noise | rebuild `dist` after rebasing, never merge it by hand |
 
@@ -60,16 +63,16 @@ Phase 4 applied by hand: the `planner` skill returned instructions only; its for
 - **Zone DDD**: Std
 - **Réf specs**: RG-ST53-1.1, 1.3, 3.4, 3.5, 3.7; INV-ST53-5, 8; PROP-ST53-2
 - **Dépendances**: T-1
-- **Description**: steps in order: (a) spike R-1 and R-3 by hand (documented in the PR body, fixtures kept under `crates/sources/tests/fixtures/`); (b) `pub(crate)` on `Gh::run`/`exit_error`/`segment_ok`/`number_ok` in `forge.rs`; (c) `pulls.rs`: constant GraphQL query for the list (aliases `assignee`, `review`; `first: 50`, viewer login, `pageInfo`/total count for `truncated`), `get` by GraphQL `repository(...).pullRequest(number)`, `merge` = `gh api -X PUT repos/o/r/pulls/n/merge -f merge_method=squash -f sha=<head> -f commit_title=... -f commit_message=...`; HTTP status mapping from `gh`'s stderr (`HTTP 409`, `405`, `422`, `403`, `404`) to `MergeError`; timeout or unparsable answer to `MergeError::Unknown`; `argv` exposed for tests like `forge::argv`; locator validation reuses the ST-34 rules.
+- **Description**: steps in order: (a) spike R-1 by hand (documented in the PR body, fixtures kept under `crates/sources/tests/fixtures/`); (b) `pub(crate)` on `Gh::run`/`exit_error`/`segment_ok`/`number_ok` in `forge.rs`; (c) `pulls.rs`: constant GraphQL query for the list (aliases `assignee`, `review`; `first: 50`, viewer login, `pageInfo`/total count for `truncated`), `get` by GraphQL `repository(...).pullRequest(number)`, `merge` = `gh api -X PUT repos/o/r/pulls/n/merge -f merge_method=merge -f sha=<head> -f commit_title=... -f commit_message=...`; HTTP status mapping from `gh`'s stderr (`HTTP 409`, `405`, `422`, `403`, `404`) to `MergeError`; timeout or unparsable answer to `MergeError::Unknown`; `argv` exposed for tests like `forge::argv`; locator validation reuses the ST-34 rules.
 - **Livrable**: `crates/sources/src/{pulls.rs, forge.rs, lib.rs}`, `crates/sources/Cargo.toml` (+ `arbitre-prs`), `crates/sources/tests/pulls.rs`
 - **Critère de complétion**: argv table (list, get, merge) with literal vectors; `@/etc/hosts` message appears only after `-f`, never `-F`, and `-F` appears nowhere (INV-ST53-5); `sha`, `commit_title`, `commit_message` always present, empty message present as empty (INV-ST53-8); fixture parse of the real list (two roles, draft, fork, no checks, 51 hits truncated); status mapping rows 16 to 18, 5; fake `gh` executable (`Gh::with_bin` pattern) for timeout (row 19 inputs) and exit-code cases; wrong cases tried: `-F` instead of `-f`, `sha` dropped, 409 read as refused.
 - **Effort**: L
 
-### T-3: Module `prs`, wiring and single flight (PR 1)
+### T-3: Module `prs`, accounts, wiring and single flight (PR 1)
 - **Zone DDD**: Generic (Gen)
 - **Réf specs**: RG-ST53-1.1, 1.7, 3.1, 3.4 to 3.6; INV-ST53-6, 7; PROP-ST53-1, 3, 4, 5
 - **Dépendances**: T-1, T-2
-- **Description**: first, run conformance locally (R-2) and record the result. `wiring/prs.rs`: descriptors (`prs.list` read, `prs.merge` `pilot_only`, input `{locator, head, title, message}`, no `id`), `execute` (list; merge = `get` → `decide` → `merge` → on `Unknown` re-read (RG-ST53-3.5) → record write in `prs/merge/<id>`, `recorded` on write failure), `Prs::new(impl PullForge)`; `modules.rs` (2 lines, `GhPulls::new(LIST_MS)` / merge timeout via a second constructor argument); `cli/Cargo.toml`; `serve/routes.rs`: `prs.list` through `refresh::joined`-style single flight (a second static pair, not a reuse of the source one, so a source refresh never returns a PR list).
+- **Description**: first, run conformance locally (R-2) and record the result. `wiring/prs.rs`: descriptors (`prs.list {environment}` and `prs.account.list` read; `prs.merge {environment, locator, head, title, message}` and `prs.account.set {environment, login}` `pilot_only`, no `id`), `execute` (list; merge = `get` → `decide` → `merge` → on `Unknown` re-read (RG-ST53-3.5) → record write in `prs/merge/<id>`, `recorded` on write failure), `Prs::new(impl PullForge)`; `modules.rs` (2 lines, `GhPulls::new(LIST_MS)` / merge timeout via a second constructor argument); `cli/Cargo.toml`; `serve/routes.rs`: `prs.list` through `refresh::joined`-style single flight per environment (a second static pair, not a reuse of the source one, so a source refresh never returns a PR list).
 - **Livrable**: `crates/cli/src/wiring/prs.rs`, `crates/cli/src/{modules.rs, serve/routes.rs}`, `crates/cli/Cargo.toml`, `crates/cli/tests/prs.rs`
 - **Critère de complétion**: store-level tests with `SimPullForge` for matrix rows 1, 4, 5, 14, 19 to 22, 24; refusals leave the store unchanged (INV-ST53-7); two calls leave one record (PROP-ST53-3); author `Author::Assistant` and `CliUser` get `pilot_only`; the existing conformance tests pass with the module present; a `serve` test through `POST /api/pilot/prs.merge` with the window closed answers `presence_required` and the sim saw no call (row 2); with an open window it merges (row 1); `prs.list` from three threads makes one sim call (row 30); wrong cases tried: window check bypassed in the test double, record written on refusal, `Unknown` read as success.
 - **Effort**: L

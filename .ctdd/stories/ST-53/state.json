@@ -12,7 +12,7 @@
       "status": "done",
       "file": ".ctdd/stories/ST-53/02_specs.md",
       "version": 2,
-      "note": "defaults taken for A-1 to A-7 (arbitrations.md, open); DA F-1 to F-13 folded"
+      "note": "A-1 to A-6, A-8 answered by Quentin 2026-12-07 (A-2 merge commit only, A-5 one account per environment); A-7 default; DA F-1 to F-13 folded"
     },
     "3_archi": {
       "status": "done",
@@ -68,8 +68,8 @@
   "arbitrations": ".ctdd/stories/ST-53/arbitrations.md",
   "tasks": {
     "T-1": { "status": "todo", "note": "crate arbitre-prs: model, port, rules, sim", "at": "" },
-    "T-2": { "status": "todo", "note": "GhPulls adapter (spikes R-1, R-3 first)", "at": "" },
-    "T-3": { "status": "todo", "note": "module prs, wiring, single flight; conformance run first (R-2)", "at": "" },
+    "T-2": { "status": "todo", "note": "GhPulls adapter (spike R-1 first)", "at": "" },
+    "T-3": { "status": "todo", "note": "module prs, accounts, wiring, single flight; conformance run first (R-2)", "at": "" },
     "T-4": { "status": "todo", "note": "CONTRIBUTING amendment, decision doc", "at": "" },
     "T-5": { "status": "todo", "note": "PR 1 review gate", "at": "" },
     "T-6": { "status": "todo", "note": "prs.ts view-model, greyed ids, store wiring", "at": "" },

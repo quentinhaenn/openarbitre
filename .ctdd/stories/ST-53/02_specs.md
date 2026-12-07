@@ -3,8 +3,8 @@
 ## Traceability
 - Source: `01_story.md` (this folder); frames 05a to 05c; ST-36 specs (`gate::go`, presence window), ST-34 (`Forge`, `Gh`), ST-38a (session record, `branch`), ST-39 (work item phases).
 - Code read at `368db29`: `crates/core/src/{ports,module,catalog}.rs` (`Forge` is read only: `ForgeObject` carries state, version, head, passed; no checks, no title, no mergeability), `crates/sources/src/forge.rs` (`Gh::run`, fixed argv, 5 s timeout), `crates/cli/src/serve/{routes,gate,presence,refresh}.rs`, `crates/cli/src/wiring/{agents_session,sources}.rs`, `crates/web/ui/src/{store,api,greyed,presence}.ts*`.
-- Date: 2026-12-07. Status: DRAFT v2 (folds DA iteration 1, F-1 to F-13: `05_da_review.md`). Written in English. Rule ids `RG-ST53-n.m`.
-- Defaults taken where an arbitration is open are marked **(A-n default)**; each is reversible before phase 6 (`arbitrations.md`).
+- Date: 2026-12-07. Status: DRAFT v3 (folds DA iteration 1, F-1 to F-13: `05_da_review.md`, and Quentin's answers of 2026-12-07: merge commit only, one account per environment). Written in English. Rule ids `RG-ST53-n.m`.
+- Answers of Quentin (2026-12-07) are in `arbitrations.md`: A-1 both roles, A-2 merge commit only, A-3 refuse running and none, A-4 warn only, A-5 one account per environment, A-6 window only. A-7 stays a default.
 
 ## Glossary
 
@@ -17,25 +17,27 @@
 | mergeable | GitHub's own verdict: `mergeable`, `conflicting`, `unknown` (not computed yet). |
 | merge state | GitHub's `mergeStateStatus`, lowercased: `clean`, `unstable`, `blocked`, `behind`, `dirty`, `draft`, `has_hooks`, `unknown`. |
 | mergeability verdict | `Mergeable` or `Refused(id)`: the pure result of `decide` over a PR, the head the pilot saw and the merge input. |
-| `PullForge` | The port of this story (`list`, `get`, `merge`), in `arbitre-prs`; adapter `GhPulls`, simulator `SimPullForge`. Distinct from `Forge` (ST-A1), which stays read only and unchanged. |
+| environment | `employer` or `personal` (the closed set of ST-41, `ENVIRONMENTS`). Here it picks the GitHub account; a PR is not mapped to a project. |
+| account | record `prs/account/<environment>` (`login`), written by `prs.account.set`; the adapter turns it into a token with `gh auth token --user <login>` at each call and gives it to the `gh api` child as `GH_TOKEN`. Never the ambient account. |
+| `PullForge` | The port of this story (`list`, `get`, `merge`; each call takes the account's token), in `arbitre-prs`; adapter `GhPulls`, simulator `SimPullForge`. Distinct from `Forge` (ST-A1), which stays read only and unchanged. |
 | viewer | The GitHub login the adapter reads as (the signed-in `gh` account). |
 | holder | The session whose `branch` equals the PR's head branch, for a same-repository PR only. Computed by the interface from `agents.session.list`; never stored. |
-| merge record | `prs/merge/<id>`: `locator`, `head`, `method`, `title`, `merge_sha`, `at`; written once per successful merge. |
+| merge record | `prs/merge/<id>`: `environment`, `locator`, `head`, `method` (`merge`), `title`, `merge_sha`, `at`; written once per successful merge. |
 | pilot route | `POST /api/pilot/<action>` (ST-36); the gate is `gate::go`. |
 
 ## SPEC-US-1: The list
 
 **RG-ST53-1.1 : The list is one bounded read** `@Property`
 - **Réf AC:** AC-1.1, 1.5
-- **Pre:** module `prs` enabled; the adapter can run `gh`.
-- **Post:** `prs.list` returns `{viewer, prs[], truncated, read_at}`. At most **50** PRs (`truncated = true` when GitHub reports more). One GitHub call for the whole list (GraphQL search), never one call per PR. Each PR is `{locator, url, title, author, base, head_ref, head, draft, cross_repo, mergeable, merge_state, checks{state, items[{name, state}]}, review, roles[], additions, deletions, updated_at}`.
+- **Pre:** module `prs` enabled; input `{environment}`; the environment has an account (RG-ST53-5.1); the adapter can run `gh`.
+- **Post:** `prs.list` returns `{environment, viewer, prs[], truncated, read_at}`. At most **50** PRs (`truncated = true` when GitHub reports more). One GitHub call for the whole list (GraphQL search), never one call per PR. Each PR is `{locator, url, title, author, base, head_ref, head, draft, cross_repo, mergeable, merge_state, checks{state, items[{name, state}]}, review, roles[], additions, deletions, updated_at}`.
 - **External state:** GitHub; simulator `SimPullForge` (rows, per-call failure injection).
 - **Formal:** `|prs| ≤ 50 ∧ (more exist ⇒ truncated)`; `prs` has no duplicate locator; `roles` non-empty.
 - **Errors:** `gh` missing or unreachable → refusal `forge_unreachable`; GraphQL error or unparsable answer → refusal `forge_failed` with GitHub's message (control characters stripped); rate limit → `forge_failed`, message starts `rate limit`; timeout → `forge_failed` `timeout after N ms`. Never a partial list.
 
 **RG-ST53-1.2 : For me** `@Invariant`
 - **Réf AC:** AC-1.1
-- **Formal:** a PR is listed iff `state = open ∧ (viewer ∈ assignees ∨ viewer ∈ requested reviewers)` **(A-1 default)**; both reasons give one row with both roles (dedupe by locator). Closed and merged PRs are never listed.
+- **Formal:** a PR is listed iff `state = open ∧ (viewer ∈ assignees ∨ viewer ∈ requested reviewers)` **(A-1, decided)**; both reasons give one row with both roles (dedupe by locator). Closed and merged PRs are never listed.
 - **Errors:** a search hit that is not a pull request (an issue) is skipped.
 
 **RG-ST53-1.3 : Check rollup** `@Invariant`
@@ -45,11 +47,11 @@
 
 **RG-ST53-1.4 : Why it cannot be merged yet** `@Invariant`
 - **Réf AC:** AC-1.3
-- **Formal:** `blocker(pr)` is the first of, in this order: `draft`, `conflicting`, `unknown` (mergeability not computed), `checks failing`, `checks running`, `no checks` **(A-3 default)**, `behind` (`merge_state = behind`), `blocked` (`merge_state ∈ {blocked, unstable, dirty, unknown, has_hooks}`), else none. It is the same function as the merge guard (RG-ST53-3.3): the screen and the refusal never disagree.
+- **Formal:** `blocker(pr)` is the first of, in this order: `draft`, `conflicting`, `unknown` (mergeability not computed), `checks failing`, `checks running`, `no checks` **(A-3, decided)**, `behind` (`merge_state = behind`), `blocked` (`merge_state ∈ {blocked, unstable, dirty, unknown, has_hooks}`), else none. It is the same function as the merge guard (RG-ST53-3.3): the screen and the refusal never disagree.
 
 **RG-ST53-1.5 : Viewer shown** `@Invariant`
 - **Réf AC:** AC-1.4
-- **Formal:** the answer always carries `viewer`; the interface always shows "Reading as <viewer>" above the list and in the merge confirmation ("Merge as <viewer>"). No setting, no comparison: the pilot sees whose account acts (A-5 default).
+- **Formal:** the answer always carries `viewer` (the login GitHub reports for the token) and `environment`; the interface shows "Reading as <viewer>" above each environment's list and in the merge confirmation ("Merge as <viewer> (<environment>)").
 
 **RG-ST53-1.6 : Old list is labelled** `@Property`
 - **Réf AC:** AC-1.6
@@ -57,7 +59,7 @@
 
 **RG-ST53-1.7 : Reading is single-flight and bounded** `@Property`
 - **Réf AC:** AC-1.6 (a slow GitHub must not starve the interface; DA F-7)
-- **Formal:** concurrent `prs.list` calls on the server share one run (the `refresh::joined` pattern: a call arriving during a run returns that run's result); the list timeout is 10 s. The merge has its own 8 s call timeout and is never joined.
+- **Formal:** concurrent `prs.list` calls **for the same environment** share one run (the `refresh::joined` pattern); a flight is never shared across environments (it would hand one account's list to the other); the list timeout is 10 s. The merge has its own 8 s call timeout and is never joined.
 
 ## SPEC-US-2: The session that holds a PR
 
@@ -77,12 +79,12 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 
 **RG-ST53-3.1 : Pilot-only, behind presence** `@Invariant`
 - **Réf AC:** AC-3.1, 3.2
-- **Formal:** the action `prs.merge` is `pilot_only` (so `check_pilot` refuses every author but `UiUser`, the generic route answers `presence_required`, CLI and MCP never offer it) and runs only through `POST /api/pilot/prs.merge`, i.e. through `gate::go`, whose first check is the open presence window. No new gate branch, no proof beyond the window (A-6 default); the action input has **no field named `id`** so the gate does not mistake it for a gesture card.
+- **Formal:** the action `prs.merge` is `pilot_only` (so `check_pilot` refuses every author but `UiUser`, the generic route answers `presence_required`, CLI and MCP never offer it) and runs only through `POST /api/pilot/prs.merge`, i.e. through `gate::go`, whose first check is the open presence window. No new gate branch, no proof beyond the window (A-6, decided); the action input has **no field named `id`** so the gate does not mistake it for a gesture card.
 - **Errors:** window closed → `presence_required` (existing); author not `UiUser` → `pilot_only` (existing).
 
 **RG-ST53-3.2 : Input** `@Invariant`
 - **Réf AC:** AC-3.3, 3.5
-- **Formal:** `prs.merge` takes `{locator, head, title, message}`. `locator` matches the grammar; `head` is 40 lowercase hex; `title` is 1 to 256 characters, no line break, no control character; `message` is 0 to 20000 characters, no NUL; `message` may be empty, `title` may not.
+- **Formal:** `prs.merge` takes `{environment, locator, head, title, message}`. `environment` is `employer` or `personal`. `locator` matches the grammar; `head` is 40 lowercase hex; `title` is 1 to 256 characters, no line break, no control character; `message` is 0 to 20000 characters, no NUL; `message` may be empty, `title` may not.
 - **Errors:** any violation → usage error `input_invalid` (existing id) before any network call.
 
 **RG-ST53-3.3 : The merge guard `decide`** `@Invariant`
@@ -98,8 +100,8 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 | 4 | `pr.mergeable ≠ conflicting` | `pr_conflict` |
 | 5 | `pr.mergeable ≠ unknown` | `pr_mergeability_unknown` (ask again in a moment) |
 | 6 | `checks.state ≠ failure` | `pr_checks_failed` |
-| 7 | `checks.state ≠ pending` | `pr_checks_pending` (A-3 default: refused) |
-| 8 | `checks.state ≠ none` | `pr_checks_missing` (A-3 default: refused) |
+| 7 | `checks.state ≠ pending` | `pr_checks_pending` (A-3: refused) |
+| 8 | `checks.state ≠ none` | `pr_checks_missing` (A-3: refused) |
 | 9 | `merge_state = clean` | `pr_behind` if `behind`, else `pr_blocked` |
 
   Rows 6 to 8 and 3 to 5 and 9 are exactly `blocker` of RG-ST53-1.4 (INV-ST53-2).
@@ -108,7 +110,7 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 **RG-ST53-3.4 : Read fresh, then merge on the head** `@Property`
 - **Réf AC:** AC-3.3, 3.7
 - **External state:** `PullForge`; `SimPullForge` (rows mutable between calls, per-call failures).
-- **Sequence** (inside the action, after the gate): (1) `get(locator)`; (2) `decide`; (3) `merge(locator, head, "squash", title, message)`. The merge call always carries `sha = head` (GitHub then refuses if the head moved between 1 and 3: the check-then-merge race is closed on GitHub's side, not by us). The adapter sends `merge_method=squash`, `sha`, `commit_title`, `commit_message` **always**, so GitHub's default message (which would copy the PR description) is never used (DA F-3).
+- **Sequence** (inside the action, after the gate): (1) `get(locator)`; (2) `decide`; (3) `merge(locator, head, title, message)` with method **merge commit** (A-2, decided; no other method exists). The merge call always carries `sha = head` (GitHub then refuses if the head moved between 1 and 3: the check-then-merge race is closed on GitHub's side, not by us). The adapter sends `merge_method=merge`, `sha`, `commit_title`, `commit_message` **always**, so GitHub's default message (which would copy the PR description) is never used (DA F-3). Every step of the sequence uses the token of `environment`'s account.
 - **Outcomes:** GitHub 200 → merged. 409 (sha mismatch) → `pr_head_moved`. 405 → `pr_merge_refused` with GitHub's message (the repository's rules say no: required review, required check, method not allowed, conflict found late). 422 → `pr_merge_refused`. 403 → `pr_forbidden` (the account may not merge here). 404 → `pr_not_found`. Unreachable → `forge_unreachable`, nothing known to have been merged. `get` failing at step 1 → the same ids, nothing sent.
 - **Unknown outcome (RG-ST53-3.5)** below.
 - **Errors:** all refusals leave **no** write.
@@ -119,13 +121,29 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 
 **RG-ST53-3.6 : Record of a merge** `@Invariant`
 - **Réf AC:** AC-3.6
-- **Post:** on success one write `prs/merge/<id>` with `locator`, `head`, `method = squash`, `title`, `merge_sha`, `at` (author `UiUser`), in the module's namespace, never rewritten. A failure to write after a successful merge is **not** an error of the merge: the answer is success with `recorded = false`, and the message says the record is missing (GitHub is the truth, DA F-12).
+- **Post:** on success one write `prs/merge/<id>` with `environment`, `locator`, `head`, `method = merge`, `title`, `merge_sha`, `at` (author `UiUser`), in the module's namespace, never rewritten. A failure to write after a successful merge is **not** an error of the merge: the answer is success with `recorded = false`, and the message says the record is missing (GitHub is the truth, DA F-12).
 - **Errors:** none for the merge; `recorded = false` otherwise.
 
 **RG-ST53-3.7 : The shell arguments are fixed** `@Invariant`
 - **Réf AC:** global rule "text is data"
-- **Formal:** the adapter never builds a shell command; it runs `gh api ...` with a fixed argument vector. Free text (`title`, `message`) is passed **only** with `-f key=value` (raw string), never `-F` (which would read `@path` as a file and put its content in the commit message: DA F-2). The GraphQL query is a constant; the search qualifier uses the viewer login read from the same answer or `@me`; locator parts are validated by the ST-34 `segment_ok`/`number_ok` rules.
+- **Formal:** the adapter never builds a shell command; a token only travels in the child's `GH_TOKEN` variable, never in an argument, a log line, an error message or the store; it runs `gh api ...` with a fixed argument vector. Free text (`title`, `message`) is passed **only** with `-f key=value` (raw string), never `-F` (which would read `@path` as a file and put its content in the commit message: DA F-2). The GraphQL query is a constant; the search qualifier uses the viewer login read from the same answer or `@me`; locator parts are validated by the ST-34 `segment_ok`/`number_ok` rules.
 - **Errors:** locator outside the grammar → `pr_locator_invalid` (usage) before any process starts.
+
+## SPEC-US-5: Accounts
+
+**RG-ST53-5.1 : One account per environment, no fallback** `@Invariant`
+- **Réf AC:** AC-5.1, 5.3, 5.5
+- **Formal:** every `PullForge` call carries the token of exactly one environment's account, obtained by `gh auth token --user <login>` run with `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` removed; the `gh api` child gets that token as `GH_TOKEN` and the same other two variables removed. No account record for the environment: refusal `pr_account_unset`, no `gh` call. There is no code path that reads with the ambient account.
+- **Errors:** `gh auth token` fails or prints nothing: `pr_account_unavailable` ("<login> is not signed in; run gh auth login"); an unknown environment word: `input_invalid`.
+
+**RG-ST53-5.2 : Setting an account is pilot-only** `@Invariant`
+- **Réf AC:** AC-5.2
+- **Formal:** `prs.account.set {environment, login}` is `pilot_only` (same route and gate as the merge; input has no `id`). `login` matches GitHub's grammar: 1 to 39 characters of `[A-Za-z0-9-]`, not starting or ending with `-` (so it cannot pass for an option). It writes `prs/account/<environment>` field `login` (last write wins). An empty login is refused; removing an account is not offered.
+- **Errors:** window closed: `presence_required`; login outside the grammar: `input_invalid`.
+
+**RG-ST53-5.3 : The accounts are readable** `@Invariant`
+- **Réf AC:** AC-5.1, 5.3
+- **Formal:** `prs.account.list` (read) returns `{accounts: [{environment, login}]}` for the set ones; it never returns a token. The interface uses it to show which environment lacks an account.
 
 ## SPEC-US-4: Seam for the decision summary
 
@@ -172,13 +190,20 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 | 33 | Holder: sessions unavailable | Error | | "No session" + notice | 2.1 |
 | 34 | Merge of a PR whose session is active | Edge | | one extra confirmation | 2.2 |
 | 35 | Module `prs` not enabled | Edge | | screen greyed with "enable module prs" (catalogue check) | story |
-| 36 | Lock flips during the merge call | Edge | | the sent merge stands; ceiling documented | DA F-1 |
+| 36 | Lock flips during the merge call | Edge | | the sent merge stands; ceiling accepted by Quentin (about 16 s) | DA F-1 |
+| 37 | Environment without account | Error | `employer`, no record | `pr_account_unset`, no `gh` process, no ambient fallback | 5.1 |
+| 38 | Login not signed in | Error | `gh auth token` fails | `pr_account_unavailable`, no API call | 5.1 |
+| 39 | Token never in argv | Security | any list or merge | the token is only in the child's environment (`GH_TOKEN`) | 3.7, 5.1 |
+| 40 | `prs.account.set` from CLI or MCP, or window closed | Error | | `pilot_only` / `presence_required`; no record | 5.2 |
+| 41 | Login `-x` or 40 characters | Error | | `input_invalid` | 5.2 |
+| 42 | Lists of two environments at once | Load | | two flights, each its own account | 1.7 |
+| 43 | Merge started from the employer list | Nominal | `environment = employer` | employer token used; record carries `environment` | 3.4, 5.1 |
 
 ## Dependencies
 
 | Dependency | Type | Description | Impact |
 |---|---|---|---|
-| `gh` signed in on the machine of `serve` | External | read and merge | Blocking; refusal `forge_unreachable` otherwise |
+| `gh` signed in on the machine of `serve` for each environment's login (`gh auth token --user`) | External | read and merge | Blocking; refusal `forge_unreachable` otherwise |
 | ST-36 gate and presence | Internal | window, pilot route | Blocking, unchanged |
 | `agents.session.list`, `agents.chantier.show` | Internal (open read actions) | holder and cycle warning | Non-blocking: absent = "No session" |
 | `crates/agents/` | Internal | **not touched**: read through its open actions only | None |
@@ -188,10 +213,11 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 
 | # | Rules | Description | Resolution proposed |
 |---|---|---|---|
-| CONFLIT-1 | Frame 05a ("reviewer or assignee") vs plan v4.3 ("assigned") | Which PRs are "for me" | A-1; default: both |
-| CONFLIT-2 | ST-39 AC-3.1 (merge go refused until phases validated) vs the pilot's direct merge | The gate of ST-39 covers gestures, not this route | A-4; default: warn, allow |
+| CONFLIT-1 | Frame 05a ("reviewer or assignee") vs plan v4.3 ("assigned") | Which PRs are "for me" | A-1 decided: both |
+| CONFLIT-2 | ST-39 AC-3.1 (merge go refused until phases validated) vs the pilot's direct merge | The gate of ST-39 covers gestures, not this route | A-4 decided: warn, allow |
 | CONFLIT-3 | `Forge` "read only" (RG-STA1-11.2) vs a merge | A write cannot go through `Forge` | a separate port `PullForge`; `Forge` unchanged |
-| CONFLIT-4 | Frame 05a "Touch ID once, then the window stays open" vs a critical-target proof per go (ST-36) | Whether a merge needs a fresh proof | A-6; default: window only, as frame 05b |
+| CONFLIT-4 | Frame 05a "Touch ID once, then the window stays open" vs a critical-target proof per go (ST-36) | Whether a merge needs a fresh proof | A-6 decided: window only, as frame 05b |
+| CONFLIT-5 | Environment lives on the project (ST-41) vs a PR that has no project | Which account reads a PR | A-5 decided: the screen lists per environment; account bound to the environment |
 
 ## Invariants candidates (synthesis C-TDD)
 
@@ -203,11 +229,13 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 - `INV-ST53-5`: the merge command line contains free text only after `-f` and never `-F`, never goes through a shell; a message `@file` is a literal.
 - `INV-ST53-6`: `prs.merge` has `pilot_only`, `mutating`, no input named `id`; it is absent from CLI and MCP listings (conformance check 7, existing).
 - `INV-ST53-7`: every refusal of RG-ST53-3 leaves the store unchanged.
-- `INV-ST53-8`: a merge request always carries `sha` and an explicit `commit_title` and `commit_message`.
+- `INV-ST53-8`: a merge request always carries `merge_method=merge`, `sha` and an explicit `commit_title` and `commit_message`.
+- `INV-ST53-9`: no call reaches GitHub without a token of the requested environment's account; a missing account is `pr_account_unset` (no ambient fallback); the token is never in an argument, an error text or the store.
+- `INV-ST53-10`: `prs.account.set` is `pilot_only`; a login outside GitHub's grammar is refused.
 
 ### @Property (stateful, simulator)
 - `PROP-ST53-1`: with `SimPullForge`, a head change between `get` and `merge` yields `pr_head_moved` and no merged state.
 - `PROP-ST53-2`: timeout then re-read yields success iff the PR reads merged (rows 19 to 21).
 - `PROP-ST53-3`: for any sequence of two `prs.merge` calls on one PR, at most one merge record exists.
-- `PROP-ST53-4`: concurrent `prs.list` calls on the server make one forge call (single-flight).
+- `PROP-ST53-4`: concurrent `prs.list` calls for one environment make one forge call (single flight); calls for two environments make two.
 - `PROP-ST53-5`: a record write failure after a merge returns success with `recorded = false`.
