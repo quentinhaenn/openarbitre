@@ -5,6 +5,7 @@ pub mod credential;
 pub mod events;
 pub mod google;
 pub mod http;
+pub mod oauth;
 
 pub use credential::{Credential, Store};
 pub use events::{CalEvent, CalResponse};

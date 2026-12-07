@@ -51,3 +51,35 @@ Read from the diff and the specs, not from the PR body.
 ### Ponytail review
 Nothing to cut beyond the above. `CalError::Unreachable(String)` text is dropped by the wiring (R-3), kept for case 49.
 net: -0 lines possible.
+
+## PR 2 (`st-10/connect`): consent, keychain store, `calendar connect | status | disconnect`
+
+Reviewer skill and `ponytail:ponytail-review` invoked on the PR 2 diff (T-4 to T-6). Foundation amendment: `keyring` 4.2.0 (`docs/decisions/ST-01-dependencies.md`).
+
+### Verdict: APPROVED after the fixes below; two open points for the pilot (R-3, R-4)
+
+### Conformity (specs)
+| Rule | Status | Notes |
+|---|---|---|
+| RG-ST10-5 (cases 35-44) | covered | pure part and listener unit-tested in `oauth.rs`; flow through the binary with a fake browser and fake `curl` (`crates/cli/tests/calendar.rs`) |
+| RG-ST10-4 keychain store | partial | `Keychain` backend compiled and exercised by hand only (R-3); file store and deadline unchanged from PR 1 |
+| RG-ST10-7 (cases 51, 52, P-2) | covered | no `calendar` tool in MCP or `--help`; literal markers (code, verifier, tokens, client secret, id_token) absent from connect, status, disconnect and `plan day` output |
+| RG-ST10-8 | covered | `status` names the first account as used and reads with its token |
+| RG-ST10-9 (56, 57) | out of PR 2 | PR 3 |
+
+### Findings
+- R-1 (minor, fixed): the last mutation run left a stale build (restored file older than the artifact); every test was re-run after `touch`.
+- R-2 (minor, accepted): `disconnect` counts a revoke as done only on a 2xx; Google answers 400 for an already revoked token, so the output then says "not revoked" although the token is dead. Safe direction.
+- R-3 (open, pilot): ACL measurement of T-6 is partial. Done with a throwaway item and the test binary (`credential::tests::keychain_probe`, `#[ignore]`): `keyring` write succeeded with no dialog; a read from the same binary and from a byte-identical copy returned the secret with no dialog; the item was deleted. NOT done: `security find-generic-password -w` (must raise the dialog) and a read from a differently built binary: the auto-mode classifier denied reading a keychain secret through `security` and `pkill SecurityAgent`, and it would put a dialog on the pilot's screen. Whether the item is bound to the binary stays unmeasured; the `security-framework` fallback (A-7) is not triggered nor excluded. To run at T-9 or by the pilot.
+- R-4 (open, deviation): `status` prints account ids, the scope, `used`, and counts over the next 14 days by `CalEvent` field (all-day, free, own, declined). The spec's "time of last read" and counts per `eventType` are not there: `CalEvent` keeps no kind and nothing records a last read. Both serve T-8 (real calendar vs fixtures), so they move to PR 3 with the field they need.
+- R-5 (minor, accepted): the setup guide's signing section was checked against `man codesign` and on an ad-hoc binary (`codesign -dv` shows `Signature=adhoc`, `-d -r-` shows `cdhash`); the identity-signed output (`Authority=`, a certificate requirement) is from the manual's wording, not run: this machine has no code signing identity.
+- R-6 (follow-up from the independent review, done): `ARBITRE_CALENDAR_STORE` now has the `resolve(over, allowed)` split (`file_selected`, tested both ways), as does `ARBITRE_OPEN`; `http.rs` moved to zone Std in `zones.toml` (not a CI-gated file, no `ci-change` needed).
+
+### Ponytail review
+- `Store::system` is the one place that picks keychain or files; no trait added (the `Backend` trait already existed).
+- `query`, `b64url` are `pub` for the binary tests; kept (one helper each, no second copy).
+- No abstraction for the browser: a closure. No new dependency beyond `keyring` (`getrandom`, `sha2`, `tiny_http` inherited).
+net: -0 lines possible.
+
+### Wrong cases tried (17, all caught)
+oauth (unit): state check removed (4 tests); challenge without sha256 (`case_36`); store without refresh token (`case_40`); `exp` not checked and `aud` not checked and email not validated (`case_37b`, wrong-audience test); stray request ends the wait (`cases_37_42`); disconnect keeps the credential when the revoke fails; `state` dropped from the consent URL (`case_35`); `error` honoured before the state check (`classify_needs_the_state...`). CLI: store selector honoured without the feature (`the_store_selector_counts_only...`); `ARBITRE_OPEN` honoured without the feature; `connect` prints the client secret (P-2 test); `status` counts `free` wrongly; `disconnect` hides the not-revoked note; `--secret-stdin` ignored; `status` marks the last account as used.

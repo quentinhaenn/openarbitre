@@ -82,6 +82,19 @@ impl Store {
         Self::with(Arc::new(FileBackend { dir }))
     }
 
+    /// The login keychain on macOS (secrets) with the index under `dir`; the 0600 files when
+    /// `file` is set or off macOS.
+    pub fn system(dir: PathBuf, file: bool) -> Self {
+        #[cfg(target_os = "macos")]
+        if !file {
+            return Self::with(Arc::new(Keychain {
+                index: FileBackend { dir },
+            }));
+        }
+        let _ = file;
+        Self::file(dir)
+    }
+
     /// In memory, for tests and callers that must not touch the disk.
     pub fn memory() -> Self {
         Self::with(Arc::new(MemoryBackend::default()))
@@ -255,6 +268,51 @@ impl Backend for FileBackend {
     }
 }
 
+/// One generic-password item per account, service `openarbitre.calendar`, account
+/// `google:<id>`; the index of ids stays a plain file (the crate cannot enumerate items).
+#[cfg(target_os = "macos")]
+struct Keychain {
+    index: FileBackend,
+}
+
+#[cfg(target_os = "macos")]
+impl Keychain {
+    fn entry(a: &str) -> std::io::Result<keyring::Entry> {
+        keyring::Entry::new("openarbitre.calendar", &format!("google:{a}")).map_err(io)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn io(e: keyring::Error) -> std::io::Error {
+    std::io::Error::other(e.to_string())
+}
+
+#[cfg(target_os = "macos")]
+impl Backend for Keychain {
+    fn get(&self, a: &str) -> std::io::Result<Option<String>> {
+        match Self::entry(a)?.get_password() {
+            Ok(s) => Ok(Some(s)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(e) => Err(io(e)),
+        }
+    }
+    fn put(&self, a: &str, s: &str) -> std::io::Result<()> {
+        Self::entry(a)?.set_password(s).map_err(io)
+    }
+    fn remove(&self, a: &str) -> std::io::Result<()> {
+        match Self::entry(a)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(io(e)),
+        }
+    }
+    fn accounts(&self) -> std::io::Result<Vec<String>> {
+        self.index.accounts()
+    }
+    fn set_accounts(&self, ids: &[String]) -> std::io::Result<()> {
+        self.index.set_accounts(ids)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -383,6 +441,24 @@ mod tests {
         }
         assert_eq!(s.list().unwrap(), Vec::<String>::new());
         assert!(valid_account("first.last+tag@sub.example.com"));
+    }
+
+    /// `ARBITRE_PROBE=put|get|del` on the login keychain; prints lengths only.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "touches the real login keychain; run by hand, ST-10 T-6 (ACL measurement)"]
+    fn keychain_probe() {
+        let s = Store::system(dir("probe"), false);
+        let id = "acl-probe@example.com";
+        match std::env::var("ARBITRE_PROBE").as_deref() {
+            Ok("put") => println!("put {:?}", s.save(id, &cred())),
+            Ok("get") => println!(
+                "get {:?}",
+                s.load(id).map(|c| c.map(|c| c.refresh_token.len()))
+            ),
+            Ok("del") => println!("del {:?}", s.delete(id)),
+            _ => panic!("ARBITRE_PROBE=put|get|del"),
+        }
     }
 
     #[test]

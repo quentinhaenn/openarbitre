@@ -13,7 +13,7 @@ use crate::events::{CalEvent, map_page};
 use crate::http::{Request, Response, Transport, TransportError, pct};
 
 const EVENTS_URL: &str = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
-const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
+pub(crate) const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 /// Keys the mapping reads (`events::map_page`).
 const FIELDS: &str = "nextPageToken,items(id,status,start,end,transparency,eventType,\
 attendees(self,responseStatus),extendedProperties/private)";

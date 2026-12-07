@@ -1,11 +1,15 @@
-//! ST-10 PR 1 acceptance: a calendar read through the binary and the hardened `curl` transport,
-//! with a fake `curl` and the network observer (RG-ST10-6, cases 45 to 49, 55).
+//! ST-10 acceptance through the binary, with a fake `curl`, a fake browser and the network
+//! observer: the read and the hardened transport (RG-ST10-6, cases 45 to 49, 55) and `calendar
+//! connect | status | disconnect` (RG-ST10-5, 7, cases 35 to 44, 51, 52, P-2).
 
 mod support;
 
+use std::io::Write;
 use std::path::PathBuf;
+use std::process::Stdio;
 
 use arbitre_calendar::http::{Curl, Request, Transport, TransportError};
+use arbitre_calendar::oauth::b64url;
 use serde_json::Value as Json;
 use support::network::{Attempt, Mode, Observer};
 use support::*;
@@ -129,8 +133,12 @@ fn cases_45_55_a_read_goes_through_the_proxy_to_the_two_hosts_for_the_first_acco
     );
     let o = Observer::start(Mode::Open);
     // variables curl would honour, set on the binary: the child must not see them
-    let (_, d) = rig.plan_day(&o, &SCRUBBED.map(|k| (k, "/tmp/evil")));
+    let (r, d) = rig.plan_day(&o, &SCRUBBED.map(|k| (k, "/tmp/evil")));
     assert_eq!(d["agenda"], "read");
+    // no action output carries a token or a client secret (S8 (a))
+    for lit in [REFRESH_A, CLIENT_SECRET, "at-secret-marker-9e"] {
+        assert!(!r.stdout.contains(lit) && !r.stderr.contains(lit), "{lit}");
+    }
     assert!(d["capacity"].as_i64().unwrap() < 360, "{d}");
     // one token request, then the events read; each is one attempt, on the declared hosts
     let seen = o.take();
@@ -329,4 +337,276 @@ fn a_hung_curl_is_killed_at_the_deadline() {
         Err(TransportError::Unreachable(_))
     ));
     assert!(t.elapsed() < std::time::Duration::from_secs(10));
+}
+const CODE: &str = "code-marker-77aa";
+const REFRESH_NEW: &str = "RT-new-marker-8a2f";
+const ACCESS: &str = "at-secret-marker-9e";
+
+/// Fake browser: given the consent URL, it calls the loopback back like a browser would: a stray
+/// request first, then the code with the URL's own state (`FAKE_DENY`: a refusal instead).
+const FAKE_OPEN: &str = r#"#!/bin/bash
+[ "$1" = probe ] && exit 0
+d="$(dirname "$0")"
+printf '%s\n' "$1" > "$d/opened"
+ru=$(printf '%s' "$1" | sed -n 's/.*redirect_uri=\([^&]*\).*/\1/p'); port=${ru##*%3A}
+state=$(printf '%s' "$1" | sed -n 's/.*[?&]state=\([^&]*\).*/\1/p')
+hit() { exec 3<>/dev/tcp/127.0.0.1/$port; printf 'GET %s HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n' "$1" >&3; cat <&3 >/dev/null; exec 3>&-; }
+(
+  sleep 0.2
+  hit /favicon.ico
+  if [ -n "$FAKE_DENY" ]; then hit "/?error=access_denied&state=$state"; else hit "/?code=CODE&state=$state"; fi
+) >/dev/null 2>&1 &
+"#;
+
+fn id_token(email: &str) -> String {
+    let payload = format!(
+        r#"{{"aud":"cid.example","iss":"https://accounts.google.com","exp":4102444800,"email":"{email}"}}"#
+    );
+    format!("e30.{}.sig", b64url(payload.as_bytes()))
+}
+
+impl Rig {
+    /// The fake browser, and a token endpoint that answers a consent for `email`.
+    fn for_connect(tag: &str, email: &str) -> (Rig, String) {
+        let rig = Rig::new(tag, &[]);
+        write_exec(
+            &rig.home.join("fake-open"),
+            &FAKE_OPEN.replace("CODE", CODE),
+            &[],
+        );
+        let jwt = id_token(email);
+        std::fs::write(
+            rig.home.join("token.json"),
+            format!(
+                r#"{{"access_token": "{ACCESS}", "expires_in": 3599, "refresh_token": "{REFRESH_NEW}", "id_token": "{jwt}"}}"#
+            ),
+        )
+        .unwrap();
+        (rig, jwt)
+    }
+
+    /// `arbitre calendar <args>` with `stdin`, through the observer; a minute at most.
+    fn calendar(&self, o: &Observer, args: &[&str], stdin: &str, extra: &[(&str, &str)]) -> Run {
+        let mut c = cmd(&self.home, &[&["calendar"], args].concat());
+        c.envs(o.env())
+            .env("ARBITRE_CURL", &self.curl)
+            .env("ARBITRE_OPEN", self.home.join("fake-open"))
+            .env("ARBITRE_CALENDAR_STORE", "file")
+            .env("XDG_CONFIG_HOME", self.home.join("cfg"))
+            .env("TZ", "UTC")
+            .envs(extra.iter().copied())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = c.spawn().expect("spawn arbitre");
+        let mut pipe = child.stdin.take().unwrap();
+        pipe.write_all(stdin.as_bytes()).unwrap();
+        drop(pipe);
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(child.wait_with_output()));
+        let out = rx
+            .recv_timeout(std::time::Duration::from_secs(60))
+            .expect("the command hung")
+            .unwrap();
+        Run {
+            code: out.status.code().expect("exit code"),
+            stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        }
+    }
+
+    fn cfg(&self) -> PathBuf {
+        self.home.join("cfg/openarbitre")
+    }
+}
+
+#[test]
+fn cases_35_41_44_52_p2_connect_status_disconnect_without_a_secret_in_any_output() {
+    use std::os::unix::fs::PermissionsExt;
+    let (rig, jwt) = Rig::for_connect("cal-connect", "pilot@example.com");
+    let o = Observer::start(Mode::Open);
+    let mut outputs = Vec::new();
+
+    let args = ["connect", "--client-id", "cid.example", "--secret-stdin"];
+    let r = rig.calendar(&o, &args, &format!("{CLIENT_SECRET}\n"), &[]);
+    assert_eq!(r.code, 0, "{}{}", r.stdout, r.stderr);
+    assert!(
+        r.stdout.ends_with("connected pilot@example.com\n"),
+        "{}",
+        r.stdout
+    );
+    outputs.push(r);
+    assert_eq!(o.take(), [host("oauth2.googleapis.com")]);
+    let (stdin, argv) = (
+        rig.recorded("stdin").remove(0),
+        rig.recorded("argv").remove(0),
+    );
+    let verifier = stdin
+        .split("code_verifier=")
+        .nth(1)
+        .and_then(|v| v.split(['&', '"']).next())
+        .unwrap()
+        .to_string();
+    assert_eq!(verifier.len(), 64, "{stdin}");
+    for lit in [CODE, CLIENT_SECRET, verifier.as_str()] {
+        assert!(stdin.contains(lit) && !argv.contains(lit), "{lit}");
+    }
+    let opened = std::fs::read_to_string(rig.home.join("opened")).unwrap();
+    assert!(opened.contains("code_challenge=") && opened.contains("code_challenge_method=S256"));
+    assert!(opened.contains(
+        "scope=openid%20email%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcalendar.events.readonly&"
+    ));
+    assert!(!opened.contains(&verifier));
+    let index = rig.cfg().join("calendar-accounts");
+    assert_eq!(
+        std::fs::read_to_string(&index).unwrap(),
+        "pilot@example.com\n"
+    );
+    let file = rig.cfg().join("calendar.google.pilot@example.com");
+    assert_eq!(
+        std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert!(
+        std::fs::read_to_string(&file)
+            .unwrap()
+            .contains(REFRESH_NEW)
+    );
+
+    // an all-day free event, and a declined block of the tool's own
+    std::fs::write(
+        rig.home.join("events.json"),
+        r#"{"items": [
+          {"id": "m1", "start": {"dateTime": "2026-01-15T09:00:00Z"}, "end": {"dateTime": "2026-01-15T11:00:00Z"}},
+          {"id": "d1", "start": {"date": "2026-01-16"}, "end": {"date": "2026-01-17"}, "transparency": "transparent"},
+          {"id": "o1", "start": {"dateTime": "2026-01-15T13:00:00Z"}, "end": {"dateTime": "2026-01-15T14:00:00Z"},
+           "attendees": [{"self": true, "responseStatus": "declined"}],
+           "extendedProperties": {"private": {"openarbitre.block": "1"}}}]}"#,
+    )
+    .unwrap();
+    let r = rig.calendar(&o, &["status"], "", &[]);
+    assert_eq!(r.code, 0, "{}{}", r.stdout, r.stderr);
+    for line in [
+        "account: pilot@example.com (used)\n",
+        "agenda: read\n",
+        "events in the next 14 days: 3 (all-day 1, free 1, own 1, declined 1)\n",
+    ] {
+        assert!(r.stdout.contains(line), "{line:?} in {}", r.stdout);
+    }
+    outputs.push(r);
+    o.take();
+
+    let r = rig.calendar(&o, &["disconnect"], "", &[]);
+    assert_eq!(
+        (r.code, r.stdout.as_str()),
+        (0, "disconnected pilot@example.com\n"),
+        "{}",
+        r.stderr
+    );
+    outputs.push(r);
+    let revoke = rig.recorded("stdin").pop().unwrap();
+    assert!(
+        revoke.contains("/revoke") && revoke.contains(REFRESH_NEW),
+        "{revoke}"
+    );
+    assert!(!file.exists());
+    assert_eq!(std::fs::read_to_string(&index).unwrap(), "");
+
+    for r in &outputs {
+        for lit in [
+            CODE,
+            CLIENT_SECRET,
+            REFRESH_NEW,
+            ACCESS,
+            verifier.as_str(),
+            jwt.as_str(),
+        ] {
+            assert!(
+                !r.stdout.contains(lit) && !r.stderr.contains(lit),
+                "{lit} surfaced"
+            );
+        }
+    }
+}
+
+#[test]
+fn case_38_a_refusal_in_the_browser_stores_nothing_and_says_so() {
+    let (rig, _) = Rig::for_connect("cal-deny", "pilot@example.com");
+    let o = Observer::start(Mode::Open);
+    let args = ["connect", "--client-id", "cid.example"];
+    let r = rig.calendar(&o, &args, "", &[("FAKE_DENY", "1")]);
+    assert_eq!(r.code, 1, "{}", r.stdout);
+    assert!(r.stderr.contains("consent_denied"), "{}", r.stderr);
+    assert!(o.take().is_empty(), "no token request after a refusal");
+    assert!(!rig.cfg().join("calendar.google.pilot@example.com").exists());
+}
+
+#[test]
+fn disconnect_deletes_locally_and_says_so_when_google_cannot_be_reached() {
+    let rig = Rig::new("cal-disc-off", &[("a@example.com", REFRESH_A)]);
+    let o = Observer::start(Mode::Open);
+    let args = ["disconnect", "--account", "a@example.com"];
+    let r = rig.calendar(&o, &args, "", &[("FAKE_EXIT", "7")]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(
+        r.stdout.contains("disconnected a@example.com"),
+        "{}",
+        r.stdout
+    );
+    assert!(r.stdout.contains("not revoked at Google"), "{}", r.stdout);
+    assert!(!rig.cfg().join("calendar.google.a@example.com").exists());
+    assert!(!r.stdout.contains(REFRESH_A) && !r.stderr.contains(REFRESH_A));
+}
+
+#[test]
+fn bad_calendar_usage_is_exit_2_with_the_usage_line() {
+    let rig = Rig::new("cal-usage", &[]);
+    let o = Observer::start(Mode::Open);
+    for args in [
+        &[][..],
+        &["connect"],
+        &["connect", "--client-id"],
+        &["frobnicate"],
+    ] {
+        let r = rig.calendar(&o, args, "", &[]);
+        assert_eq!(r.code, 2, "{args:?}: {}", r.stderr);
+        assert!(r.stderr.contains("usage: arbitre calendar"), "{}", r.stderr);
+    }
+}
+
+#[test]
+fn case_51_the_catalogue_has_no_calendar_action() {
+    let store = tmp("cal-catalogue").join("arbitre.db");
+    let mut c = support::surfaces::mcp::Client::spawn(&mut on(&store, &[], &["mcp"]));
+    c.handshake();
+    let r = c.rpc("tools/list", serde_json::json!({}));
+    let names: Vec<&str> = r["result"]["tools"]
+        .as_array()
+        .expect("tools")
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert!(names.iter().any(|n| n.starts_with("plan_")), "{names:?}");
+    assert!(names.iter().all(|n| !n.contains("calendar")), "{names:?}");
+    c.close();
+    let help = run(&mut on(&store, &[], &["--help"]));
+    assert!(!help.stdout.contains("calendar"), "{}", help.stdout);
+}
+
+#[test]
+fn status_names_the_account_the_planner_uses_and_reads_with_its_token() {
+    let rig = Rig::new(
+        "cal-two",
+        &[("b@example.com", REFRESH_B), ("a@example.com", REFRESH_A)],
+    );
+    let o = Observer::start(Mode::Open);
+    let r = rig.calendar(&o, &["status"], "", &[]);
+    assert_eq!(r.code, 0, "{}{}", r.stdout, r.stderr);
+    assert!(
+        r.stdout
+            .contains("account: a@example.com (used)\naccount: b@example.com\n"),
+        "{}",
+        r.stdout
+    );
+    assert!(rig.recorded("stdin")[0].contains(REFRESH_A));
 }
