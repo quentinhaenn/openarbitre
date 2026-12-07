@@ -47,3 +47,11 @@ The specs and plan hold the decided answer or the default of each entry. A-2 and
 ## Out of the questions
 - Decision summary (second slice) and "Hand to an agent" (ST-57): not built, seams kept.
 - Making module `prs` on by default: a one-line foundation change (`DEFAULT_ON`), not part of this story; until then `arbitre module enable prs`.
+
+## A-9 : What the frames ask that this story leaves out, and why (Quentin: the frozen ST-45 wireframe is the target)
+Checked frame by frame against `.ctdd/stories/ST-45/wireframe/README.md` and 05a, 05b, 05c. Built here: the list columns, project, session, checks, the panel (breadcrumb, session, updated), checks with names, exclusive merge state, Merge now with one touch, the footer sentences, the account per environment, the sidebar entry (US-6, RG-ST53-6.*). **Left out, each to confirm or reorder:**
+- **Hand to an agent** (05a item 7, 05c): it deposits a request in Needs you, which is a write into `crates/agents/` (another writer) and is tied to the exclusion and stale rules of ST-57. The button is rendered disabled with "ST-57". The state "Agent merge requested #id" and the hiding of Merge now are built (read-only, from the requests the store already reads).
+- **Server-side exclusion** (a pilot merge marks an agent merge request stale, and the reverse): ST-57. Until then the exclusion is an interface rule only; a stale agent request after a direct merge is closed by ST-34's existing "already done" reconciliation.
+- **Decisions in a row and in the panel, "Rules that must hold", "a violated rule blocks the merge"** (05a items 2 and 3): epic 3's summary (second slice). The panel shows both sections as not available; the seam is `(locator, head)` and `decide` will take the summary as one more input then.
+- **"Pull requests for me" on the overview** (frame 01a, README line 12): a GitHub read on every overview open; stays greyed until a cached count exists.
+- **Project column rule**: from the holder session or a request citing the PR, never from repository names (project repositories are local paths). A PR with neither shows "No project". **Recommendation**: keep; a `github` name on the project record would remove the guess and is a separate, small change in the memory module.

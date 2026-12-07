@@ -42,7 +42,7 @@
 
 **RG-ST53-1.3 : Check rollup** `@Invariant`
 - **Réf AC:** AC-1.2
-- **Formal:** `checks.state = none` iff GitHub reports no rollup for the head; `failure` if any item is `failure`/`error`; else `pending` if any is `pending`/`expected`; else `success`. Item names are data, truncated to 120 characters, control characters removed. At most 50 items kept; more → state computed over all, items cut.
+- **Formal:** `checks.state` maps GitHub's rollup state: none reported = `none`; `SUCCESS` = `success`; `FAILURE`/`ERROR` = `failure`; `PENDING`/`EXPECTED` = `pending`; any other word = `pending` (never success). `items` are for display. Item names are data, truncated to 120 characters, control characters removed. At most 50 items kept; more → state computed over all, items cut.
 - **Errors:** an item of unknown shape is kept with state `pending` (never counted as success).
 
 **RG-ST53-1.4 : Why it cannot be merged yet** `@Invariant`
@@ -85,7 +85,7 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 **RG-ST53-3.2 : Input** `@Invariant`
 - **Réf AC:** AC-3.3, 3.5
 - **Formal:** `prs.merge` takes `{environment, locator, head, title, message}`. `environment` is `employer` or `personal`. `locator` matches the grammar; `head` is 40 lowercase hex; `title` is 1 to 256 characters, no line break, no control character; `message` is 0 to 20000 characters, no NUL; `message` may be empty, `title` may not.
-- **Errors:** any violation → usage error `input_invalid` (existing id) before any network call.
+- **Errors:** any violation → usage error refusal `pr_input_invalid` before any network call (an action cannot return a usage error).
 
 **RG-ST53-3.3 : The merge guard `decide`** `@Invariant`
 - **Réf AC:** AC-3.3, 3.4
@@ -127,7 +127,7 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 **RG-ST53-3.7 : The shell arguments are fixed** `@Invariant`
 - **Réf AC:** global rule "text is data"
 - **Formal:** the adapter never builds a shell command; a token only travels in the child's `GH_TOKEN` variable, never in an argument, a log line, an error message or the store; it runs `gh api ...` with a fixed argument vector. Free text (`title`, `message`) is passed **only** with `-f key=value` (raw string), never `-F` (which would read `@path` as a file and put its content in the commit message: DA F-2). The GraphQL query is a constant; the search qualifier uses the viewer login read from the same answer or `@me`; locator parts are validated by the ST-34 `segment_ok`/`number_ok` rules.
-- **Errors:** locator outside the grammar → `pr_locator_invalid` (usage) before any process starts.
+- **Errors:** locator outside the grammar → `pr_input_invalid` before any process starts.
 
 ## SPEC-US-5: Accounts
 
@@ -139,17 +139,35 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 **RG-ST53-5.2 : Setting an account is pilot-only** `@Invariant`
 - **Réf AC:** AC-5.2
 - **Formal:** `prs.account.set {environment, login}` is `pilot_only` (same route and gate as the merge; input has no `id`). `login` matches GitHub's grammar: 1 to 39 characters of `[A-Za-z0-9-]`, not starting or ending with `-` (so it cannot pass for an option). It writes `prs/account/<environment>` field `login` (last write wins). An empty login is refused; removing an account is not offered.
-- **Errors:** window closed: `presence_required`; login outside the grammar: `input_invalid`.
+- **Errors:** window closed: `presence_required`; login outside the grammar: refusal `pr_input_invalid`.
 
 **RG-ST53-5.3 : The accounts are readable** `@Invariant`
 - **Réf AC:** AC-5.1, 5.3
 - **Formal:** `prs.account.list` (read) returns `{accounts: [{environment, login}]}` for the set ones; it never returns a token. The interface uses it to show which environment lacks an account.
 
+## SPEC-US-6: What the frames require (interface rules, no server field beyond the above)
+
+**RG-ST53-6.1 : Data the frames need** `@Invariant`
+- **Réf AC:** AC-6.1, 6.3, 6.4
+- **Formal:** the row and the panel use only fields of `prs.list` (title, `locator`, `additions`, `deletions`, `roles`, `updated_at`, `checks.items`, `merge_state`) plus the two open reads of the interface (sessions, requests). Nothing in 05a to 05c needs another server field. Role words shown: `review_requested` = "Review requested", `assignee` = "Assigned".
+
+**RG-ST53-6.2 : Project of a row** `@Invariant`
+- **Réf AC:** AC-6.2
+- **Formal:** `project(pr)` = the project of `holder(pr)` (ST-49 placement of the session), else the project of the first active request whose objects cite `code_review:<locator>`, else none ("No project"). Never guessed from names. Display only.
+
+**RG-ST53-6.3 : Exclusive merge state** `@Invariant`
+- **Réf AC:** AC-6.5
+- **Formal:** `agent_request(pr, requests)` = the active request of scope merge whose objects cite `code_review:<locator>`; if present the state is "Agent merge requested #<short id>", the Merge now and Hand to an agent controls are not rendered and "Open the agent's request" goes to that request; else the state is "Direct merge (by you)". Interface rule only: the server's `prs.merge` does not know it (ST-57 owns the server-side exclusion and the stale marking), recorded in A-9.
+
+**RG-ST53-6.4 : Footer sentence and the one-touch rule** `@Property`
+- **Réf AC:** AC-6.6, 6.7
+- **Formal:** window closed: "Touch ID once, then the window stays open. ..."; open: "No Touch ID needed (window open). ...". A merge with the window closed runs `ensureWindow` once (the existing prompt), then the merge; no proof is attached to the merge itself.
+
 ## SPEC-US-4: Seam for the decision summary
 
 **RG-ST53-4.1 : Keyed, greyed, never blocking** `@Invariant`
 - **Réf AC:** AC-4.1, 4.2
-- **Formal:** a PR row exposes `locator` and `head` and nothing else for the summary; the panel's two sections render through the existing `NotYet` with a greyed id `prsSummary` (story: epic 3, "Decision summary of a pull request"). `decide` takes no summary input. When epic 3 lands it adds a reader keyed `(locator, head)` and a rule of its own; no field of `prs.list` or `prs.merge` changes.
+- **Formal:** a PR row exposes `locator` and `head` and nothing else for the summary; a violated rule that blocks the merge (README 05a item 3) is the summary slice's rule and will enter `decide` as an input then, not now; the panel's two sections render through the existing `NotYet` with a greyed id `prsSummary` (story: epic 3, "Decision summary of a pull request"). `decide` takes no summary input. When epic 3 lands it adds a reader keyed `(locator, head)` and a rule of its own; no field of `prs.list` or `prs.merge` changes.
 
 ## Matrix of cases
 
@@ -179,8 +197,8 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 | 22 | Record write fails after merge | Edge | store busy | success, `recorded = false` | 3.6 |
 | 23 | Message starts with `@/etc/hosts` | Security | message `@/etc/hosts` | sent with `-f`; commit message is the literal text | 3.7 |
 | 24 | Empty message | Edge | `""` | sent explicitly as empty; title only | 3.4 |
-| 25 | Title with newline | Error | `a\nb` | `input_invalid` | 3.2 |
-| 26 | Locator `../x#1` or `a/b#01` | Error | | `pr_locator_invalid` | 3.7 |
+| 25 | Title with newline | Error | `a\nb` | `pr_input_invalid` | 3.2 |
+| 26 | Locator `../x#1` or `a/b#01` | Error | | `pr_input_invalid` | 3.7 |
 | 27 | List: PR assigned and review-requested | Edge | both | one row, two roles | 1.2 |
 | 28 | List: 51 matches | Edge | | 50 rows, `truncated` | 1.1 |
 | 29 | List: GitHub unreachable | Error | | `forge_unreachable`; interface keeps old list, marked | 1.1, 1.6 |
@@ -195,7 +213,10 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 | 38 | Login not signed in | Error | `gh auth token` fails | `pr_account_unavailable`, no API call | 5.1 |
 | 39 | Token never in argv | Security | any list or merge | the token is only in the child's environment (`GH_TOKEN`) | 3.7, 5.1 |
 | 40 | `prs.account.set` from CLI or MCP, or window closed | Error | | `pilot_only` / `presence_required`; no record | 5.2 |
-| 41 | Login `-x` or 40 characters | Error | | `input_invalid` | 5.2 |
+| 41 | Login `-x` or 40 characters | Error | | `pr_input_invalid` | 5.2 |
+| 44 | Agent merge request active on the PR | Frame 05c | request cites the PR | state "Agent merge requested #id", no Merge now, no Hand to an agent | 6.3 |
+| 45 | Row project | Frame 05a | holder in project P / request in Q / neither | P / Q / none | 6.2 |
+| 46 | Footer sentence by window state | Frame 05a, 05b | closed / open | the two sentences | 6.4 |
 | 42 | Lists of two environments at once | Load | | two flights, each its own account | 1.7 |
 | 43 | Merge started from the employer list | Nominal | `environment = employer` | employer token used; record carries `environment` | 3.4, 5.1 |
 

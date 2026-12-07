@@ -59,6 +59,19 @@ Pull requests that wait for the pilot are spread over GitHub, and the pilot cann
 - Edge: the repository forbids squash: refused with GitHub's reason.
 - Error: GitHub unreachable at merge: refused, nothing merged, the pilot can retry.
 
+### US-6: The frames are the target (ST-45, 05a to 05c)
+**As** the pilot, **I want** the screen to behave as the frozen frames show, **so that** what was agreed is what I get.
+
+**Acceptance Criteria (each is a behaviour of a frame):**
+- [ ] AC-6.1 (05a): the list has the columns pull request (title, `owner/repo #n`, lines added and removed), project, session, checks; the header reads "Pull requests for you" with the sentence about reviewer or assignee and one-click merging while present.
+- [ ] AC-6.2 (05a): the project of a row is the project of its holder session, else of a request that cites the pull request, else none.
+- [ ] AC-6.3 (05a): the panel shows repository, `#n`, lines, the reason it is for me ("Review requested", "Assigned"), "Worked on by the session X" and when it was updated.
+- [ ] AC-6.4 (05a): the panel has the sections "What it decides" and "Rules that must hold" (not available yet, AC-4.1), "Checks" with each check's name and state, and "Merge state".
+- [ ] AC-6.5 (05a, 05c): the merge state is exclusive: "Direct merge (by you)", or "Agent merge requested #id" when a request of scope merge citing this pull request is active; in the second case Merge now and Hand to an agent are gone and only "Open the agent's request" and GitHub remain.
+- [ ] AC-6.6 (05a): buttons Merge now, Hand to an agent (not available yet), GitHub. The sentence under them says "Touch ID once, then the window stays open" when the window is closed and "No Touch ID needed (window open)" when it is open (05b).
+- [ ] AC-6.7 (05a): Merge now is one click while the window is open and asks Touch ID once when closed, never once per merge.
+- [ ] AC-6.8 (05a): the sidebar entry Pull requests is a real screen, not greyed.
+
 ### US-5: One GitHub account per environment
 **As** the pilot, **I want** the list and the merge to run as the GitHub account of the environment (employer or personal) I am looking at, **so that** the two never mix.
 
@@ -83,6 +96,12 @@ Pull requests that wait for the pilot are spread over GitHub, and the pilot cann
 - Text coming from a pull request (title, author, check names) is data: shown as text, never interpreted.
 
 ## Out of scope
+
+Left out of the frames on purpose (reasons in `arbitrations.md`, A-9):
+- "Hand to an agent" (frame 05a, 05c): it deposits a request in Needs you and is bound to the exclusion rules of ST-57; shown disabled with the story named.
+- The decision count in a row and the content of "What it decides" / "Rules that must hold", and "a violated rule blocks the merge" (README 05a item 3): epic 3's summary; this story only keeps the seam (AC-4.1).
+- The "pull requests for me" number on the overview (frame 01a): it would read GitHub on every overview open; stays greyed.
+- The server side of "a pilot merge marks an agent merge request stale, and the reverse": ST-57.
 
 - The decision summary, rules that must hold, per-decision verdicts (epic 3, second slice).
 - "Hand to an agent" and the other active request on the same pull request (ST-57).
