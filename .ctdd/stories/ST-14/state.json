@@ -45,9 +45,20 @@
             "minor": ["F-12", "F-13", "F-14", "F-15"]
           },
           "changes_applied": true
+        },
+        {
+          "iteration": 2,
+          "verdict": "PASSES WITH RESERVATIONS",
+          "independent": true,
+          "findings": {
+            "blocking": ["I-1", "I-2"],
+            "major": ["I-3", "I-4", "I-5"],
+            "minor": ["I-6", "I-7", "I-8"]
+          },
+          "changes_applied": true
         }
       ],
-      "note": "independent pass advisable before PR 1 code"
+      "note": "independent pass done (iteration 2); merge order with ST-15a in arbitrations A-14"
     }
   },
   "tasks": {}

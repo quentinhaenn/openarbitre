@@ -13,7 +13,7 @@ Today the plan lives as a planned day per item (ST-12, ST-13). A colleague sees 
 The privacy rule is the point: a colleague sees **only** `{title, start, end, busy}`; the title is `Focus — <public subject>`, or a neutral `Focus` when the pilot gave no public subject. The item's own title, description, due date and type never reach a block (AC-11.2).
 
 ## Where this differs from the v3 sheet
-- **No second block model.** The thing drawn is the port's existing `agenda::Block {title, start, end}`: it already holds exactly the visible set. `block.rs`'s `Recurring` is a different thing (routines that take minutes from capacity) and is not drawn here (A-9).
+- **No second block model.** The thing drawn is the port's existing `agenda::Block`, which gains one field, `key` (added by ST-15a PR 1, on `main` before this story's code: A-14). The visible set is `{title, start, end, busy}`; `key` is not part of it and reaches the answer's `view` through no code path (`view()` is the one constructor, A-14). `block.rs`'s `Recurring` is a different thing (routines that take minutes from capacity) and is not drawn here (A-9).
 - **No default subject taken from the title** (RG-11.5, RENVOI-4): neutral `Focus`, never a derivation of the title (A-1).
 - **Times come from here**, not from ST-12/13 (which place days only, ST-13 A-1 deferred times to this story): a work window, the calendar's free intervals, a 15-minute grid (A-3, A-10).
 - **No split of an item** over several slots (RENVOI-1, 2): an item with no continuous slot is reported, not cut (A-5, A-7).
@@ -58,8 +58,8 @@ The pilot, before trusting the tool with his calendar; later ST-15a/15b, which c
 ## Boundary with ST-15a and ST-15b
 | | ST-14 (this story) | ST-15a | ST-15b |
 |---|---|---|---|
-| Gives | `Drawn {key, date, kind, items, block}` per block, `draw_days(...)`, `plan.blocks`, the public subject | consumes `Drawn` as the expected plan | consumes the same, writes it |
-| Adds | | `reconcile(expected, existing) -> ops` (create, move kept, delete); keys matched to calendar events; `Event` gains the block key; `Agenda::create` carries the key; pinning of existing valid blocks as an extra argument of the draw (additive); PROP-14, 15, 16 | Google adapter write, scope `calendar.events`, marker `openarbitre.block` = key (opaque if S3-V finds it visible), `transparency` opaque, no description, no attendees; PROP-14 at the adapter; S3-V real visibility test |
-| Never | writes, reads existing own events, touches the `Agenda` trait | draws | decides titles or times |
+| Gives | `Drawn {date, kind, items, block}` per block (`block: Block {key, title, start, end}`), `draw_days(...)`, `plan.blocks`, the public subject, an opaque deterministic `key` | consumes `Drawn.block` as the expected plan (`Vec<Block>`) | consumes the same, writes it |
+| Adds | | `Block.key` (PR 1, merged first), `OwnBlock`, `Agenda::own_blocks`/`update`; `reconcile(window, wanted, own) -> ops` (create, update, delete); keys matched to calendar events; pins: existing own blocks that are still valid are placed first, an extra argument of `draw_days` (additive, ST-15a PR 3); PROP-14, 15, 16 | Google adapter write, scope `calendar.events`, marker `openarbitre.block` = key (opaque if S3-V finds it visible), `transparency` opaque, no description, no attendees; PROP-14 at the adapter; S3-V real visibility test |
+| Never | writes, reads existing own events, touches the `Agenda` trait or `Event` | draws | decides titles or times |
 
-The one contract between them: **the writer writes `Drawn.block` (title, start, end) plus status busy plus the marker, and no other field**, and writes only when `writable`.
+The one contract between them: **the writer writes `Drawn.block` (title, start, end) plus status busy plus the marker (an opaque form of `key`), and no other field**, and writes only when `writable`: the caller of ST-15a's `sync` is the one that checks it (ST-15b's wiring), because a wanted list drawn on an unread calendar would move or delete real blocks.

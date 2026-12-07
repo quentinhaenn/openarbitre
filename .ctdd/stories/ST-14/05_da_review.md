@@ -83,3 +83,55 @@ PASSES WITH RESERVATIONS. The shape holds (a pure drawing over the port's existi
 
 ## Recommendation
 Return to the Planner done (v2 applied). Run an independent devil's advocate pass before PR 1's code; Quentin to answer A-1 to A-3 (A-2 in particular) before PR 2.
+
+## Iteration 2: independent devil's advocate
+
+Run by a session that did not write these files, with the `devil-advocate` skill, against `01_story` to `04_plan`, `arbitrations`, the sister story ST-15a (written in parallel) and the code at `a41086b`: `crates/plan/src/{agenda,day,week,weekplan,dayplan,lib,item}.rs`, `crates/calendar/src/events.rs`, `crates/cli/src/wiring/calendar.rs`, `crates/core/src/item.rs` (`item_id`). Cross-checked with `.ctdd/stories/ST-15a/` and with `.ctdd/cadre/` (CONFLIT-11, RG-12.1, R-4).
+
+### Verdict
+PASSES WITH RESERVATIONS. The pure drawing, the allowlisted subject and the fail-closed re-validation hold. Two findings were blocking for the pair (one interface, the owner of pins) and are settled in both folders; the rest are fixed in text.
+
+### Findings
+
+#### [BLOCKING] I-1: two incompatible interfaces with ST-15a
+- **Axis**: Coherence. **Source**: `03_archi.md` "Interfaces" and `01_story.md` boundary table (this folder, v2) versus ST-15a `arbitrations.md` A-1 and `03_architecture.md`; `crates/plan/src/agenda.rs` (`Block` has no key, `Event` has no title).
+- **Description**: ST-14 kept a `Drawn.key` beside an unchanged `Block` and said ST-15a adds the key to `Event` and `Agenda::create`; ST-15a assumed `Block.key`, a `Vec<Block>` handed over, and adds `own_blocks`/`OwnBlock` instead of touching `Event`. Neither would compile against the other, and the claimed change to `Event` is not what ST-15a does.
+- **Fix**: one interface (arbitrations A-14): `agenda::Block {key, title, start, end}`, field added by ST-15a PR 1 (merged first), `Drawn {date, kind, items, block}` with no key of its own, `Event` and the `Agenda` trait untouched. Specs, archi, plan and story text aligned; merge order written.
+
+#### [BLOCKING] I-2: nobody owns the pins, so drawing and reconciliation fight
+- **Axis**: Coherence, Edge cases. **Source**: `02_specs.md` RG-ST14-1 and case 19 (own events ignored, drawn from scratch), A-8 (ST-15a adds pins); ST-15a specs and plan (no pin anywhere); `crates/plan/src/day.rs` `available` (`!e.own`).
+- **Description**: from scratch means each call places blocks after `ceil(now)` on today and after higher items; reconcile sees every untouched own block as movable, so it rewrites today's blocks at each grid step and on every upstream change (AC-1.3 of ST-15a, "no write if as wanted", fails), and a wanted block can overlap a hand-placed own block that the draw cannot see.
+- **Fix**: ST-15a takes pins as its PR 3 (`pins: &[(key, start)]`, additive, empty slice = this story's output); stated in this folder's boundary table, archi and A-14 order. ST-14 itself stays without pins (A-8 unchanged, YAGNI).
+
+#### [MAJOR] I-3: the key held the clear item id
+- **Axis**: Security. **Source**: CONFLIT-11 (opaque marker), R-4; `crates/core/src/item.rs` `item_id` (`<8 hex>-<seed>-<n>`); ST-15a A-8 (event id derived from the key).
+- **Description**: the key becomes the marker and the calendar event id. The previous fallback ("ST-15b hashes the key if S3-V finds the marker visible") breaks the join (`own_blocks` returns the hash, the wanted list the clear key) and never covered the event id, which any reader of the event sees.
+- **Fix**: opaque key by construction, `<date>/<16 hex FNV-1a 64 of the item id>` (A-15, RG-ST14-6, case 34, P-4, wrong case).
+
+#### [MAJOR] I-4: `writable` cannot be enforced by a note
+- **Axis**: Error cases. **Source**: RG-ST14-7 (`writable`), ST-15a `blocksync::sync(agenda, window, wanted)` takes a `Vec<Block>`.
+- **Description**: a drawing made on a bare calendar (port failed) is a valid-looking `Vec<Block>`; reconciling it moves or deletes real blocks around meetings the draw never saw.
+- **Fix**: the check is the caller's (ST-15b's wiring, recorded as a condition in the boundary table and RG-ST14-7); ST-15a's `sync` documents the precondition.
+
+#### [MAJOR] I-5: claims that the code does not support
+- **Axis**: Cohérence. **Source**: `crates/plan/src/agenda.rs`, `lib.rs` (`is_plan_question` is a free function on `&Item`, not `Pile::`).
+- **Description**: "`Block` is exactly the visible set, privacy by the type" stops being true once `Block` has a key; "`Event` gains the key" was wrong; `Pile::is_plan_question` does not exist.
+- **Fix**: privacy now stated as "no field for a title or id, plus `view()` drops the key, tested on the real output"; `Event` claim removed; name corrected.
+
+#### [MINOR] I-6: an item that becomes `no_slot` loses its calendar block
+- **Source**: RG-ST14-3 versus ST-15a RG-ST15-3 (no wanted, delete). **Fix**: stated in Known consequences; the pilot sees it in `unplaced`.
+
+#### [MINOR] I-7: two reads, two moments
+- **Source**: `day::read_days` (events) versus ST-15a `own_blocks`. **Fix**: none needed; a block that changed between the reads makes an operation `Refused` and skipped (ST-15a RG-ST15-6).
+
+#### [MINOR] I-8: hash helper is a second copy
+- **Source**: AGENTS.md DRY (duplicate twice before abstracting). **Fix**: `ponytail:` line in RG-ST14-6; a core helper at the third copy.
+
+### Axes with no finding
+- Privacy of `view`: RAS. Four keys, the title is `Focus`, `Focus — <valid subject>` or the daily constant; an invalid stored subject is neutral (AC-3.3, case 12); no item title, id or description has a path into `view`; the pilot-side fields (`items`, `key`, `subject`) are outside it.
+- Sizing: two PRs, about 2 to 2.5 h, holds; pins are not in this story.
+- Testability on the simulator: every case 1 to 40 and P-1 to P-6 runs on `SimAgenda` and `SimStore`; the key literals of case 34 are new.
+- Scope: no finding beyond A-9 to A-11 already declined.
+
+### Recommendation
+Planner: nothing further. Quentin: A-1 to A-3 as before; A-14 and A-15 are technical defaults, reversible before the first PR merges.

@@ -7,13 +7,13 @@ Sources: `01_story.md`; SPEC-US-10 and SPEC-US-11 of `.ctdd/cadre/02_specs.md` (
 |---|---|
 | today `T`, now `N` | the clock's local date and instant, read once and threaded through. |
 | window `W` | the days `(from, n)` of `week::window(T, from, span)`: same default, same bounds and errors as `plan.week` (ST-12 RG-ST12-1). |
-| day list `D(d)` | the active stack members of the pilot (not question items, `Pile::is_plan_question`) whose **decoded** planned day is `d`, `d` in `W`, in stack order `(rank, id)`. Items without a day, with a day before `T` or with a day outside `W` are not drawn; their count is `undrawn`. |
+| day list `D(d)` | the active stack members of the pilot (not question items, `is_plan_question(&Item)`) whose **decoded** planned day is `d`, `d` in `W`, in stack order `(rank, id)`. Items without a day, with a day before `T` or with a day outside `W` are not drawn; their count is `undrawn`. |
 | small / large | `duration < 30` / `duration >= 30` (`MIN_BLOCK = 30`). `S(d)` = small items of `D(d)`, `L(d)` = large ones. |
 | work hours | `[09:00, 18:00)` local, constants `WORK_START = 540`, `WORK_END = 1080` minutes after local midnight (A-3). |
 | grid | 15 minutes, anchored at the local midnight of the day (`GRID = 15`, A-10). `ceil(t)` rounds an instant up to the grid. |
 | `free(d)` | `calendar_day(...).free` of ST-09 (counted events removed, tool-own events ignored, empty on a closed day), intersected with the work hours of `d`, and for `d = T` with `[ceil(N), +inf)` (A-4). With no agenda or a port error the calendar is the bare day (ST-09, ST-12: weekends closed). |
-| `Drawn` | `{key, date, kind (Item or Daily), items: [item id], block: agenda::Block}`; the only block type, wrapping the port's `Block {title, start, end}`. |
-| view | `Drawn.block` plus the status `busy`: the whole set a colleague sees. |
+| `Drawn` | `{date, kind (Item or Daily), items: [item id], block: agenda::Block}`; the only block type, wrapping the port's `Block {key, title, start, end}` (`key` added by ST-15a PR 1, A-14). The key lives in `block.key` and nowhere else. |
+| view | `{title, start, end}` of `Drawn.block` plus the status `busy`: the whole set a colleague sees. `block.key` is not in it. |
 | public subject | a stored text per item, independent of the title (RG-ST14-5). |
 | `writable` | `agenda = read`: the drawing was made against a calendar that was really read. |
 
@@ -45,7 +45,7 @@ place(m, key):  find the first interval [a,b) of F with ceil(a) + m <= b,
 - Placement does not look at capacity: capacity was settled upstream (ST-12, ST-13). A day over capacity simply runs out of slots.
 
 ## RG-ST14-4: The visible set and the title `@Invariant`
-- `view(b) = {title, start, end, status: "busy"}`, built by one function from a `Drawn`; no description, deadline, type, item title or item id exists as a field of `Drawn.block` (the type has no place for them: AC-11.2, INV-46 by construction, and tested on the real action output).
+- `view(b) = {title, start, end, status: "busy"}`, built by one function from a `Drawn`, copying those three fields and nothing else; no description, deadline, type, item title or item id exists as a field of `Drawn.block` (the type has no place for them), and `block.key`, the one non-visible field, is left out by `view()` (AC-11.2, INV-46: by the constructor, and tested on the real action output).
 - `title(e)` for an item block: `"Focus — " + subject` when `e` has a valid public subject (RG-11.1, INV-45), else exactly `"Focus"` (RG-11.5, INV-49: never `"Focus — "` followed by the item's title, never a part of it).
 - `title(daily)` is the constant `"Focus — small tasks"` (RG-11.4, INV-48): it does not depend on any small item, nor on any subject.
 - Constants: `NEUTRAL = "Focus"`, `DAILY_TITLE = "Focus — small tasks"`, prefix `"Focus — "`. A subject cannot contain the em dash (RG-ST14-5), so a title is never ambiguous.
@@ -59,9 +59,10 @@ place(m, key):  find the first interval [a,b) of F with ceil(a) + m <= b,
 - The subject is the pilot's explicit act: it may equal or contain the item's title; this story does not police that (A-2 notes the guard that lives in ST-15b: the writer shows the titles it will write).
 
 ## RG-ST14-6: Block identity `@Invariant`
-- `key(item block) = "<date>/<item id>"`, `key(daily) = "<date>/daily"` with `<date>` as `YYYY-MM-DD`. Deterministic, unique per day (`|blocks(e)| <= 1`, `|daily(d)| <= 1`: RG-10.7, AMB-22, same on every device).
-- The key is internal: it is **not** in `view`. ST-15b stores it as the marker value; the marker's opacity (CONFLIT-11) is settled there, with the S3-V visibility test: if the private property is not hidden from invitees, ST-15b stores a hash of the key and this story's key does not change.
-- Item ids can embed a seed (`core::item_id`: `<8 hex>-<seed>-<n>`), which may name a source: another reason the key never reaches `view`.
+- `key(item block) = "<date>/<h>"` with `<h>` = the 16 lowercase hex digits of FNV-1a 64 over the item id's bytes; `key(daily) = "<date>/daily"`; `<date>` is `YYYY-MM-DD`. Deterministic, unique per day (`|blocks(e)| <= 1`, `|daily(d)| <= 1`: RG-10.7, AMB-22, same on every device). A hash collision between two items of one day (2^-64) makes ST-15a's `DuplicateKey` refuse the run: safe and visible.
+- **The key is opaque by construction**: it carries nothing of the item (CONFLIT-11). ST-15b stores it as the marker and derives the calendar event id from it; both are fields a colleague who can read the event may see (S3-V decides the marker, nothing decides the event id), so a key holding the item id (`core::item_id` = `<8 hex>-<seed>-<n>`, the seed may name a source) would leak it. A hash applied later, in the adapter, would break the join: `own_blocks` would return the hash while the wanted key is the clear one. So the opacity is here, once.
+- The key is internal: it is **not** in `view`. `plan.blocks` shows it on the pilot's side (`key`).
+- ponytail: the hash is a private 5-line function in `draw.rs` (a second copy of `item_id`'s loop); a third copy calls for a shared helper in core (frozen contract, so a foundation amendment).
 
 ## RG-ST14-7: Action `plan.blocks` `@Invariant`
 - Input `{from?, span?}` exactly as `plan.week` (`week_props`, same `week_window_invalid` refusal, checked before anything is read). Not mutating, except first-sight ranks like `plan.day` and `plan.week`.
@@ -76,11 +77,11 @@ place(m, key):  find the first interval [a,b) of F with ceil(a) + m <= b,
   warnings }
 ```
 - `start` and `end` are RFC 3339 with the zone's offset (`2026-01-12T09:30:00+01:00`); `warnings` = number of unplaced entries. `view` is the **only** place a colleague-visible value lives; `items`, `key`, `subject` are the pilot's side (AC-2.4). `subject` says how the title was made, so the pilot sees which blocks fall back to the neutral title.
-- `writable` is `agenda = read`. On `none` or a port error id the blocks are drawn against a bare calendar (meetings unknown): a preview, and ST-15b must not write it (RG-10.6, A-12).
+- `writable` is `agenda = read`. On `none` or a port error id the blocks are drawn against a bare calendar (meetings unknown): a preview, and nothing may reconcile it into the calendar (RG-10.6, A-12). The check lives in the caller of ST-15a's `sync` (ST-15b's wiring, a condition of its story): `sync` takes a plain `Vec<Block>`, which cannot say how it was drawn.
 - A day of `W` with no item has `blocks: []`; `days` has one entry per day of `W`.
 
 ## RG-ST14-8: Nothing else `@Invariant`
-- No new action writes, no port method is added or changed, no `Event` field is added: those are ST-15a/15b's (boundary table of `01_story.md`).
+- No new action writes; this story adds no port method, no `Event` field, no `Agenda` change. It uses `Block.key`, added by ST-15a PR 1 (A-14); the rest is ST-15a/15b's (boundary table of `01_story.md`).
 - Recurring blocks (ST-12) are neither drawn nor reserved (A-9): the work-hours slack and the capacity already net them out.
 
 ## Cases
@@ -119,7 +120,7 @@ place(m, key):  find the first interval [a,b) of F with ceil(a) + m <= b,
 | 31 | question item (`plan-q-`) with a day | not drawn | 1 |
 | 32 | same data, two insertion orders, same events in two orders | identical output | 1 |
 | 33 | the plan twice | identical output (idempotent, no state) | 1 |
-| 34 | two items, same day: keys `d/<id1>`, `d/<id2>`; daily `d/daily` | unique, same on any device | 6 |
+| 34 | two items, same day: keys `d/<h1>`, `d/<h2>` (`h` = FNV-1a 64 hex of the id: literal values pinned in the test); daily `d/daily` | unique, same on any device; the item id (and its seed) occurs in no key | 6 |
 | 35 | agenda unreachable | bare calendar, `agenda` = port error id, `writable: false`, answer still given | 7 |
 | 36 | no agenda wired | `agenda: "none"`, `writable: false` | 7 |
 | 37 | `from` before today, `span` 0 or 15, `from` not a date | `week_window_invalid`, before any read | 7 |
@@ -131,12 +132,13 @@ place(m, key):  find the first interval [a,b) of F with ceil(a) + m <= b,
 - **P-1 (no overlap)**: blocks of a day are pairwise disjoint and disjoint from every counted event (INV-44).
 - **P-2 (length)**: each item block is exactly its item's minutes; each daily block is `max(30, sum)`; no block under 30 (INV-42, 43).
 - **P-3 (window)**: each block lies within the work hours of its day, on the grid, and starts at or after `ceil(N)` on today.
-- **P-4 (privacy)**: for every block, `view` has exactly four keys; with no subject the title is `Focus` or the daily constant; with a subject it is `Focus — ` plus that subject; no item title, item id or key occurs in any `view` value (INV-45 to 49).
+- **P-4 (privacy)**: for every block, `view` has exactly four keys; with no subject the title is `Focus` or the daily constant; with a subject it is `Focus — ` plus that subject; no item title, item id or key occurs in any `view` value, and no item id occurs in any `key` (INV-45 to 49, CONFLIT-11).
 - **P-5 (identity)**: keys are unique in the answer; the multiset of `(key, start, end, title)` is the same for any permutation of the inputs (RG-10.7).
 - **P-6 (completeness)**: every item of `D(d)` is in exactly one of `blocks` (alone or inside the daily block) or `unplaced`.
 
 ## Known consequences (not defects)
-- Times shift when the plan upstream changes (a new top item moves everything after it): from scratch each time. ST-15a's pinning of valid existing blocks is what keeps the calendar quiet (A-8).
+- Times shift when the plan upstream changes (a new top item moves everything after it) and, on today, with the clock (`ceil(N)`): from scratch each time. ST-15a's pinning of valid existing blocks (PR 3) is what keeps the calendar quiet (A-8); without it, reconciling this drawing would rewrite today's blocks at every grid step.
+- An item that becomes `no_slot` has no wanted block, so ST-15a deletes the block it had: the drawing says what the plan wants, and nothing more.
 - A drawing on an unread calendar can overlap real meetings; it says so (`writable: false`).
 - A day over capacity or fragmented leaves items `no_slot`; nothing is moved or asked here.
 - A meeting outside 09:00 to 18:00 still lowers capacity (ST-09) while the work hours ignore it: on a day with a 07:00 meeting capacity is a little conservative.

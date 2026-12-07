@@ -5,7 +5,7 @@ Traceability: `01_story.md` (AC-1.1 to 3.3), `02_specs.md` (RG-ST14-1 to 8, case
 ## Cycle
 Full (zone Full, privacy rule). Size **M**: two PRs, about 2 to 2.5 h of pilot time (row 7 of the plan says about 2; the subject plumbing and the DST test are the margin).
 
-No dependency waiting on an open PR: ST-12, ST-13 (PR 2 included) and ST-10 are merged. Check `Pile::is_plan_question` and `week::window` are on `main` when starting.
+Merge order with the sister story ST-15a (A-14): **ST-15a PR 1 (port: `Block.key`, `OwnBlock`, `own_blocks`, `update`) merges before this story's PR 1**, so `Block {key, ...}` is on `main`; T-1 can be written against it meanwhile and updated by merging `main`. ST-12, ST-13 and ST-10 are merged. Check `is_plan_question(&Item)` and `week::window` are on `main` when starting.
 
 ## PR split
 - **PR 1, `st-14/draw`: the drawing and the preview** (T-1 to T-3). `draw.rs`, `drawact.rs`, `plan.blocks`. Subjects are all absent in this PR (every item block is the neutral `Focus`): useful alone, and the safest state to ship first.
@@ -24,10 +24,10 @@ No dependency waiting on an open PR: ST-12, ST-13 (PR 2 included) and ST-10 are 
 Order: T-1, T-2, T-3 (PR 1); T-4, T-5 (PR 2). T-1 and the pure part of T-4 (`valid_subject`) share no file and can run in two subagents.
 
 ## Wrong cases to try (T-3, T-5)
-let a block overlap a meeting by one minute; drop the grid rounding; place the daily block first; make a 30-minute item small (`<=` for `<`); use `sum` without the 30 floor; shorten an item block to fit a short slot; split instead of `no_slot`; ignore `now` on today; compute the work hours in UTC; count own events as busy; put the item title in the neutral title; derive the default title from the item; put the item id or key in `view`; let a denylist replace the allowlist (accept U+202E); accept a 41-character subject; fall back to the title on an invalid stored subject; apply the subject to the daily block; sort by insertion order; let a closed day keep a block; set `writable` true on a port error; write something in the store.
+let a block overlap a meeting by one minute; drop the grid rounding; place the daily block first; make a 30-minute item small (`<=` for `<`); use `sum` without the 30 floor; shorten an item block to fit a short slot; split instead of `no_slot`; ignore `now` on today; compute the work hours in UTC; count own events as busy; put the item title in the neutral title; derive the default title from the item; put the item id or key in `view`; build the key from the clear item id (a seed leaks); let a denylist replace the allowlist (accept U+202E); accept a 41-character subject; fall back to the title on an invalid stored subject; apply the subject to the daily block; sort by insertion order; let a closed day keep a block; set `writable` true on a port error; write something in the store.
 
 ## Reserve
-A second, **independent** devil's advocate pass is advisable before PR 1's code (ST-12 and ST-13 each did one and each found a blocking issue the self-review missed). The pass in `05_da_review.md` was run by the session that wrote the specs.
+The independent devil's advocate pass advised here was run (iteration 2 of `05_da_review.md`); its findings are applied.
 
 ## Risks
 - Conformance replays every action: `plan.blocks` is declared with a full output schema (nested lists of objects, as `plan.week`); `plan.edit`'s new inputs are declared. Grep the catalogue count tests before adding.

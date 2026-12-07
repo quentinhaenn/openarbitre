@@ -68,3 +68,16 @@ Defaults below are taken and the work continues; each is reversible before or af
 - **Options**: (a) first fit with consumption (a small later item may take an earlier gap), as `plan_week` (ST-12 A-2); (b) a cursor that never goes back (strict chronological order of the stack, gaps unused).
 - **Default**: (a): fewer `no_slot`, same rule as the week plan.
 - **Recommendation**: (a).
+
+## A-14: Where the block key lives, who adds it, in which order (settled with ST-15a)
+- **Question**: ST-14 and ST-15a were written in parallel and disagreed (a `Drawn.key` beside the port's `Block`, `Event` and `Agenda::create` growing a key, versus `Block.key`).
+- **Options**: (a) `agenda::Block` gains `key`; `Drawn` has no key of its own; the field is added by ST-15a PR 1 (the port PR), which merges first; (b) `Drawn.key` plus a conversion to a keyed `Block` in ST-15b's wiring; (c) the key on `Event`.
+- **Default**: (a). One type from the draw to the write, no conversion, no second place for the key; `Event` and the `Agenda` trait keep their shape (`create` already takes a `Block`). The cost: the privacy-by-type argument weakens from "`Block` is exactly the visible set" to "`Block` has no field for an item title or id, and `view()` drops the key"; the tests on the real output carry it. (b) keeps the type pure but duplicates the key and adds glue; (c) widens a type that ST-10's `CalEvent` mirrors.
+- **Order**: ST-15a PR 1, then ST-14 PR 1, then ST-14 PR 2 and ST-15a PR 2 in any order, then ST-15a PR 3 (pins, which edits `draw_days`), then ST-15b.
+- **Recommendation**: (a). Reversible until ST-15a PR 1 merges.
+
+## A-15: The key is opaque (CONFLIT-11)
+- **Question**: ST-15b stores the key as the marker and derives the event id from it; ST-14's first key held the clear item id, whose seed may name a source.
+- **Options**: (a) opaque key from the start: `<date>/<hex FNV-1a 64 of the item id>`; (b) clear key, hash in the adapter if S3-V finds the marker visible; (c) a stored random per-item token.
+- **Default**: (a). (b) breaks the join (the calendar returns the hash, the wanted list holds the clear key) and does not cover the event id; (c) is a new record for what a pure function gives.
+- **Recommendation**: (a). The daily key `<date>/daily` holds nothing of any item. Only the date remains, which `start` shows anyway.
