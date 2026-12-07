@@ -1,0 +1,63 @@
+format = 1
+
+[[case]]
+id = "c1"
+
+[[case.decision]]
+category = "dependency"
+files = ["Cargo.toml"]
+
+[[case.decision]]
+category = "public_api"
+files = ["src/lib.rs"]
+
+[[case.decision]]
+category = "config"
+files = ["Cargo.toml"]
+
+[[case]]
+id = "c2"
+
+[[case.decision]]
+category = "dependency"
+files = ["Cargo.toml"]
+
+[[case.decision]]
+category = "dependency"
+files = ["Cargo.toml"]
+
+[[case]]
+id = "c3"
+
+[[case.decision]]
+category = "dependency"
+files = ["Cargo.toml"]
+
+[[case]]
+id = "c4"
+
+[[case.decision]]
+category = "module"
+files = ["src/new.rs"]
+
+[[case.decision]]
+category = "migration"
+files = ["db/001.sql"]
+
+[[case]]
+id = "c5"
+
+[[case.decision]]
+category = "dependency"
+files = ["Cargo.toml"]
+
+[[case]]
+id = "c6"
+
+[[case.decision]]
+category = "public_api"
+files = ["src/a.rs"]
+
+[[case.decision]]
+category = "public_api"
+files = ["src/c.rs"]

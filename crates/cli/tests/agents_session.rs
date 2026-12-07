@@ -165,17 +165,68 @@ impl Fx {
     }
 
     fn put_setting(&self, field: &str, value: &str) {
+        self.put("settings", "pilot", &[(field, value)]);
+    }
+
+    /// Writes record fields straight into the store (the pilot's actions are not on the CLI).
+    fn put(&self, category: &str, id: &str, fields: &[(&str, &str)]) {
         let s = SqliteStore::open(&self.c.store, &Options::default()).unwrap();
-        let lc = LocalChange {
-            record: RecordId {
-                module: "agents".into(),
-                category: "settings".into(),
-                id: "pilot".into(),
-            },
-            change: Change::field(field, value.as_bytes()),
-            author: Author::System,
-        };
-        ready(s.apply_local(NOW, &[lc])).expect("setting");
+        let lcs: Vec<LocalChange> = fields
+            .iter()
+            .map(|(k, v)| LocalChange {
+                record: RecordId {
+                    module: "agents".into(),
+                    category: category.into(),
+                    id: id.into(),
+                },
+                change: Change::field(k, v.as_bytes()),
+                author: Author::System,
+            })
+            .collect();
+        ready(s.apply_local(NOW, &lcs)).expect("record");
+    }
+
+    fn put_role(&self, role: &str, model: &str, effort: &str) {
+        self.put(
+            "role",
+            role,
+            &[("model", model), ("effort", effort), ("set_at", "1")],
+        );
+    }
+
+    fn claude_home(&self) -> String {
+        self.dir.join("claude-home").display().to_string()
+    }
+
+    /// The conversation `sid` last ran a turn with `model` (the tool's transcript).
+    fn transcript(&self, sid: &str, model: &str) {
+        let dir = self.dir.join("claude-home/projects/-x");
+        std::fs::create_dir_all(&dir).unwrap();
+        let line = format!(r#"{{"type":"assistant","message":{{"model":"{model}"}}}}"#);
+        std::fs::write(dir.join(format!("{sid}.jsonl")), line + "\n").unwrap();
+    }
+
+    /// One poll with the transcripts readable.
+    fn poll(&self) -> Json {
+        let home = self.claude_home();
+        let (code, d) = self.run(
+            &["agents", "session", "refresh"],
+            &[("ARBITRE_CLAUDE_HOME", home.as_str())],
+        );
+        assert_eq!(code, 0, "{d}");
+        d
+    }
+
+    /// The tool lists `tool_ref` of the session `id` idle, with its conversation id.
+    fn idle(&self, tool_ref: &str, id: &str, sid: &str) {
+        let rest = format!(r#","status":"idle","state":"done","sessionId":"{sid}","cwd":"/x""#);
+        self.tool_says(&[(tool_ref, &format!("oa-{id}"), rest.as_str())]);
+    }
+
+    fn argv_of_launch(&self) -> String {
+        let log = self.log("argv.log");
+        let last = log.lines().rfind(|l| l.starts_with("--bg"));
+        last.unwrap_or_default().to_string()
     }
 
     /// Nothing left by a refused start: no record, copy, branch or file.
@@ -193,10 +244,8 @@ impl Fx {
 fn a_start_makes_one_copy_one_branch_and_a_session_that_is_unknown_until_polled() {
     // rows US-1 1, 7; INV-ST38a-2; INV-ST38a-6 (the token is in no stored field and no output)
     let f = fx("start");
-    let a = f.launch(
-        "alpha",
-        &["--model", "haiku", "--effort", "low", "--prompt", "do work"],
-    );
+    f.put_role("story-writer", "haiku", "");
+    let a = f.launch("alpha", &["--effort", "low", "--prompt", "do work"]);
     let b = f.launch("alpha", &[]);
     let ia = a["session"].as_str().unwrap();
     assert_ne!(a["session"], b["session"]);
@@ -388,11 +437,16 @@ fn a_sandboxed_session_cannot_start_one_without_sandbox() {
         f.refused(&f.launch_args("alpha", &["--sandbox", "no"]), &by),
         "sandbox_downgrade"
     );
-    // a downgrade is also refused by default (no flag, setting off)
+    // omitted: the child inherits the parent's sandbox (ST-38b RG-ST38b-4.1, row 63)
+    let (code, d) = f.run(&f.launch_args("alpha", &[]), &by);
+    assert_eq!(code, 0, "{d}");
+    let child = f.row(d["session"].as_str().unwrap());
     assert_eq!(
-        f.refused(&f.launch_args("alpha", &[]), &by),
-        "sandbox_downgrade"
+        child["sandbox"],
+        "sandbox on, writes under /tmp stay allowed"
     );
+    assert_eq!(child["parent"], ia);
+    assert_eq!(f.row(ia)["parent"], "");
     let (code, d) = f.run(&f.launch_args("alpha", &["--sandbox", "yes"]), &by);
     assert_eq!(code, 0, "{d}");
     // a wrong token is a mismatch, not a downgrade check
@@ -423,6 +477,7 @@ fn the_default_sandbox_is_a_setting() {
 fn polling_gives_the_real_state_alerts_once_and_ages_to_unknown() {
     // US-2 rows 1, 2, 3, 4, 10, 11, 13; PROP-ST38a-1 through the binary
     let f = fx("poll");
+    f.put_role("story-writer", "sonnet", "");
     let a = f.launch("alpha", &[]);
     let (id, name) = (
         a["session"].as_str().unwrap().to_string(),
@@ -710,6 +765,197 @@ fn a_deposit_is_verified_with_the_sessions_own_token_only() {
         .collect();
     assert_eq!(verified.len(), 1);
     assert_eq!(verified[0]["waiting"], ia);
+}
+
+fn launch_with(f: &Fx, chantier: &str, role: &str, flags: &[&str]) -> (i32, Json) {
+    let mut a = vec!["agents", "session", "launch", "--chantier", chantier];
+    a.extend(["--repo", f.c.copy.to_str().unwrap(), "--role", role]);
+    a.extend(flags);
+    f.run(&a, &[])
+}
+
+/// `(effective model, gap, alerts)` of a session row.
+fn model_view(row: &Json) -> (Option<&str>, Option<&str>, Option<i64>) {
+    (
+        row["model_effective"].as_str(),
+        row["model_gap"].as_str(),
+        row["alerts"].as_i64(),
+    )
+}
+
+#[test]
+fn a_role_gives_the_model_and_the_effort_and_a_launch_never_changes_the_declaration() {
+    // rows 6, 8; INV-ST38b-2, 4
+    let f = fx("role-launch");
+    f.put_role("story-writer", "sonnet", "high");
+    let a = f.launch("alpha", &[]);
+    assert_eq!(a["model"], "sonnet");
+    let ia = a["session"].as_str().unwrap();
+    assert!(
+        f.argv_of_launch()
+            .contains(" --model sonnet --effort high "),
+        "{}",
+        f.argv_of_launch()
+    );
+    let row = f.row(ia);
+    assert_eq!(
+        (row["model_assigned"].as_str(), row["model_source"].as_str()),
+        (Some("sonnet"), Some("role"))
+    );
+    assert_eq!(row["alerts"], 0);
+    f.launch("alpha", &["--effort", "max"]);
+    assert!(
+        f.argv_of_launch().contains(" --model sonnet --effort max "),
+        "{}",
+        f.argv_of_launch()
+    );
+    let roles = f.ok(&["agents", "role", "list"]);
+    let r = &roles["roles"][0];
+    assert_eq!(
+        (
+            r["role"].as_str(),
+            r["model"].as_str(),
+            r["effort"].as_str()
+        ),
+        (Some("story-writer"), Some("sonnet"), Some("high"))
+    );
+}
+
+#[test]
+fn a_launch_takes_no_model_and_refuses_a_role_or_an_effort_that_is_not_a_word_of_the_list() {
+    // rows 7, 9, 11
+    let f = fx("role-refused");
+    let (code, d) = launch_with(&f, "alpha", "story-writer", &["--model", "haiku"]);
+    assert_ne!(code, 0, "{d}");
+    f.nothing_left();
+    let (code, d) = launch_with(&f, "alpha", "Plan Writer", &[]);
+    assert_eq!((code, failure(&d).2.as_str()), (1, "role_invalid"));
+    let (code, d) = launch_with(&f, "alpha", "story-writer", &["--effort", "fast"]);
+    assert_eq!((code, failure(&d).2.as_str()), (1, "effort_invalid"));
+    f.nothing_left();
+    assert_eq!(f.log("argv.log").matches("--bg").count(), 0);
+}
+
+#[test]
+fn an_undeclared_role_launches_with_the_tool_default_shows_it_and_alerts_once() {
+    // row 10; INV-ST38b-5
+    let f = fx("role-undeclared");
+    let a = f.launch("alpha", &[]);
+    assert_eq!(
+        a["model"],
+        "tool default (role story-writer has no declaration)"
+    );
+    assert!(!f.argv_of_launch().contains("--model"));
+    let row = f.row(a["session"].as_str().unwrap());
+    assert_eq!(
+        (row["model_assigned"].as_str(), row["model_source"].as_str()),
+        (Some("tool default"), Some("tool_default"))
+    );
+    assert_eq!(row["alerts"], 1);
+}
+
+#[test]
+fn the_phase_gate_still_comes_first() {
+    // row 18
+    let f = fx("role-phase");
+    f.put_role("planner", "opus", "");
+    f.launch("alpha", &[]);
+    let (code, d) = launch_with(&f, "alpha", "planner", &[]);
+    assert_eq!((code, failure(&d).2.as_str()), (1, "phase_role_refused"));
+    assert_eq!(f.list().len(), 1);
+}
+
+#[test]
+fn a_gap_is_flagged_once_per_entry_unknown_is_never_flagged_and_the_last_value_is_kept() {
+    // rows 14, 15, 16
+    let f = fx("role-gap");
+    f.put_role("story-writer", "sonnet", "");
+    let a = f.launch("alpha", &[]);
+    let ia = a["session"].as_str().unwrap();
+    f.idle("fk1", ia, "sid-1");
+    f.poll();
+    assert_eq!(
+        model_view(&f.row(ia)),
+        (Some("unknown"), Some("no"), Some(0))
+    );
+    f.transcript("sid-1", "claude-opus-5-1");
+    f.poll();
+    assert_eq!(
+        model_view(&f.row(ia)),
+        (Some("claude-opus-5-1"), Some("yes"), Some(1))
+    );
+    f.poll();
+    assert_eq!(f.row(ia)["alerts"], 1);
+    f.transcript("sid-1", "claude-sonnet-5-5");
+    f.poll();
+    assert_eq!(
+        model_view(&f.row(ia)),
+        (Some("claude-sonnet-5-5"), Some("no"), Some(1))
+    );
+    f.transcript("sid-1", "claude-opus-5-1");
+    f.poll();
+    assert_eq!(f.row(ia)["alerts"], 2);
+    std::fs::remove_dir_all(f.dir.join("claude-home")).unwrap();
+    f.poll();
+    assert_eq!(
+        model_view(&f.row(ia)),
+        (Some("claude-opus-5-1"), Some("yes"), Some(2))
+    );
+}
+
+#[test]
+fn a_session_of_st_38a_without_a_source_is_compared_when_it_stored_a_model() {
+    // row 17, and the record read as before
+    let f = fx("role-old");
+    f.put(
+        "session",
+        "s-old",
+        &[
+            ("chantier", "alpha"),
+            ("role", "story-writer"),
+            ("tool_ref", "oldref"),
+            ("state", "inactive"),
+            ("model", "haiku"),
+            ("tool", "claude"),
+        ],
+    );
+    let before = f.row("s-old");
+    assert_eq!(
+        (
+            before["model_assigned"].as_str(),
+            before["model_gap"].as_str(),
+            before["model_source"].as_str()
+        ),
+        (Some("haiku"), Some("no"), Some(""))
+    );
+    f.idle("oldref", "old", "sid-old");
+    f.transcript("sid-old", "claude-sonnet-5-5");
+    f.poll();
+    assert_eq!(f.row("s-old")["model_gap"], "yes");
+}
+
+#[test]
+fn the_sandbox_follows_the_parent_over_the_setting_and_the_pilot_gets_the_setting() {
+    // rows 64, 65
+    let f = fx("sandbox-parent");
+    f.put_setting("default_sandbox", "1");
+    let pilot = f.launch("alpha", &[]);
+    assert_eq!(f.row(pilot["session"].as_str().unwrap())["parent"], "");
+    let a = f.launch("alpha", &["--sandbox", "no"]);
+    let ia = a["session"].as_str().unwrap();
+    assert_eq!(f.row(ia)["sandbox"], "no sandbox");
+    let token = f.token_of(ia);
+    let by = [
+        ("ARBITRE_SESSION", ia),
+        ("ARBITRE_SESSION_TOKEN", token.as_str()),
+    ];
+    let (code, d) = f.run(&f.launch_args("alpha", &[]), &by);
+    assert_eq!(code, 0, "{d}");
+    let child = f.row(d["session"].as_str().unwrap());
+    assert_eq!(
+        (child["sandbox"].as_str(), child["parent"].as_str()),
+        (Some("no sandbox"), Some(ia))
+    );
 }
 
 #[test]

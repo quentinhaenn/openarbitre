@@ -1,6 +1,7 @@
 //! `arbitre diff check`: import boundaries (ST-22). Language-neutral core, one reader per language.
 
 pub mod check;
+pub mod eval;
 pub mod facts;
 pub mod invariants;
 pub mod repo;

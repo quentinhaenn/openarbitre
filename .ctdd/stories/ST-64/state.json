@@ -1,0 +1,14 @@
+{
+  "feature": "ST-64 — Decision summary of a pull request",
+  "cycle": "full (amended 2026-12-07: offline first, stored summary, pre-push hook)",
+  "started_at": "2026-12-07T02:00:00Z",
+  "source": ".ctdd/cadre/04_plan.md § Plan v4.3, epic 3 story 4",
+  "current_phase": 1,
+  "contract": "agreed with epic 4 (ST-53 A-10) on 2026-12-07",
+  "answers": {
+    "Q-1": "Quentin 2026-12-07: accepted (clone found through declared projects by origin)",
+    "Q-2": "Quentin 2026-12-07: accepted (CLI fetches refs/pull/n/head; network in the wiring only; now fallback only)",
+    "A-1": "Quentin 2026-12-07: offline first, stored by head sha; trigger = diff.summarize command + opt-in non-blocking pre-push hook + agents' push step (epic 3's choice, reversible)"
+  },
+  "tasks": {}
+}

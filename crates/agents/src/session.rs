@@ -115,6 +115,10 @@ pub fn map_observation(
 pub enum Alert {
     WaitingPermission,
     NotFound,
+    /// The launch's role has no declaration (ST-38b RG-ST38b-1.4).
+    RoleUndeclared,
+    /// The model in use is not the role's (ST-38b RG-ST38b-1.5).
+    ModelGap,
 }
 
 impl Alert {
@@ -122,6 +126,8 @@ impl Alert {
         match self {
             Alert::WaitingPermission => "waiting for permission",
             Alert::NotFound => "session introuvable",
+            Alert::RoleUndeclared => "role undeclared",
+            Alert::ModelGap => "model gap",
         }
     }
 }

@@ -1,0 +1,8 @@
+# ST-52 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+Std = [
+  "crates/cli/src/wiring/agents_progress.rs",
+]
+Gen = [
+  "crates/web/ui/src/screens/Progress.tsx",
+  "crates/web/ui/src/progress.ts",
+]

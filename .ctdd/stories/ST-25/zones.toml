@@ -1,0 +1,4 @@
+# ST-25 zones: the eval library is a dev tool (Supporting / Std); the dev binary is Gen.
+# Everything else in crates/diff/src (lib.rs, check.rs, ...) keeps its default, Full.
+Std = ["crates/diff/src/eval/**"]
+Gen = ["crates/diff/src/bin/**"]
