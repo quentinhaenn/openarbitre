@@ -66,6 +66,18 @@ IDs `RG-86-n`. Literal examples; each becomes a test with the expected value wri
 **RG-86-10 Gantt view.** Same data as RG-86-6. Rows: one per epic; milestone diamonds at their target (hollow) and forecast (filled); story bars from start to finish: finished solid, forecast hatched, critical path coloured and also labelled by text; a today line; a project end line. Each element has a text equivalent (a table under the chart, keyboard focus).
 - AC (UI test): a fixture with one finished and one forecast story renders one `solid` and one `hatched` bar at the expected start and end columns; a critical story carries the `critical` class and an `aria-label` ending `on the critical path`; a milestone without target renders no diamond and is listed `no target`.
 
+### Scopes: project and global (PRs 1 and 4; pilot addition 2026-12-07)
+
+**RG-86-11 Two scopes.** Project scope: "What's left" and the Gantt of one project (epics matched to a project by repository, as ST-63 does). Global scope: all projects on one screen. "What's left" groups by project, then milestone, epic, story (RG-86-1 per project); the Gantt becomes a **meta-Gantt**: one time axis, project bands, epic rows inside each band. `agents.roadmap.left` without `project` answers the global scope (each project block carries its own counts, plus global totals); an epic of no project sits in "No project". Epics of one project may run in parallel: they are separate rows on the same band.
+- AC: two projects, `openarbitre` (epics `epic-2`, `epic-3`) and `bulq` (epic `b-1`): the global read has blocks `[openarbitre, bulq]` in project order, totals equal the sum of the blocks; `project: bulq` returns only that block; the meta-Gantt has 3 epic rows under 2 project bands on one axis from the earliest start to the latest finish.
+
+**RG-86-12 Stable colours, readable in the four themes (ST-77).** A project's colour comes from a fixed categorical palette indexed by the project's position in the project list (`arbitre.project.list` order, stable because the list is append-ordered), never by sort order of the view; deleting a project does not renumber the others (index kept until the project is removed, then reused last). Epic shades are lightness steps of the project hue, by epic declaration order inside the project (step 0 darkest, up to 4 steps, then repeats with a hatch pattern offset). Palette and steps are defined as theme tokens (one set per theme: light, dark and the two others of ST-77), each checked at design time for contrast against the theme background (3:1 for bar edges, 4.5:1 for text on a bar). Hatching still means forecast and the critical path keeps its own outline (thick edge plus the word), so shades never carry state.
+- Colour is never the only cue: each band and each row carries the project name and epic title as text, the legend lists project name with its swatch, and the table fallback under the chart names project and epic.
+- AC (UI test): the colour token of a project is the same for the same project index in two renders with the projects in another view order; epic 0 and epic 1 of a project resolve to two different lightness tokens; in each of the 4 themes every token pair passes the contrast check of the test (computed ratio asserted against the literal threshold 3.0); a project row without a visible name fails the accessibility test.
+
+**RG-86-13 Shared capacity in the global forecast (default A-8).** The pilot's arbitration hours are one pool across projects. In global scope `forecast` schedules the stories of all projects against that single capacity (the wiring passes one capacity series); in project scope it uses the same pool minus nothing by default, flagged `ignores other projects` (an optimistic forecast).
+- AC: project X has 2.5 h of work left, project Y 2.5 h, capacity 2.5 h/day, both targets day 1: global forecast puts the second project's finish on day 2 and one milestone `late` (slack -1); the project-scope forecast of X alone says `on_time` and carries `ignores other projects`.
+
 ## 4. Open questions, with defaults
 
 Defaults hold unless the pilot answers otherwise at the review.
@@ -82,6 +94,10 @@ Defaults hold unless the pilot answers otherwise at the review.
 
 **A-6 Granularity of a date.** Default **whole days, no time of day**; capacity per day from `plan.capacity.show` (weekends and holidays as that module knows them).
 
+**A-7 Colour assignment.** Default **fixed categorical palette (8 hues) by project index, epic shades by lightness steps, tokens per theme**. Why: a project must keep its colour from one visit to the next and across the 4 themes; deriving from the name hash can collide, deriving from view order moves colours around. 8 hues is far above the number of projects today; beyond 8 the hue repeats with a pattern and the name cue still holds. Lightness (not hue) separates epics so project identity stays readable.
+
+**A-8 Cross-project capacity (asked by the pilot).** Default **one shared pool in global scope: all projects' remaining pilot hours are scheduled against the pilot's single capacity series, in a fixed priority order (milestone target date first, then project order)**; project scope shows the optimistic single-project forecast with the flag `ignores other projects`. Why: arbitration time is the bottleneck and it is shared (A-1); forecasting each project alone would make every project look on time while the sum is not. Ceiling: the priority order is a heuristic, not the pilot's real choices (`ponytail:` in code); upgrade path: a per-project weight set by the pilot, or the allocation the pilot actually plans in the plan module.
+
 ## 5. Architecture constraints
 
 - Modules depend on the foundation only. The pure functions `remaining`, `forecast`, `critical_path` live in `crates/agents` (the roadmap is its record); the wiring in `crates/cli` reads `plan.capacity.show` through the module registry and passes numbers in. `crates/agents` never imports `crates/plan`.
@@ -95,7 +111,7 @@ Defaults hold unless the pilot answers otherwise at the review.
 | 1 | RG-86-1 to 4: `remaining`, `agents.roadmap.left` (CLI, MCP, interface), "What's left" tab. No date, no forecast. Light cycle possible (size M, `Std`/`Gen`; one add-only read action; in doubt, full). | `crates/agents/src/roadmap.rs` Std; `crates/cli/src/wiring/agents_roadmap.rs` Std; `Progress.tsx`, `roadmap.ts` Gen |
 | 2 | RG-86-5: dates, record `agents/milestone`, pilot-only action, date inputs. | Std (frozen-contract addition) |
 | 3 | RG-86-6 to 9: `forecast`, `critical_path`, durations from `at`, capacity input, verdicts and alert, `after` on stories. | `forecast.rs` Std (value logic, mutation-tested); wiring Std |
-| 4 | RG-86-10: Gantt. | Gen |
+| 4 | RG-86-10: Gantt, then RG-86-11 and 12: project scope, meta-Gantt, colour tokens per theme. (The global grouping of "What's left" in RG-86-11 ships in PR 1, it is only grouping.) RG-86-13 ships with PR 3 (the forecast). | Gen (tokens in the theme files: check ST-77 zones) |
 
 PR 1 is useful alone and answers the daily question; PRs 2 to 4 each ship a visible gain. Sizes: PR 1 M (about 2.5 h), PR 2 S, PR 3 M to L, PR 4 M.
 

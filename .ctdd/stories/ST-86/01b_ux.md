@@ -46,3 +46,25 @@ Cockpit                         ◇ target   ◆ forecast
 Solid = done, hatched = forecast, coloured and labelled "critical" = critical path, hollow diamond = target, filled = forecast. A table of the same data sits under the chart (screen readers, keyboard). Hover or focus on a bar: story name, dates, "on the critical path".
 
 Narrow window: the chart scrolls horizontally; What's left stays the primary view.
+
+## Scopes: project and global
+
+A scope switch at the top of Progress: `This project` (default, the current project) and `All projects`. Both What's left and Gantt follow it.
+
+What's left, global: project blocks in project order, each with its name, swatch and counts line, then the project-scope content below it; a totals line on top ("3 stories left across 2 projects, 2 waiting for you").
+
+Meta-Gantt, global:
+
+```
+              Dec 08      Dec 15      Dec 22      Dec 29
+openarbitre   (band, blue)
+  Epic 2      ████ ST-50 ████ ▓▓▓ ST-52 ▓▓▓
+  Epic 3           ████ ST-23 ████   ▒▒▒▒         (lighter blue)
+bulq          (band, orange)
+  Epic B-1    ████ ████ ▒▒▒▒▒▒                    
+Legend: ■ openarbitre  ■ bulq   (epics: lighter shades)
+```
+
+- One colour per project, one lightness step per epic (parallel epics read as neighbouring shades); the colour of a project never changes (fixed palette by project index, theme tokens for the four themes of ST-77).
+- Colour is never the only cue: the project name labels each band, the epic title each row, the legend pairs name and swatch, and the table under the chart repeats project and epic. Forecast stays hatched and the critical path keeps its outline and its word, whatever the colour.
+- Global forecast shares the pilot's capacity across projects (A-8): a milestone can be late only because another project uses the hours; its late line says so ("and bulq uses 4 h of the same capacity before it"). Project scope shows the forecast with the note "ignores other projects".
