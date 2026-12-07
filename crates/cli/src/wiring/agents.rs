@@ -43,6 +43,8 @@ mod reply;
 mod role;
 #[path = "agents_session.rs"]
 mod session;
+#[path = "agents_terminal.rs"]
+mod terminal;
 #[path = "agents_wake.rs"]
 mod wake;
 pub(crate) use session::{Proven, proven, session_facts};
@@ -869,6 +871,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
         .chain(limit::descriptors())
         .chain(wake::descriptors())
         .chain(orchestrator::descriptors())
+        .chain(terminal::descriptors())
         .chain(chantier::descriptors())
         .chain(progress::descriptors())
         .chain(end::descriptors())
@@ -911,6 +914,8 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 orchestrator::SAY => self.orchestrator_say(&input, ctx).await,
                 orchestrator::LIST => self.orchestrator_list(ctx).await,
                 orchestrator::THREAD => self.orchestrator_thread(&input, ctx).await,
+                terminal::OPEN => self.terminal_open(&input, ctx).await,
+                terminal::CLOSE => self.terminal_close(&input, ctx).await,
                 role::SET => self.role_set(&input, ctx).await,
                 role::LIST => self.role_list(ctx).await,
                 limit::INGEST => limit::usage_ingest(&input, ctx).await,

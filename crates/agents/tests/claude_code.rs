@@ -137,3 +137,13 @@ fn model_effort_budget_and_prompt_are_optional() {
     let at = args.iter().position(|a| a == "--max-budget-usd").unwrap();
     assert_eq!(args[at + 1], "0.10");
 }
+
+#[test]
+fn attach_is_the_attach_verb_and_the_reference_alone() {
+    // ST-51: the reference is one argument, never on a shell line.
+    assert_eq!(attach_args("da18de76"), ["attach", "da18de76"]);
+    let adapter = ClaudeCode::new("/opt/claude");
+    let (program, args) = arbitre_agents::launcher::Launcher::attach(&adapter, "ab 12").unwrap();
+    assert_eq!(program, "/opt/claude");
+    assert_eq!(args, ["attach", "ab 12"]);
+}

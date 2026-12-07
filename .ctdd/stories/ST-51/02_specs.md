@@ -159,3 +159,11 @@ Four ids, add-only (refusals): `terminal_session_invalid`, `terminal_limit` (a s
 
 ## Actions and routes added
 `pilot_only` actions: `agents.terminal.open {session}`, `agents.terminal.close {id, reason}` (both called by `serve`; **registered in the catalogue by PR 2**, with the routes, so the catalogue offers a terminal exactly when the routes exist). `Launcher::attach(tool_ref)` (default `None`; added by PR 1). Record `agents/terminal/<id>`. Routes: the five of RG-ST51-2.1. If A-3 (b) is chosen: `agents.session.tail {id}` (`pilot_only`).
+
+## Amendment 2026-12-07 (decisions of `arbitrations.md`, no devil's advocate run)
+
+- **Read-only (A-6)**: the route `POST /api/terminal/<id>/in`, `INPUT_MAX`, `terminal_input_invalid` for input and the client's input queue (RG-ST51-2.3, 3.2, rows 29, 30, 42, 43, 58) are **not built**. `terminal_input_invalid` only refuses a size. `resize` stays. The page never sends a key.
+- **Routes built**: `open`, `resize`, `close`, `out` (RG-ST51-2.1 order of checks as written). Entry points: the Sessions row button, "Talk to it" on the project home, "Enter the session" in the request panel, each greyed with ST-51 when the catalogue lacks `agents.terminal.open`; the button waits for the open window (as `Send`), it never prompts.
+- **Not built in part 1**: the Shift+Esc keyboard rule (nothing is typed), the eleven-sentence table is nine (no input sentences). `agents.terminal.open/close` are registered with the routes in the same PR.
+- **CSP**: unchanged; xterm's styles go through constructable stylesheets (`docs/decisions/ST-51-terminals.md`).
+- Parts 2 (shell in the copy, behind the window) and 3 (recent output): not started.

@@ -94,6 +94,11 @@ pub fn resume_args(reference: &str, message: Option<&str>) -> Vec<String> {
     a
 }
 
+/// `claude attach <reference>`: opens the background session in a terminal (ST-51).
+pub fn attach_args(reference: &str) -> Vec<String> {
+    vec!["attach".into(), reference.into()]
+}
+
 /// `started a copy as <short>` (a copy) or `backgrounded · <short> · <name>` (the same session).
 pub fn parse_resumed(out: &str) -> Option<Resumed> {
     const COPY: &str = "started a copy as ";
@@ -291,6 +296,10 @@ impl Launcher for ClaudeCode {
             Resume,
             // UsageReport: add after the A-1 live run (`docs/decisions/ST-43-usage.md`)
         ]
+    }
+
+    fn attach(&self, tool_ref: &str) -> Option<(String, Vec<String>)> {
+        Some((self.bin.clone(), attach_args(tool_ref)))
     }
 
     fn launch(&self, spec: &LaunchSpec) -> Result<String, LaunchError> {

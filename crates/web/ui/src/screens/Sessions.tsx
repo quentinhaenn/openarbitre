@@ -1,4 +1,4 @@
-// Sessions (frame 03a): real list, state, stop and start (`agents.session.*`), a message box per row; the terminal stays greyed.
+// Sessions (frame 03a): real list, state, stop and start (`agents.session.*`), a message box per row; the terminal is read-only (ST-51).
 import { Bot, MessageSquare, Plus, Square } from 'lucide-react'
 import { useState } from 'react'
 import { list, post, type Result } from '../api.ts'
@@ -7,8 +7,9 @@ import { outcomeLine } from '../card.ts'
 import { groupSessions, PUSHES, toPushes } from '../orchestrator.ts'
 import { NO_PROJECT, placement } from '../projects.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
-import { Badge, Button, Card, CardHead, cx, Empty, GreyButton, Loading } from '../ui.tsx'
+import { Badge, Button, Card, CardHead, cx, Empty, Loading } from '../ui.tsx'
 import { Bubble, MessageBox } from './Orchestrator.tsx'
+import { useTerminal } from './Terminal.tsx'
 
 const live = (s: Session) => s.state !== 'stopped' && s.state !== 'not_found'
 
@@ -34,10 +35,7 @@ function Messages({ s }: { s: Session }) {
   return (
     <div className="space-y-2 px-4 pb-3 pl-9">
       {rows.length > 0 && <ul aria-label={`Messages to ${s.role || s.id}`} className="space-y-2">{rows.map((m) => <Bubble key={m.id} r={m} who="the session" />)}</ul>}
-      <div className="flex items-start gap-2">
-        <div className="flex-1"><MessageBox session={s.id} label={`Message ${s.role || s.id}`} /></div>
-        <GreyButton part="messages">Terminal</GreyButton>
-      </div>
+      <MessageBox session={s.id} label={`Message ${s.role || s.id}`} />
     </div>
   )
 }
@@ -45,6 +43,7 @@ function Messages({ s }: { s: Session }) {
 export function SessionRow({ s, onStop, project }: { s: Session; onStop: (p: Promise<Result>) => Promise<void>; project?: string }) {
   const [open, setOpen] = useState(false)
   const quiet = silentLine(s)
+  const term = useTerminal(s.id)
   return (
     <li>
       <div className="flex items-center gap-3 px-4 py-3">
@@ -56,9 +55,11 @@ export function SessionRow({ s, onStop, project }: { s: Session; onStop: (p: Pro
           {s.alert && <p className="text-xs text-amber-900">{s.alert}</p>}
         </div>
         <Badge>{SHOWN[shownOf(s)].label}</Badge>
+        {live(s) && term.button}
         <Button size="sm" v="ghost" aria-expanded={open} onClick={() => setOpen(!open)}><MessageSquare className="size-3.5" aria-hidden />Message</Button>
         {live(s) && <Button size="sm" v="ghost" className="text-rose-800" onClick={() => void onStop(post('agents.session.stop', { id: s.id }))}><Square className="size-3.5" aria-hidden />Stop</Button>}
       </div>
+      {live(s) && term.panel && <div className="px-4 pb-3 pl-9">{term.panel}</div>}
       {open && <Messages s={s} />}
     </li>
   )

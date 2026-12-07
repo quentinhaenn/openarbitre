@@ -2,7 +2,7 @@
   "feature": "ST-51 — Terminals",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md § Plan v4.3, epic 2, ST-51 (PL-17)",
-  "current_phase": "6_skeleton",
+  "current_phase": "8_review",
   "phases": {
     "1_story": {
       "status": "done",
@@ -75,13 +75,16 @@
       "note": "A-1 and A-6 (new) must be answered before PR 1 opens, after the T-1 probes; A-5 (new) default accept"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "done",
+      "note": "part 1 of 3 (attach terminal, read-only); parts 2 (shell in the copy) and 3 (recent output) not started; 07_review.md carries the debts (berzerk mode 2026-12-07)"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done",
+      "note": "part 1 of 3 (attach terminal, read-only); parts 2 (shell in the copy) and 3 (recent output) not started; 07_review.md carries the debts (berzerk mode 2026-12-07)"
     },
     "8_review": {
-      "status": "pending"
+      "status": "done",
+      "note": "part 1 of 3 (attach terminal, read-only); parts 2 (shell in the copy) and 3 (recent output) not started; 07_review.md carries the debts (berzerk mode 2026-12-07)"
     }
   },
   "ddd_zone": "core",
@@ -89,56 +92,74 @@
   "arbitrations": ".ctdd/stories/ST-51/arbitrations.md",
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "live probes: claude attach under a pty incl. what the client allows (f), browser EventSource on the upgraded stream, xterm.js under the CSP (PR 1; needs Quentin go for one session)"
+      "status": "done",
+      "note": "A-6 probe run 2026-12-07: attach client runs ! commands outside the sandbox and deny rules, so read-only; browser EventSource and xterm under the CSP measured in headless Chrome (docs/decisions/ST-51-terminals.md)",
+      "at": "2026-12-07T09:05:07+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "pure rules: terminal.rs (PR 1)"
+      "status": "done",
+      "note": "pure rules live in serve/terminal.rs (validate_size, check_caps, Ring, Timing), not crates/agents",
+      "at": "2026-12-07T09:05:07+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "attach_args, Launcher::attach, open/close functions, record; no descriptor (PR 1)"
+      "status": "done",
+      "note": "Launcher::attach + attach_args (crates/agents), agents_terminal.rs open/close + record",
+      "at": "2026-12-07T09:05:07+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "decision file, CONTRIBUTING rows (PR 1)"
+      "status": "done",
+      "note": "decision file, CONTRIBUTING rows and dependency amendment",
+      "at": "2026-12-07T09:05:07+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "pty, registry, end rules in serve/terminal.rs (PR 2)"
+      "status": "done",
+      "note": "pty, registry, supervisor, end rules (serve/terminal.rs)",
+      "at": "2026-12-07T09:05:07+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "routes, stream_origin_ok, gate, upgrade stream, descriptors and dispatch arm (PR 2)"
+      "status": "done",
+      "note": "routes, stream_origin_ok, upgrade stream, descriptors; no input route (read-only)",
+      "at": "2026-12-07T09:05:07+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "in-crate stream tests with injected Presence and a fake claude (PR 2)"
+      "status": "done",
+      "note": "in-crate tests with real children (terminal_tests.rs) and routes (tests_terminal.rs)",
+      "at": "2026-12-07T09:05:07+00:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "measures, ST-35 addendum (PR 2)"
+      "status": "done",
+      "note": "measures: none taken on the binary (debt)",
+      "at": "2026-12-07T09:05:07+00:00"
     },
     "T-9": {
-      "status": "todo",
-      "note": "xterm.js amendment and CSP check (PR 3; only if A-1 (a))"
+      "status": "done",
+      "note": "@xterm/xterm 6.0.0 pinned; CSP handled by xtermCsp.ts",
+      "at": "2026-12-07T09:05:07+00:00"
     },
     "T-10": {
-      "status": "todo",
-      "note": "pure client: terminal.ts (PR 3)"
+      "status": "done",
+      "note": "terminal.ts (no input queue: read-only)",
+      "at": "2026-12-07T09:05:07+00:00"
     },
     "T-11": {
-      "status": "todo",
-      "note": "panel and three entry points (PR 3; needs ST-50 PR 2)"
+      "status": "done",
+      "note": "Terminal.tsx and the three entry points",
+      "at": "2026-12-07T09:05:07+00:00"
     },
     "T-12": {
-      "status": "todo",
-      "note": "dist and wording (PR 3)"
+      "status": "done",
+      "note": "dist rebuilt",
+      "at": "2026-12-07T09:05:07+00:00"
     },
     "T-13": {
       "status": "todo",
-      "note": "recent output, last steps (PR 4, optional; only if A-3 (b); touches crates/agents)"
+      "note": "part 3, recent output from claude logs: next, not started",
+      "at": "2026-12-07T09:05:07+00:00"
+    },
+    "T-14": {
+      "status": "todo",
+      "note": "part 2, shell in the session copy behind the Touch ID window: next, not started",
+      "at": "2026-12-07T09:05:07+00:00"
     }
   }
 }

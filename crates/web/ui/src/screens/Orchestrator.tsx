@@ -6,6 +6,7 @@ import { STATE } from '../model.ts'
 import { deliveryWords, firstRepo, LIST, lineOf, needsWindow, RETIRE, SEND, sendable, START, THREAD, toOrchestrators, toThread, type Orchestrator, type ThreadRow } from '../orchestrator.ts'
 import { useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, cx, ago } from '../ui.tsx'
+import { useTerminal } from './Terminal.tsx'
 
 /** The orchestrators by project from one read; `real` is false when the server does not offer the list. */
 export function useOrchestrators(): { real: boolean; byProject: Map<string, Orchestrator> | null } {
@@ -120,6 +121,7 @@ export function OrchestratorLine({ project, repos }: { project: string; repos: s
   const { real, byProject } = useOrchestrators()
   const [open, setOpen] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const term = useTerminal(byProject?.get(project)?.session ?? '')
   if (!real) return <Card className="border-dashed bg-zinc-50 px-4 py-3 text-[13px] text-zinc-600" aria-disabled="true">Orchestrator: not available on this server (it lacks {LIST}).</Card>
   if (!byProject) return <Card className="px-4 py-3 text-[13px] text-zinc-600" aria-busy="true">Orchestrator…</Card>
   const o = byProject.get(project)
@@ -156,6 +158,7 @@ export function OrchestratorLine({ project, repos }: { project: string; repos: s
         </p>
         <Badge><span className={cx('size-1.5 rounded-full', st.dot)} aria-hidden />{l.label}</Badge>
         <Button aria-expanded={open} onClick={() => setOpen(!open)}><MessageSquare className="size-3.5" aria-hidden />Talk to it</Button>
+        {o.state !== 'stopped' && o.state !== 'not_found' && term.button}
         {retire && !confirm && <Button v="danger" disabled={!!wait} title={wait ?? undefined} onClick={() => setConfirm(true)}>Retire</Button>}
       </div>
       {confirm && (
@@ -166,6 +169,7 @@ export function OrchestratorLine({ project, repos }: { project: string; repos: s
         </div>
       )}
       {wait && confirm && <p role="status" className="px-4 pb-2 text-xs text-amber-900">{wait}</p>}
+      {term.panel && <div className="border-t border-zinc-100 px-4 py-3">{term.panel}</div>}
       {open && <Chat o={o} />}
     </Card>
   )

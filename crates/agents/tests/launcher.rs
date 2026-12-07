@@ -132,3 +132,17 @@ fn one_failed_read_delays_the_alert_by_one_period_only() {
     let at = first_alert(100_000, 100_000, 1).expect("alerted");
     assert_eq!(at, 110_000);
 }
+
+#[test]
+fn attach_is_offered_only_once_scripted() {
+    let sim = SimLauncher::new();
+    assert_eq!(sim.attach("sim-1"), None);
+    sim.set_attach("/bin/cat", &["-u"]);
+    assert_eq!(
+        sim.attach("sim-1"),
+        Some((
+            "/bin/cat".to_string(),
+            vec!["-u".to_string(), "sim-1".to_string()]
+        ))
+    );
+}

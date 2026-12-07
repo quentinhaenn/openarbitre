@@ -51,3 +51,13 @@ Defaults (the recommendation) hold in specs and plan until you answer. Nothing b
 - Four error ids (review F-15: size and input share one, exists and limit share one).
 - Record: only open and close facts (`agents/terminal/<id>`); no keystroke or output record.
 - PL-17: ST-51 stays its own story (ST-50 A-1); nothing to record.
+
+## Answers (Quentin, 2026-12-07, "ok pour tout"; mode "usable this morning" the same day)
+
+- **A-1: decided (a)**, `@xterm/xterm` 6.0.0 pinned, core only. Amendment in `CONTRIBUTING.md`, Dependencies. The CSP check (Chrome, 2026-12-07) shows the page's `default-src 'self'` drops xterm's colours and sizes; remedy without touching the CSP: `src/xtermCsp.ts` (constructable stylesheets). A looser `style-src` stays Quentin's call.
+- **A-2: decided**: `claude attach` first, "Enter the session". A shell in the session's copy behind the Touch ID window is **part 2, next, not started**.
+- **A-3: decided (b)**: "Recent output" from `claude logs` is the last, cuttable part (**part 3, next, not started**; touches `crates/agents`).
+- **A-4: decided (a)**: the terminal closes when the window closes; the session keeps running.
+- **A-5: decided (a)**: a pushed reply that stops and wakes a session ends the terminal `exited`, said in words.
+- **A-6: decided (a) then (c), measured 2026-12-07**: the probe shows the attach client runs `!` commands in the pilot's own shell, outside the sandbox and the deny rules of the session's settings (`docs/decisions/ST-51-terminals.md`). The limits do not bind, so the terminal is **read-only**: no input route.
+- Process: the devil's advocate run on this amendment is skipped (quota); every shortcut is a "debt (berzerk 2026-12-07)" line in `07_review.md`. Re-slice: one PR for the attach terminal (transport, xterm.js, entry points); parts 2 and 3 later.

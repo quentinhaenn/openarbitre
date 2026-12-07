@@ -10,8 +10,11 @@ pub mod log;
 pub mod presence;
 pub mod refresh;
 pub mod routes;
+pub mod terminal;
 #[cfg(test)]
 mod tests_go;
+#[cfg(test)]
+mod tests_terminal;
 pub mod watch;
 pub mod webauthn;
 
@@ -231,6 +234,7 @@ pub fn run(args: &[std::ffi::OsString]) -> Done {
             .spawn(move || {
                 signals::wait(&mask);
                 lock(&shared.changes).answer_all(Answer::Unavailable);
+                shared.ctx.terminals.shutdown();
                 std::process::exit(0);
             })
     };
@@ -268,12 +272,27 @@ fn serve_one(shared: &Shared, modules: &Modules, mut rq: Request) {
         origins: header("Origin"),
         fetch_sites: header("Sec-Fetch-Site"),
         content_length: rq.body_length().map(|n| n as u64),
+        last_event_ids: header("Last-Event-ID"),
     };
     let handled = routes::handle(&shared.ctx, &req, rq.as_reader(), modules, call::call);
     match handled {
         Handled::Reply(r) => {
             log_refusal(shared, &req, &r);
             send(rq, r);
+        }
+        Handled::Stream { term, last } => {
+            let mut headers: Vec<Header> = expose::security_headers(expose::Kind::Read)
+                .into_iter()
+                .filter_map(|(k, v)| Header::from_bytes(k.as_bytes(), v.as_bytes()).ok())
+                .collect();
+            headers.extend(Header::from_bytes("Content-Type", "text/event-stream"));
+            let code = tiny_http::StatusCode(200);
+            let resp = Response::new(code, headers, std::io::empty(), None, None);
+            let out = rq.upgrade("terminal-events", resp);
+            let timing = shared.ctx.terminals.timing();
+            let _ = std::thread::Builder::new()
+                .name("terminal".into())
+                .spawn(move || terminal::stream(&term, last, out, timing));
         }
         Handled::Park { .. } if !shared.watching.load(Ordering::Relaxed) => {
             send(rq, routes::changes_reply(Answer::Unavailable));

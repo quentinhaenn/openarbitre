@@ -96,6 +96,10 @@ pub trait Launcher {
     fn effective_model(&self, tool_session: &str) -> Option<String>;
     /// The usage-limit rejection the conversation ends on, if any (ST-43 RG-ST43-3.1).
     fn limit_event(&self, tool_session: &str) -> Read<Option<LimitFact>>;
+    /// Program and arguments that open the session in a terminal; `None` = cannot (ST-51).
+    fn attach(&self, _tool_ref: &str) -> Option<(String, Vec<String>)> {
+        None
+    }
 }
 
 /// How `SimLauncher::launch` answers.
@@ -139,6 +143,8 @@ struct Sim {
     after: Vec<(usize, String, [String; 3])>,
     /// A resume always starts a copy.
     force_copy: bool,
+    /// Program and leading arguments of `attach`; the tool reference follows.
+    attach: Option<(String, Vec<String>)>,
 }
 
 /// Scripted launcher; clones share one state. Time is set by the test (`set_now`).
@@ -175,6 +181,12 @@ impl SimLauncher {
 
     fn with<T>(&self, f: impl FnOnce(&mut Sim) -> T) -> T {
         f(&mut self.0.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    /// Makes `attach` answer `(program, args + tool_ref)`.
+    pub fn set_attach(&self, program: &str, args: &[&str]) {
+        let args = args.iter().map(|a| a.to_string()).collect();
+        self.with(|s| s.attach = Some((program.into(), args)));
     }
 
     pub fn without(self, cap: Capability) -> Self {
@@ -397,6 +409,14 @@ impl Launcher for SimLauncher {
         self.with(|s| {
             let found = s.models.iter().find(|(i, _)| i == tool_session);
             found.map(|(_, m)| m.clone())
+        })
+    }
+
+    fn attach(&self, tool_ref: &str) -> Option<(String, Vec<String>)> {
+        self.with(|s| {
+            let (program, mut args) = s.attach.clone()?;
+            args.push(tool_ref.into());
+            Some((program, args))
         })
     }
 

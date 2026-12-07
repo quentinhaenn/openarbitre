@@ -9,6 +9,7 @@ import { go } from '../route.ts'
 import { list, str, strings } from '../api.ts'
 import { scopesOf } from '../projects.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
+import { useTerminal } from './Terminal.tsx'
 import { ago, Button, cx, GreyButton, LevelBadge, NotYet, Sheet } from '../ui.tsx'
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
@@ -213,6 +214,15 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   )
 }
 
+/** Frame 01c.7: "Enter the session", when the session that asked is live and the server offers a terminal. */
+function EnterSession({ session }: { session: string }) {
+  const r = useRead('agents.session.list', {}, !!session)
+  const term = useTerminal(session, 'Enter the session')
+  const s = r?.ok ? list(r.data, 'sessions').flatMap((o) => toSession(o) ?? []).find((x) => x.id === session) : undefined
+  if (!s || s.state === 'stopped' || s.state === 'not_found') return null
+  return <div className="space-y-2">{term.button}{term.panel}</div>
+}
+
 export function Panel({ id }: { id?: string }) {
   const s = useStore()
   const c = id ? [...s.cards, ...s.recent].find((x) => x.id === id) : undefined
@@ -299,7 +309,7 @@ export function Panel({ id }: { id?: string }) {
         )}
         {c.category && <p className="mt-3 text-xs text-zinc-600">Category: {c.category.replace('_', ' ')}</p>}
       </Section>
-      <Section title="More context"><div className="space-y-2"><NotYet part="why" inline /><NotYet part="substeps" inline /><NotYet part="messages" inline /></div></Section>
+      <Section title="More context"><div className="space-y-2"><NotYet part="why" inline /><NotYet part="substeps" inline /><EnterSession session={c.session} /></div></Section>
       <Knows id={c.id} />
     </Sheet>
   )

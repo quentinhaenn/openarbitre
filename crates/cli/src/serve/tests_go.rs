@@ -214,6 +214,7 @@ fn request(fx: &Fx, method: &str, url: &str, body: &str, extra: impl Fn(&mut Req
         origins: vec![ORIGIN.into()],
         fetch_sites: vec!["same-origin".into()],
         content_length: None,
+        last_event_ids: vec![],
     };
     extra(&mut req);
     let Handled::Reply(r) = handle(&fx.ctx, &req, &mut body.as_bytes(), &fx.modules, spy) else {

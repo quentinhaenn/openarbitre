@@ -16,6 +16,7 @@ use super::changes::Answer;
 use super::expose::{self, Kind, MAX_BODY};
 use super::gate::{self, Run};
 use super::presence::{self, Presence};
+use super::terminal::{self, Registry, Spawn};
 use crate::cli::Outcome;
 use crate::modules::{self, Modules, foundation};
 use crate::store;
@@ -32,6 +33,8 @@ pub struct Ctx {
     pub presence: Presence,
     /// The forge the go reads (ST-36 RG-ST36-4.3).
     pub forge: Box<dyn Forge + Send + Sync>,
+    /// The open terminals (ST-51).
+    pub terminals: Registry,
 }
 
 impl Ctx {
@@ -44,6 +47,7 @@ impl Ctx {
             web,
             presence: Presence::new(Box::new(clock), Box::new(super::lock::read)),
             forge: Box::new(arbitre_sources::forge::Gh::new(FORGE_TIMEOUT_MS)),
+            terminals: Registry::default(),
         }
     }
 }
@@ -60,6 +64,8 @@ pub struct Req {
     pub origins: Vec<String>,
     pub fetch_sites: Vec<String>,
     pub content_length: Option<u64>,
+    /// `Last-Event-ID`, sent by `EventSource` when it reconnects.
+    pub last_event_ids: Vec<String>,
 }
 
 /// A refusal to log: rule id and the offending value.
@@ -80,6 +86,11 @@ pub enum Handled {
     /// `GET /api/changes?since=`: the shell parks the request.
     Park {
         since: u64,
+    },
+    /// `GET /api/terminal/<id>/out`: the shell hands the socket to a stream thread.
+    Stream {
+        term: std::sync::Arc<terminal::Term>,
+        last: Option<u64>,
     },
 }
 
@@ -204,6 +215,11 @@ pub fn handle(
             _ => done(text(400, "bad since")),
         };
     }
+    if let Some(rest) = name.strip_prefix("terminal/")
+        && rest != "open"
+    {
+        return terminal_route(ctx, req, rest, query, body);
+    }
     done(contain(|| api(ctx, req, name, query, body, modules, call)))
 }
 
@@ -244,6 +260,9 @@ fn api(
         store: &store,
         call,
     };
+    if name == "terminal/open" {
+        return terminal_open(ctx, req, query, body, &run);
+    }
     if name == "presence" || name.starts_with("presence/") {
         return presence_route(ctx, req, name, query, body, &run);
     }
@@ -371,6 +390,206 @@ fn pilot_route(
         Err(r) => return r,
     };
     outcome_reply(Kind::Write, "4.1", gate::go(ctx, run, a, &b))
+}
+
+// ---- terminals (ST-51): origin rule, then window, then id, then the route's own checks ---------
+
+fn refusal_doc(rule: &'static str, id: &'static str, msg: &str) -> Reply {
+    let r = document_reply(Kind::Write, 200, &Err(ActionError::refusal(id, msg)));
+    refused(r, rule, id)
+}
+
+/// The two rules every terminal route shares; `Some` is the refusal.
+fn terminal_gate(ctx: &Ctx, req: &Req, stream: bool) -> Option<Reply> {
+    let origins: Vec<&str> = req.origins.iter().map(String::as_str).collect();
+    let sites: Vec<&str> = req.fetch_sites.iter().map(String::as_str).collect();
+    let ok = if stream {
+        expose::stream_origin_ok(&origins, &sites, ctx.port)
+    } else {
+        expose::pilot_origin_ok(&origins, &sites, ctx.port)
+    };
+    if !ok {
+        let v = format!("{}|{}", origins.join(","), sites.join(","));
+        return Some(refused(text(403, "forbidden"), "51.1", &v));
+    }
+    if !ctx.presence.is_open() {
+        return Some(if stream {
+            refused(text(403, "forbidden"), "51.2", "presence_required")
+        } else {
+            let msg = "open the presence window first (Touch ID)";
+            refusal_doc("51.2", "presence_required", msg)
+        });
+    }
+    None
+}
+
+fn ended_doc() -> Reply {
+    refusal_doc("51.3", "terminal_unknown", "this terminal has ended")
+}
+
+fn size_of(b: &Value) -> Result<(u16, u16), Reply> {
+    let n = |k: &str| match presence::get(b, k) {
+        Some(Value::Int(n)) => *n,
+        _ => -1,
+    };
+    terminal::validate_size(n("cols"), n("rows"))
+        .map_err(|m| refusal_doc("51.4", "terminal_input_invalid", &m))
+}
+
+fn ok_doc(k: &str, v: &str) -> Reply {
+    let ok = Ok(Value::Object(
+        [(k.to_string(), Value::Str(v.into()))].into(),
+    ));
+    document_reply(Kind::Write, 200, &ok)
+}
+
+/// `resize`, `close` (`POST`) and `out` (`GET`) of `/api/terminal/<id>/`.
+fn terminal_route(ctx: &Ctx, req: &Req, rest: &str, query: &str, body: &mut dyn Read) -> Handled {
+    let Some((id, verb)) = rest.split_once('/') else {
+        return done(text(404, "unknown action"));
+    };
+    let want = match verb {
+        "out" => "GET",
+        "resize" | "close" => "POST",
+        _ => return done(text(404, "unknown action")),
+    };
+    if req.method != want {
+        return done(text(405, "method not allowed"));
+    }
+    let stream = verb == "out";
+    if let Some(r) = terminal_gate(ctx, req, stream) {
+        return done(r);
+    }
+    let term = ctx.terminals.get(id);
+    let Some(term) = term else {
+        return done(if stream {
+            refused(text(404, "not found"), "51.3", "terminal_unknown")
+        } else {
+            ended_doc()
+        });
+    };
+    match verb {
+        "out" => {
+            let last = req.last_event_ids.first().and_then(|v| v.parse().ok());
+            Handled::Stream { term, last }
+        }
+        "close" => {
+            terminal::close(&term);
+            done(ok_doc("result", "closing"))
+        }
+        _ => {
+            let b = match input(req, query, body) {
+                Ok(v) => v,
+                Err(r) => return done(r),
+            };
+            let (cols, rows) = match size_of(&b) {
+                Ok(v) => v,
+                Err(r) => return done(r),
+            };
+            done(match terminal::resize(&term, cols, rows) {
+                Ok(()) => ok_doc("result", "resized"),
+                Err(_) => ended_doc(),
+            })
+        }
+    }
+}
+
+/// Writes the end of a terminal through `agents.terminal.close`, as the pilot's action.
+fn end_writer(ctx: &Ctx, call: CallFn) -> terminal::Ender {
+    let path = ctx.store.clone();
+    std::sync::Arc::new(move |id: &str, reason: &str| {
+        let modules = modules::all();
+        let Ok(Some(store)) = store::open_existing(&path) else {
+            return;
+        };
+        let Ok(enabled) = foundation::enabled(&store, &modules) else {
+            return;
+        };
+        let Ok(catalog) = modules::catalog(&modules, |m| enabled.contains(m)) else {
+            return;
+        };
+        let name = "agents.terminal.close";
+        let Some(a) = catalog.actions().iter().find(|a| a.name == name) else {
+            return;
+        };
+        let s = |v: &str| Value::Str(v.into());
+        let input = Value::Object(
+            [
+                ("terminal".to_string(), s(id)),
+                ("reason".to_string(), s(reason)),
+            ]
+            .into(),
+        );
+        let _ = call(a, input, Author::UiUser, &modules, &store);
+    })
+}
+
+/// `POST /api/terminal/open {session, cols, rows}`.
+fn terminal_open(ctx: &Ctx, req: &Req, query: &str, body: &mut dyn Read, run: &Run) -> Reply {
+    if req.method != "POST" {
+        return text(405, "method not allowed");
+    }
+    if let Some(r) = terminal_gate(ctx, req, false) {
+        return r;
+    }
+    let b = match input(req, query, body) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let (cols, rows) = match size_of(&b) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let session = presence::text(&b, "session")
+        .unwrap_or_default()
+        .to_string();
+    let ticket = match ctx.terminals.reserve(&session) {
+        Ok(t) => t,
+        Err(m) => return refusal_doc("51.5", "terminal_limit", &m),
+    };
+    let name = "agents.terminal.open";
+    let Some(a) = run.catalog.actions().iter().find(|a| a.name == name) else {
+        ctx.terminals.release(ticket);
+        return text(404, "unknown action");
+    };
+    let input = Value::Object([("session".to_string(), Value::Str(session))].into());
+    let v = match (run.call)(a, input, Author::UiUser, run.modules, run.store) {
+        Ok(v) => v,
+        Err(e) => {
+            ctx.terminals.release(ticket);
+            return outcome_reply(Kind::Write, "51.6", Err(e));
+        }
+    };
+    let s = |k: &str| presence::text(&v, k).unwrap_or_default().to_string();
+    let args = match presence::get(&v, "args") {
+        Some(Value::List(l)) => l
+            .iter()
+            .filter_map(|x| match x {
+                Value::Str(s) => Some(s.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    let id = s("terminal");
+    let spawn = Spawn {
+        program: s("program"),
+        args,
+        cwd: s("cwd"),
+        cols,
+        rows,
+    };
+    let end = end_writer(ctx, run.call);
+    let started = ctx
+        .terminals
+        .start(ticket, &id, &spawn, ctx.presence.clone(), end.clone());
+    if let Err(e) = started {
+        ctx.terminals.release(ticket);
+        end(&id, "failed");
+        let why = format!("could not start: {e}");
+        return refusal_doc("51.6", "terminal_session_invalid", &why);
+    }
+    ok_doc("terminal", &id)
 }
 
 fn invalid(kind: Kind, message: &str) -> Reply {
@@ -566,6 +785,7 @@ mod tests {
             origins: vec!["http://localhost:1".into()],
             fetch_sites: vec![],
             content_length: None,
+            last_event_ids: vec![],
         };
         let modules = modules::all();
         for (m, url, body) in [

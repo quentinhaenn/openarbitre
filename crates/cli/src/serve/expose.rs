@@ -38,6 +38,12 @@ pub fn pilot_origin_ok(origins: &[&str], fetch_sites: &[&str], port: u16) -> boo
     matches!(origins, [o] if own_origin(o, port)) && matches!(fetch_sites, ["same-origin"])
 }
 
+/// The terminal stream (`GET`): a browser sends no `Origin` there, so `Sec-Fetch-Site: same-origin`
+/// is required and any `Origin` sent must be an own one (ST-51 RG-ST51-2.1).
+pub fn stream_origin_ok(origins: &[&str], fetch_sites: &[&str], port: u16) -> bool {
+    matches!(fetch_sites, ["same-origin"]) && origins.iter().all(|o| own_origin(o, port))
+}
+
 /// `Sec-Fetch-Site`, when sent, is `same-origin` or `none` (P-18).
 pub fn fetch_site_ok(values: &[&str]) -> bool {
     values.iter().all(|v| matches!(*v, "same-origin" | "none"))
@@ -109,6 +115,18 @@ mod tests {
         assert!(!origin_ok("GET", "/api/x", &["https://evil.test"], P));
         assert!(origin_ok("GET", "/", &["https://evil.test"], P));
         assert!(!origin_ok("DELETE", "/", &[], P));
+    }
+
+    #[test]
+    fn stream_origin_rows() {
+        let s = |o: &[&str], f: &[&str]| stream_origin_ok(o, f, P);
+        assert!(s(&[], &["same-origin"]));
+        assert!(s(&["http://localhost:8406"], &["same-origin"]));
+        assert!(!s(&[], &[]));
+        assert!(!s(&[], &["none"]));
+        assert!(!s(&[], &["cross-site"]));
+        assert!(!s(&["https://evil.test"], &["same-origin"]));
+        assert!(!s(&[], &["same-origin", "same-origin"]));
     }
 
     #[test]
