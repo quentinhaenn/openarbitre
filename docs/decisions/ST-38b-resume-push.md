@@ -16,9 +16,9 @@ Pure rules in `arbitre-agents`: `role.rs` (declaration, validation, `model_match
 - **One model per role.** A declaration is a record read at launch (no cache); the launch input has no `model` (A-3). The effective model comes from the conversation's transcript tail (last 64 KB, last own assistant line, subagent and `<synthetic>` lines ignored), fail-soft: an undocumented format, so a miss keeps the last value and never raises a gap. It replaces itself the day `claude agents --json` carries the model.
 - **Sandbox follows the parent** (input, else the proven caller's, else the setting): a child never gets a weaker sandbox than its caller, and an unsandboxed parent's choice wins over a sandboxed default.
 
-## Is there a supported push into a running session? (A-2, checked 2026-12-06, Claude Code 2.1.337)
+## Is there a supported push into a running session? (A-2, checked 2026-12-06, Claude Code 2.1.337; re-checked 2026-12-07, unchanged)
 
-No. Read: agent view, cross-session messaging, channels, channels reference.
+No. Read: agent view, cross-session messaging, channels, channels reference. The 2026-12-07 re-check (`.ctdd/stories/ST-38b/arbitrations.md`) found the inbox socket's auth line and `/status` path documented, the message format still not.
 
 | Route | Verdict |
 |---|---|
