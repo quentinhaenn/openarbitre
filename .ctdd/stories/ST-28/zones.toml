@@ -1,0 +1,9 @@
+# ST-28 zones: nothing is lowered. crates/diff/src/delta.rs (what is settled, what is lost) stays Full by omission;
+# the digest lives in extract/** and rust/structure.rs (Std, ST-26's zones). wiring/diff.rs is Gen (ST-64).
+Std = [
+  "crates/diff/src/delta_render.rs",
+  "crates/diff/src/line.rs",
+]
+Gen = [
+  "crates/cli/src/wiring/diff_delta.rs",
+]

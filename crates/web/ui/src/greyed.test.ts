@@ -20,6 +20,10 @@ test('every greyed part names the story or says there is none', () => {
   for (const [id, g] of Object.entries(GREYED)) assert.match(g.story, /ST-\d+|no story yet|after the V1/, id)
 })
 
+test('the pull request panel names the merge story and the decision-diff stories', () => {
+  assert.equal(GREYED.prs.story, 'ST-53 (merge), ST-24 and ST-64 (what it decides, rules that must hold)')
+})
+
 test('the chip shows the time left, rounded up, and why a window closed', () => {
   const p = toPresence({ authenticators: [{ id: 'k', label: 'Touch ID' }], open: true, remaining_s: 840, minutes: 15 })!
   assert.equal(chipText(p), 'Touch ID window · 14 min')

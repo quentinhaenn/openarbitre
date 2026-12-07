@@ -117,6 +117,7 @@ version = "0.1.0"
 dependencies = [
  "arbitre-core",
  "proptest",
+ "sha2",
  "toml_edit",
  "tree-sitter",
  "tree-sitter-rust",

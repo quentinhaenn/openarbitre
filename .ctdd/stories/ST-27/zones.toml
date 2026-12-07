@@ -1,0 +1,4 @@
+# ST-27 zones: the review rule and record are Core / Full (default, a wrong value hides a decision from the pilot);
+# the wiring that writes and reads reviews is Supporting / Std. Authorization is the existing `pilot_only` flag (core, unchanged).
+Std = ["crates/cli/src/wiring/diff_verdict.rs"]
+Full = ["crates/diff/src/verdict.rs"]

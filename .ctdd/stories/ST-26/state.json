@@ -40,8 +40,8 @@
       ]
     },
     "6_skeleton": {"status": "done", "note": "PR 1: facts and extractor written test-first on synthetic fixtures"},
-    "7_implementation": {"status": "in_progress", "note": "PR 1 (T-1 to T-3) done; T-4 to T-8 pending"},
-    "8_review": {"status": "in_progress", "note": "PR 1 section of 07_review.md written", "file": ".ctdd/stories/ST-26/07_review.md"}
+    "7_implementation": {"status": "in_progress", "note": "PR 1 (T-1 to T-3) and PR 2 (T-4, T-5) done; T-6 to T-8 pending"},
+    "8_review": {"status": "in_progress", "note": "PR 1 and PR 2 sections of 07_review.md written", "file": ".ctdd/stories/ST-26/07_review.md"}
   },
   "prs": {
     "PR 1": "T-1 to T-3: crates/diff (src/extract, src/rust/structure.rs, src/eval/run.rs, src/bin, tests), glossary rows; no .github/ or scripts/ path",
@@ -56,8 +56,8 @@
     "T-1": {"status": "done", "note": "model, paths, baseline, eval run (0.8 h)", "at": "2026-12-07T12:00:00+00:00"},
     "T-2": {"status": "done", "note": "Reader::structure and Rust facts (1.0 h)", "at": "2026-12-07T12:00:00+00:00"},
     "T-3": {"status": "done", "note": "extract over the facts, invariants, timing (0.7 h)", "at": "2026-12-07T12:00:00+00:00"},
-    "T-4": {"status": "todo", "note": "coverage and run_detailed; needs ST-23, ST-24 merged (0.4 h)", "at": "2026-12-07"},
-    "T-5": {"status": "todo", "note": "risk over ST-64's zone resolver (0.2 h)", "at": "2026-12-07"},
+    "T-4": {"status": "done", "note": "coverage.rs, check::run_detailed and run_union_detailed (0.4 h)", "at": "2026-12-07T14:00:00+00:00"},
+    "T-5": {"status": "done", "note": "extract/risk.rs over zones::summarize and Zones::union (0.2 h)", "at": "2026-12-07T14:00:00+00:00"},
     "T-6": {"status": "todo", "note": "measure on dev, at most three rounds; needs G-3 (0.6 h)", "at": "2026-12-07"},
     "T-7": {"status": "todo", "note": "test split once, decision record (0.3 h)", "at": "2026-12-07"},
     "T-8": {"status": "todo", "note": "decisions in the summary; needs ST-64 and accepted test result (0.3 h)", "at": "2026-12-07"}

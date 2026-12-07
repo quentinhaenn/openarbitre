@@ -6,7 +6,9 @@ use alloc::collections::BTreeSet;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use arbitre_core::{ActionDescriptor, ActionError, Context, Property, Schema, Store, Value};
+use arbitre_core::{
+    ActionDescriptor, ActionError, Context, ItemOp, Property, Schema, Store, Value,
+};
 
 use crate::actions::first_sight;
 use crate::agenda::Agenda;
@@ -22,16 +24,16 @@ const HORIZON: u32 = 14;
 
 /// What a call computes: today, the calendar's state, the capacities, the proposal, its questions
 /// against the stored ones.
-struct Day {
-    today: String,
-    source: &'static str,
-    caps: Vec<DayCap>,
-    plan: Proposal,
-    stored: Derived,
+pub(crate) struct Day {
+    pub today: String,
+    pub source: &'static str,
+    pub caps: Vec<DayCap>,
+    pub plan: Proposal,
+    pub stored: Derived,
 }
 
 /// The day's proposal with the capacity and the calendar's state it rests on.
-async fn propose<S: Store>(
+pub(crate) async fn propose<S: Store>(
     ctx: &Context<'_, S>,
     agenda: Option<&dyn Agenda>,
 ) -> Result<Day, ActionError> {
@@ -154,6 +156,20 @@ pub(crate) async fn arbitrate<S: Store>(
     ]))
 }
 
+/// The ops that store the `new` questions (when `create`) and retire the gone ones, with the count
+/// created.
+pub(crate) fn question_ops(
+    plan: &Proposal,
+    stored: &Derived,
+    create: bool,
+) -> (Vec<ItemOp>, usize) {
+    let new = (plan.questions.iter().zip(&stored.states)).filter(|(_, s)| create && **s == "new");
+    let mut ops: Vec<_> = new.map(|(q, _)| question::create(q)).collect();
+    let asked = ops.len();
+    ops.extend(stored.retire.iter().map(|id| question::retire_op(id)));
+    (ops, asked)
+}
+
 /// `plan.arbitrate.apply`: writes all the proposal's days, or the given subset of them, in one
 /// write (RG-ST13-8, as `plan.week.apply`).
 pub(crate) async fn apply<S: Store>(
@@ -201,10 +217,7 @@ pub(crate) async fn apply<S: Store>(
         })
         .collect();
     let planned = own.len();
-    let new = (plan.questions.iter().zip(&stored.states)).filter(|(_, s)| **s == "new");
-    let mut ops: Vec<_> = new.map(|(q, _)| question::create(q)).collect();
-    let asked = ops.len();
-    ops.extend(stored.retire.iter().map(|id| question::retire_op(id)));
+    let (ops, asked) = question_ops(&plan, &stored, true);
     write(&ctx.store, own, &ops).await?;
     Ok(object([
         ("asked", count(asked)),

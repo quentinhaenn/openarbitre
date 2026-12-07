@@ -4,6 +4,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::limit::LimitFact;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Capability {
     Launch,
@@ -73,6 +75,13 @@ pub struct Observation {
     pub cwd: Option<String>,
 }
 
+/// An answer that may not be had: a failed read is never "nothing there" (ST-43 RG-ST43-3.1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Read<T> {
+    Seen(T),
+    Unread,
+}
+
 pub trait Launcher {
     fn capabilities(&self) -> Vec<Capability>;
     /// Starts a session in `spec.copy`; the tool reference on success.
@@ -85,6 +94,8 @@ pub trait Launcher {
     fn resume(&self, reference: &str, message: Option<&str>) -> Result<Resumed, LaunchError>;
     /// The model the conversation's last own turn ran with; `None` = not read (ST-38b RG-ST38b-1.5).
     fn effective_model(&self, tool_session: &str) -> Option<String>;
+    /// The usage-limit rejection the conversation ends on, if any (ST-43 RG-ST43-3.1).
+    fn limit_event(&self, tool_session: &str) -> Read<Option<LimitFact>>;
 }
 
 /// How `SimLauncher::launch` answers.
@@ -119,6 +130,8 @@ struct Sim {
     stopped: Vec<String>,
     /// `(tool session id, model)`.
     models: Vec<(String, String)>,
+    /// `(tool session id, answer)`; a conversation not scripted ends on no limit.
+    limits: Vec<(String, Read<Option<LimitFact>>)>,
     /// `(reference, message)` of each resume.
     resumed: Vec<(String, Option<String>)>,
     reads: usize,
@@ -209,6 +222,17 @@ impl SimLauncher {
             if let Some(id) = id.and_then(|e| e.obs.session_id.clone()) {
                 s.models.retain(|(i, _)| *i != id);
                 s.models.push((id, model.into()));
+            }
+        });
+    }
+
+    /// What the conversation of the session `name` ends on, as `limit_event` answers it.
+    pub fn set_limit(&self, name: &str, answer: Read<Option<LimitFact>>) {
+        self.with(|s| {
+            let id = s.entries.iter().find(|e| e.obs.name == name);
+            if let Some(id) = id.and_then(|e| e.obs.session_id.clone()) {
+                s.limits.retain(|(i, _)| *i != id);
+                s.limits.push((id, answer));
             }
         });
     }
@@ -373,6 +397,13 @@ impl Launcher for SimLauncher {
         self.with(|s| {
             let found = s.models.iter().find(|(i, _)| i == tool_session);
             found.map(|(_, m)| m.clone())
+        })
+    }
+
+    fn limit_event(&self, tool_session: &str) -> Read<Option<LimitFact>> {
+        self.with(|s| {
+            let found = s.limits.iter().find(|(i, _)| i == tool_session);
+            found.map_or(Read::Seen(None), |(_, a)| a.clone())
         })
     }
 }

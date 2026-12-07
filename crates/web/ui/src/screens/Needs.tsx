@@ -52,15 +52,21 @@ export function Row({ c, rank, project, basis }: { c: RequestCard; rank: number;
           {basis === 'declared' && <span>· {DECLARED_NOTE}</span>}
           {!c.verified && <span>· unverified depositor</span>}
         </div>
-        {c.state === 'executing' && <p className="mt-1 text-xs font-medium text-indigo-800">{c.status}</p>}
+        {c.run === 'unknown' ? (
+          <p className="mt-1 text-xs font-medium text-amber-900">{c.unknownLine}</p>
+        ) : c.run === 'failed' ? (
+          <p className="mt-1 text-xs font-medium text-rose-800">{c.status}</p>
+        ) : (
+          c.state === 'executing' && <p className="mt-1 text-xs font-medium text-indigo-800">{c.status}</p>
+        )}
         {c.kind === 'authorize' && c.command && <code className={cx('mt-1.5 block truncate font-mono text-xs', stale ? 'text-zinc-600 line-through' : 'text-zinc-700')}>{c.command}</code>}
       </div>
       <LevelBadge c={c} />
-      <div className="flex w-[110px] items-center justify-end" onClick={(e) => e.stopPropagation()}>
+      <div className="flex w-[130px] items-center justify-end" onClick={(e) => e.stopPropagation()}>
         <Button
           size="sm"
           v={verb === 'Authorize' ? 'primary' : 'outline'}
-          onClick={() => (verb === 'Authorize' ? void s.act(c, { t: 'go' }) : verb === 'Re-check' ? void s.recheck() : open())}
+          onClick={() => (verb === 'Authorize' ? void s.act(c, { t: 'go' }) : verb === 'Re-check' ? void s.recheck() : verb === 'Check live state' ? void s.checkLive() : open())}
         >
           {verb}
         </Button>

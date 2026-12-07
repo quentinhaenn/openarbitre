@@ -2,10 +2,10 @@
   "feature": "ST-61 — Execution outcome in the request",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md § epic 4 row 6 (v4.3), ST-61 sheet (v4.2)",
-  "current_phase": "6_skeleton",
+  "current_phase": "8_review",
   "phases": {
     "1_story": { "status": "done", "file": ".ctdd/stories/ST-61/01_story.md" },
-    "2_specs": { "status": "done", "file": ".ctdd/stories/ST-61/02_specs.md", "note": "A-1 to A-5 take their defaults" },
+    "2_specs": { "status": "done", "file": ".ctdd/stories/ST-61/02_specs.md", "note": "A-1 to A-5 take their defaults; A-3 decided by Quentin 2026-12-07: option b, own story ST-72" },
     "3_archi": { "status": "done", "file": ".ctdd/stories/ST-61/03_archi.md", "note": "crates/agents: pilot.rs only; no new action" },
     "4_plan": { "status": "done", "file": ".ctdd/stories/ST-61/04_plan.md", "version": 2, "zones": ".ctdd/stories/ST-61/zones.toml" },
     "5_da": {
@@ -20,18 +20,18 @@
         }
       ]
     },
-    "6_skeleton": { "status": "todo" },
-    "7_implementation": { "status": "todo" },
-    "8_review": { "status": "todo" }
+    "6_skeleton": { "status": "done", "note": "no separate skeleton: additive fields on existing types" },
+    "7_implementation": { "status": "done" },
+    "8_review": { "status": "done", "file": ".ctdd/stories/ST-61/07_review.md", "verdict": "APPROVED" }
   },
   "ddd_zone": "supporting",
   "da_max_iterations": 3,
   "arbitrations": ".ctdd/stories/ST-61/arbitrations.md",
   "tasks": {
-    "T-1": { "status": "todo", "note": "Outcome reads cause and code", "at": "" },
-    "T-2": { "status": "todo", "note": "show emits outcome and run_lost", "at": "" },
-    "T-3": { "status": "todo", "note": "card.ts run state, words, actions", "at": "" },
-    "T-4": { "status": "todo", "note": "panel banner, row, checkLive, greyed button", "at": "" },
-    "T-5": { "status": "todo", "note": "dist build, review gate", "at": "" }
+    "T-1": { "status": "done", "note": "Outcome reads cause and code", "at": "2026-12-07T00:00:00+00:00" },
+    "T-2": { "status": "done", "note": "show emits outcome and run_lost", "at": "2026-12-07T00:00:00+00:00" },
+    "T-3": { "status": "done", "note": "card.ts run state, words, actions", "at": "2026-12-07T00:00:00+00:00" },
+    "T-4": { "status": "done", "note": "panel banner, row, checkLive, greyed button", "at": "2026-12-07T00:00:00+00:00" },
+    "T-5": { "status": "done", "note": "dist build, review gate", "at": "2026-12-07T00:00:00+00:00" }
   }
 }

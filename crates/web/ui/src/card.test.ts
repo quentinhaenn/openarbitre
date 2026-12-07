@@ -1,8 +1,8 @@
 // The API client mapping: show data to card, card to pilot call, refusal sentences. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parse, UNEXPECTED, type Obj } from './api.ts'
-import { folder, goPlan, levelOf, outcomeLine, pilotCall, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
+import { parse, UNEXPECTED, type Obj, type Result } from './api.ts'
+import { DISMISS_NOTE, liveCheck, folder, goPlan, levelOf, outcomeLine, pilotCall, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
 
 const show = (extra: Obj = {}): Obj => ({
   id: 'g1', title: 'Deploy it', form: 'authorize', state: 'waiting', playable: true, verified: true, critical: false,
@@ -110,4 +110,95 @@ test('a pull request link is built only from a clean owner/repo#number', () => {
 test('the working copy shows as its last folder', () => {
   assert.equal(folder('/x/demo/bulq-app/'), 'bulq-app')
   assert.equal(folder(undefined), undefined)
+})
+const T = 62_640_000
+const out = (o: Obj) => ({ outcome: { result: 'failure', at: T, copy_changed: false, ...o } })
+const ran = (extra: Obj) => toCard(show(extra))!
+
+test('a run in progress says running; a lost one is unknown with no go', () => {
+  const r = ran({ state: 'executing', executing_since: T })
+  assert.deepEqual([r.run, r.status], ['running', 'Running since 17:24 UTC'])
+  const l = ran({ state: 'executing', executing_since: T, run_lost: true })
+  assert.equal(l.run, 'unknown')
+  assert.match(l.status!, /^Outcome unknown since 17:24 UTC: the executor lost contact\./)
+  assert.equal(l.unknownLine, 'Outcome unknown, do not retry · the executor lost contact · since 17:24 UTC')
+  assert.equal(rowVerb(l), 'Check live state')
+})
+
+test('a failed run keeps the go and says so; a critical one says it was used up', () => {
+  const kept = ran({ state: 'authorized', authorized_at: T - 1, ...out({ code: 2, cause: 'exited' }) })
+  assert.equal(kept.run, 'failed')
+  assert.equal(kept.status, 'Run failed (exit 2) at 17:24 UTC. The go still stands; withdraw it to stop a retry.')
+  assert.deepEqual(kept.actions.map((a) => a.t), ['withdraw', 'sendBack'])
+  const used = ran({ state: 'waiting', ...out({ code: 3 }) })
+  assert.equal(used.status, 'Run failed (exit 3) at 17:24 UTC. The go was used up.')
+  assert.deepEqual(used.actions.map((a) => a.t), ['go', 'sendBack', 'done'])
+  assert.equal(ran({ state: 'authorized', authorized_at: T - 1, ...out({}) }).status!.startsWith('Run failed (ended by a signal) at 17:24 UTC.'), true)
+})
+
+test('a newer go hides the older outcome, and the boundary shows it', () => {
+  const newer = ran({ state: 'authorized', authorized_at: T + 1, ...out({ code: 2 }) })
+  assert.deepEqual([newer.run, newer.status], [undefined, 'Authorized at 17:24 UTC'])
+  assert.equal(ran({ state: 'authorized', authorized_at: T, ...out({ code: 2 }) }).run, 'failed')
+})
+
+test('success reads as ran; an old failure on a done request is not shown; never run shows none', () => {
+  assert.equal(ran({ state: 'done', ...out({ result: 'success' }) }).status, 'Ran successfully at 17:24 UTC.')
+  assert.deepEqual([ran({ state: 'done', ...out({ code: 1 }) }).run, ran({ state: 'done' }).status], [undefined, 'Done'])
+  assert.equal(ran({}).run, undefined)
+})
+
+test('unknown outcome: no done; Authorize only once the go is withdrawn (waiting), never while it stands', () => {
+  const t = ran({ state: 'waiting', ...out({ result: 'unknown', cause: 'timeout' }) })
+  assert.equal(t.run, 'unknown')
+  assert.deepEqual(t.actions.map((a) => a.t), ['go', 'sendBack'])
+  assert.match(t.unknownLine!, /the run passed its time limit · since 17:24 UTC$/)
+  assert.match(t.status!, /running it again could repeat it/)
+  const a = ran({ state: 'authorized', authorized_at: T - 1, ...out({ result: 'unknown', cause: 'interrupted' }) })
+  assert.deepEqual(a.actions.map((x) => x.t), ['withdraw', 'sendBack'])
+  assert.match(a.unknownLine!, /you stopped it/)
+  assert.match(a.status!, /the session could still run it again/)
+  assert.match(ran({ state: 'authorized', authorized_at: T - 1, ...out({ result: 'unknown' }) }).unknownLine!, /the executor could not tell/)
+})
+
+test('a stale request after a run keeps the stale rendering and offers no go', () => {
+  const c = ran({ state: 'stale', stale_reason: 'merged', stale_instruction: 're-check', ...out({ code: 2 }) })
+  assert.deepEqual([c.run, c.status], [undefined, 'Source changed (merged): re-check'])
+  assert.deepEqual(c.actions.map((a) => a.t), ['sendBack'])
+})
+
+test('an unreadable or odd outcome shows nothing', () => {
+  assert.equal(ran({ state: 'authorized', outcome: { result: 'maybe', at: T } }).run, undefined)
+  assert.equal(ran({ state: 'authorized', outcome: { at: T } }).run, undefined)
+})
+test('check live state settles runs, re-reads sources when offered, and nothing else', async () => {
+  const ok: Result = { ok: true, data: {} }
+  const calls: string[] = []
+  const call = async (a: string) => (calls.push(a), ok)
+  await liveCheck(call, () => true)
+  assert.deepEqual(calls, ['agents.exec.recover', 'arbitre.source.refresh'])
+  calls.length = 0
+  await liveCheck(call, () => false)
+  assert.deepEqual(calls, ['agents.exec.recover'])
+  calls.length = 0
+  const refused: Result = { ok: false, id: 'storage_unavailable', message: 'x' }
+  assert.equal(await liveCheck(async (a) => (calls.push(a), refused), () => true), refused)
+  assert.deepEqual(calls, ['agents.exec.recover'])
+})
+test('a lost run with no recorded start drops the "since" part, nowhere an empty time', () => {
+  const c = ran({ state: 'executing', run_lost: true })
+  assert.equal(c.run, 'unknown')
+  assert.equal(c.unknownLine, 'Outcome unknown, do not retry · the executor lost contact')
+  assert.match(c.status!, /^Outcome unknown: the executor lost contact\./)
+})
+
+test('Dismiss on a stale request is a send-back carrying a one-line note the server accepts', () => {
+  assert.ok(DISMISS_NOTE.length <= 200 && !/[\r\n]/.test(DISMISS_NOTE))
+  const c = ran({ state: 'stale', stale_reason: 'merged', stale_instruction: 're-check' })
+  assert.deepEqual(pilotCall(c, { t: 'sendBack' }, DISMISS_NOTE).body.input, { id: 'g1', note: 'Dismissed by the pilot: its source changed.' })
+})
+
+test('the session id of the request is carried for Ask the session to check', () => {
+  assert.equal(ran({ session: 's1' }).session, 's1')
+  assert.equal(ran({}).session, '')
 })

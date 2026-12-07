@@ -1,0 +1,22 @@
+# Builds main's arbitre for the judge and saves it under the commit sha.
+# A push is a trusted trigger: the only one allowed to write main's cache scope (judge.yml only restores).
+name: judge-binary
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          rustup toolchain install
+          cargo build --locked --release -p arbitre
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/release/arbitre
+          key: judge-arbitre-${{ github.sha }}
