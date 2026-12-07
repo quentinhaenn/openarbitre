@@ -5,21 +5,26 @@
 use std::path::Path;
 
 use arbitre_agents::chantier::{
-    Chantier, Spec, Step, builtin_full, decode_specs, encode_specs, validate_cycle,
+    Alert, Chantier, Confirm, Spec, State as Phase, Step, builtin_full, decode_specs, encode_specs,
+    validate_cycle,
 };
+use arbitre_agents::cycle::{Facts, FileFact, Size, Zone, propose};
 use arbitre_agents::key::id;
 use arbitre_agents::pilot::Extension;
 use arbitre_agents::refusal::{
-    CHANTIER_UNKNOWN, PHASE_CYCLE_INVALID, PHASE_INVALID, PHASE_TRANSITION_REFUSED, REVIEW_SET,
-    Refusal,
+    CHANGED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, LAUNCH_EXISTS, PHASE_CYCLE_INVALID,
+    PHASE_INVALID, PHASE_TRANSITION_REFUSED, REVIEW_SET, Refusal,
 };
 use arbitre_agents::resource::chantier_of_path;
 use arbitre_agents::session::valid_name;
+use arbitre_agents::sheet::parse_sheet;
 use arbitre_agents::wake::{PushKind, push_text};
 use arbitre_core::{RecordState, Status};
+use arbitre_diff::{checkout, zones};
+use sha2::{Digest, Sha256};
 
 use super::orchestrator::of_project;
-use super::session::{Rec, caller, lock, recs};
+use super::session::{Rec, caller, hex, lock, recs, recs_now};
 use super::wake::{new_push, push_key};
 use super::*;
 
@@ -68,6 +73,15 @@ fn show_out() -> Vec<Property> {
         ),
         prop("round", "Hand-overs of this phase.", true, int()),
     ];
+    let proposal = vec![
+        word("cycle", "full or light.", true),
+        prop(
+            "reasons",
+            "Reason ids; empty when light.",
+            true,
+            list(string(None)),
+        ),
+    ];
     let entry = vec![
         prop("at", "Time, ms.", true, int()),
         word(
@@ -79,8 +93,15 @@ fn show_out() -> Vec<Property> {
         word("by", "pilot, system or a session id.", true),
         word(
             "note",
-            "The pilot's note of a resumed phase, else empty.",
+            "The pilot's note of a resumed or sent-back phase, else empty.",
             true,
+        ),
+        word("base", "Commit the next copy starts at, else empty.", false),
+        prop(
+            "warnings",
+            "Submit warnings, else empty.",
+            false,
+            list(string(None)),
         ),
     ];
     vec![
@@ -97,9 +118,31 @@ fn show_out() -> Vec<Property> {
             true,
         ),
         word("end", "Empty, ended, outside_cycle or abandoned.", true),
-        word("alert", "Empty or cycle_bypassed.", true),
+        word(
+            "alert",
+            "Empty, cycle_bypassed, cap_reached or cycle_lightened.",
+            true,
+        ),
         word("review", "Main review, if given.", true),
         prop("freed", "Bytes returned at the end.", true, int()),
+        prop(
+            "proposal",
+            "The machine's cycle proposal for the sheet at `sheet_commit` (size L until the pilot gives one).",
+            false,
+            rows(proposal),
+        ),
+        word(
+            "sheet_digest",
+            "SHA-256 of 01_story.md at the head of the session that submitted `sheet`, else empty.",
+            false,
+        ),
+        word("sheet_commit", "That head, else empty.", false),
+        prop(
+            "warnings",
+            "Warnings of the last submit.",
+            false,
+            list(string(None)),
+        ),
         word("decision", "Open decision item, if any.", true),
         word("question", "Open end question item, if any.", true),
         prop("phases", "The phases, in order.", true, list(rows(phase))),
@@ -119,7 +162,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("chantier", "Work item.", true),
         word("current", "Current phase.", true),
         word("end", "Final state, if any.", true),
-        word("alert", "cycle_bypassed, if any.", true),
+        word(
+            "alert",
+            "cycle_bypassed, cap_reached or cycle_lightened, if any.",
+            true,
+        ),
         word("review", "Main review, if given.", true),
     ];
     vec![
@@ -157,9 +204,20 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 named("option", "validate, resume or back-<phase>."),
                 word(
                     "note",
-                    "With resume only: up to 500 characters, pushed to the project's orchestrator, else to the session that handed the phase over.",
+                    "With resume or back-<phase>: up to 500 characters, pushed to the project's orchestrator, else to the session that handed the phase over.",
                     false,
                 ),
+                word(
+                    "sheet_digest",
+                    "With validate of the sheet (required there): the `sheet_digest` the pilot read; a different one is refused as gesture_changed.",
+                    false,
+                ),
+                word(
+                    "cycle",
+                    "With validate of the sheet: full (default) or light.",
+                    false,
+                ),
+                word("size", "With validate of the sheet: S, M or L.", false),
                 word(
                     "project",
                     "Project of the work item's repository, when it has one: where the note goes.",
@@ -371,7 +429,15 @@ fn list_of(items: &[String]) -> Value {
     Value::List(items.iter().map(|s| Value::Str(s.clone())).collect())
 }
 
-fn show_of(name: &str, st: &Stored) -> Output {
+/// What the pilot reads before confirming `sheet` (RG-76-2).
+#[derive(Default)]
+struct SheetView {
+    digest: String,
+    commit: String,
+    proposal: Option<(bool, Vec<&'static str>)>,
+}
+
+fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
     let text = |v: &str| Value::Str(v.into());
     let phases = st.rec.phases.iter().map(|p| {
         object([
@@ -389,20 +455,36 @@ fn show_of(name: &str, st: &Stored) -> Output {
             ("phase", text(&e.phase)),
             ("by", text(&e.by)),
             ("note", text(&e.note)),
+            ("base", text(&e.base)),
+            (
+                "warnings",
+                Value::List(e.warnings.iter().map(|w| text(w)).collect()),
+            ),
         ])
     });
+    let (light, reasons) = sheet.proposal.clone().unwrap_or((false, vec!["no_file"]));
+    let proposal = object([
+        ("cycle", text(if light { "light" } else { "full" })),
+        (
+            "reasons",
+            Value::List(reasons.iter().map(|r| text(r)).collect()),
+        ),
+    ]);
+    let last = st.rec.history.iter().rev().find(|e| e.kind == "submitted");
+    let warnings = last.map_or(Vec::new(), |e| e.warnings.iter().map(|w| text(w)).collect());
     object([
         ("chantier", text(name)),
         ("cycle", text("enforced")),
         ("source", text(&st.source)),
         ("current", text(&current_name(&st.rec))),
         ("end", text(st.rec.end.as_str())),
-        (
-            "alert",
-            text(if st.rec.alert { "cycle_bypassed" } else { "" }),
-        ),
+        ("alert", text(st.rec.alert.as_str())),
         ("review", text(&st.rec.review)),
         ("freed", Value::Int(st.freed as i64)),
+        ("proposal", proposal),
+        ("sheet_digest", text(&sheet.digest)),
+        ("sheet_commit", text(&sheet.commit)),
+        ("warnings", Value::List(warnings)),
         ("decision", text(&st.decision)),
         ("question", text(&st.question)),
         ("phases", Value::List(phases.collect())),
@@ -423,6 +505,16 @@ fn no_cycle(name: &str) -> Output {
         ("alert", text("")),
         ("review", text("")),
         ("freed", Value::Int(0)),
+        (
+            "proposal",
+            object([
+                ("cycle", text("full")),
+                ("reasons", Value::List(vec![text("no_file")])),
+            ]),
+        ),
+        ("sheet_digest", text("")),
+        ("sheet_commit", text("")),
+        ("warnings", none()),
         ("decision", text("")),
         ("question", text("")),
         ("phases", none()),
@@ -448,7 +540,154 @@ fn tied(data: &Path, ext: &Extension, sessions: &[Rec]) -> Vec<String> {
     out
 }
 
+/// What a launch is allowed to do: the record writes, and its key (RG-76-6).
+pub(super) struct Gate {
+    pub(super) writes: Vec<(String, String, Change)>,
+    pub(super) phase: String,
+    pub(super) round: u32,
+}
+
+/// The inputs of `decide`.
+struct Ask {
+    option: String,
+    note: String,
+    project: String,
+    digest: String,
+    cycle: String,
+    size: String,
+}
+
+fn parse_size(v: &str) -> Result<Size, ActionError> {
+    match v {
+        "" | "L" => Ok(Size::L),
+        "S" => Ok(Size::S),
+        "M" => Ok(Size::M),
+        _ => Err(to_error(Refusal::new(PHASE_INVALID, "size", "S, M or L"))),
+    }
+}
+
+/// Story id and number of a work item named after its story (`st-76`: `ST-76`, `76`).
+fn story_of(name: &str) -> Option<(String, String)> {
+    let n = name.strip_prefix("st-")?;
+    (!n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+        .then(|| (name.to_uppercase(), n.into()))
+}
+
+/// `Zone` of the cycle rules from the diff crate's.
+fn zone_of(z: zones::Zone) -> Zone {
+    match z {
+        zones::Zone::Full => Zone::Full,
+        zones::Zone::Std => Zone::Std,
+        zones::Zone::Gen => Zone::Gen,
+    }
+}
+
+/// Backticked `crates/...` paths of the "Frozen contract" section of `CONTRIBUTING.md`; a path
+/// ending `/` is a directory. Lines saying a path is untouched are skipped.
+fn frozen_paths(contributing: &str) -> Vec<String> {
+    let section = contributing
+        .split("\n## ")
+        .find(|b| b.starts_with("Frozen contract"));
+    let lines = section
+        .unwrap_or("")
+        .lines()
+        .filter(|l| !l.contains("untouched"));
+    let ticks = lines.flat_map(|l| l.split('`').skip(1).step_by(2));
+    ticks
+        .filter(|t| t.starts_with("crates/") && !t.contains('<'))
+        .map(String::from)
+        .collect()
+}
+
+/// The facts of RG-76-2 for the files named in `text`, read on the base of the repository
+/// (`origin/main`, else `main`). A file with no zone there has none; a Full-paths list that
+/// does not read counts every file as listed.
+fn facts_of(root: &Path, num: &str, text: &str, size: Size) -> Facts {
+    let base = checkout::default_base(root);
+    let at = |path: &str| {
+        let sha = base.as_deref()?;
+        checkout::blob_at(root, sha, path).ok()
+    };
+    let on_base = base
+        .as_deref()
+        .and_then(|b| checkout::zone_files(root, b).ok())
+        .and_then(|f| zones::parse(&f).ok());
+    let listed = match at("scripts/full-paths.toml") {
+        Some(Some(t)) => zones::parse(&[("scripts/full-paths.toml", t)])
+            .ok()
+            .map(Some),
+        _ => Some(None),
+    };
+    let frozen = frozen_paths(&at("CONTRIBUTING.md").flatten().unwrap_or_default());
+    let sheet = parse_sheet(text, num);
+    let mut files = Vec::new();
+    for path in sheet.files() {
+        let zone = on_base
+            .as_ref()
+            .and_then(|z| zones::covered_zone(path, z))
+            .map(zone_of);
+        let full_path = match &listed {
+            None => true,
+            Some(None) => false,
+            Some(Some(z)) => zones::covered_zone(path, z) == Some(zones::Zone::Full),
+        };
+        let frozen = frozen
+            .iter()
+            .any(|f| path == f || (f.ends_with('/') && path.starts_with(f)));
+        files.push(FileFact {
+            path: path.into(),
+            zone,
+            full_path,
+            frozen,
+        });
+    }
+    Facts { size, files }
+}
+
 impl<R: arbitre_core::Repo> Agents<R> {
+    /// The sheet of the session that submitted `sheet`, as committed in its copy, and the
+    /// proposal for it. Empty when there is no such session, copy or sheet.
+    async fn sheet_view<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        name: &str,
+        st: &Stored,
+        size: Size,
+    ) -> Result<SheetView, ActionError> {
+        let none = SheetView::default();
+        let (Some(who), Some((story, num))) = (st.rec.submitter("sheet"), story_of(name)) else {
+            return Ok(none);
+        };
+        let all = recs(&ctx.store).await?;
+        let Some(r) = all
+            .iter()
+            .find(|r| r.id == who && r.chantier == name && !r.copy.is_empty())
+        else {
+            return Ok(none);
+        };
+        // ponytail: the sheet is read from the clean copy; an untracked sheet is not caught
+        if !self.repo.tracked_clean(&r.copy).await.unwrap_or(false) {
+            return Ok(none);
+        }
+        let Ok(commit) = self.repo.head(&r.copy).await else {
+            return Ok(none);
+        };
+        let path = Path::new(&r.copy)
+            .join(".ctdd/stories")
+            .join(&story)
+            .join("01_story.md");
+        let Ok(bytes) = std::fs::read(path) else {
+            return Ok(none);
+        };
+        let text = String::from_utf8_lossy(&bytes);
+        let p = propose(&facts_of(Path::new(&st.repo), &num, &text, size));
+        Ok(SheetView {
+            digest: hex(&Sha256::digest(&bytes)),
+            commit,
+            proposal: Some((p.light, p.reasons)),
+        })
+    }
+
     pub(super) async fn chantier_action<S: Store>(
         &self,
         name: &str,
@@ -458,15 +697,24 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let c = s(input, "chantier");
         match name {
             SHOW => match load(&ctx.store, &c).await? {
-                Some(st) => Ok(show_of(&c, &st)),
+                Some(st) => {
+                    let sheet = self.sheet_view(ctx, &c, &st, Size::L).await?;
+                    Ok(show_of(&c, &st, &sheet))
+                }
                 None => Ok(no_cycle(&c)),
             },
             LIST => list_chantiers(&ctx.store).await,
             SUBMIT => self.submit(&c, ctx).await,
             DECIDE => {
-                let (option, note, project) =
-                    (s(input, "option"), s(input, "note"), s(input, "project"));
-                self.decide(&c, &option, &note, &project, ctx).await
+                let ask = Ask {
+                    option: s(input, "option"),
+                    note: s(input, "note"),
+                    project: s(input, "project"),
+                    digest: s(input, "sheet_digest"),
+                    cycle: s(input, "cycle"),
+                    size: s(input, "size"),
+                };
+                self.decide(&c, &ask, ctx).await
             }
             REOPEN => {
                 let phase = s(input, "phase");
@@ -504,22 +752,83 @@ impl<R: arbitre_core::Repo> Agents<R> {
     }
 
     /// `transition` of `decide`, with the push of the note in the same batch (ST-52 RG-ST52-9).
+    /// Validating `sheet` is the pilot's confirmation of the cycle, bound to the sheet digest
+    /// (RG-76-2); `resume` on an `in_progress` phase needs every session ended (RG-76-6).
     async fn decide<S: Store>(
         &self,
         name: &str,
-        option: &str,
-        note: &str,
-        project: &str,
+        ask: &Ask,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
+        let pilot_inputs = [&ask.digest, &ask.cycle, &ask.size];
+        if ctx.caller.is_some() && pilot_inputs.iter().any(|v| !v.is_empty()) {
+            let why = "the cycle, its size and the sheet digest are the pilot's";
+            return Err(to_error(Refusal::new("pilot_only", "cycle", why)));
+        }
         let data = self.data()?;
         let _lock = lock(&data)?;
         let st = load(&ctx.store, name).await?.ok_or_else(unknown_chantier)?;
         let now = ctx.clock.now();
-        let step = st.rec.decide_with(option, note, now).map_err(to_error)?;
-        let sent = self
-            .note_push(ctx, name, project, &st.rec, &step.next, now)
+        let sessions = recs_now(&ctx.store, &data, now).await?;
+        let mine = || {
+            sessions
+                .iter()
+                .filter(|(r, _)| r.chantier == name && !r.released)
+        };
+        let idle = mine().next().is_some() && mine().all(|(_, s)| !s.live());
+        let on_sheet = st.rec.current().is_some_and(|i| {
+            let p = &st.rec.phases[i];
+            p.name == "sheet" && p.state == Phase::ToValidate
+        }) && ask.option == "validate";
+        let mut extra = Vec::new();
+        let step = if on_sheet {
+            let size = parse_size(&ask.size)?;
+            let light = match ask.cycle.as_str() {
+                "" | "full" => false,
+                "light" => true,
+                _ => {
+                    return Err(to_error(Refusal::new(
+                        PHASE_INVALID,
+                        "cycle",
+                        "full or light",
+                    )));
+                }
+            };
+            let seen = self.sheet_view(ctx, name, &st, size).await?;
+            let stale = seen.digest.is_empty() || seen.digest != ask.digest;
+            if stale {
+                let why = "the sheet changed since it was read: read it again";
+                return Err(to_error(Refusal::new(CHANGED, "sheet_digest", why)));
+            }
+            let (proposed_light, reasons) = seen.proposal.unwrap_or((false, Vec::new()));
+            let lightened = light && !proposed_light;
+            if lightened {
+                extra = record(CAT, name, vec![("lightened", reasons.join(","))]);
+            }
+            let confirm = Confirm {
+                light,
+                lightened,
+                base: &seen.commit,
+            };
+            st.rec
+                .decide_in(&ask.option, &ask.note, idle, Some(&confirm), now)
+                .map_err(to_error)?
+        } else {
+            let other = [&ask.digest, &ask.cycle, &ask.size]
+                .iter()
+                .any(|v| !v.is_empty());
+            if other {
+                let why = "a digest, cycle or size goes with validate of the sheet only";
+                return Err(to_error(Refusal::new(PHASE_INVALID, "cycle", why)));
+            }
+            st.rec
+                .decide_in(&ask.option, &ask.note, idle, None, now)
+                .map_err(to_error)?
+        };
+        let mut sent = self
+            .note_push(ctx, name, &ask.project, &st.rec, &step.next, now)
             .await?;
+        sent.writes.extend(extra);
         self.write_step_with(ctx, name, &data, &st, &step, sent.writes)
             .await?;
         let mut out = moved(name, &step.next);
@@ -546,7 +855,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let Some(e) = after
             .history
             .last()
-            .filter(|e| e.kind == "resumed" && !e.note.is_empty())
+            .filter(|e| matches!(e.kind.as_str(), "resumed" | "reopened") && !e.note.is_empty())
         else {
             return Ok(none);
         };
@@ -717,18 +1026,53 @@ impl<R: arbitre_core::Repo> Agents<R> {
     }
 
     /// RG-ST39-1.1, 1.4, under the launch lock and before the cap: the stored phases allow
-    /// `role`. Returns the writes that create the record when this launch is the first (nothing
-    /// is written until the launch's own record is, so a refusal leaves nothing).
+    /// `role`, the key (work item, phase, round) has no session yet (RG-76-6), the caps hold.
+    /// Returns the writes that create the record when this launch is the first (nothing
+    /// is written until the launch's own record is, so a refusal leaves nothing), and the key.
     pub(super) async fn launch_gate<S: Store>(
         &self,
         ctx: &Context<'_, S>,
         name: &str,
         repo: &str,
         role: &str,
-    ) -> Result<Vec<(String, String, Change)>, ActionError> {
+    ) -> Result<Gate, ActionError> {
         if let Some(st) = load(&ctx.store, name).await? {
             st.rec.launch_allowed(role).map_err(to_error)?;
-            return Ok(Vec::new());
+            let i = st.rec.current().unwrap_or_default();
+            let (phase, round) = (st.rec.phases[i].name.clone(), st.rec.phases[i].round + 1);
+            let all = recs(&ctx.store).await?;
+            let mine = || all.iter().filter(|r| r.chantier == name);
+            if mine().any(|r| r.phase == phase && r.round == round) {
+                let why = format!("{phase} round {round} of {name} already has a session");
+                return Err(to_error(Refusal::new(LAUNCH_EXISTS, "phase", why)));
+            }
+            let reopened = |p: &str| {
+                let kind =
+                    |e: &&arbitre_agents::chantier::Entry| e.kind == "reopened" && e.phase == p;
+                st.rec.history.iter().filter(kind).count()
+            };
+            let launched = |p: &str| mine().filter(|r| r.phase == p).count();
+            let over = match phase.as_str() {
+                "da" => launched("da") >= 3,
+                "code" => reopened("code") > 2,
+                _ => false,
+            };
+            if over {
+                let mut c = st.rec.clone();
+                c.alert = Alert::CapReached;
+                ctx.store
+                    .apply(&writes(name, &c, vec![]))
+                    .await
+                    .map_err(map_apply)?;
+                let why =
+                    format!("{phase} of {name}: the launch cap is reached, the pilot decides");
+                return Err(to_error(Refusal::new(CYCLE_CAP_REACHED, "phase", why)));
+            }
+            return Ok(Gate {
+                writes: Vec::new(),
+                phase,
+                round,
+            });
         }
         let now = ctx.clock.now();
         let (specs, source) = cycle_for(&ctx.store, repo).await?;
@@ -740,7 +1084,12 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("decision", String::new()),
             ("created_at", now.to_string()),
         ];
-        Ok(writes(name, &rec, extra))
+        let phase = rec.phases[0].name.clone();
+        Ok(Gate {
+            writes: writes(name, &rec, extra),
+            phase,
+            round: 1,
+        })
     }
 
     /// A failed launch deletes the record it created when no session references the work item.
@@ -808,7 +1157,7 @@ async fn list_chantiers<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, A
             Ok(Some(c)) => [
                 ("current", text(&current_name(&c))),
                 ("end", text(c.end.as_str())),
-                ("alert", text(if c.alert { "cycle_bypassed" } else { "" })),
+                ("alert", text(c.alert.as_str())),
                 ("review", text(&c.review)),
             ],
             _ => [

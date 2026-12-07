@@ -581,6 +581,32 @@ fn a_go_without_a_window_is_refused_and_writes_nothing() {
 }
 
 #[test]
+fn the_cycle_confirmation_needs_the_window_and_is_a_pilot_action_only() {
+    let body = r#"{"input":{"chantier":"st-9","option":"validate","sheet_digest":"d","cycle":"light","size":"S"}}"#;
+    let f = fx("cycle");
+    f.enrol();
+    assert_eq!(
+        post(&f, "pilot/agents.chantier.decide", body).id(),
+        "presence_required"
+    );
+    assert!(calls().is_empty());
+    f.open();
+    let ok = post(&f, "pilot/agents.chantier.decide", body);
+    assert_eq!(ok.json["ok"], true, "{}", ok.json);
+    assert_eq!(calls(), ["agents.chantier.decide"]);
+    CALLS.with(|c| assert_eq!(c.borrow()[0].1, Author::UiUser));
+    let input = LAST_INPUT.with(|l| l.borrow().clone()).unwrap();
+    let Value::Object(o) = input else { panic!() };
+    assert_eq!(o.get("cycle"), Some(&Value::Str("light".into())));
+    // a read action is not on the pilot route
+    let shown = r#"{"input":{"chantier":"st-9"}}"#;
+    assert_eq!(
+        post(&f, "pilot/agents.chantier.show", shown).id(),
+        "not_pilot_action"
+    );
+}
+
+#[test]
 fn a_changed_gesture_is_refused_for_every_pilot_answer() {
     let f = Fx::enrolled_open("changed");
     SHOW.with(|s| *s.borrow_mut() = Some(card("fp2", false, "merge", "", NOW, Some("7"))));

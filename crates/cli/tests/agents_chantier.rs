@@ -259,9 +259,10 @@ fn a_failed_launch_leaves_no_work_item_record_row_71() {
     assert_eq!(f.refused_launch("alpha", "story-writer"), "launch_refused");
     assert_eq!(f.chantiers(), Vec::<String>::new());
     std::fs::remove_file(f.dir.join("refuse")).unwrap();
-    f.launch("alpha", "story-writer");
+    let first = session_of(&f.launch("alpha", "story-writer"));
     assert_eq!(f.chantiers(), ["alpha"]);
-    // with a session present, a later failed launch keeps the record
+    // with a session present, a later failed launch keeps the record (new round: free key)
+    f.plant("session", &first, "round", "9");
     std::fs::write(f.dir.join("refuse"), "").unwrap();
     assert_eq!(f.refused_launch("alpha", "story-writer"), "launch_refused");
     assert_eq!(f.chantiers(), ["alpha"]);
@@ -281,13 +282,11 @@ fn two_first_launches_at_once_make_one_record_and_one_history_row_27() {
         two.wait_with_output().unwrap(),
     );
     let say = |o: &std::process::Output| String::from_utf8_lossy(&o.stdout).into_owned();
-    assert_eq!(
-        (a.status.code(), b.status.code()),
-        (Some(0), Some(0)),
-        "{} {}",
-        say(&a),
-        say(&b)
-    );
+    // one wins; the other finds the key taken, under the lock (RG-76-6)
+    let mut codes = [a.status.code(), b.status.code()];
+    codes.sort();
+    assert_eq!(codes, [Some(0), Some(1)], "{} {}", say(&a), say(&b));
+    assert!(say(&a).contains("launch_exists") || say(&b).contains("launch_exists"));
     assert_eq!(f.chantiers(), ["alpha"]);
     let created = f.show("alpha")["history"]
         .as_array()
@@ -424,10 +423,21 @@ fn a_released_session_no_longer_counts_toward_the_cap() {
     let f = fx("released-cap");
     f.plant("settings", "pilot", "n_sessions", "1");
     let a = session_of(&f.launch("alpha", "story-writer"));
+    f.plant("session", &a, "round", "9"); // a hand-over later: the key is free
     let (code, d) = f.run(&f.launch_args("alpha", "story-writer"), &[]);
     assert_eq!((code, failure(&d).2.as_str()), (1, "session_cap_reached"));
     // the end marks the session it returns: only that mark changes
     f.plant("session", &a, "released", "1");
     let (code, d) = f.run(&f.launch_args("alpha", "story-writer"), &[]);
     assert_eq!(code, 0, "{d}");
+}
+
+#[test]
+fn a_second_launch_of_the_same_phase_and_round_is_refused_after_a_restart() {
+    let f = fx("key-twice");
+    f.launch("alpha", "story-writer");
+    // each run is a new process: the key is read from the store
+    assert_eq!(f.refused_launch("alpha", "story-writer"), "launch_exists");
+    assert_eq!(f.refused_launch("alpha", "planner"), "launch_exists");
+    assert_eq!(f.show("alpha")["current"], "sheet");
 }

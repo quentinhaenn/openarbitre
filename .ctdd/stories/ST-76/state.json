@@ -79,21 +79,21 @@
       "pr": 1
     },
     "T-5": {
-      "status": "todo",
-      "note": "alert kind, session key, caps",
-      "at": "2026-12-07T00:00:00Z",
+      "status": "done",
+      "note": "done: Alert kind, session key phase/round, launch_exists, da/code caps with cap_reached alert",
+      "at": "2026-12-07T15:25:39Z",
       "pr": 2
     },
     "T-6": {
-      "status": "todo",
-      "note": "digest-bound confirmation, note on back-phase, resume widening, stored base",
-      "at": "2026-12-07T00:00:00Z",
+      "status": "done",
+      "note": "done: digest-bound sheet confirmation (cycle/size), note on back-phase, resume widening, stored base, show outputs",
+      "at": "2026-12-07T15:25:39Z",
       "pr": 2
     },
     "T-7": {
-      "status": "todo",
-      "note": "contract text: CONTRIBUTING.md, glossary (incl. worktree_add_at)",
-      "at": "2026-12-07T00:00:00Z",
+      "status": "done",
+      "note": "done: CONTRIBUTING.md frozen-contract bullet, glossary rows",
+      "at": "2026-12-07T15:25:39Z",
       "pr": 2
     },
     "T-8": {

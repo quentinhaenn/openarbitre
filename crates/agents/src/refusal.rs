@@ -47,6 +47,9 @@ pub const RELAY_UNKNOWN: &str = "relay_unknown";
 pub const RELAY_DONE: &str = "relay_done";
 pub const MY_AGENT_NO_LAUNCH: &str = "my_agent_no_launch";
 pub const USAGE_INVALID: &str = "usage_invalid";
+pub const PRECHECK_FAILED: &str = "precheck_failed";
+pub const CYCLE_CAP_REACHED: &str = "cycle_cap_reached";
+pub const LAUNCH_EXISTS: &str = "launch_exists";
 /// Problem id (not a refusal): a stored cycle that no longer satisfies RG-ST39-1.2.
 pub const PHASE_CYCLE_INVALID: &str = "phase_cycle_invalid";
 

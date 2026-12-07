@@ -3,7 +3,7 @@
 //! `crates/cli/tests/agents_chantier.rs`.
 
 use arbitre_agents::adapters::docker::Docker;
-use arbitre_agents::chantier::End;
+use arbitre_agents::chantier::{Alert, End};
 use arbitre_core::{Author, ForgeKind, ForgeObject, ForgeState, Module, PortError, check_pilot};
 
 use super::super::chantier::tests::{Fx, fx, refused, txt};
@@ -267,7 +267,7 @@ fn a_merge_outside_the_cycle_ends_with_an_alert_and_closes_the_item_rows_37_73()
     let out = f.end("d").unwrap();
     assert_eq!(txt(&out, "end"), "outside_cycle");
     assert_eq!(f.get("d").end, End::OutsideCycle);
-    assert!(f.get("d").alert);
+    assert_eq!(f.get("d").alert, Alert::CycleBypassed);
     assert_eq!(f.item_status(&item), Some(StoredStatus::Done), "superseded");
     assert_eq!(f.stored("d").decision, "");
     let shown = f

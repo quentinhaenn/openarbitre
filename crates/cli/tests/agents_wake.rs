@@ -64,8 +64,27 @@ impl Fx {
         v
     }
 
+    /// A launch is followed by a hand-over of its phase: its key is free again (ST-76 RG-76-6;
+    /// these tests count launches, not keys).
     fn run(&self, args: &[&str], extra: &[(&str, &str)]) -> (i32, Json) {
-        self.c.with(args, &self.vars(extra))
+        let (code, d) = self.c.with(args, &self.vars(extra));
+        let launch = args.starts_with(&["agents", "session", "launch"]);
+        if let (0, true, Some(id)) = (code, launch, d["session"].as_str()) {
+            let s = SqliteStore::open(&self.c.store, &Options::default()).unwrap();
+            let record = RecordId {
+                module: "agents".into(),
+                category: "session".into(),
+                id: id.into(),
+            };
+            let lc = LocalChange {
+                record,
+                change: Change::field("round", b"9"),
+                author: Author::System,
+            };
+            self.c.tick.set(self.c.tick.get() + 100);
+            ready(s.apply_local(NOW + 50_000 + self.c.tick.get(), &[lc])).expect("plant");
+        }
+        (code, d)
     }
 
     fn ok(&self, args: &[&str]) -> Json {

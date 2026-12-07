@@ -156,7 +156,7 @@ impl W {
         let writes = block_on(agents.launch_gate(&ctx, chantier, "/w", role))
             .unwrap()
             .unwrap();
-        block_on(ctx.store.apply(&writes)).unwrap().unwrap();
+        block_on(ctx.store.apply(&writes.writes)).unwrap().unwrap();
     }
 
     fn set(&self, id: &str, k: &str, v: &str) {
@@ -1171,14 +1171,18 @@ fn a_refused_note_writes_nothing_cases_36_38() {
     let w = w("note-refused");
     plan_waiting(&w, true, STOPPED);
     assert_eq!(refused(changes(&w, &"x".repeat(501))), "phase_invalid");
-    for option in ["validate", "back-specs"] {
-        let kv = [("chantier", "c"), ("option", option), ("note", "please")];
-        assert_eq!(
-            refused(w.call(DECIDE_NOTE, &kv)),
-            "phase_invalid",
-            "{option}"
-        );
-    }
+    let kv = [
+        ("chantier", "c"),
+        ("option", "validate"),
+        ("note", "please"),
+    ];
+    assert_eq!(refused(w.call(DECIDE_NOTE, &kv)), "phase_invalid");
+    let kv = [
+        ("chantier", "c"),
+        ("option", "back-specs"),
+        ("note", &"x".repeat(501)),
+    ];
+    assert_eq!(refused(w.call(DECIDE_NOTE, &kv)), "phase_invalid");
     assert_eq!(plan_state(&w), "to_validate");
     assert_eq!(w.pushes().len(), 0);
     let kv = [("chantier", "c"), ("option", "validate"), ("note", "")];
