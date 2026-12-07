@@ -46,13 +46,15 @@ mod roadmap;
 mod role;
 #[path = "agents_session.rs"]
 mod session;
+#[path = "agents_setup.rs"]
+mod setup;
 #[path = "agents_shown.rs"]
 mod shown;
 #[path = "agents_subs.rs"]
 mod subs;
 #[path = "agents_wake.rs"]
 mod wake;
-pub(crate) use session::{Proven, proven, session_facts};
+pub(crate) use session::{Proven, is_setup, proven, session_facts};
 
 pub(crate) use exec::{ENVELOPE, envelope};
 
@@ -914,6 +916,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
         .chain(end::descriptors())
         .chain(epic::descriptors())
         .chain(roadmap::descriptors())
+        .chain(setup::descriptors())
         .chain(subs::descriptors())
         .collect()
     }
@@ -966,6 +969,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 n if end::NAMES.contains(&n) => self.end_action(n, &input, ctx).await,
                 n if epic::NAMES.contains(&n) => self.epic_action(n, &input, ctx).await,
                 roadmap::LEFT => self.roadmap_left(&input, ctx).await,
+                n if setup::NAMES.contains(&n) => self.setup_action(n, &input, ctx).await,
                 n if subs::NAMES.contains(&n) => self.subs_action(n, &input, ctx).await,
                 exec::RUN => self.run_action(&input, ctx).await,
                 exec::INTERRUPT => self.interrupt(&input, ctx).await,

@@ -1,0 +1,16 @@
+# ST-78 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission or by an earlier story): crates/agents/src/launcher.rs and
+# crates/cli/src/wiring/agents_session.rs (scripts/full-paths.toml), crates/cli/src/wiring/arbitre_memory.rs (ST-41).
+Std = [
+  "crates/agents/src/setup.rs",
+  "crates/agents/src/refusal.rs",
+  "crates/agents/src/lib.rs",
+  "crates/cli/src/wiring/agents.rs",
+  "crates/cli/src/wiring/agents_setup.rs",
+]
+Gen = [
+  "crates/agents/src/adapters/claude_code.rs",
+  "crates/web/ui/src/setup.ts",
+  "crates/web/ui/src/screens/SetupPanel.tsx",
+  "crates/web/ui/src/screens/Project.tsx",
+]

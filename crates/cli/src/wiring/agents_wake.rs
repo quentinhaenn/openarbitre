@@ -11,6 +11,7 @@ use arbitre_agents::pilot::{Extension, Facts};
 use arbitre_agents::reply::{CopyCheck, State as Answer, reading};
 use arbitre_agents::resource::same_path;
 use arbitre_agents::session::{Alert, State, T_READ_SECS, check_cap, map_observation, state_now};
+use arbitre_agents::setup::check_no_resume;
 use arbitre_agents::wake::{
     Delivery, PushKind, check_resume, clean_text, failed_now, plan_delivery, push_text, undelivered,
 };
@@ -267,6 +268,8 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let found = all.iter().find(|r| r.id == id && !r.released);
         let rec = found
             .ok_or_else(|| refuse("session_unknown", format!("{id} is not a started session")))?;
+        // ST-78: a setup session is started again, never resumed nor woken
+        check_no_resume(&rec.role).map_err(|r| refuse(r.id, r.message))?;
         if by.is_some_and(|b| b.chantier != rec.chantier) {
             return Err(refuse(
                 "resume_not_allowed",
@@ -446,6 +449,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             .iter()
             .find(|r| r.id == id && !r.released)
             .ok_or_else(|| refuse("session_unknown", format!("{id} is not a started session")))?;
+        check_no_resume(&rec.role).map_err(|r| refuse(r.id, r.message))?;
         let state = state_now(rec.state, at, now, cfg.a_session_ms);
         if state.live() {
             return Err(refuse(
@@ -506,12 +510,13 @@ impl<R: arbitre_core::Repo> Agents<R> {
     ) -> Result<Output, ActionError> {
         let id = s(input, "id");
         let all = recs(&ctx.store).await?;
-        if !all.iter().any(|r| r.id == id && !r.released) {
+        let Some(target) = all.iter().find(|r| r.id == id && !r.released) else {
             return Err(refuse(
                 "session_unknown",
                 format!("{id} is not a started session"),
             ));
-        }
+        };
+        check_no_resume(&target.role).map_err(|r| refuse(r.id, r.message))?;
         if !self.can_push() {
             return Err(refuse(
                 "launcher_cannot_push",
