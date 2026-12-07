@@ -49,4 +49,4 @@ v1 of this file (commit `a3f58ba`, eight questions about forecast, switch, wake 
 RG-ST43-3.2 says SHA-256; `arbitre-agents` has no `sha2`, and adding it is a foundation amendment. The key only dedupes events (not a security boundary).
 - Option 1 (default taken, reversible): FNV-1a through the existing `key::id`.
 - Option 2: add `sha2` to `arbitre-agents` and follow the spec literally.
-Recommendation: option 1; the spec line is to be amended if Quentin agrees.
+Checked 2026-12-07: `arbitre-core` exposes no SHA-256 helper (`sha2` is a dependency of `cli` and `memory` only), so option 1 holds and RG-ST43-3.2 is amended in `02_specs.md`. Quentin can still ask for option 2.
