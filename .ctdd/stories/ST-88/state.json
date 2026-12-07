@@ -1,0 +1,14 @@
+{
+  "feature": "ST-88 — Phase documents in the tool (read, answer A-n, comment, absorb into knowledge)",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": "pilot need 2026-12-07",
+  "cycle": "full",
+  "current_phase": 1,
+  "phases": {
+    "1_story": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-88/01_story.md",
+      "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7"]
+    }
+  }
+}
