@@ -136,8 +136,8 @@ struct Fx {
     lock_reads: Arc<AtomicUsize>,
     forge: Sim,
     key: SigningKey,
-    /// `name=value` last set by `presence/open` (what the browser would send back).
-    cookie: std::sync::Mutex<Option<String>>,
+    /// The secret last returned by `presence/open` (what the page keeps in memory).
+    secret: std::sync::Mutex<Option<String>>,
 }
 
 fn dir(tag: &str) -> std::path::PathBuf {
@@ -188,7 +188,7 @@ fn fx(tag: &str) -> Fx {
         lock_reads,
         forge,
         key: SigningKey::from_slice(&[7u8; 32]).unwrap(),
-        cookie: Default::default(),
+        secret: Default::default(),
     }
 }
 
@@ -196,7 +196,7 @@ struct Resp {
     status: u16,
     json: serde_json::Value,
     refused: Option<(&'static str, String)>,
-    set_cookie: Option<String>,
+    headers: Vec<(String, String)>,
 }
 
 impl Resp {
@@ -219,26 +219,23 @@ fn request(fx: &Fx, method: &str, url: &str, body: &str, extra: impl Fn(&mut Req
         hosts: vec![format!("localhost:{PORT}")],
         origins: vec![ORIGIN.into()],
         fetch_sites: vec!["same-origin".into()],
-        cookies: fx.cookie.lock().unwrap().iter().cloned().collect(),
+        presence: fx.secret.lock().unwrap().iter().cloned().collect(),
         content_length: None,
     };
     extra(&mut req);
     let Handled::Reply(r) = handle(&fx.ctx, &req, &mut body.as_bytes(), &fx.modules, spy) else {
         panic!("parked")
     };
-    let set_cookie = r
-        .headers
-        .iter()
-        .find(|(k, _)| k == "Set-Cookie")
-        .map(|(_, v)| v.clone());
-    if let Some(c) = &set_cookie {
-        *fx.cookie.lock().unwrap() = c.split(';').next().map(String::from);
+    let json: serde_json::Value =
+        serde_json::from_slice(&r.body).unwrap_or(serde_json::Value::Null);
+    if let Some(v) = json["data"]["secret"].as_str() {
+        *fx.secret.lock().unwrap() = Some(v.into());
     }
     Resp {
         status: r.status,
-        json: serde_json::from_slice(&r.body).unwrap_or(serde_json::Value::Null),
+        json,
         refused: r.refused.map(|x| (x.rule, x.value)),
-        set_cookie,
+        headers: r.headers.clone(),
     }
 }
 
@@ -878,68 +875,111 @@ fn the_pilot_route_refuses_every_foreign_request() {
     assert_eq!(calls(), ["agents.gesture.done"]);
 }
 
-// ---- ST-85: the presence cookie --------------------------------------------------------------
+// ---- ST-85: the presence secret ---------------------------------------------------------------
 
 const GO_BODY: &str = r#"{"input":{"id":"g1"},"seen":{"fingerprint":"fp1"}}"#;
 const GO_URL: &str = "/api/pilot/agents.gesture.done";
 
 #[test]
-fn opening_sets_a_strict_http_only_cookie_never_in_the_body() {
-    let f = fx("cookie-attrs");
+fn opening_returns_the_secret_once_and_sets_no_cookie() {
+    let f = fx("secret-open");
     f.enrol();
     let r = f.open();
-    let c = r.set_cookie.clone().expect("Set-Cookie");
-    let (pair, attrs) = c.split_once("; ").unwrap();
-    let value = pair.strip_prefix("arbitre_presence=").unwrap();
-    assert_eq!(attrs, "HttpOnly; SameSite=Strict; Path=/");
+    let value = r.data()["secret"].as_str().unwrap().to_string();
     assert_eq!(value.len(), 43, "32 random bytes, base64url");
-    assert!(!r.json.to_string().contains(value));
-    assert!(!get_presence(&f).json.to_string().contains(value));
-    assert!(post(&f, "presence/close", "{}").set_cookie.is_none());
+    assert!(
+        r.headers
+            .iter()
+            .all(|(k, _)| !k.eq_ignore_ascii_case("set-cookie"))
+    );
+    assert!(!get_presence(&f).json.to_string().contains(&value));
+    let closed = post(&f, "presence/close", "{}");
+    assert!(!closed.json.to_string().contains(&value));
+    assert!(closed.json["data"].get("secret").is_none());
 }
 
 #[test]
-fn forged_origin_without_the_cookie_is_refused_wrong_or_right_cookie() {
-    let f = Fx::enrolled_open("cookie-route");
-    let right = f.cookie.lock().unwrap().clone().unwrap();
-    let go = |c: Vec<String>| request(&f, "POST", GO_URL, GO_BODY, move |r| r.cookies = c.clone());
+fn pilot_calls_need_the_header_wrong_or_right() {
+    let f = Fx::enrolled_open("secret-route");
+    let right = f.secret.lock().unwrap().clone().unwrap();
+    let go = |c: Vec<String>| request(&f, "POST", GO_URL, GO_BODY, move |r| r.presence = c.clone());
     let none = go(vec![]);
-    assert_eq!(none.id(), "presence_cookie");
-    assert_eq!(none.refused, Some(("5.5", "presence_cookie".into())));
-    let wrong = format!("arbitre_presence={}", "A".repeat(43));
-    assert_eq!(go(vec![wrong]).id(), "presence_cookie");
-    assert_eq!(go(vec![format!("{right}x")]).id(), "presence_cookie");
+    assert_eq!(none.id(), "presence_secret");
+    assert_eq!(none.refused, Some(("5.5", "presence_secret".into())));
+    assert_eq!(go(vec!["A".repeat(43)]).id(), "presence_secret");
+    assert_eq!(go(vec![format!("{right}x")]).id(), "presence_secret");
     assert_eq!(
         go(vec![right[..right.len() - 1].into()]).id(),
-        "presence_cookie"
+        "presence_secret"
     );
-    assert_eq!(go(vec!["other=1".into()]).id(), "presence_cookie");
+    assert_eq!(go(vec![String::new()]).id(), "presence_secret");
     assert!(calls().is_empty());
-    assert_eq!(go(vec![format!("a=b; {right}; c=d")]).json["ok"], true);
+    assert_eq!(go(vec![right]).json["ok"], true);
     assert_eq!(calls(), ["agents.gesture.done"]);
 }
 
 #[test]
-fn the_cookie_dies_with_the_window() {
-    let f = Fx::enrolled_open("cookie-life");
-    let old = f.cookie.lock().unwrap().clone().unwrap();
+fn a_reloaded_page_has_no_secret_and_must_reopen() {
+    let f = Fx::enrolled_open("secret-reload");
+    *f.secret.lock().unwrap() = None;
+    assert_eq!(
+        request(&f, "POST", GO_URL, GO_BODY, |_| {}).id(),
+        "presence_secret"
+    );
+    assert!(calls().is_empty());
+}
+
+#[test]
+fn the_secret_dies_with_the_window() {
+    let f = Fx::enrolled_open("secret-life");
+    let old = f.secret.lock().unwrap().clone().unwrap();
     post(&f, "presence/close", "{}");
     let closed = request(&f, "POST", GO_URL, GO_BODY, |_| {});
     assert_eq!(closed.id(), "presence_required");
     assert_eq!(f.open().json["ok"], true);
-    let new = f.cookie.lock().unwrap().clone().unwrap();
+    let new = f.secret.lock().unwrap().clone().unwrap();
     assert_ne!(old, new);
-    let with_old = |r: &mut Req| r.cookies = vec![old.clone()];
+    let with_old = |r: &mut Req| r.presence = vec![old.clone()];
     assert_eq!(
         request(&f, "POST", GO_URL, GO_BODY, with_old).id(),
-        "presence_cookie"
+        "presence_secret"
     );
     f.advance(900_000);
     let expired = request(&f, "POST", GO_URL, GO_BODY, |_| {});
     assert_eq!(expired.id(), "presence_required");
 }
 
-/// A body that opens the window when read: the request passed the cookie check while closed.
+#[test]
+fn no_answer_allows_another_origin_to_send_the_header() {
+    let f = Fx::enrolled_open("secret-cors");
+    let other = |r: &mut Req| {
+        r.origins = vec!["http://localhost:5173".into()];
+        r.fetch_sites = vec!["same-site".into()];
+    };
+    let all = [
+        request(&f, "OPTIONS", GO_URL, "", other),
+        request(&f, "POST", GO_URL, GO_BODY, other),
+        request(&f, "GET", "/api/presence", "", other),
+    ];
+    assert!(
+        all[0].status >= 400 && all[0].json["ok"] != true,
+        "no preflight answer"
+    );
+    assert!(
+        all[1].refused.is_some(),
+        "another origin is refused before any action"
+    );
+    assert!(calls().is_empty());
+    for r in all {
+        assert!(
+            r.headers
+                .iter()
+                .all(|(k, _)| !k.to_ascii_lowercase().starts_with("access-control-"))
+        );
+    }
+}
+
+/// A body that opens the window when read: the request passed the secret check while closed.
 struct OpensOnRead<'a>(&'a Presence, &'a [u8]);
 
 impl std::io::Read for OpensOnRead<'_> {
@@ -950,8 +990,8 @@ impl std::io::Read for OpensOnRead<'_> {
 }
 
 #[test]
-fn a_window_opened_while_the_body_is_read_does_not_skip_the_cookie() {
-    let f = fx("cookie-race");
+fn a_window_opened_while_the_body_is_read_does_not_skip_the_secret() {
+    let f = fx("secret-race");
     f.enrol();
     let req = Req {
         method: "POST".into(),
@@ -959,7 +999,7 @@ fn a_window_opened_while_the_body_is_read_does_not_skip_the_cookie() {
         hosts: vec![format!("localhost:{PORT}")],
         origins: vec![ORIGIN.into()],
         fetch_sites: vec!["same-origin".into()],
-        cookies: vec![],
+        presence: vec![],
         content_length: None,
     };
     let mut body = OpensOnRead(&f.ctx.presence, GO_BODY.as_bytes());

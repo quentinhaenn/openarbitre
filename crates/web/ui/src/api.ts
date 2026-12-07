@@ -24,6 +24,12 @@ export function parse(text: string): Result {
 /** The server does not answer (service down), as opposed to a refusal. */
 export class Unreachable extends Error {}
 
+/** The window's secret (ST-85, D-9): JS memory only, never stored; a reload loses it. */
+let secret: string | null = null
+export const setSecret = (s: string | null) => {
+  secret = s
+}
+
 async function send(url: string, init?: RequestInit): Promise<Result> {
   let text: string
   try {
@@ -42,7 +48,12 @@ export const post = (path: string, body: Obj = {}) =>
   send(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
 /** `POST /api/pilot/<action>`: the one way a pilot action runs from this page. */
-export const pilot = (action: string, body: Obj) => post(`pilot/${action}`, body)
+export const pilot = (action: string, body: Obj) =>
+  send(`/api/pilot/${action}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(secret ? { 'X-Arbitre-Presence': secret } : {}) },
+    body: JSON.stringify(body),
+  })
 
 /** Long poll: the next generation of the store, `null` on 204 (ask again), throws when down. */
 export async function changes(since: number): Promise<number | null> {

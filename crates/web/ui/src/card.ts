@@ -290,7 +290,7 @@ export function levelOf(c: Pick<Card, 'kind' | 'scope' | 'critical'>): { label: 
 const SENTENCE: Record<string, [string, boolean]> = {
   ...PR_SENTENCE,
   presence_required: ['open the Touch ID window first.', false],
-  presence_cookie: ['this page lost its Touch ID session; reload it and open the window again.', false],
+  presence_secret: ['this page has no Touch ID session (it was reloaded, or the window was reopened elsewhere); open the window again with Touch ID.', false],
   proof_required: ['this target is critical; confirm with Touch ID.', false],
   proof_invalid: ['the proof was not accepted; try again from http://localhost.', false],
   proof_expired: ['the proof took too long; try again.', false],

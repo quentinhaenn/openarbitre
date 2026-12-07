@@ -24,8 +24,8 @@ use crate::store::{block_on, map_apply, wait};
 /// The lock is polled this often while a window is open (D-2).
 pub const WATCH_PERIOD: Duration = Duration::from_secs(2);
 
-/// Name of the presence cookie (ST-85).
-pub const COOKIE: &str = "arbitre_presence";
+/// Request header carrying the window's secret on pilot routes (ST-85, D-9).
+pub const HEADER: &str = "X-Arbitre-Presence";
 
 /// Equality without an early exit on the first differing byte.
 fn ct_eq(a: &[u8], b: &[u8]) -> bool {
@@ -151,20 +151,17 @@ impl Presence {
         }
     }
 
-    /// `Set-Cookie` value for the open window's secret (ST-85); `None` when no window is open.
-    pub fn set_cookie(&self) -> Option<String> {
+    /// The open window's secret, for the `presence/open` reply only (ST-85); `None` when closed.
+    pub fn secret(&self) -> Option<String> {
         if !self.is_open() {
             return None;
         }
-        let s = guard(&self.0.state);
-        let v = s.secret.as_ref()?;
-        // No `Secure`: the page is served over http://localhost.
-        Some(format!("{COOKIE}={v}; HttpOnly; SameSite=Strict; Path=/"))
+        guard(&self.0.state).secret.clone()
     }
 
-    /// True when the request's `Cookie` headers carry the open window's secret (constant time).
+    /// True when one of the `X-Arbitre-Presence` values is the open window's secret (constant time).
     /// Pilot routes and the terminal routes call it (ST-85).
-    pub fn cookie_ok(&self, cookie_headers: &[String]) -> bool {
+    pub fn secret_ok(&self, values: &[String]) -> bool {
         if !self.is_open() {
             return false;
         }
@@ -172,11 +169,9 @@ impl Presence {
         let Some(secret) = s.secret.as_deref() else {
             return false;
         };
-        cookie_headers
-            .iter()
-            .flat_map(|h| h.split(';'))
-            .filter_map(|p| p.trim().strip_prefix(COOKIE)?.strip_prefix('='))
-            .fold(false, |ok, v| ct_eq(v.as_bytes(), secret.as_bytes()) | ok)
+        values.iter().fold(false, |ok, v| {
+            ct_eq(v.trim().as_bytes(), secret.as_bytes()) | ok
+        })
     }
 
     /// One thread while a window is open: a 2 s `Condvar` wait, then a lock read.
@@ -447,7 +442,13 @@ pub fn open(ctx: &Ctx, store: &SqliteStore, body: &Value) -> Outcome {
     verify_proof(ctx, store, proof, Purpose::Open, None)?;
     let m = minutes(store)?;
     ctx.presence.open(m);
-    state(ctx, store)
+    // The one place the secret leaves the server: the page keeps it in memory (D-9).
+    let secret = ctx.presence.secret().unwrap_or_default();
+    let mut o = state(ctx, store)?;
+    if let Value::Object(m) = &mut o {
+        m.insert("secret".into(), Value::Str(secret));
+    }
+    Ok(o)
 }
 
 /// `POST /api/presence/close`.

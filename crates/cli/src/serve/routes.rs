@@ -60,8 +60,8 @@ pub struct Req {
     pub hosts: Vec<String>,
     pub origins: Vec<String>,
     pub fetch_sites: Vec<String>,
-    /// Raw `Cookie` headers (ST-85).
-    pub cookies: Vec<String>,
+    /// `X-Arbitre-Presence` header values (ST-85).
+    pub presence: Vec<String>,
     pub content_length: Option<u64>,
 }
 
@@ -350,21 +350,14 @@ fn presence_route(
         "enrol" => presence::enrol(ctx, run.store, &b),
         _ => presence::remove(ctx, run.store, &b),
     };
-    let mut rep = outcome_reply(kind, "5.4", r);
-    if verb == "open"
-        && rep.refused.is_none()
-        && let Some(c) = ctx.presence.set_cookie()
-    {
-        rep.headers.push(("Set-Cookie".into(), c));
-    }
-    rep
+    outcome_reply(kind, "5.4", r)
 }
 
-/// `None` only for the open window's cookie (ST-85). Closed: the gate's `presence_required`
+/// `None` only for the open window's secret (ST-85). Closed: the gate's `presence_required`
 /// (rule 4.1), refused here so a window opened while the body is read lets nothing through (D-9).
-/// Open, cookie missing or wrong: `presence_cookie` (rule 5.5).
-pub fn cookie_refusal(ctx: &Ctx, req: &Req) -> Option<Reply> {
-    if ctx.presence.cookie_ok(&req.cookies) {
+/// Open, secret missing or wrong: `presence_secret` (rule 5.5).
+pub fn presence_refusal(ctx: &Ctx, req: &Req) -> Option<Reply> {
+    if ctx.presence.secret_ok(&req.presence) {
         return None;
     }
     let (rule, e) = match gate::window(ctx) {
@@ -372,7 +365,7 @@ pub fn cookie_refusal(ctx: &Ctx, req: &Req) -> Option<Reply> {
         Ok(()) => (
             "5.5",
             ActionError::refusal(
-                "presence_cookie",
+                "presence_secret",
                 "reload the page and open the presence window again",
             ),
         ),
@@ -408,7 +401,7 @@ fn pilot_route(
     };
     // A non-pilot action keeps the gate's `not_pilot_action` (ST-65 case 7).
     if a.pilot_only
-        && let Some(r) = cookie_refusal(ctx, req)
+        && let Some(r) = presence_refusal(ctx, req)
     {
         return r;
     }
@@ -611,7 +604,7 @@ mod tests {
             hosts: vec!["localhost:1".into()],
             origins: vec!["http://localhost:1".into()],
             fetch_sites: vec![],
-            cookies: vec![],
+            presence: vec![],
             content_length: None,
         };
         let modules = modules::all();

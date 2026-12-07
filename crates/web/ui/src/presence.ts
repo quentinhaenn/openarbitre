@@ -1,6 +1,6 @@
 // The Touch ID window: reading `GET /api/presence`, the chip text, and the WebAuthn glue.
 // The proof is checked by the server (ST-36); this file only asks the browser for it.
-import { list, num, post, read, str, type Obj, type Result } from './api.ts'
+import { list, num, post, read, setSecret, str, type Obj, type Result } from './api.ts'
 
 export type Presence = {
   open: boolean
@@ -71,10 +71,16 @@ export async function touchId(ask: Obj): Promise<{ ok: true; proof: Obj } | { ok
 
 export async function openWindow(): Promise<Result> {
   const p = await touchId({ purpose: 'open' })
-  return p.ok ? post('presence/open', { proof: p.proof }) : { ok: false, id: 'touch_id', message: p.text }
+  if (!p.ok) return { ok: false, id: 'touch_id', message: p.text }
+  const r = await post('presence/open', { proof: p.proof })
+  if (r.ok) setSecret(str(r.data, 'secret') ?? null)
+  return r
 }
 
-export const closeWindow = () => post('presence/close')
+export async function closeWindow(): Promise<Result> {
+  setSecret(null)
+  return post('presence/close')
+}
 
 export async function enrol(): Promise<Result> {
   const ch = await post('presence/challenge', { purpose: 'enrol' })

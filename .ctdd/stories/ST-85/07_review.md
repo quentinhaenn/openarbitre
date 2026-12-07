@@ -38,12 +38,13 @@ The cookie is set only by a successful `presence/open`, bound to the window, com
 - **Description**: `cookie_refusal` returned `None` when the window was closed; `pilot_route` then read the body (`input`) and `gate::go` checked `is_open` again. A local process sends headers with the window closed, trickles the body, and finishes it once the pilot opens the window: the gate sees it open and runs the action, no cookie ever checked. Reproduced with a body reader that opens the window on first read: the go ran (`refused: None`).
 - **Fix**: `cookie_refusal` returns `None` only when `cookie_ok` (which requires an open window and its secret). Closed: the gate's `presence_required` via `gate::window`, rule `4.1`, same as before for the page. In `pilot_route` it now runs after the action lookup and only for a `pilot_only` action, still before the body read, so an unknown action keeps its 404 and a non-pilot one keeps `not_pilot_action` (ST-65 case 7, `tests/serve.rs`, which the first version of the fix broke). The test failed before the fix and passes after. Story RG-ST85-4 and D-9 amended.
 
-### [MAJOR, open, pilot decision] R-2: cookies are not isolated by port
+### [MAJOR, fixed in this PR, pilot decision 2026-12-07: option (b)] R-2: cookies are not isolated by port
 - **Ref**: Need ("an agent session reaching loopback"), RFC 6265 §8.5 ("cookies do not provide isolation by port"); SameSite compares scheme and registrable domain, port ignored, so `http://localhost:5173` is same-site with the arbitre page.
 - **Description**: during an open window, any request from the pilot's browser to `http://localhost:<any port>` carries `arbitre_presence`. An agent session that runs a dev server and asks the pilot to look at a preview receives the secret, then forges `Origin`/`Sec-Fetch-Site` as before. `HttpOnly` does not help: the server reads the header.
+- **Resolution**: option (b) implemented in this PR (secret in the `presence/open` body, in page memory, `X-Arbitre-Presence` header; no cookie). Names above (`cookie_refusal`, `cookie_ok`) are now `presence_refusal`, `secret_ok`.
 - **Options**: (a) accept and keep it as a documented limit (done in D-9); (b) hand the secret to the page in the `presence/open` body, kept in JS memory and sent as a request header on pilot calls: no port leak, exposed only to a script running in the arbitre page (CSP is strict); amends RG-ST85-1 and RG-ST85-5; (c) both. Recommendation: (b), small (one header read server side, one `fetch` option in the UI), its own story.
 
-### [MINOR] R-3: PR body advice for #305 is obsolete
+### [MINOR, fixed] R-3: PR body advice for #305 is obsolete
 - The PR body tells #305 that `cookie_refusal` lets a closed window through and to check `is_open` separately. After R-1 one call suffices. Update the PR body before merging #305.
 
 ### [INFO] R-4: pre-existing failure without `--all-features`
