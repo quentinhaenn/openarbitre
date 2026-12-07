@@ -1,0 +1,124 @@
+// The orchestrator line, chat words and session order (ST-50). Run: node --test src/
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { ageWords, deliveryWords, firstRepo, groupSessions, lineOf, needsWindow, pilotText, sendable, toOrchestrator, toOrchestrators, toPushes, toThread, type ThreadRow } from './orchestrator.ts'
+import { GREYED } from './greyed.ts'
+
+const row = { project: 'acme', session: 's-1', state: 'active', doing: 'reviewing ST-39', doing_age_secs: 90, pending_messages: 0, alert: '', role_gap: 'no' }
+
+test('the line of a working orchestrator: label, doing, no age under two minutes', () => {
+  assert.deepEqual(lineOf(toOrchestrator(row)!), { label: 'Working', doing: 'reviewing ST-39', age: undefined, pending: undefined, alert: undefined, warn: undefined })
+})
+
+test('the age shows from two minutes in minutes, hours, days', () => {
+  assert.equal(ageWords(89), undefined)
+  assert.equal(ageWords(119), undefined)
+  assert.equal(ageWords(120), '2 min ago')
+  assert.equal(ageWords(3599), '59 min ago')
+  assert.equal(ageWords(7200), '2 h ago')
+  assert.equal(ageWords(172800), '2 d ago')
+  assert.equal(lineOf(toOrchestrator({ ...row, doing_age_secs: 7200 })!).age, '2 h ago')
+})
+
+test('an age without a doing line is not shown', () => {
+  assert.equal(lineOf(toOrchestrator({ ...row, doing: '', doing_age_secs: 7200 })!).age, undefined)
+})
+
+test('pending messages agree in number, alert and model gap are said', () => {
+  assert.equal(lineOf(toOrchestrator({ ...row, pending_messages: 1 })!).pending, '1 message not received yet')
+  assert.equal(lineOf(toOrchestrator({ ...row, pending_messages: 2 })!).pending, '2 messages not received yet')
+  const l = lineOf(toOrchestrator({ ...row, state: 'waiting_permission', alert: 'waiting for permission', role_gap: 'yes' })!)
+  assert.deepEqual([l.label, l.alert, l.warn], ['Waiting for your permission', 'waiting for permission', 'It runs on a model other than its role’s.'])
+  assert.equal(lineOf(toOrchestrator({ ...row, state: 'weird' })!).label, 'Unknown: no recent report')
+})
+
+test('a malformed orchestrator row is dropped, not thrown', () => {
+  assert.equal(toOrchestrator({ session: 's' }), null)
+  assert.equal(toOrchestrator({ project: 'p' }), null)
+  const m = toOrchestrators({ orchestrators: [row, { project: 'x' }, 7, { ...row, project: 'beta', session: 's-2' }] })
+  assert.deepEqual([...m.keys()], ['acme', 'beta'])
+  assert.equal(toOrchestrators({}).size, 0)
+})
+
+const p = (state: string, waitingOn = '', attempts = 0, error = ''): ThreadRow => ({ id: 'x', at: 1, from: 'pilot', text: 't', state, attempts, error, waitingOn })
+
+test('the seven delivery sentences', () => {
+  assert.equal(deliveryWords(p('pending', 'active')), 'Waiting: the orchestrator is working')
+  assert.equal(deliveryWords(p('pending', 'waiting_permission')), 'Waiting: it needs your permission (see its request)')
+  assert.equal(deliveryWords(p('pending', 'unknown')), 'Waiting: the session is not reachable')
+  assert.equal(deliveryWords(p('pending', 'not_found')), 'Waiting: the session is not reachable')
+  assert.equal(deliveryWords(p('pending', 'inactive')), 'Sending')
+  assert.equal(deliveryWords(p('pending', 'stopped')), 'Sending')
+  assert.equal(deliveryWords(p('delivered')), 'Delivered')
+  assert.equal(deliveryWords(p('failed', '', 5, 'resume_refused')), 'Not delivered after 5 tries: resume_refused')
+  assert.equal(deliveryWords(p('failed', '', 1)), 'Not delivered after 1 try')
+  assert.equal(deliveryWords(p('skipped')), 'Not delivered: the session was returned')
+  assert.equal(deliveryWords(p('pending', 'active'), 'the session'), 'Waiting: the session is working')
+})
+
+test('an orchestrator row or an unknown state has no delivery words', () => {
+  assert.equal(deliveryWords({ ...p('delivered'), from: 'orchestrator' }), '')
+  assert.equal(deliveryWords(p('odd')), '')
+})
+
+test('the thread keeps the server order and drops malformed rows', () => {
+  const t = toThread({
+    messages: [
+      { id: 'push-b', from: 'pilot', at: '1000', text: 'hi', state: 'pending', attempts: 0, error: '', waiting_on: 'active' },
+      { id: 'm-1', from: 'orchestrator', at: '2000', text: 'plan ready' },
+      { id: 'm-2', from: 'someone', at: '3000', text: 'x' },
+      { from: 'pilot', at: '4000', text: 'no id' },
+      { id: 'm-3', from: 'pilot', text: 'no time' },
+      { id: 'm-4', from: 'pilot', at: '', text: 'blank time' },
+    ],
+  })
+  assert.deepEqual(t.map((r) => [r.id, r.at, r.from, r.waitingOn]), [['push-b', 1000, 'pilot', 'active'], ['m-1', 2000, 'orchestrator', '']])
+})
+
+test('the pilot text comes out of the stored push line, else the line whole', () => {
+  assert.equal(pilotText('OpenArbitre: message from the pilot: where are we? [push-a]', 'push-a'), 'where are we?')
+  assert.equal(pilotText('OpenArbitre: message from the pilot: x [push-b]', 'push-a'), 'OpenArbitre: message from the pilot: x [push-b]')
+  assert.equal(pilotText('odd line', 'push-a'), 'odd line')
+  assert.equal(pilotText('OpenArbitre: message from the pilot:  [push-a]', 'push-a'), '')
+})
+
+test('the pushes of a session: pilot origin only, a pending one waits on the session state', () => {
+  const r = toPushes({ pushes: [
+    { id: 'a', origin: 'pilot', created_at: '5', state: 'pending', attempts: 0, error: '', text: 'OpenArbitre: message from the pilot: one [a]' },
+    { id: 'b', origin: 'gesture:g1', created_at: '6', state: 'pending', text: 'x' },
+    { id: 'c', origin: 'pilot', created_at: '7', state: 'delivered', text: 'OpenArbitre: message from the pilot: two [c]' },
+    { origin: 'pilot', created_at: '8', state: 'pending' },
+  ] }, 'waiting_permission')
+  assert.deepEqual(r.map((x) => [x.id, x.text, x.waitingOn]), [['a', 'one', 'waiting_permission'], ['c', 'two', '']])
+})
+
+test('sessions go orchestrator, its children, the rest, each in server order', () => {
+  const s = (id: string, parent = '') => ({ id, parent })
+  const out = groupSessions([s('A'), s('O'), s('B', 'X'), s('C', 'O'), s('D', 'O')], 'O').map((x) => x.id)
+  assert.deepEqual(out, ['O', 'C', 'D', 'A', 'B'])
+  assert.deepEqual(groupSessions([s('A'), s('B', 'O')], undefined).map((x) => x.id), ['A', 'B'])
+})
+
+test('the window message is absent only while the window is open', () => {
+  assert.equal(needsWindow(true), null)
+  assert.match(needsWindow(false)!, /Touch ID window/)
+  assert.match(needsWindow(undefined)!, /Touch ID window/)
+})
+
+test('the start takes the first repository with an absolute path', () => {
+  assert.equal(firstRepo(['rel', '/a/b', '/c']), '/a/b')
+  assert.equal(firstRepo([]), undefined)
+  assert.equal(firstRepo(['rel']), undefined)
+})
+
+test('a blank box sends nothing; the text is trimmed at the ends only', () => {
+  assert.equal(sendable('   \n'), null)
+  assert.equal(sendable(' a  b '), 'a  b')
+})
+
+test('the orchestrator and message entries of the greyed list are gone, the terminal says ST-51', () => {
+  assert.equal('orchestrator' in GREYED, false)
+  assert.equal(GREYED.messages.story, 'ST-51')
+  assert.match(GREYED.messages.what, /terminal/i)
+  assert.equal(GREYED.answerText.story, 'ST-50, ST-51 (chat with a session)')
+})
