@@ -16,7 +16,7 @@ Version 2 (DA findings F-1 to F-5 folded). Two PRs: docs (phases 1 to 5), code (
 
 ### Under-engineering flagged
 - "Check live state" does not unlock today (A-1). Said in the PR body and in the arbitrations.
-- Same-second regrant stays locked (A-4); ceiling noted in the rule's doc line.
+- Same-millisecond regrant stays locked (A-4); ceiling noted in the rule's doc line.
 
 ### Risks
 | # | Risk | Prob. | Impact | Mitigation |
@@ -30,7 +30,7 @@ Version 2 (DA findings F-1 to F-5 folded). Two PRs: docs (phases 1 to 5), code (
 
 ### T-1: the rule and the refusal
 - Zone: Full. Refs: RG-1.1, RG-1.2, RG-1.3, INV-1, INV-2. Depends: none.
-- Do: `OUTCOME_UNKNOWN` in `refusal.rs`; `outcome_unknown_since_go(&Extension) -> bool` in `exec.rs` (compares with `Res::Unknown.as_str()`); step 4b in `take_checks`; unit tests of the table (boundaries: equal, one second before, one second after; unreadable; failure; success; absent go).
+- Do: `OUTCOME_UNKNOWN` in `refusal.rs`; `outcome_unknown_since_go(&Extension) -> bool` in `exec.rs` (compares with `Res::Unknown.as_str()`); step 4b in `take_checks`; unit tests of the table (boundaries: equal, one before, one after; unreadable; failure; success; absent go).
 - Done when: unit tests pass; the order test shows not_authorized, then outcome_unknown, then not_playable. Size S.
 
 ### T-2: the session's next line

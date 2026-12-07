@@ -631,9 +631,14 @@ fn a_request_that_recovers_a_lost_run_never_launches() {
     assert_eq!(shown["outcome"]["cause"], "lost");
     assert!(shown.get("outcome").unwrap().get("code").is_none());
     assert!(shown.get("run_lost").is_none());
-    // asked again, the kept go runs
-    c.run(&id, &[]);
-    until("second run", || c.log(&id).matches("--- run").count() == 2);
+    // ST-72: asked again, the kept go is locked by the unknown outcome; recovering again changes nothing
+    assert_eq!(c.refusal_of(&id, &[]), "gesture_outcome_unknown");
+    assert_eq!(
+        c.ok(&["agents", "exec", "recover"])["recovered"],
+        serde_json::json!([])
+    );
+    assert_eq!(c.refusal_of(&id, &[]), "gesture_outcome_unknown");
+    assert_eq!(c.log(&id).matches("--- run").count(), 1);
 }
 
 #[test]
@@ -756,6 +761,235 @@ fn any_pending_source_read_other_than_closed_is_cleared_and_closes_nothing() {
         assert!(c.field(&id, "pending_source_read").is_empty(), "{value}");
         assert_eq!(c.status(&id), "active", "{value}");
     }
+}
+
+// ---- ST-72: no re-run on an unknown outcome ----
+
+use serde_json::json;
+use support::surfaces::{Env, Surface, cli::Cli, gui::Gui, mcp::Mcp};
+
+impl Ctx {
+    /// A non-critical (or `--target prod` critical) request whose run timed out: outcome unknown.
+    /// The command appends a line to `runs.txt`, so `runs()` counts the launches.
+    fn unknown_run(&self, n: u32, extra: &[&str]) -> String {
+        self.set_d_exec(1);
+        let id = self.granted("hang", &format!("echo x >> runs.txt; sleep {n}"), extra);
+        self.run(&id, &[]);
+        assert_eq!(self.settled(&id)["result"], "unknown");
+        assert_eq!(self.runs(), 1);
+        id
+    }
+
+    fn runs(&self) -> usize {
+        std::fs::read_to_string(self.copy.join("runs.txt")).map_or(0, |t| t.lines().count())
+    }
+
+    fn outcome_at(&self, id: &str) -> i64 {
+        serde_json::from_str::<Json>(&self.field(id, "last_outcome")).unwrap()["at"]
+            .as_i64()
+            .unwrap()
+    }
+
+    fn go_at(&self, id: &str, at: i64) {
+        let fp = self.field(id, "fingerprint");
+        self.put(
+            id,
+            "authorized",
+            &json!({"at": at, "fingerprint": fp}).to_string(),
+        );
+    }
+
+    fn env(&self, vars: &[(&str, &str)]) -> Env {
+        Env {
+            store: self.store.clone(),
+            vars: vars
+                .iter()
+                .map(|(k, v)| ((*k).into(), (*v).into()))
+                .collect(),
+        }
+    }
+
+    /// `(exit code, refusal id or "")` of `agents.gesture.run` on a surface.
+    fn run_on(&self, s: &dyn Surface, vars: &[(&str, &str)], id: &str) -> (u8, String) {
+        let called = s.call(
+            &self.env(vars),
+            "agents.gesture.run",
+            &json!({"gesture": id}),
+        );
+        let rid = called.doc["error"]["id"].as_str().unwrap_or("").to_string();
+        (called.code, rid)
+    }
+
+    fn nothing_launched(&self, id: &str) {
+        assert_eq!(self.runs(), 1, "no second launch");
+        assert!(self.field(id, "executing").is_empty());
+        assert!(
+            !self.field(id, "authorized").is_empty(),
+            "the go is untouched"
+        );
+        assert!(self.field(id, "stale").is_empty(), "no stale marker");
+    }
+}
+
+#[test]
+fn a_locked_request_is_refused_on_the_cli_the_session_and_the_page() {
+    // PROP-ST72-1, matrix 3, 16
+    let c = ctx("st72-surfaces");
+    let _reap = Reaper("sleep 3011");
+    let id = c.unknown_run(3011, &[]);
+    let refused = (1, "gesture_outcome_unknown".to_string());
+    assert_eq!(c.run_on(&Cli, &[], &id), refused, "cli");
+    assert_eq!(c.run_on(&Cli, S1, &id), refused, "cli as the session");
+    assert_eq!(c.run_on(&Mcp, S1, &id), refused, "mcp, as the session does");
+    assert_eq!(
+        c.run_on(&Gui, &[], &id),
+        refused,
+        "the page route, as the pilot"
+    );
+    c.nothing_launched(&id);
+    // the session's reading: still `authorized`, and told not to run
+    let r = c.reading(&id);
+    assert_eq!(r["state"], "authorized");
+    assert!(
+        r["next"]
+            .as_str()
+            .unwrap()
+            .starts_with("the last run's outcome is unknown or unreadable: do not run it again"),
+        "{r}"
+    );
+}
+
+#[test]
+fn withdrawing_and_granting_again_unlocks() {
+    // PROP-ST72-2, matrix 5, 9. The pilot's withdraw and grant need presence (the page's own
+    // route), so they are written into the store as in the other tests of this file.
+    let c = ctx("st72-unlock");
+    let _reap = Reaper("sleep 3012");
+    let id = c.unknown_run(3012, &[]);
+    assert_eq!(c.run_on(&Cli, S1, &id).1, "gesture_outcome_unknown");
+    c.put(&id, "authorized", "");
+    assert_eq!(c.run_on(&Cli, S1, &id).1, "gesture_not_authorized");
+    assert_eq!(c.run_on(&Mcp, S1, &id).1, "gesture_not_authorized");
+    c.go_at(&id, c.outcome_at(&id) + 1000);
+    assert_eq!(c.run_on(&Mcp, S1, &id), (0, String::new()));
+    until("second launch", || c.runs() == 2);
+}
+
+#[test]
+fn the_go_time_against_the_outcome_time_is_inclusive() {
+    // matrix 4, 5: equal locks, one millisecond later runs; a failure outcome never locks
+    let c = ctx("st72-boundary");
+    let _reap = Reaper("sleep 3013");
+    let id = c.unknown_run(3013, &[]);
+    let at = c.outcome_at(&id);
+    c.go_at(&id, at);
+    assert_eq!(
+        c.run_on(&Cli, S1, &id).1,
+        "gesture_outcome_unknown",
+        "equal times"
+    );
+    c.go_at(&id, at - 1);
+    assert_eq!(
+        c.run_on(&Cli, S1, &id).1,
+        "gesture_outcome_unknown",
+        "go older"
+    );
+    c.go_at(&id, at + 1);
+    assert_eq!(c.run_on(&Cli, S1, &id), (0, String::new()), "go newer");
+    until("second launch", || c.runs() == 2);
+}
+
+#[test]
+fn a_critical_request_keeps_its_not_authorized_refusal_and_a_new_go_runs() {
+    // matrix 6, 7
+    let c = ctx("st72-critical");
+    c.settings("[\"prod\"]");
+    let _reap = Reaper("sleep 3014");
+    let id = c.unknown_run(3014, &["--target", "prod"]);
+    assert!(c.field(&id, "authorized").is_empty(), "consumed");
+    assert_eq!(c.run_on(&Cli, S1, &id).1, "gesture_not_authorized");
+    c.go_at(&id, c.outcome_at(&id) + 1);
+    assert_eq!(c.run_on(&Cli, S1, &id), (0, String::new()));
+    until("second launch", || c.runs() == 2);
+}
+
+#[test]
+fn eight_requests_on_a_locked_request_all_refuse_and_launch_nothing() {
+    // PROP-ST72-3, matrix 18
+    let c = ctx("st72-race");
+    let _reap = Reaper("sleep 3015");
+    let id = c.unknown_run(3015, &[]);
+    let kids: Vec<_> = (0..8)
+        .map(|_| {
+            c.run_cmd(&id, S1, &[])
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    for k in kids {
+        let d: Json = serde_json::from_slice(&k.wait_with_output().unwrap().stdout).unwrap();
+        assert_eq!(d["error"]["id"], "gesture_outcome_unknown", "{d}");
+    }
+    c.nothing_launched(&id);
+}
+
+#[test]
+fn an_unknown_outcome_written_after_the_check_still_stops_the_launch() {
+    // ST-72 race: another take ends unknown between this take's read and its launch
+    let c = ctx("st72-race-recheck");
+    let id = c.granted("raced", "echo x >> runs.txt", &[]);
+    let pause = c.store.parent().unwrap().join("pause");
+    std::fs::write(&pause, "").unwrap();
+    let k = c
+        .run_cmd(
+            &id,
+            &[("ARBITRE_TEST_PAUSE_FILE", pause.to_str().unwrap())],
+            &[],
+        )
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    until("the take reached the pause", || c.log_exists(&id));
+    let unknown = json!({"result": "unknown", "at": NOW + 900_000, "copy_changed": false, "cause": "timeout"});
+    c.put(&id, "last_outcome", &unknown.to_string());
+    std::fs::remove_file(&pause).unwrap();
+    let d: Json = serde_json::from_slice(&k.wait_with_output().unwrap().stdout).unwrap();
+    assert_eq!(d["error"]["id"], "gesture_outcome_unknown", "{d}");
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(c.runs(), 0, "never launched");
+    assert!(c.field(&id, "executing").is_empty());
+}
+
+#[test]
+fn an_unreadable_outcome_with_a_go_held_fails_closed() {
+    // A-3 after the independent review
+    let c = ctx("st72-unreadable");
+    let id = c.granted("garbled", "echo x >> runs.txt", &[]);
+    c.put(&id, "last_outcome", "not json");
+    assert_eq!(c.run_on(&Cli, S1, &id).1, "gesture_outcome_unknown");
+    assert_eq!(c.runs(), 0);
+    let r = c.reading(&id);
+    assert_eq!(r["state"], "authorized");
+    assert!(
+        r["next"].as_str().unwrap().contains("do not run it again"),
+        "{r}"
+    );
+}
+
+#[test]
+fn a_failed_run_with_the_go_kept_is_not_locked() {
+    // matrix 2: the lock is for unknown only
+    let c = ctx("st72-failure");
+    let id = c.granted("fails", "echo x >> runs.txt; exit 3", &[]);
+    c.run(&id, &[]);
+    c.settled(&id);
+    assert_eq!(c.run_on(&Cli, S1, &id), (0, String::new()));
+    until("second launch", || c.runs() == 2);
 }
 
 #[test]
