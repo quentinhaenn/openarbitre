@@ -1,6 +1,6 @@
 # Arbitrations for Quentin: ST-25
 
-Defaults below are taken (recorded in `state.json` as "default (pending Quentin)") and the work continues; a different answer is cheap to apply unless noted. G-3 itself (the labelling) is your gesture, described in `04_plan.md`.
+**Answered by Quentin, 2026-12-07: A-1 to A-7 all accepted as recommended** (recorded in `state.json`). G-3 itself (the labelling) is your gesture, described in `04_plan.md`.
 
 ## A-1 : Size of the set
 - **Question**: how many cases will you label.
