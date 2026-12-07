@@ -1,17 +1,23 @@
 // Knowledge (what a project knows): real search and read (`arbitre.memory.*`), one scope at a time, a project or a global scope; the notes of a request are in its panel.
 import { BookOpen, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { list, num, str, strings, type Obj } from '../api.ts'
+import { list, num, post, str, strings, Unreachable, type Obj, type Result } from '../api.ts'
+import { sentence } from '../card.ts'
+import { answerWait } from '../day.ts'
 import { GLOBAL_SCOPES } from '../projects.ts'
+import { alertOf, CONFIRM_NOTE, QUESTION_NEEDS, statementOf } from '../questions.ts'
 import { href } from '../route.ts'
-import { useRead } from '../store.tsx'
-import { Badge, Button, Card, cx, Empty } from '../ui.tsx'
+import { useRead, useStore } from '../store.tsx'
+import { Badge, Button, Card, CardHead, cx, Empty } from '../ui.tsx'
+import { Questions } from './Questions.tsx'
 
 type Note = { id: string; statement: string; kinds: string[]; author?: string; verified: boolean; withdrawn: boolean }
 const toNote = (o: Obj): Note | null =>
   str(o, 'id') ? { id: str(o, 'id')!, statement: str(o, 'statement') ?? '', kinds: strings(o, 'kinds'), author: str(o, 'author'), verified: o.verified === true, withdrawn: o.withdrawn === true } : null
 
 export function Knowledge() {
+  const st = useStore()
+  const [typed, setTyped] = useState('')
   const projects = useRead('arbitre.memory.project.list')
   const declared = projects?.ok ? list(projects.data, 'projects').flatMap((p) => str(p, 'name') ?? []) : []
   const names = projects?.ok ? [...declared, ...GLOBAL_SCOPES] : []
@@ -26,6 +32,23 @@ export function Knowledge() {
   const notes = project && search?.ok ? list(search.data, 'results').flatMap((o) => toNote(o) ?? []) : []
   const cur = notes.find((n) => n.id === open) ?? notes[0]
   const detail = useRead('arbitre.memory.read', { project, id: cur?.id ?? '' })
+  const alerted = useRead('arbitre.memory.search', { project, words: '', kinds: [], include_withdrawn: false, states: ['alerted'] }, !!project)
+  const alerts = project && alerted?.ok ? list(alerted.data, 'results').flatMap((o) => { const a = alertOf(o); return a && str(o, 'id') ? [{ id: str(o, 'id')!, statement: str(o, 'statement') ?? '', ...a }] : [] }) : []
+  const winOpen = st.presence?.open === true
+  const seenWait = answerWait(st.can(QUESTION_NEEDS.seen).real, winOpen)
+  const said = (x: Result | null, ok: string) => st.setSay(!x ? { ok: false, text: 'Nothing was sent: the window closed or another action is running.' } : x.ok ? { ok: true, text: ok } : { ok: false, text: sentence(x.id, x.message) })
+  const markSeen = async (id: string) => said(await st.run('arbitre.memory.seen', { id }), 'Marked as seen.')
+  const attest = async (action: 'confirm' | 'correct', input: Obj, ok: string) => {
+    try {
+      said(await post(`arbitre.memory.${action}`, { project, ...input }), ok)
+      if (action === 'correct') setTyped('')
+      st.reload()
+    } catch (e) {
+      if (!(e instanceof Unreachable)) throw e
+      st.setSay({ ok: false, text: 'The server cannot be reached. Nothing was sent.' })
+    }
+  }
+  const newStatement = statementOf(typed)
   const atts = detail?.ok && cur ? list(detail.data, 'attestations') : []
   return (
     <div className="space-y-5">
@@ -35,6 +58,20 @@ export function Knowledge() {
       </div>
       {projects?.ok && declared.length === 0 && <Empty icon={BookOpen} title="No project declared" sub="Knowledge is kept per project." />}
       <a className="inline-block text-[13px] text-indigo-700 hover:underline" href={href({ page: 'new-project' })}>New project</a>
+      <Questions />
+      {alerts.length > 0 && (
+        <Card>
+          <CardHead title="Alerted notes" sub="A session undid something you confirmed." />
+          <ul>
+            {alerts.map((a) => (
+              <li key={a.id} className="flex items-center gap-3 border-t border-zinc-100 px-4 py-2.5">
+                <span className="min-w-0 flex-1"><span className="block truncate font-medium">{a.statement}</span><span className="text-xs text-zinc-600">{a.text}{a.seen && ' (seen)'}</span></span>
+                {!a.seen && <Button size="sm" disabled={!!seenWait} title={seenWait ?? undefined} onClick={() => void markSeen(a.id)}>Mark as seen</Button>}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       {names.length > 0 && (
         <form className="flex items-center gap-3" onSubmit={(e) => { e.preventDefault(); setWords(q) }}>
           <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className="h-10 rounded-lg border border-zinc-300 bg-white px-2">
@@ -66,6 +103,14 @@ export function Knowledge() {
               <ul className="mt-1 space-y-0.5 text-[13px] text-zinc-700">
                 {atts.map((a) => <li key={str(a, 'id')}>{str(a, 'author')}{num(a, 'at') !== undefined && ` · ${new Date(num(a, 'at')!).toLocaleString('en-GB')}`}</li>)}
               </ul>
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <Button size="sm" disabled={!st.can(QUESTION_NEEDS.confirm).real} onClick={() => void attest('confirm', { id: cur.id }, 'Confirmed.')}>Confirm</Button>
+                <span className="text-xs text-zinc-600">{CONFIRM_NOTE}</span>
+              </div>
+              <form className="mt-3 flex items-center gap-3" onSubmit={(e) => { e.preventDefault(); if (newStatement) void attest('correct', { id: cur.id, statement: newStatement }, 'Corrected.') }}>
+                <input aria-label="Corrected statement" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="New statement" className="h-9 flex-1 rounded-lg border border-zinc-300 bg-white px-3" />
+                <Button size="sm" type="submit" disabled={!newStatement || !st.can(QUESTION_NEEDS.correct).real} title={newStatement ? undefined : 'Write the new statement first.'}>Correct</Button>
+              </form>
             </Card>
           )}
         </div>
