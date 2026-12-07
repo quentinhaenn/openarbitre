@@ -1,0 +1,4 @@
+# ST-26 zones: the extractor and its Rust facts are Supporting / Std; coverage is Core / Full.
+# The dev binary is already Gen (ST-25); crates/diff/src/{facts,check,lib}.rs and the wiring keep their zones.
+Std = ["crates/diff/src/extract/**", "crates/diff/src/rust/structure.rs"]
+Full = ["crates/diff/src/coverage.rs"]
