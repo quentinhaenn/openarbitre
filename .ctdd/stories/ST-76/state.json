@@ -7,7 +7,7 @@
     "1_story": {
       "status": "to_validate",
       "file": ".ctdd/stories/ST-76/01_story.md",
-      "note": "v3 (refocus); phases 1 to 4 in one sheet"
+      "note": "v3.1 (refocus + pass-3 fixes); phases 1 to 4 in one sheet"
     },
     "2_specs": {
       "status": "to_validate",
@@ -36,7 +36,7 @@
       "file": ".ctdd/stories/ST-76/05_da_review.md",
       "verdict": "RESERVES",
       "iteration": 3,
-      "note": "pass 3 (last): F-15..F-21 resolved or partly; majors F-24 base commit, F-25 Light precheck vs A-11, F-26 Repo port, F-27 send-back note/resume"
+      "note": "pass 3 (last) done and folded into v3.1: F-24..F-27 and minors fixed; no further pass; pilot gives the plan go"
     },
     "6_skeleton": {
       "status": "todo"
@@ -81,25 +81,25 @@
     },
     "T-6": {
       "status": "todo",
-      "note": "confirmation bound to sheet digest",
+      "note": "digest-bound confirmation, note on back-phase, resume widening, stored base",
       "at": "2026-12-07T00:00:00Z",
       "pr": 2
     },
     "T-7": {
       "status": "todo",
-      "note": "contract text: CONTRIBUTING.md, glossary",
+      "note": "contract text: CONTRIBUTING.md, glossary (incl. worktree_add_at)",
       "at": "2026-12-07T00:00:00Z",
       "pr": 2
     },
     "T-8": {
       "status": "todo",
-      "note": "machine and launch path",
+      "note": "machine, launch path, Repo::worktree_add_at",
       "at": "2026-12-07T00:00:00Z",
       "pr": 3
     },
     "T-9": {
       "status": "todo",
-      "note": "cap alert on the screen",
+      "note": "cap alert and warnings on the screen",
       "at": "2026-12-07T00:00:00Z",
       "pr": 3
     }

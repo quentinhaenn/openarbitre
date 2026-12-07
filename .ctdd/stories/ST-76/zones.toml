@@ -6,6 +6,9 @@ Std = [
   "crates/agents/src/cycle.rs",
   "crates/agents/src/sheet.rs",
   "crates/agents/src/precheck.rs",
+  "crates/core/src/ports.rs",
+  "crates/core/src/sim_ports.rs",
+  "crates/sources/src/git.rs",
 ]
 Gen = [
   "crates/web/ui/src/screens/Progress.tsx",
