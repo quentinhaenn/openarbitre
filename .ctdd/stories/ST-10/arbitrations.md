@@ -22,6 +22,7 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Default**: (a). Climbs the ladder: no new dependency, no foundation amendment for HTTP. Cost: a runtime dependency on `curl` (clear `Unreachable` message when missing) and a subprocess per call.
 - **Recommendation**: (a), hardened as in RG-ST10-6. Reversible: `http.rs` is the only file that changes if (b) or (c) is chosen later (that would be an amendment then).
 - **Trade-off, honest (independent read)**. curl: secrets cross a pipe to a child and rest on four things being right (argv, `-q`, binary path, stderr), each now a test; no TLS code to own, system trust store (works behind a corporate CA), zero new crates; but a process per call (about 300 ms), a runtime dependency (absent on minimal containers and Windows) and a config grammar to escape. `ureq` + rustls (unverified here: confirm features and crate count with `cargo tree` first): secrets never leave the process, no argv/stdin/env/curlrc/stderr surface; costs a foundation amendment, a TLS stack (ring or aws-lc, C compile) in a tree that has none, bundled roots by default (a corporate CA needs `rustls-platform-verifier`), and proxy-variable support to verify against the observer (CONTRIBUTING: a client ignoring the proxy variables escapes it). For a tool holding a Google refresh token (c) is the stronger design and (a) the cheaper one; (a) is acceptable only with the hardening, which the plan now tests.
+- **Decision (Quentin, 2026-12-07):** hardened system `curl` kept.
 
 ## A-4: How are recorded responses captured without secrets?
 - **Options**: (a) synthetic fixtures written from the API reference (example.com addresses), checked against one real run by counts per event kind (`calendar status`, no titles). (b) real responses redacted by hand. (c) a record mode in the tool.
@@ -33,6 +34,7 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Default**: (a). It departs from the v3 sheet: say so if you want (b). ST-09 and ST-11 already settled the behaviour without a cache, and (b) touches the Full-zone `plan` crate and the declared outputs of three actions.
 - **Recommendation**: (a) now; (b) as a follow-up story if a real unreachable morning shows it matters. Reversible.
 - **Independent read**: the fallback is not silent (ST-09 AC-2.2 names the cause; ST-11 deposits "calendar not read: capacity not up to date, no new question" and asks nothing). What remains: an interactive `plan.day` on a day full of meetings shows the full setting with one line of cause. Options: (a) as is; (a+) keep (a) and make every `plan.*` output that fell back carry the cause on its first line, a check owned by ST-09/ST-13's tests, not here; (b) cache. Recommend (a+) as a note to those stories; (b) only after a real incident.
+- **Decision (Quentin, 2026-12-07):** fallback to the simulated calendar kept, with the cause on the first line of every `plan.*` output that fell back (A-5 (a+)).
 
 ## A-6: Does `arbitre-calendar` import the `Agenda` port from `arbitre-plan`?
 - **Options**: (a) yes (fewer lines, one type). (b) no: the crate has its own `CalEvent` and error enum, the CLI wiring converts.
@@ -44,6 +46,7 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Default**: (a), conditional on one measurement in T-6: an item created by `arbitre` through `keyring` must be readable by a byte-identical copy and refused to `security find-generic-password -w` (S8 Q1 method). If not, (b) with a second, noted amendment. Until you answer, code that does not need the crate (PR 1, T-4, T-5) goes ahead; T-6 waits.
 - **Recommendation**: (a). **Amendment requested: `keyring` 4.2.0, `default-features = false`, plus the feature(s) T-6 finds necessary, in `[workspace.dependencies]`.**
 - **Independent read**: the wording "macOS native feature" does not match keyring 4.x (a facade over `keyring-core` and separate store crates; ST-01 found `default-features = false` alone fails to compile and needs `v1`). It exposes no ACL control either, so "bound to the binary" rests on `SecItemAdd`'s default, to be measured. The amendment to grant is therefore "keyring 4.2.0 and the crates its macOS feature pulls (exact list at T-6), with the `security-framework` fallback pre-approved if the measurement fails". Recommend granting that conditional wording now.
+- **Decision (Quentin, 2026-12-07):** `keyring` 4.2.0 granted as a foundation amendment, with the `security-framework` fallback pre-approved if the T-6 measurement fails. To verify on crates.io (version, features, crates pulled) and to declare in the PR that adds the dependency.
 
 ## A-8: Which calendar(s)?
 - **Default**: `primary` of the first stored account, in id order. Credentials and the account id are per account from the start (BL-2: `google:<account id>`), and no code assumes one account; BL-2 adds the loop and `calendarList` (which needs `calendar.calendarlist.readonly`, a scope change, so one more consent then).
@@ -51,3 +54,8 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 
 ## A-9: Linux
 - **Default**: a 0600 file store (S8 fallback), documented limit; `systemd-creds` and Secret Service are a later story. The pilot is on macOS.
+
+## Review points (decided)
+- **Decision (Quentin, 2026-12-07):** case 24b wording fixed in `02_specs.md` ("third call is clamped to the budget left").
+- **Decision (Quentin, 2026-12-07):** `crates/calendar/src/http.rs` is proposed in zone Std.
+- **Decision (Quentin, 2026-12-07):** the test-only store selector is made testable in PR 2.

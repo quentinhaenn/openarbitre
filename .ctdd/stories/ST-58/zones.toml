@@ -1,0 +1,12 @@
+# ST-58 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/agents/src/{pilot,refusal}.rs and crates/cli/src/wiring/agents_pilot.rs (a pilot action on a request that can hold a go).
+Std = [
+  "crates/cli/src/wiring/agents_reply.rs",
+]
+Gen = [
+  "crates/web/ui/src/card.ts",
+  "crates/web/ui/src/greyed.ts",
+  "crates/web/ui/src/store.tsx",
+  "crates/web/ui/src/screens/Needs.tsx",
+  "crates/web/ui/src/screens/Panel.tsx",
+]
