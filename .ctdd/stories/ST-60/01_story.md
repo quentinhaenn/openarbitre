@@ -87,12 +87,14 @@ A pilot-only action `agents.story.draft {text, repo, friction?}` starts a `story
 - AC-5: when the launch is refused (unknown repo, no launcher) nothing starts and the friction stays `new`.
 - AC-6: the session gets the sandbox the setting gives any launch, in a worktree of `repo`.
 - AC-7 (UI): on an inbox item, "Hand to an agent" opens a box with the friction text (editable), trimmed, limited to 1000 with a counter, a repository choice (A-1), Send disabled when empty; on success the item is triaged `story` through `inbox.triage`; greyed with the reason when `agents.story.draft` or `inbox.triage` is missing.
+- AC-8: Restricted to declared projects (pilot, 2026-12-07): `agents.story.draft` on a repository of no declared project is refused `repo_not_declared`, checked in the pilot gate (`serve/gate.rs`, the agents module cannot read projects); the page offers a select of the declared projects' repositories only.
 
 ### Tasks
 - T-1 (**agents**) `crates/agents/src/story.rs` (new), `lib.rs`: `TEXT_MAX = 1000`, `prompt(text) -> Result<String, Refusal>`; literal expected prompts (AC-2, AC-3).
 - T-2 `crates/cli/src/wiring/agents_session.rs`: `launch_story` next to `launch_orchestrator`, building a `Start` and calling `launch_of` (not edited); `agents.rs`: descriptor and dispatch. Tests on the simulated launcher (AC-1, AC-4, AC-5, AC-6).
 - T-3 `crates/web/ui/src/{inbox.ts,inbox.test.ts,store.tsx}`, `screens/Inbox.tsx`; dist rebuilt. `crates/inbox` is untouched (Full; `inbox.add` already trims and caps at 1000).
 - T-4 phase 8 review. Wrong case tried: let the text out of the markers (AC-2 fails).
+- T-5 (AC-8) `serve/gate.rs` `declared_repo`; `inbox.ts`, `Inbox.tsx` select only; dist rebuilt. Wrong case tried: accept every repo (the refusal test fails).
 
 ---
 

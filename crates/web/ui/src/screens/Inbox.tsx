@@ -99,7 +99,7 @@ function HandBox({ f, repos, onClose }: { f: Friction; repos: string[]; onClose:
             {repos.map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
         ) : (
-          <input id="hand-repo" value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="/Users/me/code/repo" className="h-8 w-full rounded-md border border-zinc-300 px-2.5 text-[13px]" />
+          <p id="hand-repo" className="text-xs text-amber-900">No project is declared yet: declare one first.</p>
         )}
         <div className="flex items-center justify-between gap-3">
           <p role="status" className="text-xs text-amber-900">{!d.ok && text.trim() ? d.why : ''}</p>

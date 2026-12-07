@@ -203,6 +203,59 @@ fn minutes_ok(input: &Value) -> Result<(), ActionError> {
 }
 
 const SUMMARY: &str = "diff.summary";
+const STORY: &str = "agents.story.draft";
+const PROJECTS: &str = "arbitre.memory.project.list";
+
+fn same_dir(a: &str, b: &str) -> bool {
+    let canon = |p: &str| std::path::Path::new(p).canonicalize().ok();
+    a == b || canon(a).is_some_and(|x| Some(x) == canon(b))
+}
+
+/// `agents.story.draft` only runs on a repository of a declared project (ST-67, pilot decision
+/// 2026-12-07). `projects`: the answer of `arbitre.memory.project.list`, `None` when the catalogue
+/// has none; an error or no list refuses (fail closed). The agents module cannot read projects.
+pub fn declared_repo(
+    input: &Value,
+    projects: Option<Result<Value, ActionError>>,
+) -> Result<(), ActionError> {
+    let repo = text(input, "repo").unwrap_or_default();
+    let known = match projects {
+        Some(Ok(Value::Object(o))) => match o.get("projects") {
+            Some(Value::List(l)) => l
+                .iter()
+                .filter_map(|p| get(p, "repos"))
+                .any(|r| matches!(r, Value::List(rs) if rs.iter().any(|x| matches!(x, Value::Str(s) if same_dir(s, repo))))),
+            _ => false,
+        },
+        _ => false,
+    };
+    if known {
+        Ok(())
+    } else {
+        Err(refuse(
+            "repo_not_declared",
+            "the repository belongs to no declared project",
+        ))
+    }
+}
+
+fn with_declared_repo(run: &Run, input: &Value) -> Result<(), ActionError> {
+    let projects = run
+        .catalog
+        .actions()
+        .iter()
+        .find(|a| a.name == PROJECTS)
+        .map(|a| {
+            (run.call)(
+                a,
+                Value::Object(Default::default()),
+                Author::UiUser,
+                run.modules,
+                run.store,
+            )
+        });
+    declared_repo(input, projects)
+}
 
 /// `input` of `prs.merge` with the gate's verdict; any caller-sent `decision_*` is dropped.
 /// `summary`: what `diff.summary` answered for the head the pilot saw, `None` when the catalogue
@@ -306,6 +359,9 @@ pub fn go(ctx: &Ctx, run: &Run, action: &ActionDescriptor, body: &Value) -> Outc
         grant(ctx, run, id.unwrap_or_default(), &g, body)?;
     }
     minutes_ok(&input)?;
+    if action.name == STORY {
+        with_declared_repo(run, &input)?;
+    }
     let input = if action.name == "prs.merge" {
         with_decision(run, input)
     } else {
@@ -418,5 +474,39 @@ mod decision_tests {
         ]);
         let out = decision_input(obj(&[("head", s(HEAD))]), Some(Ok(summary)));
         assert_eq!(state_of(&out), Some("pass"));
+    }
+}
+
+#[cfg(test)]
+mod declared_repo_tests {
+    use super::*;
+
+    fn projects(repos: &[&str]) -> Value {
+        let l = |v: &[&str]| Value::List(v.iter().map(|s| Value::Str((*s).into())).collect());
+        let p = Value::Object([("repos".to_string(), l(repos))].into());
+        Value::Object([("projects".to_string(), Value::List(vec![p]))].into())
+    }
+
+    fn input(repo: &str) -> Value {
+        Value::Object([("repo".to_string(), Value::Str(repo.into()))].into())
+    }
+
+    #[test]
+    fn an_undeclared_repository_is_refused() {
+        let e = declared_repo(&input("/other"), Some(Ok(projects(&["/a", "/b"])))).unwrap_err();
+        assert_eq!(e.id(), "repo_not_declared");
+        let e = declared_repo(&input("/a"), None).unwrap_err();
+        assert_eq!(e.id(), "repo_not_declared");
+        let e = declared_repo(
+            &input("/a"),
+            Some(Err(ActionError::tool_error("x", "boom"))),
+        )
+        .unwrap_err();
+        assert_eq!(e.id(), "repo_not_declared");
+    }
+
+    #[test]
+    fn a_declared_repository_passes() {
+        assert!(declared_repo(&input("/b"), Some(Ok(projects(&["/a", "/b"])))).is_ok());
     }
 }

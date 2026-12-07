@@ -51,6 +51,6 @@ export function checkDraft(raw: string, repo: string): Draft {
   return { ok: true, text, repo: repo.trim() }
 }
 
-/** Absolute repository paths of the friction's project, in the project's order (A-1). */
+/** Absolute repository paths of the declared projects, the friction's project first (A-1). */
 export const reposOf = (project: string | undefined, projects: { name: string; repos: string[] }[]): string[] =>
-  projects.find((p) => p.name === project)?.repos.filter((r) => r.startsWith('/')) ?? []
+  [...new Set([...projects].sort((a, b) => Number(b.name === project) - Number(a.name === project)).flatMap((p) => p.repos.filter((r) => r.startsWith('/'))))]

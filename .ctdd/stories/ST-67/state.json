@@ -13,6 +13,7 @@
     "T-1": { "status": "done", "note": "story.rs prompt frame (agents)", "at": "2026-12-07T12:00:00+00:00" },
     "T-2": { "status": "done", "note": "launch_story and action", "at": "2026-12-07T12:10:00+00:00" },
     "T-3": { "status": "done", "note": "interface, dist", "at": "2026-12-07T12:20:00+00:00" },
-    "T-4": { "status": "in_progress", "note": "self-check written; the pilot runs the real review", "at": "2026-12-07T12:30:00+00:00" }
+    "T-4": { "status": "in_progress", "note": "self-check written; the pilot runs the real review", "at": "2026-12-07T12:30:00+00:00" },
+    "T-5": { "status": "done", "note": "restricted to declared projects: gate check repo_not_declared, select only", "at": "2026-12-07T15:00:00+00:00" }
   }
 }
