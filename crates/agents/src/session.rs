@@ -273,6 +273,11 @@ pub fn watched_rules(caps: &[Capability], vocabulary_unknown: bool, linked: bool
             "memory in the session",
             "the tool is not told about the memory tools: `arbitre memory` stays available",
         ),
+        (
+            Capability::UsageReport,
+            "usage readings",
+            "not shown to run for a background session yet: the usage gauge may stay unavailable; limit hits are still read from the transcript",
+        ),
     ];
     let mut out: Vec<Watched> = table
         .into_iter()

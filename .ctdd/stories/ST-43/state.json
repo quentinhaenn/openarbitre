@@ -71,9 +71,9 @@
   "da_max_iterations": 3,
   "arbitrations": ".ctdd/stories/ST-43/arbitrations.md",
   "tasks": {
-    "T-1": {"status": "todo", "note": "limit.rs pure usage rules, UsageReport capability, watched row, usage_invalid"},
-    "T-2": {"status": "todo", "note": "agents.usage.ingest, agents.limits.show, alert record (PR 1)"},
-    "T-3": {"status": "todo", "note": "status-line entry point, statusLine in write_files, quoting (PR 1)"},
+    "T-1": {"status": "done", "note": "limit.rs pure usage rules, UsageReport capability, watched row, usage_invalid", "at": "2026-12-07T01:01:55Z"},
+    "T-2": {"status": "done", "note": "agents.usage.ingest, agents.limits.show, alert record (PR 1)", "at": "2026-12-07T01:16:41Z"},
+    "T-3": {"status": "done", "note": "status-line entry point, statusLine in write_files, quoting (PR 1)", "at": "2026-12-07T01:16:41Z"},
     "T-4": {"status": "todo", "note": "usage.ts view logic and tests (PR 2)"},
     "T-5": {"status": "todo", "note": "UsageBlock, banners, greyed entry, overview sub-line, dist (PR 2)"},
     "T-6": {"status": "todo", "note": "limit-hit parse, port, adapter, fixtures (PR 3, needs ST-38b)"},

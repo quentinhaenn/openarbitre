@@ -511,7 +511,7 @@ fn opt(s: &str) -> Option<String> {
 }
 
 /// Files of one session: the tool-server config and the settings, identity in `env`.
-fn write_files(
+pub(super) fn write_files(
     dir: &Path,
     id: &str,
     token: &str,
@@ -525,7 +525,9 @@ fn write_files(
         "args": ["mcp", "--store", store.to_string_lossy()],
         "env": env,
     }}});
-    let mut settings = json!({"env": env});
+    let store_text = store.to_string_lossy();
+    let status = crate::status_line::command(&exe, &store_text);
+    let mut settings = json!({"env": env, "statusLine": {"type": "command", "command": status}});
     if sandbox {
         settings["sandbox"] = json!({"enabled": true});
     }

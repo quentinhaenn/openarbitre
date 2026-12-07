@@ -27,6 +27,8 @@ mod end;
 mod epic;
 #[path = "agents_exec.rs"]
 mod exec;
+#[path = "agents_limit.rs"]
+mod limit;
 #[path = "agents_pilot.rs"]
 mod pilot;
 #[path = "agents_progress.rs"]
@@ -838,6 +840,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
         .chain(exec::descriptors())
         .chain(session::descriptors())
         .chain(role::descriptors())
+        .chain(limit::descriptors())
         .chain(wake::descriptors())
         .chain(chantier::descriptors())
         .chain(progress::descriptors())
@@ -877,6 +880,8 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 wake::PUSH_LIST => self.push_list(&input, ctx).await,
                 role::SET => self.role_set(&input, ctx).await,
                 role::LIST => self.role_list(ctx).await,
+                limit::INGEST => limit::usage_ingest(&input, ctx).await,
+                limit::SHOW => self.limits_show(ctx).await,
                 session::SESSION_LIMIT => session::session_limit(&input, ctx).await,
                 n if chantier::NAMES.contains(&n) => self.chantier_action(n, &input, ctx).await,
                 progress::LIST => self.progress_list(&input, ctx).await,

@@ -34,6 +34,7 @@ pub const CHANTIER_UNKNOWN: &str = "chantier_unknown";
 pub const CHANTIER_ENDED: &str = "chantier_ended";
 pub const CHANTIER_NOT_ENDED: &str = "chantier_not_ended";
 pub const REVIEW_SET: &str = "review_set";
+pub const USAGE_INVALID: &str = "usage_invalid";
 /// Problem id (not a refusal): a stored cycle that no longer satisfies RG-ST39-1.2.
 pub const PHASE_CYCLE_INVALID: &str = "phase_cycle_invalid";
 
