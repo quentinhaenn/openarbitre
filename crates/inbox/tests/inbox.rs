@@ -143,6 +143,8 @@ fn a_screenshot_is_kept_as_a_local_path_and_a_url_is_refused() {
         ("screenshot", "https://example.test/shot.png"),
     ]);
     assert_eq!(refusal(h.call("inbox.add", url)), "screenshot_not_local");
+    let file = inp(&[("text", "x"), ("screenshot", "file:///Users/me/shot.png")]);
+    assert_eq!(refusal(h.call("inbox.add", file)), "screenshot_not_local");
     assert_eq!(rows(&h.list("all")).len(), 1);
 }
 
