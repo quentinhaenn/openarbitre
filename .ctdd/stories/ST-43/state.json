@@ -2,7 +2,7 @@
   "feature": "ST-43 — Seeing usage limits coming (US-31, reduced scope: gauges from the status line, 80 percent alert, limit-hit events, interface)",
   "started_at": "2026-12-06T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md § Après la V1 (ST-43; part of the V1 by Q-G5-2); Quentin's decisions of 2026-12-07 in arbitrations.md; wake and fallback moved to backlog.md BL-6",
-  "current_phase": "6_skeleton",
+  "current_phase": "done",
   "phases": {
     "1_story": {
       "status": "done",
@@ -57,14 +57,17 @@
       ]
     },
     "6_skeleton": {
-      "status": "pending",
-      "note": "after Quentin's answers to arbitrations.md (A-1 live run, A-2 own status line check, A-3 overview placement)"
+      "status": "done",
+      "note": "applied by hand per PR: pure rules and port first, wiring, then interface; Quentin's answers to arbitrations.md folded in"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done",
+      "note": "T-1 to T-8 in three PRs (#212, #229, PR 3); A-1 live run written, not run"
     },
     "8_review": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-43/07_review.md",
+      "note": "one section per PR"
     }
   },
   "ddd_zone": "core",
@@ -76,8 +79,8 @@
     "T-3": {"status": "done", "note": "status-line entry point, statusLine in write_files, quoting (PR 1)", "at": "2026-12-07T01:16:41Z"},
     "T-4": {"status": "done", "note": "usage.ts usageView and formatter, usage.test.ts (PR 2)", "at": "2026-12-07T02:10:00Z"},
     "T-5": {"status": "done", "note": "gauges in the top bar (A-3), 80 % banners, GREYED.usage, dist; overview sub-line left to PR 3 (needs blocked) (PR 2)", "at": "2026-12-07T02:10:00Z"},
-    "T-6": {"status": "todo", "note": "limit-hit parse, port, adapter, fixtures (PR 3, needs ST-38b)"},
-    "T-7": {"status": "todo", "note": "hit events in the poll, list column, blocked count (PR 3)"},
-    "T-8": {"status": "todo", "note": "live cases (ignored), decision record, CONTRIBUTING (PR 3)"}
+    "T-6": {"status": "done", "note": "LimitFact, parse_limit, limit_in_tail, event_key, Launcher::limit_event, Sim scripted facts, adapter over the tail, Alert::LimitHit, fixtures (PR 3)", "at": "2026-12-07T03:20:00Z"},
+    "T-7": {"status": "done", "note": "limit_scan in refresh under the launch lock, limit column, events and blocked in show, overview sub-line (PR 3)", "at": "2026-12-07T04:10:00Z"},
+    "T-8": {"status": "done", "note": "live cases (ignored, A-1), decision record, CONTRIBUTING (PR 3)", "at": "2026-12-07T05:00:00Z"}
   }
 }

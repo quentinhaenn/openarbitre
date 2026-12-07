@@ -69,3 +69,9 @@ export function usageView(data: Obj, nowMs: number): UsageView {
   })
   return { five_hour: windowView(g.five_hour, nowMs), seven_day: windowView(g.seven_day, nowMs), alerts }
 }
+
+/** The overview sub-line for the sessions at a limit hit; none at 0 or when unreadable. */
+export function blockedText(data: Obj): string | undefined {
+  const n = num(data, 'blocked')
+  return n !== undefined && n > 0 ? `${n} blocked by the usage limit` : undefined
+}
