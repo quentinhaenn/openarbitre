@@ -939,6 +939,38 @@ fn the_cookie_dies_with_the_window() {
     assert_eq!(expired.id(), "presence_required");
 }
 
+/// A body that opens the window when read: the request passed the cookie check while closed.
+struct OpensOnRead<'a>(&'a Presence, &'a [u8]);
+
+impl std::io::Read for OpensOnRead<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.0.open(15);
+        self.1.read(buf)
+    }
+}
+
+#[test]
+fn a_window_opened_while_the_body_is_read_does_not_skip_the_cookie() {
+    let f = fx("cookie-race");
+    f.enrol();
+    let req = Req {
+        method: "POST".into(),
+        url: GO_URL.into(),
+        hosts: vec![format!("localhost:{PORT}")],
+        origins: vec![ORIGIN.into()],
+        fetch_sites: vec!["same-origin".into()],
+        cookies: vec![],
+        content_length: None,
+    };
+    let mut body = OpensOnRead(&f.ctx.presence, GO_BODY.as_bytes());
+    let Handled::Reply(r) = handle(&f.ctx, &req, &mut body, &f.modules, spy) else {
+        panic!("parked")
+    };
+    let refused = r.refused.map(|x| (x.rule, x.value));
+    assert_eq!(refused, Some(("4.1", "presence_required".into())));
+    assert!(calls().is_empty());
+}
+
 #[test]
 fn a_non_pilot_action_on_the_pilot_route_is_refused() {
     let f = Fx::enrolled_open("nonpilot");

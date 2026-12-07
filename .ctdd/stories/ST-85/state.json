@@ -6,7 +6,7 @@
   "phases": {
     "1_story": { "status": "validated", "file": ".ctdd/stories/ST-85/01_story.md", "note": "compact full-cycle sheet; pilot approved the fix 2026-12-07" },
     "7_implementation": { "status": "validated", "note": "T-1 to T-4 done in one PR" },
-    "8_review": { "status": "to_validate", "note": "Opus review follows (devil's advocate folded in)" }
+    "8_review": { "status": "done", "file": ".ctdd/stories/ST-85/07_review.md", "verdict": "APPROVED", "note": "Opus review: R-1 (closed window let a go skip the cookie) fixed; R-2 cookie not port-isolated, pilot decision" }
   },
   "tasks": {
     "T-1": { "status": "done", "note": "secret, set_cookie, cookie_ok, ct_eq", "at": "2026-12-07T21:00:00Z" },

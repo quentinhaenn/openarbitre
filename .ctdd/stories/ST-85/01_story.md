@@ -11,7 +11,7 @@ Pilot routes trust `Origin` and `Sec-Fetch-Site`; any local non-browser process 
 - RG-ST85-1 A successful `presence/open` sets `arbitre_presence=<32 random bytes, base64url>; HttpOnly; SameSite=Strict; Path=/`. No `Secure` (http://localhost). The secret comes from `getrandom`.
 - RG-ST85-2 The secret is bound to the window: replaced at each opening, dropped at close; with the window not open (expiry, lock, close) it never matches.
 - RG-ST85-3 Every `/api/pilot/<action>` request must carry it; compared in constant time. Missing or wrong: refusal `presence_cookie` (add-only id), rule `5.5` in the refusal log, nothing runs.
-- RG-ST85-4 Window closed: the cookie check yields to the gate (`presence_required`), unchanged.
+- RG-ST85-4 Window closed: `cookie_refusal` answers the gate's own `presence_required` (rule `4.1`) itself, before the body is read; same id as before for the page. Amended at review: passing a closed window through let a window opened while the body was read skip the cookie.
 - RG-ST85-5 The secret is never logged (the log value is the id) nor in any body.
 - RG-ST85-6 `Presence::cookie_ok(&[Cookie headers])` and `routes::cookie_refusal(ctx, req)` are what other routes call (ST-51 terminal routes).
 - RG-ST85-7 Reads that are not pilot-only are unchanged. `presence/enrol|remove|close` unchanged (WebAuthn proof gates them).

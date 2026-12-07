@@ -360,20 +360,28 @@ fn presence_route(
     rep
 }
 
-/// Refusal `presence_cookie` for a request without the open window's cookie (ST-85, rule 5.5).
-/// A closed window passes: the gate answers `presence_required`.
+/// `None` only for the open window's cookie (ST-85). Closed: the gate's `presence_required`
+/// (rule 4.1), refused here so a window opened while the body is read lets nothing through (D-9).
+/// Open, cookie missing or wrong: `presence_cookie` (rule 5.5).
 pub fn cookie_refusal(ctx: &Ctx, req: &Req) -> Option<Reply> {
-    if !ctx.presence.is_open() || ctx.presence.cookie_ok(&req.cookies) {
+    if ctx.presence.cookie_ok(&req.cookies) {
         return None;
     }
-    let e = ActionError::refusal(
-        "presence_cookie",
-        "reload the page and open the presence window again",
-    );
+    let (rule, e) = match gate::window(ctx) {
+        Err(e) => ("4.1", e),
+        Ok(()) => (
+            "5.5",
+            ActionError::refusal(
+                "presence_cookie",
+                "reload the page and open the presence window again",
+            ),
+        ),
+    };
+    let id = e.id().to_string();
     Some(refused(
         document_reply(Kind::Write, 200, &Err(e)),
-        "5.5",
-        "presence_cookie",
+        rule,
+        &id,
     ))
 }
 
@@ -395,12 +403,15 @@ fn pilot_route(
         let v = format!("{}|{}", req.origins.join(","), req.fetch_sites.join(","));
         return refused(text(403, "forbidden"), "5.1", &v);
     }
-    if let Some(r) = cookie_refusal(ctx, req) {
-        return r;
-    }
     let Some(a) = run.catalog.actions().iter().find(|a| a.name == action) else {
         return text(404, "unknown action");
     };
+    // A non-pilot action keeps the gate's `not_pilot_action` (ST-65 case 7).
+    if a.pilot_only
+        && let Some(r) = cookie_refusal(ctx, req)
+    {
+        return r;
+    }
     let b = match input(req, query, body) {
         Ok(v) => v,
         Err(r) => return r,
