@@ -36,6 +36,8 @@ type Value = {
   checkLive: () => Promise<void>
   /** A pilot action that is not about one request (settings): window first, then the pilot route. */
   setting: (action: string, input: Obj) => Promise<void>
+  /** A read-only pilot action (settings): the window first, then the answer; `null` if no window. */
+  readSetting: (action: string) => Promise<Result | null>
   /** Answer the open phase decision of a story (`agents.chantier.decide`); the buttons wait for the open window. */
   decide: (chantier: string, option: string) => Promise<void>
   /** A pilot action whose result the caller shows (message box, start, retire): window open, else nothing is sent (A-7, no prompt); null when it did not run. */
@@ -226,6 +228,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }),
     [alone, ensureWindow, finish],
   )
+  const readSetting = useCallback(
+    async (action: string) => ((await ensureWindow('Open the Touch ID window to read this setting.')) ? pilot(action, { input: {} }) : null),
+    [ensureWindow],
+  )
   const decide = useCallback(
     (chantier: string, option: string) => alone(async () => finish(await pilot('agents.chantier.decide', { input: { chantier, option } }))),
     [alone, finish],
@@ -261,8 +267,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [presence?.open, finish, ensureWindow, refresh])
 
   const value = useMemo<Value>(
-    () => ({ conn, gen, catalogue, can: (n) => availability(catalogue, n), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, checkLive, setting, decide, run, enrolHere, removeKey, toggleWindow, reload }),
-    [conn, gen, catalogue, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, checkLive, setting, decide, run, enrolHere, removeKey, toggleWindow, reload],
+    () => ({ conn, gen, catalogue, can: (n) => availability(catalogue, n), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, decide, run, enrolHere, removeKey, toggleWindow, reload }),
+    [conn, gen, catalogue, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, decide, run, enrolHere, removeKey, toggleWindow, reload],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

@@ -75,3 +75,9 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Recommendation**: (c) if the budget is tight: PR 1 (the proposal) is the value and ships first anyway; `invalid` is the only part that brings the foreign-item edits, and the answer action is much simpler without them.
 - **Default taken 2026-12-07**: the `invalid` question is cut (RG-ST13-7 deferred, cases 50 to 53 removed, AC-3.3 deferred); `urgent` and `overflow` stay. The answer's only option shape is `plan:<date>`: no foreign-item edit remains. The `invalid` question is a later story.
 
+## A-14: PR 2 details taken without asking (reversible)
+- **Answer on a question whose item is gone** (done, deleted, missing): refused `question_stale`, nothing written. Alternative: write the planned day anyway.
+- **Unknown id** on `arbitre.item.answer`: `item_not_found` (existing id); `not_a_question` is for an existing item that is not a question of the day.
+- **Predicate**: a public free function `arbitre_plan::is_plan_question(&Item)` (the wiring guard needs it); no `Pile` method, nothing else needs one.
+- **`plan.arbitrate` lists** `new`, `open` and `closed` derived questions; an open question the situation no longer derives appears only in `retire`.
+- **Reopened question** (active with a choice): treated as closed, never retired, never recreated.
