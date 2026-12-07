@@ -244,6 +244,7 @@ fn event(id: &str, start: i64, end: i64) -> Event {
         response: Response::Accepted,
         free: false,
         own: false,
+        title: String::new(),
     }
 }
 

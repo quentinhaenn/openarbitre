@@ -1,0 +1,73 @@
+{
+  "feature": "ST-84 \u2014 Environments page (GitHub, Google calendar, capacity per environment)",
+  "started_at": "2026-12-08T00:00:00+00:00",
+  "source": "pilot decisions 2026-12-07",
+  "cycle": "full",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-84/01_story.md",
+      "questions_for_quentin": [
+        "A-1",
+        "A-2",
+        "A-3",
+        "A-4",
+        "A-5",
+        "A-6",
+        "A-7",
+        "A-8",
+        "A-9",
+        "A-10"
+      ]
+    },
+    "2_specs": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-84/01_story.md"
+    },
+    "3_archi": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-84/01_story.md"
+    },
+    "4_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-84/01_story.md",
+      "zones": ".ctdd/stories/ST-84/zones.toml",
+      "note": "3 PRs: T-1..T-4 (Full: credentials, OAuth), T-5/T-6/T-8 (Std), T-7/T-8 (Gen)",
+      "version": "v1"
+    },
+    "5_da": {
+      "status": "todo",
+      "note": "independent devil's advocate on the sheet next"
+    },
+    "6_skeleton": {
+      "status": "todo"
+    },
+    "7_implementation": {
+      "status": "todo"
+    },
+    "8_review": {
+      "status": "todo"
+    }
+  },
+  "tasks": {
+    "T-5": {
+      "status": "done",
+      "note": "environment on plan.capacity.set/show, day capacity = sum, personal 0 allowed (F-9)",
+      "at": "2026-12-08T00:00:00+00:00",
+      "pr": 2
+    },
+    "T-6": {
+      "status": "done",
+      "note": "Event.title + title on plan.day.timeline; wiring maps empty until PR 1 adds CalEvent.title",
+      "at": "2026-12-08T00:00:00+00:00",
+      "pr": 2
+    },
+    "T-8": {
+      "status": "in_progress",
+      "note": "PR 2 part of CONTRIBUTING.md done; PR 3 part todo",
+      "at": "2026-12-08T00:00:00+00:00",
+      "pr": 2
+    }
+  }
+}
