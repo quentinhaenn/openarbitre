@@ -88,7 +88,7 @@ Question: how does the interface get an interactive terminal on a session, witho
 
 - [HYPOTHESIS] `claude attach <id>` works under a pty owned by another process (size, `SIGWINCH`, exit on detach); checked by PR 1 T-1 on a live session before code depends on it. If false, the story stops and goes back to A-1.
 - [HYPOTHESIS] Detaching or killing the `claude attach` client leaves the background session running (the tool says "The session keeps running either way"); T-1 confirms.
-- [HYPOTHESIS] The pilot's page may run an emulator without a looser content-security policy (xterm.js injects styles); T-9 checks it. If it needs `style-src 'unsafe-inline'`, that is a change to ST-35 RG-ST35-3.x and goes back to Quentin.
+- [HYPOTHESIS] The pilot's page may run an emulator without a looser content-security policy (xterm.js injects styles); T-9 checks it (T-1 (c) first, on a throwaway page, then on the build). If it needs `style-src 'unsafe-inline'`, that is a change to ST-35 RG-ST35-3.x and goes back to Quentin.
 - [HYPOTHESIS] ST-50 PR 2 (the Sessions message box and `Orchestrator.tsx`) is on `main` before PR 3 of this story.
 
 ## Open questions
