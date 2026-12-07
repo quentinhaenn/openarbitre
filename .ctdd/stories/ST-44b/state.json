@@ -1,0 +1,17 @@
+{
+  "feature": "ST-44b - Critical targets: one reading, unreadable means critical; Settings never wipes them (security fix)",
+  "current_phase": "8_review",
+  "cycle": "light",
+  "phases": {
+    "1_story": {"status": "done", "file": ".ctdd/stories/ST-44b/01_story.md"},
+    "7_implementation": {"status": "done"},
+    "8_review": {"status": "done", "file": ".ctdd/stories/ST-44b/07_review.md"}
+  },
+  "tasks": {
+    "T-1": {"status": "done", "note": "Critical + critical_targets, four callers", "at": "2026-12-07"},
+    "T-2": {"status": "done", "note": "agents.settings.get, pilot_only", "at": "2026-12-07"},
+    "T-3": {"status": "done", "note": "settings.ts + test, Settings.tsx, dist rebuilt", "at": "2026-12-07"},
+    "T-4": {"status": "done", "note": "deposit, show, executor, get tests; wrong case tried each", "at": "2026-12-07"},
+    "T-5": {"status": "done", "note": "review done, PR", "at": "2026-12-07"}
+  }
+}
