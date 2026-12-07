@@ -522,3 +522,58 @@ fn a_forge_that_cannot_be_reached_is_a_tool_error() {
         ("forge_unreachable", Category::ToolError)
     );
 }
+/// A forge whose merge answers "unknown" after the pull request became `after` on GitHub.
+struct After(Rc<SimPullForge>, Pr);
+
+impl PullForge for After {
+    fn token(&self, login: &str) -> Result<Token, AccountError> {
+        self.0.token(login)
+    }
+    fn list(&self, t: &Token) -> Result<Listing, ReadError> {
+        self.0.list(t)
+    }
+    fn get(&self, t: &Token, l: &str) -> Result<Pr, ReadError> {
+        self.0.get(t, l)
+    }
+    fn merge(
+        &self,
+        _: &Token,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<MergeAnswer, MergeError> {
+        self.0.put(self.1.clone());
+        Err(MergeError::Unknown)
+    }
+}
+
+#[test]
+fn a_lost_answer_is_ours_only_for_the_head_seen_and_with_a_merge_commit() {
+    let merged = |head: &str, sha: Option<&str>| Pr {
+        state: PrState::Merged,
+        head: head.into(),
+        merge_sha: sha.map(Into::into),
+        ..clean()
+    };
+    for (after, ok) in [
+        (merged(HEAD, Some("m1")), true),
+        (merged(HEAD, None), false),
+        (merged(HEAD, Some("")), false),
+        (merged(OTHER, Some("m1")), false),
+    ] {
+        let mut f = fixture("confirm");
+        f.bind("employer", "emp");
+        f.prs = Prs::new(After(f.sim.clone(), after.clone()));
+        let r = f.merge();
+        assert_eq!(
+            id(r.clone()),
+            if ok { "ok" } else { "pr_merge_unconfirmed" },
+            "{after:?}"
+        );
+        assert_eq!(f.merges().len(), usize::from(ok), "{after:?}");
+        if ok {
+            assert_eq!(field(&r.unwrap(), "merge_sha"), Value::Str("m1".into()));
+        }
+    }
+}

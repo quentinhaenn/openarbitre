@@ -331,7 +331,7 @@ impl Prs {
         };
         let merge_sha = match self.forge.merge(&token, locator, head, title, &sent) {
             Ok(a) => a.merge_sha,
-            Err(MergeError::Unknown) => self.confirm(&token, locator)?,
+            Err(MergeError::Unknown) => self.confirm(&token, locator, head)?,
             Err(e) => return Err(merge_error(e)),
         };
         let mut fields = vec![
@@ -378,12 +378,21 @@ impl Prs {
         ]))
     }
 
-    /// The merge request may have reached GitHub: read again and decide (RG-ST53-3.5).
-    fn confirm(&self, token: &Token, locator: &str) -> Result<String, ActionError> {
+    /// The merge request may have reached GitHub: read again and decide (RG-ST53-3.5). Ours only
+    /// if it is merged, of the head the pilot saw, with a merge commit; else unconfirmed.
+    fn confirm(&self, token: &Token, locator: &str, head: &str) -> Result<String, ActionError> {
         match self.forge.get(token, locator) {
-            Ok(pr) if pr.state == arbitre_prs::PrState::Merged => {
-                Ok(pr.merge_sha.unwrap_or_default())
+            Ok(pr) if pr.state == arbitre_prs::PrState::Merged && pr.head == head => {
+                match pr.merge_sha.filter(|m| !m.is_empty()) {
+                    Some(sha) => Ok(sha),
+                    None => Err(unconfirmed(
+                        "merged, but GitHub gave no merge commit: refresh the list",
+                    )),
+                }
             }
+            Ok(pr) if pr.state == arbitre_prs::PrState::Merged => Err(unconfirmed(
+                "the pull request was merged at another commit than the one you saw",
+            )),
             Ok(_) => Err(unconfirmed("the merge did not happen; ask again")),
             Err(_) => Err(unconfirmed(
                 "GitHub did not answer: cannot tell whether it merged",
