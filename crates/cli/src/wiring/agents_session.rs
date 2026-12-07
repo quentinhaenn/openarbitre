@@ -92,6 +92,15 @@ fn list_rows() -> Vec<Property> {
         true,
         int(0, i64::MAX),
     ));
+    rows.push(prop(
+        "limit",
+        "The open usage-limit hit: `kind` and `resets_at` (ms); empty when none.",
+        true,
+        Schema::Object(vec![
+            word("kind", "Window of the limit.", false),
+            prop("resets_at", "Lift time (ms).", false, int(0, i64::MAX)),
+        ]),
+    ));
     rows
 }
 
@@ -233,7 +242,7 @@ pub(super) struct Rec {
     model_effective: String,
     pub(super) gap: bool,
     /// The tool's conversation id, read from the poll.
-    tool_session: String,
+    pub(super) tool_session: String,
     pub(super) parent: String,
     /// The project this session orchestrates, else empty (ST-50).
     pub(super) orchestrates: String,
@@ -843,6 +852,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let data = self.data()?;
         let caps = self.launcher.capabilities();
         let waiting = self.pending_replies(&ctx.store).await?;
+        let limits = super::limit::open_limits(&ctx.store).await?;
         let rows = recs_now(&ctx.store, &data, ctx.clock.now())
             .await?
             .into_iter()
@@ -883,6 +893,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                         "pending_replies",
                         Value::Int(waiting.iter().filter(|s| **s == r.id).count() as i64),
                     ),
+                    ("limit", super::limit::limit_value(limits.get(&r.id))),
                 ])
             });
         Ok(object([("sessions", Value::List(rows.collect()))]))
@@ -972,6 +983,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         {
             (changed, raised) = (changed + c, raised + a);
         }
+        raised += self.limit_scan(ctx).await?;
         Ok(object([
             ("changed", Value::Int(changed)),
             ("alerts", Value::Int(raised)),

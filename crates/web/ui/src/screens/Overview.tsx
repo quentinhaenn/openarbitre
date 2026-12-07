@@ -1,6 +1,6 @@
 // Overview (frame 01a): numbers, project cards with story progress, ranked by critical + high; "My agent" stays greyed (ST-71).
 import type { ReactNode } from 'react'
-import { list, num, str } from '../api.ts'
+import { list, num, str, type Obj } from '../api.ts'
 import { only, idsOf, type ProjectRow } from '../projects.ts'
 import { ofProject } from '../progress.ts'
 import { fold, urgency } from '../roadmap.ts'
@@ -8,6 +8,7 @@ import { href } from '../route.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Card, Empty, NotYet } from '../ui.tsx'
 import { hm } from '../model.ts'
+import { ACTION as LIMITS, blockedText } from '../usage.ts'
 import type { Orchestrator } from '../orchestrator.ts'
 import { OrchestratorCardLine, useOrchestrators } from './Orchestrator.tsx'
 import { SummaryBar, useStories } from './Progress.tsx'
@@ -53,6 +54,7 @@ export function Overview() {
   const { cards, loaded } = useStore()
   const sessions = useRead('agents.session.list')
   const plan = useRead('plan.list')
+  const limits = useRead(LIMITS)
   const pr = useProjects()
   const orch = useOrchestrators().byProject
   const running = sessions?.ok ? list(sessions.data, 'sessions').filter((s) => !['stopped', 'not_found'].includes(str(s, 'state') ?? '')).length : '–'
@@ -68,7 +70,7 @@ export function Overview() {
       </div>
       <div className="grid grid-cols-4 gap-4">
         <Kpi label="Waiting for you" value={loaded ? cards.length : '–'} sub="requests, all projects" to={href({ page: 'needs' })} />
-        <Kpi label="Sessions running" value={running} to={href({ page: 'sessions' })} />
+        <Kpi label="Sessions running" value={running} sub={limits?.ok ? blockedText(limits.data as Obj) : undefined} to={href({ page: 'sessions' })} />
         <Kpi label="Planned today" value={minutes} to={href({ page: 'today' })} />
         <Card className="border-dashed bg-zinc-50 px-4 py-3.5 text-zinc-600" aria-disabled="true"><p className="text-xs font-medium">Pull requests for you</p><p className="mt-1 text-[28px] leading-none font-semibold">–</p><p className="mt-2 text-xs">Not implemented yet (ST-53)</p></Card>
       </div>

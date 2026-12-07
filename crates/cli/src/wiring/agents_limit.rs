@@ -1,12 +1,17 @@
 //! Usage readings: report, store, alert, show (ST-43). The rules live in `arbitre_agents::limit`;
 //! this file reads, sequences and writes. Specs: `.ctdd/stories/ST-43/`.
 
+use std::collections::BTreeMap;
+
+use arbitre_agents::launcher::Read;
 use arbitre_agents::limit::{
-    Gauge, Reading, Stored, alert_key, gauge, high_usage, parse_usage, should_store,
+    Gauge, Reading, Stored, alert_key, event_key, gauge, high_usage, parse_usage, should_store,
+    utc_text,
 };
-use arbitre_agents::session::watched_rules;
+use arbitre_agents::session::{Alert, State, watched_rules};
 use arbitre_core::{ActionDescriptor, RecordState, Status};
 
+use super::session::{KEEP_ALERTS, alerts_text, lock, recs, recs_now};
 use super::*;
 
 pub const INGEST: &str = "agents.usage.ingest";
@@ -15,6 +20,10 @@ pub const SHOW: &str = "agents.limits.show";
 const PROVIDER: &str = "claude-code";
 const USAGE: &str = "usage";
 const ALERT: &str = "usage-alert";
+const LIMIT: &str = "limit";
+const SESSION: &str = "session";
+/// Events listed by `agents.limits.show`.
+const SHOWN_EVENTS: usize = 10;
 const NO_READING: &str = "no session has reported yet; the tool may not run the status line of a background session, or the account may have no such limit";
 /// `(window, [pct, resets, at])` field names of `agents/usage/<provider>`.
 const WINDOWS: [(&str, [&str; 3]); 2] = [
@@ -127,7 +136,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 ),
                 prop(
                     "events",
-                    "Limit hits, newest first (none until ST-43 PR 3).",
+                    "The last limit hits, newest first.",
                     true,
                     list(Schema::Object(event_rows())),
                 ),
@@ -253,7 +262,135 @@ fn gauge_value(g: Gauge) -> Value {
     }
 }
 
+/// A limit hit as stored (`agents/limit/<key>`).
+struct Event {
+    id: String,
+    session: String,
+    kind: String,
+    at: u64,
+    resets_at: u64,
+    open: bool,
+}
+
+impl Event {
+    fn value(&self) -> Value {
+        let text = |v: &str| Value::Str(v.into());
+        object([
+            ("session", text(&self.session)),
+            ("kind", text(&self.kind)),
+            ("at", Value::Int(self.at as i64)),
+            ("resets_at", Value::Int(self.resets_at as i64)),
+            ("status", text(if self.open { "open" } else { "closed" })),
+        ])
+    }
+}
+
+async fn events<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Event>, ActionError> {
+    let mut out = Vec::new();
+    for (id, st) in view.records(LIMIT).await.map_err(map_store)? {
+        let num = |k: &str| st.text(k).and_then(|v| v.parse::<u64>().ok());
+        let (Some(at), Some(resets_at)) = (num("at"), num("resets_at")) else {
+            continue;
+        };
+        if st.status == Status::Present {
+            out.push(Event {
+                id,
+                session: st.text("session").unwrap_or_default(),
+                kind: st.text("kind").unwrap_or_default(),
+                at,
+                resets_at,
+                open: st.text("status").as_deref() == Some("open"),
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// Session id to `(kind, resets_at ms)` of its open event (the latest when there are several).
+pub(super) async fn open_limits<S: Store>(
+    view: &ModuleStore<'_, S>,
+) -> Result<BTreeMap<String, (String, u64)>, ActionError> {
+    let mut open: Vec<Event> = events(view).await?.into_iter().filter(|e| e.open).collect();
+    open.sort_by(|a, b| (a.at, &a.id).cmp(&(b.at, &b.id)));
+    Ok(open
+        .into_iter()
+        .map(|e| (e.session, (e.kind, e.resets_at)))
+        .collect())
+}
+
+/// The `limit` column of a session row: `{kind, resets_at}` or empty.
+pub(super) fn limit_value(open: Option<&(String, u64)>) -> Value {
+    match open {
+        Some((kind, resets_at)) => object([
+            ("kind", Value::Str(kind.clone())),
+            ("resets_at", Value::Int(*resets_at as i64)),
+        ]),
+        None => object([]),
+    }
+}
+
 impl<R: arbitre_core::Repo> Agents<R> {
+    /// Reads the conversation of every live session once: a new rejection is recorded and alerted
+    /// once, a conversation that moved on closes its open event, an unread one changes nothing
+    /// (RG-ST43-3.2, 3.3). Under the launch lock so that two polls never record one event twice.
+    /// Returns the alerts raised.
+    pub(super) async fn limit_scan<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+    ) -> Result<i64, ActionError> {
+        let _lock = lock(&self.data()?)?;
+        let (now, known) = (ctx.clock.now(), events(&ctx.store).await?);
+        let (mut writes, mut raised) = (Vec::new(), 0);
+        for r in recs(&ctx.store).await? {
+            let live = r.state.is_some_and(State::live);
+            if r.released || !live || r.tool_session.is_empty() {
+                continue;
+            }
+            let Read::Seen(fact) = self.launcher.limit_event(&r.tool_session) else {
+                continue;
+            };
+            let key = fact
+                .as_ref()
+                .map(|f| event_key(&r.id, &f.kind, f.resets_at_s));
+            for e in known.iter().filter(|e| e.session == r.id && e.open) {
+                if key.as_ref() != Some(&e.id) {
+                    writes.extend(record(LIMIT, &e.id, vec![("status", "closed".into())]));
+                }
+            }
+            let (Some(f), Some(key)) = (fact, key) else {
+                continue;
+            };
+            if known.iter().any(|e| e.id == key) {
+                continue;
+            }
+            let lift = f.resets_at_s * 1000;
+            let alert = lift > now;
+            let fields = vec![
+                ("session", r.id.clone()),
+                ("provider", PROVIDER.into()),
+                ("kind", f.kind),
+                ("resets_at", lift.to_string()),
+                ("at", f.at_ms.to_string()),
+                ("status", "open".into()),
+                ("alerted", if alert { "1" } else { "" }.into()),
+            ];
+            writes.extend(record(LIMIT, &key, fields));
+            if alert {
+                let text = format!("{} until {}", Alert::LimitHit.as_str(), utc_text(lift));
+                let mut alerts = r.alerts.clone();
+                alerts.push((text, now as i64));
+                let skip = alerts.len().saturating_sub(KEEP_ALERTS);
+                let alerts = vec![("alerts", alerts_text(&alerts[skip..]))];
+                writes.extend(record(SESSION, &r.id, alerts));
+                raised += 1;
+            }
+        }
+        if !writes.is_empty() {
+            ctx.store.apply(&writes).await.map_err(map_apply)?;
+        }
+        Ok(raised)
+    }
+
     pub(super) async fn limits_show<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -282,6 +419,19 @@ impl<R: arbitre_core::Repo> Agents<R> {
             }
         }
         alerts.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+        let mut hits = events(&ctx.store).await?;
+        let live: Vec<String> = recs_now(&ctx.store, &self.data()?, now)
+            .await?
+            .into_iter()
+            .filter(|(_, state)| state.live())
+            .map(|(r, _)| r.id)
+            .collect();
+        let blocked = live
+            .iter()
+            .filter(|id| hits.iter().any(|e| e.open && e.session == **id))
+            .count();
+        hits.sort_by(|a, b| (b.at, &a.id).cmp(&(a.at, &b.id)));
+        let events = hits.iter().take(SHOWN_EVENTS).map(Event::value);
         let watched = watched_rules(&self.launcher.capabilities(), false, false)
             .iter()
             .map(|w| Value::Str(format!("{}: {}", w.rule, w.reason)))
@@ -293,13 +443,16 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 "alerts",
                 Value::List(alerts.into_iter().map(|(_, _, r)| r).collect()),
             ),
-            ("events", Value::List(Vec::new())),
-            ("blocked", Value::Int(0)),
+            ("events", Value::List(events.collect())),
+            ("blocked", Value::Int(blocked as i64)),
             ("watched", Value::List(watched)),
         ]))
     }
 }
 
+#[cfg(test)]
+#[path = "agents_limit_events_tests.rs"]
+mod events_tests;
 #[cfg(test)]
 #[path = "agents_limit_tests.rs"]
 mod tests;
