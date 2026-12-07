@@ -88,7 +88,7 @@ Pull requests that wait for the pilot are spread over GitHub, and the pilot cann
 **Acceptance Criteria:**
 - [ ] AC-4.1: The panel shows those two sections as not yet available (greyed, naming the story), keyed on the pull request's repository, number and head commit.
 - [ ] AC-4.2: When the decision summary exists and its verdict is fail, the merge is refused and the violated rules are listed (frame 05a, "a violated rule blocks the merge"). When the summary is not available yet, the merge is not blocked and the screen says "decision check not available yet". When it exists but cannot be read, the merge is refused (nothing is assumed).
-- [ ] AC-4.3: There is no override of a fail verdict in this story (A-10).
+- [ ] AC-4.3: The pilot can always derogate: after a fail verdict (or a summary that cannot be read) the panel offers "Merge anyway", which needs a written reason (an empty or blank reason is refused), runs only for the pilot behind the presence window, is recorded by OpenArbitre with the reason and the violated rules, and is visible on the pull request itself, in the merge commit message (A-10).
 
 ## Global rules
 
@@ -115,7 +115,7 @@ Left out of the frames on purpose (reasons in `arbitrations.md`, A-9):
 
 - Decided (A-1): "for me" = assigned to the pilot or review requested of them.
 - Decided (Quentin, 2026-12-07): merge commit only (A-2); one GitHub account per environment, employer or personal, never the ambient account (A-5).
-- Decided (A-10, Quentin, 2026-12-07): a fail verdict of the decision summary refuses the merge server-side; no override in this story.
+- Decided (A-10, Quentin, 2026-12-07): a fail verdict of the decision summary refuses the merge server-side; the pilot may derogate with "Merge anyway" and a written reason, traced (journal and merge commit message).
 - Decided (A-3, A-4): merging with checks running or absent is refused; an unvalidated work item phase is warned, not blocking.
 
 ## Open questions

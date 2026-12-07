@@ -91,7 +91,7 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 **RG-ST53-3.3 : The merge guard `decide`** `@Invariant`
 - **Réf AC:** AC-3.3, 3.4
 - **Pre:** `pr` read now (RG-ST53-3.4), `head` the pilot saw.
-- **Signature:** `decide(pr, head, verdict: Option<&Verdict>) -> Result<Checked, Refusal>`, `Checked` = `Done` (verdict `Pass`) or `NotAvailable` (verdict absent: allowed, and the answer says the decision check is not available yet).
+- **Signature:** `decide(pr, head, verdict: Option<&Verdict>, override_reason: Option<&str>) -> Result<Checked, Refusal>`, `Checked` = `Done` (verdict `Pass`), `NotAvailable` (verdict absent: allowed, and the answer says the decision check is not available yet) or `Overridden` (row 10 passed by a valid reason).
 - **Post:** `Mergeable` iff all hold, else the **first failing** refusal in this order:
 
 | # | Condition to pass | Refusal id (refusal) |
@@ -105,7 +105,7 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 | 7 | `checks.state ≠ pending` | `pr_checks_pending` (A-3: refused) |
 | 8 | `checks.state ≠ none` | `pr_checks_missing` (A-3: refused) |
 | 9 | `merge_state = clean` | `pr_behind` if `behind`, else `pr_blocked` |
-| 10 | verdict is not `Fail` (`Unreadable` counts as failing) | `pr_decision_failed` (lists the violated rules) / `pr_decision_unreadable` |
+| 10 | verdict is not `Fail` (`Unreadable` counts as failing), unless a valid override reason is given (RG-ST53-3.9) | `pr_decision_failed` (lists the violated rules) / `pr_decision_unreadable` |
 
   Rows 3 to 9 are exactly `blocker` of RG-ST53-1.4 (INV-ST53-2); row 10 is the decision verdict and is not part of `blocker` (the list does not call `diff.summary`).
 - **Errors:** none beyond the table. Pure: no I/O, no clock.
@@ -115,7 +115,17 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 - **Formal:** for the action `prs.merge` the gate (`gate::go`, after the window and input checks, before the call) removes any `decision` key the client sent, then, if the catalogue of this request contains `diff.summary`, calls it as `UiUser` with `{pr: <locator>}` and sets `decision` in the action input: `{state: "pass"}`, `{state: "fail", violated: [names]}` (names of the rules whose status is `violated`; `weakened` alone is a pass) or `{state: "unreadable"}` (the call failed or answered a shape this story does not know); if the catalogue lacks `diff.summary` it sets nothing. The action maps `decision` to `Option<Verdict>` and passes it to `decide`. The call goes through `(run.call)` on the catalogue, so ST-53 depends on the action name and the shape above, not on epic 3's crate. The shape is an assumption to confirm with epic 3 (A-10).
 - **Errors:** `pr_decision_failed` (refusal, message lists the violated rule names, at most 20, each cut to 120 characters), `pr_decision_unreadable` (refusal). The verdict check runs **last** (row 10), so cheap GitHub facts refuse first; the summary call itself is made before the GitHub read (the gate has no GitHub access) and its result is used only if the guard reaches row 10.
 - **Answer:** `prs.merge` returns `decision_check`: `checked` or `not_available`.
-- **No override** (A-10): there is no input, setting or action that lets a merge pass a `Fail`.
+- **Override**: see RG-ST53-3.9 (Quentin, 2026-12-07).
+
+**RG-ST53-3.9 : Merge anyway: an explicit, traced derogation** `@Invariant`
+- **Réf AC:** AC-4.3
+- **Pre:** the verdict is `Fail` or `Unreadable`; every other row of the guard passes.
+- **Formal:** `prs.merge` takes an optional `override_reason`. `reason = trim(override_reason)`; it is valid iff 1 to 500 characters with no control character (one line). Rules: (1) a `override_reason` that is present but not valid (empty, blank, too long, multi-line) is refused with `pr_override_reason_invalid`, whatever the verdict (the intent is malformed); (2) verdict `Fail` or `Unreadable` and a valid reason: row 10 passes, `decide` answers `Overridden`; (3) verdict `Fail` or `Unreadable` and no reason: row 10 refuses as before, and the refusal message says a reason allows "Merge anyway"; (4) verdict `Pass` or absent: a valid reason is ignored (nothing was derogated, nothing is recorded as an override). All other rows (head moved, draft, conflict, checks, blocked, behind, not open) are **not** derogable.
+- **Trace, on the pull request (the smallest visible place):** the merge commit message sent to GitHub is the pilot's message followed by a blank line and two trailer lines: `Decision-Override: <reason>` and `Decision-Check: fail (<rule names, comma separated, at most 20, each cut to 120>)` or `Decision-Check: unreadable`. No PR comment, no extra API call or permission. Not an AI attribution trailer.
+- **Trace, in OpenArbitre:** the merge record gets `override_reason` and `override_check` (the same `Decision-Check` text); both absent when not overridden.
+- **Answer:** `decision_check = overridden`.
+- **Gate:** the gate does not touch `override_reason`; it is the pilot's own input, and the route is pilot-only behind presence.
+- **Errors:** `pr_override_reason_invalid` (refusal).
 
 **RG-ST53-3.4 : Read fresh, then merge on the head** `@Property`
 - **Réf AC:** AC-3.3, 3.7
@@ -235,6 +245,13 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 | 50 | `diff.summary` fails or answers an unknown shape | Error | `Unreadable` | `pr_decision_unreadable`, no merge | 3.8 |
 | 51 | Client sends `decision: {state: pass}` | Security | summary says fail or is absent | the client's key is dropped; the gate's verdict (or none) is used | 3.8 |
 | 52 | Rules only `weakened` | Edge | summary `pass` with a weakened rule | merged | 3.8 |
+| 53 | Fail, no reason | Error | `Fail(["a"])`, no `override_reason` | `pr_decision_failed`, message mentions "Merge anyway", no merge | 3.9 |
+| 54 | Fail, valid reason | Nominal | `Fail(["a","b"])`, reason `hotfix, rule a is being rewritten` | merged; commit message ends `Decision-Override: ...` and `Decision-Check: fail (a, b)`; record has both fields; `decision_check = overridden` | 3.9 |
+| 55 | Fail, empty or blank reason | Error | `""`, `"   "`, `"\t"` | `pr_override_reason_invalid`, no merge | 3.9 |
+| 56 | Unreadable summary, valid reason | Edge | `Unreadable` + reason | merged, `Decision-Check: unreadable` | 3.9 |
+| 57 | Reason given, verdict pass or absent | Edge | `Pass` / none + reason | merged normally, no trailer, no override fields | 3.9 |
+| 58 | Reason over 500 characters or with a line break | Error | | `pr_override_reason_invalid` | 3.9 |
+| 59 | Override cannot pass another row | Security | `Fail` + reason + draft / head moved / checks failing | the other row's refusal | 3.9 |
 
 ## Dependencies
 
@@ -270,6 +287,7 @@ State per PR (what `decide` reads), not a stored machine: `open → merged` is G
 - `INV-ST53-9`: no call reaches GitHub without a token of the requested environment's account; a missing account is `pr_account_unset` (no ambient fallback); the token is never in an argument, an error text or the store.
 - `INV-ST53-10`: `prs.account.set` is `pilot_only`; a login outside GitHub's grammar is refused.
 - `INV-ST53-11`: `decide` refuses a `Fail` verdict with the violated names, refuses `Unreadable`, allows `Pass` and an absent verdict (reporting `NotAvailable`); a client-supplied verdict never reaches `decide`.
+- `INV-ST53-12`: only rows for the decision verdict are derogable, and only with a valid reason; a blank reason is always refused; an override leaves a trailer on the merge commit and two fields on the merge record.
 
 ### @Property (stateful, simulator)
 - `PROP-ST53-1`: with `SimPullForge`, a head change between `get` and `merge` yields `pr_head_moved` and no merged state.

@@ -72,7 +72,7 @@ Port `Accounts::token(login) -> Result<Token, AccountError>` (adapter: `gh auth 
 ### Existing, unchanged
 `Forge`, `ForgeObject`, `PortError`, `ActionDescriptor` (`pilot_only`), `Presence`. `gate::go` gains the one step above.
 
-`decide(&Pr, head, Option<&Verdict>) -> Result<Checked, Refusal>`; `Verdict` is `Pass`, `Fail(Vec<String>)`, `Unreadable`. Error ids added: `pr_decision_failed`, `pr_decision_unreadable`.
+`decide(&Pr, head, Option<&Verdict>) -> Result<Checked, Refusal>`; `Verdict` is `Pass`, `Fail(Vec<String>)`, `Unreadable`. Error ids added: `pr_decision_failed`, `pr_decision_unreadable`, `pr_override_reason_invalid`. The override (RG-ST53-3.9) is the optional input `override_reason` of `prs.merge`; its trace on the pull request is two trailer lines of the merge commit message (no extra API call, no comment permission); `decide` takes the reason as a fourth argument.
 
 ## DDD classification and rigor
 
