@@ -13,6 +13,15 @@ export function availability(catalogue: Set<string> | null, needs: string[]): Av
   return missing.length ? { real: false, missing } : { real: true }
 }
 
+/** Actions behind each control of the week view (ST-12): a server lacking one greys only that control. */
+export const WEEK_NEEDS = {
+  view: ['plan.week'],
+  apply: ['plan.week', 'plan.week.apply'],
+  blockList: ['plan.block.list'],
+  blockSet: ['plan.block.set'],
+  blockRemove: ['plan.block.remove'],
+} as const satisfies Record<string, string[]>
+
 /** Parts without an API yet: what the frame shows, and the story that makes it real. */
 export type Greyed = { title: string; what: string; story: string }
 export const GREYED = {
@@ -27,7 +36,7 @@ export const GREYED = {
   why: { title: 'Why it asks', what: 'The agent’s own words on a request.', story: 'ST-60 (why it asks)' },
   remind: { title: 'Remind me', what: 'Move a request down your list for an hour, an afternoon or a day.', story: 'ST-58 (defer a request)' },
   answerText: { title: 'Answer with text', what: 'Reply to the agent in free text.', story: 'ST-50, ST-51 (chat with a session)' },
-  calendar: { title: 'Calendar', what: 'Day view with your calendar events and planned blocks.', story: 'after the V1 (calendar source)' },
+  calendar: { title: 'Calendar', what: 'Timeline of the day with your calendar events and planned blocks.', story: 'after the V1 (calendar source)' },
   agentSettings: { title: 'Agents: models, thinking, parallel sessions', what: 'Model and thinking per role, sessions at the same time.', story: 'no story yet (model and thinking per role)' },
   cycle: { title: 'Steps by kind of code', what: 'Which steps each kind of code goes through.', story: 'no story yet (zone profiles)' },
   notifications: { title: 'Notifications', what: 'The bell, the seven kinds, mute and browser notifications.', story: 'no story yet' },

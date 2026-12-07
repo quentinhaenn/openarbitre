@@ -4,6 +4,8 @@ import { Fragment, useState } from 'react'
 import { list, post, read, type Result } from '../api.ts'
 import { filterItems, FILTERS, hm, positionAt, slippedLine, stepCapacity, toDay, toItem, toProposal, type Filter, type Item, type Proposal } from '../model.ts'
 import { outcomeLine } from '../card.ts'
+import { WEEK_NEEDS } from '../greyed.ts'
+import { WeekView } from './Week.tsx'
 import { href } from '../route.ts'
 import { useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading, Modal, NotYet } from '../ui.tsx'
@@ -16,6 +18,8 @@ export function Today() {
   const [minutes, setMinutes] = useState('')
   const [proposal, setProposal] = useState<Proposal | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
+  const [view, setView] = useState<'day' | 'week'>('day')
+  const weekReal = s.can([...WEEK_NEEDS.view]).real
   const [drag, setDrag] = useState<{ from: number; over: number | null } | null>(null)
   const items = r?.ok ? list(r.data, 'items').flatMap((o) => toItem(o) ?? []) : []
   const today = items.filter((i) => !i.later)
@@ -103,7 +107,16 @@ export function Today() {
           {slippedLine(day.slipped)}
         </p>
       )}
-      <NotYet part="calendar" inline />
+      <Card className="space-y-3 p-4">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold">Calendar</h2>
+          <div role="group" aria-label="Day or week" className="flex gap-1.5">
+            <Button size="sm" v={view === 'day' ? 'primary' : 'outline'} aria-pressed={view === 'day'} onClick={() => setView('day')}>Day</Button>
+            <Button size="sm" v={view === 'week' ? 'primary' : 'outline'} aria-pressed={view === 'week'} disabled={!weekReal} title={weekReal ? undefined : 'This server has no week plan yet.'} onClick={() => setView('week')}>Week</Button>
+          </div>
+        </div>
+        {view === 'week' && weekReal ? <WeekView /> : <NotYet part="calendar" inline />}
+      </Card>
       <Card className="overflow-hidden">
         <CardHead title="In order" sub="The server's order. Drag a task by its handle, or focus the handle and press the up or down arrow; the buttons do the same." />
         <form className="flex gap-2 px-4 pb-3" onSubmit={(e) => { e.preventDefault(); if (title.trim()) add() }}>

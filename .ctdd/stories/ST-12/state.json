@@ -131,22 +131,27 @@
       "at": "2026-12-07T09:00:00+01:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "",
-      "at": ""
+      "status": "done",
+      "note": "week.ts + week.test.ts",
+      "at": "2026-12-07T04:38:22.720Z"
     },
     "T-8": {
-      "status": "todo",
-      "note": "",
-      "at": ""
+      "status": "done",
+      "note": "Today week view (screens/Week.tsx), WEEK_NEEDS in greyed.ts",
+      "at": "2026-12-07T04:38:22.720Z"
     },
     "T-9": {
-      "status": "todo",
-      "note": "",
-      "at": ""
+      "status": "done",
+      "note": "npm test, tsc, build, dist committed; 07_review_pr2.md",
+      "at": "2026-12-07T04:38:22.720Z"
     }
   },
   "pr_split": {
+    "2": [
+      "T-7",
+      "T-8",
+      "T-9"
+    ],
     "1a": [
       "T-1",
       "T-2",
@@ -156,11 +161,6 @@
       "T-4",
       "T-5",
       "T-6"
-    ],
-    "2": [
-      "T-7",
-      "T-8",
-      "T-9"
     ]
   },
   "arbitrations": ".ctdd/stories/ST-12/arbitrations.md"
