@@ -47,6 +47,8 @@ pub struct Event {
     pub free: bool,
     /// Written by the tool through `Agenda::create`.
     pub own: bool,
+    /// As the calendar gives it, empty when none (ST-84).
+    pub title: String,
 }
 
 /// A block the tool writes. `key` is the block's identity across runs and devices (ST-14:
@@ -295,6 +297,7 @@ mod sim {
                     response: Response::Accepted,
                     free: false,
                     own: true,
+                    title: block.title.clone(),
                 };
                 let marker = Marker {
                     key: block.key.clone(),
