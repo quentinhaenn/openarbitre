@@ -18,6 +18,7 @@ use arbitre_agents::session::valid_name;
 use arbitre_agents::wake::{PushKind, push_text};
 use arbitre_core::{RecordState, Status};
 
+use super::orchestrator::of_project;
 use super::session::{Rec, caller, lock, recs};
 use super::wake::{new_push, push_key};
 use super::*;
@@ -156,7 +157,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 named("option", "validate, resume or back-<phase>."),
                 word(
                     "note",
-                    "With resume only: up to 500 characters, pushed to the session that handed the phase over.",
+                    "With resume only: up to 500 characters, pushed to the project's orchestrator, else to the session that handed the phase over.",
+                    false,
+                ),
+                word(
+                    "project",
+                    "Project of the work item's repository, when it has one: where the note goes.",
                     false,
                 ),
             ],
@@ -166,6 +172,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 word(
                     "push",
                     "Push id of the note, empty when none was queued.",
+                    true,
+                ),
+                word(
+                    "sent_to",
+                    "orchestrator, submitter (the project has no orchestrator) or empty.",
                     true,
                 ),
             ],
@@ -225,6 +236,14 @@ fn unknown_chantier() -> ActionError {
         "chantier",
         "no such work item",
     ))
+}
+
+/// The push a note queued: its records, id and recipient (`orchestrator`, `submitter`, or none).
+#[derive(Default)]
+struct Sent {
+    writes: Vec<(String, String, Change)>,
+    push: String,
+    to: &'static str,
 }
 
 /// A work item as stored: the rules' part and the wiring's.
@@ -445,8 +464,9 @@ impl<R: arbitre_core::Repo> Agents<R> {
             LIST => list_chantiers(&ctx.store).await,
             SUBMIT => self.submit(&c, ctx).await,
             DECIDE => {
-                self.decide(&c, &s(input, "option"), &s(input, "note"), ctx)
-                    .await
+                let (option, note, project) =
+                    (s(input, "option"), s(input, "note"), s(input, "project"));
+                self.decide(&c, &option, &note, &project, ctx).await
             }
             REOPEN => {
                 let phase = s(input, "phase");
@@ -489,6 +509,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         name: &str,
         option: &str,
         note: &str,
+        project: &str,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let data = self.data()?;
@@ -496,27 +517,32 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let st = load(&ctx.store, name).await?.ok_or_else(unknown_chantier)?;
         let now = ctx.clock.now();
         let step = st.rec.decide_with(option, note, now).map_err(to_error)?;
-        let (push, id) = self.note_push(ctx, name, &st.rec, &step.next, now).await?;
-        self.write_step_with(ctx, name, &data, &st, &step, push)
+        let sent = self
+            .note_push(ctx, name, project, &st.rec, &step.next, now)
+            .await?;
+        self.write_step_with(ctx, name, &data, &st, &step, sent.writes)
             .await?;
         let mut out = moved(name, &step.next);
         if let Value::Object(o) = &mut out {
-            o.insert("push".into(), Value::Str(id));
+            o.insert("push".into(), Value::Str(sent.push));
+            o.insert("sent_to".into(), Value::Str(sent.to.into()));
         }
         Ok(out)
     }
 
-    /// The push record of a note and its id: the submitter of the phase must be a live session
-    /// of this work item and the launcher able to push; else none (the note stays in the history).
+    /// The push of a note (ST-52 RG-ST52-9): to the orchestrator of `project` when it has a live
+    /// one, else to the live session of this work item that handed the phase over, else nothing
+    /// (the note stays in the history). The launcher must be able to push.
     async fn note_push<S: Store>(
         &self,
         ctx: &Context<'_, S>,
         name: &str,
+        project: &str,
         before: &Chantier,
         after: &Chantier,
         now: u64,
-    ) -> Result<(Vec<(String, String, Change)>, String), ActionError> {
-        let none = (Vec::new(), String::new());
+    ) -> Result<Sent, ActionError> {
+        let none = Sent::default();
         let Some(e) = after
             .history
             .last()
@@ -524,26 +550,33 @@ impl<R: arbitre_core::Repo> Agents<R> {
         else {
             return Ok(none);
         };
-        let Some(who) = before.submitter(&e.phase).filter(|_| self.can_push()) else {
-            return Ok(none);
-        };
-        let live = recs(&ctx.store)
-            .await?
-            .iter()
-            .any(|r| r.id == who && r.chantier == name && !r.released);
-        if !live {
+        if !self.can_push() {
             return Ok(none);
         }
+        let all = recs(&ctx.store).await?;
+        let submitter = before.submitter(&e.phase).and_then(|who| {
+            all.iter()
+                .find(|r| r.id == who && r.chantier == name && !r.released)
+        });
+        let (rec, to) = match of_project(&all, project) {
+            Some(o) => (o, "orchestrator"),
+            None => match submitter {
+                Some(s) => (s, "submitter"),
+                None => return Ok(none),
+            },
+        };
         let key = push_key(name, "changes", &now.to_string());
         let said = format!(
             "changes requested on the {} phase of {name}: {}",
             e.phase, e.note
         );
         let body = push_text(&PushKind::Pilot { text: &said }, &key);
-        Ok((
-            new_push(&key, who, "pilot", "pilot", &body, "pending", now),
-            key,
-        ))
+        let writes = new_push(&key, &rec.id, "pilot", "pilot", &body, "pending", now);
+        Ok(Sent {
+            writes,
+            push: key,
+            to,
+        })
     }
 
     pub(super) async fn write_step<S: Store>(

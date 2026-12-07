@@ -1088,8 +1088,26 @@ fn plan_state(w: &W) -> String {
 }
 
 fn changes(w: &W, note: &str) -> Result<Value, ActionError> {
-    let kv = [("chantier", "c"), ("option", "resume"), ("note", note)];
+    changes_in(w, note, "")
+}
+
+fn changes_in(w: &W, note: &str, project: &str) -> Result<Value, ActionError> {
+    let kv = [
+        ("chantier", "c"),
+        ("option", "resume"),
+        ("note", note),
+        ("project", project),
+    ];
     w.call(DECIDE_NOTE, &kv)
+}
+
+/// A session that orchestrates `project`, stopped (the pseudo work item of ST-50); returns its tool reference.
+fn orchestrator(w: &W, id: &str, project: &str) -> String {
+    let chantier = arbitre_agents::orchestrator::chantier_of(project);
+    let r = w.session(id, &chantier, STOPPED);
+    w.set(id, "role", "orchestrator");
+    w.set(id, "orchestrates", project);
+    r
 }
 
 #[test]
@@ -1099,6 +1117,7 @@ fn a_note_is_stored_queued_for_the_submitter_and_delivered_cases_33_34_42() {
     let out = changes(&w, "tighten T-2").unwrap();
     let key = txt(&out, "push");
     assert!(key.starts_with("push-") && key.len() == 21, "{key}");
+    assert_eq!(txt(&out, "sent_to"), "submitter");
     assert_eq!(
         (txt(&out, "chantier"), txt(&out, "current")),
         ("c".into(), "plan".into())
@@ -1213,4 +1232,69 @@ fn without_a_session_to_reach_the_note_stays_in_the_history_cases_39_40() {
     assert_eq!(txt(&changes(&w4, "n").unwrap(), "push"), "");
     assert_eq!(plan_state(&w4), "in_progress");
     assert_eq!(w4.pushes().len(), 0);
+}
+
+#[test]
+fn the_note_goes_to_the_orchestrator_of_the_project_and_not_to_the_submitter() {
+    let w = w("note-orch");
+    let sub = plan_waiting(&w, true, STOPPED);
+    let orch = orchestrator(&w, "s-o", "p1");
+    let out = changes_in(&w, "tighten T-2", "p1").unwrap();
+    assert_eq!(txt(&out, "sent_to"), "orchestrator");
+    let key = txt(&out, "push");
+    let rows = w.pushes();
+    assert_eq!((rows.len(), txt(&rows[0], "session")), (1, "s-o".into()));
+    w.refresh();
+    let text = format!(
+        "OpenArbitre: message from the pilot: changes requested on the plan phase of c: tighten T-2 [{key}]"
+    );
+    assert_eq!(w.sim.resumed(), vec![(orch, Some(text))]);
+    assert!(w.sim.resumed().iter().all(|(r, _)| *r != sub));
+}
+
+#[test]
+fn without_an_orchestrator_the_note_falls_back_to_the_submitter() {
+    // no orchestrator at all, an empty project, an orchestrator of another project, a released one
+    for (tag, project, others) in [
+        ("none", "p1", vec![]),
+        ("noproject", "", vec![("s-o", "p1", false)]),
+        ("other", "p1", vec![("s-o", "p2", false)]),
+        ("released", "p1", vec![("s-o", "p1", true)]),
+    ] {
+        let w = w(&format!("note-fallback-{tag}"));
+        plan_waiting(&w, true, STOPPED);
+        for (id, p, released) in others {
+            orchestrator(&w, id, p);
+            if released {
+                w.set(id, "released", "1");
+            }
+        }
+        let out = changes_in(&w, "n", project).unwrap();
+        assert_eq!(txt(&out, "sent_to"), "submitter", "{tag}");
+        let rows = w.pushes();
+        assert_eq!(
+            (rows.len(), txt(&rows[0], "session")),
+            (1, "s-a".into()),
+            "{tag}"
+        );
+    }
+}
+
+#[test]
+fn an_orchestrator_is_reached_even_when_the_submitter_is_gone_and_nobody_means_no_push() {
+    let w1 = w("note-orch-only");
+    plan_waiting(&w1, false, STOPPED);
+    orchestrator(&w1, "s-o", "p1");
+    let out = changes_in(&w1, "n", "p1").unwrap();
+    assert_eq!(
+        (txt(&out, "sent_to"), w1.pushes().len()),
+        ("orchestrator".into(), 1)
+    );
+    let w2 = w("note-nobody");
+    plan_waiting(&w2, false, STOPPED);
+    let out = changes_in(&w2, "n", "p1").unwrap();
+    assert_eq!(
+        (txt(&out, "sent_to"), txt(&out, "push")),
+        (String::new(), String::new())
+    );
 }

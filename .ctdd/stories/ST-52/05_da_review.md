@@ -87,6 +87,14 @@ Complétude: every rule has a case and a task. Cohérence: one push constructor,
 ## PR 3, verdict: PASSES WITH RESERVES
 F-10 and F-11 folded into the specs (below the cases); no arbitration needed beyond A-9 and A-10 (defaults taken).
 
+### PR 3, iteration 2 (A-9 decided: the project's orchestrator, T-11)
+Checked against `agents_orchestrator.rs` (`orchestrator_retire`, `list`), `arbitre_project.rs`, `arbitre_memory.rs` (`project_of`), `module.rs` (`ModuleStore`), `roadmap.ts` (`projectOf`).
+- **[MAJOR] F-15 : the server cannot derive the project.** `ops::projects` needs the raw store; `Context.store` is the agents module's namespace (`ModuleStore` has no cross-module read) and modules do not depend on each other. Resolution: the screen derives it with the existing `projectOf` and sends `project`; archi 19 states the trust (a lookup key, pilot-only action; a wrong key is a wrong recipient, never a wrong write).
+- **[MAJOR] F-16 : an empty project matches every non-orchestrator session.** `orchestrates` is empty on ordinary sessions, so a bare equality would send the note to any session. `of_project` returns none for an empty project; case 46 (`project` empty with an orchestrator of `p1` present) covers it.
+- **[MINOR] F-17 : a retired orchestrator.** `of_project` ignores released sessions (same predicate as `orchestrator_retire`); case 46.
+- **[MINOR] F-18 : the orchestrator's pseudo work item has no stored record.** `reserve_resume` loads none, so no phase gate applies; verified by the orchestrator delivery test.
+Verdict unchanged: passes with reserves, no blocking finding.
+
 ## Iteration 2 (specs v2, plan v2): PASSES WITH RESERVES
 
 Re-checked against the same code: no blocking finding left. Reserve: the presence behaviour relies on existing gate tests (`serve/tests_go.rs`); A-6 awaits Quentin (default (a) holds).

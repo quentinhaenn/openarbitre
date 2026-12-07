@@ -38,7 +38,7 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 ## A-9 : Which session receives the note?
 - **Question**: frame 06 says "a note to the orchestrator". A work item has sessions (planner, skeleton, ...); the project's orchestrator session is another one and no work item names it.
 - **Options**: (a) the session that handed the plan over (the `submitted` entry of the phase): its role fits the phase after `resume`, it knows the plan; (b) the orchestrator session of the project (needs a lookup by repo, `orchestrates`; a work item without one has no reader).
-- **Default taken (a)**, reversible: only `Chantier::submitter` and its caller change. No session to reach is never a refusal: the note stays in the history.
+- **Decided by Quentin, 2026-12-07: (b), the project's orchestrator, because the wireframe is the requirement.** Fallback to (a) when the project has no live orchestrator; the screen says so before and after sending. The project is derived in the screen and sent as `project` (the server cannot read the project list: archi 19). No session to reach is never a refusal: the note stays in the history.
 
 ## A-10 : A note with `validate` or `back-<phase>`: refused or ignored?
 - **Question**: the screen sends a note only with Request changes (`resume`). An API caller may send one with another option.
