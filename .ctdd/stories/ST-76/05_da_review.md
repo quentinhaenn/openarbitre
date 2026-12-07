@@ -1,106 +1,87 @@
-# ST-76: Devil's advocate review (independent, pass 1)
+# ST-76: Devil's advocate review (independent, pass 2)
 
-Read: `01_story.md`, `arbitrations.md`, `zones.toml`, `AGENTS.md`, `CONTRIBUTING.md` (frozen contract), `docs/decisions/light-cycle.md`, and the code the sheet builds on (`crates/agents/src/chantier.rs`, `crates/cli/src/wiring/agents_chantier.rs`, `agents_session.rs`, `agents_progress.rs`, `crates/diff/src/checkout.rs`). Base: `origin/st-76/story` merged with `origin/main`.
+Read: `01_story.md` v2, `arbitrations.md`, `zones.toml`, `history/05_da_review_v1.md`, `AGENTS.md`, `CONTRIBUTING.md`, and the code: `crates/agents/src/{chantier,session}.rs`, `crates/cli/src/wiring/{agents_chantier,agents_session}.rs`, `crates/cli/src/serve/{gate,routes}.rs`, `scripts/lib/{judge,mutation}.py`, every `.ctdd/stories/*/zones.toml`. Base: `origin/st-76/story` at `697d5ed`.
 
 ## Verdict: BLOQUÉ
 
-Three findings make the plan unexecutable as written: the pilot's confirmation of the cycle has no path (and the light proposal has no input at that time), the idempotence key A-2 (a) does not exist in the session record, and the per-task sequence (RG-76-5) neither carries work between sessions nor stays under the pilot's control. The pure parts (T-1, T-3) hold.
+v2 closes the gate questions: only the pilot, behind presence, gets Light (F-1), the key is stored (F-2), prechecks refuse a submit and write nothing as the pilot (F-5), the contract additions are listed (F-7). The per-task chain (RG-76-5) is still not executable: it contradicts its own live-session rule, and the launch path it reuses creates and deletes copies per session (F-15). Fixes are short sheet amendments, no new design.
 
-## Findings
+## Pass-1 findings
 
-### F-1 [BLOQUANT] Nothing confirms the cycle: an agent session can create the work item, and Light is never proposed
-- **Where**: RG-76-2 ("the work item is created with the cycle the pilot confirmed"), T-2, T-5.
-- **Evidence**: no create action exists. A work item is created lazily by the first `session start` in `launch_gate` (`agents_chantier.rs:722-744`, `Chantier::create(&specs, "system", now)`) with `cycle_for` (`:322-336`). `agents.session.start` is not `pilot_only`, and a session (an orchestrator, `agents_session.rs:594-606`) may call it. When the work item is created, no diff exists, and "empty diff = Full" (RG-76-2), so `propose` always returns Full.
-- **Impact**: either Light never happens (the feature is dead), or whoever launches first picks the cycle. The plan has no task for a pilot-only, presence-gated confirmation.
-- **Minimal fix**: (1) Base the proposal on what is known at creation: size (A-4) and the files the sheet's plan declares, checked against the base zones. (2) Add one `pilot_only` confirmation (a new action, or an input on an existing pilot-only action) that is the only way to get Light. Every other creation stays Full. (3) Admit that confirmation in the frozen-contract list (F-7).
+| # | Status | Evidence |
+|---|---|---|
+| F-1 | RESOLVED | RG-76-2: created Full; `cycle`/`size` only on `decide validate sheet`, a `pilot_only` action (presence: `gate.rs:280` `window`, `routes.rs:274` refuses it elsewhere); `light_not_allowed`. |
+| F-2 | RESOLVED | RG-76-7: add-only session fields `phase, round, task`, checked under the lock in `reserve` (`agents_session.rs:713`). `round` moves on submit (`chantier.rs:345`) and on A-9 retries. |
+| F-3 | PARTLY | Copy, trigger and freeze are now stated, but see F-15 (contradiction, copy reuse), F-16 (direct submit), F-17 (no task cap, freeze reads agent-writable text). |
+| F-4 | RESOLVED | RG-76-8: text kinds, old values decoded, cleared by a pilot decision, schemas named. |
+| F-5 | RESOLVED | RG-76-6: prechecks at submit, refusal only; the last task's submit is the session's own, no new actor. |
+| F-6 | PARTLY | Caps in `launch_gate` for every launch, id `cycle_cap_reached`. But a fix round has no launch: see F-19. |
+| F-7 | RESOLVED | §3 "Contract additions", T-7. Gaps are minor (F-23). |
+| F-8 | RESOLVED | The machine reads `agents/plan/<work item>`, never a copy's `state.json`; parser new in `crates/agents`. |
+| F-9 | PARTLY | List written (RG-76-9) under `scripts/`. Its AC conflicts with six merged `zones.toml` (F-20). |
+| F-10 | RESOLVED | No reconciler; retry by `decide resume` / `task-set todo`, both bump `round` (A-9). |
+| F-11 | RESOLVED | `check_command` and budget cut (§1, A-1). |
+| F-12 | RESOLVED | Task format fixed (RG-76-5); this sheet's tasks follow it and cover RG-76-1..10. |
+| F-13 | RESOLVED | `01_story.md:4` cites AGENTS.md "Agents and tokens". |
+| F-14 | RESOLVED | `planner` first, stated deliberate (RG-76-1). |
 
-### F-2 [BLOQUANT] The A-2 (a) idempotence key does not exist
-- **Where**: RG-76-3 ("exactly once per (work item, phase, round)"), A-2 default (a), architecture "Idempotence key … read from existing session records".
-- **Evidence**: session ids are random, `format!("s-{}", random_hex(6)?)` (`agents_session.rs:656`), not `<work item>-<phase>-<n>`. The session record holds `chantier, role, repo, base, branch, copy, model, …, started_at` (`:746-761`): no phase, round or task.
-- **Impact**: double launches can't be detected as specified. A-2 falls back to (b), a stored-field change the sheet does not admit.
-- **Minimal fix**: a phase-level key that needs no new field: "a live or ended session of this work item exists whose role is in `phase.roles` and whose `started_at` ≥ the `at` of the last `validated` / `resumed` / `reopened` entry that opened the phase". Check it under the launch lock in `reserve` (`:720`). A per-task key needs a stored `task` field: admit it (F-7), or drop per-task launch (F-3).
+## New findings
 
-### F-3 [BLOQUANT] RG-76-5, one session per task: no shared copy, no trigger, and the task list is written by the agent
-- **Where**: RG-76-5, T-4, T-5.
+Numbered from F-15: F-10 to F-14 are pass 1's minors.
+
+### F-15 [BLOQUANT] The task chain contradicts its live-session rule, and the launch path cannot reuse a copy
+- **Where**: RG-76-5 bullets 2 and 3, T-8.
 - **Evidence**:
-  - Every launch makes its own copy and branch from the **repository head** (`base_of`, `agents_session.rs:691-708`; `copy_path`/`branch_name` per session id, `:658-659`). The T-2 session doesn't see T-1's unmerged code, and "the copy's `state.json`" names no single copy.
-  - Nothing triggers the next task: RG-76-3 launches only on `decide validate`, and a session ending is not an event (only `agents.session.refresh`, open to any session).
-  - The `tasks` map is written by the implementing agent. It can add `T-n` entries (more launches, with no cap on the number) or mark tasks `done` (moves the sequence on, with no pilot gesture).
-- **Impact**: the sequence can't produce the code, and an agent drives launches.
-- **Minimal fix**: cut RG-76-5 from this story (YAGNI: `code` gets one session, launched like any phase, and AGENTS.md "one fresh subagent per task" stays the session's job). Otherwise, the sheet must state: (a) the copy each task continues from; (b) the trigger; (c) a task list frozen at the `sheet` validation, with a cap on the number of launches.
+  - "No task session starts while another session of the work item is live" vs "On `done` the machine launches the next `todo` task": the session calling `agents.chantier.task done` is live when it calls. Either the next launch is refused by the rule, or two sessions write the same copy.
+  - `launch_of` always runs `worktree_add(repo, copy, branch)` (`agents_session.rs:790`) with a copy path and branch derived from the new session id (`copy_path`, `session.rs:314`). Reusing a copy is a launch variant the plan does not name.
+  - `undo` removes the copy when a launch fails (`agents_session.rs:825`). A failed launch of task k on the shared copy deletes the unpushed work of tasks 1..k-1.
+- **Minimal fix**: state that `done` stops the reporting session (under the launch lock, `stop_live`) before the next launch; name the copy path and branch per work item (stored in `agents/plan`), a launch that skips `worktree_add` when the copy exists, and an `undo` that never removes a copy it did not create. One AC each.
 
-### F-4 [MAJEUR] The work item's `alert` is a bool that only encodes `cycle_bypassed`
-- **Where**: architecture ("existing `alert` field"), T-6, T-7.
-- **Evidence**:
-  - The field is `pub alert: bool` (`chantier.rs:208`). It is encoded as `if self.alert { "cycle_bypassed" } else { "" }` (`:557`) and decoded as `!t("alert").is_empty()` (`:586`), so a stored `cap_reached` is rewritten as `cycle_bypassed` on the next write.
-  - The output schemas say "Empty or cycle_bypassed" (`agents_chantier.rs:100, 122`), and the list hard-codes it (`:811`).
-  - The alert is never cleared.
-- **Minimal fix**: change `alert` to a small enum, or a list (as the session `alerts` field already is), with clearing. Update both schemas. List the new values in the frozen-contract section.
+### F-16 [MAJEUR] A codeur session can submit `code` and skip the frozen plan
+- **Where**: RG-76-5, RG-76-6 (submit of `code`).
+- **Evidence**: `submit` accepts any session whose role is allowed in the current phase (`chantier.rs:322-353`); a task session is `codeur`. Nothing requires every task `done`. A hand launch in `code` with an empty `task` gets its own key and is not bound to the sequence. Also undefined: the task's state when the last `done` triggers a submit refused by a precheck (stored `done`, nothing left to launch: dead end).
+- **Minimal fix**: precheck at submit of `code`: every task of the frozen plan is `done`. Launches in `code` take their task from the machine (first `todo`), never empty. A last `done` whose submit fails is refused and the task stays `in_progress`.
 
-### F-5 [MAJEUR] The machine's transitions have no actor and some don't exist
-- **Where**: RG-76-6 (send-back with note), RG-76-7 ("work item in `to_validate`"), RG-76-5 ("`code` handed over to the pilot"), A-6.
-- **Evidence**:
-  - `reopen` always logs `by "pilot"` (`chantier.rs:444`), so a precheck send-back would be written as a pilot decision.
-  - A note goes with `resume` only (`:399-403`, `Entry.note` doc `:145`), not with `reopened`.
-  - `ToValidate` is set only by `submit` from a session in an allowed role (`:322-353`). No transition lets the machine put a phase in `to_validate` or hand `code` over.
-  - The precheck before `da` runs after the pilot validated `sheet`, so the send-back overrides the pilot's go.
-- **Minimal fix**: (1) Run prechecks at `submit` time. A failure keeps the phase `in_progress` (or refuses the submit) with the findings returned to the session. No pilot-attributed write, no new transition. (2) If a machine transition is kept, add a `system` actor to `Entry.by` and spell it out in RG-76-6/7.
+### F-17 [MAJEUR] The freeze reads agent-writable text at gesture time, with no cap on the number of tasks
+- **Where**: RG-76-5 bullet 1, A-10.
+- **Evidence**: the sheet session can still push to its branch after its submit; the plan is parsed at `validate`, so the stored tasks may differ from what the pilot read. The answer lists them only after the gesture. The task count is unbounded (2000 characters bounds a brief, not the list), so the chain the pilot approved has no ceiling. The repository already binds a gesture to what was shown (`seen.fingerprint`, `gesture_changed`, `gate.rs` `go`).
+- **Minimal fix**: `show` returns a digest of the parsed plan; `decide validate sheet` carries it and is refused on mismatch (A-10's alternative). Add a constant cap on tasks (refused `precheck_failed` above it).
 
-### F-6 [MAJEUR] The caps are counted on launches that never happen automatically
-- **Where**: RG-76-7, T-4, T-6.
-- **Evidence**: a `da` re-iteration starts from `decide resume` (`chantier.rs:411-416`), and a review fix from `back-code` → `reopen` (`:417-421, 432`). Neither is a `validate`, so RG-76-3 launches nothing. The caps would only refuse hand launches, and the refusal has no error id.
-- **Minimal fix**: say the cap is checked in `launch_gate` (`agents_chantier.rs:722`) for every launch, manual or automatic, from `Phase.round` (`da`) and the count of `reopened` entries with phase `code` (fix loop). Name the refusal id (add-only, F-7). Drop "work item in `to_validate`" (F-5).
+### F-18 [MAJEUR] Which branch a launched phase starts from, and what its prompt says, is undefined
+- **Where**: RG-76-3, RG-76-5, A-10.
+- **Evidence**: every launch copies the repository head and refuses any other base (`base_of`, `agents_session.rs:691-708`, `base_unsupported`). Each session has its own branch. So the `da` copy has no `01_story.md`, the `code` copy has neither sheet nor skeleton, and "the head of the sheet's branch" (A-10) is ambiguous once `sheet` had two rounds. RG-76-3 defines the role and model of an automatic launch, not its prompt.
+- **Minimal fix**: state the branch each phase continues from (the last submitting session's branch of the previous phase) and that the machine's prompt names it, or that each phase's PR merges before the next launch. Freeze reads the branch of the session whose submit is being validated.
 
-### F-7 [MAJEUR] Frozen-contract touches are not admitted
-- **Where**: §1 "Out of scope … any change to the frozen contract", A-1, A-2.
-- **Evidence**: `CONTRIBUTING.md:97-127` lists every store record field, action input, error id and state word that a story adds. Precedent: ST-38a lists the fields `n_sessions, a_session_secs, default_sandbox` of `agents/settings/pilot`. ST-76 adds:
-  - the settings fields budget and `check_command` (A-1 (a));
-  - alert values (F-4);
-  - a cap refusal id (F-6);
-  - a confirmation action or input with a size (F-1);
-  - possibly a session field `task` (F-2).
+### F-19 [MAJEUR] A review send-back (`back-code`) launches nothing
+- **Where**: RG-76-7 (fix loop), RG-76-3.
+- **Evidence**: `back-code` calls `reopen` (`chantier.rs:432-449`): `code` is `in_progress`, every task is `done`. RG-76-3 launches only on `validate`, RG-76-5 only the first `todo` task. The cap counts rounds nobody launches. `task-set todo` reruns an old brief without the review's findings.
+- **Minimal fix**: on `reopen code` the machine launches one fix session (task `fix-<round>`, the pilot's note and the review locator in the prompt), counted by the cap. Or state that the pilot uses `task-set todo` with a note, and carry the note to the prompt.
 
-  No task updates `CONTRIBUTING.md` or `docs/glossary.md`.
-- **Minimal fix**: replace "no change to the frozen contract" with the add-only list, and put the `CONTRIBUTING.md` and glossary update in T-5/T-6.
+### F-20 [MAJEUR] RG-76-9's AC turns six merged zones files red, and the raise is wider than stated
+- **Where**: RG-76-9, T-1.
+- **Evidence**: the judge reads every `zones.toml` of the head (`judge.py:34-41`, strictest zone, `mutation.py:73-78`). Listed `Std` today: `agents_session.rs` (ST-38a, ST-42, ST-49, ST-60 `zones.toml`), `agents_pilot.rs` (ST-44), `crates/agents/src/pilot.rs` (ST-61). "A story `zones.toml` listing a Full path as `Std` is red" then fails every PR. And if the list overrides first, base and head both read Full and the AC can never be red. The sheet names only ST-42 and `agents_session.rs`.
+- **Minimal fix**: the rule judges only `zones.toml` files the PR changes (or the override alone, and the AC is "zone_of returns Full"). Name the three files raised from `Std` to `Full`.
 
-### F-8 [MAJEUR] The ST-52 task reader sits in the CLI crate; `machine.rs` can't reuse it
-- **Where**: T-4 ("task sequencing over ST-52 `Parsed` tasks", reuse "ST-52 `Task`"), architecture row "tasks and rows".
-- **Evidence**: `Task`, `Parsed` and `read_state` are in `crates/cli/src/wiring/agents_progress.rs:24, 39, 128`. `crates/agents` can't depend on `crates/cli`.
-- **Impact**: as written, T-4 would re-implement the parser.
-- **Minimal fix**: a planned move of `Task`/`read_state` into `crates/agents`, with `agents_progress.rs` re-using it. Or have `machine.rs` take plain `(id, status)` pairs built by the wiring. Moot if F-3 cuts RG-76-5.
+### F-21 [MAJEUR] `file_not_planned` refuses files the cycle itself writes
+- **Where**: RG-76-6, submit of `code`.
+- **Evidence**: AGENTS.md has the implementing agent update `.ctdd/stories/<id>/state.json` per task, and A-13 keeps it. T-9 rebuilds `crates/web/dist` (generated files). A new module edits `lib.rs`; a test file sits next to its source. None is in a task's `Files` unless listed by hand.
+- **Minimal fix**: exempt `.ctdd/stories/<this story>/`; `Files` entries are patterns (as zones), so `crates/web/dist/**` covers the build.
 
-### F-9 [MAJEUR] The "Full path" list is undefined, and the base zones can be lowered
-- **Where**: RG-76-2 ("no file … in a Full path (authorization, presence, executor, launch)"), RG-76-6.
-- **Evidence**:
-  - The base zones are the union of every `.ctdd/stories/*/zones.toml` at a sha (`crates/diff/src/checkout.rs:87-94`).
-  - Full comes only by omission (`zones.rs:84-91`), so any merged story that lists a launch file as `Std` lowers it for every later story.
-  - The explicit list is the only guard, and no file defines it. "Frozen-contract list" is a list of types and records, not of paths.
-- **Minimal fix**: write the list in the sheet as a constant (at least `crates/agents/src/{chantier,machine,pilot}.rs`, `crates/cli/src/wiring/{agents_session,agents_chantier,agents_exec,agents_pilot}.rs`, `crates/cli/src/serve/presence.rs`), plus one AC on it.
+### F-22 [MINEUR] PR 1 is neither inert nor Std
+- T-2 replaces the default cycle on merge (new work items get `sheet, da, skeleton, ...` while nothing launches them) and edits `chantier.rs`, `agents_chantier.rs` (Full list); T-4 edits `crates/diff/src/{zones,checkout}.rs` (Full by omission). §4 gives the skeleton review to PR 2 and 3 only. **Fix**: PR 1 gets it too, or T-2 moves to PR 3.
 
-### F-10 [MINEUR] "Retry after a crash" has no path
-- **Where**: RG-76-3.
-- **Evidence**: a second `decide validate` on a validated phase is refused ("no phase is waiting", `chantier.rs:396-398`), so nothing ever retries.
-- **Minimal fix**: say the recovery is a hand launch and that there is no reconciler. The phase-level key of F-2 also stops an orchestrator's hand launch from doubling an automatic one.
+### F-23 [MINEUR] Contract and text gaps
+- `zone_not_on_base`, `file_not_planned` (reason or finding words) and the widened `decide resume` (A-9: accepted on an `in_progress` phase) are not in §3 "Contract additions".
+- RG-76-2 still tests planned files against "the frozen-contract list (`CONTRIBUTING.md`)": that list holds records and ids, not paths (pass 1, F-9). Drop it; the Full-paths list does that job.
+- The rule-id precheck (`RG-n-m`) would require cross-references such as `RG-ST39-1.4` in a task. Limit it to this story's prefix.
+- `agents/plan` stores `cycle`, already the work item's phases (one source per fact). Reopening `sheet` refreezes: the statuses of `done` tasks are not stated.
 
-### F-11 [MINEUR] YAGNI: `check_command` and the budget
-- **Evidence**: `check_command` adds a stored, command-running setting plus a retry loop for what CI and AGENTS.md's local checks already do. The budget (T-7) rests on usage that A-3 says may be unreadable.
-- **Minimal fix**: cut `check_command`. Move T-7 to a follow-up story once per-session usage is readable.
+## A-12 (next task without a fresh presence gesture)
 
-### F-12 [MINEUR] The "brief" format is not defined
-- **Where**: RG-76-6 ("every task has a brief"), RG-76-5 ("its brief in the prompt").
-- **Evidence**: AGENTS.md:54 puts briefs under each task of `04_plan.md`. Here they are bullets under `**T-n**` in `01_story.md`, and the tasks live in `state.json`.
-- **Minimal fix**: fix the format the precheck parses (the `**T-n …**` heading and the bullets up to the next heading), with a fixture.
-
-### F-13 [MINEUR] The sheet's note on line 4 is stale
-- **Where**: `01_story.md:4`.
-- **Evidence**: after merging main, AGENTS.md has "Agents and tokens" (`AGENTS.md:50-55`, one fresh subagent per task, model per role). It is the source of RG-76-5 and should be cited, not denied.
-
-### F-14 [MINEUR] The `sheet` model comes from its first role only
-- **Where**: RG-76-3, `sheet` phase.
-- **Evidence**: "role = the first role of the phase" means `story-writer`'s declared model writes specs, architecture and plan too.
-- **Minimal fix**: state it as deliberate, or make `planner` the first role.
+Acceptable. The chain only runs tasks the pilot froze under presence, in role `codeur`, one at a time, under the caps; it can never advance a phase (the last `done` ends at `to_validate`, the pilot still validates). A gesture per task would turn the machine back into a hand orchestrator. Condition: F-16 and F-17, so that the chain is exactly the one the pilot saw, and cannot be cut short by a direct submit.
 
 ## Holds
-- T-1: `validate_cycle` and `cycle_for` (a stored cycle wins) are reused correctly. A-5 holds: existing work items keep their stored phases.
-- RG-76-4: `launch_allowed` (`chantier.rs:302-319`) already blocks `codeur` before `sheet` is validated. `decide` is `pilot_only` (`agents_chantier.rs:152`), so a launch made inside it runs under the pilot's gesture.
-- `zones.toml`: `chantier.rs`, `machine.rs` and both wiring files are Full by omission. `cycle.rs` and `precheck.rs` as Std are acceptable only once F-1 makes the pilot's confirmation the gate, and F-5 keeps prechecks from advancing anything.
+- Module rule: `crates/agents` depends on `arbitre-core` only (`Cargo.toml`); `propose` takes `Facts` built by the wiring from `crates/diff`.
+- Caps and key in `launch_gate`/`reserve` cover hand and automatic launches alike; restart-safe since the key is stored.
+- Presence: every new pilot input (`cycle`, `size`, `task-set`) rides on `pilot_only` actions; sessions cannot reach them.
+- Phase gates: `launch_allowed` (`chantier.rs:302-319`) unchanged; Light needs the pilot and a proposal that allows it.

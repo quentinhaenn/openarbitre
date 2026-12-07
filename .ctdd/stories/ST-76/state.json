@@ -4,25 +4,107 @@
   "source": "pilot decision 2026-12-07",
   "current_phase": "5_da",
   "phases": {
-    "1_story": {"status": "to_validate", "file": ".ctdd/stories/ST-76/01_story.md", "note": "v2; phases 1 to 4 in one sheet"},
-    "2_specs": {"status": "to_validate", "file": ".ctdd/stories/ST-76/01_story.md", "questions_for_quentin": ["A-5", "A-7", "A-8", "A-9", "A-10", "A-11", "A-12", "A-13"]},
-    "3_archi": {"status": "to_validate", "file": ".ctdd/stories/ST-76/01_story.md"},
-    "4_plan": {"status": "to_validate", "file": ".ctdd/stories/ST-76/01_story.md", "zones": ".ctdd/stories/ST-76/zones.toml", "note": "4 PRs: T-1 (ci-change), T-2..T-4, T-5..T-7, T-8..T-9"},
-    "5_da": {"status": "done", "file": ".ctdd/stories/ST-76/05_da_review.md", "verdict": "BLOQUE", "iteration": 1, "note": "v1 verdict kept in history/05_da_review_v1.md; v2 answers F-1..F-9 and minors, iteration 2 to run"},
-    "6_skeleton": {"status": "todo"},
-    "7_implementation": {"status": "todo"},
-    "8_review": {"status": "todo"}
+    "1_story": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-76/01_story.md",
+      "note": "v2; phases 1 to 4 in one sheet"
+    },
+    "2_specs": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-76/01_story.md",
+      "questions_for_quentin": [
+        "A-5",
+        "A-7",
+        "A-8",
+        "A-9",
+        "A-10",
+        "A-11",
+        "A-12",
+        "A-13"
+      ]
+    },
+    "3_archi": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-76/01_story.md"
+    },
+    "4_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-76/01_story.md",
+      "zones": ".ctdd/stories/ST-76/zones.toml",
+      "note": "4 PRs: T-1 (ci-change), T-2..T-4, T-5..T-7, T-8..T-9"
+    },
+    "5_da": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-76/05_da_review.md",
+      "verdict": "BLOQUE",
+      "iteration": 2,
+      "note": "pass 2: F-1,2,4,5,7,8,10-14 resolved; F-3,6,9 partly; new F-15 (blocking: task chain vs live session and copy reuse) to F-23; A-12 acceptable with F-16, F-17"
+    },
+    "6_skeleton": {
+      "status": "todo"
+    },
+    "7_implementation": {
+      "status": "todo"
+    },
+    "8_review": {
+      "status": "todo"
+    }
   },
   "tasks": {
-    "T-1": {"status": "todo", "note": "full-paths list and judge rule", "at": "2026-12-07T00:00:00Z", "pr": 0},
-    "T-2": {"status": "todo", "note": "two built-in cycles", "at": "2026-12-07T00:00:00Z", "pr": 1},
-    "T-3": {"status": "todo", "note": "sheet parser and prechecks", "at": "2026-12-07T00:00:00Z", "pr": 1},
-    "T-4": {"status": "todo", "note": "proposal and full paths on the base", "at": "2026-12-07T00:00:00Z", "pr": 1},
-    "T-5": {"status": "todo", "note": "alert kind, session key, caps", "at": "2026-12-07T00:00:00Z", "pr": 2},
-    "T-6": {"status": "todo", "note": "confirmation, frozen plan, task actions", "at": "2026-12-07T00:00:00Z", "pr": 2},
-    "T-7": {"status": "todo", "note": "contract text: CONTRIBUTING.md, glossary", "at": "2026-12-07T00:00:00Z", "pr": 2},
-    "T-8": {"status": "todo", "note": "machine and launch path", "at": "2026-12-07T00:00:00Z", "pr": 3},
-    "T-9": {"status": "todo", "note": "alerts on the progress screen", "at": "2026-12-07T00:00:00Z", "pr": 3}
+    "T-1": {
+      "status": "todo",
+      "note": "full-paths list and judge rule",
+      "at": "2026-12-07T00:00:00Z",
+      "pr": 0
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "two built-in cycles",
+      "at": "2026-12-07T00:00:00Z",
+      "pr": 1
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "sheet parser and prechecks",
+      "at": "2026-12-07T00:00:00Z",
+      "pr": 1
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "proposal and full paths on the base",
+      "at": "2026-12-07T00:00:00Z",
+      "pr": 1
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "alert kind, session key, caps",
+      "at": "2026-12-07T00:00:00Z",
+      "pr": 2
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "confirmation, frozen plan, task actions",
+      "at": "2026-12-07T00:00:00Z",
+      "pr": 2
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "contract text: CONTRIBUTING.md, glossary",
+      "at": "2026-12-07T00:00:00Z",
+      "pr": 2
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "machine and launch path",
+      "at": "2026-12-07T00:00:00Z",
+      "pr": 3
+    },
+    "T-9": {
+      "status": "todo",
+      "note": "alerts on the progress screen",
+      "at": "2026-12-07T00:00:00Z",
+      "pr": 3
+    }
   },
   "ddd_zone": "full",
   "da_max_iterations": 3,
