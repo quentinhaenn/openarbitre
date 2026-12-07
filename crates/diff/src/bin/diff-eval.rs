@@ -8,12 +8,15 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use arbitre_diff::eval::case::{self, Case, NewCase, Problem, Split};
+use arbitre_diff::eval::run::{self as eval_run, Extractor};
 use arbitre_diff::eval::{prelabel, score};
+use arbitre_diff::{Reader, repo};
 
 const USAGE: &str = "usage: diff-eval status [--set DIR]
        diff-eval score --predictions FILE [--split dev|test|all] [--min-recall P] [--min-precision P] [--set DIR]
        diff-eval add --repo URL --commit SHA [--pr N] [--title T] [--set DIR]
-       diff-eval prelabel [--set DIR]";
+       diff-eval prelabel [--set DIR]
+       diff-eval run --out FILE [--extractor structural|baseline] [--split dev|test|all] [--set DIR]";
 
 const DEFAULT_SET: &str = "eval/extractor";
 
@@ -82,6 +85,7 @@ fn run(args: &[String]) -> Result<u8, Exit> {
         )?),
         "add" => add(flags(rest, &["set", "repo", "commit", "pr", "title"])?),
         "prelabel" => prelabel_cmd(flags(rest, &["set"])?),
+        "run" => run_cmd(flags(rest, &["set", "out", "extractor", "split"])?),
         other => Err(usage(format!("unknown command \"{other}\""))),
     }
 }
@@ -308,15 +312,15 @@ fn add(f: BTreeMap<String, String>) -> Result<u8, Exit> {
     Ok(0)
 }
 
-/// A worktree of `head` for the case, reused when present.
-fn worktree(clone: &Path, id: &str, head: &str) -> Result<PathBuf, Exit> {
+/// A worktree of `rev` (`side` is `head` or `base`) for the case, reused when present.
+fn worktree(clone: &Path, id: &str, side: &str, rev: &str) -> Result<PathBuf, Exit> {
     let wt = clone
         .parent()
         .unwrap_or(clone)
         .join("wt")
-        .join(format!("{id}-head"));
+        .join(format!("{id}-{side}"));
     if wt.exists() {
-        git(&wt, &["checkout", "-q", "--detach", head])?;
+        git(&wt, &["checkout", "-q", "--detach", rev])?;
     } else {
         fs::create_dir_all(wt.parent().unwrap_or(&wt)).map_err(|e| tool("git_failed", e))?;
         git(
@@ -326,7 +330,7 @@ fn worktree(clone: &Path, id: &str, head: &str) -> Result<PathBuf, Exit> {
                 "add",
                 "--detach",
                 &wt.display().to_string(),
-                head,
+                rev,
             ],
         )?;
     }
@@ -357,7 +361,7 @@ fn prelabel_cmd(f: BTreeMap<String, String>) -> Result<u8, Exit> {
         };
         let clone = clone_of(&c.repo)?;
         resolve(&clone, &c.repo, &c.head)?;
-        let wt = worktree(&clone, &c.id, &c.head)?;
+        let wt = worktree(&clone, &c.id, "head", &c.head)?;
         let mut found = prelabel::violations_of(&wt, &inv)
             .map_err(|e| Exit(3, format!("{}: {e}", inv_path.display())))?;
         found.retain(|v| c.changed.contains(&v.file));
@@ -372,5 +376,58 @@ fn prelabel_cmd(f: BTreeMap<String, String>) -> Result<u8, Exit> {
         fs::write(&c.path, text).map_err(|e| Exit(3, format!("{}: {e}", c.path)))?;
     }
     println!("prelabel: {} cases rewritten", writes.len());
+    Ok(0)
+}
+
+const HELD_OUT: &str = "held-out test split: run once, at the end of the story";
+
+fn run_cmd(f: BTreeMap<String, String>) -> Result<u8, Exit> {
+    let set = set_dir(&f);
+    let Some(out) = f.get("out") else {
+        return Err(usage("--out is required"));
+    };
+    let extractor = match f.get("extractor").map_or("structural", String::as_str) {
+        "structural" => Extractor::Structural,
+        "baseline" => Extractor::Baseline,
+        other => {
+            return Err(usage(format!(
+                "--extractor must be structural or baseline, not \"{other}\""
+            )));
+        }
+    };
+    let split = match f.get("split").map_or("dev", String::as_str) {
+        "dev" => Some(Split::Dev),
+        "test" => Some(Split::Test),
+        "all" => None,
+        other => {
+            return Err(usage(format!(
+                "--split must be dev, test or all, not \"{other}\""
+            )));
+        }
+    };
+    let cases = load(&set)?;
+    if split != Some(Split::Dev) {
+        println!("{HELD_OUT}");
+    }
+    let owned = arbitre_diff::readers();
+    let readers: Vec<&dyn Reader> = owned.iter().map(|r| r.as_ref()).collect();
+    let mut predictions = BTreeMap::new();
+    for c in cases.iter().filter(|c| split.is_none_or(|s| c.split == s)) {
+        let clone = clone_of(&c.repo)?;
+        let side = |name: &str, rev: &str| -> Result<(PathBuf, Vec<String>), Exit> {
+            resolve(&clone, &c.repo, rev)?;
+            let wt = worktree(&clone, &c.id, name, rev)?;
+            let paths =
+                repo::list(&wt).map_err(|e| tool("git_failed", format!("{}: {e:?}", c.id)))?;
+            Ok((wt, paths))
+        };
+        let ((bw, bp), (hw, hp)) = (side("base", &c.base)?, side("head", &c.head)?);
+        let (base, head) = (repo::snapshot(&bw, bp), repo::snapshot(&hw, hp));
+        let decisions = eval_run::predict(extractor, &base, &head, &c.changed, &readers)
+            .map_err(|e| tool("change_too_large", format!("{}: {e}", c.id)))?;
+        println!("{}: {} decisions", c.id, decisions.len());
+        predictions.insert(c.id.clone(), decisions);
+    }
+    fs::write(out, eval_run::render(&predictions)).map_err(|e| Exit(3, format!("{out}: {e}")))?;
     Ok(0)
 }

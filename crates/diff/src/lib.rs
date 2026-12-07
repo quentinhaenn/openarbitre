@@ -4,6 +4,7 @@ pub mod check;
 pub mod checkout;
 pub mod compare;
 pub mod eval;
+pub mod extract;
 pub mod facts;
 pub mod hook;
 pub mod invariants;
