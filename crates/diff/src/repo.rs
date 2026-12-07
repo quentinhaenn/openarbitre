@@ -9,7 +9,7 @@ use arbitre_core::ActionError;
 
 use crate::facts::{FileProblem, Snapshot};
 use crate::invariants::{Issue, PATH};
-use crate::report::{not_a_repository, repository_unreadable};
+use crate::report::{base_invalid, base_unreadable, not_a_repository, repository_unreadable};
 
 /// `git` that reads neither the machine's config nor `GIT_*` variables and runs nothing
 /// the repository's own config names (INV-ST22-16, archi m-C).
@@ -137,6 +137,68 @@ pub fn read_invariants(root: &Path) -> Result<Option<String>, Issue> {
     String::from_utf8(bytes)
         .map(Some)
         .map_err(|_| cannot_read("not valid UTF-8"))
+}
+
+/// Refuses a revision git could read as an option (RG-ST24-1).
+pub fn check_rev(rev: &str) -> Result<(), ActionError> {
+    if rev.is_empty() || rev.starts_with('-') {
+        return Err(base_invalid());
+    }
+    Ok(())
+}
+
+/// Full sha of `git merge-base <rev> HEAD` (RG-ST24-2).
+pub fn merge_base(root: &Path, rev: &str) -> Result<String, ActionError> {
+    check_rev(rev)?;
+    let spec = format!("{rev}^{{commit}}");
+    let sha = run(root, &["rev-parse", "--verify", "--end-of-options", &spec])
+        .and_then(|o| {
+            run(
+                root,
+                &["merge-base", String::from_utf8_lossy(&o).trim(), "HEAD"],
+            )
+        })
+        .map_err(|_| base_unreadable(rev))?;
+    Ok(String::from_utf8_lossy(&sha).trim().to_string())
+}
+
+/// The invariants file as a blob of `sha`, no checkout (RG-ST24-3); `Ok(None)` when absent.
+pub fn read_invariants_at(root: &Path, sha: &str) -> Result<Option<String>, Issue> {
+    let tree = run(root, &["ls-tree", "-z", sha, "--", PATH])
+        .map_err(|_| cannot_read("cannot read the base revision"))?;
+    let Some(entry) = tree.split(|b| *b == 0).find(|e| !e.is_empty()) else {
+        return Ok(None);
+    };
+    if !entry.starts_with(b"100644 blob ") && !entry.starts_with(b"100755 blob ") {
+        let link = entry.starts_with(b"120000 ");
+        return Err(cannot_read(if link {
+            "symbolic link"
+        } else {
+            "not a regular file"
+        }));
+    }
+    let blob = run(root, &["cat-file", "blob", &format!("{sha}:{PATH}")])
+        .map_err(|_| cannot_read("cannot read the base revision"))?;
+    String::from_utf8(blob)
+        .map(Some)
+        .map_err(|_| cannot_read("not valid UTF-8"))
+}
+
+/// Tracked paths that differ between `sha` and the working tree, sorted (RG-ST24-7).
+pub fn changed(root: &Path, sha: &str) -> Result<Vec<String>, ActionError> {
+    let out = run(
+        root,
+        &["diff", "--name-only", "--no-renames", "-z", sha, "--"],
+    )
+    .map_err(|e| repository_unreadable(&e))?;
+    let mut paths: Vec<String> = out
+        .split(|b| *b == 0)
+        .filter(|p| !p.is_empty())
+        .map(|p| String::from_utf8_lossy(p).into_owned())
+        .collect();
+    paths.sort();
+    paths.dedup();
+    Ok(paths)
 }
 
 pub fn snapshot(root: &Path, paths: Vec<String>) -> Snapshot<'_> {
