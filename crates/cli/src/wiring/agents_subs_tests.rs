@@ -94,6 +94,13 @@ impl Fx {
         st.text(k).unwrap_or_default()
     }
 
+    fn put(&self, id: &str, k: &str, v: &str) {
+        let view = ModuleStore::new(&self.store, "agents", Author::UiUser, &self.clock);
+        block_on(view.apply(&record("gesture", id, vec![(k, v.into())])))
+            .unwrap()
+            .unwrap();
+    }
+
     fn tick(&self, id: &str, index: i64, untick: bool) -> Result<Value, ActionError> {
         let v = [
             ("id", Value::Str(id.into())),
@@ -255,7 +262,15 @@ fn tick_and_add_never_touch_the_go_nor_modified_at() {
         args(&[("id", &id), ("fingerprint", &fp)], &[]),
     )
     .unwrap();
+    f.put(
+        &id,
+        "last_outcome",
+        r#"{"at":5,"cause":"exited","code":1,"copy_changed":false,"result":"failure"}"#,
+    );
+    f.put(&id, "executing", r#"{"pgid":42,"started":900}"#);
     let keys = [
+        "executing",
+        "last_outcome",
         "authorized",
         "fingerprint",
         "revision",
@@ -264,7 +279,10 @@ fn tick_and_add_never_touch_the_go_nor_modified_at() {
         "key",
     ];
     let before: Vec<String> = keys.iter().map(|k| f.field(&id, k)).collect();
-    assert!(!before[0].is_empty(), "a go is held");
+    assert!(
+        before[..3].iter().all(|v| !v.is_empty()),
+        "a go, a run and an outcome are held"
+    );
     let state = txt(&f.show(&id), "state");
     f.tick(&id, 0, false).unwrap();
     f.add(&id, "c").unwrap();
