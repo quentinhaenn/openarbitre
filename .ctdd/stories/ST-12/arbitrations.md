@@ -42,11 +42,30 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Default**: yes. PR 1 is the Full-zone rules and actions; PR 2 is the Gen-zone week view, opened after PR 1 merges. A single PR would mix a mutation-gated Rust change with a screen.
 
 ## A-8: Who may declare a recurring block
-- **Options**: (a) any caller of the module, like `plan.add`; (b) `pilot_only` (needs the presence window).
-- **Default**: (a). A block only lowers capacity, it moves no item and authorizes nothing; (b) would make the CLI useless for it.
-- **Recommendation**: (a).
+- **Scope** (independent read): three mutators, not one: `plan.block.set` and `.remove` (an agent session can set `1440 daily` and zero the pilot's capacity, or delete his routines), and `plan.week.apply` (with `replan`, it reshuffles every planned day).
+- **Options**: (a) all open to any caller, like `plan.capacity.set`, `plan.edit --planned`, `plan.push`, none of which is `pilot_only` today; the log keeps the author; (b) `pilot_only` on the three (`check_pilot`: interface only, no CLI, which breaks the Monday-morning terminal use and the "interface offers nothing the CLI lacks" rule); (c) open, except `replan` (apply) which goes with `changes` (already so).
+- **Default**: (a) with (c)'s guard. No new attack surface: an agent can already set the capacity to 1 minute or move any item's day. Not an authorization question in the CONTRIBUTING sense (no gesture authorization, presence or executor): the cycle settles it here, no foundation amendment.
+- **Recommendation**: (a). If you want planning actions pilot-only, do it for `plan.capacity.set`, `plan.edit`, the blocks and the week together, in a separate story.
 
 ## A-9: Do blocks reduce today's capacity in `plan.day`?
 - **Options**: (a) yes: one capacity function, so the Today header and the week view agree; (b) week plan only.
 - **Default**: (a). With no block declared nothing changes (ST-09 behaviour).
 - **Recommendation**: (a).
+
+## A-10: Weekend, one rule or two? (independent read)
+- **Question**: ST-09 A-5 closes Saturday and Sunday only after a successful calendar read (no calendar or an agenda error: the setting, as ST-59). The week plan must not place work on a weekend whatever the calendar. Two rules, one function with a flag (`capacity_of(date, weekend_closed)`).
+- **Options**: (a) two modes: `plan.day` as ST-09, the week plan always closed (specs RG-ST12-7; the Today header and the week view can differ on a Saturday); (b) one rule: weekend always closed in `calendar_day` and in the fallback, amending ST-09 A-5 in PR #204 before it merges (ST-59's `plan.day` on a Saturday then shows 0, "first task kept"); (c) one rule the other way: the week plan follows ST-09 and may place on a Saturday without a calendar.
+- **Default**: (a): it holds with ST-09 and ST-59 as merged or proposed.
+- **Recommendation**: (b). A weekend is not a calendar fact; one source of truth; the pilot who works one Saturday sets it by hand. One line and a test in #204.
+
+## A-11: Urgent and overdue items in the week plan (independent read)
+- **Question**: RG-13.3 says an urgent item is "not placed automatically" and a question is asked (ST-13). Until then the top of the stack (first sight puts urgent items first) is absent from the week, reserves no capacity, and the only way out is `plan.edit --planned`.
+- **Options**: (a) skipped with `urgent` (spec literal, as written); (b) placed first on its first fit, flagged `urgent`, in `changes` (breaks RG-13.3); (c) skipped, but its line carries `suggest`: the first day it would fit (else the first open day), display only, never in `changes`; the screen offers a one-click `plan.edit --planned`.
+- **Default**: (a): no spec change taken without you.
+- **Recommendation**: (c): keeps RG-13.3, shows the pilot where the urgent item would go, costs one field and one case. (b) only if ST-13 slips far.
+
+## A-12: Keep `replan` in this story? (independent read)
+- **Question**: the pilot's framing asks for a plan built on request and amended each morning (ST-13); it does not ask for `replan`. It costs the kept/placeable split by mode, `id@none`, cases 20-22 and 44, the `changes_required` rule, and it clears the day of what does not fit (such items fall back on today's list).
+- **Options**: (a) keep (as written); (b) defer: fill mode only, undo by `plan.edit --planned`; add `replan` when asked.
+- **Default**: (a).
+- **Recommendation**: (b) (YAGNI; ST-13's daily amend is the way back). Removing it deletes AC-2.3, the replan bullets of RG-ST12-4, cases 20-22, 44, 47 and the Replan control.

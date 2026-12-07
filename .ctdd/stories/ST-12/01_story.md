@@ -15,7 +15,7 @@ Where this differs from the v3 sheet:
 - **No placement inside a day** (times on a timeline): out of scope, YAGNI (A-6). A day holds a set of items in stack order.
 - **Urgency stays out**: an urgent or overdue item is not placed and is flagged `urgent` (the pilot sets its day by hand until ST-13); the question is "Arbitrate the day" (RG-13.3).
 - **Interface in a second PR** of this story: a week view on the Today screen (A-7).
-- Without a calendar the week plan still closes Saturday and Sunday (ST-59's day view does not; unchanged).
+- Without a calendar the week plan still closes Saturday and Sunday (ST-59's day view does not; unchanged; one rule or two is A-10).
 
 ## Target user
 
@@ -27,7 +27,7 @@ The pilot, on Monday morning or Friday evening, at the terminal or on the Today 
 **As** the pilot, **I want** to ask for a week plan and see where each item lands, **so that** I know what the week holds and what does not fit.
 
 - [ ] AC-1.1: The week plan gives each active item of my stack without a planned day the first open day of the window where it fits, in stack order (v3 AC-13.1, AC-13.3).
-- [ ] AC-1.2: Nothing is written until I apply it; what I apply is exactly what I was shown, or it is refused when the stack changed.
+- [ ] AC-1.2: Nothing is written until I apply it; what I apply is exactly what I was shown, or it is refused when the stack changed. Fill mode may be applied from the terminal without the shown list; `replan` never.
 - [ ] AC-1.3: An item that fits on no day stays unplanned and comes back in a warning with the reason (`no_room`, `too_long`, `urgent`).
 - [ ] AC-1.4: Closed days (weekend, a day with an absence) receive nothing.
 - [ ] AC-1.5: The result depends only on the stored data, the calendar and the date, not on the device that computes it.
