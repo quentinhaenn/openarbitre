@@ -62,8 +62,11 @@ export function Overview() {
       </div>
       {pr.real ? (
         <section aria-label="Projects" className="space-y-3">
-          <h2 className="text-sm font-semibold text-zinc-900">Projects</h2>
-          {pr.data && rows.length === 0 && <Card><Empty title="No project declared" sub="Declare one with `arbitre memory project set` or from Knowledge." /></Card>}
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-zinc-900">Projects</h2>
+            <a className="text-[13px] text-indigo-700 hover:underline" href={href({ page: 'new-project' })}>New project</a>
+          </div>
+          {pr.data && rows.length === 0 && <Card><Empty title="No project declared" sub="Create one with New project." /></Card>}
           <div className="grid grid-cols-3 gap-4">
             {rows.map((p) => (
               <ProjectCard key={p.name} p={p} />

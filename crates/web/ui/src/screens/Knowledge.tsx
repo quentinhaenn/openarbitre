@@ -2,41 +2,14 @@
 import { BookOpen, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { list, num, str, strings, type Obj } from '../api.ts'
-import { useRead, useStore } from '../store.tsx'
 import { GLOBAL_SCOPES } from '../projects.ts'
+import { href } from '../route.ts'
+import { useRead } from '../store.tsx'
 import { Badge, Button, Card, cx, Empty } from '../ui.tsx'
 
 type Note = { id: string; statement: string; kinds: string[]; author?: string; verified: boolean; withdrawn: boolean }
 const toNote = (o: Obj): Note | null =>
   str(o, 'id') ? { id: str(o, 'id')!, statement: str(o, 'statement') ?? '', kinds: strings(o, 'kinds'), author: str(o, 'author'), verified: o.verified === true, withdrawn: o.withdrawn === true } : null
-
-function DeclareProject() {
-  const s = useStore()
-  const [v, setV] = useState({ name: '', environment: 'employer', repos: '' })
-  return (
-    <Card className="p-4">
-      <p className="font-medium">Declare a project</p>
-      <p className="text-xs text-zinc-600">Knowledge is kept per project. Declaring one asks Touch ID.</p>
-      <form
-        className="mt-3 grid grid-cols-3 gap-3"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void s.setting('arbitre.memory.project.set', { name: v.name.trim(), environment: v.environment, repos: v.repos.split(',').map((r) => r.trim()).filter(Boolean) })
-        }}
-      >
-        <label className="text-[13px] text-zinc-700">Name<input required value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} className="mt-1 h-8 w-full rounded-md border border-zinc-300 px-2.5" /></label>
-        <label className="text-[13px] text-zinc-700">Environment
-          <select value={v.environment} onChange={(e) => setV({ ...v, environment: e.target.value })} className="mt-1 h-8 w-full rounded-md border border-zinc-300 px-2">
-            <option value="employer">employer</option>
-            <option value="personal">personal</option>
-          </select>
-        </label>
-        <label className="text-[13px] text-zinc-700">Repositories, comma separated<input value={v.repos} onChange={(e) => setV({ ...v, repos: e.target.value })} className="mt-1 h-8 w-full rounded-md border border-zinc-300 px-2.5" /></label>
-        <div className="col-span-3 flex justify-end"><Button type="submit" size="sm" v="primary">Declare</Button></div>
-      </form>
-    </Card>
-  )
-}
 
 export function Knowledge() {
   const projects = useRead('arbitre.memory.project.list')
@@ -60,16 +33,8 @@ export function Knowledge() {
         <h1 className="text-2xl font-semibold tracking-tight">{project ? `What ${project} knows` : 'Knowledge'}</h1>
         <p className="text-zinc-600">Notes of one project, or global notes (`global:employer`, `global:personal`) that hold across projects. One scope is searched at a time.</p>
       </div>
-      {projects?.ok && declared.length === 0 && <Empty icon={BookOpen} title="No project declared" sub="Knowledge is kept per project: declare one below." />}
-      {projects?.ok &&
-        (declared.length === 0 ? (
-          <DeclareProject />
-        ) : (
-          <details>
-            <summary className="cursor-pointer text-[13px] text-indigo-700">Declare another project</summary>
-            <div className="mt-2"><DeclareProject /></div>
-          </details>
-        ))}
+      {projects?.ok && declared.length === 0 && <Empty icon={BookOpen} title="No project declared" sub="Knowledge is kept per project." />}
+      <a className="inline-block text-[13px] text-indigo-700 hover:underline" href={href({ page: 'new-project' })}>New project</a>
       {names.length > 0 && (
         <form className="flex items-center gap-3" onSubmit={(e) => { e.preventDefault(); setWords(q) }}>
           <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className="h-10 rounded-lg border border-zinc-300 bg-white px-2">
