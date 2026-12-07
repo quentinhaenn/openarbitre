@@ -22,7 +22,7 @@ test('epics keep the server counts and order; a declared story without a row is 
   const r = toEpics(doc)
   assert.deepEqual(r.epics.map((e) => [e.name, e.milestone, e.done, e.total]), [['e1', 'v1', 1, 2], ['e2', 'v2', 0, 1], ['e3', 'v3', 0, 0], ['e4', 'v4', 0, 0]])
   assert.deepEqual(r.epics[0].stories[0].story.steps.map((s) => s.name), ['story'])
-  assert.deepEqual(r.epics[0].stories[1].story, { story: 'ST-2', title: 'two', kind: '', repo: '', source: '', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', unreadable: false })
+  assert.deepEqual(r.epics[0].stories[1].story, { story: 'ST-2', title: 'two', kind: '', repo: '', source: '', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false })
   assert.deepEqual(r.unreadable, [{ record: 'bad', reason: 'repo does not decode' }])
   assert.equal(r.reason, 'beyond 20')
   assert.deepEqual(toEpics({ epics: [{ title: 'no name' }] }).epics, [])

@@ -1,7 +1,7 @@
 // Progress (frames 09 and 06): every story with its eight steps, what waits for the pilot, the plan review.
 import { AlertTriangle, ArrowLeft, Check, ClipboardCheck, Hourglass, Loader, X } from 'lucide-react'
 import { useState } from 'react'
-import { ACTION, absolute, canReview, CELL_WORDS, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, noteTarget, OPTION, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, waitingForPlan, windowMessage, type CellState, type Story } from '../progress.ts'
+import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_WORDS, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, noteTarget, OPTION, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, waitingForPlan, windowMessage, type CellState, type Story } from '../progress.ts'
 import { outcomeLine } from '../card.ts'
 import { go, href, useRoute } from '../route.ts'
 import { byProject, DROP, LIST, outsideEpics, projectOf, toEpics, type Epic } from '../roadmap.ts'
@@ -14,7 +14,8 @@ import { Badge, Button, Card, CardHead, cx, Empty, Loading } from '../ui.tsx'
 export function useStories(repos: string[]): Story[] | null {
   const { can } = useStore()
   const r = useRead(ACTION, { repo: absolute(repos) })
-  return can([ACTION]).real && r?.ok ? toStories(r.data) : null
+  const c = useRead(CHANTIER_LIST, {}, can([CHANTIER_LIST]).real)
+  return can([ACTION]).real && r?.ok ? withAlerts(toStories(r.data), c?.ok ? c.data : {}) : null
 }
 
 const CELL: Record<CellState, string> = {
@@ -86,6 +87,7 @@ export function StoryTable({ stories }: { stories: Story[] }) {
               </td>
               <td className="px-2 py-2.5">
                 <Badge className={STATE_BADGE[stateOf(s)]}>{stateWord(s)}</Badge>
+                {ALERT_SHORT[s.alert] && <span title={alertWord(s.alert)} className="ml-1"><Badge className="bg-amber-50 text-amber-900 ring-1 ring-amber-300">{ALERT_SHORT[s.alert]}</Badge></span>}
               </td>
             </tr>
           ))}
@@ -164,6 +166,9 @@ function PlanReview({ s }: { s: Story }) {
   const hasOrchestrator = !!useOrchestrators().byProject?.has(project)
   const msg = windowMessage(presence?.open)
   const counts = taskCounts(s.tasks)
+  const { can } = useStore()
+  const shown = useRead(CHANTIER_SHOW, { chantier: s.story.toLowerCase() }, can([CHANTIER_SHOW]).real && s.source === 'store')
+  const warnings = shown?.ok ? warningsOf(shown.data) : []
   const shownTasks = s.tasks.filter((t) => filter === 'all' || t.status === filter)
   return (
     <div className="space-y-5">
@@ -182,6 +187,13 @@ function PlanReview({ s }: { s: Story }) {
           ))}
         </ol>
       </Card>
+      {alertWord(s.alert) && <p role="status" className="rounded-md bg-amber-50 px-4 py-3 text-[13px] text-amber-900 ring-1 ring-amber-300">{alertWord(s.alert)}</p>}
+      {warnings.length > 0 && (
+        <Card className="p-4">
+          <h2 className="flex items-center gap-2 font-semibold"><AlertTriangle className="size-4 text-amber-700" aria-hidden />Warnings from the last hand-over</h2>
+          <ul className="mt-2 list-disc pl-5 text-[13px] text-amber-900">{warnings.map((w) => <li key={w}>{warningWord(w)}</li>)}</ul>
+        </Card>
+      )}
       {s.waiting === 'plan' && (
         <Card className="flex items-start justify-between gap-6 p-4">
           <div className="min-w-0">

@@ -195,6 +195,41 @@ fn worktree_add_makes_path_and_branch_at_head_and_a_second_add_fails_clean() {
 }
 
 #[test]
+fn worktree_add_at_starts_at_the_given_commit_not_at_head() {
+    let d = repo("wt-at");
+    let first = git(&d, &["rev-parse", "HEAD"]).trim().to_string();
+    std::fs::write(d.join("a.txt"), "two").unwrap();
+    git(&d, &["commit", "-q", "-am", "two"]);
+    let wt = tmp("wt-at-copy").join("c");
+    ready(Git.worktree_add_at(s(&d), s(&wt), "oa/c/s-1", &first)).unwrap();
+    assert_eq!(git(&wt, &["rev-parse", "HEAD"]).trim(), first);
+    assert_eq!(std::fs::read_to_string(wt.join("a.txt")).unwrap(), "one");
+    assert_eq!(git(&wt, &["branch", "--show-current"]).trim(), "oa/c/s-1");
+    // an empty start is `worktree_add`: the head
+    let at_head = tmp("wt-at-head").join("c");
+    ready(Git.worktree_add_at(s(&d), s(&at_head), "oa/c/s-2", "")).unwrap();
+    assert_eq!(
+        git(&at_head, &["rev-parse", "HEAD"]),
+        git(&d, &["rev-parse", "HEAD"])
+    );
+}
+
+#[test]
+fn worktree_add_at_an_unknown_or_option_like_start_fails_and_leaves_no_branch() {
+    let d = repo("wt-at-bad");
+    let before = git(&d, &["branch", "--list"]);
+    for bad in ["0123456789abcdef0123456789abcdef01234567", "--detach"] {
+        let wt = tmp("wt-at-bad-copy").join("c");
+        assert!(matches!(
+            ready(Git.worktree_add_at(s(&d), s(&wt), "oa/c/s-1", bad)),
+            Err(PortError::Failed(_))
+        ));
+        assert!(!wt.exists());
+        assert_eq!(git(&d, &["branch", "--list"]), before);
+    }
+}
+
+#[test]
 fn worktree_add_from_a_detached_head() {
     let d = repo("wt-detached");
     git(&d, &["checkout", "-q", "--detach"]);

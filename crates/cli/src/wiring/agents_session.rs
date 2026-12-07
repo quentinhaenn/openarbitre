@@ -264,7 +264,7 @@ pub(super) struct Rec {
     pub(super) chantier: String,
     pub(super) role: String,
     pub(super) repo: String,
-    base: String,
+    pub(super) base: String,
     branch: String,
     pub(super) copy: String,
     model: String,
@@ -550,6 +550,8 @@ struct Start {
     sandbox: Option<bool>,
     /// The project of an orchestrator start (ST-50), else empty.
     orchestrates: String,
+    /// A machine launch (ST-76): `base` is a stored commit the copy starts at. Never set from input.
+    machine: bool,
 }
 
 fn start_of(input: &Value) -> Start {
@@ -564,6 +566,7 @@ fn start_of(input: &Value) -> Start {
         prompt: s(input, "prompt"),
         sandbox: input_text(input, "sandbox").map(|v| v == "yes"),
         orchestrates: String::new(),
+        machine: false,
     }
 }
 
@@ -670,6 +673,29 @@ impl<R: arbitre_core::Repo> Agents<R> {
         self.launch_of(ask, ctx).await
     }
 
+    /// The machine's launch (ST-76 RG-76-3): the same path and gate as `session start`, in the
+    /// work item's `role`, the copy at the stored commit `base` (empty: the repository head).
+    pub(super) async fn launch_machine<S: Store>(
+        &self,
+        name: &str,
+        repo: &str,
+        role: &str,
+        base: &str,
+        prompt: &str,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let ask = Start {
+            chantier: name.into(),
+            repo: repo.into(),
+            role: role.into(),
+            base: base.into(),
+            prompt: prompt.into(),
+            machine: true,
+            ..start_of(&Value::Object(Default::default()))
+        };
+        self.launch_of(ask, ctx).await
+    }
+
     async fn launch_of<S: Store>(
         &self,
         mut ask: Start,
@@ -731,9 +757,19 @@ impl<R: arbitre_core::Repo> Agents<R> {
         }
     }
 
-    /// The commit the copy starts from: the repository head. A `base` other than the head is
-    /// refused until the `Repo` port takes one (`docs/decisions/ST-38a-launcher.md`).
+    /// The commit the copy starts from: the repository head. A hand `base` other than the head is
+    /// refused (`docs/decisions/ST-38a-launcher.md`); a machine launch starts at its stored commit.
     async fn base_of(&self, ask: &Start) -> Result<String, ActionError> {
+        if ask.machine && !ask.base.is_empty() {
+            let hex = ask.base.chars().all(|c| c.is_ascii_hexdigit());
+            return match hex {
+                true => Ok(ask.base.clone()),
+                false => Err(refuse(
+                    "base_unsupported",
+                    "the stored base is not a commit id",
+                )),
+            };
+        }
         let head = self.repo.head(&ask.repo).await.map_err(|e| {
             refuse(
                 "copy_failed",
@@ -832,10 +868,17 @@ impl<R: arbitre_core::Repo> Agents<R> {
         if let Some(parent) = Path::new(&rec.copy).parent() {
             std::fs::create_dir_all(parent).map_err(|e| failed(e.to_string()))?;
         }
-        self.repo
-            .worktree_add(&ask.repo, &rec.copy, &rec.branch)
-            .await
-            .map_err(|e| failed(format!("{e:?}")))?;
+        let added = if ask.machine {
+            let at = self
+                .repo
+                .worktree_add_at(&ask.repo, &rec.copy, &rec.branch, &rec.base);
+            at.await
+        } else {
+            self.repo
+                .worktree_add(&ask.repo, &rec.copy, &rec.branch)
+                .await
+        };
+        added.map_err(|e| failed(format!("{e:?}")))?;
         let dir = data.join("sessions").join(&rec.id);
         let (mcp, settings) = write_files(&dir, &rec.id, &rec.token, store, rec.sandbox)
             .map_err(|e| failed(format!("session files: {e}")))?;
@@ -867,9 +910,8 @@ impl<R: arbitre_core::Repo> Agents<R> {
         created: bool,
         why: ActionError,
     ) -> Result<Output, ActionError> {
-        if Path::new(&rec.copy).exists() {
-            let _ = self.repo.worktree_remove(&ask.repo, &rec.copy).await;
-        }
+        // only the copy this launch made (`rec.copy` is new); a missing one is ignored
+        let _ = self.repo.worktree_remove(&ask.repo, &rec.copy).await;
         let _ = std::fs::remove_dir_all(data.join("sessions").join(&rec.id));
         let gone = vec![(CAT.to_string(), rec.id.clone(), Change::Delete)];
         ctx.store.apply(&gone).await.map_err(map_apply)?;

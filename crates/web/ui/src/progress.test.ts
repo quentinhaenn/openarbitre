@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { absolute, canReview, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, waitingForPlan, windowMessage, type Story } from './progress.ts'
+import { absolute, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, waitingForPlan, windowMessage, type Story } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
-const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', unreadable: false, ...o })
+const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
 const task = (id: string, pr = 0, status = 'todo') => ({ id, status, note: '', at: '', pr })
 const states = (s: Story) => cells(s).map((c) => c.state)
 
@@ -132,4 +132,22 @@ test('rows are read from the action output, repos are filtered to absolute paths
   assert.deepEqual([rows[0].kind, rows[0].plan.effort, rows[0].tasks.length, rows[0].tasks[0].pr], ['std', '5 h', 1, 2])
   assert.deepEqual(absolute(['/a', 'owner/name', '/a', '/b']), ['/a', '/b'])
   assert.equal(absolute(Array.from({ length: 30 }, (_, i) => `/r${i}`)).length, 20)
+})
+
+test('the work item alerts reach the story by its lowercase name and say what the machine did', () => {
+  const d = { chantiers: [{ chantier: 'st-76', alert: 'cap_reached' }, { chantier: 'st-9', alert: '' }, { chantier: 'st-8', alert: 'cycle_lightened' }] }
+  assert.deepEqual(alertsOf(d), { 'st-76': 'cap_reached', 'st-8': 'cycle_lightened' })
+  const all = withAlerts([story({ story: 'ST-76' }), story({ story: 'ST-9' }), story({ story: 'ST-8' }), story({ story: 'ST-1' })], d)
+  assert.deepEqual(all.map((s) => s.alert), ['cap_reached', '', 'cycle_lightened', ''])
+  assert.equal(alertWord('cap_reached'), 'Launch cap reached: the machine started no session for this story. Decide: resume, send back, or launch by hand.')
+  assert.equal(alertWord('cycle_lightened'), 'You chose the light cycle against the proposal: Full-zone files only warn at submit.')
+  assert.equal(alertWord('cycle_bypassed'), '')
+  assert.equal(alertWord(''), '')
+})
+
+test('submit warnings are read from show and said per file', () => {
+  assert.deepEqual(warningsOf({ warnings: ['full_zone_in_light crates/a/src/x.rs:0', 7] }), ['full_zone_in_light crates/a/src/x.rs:0'])
+  assert.deepEqual(warningsOf({}), [])
+  assert.equal(warningWord('full_zone_in_light crates/a/src/x.rs:0'), 'Critical-zone file in a light cycle: crates/a/src/x.rs')
+  assert.equal(warningWord('other crates/b.rs:12'), 'other: crates/b.rs:12')
 })

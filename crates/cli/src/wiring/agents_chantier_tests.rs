@@ -8,6 +8,7 @@ use std::rc::Rc;
 use arbitre_agents::adapters::docker::SimDocker;
 use arbitre_agents::chantier::{Chantier, End, Spec, State as P, builtin_full, encode_specs};
 use arbitre_agents::exec::Executing;
+use arbitre_agents::launcher::{Capability, Mode, SimLauncher};
 use arbitre_core::{
     Author, LocalBoxFuture, Module, ModuleStore, Problem, RecordId, SimClock, SimForge, SimRepo,
     check_pilot,
@@ -15,6 +16,7 @@ use arbitre_core::{
 
 use super::*;
 use crate::store::block_on;
+use arbitre_core::Repo as _;
 
 /// The forge a test keeps a handle on (the module owns a box).
 pub(crate) struct Shared(pub Rc<SimForge>);
@@ -36,6 +38,7 @@ pub(crate) struct Fx {
     pub agents: Agents<SimRepo>,
     pub forge: Rc<SimForge>,
     pub docker: SimDocker,
+    pub sim: SimLauncher,
 }
 
 /// The six-phase cycle these tests were written on (ST-39).
@@ -63,8 +66,13 @@ pub(crate) fn fx_builtin(tag: &str) -> Fx {
     let store = crate::store::open(&dir.join("s.db")).expect("store");
     let forge = Rc::new(SimForge::default());
     let docker = SimDocker::default();
+    // the capabilities of the real tool
+    let sim = SimLauncher::new()
+        .without(Capability::UsageReport)
+        .without(Capability::FreshReport);
     let agents = Agents::new(SimRepo::default(), Shared(forge.clone()))
         .with_docker(docker.clone())
+        .with_launcher(sim.clone())
         .with_data(dir.clone());
     Fx {
         dir,
@@ -73,6 +81,7 @@ pub(crate) fn fx_builtin(tag: &str) -> Fx {
         agents,
         forge,
         docker,
+        sim,
     }
 }
 
@@ -786,6 +795,13 @@ impl Fx {
     /// Work item `st-9` of a real repository (base zones `zones`), its sheet submitted by `s-1`
     /// from a clean copy at commit `c0ffee`; the pilot has yet to answer.
     fn sheeted(&self, zones: &str) {
+        self.sheet_repo(zones);
+        let step = self.get("st-9").submit("planner", "s-1", 5).unwrap();
+        self.put("st-9", &step.next);
+    }
+
+    /// `sheeted` before the hand-over: the sheet is committed, its phase still `in_progress`.
+    fn sheet_repo(&self, zones: &str) {
         let root = self.dir.join("repo");
         std::fs::create_dir_all(root.join(".ctdd/stories/ST-8")).unwrap();
         std::fs::create_dir_all(root.join("scripts")).unwrap();
@@ -816,8 +832,7 @@ impl Fx {
         self.put_field(CAT, "st-9", "repo", &root);
         self.keyed("s-1", "st-9", "planner", "sheet", 1);
         self.put_field("session", "s-1", "copy", &copy);
-        let step = self.get("st-9").submit("planner", "s-1", 5).unwrap();
-        self.put("st-9", &step.next);
+        self.agents.repo.add(&root, "main", "r0");
     }
 
     fn validate_sheet(&self, extra: &[(&str, &str)]) -> Result<Value, ActionError> {
@@ -1194,4 +1209,327 @@ fn back_takes_a_note_kept_on_the_reopened_entry() {
         ("reopened", "specs", "redo the specs")
     );
     assert_eq!(rec.phases[1].state, P::InProgress);
+}
+
+// ---- ST-76 PR 3: the machine launches the next phase; prechecks at submit ----
+
+const STD_X: &str = "Std = [\"crates/a/src/x.rs\"]\n";
+
+impl Fx {
+    fn root(&self) -> String {
+        self.dir.join("repo").to_string_lossy().into_owned()
+    }
+
+    fn declare(&self, role: &str, model: &str) {
+        let kv = [("role", role), ("model", model), ("effort", "")];
+        self.run("agents.role.set", &kv, &[]).unwrap();
+    }
+
+    fn session_ids(&self) -> Vec<String> {
+        let ctx = self.ctx(None);
+        let all = block_on(recs(&ctx.store)).unwrap().unwrap();
+        all.into_iter().map(|r| r.id).collect()
+    }
+
+    /// `st-9` validated on its sheet by the pilot (`cycle` light or full, size S).
+    fn validated(&self, zones: &str, cycle: &str) -> Value {
+        self.sheeted(zones);
+        let d = [("sheet_digest", DIGEST), ("cycle", cycle), ("size", "S")];
+        self.validate_sheet(&d).unwrap()
+    }
+
+    fn rec_of(&self, id: &str) -> Rec {
+        let ctx = self.ctx(None);
+        let all = block_on(recs(&ctx.store)).unwrap().unwrap();
+        all.into_iter().find(|r| r.id == id).expect("a session")
+    }
+
+    fn submit_as(&self, id: &str) -> Result<Value, ActionError> {
+        let by = self.rec_of(id);
+        let ctx = self.ctx(None);
+        block_on(self.agents.submit_by(&by, "st-9", &ctx)).expect("ready")
+    }
+
+    /// A code session `s-2` in the copy of `st-9`, its launch base the sheet commit.
+    fn code_session(&self) {
+        self.keyed("s-2", "st-9", "codeur", "code", 1);
+        let copy = self.dir.join("copy").to_string_lossy().into_owned();
+        self.put_field("session", "s-2", "copy", &copy);
+        self.put_field("session", "s-2", "base", COMMIT);
+    }
+
+    fn write_copy(&self, file: &str, text: &str) {
+        let path = self.dir.join("copy").join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
+fn state_json(status: &str) -> String {
+    format!(r#"{{"tasks": {{"T-1": {{"status": "{status}"}}}}}}"#)
+}
+
+#[test]
+fn validating_the_sheet_launches_da_once_on_its_model_at_the_stored_base() {
+    let f = fx_builtin("machine-da");
+    f.declare("devil-advocate", "opus");
+    let out = f.validated(STD_X, "full");
+    let id = txt(&out, "launched");
+    assert_eq!(txt(&out, "launch_refused"), "");
+    let sent = f.sim.launched();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].model.as_deref(), Some("opus"));
+    let prompt = sent[0].prompt.clone().unwrap();
+    assert!(prompt.starts_with("Work item st-9, phase da, round 1, role devil-advocate.\n"));
+    assert!(
+        prompt.contains("- .ctdd/stories/ST-9/01_story.md\n"),
+        "{prompt}"
+    );
+    assert_eq!(
+        f.agents.repo.worktree_start(&f.root(), &sent[0].copy),
+        Some(COMMIT.to_string())
+    );
+    let rec = f.rec_of(&id);
+    assert_eq!(
+        (rec.phase.as_str(), rec.round, rec.base.as_str()),
+        ("da", 1, COMMIT)
+    );
+    assert_eq!(rec.role, "devil-advocate");
+}
+
+#[test]
+fn a_restart_does_not_launch_a_second_time_launch_exists() {
+    let f = fx_builtin("machine-restart");
+    let out = f.validated(STD_X, "full");
+    assert_ne!(txt(&out, "launched"), "");
+    // a new process: fresh module state over the same store and data directory
+    let again = Agents::new(SimRepo::default(), Shared(f.forge.clone()))
+        .with_launcher(f.sim.clone())
+        .with_data(f.dir.clone());
+    let next = f.get("st-9");
+    let mut out = object([]);
+    let ctx = f.ctx(None);
+    block_on(again.launch_next(&ctx, "st-9", &f.root(), &next, &mut out)).unwrap();
+    assert_eq!(txt(&out, "launched"), "");
+    assert_eq!(txt(&out, "launch_refused"), "launch_exists");
+    assert_eq!(f.sim.launched().len(), 1);
+    assert_eq!(f.session_ids().len(), 2);
+}
+
+#[test]
+fn a_failed_launch_keeps_the_existing_copy_and_leaves_the_phase_in_progress() {
+    let f = fx_builtin("machine-fail");
+    f.sheet_repo(STD_X);
+    block_on(f.agents.repo.worktree_add(&f.root(), "/base-copy", "b"))
+        .unwrap()
+        .unwrap();
+    let step = f.get("st-9").submit("planner", "s-1", 5).unwrap();
+    f.put("st-9", &step.next);
+    f.sim.set_mode(Mode::Refuse("no".into()));
+    let out = f.validate_sheet(&[("sheet_digest", DIGEST)]).unwrap();
+    assert_eq!(txt(&out, "launched"), "");
+    assert_eq!(txt(&out, "launch_refused"), "launch_refused");
+    let listed = block_on(f.agents.repo.worktree_list(&f.root()))
+        .unwrap()
+        .unwrap();
+    assert_eq!(listed, ["/base-copy"]);
+    assert_eq!(f.session_ids(), ["s-1"]);
+    let rec = f.get("st-9");
+    let da = &rec.phases[1];
+    assert_eq!((da.name.as_str(), da.state), ("da", P::InProgress));
+    assert_eq!(f.sim.launched().len(), 0);
+}
+
+#[test]
+fn a_reached_cap_launches_nothing_and_raises_the_alert() {
+    let f = fx_builtin("machine-cap");
+    f.sheeted(STD_X);
+    for (i, round) in [7, 8, 9].into_iter().enumerate() {
+        f.keyed(&format!("d-{i}"), "st-9", "devil-advocate", "da", round);
+    }
+    let out = f.validate_sheet(&[("sheet_digest", DIGEST)]).unwrap();
+    assert_eq!(txt(&out, "launch_refused"), "cycle_cap_reached");
+    assert_eq!(f.sim.launched().len(), 0);
+    assert_eq!(f.get("st-9").alert, Alert::CapReached);
+    let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
+    assert_eq!(txt(&shown, "alert"), "cap_reached");
+}
+
+#[test]
+fn back_code_with_a_note_launches_codeur_round_2_on_the_last_code_submit() {
+    let f = fx_builtin("machine-back");
+    f.validated(STD_X, "light");
+    let mut rec = f.get("st-9");
+    rec = rec.submit_with("codeur", "s-2", "c4", &[], 9).unwrap().next;
+    rec = rec.decide("validate", 10).unwrap().next;
+    rec = rec
+        .submit_with("reviewer", "s-3", "c5", &[], 11)
+        .unwrap()
+        .next;
+    f.put("st-9", &rec);
+    let kv = [
+        ("chantier", "st-9"),
+        ("option", "back-code"),
+        ("note", "cover the edge"),
+    ];
+    let out = f.run(DECIDE, &kv, &[]).unwrap();
+    let sent = f.sim.launched();
+    // the sheet's own launch is not here: validated() ran before the machine had a session
+    let last = sent.last().unwrap();
+    let prompt = last.prompt.clone().unwrap();
+    assert!(prompt.starts_with("Work item st-9, phase code, round 2, role codeur.\n"));
+    let note = "Pilot's note: cover the edge\nReview: .ctdd/stories/ST-9/07_review.md\n";
+    assert!(prompt.contains(note), "{prompt}");
+    let start = f.agents.repo.worktree_start(&f.root(), &last.copy);
+    assert_eq!(start, Some("c4".to_string()));
+    let made = f.rec_of(&txt(&out, "launched"));
+    assert_eq!((made.phase.as_str(), made.round), ("code", 2));
+}
+
+#[test]
+fn resume_with_a_note_launches_the_same_phase_in_its_next_round() {
+    let f = fx_builtin("machine-resume");
+    f.validated(STD_X, "light");
+    let rec = f.get("st-9");
+    let rec = rec.submit_with("codeur", "s-2", "c4", &[], 9).unwrap().next;
+    f.put("st-9", &rec);
+    let kv = [
+        ("chantier", "st-9"),
+        ("option", "resume"),
+        ("note", "again"),
+    ];
+    let out = f.run(DECIDE, &kv, &[]).unwrap();
+    let made = f.rec_of(&txt(&out, "launched"));
+    let shape = (made.phase.as_str(), made.round, made.role.as_str());
+    assert_eq!(shape, ("code", 2, "codeur"));
+    let prompt = f.sim.launched().last().unwrap().prompt.clone().unwrap();
+    assert!(prompt.contains("Pilot's note: again\n"), "{prompt}");
+}
+
+#[test]
+fn resume_on_an_idle_in_progress_phase_launches_a_new_round() {
+    let f = fx_builtin("machine-idle");
+    f.validated(STD_X, "light");
+    let first = f.session_ids().len();
+    f.keyed("s-2", "st-9", "codeur", "code", 1);
+    f.put_field("session", "s-2", "state", "stopped");
+    for id in f.session_ids() {
+        f.put_field("session", &id, "state", "stopped");
+    }
+    let kv = [("chantier", "st-9"), ("option", "resume"), ("note", "")];
+    let out = f.run(DECIDE, &kv, &[]).unwrap();
+    let made = f.rec_of(&txt(&out, "launched"));
+    assert_eq!((made.phase.as_str(), made.round), ("code", 2));
+    assert_eq!(f.session_ids().len(), first + 2);
+}
+
+#[test]
+fn a_session_cannot_launch_the_next_phase_by_itself() {
+    let f = fx_builtin("machine-agent");
+    f.sheet_repo(STD_X);
+    // handing the sheet over starts nothing: only the pilot's decision does
+    f.submit_as("s-1").unwrap();
+    assert_eq!(f.sim.launched().len(), 0);
+    assert_eq!(f.get("st-9").phases[0].state, P::ToValidate);
+    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&f.agents);
+    for name in [DECIDE, REOPEN] {
+        let a = all.iter().find(|a| a.name == name).unwrap();
+        for who in [Author::CliUser, Author::Assistant, Author::System] {
+            let id = check_pilot(a, who).unwrap_err().id().to_string();
+            assert_eq!(id, "pilot_only", "{name}");
+        }
+    }
+    // a hand launch cannot start a copy at a chosen commit
+    f.agents.repo.add("/h", "main", "h1");
+    let kv = [
+        ("chantier", "st-9"),
+        ("repo", "/h"),
+        ("role", "planner"),
+        ("base", "abc"),
+    ];
+    let r = f.run("agents.session.launch", &kv, &[]);
+    assert_eq!(refused(r), "base_unsupported");
+}
+
+#[test]
+fn a_sheet_with_a_file_that_has_no_zone_is_refused_precheck_failed() {
+    let f = fx_builtin("pre-sheet");
+    f.sheet_repo("Std = [\"crates/other/**\"]\n");
+    let why = f.submit_as("s-1").unwrap_err();
+    assert_eq!(why.id(), "precheck_failed");
+    let m = why.message();
+    assert!(m.contains("file_without_zone crates/a/src/x.rs:2"), "{m}");
+    let rec = f.get("st-9");
+    assert_eq!(rec.phases[0].state, P::InProgress);
+    assert!(rec.history.iter().all(|e| e.kind != "submitted"));
+}
+
+#[test]
+fn a_passing_sheet_stores_the_head_as_the_submit_base() {
+    let f = fx_builtin("pre-sheet-ok");
+    f.sheet_repo(STD_X);
+    let out = f.submit_as("s-1").unwrap();
+    assert_eq!(txt(&out, "state"), "to_validate");
+    let rec = f.get("st-9");
+    let e = rec.history.iter().find(|e| e.kind == "submitted").unwrap();
+    assert_eq!((e.base.as_str(), e.warnings.len()), (COMMIT, 0));
+}
+
+#[test]
+fn code_is_refused_for_an_unplanned_file_and_for_a_task_not_done() {
+    let f = fx_builtin("pre-code");
+    f.validated(STD_X, "light");
+    f.code_session();
+    f.write_copy(".ctdd/stories/ST-9/state.json", &state_json("todo"));
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
+    f.write_copy("crates/z/other.rs", "fn z() {}\n");
+    f.commit_copy("code");
+    let why = f.submit_as("s-2").unwrap_err();
+    assert_eq!(why.id(), "precheck_failed");
+    let m = why.message();
+    assert!(
+        m.contains("tasks_not_done .ctdd/stories/ST-9/state.json#T-1:0"),
+        "{m}"
+    );
+    assert!(m.contains("file_not_planned crates/z/other.rs:0"), "{m}");
+    assert_eq!(f.get("st-9").phases[1].state, P::InProgress);
+}
+
+#[test]
+fn code_with_tasks_done_and_named_files_passes_and_an_ignore_is_found_at_its_line() {
+    let f = fx_builtin("pre-code-ok");
+    f.validated(STD_X, "light");
+    f.code_session();
+    f.write_copy(".ctdd/stories/ST-9/state.json", &state_json("done"));
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\n\n#[ignore]\nfn t() {}\n");
+    f.commit_copy("code");
+    let why = f.submit_as("s-2").unwrap_err();
+    let m = why.message();
+    assert!(
+        m.contains("ignore_without_reason crates/a/src/x.rs:3"),
+        "{m}"
+    );
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
+    f.commit_copy("fix");
+    let out = f.submit_as("s-2").unwrap();
+    assert_eq!(txt(&out, "state"), "to_validate");
+}
+
+#[test]
+fn a_full_file_in_a_cycle_the_pilot_lightened_warns_and_the_warning_is_shown() {
+    let f = fx_builtin("pre-code-warn");
+    // the file has no zone on the base (Full): the proposal is Full, the pilot lightens it
+    f.validated("Std = [\"crates/other/**\"]\n", "light");
+    f.code_session();
+    f.write_copy(".ctdd/stories/ST-9/state.json", &state_json("done"));
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
+    f.commit_copy("code");
+    let out = f.submit_as("s-2").unwrap();
+    let Value::Object(o) = &out else { panic!() };
+    let line = "full_zone_in_light crates/a/src/x.rs:0";
+    let want = Value::List(vec![Value::Str(line.into())]);
+    assert_eq!(o.get("warnings"), Some(&want));
+    let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
+    let Value::Object(o) = &shown else { panic!() };
+    assert_eq!(o.get("warnings"), Some(&want));
 }

@@ -45,6 +45,19 @@ fn done<'a, T: 'a>(r: Result<T, PortError>) -> LocalBoxFuture<'a, Result<T, Port
     Box::pin(async move { r })
 }
 
+/// `worktree add -b branch path [start]`; a branch this call made is dropped when it fails.
+fn add_at(repo: &str, path: &str, branch: &str, start: Option<&str>) -> Result<(), PortError> {
+    let had = |r: &str| git(r, &["branch", "--list", branch]).is_ok_and(|s| !s.is_empty());
+    let existed = had(repo);
+    let mut args = vec!["worktree", "add", "-q", "-b", branch, "--", path];
+    args.extend(start);
+    let r = git(repo, &args).map(drop);
+    if r.is_err() && !existed && had(repo) {
+        let _ = git(repo, &["branch", "-D", branch]);
+    }
+    r
+}
+
 /// `(path, branch)` of each worktree, from the porcelain listing.
 fn worktrees(repo: &str) -> Result<Vec<(String, Option<String>)>, PortError> {
     let out = git(repo, &["worktree", "list", "--porcelain"])?;
@@ -197,13 +210,22 @@ impl Repo for Git {
         path: &'a str,
         branch: &'a str,
     ) -> LocalBoxFuture<'a, Result<(), PortError>> {
-        let had = |r: &str| git(r, &["branch", "--list", branch]).is_ok_and(|s| !s.is_empty());
-        let existed = had(repo);
-        let r = git(repo, &["worktree", "add", "-q", "-b", branch, path]).map(drop);
-        if r.is_err() && !existed && had(repo) {
-            let _ = git(repo, &["branch", "-D", branch]);
-        }
-        done(r)
+        done(add_at(repo, path, branch, None))
+    }
+
+    fn worktree_add_at<'a>(
+        &'a self,
+        repo: &'a str,
+        path: &'a str,
+        branch: &'a str,
+        start: &'a str,
+    ) -> LocalBoxFuture<'a, Result<(), PortError>> {
+        done(add_at(
+            repo,
+            path,
+            branch,
+            Some(start).filter(|s| !s.is_empty()),
+        ))
     }
 
     // No `--force`: a copy with changes is refused, never destroyed (ST-39 RG-28.3). The branch

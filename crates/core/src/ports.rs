@@ -1,6 +1,7 @@
 //! Shared ports of the foundation that modules and adapters meet (ST-A1 specs RG-STA1-11).
 //! `Forge` arrives with PR 2.
 
+use alloc::boxed::Box;
 use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -53,6 +54,21 @@ pub trait Repo {
         path: &'a str,
         branch: &'a str,
     ) -> LocalBoxFuture<'a, Result<(), PortError>>;
+    /// `worktree_add` starting at the commit `start` (ST-76). The default delegates when `start`
+    /// is empty and refuses otherwise, so existing implementations compile unchanged.
+    fn worktree_add_at<'a>(
+        &'a self,
+        repo: &'a str,
+        path: &'a str,
+        branch: &'a str,
+        start: &'a str,
+    ) -> LocalBoxFuture<'a, Result<(), PortError>> {
+        if start.is_empty() {
+            return self.worktree_add(repo, path, branch);
+        }
+        let why = String::from("worktree_add_at: this repository port cannot start at a commit");
+        Box::pin(core::future::ready(Err(PortError::Failed(why))))
+    }
     fn worktree_remove<'a>(
         &'a self,
         repo: &'a str,

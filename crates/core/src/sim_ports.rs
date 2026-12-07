@@ -18,6 +18,7 @@ struct Data {
     ancestry: BTreeSet<(String, String)>,
     prints: BTreeMap<(Place, String), String>,
     worktrees: BTreeSet<String>,
+    starts: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Default)]
@@ -74,6 +75,12 @@ impl SimRepo {
             d.prints
                 .insert((place.clone(), path.into()), fingerprint.into());
         });
+    }
+
+    /// The commit the worktree `path` of `repo` was started at (`worktree_add_at`), if any.
+    pub fn worktree_start(&self, repo: &str, path: &str) -> Option<String> {
+        let st = self.state.borrow();
+        st.repos.get(repo)?.starts.get(path).cloned()
     }
 
     /// The next call of `method` (`head`, `tracked_clean`, ...) returns `error`.
@@ -161,12 +168,33 @@ impl Repo for SimRepo {
         })
     }
 
+    fn worktree_add_at<'a>(
+        &'a self,
+        repo: &'a str,
+        path: &'a str,
+        _branch: &'a str,
+        start: &'a str,
+    ) -> LocalBoxFuture<'a, Result<(), PortError>> {
+        self.call("worktree_add_at", repo, |d| {
+            if !d.worktrees.insert(path.to_string()) {
+                return Err(PortError::Failed(alloc::format!(
+                    "{path} is already a worktree"
+                )));
+            }
+            if !start.is_empty() {
+                d.starts.insert(path.to_string(), start.to_string());
+            }
+            Ok(())
+        })
+    }
+
     fn worktree_remove<'a>(
         &'a self,
         repo: &'a str,
         path: &'a str,
     ) -> LocalBoxFuture<'a, Result<(), PortError>> {
         self.call("worktree_remove", repo, |d| {
+            d.starts.remove(path);
             d.worktrees
                 .remove(path)
                 .then_some(())
