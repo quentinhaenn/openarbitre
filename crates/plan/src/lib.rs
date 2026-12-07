@@ -6,13 +6,16 @@ extern crate alloc;
 
 mod actions;
 pub mod agenda;
+mod arbitrate;
 pub mod block;
 mod blockact;
 pub mod current;
 pub mod day;
+mod dayarb;
 mod dayplan;
 pub mod duration;
 mod item;
+mod question;
 pub mod score;
 pub mod stack;
 mod week;
@@ -26,8 +29,7 @@ use alloc::vec::Vec;
 use arbitre_core::{
     ActionDescriptor, ActionError, ApplyError, Cause, Change, Clock, Context, Item, ItemApplyError,
     ItemOp, ItemType, LocalBoxFuture, LoggedAs, Module, ModuleStore, Output, Problem, Property,
-    Recipient, RecordId, Schema, Status, Store, StoreError, StoredStatus, Value, is_work,
-    may_set_status,
+    Recipient, RecordId, Schema, Status, Store, StoreError, StoredStatus, Value, may_set_status,
 };
 use arbitre_core::{Edge, playable, unblocks};
 
@@ -36,6 +38,8 @@ use stack::Ranked;
 
 use item::object;
 pub use item::*;
+pub(crate) use question::is_work;
+pub use question::{is_plan_question, option_day};
 
 /// The module `plan`; with an agenda, the capacity of a day follows the calendar (ST-09).
 #[derive(Default)]
@@ -274,7 +278,7 @@ fn minutes_of(input: &Value) -> Option<u32> {
 }
 
 /// Today's date `YYYY-MM-DD` in the clock's time zone.
-pub(crate) fn today(clock: &dyn Clock) -> String {
+pub fn today(clock: &dyn Clock) -> String {
     let ts = i64::try_from(clock.now())
         .ok()
         .and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok())
@@ -853,6 +857,7 @@ impl<S: Store> Module<S> for Plan {
         ];
         all.extend(blockact::descriptors());
         all.extend(weekplan::descriptors());
+        all.extend(dayarb::descriptors());
         all
     }
 
@@ -880,6 +885,8 @@ impl<S: Store> Module<S> for Plan {
                 "plan.weights.set" => actions::weights_set(&input, ctx).await,
                 "plan.week" => weekplan::week(&input, ctx, self.agenda.as_deref()).await,
                 "plan.week.apply" => weekplan::apply(&input, ctx, self.agenda.as_deref()).await,
+                "plan.arbitrate" => dayarb::arbitrate(ctx, self.agenda.as_deref()).await,
+                "plan.arbitrate.apply" => dayarb::apply(&input, ctx, self.agenda.as_deref()).await,
                 "plan.block.set" => blockact::set(&input, ctx).await,
                 "plan.block.remove" => blockact::remove(&input, ctx).await,
                 "plan.block.list" => blockact::list(ctx).await,

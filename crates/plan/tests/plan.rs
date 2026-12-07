@@ -708,7 +708,9 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
             "plan.block.remove",
             "plan.block.list",
             "plan.week",
-            "plan.week.apply"
+            "plan.week.apply",
+            "plan.arbitrate",
+            "plan.arbitrate.apply"
         ]
     );
     assert!(a.iter().all(|d| d.requires_network.is_empty()));
@@ -737,7 +739,8 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
             "plan.capacity.show",
             "plan.weights.show",
             "plan.block.list",
-            "plan.week"
+            "plan.week",
+            "plan.arbitrate"
         ]
     );
     Catalog::build(&[], &[("plan", a)]).expect("valid catalogue");

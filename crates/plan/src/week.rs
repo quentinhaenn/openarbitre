@@ -37,6 +37,13 @@ pub(crate) fn window(
     Ok((from.into(), n))
 }
 
+/// A valid `due` that `day` (none: no day at all) is after: the item would miss it (ST-12 RG-ST12-3,
+/// ST-13 RG-13.3).
+pub(crate) fn due_late(due: Option<&str>, day: Option<&str>) -> bool {
+    due.filter(|d| valid_date(d))
+        .is_some_and(|due| day.is_none_or(|d| d > due))
+}
+
 /// An active item of the stack, as the placement sees it; `planned` is its decoded day.
 #[derive(Debug, Clone)]
 pub(crate) struct Candidate {
@@ -129,11 +136,7 @@ pub(crate) fn plan_week(today: &str, caps: &[DayCap], items: &[Candidate]) -> We
     let (mut unplaced, mut changes) = (Vec::new(), Vec::new());
     for (k, c) in items.iter().enumerate().filter(|(_, c)| !kept(c)) {
         let first = rem.iter().position(|r| *r >= i64::from(c.duration));
-        let late = c
-            .due
-            .as_deref()
-            .filter(|d| valid_date(d))
-            .is_some_and(|due| first.is_none_or(|i| caps[i].date.as_str() > due));
+        let late = due_late(c.due.as_deref(), first.map(|i| caps[i].date.as_str()));
         let mut refuse = |reason, suggest| {
             unplaced.push(Unplaced {
                 line: line(c, false),

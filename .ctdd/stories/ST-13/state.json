@@ -102,54 +102,54 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
+      "status": "done",
       "note": "arbitrate.rs: pure day proposal; due_late factored out of week.rs",
-      "at": ""
+      "at": "2026-12-07T05:10:37+00:00"
     },
     "T-2": {
-      "status": "todo",
+      "status": "done",
       "note": "dayarb.rs: plan.arbitrate, plan.arbitrate.apply, descriptors",
-      "at": ""
+      "at": "2026-12-07T05:10:37+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "tests/arbitrate.rs; wrong cases; 07_review.md; PR 1",
-      "at": ""
+      "status": "done",
+      "note": "tests/arbitrate.rs; wrong cases; 07_review_pr1.md; PR 1",
+      "at": "2026-12-07T05:17:46+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "question.rs: keys, ids, options, invalid scan, derive",
-      "at": ""
+      "status": "done",
+      "note": "question.rs: predicate, derive (every stored status), pinned, create/retire ops; unit tests",
+      "at": "2026-12-07T09:00:00+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "Pile::is_question, filters, apply creates and retires",
-      "at": ""
+      "status": "done",
+      "note": "is_plan_question filters (day list, week candidates, plan.day later count); apply creates and retires in one write; state/retire in the answer",
+      "at": "2026-12-07T09:00:00+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "arbitre.item.answer in arbitre_pilot.rs (pilot_only), guard, catalogue test, CONTRIBUTING line",
-      "at": ""
+      "status": "done",
+      "note": "arbitre.item.answer (pilot_only) and guard in arbitre_pilot.rs; real-catalogue test; CONTRIBUTING line; pilot.rs names",
+      "at": "2026-12-07T09:00:00+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "two-store merge test; answer atomicity; 07_review.md; PR 2",
-      "at": ""
+      "status": "done",
+      "note": "two-store merge, retire, closed never recreated, agenda failure, pinned tests; wrong cases; 07_review_pr2.md; PR 2",
+      "at": "2026-12-07T09:00:00+00:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "day.ts mappers and tests",
-      "at": ""
+      "status": "done",
+      "note": "day.ts mappers, ticks, outcomes; day.test.ts",
+      "at": "2026-12-07T06:00:00+00:00"
     },
     "T-9": {
-      "status": "todo",
-      "note": "Today proposal panel and questions; greyed.ts",
-      "at": ""
+      "status": "done",
+      "note": "screens/Day.tsx in the Calendar card; DAY_NEEDS in greyed.ts",
+      "at": "2026-12-07T06:00:00+00:00"
     },
     "T-10": {
-      "status": "todo",
-      "note": "npm test, tsc, build dist, review; PR 3",
-      "at": ""
+      "status": "done",
+      "note": "npm test, tsc, build dist, review; wrong cases, review_pr3, PR 3",
+      "at": "2026-12-07T06:10:00+00:00"
     }
   }
 }

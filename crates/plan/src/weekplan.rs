@@ -13,7 +13,7 @@ use crate::agenda::Agenda;
 use crate::dayplan::{capacities, count};
 use crate::item::{self, object};
 use crate::week::{self, Candidate, Line, WeekPlan};
-use crate::{action, prop, text_schema, today, write};
+use crate::{Pile, action, prop, text_schema, today, write};
 
 fn window_error(m: impl Into<String>) -> ActionError {
     ActionError::refusal("week_window_invalid", m.into())
@@ -37,20 +37,9 @@ fn window_input(input: &Value) -> Result<(Option<&str>, Option<i64>), ActionErro
     Ok((from, span))
 }
 
-/// The pile and the week plan for `input`; the window is checked before anything is read.
-async fn propose<S: Store>(
-    input: &Value,
-    ctx: &Context<'_, S>,
-    agenda: Option<&dyn Agenda>,
-) -> Result<(&'static str, WeekPlan), ActionError> {
-    let today = today(ctx.clock);
-    let (from, span) = window_input(input)?;
-    let (from, n) = week::window(&today, from, span).map_err(window_error)?;
-    let pile = first_sight(ctx, None).await?;
-    let (caps, source) = capacities(ctx, agenda, &from, n).await?;
-    let items: Vec<Candidate> = pile
-        .order
-        .iter()
+/// The stack as placement candidates, in stack order.
+pub(crate) fn candidates(pile: &Pile) -> Vec<Candidate> {
+    (pile.order.iter())
         .filter_map(|r| pile.find(&r.id))
         .map(|i| {
             let ext = pile.ext(i);
@@ -63,7 +52,21 @@ async fn propose<S: Store>(
                 planned: pile.planned(&i.id),
             }
         })
-        .collect();
+        .collect()
+}
+
+/// The pile and the week plan for `input`; the window is checked before anything is read.
+async fn propose<S: Store>(
+    input: &Value,
+    ctx: &Context<'_, S>,
+    agenda: Option<&dyn Agenda>,
+) -> Result<(&'static str, WeekPlan), ActionError> {
+    let today = today(ctx.clock);
+    let (from, span) = window_input(input)?;
+    let (from, n) = week::window(&today, from, span).map_err(window_error)?;
+    let pile = first_sight(ctx, None).await?;
+    let (caps, source) = capacities(ctx, agenda, &from, n).await?;
+    let items = candidates(&pile);
     let plan = week::plan_week(&today, &caps, &items);
     Ok((source, plan))
 }
@@ -182,11 +185,11 @@ pub(crate) async fn apply<S: Store>(
     ]))
 }
 
-fn date_prop(name: &str, what: &str, required: bool) -> Property {
+pub(crate) fn date_prop(name: &str, what: &str, required: bool) -> Property {
     prop(name, what, required, Schema::Date)
 }
 
-fn int_prop(name: &str, what: &str) -> Property {
+pub(crate) fn int_prop(name: &str, what: &str) -> Property {
     let int = Schema::Integer {
         minimum: None,
         maximum: None,
@@ -194,7 +197,7 @@ fn int_prop(name: &str, what: &str) -> Property {
     prop(name, what, true, int)
 }
 
-fn text_prop(name: &str, what: &str) -> Property {
+pub(crate) fn text_prop(name: &str, what: &str) -> Property {
     prop(name, what, true, text_schema(0, None))
 }
 
@@ -218,7 +221,7 @@ fn window_props() -> Vec<Property> {
     ]
 }
 
-fn list_of(name: &str, what: &str, item: Vec<Property>) -> Property {
+pub(crate) fn list_of(name: &str, what: &str, item: Vec<Property>) -> Property {
     prop(
         name,
         what,

@@ -144,6 +144,31 @@ fn case38_two_concurrent_checkouts_of_one_sha() {
 }
 
 #[test]
+fn case38_many_concurrent_checkouts_never_prune_each_other() {
+    let (d, sha) = repo("c38m", &[("a.txt", "x\n")]);
+    let all: Vec<_> = std::thread::scope(|s| {
+        let hs: Vec<_> = (0..8)
+            .map(|_| {
+                s.spawn(|| {
+                    (0..10)
+                        .map(|_| {
+                            with_checkout(&d, &sha, |p| {
+                                fs::read_to_string(p.join("a.txt")).unwrap()
+                            })
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
+    });
+    let errors: Vec<_> = all.iter().filter_map(|r| r.as_ref().err()).collect();
+    assert_eq!(errors, Vec::<&String>::new());
+    assert_eq!(all.len(), 80);
+    assert_eq!(worktrees(&d), 1);
+}
+
+#[test]
 fn case37_main_tree_from_a_linked_worktree() {
     let (d, sha) = repo("c37", &[("a", "a")]);
     assert_eq!(main_tree(&d).unwrap(), d);
