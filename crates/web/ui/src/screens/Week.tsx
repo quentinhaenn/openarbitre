@@ -58,7 +58,7 @@ export function WeekView() {
               return (
                 <li key={d.date} className={cx('rounded-lg border p-2 text-[13px]', c.closed ? 'border-zinc-200 bg-zinc-50 text-zinc-600' : 'border-zinc-300 bg-white')}>
                   <p className="font-semibold">{c.label}</p>
-                  {c.closed ? <p className="text-xs">Closed</p> : <p className={cx('text-xs tabular-nums', c.over ? 'text-rose-700' : 'text-zinc-600')}>{c.load}</p>}
+                  {c.closed ? <p className="text-xs">Closed</p> : <p className={cx('text-xs tabular-nums', c.over ? 'text-rose-700' : 'text-zinc-600')}>{c.load}{c.over && ', too much'}</p>}
                   {c.blocks && <p className="mt-1 rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-700">{c.blocks}</p>}
                   <ul className="mt-1 space-y-1">
                     {d.items.map((i) => (
@@ -103,13 +103,17 @@ function Blocks() {
   const setOk = s.can([...WEEK_NEEDS.blockSet]).real
   const removeOk = s.can([...WEEK_NEEDS.blockRemove]).real
   const input = blockInput(name, minutes, days)
-  const run = async (p: Promise<Result>) => {
+  const run = async (p: Promise<Result>): Promise<boolean> => {
+    let ok = false
     try {
-      s.setSay(outcomeLine(await p))
+      const x = await p
+      ok = x.ok
+      s.setSay(outcomeLine(x))
     } catch {
       s.setSay({ ok: false, text: 'The server cannot be reached.' })
     }
     s.reload()
+    return ok
   }
   if (!s.can([...WEEK_NEEDS.blockList]).real) return null
   return (
@@ -128,7 +132,7 @@ function Blocks() {
         ))}
         {r && blocks.length === 0 && <li className="text-xs text-zinc-600">No block declared.</li>}
       </ul>
-      <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (input) { void run(post('plan.block.set', input)); setName(''); setMinutes(''); setDays('') } }}>
+      <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (input) void run(post('plan.block.set', input)).then((ok) => { if (ok) { setName(''); setMinutes(''); setDays('') } }) }}>
         <input aria-label="Block name" placeholder="Name (lunch)" value={name} onChange={(e) => setName(e.target.value)} className="h-8 w-36 rounded-md border border-zinc-300 px-2.5 text-[13px]" />
         <input aria-label="Minutes per day" type="number" min={1} max={1440} placeholder="min" value={minutes} onChange={(e) => setMinutes(e.target.value)} className="h-8 w-20 rounded-md border border-zinc-300 px-2 text-[13px]" />
         <input aria-label="Days: weekdays, daily or a list such as mon,wed" placeholder="weekdays" value={days} onChange={(e) => setDays(e.target.value)} className="h-8 w-40 rounded-md border border-zinc-300 px-2.5 text-[13px]" />

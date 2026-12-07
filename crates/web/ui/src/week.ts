@@ -84,15 +84,15 @@ export const defaultChoice = (now: Date): Choice => ((now.getDay() === 5 && now.
 /** `plan.week.apply` for what is shown: its window spelled out and the shown `changes`, never a recomputed list. */
 export const applyInput = (w: Week) => ({ from: w.from, span: w.days.length, changes: w.changes.join(',') })
 
-/** What to say after Apply; `reload` when the proposal on screen is out of date or was written. */
-export function applyOutcome(r: Result): { ok: boolean; text: string; reload: boolean } {
+/** What to say after Apply (the screen re-reads in every case, so a stale proposal is replaced). */
+export function applyOutcome(r: Result): { ok: boolean; text: string } {
   if (r.ok) {
     const planned = num(r.data, 'planned') ?? 0
     const left = num(r.data, 'unplaced') ?? 0
-    return { ok: true, text: `${planned} task${planned === 1 ? '' : 's'} planned${left ? `, ${left} not placed` : ''}.`, reload: true }
+    return { ok: true, text: `${planned} task${planned === 1 ? '' : 's'} planned${left ? `, ${left} not placed` : ''}.` }
   }
-  if (r.id === 'proposal_changed') return { ok: false, text: 'Your list changed since this proposal. Here is the new one: check it, then apply again.', reload: true }
-  return { ...outcomeLine(r), reload: false }
+  if (r.id === 'proposal_changed') return { ok: false, text: 'Your list changed since this proposal. Here is the new one: check it, then apply again.' }
+  return outcomeLine(r)
 }
 
 /** `plan.block.list`. */

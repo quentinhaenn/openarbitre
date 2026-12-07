@@ -22,6 +22,7 @@ test('a week keeps its days, items with the new mark, unplaced and changes', () 
   assert.deepEqual(week.unplaced.map((u) => u.id), ['u'])
   assert.deepEqual(week.changes, ['b@2026-12-07', 'c@2026-12-08'])
   assert.equal(toWeek({}), null)
+  assert.equal(toWeek({ from: 'a', to: 'b', days: [{ date: 'a', capacity: 1, load: 1, items: [{ id: 'x', title: 'X' }] }] })!.days[0].items[0].isNew, false)
 })
 
 test('a column shows net capacity, blocks, over load, and a closed day as closed', () => {
@@ -64,13 +65,13 @@ test('apply sends the shown changes, joined, with the window spelled out', () =>
   assert.equal(applyInput({ ...week, changes: [] }).changes, '')
 })
 
-test('apply: proposal_changed reloads with its own words; other refusals do not reload', () => {
+test('apply: proposal_changed has its own words; other refusals keep theirs', () => {
   const refused = parse(JSON.stringify({ ok: false, error: { id: 'proposal_changed', message: 'm' } }))
-  assert.deepEqual(applyOutcome(refused), { ok: false, text: 'Your list changed since this proposal. Here is the new one: check it, then apply again.', reload: true })
+  assert.deepEqual(applyOutcome(refused), { ok: false, text: 'Your list changed since this proposal. Here is the new one: check it, then apply again.' })
   const other = applyOutcome(parse(JSON.stringify({ ok: false, error: { id: 'week_window_invalid', message: 'bad window' } })))
   assert.equal(other.ok, false)
-  assert.equal(other.reload, false)
-  assert.deepEqual(applyOutcome(parse(JSON.stringify({ ok: true, data: { planned: 1, unplaced: 0 } }))), { ok: true, text: '1 task planned.', reload: true })
+  assert.match(other.text, /bad window/)
+  assert.deepEqual(applyOutcome(parse(JSON.stringify({ ok: true, data: { planned: 1, unplaced: 0 } }))), { ok: true, text: '1 task planned.' })
   assert.equal(applyOutcome(parse(JSON.stringify({ ok: true, data: { planned: 3, unplaced: 2 } }))).text, '3 tasks planned, 2 not placed.')
 })
 
