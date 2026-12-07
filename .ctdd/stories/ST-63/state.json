@@ -2,7 +2,7 @@
   "feature": "ST-63 - Epics and roadmap in the tool",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md - Plan v4.3: by epics, epic 2, ST-63",
-  "current_phase": "7_implementation",
+  "current_phase": "done",
   "phases": {
     "1_story": {
       "status": "done",
@@ -72,12 +72,12 @@
       "note": "agents_epic.rs types and descriptors, tests for PR 1"
     },
     "7_implementation": {
-      "status": "in_progress",
-      "note": "PR 1 (T-1..T-3) and PR 2 (T-4) done; T-5..T-7 in PR 3"
+      "status": "done",
+      "note": "PR 1, PR 2 and PR 3 (T-5..T-7) done"
     },
     "8_review": {
-      "status": "in_progress",
-      "note": "PR 1 and PR 2 reviewed",
+      "status": "done",
+      "note": "PR 1, PR 2 and PR 3 reviewed",
       "file": ".ctdd/stories/ST-63/07_review.md"
     }
   },
@@ -103,19 +103,19 @@
       "at": "2026-12-07T00:00:00+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "roadmap read model (roadmap.ts): project grouping in UI, flat list minus epic stories",
-      "at": ""
+      "status": "done",
+      "note": "roadmap.ts: toEpics, projectOf, byProject, outsideEpics, urgency, fold; node tests, wrong cases tried",
+      "at": "2026-12-07T05:50:00+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "Roadmap section on ST-52 Progress page, Drop button",
-      "at": ""
+      "status": "done",
+      "note": "epics section and Drop (pilot, confirmation, window) on the Progress page, StoryTable shared; overview cards with progress, ranking critical + high, fold; greyed.ts",
+      "at": "2026-12-07T05:50:00+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "rebuild and commit crates/web/dist",
-      "at": ""
+      "status": "done",
+      "note": "dist rebuilt and committed",
+      "at": "2026-12-07T05:50:00+00:00"
     }
   }
 }
