@@ -81,3 +81,55 @@ The core claim of RG-78-3, "read-only by construction, not by the prompt", does 
 
 ## Recommendation
 Back to the planner for a v3 of `01_story.md`. Rewrite RG-78-3 around F-1 and F-2 (deny-by-default allow-list, `--restricted`, a live contract test), RG-78-4 and RG-78-5 around F-9 and F-10, and handle F-3 to F-7. Then go to the skeleton. PR 1 keeps the independent devil's advocate on its skeleton.
+
+## Pass 2 (folded points only, `01_story.md` v3)
+
+Reviewed: v3 sections 3, 4 and 6 against the code on `origin/st-78/sheet` and `claude --help` (2.1.337). Takes into account the pilot's Q-4 decision of 2026-12-07, received during the pass: **no dollar budget for role `setup`; a hard count limit per round of 70 knowledge items and 35 epics, pending items carried across rounds; the per-item and per-call bounds stay.** That decision supersedes RG-78-2 "Budget" and the F-9 line "the budget is the bound".
+
+### Verdict: RESERVES
+
+The four blocking findings of pass 1 are folded in a way that holds against the code. F-1: `--restricted` exists and does what v3 says. F-2: the dispatch point is real and only the MCP door reaches a setup session. F-9 and F-10: the approach is sound. Three new majors come from the folds themselves: a lost update between `submit` and `mark` (P2-1), a symlink escape the live proof does not test (P2-2), and the per-round count limit that is not specified yet (P2-3). They are spec text and one test case, not a redesign, so the skeleton can start once the planner folds them.
+
+### Folds checked
+
+- **F-1 (holds, plus P2-2).** `claude --help` 2.1.337: `--restricted` "removes the built-in tools that run commands or code … and WebFetch unless --tools names them, and ignores user, project and local settings files (managed settings and --settings still apply; add --strict-mcp-config to skip MCP servers too)… confines the file tools to the working directories". Our sandbox, status line and `env` come from `--settings` (`agents_session.rs:594-596`), so they stay. MCP: every launch already passes `--strict-mcp-config --mcp-config <ours>` (`claude_code.rs:64-66`), so the user's MCP servers and the repository's `.mcp.json` are not reachable, only `arbitre`. That must stay true for `tools: Some`. Combining `--restricted` with `--setting-sources project` is left to the live test, which is acceptable (`--restricted` drops project settings anyway). Not covered by `--restricted`: the repository's `CLAUDE.md` still loads as instructions. It is the same injection class as a README, with no code execution. `--tools Read,Grep,Glob` removes `Skill` and `Agent`, so `.claude/skills` and `.claude/agents` cannot run.
+- **F-2 (holds; zone settled).** The dispatch is `mcp/call.rs:98-124` (`run`, then `crate::call::call`, Author `Assistant`). The caller is the process env (`call.rs:16`, `ARBITRE_SESSION`) proven by the token digest (`agents_session.rs:435-463`). `crates/cli/src/mcp/` is not in `scripts/full-paths.toml` and not in `zones.toml`, so it is **Full by omission** (`zones.toml:1`). The table line "to confirm" becomes Full. HTTP: `arbitre serve` dispatches through `crate::call::call` with its own process env, which has no session (`serve/` holds no caller handling). A setup session has no `Bash` or `WebFetch` (P2-2's flags), so it cannot reach HTTP or the CLI. The MCP child is its only door, and one check there is enough. Noted: `tools/list` still advertises every non-pilot action to a setup session (`mcp/call.rs:68-83`). That is harmless (refused on call) and costs some tokens.
+- **F-3 (holds).** The only two resume sites are `agents_wake.rs:381` (`session_resume`) and `:777` (push wake). Both are covered. See P2-5 for the push itself.
+- **F-6 (holds).** `stop_live` (`agents_session.rs:1051-1066`) only checks gestures holding the copy (none for setup) and stores `stopped`. If the stop fails, `submit` re-checks trust anyway, so the revocation is still effective.
+- **F-7 (holds, plus P2-4).** `worktree_remove` refuses a modified copy and deletes the branch only when merged (`sources/src/git.rs:231-251`). An unmerged branch is left behind silently (`let _ = git(... "-d")`). For a read-only session the branch sits at base, so it is fine.
+- **F-9 (holds with the Q-4 decision, plus P2-3).** The dropped budget was not a bound anyway: `claude --help` says `--max-budget-usd` "only works with --print", our launches are `--bg` (`claude_code.rs:53`), and ST-38a still lists "whether `--max-budget-usd` is accepted with `--bg`" as unmeasured (`docs/decisions/ST-38a-launcher.md:27`). S7 measured a 2x overshoot even with `--print` (`.ctdd/spikes/S7.md:50`). A count limit is enforced by our code and testable, so it is better. Store bound per round with the v3 per-item bounds: knowledge 70 × (2,000 chars + 20 × 300 chars of files) ≈ 560 KB worst case. Epics 35 × (120 + 80 + 30 stories, `agents_epic.rs:20-24`) is small. Dropped rows are capped at 200. Rounds need a `pilot_only` start, so total growth is pilot-gated. That is enough. What the count does **not** bound is cost: a looping session can keep reading after hitting the limit, and only the pilot's stop or the subscription limit ends it. Accepted as a stated limit.
+- **F-10 (approach holds, plus P2-1).** One record carried across rounds, relaunch once ended, `setup_unknown` for an older session. Correct.
+
+### Findings
+
+#### [MAJOR] P2-1: `submit` and `mark` update the same `items` list without a shared lock: knowledge or marks are lost
+- **Rule**: RG-78-2 (one record, `items[]`), RG-78-4 (append), RG-78-5 (mark), RG-78-6 (Validate while the session runs).
+- **Evidence**: v3 puts only the start "under the launch lock" (RG-78-2). `submit` (append) and `mark` (state change) are both read-modify-write of the same stored list. Nothing in RG-78-6 disables Validate while `running`, so the pilot validating page 1 while the session submits page 3 is the normal flow. If `mark k1` reads, then `submit` appends k41..k60, then `mark` writes, k41..k60 are lost: exactly what the pilot ruled out. The other order loses the mark, and the item gets asserted again. `apply` is atomic per write, not across a read and a write. The existing pattern is `agents_session.rs:511` `lock(data)` (used by `epic_open`, `agents_epic.rs:393`).
+- **Fix**: `submit`, `mark` and the setup branch of start take the same lock around their read and write. Add one AC: an interleaved submit and mark keep both. Ceiling: the file lock is per device. A session on device A and a mark from device B can still race through sync. State it as a `ponytail:`, or store one record per item.
+
+#### [MAJOR] P2-2: the live proof does not test a symlink out of the copy
+- **Rule**: RG-78-3 live proof ("a `Read` of a path outside the copy is refused").
+- **Evidence**: the hostile repository is the threat model, and it can commit a symlink (`notes -> ~/.ssh/id_ed25519`). `worktree_add` checks it out as a symlink in the copy (`agents_session.rs:872-878`). The help text promises confinement "to the working directories". Whether that compares the resolved path or the path as written is not stated. Read through an in-copy path, the secret lands in a knowledge item, then in memory once validated, and memory syncs.
+- **Fix**: add one case to the `#[ignore]` live test: a committed symlink to a file outside the copy, read through its in-copy path, must be refused. If it is not refused, refuse the launch (or skip such paths) before going further.
+
+#### [MAJOR] P2-3: the per-round count limit (Q-4 decision) needs exact semantics before the skeleton
+- **Rule**: RG-78-4 ("No count cap", superseded), RG-78-2 (Budget, superseded).
+- **What is missing**: (a) what "per round" counts: items appended since the last start, not pending items carried over (otherwise 70 carried items block every later round). (b) The behaviour of a submit that crosses the limit: refuse the whole call with an id that tells the session to finalize (`setup_full`, say), or keep up to the limit and drop the rest with a `round_full` reason. Either way, nothing already stored is dropped. (c) Whether dropped candidates count (they should not). (d) The new error or drop id in the contract list (section 4) and in the prompt ("at most 70 knowledge items and 35 epics this round; finalize when reached").
+- **Also**: remove `BUDGET_USD`, `max_budget_usd = 2.0` from RG-78-2 and its AC, the F-9 row of section 6, and Q-4. The adapter's `ARBITRE_CLAUDE_BUDGET_USD` fallback (`claude_code.rs:320`) still applies to setup launches. That is harmless (a local test knob).
+- **AC to add**: 70 knowledge in one round are kept and the 71st is refused or dropped with the literal id. A new round after a start accepts 70 more while 70 are still pending. 35 and 36 epics, same.
+
+#### [MINOR] P2-4: the copy is removed only when a `mark` closes the last pending item
+- **Rule**: RG-78-5 ("When the session has ended and no item is pending, the copy is removed").
+- **Evidence**: there is no hook on session end. A session that ends after everything was marked, or that ends with zero items, keeps its copy until the next start (RG-78-2 removes it there). Bounded at one copy per `(project, repo)`, so acceptable. Say which events trigger the removal (mark, start, `show` on an ended session) so the test is literal.
+
+#### [MINOR] P2-5: a push to a setup session
+- **Rule**: RG-78-3 ("resume and wake refused").
+- **Evidence**: the push wake (`agents_wake.rs:777`) refusing for role `setup` leaves the push undelivered. Say whether `agents.push` (or whatever queues it) refuses at enqueue with `setup_no_resume`, so no push stays pending forever.
+
+#### [MINOR] P2-6: epic names are store-wide, and the store holds at most 50 live epics
+- **Rule**: RG-78-5 (`exists` "declared in the repo"), RG-78-6, Q-4 decision (35 epics per round).
+- **Evidence**: `epic_open` refuses a name declared for another repository (`agents_epic.rs:406-412`) and refuses past `EPICS_MAX = 50` live epics in the store (`agents_epic.rs:25, 397-404`). Two repositories at 35 epics each cannot all be validated. A slug already used by another repository is not `exists` (it is checked in the repo only) and fails at Validate with `epic_invalid`. Nothing is lost (the item stays pending, the refusal is shown, RG-78-6), so this is minor. `exists` should look at every repository, and the glossary should state the 50 ceiling next to the 35-per-round limit.
+
+### Axes with no new finding
+- Regressions: `tools: None` keeps every existing launch byte-identical (`claude_code.rs:52-79`). The resume refusal touches role `setup` only.
+- Frozen contract: still add-only, plus one id for P2-3.

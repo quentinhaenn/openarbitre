@@ -41,8 +41,9 @@
     "5_da": {
       "status": "to_validate",
       "file": ".ctdd/stories/ST-78/05_da_review.md",
-      "verdict": "BLOCKED",
-      "note": "folded in v3; pass 2 on the folded points only (F-1 to F-13). Was blocking: F-1, F-2, F-9, F-10"
+      "verdict": "RESERVES",
+      "pass": 2,
+      "note": "pass 2 (folded points): RESERVES. Majors P2-1 (submit/mark lost update), P2-2 (symlink out of the copy, live test), P2-3 (per-round count limit 70/35, Q-4 decision: semantics). Pass 1 blocking F-1, F-2, F-9, F-10 folded"
     },
     "6_skeleton": {
       "status": "todo"
