@@ -97,3 +97,10 @@ Fresh read by a second reviewer (`reviewer` and `ponytail:ponytail-review` skill
 - A `by_hand` or `decision` request with an unknown outcome also gets the "Check live state" row verb; harmless.
 - F-2 (session can re-run after unknown) stays with ST-72, as arbitrated.
 - Ponytail: nothing to cut. net: -0 lines.
+
+## Follow-up after Quentin's answers (2026-12-07)
+- A-5 real: `crates/web/ui/src/askCheck.ts` (target session, text, grey cases) tested in `askCheck.test.ts`; `show` returns `session`. Wrong cases tried: ended sessions not greyed, unverified not greyed, wrong target id, `session` dropped from the card: each failed a test.
+- 07a: Dismiss maps to send-back with a fixed note (arbitrations A-6).
+- "since" dropped when the time is absent (test).
+- Authorize hidden on unknown only while a go stands; shown again in waiting (tests for both states; wrong case: hiding `go` in both states fails).
+- Mutation catch-up files unchanged plus none new (page files are Gen).

@@ -77,6 +77,7 @@ pub fn show_descriptor() -> ActionDescriptor {
             out("directory"),
             out("address"),
             out("question"),
+            out("session"),
             prop("authorized_at", "When the go was given.", false, int()),
             out("stale_reason"),
             out("stale_instruction"),
@@ -298,6 +299,7 @@ impl<R: Repo> Agents<R> {
             ("directory", t("rel_dir")),
             ("address", t("address")),
             ("question", t("question")),
+            ("session", t("session")),
         ] {
             if !val.is_empty() {
                 o.push((out_k, Value::Str(val)));

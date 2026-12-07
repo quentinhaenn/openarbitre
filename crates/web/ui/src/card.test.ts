@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse, UNEXPECTED, type Obj, type Result } from './api.ts'
-import { liveCheck, folder, goPlan, levelOf, outcomeLine, pilotCall, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
+import { DISMISS_NOTE, liveCheck, folder, goPlan, levelOf, outcomeLine, pilotCall, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
 
 const show = (extra: Obj = {}): Obj => ({
   id: 'g1', title: 'Deploy it', form: 'authorize', state: 'waiting', playable: true, verified: true, critical: false,
@@ -148,10 +148,10 @@ test('success reads as ran; an old failure on a done request is not shown; never
   assert.equal(ran({}).run, undefined)
 })
 
-test('unknown outcome: no go, no done, cause in words, only send back or withdraw', () => {
+test('unknown outcome: no done; Authorize only once the go is withdrawn (waiting), never while it stands', () => {
   const t = ran({ state: 'waiting', ...out({ result: 'unknown', cause: 'timeout' }) })
   assert.equal(t.run, 'unknown')
-  assert.deepEqual(t.actions.map((a) => a.t), ['sendBack'])
+  assert.deepEqual(t.actions.map((a) => a.t), ['go', 'sendBack'])
   assert.match(t.unknownLine!, /the run passed its time limit · since 17:24 UTC$/)
   assert.match(t.status!, /running it again could repeat it/)
   const a = ran({ state: 'authorized', authorized_at: T - 1, ...out({ result: 'unknown', cause: 'interrupted' }) })
@@ -184,4 +184,21 @@ test('check live state settles runs, re-reads sources when offered, and nothing 
   const refused: Result = { ok: false, id: 'storage_unavailable', message: 'x' }
   assert.equal(await liveCheck(async (a) => (calls.push(a), refused), () => true), refused)
   assert.deepEqual(calls, ['agents.exec.recover'])
+})
+test('a lost run with no recorded start drops the "since" part, nowhere an empty time', () => {
+  const c = ran({ state: 'executing', run_lost: true })
+  assert.equal(c.run, 'unknown')
+  assert.equal(c.unknownLine, 'Outcome unknown, do not retry · the executor lost contact')
+  assert.match(c.status!, /^Outcome unknown: the executor lost contact\./)
+})
+
+test('Dismiss on a stale request is a send-back carrying a one-line note the server accepts', () => {
+  assert.ok(DISMISS_NOTE.length <= 200 && !/[\r\n]/.test(DISMISS_NOTE))
+  const c = ran({ state: 'stale', stale_reason: 'merged', stale_instruction: 're-check' })
+  assert.deepEqual(pilotCall(c, { t: 'sendBack' }, DISMISS_NOTE).body.input, { id: 'g1', note: 'Dismissed by the pilot: its source changed.' })
+})
+
+test('the session id of the request is carried for Ask the session to check', () => {
+  assert.equal(ran({ session: 's1' }).session, 's1')
+  assert.equal(ran({}).session, '')
 })

@@ -33,6 +33,8 @@ export type Card = {
   fingerprint: string
   critical: boolean
   verified: boolean
+  /** The session that deposited it (and may have run it); empty when unknown. */
+  session: string
   /** Sentence replacing the actions (blocked, authorized, stale...). */
   status?: string
   staleReason?: string
@@ -103,7 +105,7 @@ export function toCard(d: Obj): Card | null {
         : state === 'stale'
           ? [{ t: 'sendBack' }]
           : []
-  const actions = run === 'unknown' ? baseActions.filter((a) => a.t !== 'go' && a.t !== 'done') : baseActions
+  const actions = run === 'unknown' ? baseActions.filter((a) => a.t !== 'done') : baseActions
   const when = (k: string) => (num(d, k) === undefined ? '' : clockText(num(d, k)!))
   const answer = d.answer as Obj | undefined
   const note = str(d, 'note')
@@ -119,12 +121,13 @@ export function toCard(d: Obj): Card | null {
     withdrawn: 'Withdrawn by the agent',
   }
   const at = run === 'unknown' && state === 'executing' ? when('executing_since') : outcome ? clockText(outcome.at) : ''
+  const since = at ? ` since ${at}` : ''
   const cause = causeWords(state === 'executing' ? 'lost' : outcome?.cause)
   const runStatus: Record<RunState, string | undefined> = {
     running: undefined,
     done: `Ran successfully at ${at}.`,
     failed: `Run failed ${outcome?.code === undefined ? '(ended by a signal)' : `(exit ${outcome.code})`} at ${at}. ${state === 'authorized' ? 'The go still stands; withdraw it to stop a retry.' : 'The go was used up.'}`,
-    unknown: `Outcome unknown since ${at}: ${cause}. The command may or may not have happened; running it again could repeat it. Check the live state first.${state === 'authorized' ? ' Withdraw the go: the session could still run it again.' : ''}`,
+    unknown: `Outcome unknown${since}: ${cause}. The command may or may not have happened; running it again could repeat it. Check the live state first.${state === 'authorized' ? ' Withdraw the go: the session could still run it again.' : ''}`,
   }
   return {
     id,
@@ -145,9 +148,10 @@ export function toCard(d: Obj): Card | null {
     fingerprint: str(d, 'fingerprint') ?? '',
     critical: d.critical === true,
     verified: d.verified === true,
+    session: str(d, 'session') ?? '',
     status: (run && runStatus[run]) || status[state],
     run,
-    unknownLine: run === 'unknown' ? `Outcome unknown, do not retry · ${cause} · since ${at}` : undefined,
+    unknownLine: run === 'unknown' ? `Outcome unknown, do not retry · ${cause}${at ? ` · since ${at}` : ''}` : undefined,
     staleReason: str(d, 'stale_reason'),
     staleInstruction: str(d, 'stale_instruction'),
     modifiedAt,
@@ -259,6 +263,9 @@ export const prOf = (c: Pick<Card, 'objects'>) => {
   const m = o && /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(o.locator)
   return m ? { repo: m[1], n: m[2] } : null
 }
+/** Frame 07a "Dismiss": the closest existing action is send-back (the request leaves the pilot's list, the agent reads this note). */
+export const DISMISS_NOTE = 'Dismissed by the pilot: its source changed.'
+
 /** What "Check live state" tells the pilot (ST-61 RG-3.1). */
 export const LIVE_SAID = 'Checked: runs settled, sources re-read. This cannot look inside a deploy target.'
 

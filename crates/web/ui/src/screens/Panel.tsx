@@ -1,7 +1,10 @@
 // The request panel (frames 01c, 03b, 07a): what it asks, the action bar, the detail. Real data, greyed where the API has none.
 import { AlertTriangle, ArrowUpRight, BookOpen, Check, ExternalLink, MessageSquare, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { effectWords, folder, prOf, whereWords, type Card as RequestCard } from '../card.ts'
+import { DISMISS_NOTE, effectWords, folder, outcomeLine, prOf, whereWords, type Card as RequestCard } from '../card.ts'
+import { askCheck } from '../askCheck.ts'
+import { toSession } from '../model.ts'
+import { needsWindow, SEND } from '../orchestrator.ts'
 import { go } from '../route.ts'
 import { list, str, strings } from '../api.ts'
 import { scopesOf } from '../projects.ts'
@@ -79,6 +82,28 @@ function Knows({ id }: { id: string }) {
   return <>{scopesOf(data, id).map((sc) => <Notes key={sc} scope={sc} id={id} />)}</>
 }
 
+/** "Ask the session to check": a pilot message to the session that ran it; grey with the reason when it cannot go (needs the open window, like every message). */
+function AskCheckButton({ c }: { c: RequestCard }) {
+  const { can, presence, run, setSay } = useStore()
+  const r = useRead('agents.session.list')
+  const sessions = r?.ok ? list(r.data, 'sessions').flatMap((o) => toSession(o) ?? []) : []
+  const plan = askCheck(c, sessions)
+  const why = plan.t === 'grey' ? plan.why : !can([SEND]).real ? `Not available on this server: it lacks ${SEND}.` : needsWindow(presence?.open)
+  return (
+    <Button
+      size="sm"
+      disabled={!!why || plan.t === 'grey'}
+      title={why ?? undefined}
+      onClick={() => {
+        if (plan.t !== 'send') return
+        void run(SEND, { id: plan.session, text: plan.text }).then((x) => setSay(x === null ? { ok: false, text: 'Nothing was sent: the window closed or another action is running.' } : x.ok ? { ok: true, text: 'Asked the session to check.' } : outcomeLine(x)))
+      }}
+    >
+      Ask the session to check
+    </Button>
+  )
+}
+
 function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   const s = useStore()
   const [refusing, setRefusing] = useState(false)
@@ -89,16 +114,24 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   }, [c.id])
   const has = (t: string) => c.actions.some((a) => a.t === t)
   const win = s.presence
-  if (c.run === 'unknown')
+  const unknown = (
+    <>
+      <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900 ring-1 ring-amber-300">
+        <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+        {c.status}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button v="primary" onClick={() => void s.checkLive()}>Check live state</Button>
+        <AskCheckButton c={c} />
+      </div>
+    </>
+  )
+  // A go that stands is withdrawn here; once it is withdrawn (waiting) the request can be authorized again, below the same notice.
+  if (c.run === 'unknown' && c.state !== 'waiting')
     return (
       <div className="space-y-2">
-        <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900 ring-1 ring-amber-300">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-          {c.status}
-        </p>
+        {unknown}
         <div className="flex flex-wrap items-center gap-2">
-          <Button v="primary" onClick={() => void s.checkLive()}>Check live state</Button>
-          <GreyButton part="askCheck">Ask the session to check</GreyButton>
           {has('withdraw') && <Button size="sm" onClick={() => void s.act(c, { t: 'withdraw' })}>Withdraw the go</Button>}
           {has('sendBack') && <Button size="sm" onClick={() => void s.act(c, { t: 'sendBack' })}>Send back</Button>}
         </div>
@@ -113,7 +146,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
         </p>
         <div className="flex gap-2">
           <Button v="primary" onClick={() => void s.recheck()}>Re-check</Button>
-          <Button onClick={() => void s.act(c, { t: 'sendBack' })}>Send back</Button>
+          <Button onClick={() => void s.act(c, { t: 'sendBack' }, DISMISS_NOTE)}>Dismiss</Button>
         </div>
       </div>
     )
@@ -143,6 +176,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   const crit = c.critical
   return (
     <div className="space-y-3">
+      {c.run === 'unknown' && unknown}
       {c.run === 'failed' && <p role="status" className="rounded-lg bg-rose-50 px-3 py-2 text-[13px] text-rose-900 ring-1 ring-rose-200">{c.status}</p>}
       <div className="flex flex-wrap items-center gap-2">
         {c.kind === 'decision' && <span className="text-[13px] text-zinc-700">Choose an option below, or:</span>}
