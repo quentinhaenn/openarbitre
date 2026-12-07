@@ -30,3 +30,13 @@ payload ignores unticked; row bound to its change by the first `@`; open questio
 
 ## Browser check (headless Chrome, real server, temporary store)
 Proposal shown with load before and after; subset applied (4 of 5 changes, the unticked one stayed proposed, "4 tasks planned, 1 question asked."); the question then shown with disabled buttons and the Touch ID sentence; `proposal_changed` caused by finishing a task from the terminal between the read and Apply, sentence shown and the new proposal read.
+
+## Independent review
+
+Read against the AC, A-1, A-4 and frame 04, after merging `st-13/questions` (ebb098f).
+
+- Fixed: ticks reset only when the key differed from the stored one, so a proposal going A, B, A brought the old unticks back; the state is now reset during render whenever the key changes (`Day.tsx`). Not covered by a unit test (render logic, no component tests in this UI); checked by reading.
+- Held: payload is the ticked changes, empty text for none (the server reads `""` as none, `dayarb.rs`); questions only when `state == "open"`; the answer goes through `s.run`, which keeps the presence handling, and the buttons are disabled with the reason when the window is closed; `proposal_changed` re-reads; the agenda notice reuses `agendaNote`; checkboxes carry a label, questions are groups with a name, outcomes go through the polite live toast.
+- Frame 04 fidelity: the frame shows the greyed timeline in the Calendar card; the card now shows the proposal instead (disclosed in the file header). No time shown, as A-1.
+- Wrong cases tried on `day.ts` (each failed a test, restored): ticked filter inverted, change matched on the first `@`, questions shown when not closed, Apply enabled by ticks only, toggle mutating its input.
+- Browser check (headless Chrome, real server, temporary store, after ebb098f): with one stored question and 3 tasks, "In order" lists only the 3 tasks (Hot2, Hot1, Calm), no "does not fit today" row; the question shows only in the Day card, buttons disabled with the Touch ID sentence (no authenticator enrolled here, so the answer click was not run).

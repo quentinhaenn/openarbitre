@@ -19,6 +19,7 @@ export function DayView() {
   const key = p?.changes.join(',') ?? ''
   // Ticks belong to one proposal: a new list of changes starts with everything ticked again.
   const [unticked, setUnticked] = useState<{ key: string; off: ReadonlySet<string> }>({ key: '', off: new Set() })
+  if (unticked.key !== key) setUnticked({ key, off: new Set() }) // a new proposal resets the ticks, even back to an earlier one
   const off = unticked.key === key ? unticked.off : new Set<string>()
   const [busy, setBusy] = useState(false)
   const canApply = s.can([...DAY_NEEDS.apply]).real
