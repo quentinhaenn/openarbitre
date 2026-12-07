@@ -1,0 +1,6 @@
+# ST-63 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Std: epic declaration and read (no authorization, presence or executor). UI files are not Rust: no zone.
+Std = [
+  "crates/cli/src/wiring/agents_epic.rs",
+  "crates/cli/src/wiring/agents_epic_tests.rs",
+]
