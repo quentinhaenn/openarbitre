@@ -18,19 +18,20 @@ The pilot, following several stories at once from the Progress screen or a proje
 - [ ] AC-1.1 : Each story shows its steps in order, each `done`, `in progress`, `waiting for you` or `not started`.
 - [ ] AC-1.2 : Stories launched by OpenArbitre (work item store) and stories of a project repository known only by their `state.json` appear in one list, without duplicates (the store wins).
 - [ ] AC-1.3 : A story whose `state.json` or record cannot be read shows as unreadable; it never hides the others.
+- [ ] AC-1.4 : A story that went through the recorded statuses of this repository (`skipped`, `done_pr1`, `passe_avec_reserves`) shows those steps as done, not as stuck.
 
 ### US-2 : See task status
 **As** the pilot, **I want** the tasks of a story with the status their agent set, **so that** I follow the implementation without opening files.
 
 - [ ] AC-2.1 : Each task shows its id, status (`todo`, `in progress`, `done`, `blocked`), its one-line note and the time it was set.
-- [ ] AC-2.2 : A story shows its counts (done of total, blocked).
+- [ ] AC-2.2 : A story shows its counts (done of total, blocked), computed by the screen from the tasks.
 - [ ] AC-2.3 : A story with no `tasks` map shows no tasks and no error.
 
 ### US-3 : Review the plan before the build
 **As** the pilot, **I want** to see a plan waiting for my review with its tasks, and to approve it or ask for changes, **so that** the build starts only on a plan I accepted.
 
 - [ ] AC-3.1 : A story whose plan step waits for the pilot reads "plan waiting for your review" and lists its planned tasks, grouped by pull request when the plan says so.
-- [ ] AC-3.2 : **Approve** answers the step (validate) and lets the next step start; it is a pilot action, with no presence window and no go.
+- [ ] AC-3.2 : **Approve** answers the step (validate) and lets the next step start; it is a pilot action: it needs the open presence window (Touch ID, as every pilot action) but no go gesture and no production confirmation. Without the window the screen says to open it (arbitration A-6).
 - [ ] AC-3.3 : **Request changes** sends the plan back for rework; it keeps the plan step current and the later steps closed.
 - [ ] AC-3.4 : For a story known only by its `state.json` there is nothing to write: the review is shown, the buttons are absent, and the screen says where to answer.
 

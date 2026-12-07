@@ -26,3 +26,8 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Question**: frame 06 groups tasks as "Planned PR 1 of 2: T-1 to T-2"; the `tasks` map has no such key.
 - **Options**: (a) optional `pr` (whole number) on each task, documented in AGENTS.md, written by the planner; (b) parse the plan file text.
 - **Recommendation**: (a): parsing prose is brittle; tasks without `pr` fall in group 1.
+
+## A-6 : Approve needs the presence window (Touch ID)
+- **Question**: the story said approve has "no presence window". The pilot route runs every pilot action through `gate::go`, which requires the open window (`crates/cli/src/serve/gate.rs`, `window`). `agents.chantier.decide` is pilot-only, so approving a plan from the screen needs the window; so does Request changes.
+- **Options**: (a) keep it: the screen disables the buttons with "open the presence window" while it is closed (no go, no confirmation); (b) a second route or a non-pilot variant of `decide` without the window: changes the presence and authorization rules (frozen contract, full cycle, a story of its own).
+- **Recommendation**: (a): a plan approval starts agent work, the window is the existing proof of presence, and the cost is one Touch ID the pilot already gives for every other answer.
