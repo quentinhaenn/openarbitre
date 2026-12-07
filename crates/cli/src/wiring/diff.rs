@@ -7,6 +7,8 @@ use arbitre_core::{
     Problem, Schema, Store, StoreError, Value,
 };
 
+use super::foundation::{prop, string, text};
+
 pub struct Diff;
 
 impl<S: Store> Module<S> for Diff {
@@ -17,8 +19,13 @@ impl<S: Store> Module<S> for Diff {
     fn actions(&self) -> Vec<ActionDescriptor> {
         vec![ActionDescriptor {
             name: "diff.check".into(),
-            summary: "Checks the repository's import boundaries (.arbitre/invariants.toml).".into(),
-            input: Schema::Object(vec![]),
+            summary: "Checks the repository's import boundaries (.arbitre/invariants.toml); with --base, also the invariants of the merge-base and which ones the change weakens.".into(),
+            input: Schema::Object(vec![prop(
+                "base",
+                "Revision to compare with: its merge-base with HEAD supplies the invariants that still apply.",
+                false,
+                string(None),
+            )]),
             output: arbitre_diff::output_schema(),
             mutating: false,
             logged_as: LoggedAs::None,
@@ -30,14 +37,14 @@ impl<S: Store> Module<S> for Diff {
     fn execute<'a>(
         &'a self,
         _action: &'a str,
-        _input: Value,
+        input: Value,
         _ctx: &'a Context<'a, S>,
     ) -> LocalBoxFuture<'a, Result<Output, ActionError>> {
-        Box::pin(async {
+        Box::pin(async move {
             let cwd = std::env::current_dir().map_err(|_| {
                 arbitre_diff::report::repository_unreadable("cannot read the working directory")
             })?;
-            arbitre_diff::check(&cwd)
+            arbitre_diff::check_against(&cwd, text(&input, "base"))
         })
     }
 

@@ -76,7 +76,7 @@ pub fn read_card(run: &Run, id: &str) -> Result<Option<Gesture>, ActionError> {
     };
     Ok(Some(Gesture {
         fingerprint: s("fingerprint"),
-        critical: matches!(get(&v, "critical"), Some(Value::Bool(true))),
+        critical: !matches!(get(&v, "critical"), Some(Value::Bool(false))),
         scope: s("scope"),
         target: s("target"),
         modified_at,
