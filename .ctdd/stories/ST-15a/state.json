@@ -6,7 +6,7 @@
   "cycle": "full",
   "size": "M",
   "depends_on": [
-    "ST-14 (assumed interface, arbitrations.md A-1; types not needed)",
+    "ST-14 (interface settled, arbitrations.md A-1; PR 3 pins needs ST-14 PR 1 on main)",
     "ST-09, ST-10 (merged)"
   ],
   "phases": {
@@ -20,13 +20,14 @@
       "questions_for_quentin": [
         "A-2",
         "A-4",
-        "A-5"
+        "A-5",
+        "A-10"
       ],
-      "note": "defaults hold until answered; A-1 is an assumption on ST-14"
+      "note": "defaults hold until answered; A-1 settled with ST-14 (its A-14, A-15); A-10 (pins) grows the size to M-L"
     },
     "3_archi": {
       "status": "done",
-      "file": ".ctdd/stories/ST-15a/03_architecture.md"
+      "file": ".ctdd/stories/ST-15a/03_archi.md"
     },
     "4_plan": {
       "status": "done",
@@ -36,7 +37,7 @@
     },
     "5_da": {
       "status": "done",
-      "file": ".ctdd/stories/ST-15a/05_devil_advocate.md",
+      "file": ".ctdd/stories/ST-15a/05_da_review.md",
       "iterations": [
         {
           "iteration": 1,
@@ -58,6 +59,17 @@
               "F-8",
               "F-9"
             ]
+          },
+          "changes_applied": true
+        },
+        {
+          "iteration": 2,
+          "verdict": "PASSES WITH RESERVATIONS",
+          "independent": true,
+          "findings": {
+            "blocking": ["I-1", "I-2"],
+            "major": ["I-3", "I-4", "I-5", "I-6"],
+            "minor": ["I-7", "I-8"]
           },
           "changes_applied": true
         }

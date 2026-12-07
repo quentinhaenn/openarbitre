@@ -1,15 +1,15 @@
 # Arbitrations for Quentin: ST-15a
 
-Defaults below are taken and the work continues; a different answer is cheap to apply unless said otherwise. **Needs your eye: A-2, A-4, A-5** (they decide what the pilot sees when he edits the calendar by hand). A-1 is an assumption on the parallel ST-14 session.
+Defaults below are taken and the work continues; a different answer is cheap to apply unless said otherwise. **Needs your eye: A-2, A-4, A-5** (they decide what the pilot sees when he edits the calendar by hand). A-1 is settled with the parallel ST-14 session. **New: A-10 (pins, changes the size), A-11, A-12.**
 
-## A-1: Interface expected from ST-14 (assumption)
-- **Assumed**: ST-14 hands over, for a window `[from, to)`, a `Vec<Block>` (the port's type, now with a `key`):
-  - `key`: unique per block, stable across runs and devices (item id; `daily/<date>` for the daily block), opaque to this story;
+## A-1: Interface with ST-14 (settled with the ST-14 folder, its A-14 and A-15)
+- **Settled**: ST-14 hands over, for a window `[from, to)`, a `Vec<Block>` (the port's type, with a `key` field added by this story's PR 1, which merges first; ST-14 PR 1 follows):
+  - `key`: unique per block, stable across runs and devices, **opaque** (`<date>/<hex FNV-1a 64 of the item id>`; `<date>/daily` for the daily block): the clear item id can embed a seed, and the key becomes the marker and the event id (CONFLIT-11);
   - `title`: the final visible title (privacy already applied, RG-11.*); this rule never composes or inspects a title;
   - `start`/`end`: epoch ms, whole minutes, `end` excluded, inside the window;
   - times of day and meeting avoidance (RG-10.3) already decided; this rule only converges.
-- **If ST-14 differs**: another type is one conversion in the caller; non-unique keys, non-minute spans or spans outside the window make `reconcile` return `Err` with nothing written (safe and visible). Reconcile when both are on `main`.
-- **Default**: as assumed.
+- **If ST-14 produces something else**: non-unique keys, non-minute spans or spans outside the window make `reconcile` return `Err` with nothing written (safe and visible).
+- **Default**: as settled. Reversible until PR 1 merges.
 
 ## A-2: What is a block "moved by hand", and what does the rule do with it? (the ST-16 boundary)
 - **Question**: the plan may move a block (new meeting, day changed) and the pilot may move it. From the calendar alone the rule cannot tell which of the two moved it.
@@ -53,5 +53,22 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Default**: (a), set as a port contract and in the simulator now; ST-15b builds the Google side (event id derived from the key) and must confirm Google behaves so (real check in ST-15b).
 - **Recommendation**: (a). If ST-15b finds Google cannot do it, the contract falls back to (b) and the specs' cases 30 and 31 relax to "converges after one more pass".
 
+## A-10: Who owns the pins (changes the size) **needs your eye**
+- **Question**: ST-14 draws from scratch and ignores the tool's own events, and says ST-15a adds pins; this story's first draft did not. Without pins, today's blocks are rewritten at every grid step of the clock and at every upstream change, and a wanted block can overlap a hand-placed one.
+- **Options**: (a) ST-15a PR 3 adds `pins` to `draw_days` (RG-ST15-8); (b) leave it to ST-15b (Gen zone, Google write: the wrong place for pure logic); (c) no pins: accept a calendar rewritten at each recompute, with a debounce somewhere.
+- **Default**: (a). Cost: this story grows from about 2.5 h to about 3.5 h, a PR 3 after ST-14 PR 1; the pair together about 1 h over the plan's rows 7 and 8.
+- **Recommendation**: (a).
+
+## A-11: With pins, is the `written` stamp still worth it? (reopens A-2's cost)
+- **Question**: pins already keep a hand-moved block where it is when it still fits; the stamp then only matters for a hand *resize* and for a block the pilot put on a meeting, and it costs a two-field marker (a Google private property, unverified until ST-15b), `Option<written>`, the touched rule and cases 8 to 10, 12, 17.
+- **Options**: (a) keep A-2 (c) as arbitrated; (b) drop the stamp: any span that differs from the wanted one is patched, a drag survives through the pin, a resize or a drop onto a meeting is put back; (c) as (b) plus an explicit "keep" gesture later.
+- **Default**: (a): already arbitrated, and AC-4.1 promises that a resize stays. (b) is the smaller code and the smaller marker.
+- **Recommendation**: (a) until ST-15b shows whether Google stores the stamp cheaply; if it does not, (b) with ST-16's say on resize.
+
+## A-12: A block of the tool that gained an attendee
+- **Question**: the pilot invites someone to a Focus block; the marker stays; the item is done; `Delete` would cancel an event with a guest.
+- **Options**: (a) such an event is not an own block (RG-ST15-2): the rule never touches it; (b) it stays own and the delete goes out.
+- **Default**: (a). **Recommendation**: (a). The Google adapter reads the attendee list in ST-15b; the simulator has a flag.
+
 ## A-9: Window edge
-- **Default**: the caller reads and plans the same whole-day window; wanted blocks must be inside it (`OutsideWindow` otherwise) and own blocks that are not inside are ignored (never deleted for being out of view). A block the pilot drags beyond the window is seen again when the window reaches it (RG-ST15-6, ceiling).
+- **Default**: the caller reads and plans the same whole-day window (never cut by the clock: a block earlier today is inside it); wanted blocks must be inside it (`OutsideWindow` otherwise) and own blocks that are not inside are ignored (never deleted for being out of view). A block the pilot drags beyond the window is seen again when the window reaches it (RG-ST15-6, ceiling).

@@ -6,10 +6,10 @@ Sources: `.ctdd/cadre/history/04_plan_v3.md` "ST-15a" (US-10 AC-10.5, 10.6 logic
 The plan will draw blocks on the calendar (ST-14: what the plan wants, with the title a viewer sees). This story is the rule that makes the calendar match that wish with the fewest writes, and that never touches what the tool does not own. It is pure and runs on the simulator; the Google write is ST-15b, the hand-moved block following the stack is ST-16.
 
 ## Cycle
-**Full.** Zone `Full` (PROP-14 is blocking, the rule decides which calendar events get written or deleted, and it edits the `Agenda` port that ST-10 and ST-15b share). The light cycle needs zone `Gen` or `Std` for every file; not the case. Size M.
+**Full.** Zone `Full` (PROP-14 is blocking, the rule decides which calendar events get written or deleted, and it edits the `Agenda` port that ST-10 and ST-15b share). The light cycle needs zone `Gen` or `Std` for every file; not the case. Size M to L: with the pins of US-5 (PR 3) about 3.5 h with agents, 1 h more than row 8 of the plan says (arbitrations A-10).
 
 ## Dependencies
-- ST-14 (block plan, parallel session): assumed interface in `arbitrations.md` A-1. ST-15a codes against its own input type (the port's `Block`), so only the *content* of ST-14's output is assumed, not its types.
+- ST-14 (block plan, parallel session): the interface is settled in both folders (`arbitrations.md` A-1, ST-14 A-14): the port's `Block {key, title, start, end}`, the `key` field added by **this story's PR 1**, which merges first; ST-14 fills it with an opaque key `<date>/<hex>` (`<date>/daily` for the daily block). PR 1 and PR 2 need nothing else from ST-14; PR 3 (pins) edits ST-14's `draw_days` and needs its PR 1 on `main`.
 - ST-09 (`Agenda`, `SimAgenda`) and ST-10 (read adapter) are on `main`.
 
 ## User stories
@@ -40,11 +40,19 @@ The plan will draw blocks on the calendar (ST-14: what the plan wants, with the 
 - [ ] AC-4.1: A block moved or resized by hand is never moved or resized back by this rule (its title still follows AC-1.4).
 - [ ] AC-4.2: The boundary with ST-16 is written (specs, RG-ST15-7): this rule neither reads nor writes the stack; ST-16 acts on the stack and on the wanted list upstream.
 
+### US-5: The draw keeps the blocks that are still valid (pins)
+**As** the pilot, **I want** the blocks already in my calendar to stay where they are as long as they still fit, **so that** a new item or the passing minutes do not rewrite my day.
+
+- [ ] AC-5.1: `draw_days` takes `pins` (key, start) read from own blocks; a pinned block whose span still lies in the day's free time (before the "now" cut) is drawn at its pinned start, with the length the plan gives; the others are placed as ST-14 specifies, around the pins.
+- [ ] AC-5.2: With an empty `pins` the output is exactly ST-14's.
+- [ ] AC-5.3: Draw, apply, draw again with the pins read back: the same blocks, so `reconcile` returns no operation, whatever the clock did in between (today included).
+- [ ] AC-5.4: A hand-placed (touched) block is pinned like any other: the wanted list agrees with the calendar and no wanted block overlaps it.
+
 ## Tasks (summary; detail in `04_plan.md`)
-T-1 port and simulator; T-2 the pure rule; T-3 the apply loop and the properties on the simulator.
+T-1 port and simulator; T-2 the pure rule; T-3 the apply loop and the properties on the simulator; T-4 pins in `draw_days`.
 
 ## Out of scope (stated)
-- Computing the wanted blocks, titles, times of day, the daily block (ST-14).
+- Computing the wanted blocks, titles, times of day, the daily block (ST-14); only the pins argument of US-5 touches that code.
 - Writing to Google, the marker as an extended property, a client-chosen event id, S3 checks (ST-15b).
 - Reading a hand move into the stack, "out of capacity", late items, the overflow question (ST-16).
 - A catalogue action, the `plan.recompute` wiring, any record in the store: this story adds no action (A-3).

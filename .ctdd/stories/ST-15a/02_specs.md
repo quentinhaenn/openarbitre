@@ -5,11 +5,11 @@ Sources: `01_story.md`, SPEC-US-10 (RG-10.4 to 10.7), SPEC-US-12 (RG-12.1, RENVO
 ## Glossary
 | Term | Definition |
 |---|---|
-| wanted block | `Block { key, title, start, end }` produced by ST-14 (A-1); `key` is a stable opaque id (one per item, one per day for the daily block); `start`/`end` epoch ms, `end` excluded. |
+| wanted block | the port's `Block { key, title, start, end }` (`key` added by PR 1), produced by ST-14's `Drawn.block`; `key` is ST-14's opaque id (`<date>/<hex>` per item, `<date>/daily` for the daily block), never a clear item id; `start`/`end` epoch ms, `end` excluded. |
 | window | `[from, to)`, epoch ms: what the caller read and planned. |
 | own block | `OwnBlock { id, key, title, start, end, written }`: an event of the tool as the port reads it. `id` is the calendar's event id; `key` the wanted key it was written for; `written` the `(start, end)` the tool last wrote, `None` when the marker does not give it. |
 | touched | an own block whose `(start, end)` differs from `written`, or whose `written` is `None`: someone changed its place after the tool wrote it. |
-| foreign event | any event that is not an own block: meetings, personal events, an event flagged `own` whose marker has no key. Never an input of the rule. |
+| foreign event | any event that is not an own block: meetings, personal events, an event flagged `own` whose marker has no well-formed key, an event of the tool that has since gained an attendee. Never an input of the rule. |
 | operation | `Create(Block)`, `Update { id, title: Option, span: Option<(start, end)> }`, `Delete { id }`. |
 
 ## RG-ST15-1: Inputs are checked first `@Invariant`
@@ -20,7 +20,7 @@ Sources: `01_story.md`, SPEC-US-10 (RG-10.4 to 10.7), SPEC-US-12 (RG-12.1, RENVO
 The error names the key, never the title.
 
 ## RG-ST15-2: Ownership (PROP-14, blocking) `@Property`
-- The rule receives own blocks only; foreign events do not reach it (the port's `own_blocks` returns only events with a well-formed marker key).
+- The rule receives own blocks only; foreign events do not reach it (the port's `own_blocks` returns only events with a well-formed marker key: non-empty, of the shape `<YYYY-MM-DD>/<token>`, and with no attendee other than the pilot, so that a delete never sends a cancellation to someone; `Event` has no attendee field today, so the Google adapter reads it in ST-15b and the simulator models it with a flag; A-12).
 - Every `Update` and `Delete` carries an `id` of a given own block: `ids(ops) ⊆ ids(own)`.
 - An own block whose span is not inside the window is left alone: no operation (it is not in this run's picture).
 - Defense in depth: the simulator's `update` and `delete` refuse a foreign id (`Refused`); the Google adapter will do the same (ST-15b).
@@ -52,6 +52,7 @@ For each key `k`, with `E` the own blocks of key `k` inside the window and `w` t
 - Nothing is written to the store; the stack is unchanged whatever happens (the rule has no handle on it).
 - A later run (`read` then `reconcile` then `apply`) completes the work from the re-read calendar: a create that succeeded before the failure is seen and not repeated.
 - Port contract added here: `create` of a block whose key already exists among the own blocks is `Refused`, as Google refuses a client-chosen event id that exists (ST-15b). Two devices applying from the same plan then cannot both create.
+- `sync` precondition (caller's duty, ST-15b's wiring): `wanted` was drawn against a calendar that was really read (ST-14 `writable`), and the window is whole local days, never cut by the clock. A wanted list drawn on a bare calendar would move or delete real blocks.
 - Known ceiling: a block of key `k` that the pilot moved **outside the read window** is not seen, so `create` of `k` is `Refused` on each run and `k` shows in `skipped` until the window reaches it (then it is seen, touched, kept). Nothing is duplicated; ST-16 decides what such a move means.
 
 ## RG-ST15-7: Boundary with ST-16 (hand-moved block) `@Invariant`
@@ -60,6 +61,13 @@ This rule converges the calendar to the wanted list it is given and respects the
 - the "out of capacity", "late" and overflow-question consequences;
 - what a block **deleted by hand** means. This rule sees an absent block and recreates it (convergent default, RENVOI-3 left to ST-16). ST-16 may filter that key out of the wanted list; the rule needs no change.
 Order of a recompute, for ST-16 and ST-15b: read own blocks, ST-16 absorbs moves into the stack, ST-14 draws the wanted list, `reconcile`, `apply`.
+
+## RG-ST15-8: Pins (ST-14 A-8) `@Property`
+`draw_days` gains `pins: &[(key, start)]`, built by the caller from `own_blocks` of the window (touched or not).
+- For each day, before the normal placement, the blocks to draw whose key has a pin are tried at their pinned start: the block `[start, start + m)` (`m` the length the plan gives: item minutes, or `max(30, sum)` for the daily block) is **valid** when it lies inside the day's free time **before the "now" cut** (work hours and counted events only) and is disjoint from the pins already placed (stack order). A valid pin is placed there and consumed from the free time; an invalid pin is dropped and its block is placed by ST-14's rule. The remaining blocks are placed by ST-14's rule on what is left, with the "now" cut.
+- A pinned block keeps its place even when it lies before now: the plan does not re-slot work the calendar already holds (RG-12.1: the calendar is the truth for "when").
+- `pins = []` gives exactly ST-14's output (ST-14 case 19 is the guard). A pin whose key is not drawn is ignored (the rule then deletes the block, RG-ST15-3).
+- Result, with RG-ST15-3: a valid block costs no write; a daily block that shrinks keeps its start and gets an `Update{span}`; a block put on a new meeting is re-placed and moved (an untouched one) or left where the pilot put it (a touched one, A-2).
 
 ## Case matrix
 
@@ -84,7 +92,7 @@ Order of a recompute, for ST-16 and ST-15b: read own blocks, ST-16 absorbs moves
 | 17 | Marker without `written` | own(k1, written None), span differs from w | `[]` (treated touched) |
 | 18 | Foreign events only | meetings, personal events | `[]`, no id of theirs anywhere |
 | 19 | Mixed origins | meetings, 2 own blocks, 1 wanted | ops only on the own ids |
-| 20 | Own-flagged event with no key | event `own` but marker lacks key | not an own block: never an operation (port filter) |
+| 20 | Own-flagged event with no key, or a malformed key | event `own` but marker lacks key or holds `x` | not an own block: never an operation (port filter) |
 | 21 | Own block outside the window | own(k9) starts after `to`, no wanted | `[]` |
 | 22 | Wanted end before start | w(end <= start) | `Err(BadSpan(k))`, no operation |
 | 23 | Span not a whole minute | w(start % 60_000 != 0) | `Err(BadSpan(k))` |
@@ -100,6 +108,14 @@ Order of a recompute, for ST-16 and ST-15b: read own blocks, ST-16 absorbs moves
 | 33 | Create of an existing key | `create` with the key of an own block | `Refused` |
 | 34 | Create with `end <= start` | existing ST-09 rule | `Refused` (unchanged) |
 | 35 | Moved out of the window by hand | own(k1) now past `to`, w(k1) in window | `[Create]` proposed, `Refused` at apply, `skipped` (ceiling in RG-ST15-6) |
+| 36 | Own block that gained an attendee | event with marker key and an attendee, no wanted | not an own block: no `Delete` (port filter, simulator flag) |
+| 37 | Pin valid | 2 items, a new item above them, pins = the 2 blocks | the 2 keep their starts, the new one goes around them; `reconcile` = `[Create(new)]` only |
+| 38 | Pin invalid | a meeting now covers the pinned span | the block is re-placed by the normal rule; untouched: `Update{span}` |
+| 39 | Pin of a touched block | hand-placed at 15:00, free | drawn at 15:00, no overlap with the others, `reconcile` = `[]` |
+| 40 | Today, clock advanced | blocks written at 14:15; draw again at 14:40 with the pins | same blocks (pin is checked before the now cut), `reconcile` = `[]` |
+| 41 | Daily block shrinks, pinned | pin(d1, 10:00), 40 to 30 min | wanted 10:00-10:30, `[Update{span}]` |
+| 42 | Empty pins | any input | output equals ST-14's (guard: ST-14 case 19) |
+| 43 | Pin with no drawn key | pin(k9), no item k9 | ignored; `[Delete]` of k9's block by RG-ST15-3 |
 
 ## Properties (T-3, deterministic generator, no new dependency)
 Over several hundred seeded random calendars (mixed origins, touched and untouched own blocks, extra copies) and random wanted lists:
@@ -109,6 +125,7 @@ Over several hundred seeded random calendars (mixed origins, touched and untouch
 - **P-4 minimality**: `|ops|` equals the number of keys not already as wanted plus extra copies plus unwanted blocks (computed independently in the test from the definition, not by calling the rule).
 - **P-5 determinism**: shuffling inputs does not change the result.
 - **P-6 failure**: failing at each possible position then rerunning ends in the same calendar as an uninterrupted run, with no duplicate.
+- **P-7 stability (T-4)**: for random stacks, calendars and a clock moving forward: draw with the pins read from the calendar, `reconcile`, `apply`, then advance the clock and do it again: the second `reconcile` is `[]` unless the stack or a meeting changed; no wanted block overlaps another wanted block or a counted event.
 
 ## Not specified here
 Times of day inside a day, the daily block's content, overlap avoidance with meetings (RG-10.3: ST-14 places, this rule only converges), the marker format on Google (ST-15b), attendees, reminders.
