@@ -1,0 +1,39 @@
+{
+  "feature": "ST-52 — C-TDD progress and task status",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": ".ctdd/cadre/04_plan.md § Plan v4.3, epic 2 (ST-52, PL-16)",
+  "current_phase": "5_da",
+  "phases": {
+    "1_story": {"status": "done", "file": ".ctdd/stories/ST-52/01_story.md"},
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-52/02_specs.md",
+      "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5"],
+      "note": "defaults hold (recommendations) until answered"
+    },
+    "3_archi": {"status": "done", "file": ".ctdd/stories/ST-52/03_archi.md", "note": "Std zone; crates/agents untouched"},
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-52/04_plan.md",
+      "version": 1,
+      "zones": ".ctdd/stories/ST-52/zones.toml",
+      "note": "2 PRs: T-1..T-4 reader, T-5..T-7 interface"
+    },
+    "5_da": {"status": "pending"},
+    "6_skeleton": {"status": "pending"},
+    "7_implementation": {"status": "pending"},
+    "8_review": {"status": "pending"}
+  },
+  "tasks": {
+    "T-1": {"status": "todo", "note": "", "at": ""},
+    "T-2": {"status": "todo", "note": "", "at": ""},
+    "T-3": {"status": "todo", "note": "", "at": ""},
+    "T-4": {"status": "todo", "note": "", "at": ""},
+    "T-5": {"status": "todo", "note": "", "at": ""},
+    "T-6": {"status": "todo", "note": "", "at": ""},
+    "T-7": {"status": "todo", "note": "", "at": ""}
+  },
+  "ddd_zone": "std",
+  "da_max_iterations": 3,
+  "arbitrations": ".ctdd/stories/ST-52/arbitrations.md"
+}

@@ -1,0 +1,28 @@
+# Arbitrations for Quentin: ST-52
+
+Defaults below are taken and the work continues; a different answer is cheap to apply.
+
+## A-1 : Where do the tasks of a store story come from?
+- **Question**: the ST-39 store keeps phases but no tasks; the agent writes `tasks` in `state.json` of its copy. PL-16 says "store for phases, `state.json` only for repositories it does not run".
+- **Options**: (a) phases from the store, tasks from the copy's `state.json` (read-only, no change to `crates/agents/`); (b) add a `tasks` field to the work item record, written by a new action (touches `crates/agents/`, a new write path for agents).
+- **Recommendation**: (a). Tasks are already where the agent writes them; (b) doubles the source of truth and needs the busy crate.
+
+## A-2 : Can the pilot approve or request changes on a repo-only story?
+- **Question**: a story known only by its `state.json` (this repository today) has no store record, so `decide` has nothing to answer.
+- **Options**: (a) read-only, buttons absent, the screen says "answer in the orchestrator session"; (b) a new action writing `state.json` (a write into a branch, against "phases live in the store").
+- **Recommendation**: (a).
+
+## A-3 : Where does the note of "Request changes" go?
+- **Question**: frame 06 says "Request changes (a note to the orchestrator)". `agents.chantier.decide` takes `chantier` and `option` only; a `ph-` decision item refuses `choose`; the history `Entry` has no note. No existing field carries it.
+- **Options**: (a) no note in this story: "Request changes" = `decide resume`, the screen says the note is not sent; (b) a follow-up story adds an optional `note` to `decide`, stored add-only in the history entry (touches `crates/agents/`, `Entry` and its codec, when the crate is free); (c) send the note as a reply to the work item's session through the existing reply path (to be checked, the session may be stopped).
+- **Recommendation**: (a) now, (b) as a small follow-up story; (c) is fragile.
+
+## A-4 : Which button sends the plan back, `resume` or `back-<phase>`?
+- **Question**: "Request changes" on a plan that is `to_validate` can keep the plan current (`resume`, the planner reworks) or go back to the specs (`back-specs`).
+- **Options**: (a) `resume` only; (b) also a menu of earlier steps.
+- **Recommendation**: (a): the common case is a change of plan, and the pilot can use `reopen` from the CLI for the rest.
+
+## A-5 : Grouping of tasks by pull request
+- **Question**: frame 06 groups tasks as "Planned PR 1 of 2: T-1 to T-2"; the `tasks` map has no such key.
+- **Options**: (a) optional `pr` (whole number) on each task, documented in AGENTS.md, written by the planner; (b) parse the plan file text.
+- **Recommendation**: (a): parsing prose is brittle; tasks without `pr` fall in group 1.
