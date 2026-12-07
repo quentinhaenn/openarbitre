@@ -148,6 +148,7 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         "arbitre.memory.seen",
         "arbitre.memory.vocabulary.remove",
         "arbitre.memory.vocabulary.set",
+        "arbitre.module.switch",
         "arbitre.settings.set",
         "arbitre.source.answer",
         "arbitre.source.suspect",
