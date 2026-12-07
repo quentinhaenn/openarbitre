@@ -1,7 +1,7 @@
 // The real-or-greyed decision and the Touch ID chip. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { availability, catalogueOf, DAY_NEEDS, GREYED, WEEK_NEEDS } from './greyed.ts'
+import { availability, catalogueOf, DAY_NEEDS, GREYED, modulesOf, WEEK_NEEDS } from './greyed.ts'
 import { chipText, originNote, toPresence } from './presence.ts'
 
 const cat = catalogueOf({ actions: [{ name: 'plan.list' }, { name: 'agents.session.list' }, { bad: 1 }] })
@@ -10,6 +10,22 @@ test('a part is real only when the catalogue offers every action it needs', () =
   assert.deepEqual(availability(cat, ['plan.list']), { real: true })
   assert.deepEqual(availability(cat, ['plan.list', 'plan.move']), { real: false, missing: ['plan.move'] })
   assert.deepEqual(availability(cat, []), { real: true })
+})
+
+const mods = modulesOf({ modules: [{ id: 'agents', enabled: false }, { id: 'plan', enabled: true }] })
+
+test('a missing action of an off module of the build says module off (ST-65)', () => {
+  assert.deepEqual(availability(cat, ['agents.gesture.list'], mods), { real: false, missing: ['agents.gesture.list'], moduleOff: 'agents' })
+})
+
+test('a missing action of an on module, or of a module not in the build, is not built (ST-65)', () => {
+  assert.deepEqual(availability(cat, ['plan.move'], mods), { real: false, missing: ['plan.move'] })
+  assert.deepEqual(availability(cat, ['nope.x'], mods), { real: false, missing: ['nope.x'] })
+})
+
+test('an unread catalogue or module list gives no module-off reason (ST-65)', () => {
+  assert.deepEqual(availability(null, ['agents.gesture.list'], mods), { real: false, missing: ['agents.gesture.list'] })
+  assert.deepEqual(availability(cat, ['agents.gesture.list'], null), { real: false, missing: ['agents.gesture.list'] })
 })
 
 test('an unread catalogue greys everything', () => {

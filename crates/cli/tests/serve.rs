@@ -464,6 +464,46 @@ fn a_pilot_only_action_is_refused_without_presence() {
     assert_eq!(written(&e), before);
 }
 
+fn pilot_post(port: u16, action: &str, body: &str) -> Resp {
+    let origin = format!("http://localhost:{port}");
+    let host = format!("localhost:{port}");
+    send(
+        port,
+        "POST",
+        &format!("/api/pilot/{action}"),
+        &[
+            ("Host", host.as_str()),
+            ("Origin", origin.as_str()),
+            ("Sec-Fetch-Site", "same-origin"),
+        ],
+        body,
+    )
+}
+
+#[test]
+fn the_module_switch_needs_the_window_and_enable_has_no_pilot_route() {
+    // ST-65 cases 6 and 7
+    let e = env("serve-switch");
+    let s = Server::start(&e, &[]);
+    let before = written(&e);
+    let r = pilot_post(
+        s.port,
+        "arbitre.module.switch",
+        r#"{"input":{"module":"fake-b","enabled":true}}"#,
+    );
+    assert_eq!(
+        failure(&r.json()),
+        ("refusal".into(), 1, "presence_required".into())
+    );
+    let r = pilot_post(
+        s.port,
+        "arbitre.module.enable",
+        r#"{"input":{"module":"fake-b"}}"#,
+    );
+    assert_eq!(error_id(&r), "not_pilot_action");
+    assert_eq!(written(&e), before);
+}
+
 #[test]
 fn oversized_bodies_are_cut() {
     // rows 17, 18

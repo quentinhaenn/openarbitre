@@ -107,10 +107,16 @@ fn an_absence_or_a_weekend_closes_the_day() {
     off.response = Response::Declined;
     assert_eq!(cap(450, "2026-01-15", &[off]), 450);
     for date in ["2026-01-17", "2026-01-18"] {
-        let d = calendar_day(450, date, &UTC, &[]).unwrap();
+        let d = calendar_day(0, date, &UTC, &[]).unwrap();
         assert_eq!((d.capacity, d.closed, d.free), (0, true, vec![]), "{date}");
     }
     assert_eq!(cap(450, "2026-01-19", &[]), 450, "monday");
+    let open = calendar_day(450, "2026-01-17", &UTC, &[]).unwrap();
+    assert_eq!(
+        (open.capacity, open.closed),
+        (450, false),
+        "a Saturday with a base is open"
+    );
 }
 
 #[test]
@@ -167,14 +173,20 @@ fn a_dst_day_has_its_own_length_and_days_tile() {
         day::day_bounds("2026-10-26", &tz).unwrap(),
     );
     assert_eq!(a.end, b.start);
-    let d = calendar_day(450, "2026-03-29", &tz, &[]).unwrap();
-    assert!(d.closed, "a Sunday");
+    let d = calendar_day(0, "2026-03-29", &tz, &[]).unwrap();
+    assert!(d.closed, "a base of 0");
     let d = calendar_day(450, "2026-03-27", &tz, &[]).unwrap();
     assert_eq!(d.free.len(), 1);
 }
 
 fn read_days(a: &dyn Agenda, n: u32) -> Result<Vec<day::DayCalendar>, AgendaError> {
-    ready(day::read_days(a, 450, &UTC, "2026-01-15", n))
+    ready(day::read_days(
+        a,
+        &[450, 450, 450, 450, 450, 0, 0],
+        &UTC,
+        "2026-01-15",
+        n,
+    ))
 }
 
 #[test]

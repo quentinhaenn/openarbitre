@@ -177,10 +177,34 @@ pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
                     "problems",
                     "Problems found by revalidation.",
                     true,
-                    list(problem),
+                    list(problem.clone()),
                 ),
             ],
         )));
+        // GUI-only twin of enable/disable, behind the presence window (ST-65).
+        all.push(ActionDescriptor {
+            pilot_only: true,
+            ..mutating(action(
+                "arbitre.module.switch",
+                "Turns a module on or off on this device; its data is kept.",
+                {
+                    let mut i = module();
+                    i.push(flag("enabled", "True to turn on, false to turn off."));
+                    i
+                },
+                vec![
+                    text("module", "Module id."),
+                    flag("enabled", "State after the call."),
+                    flag("changed", "False if it already was so."),
+                    prop(
+                        "problems",
+                        "Problems found by revalidation, on a turn-on.",
+                        false,
+                        list(problem),
+                    ),
+                ],
+            ))
+        });
         all.push(mutating(action(
             "arbitre.module.disable",
             "Disables a module on this device; its data is kept.",
@@ -208,6 +232,12 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
     match name {
         "arbitre.module.enable" => switch(&input, true, env),
         "arbitre.module.disable" => switch(&input, false, env),
+        "arbitre.module.switch" => {
+            let Value::Object(o) = &input else {
+                unreachable!("input conforms to an object schema")
+            };
+            switch(&input, o.get("enabled") == Some(&Value::Bool(true)), env)
+        }
         "arbitre.module.list" => list_modules(env),
         n if pilot::NAMES.contains(&n) => pilot::execute(n, input, env),
         project::NAME => project::execute(name, input, env),
@@ -415,6 +445,96 @@ mod tests {
         );
         let off = execute("arbitre.module.disable", input, &env).expect("disable");
         assert_eq!(text(&off, "module"), Some("empty"));
+        assert_eq!(enabled(&store, &modules).expect("state"), BTreeSet::new());
+    }
+
+    fn switch_input(on: bool) -> Value {
+        object([
+            ("module", Value::Str("empty".into())),
+            ("enabled", Value::Bool(on)),
+        ])
+    }
+
+    #[test]
+    fn switch_is_pilot_only_and_refused_to_every_other_author() {
+        // ST-65 cases 3, 4
+        let d = descriptors(&["empty"]);
+        let a = d
+            .iter()
+            .find(|a| a.name == "arbitre.module.switch")
+            .expect("declared");
+        assert!(a.pilot_only && a.mutating);
+        for author in [Author::CliUser, Author::Assistant] {
+            let e = arbitre_core::check_pilot(a, author).unwrap_err();
+            assert_eq!(e.id(), "pilot_only", "{author:?}");
+        }
+        assert!(arbitre_core::check_pilot(a, Author::UiUser).is_ok());
+        assert!(arbitre_core::conforms(&a.input, &switch_input(true)).is_ok());
+        let unknown = object([
+            ("module", Value::Str("nope".into())),
+            ("enabled", Value::Bool(true)),
+        ]);
+        assert!(arbitre_core::conforms(&a.input, &unknown).is_err());
+        // enable and disable stay on the CLI and MCP
+        assert!(
+            d.iter()
+                .filter(
+                    |a| a.name != "arbitre.module.switch" && a.name.starts_with("arbitre.module.")
+                )
+                .all(|a| !a.pilot_only)
+        );
+        assert!(
+            descriptors(&[])
+                .iter()
+                .all(|a| a.name != "arbitre.module.switch")
+        );
+    }
+
+    #[test]
+    fn switch_turns_on_and_off_and_writes_only_a_change() {
+        // ST-65 cases 1, 2
+        let modules: Modules = vec![Box::new(NoAction)];
+        let dir = std::env::temp_dir().join(format!("arbitre-switch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let store = crate::store::open(&dir.join("s.db")).expect("store");
+        let env = Env {
+            store: &store,
+            clock: &crate::clock::SystemClock,
+            author: Author::UiUser,
+            modules: &modules,
+            #[cfg(feature = "test-actions")]
+            caller: None,
+        };
+        let run =
+            |on: bool| execute("arbitre.module.switch", switch_input(on), &env).expect("switch");
+        let writes = || {
+            wait(store.writes_since(Position::START))
+                .expect("log")
+                .len()
+        };
+        let out = |on: bool, changed: bool| {
+            let mut v = vec![
+                ("module", Value::Str("empty".into())),
+                ("enabled", Value::Bool(on)),
+                ("changed", Value::Bool(changed)),
+            ];
+            if on {
+                v.push(("problems", Value::List(vec![])));
+            }
+            object(v)
+        };
+        assert_eq!(run(false), out(false, false), "off is the default here");
+        assert_eq!(writes(), 0, "no change, no write");
+        assert_eq!(run(true), out(true, true));
+        assert_eq!(
+            enabled(&store, &modules).expect("state"),
+            BTreeSet::from(["empty"])
+        );
+        let n = writes();
+        assert_eq!(run(true), out(true, false));
+        assert_eq!(writes(), n, "same state again writes nothing");
+        assert_eq!(run(false), out(false, true));
         assert_eq!(enabled(&store, &modules).expect("state"), BTreeSet::new());
     }
 

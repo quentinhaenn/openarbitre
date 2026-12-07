@@ -1,11 +1,11 @@
 // Needs you (frame 01b): the requests waiting for the pilot, in the server's order, top 5 above the fold.
 import { AlertTriangle, CheckCircle2, ChevronRight, PartyPopper } from 'lucide-react'
 import { useState } from 'react'
-import { folder, rowVerb, type Card as RequestCard } from '../card.ts'
+import { deferredLine, folder, isDeferred, rowVerb, type Card as RequestCard } from '../card.ts'
 import { go, useRoute } from '../route.ts'
 import { DECLARED_NOTE, NO_PROJECT, placement, type Basis } from '../projects.ts'
 import { useProjects, useStore } from '../store.tsx'
-import { ago, Button, Card, CardHead, cx, Empty, LevelBadge, Loading } from '../ui.tsx'
+import { ago, Button, Card, CardHead, cx, Empty, LevelBadge, Loading, ModuleOff } from '../ui.tsx'
 import { Panel } from './Panel.tsx'
 
 const FILTERS = {
@@ -48,6 +48,7 @@ export function Row({ c, rank, project, basis }: { c: RequestCard; rank: number;
         <div className="mt-0.5 flex items-center gap-2 text-xs whitespace-nowrap text-zinc-600">
           {folder(c.copy) && <span title={c.copy}>{folder(c.copy)}</span>}
           <span>· asked {ago(c.modifiedAt)}</span>
+          {isDeferred(c, Date.now()) && <span>· {deferredLine(c).toLowerCase()}</span>}
           {project && <span>· {project}</span>}
           {basis === 'declared' && <span>· {DECLARED_NOTE}</span>}
           {!c.verified && <span>· unverified depositor</span>}
@@ -86,7 +87,9 @@ export function Needs() {
   const at = placement(pr.data)
   const mine = proj ? cards.filter((c) => at.request(c.id).project === proj) : cards
   const shown = all ? mine.filter(FILTERS[f][1]) : mine.slice(0, 5)
-  const noAgents = !can(['agents.gesture.list']).real
+  const need = can(['agents.gesture.list'])
+  const noAgents = !need.real
+  const moduleOff = need.real ? undefined : need.moduleOff
   return (
     <div className="space-y-6">
       <div>
@@ -130,7 +133,8 @@ export function Needs() {
               See all {mine.length} requests, with filters
             </button>
           )}
-          {loaded && mine.length === 0 && <Empty icon={noAgents ? AlertTriangle : PartyPopper} title={noAgents ? 'The agents module is off' : cards.length ? 'No request in this project' : 'Nothing waits for you'} sub={noAgents ? 'Turn it on to receive requests from agents.' : 'Agents ask here when they need you.'} />}
+          {loaded && mine.length === 0 && <Empty icon={noAgents ? AlertTriangle : PartyPopper} title={noAgents ? 'The agents module is off' : cards.length ? 'No request in this project' : 'Nothing waits for you'} sub={noAgents ? undefined : 'Agents ask here when they need you.'} />}
+          {loaded && mine.length === 0 && moduleOff && <ModuleOff module={moduleOff} className="px-5 pb-5 text-center" />}
         </div>
       </Card>
       {recent.length > 0 && (

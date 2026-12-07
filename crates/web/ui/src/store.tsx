@@ -1,8 +1,8 @@
 // Page state: everything shown comes from `arbitre serve`, re-read on each change of the store.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { changes, list, num, pilot, post, read, str, Unreachable, type Obj, type Result } from './api.ts'
-import { goPlan, liveCheck, LIVE_SAID, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
-import { availability, catalogueOf, type Availability } from './greyed.ts'
+import { byDeferral, goPlan, liveCheck, LIVE_SAID, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
+import { availability, catalogueOf, modulesOf, type Availability, type Mod } from './greyed.ts'
 import { ACTION, toProjects, type Projects } from './projects.ts'
 import { closeWindow, enrol, openWindow, readPresence, removeAuthenticator, touchId, type Presence } from './presence.ts'
 
@@ -19,6 +19,10 @@ type Value = {
   /** Changes with every read of the store: screens re-read when it does. */
   gen: number
   catalogue: Set<string> | null
+  /** Modules of the build and their state; `null` until read. */
+  modules: Mod[] | null
+  /** Turn a module on or off (Touch ID window first); the server's answer, `null` if nothing was sent. */
+  switchModule: (module: string, enabled: boolean) => Promise<Result | null>
   can: (needs: string[]) => Availability
   /** Requests waiting for the pilot, in the server's order (`plan.list`). */
   cards: Card[]
@@ -75,7 +79,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [conn, setConn] = useState<Conn>('loading')
   const [gen, setGen] = useState(0)
   const [catalogue, setCatalogue] = useState<Set<string> | null>(null)
-  const [cards, setCards] = useState<Card[]>([])
+  const [modules, setModules] = useState<Mod[] | null>(null)
+  const [listed, setCards] = useState<Card[]>([])
+  const [now, setNow] = useState(() => Date.now())
+  const cards = useMemo(() => byDeferral(listed, now), [listed, now])
+  // a deferral ends on its own: re-read the clock at the earliest end
+  useEffect(() => {
+    const ahead = listed.flatMap((c) => (c.deferredUntil !== undefined && c.deferredUntil > Date.now() ? [c.deferredUntil] : []))
+    if (!ahead.length) return
+    const t = setTimeout(() => setNow(Date.now()), Math.min(...ahead) - Date.now() + 250)
+    return () => clearTimeout(t)
+  }, [listed, now])
   const [recent, setRecent] = useState<Card[]>([])
   const seen = useRef(new Set<string>())
   const [loaded, setLoaded] = useState(false)
@@ -93,11 +107,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       cat.current = catalogueOf(a.data)
       setCatalogue(cat.current)
     }
+    const m = await read('arbitre.module.list')
+    if (m.ok) setModules(modulesOf(m.data))
     const all = await loadCards(cat.current ?? new Set())
     const active = all.filter((x) => x.active).map((x) => x.card)
     active.forEach((c) => seen.current.add(c.id))
     const left = all.filter((x) => !x.active && seen.current.has(x.card.id)).map((x) => x.card)
     setCards(active)
+    setNow(Date.now())
     setRecent(left.reverse())
     setPresence(await readPresence())
     setLoaded(true)
@@ -253,7 +270,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     [presence?.open, refresh],
   )
-  const enrolHere = useCallback(async () => finish(await enrol()), [finish])
+  const switchModule = useCallback(
+    async (module: string, enabled: boolean): Promise<Result | null> => {
+      const out: { r: Result | null } = { r: null }
+      await alone(async () => {
+        if (!(await ensureWindow(`Open the Touch ID window to turn the ${module} module ${enabled ? 'on' : 'off'}.`))) return
+        out.r = await pilot('arbitre.module.switch', { input: { module, enabled } })
+        await refresh().catch(() => setConn('down'))
+      })
+      return out.r
+    },
+    [alone, ensureWindow, refresh],
+  )
+  const enrolHere =useCallback(async () => finish(await enrol()), [finish])
   const removeKey = useCallback(async (id: string) => finish(await removeAuthenticator(id)), [finish])
   const recheck = useCallback(async () => finish(await post('arbitre.source.refresh')), [finish])
   const checkLive = useCallback(async () => {
@@ -267,8 +296,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [presence?.open, finish, ensureWindow, refresh])
 
   const value = useMemo<Value>(
-    () => ({ conn, gen, catalogue, can: (n) => availability(catalogue, n), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, decide, run, enrolHere, removeKey, toggleWindow, reload }),
-    [conn, gen, catalogue, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, decide, run, enrolHere, removeKey, toggleWindow, reload],
+    () => ({ conn, gen, catalogue, modules, switchModule, can: (n) => availability(catalogue, n, modules), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, decide, run, enrolHere, removeKey, toggleWindow, reload }),
+    [conn, gen, catalogue, modules, switchModule, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, decide, run, enrolHere, removeKey, toggleWindow, reload],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
