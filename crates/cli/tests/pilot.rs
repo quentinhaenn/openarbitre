@@ -139,6 +139,7 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         "agents.settings.get",
         "agents.settings.session-limit",
         "agents.settings.set",
+        "agents.story.draft",
         "arbitre.item.answer",
         "arbitre.item.choose",
         "arbitre.item.done",
