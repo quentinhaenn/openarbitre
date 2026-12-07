@@ -1,7 +1,7 @@
 // The read model of the project reading. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { idsOf, needsNow, NO_PROJECT, only, placement, toProjects } from './projects.ts'
+import { GLOBAL_SCOPES, idsOf, needsNow, NO_PROJECT, only, placement, scopesOf, toProjects } from './projects.ts'
 
 const doc = {
   projects: [
@@ -45,4 +45,11 @@ test('a project needs you now only when the server counts a critical request', (
   const [p, q] = toProjects(doc).projects
   assert.equal(needsNow(p), true)
   assert.equal(needsNow(q), false)
+})
+
+test('the notes of a request are asked of its project, of both global scopes when it has none', () => {
+  const p = toProjects(doc)
+  assert.deepEqual(scopesOf(p, 'g1'), ['p'])
+  assert.deepEqual(scopesOf(p, 'g3'), ['global:employer', 'global:personal'])
+  assert.deepEqual(scopesOf(null, 'g1'), GLOBAL_SCOPES)
 })
