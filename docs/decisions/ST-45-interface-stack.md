@@ -15,7 +15,7 @@ ST-35 chose Leptos (Rust compiled to wasm) for the PWA: fast, light, installable
 
 ## What it costs, and the guard rails
 
-- **Node and npm to build the interface.** The built files stay committed (as `crates/web/dist` is today), so neither CI nor a user needs Node; only whoever changes the interface does. CI checks that the committed build matches the sources when the interface changes.
+- **Node and npm to build the interface.** The built files are not committed (ST-89; committed until then): whoever runs the interface builds it with `scripts/build-ui.sh`. CI builds it when the interface changes.
 - **Supply chain.** npm widens the attack surface of a tool that holds the pilot's authorizations. Rules: a lockfile committed, exact versions, few dependencies (each one justified in the PR, like a Rust dependency), no install scripts (`ignore-scripts`), Aikido device protection on the machine.
 - **Two languages.** The API contract stays the action catalogue; types are written on the TypeScript side from it, not shared.
 
