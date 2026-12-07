@@ -242,6 +242,7 @@ fn all_day(start: i64) -> Event {
         response: Response::Accepted,
         free: false,
         own: false,
+        title: String::new(),
     }
 }
 

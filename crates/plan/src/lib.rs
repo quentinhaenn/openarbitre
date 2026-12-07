@@ -889,7 +889,7 @@ impl<S: Store> Module<S> for Plan {
                 "plan.day.timeline" => dayplan::timeline(ctx, self.agenda.as_deref()).await,
                 "plan.overflow" => dayplan::overflow(ctx, self.agenda.as_deref()).await,
                 "plan.push" => dayplan::push(&input, ctx, self.agenda.as_deref()).await,
-                "plan.capacity.show" => dayplan::capacity_show(ctx).await,
+                "plan.capacity.show" => dayplan::capacity_show(&input, ctx).await,
                 "plan.capacity.set" => dayplan::capacity_set(&input, ctx).await,
                 "plan.weights.show" => actions::weights_show(ctx).await,
                 "plan.weights.set" => actions::weights_set(&input, ctx).await,
