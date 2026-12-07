@@ -49,21 +49,56 @@ pub struct Event {
     pub own: bool,
 }
 
-/// A block the tool writes.
+/// A block the tool writes. `key` is the block's identity across runs and devices (ST-14:
+/// `<date>/<hash>` or `<date>/daily`); the calendar's event id is only a handle.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
+    pub key: String,
     pub title: String,
     pub start: i64,
     pub end: i64,
+}
+
+/// An event of the tool as `Agenda::own_blocks` reads it. `written` is the span the tool last
+/// wrote (`None` when the marker does not give it).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnBlock {
+    pub id: String,
+    pub key: String,
+    pub title: String,
+    pub start: i64,
+    pub end: i64,
+    pub written: Option<(i64, i64)>,
+}
+
+/// Changes to an own block; `None` leaves a field as is. Patching the span re-arms `written`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Patch {
+    pub title: Option<String>,
+    pub span: Option<(i64, i64)>,
 }
 
 /// The calendar port. `create` marks what it writes as `own`.
 pub trait Agenda {
     /// Every event overlapping `[from, to)`.
     fn events(&self, from: i64, to: i64) -> LocalBoxFuture<'_, Result<Vec<Event>, AgendaError>>;
-    /// Writes a block; returns its event id. `end <= start` is `Refused`.
+    /// The tool's own blocks overlapping `[from, to)`: events with a well-formed key
+    /// (`<YYYY-MM-DD>/<token>`); never a foreign event.
+    fn own_blocks(
+        &self,
+        from: i64,
+        to: i64,
+    ) -> LocalBoxFuture<'_, Result<Vec<OwnBlock>, AgendaError>>;
+    /// Writes a block; returns its event id. `end <= start`, a malformed key or a key that an own
+    /// block already has is `Refused`.
     fn create<'a>(&'a self, block: &'a Block) -> LocalBoxFuture<'a, Result<String, AgendaError>>;
-    /// Removes an event; an unknown id is `Refused`.
+    /// Patches an own block; an unknown or foreign id, or a span with `end <= start`, is `Refused`.
+    fn update<'a>(
+        &'a self,
+        id: &'a str,
+        patch: &'a Patch,
+    ) -> LocalBoxFuture<'a, Result<(), AgendaError>>;
+    /// Removes an own block; an unknown or foreign id is `Refused`.
     fn delete<'a>(&'a self, id: &'a str) -> LocalBoxFuture<'a, Result<(), AgendaError>>;
 }
 
@@ -72,8 +107,22 @@ impl<A: Agenda + ?Sized> Agenda for alloc::rc::Rc<A> {
     fn events(&self, from: i64, to: i64) -> LocalBoxFuture<'_, Result<Vec<Event>, AgendaError>> {
         (**self).events(from, to)
     }
+    fn own_blocks(
+        &self,
+        from: i64,
+        to: i64,
+    ) -> LocalBoxFuture<'_, Result<Vec<OwnBlock>, AgendaError>> {
+        (**self).own_blocks(from, to)
+    }
     fn create<'a>(&'a self, block: &'a Block) -> LocalBoxFuture<'a, Result<String, AgendaError>> {
         (**self).create(block)
+    }
+    fn update<'a>(
+        &'a self,
+        id: &'a str,
+        patch: &'a Patch,
+    ) -> LocalBoxFuture<'a, Result<(), AgendaError>> {
+        (**self).update(id, patch)
     }
     fn delete<'a>(&'a self, id: &'a str) -> LocalBoxFuture<'a, Result<(), AgendaError>> {
         (**self).delete(id)
@@ -92,13 +141,43 @@ mod sim {
 
     use arbitre_core::LocalBoxFuture;
 
-    use super::{Agenda, AgendaError, Block, Event, Response};
+    use super::{Agenda, AgendaError, Block, Event, OwnBlock, Patch, Response};
+
+    /// What the tool stores with an event it wrote (a private property on Google).
+    struct Marker {
+        key: String,
+        title: String,
+        written: Option<(i64, i64)>,
+    }
 
     #[derive(Default)]
     struct State {
-        events: Vec<Event>,
+        events: Vec<(Event, Option<Marker>)>,
         next: u32,
         failure: Option<AgendaError>,
+    }
+
+    /// `<YYYY-MM-DD>/<token>`, token non-empty.
+    fn well_formed(key: &str) -> bool {
+        let b = key.as_bytes();
+        b.len() > 11
+            && b[10] == b'/'
+            && b[..10].iter().enumerate().all(|(i, c)| {
+                if i == 4 || i == 7 {
+                    *c == b'-'
+                } else {
+                    c.is_ascii_digit()
+                }
+            })
+    }
+
+    impl State {
+        /// Index of an own block (well-formed marker) by event id.
+        fn own(&self, id: &str) -> Option<usize> {
+            self.events
+                .iter()
+                .position(|(e, m)| e.id == id && m.as_ref().is_some_and(|m| well_formed(&m.key)))
+        }
     }
 
     /// In-memory `Agenda`; every call fails while a failure is set.
@@ -109,14 +188,31 @@ mod sim {
 
     impl SimAgenda {
         pub fn add(&self, event: Event) {
-            self.state.borrow_mut().events.push(event);
+            self.state.borrow_mut().events.push((event, None));
+        }
+
+        /// Adds an own event with an arbitrary marker (a malformed `key` makes it foreign).
+        pub fn add_marked(
+            &self,
+            mut event: Event,
+            key: &str,
+            title: &str,
+            written: Option<(i64, i64)>,
+        ) {
+            event.own = true;
+            let marker = Marker {
+                key: key.into(),
+                title: title.into(),
+                written,
+            };
+            self.state.borrow_mut().events.push((event, Some(marker)));
         }
 
         /// Removes an event; `false` when unknown.
         pub fn remove(&self, id: &str) -> bool {
             let mut st = self.state.borrow_mut();
             let n = st.events.len();
-            st.events.retain(|e| e.id != id);
+            st.events.retain(|(e, _)| e.id != id);
             st.events.len() != n
         }
 
@@ -141,8 +237,36 @@ mod sim {
                 Ok(st
                     .events
                     .iter()
+                    .map(|(e, _)| e)
                     .filter(|e| e.start < to && e.end > from)
                     .cloned()
+                    .collect())
+            })
+        }
+
+        fn own_blocks(
+            &self,
+            from: i64,
+            to: i64,
+        ) -> LocalBoxFuture<'_, Result<Vec<OwnBlock>, AgendaError>> {
+            Box::pin(async move {
+                self.check()?;
+                let st = self.state.borrow();
+                Ok(st
+                    .events
+                    .iter()
+                    .filter(|(e, _)| e.start < to && e.end > from)
+                    .filter_map(|(e, m)| {
+                        let m = m.as_ref().filter(|m| well_formed(&m.key))?;
+                        Some(OwnBlock {
+                            id: e.id.clone(),
+                            key: m.key.clone(),
+                            title: m.title.clone(),
+                            start: e.start,
+                            end: e.end,
+                            written: m.written,
+                        })
+                    })
                     .collect())
             })
         }
@@ -153,13 +277,17 @@ mod sim {
         ) -> LocalBoxFuture<'a, Result<String, AgendaError>> {
             Box::pin(async move {
                 self.check()?;
-                if block.end <= block.start {
+                let mut st = self.state.borrow_mut();
+                let taken = st
+                    .events
+                    .iter()
+                    .any(|(_, m)| m.as_ref().is_some_and(|m| m.key == block.key));
+                if block.end <= block.start || !well_formed(&block.key) || taken {
                     return Err(AgendaError::Refused);
                 }
-                let mut st = self.state.borrow_mut();
                 st.next += 1;
                 let id = alloc::format!("sim-{}", st.next);
-                st.events.push(Event {
+                let event = Event {
                     id: id.clone(),
                     start: block.start,
                     end: block.end,
@@ -167,15 +295,48 @@ mod sim {
                     response: Response::Accepted,
                     free: false,
                     own: true,
-                });
+                };
+                let marker = Marker {
+                    key: block.key.clone(),
+                    title: block.title.clone(),
+                    written: Some((block.start, block.end)),
+                };
+                st.events.push((event, Some(marker)));
                 Ok(id)
+            })
+        }
+
+        fn update<'a>(
+            &'a self,
+            id: &'a str,
+            patch: &'a Patch,
+        ) -> LocalBoxFuture<'a, Result<(), AgendaError>> {
+            Box::pin(async move {
+                self.check()?;
+                let mut st = self.state.borrow_mut();
+                let i = st.own(id).ok_or(AgendaError::Refused)?;
+                if patch.span.is_some_and(|(s, e)| e <= s) {
+                    return Err(AgendaError::Refused);
+                }
+                let (event, marker) = &mut st.events[i];
+                let marker = marker.as_mut().expect("own block has a marker");
+                if let Some(title) = &patch.title {
+                    marker.title = title.clone();
+                }
+                if let Some((start, end)) = patch.span {
+                    event.start = start;
+                    event.end = end;
+                    marker.written = Some((start, end));
+                }
+                Ok(())
             })
         }
 
         fn delete<'a>(&'a self, id: &'a str) -> LocalBoxFuture<'a, Result<(), AgendaError>> {
             Box::pin(async move {
                 self.check()?;
-                if self.remove(id) {
+                let own = self.state.borrow().own(id).is_some();
+                if own && self.remove(id) {
                     Ok(())
                 } else {
                     Err(AgendaError::Refused)

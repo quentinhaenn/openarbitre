@@ -58,12 +58,14 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Options**: (a) ST-15a PR 3 adds `pins` to `draw_days` (RG-ST15-8); (b) leave it to ST-15b (Gen zone, Google write: the wrong place for pure logic); (c) no pins: accept a calendar rewritten at each recompute, with a debounce somewhere.
 - **Default**: (a). Cost: this story grows from about 2.5 h to about 3.5 h, a PR 3 after ST-14 PR 1; the pair together about 1 h over the plan's rows 7 and 8.
 - **Recommendation**: (a).
+- **Decision (Quentin, 2026-12-07):** yes, pins as a third PR.
 
 ## A-11: With pins, is the `written` stamp still worth it? (reopens A-2's cost)
 - **Question**: pins already keep a hand-moved block where it is when it still fits; the stamp then only matters for a hand *resize* and for a block the pilot put on a meeting, and it costs a two-field marker (a Google private property, unverified until ST-15b), `Option<written>`, the touched rule and cases 8 to 10, 12, 17.
 - **Options**: (a) keep A-2 (c) as arbitrated; (b) drop the stamp: any span that differs from the wanted one is patched, a drag survives through the pin, a resize or a drop onto a meeting is put back; (c) as (b) plus an explicit "keep" gesture later.
 - **Default**: (a): already arbitrated, and AC-4.1 promises that a resize stays. (b) is the smaller code and the smaller marker.
 - **Recommendation**: (a) until ST-15b shows whether Google stores the stamp cheaply; if it does not, (b) with ST-16's say on resize.
+- **Decision (Quentin, 2026-12-07):** the hand-resize stamp (`written`) kept.
 
 ## A-12: A block of the tool that gained an attendee
 - **Question**: the pilot invites someone to a Focus block; the marker stays; the item is done; `Delete` would cancel an event with a guest.

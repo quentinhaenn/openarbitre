@@ -24,6 +24,12 @@ description = "The core never reads the system clock, the disk or the network, s
 from = "rust:arbitre_core"
 never_imports = ["rust:std"]
 
+[[invariant]]
+name = "diff-never-exits"
+description = "The diff check reports through its verdict and exit code, which the command line sets. The library never ends the process itself, so a caller embedding it keeps control."
+from = "rust:arbitre_diff"
+never_calls = ["rust:std::process::exit"]
+
 # A file the reader cannot fully read fails the check when it is in an
 # invariant's scope. If you have checked it by hand, accept it for one
 # invariant at a time; it stays listed under "bypassed" in every report.

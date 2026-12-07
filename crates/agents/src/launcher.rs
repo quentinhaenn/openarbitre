@@ -94,6 +94,11 @@ pub trait Launcher {
     fn resume(&self, reference: &str, message: Option<&str>) -> Result<Resumed, LaunchError>;
     /// The model the conversation's last own turn ran with; `None` = not read (ST-38b RG-ST38b-1.5).
     fn effective_model(&self, tool_session: &str) -> Option<String>;
+    /// Latest write time (ms since the epoch) of the conversation and its sub-agents; `None` =
+    /// not read (ST-70 RG-ST70-3.1).
+    fn last_sign(&self, _tool_session: &str) -> Option<u64> {
+        None
+    }
     /// The usage-limit rejection the conversation ends on, if any (ST-43 RG-ST43-3.1).
     fn limit_event(&self, tool_session: &str) -> Read<Option<LimitFact>>;
 }
@@ -130,6 +135,8 @@ struct Sim {
     stopped: Vec<String>,
     /// `(tool session id, model)`.
     models: Vec<(String, String)>,
+    /// `(tool session id, ms)`.
+    signs: Vec<(String, u64)>,
     /// `(tool session id, answer)`; a conversation not scripted ends on no limit.
     limits: Vec<(String, Read<Option<LimitFact>>)>,
     /// `(reference, message)` of each resume.
@@ -222,6 +229,17 @@ impl SimLauncher {
             if let Some(id) = id.and_then(|e| e.obs.session_id.clone()) {
                 s.models.retain(|(i, _)| *i != id);
                 s.models.push((id, model.into()));
+            }
+        });
+    }
+
+    /// The conversation of the session `name` last wrote at `ms`.
+    pub fn set_last_sign(&self, name: &str, ms: u64) {
+        self.with(|s| {
+            let id = s.entries.iter().find(|e| e.obs.name == name);
+            if let Some(id) = id.and_then(|e| e.obs.session_id.clone()) {
+                s.signs.retain(|(i, _)| *i != id);
+                s.signs.push((id, ms));
             }
         });
     }
@@ -397,6 +415,15 @@ impl Launcher for SimLauncher {
         self.with(|s| {
             let found = s.models.iter().find(|(i, _)| i == tool_session);
             found.map(|(_, m)| m.clone())
+        })
+    }
+
+    fn last_sign(&self, tool_session: &str) -> Option<u64> {
+        self.with(|s| {
+            s.signs
+                .iter()
+                .find(|(i, _)| i == tool_session)
+                .map(|(_, t)| *t)
         })
     }
 
