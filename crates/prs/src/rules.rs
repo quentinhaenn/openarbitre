@@ -147,9 +147,13 @@ pub fn decide(
     }
 }
 
-/// An override reason (already trimmed): 1 to 500 characters, no control character.
+/// An override reason (already trimmed): 1 to 500 characters, no control character, and not blank:
+/// something other than whitespace and zero-width characters (U+200B to U+200D, U+FEFF).
 pub fn reason_ok(s: &str) -> bool {
-    (1..=500).contains(&s.chars().count()) && !s.chars().any(char::is_control)
+    let blank = |c: char| c.is_whitespace() || matches!(c, '\u{200B}'..='\u{200D}' | '\u{FEFF}');
+    (1..=500).contains(&s.chars().count())
+        && !s.chars().any(char::is_control)
+        && !s.chars().all(blank)
 }
 
 /// The commit message of an overridden merge: the pilot's message, then the two trailer lines

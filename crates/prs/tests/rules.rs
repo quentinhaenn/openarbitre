@@ -354,4 +354,24 @@ fn the_override_leaves_two_trailer_lines_on_the_message() {
     let m = message_with_override("m", "w", &Verdict::Fail(many));
     assert!(m.ends_with("r19)") && !m.contains("r20"), "{m}");
     assert!(reason_ok("one line") && !reason_ok("") && !reason_ok("a\nb"));
+    for blank in [
+        "\u{200B}",
+        "\u{200C}\u{200D}",
+        "\u{FEFF}",
+        " \u{200B} ",
+        "\u{200B}\u{FEFF}\u{200D}",
+    ] {
+        assert!(!reason_ok(blank), "{blank:?}");
+        assert_eq!(
+            decide(
+                &pr(),
+                HEAD,
+                Some(&Verdict::Fail(vec!["a".into()])),
+                Some(blank)
+            ),
+            Err(Refusal::OverrideReasonInvalid),
+            "{blank:?}"
+        );
+    }
+    assert!(reason_ok("a\u{200B}b") && reason_ok("\u{200B}x"));
 }
