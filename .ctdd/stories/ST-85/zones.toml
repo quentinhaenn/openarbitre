@@ -1,0 +1,7 @@
+# ST-85 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission and by scripts/full-paths.toml): crates/cli/src/serve/presence.rs
+Std = [
+  "crates/cli/src/serve/routes.rs",
+  "crates/cli/src/serve/mod.rs",
+  "crates/cli/src/serve/tests_go.rs",
+]

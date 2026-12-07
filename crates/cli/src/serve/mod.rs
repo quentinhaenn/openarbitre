@@ -10,8 +10,12 @@ pub mod log;
 pub mod presence;
 pub mod refresh;
 pub mod routes;
+pub mod terminal;
+mod terminal_route;
 #[cfg(test)]
 mod tests_go;
+#[cfg(test)]
+mod tests_terminal;
 pub mod watch;
 pub mod webauthn;
 
@@ -267,6 +271,7 @@ fn serve_one(shared: &Shared, modules: &Modules, mut rq: Request) {
         hosts: header("Host"),
         origins: header("Origin"),
         fetch_sites: header("Sec-Fetch-Site"),
+        presence: header(presence::HEADER),
         content_length: rq.body_length().map(|n| n as u64),
     };
     let handled = routes::handle(&shared.ctx, &req, rq.as_reader(), modules, call::call);

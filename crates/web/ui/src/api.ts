@@ -24,6 +24,12 @@ export function parse(text: string): Result {
 /** The server does not answer (service down), as opposed to a refusal. */
 export class Unreachable extends Error {}
 
+/** The window's secret (ST-85, D-9): JS memory only, never stored; a reload loses it. */
+let secret: string | null = null
+export const setSecret = (s: string | null) => {
+  secret = s
+}
+
 async function send(url: string, init?: RequestInit): Promise<Result> {
   let text: string
   try {
@@ -37,12 +43,16 @@ async function send(url: string, init?: RequestInit): Promise<Result> {
 export const read = (action: string, input: Obj = {}) =>
   send(`/api/${action}?input=${encodeURIComponent(JSON.stringify(input))}`)
 
-/** `POST /api/<path>`: a mutating action (input object) or a presence verb. */
-export const post = (path: string, body: Obj = {}) =>
-  send(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+/** `POST /api/<path>`: a presence verb; `secured` sends the window's secret (pilot, enrol, remove). */
+export const post = (path: string, body: Obj = {}, secured = false) =>
+  send(`/api/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(secured && secret ? { 'X-Arbitre-Presence': secret } : {}) },
+    body: JSON.stringify(body),
+  })
 
 /** `POST /api/pilot/<action>`: the one way a pilot action runs from this page. */
-export const pilot = (action: string, body: Obj) => post(`pilot/${action}`, body)
+export const pilot = (action: string, body: Obj) => post(`pilot/${action}`, body, true)
 
 /** Long poll: the next generation of the store, `null` on 204 (ask again), throws when down. */
 export async function changes(since: number): Promise<number | null> {

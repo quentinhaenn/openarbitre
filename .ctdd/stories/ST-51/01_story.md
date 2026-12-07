@@ -94,3 +94,24 @@ Question: how does the interface get an interactive terminal on a session, witho
 ## Open questions
 
 All in `arbitrations.md` (A-1 to A-4).
+
+## Redo 2026-12-07 (light cycle)
+
+The first attempt (PR #275, closed) built a read-only `claude attach` mirror. The pilot's need is different: the terminal is for **running commands**, not for watching or talking to a session (that is the chat). Light cycle (`docs/decisions/light-cycle.md`): the earlier specs, archi, plan and DA files describe the abandoned attach design and are kept as history only; this section rules.
+
+**Need.** A terminal dock in the interface that opens an interactive shell (`$SHELL`) in a chosen directory, with several tabs; closing a tab kills its shell.
+
+**Acceptance criteria.**
+1. The pilot picks a directory among the declared project repositories and the copies of sessions and opens a shell there; keys typed reach it, its output is drawn (colours, cursor moves) in the tab. Any other directory is refused (`terminal_dir_invalid`).
+2. Opening needs the open presence window (Touch ID), reusing the existing check; without it: `presence_required`, no shell. A window that closes kills every shell within a second.
+3. The route is the interface's own (one own `Origin`, `Sec-Fetch-Site: same-origin`) and is **not an action**: absent from a session's catalogue and from MCP. Nothing is recorded.
+4. At most 6 shells; a tab closed, a shell that exits, or a page gone for 2 minutes ends the shell and says why in words; the shell has no `ARBITRE_*` variable and `TERM=xterm-256color`.
+5. Presence, authorization and the executor are not modified. No Rust dependency is added (`libc` already offers the pty); `@xterm/xterm` 6.0.0 is the amendment already granted (A-1), CSP unchanged (`xtermCsp.ts`).
+
+**Tasks.**
+- T-1: `serve/terminal.rs`: pty, ring, supervisor, registry (+ tests with a real `/bin/sh`).
+- T-2: `serve/terminal_route.rs`: the route, the allowed directories, the gates (+ tests through `routes::handle`).
+- T-3: UI: `terminal.ts` (pure), `TerminalDock.tsx`, sidebar entry, `xtermCsp.ts`, dist rebuilt.
+- T-4: docs: `docs/decisions/ST-51-terminals.md`, `CONTRIBUTING.md` (amendment, error ids), `docs/glossary.md` (route row), `zones.toml`.
+
+Dropped from the first attempt: `claude attach`, `Launcher::attach`, the actions and records, server-sent events, the arbitrations A-2 to A-6.
