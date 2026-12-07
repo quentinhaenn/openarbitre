@@ -1,6 +1,7 @@
 //! ST-05 rules on the simulated store (specs RG-ST05-1 to 7, G.2; case matrices US-1 to US-7).
 
 use arbitre_core::*;
+use arbitre_plan::Plan;
 use arbitre_plan::*;
 
 /// 2026-01-15 14:05 UTC.
@@ -75,7 +76,12 @@ impl H {
             ai: None,
             caller: None,
         };
-        ready(Module::<SimStore>::execute(&Plan, name, input, &ctx))
+        ready(Module::<SimStore>::execute(
+            &Plan::default(),
+            name,
+            input,
+            &ctx,
+        ))
     }
 
     fn add(&self, kv: &[(&str, Value)]) -> Value {
@@ -421,7 +427,7 @@ fn first_extension_write_on_an_agents_gesture_keeps_defaults() {
     assert_eq!(get(&v, "urgent"), None);
     let recs = ready(h.view("plan").records("item")).unwrap();
     let problems = ready(Module::<SimStore>::revalidate(
-        &Plan,
+        &Plan::default(),
         &[("item".to_string(), id)],
         &h.view("plan"),
     ))
@@ -641,7 +647,7 @@ fn revalidate_names_each_bad_field_and_ignores_orphans() {
     let id = h.gesture("t");
     let run = |id: &str| {
         ready(Module::<SimStore>::revalidate(
-            &Plan,
+            &Plan::default(),
             &[("item".to_string(), id.to_string())],
             &h.view("plan"),
         ))
@@ -676,7 +682,7 @@ fn revalidate_names_each_bad_field_and_ignores_orphans() {
 
 #[test]
 fn descriptors_are_offline_and_delete_is_logged_as_delete() {
-    let a = Module::<SimStore>::actions(&Plan);
+    let a = Module::<SimStore>::actions(&Plan::default());
     let names: Vec<&str> = a.iter().map(|d| d.name.as_str()).collect();
     assert_eq!(
         names,
@@ -697,15 +703,25 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
             "plan.capacity.show",
             "plan.capacity.set",
             "plan.weights.show",
-            "plan.weights.set"
+            "plan.weights.set",
+            "plan.block.set",
+            "plan.block.remove",
+            "plan.block.list",
+            "plan.week",
+            "plan.week.apply",
+            "plan.arbitrate",
+            "plan.arbitrate.apply"
         ]
     );
     assert!(a.iter().all(|d| d.requires_network.is_empty()));
-    let delete = a.iter().find(|d| d.name == "plan.delete").unwrap();
-    assert_eq!(delete.logged_as, LoggedAs::Delete);
+    let deletes = ["plan.delete", "plan.block.remove"];
+    for name in deletes {
+        let d = a.iter().find(|d| d.name == name).unwrap();
+        assert_eq!(d.logged_as, LoggedAs::Delete, "{name}");
+    }
     assert!(
         a.iter()
-            .filter(|d| d.name != "plan.delete")
+            .filter(|d| !deletes.contains(&d.name.as_str()))
             .all(|d| d.logged_as == LoggedAs::None)
     );
     let reads: Vec<_> = a
@@ -721,7 +737,10 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
             "plan.day",
             "plan.overflow",
             "plan.capacity.show",
-            "plan.weights.show"
+            "plan.weights.show",
+            "plan.block.list",
+            "plan.week",
+            "plan.arbitrate"
         ]
     );
     Catalog::build(&[], &[("plan", a)]).expect("valid catalogue");
@@ -953,7 +972,7 @@ fn a_corrupt_weight_falls_back_to_the_default_and_revalidate_names_it() {
     let v = h.call("plan.weights.show", inp(&[])).unwrap();
     assert_eq!(int(&v, "urgency"), 30);
     let ps = ready(Module::<SimStore>::revalidate(
-        &Plan,
+        &Plan::default(),
         &[("settings".to_string(), "weights".to_string())],
         &h.view("plan"),
     ))
@@ -972,7 +991,7 @@ fn a_corrupt_rank_is_reranked_and_revalidate_names_it() {
     write_ext(&h, &a, "rank", "\"\"");
     let run = || {
         ready(Module::<SimStore>::revalidate(
-            &Plan,
+            &Plan::default(),
             &[("item".to_string(), a.clone())],
             &h.view("plan"),
         ))
@@ -1029,7 +1048,7 @@ impl H {
             caller: caller.map(String::from),
         };
         ready(Module::<SimStore>::execute(
-            &Plan,
+            &Plan::default(),
             "plan.now",
             inp(&[]),
             &ctx,
@@ -1410,7 +1429,7 @@ fn a_bad_stored_day_or_capacity_reads_as_unset_and_revalidate_names_it() {
     assert_eq!(int(&h.call("plan.day", inp(&[])).unwrap(), "capacity"), 360);
     let problems = |category: &str, id: &str| {
         ready(Module::<SimStore>::revalidate(
-            &Plan,
+            &Plan::default(),
             &[(category.to_string(), id.to_string())],
             &h.view("plan"),
         ))

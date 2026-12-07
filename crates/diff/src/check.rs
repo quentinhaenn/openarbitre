@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::facts::{Extraction, Location, QName, Reader, Reference, Scope, Snapshot};
-use crate::invariants::{self, Bypass, Invariant, Invariants, Issue};
+use crate::invariants::{self, Bypass, Invariant, Invariants, Issue, Rule};
 use crate::report::{Bypassed, Report, Suspect, UnreadableEntry, Violation};
 
 /// Extensions of languages no reader handles (RG-ST22-3.2, D-5).
@@ -61,6 +61,8 @@ pub fn run(invariants: &Invariants, snapshot: &Snapshot, readers: &[&dyn Reader]
         let e = r.read(snapshot);
         all.modules.extend(e.modules);
         all.references.extend(e.references);
+        all.calls.extend(e.calls);
+        all.typed.extend(e.typed);
         all.unreadable.extend(e.unreadable);
         all.not_checked.extend(e.not_checked);
         all.checked.extend(e.checked);
@@ -84,35 +86,72 @@ pub fn run(invariants: &Invariants, snapshot: &Snapshot, readers: &[&dyn Reader]
         not_checked: not_checked.into_iter().collect(),
         suspect: suspect(invariants, &all.modules),
         unreadable,
-        violations: violations(invariants, &all.references),
+        violations: violations(invariants, &all),
     }
 }
 
-fn violations(invariants: &Invariants, references: &[Reference]) -> Vec<Violation> {
-    let mut found: BTreeSet<(Location, String, String, String, String)> = BTreeSet::new();
-    for r in references {
-        for i in &invariants.invariants {
-            if i.from.covers(&r.from) && i.never_imports.iter().any(|e| e.covers(&r.target)) {
-                found.insert((
-                    r.at.clone(),
-                    i.name.clone(),
-                    r.target.to_string(),
-                    r.from.to_string(),
-                    i.description.clone(),
-                ));
+fn violations(invariants: &Invariants, all: &Extraction) -> Vec<Violation> {
+    // (at, invariant, rule, found, from, description): the set dedups and orders.
+    let mut found: BTreeSet<(Location, String, &str, String, String, String)> = BTreeSet::new();
+    for i in &invariants.invariants {
+        let mut add = |at: &Location, rule, what: String, from: &QName| {
+            found.insert((
+                at.clone(),
+                i.name.clone(),
+                rule,
+                what,
+                from.to_string(),
+                i.description.clone(),
+            ));
+        };
+        match &i.rule {
+            Rule::Imports(list) => hits(i, list, &all.references, |r| {
+                add(&r.at, "never_imports", r.target.to_string(), &r.from)
+            }),
+            Rule::Calls(list) => hits(i, list, &all.calls, |r| {
+                add(&r.at, "never_calls", r.target.to_string(), &r.from)
+            }),
+            Rule::Typed { words, types } => {
+                for t in &all.typed {
+                    let named = t
+                        .name
+                        .split('_')
+                        .any(|w| words.contains(&w.to_ascii_lowercase()));
+                    if i.from.covers(&t.from) && named && types.iter().any(|e| e.covers(&t.ty)) {
+                        add(
+                            &t.at,
+                            "never_typed_as",
+                            format!("{} is {}", t.name, t.ty),
+                            &t.from,
+                        );
+                    }
+                }
             }
         }
     }
     found
         .into_iter()
-        .map(|(at, invariant, imports, from, description)| Violation {
-            at: at.to_string(),
-            description,
-            from,
-            imports,
-            invariant,
-        })
+        .map(
+            |(at, invariant, rule, found, from, description)| Violation {
+                at: at.to_string(),
+                description,
+                from,
+                imports: (rule == "never_imports").then(|| found.clone()),
+                found,
+                invariant,
+                rule: rule.to_string(),
+            },
+        )
         .collect()
+}
+
+/// `each` on the references inside `inv.from` whose target a `list` entry covers.
+fn hits(inv: &Invariant, list: &[QName], refs: &[Reference], mut each: impl FnMut(&Reference)) {
+    for r in refs {
+        if inv.from.covers(&r.from) && list.iter().any(|e| e.covers(&r.target)) {
+            each(r);
+        }
+    }
 }
 
 fn suspect(invariants: &Invariants, modules: &[QName]) -> Vec<Suspect> {

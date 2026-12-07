@@ -8,6 +8,8 @@ pub mod gesture;
 pub mod key;
 pub mod launcher;
 pub mod lease;
+pub mod limit;
+pub mod orchestrator;
 pub mod pilot;
 pub mod refusal;
 pub mod reply;

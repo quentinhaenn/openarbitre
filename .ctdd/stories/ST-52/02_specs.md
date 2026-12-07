@@ -42,6 +42,15 @@ A story is waiting for plan review when `waiting = plan`. The row carries its pl
 - **The note**: `decide` takes `chantier` and `option` only, and a `ph-` decision item refuses `choose`. **No existing field carries a note**: gap, see arbitrations A-3. Until answered, "Request changes" sends `resume` without a note, and the screen says so.
 - The screen offers both buttons (enabled only while the presence window is open, else the message) only when the row's `source` is `store`, `waiting = plan` and `decision` is not empty. A refusal (`phase_transition_refused`, e.g. someone answered first) shows its message and re-reads.
 
+## RG-ST52-6: Frame fields added in PR 2 (add-only) `@Invariant`
+Row gains `kind` (`full`, `std`, `gen` or empty: strongest zone with at least one path in the story directory's `zones.toml`, read next to the chosen `state.json`, same regular-file and 1 MiB rules), `title` (`feature` of the file, cut at 200), `repo` (store source: the work item's `repo`, else empty) and `plan: {effort, delivery, watch}` (optional top-level `plan` object of `state.json`, strings cut at 200, empty when absent). A story with no `zones.toml` has an empty kind. Cases: 28 `Std` + `Gen` lists -> `std`; 29 only `Gen` -> `gen`; 30 empty arrays or commented lines -> empty; 31 `plan` keys reach the row, a file without them gives empty strings; 32 `feature` becomes `title`.
+
+## RG-ST52-7: Columns and states of the screen (`progress.ts`) `@Invariant`
+Step names fill columns 1 to 8 (story, specs, archi, plan, da, skeleton, impl*, review*); the store step `code` fills 6 and 7. A column no step fills is "not required". `validated` -> done, `in_progress` -> in progress, `to_validate` -> waiting, `closed` -> not started, `skipped` -> "not required" when the reason says so, else skipped. Story state: unreadable, ended (`end` set), waiting (plan waits or any step `to_validate`), done (steps and none open), in progress, not started. Tasks group by `pr` (none = 1), header `Planned PR <rank> of <groups>: <first id> to <last id>` (one task: its id alone). The waiting strip is the rows with `waiting = plan`; the Needs you entry is `Review the plan: <title>`.
+
+## RG-ST52-8: Buttons and the window `@Invariant`
+Approve (`validate`) and Request changes (`resume`) exist when `canReview` (store source, `waiting = plan`, open decision, not ended) and are disabled while `presence.open` is false, with the message to open the Touch ID window. They call `agents.chantier.decide` through the pilot route; the screen reads again afterwards.
+
 ## Cases
 | # | Case | Expected | Rule |
 |---|---|---|---|

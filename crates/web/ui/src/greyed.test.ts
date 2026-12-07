@@ -1,7 +1,7 @@
 // The real-or-greyed decision and the Touch ID chip. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { availability, catalogueOf, GREYED } from './greyed.ts'
+import { availability, catalogueOf, GREYED, WEEK_NEEDS } from './greyed.ts'
 import { chipText, originNote, toPresence } from './presence.ts'
 
 const cat = catalogueOf({ actions: [{ name: 'plan.list' }, { name: 'agents.session.list' }, { bad: 1 }] })
@@ -34,4 +34,16 @@ test('proofs only work at localhost', () => {
   assert.equal(originNote('http://localhost:8406'), null)
   assert.match(originNote('http://127.0.0.1:8406')!, /http:\/\/localhost:8406/)
   assert.match(originNote('')!, /8406/)
+})
+
+test('each week control greys alone when the server lacks its action', () => {
+  const all = ['plan.week', 'plan.week.apply', 'plan.block.list', 'plan.block.set', 'plan.block.remove']
+  assert.deepEqual(availability(new Set(all), [...WEEK_NEEDS.view, ...WEEK_NEEDS.apply]), { real: true })
+  const without = (a: string) => new Set(all.filter((x) => x !== a))
+  assert.deepEqual(availability(without('plan.week'), WEEK_NEEDS.view), { real: false, missing: ['plan.week'] })
+  assert.deepEqual(availability(without('plan.week.apply'), WEEK_NEEDS.apply), { real: false, missing: ['plan.week.apply'] })
+  assert.deepEqual(availability(without('plan.block.list'), WEEK_NEEDS.blockList), { real: false, missing: ['plan.block.list'] })
+  assert.deepEqual(availability(without('plan.block.set'), WEEK_NEEDS.blockSet), { real: false, missing: ['plan.block.set'] })
+  assert.deepEqual(availability(without('plan.block.remove'), WEEK_NEEDS.blockRemove), { real: false, missing: ['plan.block.remove'] })
+  assert.deepEqual(availability(without('plan.block.set'), WEEK_NEEDS.blockRemove), { real: true })
 })
