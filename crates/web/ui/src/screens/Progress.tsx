@@ -187,7 +187,12 @@ function PlanReview({ s }: { s: Story }) {
           ))}
         </ol>
       </Card>
-      {alertWord(s.alert) && <p role="status" className="rounded-md bg-amber-50 px-4 py-3 text-[13px] text-amber-900 ring-1 ring-amber-300">{alertWord(s.alert)}</p>}
+      {alertWord(s.alert) && (
+        <div role="status" className="flex items-center justify-between gap-4 rounded-md bg-amber-50 px-4 py-3 text-[13px] text-amber-900 ring-1 ring-amber-300">
+          <p>{alertWord(s.alert)}</p>
+          {s.alert === 'cap_reached' && <Button disabled={!!msg} onClick={() => void decide(s.story, OPTION.changes, '', project, true)}>Allow one more round</Button>}
+        </div>
+      )}
       {warnings.length > 0 && (
         <Card className="p-4">
           <h2 className="flex items-center gap-2 font-semibold"><AlertTriangle className="size-4 text-amber-700" aria-hidden />Warnings from the last hand-over</h2>

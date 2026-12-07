@@ -761,8 +761,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
     /// refused (`docs/decisions/ST-38a-launcher.md`); a machine launch starts at its stored commit.
     async fn base_of(&self, ask: &Start) -> Result<String, ActionError> {
         if ask.machine && !ask.base.is_empty() {
-            let hex = ask.base.chars().all(|c| c.is_ascii_hexdigit());
-            return match hex {
+            return match is_commit(&ask.base) {
                 true => Ok(ask.base.clone()),
                 false => Err(refuse(
                     "base_unsupported",
@@ -1272,6 +1271,11 @@ pub(super) fn alert_word(state: State) -> &'static str {
         State::NotFound => Alert::NotFound.as_str(),
         _ => "",
     }
+}
+
+/// A commit id: hex only, so it is safe as a revision argument.
+pub(super) fn is_commit(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 fn link_value(l: &Link) -> Value {

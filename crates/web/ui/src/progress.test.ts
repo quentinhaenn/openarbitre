@@ -94,6 +94,12 @@ test('approve sends validate and request changes sends resume', () => {
   assert.deepEqual({ ...OPTION }, { approve: 'validate', changes: 'resume' })
 })
 
+test('allowing one more round sends resume with extend_cap, on a resume only', () => {
+  assert.deepEqual(decideInput('c', OPTION.changes, '', '', true), { chantier: 'c', option: 'resume', extend_cap: 'true' })
+  assert.deepEqual(decideInput('c', OPTION.approve, '', '', true), { chantier: 'c', option: 'validate' })
+  assert.deepEqual(decideInput('c', OPTION.changes), { chantier: 'c', option: 'resume' })
+})
+
 test('only changes requested carry a note and its project, trimmed, and a blank one is not sent (case 44)', () => {
   assert.deepEqual(decideInput('c', OPTION.changes, '  tighten T-2 \n', 'p1'), { chantier: 'c', option: 'resume', note: 'tighten T-2', project: 'p1' })
   assert.deepEqual(decideInput('c', OPTION.changes, 'x'), { chantier: 'c', option: 'resume', note: 'x' })
@@ -139,7 +145,7 @@ test('the work item alerts reach the story by its lowercase name and say what th
   assert.deepEqual(alertsOf(d), { 'st-76': 'cap_reached', 'st-8': 'cycle_lightened' })
   const all = withAlerts([story({ story: 'ST-76' }), story({ story: 'ST-9' }), story({ story: 'ST-8' }), story({ story: 'ST-1' })], d)
   assert.deepEqual(all.map((s) => s.alert), ['cap_reached', '', 'cycle_lightened', ''])
-  assert.equal(alertWord('cap_reached'), 'Launch cap reached: the machine started no session for this story. Decide: resume, send back, or launch by hand.')
+  assert.equal(alertWord('cap_reached'), 'Launch cap reached: the machine started no session for this story. Allow one more round, or abandon the story.')
   assert.equal(alertWord('cycle_lightened'), 'You chose the light cycle against the proposal: Full-zone files only warn at submit.')
   assert.equal(alertWord('cycle_bypassed'), '')
   assert.equal(alertWord(''), '')

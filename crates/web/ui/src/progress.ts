@@ -169,10 +169,10 @@ export const OPTION = { approve: 'validate', changes: 'resume' } as const
 export const NOTE_MAX = 500
 
 /** Input of `agents.chantier.decide`: a `note` (with the `project` it goes through) only with changes requested, and only when it is not blank. */
-export const decideInput = (chantier: string, option: string, note = '', project = ''): Obj => {
+export const decideInput = (chantier: string, option: string, note = '', project = '', extend = false): Obj => {
   const n = option === OPTION.changes ? note.trim() : ''
-  if (!n) return { chantier, option }
-  return project ? { chantier, option, note: n, project } : { chantier, option, note: n }
+  const base: Obj = !n ? { chantier, option } : project ? { chantier, option, note: n, project } : { chantier, option, note: n }
+  return extend && option === OPTION.changes ? { ...base, extend_cap: 'true' } : base
 }
 
 /** Where the note will go, said before the pilot sends it; `project` is empty for a repository in no project. */
@@ -197,7 +197,7 @@ export const CHANTIER_SHOW = 'agents.chantier.show'
 
 /** What the pilot reads for the alerts the machine raises (RG-76-7); other kinds say nothing here. */
 export const ALERT_WORDS: Record<string, string> = {
-  cap_reached: 'Launch cap reached: the machine started no session for this story. Decide: resume, send back, or launch by hand.',
+  cap_reached: 'Launch cap reached: the machine started no session for this story. Allow one more round, or abandon the story.',
   cycle_lightened: 'You chose the light cycle against the proposal: Full-zone files only warn at submit.',
 }
 export const ALERT_SHORT: Record<string, string> = { cap_reached: 'Cap reached', cycle_lightened: 'Light cycle' }

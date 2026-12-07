@@ -28,7 +28,7 @@ use arbitre_diff::{checkout, zones};
 use sha2::{Digest, Sha256};
 
 use super::orchestrator::of_project;
-use super::session::{Rec, caller, hex, lock, recs, recs_now};
+use super::session::{Rec, caller, hex, is_commit, lock, recs, recs_now};
 use super::wake::{new_push, push_key};
 use super::*;
 
@@ -229,6 +229,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 ),
                 word("size", "With validate of the sheet: S, M or L.", false),
                 word(
+                    "extend_cap",
+                    "Pilot only, with resume or back-<phase> on a phase at its launch cap: `true` restarts that phase's cap count from now and clears the cap_reached alert.",
+                    false,
+                ),
+                word(
                     "project",
                     "Project of the work item's repository, when it has one: where the note goes.",
                     false,
@@ -344,6 +349,9 @@ pub(super) struct Stored {
     pub(super) freed: u64,
     /// Reasons the pilot lightened a Full proposal (RG-76-2), empty when he did not.
     pub(super) lightened: String,
+    /// Launches and reopenings of `da` and `code` already spent when the pilot last extended the cap (RG-76-6).
+    pub(super) cap_da: usize,
+    pub(super) cap_code: usize,
 }
 
 fn present(st: Option<RecordState>) -> Option<RecordState> {
@@ -374,6 +382,8 @@ pub(super) async fn load<S: Store>(
         question: t("question"),
         freed: t("freed").parse().unwrap_or(0),
         lightened: t("lightened"),
+        cap_da: t("cap_da").parse().unwrap_or(0),
+        cap_code: t("cap_code").parse().unwrap_or(0),
     }))
 }
 
@@ -588,6 +598,7 @@ struct Ask {
     digest: String,
     cycle: String,
     size: String,
+    extend_cap: bool,
 }
 
 fn parse_size(v: &str) -> Result<Size, ActionError> {
@@ -681,8 +692,7 @@ fn facts_of(root: &Path, num: &str, text: &str, size: Size) -> Facts {
 // ponytail: one process per submit of `code`; move to `arbitre_diff` if another caller needs it.
 /// The files changed from `base` to `head` in `copy` with their added lines `(line, text)`.
 fn added_lines(copy: &Path, base: &str, head: &str) -> Result<Vec<Changed>, String> {
-    let commit = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_hexdigit());
-    if !commit(base) || !commit(head) {
+    if !is_commit(base) || !is_commit(head) {
         return Err("the launch base or the head is not a commit id".into());
     }
     let out = std::process::Command::new("git")
@@ -703,16 +713,22 @@ fn added_lines(copy: &Path, base: &str, head: &str) -> Result<Vec<Changed>, Stri
     }
     let mut files: Vec<Changed> = Vec::new();
     let mut line = 0usize;
+    let mut in_hunk = false;
     for l in String::from_utf8_lossy(&out.stdout).lines() {
-        if let Some(path) = l.strip_prefix("+++ ") {
-            let path = path.strip_prefix("b/").unwrap_or(path);
-            files.push(Changed {
-                path: path.into(),
-                added: Vec::new(),
-            });
-        } else if l.starts_with("--- ") {
+        if l.starts_with("diff --git ") {
+            in_hunk = false;
+        } else if !in_hunk && let Some(path) = l.strip_prefix("+++ ") {
+            if path != "/dev/null" {
+                let path = path.strip_prefix("b/").unwrap_or(path);
+                files.push(Changed {
+                    path: path.into(),
+                    added: Vec::new(),
+                });
+            }
+        } else if !in_hunk && l.starts_with("--- ") {
             continue;
         } else if let Some(h) = l.strip_prefix("@@ ") {
+            in_hunk = true;
             let plus = h.split(' ').find(|p| p.starts_with('+')).unwrap_or("+0");
             let start = plus[1..].split(',').next().unwrap_or("0");
             line = start.parse().unwrap_or(0);
@@ -787,6 +803,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                     digest: s(input, "sheet_digest"),
                     cycle: s(input, "cycle"),
                     size: s(input, "size"),
+                    extend_cap: s(input, "extend_cap") == "true",
                 };
                 self.decide(&c, &ask, ctx).await
             }
@@ -885,11 +902,17 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 .iter()
                 .filter(|(r, _)| r.chantier == name && !r.released)
         };
-        let idle = mine().next().is_some() && mine().all(|(_, s)| !s.live());
+        let ran = sessions.iter().any(|(r, _)| r.chantier == name);
+        let idle = ran && mine().all(|(_, s)| !s.live());
         let on_sheet = st.rec.current().is_some_and(|i| {
             let p = &st.rec.phases[i];
             p.name == "sheet" && p.state == Phase::ToValidate
         }) && ask.option == "validate";
+        let moves_on = ask.option == "resume" || ask.option.starts_with("back-");
+        if ask.extend_cap && !moves_on {
+            let why = "extend_cap goes with resume or back-<phase> only";
+            return Err(to_error(Refusal::new(PHASE_INVALID, "extend_cap", why)));
+        }
         let mut extra = Vec::new();
         let step = if on_sheet {
             if story_of(name).is_none() {
@@ -942,6 +965,29 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 .decide_in(&ask.option, &ask.note, idle, None, now)
                 .map_err(to_error)?
         };
+        if ask.extend_cap {
+            let spent = |p: &str| {
+                sessions
+                    .iter()
+                    .filter(|(r, _)| r.chantier == name && r.phase == p)
+                    .count()
+            };
+            let reopened = |p: &str| {
+                step.next
+                    .history
+                    .iter()
+                    .filter(|e| e.kind == "reopened" && e.phase == p)
+                    .count()
+            };
+            let field = match current_name(&step.next).as_str() {
+                "da" => Some(("cap_da", spent("da"))),
+                "code" => Some(("cap_code", reopened("code"))),
+                _ => None,
+            };
+            if let Some((k, n)) = field {
+                extra.extend(record(CAT, name, vec![(k, n.to_string())]));
+            }
+        }
         let mut sent = self
             .note_push(ctx, name, &ask.project, &st.rec, &step.next, now)
             .await?;
@@ -1199,7 +1245,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                     state_json: &state_json,
                     named: &named,
                     changed: &changed,
-                    light: !phases("skeleton"),
+                    light: phases("sheet") && !phases("skeleton"),
                     lightened: !st.lightened.is_empty(),
                 };
                 let full = |p: &str| {
@@ -1280,8 +1326,8 @@ impl<R: arbitre_core::Repo> Agents<R> {
             };
             let launched = |p: &str| mine().filter(|r| r.phase == p).count();
             let over = match phase.as_str() {
-                "da" => launched("da") >= 3,
-                "code" => reopened("code") > 2,
+                "da" => launched("da").saturating_sub(st.cap_da) >= 3,
+                "code" => reopened("code").saturating_sub(st.cap_code) > 2,
                 _ => false,
             };
             if over {

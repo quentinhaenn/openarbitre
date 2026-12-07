@@ -55,7 +55,7 @@
       "status": "to_validate",
       "file": ".ctdd/stories/ST-76/07_review.md",
       "verdict": "CHANGES REQUIRED",
-      "note": "closing review after PR 3: 3 major (fix-round base stale, Light inferred from no skeleton, cap alert exits all re-capped), 4 minor; F-15 data loss: none found"
+      "note": "closing review after PR 3: 3 major, 4 minor, all fixed in pr3-fix (see Fixes after review); re-check by the pilot"
     }
   },
   "tasks": {

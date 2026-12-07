@@ -1007,7 +1007,7 @@ fn the_sheet_inputs_are_optional_and_the_action_stays_pilot_only() {
     let Schema::Object(props) = &a.input else {
         panic!("an object schema")
     };
-    for k in ["cycle", "size", "sheet_digest"] {
+    for k in ["cycle", "size", "sheet_digest", "extend_cap"] {
         assert!(props.iter().any(|p| p.name == k && !p.required), "{k}");
     }
 }
@@ -1179,8 +1179,9 @@ fn resume_acts_on_an_in_progress_phase_whose_sessions_all_ended_and_bumps_the_ro
     f.session("s-live", "c", "planner");
     assert_eq!(refused(resume("")), "phase_transition_refused");
     assert_eq!(f.get("c").phases[0].round, 0);
-    // every session ended: a new round
+    // every session ended, and released: still a new round
     f.put_field("session", "s-live", "state", "stopped");
+    f.put_field("session", "s-live", "released", "1");
     resume("retry").unwrap();
     let rec = f.get("c");
     assert_eq!(
@@ -1356,7 +1357,7 @@ fn a_reached_cap_launches_nothing_and_raises_the_alert() {
 }
 
 #[test]
-fn back_code_with_a_note_launches_codeur_round_2_on_the_last_code_submit() {
+fn back_code_with_a_note_launches_codeur_round_2_on_the_branch_tip() {
     let f = fx_builtin("machine-back");
     f.validated(STD_X, "light");
     let mut rec = f.get("st-9");
@@ -1381,7 +1382,7 @@ fn back_code_with_a_note_launches_codeur_round_2_on_the_last_code_submit() {
     let note = "Pilot's note: cover the edge\nReview: .ctdd/stories/ST-9/07_review.md\n";
     assert!(prompt.contains(note), "{prompt}");
     let start = f.agents.repo.worktree_start(&f.root(), &last.copy);
-    assert_eq!(start, Some("c4".to_string()));
+    assert_eq!(start, Some("c5".to_string()));
     let made = f.rec_of(&txt(&out, "launched"));
     assert_eq!((made.phase.as_str(), made.round), ("code", 2));
 }
@@ -1532,4 +1533,90 @@ fn a_full_file_in_a_cycle_the_pilot_lightened_warns_and_the_warning_is_shown() {
     let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
     let Value::Object(o) = &shown else { panic!() };
     assert_eq!(o.get("warnings"), Some(&want));
+}
+
+#[test]
+fn a_legacy_work_item_is_never_light_at_code_submit() {
+    let f = fx_builtin("pre-code-legacy");
+    f.sheet_repo("Std = [\"crates/other/**\"]\n");
+    let mut rec = Chantier::create(&legacy_specs(), "system", 1);
+    for _ in 0..4 {
+        let role = rec.phases[rec.current().unwrap()].roles[0].clone();
+        rec = rec.submit(&role, "s", 1).unwrap().next;
+        rec = rec.decide("validate", 1).unwrap().next;
+    }
+    assert_eq!(rec.phases[rec.current().unwrap()].name, "code");
+    f.put("st-9", &rec);
+    f.code_session();
+    f.write_copy(".ctdd/stories/ST-9/state.json", &state_json("done"));
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
+    f.commit_copy("code");
+    let out = f.submit_as("s-2").unwrap();
+    assert_eq!(txt(&out, "state"), "to_validate");
+}
+
+#[test]
+fn the_diff_reader_skips_a_deleted_file_and_keeps_a_plus_plus_line_as_content() {
+    let f = fx_builtin("diff-reader");
+    f.sheet_repo(STD_X);
+    f.write_copy("old.rs", "a\n");
+    let before = f.commit_copy("old");
+    std::fs::remove_file(f.dir.join("copy/old.rs")).unwrap();
+    f.write_copy("n.rs", "x\n++ y\n");
+    let after = f.commit_copy("new");
+    let copy = f.dir.join("copy");
+    let got = added_lines(&copy, &before, &after).unwrap();
+    let seen: Vec<_> = got
+        .iter()
+        .map(|c| (c.path.as_str(), c.added.clone()))
+        .collect();
+    let lines = vec![(1, "x".to_string()), (2, "++ y".to_string())];
+    assert_eq!(seen, [("n.rs", lines)]);
+}
+
+/// `st-9` at `da`, three `da` launches already spent, the launch of the fourth refused.
+fn at_the_da_cap(tag: &str) -> Fx {
+    let f = fx_builtin(tag);
+    f.sheeted(STD_X);
+    for (i, round) in [7, 8, 9].into_iter().enumerate() {
+        f.keyed(&format!("d-{i}"), "st-9", "devil-advocate", "da", round);
+    }
+    let out = f.validate_sheet(&[("sheet_digest", DIGEST)]).unwrap();
+    assert_eq!(txt(&out, "launch_refused"), "cycle_cap_reached");
+    f
+}
+
+#[test]
+fn a_plain_resume_at_the_cap_is_refused_again_and_extend_cap_launches() {
+    let f = at_the_da_cap("cap-extend");
+    let kv = [("chantier", "st-9"), ("option", "resume")];
+    let out = f.run(DECIDE, &kv, &[]).unwrap();
+    assert_eq!(txt(&out, "launch_refused"), "cycle_cap_reached");
+    assert_eq!(f.get("st-9").alert, Alert::CapReached);
+    let kv = [
+        ("chantier", "st-9"),
+        ("option", "resume"),
+        ("extend_cap", "true"),
+    ];
+    let out = f.run(DECIDE, &kv, &[]).unwrap();
+    assert_eq!(txt(&out, "launch_refused"), "");
+    let made = f.rec_of(&txt(&out, "launched"));
+    assert_eq!(made.phase, "da");
+    assert_eq!(f.get("st-9").alert, Alert::None);
+}
+
+#[test]
+fn extend_cap_goes_with_resume_or_back_only_and_never_with_a_session() {
+    let f = at_the_da_cap("cap-extend-misuse");
+    let kv = [
+        ("chantier", "st-9"),
+        ("option", "validate"),
+        ("extend_cap", "true"),
+    ];
+    assert_eq!(refused(f.run(DECIDE, &kv, &[])), "phase_invalid");
+    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&f.agents);
+    let a = all.iter().find(|a| a.name == DECIDE).unwrap();
+    for who in [Author::CliUser, Author::Assistant, Author::System] {
+        assert_eq!(check_pilot(a, who).unwrap_err().id(), "pilot_only");
+    }
 }

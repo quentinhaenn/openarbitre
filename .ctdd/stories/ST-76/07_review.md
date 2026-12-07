@@ -81,3 +81,14 @@ The launch path is sound on the points that carry the most risk: a failed launch
 ## Next step
 
 Fix R-1, R-2, R-3 (and R-4 if cheap) in PR 3, then merge on green CI.
+
+## Fixes after review
+
+- **R-1**: `machine.rs` `tip()` takes the latest stored base of the whole history (no `prev` fallback); tests `a_fix_round_starts_on_the_branch_tip_with_the_note_and_the_review` (c5), `the_second_review_starts_on_the_fix_not_on_the_first_review_base` (c3 then c4) and the wiring test `back_code_..._on_the_branch_tip` (c5). Wrong case tried: forward iteration fails them.
+- **R-2**: `agents_chantier.rs` light = `phases("sheet") && !phases("skeleton")`; test `a_legacy_work_item_is_never_light_at_code_submit`. Wrong case tried: the old condition refuses the submit.
+- **R-3** (pilot decision 2026-12-07: caps never reset on their own): pilot-only input `extend_cap` on `decide` with `resume` or `back-<phase>`; the cap offset is stored add-only (`cap_da`, `cap_code` on the record) and `launch_gate` counts since it; the alert clears with the launch. UI: "Allow one more round" on the cap alert (`progress.ts`, `screens/Progress.tsx`). Tests: a plain resume at the cap is refused again, with `extend_cap` it launches; `extend_cap` on `validate` is `phase_invalid`; a session is refused `pilot_only` (decide is pilot-only). Wrong case tried: without the offset the extend test fails.
+- **R-4**: diff reader skips `+++ /dev/null` and reads `---`/`+++` as headers only before the first hunk of a file; test `the_diff_reader_skips_a_deleted_file_and_keeps_a_plus_plus_line_as_content` (fails with the old reader).
+- **R-5**: `resume` condition is now "a session ran and none is live" (released ones count as having run); "no session ever ran" stays refused (existing rule); asserted in the resume test with a released session.
+- **R-6**: story sentence aligned with the code (key per phase).
+- **R-7**: one `is_commit` in `agents_session.rs`, used by `base_of` and the diff reader.
+- **Ponytail**: `Launch.phase`/`round` and the `prev` fallback deleted (unused). `CHANTIER_LIST`/`CHANTIER_SHOW` kept: imported by `Progress.tsx`.

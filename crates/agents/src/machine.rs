@@ -6,27 +6,26 @@ use crate::chantier::{Chantier, State};
 /// What to start: the phase's first role, on the stored `base`, with this message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Launch {
-    pub phase: String,
-    /// The round this launch is (the phase's hand-overs + 1).
-    pub round: u32,
     pub role: String,
     /// A stored commit, empty for the first phase (the repository head).
     pub base: String,
     pub message: String,
 }
 
-/// The latest commit stored for `phase` (a `submitted` or `validated` entry).
-fn stored_base<'a>(c: &'a Chantier, phase: &str) -> Option<&'a str> {
-    let kept = |e: &&crate::chantier::Entry| {
-        e.phase == phase && matches!(e.kind.as_str(), "submitted" | "validated")
-    };
+/// The branch tip: the latest commit stored by a `submitted` or `validated` entry (the line is
+/// linear, A-14).
+fn tip(c: &Chantier) -> &str {
+    let kept = |e: &&crate::chantier::Entry| matches!(e.kind.as_str(), "submitted" | "validated");
     let with_base = c.history.iter().rev().filter(kept);
-    with_base.map(|e| e.base.as_str()).find(|b| !b.is_empty())
+    with_base
+        .map(|e| e.base.as_str())
+        .find(|b| !b.is_empty())
+        .unwrap_or_default()
 }
 
 /// The session the pilot's last decision calls for, if any: the current phase is `in_progress`
 /// because the pilot validated the one before, resumed it or sent the work back to it. A fix
-/// round starts on the phase's own last submit, a first launch on the previous phase's base.
+/// round and a first launch both start on the branch tip.
 /// `story` is the story id (`ST-76`) when the work item is named after one.
 pub fn next_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Launch> {
     c.live().ok()?;
@@ -38,10 +37,6 @@ pub fn next_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
     if phase.state != State::InProgress || !decided {
         return None;
     }
-    let prev = i.checked_sub(1).map(|p| c.phases[p].name.as_str());
-    let base = stored_base(c, &phase.name)
-        .or_else(|| prev.and_then(|p| stored_base(c, p)))
-        .unwrap_or_default();
     let role = phase.roles.first()?.clone();
     let round = phase.round + 1;
     let note = matches!(last.kind.as_str(), "resumed" | "reopened")
@@ -50,10 +45,8 @@ pub fn next_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
     let skeleton = c.phases.iter().any(|p| p.name == "skeleton");
     let message = message(name, &phase.name, round, &role, story, skeleton, note);
     Some(Launch {
-        phase: phase.name.clone(),
-        round,
         role,
-        base: base.into(),
+        base: tip(c).into(),
         message,
     })
 }
@@ -111,10 +104,7 @@ mod tests {
     #[test]
     fn validating_the_sheet_launches_da_on_the_sheet_base_with_its_files() {
         let l = next_launch(&after_sheet(), "st-76", Some("ST-76")).unwrap();
-        assert_eq!(
-            (l.phase.as_str(), l.round, l.role.as_str(), l.base.as_str()),
-            ("da", 1, "devil-advocate", "c1")
-        );
+        assert_eq!((l.role.as_str(), l.base.as_str()), ("devil-advocate", "c1"));
         assert_eq!(
             l.message,
             "Work item st-76, phase da, round 1, role devil-advocate.\n\
@@ -141,7 +131,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fix_round_starts_on_the_phases_own_last_submit_with_the_note_and_the_review() {
+    fn a_fix_round_starts_on_the_branch_tip_with_the_note_and_the_review() {
         let mut c = after_sheet();
         for (role, by, base) in [
             ("devil-advocate", "s-2", "c2"),
@@ -154,16 +144,34 @@ mod tests {
         c = c.submit_with("reviewer", "s-5", "c5", &[], 7).unwrap().next;
         let back = c.decide_with("back-code", "fix the edge", 8).unwrap().next;
         let l = next_launch(&back, "st-76", Some("ST-76")).unwrap();
-        assert_eq!(
-            (l.phase.as_str(), l.round, l.role.as_str(), l.base.as_str()),
-            ("code", 2, "codeur", "c4")
-        );
+        assert_eq!((l.role.as_str(), l.base.as_str()), ("codeur", "c5"));
         assert!(
             l.message.ends_with(
                 "Pilot's note: fix the edge\nReview: .ctdd/stories/ST-76/07_review.md\n"
             ),
             "{}",
             l.message
+        );
+    }
+
+    #[test]
+    fn the_second_review_starts_on_the_fix_not_on_the_first_review_base() {
+        let mut c = Chantier::create(&crate::chantier::builtin_light(), "system", 1);
+        c = c.submit_with("planner", "s-1", "c1", &[], 2).unwrap().next;
+        c = c.decide("validate", 3).unwrap().next;
+        c = c.submit_with("codeur", "s-2", "c2", &[], 4).unwrap().next;
+        c = c.decide("validate", 5).unwrap().next;
+        c = c.submit_with("reviewer", "s-3", "c3", &[], 6).unwrap().next;
+        c = c.decide_with("back-code", "fix", 7).unwrap().next;
+        let fix = next_launch(&c, "st-9", Some("ST-9")).unwrap();
+        assert_eq!(fix.base, "c3");
+        assert!(fix.message.contains("07_review.md"), "{}", fix.message);
+        c = c.submit_with("codeur", "s-4", "c4", &[], 8).unwrap().next;
+        c = c.decide("validate", 9).unwrap().next;
+        let again = next_launch(&c, "st-9", Some("ST-9")).unwrap();
+        assert_eq!(
+            (again.role.as_str(), again.base.as_str()),
+            ("reviewer", "c4")
         );
     }
 
