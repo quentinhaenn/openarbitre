@@ -113,5 +113,6 @@ test('the silent line floors the minutes and needs silent_secs', () => {
 
 test('Clean up ends the idle sessions the server still holds, not working, stopped or unknown ones', () => {
   const s = (id: string, state: string) => toSession({ id, state })!
-  assert.deepEqual(cleanable([s('a', 'inactive'), s('b', 'active'), s('c', 'stopped'), s('d', 'not_found'), s('e', 'weird')]).map((x) => x.id), ['a'])
+  const asking = toSession({ id: 'f', state: 'inactive', shown: 'waiting_answer' })!
+  assert.deepEqual(cleanable([asking, s('a', 'inactive'), s('b', 'active'), s('c', 'stopped'), s('d', 'not_found'), s('e', 'weird')]).map((x) => x.id), ['a'])
 })

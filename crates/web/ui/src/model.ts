@@ -110,5 +110,5 @@ export const inFilter = (sessions: Session[], words: string[]): Session[] => ses
 export const silentLine = (s: Pick<Session, 'shown' | 'state' | 'silentSecs'>): string | undefined =>
   shownOf(s) === 'silent' && s.silentSecs !== undefined ? `No sign of activity for ${Math.floor(s.silentSecs / 60)} min` : undefined
 
-/** The sessions "Clean up" ends: shown idle and still held by the server (`agents.session.stop` releases them). */
-export const cleanable = (sessions: Session[]): Session[] => sessions.filter((s) => shownOf(s) === 'idle' && s.state !== 'stopped' && s.state !== 'not_found')
+/** The sessions "Clean up" ends: shown idle (the server's `shown` word: no pending ask, not silent). */
+export const cleanable = (sessions: Session[]): Session[] => sessions.filter((s) => shownOf(s) === 'idle')
