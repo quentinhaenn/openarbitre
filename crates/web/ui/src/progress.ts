@@ -161,3 +161,30 @@ export const windowMessage = (open: boolean | undefined): string | null => (open
 
 /** The `agents.chantier.decide` option of each button. */
 export const OPTION = { approve: 'validate', changes: 'resume' } as const
+
+/** Longest note the server accepts (`wake::NOTE_MAX`). */
+export const NOTE_MAX = 500
+
+/** Input of `agents.chantier.decide`: a `note` (with the `project` it goes through) only with changes requested, and only when it is not blank. */
+export const decideInput = (chantier: string, option: string, note = '', project = ''): Obj => {
+  const n = option === OPTION.changes ? note.trim() : ''
+  if (!n) return { chantier, option }
+  return project ? { chantier, option, note: n, project } : { chantier, option, note: n }
+}
+
+/** Where the note will go, said before the pilot sends it; `project` is empty for a repository in no project. */
+export const noteTarget = (project: string, hasOrchestrator: boolean): string =>
+  !project
+    ? 'No project holds this repository: your note goes to the session that wrote the plan.'
+    : hasOrchestrator
+      ? `Your note goes to the orchestrator of ${project}.`
+      : `${project} has no orchestrator: your note goes to the session that wrote the plan.`
+
+/** The line after an answer that carried a note, from where the server sent it; `null` when none was given (the usual line stands). */
+export const noteLine = (note: string, data: Obj): string | null => {
+  if (!note.trim()) return null
+  const to = str(data, 'sent_to')
+  if (to === 'orchestrator') return "Plan sent back. Your note went to the project's orchestrator."
+  if (to === 'submitter') return 'Plan sent back. Your note went to the session that wrote the plan, because the project has no orchestrator.'
+  return 'Plan sent back. The note is kept in the history; no session could receive it.'
+}

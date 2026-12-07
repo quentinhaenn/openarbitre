@@ -216,6 +216,12 @@ pub(super) async fn orchestrator_of<S: Store>(
     Ok(by.filter(|r| !r.orchestrates.is_empty()))
 }
 
+/// The live orchestrator of `project` (RG-ST50-1.4), none for an empty project.
+pub(super) fn of_project<'a>(all: &'a [Rec], project: &str) -> Option<&'a Rec> {
+    all.iter()
+        .find(|r| !project.is_empty() && r.orchestrates == project && !r.released)
+}
+
 /// The deposit refusal of RG-ST50-1.5.
 pub(super) fn no_merge() -> ActionError {
     refuse(
@@ -256,15 +262,12 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let data = self.data()?;
         let _lock = lock(&data)?;
         let all = recs(&ctx.store).await?;
-        let rec = all
-            .iter()
-            .find(|r| r.orchestrates == project && !r.released)
-            .ok_or_else(|| {
-                refuse(
-                    ORCHESTRATOR_UNKNOWN,
-                    format!("{project} has no orchestrator to retire"),
-                )
-            })?;
+        let rec = of_project(&all, &project).ok_or_else(|| {
+            refuse(
+                ORCHESTRATOR_UNKNOWN,
+                format!("{project} has no orchestrator to retire"),
+            )
+        })?;
         let live = rec
             .tool_ref
             .as_deref()

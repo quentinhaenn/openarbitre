@@ -1043,5 +1043,261 @@ fn a_delivery_planned_on_a_state_the_session_left_is_refused_before_the_tool() {
     assert_eq!(w.field("session", "s-a", "resuming"), "");
 }
 
+// ---- ST-52 PR 3: the note of "Request changes" (cases 33, 34, 36, 38 to 40, 42, 43) ----
+
+const DECIDE_NOTE: &str = "agents.chantier.decide";
+
+/// Work item `c` with its plan handed over by `s-a` (a planner session, `words` for the tool) and
+/// waiting for the pilot; returns the tool reference of `s-a`. `with_session` false plants none.
+fn plan_waiting(w: &W, with_session: bool, words: (&str, &str, &str)) -> String {
+    use arbitre_agents::chantier::{Chantier, builtin};
+    let tool_ref = if with_session {
+        let r = w.session("s-a", "c", words);
+        w.set("s-a", "role", "planner");
+        r
+    } else {
+        String::new()
+    };
+    let mut rec = Chantier::create(&builtin(), "system", 1);
+    for _ in 0..2 {
+        let role = rec.phases[rec.current().unwrap()].roles[0].clone();
+        rec = rec.submit(&role, "s-1", 2).unwrap().next;
+        rec = rec.decide("validate", 3).unwrap().next;
+    }
+    let step = rec.submit("planner", "s-a", 5).unwrap();
+    let agents = w.agents();
+    let ctx = w.ctx();
+    let prior = super::super::chantier::writes("c", &rec, vec![]);
+    block_on(ctx.store.apply(&prior)).unwrap().unwrap();
+    let st = block_on(super::super::chantier::load(&ctx.store, "c"))
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    block_on(agents.write_step(&ctx, "c", &w.dir, &st, &step))
+        .unwrap()
+        .unwrap();
+    tool_ref
+}
+
+fn plan_state(w: &W) -> String {
+    let shown = w
+        .call("agents.chantier.show", &[("chantier", "c")])
+        .unwrap();
+    let phases = items(&shown, "phases");
+    txt(&phases[2], "state")
+}
+
+fn changes(w: &W, note: &str) -> Result<Value, ActionError> {
+    changes_in(w, note, "")
+}
+
+fn changes_in(w: &W, note: &str, project: &str) -> Result<Value, ActionError> {
+    let kv = [
+        ("chantier", "c"),
+        ("option", "resume"),
+        ("note", note),
+        ("project", project),
+    ];
+    w.call(DECIDE_NOTE, &kv)
+}
+
+/// A session that orchestrates `project`, stopped (the pseudo work item of ST-50); returns its tool reference.
+fn orchestrator(w: &W, id: &str, project: &str) -> String {
+    let chantier = arbitre_agents::orchestrator::chantier_of(project);
+    let r = w.session(id, &chantier, STOPPED);
+    w.set(id, "role", "orchestrator");
+    w.set(id, "orchestrates", project);
+    r
+}
+
+#[test]
+fn a_note_is_stored_queued_for_the_submitter_and_delivered_cases_33_34_42() {
+    let w = w("note");
+    let r = plan_waiting(&w, true, STOPPED);
+    let out = changes(&w, "tighten T-2").unwrap();
+    let key = txt(&out, "push");
+    assert!(key.starts_with("push-") && key.len() == 21, "{key}");
+    assert_eq!(txt(&out, "sent_to"), "submitter");
+    assert_eq!(
+        (txt(&out, "chantier"), txt(&out, "current")),
+        ("c".into(), "plan".into())
+    );
+    assert_eq!(plan_state(&w), "in_progress");
+    let text = format!(
+        "OpenArbitre: message from the pilot: changes requested on the plan phase of c: tighten T-2 [{key}]"
+    );
+    let rows = w.pushes();
+    assert_eq!(rows.len(), 1);
+    let who = ["id", "session", "origin"].map(|k| txt(&rows[0], k));
+    assert_eq!(who, [key.clone(), "s-a".into(), "pilot".into()]);
+    assert_eq!(
+        (txt(&rows[0], "state"), txt(&rows[0], "text")),
+        ("pending".into(), text.clone())
+    );
+    // the history carries the note on the resumed row only
+    let shown = w
+        .call("agents.chantier.show", &[("chantier", "c")])
+        .unwrap();
+    let notes: Vec<(String, String)> = items(&shown, "history")
+        .iter()
+        .map(|e| (txt(e, "kind"), txt(e, "note")))
+        .filter(|(_, n)| !n.is_empty())
+        .collect();
+    assert_eq!(
+        notes,
+        vec![("resumed".to_string(), "tighten T-2".to_string())]
+    );
+    // the existing delivery wakes the stopped session with that text
+    w.refresh();
+    assert_eq!(txt(&w.pushes()[0], "state"), "delivered");
+    assert_eq!(w.sim.resumed(), vec![(r, Some(text))]);
+}
+
+#[test]
+fn a_note_of_500_characters_reaches_the_tool_whole_case_36() {
+    let w = w("note-500");
+    let r = plan_waiting(&w, true, STOPPED);
+    let note = "é".repeat(500);
+    assert!(!txt(&changes(&w, &note).unwrap(), "push").is_empty());
+    w.refresh();
+    let sent = w.sim.resumed();
+    assert_eq!(sent[0].0, r);
+    assert!(sent[0].1.as_ref().unwrap().contains(&note));
+}
+
+#[test]
+fn a_refused_note_writes_nothing_cases_36_38() {
+    let w = w("note-refused");
+    plan_waiting(&w, true, STOPPED);
+    assert_eq!(refused(changes(&w, &"x".repeat(501))), "phase_invalid");
+    for option in ["validate", "back-specs"] {
+        let kv = [("chantier", "c"), ("option", option), ("note", "please")];
+        assert_eq!(
+            refused(w.call(DECIDE_NOTE, &kv)),
+            "phase_invalid",
+            "{option}"
+        );
+    }
+    assert_eq!(plan_state(&w), "to_validate");
+    assert_eq!(w.pushes().len(), 0);
+    let kv = [("chantier", "c"), ("option", "validate"), ("note", "")];
+    let ok = w.call(DECIDE_NOTE, &kv).unwrap();
+    assert_eq!(txt(&ok, "push"), "");
+}
+
+#[test]
+fn no_note_queues_no_push_and_a_second_answer_is_refused_cases_35_43() {
+    let w1 = w("note-none");
+    plan_waiting(&w1, true, STOPPED);
+    assert_eq!(txt(&changes(&w1, " \n ").unwrap(), "push"), "");
+    assert_eq!(w1.pushes().len(), 0);
+    let w2 = w("note-twice");
+    plan_waiting(&w2, true, STOPPED);
+    changes(&w2, "once").unwrap();
+    assert_eq!(refused(changes(&w2, "twice")), "phase_transition_refused");
+    assert_eq!(w2.pushes().len(), 1);
+}
+
+#[test]
+fn without_a_session_to_reach_the_note_stays_in_the_history_cases_39_40() {
+    // the submitter has no record
+    let w1 = w("note-norec");
+    plan_waiting(&w1, false, STOPPED);
+    assert_eq!(txt(&changes(&w1, "n").unwrap(), "push"), "");
+    assert_eq!(plan_state(&w1), "in_progress");
+    assert_eq!(w1.pushes().len(), 0);
+    let shown = w1
+        .call("agents.chantier.show", &[("chantier", "c")])
+        .unwrap();
+    assert!(
+        items(&shown, "history")
+            .iter()
+            .any(|e| txt(e, "note") == "n")
+    );
+    // the submitter is released
+    let w2 = w("note-released");
+    plan_waiting(&w2, true, STOPPED);
+    w2.set("s-a", "released", "1");
+    assert_eq!(txt(&changes(&w2, "n").unwrap(), "push"), "");
+    assert_eq!(w2.pushes().len(), 0);
+    // a session of another work item with the submitter's id does not count
+    let w3 = w("note-other");
+    plan_waiting(&w3, true, STOPPED);
+    w3.set("s-a", "chantier", "other");
+    assert_eq!(txt(&changes(&w3, "n").unwrap(), "push"), "");
+    // the launcher cannot push
+    let sim = SimLauncher::new().without(Capability::SendReply);
+    let w4 = w_with("note-nopush", sim);
+    plan_waiting(&w4, true, STOPPED);
+    assert_eq!(txt(&changes(&w4, "n").unwrap(), "push"), "");
+    assert_eq!(plan_state(&w4), "in_progress");
+    assert_eq!(w4.pushes().len(), 0);
+}
+
+#[test]
+fn the_note_goes_to_the_orchestrator_of_the_project_and_not_to_the_submitter() {
+    let w = w("note-orch");
+    let sub = plan_waiting(&w, true, STOPPED);
+    let orch = orchestrator(&w, "s-o", "p1");
+    let out = changes_in(&w, "tighten T-2", "p1").unwrap();
+    assert_eq!(txt(&out, "sent_to"), "orchestrator");
+    let key = txt(&out, "push");
+    let rows = w.pushes();
+    assert_eq!((rows.len(), txt(&rows[0], "session")), (1, "s-o".into()));
+    w.refresh();
+    let text = format!(
+        "OpenArbitre: message from the pilot: changes requested on the plan phase of c: tighten T-2 [{key}]"
+    );
+    assert_eq!(w.sim.resumed(), vec![(orch, Some(text))]);
+    assert!(w.sim.resumed().iter().all(|(r, _)| *r != sub));
+}
+
+#[test]
+fn without_an_orchestrator_the_note_falls_back_to_the_submitter() {
+    // no orchestrator at all, an empty project, an orchestrator of another project, a released one
+    for (tag, project, others) in [
+        ("none", "p1", vec![]),
+        ("noproject", "", vec![("s-o", "p1", false)]),
+        ("other", "p1", vec![("s-o", "p2", false)]),
+        ("released", "p1", vec![("s-o", "p1", true)]),
+    ] {
+        let w = w(&format!("note-fallback-{tag}"));
+        plan_waiting(&w, true, STOPPED);
+        for (id, p, released) in others {
+            orchestrator(&w, id, p);
+            if released {
+                w.set(id, "released", "1");
+            }
+        }
+        let out = changes_in(&w, "n", project).unwrap();
+        assert_eq!(txt(&out, "sent_to"), "submitter", "{tag}");
+        let rows = w.pushes();
+        assert_eq!(
+            (rows.len(), txt(&rows[0], "session")),
+            (1, "s-a".into()),
+            "{tag}"
+        );
+    }
+}
+
+#[test]
+fn an_orchestrator_is_reached_even_when_the_submitter_is_gone_and_nobody_means_no_push() {
+    let w1 = w("note-orch-only");
+    plan_waiting(&w1, false, STOPPED);
+    orchestrator(&w1, "s-o", "p1");
+    let out = changes_in(&w1, "n", "p1").unwrap();
+    assert_eq!(
+        (txt(&out, "sent_to"), w1.pushes().len()),
+        ("orchestrator".into(), 1)
+    );
+    let w2 = w("note-nobody");
+    plan_waiting(&w2, false, STOPPED);
+    let out = changes_in(&w2, "n", "p1").unwrap();
+    assert_eq!(
+        (txt(&out, "sent_to"), txt(&out, "push")),
+        (String::new(), String::new())
+    );
+}
+
 #[path = "agents_shown_tests.rs"]
 mod shown_tests;

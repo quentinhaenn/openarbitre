@@ -15,9 +15,12 @@ use arbitre_agents::refusal::{
 };
 use arbitre_agents::resource::chantier_of_path;
 use arbitre_agents::session::valid_name;
+use arbitre_agents::wake::{PushKind, push_text};
 use arbitre_core::{RecordState, Status};
 
+use super::orchestrator::of_project;
 use super::session::{Rec, caller, lock, recs};
+use super::wake::{new_push, push_key};
 use super::*;
 
 pub const SHOW: &str = "agents.chantier.show";
@@ -74,6 +77,11 @@ fn show_out() -> Vec<Property> {
         ),
         word("phase", "Phase, if any.", true),
         word("by", "pilot, system or a session id.", true),
+        word(
+            "note",
+            "The pilot's note of a resumed phase, else empty.",
+            true,
+        ),
     ];
     vec![
         word("chantier", "Work item.", true),
@@ -144,10 +152,33 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         pilot(action(
             DECIDE,
             "Answers a phase to validate: validate, resume or back-<phase>.",
-            vec![name(), named("option", "validate, resume or back-<phase>.")],
+            vec![
+                name(),
+                named("option", "validate, resume or back-<phase>."),
+                word(
+                    "note",
+                    "With resume only: up to 500 characters, pushed to the project's orchestrator, else to the session that handed the phase over.",
+                    false,
+                ),
+                word(
+                    "project",
+                    "Project of the work item's repository, when it has one: where the note goes.",
+                    false,
+                ),
+            ],
             vec![
                 word("chantier", "Work item.", true),
                 word("current", "Current phase.", true),
+                word(
+                    "push",
+                    "Push id of the note, empty when none was queued.",
+                    true,
+                ),
+                word(
+                    "sent_to",
+                    "orchestrator, submitter (the project has no orchestrator) or empty.",
+                    true,
+                ),
             ],
         )),
         pilot(action(
@@ -205,6 +236,14 @@ fn unknown_chantier() -> ActionError {
         "chantier",
         "no such work item",
     ))
+}
+
+/// The push a note queued: its records, id and recipient (`orchestrator`, `submitter`, or none).
+#[derive(Default)]
+struct Sent {
+    writes: Vec<(String, String, Change)>,
+    push: String,
+    to: &'static str,
 }
 
 /// A work item as stored: the rules' part and the wiring's.
@@ -349,6 +388,7 @@ fn show_of(name: &str, st: &Stored) -> Output {
             ("kind", text(&e.kind)),
             ("phase", text(&e.phase)),
             ("by", text(&e.by)),
+            ("note", text(&e.note)),
         ])
     });
     object([
@@ -424,11 +464,9 @@ impl<R: arbitre_core::Repo> Agents<R> {
             LIST => list_chantiers(&ctx.store).await,
             SUBMIT => self.submit(&c, ctx).await,
             DECIDE => {
-                let option = s(input, "option");
-                let next = self
-                    .transition(ctx, &c, |r, now| r.decide(&option, now))
-                    .await?;
-                Ok(moved(&c, &next))
+                let (option, note, project) =
+                    (s(input, "option"), s(input, "note"), s(input, "project"));
+                self.decide(&c, &option, &note, &project, ctx).await
             }
             REOPEN => {
                 let phase = s(input, "phase");
@@ -465,6 +503,82 @@ impl<R: arbitre_core::Repo> Agents<R> {
         Ok(step.next)
     }
 
+    /// `transition` of `decide`, with the push of the note in the same batch (ST-52 RG-ST52-9).
+    async fn decide<S: Store>(
+        &self,
+        name: &str,
+        option: &str,
+        note: &str,
+        project: &str,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let data = self.data()?;
+        let _lock = lock(&data)?;
+        let st = load(&ctx.store, name).await?.ok_or_else(unknown_chantier)?;
+        let now = ctx.clock.now();
+        let step = st.rec.decide_with(option, note, now).map_err(to_error)?;
+        let sent = self
+            .note_push(ctx, name, project, &st.rec, &step.next, now)
+            .await?;
+        self.write_step_with(ctx, name, &data, &st, &step, sent.writes)
+            .await?;
+        let mut out = moved(name, &step.next);
+        if let Value::Object(o) = &mut out {
+            o.insert("push".into(), Value::Str(sent.push));
+            o.insert("sent_to".into(), Value::Str(sent.to.into()));
+        }
+        Ok(out)
+    }
+
+    /// The push of a note (ST-52 RG-ST52-9): to the orchestrator of `project` when it has a live
+    /// one, else to the live session of this work item that handed the phase over, else nothing
+    /// (the note stays in the history). The launcher must be able to push.
+    async fn note_push<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        name: &str,
+        project: &str,
+        before: &Chantier,
+        after: &Chantier,
+        now: u64,
+    ) -> Result<Sent, ActionError> {
+        let none = Sent::default();
+        let Some(e) = after
+            .history
+            .last()
+            .filter(|e| e.kind == "resumed" && !e.note.is_empty())
+        else {
+            return Ok(none);
+        };
+        if !self.can_push() {
+            return Ok(none);
+        }
+        let all = recs(&ctx.store).await?;
+        let submitter = before.submitter(&e.phase).and_then(|who| {
+            all.iter()
+                .find(|r| r.id == who && r.chantier == name && !r.released)
+        });
+        let (rec, to) = match of_project(&all, project) {
+            Some(o) => (o, "orchestrator"),
+            None => match submitter {
+                Some(s) => (s, "submitter"),
+                None => return Ok(none),
+            },
+        };
+        let key = push_key(name, "changes", &now.to_string());
+        let said = format!(
+            "changes requested on the {} phase of {name}: {}",
+            e.phase, e.note
+        );
+        let body = push_text(&PushKind::Pilot { text: &said }, &key);
+        let writes = new_push(&key, &rec.id, "pilot", "pilot", &body, "pending", now);
+        Ok(Sent {
+            writes,
+            push: key,
+            to,
+        })
+    }
+
     pub(super) async fn write_step<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -472,6 +586,19 @@ impl<R: arbitre_core::Repo> Agents<R> {
         data: &Path,
         st: &Stored,
         step: &Step,
+    ) -> Result<(), ActionError> {
+        self.write_step_with(ctx, name, data, st, step, Vec::new())
+            .await
+    }
+
+    async fn write_step_with<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        name: &str,
+        data: &Path,
+        st: &Stored,
+        step: &Step,
+        extra: Vec<(String, String, Change)>,
     ) -> Result<(), ActionError> {
         let (items, _) = ctx.store.items().await.map_err(map_store)?;
         let mut ops = close_item(&items, &st.decision);
@@ -491,6 +618,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             });
         }
         let mut own = writes(name, &step.next, vec![("decision", decision)]);
+        own.extend(extra);
         if !step.next.all_validated() {
             own.extend(self.withdraw(ctx, data, name, &items).await?);
         }
