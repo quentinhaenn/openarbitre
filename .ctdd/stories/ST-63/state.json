@@ -76,7 +76,9 @@
       "note": "PR 1 (T-1..T-3) done; T-4..T-7 in PR 2 and 3"
     },
     "8_review": {
-      "status": "pending"
+      "status": "in_progress",
+      "note": "PR 1 reviewed",
+      "file": ".ctdd/stories/ST-63/07_review.md"
     }
   },
   "tasks": {

@@ -25,3 +25,12 @@ A-1 (a) answered; A-2 (a), A-3 (a), A-4 (a), A-5 (a), A-6 (a), A-8 (a) as recomm
 
 ### Checks
 `scripts/ci.sh` green locally; conformance replays on the new descriptors green (`--all-features`); phase 8 review follows with PR 3.
+
+### Review fixes (phase 8, `.ctdd/stories/ST-63/07_review.md`)
+- `open` of a new epic is refused beyond 50 epics (`epic_invalid` on `name`); re-declaring and dropping are not capped. Test `open_caps_the_number_of_epics_but_not_a_redeclaration`.
+- The copied `same_dir` is deleted: `arbitre_agents::resource::same_path` (already shared, tested) decides "same repository".
+- Rebased on main (ST-52 PR 1, ST-38b part 2), no conflict.
+
+### Wrong cases tried
+- Cap `>=` to `>`: the cap test fails.
+- `same_path` replaced by a text comparison: `open_refuses_another_repository_and_leaves_the_record` fails.

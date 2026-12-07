@@ -30,9 +30,9 @@ arbitre agents epic open --name epic-2-orchestration --title "Cockpit" --milesto
 
 ## Ceilings
 
-- `repo` is validated once, at `open` (absolute, no `..`, an existing directory); no symlink resolution beyond `same_dir`.
+- `repo` is validated once, at `open` (absolute, no `..`, an existing directory); symlinks resolved only to compare two repos (`arbitre_agents::resource::same_path`).
 - The project of an epic is derived in the interface from `arbitre.project.list`, never stored (ST-49), with no symlink resolution in the browser.
 - Progress of each story joins ST-52's reader in PR 2: once per `list`, matched by name only (not scoped to the epic's repo), no cache. Until then `stories_finished` is 0 and `finished` false.
 - Story files are read in the declared repo and in `<repo>/.claude/worktrees/*` by ST-52's reader (A-7 (b)).
 - Last declaration wins; no history. No milestone entity: two epics with the same milestone text are not linked.
-- `same_dir` is copied in `agents_epic.rs` (the original is private to the `arbitre` module); a third copy calls for a shared helper.
+- At most 50 epics (`open` of a 51st name is `epic_invalid` on `name`; re-declaring and dropping are not capped).

@@ -3,6 +3,7 @@
 
 use std::path::{Component, Path};
 
+use arbitre_agents::resource::same_path;
 use arbitre_core::{RecordState, Status, decode};
 
 use super::session::lock;
@@ -20,6 +21,7 @@ const MILESTONE_MAX: usize = 80;
 const REPO_MAX: usize = 300;
 const STORIES_MAX: usize = 30;
 const ID_MAX: usize = 16;
+const EPICS_MAX: usize = 50;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Story {
@@ -272,14 +274,6 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     ]
 }
 
-/// Same directory by canonical path, else same text (copy of `arbitre_memory::same_dir`; docs/decisions/ST-63-epics.md).
-fn same_dir(a: &str, b: &str) -> bool {
-    match (Path::new(a).canonicalize(), Path::new(b).canonicalize()) {
-        (Ok(x), Ok(y)) => x == y,
-        _ => a == b,
-    }
-}
-
 fn present(st: Option<RecordState>) -> Option<RecordState> {
     st.filter(|s| s.status == Status::Present)
 }
@@ -340,9 +334,19 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let _lock = lock(&self.data()?)?;
         let stored = present(ctx.store.state(CAT, &name).await.map_err(map_store)?);
         let created = stored.is_none();
+        if created {
+            let n = ctx.store.records(CAT).await.map_err(map_store)?;
+            let live = n
+                .iter()
+                .filter(|(_, st)| st.status == Status::Present)
+                .count();
+            if live >= EPICS_MAX {
+                return Err(Invalid("name", "at most 50 epics; drop one first".into()).into());
+            }
+        }
         if let Some(st) = &stored {
             let was = st.text("repo").unwrap_or_default();
-            if !same_dir(&was, &epic.repo) {
+            if !same_path(&was, &epic.repo) {
                 let why = format!(
                     "epic {name:?} is declared for {was}; only the pilot's drop frees the name"
                 );

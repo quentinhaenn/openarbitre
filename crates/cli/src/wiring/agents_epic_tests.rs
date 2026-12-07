@@ -296,3 +296,19 @@ fn drop_removes_the_record_only() {
     let Value::Object(o) = &again else { panic!() };
     assert_eq!(o.get("created"), Some(&Value::Bool(true)));
 }
+
+#[test]
+fn open_caps_the_number_of_epics_but_not_a_redeclaration() {
+    let f = fx("epic-cap");
+    let r = repo(&f, "r1");
+    for i in 0..50 {
+        open(&f, &format!("e{i}"), &r, OK).unwrap();
+    }
+    let e = open(&f, "e50", &r, OK).unwrap_err();
+    assert_eq!(e.id(), "epic_invalid");
+    assert!(e.message().starts_with("name:"), "{}", e.message());
+    assert_eq!(f.field("epic", "e50", "title"), "");
+    assert!(open(&f, "e0", &r, &["ST-2=Two"]).is_ok());
+    f.run(DROP, &[("epic", "e1")], &[]).unwrap();
+    assert!(open(&f, "e50", &r, OK).is_ok());
+}
