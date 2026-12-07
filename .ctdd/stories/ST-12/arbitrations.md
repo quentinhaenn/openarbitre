@@ -48,7 +48,6 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Default**: (a) with (c)'s guard. No new attack surface: an agent can already set the capacity to 1 minute or move any item's day. Not an authorization question in the CONTRIBUTING sense (no gesture authorization, presence or executor): the cycle settles it here, no foundation amendment.
 - **Default taken 2026-12-07**: (a), all three mutators open to any caller.
 - **Recommendation**: (a). If you want planning actions pilot-only, do it for `plan.capacity.set`, `plan.edit`, the blocks and the week together, in a separate story.
-- **Decision (Quentin, 2026-12-07):** defaults kept (as taken on 2026-12-07 above).
 
 ## A-9: Do blocks reduce today's capacity in `plan.day`?
 - **Options**: (a) yes: one capacity function, so the Today header and the week view agree; (b) week plan only.
@@ -61,7 +60,7 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Default**: (a): it holds with ST-09 and ST-59 as merged or proposed.
 - **Default taken 2026-12-07**: (b) in ST-12 docs only: the single `capacity_of(date)` lands in PR 1a (T-3), which amends ST-09 A-5; PR #204 is not touched. `plan.day` on a Saturday shows 0 after PR 1a. (ST-09's arbitration file is not on this branch, so no pointer line is added there: when #204 merges, add one line to its A-5 saying "superseded by ST-12 A-10".)
 - **Recommendation**: (b). A weekend is not a calendar fact; one source of truth; the pilot who works one Saturday sets it by hand. One line and a test in #204.
-- **Decision (Quentin, 2026-12-07):** CHANGED. The weekend is no longer "always closed": capacity is a setting per weekday, with the weekend at 0 by default (a pilot who works one Saturday sets it). This replaces the single `capacity_of(date)` rule of PR 1a that closed Saturday and Sunday outright, and supersedes the ST-09 A-5 pointer. A small follow-up story carries it (per-weekday capacity: record, setting action, `capacity_of` reading it), to land before more Today work.
+- Superseded by ST-75 (2026-12-07): a capacity per weekday, Saturday and Sunday 0 by default and settable; a day at 0 is closed. One rule stays, the weekend is no longer special.
 
 ## A-11: Urgent and overdue items in the week plan (independent read)
 - **Question**: RG-13.3 says an urgent item is "not placed automatically" and a question is asked (ST-13). Until then the top of the stack (first sight puts urgent items first) is absent from the week, reserves no capacity, and the only way out is `plan.edit --planned`.
@@ -69,7 +68,6 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Default**: (a): no spec change taken without you.
 - **Default taken 2026-12-07**: (c): `suggest`, display only, never in `changes` (specs glossary, cases 50, 51).
 - **Recommendation**: (c): keeps RG-13.3, shows the pilot where the urgent item would go, costs one field and one case. (b) only if ST-13 slips far.
-- **Decision (Quentin, 2026-12-07):** defaults kept (as taken on 2026-12-07 above).
 
 ## A-12: Keep `replan` in this story? (independent read)
 - **Question**: the pilot's framing asks for a plan built on request and amended each morning (ST-13); it does not ask for `replan`. It costs the kept/placeable split by mode, `id@none`, cases 20-22 and 44, the `changes_required` rule, and it clears the day of what does not fit (such items fall back on today's list).
@@ -77,4 +75,3 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Default**: (a).
 - **Default taken 2026-12-07**: (b), `replan` deferred and removed from story, specs, archi, plan, cases (numbers 20 to 22, 44, 47 unused) and the `changes_required` id. Listed under Known consequences as later.
 - **Recommendation**: (b) (YAGNI; ST-13's daily amend is the way back).
-- **Decision (Quentin, 2026-12-07):** defaults kept (as taken on 2026-12-07 above).

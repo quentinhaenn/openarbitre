@@ -9,7 +9,7 @@ use jiff::civil::Weekday;
 pub const MAX_MINUTES: u32 = 1440;
 pub const MAX_TITLE: usize = 120;
 /// Weekday words, Monday first: bit `i` of a day set is `WORDS[i]`.
-const WORDS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+pub(crate) const WORDS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const WEEKDAYS: u8 = 0b001_1111;
 const DAILY: u8 = 0b111_1111;
 

@@ -1441,6 +1441,26 @@ fn a_bad_stored_day_or_capacity_reads_as_unset_and_revalidate_names_it() {
     };
     assert_eq!(problems("item", &id), ["bad_planned"]);
     assert_eq!(problems("settings", "capacity"), ["bad_capacity"]);
+    let set_day = |word: &str, text: &[u8]| {
+        ready(h.view("plan").apply(&[(
+            "settings".into(),
+            "capacity".into(),
+            Change::field(word, text),
+        )]))
+        .unwrap();
+    };
+    set_day("mon", b"1441");
+    assert_eq!(
+        problems("settings", "capacity"),
+        ["bad_capacity", "bad_capacity"],
+        "a weekday above 1440"
+    );
+    set_day("mon", b"0");
+    assert_eq!(
+        problems("settings", "capacity"),
+        ["bad_capacity"],
+        "0 is a valid weekday, closed"
+    );
     write_ext(&h, &id, "planned_day", "\"\"");
     assert_eq!(problems("item", &id), Vec::<String>::new(), "empty = none");
 }

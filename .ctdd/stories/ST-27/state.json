@@ -10,12 +10,12 @@
       "file": ".ctdd/stories/ST-27/01_story.md",
       "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6"],
       "answers": {
-        "A-1": "Quentin 2026-12-07: default kept, diff.verdict.set is pilot_only (interface route behind presence); CLI, MCP and the route read through diff.verdict.list. Departs from the sheet's 'identical by CLI and MCP'",
-        "A-2": "Quentin 2026-12-07: verdicts in the store as pilot actions, not a branch file (supersedes D-5); mirror file is ST-29's call",
-        "A-3": "Quentin 2026-12-07: default kept, a rejection is a signal, not a gate (AMB-19)",
-        "A-4": "Quentin 2026-12-07: default kept, key (PR locator, decision id); bound by the decision's digest (ST-28), head and summary stored",
-        "A-5": "Quentin 2026-12-07: Accept and Reject buttons on each row with a state chip; Reject asks for a one-line reason; buttons disabled outside the Touch ID window; no bulk action; new frame 05d",
-        "A-6": "Quentin 2026-12-07: default kept, reason optional, 200 characters, no control characters, dropped on to_review"
+        "A-1": "default (pending Quentin): diff.verdict.set is pilot_only (interface route behind presence); CLI, MCP and the route read through diff.verdict.list. Departs from the sheet's 'identical by CLI and MCP'",
+        "A-2": "default (pending Quentin): verdicts are records in the pilot's store, no file of the branch is a source; a mirror file is ST-29's decision. Departs from cadre D-5",
+        "A-3": "default (pending Quentin): a rejection is a signal, not a gate (AMB-19)",
+        "A-4": "default (pending Quentin): key (PR locator, decision id); bound by the decision's digest (ST-28), head and summary stored",
+        "A-5": "pending Quentin, blocks nothing: the interface control; recommended row buttons plus expanded reason, new frame 05d",
+        "A-6": "default (pending Quentin): reason optional, 200 characters, no control characters, dropped on to_review"
       }
     },
     "1b_ux": {"status": "done", "file": ".ctdd/stories/ST-27/01b_ux.md"},

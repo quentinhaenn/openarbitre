@@ -10,10 +10,10 @@
     "Q-1": "Quentin 2026-12-07: accepted (clone found through declared projects by origin); reopened by Q-3",
     "Q-2": "Quentin 2026-12-07: accepted (CLI fetches refs/pull/n/head; network in the wiring only; now in summarize --pr only)",
     "A-1": "Quentin 2026-12-07: offline first, stored by head sha; trigger = diff.summarize command + opt-in non-blocking pre-push hook + agents' push step (epic 3's choice, reversible)",
-    "Q-3": "Quentin 2026-12-07: default kept, clone registry in the diff namespace; foundation amendment (declared projects) as follow-up",
+    "Q-3": "default (pending Quentin): clone registry in the diff namespace; foundation amendment (declared projects) as follow-up",
     "Q-4": "decided by the orchestrator 2026-12-07 (INV-166, no write by GET): diff.summary is a pure read (stored, else offline compute without storing, else head_unavailable; never fetches); the fetch moves to diff.summarize --pr; the base is not refreshed (stale origin/main documented)",
     "Q-5": "default (pending Quentin): ST-53's gate passes head to diff.summary (fix on ST-53's side); until then module diff stays off for the interface",
-    "Q-6": "Quentin 2026-12-07: default kept, --base computes but is never stored; only the default base (origin/main, else main) is stored"
+    "Q-6": "default (pending Quentin): --base computes but is never stored; only the default base (origin/main, else main) is stored"
   },
   "tasks": {
     "T-1": {"status": "done", "note": "summary.rs; from_report takes head first", "at": "2026-12-07T12:00:00Z"},
