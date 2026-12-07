@@ -105,7 +105,7 @@ const NO_FILE: &str = "counts.bypassed: 0\ncounts.checked_files: 0\ncounts.invar
 
 const GREEN: &str = "counts.bypassed: 0\ncounts.checked_files: 5\ncounts.invariants: 2\ncounts.not_checked: 1\ncounts.suspect: 0\ncounts.unreadable: 0\ncounts.violations: 0\nnot_checked: tools/gen.py\nverdict: pass\n";
 
-const VIOLATIONS: &str = "error: diff check failed: 3 violations\ncounts.bypassed: 0\ncounts.checked_files: 5\ncounts.invariants: 2\ncounts.not_checked: 1\ncounts.suspect: 0\ncounts.unreadable: 0\ncounts.violations: 3\nnot_checked: tools/gen.py\nverdict: fail\nviolations.at: core/src/money.rs:1:5\nviolations.description: The core uses only core and alloc.\nviolations.from: rust:demo_core::money\nviolations.imports: rust:std::fmt\nviolations.invariant: core-no-std\nviolations.at: core/src/money.rs:2:18\nviolations.description: The core depends on nothing else in this workspace.\nviolations.from: rust:demo_core::money\nviolations.imports: rust:demo_store::Db\nviolations.invariant: core-alone\nviolations.at: core/src/money.rs:2:22\nviolations.description: The core depends on nothing else in this workspace.\nviolations.from: rust:demo_core::money\nviolations.imports: rust:demo_store::open\nviolations.invariant: core-alone\n";
+const VIOLATIONS: &str = "error: diff check failed: 3 violations\ncounts.bypassed: 0\ncounts.checked_files: 5\ncounts.invariants: 2\ncounts.not_checked: 1\ncounts.suspect: 0\ncounts.unreadable: 0\ncounts.violations: 3\nnot_checked: tools/gen.py\nverdict: fail\nviolations.at: core/src/money.rs:1:5\nviolations.description: The core uses only core and alloc.\nviolations.found: rust:std::fmt\nviolations.from: rust:demo_core::money\nviolations.imports: rust:std::fmt\nviolations.invariant: core-no-std\nviolations.rule: never_imports\nviolations.at: core/src/money.rs:2:18\nviolations.description: The core depends on nothing else in this workspace.\nviolations.found: rust:demo_store::Db\nviolations.from: rust:demo_core::money\nviolations.imports: rust:demo_store::Db\nviolations.invariant: core-alone\nviolations.rule: never_imports\nviolations.at: core/src/money.rs:2:22\nviolations.description: The core depends on nothing else in this workspace.\nviolations.found: rust:demo_store::open\nviolations.from: rust:demo_core::money\nviolations.imports: rust:demo_store::open\nviolations.invariant: core-alone\nviolations.rule: never_imports\n";
 
 const CLEAN_MONEY: &str = "pub struct Money(i64);\n";
 
@@ -302,4 +302,39 @@ fn dogfooding_on_the_checkout() {
         nc.iter()
             .all(|p| arbitre_diff::check::KNOWN.contains(&p.rsplit('.').next().unwrap()))
     );
+}
+/// ST-23: one violation of each new family, JSON fields, exit 1.
+#[test]
+fn st23_calls_and_domain_types_are_reported() {
+    let money =
+        "pub struct Money {\n    amount: f64,\n}\npub fn stop() {\n    std::process::exit(1);\n}\n";
+    let inv = "format = 1\n\n[[invariant]]\nname = \"no-exit\"\ndescription = \"Only the CLI exits.\"\nfrom = \"rust:demo_core\"\nnever_calls = [\"rust:std::process::exit\"]\n\n[[invariant]]\nname = \"no-float-money\"\ndescription = \"Amounts are never floats.\"\nfrom = \"rust:demo_core\"\nvalues_named = [\"amount\"]\nnever_typed_as = [\"rust:f64\"]\n";
+    let r = r1("st23", money, Some(inv));
+    let j = r.check_in(&r.dir, true);
+    assert_eq!(j.code, 1);
+    let d = doc(&j);
+    assert_eq!(d["error"]["message"], "diff check failed: 2 violations");
+    let v = &d["data"]["violations"];
+    let row = |i: usize| {
+        ["at", "invariant", "rule", "found"].map(|k| v[i][k].as_str().unwrap().to_string())
+    };
+    assert_eq!(
+        row(0),
+        [
+            "core/src/money.rs:2:13",
+            "no-float-money",
+            "never_typed_as",
+            "amount is rust:f64"
+        ]
+    );
+    assert_eq!(
+        row(1),
+        [
+            "core/src/money.rs:5:5",
+            "no-exit",
+            "never_calls",
+            "rust:std::process::exit"
+        ]
+    );
+    assert!(v[1].get("imports").is_none());
 }
