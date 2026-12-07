@@ -136,6 +136,8 @@ struct Fx {
     lock_reads: Arc<AtomicUsize>,
     forge: Sim,
     key: SigningKey,
+    /// `name=value` last set by `presence/open` (what the browser would send back).
+    cookie: std::sync::Mutex<Option<String>>,
 }
 
 fn dir(tag: &str) -> std::path::PathBuf {
@@ -186,6 +188,7 @@ fn fx(tag: &str) -> Fx {
         lock_reads,
         forge,
         key: SigningKey::from_slice(&[7u8; 32]).unwrap(),
+        cookie: Default::default(),
     }
 }
 
@@ -193,6 +196,7 @@ struct Resp {
     status: u16,
     json: serde_json::Value,
     refused: Option<(&'static str, String)>,
+    set_cookie: Option<String>,
 }
 
 impl Resp {
@@ -215,16 +219,26 @@ fn request(fx: &Fx, method: &str, url: &str, body: &str, extra: impl Fn(&mut Req
         hosts: vec![format!("localhost:{PORT}")],
         origins: vec![ORIGIN.into()],
         fetch_sites: vec!["same-origin".into()],
+        cookies: fx.cookie.lock().unwrap().iter().cloned().collect(),
         content_length: None,
     };
     extra(&mut req);
     let Handled::Reply(r) = handle(&fx.ctx, &req, &mut body.as_bytes(), &fx.modules, spy) else {
         panic!("parked")
     };
+    let set_cookie = r
+        .headers
+        .iter()
+        .find(|(k, _)| k == "Set-Cookie")
+        .map(|(_, v)| v.clone());
+    if let Some(c) = &set_cookie {
+        *fx.cookie.lock().unwrap() = c.split(';').next().map(String::from);
+    }
     Resp {
         status: r.status,
         json: serde_json::from_slice(&r.body).unwrap_or(serde_json::Value::Null),
         refused: r.refused.map(|x| (x.rule, x.value)),
+        set_cookie,
     }
 }
 
@@ -862,6 +876,67 @@ fn the_pilot_route_refuses_every_foreign_request() {
     assert!(calls().is_empty());
     assert_eq!(run("POST", |_| {}).status, 200);
     assert_eq!(calls(), ["agents.gesture.done"]);
+}
+
+// ---- ST-85: the presence cookie --------------------------------------------------------------
+
+const GO_BODY: &str = r#"{"input":{"id":"g1"},"seen":{"fingerprint":"fp1"}}"#;
+const GO_URL: &str = "/api/pilot/agents.gesture.done";
+
+#[test]
+fn opening_sets_a_strict_http_only_cookie_never_in_the_body() {
+    let f = fx("cookie-attrs");
+    f.enrol();
+    let r = f.open();
+    let c = r.set_cookie.clone().expect("Set-Cookie");
+    let (pair, attrs) = c.split_once("; ").unwrap();
+    let value = pair.strip_prefix("arbitre_presence=").unwrap();
+    assert_eq!(attrs, "HttpOnly; SameSite=Strict; Path=/");
+    assert_eq!(value.len(), 43, "32 random bytes, base64url");
+    assert!(!r.json.to_string().contains(value));
+    assert!(!get_presence(&f).json.to_string().contains(value));
+    assert!(post(&f, "presence/close", "{}").set_cookie.is_none());
+}
+
+#[test]
+fn forged_origin_without_the_cookie_is_refused_wrong_or_right_cookie() {
+    let f = Fx::enrolled_open("cookie-route");
+    let right = f.cookie.lock().unwrap().clone().unwrap();
+    let go = |c: Vec<String>| request(&f, "POST", GO_URL, GO_BODY, move |r| r.cookies = c.clone());
+    let none = go(vec![]);
+    assert_eq!(none.id(), "presence_cookie");
+    assert_eq!(none.refused, Some(("5.5", "presence_cookie".into())));
+    let wrong = format!("arbitre_presence={}", "A".repeat(43));
+    assert_eq!(go(vec![wrong]).id(), "presence_cookie");
+    assert_eq!(go(vec![format!("{right}x")]).id(), "presence_cookie");
+    assert_eq!(
+        go(vec![right[..right.len() - 1].into()]).id(),
+        "presence_cookie"
+    );
+    assert_eq!(go(vec!["other=1".into()]).id(), "presence_cookie");
+    assert!(calls().is_empty());
+    assert_eq!(go(vec![format!("a=b; {right}; c=d")]).json["ok"], true);
+    assert_eq!(calls(), ["agents.gesture.done"]);
+}
+
+#[test]
+fn the_cookie_dies_with_the_window() {
+    let f = Fx::enrolled_open("cookie-life");
+    let old = f.cookie.lock().unwrap().clone().unwrap();
+    post(&f, "presence/close", "{}");
+    let closed = request(&f, "POST", GO_URL, GO_BODY, |_| {});
+    assert_eq!(closed.id(), "presence_required");
+    assert_eq!(f.open().json["ok"], true);
+    let new = f.cookie.lock().unwrap().clone().unwrap();
+    assert_ne!(old, new);
+    let with_old = |r: &mut Req| r.cookies = vec![old.clone()];
+    assert_eq!(
+        request(&f, "POST", GO_URL, GO_BODY, with_old).id(),
+        "presence_cookie"
+    );
+    f.advance(900_000);
+    let expired = request(&f, "POST", GO_URL, GO_BODY, |_| {});
+    assert_eq!(expired.id(), "presence_required");
 }
 
 #[test]

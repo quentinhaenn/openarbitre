@@ -60,6 +60,8 @@ pub struct Req {
     pub hosts: Vec<String>,
     pub origins: Vec<String>,
     pub fetch_sites: Vec<String>,
+    /// Raw `Cookie` headers (ST-85).
+    pub cookies: Vec<String>,
     pub content_length: Option<u64>,
 }
 
@@ -348,7 +350,31 @@ fn presence_route(
         "enrol" => presence::enrol(ctx, run.store, &b),
         _ => presence::remove(ctx, run.store, &b),
     };
-    outcome_reply(kind, "5.4", r)
+    let mut rep = outcome_reply(kind, "5.4", r);
+    if verb == "open"
+        && rep.refused.is_none()
+        && let Some(c) = ctx.presence.set_cookie()
+    {
+        rep.headers.push(("Set-Cookie".into(), c));
+    }
+    rep
+}
+
+/// Refusal `presence_cookie` for a request without the open window's cookie (ST-85, rule 5.5).
+/// A closed window passes: the gate answers `presence_required`.
+pub fn cookie_refusal(ctx: &Ctx, req: &Req) -> Option<Reply> {
+    if !ctx.presence.is_open() || ctx.presence.cookie_ok(&req.cookies) {
+        return None;
+    }
+    let e = ActionError::refusal(
+        "presence_cookie",
+        "reload the page and open the presence window again",
+    );
+    Some(refused(
+        document_reply(Kind::Write, 200, &Err(e)),
+        "5.5",
+        "presence_cookie",
+    ))
 }
 
 /// `POST /api/pilot/<action>`: the one way a pilot action runs from the interface (RG-ST36-5.1).
@@ -368,6 +394,9 @@ fn pilot_route(
     if !expose::pilot_origin_ok(&origins, &sites, ctx.port) {
         let v = format!("{}|{}", req.origins.join(","), req.fetch_sites.join(","));
         return refused(text(403, "forbidden"), "5.1", &v);
+    }
+    if let Some(r) = cookie_refusal(ctx, req) {
+        return r;
     }
     let Some(a) = run.catalog.actions().iter().find(|a| a.name == action) else {
         return text(404, "unknown action");
@@ -571,6 +600,7 @@ mod tests {
             hosts: vec!["localhost:1".into()],
             origins: vec!["http://localhost:1".into()],
             fetch_sites: vec![],
+            cookies: vec![],
             content_length: None,
         };
         let modules = modules::all();

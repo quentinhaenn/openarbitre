@@ -24,6 +24,14 @@ use crate::store::{block_on, map_apply, wait};
 /// The lock is polled this often while a window is open (D-2).
 pub const WATCH_PERIOD: Duration = Duration::from_secs(2);
 
+/// Name of the presence cookie (ST-85).
+pub const COOKIE: &str = "arbitre_presence";
+
+/// Equality without an early exit on the first differing byte.
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
+}
+
 pub type Clock = Box<dyn Fn() -> u64 + Send + Sync>;
 pub type LockReader = Box<dyn Fn() -> Lock + Send + Sync>;
 
@@ -31,6 +39,8 @@ struct State {
     window: Option<PresenceWindow>,
     challenges: ChallengeStore,
     watching: bool,
+    /// Secret of the open window (ST-85); never logged nor returned in a body.
+    secret: Option<String>,
 }
 
 struct Inner {
@@ -57,6 +67,7 @@ impl Presence {
                 window: None,
                 challenges: ChallengeStore::default(),
                 watching: false,
+                secret: None,
             }),
             wake: Condvar::new(),
         }))
@@ -105,9 +116,12 @@ impl Presence {
     }
 
     pub fn close(&self) {
-        if let Some(w) = guard(&self.0.state).window.as_mut() {
+        let mut s = guard(&self.0.state);
+        s.secret = None;
+        if let Some(w) = s.window.as_mut() {
             w.close();
         }
+        drop(s);
         self.0.wake.notify_all();
     }
 
@@ -121,6 +135,9 @@ impl Presence {
         let start = {
             let mut s = guard(&self.0.state);
             s.window = Some(PresenceWindow::open(self.now_s(), minutes));
+            let mut raw = [0u8; 32];
+            getrandom::fill(&mut raw).expect("system randomness");
+            s.secret = Some(b64url_encode(&raw));
             !std::mem::replace(&mut s.watching, true)
         };
         if start {
@@ -132,6 +149,34 @@ impl Presence {
                 guard(&self.0.state).watching = false;
             }
         }
+    }
+
+    /// `Set-Cookie` value for the open window's secret (ST-85); `None` when no window is open.
+    pub fn set_cookie(&self) -> Option<String> {
+        if !self.is_open() {
+            return None;
+        }
+        let s = guard(&self.0.state);
+        let v = s.secret.as_ref()?;
+        // No `Secure`: the page is served over http://localhost.
+        Some(format!("{COOKIE}={v}; HttpOnly; SameSite=Strict; Path=/"))
+    }
+
+    /// True when the request's `Cookie` headers carry the open window's secret (constant time).
+    /// Pilot routes and the terminal routes call it (ST-85).
+    pub fn cookie_ok(&self, cookie_headers: &[String]) -> bool {
+        if !self.is_open() {
+            return false;
+        }
+        let s = guard(&self.0.state);
+        let Some(secret) = s.secret.as_deref() else {
+            return false;
+        };
+        cookie_headers
+            .iter()
+            .flat_map(|h| h.split(';'))
+            .filter_map(|p| p.trim().strip_prefix(COOKIE)?.strip_prefix('='))
+            .fold(false, |ok, v| ct_eq(v.as_bytes(), secret.as_bytes()) | ok)
     }
 
     /// One thread while a window is open: a 2 s `Condvar` wait, then a lock read.
@@ -500,4 +545,18 @@ pub fn remove(ctx: &Ctx, store: &SqliteStore, body: &Value) -> Outcome {
         &[change(&authenticator_record(id), Change::Delete)],
     )?;
     Ok(obj([("changed", Value::Bool(true))]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ct_eq;
+
+    #[test]
+    fn ct_eq_compares_every_byte_and_the_length() {
+        assert!(ct_eq(b"abcd", b"abcd"));
+        assert!(!ct_eq(b"abcd", b"abce"));
+        assert!(!ct_eq(b"abcd", b"xbcd"));
+        assert!(!ct_eq(b"abcd", b"abc"));
+        assert!(!ct_eq(b"", b"a"));
+    }
 }

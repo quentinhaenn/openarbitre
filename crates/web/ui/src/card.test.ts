@@ -115,6 +115,7 @@ test('the level badge says what kind of request it is; critical wins', () => {
 
 test('refusals read as plain sentences; an unknown id prints the server message', () => {
   assert.equal(sentence('presence_required', ''), 'Refused: open the Touch ID window first.')
+  assert.equal(sentence('presence_cookie', ''), 'Refused: this page lost its Touch ID session; reload it and open the window again.')
   assert.equal(sentence('production_too_recent', '12 s left'), 'Refused: this production change is too recent; wait. 12 s left')
   assert.equal(sentence('gesture_changed', 'ignored'), 'Refused: the agent changed this request; read it again.')
   assert.equal(sentence('weird_id', 'because'), 'Refused: because')

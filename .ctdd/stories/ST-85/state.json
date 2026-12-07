@@ -1,0 +1,17 @@
+{
+  "feature": "ST-85 — Presence cookie for pilot routes",
+  "started_at": "2026-12-07T21:00:00+00:00",
+  "cycle": "full",
+  "current_phase": 8,
+  "phases": {
+    "1_story": { "status": "validated", "file": ".ctdd/stories/ST-85/01_story.md", "note": "compact full-cycle sheet; pilot approved the fix 2026-12-07" },
+    "7_implementation": { "status": "validated", "note": "T-1 to T-4 done in one PR" },
+    "8_review": { "status": "to_validate", "note": "Opus review follows (devil's advocate folded in)" }
+  },
+  "tasks": {
+    "T-1": { "status": "done", "note": "secret, set_cookie, cookie_ok, ct_eq", "at": "2026-12-07T21:00:00Z" },
+    "T-2": { "status": "done", "note": "Req.cookies, Set-Cookie on open, cookie_refusal in pilot_route", "at": "2026-12-07T21:00:00Z" },
+    "T-3": { "status": "done", "note": "tests with literal values", "at": "2026-12-07T21:00:00Z" },
+    "T-4": { "status": "done", "note": "UI sentence, dist, D-9 in ST-36 decision", "at": "2026-12-07T21:00:00Z" }
+  }
+}
