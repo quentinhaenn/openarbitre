@@ -1,0 +1,64 @@
+{
+  "feature": "ST-13 — Arbitrate the day",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": ".ctdd/cadre/history/04_plan_v3.md § ST-13; .ctdd/cadre/04_plan.md v4.3 epic 5; issue #72",
+  "current_phase": "5_da",
+  "cycle": "full",
+  "size": "L",
+  "depends_on": [
+    "PR #216 (ST-12 week plan)",
+    "PR #219 (ST-12 week view, for PR 3)"
+  ],
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-13/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-13/02_specs.md",
+      "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7", "A-8", "A-9", "A-10", "A-11"],
+      "note": "defaults hold until answered"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-13/03_archi.md"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-13/04_plan.md",
+      "version": 2,
+      "zones": ".ctdd/stories/ST-13/zones.toml"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-13/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "PASSES WITH RESERVATIONS",
+          "independent": false,
+          "findings": {
+            "blocking": ["F-1", "F-2"],
+            "major": ["F-3", "F-4", "F-5", "F-6", "F-7"],
+            "minor": ["F-8", "F-9", "F-10"]
+          },
+          "changes_applied": true
+        }
+      ],
+      "note": "self-applied (the skill returns instructions only); an independent pass is advised before PR 1 code (A-11)"
+    }
+  },
+  "tasks": {
+    "T-1": {"status": "todo", "note": "arbitrate.rs: pure day proposal; due_late factored out of week.rs", "at": ""},
+    "T-2": {"status": "todo", "note": "dayarb.rs: plan.arbitrate, plan.arbitrate.apply, descriptors", "at": ""},
+    "T-3": {"status": "todo", "note": "tests/arbitrate.rs; wrong cases; 07_review.md; PR 1", "at": ""},
+    "T-4": {"status": "todo", "note": "question.rs: keys, ids, options, invalid scan, derive", "at": ""},
+    "T-5": {"status": "todo", "note": "Pile::is_question, filters, apply creates and retires", "at": ""},
+    "T-6": {"status": "todo", "note": "wiring arbitre.plan.answer (pilot_only) and the guard", "at": ""},
+    "T-7": {"status": "todo", "note": "two-store merge and invalid-merge tests; 07_review.md; PR 2", "at": ""},
+    "T-8": {"status": "todo", "note": "day.ts mappers and tests", "at": ""},
+    "T-9": {"status": "todo", "note": "Today proposal panel and questions; greyed.ts", "at": ""},
+    "T-10": {"status": "todo", "note": "npm test, tsc, build dist, review; PR 3", "at": ""}
+  }
+}
