@@ -10,13 +10,6 @@ use super::*;
 
 pub const LEFT: &str = "agents.roadmap.left";
 
-fn int() -> Schema {
-    Schema::Integer {
-        minimum: Some(0),
-        maximum: None,
-    }
-}
-
 fn with_counts(mut own: Vec<Property>) -> Schema {
     own.extend(
         ["stories_left", "tasks_left", "gestures_waiting"].map(|k| prop(k, "Count.", true, int())),
@@ -258,8 +251,12 @@ struct Block {
 }
 
 /// RG-86-1, RG-86-2: what is not finished, from the `agents.epic.list` answer, in epic order.
-/// `Err` names a milestone no epic carries.
-pub(super) fn remaining(list: &Value, repo: &str, milestone: &str) -> Result<Value, String> {
+/// `Err` is a refusal id and the unknown filter value (a repo or milestone no epic carries).
+pub(super) fn remaining(
+    list: &Value,
+    repo: &str,
+    milestone: &str,
+) -> Result<Value, (&'static str, String)> {
     let mut blocks: Vec<Block> = Vec::new();
     for e in items(obj(list), "epics").iter().map(obj) {
         let (r, m) = (txt(e, "repo"), txt(e, "milestone"));
@@ -307,8 +304,17 @@ pub(super) fn remaining(list: &Value, repo: &str, milestone: &str) -> Result<Val
         ms[mi].count.add(count);
         ms[mi].left.extend(stories);
     }
-    if !milestone.is_empty() && blocks.is_empty() {
-        return Err(milestone.to_string());
+    if blocks.is_empty() {
+        if !repo.is_empty()
+            && !items(obj(list), "epics")
+                .iter()
+                .any(|e| txt(obj(e), "repo") == repo)
+        {
+            return Err(("repo_unknown", repo.to_string()));
+        }
+        if !milestone.is_empty() {
+            return Err(("milestone_unknown", milestone.to_string()));
+        }
     }
     let (mut totals, mut lines, mut out) = (Count::default(), vec![], vec![]);
     for b in blocks {
@@ -347,9 +353,8 @@ impl<R: arbitre_core::Repo> Agents<R> {
     ) -> Result<Output, ActionError> {
         let listed = epic_list("", &ctx.store, &self.data()?).await?;
         let (repo, milestone) = (s(input, "repo"), s(input, "milestone"));
-        let Value::Object(mut out) = remaining(&listed, &repo, &milestone).map_err(|m| {
-            ActionError::refusal("milestone_unknown", format!("no epic in milestone {m:?}"))
-        })?
+        let Value::Object(mut out) = remaining(&listed, &repo, &milestone)
+            .map_err(|(id, v)| ActionError::refusal(id, format!("no epic matches {v:?}")))?
         else {
             unreachable!("an object")
         };

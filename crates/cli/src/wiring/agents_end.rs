@@ -24,13 +24,6 @@ pub const SETTLE: &str = "agents.chantier.settle";
 pub const ABANDON: &str = "agents.chantier.abandon";
 pub const NAMES: [&str; 4] = [RESOURCES, END, SETTLE, ABANDON];
 
-fn int() -> Schema {
-    Schema::Integer {
-        minimum: Some(0),
-        maximum: None,
-    }
-}
-
 fn pilot(a: ActionDescriptor) -> ActionDescriptor {
     ActionDescriptor {
         pilot_only: true,

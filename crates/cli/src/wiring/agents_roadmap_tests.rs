@@ -185,3 +185,125 @@ fn no_epic_says_so_and_an_unknown_milestone_is_refused() {
         "milestone_unknown"
     );
 }
+
+fn story_at(out: &Value) -> &Value {
+    at(
+        out,
+        &[
+            "blocks",
+            "0",
+            "milestones",
+            "0",
+            "epics",
+            "0",
+            "stories",
+            "0",
+        ],
+    )
+}
+
+fn labels(s: &Value) -> Vec<String> {
+    let Value::List(g) = at(s, &["gestures"]) else {
+        panic!()
+    };
+    g.iter().map(|g| txt(g, "label")).collect()
+}
+
+#[test]
+fn an_open_decision_alone_is_one_gesture_waiting() {
+    let f = fx("roadmap-decision");
+    f.up_to("st-9", 1);
+    f.put_field("chantier", "st-9", "decision", "item-1");
+    let r = repo(&f, "r1");
+    epic(&f, "e", "Cockpit", &r, &["ST-9=Nine"]);
+    let out = left(&f, &[]).unwrap();
+    assert_eq!(labels(story_at(&out)), ["answer the open decision"]);
+    assert_eq!(counts(at(&out, &["totals"])), [1, 0, 1]);
+}
+
+#[test]
+fn a_step_to_validate_then_an_open_decision_are_two_gestures_in_that_order() {
+    let f = fx("roadmap-two-gestures");
+    f.up_to("st-9", 2);
+    f.hand_over("st-9", "planner");
+    let r = repo(&f, "r1");
+    epic(&f, "e", "Cockpit", &r, &["ST-9=Nine"]);
+    let out = left(&f, &[]).unwrap();
+    assert_eq!(
+        labels(story_at(&out)),
+        ["validate the plan", "answer the open decision"]
+    );
+    assert_eq!(counts(at(&out, &["totals"])), [1, 0, 2]);
+    assert!(txt(&out, "text").ends_with("0 tasks left; 2 gestures waiting for you."));
+}
+
+#[test]
+fn unreadable_progress_stays_with_its_words() {
+    let f = fx("roadmap-unreadable");
+    let r = repo(&f, "r1");
+    plant(&r, "ST-4", "not json");
+    epic(&f, "e", "M", &r, &["ST-4=Four"]);
+    let out = left(&f, &[]).unwrap();
+    assert_eq!(txt(story_at(&out), "state"), "unreadable");
+    assert_eq!(
+        txt(&out, "text"),
+        "M: 1 story left (ST-4): progress cannot be read; 0 tasks left; 0 gestures waiting for you."
+    );
+}
+
+#[test]
+fn validated_and_skipped_steps_are_not_listed() {
+    let f = fx("roadmap-steps");
+    let r = repo(&f, "r1");
+    let st = r#"{"current_phase":"3_code","phases":{"1_sheet":{"status":"done"},"2_spec":{"status":"skipped (not needed)"},"3_code":{"status":"in_progress"}}}"#;
+    plant(&r, "ST-5", st);
+    epic(&f, "e", "M", &r, &["ST-5=Five"]);
+    let out = left(&f, &[]).unwrap();
+    let Value::List(steps) = at(story_at(&out), &["steps"]) else {
+        panic!()
+    };
+    assert_eq!(steps.len(), 1);
+    assert_eq!(txt(&steps[0], "name"), "code");
+}
+
+#[test]
+fn two_stories_left_join_with_a_slash_and_plural() {
+    let f = fx("roadmap-two");
+    let r = repo(&f, "r1");
+    plant(&r, "ST-52", ST52);
+    plant(&r, "ST-9", TO_VALIDATE);
+    epic(&f, "e", "Cockpit", &r, &["ST-52=A", "ST-9=B"]);
+    let out = left(&f, &[]).unwrap();
+    assert_eq!(
+        txt(&out, "text"),
+        "Cockpit: 2 stories left (ST-52, ST-9): ST-52 code in progress, review not started / ST-9 sheet to validate, code not started; 2 tasks left; 1 gesture waiting for you."
+    );
+}
+
+#[test]
+fn a_milestone_filter_keeps_only_that_milestone_and_epics_of_one_milestone_sum() {
+    let f = fx("roadmap-milestone");
+    let r = repo(&f, "r1");
+    plant(&r, "ST-52", ST52);
+    plant(&r, "ST-8", ST52);
+    plant(&r, "ST-7", TO_VALIDATE);
+    epic(&f, "e1", "A", &r, &["ST-52=A"]);
+    epic(&f, "e2", "A", &r, &["ST-8=B"]);
+    epic(&f, "e3", "B", &r, &["ST-7=C"]);
+    let out = left(&f, &[("milestone", "A")]).unwrap();
+    let Value::List(ms) = at(&out, &["blocks", "0", "milestones"]) else {
+        panic!()
+    };
+    assert_eq!(ms.len(), 1);
+    assert_eq!(txt(&ms[0], "milestone"), "A");
+    assert_eq!(counts(&ms[0]), [2, 4, 0]);
+    assert_eq!(counts(at(&out, &["totals"])), [2, 4, 0]);
+}
+
+#[test]
+fn an_unknown_repo_is_refused() {
+    let f = fx("roadmap-repo-unknown");
+    let r = repo(&f, "r1");
+    epic(&f, "e", "M", &r, &["ST-1=One"]);
+    assert_eq!(refused(left(&f, &[("repo", "/nope")])), "repo_unknown");
+}

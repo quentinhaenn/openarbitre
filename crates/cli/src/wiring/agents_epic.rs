@@ -196,13 +196,6 @@ fn progress_row() -> Schema {
     }
 }
 
-fn int() -> Schema {
-    Schema::Integer {
-        minimum: Some(0),
-        maximum: None,
-    }
-}
-
 pub fn descriptors() -> Vec<ActionDescriptor> {
     let story = vec![
         word("id", "Story id.", true),

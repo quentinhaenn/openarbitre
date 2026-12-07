@@ -110,6 +110,13 @@ fn word(name: &str, description: &str, required: bool) -> Property {
     prop(name, description, required, string(None))
 }
 
+fn int() -> Schema {
+    Schema::Integer {
+        minimum: Some(0),
+        maximum: None,
+    }
+}
+
 fn named(name: &str, description: &str) -> Property {
     prop(
         name,

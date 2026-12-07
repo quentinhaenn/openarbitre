@@ -37,13 +37,6 @@ const WINDOWS: [(&str, [&str; 3]); 2] = [
     ),
 ];
 
-fn int() -> Schema {
-    Schema::Integer {
-        minimum: Some(0),
-        maximum: None,
-    }
-}
-
 fn gauge_rows() -> Vec<Property> {
     vec![
         word("kind", "value, reset or unavailable.", true),
