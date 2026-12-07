@@ -1,9 +1,11 @@
 // Today (frames 04, 04b): your list in the server's order, the day against its capacity, what slipped, the overflow proposal. Real: plan.list, move, done, add, day, capacity, overflow, push. Greyed: calendar.
-import { AlertCircle, ArrowDown, ArrowUp, Check, Minus, Plus, Undo2 } from 'lucide-react'
+import { AlertCircle, ArrowDown, ArrowUp, Check, GripVertical, Minus, Plus, Undo2 } from 'lucide-react'
 import { Fragment, useState } from 'react'
 import { list, post, read, type Result } from '../api.ts'
-import { hm, neighbourPosition, slippedLine, stepCapacity, toDay, toItem, toProposal, type Item, type Proposal } from '../model.ts'
+import { filterItems, FILTERS, hm, positionAt, slippedLine, stepCapacity, toDay, toItem, toProposal, type Filter, type Item, type Proposal } from '../model.ts'
 import { outcomeLine } from '../card.ts'
+import { WEEK_NEEDS } from '../greyed.ts'
+import { WeekView } from './Week.tsx'
 import { href } from '../route.ts'
 import { useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading, Modal, NotYet } from '../ui.tsx'
@@ -15,21 +17,35 @@ export function Today() {
   const [title, setTitle] = useState('')
   const [minutes, setMinutes] = useState('')
   const [proposal, setProposal] = useState<Proposal | null>(null)
+  const [filter, setFilter] = useState<Filter>('all')
+  const [view, setView] = useState<'day' | 'week'>('day')
+  const weekReal = s.can([...WEEK_NEEDS.view]).real
+  const [drag, setDrag] = useState<{ from: number; over: number | null } | null>(null)
   const items = r?.ok ? list(r.data, 'items').flatMap((o) => toItem(o) ?? []) : []
-  const visible = items.filter((i) => !i.later)
+  const today = items.filter((i) => !i.later)
+  const visible = filterItems(today, filter)
   const later = items.filter((i) => i.later)
   const day = dayRead?.ok ? toDay(dayRead.data) : null
   const off = !s.can(['plan.list', 'plan.move']).real
-  const say = async (p: Promise<Result>) => {
+  const say = async (p: Promise<Result>, okText?: string) => {
     try {
       const x = await p
-      s.setSay(outcomeLine(x))
+      s.setSay(okText && x.ok ? { ok: true, text: okText } : outcomeLine(x))
     } catch {
       s.setSay({ ok: false, text: 'The server cannot be reached.' })
     }
     s.reload()
   }
-  const move = (i: Item, to: number | null) => to !== null && say(post('plan.move', { id: i.id, to }))
+  const move = (i: Item, n: number, to: number) => {
+    const position = positionAt(visible, n, to)
+    if (position !== null) void say(post('plan.move', { id: i.id, to: position }), `${i.title} moved to row ${to + 1} of ${visible.length}.`)
+  }
+  const onHandleKey = (e: React.KeyboardEvent, i: Item, n: number) => {
+    const d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0
+    if (d === 0) return
+    e.preventDefault()
+    move(i, n, n + d)
+  }
   const add = () => {
     const n = Number(minutes)
     void say(post('plan.add', { title: title.trim(), ...(minutes && Number.isInteger(n) ? { minutes: n } : {}) }))
@@ -47,7 +63,7 @@ export function Today() {
     void say(post('plan.push', { ids: p.moves.map((m) => m.id) }))
   }
   const over = day ? day.over > 0 : false
-  const toMove = day ? visible.length - day.fits : 0
+  const toMove = day ? today.length - day.fits : 0
   return (
     <div className="space-y-5">
       <div className="flex items-end justify-between gap-6">
@@ -91,19 +107,41 @@ export function Today() {
           {slippedLine(day.slipped)}
         </p>
       )}
-      <NotYet part="calendar" inline />
+      <Card className="space-y-3 p-4">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-sm font-semibold">Calendar</h2>
+          <div role="group" aria-label="Day or week" className="flex gap-1.5">
+            <Button size="sm" v={view === 'day' ? 'primary' : 'outline'} aria-pressed={view === 'day'} onClick={() => setView('day')}>Day</Button>
+            <Button size="sm" v={view === 'week' ? 'primary' : 'outline'} aria-pressed={view === 'week'} disabled={!weekReal} title={weekReal ? undefined : 'This server has no week plan yet.'} onClick={() => setView('week')}>Week</Button>
+          </div>
+        </div>
+        {view === 'week' && weekReal ? <WeekView /> : <NotYet part="calendar" inline />}
+      </Card>
       <Card className="overflow-hidden">
-        <CardHead title="In order" sub="The server's order. Move a task up or down with the buttons (keyboard friendly)." />
+        <CardHead title="In order" sub="The server's order. Drag a task by its handle, or focus the handle and press the up or down arrow; the buttons do the same." />
         <form className="flex gap-2 px-4 pb-3" onSubmit={(e) => { e.preventDefault(); if (title.trim()) add() }}>
           <input aria-label="New task" placeholder="Add a task" value={title} onChange={(e) => setTitle(e.target.value)} className="h-8 flex-1 rounded-md border border-zinc-300 px-2.5 text-[13px]" />
           <input aria-label="Minutes" type="number" min={1} max={2400} placeholder="min" value={minutes} onChange={(e) => setMinutes(e.target.value)} className="h-8 w-20 rounded-md border border-zinc-300 px-2 text-[13px]" />
           <Button type="submit" size="sm" disabled={!title.trim() || off}>Add</Button>
         </form>
+        <div role="group" aria-label="Filter the list" className="flex flex-wrap gap-1.5 px-4 pb-3">
+          {FILTERS.map((f) => (
+            <Button key={f.id} size="sm" v={filter === f.id ? 'primary' : 'outline'} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label} ({filterItems(today, f.id).length})</Button>
+          ))}
+        </div>
         {!r && <Loading />}
         <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
           {visible.map((i, n) => (
             <Fragment key={i.id}>
-              <li className="flex items-center gap-3 px-4 py-2.5">
+              <li
+                className={cx('flex items-center gap-3 px-4 py-2.5', drag?.from === n && 'opacity-50', drag?.over === n && drag.from !== n && 'bg-sky-50 ring-2 ring-sky-400 ring-inset')}
+                draggable={!off}
+                onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; setDrag({ from: n, over: null }) }}
+                onDragOver={(e) => { if (drag) { e.preventDefault(); if (drag.over !== n) setDrag({ ...drag, over: n }) } }}
+                onDrop={(e) => { e.preventDefault(); if (drag) move(visible[drag.from], drag.from, n); setDrag(null) }}
+                onDragEnd={() => setDrag(null)}
+              >
+                <button type="button" disabled={off} aria-label={`Reorder ${i.title}: up or down arrow moves it`} className="-ml-2 inline-flex size-8 cursor-grab items-center justify-center rounded-md text-zinc-600 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50" onKeyDown={(e) => onHandleKey(e, i, n)}><GripVertical className="size-4" aria-hidden /></button>
                 <span className="w-5 text-right text-xs text-zinc-600 tabular-nums">{n + 1}</span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">
@@ -120,13 +158,13 @@ export function Today() {
                   </p>
                 </div>
                 {i.slipped && <Button size="sm" v="ghost" onClick={() => void say(post('plan.edit', { id: i.id, remove_planned: 'yes' }))}>Keep for today</Button>}
-                <Button size="icon" v="ghost" aria-label={`Move ${i.title} up`} disabled={n === 0} onClick={() => void move(i, neighbourPosition(visible, n, -1))}><ArrowUp className="size-4" /></Button>
-                <Button size="icon" v="ghost" aria-label={`Move ${i.title} down`} disabled={n === visible.length - 1} onClick={() => void move(i, neighbourPosition(visible, n, 1))}><ArrowDown className="size-4" /></Button>
+                <Button size="icon" v="ghost" aria-label={`Move ${i.title} up`} disabled={n === 0} onClick={() => move(i, n, n - 1)}><ArrowUp className="size-4" /></Button>
+                <Button size="icon" v="ghost" aria-label={`Move ${i.title} down`} disabled={n === visible.length - 1} onClick={() => move(i, n, n + 1)}><ArrowDown className="size-4" /></Button>
                 {i.creator !== 'agents' && (
                   <Button size="sm" onClick={() => void say(post('plan.done', { id: i.id }))}><Check className="size-3.5" aria-hidden />Done</Button>
                 )}
               </li>
-              {day && over && n === day.fits - 1 && n < visible.length - 1 && (
+              {day && over && n === day.fits - 1 && n < visible.length - 1 && filter === 'all' && (
                 <li aria-label="Over capacity below this line" className="flex items-center gap-2 bg-rose-50 px-4 py-1 text-[11px] font-medium text-rose-700">
                   <span className="h-px flex-1 bg-rose-300" />
                   Over capacity below this line
@@ -135,7 +173,7 @@ export function Today() {
               )}
             </Fragment>
           ))}
-          {r && visible.length === 0 && <Empty title="Nothing planned" sub="Your list is empty." />}
+          {r && visible.length === 0 && <Empty title={today.length ? 'Nothing matches' : 'Nothing planned'} sub={today.length ? 'No task fits this filter.' : 'Your list is empty.'} />}
         </ul>
       </Card>
       {later.length > 0 && (

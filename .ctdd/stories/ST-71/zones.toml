@@ -1,0 +1,8 @@
+# ST-71 zones: format in CONTRIBUTING.md. A file not listed gets Full; the strictest declaration of any story wins.
+# Full by omission: crates/agents/src/orchestrator.rs, crates/memory/src/reach.rs (who may read which scope),
+# crates/cli/src/wiring/agents_orchestrator.rs (pass writes a message to a session).
+# Raised to Full here: arbitre_memory.rs, home of project_of (the scope rule), Std in ST-41, ST-42, ST-49 and ST-55.
+# agents_session.rs stays Std (one field on Proven). The interface (crates/web/ui, dist) is not Rust.
+Full = [
+  "crates/cli/src/wiring/arbitre_memory.rs",
+]

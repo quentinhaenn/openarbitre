@@ -1,0 +1,22 @@
+format = 1
+id = "ripgrep-3600"
+repo = "https://github.com/BurntSushi/ripgrep.git"
+pr = 3600
+title = "docs: remove duplicated word in glob parser comment"
+base = "65da28ed8056bed0fafb71f40be364bee26cf29d"
+head = "16f9b2e64a42c43a469f72260226a6c65a4c88b9"
+split = "dev"
+changed = [
+  "crates/globset/src/glob.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

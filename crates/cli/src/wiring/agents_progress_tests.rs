@@ -534,3 +534,55 @@ fn a_copy_reached_through_a_symlink_gives_no_tasks_case_18() {
     std::os::unix::fs::symlink(&secret, copies.join("s-2")).unwrap();
     assert!(task_ids(&list_with(&f, &[])[0]).is_empty());
 }
+
+fn obj<'a>(v: &'a Value, k: &str) -> &'a Value {
+    let Value::Object(o) = v else {
+        panic!("object")
+    };
+    &o[k]
+}
+
+#[test]
+fn the_kind_is_the_strongest_listed_zone_ac_52_9() {
+    let std_gen = "# c\nStd = [\n  \"a.rs\",\n]\nGen = [\"b.rs\"]\n";
+    assert_eq!(zone_kind(std_gen), "std");
+    assert_eq!(zone_kind("Gen = [\"b.rs\"]\nFull = [\n \"x\",\n]"), "full");
+    assert_eq!(zone_kind("Gen = [\n  \"b.rs\",\n]\n"), "gen");
+    assert_eq!(zone_kind("Std = []\n# Full = [\"x\"]\nGen = [\n]"), "");
+    assert_eq!(zone_kind("Std = [] # \"x\"\nGen = [\n]"), "");
+    assert_eq!(zone_kind("Generic = [\"x\"]"), "");
+    assert_eq!(zone_kind(""), "");
+}
+
+#[test]
+fn kind_and_plan_reach_the_row_for_repo_and_store_stories_ac_52_9_10() {
+    let f = fx("pr-kind");
+    let repo = f.dir.join("repo");
+    let state = r#"{"feature":"ST-90 — Synonyms","phases":{"1_story":{"status":"done"}},"plan":{"effort":"5 h","delivery":"2 PRs","watch":"T-2"}}"#;
+    plant(&repo, "ST-90", state);
+    let zones = repo.join(".ctdd/stories/ST-90/zones.toml");
+    std::fs::write(zones, "Std = [\"a\"]\n").unwrap();
+    plant(&repo, "ST-91", DONE);
+    f.up_to("st-92", 0);
+    let copy = f.dir.join("worktrees/st-92/s-1");
+    plant(&copy, "ST-92", state);
+    let zones = copy.join(".ctdd/stories/ST-92/zones.toml");
+    std::fs::write(zones, "Full = [\"a\"]").unwrap();
+    let rows = list_with(&f, &[repo.to_str().unwrap()]);
+    assert_eq!(names_of(&rows), ["ST-90", "ST-91", "st-92"]);
+    let kinds: Vec<_> = rows.iter().map(|r| txt(r, "kind")).collect();
+    assert_eq!(kinds, ["std", "", "full"]);
+    let plan = obj(&rows[0], "plan");
+    let got = [
+        txt(plan, "effort"),
+        txt(plan, "delivery"),
+        txt(plan, "watch"),
+    ];
+    assert_eq!(got, ["5 h", "2 PRs", "T-2"]);
+    assert_eq!(txt(&rows[0], "repo"), "");
+    assert_eq!(txt(&rows[0], "title"), "ST-90 — Synonyms");
+    assert_eq!(txt(&rows[1], "title"), "");
+    assert_eq!(txt(&rows[2], "title"), "ST-90 — Synonyms");
+    assert_eq!(txt(obj(&rows[1], "plan"), "effort"), "");
+    assert_eq!(txt(obj(&rows[2], "plan"), "watch"), "T-2");
+}

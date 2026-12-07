@@ -36,22 +36,35 @@ export const toProposal = (o: Obj): Proposal | null => {
   return { to, minutes, moves }
 }
 
-/** Where a move button sends the task: the stack position of its visible neighbour, so hidden (later) tasks never swallow a click. */
-export const neighbourPosition = (visible: Item[], n: number, dir: -1 | 1): number | null => visible[n + dir]?.position ?? null
+/** Where a move to row `to` sends the task: the stack position of the visible row there, so hidden (later or filtered-out) tasks never swallow a move. Null: no move. */
+export const positionAt = (visible: Item[], from: number, to: number): number | null => (to === from ? null : visible[to]?.position ?? null)
+
+export type Filter = 'all' | 'mine' | 'agents' | 'high'
+export const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'mine', label: 'Mine' },
+  { id: 'agents', label: 'From agents' },
+  { id: 'high', label: 'Urgent or high' },
+]
+
+/** Quick filters of Today (frame 04): the server has no "critical" priority, so urgent stands in for it. */
+export const filterItems = (items: Item[], f: Filter): Item[] =>
+  items.filter((i) => (f === 'mine' ? i.creator !== 'agents' : f === 'agents' ? i.creator === 'agents' : f === 'high' ? i.urgent || i.priority === 'high' : true))
 
 /** Capacity after a click on minus or plus: half-hour steps within 30 min to 24 h. */
 export const stepCapacity = (minutes: number, dir: -1 | 1): number => Math.min(1440, Math.max(30, minutes + dir * 30))
 
 export const slippedLine = (n: number) => `${n} task${n === 1 ? '' : 's'} slipped from yesterday. ${n === 1 ? 'It is' : 'They are'} marked below.`
 
-export type Session ={ id: string; role: string; state: string; tool: string; chantier: string; branch: string; copy: string; alert: string; watched: string[] }
+export type Session = { id: string; role: string; state: string; tool: string; chantier: string; branch: string; copy: string; alert: string; watched: string[]; parent: string; orchestrates: string; shown?: string; silentSecs?: number }
 
 export const toSession = (o: Obj): Session | null => {
   const id = str(o, 'id')
-  return id ? { id, role: str(o, 'role') ?? '', state: str(o, 'state') ?? 'unknown', tool: str(o, 'tool') ?? '', chantier: str(o, 'chantier') ?? '', branch: str(o, 'branch') ?? '', copy: str(o, 'copy') ?? '', alert: str(o, 'alert') ?? '', watched: strings(o, 'watched') } : null
+  return id ? { id, role: str(o, 'role') ?? '', state: str(o, 'state') ?? 'unknown', tool: str(o, 'tool') ?? '', chantier: str(o, 'chantier') ?? '', branch: str(o, 'branch') ?? '', copy: str(o, 'copy') ?? '', alert: str(o, 'alert') ?? '', watched: strings(o, 'watched'), parent: str(o, 'parent') ?? '', orchestrates: str(o, 'orchestrates') ?? '', shown: str(o, 'shown'), silentSecs: num(o, 'silent_secs') } : null
 }
 
 // The states the server reports (agents session.rs); "waiting for your answer" and "silent" are not server states yet.
+/** Server states (`state`): the orchestrator line keeps these words (ST-70 A-5). */
 export const STATE: Record<string, { label: string; dot: string }> = {
   active: { label: 'Working', dot: 'bg-emerald-600' },
   waiting_permission: { label: 'Waiting for your permission', dot: 'bg-amber-600' },
@@ -60,3 +73,39 @@ export const STATE: Record<string, { label: string; dot: string }> = {
   not_found: { label: 'Not found', dot: 'bg-rose-600' },
   unknown: { label: 'Unknown: no recent report', dot: 'bg-rose-600' },
 }
+
+/** ST-70 RG-ST70-4.1: the words of the Sessions panel (frame 03a), from `shown`. */
+export const SHOWN: Record<string, { label: string; dot: string }> = {
+  working: { label: 'Working', dot: 'bg-emerald-600' },
+  waiting_permission: { label: 'Waiting for your permission', dot: 'bg-amber-600' },
+  waiting_answer: { label: 'Waiting for your answer', dot: 'bg-amber-600' },
+  silent: { label: 'Silent', dot: 'bg-rose-600' },
+  idle: { label: 'Idle', dot: 'bg-zinc-500' },
+  finished: { label: 'Finished', dot: 'bg-sky-600' },
+  not_found: { label: 'Not found', dot: 'bg-rose-600' },
+  unknown: { label: 'Unknown: no recent report', dot: 'bg-rose-600' },
+}
+
+const FROM_STATE: Record<string, string> = { active: 'working', inactive: 'idle', stopped: 'finished' }
+
+/** The panel word of a session: `shown`, else its server `state` (server without `shown`); a word outside the list reads `unknown`. */
+export const shownOf = (s: Pick<Session, 'shown' | 'state'>): string => {
+  const w = s.shown ?? FROM_STATE[s.state] ?? s.state
+  return w in SHOWN ? w : 'unknown'
+}
+
+/** Frame 03a filters, in order, with the words each one holds. */
+export const SESSION_FILTERS: [string, string[]][] = [
+  ['All', Object.keys(SHOWN)],
+  ['Waiting for you', ['waiting_permission', 'waiting_answer']],
+  ['Working', ['working']],
+  ['Silent', ['silent']],
+  ['Idle or finished', ['idle', 'finished', 'not_found', 'unknown']],
+]
+
+/** Rows of one filter tab. */
+export const inFilter = (sessions: Session[], words: string[]): Session[] => sessions.filter((s) => words.includes(shownOf(s)))
+
+/** "No sign of activity for 40 min" (floored minutes); nothing without `silent_secs`. */
+export const silentLine = (s: Pick<Session, 'shown' | 'state' | 'silentSecs'>): string | undefined =>
+  shownOf(s) === 'silent' && s.silentSecs !== undefined ? `No sign of activity for ${Math.floor(s.silentSecs / 60)} min` : undefined

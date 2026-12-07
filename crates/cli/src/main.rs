@@ -5,6 +5,7 @@ mod mcp;
 mod modules;
 mod serve;
 mod signals;
+mod status_line;
 mod store;
 
 use std::collections::BTreeSet;
@@ -196,6 +197,9 @@ fn main() {
     let words: Vec<&str> = words.iter().map(|w| w.as_ref()).collect();
     if words.first() == Some(&"mcp") {
         std::process::exit(mcp::run(&words[1..]).into());
+    }
+    if words.first() == Some(&"status-line") {
+        std::process::exit(status_line::run(&words[1..]).into());
     }
     modules::exec_envelope_if_asked(&words);
     let scan = pre_scan(&words);

@@ -1,0 +1,83 @@
+{
+  "feature": "ST-43 — Seeing usage limits coming (US-31, reduced scope: gauges from the status line, 80 percent alert, limit-hit events, interface)",
+  "started_at": "2026-12-06T00:00:00+00:00",
+  "source": ".ctdd/cadre/04_plan.md § Après la V1 (ST-43; part of the V1 by Q-G5-2); Quentin's decisions of 2026-12-07 in arbitrations.md; wake and fallback moved to backlog.md BL-6",
+  "current_phase": "6_skeleton",
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-43/01_story.md",
+      "version": 2,
+      "note": "v1 (a3f58ba) wrongly found no consumption exposed; v2 rewritten around the status line source owned by OpenArbitre"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-43/02_specs.md",
+      "version": 4,
+      "note": "v4 folds DA iteration 1 (identity-less call is the pilot's; older window never overwrites newer; sandbox; bounds; write churn)"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-43/03_archi.md",
+      "version": 3,
+      "note": "status line documented fields cited (rate_limits.five_hour/seven_day used_percentage, resets_at; present only for Pro/Max/Ultra or gateway, account here is team); --bg behaviour unknown, live run A-1"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-43/04_plan.md",
+      "version": 4,
+      "zones": ".ctdd/stories/ST-43/zones.toml",
+      "note": "3 PRs: T-1..T-3 source, store, alert, show, entry point, settings; T-4..T-5 interface; T-6..T-8 limit-hit events (needs ST-38b), live cases, docs"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-43/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "BLOCKED",
+          "findings": {
+            "blocking": ["F-1"],
+            "major": ["F-2", "F-3"],
+            "minor": ["F-4", "F-5", "F-6"]
+          },
+          "changes_applied": true
+        },
+        {
+          "iteration": 2,
+          "verdict": "PASSE AVEC RÉSERVES",
+          "findings": {
+            "blocking": [],
+            "major": [],
+            "minor": ["F-7", "F-8"]
+          },
+          "note": "reservations accepted; no iteration 3. The earlier review of the v2 design (wake, fallback) is in commit a3f58ba",
+          "changes_applied": true
+        }
+      ]
+    },
+    "6_skeleton": {
+      "status": "pending",
+      "note": "after Quentin's answers to arbitrations.md (A-1 live run, A-2 own status line check, A-3 overview placement)"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "ddd_zone": "core",
+  "da_max_iterations": 3,
+  "arbitrations": ".ctdd/stories/ST-43/arbitrations.md",
+  "tasks": {
+    "T-1": {"status": "done", "note": "limit.rs pure usage rules, UsageReport capability, watched row, usage_invalid", "at": "2026-12-07T01:01:55Z"},
+    "T-2": {"status": "done", "note": "agents.usage.ingest, agents.limits.show, alert record (PR 1)", "at": "2026-12-07T01:16:41Z"},
+    "T-3": {"status": "done", "note": "status-line entry point, statusLine in write_files, quoting (PR 1)", "at": "2026-12-07T01:16:41Z"},
+    "T-4": {"status": "todo", "note": "usage.ts view logic and tests (PR 2)"},
+    "T-5": {"status": "todo", "note": "UsageBlock, banners, greyed entry, overview sub-line, dist (PR 2)"},
+    "T-6": {"status": "todo", "note": "limit-hit parse, port, adapter, fixtures (PR 3, needs ST-38b)"},
+    "T-7": {"status": "todo", "note": "hit events in the poll, list column, blocked count (PR 3)"},
+    "T-8": {"status": "todo", "note": "live cases (ignored), decision record, CONTRIBUTING (PR 3)"}
+  }
+}

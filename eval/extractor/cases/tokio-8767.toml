@@ -1,0 +1,30 @@
+format = 1
+id = "tokio-8767"
+repo = "https://github.com/tokio-rs/tokio.git"
+pr = 8767
+title = "rt: coalesce driver unparks in current_thread runtime"
+base = "9597b6f1bbd3338aa6722db15735f9442fba85d9"
+head = "fc0d151753b5fb10125ecef2d48f29b192c9abcf"
+split = "dev"
+changed = [
+  "tokio/src/runtime/blocking/schedule.rs",
+  "tokio/src/runtime/scheduler/current_thread/mod.rs",
+  "tokio/src/runtime/scheduler/inject.rs",
+  "tokio/src/runtime/scheduler/inject/rt_multi_thread.rs",
+  "tokio/src/runtime/scheduler/mod.rs",
+  "tokio/src/runtime/tests/loom_current_thread.rs",
+  "tokio/src/runtime/time/entry.rs",
+  "tokio/src/runtime/time/mod.rs",
+  "tokio/tests/rt_metrics.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

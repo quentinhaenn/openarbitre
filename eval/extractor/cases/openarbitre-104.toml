@@ -1,0 +1,43 @@
+format = 1
+id = "openarbitre-104"
+repo = "https://github.com/quentinhaenn/openarbitre.git"
+pr = 104
+title = "ST-07: arbitre mcp, the assistant acts through MCP"
+base = "c3fb765eb80d5e7d9a38e030edfb4b48aee459d4"
+head = "f4ec2f4ac75925333696a840b087f94a04f3ea01"
+split = "test"
+changed = [
+  ".ctdd/stories/ST-07/01_story.md",
+  ".ctdd/stories/ST-07/02_specs.md",
+  ".ctdd/stories/ST-07/03_archi.md",
+  ".ctdd/stories/ST-07/04_plan.md",
+  ".ctdd/stories/ST-07/05_da_review.md",
+  ".ctdd/stories/ST-07/history/04_plan_v1.md",
+  ".ctdd/stories/ST-07/history/05_da_review_v1.md",
+  ".ctdd/stories/ST-07/pr_body.md",
+  ".ctdd/stories/ST-07/state.json",
+  ".ctdd/stories/ST-07/zones.toml",
+  "CONTRIBUTING.md",
+  "README.md",
+  "crates/cli/Cargo.toml",
+  "crates/cli/src/main.rs",
+  "crates/cli/src/mcp/call.rs",
+  "crates/cli/src/mcp/mod.rs",
+  "crates/cli/src/mcp/server.rs",
+  "crates/cli/src/mcp/tools.rs",
+  "crates/cli/tests/mcp.rs",
+  "crates/cli/tests/support/surfaces/mcp.rs",
+  "crates/cli/tests/support/surfaces/mod.rs",
+  "docs/decisions/ST-01-dependencies.md",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

@@ -1,8 +1,8 @@
 {
-  "feature": "ST-50 — Orchestrator per project and its chat",
+  "feature": "ST-50 \u2014 Orchestrator per project and its chat",
   "started_at": "2026-12-07T00:00:00+00:00",
-  "source": ".ctdd/cadre/04_plan.md § Plan v4.3, epic 2, ST-50 (PL-17)",
-  "current_phase": "6_skeleton",
+  "source": ".ctdd/cadre/04_plan.md \u00a7 Plan v4.3, epic 2, ST-50 (PL-17)",
+  "current_phase": "done",
   "phases": {
     "1_story": {
       "status": "done",
@@ -53,7 +53,7 @@
         },
         {
           "iteration": 2,
-          "verdict": "PASSE AVEC RÉSERVES",
+          "verdict": "PASSE AVEC R\u00c9SERVES",
           "findings": {
             "blocking": [],
             "major": [],
@@ -62,17 +62,20 @@
           "changes_applied": false
         }
       ],
-      "verdict": "PASSE AVEC RÉSERVES",
+      "verdict": "PASSE AVEC R\u00c9SERVES",
       "note": "A-6 answered (b) and A-7 answered (keep) on 2026-12-07, specs v3 with `agents.orchestrator.retire`, plan v3 with T-5b; ST-38b PR 1 and PR 2 must be on main before PR 1 opens"
     },
     "6_skeleton": {
       "status": "pending"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done",
+      "note": "PR 1 and PR 2 done"
     },
     "8_review": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-50/07_review.md",
+      "note": "PR 1 and PR 2 reviewed"
     }
   },
   "ddd_zone": "core",
@@ -80,36 +83,49 @@
   "arbitrations": ".ctdd/stories/ST-50/arbitrations.md",
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "orchestrator.rs pure rules (PR 1; no ST-38b needed)"
+      "status": "done",
+      "note": "orchestrator.rs + 13 tests; wrong cases tried",
+      "at": "2026-12-07T01:07:02+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "start and the launch branch (PR 1; needs ST-38b PR 1)"
+      "status": "done",
+      "note": "start, reserved name, no merge, retire core split; wiring + binary tests",
+      "at": "2026-12-07T01:07:02+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "say and list (PR 1; needs ST-38b PR 1)"
+      "status": "done",
+      "note": "say, list",
+      "at": "2026-12-07T01:07:02+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "thread and pending messages (PR 1; needs ST-38b PR 2)"
+      "status": "done",
+      "note": "thread, pending_messages; agents_wake.rs visibility only",
+      "at": "2026-12-07T01:07:02+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "end to end, restart, documents (PR 1; needs ST-38b PR 2)"
+      "status": "done",
+      "note": "e2e in-process (restart, wake, retire+restart), decision file, CONTRIBUTING, timing 58 ms",
+      "at": "2026-12-07T01:07:02+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "UI read model and words (PR 2)"
+      "status": "done",
+      "note": "orchestrator.ts: line, thread, delivery words, session order; orchestrator.test.ts; wrong cases tried",
+      "at": "2026-12-07T06:00:00+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "project home and overview (PR 2)"
+      "status": "done",
+      "note": "Orchestrator.tsx; Project and Overview; store.run; A-7 no prompt",
+      "at": "2026-12-07T06:00:00+00:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "Sessions message box, rebuild dist (PR 2; needs ST-38b PR 2)"
+      "status": "done",
+      "note": "Sessions message box, Terminal greyed ST-51; dist rebuilt",
+      "at": "2026-12-07T06:00:00+00:00"
+    },
+    "T-5b": {
+      "status": "done",
+      "note": "retire",
+      "at": "2026-12-07T01:07:02+00:00"
     }
   }
 }

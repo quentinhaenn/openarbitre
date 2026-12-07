@@ -1,0 +1,123 @@
+format = 1
+id = "openarbitre-143"
+repo = "https://github.com/quentinhaenn/openarbitre.git"
+pr = 143
+title = "ST-42: shared memory (PR 2 of 3: T-4 to T-6)"
+base = "b8536bafbdf10db42a6a1caf98ac3775fa67c55b"
+head = "ae8c29cc7aeb92bbecbd4f6bc3a8549d5b6bfbb7"
+split = "dev"
+changed = [
+  ".ctdd/stories/ST-42/07_review.md",
+  ".ctdd/stories/ST-42/pr_body.md",
+  ".ctdd/stories/ST-42/state.json",
+  "CONTRIBUTING.md",
+  "crates/cli/src/wiring/agents.rs",
+  "crates/cli/src/wiring/agents_session.rs",
+  "crates/cli/src/wiring/arbitre.rs",
+  "crates/cli/src/wiring/arbitre_memory.rs",
+  "crates/cli/src/wiring/arbitre_memory_vocab.rs",
+  "crates/cli/src/wiring/arbitre_pilot.rs",
+  "crates/cli/tests/memory.rs",
+  "crates/cli/tests/memory_cost.rs",
+  "crates/cli/tests/memory_fresh.rs",
+  "crates/cli/tests/memory_vocab.rs",
+  "crates/cli/tests/pilot.rs",
+  "crates/cli/tests/support/memory.rs",
+  "crates/cli/tests/support/mod.rs",
+  "crates/memory/src/answer.rs",
+  "crates/memory/src/lib.rs",
+  "crates/memory/src/ops.rs",
+  "crates/memory/src/promote.rs",
+  "crates/memory/src/reconcile.rs",
+  "crates/memory/src/record.rs",
+  "crates/memory/src/tbox.rs",
+  "crates/memory/tests/ops.rs",
+  "crates/memory/tests/reconcile.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_session.rs"
+line = 5
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_session.rs"
+line = 338
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_session.rs"
+line = 348
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_session.rs"
+line = 349
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_session.rs"
+line = 350
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_session.rs"
+line = 356
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_session.rs"
+line = 369
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_session.rs"
+line = 559
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/agents_session.rs"
+line = 597
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/arbitre.rs"
+line = 380
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/arbitre.rs"
+line = 381
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/arbitre_memory.rs"
+line = 855
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/arbitre_memory.rs"
+line = 856
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/arbitre_memory.rs"
+line = 861
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/arbitre_memory.rs"
+line = 905
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/arbitre_memory_vocab.rs"
+line = 512
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/arbitre_memory_vocab.rs"
+line = 513
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/arbitre_pilot.rs"
+line = 190
+[[violation]]
+invariant = "probe-cli-no-std-fs"
+file = "crates/cli/src/wiring/arbitre_pilot.rs"
+line = 191
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

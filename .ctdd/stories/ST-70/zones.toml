@@ -1,0 +1,8 @@
+# ST-70 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/agents/src/launcher.rs (the `last_sign` port method and its Sim answer, A-6);
+# session.rs and lib.rs stay untouched.
+# agents_session.rs (Std, ST-38a), agents.rs (Std, ST-33/44/49) and adapters/claude_code.rs (Gen, ST-38a) keep their zone.
+# The interface (crates/web/ui, dist) is not Rust and has no zone.
+Std = [
+  "crates/cli/src/wiring/agents_shown.rs",
+]

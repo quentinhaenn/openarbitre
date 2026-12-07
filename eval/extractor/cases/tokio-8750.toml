@@ -1,0 +1,22 @@
+format = 1
+id = "tokio-8750"
+repo = "https://github.com/tokio-rs/tokio.git"
+pr = 8750
+title = "process: reap already-exited children in push_orphan"
+base = "a99332abcf588dea2453230f93f6171219a04a26"
+head = "e633c8f84fa01b92dcefb0e6d161dffab41e2361"
+split = "test"
+changed = [
+  "tokio/src/process/unix/orphan.rs",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

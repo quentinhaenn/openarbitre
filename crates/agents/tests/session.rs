@@ -264,10 +264,18 @@ fn a_missing_capability_marks_its_rule_watched_with_a_reason() {
             "reply to a busy session",
             "freshness of the tool's own report",
             "model in use",
-            "memory in the session"
+            "memory in the session",
+            "usage readings"
         ]
     );
-    let full = [SendReply, Resume, FreshReport, ModelEffective, Memory];
+    let full = [
+        SendReply,
+        Resume,
+        FreshReport,
+        ModelEffective,
+        Memory,
+        UsageReport,
+    ];
     let vocab = watched_rules(&full, true, false);
     assert_eq!(
         vocab.iter().map(|w| w.rule).collect::<Vec<_>>(),
@@ -278,7 +286,14 @@ fn a_missing_capability_marks_its_rule_watched_with_a_reason() {
 #[test]
 fn a_session_with_a_link_shows_the_identity_rule_and_one_without_does_not() {
     use Capability::*;
-    let full = [SendReply, Resume, FreshReport, ModelEffective, Memory];
+    let full = [
+        SendReply,
+        Resume,
+        FreshReport,
+        ModelEffective,
+        Memory,
+        UsageReport,
+    ];
     let linked = watched_rules(&full, false, true);
     let rules: Vec<_> = linked.iter().map(|w| w.rule).collect();
     assert_eq!(
