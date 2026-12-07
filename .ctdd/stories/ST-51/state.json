@@ -1,0 +1,61 @@
+{
+  "feature": "ST-51 — Terminals",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": ".ctdd/cadre/04_plan.md § Plan v4.3, epic 2, ST-51 (PL-17)",
+  "current_phase": "5_da",
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-51/01_story.md",
+      "note": "includes the transport spike result (2026-12-07)"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-51/02_specs.md",
+      "version": 1,
+      "note": "A-1 to A-4 pending; defaults = recommendations"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-51/03_archi.md",
+      "note": "SSE-style stream over Request::upgrade with explicit flush, POST input, libc::openpty child owned by serve; claude attach only; threat model T1-T9"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-51/04_plan.md",
+      "version": 1,
+      "zones": ".ctdd/stories/ST-51/zones.toml",
+      "note": "4 PRs: PR 1 agents (touches crates/agents), PR 2 serve, PR 3 interface (needs ST-50 PR 2), PR 4 optional (touches crates/agents); 760 min without PR 4"
+    },
+    "5_da": {
+      "status": "pending"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "ddd_zone": "core",
+  "da_max_iterations": 3,
+  "arbitrations": ".ctdd/stories/ST-51/arbitrations.md",
+  "tasks": {
+    "T-1": {"status": "todo", "note": "live probe of claude attach under a pty (PR 1; needs Quentin's go for one session)"},
+    "T-2": {"status": "todo", "note": "pure rules: terminal.rs (PR 1)"},
+    "T-3": {"status": "todo", "note": "attach_args, agents.terminal.open/close, record (PR 1)"},
+    "T-4": {"status": "todo", "note": "decision file, CONTRIBUTING rows (PR 1)"},
+    "T-5": {"status": "todo", "note": "pty, registry, end rules in serve/terminal.rs (PR 2)"},
+    "T-6": {"status": "todo", "note": "routes, gate, upgrade stream (PR 2)"},
+    "T-7": {"status": "todo", "note": "binary test with a fake claude (PR 2)"},
+    "T-8": {"status": "todo", "note": "measures, ST-35 addendum (PR 2)"},
+    "T-9": {"status": "todo", "note": "xterm.js amendment and CSP check (PR 3; only if A-1 (a))"},
+    "T-10": {"status": "todo", "note": "pure client: terminal.ts (PR 3)"},
+    "T-11": {"status": "todo", "note": "panel and three entry points (PR 3; needs ST-50 PR 2)"},
+    "T-12": {"status": "todo", "note": "dist and wording (PR 3)"},
+    "T-13": {"status": "todo", "note": "recent output, last steps (PR 4, optional; only if A-3 (b); touches crates/agents)"}
+  }
+}
