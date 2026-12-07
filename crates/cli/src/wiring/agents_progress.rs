@@ -72,8 +72,8 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("current", "First step not validated.", true),
         word("waiting", "plan when the plan waits for review.", true),
         word("end", "Empty, ended, outside_cycle or abandoned.", true),
-        prop("steps", "Steps in order.", true, list(object_of(step))),
-        prop("tasks", "Tasks in order.", true, list(object_of(task))),
+        prop("steps", "Steps in order.", true, list(Schema::Object(step))),
+        prop("tasks", "Tasks in order.", true, list(Schema::Object(task))),
         word("decision", "Open decision item, if any.", true),
         prop(
             "unreadable",
@@ -91,12 +91,8 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             true,
             list(string(None)),
         )],
-        vec![prop("stories", "Stories.", true, list(object_of(row)))],
+        vec![prop("stories", "Stories.", true, list(Schema::Object(row)))],
     )]
-}
-
-fn object_of(fields: Vec<Property>) -> Schema {
-    Schema::Object(fields)
 }
 
 /// RG-ST52-1, RG-ST52-3: steps and tasks of a `state.json`; `None` when it is not one.
@@ -303,11 +299,14 @@ fn store_tasks(data: &Path, name: &str) -> Vec<Task> {
     let newest = names(&copies)
         .into_iter()
         .filter_map(|session| {
-            let stories = stories_of(&copies.join(session))?;
+            let root = copies.join(session);
+            let stories = stories_of(&root).filter(|_| plain_dir(&root))?;
             let dir = names(&stories)
                 .into_iter()
                 .find(|d| d.to_lowercase() == name)?;
-            let file = stories.join(dir).join("state.json");
+            let dir = stories.join(dir);
+            let file = dir.join("state.json");
+            plain_dir(&dir).then_some(())?;
             let meta = regular(&file)?;
             Some((meta.modified().ok()?, file))
         })

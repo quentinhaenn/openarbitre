@@ -512,3 +512,25 @@ fn worktree_stories_count_in_the_cap_of_200_a7() {
     assert_eq!(rows.len(), 200);
     assert!(!names_of(&rows).contains(&"Z-extra".to_string()));
 }
+
+#[test]
+fn a_copy_reached_through_a_symlink_gives_no_tasks_case_18() {
+    let f = fx("pr-copylink");
+    f.up_to("st-52", 0);
+    let secret = f.dir.join("elsewhere");
+    plant(
+        &secret,
+        "ST-52",
+        r#"{"phases":{},"tasks":{"T-7":{"status":"done"}}}"#,
+    );
+    let copies = f.dir.join("worktrees/st-52");
+    // story directory a symlink
+    let a = copies.join("s-1/.ctdd/stories");
+    std::fs::create_dir_all(&a).unwrap();
+    std::os::unix::fs::symlink(secret.join(".ctdd/stories/ST-52"), a.join("ST-52")).unwrap();
+    assert!(task_ids(&list_with(&f, &[])[0]).is_empty());
+    // session directory a symlink
+    std::fs::remove_dir_all(copies.join("s-1")).unwrap();
+    std::os::unix::fs::symlink(&secret, copies.join("s-2")).unwrap();
+    assert!(task_ids(&list_with(&f, &[])[0]).is_empty());
+}

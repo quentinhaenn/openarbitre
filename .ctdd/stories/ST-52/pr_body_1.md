@@ -30,3 +30,6 @@ Each broken once, a named test fails: pending current step read as closed; other
 
 ### Checks
 `scripts/ci.sh` green locally; phase 8 review to be run before merge.
+
+### Phase 8 review (PR 1)
+`07_review.md`. One fix: tasks of a store story were read through a symlinked session directory or story directory inside a work copy (agent-writable), against RG-ST52-1; `store_tasks` now checks both (`a_copy_reached_through_a_symlink_gives_no_tasks_case_18`). Wrong cases tried: story-dir check removed, session-dir check removed, the test fails each time. Ponytail: `object_of` wrapper removed.
