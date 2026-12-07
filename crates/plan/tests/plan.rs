@@ -710,7 +710,8 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
             "plan.week",
             "plan.week.apply",
             "plan.arbitrate",
-            "plan.arbitrate.apply"
+            "plan.arbitrate.apply",
+            "plan.recompute"
         ]
     );
     assert!(a.iter().all(|d| d.requires_network.is_empty()));
