@@ -35,8 +35,8 @@ The server states describe what the tool reports about the process. The wirefram
 **As** the pilot, **I want** a session that should be working but shows no sign of life to be marked silent, **so that** I notice a stuck session.
 
 **Acceptance Criteria:**
-- [ ] AC-3.1 : A session whose state is `active` and whose last sign of life is older than 30 minutes is `silent`, and the list says for how long (`silent_secs`).
-- [ ] AC-3.2 : The last sign of life is read from the tool's conversation transcript (its last write time), fail-soft: when it cannot be read, the session is never called silent (arbitration A-1).
+- [ ] AC-3.1 : A session whose state is `active` and whose last sign of life is older than 30 minutes (strict) is `silent`, and the list says for how long (`silent_secs`).
+- [ ] AC-3.2 : The last sign of life is read from the tool's conversation transcripts (the latest write time of the session's own and its sub-agents'), through the launcher port, fail-soft: when it cannot be read, the session is never called silent (arbitration A-1).
 - [ ] AC-3.3 : An idle session is `idle`, never silent; a session waiting for you is never silent.
 
 ### US-4 : The Sessions screen as drawn
@@ -44,7 +44,7 @@ The server states describe what the tool reports about the process. The wirefram
 
 **Acceptance Criteria:**
 - [ ] AC-4.1 : Filters: All, Waiting for you (permission and answer), Working, Silent, Idle or finished (idle, finished, not found, unknown), each with its count; the row badge and the dot use `shown`.
-- [ ] AC-4.2 : The project home chips (01b) use the same words.
+- [ ] AC-4.2 : The sessions list of the project home (01b) uses the same words (it shares the Sessions row; the chip strip of frame 01b does not exist in the interface yet and is not built here).
 - [ ] AC-4.3 : Against a server without `shown`, the screen falls back to the `state` words (the interface may ship before the server).
 
 ## Business rules

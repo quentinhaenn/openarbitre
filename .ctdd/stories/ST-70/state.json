@@ -12,16 +12,17 @@
       "status": "done",
       "file": ".ctdd/stories/ST-70/05_da_review.md",
       "iterations": [
-        {"iteration": 1, "verdict": "PASSE AVEC RÉSERVES", "findings": {"blocking": [], "major": ["F-1", "F-2"], "minor": ["F-3", "F-4", "F-5"]}, "changes_applied": true}
+        {"iteration": 1, "verdict": "PASSE AVEC RÉSERVES", "findings": {"blocking": [], "major": ["F-1", "F-2"], "minor": ["F-3", "F-4", "F-5"]}, "changes_applied": true},
+        {"iteration": 2, "reader": "independent session", "verdict": "PASSE AVEC RÉSERVES", "findings": {"blocking": [], "major": ["F-6", "F-7", "F-8", "F-9", "F-10"], "minor": ["F-11", "F-12", "F-13", "F-14", "F-15", "F-16", "F-17", "F-18"]}, "changes_applied": true}
       ],
       "verdict": "PASSE AVEC RÉSERVES",
-      "note": "run by the writing session, not an independent reader; F-2 (silent on a long command) stays a stated ceiling"
+      "note": "iteration 1 by the writing session, iteration 2 by an independent session; new arbitration A-6, A-1 and A-5 amended; F-2 stays a stated ceiling"
     },
     "6_skeleton": {"status": "pending"},
     "7_implementation": {"status": "pending"},
     "8_review": {"status": "pending"}
   },
-  "ddd_zone": "std",
+  "ddd_zone": "std (launcher.rs is Full)",
   "da_max_iterations": 3,
   "arbitrations": ".ctdd/stories/ST-70/arbitrations.md",
   "tasks": {
