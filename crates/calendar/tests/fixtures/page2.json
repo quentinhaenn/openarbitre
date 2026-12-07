@@ -1,0 +1,7 @@
+{
+  "kind": "calendar#events",
+  "items": [
+    {"id": "a2", "status": "confirmed", "start": {"dateTime": "2026-12-07T11:00:00Z"}, "end": {"dateTime": "2026-12-07T12:00:00Z"}},
+    {"id": "a3", "status": "confirmed", "start": {"dateTime": "2026-12-07T13:00:00Z"}, "end": {"dateTime": "2026-12-07T14:00:00Z"}}
+  ]
+}

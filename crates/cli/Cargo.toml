@@ -7,6 +7,7 @@ rust-version.workspace = true
 
 [dependencies]
 arbitre-agents = { version = "0.1.0", path = "../agents" }
+arbitre-calendar = { version = "0.1.0", path = "../calendar" }
 arbitre-core = { version = "0.1.0", path = "../core" }
 arbitre-diff = { version = "0.1.0", path = "../diff" }
 arbitre-memory = { version = "0.1.0", path = "../memory" }
@@ -31,7 +32,7 @@ proptest = { workspace = true }
 
 [features]
 # Test module `test` (crates/cli/src/wiring/test.rs); never shipped (ST-03 plan P-9).
-test-actions = []
+test-actions = ["arbitre-calendar/test-actions"]
 
 # Acceptance tests spawning the binary with the test module: run with --all-features.
 [[test]]
@@ -64,6 +65,10 @@ required-features = ["test-actions"]
 
 [[test]]
 name = "conformance"
+required-features = ["test-actions"]
+
+[[test]]
+name = "calendar"
 required-features = ["test-actions"]
 
 [[test]]
