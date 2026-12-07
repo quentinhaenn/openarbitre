@@ -60,7 +60,7 @@ Rule id `RG-78-n`; each acceptance criterion (AC) is a test with literal expecte
 - `agents.setup.show` `{project}` (read; a setup session gets only its own record): one row per `agents/setup` or `agents/trust` record of the project: `repo`, `trusted`, `state` (`none` trusted and never started; `running`; `ended`), `session`, `final`, `summary`, `pending` and `applied` counts, `knowledge` rows `{id, kind, class, text, files, state}`, `epics` rows `{id, name, title, milestone, stories, state, exists}`, `dropped`. `exists` is true when the epic name is already declared in any repository (names are store-wide, P2-6) (F-5). `running` is read from the session record (`state_now`).
 - `agents.setup.mark` `{project, repo, applied: [id]}`, `pilot_only`: sets those items `applied` (idempotent); an unknown id: `setup_invalid`; no record: `setup_unknown`. Allowed after trust revocation (it records what was applied).
 - The copy is removed (`worktree_remove`) when the session has ended and no item is pending, on these events only: a `mark` that closes the last pending item, a `show` of an ended session with none pending, a new start (F-7, P2-4). A session ending with everything already marked keeps its copy until the next `show` or start.
-- `ponytail:` `show` returns every row; the ceiling is the session budget, upgrade path is server-side paging.
+- `ponytail:` `show` returns every row; the ceiling is the round limit times the rounds, upgrade path is server-side paging.
 - AC: mark `k1` twice: 1 applied; mark `k9` on a 2-item record: `setup_invalid`; after a new start the pending items are still listed; an epic whose slug is declared in another repository: `exists = true`; `show` of an ended session with no pending item: the copy is removed; session ended and last item marked: the copy is removed; a session caller of `mark`: refused.
 
 **RG-78-6 Page-by-page review in the interface (A-3, F-4, F-5, F-6, F-12).**
@@ -72,7 +72,7 @@ Rule id `RG-78-n`; each acceptance criterion (AC) is a test with literal expecte
 
 ## 4. Architecture
 
-Logic in `crates/agents` (foundation only); wiring calls it. No new dependency. Flow: `agents.trust.set` → record; `agents.setup.start` → trust check → `launch_setup` → `launch_of` with `tools` and budget → confined session → `agents.setup.submit` (repeated, then `final`) → `setup::parse` → append to the record; UI → `show`, then the existing `memory.assert` / `epic.open`, then `mark`. Reused as is: `launch_of`, `check_start`, `reserve` lock, `undo`, `release_session`, `stop_live`, `worktree_remove`, `caller`, `state_now`, `Epic::declare`, `arbitre.memory.assert` (`links`), `agents.epic.open`, `runInWindow`.
+Logic in `crates/agents` (foundation only); wiring calls it. No new dependency. Flow: `agents.trust.set` → record; `agents.setup.start` → trust check → `launch_setup` → `launch_of` with `tools` → confined session → `agents.setup.submit` (repeated, then `final`) → `setup::parse` → append to the record; UI → `show`, then the existing `memory.assert` / `epic.open`, then `mark`. Reused as is: `launch_of`, `check_start`, `reserve` lock, `undo`, `release_session`, `stop_live`, `worktree_remove`, `caller`, `state_now`, `Epic::declare`, `arbitre.memory.assert` (`links`), `agents.epic.open`, `runInWindow`.
 
 | Change | Where | Zone |
 |---|---|---|
@@ -80,7 +80,7 @@ Logic in `crates/agents` (foundation only); wiring calls it. No new dependency. 
 | error ids | `crates/agents/src/refusal.rs`, `lib.rs` | Std |
 | `LaunchSpec.tools` | `crates/agents/src/launcher.rs` | Full (list) |
 | `--restricted --tools` in `launch_args` | `crates/agents/src/adapters/claude_code.rs` | Gen |
-| setup branch of `reserve`, `launch_setup`, reserved prefix, role default, budget, session field `setup`, resume/wake refusal, `stop_live` on revoke | `crates/cli/src/wiring/agents_session.rs`, `agents_wake.rs` | Full (list) |
+| setup branch of `reserve`, `launch_setup`, reserved prefix, role default, session field `setup`, resume/wake refusal, `stop_live` on revoke | `crates/cli/src/wiring/agents_session.rs`, `agents_wake.rs` | Full (list) |
 | deny-by-default check for role `setup` at MCP dispatch | `crates/cli/src/mcp/` (dispatch) | Full (by omission: not in `scripts/full-paths.toml`) |
 | trust, start, submit, show, mark: descriptors and handlers | new `crates/cli/src/wiring/agents_setup.rs`, `agents.rs` | Std |
 | setup panel, paging, model of `show` | `Project.tsx`, new `SetupPanel.tsx`, `setup.ts`, `crates/web/dist` | Gen |
