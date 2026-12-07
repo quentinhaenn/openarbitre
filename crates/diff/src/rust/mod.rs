@@ -2,11 +2,12 @@
 
 mod cargo;
 mod parse;
+mod structure;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::facts::{
-    Extraction, Location, QName, Reader, Reference, Scope, Snapshot, Typed, Unreadable,
+    Extraction, Location, QName, Reader, Reference, Scope, Snapshot, Structure, Typed, Unreadable,
 };
 
 pub struct Rust;
@@ -80,6 +81,10 @@ impl Reader for Rust {
             read_crate(snapshot, krate, &mut out);
         }
         out
+    }
+
+    fn structure(&self, snapshot: &Snapshot, files: &[String]) -> Structure {
+        structure::structure(snapshot, files)
     }
 }
 

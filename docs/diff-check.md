@@ -66,6 +66,29 @@ The report lists `violations`, `unreadable`, `bypassed`, `suspect` (an invariant
 - **Trust.** The check trusts the code of the Action ref you pin; it only parses the repository, never runs it. A PR that edits the check itself is outside what the check can prevent: review and the judge's protected paths cover that.
 - Annotation text comes from the PR (descriptions, names, paths) and is escaped (`%`, CR, LF; `:` `,` in properties) by `action/annotate.jq`, so a description cannot forge a workflow command. The Action's inputs reach its scripts as environment variables, never as expanded text.
 
+## Decision summary: `diff summarize`, `diff summary`, `diff hook install`
+
+What a branch does to the rules, in one place: `{verdict, head, base, rules: [{name, state, violations}], zones}`. `rules` lists every rule declared at the base or the head, sorted by name; `state` is `ok`, `weakened` (alert) or `violated`; `verdict` is `fail` iff a rule is `violated`; `zones` are the zones (`Full`, `Std`, `Gen`, `Full` by omission, `[]` without a `.ctdd/stories/*/zones.toml`) of the changed files. The merge gate and the pull request panel read it.
+
+- `arbitre diff summarize [--head <sha>] [--base <rev>] [--pr <owner/repo#n>]` computes it **offline** on a throwaway checkout of the head commit (the working tree, uncommitted and untracked files never count), against the merge-base with `origin/main`, else `main`, and **stores** it under the head sha (`diff/summary/<sha>`, one `body`). Same commit and base, same bytes: nothing is written twice (`written: false`). Run it before every `git push`.
+- `--base` is computed and printed, never stored (`written: false`): the gate's input cannot be replaced by a summary against a chosen base.
+- `arbitre diff hook install` (opt-in, per clone, from the repository root) writes a `pre-push` hook that runs `summarize` for every pushed branch. It **never blocks the push**: if `arbitre` is missing or fails it prints a warning and exits 0. It honours `core.hooksPath`, replaces only its own file (marker `# arbitre-diff-summarize v1`) and refuses a foreign `pre-push` (`hook_foreign`) with the line to add by hand. Uninstall: delete the file.
+- `arbitre diff summary --pr <owner/repo#n> --head <sha>` is a **pure read** (no write, no fetch): the stored summary of that head, else computed offline when the head is in the registered clone, else `head_unavailable`.
+- `arbitre diff summarize --pr <owner/repo#n>` is the one network path: in the registered clone it runs `git fetch origin refs/pull/<n>/head` if the head is missing (60 s, only `FETCH_HEAD` is written), then computes and stores.
+- A clone is registered (`diff/clone/<owner>/<repo>`, its main working tree) by `summarize` and `hook install` run inside it, when `origin` is a GitHub URL (`git@github.com:o/r`, `https://github.com/o/r`, `ssh://git@github.com/o/r`); it is checked again at each use.
+- Enabling module `diff` is what turns the gate on: while it is off, the actions are absent and the gate reads "not available yet".
+
+| Id | Exit | Meaning |
+|---|---|---|
+| `pr_input_invalid` | 1 | locator or head outside the grammar |
+| `pr_not_local` | 1 | no stored summary and no registered clone of that repository |
+| `head_unavailable` | 1 | no stored summary, and the head is neither computed nor in the clone (or not fetchable) |
+| `check_failed_unreadable` | 1 | the check could not certify the head: unreadable file in scope, no base, bad `zones.toml`, checkout or check failure |
+| `summarize_input_invalid` | 1 | `--head` not 40 lowercase hex, or `--base` empty or an option |
+| `hook_foreign`, `hook_not_at_root` | 1 | a `pre-push` that is not ours; `hook install` not run from the repository root |
+
+Limits: a local `main` moved by the pusher moves the default base (the CI judge and the merge are the defence); the base of the clone path is not refreshed (a stale base can show a spurious `weakened`, never a spurious `violated`); records are never pruned; the hook delays the push by one check and has no timeout; `git push --no-verify` and a clone without the hook skip it (the push step covers them); `weakened` is an alert, never a verdict.
+
 ## What counts as an import (Rust)
 
 - Every `use` leaf (groups, globs, renames, `pub use`), `extern crate`, and any path written in code or in a macro argument that starts at a crate, a known module or `crate`/`self`/`super`. The location is the first character of the leaf.

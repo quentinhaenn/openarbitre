@@ -4,6 +4,7 @@ pub mod check;
 pub mod checkout;
 pub mod compare;
 pub mod eval;
+pub mod extract;
 pub mod facts;
 pub mod hook;
 pub mod invariants;
@@ -13,6 +14,7 @@ pub mod rust;
 pub mod summary;
 pub mod zones;
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 pub use check::{check_snapshot, prepare, run, run_union};
@@ -20,6 +22,8 @@ pub use facts::{Extraction, Location, QName, Reader, Reference, Snapshot, Unread
 pub use report::{Report, output_schema};
 
 use arbitre_core::{ActionError, Value};
+
+use summary::Summary;
 
 /// Readers shipped in this build; adding a language is one line here.
 pub fn readers() -> Vec<Box<dyn Reader>> {
@@ -77,4 +81,97 @@ pub fn check_against(cwd: &Path, base: Option<&str>) -> Result<Value, ActionErro
     let mut r = run_union(&at_base, &head, (&sha, changed), &snapshot, &readers);
     r.note = refused;
     r.into_result()
+}
+
+/// A summary and whether it was made against the default base (the only one that may be stored).
+pub struct Computed {
+    pub summary: Summary,
+    pub default_base: bool,
+}
+
+fn unreadable(why: impl std::fmt::Display) -> ActionError {
+    ActionError::refusal("check_failed_unreadable", why.to_string())
+}
+
+/// Rule names of an invariants text; a refused or absent file declares none.
+fn names(text: Option<String>, readers: &[&dyn Reader]) -> BTreeSet<String> {
+    let parsed = prepare(text.as_deref(), readers).ok().flatten();
+    let rules = parsed.into_iter().flat_map(|i| i.invariants);
+    rules.map(|i| i.name).collect()
+}
+
+/// Union of the zones files of the trees `shas` (strictest wins, a PR cannot lower its own zone).
+fn zones_at(root: &Path, shas: &[&str]) -> Result<zones::Zones, ActionError> {
+    let mut all = zones::Zones::default();
+    for sha in shas {
+        let files = checkout::zone_files(root, sha).map_err(unreadable)?;
+        all = all.union(&zones::parse(&files).map_err(|e| unreadable(e.0))?);
+    }
+    Ok(all)
+}
+
+/// The decision summary of `head` (default `HEAD`) against the merge-base with `base` (default
+/// `origin/main`, else `main`), checked on a data-only checkout (RG-ST64-5.1 to 6). Stores nothing.
+pub fn summarize(
+    cwd: &Path,
+    head: Option<&str>,
+    base: Option<&str>,
+) -> Result<Computed, ActionError> {
+    let root = repo::root(cwd)?;
+    let head = checkout::commit_sha(&root, head.unwrap_or("HEAD")).ok_or_else(|| {
+        ActionError::refusal(
+            "head_unavailable",
+            "the head is not a commit of this repository",
+        )
+    })?;
+    let default_base = base.is_none();
+    let Some(base) = base
+        .map(String::from)
+        .or_else(|| checkout::default_base(&root))
+    else {
+        return Err(unreadable(
+            "no base: origin/main and main are absent; pass --base",
+        ));
+    };
+    let owned = readers();
+    let readers: Vec<&dyn Reader> = owned.iter().map(|r| r.as_ref()).collect();
+    let checked = checkout::with_checkout(&root, &head, |tree| {
+        let report = match check_against(tree, Some(&base)) {
+            Ok(v) => v,
+            Err(e) if e.id() == "check_failed" => e
+                .data()
+                .cloned()
+                .ok_or_else(|| unreadable("check_failed without a report"))?,
+            Err(e) => return Err(unreadable(format!("{}: {}", e.id(), e.message()))),
+        };
+        let at_head = names(repo::read_invariants(tree).ok().flatten(), &readers);
+        Ok((report, at_head))
+    });
+    let (report, mut declared) =
+        checked.map_err(|e| unreadable(format!("cannot check out {head}: {e}")))??;
+    let Some(Value::Str(base_sha)) = summary::field(&report, "base") else {
+        return Err(unreadable("the report has no base"));
+    };
+    declared.extend(names(
+        repo::read_invariants_at(&root, base_sha).ok().flatten(),
+        &readers,
+    ));
+    let changed: Vec<String> = match summary::field(&report, "changed_files") {
+        Some(Value::List(l)) => l
+            .iter()
+            .filter_map(|v| match v {
+                Value::Str(s) => Some(s.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    let zones = zones_at(&root, &[&head, base_sha])?;
+    let zones = zones::summarize(&zones, &changed);
+    let summary =
+        summary::from_report(&head, &report, &declared, &zones).map_err(|u| unreadable(u.0))?;
+    Ok(Computed {
+        summary,
+        default_base,
+    })
 }

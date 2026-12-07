@@ -16,6 +16,7 @@ mod dayplan;
 pub mod duration;
 mod item;
 mod question;
+mod recompute;
 pub mod score;
 pub mod stack;
 mod week;
@@ -858,6 +859,7 @@ impl<S: Store> Module<S> for Plan {
         all.extend(blockact::descriptors());
         all.extend(weekplan::descriptors());
         all.extend(dayarb::descriptors());
+        all.extend(recompute::descriptors());
         all
     }
 
@@ -887,6 +889,7 @@ impl<S: Store> Module<S> for Plan {
                 "plan.week.apply" => weekplan::apply(&input, ctx, self.agenda.as_deref()).await,
                 "plan.arbitrate" => dayarb::arbitrate(ctx, self.agenda.as_deref()).await,
                 "plan.arbitrate.apply" => dayarb::apply(&input, ctx, self.agenda.as_deref()).await,
+                "plan.recompute" => recompute::recompute(ctx, self.agenda.as_deref()).await,
                 "plan.block.set" => blockact::set(&input, ctx).await,
                 "plan.block.remove" => blockact::remove(&input, ctx).await,
                 "plan.block.list" => blockact::list(ctx).await,
