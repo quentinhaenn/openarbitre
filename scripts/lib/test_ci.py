@@ -316,7 +316,7 @@ class TestJudge(unittest.TestCase):
         return judge.judge(changes, ZONES_BASE, ZONES_BASE if zones_head is None else zones_head, RS_BASE, set(labels))
 
     def test_protected_paths_red(self):
-        for path in ("scripts/lib/mutation.py", "scripts/ci.d/45-st05-prep.sh", ".github/workflows/ci.yml", ".gitleaksignore", ".cargo/config.toml"):
+        for path in ("scripts/lib/mutation.py", "scripts/ci.d/45-st05-prep.sh", ".github/workflows/ci.yml", ".gitleaksignore", ".cargo/config.toml", ".arbitre/invariants.toml"):
             rouge, lines = self.judge([path])
             self.assertTrue(rouge, path)
             self.assertTrue(any(path in l for l in lines))
