@@ -124,6 +124,16 @@ fn an_explicit_duration_is_fixed_and_never_replaced_by_a_proposal() {
     assert_eq!(h.show(&given), (10, "you".into()));
 }
 
+#[test]
+fn a_deleted_item_is_no_longer_a_correction() {
+    let h = h();
+    let (id, _, _) = h.add("relire le contrat", "gesture", Some(120));
+    assert_eq!(h.add("relire le contrat", "gesture", None).1, 75);
+    h.call("plan.delete", inp(&[("id", s(&id))]))
+        .expect("delete");
+    assert_eq!(h.add("relire le contrat", "gesture", None).1, 30);
+}
+
 /// Deterministic generator of correction histories (xorshift).
 struct Gen(u64);
 

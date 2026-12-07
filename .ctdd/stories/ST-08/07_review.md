@@ -22,3 +22,13 @@ Lean already. Ship. `fold` returns `Option` (applied), no index, no stemming, no
 
 ## Open
 Mutation catch-up: `crates/plan/src/duration.rs` (Std), `crates/plan/src/lib.rs` (Full, `Pile::corrections`, `add`).
+
+## Independent review
+
+Read from specs and diff, by a session other than the author's. Spec conformance holds: a fixed duration is written only by `plan.add/edit --minutes`, `similar` is deterministic and symmetric with no AI, proposals stay between the old proposal and the correction.
+
+- F-1 (fixed): `Pile::corrections` filter `stored != Deleted` (RG-ST08-3) survived removal; no test. Added `a_deleted_item_is_no_longer_a_correction`, which fails under the mutant.
+- F-2 (left): `is_work` in `corrections` excludes only `Knowledge`; a mutant dropping it is probably equivalent or needs a Knowledge fixture. Left for the mutation catch-up.
+- F-3 (left): `add` loads the whole `Pile` (ranking included) only to read corrections; a lighter read is possible, not worth a new path at this size.
+- F-4 (left): corrections also come from items addressed to others (any non-deleted work item with a fixed duration); RG-ST08-3 says "the pilot's work items", ambiguous. Pilot to confirm if it matters.
+- Other mutants tried (threshold, rounding, origin filter): caught. Comments and size: lean, no over-engineering found.
