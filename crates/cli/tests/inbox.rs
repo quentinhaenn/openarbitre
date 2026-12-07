@@ -4,10 +4,12 @@ mod support;
 use support::*;
 
 #[test]
-fn inbox_is_off_until_enabled_then_adds_lists_and_triages() {
+fn inbox_is_on_by_default_and_off_once_disabled_then_adds_lists_and_triages() {
     let home = tmp("inbox-flow");
     let call = |args: &[&str]| on_home(&home, args, true);
-    assert_eq!(call(&["inbox", "list"]).code, 4, "off by default");
+    assert_eq!(call(&["inbox", "list"]).code, 0, "on by default");
+    assert_eq!(call(&["module", "disable", "--module", "inbox"]).code, 0);
+    assert_eq!(call(&["inbox", "list"]).code, 4, "off once disabled");
     assert_eq!(call(&["module", "enable", "--module", "inbox"]).code, 0);
 
     let added = call(&[
