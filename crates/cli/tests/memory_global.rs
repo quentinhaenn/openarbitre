@@ -160,6 +160,31 @@ fn a_launched_session_reads_global_never_writes_it_nor_reads_another_project() {
 }
 
 #[test]
+fn a_launched_session_neither_confirms_nor_corrects_nor_reconciles_global() {
+    let f = fx("global-session-writes");
+    let id = assert_in(&f, &[], "global:employer", &[]).1["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (sid, token) = f.launch("c0");
+    let me = proven(&sid, &token);
+    for args in [
+        vec!["memory", "confirm", "--id", &id],
+        vec!["memory", "correct", "--id", &id, "--statement", "x"],
+        vec!["memory", "reconcile"],
+    ] {
+        let mut a = args.clone();
+        a.extend(["--project", "global:employer"]);
+        let (c, d) = f.mem(&vars(&me), &f.elsewhere, &a);
+        assert_eq!(
+            (c, code(&d).as_str()),
+            (1, "memory_scope_forbidden"),
+            "{args:?}"
+        );
+    }
+}
+
+#[test]
 fn a_global_note_cites_a_declared_file_but_no_session() {
     // rows 6, 7
     let f = fx("global-cite");
