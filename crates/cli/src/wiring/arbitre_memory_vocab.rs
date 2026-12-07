@@ -198,6 +198,8 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     vec![
                         word("project", "Project.", true),
                         many("statements", "At most three."),
+                        many("first", "The side `keep_first` keeps, at most three."),
+                        many("second", "The side `keep_second` keeps, at most three."),
                     ],
                 )],
             ]
@@ -406,10 +408,21 @@ fn question_show(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
         &q,
         text(input, "environment").unwrap_or_default(),
     ))?;
+    let sides = run(answer::sides(
+        env.store,
+        &q,
+        text(input, "environment").unwrap_or_default(),
+    ))?;
     let examples = found.iter().map(|(scope, statements)| {
+        let side = sides
+            .iter()
+            .find(|(s, ..)| s.partition() == scope.partition());
+        let (first, second) = side.map_or((&[][..], &[][..]), |(_, a, b)| (a, b));
         object([
             ("project", s(&scope.project)),
             ("statements", list_of(statements)),
+            ("first", list_of(first)),
+            ("second", list_of(second)),
         ])
     });
     let mut row = question_row(&q);
@@ -546,11 +559,17 @@ mod tests {
 
         /// A launched session says `kinds`.
         fn say(&self, who: &str, kind: &str, statement: &str) -> String {
-            let project = Project {
-                name: "p".into(),
-                environment: "employer".into(),
-                repos: vec!["r1".into()],
-            };
+            self.say_linked(who, kind, statement, &[])
+        }
+
+        fn say_linked(
+            &self,
+            who: &str,
+            kind: &str,
+            statement: &str,
+            links: &[(&str, &str)],
+        ) -> String {
+            let project = project();
             let attest = Attest {
                 author: who.into(),
                 verified: true,
@@ -562,13 +581,117 @@ mod tests {
                 kinds: vec![kind.into()],
                 statement: statement.into(),
                 concerns: vec![],
-                links: vec![],
+                links: links
+                    .iter()
+                    .map(|(n, t)| ((*n).into(), (*t).into()))
+                    .collect(),
                 attest,
             };
             let seed = format!("{who}-{statement}");
             let ctx = Ctx::new(&SystemClock, Author::CliUser, &seed);
             ready(ops::assert(&self.store, &ctx, &project, &req)).expect("asserted")
         }
+
+        /// The one open contradiction: `first` and `second` of its only example, then
+        /// `keep_first` answered.
+        fn show_then_keep_first(&self) -> (Value, Value) {
+            let all = self
+                .run("arbitre.memory.question.list", input([]))
+                .expect("list");
+            let q = &rows(&all, "questions")[0];
+            assert_eq!(word(q, "kind"), "contradiction");
+            let id = s(word(q, "id"));
+            let i = input([("question", id.clone()), ("environment", s("employer"))]);
+            let shown = self.run("arbitre.memory.question.show", i).expect("show");
+            let ex = &rows(&shown, "examples")[0];
+            let side = |k: &str| Value::List(rows(ex, k).to_vec());
+            let sides = (side("first"), side("second"));
+            let keep = input([("question", id), ("option", s("keep_first"))]);
+            self.run("arbitre.memory.answer", keep).expect("answered");
+            sides
+        }
+
+        fn view(&self, id: &str) -> ops::View {
+            ready(ops::read(&self.store, &project().scope(), id)).expect("read")
+        }
+    }
+
+    fn project() -> Project {
+        Project {
+            name: "p".into(),
+            environment: "employer".into(),
+            repos: vec!["r1".into()],
+        }
+    }
+
+    fn texts(l: &[&str]) -> Value {
+        Value::List(l.iter().map(|t| s(t)).collect())
+    }
+
+    #[test]
+    fn show_first_is_the_explicit_side_keep_first_keeps() {
+        let f = fx("sides-explicit");
+        let one = f.say("s-1", "finding", "the limit is 1.2");
+        let two = f.say_linked(
+            "s-2",
+            "finding",
+            "the limit is 1.4",
+            &[("contradicts", &one)],
+        );
+        let (first, second) = f.show_then_keep_first();
+        let kept = [&one, &two]
+            .into_iter()
+            .map(|id| f.view(id).summary)
+            .find(|v| !v.withdrawn)
+            .expect("one kept");
+        let (k, d) = if kept.statement == "the limit is 1.2" {
+            ("the limit is 1.2", "the limit is 1.4")
+        } else {
+            ("the limit is 1.4", "the limit is 1.2")
+        };
+        assert_eq!((first, second), (texts(&[k]), texts(&[d])));
+    }
+
+    #[test]
+    fn show_first_is_the_edge_side_keep_first_keeps() {
+        let f = fx("sides-edge");
+        let rel = input([
+            ("name", s("version_min")),
+            ("sort", s("relation")),
+            ("domain", lists(&[])),
+            ("codomain", lists(&[])),
+            ("single_valued", Value::Bool(true)),
+            ("disjoint_with", lists(&[])),
+        ]);
+        f.run("arbitre.memory.vocabulary.set", rel)
+            .expect("relation");
+        let low = f.say("s-1", "finding", "1.2");
+        let high = f.say("s-1", "finding", "1.4");
+        let app = f.say_linked(
+            "s-2",
+            "decision",
+            "app",
+            &[("version_min", &low), ("version_min", &high)],
+        );
+        let (first, second) = f.show_then_keep_first();
+        let live: Vec<String> = f
+            .view(&app)
+            .edges
+            .into_iter()
+            .filter(|e| e.edge.name == "version_min" && !e.edge.retired)
+            .map(|e| e.edge.to)
+            .collect();
+        assert_eq!(live.len(), 1, "{live:?}");
+        let (kept, gone) = if live[0] == low {
+            ((&low, "1.2"), (&high, "1.4"))
+        } else {
+            ((&high, "1.4"), (&low, "1.2"))
+        };
+        // A side is the two ends of its edge, in id order.
+        let side = |(id, v): (&String, &'static str)| {
+            texts(&if app < *id { ["app", v] } else { [v, "app"] })
+        };
+        assert_eq!((first, second), (side(kept), side(gone)));
     }
 
     fn word<'a>(v: &'a Value, k: &str) -> &'a str {

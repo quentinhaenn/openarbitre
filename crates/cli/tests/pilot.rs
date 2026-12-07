@@ -142,6 +142,7 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         "agents.settings.session-limit",
         "agents.settings.set",
         "agents.story.draft",
+        "arbitre.dirs.list",
         "arbitre.item.answer",
         "arbitre.item.choose",
         "arbitre.item.done",
@@ -159,6 +160,8 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         "arbitre.source.suspect",
         "fake-a.approve",
         "fake-b.approve",
+        "prs.account.connect",
+        "prs.account.connection",
         "prs.account.set",
         "prs.merge",
     ];

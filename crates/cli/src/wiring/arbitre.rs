@@ -13,6 +13,8 @@ use arbitre_sqlite::SqliteStore;
 use super::{Modules, get, ids};
 use crate::store::{block_on, map_apply, wait};
 
+#[path = "arbitre_dirs.rs"]
+mod dirs;
 #[path = "arbitre_item.rs"]
 mod item;
 #[path = "arbitre_memory.rs"]
@@ -216,6 +218,7 @@ pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
             ],
         )));
     }
+    all.extend(dirs::descriptors());
     all.extend(item::descriptors());
     all.extend(memory::descriptors());
     all.extend(memory_vocab::descriptors());
@@ -240,6 +243,7 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         }
         "arbitre.module.list" => list_modules(env),
         n if pilot::NAMES.contains(&n) => pilot::execute(n, input, env),
+        dirs::NAME => dirs::execute(&input, env),
         project::NAME => project::execute(name, input, env),
         n if sources::NAMES.contains(&n) => sources::execute(n, input, env),
         n if memory_vocab::NAMES.contains(&n) => memory_vocab::execute(n, input, env),

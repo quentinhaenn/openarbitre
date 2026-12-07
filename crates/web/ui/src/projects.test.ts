@@ -1,12 +1,28 @@
 // The read model of the project reading. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { GLOBAL_SCOPES, idsOf, needsNow, NO_PROJECT, only, placement, projectInput, scopesOf, toProjects, topNotes } from './projects.ts'
+import { cleanRepo, dirsInput, GLOBAL_SCOPES, idsOf, needsNow, NO_PROJECT, only, placement, projectInput, projectPage, scopesOf, toProjects, topNotes } from './projects.ts'
 
-test('the project form becomes a trimmed name and a clean repository list, and a blank name submits nothing', () => {
-  assert.deepEqual(projectInput('  acme ', 'personal', ' /a , ,/b,'), { name: 'acme', environment: 'personal', repos: ['/a', '/b'] })
-  assert.deepEqual(projectInput('x', 'employer', '')?.repos, [])
-  assert.equal(projectInput('   ', 'employer', '/a'), null)
+test('the project form becomes a trimmed name and the repository list, and a blank name submits nothing', () => {
+  assert.deepEqual(projectInput('  acme ', 'personal', ['/a', '/b']), { name: 'acme', environment: 'personal', repos: ['/a', '/b'] })
+  assert.deepEqual(projectInput('x', 'employer', [])?.repos, [])
+  assert.equal(projectInput('   ', 'employer', ['/a']), null)
+})
+
+test('a typed repository loses its trailing slashes, the root stays', () => {
+  assert.equal(cleanRepo(' /Users/me/work/ '), '/Users/me/work')
+  assert.equal(cleanRepo('/a//'), '/a')
+  assert.equal(cleanRepo('/'), '/')
+})
+
+test('only an absolute typed path asks the server for directories', () => {
+  assert.deepEqual(dirsInput('/Users/me/w'), { path: '/Users/me/w' })
+  assert.equal(dirsInput('work'), null)
+  assert.equal(dirsInput(''), null)
+})
+
+test('after creation the pilot lands on the project page, by the trimmed name', () => {
+  assert.deepEqual(projectPage(' acme '), { page: 'project', project: 'acme' })
 })
 
 const doc = {
