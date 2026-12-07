@@ -17,12 +17,14 @@ Defaults below are taken (recorded in `state.json` as "default (pending Quentin)
 - **Options**: (a) no, it goes back to review (a verdict binds the substance it judged); (b) it stays rejected.
 - **Recommendation**: (a), same rule as for acceptances. A rejection of a thing that no longer exists as written is not a rejection of the new thing.
 
-## A-4 : Lost rejections
-- **Question**: "N acceptances lost": count lost rejections too?
-- **Options**: (a) yes, both, worded `N acceptances lost, M rejections lost`; (b) acceptances only, as the sheet words it.
-- **Recommendation**: (a). A lost rejection is the more dangerous silence: the decision comes back looking new. The sheet's wording is kept when only acceptances are lost.
+## A-4 : Stale reviews (was: lost rejections)
+- **Question**: count rejections that no longer apply together with acceptances?
+- **Options**: (a) yes, both, worded `N reviews no longer apply`; (b) acceptances only.
+- **Recommendation**: (a). A rejection that no longer applies is the more dangerous silence: the decision comes back looking new. "Lost" (erased by a forced push) cannot happen with ST-27's store; the count is ST-27's `stale`, both states (re-spec, ST-27 A-2). Reworded from `N acceptances lost, M rejections lost`.
 
-## A-5 : Who can write a verdict (needs your eye, concerns ST-27 more than this story)
+## A-5 : Who can write a verdict (superseded by ST-27 A-2, pending Quentin)
+- **Status**: resolved by ST-27's store decision (option (a) below is now the rule: verdicts are store records written by the pilot only, no branch file is a source). Pending until Quentin answers ST-27 A-2; if he picks the file (its option (c)), RG-ST28-5 step 5 and RG-ST28-7 change again.
+- *Original text, kept for the record:*
 - **Question**: acceptances live in the branch's file (D-5), and the agent writes that branch. It can commit `accepted` blocks with the right digest, and ST-28's "settled" then hides those decisions from you.
 - **Options**: (a) ST-27's reader returns only verdicts corroborated by a record in your local store (the file is a shared copy, not the authority); (b) the file alone, limit documented; (c) signed blocks.
 - **Recommendation**: (a), decided at ST-27's cycle. Default for ST-28: (b) with the limit written in the docs, because the delta trusts whatever ST-27's reader returns and changes nothing when that gets stricter. If ST-27 keeps (b), "settled" is advisory, not a control.

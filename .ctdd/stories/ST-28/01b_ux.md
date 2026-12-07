@@ -5,21 +5,21 @@ The **pilot**, in the PR panel (ST-53, frames 05a to 05c "What it decides") or i
 
 ## Journey (iteration 2 of a PR)
 1. Pilot opens the PR: sees the line `since 3fa9c1e: 1 new, 1 removed, 1 modified, 3 settled`. No context change: same view as the decisions list.
-2. Reads **to review** only (5 rows at most here: new, modified, lost); settled rows are collapsed to a count and expandable.
+2. Reads **to review** only (5 rows at most here: new, modified, stale); settled rows are collapsed to a count and expandable.
 3. Gives verdicts through ST-27's gesture. Next push: back to 1.
-Forced push: step 1 shows the alert line first (see below); the pilot must re-verdict the lost rows (context change: none, they are in "to review").
+A changed decision: step 1 shows the alert line first (see below); the pilot must re-verdict the stale rows (context change: none, they are in "to review").
 
 ## Hierarchy
-1. (under 2 s) alert line when verdicts were lost, or a rejected decision reappeared. 2. The counts line. 3. `to review` rows with a marker. 4. `rejected, back`, `removed`, then `settled` (collapsed, expandable: the fields carry the ids). Markers have a text form so colour is never required: `+` new, `-` removed, `~` modified, `~!` modified after acceptance (reopened), `!` rejected and back (own section), `?` verdict lost.
+1. (under 2 s) alert line when reviews no longer apply, or a rejected decision reappeared. 2. The counts line. 3. `to review` rows with a marker. 4. `rejected, back`, `removed`, then `settled` (collapsed, expandable: the fields carry the ids). Markers have a text form so colour is never required: `+` new, `-` removed, `~` modified, `~!` review no longer applies (stale), `!` rejected and back (own section).
 
 ## Text rendering (terminal and summary; the interface shows the same fields)
 ```
-since 3fa9c1e: 1 new, 1 modified, 2 lost, 1 rejected back, 1 removed
-! 2 acceptances lost since 3fa9c1e: the decisions file is gone or lost its blocks
+since 3fa9c1e: 1 new, 1 modified, 2 stale, 1 rejected back, 1 removed
+! 2 reviews no longer apply since 3fa9c1e: their decisions changed
 to review (3)
   +  adds dependency "sha2" to crates/diff/Cargo.toml
   ~! changes dependency "regex" in Cargo.toml              (accepted before, changed)
-  ?  creates module rust:arbitre_diff::delta                (acceptance lost)
+  ~! creates module rust:arbitre_diff::delta                (rejected before, changed)
 rejected, back (1)
   !  adds migration migrations/004.sql                      (rejected before, back after an absence)
 removed (1)
@@ -41,7 +41,7 @@ First iteration: `first iteration: 7 decisions, 7 new` (with `(no earlier iterat
 Recommendation: A in text and fields; the panel may render B from the same fields later.
 
 ## Verifiable criteria
-- The first line states the previous head (7 hex) and counts; with lost verdicts an alert line comes before everything else.
-- Every row of `to review` carries one of `+ ~ ~! ? !`; `settled` rows are never listed in the text, only counted by state.
-- The text of a loss reads `N acceptances lost` exactly (singular `1 acceptance lost`), `M rejections lost` after it when M > 0.
+- The first line states the previous head (7 hex) and counts; with stale reviews an alert line comes before everything else.
+- Every row of `to review` carries one of `+ ~ ~! !`; `settled` rows are never listed in the text, only counted by state.
+- The alert reads `N reviews no longer apply` exactly (singular `1 review no longer applies`).
 - No colour needed to read any state.
