@@ -120,7 +120,7 @@ fn fresh_device_shows_only_the_foundation() {
 
 #[test]
 fn a_fresh_store_has_exactly_the_default_modules_on() {
-    // ST-65 A-2: `DEFAULT_ON` = plan, agents (inbox joins when its crate lands).
+    // ST-65 A-2: `DEFAULT_ON` = plan, agents, inbox.
     let d = dev("mod-default-on");
     let list = d.ok(&["module", "list"]);
     let mut on: Vec<&str> = list["modules"]
@@ -131,7 +131,7 @@ fn a_fresh_store_has_exactly_the_default_modules_on() {
         .map(|m| m["id"].as_str().expect("id"))
         .collect();
     on.sort_unstable();
-    assert_eq!(on, ["agents", "plan"]);
+    assert_eq!(on, ["agents", "inbox", "plan"]);
 }
 
 #[test]
