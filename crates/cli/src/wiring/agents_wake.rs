@@ -177,21 +177,21 @@ pub(super) fn push_key(gesture: &str, state: &str, stamp: &str) -> String {
 }
 
 /// The stored fields of a push, as the delivery reads them.
-struct Push {
-    id: String,
-    session: String,
-    origin: String,
-    state: String,
-    text: String,
-    attempts: u32,
-    error: String,
-    created_at: u64,
+pub(super) struct Push {
+    pub(super) id: String,
+    pub(super) session: String,
+    pub(super) origin: String,
+    pub(super) state: String,
+    pub(super) text: String,
+    pub(super) attempts: u32,
+    pub(super) error: String,
+    pub(super) created_at: u64,
     delivered_at: String,
     via: String,
     alerted: bool,
 }
 
-async fn pushes<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Push>, ActionError> {
+pub(super) async fn pushes<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Push>, ActionError> {
     let mut out = Vec::new();
     for (id, st) in view.records(PUSH).await.map_err(map_store)? {
         if st.status != Status::Present {
@@ -243,7 +243,7 @@ fn resume_error(e: &LaunchError) -> ActionError {
 }
 
 impl<R: arbitre_core::Repo> Agents<R> {
-    fn can_push(&self) -> bool {
+    pub(super) fn can_push(&self) -> bool {
         let caps = self.launcher.capabilities();
         [Capability::SendReply, Capability::Resume, Capability::Stop]
             .iter()
