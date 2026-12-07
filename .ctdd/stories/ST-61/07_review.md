@@ -76,3 +76,24 @@ net: -0 lines possible. Lean already.
 
 ## Checks run
 fmt, clippy (`-D warnings`) on `arbitre-agents` and `arbitre` with `test-actions`; tests of both crates; `npm test` (96) and `tsc --noEmit`. `scripts/ci.sh` not run.
+
+## Independent review
+
+Fresh read by a second reviewer (`reviewer` and `ponytail:ponytail-review` skills applied). Verdict: **APPROVED after one test fix** (done).
+
+- **Read-only**: `show` only calls `is_lost` (a lease probe) and reads `last_outcome`; no store write, no authorization or presence change.
+- **Never more optimistic than the truth**: `runOf` rows match RG-1.2. A lost run reads `unknown`, never `running`; failed and unknown outcomes replace the state status; `unknown` removes `go` and `done` for waiting and authorized, and the row verb and panel bar switch to "Check live state". `s.act(..., go)` appears only in the row verb and the panel bar, both behind the filter.
+- **Older than the go**: `outcome.at < authorized_at` hides it; equal times show it (conservative, consistent with `recovery`'s `o.at >= started`). Clock skew: both times come from the same host clock; a backward skew could only hide a failure that happened within the skew of the go. Accepted, same ceiling as ST-37.
+- **Check live state**: `liveCheck` calls only `agents.exec.recover` then `arbitre.source.refresh`; neither runs, grants or revokes. Recovery closes a lost run as `unknown` and launches nothing (existing ST-37 test).
+- **Backward compatibility**: `Outcome::decode` reads `cause` and `code` with `.ok()`: absent or wrong-typed gives `None`; three-key and wrong-typed records are tested.
+- **Frame 02b**: banner, no-retry sentence, "Check live state", greyed "Ask the session to check", row line and locked row action are present. Frame 07a unchanged.
+- **Mutations tried** (reverted): keep `done` under unknown (killed by `card.test.ts`); `liveCheck` ignores a refused recover (killed); `Outcome::decode` drops `code` (killed by `tests/pilot.rs`); `show` emits `at: 0` (**survived**, no server test read `at`).
+
+### Fixed
+- Commit "Assert the outcome time and copy flag in show": `crates/cli/tests/agents_exec.rs` now compares `outcome.at` and `copy_changed` of `show` with the stored record; the `at: 0` mutation now fails.
+
+### Left over (minor, not fixed)
+- A lost run with no recorded start renders "since ." (empty time): `executing_since` is missing. Cosmetic; small follow-up.
+- A `by_hand` or `decision` request with an unknown outcome also gets the "Check live state" row verb; harmless.
+- F-2 (session can re-run after unknown) stays with ST-72, as arbitrated.
+- Ponytail: nothing to cut. net: -0 lines.
