@@ -36,3 +36,27 @@ Done: where I am attached (screen, project, request, shown as a line), one line,
 - A-1: module is off by default; the screen offers an Enable button. See `arbitrations.md`.
 - A-2: "story" triage records the decision only.
 - Surfaces validate the input against the schema before `execute`, so `triage` does not re-check `to`; a direct caller bypassing that would write an unreadable status (skipped by list, reported by revalidate).
+
+## Independent review
+
+Fresh-session read of the diff (reviewer and ponytail-review skills invoked; no CI script run, targeted tests only).
+
+Verdict: merge after the two test fixes below (done).
+
+Checked and holding:
+- Triage once per entry: `friction_triaged` guard, wrong case run (guard disabled), a test fails. Unknown id refused; an unreadable record also reads as unknown.
+- Module gate: off modules are refused by the foundation before `execute`; the CLI test now pins exit code 4.
+- Inputs are checked against the schema on every surface (`serve/gate.rs`, MCP `call.rs`, CLI parser), so the `expect("just written")` calls and the unchecked `to` and `kind` cannot be reached with bad values. Text is capped at 500, screenshot at 1000, others at 200.
+- Trust boundary: the screenshot is stored as a string, never opened or fetched by the server; the UI renders it as text (no link, no `href`), and React escapes the text. Nothing is interpolated into a path or command.
+- Mutations tried (each reverted): triaged guard disabled, URL check narrowed to `http://`, text trim removed, id collision loop made a no-op (hangs, caught by timeout). All caught.
+- Reuse: error mappers copy `plan`'s (noted by the author, two copies, acceptable). No dead code found. Ponytail: nothing worth cutting (net: 0 lines).
+- Frame 08: tabs, one line, context line, Enter/Esc, pen and F key, screenshot option, count on the sidebar: covered. Screen capture itself is A-3.
+
+Fixed (own commits):
+- The CLI "off by default" assertion was `!= 0`; now `== 4`, and a bad `--to` is asserted refused (code 2).
+- The URL refusal was only tested with `https://`; added a `file://` case.
+
+Left, for Quentin:
+- The URL check is the literal `://` (as AC-2 says): `data:` or `javascript:` strings pass as a "path". Harmless today (stored and shown as text, 1000 chars max); revisit if the screenshot ever becomes a link or is read by the server.
+- Triage is read then write, not one transaction: two devices triaging the same entry at once both succeed, last write wins. Same ceiling as `plan` (`ponytail:` in `item.rs`); fine for a single-pilot inbox.
+- The screens (`Inbox.tsx`, `Capture`) have no unit test (Gen zone, project habit).
