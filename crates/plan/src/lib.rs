@@ -831,13 +831,13 @@ impl<S: Store> Module<S> for Plan {
                 "plan.capacity.show",
                 "Shows your capacity for a day.",
                 vec![],
-                dayplan::capacity_props(),
+                dayplan::capacity_show_props(),
                 false,
             ),
             action(
                 "plan.capacity.set",
-                "Changes your capacity for a day.",
-                dayplan::capacity_props(),
+                "Changes your capacity for a day, or for one weekday.",
+                dayplan::capacity_set_props(),
                 dayplan::capacity_props(),
                 true,
             ),
@@ -941,17 +941,15 @@ impl<S: Store> Module<S> for Plan {
                 for (f, v) in Weights::decode(st.as_ref()).1 {
                     problems.push(problem(category, id, "bad_weight", format!("w_{f}: {v}")));
                 }
-                if let Some(Err(v)) = st
-                    .as_ref()
-                    .and_then(|s| s.text("minutes"))
-                    .map(|t| day::decode_capacity(&t))
-                {
-                    problems.push(problem(
-                        category,
-                        id,
-                        "bad_capacity",
-                        format!("minutes: {v}"),
-                    ));
+                let bad = |name: &str, decode: fn(&str) -> Result<u32, String>| {
+                    let t = st.as_ref()?.text(name)?;
+                    decode(&t).err().map(|v| format!("{name}: {v}"))
+                };
+                let days = block::WORDS
+                    .iter()
+                    .map(|w| bad(w, day::decode_day_capacity));
+                for msg in days.chain([bad("minutes", day::decode_capacity)]).flatten() {
+                    problems.push(problem(category, id, "bad_capacity", msg));
                 }
             }
             for (category, id) in records.iter().filter(|(c, _)| c == "block") {

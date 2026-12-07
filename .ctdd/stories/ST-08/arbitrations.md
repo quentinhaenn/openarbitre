@@ -15,6 +15,3 @@ Defaults below are taken and the work continues; a different answer is cheap to 
 - **Question**: the default counts as one observation next to the corrections, so one correction moves the proposal halfway.
 - **Options**: (a) default as one observation; (b) latest correction wins.
 - **Recommendation**: (a): matches RG-7.5 "se rapproche" and converges as corrections accumulate.
-
-## Decision (pilot)
-- **Decision (Quentin, 2026-12-07):** all defaults kept (A-1 to A-3).

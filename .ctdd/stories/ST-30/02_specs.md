@@ -81,7 +81,7 @@ Production: the device directory is the platform one, `ARBITRE_AI_DIR` is ignore
 - **INV-ST30-3**: no action of the catalogue, no MCP call, no route writes the settings or the consent (nothing under the device directory is written by `call::call`). Tested over the whole catalogue (case 33).
 - **INV-ST30-4**: neither the key, the prompt, nor a provider body is printed, logged or put in an error.
 - **INV-ST30-5**: the Store, the catalogue and every non-AI action's output are identical across providers and with no provider (PROP-8, INV-17).
-- **INV-ST30-6**: `arbitre-core` is unchanged (no frozen type, schema or id changes); the crate depends on `arbitre-core`, `serde_json` and `libc` (euid, `O_NOFOLLOW`) only.
+- **INV-ST30-6**: `arbitre-core` is unchanged (no frozen type, schema or id changes); the crate depends on `arbitre-core` and `serde_json` only.
 
 ## Case matrix (literal)
 | # | Case | Input | Expected |

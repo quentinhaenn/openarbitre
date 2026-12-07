@@ -457,3 +457,104 @@ fn case_10_a_block_on_other_days_leaves_today_alone() {
     let d = m.day();
     assert_eq!((int(&d, "blocks"), int(&d, "capacity")), (0, 360));
 }
+
+// ST-75: capacity per weekday, Saturday and Sunday closed by default.
+
+fn show(m: &M) -> Value {
+    m.call("plan.capacity.show", inp(&[])).unwrap()
+}
+
+fn set_cap(m: &M, weekday: &str, minutes: i64) -> Result<Value, ActionError> {
+    m.call(
+        "plan.capacity.set",
+        inp(&[("weekday", s(weekday)), ("minutes", Value::Int(minutes))]),
+    )
+}
+
+#[test]
+fn st75_by_default_monday_to_friday_hold_the_default_and_the_weekend_is_0() {
+    let shown = show(&m(false));
+    let days: Vec<i64> = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+        .iter()
+        .map(|w| int(&shown, w))
+        .collect();
+    assert_eq!(days, [360, 360, 360, 360, 360, 0, 0]);
+    assert_eq!(int(&shown, "minutes"), 360);
+}
+
+#[test]
+fn st75_a_saturday_set_by_hand_is_open_with_or_without_a_calendar() {
+    for connected in [false, true] {
+        let m = m(connected);
+        set_cap(&m, "sat", 120).unwrap();
+        m.set("run", 60, "sat");
+        m.clock.set(NOW + 2 * DAY);
+        let d = m.day();
+        assert_eq!(text(&d, "date"), "2026-01-17");
+        assert_eq!(
+            (int(&d, "capacity"), int(&d, "blocks")),
+            (60, 60),
+            "connected {connected}: 120 less the 60 min block"
+        );
+        m.clock.set(NOW + 3 * DAY);
+        assert_eq!(int(&m.day(), "capacity"), 0, "Sunday stays closed");
+    }
+}
+
+#[test]
+fn st75_a_weekday_at_0_is_closed_like_a_weekend() {
+    let m = m(false);
+    set_cap(&m, "thu", 0).unwrap();
+    assert_eq!(int(&show(&m), "thu"), 0);
+    assert_eq!(int(&m.day(), "capacity"), 0, "2026-01-15 is a Thursday");
+    let w = m
+        .call("plan.week", inp(&[("from", s("2026-01-15"))]))
+        .unwrap();
+    let Value::List(days) = field(&w, "days") else {
+        panic!()
+    };
+    let closed: Vec<bool> = days
+        .iter()
+        .map(|d| matches!(field(d, "closed"), Value::Bool(true)))
+        .collect();
+    assert_eq!(
+        closed,
+        [true, false, true, true],
+        "Thu (set), Fri, Sat, Sun"
+    );
+}
+
+#[test]
+fn st75_the_default_changes_the_unset_weekdays_only() {
+    let m = m(false);
+    set_cap(&m, "mon", 100).unwrap();
+    m.call("plan.capacity.set", inp(&[("minutes", Value::Int(200))]))
+        .unwrap();
+    let shown = show(&m);
+    let days: Vec<i64> = ["mon", "tue", "fri", "sat", "sun"]
+        .iter()
+        .map(|w| int(&shown, w))
+        .collect();
+    assert_eq!(days, [100, 200, 200, 0, 0]);
+    assert_eq!(int(&shown, "minutes"), 200);
+}
+
+#[test]
+fn st75_an_invalid_weekday_capacity_is_refused_and_changes_nothing() {
+    let m = m(false);
+    set_cap(&m, "tue", 90).unwrap();
+    for (weekday, minutes) in [("tue", 1441), ("tue", -1), ("funday", 60), ("", 60)] {
+        let r = set_cap(&m, weekday, minutes);
+        assert_eq!(refusal(r), "capacity_out_of_range", "{weekday} {minutes}");
+    }
+    let r = m.call("plan.capacity.set", inp(&[("minutes", Value::Int(0))]));
+    assert_eq!(
+        refusal(r),
+        "capacity_out_of_range",
+        "the default is 1 to 1440"
+    );
+    let shown = show(&m);
+    assert_eq!((int(&shown, "tue"), int(&shown, "wed")), (90, 360));
+    set_cap(&m, "tue", 1440).unwrap();
+    assert_eq!(int(&show(&m), "tue"), 1440);
+}

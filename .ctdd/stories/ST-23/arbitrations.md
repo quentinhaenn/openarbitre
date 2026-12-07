@@ -14,8 +14,6 @@ Defaults below are taken (recorded in `state.json` as "default (pending Quentin)
 - **Options**: (a) the existing types and the `Reader` trait stay byte-identical; two **additive** fields on `Extraction` (`calls` reuses `Reference`, `typed` is one new struct), `Default` empty so a reader that sees neither (the test fake) changes nothing; (b) encode a call or a type as an import `Reference` (no new field, but every `never_imports` rule would then report calls and type names as imports: wrong).
 - **Recommendation**: (a).
 
-**Answer (Quentin, 2026-12-07):** default kept.
-
 ## A-3 : Shape of a violation in the report
 - **Question**: `Violation` has `imports`, meaningless for a call or a type.
 - **Options**: (a) add `rule` and `found`, keep `imports` for `never_imports` only (optional in the schema), add-only; (b) rename `imports` to `found` (reshapes ST-22 output); (c) one field per family.

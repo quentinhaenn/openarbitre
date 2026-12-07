@@ -54,6 +54,14 @@ pub fn decode_capacity(text: &str) -> Result<u32, String> {
     }
 }
 
+/// Capacity of one weekday from its stored text; `Err(text)` outside 0 to 1440 (0 = closed).
+pub fn decode_day_capacity(text: &str) -> Result<u32, String> {
+    match text.parse::<u32>() {
+        Ok(m) if m <= MAX_CAPACITY => Ok(m),
+        _ => Err(text.to_string()),
+    }
+}
+
 /// A span of epoch milliseconds, end excluded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Interval {
@@ -67,7 +75,7 @@ pub struct DayCalendar {
     pub date: String,
     /// Minutes: the base minus the busy time; 0 on a closed day.
     pub capacity: u32,
-    /// Weekend, or an absence overlaps the day.
+    /// A base of 0, or an absence overlaps the day.
     pub closed: bool,
     /// Merged counted events, clipped to the day.
     pub busy: Vec<Interval>,
@@ -94,8 +102,8 @@ fn counted(e: &Event) -> bool {
     available(e) && !e.all_day
 }
 
-/// Capacity, busy and free intervals of `date`, from the events overlapping it (any others are
-/// ignored). `None` when `date` is not a date.
+/// Capacity, busy and free intervals of `date` (`base` minutes, 0 = closed), from the events
+/// overlapping it (any others are ignored). `None` when `date` is not a date.
 pub fn calendar_day(
     base: u32,
     date: &str,
@@ -103,15 +111,12 @@ pub fn calendar_day(
     events: &[Event],
 ) -> Option<DayCalendar> {
     let win = day_bounds(date, tz)?;
-    let weekday = date.parse::<jiff::civil::Date>().ok()?.weekday();
     let overlaps = |e: &&Event| e.start < e.end && e.start < win.end && e.end > win.start;
-    let closed = matches!(
-        weekday,
-        jiff::civil::Weekday::Saturday | jiff::civil::Weekday::Sunday
-    ) || events
-        .iter()
-        .filter(overlaps)
-        .any(|e| available(e) && e.all_day);
+    let closed = base == 0
+        || events
+            .iter()
+            .filter(overlaps)
+            .any(|e| available(e) && e.all_day);
     let mut spans: Vec<Interval> = events
         .iter()
         .filter(overlaps)
@@ -175,23 +180,32 @@ fn dates(from: &str, n: u32) -> Vec<String> {
     dates
 }
 
-/// The `n` days from `from` on no events: the base, weekends closed.
+/// Capacity of each weekday, Monday first.
+pub type WeekCaps = [u32; 7];
+
+/// The capacity of `date`'s weekday; `None` when `date` is not a date.
+fn base_of(bases: &WeekCaps, date: &str) -> Option<u32> {
+    let d: jiff::civil::Date = date.parse().ok()?;
+    Some(bases[d.weekday().to_monday_zero_offset().unsigned_abs() as usize])
+}
+
+/// The `n` days from `from` on no events: the weekday capacities.
 pub(crate) fn bare_days(
-    base: u32,
+    bases: &WeekCaps,
     tz: &jiff::tz::TimeZone,
     from: &str,
     n: u32,
 ) -> Vec<DayCalendar> {
     dates(from, n)
         .iter()
-        .filter_map(|d| calendar_day(base, d, tz, &[]))
+        .filter_map(|d| calendar_day(base_of(bases, d)?, d, tz, &[]))
         .collect()
 }
 
 /// `n` consecutive dates from `from`, one agenda read for all of them.
 pub async fn read_days(
     agenda: &dyn crate::agenda::Agenda,
-    base: u32,
+    bases: &WeekCaps,
     tz: &jiff::tz::TimeZone,
     from: &str,
     n: u32,
@@ -206,7 +220,7 @@ pub async fn read_days(
     let events = agenda.events(a.start, b.end).await?;
     Ok(dates
         .iter()
-        .filter_map(|d| calendar_day(base, d, tz, &events))
+        .filter_map(|d| calendar_day(base_of(bases, d)?, d, tz, &events))
         .collect())
 }
 
