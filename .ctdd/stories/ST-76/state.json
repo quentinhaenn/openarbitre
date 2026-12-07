@@ -53,7 +53,9 @@
     },
     "8_review": {
       "status": "to_validate",
-      "note": "closing review of the story after PR 3: reviewer and ponytail-review, 07_review.md"
+      "file": ".ctdd/stories/ST-76/07_review.md",
+      "verdict": "CHANGES REQUIRED",
+      "note": "closing review after PR 3: 3 major (fix-round base stale, Light inferred from no skeleton, cap alert exits all re-capped), 4 minor; F-15 data loss: none found"
     }
   },
   "tasks": {
