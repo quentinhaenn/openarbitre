@@ -2,6 +2,7 @@
 
 pub mod baseline;
 pub mod paths;
+pub mod risk;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;

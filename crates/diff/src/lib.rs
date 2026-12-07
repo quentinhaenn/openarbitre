@@ -3,6 +3,7 @@
 pub mod check;
 pub mod checkout;
 pub mod compare;
+pub mod coverage;
 pub mod eval;
 pub mod extract;
 pub mod facts;
