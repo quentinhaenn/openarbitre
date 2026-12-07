@@ -22,3 +22,10 @@ Applied by the cycle itself with the axes of the `reviewer` skill and the format
 
 ## Ponytail
 - No new type, no trait, no dependency; one predicate shared by the plan crate and the wiring. `today` made public for the wiring rather than a second date helper.
+
+## Independent review
+
+Read adversarially on authorization: `arbitre.item.answer` is `pilot_only` and mutating, so the CLI and MCP (`check_pilot`), the generic GUI route (`presence_required`) and `/api/pilot` (presence window, `UiUser`) all gate it like the other pilot actions; it sits under `item`, so the module-enabled check sees `arbitre`. The apply is as the pilot with two writes only (planned day of the question's stored `origin_object`, `Choose` on the question); the item and the day come from the stored question, never from the input.
+
+- Finding (fixed): the `question_closed` refusal for a reopened question (active with a choice) was not covered; removing `|| q.chosen.is_some()` left every test green. Added `a_reopened_question_is_closed_and_cannot_be_answered_again` (fails under that mutation).
+- Checked, no finding: `item.done/reopen/choose` on a question return `use_item_answer`; derive checks every stored status before `Create`; retire only when the agenda is `none` or `read`; `full_catalogue_builds` passes with the `plan` module; the CONTRIBUTING line is the only contract change.
