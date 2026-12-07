@@ -78,6 +78,8 @@ pub fn show_descriptor() -> ActionDescriptor {
             out("address"),
             out("question"),
             out("session"),
+            out("why"),
+            super::subs::rows_prop(),
             prop("authorized_at", "When the go was given.", false, int()),
             out("stale_reason"),
             out("stale_instruction"),
@@ -153,6 +155,7 @@ pub fn descriptor() -> ActionDescriptor {
             text("next"),
             text("message"),
             prop("started_at", "When the run started.", false, int()),
+            super::subs::rows_prop(),
             prop("warnings", "Reading caveats.", false, list(string(None))),
             nested(
                 "answer",
@@ -298,6 +301,7 @@ impl<R: Repo> Agents<R> {
             ("revision", t("revision")),
             ("copy", t("copy")),
             ("directory", t("rel_dir")),
+            ("why", t("why")),
             ("address", t("address")),
             ("question", t("question")),
             ("session", t("session")),
@@ -322,6 +326,10 @@ impl<R: Repo> Agents<R> {
         }
         if let Some(until) = ext.deferred_until {
             o.push(("deferred_until", Value::Int(until)));
+        }
+        let subs = super::subs::rows(&st);
+        if !subs.is_empty() {
+            o.push(("subs", Value::List(subs)));
         }
         if lost && r.state == State::Executing {
             o.push(("run_lost", Value::Bool(true)));
@@ -399,7 +407,16 @@ impl<R: Repo> Agents<R> {
             let (Some((item, ext)), Some(r)) = (mine.first(), readings.first()) else {
                 return Err(not_yours());
             };
-            return Ok(single(item, ext, r));
+            let mut out = single(item, ext, r);
+            let subs = records
+                .iter()
+                .find(|(id, _)| *id == item.id)
+                .map(|(_, st)| super::subs::rows(st))
+                .unwrap_or_default();
+            if let (Value::Object(m), false) = (&mut out, subs.is_empty()) {
+                m.insert("subs".into(), Value::List(subs));
+            }
+            return Ok(out);
         }
         let t = |v: &str| Value::Str(v.into());
         let rows = mine.iter().zip(&readings).map(|((item, ext), r)| {

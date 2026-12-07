@@ -9,6 +9,7 @@ pub mod key;
 pub mod launcher;
 pub mod lease;
 pub mod limit;
+pub mod note;
 pub mod orchestrator;
 pub mod pilot;
 pub mod refusal;

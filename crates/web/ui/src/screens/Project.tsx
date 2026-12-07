@@ -9,7 +9,7 @@ import { useProjects, useRead, useStore } from '../store.tsx'
 import { needsEntries, ofProject } from '../progress.ts'
 import { Badge, Button, Card, CardHead, Empty, Loading } from '../ui.tsx'
 import { openStory, ProjectProgress, useStories } from './Progress.tsx'
-import { Row } from './Needs.tsx'
+import { Pinned, Row } from './Needs.tsx'
 import { OrchestratorLine, useOrchestrators } from './Orchestrator.tsx'
 import { Placeholder } from './Placeholder.tsx'
 import { SessionRow, useSessionAct } from './Sessions.tsx'
@@ -59,6 +59,7 @@ export function Project() {
             </ul>
             {sessions && mine.length === 0 && <Empty title="No session on this project" sub="Sessions appear as soon as an agent starts working here." />}
           </Card>
+          <Pinned cards={requests} />
           <Card className="overflow-hidden">
             <CardHead title={`${row.waiting + plans.length} waiting for you`} sub={requests.length < row.waiting ? `${row.waiting - requests.length} more are reports from agents, which this page does not list as requests yet.` : row.critical ? `${row.critical} critical` : 'Click a request for its full context.'} />
             <div className="divide-y divide-zinc-100 border-t border-zinc-100">

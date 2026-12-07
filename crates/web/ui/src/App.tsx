@@ -2,6 +2,7 @@
 import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, FolderPlus, GitPullRequest, Inbox, LayoutGrid, ListChecks, NotebookPen, Settings as Cog, SquareTerminal, TerminalSquare, X, XCircle } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { list, str } from './api.ts'
+import { isPinned, subsCount } from './card.ts'
 import { isCaptureKey, NEEDS, toFrictions } from './inbox.ts'
 import { chipText, originNote } from './presence.ts'
 import { href, useRoute, type Page } from './route.ts'
@@ -158,6 +159,32 @@ function Sidebar() {
   )
 }
 
+/** The top-bar pin (frame 10a): sub-steps ticked over all of the open requests that have some; a click lists them. */
+function PinChip() {
+  const { cards } = useStore()
+  const pinned = cards.filter(isPinned)
+  if (pinned.length === 0) return null
+  const sum = pinned.reduce((a, c) => ({ done: a.done + subsCount(c).done, total: a.total + subsCount(c).total }), { done: 0, total: 0 })
+  return (
+    <details className="relative">
+      <summary className="flex h-7 cursor-pointer list-none items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 text-xs font-medium whitespace-nowrap text-indigo-900 ring-1 ring-indigo-200">
+        <ListChecks className="size-3.5" aria-hidden />
+        In progress {sum.done}/{sum.total}
+      </summary>
+      <ul className="absolute right-0 z-20 mt-1 w-72 rounded-lg bg-white p-1 shadow-lg ring-1 ring-zinc-200">
+        {pinned.map((c) => (
+          <li key={c.id}>
+            <a className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-[13px] hover:bg-zinc-50" href={href({ page: 'needs', g: c.id })}>
+              <span className="min-w-0 flex-1 truncate">{c.title}</span>
+              <span className="text-xs text-zinc-700 tabular-nums">{subsCount(c).done}/{subsCount(c).total}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
 function TopBar({ usage }: { usage: Usage }) {
   const s = useStore()
   const r = useRoute()
@@ -178,6 +205,7 @@ function TopBar({ usage }: { usage: Usage }) {
         <span className="font-medium text-zinc-900">{r.page === 'project' ? r.project : TITLE[r.page]}</span>
       </nav>
       <UsageChips usage={usage} />
+      <PinChip />
       {p &&
         (p.open ? (
           <span className="flex h-7 items-center gap-1.5 rounded-full bg-emerald-50 pr-1 pl-2.5 text-xs font-medium whitespace-nowrap text-emerald-900 ring-1 ring-emerald-300" title="Critical targets still ask Touch ID on every go.">
