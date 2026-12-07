@@ -64,7 +64,7 @@ fn percent(f: &BTreeMap<String, String>, name: &str) -> Result<Option<u32>, Exit
         .map(|v| {
             v.parse::<u32>()
                 .ok()
-                .filter(|p| *p <= 100)
+                .filter(|p| *p <= 100 && v.bytes().all(|b| b.is_ascii_digit()))
                 .ok_or_else(|| usage(format!("--{name} must be an integer from 0 to 100")))
         })
         .transpose()
