@@ -55,8 +55,8 @@
     "T-4": {"status": "done", "note": "lib::check_against, wiring --base, precedence", "at": "2026-12-07T11:00:00+00:00"},
     "T-5": {"status": "done", "note": "action.yml, action/annotate.jq, local runs", "at": "2026-12-07T11:00:00+00:00"},
     "T-6": {"status": "done", "note": "CLI acceptance diff_base.rs, docs, glossary", "at": "2026-12-07T11:00:00+00:00"},
-    "T-7": {"status": "todo", "note": "self-test workflow, PR 2 (0.2 h)", "at": "2026-12-07"},
-    "T-8": {"status": "todo", "note": "protect action.yml in judge, PR 2 (0.2 h)", "at": "2026-12-07"}
+    "T-7": {"status": "done", "note": "diff-check.yml: self, fixture 1/0/3, escaping", "at": "2026-12-07"},
+    "T-8": {"status": "done", "note": "judge.py PROTECTED_FILES exact match + test", "at": "2026-12-07"}
   },
   "ddd_zone": "core",
   "mutation": "suspended (sprint v4.1); catch-up on crates/diff/src/{compare,check,report,repo,lib}.rs",

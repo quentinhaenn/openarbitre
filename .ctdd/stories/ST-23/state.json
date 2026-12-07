@@ -109,7 +109,7 @@
     },
     "T-6": {
       "status": "done",
-      "note": "rules.rs matrix, determinism, CLI test, dogfood rule, docs; CUT: dogfood rule (AC-3.5) deferred to a follow-up PR, the judge runs main binary on head invariants",
+      "note": "rules.rs matrix, determinism, CLI test, dogfood rule, docs; dogfood rule (AC-3.5) added by the follow-up ci-change PR after tests #205",
       "at": "2026-12-07T01:19:56+01:00"
     }
   },

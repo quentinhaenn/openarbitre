@@ -1,7 +1,7 @@
 // Page state: everything shown comes from `arbitre serve`, re-read on each change of the store.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { changes, list, num, pilot, post, read, str, Unreachable, type Obj, type Result } from './api.ts'
-import { goPlan, liveCheck, LIVE_SAID, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
+import { byDeferral, goPlan, liveCheck, LIVE_SAID, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
 import { availability, catalogueOf, modulesOf, type Availability, type Mod } from './greyed.ts'
 import { ACTION, toProjects, type Projects } from './projects.ts'
 import { closeWindow, enrol, openWindow, readPresence, removeAuthenticator, touchId, type Presence } from './presence.ts'
@@ -80,7 +80,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [gen, setGen] = useState(0)
   const [catalogue, setCatalogue] = useState<Set<string> | null>(null)
   const [modules, setModules] = useState<Mod[] | null>(null)
-  const [cards, setCards] = useState<Card[]>([])
+  const [listed, setCards] = useState<Card[]>([])
+  const [now, setNow] = useState(() => Date.now())
+  const cards = useMemo(() => byDeferral(listed, now), [listed, now])
+  // a deferral ends on its own: re-read the clock at the earliest end
+  useEffect(() => {
+    const ahead = listed.flatMap((c) => (c.deferredUntil !== undefined && c.deferredUntil > Date.now() ? [c.deferredUntil] : []))
+    if (!ahead.length) return
+    const t = setTimeout(() => setNow(Date.now()), Math.min(...ahead) - Date.now() + 250)
+    return () => clearTimeout(t)
+  }, [listed, now])
   const [recent, setRecent] = useState<Card[]>([])
   const seen = useRef(new Set<string>())
   const [loaded, setLoaded] = useState(false)
@@ -105,6 +114,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     active.forEach((c) => seen.current.add(c.id))
     const left = all.filter((x) => !x.active && seen.current.has(x.card.id)).map((x) => x.card)
     setCards(active)
+    setNow(Date.now())
     setRecent(left.reverse())
     setPresence(await readPresence())
     setLoaded(true)

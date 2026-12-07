@@ -52,6 +52,7 @@ For each key `k`, with `E` the own blocks of key `k` inside the window and `w` t
 - Nothing is written to the store; the stack is unchanged whatever happens (the rule has no handle on it).
 - A later run (`read` then `reconcile` then `apply`) completes the work from the re-read calendar: a create that succeeded before the failure is seen and not repeated.
 - Port contract added here: `create` of a block whose key already exists among the own blocks is `Refused`, as Google refuses a client-chosen event id that exists (ST-15b). Two devices applying from the same plan then cannot both create.
+- Same reason, `create` of a block whose key is not well-formed (`<YYYY-MM-DD>/<token>`) is `Refused`: `own_blocks` would never return it, so every run would create it again (case 34).
 - `sync` precondition (caller's duty, ST-15b's wiring): `wanted` was drawn against a calendar that was really read (ST-14 `writable`), and the window is whole local days, never cut by the clock. A wanted list drawn on a bare calendar would move or delete real blocks.
 - Known ceiling: a block of key `k` that the pilot moved **outside the read window** is not seen, so `create` of `k` is `Refused` on each run and `k` shows in `skipped` until the window reaches it (then it is seen, touched, kept). Nothing is duplicated; ST-16 decides what such a move means.
 

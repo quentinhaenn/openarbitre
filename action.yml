@@ -40,7 +40,8 @@ runs:
         BASE: ${{ inputs.base }}
         WORKDIR: ${{ inputs.working-directory }}
       run: |
-        set -uo pipefail
+        # shell: bash runs with -e; the exit code is captured below
+        set +e -u -o pipefail
         cd "$WORKDIR" || exit 3
         args=(diff check)
         if [ -n "$BASE" ]; then

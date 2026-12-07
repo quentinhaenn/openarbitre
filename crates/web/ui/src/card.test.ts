@@ -2,12 +2,53 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse, UNEXPECTED, type Obj, type Result } from './api.ts'
-import { DISMISS_NOTE, liveCheck, folder, goPlan, levelOf, outcomeLine, pilotCall, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
+import { byDeferral, deferChoices, deferredLine, isDeferred, DISMISS_NOTE, liveCheck, folder, goPlan, levelOf, outcomeLine, pilotCall, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
 
 const show = (extra: Obj = {}): Obj => ({
   id: 'g1', title: 'Deploy it', form: 'authorize', state: 'waiting', playable: true, verified: true, critical: false,
   fingerprint: 'fp1', modified_at: 100, command: 'deploy.sh', scope: 'merge', target: 'prod-eu', blockers: [],
   objects: [{ kind: 'code_review', locator: 'o/r#7', seen_version: '7' }], options: [], steps: [], ...extra,
+})
+
+test('a deferral is read from show and sent as a pilot call with the usual seen', () => {
+  assert.equal(toCard(show())!.deferredUntil, undefined)
+  const c = toCard(show({ deferred_until: 5000 }))!
+  assert.equal(c.deferredUntil, 5000)
+  assert.deepEqual(pilotCall(c, { t: 'defer', minutes: 60 }), { name: 'agents.gesture.defer', body: { input: { id: 'g1', minutes: 60 }, seen: { fingerprint: 'fp1', version: 7 } } })
+  assert.deepEqual(c.actions.map((a) => a.t), ['go', 'sendBack', 'done'], 'the state and its actions are unchanged')
+})
+
+test('deferred means still ahead: equal is not deferred, and a passed time is not', () => {
+  const at = (n?: number) => ({ deferredUntil: n })
+  assert.equal(isDeferred(at(1001), 1000), true)
+  assert.equal(isDeferred(at(1000), 1000), false)
+  assert.equal(isDeferred(at(999), 1000), false)
+  assert.equal(isDeferred(at(), 1000), false)
+})
+
+test('deferred cards go below the others, each group keeping its order, and come back when the time passes', () => {
+  const l = [{ id: 'a', deferredUntil: 2000 }, { id: 'b' }, { id: 'c', deferredUntil: 500 }, { id: 'd', deferredUntil: 3000 }, { id: 'e' }]
+  assert.deepEqual(byDeferral(l, 1000).map((c) => c.id), ['b', 'c', 'e', 'a', 'd'])
+  assert.deepEqual(byDeferral(l, 2500).map((c) => c.id), ['a', 'b', 'c', 'e', 'd'])
+  assert.deepEqual(byDeferral(l, 5000).map((c) => c.id), ['a', 'b', 'c', 'd', 'e'])
+})
+
+test('the line says when the request comes back', () => {
+  assert.equal(deferredLine({ deferredUntil: 14 * 3600000 + 2 * 60000 }), 'Reminds you at 14:02 UTC')
+})
+
+test('the choices: an hour, this afternoon only before noon, tomorrow at 9', () => {
+  assert.deepEqual(deferChoices(new Date(2026, 11, 7, 10, 30)), [
+    { label: 'in 1 hour', minutes: 60 },
+    { label: 'this afternoon', minutes: 210 },
+    { label: 'tomorrow', minutes: 1350 },
+  ])
+  assert.deepEqual(deferChoices(new Date(2026, 11, 7, 12, 0)), [
+    { label: 'in 1 hour', minutes: 60 },
+    { label: 'tomorrow', minutes: 1260 },
+  ])
+  assert.deepEqual(deferChoices(new Date(2026, 11, 7, 11, 59, 30)).map((d) => d.label), ['in 1 hour', 'this afternoon', 'tomorrow'])
+  assert.equal(deferChoices(new Date(2026, 11, 7, 23, 0)).at(-1)!.minutes, 600)
 })
 
 test('a waiting authorize card offers go, send back and done', () => {
