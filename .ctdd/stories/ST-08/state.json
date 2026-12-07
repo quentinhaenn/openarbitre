@@ -1,0 +1,43 @@
+{
+  "feature": "ST-08 — Correct durations, the tool learns",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": ".ctdd/cadre/history/04_plan_v3.md § ST-08",
+  "current_phase": "8_review",
+  "phases": {
+    "1_story": { "status": "done", "file": ".ctdd/stories/ST-08/01_story.md" },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-08/02_specs.md",
+      "questions_for_quentin": ["A-1", "A-2", "A-3"],
+      "note": "defaults taken, see arbitrations.md"
+    },
+    "3_archi": { "status": "done", "file": ".ctdd/stories/ST-08/03_archi.md" },
+    "4_plan": { "status": "done", "file": ".ctdd/stories/ST-08/04_plan.md", "zones": ".ctdd/stories/ST-08/zones.toml" },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-08/05_da_review.md",
+      "iterations": [
+        {
+          "iteration": 1,
+          "verdict": "PASSE AVEC RÉSERVES",
+          "findings": { "blocking": [], "major": ["F-1", "F-2", "F-3"], "minor": ["F-4", "F-5"] },
+          "changes_applied": true
+        }
+      ]
+    },
+    "6_skeleton": { "status": "done", "note": "no separate skeleton: pure module, tests written with the code" },
+    "7_impl": {
+      "status": "done",
+      "mutation": "suspended; catch-up targets: crates/plan/src/duration.rs, crates/plan/src/lib.rs"
+    },
+    "8_review": { "status": "done", "file": ".ctdd/stories/ST-08/07_review.md" }
+  },
+  "tasks": {
+    "T-1": { "status": "done", "note": "duration.rs tokens, similar, propose with unit tests", "at": "2026-12-07T00:00:00+00:00" },
+    "T-2": { "status": "done", "note": "Pile::corrections, add proposes without minutes", "at": "2026-12-07T00:00:00+00:00" },
+    "T-3": { "status": "done", "note": "tests/durations.rs: generator and integration", "at": "2026-12-07T00:00:00+00:00" },
+    "T-4": { "status": "done", "note": "fmt, clippy, tests green; 9 wrong cases tried; review", "at": "2026-12-07T00:00:00+00:00" }
+  },
+  "ddd_zone": "supporting",
+  "da_max_iterations": 3
+}

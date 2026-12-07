@@ -1,0 +1,10 @@
+# ST-64 zones: nothing is lowered. summary.rs feeds the merge gate, so it stays Full (default);
+# repo.rs gets a visibility change only and stays Full. wiring/diff.rs is Gen (ST-24).
+Std = [
+  "crates/diff/src/zones.rs",
+  "crates/diff/src/checkout.rs",
+  "crates/diff/src/hook.rs",
+]
+Gen = [
+  "crates/cli/src/wiring/diff.rs",
+]

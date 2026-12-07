@@ -10,13 +10,13 @@
       "file": ".ctdd/stories/ST-25/01_story.md",
       "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7"],
       "answers": {
-        "A-1": "default (pending Quentin): 40 cases, may stop at 30",
-        "A-2": "default (pending Quentin): 16 from this repository, 24 from tokio, ripgrep, regex, lemmy",
-        "A-3": "default (pending Quentin): hit = (category, file) pair; lines a follow-up",
-        "A-4": "default (pending Quentin): dev/test split, 1 in 4 held out by head hash",
-        "A-5": "default (pending Quentin): set committed in eval/extractor/, references only",
-        "A-6": "default (pending Quentin): Quentin labels from scratch; agent draft only as a later second reader",
-        "A-7": "default (pending Quentin): targets decided once the first numbers exist; gates have no default"
+        "A-1": "Quentin 2026-12-07: accepted as recommended: 40 cases, may stop at 30",
+        "A-2": "Quentin 2026-12-07: accepted as recommended: 16 from this repository, 24 from tokio, ripgrep, regex, lemmy",
+        "A-3": "Quentin 2026-12-07: accepted as recommended: hit = (category, file) pair; lines a follow-up",
+        "A-4": "Quentin 2026-12-07: accepted as recommended: dev/test split, 1 in 4 held out by head hash",
+        "A-5": "Quentin 2026-12-07: accepted as recommended: set committed in eval/extractor/, references only",
+        "A-6": "Quentin 2026-12-07: accepted as recommended: Quentin labels from scratch; agent draft only as a later second reader",
+        "A-7": "Quentin 2026-12-07: accepted as recommended: targets decided once the first numbers exist; gates have no default"
       }
     },
     "1b_ux": {"status": "done", "file": ".ctdd/stories/ST-25/01b_ux.md"},

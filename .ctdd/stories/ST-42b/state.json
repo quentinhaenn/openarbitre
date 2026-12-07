@@ -1,0 +1,16 @@
+{
+  "feature": "ST-42b - A bound session acts on its own project's notes only (security fix)",
+  "current_phase": "8_review",
+  "cycle": "light",
+  "phases": {
+    "1_story": {"status": "done", "file": ".ctdd/stories/ST-42b/01_story.md"},
+    "7_implementation": {"status": "done"},
+    "8_review": {"status": "done", "file": ".ctdd/stories/ST-42b/07_review.md"}
+  },
+  "tasks": {
+    "T-1": {"status": "done", "note": "ops::in_scope", "at": "2026-12-07"},
+    "T-2": {"status": "done", "note": "trace_action check for a bound session", "at": "2026-12-07"},
+    "T-3": {"status": "done", "note": "4 tests, wrong case tried per action", "at": "2026-12-07"},
+    "T-4": {"status": "done", "note": "review done, CI, PR", "at": "2026-12-07"}
+  }
+}

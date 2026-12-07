@@ -124,6 +124,15 @@ pub struct Reference {
     pub target: QName,
 }
 
+/// A type leaf of a binding's declared type; `ty` as written, `name` the binding's identifier.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Typed {
+    pub at: Location,
+    pub from: QName,
+    pub name: String,
+    pub ty: QName,
+}
+
 /// Which invariants an unreadable file may concern (RG-ST22-3.3, D-11).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Scope {
@@ -145,6 +154,9 @@ pub struct Extraction {
     /// Every module found, unreadable files included.
     pub modules: Vec<QName>,
     pub references: Vec<Reference>,
+    /// Resolved calls of functions and macros (ST-23).
+    pub calls: Vec<Reference>,
+    pub typed: Vec<Typed>,
     pub unreadable: Vec<Unreadable>,
     /// Handled extension but no identity (no package, custom target path).
     pub not_checked: Vec<String>,

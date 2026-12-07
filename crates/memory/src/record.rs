@@ -68,7 +68,29 @@ pub struct Project {
     pub repos: Vec<String>,
 }
 
+/// Name of the global scope; no project can take it.
+pub const GLOBAL: &str = "global";
+
+impl Scope {
+    /// The global scope of an environment (ST-55).
+    pub fn global(environment: &str) -> Self {
+        Self {
+            project: GLOBAL.into(),
+            environment: environment.into(),
+        }
+    }
+}
+
 impl Project {
+    /// The global scope as a project, citing any of `repos` (those of the environment).
+    pub fn global(environment: &str, repos: Vec<String>) -> Self {
+        Self {
+            name: GLOBAL.into(),
+            environment: environment.into(),
+            repos,
+        }
+    }
+
     pub fn scope(&self) -> Scope {
         Scope {
             project: self.name.clone(),

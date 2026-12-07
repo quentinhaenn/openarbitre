@@ -1,9 +1,10 @@
-// Knowledge (what a project knows): real search and read (`arbitre.memory.*`), one project at a time. Global notes and links from a request are greyed.
+// Knowledge (what a project knows): real search and read (`arbitre.memory.*`), one scope at a time, a project or a global scope; the notes of a request are in its panel.
 import { BookOpen, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { list, num, str, strings, type Obj } from '../api.ts'
 import { useRead, useStore } from '../store.tsx'
-import { Badge, Button, Card, cx, Empty, NotYet } from '../ui.tsx'
+import { GLOBAL_SCOPES } from '../projects.ts'
+import { Badge, Button, Card, cx, Empty } from '../ui.tsx'
 
 type Note = { id: string; statement: string; kinds: string[]; author?: string; verified: boolean; withdrawn: boolean }
 const toNote = (o: Obj): Note | null =>
@@ -39,7 +40,8 @@ function DeclareProject() {
 
 export function Knowledge() {
   const projects = useRead('arbitre.memory.project.list')
-  const names = projects?.ok ? list(projects.data, 'projects').flatMap((p) => str(p, 'name') ?? []) : []
+  const declared = projects?.ok ? list(projects.data, 'projects').flatMap((p) => str(p, 'name') ?? []) : []
+  const names = projects?.ok ? [...declared, ...GLOBAL_SCOPES] : []
   const [project, setProject] = useState('')
   const [q, setQ] = useState('')
   const [words, setWords] = useState('')
@@ -56,11 +58,11 @@ export function Knowledge() {
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">{project ? `What ${project} knows` : 'Knowledge'}</h1>
-        <p className="text-zinc-600">Notes written by the sessions of one project. Other projects are not searched.</p>
+        <p className="text-zinc-600">Notes of one project, or global notes (`global:employer`, `global:personal`) that hold across projects. One scope is searched at a time.</p>
       </div>
-      {projects?.ok && names.length === 0 && <Empty icon={BookOpen} title="No project declared" sub="Knowledge is kept per project: declare one below." />}
+      {projects?.ok && declared.length === 0 && <Empty icon={BookOpen} title="No project declared" sub="Knowledge is kept per project: declare one below." />}
       {projects?.ok &&
-        (names.length === 0 ? (
+        (declared.length === 0 ? (
           <DeclareProject />
         ) : (
           <details>
@@ -103,7 +105,6 @@ export function Knowledge() {
           )}
         </div>
       )}
-      <NotYet part="knowledge" inline />
     </div>
   )
 }

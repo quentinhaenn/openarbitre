@@ -23,16 +23,22 @@ use crate::store::{map_apply, map_item, map_store};
 mod chantier;
 #[path = "agents_end.rs"]
 mod end;
+#[path = "agents_epic.rs"]
+mod epic;
 #[path = "agents_exec.rs"]
 mod exec;
 #[path = "agents_pilot.rs"]
 mod pilot;
+#[path = "agents_progress.rs"]
+mod progress;
 #[path = "agents_reply.rs"]
 mod reply;
 #[path = "agents_role.rs"]
 mod role;
 #[path = "agents_session.rs"]
 mod session;
+#[path = "agents_wake.rs"]
+mod wake;
 pub(crate) use session::{Proven, proven, session_facts};
 
 pub(crate) use exec::{ENVELOPE, envelope};
@@ -63,6 +69,12 @@ impl<R> Agents<R> {
     #[cfg(test)]
     fn with_docker(mut self, docker: impl Docker + 'static) -> Self {
         self.docker = Box::new(docker);
+        self
+    }
+
+    #[cfg(test)]
+    fn with_launcher(mut self, launcher: impl Launcher + 'static) -> Self {
+        self.launcher = Box::new(launcher);
         self
     }
 
@@ -826,8 +838,11 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
         .chain(exec::descriptors())
         .chain(session::descriptors())
         .chain(role::descriptors())
+        .chain(wake::descriptors())
         .chain(chantier::descriptors())
+        .chain(progress::descriptors())
         .chain(end::descriptors())
+        .chain(epic::descriptors())
         .collect()
     }
 
@@ -855,11 +870,18 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 session::LIST => self.session_list(ctx).await,
                 session::STOP => self.session_stop(&input, ctx).await,
                 session::REFRESH => self.session_refresh(ctx).await,
+                wake::RESUME => self.session_resume(&input, ctx).await,
+                wake::UNLINKED => self.session_unlinked(&input, ctx).await,
+                wake::ATTACH => self.session_attach(&input, ctx).await,
+                wake::SEND => self.session_send(&input, ctx).await,
+                wake::PUSH_LIST => self.push_list(&input, ctx).await,
                 role::SET => self.role_set(&input, ctx).await,
                 role::LIST => self.role_list(ctx).await,
                 session::SESSION_LIMIT => session::session_limit(&input, ctx).await,
                 n if chantier::NAMES.contains(&n) => self.chantier_action(n, &input, ctx).await,
+                progress::LIST => self.progress_list(&input, ctx).await,
                 n if end::NAMES.contains(&n) => self.end_action(n, &input, ctx).await,
+                n if epic::NAMES.contains(&n) => self.epic_action(n, &input, ctx).await,
                 exec::RUN => self.run_action(&input, ctx).await,
                 exec::INTERRUPT => self.interrupt(&input, ctx).await,
                 exec::RECOVER => self.recover(ctx).await,
