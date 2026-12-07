@@ -11,7 +11,8 @@ Same pipeline as ST-24, with a store at the end:
 summarize:  root → head sha → data-only checkout → check_against(base) → report
             → declared names + zones → summary::from_report → store_summary
 summary:    stored_summary(head) ── hit ──────────────────────────────→ answer
-                    └─ miss → clone entry → (fetch refs/pull/n/head) → same pipeline in the clone → store → answer
+                    └─ miss → clone entry → head present? → same pipeline in the clone → answer (no store, no fetch)
+summarize --pr: clone entry → (fetch refs/pull/n/head if missing) → same pipeline in the clone → store
 hook:       pre-push (sh) → arbitre diff summarize --head <sha>  (always exit 0)
 ```
 
@@ -24,7 +25,7 @@ hook:       pre-push (sh) → arbitre diff summarize --head <sha>  (always exit 
 | `zones.toml` parse, glob, zone of a path | `crates/diff/src/zones.rs` (new) | Std | Pure convention reader, caught by tests with literal expectations; not a trust boundary on its own (its output only fills `zones`). |
 | Data-only checkout, zone-file and invariants reads at a sha, origin parse | `crates/diff/src/checkout.rs` (new) | Std | I/O shell around `git`, same hardened helper as `repo.rs` (made `pub(crate)`, a one-word visibility change in a Full file, no behaviour change). |
 | Hook text and install | `crates/diff/src/hook.rs` (new) | Std | Pure text + one file write; the invariant "exit 0" is tested by running the script. |
-| Actions, store read/write, clone entries, the one `git fetch` | `crates/cli/src/wiring/diff.rs` | Gen (as ST-24) | Wiring only; the logic it calls is in `arbitre-diff`, except the fetch (network belongs to the wiring, INV-ST64-4). |
+| Actions, store read/write, clone entries, the one `git fetch` (`summarize --pr` only) | `crates/cli/src/wiring/diff.rs` | Gen (as ST-24) | Wiring only; the logic it calls is in `arbitre-diff`, except the fetch (network belongs to the wiring, INV-ST64-4). |
 | Locator grammar | `crates/sources/src/forge.rs`: `pub fn pr_locator` | unchanged zone | One grammar for two callers (ST-33 reads, ST-64): `argv` calls it (boy-scout). |
 
 `arbitre-diff` stays a library with no store and no network: it never sees `ModuleStore`. The wiring owns `store_summary` / `stored_summary` (a few lines over `ModuleStore::{state, apply}`) because they speak the store; the **codec** (`to_body`, `from_body`) is in `summary.rs` and is what the tests hit.
@@ -47,12 +48,12 @@ Hooks run under `sh`; Windows git ships `sh`. The script is a fixed `const &str`
 ### One `body` field, the contract object
 The record is the contract output encoded by the core's `encode`. A reader needs no schema migration while keys are add-only (the consumers ignore unknown keys; `from_body` accepts them). `decisions` (ST-26) is one more key later. A record is valid iff its `head` equals its id (INV-ST64-6): a copied or mis-keyed record is ignored, never answered.
 
-### The read action fills a cache (D-5)
-Alternatives: (a) `diff.summary` never writes and the fallback recomputes on each call, costing a fetch and a check on every panel refresh of an unsummarized PR (the panel lists PRs: unacceptable); (b) declare it `mutating: true`, which moves it to POST on the read route and breaks the agreed contract ("read-only for the caller", ST-53's `(run.call)` and the panel's GET); (c) as built: declared read-only, the fill is an idempotent write of a content-addressed record in the module's own namespace. Chosen (c) with the cost named: MCP's `readOnlyHint` is then slightly untrue and a GET can touch the store once per sha. Q-4 asks Quentin to confirm or pick (a)/(b).
+### The read action is a pure read (D-5)
+`diff.summary` writes nothing: no store write, no `git fetch` (it would write objects into a clone). Reason: the interface reads it through the GET route, and "no write by GET" is frozen (ST-35 INV-166). Alternatives: (a) as built, compute offline without storing when the head is in the clone, else `head_unavailable`; (b) declare it `mutating: true` (POST on the read route, breaks the agreed contract and ST-53's panel GET); (c) fill a cache on a miss (rejected: a GET would write). Chosen (a), decided by the orchestrator 2026-12-07 (Q-4). Cost named: an unsummarized PR whose head is in the clone is recomputed (one checkout and one check) on each call; the fetch for another contributor's PR moves to `summarize --pr`, run by the pilot or the agent.
 
 ## Existing patterns reused
 - Functional core / imperative shell (`summary.rs`, `zones.rs` pure; `checkout.rs`, `hook.rs`, wiring do I/O).
-- Hardened `git()` of `repo.rs` for every read; the plain machine `git` only for `hook install` (it must see `core.hooksPath`) and for `fetch` (it must see the clone's credentials).
+- Hardened `git()` of `repo.rs` for every read; the plain machine `git` only for `hook install` (it must see `core.hooksPath`) and for `fetch` in `summarize --pr` (it must see the clone's credentials).
 - `ActionError::refusal` / `tool_error` with stable ids and `with_data`, as ST-22.
 - `ModuleStore::{state, apply}` with `Change::field`, as other modules write records; `Module::revalidate` for a damaged record, as other modules report theirs.
 - The forge locator grammar of `arbitre_sources::forge`.
@@ -66,7 +67,7 @@ Alternatives: (a) `diff.summary` never writes and the fallback recomputes on eac
 | `crates/diff/src/hook.rs` (new) | `HOOK`, `MARKER`, `install(dir) -> Result<Installed, HookError>` | Std |
 | `crates/diff/src/repo.rs` | `git`, `run` become `pub(crate)` | Full (visibility only) |
 | `crates/diff/src/lib.rs` | `pub mod` lines; `summarize(cwd, head, base) -> Result<Computed, ActionError>`: steps 1 to 6 of RG-ST64-5, no store | Full |
-| `crates/cli/src/wiring/diff.rs` | descriptors for `diff.summarize`, `diff.summary`, `diff.hook.install`; `execute` by action name; store read/write; clone entries; fallback with `git fetch`; `revalidate` | Gen |
+| `crates/cli/src/wiring/diff.rs` | descriptors for `diff.summarize`, `diff.summary`, `diff.hook.install`; `execute` by action name; store read/write; clone entries; the clone path (offline compute for `diff.summary`, `git fetch` and store for `summarize --pr`); `revalidate` | Gen |
 | `crates/sources/src/forge.rs` | `pub fn pr_locator(&str) -> Option<(&str, &str, u64)>`; `argv` uses it | unchanged |
 | `crates/web/ui/src/greyed.ts`, `greyed.test.ts` | text of `prs` | Gen |
 | `AGENTS.md` | push-step bullet (RG-ST64-11), last task | doc |

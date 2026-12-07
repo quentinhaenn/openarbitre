@@ -4,7 +4,7 @@
 The clone of a declared project (ST-49) whose `origin` is `github.com/<owner>/<repo>`; else `pr_not_local`.
 
 ## Q-2: fetching the PR head. Accepted (Quentin, 2026-12-07)
-`git fetch origin refs/pull/<n>/head`, in the CLI wiring only. Now only the fallback for a PR nobody summarized locally (A-1).
+`git fetch origin refs/pull/<n>/head`, in the CLI wiring only. Now only in `summarize --pr` for a PR nobody summarized locally (A-1, Q-4); `diff.summary` never fetches.
 
 ## A-1: offline first. Decided (Quentin, 2026-12-07)
 The summary is computed locally on the working copy against its merge base, before the push and again for each new head, and stored by head sha. The PR panel and the merge gate read the stored summary whose head matches the PR's head. The contract shape with epic 4 is unchanged.
@@ -29,10 +29,9 @@ Questions found in phases 2 to 5 (2026-12-07). Each is defaulted so the plan can
 - (X) A second store handle opened from the wiring: a back door around the isolation. Rejected.
 **Recommendation: (O) now, (P) as a follow-up (F-f) if the pilot finds `pr_not_local` too often.** The lookup is one function, so the swap is small. Built as (O).
 
-## Q-4: the read action fills a cache; the fallback base is not refreshed. Default: yes, and no
-**Problem 1.** `diff.summary` is declared read-only (contract) but the fallback stores the summary. Options: (a) never store, recompute on every call (a fetch and a check on every panel refresh of an unsummarized PR); (b) declare `mutating: true` (POST on the read route, breaks the agreed contract and ST-53's reads); (c) declared read-only, writes a content-addressed record in its own namespace (a cache keyed by sha, idempotent). MCP's `readOnlyHint` is then slightly untrue.
-**Problem 2.** Q-2 allows fetching `refs/pull/<n>/head` only, so the fallback's base is the clone's local `origin/main` (or `main`), possibly stale. A stale base can show a spurious `weakened` and extra `changed_files`, never a spurious `violated`. Fetching the base too would be one more network call outside Q-2.
-**Recommendation: (c), and do not fetch the base** (the answer carries `base`, so the panel can show it). Built so.
+## Q-4: `diff.summary` is a pure read; the base is not refreshed. Decided by the orchestrator, 2026-12-07
+**Decision 1 (replaces the default).** `diff.summary` writes nothing: no store write, no `git fetch` (objects written into a clone are a write too). Reason: the frozen serve rule "no write by GET" (ST-35, INV-166), and the interface reads `diff.summary` through the GET route. Behaviour: stored summary for the head if any; else, if the head's objects are in the registered clone, computed offline **without storing**; else `head_unavailable`. The fetch moves to the mutating action: `diff.summarize --pr <owner/repo#n>` resolves the clone, fetches `refs/pull/<n>/head` if missing (60 s, CLI wiring only), computes and stores. Contract with epic 4 unchanged (same input, output, four error codes); `head_unavailable` now also means "not computed and not present locally". Cost: an unstored summary is recomputed on each call.
+**Decision 2 (kept as documented).** Q-2 allows fetching `refs/pull/<n>/head` only, so the base is the clone's local `origin/main` (or `main`), possibly stale. A stale base can show a spurious `weakened` and extra `changed_files`, never a spurious `violated`. The answer carries `base`, so the panel can show it. Built so.
 
 ## Q-5: ST-53's gate must pass `head` to `diff.summary`. Needs a fix on ST-53's side
 **Problem.** ST-53 `RG-ST53-3.8` (branch `st-53/server`) calls `diff.summary` with `{pr: <locator>}` only; the agreed contract is `{pr, head}`, both required. As built, the call fails the input schema, the gate reads `unreadable` and refuses every merge (fail closed) once `diff` is enabled.
