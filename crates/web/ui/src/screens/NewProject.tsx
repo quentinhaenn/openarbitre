@@ -1,6 +1,6 @@
 // New project: name, environment and repositories, saved through `arbitre.memory.project.set` (asks Touch ID).
 import { useEffect, useState } from 'react'
-import { read, Unreachable } from '../api.ts'
+import { pilot, Unreachable } from '../api.ts'
 import { cleanRepo, dirsInput, projectInput, projectPage } from '../projects.ts'
 import { go } from '../route.ts'
 import { useStore } from '../store.tsx'
@@ -19,7 +19,8 @@ export function NewProject() {
     const input = dirsInput(typed)
     if (!input) return setDirs([])
     let live = true
-    read(DIRS, input)
+    // Interface-only action: goes through the pilot route (needs the Touch ID window).
+    pilot(DIRS, { input })
       .then((r) => live && setDirs(r.ok ? (Array.isArray(r.data.dirs) ? r.data.dirs.filter((d): d is string => typeof d === 'string').map((d) => `${d}/`) : []) : []))
       .catch((e) => { if (!(e instanceof Unreachable)) throw e })
     return () => { live = false }

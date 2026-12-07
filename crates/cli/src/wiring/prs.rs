@@ -5,8 +5,8 @@
 use std::collections::BTreeSet;
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Change, Context, LocalBoxFuture, LoggedAs, Module,
-    ModuleStore, Output, Problem, Property, Schema, Status, Store, StoreError, Value,
+    ActionDescriptor, ActionError, Change, Context, LocalBoxFuture, LoggedAs, Module, ModuleStore,
+    Output, Problem, Property, Schema, Status, Store, StoreError, Value,
 };
 use arbitre_prs::{
     Checked, MergeError, PullForge, ReadError, Refusal, Token, Verdict, blocker, decide, head_ok,
@@ -538,7 +538,8 @@ impl<S: Store> Module<S> for Prs {
                 vec![environment()],
                 vec![prop("environment", "Environment.", true, string(None))],
             )),
-            descriptor(
+            // Interface only: the device code would let an agent finish the login.
+            pilot(descriptor(
                 "prs.account.connection",
                 "State of the GitHub login: its one-time code and URL, then the login obtained.",
                 vec![],
@@ -556,7 +557,7 @@ impl<S: Store> Module<S> for Prs {
                     prop("refusal", "Refusal id (failed).", false, string(None)),
                     prop("reason", "Why (failed).", false, string(None)),
                 ],
-            ),
+            )),
             descriptor(
                 "prs.list",
                 "Open pull requests assigned to the account or waiting for its review.",
@@ -625,16 +626,7 @@ impl<S: Store> Module<S> for Prs {
                         .map_err(|(id, why)| ActionError::refusal(id, why))?;
                     Ok(object([("environment", Value::Str(env.into()))]))
                 }
-                "prs.account.connection" => {
-                    // Read action (so not `pilot_only`), but the device code would let an agent finish the login.
-                    if ctx.author != Author::UiUser {
-                        return Err(ActionError::refusal(
-                            "pilot_only",
-                            "prs.account.connection is offered by the interface only",
-                        ));
-                    }
-                    self.connect_status(&ctx.store).await
-                }
+                "prs.account.connection" => self.connect_status(&ctx.store).await,
                 "prs.account.set" => {
                     let login = text(&input, "login").unwrap_or_default();
                     self.set_account(&ctx.store, env, login).await

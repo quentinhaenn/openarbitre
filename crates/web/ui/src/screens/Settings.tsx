@@ -182,7 +182,7 @@ function GitHub() {
     if (!env) return
     let alive = true
     const tick = async () => {
-      const r = await read('prs.account.connection').catch(() => null)
+      const r = await pilot('prs.account.connection', { input: {} }).catch(() => null)
       const x = r?.ok ? toConnect(r.data) : null
       if (!alive || !x) return
       setC(x)

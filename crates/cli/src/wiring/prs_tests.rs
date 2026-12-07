@@ -255,17 +255,19 @@ fn account_set_and_merge_are_pilot_only() {
         .collect();
     assert_eq!(
         only,
-        ["prs.account.set", "prs.account.connect", "prs.merge"]
+        [
+            "prs.account.set",
+            "prs.account.connect",
+            "prs.account.connection",
+            "prs.merge"
+        ]
     );
     let read: Vec<_> = all
         .iter()
         .filter(|a| !a.mutating)
         .map(|a| a.name.as_str())
         .collect();
-    assert_eq!(
-        read,
-        ["prs.account.list", "prs.account.connection", "prs.list"]
-    );
+    assert_eq!(read, ["prs.account.list", "prs.list"]);
     let refused = arbitre_core::check_pilot(&all[1], Author::Assistant).expect_err("refused");
     assert_eq!(refused.id(), "pilot_only");
 }
@@ -614,7 +616,9 @@ esac
 
 fn status(f: &Fixture) -> Value {
     for _ in 0..250 {
-        let s = f.run("prs.account.connection", obj(&[])).expect("status");
+        let s = f
+            .as_author(Author::UiUser, "prs.account.connection", obj(&[]))
+            .expect("status");
         if field(&s, "state") != Value::Str("running".into()) {
             return s;
         }
@@ -643,15 +647,19 @@ fn connect_reports_the_login_and_binds_nothing_itself() {
 
 #[test]
 fn connect_status_and_its_one_time_code_are_for_the_interface_only() {
-    let mut f = fixture("connect-author");
-    connected(&mut f, "employer", "emp-login");
+    // The catalogue refuses a pilot action to any author but the interface (check_pilot).
+    let f = fixture("connect-author");
+    let all = Module::<SqliteStore>::actions(&f.prs);
+    let d = all
+        .iter()
+        .find(|a| a.name == "prs.account.connection")
+        .expect("descriptor");
+    assert!(d.pilot_only);
     for a in [Author::Assistant, Author::CliUser, Author::System] {
-        let e = f
-            .as_author(a, "prs.account.connection", obj(&[]))
-            .unwrap_err();
+        let e = arbitre_core::check_pilot(d, a).expect_err("refused");
         assert_eq!(e.id(), "pilot_only", "{a:?}");
     }
-    assert!(f.run("prs.account.connection", obj(&[])).is_ok());
+    assert!(arbitre_core::check_pilot(d, Author::UiUser).is_ok());
 }
 
 #[test]

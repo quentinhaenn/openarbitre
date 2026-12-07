@@ -161,6 +161,7 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         "fake-a.approve",
         "fake-b.approve",
         "prs.account.connect",
+        "prs.account.connection",
         "prs.account.set",
         "prs.merge",
     ];
