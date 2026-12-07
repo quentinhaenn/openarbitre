@@ -28,7 +28,7 @@ fn text_schema() -> Schema {
     }
 }
 
-fn count(n: impl TryInto<i64>) -> Value {
+pub(crate) fn count(n: impl TryInto<i64>) -> Value {
     Value::Int(n.try_into().unwrap_or(i64::MAX))
 }
 
@@ -47,6 +47,9 @@ async fn capacity<S: Store>(ctx: &Context<'_, S>) -> Result<u32, ActionError> {
 
 /// What one day offers: its capacity net of the recurring blocks, and the minutes they take.
 pub(crate) struct DayCap {
+    pub date: String,
+    /// Weekend or an all-day absence (the calendar's `closed`).
+    pub closed: bool,
     pub capacity: u32,
     pub blocks: u32,
 }
@@ -80,6 +83,8 @@ pub(crate) async fn capacities<S: Store>(
             let weekday = d.date.parse::<jiff::civil::Date>().ok()?.weekday();
             let blocks = block::taken(&blocks, weekday, d.capacity);
             Some(DayCap {
+                date: d.date.clone(),
+                closed: d.closed,
                 capacity: d.capacity - blocks,
                 blocks,
             })

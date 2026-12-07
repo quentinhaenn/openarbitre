@@ -116,19 +116,19 @@
       "at": "2026-12-07T05:12:10+01:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "",
-      "at": ""
+      "status": "done",
+      "note": "week.rs: window, plan_week, unit tests; DayCap gets date and closed",
+      "at": "2026-12-07T09:00:00+01:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "",
-      "at": ""
+      "status": "done",
+      "note": "weekplan.rs: plan.week, plan.week.apply, descriptors",
+      "at": "2026-12-07T09:00:00+01:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "",
-      "at": ""
+      "status": "done",
+      "note": "tests/week.rs: module tests, properties, wrong cases tried; 07_review_pr1b.md",
+      "at": "2026-12-07T09:00:00+01:00"
     },
     "T-7": {
       "status": "todo",

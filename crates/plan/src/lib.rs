@@ -15,6 +15,8 @@ pub mod duration;
 mod item;
 pub mod score;
 pub mod stack;
+mod week;
+mod weekplan;
 
 use alloc::boxed::Box;
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -850,6 +852,7 @@ impl<S: Store> Module<S> for Plan {
             ),
         ];
         all.extend(blockact::descriptors());
+        all.extend(weekplan::descriptors());
         all
     }
 
@@ -875,6 +878,8 @@ impl<S: Store> Module<S> for Plan {
                 "plan.capacity.set" => dayplan::capacity_set(&input, ctx).await,
                 "plan.weights.show" => actions::weights_show(ctx).await,
                 "plan.weights.set" => actions::weights_set(&input, ctx).await,
+                "plan.week" => weekplan::week(&input, ctx, self.agenda.as_deref()).await,
+                "plan.week.apply" => weekplan::apply(&input, ctx, self.agenda.as_deref()).await,
                 "plan.block.set" => blockact::set(&input, ctx).await,
                 "plan.block.remove" => blockact::remove(&input, ctx).await,
                 "plan.block.list" => blockact::list(ctx).await,
