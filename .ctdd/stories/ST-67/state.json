@@ -1,0 +1,18 @@
+{
+  "feature": "ST-67 — Friction to story by an agent",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": "GitHub issue #278",
+  "cycle": "light",
+  "current_phase": "1_story",
+  "phases": {
+    "1_story": { "status": "done", "file": ".ctdd/stories/ST-60/01_story.md" },
+    "7_implementation": { "status": "todo" },
+    "8_review": { "status": "todo", "file": ".ctdd/stories/ST-67/07_review.md" }
+  },
+  "tasks": {
+    "T-1": { "status": "todo", "note": "story.rs prompt frame (agents)", "at": "2026-12-07T00:00:00+00:00" },
+    "T-2": { "status": "todo", "note": "launch_story and action", "at": "2026-12-07T00:00:00+00:00" },
+    "T-3": { "status": "todo", "note": "interface, dist", "at": "2026-12-07T00:00:00+00:00" },
+    "T-4": { "status": "todo", "note": "reviewer and ponytail-review", "at": "2026-12-07T00:00:00+00:00" }
+  }
+}

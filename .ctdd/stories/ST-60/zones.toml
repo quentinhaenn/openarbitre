@@ -1,0 +1,13 @@
+# ST-60 zones (also ST-56, ST-67, ST-69): format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/agents/src/{gesture,pilot,reply,key}.rs, crates/cli/src/wiring/agents_pilot.rs, crates/inbox, crates/memory.
+# New files are small and hold only the new rules; nothing here touches the executor, presence or authorization.
+Std = [
+  "crates/agents/src/lib.rs",
+  "crates/agents/src/note.rs",
+  "crates/agents/src/story.rs",
+  "crates/cli/src/wiring/agents.rs",
+  "crates/cli/src/wiring/agents_reply.rs",
+  "crates/cli/src/wiring/agents_session.rs",
+  "crates/cli/src/wiring/agents_subs.rs",
+]
+# The interface (crates/web/ui) is Gen since ST-12.

@@ -1,0 +1,19 @@
+{
+  "feature": "ST-69 — Answer memory questions in the interface",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": "GitHub issue #279",
+  "cycle": "light",
+  "current_phase": "1_story",
+  "phases": {
+    "1_story": { "status": "done", "file": ".ctdd/stories/ST-60/01_story.md" },
+    "7_implementation": { "status": "todo" },
+    "8_review": { "status": "todo", "file": ".ctdd/stories/ST-69/07_review.md" }
+  },
+  "tasks": {
+    "T-1": { "status": "todo", "note": "Today links by prefix", "at": "2026-12-07T00:00:00+00:00" },
+    "T-2": { "status": "todo", "note": "questions list, promotions, alerts", "at": "2026-12-07T00:00:00+00:00" },
+    "T-3": { "status": "todo", "note": "confirm and correct", "at": "2026-12-07T00:00:00+00:00" },
+    "T-4": { "status": "blocked", "note": "contradiction statements need the memory environment rule, see A-1", "at": "2026-12-07T00:00:00+00:00" },
+    "T-5": { "status": "todo", "note": "reviewer and ponytail-review", "at": "2026-12-07T00:00:00+00:00" }
+  }
+}
