@@ -1,0 +1,25 @@
+{
+  "feature": "ST-81 — Agent settings: model and thinking per role, parallel sessions",
+  "started_at": "2026-12-07T19:00:00+00:00",
+  "cycle": "light",
+  "current_phase": 8,
+  "phases": {
+    "1_story": {
+      "status": "validated",
+      "file": ".ctdd/stories/ST-81/01_story.md",
+      "note": "light cycle: one sheet"
+    },
+    "7_implementation": {
+      "status": "validated",
+      "note": "T-1, T-2 done in one PR"
+    },
+    "8_review": {
+      "status": "to_validate",
+      "note": "review to run"
+    }
+  },
+  "tasks": {
+    "T-1": { "status": "done", "note": "agentSettings.ts + test (wrong case tried)", "at": "2026-12-07T19:00:00Z" },
+    "T-2": { "status": "done", "note": "Agents section in Settings, greyed entry dropped, dist rebuilt", "at": "2026-12-07T19:00:00Z" }
+  }
+}
