@@ -3,13 +3,14 @@
 Traceability: `01_story.md` (AC-1.1 to 3.3), `02_specs.md` (RG-ST14-1 to 8, cases 1 to 40, P-1 to P-6), `03_archi.md`. Mutation testing is suspended (sprint v4.1): catch-up on `draw.rs`, `drawact.rs`, `item.rs`. Each behaviour has one test tried against one broken variant, listed in the PR ("wrong case tried"). Task status goes in `state.json` `tasks` as each starts and ends.
 
 ## Cycle
-Full (zone Full, privacy rule). Size **M**: two PRs, about 2 to 2.5 h of pilot time (row 7 of the plan says about 2; the subject plumbing and the DST test are the margin).
+Full (zone Full, privacy rule). Size **M**: two PRs (plus a small third, Gen zone, added 2026-12-07: PR 3 below), about 2 to 2.5 h of pilot time (row 7 of the plan says about 2; the subject plumbing and the DST test are the margin).
 
 Merge order with the sister story ST-15a (A-14): **ST-15a PR 1 (port: `Block.key`, `OwnBlock`, `own_blocks`, `update`) merges before this story's PR 1**, so `Block {key, ...}` is on `main`; T-1 can be written against it meanwhile and updated by merging `main`. ST-12, ST-13 and ST-10 are merged. Check `is_plan_question(&Item)` and `week::window` are on `main` when starting.
 
 ## PR split
 - **PR 1, `st-14/draw`: the drawing and the preview** (T-1 to T-3). `draw.rs`, `drawact.rs`, `plan.blocks`. Subjects are all absent in this PR (every item block is the neutral `Focus`): useful alone, and the safest state to ship first.
 - **PR 2, `st-14/subject`: the public subject** (T-4, T-5). Storage, `plan.edit --public`, fail-closed re-validation, `plan.show`/`list`. After PR 1 merges. The sensitive input is a small, separately reviewed change.
+- **PR 3, `st-14/preview`: the preview on Today** (T-6). Gen zone, small: the day view of Today shows the drawn blocks (wireframe frame 04). After PR 1.
 
 ## Tasks
 
@@ -21,7 +22,9 @@ Merge order with the sister story ST-15a (A-14): **ST-15a PR 1 (port: `Block.key
 | T-4 | S | 2 | `item.rs`: `valid_subject` (allowlist, 1 to 40, no edge spaces), `public_of`, `public_change`; `Pile::public`; `plan.edit` `public`/`remove_public` (exclusion, `public_invalid`), `plan.show`/`list` print it; `plan.blocks` uses it (re-validated, absent on invalid) | `item.rs`, `lib.rs`, `drawact.rs` | 10, 12-14 |
 | T-5 | S | 2 | Tests: subject on a block, changed alone, invalid stored value written by hand into the record (merge simulation) gives `Focus`, daily block ignores subjects, privacy property rerun with subjects; wrong cases; `07_review_pr2.md`; PR | `tests/blocks.rs` | 10-15, P-4 |
 
-Order: T-1, T-2, T-3 (PR 1); T-4, T-5 (PR 2). T-1 and the pure part of T-4 (`valid_subject`) share no file and can run in two subagents.
+| T-6 | S | 3 | Gen zone: show the block preview (`plan.blocks` `view`) in Today's existing day view, as in wireframe frame 04 (arbitration A-11, decided 2026-12-07); no new action | `crates/web/ui` | to specify in the PR (light cycle) |
+
+Order: T-1, T-2, T-3 (PR 1); T-4, T-5 (PR 2); T-6 (PR 3, after PR 1, independent of PR 2). T-1 and the pure part of T-4 (`valid_subject`) share no file and can run in two subagents.
 
 ## Wrong cases to try (T-3, T-5)
 let a block overlap a meeting by one minute; drop the grid rounding; place the daily block first; make a 30-minute item small (`<=` for `<`); use `sum` without the 30 floor; shorten an item block to fit a short slot; split instead of `no_slot`; ignore `now` on today; compute the work hours in UTC; count own events as busy; put the item title in the neutral title; derive the default title from the item; put the item id or key in `view`; build the key from the clear item id (a seed leaks); let a denylist replace the allowlist (accept U+202E); accept a 41-character subject; fall back to the title on an invalid stored subject; apply the subject to the daily block; sort by insertion order; let a closed day keep a block; set `writable` true on a port error; write something in the store.
