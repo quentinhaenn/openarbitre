@@ -5,12 +5,19 @@ import { list, str, type Obj } from './api.ts'
 /** The action names of `GET /api/actions`. */
 export const catalogueOf = (d: Obj): Set<string> => new Set(list(d, 'actions').flatMap((a) => (str(a, 'name') ? [str(a, 'name')!] : [])))
 
-export type Availability = { real: true } | { real: false; missing: string[] }
+/** A module of the build and whether it is on (`arbitre.module.list`). */
+export type Mod = { id: string; enabled: boolean }
+export const modulesOf = (d: Obj): Mod[] => list(d, 'modules').flatMap((m) => (str(m, 'id') ? [{ id: str(m, 'id')!, enabled: m.enabled === true }] : []))
 
-/** Real when the catalogue offers all of `needs`; an unread catalogue (`null`) greys everything. */
-export function availability(catalogue: Set<string> | null, needs: string[]): Availability {
+/** `moduleOff`: the module of the first missing action when it is in the build and off; else the action is not built. */
+export type Availability = { real: true } | { real: false; missing: string[]; moduleOff?: string }
+
+/** Real when the catalogue offers all of `needs`; an unread catalogue (`null`) greys everything (no reason). */
+export function availability(catalogue: Set<string> | null, needs: string[], modules: Mod[] | null = null): Availability {
   const missing = needs.filter((n) => !catalogue?.has(n))
-  return missing.length ? { real: false, missing } : { real: true }
+  if (!missing.length) return { real: true }
+  const id = missing[0].split('.')[0]
+  return catalogue && modules?.some((m) => m.id === id && !m.enabled) ? { real: false, missing, moduleOff: id } : { real: false, missing }
 }
 
 /** Actions behind each control of the week view (ST-12): a server lacking one greys only that control. */

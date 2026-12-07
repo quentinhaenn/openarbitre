@@ -119,6 +119,22 @@ fn fresh_device_shows_only_the_foundation() {
 }
 
 #[test]
+fn a_fresh_store_has_exactly_the_default_modules_on() {
+    // ST-65 A-2: `DEFAULT_ON` = plan, agents (inbox joins when its crate lands).
+    let d = dev("mod-default-on");
+    let list = d.ok(&["module", "list"]);
+    let mut on: Vec<&str> = list["modules"]
+        .as_array()
+        .expect("modules")
+        .iter()
+        .filter(|m| m["enabled"] == true)
+        .map(|m| m["id"].as_str().expect("id"))
+        .collect();
+    on.sort_unstable();
+    assert_eq!(on, ["agents", "plan"]);
+}
+
+#[test]
 fn ci_flow_enable_then_run() {
     // Matrix US-1 row 9 (archi D-2, Q7 (a)).
     let home = tmp("mod-ci");

@@ -1,13 +1,16 @@
 // Settings (frame set, Safety first): real where a pilot setting action exists; the rest greyed.
-import { Bell, Bot, FileText, Fingerprint, Layers, Shield } from 'lucide-react'
+import { Bell, Boxes, Bot, FileText, Fingerprint, Layers, Shield } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useStore } from '../store.tsx'
+import { useRoute } from '../route.ts'
+import { describe, label, note } from '../modules.ts'
 import { Button, Card, cx, NotYet } from '../ui.tsx'
 import type { GreyedId } from '../greyed.ts'
 import { pilot } from '../api.ts'
 import { canSave, readTargets, toList, type TargetsRead } from '../settings.ts'
 
 const SECTIONS = [
+  ['modules', 'Modules', Boxes],
   ['safety', 'Safety', Shield],
   ['agents', 'Agents', Bot],
   ['cycle', 'Steps by kind of code', Layers],
@@ -15,7 +18,7 @@ const SECTIONS = [
   ['files', 'Instructions and skills', FileText],
 ] as const
 type Sec = (typeof SECTIONS)[number][0]
-const GREY: Record<Exclude<Sec, 'safety'>, GreyedId> = { agents: 'agentSettings', cycle: 'cycle', notifs: 'notifications', files: 'files' }
+const GREY: Record<Exclude<Sec, 'safety' | 'modules'>, GreyedId> = { agents: 'agentSettings', cycle: 'cycle', notifs: 'notifications', files: 'files' }
 
 const Field = ({ label, effect, children }: { label: string; effect: string; children: ReactNode }) => (
   <div className="flex items-center justify-between gap-8 border-t border-zinc-100 px-5 py-4 first:border-t-0">
@@ -89,8 +92,47 @@ function Safety() {
   )
 }
 
+function Modules({ focus }: { focus?: string }) {
+  const s = useStore()
+  const [pending, setPending] = useState<string | null>(null)
+  const [notes, setNotes] = useState<Record<string, string[]>>({})
+  const can = s.catalogue?.has('arbitre.module.switch') === true
+  useEffect(() => {
+    if (focus && s.modules) document.getElementById(`module-${focus}`)?.focus()
+  }, [focus, s.modules === null])
+  if (!s.modules) return <p className="text-zinc-600">Reading the modules…</p>
+  const flip = async (id: string, on: boolean) => {
+    setPending(id)
+    const r = await s.switchModule(id, on)
+    setNotes((n) => ({ ...n, [id]: note(r) }))
+    setPending(null)
+  }
+  return (
+    <Card>
+      {!can && <p className="px-5 py-3 text-[13px] text-zinc-600">This server cannot turn modules on or off from here: it lacks arbitre.module.switch.</p>}
+      {s.modules.map((m) => (
+        <Field key={m.id} label={label(m.id)} effect={describe(m.id)}>
+          <div className="text-right">
+            <label className="flex items-center gap-2 text-[13px]">
+              {m.enabled ? 'On' : 'Off'}
+              <button id={`module-${m.id}`} role="switch" aria-checked={m.enabled} aria-label={`${label(m.id)} module`} disabled={!can || pending !== null} onClick={() => void flip(m.id, !m.enabled)} className={cx('h-6 w-11 cursor-pointer rounded-full p-0.5 transition-colors disabled:cursor-not-allowed disabled:opacity-50', m.enabled ? 'bg-zinc-900' : 'bg-zinc-300')}>
+                <span className={cx('block size-5 rounded-full bg-white transition-transform', m.enabled && 'translate-x-5')} />
+              </button>
+            </label>
+            {(notes[m.id] ?? []).map((t) => <p key={t} className="mt-1 text-xs text-zinc-600">{t}</p>)}
+          </div>
+        </Field>
+      ))}
+    </Card>
+  )
+}
+
 export function Settings() {
-  const [sec, setSec] = useState<Sec>('safety')
+  const route = useRoute()
+  const [sec, setSec] = useState<Sec>(route.m ? 'modules' : 'safety')
+  useEffect(() => {
+    if (route.m) setSec('modules')
+  }, [route.m])
   return (
     <div className="space-y-5">
       <div>
@@ -106,7 +148,7 @@ export function Settings() {
             </button>
           ))}
         </nav>
-        <div className="col-span-9 space-y-6">{sec === 'safety' ? <Safety /> : <NotYet part={GREY[sec]} />}</div>
+        <div className="col-span-9 space-y-6">{sec === 'safety' ? <Safety /> : sec === 'modules' ? <Modules focus={route.m} /> : <NotYet part={GREY[sec]} />}</div>
       </div>
     </div>
   )
