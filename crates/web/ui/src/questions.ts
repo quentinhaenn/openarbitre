@@ -1,0 +1,37 @@
+// Memory questions and alerts on the Knowledge screen (ST-69). No I/O here.
+import { list, str, strings, type Obj } from './api.ts'
+
+export const QUESTION_NEEDS: Record<"list" | "answer" | "seen" | "confirm" | "correct", string[]> = { list: ['arbitre.memory.question.list'], answer: ['arbitre.memory.answer'], seen: ['arbitre.memory.seen'], confirm: ['arbitre.memory.confirm'], correct: ['arbitre.memory.correct'] }
+
+export type Question = { id: string; kind: string; key: string; state: string; sort?: string; domain: string[]; codomain: string[]; first?: string; second?: string }
+
+/** The open questions of `question.list`; a row without id or key is dropped. */
+export const toQuestions = (d: Obj): Question[] =>
+  list(d, 'questions').flatMap((o) =>
+    str(o, 'id') && str(o, 'key')
+      ? [{ id: str(o, 'id')!, kind: str(o, 'kind') ?? '', key: str(o, 'key')!, state: str(o, 'state') ?? 'open', sort: str(o, 'sort'), domain: strings(o, 'domain'), codomain: strings(o, 'codomain'), first: str(o, 'first'), second: str(o, 'second') }]
+      : [],
+  )
+
+const classes = (xs: string[]) => (xs.length ? xs.join(', ') : 'any')
+
+/** The proposed shape of a promotion, in words; empty for a contradiction. */
+export const proposal = (q: Question): string =>
+  q.kind !== 'promotion' ? '' : q.sort === 'relation' ? `Proposed: a relation from ${classes(q.domain)} to ${classes(q.codomain)}.` : `Proposed: a ${q.sort ?? 'class'}.`
+
+const ALERT: Record<string, string> = {
+  user_knowledge_withdrawn: 'A session withdrew a note you confirmed.',
+  user_knowledge_corrected: 'A session corrected a note you confirmed.',
+  user_edge_retired: 'A session retired a link you confirmed.',
+}
+
+/** The alert of a note (`alert`, `alert_seen`), in words; `null` without alert. `seen` hides the button. */
+export const alertOf = (o: Obj): { text: string; seen: boolean } | null => {
+  const a = str(o, 'alert')
+  return a ? { text: ALERT[a] ?? a, seen: o.alert_seen === true } : null
+}
+
+/** The corrected statement to send; `null` when empty (refused in the page). */
+export const statementOf = (typed: string): string | null => typed.trim() || null
+
+export const CONFIRM_NOTE = 'Confirm attests the note as read on the default branch.'
