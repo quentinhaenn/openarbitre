@@ -8,7 +8,7 @@
 
 | Term | Definition |
 |---|---|
-| Go | `authorized` = {fingerprint, at}: the pilot's authorization and its time (seconds, store clock). |
+| Go | `authorized` = {fingerprint, at}: the pilot's authorization and its time (milliseconds, store clock). |
 | Outcome | `last_outcome` = {result, at, ...}; `result` in `success`, `failure`, `unknown`. |
 | Locked | The state rule below holds: `run` is refused. |
 | Unlock | Any change after which the rule stops holding. |
@@ -39,7 +39,7 @@
 
 **RG-2.1: unlock by a new go** `@Property`
 - Ref AC: US-2/AC-2.1, 2.3.
-- Withdraw (`agents.gesture.revoke`) clears `authorized`; a new grant writes `authorized.at = now` (strictly after the outcome unless in the same second, A-4). Then `locked` is false and `run` proceeds through the normal checks.
+- Withdraw (`agents.gesture.revoke`) clears `authorized`; a new grant writes `authorized.at = now` (strictly after the outcome unless in the same millisecond, A-4). Then `locked` is false and `run` proceeds through the normal checks.
 - A repeated grant with the same fingerprint while the go is held is `Unchanged` (ST-44) and does not restamp `at`: it does not unlock. The pilot withdraws first.
 - A stale marker clears the go (`gesture_not_authorized` takes over); a new go then follows RG-2.1.
 
@@ -78,7 +78,7 @@
 | 5 | Unknown from before a re-granted go | held, at 300 | unknown at 200 | session | runs |
 | 6 | Critical, unknown | consumed | unknown | session | `gesture_not_authorized` (existing) |
 | 7 | Critical, unknown, then new go | held, at 300 | unknown at 200 | session | runs |
-| 8 | Withdraw, same-second regrant | held, at 200 | unknown at 200 | session | `gesture_outcome_unknown` (A-4) |
+| 8 | Withdraw, same-millisecond regrant | held, at 200 | unknown at 200 | session | `gesture_outcome_unknown` (A-4) |
 | 9 | Withdraw only | none | unknown | session | `gesture_not_authorized` |
 | 10 | Same-fingerprint grant while held | held (unchanged) | unknown | session | `gesture_outcome_unknown` |
 | 11 | Lost run, kept go | held | none, executing | session | first `gesture_outcome_recovered`, then `gesture_outcome_unknown` |
@@ -114,7 +114,7 @@
 ## Candidate invariants
 
 ### @Invariant
-- `INV-1`: `locked` is false for each non-matching row of RG-1.1 and true for the matching ones, with literal expectations at the equal-time and one-second-older boundaries.
+- `INV-1`: `locked` is false for each non-matching row of RG-1.1 and true for the matching ones, with literal expectations at the equal-time and one-millisecond-older boundaries.
 - `INV-2`: `take_checks` returns `gesture_outcome_unknown` after `gesture_not_authorized` and before `gesture_not_playable`.
 - `INV-3`: a locked request reads state `authorized` and the NEXT_UNKNOWN sentence.
 

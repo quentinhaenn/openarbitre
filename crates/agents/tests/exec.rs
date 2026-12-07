@@ -119,6 +119,89 @@ fn copy_check_refusals_and_markers() {
     assert_eq!((d.refusal.id, d.stale), (COPY_UNREADABLE, None));
 }
 
+/// `go()` is held at time 5.
+fn with_outcome(result: &str, at: i64) -> Extension {
+    Extension {
+        last_outcome: Some(Outcome {
+            result: result.into(),
+            at,
+            copy_changed: false,
+            cause: None,
+            code: None,
+        }),
+        ..go()
+    }
+}
+
+#[test]
+fn unknown_outcome_locks_while_not_older_than_the_go() {
+    // ST-72 RG-1.1, matrix 1 to 5, 13 to 15
+    assert!(!outcome_unknown_since_go(&go()), "never run");
+    assert!(outcome_unknown_since_go(&with_outcome("unknown", 6)));
+    assert!(
+        outcome_unknown_since_go(&with_outcome("unknown", 5)),
+        "equal times lock"
+    );
+    assert!(
+        !outcome_unknown_since_go(&with_outcome("unknown", 4)),
+        "older than the go"
+    );
+    assert!(!outcome_unknown_since_go(&with_outcome("failure", 6)));
+    assert!(!outcome_unknown_since_go(&with_outcome("success", 6)));
+    let no_go = Extension {
+        authorized: None,
+        ..with_outcome("unknown", 6)
+    };
+    assert!(
+        !outcome_unknown_since_go(&no_go),
+        "go consumed or withdrawn"
+    );
+    let unreadable = Extension {
+        unreadable: vec!["last_outcome"],
+        ..go()
+    };
+    assert!(
+        !outcome_unknown_since_go(&unreadable),
+        "A-3: unreadable counts as absent"
+    );
+}
+
+#[test]
+fn take_refuses_a_locked_request_after_the_rule_and_before_playable() {
+    // ST-72 INV-2
+    let i = item(StoredStatus::Active, Recipient::Pilot);
+    let locked = with_outcome("unknown", 6);
+    let r = take_checks(&facts(&i, &locked, false), true).unwrap_err();
+    assert_eq!((r.id, r.field.as_str()), (OUTCOME_UNKNOWN, "outcome"));
+    assert!(r.reason.contains("withdraws the go"), "{}", r.reason);
+    assert_eq!(
+        take_checks(&facts(&i, &locked, true), false)
+            .unwrap_err()
+            .id,
+        NOT_YOURS
+    );
+    let no_go = Extension {
+        authorized: None,
+        ..locked.clone()
+    };
+    assert_eq!(
+        take_checks(&facts(&i, &no_go, true), true).unwrap_err().id,
+        NOT_AUTHORIZED
+    );
+    let stale = Extension {
+        stale: stale("head_moved"),
+        ..locked
+    };
+    assert_eq!(
+        take_checks(&facts(&i, &stale, true), true).unwrap_err().id,
+        NOT_AUTHORIZED
+    );
+    let unlocked = with_outcome("unknown", 4);
+    assert_eq!(take_checks(&facts(&i, &unlocked, true), true), Ok(()));
+    let failed = with_outcome("failure", 6);
+    assert_eq!(take_checks(&facts(&i, &failed, true), true), Ok(()));
+}
+
 #[test]
 fn recovery_decision() {
     let running = Extension {

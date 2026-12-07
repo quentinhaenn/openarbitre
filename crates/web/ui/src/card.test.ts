@@ -148,16 +148,17 @@ test('success reads as ran; an old failure on a done request is not shown; never
   assert.equal(ran({}).run, undefined)
 })
 
-test('unknown outcome: no go, no done, cause in words, only send back or withdraw', () => {
+test('unknown outcome: no done, cause in words; a withdrawn request may be authorized again (ST-72)', () => {
   const t = ran({ state: 'waiting', ...out({ result: 'unknown', cause: 'timeout' }) })
   assert.equal(t.run, 'unknown')
-  assert.deepEqual(t.actions.map((a) => a.t), ['sendBack'])
+  assert.deepEqual(t.actions.map((a) => a.t), ['go', 'sendBack'])
+  assert.match(t.status!, /A new go lets it run again\.$/)
   assert.match(t.unknownLine!, /the run passed its time limit · since 17:24 UTC$/)
   assert.match(t.status!, /running it again could repeat it/)
   const a = ran({ state: 'authorized', authorized_at: T - 1, ...out({ result: 'unknown', cause: 'interrupted' }) })
   assert.deepEqual(a.actions.map((x) => x.t), ['withdraw', 'sendBack'])
   assert.match(a.unknownLine!, /you stopped it/)
-  assert.match(a.status!, /the session could still run it again/)
+  assert.match(a.status!, /The server refuses a re-run while this go stands/)
   assert.match(ran({ state: 'authorized', authorized_at: T - 1, ...out({ result: 'unknown' }) }).unknownLine!, /the executor could not tell/)
 })
 

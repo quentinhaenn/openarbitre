@@ -182,7 +182,7 @@ impl<R: Repo> Agents<R> {
         };
         if recovery(Probe::Free, &g.l.ext) == Recovery::Lost {
             self.close_lost(ctx, &g).await?;
-            let why = "the previous run's outcome was lost and is now unknown; ask again to rerun";
+            let why = "the previous run's outcome was lost and is now unknown; do not run it again until the pilot has checked the live state or given a new go";
             return Err(refused(Refusal::new(OUTCOME_RECOVERED, "gesture", why)));
         }
         self.checks(ctx, &g, who).await?;

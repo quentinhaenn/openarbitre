@@ -99,6 +99,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
         <div className="flex flex-wrap items-center gap-2">
           <Button v="primary" onClick={() => void s.checkLive()}>Check live state</Button>
           <GreyButton part="askCheck">Ask the session to check</GreyButton>
+          {has('go') && <Button size="sm" onClick={() => void s.act(c, { t: 'go' })}>Authorize again</Button>}
           {has('withdraw') && <Button size="sm" onClick={() => void s.act(c, { t: 'withdraw' })}>Withdraw the go</Button>}
           {has('sendBack') && <Button size="sm" onClick={() => void s.act(c, { t: 'sendBack' })}>Send back</Button>}
         </div>

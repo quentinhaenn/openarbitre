@@ -2,6 +2,7 @@
 
 use arbitre_core::StoredStatus;
 
+use crate::exec::outcome_unknown_since_go;
 use crate::key::strip_control;
 use crate::pilot::{CopyState, Facts, Outcome, Unreadable};
 
@@ -51,6 +52,7 @@ impl State {
 
 pub const NEXT_WAITING: &str = "the pilot has not answered; continue other work or end your turn";
 pub const NEXT_AUTHORIZED: &str = "go given; run it with agents gesture run --gesture <id>";
+pub const NEXT_UNKNOWN: &str = "the last run's outcome is unknown: do not run it again; the pilot checks the live state, or withdraws the go and gives a new one";
 pub const NEXT_EXECUTING: &str = "running; read again later";
 pub const NEXT_LOST: &str =
     "the run's process is gone and its outcome was lost; run agents exec recover";
@@ -172,7 +174,12 @@ pub fn reading(f: &Facts, copy: &CopyCheck) -> Reading {
         if let CopyCheck::Unreadable(why) = copy {
             r.warnings.push(format!("copy not checked ({why})"));
         }
-        (State::Authorized, NEXT_AUTHORIZED.into())
+        let next = if outcome_unknown_since_go(ext) {
+            NEXT_UNKNOWN
+        } else {
+            NEXT_AUTHORIZED
+        };
+        (State::Authorized, next.into())
     } else {
         (State::Waiting, NEXT_WAITING.into())
     };

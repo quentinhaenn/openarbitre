@@ -226,13 +226,26 @@ pub fn taker_rule(f: &Facts) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// Steps 3 to 5 of RG-ST37-1.1, the first refusal wins (`who` is `allowed(..)` already
+/// ST-72: a go is held and the last outcome is unknown and not older than it (equal times lock).
+pub fn outcome_unknown_since_go(ext: &Extension) -> bool {
+    matches!(
+        (&ext.authorized, &ext.last_outcome),
+        (Some(a), Some(o)) if o.result == Res::Unknown.as_str() && o.at >= a.at
+    )
+}
+
+/// Steps 3 to 5 of RG-ST37-1.1 plus ST-72's 4b, the first refusal wins (`who` is `allowed(..)` already
 /// evaluated by the wiring).
 pub fn take_checks(f: &Facts, who: bool) -> Result<(), Refusal> {
     if !who {
         return denied(NOT_YOURS, "gesture", "not your gesture");
     }
     taker_rule(f)?;
+    if outcome_unknown_since_go(f.ext) {
+        let why = "the last run's outcome is unknown; running again could repeat it. \
+                   The pilot checks the live state, or withdraws the go and gives a new one";
+        return denied(OUTCOME_UNKNOWN, "outcome", why);
+    }
     if !f.playable {
         let why = format!("blocked by {}", f.blockers.join(", "));
         return Err(Refusal::new(NOT_PLAYABLE, "gesture", why).with_blockers(f.blockers.clone()));

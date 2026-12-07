@@ -32,8 +32,8 @@ No blocking finding that only Quentin must answer: every question has a reversib
 ### [MINOR] F-7: a lost run with a kept go
 - Axis: Edge cases. The first request after a lost run is refused `gesture_outcome_recovered` (it closes the run), the second `gesture_outcome_unknown`. Two different ids for one situation; kept (ST-37 behaviour, existing contract). Matrix row 11.
 
-### [MINOR] F-8: equal seconds
-- Axis: Edge cases. Same-second regrant stays locked (A-4); the comparison is the one ST-61 chose for display.
+### [MINOR] F-8: equal times
+- Axis: Edge cases. Same-millisecond regrant stays locked (A-4); the comparison is the one ST-61 chose for display.
 
 ## Axes without a finding
 - Concurrency: eight simultaneous requests are all refused before any `executing` write (PROP-3); the lease is taken first, the refusal releases it.
