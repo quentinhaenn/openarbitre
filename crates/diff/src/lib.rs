@@ -2,6 +2,7 @@
 
 pub mod check;
 pub mod checkout;
+pub mod compare;
 pub mod eval;
 pub mod facts;
 pub mod hook;
@@ -14,7 +15,7 @@ pub mod zones;
 
 use std::path::Path;
 
-pub use check::{check_snapshot, prepare, run};
+pub use check::{check_snapshot, prepare, run, run_union};
 pub use facts::{Extraction, Location, QName, Reader, Reference, Snapshot, Unreadable};
 pub use report::{Report, output_schema};
 
@@ -27,14 +28,53 @@ pub fn readers() -> Vec<Box<dyn Reader>> {
 
 /// The check of the repository containing `cwd` (RG-ST22-2.2, precedence RG-ST22-2.6).
 pub fn check(cwd: &Path) -> Result<Value, ActionError> {
+    check_against(cwd, None)
+}
+
+/// `check`, and with `base` also the invariants of the merge-base of `base` and `HEAD`
+/// (RG-ST24-1 to 8).
+pub fn check_against(cwd: &Path, base: Option<&str>) -> Result<Value, ActionError> {
     let root = repo::root(cwd)?;
+    if let Some(rev) = base {
+        repo::check_rev(rev)?;
+    }
     let text = repo::read_invariants(&root).map_err(|i| report::refused(&[i]))?;
     let owned = readers();
     let readers: Vec<&dyn Reader> = owned.iter().map(|r| r.as_ref()).collect();
-    let prepared = prepare(text.as_deref(), &readers).map_err(|p| report::refused(&p))?;
-    let Some(invariants) = prepared else {
-        return check::nothing_declared().into_result();
+    let head = prepare(text.as_deref(), &readers).map_err(|p| report::refused(&p))?;
+    let Some(rev) = base else {
+        let Some(invariants) = head else {
+            return check::nothing_declared().into_result();
+        };
+        let paths = repo::list(&root)?;
+        return run(&invariants, &repo::snapshot(&root, paths), &readers).into_result();
     };
+    let sha = repo::merge_base(&root, rev)?;
+    let (at_base, refused) = match repo::read_invariants_at(&root, &sha) {
+        Ok(text) => prepare(text.as_deref(), &readers).map_err(|p| p.len()),
+        Err(_) => Err(1),
+    }
+    .map_or_else(
+        |n| (None, Some(report::base_refused_note(n))),
+        |b| (b, None),
+    );
+    let (at_base, head) = (at_base.unwrap_or_default(), head.unwrap_or_default());
+    let changed = repo::changed(&root, &sha)?;
+    if at_base.invariants.is_empty() && head.invariants.is_empty() {
+        let mut r = check::nothing_declared();
+        r.note = Some(
+            [r.note.take(), refused]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join("; "),
+        );
+        (r.base, r.changed_files) = (Some(sha), changed);
+        return r.into_result();
+    }
     let paths = repo::list(&root)?;
-    run(&invariants, &repo::snapshot(&root, paths), &readers).into_result()
+    let snapshot = repo::snapshot(&root, paths);
+    let mut r = run_union(&at_base, &head, (&sha, changed), &snapshot, &readers);
+    r.note = refused;
+    r.into_result()
 }
