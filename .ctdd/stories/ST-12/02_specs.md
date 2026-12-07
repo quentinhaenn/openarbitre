@@ -6,16 +6,17 @@ Sources: `01_story.md`, SPEC-US-13 (RG-13.1 to 13.3, 13.8), SPEC-US-8 as ST-09 s
 | Term | Definition |
 |---|---|
 | window | `W`: the dates from `from` through `to`, in the clock's zone. `from` defaults to today and may not be before today; `span` (a count of days) defaults to the days up to and including the Sunday of `from`'s week, or of the next week when `from` is a Saturday or a Sunday (1 to 14 when given). |
-| day capacity | `cal(d)`: `DayCalendar.capacity` of ST-09 (setting minus counted events; 0 on a closed day). Without an agenda, or when it fails, the same function runs on no events: setting, Saturday and Sunday closed. |
+| day capacity | `cal(d)`: `DayCalendar.capacity` of ST-09 (setting minus counted events; 0 on a closed day). Saturday and Sunday are always closed. Without an agenda, or when it fails, the same function runs on no events: setting, weekend closed (ST-09 A-5 amended by PR 1a, A-10). |
 | block | recurring block: record `plan/block/<name>`, fields `title`, `minutes` (1 to 1440), `days` (a set of weekdays). |
 | blocks taken | `blocks(d) = min(cal(d), Σ minutes of the valid blocks whose days contain weekday(d))`; 0 on a closed day. |
 | effective capacity | `cap(d) = cal(d) − blocks(d)`. |
-| kept item | a member of the active stack that keeps its day: planned day `≥ today` (fill mode); planned day `≥ today` and outside `[from, to]` (replan mode). |
-| placeable item | a member of the active stack (the set `plan.stack` lists) that is not kept: no planned day, a planned day before today (slipped), a planned day that does not decode (a malformed day is no day), and in replan mode every one planned inside `[from, to]`. |
+| kept item | a member of the active stack that keeps its day: planned day `≥ today`. |
+| placeable item | a member of the active stack (the set `plan.stack` lists) that is not kept: no planned day, a planned day before today (slipped), a planned day that does not decode (a malformed day is no day). |
 | load | `load(d) = Σ duration` of the kept items planned on `d`; duration = `Pile::ext(item).duration` (the stored one, ST-08). |
 | remaining | `rem(d) = cap(d) − load(d) − Σ duration` of the items placed on `d` so far. May be negative. |
 | due-late | `due` is a valid date and (no day found, or the day found is after it). |
 | warning reasons | `urgent`, `too_long`, `no_room`. |
+| suggest | on an `urgent` line only: `d*` when it exists, else the first open day of `W` (`cap > 0`), else absent. Display only: never in `changes`. |
 
 ## RG-ST12-1: Window `@Invariant`
 - `from` is a date and `span` a whole number. `from` not a date, before today, or `span` outside 1 to 14: refusal `week_window_invalid`, checked before anything is read or ranked.
@@ -43,11 +44,10 @@ for e in placeable items, by stack order (rank, id):
 - Deterministic: the order is the stack's `(rank, id)`; nothing depends on the device, the insertion order or the time of day.
 
 ## RG-ST12-4: Existing days do not move (INV-54) `@Invariant`
-- Fill mode (default): `∀ e kept → day(e)` is identical after apply. A slipped item is placeable (A-4); its answer line carries `from` = the old day; if it stays unplaced it keeps its old day (no change written).
-- Replan mode (`replan: yes`, A-3): every placeable item is placed again from the empty window. An item planned between today and `from`, or after `to`, is kept: replan moves what the window holds, not what lies outside it. The answer carries `from` for each item whose day changes; an item left unplaced has its day cleared.
+- `∀ e kept → day(e)` is identical after apply. A slipped item is placeable (A-4); its answer line carries `from` = the old day; if it stays unplaced it keeps its old day (no change written).
 - A planned day that does not decode is overwritten by apply (a repair); the line carries no `from`; `revalidate` stops reporting it once written.
 - Only a day counts as a change: an item placed on the day it already has produces no change.
-- Idempotence: after apply, a second proposal in the same mode has no change.
+- Idempotence: after apply, a second proposal has no change.
 
 ## RG-ST12-5: Recurring blocks `@Invariant`
 - `plan.block.set {name, minutes, days?, title?}`: `name` is `[a-z0-9-]{1,32}`; `minutes` 1 to 1440; `days` is `weekdays` (default, Monday to Friday), `daily`, or a comma-separated list of `mon,tue,wed,thu,fri,sat,sun`, duplicates ignored; `title` 1 to 120 characters, default the name. Writes `plan/block/<name>` (replaces an existing one). Anything else: refusal `block_invalid`. Open to any caller of the module, like `plan.capacity.set` and `plan.edit` (an agent may declare or remove a block: it changes the pilot's capacity, never moves an item; the log keeps the author; A-8).
@@ -58,18 +58,18 @@ for e in placeable items, by stack order (rank, id):
 - Blocks are not items: they are not in the stack, take no rank and are never placed.
 
 ## RG-ST12-6: Actions `@Invariant`
-- `plan.week {from?, span?, replan?}` (declared not mutating; like `plan.day` it ranks first-sight items, after the window check): `{from, to, mode (fill|replan), agenda, days: [{date, closed, capacity (effective), blocks, load (kept + new), items: [{id, title, duration, new}]}], unplaced: [{id, title, duration, reason, from?}], changes: [..], warnings: n}`. `changes` lists `<id>@<YYYY-MM-DD>` per item whose day is set, `<id>@none` per item whose day is cleared, in stack order; items on a day are in stack order.
-- `plan.week.apply {from?, span?, replan?, changes?}` (mutating): recomputes; with `changes` given and different (as a set) from the recomputed ones: refusal `proposal_changed` (the same id as `plan.push`), nothing written; otherwise writes every change in one write (planned day through `item::planned_change`, the extension record created when missing as `plan.push` does) and returns `{planned, cleared, unplaced}`. With no `changes` given (fill mode only) it applies what a `plan.week` call with the same inputs would show; an empty text is the empty set. `replan: yes` without `changes`: refusal `changes_required`, nothing written (the reshuffle goes through a shown proposal, A-5).
+- `plan.week {from?, span?}` (declared not mutating; like `plan.day` it ranks first-sight items, after the window check): `{from, to, agenda, days: [{date, closed, capacity (effective), blocks, load (kept + new), items: [{id, title, duration, new}]}], unplaced: [{id, title, duration, reason, from?, suggest?}], changes: [..], warnings: n}`. `changes` lists `<id>@<YYYY-MM-DD>` per item whose day is set, in stack order; items on a day are in stack order.
+- `plan.week.apply {from?, span?, changes?}` (mutating): recomputes; with `changes` given and different (as a set) from the recomputed ones: refusal `proposal_changed` (the same id as `plan.push`), nothing written; otherwise writes every change in one write (planned day through `item::planned_change`, the extension record created when missing as `plan.push` does) and returns `{planned, unplaced}`. With no `changes` given it applies what a `plan.week` call with the same inputs would show; an empty text is the empty set.
 - Neither action moves an item that is not in `changes`; neither touches durations, ranks or priorities beyond first-sight ranking.
 
 ## RG-ST12-7: `plan.day` and the blocks `@Invariant`
 - `capacity` of `plan.day`, and the capacity used by `plan.overflow` and `plan.push`, is net of `blocks(today)`; `plan.day` gains `blocks` (minutes taken today). `plan.capacity.show` stays the setting. No block declared: identical to ST-09.
-- The capacity of a date is one function, `capacity_of(date, weekend_closed)`: `cal` then blocks. The week plan passes `weekend_closed = yes`; `plan.day`, `plan.overflow`, `plan.push` pass `yes` only when the agenda was read (ST-09 A-5, unchanged). So the two can differ on a weekend without a calendar (Known consequences); one rule would need ST-09 amended (A-10).
-- Blocks apply to the capacity the function returns: a `sat` block takes minutes in `plan.day` on a Saturday that is open, never in the week plan where Saturday is closed.
+- The capacity of a date is one function, `capacity_of(date)`: `cal` (weekend always closed) then blocks; used by the week plan and by `plan.day`, `plan.overflow`, `plan.push`. PR 1a amends ST-09 A-5 (weekend 0 only after a read): the weekend is closed with or without an agenda (A-10). After PR 1a `plan.day` on a Saturday shows capacity 0 (ST-59's "first task kept" still applies).
+- A block on a closed day takes nothing.
 
 ## RG-ST12-8: Interface (second PR) `@Invariant`
 - The Today screen reads `plan.week`; shows one column per day of the window (date, closed, capacity, blocks, load, items), the unplaced list with the reason in words, and the agenda status when not `read`/`none`.
-- **Plan the week** loads the proposal; **Apply** sends `plan.week.apply` with the `changes` that were shown; on `proposal_changed` it reloads. **Replan** is a separate control, labelled with what it does, never the default.
+- **Plan the week** loads the proposal; **Apply** sends `plan.week.apply` with the `changes` that were shown; on `proposal_changed` it reloads.
 - The section is offered only when the catalogue has `plan.week`, `plan.week.apply`, `plan.block.list` (greyed otherwise, `greyed.ts` `availability`). The `calendar` part of Today (timeline of the day) stays greyed.
 - A recurring block can be declared and removed from the screen (`plan.block.set`, `plan.block.remove`): the interface offers no action the CLI lacks.
 
@@ -95,9 +95,6 @@ for e in placeable items, by stack order (rank, id):
 | 17 | slipped item (planned yesterday), fill | placeable; line has `from`; if unplaced keeps yesterday | 4 |
 | 18 | item planned today | kept, load of today | 4 |
 | 19 | item planned after `to` | kept, no load in the window | 4 |
-| 20 | replan on a planned week | everything re-placed from empty; kept = after `to` | 4 |
-| 21 | replan puts an item on its current day | no change entry | 4 |
-| 22 | replan leaves an item unplaced | `id@none` | 4 |
 | 23 | apply twice | second proposal has no change | 4 |
 | 24 | apply with `changes` equal to the proposal | written | 6 |
 | 25 | apply with `changes` after an item was added | `proposal_changed`, nothing written | 6 |
@@ -119,20 +116,21 @@ for e in placeable items, by stack order (rank, id):
 | 41 | planned day stored as `soon` | placeable; apply writes a valid day, no `from` | 4 |
 | 42 | `block.remove` then `block.list`; descriptor | block gone; `logged_as` is delete | 5 |
 | 43 | window across 31 December (`from` 2026-12-29, `span` 5) | days 12-29 (Tuesday) to 2027-01-02 (Saturday, closed) | 1 |
-| 44 | replan, `from` next Monday, item planned today and one planned Wednesday next week | today's kept; the Wednesday one re-placed | 4 |
 | 45 | `week_window_invalid` | no rank written | 1, 6 |
-| 46 | `plan.day` on a Saturday, no agenda, block `sat` 60 min, base 360 | capacity 300, `blocks` 60 (setting rule of ST-09); the week plan gives Saturday 0 | 2, 5, 7 |
-| 47 | `plan.week.apply {replan: yes}` without `changes` | `changes_required`, nothing written | 6 |
+| 46 | `plan.day` on a Saturday, no agenda (and after an agenda error), block `sat` 60 min | capacity 0, `blocks` 0 | 2, 5, 7 |
 | 48 | `plan.week` on a Sunday, no `span` | window Sunday to next Sunday (8 days), Monday to Friday open | 1 |
 | 49 | item due Tuesday, 480 min, every cap 360 | `urgent` (not `too_long`) | 3 |
+| 50 | marked urgent item, Monday full, Tuesday free | line `urgent` with `suggest` Tuesday; `changes` empty | 3 |
+| 51 | overdue item, no open day in the window | `urgent`, no `suggest` | 3 |
+
+Case numbers 20 to 22, 44 and 47 are unused (replan deferred, A-12).
 
 ## Known consequences (not defects)
 - An urgent or overdue item is skipped with the warning `urgent` by every run until "Arbitrate the day" (ST-13) asks; the way out meanwhile is `plan.edit --planned` (RG-13.3 split of the v3 sheet).
-- On a Saturday without a calendar, `plan.day` gives the setting (ST-59, unchanged) while the week view gives 0; the same after an agenda error (ST-09 F-8).
 - After the week plan, an item left unplaced (no day) still belongs to today's list in ST-59's reading and counts in today's load; "Arbitrate the day" settles it.
 - Items placed on later days leave the load of today (`later`), by ST-59 rule.
+- Later, not now (A-12): `replan` (move everything planned in the window). Meanwhile `plan.edit --planned` per item.
 - An urgent or overdue item reserves no capacity: the week looks lighter than it is, and a day set by hand for it can end over capacity. The answer's `unplaced` lists their minutes; ST-13 settles it.
-- `replan` clears the day of what does not fit; ST-59's reading puts such an item back on today's list and load (A-12).
 - Today's capacity is the whole day whatever the hour: a week plan asked at 15:00 over-fills today (ST-09 A-2, whole local day).
 - AC-1.5 holds for one agenda: two devices with different calendars (or none) propose different weeks; the day is read in the clock's zone.
 - A calendar read is not cached: `plan.week` and `plan.week.apply` read it each call.

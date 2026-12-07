@@ -102,3 +102,6 @@ Independent pass (not the writing session), phase 5. Read: `AGENTS.md`, `CONTRIB
 - Apply guard: a day rollover between show and apply changes `changes` and is refused (safe); CLI without `changes` applies a fresh fill (safe by construction).
 - PR split 1a/1b/2: each PR has tests that can fail.
 - Frozen contract untouched; `changes_required` is an add-only id.
+
+## Defaults taken 2026-12-07 (coordinator)
+A-10 one rule, weekend always closed, in PR 1a (T-3); A-11 `suggest`, display only; A-12 `replan` deferred (story, specs, archi, plan, cases, `changes_required` removed); A-8 all three mutators open. B-1, M-1 to M-6 closed; the findings that cited `replan` (M-3) no longer apply. Verdict: PASSES; phase 5 done.

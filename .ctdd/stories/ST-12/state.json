@@ -29,7 +29,7 @@
         "A-11",
         "A-12"
       ],
-      "note": "defaults hold until answered"
+      "note": "defaults hold until answered; A-8, A-10, A-11, A-12 default taken 2026-12-07"
     },
     "3_archi": {
       "status": "done",
@@ -96,7 +96,7 @@
           "changes_applied": true
         }
       ],
-      "note": "iteration 2 is the independent read; open for Quentin: A-10 (weekend rule), A-11 (urgent suggest), A-12 (replan), A-8 widened"
+      "note": "independent read done (iteration 2); defaults A-8, A-10, A-11, A-12 taken 2026-12-07, reversible"
     }
   },
   "tasks": {
