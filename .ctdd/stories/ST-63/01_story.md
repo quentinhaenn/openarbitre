@@ -6,7 +6,7 @@ Sources: `.ctdd/cadre/04_plan.md` "Plan v4.3: by epics" (epic 2, row ST-63; "Ses
 
 The plan is organised in epics, each carried by its own background session that spawns subagents per story. The pilot (and the main session) must see where every epic stands without asking: which stories belong to which epic, which milestone the epic reaches, and for each story its C-TDD phases and tasks. Today nothing in the tool knows what an epic is: work items (ST-39) are flat, the interface's Progress page is a placeholder, and the roadmap lives in `.ctdd/cadre/04_plan.md`, written by hand.
 
-Rule of the story: **no manual entry**. The session that orchestrates an epic declares it, with its stories, when it opens it; the progress under each story is read from what the agents already write (work items of ST-39 through ST-52's reader). The pilot reads; the only pilot gesture is dropping a mistaken declaration.
+Rule of the story: **no manual entry**. The session that orchestrates an epic declares it, with its stories, when it opens it; the progress under each story is read from what the agents already write (work items of ST-39 through ST-52's reader). The pilot reads; the only pilot gesture is dropping a mistaken declaration (a button on the epic card).
 
 ## Target users
 
@@ -21,7 +21,7 @@ Rule of the story: **no manual entry**. The session that orchestrates an epic de
 **Acceptance Criteria:**
 - [ ] AC-1.1 : One call creates the epic with a title in plain words, a milestone, the repository it lands in and 1 to 30 stories, each an id and a title in plain words.
 - [ ] AC-1.2 : Calling again with the same name replaces title, milestone and stories (the plan changed); the creation date stays. A declaration for a repository other than the stored one is refused.
-- [ ] AC-1.3 : The call is offered to the tool server and the CLI, to any caller; the repository defaults to the one of the calling session when its token proves it.
+- [ ] AC-1.3 : The call is offered to the tool server and the CLI, to any caller; the repository is always given, as an absolute path to an existing directory.
 - [ ] AC-1.4 : A bad declaration (empty title, duplicate story id, 31 stories, unreadable name) is refused naming the field; nothing is written.
 
 **Cases:**
@@ -34,7 +34,7 @@ Rule of the story: **no manual entry**. The session that orchestrates an epic de
 
 **Acceptance Criteria:**
 - [ ] AC-2.1 : A story launched by OpenArbitre shows the progress of its work item. The work item of story `ST-63` is the one named `st-63`.
-- [ ] AC-2.2 : A story not launched by OpenArbitre (this repository's own sessions) shows what ST-52 reads from its story files in the epic's repository.
+- [ ] AC-2.2 : A story not launched by OpenArbitre shows what ST-52 reads from its story files in the epic's repository (a story whose files sit only on an unmerged branch shows them once ST-52 reads that worktree: `arbitrations.md` A-7).
 - [ ] AC-2.3 : A story with neither shows "no progress yet" and stays in its place; it is never hidden.
 - [ ] AC-2.4 : Each story says where its progress comes from (work item, story files, none). An epic shows how many of its stories are done and is done when all are.
 
@@ -46,16 +46,16 @@ Rule of the story: **no manual entry**. The session that orchestrates an epic de
 **As** the pilot, **I want** the Progress page to group epics by project and list each epic's stories with their phases and tasks, **so that** the main session and I read one place.
 
 **Acceptance Criteria:**
-- [ ] AC-3.1 : Epics are grouped under their project; an epic of a repository no project owns sits under "No project".
+- [ ] AC-3.1 : Epics are grouped under their project (matched by repository in the interface); an epic of a repository no project owns, or that two projects claim, sits under "No project".
 - [ ] AC-3.2 : An epic card shows title, milestone, "n of m stories done"; a story row shows its title, id, current phase, its phases as steps and its tasks (status and note) when it has any.
-- [ ] AC-3.3 : No form, no edit field: with no epic the page says that orchestrating sessions declare them.
+- [ ] AC-3.3 : No form, no edit field: with no epic the page says that orchestrating sessions declare them. The page is ST-52's Progress page: epics on top, the stories no epic carries below, one story row component.
 - [ ] AC-3.4 : The page refreshes with the store like the other pages and is greyed when the service lacks the action.
 
 ### US-4 : The pilot drops a mistaken epic
 **As** the pilot, **I want** to drop an epic declared by mistake, **so that** the roadmap stays true.
 
 **Acceptance Criteria:**
-- [ ] AC-4.1 : Dropping removes the declaration only; work items, stories and files are untouched. Only the pilot can drop; the action is absent from what sessions are offered.
+- [ ] AC-4.1 : Dropping removes the declaration only; work items, stories and files are untouched. Only the pilot can drop, through a button with a confirmation on the epic card; the action is absent from what sessions are offered and from the CLI.
 - [ ] AC-4.2 : An unknown name is refused as such.
 
 ## Out of scope
@@ -64,7 +64,8 @@ Rule of the story: **no manual entry**. The session that orchestrates an epic de
 - Ordering or dependencies between epics; a story belonging to two epics.
 - A line in the launch message telling sessions to declare (touches `crates/agents/`; see `arbitrations.md` A-5).
 - Epic entries on the project page and the overview (the Progress page only).
+- Reading another repository's progress for an epic; a story's own worktree path in the declaration.
 
 ## Assumptions (marked)
-- ST-52 exposes, for a story, a progress reading with a source word, the current phase, the phases with their state, the tasks, and whether the story is done. Its exact name and shape are ST-52's; this story calls it through one function (`03_archi.md`) and re-reads ST-52's merged shape before PR 2. The branch `st-52/story` did not exist when this was written.
+- ST-52 as specified on `st-52/story`: open read `agents.progress.list` (`repo` paths in, one row per story out: `source`, `current`, `review`, `steps`, `tasks`, counts, `decision`, `unreadable`; store rows win). This story calls its in-process core once per list (`03_archi.md`) and re-reads ST-52's merged shape before PR 2.
 - A work item is named after the lower-cased story id (`ST-63` gives `st-63`): the convention the orchestrating sessions already follow for worktree names; `arbitrations.md` A-2.
