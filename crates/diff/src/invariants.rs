@@ -9,6 +9,17 @@ use crate::facts::{Location, QName, Reader};
 
 pub const PATH: &str = ".arbitre/invariants.toml";
 
+const RULES: &str = "never_imports, never_calls, never_typed_as";
+const KEYS: [&str; 7] = [
+    "name",
+    "description",
+    "from",
+    "never_imports",
+    "never_calls",
+    "never_typed_as",
+    "values_named",
+];
+
 /// One problem of the file; `line == 0` means no position.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Issue {
@@ -33,7 +44,19 @@ pub struct Invariant {
     pub name: String,
     pub description: String,
     pub from: QName,
-    pub never_imports: Vec<QName>,
+    pub rule: Rule,
+}
+
+/// The one rule an invariant carries (RG-ST23-1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Rule {
+    Imports(Vec<QName>),
+    Calls(Vec<QName>),
+    /// Values whose name holds one of `words` are never of one of `types`.
+    Typed {
+        words: Vec<String>,
+        types: Vec<QName>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -191,27 +214,78 @@ impl Parser<'_> {
         });
         let description = self.string_field(t, "description", &label, header);
         let from = self.module_field(t, "from", &label, header);
-        let never = self.never_imports(t, &label, from.as_ref());
+        let rule = self.rule(t, &label, from.as_ref(), header);
         for (k, _) in t {
-            if !["name", "description", "from", "never_imports"].contains(&k) {
+            if !KEYS.contains(&k) {
                 self.add(
                     start(t.key(k).and_then(Key::span)),
-                    format!("{label}: unknown field \"{k}\" (rules known to this arbitre: never_imports)"),
+                    format!(
+                        "{label}: unknown field \"{k}\" (rules known to this arbitre: {RULES})"
+                    ),
                 );
             }
-        }
-        if t.get("never_imports").is_none() {
-            self.add(
-                header,
-                format!("{label}: no rule (expected one of: never_imports)"),
-            );
         }
         Some(Invariant {
             name: name?,
             description: description?,
             from: from?,
-            never_imports: never?,
+            rule: rule?,
         })
+    }
+
+    /// The single rule of the table; every problem of the keys present is reported.
+    fn rule(
+        &mut self,
+        t: &Table,
+        label: &str,
+        from: Option<&QName>,
+        header: usize,
+    ) -> Option<Rule> {
+        let has = |k: &str| t.get(k).is_some();
+        let imports =
+            has("never_imports").then(|| self.modules(t, "never_imports", label, from, 1));
+        let calls = has("never_calls").then(|| self.modules(t, "never_calls", label, from, 2));
+        let typed = (has("never_typed_as") || has("values_named")).then(|| {
+            for (k, other) in [
+                ("never_typed_as", "values_named"),
+                ("values_named", "never_typed_as"),
+            ] {
+                if has(k) && !has(other) {
+                    self.add(header, format!("{label}: \"{k}\" needs \"{other}\""));
+                }
+            }
+            let types = self.modules(t, "never_typed_as", label, from, 1);
+            let words = self.words(t, label);
+            types
+                .zip(words)
+                .map(|(types, words)| Rule::Typed { words, types })
+        });
+        let present: Vec<&str> = [
+            (imports.is_some(), "never_imports"),
+            (calls.is_some(), "never_calls"),
+            (typed.is_some(), "never_typed_as"),
+        ]
+        .into_iter()
+        .filter_map(|(p, k)| p.then_some(k))
+        .collect();
+        match present.len() {
+            0 => self.add(
+                header,
+                format!("{label}: no rule (expected one of: {RULES})"),
+            ),
+            1 => {
+                return imports
+                    .flatten()
+                    .map(Rule::Imports)
+                    .or(calls.flatten().map(Rule::Calls))
+                    .or(typed.flatten());
+            }
+            _ => self.add(
+                header,
+                format!("{label}: more than one rule ({})", present.join(", ")),
+            ),
+        }
+        None
     }
 
     /// A required, non-empty string; `None` after reporting why not.
@@ -287,48 +361,79 @@ impl Parser<'_> {
         None
     }
 
-    fn never_imports(
-        &mut self,
-        t: &Table,
-        label: &str,
-        from: Option<&QName>,
-    ) -> Option<Vec<QName>> {
-        let item = t.get("never_imports")?;
+    /// The strings of a list field with their offsets; the flag is false after a problem.
+    fn strings(&mut self, t: &Table, key: &str, label: &str) -> (Vec<(String, usize)>, bool) {
+        let Some(item) = t.get(key) else {
+            return (Vec::new(), false);
+        };
         let at = item_start(item);
         let Some(arr) = item.as_array() else {
-            self.add(
-                at,
-                format!("{label}: \"never_imports\" must be a list of strings"),
-            );
-            return None;
+            self.add(at, format!("{label}: \"{key}\" must be a list of strings"));
+            return (Vec::new(), false);
         };
         if arr.is_empty() {
-            self.add(at, format!("{label}: \"never_imports\" is empty"));
-            return None;
+            self.add(at, format!("{label}: \"{key}\" is empty"));
+            return (Vec::new(), false);
         }
-        let mut out = Some(Vec::new());
+        let mut out = Vec::new();
+        let mut ok = true;
         for v in arr {
-            let at = start(v.span());
-            let Some(s) = v.as_str() else {
+            if let Some(s) = v.as_str() {
+                out.push((s.to_string(), start(v.span())));
+            } else {
                 self.add(
-                    at,
-                    format!("{label}: \"never_imports\" must be a list of strings"),
+                    start(v.span()),
+                    format!("{label}: \"{key}\" must be a list of strings"),
                 );
-                out = None;
-                continue;
-            };
-            match self.module_name(s, "never_imports", label, at) {
-                Some(q) => {
-                    if self.entry_ok(&q, from, label, s, at) {
-                        out.iter_mut().for_each(|o| o.push(q.clone()));
-                    } else {
-                        out = None;
-                    }
-                }
-                None => out = None,
+                ok = false;
             }
         }
-        out
+        (out, ok)
+    }
+
+    /// Module names of a list field; `min_segments` 2 for functions (a method name cannot fire).
+    fn modules(
+        &mut self,
+        t: &Table,
+        key: &str,
+        label: &str,
+        from: Option<&QName>,
+        min_segments: usize,
+    ) -> Option<Vec<QName>> {
+        let (items, mut ok) = self.strings(t, key, label);
+        let mut out = Vec::new();
+        for (s, at) in items {
+            match self.module_name(&s, key, label, at) {
+                Some(q) if q.segments.len() < min_segments => {
+                    self.add(
+                        at,
+                        format!("{label}: \"{key}\" entry \"{s}\" must name a function from a crate, like \"rust:std::process::exit\""),
+                    );
+                    ok = false;
+                }
+                Some(q) if self.entry_ok(&q, from, label, &s, at) => out.push(q),
+                _ => ok = false,
+            }
+        }
+        ok.then_some(out)
+    }
+
+    /// `values_named`: lowercase words of letters and digits (RG-ST23-1, D-2).
+    fn words(&mut self, t: &Table, label: &str) -> Option<Vec<String>> {
+        let (items, mut ok) = self.strings(t, "values_named", label);
+        let mut out = Vec::new();
+        for (s, at) in items {
+            if s.is_empty() || !s.chars().all(|c| c.is_ascii_alphanumeric()) {
+                self.add(
+                    at,
+                    format!("{label}: \"values_named\" entry \"{s}\" must be one word (letters and digits)"),
+                );
+                ok = false;
+            } else {
+                out.push(s.to_ascii_lowercase());
+            }
+        }
+        (ok && t.get("values_named").is_some()).then_some(out)
     }
 
     fn entry_ok(
@@ -462,7 +567,10 @@ mod tests {
         assert_eq!(i.invariants.len(), 1);
         assert_eq!(i.invariants[0].name, "core-alone");
         assert_eq!(i.invariants[0].from.to_string(), "rust:demo_core");
-        assert_eq!(i.invariants[0].never_imports.len(), 2);
+        let Rule::Imports(list) = &i.invariants[0].rule else {
+            panic!("imports rule expected")
+        };
+        assert_eq!(list.len(), 2);
     }
 
     #[test]
@@ -510,10 +618,10 @@ mod tests {
 
     #[test]
     fn unknown_rule_family_and_no_rule() {
-        let t = "format = 1\n[[invariant]]\nname = \"a\"\ndescription = \"d\"\nfrom = \"rust:x\"\nnever_calls = [\"rust:y\"]\n";
+        let t = "format = 1\n[[invariant]]\nname = \"a\"\ndescription = \"d\"\nfrom = \"rust:x\"\nnever_exports = [\"rust:y\"]\n";
         let p = problems(t);
-        assert!(p.contains(&".arbitre/invariants.toml:6:1: invariant \"a\": unknown field \"never_calls\" (rules known to this arbitre: never_imports)".to_string()), "{p:?}");
-        assert!(p.contains(&".arbitre/invariants.toml:2:1: invariant \"a\": no rule (expected one of: never_imports)".to_string()), "{p:?}");
+        assert!(p.contains(&".arbitre/invariants.toml:6:1: invariant \"a\": unknown field \"never_exports\" (rules known to this arbitre: never_imports, never_calls, never_typed_as)".to_string()), "{p:?}");
+        assert!(p.contains(&".arbitre/invariants.toml:2:1: invariant \"a\": no rule (expected one of: never_imports, never_calls, never_typed_as)".to_string()), "{p:?}");
     }
 
     #[test]
@@ -671,6 +779,88 @@ mod tests {
             p,
             [".arbitre/invariants.toml:2:13: \"invariant\" must be an array of tables"]
         );
+    }
+
+    const HEAD: &str =
+        "format = 1\n[[invariant]]\nname = \"a\"\ndescription = \"d\"\nfrom = \"rust:x\"\n";
+
+    #[test]
+    fn three_families_parse() {
+        let t = format!(
+            "{HEAD}never_calls = [\"rust:std::process::exit\", \"rust:std::dbg\"]\n[[invariant]]\nname = \"b\"\ndescription = \"d\"\nfrom = \"rust:x\"\nvalues_named = [\"Amount\", \"price2\"]\nnever_typed_as = [\"rust:f64\"]\n"
+        );
+        let i = parse_rust(&t).unwrap().invariants;
+        let Rule::Calls(c) = &i[0].rule else {
+            panic!("calls expected")
+        };
+        assert_eq!(c[1].to_string(), "rust:std::dbg");
+        let Rule::Typed { words, types } = &i[1].rule else {
+            panic!("typed expected")
+        };
+        assert_eq!(words, &["amount", "price2"]);
+        assert_eq!(types[0].to_string(), "rust:f64");
+    }
+
+    #[test]
+    fn rule_refusals_with_position() {
+        let p = ".arbitre/invariants.toml";
+        let cases: [(&str, String); 9] = [
+            (
+                "never_imports = [\"rust:y\"]\nnever_calls = [\"rust:y::z\"]\n",
+                format!(
+                    "{p}:2:1: invariant \"a\": more than one rule (never_imports, never_calls)"
+                ),
+            ),
+            (
+                "never_calls = [\"rust:y::z\"]\nvalues_named = [\"a\"]\nnever_typed_as = [\"rust:f64\"]\n",
+                format!(
+                    "{p}:2:1: invariant \"a\": more than one rule (never_calls, never_typed_as)"
+                ),
+            ),
+            (
+                "never_typed_as = [\"rust:f64\"]\n",
+                format!("{p}:2:1: invariant \"a\": \"never_typed_as\" needs \"values_named\""),
+            ),
+            (
+                "values_named = [\"amount\"]\n",
+                format!("{p}:2:1: invariant \"a\": \"values_named\" needs \"never_typed_as\""),
+            ),
+            (
+                "never_calls = []\n",
+                format!("{p}:6:15: invariant \"a\": \"never_calls\" is empty"),
+            ),
+            (
+                "never_calls = [\"rust:unwrap\"]\n",
+                format!(
+                    "{p}:6:16: invariant \"a\": \"never_calls\" entry \"rust:unwrap\" must name a function from a crate, like \"rust:std::process::exit\""
+                ),
+            ),
+            (
+                "values_named = [\"total_amount\"]\nnever_typed_as = [\"rust:f64\"]\n",
+                format!(
+                    "{p}:6:17: invariant \"a\": \"values_named\" entry \"total_amount\" must be one word (letters and digits)"
+                ),
+            ),
+            (
+                "values_named = []\nnever_typed_as = [\"rust:f64\"]\n",
+                format!("{p}:6:16: invariant \"a\": \"values_named\" is empty"),
+            ),
+            (
+                "never_calls = [\"python:a::b\"]\n",
+                format!(
+                    "{p}:6:16: invariant \"a\": language \"python\" is not read by this arbitre (supported: rust)"
+                ),
+            ),
+        ];
+        for (extra, want) in cases {
+            let got = problems(&format!("{HEAD}{extra}"));
+            assert!(got.contains(&want), "want {want}\n got {got:?}");
+        }
+    }
+
+    #[test]
+    fn two_segments_are_enough_for_a_call() {
+        assert!(parse_rust(&format!("{HEAD}never_calls = [\"rust:std::dbg\"]\n")).is_ok());
     }
 
     #[test]

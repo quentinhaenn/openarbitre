@@ -48,3 +48,12 @@ export const DECLARED_NOTE = 'placed by what the agent said'
 
 /** A project needs the pilot now when the server counts a critical request in it. */
 export const needsNow = (p: Bucket) => p.critical > 0
+
+/** The two global scopes of the memory (ST-55). */
+export const GLOBAL_SCOPES = ['global:employer', 'global:personal']
+
+/** The scopes to ask for the notes of a request: its project, or both global scopes when it has none. */
+export const scopesOf = (p: Projects | null, requestId: string): string[] => {
+  const { project } = placement(p).request(requestId)
+  return project === NO_PROJECT ? GLOBAL_SCOPES : [project]
+}

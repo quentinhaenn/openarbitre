@@ -34,7 +34,7 @@ Rule of the story: **no manual entry**. The session that orchestrates an epic de
 
 **Acceptance Criteria:**
 - [ ] AC-2.1 : A story launched by OpenArbitre shows the progress of its work item. The work item of story `ST-63` is the one named `st-63`.
-- [ ] AC-2.2 : A story not launched by OpenArbitre shows what ST-52 reads from its story files in the epic's repository (a story whose files sit only on an unmerged branch shows them once ST-52 reads that worktree: `arbitrations.md` A-7).
+- [ ] AC-2.2 : A story not launched by OpenArbitre shows what ST-52 reads from its story files in the epic's repository (a story in progress in a worktree under `<repo>/.claude/worktrees` shows its phases live, ST-52's reader scanning it: `arbitrations.md` A-7 (b)).
 - [ ] AC-2.3 : A story with neither shows "no progress yet" and stays in its place; it is never hidden.
 - [ ] AC-2.4 : Each story says where its progress comes from (work item, story files, none). An epic shows how many of its stories are done and is done when all are.
 

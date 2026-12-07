@@ -1,5 +1,7 @@
 # Arbitrations for Quentin: ST-23
 
+Answers (Quentin, 2026-12-07): A-1, A-3, A-4, A-5, A-6 accepted as recommended (A-6: "it makes fixes easier"); A-2 open, he asked for an explanation, default kept.
+
 Defaults below are taken (recorded in `state.json` as "default (pending Quentin)") and the work continues; a different answer is cheap to apply unless noted.
 
 ## A-1 : Where does the Python reader go? (AMB-14, "place of the Python extractor after S4")

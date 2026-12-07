@@ -44,4 +44,5 @@ The plan holds the recommended option of each entry; a different answer is cheap
 
 ## Answers
 - **A-1: answered 2026-12-07 by Quentin, option (a), confirmed.** An epic is a record that groups work to do, not a task itself (unlike gestures and sub-gestures). The specs stay on the record design (`agents/epic/<name>`).
-- Defaults still assumed: A-2 (a), A-3 (a), A-4 (a), A-5 (a), A-6 (a), A-7 (a) for this story and (b) asked of ST-52, A-8 (a).
+- Defaults still assumed: A-2 (a), A-3 (a), A-4 (a), A-5 (a), A-6 (a), A-8 (a).
+- **A-7: answered 2026-12-07 by Quentin, option (b), "do it now".** ST-52's reader also scans `<repo>/.claude/worktrees/*`, so a story in progress in an epic session shows its phases and task status live in the roadmap. Implemented in ST-52, not in ST-63.

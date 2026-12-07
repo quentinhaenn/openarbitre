@@ -413,3 +413,139 @@ fn unreadable_scope_rules_matrix_us3() {
     assert_eq!(r.unreadable.len(), 1);
     assert_eq!(r.violations.len(), 1);
 }
+/// `(at, target)` of every call, sorted.
+fn calls(lib: &str) -> Vec<(String, String)> {
+    let mut v: Vec<_> = core(lib)
+        .calls
+        .iter()
+        .map(|r| (r.at.to_string(), r.target.to_string()))
+        .collect();
+    v.sort();
+    v
+}
+
+fn call(at: &str, target: &str) -> (String, String) {
+    (at.to_string(), target.to_string())
+}
+
+#[test]
+fn calls_through_use_forms() {
+    let exit = call("src/lib.rs:3:5", "rust:std::process::exit");
+    assert_eq!(
+        calls("use std::process::exit;\nfn f() {\n    exit(1);\n}\n"),
+        std::slice::from_ref(&exit)
+    );
+    assert_eq!(
+        calls("use std::process;\nfn f() {\n    process::exit(1);\n}\n"),
+        std::slice::from_ref(&exit)
+    );
+    assert_eq!(
+        calls("use std::process::exit as quit;\nfn f() {\n    quit(1);\n}\n"),
+        [exit]
+    );
+    assert_eq!(
+        calls("fn f() {\n    std::process::exit(1);\n}\n"),
+        [call("src/lib.rs:2:5", "rust:std::process::exit")]
+    );
+}
+
+#[test]
+fn use_after_the_call_still_resolves_it() {
+    assert_eq!(
+        calls("fn f() {\n    exit(1);\n}\nuse std::process::exit;\n"),
+        [call("src/lib.rs:2:5", "rust:std::process::exit")]
+    );
+}
+
+#[test]
+fn a_call_is_not_an_import_a_local_function_a_glob_or_another_module() {
+    for lib in [
+        "use std::process::exit;\n",
+        "fn exit() {}\nfn f() {\n    exit();\n}\n",
+        "use std::process::*;\nfn f() {\n    exit(1);\n}\n",
+        "mod m {\n    use std::process::exit;\n}\nfn f() {\n    exit(1);\n}\n",
+        "fn f() {\n    x.exit();\n}\n",
+    ] {
+        assert_eq!(calls(lib), [], "{lib}");
+    }
+}
+
+#[test]
+fn macros_bare_and_written_fully() {
+    assert_eq!(
+        calls("fn f() {\n    dbg!(x);\n    std::dbg!(x);\n    core::panic!();\n}\n"),
+        [
+            call("src/lib.rs:2:5", "rust:std::dbg"),
+            call("src/lib.rs:3:5", "rust:std::dbg"),
+            call("src/lib.rs:4:5", "rust:core::panic"),
+        ]
+    );
+}
+
+#[test]
+fn bare_call_in_a_macro_argument_needs_its_use() {
+    assert_eq!(
+        calls("use std::process::exit;\nfn f() {\n    println!(\"{}\", exit(1));\n}\n"),
+        [
+            call("src/lib.rs:3:20", "rust:std::process::exit"),
+            call("src/lib.rs:3:5", "rust:std::println")
+        ]
+    );
+    assert_eq!(
+        calls("fn exit() {}\nfn f() {\n    println!(\"{}\", exit(1));\n}\n"),
+        [call("src/lib.rs:3:5", "rust:std::println")]
+    );
+}
+
+#[test]
+fn conflicting_use_names_first_by_offset_wins() {
+    let lib = "fn a() {\n    use std::process::exit as e;\n    e(1);\n}\nfn b() {\n    use std::mem::take as e;\n    e(2);\n}\n";
+    assert_eq!(
+        calls(lib),
+        [
+            call("src/lib.rs:3:5", "rust:std::process::exit"),
+            call("src/lib.rs:7:5", "rust:std::process::exit"),
+        ]
+    );
+}
+
+#[test]
+fn local_crate_call_resolves_to_this_crate() {
+    assert_eq!(
+        calls("fn f() {\n    crate::a::g();\n}\n"),
+        [call("src/lib.rs:2:5", "rust:demo_core::a::g")]
+    );
+}
+
+#[test]
+fn typed_leaves_carry_module_name_and_written_type() {
+    let e = core("mod m {\n    struct I { amount: Option<f64> }\n}\n");
+    let mut t: Vec<_> = e
+        .typed
+        .iter()
+        .map(|t| {
+            (
+                t.at.to_string(),
+                t.from.to_string(),
+                t.name.clone(),
+                t.ty.to_string(),
+            )
+        })
+        .collect();
+    t.sort();
+    let want = |at: &str, ty: &str| {
+        (
+            at.to_string(),
+            "rust:demo_core::m".to_string(),
+            "amount".to_string(),
+            ty.to_string(),
+        )
+    };
+    assert_eq!(
+        t,
+        [
+            want("src/lib.rs:2:24", "rust:Option"),
+            want("src/lib.rs:2:31", "rust:f64")
+        ]
+    );
+}

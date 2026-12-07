@@ -313,7 +313,8 @@ mod tests {
     fn version_one_is_the_built_in_vocabulary() {
         let t = Tbox::base();
         assert_eq!(t.version, 1);
-        assert_eq!(t.entries().count(), 12);
+        assert_eq!(t.entries().count(), 13);
+        assert!(t.has_class("gesture"));
         assert!(t.has_class("trap") && !t.has_class("debt"));
         let p = t.entry("provenance").unwrap();
         assert!(p.single_valued && p.domain == s(&["attestation"]));

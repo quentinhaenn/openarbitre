@@ -120,6 +120,7 @@ fn the_test_action_lists_the_pilot_only_names_of_the_catalogue() {
         "agents.chantier.decide",
         "agents.chantier.reopen",
         "agents.chantier.settle",
+        "agents.epic.drop",
         "agents.gesture.done",
         "agents.gesture.grant",
         "agents.gesture.interrupt",

@@ -8,11 +8,12 @@ use arbitre_core::{ActionError, Value, encode};
 use sha2::{Digest, Sha256};
 
 /// What a piece of knowledge is about: a path of a repository (empty = the whole repository)
-/// or a session.
+/// or a session or a gesture (request or plan item, by id).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Locator {
     File { repo: String, path: String },
     Session(String),
+    Gesture(String),
 }
 
 fn invalid(why: &str) -> ActionError {
@@ -37,9 +38,15 @@ impl Locator {
             }
             return Ok(Self::Session(id.into()));
         }
+        if let Some(id) = text.strip_prefix(GESTURE) {
+            if id.trim().is_empty() || id.contains('/') || id.chars().any(char::is_control) {
+                return Err(invalid("a gesture id is non-empty, without `/`"));
+            }
+            return Ok(Self::Gesture(id.into()));
+        }
         let (repo, path) = text
             .split_once(':')
-            .ok_or_else(|| invalid("expected <repo>:<path> or session:<id>"))?;
+            .ok_or_else(|| invalid("expected <repo>:<path>, session:<id> or gesture:<id>"))?;
         if !repos.iter().any(|r| r == repo) {
             return Err(ActionError::refusal(
                 "memory_repo_outside_project",
@@ -60,6 +67,7 @@ impl Locator {
         match self {
             Self::File { repo, path } => format!("{repo}:{path}"),
             Self::Session(id) => format!("session:{id}"),
+            Self::Gesture(id) => format!("{GESTURE}{id}"),
         }
     }
 
@@ -68,9 +76,18 @@ impl Locator {
         match self {
             Self::File { .. } => "file/component",
             Self::Session(_) => "session",
+            Self::Gesture(_) => "gesture",
         }
     }
+
+    /// Whether the key text names a path of a repository (not a session or a gesture).
+    pub fn has_path(key: &str) -> bool {
+        !key.starts_with("session:") && !key.starts_with(GESTURE)
+    }
 }
+
+/// Prefix of the text form of a gesture locator.
+pub const GESTURE: &str = "gesture:";
 
 /// Id of the keyed individual `(partition, locator)`: stable across devices (INV-ST41-4).
 pub fn key_id(partition: &str, locator: &Locator) -> String {
@@ -154,6 +171,19 @@ mod tests {
         let bad = |t: &str| Locator::parse(t, &repos()).unwrap_err().id().to_string();
         assert_eq!(bad("nocolon"), "memory_locator_invalid");
         assert_eq!(bad("session: "), "memory_locator_invalid");
+    }
+
+    #[test]
+    fn gesture_locator() {
+        let g = Locator::parse("gesture:rq1", &repos()).unwrap();
+        assert_eq!((g.text().as_str(), g.kind()), ("gesture:rq1", "gesture"));
+        for t in ["gesture:", "gesture: ", "gesture:a/b", "gesture:a\u{0}b"] {
+            let e = Locator::parse(t, &repos()).unwrap_err();
+            assert_eq!(e.id(), "memory_locator_invalid", "{t:?}");
+        }
+        assert!(Locator::has_path("r1:src/a.rs"));
+        assert!(!Locator::has_path("session:s9"));
+        assert!(!Locator::has_path("gesture:rq1"));
     }
 
     #[test]

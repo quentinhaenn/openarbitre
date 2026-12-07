@@ -11,7 +11,12 @@ pub struct Violation {
     pub at: String,
     pub description: String,
     pub from: String,
-    pub imports: String,
+    /// Which rule fired: `never_imports`, `never_calls` or `never_typed_as`.
+    pub rule: String,
+    /// The target path, or `<name> is <type>`.
+    pub found: String,
+    /// Same as `found`, for `never_imports` only.
+    pub imports: Option<String>,
     pub invariant: String,
 }
 
@@ -143,13 +148,18 @@ impl Report {
                     self.violations
                         .iter()
                         .map(|v| {
-                            obj([
+                            let mut o = obj([
                                 ("at", s(&v.at)),
                                 ("description", s(&v.description)),
+                                ("found", s(&v.found)),
                                 ("from", s(&v.from)),
-                                ("imports", s(&v.imports)),
                                 ("invariant", s(&v.invariant)),
-                            ])
+                                ("rule", s(&v.rule)),
+                            ]);
+                            if let (Some(i), Value::Object(m)) = (&v.imports, &mut o) {
+                                m.insert("imports".into(), s(i));
+                            }
+                            o
                         })
                         .collect(),
                 ),
@@ -325,13 +335,23 @@ pub fn output_schema() -> Schema {
         ),
         list_of(
             "violations",
-            "Forbidden imports found.",
+            "Rule violations found.",
             vec![
                 text("at", "path:line:column."),
                 text("description", "The invariant's description."),
-                text("from", "Importing module."),
-                text("imports", "Imported item."),
+                text("found", "Imported or called item, or `<name> is <type>`."),
+                text("from", "Module holding the code."),
+                prop(
+                    "imports",
+                    "Imported item; only for never_imports.",
+                    false,
+                    Schema::String {
+                        min_length: None,
+                        max_length: None,
+                    },
+                ),
                 text("invariant", "Invariant name."),
+                text("rule", "never_imports, never_calls or never_typed_as."),
             ],
         ),
     ])
@@ -347,9 +367,37 @@ mod tests {
             at: at.into(),
             description: "d".into(),
             from: "rust:a".into(),
-            imports: "rust:std::fmt".into(),
+            rule: "never_imports".into(),
+            found: "rust:std::fmt".into(),
+            imports: Some("rust:std::fmt".into()),
             invariant: inv.into(),
         }
+    }
+
+    #[test]
+    fn violation_value_per_rule_conforms_to_schema() {
+        let calls = Violation {
+            rule: "never_calls".into(),
+            found: "rust:std::process::exit".into(),
+            imports: None,
+            ..violation("a.rs:3:5", "x")
+        };
+        let typed = Violation {
+            rule: "never_typed_as".into(),
+            found: "amount is rust:f64".into(),
+            imports: None,
+            ..violation("a.rs:2:21", "y")
+        };
+        let r = Report {
+            violations: vec![violation("a.rs:1:5", "x"), calls, typed],
+            ..Report::default()
+        };
+        let v = r.to_value();
+        conforms(&output_schema(), &v).unwrap();
+        let e = encode(&v);
+        assert!(e.contains(r#"{"at":"a.rs:1:5","description":"d","found":"rust:std::fmt","from":"rust:a","imports":"rust:std::fmt","invariant":"x","rule":"never_imports"}"#), "{e}");
+        assert!(e.contains(r#"{"at":"a.rs:3:5","description":"d","found":"rust:std::process::exit","from":"rust:a","invariant":"x","rule":"never_calls"}"#), "{e}");
+        assert!(e.contains(r#"{"at":"a.rs:2:21","description":"d","found":"amount is rust:f64","from":"rust:a","invariant":"y","rule":"never_typed_as"}"#), "{e}");
     }
 
     fn unreadable(at: &str, inv: &str) -> UnreadableEntry {

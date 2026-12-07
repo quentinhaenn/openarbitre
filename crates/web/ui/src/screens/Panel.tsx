@@ -1,9 +1,11 @@
 // The request panel (frames 01c, 03b, 07a): what it asks, the action bar, the detail. Real data, greyed where the API has none.
-import { AlertTriangle, ArrowUpRight, Check, ExternalLink, MessageSquare, X } from 'lucide-react'
+import { AlertTriangle, ArrowUpRight, BookOpen, Check, ExternalLink, MessageSquare, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { effectWords, folder, prOf, whereWords, type Card as RequestCard } from '../card.ts'
 import { go } from '../route.ts'
-import { useStore } from '../store.tsx'
+import { list, str, strings } from '../api.ts'
+import { scopesOf } from '../projects.ts'
+import { useProjects, useRead, useStore } from '../store.tsx'
 import { ago, Button, cx, GreyButton, LevelBadge, NotYet, Sheet } from '../ui.tsx'
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
@@ -36,6 +38,45 @@ function What({ c }: { c: RequestCard }) {
       )}
     </div>
   )
+}
+
+const KNOWLEDGE = 'arbitre.memory.search'
+
+/** The notes of one scope that concern this request (`gesture:<id>`), folded to two titles (01c, 8). */
+function Notes({ scope, id }: { scope: string; id: string }) {
+  const r = useRead(KNOWLEDGE, { project: scope, concerns: `gesture:${id}`, kinds: [], include_withdrawn: false })
+  const [all, setAll] = useState(false)
+  const [open, setOpen] = useState<string | null>(null)
+  const notes = r?.ok ? list(r.data, 'results') : []
+  if (notes.length === 0) return null
+  return (
+    <Section title={scope.startsWith('global:') ? `What the ${scope.slice(7)} global notes know about this` : `What ${scope} knows about this`}>
+      <ul className="space-y-1.5">
+        {(all ? notes : notes.slice(0, 2)).map((n) => {
+          const nid = str(n, 'id') ?? ''
+          const shown = all || open === nid
+          return (
+            <li key={nid} className="rounded-lg border border-zinc-200 px-3 py-2">
+              <button className="flex w-full cursor-pointer items-center gap-2 text-left text-[13px] font-medium" aria-expanded={shown} onClick={() => setOpen(open === nid ? null : nid)}>
+                <BookOpen className="size-4 shrink-0 text-zinc-600" aria-hidden />
+                <span className={cx('min-w-0 flex-1', !shown && 'truncate')}>{str(n, 'statement')}</span>
+              </button>
+              {shown && <p className="mt-1 pl-6 text-xs text-zinc-600">{strings(n, 'kinds').join(', ')}{str(n, 'author') && ` · ${str(n, 'author')}`}</p>}
+            </li>
+          )
+        })}
+      </ul>
+      {notes.length > 2 && <button className="mt-2 cursor-pointer text-[13px] text-indigo-700 hover:underline" onClick={() => setAll(!all)}>{all ? 'Fold the summaries' : `Show the summaries (${notes.length})`}</button>}
+    </Section>
+  )
+}
+
+/** What the project (or the global notes) know about this request; greyed when the server has no memory search. */
+function Knows({ id }: { id: string }) {
+  const s = useStore()
+  const { data } = useProjects()
+  if (!s.can([KNOWLEDGE]).real) return <Section title="What is known"><NotYet part="knowledge" inline /></Section>
+  return <>{scopesOf(data, id).map((sc) => <Notes key={sc} scope={sc} id={id} />)}</>
 }
 
 function Bar({ c, close }: { c: RequestCard; close: () => void }) {
@@ -208,7 +249,8 @@ export function Panel({ id }: { id?: string }) {
         )}
         {c.category && <p className="mt-3 text-xs text-zinc-600">Category: {c.category.replace('_', ' ')}</p>}
       </Section>
-      <Section title="More context"><div className="space-y-2"><NotYet part="why" inline /><NotYet part="substeps" inline /><NotYet part="messages" inline /><NotYet part="knowledge" inline /></div></Section>
+      <Section title="More context"><div className="space-y-2"><NotYet part="why" inline /><NotYet part="substeps" inline /><NotYet part="messages" inline /></div></Section>
+      <Knows id={c.id} />
     </Sheet>
   )
 }
