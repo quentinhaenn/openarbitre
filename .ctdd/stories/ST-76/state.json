@@ -2,13 +2,13 @@
   "feature": "ST-76 — Deterministic C-TDD cycle (minimal full cycle)",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": "pilot decision 2026-12-07",
-  "current_phase": "4_plan",
+  "current_phase": "5_da",
   "phases": {
     "1_story": {"status": "to_validate", "file": ".ctdd/stories/ST-76/01_story.md", "note": "phases 1 to 4 in one sheet"},
     "2_specs": {"status": "to_validate", "file": ".ctdd/stories/ST-76/01_story.md", "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7", "A-8"]},
     "3_archi": {"status": "to_validate", "file": ".ctdd/stories/ST-76/01_story.md"},
     "4_plan": {"status": "to_validate", "file": ".ctdd/stories/ST-76/01_story.md", "zones": ".ctdd/stories/ST-76/zones.toml", "note": "3 PRs: T-1..T-3, T-4..T-6, T-7"},
-    "5_da": {"status": "todo", "note": "independent pass, next"},
+    "5_da": {"status": "to_validate", "file": ".ctdd/stories/ST-76/05_da_review.md", "verdict": "BLOQUE", "iteration": 1, "note": "3 blocking (F-1 cycle confirm, F-2 idempotence key, F-3 per-task sequence), 6 major, 5 minor"},
     "6_skeleton": {"status": "todo"},
     "7_implementation": {"status": "todo"},
     "8_review": {"status": "todo"}
