@@ -376,3 +376,39 @@ fn the_threshold_is_the_setting_memory_n_promo() {
     );
     assert_eq!(open(&f).len(), 1, "N = 2");
 }
+#[test]
+fn a_contradiction_names_which_statement_keep_first_keeps() {
+    let f = fx("sides");
+    let s = sessions(&f, 2);
+    let one = say(&f, &s[0], &["finding"], "the limit is 1.2", &[]);
+    let link = format!("contradicts:{one}");
+    let two = say(
+        &f,
+        &s[1],
+        &["finding"],
+        "the limit is 1.4",
+        &["--links", &link],
+    );
+    let q = open(&f).remove(0);
+    let store = f.store();
+    let got = ready(answer::sides(&store, &q, "employer")).unwrap();
+    let (a, b) = if one <= two {
+        ("the limit is 1.2", "the limit is 1.4")
+    } else {
+        ("the limit is 1.4", "the limit is 1.2")
+    };
+    assert_eq!(got.len(), 1);
+    assert_eq!(
+        (
+            got[0].0.project.as_str(),
+            got[0].1.clone(),
+            got[0].2.clone()
+        ),
+        ("p", vec![a.to_string()], vec![b.to_string()])
+    );
+    assert!(
+        ready(answer::sides(&store, &q, "personal"))
+            .unwrap()
+            .is_empty()
+    );
+}
