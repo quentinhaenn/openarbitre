@@ -55,9 +55,9 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "full-paths list, judge rule, nine zones corrected",
-      "at": "2026-12-07T00:00:00Z",
+      "status": "done",
+      "note": "scripts/full-paths.toml, judge rule 3 + 4 tests (wrong case tried), 9 zones.toml corrected (ST-42/49 also held agents_session.rs)",
+      "at": "2026-12-07T12:00:00Z",
       "pr": 0
     },
     "T-2": {

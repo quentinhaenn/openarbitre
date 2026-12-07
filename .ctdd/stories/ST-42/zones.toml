@@ -3,8 +3,11 @@
 Std = [
   "crates/cli/src/wiring/arbitre_memory.rs",
   "crates/cli/src/wiring/arbitre_memory_vocab.rs",
-  "crates/cli/src/wiring/agents_session.rs",
 ]
 Gen = [
   "crates/sources/src/git.rs",
+]
+# Listed in scripts/full-paths.toml: always Full (RG-76-8).
+Full = [
+  "crates/cli/src/wiring/agents_session.rs",
 ]

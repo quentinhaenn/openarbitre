@@ -1,10 +1,13 @@
 # ST-38a zones: format in CONTRIBUTING.md. A file not listed gets Full.
 # Full (by omission): crates/agents/src/{session,launcher}.rs
 Std = [
-  "crates/cli/src/wiring/agents_session.rs",
   "crates/sources/src/git.rs",
 ]
 Gen = [
   "crates/agents/src/adapters/claude_code.rs",
   "crates/cli/src/serve/refresh.rs",
+]
+# Listed in scripts/full-paths.toml: always Full (RG-76-8).
+Full = [
+  "crates/cli/src/wiring/agents_session.rs",
 ]
