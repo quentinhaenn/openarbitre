@@ -12,9 +12,14 @@ export type Action =
   | { t: 'done' }
   | { t: 'defer'; minutes: number }
   | { t: 'choose'; key: string; label: string }
+  | { t: 'tick'; index: number; on: boolean }
+  | { t: 'subAdd'; text: string }
 
 export type RunState = 'running' | 'done' | 'failed' | 'unknown'
 export type Outcome = { result: string; at: number; cause?: string; code?: number }
+
+/** A sub-step of a request (ST-56): ticked by the pilot, read by the session. */
+export type Sub = { text: string; done: boolean }
 
 export type Card = {
   id: string
@@ -30,6 +35,9 @@ export type Card = {
   address?: string
   question?: string
   steps: string[]
+  /** The agent's own words on why it asks (ST-60); absent when it gave none. */
+  why?: string
+  subs: Sub[]
   options: { key: string; label: string }[]
   objects: { kind: string; locator: string }[]
   fingerprint: string
@@ -147,6 +155,8 @@ export function toCard(d: Obj): Card | null {
     address: str(d, 'address'),
     question: str(d, 'question'),
     steps: strings(d, 'steps'),
+    why: str(d, 'why') || undefined,
+    subs: list(d, 'subs').flatMap((o) => (str(o, 'text') ? [{ text: str(o, 'text')!, done: o.done === true }] : [])),
     options,
     objects,
     fingerprint: str(d, 'fingerprint') ?? '',
@@ -179,11 +189,40 @@ export function pilotCall(c: Card, a: Action, note = ''): { name: string; body: 
             ? ['agents.gesture.defer', { id, minutes: a.minutes }]
             : a.t === 'sendBack'
               ? ['agents.gesture.send-back', note ? { id, note } : { id }]
-              : ['arbitre.item.choose', { id, option: a.key }]
+              : a.t === 'tick'
+                ? ['agents.gesture.tick', { id, index: a.index, untick: !a.on }]
+                : a.t === 'subAdd'
+                  ? ['agents.gesture.sub-add', { id, text: a.text }]
+                  : ['arbitre.item.choose', { id, option: a.key }]
   const seen: Obj = { fingerprint: c.fingerprint }
   if (c.mainVersion !== undefined) seen.version = c.mainVersion
   return { name, body: { input, seen } }
 }
+
+export const SUBS_MAX = 12
+export const SUB_MAX = 200
+const OVER: State[] = ['done', 'withdrawn', 'answered', 'sent_back']
+
+/** Sub-steps ticked and in all. */
+export const subsCount = (c: Pick<Card, 'subs'>) => ({ done: c.subs.filter((s) => s.done).length, total: c.subs.length })
+
+/** Pinned (frames 10a): has sub-steps, not all ticked, not closed. */
+export const isPinned = (c: Pick<Card, 'subs' | 'state'>) => {
+  const n = subsCount(c)
+  return n.total > 0 && n.done < n.total && !OVER.includes(c.state)
+}
+
+/** Sub-steps can be ticked and added while the request is open. */
+export const subsOpen = (c: Pick<Card, 'state'>) => !OVER.includes(c.state)
+
+/** The confirmation Close asks while sub-steps are not ticked; `null` when there is nothing to confirm. */
+export function closeAsk(c: Pick<Card, 'subs'>): string | null {
+  const open = c.subs.length - subsCount(c).done
+  return open > 0 ? `${open} sub-step${open === 1 ? '' : 's'} not ticked. Close anyway?` : null
+}
+
+/** The last tick does not close the request: it only turns the button into "Complete and close". */
+export const closeLabel = (c: Pick<Card, 'subs'>) => (c.subs.length > 0 && closeAsk(c) === null ? 'Complete and close' : 'Close')
 
 /** Deferred means `deferredUntil` is still ahead; the stored time is never cleared when it passes. */
 export const isDeferred = (c: Pick<Card, 'deferredUntil'>, now: number) => c.deferredUntil !== undefined && c.deferredUntil > now

@@ -189,7 +189,8 @@ impl<S: Store + RecordIndex> Load<'_, S> {
                     seeds.touched.insert(a.knowledge_id.clone());
                 }
                 Ev::Edge(e) => {
-                    seeds.subjects.insert(e.from.clone());
+                    // The target's own edges give its classes to `proposed`.
+                    seeds.subjects.extend([e.from.clone(), e.to.clone()]);
                     seeds.alert_ids.insert(e.id.clone());
                     seeds.edge_names(e);
                     self.edge(&e.id).await?;
