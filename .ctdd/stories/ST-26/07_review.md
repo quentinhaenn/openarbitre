@@ -19,3 +19,22 @@ Reviewers invoked on the diff: `reviewer` (conformity to specs, plan, architectu
 
 ### Wrong cases tried (mutation suspended)
 Each broken once, the named test failed, code restored: `.arbitre/decisions/` let through (case 24); YAML compared without dropping `#` lines (case 22 and the noise property); `run` default `all` (case 35); sort by id only (case 26); baseline module rule on modified files (case 34); `pub(crate)` counted public (case 15 and facts); fn bodies kept in the signature (case 12 and facts); bin-only crate exports (facts, after adding a non-`main.rs` file to the test); comments kept in the signature; residual rule dropped (case 6); dependency change never reported (cases 3, 4); module own files not excluded (cases 18, 19, 8); `>` written `>=` (case 28); sub-modules of a new crate reported (case 8); line number in the id (22 tests incl. INV-ST26-4).
+
+## PR 2 (T-4, T-5: coverage, `check::run_detailed`, risk)
+
+Reviewers invoked on the diff: `reviewer` (conformity) and `ponytail:ponytail-review` (over-engineering). Verdict: **APPROVED with minor items**, none blocking.
+
+### Conformity
+- RG-ST26-8 and INV-ST26-5: `coverage.rs` takes only `files`, `violated`, `covered`; case 30 literal, plus a test that changing summary, category and id leaves coverage unchanged. A file in no set (deleted included) is `uncovered`; `violates` wins over `respects`.
+- RG-ST26-9: `extract/risk.rs` over `zones::summarize` (strictest first; no zone file gives `unrated`); the caller passes `base.union(head)`. Cases 25, 31, 32, 33 literal. No second resolver written.
+- `check::run` output is pinned by a literal JSON golden and equals `run_detailed`'s report; `run_union` delegates likewise.
+- No `.github/`, `scripts/` or `.arbitre/` path; wiring (`lib.rs` re-exports, `crates/cli`) untouched.
+
+### Findings
+- R-1 (minor, plan deviation): the plan names one split in `check.rs`; a second, `run_union_detailed`, was needed because "rules of base and head" (RG-ST26-8) is the `run_union` path. `run_union` delegates, output unchanged (tested).
+- R-2 (minor, spec reading): `covered` uses `check`'s own `in_scope`, so a crate root file counts as covered when a rule targets one of its sub-modules. A-5's by-file cost applies.
+- R-3 (minor, catch-up): `check.rs` is Full; its new `covered` function joins the mutation catch-up list.
+- Ponytail: lean, nothing to cut (`Covering` is two sets on purpose: INV-ST26-5's only input). net: 0 lines possible.
+
+### Wrong cases tried (mutation suspended)
+Each broken once, tests failed, code restored: `violates` branch removed and `respects` forced true (case 30, end to end); unreadable files kept in `covered` (`run_detailed_unreadable_file_is_not_covered`); scope filter removed (5 tests); `Std` mapped to `low` (cases 31, 32); invariants-file rule removed (case 25); no-zone result `high` instead of `unrated` (case 33).
