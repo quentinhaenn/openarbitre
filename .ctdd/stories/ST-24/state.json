@@ -10,13 +10,13 @@
       "file": ".ctdd/stories/ST-24/01_story.md",
       "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7"],
       "answers": {
-        "A-1": "default (pending Quentin): merge-base of the revision and HEAD",
-        "A-2": "default (pending Quentin): a weakening alone is an alert, exit 0; fail-on-weakened a follow-up",
-        "A-3": "default (pending Quentin): a head-added bypass applies and is reported as bypass_added",
-        "A-4": "default (pending Quentin): a refused base file is treated as none, with a note",
-        "A-5": "default (pending Quentin): protect action.yml in the judge, in PR 2",
-        "A-6": "default (pending Quentin): the Action builds arbitre from its own ref; prebuilt binary a follow-up",
-        "A-7": "default (pending Quentin): require the check on main after a few green PRs (his gesture)"
+        "A-1": "Quentin 2026-12-07: default kept, merge-base of the revision and HEAD",
+        "A-2": "Quentin 2026-12-07: default kept, a weakening alone is an alert, exit 0; fail-on-weakened a follow-up",
+        "A-3": "Quentin 2026-12-07: default kept, a head-added bypass applies and is reported as bypass_added",
+        "A-4": "Quentin 2026-12-07: default kept, a refused base file is treated as none, with a note",
+        "A-5": "Quentin 2026-12-07: default kept, protect action.yml in the judge, in PR 2",
+        "A-6": "Quentin 2026-12-07: default kept, the Action builds arbitre from its own ref; prebuilt binary a follow-up",
+        "A-7": "Quentin 2026-12-07: default kept, require the check on main after a few green PRs (his gesture)"
       }
     },
     "1b_ux": {"status": "done", "file": ".ctdd/stories/ST-24/01b_ux.md"},
