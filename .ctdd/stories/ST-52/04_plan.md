@@ -17,6 +17,8 @@ Phase 4 applied by hand (`planner` method). Eligible for the light cycle (`docs/
 | T-3 | Two tests files. (a) `crates/cli/tests/agents_progress.rs`, through the binary: `list` over a planted store and temp repos, `waiting` `plan`, merge, unreadable (the open read has a binary surface). (b) `wiring/agents_progress_tests.rs`, in-process like `agents_chantier_tests.rs` (pilot-only actions have no binary surface): `decide validate` then `list`, `decide resume`, refusal when nothing waits (cases 10, 11, 12). The window rule (case 21) is `gate::go`, already tested in `serve/tests_go.rs`: not re-tested here, the UI test (T-5) covers the message | `crates/cli/tests/agents_progress.rs`, `wiring/agents_progress_tests.rs` | 30 |
 | T-4 | `AGENTS.md`: optional `pr` on a task, `to_validate` for a step awaiting the pilot, work item named after the story id lowercased | `AGENTS.md` | 5 |
 
+**Amended 2026-12-07 (A-7, decided by Quentin; `skipped` step state):** T-1 also maps `skipped` to its own step state with a `reason` (case 24); T-2 also reads `<repo>/.claude/worktrees/*` with the latest-mtime rule and the one cap of 200 directories (cases 25 to 27: newer worktree wins, symlinked worktree file or root refused, cap counts worktrees); T-2 also exposes `agents_progress::rows(view, data, repos)` (`pub(super)`) for in-process callers (ST-63). `crates/cli/Cargo.toml` gains the `[[test]]` entry of `tests/agents_progress.rs` (`test-actions`); the action's `repo` list is required but may be empty (the catalog refuses optional lists).
+
 ## PR 2: the interface
 
 | Task | Content | Files | Min |

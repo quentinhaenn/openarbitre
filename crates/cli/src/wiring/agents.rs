@@ -27,6 +27,8 @@ mod end;
 mod exec;
 #[path = "agents_pilot.rs"]
 mod pilot;
+#[path = "agents_progress.rs"]
+mod progress;
 #[path = "agents_reply.rs"]
 mod reply;
 #[path = "agents_role.rs"]
@@ -836,6 +838,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
         .chain(role::descriptors())
         .chain(wake::descriptors())
         .chain(chantier::descriptors())
+        .chain(progress::descriptors())
         .chain(end::descriptors())
         .collect()
     }
@@ -873,6 +876,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 role::LIST => self.role_list(ctx).await,
                 session::SESSION_LIMIT => session::session_limit(&input, ctx).await,
                 n if chantier::NAMES.contains(&n) => self.chantier_action(n, &input, ctx).await,
+                progress::LIST => self.progress_list(&input, ctx).await,
                 n if end::NAMES.contains(&n) => self.end_action(n, &input, ctx).await,
                 exec::RUN => self.run_action(&input, ctx).await,
                 exec::INTERRUPT => self.interrupt(&input, ctx).await,
