@@ -1,0 +1,46 @@
+format = 1
+id = "openarbitre-148"
+repo = "https://github.com/quentinhaenn/openarbitre.git"
+pr = 148
+title = "ST-59: slipped from yesterday, capacity, push overflow"
+base = "3171ab75159453efd13cfa7027cde8f814bc8ecd"
+head = "e9bfbdfd95081e6757bb75a27c96a1a90ce184ce"
+split = "dev"
+changed = [
+  ".ctdd/stories/ST-59/01_story.md",
+  ".ctdd/stories/ST-59/02_specs.md",
+  ".ctdd/stories/ST-59/03_archi.md",
+  ".ctdd/stories/ST-59/04_plan.md",
+  ".ctdd/stories/ST-59/05_da_review.md",
+  ".ctdd/stories/ST-59/07_review.md",
+  ".ctdd/stories/ST-59/arbitrations.md",
+  ".ctdd/stories/ST-59/pr_body.md",
+  ".ctdd/stories/ST-59/state.json",
+  ".ctdd/stories/ST-59/zones.toml",
+  "crates/cli/tests/plan.rs",
+  "crates/plan/src/day.rs",
+  "crates/plan/src/dayplan.rs",
+  "crates/plan/src/item.rs",
+  "crates/plan/src/lib.rs",
+  "crates/plan/tests/plan.rs",
+  "crates/web/dist/assets/index-B_s7d9Bq.js",
+  "crates/web/dist/assets/index-Bml5VZVd.js",
+  "crates/web/dist/assets/index-BuA85ZuW.css",
+  "crates/web/dist/assets/index-Djffk-xK.css",
+  "crates/web/dist/index.html",
+  "crates/web/ui/src/greyed.ts",
+  "crates/web/ui/src/model.test.ts",
+  "crates/web/ui/src/model.ts",
+  "crates/web/ui/src/screens/Today.tsx",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"

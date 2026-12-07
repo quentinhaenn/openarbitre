@@ -1,0 +1,20 @@
+# Probe rules (ST-25): not repository policy, only to give the pre-labelling something to find.
+format = 1
+
+[[invariant]]
+name = "probe-sync-no-thread"
+description = "Probe: synchronisation primitives do not import std threads."
+from = "rust:tokio::sync"
+never_imports = ["rust:std::thread"]
+
+[[invariant]]
+name = "probe-net-no-std-io"
+description = "Probe: the networking module does not import std::io."
+from = "rust:tokio::net"
+never_imports = ["rust:std::io"]
+
+[[invariant]]
+name = "probe-runtime-no-arc"
+description = "Probe: the runtime module does not import Arc."
+from = "rust:tokio::runtime"
+never_imports = ["rust:std::sync::Arc"]

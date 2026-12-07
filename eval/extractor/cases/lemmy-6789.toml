@@ -1,0 +1,54 @@
+format = 1
+id = "lemmy-6789"
+repo = "https://github.com/LemmyNet/lemmy.git"
+pr = 6789
+title = "Fix inverted is_revert for mod/admin add, RSS feed and mod action emails"
+base = "faed67d62e6c847665faadfc0bd1096d0b2c2650"
+head = "f8c8fc8a4d9a0b28068cbec6f3fb1a51d88e36be"
+split = "dev"
+changed = [
+  "api_tests/src/community.spec.ts",
+  "crates/api/api/src/community/add_mod.rs",
+  "crates/api/api/src/local_user/add_admin.rs",
+  "crates/apub/activities/src/community/collection_add.rs",
+  "crates/apub/activities/src/community/collection_remove.rs",
+  "crates/db_views/modlog/src/impls.rs",
+  "crates/email/src/notifications.rs",
+  "crates/routes/src/feeds/mod.rs",
+  "migrations/2025-10-15-114811-0000_merge-modlog-tables/up.sql",
+]
+labelled = false
+cosmetic = false  # true when the PR makes no decision: formatting, comments, private renames
+
+# ---- verifier violations (generated, do not edit) ----
+[[violation]]
+invariant = "probe-api-not-schema"
+file = "crates/api/api/src/community/add_mod.rs"
+line = 11
+[[violation]]
+invariant = "probe-api-not-schema"
+file = "crates/api/api/src/community/add_mod.rs"
+line = 12
+[[violation]]
+invariant = "probe-api-not-schema"
+file = "crates/api/api/src/community/add_mod.rs"
+line = 13
+[[violation]]
+invariant = "probe-api-not-schema"
+file = "crates/api/api/src/community/add_mod.rs"
+line = 14
+[[violation]]
+invariant = "probe-api-not-schema"
+file = "crates/api/api/src/local_user/add_admin.rs"
+line = 4
+[[violation]]
+invariant = "probe-api-not-schema"
+file = "crates/api/api/src/local_user/add_admin.rs"
+line = 5
+# ---- end of verifier violations ----
+
+# ---- Decisions: yours below this line (guide: docs/eval-labelling.md) ----
+# [[decision]]
+# category = "public_api"  # dependency | public_api | migration | module | config | other
+# files = ["path/in/changed"]
+# summary = "one line, optional"
