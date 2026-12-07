@@ -13,11 +13,12 @@ test('a draft is the trimmed text and the repository; blank, over 1000, the clos
   assert.deepEqual(checkDraft('x', ' '), { ok: false, why: 'Choose a repository.' })
 })
 
-test('the repositories offered are the absolute paths of the friction project; none without a project', () => {
+test('the repositories offered are the absolute paths of the declared projects, the friction project first', () => {
   const projects = [{ name: 'a', repos: ['rel', '/a', '/b'] }, { name: 'b', repos: ['/c'] }]
-  assert.deepEqual(reposOf('a', projects), ['/a', '/b'])
-  assert.deepEqual(reposOf(undefined, projects), [])
-  assert.deepEqual(reposOf('zz', projects), [])
+  assert.deepEqual(reposOf('a', projects), ['/a', '/b', '/c'])
+  assert.deepEqual(reposOf('b', projects), ['/c', '/a', '/b'])
+  assert.deepEqual(reposOf(undefined, projects), ['/a', '/b', '/c'])
+  assert.deepEqual(reposOf('a', []), [])
 })
 
 test('a friction keeps what the server states, a row without id or text is dropped', () => {
