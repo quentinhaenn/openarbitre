@@ -84,3 +84,29 @@ Method: code read on `origin/st-71/story`; each claim traced to a file and line.
 
 ### Verdict
 PASSES WITH RESERVATIONS: no blocking finding left after F-7. A-1, A-2 and the new A-5 are for Quentin before T-2 and T-3.
+
+## Iteration 4 (2026-12-07): amendment only
+
+Scope: the answers A-1 to A-5 (all option (a), the written defaults), R-10 as a stated limit, and the merge of plan PR 1 and PR 2 into one server PR. Nothing else re-read.
+
+### [MINOR] F-14 : The stated limit must be in the decision record, not only in the specs
+- **Axis**: Completeness. **Source**: `arbitrations.md` A-1, plan T-2 and T-4. **Tasks**: T-2, T-4.
+- **Description**: R-10 is written in specs and arbitrations, but the decision file is produced in T-4 and the sandbox check result is an output of T-2; if the check is skipped the limit is stated without its measured part.
+- **Fix applied**: T-2 writes the sandbox result into `docs/decisions/ST-71-my-agent.md` as found (the file is created in the server PR).
+
+### [MINOR] F-15 : One PR holds `crates/agents`, `crates/memory` and `crates/cli`
+- **Axis**: Regressions. **Source**: plan "Which PRs touch `crates/agents/`", `03_archi.md` decision 6. **Tasks**: T-1 to T-4.
+- **Description**: the merge lengthens the review, not the `crates/agents/` diff (T-1's three files); a second writer of that crate merges main in.
+- **Fix applied**: none needed; the agents diff stays at `orchestrator.rs`, `refusal.rs` and their test.
+
+### [MINOR] F-16 : "Never a direct send" has no negative test on pushes
+- **Axis**: Security. **Source**: INV-ST71-3, rows 44 and 45. **Task**: T-3.
+- **Description**: rows 44, 45 cover `pass` being `pilot_only`; INV-ST71-5 covers `say` only. Nothing else asserts that my agent's calls leave the push category unchanged.
+- **Fix applied**: the planned INV-ST71-5 test (store compared before and after `say` with a relay) covers it; the end-to-end test also compares pushes before and after my agent's calls.
+
+### Axes without a finding
+- Security: A-1 (read only, one scope per call, `!released`), A-2 and A-5 close F-8 and F-10 as designed; R-10 is residual and now explicit, not widened.
+- Over/under-engineering, Coherence, Edge cases, Error cases: no finding, the answers equal the written defaults so no row changes.
+
+### Verdict
+PASSES WITH RESERVATIONS: no blocking or major finding; F-14 to F-16 applied or covered.

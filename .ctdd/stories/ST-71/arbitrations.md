@@ -55,4 +55,14 @@ Defaults (the recommendation) hold in specs and plan until you answer. Nothing b
 
 ## Quentin's answers
 
-Pending: A-1 to A-5 (defaults hold).
+All answered by Quentin on 2026-12-07 ("ok pour tout"):
+
+- **A-1 decided (a), 2026-12-07**: the read rule is amended. The session the pilot starts as "my agent" reads every scope, one per call, and writes nothing. **R-10 is a stated limit**: its token file (`<data>/sessions/<id>`, 0600) is readable by any process of the same OS user, and with A-1 that token reads every project and both globals; written in `docs/decisions/ST-71-my-agent.md` and in RG-ST71-2.1.
+- **A-2 decided (a), 2026-12-07**: my agent proposes the exact text to pass to a project's orchestrator; the pilot clicks **Pass it** behind the Touch ID window; never a direct send.
+- **A-3 decided (a), 2026-12-07**: default as written; the pilot picks the repository at start.
+- **A-4 decided (a), 2026-12-07**: default as written; both employer and personal scopes, one per call.
+- **A-5 decided (a), 2026-12-07**: my agent launches nothing; `my_agent_no_launch` (contract amendment, add-only).
+
+No answer changes a rule, only A-1's limit is added to the specs and the decision record. Amendment re-run through the devil's advocate: `05_da_review.md`, iteration 4.
+
+Slicing decision (agent, 2026-12-07): PR 1 and PR 2 of the plan are one server PR (`03_archi.md` decision 6 allows it when the crate is free: PR 2 depends on PR 1, so a stack is avoided); the interface PR follows.

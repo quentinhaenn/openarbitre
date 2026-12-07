@@ -24,7 +24,7 @@ export function Project() {
   const repos = pr.data?.projects.find((p) => p.name === name)?.repos ?? []
   const all = useStories(repos)
   const stories = all ? ofProject(all, repos) : null
-  if (!pr.real) return <Placeholder title={name} part="projects" also={['overview']} />
+  if (!pr.real) return <Placeholder title={name} part="projects" />
   const row = pr.data?.projects.find((p) => p.name === name)
   const mine = groupSessions(only(sessions?.ok ? list(sessions.data, 'sessions').flatMap((o) => toSession(o) ?? []) : [], idsOf(row, 'sessions')), orch?.session)
   const requests = only(cards, idsOf(row, 'requests'))

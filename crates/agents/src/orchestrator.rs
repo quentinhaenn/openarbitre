@@ -17,6 +17,11 @@ pub const SAY_MAX: usize = 4000;
 pub const DOING_MAX: usize = 140;
 pub const THREAD_LAST: usize = 200;
 const PROMPT_MAX: usize = 1000;
+/// The label of the pilot's cross-project agent; no declared project can carry it (`:`).
+pub const MY_AGENT: &str = "my:agent";
+pub const CITES_MAX: usize = 5;
+pub const CITE_ID_MAX: usize = 128;
+pub const RELAY_MAX: usize = 900;
 
 fn refused(id: &'static str, message: impl Into<String>) -> Refused {
     Refused {
@@ -107,8 +112,18 @@ pub fn doing_shown(state: State, stored: &str) -> String {
     if state.live() { stored } else { "" }.to_string()
 }
 
-/// The first instruction (RG-ST50-1.4).
+const MY_AGENT_PROMPT: &str = "You are the pilot's agent: you belong to no project. The pilot's \
+    messages reach you as `OpenArbitre: message from the pilot: ...`. Read the memory one scope at \
+    a time: arbitre.memory.project.list, then search or read with project set to a project name, \
+    global:employer or global:personal. Answer with agents.orchestrator.say (text, doing, cites as \
+    <id>@<scope>, and at most one relay_project with relay_text). A relay is only a proposal the \
+    pilot passes. Ask decisions through gestures; write no note; never merge and never authorize.";
+
+/// The first instruction (RG-ST50-1.4; RG-ST71-1.2 for `MY_AGENT`).
 pub fn prompt(project: &str) -> String {
+    if project == MY_AGENT {
+        return MY_AGENT_PROMPT.chars().take(PROMPT_MAX).collect();
+    }
     let name: String = project.chars().filter(|c| !c.is_control()).collect();
     format!(
         "You are the orchestrator of the project {name}. The pilot's messages reach you as \
@@ -180,4 +195,85 @@ pub fn thread(pilot: Vec<Msg>, chat: Vec<Msg>) -> Vec<Msg> {
     let mut all: Vec<Msg> = pilot.into_iter().chain(chat).collect();
     all.sort_by(|a, b| (a.at, a.side, &a.id).cmp(&(b.at, b.side, &b.id)));
     all.split_off(all.len().saturating_sub(THREAD_LAST))
+}
+
+/// At most `CITES_MAX` entries `<id>@<scope>` (RG-ST71-3.1), only with `text`; duplicates dropped.
+pub fn validate_cites(cites: &[String], has_text: bool) -> Result<Vec<String>, Refused> {
+    let bad = |what: &str| refused(SAY_INVALID, format!("cites: {what}"));
+    if cites.is_empty() {
+        return Ok(Vec::new());
+    }
+    if !has_text {
+        return Err(bad("needs text"));
+    }
+    if cites.len() > CITES_MAX {
+        return Err(bad("at most 5"));
+    }
+    let mut out: Vec<String> = Vec::new();
+    for c in cites {
+        if c.chars().any(char::is_control) || strip_control(c) != *c {
+            return Err(bad("no control character"));
+        }
+        let Some((id, scope)) = split_cite(c) else {
+            return Err(bad("each is <id>@<scope>"));
+        };
+        if id.chars().count() > CITE_ID_MAX || scope.chars().count() > PROJECT_MAX {
+            return Err(bad("id 128 and scope 64 characters at most"));
+        }
+        if !out.contains(c) {
+            out.push(c.clone());
+        }
+    }
+    Ok(out)
+}
+
+/// A cite split at its first `@`; both parts non-empty.
+pub fn split_cite(entry: &str) -> Option<(&str, &str)> {
+    entry
+        .split_once('@')
+        .filter(|(id, scope)| !id.is_empty() && !scope.is_empty())
+}
+
+/// One proposed message for a project's orchestrator (RG-ST71-4.1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Relay {
+    pub project: String,
+    pub text: String,
+}
+
+/// Both parts or none; only my agent, with `text`; the text is one line of 1 to `RELAY_MAX`
+/// characters (the push strips newlines, so the card must show one line).
+pub fn validate_relay(
+    project: Option<&str>,
+    text: Option<&str>,
+    has_text: bool,
+    my_agent: bool,
+) -> Result<Option<Relay>, Refused> {
+    let bad = |what: &str| refused(SAY_INVALID, format!("relay: {what}"));
+    let (project, text) = match (project, text) {
+        (None, None) => return Ok(None),
+        (Some(p), Some(t)) => (p, t),
+        _ => return Err(bad("relay_project and relay_text go together")),
+    };
+    if !my_agent {
+        return Err(bad("only my agent proposes a relay"));
+    }
+    if !has_text {
+        return Err(bad("needs text"));
+    }
+    let project = validate_project(project).map_err(|e| bad(&e.message))?;
+    if project == MY_AGENT {
+        return Err(bad("project: not my agent"));
+    }
+    let text = strip_control(&text.split_whitespace().collect::<Vec<_>>().join(" "));
+    let n = text.chars().count();
+    if n == 0 || n > RELAY_MAX {
+        return Err(bad("relay_text: 1 to 900 characters"));
+    }
+    Ok(Some(Relay { project, text }))
+}
+
+/// The pilot message a passed relay carries.
+pub fn relay_body(text: &str) -> String {
+    format!("via my agent: {text}")
 }

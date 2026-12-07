@@ -1,4 +1,4 @@
-// Overview (frame 01a): numbers, project cards with story progress, ranked by critical + high; "My agent" stays greyed (ST-71).
+// Overview (frame 01a): numbers, project cards with story progress, ranked by critical + high; "My agent" chat (ST-71).
 import type { ReactNode } from 'react'
 import { list, num, str, type Obj } from '../api.ts'
 import { only, idsOf, type ProjectRow } from '../projects.ts'
@@ -10,6 +10,7 @@ import { Badge, Card, Empty, NotYet } from '../ui.tsx'
 import { hm } from '../model.ts'
 import { ACTION as LIMITS, blockedText } from '../usage.ts'
 import type { Orchestrator } from '../orchestrator.ts'
+import { MyAgent } from './MyAgent.tsx'
 import { OrchestratorCardLine, useOrchestrators } from './Orchestrator.tsx'
 import { SummaryBar, useStories } from './Progress.tsx'
 
@@ -74,6 +75,7 @@ export function Overview() {
         <Kpi label="Planned today" value={minutes} to={href({ page: 'today' })} />
         <Card className="border-dashed bg-zinc-50 px-4 py-3.5 text-zinc-600" aria-disabled="true"><p className="text-xs font-medium">Pull requests for you</p><p className="mt-1 text-[28px] leading-none font-semibold">–</p><p className="mt-2 text-xs">Not implemented yet (ST-53)</p></Card>
       </div>
+      <MyAgent />
       {pr.real ? (
         <section aria-label="Projects" className="space-y-3">
           <div className="flex items-center justify-between">
@@ -109,7 +111,6 @@ export function Overview() {
       ) : (
         <NotYet part="projects" />
       )}
-      <NotYet part="overview" />
     </div>
   )
 }

@@ -39,7 +39,6 @@ export const DAY_NEEDS = {
 /** Parts without an API yet: what the frame shows, and the story that makes it real. */
 export type Greyed = { title: string; what: string; story: string }
 export const GREYED = {
-  overview: { title: 'My agent', what: 'The “My agent” chat above the project orchestrators, not tied to a project.', story: 'ST-71 (my agent chat)' },
   projects: { title: 'Projects: cards, menu counts and project home', what: 'Requests and sessions grouped by project, with counts.', story: 'ST-49 (needs a server with arbitre.project.list)' },
   prsSummary: { title: 'What it decides, rules that must hold', what: 'Each decision of the pull request with its risk and files, and the rules that must hold; a violated rule blocks the merge.', story: 'no story yet (decision summary, epic 3: decision check not available yet)' },
   prsHand: { title: 'Hand to an agent', what: 'Deposit one merge request in Needs you instead of merging yourself.', story: 'ST-57' },

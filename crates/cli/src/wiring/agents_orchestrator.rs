@@ -5,15 +5,19 @@
 use std::collections::BTreeMap;
 
 use arbitre_agents::orchestrator::{
-    Msg, Side, doing_shown, not_orchestrator, pilot_text, thread, validate_project, validate_say,
+    MY_AGENT, Msg, Side, doing_shown, not_orchestrator, pilot_text, relay_body, thread,
+    validate_cites, validate_project, validate_relay, validate_say,
 };
-use arbitre_agents::refusal::{ORCHESTRATOR_NO_MERGE, ORCHESTRATOR_UNKNOWN, THREAD_FORBIDDEN};
+use arbitre_agents::refusal::{
+    ORCHESTRATOR_NO_MERGE, ORCHESTRATOR_UNKNOWN, RELAY_DONE, RELAY_UNKNOWN, THREAD_FORBIDDEN,
+};
 use arbitre_agents::session::State;
+use arbitre_agents::wake::{PushKind, push_text};
 use arbitre_core::{ActionDescriptor, Status};
 
 use super::end::release_session;
 use super::session::{Rec, alert_word, caller, lock, random_hex, recs, recs_now, refuse};
-use super::wake::pushes;
+use super::wake::{new_push, pushes};
 use super::*;
 
 pub const START: &str = "agents.orchestrator.start";
@@ -21,6 +25,7 @@ pub const RETIRE: &str = "agents.orchestrator.retire";
 pub const SAY: &str = "agents.orchestrator.say";
 pub const LIST: &str = "agents.orchestrator.list";
 pub const THREAD: &str = "agents.orchestrator.thread";
+pub const PASS: &str = "agents.orchestrator.pass";
 
 const CHAT: &str = "chat";
 
@@ -98,6 +103,25 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             "State of the session while a message is pending.",
             true,
         ),
+        prop(
+            "cites",
+            "Notes cited, each `<id>@<scope>`, as stored.",
+            true,
+            list(string(None)),
+        ),
+        word(
+            "relay_project",
+            "Project of the proposed relay, or empty.",
+            true,
+        ),
+        word("relay_text", "Text of the proposed relay, or empty.", true),
+        word("relay_push", "Push id once passed, else empty.", true),
+        word("relay_state", "State of that push, else empty.", true),
+        word(
+            "relay_waiting_on",
+            "State of the target session while that push is pending.",
+            true,
+        ),
     ];
     vec![
         pilot(mutating(action(
@@ -127,6 +151,20 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             vec![
                 word("text", "A message, 1 to 4000 characters.", false),
                 word("doing", "What it does now, 1 to 140 characters.", false),
+                lines(
+                    "cites",
+                    "Notes cited, each `<id>@<scope>`, at most 5; needs text.",
+                ),
+                word(
+                    "relay_project",
+                    "My agent only: project whose orchestrator the pilot may pass a message to.",
+                    false,
+                ),
+                word(
+                    "relay_text",
+                    "My agent only: that message, one line, 1 to 900 characters.",
+                    false,
+                ),
             ],
             vec![
                 word("message", "New message id, or empty.", true),
@@ -155,6 +193,17 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 list(Schema::Object(message)),
             )],
         ),
+        pilot(mutating(action(
+            PASS,
+            "Passes the relay my agent proposed to its project's orchestrator, as a pilot message.",
+            vec![named("message", "Id of the message holding the relay.")],
+            vec![
+                word("result", "passed.", true),
+                word("push", "The push queued.", true),
+                word("project", "The project.", true),
+                word("session", "The orchestrator session.", true),
+            ],
+        ))),
     ]
 }
 
@@ -308,38 +357,42 @@ impl<R: arbitre_core::Repo> Agents<R> {
         }
         let project = s(input, "project");
         let (data, now) = (self.data()?, ctx.clock.now());
-        let states: BTreeMap<String, State> = recs_now(&ctx.store, &data, now)
+        let states: BTreeMap<String, (String, State)> = recs_now(&ctx.store, &data, now)
             .await?
             .into_iter()
-            .filter(|(r, _)| r.orchestrates == project)
-            .map(|(r, st)| (r.id, st))
+            .map(|(r, st)| (r.id, (r.orchestrates, st)))
             .collect();
-        let pilot: Vec<Msg> = pushes(&ctx.store)
-            .await?
-            .into_iter()
+        let all_pushes = pushes(&ctx.store).await?;
+        let pilot: Vec<Msg> = all_pushes
+            .iter()
             .filter(|p| p.origin == "pilot")
             .filter_map(|p| {
-                let state = states.get(&p.session)?;
+                let (_, state) = states.get(&p.session).filter(|(o, _)| *o == project)?;
                 let waiting = (p.state == "pending").then(|| state.as_str().to_string());
                 Some(Msg {
                     at: p.created_at,
                     side: Side::Pilot,
                     text: pilot_text(&p.text, &p.id),
-                    id: p.id,
-                    session: p.session,
-                    state: p.state,
+                    id: p.id.clone(),
+                    session: p.session.clone(),
+                    state: p.state.clone(),
                     attempts: p.attempts,
-                    error: p.error,
+                    error: p.error.clone(),
                     waiting_on: waiting.unwrap_or_default(),
                 })
             })
             .collect();
         let mut chat = Vec::new();
+        let mut extras: BTreeMap<String, [String; 3]> = BTreeMap::new();
         for (id, st) in ctx.store.records(CHAT).await.map_err(map_store)? {
             if st.status != Status::Present || st.text("project").as_deref() != Some(&project) {
                 continue;
             }
             let t = |k: &str| st.text(k).unwrap_or_default();
+            extras.insert(
+                id.clone(),
+                [t("cites"), t("relay_project"), t("relay_text")],
+            );
             chat.push(Msg {
                 at: t("at").parse().unwrap_or(0),
                 side: Side::Orchestrator,
@@ -359,6 +412,14 @@ impl<R: arbitre_core::Repo> Agents<R> {
             } else {
                 "orchestrator"
             };
+            let [cites, relay_project, relay_text] = extras.get(&m.id).cloned().unwrap_or_default();
+            let push = (!relay_project.is_empty())
+                .then(|| all_pushes.iter().find(|p| p.id == relay_key(&m.id)))
+                .flatten();
+            let waiting = push
+                .filter(|p| p.state == "pending")
+                .and_then(|p| states.get(&p.session))
+                .map_or("", |(_, st)| st.as_str());
             object([
                 ("from", text(from)),
                 ("id", text(&m.id)),
@@ -369,6 +430,12 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 ("attempts", Value::Int(i64::from(m.attempts))),
                 ("error", text(&m.error)),
                 ("waiting_on", text(&m.waiting_on)),
+                ("cites", Value::List(cites.lines().map(text).collect())),
+                ("relay_project", text(&relay_project)),
+                ("relay_text", text(&relay_text)),
+                ("relay_push", text(push.map_or("", |p| p.id.as_str()))),
+                ("relay_state", text(push.map_or("", |p| p.state.as_str()))),
+                ("relay_waiting_on", text(waiting)),
             ])
         });
         Ok(object([("messages", Value::List(rows.collect()))]))
@@ -388,6 +455,16 @@ pub(super) async fn say<S: Store>(
     })?;
     let (text, doing) = (input_text(input, "text"), input_text(input, "doing"));
     let said = validate_say(text, doing).map_err(|r| refuse(r.id, r.message))?;
+    let has_text = said.text.is_some();
+    let cites =
+        validate_cites(&strings(input, "cites"), has_text).map_err(|r| refuse(r.id, r.message))?;
+    let relay = validate_relay(
+        input_text(input, "relay_project"),
+        input_text(input, "relay_text"),
+        has_text,
+        by.orchestrates == MY_AGENT,
+    )
+    .map_err(|r| refuse(r.id, r.message))?;
     let now = ctx.clock.now();
     let mut writes = Vec::new();
     let mut message = String::new();
@@ -399,6 +476,14 @@ pub(super) async fn say<S: Store>(
             ("text", t),
             ("at", now.to_string()),
         ];
+        let mut fields = fields;
+        if !cites.is_empty() {
+            fields.push(("cites", cites.join("\n")));
+        }
+        if let Some(r) = relay {
+            fields.push(("relay_project", r.project));
+            fields.push(("relay_text", r.text));
+        }
         writes.extend(record(CHAT, &message, fields));
     }
     if let Some(d) = &said.doing {
@@ -410,6 +495,80 @@ pub(super) async fn say<S: Store>(
         ("message", Value::Str(message)),
         ("doing", Value::Str(said.doing.unwrap_or_default())),
     ]))
+}
+
+/// The push key of a passed relay: "passed" is the existence of this push (once per message).
+fn relay_key(message: &str) -> String {
+    format!("push-relay-{message}")
+}
+
+impl<R: arbitre_core::Repo> Agents<R> {
+    /// RG-ST71-4.2: queues the stored relay of a message as a pilot push, once, under the launch
+    /// lock; the text is the stored one, never an input.
+    pub(super) async fn orchestrator_pass<S: Store>(
+        &self,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let message = s(input, "message");
+        let data = self.data()?;
+        let _lock = lock(&data)?;
+        let mut proposal = None;
+        for (id, st) in ctx.store.records(CHAT).await.map_err(map_store)? {
+            let t = |k: &str| st.text(k).unwrap_or_default();
+            if id == message && st.status == Status::Present && !t("relay_project").is_empty() {
+                proposal = Some((t("relay_project"), t("relay_text")));
+            }
+        }
+        let Some((project, relay_text)) = proposal else {
+            return Err(refuse(RELAY_UNKNOWN, format!("{message} holds no relay")));
+        };
+        let key = relay_key(&message);
+        if pushes(&ctx.store).await?.iter().any(|p| p.id == key) {
+            return Err(refuse(
+                RELAY_DONE,
+                format!("already passed as {key}; write it in the box to send it again"),
+            ));
+        }
+        if !self.can_push() {
+            return Err(refuse(
+                "launcher_cannot_push",
+                "this tool cannot be woken with a message",
+            ));
+        }
+        let all = recs(&ctx.store).await?;
+        let target = all
+            .iter()
+            .find(|r| r.orchestrates == project && !r.released)
+            .ok_or_else(|| {
+                refuse(
+                    ORCHESTRATOR_UNKNOWN,
+                    format!("{project} has no orchestrator to pass it to"),
+                )
+            })?;
+        let body = push_text(
+            &PushKind::Pilot {
+                text: &relay_body(&relay_text),
+            },
+            &key,
+        );
+        let w = new_push(
+            &key,
+            &target.id,
+            "pilot",
+            "pilot",
+            &body,
+            "pending",
+            ctx.clock.now(),
+        );
+        ctx.store.apply(&w).await.map_err(map_apply)?;
+        Ok(object([
+            ("result", Value::Str("passed".into())),
+            ("push", Value::Str(key)),
+            ("project", Value::Str(project)),
+            ("session", Value::Str(target.id.clone())),
+        ]))
+    }
 }
 
 #[cfg(test)]

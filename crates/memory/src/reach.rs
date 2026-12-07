@@ -35,6 +35,17 @@ pub fn allowed(
     ))
 }
 
+/// My agent (ST-71): reads any one scope, writes none.
+pub fn everywhere(_requested: &Scope, access: Access) -> Result<(), ActionError> {
+    match access {
+        Access::Read => Ok(()),
+        Access::Write => Err(ActionError::refusal(
+            "memory_scope_forbidden",
+            "my agent reads every scope and writes none",
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -61,6 +72,20 @@ mod tests {
         assert!(allowed(Some(&a), &Scope::global("employer"), Access::Read).is_ok());
         assert!(denied(&a, &Scope::global("personal"), Access::Read));
         assert!(denied(&a, &Scope::global("employer"), Access::Write));
+    }
+
+    #[test]
+    fn everywhere_reads_every_scope_and_writes_none() {
+        for s in [
+            scope("A", "employer"),
+            scope("P", "personal"),
+            Scope::global("employer"),
+            Scope::global("personal"),
+        ] {
+            assert!(everywhere(&s, Access::Read).is_ok());
+            let e = everywhere(&s, Access::Write).unwrap_err();
+            assert_eq!(e.id(), "memory_scope_forbidden");
+        }
     }
 
     #[test]
