@@ -16,6 +16,7 @@ import { Settings } from './screens/Settings.tsx'
 import { Today } from './screens/Today.tsx'
 import { StoreProvider, useProjects, useRead, useStore } from './store.tsx'
 import { Button, cx, Modal } from './ui.tsx'
+import { UsageChips, useUsage, type Usage } from './UsageChips.tsx'
 
 export default function App() {
   return (
@@ -31,6 +32,9 @@ function Shell() {
   const s = useStore()
   const r = useRoute()
   const note = originNote(location.origin)
+  const usage = useUsage()
+  const [hidden, setHidden] = useState<string[]>([]) // banners hidden in this page; back after a reload
+  const alerts = usage.greyed ? [] : (usage.view?.alerts ?? []).filter((a) => !hidden.includes(a.key))
   const screen: ReactNode = {
     overview: <Overview />,
     needs: <Needs />,
@@ -48,7 +52,7 @@ function Shell() {
     <div className="flex h-screen overflow-hidden">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar />
+        <TopBar usage={usage} />
         <main className="flex-1 overflow-y-auto">
           {s.conn === 'down' && (
             <div role="alert" className="mx-8 mt-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-900">
@@ -66,6 +70,14 @@ function Shell() {
               No authenticator is enrolled: enrol this device in <a className="underline" href={href({ page: 'settings' })}>Settings</a> to open a Touch ID window.
             </p>
           )}
+          {alerts.map((a) => (
+            <p key={a.key} role="alert" className="mx-8 mt-4 flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+              <span className="flex-1">{a.text}</span>
+              <button aria-label="Hide this alert" onClick={() => setHidden([...hidden, a.key])} className="grid size-5 cursor-pointer place-items-center rounded-full hover:bg-amber-100">
+                <X className="size-3" />
+              </button>
+            </p>
+          ))}
           <div className="mx-auto max-w-[1320px] px-8 py-6">{screen}</div>
         </main>
       </div>
@@ -142,7 +154,7 @@ function Sidebar() {
   )
 }
 
-function TopBar() {
+function TopBar({ usage }: { usage: Usage }) {
   const s = useStore()
   const r = useRoute()
   const p = s.presence
@@ -153,6 +165,7 @@ function TopBar() {
         <ChevronRight className="size-3.5 text-zinc-500" aria-hidden />
         <span className="font-medium text-zinc-900">{r.page === 'project' ? r.project : TITLE[r.page]}</span>
       </nav>
+      <UsageChips usage={usage} />
       {p &&
         (p.open ? (
           <span className="flex h-7 items-center gap-1.5 rounded-full bg-emerald-50 pr-1 pl-2.5 text-xs font-medium whitespace-nowrap text-emerald-900 ring-1 ring-emerald-300" title="Critical targets still ask Touch ID on every go.">
