@@ -1,11 +1,17 @@
 # Architectural framing: ST-50, Orchestrator per project and its chat
 
-Sources: `02_specs.md` (RG-ST50-*), ST-38b `03_archi.md` ("For the next readers: ST-50", store layout) and its code on `origin/st-38b/pr1..pr3` (unmerged), `docs/decisions/ST-39-chantier.md`, `docs/decisions/ST-49-project.md`, `docs/decisions/ST-45-interface-stack.md`, frame `.ctdd/cadre/03_archi.md`. Code read at `368db29` (main) plus the stacked ST-38b branches. Descriptive: the plan decides the how. Phase 3 applied by hand: the `architecte` skill returned instructions only.
+Sources: `02_specs.md` (RG-ST50-*), ST-38b `03_archi.md` ("For the next readers: ST-50", store layout) and its code on `origin/st-38b/pr1..pr3` (unmerged), `docs/decisions/ST-39-chantier.md`, `docs/decisions/ST-49-project.md`, `docs/decisions/ST-45-interface-stack.md`, frame `.ctdd/cadre/03_archi.md`. Code read at `368db29` (main) plus the stacked ST-38b branches. Descriptive: the plan decides the how. Phase 3 applied by hand: the `architecte` skill returned instructions only. v2 after the devil's advocate (`05_da_review.md` iteration 1).
 
 ## Facts that shape the design
 
 | Fact | Where | Consequence |
 |---|---|---|
+| `session_launch` reads the work item name from its input whoever calls it (`by` gives `parent` and the sandbox only), and a launch creates the work item record | `agents_session.rs` `session_launch`, `launch_gate`; ST-39 decision ("creation is open to every session") | The hash of `chantier_of` is public: a launch under `orch-<hash>` would give the pseudo work item a record. The name prefix `orch-` is reserved (refused by the plain launch). |
+| `end`, `abandon`, `resources`, `settle` load the work item record and answer `unknown_chantier` without one; a session is returned only inside them | `agents_end.rs` `end_run`, `release` | An orchestrator is never released: the one-per-project rule has no exit in this story (A-6). |
+| The deposit's depositor is the only unforgeable tie of a merge go; the orchestrator's work item has no record | `agents_chantier.rs` `tied`, `merge_gate`; ST-39 decision | A merge gesture deposited by the orchestrator is not gated: refused at the deposit (`orchestrator_no_merge`). |
+| The push record stores the wrapped line `OpenArbitre: message from the pilot: <text> [<id>]`, not the pilot's text; `pushes`, `Push`, `PUSH` are private to `agents_wake.rs` | `agents_wake.rs` `session_send`, `push_text`, `pushes` | The thread unwraps the text (`pilot_text`) and the wake file gets `pub(super)` on the reader. |
+| `pilot_only` actions need the Touch ID window: the open route refuses them (`presence_required`), `/api/pilot/<action>` runs `window(ctx)` first; the interface opens the prompt before (`store.setting`) | `serve/routes.rs`, `serve/gate.rs` `go`, `store.tsx` | `Start it` and `Send` take the window-first path. |
+| `session list` shows `alert` from the state only (`waiting for permission`, `session introuvable`) and the stored alerts as a count | `agents_session.rs` `session_list` | `orchestrator.list` reuses that rule, not a "last alert". |
 | A module's store view is bound to its namespace (`ModuleStore::records` reads `self.module` only); project records live in the foundation namespace | `crates/core/src/module.rs`; `arbitre_project.rs` reads sessions through `agents::session_facts`, never the reverse | The `agents` module cannot read `arbitre/project`. The start takes `{project, repo}` from the interface; the project is a label (A-3). |
 | `session_launch` always runs `launch_gate` (creates an `agents/chantier` record with the cycle's phases and checks the role against the current phase) and `check_cap` per work item name | `agents_session.rs` `reserve`; `agents_chantier.rs` `launch_gate` | A role outside every phase (`orchestrator`) would be refused. The start skips both and runs its own one-per-project check under the same lock. |
 | ST-38b wake and resume check phase only for a work item *with* a record, and count the cap over the work item's own live sessions | ST-38b specs RG-ST38b-2.2, 3.5 | A pseudo work item with no record is free of both (ST-38b `03_archi.md` says the same). |
@@ -19,14 +25,15 @@ Sources: `02_specs.md` (RG-ST50-*), ST-38b `03_archi.md` ("For the next readers:
 
 | Module | Current role | Impact | Action |
 |---|---|---|---|
-| `crates/agents/src/orchestrator.rs` (new) | — | pure rules: `ROLE`, bounds, `chantier_of`, `validate_project`, `validate_say`, `validate_doing`, `doing_shown`, `prompt`, `check_start`, `thread` (merge, order, limit) | creation (Core) |
-| `crates/agents/src/{lib,refusal}.rs` | module list, ids | one `mod` line, nine ids | one line each |
+| `crates/agents/src/orchestrator.rs` (new) | — | pure rules: `ROLE`, bounds, `chantier_of`, `validate_project`, `validate_say` (text and doing, one id), `reserved`, `pilot_text`, `doing_shown`, `prompt`, `check_unique`, `thread` (merge, order, last 200) | creation (Core) |
+| `crates/agents/src/{lib,refusal}.rs` | module list, ids | one `mod` line, seven ids | one line each |
 | `crates/cli/src/wiring/agents_orchestrator.rs` (new child) | — | `start`, `say`, `list`, `thread`; reads sessions, push and chat records | creation |
-| `crates/cli/src/wiring/agents_session.rs` | launch, list, stop, refresh | `Start` gains `orchestrates`; `reserve` takes the orchestrator branch (no gate, no cap, one-per-project); `Rec` gains `orchestrates`, `doing`, `doing_at`; `list_rows` gains `orchestrates`; plain launch refuses the role | modification (moderate: field additions and one branch in `reserve`) |
-| `crates/cli/src/wiring/agents.rs` | descriptors, dispatch | `mod` line, four descriptors, dispatch | modification (small) |
+| `crates/cli/src/wiring/agents_session.rs` | launch, list, stop, refresh | `Start` gains `orchestrates`; `reserve` takes the orchestrator branch (no gate, no cap, one-per-project); `Rec` gains `orchestrates`, `doing`, `doing_at`; `list_rows` gains `orchestrates`; plain launch refuses the role and the names `orch-…` | modification (moderate: field additions and one branch in `reserve`) |
+| `crates/cli/src/wiring/agents.rs` | descriptors, dispatch, deposit | `mod` line, four descriptors, dispatch; `deposit`: refuse scope `merge` from a proven orchestrator | modification (small) |
+| `crates/cli/src/wiring/agents_wake.rs` (ST-38b) | send, push records | `pub(super)` on `pushes`, `Push`, the `PUSH` constant | one-word edits |
 | `crates/cli/tests/agents_orchestrator.rs` (new) | — | store-level tests with `SimLauncher` (start, say, list, thread, restart) | creation |
-| `crates/web/ui/src/{model,greyed,projects}.ts` | read model, greyed list | `toOrchestrator`, `toThread`, `deliveryWords`, `lineOf`, `groupSessions`; `greyed.ts` entries | modification |
-| `crates/web/ui/src/screens/{Project,Overview,Sessions}.tsx` | screens | orchestrator line and chat, card line, message box | modification |
+| `crates/web/ui/src/{model,greyed,projects}.ts` | read model, greyed list | `toOrchestrator`, `toThread`, `deliveryWords`, `lineOf`, `groupSessions`; `greyed.ts`: remove `orchestrator`, reword `messages` (still used by `Panel.tsx`) | modification |
+| `crates/web/ui/src/screens/{Project,Overview,Sessions}.tsx` | screens | orchestrator line and chat, card line, message box; `Project.tsx` placeholder part `orchestrator` becomes `projects` | modification |
 | `crates/web/ui/src/screens/Orchestrator.tsx` (new) | — | the line and the chat panel, shared by Project and Overview | creation |
 | `crates/web/dist/` | committed build | rebuilt | regenerated |
 | `crates/core`, `crates/cli/src/serve/` | frozen contract, routes | none | none |
@@ -37,10 +44,10 @@ crates/agents/src/orchestrator.rs                       new (pure)
 crates/agents/src/{lib.rs, refusal.rs}                  one line each
 crates/agents/tests/orchestrator.rs                     new
 crates/cli/src/wiring/agents_orchestrator.rs            new
-crates/cli/src/wiring/{agents, agents_session}.rs       edits
+crates/cli/src/wiring/{agents, agents_session, agents_wake}.rs  edits (agents_wake: visibility only)
 crates/cli/tests/agents_orchestrator.rs                 new
 crates/web/ui/src/{model,greyed,projects}.ts            edits (+ tests)
-crates/web/ui/src/screens/{Orchestrator.tsx (new), Project.tsx, Overview.tsx, Sessions.tsx}
+crates/web/ui/src/screens/{Orchestrator.tsx (new, the line, the chat panel and the message box), Project.tsx, Overview.tsx, Sessions.tsx}
 crates/web/dist/**                                      rebuilt
 docs/decisions/ST-50-orchestrator.md                    the why (written with the code)
 CONTRIBUTING.md                                         ids, records, actions, glossary
@@ -65,21 +72,22 @@ CONTRIBUTING.md                                         ids, records, actions, g
 ### New (pure, `orchestrator.rs`)
 ```
 pub const ROLE: &str = "orchestrator";
-pub const PROJECT_MAX: usize = 64; SAY_MAX = 4000; DOING_MAX = 140; THREAD_DEFAULT = 50; THREAD_MAX = 200;
+pub const PROJECT_MAX: usize = 64; SAY_MAX = 4000; DOING_MAX = 140; THREAD_LAST = 200; PREFIX = "orch-";
 pub fn chantier_of(project: &str) -> String;                        // "orch-" + first 12 hex of sha256
 pub fn validate_project(&str) -> Result<String, Refusal>;           // trimmed, 1..=64, no control char
-pub fn validate_say(text: Option<&str>, doing: Option<&str>) -> Result<Said, Refusal>;
+pub fn validate_say(text: Option<&str>, doing: Option<&str>) -> Result<Said, Refusal>;   // one id, `say_invalid`
+pub fn reserved(chantier: &str) -> bool;                            // starts with PREFIX
+pub fn pilot_text(stored: &str, push_id: &str) -> String;           // unwrap ST-38b push_text, whole line if no match
 Said { text: Option<String>, doing: Option<String> }                // text: control stripped, newline kept; doing: one line
 pub fn doing_shown(state: State, doing: &str, doing_at: Option<u64>, now: u64) -> (String, Option<u64>);
 pub fn prompt(project: &str) -> String;
-pub fn check_start(existing: &[(String, State)]) -> Result<(), Refusal>;   // (session id, state_now) of non-released orchestrators of the project
-pub fn thread(pushes: Vec<Said2>, says: Vec<Said3>, limit: usize) -> Vec<Row>;   // names in the code
-pub fn limit_of(Option<i64>) -> Result<usize, Refusal>;
+pub fn check_unique(existing: &[(String, State)]) -> Result<(), Refusal>;   // (session id, state_now) of non-released orchestrators of the project
+pub fn thread(pushes: Vec<Said2>, says: Vec<Said3>) -> Vec<Row>;   // names in the code; sorted by (at, source, id), last THREAD_LAST
 ```
 `Row { at, id, from, text, state, attempts, error, waiting_on, session }`. `waiting_on` is passed in by the wiring (the session's `state_now` word) so `thread` stays free of the store.
 
 ### Existing, extended
-- `Start` (private in `agents_session.rs`): `orchestrates: String` (empty for a plain launch). `reserve`: `if !ask.orchestrates.is_empty()` skip `launch_gate` and `check_cap`, run `check_start` on the sessions with the same `orchestrates` and not `released`; write the field `orchestrates`. `launch`: `if ask.role == ROLE` refuse `use_orchestrator_start`.
+- `Start` (private in `agents_session.rs`): `orchestrates: String` (empty for a plain launch). `reserve`: `if !ask.orchestrates.is_empty()` skip `launch_gate` and `check_cap`, run `check_unique` on the sessions with the same `orchestrates` and not `released`; write the field `orchestrates`. `launch`: `if ask.role == ROLE` refuse `use_orchestrator_start`; `if reserved(&ask.chantier)` refuse `chantier_invalid`. `deposit`: a proven caller whose record has `orchestrates` and `scope == merge` is refused (`orchestrator_no_merge`).
 - `Rec`: `orchestrates`, `doing`, `doing_at` (empty = absent; sessions of ST-38a/38b read unchanged).
 - `session list` rows: `orchestrates` (add-only).
 - ST-38b `send` and `push list` are used as they are; if the interface needs the delivery of one session, `push list {session}` is the read.
@@ -107,21 +115,23 @@ ST-55 ("my agent" cross-project) will pass a message to a project orchestrator w
 
 - **Frozen contract**: no change to `arbitre-core`. New action names, error ids, one record category and three session fields are add-only and go to CONTRIBUTING.
 - **No new dependency.** `sha2` is already used by the agents wiring; the UI adds no package (the build and the lockfile stay as they are).
-- **Concurrency**: `start` holds the launch lock for the check and the reservation like a launch; `say` writes a new record and the caller's own fields in one `apply`, no lock; `list` and `thread` only read.
-- **Chat read cost**: `thread` reads the whole `chat` category and the push records of the orchestrator sessions of the project, then cuts. `ponytail:` fine for hundreds of messages; upgrade path: an id prefix per project, or a cut by date, if the read ever shows in a profile (ST-49 measured 50 ms for 300 requests and 50 sessions with the same shape of read).
+- **Concurrency**: `start` holds the launch lock for the check and the reservation like a launch (two starts racing: the second reads the first's reserved record and is refused; a start that fails after the reservation is undone, and a start refused meanwhile can be retried); `say` writes a new record and the caller's own fields in one `apply`, no lock; `list` and `thread` only read.
+- **Chat read cost**: `thread` reads the whole `chat` category and every push record (the reader of `agents_wake.rs` has no filter), keeps those of the orchestrator sessions of the project, then cuts to the last 200. `ponytail:` fine for hundreds of messages; upgrade path: an id prefix per project, or a cut by date, if the read ever shows in a profile (ST-49 measured 50 ms for 300 requests and 50 sessions with the same shape of read).
 - **Stale base**: the orchestrator's copy starts at the repository head at start time and is not refreshed. `ponytail:` it reads the project through OpenArbitre tools and `git fetch`, not through its copy's working tree; upgrade path: a pilot "refresh copy" gesture if it hurts.
 - **A chat message to a working orchestrator waits** (ST-38b A-2, stop then resume, idle only). The interface says so. This is the transport's ceiling, see `arbitrations.md` A-1.
 
 ## Decisions
 
 1. **The designation is a field on the session record, set by one pilot action.** A role word alone cannot say "of which project"; a work item name can be forged by anyone who launches under it. `orchestrates` is written by `start` only, and the plain launch refuses the role, so the field cannot be forged by a session.
-2. **A pseudo work item with no record, not an exemption flag in the cap code.** ST-39's cap and gate are per work item; an orchestrator in its own work item is outside every other work item's cap by construction and outside the phases because the gate only enforces a stored record. The only new code in the launch path is one branch (no gate, no cap, one-per-project). The cost: if work items ever get a record at creation, this must be re-checked (stated in the decision file).
+2. **A pseudo work item with no record, not an exemption flag in the cap code.** ST-39's cap and gate are per work item; an orchestrator in its own work item is outside every other work item's cap by construction and outside the phases because the gate only enforces a stored record. The only new code in the launch path is one branch (no gate, no cap, one-per-project) and one refusal (the name prefix `orch-` is reserved, since anyone can pass a work item name to a launch). The costs: if work items ever get a record at creation, this must be re-checked (stated in the decision file); an orchestrator is never returned by `end` (no record), so it has no exit (A-6).
+
+2b. **No merge deposit from the orchestrator.** ST-39 trusts only the verified depositor's work item for the merge gate; the orchestrator's has no record. One refusal in `deposit` keeps the cycle whole without giving the pseudo work item a record.
 3. **The orchestrator's words are a record it writes (`say`), not a read of the tool's output.** The transcript is undocumented and noisy (tool calls, sidechains), `claude logs` is terminal text, both would need parsing and would break silently. A `say` action is structured, durable, and testable with the simulator; the orchestrator is told to use it by its first instruction. Cost: an orchestrator that forgets to call `say` is silent in the thread (the pilot still sees its state and can read the session).
-4. **The pilot's half of the thread is derived from ST-38b's push records.** One source of truth for a message and its delivery; no copy to keep in step, nothing for `send` to change. The thread merges at reading.
-5. **The thread belongs to the pilot.** `thread` refuses proven sessions. A session writes only through `say`, and only the orchestrator, only its own project, so the orchestrator cannot post as another project or as the pilot.
+4. **The pilot's half of the thread is derived from ST-38b's push records.** One source of truth for a message and its delivery; no copy to keep in step, nothing for `send` to change. The thread merges at reading and unwraps the stored line (`pilot_text`). Nothing else in OpenArbitre stores the orchestrator's words (`agents.report` carries items, a push is the pilot-to-session delivery machine), so `agents/chat` is the one new record category.
+5. **The thread belongs to the pilot.** `thread` refuses proven sessions. A session writes only through `say`, and only the orchestrator, only its own project, so the orchestrator cannot post as another project or as the pilot. The refusal rests on the proof of the token (`caller`): an unproven caller reads, as with ST-38b's `push list`; semi-trusted agents.
 6. **The state line is the session's state plus a statement the orchestrator makes.** The state is ST-38a's `state_now` (nothing new to poll); the statement is its own field. Nothing infers "what it does" from its transcript.
 7. **Start from the pilot's gesture, not at server start.** Starting a model session costs money and a copy; the pilot decides per project. Wake after a stop is the push's job (ST-38b), so `start` never needs a "resume" mode.
-8. **Two PRs: server first, interface second.** All work in `crates/agents/` and `agents_session.rs` is one PR (one writer at a time across the lane), the interface is another (lane U owns `crates/web`), so the interface PR can overlap with another lane-A story.
+8. **Two PRs: server first, interface second.** (PR 1 is the only one that touches `crates/agents/`; its one-word edits to ST-38b's `agents_wake.rs` are visibility only.) All work in `crates/agents/` and `agents_session.rs` is one PR (one writer at a time across the lane), the interface is another (lane U owns `crates/web`), so the interface PR can overlap with another lane-A story.
 
 ## Anti-patterns detected (existing debt that touches the story)
 
