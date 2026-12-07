@@ -36,8 +36,20 @@ export const toProposal = (o: Obj): Proposal | null => {
   return { to, minutes, moves }
 }
 
-/** Where a move button sends the task: the stack position of its visible neighbour, so hidden (later) tasks never swallow a click. */
-export const neighbourPosition = (visible: Item[], n: number, dir: -1 | 1): number | null => visible[n + dir]?.position ?? null
+/** Where a move to row `to` sends the task: the stack position of the visible row there, so hidden (later or filtered-out) tasks never swallow a move. Null: no move. */
+export const positionAt = (visible: Item[], from: number, to: number): number | null => (to === from ? null : visible[to]?.position ?? null)
+
+export type Filter = 'all' | 'mine' | 'agents' | 'high'
+export const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'mine', label: 'Mine' },
+  { id: 'agents', label: 'From agents' },
+  { id: 'high', label: 'Urgent or high' },
+]
+
+/** Quick filters of Today (frame 04): the server has no "critical" priority, so urgent stands in for it. */
+export const filterItems = (items: Item[], f: Filter): Item[] =>
+  items.filter((i) => (f === 'mine' ? i.creator !== 'agents' : f === 'agents' ? i.creator === 'agents' : f === 'high' ? i.urgent || i.priority === 'high' : true))
 
 /** Capacity after a click on minus or plus: half-hour steps within 30 min to 24 h. */
 export const stepCapacity = (minutes: number, dir: -1 | 1): number => Math.min(1440, Math.max(30, minutes + dir * 30))
