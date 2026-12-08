@@ -28,3 +28,10 @@ A (authorization change on an existing action), C (new role and launch action) a
 1. `inbox.triage` pilot-only, `inbox.edit` left open to agents (the story-writer sets `ref`)?
 2. New role `inbox-triager` and action `agents.inbox.triage`: go?
 3. Proposal as three fields (B) rather than one JSON field: three preferred (decode stays trivial).
+
+## Pilot decisions (2026-12-08)
+
+1. A: yes, `inbox.triage` is `pilot_only`; agents keep `inbox.edit` (never a status).
+2. C: yes, new role `inbox-triager` and action `agents.inbox.triage`; it only proposes (B, three fields).
+3. D replaced: when a note becomes a story, its text is copied into the story (story sheet, "Origin" section) and the inbox item is deleted, not linked: no back-reference kept, so the store does not grow for nothing.
+4. New: proposals are approved in bulk (tick several, one "Accept ticked"), not one by one; per-item edit and dismiss stay.
