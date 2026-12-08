@@ -10,6 +10,7 @@ mod arbitrate;
 pub mod block;
 mod blockact;
 pub mod blocksync;
+mod calendarsync;
 pub mod current;
 pub mod day;
 mod dayarb;
@@ -41,6 +42,7 @@ use arbitre_core::{Edge, playable, unblocks};
 use score::{Breakdown, Inputs, Weights};
 use stack::Ranked;
 
+pub use calendarsync::ItemEnvironments;
 use item::object;
 pub use item::*;
 pub(crate) use question::is_work;
@@ -50,6 +52,7 @@ pub use question::{is_plan_question, option_day};
 #[derive(Default)]
 pub struct Plan {
     agenda: Option<Box<dyn agenda::Agenda>>,
+    environments: Option<ItemEnvironments>,
 }
 
 impl Plan {
@@ -61,7 +64,15 @@ impl Plan {
     pub fn with_agenda(agenda: Box<dyn agenda::Agenda>) -> Self {
         Self {
             agenda: Some(agenda),
+            environments: None,
         }
+    }
+
+    /// How a block's items name their environment (ST-15b); without it no block is written.
+    #[must_use]
+    pub fn with_environments(mut self, environments: ItemEnvironments) -> Self {
+        self.environments = Some(environments);
+        self
     }
 }
 
@@ -966,6 +977,7 @@ impl<S: Store> Module<S> for Plan {
         all.extend(blockact::descriptors());
         all.extend(weekplan::descriptors());
         all.extend(drawact::descriptors());
+        all.extend(calendarsync::descriptors());
         all.extend(dayarb::descriptors());
         all.extend(recompute::descriptors());
         all
@@ -996,6 +1008,11 @@ impl<S: Store> Module<S> for Plan {
                 "plan.weights.set" => actions::weights_set(&input, ctx).await,
                 "plan.week" => weekplan::week(&input, ctx, self.agenda()).await,
                 "plan.blocks" => drawact::blocks(&input, ctx, self.agenda()).await,
+                "plan.blocks.preview" | "plan.blocks.apply" => {
+                    let write = action == "plan.blocks.apply";
+                    let envs = self.environments.as_ref();
+                    calendarsync::run(&input, ctx, self.agenda(), envs, write).await
+                }
                 "plan.week.apply" => weekplan::apply(&input, ctx, self.agenda()).await,
                 "plan.arbitrate" => dayarb::arbitrate(ctx, self.agenda()).await,
                 "plan.arbitrate.apply" => dayarb::apply(&input, ctx, self.agenda()).await,

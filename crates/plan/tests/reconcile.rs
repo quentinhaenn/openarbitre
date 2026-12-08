@@ -33,6 +33,7 @@ fn blk(key: &str, title: &str, from_h: i64, to_h: i64) -> Block {
         title: title.into(),
         start: D0 + from_h * H,
         end: D0 + to_h * H,
+        environment: None,
     }
 }
 

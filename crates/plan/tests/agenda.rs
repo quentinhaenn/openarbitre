@@ -214,6 +214,7 @@ fn the_simulator_writes_own_blocks_and_fails_on_demand() {
         title: "work".into(),
         start: D0 + 9 * H,
         end: D0 + 11 * H,
+        environment: None,
     };
     let id = ready(sim.create(&block)).unwrap();
     let got = ready(sim.events(D0, D0 + 24 * H)).unwrap();
@@ -259,6 +260,7 @@ fn block(key: &str, from_h: i64, to_h: i64) -> Block {
         title: "work".into(),
         start: D0 + from_h * H,
         end: D0 + to_h * H,
+        environment: None,
     }
 }
 
@@ -624,6 +626,7 @@ fn the_capacity_follows_the_simulator_and_own_blocks_do_not_count() {
         title: "work".into(),
         start: D0 + 9 * H,
         end: D0 + 12 * H,
+        environment: None,
     };
     ready(m.sim.create(&block)).unwrap();
     assert_eq!(int(&m.day(), "capacity"), 450);

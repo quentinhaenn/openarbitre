@@ -62,7 +62,8 @@ pub fn all() -> Modules {
         // The capacity follows the calendar of the first connected account, if any (ST-10).
         Box::new(
             calendar::agenda()
-                .map_or_else(arbitre_plan::Plan::default, arbitre_plan::Plan::with_agenda),
+                .map_or_else(arbitre_plan::Plan::default, arbitre_plan::Plan::with_agenda)
+                .with_environments(Box::new(foundation::item_environments)),
         ),
         Box::new(arbitre_inbox::Inbox),
     ];

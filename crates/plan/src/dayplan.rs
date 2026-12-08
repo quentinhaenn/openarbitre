@@ -34,7 +34,7 @@ pub(crate) fn count(n: impl TryInto<i64>) -> Value {
 
 /// Environments with a capacity record; `employer` is the default and owns `settings/capacity`
 /// (ST-84 RG-84-4).
-const ENVIRONMENTS: [&str; 2] = ["employer", "personal"];
+pub(crate) const ENVIRONMENTS: [&str; 2] = ["employer", "personal"];
 
 fn capacity_record(environment: &str) -> &'static str {
     if environment == "personal" {

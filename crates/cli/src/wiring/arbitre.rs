@@ -19,6 +19,7 @@ mod dirs;
 mod environment;
 #[path = "arbitre_item.rs"]
 mod item;
+pub use item::item_environments;
 #[path = "item_project.rs"]
 mod item_project;
 #[path = "arbitre_memory.rs"]

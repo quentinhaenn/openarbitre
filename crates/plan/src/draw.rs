@@ -178,6 +178,7 @@ fn draw_day(d: &DayInput, pins: &[(String, i64)]) -> Drawing {
                     title,
                     start,
                     end,
+                    environment: None,
                 },
             }),
             None => out.unplaced.push(Unplaced {
@@ -435,6 +436,7 @@ mod tests {
             title: "Focus".into(),
             start: 0,
             end: H,
+            environment: None,
         };
         let v = view(&b, &jiff::tz::TimeZone::UTC);
         let Value::Object(o) = &v else { panic!() };
@@ -463,6 +465,7 @@ mod tests {
                 start: b.block.start,
                 end: b.block.end,
                 written: Some((b.block.start, b.block.end)),
+                environment: None,
             })
             .collect()
     }
@@ -616,6 +619,7 @@ mod tests {
                     start: b.start,
                     end: b.end,
                     written: Some((b.start, b.end)),
+                    environment: None,
                 }),
                 Op::Delete { id } => own.retain(|o| o.id != id),
                 Op::Update { id, patch } => {

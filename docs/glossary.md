@@ -173,6 +173,9 @@ Spec terms and code names, moved from `CONTRIBUTING.md`. Read it when a term is 
 | pilot route | `POST /api/pilot/<action>`, `serve/gate.rs` `go` |
 | gate | the ordered checks of `gate::go` (window, fingerprint, proof, confirmation, fresh read, window again) |
 | lock | `Lock` (`Locked`, `Unlocked`, `Unreadable`), read by `serve/lock.rs` |
+| block environment, calendar sync (ST-15b) | block environment = the one environment of the projects of a block's items, else the block is `unresolved` (not written, left alone); calendar sync = `plan.blocks.preview` (read) and `plan.blocks.apply` (`pilot_only`), which write each block to the `primary` of its environment's explicitly bound account |
+| write target, kind (ST-15b) | write target = `primary` of an account bound explicitly (`implicit == false`) to an environment, never the union read; kind = `focusTime`, or a plain busy event on an account that refuses it |
+||||||| 1fef7f27
 | proposal | fields `proposal_to/_text/_ref/_by/_at` of a `new` inbox item (ST-94); `inbox.propose` writes, `inbox.accept` applies text and ref, `inbox.dismiss` clears |
 | triager | session of role `inbox-triager` (ST-94): confined to `inbox.list` and `inbox.propose`, `agents.inbox.triage` |
 | origin | the note text, copied by the story writer under `## Origin` of the story sheet (ST-94) |
