@@ -1,0 +1,10 @@
+# ST-94: architecture (short)
+
+- **Module `inbox`** (`crates/inbox/src/lib.rs`, foundation only): proposal fields, `propose`, `accept`, `dismiss`, `delete`, `triage` flagged `pilot_only`. Pure helpers (validate a proposal, apply it to an item) next to `decode`; one `apply` per item so an accept is atomic. No dependency on `agents`.
+- **Confined role** (`crates/agents`, pure): a new `triage.rs` with `ROLE`, `RESERVED`, `TOOLS`, `ALLOWED = [inbox.list, inbox.propose]`, `allow_rules()`, `prompt()`. The gate is generalised once: `confined(role) -> Option<allowed actions>` replaces the `role == setup` tests in `is_setup`/`setup_gate` (`mcp/call.rs`) and in `make_copy` (allow rules); `setup` and `inbox-triager` are the two rows. `dontAsk` stays keyed on `spec.tools` (ST-96), so the triager gets it by setting `tools`.
+- **Launch** (`agents_session.rs`): `launch_triage` = `launch_of` with `tools: Some(triage::TOOLS)`, reserved chantier, and the `orchestrates`-style "one live session" branch of `reserve` (key `inbox-triage`), so no new record type. To check at the devil's-advocate phase: what else reads `orchestrates` (UI lists, `proven`); fallback: a `triage` flag in `Start` like `setup`.
+- **Gates** (`serve/gate.rs`): `agents.inbox.triage` joins `STORY` in `with_declared_repo`.
+- **UI** (Gen): `inbox.ts` pure helpers (`proposalOf`, `groupsOf`, `acceptCall`), `Inbox.tsx` rows, bulk bar, Edit box, Triage button, `HandBox` deletes. Pattern: `SetupPanel.tsx` ticks and one validation.
+- **Why not a Rust port or a new module for the triager**: it is a role of the existing `agents` module plus actions of `inbox`; no cross-module link (CADRAGE).
+- **Trust**: a poisoned note can only make the triager propose; propose cannot write a status, and the pilot sees every proposal before accepting. The bound is the two-action allow list enforced server-side, not the prompt.
+- **Risk**: tightening `inbox.triage` breaks every non-pilot caller (UI, CLI tests, scripts): T-1 lists them by grep before the flag changes.
