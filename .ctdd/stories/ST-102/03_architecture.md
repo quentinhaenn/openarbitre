@@ -1,8 +1,8 @@
 # ST-102: architecture (short)
 
-- Wiring only (`crates/cli/src/wiring/`): no new module, port, type or dependency; the frozen Rust types are untouched.
-- `agents_dates.rs` keeps one record writer: category and field come from the pair; the epic pair adds a name existence check. `read` returns `targets` and `epic_ends`.
-- `agents_roadmap.rs::remaining` receives `Dates` and `today: &str`; flags are computed there, pure (the clock is read once in the action body).
-- UI: `left.ts` maps `end`, `after_target` (`afterTarget`), `overdue`; `Progress.tsx` reuses `DateInput` with `input={{ epic: e.name }}` (field name chosen by key: `milestone` gives `target`, else `end`).
-- Deprecation instead of removal is forced by the frozen-contract rule (add-only); recorded in `docs/contract/ST-102.md`.
-- Risk: two pairs share the `end` key in one action; mitigated by the exclusive-pair check and its tests.
+- Wiring only (`crates/cli/src/wiring/`): no new module, port or dependency; frozen Rust types untouched.
+- `agents_dates.rs`: two writers (`target_write`, `epic_end_write`); `read` returns `targets` only.
+- `agents_epic.rs`: `Epic.end` decoded from the record, exposed on the row; `epic.open` writes it empty at creation (a dropped name keeps its old fields in the store).
+- `agents_roadmap.rs::remaining` receives `today`; flags computed there, pure.
+- UI: `left.ts` maps `end`, `after_target`, `overdue` on epics; `Progress.tsx` reuses `DateInput` with `input={{ epic: e.name }}`.
+- Removal of the repository end is an amendment granted by the pilot (`05_devil.md`, `docs/contract/ST-102.md`).
