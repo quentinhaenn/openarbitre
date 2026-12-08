@@ -1,0 +1,19 @@
+{
+  "feature": "ST-96 — Setup sessions without permission prompts",
+  "started_at": "2026-12-08T00:00:00+00:00",
+  "source": "pilot live test 2026-12-08",
+  "cycle": "full",
+  "current_phase": 4,
+  "phases": {
+    "1_story": { "status": "validated", "file": ".ctdd/stories/ST-96/01_story.md" },
+    "2_specs": { "status": "to_validate", "file": ".ctdd/stories/ST-96/02_specs.md" },
+    "3_architecture": { "status": "to_validate", "file": ".ctdd/stories/ST-96/03_architecture.md" },
+    "4_plan": { "status": "to_validate", "file": ".ctdd/stories/ST-96/04_plan.md", "note": "devil's advocate next" }
+  },
+  "plan": { "effort": "M, 3 tasks", "delivery": "one PR", "watch": "does claude --bg honour permissions.allow from --settings with --setting-sources project (T-3 live check)" },
+  "tasks": {
+    "T-1": { "status": "todo", "note": "KINDS constant and prompt", "at": "2026-12-08T00:00:00Z", "pr": 1 },
+    "T-2": { "status": "todo", "note": "allow_rules and settings permissions for setup only", "at": "2026-12-08T00:00:00Z", "pr": 1 },
+    "T-3": { "status": "todo", "note": "live check and glossary line", "at": "2026-12-08T00:00:00Z", "pr": 1 }
+  }
+}
