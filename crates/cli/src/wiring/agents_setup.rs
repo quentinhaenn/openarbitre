@@ -579,24 +579,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 .unwrap_or_default()
                 .to_string()
         });
-        let mine = |st: &RecordState| {
-            st.status == Status::Present && st.text("project").as_deref() == Some(&project)
-        };
-        let mut keys: Vec<(String, String, Option<RecordState>, bool)> = Vec::new();
-        for (key, st) in ctx.store.records(SETUP).await.map_err(map_store)? {
-            if mine(&st) {
-                keys.push((key, st.text("repo").unwrap_or_default(), Some(st), false));
-            }
-        }
-        for (key, st) in ctx.store.records(TRUST).await.map_err(map_store)? {
-            if !mine(&st) {
-                continue;
-            }
-            match keys.iter_mut().find(|k| k.0 == key) {
-                Some(k) => k.3 = true,
-                None => keys.push((key, st.text("repo").unwrap_or_default(), None, true)),
-            }
-        }
+        let mut keys = project_keys(ctx, &project).await?;
         keys.retain(|k| own.as_ref().is_none_or(|o| *o == k.0));
         keys.sort_by(|a, b| a.0.cmp(&b.0));
         let data = self.data()?;
@@ -709,3 +692,29 @@ impl<R: arbitre_core::Repo> Agents<R> {
 #[cfg(test)]
 #[path = "agents_setup_tests.rs"]
 mod tests;
+
+/// Setup and trust records of a project, merged per repository key: (key, repo, setup, trusted).
+async fn project_keys<S: Store>(
+    ctx: &Context<'_, S>,
+    project: &str,
+) -> Result<Vec<(String, String, Option<RecordState>, bool)>, ActionError> {
+    let mine = |st: &RecordState| {
+        st.status == Status::Present && st.text("project").as_deref() == Some(project)
+    };
+    let mut keys: Vec<(String, String, Option<RecordState>, bool)> = Vec::new();
+    for (key, st) in ctx.store.records(SETUP).await.map_err(map_store)? {
+        if mine(&st) {
+            keys.push((key, st.text("repo").unwrap_or_default(), Some(st), false));
+        }
+    }
+    for (key, st) in ctx.store.records(TRUST).await.map_err(map_store)? {
+        if !mine(&st) {
+            continue;
+        }
+        match keys.iter_mut().find(|k| k.0 == key) {
+            Some(k) => k.3 = true,
+            None => keys.push((key, st.text("repo").unwrap_or_default(), None, true)),
+        }
+    }
+    Ok(keys)
+}
