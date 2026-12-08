@@ -20,3 +20,23 @@ Two PRs that each add an action conflicted on shared lists. Measured on the 10 m
 ## Left, needs the pilot (`ci-change`)
 
 The built interface stays committed. `arbitre serve` reads it from a directory at run time (default `crates/web/dist`, not embedded), and `scripts/ci.d/63-st46-web-build.sh` checks the committed build equals its sources. The fix: stop committing it (`.gitignore`, build in the serve setup and in CI where step 63 becomes a plain build, drop the ST-73 driver). That edits `scripts/ci.d/` and likely `.github/`, so it waits for the label. Until then GitHub shows dist conflicts as CONFLICTING.
+
+## PR 2: stop committing `crates/web/dist` (pilot approved 2026-12-08, needs `ci-change`)
+
+### Need
+
+Dist caused 8 of 10 merge conflicts since 2026-12-05. `arbitre serve` reads it from a folder at run time (no embedding) and no Rust test reads it, so nothing needs it committed.
+
+### Acceptance criteria
+
+1. `crates/web/dist` is untracked and ignored; the ST-73 merge driver (`.gitattributes`, `tools/*dist-merge*`, `tools/setup-dist-merge.sh`) and its docs are gone.
+2. CI step 63 is a plain build (`npm ci`, `npm test`, `tsc` + `vite build` via `npm run build`) that fails if any fails; it no longer compares to a committed build.
+3. `scripts/build-ui.sh` builds the interface; `arbitre serve install` with no build says to run it.
+4. `AGENTS.md` / `CONTRIBUTING.md` no longer ask to rebuild or commit dist before a push.
+
+### Tasks
+
+- T-1 untrack dist, ignore it, remove the driver and its docs.
+- T-2 rewrite step 63; add `scripts/build-ui.sh`; update the `serve install` message and the docs.
+
+After merge the pilot builds the UI once (`scripts/build-ui.sh`); the local `merge.arbitre-dist.*` git config is now unused and can be dropped.

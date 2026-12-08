@@ -54,7 +54,7 @@ Sessions and the pilot keep what they learn about a project: `arbitre memory ass
 ## Stack
 
 - Rust everywhere: foundation, CLI (`arbitre plan`, `arbitre diff`), MCP server.
-- Front end in React and TypeScript (`crates/web/ui`, built files committed in `crates/web/dist`), shipped as a PWA. Node is needed only to change the interface, never to build or run the Rust side ([docs/decisions/ST-45-interface-stack.md](docs/decisions/ST-45-interface-stack.md)). Tauri may come later for an installable app with the same interface.
+- Front end in React and TypeScript (`crates/web/ui`, built into `crates/web/dist`, not committed), shipped as a PWA. Node is needed only to build the interface, never to build the Rust side ([docs/decisions/ST-45-interface-stack.md](docs/decisions/ST-45-interface-stack.md)). Tauri may come later for an installable app with the same interface.
 - Code analysis (decision diff): tree-sitter and Ruff's parser.
 
 ## Building
@@ -139,7 +139,7 @@ On macOS, keep it running as a per-user launchd agent:
 
 ```sh
 cargo build --release
-# the interface is committed in crates/web/dist; after changing crates/web/ui: (cd crates/web/ui && npm ci && npm run build)
+scripts/build-ui.sh   # builds the interface into crates/web/dist (not committed; needs Node)
 target/release/arbitre serve install    # prints address, agent, interface, log
 ```
 

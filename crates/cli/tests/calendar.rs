@@ -56,7 +56,7 @@ const SCRUBBED: [&str; 4] = [
 
 const TOKEN: &str = r#"{"access_token": "at-secret-marker-9e", "expires_in": 3599}"#;
 /// A two-hour meeting on the 15th, 09:00 to 11:00 UTC.
-const EVENTS: &str = r#"{"items": [{"id": "m1", "start": {"dateTime": "2026-01-15T09:00:00Z"},
+const EVENTS: &str = r#"{"items": [{"id": "m1", "summary": "Dentist", "start": {"dateTime": "2026-01-15T09:00:00Z"},
   "end": {"dateTime": "2026-01-15T11:00:00Z"}}]}"#;
 
 struct Rig {
@@ -90,7 +90,21 @@ impl Rig {
         Rig { home, curl }
     }
 
+    /// The binding of `employer` the agenda reads at start (ST-84).
+    fn bind_employer(&self, account: &str) {
+        let v = format!(r#"{{"employer": {{"account": "{account}", "calendars": []}}}}"#);
+        std::fs::write(
+            self.home.join("cfg/openarbitre/calendar-environments.json"),
+            v,
+        )
+        .unwrap();
+    }
+
     fn plan_day(&self, observer: &Observer, extra: &[(&str, &str)]) -> (Run, Json) {
+        self.plan(observer, extra, &["plan", "day", "--json"])
+    }
+
+    fn plan(&self, observer: &Observer, extra: &[(&str, &str)], args: &[&str]) -> (Run, Json) {
         let store = self.home.join("arbitre.db");
         let mut vars = observer.env();
         vars.push(("ARBITRE_TEST_NOW".into(), NOW.into()));
@@ -101,7 +115,7 @@ impl Rig {
         for (k, v) in extra {
             vars.push((k.into(), v.into()));
         }
-        let r = run(&mut on(&store, &vars, &["plan", "day", "--json"]));
+        let r = run(&mut on(&store, &vars, args));
         assert_eq!(r.code, 0, "{}{}", r.stdout, r.stderr);
         let d = success(&doc(&r));
         (r, d)
@@ -126,11 +140,12 @@ fn host(h: &str) -> Attempt {
 }
 
 #[test]
-fn cases_45_55_a_read_goes_through_the_proxy_to_the_two_hosts_for_the_first_account() {
+fn cases_45_55_a_read_goes_through_the_proxy_to_the_two_hosts_for_the_bound_account() {
     let rig = Rig::new(
         "cal-open",
         &[("b@example.com", REFRESH_B), ("a@example.com", REFRESH_A)],
     );
+    rig.bind_employer("a@example.com");
     let o = Observer::start(Mode::Open);
     // variables curl would honour, set on the binary: the child must not see them
     let (r, d) = rig.plan_day(&o, &SCRUBBED.map(|k| (k, "/tmp/evil")));
@@ -152,7 +167,7 @@ fn cases_45_55_a_read_goes_through_the_proxy_to_the_two_hosts_for_the_first_acco
         rig.recorded("argv").len(),
         "one attempt per curl call"
     );
-    // the first account in id order, not the second
+    // the account bound to employer, not the other
     for env in rig.recorded("env") {
         for k in SCRUBBED {
             assert!(
@@ -168,6 +183,27 @@ fn cases_45_55_a_read_goes_through_the_proxy_to_the_two_hosts_for_the_first_acco
         "{}",
         stdin[0]
     );
+}
+
+#[test]
+fn a_title_of_the_calendar_reaches_the_timeline() {
+    let rig = Rig::new("cal-title", &[("a@example.com", REFRESH_A)]);
+    let o = Observer::start(Mode::Open);
+    let (_, d) = rig.plan(&o, &[], &["plan", "day", "timeline", "--json"]);
+    assert_eq!(d["events"][0]["title"], "Dentist");
+}
+
+#[test]
+fn two_accounts_and_no_binding_read_nothing() {
+    let rig = Rig::new(
+        "cal-unbound",
+        &[("b@example.com", REFRESH_B), ("a@example.com", REFRESH_A)],
+    );
+    let o = Observer::start(Mode::Open);
+    let (_, d) = rig.plan_day(&o, &[]);
+    assert_eq!(d["agenda"], "read");
+    assert_eq!(d["capacity"], 360);
+    assert!(o.take().is_empty());
 }
 
 #[test]
@@ -454,7 +490,7 @@ fn cases_35_41_44_52_p2_connect_status_disconnect_without_a_secret_in_any_output
     let opened = std::fs::read_to_string(rig.home.join("opened")).unwrap();
     assert!(opened.contains("code_challenge=") && opened.contains("code_challenge_method=S256"));
     assert!(opened.contains(
-        "scope=openid%20email%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcalendar.events.readonly&"
+        "scope=openid%20email%20https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcalendar.events&"
     ));
     assert!(!opened.contains(&verifier));
     let index = rig.cfg().join("calendar-accounts");

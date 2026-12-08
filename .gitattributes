@@ -1,2 +1,0 @@
-# Interface build: rebuilt on merge when tools/setup-dist-merge.sh was run in the clone (ST-73); plain merge otherwise.
-crates/web/dist/** merge=arbitre-dist

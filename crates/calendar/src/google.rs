@@ -1,4 +1,4 @@
-//! Reading the primary calendar of one account (RG-ST10-2, 3): token refresh and cache, paged
+//! Reading the calendars of one account (RG-ST10-2, 3): token refresh and cache, paged
 //! `events.list`, error mapping to the port's three kinds.
 
 use std::collections::HashSet;
@@ -12,10 +12,12 @@ use crate::credential::Store;
 use crate::events::{CalEvent, map_page};
 use crate::http::{Request, Response, Transport, TransportError, pct};
 
-const EVENTS_URL: &str = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+const CALENDARS_URL: &str = "https://www.googleapis.com/calendar/v3/calendars";
+const LIST_URL: &str =
+    "https://www.googleapis.com/calendar/v3/users/me/calendarList?fields=items(id)";
 pub(crate) const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 /// Keys the mapping reads (`events::map_page`).
-const FIELDS: &str = "nextPageToken,items(id,status,start,end,transparency,eventType,\
+const FIELDS: &str = "nextPageToken,items(id,status,summary,start,end,transparency,eventType,\
 attendees(self,responseStatus),extendedProperties/private)";
 /// One `events` call, credential read and refresh included (below ST-11's 60 s watchdog).
 const BUDGET_MS: u64 = 40_000;
@@ -38,6 +40,8 @@ pub struct Google {
     transport: Box<dyn Transport>,
     store: Store,
     account: String,
+    /// Calendar ids read (`primary` by default).
+    calendars: Vec<String>,
     /// Reads all-day events as local midnights of this zone.
     zone: TimeZone,
     now: Now,
@@ -57,28 +61,73 @@ impl Google {
             transport,
             store,
             account: account.into(),
+            calendars: vec!["primary".into()],
             zone,
             now,
             token: Mutex::new(None),
         }
     }
 
-    /// Events overlapping `[from, to)`, epoch milliseconds.
+    /// Reads these calendars instead of `primary` (RG-84-2).
+    pub fn with_calendars(mut self, calendars: Vec<String>) -> Self {
+        self.calendars = calendars;
+        self
+    }
+
+    /// Events overlapping `[from, to)`, epoch milliseconds, of every selected calendar.
     pub fn events(&self, from: i64, to: i64) -> Result<Vec<CalEvent>, CalError> {
+        self.events_until(from, to, self.deadline())
+    }
+
+    /// `events` under a deadline (epoch ms) the caller shares; a calendar Google does not
+    /// know (404) is skipped, `Refused` only when every selected one is unknown.
+    pub fn events_until(
+        &self,
+        from: i64,
+        to: i64,
+        deadline: u64,
+    ) -> Result<Vec<CalEvent>, CalError> {
         if from >= to {
             return Ok(Vec::new());
         }
-        let deadline = (self.now)() + BUDGET_MS;
         let (min, max) = (rfc3339(from)?, rfc3339(to)?);
+        let mut out = Vec::new();
+        let mut unknown = 0;
+        for cal in &self.calendars {
+            match self.calendar_events(cal, &min, &max, deadline) {
+                Ok(e) => out.extend(e),
+                Err((CalError::Refused, 404)) => unknown += 1,
+                Err((e, _)) => return Err(e),
+            }
+        }
+        if unknown > 0 && unknown == self.calendars.len() {
+            return Err(CalError::Refused);
+        }
+        Ok(out)
+    }
+
+    /// The end of a read started now (epoch ms): what callers share via `events_until`.
+    pub fn deadline(&self) -> u64 {
+        (self.now)() + BUDGET_MS
+    }
+
+    fn calendar_events(
+        &self,
+        cal: &str,
+        min: &str,
+        max: &str,
+        deadline: u64,
+    ) -> Result<Vec<CalEvent>, (CalError, u16)> {
         let mut out: Vec<CalEvent> = Vec::new();
         let mut seen = HashSet::new();
         let mut page: Option<String> = None;
         for _ in 0..MAX_PAGES {
-            let token = self.access_token(deadline)?;
+            let token = self.access_token(deadline).map_err(|e| (e, 0))?;
             let mut url = format!(
-                "{EVENTS_URL}?singleEvents=true&timeMin={}&timeMax={}&maxResults=250&fields={}",
-                pct(&min),
-                pct(&max),
+                "{CALENDARS_URL}/{}/events?singleEvents=true&timeMin={}&timeMax={}&maxResults=250&fields={}",
+                pct(cal),
+                pct(min),
+                pct(max),
                 pct(FIELDS)
             );
             if let Some(p) = &page {
@@ -90,29 +139,56 @@ impl Google {
                 form: vec![],
                 timeout_ms: 0,
             };
-            let body = self.call(req, deadline)?;
-            let evs = map_page(&body, &self.zone).map_err(|_| CalError::Refused)?;
+            let body = self.call_status(req, deadline)?;
+            let evs = map_page(&body, &self.zone).map_err(|_| (CalError::Refused, 0))?;
             out.extend(evs.into_iter().filter(|e| seen.insert(e.id.clone())));
             match body["nextPageToken"].as_str() {
                 Some(t) => page = Some(t.into()),
                 None => return Ok(out),
             }
         }
-        Err(CalError::Refused)
+        Err((CalError::Refused, 0))
+    }
+
+    /// Ids of the account's calendars: the live probe of ST-84 A-1 (is `calendarList` open to
+    /// the `calendar.events` scope?). Not wired to any action.
+    pub fn calendar_list(&self) -> Result<Vec<String>, CalError> {
+        let deadline = (self.now)() + BUDGET_MS;
+        let token = self.access_token(deadline)?;
+        let req = Request {
+            url: LIST_URL.into(),
+            bearer: Some(&token),
+            form: vec![],
+            timeout_ms: 0,
+        };
+        let body = self.call(req, deadline)?;
+        let items = body["items"].as_array().ok_or(CalError::Refused)?;
+        Ok(items
+            .iter()
+            .filter_map(|i| i["id"].as_str().map(String::from))
+            .collect())
     }
 
     /// One call with its own 15 s, clamped to what the budget leaves; the body parsed.
-    fn call(&self, mut req: Request<'_>, deadline: u64) -> Result<Value, CalError> {
+    fn call(&self, req: Request<'_>, deadline: u64) -> Result<Value, CalError> {
+        self.call_status(req, deadline).map_err(|(e, _)| e)
+    }
+
+    /// `call`, with the HTTP status beside the error (0 when none was received).
+    fn call_status(&self, mut req: Request<'_>, deadline: u64) -> Result<Value, (CalError, u16)> {
         let left = deadline.saturating_sub((self.now)());
         if left == 0 {
-            return Err(CalError::Unreachable("time budget spent".into()));
+            return Err((CalError::Unreachable("time budget spent".into()), 0));
         }
         req.timeout_ms = left.min(CALL_MS);
-        let r = self.transport.send(&req).map_err(|e| match e {
-            TransportError::Unreachable(m) => CalError::Unreachable(m),
-            TransportError::Refused => CalError::Refused,
+        let r = self.transport.send(&req).map_err(|e| {
+            let e = match e {
+                TransportError::Unreachable(m) => CalError::Unreachable(m),
+                TransportError::Refused => CalError::Refused,
+            };
+            (e, 0)
         })?;
-        classify(&r)
+        classify(&r).map_err(|e| (e, r.status))
     }
 
     /// The cached token, or a fresh one from the stored refresh token.
