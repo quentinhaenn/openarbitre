@@ -32,24 +32,34 @@ test('an unticked item, an applied item and an empty tick send nothing', () => {
   assert.deepEqual(plan('acme', r, r.items, new Set(), {}), [])
 })
 
-test('validate marks each item right after its write and goes on after a failure', async () => {
+test('validate writes each item, goes on after a failure, then marks the written ones once', async () => {
   const r = show()
   const seen: string[] = []
   const run = async (action: string, input: Obj): Promise<Result> => {
     seen.push(action === 'agents.setup.mark' ? `mark ${(input.applied as string[]).join()}` : `${action} ${input.statement ?? input.name}`)
     return action === 'arbitre.memory.assert' && input.statement === 'text k1' ? { ok: false, id: 'memory_refused', message: 'no' } : { ok: true, data: {} }
   }
-  const out = await validate('acme', r, plan('acme', r, pending(r), new Set(['k1', 'k2', 'e1']), {}), run)
-  assert.deepEqual(seen, ['arbitre.memory.assert text k1', 'arbitre.memory.assert text k2', 'mark k2', 'agents.epic.open login', 'mark e1'])
+  const out = await validate('acme', r, plan('acme', r, pending(r), new Set(['k1', 'k2', 'e1']), {}), run, run)
+  assert.deepEqual(seen, ['arbitre.memory.assert text k1', 'arbitre.memory.assert text k2', 'agents.epic.open login', 'mark k2,e1'])
   assert.deepEqual(out, [{ id: 'k1', ok: false, why: 'memory_refused' }, { id: 'k2', ok: true, why: '' }, { id: 'e1', ok: true, why: '' }])
 })
 
 test('a call that was not sent is reported and not marked', async () => {
   const r = show()
   const seen: string[] = []
-  const out = await validate('acme', r, plan('acme', r, r.items, new Set(['k1']), {}), async (a) => { seen.push(a); return null })
+  const out = await validate('acme', r, plan('acme', r, r.items, new Set(['k1']), {}), async (a) => { seen.push(a); return null }, async (a) => { seen.push(a); return null })
   assert.deepEqual(seen, ['arbitre.memory.assert'])
   assert.deepEqual(out, [{ id: 'k1', ok: false, why: 'nothing was sent' }])
+})
+
+test('writes go on the write route and the mark on the pilot route; a failed mark is reported', async () => {
+  const r = show()
+  const routes: string[] = []
+  const write = async (a: string): Promise<Result> => { routes.push(`write ${a}`); return { ok: true, data: {} } }
+  const mark = async (a: string): Promise<Result> => { routes.push(`pilot ${a}`); return { ok: false, id: 'presence_required', message: '' } }
+  const out = await validate('acme', r, plan('acme', r, r.items, new Set(['k1']), {}), write, mark)
+  assert.deepEqual(routes, ['write arbitre.memory.assert', 'pilot agents.setup.mark'])
+  assert.deepEqual(out, [{ id: 'k1', ok: true, why: 'written, but not marked' }])
 })
 
 test('pending items group by kind, epics last', () => {

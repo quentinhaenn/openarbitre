@@ -1,6 +1,6 @@
 // Project setup (ST-100): one pass over all repositories, one review of all pending items, one validation.
 import { useState } from 'react'
-import { type Obj } from '../api.ts'
+import { post, type Obj } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { canValidate, groups, label, plan, SHOW, startPlan, toSetup, validate, type SetupRepo } from '../setup.ts'
 import { useRead, useStore } from '../store.tsx'
@@ -57,12 +57,12 @@ export function SetupPanel({ project }: { project: string }) {
   const validateIt = async () => {
     if (total === 0 || busy) return
     setBusy(true)
-    let first = true
-    const exec = (a: string, i: Obj) => (first ? ((first = false), runInWindow(a, i, `Open the Touch ID window to validate ${total} item(s) of ${project}.`)) : run(a, i))
+    const write = (a: string, i: Obj) => post(a, i).catch(() => null)
+    const mark = (a: string, i: Obj) => runInWindow(a, i, `Open the Touch ID window to validate ${total} item(s) of ${project}.`)
     const bad: Record<string, string> = {}
     const done = new Set<string>()
     for (const m of mine) {
-      for (const o of await validate(project, m.x, m.calls, exec)) {
+      for (const o of await validate(project, m.x, m.calls, write, mark)) {
         if (o.why) bad[kk(m.x, o.id)] = o.why
         if (o.ok) done.add(kk(m.x, o.id))
       }

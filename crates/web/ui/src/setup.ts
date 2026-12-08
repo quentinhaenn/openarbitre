@@ -75,14 +75,17 @@ export function plan(project: string, r: SetupRepo, page: Item[], ticked: Set<st
 export type Outcome = { id: string; ok: boolean; why: string }
 
 /** Runs the plan: each write, then `agents.setup.mark [id]` right after its success; a failure is kept and the others still go. */
-export async function validate(project: string, r: SetupRepo, calls: Call[], run: (action: string, input: Obj) => Promise<Result | null>): Promise<Outcome[]> {
+type Send = (action: string, input: Obj) => Promise<Result | null>
+
+/** Each write on the plain route (not pilot-only), then one pilot-only `agents.setup.mark` for all written ids. */
+export async function validate(project: string, r: SetupRepo, calls: Call[], write: Send, mark: Send): Promise<Outcome[]> {
   const out: Outcome[] = []
   for (const c of calls) {
-    const w = await run(c.action, c.input)
-    if (w?.ok) {
-      const m = await run('agents.setup.mark', { project, repo: r.repo, applied: [c.id] })
-      out.push({ id: c.id, ok: true, why: m?.ok ? '' : 'written, but not marked' })
-    } else out.push({ id: c.id, ok: false, why: w ? w.id : 'nothing was sent' })
+    const w = await write(c.action, c.input)
+    out.push(w?.ok ? { id: c.id, ok: true, why: '' } : { id: c.id, ok: false, why: w ? w.id : 'nothing was sent' })
   }
-  return out
+  const applied = out.filter((o) => o.ok).map((o) => o.id)
+  if (applied.length === 0) return out
+  const m = await mark('agents.setup.mark', { project, repo: r.repo, applied })
+  return m?.ok ? out : out.map((o) => (o.ok ? { ...o, why: 'written, but not marked' } : o))
 }
