@@ -4,12 +4,13 @@ import { NO_PROJECT } from './projects.ts'
 import { projectOf } from './roadmap.ts'
 
 export const LEFT = 'agents.roadmap.left'
+export const SET = 'agents.roadmap.dates.set'
 
 export type Counts = { stories: number; tasks: number; gestures: number }
 export type LeftStory = { id: string; title: string; state: string; steps: { name: string; state: string }[]; tasks: { id: string; note: string }[]; gestures: string[] }
 export type LeftEpic = { name: string; title: string; stories: LeftStory[] }
-export type LeftMilestone = Counts & { milestone: string; done: boolean; epics: LeftEpic[] }
-export type LeftBlock = Counts & { repo: string; milestones: LeftMilestone[] }
+export type LeftMilestone = Counts & { milestone: string; done: boolean; target?: string; afterEnd: boolean; epics: LeftEpic[] }
+export type LeftBlock = Counts & { repo: string; end?: string; milestones: LeftMilestone[] }
 export type Left = { blocks: LeftBlock[]; totals: Counts; reason?: string }
 
 const counts = (o: Obj): Counts => ({ stories: num(o, 'stories_left') ?? 0, tasks: num(o, 'tasks_left') ?? 0, gestures: num(o, 'gestures_waiting') ?? 0 })
@@ -25,10 +26,13 @@ export function toLeft(d: Obj): Left {
   })
   const blocks = list(d, 'blocks').map((b) => ({
     repo: str(b, 'repo') ?? '',
+    end: str(b, 'end'),
     ...counts(b),
     milestones: list(b, 'milestones').map((m) => ({
       milestone: str(m, 'milestone') ?? '',
       done: m.done === true,
+      target: str(m, 'target'),
+      afterEnd: m.after_end === true,
       ...counts(m),
       epics: list(m, 'epics').map((e) => ({ name: str(e, 'name') ?? '', title: str(e, 'title') ?? '', stories: list(e, 'stories').map(story) })),
     })),
@@ -57,3 +61,14 @@ export function leftByProject(blocks: LeftBlock[], projects: { name: string; rep
   }
   return out.sort((a, b) => Number(a.project === NO_PROJECT) - Number(b.project === NO_PROJECT))
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** `2026-12-20` as `20 Dec 2026`, from its parts (no Date: no local-offset shift), English months. */
+export function dayWords(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
+  return m && +m[2] >= 1 && +m[2] <= 12 ? `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}` : iso
+}
+
+/** A value worth posting: a full ISO day, or empty (clears). Anything else is still being typed. */
+export const postable = (v: string) => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v)

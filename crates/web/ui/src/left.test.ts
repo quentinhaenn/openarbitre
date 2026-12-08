@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { countsLine, leftByProject, stepsText, toLeft } from './left.ts'
+import { countsLine, dayWords, leftByProject, postable, stepsText, toLeft } from './left.ts'
 
 const doc = {
   blocks: [
@@ -39,4 +39,24 @@ test('repositories of one project merge, the rest is "No project" and last', () 
 
 test('an empty or malformed answer reads as nothing left', () => {
   assert.deepEqual(toLeft({}), { blocks: [], totals: { stories: 0, tasks: 0, gestures: 0 }, reason: undefined })
+})
+
+test('dates are read, and a milestone without one has none', () => {
+  const d = { blocks: [{ repo: '/w/a', end: '2026-12-22', milestones: [{ milestone: 'A', target: '2026-12-25', after_end: true }, { milestone: 'B' }] }], totals: {} }
+  const b = toLeft(d).blocks[0]
+  assert.equal(b.end, '2026-12-22')
+  assert.deepEqual(b.milestones.map((m) => [m.target, m.afterEnd]), [['2026-12-25', true], [undefined, false]])
+})
+
+test('a day is worded from its parts, whatever the time zone', () => {
+  process.env.TZ = 'America/Los_Angeles'
+  assert.equal(dayWords('2026-12-20'), '20 Dec 2026')
+  assert.equal(dayWords('2026-01-01'), '1 Jan 2026')
+  assert.equal(dayWords('soon'), 'soon')
+  assert.equal(dayWords('2026-13-01'), '2026-13-01')
+})
+
+test('only a full day or an empty value is posted, never a half-typed one', () => {
+  for (const ok of ['', '2026-12-20']) assert.equal(postable(ok), true, ok)
+  for (const no of ['2', '2026-12', '2026-12-2', '2026-12-200', ' 2026-12-20']) assert.equal(postable(no), false, no)
 })

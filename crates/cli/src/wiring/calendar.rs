@@ -538,6 +538,9 @@ mod tests {
             response: CalResponse::Accepted,
             free: false,
             own: false,
+            etag: String::new(),
+            own_key: None,
+            written: None,
         }
     }
 

@@ -6,7 +6,7 @@ import { outcomeLine } from '../card.ts'
 import { go, href, useRoute } from '../route.ts'
 import { byProject, DROP, LIST, outsideEpics, projectOf, toEpics, type Epic } from '../roadmap.ts'
 import { NO_PROJECT } from '../projects.ts'
-import { countsLine, LEFT, leftByProject, stepsText, toLeft, type LeftStory } from '../left.ts'
+import { countsLine, dayWords, LEFT, leftByProject, postable, SET, stepsText, toLeft, type LeftStory } from '../left.ts'
 import { useOrchestrators } from './Orchestrator.tsx'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading } from '../ui.tsx'
@@ -363,6 +363,20 @@ function LeftStoryRow({ s, reviewable }: { s: LeftStory; reviewable: boolean }) 
   )
 }
 
+const DATE_WINDOW = 'Open the Touch ID window to set a date.'
+
+/** A day input that posts on blur or Enter, only a full day or empty; typing alone writes nothing. */
+function DateInput({ label, value, input }: { label: string; value: string; input: Record<string, string> }) {
+  const { presence, run, can } = useStore()
+  const [v, setV] = useState(value)
+  const off = !can([SET]).real || !presence?.open
+  const commit = () => {
+    if (!postable(v)) return setV(value)
+    if (v !== value) void run(SET, { ...input, [Object.keys(input)[0] === 'milestone' ? 'target' : 'end']: v })
+  }
+  return <input type="date" aria-label={label} value={v} disabled={off} title={off ? DATE_WINDOW : undefined} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} className="rounded border border-zinc-300 px-1.5 py-0.5 text-xs" />
+}
+
 /** ST-86 (RG-86-4): what is left by project, milestone, epic and story. */
 function WhatsLeft() {
   const pr = useProjects()
@@ -383,10 +397,18 @@ function WhatsLeft() {
       {groups.map((g) => (
         <div key={g.project} className="space-y-2">
           <h2 className="text-sm font-semibold text-zinc-900">{g.project} <span className="font-normal text-zinc-600">{countsLine(g.counts)}</span></h2>
+          {g.blocks.map((b) => (
+            <p key={b.repo} className="flex items-center gap-2 text-xs text-zinc-700"><span className="truncate">{b.repo}</span><DateInput key={b.end ?? ''} label={`End of ${b.repo}`} value={b.end ?? ''} input={{ repo: b.repo }} /></p>
+          ))}
           {g.blocks.flatMap((b) => b.milestones).map((m, i) => (
             <Card key={`${m.milestone}-${i}`} className="overflow-hidden">
               <details open={!m.done}>
                 <summary className="cursor-pointer px-4 py-2.5 font-medium">{m.milestone} <span className="font-normal text-zinc-600">{m.done ? 'done' : countsLine(m)}</span></summary>
+                <p className="flex flex-wrap items-center gap-2 px-4 pb-2 text-xs text-zinc-700">
+                  <span>{m.target ? `Target ${dayWords(m.target)}` : 'No target'}</span>
+                  <DateInput key={m.target ?? ''} label={`Target of ${m.milestone}`} value={m.target ?? ''} input={{ milestone: m.milestone }} />
+                  {m.afterEnd && <span className="font-medium text-amber-900">after the end date</span>}
+                </p>
                 {m.done && <p className="px-4 pb-2.5 text-xs text-zinc-600">Nothing left in this milestone.</p>}
                 {m.epics.map((e) => (
                   <div key={e.name}>

@@ -17,8 +17,8 @@ const LIST_URL: &str =
     "https://www.googleapis.com/calendar/v3/users/me/calendarList?fields=items(id)";
 pub(crate) const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 /// Keys the mapping reads (`events::map_page`).
-const FIELDS: &str = "nextPageToken,items(id,status,summary,start,end,transparency,eventType,\
-attendees(self,responseStatus),extendedProperties/private)";
+const FIELDS: &str = "nextPageToken,items(id,etag,status,summary,start,end,transparency,eventType,\
+recurringEventId,organizer(self),attendees(self,responseStatus),extendedProperties/private)";
 /// One `events` call, credential read and refresh included (below ST-11's 60 s watchdog).
 const BUDGET_MS: u64 = 40_000;
 const CALL_MS: u64 = 15_000;
@@ -138,6 +138,7 @@ impl Google {
                 bearer: Some(&token),
                 form: vec![],
                 timeout_ms: 0,
+                ..Default::default()
             };
             let body = self.call_status(req, deadline)?;
             let evs = map_page(&body, &self.zone).map_err(|_| (CalError::Refused, 0))?;
@@ -160,6 +161,7 @@ impl Google {
             bearer: Some(&token),
             form: vec![],
             timeout_ms: 0,
+            ..Default::default()
         };
         let body = self.call(req, deadline)?;
         let items = body["items"].as_array().ok_or(CalError::Refused)?;
@@ -216,6 +218,7 @@ impl Google {
             bearer: None,
             form,
             timeout_ms: 0,
+            ..Default::default()
         };
         let body = self.call(req, deadline)?;
         let token = body["access_token"].as_str().ok_or(CalError::Refused)?;
