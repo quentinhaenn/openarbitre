@@ -140,14 +140,15 @@ pub(crate) async fn capacities<S: Store>(
     capacities_in(ctx, agenda, from, n, None).await
 }
 
-/// `capacities` for one environment (ST-95), the sum when `None`.
-async fn capacities_in<S: Store>(
+/// The calendar of each of the `n` days from `from`, one agenda read, with the reason
+/// (`none`, `read` or the port error id); a failing port gives the bare days.
+pub(crate) async fn calendars<S: Store>(
     ctx: &Context<'_, S>,
     agenda: Option<&dyn Agenda>,
     from: &str,
     n: u32,
     env: Option<&str>,
-) -> Result<(Vec<DayCap>, &'static str), ActionError> {
+) -> Result<(Vec<day::DayCalendar>, &'static str), ActionError> {
     let bases = capacity(ctx, env).await?;
     let tz = ctx.clock.timezone();
     let (cals, source) = match agenda {
@@ -157,6 +158,18 @@ async fn capacities_in<S: Store>(
             Err(e) => (day::bare_days(&bases, &tz, from, n), e.id()),
         },
     };
+    Ok((cals, source))
+}
+
+/// `capacities` for one environment (ST-95), the sum when `None`.
+async fn capacities_in<S: Store>(
+    ctx: &Context<'_, S>,
+    agenda: Option<&dyn Agenda>,
+    from: &str,
+    n: u32,
+    env: Option<&str>,
+) -> Result<(Vec<DayCap>, &'static str), ActionError> {
+    let (cals, source) = calendars(ctx, agenda, from, n, env).await?;
     let blocks: Vec<Recurring> = blockact::stored(ctx)
         .await?
         .into_iter()

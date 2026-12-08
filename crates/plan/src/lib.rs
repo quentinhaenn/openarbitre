@@ -13,6 +13,8 @@ pub mod current;
 pub mod day;
 mod dayarb;
 mod dayplan;
+mod draw;
+mod drawact;
 pub mod duration;
 mod item;
 mod question;
@@ -870,6 +872,7 @@ impl<S: Store> Module<S> for Plan {
         ];
         all.extend(blockact::descriptors());
         all.extend(weekplan::descriptors());
+        all.extend(drawact::descriptors());
         all.extend(dayarb::descriptors());
         all.extend(recompute::descriptors());
         all
@@ -899,6 +902,7 @@ impl<S: Store> Module<S> for Plan {
                 "plan.weights.show" => actions::weights_show(ctx).await,
                 "plan.weights.set" => actions::weights_set(&input, ctx).await,
                 "plan.week" => weekplan::week(&input, ctx, self.agenda()).await,
+                "plan.blocks" => drawact::blocks(&input, ctx, self.agenda()).await,
                 "plan.week.apply" => weekplan::apply(&input, ctx, self.agenda()).await,
                 "plan.arbitrate" => dayarb::arbitrate(ctx, self.agenda()).await,
                 "plan.arbitrate.apply" => dayarb::apply(&input, ctx, self.agenda()).await,
