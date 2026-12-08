@@ -244,14 +244,15 @@ pub fn back_url(origin: &str) -> Option<String> {
         .then(|| format!("{origin}/#/settings"))
 }
 
-/// A callback answer: plain text, or with `back` a page that returns to arbitre (link fallback).
+/// A callback answer: plain text, or with `back` a page that sends the user back to arbitre.
+/// No redirect nor link: arbitre refuses a cross-site navigation (rule 3.2), its tab polls instead.
 fn reply(status: u16, msg: &str, back: Option<&str>) -> Response<std::io::Cursor<Vec<u8>>> {
     let Some(back) = back.filter(|_| status == 200) else {
         return Response::from_string(msg).with_status_code(status);
     };
     let html = format!(
-        "<!doctype html><meta charset=utf-8><meta http-equiv=refresh content=\"1;url={back}\">\
-         <p>{msg}.</p><p><a href=\"{back}\">Back to arbitre</a></p>"
+        "<!doctype html><meta charset=utf-8><p>{msg}.</p>\
+         <p>Close this tab and go back to arbitre at {back}: it shows the connection.</p>"
     );
     let ct = tiny_http::Header::from_bytes("Content-Type", "text/html; charset=utf-8")
         .expect("static header");
@@ -767,7 +768,7 @@ mod tests {
     }
 
     #[test]
-    fn the_callback_page_returns_to_arbitre_but_only_with_the_right_state() {
+    fn the_callback_page_names_arbitre_without_redirecting_and_only_with_the_right_state() {
         let back = "http://localhost:8406/#/settings";
         let l = Listener::bind().unwrap();
         let port = l.port;
@@ -783,8 +784,14 @@ mod tests {
         let (wrong, right) = t.join().unwrap();
         assert!(!wrong.contains("localhost:8406"), "{wrong}");
         assert!(right.contains("text/html"), "{right}");
-        assert!(right.contains(&format!("url={back}")), "{right}");
-        assert!(right.contains(&format!("<a href=\"{back}\">")), "{right}");
+        assert!(
+            right.contains(&format!("go back to arbitre at {back}")),
+            "{right}"
+        );
+        assert!(
+            !right.contains("http-equiv") && !right.contains("<a "),
+            "{right}"
+        );
     }
 
     type Seen = (String, Vec<(String, String)>);

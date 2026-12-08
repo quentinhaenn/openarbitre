@@ -52,8 +52,14 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         minimum: Some(0),
         maximum: None,
     };
+    // Row fields are text, except the typed ones named here.
     let rows = |fields: &[&str]| {
-        let props = fields.iter().map(|k| word(k, "Row field.", false));
+        let props = fields.iter().map(|&k| match k {
+            "files" | "stories" => prop(k, "Row field.", false, list(string(None))),
+            "exists" => prop(k, "Row field.", false, Schema::Boolean),
+            "index" => prop(k, "Row field.", false, int()),
+            _ => word(k, "Row field.", false),
+        });
         list(Schema::Object(props.collect()))
     };
     let counts = vec![
@@ -67,7 +73,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             "dropped",
             "Candidates left out.",
             true,
-            rows(&["what", "reason"]),
+            rows(&["what", "index", "reason"]),
         ),
     ];
     let repo_row = vec![
@@ -104,7 +110,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             "dropped",
             "Candidates left out.",
             true,
-            rows(&["what", "reason"]),
+            rows(&["what", "index", "reason"]),
         ),
     ];
     vec![
