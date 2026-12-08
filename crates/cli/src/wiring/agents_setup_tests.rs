@@ -318,6 +318,79 @@ fn a_new_start_after_the_end_keeps_the_items_and_removes_the_old_copy() {
     assert!(copies.contains(&f.field("session", &second, "copy")));
 }
 
+/// The inputs of `crates/web/ui/src/setup.ts` `plan` meet the descriptors (a missing list was `input_invalid`).
+#[test]
+fn the_validate_inputs_of_the_page_conform_to_their_descriptors() {
+    let list = |v: &[&str]| Value::List(v.iter().map(|s| Value::Str((*s).into())).collect());
+    let s = |v: &str| Value::Str(v.into());
+    let assert = object([
+        ("project", s("acme")),
+        ("kinds", list(&["trap"])),
+        ("statement", s("text")),
+        ("concerns", list(&["/r:a.rs"])),
+        ("links", list(&[])),
+    ]);
+    let epic = object([
+        ("name", s("login")),
+        ("title", s("Login")),
+        ("milestone", s("v1")),
+        ("repo", s("/r")),
+        ("story", list(&["S-1=Form"])),
+        ("after", list(&[])),
+    ]);
+    let mark = object([
+        ("project", s("acme")),
+        ("repo", s("/r")),
+        ("applied", list(&["k1", "e1"])),
+    ]);
+    let all = [
+        crate::foundation::memory::descriptors(),
+        super::epic::descriptors(),
+        descriptors(),
+    ]
+    .concat();
+    for (name, input) in [
+        ("arbitre.memory.assert", assert),
+        ("agents.epic.open", epic),
+        ("agents.setup.mark", mark),
+    ] {
+        let d = all.iter().find(|d| d.name == name).expect(name);
+        arbitre_core::conforms(&d.input, &input).unwrap_or_else(|m| panic!("{name}: {m}"));
+    }
+}
+
+/// The tool reports the session `id` as `state`, read just now.
+fn report(f: &F, id: &str, state: &str) {
+    f.put("session", id, vec![("state", state.into())]);
+    let now = arbitre_core::Clock::now(&f.clock);
+    super::session::write_read_at(&f.dir.join("data"), now).unwrap();
+}
+
+fn setup_state(f: &F) -> String {
+    let shown = f.call("agents.setup.show", &[("project", "acme")]).unwrap();
+    let Value::Object(o) = shown else { panic!() };
+    let Some(Value::List(rows)) = o.get("repos") else {
+        panic!()
+    };
+    txt(&rows[0], "state")
+}
+
+#[test]
+fn an_idle_setup_session_does_not_block_a_new_start() {
+    let f = fixture("idle");
+    f.trust(&f.repo, "yes").unwrap();
+    let first = txt(&f.start().unwrap(), "session");
+    report(&f, &first, "active");
+    assert_eq!(setup_state(&f), "running");
+    assert_eq!(refused(f.start()), "launch_exists");
+    report(&f, &first, "inactive");
+    assert_eq!(setup_state(&f), "ended");
+    let second = txt(&f.start().unwrap(), "session");
+    assert_ne!(second, first);
+    assert_eq!(f.field("session", &first, "released"), "1");
+    assert_eq!(f.sim.stopped().len(), 1);
+}
+
 #[test]
 fn a_hand_launch_on_a_setup_work_item_is_chantier_invalid() {
     let f = fixture("reserved");

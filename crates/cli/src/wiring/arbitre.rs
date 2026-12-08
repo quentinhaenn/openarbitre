@@ -25,7 +25,7 @@ pub use item::item_environments;
 #[path = "item_project.rs"]
 mod item_project;
 #[path = "arbitre_memory.rs"]
-mod memory;
+pub(crate) mod memory;
 #[path = "arbitre_memory_vocab.rs"]
 mod memory_vocab;
 #[path = "arbitre_pilot.rs"]

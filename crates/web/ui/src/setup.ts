@@ -66,8 +66,8 @@ export function plan(project: string, r: SetupRepo, page: Item[], ticked: Set<st
       const text = edits[i.id] ?? i.text
       const input: Obj =
         i.kind === 'knowledge'
-          ? { project, kinds: [i.cls], statement: text, concerns: i.files.map((f) => `${r.repo}:${f}`) }
-          : { name: i.name, title: text, milestone: i.milestone, repo: r.repo, story: i.stories }
+          ? { project, kinds: [i.cls], statement: text, concerns: i.files.map((f) => `${r.repo}:${f}`), links: [] }
+          : { name: i.name, title: text, milestone: i.milestone, repo: r.repo, story: i.stories, after: [] }
       return { id: i.id, action: i.kind === 'knowledge' ? 'arbitre.memory.assert' : 'agents.epic.open', input }
     })
 }
@@ -82,7 +82,7 @@ export async function validate(project: string, r: SetupRepo, calls: Call[], wri
   const out: Outcome[] = []
   for (const c of calls) {
     const w = await write(c.action, c.input)
-    out.push(w?.ok ? { id: c.id, ok: true, why: '' } : { id: c.id, ok: false, why: w ? w.id : 'nothing was sent' })
+    out.push(w?.ok ? { id: c.id, ok: true, why: '' } : { id: c.id, ok: false, why: w ? `${w.id}: ${w.message}` : 'nothing was sent' })
   }
   const applied = out.filter((o) => o.ok).map((o) => o.id)
   if (applied.length === 0) return out
