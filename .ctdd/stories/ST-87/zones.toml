@@ -1,12 +1,8 @@
-# ST-87 zones: all Gen (cli wiring and web UI).
+# ST-87 zones: web UI only, all Gen.
 Gen = [
-  "crates/cli/src/wiring/arbitre_environment.rs",
   "crates/web/ui/src/onboarding.ts",
   "crates/web/ui/src/onboarding.test.ts",
   "crates/web/ui/src/screens/GetStarted.tsx",
   "crates/web/ui/src/screens/Overview.tsx",
-  "crates/web/ui/src/screens/Today.tsx",
-  "crates/web/ui/src/environments.ts",
-  "crates/web/ui/src/environments.test.ts",
-  "crates/web/ui/src/presence.ts",
+  "crates/web/ui/src/screens/CalendarSync.tsx",
 ]
