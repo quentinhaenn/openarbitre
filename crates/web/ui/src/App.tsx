@@ -55,11 +55,11 @@ function Shell() {
     'new-project': <NewProject />,
   }[r.page]
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div className="flex h-dvh overflow-clip">
       <Sidebar dock={dock} onDock={() => setDock(!dock)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar usage={usage} />
-        <main className="flex-1 overflow-y-auto">
+        <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
           {s.conn === 'down' && (
             <div role="alert" className="mx-8 mt-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-900">
               <XCircle className="size-4" aria-hidden />
@@ -84,7 +84,7 @@ function Shell() {
               </button>
             </p>
           ))}
-          <div className="mx-auto max-w-[1320px] px-8 py-6">
+          <div className="mx-auto max-w-[1320px] min-w-0 px-8 py-6 [overflow-wrap:anywhere]">
             {r.project && ['today', 'progress'].includes(r.page) && (
               <p role="status" className="mb-4 text-xs text-zinc-600">{r.project} is selected, but this screen's data does not say which project each item belongs to: everything is shown.</p>
             )}
