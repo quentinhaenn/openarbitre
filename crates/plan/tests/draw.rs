@@ -526,3 +526,108 @@ fn properties_on_generated_plans() {
         assert_eq!(placed, ids.len(), "case {case}");
     }
 }
+impl W {
+    fn public(&self, id: &str, subject: &str) -> Result<Value, ActionError> {
+        self.call("plan.edit", inp(&[("id", s(id)), ("public", s(subject))]))
+    }
+
+    /// Writes a field of the item's record by hand, as a merge from another device would.
+    fn raw(&self, id: &str, field: &str, raw: &str) {
+        let view = ModuleStore::new(&self.store, "plan", Author::CliUser, &self.clock);
+        let change = Change::field(field, raw.as_bytes());
+        ready(view.apply(&[("item".into(), id.into(), change)])).unwrap();
+    }
+}
+
+fn view_title(d: &Value, i: usize) -> String {
+    text(field(&list(d, "blocks")[i], "view"), "title")
+}
+
+#[test]
+fn a_valid_subject_titles_the_block() {
+    let w = w(NOW, true);
+    let id = w.task("negotiate the raise of Z", 60, FRI_D);
+    let shown = w.public(&id, "HR").unwrap();
+    assert_eq!(text(&shown, "public"), "HR");
+    let d = one_day(&w, FRI_D);
+    assert_eq!(view_title(&d, 0), "Focus — HR");
+    assert_eq!(text(&list(&d, "blocks")[0], "subject"), "public");
+    assert!(!format!("{:?}", field(&list(&d, "blocks")[0], "view")).contains("raise"));
+}
+
+#[test]
+fn changing_the_subject_changes_only_the_title() {
+    let w = w(NOW, true);
+    let id = w.task("a", 60, FRI_D);
+    w.public(&id, "HR").unwrap();
+    let before = one_day(&w, FRI_D);
+    w.public(&id, "Admin").unwrap();
+    let after = one_day(&w, FRI_D);
+    assert_eq!(view_title(&after, 0), "Focus — Admin");
+    let (b, a) = (&list(&before, "blocks")[0], &list(&after, "blocks")[0]);
+    assert_eq!(times(b), times(a));
+    assert_eq!(text(b, "key"), text(a, "key"));
+    assert_eq!(field(b, "items"), field(a, "items"));
+}
+
+#[test]
+fn an_invalid_stored_subject_falls_back_to_the_neutral_title() {
+    let w = w(NOW, true);
+    let long = "a".repeat(41);
+    let bad = ["a\nb", "x—y", long.as_str(), " HR", "HR\u{202e}", "HR "];
+    for (i, raw) in bad.iter().enumerate() {
+        let id = w.task(&format!("t{i}"), 30, FRI_D);
+        w.raw(&id, "public_subject", &format!("\"{raw}\""));
+    }
+    let d = one_day(&w, FRI_D);
+    for (i, raw) in bad.iter().enumerate() {
+        assert_eq!(view_title(&d, i), "Focus", "{raw:?}");
+        assert_eq!(text(&list(&d, "blocks")[i], "subject"), "none");
+    }
+}
+
+#[test]
+fn a_subject_is_refused_when_invalid_or_conflicting() {
+    let w = w(NOW, true);
+    let id = w.task("a", 60, FRI_D);
+    let long = "a".repeat(41);
+    for bad in ["", "a\nb", "x—y", " HR", long.as_str()] {
+        let e = w.public(&id, bad).expect_err("refusal");
+        assert_eq!(e.id(), "public_invalid", "{bad:?}");
+    }
+    assert_eq!(view_title(&one_day(&w, FRI_D), 0), "Focus");
+    w.public(&id, &"a".repeat(40)).unwrap();
+    let kv = [
+        ("id", s(&id)),
+        ("public", s("HR")),
+        ("remove_public", s("yes")),
+    ];
+    let e = w.call("plan.edit", inp(&kv)).expect_err("refusal");
+    assert_eq!(e.id(), "conflicting_options");
+    let kv = [("id", s(&id)), ("remove_public", s("yes"))];
+    w.call("plan.edit", inp(&kv)).unwrap();
+    assert_eq!(view_title(&one_day(&w, FRI_D), 0), "Focus");
+}
+
+#[test]
+fn the_daily_block_ignores_subjects() {
+    let w = w(NOW, true);
+    let id = w.task("a", 10, FRI_D);
+    w.public(&id, "HR").unwrap();
+    let d = one_day(&w, FRI_D);
+    assert_eq!(view_title(&d, 0), "Focus — small tasks");
+    assert_eq!(text(&list(&d, "blocks")[0], "subject"), "daily");
+}
+
+#[test]
+fn show_and_list_print_the_subject_only_when_set() {
+    let w = w(NOW, true);
+    let id = w.task("a", 60, FRI_D);
+    let none = w.call("plan.show", inp(&[("id", s(&id))])).unwrap();
+    assert!(!matches!(&none, Value::Object(o) if o.contains_key("public")));
+    w.public(&id, "HR").unwrap();
+    let shown = w.call("plan.show", inp(&[("id", s(&id))])).unwrap();
+    assert_eq!(text(&shown, "public"), "HR");
+    let l = w.call("plan.list", inp(&[])).unwrap();
+    assert_eq!(text(&list(&l, "items")[0], "public"), "HR");
+}

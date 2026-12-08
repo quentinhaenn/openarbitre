@@ -65,7 +65,7 @@
     "T-1": {"status": "done", "note": "draw.rs pure, unit tests on literals", "at": "2026-12-08T00:00:00+00:00", "pr": 1},
     "T-2": {"status": "done", "note": "drawact.rs, plan.blocks, dayplan::calendars; subjects neutral", "at": "2026-12-08T00:00:00+00:00", "pr": 1},
     "T-3": {"status": "done", "note": "tests/draw.rs (tests/blocks.rs is ST-12's), P-1 to P-6, wrong cases tried", "at": "2026-12-08T00:00:00+00:00", "pr": 1},
-    "T-4": {"status": "todo", "note": "PR 2: subject storage and plan.edit", "at": "2026-12-08T00:00:00+00:00", "pr": 2},
-    "T-5": {"status": "todo", "note": "PR 2: subject tests", "at": "2026-12-08T00:00:00+00:00", "pr": 2}
+    "T-4": {"status": "done", "note": "valid_subject, public_of, public_change, plan.edit public, show/list, draw uses it", "at": "2026-12-08T00:00:00+00:00", "pr": 2},
+    "T-5": {"status": "done", "note": "subject tests in tests/draw.rs, wrong cases tried", "at": "2026-12-08T00:00:00+00:00", "pr": 2}
   }
 }
