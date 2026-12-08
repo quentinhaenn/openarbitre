@@ -2,7 +2,7 @@
 import { FolderGit2 } from 'lucide-react'
 import { useState } from 'react'
 import { list } from '../api.ts'
-import { toSession } from '../model.ts'
+import { hm, toDay, toSession } from '../model.ts'
 import { groupSessions } from '../orchestrator.ts'
 import { idsOf, only, needsNow, topNotes } from '../projects.ts'
 import { locatorText, prsOfProject, roleWords } from '../prs.ts'
@@ -44,6 +44,10 @@ export function Project() {
   const prs = prsOfProject(usePrLists().flatMap((l) => l.prs), repos)
   const know = useRead('arbitre.memory.search', { project: name, words: '', kinds: [], include_withdrawn: false }, useStore().can(['arbitre.memory.search']).real)
   const notes = know?.ok ? topNotes(know.data) : null
+  const env = pr.data?.projects.find((p) => p.name === name)?.environment
+  const dayReal = useStore().can(['plan.day']).real
+  const dayRead = useRead('plan.day', { environment: env }, !!env && dayReal)
+  const day = dayRead?.ok ? toDay(dayRead.data) : null
   if (!pr.real) return <Placeholder title={name} part="projects" />
   const row = pr.data?.projects.find((p) => p.name === name)
   const mine = groupSessions(only(sessions?.ok ? list(sessions.data, 'sessions').flatMap((o) => toSession(o) ?? []) : [], idsOf(row, 'sessions')), orch?.session)
@@ -63,6 +67,7 @@ export function Project() {
             {needsNow(row) && <Badge className="bg-rose-700 text-white">Needs you now</Badge>}
           </p>
         )}
+        {day && <p className="text-sm text-zinc-600">{row?.environment} capacity today: {hm(day.load)} planned of {hm(day.capacity)}</p>}
       </div>
       {!pr.data && <Loading />}
       {pr.data && !row &&<Empty title="No such project" sub="It is not declared on this device." />}
