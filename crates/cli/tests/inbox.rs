@@ -46,7 +46,7 @@ fn inbox_is_on_by_default_and_off_once_disabled_then_adds_lists_and_triages() {
     let bogus = call(&["inbox", "triage", "--id", &id, "--to", "bogus"]);
     assert_eq!(bogus.code, 2, "{}", bogus.stderr);
 
-    let again = call(&["inbox", "triage", "--id", &id, "--to", "drop"]);
+    let again = call(&["inbox", "triage", "--id", &id, "--to", "backlog"]);
     assert_ne!(again.code, 0);
     assert_eq!(failure(&doc(&again)).2, "friction_triaged");
 }
