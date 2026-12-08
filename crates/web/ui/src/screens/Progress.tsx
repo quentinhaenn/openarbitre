@@ -8,6 +8,7 @@ import { byProject, DROP, LIST, outsideEpics, projectOf, toEpics, type Epic } fr
 import { NO_PROJECT } from '../projects.ts'
 import { countsLine, dayWords, FORECAST, forecastLine, LEFT, leftByProject, postable, SET, stepsText, toForecast, toLeft, type Forecast, type LeftStory } from '../left.ts'
 import { useOrchestrators } from './Orchestrator.tsx'
+import { GanttView } from './Gantt.tsx'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading } from '../ui.tsx'
 
@@ -446,7 +447,7 @@ export function Progress() {
   const { can, catalogue } = useStore()
   const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
   const epics = useEpics()
-  const [tab, setTab] = useState<'left' | 'epics'>('left')
+  const [tab, setTab] = useState<'left' | 'epics' | 'gantt'>('left')
   const one = r.g ? stories?.find((s) => s.story.toLowerCase() === r.g!.toLowerCase()) : undefined
   if (!catalogue) return <Loading />
   if (!can([ACTION]).real) return <p className="text-zinc-600">This server does not offer {ACTION}.</p>
@@ -462,11 +463,11 @@ export function Progress() {
         <SummaryBar stories={stories} />
       </div>
       <div role="tablist" aria-label="Progress views" className="flex gap-1 text-sm">
-        {([['left', "What's left"], ['epics', 'Epics']] as const).map(([k, l]) => (
+        {([['left', "What's left"], ['gantt', 'Gantt'], ['epics', 'Epics']] as const).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cx('cursor-pointer rounded-md px-3 py-1.5', tab === k ? 'bg-zinc-900 font-medium text-white' : 'text-zinc-700 hover:bg-zinc-100')}>{l}</button>
         ))}
       </div>
-      {tab === 'left' ? <WhatsLeft /> : (
+      {tab === 'left' ? <WhatsLeft /> : tab === 'gantt' ? <GanttView /> : (
         <>
           <WaitingStrip stories={stories} />
           {epics && <Roadmap epics={epics} projects={pr.data?.projects ?? []} />}

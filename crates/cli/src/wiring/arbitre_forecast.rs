@@ -79,6 +79,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     let epic = Schema::Object(vec![
         word("name", "Epic.", true),
         word(
+            "start",
+            "Forecast first day, absent when not forecast.",
+            false,
+        ),
+        word(
             "finish",
             "Forecast end day, absent when not forecast.",
             false,
@@ -97,8 +102,39 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("size", "S, M or L (M when none was given).", true),
         int("minutes", "Minutes still to spend.", true),
         word(
+            "start",
+            "Forecast first day, absent when not forecast.",
+            false,
+        ),
+        word(
             "finish",
             "Forecast end day, absent when not forecast.",
+            false,
+        ),
+        prop(
+            "critical",
+            "On the critical path (longest dependency chain by minutes) of its milestone.",
+            true,
+            Schema::Boolean,
+        ),
+        prop(
+            "after",
+            "Stories left it waits for.",
+            true,
+            list(string(None)),
+        ),
+    ]);
+    let finished = Schema::Object(vec![
+        word("id", "Story.", true),
+        word("epic", "Epic.", true),
+        word(
+            "start",
+            "Day of its first started task, absent when unknown.",
+            false,
+        ),
+        word(
+            "finish",
+            "Day of its last done task, absent when unknown.",
             false,
         ),
     ]);
@@ -118,6 +154,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ),
             prop("epics", "Epics with a story left.", true, list(epic)),
             prop("stories", "Stories left, in pool order.", true, list(story)),
+            prop(
+                "finished",
+                "Finished stories of the same epics.",
+                true,
+                list(finished),
+            ),
             strings("assumptions", "What the dates assume."),
             word("text", "Plain-words digest, ordered by target.", true),
             word("reason", "Why there is no forecast.", false),
@@ -219,7 +261,13 @@ struct Open {
     minutes: f64,
     /// Position in its pool, and the day it ends; `None` when not placed or not ended in time.
     pos: Option<usize>,
+    start: Option<usize>,
     finish: Option<usize>,
+    /// Ids it waits for as declared, then the stories left in its own environment (indexes).
+    wants: Vec<String>,
+    deps: Vec<usize>,
+    cross: bool,
+    critical: bool,
 }
 
 /// Open steps and all steps of a progress row.
@@ -315,11 +363,72 @@ fn open_stories(epics: &[Value], projects: &Projects, spans: &Spans) -> Vec<Open
                 estimate,
                 minutes: fc::remaining(minutes, open, all),
                 pos: None,
+                start: None,
                 finish: None,
+                wants: rows(st, "after")
+                    .iter()
+                    .filter_map(|v| match v {
+                        Value::Str(x) => Some(x.to_lowercase()),
+                        _ => None,
+                    })
+                    .collect(),
+                deps: vec![],
+                cross: false,
+                critical: false,
             });
         }
     }
     out
+}
+
+/// Resolves each story's declared ids to stories left of its own environment (a finished, unknown
+/// or ambiguous id is dropped; another environment is flagged). A cycle drops every dependency
+/// and is named in the return.
+fn link(open: &mut [Open]) -> Option<String> {
+    let found = |id: &str, open: &[Open]| -> Vec<usize> {
+        (0..open.len())
+            .filter(|&j| open[j].id.to_lowercase() == id)
+            .collect()
+    };
+    for i in 0..open.len() {
+        for w in open[i].wants.clone() {
+            if let [j] = found(&w, open)[..] {
+                if open[j].env == open[i].env {
+                    open[i].deps.push(j);
+                } else {
+                    open[i].cross = true;
+                }
+            }
+        }
+    }
+    let deps: Vec<Vec<usize>> = open.iter().map(|o| o.deps.clone()).collect();
+    let cycle = fc::find_cycle(&deps)?;
+    let ids: Vec<&str> = cycle.iter().map(|&i| open[i].id.as_str()).collect();
+    let note = format!(
+        "dependencies ignored, they form a cycle: {}",
+        ids.join(" -> ")
+    );
+    open.iter_mut().for_each(|o| o.deps.clear());
+    Some(note)
+}
+
+/// Marks the critical path (longest dependency chain by minutes) of each milestone.
+fn mark_critical(open: &mut [Open]) {
+    let minutes: Vec<f64> = open.iter().map(|o| o.minutes).collect();
+    let deps: Vec<Vec<usize>> = open.iter().map(|o| o.deps.clone()).collect();
+    let mut seen: Vec<String> = vec![];
+    for i in 0..open.len() {
+        if seen.contains(&open[i].milestone) {
+            continue;
+        }
+        seen.push(open[i].milestone.clone());
+        let members: Vec<usize> = (0..open.len())
+            .filter(|&j| open[j].milestone == open[i].milestone)
+            .collect();
+        for j in fc::critical_chain(&minutes, &deps, &members) {
+            open[j].critical = true;
+        }
+    }
 }
 
 /// Net weekday minutes of one environment: its capacity less the recurring blocks (`dayplan.rs`).
@@ -359,6 +468,7 @@ fn empty(reason: &str) -> Value {
         ("milestones", Value::List(vec![])),
         ("epics", Value::List(vec![])),
         ("stories", Value::List(vec![])),
+        ("finished", Value::List(vec![])),
         ("assumptions", Value::List(vec![])),
         ("text", s("")),
         ("reason", s(reason)),
@@ -412,13 +522,16 @@ fn schedule(
             weekday0,
             day0_share: share,
         };
+        let deps: Vec<Vec<usize>> = open.iter().map(|o| o.deps.clone()).collect();
+        let members = fc::place(&members, &deps);
         let minutes: Vec<f64> = members.iter().map(|&i| open[i].minutes).collect();
         for (pos, (&i, f)) in members
             .iter()
-            .zip(fc::finish_days(&minutes, &pool, fc::HORIZON))
+            .zip(fc::spans(&minutes, &pool, fc::HORIZON))
             .enumerate()
         {
-            (open[i].pos, open[i].finish) = (Some(pos), f);
+            open[i].pos = Some(pos);
+            (open[i].start, open[i].finish) = (f.map(|x| x.0), f.map(|x| x.1));
         }
         pools.insert(environment, (pool, members));
     }
@@ -450,6 +563,9 @@ impl Mile {
         }
         if o.assumed {
             flag(&mut self.flags, "size assumed M");
+        }
+        if o.cross {
+            flag(&mut self.flags, "cross-environment dependency ignored");
         }
         match o.estimate {
             Estimate::Plan => self.plan = true,
@@ -485,6 +601,7 @@ struct Calc<'a> {
     weekday0: usize,
     open: &'a [Open],
     pools: &'a Pools,
+    note: Option<String>,
 }
 
 type Fields = Vec<(&'static str, Value)>;
@@ -587,6 +704,8 @@ impl Calc<'_> {
             .and_then(|v| v.into_iter().max())
             .filter(|_| mine.iter().all(|o| o.pos.is_some()));
         let mut f: Fields = vec![("name", s(txt(e, "name")))];
+        let first = mine.iter().filter_map(|o| o.start).min();
+        f.extend(first.map(|d| ("start", s(&self.date(d).to_string()))));
         f.extend(last.map(|d| ("finish", s(&self.date(d).to_string()))));
         let end = txt(e, "end");
         if end.is_empty() {
@@ -619,7 +738,11 @@ impl Calc<'_> {
             ("size", s(o.size)),
             ("minutes", Value::Int(o.minutes.round() as i64)),
         ];
+        f.extend(o.start.map(|d| ("start", s(&self.date(d).to_string()))));
         f.extend(o.finish.map(|d| ("finish", s(&self.date(d).to_string()))));
+        f.push(("critical", Value::Bool(o.critical)));
+        let after = o.deps.iter().map(|&j| self.open[j].id.clone());
+        f.push(("after", strs(after)));
         object(f)
     }
 }
@@ -656,16 +779,19 @@ fn forecast(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let epics = rows(&listed, "epics");
     let projects = wait(ops::projects(env.store))?;
     let mut open = open_stories(epics, &projects, &samples(epics));
+    let note = link(&mut open);
     let today: Date = arbitre_plan::today(env.clock)
         .parse()
         .map_err(|_| ActionError::tool_error("internal_error", "today is not a date"))?;
     let weekday0 = today.weekday().to_monday_zero_offset() as usize;
     let pools = schedule(env, &mut open, &targets, weekday0)?;
+    mark_critical(&mut open);
     let calc = Calc {
         today,
         weekday0,
         open: &open,
         pools: &pools,
+        note,
     };
     Ok(answer(&calc, epics, &targets, (repo, only)))
 }
@@ -692,6 +818,28 @@ fn milestones(calc: &Calc<'_>, targets: &Targets, only: &str) -> (Vec<Value>, Ve
         lines.extend(l);
     }
     (values, lines)
+}
+
+/// A finished story with the days of its first started and last done task, when both are known.
+fn done_row(epic: &Value, st: &Value) -> Value {
+    let tasks = field(st, "progress").map_or(&[][..], |p| rows(p, "tasks"));
+    let day = |t: &str| t.get(..10).map(str::to_string);
+    let start = tasks
+        .iter()
+        .map(|t| txt(t, "started"))
+        .filter(|t| !t.is_empty())
+        .min();
+    let done = tasks
+        .iter()
+        .filter(|t| txt(t, "status") == "done")
+        .map(|t| txt(t, "at"))
+        .max();
+    let mut f: Fields = vec![("id", s(txt(st, "id"))), ("epic", s(txt(epic, "name")))];
+    if let (Some(a), Some(b)) = (start.and_then(day), done.and_then(day)) {
+        f.push(("start", s(&a)));
+        f.push(("finish", s(&b)));
+    }
+    object(f)
 }
 
 /// The output: milestones by target (undated last), epics, stories, assumptions, digest.
@@ -724,6 +872,16 @@ fn answer(
         .filter(|&&i| wanted(&epics[calc.open[i].epic]))
         .map(|&i| calc.story(&calc.open[i], epics))
         .collect();
+    let out_f: Vec<Value> = epics
+        .iter()
+        .filter(|e| wanted(e))
+        .flat_map(|e| {
+            rows(e, "stories")
+                .iter()
+                .filter(|st| is_finished(st))
+                .map(move |st| done_row(e, st))
+        })
+        .collect();
     if calc
         .pools
         .get("personal")
@@ -740,10 +898,17 @@ fn answer(
         .map(|e| format!("assumes all your {e} capacity goes to stories"))
         .collect();
     assumptions.push("meetings and holidays are not counted".into());
+    assumptions.push(if calc.open.iter().any(|o| !o.deps.is_empty()) {
+        "the critical path is the longest chain of declared dependencies by forecast minutes".into()
+    } else {
+        "no dependencies declared: each milestone's critical path is its longest story".into()
+    });
+    assumptions.extend(calc.note.clone());
     object([
         ("milestones", Value::List(out_m)),
         ("epics", Value::List(out_e)),
         ("stories", Value::List(out_s)),
+        ("finished", Value::List(out_f)),
         ("assumptions", strs(assumptions)),
         ("text", s(&lines.join("\n"))),
     ])

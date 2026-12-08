@@ -1,5 +1,5 @@
 {
-  "feature": "ST-86 — What's left, milestones and Gantt",
+  "feature": "ST-86 \u2014 What's left, milestones and Gantt",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": "pilot need 2026-12-07",
   "current_phase": 5,
@@ -22,7 +22,7 @@
     "4_devil_advocate": {
       "status": "done",
       "file": ".ctdd/stories/ST-86/05_devil_pr2.md",
-      "note": "PR 2: 12 findings, all addressed; PR 3: 05_devil_pr3.md, 11 findings, all accepted"
+      "note": "PR 2: 12 findings, all addressed; PR 3: 05_devil_pr3.md, 11 findings, all accepted; PR 4: 05_devil_pr4.md"
     },
     "5_plan": {
       "status": "to_validate",
@@ -34,7 +34,7 @@
     },
     "7_implementation": {
       "status": "in_progress",
-      "note": "PR 1 merged (#312); PR 2 merged; PR 3 (forecast) implemented in #366"
+      "note": "PR 1, 2, 3 merged; PR 4 (Gantt) in #370"
     }
   },
   "ddd_zone": "full",
@@ -134,12 +134,54 @@
       "pr": 3,
       "started": "2026-12-08T16:47:56Z"
     },
-    "T-15": { "status": "todo", "note": "pure schedule, dependencies, critical chain (forecast.rs)", "pr": 4 },
-    "T-16": { "status": "todo", "note": "after and epic_after stored and validated (agents_epic.rs)", "pr": 4 },
-    "T-17": { "status": "todo", "note": "forecast read carries the Gantt data", "pr": 4 },
-    "T-18": { "status": "todo", "note": "palette, theme hook, calendar migration", "pr": 4 },
-    "T-19": { "status": "todo", "note": "pure Gantt layout and the SVG", "pr": 4 },
-    "T-20": { "status": "todo", "note": "scopes and the Gantt tab on Progress", "pr": 4 },
-    "T-21": { "status": "todo", "note": "contract text, state, local checks, PR", "pr": 4 }
+    "T-15": {
+      "status": "done",
+      "note": "pure spans, place, find_cycle, critical_chain (forecast.rs), 4 tests",
+      "at": "2026-12-08T20:00:00Z",
+      "started": "2026-12-08T18:00:00Z",
+      "pr": 4
+    },
+    "T-16": {
+      "status": "done",
+      "note": "after stored, kept, validated under the lock (agents_epic.rs), 2 tests",
+      "at": "2026-12-08T20:00:00Z",
+      "started": "2026-12-08T18:00:00Z",
+      "pr": 4
+    },
+    "T-17": {
+      "status": "done",
+      "note": "forecast read: start, critical, after, finished rows, 5 tests on the real Agents and Plan",
+      "at": "2026-12-08T20:00:00Z",
+      "started": "2026-12-08T18:00:00Z",
+      "pr": 4
+    },
+    "T-18": {
+      "status": "done",
+      "note": "CSS hue variables per theme with a contrast test (palette.ts dropped, devil 05)",
+      "at": "2026-12-08T20:00:00Z",
+      "started": "2026-12-08T18:00:00Z",
+      "pr": 4
+    },
+    "T-19": {
+      "status": "done",
+      "note": "pure gantt.ts layout and Gantt.tsx SVG, table, legend",
+      "at": "2026-12-08T20:00:00Z",
+      "started": "2026-12-08T18:00:00Z",
+      "pr": 4
+    },
+    "T-20": {
+      "status": "done",
+      "note": "Gantt tab with project scope and meta-Gantt on Progress",
+      "at": "2026-12-08T20:00:00Z",
+      "started": "2026-12-08T18:00:00Z",
+      "pr": 4
+    },
+    "T-21": {
+      "status": "done",
+      "note": "contract text, glossary, state, devil file, local checks, PR",
+      "at": "2026-12-08T20:00:00Z",
+      "started": "2026-12-08T18:00:00Z",
+      "pr": 4
+    }
   }
 }
