@@ -514,14 +514,17 @@ impl F {
         }
         let me = self.me(session);
         let ctx = self.ctx();
-        block_on(self.agents.setup_submit(me, &val(&kv), &ctx)).expect("ready")
+        let out = block_on(self.agents.setup_submit(me, &val(&kv), &ctx)).expect("ready");
+        out.inspect(|v| conforms_to(SUBMIT, v))
     }
 
     fn show(&self, me: Option<Rec>) -> Value {
         let ctx = self.ctx();
         let input = val(&[("project", "acme")]);
         let out = block_on(self.agents.setup_show(me, &input, &ctx));
-        out.expect("ready").expect("shown")
+        let v = out.expect("ready").expect("shown");
+        conforms_to(SHOW, &v);
+        v
     }
 
     fn mark(&self, ids: &[&str]) -> Result<Value, ActionError> {
@@ -547,6 +550,15 @@ impl F {
     fn ids_of(&self) -> Vec<String> {
         self.items().into_iter().map(|(i, _)| i).collect()
     }
+}
+
+/// The output matches its declared schema, as `call::settle` checks it.
+fn conforms_to(name: &str, v: &Value) {
+    let d = descriptors()
+        .into_iter()
+        .find(|d| d.name == name)
+        .expect(name);
+    arbitre_core::conforms(&d.output, v).unwrap_or_else(|m| panic!("{name}: {m}"));
 }
 
 fn get<'a>(v: &'a Value, k: &str) -> &'a Value {
