@@ -92,3 +92,28 @@ export const scopesOf = (p: Projects | null, requestId: string): string[] => {
 /** The first notes of an `arbitre.memory.search` answer, for the project page. */
 export const topNotes = (d: Obj, n = 3): { id: string; statement: string }[] =>
   list(d, 'results').flatMap((o) => (str(o, 'id') && str(o, 'statement') ? [{ id: str(o, 'id')!, statement: str(o, 'statement')! }] : [])).slice(0, n)
+
+/** Reading of `arbitre.item.project` and the input names that grey the controls it feeds (ST-101). */
+export const ITEM_PROJECT = 'arbitre.item.project'
+export const PROJECT_ADD = 'plan.add.project'
+export const PROJECT_EDIT = 'plan.edit.project'
+export type ItemProject = { project: string; environment: string }
+
+/** The project of each item id; an item with none is absent. */
+export function toItemProjects(d: Obj): Map<string, ItemProject> {
+  const m = new Map<string, ItemProject>()
+  for (const r of list(d, 'items')) if (str(r, 'id') && str(r, 'project')) m.set(str(r, 'id')!, { project: str(r, 'project')!, environment: str(r, 'environment') ?? '' })
+  return m
+}
+
+/** `<project> · <environment>`, or nothing. */
+export const projectLabel = (p?: ItemProject) => (p ? (p.environment ? `${p.project} · ${p.environment}` : p.project) : '')
+
+/** The input of `plan.add`: the project is sent only when one is chosen. */
+export const addInput = (title: string, minutes: string, project: string) => {
+  const n = Number(minutes)
+  return { title: title.trim(), ...(minutes && Number.isInteger(n) ? { minutes: n } : {}), ...(project ? { project } : {}) }
+}
+
+/** The input of `plan.edit` that sets the project, or removes it for "No project" (empty). */
+export const projectEdit = (id: string, project: string) => (project ? { id, project } : { id, remove_project: 'yes' })

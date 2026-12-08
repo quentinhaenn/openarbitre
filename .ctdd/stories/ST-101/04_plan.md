@@ -1,0 +1,11 @@
+# ST-101: plan
+
+One PR (size M). One fresh agent per task, Sonnet; T-1 and T-2 are Full zone. Each brief: rule ids, files, helpers to reuse.
+
+- **T-1 stored project** (RG-ST101-1, 2). Files: `crates/plan/src/item.rs`, `crates/plan/src/lib.rs`, tests in `crates/plan/tests/plan.rs` and `props.rs`. Reuse: `planned_of`/`planned_change`, `check_edit` and the `remove_planned` pattern, refusal ids `project_invalid` (ST-50), `conflicting_options`, `pilot_only`. Tests: wrong cases of RG-ST101-1 and 2, an old record without the field, a project-only edit, an edit without `project`, an MCP author refused.
+- **T-2 resolver** (RG-ST101-3). File: `crates/cli/src/wiring/item_project.rs` (pure function and its unit tests). Reuse: `membership::request_owner` (made `pub`), `record::Project`, the facts `arbitre_project.rs` builds, `same_dir`. Tests: stored beats derived, two matches, removed project, repo removed from its project, declared repo vs verified session, edited environment.
+- **T-3 read action** (RG-ST101-4). Files: `arbitre_item.rs` (no `id` input), `item_project.rs`, one test over the real binary with real directories (so `same_dir` runs) in `crates/cli/tests/` (no pilot_only action, so no `pilot_only/ST-101.txt`) (add, edit, read). Reuse: the `arbitre.project.list` wiring for projects, the pile loader for items.
+- **T-4 interface** (RG-ST101-5). Files: `crates/web/ui/src/model.ts`, `projects.ts`, `screens/Today.tsx`, `screens/Project.tsx` (keep "Add a task"; the add select greyed from `plan.add`'s input schema, the row label from the read action), node tests next to them. Reuse: `toProjects`, `post`, `say`, `greyed.ts` availability. Zone Gen.
+- **T-5 contract text**. Files: `docs/contract/ST-101.md` (add-only: field `project` of `plan/item/<id>`, inputs `project` and `remove_project`, output field, action `arbitre.item.project`; no error id, no frozen type), `docs/glossary.md` (item project, basis). The ST-15b and ST-86 sheets name the resolver in their own PRs.
+
+Wrong case run before done (AGENTS.md): invert stored-over-derived, watch T-2 fail, say so in the PR. Mutation is suspended in sprint v4.1. Task status goes in `state.json` as the work runs. Devil's advocate done: `05_devil.md`.

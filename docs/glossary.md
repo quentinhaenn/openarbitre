@@ -75,6 +75,7 @@ Spec terms and code names, moved from `CONTRIBUTING.md`. Read it when a term is 
 | creator, actor | `Creator` (`Module`, `User`, `Foundation`, `Source`; text `<module id>`, `user`, `arbitre`, `source:<id>`); `Actor` (`Module`, `Source`, `Pilot`, `Foundation`), who asks for an op, never stored |
 | edge | `Edge`, record `arbitre/edge/<encode([name, from, to])>`; fields `name`, `from`, `to`, `retired` (`0`/`1`), `retired_by`; name `blocks` |
 | item op | `ItemOp` (`Create`, `SetStatus`, `Update`, `SetRecipient`, `SetParent`, `AddEdge`, `RetireEdge`, `RestoreEdge`, `Choose`), validated by `plan_ops`, written by `apply_items` in one `apply_local` with the module's own changes |
+| item project, basis (ST-101) | the project of a plan item: field `project` of `plan/item/<id>` (stored name, opaque, matched exactly) else derived from its gesture's repository (ST-49 rule); read by `arbitre.item.project` with `basis` = `set`, `proven`, `declared` or `none`; the environment is the project's, never stored; changing it is the pilot's (`plan.edit`); `docs/contract/ST-101.md` |
 | bad record | `BadRecord`: a stored item or edge that does not decode; listed, never fatal |
 | work item, loop | `is_work` (`type ≠ knowledge`); loop = `cycles` (group of 2+ items or a self-edge); `playable`, `unblocks`, `unblocks_direct`, `would_loop`, `parents_to_confirm` in `graph.rs` |
 | caller | `Context.caller`: non-empty `ARBITRE_SESSION`, opaque, or none |

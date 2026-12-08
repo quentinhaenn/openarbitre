@@ -1,10 +1,11 @@
 // Project home (frame 01b): the orchestrator line and chat, the sessions and the requests of one project, as the server groups them.
 import { FolderGit2 } from 'lucide-react'
 import { useState } from 'react'
-import { list } from '../api.ts'
+import { list, post } from '../api.ts'
+import { outcomeLine } from '../card.ts'
 import { hm, toDay, toSession } from '../model.ts'
 import { groupSessions } from '../orchestrator.ts'
-import { idsOf, only, needsNow, topNotes } from '../projects.ts'
+import { addInput, idsOf, only, needsNow, PROJECT_ADD, topNotes } from '../projects.ts'
 import { locatorText, prsOfProject, roleWords } from '../prs.ts'
 import { go, href, useRoute } from '../route.ts'
 import { usePrLists, useProjects, useRead, useStore } from '../store.tsx'
@@ -28,6 +29,28 @@ function RemoveProject({ name }: { name: string }) {
       <Button size="sm" v="danger" onClick={() => void setting('arbitre.memory.project.remove', { name }).then((ok) => ok && go({ page: 'overview' }))}>Confirm removal</Button>
       <Button size="sm" onClick={() => setSure(false)}>Cancel</Button>
     </div>
+  )
+}
+
+/** Adds a task already filed under this project (`plan.add` with `project`). */
+function AddTask({ project }: { project: string }) {
+  const s = useStore()
+  const [title, setTitle] = useState('')
+  const real = s.can(['plan.add', PROJECT_ADD]).real
+  const add = async () => {
+    try {
+      s.setSay(outcomeLine(await post('plan.add', addInput(title, '', project))))
+    } catch {
+      s.setSay({ ok: false, text: 'The server cannot be reached.' })
+    }
+    setTitle('')
+    s.reload()
+  }
+  return (
+    <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (title.trim()) void add() }}>
+      <input aria-label="New task" placeholder="Add a task" value={title} disabled={!real} title={real ? undefined : 'This server cannot file a task under a project yet.'} onChange={(e) => setTitle(e.target.value)} className="h-8 flex-1 rounded-md border border-zinc-300 px-2.5 text-[13px] disabled:opacity-50" />
+      <Button type="submit" size="sm" disabled={!title.trim() || !real}>Add</Button>
+    </form>
   )
 }
 
@@ -73,6 +96,7 @@ export function Project() {
       {pr.data && !row &&<Empty title="No such project" sub="It is not declared on this device." />}
       {row && (
         <>
+          <AddTask project={name} />
           <OrchestratorLine project={name} repos={row.repos} />
           <Card className="overflow-hidden">
             <CardHead title={`${row.live} running of ${row.sessions.length} sessions`} sub="Sessions started on this project's repositories." />

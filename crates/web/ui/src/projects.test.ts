@@ -1,7 +1,7 @@
 // The read model of the project reading. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cleanRepo, dirsInput, filterRepos, suggestionsOf, GLOBAL_SCOPES, idsOf, needsNow, NO_PROJECT, only, placement, projectInput, projectPage, scopeLabel, scopesOf, toProjects, topNotes } from './projects.ts'
+import { addInput, projectEdit, projectLabel, toItemProjects, cleanRepo, dirsInput, filterRepos, suggestionsOf, GLOBAL_SCOPES, idsOf, needsNow, NO_PROJECT, only, placement, projectInput, projectPage, scopeLabel, scopesOf, toProjects, topNotes } from './projects.ts'
 
 test('the project form becomes a trimmed name and the repository list, and a blank name submits nothing', () => {
   assert.deepEqual(projectInput('  acme ', 'personal', ['/a', '/b']), { name: 'acme', environment: 'personal', repos: ['/a', '/b'] })
@@ -98,4 +98,19 @@ test('the project page shows the first three notes of the search, skipping rows 
 test('a global scope reads as its environment, a project keeps its name', () => {
   assert.equal(scopeLabel('global:employer'), 'Employer (all projects)')
   assert.equal(scopeLabel('bulq'), 'bulq')
+})
+
+test('the item project reading keeps only items with a project, and labels it with its environment', () => {
+  const m = toItemProjects({ items: [{ id: 'a', project: 'Acme', environment: 'employer' }, { id: 'b', project: '', environment: '' }, { id: 'c', project: 'Ghost', environment: '' }] })
+  assert.deepEqual([...m.keys()], ['a', 'c'])
+  assert.equal(projectLabel(m.get('a')), 'Acme · employer')
+  assert.equal(projectLabel(m.get('c')), 'Ghost')
+  assert.equal(projectLabel(m.get('b')), '')
+})
+
+test('a task is added with its project only when one is chosen, and "No project" removes it', () => {
+  assert.deepEqual(addInput(' t ', '', ''), { title: 't' })
+  assert.deepEqual(addInput('t', '15', 'Acme'), { title: 't', minutes: 15, project: 'Acme' })
+  assert.deepEqual(projectEdit('i', 'Acme'), { id: 'i', project: 'Acme' })
+  assert.deepEqual(projectEdit('i', ''), { id: 'i', remove_project: 'yes' })
 })
