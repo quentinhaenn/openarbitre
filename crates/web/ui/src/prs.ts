@@ -94,7 +94,7 @@ export const githubUrl = (locator: string): string | null => {
 }
 export const locatorText = (locator: string) => locator.replace('#', ' #')
 
-export const ROLE: Record<string, string> = { review_requested: 'Review requested', assignee: 'Assigned' }
+export const ROLE: Record<string, string> = { review_requested: 'Review requested', assignee: 'Assigned', authored: 'Yours' }
 export const roleWords = (roles: string[]) => roles.map((r) => ROLE[r] ?? r).join(' · ')
 
 export const checksWords = (c: CheckState) => ({ success: 'Checks pass', failure: 'Checks fail', pending: 'Checks running', none: 'No checks' })[c]

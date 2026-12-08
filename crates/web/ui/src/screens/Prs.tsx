@@ -6,9 +6,9 @@ import { outcomeLine } from '../card.ts'
 import { toSession, type Session } from '../model.ts'
 import { NO_PROJECT, placement } from '../projects.ts'
 import {
-  agentRequest, checksWords, confirmText, defaultTitle, ENVIRONMENTS, footerText, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, projectOf, roleWords, toAccounts, toDecisions, toPrList, COVERAGE_WORDS, decisionsNote, RISK_WORDS, type CheckState, type Decisions, type Pr, type PrList,
+  agentRequest, checksWords, confirmText, defaultTitle, ENVIRONMENTS, footerText, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, projectOf, roleWords, toAccounts, toDecisions, toPrList, prsOfProject, COVERAGE_WORDS, decisionsNote, RISK_WORDS, type CheckState, type Decisions, type Pr, type PrList,
 } from '../prs.ts'
-import { go } from '../route.ts'
+import { go, useRoute } from '../route.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { ago, Badge, Button, Card, Empty, GreyButton, Loading, NotYet, Sheet } from '../ui.tsx'
 
@@ -61,6 +61,8 @@ export function Prs() {
   const accounts = useRead('prs.account.list')
   const sess = useRead('agents.session.list')
   const pr = useProjects()
+  const project = useRoute().project
+  const repos = project ? (pr.data?.projects.find((p) => p.name === project)?.repos ?? []) : null
   const [open, setOpen] = useState<{ environment: string; locator: string } | null>(null)
   const sessions = sess?.ok ? list(sess.data, 'sessions').flatMap((o) => toSession(o) ?? []) : null
   const logins = accounts?.ok ? toAccounts(accounts.data) : {}
@@ -68,7 +70,7 @@ export function Prs() {
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Pull requests for you</h1>
-        <p className="text-zinc-600">Where you are reviewer or assignee. Merging yourself is one click while you are present.</p>
+        <p className="text-zinc-600">Where you are author, reviewer or assignee{project ? `, in ${project}` : ''}. Merging yourself is one click while you are present.</p>
       </div>
       {!real ? (
         <Card className="px-5 py-5">
@@ -79,7 +81,7 @@ export function Prs() {
         </Card>
       ) : (
         ENVIRONMENTS.map((e) => (
-          <Environment key={e} environment={e} login={logins[e]} loaded={!!accounts} sessions={sessions} projects={pr.data} onOpen={(locator) => setOpen({ environment: e, locator })} open={open?.environment === e ? open.locator : null} onClose={() => setOpen(null)} />
+          <Environment key={e} environment={e} login={logins[e]} loaded={!!accounts} sessions={sessions} projects={pr.data} repos={repos} onOpen={(locator) => setOpen({ environment: e, locator })} open={open?.environment === e ? open.locator : null} onClose={() => setOpen(null)} />
         ))
       )}
       {real && !sessions && <p className="text-xs text-zinc-600">Sessions unavailable: every row says “No session”.</p>}
@@ -88,7 +90,7 @@ export function Prs() {
   )
 }
 
-function Environment({ environment, login, loaded, sessions, projects, onOpen, open, onClose }: { environment: string; login?: string; loaded: boolean; sessions: Session[] | null; projects: ReturnType<typeof useProjects>['data']; onOpen: (l: string) => void; open: string | null; onClose: () => void }) {
+function Environment({ environment, login, loaded, sessions, projects, repos, onOpen, open, onClose }: { environment: string; login?: string; loaded: boolean; sessions: Session[] | null; projects: ReturnType<typeof useProjects>['data']; repos: string[] | null; onOpen: (l: string) => void; open: string | null; onClose: () => void }) {
   const st = useStore()
   const l = useEnvList(environment, !!login)
   const [editing, setEditing] = useState(false)
@@ -104,7 +106,8 @@ function Environment({ environment, login, loaded, sessions, projects, onOpen, o
     }
   }
   const form = (!login && loaded) || editing
-  const selected = l.list?.prs.find((p) => p.locator === open) ?? null
+  const shown = l.list ? (repos ? prsOfProject(l.list.prs, repos) : l.list.prs) : []
+  const selected = shown.find((p) => p.locator === open) ?? null
   return (
     <section aria-label={`${environment} pull requests`} className="space-y-2">
       <div className="flex items-center gap-3">
@@ -133,11 +136,11 @@ function Environment({ environment, login, loaded, sessions, projects, onOpen, o
       {login && !l.list && !l.old && <Card><Loading /></Card>}
       {l.list && (
         <Card>
-          {l.list.prs.length === 0 ? (
+          {shown.length === 0 ? (
             <Empty icon={GitPullRequest} title="Nothing waits for you here" sub="No open pull request is assigned to you or asks for your review." />
           ) : (
             <ul className="divide-y divide-zinc-100">
-              {l.list.prs.map((p) => {
+              {shown.map((p) => {
                 const s = holder(p, sessions)
                 const req = agentRequest(p, st.cards)
                 return (
