@@ -161,12 +161,9 @@ fn tools_add_restricted_and_the_list_once_and_none_adds_neither() {
     };
     let args = launch_args(&confined);
     let at = args.iter().position(|a| a == "--restricted").unwrap();
-    assert_eq!(
-        args[at..at + 3],
-        ["--restricted", "--tools", "Read,Grep,Glob"]
-    );
+    assert_eq!(args[at..at + 2], ["--restricted", "--tools=Read,Grep,Glob"]);
     assert_eq!(args.iter().filter(|a| *a == "--restricted").count(), 1);
-    assert_eq!(args.iter().filter(|a| *a == "--tools").count(), 1);
+    assert_eq!(args.iter().filter(|a| a.starts_with("--tools")).count(), 1);
     // the prompt stays last, after `--`; our MCP set stays the only one
     assert_eq!(args[args.len() - 2..], ["--", "go"]);
     assert!(args.contains(&"--strict-mcp-config".to_string()));
@@ -176,11 +173,11 @@ fn tools_add_restricted_and_the_list_once_and_none_adds_neither() {
     let plain = launch_args(&LaunchSpec::default());
     assert_eq!(mode(&plain), "default");
     assert!(!plain.contains(&"--restricted".to_string()));
-    assert!(!plain.contains(&"--tools".to_string()));
+    assert!(!plain.iter().any(|a| a.starts_with("--tools")));
 }
 
 #[test]
-fn an_empty_tool_list_is_passed_as_an_empty_argument_and_stays_confined() {
+fn an_empty_tool_list_is_one_non_empty_argument_and_stays_confined() {
     // ST-94: the triager has no built-in tool, only the MCP set.
     let spec = LaunchSpec {
         name: "oa-s".into(),
@@ -189,7 +186,7 @@ fn an_empty_tool_list_is_passed_as_an_empty_argument_and_stays_confined() {
     };
     let args = launch_args(&spec);
     let at = args.iter().position(|a| a == "--restricted").unwrap();
-    assert_eq!(args[at..at + 3], ["--restricted", "--tools", ""]);
+    assert_eq!(args[at..at + 2], ["--restricted", "--tools="]);
     let mode = args.iter().position(|x| x == "--permission-mode").unwrap();
     assert_eq!(args[mode + 1], "dontAsk");
 }
