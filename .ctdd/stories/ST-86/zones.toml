@@ -1,6 +1,8 @@
 # ST-86 zones: format in CONTRIBUTING.md. A file not listed gets Full.
-# PR 1 files (agents_roadmap.rs, agents.rs) stay Full by omission: the judge refuses a lowered zone.
+# Real zones today (ST-01: crates/cli/src/** is Gen): agents_roadmap.rs Gen, agents.rs Std. Raised, never lowered.
 Std = [
+  "crates/cli/src/wiring/agents.rs",
+  "crates/cli/src/wiring/agents_roadmap.rs",
   "crates/cli/src/wiring/agents_dates.rs",
   "crates/cli/src/wiring/agents_dates_tests.rs",
 ]

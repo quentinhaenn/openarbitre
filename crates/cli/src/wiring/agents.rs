@@ -24,6 +24,8 @@ use crate::store::{map_apply, map_item, map_store};
 
 #[path = "agents_chantier.rs"]
 mod chantier;
+#[path = "agents_dates.rs"]
+mod dates;
 #[path = "agents_end.rs"]
 mod end;
 #[path = "agents_epic.rs"]
@@ -917,6 +919,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
         .chain(end::descriptors())
         .chain(epic::descriptors())
         .chain(roadmap::descriptors())
+        .chain(dates::descriptors())
         .chain(setup::descriptors())
         .chain(subs::descriptors())
         .collect()
@@ -970,6 +973,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 n if end::NAMES.contains(&n) => self.end_action(n, &input, ctx).await,
                 n if epic::NAMES.contains(&n) => self.epic_action(n, &input, ctx).await,
                 roadmap::LEFT => self.roadmap_left(&input, ctx).await,
+                dates::SET => self.dates_set(&input, ctx).await,
                 n if setup::NAMES.contains(&n) => self.setup_action(n, &input, ctx).await,
                 n if subs::NAMES.contains(&n) => self.subs_action(n, &input, ctx).await,
                 exec::RUN => self.run_action(&input, ctx).await,

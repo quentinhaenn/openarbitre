@@ -20,8 +20,9 @@
       "note": "PR 2 only"
     },
     "4_devil_advocate": {
-      "status": "todo",
-      "note": "on the PR 2 plan"
+      "status": "done",
+      "file": ".ctdd/stories/ST-86/05_devil_pr2.md",
+      "note": "12 findings, all addressed; pilot decision 2026-12-08 (global milestones)"
     },
     "5_plan": {
       "status": "to_validate",
@@ -33,7 +34,7 @@
     },
     "7_implementation": {
       "status": "in_progress",
-      "note": "PR 1 merged (#312); PR 2 not started"
+      "note": "PR 1 merged (#312); PR 2 implemented (#349)"
     }
   },
   "ddd_zone": "full",
@@ -63,33 +64,33 @@
       "pr": 1
     },
     "T-4": {
-      "status": "todo",
+      "status": "done",
       "note": "date parsing and records (agents_dates.rs)",
-      "at": "2026-12-08T00:00:00Z",
+      "at": "2026-12-08T11:48:26Z",
       "pr": 2
     },
     "T-5": {
-      "status": "todo",
+      "status": "done",
       "note": "agents.roadmap.dates.set, pilot only",
-      "at": "2026-12-08T00:00:00Z",
+      "at": "2026-12-08T11:48:26Z",
       "pr": 2
     },
     "T-6": {
-      "status": "todo",
+      "status": "done",
       "note": "read carries target, end, after_end; order; digest",
-      "at": "2026-12-08T00:00:00Z",
+      "at": "2026-12-08T11:48:26Z",
       "pr": 2
     },
     "T-7": {
-      "status": "todo",
+      "status": "done",
       "note": "date inputs in What's left",
-      "at": "2026-12-08T00:00:00Z",
+      "at": "2026-12-08T11:49:14Z",
       "pr": 2
     },
     "T-8": {
-      "status": "todo",
+      "status": "done",
       "note": "contract text, local checks, draft PR",
-      "at": "2026-12-08T00:00:00Z",
+      "at": "2026-12-08T12:00:15Z",
       "pr": 2
     }
   }
