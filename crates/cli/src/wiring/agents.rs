@@ -98,7 +98,7 @@ impl<R> Agents<R> {
     }
 
     #[cfg(test)]
-    fn with_data(mut self, data: std::path::PathBuf) -> Self {
+    pub(crate) fn with_data(mut self, data: std::path::PathBuf) -> Self {
         self.data = Some(data);
         self
     }

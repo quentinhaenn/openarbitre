@@ -1,0 +1,758 @@
+//! Foundation `arbitre.roadmap.forecast` (ST-86 PR 3): when what is left ends, per environment pool.
+//! Gathers the module reads and the projects, then hands plain numbers to `arbitre_agents::forecast`.
+//! Rules: `.ctdd/stories/ST-86/02_specs_pr3.md`.
+
+use std::collections::BTreeMap;
+
+use arbitre_agents::cycle::Size;
+use arbitre_agents::forecast::{self as fc, Estimate, Pool, Verdict};
+use arbitre_core::{ActionDescriptor, ActionError, Context, ModuleStore, Schema, Value};
+use arbitre_memory::membership::Request;
+use arbitre_memory::ops;
+use arbitre_plan::block::{self, Recurring};
+use jiff::civil::{Date, Weekday};
+
+use super::item_project::{Fact, resolve};
+use super::memory::same_dir;
+use super::{Env, action, enabled, get, list, object, prop, string, text};
+use crate::store::{block_on, wait};
+
+pub const NAME: &str = "arbitre.roadmap.forecast";
+
+const ENVIRONMENTS: [&str; 2] = ["employer", "personal"];
+const WEEK: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+fn word(name: &str, description: &str, required: bool) -> arbitre_core::Property {
+    prop(name, description, required, string(None))
+}
+
+fn int(name: &str, description: &str, required: bool) -> arbitre_core::Property {
+    let schema = Schema::Integer {
+        minimum: None,
+        maximum: None,
+    };
+    prop(name, description, required, schema)
+}
+
+fn strings(name: &str, description: &str) -> arbitre_core::Property {
+    prop(name, description, true, list(string(None)))
+}
+
+pub fn descriptors() -> Vec<ActionDescriptor> {
+    let milestone = Schema::Object(vec![
+        word("milestone", "Milestone.", true),
+        word("target", "Target day, absent when none.", false),
+        word(
+            "finish",
+            "Forecast end day, absent when not forecast.",
+            false,
+        ),
+        word("verdict", "ahead, on_time, late or none (no target).", true),
+        int(
+            "slack_days",
+            "Working days between forecast and target; negative is late.",
+            false,
+        ),
+        word("alert", "milestone_late, absent when not late.", false),
+        word(
+            "blocking_story",
+            "First unfinished story ahead of the milestone's last one.",
+            false,
+        ),
+        int(
+            "short_minutes",
+            "Work the capacity before the target cannot do.",
+            false,
+        ),
+        word("estimate", "plan or learned (n samples).", true),
+        strings("environments", "Environments of its stories."),
+        strings(
+            "flags",
+            "environment unset, no capacity, beyond horizon, size assumed M.",
+        ),
+        word(
+            "line",
+            "At this pace: around 22 Dec (...), absent when not forecast.",
+            false,
+        ),
+    ]);
+    let epic = Schema::Object(vec![
+        word("name", "Epic.", true),
+        word(
+            "finish",
+            "Forecast end day, absent when not forecast.",
+            false,
+        ),
+        word("end", "End day, absent when none.", false),
+        word("alert", "end_late, absent otherwise.", false),
+        int(
+            "slack_days",
+            "Working days between forecast and end; negative is late.",
+            false,
+        ),
+    ]);
+    let story = Schema::Object(vec![
+        word("id", "Story.", true),
+        word("epic", "Epic.", true),
+        word("size", "S, M or L (M when none was given).", true),
+        int("minutes", "Minutes still to spend.", true),
+        word(
+            "finish",
+            "Forecast end day, absent when not forecast.",
+            false,
+        ),
+    ]);
+    vec![action(
+        NAME,
+        "When what is left ends at this pace: per milestone and epic, one pool per environment.",
+        vec![
+            word("repo", "Only this repository.", false),
+            word("milestone", "Only this milestone.", false),
+        ],
+        vec![
+            prop(
+                "milestones",
+                "By target, undated last.",
+                true,
+                list(milestone),
+            ),
+            prop("epics", "Epics with a story left.", true, list(epic)),
+            prop("stories", "Stories left, in pool order.", true, list(story)),
+            strings("assumptions", "What the dates assume."),
+            word("text", "Plain-words digest, ordered by target.", true),
+            word("reason", "Why there is no forecast.", false),
+        ],
+    )]
+}
+
+fn field<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
+    match v {
+        Value::Object(o) => o.get(k),
+        _ => None,
+    }
+}
+
+fn txt<'a>(v: &'a Value, k: &str) -> &'a str {
+    match field(v, k) {
+        Some(Value::Str(s)) => s,
+        _ => "",
+    }
+}
+
+fn rows<'a>(v: &'a Value, k: &str) -> &'a [Value] {
+    match field(v, k) {
+        Some(Value::List(l)) => l,
+        _ => &[],
+    }
+}
+
+fn num(v: &Value, k: &str) -> i64 {
+    match field(v, k) {
+        Some(Value::Int(n)) => *n,
+        _ => 0,
+    }
+}
+
+fn s(x: &str) -> Value {
+    Value::Str(x.into())
+}
+
+fn strs(x: impl IntoIterator<Item = String>) -> Value {
+    Value::List(x.into_iter().map(Value::Str).collect())
+}
+
+/// Runs a module action as the caller does (`call.rs`).
+fn call(env: &Env<'_>, name: &str, input: Value) -> Result<Value, ActionError> {
+    let id = name.split('.').next().unwrap_or_default();
+    let m = get(env.modules, id).expect("an enabled module of the build");
+    let ctx = Context {
+        author: env.author,
+        clock: env.clock,
+        store: ModuleStore::new(env.store, m.id(), env.author, env.clock),
+        ai: None,
+        caller: None,
+    };
+    block_on(m.execute(name, input, &ctx)).and_then(|r| r)
+}
+
+fn day_of(today: Date, d: i64) -> Date {
+    today
+        .checked_add(jiff::Span::new().days(d))
+        .unwrap_or(Date::MAX)
+}
+
+/// Day index of `date` from today; negative in the past.
+fn index_of(today: Date, date: &str) -> Option<i64> {
+    let d: Date = date.parse().ok()?;
+    Some(i64::from(today.until(d).ok()?.get_days()))
+}
+
+fn minutes_between(from: &str, to: &str) -> Option<f64> {
+    let t = |x: &str| {
+        x.parse::<jiff::Timestamp>()
+            .ok()
+            .map(|t| t.as_millisecond())
+    };
+    Some((t(to)? - t(from)?) as f64 / 60_000.0)
+}
+
+/// The size word of a story row and whether it was the pilot's.
+fn size_of(story: &Value) -> (Size, &'static str, bool) {
+    match txt(story, "size") {
+        "S" => (Size::S, "S", true),
+        "L" => (Size::L, "L", true),
+        "M" => (Size::M, "M", true),
+        _ => (Size::M, "M", false),
+    }
+}
+
+/// A story still to do, with what the schedule says of it.
+struct Open {
+    epic: usize,
+    id: String,
+    size: &'static str,
+    assumed: bool,
+    milestone: String,
+    env: String,
+    project: usize,
+    estimate: Estimate,
+    minutes: f64,
+    /// Position in its pool, and the day it ends; `None` when not placed or not ended in time.
+    pos: Option<usize>,
+    finish: Option<usize>,
+}
+
+/// Open steps and all steps of a progress row.
+fn steps(story: &Value) -> (usize, usize) {
+    let all = field(story, "progress").map_or(&[][..], |p| rows(p, "steps"));
+    let open = all
+        .iter()
+        .filter(|st| !matches!(txt(st, "state"), "validated" | "skipped"))
+        .count();
+    (open, all.len())
+}
+
+fn zone(story: &Value) -> &str {
+    field(story, "progress").map_or("", |p| txt(p, "kind"))
+}
+
+fn is_finished(story: &Value) -> bool {
+    matches!(field(story, "finished"), Some(Value::Bool(true)))
+}
+
+/// Measured minutes of a finished story: its last `done` time minus its first `started`.
+fn span(story: &Value) -> Option<f64> {
+    let tasks = rows(field(story, "progress")?, "tasks");
+    let started = tasks
+        .iter()
+        .map(|t| txt(t, "started"))
+        .filter(|t| !t.is_empty());
+    let done = tasks
+        .iter()
+        .filter(|t| txt(t, "status") == "done")
+        .map(|t| txt(t, "at"));
+    minutes_between(started.min()?, done.max()?)
+}
+
+/// Measured minutes of the finished stories the pilot sized, by zone and size.
+type Spans = BTreeMap<(String, &'static str), Vec<f64>>;
+
+fn samples(epics: &[Value]) -> Spans {
+    let mut spans = Spans::new();
+    for st in epics.iter().flat_map(|e| rows(e, "stories")) {
+        let (_, word, given) = size_of(st);
+        if given && is_finished(st) {
+            spans
+                .entry((zone(st).into(), word))
+                .or_default()
+                .extend(span(st));
+        }
+    }
+    spans
+}
+
+type Projects = [arbitre_memory::record::Project];
+
+/// Environment (`unassigned` when unknown) and project position of a repository (ST-101 rule).
+fn owner(repo: &str, projects: &Projects) -> (String, usize) {
+    let fact = Fact {
+        id: repo.into(),
+        stored: None,
+        gesture: Some(Request {
+            id: repo.into(),
+            verified: false,
+            session_repo: None,
+            declared_repo: repo.into(),
+        }),
+    };
+    let row = resolve(&[fact], projects, &same_dir).remove(0);
+    let place = projects.iter().position(|p| p.name == row.project);
+    let env = if ENVIRONMENTS.contains(&row.environment.as_str()) {
+        row.environment
+    } else {
+        "unassigned".into()
+    };
+    (env, place.unwrap_or(usize::MAX))
+}
+
+fn open_stories(epics: &[Value], projects: &Projects, spans: &Spans) -> Vec<Open> {
+    let mut out = vec![];
+    for (epic, e) in epics.iter().enumerate() {
+        let (env, project) = owner(txt(e, "repo"), projects);
+        for st in rows(e, "stories").iter().filter(|st| !is_finished(st)) {
+            let (size, word, given) = size_of(st);
+            let known = spans.get(&(zone(st).to_string(), word));
+            let (minutes, estimate) = fc::estimate(size, known.map_or(&[][..], |v| v));
+            let (open, all) = steps(st);
+            out.push(Open {
+                epic,
+                id: txt(st, "id").into(),
+                size: word,
+                assumed: !given,
+                milestone: txt(e, "milestone").into(),
+                env: env.clone(),
+                project,
+                estimate,
+                minutes: fc::remaining(minutes, open, all),
+                pos: None,
+                finish: None,
+            });
+        }
+    }
+    out
+}
+
+/// Net weekday minutes of one environment: its capacity less the recurring blocks (`dayplan.rs`).
+fn week_of(
+    env: &Env<'_>,
+    environment: &str,
+    blocks: &[Recurring],
+) -> Result<[f64; 7], ActionError> {
+    let shown = call(
+        env,
+        "plan.capacity.show",
+        object([("environment", s(environment))]),
+    )?;
+    let mut week = [0.0; 7];
+    for (i, (w, slot)) in WEEK.iter().zip(&mut week).enumerate() {
+        let cap = u32::try_from(num(&shown, w)).unwrap_or(0);
+        let day = Weekday::from_monday_zero_offset(i as i8).unwrap_or(Weekday::Monday);
+        *slot = f64::from(cap - block::taken(blocks, day, cap));
+    }
+    Ok(week)
+}
+
+fn blocks_of(env: &Env<'_>) -> Result<Vec<Recurring>, ActionError> {
+    let listed = call(env, "plan.block.list", object([]))?;
+    let one = |b: &Value| {
+        Some(Recurring {
+            title: String::new(),
+            minutes: u32::try_from(num(b, "minutes")).ok()?,
+            days: block::parse_days(txt(b, "days"))?,
+        })
+    };
+    Ok(rows(&listed, "blocks").iter().filter_map(one).collect())
+}
+
+fn empty(reason: &str) -> Value {
+    object([
+        ("milestones", Value::List(vec![])),
+        ("epics", Value::List(vec![])),
+        ("stories", Value::List(vec![])),
+        ("assumptions", Value::List(vec![])),
+        ("text", s("")),
+        ("reason", s(reason)),
+    ])
+}
+
+/// Minute of the local day now.
+fn minute_of_day(env: &Env<'_>) -> u32 {
+    let now = i64::try_from(env.clock.now()).unwrap_or(0);
+    let z = jiff::Timestamp::from_millisecond(now)
+        .unwrap_or(jiff::Timestamp::UNIX_EPOCH)
+        .to_zoned(env.clock.timezone());
+    (i32::from(z.hour()) * 60 + i32::from(z.minute())) as u32
+}
+
+/// One pool per environment with a story: what it offers and its stories, in order.
+type Pools = BTreeMap<&'static str, (Pool, Vec<usize>)>;
+
+fn no_capacity(pool: &Pool) -> bool {
+    pool.week.iter().sum::<f64>() == 0.0
+}
+
+type Targets = BTreeMap<String, String>;
+
+/// Sets `pos` and `finish` of every story of employer and personal; `unassigned` stays unplaced.
+fn schedule(
+    env: &Env<'_>,
+    open: &mut [Open],
+    targets: &Targets,
+    weekday0: usize,
+) -> Result<Pools, ActionError> {
+    let (blocks, share) = (blocks_of(env)?, fc::day0_share(minute_of_day(env)));
+    let mut order: Vec<usize> = (0..open.len()).collect();
+    order.sort_by_key(|&i| {
+        let t = targets.get(&open[i].milestone);
+        (t.is_none(), t.cloned(), open[i].project, open[i].epic, i)
+    });
+    let mut pools = Pools::new();
+    for environment in ENVIRONMENTS {
+        let members: Vec<usize> = order
+            .iter()
+            .copied()
+            .filter(|&i| open[i].env == environment)
+            .collect();
+        if members.is_empty() {
+            continue;
+        }
+        let week = week_of(env, environment, &blocks)?;
+        let pool = Pool {
+            week,
+            weekday0,
+            day0_share: share,
+        };
+        let minutes: Vec<f64> = members.iter().map(|&i| open[i].minutes).collect();
+        for (pos, (&i, f)) in members
+            .iter()
+            .zip(fc::finish_days(&minutes, &pool, fc::HORIZON))
+            .enumerate()
+        {
+            (open[i].pos, open[i].finish) = (Some(pos), f);
+        }
+        pools.insert(environment, (pool, members));
+    }
+    Ok(pools)
+}
+
+fn flag(flags: &mut Vec<String>, f: &str) {
+    if !flags.iter().any(|x| x == f) {
+        flags.push(f.into());
+    }
+}
+
+/// One milestone's running totals.
+#[derive(Default)]
+struct Mile {
+    finish: Option<usize>,
+    environments: Vec<String>,
+    flags: Vec<String>,
+    learned: Option<usize>,
+    plan: bool,
+    /// Per environment: the position in its pool of the milestone's last story.
+    last: BTreeMap<String, usize>,
+}
+
+impl Mile {
+    fn add(&mut self, o: &Open, pools: &Pools) {
+        if !self.environments.contains(&o.env) {
+            self.environments.push(o.env.clone());
+        }
+        if o.assumed {
+            flag(&mut self.flags, "size assumed M");
+        }
+        match o.estimate {
+            Estimate::Plan => self.plan = true,
+            Estimate::Learned(n) => self.learned = Some(self.learned.map_or(n, |k| k.min(n))),
+        }
+        let Some(pos) = o.pos else {
+            return flag(&mut self.flags, "environment unset");
+        };
+        let last = self.last.entry(o.env.clone()).or_insert(pos);
+        *last = (*last).max(pos);
+        match o.finish {
+            Some(d) => self.finish = Some(self.finish.map_or(d, |x| x.max(d))),
+            None if no_capacity(&pools[o.env.as_str()].0) => flag(&mut self.flags, "no capacity"),
+            None => flag(&mut self.flags, "beyond horizon"),
+        }
+    }
+
+    fn stuck(&self) -> bool {
+        self.flags
+            .iter()
+            .any(|x| x == "no capacity" || x == "beyond horizon")
+    }
+
+    /// Learned only when every story is: with the smallest n.
+    fn learned(&self) -> Option<usize> {
+        self.learned.filter(|_| !self.plan)
+    }
+}
+
+/// Date arithmetic and facts shared by the shaping functions.
+struct Calc<'a> {
+    today: Date,
+    weekday0: usize,
+    open: &'a [Open],
+    pools: &'a Pools,
+}
+
+type Fields = Vec<(&'static str, Value)>;
+
+impl Calc<'_> {
+    fn date(&self, d: usize) -> Date {
+        day_of(self.today, d as i64)
+    }
+
+    /// The first story of the pool that ends the milestone last, when it is not that very story.
+    fn blocking(&self, m: &Mile) -> Option<String> {
+        let ends = |e: &String, p: usize| self.open[self.pools[e.as_str()].1[p]].finish;
+        let (env, pos) = m.last.iter().max_by_key(|(e, p)| {
+            let f = ends(e, **p);
+            (f.is_none(), f)
+        })?;
+        (*pos > 0).then(|| self.open[self.pools[env.as_str()].1[0]].id.clone())
+    }
+
+    /// Minutes of work ahead of the milestone's last stories that the pools cannot do before `target`.
+    fn short(&self, m: &Mile, target: i64) -> f64 {
+        let one = |(e, p): (&String, &usize)| {
+            let (pool, members) = &self.pools[e.as_str()];
+            let work: f64 = members[..=*p].iter().map(|&i| self.open[i].minutes).sum();
+            fc::short_minutes(work, pool, target)
+        };
+        m.last.iter().map(one).sum()
+    }
+
+    /// Fields and digest lines of a milestone.
+    fn milestone(&self, name: &str, target: &str, m: &Mile) -> (Value, Vec<String>) {
+        let learned = m.learned();
+        let estimate = learned.map_or("plan".to_string(), |n| format!("learned ({n} samples)"));
+        let mut f: Fields = vec![
+            ("milestone", s(name)),
+            ("environments", strs(m.environments.clone())),
+            ("flags", strs(m.flags.clone())),
+            ("estimate", s(&estimate)),
+        ];
+        let tidx = index_of(self.today, target);
+        let stuck = m.stuck();
+        let slack = m
+            .finish
+            .zip(tidx)
+            .filter(|_| !stuck)
+            .map(|(d, t)| fc::working_slack(d as i64, t, self.weekday0));
+        let late =
+            (stuck && tidx.is_some()) || slack.is_some_and(|k| fc::verdict(k) == Verdict::Late);
+        let verdict = if late {
+            Some(Verdict::Late)
+        } else {
+            slack.map(fc::verdict)
+        };
+        f.push(("verdict", s(verdict.map_or("none", Verdict::as_str))));
+        f.extend((!target.is_empty()).then(|| ("target", s(target))));
+        f.extend(slack.map(|k| ("slack_days", Value::Int(k))));
+        let mut lines = vec![];
+        if let (Some(d), false) = (m.finish, stuck) {
+            let date = self.date(d);
+            let pace = fc::pace_line(date.month() as u8, date.day() as u8, learned.is_some());
+            f.push(("finish", s(&date.to_string())));
+            f.push(("line", s(&pace)));
+            lines.push(format!("{name}: {pace}"));
+        }
+        if late {
+            lines.push(self.late(name, target, m, slack, tidx, &mut f));
+        } else if let Some(k) = slack.filter(|k| *k >= 2) {
+            lines.push(format!("{name}: ahead by {k} days."));
+        }
+        (object(f), lines)
+    }
+
+    /// The alert fields of a late milestone, and its digest line.
+    fn late(
+        &self,
+        name: &str,
+        target: &str,
+        m: &Mile,
+        slack: Option<i64>,
+        tidx: Option<i64>,
+        f: &mut Fields,
+    ) -> String {
+        f.push(("alert", s("milestone_late")));
+        let blocking = self.blocking(m);
+        f.extend(blocking.as_ref().map(|b| ("blocking_story", s(b))));
+        let short = self.short(m, tidx.unwrap_or(-1));
+        if short > 0.0 {
+            f.push(("short_minutes", Value::Int(short.round() as i64)));
+        }
+        match slack {
+            Some(k) => fc::late_digest(name, k, blocking.as_deref(), short, target),
+            None => format!("{name} cannot end within the horizon at this capacity."),
+        }
+    }
+
+    /// Fields of an epic with a story left, and its digest line when it ends after its `end`.
+    fn epic(&self, e: &Value, mine: &[&Open]) -> (Value, Option<String>) {
+        let ends: Option<Vec<usize>> = mine.iter().map(|o| o.finish).collect();
+        let last = ends
+            .and_then(|v| v.into_iter().max())
+            .filter(|_| mine.iter().all(|o| o.pos.is_some()));
+        let mut f: Fields = vec![("name", s(txt(e, "name")))];
+        f.extend(last.map(|d| ("finish", s(&self.date(d).to_string()))));
+        let end = txt(e, "end");
+        if end.is_empty() {
+            return (object(f), None);
+        }
+        f.push(("end", s(end)));
+        let (Some(d), Some(t)) = (last, index_of(self.today, end)) else {
+            return (object(f), None);
+        };
+        if t >= d as i64 {
+            return (object(f), None);
+        }
+        f.push(("alert", s("end_late")));
+        f.push((
+            "slack_days",
+            Value::Int(fc::working_slack(d as i64, t, self.weekday0)),
+        ));
+        let line = format!(
+            "Epic {}: forecast {}, after its end {end}.",
+            txt(e, "title"),
+            self.date(d)
+        );
+        (object(f), Some(line))
+    }
+
+    fn story(&self, o: &Open, epics: &[Value]) -> Value {
+        let mut f: Fields = vec![
+            ("id", s(&o.id)),
+            ("epic", s(txt(&epics[o.epic], "name"))),
+            ("size", s(o.size)),
+            ("minutes", Value::Int(o.minutes.round() as i64)),
+        ];
+        f.extend(o.finish.map(|d| ("finish", s(&self.date(d).to_string()))));
+        object(f)
+    }
+}
+
+fn forecast(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
+    let on = enabled(env.store, env.modules)?;
+    if let Some(off) = ["agents", "plan"].into_iter().find(|m| !on.contains(m)) {
+        return Ok(empty(&format!("the {off} module is off: no forecast")));
+    }
+    let (repo, only) = (
+        text(input, "repo").unwrap_or_default(),
+        text(input, "milestone").unwrap_or_default(),
+    );
+    let filters = [("repo", repo), ("milestone", only)]
+        .into_iter()
+        .filter(|(_, v)| !v.is_empty());
+    let left = call(
+        env,
+        "agents.roadmap.left",
+        object(filters.map(|(k, v)| (k, s(v)))),
+    )?;
+    let targets: Targets = rows(&left, "blocks")
+        .iter()
+        .flat_map(|b| rows(b, "milestones"))
+        .filter(|m| !txt(m, "target").is_empty())
+        .map(|m| {
+            (
+                txt(m, "milestone").to_string(),
+                txt(m, "target").to_string(),
+            )
+        })
+        .collect();
+    let listed = call(env, "agents.epic.list", object([]))?;
+    let epics = rows(&listed, "epics");
+    let projects = wait(ops::projects(env.store))?;
+    let mut open = open_stories(epics, &projects, &samples(epics));
+    let today: Date = arbitre_plan::today(env.clock)
+        .parse()
+        .map_err(|_| ActionError::tool_error("internal_error", "today is not a date"))?;
+    let weekday0 = today.weekday().to_monday_zero_offset() as usize;
+    let pools = schedule(env, &mut open, &targets, weekday0)?;
+    let calc = Calc {
+        today,
+        weekday0,
+        open: &open,
+        pools: &pools,
+    };
+    Ok(answer(&calc, epics, &targets, (repo, only)))
+}
+
+/// The milestones by target (undated last) with their digest lines.
+fn milestones(calc: &Calc<'_>, targets: &Targets, only: &str) -> (Vec<Value>, Vec<String>) {
+    let mut names: Vec<&String> = vec![];
+    let mut mile: BTreeMap<&String, Mile> = BTreeMap::new();
+    for o in calc.open {
+        if !names.contains(&&o.milestone) {
+            names.push(&o.milestone);
+        }
+        mile.entry(&o.milestone).or_default().add(o, calc.pools);
+    }
+    names.sort_by_key(|n| (targets.get(*n).is_none(), targets.get(*n)));
+    let (mut values, mut lines) = (vec![], vec![]);
+    for name in names
+        .into_iter()
+        .filter(|n| only.is_empty() || n.as_str() == only)
+    {
+        let target = targets.get(name).map_or("", String::as_str);
+        let (v, l) = calc.milestone(name, target, &mile[name]);
+        values.push(v);
+        lines.extend(l);
+    }
+    (values, lines)
+}
+
+/// The output: milestones by target (undated last), epics, stories, assumptions, digest.
+fn answer(
+    calc: &Calc<'_>,
+    epics: &[Value],
+    targets: &Targets,
+    (repo, only): (&str, &str),
+) -> Value {
+    let (out_m, mut lines) = milestones(calc, targets, only);
+    lines.insert(0, "Forecast, ordered by target.".into());
+    let wanted = |e: &Value| {
+        (repo.is_empty() || txt(e, "repo") == repo)
+            && (only.is_empty() || txt(e, "milestone") == only)
+    };
+    let mut out_e = vec![];
+    for (ei, e) in epics.iter().enumerate().filter(|(_, e)| wanted(e)) {
+        let mine: Vec<&Open> = calc.open.iter().filter(|o| o.epic == ei).collect();
+        if mine.is_empty() {
+            continue;
+        }
+        let (v, l) = calc.epic(e, &mine);
+        out_e.push(v);
+        lines.extend(l);
+    }
+    let mut order: Vec<usize> = calc.pools.values().flat_map(|(_, m)| m.clone()).collect();
+    order.extend((0..calc.open.len()).filter(|&i| calc.open[i].pos.is_none()));
+    let out_s: Vec<Value> = order
+        .iter()
+        .filter(|&&i| wanted(&epics[calc.open[i].epic]))
+        .map(|&i| calc.story(&calc.open[i], epics))
+        .collect();
+    if calc
+        .pools
+        .get("personal")
+        .is_some_and(|(p, _)| no_capacity(p))
+    {
+        lines.push("no personal capacity set; set it in Settings > Environments.".into());
+    }
+    if calc.open.is_empty() {
+        lines = vec!["Nothing left to forecast.".into()];
+    }
+    let mut assumptions: Vec<String> = calc
+        .pools
+        .keys()
+        .map(|e| format!("assumes all your {e} capacity goes to stories"))
+        .collect();
+    assumptions.push("meetings and holidays are not counted".into());
+    object([
+        ("milestones", Value::List(out_m)),
+        ("epics", Value::List(out_e)),
+        ("stories", Value::List(out_s)),
+        ("assumptions", strs(assumptions)),
+        ("text", s(&lines.join("\n"))),
+    ])
+}
+
+pub fn execute(_name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
+    forecast(&input, env)
+}
+
+#[cfg(test)]
+#[path = "arbitre_forecast_tests.rs"]
+mod tests;

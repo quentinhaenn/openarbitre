@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { countsLine, dayWords, leftByProject, postable, stepsText, toLeft } from './left.ts'
+import { countsLine, dayWords, forecastLine, leftByProject, postable, stepsText, toForecast, toLeft } from './left.ts'
 
 const doc = {
   blocks: [
@@ -60,4 +60,25 @@ test('a day is worded from its parts, whatever the time zone', () => {
 test('only a full day or an empty value is posted, never a half-typed one', () => {
   for (const ok of ['', '2026-12-20']) assert.equal(postable(ok), true, ok)
   for (const no of ['2', '2026-12', '2026-12-2', '2026-12-200', ' 2026-12-20']) assert.equal(postable(no), false, no)
+})
+
+const fc = { milestones: [{ milestone: 'Cockpit', finish: '2026-12-22', verdict: 'late', slack_days: -2, alert: 'milestone_late', blocking_story: 'ST-52', estimate: 'plan', flags: ['size assumed M'] }, { milestone: 'V1', finish: '2026-12-10', verdict: 'ahead', slack_days: 3, estimate: 'learned (3 samples)', flags: [] }, { milestone: 'V2', finish: '2026-12-11', verdict: 'on_time', slack_days: 0, estimate: 'plan', flags: [] }, { milestone: 'V3', verdict: 'none', estimate: 'plan', flags: ['environment unset'] }], epics: [{ name: 'epic-2', alert: 'end_late' }], assumptions: ['assumes all your employer capacity goes to stories'] }
+
+test('a late milestone says how late and what blocks it, in words', () => {
+  const [late] = toForecast(fc).milestones
+  assert.equal(forecastLine(late), 'At this pace: around 22 Dec 2026 · likely late by 2 days · ST-52 blocks it · estimate: plan · size assumed M')
+})
+
+test('ahead is plain text, on time is said, no forecast keeps only its flags', () => {
+  const [, ahead, on, none] = toForecast(fc).milestones
+  assert.equal(forecastLine(ahead), 'At this pace: around 10 Dec 2026 · ahead by 3 days · estimate: learned (3 samples)')
+  assert.equal(forecastLine(on), 'At this pace: around 11 Dec 2026 · on time · estimate: plan')
+  assert.equal(forecastLine(none), 'environment unset')
+  assert.ok(!/safe|green/i.test(forecastLine(ahead)))
+})
+
+test('an empty forecast reads as nothing and an epic keeps its alert', () => {
+  assert.deepEqual(toForecast({}), { milestones: [], epics: [], assumptions: [] })
+  assert.equal(toForecast(fc).epics[0].alert, 'end_late')
+  assert.equal(forecastLine({ milestone: 'X', verdict: 'none', estimate: 'plan', flags: [] }), '')
 })

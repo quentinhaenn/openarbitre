@@ -26,6 +26,7 @@ pub struct Task {
     status: &'static str,
     note: String,
     at: String,
+    started: String,
     pr: i64,
 }
 
@@ -67,6 +68,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("status", "todo, in_progress, done or blocked.", true),
         word("note", "One-line note, cut at 200 characters.", true),
         word("at", "Time the status was set.", true),
+        word(
+            "started",
+            "Time the task first went in_progress, empty when not said.",
+            true,
+        ),
         prop(
             "pr",
             "Pull request the task lands in, 0 when not said.",
@@ -236,6 +242,7 @@ fn task_of(id: &str, t: &Json) -> Task {
             .unwrap_or("todo"),
         note: text("note").chars().take(NOTE_MAX).collect(),
         at: text("at").to_string(),
+        started: text("started").to_string(),
         pr: t
             .get("pr")
             .and_then(Json::as_u64)
@@ -264,6 +271,7 @@ fn row(story: &str, source: &str, p: &Parsed, end_decision: [&str; 2], unreadabl
             ("status", text(t.status)),
             ("note", text(&t.note)),
             ("at", text(&t.at)),
+            ("started", text(&t.started)),
             ("pr", Value::Int(t.pr)),
         ])
     });

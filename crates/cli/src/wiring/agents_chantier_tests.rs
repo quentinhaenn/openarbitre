@@ -873,6 +873,7 @@ fn the_pilot_confirms_light_on_a_std_file_and_the_phase_base_is_stored() {
     assert_eq!((e.phase.as_str(), e.base.as_str()), ("sheet", COMMIT));
     assert_eq!(rec.alert, Alert::None);
     assert_eq!(f.field(CAT, "st-9", "lightened"), "");
+    assert_eq!(f.field(CAT, "st-9", "size"), "S", "kept for the forecast");
     let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
     let Value::Object(o) = &shown else { panic!() };
     let Some(Value::List(h)) = o.get("history") else {
@@ -894,6 +895,11 @@ fn full_is_the_default_and_the_base_is_stored_too() {
     let rec = f.get("st-9");
     let e = rec.history.iter().find(|e| e.kind == "validated").unwrap();
     assert_eq!(e.base, COMMIT);
+    assert_eq!(
+        f.field(CAT, "st-9", "size"),
+        "",
+        "no size given, none stored"
+    );
 }
 
 #[test]

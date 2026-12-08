@@ -1,5 +1,5 @@
 {
-  "feature": "ST-86 \u2014 What's left, milestones and Gantt",
+  "feature": "ST-86 — What's left, milestones and Gantt",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": "pilot need 2026-12-07",
   "current_phase": 5,
@@ -22,7 +22,7 @@
     "4_devil_advocate": {
       "status": "done",
       "file": ".ctdd/stories/ST-86/05_devil_pr2.md",
-      "note": "12 findings, all addressed; pilot decision 2026-12-08 (global milestones)"
+      "note": "PR 2: 12 findings, all addressed; PR 3: 05_devil_pr3.md, 11 findings, all accepted"
     },
     "5_plan": {
       "status": "to_validate",
@@ -41,7 +41,7 @@
   "cycle": "full (PR 1: light)",
   "plan": {
     "effort": "PR 2 size S, about 1.5 h with agents",
-    "delivery": "PR 2 one PR (T-4 to T-8); PR 3 forecast and PR 4 Gantt get their own sheets; PR 3 plan in 02/03/04_*_pr3.md (T-9 to T-13), end date per epic since ST-102",
+    "delivery": "ONE PR for the whole story (pilot rule 2026-12-08): PR 3 forecast (T-9, T-11 to T-14) carries plan and code; PR 4 Gantt with dependencies and critical chain (T-10 cut from PR 3)",
     "watch": "the judge refuses a lowered zone: PR 1 files stay Full; end date is per repository (D-2)"
   },
   "tasks": {
@@ -94,34 +94,45 @@
       "pr": 2
     },
     "T-9": {
-      "status": "todo",
-      "note": "pure forecast, critical chain, short hours (crates/agents/src/forecast.rs)",
-      "at": "2026-12-08T13:00:00Z",
-      "pr": 3
+      "status": "done",
+      "note": "pure forecast (crates/agents/src/forecast.rs), 11 tests",
+      "at": "2026-12-08T16:47:56Z",
+      "pr": 3,
+      "started": "2026-12-08T16:45:40Z"
     },
     "T-10": {
-      "status": "todo",
-      "note": "size and after on epics, deps_cycle (agents_epic.rs)",
-      "at": "2026-12-08T13:00:00Z",
+      "status": "blocked",
+      "note": "cut by the devil's advocate: dependencies move to PR 4 (Gantt)",
+      "at": "2026-12-08T16:45:40Z",
       "pr": 3
     },
     "T-11": {
-      "status": "todo",
-      "note": "foundation read arbitre.roadmap.forecast: join epics, projects, capacity (cli wiring)",
-      "at": "2026-12-08T13:00:00Z",
-      "pr": 3
+      "status": "done",
+      "note": "arbitre.roadmap.forecast in arbitre_forecast.rs, 12 tests on the real Agents and Plan",
+      "at": "2026-12-08T16:53:42Z",
+      "pr": 3,
+      "started": "2026-12-08T16:47:56Z"
     },
     "T-12": {
-      "status": "todo",
-      "note": "forecast line on What is left (left.ts, Progress.tsx)",
-      "at": "2026-12-08T13:00:00Z",
-      "pr": 3
+      "status": "done",
+      "note": "forecast line on What's left (left.ts, Progress.tsx), 3 UI tests",
+      "at": "2026-12-08T16:54:26Z",
+      "pr": 3,
+      "started": "2026-12-08T16:53:42Z"
     },
     "T-13": {
-      "status": "todo",
+      "status": "in_progress",
       "note": "contract text, glossary, local checks, draft PR",
-      "at": "2026-12-08T13:00:00Z",
-      "pr": 3
+      "at": "2026-12-08T16:54:26Z",
+      "pr": 3,
+      "started": "2026-12-08T16:54:26Z"
+    },
+    "T-14": {
+      "status": "done",
+      "note": "started read, size stored by decide and shown by epic.list, AGENTS.md",
+      "at": "2026-12-08T16:47:56Z",
+      "pr": 3,
+      "started": "2026-12-08T16:47:56Z"
     }
   }
 }

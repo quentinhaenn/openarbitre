@@ -39,6 +39,16 @@ fn tasks_sort_by_number_and_an_unknown_status_is_todo_cases_2_9() {
 }
 
 #[test]
+fn a_task_carries_its_started_time_or_none_st86() {
+    let json = r#"{"phases":{},"tasks":{
+        "T-1":{"status":"done","at":"2026-12-08T11:00:00Z","started":"2026-12-08T09:30:00Z"},
+        "T-2":{"status":"todo"}}}"#;
+    let p = read_state(json).unwrap();
+    assert_eq!(p.tasks[0].started, "2026-12-08T09:30:00Z");
+    assert_eq!(p.tasks[1].started, "");
+}
+
+#[test]
 fn no_tasks_key_gives_no_tasks_case_3() {
     let p = read_state(r#"{"phases":{"1_story":{"status":"done"}}}"#).unwrap();
     assert!(p.tasks.is_empty());
