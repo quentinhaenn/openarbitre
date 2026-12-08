@@ -42,14 +42,16 @@
       "pr": 2
     },
     "T-7": {
-      "status": "todo",
-      "note": "PR 3"
+      "status": "done",
+      "note": "Settings > Environments page, GitHub card moved per environment; first Google connect needs a restart (A-10, said on the page)",
+      "at": "2026-12-08T00:00:00+00:00",
+      "pr": 3
     },
     "T-8": {
-      "status": "in_progress",
-      "note": "PR 2 part of CONTRIBUTING.md done; PR 3 part todo",
+      "status": "done",
+      "note": "PR 2 and PR 3 contract text done (PR 3 adds no contract item)",
       "at": "2026-12-08T00:00:00+00:00",
-      "pr": 2
+      "pr": 3
     }
   },
   "phases": {
