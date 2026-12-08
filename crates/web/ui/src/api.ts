@@ -29,6 +29,15 @@ let secret: string | null = null
 export const setSecret = (s: string | null) => {
   secret = s
 }
+export const hasSecret = () => secret !== null
+
+/** Refusals that mean "reopen the Touch ID window" (closed, or this page lost its secret). */
+export const isPresenceLost = (id: string) => id === 'presence_required' || id === 'presence_secret'
+let onLost: (() => void) | null = null
+/** The one place a refused pilot call asks the page to reopen the window. */
+export const setOnPresenceLost = (f: (() => void) | null) => {
+  onLost = f
+}
 
 async function send(url: string, init?: RequestInit): Promise<Result> {
   let text: string
@@ -52,7 +61,11 @@ export const post = (path: string, body: Obj = {}, secured = false) =>
   })
 
 /** `POST /api/pilot/<action>`: the one way a pilot action runs from this page. */
-export const pilot = (action: string, body: Obj) => post(`pilot/${action}`, body, true)
+export const pilot = async (action: string, body: Obj) => {
+  const r = await post(`pilot/${action}`, body, true)
+  if (!r.ok && isPresenceLost(r.id)) onLost?.()
+  return r
+}
 
 /** Long poll: the next generation of the store, `null` on 204 (ask again), throws when down. */
 export async function changes(since: number): Promise<number | null> {

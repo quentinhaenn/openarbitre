@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { list, num, str, type Obj } from '../api.ts'
 import { only, idsOf, type ProjectRow } from '../projects.ts'
-import { ofProject } from '../progress.ts'
+import { needsEntries, ofProject } from '../progress.ts'
 import { fold, urgency } from '../roadmap.ts'
 import { href } from '../route.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
@@ -34,7 +34,7 @@ function ProjectCard({ p, o, high }: { p: ProjectRow; o?: Orchestrator; high: nu
         <Badge className="bg-rose-700 text-white">Needs you now</Badge>
       </div>
       <p className="text-xs text-zinc-600">
-        <span className="tabular-nums">{p.waiting}</span> waiting{p.critical + high > 0 && <> ({p.critical} critical, {high} high)</>} · <span className="tabular-nums">{p.live}</span> running
+        <span className="tabular-nums">{p.waiting + needsEntries(mine).length}</span> waiting{p.critical + high > 0 && <> ({p.critical} critical, {high} high)</>} · <span className="tabular-nums">{p.live}</span> running
       </p>
       {o && <OrchestratorCardLine o={o} />}
       {mine.length > 0 && <SummaryBar stories={mine} card />}

@@ -1,7 +1,7 @@
 // The shell: sidebar, top bar, banners, and the prompts that stand between a click and a pilot action.
 import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, FolderPlus, GitPullRequest, Inbox, LayoutGrid, ListChecks, NotebookPen, Settings as Cog, SquareTerminal, TerminalSquare, User, X, XCircle } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { list, str } from './api.ts'
+import { hasSecret, list, str } from './api.ts'
 import { isPinned, subsCount } from './card.ts'
 import { isCaptureKey, NEEDS, toFrictions } from './inbox.ts'
 import { chipText, originNote } from './presence.ts'
@@ -230,7 +230,16 @@ function TopBar({ usage }: { usage: Usage }) {
       <UsageChips usage={usage} />
       <PinChip />
       {p &&
-        (p.open ? (
+        (p.open && !hasSecret() ? (
+          <button
+            onClick={() => void s.reopenWindow('This page has no Touch ID session (reloaded, or the window was opened elsewhere).')}
+            title="The window is open, but not for this page: reopen it here"
+            className="flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-amber-50 px-2.5 text-xs font-medium whitespace-nowrap text-amber-900 ring-1 ring-amber-300"
+          >
+            <Fingerprint className="size-3.5" aria-hidden />
+            Touch ID window open elsewhere · reopen here
+          </button>
+        ) : p.open ? (
           <span className="flex h-7 items-center gap-1.5 rounded-full bg-emerald-50 pr-1 pl-2.5 text-xs font-medium whitespace-nowrap text-emerald-900 ring-1 ring-emerald-300" title="Critical targets still ask Touch ID on every go.">
             <Fingerprint className="size-3.5" aria-hidden />
             {chipText(p)} · critical still asks

@@ -1,7 +1,7 @@
 // The read model of the project reading. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cleanRepo, dirsInput, GLOBAL_SCOPES, idsOf, needsNow, NO_PROJECT, only, placement, projectInput, projectPage, scopesOf, toProjects, topNotes } from './projects.ts'
+import { cleanRepo, dirsInput, GLOBAL_SCOPES, idsOf, needsNow, NO_PROJECT, only, placement, projectInput, projectPage, scopeLabel, scopesOf, toProjects, topNotes } from './projects.ts'
 
 test('the project form becomes a trimmed name and the repository list, and a blank name submits nothing', () => {
   assert.deepEqual(projectInput('  acme ', 'personal', ['/a', '/b']), { name: 'acme', environment: 'personal', repos: ['/a', '/b'] })
@@ -80,4 +80,9 @@ test('the project page shows the first three notes of the search, skipping rows 
   const r = (id: string, statement?: string) => ({ id, statement })
   assert.deepEqual(topNotes({ results: [r('a', 'one'), r('b'), r('c', 'two'), r('d', 'three'), r('e', 'four')] }), [{ id: 'a', statement: 'one' }, { id: 'c', statement: 'two' }, { id: 'd', statement: 'three' }])
   assert.deepEqual(topNotes({}), [])
+})
+
+test('a global scope reads as its environment, a project keeps its name', () => {
+  assert.equal(scopeLabel('global:employer'), 'Employer (all projects)')
+  assert.equal(scopeLabel('bulq'), 'bulq')
 })

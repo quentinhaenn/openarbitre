@@ -343,7 +343,7 @@ function Roadmap({ epics, projects }: { epics: ReturnType<typeof toEpics>; proje
 }
 
 /** ST-86: one story left: what waits for the pilot, steps left, tasks left; finished work is not shown. */
-function LeftStoryRow({ s }: { s: LeftStory }) {
+function LeftStoryRow({ s, reviewable }: { s: LeftStory; reviewable: boolean }) {
   return (
     <li className="border-t border-zinc-100 px-4 py-2.5 text-[13px]">
       <p className="flex items-center gap-2"><a href={href({ page: 'progress', g: s.id })} className="font-medium hover:underline">{s.id}</a><span className="truncate">{s.title}</span></p>
@@ -351,7 +351,12 @@ function LeftStoryRow({ s }: { s: LeftStory }) {
       {s.tasks.length > 0 && <p className="text-zinc-700"><span className="text-zinc-600">Tasks left: </span>{s.tasks.map((t) => (t.note ? `${t.id} ${t.note}` : t.id)).join(', ')}</p>}
       {s.gestures.length > 0 && (
         <p className="mt-1 flex flex-wrap items-center gap-2"><span className="text-zinc-600">Waiting for you:</span>
-          {s.gestures.map((g) => <a key={g} href={href({ page: 'progress', g: s.id })} className="rounded-md bg-amber-50 px-2 py-0.5 font-medium text-amber-900 ring-1 ring-amber-300 hover:bg-amber-100">{g.charAt(0).toUpperCase() + g.slice(1)}</a>)}
+          {s.gestures.map((g) => {
+            const text = g.charAt(0).toUpperCase() + g.slice(1)
+            const chip = 'rounded-md bg-amber-50 px-2 py-0.5 font-medium text-amber-900 ring-1 ring-amber-300'
+            // The story page can only act on a plan review; any other gesture has no screen here, so no link.
+            return reviewable ? <a key={g} href={href({ page: 'progress', g: s.id })} className={`${chip} hover:bg-amber-100`}>{text}</a> : <span key={g} title="Nothing to do on this page: it is done in its session" className={chip}>{text}</span>
+          })}
         </p>
       )}
     </li>
@@ -364,6 +369,8 @@ function WhatsLeft() {
   const { can } = useStore()
   const real = can([LEFT]).real
   const r = useRead(LEFT, {}, real)
+  const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
+  const reviewable = new Set((stories ?? []).filter(canReview).map((x) => x.story.toLowerCase()))
   if (!real) return <p className="text-zinc-600">This server does not offer {LEFT}.</p>
   if (!r) return <Loading />
   if (!r.ok) return <p role="status" className="text-amber-900">{r.message}</p>
@@ -384,7 +391,7 @@ function WhatsLeft() {
                 {m.epics.map((e) => (
                   <div key={e.name}>
                     <p className="bg-zinc-50 px-4 py-2 text-xs font-semibold text-zinc-800">Epic: {e.title}</p>
-                    <ul>{e.stories.map((s) => <LeftStoryRow key={s.id} s={s} />)}</ul>
+                    <ul>{e.stories.map((s) => <LeftStoryRow key={s.id} s={s} reviewable={reviewable.has(s.id.toLowerCase())} />)}</ul>
                   </div>
                 ))}
               </details>

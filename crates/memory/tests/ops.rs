@@ -491,6 +491,45 @@ fn a_global_note_is_in_no_project_and_in_no_other_environment() {
 }
 
 #[test]
+fn removing_a_project_frees_its_repositories_and_keeps_its_notes() {
+    // ST-90: only the project record goes.
+    let f = fx();
+    let ctx = f.ctx("p", Author::UiUser);
+    let set = |n: &str, r: &str| {
+        ready(ops::set_project(
+            &f.store,
+            &ctx,
+            n,
+            "employer",
+            &[r.to_string()],
+        ))
+        .unwrap()
+    };
+    set("a", "r1");
+    let p = ready(ops::project(&f.store, "a")).unwrap().unwrap();
+    let id = f
+        .assert("s1", &p, &req("kept", &[], session("s-1")))
+        .unwrap();
+    assert_eq!(
+        refused(ready(ops::remove_project(&f.store, &ctx, "nobody")).unwrap_err()),
+        "memory_project_unknown"
+    );
+    ready(ops::remove_project(&f.store, &ctx, "a")).unwrap();
+    assert!(ready(ops::projects(&f.store)).unwrap().is_empty());
+    assert!(
+        ready(ops::knowledge(&f.store, &id)).unwrap().is_some(),
+        "the note stays"
+    );
+    assert_eq!(
+        refused(ready(ops::remove_project(&f.store, &ctx, "a")).unwrap_err()),
+        "memory_project_unknown"
+    );
+    set("b", "r1"); // the repository is free again
+    set("a", "r2"); // and the name can be declared again
+    assert_eq!(ready(ops::projects(&f.store)).unwrap().len(), 2);
+}
+
+#[test]
 fn a_project_cannot_be_named_global() {
     let f = fx();
     let ctx = f.ctx("", Author::UiUser);

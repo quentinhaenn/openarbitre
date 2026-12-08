@@ -7,6 +7,9 @@ export type TargetsRead = { targets: string[] } | null
 /** The stored list from the `agents.settings.get` answer; a missing or failed answer reads nothing. */
 export const readTargets = (r: Result | null): TargetsRead => (r && r.ok ? { targets: [...new Set(strings(r.data, 'critical_targets'))] } : null)
 
+/** The `arbitre.settings.set` input for the window length: the key the gate and presence read. */
+export const presenceMinutesInput = (n: number) => ({ key: 'arbitre.presence_minutes', value: String(n) })
+
 export const canSave = (read: TargetsRead) => read !== null
 
 /** The list with `raw` (trimmed) added at the end; blank and already listed text change nothing. */

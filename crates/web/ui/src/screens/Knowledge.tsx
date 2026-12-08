@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { list, num, post, str, strings, Unreachable, type Obj, type Result } from '../api.ts'
 import { sentence } from '../card.ts'
 import { answerWait } from '../day.ts'
-import { GLOBAL_SCOPES } from '../projects.ts'
+import { GLOBAL_SCOPES, scopeLabel } from '../projects.ts'
 import { alertOf, assertInput, CONFIRM_NOTE, NOTE_KINDS, NOTE_MAX, QUESTION_NEEDS, statementOf } from '../questions.ts'
 import { useRoute } from '../route.ts'
 import { useRead, useStore } from '../store.tsx'
@@ -70,7 +70,7 @@ export function Knowledge() {
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">{project ? `What ${project} knows` : 'Knowledge'}</h1>
-        <p className="text-zinc-600">Notes of one project, or global notes (`global:employer`, `global:personal`) that hold across projects. One scope is searched at a time.</p>
+        <p className="text-zinc-600">Notes of one project, or the Employer and Personal notes that hold across projects. One scope is searched at a time.</p>
       </div>
       {projects?.ok && declared.length === 0 && <Empty icon={BookOpen} title="No project declared" sub="Knowledge is kept per project." />}
       <Questions />
@@ -106,7 +106,7 @@ export function Knowledge() {
       {names.length > 0 && (
         <form className="flex items-center gap-3" onSubmit={(e) => { e.preventDefault(); setWords(q) }}>
           <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className="h-10 rounded-lg border border-zinc-300 bg-white px-2">
-            {names.map((n) => <option key={n}>{n}</option>)}
+            {names.map((n) => <option key={n} value={n}>{scopeLabel(n)}</option>)}
           </select>
           <div className="flex h-10 max-w-xl flex-1 items-center gap-2 rounded-lg border border-zinc-300 bg-white px-3">
             <Search className="size-4 text-zinc-600" aria-hidden />

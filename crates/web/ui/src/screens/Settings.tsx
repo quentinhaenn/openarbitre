@@ -7,8 +7,8 @@ import { describe, label, note } from '../modules.ts'
 import { Button, Card, ChipInput, cx, Field, NotYet } from '../ui.tsx'
 import { Environments } from './Environments.tsx'
 import type { GreyedId } from '../greyed.ts'
-import { pilot, read } from '../api.ts'
-import { canSave, readTargets, toneOf, type TargetsRead } from '../settings.ts'
+import { hasSecret, pilot, read } from '../api.ts'
+import { canSave, presenceMinutesInput, readTargets, toneOf, type TargetsRead } from '../settings.ts'
 import { canDeclare, declareInput, EFFORTS, MODELS, rolesOf, type RoleRow } from '../agentSettings.ts'
 import { FONTS, pref, setPref, THEMES } from '../theme.ts'
 
@@ -50,7 +50,7 @@ function Safety() {
   }
   // The window is open: read the stored list without a new Touch ID.
   useEffect(() => {
-    if (open && !read) void pilot('agents.settings.get', { input: {} }).then(load)
+    if (open && hasSecret() && !read) void pilot('agents.settings.get', { input: {} }).then(load)
   }, [open])
   const auths = s.presence?.authenticators ?? []
   return (
@@ -68,7 +68,7 @@ function Safety() {
       </Card>
       <Card>
         <Field label="Touch ID window" effect="After one Touch ID, merges and approvals need no touch for this long (1 to 480 minutes).">
-          <Number1 label="Touch ID window minutes" unit="min" min={1} max={480} current={s.presence?.minutes} onSave={(n) => void s.setting('arbitre.settings.set', { key: 'arbitre.presence_minutes', value: String(n) })} />
+          <Number1 label="Touch ID window minutes" unit="min" min={1} max={480} current={s.presence?.minutes} onSave={(n) => void s.setting('arbitre.settings.set', presenceMinutesInput(n))} />
         </Field>
         <Field label="Longest a run may take" effect="A run still going after this is stopped (1 to 86400 seconds). The current value cannot be read yet.">
           <Number1 label="Longest a run may take in seconds" unit="s" min={1} max={86400} onSave={(n) => void s.setting('agents.settings.exec-limit', { d_exec_secs: n })} />
