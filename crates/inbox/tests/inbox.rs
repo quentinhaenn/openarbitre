@@ -309,16 +309,325 @@ fn an_unreadable_record_is_skipped_by_list_and_reported_by_revalidate() {
 }
 
 #[test]
-fn the_four_actions_are_declared_and_only_the_reads_do_not_mutate() {
+fn the_actions_are_declared_and_only_the_gestures_are_pilot_only() {
     let a = Module::<SimStore>::actions(&Inbox);
-    let named: Vec<(&str, bool)> = a.iter().map(|d| (d.name.as_str(), d.mutating)).collect();
+    let named: Vec<(&str, bool, bool)> = a
+        .iter()
+        .map(|d| (d.name.as_str(), d.mutating, d.pilot_only))
+        .collect();
     assert_eq!(
         named,
         vec![
-            ("inbox.add", true),
-            ("inbox.list", false),
-            ("inbox.edit", true),
-            ("inbox.triage", true)
+            ("inbox.add", true, false),
+            ("inbox.list", false, false),
+            ("inbox.edit", true, true),
+            ("inbox.triage", true, true),
+            ("inbox.propose", true, false),
+            ("inbox.accept", true, true),
+            ("inbox.dismiss", true, true),
+            ("inbox.delete", true, true),
         ]
     );
+}
+
+fn num(v: &Value, k: &str) -> i64 {
+    match get(v, k) {
+        Some(Value::Int(n)) => *n,
+        other => panic!("{k}: {other:?}"),
+    }
+}
+
+fn names(v: &Value, k: &str) -> Vec<String> {
+    match get(v, k) {
+        Some(Value::List(l)) => l
+            .iter()
+            .map(|x| match x {
+                Value::Str(s) => s.clone(),
+                Value::Object(_) => format!("{}:{}", text(x, "id"), text(x, "why")),
+                other => panic!("{other:?}"),
+            })
+            .collect(),
+        other => panic!("{k}: {other:?}"),
+    }
+}
+
+fn items(h: &H, pairs: &[(&str, i64)]) -> Value {
+    let _ = h;
+    let ids = pairs
+        .iter()
+        .map(|(i, _)| Value::Str(i.to_string()))
+        .collect();
+    let at = pairs.iter().map(|(_, a)| Value::Int(*a)).collect();
+    Value::Object(
+        [
+            ("ids".to_string(), Value::List(ids)),
+            ("stamps".to_string(), Value::List(at)),
+        ]
+        .into(),
+    )
+}
+
+fn id_list(ids: &[&str]) -> Value {
+    let l = ids.iter().map(|i| Value::Str(i.to_string())).collect();
+    Value::Object([("ids".to_string(), Value::List(l))].into())
+}
+
+#[test]
+fn propose_stores_the_proposal_and_never_the_status_text_or_ref() {
+    let h = h();
+    let id = text(&h.add(&[("text", "slow search"), ("ref", "ST-1")]), "id");
+    let out = h
+        .call(
+            "inbox.propose",
+            inp(&[
+                ("id", &id),
+                ("to", "backlog"),
+                ("text", "  Search is slow\u{7} "),
+                ("ref", "grp-1"),
+            ]),
+        )
+        .expect("propose");
+    assert_eq!(text(&out, "proposal_to"), "backlog");
+    assert_eq!(text(&out, "proposal_text"), "Search is slow");
+    assert_eq!(text(&out, "proposal_ref"), "grp-1");
+    assert_eq!(text(&out, "proposal_by"), "pilot");
+    assert_eq!(num(&out, "proposal_at"), NOW as i64 + 1);
+    let row = &rows(&h.list("new"))[0];
+    assert_eq!(*row, out);
+    assert_eq!(text(row, "status"), "new");
+    assert_eq!(text(row, "text"), "slow search");
+    assert_eq!(text(row, "ref"), "ST-1");
+}
+
+#[test]
+fn propose_refuses_bad_input_and_non_new_items_and_writes_nothing() {
+    let h = h();
+    let id = text(&h.add(&[("text", "x")]), "id");
+    let p = |kv: &[(&str, &str)]| {
+        let mut all = vec![("id", id.as_str())];
+        all.extend_from_slice(kv);
+        refusal(h.call("inbox.propose", inp(&all)))
+    };
+    assert_eq!(p(&[("to", "story"), ("text", "   ")]), "proposal_invalid");
+    assert_eq!(p(&[]), "proposal_invalid");
+    assert_eq!(p(&[("text", &"a".repeat(501))]), "proposal_invalid");
+    assert_eq!(p(&[("ref", &"a".repeat(201))]), "proposal_invalid");
+    assert_eq!(p(&[("to", "done")]), "proposal_invalid");
+    assert_eq!(
+        refusal(h.call("inbox.propose", inp(&[("id", "nope"), ("to", "drop")]))),
+        "friction_unknown"
+    );
+    assert_eq!(get(&rows(&h.list("new"))[0], "proposal_to"), None);
+    h.call("inbox.triage", inp(&[("id", &id), ("to", "drop")]))
+        .expect("drop");
+    assert_eq!(p(&[("to", "story")]), "friction_triaged");
+    assert_eq!(get(&rows(&h.list("drop"))[0], "proposal_to"), None);
+}
+
+#[test]
+fn a_second_proposal_replaces_given_fields_keeps_the_others_and_moves_the_stamp() {
+    let h = h();
+    let id = text(&h.add(&[("text", "x")]), "id");
+    let first = h
+        .call(
+            "inbox.propose",
+            inp(&[("id", &id), ("to", "story"), ("ref", "g")]),
+        )
+        .expect("first");
+    let second = h
+        .call("inbox.propose", inp(&[("id", &id), ("to", "drop")]))
+        .expect("second");
+    assert_eq!(text(&second, "proposal_to"), "drop");
+    assert_eq!(text(&second, "proposal_ref"), "g");
+    assert_eq!(num(&second, "proposal_at"), num(&first, "proposal_at") + 1);
+}
+
+#[test]
+fn accept_applies_text_and_ref_keeps_the_status_and_clears_the_proposal() {
+    let h = h();
+    let x = text(&h.add(&[("text", "x")]), "id");
+    let y = text(&h.add(&[("text", "y")]), "id");
+    let z = text(&h.add(&[("text", "z")]), "id");
+    let px = h
+        .call(
+            "inbox.propose",
+            inp(&[
+                ("id", &x),
+                ("to", "backlog"),
+                ("text", "X refined"),
+                ("ref", "g"),
+            ]),
+        )
+        .expect("px");
+    let py = h
+        .call("inbox.propose", inp(&[("id", &y), ("to", "drop")]))
+        .expect("py");
+    let out = h
+        .call(
+            "inbox.accept",
+            items(
+                &h,
+                &[
+                    (&x, num(&px, "proposal_at")),
+                    (&y, num(&py, "proposal_at")),
+                    (&z, 1),
+                ],
+            ),
+        )
+        .expect("accept");
+    assert_eq!(names(&out, "accepted"), vec![x.clone(), y.clone()]);
+    assert_eq!(names(&out, "skipped"), vec![format!("{z}:proposal_none")]);
+    let row = rows(&h.list("new"))
+        .into_iter()
+        .find(|r| text(r, "id") == x)
+        .unwrap();
+    assert_eq!(text(&row, "status"), "new");
+    assert_eq!(text(&row, "text"), "X refined");
+    assert_eq!(text(&row, "ref"), "g");
+    for k in [
+        "proposal_to",
+        "proposal_text",
+        "proposal_ref",
+        "proposal_by",
+        "proposal_at",
+    ] {
+        assert_eq!(get(&row, k), None, "{k}");
+    }
+    let again = h
+        .call("inbox.accept", items(&h, &[(&x, num(&px, "proposal_at"))]))
+        .expect("again");
+    assert_eq!(names(&again, "skipped"), vec![format!("{x}:proposal_none")]);
+    assert_eq!(
+        refusal(h.call("inbox.accept", items(&h, &[]))),
+        "proposal_invalid"
+    );
+}
+
+#[test]
+fn accept_with_a_stale_stamp_skips_the_item_and_writes_nothing() {
+    let h = h();
+    let id = text(&h.add(&[("text", "x")]), "id");
+    let first = h
+        .call("inbox.propose", inp(&[("id", &id), ("text", "one")]))
+        .expect("first");
+    h.call("inbox.propose", inp(&[("id", &id), ("text", "two")]))
+        .expect("second");
+    let out = h
+        .call(
+            "inbox.accept",
+            items(&h, &[(&id, num(&first, "proposal_at"))]),
+        )
+        .expect("accept");
+    assert_eq!(names(&out, "accepted"), Vec::<String>::new());
+    assert_eq!(
+        names(&out, "skipped"),
+        vec![format!("{id}:proposal_changed")]
+    );
+    let row = &rows(&h.list("new"))[0];
+    assert_eq!(text(row, "text"), "x");
+    assert_eq!(text(row, "proposal_text"), "two");
+}
+
+#[test]
+fn accept_skips_an_item_that_was_triaged_or_is_unknown() {
+    let h = h();
+    let id = text(&h.add(&[("text", "x")]), "id");
+    let p = h
+        .call("inbox.propose", inp(&[("id", &id), ("to", "story")]))
+        .expect("p");
+    h.call("inbox.triage", inp(&[("id", &id), ("to", "story")]))
+        .expect("triage");
+    let out = h
+        .call(
+            "inbox.accept",
+            items(&h, &[(&id, num(&p, "proposal_at")), ("nope", 1)]),
+        )
+        .expect("accept");
+    assert_eq!(
+        names(&out, "skipped"),
+        vec![
+            format!("{id}:friction_triaged"),
+            "nope:friction_unknown".to_string()
+        ]
+    );
+}
+
+#[test]
+fn dismiss_clears_the_proposal_only_and_skips_what_has_none() {
+    let h = h();
+    let a = text(&h.add(&[("text", "a")]), "id");
+    let b = text(&h.add(&[("text", "b")]), "id");
+    h.call(
+        "inbox.propose",
+        inp(&[("id", &a), ("to", "drop"), ("text", "sharp")]),
+    )
+    .expect("p");
+    let out = h
+        .call("inbox.dismiss", id_list(&[&a, &b, "nope"]))
+        .expect("dismiss");
+    assert_eq!(names(&out, "dismissed"), vec![a.clone()]);
+    assert_eq!(
+        names(&out, "skipped"),
+        vec![
+            format!("{b}:proposal_none"),
+            "nope:friction_unknown".to_string()
+        ]
+    );
+    let row = &rows(&h.list("new"))[0];
+    assert_eq!(
+        (text(row, "status"), text(row, "text")),
+        ("new".into(), "a".into())
+    );
+    assert_eq!(get(row, "proposal_to"), None);
+    assert_eq!(
+        refusal(h.call("inbox.dismiss", id_list(&[]))),
+        "proposal_invalid"
+    );
+}
+
+#[test]
+fn delete_removes_items_of_any_status_and_a_second_delete_is_skipped() {
+    let h = h();
+    let a = text(&h.add(&[("text", "a")]), "id");
+    let b = text(&h.add(&[("text", "b")]), "id");
+    let c = text(&h.add(&[("text", "c")]), "id");
+    h.call("inbox.triage", inp(&[("id", &b), ("to", "done")]))
+        .expect("done");
+    let out = h
+        .call("inbox.delete", id_list(&[&a, &b, &a, "nope"]))
+        .expect("delete");
+    assert_eq!(names(&out, "deleted"), vec![a.clone(), b.clone()]);
+    assert_eq!(
+        names(&out, "skipped"),
+        vec![
+            format!("{a}:friction_unknown"),
+            "nope:friction_unknown".to_string()
+        ]
+    );
+    assert_eq!(ids(&h.list("all")), vec![c]);
+    assert_eq!(
+        refusal(h.call("inbox.delete", id_list(&[]))),
+        "proposal_invalid"
+    );
+}
+
+#[test]
+fn the_proposer_is_the_caller_when_a_session_proposes() {
+    let h = h();
+    let id = text(&h.add(&[("text", "x")]), "id");
+    let ctx = Context {
+        author: Author::Assistant,
+        clock: &h.clock,
+        store: ModuleStore::new(&h.store, "inbox", Author::Assistant, &h.clock),
+        ai: None,
+        caller: Some("s-abc".into()),
+    };
+    let out = ready(Module::<SimStore>::execute(
+        &Inbox,
+        "inbox.propose",
+        inp(&[("id", &id), ("to", "drop")]),
+        &ctx,
+    ))
+    .expect("propose");
+    assert_eq!(text(&out, "proposal_by"), "s-abc");
 }

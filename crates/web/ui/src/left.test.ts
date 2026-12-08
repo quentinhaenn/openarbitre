@@ -41,11 +41,12 @@ test('an empty or malformed answer reads as nothing left', () => {
   assert.deepEqual(toLeft({}), { blocks: [], totals: { stories: 0, tasks: 0, gestures: 0 }, reason: undefined })
 })
 
-test('dates are read, and a milestone without one has none', () => {
-  const d = { blocks: [{ repo: '/w/a', end: '2026-12-22', milestones: [{ milestone: 'A', target: '2026-12-25', after_end: true }, { milestone: 'B' }] }], totals: {} }
-  const b = toLeft(d).blocks[0]
-  assert.equal(b.end, '2026-12-22')
-  assert.deepEqual(b.milestones.map((m) => [m.target, m.afterEnd]), [['2026-12-25', true], [undefined, false]])
+test('targets and epic ends are read, and what is absent reads as none', () => {
+  const e = (name: string, o: object) => ({ name, title: name, stories: [], ...o })
+  const d = { blocks: [{ repo: '/w/a', milestones: [{ milestone: 'A', target: '2026-12-25', epics: [e('x', { end: '2026-12-30', after_target: true, overdue: true }), e('y', {})] }, { milestone: 'B' }] }], totals: {} }
+  const ms = toLeft(d).blocks[0].milestones
+  assert.deepEqual(ms.map((m) => m.target), ['2026-12-25', undefined])
+  assert.deepEqual(ms[0].epics.map((x) => [x.end, x.afterTarget, x.overdue]), [['2026-12-30', true, true], [undefined, false, false]])
 })
 
 test('a day is worded from its parts, whatever the time zone', () => {
