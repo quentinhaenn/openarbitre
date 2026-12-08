@@ -597,6 +597,7 @@ pub(super) fn write_files(
     token: &str,
     store: &Path,
     sandbox: bool,
+    allow: &[String],
 ) -> std::io::Result<(PathBuf, PathBuf)> {
     let env = json!({"ARBITRE_SESSION": id, TOKEN_VAR: token});
     let exe = std::env::current_exe()?.to_string_lossy().into_owned();
@@ -610,6 +611,9 @@ pub(super) fn write_files(
     let mut settings = json!({"env": env, "statusLine": {"type": "command", "command": status}});
     if sandbox {
         settings["sandbox"] = json!({"enabled": true});
+    }
+    if !allow.is_empty() {
+        settings["permissions"] = json!({"allow": allow});
     }
     let (mcp_file, settings_file) = (dir.join("mcp.json"), dir.join("settings.json"));
     private_write(&mcp_file, &mcp.to_string())?;
@@ -937,7 +941,13 @@ impl<R: arbitre_core::Repo> Agents<R> {
         };
         added.map_err(|e| failed(format!("{e:?}")))?;
         let dir = data.join("sessions").join(&rec.id);
-        let (mcp, settings) = write_files(&dir, &rec.id, &rec.token, store, rec.sandbox)
+        // the only call site: rules for the role `setup` (ST-96), none otherwise
+        let allow = if ask.role == setup::ROLE {
+            setup::allow_rules()
+        } else {
+            Vec::new()
+        };
+        let (mcp, settings) = write_files(&dir, &rec.id, &rec.token, store, rec.sandbox, &allow)
             .map_err(|e| failed(format!("session files: {e}")))?;
         Ok(LaunchSpec {
             name: tool_name(&rec.id),

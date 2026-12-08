@@ -354,7 +354,8 @@ fn the_ingest_is_open_to_proven_sessions_and_the_pilot_and_the_show_is_read_only
 fn the_launch_settings_gain_the_status_line_and_nothing_else_row_18() {
     let dir = std::env::temp_dir().join(format!("arbitre-wf-{}", std::process::id()));
     let store = std::path::Path::new("/st/s.db");
-    let (_, file) = super::super::session::write_files(&dir, "s-1", "tok", store, true).unwrap();
+    let (_, file) =
+        super::super::session::write_files(&dir, "s-1", "tok", store, true, &[]).unwrap();
     let got: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
     let exe = std::env::current_exe().unwrap().display().to_string();
@@ -367,6 +368,31 @@ fn the_launch_settings_gain_the_status_line_and_nothing_else_row_18() {
         },
     });
     assert_eq!(got, want);
+}
+
+#[test]
+fn the_allow_rules_land_in_the_settings_and_match_the_mcp_tool_names() {
+    let dir = std::env::temp_dir().join(format!("arbitre-allow-{}", std::process::id()));
+    let store = std::path::Path::new("/st/s.db");
+    let rules = arbitre_agents::setup::allow_rules();
+    let (mcp, file) =
+        super::super::session::write_files(&dir, "s-1", "tok", store, false, &rules).unwrap();
+    let read = |f| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap()
+    };
+    assert_eq!(read(file)["permissions"], json!({"allow": rules}));
+    let mcp = read(mcp);
+    let server = mcp["mcpServers"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .next()
+        .unwrap();
+    for a in arbitre_agents::setup::ALLOWED {
+        let want = format!("mcp__{server}__{}", crate::mcp::tools::tool_name(a));
+        assert!(rules.contains(&want), "{want}");
+    }
+    assert_eq!(rules.len(), arbitre_agents::setup::ALLOWED.len());
 }
 
 #[test]

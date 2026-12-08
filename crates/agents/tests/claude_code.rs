@@ -170,7 +170,11 @@ fn tools_add_restricted_and_the_list_once_and_none_adds_neither() {
     // the prompt stays last, after `--`; our MCP set stays the only one
     assert_eq!(args[args.len() - 2..], ["--", "go"]);
     assert!(args.contains(&"--strict-mcp-config".to_string()));
+    let mode =
+        |a: &[String]| a[a.iter().position(|x| x == "--permission-mode").unwrap() + 1].clone();
+    assert_eq!(mode(&args), "dontAsk");
     let plain = launch_args(&LaunchSpec::default());
+    assert_eq!(mode(&plain), "default");
     assert!(!plain.contains(&"--restricted".to_string()));
     assert!(!plain.contains(&"--tools".to_string()));
 }

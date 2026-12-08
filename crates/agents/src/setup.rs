@@ -26,6 +26,26 @@ pub const ALLOWED: [&str; 6] = [
     "agents.setup.show",
 ];
 
+/// Accepted knowledge kinds with their class; the validation and the prompt read this.
+pub const KINDS: [(&str, &str); 4] = [
+    ("convention", "convention"),
+    ("trap", "trap"),
+    ("finding", "finding"),
+    ("structure", "file/component"),
+];
+
+/// The kinds as the prompt lists them: `convention, trap, finding, structure`.
+pub fn kind_list() -> String {
+    KINDS.map(|(k, _)| k).join(", ")
+}
+
+/// Permission rules of a setup session: one exact `mcp__arbitre__<tool>` per `ALLOWED` action.
+pub fn allow_rules() -> Vec<String> {
+    ALLOWED
+        .map(|a| format!("mcp__arbitre__{}", a.replace('.', "_")))
+        .into()
+}
+
 /// 12 hex characters of FNV-1a over `project`, a NUL and the canonical `repo`.
 pub fn key(project: &str, repo: &str) -> String {
     id("", &format!("{project}\0{repo}"))[..12].to_string()
@@ -149,12 +169,9 @@ fn knowledge_of(v: &Value, index: usize, out: &mut Parsed) {
             reason,
         })
     };
-    let (kind, class) = match v.get("kind").and_then(Value::as_str) {
-        Some("convention") => ("convention", "convention"),
-        Some("trap") => ("trap", "trap"),
-        Some("finding") => ("finding", "finding"),
-        Some("structure") => ("structure", "file/component"),
-        _ => return drop(out, "knowledge", "kind_unknown"),
+    let found = v.get("kind").and_then(Value::as_str);
+    let Some(&(kind, class)) = KINDS.iter().find(|(k, _)| Some(*k) == found) else {
+        return drop(out, "knowledge", "kind_unknown");
     };
     let Some(text) = clean(v.get("text"), TEXT_MAX) else {
         return drop(out, "knowledge", "text_invalid");
@@ -271,9 +288,12 @@ pub fn prompt(project: &str, repo: &str) -> String {
          already pending, and skip both. Propose a first knowledge base and the epics already in \
          progress with agents.setup.submit, as many calls as needed, final yes on the last. At \
          most {ROUND_KNOWLEDGE} knowledge items and {ROUND_EPICS} epics this round: finalize when \
-         reached or when setup_full comes back. Every knowledge item names its files. Never write.",
+         reached or when setup_full comes back. Every knowledge item has a kind (one of: {}; any \
+         other is dropped), a text and its files. The project and repository are given: do not \
+         list projects. Never write.",
         clean(project),
-        clean(repo)
+        clean(repo),
+        kind_list()
     )
 }
 
@@ -333,9 +353,63 @@ mod tests {
             knowledge base and the epics already in progress with agents.setup.submit, as many \
             calls as needed, final yes on the last. At most 70 knowledge items and 35 epics \
             this round: finalize when reached or when setup_full comes back. Every knowledge \
-            item names its files. Never write.";
+            item has a kind (one of: convention, trap, finding, structure; any other is \
+            dropped), a text and its files. The project and repository are given: do not list \
+            projects. Never write.";
         assert_eq!(prompt("acme", "/r"), want);
         assert_eq!(prompt("ac\nme\u{7}", "/r"), want);
+    }
+
+    #[test]
+    fn every_kind_is_accepted_with_its_class_and_another_is_dropped() {
+        for (kind, class) in KINDS {
+            let doc = serde_json::json!({"knowledge":[{"kind":kind,"text":"t","files":["a"]}]});
+            let p = parse(&doc.to_string()).unwrap();
+            assert_eq!(
+                (p.knowledge[0].kind.as_str(), p.knowledge[0].class),
+                (kind, class)
+            );
+        }
+        let doc = r#"{"knowledge":[{"kind":"idea","text":"t","files":["a"]}]}"#;
+        assert_eq!(
+            parse(doc).unwrap().dropped,
+            [dropped("knowledge", 0, "kind_unknown")]
+        );
+        assert_eq!(kind_list(), "convention, trap, finding, structure");
+    }
+
+    #[test]
+    fn the_prompt_lists_the_kinds_and_names_only_allowed_actions() {
+        let p = prompt("acme", "/r");
+        for (kind, _) in KINDS {
+            assert!(p.contains(kind), "{kind}");
+        }
+        assert!(!p.contains("project.list"));
+        let words = p.split(|c: char| !(c.is_ascii_lowercase() || c == '.' || c == '_'));
+        let mut named = 0;
+        for w in words {
+            let w = w.trim_end_matches('.').replace('_', ".");
+            if w.starts_with("arbitre.") || w.starts_with("agents.") {
+                named += 1;
+                assert!(ALLOWED.contains(&w.as_str()), "{w}");
+            }
+        }
+        assert_eq!(named, 3);
+    }
+
+    #[test]
+    fn the_allow_rules_are_the_six_exact_tool_names() {
+        assert_eq!(
+            allow_rules(),
+            [
+                "mcp__arbitre__arbitre_memory_search",
+                "mcp__arbitre__arbitre_memory_read",
+                "mcp__arbitre__arbitre_project_list",
+                "mcp__arbitre__arbitre_memory_vocabulary",
+                "mcp__arbitre__agents_setup_submit",
+                "mcp__arbitre__agents_setup_show",
+            ]
+        );
     }
 
     fn dropped(what: &'static str, index: usize, reason: &'static str) -> Dropped {
