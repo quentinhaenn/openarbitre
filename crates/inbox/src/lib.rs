@@ -11,7 +11,8 @@ use arbitre_core::{
 
 const CATEGORY: &str = "friction";
 const KINDS: [&str; 2] = ["friction", "need"];
-const TRIAGE: [&str; 3] = ["story", "backlog", "drop"];
+/// Statuses a triaged item can hold: `story` is provisional (to refine), `drop` and `done` are final (ST-91).
+const TRIAGE: [&str; 4] = ["story", "backlog", "drop", "done"];
 
 pub struct Inbox;
 
@@ -111,7 +112,7 @@ fn entry_props() -> Vec<Property> {
         ),
         prop(
             "status",
-            "`new`, `story`, `backlog` or `drop`.",
+            "`new`, `story` (provisional), `backlog`, `drop` or `done`.",
             true,
             any(),
         ),
@@ -262,10 +263,10 @@ async fn triage<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Output,
             format!("no friction {id}"),
         ));
     };
-    if f.status != "new" {
+    if matches!(f.status.as_str(), "drop" | "done") || f.status == to {
         return Err(ActionError::refusal(
             "friction_triaged",
-            format!("friction {id} is already triaged ({})", f.status),
+            format!("friction {id} is already {}", f.status),
         ));
     }
     let change = Change::field("status", to.as_bytes());
@@ -274,6 +275,49 @@ async fn triage<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Output,
         .await
         .map_err(apply_error)?;
     f.status = to.into();
+    Ok(to_value(&f))
+}
+
+/// Refines an open item: new text and/or the story or PR it became (`ref`).
+async fn edit<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Output, ActionError> {
+    let id = arg(input, "id").unwrap_or_default();
+    let Some(mut f) = all(&ctx.store).await?.into_iter().find(|f| f.id == id) else {
+        return Err(ActionError::refusal(
+            "friction_unknown",
+            format!("no friction {id}"),
+        ));
+    };
+    if matches!(f.status.as_str(), "drop" | "done") {
+        return Err(ActionError::refusal(
+            "friction_closed",
+            format!("friction {id} is closed ({})", f.status),
+        ));
+    }
+    let given = |k| arg(input, k).map(str::trim);
+    let (text, link) = (given("text"), given("ref"));
+    if text.is_some_and(str::is_empty) || link.is_some_and(str::is_empty) {
+        return Err(ActionError::refusal(
+            "friction_empty",
+            "text and ref cannot be blank",
+        ));
+    }
+    let mut changes = Vec::new();
+    for (k, v) in [("text", text), ("ref", link)] {
+        let Some(v) = v else { continue };
+        changes.push((
+            CATEGORY.to_string(),
+            id.to_string(),
+            Change::field(k, v.as_bytes()),
+        ));
+        if k == "text" {
+            f.text = v.into();
+        } else if let Some(c) = f.context.iter_mut().find(|(c, _)| *c == "ref") {
+            c.1 = v.into();
+        } else {
+            f.context.push(("ref", v.into()));
+        }
+    }
+    ctx.store.apply(&changes).await.map_err(apply_error)?;
     Ok(to_value(&f))
 }
 
@@ -325,7 +369,7 @@ impl<S: Store> Module<S> for Inbox {
                     "status",
                     "Which ones (default `new`).",
                     false,
-                    words(&["new", "story", "backlog", "drop", "all"]),
+                    words(&["new", "story", "backlog", "drop", "done", "all"]),
                 )],
                 vec![prop(
                     "frictions",
@@ -336,8 +380,24 @@ impl<S: Store> Module<S> for Inbox {
                 false,
             ),
             descriptor(
+                "inbox.edit",
+                "Refines an open friction: its text and/or the story or PR it became.",
+                vec![
+                    prop("id", "Friction id.", true, string(1, 200)),
+                    prop(
+                        "text",
+                        "New text (1 to 500 characters).",
+                        false,
+                        string(1, 500),
+                    ),
+                    prop("ref", "Story id or PR it became.", false, string(1, 200)),
+                ],
+                entry_props(),
+                true,
+            ),
+            descriptor(
                 "inbox.triage",
-                "Sends a new friction to a story, the backlog, or drops it.",
+                "Sends a friction to a story (provisional), the backlog, drops it, or closes it as done.",
                 vec![
                     prop("id", "Friction id.", true, string(1, 200)),
                     prop("to", "Where it goes.", true, words(&TRIAGE)),
@@ -358,6 +418,7 @@ impl<S: Store> Module<S> for Inbox {
             match action {
                 "inbox.add" => add(&input, ctx).await,
                 "inbox.list" => list(&input, ctx).await,
+                "inbox.edit" => edit(&input, ctx).await,
                 _ => triage(&input, ctx).await,
             }
         })

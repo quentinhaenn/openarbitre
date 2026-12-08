@@ -2,8 +2,9 @@
 import { useEffect, useState } from 'react'
 import { post, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
-import { checkDraft, cleanText, contextOf, DRAFT, exportMd, KINDS, moveCur, NEEDS, reposOf, targetsOf, TEXT_MAX, toFrictions, TRIAGE, triageKey, type Friction, type Kind } from '../inbox.ts'
+import { checkDraft, cleanText, contextOf, DRAFT, exportMd, KINDS, moveCur, NEEDS, reposOf, sections, targetsOf, TEXT_MAX, toFrictions, TRIAGE, triageKey, type Friction, type Kind } from '../inbox.ts'
 import { needsWindow } from '../orchestrator.ts'
+import { ACTION, absolute, finished, toStories } from '../progress.ts'
 import { useRoute } from '../route.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { ago, Badge, Button, Card, CardHead, cx, Empty, Loading, Modal } from '../ui.tsx'
@@ -113,7 +114,32 @@ function HandBox({ f, repos, onClose }: { f: Friction; repos: string[]; onClose:
   )
 }
 
-function Row({ f, triage, hand, cur, picked, onPick }: { f: Friction; triage?: (to: string) => void; hand?: { why: string | null; open: () => void }; cur?: boolean; picked?: boolean; onPick?: () => void }) {
+/** Refine a provisional item (ST-91): its text and the story or PR it became. */
+function RefineBox({ f, onClose }: { f: Friction; onClose: () => void }) {
+  const say = useSay()
+  const [text, setText] = useState(f.text)
+  const [ref, setRef] = useState(f.ref ?? '')
+  const save = () => {
+    void say(post('inbox.edit', { id: f.id, text: text.trim(), ...(ref.trim() ? { ref: ref.trim() } : {}) }), 'Saved.')
+    onClose()
+  }
+  return (
+    <Modal title="Refine" onClose={onClose} className="fixed top-[12%] left-1/2 w-[520px] max-w-[92vw] -translate-x-1/2">
+      <form className="space-y-3 rounded-2xl bg-white p-4 shadow-2xl" onSubmit={(e) => { e.preventDefault(); if (text.trim()) save() }}>
+        <label className="sr-only" htmlFor="refine-text">Text</label>
+        <textarea id="refine-text" data-autofocus rows={4} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border-2 border-indigo-500 px-3 py-2 text-[13px]" />
+        <label className="block text-xs text-zinc-600" htmlFor="refine-ref">Story or PR it became (ST-90, #123 or a URL)</label>
+        <input id="refine-ref" value={ref} maxLength={200} onChange={(e) => setRef(e.target.value)} className="h-8 w-full rounded-md border border-zinc-300 px-2.5 text-[13px]" />
+        <div className="flex justify-end gap-2">
+          <Button type="button" onClick={onClose}>Cancel</Button>
+          <Button type="submit" v="primary" disabled={!text.trim()}>Save</Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function Row({ f, triage, hand, cur, picked, onPick, extra }: { f: Friction; triage?: (to: string) => void; hand?: { why: string | null; open: () => void }; cur?: boolean; picked?: boolean; onPick?: () => void; extra?: React.ReactNode }) {
   return (
     <li aria-current={cur ? 'true' : undefined} className={cx('flex items-center gap-3 px-4 py-2.5', picked && 'bg-indigo-50', cur && 'ring-2 ring-inset ring-indigo-600')}>
       {onPick && <input type="checkbox" aria-label="Select" checked={!!picked} onChange={onPick} />}
@@ -129,6 +155,7 @@ function Row({ f, triage, hand, cur, picked, onPick }: { f: Friction; triage?: (
           {!triage && <Badge className="bg-zinc-200 text-zinc-700">{f.status}</Badge>}
         </p>
       </div>
+      {extra}
       {triage && hand && <Button size="sm" disabled={!!hand.why} title={hand.why ?? undefined} onClick={hand.open}>Hand to an agent</Button>}
       {triage && TRIAGE.map((t) => <Button key={t.to} size="sm" v={t.to === 'drop' ? 'ghost' : 'outline'} onClick={() => triage(t.to)}>{t.label}</Button>)}
     </li>
@@ -143,9 +170,19 @@ export function Inbox() {
   const pr = useProjects()
   const [handing, setHanding] = useState<Friction | null>(null)
   const handWhy = !s.can([DRAFT]).real ? `Not available on this server: it lacks ${DRAFT}.` : needsWindow(s.presence?.open)
+  const [refining, setRefining] = useState<Friction | null>(null)
+  const [group, setGroup] = useState<string[]>([])
+  const [link, setLink] = useState('')
+  const canEdit = s.can(['inbox.edit']).real
+  const prog = useRead(ACTION, { repo: absolute((pr.data?.projects ?? []).flatMap((p) => p.repos)) }, s.can([ACTION]).real)
+  const closed = new Set((prog?.ok ? toStories(prog.data) : []).filter(finished).map((x) => x.story.toUpperCase()))
   const all = r?.ok ? toFrictions(r.data) : []
-  const fresh = all.filter((f) => f.status === 'new')
-  const done = all.filter((f) => f.status !== 'new').reverse()
+  const { fresh, refine, done, rest } = sections(all, closed)
+  const linkGroup = () => {
+    void say(Promise.all(group.map((id) => post('inbox.edit', { id, ref: link.trim() }))).then((rs) => rs.find((x) => !x.ok) ?? rs[0]), 'Linked.')
+    setGroup([])
+    setLink('')
+  }
   const [cur, setCur] = useState(0)
   const [sel, setSel] = useState<string[]>([])
   const here = Math.max(0, Math.min(cur, fresh.length - 1))
@@ -203,10 +240,42 @@ export function Inbox() {
             </ul>
           </Card>
           {handing && <HandBox f={handing} repos={reposOf(handing.project, pr.data?.projects ?? [])} onClose={() => setHanding(null)} />}
+          {refining && <RefineBox f={refining} onClose={() => setRefining(null)} />}
+          {refine.length > 0 && (
+            <Card className="overflow-hidden">
+              <CardHead title={`To refine (${refine.length})`} sub="Provisional: edit the text, group items under one story or PR; they close by themselves when that story is done (or close them by hand)." />
+              {canEdit && group.length > 0 && (
+                <form className="flex items-center gap-2 border-t border-zinc-100 px-4 py-2 text-[13px]" onSubmit={(e) => { e.preventDefault(); if (link.trim()) linkGroup() }}>
+                  <b>{group.length} selected</b>
+                  <input aria-label="Story or PR" value={link} onChange={(e) => setLink(e.target.value)} placeholder="ST-90 or #123" className="h-7 w-40 rounded-md border border-zinc-300 px-2" />
+                  <Button type="submit" size="sm" disabled={!link.trim()}>Link them</Button>
+                </form>
+              )}
+              <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
+                {refine.map((f) => (
+                  <Row key={f.id} f={f} picked={group.includes(f.id)} onPick={canEdit ? () => setGroup((g) => (g.includes(f.id) ? g.filter((y) => y !== f.id) : [...g, f.id])) : undefined}
+                    extra={<span className="flex gap-2">
+                      {canEdit && <Button size="sm" onClick={() => setRefining(f)}>Refine</Button>}
+                      <Button size="sm" onClick={() => void say(post('inbox.triage', { id: f.id, to: 'backlog' }))}>To the backlog</Button>
+                      <Button size="sm" v="ghost" onClick={() => void say(post('inbox.triage', { id: f.id, to: 'done' }))}>Done</Button>
+                      <Button size="sm" v="ghost" onClick={() => void say(post('inbox.triage', { id: f.id, to: 'drop' }))}>Drop</Button>
+                    </span>} />
+                ))}
+              </ul>
+            </Card>
+          )}
+          {rest.length > 0 && (
+            <Card className="overflow-hidden">
+              <CardHead title={`Backlog and dropped (${rest.length})`} />
+              <ul className="divide-y divide-zinc-100 border-t border-zinc-100">{rest.map((f) => <Row key={f.id} f={f} />)}</ul>
+            </Card>
+          )}
           {done.length > 0 && (
             <Card className="overflow-hidden">
-              <CardHead title={`Triaged (${done.length})`} />
-              <ul className="divide-y divide-zinc-100 border-t border-zinc-100">{done.map((f) => <Row key={f.id} f={f} />)}</ul>
+              <details>
+                <summary className="cursor-pointer px-4 py-3 text-[13px] font-medium">Done ({done.length})</summary>
+                <ul className="divide-y divide-zinc-100 border-t border-zinc-100">{done.map((f) => <Row key={f.id} f={f} />)}</ul>
+              </details>
             </Card>
           )}
         </>

@@ -1,7 +1,28 @@
 // The read model of the friction inbox. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { checkDraft, contextOf, exportMd, isCaptureKey, moveCur, reposOf, targetsOf, toFrictions, triageKey, type Friction } from './inbox.ts'
+import { checkDraft, contextOf, exportMd, isCaptureKey, isDone, moveCur, reposOf, sections, storyOf, targetsOf, toFrictions, triageKey, type Friction } from './inbox.ts'
+
+const fr = (id: string, status: string, at: number, ref?: string): Friction => ({ id, text: id, at, status, kind: 'friction', ref })
+
+test('an item with a finished story reads as done; a PR link, an open story or a backlog item does not', () => {
+  const fin = new Set(['ST-80'])
+  assert.equal(storyOf('see st-80 now'), 'ST-80')
+  assert.equal(storyOf('#123'), null)
+  assert.equal(isDone(fr('a', 'story', 1, 'ST-80'), fin), true)
+  assert.equal(isDone(fr('b', 'story', 1, 'ST-81'), fin), false)
+  assert.equal(isDone(fr('c', 'story', 1, '#80'), fin), false)
+  assert.equal(isDone(fr('d', 'backlog', 1, 'ST-80'), fin), false)
+  assert.equal(isDone(fr('e', 'done', 1), fin), true)
+})
+
+test('the sections: refine is grouped by link (unlinked last), done and rest are newest first', () => {
+  const s = sections([fr('n', 'new', 1), fr('x', 'story', 2), fr('y', 'story', 3, 'ST-9'), fr('z', 'story', 4, 'ST-5'), fr('w', 'story', 5, 'ST-80'), fr('b', 'backlog', 6), fr('d', 'drop', 7), fr('k', 'done', 8)], new Set(['ST-80']))
+  assert.deepEqual(s.fresh.map((f) => f.id), ['n'])
+  assert.deepEqual(s.refine.map((f) => f.id), ['z', 'y', 'x'])
+  assert.deepEqual(s.done.map((f) => f.id), ['k', 'w'])
+  assert.deepEqual(s.rest.map((f) => f.id), ['d', 'b'])
+})
 
 test('a draft is the trimmed text and the repository; blank, over 1000, the closing marker or no repository cannot go', () => {
   assert.deepEqual(checkDraft('  slow\nsearch \t', ' /r '), { ok: true, text: 'slowsearch', repo: '/r' })
