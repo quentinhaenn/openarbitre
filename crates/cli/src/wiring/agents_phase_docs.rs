@@ -184,11 +184,23 @@ fn read_copy(root: &Path, story: &str) -> Option<Copy> {
     })
 }
 
+/// A checkout, or a worktree named after the story (`st-52`); other agents' worktrees never count.
+fn own_root(root: &Path, story: &str) -> bool {
+    let in_worktrees = root
+        .parent()
+        .is_some_and(|p| p.ends_with(".claude/worktrees"));
+    !in_worktrees
+        || root
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().to_lowercase().starts_with(story))
+}
+
 /// The newest copy (checkout first on a tie) and the roots of the others that differ.
 fn newest(repos: &[String], story: &str) -> Option<(Copy, Vec<String>)> {
     let mut all: Vec<Copy> = repos
         .iter()
         .flat_map(|r| roots_of(Path::new(r)))
+        .filter(|root| own_root(root, story))
         .filter_map(|root| read_copy(&root, story))
         .collect();
     let mut best = 0;
@@ -271,9 +283,14 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ]));
         };
         let given = Self::recorded(ctx, &story).await?;
-        let phases = c.phases.iter().map(|(n, st)| {
+        // Phases before the first verdict predate verdicts: never flagged.
+        let first = c
+            .phases
+            .iter()
+            .position(|(n, _)| given.iter().any(|(p, _)| p == n));
+        let phases = c.phases.iter().enumerate().map(|(i, (n, st))| {
             let approved = given.iter().any(|(p, v)| p == n && v == "approve");
-            let moved = *st == "validated" && !given.is_empty() && !approved;
+            let moved = *st == "validated" && first.is_some_and(|f| i >= f) && !approved;
             object([
                 ("name", text(n)),
                 ("state", text(st)),

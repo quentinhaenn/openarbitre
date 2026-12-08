@@ -82,7 +82,8 @@
       "note": "light cycle, see 01_story.md 'Redo 2026-12-07'; earlier phases describe the abandoned attach design"
     },
     "8_review": {
-      "status": "to_validate",
+      "status": "done",
+      "note": "approved by the pilot from the Progress screen, 2026-12-08",
       "file": ".ctdd/stories/ST-51/07_review.md"
     }
   },
