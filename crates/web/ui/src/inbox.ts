@@ -53,6 +53,20 @@ export const targetsOf = (rows: Friction[], sel: string[], cur: number): string[
   return picked.length ? picked : rows[cur] ? [rows[cur].id] : []
 }
 
+/** The story id a `ref` names (`ST-90`, `st-90 fix`), else null: a PR or free text has none. */
+export const storyOf = (ref: string | undefined): string | null => ref?.match(/\bST-\d+\b/i)?.[0].toUpperCase() ?? null
+
+/** Done: closed by hand, or the linked story is finished (`finished` = ids of finished stories, from Progress). */
+export const isDone = (f: Friction, finished: ReadonlySet<string>): boolean => f.status === 'done' || (f.status === 'story' && finished.has(storyOf(f.ref) ?? ''))
+
+/** The inbox in four places: to triage, to refine (provisional `story`, grouped by link), done (collapsed), the rest (backlog, dropped). */
+export function sections(all: Friction[], finished: ReadonlySet<string>) {
+  const done = all.filter((f) => isDone(f, finished))
+  const open = all.filter((f) => !done.includes(f))
+  const refine = open.filter((f) => f.status === 'story').sort((a, b) => (a.ref ?? '￿').localeCompare(b.ref ?? '￿') || a.at - b.at)
+  return { fresh: open.filter((f) => f.status === 'new'), refine, done: done.reverse(), rest: open.filter((f) => f.status === 'backlog' || f.status === 'drop').reverse() }
+}
+
 /** The whole inbox as Markdown, for the Export button. */
 export const exportMd = (fs: Friction[]) => ['# Frictions and needs (Arbitre inbox)', '', ...fs.map((f) => `- [${f.status}] (${f.kind}) ${f.text}${f.project ? ` (${f.project})` : ''}`), ''].join('\n')
 

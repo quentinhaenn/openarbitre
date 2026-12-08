@@ -181,19 +181,49 @@ fn list_is_oldest_first_and_new_by_default() {
 }
 
 #[test]
-fn triage_moves_a_new_entry_once() {
+fn story_is_provisional_and_drop_or_done_are_final() {
     let h = h();
     let id = text(&h.add(&[("text", "x")]), "id");
-    let out = h
-        .call("inbox.triage", inp(&[("id", &id), ("to", "story")]))
-        .expect("triage");
-    assert_eq!(text(&out, "status"), "story");
+    let tri = |to: &str| h.call("inbox.triage", inp(&[("id", &id), ("to", to)]));
+    assert_eq!(text(&tri("story").expect("story"), "status"), "story");
     assert_eq!(text(&rows(&h.list("story"))[0], "id"), id);
+    assert_eq!(refusal(tri("story")), "friction_triaged");
     assert_eq!(
-        refusal(h.call("inbox.triage", inp(&[("id", &id), ("to", "drop")]))),
-        "friction_triaged"
+        text(&tri("backlog").expect("re-triage"), "status"),
+        "backlog"
     );
-    assert_eq!(text(&rows(&h.list("story"))[0], "status"), "story");
+    assert_eq!(text(&tri("done").expect("done"), "status"), "done");
+    assert_eq!(refusal(tri("story")), "friction_triaged");
+    assert_eq!(text(&rows(&h.list("done"))[0], "status"), "done");
+}
+
+#[test]
+fn edit_refines_text_and_links_a_story_until_the_item_is_closed() {
+    let h = h();
+    let id = text(&h.add(&[("text", "x"), ("ref", "ST-1")]), "id");
+    let ed = |kv: &[(&str, &str)]| {
+        let mut all = vec![("id", id.as_str())];
+        all.extend_from_slice(kv);
+        h.call("inbox.edit", inp(&all))
+    };
+    let out = ed(&[("text", "  sharper  "), ("ref", "ST-90")]).expect("edit");
+    assert_eq!(text(&out, "text"), "sharper");
+    assert_eq!(text(&out, "ref"), "ST-90");
+    let stored = &rows(&h.list("all"))[0];
+    assert_eq!(
+        (text(stored, "text"), text(stored, "ref")),
+        ("sharper".into(), "ST-90".into())
+    );
+    assert_eq!(refusal(ed(&[("ref", "  ")])), "friction_empty");
+    assert_eq!(text(&rows(&h.list("all"))[0], "ref"), "ST-90");
+    h.call("inbox.triage", inp(&[("id", &id), ("to", "done")]))
+        .expect("done");
+    assert_eq!(refusal(ed(&[("text", "late")])), "friction_closed");
+    assert_eq!(text(&rows(&h.list("all"))[0], "text"), "sharper");
+    assert_eq!(
+        refusal(h.call("inbox.edit", inp(&[("id", "nope"), ("ref", "ST-2")]))),
+        "friction_unknown"
+    );
 }
 
 #[test]
@@ -279,7 +309,7 @@ fn an_unreadable_record_is_skipped_by_list_and_reported_by_revalidate() {
 }
 
 #[test]
-fn the_three_actions_are_declared_and_only_the_reads_do_not_mutate() {
+fn the_four_actions_are_declared_and_only_the_reads_do_not_mutate() {
     let a = Module::<SimStore>::actions(&Inbox);
     let named: Vec<(&str, bool)> = a.iter().map(|d| (d.name.as_str(), d.mutating)).collect();
     assert_eq!(
@@ -287,6 +317,7 @@ fn the_three_actions_are_declared_and_only_the_reads_do_not_mutate() {
         vec![
             ("inbox.add", true),
             ("inbox.list", false),
+            ("inbox.edit", true),
             ("inbox.triage", true)
         ]
     );
