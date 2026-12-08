@@ -214,7 +214,7 @@ mod tests {
 
     /// Twin of the setup test (ST-94): a triager reaches `triage::ALLOWED` and nothing else.
     #[test]
-    fn the_catalogue_is_refused_to_a_triager_but_for_the_two_allowed_actions() {
+    fn the_catalogue_is_refused_to_a_triager_but_for_the_four_allowed_actions() {
         let c = modules::catalog(&modules::all(), |_| true).unwrap();
         let mut got: Vec<&str> = c
             .actions()
@@ -223,7 +223,15 @@ mod tests {
             .filter(|n| triage::check_confined(triage::ROLE, n).is_ok())
             .collect();
         got.sort();
-        assert_eq!(got, vec!["inbox.list", "inbox.propose"]);
+        assert_eq!(
+            got,
+            vec![
+                "agents.epic.list",
+                "agents.progress.list",
+                "inbox.list",
+                "inbox.propose"
+            ]
+        );
     }
 
     #[test]

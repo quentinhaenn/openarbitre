@@ -37,7 +37,7 @@ fn id(r: &Json) -> Option<&str> {
 }
 
 #[test]
-fn a_triager_reaches_two_actions_and_no_other_session_proposes() {
+fn a_triager_reaches_four_actions_and_no_other_session_proposes() {
     let f = fx("triage-gate");
     let (session, token) = f.launch("c0");
     let added = f.c.ok(&["inbox", "add", "--text", "slow search"]);
@@ -66,13 +66,16 @@ fn a_triager_reaches_two_actions_and_no_other_session_proposes() {
     );
     drop(c);
 
-    // the triager: two actions, nothing else
+    // the triager: four actions, nothing else
     set_role(&f, &session, "inbox-triager");
     let mut c = client(&f, &who);
     assert_eq!(id(&c.call("inbox_list", json!({}))), None);
+    for tool in ["agents_epic_list", "agents_progress_list"] {
+        let r = c.call(tool, json!({}));
+        assert_ne!(id(&r), Some("triage_forbidden"), "{tool}: {r}");
+    }
     for (tool, args) in [
         ("inbox_add", json!({"text": "x"})),
-        ("agents_epic_list", json!({})),
         ("agents_setup_show", json!({"project": "p"})),
     ] {
         let r = c.call(tool, args);

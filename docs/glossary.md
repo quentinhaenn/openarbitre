@@ -178,6 +178,6 @@ Spec terms and code names, moved from `CONTRIBUTING.md`. Read it when a term is 
 | write target, kind (ST-15b) | write target = `primary` of an account bound explicitly (`implicit == false`) to an environment, never the union read; kind = `focusTime`, or a plain busy event on an account that refuses it |
 ||||||| 1fef7f27
 | proposal | fields `proposal_to/_text/_ref/_by/_at` of a `new` inbox item (ST-94); `inbox.propose` writes, `inbox.accept` applies text and ref, `inbox.dismiss` clears |
-| triager | session of role `inbox-triager` (ST-94): confined to `inbox.list` and `inbox.propose`, `agents.inbox.triage` |
+| triager | session of role `inbox-triager` (ST-94): confined to `inbox.list`, `inbox.propose` and the read-only `agents.epic.list`, `agents.progress.list` (ST-104), `agents.inbox.triage` |
 | origin | the note text, copied by the story writer under `## Origin` of the story sheet (ST-94) |
 | critical path (ST-86 PR 4) | in the forecast read, the chain of declared dependencies (`after` on a story, `agents.epic.open`) with the greatest total forecast minutes ending at a story of a milestone; its stories are `critical`, the others have slack. The pilot's serial queue does not make a story critical. No dependency declared: the longest single story. |
