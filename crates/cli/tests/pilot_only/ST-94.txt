@@ -1,0 +1,5 @@
+inbox.triage
+inbox.edit
+inbox.accept
+inbox.dismiss
+inbox.delete

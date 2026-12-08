@@ -139,6 +139,26 @@ fn pilot_only_by_name_is_refused_unless_the_module_is_disabled() {
 }
 
 #[test]
+fn a_session_cannot_call_the_inbox_gestures() {
+    // ST-94: triage, edit, accept, dismiss and delete are pilot gestures.
+    let store = tmp("mcp-inbox-pilot").join("arbitre.db");
+    let mut c = start(&store, &vec![]);
+    let before = snapshot(&store).0.len();
+    for (tool, args) in [
+        ("inbox_triage", json!({"id": "x", "to": "drop"})),
+        ("inbox_edit", json!({"id": "x", "text": "t"})),
+        ("inbox_accept", json!({"ids": ["x"], "stamps": [1]})),
+        ("inbox_dismiss", json!({"ids": ["x"]})),
+        ("inbox_delete", json!({"ids": ["x"]})),
+    ] {
+        let r = c.call(tool, args);
+        assert_eq!(error_id(&r), ("pilot_only", 1), "{tool}");
+    }
+    assert_eq!(snapshot(&store).0.len(), before, "nothing written");
+    c.close();
+}
+
+#[test]
 fn invalid_arguments_are_documents_and_write_nothing() {
     // US-2, INV-ST07-3.
     let store = enabled("mcp-args");

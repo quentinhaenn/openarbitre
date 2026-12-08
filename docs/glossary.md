@@ -172,3 +172,6 @@ Spec terms and code names, moved from `CONTRIBUTING.md`. Read it when a term is 
 | pilot route | `POST /api/pilot/<action>`, `serve/gate.rs` `go` |
 | gate | the ordered checks of `gate::go` (window, fingerprint, proof, confirmation, fresh read, window again) |
 | lock | `Lock` (`Locked`, `Unlocked`, `Unreadable`), read by `serve/lock.rs` |
+| proposal | fields `proposal_to/_text/_ref/_by/_at` of a `new` inbox item (ST-94); `inbox.propose` writes, `inbox.accept` applies text and ref, `inbox.dismiss` clears |
+| triager | session of role `inbox-triager` (ST-94): confined to `inbox.list` and `inbox.propose`, `agents.inbox.triage` |
+| origin | the note text, copied by the story writer under `## Origin` of the story sheet (ST-94) |

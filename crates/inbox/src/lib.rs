@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use arbitre_core::{
     ActionDescriptor, ActionError, ApplyError, Cause, Change, Context, LocalBoxFuture, LoggedAs,
-    Module, ModuleStore, Output, Problem, Property, RecordId, RecordState, Schema, Store,
+    Module, ModuleStore, Output, Problem, Property, RecordId, RecordState, Schema, Status, Store,
     StoreError, Value,
 };
 
@@ -25,10 +25,21 @@ struct Friction {
     status: String,
     kind: String,
     context: Vec<(&'static str, String)>,
+    proposal: Vec<(&'static str, String)>,
 }
 
 /// Optional context fields, in output order.
 const CONTEXT: [&str; 4] = ["project", "screen", "ref", "screenshot"];
+/// Proposal fields (ST-94): target, refined text, group, who proposed, stamp (ms, strictly increasing).
+const PROPOSAL: [&str; 5] = [
+    "proposal_to",
+    "proposal_text",
+    "proposal_ref",
+    "proposal_by",
+    "proposal_at",
+];
+/// Targets a proposal may name; `done` is a pilot decision.
+const PROPOSE_TO: [&str; 3] = ["story", "backlog", "drop"];
 
 fn decode(id: &str, st: &RecordState) -> Result<Friction, &'static str> {
     let text = st
@@ -51,6 +62,10 @@ fn decode(id: &str, st: &RecordState) -> Result<Friction, &'static str> {
         .iter()
         .filter_map(|k| st.text(k).map(|v| (*k, v)))
         .collect();
+    let proposal = PROPOSAL
+        .iter()
+        .filter_map(|k| st.text(k).filter(|v| !v.is_empty()).map(|v| (*k, v)))
+        .collect();
     Ok(Friction {
         id: id.into(),
         text,
@@ -58,6 +73,7 @@ fn decode(id: &str, st: &RecordState) -> Result<Friction, &'static str> {
         status,
         kind,
         context,
+        proposal,
     })
 }
 
@@ -70,6 +86,10 @@ fn to_value(f: &Friction) -> Value {
         ("kind", Value::Str(f.kind.clone())),
     ];
     o.extend(f.context.iter().map(|(k, v)| (*k, Value::Str(v.clone()))));
+    o.extend(f.proposal.iter().map(|(k, v)| match (*k, v.parse()) {
+        ("proposal_at", Ok(n)) => (*k, Value::Int(n)),
+        _ => (*k, Value::Str(v.clone())),
+    }));
     Value::Object(o.into_iter().map(|(k, v)| (k.into(), v)).collect())
 }
 
@@ -121,6 +141,34 @@ fn entry_props() -> Vec<Property> {
         prop("screen", "Screen it happened on.", false, any()),
         prop("ref", "Request or story it concerns.", false, any()),
         prop("screenshot", "Local path of a screenshot.", false, any()),
+        prop(
+            "proposal_to",
+            "Proposed target: `story`, `backlog` or `drop`.",
+            false,
+            any(),
+        ),
+        prop("proposal_text", "Proposed refined text.", false, any()),
+        prop(
+            "proposal_ref",
+            "Proposed group (same value = duplicates).",
+            false,
+            any(),
+        ),
+        prop(
+            "proposal_by",
+            "Who proposed (`pilot` or a session id).",
+            false,
+            any(),
+        ),
+        prop(
+            "proposal_at",
+            "Stamp of the proposal, ms; changes at every proposal.",
+            false,
+            Schema::Integer {
+                minimum: None,
+                maximum: None,
+            },
+        ),
     ]
 }
 
@@ -141,6 +189,36 @@ fn descriptor(
         logged_as: LoggedAs::None,
         requires_network: BTreeSet::new(),
     }
+}
+
+fn ids_prop() -> Property {
+    prop(
+        "ids",
+        "Friction ids (at least one).",
+        true,
+        Schema::List(Box::new(string(1, 200))),
+    )
+}
+
+fn outcome_props(done: &str) -> Vec<Property> {
+    let ids = || Schema::List(Box::new(string(0, 200)));
+    vec![
+        prop(done, "Ids done.", true, ids()),
+        prop(
+            "skipped",
+            "Ids left out with why.",
+            true,
+            Schema::List(Box::new(Schema::Object(vec![
+                prop("id", "Friction id.", true, string(0, 200)),
+                prop("why", "Refusal id.", true, string(0, 200)),
+            ]))),
+        ),
+    ]
+}
+
+fn pilot(mut d: ActionDescriptor) -> ActionDescriptor {
+    d.pilot_only = true;
+    d
 }
 
 fn arg<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
@@ -178,6 +256,7 @@ async fn all<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Friction>, Actio
         .await
         .map_err(store_error)?
         .iter()
+        .filter(|(_, st)| st.status == Status::Present)
         .filter_map(|(id, st)| decode(id, st).ok())
         .collect();
     v.sort_by(|a, b| (a.at, &a.id).cmp(&(b.at, &b.id)));
@@ -321,6 +400,226 @@ async fn edit<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Output, A
     Ok(to_value(&f))
 }
 
+fn unknown(id: &str) -> ActionError {
+    ActionError::refusal("friction_unknown", format!("no friction {id}"))
+}
+
+fn invalid(message: &str) -> ActionError {
+    ActionError::refusal("proposal_invalid", message.to_string())
+}
+
+/// Control characters removed, ends trimmed; `None` when empty or over `max` characters.
+fn clean(raw: &str, max: usize) -> Option<String> {
+    let t: String = raw.chars().filter(|c| !c.is_control()).collect();
+    let t = t.trim();
+    (!t.is_empty() && t.chars().count() <= max).then(|| t.to_string())
+}
+
+fn list_of<'a>(input: &'a Value, key: &str) -> &'a [Value] {
+    match input {
+        Value::Object(o) => match o.get(key) {
+            Some(Value::List(l)) => l,
+            _ => &[],
+        },
+        _ => &[],
+    }
+}
+
+fn ids_of(input: &Value) -> Result<Vec<&str>, ActionError> {
+    let ids: Vec<&str> = list_of(input, "ids")
+        .iter()
+        .filter_map(|v| match v {
+            Value::Str(s) => Some(s.as_str()),
+            _ => None,
+        })
+        .collect();
+    if ids.is_empty() {
+        return Err(invalid("ids is empty"));
+    }
+    Ok(ids)
+}
+
+fn clear_proposal(id: &str) -> Vec<(String, String, Change)> {
+    PROPOSAL
+        .iter()
+        .map(|k| (CATEGORY.to_string(), id.to_string(), Change::field(k, b"")))
+        .collect()
+}
+
+fn outcome(done: &str, ok: Vec<String>, skipped: Vec<(String, &str)>) -> Output {
+    let row = |(id, why): (String, &str)| {
+        Value::Object(
+            [
+                ("id".to_string(), Value::Str(id)),
+                ("why".to_string(), Value::Str(why.into())),
+            ]
+            .into(),
+        )
+    };
+    Value::Object(
+        [
+            (
+                done.to_string(),
+                Value::List(ok.into_iter().map(Value::Str).collect()),
+            ),
+            (
+                "skipped".to_string(),
+                Value::List(skipped.into_iter().map(row).collect()),
+            ),
+        ]
+        .into(),
+    )
+}
+
+/// Stores a proposal on a `new` item; never touches status, text or ref (ST-94).
+async fn propose<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Output, ActionError> {
+    let id = arg(input, "id").unwrap_or_default();
+    let to = arg(input, "to");
+    let given = |k, max| arg(input, k).map(|v| clean(v, max));
+    let (text, link) = (given("text", 500), given("ref", 200));
+    if to.is_none() && text.is_none() && link.is_none() {
+        return Err(invalid("give at least one of to, text, ref"));
+    }
+    if to.is_some_and(|t| !PROPOSE_TO.contains(&t)) || text == Some(None) || link == Some(None) {
+        return Err(invalid(
+            "to is story, backlog or drop; text 1 to 500, ref 1 to 200 characters",
+        ));
+    }
+    let Some(f) = all(&ctx.store).await?.into_iter().find(|f| f.id == id) else {
+        return Err(unknown(id));
+    };
+    if f.status != "new" {
+        return Err(ActionError::refusal(
+            "friction_triaged",
+            format!("friction {id} is already {}", f.status),
+        ));
+    }
+    let prev: i64 = f
+        .proposal
+        .iter()
+        .find(|(k, _)| *k == "proposal_at")
+        .and_then(|(_, v)| v.parse().ok())
+        .unwrap_or(0);
+    let stamp = (ctx.clock.now() as i64).max(prev + 1).to_string();
+    let by = ctx.caller.clone().unwrap_or_else(|| "pilot".into());
+    let mut changes = Vec::new();
+    for (k, v) in [
+        ("proposal_to", to.map(str::to_string)),
+        ("proposal_text", text.flatten()),
+        ("proposal_ref", link.flatten()),
+        ("proposal_by", Some(by)),
+        ("proposal_at", Some(stamp)),
+    ] {
+        if let Some(v) = v {
+            changes.push((
+                CATEGORY.to_string(),
+                id.to_string(),
+                Change::field(k, v.as_bytes()),
+            ));
+        }
+    }
+    ctx.store.apply(&changes).await.map_err(apply_error)?;
+    let st = ctx.store.state(CATEGORY, id).await.map_err(store_error)?;
+    Ok(to_value(
+        &decode(id, &st.expect("just written")).expect("just written"),
+    ))
+}
+
+/// Applies the proposed text and ref (status stays `new`) of each item whose stamp still matches.
+async fn accept<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Output, ActionError> {
+    let ids = ids_of(input)?;
+    let stamps: Vec<i64> = list_of(input, "stamps")
+        .iter()
+        .filter_map(|v| match v {
+            Value::Int(n) => Some(*n),
+            _ => None,
+        })
+        .collect();
+    if stamps.len() != ids.len() {
+        return Err(invalid("stamps must hold one stamp per id"));
+    }
+    let mut rows = all(&ctx.store).await?;
+    let (mut done, mut skipped) = (Vec::new(), Vec::new());
+    for (id, at) in ids.into_iter().zip(stamps) {
+        let id = id.to_string();
+        let Some(f) = rows.iter_mut().find(|f| f.id == id) else {
+            skipped.push((id, "friction_unknown"));
+            continue;
+        };
+        let field = |f: &Friction, k: &str| {
+            f.proposal
+                .iter()
+                .find(|(c, _)| *c == k)
+                .map(|(_, v)| v.clone())
+        };
+        let why = if f.status != "new" {
+            Some("friction_triaged")
+        } else if f.proposal.is_empty() {
+            Some("proposal_none")
+        } else if field(f, "proposal_at") != Some(at.to_string()) {
+            Some("proposal_changed")
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            skipped.push((id, why));
+            continue;
+        }
+        let mut changes = clear_proposal(&id);
+        for (from, to) in [("proposal_text", "text"), ("proposal_ref", "ref")] {
+            if let Some(v) = field(f, from) {
+                changes.push((
+                    CATEGORY.to_string(),
+                    id.clone(),
+                    Change::field(to, v.as_bytes()),
+                ));
+            }
+        }
+        ctx.store.apply(&changes).await.map_err(apply_error)?;
+        f.proposal.clear();
+        done.push(id);
+    }
+    Ok(outcome("accepted", done, skipped))
+}
+
+async fn dismiss<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Output, ActionError> {
+    let mut rows = all(&ctx.store).await?;
+    let (mut done, mut skipped) = (Vec::new(), Vec::new());
+    for id in ids_of(input)? {
+        let Some(f) = rows.iter_mut().find(|f| f.id == id) else {
+            skipped.push((id.to_string(), "friction_unknown"));
+            continue;
+        };
+        if f.proposal.is_empty() {
+            skipped.push((id.to_string(), "proposal_none"));
+            continue;
+        }
+        ctx.store
+            .apply(&clear_proposal(id))
+            .await
+            .map_err(apply_error)?;
+        f.proposal.clear();
+        done.push(id.to_string());
+    }
+    Ok(outcome("dismissed", done, skipped))
+}
+
+async fn delete<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Output, ActionError> {
+    let mut rows = all(&ctx.store).await?;
+    let (mut done, mut skipped) = (Vec::new(), Vec::new());
+    for id in ids_of(input)? {
+        let Some(at) = rows.iter().position(|f| f.id == id) else {
+            skipped.push((id.to_string(), "friction_unknown"));
+            continue;
+        };
+        let gone = [(CATEGORY.to_string(), id.to_string(), Change::Delete)];
+        ctx.store.apply(&gone).await.map_err(apply_error)?;
+        rows.remove(at);
+        done.push(id.to_string());
+    }
+    Ok(outcome("deleted", done, skipped))
+}
+
 impl<S: Store> Module<S> for Inbox {
     fn id(&self) -> &'static str {
         "inbox"
@@ -379,7 +678,7 @@ impl<S: Store> Module<S> for Inbox {
                 )],
                 false,
             ),
-            descriptor(
+            pilot(descriptor(
                 "inbox.edit",
                 "Refines an open friction: its text and/or the story or PR it became.",
                 vec![
@@ -394,8 +693,8 @@ impl<S: Store> Module<S> for Inbox {
                 ],
                 entry_props(),
                 true,
-            ),
-            descriptor(
+            )),
+            pilot(descriptor(
                 "inbox.triage",
                 "Sends a friction to a story (provisional), the backlog, drops it, or closes it as done.",
                 vec![
@@ -404,7 +703,66 @@ impl<S: Store> Module<S> for Inbox {
                 ],
                 entry_props(),
                 true,
+            )),
+            descriptor(
+                "inbox.propose",
+                "Proposes, on a new friction, a target, a refined text and a group; changes no status, text or ref.",
+                vec![
+                    prop("id", "Friction id.", true, string(1, 200)),
+                    prop(
+                        "to",
+                        "`story`, `backlog` or `drop`.",
+                        false,
+                        words(&PROPOSE_TO),
+                    ),
+                    prop(
+                        "text",
+                        "Refined text (1 to 500 characters).",
+                        false,
+                        string(1, 500),
+                    ),
+                    prop(
+                        "ref",
+                        "Group label, shared by duplicates (1 to 200 characters).",
+                        false,
+                        string(1, 200),
+                    ),
+                ],
+                entry_props(),
+                true,
             ),
+            pilot(descriptor(
+                "inbox.accept",
+                "Applies the shown proposals' text and ref (status stays new); skips an item whose proposal moved.",
+                vec![
+                    ids_prop(),
+                    prop(
+                        "stamps",
+                        "The `proposal_at` of each id as shown, same order.",
+                        true,
+                        Schema::List(Box::new(Schema::Integer {
+                            minimum: None,
+                            maximum: None,
+                        })),
+                    ),
+                ],
+                outcome_props("accepted"),
+                true,
+            )),
+            pilot(descriptor(
+                "inbox.dismiss",
+                "Clears the proposals of the given frictions.",
+                vec![ids_prop()],
+                outcome_props("dismissed"),
+                true,
+            )),
+            pilot(descriptor(
+                "inbox.delete",
+                "Deletes the given frictions, whatever their status.",
+                vec![ids_prop()],
+                outcome_props("deleted"),
+                true,
+            )),
         ]
     }
 
@@ -419,6 +777,10 @@ impl<S: Store> Module<S> for Inbox {
                 "inbox.add" => add(&input, ctx).await,
                 "inbox.list" => list(&input, ctx).await,
                 "inbox.edit" => edit(&input, ctx).await,
+                "inbox.propose" => propose(&input, ctx).await,
+                "inbox.accept" => accept(&input, ctx).await,
+                "inbox.dismiss" => dismiss(&input, ctx).await,
+                "inbox.delete" => delete(&input, ctx).await,
                 _ => triage(&input, ctx).await,
             }
         })
