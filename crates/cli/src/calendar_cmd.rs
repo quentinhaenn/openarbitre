@@ -11,7 +11,7 @@ use arbitre_calendar::{CalError, Curl, Google, system_now};
 use arbitre_core::Clock;
 
 use crate::clock::SystemClock;
-use crate::modules::calendar::store;
+use crate::modules::calendar::{client, store};
 
 const USAGE: &str = "usage: arbitre calendar connect --client-id ID [--secret-stdin] | status | disconnect [--account ID]";
 /// Window of the `status` read.
@@ -54,7 +54,12 @@ fn connect(store: &arbitre_calendar::Store, rest: &[&str]) -> Result<String, Fai
             _ => return Err((2, USAGE.into())),
         }
     }
-    let id = id.ok_or((2, USAGE.to_string()))?;
+    // No `--client-id`: the configured client (env or `google-client.json`, ST-84 A-3).
+    let configured = if id.is_none() { client() } else { None };
+    let id = id
+        .map(String::from)
+        .or_else(|| configured.as_ref().map(|c| c.id.clone()))
+        .ok_or((2, USAGE.to_string()))?;
     let secret = if stdin_secret {
         let mut line = String::new();
         std::io::stdin().read_line(&mut line).map_err(|_| {
@@ -69,10 +74,10 @@ fn connect(store: &arbitre_calendar::Store, rest: &[&str]) -> Result<String, Fai
         }
         Some(line)
     } else {
-        None
+        configured.and_then(|c| c.secret)
     };
     let client = Client {
-        id,
+        id: &id,
         secret: secret.as_deref(),
     };
     let now_s = system_now() / 1000;
@@ -93,7 +98,7 @@ fn connect(store: &arbitre_calendar::Store, rest: &[&str]) -> Result<String, Fai
 }
 
 /// The program that opens a URL; `ARBITRE_OPEN` replaces it under `test-actions` only.
-fn opener(over: Option<OsString>, allowed: bool) -> OsString {
+pub(crate) fn opener(over: Option<OsString>, allowed: bool) -> OsString {
     match over {
         Some(b) if allowed => b,
         _ if cfg!(target_os = "macos") => "/usr/bin/open".into(),
@@ -101,7 +106,7 @@ fn opener(over: Option<OsString>, allowed: bool) -> OsString {
     }
 }
 
-fn launch(bin: &OsString, url: &str) {
+pub(crate) fn launch(bin: &OsString, url: &str) {
     let _ = Command::new(bin)
         .arg(url)
         .stdin(Stdio::null())

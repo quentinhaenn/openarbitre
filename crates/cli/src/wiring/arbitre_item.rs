@@ -1,16 +1,23 @@
 //! Foundation `arbitre.item.*` actions: read the piles, retire and restore edges
 //! (ST-A1 specs RG-STA1-1.3, 1.6, 5.1, 5.2).
 
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Actor, BadRecord, Edge, Item, ItemOp, ItemStatus, Property,
-    Recipient, Schema, StoredStatus, Value, apply_items, playable, read_edges, read_items, status,
-    unblocks, unblocks_direct,
+    ActionDescriptor, ActionError, Actor, BadRecord, Edge, Item, ItemOp, ItemStatus, ModuleStore,
+    Property, Recipient, Schema, StoredStatus, Value, apply_items, playable, read_edges,
+    read_items, status, unblocks, unblocks_direct,
 };
 
-use super::{Env, action, list, mutating, object, prop, string, text};
-use crate::store::{map_item, wait};
+use arbitre_memory::membership::Request;
+use arbitre_memory::ops;
+
+use super::item_project::{Fact, resolve};
+use super::memory::same_dir;
+use super::{Env, action, enabled, ids, list, mutating, object, prop, string, text};
+use crate::modules::agents::session_facts;
+use crate::store::{block_on, map_item, wait};
 
 fn flag(name: &str, description: &str) -> Property {
     prop(name, description, true, Schema::Boolean)
@@ -159,6 +166,27 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     ]),
                 ),
             ],
+        ),
+        action(
+            "arbitre.item.project",
+            "Project and environment of each item: the stored project, else the one of its agent's repository; the environment is read from the project.",
+            vec![],
+            vec![prop(
+                "items",
+                "Items not deleted, by id.",
+                true,
+                list(Schema::Object(vec![
+                    word("id", "Item id.", true),
+                    word("project", "Project name, empty for none.", true),
+                    word(
+                        "environment",
+                        "Environment of the project, empty for none.",
+                        true,
+                    ),
+                    word("basis", "set, proven, declared or none.", true),
+                    flag("project_unknown", "The stored project no longer exists."),
+                ])),
+            )],
         ),
         edge_op(
             "arbitre.item.edge.retire",
@@ -355,8 +383,100 @@ fn wait_apply(env: &Env<'_>, op: ItemOp) -> Result<Vec<arbitre_core::Write>, Act
     crate::store::block_on(fut)?.map_err(map_item)
 }
 
+/// The facts of every item that is not deleted: stored project, gesture and its session's repo.
+fn project_facts(env: &Env<'_>) -> Result<Vec<Fact>, ActionError> {
+    let (items, _) = wait(read_items(env.store))?;
+    let plan = ModuleStore::new(env.store, "plan", env.author, env.clock);
+    let stored: BTreeMap<String, String> = wait(plan.records("item"))?
+        .into_iter()
+        .filter_map(|(id, st)| Some((id, arbitre_plan::project_of(&st)?)))
+        .collect();
+    let mut gestures = BTreeMap::new();
+    if ids(env.modules).contains(&"agents") && enabled(env.store, env.modules)?.contains("agents") {
+        let view = ModuleStore::new(env.store, "agents", env.author, env.clock);
+        let sessions = block_on(session_facts(&view, env.clock.now()))??;
+        for (id, st) in wait(view.records("gesture"))? {
+            let t = |k: &str| st.text(k).unwrap_or_default();
+            let named = sessions.iter().find(|s| s.id == t("session"));
+            let request = Request {
+                id: id.clone(),
+                verified: t("verified") == "1",
+                session_repo: named.map(|s| s.repo.clone()),
+                declared_repo: t("repo"),
+            };
+            gestures.insert(id, request);
+        }
+    }
+    Ok(items
+        .into_iter()
+        .filter(|i| i.stored != StoredStatus::Deleted)
+        .map(|i| Fact {
+            stored: stored.get(&i.id).cloned(),
+            gesture: gestures.remove(&i.id),
+            id: i.id,
+        })
+        .collect())
+}
+
+fn item_project(env: &Env<'_>) -> Result<Value, ActionError> {
+    let facts = project_facts(env)?;
+    let projects = wait(ops::projects(env.store))?;
+    // One canonical-path check per distinct pair of texts.
+    let seen = RefCell::new(BTreeMap::new());
+    let same = |a: &str, b: &str| {
+        *seen
+            .borrow_mut()
+            .entry((a.to_string(), b.to_string()))
+            .or_insert_with(|| same_dir(a, b))
+    };
+    let rows = resolve(&facts, &projects, &same).into_iter().map(|r| {
+        object([
+            ("id", Value::Str(r.id)),
+            ("project", Value::Str(r.project)),
+            ("environment", Value::Str(r.environment)),
+            ("basis", Value::Str(r.basis.into())),
+            ("project_unknown", Value::Bool(r.unknown)),
+        ])
+    });
+    Ok(object([("items", Value::List(rows.collect()))]))
+}
+
+/// The environment of each item whose project is known (ST-15b); `None` when the store cannot
+/// be read. Opens the store itself: the plan module holds no handle on it.
+pub fn item_environments(_ids: &[String]) -> Option<BTreeMap<String, String>> {
+    let path = crate::modules::agents::store_path().ok()?;
+    let store = crate::store::open_existing(&path).ok()??;
+    let modules = crate::modules::all();
+    let clock = crate::clock::SystemClock;
+    let env = Env {
+        store: &store,
+        clock: &clock,
+        author: arbitre_core::Author::CliUser,
+        modules: &modules,
+        #[cfg(feature = "test-actions")]
+        caller: None,
+    };
+    let facts = project_facts(&env).ok()?;
+    let projects = wait(ops::projects(&store)).ok()?;
+    let seen = RefCell::new(BTreeMap::new());
+    let same = |a: &str, b: &str| {
+        *seen
+            .borrow_mut()
+            .entry((a.to_string(), b.to_string()))
+            .or_insert_with(|| same_dir(a, b))
+    };
+    let rows = resolve(&facts, &projects, &same);
+    Some(
+        (rows.into_iter())
+            .filter(|r| !r.environment.is_empty())
+            .map(|r| (r.id, r.environment))
+            .collect(),
+    )
+}
+
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
     match name {
+        "arbitre.item.project" => item_project(env),
         "arbitre.item.list" => list_items(&input, env),
         "arbitre.item.show" => show(&input, env),
         "arbitre.item.where" => where_were_we(env),

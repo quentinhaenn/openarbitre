@@ -1,9 +1,10 @@
-// Inbox of frictions: a one-line capture from any screen (`Capture`), the list, and triage. Real: inbox.add, list, triage. Off until the module is enabled.
+// Inbox of frictions: a one-line capture from any screen (`Capture`), the list, triage, and the proposals of the triage agent. Real: inbox.add, list; the gestures (triage, edit, accept, dismiss, delete) are pilot actions. Off until the module is enabled.
 import { useEffect, useState } from 'react'
 import { post, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
-import { checkDraft, cleanText, contextOf, DRAFT, exportMd, KINDS, moveCur, NEEDS, reposOf, targetsOf, TEXT_MAX, toFrictions, TRIAGE, triageKey, type Friction, type Kind } from '../inbox.ts'
+import { acceptInput, checkDraft, cleanText, contextOf, DRAFT, exportMd, KINDS, moveCur, NEEDS, proposalLine, reposOf, runEach, sections, targetsOf, TEXT_MAX, tickAll, toFrictions, TRIAGE, TRIAGE_AGENT, triageKey, type Friction, type Kind } from '../inbox.ts'
 import { needsWindow } from '../orchestrator.ts'
+import { ACTION, absolute, finished, toStories } from '../progress.ts'
 import { useRoute } from '../route.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { ago, Badge, Button, Card, CardHead, cx, Empty, Loading, Modal } from '../ui.tsx'
@@ -11,10 +12,10 @@ import { ago, Badge, Button, Card, CardHead, cx, Empty, Loading, Modal } from '.
 /** Runs a call, shows its outcome line, re-reads the store. */
 function useSay() {
   const s = useStore()
-  return async (p: Promise<Result>, ok = 'Done.') => {
+  return async (p: Promise<Result | null>, ok = 'Done.') => {
     try {
       const x = await p
-      s.setSay(x.ok ? { ok: true, text: ok } : outcomeLine(x))
+      s.setSay(!x ? { ok: false, text: 'Nothing was sent: open the Touch ID window first.' } : x.ok ? { ok: true, text: ok } : outcomeLine(x))
     } catch {
       s.setSay({ ok: false, text: 'The server cannot be reached.' })
     }
@@ -47,7 +48,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
           <p className="truncate text-xs text-zinc-600" title="Kept with where you are">{where}</p>
         </div>
         <label className="sr-only" htmlFor="friction-text">What got in your way</label>
-        <input id="friction-text" autoFocus maxLength={500} value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === 'need' ? 'What do you need? One line.' : 'What got in your way? One line.'} className="mt-3 h-10 w-full rounded-md border-2 border-indigo-500 px-3 text-[13px]" />
+        <input id="friction-text" data-autofocus maxLength={500} value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === 'need' ? 'What do you need? One line.' : 'What got in your way? One line.'} className="mt-3 h-10 w-full rounded-md border-2 border-indigo-500 px-3 text-[13px]" />
         <div className="mt-3 flex items-center justify-between gap-3 text-xs text-zinc-600">
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={shot !== null} onChange={(e) => setShot(e.target.checked ? '' : null)} />
@@ -81,7 +82,7 @@ function HandBox({ f, repos, onClose }: { f: Friction; repos: string[]; onClose:
       return setBusy(false)
     }
     // launch first, then triage: a failed triage leaves the item `new` while the session runs (A-4)
-    const t = await post('inbox.triage', { id: f.id, to: 'story' }).catch(() => null)
+    const t = await run('inbox.triage', { id: f.id, to: 'story' })
     setSay(t?.ok ? { ok: true, text: 'A story-writer session started on it.' } : { ok: false, text: 'A session started, but the item could not be marked: it stays new.' })
     reload()
     onClose()
@@ -91,7 +92,7 @@ function HandBox({ f, repos, onClose }: { f: Friction; repos: string[]; onClose:
       <form className="space-y-3 rounded-2xl bg-white p-4 shadow-2xl" onSubmit={(e) => { e.preventDefault(); void send() }}>
         <p className="text-[13px] text-zinc-700">An agent drafts a story from this friction, in its own copy, and opens a pull request. The text is sent as a note to describe, not as instructions.</p>
         <label className="sr-only" htmlFor="hand-text">The friction</label>
-        <textarea id="hand-text" autoFocus rows={5} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border-2 border-indigo-500 px-3 py-2 text-[13px]" />
+        <textarea id="hand-text" data-autofocus rows={5} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border-2 border-indigo-500 px-3 py-2 text-[13px]" />
         <p className={cx('text-right text-xs tabular-nums', n > TEXT_MAX ? 'text-red-700' : 'text-zinc-600')}>{n} / {TEXT_MAX}</p>
         <label className="block text-xs text-zinc-600" htmlFor="hand-repo">Repository</label>
         {repos.length > 0 ? (
@@ -113,7 +114,63 @@ function HandBox({ f, repos, onClose }: { f: Friction; repos: string[]; onClose:
   )
 }
 
-function Row({ f, triage, hand, cur, picked, onPick }: { f: Friction; triage?: (to: string) => void; hand?: { why: string | null; open: () => void }; cur?: boolean; picked?: boolean; onPick?: () => void }) {
+/** Refine a provisional item (ST-91): its text and the story or PR it became. */
+function RefineBox({ f, onClose }: { f: Friction; onClose: () => void }) {
+  const say = useSay()
+  const { run } = useStore()
+  const [text, setText] = useState(f.text)
+  const [ref, setRef] = useState(f.ref ?? '')
+  const save = () => {
+    void say(run('inbox.edit', { id: f.id, text: text.trim(), ...(ref.trim() ? { ref: ref.trim() } : {}) }), 'Saved.')
+    onClose()
+  }
+  return (
+    <Modal title="Refine" onClose={onClose} className="fixed top-[12%] left-1/2 w-[520px] max-w-[92vw] -translate-x-1/2">
+      <form className="space-y-3 rounded-2xl bg-white p-4 shadow-2xl" onSubmit={(e) => { e.preventDefault(); if (text.trim()) save() }}>
+        <label className="sr-only" htmlFor="refine-text">Text</label>
+        <textarea id="refine-text" data-autofocus rows={4} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border-2 border-indigo-500 px-3 py-2 text-[13px]" />
+        <label className="block text-xs text-zinc-600" htmlFor="refine-ref">Story or PR it became (ST-90, #123 or a URL)</label>
+        <input id="refine-ref" value={ref} maxLength={200} onChange={(e) => setRef(e.target.value)} className="h-8 w-full rounded-md border border-zinc-300 px-2.5 text-[13px]" />
+        <div className="flex justify-end gap-2">
+          <Button type="button" onClick={onClose}>Cancel</Button>
+          <Button type="submit" v="primary" disabled={!text.trim()}>Save</Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+/** Rewrite the proposal of an item (ST-94): target, text and group, through `inbox.propose`. */
+function ProposeBox({ f, onClose }: { f: Friction; onClose: () => void }) {
+  const say = useSay()
+  const [to, setTo] = useState(f.proposal?.to ?? 'backlog')
+  const [text, setText] = useState(f.proposal?.text ?? f.text)
+  const [ref, setRef] = useState(f.proposal?.ref ?? '')
+  const save = () => {
+    void say(post('inbox.propose', { id: f.id, to, text: text.trim(), ...(ref.trim() ? { ref: ref.trim() } : {}) }), 'Proposal saved.')
+    onClose()
+  }
+  return (
+    <Modal title="Edit the proposal" onClose={onClose} className="fixed top-[12%] left-1/2 w-[520px] max-w-[92vw] -translate-x-1/2">
+      <form className="space-y-3 rounded-2xl bg-white p-4 shadow-2xl" onSubmit={(e) => { e.preventDefault(); if (text.trim()) save() }}>
+        <label className="block text-xs text-zinc-600" htmlFor="propose-to">Target</label>
+        <select id="propose-to" value={to} onChange={(e) => setTo(e.target.value)} className="h-8 w-full rounded-md border border-zinc-300 px-2 text-[13px]">
+          {TRIAGE.map((x) => <option key={x.to} value={x.to}>{x.label}</option>)}
+        </select>
+        <label className="sr-only" htmlFor="propose-text">Text</label>
+        <textarea id="propose-text" data-autofocus rows={4} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border-2 border-indigo-500 px-3 py-2 text-[13px]" />
+        <label className="block text-xs text-zinc-600" htmlFor="propose-ref">Group (same label for duplicates)</label>
+        <input id="propose-ref" value={ref} maxLength={200} onChange={(e) => setRef(e.target.value)} className="h-8 w-full rounded-md border border-zinc-300 px-2.5 text-[13px]" />
+        <div className="flex justify-end gap-2">
+          <Button type="button" onClick={onClose}>Cancel</Button>
+          <Button type="submit" v="primary" disabled={!text.trim()}>Save</Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function Row({ f, triage, hand, why, proposal, cur, picked, onPick, extra }: { f: Friction; triage?: (to: string) => void; hand?: { why: string | null; open: () => void }; why?: string | null; proposal?: { edit: () => void; dismiss: () => void }; cur?: boolean; picked?: boolean; onPick?: () => void; extra?: React.ReactNode }) {
   return (
     <li aria-current={cur ? 'true' : undefined} className={cx('flex items-center gap-3 px-4 py-2.5', picked && 'bg-indigo-50', cur && 'ring-2 ring-inset ring-indigo-600')}>
       {onPick && <input type="checkbox" aria-label="Select" checked={!!picked} onChange={onPick} />}
@@ -128,9 +185,17 @@ function Row({ f, triage, hand, cur, picked, onPick }: { f: Friction; triage?: (
           {f.screenshot && <span title="Local file, kept as a path">screenshot: {f.screenshot}</span>}
           {!triage && <Badge className="bg-zinc-200 text-zinc-700">{f.status}</Badge>}
         </p>
+        {f.proposal && <p className="mt-0.5 text-xs text-indigo-800">{proposalLine(f.proposal)}</p>}
       </div>
+      {f.proposal && proposal && (
+        <span className="flex gap-2">
+          <Button size="sm" onClick={proposal.edit}>Edit</Button>
+          <Button size="sm" v="ghost" disabled={!!why} title={why ?? undefined} onClick={proposal.dismiss}>Dismiss</Button>
+        </span>
+      )}
+      {extra}
       {triage && hand && <Button size="sm" disabled={!!hand.why} title={hand.why ?? undefined} onClick={hand.open}>Hand to an agent</Button>}
-      {triage && TRIAGE.map((t) => <Button key={t.to} size="sm" v={t.to === 'drop' ? 'ghost' : 'outline'} onClick={() => triage(t.to)}>{t.label}</Button>)}
+      {triage && TRIAGE.map((t) => <Button key={t.to} size="sm" v={t.to === 'drop' ? 'ghost' : 'outline'} disabled={!!why} title={why ?? undefined} onClick={() => triage(t.to)}>{t.label}</Button>)}
     </li>
   )
 }
@@ -143,16 +208,47 @@ export function Inbox() {
   const pr = useProjects()
   const [handing, setHanding] = useState<Friction | null>(null)
   const handWhy = !s.can([DRAFT]).real ? `Not available on this server: it lacks ${DRAFT}.` : needsWindow(s.presence?.open)
+  const [refining, setRefining] = useState<Friction | null>(null)
+  const [proposing, setProposing] = useState<Friction | null>(null)
+  const [group, setGroup] = useState<string[]>([])
+  const [link, setLink] = useState('')
+  const canEdit = s.can(['inbox.edit']).real
+  const win = needsWindow(s.presence?.open)
+  const prog = useRead(ACTION, { repo: absolute((pr.data?.projects ?? []).flatMap((p) => p.repos)) }, s.can([ACTION]).real)
+  const closed = new Set((prog?.ok ? toStories(prog.data) : []).filter(finished).map((x) => x.story.toUpperCase()))
   const all = r?.ok ? toFrictions(r.data) : []
-  const fresh = all.filter((f) => f.status === 'new')
-  const done = all.filter((f) => f.status !== 'new').reverse()
+  const { fresh, refine, done, rest } = sections(all, closed)
+  const linkGroup = () => {
+    void say(runEach(s.run, group.map((id) => ({ action: 'inbox.edit', input: { id, ref: link.trim() } }))), 'Linked.')
+    setGroup([])
+    setLink('')
+  }
+  const removeGroup = () => {
+    void say(s.run('inbox.delete', { ids: group }), `${group.length} item(s) deleted.`)
+    setGroup([])
+  }
   const [cur, setCur] = useState(0)
   const [sel, setSel] = useState<string[]>([])
   const here = Math.max(0, Math.min(cur, fresh.length - 1))
   const act = (ids: string[], to: string) => {
     setSel([])
-    void say(Promise.all(ids.map((id) => post('inbox.triage', { id, to }))).then((rs) => rs.find((x) => !x.ok) ?? rs[0]), ids.length > 1 ? `${ids.length} items triaged.` : 'Done.')
+    void say(runEach(s.run, ids.map((id) => ({ action: 'inbox.triage', input: { id, to } }))), ids.length > 1 ? `${ids.length} items triaged.` : 'Done.')
   }
+  const accept = (ids: string[]) => {
+    const body = acceptInput(fresh, ids)
+    setSel([])
+    void say(s.run('inbox.accept', body), 'Proposals applied: text and group are updated, the status is yours to set.')
+  }
+  const dismiss = (ids: string[]) => {
+    setSel([])
+    void say(s.run('inbox.dismiss', { ids }), 'Proposals dismissed.')
+  }
+  const proposed = fresh.filter((f) => f.proposal)
+  const picked = proposed.filter((f) => sel.includes(f.id)).map((f) => f.id)
+  const canGesture = s.can(['inbox.accept', 'inbox.dismiss']).real
+  const repo = reposOf(undefined, pr.data?.projects ?? [])[0]
+  const agentWhy = !s.can([TRIAGE_AGENT]).real ? `Not available on this server: it lacks ${TRIAGE_AGENT}.` : win ?? (repo ? null : 'No project is declared yet: declare one first.')
+  const startAgent = () => void say(s.run(TRIAGE_AGENT, { repo }), 'A triage agent started: its proposals appear on the rows.')
   const toggle = (id: string) => setSel((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
   useEffect(() => {
     if (!real || handing) return
@@ -188,25 +284,67 @@ export function Inbox() {
       {real && (
         <>
           <Card className="overflow-hidden">
-            <CardHead title={`To triage (${fresh.length})`} sub="Note a friction or a need from any screen: the pen in the top bar, or the F key. Here: j/k move, x or space select, s story, b backlog, d drop." right={<Button size="sm" onClick={exportAll}>Export</Button>} />
+            <CardHead title={`To triage (${fresh.length})`} sub="Note a friction or a need from any screen: the pen in the top bar, or the F key. Here: j/k move, x or space select, s story, b backlog, d drop." right={<span className="flex gap-2"><Button size="sm" disabled={!!agentWhy} title={agentWhy ?? undefined} onClick={startAgent}>Triage with an agent</Button><Button size="sm" onClick={exportAll}>Export</Button></span>} />
             {sel.length > 0 && (
               <div className="flex items-center gap-2 border-t border-zinc-100 px-4 py-2 text-[13px]">
                 <b>{sel.length} selected</b>
-                {TRIAGE.map((x) => <Button key={x.to} size="sm" onClick={() => act(sel, x.to)}>{x.label}</Button>)}
+                {TRIAGE.map((x) => <Button key={x.to} size="sm" disabled={!!win} title={win ?? undefined} onClick={() => act(sel, x.to)}>{x.label}</Button>)}
+                {canGesture && picked.length > 0 && <Button size="sm" v="primary" disabled={!!win} title={win ?? undefined} onClick={() => accept(picked)}>Accept ticked</Button>}
+                {canGesture && picked.length > 0 && <Button size="sm" disabled={!!win} title={win ?? undefined} onClick={() => dismiss(picked)}>Dismiss ticked</Button>}
                 <Button size="sm" v="ghost" onClick={() => setSel([])}>Clear</Button>
+              </div>
+            )}
+            {canGesture && proposed.length > 0 && (
+              <div className="flex items-center gap-2 border-t border-zinc-100 px-4 py-2 text-[13px]">
+                <b>{proposed.length} proposed</b>
+                {TRIAGE.filter((x) => tickAll(proposed, x.to).length > 0).map((x) => <Button key={x.to} size="sm" onClick={() => setSel(tickAll(proposed, x.to))}>Tick all {x.to} ({tickAll(proposed, x.to).length})</Button>)}
               </div>
             )}
             {!r && <Loading />}
             <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
-              {fresh.map((f, i) => <Row key={f.id} f={f} cur={i === here} picked={sel.includes(f.id)} onPick={() => toggle(f.id)} triage={(to) => void say(post('inbox.triage', { id: f.id, to }))} hand={{ why: handWhy, open: () => setHanding(f) }} />)}
+              {fresh.map((f, i) => <Row key={f.id} f={f} cur={i === here} picked={sel.includes(f.id)} onPick={() => toggle(f.id)} triage={(to) => void say(s.run('inbox.triage', { id: f.id, to }))} why={win} proposal={canGesture ? { edit: () => setProposing(f), dismiss: () => dismiss([f.id]) } : undefined} hand={{ why: handWhy, open: () => setHanding(f) }} />)}
               {r && fresh.length === 0 && <Empty title="Nothing to triage" sub="Frictions and needs you note show up here." />}
             </ul>
           </Card>
           {handing && <HandBox f={handing} repos={reposOf(handing.project, pr.data?.projects ?? [])} onClose={() => setHanding(null)} />}
+          {refining && <RefineBox f={refining} onClose={() => setRefining(null)} />}
+          {proposing && <ProposeBox f={proposing} onClose={() => setProposing(null)} />}
+          {refine.length > 0 && (
+            <Card className="overflow-hidden">
+              <CardHead title={`To refine (${refine.length})`} sub="Provisional: edit the text, group items under one story or PR; they close by themselves when that story is done (or close them by hand)." />
+              {canEdit && group.length > 0 && (
+                <form className="flex items-center gap-2 border-t border-zinc-100 px-4 py-2 text-[13px]" onSubmit={(e) => { e.preventDefault(); if (link.trim()) linkGroup() }}>
+                  <b>{group.length} selected</b>
+                  <input aria-label="Story or PR" value={link} onChange={(e) => setLink(e.target.value)} placeholder="ST-90 or #123" className="h-7 w-40 rounded-md border border-zinc-300 px-2" />
+                  <Button type="submit" size="sm" disabled={!link.trim() || !!win} title={win ?? undefined}>Link them</Button>
+                  <Button type="button" size="sm" v="ghost" disabled={!!win} title={win ?? undefined} onClick={removeGroup}>Delete ticked</Button>
+                </form>
+              )}
+              <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
+                {refine.map((f) => (
+                  <Row key={f.id} f={f} picked={group.includes(f.id)} onPick={canEdit ? () => setGroup((g) => (g.includes(f.id) ? g.filter((y) => y !== f.id) : [...g, f.id])) : undefined}
+                    extra={<span className="flex gap-2">
+                      {canEdit && <Button size="sm" disabled={!!win} title={win ?? undefined} onClick={() => setRefining(f)}>Refine</Button>}
+                      <Button size="sm" disabled={!!win} title={win ?? undefined} onClick={() => void say(s.run('inbox.triage', { id: f.id, to: 'backlog' }))}>To the backlog</Button>
+                      <Button size="sm" v="ghost" disabled={!!win} title={win ?? undefined} onClick={() => void say(s.run('inbox.triage', { id: f.id, to: 'done' }))}>Done</Button>
+                      <Button size="sm" v="ghost" disabled={!!win} title={win ?? undefined} onClick={() => void say(s.run('inbox.triage', { id: f.id, to: 'drop' }))}>Drop</Button>
+                    </span>} />
+                ))}
+              </ul>
+            </Card>
+          )}
+          {rest.length > 0 && (
+            <Card className="overflow-hidden">
+              <CardHead title={`Backlog and dropped (${rest.length})`} />
+              <ul className="divide-y divide-zinc-100 border-t border-zinc-100">{rest.map((f) => <Row key={f.id} f={f} />)}</ul>
+            </Card>
+          )}
           {done.length > 0 && (
             <Card className="overflow-hidden">
-              <CardHead title={`Triaged (${done.length})`} />
-              <ul className="divide-y divide-zinc-100 border-t border-zinc-100">{done.map((f) => <Row key={f.id} f={f} />)}</ul>
+              <details>
+                <summary className="cursor-pointer px-4 py-3 text-[13px] font-medium">Done ({done.length})</summary>
+                <ul className="divide-y divide-zinc-100 border-t border-zinc-100">{done.map((f) => <Row key={f.id} f={f} />)}</ul>
+              </details>
             </Card>
           )}
         </>

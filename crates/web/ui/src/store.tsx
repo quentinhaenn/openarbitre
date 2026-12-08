@@ -1,6 +1,6 @@
 // Page state: everything shown comes from `arbitre serve`, re-read on each change of the store.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { changes, list, num, pilot, post, read, str, Unreachable, type Obj, type Result } from './api.ts'
+import { changes, hasSecret, list, num, pilot, post, read, setOnPresenceLost, str, Unreachable, type Obj, type Result } from './api.ts'
 import { byDeferral, goPlan, liveCheck, LIVE_SAID, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
 import { availability, catalogueOf, modulesOf, type Availability, type Mod } from './greyed.ts'
 import { ACTION, toProjects, type Projects } from './projects.ts'
@@ -41,9 +41,11 @@ type Value = {
   /** "Check live state" on an unknown outcome: settle lost runs, re-read sources, re-read cards. */
   checkLive: () => Promise<void>
   /** A pilot action that is not about one request (settings): window first, then the pilot route. */
-  setting: (action: string, input: Obj) => Promise<void>
+  setting: (action: string, input: Obj) => Promise<boolean>
   /** A read-only pilot action (settings): the window first, then the answer; `null` if no window. */
   readSetting: (action: string) => Promise<Result | null>
+  /** Open the Touch ID window (prompt) unless this page already holds it; true when open. */
+  reopenWindow: (why: string) => Promise<boolean>
   /** Answer the open phase decision of a story (`agents.chantier.decide`); the buttons wait for the open window. */
   decide: (chantier: string, option: string, note?: string, project?: string, extend?: boolean) => Promise<boolean>
   /** A pilot action whose result the caller shows (message box, start, retire): window open, else nothing is sent (A-7, no prompt); null when it did not run. */
@@ -181,7 +183,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const ensureWindow = useCallback(
     async (why: string) => {
-      if (presence?.open) return true
+      if (presence?.open && hasSecret()) return true // open without our secret (reload): reopen
       return askTouch({
         title: 'Touch ID',
         why,
@@ -193,6 +195,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     [presence?.open, askTouch],
   )
+
+  // A refused pilot call (window closed, or secret lost on reload): ask to reopen, once at a time.
+  useEffect(() => {
+    setOnPresenceLost(() => {
+      if (!touchAsk && !busy.current) void ensureWindow('The Touch ID window must be reopened on this page.')
+    })
+    return () => setOnPresenceLost(null)
+  }, [touchAsk, ensureWindow])
 
   // One pilot action at a time: a second click while a prompt is open must not replace it.
   const alone = useCallback(async (f: () => Promise<void>) => {
@@ -242,11 +252,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [alone, ensureWindow, askConfirm, askTouch, finish],
   )
 
+  /** True when the server accepted the change. */
   const setting = useCallback(
-    (action: string, input: Obj) => alone(async () => {
-      if (!(await ensureWindow('Open the Touch ID window to change a setting.'))) return
-      await finish(await pilot(action, { input }))
-    }),
+    async (action: string, input: Obj): Promise<boolean> => {
+      let ok = false
+      await alone(async () => {
+        if (!(await ensureWindow('Open the Touch ID window to change a setting.'))) return
+        const r = await pilot(action, { input })
+        ok = r.ok
+        await finish(r)
+      })
+      return ok
+    },
     [alone, ensureWindow, finish],
   )
   const readSetting = useCallback(
@@ -322,8 +339,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [presence?.open, finish, ensureWindow, refresh])
 
   const value = useMemo<Value>(
-    () => ({ conn, gen, catalogue, modules, switchModule, can: (n) => availability(catalogue, n, modules), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, decide, run, runInWindow, enrolHere, removeKey, toggleWindow, reload }),
-    [conn, gen, catalogue, modules, switchModule, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, decide, run, runInWindow, enrolHere, removeKey, toggleWindow, reload],
+    () => ({ conn, gen, catalogue, modules, switchModule, can: (n) => availability(catalogue, n, modules), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, reopenWindow: ensureWindow, decide, run, runInWindow, enrolHere, removeKey, toggleWindow, reload }),
+    [conn, gen, catalogue, modules, switchModule, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, ensureWindow, decide, run, runInWindow, enrolHere, removeKey, toggleWindow, reload],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

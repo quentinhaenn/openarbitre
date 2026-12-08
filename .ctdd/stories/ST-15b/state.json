@@ -1,0 +1,105 @@
+{
+  "feature": "ST-15b \u2014 Write planned blocks to Google Calendar (focus time)",
+  "started_at": "2026-12-08T00:00:00+00:00",
+  "source": ".ctdd/cadre/04_plan.md row 11; .ctdd/stories/ST-15a (names the work)",
+  "cycle": "full",
+  "size": "M",
+  "ddd_zone": "full",
+  "current_phase": 7,
+  "depends_on": [
+    "ST-15a PR 2 and PR 3, ST-14 (for T-5 and later; T-1 to T-4 do not need them; not on main on 2026-12-08)",
+    "item to environment join (ST-86) or a pilot stopgap, Q-6 (T-5)",
+    "ST-10, ST-15a PR 1, ST-84 (merged)"
+  ],
+  "phases": {
+    "1_story": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-15b/01_story.md",
+      "note": "decisions D-1..D-5, open question Q-6 (item to environment join)"
+    },
+    "2_specs": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-15b/02_specs.md",
+      "note": "Google behaviours marked (verify) are checked in T-0 (before T-3) and T-6"
+    },
+    "3_architecture": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-15b/03_architecture.md"
+    },
+    "4_devil_advocate": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-15b/05_devil.md",
+      "note": "11 findings adopted; pilot decisions 2026-12-08 folded in"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-15b/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "todo"
+    },
+    "7_implementation": {
+      "status": "in_progress"
+    }
+  },
+  "tasks": {
+    "T-0": {
+      "status": "done",
+      "note": "live spike run with the pilot on 2026-12-08; results in docs/contract/ST-15b.md (PR #356); probe 6 (focusTime on primary) left to T-6",
+      "at": "2026-12-08T12:00:00Z",
+      "pr": 356
+    },
+    "T-1": {
+      "status": "done",
+      "note": "verbs, json body, headers in the curl transport; tests in http.rs and cli calendar.rs",
+      "at": "2026-12-08T12:00:00Z",
+      "pr": 1
+    },
+    "T-2": {
+      "status": "done",
+      "note": "own_key/written/etag in events.rs, eventid.rs (event_id, well_formed); FIELDS extended; PR A1",
+      "at": "2026-12-08T12:00:00Z",
+      "pr": 1
+    },
+    "T-3": {
+      "status": "done",
+      "note": "write client in google/write.rs: guard, If-Match, no mail, 409 restore, focusTime fallback; PR A2",
+      "at": "2026-12-08T18:00:00Z",
+      "pr": 1
+    },
+    "T-4": {
+      "status": "done",
+      "note": "GoogleAgenda write side, explicit bindings only, shared port table on sim and Google; one target until Block carries its environment (PR B); PR A2",
+      "at": "2026-12-08T18:00:00Z",
+      "pr": 1
+    },
+    "T-5": {
+      "status": "done",
+      "note": "actions plan.blocks.preview and plan.blocks.apply (not plan.calendar.*: case 51 forbids 'calendar' in a catalogue name), block environment through the ST-101 resolver; PR B",
+      "at": "2026-12-08T21:00:00Z",
+      "pr": 2
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "live S3 checks, pilot gesture",
+      "at": "2026-12-08T00:00:00Z"
+    },
+    "T-7": {
+      "status": "done",
+      "note": "Today button: preview by environment, apply with Touch ID (CalendarSync.tsx); PR B",
+      "at": "2026-12-08T21:00:00Z",
+      "pr": 2
+    },
+    "T-8": {
+      "status": "done",
+      "note": "contract text, glossary, pilot_only/ST-15b.txt; PR B",
+      "at": "2026-12-08T21:00:00Z",
+      "pr": 2
+    }
+  },
+  "plan": {
+    "effort": "about 4 h with agents (T-0 15 min with the pilot, both environments, button)",
+    "delivery": "T-0 spike first; PR A = T-1 to T-4; PR B = T-5, T-7, T-8 once ST-15a PR 2/3, ST-14 and the environment resolver are available; T-6 between",
+    "watch": "Google behaviours marked (verify), checked in T-0; an external write on two accounts: first live apply only on the pilot's go; Q-6 (no item-to-environment link on main)"
+  }
+}

@@ -1,11 +1,12 @@
 // Small primitives (Tailwind, native <dialog>). Contrast is verified for the Light theme only (other themes: ST-77, ported as is).
 import { CircleDot, Hand, HelpCircle, Lock, ShieldAlert, X, Zap, GitMerge, FlaskConical } from 'lucide-react'
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { levelOf, type Card as RequestCard } from './card.ts'
 import { GREYED, type GreyedId } from './greyed.ts'
 import { levelSplit } from './levels.ts'
 import { offSentence } from './modules.ts'
 import { href } from './route.ts'
+import { addTarget, removeTarget } from './settings.ts'
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 
@@ -90,6 +91,8 @@ export function Modal({ title, onClose, className, children }: { title: string; 
   useEffect(() => {
     const d = ref.current
     d?.showModal()
+    // React's autoFocus runs before showModal and is lost: focus the marked field once open.
+    d?.querySelector<HTMLElement>('[data-autofocus]')?.focus()
     return () => d?.close()
   }, [])
   return (
@@ -178,3 +181,45 @@ export const ago = (ms: number, now = Date.now()) => {
   const m = Math.max(0, Math.round((now - ms) / 60000))
   return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`
 }
+
+/** A list of unique labels as chips: Enter (or leaving the field) adds the typed text, × removes one. `options` feed a native suggestion list. */
+export function ChipInput({ label, values, onChange, tone, clean = (t) => t, onType, options = [], disabled, placeholder }: { label: string; values: string[]; onChange: (v: string[]) => void; tone?: (v: string) => string; clean?: (t: string) => string; onType?: (t: string) => void; options?: string[]; disabled?: boolean; placeholder?: string }) {
+  const [draft, setDraft] = useState('')
+  const list = useId()
+  const add = () => {
+    onChange(addTarget(values, clean(draft)))
+    setDraft('')
+  }
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-md border border-zinc-300 bg-white p-1.5">
+      {values.map((v) => (
+        <span key={v} className={cx('inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2.5 text-[13px] ring-1', tone?.(v) ?? 'bg-zinc-100 text-zinc-800 ring-zinc-200')}>
+          {v}
+          <button type="button" aria-label={`Remove ${v}`} disabled={disabled} onClick={() => onChange(removeTarget(values, v))} className="cursor-pointer rounded-full p-0.5 hover:bg-black/10 disabled:cursor-not-allowed"><X className="size-3" aria-hidden /></button>
+        </span>
+      ))}
+      <input
+        aria-label={label}
+        list={list}
+        value={draft}
+        disabled={disabled}
+        placeholder={placeholder}
+        onChange={(e) => { setDraft(e.target.value); onType?.(e.target.value) }}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }}
+        onBlur={add}
+        className="h-7 min-w-40 flex-1 bg-transparent px-1 text-[13px] outline-none"
+      />
+      <datalist id={list}>{options.map((o) => <option key={o} value={o} />)}</datalist>
+    </div>
+  )
+}
+
+export const Field = ({ label, effect, children }: { label: string; effect: string; children: ReactNode }) => (
+  <div className="flex items-center justify-between gap-8 border-t border-zinc-100 px-5 py-4 first:border-t-0">
+    <div>
+      <p className="font-medium">{label}</p>
+      <p className="text-xs text-zinc-600">{effect}</p>
+    </div>
+    {children}
+  </div>
+)

@@ -171,6 +171,30 @@ fn open_creates_then_redeclares_keeping_created_at() {
 }
 
 #[test]
+fn a_story_row_carries_the_size_the_pilot_gave_its_work_item_st86() {
+    let f = fx("epic-size");
+    let r = repo(&f, "r1");
+    open(&f, "e", &r, &["ST-1=One", "ST-2=Two"]).unwrap();
+    f.put_field("chantier", "st-1", "size", "S");
+    let out = f.run(LIST, &[], &[]).unwrap();
+    let Value::Object(o) = &out else { panic!() };
+    let Some(Value::List(epics)) = o.get("epics") else {
+        panic!()
+    };
+    let Value::Object(e) = &epics[0] else {
+        panic!()
+    };
+    let Some(Value::List(stories)) = e.get("stories") else {
+        panic!()
+    };
+    assert_eq!(txt(&stories[0], "size"), "S");
+    let Value::Object(second) = &stories[1] else {
+        panic!()
+    };
+    assert!(!second.contains_key("size"), "no size given, none shown");
+}
+
+#[test]
 fn open_refuses_another_repository_and_leaves_the_record() {
     // case 3
     let f = fx("epic-mismatch");

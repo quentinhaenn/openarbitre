@@ -84,7 +84,7 @@ pub fn read_card(run: &Run, id: &str) -> Result<Option<Gesture>, ActionError> {
     }))
 }
 
-fn window(ctx: &Ctx) -> Result<(), ActionError> {
+pub fn window(ctx: &Ctx) -> Result<(), ActionError> {
     if ctx.presence.is_open() {
         Ok(())
     } else {
@@ -204,6 +204,11 @@ fn minutes_ok(input: &Value) -> Result<(), ActionError> {
 
 const SUMMARY: &str = "diff.summary";
 const STORY: &str = "agents.story.draft";
+const TRIAGE: &str = "agents.inbox.triage";
+
+fn needs_declared_repo(action: &str) -> bool {
+    action == STORY || action == TRIAGE
+}
 const PROJECTS: &str = "arbitre.memory.project.list";
 
 fn same_dir(a: &str, b: &str) -> bool {
@@ -359,7 +364,7 @@ pub fn go(ctx: &Ctx, run: &Run, action: &ActionDescriptor, body: &Value) -> Outc
         grant(ctx, run, id.unwrap_or_default(), &g, body)?;
     }
     minutes_ok(&input)?;
-    if action.name == STORY {
+    if needs_declared_repo(&action.name) {
         with_declared_repo(run, &input)?;
     }
     let input = if action.name == "prs.merge" {
@@ -503,6 +508,13 @@ mod declared_repo_tests {
         )
         .unwrap_err();
         assert_eq!(e.id(), "repo_not_declared");
+    }
+
+    #[test]
+    fn the_story_and_the_triage_launches_need_a_declared_repository() {
+        assert!(needs_declared_repo("agents.story.draft"));
+        assert!(needs_declared_repo("agents.inbox.triage"));
+        assert!(!needs_declared_repo("agents.session.launch"));
     }
 
     #[test]

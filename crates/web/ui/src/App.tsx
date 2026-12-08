@@ -1,7 +1,7 @@
 // The shell: sidebar, top bar, banners, and the prompts that stand between a click and a pilot action.
 import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, FolderPlus, GitPullRequest, Inbox, LayoutGrid, ListChecks, NotebookPen, Settings as Cog, SquareTerminal, TerminalSquare, User, X, XCircle } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { list, str } from './api.ts'
+import { hasSecret, list, str } from './api.ts'
 import { isPinned, subsCount } from './card.ts'
 import { isCaptureKey, NEEDS, toFrictions } from './inbox.ts'
 import { chipText, originNote } from './presence.ts'
@@ -16,6 +16,7 @@ import { Progress } from './screens/Progress.tsx'
 import { Project } from './screens/Project.tsx'
 import { SessionsScreen } from './screens/Sessions.tsx'
 import { Settings } from './screens/Settings.tsx'
+import { TerminalDock } from './screens/TerminalDock.tsx'
 import { Today } from './screens/Today.tsx'
 import { prsWaiting } from './prs.ts'
 import { StoreProvider, usePrLists, useProjects, useRead, useStore } from './store.tsx'
@@ -37,6 +38,7 @@ function Shell() {
   const r = useRoute()
   const note = originNote(location.origin)
   const usage = useUsage()
+  const [dock, setDock] = useState(false)
   const [hidden, setHidden] = useState<string[]>([]) // banners hidden in this page; back after a reload
   const alerts = usage.greyed ? [] : (usage.view?.alerts ?? []).filter((a) => !hidden.includes(a.key))
   const screen: ReactNode = {
@@ -53,11 +55,11 @@ function Shell() {
     'new-project': <NewProject />,
   }[r.page]
   return (
-    <div className="flex h-screen overflow-hidden">
-      <Sidebar />
+    <div className="flex h-dvh overflow-clip">
+      <Sidebar dock={dock} onDock={() => setDock(!dock)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar usage={usage} />
-        <main className="flex-1 overflow-y-auto">
+        <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
           {s.conn === 'down' && (
             <div role="alert" className="mx-8 mt-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-900">
               <XCircle className="size-4" aria-hidden />
@@ -82,13 +84,14 @@ function Shell() {
               </button>
             </p>
           ))}
-          <div className="mx-auto max-w-[1320px] px-8 py-6">
-            {r.project && ['today', 'prs', 'progress'].includes(r.page) && (
+          <div className="mx-auto max-w-[1320px] min-w-0 px-8 py-6 [overflow-wrap:anywhere]">
+            {r.project && ['today', 'progress'].includes(r.page) && (
               <p role="status" className="mb-4 text-xs text-zinc-600">{r.project} is selected, but this screen's data does not say which project each item belongs to: everything is shown.</p>
             )}
             {screen}
           </div>
         </main>
+        <TerminalDock show={dock} onHide={() => setDock(false)} />
       </div>
       <TouchPrompt />
       <ConfirmPrompt />
@@ -119,7 +122,7 @@ function NavItem({ icon: I, label, page, project, count, badge, indent, grey }: 
   )
 }
 
-function Sidebar() {
+function Sidebar({ dock, onDock }: { dock: boolean; onDock: () => void }) {
   const { cards, catalogue } = useStore()
   const selected = useRoute().project
   const projects = useRead('arbitre.memory.project.list')
@@ -169,10 +172,10 @@ function Sidebar() {
         </>
       )}
       <div className="mt-auto space-y-0.5">
-        <p className="flex h-8 items-center gap-2.5 px-2 text-[13px] text-zinc-500" title="Terminals: not implemented yet (ST-51)">
+        <button onClick={onDock} aria-expanded={dock} className={cx('flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 text-[13px]', dock ? 'bg-zinc-200/70 font-medium text-zinc-900' : 'text-zinc-700 hover:bg-zinc-100')}>
           <SquareTerminal className="size-4" aria-hidden />
           Terminals
-        </p>
+        </button>
         <NavItem icon={Cog} label="Settings" page="settings" />
       </div>
     </aside>
@@ -227,7 +230,16 @@ function TopBar({ usage }: { usage: Usage }) {
       <UsageChips usage={usage} />
       <PinChip />
       {p &&
-        (p.open ? (
+        (p.open && !hasSecret() ? (
+          <button
+            onClick={() => void s.reopenWindow('This page has no Touch ID session (reloaded, or the window was opened elsewhere).')}
+            title="The window is open, but not for this page: reopen it here"
+            className="flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-amber-50 px-2.5 text-xs font-medium whitespace-nowrap text-amber-900 ring-1 ring-amber-300"
+          >
+            <Fingerprint className="size-3.5" aria-hidden />
+            Touch ID window open elsewhere · reopen here
+          </button>
+        ) : p.open ? (
           <span className="flex h-7 items-center gap-1.5 rounded-full bg-emerald-50 pr-1 pl-2.5 text-xs font-medium whitespace-nowrap text-emerald-900 ring-1 ring-emerald-300" title="Critical targets still ask Touch ID on every go.">
             <Fingerprint className="size-3.5" aria-hidden />
             {chipText(p)} · critical still asks
@@ -330,7 +342,7 @@ function ConfirmPrompt() {
         <p className="text-lg font-semibold">This is production</p>
         <label className="mt-2 block text-[13px] text-zinc-700">
           Type <b className="font-mono">{c.text}</b> to confirm.
-          <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-2 h-9 w-full rounded-md border border-zinc-300 px-2.5 font-mono text-[13px]" />
+          <input data-autofocus value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-2 h-9 w-full rounded-md border border-zinc-300 px-2.5 font-mono text-[13px]" />
         </label>
         <div className="mt-4 flex justify-end gap-2">
           <Button v="ghost" onClick={() => c.done(null)}>Cancel</Button>

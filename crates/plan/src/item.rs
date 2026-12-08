@@ -192,6 +192,50 @@ pub fn planned_change(day: Option<&str>) -> Change {
     )
 }
 
+/// The project name of `plan/item/<id>` as stored (a JSON string): `None` when absent, empty or
+/// undecodable. Opaque text, matched exactly (ST-101).
+pub fn project_of(st: &RecordState) -> Option<String> {
+    let v = st.text("project")?;
+    let t = v.strip_prefix('"')?.strip_suffix('"')?;
+    (!t.is_empty()).then(|| t.to_string())
+}
+
+/// The change that stores the project, or clears it (`None`). `name` is valid.
+pub fn project_change(name: Option<&str>) -> Change {
+    Change::field("project", format!("\"{}\"", name.unwrap_or("")).as_bytes())
+}
+
+/// A project name: 1 to 64 characters, not blank, no control character (as the agents module).
+pub fn valid_project(s: &str) -> bool {
+    let n = s.chars().count();
+    (1..=64).contains(&n) && !s.trim().is_empty() && !s.chars().any(char::is_control)
+}
+
+/// A public subject: 1 to 40 letters, digits, spaces or `- _ . , & / ( ) ' +`, no edge space (ST-14).
+pub fn valid_subject(s: &str) -> bool {
+    let n = s.chars().count();
+    (1..=40).contains(&n)
+        && s.trim() == s
+        && s.chars()
+            .all(|c| c.is_alphanumeric() || " -_.,&/()'+".contains(c))
+}
+
+/// The public subject of `plan/item/<id>` as stored (a JSON string): `None` when absent, empty
+/// or undecodable. Not validated: see `Pile::public`.
+pub fn public_of(st: &RecordState) -> Option<String> {
+    let v = st.text("public_subject")?;
+    let t = v.strip_prefix('"')?.strip_suffix('"')?;
+    (!t.is_empty()).then(|| t.to_string())
+}
+
+/// The change that stores the public subject, or clears it (`None`). `subject` is valid.
+pub fn public_change(subject: Option<&str>) -> Change {
+    Change::field(
+        "public_subject",
+        format!("\"{}\"", subject.unwrap_or("")).as_bytes(),
+    )
+}
+
 /// What `plan.edit` asks for.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Edit {
@@ -204,6 +248,10 @@ pub struct Edit {
     pub minutes: Option<u32>,
     pub planned: Option<String>,
     pub remove_planned: bool,
+    pub public: Option<String>,
+    pub remove_public: bool,
+    pub project: Option<String>,
+    pub remove_project: bool,
 }
 
 /// Refusal `not_creator`, naming the creator.
@@ -229,13 +277,37 @@ pub fn check_edit(
     if *edit == Edit::default() {
         return refuse(
             "nothing_to_change",
-            "nothing to change: give at least one of --title, --type, --due, --remove-due, --priority, --urgent, --minutes, --planned, --remove-planned",
+            "nothing to change: give at least one of --title, --type, --due, --remove-due, --priority, --urgent, --minutes, --planned, --remove-planned, --public, --remove-public, --project, --remove-project",
         );
     }
     if edit.planned.is_some() && edit.remove_planned {
         return refuse(
             "conflicting_options",
             "--planned and --remove-planned exclude each other",
+        );
+    }
+    if edit.public.is_some() && edit.remove_public {
+        return refuse(
+            "conflicting_options",
+            "--public and --remove-public exclude each other",
+        );
+    }
+    if edit.project.is_some() && edit.remove_project {
+        return refuse(
+            "conflicting_options",
+            "--project and --remove-project exclude each other",
+        );
+    }
+    if edit.project.as_deref().is_some_and(|p| !valid_project(p)) {
+        return refuse(
+            "project_invalid",
+            "project: 1 to 64 characters, no control character",
+        );
+    }
+    if edit.public.as_deref().is_some_and(|p| !valid_subject(p)) {
+        return refuse(
+            "public_invalid",
+            "the public subject is 1 to 40 letters, digits, spaces or - _ . , & / ( ) ' +",
         );
     }
     if edit.due.is_some() && edit.remove_due {

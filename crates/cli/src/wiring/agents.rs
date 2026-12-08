@@ -24,12 +24,15 @@ use crate::store::{map_apply, map_item, map_store};
 
 #[path = "agents_chantier.rs"]
 mod chantier;
+#[path = "agents_dates.rs"]
+mod dates;
 #[path = "agents_end.rs"]
 mod end;
 #[path = "agents_epic.rs"]
 mod epic;
 #[path = "agents_exec.rs"]
 mod exec;
+pub(crate) use exec::store_path;
 #[path = "agents_limit.rs"]
 mod limit;
 #[path = "agents_orchestrator.rs"]
@@ -40,17 +43,22 @@ mod pilot;
 mod progress;
 #[path = "agents_reply.rs"]
 mod reply;
+#[path = "agents_roadmap.rs"]
+mod roadmap;
 #[path = "agents_role.rs"]
 mod role;
 #[path = "agents_session.rs"]
 mod session;
+#[path = "agents_setup.rs"]
+mod setup;
 #[path = "agents_shown.rs"]
 mod shown;
 #[path = "agents_subs.rs"]
 mod subs;
 #[path = "agents_wake.rs"]
 mod wake;
-pub(crate) use session::{Proven, proven, session_facts};
+pub(crate) use session::{Proven, is_setup, proven, role_of, session_facts};
+pub(crate) use setup::with_declared;
 
 pub(crate) use exec::{ENVELOPE, envelope};
 
@@ -90,7 +98,7 @@ impl<R> Agents<R> {
     }
 
     #[cfg(test)]
-    fn with_data(mut self, data: std::path::PathBuf) -> Self {
+    pub(crate) fn with_data(mut self, data: std::path::PathBuf) -> Self {
         self.data = Some(data);
         self
     }
@@ -106,6 +114,13 @@ impl<R> Agents<R> {
 
 fn word(name: &str, description: &str, required: bool) -> Property {
     prop(name, description, required, string(None))
+}
+
+fn int() -> Schema {
+    Schema::Integer {
+        minimum: Some(0),
+        maximum: None,
+    }
 }
 
 fn named(name: &str, description: &str) -> Property {
@@ -904,6 +919,9 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
         .chain(progress::descriptors())
         .chain(end::descriptors())
         .chain(epic::descriptors())
+        .chain(roadmap::descriptors())
+        .chain(dates::descriptors())
+        .chain(setup::descriptors())
         .chain(subs::descriptors())
         .collect()
     }
@@ -935,6 +953,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 session::STOP => self.session_stop(&input, ctx).await,
                 session::REFRESH => self.session_refresh(ctx).await,
                 session::STORY_DRAFT => self.launch_story(&input, ctx).await,
+                session::INBOX_TRIAGE => self.launch_triage(&s(&input, "repo"), ctx).await,
                 wake::RESUME => self.session_resume(&input, ctx).await,
                 wake::UNLINKED => self.session_unlinked(&input, ctx).await,
                 wake::ATTACH => self.session_attach(&input, ctx).await,
@@ -955,6 +974,9 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 progress::LIST => self.progress_list(&input, ctx).await,
                 n if end::NAMES.contains(&n) => self.end_action(n, &input, ctx).await,
                 n if epic::NAMES.contains(&n) => self.epic_action(n, &input, ctx).await,
+                roadmap::LEFT => self.roadmap_left(&input, ctx).await,
+                dates::SET => self.dates_set(&input, ctx).await,
+                n if setup::NAMES.contains(&n) => self.setup_action(n, &input, ctx).await,
                 n if subs::NAMES.contains(&n) => self.subs_action(n, &input, ctx).await,
                 exec::RUN => self.run_action(&input, ctx).await,
                 exec::INTERRUPT => self.interrupt(&input, ctx).await,

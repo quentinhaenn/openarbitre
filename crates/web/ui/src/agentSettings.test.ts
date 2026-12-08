@@ -4,7 +4,8 @@ import { canDeclare, declareInput, rolesOf } from './agentSettings.ts'
 
 test('every role has a row; a stored declaration fills it, the others stay empty', () => {
   const rows = rolesOf({ ok: true, data: { roles: [{ role: 'reviewer', model: 'opus', effort: 'high' }] } })!
-  assert.equal(rows.length, 9)
+  assert.equal(rows.length, 11)
+  assert.deepEqual(rows.slice(-2).map((r) => r.role), ['setup', 'inbox-triager'])
   assert.deepEqual(rows.find((r) => r.role === 'reviewer'), { role: 'reviewer', model: 'opus', effort: 'high' })
   assert.deepEqual(rows.find((r) => r.role === 'codeur'), { role: 'codeur', model: '', effort: '' })
 })

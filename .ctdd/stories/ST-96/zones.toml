@@ -1,0 +1,7 @@
+# ST-96 zones: format in CONTRIBUTING.md. The permissions part is Full.
+Full = ["crates/cli/src/wiring/agents_session.rs"]
+Std = [
+  "crates/agents/src/setup.rs",
+  "crates/agents/src/adapters/claude_code.rs",
+  "crates/cli/src/wiring/agents_limit_tests.rs",
+]

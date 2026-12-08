@@ -22,6 +22,7 @@ fn ev(id: &str, from_h: i64, to_h: i64) -> Event {
         response: Response::Accepted,
         free: false,
         own: false,
+        title: String::new(),
     }
 }
 
@@ -213,6 +214,7 @@ fn the_simulator_writes_own_blocks_and_fails_on_demand() {
         title: "work".into(),
         start: D0 + 9 * H,
         end: D0 + 11 * H,
+        environment: None,
     };
     let id = ready(sim.create(&block)).unwrap();
     let got = ready(sim.events(D0, D0 + 24 * H)).unwrap();
@@ -258,6 +260,7 @@ fn block(key: &str, from_h: i64, to_h: i64) -> Block {
         title: "work".into(),
         start: D0 + from_h * H,
         end: D0 + to_h * H,
+        environment: None,
     }
 }
 
@@ -351,6 +354,40 @@ fn case_34_create_with_an_empty_span_or_a_malformed_key_is_refused() {
         Err(AgendaError::Refused)
     );
     assert!(own(&sim).is_empty());
+}
+
+/// The calendar crate's table (`eventid::well_formed`): the simulator must agree.
+#[test]
+fn the_simulator_judges_a_key_like_the_calendar_crate() {
+    for ok in ["2026-12-08/daily", "2026-02-28/0a1b2c", "2026-12-08/a/b"] {
+        let sim = SimAgenda::default();
+        let b = Block {
+            key: ok.into(),
+            ..block(K1, 10, 11)
+        };
+        assert!(ready(sim.create(&b)).is_ok(), "{ok}");
+    }
+    for bad in [
+        "",
+        "no-slash",
+        "2026-13-40/x",
+        "2026-02-30/x",
+        "2026-12-08/",
+        "2026-12-08",
+        "2026-1-8/x",
+        "2026-12-08x/y",
+    ] {
+        let sim = SimAgenda::default();
+        let b = Block {
+            key: bad.into(),
+            ..block(K1, 10, 11)
+        };
+        assert_eq!(ready(sim.create(&b)), Err(AgendaError::Refused), "{bad}");
+        let mut e = ev("m", 9, 10);
+        e.own = true;
+        sim.add_marked(e, bad, "t", None);
+        assert!(own(&sim).is_empty(), "{bad}");
+    }
 }
 
 #[test]
@@ -589,6 +626,7 @@ fn the_capacity_follows_the_simulator_and_own_blocks_do_not_count() {
         title: "work".into(),
         start: D0 + 9 * H,
         end: D0 + 12 * H,
+        environment: None,
     };
     ready(m.sim.create(&block)).unwrap();
     assert_eq!(int(&m.day(), "capacity"), 450);
@@ -683,4 +721,115 @@ fn overflow_and_push_name_the_reason_when_the_calendar_fails() {
     let r = m.call("plan.push", inp(&[("ids", ids)])).unwrap();
     assert_eq!(agenda_of(&r), "agenda_credentials");
     assert_eq!(int(&r, "moved"), 1);
+}
+fn rows(v: &Value) -> Vec<(i64, i64, String)> {
+    let Value::List(l) = field(v, "events") else {
+        panic!("events")
+    };
+    l.iter()
+        .map(|r| {
+            let Value::Str(k) = field(r, "kind") else {
+                panic!("kind")
+            };
+            (int(r, "from"), int(r, "to"), k.clone())
+        })
+        .collect()
+}
+
+#[test]
+fn the_timeline_lists_meetings_and_blocks_in_local_minutes() {
+    let m = m(true);
+    m.sim.add(ev("late", 13, 14));
+    m.sim.add(ev("early", 9, 10));
+    let mut free = ev("free", 11, 12);
+    free.free = true;
+    m.sim.add(free);
+    let mut no = ev("no", 12, 13);
+    no.response = Response::Declined;
+    m.sim.add(no);
+    let mut own = ev("own", 15, 16);
+    own.own = true;
+    m.sim.add(own);
+    let t = m.call("plan.day.timeline", inp(&[])).unwrap();
+    assert_eq!(
+        rows(&t),
+        [
+            (540, 600, "meeting".to_string()),
+            (780, 840, "meeting".to_string()),
+            (900, 960, "block".to_string())
+        ]
+    );
+    assert_eq!((int(&t, "now"), agenda_of(&t)), (845, "read".to_string()));
+}
+
+#[test]
+fn an_agenda_with_no_account_reads_as_none_until_one_connects() {
+    let c = m(true);
+    c.sim.set_connected(false);
+    let t = c.call("plan.day.timeline", inp(&[])).unwrap();
+    assert_eq!(agenda_of(&t), "none");
+    let d = c.call("plan.day", inp(&[])).unwrap();
+    assert_eq!(agenda_of(&d), "none");
+    c.sim.set_connected(true);
+    let t = c.call("plan.day.timeline", inp(&[])).unwrap();
+    assert_eq!(agenda_of(&t), "read");
+}
+
+#[test]
+fn the_timeline_without_a_readable_calendar_is_empty_and_says_why() {
+    let t = m(false).call("plan.day.timeline", inp(&[])).unwrap();
+    assert_eq!((rows(&t).len(), agenda_of(&t)), (0, "none".to_string()));
+    let c = m(true);
+    c.sim.add(ev("a", 9, 10));
+    c.sim.set_failure(Some(AgendaError::Unreachable));
+    let t = c.call("plan.day.timeline", inp(&[])).unwrap();
+    assert_eq!(
+        (rows(&t).len(), agenda_of(&t)),
+        (0, "agenda_unreachable".to_string())
+    );
+}
+
+#[test]
+fn the_timeline_uses_wall_clock_minutes_on_a_dst_day_and_clips_at_midnight() {
+    // 2026-03-29 in Paris: clocks jump 02:00 -> 03:00 (23-hour day, starts 2026-03-28T23:00Z).
+    let paris = jiff::tz::TimeZone::get("Europe/Paris").unwrap();
+    let day = day::day_bounds("2026-03-29", &paris).unwrap();
+    let m = m(true);
+    m.clock.set_timezone(paris);
+    m.clock.set(u64::try_from(day.start + 11 * H).unwrap()); // 12:00 local
+    let at = |id: &str, a: i64, b: i64| Event {
+        start: a,
+        end: b,
+        ..ev(id, 0, 1)
+    };
+    m.sim.add(at("nine", day.start + 8 * H, day.start + 9 * H)); // 09:00-10:00 local
+    m.sim.add(at("in", day.start - 2 * H, day.start + H)); // from the day before, to 01:00
+    m.sim.add(at("out", day.end - H, day.end + 2 * H)); // from 23:00, into the next day
+    let t = m.call("plan.day.timeline", inp(&[])).unwrap();
+    assert_eq!(
+        rows(&t),
+        [
+            (0, 60, "meeting".to_string()),
+            (540, 600, "meeting".to_string()),
+            (1380, 1440, "meeting".to_string())
+        ]
+    );
+    assert_eq!(int(&t, "now"), 720);
+}
+#[test]
+fn st84_the_timeline_carries_the_title_and_stores_none() {
+    let m = m(true);
+    let mut dentist = ev("d", 9, 10);
+    dentist.title = "Dentist".into();
+    m.sim.add(dentist);
+    m.sim.add(ev("x", 13, 14));
+    let t = m.call("plan.day.timeline", inp(&[])).unwrap();
+    let Value::List(l) = field(&t, "events") else {
+        panic!("events")
+    };
+    let titles: Vec<_> = l
+        .iter()
+        .map(|r| format!("{:?}", field(r, "title")))
+        .collect();
+    assert_eq!(titles, [r#"Str("Dentist")"#, r#"Str("")"#]);
 }

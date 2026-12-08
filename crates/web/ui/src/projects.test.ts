@@ -1,12 +1,41 @@
 // The read model of the project reading. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { GLOBAL_SCOPES, idsOf, needsNow, NO_PROJECT, only, placement, projectInput, scopesOf, toProjects, topNotes } from './projects.ts'
+import { addInput, projectEdit, projectLabel, toItemProjects, cleanRepo, dirsInput, filterRepos, suggestionsOf, GLOBAL_SCOPES, idsOf, needsNow, NO_PROJECT, only, placement, projectInput, projectPage, scopeLabel, scopesOf, toProjects, topNotes } from './projects.ts'
 
-test('the project form becomes a trimmed name and a clean repository list, and a blank name submits nothing', () => {
-  assert.deepEqual(projectInput('  acme ', 'personal', ' /a , ,/b,'), { name: 'acme', environment: 'personal', repos: ['/a', '/b'] })
-  assert.deepEqual(projectInput('x', 'employer', '')?.repos, [])
-  assert.equal(projectInput('   ', 'employer', '/a'), null)
+test('the project form becomes a trimmed name and the repository list, and a blank name submits nothing', () => {
+  assert.deepEqual(projectInput('  acme ', 'personal', ['/a', '/b']), { name: 'acme', environment: 'personal', repos: ['/a', '/b'] })
+  assert.deepEqual(projectInput('x', 'employer', [])?.repos, [])
+  assert.equal(projectInput('   ', 'employer', ['/a']), null)
+})
+
+test('a typed repository loses its trailing slashes, the root stays', () => {
+  assert.equal(cleanRepo(' /Users/me/work/ '), '/Users/me/work')
+  assert.equal(cleanRepo('/a//'), '/a')
+  assert.equal(cleanRepo('/'), '/')
+})
+
+test('only an absolute typed path asks the server for directories', () => {
+  assert.deepEqual(dirsInput('/Users/me/w'), { path: '/Users/me/w' })
+  assert.equal(dirsInput('work'), null)
+  assert.equal(dirsInput(''), null)
+})
+
+test('suggestions are filtered by any-case text and lose what is already chosen', () => {
+  const all = ['/h/Perso/Arbitre', '/h/Perso/blog', '/h/code/arbitre-web']
+  assert.deepEqual(filterRepos(all, [], ' ARBI '), ['/h/Perso/Arbitre', '/h/code/arbitre-web'])
+  assert.deepEqual(filterRepos(all, ['/h/Perso/Arbitre'], 'arbi'), ['/h/code/arbitre-web'])
+  assert.deepEqual(filterRepos(all, [], ''), all)
+  assert.deepEqual(filterRepos(all, [], 'zzz'), [])
+})
+
+test('the suggestion answer keeps strings only and a missing home is empty', () => {
+  assert.deepEqual(suggestionsOf({ repos: ['/a', 3, null], home: '/h' }), { repos: ['/a'], home: '/h' })
+  assert.deepEqual(suggestionsOf({ repos: 'x' }), { repos: [], home: '' })
+})
+
+test('after creation the pilot lands on the project page, by the trimmed name', () => {
+  assert.deepEqual(projectPage(' acme '), { page: 'project', project: 'acme' })
 })
 
 const doc = {
@@ -64,4 +93,24 @@ test('the project page shows the first three notes of the search, skipping rows 
   const r = (id: string, statement?: string) => ({ id, statement })
   assert.deepEqual(topNotes({ results: [r('a', 'one'), r('b'), r('c', 'two'), r('d', 'three'), r('e', 'four')] }), [{ id: 'a', statement: 'one' }, { id: 'c', statement: 'two' }, { id: 'd', statement: 'three' }])
   assert.deepEqual(topNotes({}), [])
+})
+
+test('a global scope reads as its environment, a project keeps its name', () => {
+  assert.equal(scopeLabel('global:employer'), 'Employer (all projects)')
+  assert.equal(scopeLabel('bulq'), 'bulq')
+})
+
+test('the item project reading keeps only items with a project, and labels it with its environment', () => {
+  const m = toItemProjects({ items: [{ id: 'a', project: 'Acme', environment: 'employer' }, { id: 'b', project: '', environment: '' }, { id: 'c', project: 'Ghost', environment: '' }] })
+  assert.deepEqual([...m.keys()], ['a', 'c'])
+  assert.equal(projectLabel(m.get('a')), 'Acme · employer')
+  assert.equal(projectLabel(m.get('c')), 'Ghost')
+  assert.equal(projectLabel(m.get('b')), '')
+})
+
+test('a task is added with its project only when one is chosen, and "No project" removes it', () => {
+  assert.deepEqual(addInput(' t ', '', ''), { title: 't' })
+  assert.deepEqual(addInput('t', '15', 'Acme'), { title: 't', minutes: 15, project: 'Acme' })
+  assert.deepEqual(projectEdit('i', 'Acme'), { id: 'i', project: 'Acme' })
+  assert.deepEqual(projectEdit('i', ''), { id: 'i', remove_project: 'yes' })
 })

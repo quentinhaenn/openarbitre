@@ -253,14 +253,22 @@ fn account_set_and_merge_are_pilot_only() {
         .filter(|a| a.pilot_only)
         .map(|a| a.name.as_str())
         .collect();
-    assert_eq!(only, ["prs.account.set", "prs.merge"]);
+    assert_eq!(
+        only,
+        [
+            "prs.account.set",
+            "prs.account.connect",
+            "prs.account.connection",
+            "prs.merge"
+        ]
+    );
     let read: Vec<_> = all
         .iter()
         .filter(|a| !a.mutating)
         .map(|a| a.name.as_str())
         .collect();
-    assert_eq!(read, ["prs.account.list", "prs.list"]);
-    let refused = arbitre_core::check_pilot(&all[1], Author::Assistant).expect_err("refused");
+    assert_eq!(read, ["prs.account.list", "prs.account.logins", "prs.list"]);
+    let refused = arbitre_core::check_pilot(&all[2], Author::Assistant).expect_err("refused");
     assert_eq!(refused.id(), "pilot_only");
 }
 
@@ -576,4 +584,139 @@ fn a_lost_answer_is_ours_only_for_the_head_seen_and_with_a_merge_commit() {
             assert_eq!(field(&r.unwrap(), "merge_sha"), Value::Str("m1".into()));
         }
     }
+}
+/// A fake `gh` that prints a code then signs `login` in; starts the connect for `env`.
+fn connected(f: &mut Fixture, env: &str, login: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let d = std::env::temp_dir().join(format!(
+        "arbitre-prs-connect-{}-{login}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let bin = d.join("gh");
+    let acct = format!(r#"{{"state":"success","active":true,"login":"{login}"}}"#);
+    let sh = format!(
+        r#"#!/bin/sh
+case "$1 $2" in
+"auth status") if [ -e {d}/ok ]; then echo '{{"hosts":{{"github.com":[{acct}]}}}}'; else echo '{{"hosts":{{}}}}'; fi;;
+"auth login") echo 'code: AB12-CD34' >&2; touch {d}/ok;;
+esac
+"#,
+        d = d.display()
+    );
+    std::fs::write(&bin, sh).unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    let prs = std::mem::replace(&mut f.prs, Prs::new(Shared(f.sim.clone())));
+    f.prs = prs.with_connect(Connect::with_bin(bin.to_str().unwrap(), 5_000, 2_000));
+    f.run("prs.account.connect", obj(&[("environment", env)]))
+        .expect("started");
+}
+
+fn status(f: &Fixture) -> Value {
+    for _ in 0..250 {
+        let s = f
+            .as_author(Author::UiUser, "prs.account.connection", obj(&[]))
+            .expect("status");
+        if field(&s, "state") != Value::Str("running".into()) {
+            return s;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    panic!("still running")
+}
+
+#[test]
+fn connect_reports_the_login_and_binds_nothing_itself() {
+    let mut f = fixture("connect");
+    connected(&mut f, "employer", "emp-login");
+    let s = status(&f);
+    assert_eq!(field(&s, "state"), Value::Str("done".into()));
+    assert_eq!(field(&s, "login"), Value::Str("emp-login".into()));
+    assert_eq!(field(&s, "environment"), Value::Str("employer".into()));
+    let listed = f.run("prs.account.list", obj(&[])).expect("list");
+    let Value::List(rows) = field(&listed, "accounts") else {
+        panic!("list")
+    };
+    assert!(
+        rows.iter()
+            .all(|r| matches!(r, Value::Object(o) if !o.contains_key("login")))
+    );
+}
+
+#[test]
+fn connect_status_and_its_one_time_code_are_for_the_interface_only() {
+    // The catalogue refuses a pilot action to any author but the interface (check_pilot).
+    let f = fixture("connect-author");
+    let all = Module::<SqliteStore>::actions(&f.prs);
+    let d = all
+        .iter()
+        .find(|a| a.name == "prs.account.connection")
+        .expect("descriptor");
+    assert!(d.pilot_only);
+    for a in [Author::Assistant, Author::CliUser, Author::System] {
+        let e = arbitre_core::check_pilot(d, a).expect_err("refused");
+        assert_eq!(e.id(), "pilot_only", "{a:?}");
+    }
+    assert!(arbitre_core::check_pilot(d, Author::UiUser).is_ok());
+}
+
+#[test]
+fn a_login_bound_to_the_other_environment_is_refused() {
+    let mut f = fixture("connect-other");
+    f.bind("personal", "Same-Login");
+    connected(&mut f, "employer", "same-login");
+    let s = status(&f);
+    assert_eq!(field(&s, "state"), Value::Str("failed".into()));
+    assert_eq!(
+        field(&s, "refusal"),
+        Value::Str("login_other_environment".into())
+    );
+    assert!(matches!(&s, Value::Object(o) if !o.contains_key("login")));
+}
+
+#[test]
+fn gh_logins_lists_the_signed_in_accounts_and_is_not_pilot_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut f = fixture("logins");
+    let d = std::env::temp_dir().join(format!("arbitre-prs-logins-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let bin = d.join("gh");
+    let json = r#"{"hosts":{"github.com":[{"state":"success","active":true,"login":"ann"},{"state":"success","active":false,"login":"bob"},{"state":"error","active":false,"login":"gone"}]}}"#;
+    std::fs::write(&bin, format!("#!/bin/sh\necho '{json}'\n")).unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    let prs = std::mem::replace(&mut f.prs, Prs::new(Shared(f.sim.clone())));
+    f.prs = prs.with_connect(Connect::with_bin(bin.to_str().unwrap(), 5_000, 2_000));
+    let r = f.run("prs.account.logins", obj(&[])).expect("logins");
+    let Value::List(rows) = field(&r, "logins") else {
+        panic!("logins")
+    };
+    let got: Vec<_> = rows
+        .iter()
+        .map(|r| (field(r, "login"), field(r, "active")))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (Value::Str("ann".into()), Value::Bool(true)),
+            (Value::Str("bob".into()), Value::Bool(false))
+        ]
+    );
+}
+
+#[test]
+fn a_login_bound_to_the_other_environment_cannot_be_set() {
+    let f = fixture("set-other");
+    f.bind("personal", "Same-Login");
+    let e = f
+        .run(
+            "prs.account.set",
+            obj(&[("environment", "employer"), ("login", "same-login")]),
+        )
+        .expect_err("refused");
+    assert_eq!(e.id(), "login_other_environment");
+    f.bind("personal", "same-login");
 }

@@ -50,13 +50,38 @@ export const DECLARED_NOTE = 'placed by what the agent said'
 export const needsNow = (p: Bucket) => p.critical > 0
 
 /** The input of `arbitre.memory.project.set` from the form fields; null while the name is blank. */
-export function projectInput(name: string, environment: string, repos: string) {
+export function projectInput(name: string, environment: string, repos: string[]) {
   const n = name.trim()
-  return n ? { name: n, environment, repos: repos.split(',').map((r) => r.trim()).filter(Boolean) } : null
+  return n ? { name: n, environment, repos } : null
 }
+
+/** A typed repository path as stored: trimmed, no trailing slash (the picker suggests directories with one). */
+export const cleanRepo = (t: string) => (t.trim().length > 1 ? t.trim().replace(/\/+$/, '') : t.trim())
+
+/** The input of `arbitre.dirs.list` for what is typed: only an absolute path is worth a call. */
+export const dirsInput = (typed: string) => (typed.startsWith('/') ? { path: typed } : null)
+
+/** The suggestions of `arbitre.repos.suggest`: absolute repository paths and the home directory, anything else dropped. */
+export function suggestionsOf(d: Record<string, unknown>) {
+  const repos = Array.isArray(d.repos) ? d.repos.filter((r): r is string => typeof r === 'string') : []
+  return { repos, home: typeof d.home === 'string' ? d.home : '' }
+}
+
+/** The suggestions not yet chosen whose path contains the typed text (any case). */
+export const filterRepos = (repos: string[], chosen: string[], q: string) => {
+  const needle = q.trim().toLowerCase()
+  return repos.filter((r) => !chosen.includes(r) && r.toLowerCase().includes(needle))
+}
+
+/** The page of a project just declared. */
+export const projectPage = (name: string) => ({ page: 'project' as const, project: name.trim() })
 
 /** The two global scopes of the memory (ST-55). */
 export const GLOBAL_SCOPES = ['global:employer', 'global:personal']
+
+/** A scope as read by the pilot: `global:employer` is "Employer (all projects)"; a project name stays as is. */
+export const scopeLabel = (scope: string): string =>
+  scope.startsWith('global:') ? `${scope.slice(7, 8).toUpperCase()}${scope.slice(8)} (all projects)` : scope
 
 /** The scopes to ask for the notes of a request: its project, or both global scopes when it has none. */
 export const scopesOf = (p: Projects | null, requestId: string): string[] => {
@@ -67,3 +92,28 @@ export const scopesOf = (p: Projects | null, requestId: string): string[] => {
 /** The first notes of an `arbitre.memory.search` answer, for the project page. */
 export const topNotes = (d: Obj, n = 3): { id: string; statement: string }[] =>
   list(d, 'results').flatMap((o) => (str(o, 'id') && str(o, 'statement') ? [{ id: str(o, 'id')!, statement: str(o, 'statement')! }] : [])).slice(0, n)
+
+/** Reading of `arbitre.item.project` and the input names that grey the controls it feeds (ST-101). */
+export const ITEM_PROJECT = 'arbitre.item.project'
+export const PROJECT_ADD = 'plan.add.project'
+export const PROJECT_EDIT = 'plan.edit.project'
+export type ItemProject = { project: string; environment: string }
+
+/** The project of each item id; an item with none is absent. */
+export function toItemProjects(d: Obj): Map<string, ItemProject> {
+  const m = new Map<string, ItemProject>()
+  for (const r of list(d, 'items')) if (str(r, 'id') && str(r, 'project')) m.set(str(r, 'id')!, { project: str(r, 'project')!, environment: str(r, 'environment') ?? '' })
+  return m
+}
+
+/** `<project> · <environment>`, or nothing. */
+export const projectLabel = (p?: ItemProject) => (p ? (p.environment ? `${p.project} · ${p.environment}` : p.project) : '')
+
+/** The input of `plan.add`: the project is sent only when one is chosen. */
+export const addInput = (title: string, minutes: string, project: string) => {
+  const n = Number(minutes)
+  return { title: title.trim(), ...(minutes && Number.isInteger(n) ? { minutes: n } : {}), ...(project ? { project } : {}) }
+}
+
+/** The input of `plan.edit` that sets the project, or removes it for "No project" (empty). */
+export const projectEdit = (id: string, project: string) => (project ? { id, project } : { id, remove_project: 'yes' })

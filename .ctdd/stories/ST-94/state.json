@@ -1,0 +1,103 @@
+{
+  "feature": "ST-94 \u2014 inbox triage by an agent, bulk approval, note copied then deleted",
+  "started_at": "2026-12-08T00:00:00+00:00",
+  "cycle": "full",
+  "current_phase": 8,
+  "phases": {
+    "1_story": {
+      "status": "validated",
+      "file": ".ctdd/stories/ST-94/01_story.md",
+      "note": "pilot decisions 2026-12-08 at the end of the sheet"
+    },
+    "2_specs": {
+      "status": "validated",
+      "file": ".ctdd/stories/ST-94/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "validated",
+      "file": ".ctdd/stories/ST-94/03_architecture.md"
+    },
+    "4_devil_advocate": {
+      "status": "validated",
+      "file": ".ctdd/stories/ST-94/05_devil.md",
+      "note": "B-1 to B-11 accepted by the pilot 2026-12-08"
+    },
+    "5_plan": {
+      "status": "validated",
+      "file": ".ctdd/stories/ST-94/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "done",
+      "note": "light: signatures and code land with their tests"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "deferred",
+      "note": "code review deferred to a grouped review (base review-base/2026-12-08)"
+    }
+  },
+  "ddd_zone": "full",
+  "plan": {
+    "effort": "three PRs, about 4 h with agents",
+    "delivery": "PR 1 inbox module, PR 2 triager role and launch, PR 3 interface",
+    "watch": "inbox.triage becomes pilot_only: every non-pilot caller breaks, list them first (T-1)"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "triage and edit pilot-only; CLI test and mcp test fixed",
+      "pr": 1,
+      "at": "2026-12-08T14:39:34+00:00"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "proposal fields, inbox.propose (by, at stamp)",
+      "pr": 1,
+      "at": "2026-12-08T14:39:34+00:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "accept (ids+stamps: input lists are scalar only), dismiss, delete {ids}",
+      "pr": 1,
+      "at": "2026-12-08T14:39:34+00:00"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "contract text, glossary",
+      "pr": 1,
+      "at": "2026-12-08T14:39:34+00:00"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "triage.rs: role, confined(role), check_confined, prompt; gate in mcp/call.rs",
+      "pr": 2,
+      "at": "2026-12-08T14:48:12+00:00"
+    },
+    "T-6": {
+      "status": "done",
+      "note": "agents.inbox.triage, launch_triage, reserve liveness by role, declared-repo gate",
+      "pr": 2,
+      "at": "2026-12-08T14:48:12+00:00"
+    },
+    "T-7": {
+      "status": "done",
+      "note": "story frame asks for a ## Origin section",
+      "pr": 3,
+      "at": "2026-12-08T15:00:43+00:00"
+    },
+    "T-8": {
+      "status": "done",
+      "note": "inbox UI: proposals, bulk accept/dismiss, tick all, triage button, delete ticked, gestures through run",
+      "pr": 3,
+      "at": "2026-12-08T15:00:43+00:00"
+    },
+    "T-9": {
+      "status": "done",
+      "note": "checks run, wrong cases in the PR bodies",
+      "pr": 3,
+      "at": "2026-12-08T15:00:43+00:00"
+    }
+  }
+}

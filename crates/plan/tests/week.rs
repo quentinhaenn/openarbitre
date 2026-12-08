@@ -221,6 +221,7 @@ fn event(id: &str, start: i64, end: i64, all_day: bool) -> Event {
         response: Response::Accepted,
         free: false,
         own: false,
+        title: String::new(),
     }
 }
 

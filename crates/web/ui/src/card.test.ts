@@ -115,6 +115,7 @@ test('the level badge says what kind of request it is; critical wins', () => {
 
 test('refusals read as plain sentences; an unknown id prints the server message', () => {
   assert.equal(sentence('presence_required', ''), 'Refused: open the Touch ID window first.')
+  assert.equal(sentence('presence_secret', ''), 'Refused: this page has no Touch ID session (it was reloaded, or the window was reopened elsewhere); open the window again with Touch ID.')
   assert.equal(sentence('production_too_recent', '12 s left'), 'Refused: this production change is too recent; wait. 12 s left')
   assert.equal(sentence('gesture_changed', 'ignored'), 'Refused: the agent changed this request; read it again.')
   assert.equal(sentence('weird_id', 'because'), 'Refused: because')
@@ -281,4 +282,8 @@ test('closing asks while sub-steps are open; the last tick only renames the butt
   assert.equal(closeLabel({ subs: subs(true, false) }), 'Close')
   assert.equal(closeLabel({ subs: subs(true, true) }), 'Complete and close')
   assert.equal(closeLabel({ subs: [] }), 'Close')
+})
+
+test('a missing gh tells the pilot what to do', () => {
+  assert.match(sentence('login_gh_missing', 'gh cannot be run'), /brew install gh.*arbitre serve install/)
 })

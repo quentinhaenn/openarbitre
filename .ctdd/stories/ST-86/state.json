@@ -1,0 +1,138 @@
+{
+  "feature": "ST-86 — What's left, milestones and Gantt",
+  "started_at": "2026-12-07T00:00:00+00:00",
+  "source": "pilot need 2026-12-07",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "validated",
+      "file": ".ctdd/stories/ST-86/01_story.md",
+      "note": "validated by the pilot 2026-12-07; A-1 to A-8 accepted, capacity per environment in the plan module (section 8)"
+    },
+    "2_specs": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-86/02_specs.md",
+      "note": "PR 2 only (dates); PR 1 folded in the sheet (light cycle)"
+    },
+    "3_architecture": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-86/03_architecture.md",
+      "note": "PR 2 only"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-86/05_devil_pr2.md",
+      "note": "PR 2: 12 findings, all addressed; PR 3: 05_devil_pr3.md, 11 findings, all accepted"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-86/04_plan.md",
+      "note": "PR 2 detailed, PRs 3 and 4 one line each"
+    },
+    "6_skeleton": {
+      "status": "todo"
+    },
+    "7_implementation": {
+      "status": "in_progress",
+      "note": "PR 1 merged (#312); PR 2 merged; PR 3 (forecast) implemented in #366"
+    }
+  },
+  "ddd_zone": "full",
+  "cycle": "full (PR 1: light)",
+  "plan": {
+    "effort": "PR 2 size S, about 1.5 h with agents",
+    "delivery": "ONE PR for the whole story (pilot rule 2026-12-08): PR 3 forecast (T-9, T-11 to T-14) carries plan and code; PR 4 Gantt with dependencies and critical chain (T-10 cut from PR 3)",
+    "watch": "the judge refuses a lowered zone: PR 1 files stay Full; end date is per repository (D-2)"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "pure remaining + agents.roadmap.left (CLI, MCP, interface); PR #312",
+      "at": "2026-12-07T00:00:00Z",
+      "pr": 1
+    },
+    "T-2": {
+      "status": "done",
+      "note": "What is left tab, default of Progress (UI); PR #312",
+      "at": "2026-12-07T00:00:00Z",
+      "pr": 1
+    },
+    "T-3": {
+      "status": "done",
+      "note": "docs, local checks, PR #312 merged",
+      "at": "2026-12-08T00:00:00Z",
+      "pr": 1
+    },
+    "T-4": {
+      "status": "done",
+      "note": "date parsing and records (agents_dates.rs)",
+      "at": "2026-12-08T11:48:26Z",
+      "pr": 2
+    },
+    "T-5": {
+      "status": "done",
+      "note": "agents.roadmap.dates.set, pilot only",
+      "at": "2026-12-08T11:48:26Z",
+      "pr": 2
+    },
+    "T-6": {
+      "status": "done",
+      "note": "read carries target, end, after_end; order; digest",
+      "at": "2026-12-08T11:48:26Z",
+      "pr": 2
+    },
+    "T-7": {
+      "status": "done",
+      "note": "date inputs in What's left",
+      "at": "2026-12-08T11:49:14Z",
+      "pr": 2
+    },
+    "T-8": {
+      "status": "done",
+      "note": "contract text, local checks, draft PR",
+      "at": "2026-12-08T12:00:15Z",
+      "pr": 2
+    },
+    "T-9": {
+      "status": "done",
+      "note": "pure forecast (crates/agents/src/forecast.rs), 11 tests",
+      "at": "2026-12-08T16:47:56Z",
+      "pr": 3,
+      "started": "2026-12-08T16:45:40Z"
+    },
+    "T-10": {
+      "status": "blocked",
+      "note": "cut by the devil's advocate: dependencies move to PR 4 (Gantt)",
+      "at": "2026-12-08T16:45:40Z",
+      "pr": 3
+    },
+    "T-11": {
+      "status": "done",
+      "note": "arbitre.roadmap.forecast in arbitre_forecast.rs, 12 tests on the real Agents and Plan",
+      "at": "2026-12-08T16:53:42Z",
+      "pr": 3,
+      "started": "2026-12-08T16:47:56Z"
+    },
+    "T-12": {
+      "status": "done",
+      "note": "forecast line on What's left (left.ts, Progress.tsx), 3 UI tests",
+      "at": "2026-12-08T16:54:26Z",
+      "pr": 3,
+      "started": "2026-12-08T16:53:42Z"
+    },
+    "T-13": {
+      "status": "done",
+      "note": "contract text, glossary, local checks, PR #366",
+      "at": "2026-12-08T17:02:28Z",
+      "pr": 3,
+      "started": "2026-12-08T16:54:26Z"
+    },
+    "T-14": {
+      "status": "done",
+      "note": "started read, size stored by decide and shown by epic.list, AGENTS.md",
+      "at": "2026-12-08T16:47:56Z",
+      "pr": 3,
+      "started": "2026-12-08T16:47:56Z"
+    }
+  }
+}

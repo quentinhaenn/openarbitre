@@ -133,6 +133,7 @@ fn meeting(id: &str, from_h: i64, to_h: i64) -> Event {
         response: Response::Accepted,
         free: false,
         own: false,
+        title: String::new(),
     }
 }
 
@@ -557,4 +558,84 @@ fn st75_an_invalid_weekday_capacity_is_refused_and_changes_nothing() {
     assert_eq!((int(&shown, "tue"), int(&shown, "wed")), (90, 360));
     set_cap(&m, "tue", 1440).unwrap();
     assert_eq!(int(&show(&m), "tue"), 1440);
+}
+fn set_env(m: &M, env: &str, kv: &[(&str, Value)]) -> Result<Value, ActionError> {
+    let mut all = vec![("environment", s(env))];
+    all.extend(kv.iter().map(|(k, v)| (*k, v.clone())));
+    m.call("plan.capacity.set", inp(&all))
+}
+
+fn show_env(m: &M, env: &str) -> Value {
+    m.call("plan.capacity.show", inp(&[("environment", s(env))]))
+        .unwrap()
+}
+
+#[test]
+fn st84_personal_is_its_own_record_and_leaves_employer_alone() {
+    let m = m(false);
+    set_env(&m, "personal", &[("minutes", Value::Int(240))]).unwrap();
+    assert_eq!(int(&show_env(&m, "personal"), "minutes"), 240);
+    assert_eq!(int(&show(&m), "minutes"), 360, "employer keeps its default");
+    set_env(
+        &m,
+        "personal",
+        &[("weekday", s("tue")), ("minutes", Value::Int(30))],
+    )
+    .unwrap();
+    let (e, p) = (show_env(&m, "employer"), show_env(&m, "personal"));
+    assert_eq!(
+        (int(&e, "tue"), int(&p, "tue"), int(&p, "wed")),
+        (360, 30, 240)
+    );
+}
+
+#[test]
+fn st84_the_day_capacity_is_the_sum_of_the_environments() {
+    let m = m(false);
+    let day = |m: &M| int(&m.call("plan.day", inp(&[])).unwrap(), "capacity");
+    assert_eq!(day(&m), 360, "personal never set: today's value");
+    m.call("plan.capacity.set", inp(&[("minutes", Value::Int(480))]))
+        .unwrap();
+    set_env(&m, "personal", &[("minutes", Value::Int(240))]).unwrap();
+    assert_eq!(day(&m), 720);
+}
+
+#[test]
+fn st84_an_unknown_environment_is_refused() {
+    let m = m(false);
+    let r = m.call("plan.capacity.show", inp(&[("environment", s("other"))]));
+    assert_eq!(refusal(r), "environment_invalid");
+    let r = set_env(&m, "other", &[("minutes", Value::Int(60))]);
+    assert_eq!(refusal(r), "environment_invalid");
+    let r = set_env(&m, "personal", &[("minutes", Value::Int(1441))]);
+    assert_eq!(refusal(r), "capacity_out_of_range");
+}
+
+#[test]
+fn st84_personal_can_go_back_to_zero_employer_cannot() {
+    let m = m(false);
+    set_env(&m, "personal", &[("minutes", Value::Int(120))]).unwrap();
+    set_env(&m, "personal", &[("minutes", Value::Int(0))]).unwrap();
+    let p = show_env(&m, "personal");
+    assert_eq!((int(&p, "minutes"), int(&p, "mon")), (0, 0));
+    let r = set_env(&m, "employer", &[("minutes", Value::Int(0))]);
+    assert_eq!(refusal(r), "capacity_out_of_range");
+}
+
+// ST-95: `plan.day` reads one environment's capacity when asked.
+#[test]
+fn st95_the_day_gauge_reads_the_asked_environment() {
+    let m = m(false);
+    m.call("plan.capacity.set", inp(&[("minutes", Value::Int(480))]))
+        .unwrap();
+    set_env(&m, "personal", &[("minutes", Value::Int(240))]).unwrap();
+    let cap = |env: Option<&str>| {
+        let i: Vec<_> = env.map(|e| ("environment", s(e))).into_iter().collect();
+        int(&m.call("plan.day", inp(&i)).unwrap(), "capacity")
+    };
+    assert_eq!(cap(None), 720);
+    assert_eq!(cap(Some("personal")), 240);
+    assert_eq!(cap(Some("employer")), 480);
+    let e = m.call("plan.day", inp(&[("environment", s("other"))]));
+    assert_eq!(e.unwrap_err().id(), "environment_invalid");
 }

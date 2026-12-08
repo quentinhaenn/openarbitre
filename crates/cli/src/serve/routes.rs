@@ -7,8 +7,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Catalog, Category, Forge, Value, conforms, decode,
-    document, encode,
+    ActionDescriptor, ActionError, Author, Catalog, Category, Forge, Schema, Value, conforms,
+    decode, document, encode,
 };
 use arbitre_sqlite::SqliteStore;
 
@@ -17,6 +17,7 @@ use super::expose::{self, Kind, MAX_BODY};
 use super::gate::{self, Run};
 use super::presence::{self, Presence};
 use super::refresh::Flight;
+use super::terminal::Registry;
 use crate::cli::Outcome;
 use crate::modules::{self, Modules, foundation};
 use crate::store;
@@ -33,6 +34,9 @@ pub struct Ctx {
     pub presence: Presence,
     /// The forge the go reads (ST-36 RG-ST36-4.3).
     pub forge: Box<dyn Forge + Send + Sync>,
+    /// The open shells and the program they run (ST-51).
+    pub terminals: Registry,
+    pub shell: String,
 }
 
 impl Ctx {
@@ -45,6 +49,8 @@ impl Ctx {
             web,
             presence: Presence::new(Box::new(clock), Box::new(super::lock::read)),
             forge: Box::new(arbitre_sources::forge::Gh::new(FORGE_TIMEOUT_MS)),
+            terminals: Registry::default(),
+            shell: std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into()),
         }
     }
 }
@@ -60,6 +66,8 @@ pub struct Req {
     pub hosts: Vec<String>,
     pub origins: Vec<String>,
     pub fetch_sites: Vec<String>,
+    /// `X-Arbitre-Presence` header values (ST-85).
+    pub presence: Vec<String>,
     pub content_length: Option<u64>,
 }
 
@@ -98,11 +106,11 @@ fn reply(kind: Kind, status: u16, content_type: &str, body: Vec<u8>) -> Reply {
     }
 }
 
-fn text(status: u16, body: &str) -> Reply {
+pub(super) fn text(status: u16, body: &str) -> Reply {
     reply(Kind::Page, status, "text/plain; charset=utf-8", body.into())
 }
 
-fn refused(mut r: Reply, rule: &'static str, value: &str) -> Reply {
+pub(super) fn refused(mut r: Reply, rule: &'static str, value: &str) -> Reply {
     r.refused = Some(Refusal {
         rule,
         value: value.into(),
@@ -223,6 +231,12 @@ fn api(
     call: CallFn,
 ) -> Reply {
     let method = req.method.as_str();
+    // Polled every 80 ms: only `open` needs the catalogue.
+    if let Some(rest) = name.strip_prefix("terminal/")
+        && rest != "open"
+    {
+        return super::terminal_route::route(ctx, req, rest, query, body, None);
+    }
     let fail = |e: ActionError| document_reply(Kind::Read, 200, &Err(e));
     let Some(store) = (match store::open_existing(&ctx.store) {
         Ok(s) => s,
@@ -247,6 +261,9 @@ fn api(
     };
     if name == "presence" || name.starts_with("presence/") {
         return presence_route(ctx, req, name, query, body, &run);
+    }
+    if let Some(rest) = name.strip_prefix("terminal/") {
+        return super::terminal_route::route(ctx, req, rest, query, body, Some(&run));
     }
     if let Some(action) = name.strip_prefix("pilot/") {
         return pilot_route(ctx, req, action, query, body, &run);
@@ -337,10 +354,24 @@ fn presence_route(
     if !matches!(verb, "challenge" | "open" | "close" | "enrol" | "remove") {
         return text(404, "unknown action");
     }
+    // Once a key exists, enrolling and removing need the window's secret (D-9).
+    let keyed = || presence::enrolled(run.store).is_ok_and(|k| !k.is_empty());
+    if (verb == "remove" || (verb == "enrol" && keyed()))
+        && let Some(r) = presence_refusal(ctx, req)
+    {
+        return r;
+    }
     let b = match input(req, query, body) {
         Ok(v) => v,
         Err(r) => return r,
     };
+    if verb == "challenge"
+        && presence::text(&b, "purpose") == Some("enrol")
+        && keyed()
+        && let Some(r) = presence_refusal(ctx, req)
+    {
+        return r;
+    }
     let r = match verb {
         "challenge" => presence::challenge(ctx, run, &b),
         "open" => presence::open(ctx, run.store, &b),
@@ -349,6 +380,31 @@ fn presence_route(
         _ => presence::remove(ctx, run.store, &b),
     };
     outcome_reply(kind, "5.4", r)
+}
+
+/// `None` only for the open window's secret (ST-85). Closed: the gate's `presence_required`
+/// (rule 4.1), refused here so a window opened while the body is read lets nothing through (D-9).
+/// Open, secret missing or wrong: `presence_secret` (rule 5.5).
+pub(crate) fn presence_refusal(ctx: &Ctx, req: &Req) -> Option<Reply> {
+    if ctx.presence.secret_ok(&req.presence) {
+        return None;
+    }
+    let (rule, e) = match gate::window(ctx) {
+        Err(e) => ("4.1", e),
+        Ok(()) => (
+            "5.5",
+            ActionError::refusal(
+                "presence_secret",
+                "reload the page and open the presence window again",
+            ),
+        ),
+    };
+    let id = e.id().to_string();
+    Some(refused(
+        document_reply(Kind::Write, 200, &Err(e)),
+        rule,
+        &id,
+    ))
 }
 
 /// `POST /api/pilot/<action>`: the one way a pilot action runs from the interface (RG-ST36-5.1).
@@ -372,20 +428,32 @@ fn pilot_route(
     let Some(a) = run.catalog.actions().iter().find(|a| a.name == action) else {
         return text(404, "unknown action");
     };
+    // A non-pilot action keeps the gate's `not_pilot_action` (ST-65 case 7).
+    if a.pilot_only
+        && let Some(r) = presence_refusal(ctx, req)
+    {
+        return r;
+    }
     let b = match input(req, query, body) {
         Ok(v) => v,
         Err(r) => return r,
     };
+    // Read again: the window may have closed and reopened while the body was read.
+    if a.pilot_only
+        && let Some(r) = presence_refusal(ctx, req)
+    {
+        return r;
+    }
     outcome_reply(Kind::Write, "4.1", gate::go(ctx, run, a, &b))
 }
 
-fn invalid(kind: Kind, message: &str) -> Reply {
+pub(super) fn invalid(kind: Kind, message: &str) -> Reply {
     let e = ActionError::usage("input_invalid", message);
     document_reply(kind, 400, &Err(e))
 }
 
 /// The input object: `?input=` for a read, the body for a write.
-fn input(req: &Req, query: &str, body: &mut dyn Read) -> Result<Value, Reply> {
+pub(super) fn input(req: &Req, query: &str, body: &mut dyn Read) -> Result<Value, Reply> {
     let kind = if req.method == "POST" {
         Kind::Write
     } else {
@@ -428,9 +496,14 @@ fn action_list(catalog: &Catalog) -> Value {
         .iter()
         .map(|a| {
             let s = |x: &str| Value::Str(x.into());
+            let inputs = match &a.input {
+                Schema::Object(props) => props.iter().map(|p| s(&p.name)).collect(),
+                _ => vec![],
+            };
             Value::Object(
                 [
                     ("name".to_string(), s(&a.name)),
+                    ("inputs".into(), Value::List(inputs)),
                     ("summary".into(), s(&a.summary)),
                     ("mutating".into(), Value::Bool(a.mutating)),
                     ("pilot_only".into(), Value::Bool(a.pilot_only)),
@@ -571,6 +644,7 @@ mod tests {
             hosts: vec!["localhost:1".into()],
             origins: vec!["http://localhost:1".into()],
             fetch_sites: vec![],
+            presence: vec![],
             content_length: None,
         };
         let modules = modules::all();

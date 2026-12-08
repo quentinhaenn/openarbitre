@@ -1,0 +1,18 @@
+# ST-86 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Real zones today (ST-01: crates/cli/src/** is Gen): agents_roadmap.rs Gen, agents.rs Std. Raised, never lowered.
+Std = [
+  "crates/cli/src/wiring/agents.rs",
+  "crates/cli/src/wiring/agents_roadmap.rs",
+  "crates/cli/src/wiring/agents_dates.rs",
+  "crates/cli/src/wiring/agents_dates_tests.rs",
+  # PR 3
+  "crates/agents/src/forecast.rs",
+  "crates/cli/src/wiring/agents_epic.rs",
+  "crates/cli/src/wiring/agents_progress.rs",
+  "crates/cli/src/wiring/arbitre_forecast.rs",
+  "crates/cli/src/wiring/arbitre_forecast_tests.rs",
+]
+Gen = [
+  "crates/web/ui/src/left.ts",
+  "crates/web/ui/src/screens/Progress.tsx",
+]

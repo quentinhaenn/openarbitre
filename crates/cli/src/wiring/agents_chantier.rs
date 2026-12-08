@@ -46,13 +46,6 @@ pub(super) const CAT: &str = "chantier";
 const CYCLE: &str = "cycle";
 const LOCATOR_MAX: usize = 200;
 
-fn int() -> Schema {
-    Schema::Integer {
-        minimum: Some(0),
-        maximum: None,
-    }
-}
-
 fn pilot(a: ActionDescriptor) -> ActionDescriptor {
     ActionDescriptor {
         pilot_only: true,
@@ -227,7 +220,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "With validate of the sheet: full (default) or light.",
                     false,
                 ),
-                word("size", "With validate of the sheet: S, M or L.", false),
+                word(
+                    "size",
+                    "With validate of the sheet: S, M or L; kept on the work item for the forecast.",
+                    false,
+                ),
                 word(
                     "extend_cap",
                     "Pilot only, with resume or back-<phase> on a phase at its launch cap: `true` restarts that phase's cap count from now and clears the cap_reached alert.",
@@ -944,7 +941,11 @@ impl<R: arbitre_core::Repo> Agents<R> {
             } else {
                 String::new()
             };
-            extra = record(CAT, name, vec![("lightened", why)]);
+            let mut fields = vec![("lightened", why)];
+            if !ask.size.is_empty() {
+                fields.push(("size", ask.size.clone())); // read by the forecast (ST-86)
+            }
+            extra = record(CAT, name, fields);
             let confirm = Confirm {
                 light,
                 lightened,

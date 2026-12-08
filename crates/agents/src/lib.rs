@@ -5,6 +5,7 @@ pub mod adapters {
 pub mod chantier;
 pub mod cycle;
 pub mod exec;
+pub mod forecast;
 pub mod gesture;
 pub mod key;
 pub mod launcher;
@@ -22,6 +23,8 @@ pub mod resource;
 pub mod role;
 pub mod session;
 pub mod settings;
+pub mod setup;
 pub mod sheet;
 pub mod story;
+pub mod triage;
 pub mod wake;

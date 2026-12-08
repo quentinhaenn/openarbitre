@@ -29,13 +29,6 @@ pub const PASS: &str = "agents.orchestrator.pass";
 
 const CHAT: &str = "chat";
 
-fn int() -> Schema {
-    Schema::Integer {
-        minimum: Some(0),
-        maximum: None,
-    }
-}
-
 pub fn descriptors() -> Vec<ActionDescriptor> {
     let pilot = |a: ActionDescriptor| ActionDescriptor {
         pilot_only: true,

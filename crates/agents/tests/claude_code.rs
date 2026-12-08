@@ -42,6 +42,18 @@ fn the_listing_fixture_maps_to_the_s7_states() {
 }
 
 #[test]
+fn a_session_does_not_inherit_the_google_client_secret() {
+    let mut cmd = std::process::Command::new("claude");
+    scrub(&mut cmd);
+    let removed: Vec<_> = cmd
+        .get_envs()
+        .filter(|(_, v)| v.is_none())
+        .map(|(k, _)| k.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(removed, ["ARBITRE_GOOGLE_CLIENT_SECRET"]);
+}
+
+#[test]
 fn an_unknown_vocabulary_is_unknown_and_watched_not_dropped() {
     let all = parse_agents(&fixture("agents_unknown.json")).unwrap();
     assert_eq!(all.len(), 1);
@@ -95,6 +107,7 @@ fn the_argument_vector_is_exact_and_never_carries_the_token() {
         ],
         prompt: Some("--do it".into()),
         max_budget_usd: None,
+        tools: None,
     };
     let args = launch_args(&spec);
     assert_eq!(
@@ -136,4 +149,44 @@ fn model_effort_budget_and_prompt_are_optional() {
     assert!(!args.contains(&"--".to_string()));
     let at = args.iter().position(|a| a == "--max-budget-usd").unwrap();
     assert_eq!(args[at + 1], "0.10");
+}
+
+#[test]
+fn tools_add_restricted_and_the_list_once_and_none_adds_neither() {
+    let confined = LaunchSpec {
+        name: "oa-s".into(),
+        tools: Some("Read,Grep,Glob".into()),
+        prompt: Some("go".into()),
+        ..LaunchSpec::default()
+    };
+    let args = launch_args(&confined);
+    let at = args.iter().position(|a| a == "--restricted").unwrap();
+    assert_eq!(args[at..at + 2], ["--restricted", "--tools=Read,Grep,Glob"]);
+    assert_eq!(args.iter().filter(|a| *a == "--restricted").count(), 1);
+    assert_eq!(args.iter().filter(|a| a.starts_with("--tools")).count(), 1);
+    // the prompt stays last, after `--`; our MCP set stays the only one
+    assert_eq!(args[args.len() - 2..], ["--", "go"]);
+    assert!(args.contains(&"--strict-mcp-config".to_string()));
+    let mode =
+        |a: &[String]| a[a.iter().position(|x| x == "--permission-mode").unwrap() + 1].clone();
+    assert_eq!(mode(&args), "dontAsk");
+    let plain = launch_args(&LaunchSpec::default());
+    assert_eq!(mode(&plain), "default");
+    assert!(!plain.contains(&"--restricted".to_string()));
+    assert!(!plain.iter().any(|a| a.starts_with("--tools")));
+}
+
+#[test]
+fn an_empty_tool_list_is_one_non_empty_argument_and_stays_confined() {
+    // ST-94: the triager has no built-in tool, only the MCP set.
+    let spec = LaunchSpec {
+        name: "oa-s".into(),
+        tools: Some(String::new()),
+        ..LaunchSpec::default()
+    };
+    let args = launch_args(&spec);
+    let at = args.iter().position(|a| a == "--restricted").unwrap();
+    assert_eq!(args[at..at + 2], ["--restricted", "--tools="]);
+    let mode = args.iter().position(|x| x == "--permission-mode").unwrap();
+    assert_eq!(args[mode + 1], "dontAsk");
 }

@@ -1,15 +1,18 @@
-// Today (frames 04, 04b): your list in the server's order, the day against its capacity, what slipped, the overflow proposal. Real: plan.list, move, done, add, day, capacity, overflow, push. The Calendar card shows the day proposal (arbitrate) or the week; its timeline stays greyed.
+// Today (frames 04, 04b): your list in the server's order, the day against its capacity, what slipped, the overflow proposal. Real: plan.list, move, done, add, day, capacity, overflow, push. The Calendar card shows the timeline (plan.day.timeline, greyed without it) and the day proposal (arbitrate), or the week.
 import { AlertCircle, ArrowDown, ArrowUp, Check, GripVertical, Minus, Plus, Undo2 } from 'lucide-react'
 import { Fragment, useState } from 'react'
 import { list, post, read, type Result } from '../api.ts'
 import { filterItems, FILTERS, hm, positionAt, slippedLine, stepCapacity, toDay, toItem, toProposal, type Filter, type Item, type Proposal } from '../model.ts'
 import { outcomeLine } from '../card.ts'
 import { requestLink } from '../day.ts'
-import { DAY_NEEDS, WEEK_NEEDS } from '../greyed.ts'
+import { DAY_NEEDS, TIMELINE_NEEDS, WEEK_NEEDS } from '../greyed.ts'
+import { addInput, ITEM_PROJECT, NO_PROJECT, PROJECT_ADD, PROJECT_EDIT, projectEdit, projectLabel, toItemProjects } from '../projects.ts'
+import { CalendarSync } from './CalendarSync.tsx'
 import { DayView } from './Day.tsx'
+import { TimelineView } from './Timeline.tsx'
 import { WeekView } from './Week.tsx'
 import { href } from '../route.ts'
-import { useRead, useStore } from '../store.tsx'
+import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading, Modal, NotYet } from '../ui.tsx'
 
 export function Today() {
@@ -18,11 +21,13 @@ export function Today() {
   const dayRead = useRead('plan.day')
   const [title, setTitle] = useState('')
   const [minutes, setMinutes] = useState('')
+  const [project, setProject] = useState('')
   const [proposal, setProposal] = useState<Proposal | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [view, setView] = useState<'day' | 'week'>('day')
   const weekReal = s.can([...WEEK_NEEDS.view]).real
   const dayReal = s.can([...DAY_NEEDS.view]).real
+  const timelineReal = s.can([...TIMELINE_NEEDS]).real
   const [drag, setDrag] = useState<{ from: number; over: number | null } | null>(null)
   const items = r?.ok ? list(r.data, 'items').flatMap((o) => toItem(o) ?? []) : []
   const today = items.filter((i) => !i.later)
@@ -30,6 +35,12 @@ export function Today() {
   const later = items.filter((i) => i.later)
   const day = dayRead?.ok ? toDay(dayRead.data) : null
   const off = !s.can(['plan.list', 'plan.move']).real
+  const projects = useProjects().data?.projects ?? []
+  const addReal = s.can([PROJECT_ADD]).real
+  const editReal = s.can([PROJECT_EDIT]).real
+  const itemReal = s.can([ITEM_PROJECT]).real
+  const itemRead = useRead(ITEM_PROJECT, {}, itemReal)
+  const ofItem = toItemProjects(itemRead?.ok ? itemRead.data : {})
   const say = async (p: Promise<Result>, okText?: string) => {
     try {
       const x = await p
@@ -50,10 +61,10 @@ export function Today() {
     move(i, n, n + d)
   }
   const add = () => {
-    const n = Number(minutes)
-    void say(post('plan.add', { title: title.trim(), ...(minutes && Number.isInteger(n) ? { minutes: n } : {}) }))
+    void say(post('plan.add', addInput(title, minutes, addReal ? project : '')))
     setTitle('')
     setMinutes('')
+    setProject('')
   }
   const openProposal = async () => {
     const x = await read('plan.overflow').catch(() => null)
@@ -118,13 +129,25 @@ export function Today() {
             <Button size="sm" v={view === 'week' ? 'primary' : 'outline'} aria-pressed={view === 'week'} disabled={!weekReal} title={weekReal ? undefined : 'This server has no week plan yet.'} onClick={() => setView('week')}>Week</Button>
           </div>
         </div>
-        {view === 'week' && weekReal ? <WeekView /> : dayReal ? <DayView /> : <NotYet part="calendar" inline />}
+        {view === 'week' && weekReal ? (
+          <WeekView />
+        ) : (
+          <>
+            {timelineReal ? <TimelineView /> : <NotYet part="calendar" inline />}
+            {dayReal && <DayView />}
+          </>
+        )}
+        <CalendarSync />
       </Card>
       <Card className="overflow-hidden">
         <CardHead title="In order" sub="The server's order. Drag a task by its handle, or focus the handle and press the up or down arrow; the buttons do the same." />
         <form className="flex gap-2 px-4 pb-3" onSubmit={(e) => { e.preventDefault(); if (title.trim()) add() }}>
           <input aria-label="New task" placeholder="Add a task" value={title} onChange={(e) => setTitle(e.target.value)} className="h-8 flex-1 rounded-md border border-zinc-300 px-2.5 text-[13px]" />
           <input aria-label="Minutes" type="number" min={1} max={2400} placeholder="min" value={minutes} onChange={(e) => setMinutes(e.target.value)} className="h-8 w-20 rounded-md border border-zinc-300 px-2 text-[13px]" />
+          <select aria-label="Project" value={project} disabled={!addReal} title={addReal ? undefined : 'This server cannot file a task under a project yet.'} onChange={(e) => setProject(e.target.value)} className="h-8 rounded-md border border-zinc-300 px-2 text-[13px] disabled:opacity-50">
+            <option value="">{NO_PROJECT}</option>
+            {projects.map((p) => <option key={p.name} value={p.name}>{p.name} · {p.environment}</option>)}
+          </select>
           <Button type="submit" size="sm" disabled={!title.trim() || off}>Add</Button>
         </form>
         <div role="group" aria-label="Filter the list" className="flex flex-wrap gap-1.5 px-4 pb-3">
@@ -158,8 +181,15 @@ export function Today() {
                     {i.overdue && <Badge className="bg-amber-100 text-amber-900"><AlertCircle className="size-3" aria-hidden />Overdue</Badge>}
                     {i.priority !== 'normal' && <span>· {i.priority} priority</span>}
                     {i.creator === 'agents' && <span>· asked by an agent</span>}
+                    {itemReal && ofItem.has(i.id) && <span>· {projectLabel(ofItem.get(i.id))}</span>}
                   </p>
                 </div>
+                {projects.length > 0 && (
+                  <select aria-label={`Project of ${i.title}`} disabled={!editReal} title={editReal ? undefined : 'This server cannot change the project of a task yet.'} value={ofItem.get(i.id)?.project ?? ''} className="h-8 rounded-md border border-zinc-300 px-2 text-[13px]" onChange={(e) => void say(post('plan.edit', projectEdit(i.id, e.target.value)))}>
+                    <option value="">{NO_PROJECT}</option>
+                    {projects.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+                  </select>
+                )}
                 {i.slipped && <Button size="sm" v="ghost" onClick={() => void say(post('plan.edit', { id: i.id, remove_planned: 'yes' }))}>Keep for today</Button>}
                 <Button size="icon" v="ghost" aria-label={`Move ${i.title} up`} disabled={n === 0} onClick={() => move(i, n, n - 1)}><ArrowUp className="size-4" /></Button>
                 <Button size="icon" v="ghost" aria-label={`Move ${i.title} down`} disabled={n === visible.length - 1} onClick={() => move(i, n, n + 1)}><ArrowDown className="size-4" /></Button>
@@ -209,7 +239,7 @@ export function Today() {
               ))}
             </ul>
             <div className="flex justify-end gap-2">
-              <Button onClick={() => setProposal(null)} autoFocus>Cancel</Button>
+              <Button onClick={() => setProposal(null)} data-autofocus>Cancel</Button>
               <Button v="primary" disabled={proposal.moves.length === 0} onClick={() => push(proposal)}>Move {proposal.moves.length}</Button>
             </div>
           </Card>

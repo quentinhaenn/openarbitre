@@ -61,9 +61,27 @@ export function toPrList(d: Obj): PrList | null {
   return { environment, viewer, truncated: d.truncated === true, prs }
 }
 
+export type Connect = { state: 'idle' | 'running' | 'done' | 'failed'; environment: string; code?: string; url?: string; login?: string; reason?: string }
+
+/** `prs.account.connection`: gh's web login (ST-79). The URL is kept only if it is a github.com page. */
+export function toConnect(d: Obj): Connect | null {
+  const state = str(d, 'state')
+  const environment = str(d, 'environment')
+  if (!(state === 'idle' || state === 'running' || state === 'done' || state === 'failed') || environment === undefined) return null
+  const url = str(d, 'url')
+  return { state, environment, code: str(d, 'code'), url: url?.startsWith('https://github.com/') ? url : undefined, login: str(d, 'login'), reason: str(d, 'reason') }
+}
+
 /** The environments with a login: `prs.account.list`. */
 export const toAccounts = (d: Obj): Record<string, string> =>
   Object.fromEntries(list(d, 'accounts').flatMap((a) => (str(a, 'environment') && str(a, 'login') ? [[str(a, 'environment')!, str(a, 'login')!]] : [])))
+
+/** gh's signed-in logins (`prs.account.logins`) that no environment holds yet. */
+export const usableLogins = (d: Obj, accounts: Record<string, string>): string[] =>
+  list(d, 'logins').flatMap((a) => {
+    const l = str(a, 'login')
+    return l && !Object.values(accounts).some((x) => x.toLowerCase() === l.toLowerCase()) ? [l] : []
+  })
 
 /** "acme/app #7" from `acme/app#7`, and its parts. */
 export const locatorParts = (locator: string) => {
@@ -76,7 +94,7 @@ export const githubUrl = (locator: string): string | null => {
 }
 export const locatorText = (locator: string) => locator.replace('#', ' #')
 
-export const ROLE: Record<string, string> = { review_requested: 'Review requested', assignee: 'Assigned' }
+export const ROLE: Record<string, string> = { review_requested: 'Review requested', assignee: 'Assigned', authored: 'Yours' }
 export const roleWords = (roles: string[]) => roles.map((r) => ROLE[r] ?? r).join(' · ')
 
 export const checksWords = (c: CheckState) => ({ success: 'Checks pass', failure: 'Checks fail', pending: 'Checks running', none: 'No checks' })[c]

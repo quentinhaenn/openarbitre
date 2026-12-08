@@ -1,7 +1,9 @@
 //! Google Calendar read adapter (ST-10, `.ctdd/stories/ST-10/`). No dependency on the
 //! foundation: the CLI wiring converts `CalEvent` and `CalError` to the `Agenda` port.
 
+pub mod client;
 pub mod credential;
+pub mod eventid;
 pub mod events;
 pub mod google;
 pub mod http;

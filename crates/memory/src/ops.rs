@@ -135,6 +135,23 @@ pub async fn set_project<S: Store>(
     Ok(())
 }
 
+/// Removes the project record only: notes, epics and setup state stay and come back if the name is declared again.
+pub async fn remove_project<S: Store>(store: &S, ctx: &Ctx<'_>, name: &str) -> Result<(), Failure> {
+    if project(store, name).await?.is_none() {
+        return Err(refuse(
+            "memory_project_unknown",
+            format!("no project named {name:?}"),
+        ));
+    }
+    let change = arbitre_core::LocalChange {
+        record: record(PROJECT, name),
+        change: arbitre_core::Change::Delete,
+        author: ctx.author,
+    };
+    store.apply_local(ctx.clock.now(), &[change]).await?;
+    Ok(())
+}
+
 /// Creates the keyed individual of `loc`, or restores it when withdrawn; returns its id.
 async fn individual<S: Store>(
     store: &S,

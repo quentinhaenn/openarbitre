@@ -15,7 +15,7 @@ pub const LIST: &str = "agents.epic.list";
 pub const DROP: &str = "agents.epic.drop";
 pub const NAMES: [&str; 3] = [OPEN, LIST, DROP];
 
-const CAT: &str = "epic";
+pub(super) const CAT: &str = "epic";
 const NAME_MAX: usize = 40;
 const TITLE_MAX: usize = 120;
 const MILESTONE_MAX: usize = 80;
@@ -38,6 +38,8 @@ pub(super) struct Epic {
     pub milestone: String,
     pub repo: String,
     pub stories: Vec<Story>,
+    /// Set by `agents.roadmap.dates.set`; `open` writes it empty at creation only, so a re-declaration keeps it.
+    pub end: Option<String>,
     pub created_at: u64,
     pub updated_at: u64,
 }
@@ -133,6 +135,7 @@ impl Epic {
             milestone: text_of("milestone", milestone, MILESTONE_MAX)?,
             repo: valid_repo(repo)?,
             stories: parse_stories(stories)?,
+            end: None,
             created_at: now,
             updated_at: now,
         })
@@ -179,6 +182,7 @@ impl Epic {
             milestone: t("milestone")?,
             repo: t("repo")?,
             stories,
+            end: get("end").and_then(|v| super::dates::parse_date(&v)),
             created_at: at("created_at")?,
             updated_at: at("updated_at")?,
         })
@@ -196,17 +200,15 @@ fn progress_row() -> Schema {
     }
 }
 
-fn int() -> Schema {
-    Schema::Integer {
-        minimum: Some(0),
-        maximum: None,
-    }
-}
-
 pub fn descriptors() -> Vec<ActionDescriptor> {
     let story = vec![
         word("id", "Story id.", true),
         word("title", "Story title.", true),
+        word(
+            "size",
+            "S, M or L from the pilot's decision on the work item, absent when none (ST-86).",
+            false,
+        ),
         prop(
             "finished",
             "At least one step, all validated or skipped.",
@@ -225,6 +227,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("title", "Epic title.", true),
         word("milestone", "Milestone.", true),
         word("repo", "Repository path.", true),
+        word("end", "End day, absent when none (ST-102).", false),
         prop("created_at", "Time, ms.", true, int()),
         prop("updated_at", "Time, ms.", true, int()),
         prop("stories_finished", "Stories finished.", true, int()),
@@ -326,7 +329,10 @@ fn finished(row: &Value) -> bool {
 /// Rows of the progress reader by lowercase story name.
 type Progress = HashMap<String, Value>;
 
-fn epic_row(name: &str, e: &Epic, progress: &Progress) -> Value {
+/// Size the pilot gave each work item named after a story, by lowercase story name.
+type Sizes = HashMap<String, String>;
+
+fn epic_row(name: &str, e: &Epic, progress: &Progress, sizes: &Sizes) -> Value {
     let t = |v: &str| Value::Str(v.into());
     let story = |s: &Story| {
         let row = progress.get(&s.id.to_lowercase());
@@ -336,12 +342,13 @@ fn epic_row(name: &str, e: &Epic, progress: &Progress) -> Value {
             ("title", t(&s.title)),
             ("finished", Value::Bool(done)),
         ];
+        fields.extend(sizes.get(&s.id.to_lowercase()).map(|z| ("size", t(z))));
         fields.extend(row.map(|r| ("progress", r.clone())));
         (object(fields), done)
     };
     let stories: Vec<(Value, bool)> = e.stories.iter().map(story).collect();
     let n = stories.iter().filter(|(_, d)| *d).count();
-    object([
+    let mut f = vec![
         ("name", t(name)),
         ("title", t(&e.title)),
         ("milestone", t(&e.milestone)),
@@ -355,7 +362,9 @@ fn epic_row(name: &str, e: &Epic, progress: &Progress) -> Value {
             "stories",
             Value::List(stories.into_iter().map(|(s, _)| s).collect()),
         ),
-    ])
+    ];
+    f.extend(e.end.as_ref().map(|d| ("end", t(d))));
+    object(f)
 }
 
 impl<R: arbitre_core::Repo> Agents<R> {
@@ -414,7 +423,11 @@ impl<R: arbitre_core::Repo> Agents<R> {
             let kept = st.text("created_at").and_then(|v| v.parse().ok());
             epic.created_at = kept.unwrap_or(epic.created_at);
         }
-        let w = record(CAT, &name, epic.fields());
+        let mut fields = epic.fields();
+        if created {
+            fields.push(("end", String::new())); // a dropped name keeps its old fields in the store
+        }
+        let w = record(CAT, &name, fields);
         ctx.store.apply(&w).await.map_err(map_apply)?;
         let next = format!(
             "progress of a story is read from the work item named lower(id) and from {}/.ctdd/stories/<id>/",
@@ -431,7 +444,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
 }
 
 /// RG-ST63-2: read only; an undecodable record is listed in `unreadable`.
-async fn epic_list<S: Store>(
+pub(super) async fn epic_list<S: Store>(
     only: &str,
     view: &ModuleStore<'_, S>,
     data: &Path,
@@ -452,9 +465,20 @@ async fn epic_list<S: Store>(
     }
     epics.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
     let (progress, reason) = read_progress(epics.iter().map(|(.., e)| &e.repo), view, data).await;
+    let mut sizes = Sizes::new();
+    for s in epics.iter().flat_map(|(.., e)| &e.stories) {
+        let key = s.id.to_lowercase();
+        let st = view
+            .state(super::chantier::CAT, &key)
+            .await
+            .map_err(map_store)?;
+        if let Some(z) = present(st).and_then(|st| st.text("size")) {
+            sizes.insert(key, z);
+        }
+    }
     let rows = epics
         .iter()
-        .map(|(_, n, e)| epic_row(n, e, &progress))
+        .map(|(_, n, e)| epic_row(n, e, &progress, &sizes))
         .collect();
     let mut out = vec![
         ("epics", Value::List(rows)),

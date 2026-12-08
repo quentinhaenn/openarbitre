@@ -15,12 +15,12 @@ use crate::item::{self, object};
 use crate::week::{self, Candidate, Line, WeekPlan};
 use crate::{Pile, action, prop, text_schema, today, write};
 
-fn window_error(m: impl Into<String>) -> ActionError {
+pub(crate) fn window_error(m: impl Into<String>) -> ActionError {
     ActionError::refusal("week_window_invalid", m.into())
 }
 
 /// `from` and `span` from the input; a present value of the wrong type is a bad window.
-fn window_input(input: &Value) -> Result<(Option<&str>, Option<i64>), ActionError> {
+pub(crate) fn window_input(input: &Value) -> Result<(Option<&str>, Option<i64>), ActionError> {
     let Value::Object(o) = input else {
         return Ok((None, None));
     };
@@ -201,7 +201,7 @@ pub(crate) fn text_prop(name: &str, what: &str) -> Property {
     prop(name, what, true, text_schema(0, None))
 }
 
-fn window_props() -> Vec<Property> {
+pub(crate) fn window_props() -> Vec<Property> {
     vec![
         prop(
             "from",

@@ -1,5 +1,6 @@
 // "My agent" (frame 01a.2): the cross-project chat, its cite chips and the relay card (ST-71). The thread and box are the orchestrator's.
 import { BookOpen, Globe, Sparkles } from 'lucide-react'
+import { scopeLabel } from '../projects.ts'
 import { useState } from 'react'
 import { list, str, type Obj } from '../api.ts'
 import { outcomeLine } from '../card.ts'
@@ -25,7 +26,7 @@ function Cite({ entry }: { entry: string }) {
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex cursor-pointer items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-700">
         <Icon className="size-3.5" aria-hidden />
         <span className="truncate">{label}</span>
-        {c && <Badge>{c.scope}</Badge>}
+        {c && <Badge>{scopeLabel(c.scope)}</Badge>}
       </button>
       {open && (
         <div className="mt-1 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 text-[13px]">

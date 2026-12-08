@@ -11,8 +11,8 @@ use crate::credential::{Credential, Store, Unavailable, valid_account};
 use crate::google::TOKEN_URL;
 use crate::http::{Request, Transport, pct};
 
-/// Read-only calendar scope, plus the identity scopes that give the account id (A-2).
-pub const SCOPE: &str = "openid email https://www.googleapis.com/auth/calendar.events.readonly";
+/// Events scope (ST-84), plus the identity scopes that give the account id (A-2).
+pub const SCOPE: &str = "openid email https://www.googleapis.com/auth/calendar.events";
 /// How long `connect` waits for the browser.
 pub const WAIT: Duration = Duration::from_secs(180);
 
@@ -33,8 +33,16 @@ pub enum ConnectError {
     Random,
     TokenExchange,
     NoRefreshToken,
+    /// No id_token, or one that does not decode.
     BadIdToken,
+    IdAudience,
+    IdIssuer,
+    IdExpired,
+    IdNoEmail,
+    IdUnverified,
+    IdAccount,
     Store,
+    Rejected,
 }
 
 impl ConnectError {
@@ -49,7 +57,14 @@ impl ConnectError {
             Self::TokenExchange => "token_exchange_failed",
             Self::NoRefreshToken => "no_refresh_token",
             Self::BadIdToken => "bad_id_token",
+            Self::IdAudience => "id_token_audience",
+            Self::IdIssuer => "id_token_issuer",
+            Self::IdExpired => "id_token_expired",
+            Self::IdNoEmail => "id_token_no_email",
+            Self::IdUnverified => "id_token_unverified",
+            Self::IdAccount => "id_token_account",
             Self::Store => "credential_not_stored",
+            Self::Rejected => "account_rejected",
         }
     }
 
@@ -65,8 +80,17 @@ impl ConnectError {
             Self::NoRefreshToken => {
                 "Google sent no refresh token: revoke the app in your Google account and retry"
             }
-            Self::BadIdToken => "the identity token is not for this client and account",
+            Self::BadIdToken => "Google sent no identity token, or one that cannot be read",
+            Self::IdAudience => {
+                "the identity token is for another client than the one configured: client_id must be the full id, ending in .apps.googleusercontent.com"
+            }
+            Self::IdIssuer => "the identity token does not come from Google",
+            Self::IdExpired => "the identity token is expired: check the system clock",
+            Self::IdNoEmail => "the identity token has no email: allow the email scope",
+            Self::IdUnverified => "Google says this email is not verified",
+            Self::IdAccount => "the email of the identity token is not a usable account id",
             Self::Store => "the keychain or the credential file refused the write",
+            Self::Rejected => "this account may not be connected here: nothing was stored",
         }
     }
 }
@@ -212,6 +236,31 @@ fn classify(get: bool, target: &str, state: &str) -> Hit {
         .map_or(Hit::NoCode, Hit::Code)
 }
 
+/// The arbitre page to return to after consent: `origin` must be `http://localhost:<port>` or
+/// `http://127.0.0.1:<port>` (nothing else is ever put in the page).
+pub fn back_url(origin: &str) -> Option<String> {
+    let port = origin
+        .strip_prefix("http://localhost:")
+        .or_else(|| origin.strip_prefix("http://127.0.0.1:"))?;
+    (!port.is_empty() && port.len() <= 5 && port.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| format!("{origin}/#/settings"))
+}
+
+/// A callback answer: plain text, or with `back` a page that sends the user back to arbitre.
+/// No redirect nor link: arbitre refuses a cross-site navigation (rule 3.2), its tab polls instead.
+fn reply(status: u16, msg: &str, back: Option<&str>) -> Response<std::io::Cursor<Vec<u8>>> {
+    let Some(back) = back.filter(|_| status == 200) else {
+        return Response::from_string(msg).with_status_code(status);
+    };
+    let html = format!(
+        "<!doctype html><meta charset=utf-8><p>{msg}.</p>\
+         <p>Close this tab and go back to arbitre at {back}: it shows the connection.</p>"
+    );
+    let ct = tiny_http::Header::from_bytes("Content-Type", "text/html; charset=utf-8")
+        .expect("static header");
+    Response::from_string(html).with_header(ct)
+}
+
 /// A listener on `127.0.0.1`, port chosen by the system.
 pub struct Listener {
     server: Server,
@@ -231,7 +280,12 @@ impl Listener {
 
     /// The code of the first request that carries `state`; the deadline gives `StateMismatch`
     /// when only wrong-state callbacks arrived, else `Timeout`.
-    pub fn wait(&self, state: &str, wait: Duration) -> Result<String, ConnectError> {
+    pub fn wait(
+        &self,
+        state: &str,
+        wait: Duration,
+        back: Option<&str>,
+    ) -> Result<String, ConnectError> {
         let end = Instant::now() + wait;
         let mut mismatch = false;
         loop {
@@ -257,7 +311,7 @@ impl Listener {
                 }
                 Hit::Code(_) => (200, "arbitre is connected: you can close this tab"),
             };
-            let _ = req.respond(Response::from_string(page).with_status_code(status));
+            let _ = req.respond(reply(status, page, back));
             match hit {
                 Hit::Stray => {}
                 Hit::Wrong => mismatch = true,
@@ -279,16 +333,35 @@ pub fn id_token_email(jwt: &str, client_id: &str, now_s: u64) -> Result<String, 
         .and_then(unb64url)
         .and_then(|p| serde_json::from_slice::<Value>(&p).ok())
         .ok_or(ConnectError::BadIdToken)?;
-    let ok = payload["aud"] == client_id
-        && ["https://accounts.google.com", "accounts.google.com"]
-            .contains(&payload["iss"].as_str().unwrap_or_default())
-        && payload["exp"].as_u64().is_some_and(|e| e > now_s)
-        && payload["email_verified"] != false;
-    payload["email"]
+    let aud = &payload["aud"];
+    if !(aud == client_id
+        || aud
+            .as_array()
+            .is_some_and(|a| a.iter().any(|x| x == client_id)))
+    {
+        return Err(ConnectError::IdAudience);
+    }
+    if !["https://accounts.google.com", "accounts.google.com"]
+        .contains(&payload["iss"].as_str().unwrap_or_default())
+    {
+        return Err(ConnectError::IdIssuer);
+    }
+    if !payload["exp"].as_u64().is_some_and(|e| e > now_s) {
+        return Err(ConnectError::IdExpired);
+    }
+    // Google sends a boolean; a string "false" is read the same.
+    if payload["email_verified"] == false || payload["email_verified"] == "false" {
+        return Err(ConnectError::IdUnverified);
+    }
+    let email = payload["email"]
         .as_str()
-        .filter(|e| ok && valid_account(e))
-        .map(String::from)
-        .ok_or(ConnectError::BadIdToken)
+        .filter(|e| !e.is_empty())
+        .ok_or(ConnectError::IdNoEmail)?;
+    if valid_account(email) {
+        Ok(email.into())
+    } else {
+        Err(ConnectError::IdAccount)
+    }
 }
 
 /// Runs the consent: `open` is given the URL (open the browser and show it, it holds no secret).
@@ -301,6 +374,22 @@ pub fn connect(
     wait: Duration,
     now_s: u64,
 ) -> Result<String, ConnectError> {
+    connect_with(transport, store, client, open, wait, now_s, &|_| true, None)
+}
+
+/// `connect`, where `accept` sees the account before anything is saved (`Rejected` if false);
+/// `back` (from `back_url`) is where the browser page returns to.
+#[allow(clippy::too_many_arguments)] // ponytail: group into a struct at the next parameter
+pub fn connect_with(
+    transport: &dyn Transport,
+    store: &Store,
+    client: &Client<'_>,
+    open: &dyn Fn(&str),
+    wait: Duration,
+    now_s: u64,
+    accept: &dyn Fn(&str) -> bool,
+    back: Option<&str>,
+) -> Result<String, ConnectError> {
     let verifier = verifier()?;
     let state: String = random::<32>()?.iter().map(|b| format!("{b:02x}")).collect();
     let listener = Listener::bind()?;
@@ -311,7 +400,7 @@ pub fn connect(
         &challenge(&verifier),
         &state,
     ));
-    let code = listener.wait(&state, wait)?;
+    let code = listener.wait(&state, wait, back)?;
     drop(listener);
 
     let mut form = vec![
@@ -329,6 +418,7 @@ pub fn connect(
         bearer: None,
         form,
         timeout_ms: CALL_MS,
+        ..Default::default()
     };
     let r = transport
         .send(&req)
@@ -342,6 +432,9 @@ pub fn connect(
         .ok_or(ConnectError::NoRefreshToken)?;
     let jwt = body["id_token"].as_str().ok_or(ConnectError::BadIdToken)?;
     let account = id_token_email(jwt, client.id, now_s)?;
+    if !accept(&account) {
+        return Err(ConnectError::Rejected);
+    }
     let cred = Credential {
         client_id: client.id.into(),
         client_secret: client.secret.map(String::from),
@@ -373,6 +466,7 @@ pub fn disconnect(
                 bearer: None,
                 form: vec![("token", c.refresh_token.as_str())],
                 timeout_ms: CALL_MS,
+                ..Default::default()
             };
             matches!(transport.send(&req), Ok(r) if (200..300).contains(&r.status))
         }
@@ -465,7 +559,7 @@ mod tests {
         assert_eq!(got, want);
         assert_eq!(
             SCOPE,
-            "openid email https://www.googleapis.com/auth/calendar.events.readonly"
+            "openid email https://www.googleapis.com/auth/calendar.events"
         );
     }
 
@@ -503,7 +597,7 @@ mod tests {
             let right = get(port, "/?code=good&state=S");
             (stray, wrong, right)
         });
-        assert_eq!(l.wait("S", Duration::from_secs(5)), Ok("good".into()));
+        assert_eq!(l.wait("S", Duration::from_secs(5), None), Ok("good".into()));
         let (stray, wrong, right) = t.join().unwrap();
         assert!(stray.starts_with("HTTP/1.1 404"), "{stray}");
         assert!(wrong.starts_with("HTTP/1.1 400"), "{wrong}");
@@ -516,7 +610,7 @@ mod tests {
         let port = l.port;
         let t = std::thread::spawn(move || get(port, "/?code=bad&state=other"));
         assert_eq!(
-            l.wait("S", Duration::from_millis(400)),
+            l.wait("S", Duration::from_millis(400), None),
             Err(ConnectError::StateMismatch)
         );
         t.join().unwrap();
@@ -527,7 +621,7 @@ mod tests {
         let l = Listener::bind().unwrap();
         let t = Instant::now();
         assert_eq!(
-            l.wait("S", Duration::from_millis(200)),
+            l.wait("S", Duration::from_millis(200), None),
             Err(ConnectError::Timeout)
         );
         assert!(t.elapsed() < Duration::from_secs(5));
@@ -539,7 +633,7 @@ mod tests {
         let port = l.port;
         let t = std::thread::spawn(move || get(port, "/?error=access_denied&state=S"));
         assert_eq!(
-            l.wait("S", Duration::from_secs(5)),
+            l.wait("S", Duration::from_secs(5), None),
             Err(ConnectError::ConsentDenied)
         );
         t.join().unwrap();
@@ -582,8 +676,126 @@ mod tests {
             claims("accounts.google.com", ""),
             "not-a-jwt".into(),
         ] {
-            assert_eq!(bad(t.clone(), now), Err(ConnectError::BadIdToken), "{t}");
+            assert!(bad(t.clone(), now).is_err(), "{t}");
         }
+    }
+
+    #[test]
+    fn each_failed_check_has_its_own_error() {
+        let now = 1_700_000_000;
+        let tok = |aud: &str, iss: &str, exp: u64, rest: &str| {
+            jwt(&format!(
+                r#"{{"aud":{aud},"iss":"{iss}","exp":{exp}{rest}}}"#
+            ))
+        };
+        let g = "https://accounts.google.com";
+        let mail = r#","email":"a@example.com""#;
+        let check = |t: String| id_token_email(&t, "cid.example", now);
+        let cid = r#""cid.example""#;
+        assert_eq!(
+            check(tok(cid, g, FAR, mail)).as_deref(),
+            Ok("a@example.com")
+        );
+        // aud as a list is valid when it holds the client
+        assert_eq!(
+            check(tok(r#"["x","cid.example"]"#, g, FAR, mail)).as_deref(),
+            Ok("a@example.com")
+        );
+        for (t, want) in [
+            (tok(r#""other""#, g, FAR, mail), ConnectError::IdAudience),
+            (tok(r#"["x"]"#, g, FAR, mail), ConnectError::IdAudience),
+            (
+                tok(cid, "https://evil.example", FAR, mail),
+                ConnectError::IdIssuer,
+            ),
+            (tok(cid, g, 5, mail), ConnectError::IdExpired),
+            (tok(cid, g, FAR, ""), ConnectError::IdNoEmail),
+            (tok(cid, g, FAR, r#","email":"""#), ConnectError::IdNoEmail),
+            (
+                tok(cid, g, FAR, &format!(r#"{mail},"email_verified":false"#)),
+                ConnectError::IdUnverified,
+            ),
+            (
+                tok(cid, g, FAR, &format!(r#"{mail},"email_verified":"false""#)),
+                ConnectError::IdUnverified,
+            ),
+            (
+                tok(cid, g, FAR, r#","email":"a/b@example.com""#),
+                ConnectError::IdAccount,
+            ),
+            ("not-a-jwt".into(), ConnectError::BadIdToken),
+        ] {
+            assert_eq!(check(t.clone()), Err(want), "{t}");
+        }
+        let ids: Vec<_> = [
+            ConnectError::BadIdToken,
+            ConnectError::IdAudience,
+            ConnectError::IdIssuer,
+            ConnectError::IdExpired,
+            ConnectError::IdNoEmail,
+            ConnectError::IdUnverified,
+            ConnectError::IdAccount,
+        ]
+        .map(ConnectError::id)
+        .into();
+        assert_eq!(
+            ids,
+            [
+                "bad_id_token",
+                "id_token_audience",
+                "id_token_issuer",
+                "id_token_expired",
+                "id_token_no_email",
+                "id_token_unverified",
+                "id_token_account"
+            ]
+        );
+    }
+
+    #[test]
+    fn back_url_accepts_only_a_local_origin() {
+        assert_eq!(
+            back_url("http://localhost:8406").as_deref(),
+            Some("http://localhost:8406/#/settings")
+        );
+        assert!(back_url("http://127.0.0.1:18406").is_some());
+        for o in [
+            "http://evil.example:8406",
+            "http://localhost:",
+            "http://localhost:84a6",
+            "http://localhost:8406/\"><script>",
+            "https://localhost:8406",
+            "",
+        ] {
+            assert_eq!(back_url(o), None, "{o}");
+        }
+    }
+
+    #[test]
+    fn the_callback_page_names_arbitre_without_redirecting_and_only_with_the_right_state() {
+        let back = "http://localhost:8406/#/settings";
+        let l = Listener::bind().unwrap();
+        let port = l.port;
+        let t = std::thread::spawn(move || {
+            let wrong = get(port, "/?code=bad&state=other");
+            let right = get(port, "/?code=good&state=S");
+            (wrong, right)
+        });
+        assert_eq!(
+            l.wait("S", Duration::from_secs(5), Some(back)),
+            Ok("good".into())
+        );
+        let (wrong, right) = t.join().unwrap();
+        assert!(!wrong.contains("localhost:8406"), "{wrong}");
+        assert!(right.contains("text/html"), "{right}");
+        assert!(
+            right.contains(&format!("go back to arbitre at {back}")),
+            "{right}"
+        );
+        assert!(
+            !right.contains("http-equiv") && !right.contains("<a "),
+            "{right}"
+        );
     }
 
     type Seen = (String, Vec<(String, String)>);
@@ -709,6 +921,38 @@ mod tests {
     }
 
     #[test]
+    fn an_account_the_caller_refuses_is_never_stored() {
+        let store = Store::memory();
+        let ok = token(r#","refresh_token":"RT-marker-1""#, &id_token(""));
+        let client = Client {
+            id: "cid.example",
+            secret: None,
+        };
+        let go = |accept: &dyn Fn(&str) -> bool| {
+            connect_with(
+                &Fake::new(200, &ok),
+                &store,
+                &client,
+                &browser(CODE, true),
+                Duration::from_secs(5),
+                1_700_000_000,
+                accept,
+                None,
+            )
+        };
+        let seen = Mutex::new(Vec::new());
+        let no = |a: &str| {
+            seen.lock().unwrap().push(a.to_string());
+            false
+        };
+        assert_eq!(go(&no), Err(ConnectError::Rejected));
+        assert_eq!(*seen.lock().unwrap(), ["pilot@example.com"]);
+        assert!(store.list().unwrap().is_empty());
+        assert_eq!(go(&|_| true).as_deref(), Ok("pilot@example.com"));
+        assert_eq!(store.list().unwrap(), ["pilot@example.com"]);
+    }
+
+    #[test]
     fn a_wrong_audience_a_failed_exchange_or_a_missing_id_token_store_nothing() {
         let store = Store::memory();
         let rt = r#","refresh_token":"RT-marker-1""#;
@@ -716,7 +960,7 @@ mod tests {
             r#"{{"aud":"another","iss":"accounts.google.com","exp":{FAR},"email":"a@example.com"}}"#
         ));
         for (fake, want) in [
-            (Fake::new(200, &token(rt, &other)), ConnectError::BadIdToken),
+            (Fake::new(200, &token(rt, &other)), ConnectError::IdAudience),
             (
                 Fake::new(400, r#"{"error":"invalid_grant"}"#),
                 ConnectError::TokenExchange,

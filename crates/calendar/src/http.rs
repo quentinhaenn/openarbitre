@@ -6,12 +6,27 @@ use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// One HTTPS request. A secret (`bearer`, a form value) travels on curl's stdin, never in argv.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Method {
+    #[default]
+    Get,
+    Post,
+    Patch,
+    Delete,
+}
+
+/// One HTTPS request. A secret (`bearer`, a form value, a body) travels on curl's stdin, never in argv.
+#[derive(Default)]
 pub struct Request<'a> {
     pub url: String,
+    pub method: Method,
     pub bearer: Option<&'a str>,
-    /// Form-encoded body; empty means GET.
+    /// Form-encoded body (token endpoint).
     pub form: Vec<(&'a str, &'a str)>,
+    /// JSON body with `Content-Type: application/json`; refused with `Get` or a `form`.
+    pub json: Option<String>,
+    /// Extra headers, e.g. `If-Match`.
+    pub headers: Vec<(&'a str, &'a str)>,
     pub timeout_ms: u64,
 }
 
@@ -83,11 +98,31 @@ fn quote(v: &str) -> Result<String, TransportError> {
     Ok(v.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// curl config read from stdin: `url`, `header` (the bearer) and `data` lines.
+/// curl config read from stdin: `url`, `request`, `header` and `data` lines.
 fn config(r: &Request<'_>) -> Result<String, TransportError> {
     let mut c = format!("url = \"{}\"\n", quote(&r.url)?);
+    match r.method {
+        Method::Get => {}
+        Method::Post => c += "request = \"POST\"\n",
+        Method::Patch => c += "request = \"PATCH\"\n",
+        Method::Delete => c += "request = \"DELETE\"\n",
+    }
     if let Some(t) = r.bearer {
         c += &format!("header = \"Authorization: Bearer {}\"\n", quote(t)?);
+    }
+    for (k, v) in &r.headers {
+        if k.is_empty() || !k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+            return Err(TransportError::Refused);
+        }
+        c += &format!("header = \"{k}: {}\"\n", quote(v)?);
+    }
+    if let Some(j) = &r.json {
+        if r.method == Method::Get || !r.form.is_empty() {
+            return Err(TransportError::Refused);
+        }
+        // `data-raw`: a leading `@` is not read as a file name.
+        c += "header = \"Content-Type: application/json\"\n";
+        c += &format!("data-raw = \"{}\"\n", quote(j)?);
     }
     if !r.form.is_empty() {
         let mut pairs = Vec::new();
@@ -212,6 +247,63 @@ mod tests {
         assert_eq!(pct("a b&c=d+/:\""), "a%20b%26c%3Dd%2B%2F%3A%22");
     }
 
+    fn write<'a>(
+        method: Method,
+        json: Option<&str>,
+        headers: Vec<(&'a str, &'a str)>,
+    ) -> Request<'a> {
+        Request {
+            url: "https://www.googleapis.com/x".into(),
+            method,
+            bearer: Some("tok"),
+            json: json.map(Into::into),
+            headers,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_patch_carries_verb_header_and_json_body() {
+        let r = write(
+            Method::Patch,
+            Some(r#"{"summary":"a \"b\""}"#),
+            vec![("If-Match", "\"etag1\"")],
+        );
+        assert_eq!(
+            config(&r).unwrap(),
+            "url = \"https://www.googleapis.com/x\"\nrequest = \"PATCH\"\n\
+header = \"Authorization: Bearer tok\"\nheader = \"If-Match: \\\"etag1\\\"\"\n\
+header = \"Content-Type: application/json\"\n\
+data-raw = \"{\\\"summary\\\":\\\"a \\\\\\\"b\\\\\\\"\\\"}\"\n"
+        );
+    }
+
+    #[test]
+    fn a_delete_has_the_verb_and_no_body() {
+        let c = config(&write(Method::Delete, None, vec![])).unwrap();
+        assert!(c.contains("request = \"DELETE\"\n"), "{c}");
+        assert!(!c.contains("data") && !c.contains("Content-Type"), "{c}");
+        let c = config(&write(Method::Get, None, vec![])).unwrap();
+        assert!(!c.contains("request"), "{c}");
+    }
+
+    #[test]
+    fn a_body_or_header_the_grammar_cannot_carry_is_refused() {
+        let bad = [
+            write(Method::Patch, Some("{\"a\":\"x\ny\"}"), vec![]),
+            write(Method::Get, Some("{}"), vec![]),
+            write(Method::Patch, None, vec![("If-Match", "a\nurl = x")]),
+            write(Method::Patch, None, vec![("X: y", "1")]),
+            write(Method::Patch, None, vec![("", "1")]),
+        ];
+        for r in &bad {
+            assert_eq!(config(r), Err(TransportError::Refused));
+        }
+        let mut both = write(Method::Post, Some("{}"), vec![]);
+        both.form = vec![("a", "b")];
+        assert_eq!(config(&both), Err(TransportError::Refused));
+    }
+
     #[test]
     fn config_escapes_quotes_and_backslashes_and_refuses_control_characters() {
         let req = |bearer| Request {
@@ -219,6 +311,7 @@ mod tests {
             bearer,
             form: vec![],
             timeout_ms: 1000,
+            ..Default::default()
         };
         assert_eq!(
             config(&req(Some("a\"b\\c"))).unwrap(),
@@ -236,6 +329,7 @@ mod tests {
             bearer: None,
             form: vec![("refresh_token", "x\ny")],
             timeout_ms: 1000,
+            ..Default::default()
         };
         assert_eq!(config(&form), Err(TransportError::Refused));
     }

@@ -698,6 +698,7 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
             "plan.move",
             "plan.apply",
             "plan.day",
+            "plan.day.timeline",
             "plan.overflow",
             "plan.push",
             "plan.capacity.show",
@@ -709,6 +710,9 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
             "plan.block.list",
             "plan.week",
             "plan.week.apply",
+            "plan.blocks",
+            "plan.blocks.preview",
+            "plan.blocks.apply",
             "plan.arbitrate",
             "plan.arbitrate.apply",
             "plan.recompute"
@@ -736,11 +740,14 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
             "plan.list",
             "plan.show",
             "plan.day",
+            "plan.day.timeline",
             "plan.overflow",
             "plan.capacity.show",
             "plan.weights.show",
             "plan.block.list",
             "plan.week",
+            "plan.blocks",
+            "plan.blocks.preview",
             "plan.arbitrate"
         ]
     );
@@ -1600,4 +1607,81 @@ fn push_refuses_a_list_that_is_not_the_one_shown_and_writes_nothing() {
     assert_eq!(h.snapshot(), before);
     h.call("plan.push", inp(&[("ids", ids(&[&b, &c]))]))
         .unwrap();
+}
+/// `plan.edit` as `author` (and `caller`), for the project authorization.
+fn edit_as(h: &H, author: Author, caller: Option<&str>, kv: Value) -> Result<Value, ActionError> {
+    h.clock.advance(1);
+    let ctx = Context {
+        author,
+        clock: &h.clock,
+        store: ModuleStore::new(&h.store, "plan", author, &h.clock),
+        ai: None,
+        caller: caller.map(String::from),
+    };
+    ready(Module::<SimStore>::execute(
+        &Plan::default(),
+        "plan.edit",
+        kv,
+        &ctx,
+    ))
+}
+
+#[test]
+fn a_project_is_stored_listed_kept_by_other_edits_and_removed() {
+    let h = h();
+    let v = h.add(&[("title", s("t")), ("project", s("Acme"))]);
+    let id = text(&v, "id");
+    assert_eq!(text(&v, "project"), "Acme");
+    let l = h.call("plan.list", inp(&[])).unwrap();
+    assert_eq!(text(&items_of(&l)[0], "project"), "Acme");
+    let v = h.edit(&id, &[("priority", s("high"))]).unwrap();
+    assert_eq!(text(&v, "project"), "Acme");
+    let v = h.edit(&id, &[("project", s("acme"))]).unwrap();
+    assert_eq!(text(&v, "project"), "acme");
+    let v = h.edit(&id, &[("remove_project", s("yes"))]).unwrap();
+    assert!(!matches!(&v, Value::Object(o) if o.contains_key("project")));
+    let none = h.add(&[("title", s("u"))]);
+    assert!(!matches!(&none, Value::Object(o) if o.contains_key("project")));
+}
+
+#[test]
+fn a_project_only_edit_is_a_change_and_the_empty_edit_names_the_option() {
+    let h = h();
+    let id = task(&h, "t", 30);
+    let msg = h.edit(&id, &[]).expect_err("nothing").message().to_string();
+    assert!(
+        msg.contains("--project") && msg.contains("--remove-project"),
+        "{msg}"
+    );
+    h.edit(&id, &[("project", s("Acme"))]).unwrap();
+}
+
+#[test]
+fn a_bad_project_is_refused_and_both_options_conflict() {
+    let h = h();
+    let id = task(&h, "t", 30);
+    for bad in ["", "   ", "a\nb", &"x".repeat(65)] {
+        let e = err(h.edit(&id, &[("project", s(bad))]));
+        assert_eq!(e, "project_invalid", "{bad:?}");
+        let add = h.call("plan.add", inp(&[("title", s("n")), ("project", s(bad))]));
+        assert_eq!(err(add), "project_invalid", "{bad:?}");
+    }
+    h.edit(&id, &[("project", s(&"x".repeat(64)))]).unwrap();
+    let both = [("project", s("A")), ("remove_project", s("yes"))];
+    assert_eq!(err(h.edit(&id, &both)), "conflicting_options");
+}
+
+#[test]
+fn only_the_pilot_changes_the_project_of_an_item() {
+    let h = h();
+    let id = task(&h, "t", 30);
+    let kv = |k: &str, v: &str| inp(&[("id", s(&id)), (k, s(v))]);
+    for (author, caller) in [(Author::Assistant, None), (Author::CliUser, Some("sess-1"))] {
+        for (k, v) in [("project", "Acme"), ("remove_project", "yes")] {
+            let r = edit_as(&h, author, caller, kv(k, v));
+            assert_eq!(err(r), "pilot_only", "{author:?} {k}");
+        }
+    }
+    assert!(edit_as(&h, Author::UiUser, None, kv("project", "Acme")).is_ok());
+    assert!(edit_as(&h, Author::Assistant, None, kv("priority", "high")).is_ok());
 }

@@ -1,7 +1,7 @@
 // The real-or-greyed decision and the Touch ID chip. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { availability, catalogueOf, DAY_NEEDS, GREYED, modulesOf, WEEK_NEEDS } from './greyed.ts'
+import { availability, catalogueOf, DAY_NEEDS, GREYED, modulesOf, TIMELINE_NEEDS, WEEK_NEEDS } from './greyed.ts'
 import { chipText, originNote, toPresence } from './presence.ts'
 
 const cat = catalogueOf({ actions: [{ name: 'plan.list' }, { name: 'agents.session.list' }, { bad: 1 }] })
@@ -64,6 +64,11 @@ test('each week control greys alone when the server lacks its action', () => {
   assert.deepEqual(availability(without('plan.block.set'), WEEK_NEEDS.blockRemove), { real: true })
 })
 
+test('the timeline is real only with plan.day.timeline', () => {
+  assert.deepEqual(availability(new Set(['plan.day.timeline']), [...TIMELINE_NEEDS]), { real: true })
+  assert.deepEqual(availability(new Set(['plan.day']), [...TIMELINE_NEEDS]), { real: false, missing: ['plan.day.timeline'] })
+})
+
 test('each day control greys alone when the server lacks its action', () => {
   const all = ['plan.arbitrate', 'plan.arbitrate.apply', 'arbitre.item.answer']
   const without = (a: string) => new Set(all.filter((x) => x !== a))
@@ -73,4 +78,10 @@ test('each day control greys alone when the server lacks its action', () => {
   assert.deepEqual(availability(without('arbitre.item.answer'), DAY_NEEDS.answer), { real: false, missing: ['arbitre.item.answer'] })
   assert.deepEqual(availability(without('arbitre.item.answer'), DAY_NEEDS.apply), { real: true })
   assert.deepEqual(availability(without('plan.arbitrate.apply'), DAY_NEEDS.view), { real: true })
+})
+
+test('the catalogue also names the inputs of an action, so a missing input greys its control', () => {
+  const c = catalogueOf({ actions: [{ name: 'plan.add', inputs: ['title', 'project'] }, { name: 'plan.edit', inputs: ['id'] }] })
+  assert.equal(availability(c, ['plan.add.project']).real, true)
+  assert.deepEqual(availability(c, ['plan.edit.project']), { real: false, missing: ['plan.edit.project'] })
 })
