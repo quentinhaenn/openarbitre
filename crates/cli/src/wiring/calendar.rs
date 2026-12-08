@@ -1,11 +1,14 @@
 //! The `Agenda` port over Google Calendar (ST-10): conversions and the first stored account.
 
-use std::collections::{BTreeMap, HashMap};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use arbitre_calendar::client::{ClientConfig, lookup};
+use arbitre_calendar::google::{Change, NewBlock};
 use arbitre_calendar::{CalError, CalEvent, CalResponse, Curl, Google, Store, system_now};
 use arbitre_core::{Clock, LocalBoxFuture};
 use arbitre_plan::agenda::{Agenda, AgendaError, Block, Event, OwnBlock, Patch, Response};
@@ -15,43 +18,116 @@ use crate::clock::SystemClock;
 /// What reads the events: one account, or the union over the environments (`union`).
 type Read = Box<dyn Fn(i64, i64) -> Result<Vec<CalEvent>, CalError>>;
 
-/// Read-only until ST-15b: `create`, `update`, `delete` and `own_blocks` are `Refused`.
-pub struct GoogleAgenda(Read, Box<dyn Fn() -> bool>);
+/// A write target: the `primary` of an account bound explicitly to an environment (ST-15b RG-9).
+struct Target {
+    google: Arc<Google>,
+}
+
+/// Reads the union; writes only to explicitly bound accounts' `primary`, never from the union read.
+pub struct GoogleAgenda {
+    read: Read,
+    connected: Box<dyn Fn() -> bool>,
+    targets: Box<dyn Fn() -> Vec<Target>>,
+    /// Event id to the client that listed or wrote it: an id not seen in this run is `Refused`.
+    owner: RefCell<HashMap<String, Arc<Google>>>,
+}
+
+impl GoogleAgenda {
+    fn client(&self, id: &str) -> Result<Arc<Google>, AgendaError> {
+        self.owner
+            .borrow()
+            .get(id)
+            .cloned()
+            .ok_or(AgendaError::Refused)
+    }
+}
 
 impl Agenda for GoogleAgenda {
     fn connected(&self) -> bool {
-        (self.1)()
+        (self.connected)()
     }
 
     fn events(&self, from: i64, to: i64) -> LocalBoxFuture<'_, Result<Vec<Event>, AgendaError>> {
         Box::pin(async move {
-            let found = (self.0)(from, to).map_err(error)?;
+            let found = (self.read)(from, to).map_err(error)?;
             Ok(found.into_iter().map(event).collect())
         })
     }
 
     fn own_blocks(
         &self,
-        _from: i64,
-        _to: i64,
+        from: i64,
+        to: i64,
     ) -> LocalBoxFuture<'_, Result<Vec<OwnBlock>, AgendaError>> {
-        Box::pin(async { Err(AgendaError::Refused) })
+        Box::pin(async move {
+            let targets = (self.targets)();
+            let first = targets.first().ok_or(AgendaError::Refused)?;
+            let deadline = first.google.deadline();
+            let (mut out, mut seen) = (Vec::new(), HashSet::new());
+            // One failing account fails the read: a partial list would make the rule create twice.
+            for t in &targets {
+                for e in t.google.events_until(from, to, deadline).map_err(error)? {
+                    let Some(key) = e.own_key else { continue };
+                    if !seen.insert(e.id.clone()) {
+                        continue;
+                    }
+                    self.owner
+                        .borrow_mut()
+                        .insert(e.id.clone(), t.google.clone());
+                    out.push(OwnBlock {
+                        id: e.id,
+                        key,
+                        title: e.title,
+                        start: e.start,
+                        end: e.end,
+                        written: e.written,
+                    });
+                }
+            }
+            Ok(out)
+        })
     }
 
     fn update<'a>(
         &'a self,
-        _id: &'a str,
-        _patch: &'a Patch,
+        id: &'a str,
+        patch: &'a Patch,
     ) -> LocalBoxFuture<'a, Result<(), AgendaError>> {
-        Box::pin(async { Err(AgendaError::Refused) })
+        Box::pin(async move {
+            let change = Change {
+                title: patch.title.as_deref(),
+                span: patch.span,
+            };
+            self.client(id)?.patch(id, &change).map_err(error)
+        })
     }
 
-    fn create<'a>(&'a self, _block: &'a Block) -> LocalBoxFuture<'a, Result<String, AgendaError>> {
-        Box::pin(async { Err(AgendaError::Refused) })
+    // ponytail: one write target at a time; with two bound accounts a block has no route until
+    // `Block` carries its environment (ST-15b PR B), so it is `Refused`.
+    fn create<'a>(&'a self, block: &'a Block) -> LocalBoxFuture<'a, Result<String, AgendaError>> {
+        Box::pin(async move {
+            let targets = (self.targets)();
+            let [t] = targets.as_slice() else {
+                return Err(AgendaError::Refused);
+            };
+            let new = NewBlock {
+                key: &block.key,
+                title: &block.title,
+                start: block.start,
+                end: block.end,
+            };
+            let (id, _kind) = t.google.insert(&new).map_err(error)?;
+            self.owner.borrow_mut().insert(id.clone(), t.google.clone());
+            Ok(id)
+        })
     }
 
-    fn delete<'a>(&'a self, _id: &'a str) -> LocalBoxFuture<'a, Result<(), AgendaError>> {
-        Box::pin(async { Err(AgendaError::Refused) })
+    fn delete<'a>(&'a self, id: &'a str) -> LocalBoxFuture<'a, Result<(), AgendaError>> {
+        Box::pin(async move {
+            self.client(id)?.delete(id).map_err(error)?;
+            self.owner.borrow_mut().remove(id);
+            Ok(())
+        })
     }
 }
 
@@ -213,34 +289,50 @@ pub fn resolve(index: &[String], b: &Bindings) -> Vec<Row> {
         .collect()
 }
 
+type Make = Box<dyn Fn(&str, Vec<String>) -> Google>;
 type Cache = Mutex<HashMap<(String, Vec<String>), Arc<Google>>>;
 
-/// Events of every connected environment, one shared deadline; one that fails leaves the
-/// others answering, the first error is returned only when none answers. The `Google` of an
-/// account is kept between calls (its access token with it).
-pub fn union(
+/// The bound accounts and their clients; a client is kept between calls (its access token with it).
+struct Pool {
     store: Store,
-    bindings: impl Fn() -> Bindings + 'static,
-    make: impl Fn(&str, Vec<String>) -> Google + 'static,
-) -> Box<dyn Agenda> {
-    let cache = Cache::default();
-    let listed = store.clone();
-    let read = move |from, to| {
-        let index = store.list().unwrap_or_default();
+    bindings: Box<dyn Fn() -> Bindings>,
+    make: Make,
+    cache: Cache,
+}
+
+impl Pool {
+    fn client(&self, account: &str, calendars: Vec<String>) -> Arc<Google> {
+        let key = (account.to_string(), calendars);
+        let mut c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        c.entry(key.clone())
+            .or_insert_with(|| Arc::new((self.make)(&key.0, key.1.clone())))
+            .clone()
+    }
+
+    fn rows(&self) -> Vec<Row> {
+        resolve(&self.store.list().unwrap_or_default(), &(self.bindings)())
+    }
+
+    /// `primary` of every account bound explicitly and connected: an implicit binding is no target.
+    fn targets(&self) -> Vec<Target> {
+        let mut seen = HashSet::new();
+        self.rows()
+            .into_iter()
+            .filter(|r| r.connected && !r.implicit)
+            .filter_map(|r| r.account)
+            .filter(|a| seen.insert(a.clone()))
+            .map(|a| Target {
+                google: self.client(&a, vec!["primary".into()]),
+            })
+            .collect()
+    }
+
+    fn read(&self, from: i64, to: i64) -> Result<Vec<CalEvent>, CalError> {
         let mut events = Vec::new();
         let (mut first_error, mut answered, mut deadline) = (None, false, None);
-        for row in resolve(&index, &bindings())
-            .into_iter()
-            .filter(|r| r.connected)
-        {
+        for row in self.rows().into_iter().filter(|r| r.connected) {
             let account = row.account.expect("connected has an account");
-            let key = (account, row.calendars);
-            let google = {
-                let mut c = cache.lock().unwrap_or_else(|e| e.into_inner());
-                c.entry(key.clone())
-                    .or_insert_with(|| Arc::new(make(&key.0, key.1.clone())))
-                    .clone()
-            };
+            let google = self.client(&account, row.calendars);
             let end = *deadline.get_or_insert_with(|| google.deadline());
             match google.events_until(from, to, end) {
                 Ok(e) => {
@@ -254,11 +346,30 @@ pub fn union(
             Some(e) if !answered => Err(e),
             _ => Ok(events),
         }
-    };
-    Box::new(GoogleAgenda(
-        Box::new(read),
-        Box::new(move || listed.list().is_ok_and(|a| !a.is_empty())),
-    ))
+    }
+}
+
+/// Events of every connected environment, one shared deadline; one that fails leaves the
+/// others answering, the first error is returned only when none answers.
+pub fn union(
+    store: Store,
+    bindings: impl Fn() -> Bindings + 'static,
+    make: impl Fn(&str, Vec<String>) -> Google + 'static,
+) -> Box<dyn Agenda> {
+    let listed = store.clone();
+    let pool = Rc::new(Pool {
+        store,
+        bindings: Box::new(bindings),
+        make: Box::new(make),
+        cache: Cache::default(),
+    });
+    let reader = pool.clone();
+    Box::new(GoogleAgenda {
+        read: Box::new(move |from, to| reader.read(from, to)),
+        connected: Box::new(move || listed.list().is_ok_and(|a| !a.is_empty())),
+        targets: Box::new(move || pool.targets()),
+        owner: RefCell::default(),
+    })
 }
 
 /// The union agenda, built even with no account: `connected` and the reads follow the index
@@ -287,10 +398,6 @@ mod tests {
     use arbitre_core::ready;
 
     use super::*;
-
-    fn agenda_of(read: Read) -> GoogleAgenda {
-        GoogleAgenda(read, Box::new(|| true))
-    }
 
     /// Answers the token call, then `events` with `page` for the account's reads.
     struct Fake {
@@ -496,26 +603,6 @@ mod tests {
     }
 
     #[test]
-    fn case_28_writes_and_own_blocks_are_refused_without_a_call() {
-        let a = agenda_of(Box::new(|_, _| {
-            panic!("the read-only agenda must not read")
-        }));
-        let block = Block {
-            key: "2026-01-15/daily".into(),
-            title: "x".into(),
-            start: 1,
-            end: 2,
-        };
-        assert_eq!(ready(a.create(&block)), Err(AgendaError::Refused));
-        assert_eq!(ready(a.delete("id")), Err(AgendaError::Refused));
-        assert_eq!(
-            ready(a.update("id", &Patch::default())),
-            Err(AgendaError::Refused)
-        );
-        assert_eq!(ready(a.own_blocks(0, 1)), Err(AgendaError::Refused));
-    }
-
-    #[test]
     fn errors_map_one_to_one() {
         assert_eq!(
             error(CalError::Unreachable("x".into())),
@@ -584,6 +671,465 @@ mod tests {
             })
             .response,
             Response::Declined
+        );
+    }
+
+    // The port table: the same cases on `SimAgenda` and on Google over a recording backend.
+
+    use arbitre_calendar::eventid::event_id;
+    use arbitre_calendar::http::Method;
+    use arbitre_plan::agenda::SimAgenda;
+    use serde_json::{Value, json};
+
+    const D0: i64 = 1_768_435_200_000;
+    const H: i64 = 3_600_000;
+    const K1: &str = "2026-01-15/aa";
+
+    fn iso(ms: i64) -> String {
+        jiff::Timestamp::from_millisecond(ms).unwrap().to_string()
+    }
+
+    fn ev(id: &str) -> Event {
+        Event {
+            id: id.into(),
+            start: D0 + 9 * H,
+            end: D0 + 10 * H,
+            all_day: false,
+            response: Response::Accepted,
+            free: false,
+            own: false,
+            title: String::new(),
+        }
+    }
+
+    /// Google's calendar in memory: `events` as stored, `log` every call that reached it.
+    #[derive(Default)]
+    struct Backend {
+        events: Vec<Value>,
+        log: Vec<(Method, String)>,
+        n: u32,
+        /// Every write answers this status with a rate-limit reason.
+        fail: Option<u16>,
+    }
+
+    type Shared = Arc<Mutex<Backend>>;
+
+    struct Wire(Shared);
+
+    fn answer(status: u16, body: Value) -> Result<Http, TransportError> {
+        let body = if body.is_null() {
+            String::new()
+        } else {
+            body.to_string()
+        };
+        Ok(Http { status, body })
+    }
+
+    fn ms(v: &Value) -> i64 {
+        v["dateTime"]
+            .as_str()
+            .unwrap()
+            .parse::<jiff::Timestamp>()
+            .unwrap()
+            .as_millisecond()
+    }
+
+    impl Transport for Wire {
+        fn send(&self, r: &Request<'_>) -> Result<Http, TransportError> {
+            if r.url.contains("/token") {
+                return answer(200, json!({"access_token": "t", "expires_in": 3600}));
+            }
+            let mut b = self.0.lock().unwrap();
+            let rest = r
+                .url
+                .split("/calendars/primary/events")
+                .nth(1)
+                .expect("primary only");
+            let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
+            let id = path.trim_start_matches('/');
+            b.log.push((r.method, id.into()));
+            if r.method != Method::Get
+                && let Some(s) = b.fail
+            {
+                let body = json!({"error": {"errors": [{"reason": "rateLimitExceeded"}]}});
+                return answer(s, body);
+            }
+            let body: Value = r
+                .json
+                .as_deref()
+                .map_or(Value::Null, |j| serde_json::from_str(j).unwrap());
+            let id_of = if id.is_empty() {
+                body["id"].clone()
+            } else {
+                json!(id)
+            };
+            let pos = b.events.iter().position(|e| e["id"] == id_of);
+            match (r.method, id.is_empty()) {
+                (Method::Get, true) => {
+                    let q = |k: &str| {
+                        let v = query
+                            .split('&')
+                            .find_map(|p| p.strip_prefix(&format!("{k}=")))
+                            .unwrap();
+                        v.replace("%3A", ":")
+                            .parse::<jiff::Timestamp>()
+                            .unwrap()
+                            .as_millisecond()
+                    };
+                    let (min, max) = (q("timeMin"), q("timeMax"));
+                    let items: Vec<_> = b
+                        .events
+                        .iter()
+                        .filter(|e| {
+                            e["status"] != "cancelled"
+                                && ms(&e["start"]) < max
+                                && ms(&e["end"]) > min
+                        })
+                        .cloned()
+                        .collect();
+                    answer(200, json!({"items": items}))
+                }
+                (Method::Post, true) => {
+                    if pos.is_some() {
+                        let body = json!({"error": {"errors": [{"reason": "duplicate"}]}});
+                        return answer(409, body);
+                    }
+                    b.n += 1;
+                    let mut e = body;
+                    e["etag"] = json!(format!("\"{}\"", b.n));
+                    e["status"] = json!("confirmed");
+                    e["organizer"] = json!({"self": true});
+                    b.events.push(e.clone());
+                    answer(200, e)
+                }
+                (Method::Get, false) => match pos {
+                    Some(i) => answer(200, b.events[i].clone()),
+                    None => answer(404, Value::Null),
+                },
+                (Method::Patch | Method::Delete, false) => {
+                    let Some(i) = pos else {
+                        return answer(404, Value::Null);
+                    };
+                    let sent = r
+                        .headers
+                        .iter()
+                        .find(|h| h.0 == "If-Match")
+                        .expect("If-Match sent")
+                        .1;
+                    if b.events[i]["etag"] != sent {
+                        return answer(412, Value::Null);
+                    }
+                    b.n += 1;
+                    let etag = json!(format!("\"{}\"", b.n));
+                    let e = &mut b.events[i];
+                    e["etag"] = etag;
+                    if r.method == Method::Delete {
+                        e["status"] = json!("cancelled");
+                        return answer(204, Value::Null);
+                    }
+                    for (k, v) in body.as_object().unwrap() {
+                        if k == "extendedProperties" {
+                            let private = v["private"].as_object().unwrap().clone();
+                            e[k]["private"].as_object_mut().unwrap().extend(private);
+                        } else {
+                            e[k] = v.clone();
+                        }
+                    }
+                    answer(200, e.clone())
+                }
+                _ => panic!("unexpected call"),
+            }
+        }
+    }
+
+    trait Fixture {
+        fn agenda(&self) -> &dyn Agenda;
+        /// A meeting of someone else.
+        fn foreign(&self, id: &str);
+    }
+
+    struct SimFx(SimAgenda);
+
+    impl Fixture for SimFx {
+        fn agenda(&self) -> &dyn Agenda {
+            &self.0
+        }
+        fn foreign(&self, id: &str) {
+            self.0.add(ev(id));
+        }
+    }
+
+    struct GoogleFx(Box<dyn Agenda>, Shared);
+
+    impl Fixture for GoogleFx {
+        fn agenda(&self) -> &dyn Agenda {
+            &*self.0
+        }
+        fn foreign(&self, id: &str) {
+            self.1.lock().unwrap().events.push(foreign_event(id));
+        }
+    }
+
+    fn foreign_event(id: &str) -> Value {
+        json!({"id": id, "etag": "\"f\"", "status": "confirmed", "summary": "Meeting",
+            "start": {"dateTime": iso(D0 + 9 * H)}, "end": {"dateTime": iso(D0 + 10 * H)},
+            "organizer": {"email": "boss@x.com"}})
+    }
+
+    /// An own block seeded as the tool would have written it.
+    fn own_event(key: &str, from_h: i64, to_h: i64) -> Value {
+        let (s, e) = (D0 + from_h * H, D0 + to_h * H);
+        json!({"id": event_id(key).unwrap(), "etag": "\"o\"", "status": "confirmed", "summary": "Seeded",
+            "start": {"dateTime": iso(s)}, "end": {"dateTime": iso(e)}, "organizer": {"self": true},
+            "extendedProperties": {"private": {"openarbitre.block": key, "openarbitre.written": format!("{s}/{e}")}}})
+    }
+
+    /// One `Google` per account, each over its own backend; `bound` lists the explicit bindings.
+    fn google(
+        accounts: &[&str],
+        bound: &[(&str, &str, &[&str])],
+    ) -> (Box<dyn Agenda>, HashMap<String, Shared>) {
+        let store = Store::memory();
+        let backends: HashMap<String, Shared> = accounts
+            .iter()
+            .map(|a| (a.to_string(), Shared::default()))
+            .collect();
+        for a in accounts {
+            store.save(a, &cred()).unwrap();
+        }
+        let bindings: Bindings = bound
+            .iter()
+            .map(|(env, account, cals)| {
+                let calendars = cals.iter().map(|c| c.to_string()).collect();
+                let account = Some(account.to_string());
+                (env.to_string(), Binding { account, calendars })
+            })
+            .collect();
+        let (b2, s2) = (backends.clone(), store.clone());
+        let make = move |account: &str, cals| {
+            let wire = Wire(b2[account].clone());
+            let tz = jiff::tz::TimeZone::UTC;
+            Google::new(Box::new(wire), s2.clone(), account, tz, Box::new(|| 0))
+                .with_calendars(cals)
+        };
+        (union(store, move || bindings.clone(), make), backends)
+    }
+
+    fn google_fx() -> Box<dyn Fixture> {
+        let (agenda, mut backends) = google(&["a@x.com"], &[("personal", "a@x.com", &[])]);
+        Box::new(GoogleFx(agenda, backends.remove("a@x.com").unwrap()))
+    }
+
+    fn sim_fx() -> Box<dyn Fixture> {
+        Box::new(SimFx(SimAgenda::default()))
+    }
+
+    fn blk(key: &str, from_h: i64, to_h: i64) -> Block {
+        Block {
+            key: key.into(),
+            title: "work".into(),
+            start: D0 + from_h * H,
+            end: D0 + to_h * H,
+        }
+    }
+
+    fn own(a: &dyn Agenda) -> Vec<OwnBlock> {
+        ready(a.own_blocks(D0, D0 + 24 * H)).unwrap()
+    }
+
+    fn create_is_listed_with_its_stamp(f: &dyn Fixture) {
+        f.foreign("meeting");
+        let id = ready(f.agenda().create(&blk(K1, 10, 12))).unwrap();
+        let got = own(f.agenda());
+        assert_eq!(got.len(), 1, "a meeting is not an own block");
+        let b = &got[0];
+        assert_eq!((&b.id, b.key.as_str(), b.title.as_str()), (&id, K1, "work"));
+        assert_eq!((b.start, b.end), (D0 + 10 * H, D0 + 12 * H));
+        assert_eq!(b.written, Some((D0 + 10 * H, D0 + 12 * H)));
+    }
+
+    fn an_existing_key_is_refused(f: &dyn Fixture) {
+        ready(f.agenda().create(&blk(K1, 9, 10))).unwrap();
+        let again = ready(f.agenda().create(&blk(K1, 14, 15)));
+        assert_eq!(again, Err(AgendaError::Refused));
+        assert_eq!(own(f.agenda()).len(), 1);
+        ready(f.agenda().create(&blk("2026-01-15/bb", 14, 15))).unwrap();
+        assert_eq!(own(f.agenda()).len(), 2);
+    }
+
+    fn an_empty_span_or_a_bad_key_is_refused(f: &dyn Fixture) {
+        let empty = ready(f.agenda().create(&blk(K1, 10, 10)));
+        assert_eq!(empty, Err(AgendaError::Refused));
+        let bad = ready(f.agenda().create(&blk("daily", 10, 11)));
+        assert_eq!(bad, Err(AgendaError::Refused));
+        assert!(own(f.agenda()).is_empty());
+    }
+
+    fn a_foreign_or_unknown_id_is_refused(f: &dyn Fixture) {
+        f.foreign("meeting");
+        let patch = Patch {
+            title: Some("x".into()),
+            span: Some((D0, D0 + H)),
+        };
+        for id in ["meeting", "ghost"] {
+            let up = ready(f.agenda().update(id, &patch));
+            assert_eq!(up, Err(AgendaError::Refused), "{id}");
+            assert_eq!(
+                ready(f.agenda().delete(id)),
+                Err(AgendaError::Refused),
+                "{id}"
+            );
+        }
+        let all = ready(f.agenda().events(D0, D0 + 24 * H)).unwrap();
+        let ids: Vec<_> = all.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, ["meeting"]);
+    }
+
+    fn update_patches_the_title_and_the_span_rearms_the_stamp(f: &dyn Fixture) {
+        let id = ready(f.agenda().create(&blk(K1, 10, 12))).unwrap();
+        let moved = (D0 + 14 * H, D0 + 15 * H);
+        let span = Patch {
+            title: None,
+            span: Some(moved),
+        };
+        ready(f.agenda().update(&id, &span)).unwrap();
+        let b = own(f.agenda()).remove(0);
+        let got = (b.start, b.end, b.written, b.title.as_str());
+        assert_eq!(got, (moved.0, moved.1, Some(moved), "work"));
+        let title = Patch {
+            title: Some("Focus".into()),
+            span: None,
+        };
+        ready(f.agenda().update(&id, &title)).unwrap();
+        let b = own(f.agenda()).remove(0);
+        assert_eq!((b.title.as_str(), b.written), ("Focus", Some(moved)));
+        let bad = Patch {
+            title: Some("lost".into()),
+            span: Some((moved.1, moved.0)),
+        };
+        assert_eq!(
+            ready(f.agenda().update(&id, &bad)),
+            Err(AgendaError::Refused)
+        );
+        assert_eq!(own(f.agenda())[0].title, "Focus");
+    }
+
+    fn delete_removes_the_block(f: &dyn Fixture) {
+        let id = ready(f.agenda().create(&blk(K1, 10, 12))).unwrap();
+        ready(f.agenda().delete(&id)).unwrap();
+        assert!(own(f.agenda()).is_empty());
+        assert_eq!(ready(f.agenda().delete(&id)), Err(AgendaError::Refused));
+    }
+
+    type Case = fn(&dyn Fixture);
+    const CASES: [(&str, Case); 6] = [
+        ("create is listed", create_is_listed_with_its_stamp),
+        ("existing key", an_existing_key_is_refused),
+        ("empty span, bad key", an_empty_span_or_a_bad_key_is_refused),
+        ("foreign or unknown id", a_foreign_or_unknown_id_is_refused),
+        (
+            "update",
+            update_patches_the_title_and_the_span_rearms_the_stamp,
+        ),
+        ("delete", delete_removes_the_block),
+    ];
+
+    #[test]
+    fn the_port_table_holds_on_the_sim() {
+        for (name, case) in CASES {
+            eprintln!("sim: {name}");
+            case(&*sim_fx());
+        }
+    }
+
+    #[test]
+    fn the_port_table_holds_on_google() {
+        for (name, case) in CASES {
+            eprintln!("google: {name}");
+            case(&*google_fx());
+        }
+    }
+
+    fn calls(b: &Shared) -> usize {
+        b.lock().unwrap().log.len()
+    }
+
+    #[test]
+    fn an_implicit_binding_writes_nothing_and_reads_no_own_block() {
+        let (a, backends) = google(&["a@x.com"], &[]);
+        assert_eq!(ready(a.create(&blk(K1, 10, 12))), Err(AgendaError::Refused));
+        assert_eq!(
+            ready(a.own_blocks(D0, D0 + 24 * H)),
+            Err(AgendaError::Refused)
+        );
+        assert_eq!(
+            ready(a.update("x", &Patch::default())),
+            Err(AgendaError::Refused)
+        );
+        assert_eq!(ready(a.delete("x")), Err(AgendaError::Refused));
+        assert_eq!(calls(&backends["a@x.com"]), 0);
+    }
+
+    #[test]
+    fn no_account_is_not_connected_and_writes_nothing() {
+        let a = union(Store::memory(), Bindings::new, |_, _| {
+            unreachable!("no client")
+        });
+        assert!(!a.connected());
+        assert_eq!(ready(a.create(&blk(K1, 10, 12))), Err(AgendaError::Refused));
+    }
+
+    #[test]
+    fn a_block_goes_to_the_primary_of_the_bound_account_only() {
+        let (a, backends) = google(
+            &["a@x.com", "b@x.com"],
+            &[("personal", "b@x.com", &["team@x.com"])],
+        );
+        ready(a.create(&blk(K1, 10, 12))).unwrap();
+        assert_eq!(calls(&backends["a@x.com"]), 0);
+        let b = backends["b@x.com"].lock().unwrap();
+        assert!(b.log.iter().any(|(m, _)| *m == Method::Post));
+    }
+
+    #[test]
+    fn with_two_bound_accounts_a_block_has_no_route_yet_and_an_update_follows_its_account() {
+        let (a, backends) = google(
+            &["a@x.com", "b@x.com"],
+            &[("employer", "a@x.com", &[]), ("personal", "b@x.com", &[])],
+        );
+        assert_eq!(ready(a.create(&blk(K1, 10, 12))), Err(AgendaError::Refused));
+        let seeded = own_event(K1, 10, 12);
+        backends["a@x.com"].lock().unwrap().events.push(seeded);
+        let found = own(&*a);
+        assert_eq!(found.len(), 1);
+        let patch = Patch {
+            title: Some("New".into()),
+            span: None,
+        };
+        ready(a.update(&found[0].id, &patch)).unwrap();
+        let writes = |acct: &str| {
+            let b = backends[acct].lock().unwrap();
+            b.log.iter().filter(|(m, _)| *m != Method::Get).count()
+        };
+        assert_eq!((writes("a@x.com"), writes("b@x.com")), (1, 0));
+    }
+
+    #[test]
+    fn a_copied_marker_on_a_foreign_event_is_not_an_own_block() {
+        let (a, backends) = google(&["a@x.com"], &[("personal", "a@x.com", &[])]);
+        let mut copied = foreign_event(&event_id(K1).unwrap());
+        copied["extendedProperties"] = json!({"private": {"openarbitre.block": K1}});
+        backends["a@x.com"].lock().unwrap().events.push(copied);
+        assert!(own(&*a).is_empty());
+    }
+
+    #[test]
+    fn a_rate_limit_stops_the_write() {
+        let (a, backends) = google(&["a@x.com"], &[("personal", "a@x.com", &[])]);
+        backends["a@x.com"].lock().unwrap().fail = Some(403);
+        assert_eq!(
+            ready(a.create(&blk(K1, 10, 12))),
+            Err(AgendaError::Unreachable)
         );
     }
 }

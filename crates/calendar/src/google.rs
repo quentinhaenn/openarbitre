@@ -12,6 +12,9 @@ use crate::credential::Store;
 use crate::events::{CalEvent, map_page};
 use crate::http::{Request, Response, Transport, TransportError, pct};
 
+mod write;
+pub use write::{Change, Kind, NewBlock};
+
 const CALENDARS_URL: &str = "https://www.googleapis.com/calendar/v3/calendars";
 const LIST_URL: &str =
     "https://www.googleapis.com/calendar/v3/users/me/calendarList?fields=items(id)";
@@ -47,6 +50,8 @@ pub struct Google {
     now: Now,
     /// Access token and its expiry (epoch ms); in memory only.
     token: Mutex<Option<(String, u64)>>,
+    /// Kind of the last block written; `Busy` once Google refused `focusTime` (D-2).
+    kind: Mutex<Option<Kind>>,
 }
 
 impl Google {
@@ -65,6 +70,7 @@ impl Google {
             zone,
             now,
             token: Mutex::new(None),
+            kind: Mutex::new(None),
         }
     }
 
@@ -177,20 +183,25 @@ impl Google {
     }
 
     /// `call`, with the HTTP status beside the error (0 when none was received).
-    fn call_status(&self, mut req: Request<'_>, deadline: u64) -> Result<Value, (CalError, u16)> {
+    fn call_status(&self, req: Request<'_>, deadline: u64) -> Result<Value, (CalError, u16)> {
+        let r = self.exchange(req, deadline)?;
+        classify(&r).map_err(|e| (e, r.status))
+    }
+
+    /// The raw answer of one bounded call; transport failures only.
+    fn exchange(&self, mut req: Request<'_>, deadline: u64) -> Result<Response, (CalError, u16)> {
         let left = deadline.saturating_sub((self.now)());
         if left == 0 {
             return Err((CalError::Unreachable("time budget spent".into()), 0));
         }
         req.timeout_ms = left.min(CALL_MS);
-        let r = self.transport.send(&req).map_err(|e| {
+        self.transport.send(&req).map_err(|e| {
             let e = match e {
                 TransportError::Unreachable(m) => CalError::Unreachable(m),
                 TransportError::Refused => CalError::Refused,
             };
             (e, 0)
-        })?;
-        classify(&r).map_err(|e| (e, r.status))
+        })
     }
 
     /// The cached token, or a fresh one from the stored refresh token.
