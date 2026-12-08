@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { outcomeLine, toCard } from './card.ts'
 import { toSession } from './model.ts'
 import {
-  agentRequest, blockerWords, confirmText, defaultTitle, footerText, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, prsOfProject, prsWaiting, projectOf, roleWords, toAccounts, toConnect, toDecisions, decisionsNote, toPrList,
+  agentRequest, blockerWords, confirmText, defaultTitle, footerText, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, prsOfProject, prsWaiting, projectOf, roleWords, toAccounts, usableLogins, toConnect, toDecisions, decisionsNote, toPrList,
 } from './prs.ts'
 
 const pr = { locator: 'acme/app#7', headRef: 'oa/login/s-aaaaaaaaaaaa', crossRepo: false }
@@ -40,6 +40,13 @@ test('connect status: the state, the code, the login; a foreign URL is dropped',
 
 test('accounts: only the set environments', () => {
   assert.deepEqual(toAccounts({ accounts: [{ environment: 'employer', login: 'emp' }, { environment: 'personal' }] }), { employer: 'emp' })
+})
+
+test('logins offered: those gh knows that no environment holds yet', () => {
+  const d = { logins: [{ login: 'Emp', active: true }, { login: 'perso', active: false }, { login: 'free', active: false }] }
+  assert.deepEqual(usableLogins(d, { employer: 'emp', personal: 'PERSO' }), ['free'])
+  assert.deepEqual(usableLogins(d, {}), ['Emp', 'perso', 'free'])
+  assert.deepEqual(usableLogins({}, {}), [])
 })
 
 test('the holder is the session on the head branch, never for a fork, the last listed wins', () => {

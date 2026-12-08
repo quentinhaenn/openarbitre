@@ -16,9 +16,13 @@ use crate::clock::SystemClock;
 type Read = Box<dyn Fn(i64, i64) -> Result<Vec<CalEvent>, CalError>>;
 
 /// Read-only until ST-15b: `create`, `update`, `delete` and `own_blocks` are `Refused`.
-pub struct GoogleAgenda(Read);
+pub struct GoogleAgenda(Read, Box<dyn Fn() -> bool>);
 
 impl Agenda for GoogleAgenda {
+    fn connected(&self) -> bool {
+        (self.1)()
+    }
+
     fn events(&self, from: i64, to: i64) -> LocalBoxFuture<'_, Result<Vec<Event>, AgendaError>> {
         Box::pin(async move {
             let found = (self.0)(from, to).map_err(error)?;
@@ -220,6 +224,7 @@ pub fn union(
     make: impl Fn(&str, Vec<String>) -> Google + 'static,
 ) -> Box<dyn Agenda> {
     let cache = Cache::default();
+    let listed = store.clone();
     let read = move |from, to| {
         let index = store.list().unwrap_or_default();
         let mut events = Vec::new();
@@ -250,14 +255,16 @@ pub fn union(
             _ => Ok(events),
         }
     };
-    Box::new(GoogleAgenda(Box::new(read)))
+    Box::new(GoogleAgenda(
+        Box::new(read),
+        Box::new(move || listed.list().is_ok_and(|a| !a.is_empty())),
+    ))
 }
 
-/// The union agenda, none when nobody is connected at start (the first connection needs a
-/// restart, ST-84 A-10; later ones are read per call). Reads the account index only.
+/// The union agenda, built even with no account: `connected` and the reads follow the index
+/// per call, so a first connection is seen without a restart (ST-97).
 pub fn agenda() -> Option<Box<dyn Agenda>> {
     let store = store()?;
-    store.list().ok()?.first()?;
     let for_google = store.clone();
     Some(union(store, mirror_read, move |account, cals| {
         Google::new(
@@ -282,7 +289,7 @@ mod tests {
     use super::*;
 
     fn agenda_of(read: Read) -> GoogleAgenda {
-        GoogleAgenda(read)
+        GoogleAgenda(read, Box::new(|| true))
     }
 
     /// Answers the token call, then `events` with `page` for the account's reads.
@@ -382,6 +389,15 @@ mod tests {
 
     fn ids(a: &dyn Agenda) -> Result<Vec<String>, AgendaError> {
         ready(a.events(FROM, TO)).map(|v| v.into_iter().map(|e| e.id).collect())
+    }
+
+    #[test]
+    fn the_union_is_connected_once_an_account_exists() {
+        let store = Store::memory();
+        let a = union(store.clone(), Bindings::new, |_, _| unreachable!());
+        assert!(!a.connected());
+        store.save("a@x.com", &cred()).unwrap();
+        assert!(a.connected());
     }
 
     #[test]

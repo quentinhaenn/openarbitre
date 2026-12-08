@@ -4,7 +4,7 @@ import { useRead, useStore } from '../store.tsx'
 import { Button, Card, ChipInput, Field } from '../ui.tsx'
 import { post, pilot, num } from '../api.ts'
 import { outcomeLine } from '../card.ts'
-import { ENVIRONMENTS, toAccounts, toConnect, type Connect } from '../prs.ts'
+import { ENVIRONMENTS, toAccounts, toConnect, usableLogins, type Connect } from '../prs.ts'
 import { canConnect, hoursToMinutes, minutesToHours, shownCalendars, toEnvironments, toGoogle, totalText, type EnvRow, type Google } from '../environments.ts'
 
 /** gh's web login per environment and its binding (`prs.account.*`, ST-79), moved here from the GitHub section. */
@@ -12,6 +12,8 @@ function useGitHub() {
   const s = useStore()
   const accounts = useRead('prs.account.list')
   const logins = accounts?.ok ? toAccounts(accounts.data) : {}
+  const known = useRead('prs.account.logins')
+  const available = known?.ok ? usableLogins(known.data, logins) : []
   const [env, setEnv] = useState<string | null>(null)
   const [c, setC] = useState<Connect | null>(null)
   const can = s.can(['prs.account.connect', 'prs.account.connection', 'prs.account.set']).real
@@ -46,7 +48,13 @@ function useGitHub() {
       setEnv(e)
     } else s.setSay(outcomeLine(r))
   }
-  return { logins, env, c, can, connect }
+  const use = async (e: string, login: string) => {
+    const b = await s.runInWindow('prs.account.set', { environment: e, login }, `Open the Touch ID window to set the ${e} GitHub account.`)
+    if (!b) return
+    s.setSay(b.ok ? { ok: true, text: `${e} is ${login}.` } : outcomeLine(b))
+    if (b.ok) s.reload()
+  }
+  return { logins, available, env, c, can, connect, use }
 }
 
 /** Google consent per environment: `arbitre.calendar.connect`, then the link while `running`. */
@@ -157,7 +165,12 @@ function Card1({ row, gh, go, minutes, other }: { row: EnvRow; gh: ReturnType<ty
       {!gh.can && <p className="px-5 py-3 text-[13px] text-zinc-600">This server cannot connect GitHub from here: enable the prs module.</p>}
       <Field label="GitHub" effect={gh.logins[e] ? `Signed in as ${gh.logins[e]}.` : 'Not connected.'}>
         <div className="text-right">
-          <Button size="sm" disabled={!gh.can || gh.env !== null} onClick={() => void gh.connect(e)}>Connect GitHub</Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            {gh.available.map((l) => (
+              <Button key={l} size="sm" disabled={!gh.can || gh.env !== null} onClick={() => void gh.use(e, l)}>Use {l}</Button>
+            ))}
+            <Button size="sm" disabled={!gh.can || gh.env !== null} onClick={() => void gh.connect(e)}>Connect GitHub</Button>
+          </div>
           {gh.env === e && gh.c?.state === 'running' && (
             <p role="status" className="mt-2 text-[13px]">
               {gh.c.code ? <>Type <code className="font-mono text-base font-semibold">{gh.c.code}</code> at {gh.c.url ? <a className="text-indigo-800 underline" href={gh.c.url} target="_blank" rel="noreferrer">{gh.c.url}</a> : 'GitHub'}.</> : 'Waiting for the code from gh…'}

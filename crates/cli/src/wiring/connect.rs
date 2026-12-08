@@ -109,6 +109,11 @@ impl Connect {
         Ok(())
     }
 
+    /// `(login, active)` of the github.com accounts gh holds on this machine.
+    pub fn available(&self) -> Result<Vec<(String, bool)>, Why> {
+        logins(&self.bin)
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         let g = lock(&self.inner);
         Snapshot {
