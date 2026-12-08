@@ -1,14 +1,52 @@
 {
-  "feature": "ST-88 — Phase documents in the tool (read, answer A-n, comment, absorb into knowledge)",
+  "feature": "ST-88 — Phase documents in the tool (read, answer A-n, verdict, comment, absorb into knowledge)",
   "started_at": "2026-12-07T00:00:00+00:00",
-  "source": "pilot need 2026-12-07",
+  "source": "pilot need 2026-12-07 and live test 2026-12-08",
   "cycle": "full",
-  "current_phase": 1,
+  "current_phase": 4,
   "phases": {
     "1_story": {
-      "status": "to_validate",
+      "status": "validated",
       "file": ".ctdd/stories/ST-88/01_story.md",
-      "questions_for_quentin": ["A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7"]
+      "note": "A-1 to A-7 accepted 2026-12-07; amended by 02_specs.md (B-1 to B-5)"
+    },
+    "2_specs": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-88/02_specs.md",
+      "questions_for_quentin": ["B-1", "B-2", "B-3", "B-4", "B-5"]
+    },
+    "3_architecture": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-88/03_architecture.md"
+    },
+    "4_devil_advocate": {
+      "status": "todo"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-88/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "todo"
+    },
+    "7_implementation": {
+      "status": "todo"
     }
+  },
+  "plan": {
+    "effort": "size L, about 3 h with agents",
+    "delivery": "ONE PR for the whole story (pilot rule 2026-12-08)",
+    "watch": "machine.rs and agents_chantier.rs are Full; diagrams (B-4) left out"
+  },
+  "tasks": {
+    "T-1": {"status": "todo", "note": "pure parsers: arbitrations, diff, knowledge", "pr": 1},
+    "T-2": {"status": "todo", "note": "story notes: answers and verdicts encoding", "pr": 1},
+    "T-3": {"status": "todo", "note": "launch message carries answers", "pr": 1},
+    "T-4": {"status": "todo", "note": "read actions: documents, knowledge", "pr": 1},
+    "T-5": {"status": "todo", "note": "actions answer, verdict, verdicts and push", "pr": 1},
+    "T-6": {"status": "todo", "note": "progress rows: waiting_phase, pending", "pr": 1},
+    "T-7": {"status": "todo", "note": "interface: documents, approve for repo stories, comment, knowledge", "pr": 1},
+    "T-8": {"status": "todo", "note": "prompts, contract, docs, ADR", "pr": 1},
+    "T-9": {"status": "todo", "note": "follow-up story sheet for diagrams", "pr": 1}
   }
 }
