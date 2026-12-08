@@ -213,3 +213,13 @@ export function ChipInput({ label, values, onChange, tone, clean = (t) => t, onT
     </div>
   )
 }
+
+export const Field = ({ label, effect, children }: { label: string; effect: string; children: ReactNode }) => (
+  <div className="flex items-center justify-between gap-8 border-t border-zinc-100 px-5 py-4 first:border-t-0">
+    <div>
+      <p className="font-medium">{label}</p>
+      <p className="text-xs text-zinc-600">{effect}</p>
+    </div>
+    {children}
+  </div>
+)

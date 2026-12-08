@@ -13,10 +13,12 @@ pub enum CalResponse {
     Declined,
 }
 
-/// Same seven fields as the port's `Event`; `end` excluded, epoch milliseconds.
+/// Same eight fields as the port's `Event`; `end` excluded, epoch milliseconds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CalEvent {
     pub id: String,
+    /// Google's summary, cleaned (`clean_title`); empty when Google sends none.
+    pub title: String,
     pub start: i64,
     pub end: i64,
     pub all_day: bool,
@@ -54,6 +56,7 @@ fn map_item(item: &Value, zone: &TimeZone) -> Result<Option<CalEvent>, FormatErr
     let (start, end, all_day) = span(item, zone)?;
     Ok(Some(CalEvent {
         id: id.into(),
+        title: clean_title(item["summary"].as_str().unwrap_or_default()),
         start,
         end,
         all_day,
@@ -61,6 +64,17 @@ fn map_item(item: &Value, zone: &TimeZone) -> Result<Option<CalEvent>, FormatErr
         free: item["transparency"] == "transparent" || item["eventType"] == "workingLocation",
         own: !item["extendedProperties"]["private"][OWN_MARK].is_null(),
     }))
+}
+
+/// Longest title kept, in characters.
+const TITLE_MAX: usize = 200;
+
+/// Control characters dropped, 200 characters at most.
+fn clean_title(s: &str) -> String {
+    s.chars()
+        .filter(|c| !c.is_control())
+        .take(TITLE_MAX)
+        .collect()
 }
 
 /// `(start, end, all_day)`: instants as given, or local midnights of `zone` for dates.

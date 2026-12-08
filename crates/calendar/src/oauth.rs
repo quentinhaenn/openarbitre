@@ -11,8 +11,8 @@ use crate::credential::{Credential, Store, Unavailable, valid_account};
 use crate::google::TOKEN_URL;
 use crate::http::{Request, Transport, pct};
 
-/// Read-only calendar scope, plus the identity scopes that give the account id (A-2).
-pub const SCOPE: &str = "openid email https://www.googleapis.com/auth/calendar.events.readonly";
+/// Events scope (ST-84), plus the identity scopes that give the account id (A-2).
+pub const SCOPE: &str = "openid email https://www.googleapis.com/auth/calendar.events";
 /// How long `connect` waits for the browser.
 pub const WAIT: Duration = Duration::from_secs(180);
 
@@ -35,6 +35,7 @@ pub enum ConnectError {
     NoRefreshToken,
     BadIdToken,
     Store,
+    Rejected,
 }
 
 impl ConnectError {
@@ -50,6 +51,7 @@ impl ConnectError {
             Self::NoRefreshToken => "no_refresh_token",
             Self::BadIdToken => "bad_id_token",
             Self::Store => "credential_not_stored",
+            Self::Rejected => "account_rejected",
         }
     }
 
@@ -67,6 +69,7 @@ impl ConnectError {
             }
             Self::BadIdToken => "the identity token is not for this client and account",
             Self::Store => "the keychain or the credential file refused the write",
+            Self::Rejected => "this account may not be connected here: nothing was stored",
         }
     }
 }
@@ -301,6 +304,19 @@ pub fn connect(
     wait: Duration,
     now_s: u64,
 ) -> Result<String, ConnectError> {
+    connect_with(transport, store, client, open, wait, now_s, &|_| true)
+}
+
+/// `connect`, where `accept` sees the account before anything is saved (`Rejected` if false).
+pub fn connect_with(
+    transport: &dyn Transport,
+    store: &Store,
+    client: &Client<'_>,
+    open: &dyn Fn(&str),
+    wait: Duration,
+    now_s: u64,
+    accept: &dyn Fn(&str) -> bool,
+) -> Result<String, ConnectError> {
     let verifier = verifier()?;
     let state: String = random::<32>()?.iter().map(|b| format!("{b:02x}")).collect();
     let listener = Listener::bind()?;
@@ -342,6 +358,9 @@ pub fn connect(
         .ok_or(ConnectError::NoRefreshToken)?;
     let jwt = body["id_token"].as_str().ok_or(ConnectError::BadIdToken)?;
     let account = id_token_email(jwt, client.id, now_s)?;
+    if !accept(&account) {
+        return Err(ConnectError::Rejected);
+    }
     let cred = Credential {
         client_id: client.id.into(),
         client_secret: client.secret.map(String::from),
@@ -465,7 +484,7 @@ mod tests {
         assert_eq!(got, want);
         assert_eq!(
             SCOPE,
-            "openid email https://www.googleapis.com/auth/calendar.events.readonly"
+            "openid email https://www.googleapis.com/auth/calendar.events"
         );
     }
 
@@ -706,6 +725,37 @@ mod tests {
         let fake = Fake::new(200, &token("", &id_token("")));
         assert_eq!(run(&store, &fake, None), Err(ConnectError::NoRefreshToken));
         assert!(store.list().unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_account_the_caller_refuses_is_never_stored() {
+        let store = Store::memory();
+        let ok = token(r#","refresh_token":"RT-marker-1""#, &id_token(""));
+        let client = Client {
+            id: "cid.example",
+            secret: None,
+        };
+        let go = |accept: &dyn Fn(&str) -> bool| {
+            connect_with(
+                &Fake::new(200, &ok),
+                &store,
+                &client,
+                &browser(CODE, true),
+                Duration::from_secs(5),
+                1_700_000_000,
+                accept,
+            )
+        };
+        let seen = Mutex::new(Vec::new());
+        let no = |a: &str| {
+            seen.lock().unwrap().push(a.to_string());
+            false
+        };
+        assert_eq!(go(&no), Err(ConnectError::Rejected));
+        assert_eq!(*seen.lock().unwrap(), ["pilot@example.com"]);
+        assert!(store.list().unwrap().is_empty());
+        assert_eq!(go(&|_| true).as_deref(), Ok("pilot@example.com"));
+        assert_eq!(store.list().unwrap(), ["pilot@example.com"]);
     }
 
     #[test]

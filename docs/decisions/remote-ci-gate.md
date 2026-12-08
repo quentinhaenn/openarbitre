@@ -8,7 +8,7 @@ The rule "push only a state green under `scripts/ci.sh` locally" was written for
 
 ## Decision
 
-- Locally, before a push: only the checks of what the change touches (format, clippy and tests of the touched crates; `npm test` and the dist rebuild for the interface).
+- Locally, before a push: only the checks of what the change touches (format, clippy and tests of the touched crates; `npm test` for the interface).
 - The full `scripts/ci.sh` runs as the GitHub `ci` check, off the machine and in parallel. It gates the merge: nothing merges red.
 - Local `scripts/ci.sh` stays for what GitHub cannot run (local measures such as the `serve` footprint, live runs) or when a session is alone on the machine.
 

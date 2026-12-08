@@ -43,6 +43,17 @@ impl ClaudeCode {
     }
 }
 
+/// Variables a session must not inherit (the Google client secret, ST-84 F-7).
+const SCRUBBED: [&str; 1] = ["ARBITRE_GOOGLE_CLIENT_SECRET"];
+
+/// Removes `SCRUBBED` from what `cmd` will inherit.
+pub fn scrub(cmd: &mut Command) -> &mut Command {
+    for k in SCRUBBED {
+        cmd.env_remove(k);
+    }
+    cmd
+}
+
 /// Name given to the tool for a session (stable second key, S7).
 pub fn tool_name(session: &str) -> String {
     format!("oa-{session}")
@@ -322,7 +333,8 @@ impl Launcher for ClaudeCode {
         let mut spec = spec.clone();
         spec.max_budget_usd = spec.max_budget_usd.or_else(|| self.budget.clone());
         let mut cmd = Command::new(&self.bin);
-        cmd.args(launch_args(&spec))
+        scrub(&mut cmd)
+            .args(launch_args(&spec))
             .current_dir(&spec.copy)
             .envs(spec.env.iter().cloned());
         let (stdout, short) = match run(cmd, LAUNCH_TIMEOUT) {
@@ -353,7 +365,7 @@ impl Launcher for ClaudeCode {
 
     fn resume(&self, reference: &str, message: Option<&str>) -> Result<Resumed, LaunchError> {
         let mut cmd = Command::new(&self.bin);
-        cmd.args(resume_args(reference, message));
+        scrub(&mut cmd).args(resume_args(reference, message));
         match run(cmd, LAUNCH_TIMEOUT) {
             Ran::Done {
                 ok: true,
