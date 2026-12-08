@@ -49,6 +49,11 @@ pub struct Plan {
 }
 
 impl Plan {
+    /// The agenda when it has an account behind it; `none` (settings only) otherwise.
+    fn agenda(&self) -> Option<&dyn agenda::Agenda> {
+        self.agenda.as_deref().filter(|a| a.connected())
+    }
+
     pub fn with_agenda(agenda: Box<dyn agenda::Agenda>) -> Self {
         Self {
             agenda: Some(agenda),
@@ -885,19 +890,19 @@ impl<S: Store> Module<S> for Plan {
                 "plan.now" => actions::now(ctx).await,
                 "plan.move" => actions::move_item(&input, ctx).await,
                 "plan.apply" => actions::apply(ctx).await,
-                "plan.day" => dayplan::summary(&input, ctx, self.agenda.as_deref()).await,
-                "plan.day.timeline" => dayplan::timeline(ctx, self.agenda.as_deref()).await,
-                "plan.overflow" => dayplan::overflow(ctx, self.agenda.as_deref()).await,
-                "plan.push" => dayplan::push(&input, ctx, self.agenda.as_deref()).await,
+                "plan.day" => dayplan::summary(&input, ctx, self.agenda()).await,
+                "plan.day.timeline" => dayplan::timeline(ctx, self.agenda()).await,
+                "plan.overflow" => dayplan::overflow(ctx, self.agenda()).await,
+                "plan.push" => dayplan::push(&input, ctx, self.agenda()).await,
                 "plan.capacity.show" => dayplan::capacity_show(&input, ctx).await,
                 "plan.capacity.set" => dayplan::capacity_set(&input, ctx).await,
                 "plan.weights.show" => actions::weights_show(ctx).await,
                 "plan.weights.set" => actions::weights_set(&input, ctx).await,
-                "plan.week" => weekplan::week(&input, ctx, self.agenda.as_deref()).await,
-                "plan.week.apply" => weekplan::apply(&input, ctx, self.agenda.as_deref()).await,
-                "plan.arbitrate" => dayarb::arbitrate(ctx, self.agenda.as_deref()).await,
-                "plan.arbitrate.apply" => dayarb::apply(&input, ctx, self.agenda.as_deref()).await,
-                "plan.recompute" => recompute::recompute(ctx, self.agenda.as_deref()).await,
+                "plan.week" => weekplan::week(&input, ctx, self.agenda()).await,
+                "plan.week.apply" => weekplan::apply(&input, ctx, self.agenda()).await,
+                "plan.arbitrate" => dayarb::arbitrate(ctx, self.agenda()).await,
+                "plan.arbitrate.apply" => dayarb::apply(&input, ctx, self.agenda()).await,
+                "plan.recompute" => recompute::recompute(ctx, self.agenda()).await,
                 "plan.block.set" => blockact::set(&input, ctx).await,
                 "plan.block.remove" => blockact::remove(&input, ctx).await,
                 "plan.block.list" => blockact::list(ctx).await,

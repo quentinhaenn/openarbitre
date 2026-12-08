@@ -726,6 +726,19 @@ fn the_timeline_lists_meetings_and_blocks_in_local_minutes() {
 }
 
 #[test]
+fn an_agenda_with_no_account_reads_as_none_until_one_connects() {
+    let c = m(true);
+    c.sim.set_connected(false);
+    let t = c.call("plan.day.timeline", inp(&[])).unwrap();
+    assert_eq!(agenda_of(&t), "none");
+    let d = c.call("plan.day", inp(&[])).unwrap();
+    assert_eq!(agenda_of(&d), "none");
+    c.sim.set_connected(true);
+    let t = c.call("plan.day.timeline", inp(&[])).unwrap();
+    assert_eq!(agenda_of(&t), "read");
+}
+
+#[test]
 fn the_timeline_without_a_readable_calendar_is_empty_and_says_why() {
     let t = m(false).call("plan.day.timeline", inp(&[])).unwrap();
     assert_eq!((rows(&t).len(), agenda_of(&t)), (0, "none".to_string()));
