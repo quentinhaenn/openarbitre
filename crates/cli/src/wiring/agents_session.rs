@@ -23,6 +23,7 @@ use arbitre_agents::session::{
 use arbitre_agents::settings::SessionSettings;
 use arbitre_agents::setup;
 use arbitre_agents::story;
+use arbitre_agents::triage;
 use arbitre_agents::wake::resuming;
 use arbitre_core::{Status, decode};
 use serde_json::json;
@@ -38,6 +39,7 @@ pub const LIST: &str = "agents.session.list";
 pub const STOP: &str = "agents.session.stop";
 pub const REFRESH: &str = "agents.session.refresh";
 pub const STORY_DRAFT: &str = "agents.story.draft";
+pub const INBOX_TRIAGE: &str = "agents.inbox.triage";
 pub const SESSION_LIMIT: &str = "agents.settings.session-limit";
 
 const CAT: &str = "session";
@@ -202,6 +204,20 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     ),
                     named("repo", "Path of the repository."),
                 ],
+                [
+                    "result", "session", "chantier", "copy", "branch", "tool_ref", "sandbox",
+                    "model", "memory",
+                ]
+                .map(|k| word(k, "As agents.session.launch.", true))
+                .to_vec(),
+            ))
+        },
+        ActionDescriptor {
+            pilot_only: true,
+            ..mutating(action(
+                INBOX_TRIAGE,
+                "Starts a confined inbox-triager session that proposes, per new note, a target, a text and a group.",
+                vec![named("repo", "Path of the repository.")],
                 [
                     "result", "session", "chantier", "copy", "branch", "tool_ref", "sandbox",
                     "model", "memory",
@@ -495,6 +511,14 @@ pub(crate) async fn is_setup<S: Store>(
     Ok(by.is_some_and(|r| r.role == setup::ROLE))
 }
 
+/// The role of `caller_id` when it is a session proven by its token (ST-94).
+pub(crate) async fn role_of<S: Store>(
+    view: &ModuleStore<'_, S>,
+    caller_id: Option<&str>,
+) -> Result<Option<String>, ActionError> {
+    Ok(caller(view, caller_id).await?.map(|r| r.role))
+}
+
 fn read_at_path(data: &Path) -> PathBuf {
     data.join("sessions").join("read-at")
 }
@@ -649,11 +673,18 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ));
         }
         let ask = start_of(input);
-        if reserved(&ask.chantier) || setup::reserved(&ask.chantier) {
-            return Err(refuse("chantier_invalid", "orch- and setup- are reserved"));
+        if reserved(&ask.chantier)
+            || setup::reserved(&ask.chantier)
+            || triage::reserved(&ask.chantier)
+        {
+            return Err(refuse(
+                "chantier_invalid",
+                "orch-, setup- and triage- are reserved",
+            ));
         }
         check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
         setup::check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
+        triage::check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
         self.launch_of(ask, ctx).await
     }
 
@@ -692,6 +723,24 @@ impl<R: arbitre_core::Repo> Agents<R> {
             prompt: setup::prompt(project, repo),
             setup: Some((key.into(), project.into())),
             tools: Some(setup::TOOLS.into()),
+            ..start_of(&Value::Object(Default::default()))
+        };
+        self.launch_of(ask, ctx).await
+    }
+
+    /// `agents.inbox.triage` after its checks: a confined launch of the role `inbox-triager` in the
+    /// pseudo work item of `repo`; one live at a time (ST-94, B-1).
+    pub(super) async fn launch_triage<S: Store>(
+        &self,
+        repo: &str,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let ask = Start {
+            chantier: triage::chantier_of(repo),
+            repo: repo.into(),
+            role: triage::ROLE.into(),
+            prompt: triage::prompt(repo),
+            tools: Some(triage::TOOLS.into()),
             ..start_of(&Value::Object(Default::default()))
         };
         self.launch_of(ask, ctx).await
@@ -780,7 +829,8 @@ impl<R: arbitre_core::Repo> Agents<R> {
             parent: by.as_ref().map(|c| c.id.clone()).unwrap_or_default(),
         };
         let created = self.reserve(ctx, &ask, &rec, &data).await?;
-        let memory = caps.contains(&Capability::Memory);
+        // the triager has no memory tool (ST-94)
+        let memory = caps.contains(&Capability::Memory) && ask.role != triage::ROLE;
         let spec = match self.make_copy(&ask, &rec, &store, &data, memory).await {
             Ok(spec) => spec,
             Err(e) => return self.undo(ctx, &ask, &rec, &data, created, e).await,
@@ -864,6 +914,15 @@ impl<R: arbitre_core::Repo> Agents<R> {
             }
             extra = super::setup::start_writes(setup_key, project, &ask.repo, &rec.id, now);
             (Vec::new(), vec![("setup", setup_key.clone())])
+        } else if ask.role == triage::ROLE {
+            // no gate, no cap: one live triager instead (ST-94, B-1)
+            let live = all
+                .iter()
+                .find(|r| r.role == triage::ROLE && !r.released && state_of(r).live());
+            if let Some(r) = live {
+                return Err(refuse(LAUNCH_EXISTS, format!("{} is still running", r.id)));
+            }
+            (Vec::new(), Vec::new())
         } else if ask.orchestrates.is_empty() {
             let gate = self
                 .launch_gate(ctx, &ask.chantier, &ask.repo, &ask.role)
@@ -941,12 +1000,8 @@ impl<R: arbitre_core::Repo> Agents<R> {
         };
         added.map_err(|e| failed(format!("{e:?}")))?;
         let dir = data.join("sessions").join(&rec.id);
-        // the only call site: rules for the role `setup` (ST-96), none otherwise
-        let allow = if ask.role == setup::ROLE {
-            setup::allow_rules()
-        } else {
-            Vec::new()
-        };
+        // the only call site: rules of a confined role (ST-96, ST-94), none otherwise
+        let allow = triage::confined(&ask.role).unwrap_or_default();
         let (mcp, settings) = write_files(&dir, &rec.id, &rec.token, store, rec.sandbox, &allow)
             .map_err(|e| failed(format!("session files: {e}")))?;
         Ok(LaunchSpec {
@@ -1424,3 +1479,7 @@ pub(super) async fn session_limit<S: Store>(
 #[cfg(test)]
 #[path = "agents_story_tests.rs"]
 mod story_tests;
+
+#[cfg(test)]
+#[path = "agents_triage_tests.rs"]
+mod triage_tests;

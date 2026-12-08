@@ -57,6 +57,7 @@ pub const SETUP_UNKNOWN: &str = "setup_unknown";
 pub const SETUP_FORBIDDEN: &str = "setup_forbidden";
 pub const SETUP_NO_RESUME: &str = "setup_no_resume";
 pub const SETUP_FULL: &str = "setup_full";
+pub const TRIAGE_FORBIDDEN: &str = "triage_forbidden";
 pub const TRUST_INVALID: &str = "trust_invalid";
 /// Problem id (not a refusal): a stored cycle that no longer satisfies RG-ST39-1.2.
 pub const PHASE_CYCLE_INVALID: &str = "phase_cycle_invalid";

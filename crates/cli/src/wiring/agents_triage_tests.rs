@@ -1,0 +1,233 @@
+//! `agents.inbox.triage` on the simulated launcher (ST-94 RG-94-7, RG-94-8; DA B-1, B-7, B-8).
+
+use std::path::PathBuf;
+
+use arbitre_agents::launcher::SimLauncher;
+use arbitre_core::{Author, LocalBoxFuture, Module, ModuleStore, SimClock, SimForge, SimRepo};
+
+use super::*;
+use crate::store::block_on;
+
+const TRIAGE: &str = "agents.inbox.triage";
+
+struct F {
+    dir: PathBuf,
+    store: arbitre_sqlite::SqliteStore,
+    clock: SimClock,
+    sim: SimLauncher,
+    agents: Agents<SimRepo>,
+    /// Canonical path of the scratch repository.
+    repo: String,
+}
+
+fn fixture(tag: &str) -> F {
+    let dir = std::env::temp_dir().join(format!("arbitre-triage-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("repo")).unwrap();
+    let path = std::fs::canonicalize(dir.join("repo")).unwrap();
+    let path = path.to_str().unwrap().to_string();
+    let repo = SimRepo::default();
+    repo.add(&path, "main", "h1");
+    let sim = SimLauncher::new();
+    F {
+        repo: path,
+        store: crate::store::open(&dir.join("s.db")).expect("store"),
+        agents: Agents::new(repo, SimForge::default())
+            .with_data(dir.clone())
+            .with_launcher(sim.clone()),
+        clock: SimClock::new(1_000_000),
+        dir,
+        sim,
+    }
+}
+
+impl F {
+    fn ctx(&self) -> Context<'_, arbitre_sqlite::SqliteStore> {
+        self.clock.advance(1);
+        Context {
+            author: Author::UiUser,
+            clock: &self.clock,
+            store: ModuleStore::new(&self.store, "agents", Author::UiUser, &self.clock),
+            ai: None,
+            caller: None,
+        }
+    }
+
+    fn call(&self, name: &str, kv: &[(&str, &str)]) -> Result<Value, ActionError> {
+        let input = object(kv.iter().map(|(k, v)| (*k, Value::Str((*v).into()))));
+        let ctx = self.ctx();
+        let run: LocalBoxFuture<'_, _> = self.agents.execute(name, input, &ctx);
+        block_on(run).expect("ready")
+    }
+
+    fn triage(&self) -> Result<Value, ActionError> {
+        self.call(TRIAGE, &[("repo", self.repo.as_str())])
+    }
+
+    fn field(&self, id: &str, k: &str) -> String {
+        let st = block_on(self.ctx().store.state("session", id)).expect("ready");
+        st.expect("loads")
+            .and_then(|s| s.text(k))
+            .unwrap_or_default()
+    }
+
+    fn settings_of(&self, spec: usize) -> serde_json::Value {
+        let spec = &self.sim.launched()[spec];
+        let text = std::fs::read_to_string(&spec.settings_file).unwrap();
+        serde_json::from_str(&text).unwrap()
+    }
+}
+
+impl Drop for F {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn refused<T: std::fmt::Debug>(r: Result<T, ActionError>) -> String {
+    r.expect_err("a refusal").id().to_string()
+}
+
+#[test]
+fn the_action_is_pilot_only_and_mutating() {
+    let d = descriptors();
+    let d = d.iter().find(|d| d.name == TRIAGE).unwrap();
+    assert!(d.pilot_only && d.mutating);
+}
+
+#[test]
+fn a_start_launches_one_confined_triager_with_no_built_in_tool() {
+    let f = fixture("start");
+    let out = f.triage().unwrap();
+    let (session, chantier) = (
+        input_text(&out, "session").unwrap().to_string(),
+        input_text(&out, "chantier").unwrap().to_string(),
+    );
+    assert_eq!(chantier, arbitre_agents::triage::chantier_of(&f.repo));
+    let spec = &f.sim.launched()[0];
+    assert_eq!(spec.tools.as_deref(), Some(""));
+    assert_eq!(
+        spec.prompt.as_deref().unwrap(),
+        arbitre_agents::triage::prompt(&f.repo)
+    );
+    let settings = f.settings_of(0);
+    let want = arbitre_agents::triage::allow_rules();
+    assert_eq!(settings["permissions"], serde_json::json!({"allow": want}));
+    assert_eq!(f.field(&session, "role"), "inbox-triager");
+    assert_eq!(f.field(&session, "repo"), f.repo);
+    // not an orchestrator (B-1): no `orchestrates`, absent from the orchestrator list
+    assert_eq!(f.field(&session, "orchestrates"), "");
+    let listed = f.call("agents.orchestrator.list", &[]).unwrap();
+    assert!(!format!("{listed:?}").contains(&session), "{listed:?}");
+    // no work item of the cycle is created
+    let chantiers = block_on(f.ctx().store.records("chantier"))
+        .expect("ready")
+        .expect("loads");
+    assert!(chantiers.is_empty());
+}
+
+#[test]
+fn a_second_start_while_one_lives_is_launch_exists_and_a_stopped_one_frees_the_place() {
+    let f = fixture("exists");
+    let first = input_text(&f.triage().unwrap(), "session")
+        .unwrap()
+        .to_string();
+    assert_eq!(refused(f.triage()), "launch_exists");
+    assert_eq!(f.sim.launched().len(), 1);
+    f.call("agents.session.stop", &[("id", first.as_str())])
+        .unwrap();
+    f.triage().unwrap();
+    assert_eq!(f.sim.launched().len(), 2);
+}
+
+#[test]
+fn a_hand_launch_of_the_role_or_on_the_reserved_work_item_is_refused() {
+    let f = fixture("hand");
+    let role = [
+        ("chantier", "plain"),
+        ("repo", f.repo.as_str()),
+        ("role", "inbox-triager"),
+    ];
+    assert_eq!(
+        refused(f.call("agents.session.launch", &role)),
+        "triage_forbidden"
+    );
+    let item = [
+        ("chantier", "triage-abc"),
+        ("repo", f.repo.as_str()),
+        ("role", "x"),
+    ];
+    assert_eq!(
+        refused(f.call("agents.session.launch", &item)),
+        "chantier_invalid"
+    );
+    assert!(f.sim.launched().is_empty());
+}
+
+#[test]
+fn an_undeclared_role_starts_on_the_tool_default_and_a_declared_one_wins() {
+    let f = fixture("model");
+    let first = input_text(&f.triage().unwrap(), "session")
+        .unwrap()
+        .to_string();
+    assert_eq!(f.sim.launched()[0].model, None);
+    let kv = [("role", "inbox-triager"), ("model", "haiku")];
+    f.call("agents.role.set", &kv).unwrap();
+    f.call("agents.session.stop", &[("id", first.as_str())])
+        .unwrap();
+    f.triage().unwrap();
+    assert_eq!(f.sim.launched()[1].model.as_deref(), Some("haiku"));
+}
+
+#[test]
+fn the_settings_of_a_plain_and_a_setup_session_are_unchanged() {
+    let f = fixture("settings");
+    let plain = [
+        ("chantier", "plain"),
+        ("repo", f.repo.as_str()),
+        ("role", "story-writer"),
+    ];
+    f.call("agents.session.launch", &plain).unwrap();
+    let trust = [
+        ("project", "acme"),
+        ("repo", f.repo.as_str()),
+        ("trusted", "yes"),
+    ];
+    f.call("agents.trust.set", &trust).unwrap();
+    f.call(
+        "agents.setup.start",
+        &[("project", "acme"), ("repo", f.repo.as_str())],
+    )
+    .unwrap();
+    f.triage().unwrap();
+    let (plain, setup, triage) = (f.settings_of(0), f.settings_of(1), f.settings_of(2));
+    assert!(plain.get("permissions").is_none(), "{plain}");
+    assert_eq!(
+        setup["permissions"]["allow"],
+        serde_json::json!([
+            "mcp__arbitre__arbitre_memory_search",
+            "mcp__arbitre__arbitre_memory_read",
+            "mcp__arbitre__arbitre_project_list",
+            "mcp__arbitre__arbitre_memory_vocabulary",
+            "mcp__arbitre__agents_setup_submit",
+            "mcp__arbitre__agents_setup_show",
+        ])
+    );
+    assert_eq!(
+        triage["permissions"]["allow"],
+        serde_json::json!(["mcp__arbitre__inbox_list", "mcp__arbitre__inbox_propose"])
+    );
+    let keys = |v: &serde_json::Value| -> Vec<String> {
+        v.as_object()
+            .unwrap()
+            .keys()
+            .filter(|k| *k != "permissions")
+            .cloned()
+            .collect()
+    };
+    assert_eq!(keys(&plain), keys(&setup));
+    assert_eq!(keys(&plain), keys(&triage));
+    let specs = f.sim.launched();
+    assert_eq!(specs[0].tools, None);
+    assert_eq!(specs[1].tools.as_deref(), Some("Read,Grep,Glob"));
+}

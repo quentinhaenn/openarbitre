@@ -178,3 +178,18 @@ fn tools_add_restricted_and_the_list_once_and_none_adds_neither() {
     assert!(!plain.contains(&"--restricted".to_string()));
     assert!(!plain.contains(&"--tools".to_string()));
 }
+
+#[test]
+fn an_empty_tool_list_is_passed_as_an_empty_argument_and_stays_confined() {
+    // ST-94: the triager has no built-in tool, only the MCP set.
+    let spec = LaunchSpec {
+        name: "oa-s".into(),
+        tools: Some(String::new()),
+        ..LaunchSpec::default()
+    };
+    let args = launch_args(&spec);
+    let at = args.iter().position(|a| a == "--restricted").unwrap();
+    assert_eq!(args[at..at + 3], ["--restricted", "--tools", ""]);
+    let mode = args.iter().position(|x| x == "--permission-mode").unwrap();
+    assert_eq!(args[mode + 1], "dontAsk");
+}

@@ -25,4 +25,5 @@ pub mod settings;
 pub mod setup;
 pub mod sheet;
 pub mod story;
+pub mod triage;
 pub mod wake;

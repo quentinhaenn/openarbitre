@@ -56,7 +56,7 @@ mod shown;
 mod subs;
 #[path = "agents_wake.rs"]
 mod wake;
-pub(crate) use session::{Proven, is_setup, proven, session_facts};
+pub(crate) use session::{Proven, is_setup, proven, role_of, session_facts};
 pub(crate) use setup::with_declared;
 
 pub(crate) use exec::{ENVELOPE, envelope};
@@ -952,6 +952,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 session::STOP => self.session_stop(&input, ctx).await,
                 session::REFRESH => self.session_refresh(ctx).await,
                 session::STORY_DRAFT => self.launch_story(&input, ctx).await,
+                session::INBOX_TRIAGE => self.launch_triage(&s(&input, "repo"), ctx).await,
                 wake::RESUME => self.session_resume(&input, ctx).await,
                 wake::UNLINKED => self.session_unlinked(&input, ctx).await,
                 wake::ATTACH => self.session_attach(&input, ctx).await,

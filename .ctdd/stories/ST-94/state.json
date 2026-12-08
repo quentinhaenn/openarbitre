@@ -66,14 +66,16 @@
       "at": "2026-12-08T14:39:34+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "triage.rs, generalised confinement",
-      "pr": 2
+      "status": "done",
+      "note": "triage.rs: role, confined(role), check_confined, prompt; gate in mcp/call.rs",
+      "pr": 2,
+      "at": "2026-12-08T14:48:12+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "agents.inbox.triage and its launch",
-      "pr": 2
+      "status": "done",
+      "note": "agents.inbox.triage, launch_triage, reserve liveness by role, declared-repo gate",
+      "pr": 2,
+      "at": "2026-12-08T14:48:12+00:00"
     },
     "T-7": {
       "status": "todo",
