@@ -2,7 +2,7 @@
   "feature": "ST-94 \u2014 inbox triage by an agent, bulk approval, note copied then deleted",
   "started_at": "2026-12-08T00:00:00+00:00",
   "cycle": "full",
-  "current_phase": 7,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "validated",
@@ -31,7 +31,11 @@
       "note": "light: signatures and code land with their tests"
     },
     "7_implementation": {
-      "status": "in_progress"
+      "status": "done"
+    },
+    "8_review": {
+      "status": "deferred",
+      "note": "code review deferred to a grouped review (base review-base/2026-12-08)"
     }
   },
   "ddd_zone": "full",
@@ -78,19 +82,22 @@
       "at": "2026-12-08T14:48:12+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "story frame with Origin",
-      "pr": 3
+      "status": "done",
+      "note": "story frame asks for a ## Origin section",
+      "pr": 3,
+      "at": "2026-12-08T15:00:43+00:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "inbox UI: proposals, bulk accept, triage button, delete on hand",
-      "pr": 3
+      "status": "done",
+      "note": "inbox UI: proposals, bulk accept/dismiss, tick all, triage button, delete ticked, gestures through run",
+      "pr": 3,
+      "at": "2026-12-08T15:00:43+00:00"
     },
     "T-9": {
-      "status": "todo",
-      "note": "checks and close",
-      "pr": 3
+      "status": "done",
+      "note": "checks run, wrong cases in the PR bodies",
+      "pr": 3,
+      "at": "2026-12-08T15:00:43+00:00"
     }
   }
 }

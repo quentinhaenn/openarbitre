@@ -1,7 +1,8 @@
 // The read model of the friction inbox. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { checkDraft, contextOf, exportMd, isCaptureKey, isDone, moveCur, reposOf, sections, storyOf, targetsOf, toFrictions, triageKey, type Friction } from './inbox.ts'
+import type { Result } from './api.ts'
+import { acceptInput, checkDraft, contextOf, exportMd, isCaptureKey, isDone, moveCur, proposalLine, reposOf, runEach, sections, storyOf, targetsOf, tickAll, toFrictions, triageKey, type Friction } from './inbox.ts'
 
 const fr = (id: string, status: string, at: number, ref?: string): Friction => ({ id, text: id, at, status, kind: 'friction', ref })
 
@@ -115,4 +116,51 @@ test('a triage key acts on the selection when there is one, else on the current 
 test('export lists every entry with its status, kind and project', () => {
   const f: Friction[] = [{ id: 'a', text: 'slow', at: 0, status: 'new', kind: 'friction', project: 'p' }, { id: 'b', text: 'want X', at: 0, status: 'drop', kind: 'need' }]
   assert.equal(exportMd(f), '# Frictions and needs (Arbitre inbox)\n\n- [new] (friction) slow (p)\n- [drop] (need) want X\n')
+})
+
+const row = (id: string, to: string | undefined, at: number): Friction => ({ id, text: id, at: 0, status: 'new', kind: 'friction', proposal: { to, text: 'T', ref: 'g', by: 's-1', at } })
+
+test('a listed row carries its proposal with the stamp; one without a stamp has none', () => {
+  const d = { frictions: [{ id: 'a', text: 'x', at: 1, status: 'new', kind: 'friction', proposal_to: 'backlog', proposal_text: 'Sharp', proposal_ref: 'g', proposal_by: 's-1', proposal_at: 77 }, { id: 'b', text: 'y', at: 2, status: 'new', kind: 'need' }] }
+  const [a, b] = toFrictions(d)
+  assert.deepEqual(a.proposal, { to: 'backlog', text: 'Sharp', ref: 'g', by: 's-1', at: 77 })
+  assert.equal(b.proposal, undefined)
+})
+
+test('the proposal line names the target, the text, the group and who proposed', () => {
+  assert.equal(proposalLine({ to: 'backlog', text: 'slow search', ref: 'grp-1', by: 's-1', at: 1 }), 'Proposed: backlog · "slow search" · group grp-1 · by s-1')
+  assert.equal(proposalLine({ at: 1 }), 'Proposed: no target')
+})
+
+test('tick all <to> takes the rows proposing that target and never story', () => {
+  const r = [row('a', 'backlog', 1), row('b', 'drop', 2), row('c', 'backlog', 3), row('d', 'story', 4), row('e', undefined, 5)]
+  assert.deepEqual(tickAll(r, 'backlog'), ['a', 'c'])
+  assert.deepEqual(tickAll(r, 'drop'), ['b'])
+  assert.deepEqual(tickAll(r, 'story'), [])
+})
+
+test('accept sends each ticked id with the stamp as rendered, and leaves out a row with no proposal', () => {
+  const r = [row('a', 'backlog', 11), row('b', 'drop', 22), { id: 'c', text: 'c', at: 0, status: 'new', kind: 'friction' } as Friction]
+  assert.deepEqual(acceptInput(r, ['b', 'c', 'a', 'gone']), { ids: ['a', 'b'], stamps: [11, 22] })
+  assert.deepEqual(acceptInput(r, []), { ids: [], stamps: [] })
+})
+
+test('runEach runs the calls one after the other and stops at a refusal or a call that did not run', async () => {
+  const ok: Result = { ok: true, data: {} }
+  const seen: string[] = []
+  const run = (script: (Result | null)[]) => async (action: string) => {
+    seen.push(action)
+    return seen.length <= script.length ? script[seen.length - 1] : ok
+  }
+  const calls = ['a', 'b', 'c'].map((action) => ({ action, input: {} }))
+  assert.deepEqual(await runEach(run([]), calls), ok)
+  assert.deepEqual(seen, ['a', 'b', 'c'])
+  seen.length = 0
+  const no: Result = { ok: false, id: 'x', message: 'm' }
+  assert.deepEqual(await runEach(run([ok, no]), calls), no)
+  assert.deepEqual(seen, ['a', 'b'])
+  seen.length = 0
+  assert.equal(await runEach(run([null]), calls), null)
+  assert.deepEqual(seen, ['a'])
+  assert.equal(await runEach(run([]), []), null)
 })

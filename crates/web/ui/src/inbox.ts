@@ -1,5 +1,5 @@
 // Read model of the friction inbox (`inbox.*`): what the server lists, and the context a capture carries.
-import { list, num, str, type Obj } from './api.ts'
+import { list, num, str, type Obj, type Result } from './api.ts'
 import type { Route } from './route.ts'
 
 export const NEEDS = ['inbox.list', 'inbox.add', 'inbox.triage']
@@ -9,17 +9,51 @@ export const TRIAGE = [
   { to: 'drop', label: 'Drop' },
 ] as const
 
+/** Start the triage agent (ST-94). */
+export const TRIAGE_AGENT = 'agents.inbox.triage'
+
 export const KINDS = ['friction', 'need'] as const
 export type Kind = (typeof KINDS)[number]
 
-export type Friction = { id: string; text: string; at: number; status: string; kind: Kind; project?: string; screen?: string; ref?: string; screenshot?: string }
+/** What the triage agent proposed (ST-94): `at` is the stamp `inbox.accept` must send back. */
+export type Proposal = { to?: string; text?: string; ref?: string; by?: string; at: number }
+export type Friction = { id: string; text: string; at: number; status: string; kind: Kind; project?: string; screen?: string; ref?: string; screenshot?: string; proposal?: Proposal }
+
+const proposalOf = (o: Obj): Proposal | undefined => {
+  const at = num(o, 'proposal_at')
+  return at === undefined ? undefined : { to: str(o, 'proposal_to'), text: str(o, 'proposal_text'), ref: str(o, 'proposal_ref'), by: str(o, 'proposal_by'), at }
+}
 
 export const toFrictions = (d: Obj): Friction[] =>
   list(d, 'frictions').flatMap((o) => {
     const id = str(o, 'id')
     const text = str(o, 'text')
-    return id && text ? [{ id, text, at: num(o, 'at') ?? 0, status: str(o, 'status') ?? 'new', kind: str(o, 'kind') === 'need' ? 'need' : 'friction', project: str(o, 'project'), screen: str(o, 'screen'), ref: str(o, 'ref'), screenshot: str(o, 'screenshot') }] : []
+    return id && text ? [{ id, text, at: num(o, 'at') ?? 0, status: str(o, 'status') ?? 'new', kind: str(o, 'kind') === 'need' ? 'need' : 'friction', project: str(o, 'project'), screen: str(o, 'screen'), ref: str(o, 'ref'), screenshot: str(o, 'screenshot'), ...proposalOf(o) && { proposal: proposalOf(o) } }] : []
   })
+
+/** `Proposed: backlog · "text" · group ref · by who`. */
+export const proposalLine = (p: Proposal): string => [`Proposed: ${p.to ?? 'no target'}`, p.text && `"${p.text}"`, p.ref && `group ${p.ref}`, p.by && `by ${p.by}`].filter(Boolean).join(' · ')
+
+/** Ids to tick for "Tick all <to>": `story` is never ticked in bulk (a story goes through Hand). */
+export const tickAll = (rows: Friction[], to: string): string[] => (to === 'story' ? [] : rows.filter((f) => f.proposal?.to === to).map((f) => f.id))
+
+/** The `inbox.accept` input for `ids`: each id with the stamp of the proposal as rendered; rows without a proposal are left out. */
+export const acceptInput = (rows: Friction[], ids: string[]): Obj => {
+  const r = rows.filter((f) => f.proposal && ids.includes(f.id))
+  return { ids: r.map((f) => f.id), stamps: r.map((f) => f.proposal!.at) }
+}
+
+type Run = (action: string, input: Obj) => Promise<Result | null>
+
+/** One call after the other (the page runs one pilot call at a time); stops at the first one that did not run or was refused. */
+export async function runEach(run: Run, calls: { action: string; input: Obj }[]): Promise<Result | null> {
+  let last: Result | null = null
+  for (const c of calls) {
+    last = await run(c.action, c.input)
+    if (!last || !last.ok) return last
+  }
+  return last
+}
 
 type KeyEvent = { key: string; target: unknown; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }
 type Target = { tagName?: string; isContentEditable?: boolean } | null
