@@ -710,6 +710,7 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
             "plan.block.list",
             "plan.week",
             "plan.week.apply",
+            "plan.blocks",
             "plan.arbitrate",
             "plan.arbitrate.apply",
             "plan.recompute"
@@ -743,6 +744,7 @@ fn descriptors_are_offline_and_delete_is_logged_as_delete() {
             "plan.weights.show",
             "plan.block.list",
             "plan.week",
+            "plan.blocks",
             "plan.arbitrate"
         ]
     );
