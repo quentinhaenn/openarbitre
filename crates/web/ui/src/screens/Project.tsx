@@ -119,8 +119,19 @@ export function Project() {
             </Card>
           </div>
           <SetupPanel project={name} />
-          <RemoveProject name={name} />
           {stories ? <ProjectProgress stories={stories} /> : <Loading />}
+          <Card className="overflow-hidden" id="settings">
+            <CardHead title="Project settings" sub="Declared on this device." />
+            <div className="space-y-1 border-t border-zinc-100 px-4 py-3 text-[13px]">
+              <p className="font-medium">Repositories</p>
+              <ul className="flex flex-wrap gap-1.5">{row.repos.map((r) => <li key={r}><code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-800">{r}</code></li>)}</ul>
+              <p className="text-xs text-zinc-600">Project setup is above, under "Set up this project".</p>
+            </div>
+            <div className="space-y-2 border-t border-rose-200 bg-rose-50 px-4 py-3">
+              <p className="text-sm font-semibold text-rose-900">Danger zone</p>
+              <RemoveProject name={name} />
+            </div>
+          </Card>
         </>
       )}
     </div>
