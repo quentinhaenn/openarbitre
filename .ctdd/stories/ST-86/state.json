@@ -133,6 +133,13 @@
       "at": "2026-12-08T16:47:56Z",
       "pr": 3,
       "started": "2026-12-08T16:47:56Z"
-    }
+    },
+    "T-15": { "status": "todo", "note": "pure schedule, dependencies, critical chain (forecast.rs)", "pr": 4 },
+    "T-16": { "status": "todo", "note": "after and epic_after stored and validated (agents_epic.rs)", "pr": 4 },
+    "T-17": { "status": "todo", "note": "forecast read carries the Gantt data", "pr": 4 },
+    "T-18": { "status": "todo", "note": "palette, theme hook, calendar migration", "pr": 4 },
+    "T-19": { "status": "todo", "note": "pure Gantt layout and the SVG", "pr": 4 },
+    "T-20": { "status": "todo", "note": "scopes and the Gantt tab on Progress", "pr": 4 },
+    "T-21": { "status": "todo", "note": "contract text, state, local checks, PR", "pr": 4 }
   }
 }

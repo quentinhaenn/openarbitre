@@ -15,4 +15,12 @@ Std = [
 Gen = [
   "crates/web/ui/src/left.ts",
   "crates/web/ui/src/screens/Progress.tsx",
+  # PR 4
+  "crates/web/ui/src/palette.ts",
+  "crates/web/ui/src/theme.ts",
+  "crates/web/ui/src/timeline.ts",
+  "crates/web/ui/src/gantt.ts",
+  "crates/web/ui/src/screens/Gantt.tsx",
+  "crates/web/ui/src/screens/Timeline.tsx",
+  "crates/web/ui/src/screens/CalendarSync.tsx",
 ]
