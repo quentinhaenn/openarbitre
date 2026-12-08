@@ -157,6 +157,8 @@ mod sim {
         key: String,
         title: String,
         written: Option<(i64, i64)>,
+        /// An attendee other than the pilot: no longer an own block.
+        guest: bool,
     }
 
     #[derive(Default)]
@@ -167,26 +169,18 @@ mod sim {
         disconnected: bool,
     }
 
-    /// `<YYYY-MM-DD>/<token>`, token non-empty.
+    /// `<YYYY-MM-DD>/<token>`: a real date, a non-empty token (as the calendar crate's).
     fn well_formed(key: &str) -> bool {
-        let b = key.as_bytes();
-        b.len() > 11
-            && b[10] == b'/'
-            && b[..10].iter().enumerate().all(|(i, c)| {
-                if i == 4 || i == 7 {
-                    *c == b'-'
-                } else {
-                    c.is_ascii_digit()
-                }
-            })
+        key.split_once('/')
+            .is_some_and(|(d, t)| crate::day::valid_date(d) && !t.is_empty())
     }
 
     impl State {
         /// Index of an own block (well-formed marker) by event id.
         fn own(&self, id: &str) -> Option<usize> {
-            self.events
-                .iter()
-                .position(|(e, m)| e.id == id && m.as_ref().is_some_and(|m| well_formed(&m.key)))
+            self.events.iter().position(|(e, m)| {
+                e.id == id && m.as_ref().is_some_and(|m| well_formed(&m.key) && !m.guest)
+            })
         }
     }
 
@@ -214,6 +208,7 @@ mod sim {
                 key: key.into(),
                 title: title.into(),
                 written,
+                guest: false,
             };
             self.state.borrow_mut().events.push((event, Some(marker)));
         }
@@ -224,6 +219,26 @@ mod sim {
             let n = st.events.len();
             st.events.retain(|(e, _)| e.id != id);
             st.events.len() != n
+        }
+
+        /// Moves an event by hand: `written` stays. `false` when unknown.
+        pub fn touch(&self, id: &str, start: i64, end: i64) -> bool {
+            let mut st = self.state.borrow_mut();
+            let found = st.events.iter_mut().find(|(e, _)| e.id == id);
+            found.is_some_and(|(e, _)| {
+                (e.start, e.end) = (start, end);
+                true
+            })
+        }
+
+        /// Invites someone to an own block: it stops being one. `false` when unknown.
+        pub fn set_guest(&self, id: &str) -> bool {
+            let mut st = self.state.borrow_mut();
+            let found = st.events.iter_mut().find(|(e, _)| e.id == id);
+            found.and_then(|(_, m)| m.as_mut()).is_some_and(|m| {
+                m.guest = true;
+                true
+            })
         }
 
         /// Plays an agenda with no account behind it.
@@ -276,7 +291,7 @@ mod sim {
                     .iter()
                     .filter(|(e, _)| e.start < to && e.end > from)
                     .filter_map(|(e, m)| {
-                        let m = m.as_ref().filter(|m| well_formed(&m.key))?;
+                        let m = m.as_ref().filter(|m| well_formed(&m.key) && !m.guest)?;
                         Some(OwnBlock {
                             id: e.id.clone(),
                             key: m.key.clone(),
@@ -320,6 +335,7 @@ mod sim {
                     key: block.key.clone(),
                     title: block.title.clone(),
                     written: Some((block.start, block.end)),
+                    guest: false,
                 };
                 st.events.push((event, Some(marker)));
                 Ok(id)

@@ -1,7 +1,7 @@
 {
-  "feature": "ST-15a — Block reconciliation (pure rule, on the simulator)",
+  "feature": "ST-15a \u2014 Block reconciliation (pure rule, on the simulator)",
   "started_at": "2026-12-07T00:00:00+00:00",
-  "source": ".ctdd/cadre/history/04_plan_v3.md § ST-15a; .ctdd/cadre/04_plan.md v4.3 epic 5 row 8; issue #74",
+  "source": ".ctdd/cadre/history/04_plan_v3.md \u00a7 ST-15a; .ctdd/cadre/04_plan.md v4.3 epic 5 row 8; issue #74",
   "current_phase": "5_da",
   "cycle": "full",
   "size": "M",
@@ -67,9 +67,20 @@
           "verdict": "PASSES WITH RESERVATIONS",
           "independent": true,
           "findings": {
-            "blocking": ["I-1", "I-2"],
-            "major": ["I-3", "I-4", "I-5", "I-6"],
-            "minor": ["I-7", "I-8"]
+            "blocking": [
+              "I-1",
+              "I-2"
+            ],
+            "major": [
+              "I-3",
+              "I-4",
+              "I-5",
+              "I-6"
+            ],
+            "minor": [
+              "I-7",
+              "I-8"
+            ]
           },
           "changes_applied": true
         }
@@ -81,6 +92,21 @@
       "status": "done",
       "note": "PR 1 st-15a/port: Block.key, OwnBlock, Patch, own_blocks, update; sim marker rules; Google stub; tests on literals",
       "at": "2026-12-07T12:00:00+00:00"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "PR 2 st-15a/rule: reconcile.rs (checks, survivor, touched rule, order), unit tests on literals, case 26 by permutations",
+      "at": "2026-12-08T10:00:00+00:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "PR 2: blocksync apply/sync, tests/reconcile.rs cases 18-19, 27-31, 35-36, P-1 to P-6; sim touch, set_guest, well_formed aligned",
+      "at": "2026-12-08T10:00:00+00:00"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "PR 3 pins in draw_days",
+      "at": "2026-12-08T10:00:00+00:00"
     }
   }
 }

@@ -38,3 +38,7 @@ required-features = ["arbitre-core/sim", "sim"]
 [[test]]
 name = "week"
 required-features = ["arbitre-core/sim", "sim"]
+
+[[test]]
+name = "reconcile"
+required-features = ["arbitre-core/sim", "sim"]
