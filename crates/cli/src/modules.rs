@@ -9,7 +9,7 @@ pub mod foundation;
 
 #[path = "wiring/agents.rs"]
 mod agents;
-pub(crate) use agents::is_setup;
+pub(crate) use agents::{is_setup, with_declared};
 
 #[path = "wiring/calendar.rs"]
 pub mod calendar;
