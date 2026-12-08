@@ -15,7 +15,7 @@ pub const LIST: &str = "agents.epic.list";
 pub const DROP: &str = "agents.epic.drop";
 pub const NAMES: [&str; 3] = [OPEN, LIST, DROP];
 
-const CAT: &str = "epic";
+pub(super) const CAT: &str = "epic";
 const NAME_MAX: usize = 40;
 const TITLE_MAX: usize = 120;
 const MILESTONE_MAX: usize = 80;

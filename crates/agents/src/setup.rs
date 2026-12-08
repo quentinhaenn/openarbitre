@@ -1,8 +1,10 @@
 //! Project setup: keys, names, the confined session's surface and prompt (ST-78). Pure: no store,
 //! no tool. Specs: `.ctdd/stories/ST-78/01_story.md`.
 
-use crate::key::id;
-use crate::refusal::{SETUP_FORBIDDEN, SETUP_NO_RESUME};
+use serde_json::Value;
+
+use crate::key::{id, strip_control};
+use crate::refusal::{SETUP_FORBIDDEN, SETUP_INVALID, SETUP_NO_RESUME};
 use crate::session::Refused;
 
 /// The role word of a setup session (data: `agents.role.set`).
@@ -77,6 +79,186 @@ pub fn check_no_resume(role: &str) -> Result<(), Refused> {
         ));
     }
     Ok(())
+}
+
+/// Transport bound of one `agents.setup.submit` call, in bytes (not a cap on the proposal).
+pub const SUBMIT_MAX: usize = 65_536;
+const SUMMARY_MAX: usize = 2_000;
+const TEXT_MAX: usize = 2_000;
+const FILE_MAX: usize = 300;
+const FILES_MAX: usize = 20;
+const NAME_MAX: usize = 40;
+
+/// A knowledge candidate that passed the checks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Knowledge {
+    pub kind: String,
+    /// Memory class: `structure` is `file/component`, the other kinds are their own class.
+    pub class: &'static str,
+    pub text: String,
+    pub files: Vec<String>,
+}
+
+/// An epic candidate as sent; the wiring checks it with `Epic::declare` (`epic_invalid`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EpicCandidate {
+    pub title: String,
+    pub milestone: String,
+    pub stories: Vec<String>,
+}
+
+/// A candidate left out: `what` is `knowledge`, `epic` or `file`, `index` its place in the call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dropped {
+    pub what: &'static str,
+    pub index: usize,
+    pub reason: &'static str,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Parsed {
+    pub summary: Option<String>,
+    pub knowledge: Vec<Knowledge>,
+    /// With the index of the candidate in the call.
+    pub epics: Vec<(usize, EpicCandidate)>,
+    pub dropped: Vec<Dropped>,
+}
+
+fn invalid(message: &str) -> Refused {
+    refused(SETUP_INVALID, message)
+}
+
+/// Trimmed, control-free text of 1 to `max` characters.
+fn clean(v: Option<&Value>, max: usize) -> Option<String> {
+    let t = strip_control(v?.as_str()?).trim().to_string();
+    (1..=max).contains(&t.chars().count()).then_some(t)
+}
+
+/// A relative path with no `..` and no empty component.
+fn file_ok(f: &str) -> bool {
+    let long = f.chars().count() > FILE_MAX;
+    let bad = |c: &str| c.is_empty() || c == "..";
+    !(f.is_empty() || long || f.starts_with('/') || f.split('/').any(bad))
+}
+
+fn knowledge_of(v: &Value, index: usize, out: &mut Parsed) {
+    let drop = |out: &mut Parsed, what, reason| {
+        out.dropped.push(Dropped {
+            what,
+            index,
+            reason,
+        })
+    };
+    let (kind, class) = match v.get("kind").and_then(Value::as_str) {
+        Some("convention") => ("convention", "convention"),
+        Some("trap") => ("trap", "trap"),
+        Some("finding") => ("finding", "finding"),
+        Some("structure") => ("structure", "file/component"),
+        _ => return drop(out, "knowledge", "kind_unknown"),
+    };
+    let Some(text) = clean(v.get("text"), TEXT_MAX) else {
+        return drop(out, "knowledge", "text_invalid");
+    };
+    let listed = v
+        .get("files")
+        .and_then(Value::as_array)
+        .map_or(&[][..], |a| a);
+    let mut files: Vec<String> = Vec::new();
+    for f in listed {
+        let f = f.as_str().unwrap_or_default();
+        if file_ok(f) && files.len() < FILES_MAX {
+            if !files.iter().any(|g| g == f) {
+                files.push(f.to_string());
+            }
+        } else {
+            drop(out, "file", "file_outside");
+        }
+    }
+    if files.is_empty() {
+        return drop(out, "knowledge", "files_missing");
+    }
+    out.knowledge.push(Knowledge {
+        kind: kind.into(),
+        class,
+        text,
+        files,
+    });
+}
+
+fn epic_of(v: &Value, index: usize, out: &mut Parsed) {
+    let strings = |k| -> Option<Vec<String>> {
+        let a = v.get(k)?.as_array()?;
+        a.iter().map(|s| s.as_str().map(String::from)).collect()
+    };
+    let title = v.get("title").and_then(Value::as_str);
+    let milestone = v.get("milestone").and_then(Value::as_str);
+    match (title, milestone, strings("stories")) {
+        (Some(t), Some(m), Some(stories)) => out.epics.push((
+            index,
+            EpicCandidate {
+                title: t.into(),
+                milestone: m.into(),
+                stories,
+            },
+        )),
+        _ => out.dropped.push(Dropped {
+            what: "epic",
+            index,
+            reason: "epic_invalid",
+        }),
+    }
+}
+
+/// RG-78-4: the document of one submit. `Err` (`setup_invalid`): empty, over `SUBMIT_MAX`, not a
+/// JSON object, or neither list present. Else the valid candidates and the `dropped` rows.
+pub fn parse(doc: &str) -> Result<Parsed, Refused> {
+    if doc.trim().is_empty() || doc.len() > SUBMIT_MAX {
+        return Err(invalid("the proposal is empty or over 65,536 bytes"));
+    }
+    let root: Value = serde_json::from_str(doc).map_err(|_| invalid("the proposal is not JSON"))?;
+    let list = |k: &str| match root.get(k) {
+        None => Ok(None),
+        Some(Value::Array(a)) => Ok(Some(a)),
+        Some(_) => Err(invalid("knowledge and epics are lists")),
+    };
+    let (knowledge, epics) = (list("knowledge")?, list("epics")?);
+    if knowledge.is_none() && epics.is_none() {
+        return Err(invalid("a knowledge list or an epics list is required"));
+    }
+    let mut out = Parsed {
+        summary: clean(root.get("summary"), SUMMARY_MAX),
+        ..Parsed::default()
+    };
+    for (i, v) in knowledge.into_iter().flatten().enumerate() {
+        knowledge_of(v, i, &mut out);
+    }
+    for (i, v) in epics.into_iter().flatten().enumerate() {
+        epic_of(v, i, &mut out);
+    }
+    Ok(out)
+}
+
+/// The title as an epic name: `[a-z0-9-]`, 40 characters at most, `-2`, `-3` on a collision.
+pub fn slug(title: &str, taken: &[String]) -> String {
+    let mut base = String::new();
+    for c in title.to_lowercase().chars() {
+        let c = if c.is_ascii_alphanumeric() { c } else { '-' };
+        if c != '-' || !base.is_empty() && !base.ends_with('-') {
+            base.push(c);
+        }
+    }
+    let base = base.trim_end_matches('-');
+    let base = if base.is_empty() { "epic" } else { base };
+    let name: String = base.chars().take(NAME_MAX).collect();
+    let mut name = name.trim_end_matches('-').to_string();
+    let mut n = 1;
+    while taken.contains(&name) {
+        n += 1;
+        let tail = format!("-{n}");
+        let head: String = base.chars().take(NAME_MAX - tail.len()).collect();
+        name = format!("{}{tail}", head.trim_end_matches('-'));
+    }
+    name
 }
 
 /// The first instruction: a fixed frame; the repository's content is data.
@@ -154,5 +336,112 @@ mod tests {
             item names its files. Never write.";
         assert_eq!(prompt("acme", "/r"), want);
         assert_eq!(prompt("ac\nme\u{7}", "/r"), want);
+    }
+
+    fn dropped(what: &'static str, index: usize, reason: &'static str) -> Dropped {
+        Dropped {
+            what,
+            index,
+            reason,
+        }
+    }
+
+    #[test]
+    fn a_valid_proposal_is_kept_with_the_class_of_each_kind() {
+        let doc = r#"{"summary":" A web app ","knowledge":[
+            {"kind":"structure","text":" The api lives in src/api ","files":["src/api/mod.rs"]},
+            {"kind":"trap","text":"Never retry","files":["a.rs","b.rs","a.rs"]}],
+            "epics":[{"title":"Login","milestone":"v1","stories":["S-1=Form"]}]}"#;
+        let p = parse(doc).unwrap();
+        assert_eq!(p.summary.as_deref(), Some("A web app"));
+        assert_eq!(p.knowledge.len(), 2);
+        assert_eq!(p.knowledge[0].class, "file/component");
+        assert_eq!(p.knowledge[0].text, "The api lives in src/api");
+        assert_eq!(p.knowledge[1].class, "trap");
+        assert_eq!(p.knowledge[1].files, ["a.rs", "b.rs"]);
+        assert_eq!(p.epics[0].0, 0);
+        assert_eq!(p.epics[0].1.title, "Login");
+        assert!(p.dropped.is_empty());
+    }
+
+    #[test]
+    fn a_bad_candidate_is_dropped_with_its_reason_and_the_others_are_kept() {
+        let long = "x".repeat(2_001);
+        let doc = format!(
+            r#"{{"knowledge":[
+            {{"kind":"idea","text":"t","files":["a"]}},
+            {{"kind":"trap","text":"   ","files":["a"]}},
+            {{"kind":"trap","text":"{long}","files":["a"]}},
+            {{"kind":"trap","text":"t","files":[]}},
+            {{"kind":"trap","text":"t","files":["../x"]}},
+            {{"kind":"finding","text":"ok","files":["/abs","a//b","ok.rs"]}}],
+            "epics":[{{"title":"T"}}, 5]}}"#
+        );
+        let p = parse(&doc).unwrap();
+        assert_eq!(p.knowledge.len(), 1);
+        assert_eq!(p.knowledge[0].files, ["ok.rs"]);
+        assert_eq!(
+            p.dropped,
+            [
+                dropped("knowledge", 0, "kind_unknown"),
+                dropped("knowledge", 1, "text_invalid"),
+                dropped("knowledge", 2, "text_invalid"),
+                dropped("knowledge", 3, "files_missing"),
+                dropped("file", 4, "file_outside"),
+                dropped("knowledge", 4, "files_missing"),
+                dropped("file", 5, "file_outside"),
+                dropped("file", 5, "file_outside"),
+                dropped("epic", 0, "epic_invalid"),
+                dropped("epic", 1, "epic_invalid"),
+            ]
+        );
+    }
+
+    #[test]
+    fn files_past_twenty_or_over_300_characters_are_dropped() {
+        let files: Vec<String> = (0..22).map(|i| format!("f{i}")).collect();
+        let doc = serde_json::json!({"knowledge":[
+            {"kind":"trap","text":"t","files":files},
+            {"kind":"trap","text":"t","files":["a".repeat(301), "a".repeat(300)]}]});
+        let p = parse(&doc.to_string()).unwrap();
+        assert_eq!(p.knowledge[0].files.len(), 20);
+        assert_eq!(p.knowledge[1].files, ["a".repeat(300)]);
+        assert_eq!(p.dropped.len(), 3);
+    }
+
+    #[test]
+    fn an_unreadable_document_is_setup_invalid() {
+        let big = format!(r#"{{"knowledge":[],"pad":"{}"}}"#, "x".repeat(SUBMIT_MAX));
+        for doc in ["", "  ", "{}", "not json", "[]", r#"{"knowledge":3}"#, &big] {
+            assert_eq!(parse(doc).unwrap_err().id, "setup_invalid", "{doc}");
+        }
+        let empty = parse(r#"{"epics":[]}"#).unwrap();
+        assert_eq!(empty, Parsed::default());
+        let at_limit = format!(
+            r#"{{"knowledge":[],"p":"{}"}}"#,
+            "x".repeat(SUBMIT_MAX - 23)
+        );
+        assert_eq!(at_limit.len(), SUBMIT_MAX);
+        assert!(parse(&at_limit).is_ok());
+    }
+
+    #[test]
+    fn the_summary_is_cut_off_when_over_2000_characters() {
+        let doc = |n| format!(r#"{{"knowledge":[],"summary":"{}"}}"#, "s".repeat(n));
+        assert_eq!(parse(&doc(2_000)).unwrap().summary.unwrap().len(), 2_000);
+        assert_eq!(parse(&doc(2_001)).unwrap().summary, None);
+    }
+
+    #[test]
+    fn a_title_becomes_a_slug_with_a_suffix_on_collision() {
+        let none: Vec<String> = Vec::new();
+        assert_eq!(slug("Login & Sign-up!", &none), "login-sign-up");
+        assert_eq!(slug("!!!", &none), "epic");
+        assert_eq!(slug(&"ab ".repeat(30), &none).len(), 40);
+        let taken = vec!["login".to_string(), "login-2".to_string()];
+        assert_eq!(slug("Login", &taken), "login-3");
+        let long = "a".repeat(50);
+        let taken = vec!["a".repeat(40)];
+        assert_eq!(slug(&long, &taken), format!("{}-2", "a".repeat(38)));
     }
 }

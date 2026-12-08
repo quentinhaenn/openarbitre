@@ -191,6 +191,8 @@ mod tests {
             .filter(|n| setup::check_allowed(n).is_ok())
             .collect();
         let mut want = vec![
+            "agents.setup.show",
+            "agents.setup.submit",
             "arbitre.memory.read",
             "arbitre.memory.search",
             "arbitre.memory.vocabulary",

@@ -1,0 +1,74 @@
+// The setup read model, pages and call plan (ST-78 RG-78-6). Run: node --test src/
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Obj, Result } from './api.ts'
+import { canSetup, canValidate, label, paged, pending, plan, toSetup, validate } from './setup.ts'
+
+const k = (id: string, extra: Obj = {}): Obj => ({ id, kind: 'trap', class: 'trap', text: `text ${id}`, files: ['a.rs', 'b.rs'], state: 'pending', ...extra })
+const e = (id: string, extra: Obj = {}): Obj => ({ id, name: 'login', title: 'Login', milestone: 'v1', stories: ['S-1=Form'], state: 'pending', exists: false, ...extra })
+const show = (over: Obj = {}) => toSetup({ repos: [{ repo: '/r', key: 'abc', trusted: true, state: 'ended', summary: 's', knowledge: [k('k1'), k('k2')], epics: [e('e1')], dropped: [], ...over }] })[0]
+
+test('a row of the show answer is read with its items, knowledge first', () => {
+  const r = show()
+  assert.deepEqual(r.items.map((i) => i.id), ['k1', 'k2', 'e1'])
+  assert.equal(r.items[0].cls, 'trap')
+  assert.equal(r.items[2].text, 'Login')
+  assert.equal(r.key, 'abc')
+})
+
+test('the ticked items give assert, epic.open in order with the provenance link and the edited text', () => {
+  const r = show()
+  const calls = plan('acme', r, pending(r), new Set(['k1', 'k2', 'e1']), { k2: 'edited' })
+  assert.deepEqual(calls.map((c) => [c.action, c.id]), [['arbitre.memory.assert', 'k1'], ['arbitre.memory.assert', 'k2'], ['agents.epic.open', 'e1']])
+  assert.deepEqual(calls[0].input, { project: 'acme', kinds: ['trap'], statement: 'text k1', concerns: ['/r:a.rs', '/r:b.rs'], links: ['setup:abc'] })
+  assert.equal(calls[1].input.statement, 'edited')
+  assert.deepEqual(calls[2].input, { name: 'login', title: 'Login', milestone: 'v1', repo: '/r', story: ['S-1=Form'] })
+})
+
+test('an unticked item, an applied item and an empty tick send nothing', () => {
+  const r = show({ knowledge: [k('k1', { state: 'applied' }), k('k2')] })
+  assert.deepEqual(pending(r).map((i) => i.id), ['k2', 'e1'])
+  assert.deepEqual(plan('acme', r, r.items, new Set(['k1', 'e1']), {}).map((c) => c.id), ['e1'])
+  assert.deepEqual(plan('acme', r, r.items, new Set(), {}), [])
+})
+
+test('validate marks each item right after its write and goes on after a failure', async () => {
+  const r = show()
+  const seen: string[] = []
+  const run = async (action: string, input: Obj): Promise<Result> => {
+    seen.push(action === 'agents.setup.mark' ? `mark ${(input.applied as string[]).join()}` : `${action} ${input.statement ?? input.name}`)
+    return action === 'arbitre.memory.assert' && input.statement === 'text k1' ? { ok: false, id: 'memory_refused', message: 'no' } : { ok: true, data: {} }
+  }
+  const out = await validate('acme', r, plan('acme', r, pending(r), new Set(['k1', 'k2', 'e1']), {}), run)
+  assert.deepEqual(seen, ['arbitre.memory.assert text k1', 'arbitre.memory.assert text k2', 'mark k2', 'agents.epic.open login', 'mark e1'])
+  assert.deepEqual(out, [{ id: 'k1', ok: false, why: 'memory_refused' }, { id: 'k2', ok: true, why: '' }, { id: 'e1', ok: true, why: '' }])
+})
+
+test('a call that was not sent is reported and not marked', async () => {
+  const r = show()
+  const seen: string[] = []
+  const out = await validate('acme', r, plan('acme', r, r.items, new Set(['k1']), {}), async (a) => { seen.push(a); return null })
+  assert.deepEqual(seen, ['arbitre.memory.assert'])
+  assert.deepEqual(out, [{ id: 'k1', ok: false, why: 'nothing was sent' }])
+})
+
+test('45 items give pages of 20, 20, 5', () => {
+  const pages = paged(Array.from({ length: 45 }, (_, i) => i))
+  assert.deepEqual(pages.map((p) => p.length), [20, 20, 5])
+  assert.deepEqual(paged([]), [])
+})
+
+test('an epic that exists reads "replaces <name>", another reads nothing', () => {
+  const r = show({ epics: [e('e1', { exists: true }), e('e2', { name: 'x' })] })
+  assert.equal(label(r.items[2]), 'replaces login')
+  assert.equal(label(r.items[3]), '')
+  assert.equal(label(r.items[0]), '')
+})
+
+test('Set up needs the trust and no running session; Validate needs the trust', () => {
+  assert.equal(canSetup(show()), true)
+  assert.equal(canSetup(show({ trusted: false })), false)
+  assert.equal(canSetup(show({ state: 'running' })), false)
+  assert.equal(canValidate(show({ state: 'running' })), true)
+  assert.equal(canValidate(show({ trusted: false })), false)
+})

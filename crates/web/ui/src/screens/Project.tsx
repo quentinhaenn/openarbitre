@@ -13,6 +13,7 @@ import { openStory, ProjectProgress, useStories } from './Progress.tsx'
 import { Pinned, Row } from './Needs.tsx'
 import { OrchestratorLine, useOrchestrators } from './Orchestrator.tsx'
 import { Placeholder } from './Placeholder.tsx'
+import { SetupPanel } from './SetupPanel.tsx'
 import { SessionRow, useSessionAct } from './Sessions.tsx'
 
 export function Project() {
@@ -103,6 +104,7 @@ export function Project() {
               {!notes && <p className="border-t border-zinc-100 px-4 py-3 text-xs text-zinc-600">Notes are not available: this server has no memory search.</p>}
             </Card>
           </div>
+          <SetupPanel project={name} />
           {stories ? <ProjectProgress stories={stories} /> : <Loading />}
         </>
       )}

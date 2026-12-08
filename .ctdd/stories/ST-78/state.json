@@ -34,6 +34,30 @@
       "note": "CONTRIBUTING.md and glossary lines, pilot.rs action list",
       "at": "2026-12-07T23:00:00+01:00",
       "pr": 1
+    },
+    "T-6": {
+      "status": "done",
+      "note": "setup::parse and slug in crates/agents, 6 tests",
+      "at": "2026-12-08T10:00:00+01:00",
+      "pr": 2
+    },
+    "T-7": {
+      "status": "done",
+      "note": "submit, show, mark in agents_setup.rs, 15 tests",
+      "at": "2026-12-08T10:00:00+01:00",
+      "pr": 2
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "UI follows in this PR",
+      "at": "2026-12-08T10:00:00+01:00",
+      "pr": 2
+    },
+    "T-9": {
+      "status": "done",
+      "note": "CONTRIBUTING.md, glossary, pilot.rs (mark)",
+      "at": "2026-12-08T10:00:00+01:00",
+      "pr": 2
     }
   },
   "phases": {
