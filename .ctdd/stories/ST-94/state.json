@@ -1,0 +1,13 @@
+{
+  "feature": "ST-94 — inbox triage by an agent, draft links back to its item",
+  "started_at": "2026-12-08T00:00:00+00:00",
+  "cycle": "full",
+  "current_phase": 1,
+  "phases": {
+    "1_story": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-94/01_story.md",
+      "note": "touches authorization (triage pilot_only) and adds a role: pilot decides before code"
+    }
+  }
+}
