@@ -28,6 +28,7 @@ pub enum CheckState {
 pub enum Role {
     Assignee,
     ReviewRequested,
+    Authored,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

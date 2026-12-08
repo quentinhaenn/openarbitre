@@ -85,7 +85,7 @@ function Shell() {
             </p>
           ))}
           <div className="mx-auto max-w-[1320px] px-8 py-6">
-            {r.project && ['today', 'prs', 'progress'].includes(r.page) && (
+            {r.project && ['today', 'progress'].includes(r.page) && (
               <p role="status" className="mb-4 text-xs text-zinc-600">{r.project} is selected, but this screen's data does not say which project each item belongs to: everything is shown.</p>
             )}
             {screen}

@@ -187,6 +187,7 @@ fn pr_value(pr: &arbitre_prs::Pr) -> Value {
             s(match r {
                 arbitre_prs::Role::Assignee => "assignee",
                 arbitre_prs::Role::ReviewRequested => "review_requested",
+                arbitre_prs::Role::Authored => "authored",
             })
         })
         .collect();

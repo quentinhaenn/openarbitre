@@ -24,6 +24,7 @@ test('the list is decoded as text, with roles, checks and the blocker', () => {
   assert.equal(l.prs.length, 1)
   assert.equal(l.prs[0].title, 'Fix <img onerror=x>')
   assert.equal(roleWords(l.prs[0].roles), 'Assigned · Review requested')
+  assert.equal(roleWords(['authored']), 'Yours')
   assert.equal(blockerWords(l.prs[0]), 'The branch is behind its base.')
   assert.equal(l.truncated, true)
   assert.equal(toPrList({ viewer: 'x' }), null)

@@ -126,10 +126,11 @@ fn a_bad_locator_head_or_login_never_reaches_a_process() {
 fn the_list_is_one_graphql_call_with_both_searches() {
     let a = list_argv();
     assert_eq!(&a[..3], ["api", "graphql", "-f"]);
-    assert!(a[3].starts_with("query=query($qa: String!, $qr: String!)"));
+    assert!(a[3].starts_with("query=query($qa: String!, $qr: String!, $qm: String!)"));
     assert_eq!(a[5], "qa=is:pr is:open archived:false assignee:@me");
     assert_eq!(a[7], "qr=is:pr is:open archived:false review-requested:@me");
-    assert_eq!(a.len(), 8);
+    assert_eq!(a[9], "qm=is:pr is:open archived:false author:@me");
+    assert_eq!(a.len(), 10);
 }
 
 #[test]
@@ -149,9 +150,16 @@ fn the_listing_merges_the_two_searches_by_locator_and_keeps_both_roles() {
     assert_eq!(l.viewer, "pilot");
     assert!(!l.truncated);
     let ids: Vec<&str> = l.prs.iter().map(|p| p.locator.as_str()).collect();
-    assert_eq!(ids, ["acme/app#10", "acme/app#11", "acme/lib#3"]);
+    assert_eq!(
+        ids,
+        ["acme/app#10", "acme/app#11", "acme/lib#3", "acme/app#12"]
+    );
     let p = &l.prs[0];
-    assert_eq!(p.roles, [Role::Assignee, Role::ReviewRequested]);
+    assert_eq!(
+        p.roles,
+        [Role::Assignee, Role::ReviewRequested, Role::Authored]
+    );
+    assert_eq!(l.prs[3].roles, [Role::Authored]);
     assert_eq!((p.additions, p.deletions), (18, 4));
     assert_eq!(
         (p.head_ref.as_str(), p.head.as_str()),
