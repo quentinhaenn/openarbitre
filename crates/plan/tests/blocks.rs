@@ -621,3 +621,21 @@ fn st84_personal_can_go_back_to_zero_employer_cannot() {
     let r = set_env(&m, "employer", &[("minutes", Value::Int(0))]);
     assert_eq!(refusal(r), "capacity_out_of_range");
 }
+
+// ST-95: `plan.day` reads one environment's capacity when asked.
+#[test]
+fn st95_the_day_gauge_reads_the_asked_environment() {
+    let m = m(false);
+    m.call("plan.capacity.set", inp(&[("minutes", Value::Int(480))]))
+        .unwrap();
+    set_env(&m, "personal", &[("minutes", Value::Int(240))]).unwrap();
+    let cap = |env: Option<&str>| {
+        let i: Vec<_> = env.map(|e| ("environment", s(e))).into_iter().collect();
+        int(&m.call("plan.day", inp(&i)).unwrap(), "capacity")
+    };
+    assert_eq!(cap(None), 720);
+    assert_eq!(cap(Some("personal")), 240);
+    assert_eq!(cap(Some("employer")), 480);
+    let e = m.call("plan.day", inp(&[("environment", s("other"))]));
+    assert_eq!(e.unwrap_err().id(), "environment_invalid");
+}
