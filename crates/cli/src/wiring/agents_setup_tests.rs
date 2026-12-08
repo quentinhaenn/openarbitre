@@ -872,3 +872,57 @@ fn mark_is_pilot_only_and_submit_and_show_are_open_to_a_session() {
     assert!(!by("agents.setup.submit").pilot_only && by("agents.setup.submit").mutating);
     assert!(!by("agents.setup.show").pilot_only && !by("agents.setup.show").mutating);
 }
+
+#[test]
+fn show_lists_the_declared_repositories_in_repo_order_with_their_trust() {
+    let f = fixture("declared");
+    let sub = format!("{}/sub", f.repo);
+    let declared = Value::List([&sub, &f.repo].map(|r| Value::Str(r.clone())).to_vec());
+    let mut input = val(&[("project", "acme")]);
+    if let Value::Object(o) = &mut input {
+        o.insert("declared".into(), declared);
+    }
+    let show = |f: &F| {
+        let ctx = f.ctx();
+        let out = block_on(f.agents.setup_show(None, &input, &ctx));
+        list(&out.expect("ready").unwrap(), "repos").to_vec()
+    };
+    let rows = show(&f);
+    let got: Vec<_> = rows
+        .iter()
+        .map(|r| (field(r, "repo").to_string(), field(r, "state").to_string()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (f.repo.clone(), "none".to_string()),
+            (sub.clone(), "none".to_string())
+        ]
+    );
+    assert!(
+        rows.iter()
+            .all(|r| get(r, "trusted") == &Value::Bool(false))
+    );
+    f.trust(&sub, "yes").unwrap();
+    let rows = show(&f);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(get(&rows[0], "trusted"), &Value::Bool(false));
+    assert_eq!(field(&rows[1], "repo"), sub);
+    assert_eq!(get(&rows[1], "trusted"), &Value::Bool(true));
+}
+
+#[test]
+fn the_dispatch_joins_the_declared_repositories_of_the_project() {
+    let f = fixture("join");
+    let ctx = arbitre_memory::ops::Ctx::new(&f.clock, Author::UiUser, "");
+    let repos = vec![f.repo.clone()];
+    block_on(arbitre_memory::ops::set_project(
+        &f.store, &ctx, "acme", "employer", &repos,
+    ))
+    .expect("ready")
+    .unwrap();
+    let out = with_declared(SHOW, val(&[("project", "acme")]), &f.store);
+    assert_eq!(strings(&out, "declared"), repos);
+    let other = with_declared(SHOW, val(&[("project", "zzz")]), &f.store);
+    assert_eq!(strings(&other, "declared"), Vec::<String>::new());
+}

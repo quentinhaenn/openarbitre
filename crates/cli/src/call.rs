@@ -43,6 +43,7 @@ pub fn call(
             foundation::execute(&action.name, input, &env)
         }
         Some(m) => {
+            let input = modules::with_declared(&action.name, input, store);
             let ctx = Context {
                 author,
                 clock: &clock,

@@ -55,6 +55,7 @@ mod subs;
 #[path = "agents_wake.rs"]
 mod wake;
 pub(crate) use session::{Proven, is_setup, proven, session_facts};
+pub(crate) use setup::with_declared;
 
 pub(crate) use exec::{ENVELOPE, envelope};
 
