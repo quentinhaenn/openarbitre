@@ -1,0 +1,24 @@
+{
+  "feature": "ST-102 — end dates on epics, not repositories",
+  "started_at": "2026-12-08T00:00:00+00:00",
+  "source": "pilot decision 2026-12-08",
+  "cycle": "full",
+  "current_phase": 5,
+  "phases": {
+    "1_story": { "status": "to_validate", "file": ".ctdd/stories/ST-102/01_story.md", "note": "frozen contract: deprecate, not remove (A-1)" },
+    "2_specs": { "status": "to_validate", "file": ".ctdd/stories/ST-102/02_specs.md" },
+    "3_architecture": { "status": "to_validate", "file": ".ctdd/stories/ST-102/03_architecture.md" },
+    "4_devil_advocate": { "status": "todo" },
+    "5_plan": { "status": "to_validate", "file": ".ctdd/stories/ST-102/04_plan.md" },
+    "6_skeleton": { "status": "todo" },
+    "7_implementation": { "status": "todo" }
+  },
+  "ddd_zone": "std",
+  "plan": { "effort": "size S, about 1.5 h with agents", "delivery": "one PR, T-1 to T-4", "watch": "removing a shipped input or record needs an amendment: deprecate" },
+  "tasks": {
+    "T-1": { "status": "todo", "note": "dates.set epic pair, repo pair deprecated" },
+    "T-2": { "status": "todo", "note": "read: epic end, after_target, overdue; repo end retired" },
+    "T-3": { "status": "todo", "note": "UI: epic end input, repo input removed" },
+    "T-4": { "status": "todo", "note": "contract file, glossary, local checks" }
+  }
+}
