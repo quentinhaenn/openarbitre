@@ -35,3 +35,9 @@ A (authorization change on an existing action), C (new role and launch action) a
 2. C: yes, new role `inbox-triager` and action `agents.inbox.triage`; it only proposes (B, three fields).
 3. D replaced: when a note becomes a story, its text is copied into the story (story sheet, "Origin" section) and the inbox item is deleted, not linked: no back-reference kept, so the store does not grow for nothing.
 4. New: proposals are approved in bulk (tick several, one "Accept ticked"), not one by one; per-item edit and dismiss stay.
+
+## Pilot decisions after the devil's advocate (2026-12-08, second round)
+
+5. Replaces decision 3's timing: at a story launch the note keeps today's `inbox.triage {to: story}` (status `story`); once the story sheet with `## Origin` exists, the pilot deletes handed notes in bulk (`inbox.delete {ids}`, pilot-only). No back-link.
+6. `inbox.edit` becomes `pilot_only` too (notes only: nothing else changes access), in the same tightening as `inbox.triage`.
+7. All other DA findings (B-1, B-4 to B-11) are accepted as written in the review; the implementing agent records them in 05_devil.md.
