@@ -66,7 +66,7 @@ export function plan(project: string, r: SetupRepo, page: Item[], ticked: Set<st
       const text = edits[i.id] ?? i.text
       const input: Obj =
         i.kind === 'knowledge'
-          ? { project, kinds: [i.cls], statement: text, concerns: i.files.map((f) => `${r.repo}:${f}`), links: [`setup:${r.key}`] }
+          ? { project, kinds: [i.cls], statement: text, concerns: i.files.map((f) => `${r.repo}:${f}`) }
           : { name: i.name, title: text, milestone: i.milestone, repo: r.repo, story: i.stories }
       return { id: i.id, action: i.kind === 'knowledge' ? 'arbitre.memory.assert' : 'agents.epic.open', input }
     })
