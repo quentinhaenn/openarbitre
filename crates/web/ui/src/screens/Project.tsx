@@ -1,20 +1,35 @@
 // Project home (frame 01b): the orchestrator line and chat, the sessions and the requests of one project, as the server groups them.
 import { FolderGit2 } from 'lucide-react'
+import { useState } from 'react'
 import { list } from '../api.ts'
 import { toSession } from '../model.ts'
 import { groupSessions } from '../orchestrator.ts'
 import { idsOf, only, needsNow, topNotes } from '../projects.ts'
 import { locatorText, prsOfProject, roleWords } from '../prs.ts'
-import { href, useRoute } from '../route.ts'
+import { go, href, useRoute } from '../route.ts'
 import { usePrLists, useProjects, useRead, useStore } from '../store.tsx'
 import { needsEntries, ofProject } from '../progress.ts'
 import { Badge, Button, Card, CardHead, Empty, Loading } from '../ui.tsx'
-import { openStory, ProjectProgress, useStories } from './Progress.tsx'
-import { Pinned, Row } from './Needs.tsx'
+import { ProjectProgress, useStories } from './Progress.tsx'
+import { PlanRow, Pinned, Row } from './Needs.tsx'
 import { OrchestratorLine, useOrchestrators } from './Orchestrator.tsx'
 import { Placeholder } from './Placeholder.tsx'
 import { SetupPanel } from './SetupPanel.tsx'
 import { SessionRow, useSessionAct } from './Sessions.tsx'
+
+/** Remove the project record (two clicks, then Touch ID); files, notes and epics stay. */
+function RemoveProject({ name }: { name: string }) {
+  const { setting } = useStore()
+  const [sure, setSure] = useState(false)
+  if (!sure) return <Button size="sm" v="danger" onClick={() => setSure(true)}>Remove this project</Button>
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[13px]">
+      <span>Removes only the project from this app. Files on disk, notes and epics are kept; requests and sessions become unassigned.</span>
+      <Button size="sm" v="danger" onClick={() => void setting('arbitre.memory.project.remove', { name }).then((ok) => ok && go({ page: 'overview' }))}>Confirm removal</Button>
+      <Button size="sm" onClick={() => setSure(false)}>Cancel</Button>
+    </div>
+  )
+}
 
 export function Project() {
   const name = useRoute().project ?? ''
@@ -69,13 +84,7 @@ export function Project() {
             <CardHead title={`${row.waiting + plans.length} waiting for you`} sub={requests.length < row.waiting ? `${row.waiting - requests.length} more are reports from agents, which this page does not list as requests yet.` : row.critical ? `${row.critical} critical` : 'Click a request for its full context.'} />
             <div className="divide-y divide-zinc-100 border-t border-zinc-100">
               {!loaded && <Loading />}
-              {plans.map((e) => (
-                <div key={e.id} role="button" tabIndex={0} onClick={() => openStory(e.story)} onKeyDown={(k) => k.key === 'Enter' && openStory(e.story)} className="flex cursor-pointer items-center gap-4 px-4 py-3 hover:bg-zinc-50">
-                  <span className="min-w-0 flex-1 truncate font-medium">{e.title}</span>
-                  <Badge className="bg-amber-50 text-amber-900 ring-1 ring-amber-300">Plan review</Badge>
-                  <Button size="sm" onClick={(ev) => { ev.stopPropagation(); openStory(e.story) }}>Review</Button>
-                </div>
-              ))}
+              {plans.map((e) => <PlanRow key={e.id} e={e} />)}
               {requests.map((c, i) => (
                 <Row key={c.id} c={c} rank={i + 1} basis={row.requests.find((r) => r.id === c.id)?.basis} />
               ))}
@@ -105,6 +114,7 @@ export function Project() {
             </Card>
           </div>
           <SetupPanel project={name} />
+          <RemoveProject name={name} />
           {stories ? <ProjectProgress stories={stories} /> : <Loading />}
         </>
       )}

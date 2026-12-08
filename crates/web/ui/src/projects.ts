@@ -67,6 +67,10 @@ export const projectPage = (name: string) => ({ page: 'project' as const, projec
 /** The two global scopes of the memory (ST-55). */
 export const GLOBAL_SCOPES = ['global:employer', 'global:personal']
 
+/** A scope as read by the pilot: `global:employer` is "Employer (all projects)"; a project name stays as is. */
+export const scopeLabel = (scope: string): string =>
+  scope.startsWith('global:') ? `${scope.slice(7, 8).toUpperCase()}${scope.slice(8)} (all projects)` : scope
+
 /** The scopes to ask for the notes of a request: its project, or both global scopes when it has none. */
 export const scopesOf = (p: Projects | null, requestId: string): string[] => {
   const { project } = placement(p).request(requestId)

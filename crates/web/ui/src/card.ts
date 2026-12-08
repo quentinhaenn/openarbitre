@@ -290,6 +290,7 @@ export function levelOf(c: Pick<Card, 'kind' | 'scope' | 'critical'>): { label: 
 const SENTENCE: Record<string, [string, boolean]> = {
   ...PR_SENTENCE,
   presence_required: ['open the Touch ID window first.', false],
+  login_gh_missing: ['the server cannot find gh (GitHub CLI). Install it (brew install gh), then run `arbitre serve install` again so the service sees your PATH.', false],
   presence_secret: ['this page has no Touch ID session (it was reloaded, or the window was reopened elsewhere); open the window again with Touch ID.', false],
   proof_required: ['this target is critical; confirm with Touch ID.', false],
   proof_invalid: ['the proof was not accepted; try again from http://localhost.', false],

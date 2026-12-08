@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { colsFor, decode, dirsOf, endSentence, refusalSentence } from './terminal.ts'
+import { colsFor, rowsFor, decode, dirsOf, endSentence, refusalSentence } from './terminal.ts'
 
 test('a shell opens in a repository of a project or a copy of a session, once each', () => {
   const projects = { projects: [{ name: 'api', repos: ['/w/api', '/w/shared'] }, { name: 'web', repos: ['/w/shared'] }] }
@@ -35,4 +35,14 @@ test('an out reply decodes from base64url without padding', () => {
   assert.deepEqual([...decode('aGk')], [104, 105])
   assert.deepEqual([...decode('_-8')], [255, 239])
   assert.deepEqual([...decode('')], [])
+})
+
+test('a lost secret reads like a closed window', () => {
+  assert.equal(refusalSentence('presence_secret', 'x'), 'Open the Touch ID window to use a terminal.')
+})
+
+test('rows follow the height, within 5 to 200', () => {
+  assert.equal(rowsFor(320, 16), 20)
+  assert.equal(rowsFor(10, 16), 5)
+  assert.equal(rowsFor(99999, 16), 200)
 })

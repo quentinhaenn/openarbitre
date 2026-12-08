@@ -156,6 +156,7 @@ fn install(
             web_dest: &web_dest,
             port,
             store_env: store_env.as_deref(),
+            path: &agent::launch_path(std::env::var("PATH").ok().as_deref()),
         },
     )
 }

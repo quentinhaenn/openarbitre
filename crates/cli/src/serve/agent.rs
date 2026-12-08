@@ -36,15 +36,15 @@ fn xml(s: &str) -> String {
 }
 
 /// The agent definition: throttled restart on failure only, low priority, logs in `~/Library/Logs`.
-pub fn plist(binary: &Path, port: u16, store_env: Option<&Path>, log: &Path) -> String {
+pub fn plist(binary: &Path, port: u16, store_env: Option<&Path>, path: &str, log: &Path) -> String {
     let s = |v: &str| format!("<string>{}</string>", xml(v));
-    let env = store_env.map_or(String::new(), |p| {
-        let p = p.to_string_lossy();
-        format!(
-            "  <key>EnvironmentVariables</key>\n  <dict><key>ARBITRE_STORE</key>{}</dict>\n",
-            s(&p)
-        )
+    let store = store_env.map_or(String::new(), |p| {
+        format!("<key>ARBITRE_STORE</key>{}", s(&p.to_string_lossy()))
     });
+    let env = format!(
+        "  <key>EnvironmentVariables</key>\n  <dict><key>PATH</key>{}{store}</dict>\n",
+        s(path)
+    );
     let (binary, log) = (binary.to_string_lossy(), log.to_string_lossy());
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -109,6 +109,21 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// `PATH` for the agent: launchd gives none of the shell's, so `gh` and `claude` would be missing.
+pub fn launch_path(shell_path: Option<&str>) -> String {
+    let mut dirs: Vec<&str> = shell_path
+        .unwrap_or("/usr/bin:/bin:/usr/sbin:/sbin")
+        .split(':')
+        .filter(|d| !d.is_empty())
+        .collect();
+    for d in ["/opt/homebrew/bin", "/usr/local/bin"] {
+        if !dirs.contains(&d) {
+            dirs.push(d);
+        }
+    }
+    dirs.join(":")
+}
+
 pub struct Install<'a> {
     pub binary: &'a Path,
     /// The built interface (`index.html` inside).
@@ -118,6 +133,8 @@ pub struct Install<'a> {
     pub port: u16,
     /// Set when the store location was given at install.
     pub store_env: Option<&'a Path>,
+    /// The `PATH` the agent runs with (`launch_path`).
+    pub path: &'a str,
 }
 
 fn out(pairs: &[(&str, String)]) -> Value {
@@ -149,7 +166,7 @@ pub fn install(host: &Host, i: &Install) -> Result<Value, ActionError> {
     for dir in [plist_path.parent(), log.parent()].into_iter().flatten() {
         std::fs::create_dir_all(dir).map_err(|e| io("cannot create a directory", e))?;
     }
-    let text = plist(i.binary, i.port, i.store_env, &log);
+    let text = plist(i.binary, i.port, i.store_env, i.path, &log);
     std::fs::write(&plist_path, text).map_err(|e| io("cannot write the agent file", e))?;
     // Not loaded yet is not an error for the unload.
     let _ = launchctl(host, &["bootout", &format!("{}/{LABEL}", domain(host))]);
@@ -198,6 +215,7 @@ mod tests {
             Path::new("/opt/arbitre"),
             8406,
             None,
+            "/usr/bin:/opt/homebrew/bin",
             Path::new("/Users/q/Library/Logs/arbitre-serve.log"),
         );
         let want = r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -207,6 +225,8 @@ mod tests {
   <key>Label</key><string>dev.openarbitre.serve</string>
   <key>ProgramArguments</key>
   <array><string>/opt/arbitre</string><string>serve</string><string>--port</string><string>8406</string></array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>/usr/bin:/opt/homebrew/bin</string></dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key>
   <dict><key>SuccessfulExit</key><false/></dict>
@@ -227,13 +247,26 @@ mod tests {
             Path::new("/o&p"),
             9000,
             Some(Path::new("/s/<a>.db")),
+            "/p",
             Path::new("/l"),
         );
         assert!(got.contains(
-            "<key>EnvironmentVariables</key>\n  <dict><key>ARBITRE_STORE</key><string>/s/&lt;a&gt;.db</string></dict>"
+            "<key>EnvironmentVariables</key>\n  <dict><key>PATH</key><string>/p</string><key>ARBITRE_STORE</key><string>/s/&lt;a&gt;.db</string></dict>"
         ));
         assert!(got.contains("<string>/o&amp;p</string>"));
         assert!(got.contains("<string>9000</string>"));
+    }
+
+    #[test]
+    fn the_agent_path_keeps_the_shell_dirs_and_adds_the_homebrew_ones_once() {
+        assert_eq!(
+            launch_path(Some("/a:/usr/local/bin")),
+            "/a:/usr/local/bin:/opt/homebrew/bin"
+        );
+        assert_eq!(
+            launch_path(None),
+            "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
+        );
     }
 
     #[test]
@@ -251,6 +284,7 @@ mod tests {
             web_dest: &home.join("web"),
             port: 1,
             store_env: None,
+            path: "/p",
         };
         let e = install(&host, &i).unwrap_err();
         assert_eq!(e.id(), "unsupported_system");

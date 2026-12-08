@@ -54,6 +54,7 @@ function useGoogle() {
   const s = useStore()
   const [env, setEnv] = useState<string | null>(null)
   const [g, setG] = useState<Google | null>(null)
+  const [missing, setMissing] = useState<{ env: string; text: string } | null>(null)
   const has = s.can(['arbitre.calendar.connect', 'arbitre.calendar.connection']).real
   useEffect(() => {
     if (!env) return
@@ -80,12 +81,14 @@ function useGoogle() {
   const connect = async (e: string) => {
     const r = await s.runInWindow('arbitre.calendar.connect', { environment: e, return_to: location.origin }, `Open the Touch ID window to connect Google for ${e}.`)
     if (!r) return
+    setMissing(null)
     if (r.ok) {
       setG(null)
       setEnv(e)
-    } else s.setSay(outcomeLine(r))
+    } else if (r.id === 'calendar_client_missing') setMissing({ env: e, text: r.message })
+    else s.setSay(outcomeLine(r))
   }
-  return { env, g, can: has && canConnect(has, g), has, connect }
+  return { env, g, can: has && canConnect(has, g), has, connect, missing }
 }
 
 function Capacity({ row, minutes, other }: { row: EnvRow; minutes: number | undefined; other: number | undefined }) {
@@ -169,6 +172,7 @@ function Card1({ row, gh, go, minutes, other }: { row: EnvRow; gh: ReturnType<ty
             <Button size="sm" disabled={!go.can} onClick={() => void go.connect(e)}>Connect Google</Button>
             {row.account && <Button size="sm" v="danger" disabled={!canDisconnect} onClick={() => void disconnect()}>Disconnect</Button>}
           </div>
+          {go.missing?.env === e && <p role="alert" className="mt-2 text-left text-[13px] text-rose-800">{go.missing.text}</p>}
           {go.env === e && go.g?.state === 'running' && (
             <p role="status" className="mt-2 text-[13px]">
               {go.g.url ? <>Consent at <a className="text-indigo-800 underline" href={go.g.url} target="_blank" rel="noreferrer">the Google page</a>.</> : 'Waiting for the consent link…'}
