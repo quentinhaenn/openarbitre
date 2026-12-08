@@ -31,12 +31,13 @@ pub(crate) struct DrawItem {
     pub subject: Option<String>,
 }
 
-/// One day: `free` is already clipped to the work hours (and to now on today); `origin` is the
-/// local midnight, the grid anchor.
+/// One day: `free` is clipped to the work hours; `cut` is where unpinned placement starts (now on
+/// today, else the day's start); `origin` is the local midnight, the grid anchor.
 pub(crate) struct DayInput {
     pub date: String,
     pub origin: i64,
     pub free: Vec<Interval>,
+    pub cut: i64,
     /// In stack order.
     pub items: Vec<DrawItem>,
 }
@@ -122,7 +123,7 @@ fn place(free: &mut Vec<Interval>, origin: i64, minutes: u32) -> Option<(i64, i6
     Some((start, start + len))
 }
 
-fn draw_day(d: &DayInput) -> Drawing {
+fn draw_day(d: &DayInput, pins: &[(String, i64)]) -> Drawing {
     let mut free = d.free.clone();
     let mut out = Drawing::default();
     let (large, small): (Vec<&DrawItem>, Vec<&DrawItem>) =
@@ -152,8 +153,23 @@ fn draw_day(d: &DayInput) -> Drawing {
             DAILY_TITLE.into(),
         ));
     }
-    for (key, kind, minutes, items, title) in wanted {
-        match place(&mut free, d.origin, minutes) {
+    // Pins first, on the free time before the cut (RG-ST15-8); the rest around them, after it.
+    let mut at: Vec<Option<(i64, i64)>> = wanted
+        .iter()
+        .map(|w| {
+            let start = pins.iter().find(|p| p.0 == w.0)?.1;
+            let end = start + i64::from(w.2) * MIN;
+            take(&mut free, start, end).then_some((start, end))
+        })
+        .collect();
+    free = clip(&free, d.cut, i64::MAX);
+    for (w, span) in wanted.iter().zip(&mut at) {
+        if span.is_none() {
+            *span = place(&mut free, d.origin, w.2);
+        }
+    }
+    for ((key, kind, minutes, items, title), span) in wanted.into_iter().zip(at) {
+        match span {
             Some((start, end)) => out.drawn.push(Drawn {
                 kind,
                 items,
@@ -175,9 +191,26 @@ fn draw_day(d: &DayInput) -> Drawing {
     out
 }
 
-/// Every day drawn independently, in the order given.
-pub(crate) fn draw_days(days: &[DayInput]) -> Vec<Drawing> {
-    days.iter().map(draw_day).collect()
+/// Removes `[start, end)` from `free` when it lies whole inside one interval.
+fn take(free: &mut Vec<Interval>, start: i64, end: i64) -> bool {
+    if start % MIN != 0 {
+        return false;
+    }
+    let Some(i) = free.iter().position(|f| f.start <= start && end <= f.end) else {
+        return false;
+    };
+    let f = free.remove(i);
+    let parts = [(f.start, start), (end, f.end)];
+    for (k, (a, z)) in parts.into_iter().filter(|(a, z)| a < z).enumerate() {
+        free.insert(i + k, Interval { start: a, end: z });
+    }
+    true
+}
+
+/// Every day drawn independently, in the order given. `pins` are `(key, start)` of blocks the
+/// calendar already holds: each is kept when it still fits, else the block is placed afresh.
+pub(crate) fn draw_days(days: &[DayInput], pins: &[(String, i64)]) -> Vec<Drawing> {
+    days.iter().map(|d| draw_day(d, pins)).collect()
 }
 
 /// RFC 3339 with the zone's offset.
@@ -239,6 +272,16 @@ mod tests {
 
     /// One day, origin 0, free from minute 540 to 1080 minus the `busy` spans.
     fn day(busy: &[(i64, i64)], items: Vec<DrawItem>) -> Drawing {
+        day_with(busy, items, &[], 0)
+    }
+
+    /// As `day`, with pins `(key, start minute)` and the unpinned placement starting at `cut`.
+    fn day_with(
+        busy: &[(i64, i64)],
+        items: Vec<DrawItem>,
+        pins: &[(String, i64)],
+        cut: i64,
+    ) -> Drawing {
         let mut free = Vec::new();
         let mut from = 540;
         for &(a, b) in busy {
@@ -250,9 +293,11 @@ mod tests {
             date: "2026-01-12".into(),
             origin: 0,
             free: free.into_iter().filter(|f| f.start < f.end).collect(),
+            cut: cut * MIN,
             items,
         };
-        draw_days(&[d]).pop().unwrap()
+        let pins: Vec<_> = pins.iter().map(|(k, m)| (k.clone(), m * MIN)).collect();
+        draw_days(&[d], &pins).pop().unwrap()
     }
 
     fn spans(d: &Drawing) -> Vec<(i64, i64)> {
@@ -398,6 +443,236 @@ mod tests {
         assert_eq!(o["start"], Value::Str("1970-01-01T00:00:00+00:00".into()));
         assert_eq!(o["end"], Value::Str("1970-01-01T01:00:00+00:00".into()));
         assert_eq!(o["status"], Value::Str("busy".into()));
+    }
+
+    // --- pins (ST-15a RG-ST15-8, cases 37 to 43) ---
+
+    use crate::agenda::OwnBlock;
+    use crate::reconcile::{Op, reconcile};
+
+    const WIN: (i64, i64) = (0, 1440 * MIN);
+
+    /// What the calendar holds after the tool wrote `d`: id = key, `written` = the span.
+    fn own_of(d: &Drawing) -> Vec<OwnBlock> {
+        d.drawn
+            .iter()
+            .map(|b| OwnBlock {
+                id: b.block.key.clone(),
+                key: b.block.key.clone(),
+                title: b.block.title.clone(),
+                start: b.block.start,
+                end: b.block.end,
+                written: Some((b.block.start, b.block.end)),
+            })
+            .collect()
+    }
+
+    /// Pins as the caller builds them: every own block, touched or not.
+    fn pins_of(own: &[OwnBlock]) -> Vec<(String, i64)> {
+        own.iter().map(|o| (o.key.clone(), o.start / MIN)).collect()
+    }
+
+    fn wanted(d: &Drawing) -> Vec<Block> {
+        d.drawn.iter().map(|b| b.block.clone()).collect()
+    }
+
+    #[test]
+    fn case_37_a_valid_pin_keeps_its_place_and_the_new_item_goes_around() {
+        let before = day(&[], vec![it("a", 60), it("b", 60)]);
+        let own = own_of(&before);
+        let d = day_with(
+            &[],
+            vec![it("n", 60), it("a", 60), it("b", 60)],
+            &pins_of(&own),
+            0,
+        );
+        assert_eq!(spans(&d), [(660, 720), (540, 600), (600, 660)]);
+        let ops = reconcile(WIN, &wanted(&d), &own).unwrap();
+        assert_eq!(ops, [Op::Create(d.drawn[0].block.clone())]);
+        // Without the pins the new item would take the top and push both.
+        assert_eq!(
+            spans(&day(&[], vec![it("n", 60), it("a", 60), it("b", 60)])),
+            [(540, 600), (600, 660), (660, 720)]
+        );
+    }
+
+    #[test]
+    fn case_38_a_pin_that_a_meeting_now_covers_is_placed_again() {
+        let own = own_of(&day(&[], vec![it("a", 60)]));
+        let d = day_with(&[(540, 660)], vec![it("a", 60)], &pins_of(&own), 0);
+        assert_eq!(spans(&d), [(660, 720)]);
+        let ops = reconcile(WIN, &wanted(&d), &own).unwrap();
+        assert_eq!(ops.len(), 1);
+        assert!(
+            matches!(&ops[0], Op::Update { patch, .. } if patch.span == Some((660 * MIN, 720 * MIN)))
+        );
+    }
+
+    #[test]
+    fn case_39_a_hand_placed_block_is_drawn_where_it_is_and_nothing_overlaps() {
+        let mut own = own_of(&day(&[], vec![it("a", 60)]));
+        own[0].start = 900 * MIN; // moved by hand, `written` stays at 540
+        own[0].end = 960 * MIN;
+        let d = day_with(&[], vec![it("b", 120), it("a", 60)], &pins_of(&own), 0);
+        assert_eq!(spans(&d), [(540, 660), (900, 960)]);
+        assert_eq!(reconcile(WIN, &wanted(&d)[1..], &own), Ok(vec![]));
+    }
+
+    #[test]
+    fn case_40_the_clock_moving_on_does_not_move_pinned_blocks() {
+        let first = day(&[], vec![it("a", 60), it("b", 60), it("c", 60)]);
+        let own = own_of(&first);
+        // 10:20: `a` is past, `b` straddles now, `c` lies ahead.
+        let later = day_with(
+            &[],
+            vec![it("a", 60), it("b", 60), it("c", 60)],
+            &pins_of(&own),
+            620,
+        );
+        assert_eq!(spans(&later), spans(&first));
+        assert_eq!(reconcile(WIN, &wanted(&later), &own), Ok(vec![]));
+        // An unpinned block is placed after now.
+        assert_eq!(
+            spans(&day_with(&[], vec![it("a", 60)], &[], 620)),
+            [(630, 690)]
+        );
+    }
+
+    #[test]
+    fn case_41_a_daily_block_that_shrinks_keeps_its_start() {
+        let first = day(&[(540, 600)], vec![it("a", 20), it("b", 20)]);
+        assert_eq!(spans(&first), [(600, 640)]);
+        let own = own_of(&first);
+        let d = day_with(
+            &[(540, 600)],
+            vec![it("a", 10), it("b", 20)],
+            &pins_of(&own),
+            0,
+        );
+        assert_eq!(spans(&d), [(600, 630)]);
+        let ops = reconcile(WIN, &wanted(&d), &own).unwrap();
+        assert!(
+            matches!(&ops[..], [Op::Update { patch, .. }] if patch.span == Some((600 * MIN, 630 * MIN)))
+        );
+    }
+
+    #[test]
+    fn cases_42_43_no_pin_or_an_unknown_key_is_the_plain_draw() {
+        let items = || vec![it("a", 90), it("b", 45), it("c", 10)];
+        let plain = day(&[(600, 660)], items());
+        let ghost = [("2026-01-12/nobody".to_string(), 700)];
+        assert_eq!(
+            spans(&day_with(&[(600, 660)], items(), &ghost, 0)),
+            spans(&plain)
+        );
+    }
+
+    #[test]
+    fn a_pin_off_the_free_time_or_not_a_whole_minute_or_doubled_is_dropped() {
+        let key = |d: &Drawing, i: usize| d.drawn[i].block.key.clone();
+        let base = day(&[], vec![it("a", 60), it("b", 60)]);
+        let (ka, kb) = (key(&base, 0), key(&base, 1));
+        // Before work hours, and past the end of the day.
+        let d = day_with(&[], vec![it("a", 60)], &[(ka.clone(), 480)], 0);
+        assert_eq!(spans(&d), [(540, 600)]);
+        let d = day_with(&[], vec![it("a", 60)], &[(ka.clone(), 1050)], 0);
+        assert_eq!(spans(&d), [(540, 600)]);
+        // Two blocks on the same start: the first in stack order keeps it, the other is placed afresh.
+        let d = day_with(
+            &[],
+            vec![it("a", 60), it("b", 60)],
+            &[(ka.clone(), 700), (kb.clone(), 700)],
+            0,
+        );
+        assert_eq!(spans(&d), [(700, 760), (540, 600)]);
+        // Not a whole minute: `take` refuses it.
+        let mut free = vec![iv(540, 1080)];
+        assert!(!take(&mut free, 541 * MIN + 1, 600 * MIN));
+        assert_eq!(free, [iv(540, 1080)]);
+        assert!(take(&mut free, 600 * MIN, 660 * MIN));
+        assert_eq!(free, [iv(540, 600), iv(660, 1080)]);
+    }
+
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self, n: u64) -> u64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (self.0 >> 33) % n
+        }
+    }
+
+    /// Applies `ops` to a model calendar: id = key, `written` = the span.
+    fn apply(own: &mut Vec<OwnBlock>, ops: Vec<Op>) {
+        for op in ops {
+            match op {
+                Op::Create(b) => own.push(OwnBlock {
+                    id: b.key.clone(),
+                    key: b.key,
+                    title: b.title,
+                    start: b.start,
+                    end: b.end,
+                    written: Some((b.start, b.end)),
+                }),
+                Op::Delete { id } => own.retain(|o| o.id != id),
+                Op::Update { id, patch } => {
+                    let o = own.iter_mut().find(|o| o.id == id).unwrap();
+                    if let Some(t) = patch.title {
+                        o.title = t;
+                    }
+                    if let Some((s, e)) = patch.span {
+                        (o.start, o.end, o.written) = (s, e, Some((s, e)));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn p7_stable_as_the_clock_moves_and_nothing_overlaps() {
+        for seed in 0..300 {
+            let mut r = Rng(seed);
+            let mut busy = Vec::new();
+            let mut at = 540 + r.next(120) as i64;
+            while at < 1000 && busy.len() < 3 {
+                let len = 30 + r.next(90) as i64;
+                busy.push((at, (at + len).min(1080)));
+                at += len + 15 + r.next(120) as i64;
+            }
+            let sizes = [10, 20, 30, 45, 60, 90, 120, 200];
+            let items: Vec<DrawItem> = (0..1 + r.next(6))
+                .map(|i| it(&format!("i{i}"), sizes[r.next(8) as usize]))
+                .collect();
+            let mut own: Vec<OwnBlock> = Vec::new();
+            for (n, cut) in [0, 570, 660, 700, 835, 1000, 1100].into_iter().enumerate() {
+                let d = day_with(&busy, items.clone(), &pins_of(&own), cut);
+                let w = wanted(&d);
+                let ops = reconcile(WIN, &w, &own).unwrap();
+                assert!(n == 0 || ops.is_empty(), "seed {seed} cut {cut}: {ops:?}");
+                apply(&mut own, ops);
+                let mut sorted: Vec<(i64, i64)> = w.iter().map(|b| (b.start, b.end)).collect();
+                sorted.sort_unstable();
+                for pair in sorted.windows(2) {
+                    assert!(pair[0].1 <= pair[1].0, "seed {seed}: blocks overlap");
+                }
+                for &(a, z) in &busy {
+                    assert!(
+                        sorted.iter().all(|s| s.1 <= a * MIN || z * MIN <= s.0),
+                        "seed {seed}: on a meeting"
+                    );
+                }
+                // The same stack and meetings, the same clock: nothing more to write.
+                let again = day_with(&busy, items.clone(), &pins_of(&own), cut);
+                assert_eq!(
+                    reconcile(WIN, &wanted(&again), &own),
+                    Ok(vec![]),
+                    "seed {seed} cut {cut}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -104,9 +104,9 @@
       "at": "2026-12-08T10:00:00+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "PR 3 pins in draw_days",
-      "at": "2026-12-08T10:00:00+00:00"
+      "status": "done",
+      "note": "PR 3 st-15a/pins: pins in draw_days (valid pin placed first, before the now cut), cases 37-43, P-7",
+      "at": "2026-12-08T11:00:00+00:00"
     }
   }
 }
