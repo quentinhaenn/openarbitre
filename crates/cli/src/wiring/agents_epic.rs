@@ -38,6 +38,8 @@ pub(super) struct Epic {
     pub milestone: String,
     pub repo: String,
     pub stories: Vec<Story>,
+    /// Set by `agents.roadmap.dates.set`; `open` writes it empty at creation only, so a re-declaration keeps it.
+    pub end: Option<String>,
     pub created_at: u64,
     pub updated_at: u64,
 }
@@ -133,6 +135,7 @@ impl Epic {
             milestone: text_of("milestone", milestone, MILESTONE_MAX)?,
             repo: valid_repo(repo)?,
             stories: parse_stories(stories)?,
+            end: None,
             created_at: now,
             updated_at: now,
         })
@@ -179,6 +182,7 @@ impl Epic {
             milestone: t("milestone")?,
             repo: t("repo")?,
             stories,
+            end: get("end").and_then(|v| super::dates::parse_date(&v)),
             created_at: at("created_at")?,
             updated_at: at("updated_at")?,
         })
@@ -218,6 +222,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("title", "Epic title.", true),
         word("milestone", "Milestone.", true),
         word("repo", "Repository path.", true),
+        word("end", "End day, absent when none (ST-102).", false),
         prop("created_at", "Time, ms.", true, int()),
         prop("updated_at", "Time, ms.", true, int()),
         prop("stories_finished", "Stories finished.", true, int()),
@@ -334,7 +339,7 @@ fn epic_row(name: &str, e: &Epic, progress: &Progress) -> Value {
     };
     let stories: Vec<(Value, bool)> = e.stories.iter().map(story).collect();
     let n = stories.iter().filter(|(_, d)| *d).count();
-    object([
+    let mut f = vec![
         ("name", t(name)),
         ("title", t(&e.title)),
         ("milestone", t(&e.milestone)),
@@ -348,7 +353,9 @@ fn epic_row(name: &str, e: &Epic, progress: &Progress) -> Value {
             "stories",
             Value::List(stories.into_iter().map(|(s, _)| s).collect()),
         ),
-    ])
+    ];
+    f.extend(e.end.as_ref().map(|d| ("end", t(d))));
+    object(f)
 }
 
 impl<R: arbitre_core::Repo> Agents<R> {
@@ -407,7 +414,11 @@ impl<R: arbitre_core::Repo> Agents<R> {
             let kept = st.text("created_at").and_then(|v| v.parse().ok());
             epic.created_at = kept.unwrap_or(epic.created_at);
         }
-        let w = record(CAT, &name, epic.fields());
+        let mut fields = epic.fields();
+        if created {
+            fields.push(("end", String::new())); // a dropped name keeps its old fields in the store
+        }
+        let w = record(CAT, &name, fields);
         ctx.store.apply(&w).await.map_err(map_apply)?;
         let next = format!(
             "progress of a story is read from the work item named lower(id) and from {}/.ctdd/stories/<id>/",

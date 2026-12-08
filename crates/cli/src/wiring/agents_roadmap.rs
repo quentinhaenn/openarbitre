@@ -52,23 +52,29 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     let epic = with_counts(vec![
         word("name", "Epic name.", true),
         word("title", "Epic title.", true),
+        word("end", "End day, absent when none.", false),
+        prop(
+            "after_target",
+            "End after the milestone target; present with an end and a target.",
+            false,
+            Schema::Boolean,
+        ),
+        prop(
+            "overdue",
+            "End before today (local day); present with an end.",
+            false,
+            Schema::Boolean,
+        ),
         prop("stories", "Stories left.", true, list(story)),
     ]);
     let milestone = with_counts(vec![
         word("milestone", "Milestone.", true),
         prop("done", "No story left.", true, Schema::Boolean),
         word("target", "Target day, absent when none.", false),
-        prop(
-            "after_end",
-            "Target after the repository end; present with a target.",
-            false,
-            Schema::Boolean,
-        ),
         prop("epics", "Epics with a story left.", true, list(epic)),
     ]);
     let block = with_counts(vec![
         word("repo", "Repository of the epics.", true),
-        word("end", "End day of the repository, absent when none.", false),
         prop("milestones", "Milestones.", true, list(milestone)),
     ]);
     vec![action(
@@ -253,21 +259,31 @@ struct Milestone {
     count: Count,
     left: Vec<Left>,
     epics: Vec<Value>,
+    ends: Vec<EpicEnd>,
+}
+
+/// An epic end, for the digest.
+struct EpicEnd {
+    end: String,
+    late: bool,
+    over: bool,
+    target: Option<String>,
 }
 
 struct Block {
     repo: String,
-    end: Option<String>,
     milestones: Vec<Milestone>,
 }
 
-/// RG-86-1, RG-86-2: what is not finished, from the `agents.epic.list` answer, in epic order.
+/// RG-86-1, RG-86-2, RG-102-2: what is not finished, from the `agents.epic.list` answer, in epic
+/// order; `today` is the local day `YYYY-MM-DD`.
 /// `Err` is a refusal id and the unknown filter value (a repo or milestone no epic carries).
 pub(super) fn remaining(
     list: &Value,
     repo: &str,
     milestone: &str,
     dates: &Dates,
+    today: &str,
 ) -> Result<Value, (&'static str, String)> {
     let mut blocks: Vec<Block> = Vec::new();
     for e in items(obj(list), "epics").iter().map(obj) {
@@ -277,7 +293,6 @@ pub(super) fn remaining(
         }
         let bi = blocks.iter().position(|b| b.repo == r).unwrap_or_else(|| {
             blocks.push(Block {
-                end: dates.ends.get(&r).cloned(),
                 repo: r,
                 milestones: vec![],
             });
@@ -291,6 +306,7 @@ pub(super) fn remaining(
                 count: Count::default(),
                 left: vec![],
                 epics: vec![],
+                ends: vec![],
             });
             ms.len() - 1
         });
@@ -314,6 +330,23 @@ pub(super) fn remaining(
             ),
         ];
         f.extend(count.fields());
+        let end = Some(txt(e, "end")).filter(|d| !d.is_empty());
+        if let Some(d) = &end {
+            f.push(("end", t(d)));
+            let late = ms[mi].target.as_ref().is_some_and(|g| d > g);
+            let over = d.as_str() < today;
+            f.push(("overdue", Value::Bool(over)));
+            if ms[mi].target.is_some() {
+                f.push(("after_target", Value::Bool(late)));
+            }
+            let target = ms[mi].target.clone();
+            ms[mi].ends.push(EpicEnd {
+                end: d.clone(),
+                late,
+                over,
+                target,
+            });
+        }
         ms[mi].epics.push(object(f));
         ms[mi].count.add(count);
         ms[mi].left.extend(stories);
@@ -347,11 +380,15 @@ pub(super) fn remaining(
             if let Some(d) = &m.target {
                 line += &format!(" Target {d}.");
                 f.push(("target", t(d)));
-                let late = b.end.as_ref().is_some_and(|e| d > e);
-                if let (true, Some(e)) = (late, &b.end) {
-                    line += &format!(" After the end date {e}.");
+            }
+            for e in &m.ends {
+                line += &format!(" Ends {}.", e.end);
+                if let (true, Some(g)) = (e.late, &e.target) {
+                    line += &format!(" After the milestone target {g}.");
                 }
-                f.push(("after_end", Value::Bool(late)));
+                if e.over {
+                    line += " Overdue.";
+                }
             }
             lines.push(line);
             f.extend(m.count.fields());
@@ -359,10 +396,6 @@ pub(super) fn remaining(
         }
         totals.add(c);
         let mut f = vec![("repo", t(&b.repo)), ("milestones", Value::List(rows))];
-        if let Some(e) = &b.end {
-            lines.push(format!("{}: end {e}.", b.repo));
-            f.push(("end", t(e)));
-        }
         f.extend(c.fields());
         out.push(object(f));
     }
@@ -385,8 +418,14 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let listed = epic_list("", &ctx.store, &self.data()?).await?;
         let (repo, milestone) = (s(input, "repo"), s(input, "milestone"));
         let dates = super::dates::read(&ctx.store).await?;
-        let Value::Object(mut out) = remaining(&listed, &repo, &milestone, &dates)
-            .map_err(|(id, v)| ActionError::refusal(id, format!("no epic matches {v:?}")))?
+        let Value::Object(mut out) = remaining(
+            &listed,
+            &repo,
+            &milestone,
+            &dates,
+            &arbitre_plan::today(ctx.clock),
+        )
+        .map_err(|(id, v)| ActionError::refusal(id, format!("no epic matches {v:?}")))?
         else {
             unreachable!("an object")
         };
