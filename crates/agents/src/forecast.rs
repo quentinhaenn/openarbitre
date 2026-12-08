@@ -82,18 +82,22 @@ impl Pool {
     }
 }
 
-/// Day index each story ends on, working through `minutes` in order against the pool; `None` from
-/// the first story that does not end within `horizon` days.
-pub fn finish_days(minutes: &[f64], pool: &Pool, horizon: usize) -> Vec<Option<usize>> {
+/// `(start, finish)` day of each story, working through `minutes` in order against the pool; `None`
+/// from the first story that does not end within `horizon` days.
+pub fn spans(minutes: &[f64], pool: &Pool, horizon: usize) -> Vec<Option<(usize, usize)>> {
     let mut out = Vec::with_capacity(minutes.len());
     let (mut d, mut left) = (0, pool.cap(0));
     for &m in minutes {
         let mut m = m;
+        let mut start = None;
         loop {
             if m <= left {
                 left -= m;
-                out.push(Some(d));
+                out.push(Some((start.unwrap_or(d), d)));
                 break;
+            }
+            if left > 0.0 && start.is_none() {
+                start = Some(d);
             }
             m -= left;
             d += 1;
@@ -105,6 +109,99 @@ pub fn finish_days(minutes: &[f64], pool: &Pool, horizon: usize) -> Vec<Option<u
         }
     }
     out
+}
+
+/// Day index each story ends on (see `spans`).
+pub fn finish_days(minutes: &[f64], pool: &Pool, horizon: usize) -> Vec<Option<usize>> {
+    spans(minutes, pool, horizon)
+        .into_iter()
+        .map(|s| s.map(|(_, f)| f))
+        .collect()
+}
+
+/// `order` (indexes in priority order) with each story after its `deps` that are in `order`: the
+/// first story whose dependencies are placed goes next. A cycle keeps the rest in priority order.
+pub fn place(order: &[usize], deps: &[Vec<usize>]) -> Vec<usize> {
+    let mut out: Vec<usize> = Vec::with_capacity(order.len());
+    let mut rest = order.to_vec();
+    while !rest.is_empty() {
+        let ready = |i: &usize| {
+            deps[*i]
+                .iter()
+                .all(|d| out.contains(d) || !order.contains(d))
+        };
+        let at = rest.iter().position(ready).unwrap_or(0);
+        out.push(rest.remove(at));
+    }
+    out
+}
+
+/// The stories on a cycle of `deps` (`deps[i]` are the stories `i` waits for), if any.
+pub fn find_cycle(deps: &[Vec<usize>]) -> Option<Vec<usize>> {
+    fn walk(i: usize, deps: &[Vec<usize>], mark: &mut [u8], path: &mut Vec<usize>) -> bool {
+        mark[i] = 1;
+        path.push(i);
+        for &d in &deps[i] {
+            if mark[d] == 1 {
+                let at = path.iter().position(|&p| p == d).unwrap_or(0);
+                path.drain(..at);
+                return true;
+            }
+            if mark[d] == 0 && walk(d, deps, mark, path) {
+                return true;
+            }
+        }
+        path.pop();
+        mark[i] = 2;
+        false
+    }
+    let mut mark = vec![0u8; deps.len()];
+    (0..deps.len()).find_map(|i| {
+        let mut path = vec![];
+        (mark[i] == 0 && walk(i, deps, &mut mark, &mut path)).then_some(path)
+    })
+}
+
+/// Critical path (CPM) of the stories `members`: the chain of dependencies with the greatest total
+/// `minutes` ending at one of them, first dependency first. Ties keep the lowest index. `deps`
+/// must have no cycle.
+pub fn critical_chain(minutes: &[f64], deps: &[Vec<usize>], members: &[usize]) -> Vec<usize> {
+    fn len(
+        i: usize,
+        m: &[f64],
+        deps: &[Vec<usize>],
+        memo: &mut [Option<(f64, Option<usize>)>],
+    ) -> f64 {
+        if let Some((l, _)) = memo[i] {
+            return l;
+        }
+        let mut best: Option<(f64, usize)> = None;
+        for &d in &deps[i] {
+            let l = len(d, m, deps, memo);
+            if best.is_none_or(|(b, _)| l > b) {
+                best = Some((l, d));
+            }
+        }
+        let l = m[i] + best.map_or(0.0, |(l, _)| l);
+        memo[i] = Some((l, best.map(|(_, d)| d)));
+        l
+    }
+    let mut memo = vec![None; minutes.len()];
+    let mut end: Option<(f64, usize)> = None;
+    for &i in members {
+        let l = len(i, minutes, deps, &mut memo);
+        if end.is_none_or(|(b, _)| l > b) {
+            end = Some((l, i));
+        }
+    }
+    let mut chain = vec![];
+    let mut at = end.map(|(_, i)| i);
+    while let Some(i) = at {
+        chain.push(i);
+        at = memo[i].and_then(|(_, d)| d);
+    }
+    chain.reverse();
+    chain
 }
 
 /// Minutes of `work` the pool cannot do between day 0 and `target_day` (negative: past).
@@ -344,5 +441,54 @@ mod tests {
             late_digest("M", -1, None, 0.0, "d"),
             "M is likely late by 1 day."
         );
+    }
+
+    #[test]
+    fn spans_give_start_and_finish_day() {
+        let p = pool(150.0, TUE);
+        assert_eq!(
+            spans(&[150.0, 75.0], &p, HORIZON),
+            [Some((0, 0)), Some((1, 1))]
+        );
+        assert_eq!(spans(&[300.0], &p, HORIZON), [Some((0, 1))]);
+        assert_eq!(
+            spans(&[100.0, 100.0], &p, HORIZON),
+            [Some((0, 0)), Some((0, 1))]
+        );
+        assert_eq!(spans(&[10.0], &p, 1)[0], Some((0, 0)));
+        assert_eq!(spans(&[300.0], &p, 1), [None]);
+    }
+
+    #[test]
+    fn place_puts_a_story_after_its_dependency() {
+        // 0 waits for 1; 2 is free
+        let deps = vec![vec![1], vec![], vec![]];
+        assert_eq!(place(&[0, 1, 2], &deps), [1, 0, 2]);
+        // a dependency outside the pool is ignored
+        assert_eq!(place(&[0, 2], &deps), [0, 2]);
+        // a cycle keeps priority order
+        assert_eq!(place(&[0, 1], &[vec![1], vec![0]]), [0, 1]);
+    }
+
+    #[test]
+    fn a_cycle_is_found_and_named() {
+        assert_eq!(find_cycle(&[vec![1], vec![0], vec![]]), Some(vec![0, 1]));
+        assert_eq!(find_cycle(&[vec![1], vec![2], vec![]]), None);
+        assert_eq!(find_cycle(&[vec![0]]), Some(vec![0]));
+    }
+
+    #[test]
+    fn critical_chain_is_the_longest_by_minutes() {
+        // A(180) and B(60) feed C(60); D(500) is alone
+        let m = [180.0, 60.0, 60.0, 500.0];
+        let deps = vec![vec![], vec![], vec![0, 1], vec![]];
+        assert_eq!(critical_chain(&m, &deps, &[2]), [0, 2]);
+        assert_eq!(critical_chain(&m, &deps, &[2, 3]), [3]);
+        // tie: the lowest index wins
+        assert_eq!(
+            critical_chain(&[60.0, 60.0, 1.0], &[vec![], vec![], vec![0, 1]], &[2]),
+            [0, 2]
+        );
+        assert_eq!(critical_chain(&m, &deps, &[]), Vec::<usize>::new());
     }
 }

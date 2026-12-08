@@ -86,6 +86,26 @@ impl Fx {
         self.clock.advance(1);
     }
 
+    fn epic_after(
+        &self,
+        name: &str,
+        milestone: &str,
+        repo: &str,
+        stories: &[&str],
+        after: &[&str],
+    ) {
+        let input = object([
+            ("name", s(name)),
+            ("title", s(name)),
+            ("milestone", s(milestone)),
+            ("repo", s(repo)),
+            ("story", strs(stories)),
+            ("after", strs(after)),
+        ]);
+        self.module("agents.epic.open", input);
+        self.clock.advance(1);
+    }
+
     fn size(&self, story: &str, size: &str) {
         let w = vec![(
             "chantier".to_string(),
@@ -447,4 +467,107 @@ fn the_filters_narrow_the_output_and_unknown_ones_are_refused() {
     let bad =
         super::super::execute(NAME, object([("milestone", s("nope"))]), &f.env()).unwrap_err();
     assert_eq!(bad.id(), "milestone_unknown");
+}
+
+fn story<'a>(out: &'a Value, id: &str) -> &'a Value {
+    rows(out, "stories")
+        .iter()
+        .find(|m| txt(m, "id") == id)
+        .unwrap_or_else(|| panic!("no {id}: {out:?}"))
+}
+
+fn crit(out: &Value, id: &str) -> bool {
+    matches!(field(story(out, id), "critical"), Some(Value::Bool(true)))
+}
+
+#[test]
+fn the_critical_path_is_the_longest_dependency_chain_and_stories_carry_start_and_finish() {
+    let f = fx("critical", TUE_09);
+    let r = employer(&f);
+    // A 240, B 75, C 75; C waits for A and B; 150 minutes a day from Tue 8 Dec
+    f.epic_after("e", "M1", &r, &["A=a", "B=b", "C=c"], &["C=A,B"]);
+    f.size("A", "L");
+    f.size("B", "S");
+    f.size("C", "S");
+    let out = f.read(&[]);
+    assert_eq!(
+        (crit(&out, "A"), crit(&out, "B"), crit(&out, "C")),
+        (true, false, true)
+    );
+    let span = |id| {
+        (
+            txt(story(&out, id), "start").to_string(),
+            txt(story(&out, id), "finish").to_string(),
+        )
+    };
+    assert_eq!(span("A"), ("2026-12-08".into(), "2026-12-09".into()));
+    assert_eq!(span("B"), ("2026-12-09".into(), "2026-12-10".into()));
+    assert_eq!(span("C"), ("2026-12-10".into(), "2026-12-10".into()));
+    assert_eq!(rows(story(&out, "C"), "after"), [s("A"), s("B")]);
+    let e = &rows(&out, "epics")[0];
+    assert_eq!(txt(e, "start"), "2026-12-08");
+    assert!(rows(&out, "assumptions").contains(&s(
+        "the critical path is the longest chain of declared dependencies by forecast minutes"
+    )));
+}
+
+#[test]
+fn a_story_is_placed_after_the_story_it_waits_for_whatever_the_declared_order() {
+    let f = fx("place", TUE_09);
+    let r = employer(&f);
+    f.epic_after("e", "M1", &r, &["X=x", "Y=y"], &["X=Y"]);
+    f.size("X", "S");
+    f.size("Y", "S");
+    let out = f.read(&[]);
+    let ids: Vec<&str> = rows(&out, "stories").iter().map(|x| txt(x, "id")).collect();
+    assert_eq!(ids, ["Y", "X"]);
+}
+
+#[test]
+fn without_dependencies_the_longest_story_is_critical_and_the_read_says_so() {
+    let f = fx("nodeps", TUE_09);
+    let r = employer(&f);
+    f.epic("e", "M1", &r, &["A=a", "B=b"]);
+    f.size("A", "S");
+    f.size("B", "L");
+    let out = f.read(&[]);
+    assert_eq!((crit(&out, "A"), crit(&out, "B")), (false, true));
+    assert!(rows(&out, "assumptions").contains(&s(
+        "no dependencies declared: each milestone's critical path is its longest story"
+    )));
+}
+
+#[test]
+fn a_dependency_on_another_environment_is_ignored_and_flagged() {
+    let f = fx("cross", TUE_09);
+    let r = employer(&f);
+    let home = f.repo("perso");
+    f.project("home", "personal", &[&home]);
+    f.capacity("personal", 150);
+    f.epic("a", "Work", &r, &["W=w"]);
+    f.epic_after("b", "Home", &home, &["H=h"], &["H=W"]);
+    let out = f.read(&[]);
+    assert!(rows(story(&out, "H"), "after").is_empty());
+    assert!(flags(milestone(&out, "Home")).contains(&"cross-environment dependency ignored"));
+}
+
+#[test]
+fn finished_stories_come_with_their_days_when_measurable() {
+    let f = fx("finished", TUE_09);
+    let r = employer(&f);
+    let done = r#"{"phases":{"1_code":{"status":"done"}},"tasks":{"T-1":{"status":"done","at":"2026-12-05T12:00:00Z","started":"2026-12-03T10:00:00Z"}}}"#;
+    let bare = r#"{"phases":{"1_code":{"status":"done"}}}"#;
+    f.plant(&r, "D-1", done, "Std = [\"a\"]\n");
+    f.plant(&r, "D-2", bare, "Std = [\"a\"]\n");
+    f.plant(&r, "L-1", OPEN_STORY, "Std = [\"a\"]\n");
+    f.epic("e", "M1", &r, &["D-1=d", "D-2=d", "L-1=l"]);
+    let out = f.read(&[]);
+    let fin = rows(&out, "finished");
+    assert_eq!(fin.len(), 2);
+    let one = |id: &str| fin.iter().find(|x| txt(x, "id") == id).unwrap();
+    assert_eq!(
+        (txt(one("D-1"), "start"), txt(one("D-1"), "finish")),
+        ("2026-12-03", "2026-12-05")
+    );
+    assert!(field(one("D-2"), "start").is_none());
 }

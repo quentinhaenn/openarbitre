@@ -72,14 +72,18 @@ export function dayWords(iso: string): string {
 /** A value worth posting: a full ISO day, or empty (clears). Anything else is still being typed. */
 export const postable = (v: string) => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v)
 
-export type FMilestone = { milestone: string; finish?: string; verdict: string; slackDays?: number; blockingStory?: string; estimate: string; flags: string[] }
-export type FEpic = { name: string; alert?: string }
-export type Forecast = { milestones: FMilestone[]; epics: FEpic[]; assumptions: string[] }
+export type FMilestone = { milestone: string; target?: string; finish?: string; verdict: string; slackDays?: number; blockingStory?: string; estimate: string; flags: string[] }
+export type FEpic = { name: string; alert?: string; end?: string }
+export type FStory = { id: string; epic: string; start?: string; finish?: string; critical: boolean; after: string[] }
+export type FFinished = { id: string; epic: string; start?: string; finish?: string }
+export type Forecast = { milestones: FMilestone[]; epics: FEpic[]; stories: FStory[]; finished: FFinished[]; assumptions: string[] }
 
 /** The answer of `arbitre.roadmap.forecast` as the screen needs it (ST-86 PR 3). */
 export const toForecast = (d: Obj): Forecast => ({
-  milestones: list(d, 'milestones').map((m) => ({ milestone: str(m, 'milestone') ?? '', finish: str(m, 'finish'), verdict: str(m, 'verdict') ?? 'none', slackDays: num(m, 'slack_days'), blockingStory: str(m, 'blocking_story'), estimate: str(m, 'estimate') ?? 'plan', flags: strings(m, 'flags') })),
-  epics: list(d, 'epics').map((e) => ({ name: str(e, 'name') ?? '', alert: str(e, 'alert') })),
+  milestones: list(d, 'milestones').map((m) => ({ milestone: str(m, 'milestone') ?? '', target: str(m, 'target'), finish: str(m, 'finish'), verdict: str(m, 'verdict') ?? 'none', slackDays: num(m, 'slack_days'), blockingStory: str(m, 'blocking_story'), estimate: str(m, 'estimate') ?? 'plan', flags: strings(m, 'flags') })),
+  epics: list(d, 'epics').map((e) => ({ name: str(e, 'name') ?? '', alert: str(e, 'alert'), end: str(e, 'end') })),
+  stories: list(d, 'stories').map((x) => ({ id: str(x, 'id') ?? '', epic: str(x, 'epic') ?? '', start: str(x, 'start'), finish: str(x, 'finish'), critical: x.critical === true, after: strings(x, 'after') })),
+  finished: list(d, 'finished').map((x) => ({ id: str(x, 'id') ?? '', epic: str(x, 'epic') ?? '', start: str(x, 'start'), finish: str(x, 'finish') })),
   assumptions: strings(d, 'assumptions'),
 })
 

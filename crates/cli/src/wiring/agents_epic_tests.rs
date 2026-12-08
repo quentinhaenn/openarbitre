@@ -481,3 +481,102 @@ fn epics_sharing_a_repo_count_once_toward_the_cap() {
     assert_eq!(get(&out, "reason"), None);
     assert!(epics_of(&out).iter().all(|e| done_of(e, 0)));
 }
+
+fn open_after(
+    f: &Fx,
+    name: &str,
+    repo: &str,
+    stories: &[&str],
+    after: &[&str],
+) -> Result<Value, ActionError> {
+    let kv = [
+        ("name", name),
+        ("title", "T"),
+        ("milestone", "M1"),
+        ("repo", repo),
+    ];
+    f.run(OPEN, &kv, &[("story", stories), ("after", after)])
+}
+
+fn after_of(v: &Value, story: &str) -> Vec<String> {
+    let Value::Object(o) = v else { panic!() };
+    let Some(Value::List(epics)) = o.get("epics") else {
+        panic!()
+    };
+    for e in epics {
+        let Value::Object(e) = e else { continue };
+        let Some(Value::List(st)) = e.get("stories") else {
+            continue;
+        };
+        for s in st {
+            let Value::Object(s) = s else { continue };
+            if s.get("id") == Some(&Value::Str(story.into())) {
+                return match s.get("after") {
+                    Some(Value::List(l)) => l.iter().map(|x| format!("{x:?}")).collect(),
+                    _ => vec![],
+                };
+            }
+        }
+    }
+    panic!("no story {story}")
+}
+
+#[test]
+fn after_is_stored_listed_kept_and_cleared() {
+    let f = fx("epic-after");
+    let r = repo(&f, "r1");
+    open_after(&f, "e1", &r, &["A=a", "B=b"], &["B=A"]).unwrap();
+    let list = f.run(LIST, &[], &[]).unwrap();
+    assert_eq!(after_of(&list, "B"), vec![r#"Str("A")"#]);
+    assert!(after_of(&list, "A").is_empty());
+    // absent on a re-declaration keeps the stored value
+    open_after(&f, "e1", &r, &["A=a", "B=b"], &[]).unwrap();
+    assert_eq!(
+        after_of(&f.run(LIST, &[], &[]).unwrap(), "B"),
+        vec![r#"Str("A")"#]
+    );
+    // `B=` clears it
+    open_after(&f, "e1", &r, &["A=a", "B=b"], &["B="]).unwrap();
+    assert!(after_of(&f.run(LIST, &[], &[]).unwrap(), "B").is_empty());
+}
+
+#[test]
+fn after_across_epics_and_refusals() {
+    let f = fx("epic-after-refuse");
+    let r = repo(&f, "r1");
+    open_after(&f, "e1", &r, &["A=a"], &[]).unwrap();
+    // a story of another epic is a valid target
+    open_after(&f, "e2", &r, &["B=b"], &["B=A"]).unwrap();
+    // A after B closes the cycle through the stored epic
+    let e = open_after(&f, "e1", &r, &["A=a"], &["A=B"]).unwrap_err();
+    assert_eq!(e.id(), "deps_cycle");
+    assert!(e.message().contains("a -> b") || e.message().contains("b -> a"));
+    // a self dependency is a cycle
+    assert_eq!(
+        open_after(&f, "e3", &r, &["C=c"], &["C=C"])
+            .unwrap_err()
+            .id(),
+        "deps_cycle"
+    );
+    // unknown target, unknown owner
+    assert_eq!(
+        open_after(&f, "e3", &r, &["C=c"], &["C=Z"])
+            .unwrap_err()
+            .id(),
+        "deps_unknown"
+    );
+    assert_eq!(
+        open_after(&f, "e3", &r, &["C=c"], &["Z=C"])
+            .unwrap_err()
+            .id(),
+        "deps_unknown"
+    );
+    // an id declared in two epics is ambiguous
+    open_after(&f, "e4", &r, &["A=again"], &[]).unwrap();
+    assert_eq!(
+        open_after(&f, "e5", &r, &["D=d"], &["D=A"])
+            .unwrap_err()
+            .id(),
+        "deps_unknown"
+    );
+}

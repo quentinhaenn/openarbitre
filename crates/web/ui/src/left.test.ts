@@ -78,7 +78,7 @@ test('ahead is plain text, on time is said, no forecast keeps only its flags', (
 })
 
 test('an empty forecast reads as nothing and an epic keeps its alert', () => {
-  assert.deepEqual(toForecast({}), { milestones: [], epics: [], assumptions: [] })
+  assert.deepEqual(toForecast({}), { milestones: [], epics: [], stories: [], finished: [], assumptions: [] })
   assert.equal(toForecast(fc).epics[0].alert, 'end_late')
   assert.equal(forecastLine({ milestone: 'X', verdict: 'none', estimate: 'plan', flags: [] }), '')
 })

@@ -138,3 +138,9 @@ html[data-theme]:not([data-theme=light]) {
   --color-orange-900: color-mix(in srgb, var(--orange) var(--m7, 78%), var(--tint));
   --color-orange-950: var(--on-accent);
 }
+
+/* Project hues of the Gantt (ST-86): one set per theme, each at least 3:1 against --card (gantt.test.ts) */
+html { --hue-0: #4f46e5; --hue-1: #0f766e; --hue-2: #b45309; --hue-3: #be185d; --hue-4: #1d4ed8; --hue-5: #6d28d9; --hue-6: #15803d; --hue-7: #b91c1c }
+html[data-theme=tokyo] { --hue-0: #7aa2f7; --hue-1: #73daca; --hue-2: #e0af68; --hue-3: #f7768e; --hue-4: #bb9af7; --hue-5: #9ece6a; --hue-6: #ff9e64; --hue-7: #7dcfff }
+html[data-theme=dracula] { --hue-0: #bd93f9; --hue-1: #50fa7b; --hue-2: #ffb86c; --hue-3: #ff5555; --hue-4: #8be9fd; --hue-5: #f1fa8c; --hue-6: #ff79c6; --hue-7: #6272a4 }
+html[data-theme=solarized] { --hue-0: #268bd2; --hue-1: #1f8a82; --hue-2: #9a7300; --hue-3: #dc322f; --hue-4: #6c71c4; --hue-5: #6f8000; --hue-6: #cb4b16; --hue-7: #d33682 }

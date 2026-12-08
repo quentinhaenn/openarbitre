@@ -38,6 +38,8 @@ pub(super) struct Epic {
     pub milestone: String,
     pub repo: String,
     pub stories: Vec<Story>,
+    /// Dependencies (ST-86 PR 4): story id and the ids it waits for; empty when none declared.
+    pub after: Vec<(String, Vec<String>)>,
     /// Set by `agents.roadmap.dates.set`; `open` writes it empty at creation only, so a re-declaration keeps it.
     pub end: Option<String>,
     pub created_at: u64,
@@ -135,6 +137,7 @@ impl Epic {
             milestone: text_of("milestone", milestone, MILESTONE_MAX)?,
             repo: valid_repo(repo)?,
             stories: parse_stories(stories)?,
+            after: vec![],
             end: None,
             created_at: now,
             updated_at: now,
@@ -145,7 +148,21 @@ impl Epic {
         let pair =
             |s: &Story| Value::List(vec![Value::Str(s.id.clone()), Value::Str(s.title.clone())]);
         let stories = Value::List(self.stories.iter().map(pair).collect());
+        let after = Value::List(
+            self.after
+                .iter()
+                .map(|(id, deps)| Value::Str(format!("{id}={}", deps.join(","))))
+                .collect(),
+        );
         vec![
+            (
+                "after",
+                if self.after.is_empty() {
+                    String::new()
+                } else {
+                    encode(&after)
+                },
+            ),
             ("title", self.title.clone()),
             ("milestone", self.milestone.clone()),
             ("repo", self.repo.clone()),
@@ -182,11 +199,128 @@ impl Epic {
             milestone: t("milestone")?,
             repo: t("repo")?,
             stories,
+            after: decode_after(get("after")),
             end: get("end").and_then(|v| super::dates::parse_date(&v)),
             created_at: at("created_at")?,
             updated_at: at("updated_at")?,
         })
     }
+}
+
+/// `ID=DEP1,DEP2` lines; `ID` must be a declared story, every id a plain id. Empty deps clear.
+fn parse_after(
+    lines: &[String],
+    stories: &[Story],
+) -> Result<Vec<(String, Vec<String>)>, ActionError> {
+    let unknown = |why: String| ActionError::refusal("deps_unknown", why);
+    let mut out: Vec<(String, Vec<String>)> = vec![];
+    for line in lines {
+        let Some((id, deps)) = line.split_once('=') else {
+            return Err(unknown(format!(
+                "after: expected ID=DEP1,DEP2, got {line:?}"
+            )));
+        };
+        let id = id.trim();
+        let Some(own) = stories.iter().find(|s| s.id.eq_ignore_ascii_case(id)) else {
+            return Err(unknown(format!("after: {id} is not a story of this epic")));
+        };
+        let mut list: Vec<String> = vec![];
+        for d in deps.split(',').map(str::trim).filter(|d| !d.is_empty()) {
+            let ok = d.chars().count() <= ID_MAX
+                && d.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+            if !ok {
+                return Err(unknown(format!("after: {d:?} is not a story id")));
+            }
+            if !list.iter().any(|x| x.eq_ignore_ascii_case(d)) {
+                list.push(d.into());
+            }
+        }
+        if out.iter().any(|(o, _)| o.eq_ignore_ascii_case(&own.id)) {
+            return Err(unknown(format!("after: {id} listed twice")));
+        }
+        out.push((own.id.clone(), list));
+    }
+    Ok(out.into_iter().filter(|(_, d)| !d.is_empty()).collect())
+}
+
+fn decode_after(raw: Option<String>) -> Vec<(String, Vec<String>)> {
+    let Some(Value::List(l)) = raw.filter(|v| !v.is_empty()).and_then(|v| decode(&v)) else {
+        return vec![];
+    };
+    let one = |v: &Value| match v {
+        Value::Str(t) => t.split_once('=').map(|(id, d)| {
+            (
+                id.to_string(),
+                d.split(',')
+                    .filter(|x| !x.is_empty())
+                    .map(String::from)
+                    .collect(),
+            )
+        }),
+        _ => None,
+    };
+    l.iter().filter_map(one).collect()
+}
+
+/// Refuses an `after` id that names no story, or more than one, among this epic and the others
+/// (`deps_unknown`), and a cycle over all of them (`deps_cycle`, naming the ids).
+fn check_deps(
+    name: &str,
+    epic: &Epic,
+    others: &[(String, Epic)],
+    fresh: bool,
+) -> Result<(), ActionError> {
+    let mut ids: Vec<String> = vec![];
+    let mut deps: Vec<Vec<usize>> = vec![];
+    let mut raw: Vec<Vec<String>> = vec![];
+    let all = std::iter::once(epic).chain(others.iter().filter(|(n, _)| n != name).map(|(_, e)| e));
+    for e in all {
+        for st in &e.stories {
+            ids.push(st.id.to_lowercase());
+            raw.push(
+                e.after
+                    .iter()
+                    .filter(|(i, _)| i.eq_ignore_ascii_case(&st.id))
+                    .flat_map(|(_, d)| d.iter().map(|x| x.to_lowercase()))
+                    .collect(),
+            );
+        }
+    }
+    let at = |id: &str| ids.iter().filter(|x| *x == id).count();
+    for (id, list) in epic.after.iter().filter(|_| fresh) {
+        for d in list {
+            match at(&d.to_lowercase()) {
+                1 => {}
+                0 => {
+                    return Err(ActionError::refusal(
+                        "deps_unknown",
+                        format!("{id} waits for {d}: no such story"),
+                    ));
+                }
+                _ => {
+                    return Err(ActionError::refusal(
+                        "deps_unknown",
+                        format!("{id} waits for {d}: the id is declared in several epics"),
+                    ));
+                }
+            }
+        }
+    }
+    for r in &raw {
+        deps.push(
+            r.iter()
+                .filter_map(|d| ids.iter().position(|x| x == d).filter(|_| at(d) == 1))
+                .collect(),
+        );
+    }
+    if let Some(c) = arbitre_agents::forecast::find_cycle(&deps) {
+        let names: Vec<&str> = c.iter().map(|&i| ids[i].as_str()).collect();
+        return Err(ActionError::refusal(
+            "deps_cycle",
+            format!("stories wait for each other: {}", names.join(" -> ")),
+        ));
+    }
+    Ok(())
 }
 
 /// The row schema of `agents.progress.list`, so a verbatim row always conforms.
@@ -204,6 +338,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     let story = vec![
         word("id", "Story id.", true),
         word("title", "Story title.", true),
+        prop(
+            "after",
+            "Ids of the stories it waits for, absent when none (ST-86).",
+            false,
+            list(string(None)),
+        ),
         word(
             "size",
             "S, M or L from the pilot's decision on the work item, absent when none (ST-86).",
@@ -259,6 +399,10 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 named("milestone", "Milestone."),
                 named("repo", "Absolute path of the repository checkout."),
                 lines("story", "ID=Title, in order (repeatable, 1 to 30)."),
+                lines(
+                    "after",
+                    "ID=DEP1,DEP2: stories it waits for, of any epic (repeatable); absent keeps the stored ones, `ID=` clears.",
+                ),
             ],
             vec![
                 word("name", "Epic.", true),
@@ -335,6 +479,12 @@ type Sizes = HashMap<String, String>;
 fn epic_row(name: &str, e: &Epic, progress: &Progress, sizes: &Sizes) -> Value {
     let t = |v: &str| Value::Str(v.into());
     let story = |s: &Story| {
+        let deps: Vec<Value> = e
+            .after
+            .iter()
+            .filter(|(i, _)| i.eq_ignore_ascii_case(&s.id))
+            .flat_map(|(_, d)| d.iter().map(|x| t(x)))
+            .collect();
         let row = progress.get(&s.id.to_lowercase());
         let done = row.is_some_and(finished);
         let mut fields = vec![
@@ -342,6 +492,9 @@ fn epic_row(name: &str, e: &Epic, progress: &Progress, sizes: &Sizes) -> Value {
             ("title", t(&s.title)),
             ("finished", Value::Bool(done)),
         ];
+        if !deps.is_empty() {
+            fields.push(("after", Value::List(deps)));
+        }
         fields.extend(sizes.get(&s.id.to_lowercase()).map(|z| ("size", t(z))));
         fields.extend(row.map(|r| ("progress", r.clone())));
         (object(fields), done)
@@ -422,7 +575,22 @@ impl<R: arbitre_core::Repo> Agents<R> {
             }
             let kept = st.text("created_at").and_then(|v| v.parse().ok());
             epic.created_at = kept.unwrap_or(epic.created_at);
+            epic.after = decode_after(st.text("after"));
         }
+        let given = strings(input, "after");
+        if !given.is_empty() {
+            epic.after = parse_after(&given, &epic.stories)?;
+        }
+        // a kept dependency on a story the new declaration dropped goes with it
+        epic.after
+            .retain(|(id, _)| epic.stories.iter().any(|s| s.id.eq_ignore_ascii_case(id)));
+        let mut others = vec![];
+        for (n, st) in ctx.store.records(CAT).await.map_err(map_store)? {
+            if st.status == Status::Present {
+                others.extend(Epic::decode(|k| st.text(k)).ok().map(|e| (n, e)));
+            }
+        }
+        check_deps(&name, &epic, &others, !given.is_empty())?;
         let mut fields = epic.fields();
         if created {
             fields.push(("end", String::new())); // a dropped name keeps its old fields in the store
