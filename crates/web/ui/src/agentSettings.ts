@@ -2,7 +2,7 @@
 import { list, str, type Obj, type Result } from './api.ts'
 
 /** The roles the cycle launches; a role declared on the server but not listed here is added after them. */
-export const ROLES = ['orchestrator', 'story-writer', 'planner', 'specificateur', 'architecte', 'devil-advocate', 'skeleton', 'codeur', 'reviewer'] as const
+export const ROLES = ['orchestrator', 'story-writer', 'planner', 'specificateur', 'architecte', 'devil-advocate', 'skeleton', 'codeur', 'reviewer', 'setup', 'inbox-triager'] as const
 export const MODELS = ['haiku', 'sonnet', 'opus'] as const
 /** The tool's effort words (`claude --effort`), as `agents.role.set` accepts them; '' leaves the tool's own. */
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
