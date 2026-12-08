@@ -79,7 +79,7 @@ function useGoogle() {
     }
   }, [env])
   const connect = async (e: string) => {
-    const r = await s.runInWindow('arbitre.calendar.connect', { environment: e }, `Open the Touch ID window to connect Google for ${e}.`)
+    const r = await s.runInWindow('arbitre.calendar.connect', { environment: e, return_to: location.origin }, `Open the Touch ID window to connect Google for ${e}.`)
     if (!r) return
     setMissing(null)
     if (r.ok) {

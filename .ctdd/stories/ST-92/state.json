@@ -1,0 +1,14 @@
+{
+  "feature": "ST-92 — Google connect: id token check detail, back to arbitre after consent",
+  "started_at": "2026-12-08T00:00:00+00:00",
+  "cycle": "light",
+  "current_phase": 7,
+  "phases": {
+    "1_story": {"status": "validated", "file": ".ctdd/stories/ST-92/01_story.md"},
+    "7_implementation": {"status": "validated", "note": "T-1, T-2 in one PR; no review agent (pilot decision 2026-12-08)"}
+  },
+  "tasks": {
+    "T-1": {"status": "done", "note": "id token checks, one id each", "at": "2026-12-08T00:00:00Z"},
+    "T-2": {"status": "done", "note": "return page and return_to input", "at": "2026-12-08T00:00:00Z"}
+  }
+}
