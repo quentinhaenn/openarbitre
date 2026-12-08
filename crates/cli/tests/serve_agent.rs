@@ -162,7 +162,7 @@ fn install_without_a_built_interface_writes_nothing() {
     std::fs::remove_file(r.dist.join("index.html")).unwrap();
     let out = r.install(&[]);
     assert_eq!(out.code, 1);
-    assert!(out.stderr.contains("npm run build"), "{}", out.stderr);
+    assert!(out.stderr.contains("scripts/build-ui.sh"), "{}", out.stderr);
     assert!(!r.home.join("Library").exists() && !r.home.join("web").exists());
     assert_eq!(r.calls(), Vec::<String>::new());
 }
