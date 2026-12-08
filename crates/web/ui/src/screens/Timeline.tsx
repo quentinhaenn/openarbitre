@@ -1,6 +1,7 @@
 // The timeline of today: the calendar's events (grey) and your own blocks (blue) on a time grid, with the now line (ST-10).
 import { useRead } from '../store.tsx'
-import { clock, hours, place, toTimeline } from '../timeline.ts'
+import { CalendarDays, LayoutList } from 'lucide-react'
+import { clock, eventTitle, hours, KIND, place, toTimeline } from '../timeline.ts'
 import { agendaNote } from '../week.ts'
 import { cx, Loading } from '../ui.tsx'
 
@@ -29,11 +30,13 @@ export function TimelineView() {
         {place(t.events.filter((e) => !e.allDay)).map((e, i) => (
           <div
             key={i}
-            title={`${e.kind === 'block' ? 'Planned block' : 'From your calendar'}, ${clock(e.from)} to ${clock(e.to)}`}
-            className={cx('absolute overflow-hidden rounded-md border px-2 py-0.5 text-xs', e.kind === 'block' ? 'border-indigo-200 bg-indigo-50 text-indigo-900' : 'border-zinc-200 bg-zinc-100 text-zinc-600')}
+            title={`${eventTitle(e)} (${e.kind === 'block' ? 'planned block' : 'from your calendar'}), ${clock(e.from)} to ${clock(e.to)}`}
+            className={cx('absolute flex items-start gap-1 overflow-hidden rounded-md border px-2 py-0.5 text-xs leading-4', KIND[e.kind].tone)}
             style={{ top: top(e.from) + 1, height: ((e.to - e.from) / 60) * HOUR - 2, left: `calc(3rem + (100% - 3rem) * ${e.lane / e.lanes})`, width: `calc((100% - 3rem) / ${e.lanes} - 2px)` }}
           >
-            {e.kind === 'block' ? 'Planned block' : 'Meeting'} · {clock(e.from)} to {clock(e.to)}
+            {e.kind === 'block' ? <LayoutList aria-hidden className="mt-0.5 size-3 shrink-0" /> : <CalendarDays aria-hidden className="mt-0.5 size-3 shrink-0" />}
+            <span className="sr-only">{KIND[e.kind].word}: </span>
+            <span className="min-w-0 truncate"><span className="font-medium">{eventTitle(e)}</span> · {clock(e.from)} to {clock(e.to)}</span>
           </div>
         ))}
         {t.now >= start * 60 && t.now <= end * 60 && (
