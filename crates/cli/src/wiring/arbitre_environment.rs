@@ -51,7 +51,14 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         pilot(action(
             "arbitre.calendar.connect",
             "Starts the Google consent for an environment; read the outcome with arbitre.calendar.connection.",
-            vec![environment()],
+            vec![
+                environment(),
+                out(
+                    "return_to",
+                    "Interface origin (http://localhost:<port>) the browser returns to after consent.",
+                    false,
+                ),
+            ],
             vec![env_out()],
         )),
         // Interface only: the consent URL would let an agent finish the connection.
@@ -250,7 +257,7 @@ fn begin(c: &mut Conn, name: &str, configured: bool) -> Result<(), ActionError> 
     Ok(())
 }
 
-fn connect(name: &str, env: &Env<'_>) -> Result<Value, ActionError> {
+fn connect(name: &str, back: Option<String>, env: &Env<'_>) -> Result<Value, ActionError> {
     let cfg = client();
     begin(&mut conn(), name, cfg.is_some())?;
     let fail = |id: &str, why: &str| {
@@ -298,6 +305,7 @@ fn connect(name: &str, env: &Env<'_>) -> Result<Value, ActionError> {
             WAIT,
             system_now() / 1000,
             &accept,
+            back.as_deref(),
         );
         conn().phase = match r {
             Ok(account) => Phase::Done(account),
@@ -456,7 +464,10 @@ fn show_value(rows: &[Row]) -> Value {
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let which = text(&input, "environment").unwrap_or_default().to_string();
     let result = match name {
-        "arbitre.calendar.connect" => return connect(&which, env),
+        "arbitre.calendar.connect" => {
+            let back = text(&input, "return_to").and_then(oauth::back_url);
+            return connect(&which, back, env);
+        }
         "arbitre.calendar.connection" => return connection(env),
         "arbitre.calendar.disconnect" => disconnect(&which, env),
         "arbitre.environment.calendars.set" => {
