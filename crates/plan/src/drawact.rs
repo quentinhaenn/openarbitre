@@ -84,7 +84,7 @@ fn items_of(pile: &Pile, date: &str) -> Vec<DrawItem> {
             id: i.id.clone(),
             title: i.title.clone(),
             minutes: pile.ext(i).duration,
-            subject: None,
+            subject: pile.public(&i.id),
         })
         .collect()
 }
