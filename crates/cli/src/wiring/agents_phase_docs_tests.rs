@@ -264,7 +264,7 @@ fn newest_copy_wins_and_disagreeing_copies_are_flagged_and_bound() {
     let f = fx("pd-copies");
     let main = repo(&f, "main", WAITING);
     file(&main, "02_specs.md", "old");
-    let wt_root = format!("{main}/.claude/worktrees/w1");
+    let wt_root = format!("{main}/.claude/worktrees/st-88-w1");
     let story = Path::new(&wt_root).join(".ctdd/stories/ST-88");
     std::fs::create_dir_all(&story).unwrap();
     std::fs::write(story.join("state.json"), WAITING).unwrap();
@@ -296,7 +296,42 @@ fn newest_copy_wins_and_disagreeing_copies_are_flagged_and_bound() {
 }
 
 #[test]
-fn a_phase_validated_without_your_verdict_is_flagged_only_in_a_story_with_verdicts() {
+fn st51_shape_one_approve_on_the_last_phase_flags_nothing() {
+    let f = fx("pd-st51");
+    let mut ph: Vec<String> = (1..=7)
+        .map(|i| format!(r#""{i}_p{i}":{{"status":"validated"}}"#))
+        .collect();
+    ph.push(r#""8_review":{"status":"to_validate"}"#.into());
+    let r = repo(&f, "r", &format!(r#"{{"phases":{{{}}}}}"#, ph.join(",")));
+    let d = docs(&f, &r);
+    give(&f, &r, &d, "review", "approve", "").unwrap();
+    let flagged = items(&docs(&f, &r), "phases")
+        .iter()
+        .filter(|p| matches!(p, Value::Object(o) if o.get("moved_without_verdict") == Some(&Value::Bool(true))))
+        .count();
+    assert_eq!(flagged, 0);
+}
+
+#[test]
+fn another_agents_fresh_worktree_never_becomes_the_copy() {
+    let f = fx("pd-agent-wt");
+    let main = repo(&f, "main", WAITING);
+    let story = Path::new(&main).join(".claude/worktrees/agent-abc/.ctdd/stories/ST-88");
+    std::fs::create_dir_all(&story).unwrap();
+    std::fs::write(story.join("state.json"), WAITING).unwrap();
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    let st = std::fs::File::options()
+        .write(true)
+        .open(story.join("state.json"))
+        .unwrap();
+    st.set_modified(later).unwrap();
+    let d = docs(&f, &main);
+    assert_eq!(txt(&d, "source"), main);
+    assert!(items(&d, "disagree").is_empty());
+}
+
+#[test]
+fn a_phase_validated_without_your_verdict_is_flagged_only_after_the_first_verdict() {
     let f = fx("pd-moved");
     let r = repo(&f, "r", WAITING);
     let flags = |d: &Value| -> Vec<bool> {
@@ -309,12 +344,12 @@ fn a_phase_validated_without_your_verdict_is_flagged_only_in_a_story_with_verdic
     );
     let d = docs(&f, &r);
     give(&f, &r, &d, "specs", "approve", "").unwrap();
-    let done = r#"{"phases":{"1_story":{"status":"validated"},"2_specs":{"status":"validated"}}}"#;
+    let done = r#"{"phases":{"1_story":{"status":"validated"},"2_specs":{"status":"validated"},"3_plan":{"status":"validated"}}}"#;
     file(&r, "state.json", done);
     assert_eq!(
         flags(&docs(&f, &r)),
-        [true, false],
-        "story moved by chat, specs by your verdict"
+        [false, false, true],
+        "story predates verdicts, specs approved, plan moved by chat"
     );
 }
 
