@@ -118,13 +118,14 @@ pub(crate) async fn blocks<S: Store>(
             let input = DayInput {
                 date: c.date.clone(),
                 origin,
-                free: draw::clip(&c.free, lo, wh.end),
+                free: draw::clip(&c.free, wh.start, wh.end),
+                cut: lo,
                 items,
             };
             Some((c, input))
         })
         .unzip();
-    let drawings = draw::draw_days(&inputs);
+    let drawings = draw::draw_days(&inputs, &[]); // pins come from the calendar (ST-15b)
     let days: Vec<Value> = cals
         .iter()
         .zip(&drawings)
