@@ -1,0 +1,15 @@
+{
+  "feature": "ST-87 — onboarding and in-app help",
+  "started_at": "2026-12-08T00:00:00+00:00",
+  "cycle": "light",
+  "current_phase": 1,
+  "phases": {
+    "1_story": { "status": "to_validate", "file": ".ctdd/stories/ST-87/01_story.md", "note": "light cycle: one sheet; devil's advocate on the plan" }
+  },
+  "tasks": {
+    "T-1": { "status": "todo", "note": "client field of arbitre.calendar.connection + contract entry" },
+    "T-2": { "status": "todo", "note": "onboarding.ts pure rows + tests" },
+    "T-3": { "status": "todo", "note": "GetStarted card on Overview" },
+    "T-4": { "status": "todo", "note": "Today and Touch ID window help lines" }
+  }
+}
