@@ -22,6 +22,18 @@ export function SetupPanel({ project }: { project: string }) {
   )
 }
 
+const WHY: Record<string, string> = { kind_unknown: 'kind not in the memory vocabulary', text_invalid: 'empty or too long', file_outside: 'file outside the repository', files_missing: 'files not found', epic_invalid: 'incomplete epic' }
+
+/** "14 knowledge (kind not in the memory vocabulary)": one entry per what and reason. */
+const leftOut = (ds: { what: string; reason: string }[]) => {
+  const n = new Map<string, number>()
+  for (const d of ds) {
+    const k = `${d.what} (${WHY[d.reason] ?? d.reason})`
+    n.set(k, (n.get(k) ?? 0) + 1)
+  }
+  return [...n].map(([k, c]) => `${c} ${k}`).join(', ')
+}
+
 type Exec = (action: string, input: Obj, why: string) => ReturnType<ReturnType<typeof useStore>['runInWindow']>
 
 function Repo({ project, x, runInWindow, run, say }: { project: string; x: SetupRepo; runInWindow: Exec; run: ReturnType<typeof useStore>['run']; say: (t: string) => void }) {
@@ -66,6 +78,7 @@ function Repo({ project, x, runInWindow, run, say }: { project: string; x: Setup
       } />
       {pages.length > 0 && (
         <div className="border-t border-zinc-100">
+          <p className="px-4 pt-2 text-xs text-zinc-600">The setup agent proposes what it learned about this repository. Tick what is right, fix the text if needed, then Validate ticked: knowledge goes to memory, epics are opened. Unticked items stay here.</p>
           <ul className="divide-y divide-zinc-100">
             {cur.map((i) => (
               <li key={i.id} className="flex items-start gap-3 px-4 py-2">
@@ -77,7 +90,7 @@ function Repo({ project, x, runInWindow, run, say }: { project: string; x: Setup
                     {label(i) && <span className="font-medium text-amber-900">{label(i)}</span>}
                     {failed[i.id] && <span className="font-medium text-rose-800">{failed[i.id]}</span>}
                   </div>
-                  <input className="w-full rounded border border-zinc-300 px-2 py-1 text-sm" value={edits[i.id] ?? i.text} onChange={(e) => setEdits((d) => ({ ...d, [i.id]: e.target.value }))} />
+                  <textarea className="w-full resize-y rounded border border-zinc-300 px-2 py-1 text-sm leading-snug" rows={Math.min(6, Math.ceil((edits[i.id] ?? i.text).length / 110))} value={edits[i.id] ?? i.text} onChange={(e) => setEdits((d) => ({ ...d, [i.id]: e.target.value }))} />
                   {i.files.length > 0 && <p className="font-mono text-xs text-zinc-600">{i.files.join(', ')}</p>}
                   {i.kind === 'epic' && <p className="text-xs text-zinc-600">{i.milestone} · {i.stories.join(', ')}</p>}
                 </div>
@@ -88,13 +101,14 @@ function Repo({ project, x, runInWindow, run, say }: { project: string; x: Setup
             <Button size="sm" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
             <span>Page {Math.min(page, pages.length - 1) + 1} of {pages.length}</span>
             <Button size="sm" disabled={page >= pages.length - 1} onClick={() => setPage(page + 1)}>Next</Button>
-            <Button size="sm" v="primary" className="ml-auto" disabled={!canValidate(x) || busy || !cur.some((i) => ticked.has(i.id))} onClick={validateIt}>
+            <Button size="sm" className="ml-auto" onClick={() => setTicked((t) => new Set([...t, ...cur.map((i) => i.id)]))}>Tick this page</Button>
+            <Button size="sm" v="primary" disabled={!canValidate(x) || busy || !cur.some((i) => ticked.has(i.id))} onClick={validateIt}>
               Validate ticked
             </Button>
           </div>
         </div>
       )}
-      {x.dropped.length > 0 && <p className="border-t border-zinc-100 px-4 py-2 text-xs text-zinc-600">Left out: {x.dropped.map((d) => `${d.what} (${d.reason})`).join(', ')}</p>}
+      {x.dropped.length > 0 && <p className="border-t border-zinc-100 px-4 py-2 text-xs text-zinc-600">Left out by arbitre: {leftOut(x.dropped)}</p>}
     </Card>
   )
 }

@@ -22,7 +22,7 @@ export function Questions() {
   useEffect(() => {
     if (!list.real || !open) return
     let alive = true
-    pilot(LIST, { input: {} }).then((x) => alive && setR(x)).catch((e) => { if (!(e instanceof Unreachable)) throw e })
+    pilot(LIST, { input: { all: false } }).then((x) => alive && setR(x)).catch((e) => { if (!(e instanceof Unreachable)) throw e })
     return () => { alive = false }
   }, [list.real, open, st.gen])
   const answerIt = async (q: Question, option: 'accept' | 'refuse' | 'keep_first' | 'keep_second' | 'both') => {
