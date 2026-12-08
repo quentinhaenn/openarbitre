@@ -2,7 +2,7 @@
 import { FolderGit2 } from 'lucide-react'
 import { useState } from 'react'
 import { list } from '../api.ts'
-import { toSession } from '../model.ts'
+import { hm, toDay, toSession } from '../model.ts'
 import { groupSessions } from '../orchestrator.ts'
 import { idsOf, only, needsNow, topNotes } from '../projects.ts'
 import { locatorText, prsOfProject, roleWords } from '../prs.ts'
@@ -44,6 +44,10 @@ export function Project() {
   const prs = prsOfProject(usePrLists().flatMap((l) => l.prs), repos)
   const know = useRead('arbitre.memory.search', { project: name, words: '', kinds: [], include_withdrawn: false }, useStore().can(['arbitre.memory.search']).real)
   const notes = know?.ok ? topNotes(know.data) : null
+  const env = pr.data?.projects.find((p) => p.name === name)?.environment
+  const dayReal = useStore().can(['plan.day']).real
+  const dayRead = useRead('plan.day', { environment: env }, !!env && dayReal)
+  const day = dayRead?.ok ? toDay(dayRead.data) : null
   if (!pr.real) return <Placeholder title={name} part="projects" />
   const row = pr.data?.projects.find((p) => p.name === name)
   const mine = groupSessions(only(sessions?.ok ? list(sessions.data, 'sessions').flatMap((o) => toSession(o) ?? []) : [], idsOf(row, 'sessions')), orch?.session)
@@ -63,6 +67,7 @@ export function Project() {
             {needsNow(row) && <Badge className="bg-rose-700 text-white">Needs you now</Badge>}
           </p>
         )}
+        {day && <p className="text-sm text-zinc-600">{row?.environment} capacity today: {hm(day.load)} planned of {hm(day.capacity)}</p>}
       </div>
       {!pr.data && <Loading />}
       {pr.data && !row &&<Empty title="No such project" sub="It is not declared on this device." />}
@@ -114,8 +119,19 @@ export function Project() {
             </Card>
           </div>
           <SetupPanel project={name} />
-          <RemoveProject name={name} />
           {stories ? <ProjectProgress stories={stories} /> : <Loading />}
+          <Card className="overflow-hidden" id="settings">
+            <CardHead title="Project settings" sub="Declared on this device." />
+            <div className="space-y-1 border-t border-zinc-100 px-4 py-3 text-[13px]">
+              <p className="font-medium">Repositories</p>
+              <ul className="flex flex-wrap gap-1.5">{row.repos.map((r) => <li key={r}><code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-800">{r}</code></li>)}</ul>
+              <p className="text-xs text-zinc-600">Project setup is above, under "Set up this project".</p>
+            </div>
+            <div className="space-y-2 border-t border-rose-200 bg-rose-50 px-4 py-3">
+              <p className="text-sm font-semibold text-rose-900">Danger zone</p>
+              <RemoveProject name={name} />
+            </div>
+          </Card>
         </>
       )}
     </div>

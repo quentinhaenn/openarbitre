@@ -3,6 +3,7 @@
 
 pub mod client;
 pub mod credential;
+pub mod eventid;
 pub mod events;
 pub mod google;
 pub mod http;

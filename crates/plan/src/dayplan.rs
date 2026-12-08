@@ -89,8 +89,14 @@ async fn env_capacity<S: Store>(
     Ok(caps)
 }
 
-/// The day capacity: the sum over the environments (A-6), at most a whole day.
-async fn capacity<S: Store>(ctx: &Context<'_, S>) -> Result<day::WeekCaps, ActionError> {
+/// The day capacity: one environment's, else the sum over the environments (A-6), at most a whole day.
+async fn capacity<S: Store>(
+    ctx: &Context<'_, S>,
+    only: Option<&str>,
+) -> Result<day::WeekCaps, ActionError> {
+    if let Some(env) = only {
+        return env_capacity(ctx, env).await;
+    }
     let mut sum = [0u32; 7];
     for env in ENVIRONMENTS {
         for (t, c) in sum.iter_mut().zip(env_capacity(ctx, env).await?) {
@@ -131,7 +137,19 @@ pub(crate) async fn capacities<S: Store>(
     from: &str,
     n: u32,
 ) -> Result<(Vec<DayCap>, &'static str), ActionError> {
-    let bases = capacity(ctx).await?;
+    capacities_in(ctx, agenda, from, n, None).await
+}
+
+/// The calendar of each of the `n` days from `from`, one agenda read, with the reason
+/// (`none`, `read` or the port error id); a failing port gives the bare days.
+pub(crate) async fn calendars<S: Store>(
+    ctx: &Context<'_, S>,
+    agenda: Option<&dyn Agenda>,
+    from: &str,
+    n: u32,
+    env: Option<&str>,
+) -> Result<(Vec<day::DayCalendar>, &'static str), ActionError> {
+    let bases = capacity(ctx, env).await?;
     let tz = ctx.clock.timezone();
     let (cals, source) = match agenda {
         None => (day::bare_days(&bases, &tz, from, n), "none"),
@@ -140,6 +158,18 @@ pub(crate) async fn capacities<S: Store>(
             Err(e) => (day::bare_days(&bases, &tz, from, n), e.id()),
         },
     };
+    Ok((cals, source))
+}
+
+/// `capacities` for one environment (ST-95), the sum when `None`.
+async fn capacities_in<S: Store>(
+    ctx: &Context<'_, S>,
+    agenda: Option<&dyn Agenda>,
+    from: &str,
+    n: u32,
+    env: Option<&str>,
+) -> Result<(Vec<DayCap>, &'static str), ActionError> {
+    let (cals, source) = calendars(ctx, agenda, from, n, env).await?;
     let blocks: Vec<Recurring> = blockact::stored(ctx)
         .await?
         .into_iter()
@@ -167,7 +197,16 @@ pub(crate) async fn capacity_of<S: Store>(
     agenda: Option<&dyn Agenda>,
     date: &str,
 ) -> Result<(DayCap, &'static str), ActionError> {
-    let (caps, source) = capacities(ctx, agenda, date, 1).await?;
+    capacity_of_in(ctx, agenda, date, None).await
+}
+
+async fn capacity_of_in<S: Store>(
+    ctx: &Context<'_, S>,
+    agenda: Option<&dyn Agenda>,
+    date: &str,
+    env: Option<&str>,
+) -> Result<(DayCap, &'static str), ActionError> {
+    let (caps, source) = capacities_in(ctx, agenda, date, 1, env).await?;
     let cap = caps
         .into_iter()
         .next()
@@ -309,14 +348,22 @@ fn total(pile: &Pile, items: &[&Item]) -> u64 {
     items.iter().map(|i| u64::from(pile.ext(i).duration)).sum()
 }
 
-/// `plan.day`: planned load against capacity, where it runs out (RG-ST59-4).
+/// `plan.day`: planned load against capacity, where it runs out (RG-ST59-4). With `environment`,
+/// that environment's capacity against the whole day list (ST-95).
+// ponytail: items carry no environment, so the load stays global; per-environment load and busy
+// time when ST-86 joins project to environment.
 pub(crate) async fn summary<S: Store>(
+    input: &Value,
     ctx: &Context<'_, S>,
     agenda: Option<&dyn Agenda>,
 ) -> Result<Value, ActionError> {
+    let env = match input {
+        Value::Object(o) if o.contains_key("environment") => Some(environment_of(input)?),
+        _ => None,
+    };
     let pile = first_sight(ctx, None).await?;
     let today = today(ctx.clock);
-    let (day_cap, source) = capacity_of(ctx, agenda, &today).await?;
+    let (day_cap, source) = capacity_of_in(ctx, agenda, &today, env).await?;
     let cap = day_cap.capacity;
     let (list, fits) = day_list(&pile, &today, cap);
     let load = total(&pile, &list);
@@ -446,6 +493,10 @@ fn agenda_prop() -> Property {
         true,
         text_schema(),
     )
+}
+
+pub(crate) fn summary_input() -> Vec<Property> {
+    vec![environment_prop()]
 }
 
 pub(crate) fn summary_props() -> Vec<Property> {

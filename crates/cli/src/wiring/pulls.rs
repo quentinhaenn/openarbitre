@@ -11,10 +11,11 @@ use serde_json::Value;
 
 use arbitre_sources::forge::{Auth, Gh};
 
-const LIST_QUERY: &str = "query($qa: String!, $qr: String!) {
+const LIST_QUERY: &str = "query($qa: String!, $qr: String!, $qm: String!) {
   viewer { login }
   a: search(query: $qa, type: ISSUE, first: 50) { issueCount nodes { ...F } }
   r: search(query: $qr, type: ISSUE, first: 50) { issueCount nodes { ...F } }
+  m: search(query: $qm, type: ISSUE, first: 50) { issueCount nodes { ...F } }
 }
 fragment F on PullRequest {
   number title state isDraft isCrossRepository additions deletions updatedAt
@@ -31,6 +32,7 @@ fragment F on PullRequest {
 
 const ASSIGNED: &str = "is:pr is:open archived:false assignee:@me";
 const REVIEW: &str = "is:pr is:open archived:false review-requested:@me";
+const AUTHORED: &str = "is:pr is:open archived:false author:@me";
 
 /// The fragment of `LIST_QUERY` reused by `get`.
 fn fragment() -> &'static str {
@@ -80,6 +82,7 @@ pub fn list_argv() -> Vec<String> {
     a.extend(f("query", LIST_QUERY));
     a.extend(f("qa", ASSIGNED));
     a.extend(f("qr", REVIEW));
+    a.extend(f("qm", AUTHORED));
     a
 }
 
@@ -226,7 +229,7 @@ fn data(body: &str) -> Result<Value, ReadError> {
     Ok(v["data"].clone())
 }
 
-/// The listing of a `list_argv` answer: the two searches merged by locator, roles kept.
+/// The listing of a `list_argv` answer: the three searches merged by locator, roles kept.
 pub fn parse_listing(body: &str) -> Result<Listing, ReadError> {
     let d = data(body)?;
     let viewer = d["viewer"]["login"]
@@ -234,7 +237,11 @@ pub fn parse_listing(body: &str) -> Result<Listing, ReadError> {
         .ok_or_else(|| ReadError::Failed(s("no viewer in the answer")))?;
     let mut prs: Vec<Pr> = Vec::new();
     let mut truncated = false;
-    for (key, role) in [("a", Role::Assignee), ("r", Role::ReviewRequested)] {
+    for (key, role) in [
+        ("a", Role::Assignee),
+        ("r", Role::ReviewRequested),
+        ("m", Role::Authored),
+    ] {
         let found = &d[key];
         let nodes = found["nodes"].as_array().map_or(&[][..], Vec::as_slice);
         truncated |= found["issueCount"].as_u64().unwrap_or(0) > nodes.len() as u64;

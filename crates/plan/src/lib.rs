@@ -13,6 +13,8 @@ pub mod current;
 pub mod day;
 mod dayarb;
 mod dayplan;
+mod draw;
+mod drawact;
 pub mod duration;
 mod item;
 mod question;
@@ -49,6 +51,11 @@ pub struct Plan {
 }
 
 impl Plan {
+    /// The agenda when it has an account behind it; `none` (settings only) otherwise.
+    fn agenda(&self) -> Option<&dyn agenda::Agenda> {
+        self.agenda.as_deref().filter(|a| a.connected())
+    }
+
     pub fn with_agenda(agenda: Box<dyn agenda::Agenda>) -> Self {
         Self {
             agenda: Some(agenda),
@@ -158,6 +165,7 @@ pub(crate) fn item_props(with_status: bool) -> Vec<Property> {
         ),
         prop("moves", "Where `apply` would move it.", false, text()),
         prop("planned", "Planned day or `not planned`.", true, text()),
+        prop("public", "Public subject, when set.", false, text()),
         prop("position", "Place in your stack.", false, int()),
         prop("score", "Score.", false, int()),
         prop("title", "Title.", true, text()),
@@ -357,6 +365,13 @@ impl Pile {
             .and_then(|st| item::planned_of(st).ok().flatten())
     }
 
+    /// The public subject when it is stored and still valid; an invalid one counts as none.
+    fn public(&self, id: &str) -> Option<String> {
+        self.record(id)
+            .and_then(item::public_of)
+            .filter(|p| item::valid_subject(p))
+    }
+
     /// The extension of `item`, defaults when it has none (or an undecodable one).
     fn ext(&self, item: &Item) -> Extension {
         self.record(&item.id)
@@ -391,14 +406,18 @@ impl Pile {
 
     /// The output object of `item`, with its position when it is ranked.
     fn doc(&self, item: &Item, today: &str, with_status: bool) -> Value {
-        item::to_value(
+        let mut doc = item::to_value(
             item,
             self.ext(item),
             today,
             with_status,
             self.position(&item.id),
             self.planned(&item.id).as_deref(),
-        )
+        );
+        if let (Value::Object(o), Some(p)) = (&mut doc, self.public(&item.id)) {
+            o.insert("public".into(), Value::Str(p));
+        }
+        doc
     }
 
     /// Breakdown of every member (RG-ST06-2.1); `M` is taken over the stack.
@@ -538,6 +557,8 @@ async fn edit<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Ac
         minutes: minutes_of(input),
         planned: str_of(input, "planned").map(String::from),
         remove_planned: str_of(input, "remove_planned") == Some("yes"),
+        public: str_of(input, "public").map(String::from),
+        remove_public: str_of(input, "remove_public") == Some("yes"),
     };
     let (new, op) = check_edit(item, ext, &edit)?;
     let mut own = if new != ext || pile.record(&item.id).is_none() {
@@ -550,6 +571,13 @@ async fn edit<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Ac
             "item".to_string(),
             item.id.clone(),
             item::planned_change(edit.planned.as_deref()),
+        ));
+    }
+    if edit.public.is_some() || edit.remove_public {
+        own.push((
+            "item".to_string(),
+            item.id.clone(),
+            item::public_change(edit.public.as_deref()),
         ));
     }
     own.extend(actions::clear_shown(ctx, &item.id).await?);
@@ -669,6 +697,18 @@ impl<S: Store> Module<S> for Plan {
         edit_in.push(prop(
             "remove_planned",
             "Remove the planned day.",
+            false,
+            words(&["yes"]),
+        ));
+        edit_in.push(prop(
+            "public",
+            "Public subject shown to colleagues on the calendar block: 1 to 40 letters, digits, spaces or - _ . , & / ( ) ' +.",
+            false,
+            text_schema(1, Some(200)),
+        ));
+        edit_in.push(prop(
+            "remove_public",
+            "Remove the public subject.",
             false,
             words(&["yes"]),
         ));
@@ -803,8 +843,8 @@ impl<S: Store> Module<S> for Plan {
             ),
             action(
                 "plan.day",
-                "Shows the load of today against your capacity.",
-                vec![],
+                "Shows the load of today against your capacity, or one environment's.",
+                dayplan::summary_input(),
                 dayplan::summary_props(),
                 false,
             ),
@@ -865,6 +905,7 @@ impl<S: Store> Module<S> for Plan {
         ];
         all.extend(blockact::descriptors());
         all.extend(weekplan::descriptors());
+        all.extend(drawact::descriptors());
         all.extend(dayarb::descriptors());
         all.extend(recompute::descriptors());
         all
@@ -885,19 +926,20 @@ impl<S: Store> Module<S> for Plan {
                 "plan.now" => actions::now(ctx).await,
                 "plan.move" => actions::move_item(&input, ctx).await,
                 "plan.apply" => actions::apply(ctx).await,
-                "plan.day" => dayplan::summary(ctx, self.agenda.as_deref()).await,
-                "plan.day.timeline" => dayplan::timeline(ctx, self.agenda.as_deref()).await,
-                "plan.overflow" => dayplan::overflow(ctx, self.agenda.as_deref()).await,
-                "plan.push" => dayplan::push(&input, ctx, self.agenda.as_deref()).await,
+                "plan.day" => dayplan::summary(&input, ctx, self.agenda()).await,
+                "plan.day.timeline" => dayplan::timeline(ctx, self.agenda()).await,
+                "plan.overflow" => dayplan::overflow(ctx, self.agenda()).await,
+                "plan.push" => dayplan::push(&input, ctx, self.agenda()).await,
                 "plan.capacity.show" => dayplan::capacity_show(&input, ctx).await,
                 "plan.capacity.set" => dayplan::capacity_set(&input, ctx).await,
                 "plan.weights.show" => actions::weights_show(ctx).await,
                 "plan.weights.set" => actions::weights_set(&input, ctx).await,
-                "plan.week" => weekplan::week(&input, ctx, self.agenda.as_deref()).await,
-                "plan.week.apply" => weekplan::apply(&input, ctx, self.agenda.as_deref()).await,
-                "plan.arbitrate" => dayarb::arbitrate(ctx, self.agenda.as_deref()).await,
-                "plan.arbitrate.apply" => dayarb::apply(&input, ctx, self.agenda.as_deref()).await,
-                "plan.recompute" => recompute::recompute(ctx, self.agenda.as_deref()).await,
+                "plan.week" => weekplan::week(&input, ctx, self.agenda()).await,
+                "plan.blocks" => drawact::blocks(&input, ctx, self.agenda()).await,
+                "plan.week.apply" => weekplan::apply(&input, ctx, self.agenda()).await,
+                "plan.arbitrate" => dayarb::arbitrate(ctx, self.agenda()).await,
+                "plan.arbitrate.apply" => dayarb::apply(&input, ctx, self.agenda()).await,
+                "plan.recompute" => recompute::recompute(ctx, self.agenda()).await,
                 "plan.block.set" => blockact::set(&input, ctx).await,
                 "plan.block.remove" => blockact::remove(&input, ctx).await,
                 "plan.block.list" => blockact::list(ctx).await,

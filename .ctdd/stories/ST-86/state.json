@@ -2,7 +2,7 @@
   "feature": "ST-86 — What's left, milestones and Gantt",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": "pilot need 2026-12-07",
-  "current_phase": 7,
+  "current_phase": 5,
   "phases": {
     "1_story": {
       "status": "validated",
@@ -10,45 +10,88 @@
       "note": "validated by the pilot 2026-12-07; A-1 to A-8 accepted, capacity per environment in the plan module (section 8)"
     },
     "2_specs": {
-      "status": "skipped (folded in the sheet, light cycle for PR 1)"
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-86/02_specs.md",
+      "note": "PR 2 only (dates); PR 1 folded in the sheet (light cycle)"
     },
     "3_architecture": {
-      "status": "skipped (folded in the sheet, light cycle for PR 1)"
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-86/03_architecture.md",
+      "note": "PR 2 only"
     },
     "4_devil_advocate": {
-      "status": "skipped (folded in the sheet, light cycle for PR 1)"
+      "status": "done",
+      "file": ".ctdd/stories/ST-86/05_devil_pr2.md",
+      "note": "12 findings, all addressed; pilot decision 2026-12-08 (global milestones)"
     },
     "5_plan": {
-      "status": "skipped (folded in the sheet, light cycle for PR 1)"
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-86/04_plan.md",
+      "note": "PR 2 detailed, PRs 3 and 4 one line each"
     },
     "6_skeleton": {
-      "status": "skipped (folded in the sheet, light cycle for PR 1)"
+      "status": "todo"
     },
     "7_implementation": {
       "status": "in_progress",
-      "note": "PR 1 what is left"
+      "note": "PR 1 merged (#312); PR 2 implemented (#349)"
     }
   },
   "ddd_zone": "full",
   "cycle": "full (PR 1: light)",
+  "plan": {
+    "effort": "PR 2 size S, about 1.5 h with agents",
+    "delivery": "PR 2 one PR (T-4 to T-8); PR 3 forecast and PR 4 Gantt get their own sheets",
+    "watch": "the judge refuses a lowered zone: PR 1 files stay Full; end date is per repository (D-2)"
+  },
   "tasks": {
     "T-1": {
       "status": "done",
-      "note": "pure remaining + agents.roadmap.left (CLI, MCP, interface)",
+      "note": "pure remaining + agents.roadmap.left (CLI, MCP, interface); PR #312",
       "at": "2026-12-07T00:00:00Z",
       "pr": 1
     },
     "T-2": {
-      "status": "in_progress",
-      "note": "What is left tab, default of Progress (UI)",
+      "status": "done",
+      "note": "What is left tab, default of Progress (UI); PR #312",
       "at": "2026-12-07T00:00:00Z",
       "pr": 1
     },
     "T-3": {
-      "status": "todo",
-      "note": "docs, local checks, draft PR",
-      "at": "2026-12-07T00:00:00Z",
+      "status": "done",
+      "note": "docs, local checks, PR #312 merged",
+      "at": "2026-12-08T00:00:00Z",
       "pr": 1
+    },
+    "T-4": {
+      "status": "done",
+      "note": "date parsing and records (agents_dates.rs)",
+      "at": "2026-12-08T11:48:26Z",
+      "pr": 2
+    },
+    "T-5": {
+      "status": "done",
+      "note": "agents.roadmap.dates.set, pilot only",
+      "at": "2026-12-08T11:48:26Z",
+      "pr": 2
+    },
+    "T-6": {
+      "status": "done",
+      "note": "read carries target, end, after_end; order; digest",
+      "at": "2026-12-08T11:48:26Z",
+      "pr": 2
+    },
+    "T-7": {
+      "status": "done",
+      "note": "date inputs in What's left",
+      "at": "2026-12-08T11:49:14Z",
+      "pr": 2
+    },
+    "T-8": {
+      "status": "done",
+      "note": "contract text, local checks, draft PR",
+      "at": "2026-12-08T12:00:15Z",
+      "pr": 2
     }
   }
 }

@@ -82,6 +82,10 @@ pub struct Patch {
 
 /// The calendar port. `create` marks what it writes as `own`.
 pub trait Agenda {
+    /// False when no account is behind the agenda: the day then reads as `none`.
+    fn connected(&self) -> bool {
+        true
+    }
     /// Every event overlapping `[from, to)`.
     fn events(&self, from: i64, to: i64) -> LocalBoxFuture<'_, Result<Vec<Event>, AgendaError>>;
     /// The tool's own blocks overlapping `[from, to)`: events with a well-formed key
@@ -106,6 +110,9 @@ pub trait Agenda {
 
 /// Shared handle: a test keeps one end of an `Rc`, the module owns the other.
 impl<A: Agenda + ?Sized> Agenda for alloc::rc::Rc<A> {
+    fn connected(&self) -> bool {
+        (**self).connected()
+    }
     fn events(&self, from: i64, to: i64) -> LocalBoxFuture<'_, Result<Vec<Event>, AgendaError>> {
         (**self).events(from, to)
     }
@@ -157,6 +164,7 @@ mod sim {
         events: Vec<(Event, Option<Marker>)>,
         next: u32,
         failure: Option<AgendaError>,
+        disconnected: bool,
     }
 
     /// `<YYYY-MM-DD>/<token>`, token non-empty.
@@ -218,6 +226,11 @@ mod sim {
             st.events.len() != n
         }
 
+        /// Plays an agenda with no account behind it.
+        pub fn set_connected(&self, on: bool) {
+            self.state.borrow_mut().disconnected = !on;
+        }
+
         pub fn set_failure(&self, failure: Option<AgendaError>) {
             self.state.borrow_mut().failure = failure;
         }
@@ -228,6 +241,10 @@ mod sim {
     }
 
     impl Agenda for SimAgenda {
+        fn connected(&self) -> bool {
+            !self.state.borrow().disconnected
+        }
+
         fn events(
             &self,
             from: i64,

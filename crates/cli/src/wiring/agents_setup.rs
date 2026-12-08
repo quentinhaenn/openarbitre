@@ -52,8 +52,14 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         minimum: Some(0),
         maximum: None,
     };
+    // Row fields are text, except the typed ones named here.
     let rows = |fields: &[&str]| {
-        let props = fields.iter().map(|k| word(k, "Row field.", false));
+        let props = fields.iter().map(|&k| match k {
+            "files" | "stories" => prop(k, "Row field.", false, list(string(None))),
+            "exists" => prop(k, "Row field.", false, Schema::Boolean),
+            "index" => prop(k, "Row field.", false, int()),
+            _ => word(k, "Row field.", false),
+        });
         list(Schema::Object(props.collect()))
     };
     let counts = vec![
@@ -67,7 +73,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             "dropped",
             "Candidates left out.",
             true,
-            rows(&["what", "reason"]),
+            rows(&["what", "index", "reason"]),
         ),
     ];
     let repo_row = vec![
@@ -104,7 +110,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             "dropped",
             "Candidates left out.",
             true,
-            rows(&["what", "reason"]),
+            rows(&["what", "index", "reason"]),
         ),
     ];
     vec![
@@ -579,9 +585,9 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 .unwrap_or_default()
                 .to_string()
         });
-        let mut keys = project_keys(ctx, &project).await?;
+        let mut keys = project_keys(ctx, &project, &strings(input, "declared")).await?;
         keys.retain(|k| own.as_ref().is_none_or(|o| *o == k.0));
-        keys.sort_by(|a, b| a.0.cmp(&b.0));
+        keys.sort_by(|a, b| a.1.cmp(&b.1));
         let data = self.data()?;
         let all = recs_now(&ctx.store, &data, ctx.clock.now()).await?;
         let mut rows = Vec::new();
@@ -693,10 +699,39 @@ impl<R: arbitre_core::Repo> Agents<R> {
 #[path = "agents_setup_tests.rs"]
 mod tests;
 
-/// Setup and trust records of a project, merged per repository key: (key, repo, setup, trusted).
+/// `agents.setup.show` with the repositories the project declares joined in as `declared`: the
+/// agents module cannot read projects, so the dispatch reads them (RG-78-5).
+pub(crate) fn with_declared(
+    name: &str,
+    mut input: Value,
+    store: &arbitre_sqlite::SqliteStore,
+) -> Value {
+    if name != SHOW {
+        return input;
+    }
+    let project = s(&input, "project");
+    let all = crate::store::block_on(arbitre_memory::ops::projects(store))
+        .and_then(|r| r.map_err(|_| ActionError::tool_error("internal_error", "projects")))
+        .unwrap_or_default();
+    let repos = all
+        .into_iter()
+        .filter(|p| p.name == project)
+        .flat_map(|p| p.repos);
+    if let Value::Object(o) = &mut input {
+        o.insert(
+            "declared".into(),
+            Value::List(repos.map(Value::Str).collect()),
+        );
+    }
+    input
+}
+
+/// Setup and trust records of a project plus its `declared` repositories, merged per repository
+/// key: (key, repo, setup, trusted). A record of a repository no longer declared stays listed.
 async fn project_keys<S: Store>(
     ctx: &Context<'_, S>,
     project: &str,
+    declared: &[String],
 ) -> Result<Vec<(String, String, Option<RecordState>, bool)>, ActionError> {
     let mine = |st: &RecordState| {
         st.status == Status::Present && st.text("project").as_deref() == Some(project)
@@ -714,6 +749,13 @@ async fn project_keys<S: Store>(
         match keys.iter_mut().find(|k| k.0 == key) {
             Some(k) => k.3 = true,
             None => keys.push((key, st.text("repo").unwrap_or_default(), None, true)),
+        }
+    }
+    for repo in declared {
+        let repo = canonical(repo).unwrap_or_else(|_| repo.clone());
+        let key = rules::key(project, &repo);
+        if !keys.iter().any(|k| k.0 == key) {
+            keys.push((key, repo, None, false));
         }
     }
     Ok(keys)

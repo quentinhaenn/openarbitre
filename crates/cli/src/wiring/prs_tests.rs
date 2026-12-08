@@ -267,8 +267,8 @@ fn account_set_and_merge_are_pilot_only() {
         .filter(|a| !a.mutating)
         .map(|a| a.name.as_str())
         .collect();
-    assert_eq!(read, ["prs.account.list", "prs.list"]);
-    let refused = arbitre_core::check_pilot(&all[1], Author::Assistant).expect_err("refused");
+    assert_eq!(read, ["prs.account.list", "prs.account.logins", "prs.list"]);
+    let refused = arbitre_core::check_pilot(&all[2], Author::Assistant).expect_err("refused");
     assert_eq!(refused.id(), "pilot_only");
 }
 
@@ -674,4 +674,49 @@ fn a_login_bound_to_the_other_environment_is_refused() {
         Value::Str("login_other_environment".into())
     );
     assert!(matches!(&s, Value::Object(o) if !o.contains_key("login")));
+}
+
+#[test]
+fn gh_logins_lists_the_signed_in_accounts_and_is_not_pilot_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut f = fixture("logins");
+    let d = std::env::temp_dir().join(format!("arbitre-prs-logins-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let bin = d.join("gh");
+    let json = r#"{"hosts":{"github.com":[{"state":"success","active":true,"login":"ann"},{"state":"success","active":false,"login":"bob"},{"state":"error","active":false,"login":"gone"}]}}"#;
+    std::fs::write(&bin, format!("#!/bin/sh\necho '{json}'\n")).unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    let prs = std::mem::replace(&mut f.prs, Prs::new(Shared(f.sim.clone())));
+    f.prs = prs.with_connect(Connect::with_bin(bin.to_str().unwrap(), 5_000, 2_000));
+    let r = f.run("prs.account.logins", obj(&[])).expect("logins");
+    let Value::List(rows) = field(&r, "logins") else {
+        panic!("logins")
+    };
+    let got: Vec<_> = rows
+        .iter()
+        .map(|r| (field(r, "login"), field(r, "active")))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (Value::Str("ann".into()), Value::Bool(true)),
+            (Value::Str("bob".into()), Value::Bool(false))
+        ]
+    );
+}
+
+#[test]
+fn a_login_bound_to_the_other_environment_cannot_be_set() {
+    let f = fixture("set-other");
+    f.bind("personal", "Same-Login");
+    let e = f
+        .run(
+            "prs.account.set",
+            obj(&[("environment", "employer"), ("login", "same-login")]),
+        )
+        .expect_err("refused");
+    assert_eq!(e.id(), "login_other_environment");
+    f.bind("personal", "same-login");
 }

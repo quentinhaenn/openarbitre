@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use super::dates::Dates;
 use super::epic::epic_list;
 use super::*;
 
@@ -56,10 +57,18 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     let milestone = with_counts(vec![
         word("milestone", "Milestone.", true),
         prop("done", "No story left.", true, Schema::Boolean),
+        word("target", "Target day, absent when none.", false),
+        prop(
+            "after_end",
+            "Target after the repository end; present with a target.",
+            false,
+            Schema::Boolean,
+        ),
         prop("epics", "Epics with a story left.", true, list(epic)),
     ]);
     let block = with_counts(vec![
         word("repo", "Repository of the epics.", true),
+        word("end", "End day of the repository, absent when none.", false),
         prop("milestones", "Milestones.", true, list(milestone)),
     ]);
     vec![action(
@@ -240,6 +249,7 @@ fn digest(name: &str, c: Count, left: &[Left]) -> String {
 
 struct Milestone {
     name: String,
+    target: Option<String>,
     count: Count,
     left: Vec<Left>,
     epics: Vec<Value>,
@@ -247,6 +257,7 @@ struct Milestone {
 
 struct Block {
     repo: String,
+    end: Option<String>,
     milestones: Vec<Milestone>,
 }
 
@@ -256,6 +267,7 @@ pub(super) fn remaining(
     list: &Value,
     repo: &str,
     milestone: &str,
+    dates: &Dates,
 ) -> Result<Value, (&'static str, String)> {
     let mut blocks: Vec<Block> = Vec::new();
     for e in items(obj(list), "epics").iter().map(obj) {
@@ -265,6 +277,7 @@ pub(super) fn remaining(
         }
         let bi = blocks.iter().position(|b| b.repo == r).unwrap_or_else(|| {
             blocks.push(Block {
+                end: dates.ends.get(&r).cloned(),
                 repo: r,
                 milestones: vec![],
             });
@@ -273,6 +286,7 @@ pub(super) fn remaining(
         let ms = &mut blocks[bi].milestones;
         let mi = ms.iter().position(|x| x.name == m).unwrap_or_else(|| {
             ms.push(Milestone {
+                target: dates.targets.get(&m).cloned(),
                 name: m,
                 count: Count::default(),
                 left: vec![],
@@ -317,21 +331,38 @@ pub(super) fn remaining(
         }
     }
     let (mut totals, mut lines, mut out) = (Count::default(), vec![], vec![]);
-    for b in blocks {
+    for mut b in blocks {
         let (mut c, mut rows) = (Count::default(), vec![]);
+        // dated first, by day; stable, so declaration order breaks ties
+        b.milestones
+            .sort_by(|x, y| (x.target.is_none(), &x.target).cmp(&(y.target.is_none(), &y.target)));
         for m in b.milestones {
             c.add(m.count);
-            lines.push(digest(&m.name, m.count, &m.left));
+            let mut line = digest(&m.name, m.count, &m.left);
             let mut f = vec![
                 ("milestone", t(&m.name)),
                 ("done", Value::Bool(m.left.is_empty())),
                 ("epics", Value::List(m.epics)),
             ];
+            if let Some(d) = &m.target {
+                line += &format!(" Target {d}.");
+                f.push(("target", t(d)));
+                let late = b.end.as_ref().is_some_and(|e| d > e);
+                if let (true, Some(e)) = (late, &b.end) {
+                    line += &format!(" After the end date {e}.");
+                }
+                f.push(("after_end", Value::Bool(late)));
+            }
+            lines.push(line);
             f.extend(m.count.fields());
             rows.push(object(f));
         }
         totals.add(c);
         let mut f = vec![("repo", t(&b.repo)), ("milestones", Value::List(rows))];
+        if let Some(e) = &b.end {
+            lines.push(format!("{}: end {e}.", b.repo));
+            f.push(("end", t(e)));
+        }
         f.extend(c.fields());
         out.push(object(f));
     }
@@ -353,13 +384,21 @@ impl<R: arbitre_core::Repo> Agents<R> {
     ) -> Result<Output, ActionError> {
         let listed = epic_list("", &ctx.store, &self.data()?).await?;
         let (repo, milestone) = (s(input, "repo"), s(input, "milestone"));
-        let Value::Object(mut out) = remaining(&listed, &repo, &milestone)
+        let dates = super::dates::read(&ctx.store).await?;
+        let Value::Object(mut out) = remaining(&listed, &repo, &milestone, &dates)
             .map_err(|(id, v)| ActionError::refusal(id, format!("no epic matches {v:?}")))?
         else {
             unreachable!("an object")
         };
-        if let Some(r) = obj(&listed).get("reason") {
-            out.insert("reason".into(), r.clone());
+        let unread =
+            (dates.unread > 0).then(|| format!("dates not read for {} records", dates.unread));
+        let reasons: Vec<String> = Some(txt(obj(&listed), "reason"))
+            .filter(|r| !r.is_empty())
+            .into_iter()
+            .chain(unread)
+            .collect();
+        if !reasons.is_empty() {
+            out.insert("reason".into(), Value::Str(reasons.join("; ")));
         }
         Ok(Value::Object(out))
     }

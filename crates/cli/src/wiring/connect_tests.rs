@@ -242,3 +242,12 @@ fn nothing_is_switched_when_no_account_was_active() {
     assert_eq!(finished(&c).result, Some(Ok("new-one".into())));
     assert!(!d.join("switch").exists());
 }
+
+#[test]
+fn every_module_set_sees_the_same_login() {
+    let (a, b) = (Connect::new(), Connect::new());
+    assert!(Arc::ptr_eq(&a.inner, &b.inner));
+    lock(&a.inner).env = "employer".into();
+    assert_eq!(b.snapshot().env, "employer");
+    lock(&a.inner).env = String::new();
+}

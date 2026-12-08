@@ -187,6 +187,7 @@ fn pr_value(pr: &arbitre_prs::Pr) -> Value {
             s(match r {
                 arbitre_prs::Role::Assignee => "assignee",
                 arbitre_prs::Role::ReviewRequested => "review_requested",
+                arbitre_prs::Role::Authored => "authored",
             })
         })
         .collect();
@@ -278,6 +279,37 @@ impl Prs {
         Ok(object([("accounts", Value::List(rows))]))
     }
 
+    fn gh_logins(&self) -> Result<Output, ActionError> {
+        let rows = self
+            .connect
+            .available()
+            .map_err(|(id, why)| ActionError::refusal(id, why))?
+            .into_iter()
+            .map(|(login, active)| {
+                object([
+                    ("login", Value::Str(login)),
+                    ("active", Value::Bool(active)),
+                ])
+            })
+            .collect();
+        Ok(object([("logins", Value::List(rows))]))
+    }
+
+    /// True when an environment other than `env` is bound to `login` (one account per environment).
+    async fn taken<S: Store>(
+        view: &ModuleStore<'_, S>,
+        env: &str,
+        login: &str,
+    ) -> Result<bool, ActionError> {
+        for e in ENVIRONMENTS.iter().filter(|e| **e != env) {
+            let bound = login_of(view, e).await.map_err(store_error)?;
+            if bound.is_some_and(|b| b.eq_ignore_ascii_case(login)) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     async fn set_account<S: Store>(
         &self,
         view: &ModuleStore<'_, S>,
@@ -287,6 +319,12 @@ impl Prs {
         if !login_ok(login) {
             return Err(invalid(
                 "a GitHub login is 1 to 39 letters, digits or hyphens",
+            ));
+        }
+        if Self::taken(view, env, login).await? {
+            return Err(ActionError::refusal(
+                "login_other_environment",
+                format!("{login} is bound to the other environment"),
             ));
         }
         let change = (
@@ -320,12 +358,7 @@ impl Prs {
         put("url", snap.url);
         let result = match snap.result {
             Some(Ok(login)) => {
-                let mut taken = false;
-                for e in ENVIRONMENTS.iter().filter(|e| **e != snap.env) {
-                    let bound = login_of(view, e).await.map_err(store_error)?;
-                    taken |= bound.is_some_and(|b| b.eq_ignore_ascii_case(&login));
-                }
-                if taken {
+                if Self::taken(view, &snap.env, &login).await? {
                     Some(Err((
                         "login_other_environment",
                         format!("{login} is bound to the other environment"),
@@ -520,6 +553,20 @@ impl<S: Store> Module<S> for Prs {
                     ])),
                 )],
             ),
+            descriptor(
+                "prs.account.logins",
+                "The github.com logins signed in with gh on this machine (no token).",
+                vec![],
+                vec![prop(
+                    "logins",
+                    "One row per login.",
+                    true,
+                    list(Schema::Object(vec![
+                        prop("login", "GitHub login.", true, string(None)),
+                        prop("active", "gh's active account.", true, Schema::Boolean),
+                    ])),
+                )],
+            ),
             pilot(descriptor(
                 "prs.account.set",
                 "Binds a GitHub login to an environment.",
@@ -626,6 +673,7 @@ impl<S: Store> Module<S> for Prs {
                         .map_err(|(id, why)| ActionError::refusal(id, why))?;
                     Ok(object([("environment", Value::Str(env.into()))]))
                 }
+                "prs.account.logins" => self.gh_logins(),
                 "prs.account.connection" => self.connect_status(&ctx.store).await,
                 "prs.account.set" => {
                     let login = text(&input, "login").unwrap_or_default();

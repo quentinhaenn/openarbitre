@@ -180,3 +180,5 @@ Two PRs, each merges on green CI. PR 1 (T-1 to T-5) touches the Full list and th
 ## 8. Pilot questions
 
 - Q-4 closed (2026-12-07): no dollar budget; 70 knowledge items and 35 epics per round, pending carried over (Arbitrations).
+
+- Fix after PR 2 (2026-12-08): `agents.setup.show` also lists the repositories the project declares (state `none`, untrusted), joined by the dispatch (`call.rs`) since the agents module cannot read projects; the panel had no card to trust from.

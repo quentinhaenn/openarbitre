@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Obj, Result } from './api.ts'
-import { canSetup, canValidate, label, paged, pending, plan, toSetup, validate } from './setup.ts'
+import { canSetup, canValidate, groups, label, pending, startPlan, plan, toSetup, validate } from './setup.ts'
 
 const k = (id: string, extra: Obj = {}): Obj => ({ id, kind: 'trap', class: 'trap', text: `text ${id}`, files: ['a.rs', 'b.rs'], state: 'pending', ...extra })
 const e = (id: string, extra: Obj = {}): Obj => ({ id, name: 'login', title: 'Login', milestone: 'v1', stories: ['S-1=Form'], state: 'pending', exists: false, ...extra })
@@ -52,10 +52,16 @@ test('a call that was not sent is reported and not marked', async () => {
   assert.deepEqual(out, [{ id: 'k1', ok: false, why: 'nothing was sent' }])
 })
 
-test('45 items give pages of 20, 20, 5', () => {
-  const pages = paged(Array.from({ length: 45 }, (_, i) => i))
-  assert.deepEqual(pages.map((p) => p.length), [20, 20, 5])
-  assert.deepEqual(paged([]), [])
+test('pending items group by kind, epics last', () => {
+  const r = show({ knowledge: [k('k1'), k('k2', { class: 'rule' }), k('k3'), k('k4', { state: 'applied' })] })
+  assert.deepEqual(groups(r).map((g) => [g.kind, g.items.map((i) => i.id)]), [['trap', ['k1', 'k3']], ['rule', ['k2']], ['epic', ['e1']]])
+})
+
+test('one pass trusts the untrusted repositories first, then starts those not running', () => {
+  const a = show({ trusted: false })
+  const b = { ...show({ state: 'running' }), repo: '/b' }
+  assert.deepEqual(startPlan('acme', [a, b]).map((c) => [c.action, c.input.repo]), [['agents.trust.set', '/r'], ['agents.setup.start', '/r']])
+  assert.deepEqual(startPlan('acme', [a]).map((c) => c.input.trusted), ['yes', undefined])
 })
 
 test('an epic that exists reads "replaces <name>", another reads nothing', () => {
