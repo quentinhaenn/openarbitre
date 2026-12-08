@@ -246,7 +246,7 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         }
         "arbitre.module.list" => list_modules(env),
         n if pilot::NAMES.contains(&n) => pilot::execute(n, input, env),
-        dirs::NAME => dirs::execute(&input, env),
+        dirs::NAME | dirs::SUGGEST => dirs::execute(name, &input, env),
         n if environment::NAMES.contains(&n) => environment::execute(n, input, env),
         project::NAME => project::execute(name, input, env),
         n if sources::NAMES.contains(&n) => sources::execute(n, input, env),

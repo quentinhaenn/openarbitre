@@ -1,7 +1,9 @@
 //! Foundation `arbitre.dirs.list` (ST-80): subdirectories of a typed absolute path under `$HOME`,
 //! for the repository picker of the interface. Read-only; symlinks and dotdirs are left out.
 
+use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use arbitre_core::{ActionDescriptor, ActionError, Value};
 
@@ -9,26 +11,93 @@ use super::memory::pilot;
 use super::{Env, action, list, object, prop, string, text};
 
 pub const NAME: &str = "arbitre.dirs.list";
+pub const SUGGEST: &str = "arbitre.repos.suggest";
 const CAP: usize = 30;
+const REPO_CAP: usize = 200;
+const SCAN_BUDGET: Duration = Duration::from_millis(1500);
+const SKIP: [&str; 4] = ["Library", "node_modules", "target", ".Trash"];
 
 pub fn descriptors() -> Vec<ActionDescriptor> {
     // Interface only (path picker); `pilot` implies `mutating`, it writes nothing.
-    vec![pilot(action(
-        NAME,
-        "Subdirectories under the home directory whose path starts with the typed absolute path.",
-        vec![prop(
-            "path",
-            "Absolute path, possibly partial.",
-            true,
-            string(None),
-        )],
-        vec![prop(
-            "dirs",
-            "Absolute paths, at most 30.",
-            true,
-            list(string(None)),
-        )],
-    ))]
+    vec![
+        pilot(action(
+            NAME,
+            "Subdirectories under the home directory whose path starts with the typed absolute path.",
+            vec![prop(
+                "path",
+                "Absolute path, possibly partial.",
+                true,
+                string(None),
+            )],
+            vec![prop(
+                "dirs",
+                "Absolute paths, at most 30.",
+                true,
+                list(string(None)),
+            )],
+        )),
+        pilot(action(
+            SUGGEST,
+            "Git repositories found under the home directory (bounded scan, linked worktrees left out).",
+            vec![],
+            vec![
+                prop(
+                    "repos",
+                    "Absolute paths, sorted, at most 200.",
+                    true,
+                    list(string(None)),
+                ),
+                prop("home", "The home directory.", true, string(None)),
+            ],
+        )),
+    ]
+}
+
+/// Git repositories under `roots` (`(dir, levels to look below it)`); stops at `budget` or `REPO_CAP`.
+/// A `.git` file is a linked worktree: skipped. Hidden dirs and `SKIP` are not entered; nor is a repo.
+fn repos(roots: &[(PathBuf, usize)], budget: Duration) -> Vec<String> {
+    let start = Instant::now();
+    let mut found = BTreeSet::new();
+    let mut queue: VecDeque<(PathBuf, usize)> = roots.iter().cloned().collect();
+    while let Some((dir, left)) = queue.pop_front() {
+        if found.len() >= REPO_CAP || start.elapsed() > budget {
+            break;
+        }
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let Ok(name) = e.file_name().into_string() else {
+                continue;
+            };
+            if name.starts_with('.') || SKIP.contains(&name.as_str()) {
+                continue;
+            }
+            if !e.file_type().is_ok_and(|t| t.is_dir()) {
+                continue;
+            }
+            let path = e.path();
+            match std::fs::symlink_metadata(path.join(".git")) {
+                Ok(m) if m.is_dir() => {
+                    found.insert(path.to_string_lossy().into_owned());
+                }
+                Ok(_) => {}
+                Err(_) if left > 1 => queue.push_back((path, left - 1)),
+                Err(_) => {}
+            }
+        }
+    }
+    found.into_iter().take(REPO_CAP).collect()
+}
+
+fn suggest() -> Result<Value, ActionError> {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| ActionError::refusal("path_invalid", "no home directory"))?;
+    let mut roots = vec![(home.clone(), 1)];
+    roots.extend(["Documents", "Perso", "Code", "src"].map(|d| (home.join(d), 3)));
+    let found = repos(&roots, SCAN_BUDGET).into_iter().map(Value::Str);
+    Ok(object([
+        ("repos", Value::List(found.collect())),
+        ("home", Value::Str(home.to_string_lossy().into_owned())),
+    ]))
 }
 
 /// Directories of `typed`'s parent whose name starts with its last segment; a trailing `/` lists the children.
@@ -63,7 +132,10 @@ fn dirs(home: &Path, typed: &str) -> Result<Vec<String>, ActionError> {
     Ok(found)
 }
 
-pub fn execute(input: &Value, _env: &Env<'_>) -> Result<Value, ActionError> {
+pub fn execute(name: &str, input: &Value, _env: &Env<'_>) -> Result<Value, ActionError> {
+    if name == SUGGEST {
+        return suggest();
+    }
     let home = std::env::var_os("HOME")
         .ok_or_else(|| ActionError::refusal("path_invalid", "no home directory"))?;
     let found = dirs(Path::new(&home), text(input, "path").unwrap_or_default())?;
@@ -135,6 +207,54 @@ mod tests {
         for who in [Author::CliUser, Author::Assistant, Author::System] {
             assert_eq!(check_pilot(a, who).unwrap_err().id(), "pilot_only");
         }
+    }
+
+    fn tree(tag: &str) -> PathBuf {
+        let h = std::env::temp_dir().join(format!("arbitre-repos-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&h);
+        for d in [
+            "a/.git",
+            "w/b/.git",
+            "w/x/y/c/.git",
+            "w/x/y/z/d/.git",
+            "w/.hid/e/.git",
+            "w/node_modules/f/.git",
+            "w/wt",
+            "Library/g/.git",
+        ] {
+            std::fs::create_dir_all(h.join(d)).expect("dir");
+        }
+        std::fs::write(h.join("w/wt/.git"), "gitdir: x").expect("file");
+        h
+    }
+
+    #[test]
+    fn finds_repos_not_worktrees_hidden_skipped_or_too_deep() {
+        let h = tree("scan");
+        let t = h.to_string_lossy().into_owned();
+        let roots = [(h.clone(), 2), (h.join("w"), 3)];
+        let got = repos(&roots, Duration::from_secs(5));
+        let rel: Vec<_> = got.iter().map(|p| p.trim_start_matches(&t)).collect();
+        assert_eq!(rel, ["/a", "/w/b", "/w/x/y/c"]);
+    }
+
+    #[test]
+    fn the_scan_stops_at_its_budget() {
+        let h = tree("budget");
+        assert!(repos(&[(h.clone(), 1), (h.join("w"), 3)], Duration::ZERO).is_empty());
+    }
+
+    #[test]
+    fn suggest_is_offered_to_the_interface_only() {
+        use arbitre_core::{Author, check_pilot};
+        let a = &descriptors()[1];
+        assert_eq!(a.name, SUGGEST);
+        assert!(a.pilot_only);
+        assert!(check_pilot(a, Author::UiUser).is_ok());
+        assert_eq!(
+            check_pilot(a, Author::Assistant).unwrap_err().id(),
+            "pilot_only"
+        );
     }
 
     #[test]

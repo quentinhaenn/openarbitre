@@ -1,7 +1,7 @@
 // The read model of the project reading. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cleanRepo, dirsInput, GLOBAL_SCOPES, idsOf, needsNow, NO_PROJECT, only, placement, projectInput, projectPage, scopeLabel, scopesOf, toProjects, topNotes } from './projects.ts'
+import { cleanRepo, dirsInput, filterRepos, suggestionsOf, GLOBAL_SCOPES, idsOf, needsNow, NO_PROJECT, only, placement, projectInput, projectPage, scopeLabel, scopesOf, toProjects, topNotes } from './projects.ts'
 
 test('the project form becomes a trimmed name and the repository list, and a blank name submits nothing', () => {
   assert.deepEqual(projectInput('  acme ', 'personal', ['/a', '/b']), { name: 'acme', environment: 'personal', repos: ['/a', '/b'] })
@@ -19,6 +19,19 @@ test('only an absolute typed path asks the server for directories', () => {
   assert.deepEqual(dirsInput('/Users/me/w'), { path: '/Users/me/w' })
   assert.equal(dirsInput('work'), null)
   assert.equal(dirsInput(''), null)
+})
+
+test('suggestions are filtered by any-case text and lose what is already chosen', () => {
+  const all = ['/h/Perso/Arbitre', '/h/Perso/blog', '/h/code/arbitre-web']
+  assert.deepEqual(filterRepos(all, [], ' ARBI '), ['/h/Perso/Arbitre', '/h/code/arbitre-web'])
+  assert.deepEqual(filterRepos(all, ['/h/Perso/Arbitre'], 'arbi'), ['/h/code/arbitre-web'])
+  assert.deepEqual(filterRepos(all, [], ''), all)
+  assert.deepEqual(filterRepos(all, [], 'zzz'), [])
+})
+
+test('the suggestion answer keeps strings only and a missing home is empty', () => {
+  assert.deepEqual(suggestionsOf({ repos: ['/a', 3, null], home: '/h' }), { repos: ['/a'], home: '/h' })
+  assert.deepEqual(suggestionsOf({ repos: 'x' }), { repos: [], home: '' })
 })
 
 test('after creation the pilot lands on the project page, by the trimmed name', () => {
