@@ -228,6 +228,11 @@ pub(super) fn start_writes(
     record(SETUP, key, fields)
 }
 
+/// A setup session still works: live and not idle (an idle one has delivered its proposal).
+pub(super) fn running(s: arbitre_agents::session::State) -> bool {
+    s.live() && s != arbitre_agents::session::State::Inactive
+}
+
 async fn trusted<S: Store>(view: &ModuleStore<'_, S>, key: &str) -> Result<bool, ActionError> {
     let st = view.state(TRUST, key).await.map_err(map_store)?;
     Ok(st.is_some_and(|s| s.status == Status::Present))
@@ -346,6 +351,8 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 "trust this repository for the project first (agents.trust.set)",
             ));
         }
+        // fresh states: a session that ended since the last read must not block (best effort)
+        let _ = self.poll_once(ctx).await;
         let before = ctx.store.state(SETUP, &key).await.map_err(map_store)?;
         let before = before.filter(|s| s.status == Status::Present);
         let old = before.as_ref().and_then(|s| s.text("session"));
@@ -381,6 +388,10 @@ impl<R: arbitre_core::Repo> Agents<R> {
             return Ok("");
         };
         let _lock = lock(data)?;
+        // an idle session is still open in the tool: stop it with its copy
+        if let Some(t) = &rec.tool_ref {
+            let _ = self.launcher.stop(t);
+        }
         release_session(data, &ctx.store, &rec.id)
             .await
             .map_err(|()| {
@@ -595,7 +606,9 @@ impl<R: arbitre_core::Repo> Agents<R> {
             let get = |k: &str| st.as_ref().and_then(|s| s.text(k)).unwrap_or_default();
             let items = st.as_ref().map(|s| list_of(s, "items")).unwrap_or_default();
             let session = get("session");
-            let live = all.iter().any(|(r, now)| r.id == session && now.live());
+            let live = all
+                .iter()
+                .any(|(r, now)| r.id == session && !r.released && running(*now));
             let state = match (&st, live) {
                 (None, _) => "none",
                 (_, true) => "running",

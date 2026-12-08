@@ -532,7 +532,7 @@ pub(super) fn read_at(data: &Path) -> Option<u64> {
         .ok()
 }
 
-fn write_read_at(data: &Path, ms: u64) -> std::io::Result<()> {
+pub(super) fn write_read_at(data: &Path, ms: u64) -> std::io::Result<()> {
     let p = read_at_path(data);
     let tmp = p.with_extension("tmp");
     std::fs::create_dir_all(data.join("sessions"))?;
@@ -908,7 +908,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             let prior = prior.and_then(|p| p.text("session")).unwrap_or_default();
             if all
                 .iter()
-                .any(|r| r.id == prior && !r.released && state_of(r).live())
+                .any(|r| r.id == prior && !r.released && super::setup::running(state_of(r)))
             {
                 return Err(refuse(LAUNCH_EXISTS, format!("{prior} is still running")));
             }
@@ -1234,7 +1234,10 @@ impl<R: arbitre_core::Repo> Agents<R> {
     }
 
     /// One read under `T_read`, the rules, one write of what changed: `(sessions changed, alerts)`.
-    async fn poll_once<S: Store>(&self, ctx: &Context<'_, S>) -> Result<(i64, i64), ActionError> {
+    pub(super) async fn poll_once<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+    ) -> Result<(i64, i64), ActionError> {
         let data = self.data()?;
         let all = recs(&ctx.store).await?;
         let now = ctx.clock.now();

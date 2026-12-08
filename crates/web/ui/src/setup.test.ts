@@ -16,13 +16,13 @@ test('a row of the show answer is read with its items, knowledge first', () => {
   assert.equal(r.key, 'abc')
 })
 
-test('the ticked items give assert, epic.open in order with the provenance link and the edited text', () => {
+test('the ticked items give assert, epic.open in order with their required empty lists and the edited text', () => {
   const r = show()
   const calls = plan('acme', r, pending(r), new Set(['k1', 'k2', 'e1']), { k2: 'edited' })
   assert.deepEqual(calls.map((c) => [c.action, c.id]), [['arbitre.memory.assert', 'k1'], ['arbitre.memory.assert', 'k2'], ['agents.epic.open', 'e1']])
-  assert.deepEqual(calls[0].input, { project: 'acme', kinds: ['trap'], statement: 'text k1', concerns: ['/r:a.rs', '/r:b.rs'] })
+  assert.deepEqual(calls[0].input, { project: 'acme', kinds: ['trap'], statement: 'text k1', concerns: ['/r:a.rs', '/r:b.rs'], links: [] })
   assert.equal(calls[1].input.statement, 'edited')
-  assert.deepEqual(calls[2].input, { name: 'login', title: 'Login', milestone: 'v1', repo: '/r', story: ['S-1=Form'] })
+  assert.deepEqual(calls[2].input, { name: 'login', title: 'Login', milestone: 'v1', repo: '/r', story: ['S-1=Form'], after: [] })
 })
 
 test('an unticked item, an applied item and an empty tick send nothing', () => {
@@ -41,7 +41,7 @@ test('validate writes each item, goes on after a failure, then marks the written
   }
   const out = await validate('acme', r, plan('acme', r, pending(r), new Set(['k1', 'k2', 'e1']), {}), run, run)
   assert.deepEqual(seen, ['arbitre.memory.assert text k1', 'arbitre.memory.assert text k2', 'agents.epic.open login', 'mark k2,e1'])
-  assert.deepEqual(out, [{ id: 'k1', ok: false, why: 'memory_refused' }, { id: 'k2', ok: true, why: '' }, { id: 'e1', ok: true, why: '' }])
+  assert.deepEqual(out, [{ id: 'k1', ok: false, why: 'memory_refused: no' }, { id: 'k2', ok: true, why: '' }, { id: 'e1', ok: true, why: '' }])
 })
 
 test('a call that was not sent is reported and not marked', async () => {
