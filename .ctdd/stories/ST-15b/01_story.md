@@ -11,7 +11,7 @@ The plan draws blocks (focus time on the pilot's day). Today they live only insi
 ## Dependencies
 - Merged: ST-10 (read, `calendar.events` scope already requested), ST-15a PR 1 (port with `key`, `OwnBlock`, `Patch`), ST-84 (environments with account and calendar bindings), ST-98 (calendar colours).
 - **Not yet on `main` at the time of this plan**: ST-15a PR 2 (`reconcile`, `apply`, `sync`) and PR 3 (pins in `draw_days`), and ST-14 (the draw, `draw_days`). Tasks T-1 to T-4 (transport, read, write client, adapter) do not need them; T-5 (the action) does. Order is stated in `04_plan.md`.
-- A live Google account for the S3 checks (T-6): pilot gesture, Quentin is Workspace admin.
+- A live Google account for the S3 checks (T-6): pilot gesture, Quentin is Workspace admin. T-0 also needs a scratch calendar (name to come) on a Workspace account and on a personal Gmail account.
 
 ## User stories
 
@@ -21,9 +21,12 @@ The plan draws blocks (focus time on the pilot's day). Today they live only insi
 - [ ] AC-1.2: with an apply run, a wanted block with no block of the tool is created as an event with the wanted title and span; a second apply run writes nothing (idempotent).
 - [ ] AC-1.3: a block no longer wanted is deleted; a changed title or a plan-moved span is patched (rules of ST-15a, not redefined here).
 
+- [ ] AC-1.4: each block goes to the primary calendar of the account explicitly bound to its environment; an unbound (or only implicitly bound) environment is `calendar_not_ready`, an unresolvable block is refused and named; nothing is written for either.
+- [ ] AC-1.5: the Today screen previews, then applies after Touch ID; the preview says which event kind (focus time or busy) each account gets.
+
 ### US-2: Only what the tool created is ever touched
 **As** the pilot, **I want** the tool to never modify or delete an event it did not create, **so that** meetings and personal events are safe.
-- [ ] AC-2.1: every update and delete targets an event whose private marker carries a well-formed key and that has no attendee other than the pilot; checked in the adapter, not only by the rule.
+- [ ] AC-2.1: every update and delete targets an own event (marker, id derived from the key, not a recurring instance, organizer is the pilot, no other attendee); checked in the adapter, not only by the rule.
 - [ ] AC-2.2: an event without the marker, with a malformed key, or with another attendee gets `Refused` on update and delete, and nothing is sent (wrong case: a meeting id handed to `delete`).
 - [ ] AC-2.3: no write sends a notification (`sendUpdates=none`).
 
@@ -42,15 +45,17 @@ The plan draws blocks (focus time on the pilot's day). Today they live only insi
 - Events the tool did not create are never modified or deleted.
 - Private titles are kept as-is in arbitre (no masking here; what is written is the wanted title).
 
-## Open questions for the pilot (defaults hold until answered)
-- **Q-1 Event kind: Google `focusTime` or a plain event?** Default **plain event** (`eventType: default`, busy). Why: `focusTime` auto-declines meetings, is limited to some accounts and to the primary calendar, and a wrong guess silently declines invitations; a plain event is the lowest-surprise start. Upgrade path: `focusTime` behind a setting once S3 shows the account supports it.
-- **Q-2 Which calendar, per environment?** Default **the first calendar bound to the `employer` environment (ST-84), its `primary` when none**; `personal` is not written until blocks carry an environment (ST-95: items carry none yet). Why: one target, no per-block routing to invent.
-- **Q-3 Dry-run first?** Default **yes: the action previews unless `apply` is true**, apply is pilot-only, and a first live apply happens in T-6 on a scratch day with the pilot watching. Why: an external write is not undoable by the tool for events a colleague already saw.
-- **Q-4 Busy or free?** Default **busy** (`transparency: opaque`): a focus block should block bookings. Switch to free if the pilot prefers to stay bookable.
-- **Q-5 Reminders.** Default **none** (`reminders.useDefault: false`, empty overrides), so blocks never ping.
+## Decisions (pilot, 2026-12-08) and open questions
+- **D-1 Both environments.** A block goes to the **primary** calendar of the account **explicitly bound** to the environment of the block (`employer` or `personal`, ST-84; an `implicit` binding does not count). An environment with no explicit binding: `calendar_not_ready`, never a fallback. A block whose environment cannot be resolved is refused with its key, and the preview says so.
+- **D-2 `focusTime` where accepted.** `eventType: focusTime` on accounts that support it (Workspace); on accounts that refuse it (personal Gmail) a plain busy event. Decided per account from the T-0 findings and the API error; the preview says which kind each account gets.
+- **D-3 Button on Today.** Preview, then apply with Touch ID (pilot-only, mutating). The CLI/MCP action is the same one.
+- **D-4 Calendar.** The account's `primary` only; no choosing among read calendars.
+- **D-5 Event shape.** Busy (`transparency: opaque`), no reminders, `sendUpdates=none`, summary exactly the planned title.
+- **Q-3 (kept)** Preview unless `apply` is true; the first live apply only on the pilot's go, on a scratch day.
+- **Q-6 Where does the item-to-project link come from?** No plan item carries a project or an environment on `main` (ST-95 says so; the join belongs to ST-86). Default: the action takes an injected resolver `item id -> environment`; a block whose items all resolve to one environment is written there; unresolved or mixed items: block refused and listed. Until the join exists every block is unresolved and the sync writes nothing: the pilot decides whether to wait for the join or accept a stopgap (e.g. a default environment).
 
 ## Out of scope
-A hand-moved block following the stack (ST-16), several accounts or calendars as targets (BL-2), CalDAV (ST-17), `focusTime` properties, attendees, descriptions, recurring events, writing the `personal` environment, a scheduler that runs the sync by itself (the action is called by the existing recompute flow or by the pilot; wiring a timer is a later story).
+A hand-moved block following the stack (ST-16), picking among several calendars of an account (BL-2), CalDAV (ST-17), `focusTime` properties beyond the event type, attendees, descriptions, recurring events, a scheduler that runs the sync by itself (the action is called by the existing recompute flow or by the pilot; wiring a timer is a later story).
 
 ## Tasks (summary; detail in `04_plan.md`)
-T-1 transport verbs and JSON body; T-2 read the marker, written stamp and attendees; T-3 write client (insert, patch, delete) with the ownership guard; T-4 `GoogleAgenda` write side; T-5 action `plan.calendar.sync` (preview or apply); T-6 live S3 checks; T-7 interface button; T-8 contract text and checks.
+T-0 live spike with the pilot (before T-3); T-1 transport verbs and JSON body; T-2 read the marker, written stamp and attendees; T-3 write client (insert, patch, delete) with the ownership guard; T-4 `GoogleAgenda` write side; T-5 action `plan.calendar.sync` (preview or apply, block environment resolver); T-6 live S3 checks; T-7 interface button; T-8 contract text and checks.
