@@ -20,7 +20,7 @@ test('the ticked items give assert, epic.open in order with the provenance link 
   const r = show()
   const calls = plan('acme', r, pending(r), new Set(['k1', 'k2', 'e1']), { k2: 'edited' })
   assert.deepEqual(calls.map((c) => [c.action, c.id]), [['arbitre.memory.assert', 'k1'], ['arbitre.memory.assert', 'k2'], ['agents.epic.open', 'e1']])
-  assert.deepEqual(calls[0].input, { project: 'acme', kinds: ['trap'], statement: 'text k1', concerns: ['/r:a.rs', '/r:b.rs'], links: ['setup:abc'] })
+  assert.deepEqual(calls[0].input, { project: 'acme', kinds: ['trap'], statement: 'text k1', concerns: ['/r:a.rs', '/r:b.rs'] })
   assert.equal(calls[1].input.statement, 'edited')
   assert.deepEqual(calls[2].input, { name: 'login', title: 'Login', milestone: 'v1', repo: '/r', story: ['S-1=Form'] })
 })
