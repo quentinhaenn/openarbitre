@@ -215,7 +215,12 @@ fn the_settings_of_a_plain_and_a_setup_session_are_unchanged() {
     );
     assert_eq!(
         triage["permissions"]["allow"],
-        serde_json::json!(["mcp__arbitre__inbox_list", "mcp__arbitre__inbox_propose"])
+        serde_json::json!([
+            "mcp__arbitre__agents_epic_list",
+            "mcp__arbitre__agents_progress_list",
+            "mcp__arbitre__inbox_list",
+            "mcp__arbitre__inbox_propose"
+        ])
     );
     let keys = |v: &serde_json::Value| -> Vec<String> {
         v.as_object()

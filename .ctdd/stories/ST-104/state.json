@@ -1,25 +1,58 @@
 {
-  "feature": "ST-104 — the inbox triager checks what already exists",
+  "feature": "ST-104 \u2014 the inbox triager checks what already exists",
   "started_at": "2026-12-08T00:00:00+00:00",
   "source": "pilot request 2026-12-08",
   "cycle": "full",
-  "current_phase": 5,
+  "current_phase": 6,
   "phases": {
-    "1_story": { "status": "to_validate", "file": ".ctdd/stories/ST-104/01_story.md" },
-    "2_specs": { "status": "to_validate", "file": ".ctdd/stories/ST-104/02_specs.md" },
-    "3_architecture": { "status": "to_validate", "file": ".ctdd/stories/ST-104/03_architecture.md" },
-    "4_devil_advocate": { "status": "todo", "note": "on the plan, before any code" },
-    "5_plan": { "status": "to_validate", "file": ".ctdd/stories/ST-104/04_plan.md" }
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-104/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-104/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-104/03_architecture.md"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-104/05_devil.md"
+    },
+    "5_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-104/04_plan.md"
+    },
+    "6_implementation": {
+      "status": "done"
+    }
   },
   "ddd_zone": "full",
   "plan": {
     "effort": "size S, about 1.5 h with agents",
     "delivery": "one PR, T-1 to T-3",
-    "watch": "confinement widens by two read-only actions; the repo pin on progress.list is the point to attack"
+    "watch": "read-only widening by two actions; repo pin dropped (05_devil.md, option b)"
   },
   "tasks": {
-    "T-1": { "status": "todo", "note": "ALLOWED to four actions, repo pin, tests" },
-    "T-2": { "status": "todo", "note": "prompt check-first rule, tests" },
-    "T-3": { "status": "todo", "note": "docs/contract/ST-104.md" }
+    "T-1": {
+      "status": "done",
+      "note": "ALLOWED to four actions, tests",
+      "at": "2026-12-08T00:00:00+00:00",
+      "started": "2026-12-08T00:00:00+00:00"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "prompt check-first rule, DATA sentence, triage- ignore, tests",
+      "at": "2026-12-08T00:00:00+00:00",
+      "started": "2026-12-08T00:00:00+00:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "docs/contract/ST-104.md, glossary",
+      "at": "2026-12-08T00:00:00+00:00",
+      "started": "2026-12-08T00:00:00+00:00"
+    }
   }
 }
