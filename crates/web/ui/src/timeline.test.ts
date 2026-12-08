@@ -1,9 +1,9 @@
 // The day timeline rules. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { clock, hours, place, toTimeline } from './timeline.ts'
+import { clock, eventTitle, hours, place, toTimeline } from './timeline.ts'
 
-const e = (from: number, to: number, kind: 'meeting' | 'block' = 'meeting', allDay = false) => ({ from, to, allDay, kind })
+const e = (from: number, to: number, kind: 'meeting' | 'block' = 'meeting', allDay = false, title = '') => ({ from, to, allDay, kind, title })
 
 test('a timeline keeps well-formed events and drops the others', () => {
   const t = toTimeline({ date: '2026-12-07', agenda: 'read', now: 845, events: [{ from: 540, to: 600, kind: 'meeting', all_day: false }, { from: 600, to: 600, kind: 'meeting' }, { from: 1, to: 2, kind: 'other' }, { from: 0, to: 1440, kind: 'meeting', all_day: true }] })!
@@ -33,4 +33,9 @@ test('touching events do not overlap: they neither share a lane nor widen the cl
 test('clock pads the minutes', () => {
   assert.equal(clock(545), '9:05')
   assert.equal(clock(0), '0:00')
+})
+
+test('an event shows its title, trimmed; only an empty title falls back to its kind', () => {
+  const t = toTimeline({ date: 'd', now: 1, events: [{ from: 1, to: 2, kind: 'meeting', title: ' Dentist ' }, { from: 3, to: 4, kind: 'meeting', title: '' }, { from: 5, to: 6, kind: 'block' }] })!
+  assert.deepEqual(t.events.map(eventTitle), ['Dentist', 'Meeting', 'Planned block'])
 })

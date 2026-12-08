@@ -1,7 +1,7 @@
 // The day timeline of Today: pure mappers and layout, no DOM (ST-10). Tested by timeline.test.ts. Times are local minutes of the day; no titles exist.
 import { list, num, str, type Obj } from './api.ts'
 
-export type TEvent = { from: number; to: number; allDay: boolean; kind: 'meeting' | 'block' }
+export type TEvent = { from: number; to: number; allDay: boolean; kind: 'meeting' | 'block'; title: string }
 export type Timeline = { date: string; agenda: string; now: number; events: TEvent[] }
 
 /** `plan.day.timeline`; null when the answer is not a timeline. */
@@ -12,10 +12,13 @@ export function toTimeline(o: Obj): Timeline | null {
   const events = list(o, 'events').flatMap((e): TEvent[] => {
     const [from, to] = [num(e, 'from'), num(e, 'to')]
     const kind = str(e, 'kind')
-    return from !== undefined && to !== undefined && to > from && (kind === 'meeting' || kind === 'block') ? [{ from, to, allDay: e.all_day === true, kind }] : []
+    return from !== undefined && to !== undefined && to > from && (kind === 'meeting' || kind === 'block') ? [{ from, to, allDay: e.all_day === true, kind, title: (str(e, 'title') ?? '').trim() }] : []
   })
   return { date, agenda: str(o, 'agenda') ?? 'none', now, events }
 }
+
+/** The event's own title; "Meeting" or "Planned block" when it has none. */
+export const eventTitle = (e: Pick<TEvent, 'kind' | 'title'>) => e.title || (e.kind === 'block' ? 'Planned block' : 'Meeting')
 
 /** `H:MM` of a minute of the day. */
 export const clock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`
