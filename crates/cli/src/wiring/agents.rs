@@ -37,6 +37,8 @@ pub(crate) use exec::store_path;
 mod limit;
 #[path = "agents_orchestrator.rs"]
 mod orchestrator;
+#[path = "agents_phase_docs.rs"]
+mod phase_docs;
 #[path = "agents_pilot.rs"]
 mod pilot;
 #[path = "agents_progress.rs"]
@@ -917,6 +919,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
         .chain(orchestrator::descriptors())
         .chain(chantier::descriptors())
         .chain(progress::descriptors())
+        .chain(phase_docs::descriptors())
         .chain(end::descriptors())
         .chain(epic::descriptors())
         .chain(roadmap::descriptors())
@@ -972,6 +975,7 @@ impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
                 session::SESSION_LIMIT => session::session_limit(&input, ctx).await,
                 n if chantier::NAMES.contains(&n) => self.chantier_action(n, &input, ctx).await,
                 progress::LIST => self.progress_list(&input, ctx).await,
+                n if phase_docs::NAMES.contains(&n) => self.phase_docs_action(n, &input, ctx).await,
                 n if end::NAMES.contains(&n) => self.end_action(n, &input, ctx).await,
                 n if epic::NAMES.contains(&n) => self.epic_action(n, &input, ctx).await,
                 roadmap::LEFT => self.roadmap_left(&input, ctx).await,

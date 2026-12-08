@@ -39,7 +39,7 @@ pub(super) struct Row {
 #[derive(Default)]
 pub struct Parsed {
     /// `(name, state, reason)`; the reason is empty unless the step is skipped.
-    steps: Vec<(String, &'static str, String)>,
+    pub(super) steps: Vec<(String, &'static str, String)>,
     tasks: Vec<Task>,
     /// `plan.{effort, delivery, watch}` of the file, empty when absent.
     plan: [String; 3],
@@ -304,16 +304,16 @@ fn unreadable(story: &str, source: &str) -> Value {
 }
 
 /// A regular file of at most 1 MiB, never through a symlink (RG-ST52-1).
-fn regular(path: &Path) -> Option<std::fs::Metadata> {
+pub(super) fn regular(path: &Path) -> Option<std::fs::Metadata> {
     let m = std::fs::symlink_metadata(path).ok()?;
     (m.is_file() && m.len() <= MAX_BYTES).then_some(m)
 }
 
-fn plain_dir(path: &Path) -> bool {
+pub(super) fn plain_dir(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir())
 }
 
-fn names(dir: &Path) -> Vec<String> {
+pub(super) fn names(dir: &Path) -> Vec<String> {
     let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
     let mut out: Vec<String> = entries
         .filter_map(|e| e.file_name().into_string().ok())
@@ -323,22 +323,28 @@ fn names(dir: &Path) -> Vec<String> {
 }
 
 /// `<repo>/.ctdd/stories`, when no symlink is on the way.
-fn stories_of(repo: &Path) -> Option<PathBuf> {
+pub(super) fn stories_of(repo: &Path) -> Option<PathBuf> {
     let ctdd = repo.join(".ctdd");
     let stories = ctdd.join("stories");
     (plain_dir(&ctdd) && plain_dir(&stories)).then_some(stories)
 }
 
-/// RG-ST52-1: the checkout and `<repo>/.claude/worktrees/*` are read alike; per story the file
-/// with the latest mtime wins (an unreadable one loses). One cap of 200 story directories per
-/// repo, checkout first.
-fn repo_rows(repo: &Path) -> Vec<Row> {
+/// The checkout and its `.claude/worktrees/*` (no symlink on the way), checkout first.
+pub(super) fn roots_of(repo: &Path) -> Vec<PathBuf> {
     let mut roots = vec![repo.to_path_buf()];
     let wt = repo.join(".claude/worktrees");
     if plain_dir(&repo.join(".claude")) && plain_dir(&wt) {
         let more = names(&wt).into_iter().take(MAX_DIRS).map(|n| wt.join(n));
         roots.extend(more.filter(|r| plain_dir(r)));
     }
+    roots
+}
+
+/// RG-ST52-1: the checkout and `<repo>/.claude/worktrees/*` are read alike; per story the file
+/// with the latest mtime wins (an unreadable one loses). One cap of 200 story directories per
+/// repo, checkout first.
+fn repo_rows(repo: &Path) -> Vec<Row> {
+    let roots = roots_of(repo);
     let mut budget = MAX_DIRS;
     let mut best: std::collections::BTreeMap<String, (SystemTime, Row)> = Default::default();
     for root in roots {
@@ -456,7 +462,7 @@ async fn store_rows<S: Store>(
 }
 
 /// RG-ST52-1: absolute paths without `..`, at most 20; else `input_invalid`.
-fn check(repos: &[String]) -> Result<(), ActionError> {
+pub(super) fn check(repos: &[String]) -> Result<(), ActionError> {
     let bad = |p: &String| {
         let path = Path::new(p);
         !path.is_absolute() || path.components().any(|c| c == Component::ParentDir)

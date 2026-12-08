@@ -1,0 +1,11 @@
+# ST-88 zones (reduced scope, 05_devil.md): format in CONTRIBUTING.md. No Full file is touched.
+Std = [
+  "crates/cli/src/wiring/agents_phase_docs.rs",
+  "crates/cli/src/wiring/agents_phase_docs_tests.rs",
+  "crates/cli/src/wiring/agents.rs",
+  "crates/cli/src/wiring/agents_progress.rs",
+]
+Gen = [
+  "crates/web/ui/src/screens/Progress.tsx",
+  "crates/web/ui/src/progress.ts",
+]
