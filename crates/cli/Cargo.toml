@@ -30,6 +30,8 @@ tiny_http = { workspace = true }
 [dev-dependencies]
 # `ready` (single-poll store futures) is behind `sim`.
 arbitre-core = { version = "0.1.0", path = "../core", features = ["sim"] }
+# `SimAgenda`: the conformance table of the calendar port runs on it and on Google.
+arbitre-plan = { version = "0.1.0", path = "../plan", features = ["sim"] }
 proptest = { workspace = true }
 
 [features]

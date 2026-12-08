@@ -40,9 +40,9 @@ pub struct CalEvent {
 pub struct FormatError(pub &'static str);
 
 /// Private extended property marking a block written by the tool.
-const OWN_MARK: &str = "openarbitre.block";
+pub(crate) const OWN_MARK: &str = "openarbitre.block";
 /// Private extended property holding `<start>/<end>` epoch ms of the span last written.
-const WRITTEN: &str = "openarbitre.written";
+pub(crate) const WRITTEN: &str = "openarbitre.written";
 
 /// Events of one `events.list` response; cancelled items are dropped.
 pub fn map_page(body: &Value, zone: &TimeZone) -> Result<Vec<CalEvent>, FormatError> {
@@ -83,16 +83,18 @@ fn map_item(item: &Value, zone: &TimeZone) -> Result<Option<CalEvent>, FormatErr
 /// well-formed key, `id == event_id(key)`, no recurring instance, organised by the pilot, no
 /// other attendee (RG-ST15B-1).
 pub fn own_key(item: &Value) -> Option<String> {
-    let key = item["extendedProperties"]["private"][OWN_MARK].as_str()?;
+    let key = marked_key(item)?;
     let only_me = item["attendees"]
         .as_array()
         .is_none_or(|a| a.iter().all(|x| x["self"] == true));
-    (well_formed(key)
-        && event_id(key).as_deref() == item["id"].as_str()
-        && item["recurringEventId"].is_null()
-        && item["organizer"]["self"] == true
-        && only_me)
+    (item["recurringEventId"].is_null() && item["organizer"]["self"] == true && only_me)
         .then(|| key.into())
+}
+
+/// The marker's key when well formed and `item`'s id is `event_id(key)`.
+pub(crate) fn marked_key(item: &Value) -> Option<&str> {
+    let key = item["extendedProperties"]["private"][OWN_MARK].as_str()?;
+    (well_formed(key) && event_id(key).as_deref() == item["id"].as_str()).then_some(key)
 }
 
 /// `<start>/<end>` epoch ms of the stamp, `None` when missing or garbled.
