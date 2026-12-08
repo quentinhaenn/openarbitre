@@ -93,7 +93,8 @@ pub fn launch_args(spec: &LaunchSpec) -> Vec<String> {
         .into(),
     );
     if let Some(t) = &spec.tools {
-        a.extend(["--restricted", "--tools", t].map(String::from));
+        // One `--tools=<list>` argument: `claude --bg` drops an empty argument, leaving no MCP tool (ST-94 live test).
+        a.extend(["--restricted".to_string(), format!("--tools={t}")]);
     }
     if let Some(p) = &spec.prompt {
         a.extend(["--".to_string(), p.clone()]);
