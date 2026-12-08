@@ -354,6 +354,40 @@ fn case_34_create_with_an_empty_span_or_a_malformed_key_is_refused() {
     assert!(own(&sim).is_empty());
 }
 
+/// The calendar crate's table (`eventid::well_formed`): the simulator must agree.
+#[test]
+fn the_simulator_judges_a_key_like_the_calendar_crate() {
+    for ok in ["2026-12-08/daily", "2026-02-28/0a1b2c", "2026-12-08/a/b"] {
+        let sim = SimAgenda::default();
+        let b = Block {
+            key: ok.into(),
+            ..block(K1, 10, 11)
+        };
+        assert!(ready(sim.create(&b)).is_ok(), "{ok}");
+    }
+    for bad in [
+        "",
+        "no-slash",
+        "2026-13-40/x",
+        "2026-02-30/x",
+        "2026-12-08/",
+        "2026-12-08",
+        "2026-1-8/x",
+        "2026-12-08x/y",
+    ] {
+        let sim = SimAgenda::default();
+        let b = Block {
+            key: bad.into(),
+            ..block(K1, 10, 11)
+        };
+        assert_eq!(ready(sim.create(&b)), Err(AgendaError::Refused), "{bad}");
+        let mut e = ev("m", 9, 10);
+        e.own = true;
+        sim.add_marked(e, bad, "t", None);
+        assert!(own(&sim).is_empty(), "{bad}");
+    }
+}
+
 #[test]
 fn update_patches_the_title_alone_or_with_the_span_and_rearms_written() {
     let sim = SimAgenda::default();
