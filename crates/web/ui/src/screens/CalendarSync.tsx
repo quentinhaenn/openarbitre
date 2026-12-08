@@ -38,6 +38,7 @@ export function CalendarSync() {
       <div className="flex items-center gap-2">
         <Button size="sm" disabled={!previewReal} title={previewReal ? undefined : 'This server cannot write planned blocks to a calendar yet.'} onClick={() => void preview()}><Icon className="size-3.5" aria-hidden />Sync to calendar</Button>
         {sync && <Button size="sm" v="ghost" onClick={() => setSync(null)}>Close</Button>}
+        <span className="text-xs text-zinc-600">Shows a preview first; a task needs a project to reach the calendar.</span>
       </div>
       {sync && (
         <div role="region" aria-label="Calendar changes" className="space-y-2 rounded-md border border-zinc-200 p-3 text-[13px]">

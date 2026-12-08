@@ -1,0 +1,8 @@
+# ST-87 zones: web UI only, all Gen.
+Gen = [
+  "crates/web/ui/src/onboarding.ts",
+  "crates/web/ui/src/onboarding.test.ts",
+  "crates/web/ui/src/screens/GetStarted.tsx",
+  "crates/web/ui/src/screens/Overview.tsx",
+  "crates/web/ui/src/screens/CalendarSync.tsx",
+]

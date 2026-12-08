@@ -8,6 +8,7 @@ import { href } from '../route.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Card, Empty, NotYet } from '../ui.tsx'
 import { hm } from '../model.ts'
+import { GetStarted } from './GetStarted.tsx'
 import { ACTION as LIMITS, blockedText } from '../usage.ts'
 import type { Orchestrator } from '../orchestrator.ts'
 import { MyAgent } from './MyAgent.tsx'
@@ -75,6 +76,7 @@ export function Overview() {
         <Kpi label="Planned today" value={minutes} to={href({ page: 'today' })} />
         <Card className="border-dashed bg-zinc-50 px-4 py-3.5 text-zinc-600" aria-disabled="true"><p className="text-xs font-medium">Pull requests for you</p><p className="mt-1 text-[28px] leading-none font-semibold">–</p><p className="mt-2 text-xs">Not implemented yet (ST-53)</p></Card>
       </div>
+      <GetStarted />
       <MyAgent />
       {pr.real ? (
         <section aria-label="Projects" className="space-y-3">

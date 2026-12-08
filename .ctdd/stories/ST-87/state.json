@@ -1,0 +1,17 @@
+{
+  "feature": "ST-87 — onboarding and in-app help",
+  "started_at": "2026-12-08T00:00:00+00:00",
+  "cycle": "light",
+  "current_phase": 7,
+  "phases": {
+    "1_story": { "status": "validated", "file": ".ctdd/stories/ST-87/01_story.md", "note": "light cycle; amended by 05_devil.md" },
+    "7_implementation": { "status": "validated", "note": "T-2..T-4 in one PR" },
+    "8_review": { "status": "skipped", "note": "code review deferred to a grouped review (pilot decision 2026-12-08)" }
+  },
+  "tasks": {
+    "T-1": { "status": "done", "note": "dropped by 05_devil.md: no server change", "at": "2026-12-08T16:00:00Z" },
+    "T-2": { "status": "done", "note": "onboarding.ts rows + tests", "at": "2026-12-08T16:00:00Z", "started": "2026-12-08T15:30:00Z" },
+    "T-3": { "status": "done", "note": "GetStarted card, Hide, on Overview", "at": "2026-12-08T16:00:00Z", "started": "2026-12-08T15:40:00Z" },
+    "T-4": { "status": "done", "note": "sync note in CalendarSync, reload note in card", "at": "2026-12-08T16:00:00Z", "started": "2026-12-08T15:50:00Z" }
+  }
+}
