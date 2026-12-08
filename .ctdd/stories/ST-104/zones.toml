@@ -1,0 +1,2 @@
+# ST-104 zones: authorization and prompt files are not listed, so they stay Full (the default).
+Gen = []
