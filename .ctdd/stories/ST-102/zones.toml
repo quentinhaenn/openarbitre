@@ -1,0 +1,12 @@
+# ST-102 zones: same files and zones as ST-86 (raised, never lowered).
+Std = [
+  "crates/cli/src/wiring/agents.rs",
+  "crates/cli/src/wiring/agents_roadmap.rs",
+  "crates/cli/src/wiring/agents_roadmap_tests.rs",
+  "crates/cli/src/wiring/agents_dates.rs",
+  "crates/cli/src/wiring/agents_dates_tests.rs",
+]
+Gen = [
+  "crates/web/ui/src/left.ts",
+  "crates/web/ui/src/screens/Progress.tsx",
+]

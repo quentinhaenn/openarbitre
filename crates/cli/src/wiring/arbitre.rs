@@ -19,6 +19,8 @@ mod dirs;
 mod environment;
 #[path = "arbitre_item.rs"]
 mod item;
+#[path = "item_project.rs"]
+mod item_project;
 #[path = "arbitre_memory.rs"]
 mod memory;
 #[path = "arbitre_memory_vocab.rs"]

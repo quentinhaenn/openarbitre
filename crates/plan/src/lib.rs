@@ -117,6 +117,15 @@ fn change_props() -> Vec<Property> {
     ]
 }
 
+fn project_prop() -> Property {
+    prop(
+        "project",
+        "Project name, matched exactly (1 to 64 characters); changing it on an existing item is the pilot's.",
+        false,
+        text_schema(1, Some(64)),
+    )
+}
+
 fn title_prop(required: bool) -> Property {
     prop("title", "Title.", required, text_schema(1, Some(200)))
 }
@@ -167,6 +176,7 @@ pub(crate) fn item_props(with_status: bool) -> Vec<Property> {
         ),
         prop("moves", "Where `apply` would move it.", false, text()),
         prop("planned", "Planned day or `not planned`.", true, text()),
+        prop("project", "Project name, when set.", false, text()),
         prop("public", "Public subject, when set.", false, text()),
         prop("position", "Place in your stack.", false, int()),
         prop("score", "Score.", false, int()),
@@ -374,6 +384,11 @@ impl Pile {
             .filter(|p| item::valid_subject(p))
     }
 
+    /// The project name when stored.
+    fn project(&self, id: &str) -> Option<String> {
+        self.record(id).and_then(item::project_of)
+    }
+
     /// The extension of `item`, defaults when it has none (or an undecodable one).
     fn ext(&self, item: &Item) -> Extension {
         self.record(&item.id)
@@ -418,6 +433,9 @@ impl Pile {
         );
         if let (Value::Object(o), Some(p)) = (&mut doc, self.public(&item.id)) {
             o.insert("public".into(), Value::Str(p));
+        }
+        if let (Value::Object(o), Some(p)) = (&mut doc, self.project(&item.id)) {
+            o.insert("project".into(), Value::Str(p));
         }
         doc
     }
@@ -514,6 +532,13 @@ async fn add<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Act
     if let Some(m) = minutes_of(input) {
         (ext.duration, ext.origin) = (m, Origin::Fixed);
     }
+    let project = str_of(input, "project");
+    if project.is_some_and(|p| !item::valid_project(p)) {
+        return Err(ActionError::refusal(
+            "project_invalid",
+            "project: 1 to 64 characters, no control character",
+        ));
+    }
     let device = ctx.store.device().await.map_err(map_store)?;
     let id = arbitre_core::item_id(&format!("{}-{}", device.hex(), ctx.clock.now()), 0);
     let op = ItemOp::Create {
@@ -527,7 +552,15 @@ async fn add<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Act
         on_behalf_of_user: false,
         options: vec![],
     };
-    write(&ctx.store, own_changes(&id, &ext), &[op]).await?;
+    let mut own = own_changes(&id, &ext);
+    if let Some(p) = project {
+        own.push((
+            "item".to_string(),
+            id.clone(),
+            item::project_change(Some(p)),
+        ));
+    }
+    write(&ctx.store, own, &[op]).await?;
     shown(ctx, &id, false, None).await
 }
 
@@ -561,7 +594,18 @@ async fn edit<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Ac
         remove_planned: str_of(input, "remove_planned") == Some("yes"),
         public: str_of(input, "public").map(String::from),
         remove_public: str_of(input, "remove_public") == Some("yes"),
+        project: str_of(input, "project").map(String::from),
+        remove_project: str_of(input, "remove_project") == Some("yes"),
     };
+    // Changing a project is the pilot's (ST-101 05_devil.md).
+    if (edit.project.is_some() || edit.remove_project)
+        && (ctx.author == arbitre_core::Author::Assistant || ctx.caller.is_some())
+    {
+        return Err(ActionError::refusal(
+            "pilot_only",
+            "changing the project of an item is the pilot's",
+        ));
+    }
     let (new, op) = check_edit(item, ext, &edit)?;
     let mut own = if new != ext || pile.record(&item.id).is_none() {
         own_changes(&item.id, &new)
@@ -580,6 +624,13 @@ async fn edit<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Ac
             "item".to_string(),
             item.id.clone(),
             item::public_change(edit.public.as_deref()),
+        ));
+    }
+    if edit.project.is_some() || edit.remove_project {
+        own.push((
+            "item".to_string(),
+            item.id.clone(),
+            item::project_change(edit.project.as_deref()),
         ));
     }
     own.extend(actions::clear_shown(ctx, &item.id).await?);
@@ -680,7 +731,7 @@ impl<S: Store> Module<S> for Plan {
                 mutating,
             )
         };
-        let mut add_in = vec![title_prop(true), type_prop(false)];
+        let mut add_in = vec![title_prop(true), type_prop(false), project_prop()];
         add_in.extend(change_props());
         let mut edit_in = vec![id_prop(), title_prop(false), type_prop(false)];
         edit_in.extend(change_props());
@@ -707,6 +758,13 @@ impl<S: Store> Module<S> for Plan {
             "Public subject shown to colleagues on the calendar block: 1 to 40 letters, digits, spaces or - _ . , & / ( ) ' +.",
             false,
             text_schema(1, Some(200)),
+        ));
+        edit_in.push(project_prop());
+        edit_in.push(prop(
+            "remove_project",
+            "Remove the project (the pilot's).",
+            false,
+            words(&["yes"]),
         ));
         edit_in.push(prop(
             "remove_public",

@@ -8,9 +8,9 @@ export const SET = 'agents.roadmap.dates.set'
 
 export type Counts = { stories: number; tasks: number; gestures: number }
 export type LeftStory = { id: string; title: string; state: string; steps: { name: string; state: string }[]; tasks: { id: string; note: string }[]; gestures: string[] }
-export type LeftEpic = { name: string; title: string; stories: LeftStory[] }
-export type LeftMilestone = Counts & { milestone: string; done: boolean; target?: string; afterEnd: boolean; epics: LeftEpic[] }
-export type LeftBlock = Counts & { repo: string; end?: string; milestones: LeftMilestone[] }
+export type LeftEpic = { name: string; title: string; end?: string; afterTarget: boolean; overdue: boolean; stories: LeftStory[] }
+export type LeftMilestone = Counts & { milestone: string; done: boolean; target?: string; epics: LeftEpic[] }
+export type LeftBlock = Counts & { repo: string; milestones: LeftMilestone[] }
 export type Left = { blocks: LeftBlock[]; totals: Counts; reason?: string }
 
 const counts = (o: Obj): Counts => ({ stories: num(o, 'stories_left') ?? 0, tasks: num(o, 'tasks_left') ?? 0, gestures: num(o, 'gestures_waiting') ?? 0 })
@@ -26,15 +26,13 @@ export function toLeft(d: Obj): Left {
   })
   const blocks = list(d, 'blocks').map((b) => ({
     repo: str(b, 'repo') ?? '',
-    end: str(b, 'end'),
     ...counts(b),
     milestones: list(b, 'milestones').map((m) => ({
       milestone: str(m, 'milestone') ?? '',
       done: m.done === true,
       target: str(m, 'target'),
-      afterEnd: m.after_end === true,
       ...counts(m),
-      epics: list(m, 'epics').map((e) => ({ name: str(e, 'name') ?? '', title: str(e, 'title') ?? '', stories: list(e, 'stories').map(story) })),
+      epics: list(m, 'epics').map((e) => ({ name: str(e, 'name') ?? '', title: str(e, 'title') ?? '', end: str(e, 'end'), afterTarget: e.after_target === true, overdue: e.overdue === true, stories: list(e, 'stories').map(story) })),
     })),
   }))
   const totals = d.totals && typeof d.totals === 'object' ? counts(d.totals as Obj) : { stories: 0, tasks: 0, gestures: 0 }

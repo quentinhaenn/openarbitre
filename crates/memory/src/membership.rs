@@ -72,7 +72,7 @@ impl Buckets {
 
 /// Project of a request: the first rule that matches wins, even when it finds no owner
 /// (RG-ST49-1.3).
-fn request_owner<'a>(
+pub fn request_owner<'a>(
     projects: &'a [Project],
     r: &Request,
     same: &impl Fn(&str, &str) -> bool,

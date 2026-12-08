@@ -61,15 +61,15 @@
       "pr": 1
     },
     "T-3": {
-      "status": "todo",
-      "note": "write client, is_own guard, If-Match, no suffix fallback (after T-0)",
-      "at": "2026-12-08T00:00:00Z",
+      "status": "done",
+      "note": "write client in google/write.rs: guard, If-Match, no mail, 409 restore, focusTime fallback; PR A2",
+      "at": "2026-12-08T18:00:00Z",
       "pr": 1
     },
     "T-4": {
-      "status": "todo",
-      "note": "GoogleAgenda write side",
-      "at": "2026-12-08T00:00:00Z",
+      "status": "done",
+      "note": "GoogleAgenda write side, explicit bindings only, shared port table on sim and Google; one target until Block carries its environment (PR B); PR A2",
+      "at": "2026-12-08T18:00:00Z",
       "pr": 1
     },
     "T-5": {

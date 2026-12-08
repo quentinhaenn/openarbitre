@@ -397,9 +397,6 @@ function WhatsLeft() {
       {groups.map((g) => (
         <div key={g.project} className="space-y-2">
           <h2 className="text-sm font-semibold text-zinc-900">{g.project} <span className="font-normal text-zinc-600">{countsLine(g.counts)}</span></h2>
-          {g.blocks.map((b) => (
-            <p key={b.repo} className="flex items-center gap-2 text-xs text-zinc-700"><span className="truncate">{b.repo}</span><DateInput key={b.end ?? ''} label={`End of ${b.repo}`} value={b.end ?? ''} input={{ repo: b.repo }} /></p>
-          ))}
           {g.blocks.flatMap((b) => b.milestones).map((m, i) => (
             <Card key={`${m.milestone}-${i}`} className="overflow-hidden">
               <details open={!m.done}>
@@ -407,12 +404,17 @@ function WhatsLeft() {
                 <p className="flex flex-wrap items-center gap-2 px-4 pb-2 text-xs text-zinc-700">
                   <span>{m.target ? `Target ${dayWords(m.target)}` : 'No target'}</span>
                   <DateInput key={m.target ?? ''} label={`Target of ${m.milestone}`} value={m.target ?? ''} input={{ milestone: m.milestone }} />
-                  {m.afterEnd && <span className="font-medium text-amber-900">after the end date</span>}
                 </p>
                 {m.done && <p className="px-4 pb-2.5 text-xs text-zinc-600">Nothing left in this milestone.</p>}
                 {m.epics.map((e) => (
                   <div key={e.name}>
-                    <p className="bg-zinc-50 px-4 py-2 text-xs font-semibold text-zinc-800">Epic: {e.title}</p>
+                    <p className="flex flex-wrap items-center gap-2 bg-zinc-50 px-4 py-2 text-xs text-zinc-700">
+                      <span className="font-semibold text-zinc-800">Epic: {e.title}</span>
+                      <span>{e.end ? `Ends ${dayWords(e.end)}` : 'No end date'}</span>
+                      <DateInput key={e.end ?? ''} label={`End of ${e.title}`} value={e.end ?? ''} input={{ epic: e.name }} />
+                      {e.afterTarget && <span className="font-medium text-amber-900">after the milestone target</span>}
+                      {e.overdue && <span className="font-medium text-amber-900">overdue</span>}
+                    </p>
                     <ul>{e.stories.map((s) => <LeftStoryRow key={s.id} s={s} reviewable={reviewable.has(s.id.toLowerCase())} />)}</ul>
                   </div>
                 ))}

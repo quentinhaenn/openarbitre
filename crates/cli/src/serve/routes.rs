@@ -7,8 +7,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Catalog, Category, Forge, Value, conforms, decode,
-    document, encode,
+    ActionDescriptor, ActionError, Author, Catalog, Category, Forge, Schema, Value, conforms,
+    decode, document, encode,
 };
 use arbitre_sqlite::SqliteStore;
 
@@ -496,9 +496,14 @@ fn action_list(catalog: &Catalog) -> Value {
         .iter()
         .map(|a| {
             let s = |x: &str| Value::Str(x.into());
+            let inputs = match &a.input {
+                Schema::Object(props) => props.iter().map(|p| s(&p.name)).collect(),
+                _ => vec![],
+            };
             Value::Object(
                 [
                     ("name".to_string(), s(&a.name)),
+                    ("inputs".into(), Value::List(inputs)),
                     ("summary".into(), s(&a.summary)),
                     ("mutating".into(), Value::Bool(a.mutating)),
                     ("pilot_only".into(), Value::Bool(a.pilot_only)),
