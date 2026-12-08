@@ -89,12 +89,21 @@ fn items_of(pile: &Pile, date: &str) -> Vec<DrawItem> {
         .collect()
 }
 
-/// `plan.blocks`.
-pub(crate) async fn blocks<S: Store>(
+/// The days of a window ready to draw (shared with `plan.blocks.*`).
+pub(crate) struct Prepared {
+    pub pile: Pile,
+    pub cals: Vec<day::DayCalendar>,
+    pub inputs: Vec<DayInput>,
+    pub source: &'static str,
+    pub in_window: usize,
+    pub tz: jiff::tz::TimeZone,
+}
+
+pub(crate) async fn prepare<S: Store>(
     input: &Value,
     ctx: &Context<'_, S>,
     agenda: Option<&dyn Agenda>,
-) -> Result<Value, ActionError> {
+) -> Result<Prepared, ActionError> {
     let today = today(ctx.clock);
     let (from, span) = window_input(input)?;
     let (from, n) = week::window(&today, from, span).map_err(window_error)?;
@@ -125,6 +134,30 @@ pub(crate) async fn blocks<S: Store>(
             Some((c, input))
         })
         .unzip();
+    Ok(Prepared {
+        pile,
+        cals,
+        inputs,
+        source,
+        in_window,
+        tz,
+    })
+}
+
+/// `plan.blocks`.
+pub(crate) async fn blocks<S: Store>(
+    input: &Value,
+    ctx: &Context<'_, S>,
+    agenda: Option<&dyn Agenda>,
+) -> Result<Value, ActionError> {
+    let Prepared {
+        pile,
+        cals,
+        inputs,
+        source,
+        in_window,
+        tz,
+    } = prepare(input, ctx, agenda).await?;
     let drawings = draw::draw_days(&inputs, &[]); // pins come from the calendar (ST-15b)
     let days: Vec<Value> = cals
         .iter()

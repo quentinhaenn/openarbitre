@@ -75,7 +75,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
 
 /// Store file of this process (`--store`, `ARBITRE_STORE`, default): the executor keeps its
 /// files beside it.
-pub(super) fn store_path() -> Result<PathBuf, ActionError> {
+pub(crate) fn store_path() -> Result<PathBuf, ActionError> {
     let args: Vec<String> = std::env::args_os()
         .skip(1)
         .map(|a| a.to_string_lossy().into_owned())

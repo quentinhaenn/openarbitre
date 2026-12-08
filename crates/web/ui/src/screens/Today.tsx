@@ -7,6 +7,7 @@ import { outcomeLine } from '../card.ts'
 import { requestLink } from '../day.ts'
 import { DAY_NEEDS, TIMELINE_NEEDS, WEEK_NEEDS } from '../greyed.ts'
 import { addInput, ITEM_PROJECT, NO_PROJECT, PROJECT_ADD, PROJECT_EDIT, projectEdit, projectLabel, toItemProjects } from '../projects.ts'
+import { CalendarSync } from './CalendarSync.tsx'
 import { DayView } from './Day.tsx'
 import { TimelineView } from './Timeline.tsx'
 import { WeekView } from './Week.tsx'
@@ -136,6 +137,7 @@ export function Today() {
             {dayReal && <DayView />}
           </>
         )}
+        <CalendarSync />
       </Card>
       <Card className="overflow-hidden">
         <CardHead title="In order" sub="The server's order. Drag a task by its handle, or focus the handle and press the up or down arrow; the buttons do the same." />

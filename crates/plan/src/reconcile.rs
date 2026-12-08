@@ -102,6 +102,7 @@ mod tests {
             title: title.into(),
             start: s * MIN,
             end: e * MIN,
+            environment: None,
         }
     }
 
@@ -120,6 +121,7 @@ mod tests {
             start: s * MIN,
             end: e * MIN,
             written: written.map(|(a, z)| (a * MIN, z * MIN)),
+            environment: None,
         }
     }
 

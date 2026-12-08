@@ -59,6 +59,8 @@ pub struct Block {
     pub title: String,
     pub start: i64,
     pub end: i64,
+    /// `employer` or `personal`: the account that gets it; `None` is routed by nobody (ST-15b).
+    pub environment: Option<String>,
 }
 
 /// An event of the tool as `Agenda::own_blocks` reads it. `written` is the span the tool last
@@ -71,6 +73,8 @@ pub struct OwnBlock {
     pub start: i64,
     pub end: i64,
     pub written: Option<(i64, i64)>,
+    /// The environment whose account holds it.
+    pub environment: Option<String>,
 }
 
 /// Changes to an own block; `None` leaves a field as is. Patching the span re-arms `written`.
@@ -85,6 +89,15 @@ pub trait Agenda {
     /// False when no account is behind the agenda: the day then reads as `none`.
     fn connected(&self) -> bool {
         true
+    }
+    /// True when `environment` has an explicitly bound, connected account to write to (ST-15b).
+    fn writable(&self, _environment: &str) -> bool {
+        true
+    }
+    /// `focusTime` or `plain`: the kind written for `environment`; `focusTime` until a write has
+    /// shown the account refuses it.
+    fn kind(&self, _environment: &str) -> &'static str {
+        "focusTime"
     }
     /// Every event overlapping `[from, to)`.
     fn events(&self, from: i64, to: i64) -> LocalBoxFuture<'_, Result<Vec<Event>, AgendaError>>;
@@ -112,6 +125,12 @@ pub trait Agenda {
 impl<A: Agenda + ?Sized> Agenda for alloc::rc::Rc<A> {
     fn connected(&self) -> bool {
         (**self).connected()
+    }
+    fn writable(&self, environment: &str) -> bool {
+        (**self).writable(environment)
+    }
+    fn kind(&self, environment: &str) -> &'static str {
+        (**self).kind(environment)
     }
     fn events(&self, from: i64, to: i64) -> LocalBoxFuture<'_, Result<Vec<Event>, AgendaError>> {
         (**self).events(from, to)
@@ -157,6 +176,7 @@ mod sim {
         key: String,
         title: String,
         written: Option<(i64, i64)>,
+        environment: Option<String>,
         /// An attendee other than the pilot: no longer an own block.
         guest: bool,
     }
@@ -167,6 +187,8 @@ mod sim {
         next: u32,
         failure: Option<AgendaError>,
         disconnected: bool,
+        /// Environments with a bound account; `None`: all.
+        bound: Option<Vec<String>>,
     }
 
     /// `<YYYY-MM-DD>/<token>`: a real date, a non-empty token (as the calendar crate's).
@@ -208,6 +230,7 @@ mod sim {
                 key: key.into(),
                 title: title.into(),
                 written,
+                environment: None,
                 guest: false,
             };
             self.state.borrow_mut().events.push((event, Some(marker)));
@@ -246,6 +269,12 @@ mod sim {
             self.state.borrow_mut().disconnected = !on;
         }
 
+        /// Only these environments have a bound account.
+        pub fn bind_only(&self, environments: &[&str]) {
+            let list = environments.iter().map(|e| String::from(*e)).collect();
+            self.state.borrow_mut().bound = Some(list);
+        }
+
         pub fn set_failure(&self, failure: Option<AgendaError>) {
             self.state.borrow_mut().failure = failure;
         }
@@ -258,6 +287,13 @@ mod sim {
     impl Agenda for SimAgenda {
         fn connected(&self) -> bool {
             !self.state.borrow().disconnected
+        }
+
+        fn writable(&self, environment: &str) -> bool {
+            let st = self.state.borrow();
+            st.bound
+                .as_ref()
+                .is_none_or(|b| b.iter().any(|e| e == environment))
         }
 
         fn events(
@@ -299,6 +335,7 @@ mod sim {
                             start: e.start,
                             end: e.end,
                             written: m.written,
+                            environment: m.environment.clone(),
                         })
                     })
                     .collect())
@@ -311,12 +348,16 @@ mod sim {
         ) -> LocalBoxFuture<'a, Result<String, AgendaError>> {
             Box::pin(async move {
                 self.check()?;
+                let unbound = block
+                    .environment
+                    .as_deref()
+                    .is_some_and(|e| !self.writable(e));
                 let mut st = self.state.borrow_mut();
                 let taken = st
                     .events
                     .iter()
                     .any(|(_, m)| m.as_ref().is_some_and(|m| m.key == block.key));
-                if block.end <= block.start || !well_formed(&block.key) || taken {
+                if block.end <= block.start || !well_formed(&block.key) || taken || unbound {
                     return Err(AgendaError::Refused);
                 }
                 st.next += 1;
@@ -335,6 +376,7 @@ mod sim {
                     key: block.key.clone(),
                     title: block.title.clone(),
                     written: Some((block.start, block.end)),
+                    environment: block.environment.clone(),
                     guest: false,
                 };
                 st.events.push((event, Some(marker)));

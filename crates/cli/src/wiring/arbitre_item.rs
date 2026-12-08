@@ -441,6 +441,39 @@ fn item_project(env: &Env<'_>) -> Result<Value, ActionError> {
     Ok(object([("items", Value::List(rows.collect()))]))
 }
 
+/// The environment of each item whose project is known (ST-15b); `None` when the store cannot
+/// be read. Opens the store itself: the plan module holds no handle on it.
+pub fn item_environments(_ids: &[String]) -> Option<BTreeMap<String, String>> {
+    let path = crate::modules::agents::store_path().ok()?;
+    let store = crate::store::open_existing(&path).ok()??;
+    let modules = crate::modules::all();
+    let clock = crate::clock::SystemClock;
+    let env = Env {
+        store: &store,
+        clock: &clock,
+        author: arbitre_core::Author::CliUser,
+        modules: &modules,
+        #[cfg(feature = "test-actions")]
+        caller: None,
+    };
+    let facts = project_facts(&env).ok()?;
+    let projects = wait(ops::projects(&store)).ok()?;
+    let seen = RefCell::new(BTreeMap::new());
+    let same = |a: &str, b: &str| {
+        *seen
+            .borrow_mut()
+            .entry((a.to_string(), b.to_string()))
+            .or_insert_with(|| same_dir(a, b))
+    };
+    let rows = resolve(&facts, &projects, &same);
+    Some(
+        (rows.into_iter())
+            .filter(|r| !r.environment.is_empty())
+            .map(|r| (r.id, r.environment))
+            .collect(),
+    )
+}
+
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
     match name {
         "arbitre.item.project" => item_project(env),

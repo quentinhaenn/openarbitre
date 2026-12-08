@@ -32,6 +32,7 @@ mod end;
 mod epic;
 #[path = "agents_exec.rs"]
 mod exec;
+pub(crate) use exec::store_path;
 #[path = "agents_limit.rs"]
 mod limit;
 #[path = "agents_orchestrator.rs"]

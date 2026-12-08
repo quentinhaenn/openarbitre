@@ -1,5 +1,5 @@
 {
-  "feature": "ST-15b — Write planned blocks to Google Calendar (focus time)",
+  "feature": "ST-15b \u2014 Write planned blocks to Google Calendar (focus time)",
   "started_at": "2026-12-08T00:00:00+00:00",
   "source": ".ctdd/cadre/04_plan.md row 11; .ctdd/stories/ST-15a (names the work)",
   "cycle": "full",
@@ -44,9 +44,10 @@
   },
   "tasks": {
     "T-0": {
-      "status": "todo",
-      "note": "live spike with the pilot, raw curl, scratch calendar (name to come), before T-3",
-      "at": "2026-12-08T00:00:00Z"
+      "status": "done",
+      "note": "live spike run with the pilot on 2026-12-08; results in docs/contract/ST-15b.md (PR #356); probe 6 (focusTime on primary) left to T-6",
+      "at": "2026-12-08T12:00:00Z",
+      "pr": 356
     },
     "T-1": {
       "status": "done",
@@ -73,9 +74,9 @@
       "pr": 1
     },
     "T-5": {
-      "status": "todo",
-      "note": "action plan.calendar.sync + block environment resolver (needs ST-15a PR 2, 3, ST-14, Q-6)",
-      "at": "2026-12-08T00:00:00Z",
+      "status": "done",
+      "note": "actions plan.blocks.preview and plan.blocks.apply (not plan.calendar.*: case 51 forbids 'calendar' in a catalogue name), block environment through the ST-101 resolver; PR B",
+      "at": "2026-12-08T21:00:00Z",
       "pr": 2
     },
     "T-6": {
@@ -84,15 +85,15 @@
       "at": "2026-12-08T00:00:00Z"
     },
     "T-7": {
-      "status": "todo",
-      "note": "Today button: preview then apply with Touch ID",
-      "at": "2026-12-08T00:00:00Z",
+      "status": "done",
+      "note": "Today button: preview by environment, apply with Touch ID (CalendarSync.tsx); PR B",
+      "at": "2026-12-08T21:00:00Z",
       "pr": 2
     },
     "T-8": {
-      "status": "todo",
-      "note": "contract text and checks",
-      "at": "2026-12-08T00:00:00Z",
+      "status": "done",
+      "note": "contract text, glossary, pilot_only/ST-15b.txt; PR B",
+      "at": "2026-12-08T21:00:00Z",
       "pr": 2
     }
   },

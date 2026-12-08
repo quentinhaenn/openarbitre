@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use arbitre_calendar::client::{ClientConfig, lookup};
-use arbitre_calendar::google::{Change, NewBlock};
+use arbitre_calendar::google::{Change, Kind, NewBlock};
 use arbitre_calendar::{CalError, CalEvent, CalResponse, Curl, Google, Store, system_now};
 use arbitre_core::{Clock, LocalBoxFuture};
 use arbitre_plan::agenda::{Agenda, AgendaError, Block, Event, OwnBlock, Patch, Response};
@@ -20,6 +20,8 @@ type Read = Box<dyn Fn(i64, i64) -> Result<Vec<CalEvent>, CalError>>;
 
 /// A write target: the `primary` of an account bound explicitly to an environment (ST-15b RG-9).
 struct Target {
+    environment: &'static str,
+    account: String,
     google: Arc<Google>,
 }
 
@@ -47,6 +49,21 @@ impl Agenda for GoogleAgenda {
         (self.connected)()
     }
 
+    fn writable(&self, environment: &str) -> bool {
+        (self.targets)()
+            .iter()
+            .any(|t| t.environment == environment)
+    }
+
+    fn kind(&self, environment: &str) -> &'static str {
+        let targets = (self.targets)();
+        let known = targets.iter().find(|t| t.environment == environment);
+        match known.and_then(|t| t.google.kind()) {
+            Some(Kind::Busy) => "plain",
+            _ => "focusTime",
+        }
+    }
+
     fn events(&self, from: i64, to: i64) -> LocalBoxFuture<'_, Result<Vec<Event>, AgendaError>> {
         Box::pin(async move {
             let found = (self.read)(from, to).map_err(error)?;
@@ -65,7 +82,8 @@ impl Agenda for GoogleAgenda {
             let deadline = first.google.deadline();
             let (mut out, mut seen) = (Vec::new(), HashSet::new());
             // One failing account fails the read: a partial list would make the rule create twice.
-            for t in &targets {
+            let mut accounts = HashSet::new();
+            for t in targets.iter().filter(|t| accounts.insert(&t.account)) {
                 for e in t.google.events_until(from, to, deadline).map_err(error)? {
                     let Some(key) = e.own_key else { continue };
                     if !seen.insert(e.id.clone()) {
@@ -81,6 +99,7 @@ impl Agenda for GoogleAgenda {
                         start: e.start,
                         end: e.end,
                         written: e.written,
+                        environment: Some(t.environment.into()),
                     });
                 }
             }
@@ -102,14 +121,13 @@ impl Agenda for GoogleAgenda {
         })
     }
 
-    // ponytail: one write target at a time; with two bound accounts a block has no route until
-    // `Block` carries its environment (ST-15b PR B), so it is `Refused`.
     fn create<'a>(&'a self, block: &'a Block) -> LocalBoxFuture<'a, Result<String, AgendaError>> {
         Box::pin(async move {
             let targets = (self.targets)();
-            let [t] = targets.as_slice() else {
-                return Err(AgendaError::Refused);
-            };
+            let env = block.environment.as_deref();
+            // No explicit binding for the block's environment: nothing is sent.
+            let t = (targets.iter().find(|t| Some(t.environment) == env))
+                .ok_or(AgendaError::Refused)?;
             let new = NewBlock {
                 key: &block.key,
                 title: &block.title,
@@ -313,18 +331,21 @@ impl Pool {
         resolve(&self.store.list().unwrap_or_default(), &(self.bindings)())
     }
 
-    /// `primary` of every account bound explicitly and connected: an implicit binding is no target.
+    /// `primary` of each environment's account, bound explicitly and connected: an implicit
+    /// binding is no target.
     fn targets(&self) -> Vec<Target> {
-        let mut seen = HashSet::new();
-        self.rows()
-            .into_iter()
-            .filter(|r| r.connected && !r.implicit)
-            .filter_map(|r| r.account)
-            .filter(|a| seen.insert(a.clone()))
-            .map(|a| Target {
-                google: self.client(&a, vec!["primary".into()]),
+        let explicit = |r: &Row| r.connected && !r.implicit;
+        let rows = self.rows().into_iter().filter(explicit);
+        rows.filter_map(|r| {
+            let account = r.account?;
+            let google = self.client(&account, vec!["primary".into()]);
+            Some(Target {
+                environment: r.environment,
+                account,
+                google,
             })
-            .collect()
+        })
+        .collect()
     }
 
     fn read(&self, from: i64, to: i64) -> Result<Vec<CalEvent>, CalError> {
@@ -930,6 +951,7 @@ mod tests {
             title: "work".into(),
             start: D0 + from_h * H,
             end: D0 + to_h * H,
+            environment: Some("personal".into()),
         }
     }
 
@@ -1091,27 +1113,88 @@ mod tests {
         assert!(b.log.iter().any(|(m, _)| *m == Method::Post));
     }
 
+    fn blk_in(env: &str, key: &str) -> Block {
+        Block {
+            environment: Some(env.into()),
+            ..blk(key, 10, 12)
+        }
+    }
+
     #[test]
-    fn with_two_bound_accounts_a_block_has_no_route_yet_and_an_update_follows_its_account() {
+    fn each_environment_writes_to_its_own_account_and_an_update_follows_it() {
         let (a, backends) = google(
             &["a@x.com", "b@x.com"],
             &[("employer", "a@x.com", &[]), ("personal", "b@x.com", &[])],
         );
-        assert_eq!(ready(a.create(&blk(K1, 10, 12))), Err(AgendaError::Refused));
-        let seeded = own_event(K1, 10, 12);
-        backends["a@x.com"].lock().unwrap().events.push(seeded);
-        let found = own(&*a);
-        assert_eq!(found.len(), 1);
+        assert!(a.writable("employer") && a.writable("personal"));
+        ready(a.create(&blk_in("employer", K1))).unwrap();
+        ready(a.create(&blk_in("personal", "2026-01-15/bb"))).unwrap();
+        let writes = |acct: &str| {
+            let b = backends[acct].lock().unwrap();
+            b.log.iter().filter(|(m, _)| *m == Method::Post).count()
+        };
+        assert_eq!((writes("a@x.com"), writes("b@x.com")), (1, 1));
+        let mut found = own(&*a);
+        found.sort_by(|x, y| x.key.cmp(&y.key));
+        let envs: Vec<_> = found.iter().map(|o| o.environment.clone()).collect();
+        assert_eq!(envs, [Some("employer".into()), Some("personal".into())]);
         let patch = Patch {
             title: Some("New".into()),
             span: None,
         };
-        ready(a.update(&found[0].id, &patch)).unwrap();
-        let writes = |acct: &str| {
+        ready(a.update(&found[1].id, &patch)).unwrap();
+        let patched = |acct: &str| {
             let b = backends[acct].lock().unwrap();
-            b.log.iter().filter(|(m, _)| *m != Method::Get).count()
+            b.log.iter().filter(|(m, _)| *m == Method::Patch).count()
         };
-        assert_eq!((writes("a@x.com"), writes("b@x.com")), (1, 0));
+        assert_eq!((patched("a@x.com"), patched("b@x.com")), (0, 1));
+    }
+
+    #[test]
+    fn an_own_block_is_listed_with_the_environment_of_its_account() {
+        let (a, backends) = google(
+            &["a@x.com", "b@x.com"],
+            &[("employer", "a@x.com", &[]), ("personal", "b@x.com", &[])],
+        );
+        backends["b@x.com"]
+            .lock()
+            .unwrap()
+            .events
+            .push(own_event(K1, 10, 12));
+        let found = own(&*a);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].environment.as_deref(), Some("personal"));
+    }
+
+    #[test]
+    fn an_environment_with_no_explicit_binding_is_not_writable_and_sends_nothing() {
+        let (a, backends) = google(&["a@x.com", "b@x.com"], &[("personal", "b@x.com", &[])]);
+        assert!(!a.writable("employer") && a.writable("personal"));
+        let e = ready(a.create(&blk_in("employer", K1)));
+        assert_eq!(e, Err(AgendaError::Refused));
+        let none = Block {
+            environment: None,
+            ..blk(K1, 10, 12)
+        };
+        assert_eq!(ready(a.create(&none)), Err(AgendaError::Refused));
+        assert_eq!(calls(&backends["a@x.com"]) + calls(&backends["b@x.com"]), 0);
+    }
+
+    #[test]
+    fn an_implicit_employer_binding_is_not_writable() {
+        let (a, backends) = google(&["a@x.com"], &[]);
+        assert!(!a.writable("employer") && !a.writable("personal"));
+        let e = ready(a.create(&blk_in("employer", K1)));
+        assert_eq!(e, Err(AgendaError::Refused));
+        assert_eq!(calls(&backends["a@x.com"]), 0);
+    }
+
+    #[test]
+    fn the_kind_is_focus_time_until_an_account_refuses_it() {
+        let (a, _) = google(&["a@x.com"], &[("personal", "a@x.com", &[])]);
+        assert_eq!(a.kind("personal"), "focusTime");
+        ready(a.create(&blk_in("personal", K1))).unwrap();
+        assert_eq!(a.kind("personal"), "focusTime");
     }
 
     #[test]
