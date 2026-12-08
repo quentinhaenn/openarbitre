@@ -1,0 +1,6 @@
+# ST-101 zones: format in CONTRIBUTING.md. A file not listed gets Full (the plan crate).
+Std = ["crates/cli/src/wiring/item_project.rs"]
+Gen = [
+  "crates/web/ui/src/screens/Today.tsx",
+  "crates/web/ui/src/screens/Project.tsx",
+]
