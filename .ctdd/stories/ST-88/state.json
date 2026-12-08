@@ -1,52 +1,48 @@
 {
-  "feature": "ST-88 — Phase documents in the tool (read, answer A-n, verdict, comment, absorb into knowledge)",
+  "feature": "ST-88 — Phase documents in the tool (reduced: read, verdict, verdicts)",
   "started_at": "2026-12-07T00:00:00+00:00",
   "source": "pilot need 2026-12-07 and live test 2026-12-08",
   "cycle": "full",
-  "current_phase": 4,
+  "current_phase": 7,
   "phases": {
     "1_story": {
       "status": "validated",
-      "file": ".ctdd/stories/ST-88/01_story.md",
-      "note": "A-1 to A-7 accepted 2026-12-07; amended by 02_specs.md (B-1 to B-5)"
+      "file": ".ctdd/stories/ST-88/01_story.md"
     },
     "2_specs": {
-      "status": "to_validate",
+      "status": "validated",
       "file": ".ctdd/stories/ST-88/02_specs.md",
-      "questions_for_quentin": ["B-1", "B-2", "B-3", "B-4", "B-5"]
+      "note": "scope reduced by the pilot 2026-12-08, see 05_devil.md"
     },
     "3_architecture": {
-      "status": "to_validate",
+      "status": "validated",
       "file": ".ctdd/stories/ST-88/03_architecture.md"
     },
     "4_devil_advocate": {
-      "status": "todo"
+      "status": "done",
+      "file": ".ctdd/stories/ST-88/05_devil.md",
+      "note": "4 findings applied"
     },
     "5_plan": {
-      "status": "to_validate",
-      "file": ".ctdd/stories/ST-88/04_plan.md"
+      "status": "validated",
+      "file": ".ctdd/stories/ST-88/04_plan.md",
+      "note": "replaced by the 3 tasks of 05_devil.md"
     },
     "6_skeleton": {
-      "status": "todo"
+      "status": "skipped (tests written with the code)"
     },
     "7_implementation": {
-      "status": "todo"
+      "status": "in_progress"
     }
   },
   "plan": {
-    "effort": "size L, about 3 h with agents",
-    "delivery": "ONE PR for the whole story (pilot rule 2026-12-08)",
-    "watch": "machine.rs and agents_chantier.rs are Full; diagrams (B-4) left out"
+    "effort": "size M after the cut, about 1.5 h with agents",
+    "delivery": "ONE PR (#311)",
+    "watch": "answer, knowledge, launch message, comment and diagrams deferred; the tool writes no file"
   },
   "tasks": {
-    "T-1": {"status": "todo", "note": "pure parsers: arbitrations, diff, knowledge", "pr": 1},
-    "T-2": {"status": "todo", "note": "story notes: answers and verdicts encoding", "pr": 1},
-    "T-3": {"status": "todo", "note": "launch message carries answers", "pr": 1},
-    "T-4": {"status": "todo", "note": "read actions: documents, knowledge", "pr": 1},
-    "T-5": {"status": "todo", "note": "actions answer, verdict, verdicts and push", "pr": 1},
-    "T-6": {"status": "todo", "note": "progress rows: waiting_phase, pending", "pr": 1},
-    "T-7": {"status": "todo", "note": "interface: documents, approve for repo stories, comment, knowledge", "pr": 1},
-    "T-8": {"status": "todo", "note": "prompts, contract, docs, ADR", "pr": 1},
-    "T-9": {"status": "todo", "note": "follow-up story sheet for diagrams", "pr": 1}
+    "T-1": {"status": "done", "note": "agents_phase_docs.rs: documents, verdict, verdicts, with tests", "at": "2026-12-08T20:10:00Z", "started": "2026-12-08T19:30:00Z", "pr": 1},
+    "T-2": {"status": "done", "note": "interface: phase documents card, approve and request changes", "at": "2026-12-08T20:20:00Z", "started": "2026-12-08T20:00:00Z", "pr": 1},
+    "T-3": {"status": "done", "note": "contract, pilot_only list, state.json", "at": "2026-12-08T20:25:00Z", "started": "2026-12-08T20:20:00Z", "pr": 1}
   }
 }

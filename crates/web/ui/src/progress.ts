@@ -1,5 +1,5 @@
 // Story progress (ST-52): rows of `agents.progress.list` and the pure rules the screens use.
-import { list, num, str, type Obj } from './api.ts'
+import { list, num, str, strings, type Obj } from './api.ts'
 import { ageWords } from './orchestrator.ts'
 
 export const ACTION = 'agents.progress.list'
@@ -231,3 +231,53 @@ export function warningWord(w: string): string {
 
 /** The warnings of the last submit, from `agents.chantier.show`. */
 export const warningsOf = (d: Obj): string[] => (Array.isArray(d.warnings) ? d.warnings.filter((w): w is string => typeof w === 'string') : [])
+
+// ---- phase documents and verdicts of a repo story (ST-88) ----
+
+export const DOCUMENTS = 'agents.story.documents'
+export const VERDICT = 'agents.story.verdict'
+export const VERDICTS = 'agents.story.verdicts'
+
+export type PhaseDocs = {
+  found: boolean
+  source: string
+  digest: string
+  disagree: string[]
+  docs: { name: string; text: string }[]
+  phases: { name: string; state: string; moved: boolean }[]
+}
+
+export function toDocs(d: Obj): PhaseDocs {
+  return {
+    found: d.found === true,
+    source: str(d, 'source') ?? '',
+    digest: str(d, 'digest') ?? '',
+    disagree: strings(d, 'disagree'),
+    docs: list(d, 'docs').map((o) => ({ name: str(o, 'name') ?? '', text: str(o, 'text') ?? '' })),
+    phases: list(d, 'phases').map((o) => ({ name: str(o, 'name') ?? '', state: str(o, 'state') ?? '', moved: o.moved_without_verdict === true })),
+  }
+}
+
+/** The phase waiting for the pilot, if any. */
+export const waitingPhase = (d: PhaseDocs): string => d.phases.find((p) => p.state === 'to_validate')?.name ?? ''
+
+/** Input of `agents.story.verdict`: bound to the digest and the source that were read. */
+export const verdictInput = (story: string, repos: string[], d: PhaseDocs, verdict: 'approve' | 'changes', note = ''): Obj => ({
+  story,
+  repo: repos,
+  phase: waitingPhase(d),
+  verdict,
+  note: note.trim(),
+  digest: d.digest,
+  source: d.source,
+})
+
+/** What the pilot reads once a verdict is recorded and until the orchestrator applies it. */
+export const verdictLine = (phase: string, verdict: string, state: string): string =>
+  state === 'stale'
+    ? `Your ${verdict === 'approve' ? 'approval' : 'change request'} of ${phase} is out of date: the files changed since. Read them and decide again.`
+    : `Sent: ${verdict === 'approve' ? 'approved' : 'changes requested'} on ${phase}. Waiting for the orchestrator to apply it.`
+
+/** Verdicts still listed for a story: `[phase, verdict, state]`. */
+export const toVerdicts = (d: Obj, story: string): [string, string, string][] =>
+  list(d, 'verdicts').filter((o) => str(o, 'story') === story.toLowerCase()).map((o) => [str(o, 'phase') ?? '', str(o, 'verdict') ?? '', str(o, 'state') ?? ''])

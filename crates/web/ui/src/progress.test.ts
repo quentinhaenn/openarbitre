@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { absolute, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, waitingForPlan, windowMessage, type Story } from './progress.ts'
+import { absolute, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
@@ -166,4 +166,26 @@ test('a task update shows as a short age, and what is not a date stays as it cam
   assert.equal(sinceWords('2026-12-04T12:00:00Z', now), '3 d ago')
   assert.equal(sinceWords('2026-12-07T12:05:00Z', now), 'just now')
   assert.equal(sinceWords('yesterday', now), 'yesterday')
+})
+
+test('the documents are read as plain text with the phase waiting and the warnings', () => {
+  const d = toDocs({ found: true, source: '/r', digest: 'd1', disagree: ['/w'], docs: [{ name: '02_specs.md', text: '<b>x</b>' }, 7], phases: [{ name: 'story', state: 'validated', moved_without_verdict: true }, { name: 'specs', state: 'to_validate' }] })
+  assert.deepEqual(d.docs, [{ name: '02_specs.md', text: '<b>x</b>' }])
+  assert.deepEqual(d.phases, [{ name: 'story', state: 'validated', moved: true }, { name: 'specs', state: 'to_validate', moved: false }])
+  assert.equal(waitingPhase(d), 'specs')
+  assert.deepEqual(d.disagree, ['/w'])
+  assert.equal(waitingPhase(toDocs({})), '')
+})
+
+test('a verdict carries the digest and the source that were read, a note only trimmed', () => {
+  const d = toDocs({ found: true, source: '/r', digest: 'd1', phases: [{ name: 'specs', state: 'to_validate' }] })
+  assert.deepEqual(verdictInput('ST-88', ['/r'], d, 'approve'), { story: 'ST-88', repo: ['/r'], phase: 'specs', verdict: 'approve', note: '', digest: 'd1', source: '/r' })
+  assert.equal(verdictInput('ST-88', ['/r'], d, 'changes', '  fix  ').note, 'fix')
+})
+
+test('verdicts are listed per story and said as sent or out of date', () => {
+  const d = { verdicts: [{ story: 'st-88', phase: 'specs', verdict: 'approve', state: 'pending' }, { story: 'st-9', phase: 'plan', verdict: 'changes', state: 'stale' }] }
+  assert.deepEqual(toVerdicts(d, 'ST-88'), [['specs', 'approve', 'pending']])
+  assert.equal(verdictLine('specs', 'approve', 'pending'), 'Sent: approved on specs. Waiting for the orchestrator to apply it.')
+  assert.match(verdictLine('plan', 'changes', 'stale'), /out of date/)
 })

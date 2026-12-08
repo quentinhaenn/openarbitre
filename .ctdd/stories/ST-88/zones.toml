@@ -1,17 +1,11 @@
-# ST-88 zones: format in CONTRIBUTING.md. machine.rs and agents_chantier.rs are Full by scripts/full-paths.toml.
-Full = [
-  "crates/agents/src/machine.rs",
-  "crates/cli/src/wiring/agents_chantier.rs",
-]
+# ST-88 zones (reduced scope, 05_devil.md): format in CONTRIBUTING.md. No Full file is touched.
 Std = [
-  "crates/agents/src/arbitrations.rs",
-  "crates/agents/src/story_notes.rs",
-  "crates/agents/src/setup.rs",
-  "crates/cli/src/wiring/agents_story.rs",
+  "crates/cli/src/wiring/agents_phase_docs.rs",
+  "crates/cli/src/wiring/agents_phase_docs_tests.rs",
+  "crates/cli/src/wiring/agents.rs",
   "crates/cli/src/wiring/agents_progress.rs",
 ]
 Gen = [
   "crates/web/ui/src/screens/Progress.tsx",
   "crates/web/ui/src/progress.ts",
-  "crates/web/ui/src/store.tsx",
 ]
