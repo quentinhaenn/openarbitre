@@ -1,10 +1,11 @@
 // What's left (ST-86 PR 1): the answer of `agents.roadmap.left`, regrouped by project. Pure.
-import { list, num, str, type Obj } from './api.ts'
+import { list, num, str, strings, type Obj } from './api.ts'
 import { NO_PROJECT } from './projects.ts'
 import { projectOf } from './roadmap.ts'
 
 export const LEFT = 'agents.roadmap.left'
 export const SET = 'agents.roadmap.dates.set'
+export const FORECAST = 'arbitre.roadmap.forecast'
 
 export type Counts = { stories: number; tasks: number; gestures: number }
 export type LeftStory = { id: string; title: string; state: string; steps: { name: string; state: string }[]; tasks: { id: string; note: string }[]; gestures: string[] }
@@ -70,3 +71,24 @@ export function dayWords(iso: string): string {
 
 /** A value worth posting: a full ISO day, or empty (clears). Anything else is still being typed. */
 export const postable = (v: string) => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v)
+
+export type FMilestone = { milestone: string; finish?: string; verdict: string; slackDays?: number; blockingStory?: string; estimate: string; flags: string[] }
+export type FEpic = { name: string; alert?: string }
+export type Forecast = { milestones: FMilestone[]; epics: FEpic[]; assumptions: string[] }
+
+/** The answer of `arbitre.roadmap.forecast` as the screen needs it (ST-86 PR 3). */
+export const toForecast = (d: Obj): Forecast => ({
+  milestones: list(d, 'milestones').map((m) => ({ milestone: str(m, 'milestone') ?? '', finish: str(m, 'finish'), verdict: str(m, 'verdict') ?? 'none', slackDays: num(m, 'slack_days'), blockingStory: str(m, 'blocking_story'), estimate: str(m, 'estimate') ?? 'plan', flags: strings(m, 'flags') })),
+  epics: list(d, 'epics').map((e) => ({ name: str(e, 'name') ?? '', alert: str(e, 'alert') })),
+  assumptions: strings(d, 'assumptions'),
+})
+
+const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`
+
+/** `At this pace: around 22 Dec 2026 · likely late by 2 days · ST-52 blocks it · estimate: plan`; plain words, no colour, empty when nothing is known. */
+export function forecastLine(m: FMilestone): string {
+  const slack = m.slackDays
+  const verdict = m.verdict === 'late' ? (slack === undefined ? 'likely late' : `likely late by ${days(-slack)}`) : m.verdict === 'ahead' ? (slack === undefined ? '' : `ahead by ${days(slack)}`) : m.verdict === 'on_time' ? 'on time' : ''
+  const parts = [m.finish && `At this pace: around ${dayWords(m.finish)}`, verdict, m.blockingStory && `${m.blockingStory} blocks it`, m.finish && `estimate: ${m.estimate}`, ...m.flags]
+  return parts.filter(Boolean).join(' · ')
+}

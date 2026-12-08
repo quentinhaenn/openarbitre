@@ -5,6 +5,7 @@ pub mod adapters {
 pub mod chantier;
 pub mod cycle;
 pub mod exec;
+pub mod forecast;
 pub mod gesture;
 pub mod key;
 pub mod launcher;

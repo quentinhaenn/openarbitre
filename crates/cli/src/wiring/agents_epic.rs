@@ -204,6 +204,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     let story = vec![
         word("id", "Story id.", true),
         word("title", "Story title.", true),
+        word(
+            "size",
+            "S, M or L from the pilot's decision on the work item, absent when none (ST-86).",
+            false,
+        ),
         prop(
             "finished",
             "At least one step, all validated or skipped.",
@@ -324,7 +329,10 @@ fn finished(row: &Value) -> bool {
 /// Rows of the progress reader by lowercase story name.
 type Progress = HashMap<String, Value>;
 
-fn epic_row(name: &str, e: &Epic, progress: &Progress) -> Value {
+/// Size the pilot gave each work item named after a story, by lowercase story name.
+type Sizes = HashMap<String, String>;
+
+fn epic_row(name: &str, e: &Epic, progress: &Progress, sizes: &Sizes) -> Value {
     let t = |v: &str| Value::Str(v.into());
     let story = |s: &Story| {
         let row = progress.get(&s.id.to_lowercase());
@@ -334,6 +342,7 @@ fn epic_row(name: &str, e: &Epic, progress: &Progress) -> Value {
             ("title", t(&s.title)),
             ("finished", Value::Bool(done)),
         ];
+        fields.extend(sizes.get(&s.id.to_lowercase()).map(|z| ("size", t(z))));
         fields.extend(row.map(|r| ("progress", r.clone())));
         (object(fields), done)
     };
@@ -456,9 +465,20 @@ pub(super) async fn epic_list<S: Store>(
     }
     epics.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
     let (progress, reason) = read_progress(epics.iter().map(|(.., e)| &e.repo), view, data).await;
+    let mut sizes = Sizes::new();
+    for s in epics.iter().flat_map(|(.., e)| &e.stories) {
+        let key = s.id.to_lowercase();
+        let st = view
+            .state(super::chantier::CAT, &key)
+            .await
+            .map_err(map_store)?;
+        if let Some(z) = present(st).and_then(|st| st.text("size")) {
+            sizes.insert(key, z);
+        }
+    }
     let rows = epics
         .iter()
-        .map(|(_, n, e)| epic_row(n, e, &progress))
+        .map(|(_, n, e)| epic_row(n, e, &progress, &sizes))
         .collect();
     let mut out = vec![
         ("epics", Value::List(rows)),

@@ -6,7 +6,7 @@ import { outcomeLine } from '../card.ts'
 import { go, href, useRoute } from '../route.ts'
 import { byProject, DROP, LIST, outsideEpics, projectOf, toEpics, type Epic } from '../roadmap.ts'
 import { NO_PROJECT } from '../projects.ts'
-import { countsLine, dayWords, LEFT, leftByProject, postable, SET, stepsText, toLeft, type LeftStory } from '../left.ts'
+import { countsLine, dayWords, FORECAST, forecastLine, LEFT, leftByProject, postable, SET, stepsText, toForecast, toLeft, type Forecast, type LeftStory } from '../left.ts'
 import { useOrchestrators } from './Orchestrator.tsx'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading } from '../ui.tsx'
@@ -377,12 +377,21 @@ function DateInput({ label, value, input }: { label: string; value: string; inpu
   return <input type="date" aria-label={label} value={v} disabled={off} title={off ? DATE_WINDOW : undefined} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} className="rounded border border-zinc-300 px-1.5 py-0.5 text-xs" />
 }
 
+/** The forecast words under a milestone's target; nothing when the forecast knows nothing of it. */
+function ForecastLine({ fc, name }: { fc?: Forecast; name: string }) {
+  const m = fc?.milestones.find((x) => x.milestone === name)
+  const line = m ? forecastLine(m) : ''
+  return line ? <p className="px-4 pb-2 text-xs text-zinc-700">{line}</p> : null
+}
+
 /** ST-86 (RG-86-4): what is left by project, milestone, epic and story. */
 function WhatsLeft() {
   const pr = useProjects()
   const { can } = useStore()
   const real = can([LEFT]).real
   const r = useRead(LEFT, {}, real)
+  const fr = useRead(FORECAST, {}, can([FORECAST]).real)
+  const fc = fr?.ok ? toForecast(fr.data) : undefined
   const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
   const reviewable = new Set((stories ?? []).filter(canReview).map((x) => x.story.toLowerCase()))
   if (!real) return <p className="text-zinc-600">This server does not offer {LEFT}.</p>
@@ -405,6 +414,7 @@ function WhatsLeft() {
                   <span>{m.target ? `Target ${dayWords(m.target)}` : 'No target'}</span>
                   <DateInput key={m.target ?? ''} label={`Target of ${m.milestone}`} value={m.target ?? ''} input={{ milestone: m.milestone }} />
                 </p>
+                <ForecastLine fc={fc} name={m.milestone} />
                 {m.done && <p className="px-4 pb-2.5 text-xs text-zinc-600">Nothing left in this milestone.</p>}
                 {m.epics.map((e) => (
                   <div key={e.name}>
@@ -414,6 +424,7 @@ function WhatsLeft() {
                       <DateInput key={e.end ?? ''} label={`End of ${e.title}`} value={e.end ?? ''} input={{ epic: e.name }} />
                       {e.afterTarget && <span className="font-medium text-amber-900">after the milestone target</span>}
                       {e.overdue && <span className="font-medium text-amber-900">overdue</span>}
+                      {fc?.epics.find((x) => x.name === e.name)?.alert === 'end_late' && <span className="font-medium text-amber-900">forecast after its end</span>}
                     </p>
                     <ul>{e.stories.map((s) => <LeftStoryRow key={s.id} s={s} reviewable={reviewable.has(s.id.toLowerCase())} />)}</ul>
                   </div>
@@ -423,6 +434,7 @@ function WhatsLeft() {
           ))}
         </div>
       ))}
+      {fc && fc.assumptions.length > 0 && <p className="text-xs text-zinc-600">Forecast {fc.assumptions.join('; ')}.</p>}
       {left.reason && <p role="status" className="text-xs text-amber-900">Some progress is missing: {left.reason}.</p>}
     </section>
   )

@@ -17,6 +17,8 @@ use crate::store::{block_on, map_apply, wait};
 mod dirs;
 #[path = "arbitre_environment.rs"]
 mod environment;
+#[path = "arbitre_forecast.rs"]
+mod forecast;
 #[path = "arbitre_item.rs"]
 mod item;
 pub use item::item_environments;
@@ -225,6 +227,7 @@ pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
     }
     all.extend(dirs::descriptors());
     all.extend(environment::descriptors());
+    all.extend(forecast::descriptors());
     all.extend(item::descriptors());
     all.extend(memory::descriptors());
     all.extend(memory_vocab::descriptors());
@@ -252,6 +255,7 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         dirs::NAME | dirs::SUGGEST => dirs::execute(name, &input, env),
         n if environment::NAMES.contains(&n) => environment::execute(n, input, env),
         project::NAME => project::execute(name, input, env),
+        forecast::NAME => forecast::execute(name, input, env),
         n if sources::NAMES.contains(&n) => sources::execute(n, input, env),
         n if memory_vocab::NAMES.contains(&n) => memory_vocab::execute(n, input, env),
         n if n.starts_with("arbitre.item.") => item::execute(n, input, env),
