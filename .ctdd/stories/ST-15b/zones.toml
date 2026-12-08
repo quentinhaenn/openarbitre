@@ -1,0 +1,7 @@
+# ST-15b zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/calendar/src/http.rs, events.rs, google.rs, eventid.rs, crates/cli/src/wiring/calendar.rs,
+# crates/plan/src/agenda.rs (add-only environment field), the sync action file
+# (writes to an external calendar; PROP-14 is blocking and enforced in the adapter).
+Gen = [
+  "crates/web/ui/src/screens/Today.tsx",
+]
