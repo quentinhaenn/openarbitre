@@ -34,7 +34,7 @@
     },
     "7_implementation": {
       "status": "in_progress",
-      "note": "PR 1 merged (#312); PR 2 implemented (#349)"
+      "note": "PR 1 merged (#312); PR 2 merged; PR 3 (forecast) implemented in #366"
     }
   },
   "ddd_zone": "full",
@@ -121,9 +121,9 @@
       "started": "2026-12-08T16:53:42Z"
     },
     "T-13": {
-      "status": "in_progress",
-      "note": "contract text, glossary, local checks, draft PR",
-      "at": "2026-12-08T16:54:26Z",
+      "status": "done",
+      "note": "contract text, glossary, local checks, PR #366",
+      "at": "2026-12-08T17:02:28Z",
       "pr": 3,
       "started": "2026-12-08T16:54:26Z"
     },
