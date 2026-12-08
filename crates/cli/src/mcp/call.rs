@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use arbitre_agents::setup;
+use arbitre_agents::{setup, triage};
 use arbitre_core::{
     ActionDescriptor, ActionError, Author, ModuleStore, Schema, Value, check_pilot, conforms,
     decode, encode,
@@ -128,7 +128,8 @@ fn run(
     })
 }
 
-/// A verified session of role `setup` reaches `setup::ALLOWED` only (ST-78 RG-78-3, deny by default).
+/// A verified session of role `setup` reaches `setup::ALLOWED` only (ST-78 RG-78-3, deny by default);
+/// one of role `inbox-triager` reaches `triage::ALLOWED` only, and no other proposes (ST-94).
 fn setup_gate(modules: &Modules, store: &SqliteStore, action: &str) -> Result<(), ActionError> {
     let Some(me) = crate::call::caller() else {
         return Ok(());
@@ -137,9 +138,14 @@ fn setup_gate(modules: &Modules, store: &SqliteStore, action: &str) -> Result<()
         return Ok(());
     }
     let view = ModuleStore::new(store, "agents", Author::Assistant, &SystemClock);
-    match store::block_on(modules::is_setup(&view, Some(&me)))?? {
-        true => setup::check_allowed(action).map_err(|r| ActionError::refusal(r.id, r.message)),
-        false => Ok(()),
+    if store::block_on(modules::is_setup(&view, Some(&me)))?? {
+        return setup::check_allowed(action).map_err(|r| ActionError::refusal(r.id, r.message));
+    }
+    match store::block_on(modules::role_of(&view, Some(&me)))?? {
+        Some(role) => {
+            triage::check_confined(&role, action).map_err(|r| ActionError::refusal(r.id, r.message))
+        }
+        None => Ok(()),
     }
 }
 
@@ -204,6 +210,20 @@ mod tests {
         assert_eq!(got, want);
         let refused = c.actions().len() - passes.len();
         assert!(refused > 100, "{refused}");
+    }
+
+    /// Twin of the setup test (ST-94): a triager reaches `triage::ALLOWED` and nothing else.
+    #[test]
+    fn the_catalogue_is_refused_to_a_triager_but_for_the_two_allowed_actions() {
+        let c = modules::catalog(&modules::all(), |_| true).unwrap();
+        let mut got: Vec<&str> = c
+            .actions()
+            .iter()
+            .map(|a| a.name.as_str())
+            .filter(|n| triage::check_confined(triage::ROLE, n).is_ok())
+            .collect();
+        got.sort();
+        assert_eq!(got, vec!["inbox.list", "inbox.propose"]);
     }
 
     #[test]
