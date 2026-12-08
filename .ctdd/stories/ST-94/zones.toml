@@ -1,0 +1,7 @@
+# ST-94 zones: authorization, role, launch and prompt files are not listed, so they stay Full (the default).
+# Full: crates/inbox/src/lib.rs, crates/agents/src/triage.rs, crates/agents/src/story.rs,
+# crates/cli/src/mcp/call.rs, crates/cli/src/wiring/agents_session.rs, crates/cli/src/serve/gate.rs.
+Gen = [
+  "crates/web/ui/src/inbox.ts",
+  "crates/web/ui/src/screens/Inbox.tsx",
+]
