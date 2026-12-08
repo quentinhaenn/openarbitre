@@ -1,0 +1,14 @@
+{
+  "feature": "ST-90 — frictions from the first night-build test",
+  "started_at": "2026-12-08T00:00:00+00:00",
+  "cycle": "light",
+  "current_phase": 7,
+  "phases": {
+    "1_story": {"status": "validated", "file": ".ctdd/stories/ST-90/01_story.md"},
+    "7_implementation": {"status": "validated", "note": "no review agent (pilot decision 2026-12-08)"}
+  },
+  "tasks": {
+    "T-1": {"status": "done", "note": "foundation", "at": "2026-12-08T00:00:00Z"},
+    "T-2": {"status": "done", "note": "UI", "at": "2026-12-08T00:00:00Z"}
+  }
+}

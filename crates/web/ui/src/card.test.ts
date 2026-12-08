@@ -283,3 +283,7 @@ test('closing asks while sub-steps are open; the last tick only renames the butt
   assert.equal(closeLabel({ subs: subs(true, true) }), 'Complete and close')
   assert.equal(closeLabel({ subs: [] }), 'Close')
 })
+
+test('a missing gh tells the pilot what to do', () => {
+  assert.match(sentence('login_gh_missing', 'gh cannot be run'), /brew install gh.*arbitre serve install/)
+})

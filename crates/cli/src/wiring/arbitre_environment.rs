@@ -236,7 +236,7 @@ fn begin(c: &mut Conn, name: &str, configured: bool) -> Result<(), ActionError> 
         return Err(ActionError::refusal(
             "calendar_client_missing",
             format!(
-                "no Google client: set ARBITRE_GOOGLE_CLIENT_ID or write {}",
+                "no Google client: set ARBITRE_GOOGLE_CLIENT_ID, or write {} (mode 0600) containing {{\"client_id\": \"...\", \"client_secret\": \"...\"}} (client_secret optional)",
                 path.map_or(FILE.into(), |p| p.display().to_string())
             ),
         ));
@@ -704,6 +704,11 @@ mod tests {
         };
         let e = begin(&mut idle, "employer", false).unwrap_err();
         assert_eq!(e.id(), "calendar_client_missing");
+        let said = format!("{e:?}");
+        assert!(
+            said.contains("client_id") && said.contains("0600"),
+            "{said}"
+        );
         assert!(matches!(idle.phase, Phase::None));
     }
 

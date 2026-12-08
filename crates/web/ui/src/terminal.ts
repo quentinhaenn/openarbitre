@@ -19,6 +19,7 @@ export function dirsOf(projects: Obj, sessions: Obj): Dir[] {
 
 const REFUSED: Record<string, string> = {
   presence_required: 'Open the Touch ID window to use a terminal.',
+  presence_secret: 'Open the Touch ID window to use a terminal.',
   terminal_dir_invalid: 'A shell opens only in a project repository or a session copy.',
   terminal_unknown: 'This terminal has ended.',
 }
@@ -37,6 +38,9 @@ export const endSentence = (reason: string): string => ENDED[reason] ?? ''
 
 /** Columns that fit `widthPx` for a cell `cellPx` wide, within the server's bounds. */
 export const colsFor = (widthPx: number, cellPx: number): number => Math.max(COLS[0], Math.min(COLS[1], Math.floor(widthPx / Math.max(1, cellPx))))
+
+/** Rows that fit `heightPx` for a line `linePx` high, within the server's bounds (5 to 200). */
+export const rowsFor = (heightPx: number, linePx: number): number => Math.max(5, Math.min(200, Math.floor(heightPx / Math.max(1, linePx))))
 
 /** The bytes of an `out` reply (base64url, no padding). */
 export function decode(data: string): Uint8Array {

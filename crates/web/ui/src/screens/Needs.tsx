@@ -4,9 +4,11 @@ import { useEffect, useState } from 'react'
 import { deferredLine, folder, isDeferred, isPinned, rowVerb, subsCount, type Card as RequestCard } from '../card.ts'
 import { go, useRoute } from '../route.ts'
 import { DECLARED_NOTE, NO_PROJECT, placement, type Basis } from '../projects.ts'
+import { needsEntries, ofProject, type PlanEntry } from '../progress.ts'
 import { useProjects, useStore } from '../store.tsx'
-import { ago, Button, Card, CardHead, cx, Empty, LevelBadge, Loading, ModuleOff } from '../ui.tsx'
+import { ago, Badge, Button, Card, CardHead, cx, Empty, LevelBadge, Loading, ModuleOff } from '../ui.tsx'
 import { Panel } from './Panel.tsx'
+import { openStory, useStories } from './Progress.tsx'
 
 const FILTERS = {
   all: ['All', () => true],
@@ -102,6 +104,17 @@ export function Pinned({ cards }: { cards: RequestCard[] }) {
   )
 }
 
+/** A story whose plan waits for the pilot, listed with the requests (one count with the project page). */
+export function PlanRow({ e }: { e: PlanEntry }) {
+  return (
+    <div role="button" tabIndex={0} onClick={() => openStory(e.story)} onKeyDown={(k) => k.key === 'Enter' && openStory(e.story)} className="flex cursor-pointer items-center gap-4 px-4 py-3 hover:bg-zinc-50">
+      <span className="min-w-0 flex-1 truncate font-medium">{e.title}</span>
+      <Badge className="bg-amber-50 text-amber-900 ring-1 ring-amber-300">Plan review</Badge>
+      <Button size="sm" onClick={(ev) => { ev.stopPropagation(); openStory(e.story) }}>Review</Button>
+    </div>
+  )
+}
+
 export function Needs() {
   const { cards, recent, loaded, can } = useStore()
   const r = useRoute()
@@ -113,6 +126,9 @@ export function Needs() {
   const at = placement(pr.data)
   const mine = proj ? cards.filter((c) => at.request(c.id).project === proj) : cards
   const shown = all ? mine.filter(FILTERS[f][1]) : mine.slice(0, 5)
+  const rows = (proj === NO_PROJECT ? [] : (pr.data?.projects ?? []).filter((p) => !proj || p.name === proj)).flatMap((p) => p.repos)
+  const stories = useStories(rows)
+  const plans = needsEntries(stories ? ofProject(stories, rows) : [])
   const need = can(['agents.gesture.list'])
   const noAgents = !need.real
   const moduleOff = need.real ? undefined : need.moduleOff
@@ -125,7 +141,7 @@ export function Needs() {
       <Pinned cards={mine} />
       <Card className="overflow-hidden">
         <CardHead
-          title={`${mine.length} waiting`}
+          title={`${mine.length + plans.length} waiting`}
           sub="Click a request for its full context."
           right={<div className="flex items-center gap-3">
             {pr.data && (
@@ -152,6 +168,7 @@ export function Needs() {
         )}
         <div className="divide-y divide-zinc-100 border-t border-zinc-100">
           {!loaded && <Loading />}
+          {plans.map((e) => <PlanRow key={e.id} e={e} />)}
           {shown.map((c, i) => (
             <Row key={c.id} c={c} rank={i + 1} project={pr.data ? at.request(c.id).project : undefined} basis={pr.data && at.request(c.id).project !== NO_PROJECT ? at.request(c.id).basis : undefined} />
           ))}
@@ -160,7 +177,7 @@ export function Needs() {
               See all {mine.length} requests, with filters
             </button>
           )}
-          {loaded && mine.length === 0 && <Empty icon={noAgents ? AlertTriangle : PartyPopper} title={noAgents ? 'The agents module is off' : cards.length ? 'No request in this project' : 'Nothing waits for you'} sub={noAgents ? undefined : 'Agents ask here when they need you.'} />}
+          {loaded && mine.length === 0 && plans.length === 0 && <Empty icon={noAgents ? AlertTriangle : PartyPopper} title={noAgents ? 'The agents module is off' : cards.length ? 'No request in this project' : 'Nothing waits for you'} sub={noAgents ? undefined : 'Agents ask here when they need you.'} />}
           {loaded && mine.length === 0 && moduleOff && <ModuleOff module={moduleOff} className="px-5 pb-5 text-center" />}
         </div>
       </Card>

@@ -4,9 +4,9 @@ import { Terminal as Xterm } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { post } from '../api.ts'
+import { isPresenceLost, post } from '../api.ts'
 import { useRead, useStore } from '../store.tsx'
-import { colsFor, decode, dirsOf, endSentence, refusalSentence, ROWS } from '../terminal.ts'
+import { colsFor, decode, dirsOf, endSentence, refusalSentence, ROWS, rowsFor } from '../terminal.ts'
 import { Button, cx } from '../ui.tsx'
 import { adoptStyles } from '../xtermCsp.ts'
 
@@ -18,6 +18,8 @@ type Tab = { key: number; label: string; dir: string }
 
 /** One shell: opens on mount, polls its output, sends keys, closes on unmount. */
 function Shell({ dir, shown, onGone }: { dir: string; shown: boolean; onGone: () => void }) {
+  const { reopenWindow } = useStore()
+  const [lost, setLost] = useState(false)
   const host = useRef<HTMLDivElement>(null)
   const [note, setNote] = useState('Opening…')
   const refit = useRef<() => void>(() => undefined)
@@ -29,34 +31,41 @@ function Shell({ dir, shown, onGone }: { dir: string; shown: boolean; onGone: ()
     term.open(el)
     const cell = FONT * 0.62
     const fit = () => (el.clientWidth > 0 ? colsFor(el.clientWidth - 24, cell) : 0)
+    const rowsNow = () => (el.clientHeight > 0 ? rowsFor(el.clientHeight - 8, FONT * 1.25) : ROWS)
     let id = ''
     let gone = false
     let sized: ReturnType<typeof setTimeout> | undefined
     let queue: Promise<unknown> = Promise.resolve() // keys go out in order
+    let refused = false // after a presence refusal keys are dropped: one line, not a stream
     refit.current = () => {
       clearTimeout(sized)
       sized = setTimeout(() => {
         const cols = fit()
         if (!cols) return
-        term.resize(cols, ROWS)
-        if (id) void post(`terminal/${id}/size`, { cols, rows: ROWS }, true)
+        const rows = rowsNow()
+        term.resize(cols, rows)
+        if (id) void post(`terminal/${id}/size`, { cols, rows }, true)
       }, SIZE_DELAY_MS)
     }
     const ro = new ResizeObserver(() => refit.current())
     ro.observe(el)
     term.onData((data) => {
-      if (id) queue = queue.then(() => post(`terminal/${id}/in`, { data }, true).then((r) => !r.ok && setNote(refusalSentence(r.id, r.message)), () => undefined))
+      if (id && !refused) queue = queue.then(() => post(`terminal/${id}/in`, { data }, true).then((r) => { if (r.ok) return; refused = isPresenceLost(r.id); setLost(refused); setNote(refusalSentence(r.id, r.message)) }, () => undefined))
     })
     void (async () => {
       const cols = fit() || 80
-      term.resize(cols, ROWS)
+      const rows = rowsNow()
+      term.resize(cols, rows)
       let r
       try {
-        r = await post('terminal/open', { dir, cols, rows: ROWS }, true)
+        r = await post('terminal/open', { dir, cols, rows }, true)
       } catch {
         return setNote('The server cannot be reached.')
       }
-      if (!r.ok) return setNote(refusalSentence(r.id, r.message))
+      if (!r.ok) {
+        setLost(isPresenceLost(r.id))
+        return setNote(refusalSentence(r.id, r.message))
+      }
       id = String(r.data.terminal)
       if (gone) return void post(`terminal/${id}/close`, {}, true)
       setNote('')
@@ -64,7 +73,11 @@ function Shell({ dir, shown, onGone }: { dir: string; shown: boolean; onGone: ()
       while (!gone) {
         try {
           const o = await post(`terminal/${id}/out`, { from }, true)
-          if (!o.ok) return setNote(refusalSentence(o.id, o.message))
+          if (!o.ok) {
+            refused = isPresenceLost(o.id)
+            setLost(refused)
+            return setNote(refusalSentence(o.id, o.message))
+          }
           if (o.data.reset === true) term.reset()
           const bytes = decode(String(o.data.data))
           if (bytes.length) term.write(bytes)
@@ -97,6 +110,7 @@ function Shell({ dir, shown, onGone }: { dir: string; shown: boolean; onGone: ()
       <div ref={host} aria-label={`Shell in ${dir}`} className="min-h-0 flex-1 overflow-hidden px-3 py-1" />
       <p role="status" className="flex min-h-5 items-center gap-2 px-3 text-xs text-amber-200">
         {note}
+        {lost && <button onClick={() => void reopenWindow('Open the Touch ID window to use a terminal.').then((ok) => ok && (setLost(false), setNote('The window is open: close this tab and open a new shell.')))} className="cursor-pointer underline">Reopen the Touch ID window</button>}
         {note && !note.startsWith('Opening') && <button onClick={onGone} className="cursor-pointer underline">Close the tab</button>}
       </p>
     </div>
@@ -113,6 +127,16 @@ export function TerminalDock({ show, onHide }: { show: boolean; onHide: () => vo
   const [active, setActive] = useState(0)
   const [pick, setPick] = useState('')
   const next = useRef(1)
+  const [height, setHeight] = useState(320)
+  // Drag the top edge: the height is kept for this visit; shells refit their rows.
+  const drag = (e: React.PointerEvent) => {
+    const y0 = e.clientY
+    const h0 = height
+    const move = (m: PointerEvent) => setHeight(Math.max(160, Math.min(Math.round(innerHeight * 0.8), h0 + y0 - m.clientY)))
+    const up = () => (removeEventListener('pointermove', move), removeEventListener('pointerup', up))
+    addEventListener('pointermove', move)
+    addEventListener('pointerup', up)
+  }
   const windowOpen = presence?.open === true
   const dir = dirs.find((d) => d.path === pick) ?? dirs[0]
   const add = () => {
@@ -127,7 +151,8 @@ export function TerminalDock({ show, onHide }: { show: boolean; onHide: () => vo
     if (active === key) setActive(left.at(-1)?.key ?? 0)
   }
   return (
-    <section aria-label="Terminals" className={cx('h-80 shrink-0 flex-col border-t border-zinc-700 bg-zinc-950 text-zinc-100', show ? 'flex' : 'hidden')}>
+    <section aria-label="Terminals" style={{ height }} className={cx('shrink-0 flex-col border-t border-zinc-700 bg-zinc-950 text-zinc-100', show ? 'flex' : 'hidden')}>
+      <div role="separator" aria-label="Resize the terminals" onPointerDown={drag} className="h-1.5 shrink-0 cursor-row-resize bg-zinc-800 hover:bg-zinc-600" />
       <div className="flex items-center gap-1 border-b border-zinc-800 px-2 py-1">
         {tabs.map((t) => (
           <span key={t.key} className={cx('flex h-7 items-center gap-1 rounded-md px-2 text-xs', t.key === active ? 'bg-zinc-800' : 'text-zinc-400 hover:bg-zinc-900')}>

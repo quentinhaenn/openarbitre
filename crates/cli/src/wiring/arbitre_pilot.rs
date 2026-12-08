@@ -4,7 +4,7 @@
 
 use arbitre_core::{
     ActionDescriptor, ActionError, Actor, Change, ItemOp, LocalChange, RecordId, StoredStatus,
-    Value, apply_items, decode, encode, is_segment, read_items,
+    Value, apply_items, decode, encode, is_segment, is_snake, read_items,
 };
 use arbitre_plan::{is_plan_question, option_day, planned_change, today};
 
@@ -247,7 +247,7 @@ fn set_setting(key: &str, value: &str, env: &Env<'_>) -> Result<Value, ActionErr
     if owner != "arbitre" && !ids(env.modules).contains(&owner) {
         return Err(bad("unknown owner"));
     }
-    if !is_segment(name) {
+    if !is_segment(name) && !is_snake(name) {
         return Err(bad("ill-formed name"));
     }
     let value = decode(value).ok_or_else(|| bad("the value is not canonical JSON"))?;
@@ -450,6 +450,21 @@ mod tests {
     }
 
     #[test]
+    fn settings_set_takes_the_snake_name_the_ui_sends_for_the_window_minutes() {
+        // ST-90: gate and presence read `arbitre.presence_minutes`; the name grammar refused it.
+        let f = fx("settings-snake");
+        f.run(
+            "arbitre.settings.set",
+            &[("key", "arbitre.presence_minutes"), ("value", "30")],
+        )
+        .expect("set");
+        assert_eq!(
+            setting(&f, "arbitre.presence_minutes").as_deref(),
+            Some("30")
+        );
+    }
+
+    #[test]
     fn settings_set_refuses_bad_keys_and_values() {
         // Matrix US-9 row 6.
         let f = fx("settings-bad");
@@ -461,6 +476,7 @@ mod tests {
             ("arbitre.Bad", "1"),
             ("arbitre.x.y", "1"),
             ("arbitre.x", "not json"),
+            ("arbitre.x__y", "1"),
         ] {
             let e = f
                 .run("arbitre.settings.set", &[("key", k), ("value", v)])

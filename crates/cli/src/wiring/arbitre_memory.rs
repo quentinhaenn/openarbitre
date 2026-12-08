@@ -238,6 +238,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
             vec![word("name", "Project name.", true)],
         )),
+        pilot(action(
+            "arbitre.memory.project.remove",
+            "Removes a project record; notes, epics and files stay.",
+            vec![word("name", "Project name.", true)],
+            vec![word("name", "Project name.", true)],
+        )),
     ]
 }
 
@@ -889,6 +895,13 @@ fn project_set(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     Ok(object([("name", s(name))]))
 }
 
+fn project_remove(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
+    let name = text(input, "name").unwrap_or_default();
+    let ctx = Ctx::new(env.clock, env.author, "");
+    run(ops::remove_project(env.store, &ctx, name))?;
+    Ok(object([("name", s(name))]))
+}
+
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
     match name {
         "arbitre.memory.assert" => assert_action(&input, env),
@@ -897,6 +910,7 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         "arbitre.memory.read" => read_action(&input, env),
         "arbitre.memory.project.list" => project_list(env),
         "arbitre.memory.project.set" => project_set(&input, env),
+        "arbitre.memory.project.remove" => project_remove(&input, env),
         _ => trace_action(name, &input, env),
     }
 }
@@ -931,7 +945,7 @@ mod tests {
     }
 
     #[test]
-    fn project_set_is_the_only_pilot_only_memory_action() {
+    fn the_project_actions_are_the_only_pilot_only_memory_actions() {
         let all = descriptors();
         let names = |keep: &dyn Fn(&ActionDescriptor) -> bool| -> Vec<String> {
             all.iter()
@@ -939,7 +953,13 @@ mod tests {
                 .map(|a| a.name.clone())
                 .collect()
         };
-        assert_eq!(names(&|a| a.pilot_only), ["arbitre.memory.project.set"]);
+        assert_eq!(
+            names(&|a| a.pilot_only),
+            [
+                "arbitre.memory.project.set",
+                "arbitre.memory.project.remove"
+            ]
+        );
         assert_eq!(
             names(&|a| a.mutating),
             [
@@ -948,7 +968,8 @@ mod tests {
                 "arbitre.memory.withdraw",
                 "arbitre.memory.restore",
                 "arbitre.memory.withdraw-edge",
-                "arbitre.memory.project.set"
+                "arbitre.memory.project.set",
+                "arbitre.memory.project.remove"
             ]
         );
     }

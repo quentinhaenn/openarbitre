@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { pilot, post, setSecret } from './api.ts'
+import { pilot, post, setOnPresenceLost, setSecret } from './api.ts'
 import { closeWindow, openWindow, removeAuthenticator } from './presence.ts'
 
 const seen: { url: string; header?: string }[] = []
@@ -43,4 +43,17 @@ test('openWindow keeps the secret of the reply, closeWindow drops it', async () 
   await closeWindow()
   await pilot('agents.gesture.done', {})
   assert.equal(last().header, undefined)
+})
+
+test('a pilot call refused for presence asks the page to reopen the window, once per refusal', async () => {
+  const real = globalThis.fetch
+  let asked = 0
+  setOnPresenceLost(() => asked++)
+  for (const id of ['presence_secret', 'presence_required', 'setting_invalid']) {
+    Object.assign(globalThis, { fetch: async () => new Response(JSON.stringify({ ok: false, error: { id, message: 'm' } })) })
+    await pilot('x', {})
+  }
+  setOnPresenceLost(null)
+  Object.assign(globalThis, { fetch: real })
+  assert.equal(asked, 2)
 })

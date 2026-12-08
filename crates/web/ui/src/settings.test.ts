@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addTarget, canSave, readTargets, removeTarget, toneOf, TONES } from './settings.ts'
+import { addTarget, canSave, presenceMinutesInput, readTargets, removeTarget, toneOf, TONES } from './settings.ts'
 
 test('a successful read gives the stored targets, without duplicates', () => {
   const r = readTargets({ ok: true, data: { critical_targets: ['prod', 'billing', 'prod'] } })
@@ -37,4 +37,8 @@ test('a label always gets the same tone, and different labels spread over the pa
   assert.equal(toneOf('prod'), toneOf('prod'))
   assert.equal(toneOf('b'), TONES[98 % TONES.length])
   assert.notEqual(toneOf('a'), toneOf('b'))
+})
+
+test('the window length is sent under the key the server reads, as text', () => {
+  assert.deepEqual(presenceMinutesInput(30), { key: 'arbitre.presence_minutes', value: '30' })
 })

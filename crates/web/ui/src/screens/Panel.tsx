@@ -7,7 +7,7 @@ import { toSession } from '../model.ts'
 import { needsWindow, SEND } from '../orchestrator.ts'
 import { go } from '../route.ts'
 import { list, str, strings } from '../api.ts'
-import { scopesOf } from '../projects.ts'
+import { scopeLabel, scopesOf } from '../projects.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { ago, Button, cx, GreyButton, LevelBadge, NotYet, Sheet } from '../ui.tsx'
 
@@ -104,7 +104,7 @@ function Notes({ scope, id }: { scope: string; id: string }) {
   const notes = r?.ok ? list(r.data, 'results') : []
   if (notes.length === 0) return null
   return (
-    <Section title={scope.startsWith('global:') ? `What the ${scope.slice(7)} global notes know about this` : `What ${scope} knows about this`}>
+    <Section title={scope.startsWith('global:') ? `What the notes for ${scopeLabel(scope)} know about this` : `What ${scope} knows about this`}>
       <ul className="space-y-1.5">
         {(all ? notes : notes.slice(0, 2)).map((n) => {
           const nid = str(n, 'id') ?? ''
