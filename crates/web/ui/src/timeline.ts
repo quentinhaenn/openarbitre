@@ -20,6 +20,12 @@ export function toTimeline(o: Obj): Timeline | null {
 /** The event's own title; "Meeting" or "Planned block" when it has none. */
 export const eventTitle = (e: Pick<TEvent, 'kind' | 'title'>) => e.title || (e.kind === 'block' ? 'Planned block' : 'Meeting')
 
+/** Colours and kind word per event kind: the one place a colour setting plugs in. */
+export const KIND = {
+  meeting: { tone: 'border-sky-300 bg-sky-100 text-sky-950', word: 'Calendar event' },
+  block: { tone: 'border-indigo-300 bg-indigo-100 text-indigo-950', word: 'Planned block' },
+} as const
+
 /** `H:MM` of a minute of the day. */
 export const clock = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`
 
