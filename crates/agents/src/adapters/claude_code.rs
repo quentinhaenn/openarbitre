@@ -80,9 +80,17 @@ pub fn launch_args(spec: &LaunchSpec) -> Vec<String> {
             "--setting-sources",
             "project",
             "--permission-mode",
-            "default",
         ]
         .map(String::from),
+    );
+    // a confined (setup) session has no UI to answer a prompt: unlisted tools are refused (ST-96)
+    a.push(
+        if spec.tools.is_some() {
+            "dontAsk"
+        } else {
+            "default"
+        }
+        .into(),
     );
     if let Some(t) = &spec.tools {
         a.extend(["--restricted", "--tools", t].map(String::from));

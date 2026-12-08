@@ -227,6 +227,10 @@ fn a_trusted_start_launches_one_confined_session_of_role_setup() {
     assert_eq!(launched.len(), 1);
     assert_eq!(launched[0].model.as_deref(), Some("sonnet"));
     assert_eq!(launched[0].tools.as_deref(), Some("Read,Grep,Glob"));
+    let settings = std::fs::read_to_string(&launched[0].settings_file).unwrap();
+    let settings: serde_json::Value = serde_json::from_str(&settings).unwrap();
+    let want = arbitre_agents::setup::allow_rules();
+    assert_eq!(settings["permissions"], serde_json::json!({"allow": want}));
     assert!(
         launched[0]
             .prompt
@@ -937,4 +941,19 @@ fn the_dispatch_joins_the_declared_repositories_of_the_project() {
     assert_eq!(strings(&out, "declared"), repos);
     let other = with_declared(SHOW, val(&[("project", "zzz")]), &f.store);
     assert_eq!(strings(&other, "declared"), Vec::<String>::new());
+}
+
+#[test]
+fn a_session_of_another_role_gets_settings_without_permissions() {
+    let f = fixture("plain-settings");
+    let kv = [
+        ("chantier", "c1"),
+        ("repo", f.repo.as_str()),
+        ("role", "story-writer"),
+    ];
+    f.call("agents.session.launch", &kv).unwrap();
+    let spec = f.sim.launched().pop().unwrap();
+    let text = std::fs::read_to_string(&spec.settings_file).unwrap();
+    assert!(!text.contains("permissions"), "{text}");
+    assert_eq!(spec.tools, None);
 }
