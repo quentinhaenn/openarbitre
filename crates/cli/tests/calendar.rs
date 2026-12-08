@@ -8,7 +8,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::Stdio;
 
-use arbitre_calendar::http::{Curl, Request, Transport, TransportError};
+use arbitre_calendar::http::{Curl, Method, Request, Transport, TransportError};
 use arbitre_calendar::oauth::b64url;
 use serde_json::Value as Json;
 use support::network::{Attempt, Mode, Observer};
@@ -270,6 +270,7 @@ fn get<'a>(bearer: Option<&'a str>) -> Request<'a> {
         bearer,
         form: vec![],
         timeout_ms: 5_000,
+        ..Default::default()
     }
 }
 
@@ -284,6 +285,7 @@ fn cases_45b_47_argv_is_hardened_and_secrets_are_on_stdin_only() {
             ("client_secret", CLIENT_SECRET),
         ],
         timeout_ms: 5_000,
+        ..Default::default()
     };
     let r = Curl::with_bin(&rig.curl).send(&req).expect("fake answers");
     assert_eq!(
@@ -327,6 +329,29 @@ fn cases_45b_47_argv_is_hardened_and_secrets_are_on_stdin_only() {
             "{lit} leaked to argv or env"
         );
     }
+}
+
+#[test]
+fn a_patch_body_and_if_match_travel_on_stdin_only() {
+    let rig = Rig::new("cal-patch", &[]);
+    let req = Request {
+        url: "https://www.googleapis.com/calendar/v3/calendars/primary/events/abc".into(),
+        method: Method::Patch,
+        bearer: Some("bearer-marker-2"),
+        json: Some(r#"{"summary":"body-marker-3"}"#.into()),
+        headers: vec![("If-Match", "etag-marker-4")],
+        timeout_ms: 5_000,
+        ..Default::default()
+    };
+    Curl::with_bin(&rig.curl).send(&req).expect("fake answers");
+    let argv = rig.recorded("argv").remove(0);
+    let stdin = rig.recorded("stdin").remove(0);
+    assert!(stdin.contains("request = \"PATCH\""), "{stdin}");
+    for lit in ["bearer-marker-2", "body-marker-3", "etag-marker-4"] {
+        assert!(stdin.contains(lit), "{lit} must travel on stdin");
+        assert!(!argv.contains(lit), "{lit} leaked to argv");
+    }
+    assert!(!argv.contains("PATCH") && !argv.contains("-X"), "{argv}");
 }
 
 #[test]

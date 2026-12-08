@@ -418,6 +418,7 @@ pub fn connect_with(
         bearer: None,
         form,
         timeout_ms: CALL_MS,
+        ..Default::default()
     };
     let r = transport
         .send(&req)
@@ -465,6 +466,7 @@ pub fn disconnect(
                 bearer: None,
                 form: vec![("token", c.refresh_token.as_str())],
                 timeout_ms: CALL_MS,
+                ..Default::default()
             };
             matches!(transport.send(&req), Ok(r) if (200..300).contains(&r.status))
         }
