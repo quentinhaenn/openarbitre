@@ -81,7 +81,9 @@ impl ConnectError {
                 "Google sent no refresh token: revoke the app in your Google account and retry"
             }
             Self::BadIdToken => "Google sent no identity token, or one that cannot be read",
-            Self::IdAudience => "the identity token is for another client than the one configured",
+            Self::IdAudience => {
+                "the identity token is for another client than the one configured: client_id must be the full id, ending in .apps.googleusercontent.com"
+            }
             Self::IdIssuer => "the identity token does not come from Google",
             Self::IdExpired => "the identity token is expired: check the system clock",
             Self::IdNoEmail => "the identity token has no email: allow the email scope",
