@@ -3,7 +3,7 @@
 
 use std::io::{BufRead, BufReader, Read};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -46,20 +46,33 @@ pub struct Connect {
     run_ms: u64,
     code_ms: u64,
     inner: Arc<Mutex<Inner>>,
+    /// The process-wide login (`new`): not killed when one module set is dropped.
+    shared: bool,
 }
+
+/// One GitHub login per process: each server worker builds its own modules (serve/mod.rs).
+static LOGIN_STATE: LazyLock<Arc<Mutex<Inner>>> = LazyLock::new(Arc::default);
 
 impl Connect {
     /// `gh` from `PATH`: killed after 5 minutes, or 20 s without a code line.
     pub fn new() -> Self {
-        Self::with_bin("gh", 300_000, 20_000)
+        Self {
+            bin: "gh".into(),
+            run_ms: 300_000,
+            code_ms: 20_000,
+            inner: LOGIN_STATE.clone(),
+            shared: true,
+        }
     }
 
+    #[cfg(test)]
     pub fn with_bin(bin: &str, run_ms: u64, code_ms: u64) -> Self {
         Self {
             bin: bin.into(),
             run_ms,
             code_ms,
             inner: Arc::default(),
+            shared: false,
         }
     }
 
@@ -110,6 +123,10 @@ impl Connect {
 
 impl Drop for Connect {
     fn drop(&mut self) {
+        // ponytail: the shared login outlives a module set; gh ends itself when its code expires.
+        if self.shared {
+            return;
+        }
         if let Some(mut c) = lock(&self.inner).child.take() {
             let _ = c.kill();
             let _ = c.wait();
