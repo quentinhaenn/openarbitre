@@ -325,6 +325,27 @@ fn the_action_list_carries_pilot_only_actions() {
 }
 
 #[test]
+fn the_action_list_names_the_inputs_of_each_action() {
+    // ST-101: a surface greys a control whose input the server lacks
+    let e = env("serve-inputs");
+    cli(&e, &["module", "enable", "--module", "plan"]);
+    let s = Server::start(&e, &[]);
+    let d = page(s.port, "GET", "/api/actions", "").json();
+    let a = d["data"]["actions"].as_array().unwrap().clone();
+    let input = |name: &str| -> Vec<String> {
+        let x = a.iter().find(|x| x["name"] == name).unwrap();
+        let names = x["inputs"].as_array().unwrap();
+        names
+            .iter()
+            .map(|n| n.as_str().unwrap().to_string())
+            .collect()
+    };
+    assert!(input("plan.add").contains(&"project".to_string()));
+    assert_eq!(input("plan.list"), ["status", "scores", "order"]);
+    assert_eq!(input("arbitre.item.project"), Vec::<String>::new());
+}
+
+#[test]
 fn a_deleted_store_is_an_error_document_until_it_is_back() {
     // US-2 row 11, P-12
     let e = env("serve-deleted");

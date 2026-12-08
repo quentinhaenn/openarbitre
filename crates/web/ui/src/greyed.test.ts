@@ -79,3 +79,9 @@ test('each day control greys alone when the server lacks its action', () => {
   assert.deepEqual(availability(without('arbitre.item.answer'), DAY_NEEDS.apply), { real: true })
   assert.deepEqual(availability(without('plan.arbitrate.apply'), DAY_NEEDS.view), { real: true })
 })
+
+test('the catalogue also names the inputs of an action, so a missing input greys its control', () => {
+  const c = catalogueOf({ actions: [{ name: 'plan.add', inputs: ['title', 'project'] }, { name: 'plan.edit', inputs: ['id'] }] })
+  assert.equal(availability(c, ['plan.add.project']).real, true)
+  assert.deepEqual(availability(c, ['plan.edit.project']), { real: false, missing: ['plan.edit.project'] })
+})

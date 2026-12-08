@@ -2,18 +2,20 @@
   "feature": "ST-101 — tasks know their project",
   "started_at": "2026-12-08T00:00:00+00:00",
   "cycle": "full",
-  "current_phase": 4,
+  "current_phase": 6,
   "phases": {
-    "1_story": { "status": "to_validate", "file": ".ctdd/stories/ST-101/01_story.md" },
-    "2_specs": { "status": "to_validate", "file": ".ctdd/stories/ST-101/02_specs.md" },
-    "3_architecture": { "status": "to_validate", "file": ".ctdd/stories/ST-101/03_architecture.md" },
-    "4_plan": { "status": "to_validate", "file": ".ctdd/stories/ST-101/04_plan.md", "note": "devil's advocate on the plan next" }
+    "1_story": { "status": "done", "file": ".ctdd/stories/ST-101/01_story.md" },
+    "2_specs": { "status": "done", "file": ".ctdd/stories/ST-101/02_specs.md" },
+    "3_architecture": { "status": "done", "file": ".ctdd/stories/ST-101/03_architecture.md" },
+    "4_plan": { "status": "done", "file": ".ctdd/stories/ST-101/04_plan.md" },
+    "5_devil": { "status": "done", "file": ".ctdd/stories/ST-101/05_devil.md", "note": "all findings accepted by the pilot 2026-12-08" },
+    "7_implementation": { "status": "in_progress", "note": "code review deferred to a grouped review (2026-12-08 rule)" }
   },
   "tasks": {
-    "T-1": { "status": "todo", "note": "stored project in the plan extension" },
-    "T-2": { "status": "todo", "note": "resolver" },
-    "T-3": { "status": "todo", "note": "read action" },
-    "T-4": { "status": "todo", "note": "interface" },
-    "T-5": { "status": "todo", "note": "contract text" }
+    "T-1": { "status": "done", "note": "stored project in the plan record, pilot-only edit", "at": "2026-12-08T14:00:00+00:00" },
+    "T-2": { "status": "done", "note": "resolver item_project.rs, request_owner pub", "at": "2026-12-08T14:10:00+00:00" },
+    "T-3": { "status": "done", "note": "arbitre.item.project, binary test with real directories, /api/actions inputs", "at": "2026-12-08T14:20:00+00:00" },
+    "T-4": { "status": "done", "note": "Today select and row, project page Add a task, greyed from inputs", "at": "2026-12-08T14:30:00+00:00" },
+    "T-5": { "status": "done", "note": "docs/contract/ST-101.md, glossary line", "at": "2026-12-08T14:35:00+00:00" }
   }
 }

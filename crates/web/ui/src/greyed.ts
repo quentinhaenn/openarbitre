@@ -1,9 +1,9 @@
 // What is real and what is greyed. A part is real when the server catalogue offers every action it needs;
 // parts whose data the API does not carry at all are listed here with the story that makes them real.
-import { list, str, type Obj } from './api.ts'
+import { list, str, strings, type Obj } from './api.ts'
 
-/** The action names of `GET /api/actions`. */
-export const catalogueOf = (d: Obj): Set<string> => new Set(list(d, 'actions').flatMap((a) => (str(a, 'name') ? [str(a, 'name')!] : [])))
+/** The action names of `GET /api/actions`, and `<action>.<input>` for each input it names (ST-101). */
+export const catalogueOf = (d: Obj): Set<string> => new Set(list(d, 'actions').flatMap((a) => (str(a, 'name') ? [str(a, 'name')!, ...strings(a, 'inputs').map((i) => `${str(a, 'name')!}.${i}`)] : [])))
 
 /** A module of the build and whether it is on (`arbitre.module.list`). */
 export type Mod = { id: string; enabled: boolean }

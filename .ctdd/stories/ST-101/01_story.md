@@ -31,7 +31,7 @@ A task must say which project it belongs to, so that its environment (employer o
 The block-level rule (one environment per block or refusal) is ST-15b's; ST-101 gives the per-item answer. No bulk assign, no guess from the title, no project filter chip (a later story if wanted).
 
 ## Open questions for the pilot (each with its default)
-- Q-1 Who may set a project: any caller of `plan.edit` (default) or the pilot only? Default open, as `plan.edit` is: the calendar write stays pilot-only and its preview names the environment per block.
+- Q-1 (decided 2026-12-08) `project` on `plan.add` is open; changing the project of an existing item is pilot-only.
 - Q-2 A session calling `plan.add` without `project`: stays none (default) or inherits its own project? Default none; the plan crate cannot read sessions; an agent passes `project` itself.
 - Q-3 Create from a project page: a second form there (default) or only the Today select?
 - Q-4 Plan items already in the pile: stay without project (default); one `plan.edit` each, no migration job.
