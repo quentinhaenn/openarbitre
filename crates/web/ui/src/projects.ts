@@ -61,6 +61,18 @@ export const cleanRepo = (t: string) => (t.trim().length > 1 ? t.trim().replace(
 /** The input of `arbitre.dirs.list` for what is typed: only an absolute path is worth a call. */
 export const dirsInput = (typed: string) => (typed.startsWith('/') ? { path: typed } : null)
 
+/** The suggestions of `arbitre.repos.suggest`: absolute repository paths and the home directory, anything else dropped. */
+export function suggestionsOf(d: Record<string, unknown>) {
+  const repos = Array.isArray(d.repos) ? d.repos.filter((r): r is string => typeof r === 'string') : []
+  return { repos, home: typeof d.home === 'string' ? d.home : '' }
+}
+
+/** The suggestions not yet chosen whose path contains the typed text (any case). */
+export const filterRepos = (repos: string[], chosen: string[], q: string) => {
+  const needle = q.trim().toLowerCase()
+  return repos.filter((r) => !chosen.includes(r) && r.toLowerCase().includes(needle))
+}
+
 /** The page of a project just declared. */
 export const projectPage = (name: string) => ({ page: 'project' as const, project: name.trim() })
 
