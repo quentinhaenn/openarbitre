@@ -84,6 +84,12 @@ fn add_lock(root: &Path) -> Result<fs::File, String> {
     Ok(file)
 }
 
+/// The tracked files of the tree of `sha` as an in-memory snapshot: no checkout (ST-119 C4).
+/// Skeleton: the coder lists with one `ls-tree -r -z` and reads through one `cat-file --batch`.
+pub fn read_tree(_root: &Path, _sha: &str) -> Result<crate::facts::Snapshot<'static>, String> {
+    todo!("ST-119 C4")
+}
+
 /// The `.ctdd/stories/<story>/zones.toml` files of the tree of `sha`, as `(path, text)`.
 pub fn zone_files(root: &Path, sha: &str) -> Result<Vec<(String, String)>, String> {
     rev_ok(sha)?;

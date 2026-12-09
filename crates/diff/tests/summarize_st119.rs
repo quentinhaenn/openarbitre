@@ -55,7 +55,7 @@ fn repo(tag: &str) -> PathBuf {
     commit(&d);
     git(&d, &["checkout", "-q", "-b", "pr"]);
     put(&d, "src/core/bad.rs", "use std::fs;\n");
-    put(&d, "src/a.rs", "pub fn f() -> u32 { 9 }\n");
+    put(&d, "src/a.rs", "pub fn f() -> u64 { 9 }\n");
     commit(&d);
     d
 }
@@ -83,4 +83,38 @@ fn the_reader_and_the_radius_consume_the_injected_indexer() {
     let s = summarize_with(&d, None, None, &nothing).unwrap().summary;
     assert_eq!(s.rules[0].state, State::Ok);
     assert_eq!(s.impact.expect("impact").untouched_callers, []);
+}
+
+/// PIN (green before and after C4): what the checkout-based `summarize` gave on this fixture, literally;
+/// the in-memory tree reader must give the same rules, decisions and radius.
+#[test]
+fn the_summary_is_the_one_the_checkout_reader_gave() {
+    let d = repo("golden");
+    let s = summarize(&d, None, None).unwrap().summary;
+    let rules: Vec<_> = s
+        .rules
+        .iter()
+        .map(|r| (r.name.as_str(), r.state, r.violations))
+        .collect();
+    assert_eq!(rules, [("r", State::Violated, 1)]);
+    assert_eq!(
+        (
+            s.zones.len(),
+            s.zones_lowered.len(),
+            s.decisions_error.clone()
+        ),
+        (0, 0, None)
+    );
+    let ds = s.decisions.expect("decisions");
+    assert_eq!(ds.len(), 1);
+    assert_eq!(ds[0].id, "public_api:src/a.rs");
+    assert_eq!(
+        ds[0].summary,
+        "changes the public API of src/a.rs: adds 0, removes 0, changes 1"
+    );
+    assert_eq!(ds[0].locations, [("src/a.rs".to_string(), 1)]);
+    let impact = s.impact.expect("impact");
+    assert_eq!(impact.untouched_callers.len(), 1);
+    assert_eq!(impact.untouched_callers[0].symbol, "rust:fx::b::g");
+    assert_eq!(impact.tests, Vec::<String>::new());
 }
