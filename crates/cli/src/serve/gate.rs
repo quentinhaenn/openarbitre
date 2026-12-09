@@ -3,8 +3,8 @@
 //! Why each check: `docs/decisions/ST-36-presence.md`.
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Catalog, Category, ForgeKind, PortError, Value, W_MAX,
-    W_MIN, conforms,
+    ActionDescriptor, ActionError, Author, Catalog, Category, ForgeKind, PortError, Principal,
+    Value, W_MAX, W_MIN,
 };
 use arbitre_sqlite::SqliteStore;
 
@@ -12,6 +12,7 @@ use super::presence::{get, text, verify_proof};
 use super::routes::{CallFn, Ctx};
 use super::webauthn::Purpose;
 use crate::cli::Outcome;
+use crate::dispatch::{self, DispatchError};
 use crate::modules::Modules;
 use crate::store::block_on;
 
@@ -345,8 +346,8 @@ pub fn go(ctx: &Ctx, run: &Run, action: &ActionDescriptor, body: &Value) -> Outc
     let input = get(body, "input")
         .cloned()
         .ok_or_else(|| ActionError::usage("input_invalid", "input is missing"))?;
-    // Kept: `run.call` is a double in the gate tests that skips the Dispatcher, so the 400 comes here.
-    conforms(&action.input, &input).map_err(|m| ActionError::usage("input_invalid", m))?;
+    let input = dispatch::prepare(run.modules, &Principal::Pilot, &action.name, input)
+        .map_err(|e| DispatchError::from(e).into_action_error())?;
     let id = text(&input, "id");
     let card = id.map(|id| read_card(run, id)).transpose()?.flatten();
     if let Some(g) = &card {
