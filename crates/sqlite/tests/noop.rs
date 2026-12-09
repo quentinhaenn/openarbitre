@@ -182,3 +182,58 @@ fn index_version_bump_rebuilds_on_open() {
         .unwrap();
     assert_eq!(old, 0);
 }
+
+/// A store with a short busy wait, and a raw connection holding the write lock.
+fn locked(tag: &str) -> (SqliteStore, Vec<arbitre_core::Write>, Connection) {
+    let (path, s) = built(tag);
+    let stored = ready(s.writes_since(arbitre_core::Position(0)))
+        .unwrap()
+        .into_iter()
+        .map(|(_, w)| w)
+        .collect();
+    drop(s);
+    let short = Options {
+        wait: std::time::Duration::from_millis(200),
+        ..Options::default()
+    };
+    let s = SqliteStore::open(&path, &short).unwrap();
+    let raw = Connection::open(&path).unwrap();
+    raw.execute_batch("BEGIN IMMEDIATE").unwrap();
+    (s, stored, raw)
+}
+
+#[test]
+fn noop_apply_takes_no_write_lock() {
+    // A no-op never waits for the write lock (refonte ch.1, audit 1.5: explicit no-op guard).
+    let (s, stored, _raw) = locked("noop-apply-locked");
+    ready(s.apply(&stored)).expect("already applied: no write lock needed");
+    ready(s.apply(&[])).expect("empty batch: no write lock needed");
+}
+
+#[test]
+fn noop_advance_watermark_takes_no_write_lock() {
+    let (s, _, _raw) = locked("noop-mark-locked");
+    let peer = DeviceId::from_u128(1);
+    for to in [Watermark(3, 0), Watermark(1, 0)] {
+        ready(s.advance_watermark(peer, to)).expect("not above the stored mark");
+    }
+}
+
+#[test]
+fn real_write_still_waits_for_the_lock() {
+    // The guard skips no-ops only: a larger mark or a new write still needs the lock.
+    let (s, _, _raw) = locked("real-locked");
+    let busy = Err(arbitre_core::StoreError::Unavailable(
+        arbitre_core::Cause::Busy,
+    ));
+    assert_eq!(
+        ready(s.advance_watermark(DeviceId::from_u128(1), Watermark(4, 0))),
+        busy
+    );
+    assert_eq!(
+        ready(s.apply_local(2000, &[lc("z", "9")])).map(|_| ()),
+        Err(arbitre_core::ApplyError::Store(
+            arbitre_core::StoreError::Unavailable(arbitre_core::Cause::Busy)
+        ))
+    );
+}
