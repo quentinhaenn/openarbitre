@@ -1,0 +1,45 @@
+{
+  "feature": "ST-118 - wire extract, coverage and impact into diff.summary",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "refonte chantier 2, audit 2026-12-09",
+  "cycle": "full",
+  "current_phase": 4,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-118/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-118/02_specs.md"
+    },
+    "4_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-118/04_plan.md"
+    }
+  },
+  "ddd_zone": "full",
+  "plan": {
+    "effort": "about 4 h with agents",
+    "delivery": "one PR; red tests per task by the owner session, then one fresh coder makes the epic green",
+    "watch": "zone Full (lib.rs); changes a stored record format add-only; UI NotYet removal is chantier 6"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "summary type and body carry decisions and decisions_error"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "summarize computes decisions on base and head snapshots"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "coverage and risk filled from the report and zones"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "impact: untouched callers via codegraph"
+    }
+  }
+}

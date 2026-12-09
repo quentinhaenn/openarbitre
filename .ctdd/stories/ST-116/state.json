@@ -1,0 +1,33 @@
+{
+  "feature": "ST-116 - diff reader on codegraph: exact cfg(test), macro_rules bodies",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "refonte chantier 2, audit 2026-12-09",
+  "cycle": "light",
+  "current_phase": 4,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-116/01_story.md"
+    },
+    "4_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-116/04_plan.md"
+    }
+  },
+  "ddd_zone": "std",
+  "plan": {
+    "effort": "about 1 h with agents",
+    "delivery": "one PR; red tests per task by the owner session, then one fresh coder makes the epic green",
+    "watch": "depends on ST-110 (flag and macro walk); behaviour change of diff check: documented in the PR"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "public API walk skips by codegraph is_test"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "macro_rules bodies reach the invariants reader"
+    }
+  }
+}

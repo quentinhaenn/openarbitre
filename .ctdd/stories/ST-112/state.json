@@ -1,0 +1,41 @@
+{
+  "feature": "ST-112 - codegraph blob_sha cache",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "refonte chantier 2, audit 2026-12-09",
+  "cycle": "light",
+  "current_phase": 4,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-112/01_story.md"
+    },
+    "4_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-112/04_plan.md"
+    }
+  },
+  "ddd_zone": "std",
+  "plan": {
+    "effort": "about 2 h with agents",
+    "delivery": "one PR; red tests per task by the owner session, then one fresh coder makes the epic green",
+    "watch": "derived SQLite file outside the journal; rusqlite becomes a second user (foundation amendment)"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "Cache store keyed (blob_sha, lang, extractor)"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "index_tree: git blob shas, hit/parse stats"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "rebuild and corruption"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "measure cold and warm times"
+    }
+  }
+}

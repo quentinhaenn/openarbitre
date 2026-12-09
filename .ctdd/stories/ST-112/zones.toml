@@ -1,0 +1,3 @@
+# ST-112 zones
+Std = ["crates/codegraph/**"]
+Gen = []

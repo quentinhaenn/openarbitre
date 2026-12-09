@@ -1,0 +1,37 @@
+{
+  "feature": "ST-117 - verify_task_bounds: an agent cannot rewrite its own red tests",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "refonte chantier 2, audit 2026-12-09",
+  "cycle": "full",
+  "current_phase": 4,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-117/01_story.md"
+    },
+    "4_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-117/04_plan.md"
+    }
+  },
+  "ddd_zone": "full",
+  "plan": {
+    "effort": "about 2 h with agents",
+    "delivery": "one PR; red tests per task by the owner session, then one fresh coder makes the epic green",
+    "watch": "zone Full: this is the guard of tests-first-coder.md decision 4; library only here, dispatcher wiring is chantier 4"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "scope check: changed files vs allowed files"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "locked tests: body_hash and skeleton of each locked test"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "result type and refusal reasons"
+    }
+  }
+}
