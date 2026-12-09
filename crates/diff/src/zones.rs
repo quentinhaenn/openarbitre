@@ -96,11 +96,18 @@ impl Zones {
 
 /// The paths of `files` whose zone under `head` is less strict than under `base`; sorted (ST-115 AC-6).
 pub fn lowered(base: &Zones, head: &Zones, files: &[String]) -> Vec<String> {
+    // Same sides: only a path `Full` by the base's list can differ (skips the pattern scan).
+    let same_sides = base.sides == head.sides;
     let set: BTreeSet<&String> = files
         .iter()
+        .filter(|f| !same_sides || in_full_list(f, base))
         .filter(|f| zone_of(f, head) > zone_of(f, base))
         .collect();
     set.into_iter().cloned().collect()
+}
+
+fn in_full_list(path: &str, zones: &Zones) -> bool {
+    zones.all_full || zones.full.iter().any(|p| glob(p, path))
 }
 
 /// Reads `(path, text)` zones files; any bad file fails the whole read.
@@ -139,10 +146,12 @@ pub fn parse<P: AsRef<str>, T: AsRef<str>>(files: &[(P, T)]) -> Result<Zones, Zo
 
 /// The strictest zone of a pattern covering `path` on a single side; `None` when none covers it.
 pub fn covered_zone(path: &str, zones: &Zones) -> Option<Zone> {
-    zones
-        .sides
+    zones.sides.iter().filter_map(|s| side_zone(path, s)).min()
+}
+
+fn side_zone(path: &str, side: &Side) -> Option<Zone> {
+    side.patterns
         .iter()
-        .flat_map(|s| &s.patterns)
         .filter(|(_, p)| glob(p, path))
         .map(|(z, _)| *z)
         .min()
@@ -150,19 +159,13 @@ pub fn covered_zone(path: &str, zones: &Zones) -> Option<Zone> {
 
 /// Full-paths list first, else the strictest over the sides; an uncovered path or side is `Full`.
 pub fn zone_of(path: &str, zones: &Zones) -> Zone {
-    if zones.all_full || zones.full.iter().any(|p| glob(p, path)) {
+    if in_full_list(path, zones) {
         return Zone::Full;
     }
     zones
         .sides
         .iter()
-        .map(|s| {
-            let side = Zones {
-                sides: vec![s.clone()],
-                ..Zones::default()
-            };
-            covered_zone(path, &side).unwrap_or(Zone::Full)
-        })
+        .map(|s| side_zone(path, s).unwrap_or(Zone::Full))
         .min()
         .unwrap_or(Zone::Full)
 }
@@ -180,11 +183,14 @@ pub fn summarize(zones: &Zones, changed: &[String]) -> Vec<Zone> {
 /// zero or more segments (at least one when last); every other character is literal.
 pub fn glob(pattern: &str, path: &str) -> bool {
     // ST-115 T-3: a trailing `/` means the files under that directory (`dir/**`)
-    let pattern = match pattern.strip_suffix('/') {
-        Some(dir) => format!("{dir}/**"),
-        None => pattern.to_owned(),
-    };
-    let p: Vec<&str> = pattern.split('/').collect();
+    // The literal text before the first wildcard must open the path: cheap reject.
+    if !path.starts_with(&pattern[..pattern.find(['*', '?']).unwrap_or(pattern.len())]) {
+        return false;
+    }
+    let mut p: Vec<&str> = pattern.split('/').collect();
+    if p.last() == Some(&"") {
+        *p.last_mut().unwrap() = "**";
+    }
     let s: Vec<&str> = path.split('/').collect();
     segments(&p, &s)
 }
@@ -209,12 +215,21 @@ fn segments(p: &[&str], s: &[&str]) -> bool {
             }
         } else {
             for j in 0..n {
-                cur[j] = segment(&chars(p[i]), &chars(s[j])) && next[j + 1];
+                cur[j] = next[j + 1] && seg_match(p[i], s[j]);
             }
         }
         next = cur;
     }
     next[0]
+}
+
+/// Literal segments compare as text (hot path); wildcards go through `segment`.
+fn seg_match(p: &str, s: &str) -> bool {
+    if p.contains(['*', '?']) {
+        segment(&chars(p), &chars(s))
+    } else {
+        p == s
+    }
 }
 
 fn chars(s: &str) -> Vec<char> {

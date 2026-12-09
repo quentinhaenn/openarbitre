@@ -103,26 +103,18 @@ fn names(text: Option<String>, readers: &[&dyn Reader]) -> BTreeSet<String> {
     rules.map(|i| i.name).collect()
 }
 
-/// The zones files of the tree `sha`, plus the full-paths list of `list_at` when given.
-fn zones_side(root: &Path, sha: &str, list_at: Option<&str>) -> Result<zones::Zones, ActionError> {
+/// The zones files of the tree `sha`.
+fn zones_of_tree(root: &Path, sha: &str) -> Result<zones::Zones, ActionError> {
     let files = checkout::zone_files(root, sha).map_err(unreadable)?;
-    let z = zones::parse(&files).map_err(|e| unreadable(e.0))?;
-    let Some(at) = list_at else { return Ok(z) };
-    Ok(
-        match checkout::blob_at(root, at, "scripts/full-paths.toml") {
-            Ok(text) => z.with_full_paths(text.as_deref()),
-            Err(_) => z.all_full(),
-        },
-    )
+    zones::parse(&files).map_err(|e| unreadable(e.0))
 }
 
-/// Strictest of the head (no full-paths list: it is never read on the head) and the `others`.
-fn zones_at(root: &Path, head: &str, others: &[&str]) -> Result<zones::Zones, ActionError> {
-    let mut all = zones_side(root, head, None)?;
-    for sha in others {
-        all = all.strictest(&zones_side(root, sha, Some(sha))?);
+/// `z` plus the full-paths list of the tree `at`; an unreadable list makes every path `Full`.
+fn with_list(root: &Path, z: zones::Zones, at: &str) -> zones::Zones {
+    match checkout::blob_at(root, at, "scripts/full-paths.toml") {
+        Ok(text) => z.with_full_paths(text.as_deref()),
+        Err(_) => z.all_full(),
     }
-    Ok(all)
 }
 
 /// The decision summary of `head` (default `HEAD`) against the merge-base with `base` (default
@@ -181,17 +173,19 @@ pub fn summarize(
             .collect(),
         _ => Vec::new(),
     };
-    let tip = checkout::default_base(&root).and_then(|r| checkout::commit_sha(&root, &r));
-    let mut others: Vec<&str> = vec![base_sha.as_str()];
-    others.extend(tip.as_deref());
-    let zones = zones_at(&root, &head, &others)?;
-    let zones = zones::summarize(&zones, &changed);
-    let files = checkout::tree_files(&root, &head).map_err(unreadable)?;
-    let lowered = zones::lowered(
-        &zones_side(&root, base_sha, Some(base_sha))?,
-        &zones_side(&root, &head, Some(&head))?,
-        &files,
+    // The list is read on the base and the tip, never on the head (ST-115 AC-2).
+    let (at_head, at_base) = (
+        zones_of_tree(&root, &head)?,
+        zones_of_tree(&root, base_sha)?,
     );
+    let at_base_listed = with_list(&root, at_base, base_sha);
+    let mut all = at_head.clone().strictest(&at_base_listed);
+    if let Some(tip) = checkout::default_base(&root).and_then(|r| checkout::commit_sha(&root, &r)) {
+        all = all.strictest(&with_list(&root, zones_of_tree(&root, &tip)?, &tip));
+    }
+    let zones = zones::summarize(&all, &changed);
+    let files = checkout::tree_files(&root, &head).map_err(unreadable)?;
+    let lowered = zones::lowered(&at_base_listed, &with_list(&root, at_head, &head), &files);
     let summary = summary::from_report(&head, &report, &declared, &zones, &lowered)
         .map_err(|u| unreadable(u.0))?;
     Ok(Computed {
