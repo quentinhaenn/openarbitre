@@ -40,6 +40,10 @@
     "T-4": {
       "status": "todo",
       "note": "impact: untouched callers via codegraph"
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "prs.merge recomputes, reads decisions and impact"
     }
   }
 }

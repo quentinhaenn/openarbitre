@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use arbitre_core::{Property, Schema, Value, decode, encode};
 
+use crate::extract::{Category, Coverage, Risk};
 use crate::zones::Zone;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,6 +37,35 @@ pub struct Rule {
     pub violations: usize,
 }
 
+/// One decision as the summary carries it (ST-118): the wire shape `prs.ts` `toDecisions` reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SummaryDecision {
+    pub id: String,
+    pub category: Category,
+    pub summary: String,
+    pub files: Vec<String>,
+    /// `(file, line)`.
+    pub locations: Vec<(String, u32)>,
+    pub risk: Risk,
+    pub coverage: Coverage,
+}
+
+/// A symbol that depends on a changed one, in a file the PR does not change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Caller {
+    pub symbol: String,
+    pub file: String,
+}
+
+/// The radius of the change in the code graph, minus what the PR already changes (ST-118).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Radius {
+    /// Non-test dependents, sorted by symbol.
+    pub untouched_callers: Vec<Caller>,
+    /// Test symbol ids, sorted.
+    pub tests: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Summary {
     pub head: String,
@@ -45,6 +75,12 @@ pub struct Summary {
     pub zones: Vec<Zone>,
     /// Head-tree files whose zone the head lowered against the base; sorted (ST-115 AC-6).
     pub zones_lowered: Vec<String>,
+    /// `None` when not computed; exclusive with `decisions_error` (ST-118).
+    pub decisions: Option<Vec<SummaryDecision>>,
+    /// `change_too_large` or `decisions_unreadable`.
+    pub decisions_error: Option<String>,
+    /// `None` when the head has no readable Rust.
+    pub impact: Option<Radius>,
 }
 
 /// The report cannot certify the head (RG-ST64-2.1); the message says why.
@@ -179,6 +215,9 @@ impl Summary {
             rules,
             zones,
             zones_lowered,
+            decisions: None,
+            decisions_error: None,
+            impact: None,
         };
         (text("verdict")? == summary.verdict()).then_some(summary)
     }
@@ -225,6 +264,9 @@ pub fn from_report(
         rules,
         zones: zones.to_vec(),
         zones_lowered: zones_lowered.to_vec(),
+        decisions: None,
+        decisions_error: None,
+        impact: None,
     })
 }
 

@@ -376,6 +376,10 @@ pub fn go(ctx: &Ctx, run: &Run, action: &ActionDescriptor, body: &Value) -> Outc
     };
     (run.call)(action, input, Author::UiUser, run.modules, run.store)
 }
+
+#[cfg(test)]
+mod st118_tests;
+
 #[cfg(test)]
 mod decision_tests {
     use super::*;
