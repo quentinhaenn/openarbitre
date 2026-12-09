@@ -280,3 +280,95 @@ fn forecast_capacity_call_passes_the_dispatcher() {
     );
     assert!(matches!(bad, Err(DispatchError::Input(_))), "{bad:?}");
 }
+
+// ---- ST-109: `refuse` and `prepare`, the one principal check and the one input path ----------
+
+mod st109 {
+    use arbitre_core::{ActionDescriptor, Principal, Value};
+
+    use super::{agent, obj, s};
+    use crate::dispatch::{InputKind, PrepareError, prepare, refuse};
+    use crate::modules::{self, Modules};
+
+    fn action(pred: impl Fn(&ActionDescriptor) -> bool) -> ActionDescriptor {
+        let c = modules::catalog(&modules::all(), |_| true).unwrap();
+        c.actions().iter().find(|a| pred(a)).unwrap().clone()
+    }
+
+    fn prep(m: &Modules, input: Value) -> Result<Value, PrepareError> {
+        prepare(m, &agent("s1"), "arbitre.test.echo", input)
+    }
+
+    fn bad(m: &Modules, input: Value) -> (InputKind, String) {
+        match prep(m, input) {
+            Err(PrepareError::Input { kind, field, .. }) => (kind, field),
+            r => panic!("not an input error: {r:?}"),
+        }
+    }
+
+    #[test]
+    fn refuse_needs_no_store_and_names_the_refusal() {
+        let pilot = action(|a| a.pilot_only);
+        assert_eq!(refuse(&pilot, &Principal::Pilot), Ok(()));
+        for p in [Principal::LocalCli, agent("s1")] {
+            assert_eq!(refuse(&pilot, &p).unwrap_err().id(), "pilot_only", "{p:?}");
+        }
+        let write = action(|a| a.mutating && !a.pilot_only);
+        assert_eq!(
+            refuse(&write, &Principal::UntrustedClient)
+                .unwrap_err()
+                .id(),
+            "principal_forbidden"
+        );
+    }
+
+    #[test]
+    fn prepare_names_the_kind_and_the_field() {
+        let m = modules::all();
+        let with = |k: &str, v: Value| obj(&[("text", s("a")), (k, v)]);
+        let cases = [
+            (with("bogus", Value::Int(1)), InputKind::UnknownKey, "bogus"),
+            (obj(&[]), InputKind::MissingKey, "text"),
+            (
+                obj(&[("text", Value::Int(1))]),
+                InputKind::InvalidValue,
+                "text",
+            ),
+            (
+                with("count", Value::Int(101)),
+                InputKind::InvalidValue,
+                "count",
+            ),
+            (with("level", s("x")), InputKind::InvalidValue, "level"),
+        ];
+        for (input, kind, field) in cases {
+            assert_eq!(bad(&m, input), (kind, field.to_string()));
+        }
+    }
+
+    #[test]
+    fn prepare_refuses_first_and_fills_defaults() {
+        let m = modules::all();
+        let pilot = action(|a| a.pilot_only);
+        let r = prepare(&m, &agent("s1"), &pilot.name, Value::Int(1));
+        assert!(
+            matches!(&r, Err(PrepareError::Refused(e)) if e.id() == "pilot_only"),
+            "{r:?}"
+        );
+        assert_eq!(
+            prep(&m, Value::Int(1)),
+            Err(PrepareError::NotObject("input must be an object".into()))
+        );
+        assert_eq!(
+            prepare(&m, &agent("s1"), "no.such", obj(&[])),
+            Err(PrepareError::UnknownAction("no.such".into()))
+        );
+        let ok = prep(&m, obj(&[("text", s("a"))])).unwrap();
+        let want = obj(&[
+            ("text", s("a")),
+            ("flag", Value::Bool(false)),
+            ("tag", Value::List(vec![])),
+        ]);
+        assert_eq!(ok, want);
+    }
+}

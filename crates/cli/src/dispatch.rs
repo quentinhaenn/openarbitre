@@ -2,8 +2,8 @@
 //! Steps: `check_principal`, `fill_defaults`, `conforms`, execution, output check.
 
 use arbitre_core::{
-    ActionError, Author, Clock, FillError, Principal, Value, check_principal, conforms,
-    fill_defaults,
+    ActionDescriptor, ActionError, Author, Clock, FillError, Principal, Value, check_principal,
+    conforms, fill_defaults,
 };
 use arbitre_sqlite::SqliteStore;
 
@@ -23,6 +23,43 @@ pub enum DispatchError {
     Input(String),
     /// The action's own result, including `output_mismatch` and `internal_error`.
     Action(ActionError),
+}
+
+/// Which rule of the input a caller broke (ST-109); the surface maps it to its own id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputKind {
+    UnknownKey,
+    MissingKey,
+    InvalidValue,
+}
+
+/// Why `prepare` stopped; `DispatchError::from` gives the `call` form (ST-109 skeleton).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PrepareError {
+    UnknownAction(String),
+    /// `check_principal` refused (`pilot_only`, `principal_forbidden`).
+    Refused(ActionError),
+    NotObject(String),
+    Input {
+        kind: InputKind,
+        field: String,
+        message: String,
+    },
+}
+
+/// The one principal check; callable before the store opens (RG-STA1-9.3). ST-109 skeleton.
+pub fn refuse(_action: &ActionDescriptor, _principal: &Principal) -> Result<(), ActionError> {
+    unimplemented!("ST-109")
+}
+
+/// The one input path: action lookup, `refuse`, `fill_defaults`, `conforms`. ST-109 skeleton.
+pub fn prepare(
+    _modules: &Modules,
+    _principal: &Principal,
+    _name: &str,
+    _input: Value,
+) -> Result<Value, PrepareError> {
+    unimplemented!("ST-109")
 }
 
 #[cfg(all(test, feature = "test-actions"))]
