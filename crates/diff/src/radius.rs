@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use arbitre_codegraph::{FileIndex, Project, extract_rust};
+use arbitre_codegraph::{FileIndex, Project};
 use toml_edit::Document;
 
 use crate::facts::Snapshot;
@@ -26,7 +26,11 @@ fn crates_of(s: &Snapshot) -> Vec<(String, String)> {
 type Texts = BTreeMap<String, String>;
 
 /// Readable `.rs` files of `s` among `only` (all when `None`): texts and indexes.
-fn index(s: &Snapshot, only: Option<&BTreeSet<&str>>) -> (Texts, Vec<(String, FileIndex)>) {
+fn index(
+    s: &Snapshot,
+    only: Option<&BTreeSet<&str>>,
+    indexer: &dyn Fn(&str) -> FileIndex,
+) -> (Texts, Vec<(String, FileIndex)>) {
     let mut texts = Texts::new();
     for p in s.paths.iter().filter(|p| p.ends_with(".rs")) {
         if only.is_none_or(|o| o.contains(p.as_str()))
@@ -35,26 +39,28 @@ fn index(s: &Snapshot, only: Option<&BTreeSet<&str>>) -> (Texts, Vec<(String, Fi
             texts.insert(p.clone(), t);
         }
     }
-    let files = texts
-        .iter()
-        .map(|(p, t)| (p.clone(), extract_rust(t)))
-        .collect();
+    let files = texts.iter().map(|(p, t)| (p.clone(), indexer(t))).collect();
     (texts, files)
 }
 
 /// `None` when the head has no readable Rust file.
-pub fn radius(head: &Snapshot, base: &Snapshot, changed: &[String]) -> Option<Radius> {
+pub fn radius(
+    head: &Snapshot,
+    base: &Snapshot,
+    changed: &[String],
+    indexer: &dyn Fn(&str) -> FileIndex,
+) -> Option<Radius> {
     let owned = crates_of(head);
     let crates: Vec<(&str, &str)> = owned
         .iter()
         .map(|(n, d)| (n.as_str(), d.as_str()))
         .collect();
     let touched: BTreeSet<&str> = changed.iter().map(String::as_str).collect();
-    let (head_texts, head_files) = index(head, None);
+    let (head_texts, head_files) = index(head, None, indexer);
     if head_files.is_empty() {
         return None;
     }
-    let (base_texts, base_files) = index(base, Some(&touched));
+    let (base_texts, base_files) = index(base, Some(&touched), indexer);
     let (hp, bp) = (
         Project::build(head_files, &crates),
         Project::build(base_files, &crates),

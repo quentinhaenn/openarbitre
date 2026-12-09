@@ -5,12 +5,16 @@ mod structure;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use arbitre_codegraph::rust::parse;
+use arbitre_codegraph::{FileIndex, extract_rust, rust::parse};
 
 use crate::facts::{
     Extraction, Location, QName, Reader, Reference, Scope, Snapshot, Structure, Typed, Unreadable,
 };
 
+/// The Rust reader on codegraph's per-file result; the indexer is injected (cached or not).
+pub struct Indexed<'a>(pub &'a dyn Fn(&str) -> FileIndex);
+
+/// The uncached default: `Indexed(&extract_rust)`.
 pub struct Rust;
 
 fn qname(segments: Vec<String>) -> QName {
@@ -34,7 +38,7 @@ fn whole_file(path: &str, detail: &str, scope: Scope) -> Unreadable {
     }
 }
 
-impl Reader for Rust {
+impl Reader for Indexed<'_> {
     fn language(&self) -> &'static str {
         "rust"
     }
@@ -79,13 +83,44 @@ impl Reader for Rust {
             ));
         }
         for krate in &layout.crates {
-            read_crate(snapshot, krate, &mut out);
+            read_crate(snapshot, self.0, krate, &mut out);
         }
         out
     }
 
     fn structure(&self, snapshot: &Snapshot, files: &[String]) -> Structure {
-        structure::structure(snapshot, files)
+        structure::structure(snapshot, self.0, files)
+    }
+}
+
+/// Forwards to `Indexed(&extract_rust)`.
+impl Reader for Rust {
+    fn language(&self) -> &'static str {
+        Indexed(&extract_rust).language()
+    }
+
+    fn separator(&self) -> &'static str {
+        Indexed(&extract_rust).separator()
+    }
+
+    fn segment_ok(&self, segment: &str) -> bool {
+        Indexed(&extract_rust).segment_ok(segment)
+    }
+
+    fn example(&self) -> &'static str {
+        Indexed(&extract_rust).example()
+    }
+
+    fn handles(&self, path: &str) -> bool {
+        Indexed(&extract_rust).handles(path)
+    }
+
+    fn read(&self, snapshot: &Snapshot) -> Extraction {
+        Indexed(&extract_rust).read(snapshot)
+    }
+
+    fn structure(&self, snapshot: &Snapshot, files: &[String]) -> Structure {
+        Indexed(&extract_rust).structure(snapshot, files)
     }
 }
 
@@ -96,7 +131,12 @@ struct Parsed {
     facts: parse::FileFacts,
 }
 
-fn read_crate(snapshot: &Snapshot, krate: &cargo::Crate, out: &mut Extraction) {
+fn read_crate(
+    snapshot: &Snapshot,
+    index: &dyn Fn(&str) -> FileIndex,
+    krate: &cargo::Crate,
+    out: &mut Extraction,
+) {
     let full = |m: &[String]| -> Vec<String> {
         std::iter::once(krate.name.clone())
             .chain(m.iter().cloned())
@@ -111,7 +151,7 @@ fn read_crate(snapshot: &Snapshot, krate: &cargo::Crate, out: &mut Extraction) {
         match snapshot.read(path) {
             Err(p) => out.unreadable.push(whole_file(path, p.detail(), scope)),
             Ok(text) => {
-                let facts = parse::parse_file(&text);
+                let facts = index(&text).facts;
                 for inline in &facts.inline {
                     known.insert(full(&[module.as_slice(), inline].concat()));
                 }

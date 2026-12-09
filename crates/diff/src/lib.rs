@@ -26,13 +26,19 @@ pub use check::{check_snapshot, prepare, run, run_union};
 pub use facts::{Extraction, Location, QName, Reader, Reference, Snapshot, Unreadable};
 pub use report::{Report, output_schema};
 
+use arbitre_codegraph::{FileIndex, extract_rust};
 use arbitre_core::{ActionError, Value};
 
 use summary::Summary;
 
 /// Readers shipped in this build; adding a language is one line here.
-pub fn readers() -> Vec<Box<dyn Reader>> {
-    vec![Box::new(rust::Rust)]
+pub fn readers() -> Vec<Box<dyn Reader + 'static>> {
+    readers_with(&extract_rust)
+}
+
+/// `readers` on an injected per-file indexer (ST-119: the CLI passes a cached one).
+pub fn readers_with<'a>(index: &'a dyn Fn(&str) -> FileIndex) -> Vec<Box<dyn Reader + 'a>> {
+    vec![Box::new(rust::Indexed(index))]
 }
 
 /// The check of the repository containing `cwd` (RG-ST22-2.2, precedence RG-ST22-2.6).
@@ -43,17 +49,21 @@ pub fn check(cwd: &Path) -> Result<Value, ActionError> {
 /// `check`, and with `base` also the invariants of the merge-base of `base` and `HEAD`
 /// (RG-ST24-1 to 8).
 pub fn check_against(cwd: &Path, base: Option<&str>) -> Result<Value, ActionError> {
-    check_report(cwd, base)?.0.into_result()
+    check_report(cwd, base, &extract_rust)?.0.into_result()
 }
 
 /// The `check_against` report and the files its invariants cover.
-fn check_report(cwd: &Path, base: Option<&str>) -> Result<(Report, BTreeSet<String>), ActionError> {
+fn check_report(
+    cwd: &Path,
+    base: Option<&str>,
+    index: &dyn Fn(&str) -> FileIndex,
+) -> Result<(Report, BTreeSet<String>), ActionError> {
     let root = repo::root(cwd)?;
     if let Some(rev) = base {
         repo::check_rev(rev)?;
     }
     let text = repo::read_invariants(&root).map_err(|i| report::refused(&[i]))?;
-    let owned = readers();
+    let owned = readers_with(index);
     let readers: Vec<&dyn Reader> = owned.iter().map(|r| r.as_ref()).collect();
     let head = prepare(text.as_deref(), &readers).map_err(|p| report::refused(&p))?;
     let Some(rev) = base else {
@@ -138,6 +148,7 @@ type Derived = (
 
 fn derive(
     root: &Path,
+    index: &dyn Fn(&str) -> FileIndex,
     (head, base_sha): (&str, &str),
     changed: &[String],
     (covering, zones): (&coverage::Covering, &zones::Zones),
@@ -150,7 +161,7 @@ fn derive(
                 Ok(repo::snapshot(t, repo::list(t)?))
             }
             let (head_snap, base_snap) = (snap(head_tree)?, snap(base_tree)?);
-            let radius = radius::radius(&head_snap, &base_snap, changed);
+            let radius = radius::radius(&head_snap, &base_snap, changed, index);
             let unreadable = readers
                 .iter()
                 .any(|r| (r.read(&head_snap).unreadable.iter()).any(|u| changed.contains(&u.path)));
@@ -185,23 +196,12 @@ fn derive(
     (decisions, radius)
 }
 
-/// `summarize` with the per-file Rust indexer of the radius injected (ST-119; the CLI passes a cached one).
-/// Skeleton: ignores `index` until the coder threads it through `derive` and `radius`.
+/// `summarize` on an injected per-file Rust indexer (ST-119; the CLI passes a cached one).
 pub fn summarize_with(
     cwd: &Path,
     head: Option<&str>,
     base: Option<&str>,
-    _index: &dyn Fn(&str) -> arbitre_codegraph::FileIndex,
-) -> Result<Computed, ActionError> {
-    summarize(cwd, head, base)
-}
-
-/// The decision summary of `head` (default `HEAD`) against the merge-base with `base` (default
-/// `origin/main`, else `main`), checked on a data-only checkout (RG-ST64-5.1 to 6). Stores nothing.
-pub fn summarize(
-    cwd: &Path,
-    head: Option<&str>,
-    base: Option<&str>,
+    index: &dyn Fn(&str) -> FileIndex,
 ) -> Result<Computed, ActionError> {
     let root = repo::root(cwd)?;
     let head = checkout::commit_sha(&root, head.unwrap_or("HEAD")).ok_or_else(|| {
@@ -219,10 +219,10 @@ pub fn summarize(
             "no base: origin/main and main are absent; pass --base",
         ));
     };
-    let owned = readers();
+    let owned = readers_with(index);
     let readers: Vec<&dyn Reader> = owned.iter().map(|r| r.as_ref()).collect();
     let checked = checkout::with_checkout(&root, &head, |tree| {
-        let (found, covered) = check_report(tree, Some(&base))
+        let (found, covered) = check_report(tree, Some(&base), index)
             .map_err(|e| unreadable(format!("{}: {}", e.id(), e.message())))?;
         let at_head = names(repo::read_invariants(tree).ok().flatten(), &readers);
         let covering = coverage::Covering::from_report(&found, covered);
@@ -264,6 +264,7 @@ pub fn summarize(
         .map_err(|u| unreadable(u.0))?;
     let (decisions, radius) = derive(
         &root,
+        index,
         (&head, base_sha),
         &changed,
         (&covering, &all),
@@ -278,4 +279,15 @@ pub fn summarize(
         summary,
         default_base,
     })
+}
+
+/// The decision summary of `head` (default `HEAD`) against the merge-base with `base` (default
+/// `origin/main`, else `main`), checked on a data-only checkout (RG-ST64-5.1 to 6). Stores nothing.
+/// Uncached: the hook path.
+pub fn summarize(
+    cwd: &Path,
+    head: Option<&str>,
+    base: Option<&str>,
+) -> Result<Computed, ActionError> {
+    summarize_with(cwd, head, base, &extract_rust)
 }
