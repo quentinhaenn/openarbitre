@@ -3,14 +3,14 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "refonte chantier 2, audit 2026-12-09",
   "cycle": "full",
-  "current_phase": 7,
+  "current_phase": "done",
   "phases": {
     "1_story": {
       "status": "done",
       "file": ".ctdd/stories/ST-110/01_story.md"
     },
     "4_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-110/04_plan.md"
     },
     "6_skeleton_red": {
@@ -18,7 +18,7 @@
       "file": ".ctdd/stories/ST-110/06_red.md"
     },
     "7_implementation": {
-      "status": "todo",
+      "status": "done",
       "file": ".ctdd/stories/ST-110/07_coder_brief_A1.md"
     }
   },
@@ -30,15 +30,15 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
+      "status": "done",
       "note": "brief A1 ready, no new test (pure move of parse.rs only)"
     },
     "T-2": {
-      "status": "todo",
+      "status": "done",
       "note": "12 red tests in rust_symbols.rs, brief A2"
     },
     "T-3": {
-      "status": "todo",
+      "status": "done",
       "note": "5 red tests in rust_edges.rs, brief A2"
     }
   }
