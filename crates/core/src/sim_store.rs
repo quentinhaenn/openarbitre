@@ -183,6 +183,23 @@ impl Store for SimStore {
         }
         let mut log = st.log(|r| changes.iter().any(|c| c.record == *r))?;
         let (writes, clock) = stamp_local(&mut log, pt, changes).map_err(ApplyError::Rejected)?;
+        drop(st);
+        let touched = writes
+            .iter()
+            .any(|w| crate::edge_index::touches_edges(&w.record));
+        if touched {
+            let before = self.derived(&[], self.clock_state())?.violations;
+            let fresh: Vec<_> = self
+                .derived(&writes, clock)?
+                .violations
+                .into_iter()
+                .filter(|v| !before.contains(v))
+                .collect();
+            if !fresh.is_empty() {
+                return Err(ApplyError::Violated(fresh));
+            }
+        }
+        let mut st = self.state.borrow_mut();
         st.charge(writes.len() + 1)?;
         st.store(writes.clone(), clock);
         Ok(writes)
@@ -270,22 +287,48 @@ impl RecordIndex for SimStore {
     }
 }
 
+impl SimStore {
+    /// Derived index of the stored `kg-*` writes plus `extra`, at `clock`.
+    fn derived(
+        &self,
+        extra: &[Write],
+        clock: ClockState,
+    ) -> Result<crate::edge_index::Derived, StoreError> {
+        let mut st = self.state.borrow_mut();
+        let known: Vec<Write> = st
+            .writes
+            .iter()
+            .map(|(_, w)| w)
+            .chain(extra)
+            .filter(|w| crate::edge_index::touches_edges(&w.record))
+            .cloned()
+            .collect();
+        let log = rebuild(st.device, clock, &known).map_err(|d| {
+            st.damage = Some(d.clone());
+            StoreError::Corrupted(d)
+        })?;
+        Ok(crate::edge_index::derive(&log))
+    }
+}
+
 impl crate::edge_index::EdgeIndex for SimStore {
     async fn next(
         &self,
         bucket: &crate::edge_index::Bucket<'_>,
         after: Option<&crate::edge_index::Row>,
     ) -> Result<Option<crate::edge_index::Row>, StoreError> {
-        let _ = (bucket, after);
-        todo!()
+        self.state.borrow_mut().gate(false)?;
+        let d = self.derived(&[], self.clock_state())?;
+        Ok(crate::edge_index::next_row(&d.adj, bucket, after))
     }
 
     async fn node_info(&self, id: &str) -> Result<Option<crate::edge_index::NodeInfo>, StoreError> {
-        let _ = id;
-        todo!()
+        self.state.borrow_mut().gate(false)?;
+        Ok(self.derived(&[], self.clock_state())?.nodes.remove(id))
     }
 
     async fn violations(&self) -> Result<Vec<crate::edge_index::Violation>, StoreError> {
-        todo!()
+        self.state.borrow_mut().gate(false)?;
+        Ok(self.derived(&[], self.clock_state())?.violations)
     }
 }
