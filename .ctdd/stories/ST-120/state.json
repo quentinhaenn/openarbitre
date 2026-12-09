@@ -3,7 +3,7 @@
   "started_at": "2026-12-10T00:00:00+00:00",
   "source": ".ctdd/cadre/kg-model (pilot, 2026-12-09/10)",
   "cycle": "full",
-  "current_phase": 6,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
@@ -26,32 +26,43 @@
       "file": ".ctdd/stories/ST-120/04_plan.md"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-120/06_red.md"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done",
+      "note": "fresh Sonnet coder, no test touched"
     },
     "8_review": {
-      "status": "pending"
+      "status": "skipped",
+      "note": "reviews deferred to the ultrareview (pilot, 2026-12-08); DA done on the plan"
     }
   },
   "ddd_zone": "full",
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "TBox and ids"
+      "status": "done",
+      "note": "TBox and ids",
+      "started": "2026-12-10T00:24:54+01:00",
+      "at": "2026-12-10T00:24:54+01:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "facts in the store"
+      "status": "done",
+      "note": "facts in the store",
+      "started": "2026-12-10T00:24:54+01:00",
+      "at": "2026-12-10T00:24:54+01:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "validation"
+      "status": "done",
+      "note": "validation",
+      "started": "2026-12-10T00:24:54+01:00",
+      "at": "2026-12-10T00:24:54+01:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "reach"
+      "status": "done",
+      "note": "reach",
+      "started": "2026-12-10T00:24:54+01:00",
+      "at": "2026-12-10T00:24:54+01:00"
     }
   }
 }

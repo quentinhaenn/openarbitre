@@ -9,6 +9,7 @@ pub mod answer;
 pub mod contradict;
 pub mod fresh;
 pub mod key;
+pub mod kg;
 pub mod membership;
 pub mod ops;
 pub mod page;

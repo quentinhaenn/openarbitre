@@ -17,7 +17,7 @@ Principle applied throughout: **one source of truth per fact.** An entity that a
 
 - One knowledge graph per **environment**. Environments are disjoint: no triple ever joins two environments.
 - A stored node's **scope** is the pair `(environment, project)`, the project being optional: a node belongs to one project of its environment, or to the environment itself. One store holds several environments (`employer`, `personal`), so the environment is always explicit. The former `global:<environment>` scope is gone.
-- A stored fact is a triple $(s, p, o)$: $s$ is a stored node, $p$ a relation of the TBox, $o$ a stored or referenced node. At most one triple per $(s, p, o)$.
+- A stored fact is a triple $(s, p, o)$: $p$ a relation of the TBox, $s$ and $o$ stored or referenced nodes, **at least one of them stored**; the triple takes the scope of its stored end. A referenced end (symbol, file, slot, spec item, project) is visible at environment level. At most one triple per $(s, p, o)$.
 - Every stored node and triple carries provenance annotations (section 5).
 
 # 3. TBox
@@ -61,7 +61,6 @@ A `Finding` is observed on code at a revision; a `Hypothesis` is expected, on so
 |---|---|---|---|---|
 | `contradicts` | Decision | Decision | symmetric | stored |
 | `complements` | Decision | Decision | symmetric | stored |
-| `complements` | Slot | Slot | symmetric | stored |
 | `derives_from` | Decision | Decision | acyclic | stored |
 | `answers` | Decision | Question | at most one active per Question | stored |
 | `raises` | Question | any node | at least one per Question | stored |
@@ -77,12 +76,12 @@ A `Finding` is observed on code at a revision; a `Hypothesis` is expected, on so
 | `concerns` | Finding | CodeAnchor | at least one per Finding | stored |
 | `applies_to` | Convention | Project, CodeAnchor | | stored |
 | `realizes` | Slot | Decision | | stored |
-| `refines` | Slot | Slot | acyclic | stored |
 | `supersedes` | any stored class | same class | functional, inverse functional, acyclic | stored |
 | `imports`, `calls`, `uses_type`, `implements`, `tested_by` | Symbol | Symbol, File | resolution exact, heuristic or ambiguous | read (codegraph) |
 | `verifies` | Symbol (test) | Rule | from the test's `RG-` tags | read (codegraph) |
 | `part_of` | Slot | Slot | functional, acyclic: a tree, one direction | read (plan) |
 | `blocks` | Slot | Slot | inverse `blocked_by`, read backwards, never stored | read (plan) |
+| `refines`, `complements` | Slot | Slot | between two plan items: owned by the plan module (later, when a use needs them) | read (plan) |
 
 `supersedes` is versioning (a corrected statement replaces the old one); `derives_from` is a domain link (a decision follows from another). They are never interchangeable.
 
@@ -134,12 +133,13 @@ The store syncs across devices: two valid writes can violate a constraint once m
 | INV-KG-5 | `polarity` is present on every Finding and Hypothesis, of type `Polarity`. |
 | INV-KG-6 | `violates` has a negative Finding as subject. |
 | INV-KG-7 | Every Finding has at least one `concerns` triple. |
-| INV-KG-8 | `part_of` forms a forest; `supersedes`, `derives_from`, `refines` have no cycle; `supersedes` joins two nodes of one class. |
+| INV-KG-8 | `part_of` forms a forest; `supersedes` and `derives_from` have no cycle; `supersedes` joins two nodes of one class. |
 | INV-KG-9 | A referenced entity is never stored; only its identifier appears in a triple. |
 | INV-KG-10 | A symmetric relation is stored once, in canonical order. |
 | INV-KG-11 | States of section 6 are never stored. |
 | INV-KG-12 | At most one triple per `(s, p, o)`. |
 | INV-KG-13 | A Concept has at most one active `defines`; its `name` is unique among the active Concepts of its scope. |
+| INV-KG-14 | A triple has at least one stored end. |
 
 # 8. What changes from the current `crates/memory`
 

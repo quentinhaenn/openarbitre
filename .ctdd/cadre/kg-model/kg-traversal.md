@@ -233,7 +233,7 @@ Checks on single facts (classes, polarity, scopes) run in the module before the 
 \begin{algorithm}[H]
 \caption{Acyclicity of a relation on insertion}
 \begin{algorithmic}[1]
-\Require new triple $(s, r, o)$ with $r$ acyclic (\texttt{derives\_from}, \texttt{refines}, \texttt{supersedes})
+\Require new triple $(s, r, o)$ with $r$ acyclic (\texttt{derives\_from}, \texttt{supersedes})
 \Ensure \textbf{true} iff adding it closes a cycle
 \Function{ClosesCycle}{$s, r, o$}
   \State $\textit{stack} \gets [o]$; \quad $\textit{seen} \gets \{o\}$
@@ -254,7 +254,7 @@ Cost $O(|\text{reach}_r(o)| \cdot \log E)$; for `supersedes` the reach is one ch
 | Check | Algorithm | Cost |
 |---|---|---|
 | domain and range | class of both ends | $O(\log E)$ |
-| acyclic `derives_from`, `refines`, `supersedes` | \textsc{ClosesCycle} | $O(\lvert\text{reach}\rvert \log E)$ |
+| acyclic `derives_from`, `supersedes` | \textsc{ClosesCycle} | $O(\lvert\text{reach}\rvert \log E)$ |
 | `supersedes` functional and inverse functional | one `out` and one `in` bucket non-empty | $O(\log E)$ |
 | one active `answers` per Question; one active `defines` per Concept | first two rows of the `in` bucket, active heads only | $O(\log E)$ |
 | `confirms` and `refutes` on one Hypothesis | both `in` buckets non-empty | $O(\log E)$ |
