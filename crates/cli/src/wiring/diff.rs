@@ -210,6 +210,18 @@ fn with_written(v: Value, written: bool) -> Value {
     Value::Object(m)
 }
 
+/// `arbitre_diff::summarize_with` indexing through the blob cache at `db`; also the cache's `Stats` (ST-119).
+/// Skeleton: the coder builds the indexer from `Cache` and `blob_sha`, and calls this from `summarize` and `summary`.
+#[cfg_attr(not(test), allow(dead_code))]
+fn summarize_cached(
+    _root: &Path,
+    _head: Option<&str>,
+    _base: Option<&str>,
+    _db: &Path,
+) -> Result<(arbitre_diff::Computed, arbitre_codegraph::Stats), ActionError> {
+    todo!("ST-119")
+}
+
 async fn summarize<S: Store>(
     input: &Value,
     view: &ModuleStore<'_, S>,
@@ -433,3 +445,7 @@ impl<S: Store> Module<S> for Diff {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "diff_tests.rs"]
+mod tests;

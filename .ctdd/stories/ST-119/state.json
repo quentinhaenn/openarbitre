@@ -1,0 +1,37 @@
+{
+  "feature": "ST-119 - incremental blob cache for diff.summarize",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "refonte chantier 2, pilot goal",
+  "cycle": "light",
+  "current_phase": "implementation",
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-119/01_story.md"
+    },
+    "6_red": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-119/06_red.md"
+    }
+  },
+  "ddd_zone": "full",
+  "plan": {
+    "effort": "about 1 h with agents",
+    "delivery": "one PR; red tests by the owner session, then one fresh coder",
+    "watch": "lib.rs is Full; arbitre-diff must not depend on rusqlite; the reader's own parse stays uncached"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "radius and derive take the indexer; summarize_with"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "summarize_cached in the CLI; diff.summarize and diff.summary use it"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "follow-up (reader cache) in the PR body"
+    }
+  }
+}

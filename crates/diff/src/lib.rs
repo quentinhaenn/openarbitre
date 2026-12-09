@@ -185,6 +185,17 @@ fn derive(
     (decisions, radius)
 }
 
+/// `summarize` with the per-file Rust indexer of the radius injected (ST-119; the CLI passes a cached one).
+/// Skeleton: ignores `index` until the coder threads it through `derive` and `radius`.
+pub fn summarize_with(
+    cwd: &Path,
+    head: Option<&str>,
+    base: Option<&str>,
+    _index: &dyn Fn(&str) -> arbitre_codegraph::FileIndex,
+) -> Result<Computed, ActionError> {
+    summarize(cwd, head, base)
+}
+
 /// The decision summary of `head` (default `HEAD`) against the merge-base with `base` (default
 /// `origin/main`, else `main`), checked on a data-only checkout (RG-ST64-5.1 to 6). Stores nothing.
 pub fn summarize(
