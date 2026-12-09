@@ -9,6 +9,7 @@ class Finding
 class Hypothesis
 class Convention
 class Question
+class Concept
 class Slot <<ref>>
 class CodeAnchor <<ref>>
 class SpecItem <<ref>>
@@ -16,6 +17,12 @@ class Project <<ref>>
 
 Decision -- Decision : contradicts {symmetric}\ncomplements {symmetric}\nderives_from {acyclic}
 Decision --> Question : answers
+Decision --> Concept : defines
+Convention --> Concept : defines
+Finding --> Concept : uses
+note "uses: any stored class\nexcept Concept" as NU
+NU .. Concept
+Question ..> "any node" : raises
 Decision --> SpecItem : motivates
 Decision --> CodeAnchor : concerns
 

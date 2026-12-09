@@ -1,5 +1,3 @@
-# ST-123 zones: memory stays Full (default); wiring is Std.
-Std = [
-  "crates/cli/src/wiring/arbitre_memory.rs",
-]
+# ST-122: crates/memory stays Full (default); the wiring is Std.
+Std = ["crates/cli/src/wiring/arbitre_memory.rs"]
 Gen = []

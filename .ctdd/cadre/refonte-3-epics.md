@@ -1,44 +1,30 @@
-# Chantier 3: `crates/memory` v2, epics, stories, tasks
+# Chantier 3: knowledge graph v2, stories
 
-Source: `.ctdd/cadre/audit-2026-12-09.md` (chapter 3.1, 3.2, Design A, Part III chantier 3). Decisions: `docs/decisions/engine-first-refonte.md`, `docs/decisions/tests-first-coder.md`. Ids ST-120 to ST-129 (ST-127 to ST-129 spare). Planning only: no code.
+Specs: `.ctdd/cadre/kg-model/kg-model.md` (model, INV-KG-1 to 13) and `kg-traversal.md` (index, automata, search, validation). Both were worked out with the pilot on 2026-12-09; the PDFs are built from them. A plan cites their sections and invariants instead of restating them.
 
-## Verdicts (10 findings checked)
-Confirmed 9 (3.1.1 to 3.1.5, 3.2.1, 3.2.2, 3.2.4, 3.2.5), confirmed with a nuance 1 (3.2.3), false 0. Side notes below.
-- 3.2.3: confirmed for multi-repo; partly false for `serve` (it is refused `memory_no_copy`, not corrupted).
-- 3.1 names `crates/memory/src/graph.rs`: no such file (path wrong, finding stands).
-- 3.2.1 `None == pilot`: was by design until ST-106 types the caller.
-- "transitive closure of code impact": belongs to codegraph (chantier 2), by design.
-- `Locator::Spec` freshness: by design later (chantier 4).
+This replaces the plan of PR #383 (ST-120 to ST-126, written against the v1 memory). ST-124 to ST-126 are withdrawn; ST-120 to ST-123 are reused for the four stories below.
 
-## Epic 3A: trust and freshness (audit 3.2)
-| Story | Content | Tasks |
+## Pilot decisions (2026-12-09)
+- Model and traversal: the two documents above.
+- Supersedes chains: index rows keyed under the chain's head (choice a).
+- `LocalCli` reads the whole environment; it writes only into a named project or at environment level, never without an explicit scope.
+- v1 knowledge data is not migrated: the store starts empty for the knowledge graph (it was mostly interface findings).
+- Fewer stories: four, one coder each (the removal of v1 split out after the devil's advocate).
+- The graph index lives in the store's database, updated in the write's transaction, behind a foundation port; graph constraints are checked there (devil's advocate B4, B5; pilot, 2026-12-10).
+- The agents setup and the knowledge screens stay broken until chantier 6 (no compatibility `assert` action).
+
+## Stories
+| Story | Content | Depends on |
 |---|---|---|
-| ST-120 Principal in memory | `reach::allowed` on `Principal`; alerts need a verified pilot; `verified` on `Trace`; reserved ids | T-1 reach, T-2 alerts, T-3 trace field, T-4 identity |
-| ST-121 multi-repo confirm and repo identity | `evidence` per cited repository; `set_project` identity | T-1 evidence, T-2 set_project |
-| ST-122 version ids and edge alerts | collision-free `tbox-version` id; `retired_at` on edges | T-1 version ids, T-2 retired_at |
-Coder receives (one batch ST-120 -> ST-121 -> ST-122): the red-test commit (skeletons plus tests), the three plans, nothing else; contest path and local diff guard as in `tests-first-coder.md`.
+| ST-120 model and validation | classes, relations, scope `(environment, project?)`, `by`, traces, facts in the store, single-fact validation, `R(c)` from the principal | chantier 1 (`Principal`) |
+| ST-121 index and traversal | foundation port and store-kept index (`key`, `node`, `adj`), heads, graph constraints in the write's transaction, full-text on statements, algorithms 1, 2, 4, the three automata, `context_for` | ST-120 |
+| ST-122 actions and questions | catalogue actions over v2, `Question` nodes, merge violations become Questions | ST-120, ST-121 |
+| ST-123 removal of v1 | v1 knowledge code, actions, groups, v1 text index and facets, agents prompts and allowed actions, snapshots, old tests | ST-122 |
 
-## Epic 3B: symbol anchors (Design A point 2)
-| Story | Content | Tasks |
-|---|---|---|
-| ST-123 `Locator::Symbol` and `Spec` | parse and key, pure freshness over anchors, wiring with codegraph hashes | T-1 locators, T-2 freshness, T-3 wiring |
-Coder receives: ST-123 red commit, skeletons, plan, the codegraph API doc of chantier 2.
+## Kept untouched in `crates/memory`
+The project registry (`project.set/list/remove`) and membership (`membership.rs`, used by plan, forecast, pilot). They are not knowledge; the model references `Project` from this registry. Pilot groups go with v1: their only producer is the v1 reconcile.
 
-## Epic 3C: two-stage graph (audit 3.1, Design A point 1, Part III point 2)
-| Story | Content | Tasks |
-|---|---|---|
-| ST-124 cross edges and contradictions | project to `global:E` edges; contradictions on the union; `sides` of a question | T-1 edges, T-2 contradictions, T-3 sides |
-| ST-125 note promotion | `propose_promotion`, accept and refuse, `promoted_to` | T-1 proposal, T-2 answer, T-3 action |
-| ST-126 reading the graph | `read hops`, `search inherit`, `context_for` | T-1 neighbours, T-2 inherit, T-3 context_for |
-Coder receives (batch ST-124 -> ST-125 -> ST-126): red commit, skeletons, three plans.
-
-## Dependencies on other chantiers
-- ST-120 hard-blocked by chantier 1 ST-106 (`Principal`). ST-122 does not need ST-105 (it uses `ctx.seed`).
-- ST-123 blocked by chantier 2 (`symbol_id`, `body_hash`); its last test needs the real index. Order inside the chantier: 3A, 3B, 3C; 3C needs ST-120 (reach on global) and ST-123 (symbol keys in `context_for`).
-- Consumers: chantier 2 `code.slice` and chantier 4 prompt pack call `arbitre.memory.context_for`; chantier 4 `crates/ctdd` gives `Spec` anchors their freshness; chantier 5 reads `question.show.sides` through `/api/pilot/`; chantier 6 uses `sides` in `questions.ts` and shows promotion and cross links in `Knowledge.tsx`.
-
-## Open questions for the pilot
-1. `LocalCli` reads and writes any scope (today's terminal behaviour); stricter (write only with a named project) if you want.
-2. `search inherit` default true changes result shape (a `scope` per row).
-3. Cross-scope edge names are a closed list of six; any other name is refused.
-4. A legacy pilot trace (`by == "user"` without `verified`) is trusted as verified, no rewrite.
+## Out of scope (later chantiers)
+- Interface: `Knowledge.tsx`, the questions screen and the agents setup (`setup.ts` publishes through `arbitre.memory.assert`) call v1 actions; they break until chantier 6, which rebuilds them on the v2 actions.
+- `code.slice` and the prompt pack calling `context_for`: chantier 4.
+- Promotion of a project node to the environment: no relation in the model yet; added when a use needs it.

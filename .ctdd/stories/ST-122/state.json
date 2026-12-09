@@ -1,26 +1,28 @@
 {
-  "feature": "ST-122 — vocabulary versions and edge alerts stop colliding",
-  "started_at": "2026-12-09T00:00:00+00:00",
-  "source": "audit 2026-12-09, ch.3.2 point 5",
+  "feature": "ST-122 \u2014 knowledge graph v2, actions and questions",
+  "started_at": "2026-12-10T00:00:00+00:00",
+  "source": ".ctdd/cadre/kg-model (pilot, 2026-12-09/10)",
   "cycle": "full",
-  "current_phase": 5,
+  "current_phase": 6,
   "phases": {
     "1_story": {
       "status": "done",
       "file": ".ctdd/stories/ST-122/01_story.md"
     },
     "2_specs": {
-      "status": "skipped",
-      "note": "acceptance criteria in 01_story.md; no crossing"
+      "status": "done",
+      "file": ".ctdd/cadre/kg-model/kg-model.md"
     },
     "3_architecture": {
-      "status": "skipped"
+      "status": "done",
+      "file": ".ctdd/cadre/kg-model/kg-traversal.md"
     },
     "4_devil_advocate": {
-      "status": "pending"
+      "status": "done",
+      "note": "one Opus pass on the four plans, 2026-12-10; fixes applied"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-122/04_plan.md"
     },
     "6_skeleton": {
@@ -34,19 +36,14 @@
     }
   },
   "ddd_zone": "full",
-  "plan": {
-    "effort": "size S, about 2 h with agents",
-    "delivery": "epic 3A",
-    "watch": "tbox-version record id changes shape; legacy ids still read"
-  },
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "collision-free version ids"
+      "note": "actions"
     },
     "T-2": {
       "status": "todo",
-      "note": "edge retired_at"
+      "note": "questions from merges"
     }
   }
 }

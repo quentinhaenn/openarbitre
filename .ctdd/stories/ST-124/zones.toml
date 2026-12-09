@@ -1,5 +1,0 @@
-# ST-124 zones: memory stays Full (default); the question wiring is Std.
-Std = [
-  "crates/cli/src/wiring/arbitre_memory_vocab.rs",
-]
-Gen = []

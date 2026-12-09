@@ -26,11 +26,15 @@ package "Stored in the knowledge graph" {
   }
   class Convention
   class Question
+  class Concept {
+    name : String [1..64]
+  }
   Knowledge <|-- Decision
   Knowledge <|-- Finding
   Knowledge <|-- Hypothesis
   Knowledge <|-- Convention
   Knowledge <|-- Question
+  Knowledge <|-- Concept
 }
 
 package "Referenced: read from its source, never copied" {
