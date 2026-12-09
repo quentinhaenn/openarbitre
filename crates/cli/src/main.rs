@@ -16,8 +16,8 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Catalog, PreScan, check_principal, command_path,
-    document, encode, pre_scan, render,
+    ActionDescriptor, ActionError, Author, Catalog, PreScan, command_path, document, encode,
+    pre_scan, render,
 };
 use arbitre_sqlite::SqliteStore;
 use clap::ArgMatches;
@@ -115,7 +115,6 @@ fn execute(
     modules: &Modules,
     located: Located,
 ) -> Outcome {
-    check_principal(action, &call::principal_of(Author::CliUser, call::caller()))?;
     let store = match located.handle {
         Some(s) => s,
         None => store::open(&located.path?)?,
@@ -161,7 +160,7 @@ fn run(args: &[OsString], scan: PreScan) -> Done {
         .expect("a subset of a valid build is valid");
     // Early exit before the store opens (RG-STA1-9.3); the Dispatcher checks the rest.
     let refused = pilot_called(args, &catalog).and_then(|a| {
-        check_principal(a, &call::principal_of(Author::CliUser, call::caller())).err()
+        dispatch::refuse(a, &call::principal_of(Author::CliUser, call::caller())).err()
     });
     if let Some(e) = refused {
         return finish(Err(e), json);
@@ -240,45 +239,12 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use arbitre_core::{Category, LoggedAs, Schema, Value};
+    use arbitre_core::Value;
 
     use super::*;
 
-    fn descriptor() -> ActionDescriptor {
-        ActionDescriptor {
-            name: "x.y".into(),
-            summary: "s".into(),
-            input: Schema::Object(vec![]),
-            output: Schema::Object(vec![]),
-            mutating: false,
-            logged_as: LoggedAs::None,
-            requires_network: BTreeSet::new(),
-            pilot_only: false,
-        }
-    }
-
     fn os(a: &[&str]) -> Vec<OsString> {
         a.iter().map(OsString::from).collect()
-    }
-
-    #[test]
-    fn the_dispatcher_refuses_a_pilot_only_action_before_running_it() {
-        // Matrix US-9 row 4: author `CliUser`, no store reachable: the refusal comes first.
-        let pilot = ActionDescriptor {
-            mutating: true,
-            pilot_only: true,
-            ..descriptor()
-        };
-        let leaf = clap::Command::new("x").get_matches_from(["x"]);
-        let located = Located {
-            path: Err(ActionError::tool_error(
-                "never_opened",
-                "the store is not opened",
-            )),
-            handle: None,
-        };
-        let e = execute(&pilot, &leaf, &Vec::new(), located).unwrap_err();
-        assert_eq!((e.category(), e.id()), (Category::Refusal, "pilot_only"));
     }
 
     #[test]

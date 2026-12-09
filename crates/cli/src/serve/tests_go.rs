@@ -592,6 +592,16 @@ fn a_go_without_a_window_is_refused_and_writes_nothing() {
 }
 
 #[test]
+fn a_go_with_a_bad_input_grants_nothing() {
+    // ST-109: validation (`dispatch::prepare`) comes before the grant and the action.
+    let f = Fx::enrolled_open("badgo");
+    let body = r#"{"input":{"id":"g1","fingerprint":"fp1","bogus":1},"seen":{"fingerprint":"fp1","version":7}}"#;
+    let r = post(&f, "pilot/agents.gesture.grant", body);
+    assert_eq!((r.status, r.id().as_str()), (400, "input_invalid"));
+    assert!(calls().is_empty());
+}
+
+#[test]
 fn the_cycle_confirmation_needs_the_window_and_is_a_pilot_action_only() {
     let body = r#"{"input":{"chantier":"st-9","option":"validate","sheet_digest":"d","cycle":"light","size":"S"}}"#;
     let f = fx("cycle");

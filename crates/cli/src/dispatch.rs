@@ -2,8 +2,8 @@
 //! Steps: `check_principal`, `fill_defaults`, `conforms`, execution, output check.
 
 use arbitre_core::{
-    ActionError, Author, Clock, FillError, Principal, Value, check_principal, conforms,
-    fill_defaults,
+    ActionDescriptor, ActionError, Author, Clock, FillError, Principal, Value, check_principal,
+    conforms, fill_defaults,
 };
 use arbitre_sqlite::SqliteStore;
 
@@ -23,6 +23,93 @@ pub enum DispatchError {
     Input(String),
     /// The action's own result, including `output_mismatch` and `internal_error`.
     Action(ActionError),
+}
+
+/// Which rule of the input a caller broke (ST-109); the surface maps it to its own id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputKind {
+    UnknownKey,
+    MissingKey,
+    InvalidValue,
+}
+
+/// Why `prepare` stopped; `DispatchError::from` gives the `call` form (ST-109 skeleton).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PrepareError {
+    UnknownAction(String),
+    /// `check_principal` refused (`pilot_only`, `principal_forbidden`).
+    Refused(ActionError),
+    NotObject(String),
+    Input {
+        kind: InputKind,
+        field: String,
+        message: String,
+    },
+}
+
+/// The one principal check; callable before the store opens (RG-STA1-9.3).
+pub fn refuse(action: &ActionDescriptor, principal: &Principal) -> Result<(), ActionError> {
+    check_principal(action, principal)
+}
+
+/// The one input path: action lookup, `refuse`, `fill_defaults`, `conforms`.
+pub fn prepare(
+    modules: &Modules,
+    principal: &Principal,
+    name: &str,
+    input: Value,
+) -> Result<Value, PrepareError> {
+    let catalog = modules::catalog(modules, |_| true).expect("a valid build has a valid catalogue");
+    let action = catalog
+        .actions()
+        .iter()
+        .find(|a| a.name == name)
+        .ok_or_else(|| PrepareError::UnknownAction(name.to_string()))?;
+    prepare_action(action, principal, input)
+}
+
+fn prepare_action(
+    action: &ActionDescriptor,
+    principal: &Principal,
+    input: Value,
+) -> Result<Value, PrepareError> {
+    refuse(action, principal).map_err(PrepareError::Refused)?;
+    let input = fill_defaults(action, input).map_err(|e| PrepareError::NotObject(e.0))?;
+    conforms(&action.input, &input).map_err(input_error)?;
+    Ok(input)
+}
+
+/// Names the rule from the `conforms` message.
+fn input_error(message: String) -> PrepareError {
+    let quoted = |p: &str| {
+        message
+            .strip_prefix(p)
+            .map(|k| k.trim_matches('"').to_string())
+    };
+    let (kind, field) = if let Some(k) = quoted("undeclared key ") {
+        (InputKind::UnknownKey, k)
+    } else if let Some(k) = quoted("missing key ") {
+        (InputKind::MissingKey, k)
+    } else {
+        let field = message.split_once(": ").map_or("", |(f, _)| f);
+        (InputKind::InvalidValue, field.to_string())
+    };
+    PrepareError::Input {
+        kind,
+        field,
+        message,
+    }
+}
+
+impl From<PrepareError> for DispatchError {
+    fn from(e: PrepareError) -> Self {
+        match e {
+            PrepareError::UnknownAction(n) => Self::Unknown(n),
+            PrepareError::Refused(e) => Self::Pilot(e),
+            PrepareError::NotObject(m) => Self::Fill(FillError(m)),
+            PrepareError::Input { message, .. } => Self::Input(message),
+        }
+    }
 }
 
 #[cfg(all(test, feature = "test-actions"))]
@@ -63,9 +150,7 @@ impl Dispatcher<'_> {
             .iter()
             .find(|a| a.name == name)
             .ok_or_else(|| DispatchError::Unknown(name.to_string()))?;
-        check_principal(action, principal).map_err(DispatchError::Pilot)?;
-        let input = fill_defaults(action, input).map_err(DispatchError::Fill)?;
-        conforms(&action.input, &input).map_err(DispatchError::Input)?;
+        let input = prepare_action(action, principal, input)?;
         call::execute(
             action,
             input,

@@ -7,8 +7,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Catalog, Category, Forge, Schema, Value, conforms,
-    decode, document, encode, fill_defaults,
+    ActionDescriptor, ActionError, Author, Catalog, Category, Forge, Schema, Value, decode,
+    document, encode,
 };
 use arbitre_sqlite::SqliteStore;
 
@@ -300,14 +300,6 @@ fn api(
         Ok(v) => v,
         Err(r) => return r,
     };
-    let input = match fill_defaults(action, input) {
-        Ok(v) => v,
-        Err(e) => return invalid(kind, &e.0),
-    };
-    // Kept: the route tests inject a `call` double that skips the Dispatcher, so the 400 comes here.
-    if let Err(m) = conforms(&action.input, &input) {
-        return invalid(kind, &m);
-    }
     let personal = foundation::text(&input, "environment") == Some("personal");
     let run = || call(action, input, Author::UiUser, modules, &store);
     let r = if name == "arbitre.source.refresh" {
@@ -319,16 +311,20 @@ fn api(
     } else {
         run()
     };
-    document_reply(kind, 200, &r)
+    document_reply(kind, status_of(&r), &r)
+}
+
+/// 400 for a usage error (the Dispatcher's `input_invalid` included), else 200.
+fn status_of(r: &Outcome) -> u16 {
+    match r {
+        Err(e) if e.category() == Category::Usage => 400,
+        _ => 200,
+    }
 }
 
 /// A result document; a refusal is also logged under `rule` with its id (never a proof).
 fn outcome_reply(kind: Kind, rule: &'static str, r: Outcome) -> Reply {
-    let status = match &r {
-        Err(e) if e.category() == Category::Usage => 400,
-        _ => 200,
-    };
-    let rep = document_reply(kind, status, &r);
+    let rep = document_reply(kind, status_of(&r), &r);
     match r {
         Err(e) if e.category() == Category::Refusal => refused(rep, rule, e.id()),
         _ => rep,
