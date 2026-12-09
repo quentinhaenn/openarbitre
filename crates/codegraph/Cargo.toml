@@ -10,3 +10,10 @@ rust-version.workspace = true
 sha2 = { workspace = true }
 tree-sitter = "0.27.1"
 tree-sitter-rust = "0.24.2"
+rusqlite = { version = "0.41.1", features = ["bundled"], optional = true }
+sha1 = { version = "0.10.6", optional = true }
+serde_json = { workspace = true, optional = true }
+
+[features]
+# Derived blob cache (ST-112): off by default so arbitre-diff does not pull in rusqlite.
+cache = ["dep:rusqlite", "dep:sha1", "dep:serde_json"]
