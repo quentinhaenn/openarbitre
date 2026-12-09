@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 arbitre-agents = { version = "0.1.0", path = "../agents" }
 arbitre-calendar = { version = "0.1.0", path = "../calendar" }
+arbitre-codegraph = { version = "0.1.0", path = "../codegraph", features = ["cache"] }
 arbitre-core = { version = "0.1.0", path = "../core" }
 arbitre-diff = { version = "0.1.0", path = "../diff" }
 arbitre-inbox = { version = "0.1.0", path = "../inbox" }

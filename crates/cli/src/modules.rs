@@ -14,6 +14,9 @@ pub(crate) use agents::{is_setup, role_of, with_declared};
 #[path = "wiring/calendar.rs"]
 pub mod calendar;
 
+#[path = "wiring/code.rs"]
+mod code;
+
 #[path = "wiring/diff.rs"]
 mod diff;
 
@@ -54,6 +57,7 @@ pub fn all() -> Modules {
             arbitre_sources::git::Git,
             arbitre_sources::forge::Gh::new(FORGE_TIMEOUT_MS),
         )),
+        Box::new(code::Code),
         Box::new(diff::Diff),
         Box::new(prs::Prs::new(pulls::GhPulls::new(
             PRS_LIST_MS,
