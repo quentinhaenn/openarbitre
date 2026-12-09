@@ -149,13 +149,18 @@ pub fn check_rev(rev: &str) -> Result<(), ActionError> {
 
 /// Full sha of `git merge-base <rev> HEAD` (RG-ST24-2).
 pub fn merge_base(root: &Path, rev: &str) -> Result<String, ActionError> {
+    merge_base_at(root, rev, "HEAD")
+}
+
+/// `merge_base` against the commit `head` instead of `HEAD`.
+pub fn merge_base_at(root: &Path, rev: &str, head: &str) -> Result<String, ActionError> {
     check_rev(rev)?;
     let spec = format!("{rev}^{{commit}}");
     let sha = run(root, &["rev-parse", "--verify", "--end-of-options", &spec])
         .and_then(|o| {
             run(
                 root,
-                &["merge-base", String::from_utf8_lossy(&o).trim(), "HEAD"],
+                &["merge-base", String::from_utf8_lossy(&o).trim(), head],
             )
         })
         .map_err(|_| base_unreadable(rev))?;
@@ -186,11 +191,18 @@ pub fn read_invariants_at(root: &Path, sha: &str) -> Result<Option<String>, Issu
 
 /// Tracked paths that differ between `sha` and the working tree, sorted (RG-ST24-7).
 pub fn changed(root: &Path, sha: &str) -> Result<Vec<String>, ActionError> {
-    let out = run(
-        root,
-        &["diff", "--name-only", "--no-renames", "-z", sha, "--"],
-    )
-    .map_err(|e| repository_unreadable(&e))?;
+    diff_names(root, &[sha, "--"])
+}
+
+/// Paths that differ between the commits `from` and `to`, sorted.
+pub fn changed_between(root: &Path, from: &str, to: &str) -> Result<Vec<String>, ActionError> {
+    diff_names(root, &[from, to])
+}
+
+fn diff_names(root: &Path, revs: &[&str]) -> Result<Vec<String>, ActionError> {
+    let mut args = vec!["diff", "--name-only", "--no-renames", "-z"];
+    args.extend(revs);
+    let out = run(root, &args).map_err(|e| repository_unreadable(&e))?;
     let mut paths: Vec<String> = out
         .split(|b| *b == 0)
         .filter(|p| !p.is_empty())

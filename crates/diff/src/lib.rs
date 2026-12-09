@@ -63,22 +63,55 @@ fn check_report(
         repo::check_rev(rev)?;
     }
     let text = repo::read_invariants(&root).map_err(|i| report::refused(&[i]))?;
+    check_body(
+        &root,
+        (base, "HEAD"),
+        text,
+        index,
+        || Ok(repo::snapshot(&root, repo::list(&root)?)),
+        |sha| repo::changed(&root, sha),
+    )
+}
+
+/// `check_report` on the commit `head` against `rev`, read from git, no checkout.
+fn check_tree(
+    root: &Path,
+    head: &str,
+    rev: &str,
+    index: &dyn Fn(&str) -> FileIndex,
+) -> Result<(Report, BTreeSet<String>), ActionError> {
+    repo::check_rev(rev)?;
+    let text = repo::read_invariants_at(root, head).map_err(|i| report::refused(&[i]))?;
+    check_body(
+        root,
+        (Some(rev), head),
+        text,
+        index,
+        || checkout::read_tree(root, head).map_err(|e| report::repository_unreadable(&e)),
+        |sha| repo::changed_between(root, sha, head),
+    )
+}
+
+/// The check proper: `text` is the head's invariants, `snap` and `changed` read the head side.
+fn check_body<'s>(
+    root: &Path,
+    (base, head): (Option<&str>, &str),
+    text: Option<String>,
+    index: &dyn Fn(&str) -> FileIndex,
+    snap: impl FnOnce() -> Result<Snapshot<'s>, ActionError>,
+    changed: impl FnOnce(&str) -> Result<Vec<String>, ActionError>,
+) -> Result<(Report, BTreeSet<String>), ActionError> {
     let owned = readers_with(index);
     let readers: Vec<&dyn Reader> = owned.iter().map(|r| r.as_ref()).collect();
-    let head = prepare(text.as_deref(), &readers).map_err(|p| report::refused(&p))?;
+    let head_inv = prepare(text.as_deref(), &readers).map_err(|p| report::refused(&p))?;
     let Some(rev) = base else {
-        let Some(invariants) = head else {
+        let Some(invariants) = head_inv else {
             return Ok((check::nothing_declared(), BTreeSet::new()));
         };
-        let paths = repo::list(&root)?;
-        return Ok(check::run_detailed(
-            &invariants,
-            &repo::snapshot(&root, paths),
-            &readers,
-        ));
+        return Ok(check::run_detailed(&invariants, &snap()?, &readers));
     };
-    let sha = repo::merge_base(&root, rev)?;
-    let (at_base, refused) = match repo::read_invariants_at(&root, &sha) {
+    let sha = repo::merge_base_at(root, rev, head)?;
+    let (at_base, refused) = match repo::read_invariants_at(root, &sha) {
         Ok(text) => prepare(text.as_deref(), &readers).map_err(|p| p.len()),
         Err(_) => Err(1),
     }
@@ -86,9 +119,9 @@ fn check_report(
         |n| (None, Some(report::base_refused_note(n))),
         |b| (b, None),
     );
-    let (at_base, head) = (at_base.unwrap_or_default(), head.unwrap_or_default());
-    let changed = repo::changed(&root, &sha)?;
-    if at_base.invariants.is_empty() && head.invariants.is_empty() {
+    let (at_base, head_inv) = (at_base.unwrap_or_default(), head_inv.unwrap_or_default());
+    let changed = changed(&sha)?;
+    if at_base.invariants.is_empty() && head_inv.invariants.is_empty() {
         let mut r = check::nothing_declared();
         r.note = Some(
             [r.note.take(), refused]
@@ -100,10 +133,8 @@ fn check_report(
         (r.base, r.changed_files) = (Some(sha), changed);
         return Ok((r, BTreeSet::new()));
     }
-    let paths = repo::list(&root)?;
-    let snapshot = repo::snapshot(&root, paths);
     let (mut r, covered) =
-        check::run_union_detailed(&at_base, &head, (&sha, changed), &snapshot, &readers);
+        check::run_union_detailed(&at_base, &head_inv, (&sha, changed), &snap()?, &readers);
     r.note = refused;
     Ok((r, covered))
 }
@@ -155,29 +186,21 @@ fn derive(
     readers: &[&dyn Reader],
 ) -> Derived {
     const UNREADABLE: &str = "decisions_unreadable";
-    let derived = checkout::with_checkout(root, head, |head_tree| {
-        checkout::with_checkout(root, base_sha, |base_tree| {
-            fn snap(t: &Path) -> Result<Snapshot<'_>, ActionError> {
-                Ok(repo::snapshot(t, repo::list(t)?))
-            }
-            let (head_snap, base_snap) = (snap(head_tree)?, snap(base_tree)?);
-            let radius = radius::radius(&head_snap, &base_snap, changed, index);
-            let unreadable = readers
-                .iter()
-                .any(|r| (r.read(&head_snap).unreadable.iter()).any(|u| changed.contains(&u.path)));
-            if unreadable {
-                return Ok::<_, ActionError>((Err(UNREADABLE), radius));
-            }
-            let found = match extract::extract(&base_snap, &head_snap, changed, readers) {
-                Ok(x) => Ok(x.decisions),
-                Err(extract::ExtractError::ChangeTooLarge { .. }) => Err("change_too_large"),
-            };
-            Ok((found, radius))
-        })
-    });
-    let (found, radius) = match derived {
-        Ok(Ok(Ok(r))) => r,
-        _ => return (Err(UNREADABLE), None),
+    let Ok((head_snap, base_snap)) =
+        checkout::read_tree(root, head).and_then(|h| Ok((h, checkout::read_tree(root, base_sha)?)))
+    else {
+        return (Err(UNREADABLE), None);
+    };
+    let radius = radius::radius(&head_snap, &base_snap, changed, index);
+    let unreadable = readers
+        .iter()
+        .any(|r| (r.read(&head_snap).unreadable.iter()).any(|u| changed.contains(&u.path)));
+    if unreadable {
+        return (Err(UNREADABLE), radius);
+    }
+    let found = match extract::extract(&base_snap, &head_snap, changed, readers) {
+        Ok(x) => Ok(x.decisions),
+        Err(extract::ExtractError::ChangeTooLarge { .. }) => Err("change_too_large"),
     };
     let decisions = found.map(|ds| {
         extract::risk::risk(coverage::coverage(ds, covering), zones)
@@ -221,15 +244,14 @@ pub fn summarize_with(
     };
     let owned = readers_with(index);
     let readers: Vec<&dyn Reader> = owned.iter().map(|r| r.as_ref()).collect();
-    let checked = checkout::with_checkout(&root, &head, |tree| {
-        let (found, covered) = check_report(tree, Some(&base), index)
-            .map_err(|e| unreadable(format!("{}: {}", e.id(), e.message())))?;
-        let at_head = names(repo::read_invariants(tree).ok().flatten(), &readers);
-        let covering = coverage::Covering::from_report(&found, covered);
-        Ok::<_, ActionError>((found.to_value(), covering, at_head))
-    });
-    let (report, covering, mut declared) =
-        checked.map_err(|e| unreadable(format!("cannot check out {head}: {e}")))??;
+    let (found, covered) = check_tree(&root, &head, &base, index)
+        .map_err(|e| unreadable(format!("{}: {}", e.id(), e.message())))?;
+    let mut declared = names(
+        repo::read_invariants_at(&root, &head).ok().flatten(),
+        &readers,
+    );
+    let covering = coverage::Covering::from_report(&found, covered);
+    let report = found.to_value();
     let Some(Value::Str(base_sha)) = summary::field(&report, "base") else {
         return Err(unreadable("the report has no base"));
     };

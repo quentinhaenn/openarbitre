@@ -1,10 +1,15 @@
 //! Git shell at a sha: data-only checkout, zones files, base, main tree, origin (ST-64 RG-ST64-8, 9).
 
+use std::collections::BTreeMap;
 use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Stdio};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::facts::{FileProblem, Snapshot};
 use crate::repo::{git, run};
 
 fn text(out: Vec<u8>) -> String {
@@ -84,27 +89,131 @@ fn add_lock(root: &Path) -> Result<fs::File, String> {
     Ok(file)
 }
 
-/// The tracked files of the tree of `sha` as an in-memory snapshot: no checkout (ST-119 C4).
-/// Skeleton: the coder lists with one `ls-tree -r -z` and reads through one `cat-file --batch`.
-pub fn read_tree(_root: &Path, _sha: &str) -> Result<crate::facts::Snapshot<'static>, String> {
-    todo!("ST-119 C4")
+struct Entry {
+    mode: String,
+    kind: String,
+    oid: String,
+    path: String,
+}
+
+/// The entries `git ls-tree -z` prints.
+fn tree_entries(root: &Path, args: &[&str]) -> Result<Vec<Entry>, String> {
+    let out = text(run(root, args)?);
+    Ok(out
+        .split('\0')
+        .filter_map(|e| {
+            let (meta, path) = e.split_once('\t')?;
+            let mut m = meta.split(' ');
+            Some(Entry {
+                mode: m.next()?.into(),
+                kind: m.next()?.into(),
+                oid: m.next()?.into(),
+                path: path.into(),
+            })
+        })
+        .collect())
+}
+
+/// One lazily spawned `git cat-file --batch`, killed on drop.
+struct Batch {
+    root: PathBuf,
+    live: Option<(Child, ChildStdin, BufReader<ChildStdout>)>,
+}
+
+impl Batch {
+    fn new(root: &Path) -> Self {
+        Self {
+            root: root.to_path_buf(),
+            live: None,
+        }
+    }
+
+    /// The bytes of the blob `oid`; `None` when absent or the pipe failed.
+    fn blob(&mut self, oid: &str) -> Option<Vec<u8>> {
+        if self.live.is_none() {
+            let mut c = git(&self.root, &["cat-file", "--batch"])
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .ok()?;
+            let (i, o) = (c.stdin.take()?, c.stdout.take()?);
+            self.live = Some((c, i, BufReader::new(o)));
+        }
+        let (_, stdin, stdout) = self.live.as_mut()?;
+        let got = (|| {
+            writeln!(stdin, "{oid}").ok()?;
+            let mut head = String::new();
+            stdout.read_line(&mut head).ok()?;
+            let size: usize = head.split(' ').nth(2)?.trim().parse().ok()?;
+            let mut buf = vec![0; size + 1];
+            stdout.read_exact(&mut buf).ok()?;
+            buf.pop();
+            Some(buf)
+        })();
+        if got.is_none() {
+            self.kill();
+        }
+        got
+    }
+
+    fn kill(&mut self) {
+        if let Some((mut c, ..)) = self.live.take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+}
+
+impl Drop for Batch {
+    fn drop(&mut self) {
+        self.kill();
+    }
+}
+
+/// The tracked files of the tree of `sha` as an in-memory snapshot: no checkout.
+pub fn read_tree(root: &Path, sha: &str) -> Result<Snapshot<'static>, String> {
+    rev_ok(sha)?;
+    let entries = tree_entries(root, &["ls-tree", "-r", "-z", "--full-tree", sha])?;
+    let files: BTreeMap<String, (String, bool)> = entries
+        .into_iter()
+        .filter(|e| matches!(e.mode.as_str(), "100644" | "100755" | "120000"))
+        .map(|e| (e.path, (e.oid, e.mode == "120000")))
+        .collect();
+    let paths = files.keys().cloned().collect();
+    let batch = Mutex::new(Batch::new(root));
+    Ok(Snapshot::new(paths, move |rel| {
+        let (oid, link) = files.get(rel).ok_or(FileProblem::CannotRead)?;
+        if *link {
+            return Err(FileProblem::Symlink);
+        }
+        let mut b = batch.lock().unwrap_or_else(|e| e.into_inner());
+        let bytes = b.blob(oid).ok_or(FileProblem::CannotRead)?;
+        String::from_utf8(bytes).map_err(|_| FileProblem::NotUtf8)
+    }))
 }
 
 /// The `.ctdd/stories/<story>/zones.toml` files of the tree of `sha`, as `(path, text)`.
 pub fn zone_files(root: &Path, sha: &str) -> Result<Vec<(String, String)>, String> {
     rev_ok(sha)?;
-    let listed = text(run(root, &["ls-tree", "-r", "--name-only", "-z", sha])?);
+    let mut batch = Batch::new(root);
     let mut files = Vec::new();
-    for path in listed.split('\0') {
-        let parts: Vec<&str> = path.split('/').collect();
+    for e in tree_entries(root, &["ls-tree", "-r", "-z", sha])? {
+        let parts: Vec<&str> = e.path.split('/').collect();
         if !matches!(parts[..], [".ctdd", "stories", _, "zones.toml"]) {
             continue;
         }
-        let blob = run(root, &["cat-file", "blob", &format!("{sha}:{path}")])?;
-        let body = String::from_utf8(blob).map_err(|_| format!("{path}: not valid UTF-8"))?;
-        files.push((path.to_string(), body));
+        files.push((e.path.clone(), utf8(&mut batch, &e)?));
     }
     Ok(files)
+}
+
+fn utf8(batch: &mut Batch, e: &Entry) -> Result<String, String> {
+    let blob = (e.kind == "blob")
+        .then(|| batch.blob(&e.oid))
+        .flatten()
+        .ok_or_else(|| format!("{}: cannot read the file", e.path))?;
+    String::from_utf8(blob).map_err(|_| format!("{}: not valid UTF-8", e.path))
 }
 
 /// Every file path of the tree of `sha`.
@@ -121,14 +230,11 @@ pub fn tree_files(root: &Path, sha: &str) -> Result<Vec<String>, String> {
 /// The text of the file `path` in the tree of `sha`; `None` when absent.
 pub fn blob_at(root: &Path, sha: &str, path: &str) -> Result<Option<String>, String> {
     rev_ok(sha)?;
-    let listed = run(root, &["ls-tree", "--name-only", sha, "--", path])?;
-    if listed.iter().all(u8::is_ascii_whitespace) {
+    let args = ["ls-tree", "-z", sha, "--", path];
+    let Some(entry) = tree_entries(root, &args)?.pop() else {
         return Ok(None);
-    }
-    let blob = run(root, &["cat-file", "blob", &format!("{sha}:{path}")])?;
-    String::from_utf8(blob)
-        .map(Some)
-        .map_err(|_| format!("{path}: not valid UTF-8"))
+    };
+    utf8(&mut Batch::new(root), &entry).map(Some)
 }
 
 fn has_ref(root: &Path, name: &str) -> bool {
