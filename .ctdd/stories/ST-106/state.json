@@ -1,14 +1,14 @@
 {
-  "feature": "ST-106 — one identity type and one dispatcher for every surface (chantier 1, part 2)",
+  "feature": "ST-106 — item ids and decoded records (chantier 1, story 2 of 4)",
   "started_at": "2026-12-09T00:00:00+00:00",
-  "source": "audit 2026-12-09, chapter 1 and 5.6",
+  "source": "audit 2026-12-09, chapter 1; epic .ctdd/cadre/refonte-ch1-epics.md",
   "cycle": "full",
   "current_phase": 5,
   "phases": {
     "1_story": {"status": "done", "file": ".ctdd/stories/ST-106/01_story.md"},
     "2_specs": {"status": "done", "file": ".ctdd/stories/ST-106/02_specs.md"},
     "3_architecture": {"status": "done", "file": ".ctdd/stories/ST-106/03_architecture.md"},
-    "4_devil_advocate": {"status": "to_validate"},
+    "4_devil_advocate": {"status": "done", "file": ".ctdd/stories/ST-106/05_devil.md"},
     "5_plan": {"status": "to_validate", "file": ".ctdd/stories/ST-106/04_plan.md"},
     "6_skeleton": {"status": "pending"},
     "7_implementation": {"status": "pending"},
@@ -16,15 +16,15 @@
   },
   "ddd_zone": "full",
   "plan": {
-    "effort": "size L, about 6 h with agents",
-    "delivery": "one PR, or two (T-1..T-3, T-4..T-5)",
-    "watch": "Context.caller removed: about 60 mechanical sites; no behaviour change, LocalCli acts as the pilot did"
+    "effort": "size M, about 2 h with agents",
+    "delivery": "one PR, T-1 to T-5",
+    "watch": "Store::reserve_stamp is the only contract addition; real-store decode check before merge"
   },
   "tasks": {
-    "T-1": {"status": "todo", "note": "Principal type and constructors"},
-    "T-2": {"status": "todo", "note": "Dispatcher and default filling"},
-    "T-3": {"status": "todo", "note": "surfaces on the Dispatcher"},
-    "T-4": {"status": "todo", "note": "readers of caller"},
-    "T-5": {"status": "todo", "note": "5.6 schemas and UI guard"}
+    "T-1": {"status": "todo", "note": "reserve_stamp and item ids"},
+    "T-2": {"status": "todo", "note": "parents_to_confirm"},
+    "T-3": {"status": "todo", "note": "valid on decode + due"},
+    "T-4": {"status": "todo", "note": "JSON parser RFC 8259"},
+    "T-5": {"status": "todo", "note": "decode_items on a copy of the real store"}
   }
 }

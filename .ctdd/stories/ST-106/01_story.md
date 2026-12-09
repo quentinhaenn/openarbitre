@@ -1,24 +1,30 @@
-# ST-106: one identity type and one dispatcher for every surface (chantier 1, part 2)
+# ST-106: item ids and decoded records (chantier 1, story 2 of 4)
 
-Split from ST-105: this part crosses `crates/core`, `crates/cli`, `plan`, `memory`, `agents` (about 60 `caller:` sites and three call paths) and the UI action inputs; the ST-105 fixes stay local to core and sqlite. Verdicts are in `ST-105/01_story.md` (Principal, Dispatcher, 5.6: confirmed). Start ST-106 after ST-105 merges (no shared file, but one review at a time).
+Epic: `.ctdd/cadre/refonte-ch1-epics.md`. Local to `crates/core`, `plan` and the `Store` implementors.
 
-## Need (pilot, audit 2026-12-09, chapter 1 and 5.6)
-1. "No `ARBITRE_SESSION`" is read as "the pilot": `ctx.caller == None` (`plan/src/calendarsync.rs:109`, `plan/src/actions.rs:144,301`, `plan/src/lib.rs:613`), `reach::allowed(None, ..)` limits nothing (`memory/src/reach.rs`), `agents_end.rs:559` names the pilot by default. Any process that does not set the variable is the pilot.
-2. The call path exists three times (CLI `main.rs:117-135`, MCP `mcp/call.rs:63,113-121`, HTTP `serve/routes.rs:303-307`, plus `arbitre_forecast.rs:206` and `arbitre_pilot.rs:306` calling modules by hand). CLI and MCP fill omitted lists and booleans; HTTP does not, so three UI calls are refused `input_invalid`: `plan.capacity.show` (`environment` declared on the output), `arbitre.memory.search` (`states`), `arbitre.memory.answer` (`domain`, `codomain`).
+## Need (pilot, audit 2026-12-09 chapter 1)
+A write is lost (id collision), a truth is false (`parents_to_confirm`), a record the spec rejects is accepted (`decode_item`), the stored JSON is misparsed (`value.rs`). Each finding was checked against the code on 2026-12-09.
+
+## Verdicts (checked against the code)
+| Finding | Verdict | Evidence |
+|---|---|---|
+| 1.1 `item_id` collision | confirmed | `core/src/item.rs:924-925` seed `device-now`, index from 0; same in `plan/src/lib.rs:554` (`item_id(.., 0)`); `item.rs:641-643` refuses a taken id |
+| 1.2 `parents_to_confirm` vacuous | confirmed | `core/src/graph.rs:113-123` `peek()` on unfiltered children, then `.filter(!Deleted).all(Done)` is true on an empty set |
+| 1.3 `decode_item` skips `valid`, `due` unchecked | confirmed | `item.rs:401-424` checks the title only; `valid` (`item.rs:291-299`) runs on ops, not on decode, and tests `due` non-empty only. Action input is already a real date (`catalog.rs:305,347` `Schema::Date`), so the gap is the synced or stored record |
+| 1.4 `value.rs` parser (RFC 8259) | confirmed (2 of 3) | duplicate key overwritten (`map.insert`, `object`); `😀` refused (`escape`: `char::from_u32` of a surrogate is `None`). Unsorted keys accepted: by design, `arbitre_pilot.rs:253,260` decodes then re-encodes |
 
 ## Acceptance criteria
-- AC-1 `Principal` is a closed type in `arbitre_core`: `Pilot`, `LocalCli`, `AgentSession { id }`, `UntrustedClient`. `Context` carries it; `caller: Option<String>` is gone.
-- AC-2 No code outside the surfaces decides "pilot" from an absent value: grep for `caller.is_none()`, `caller.is_some()` and `unwrap_or("pilot")` finds nothing; sites ask the Principal (`is_pilot`, `session()`, `author()`).
-- AC-3 `UntrustedClient` can read the catalogue's non-mutating, non-pilot actions it is granted and nothing else; it never reaches a module as `Pilot`. (The HTTP split `/api/` vs `/api/pilot/` is chantier 5; here the type and the rule exist and are tested at the Dispatcher.)
-- AC-4 One `Dispatcher::call(principal, action, raw_input)` does, in this order: pilot-only check, default filling of omitted lists and booleans (the rule `mcp/call.rs` applies today), `conforms` of the input, execution, `conforms` of the output (`call.rs::settle`). CLI, MCP, HTTP, `arbitre_forecast` and `arbitre_pilot` call it; none calls `conforms` or `module.execute` itself.
-- AC-5 Every `useRead`/`st.run` input the UI sends today conforms to the real action schema; a test walks the UI's call list against the catalogue (the check missing in #371 and #373). `plan.capacity.show` declares `environment` as an optional input; `states`, `domain`, `codomain` are filled by the Dispatcher when omitted.
-- AC-6 A memory session still reads and writes only its scope; an absent `ARBITRE_SESSION` is `LocalCli` (not `Pilot`) and the memory rules decide for `LocalCli` and `Pilot` explicitly (RG-106-3).
+- AC-1 Two item creations in the same millisecond, in one process or two, get two different ids; none fails `item_invalid ... taken`.
+- AC-2 A parent whose children are all deleted is not "to confirm".
+- AC-3 A stored item with a missing `due` on a dated commitment, or a `due` that is not a real `YYYY-MM-DD` date, lands in `bad_records`, not in the stack.
+- AC-4 `decode` reads surrogate pairs, refuses a duplicate key, and still refuses everything else it refused.
+- AC-5 Before merge, `decode_items` run over a read-only copy of the pilot's real store drops no item silently into `bad_records` (T-5).
 
 ## Contract change (thawed until v2)
-`Context.caller` replaced by `Context.principal` (RG-ST04-3.2 was frozen). `catalog`: `plan.capacity.show` input gains `environment`, its output keeps it. Defaults filled on HTTP: a request that omitted a required list now succeeds. Migration: mechanical rename at every `Context { .. }` literal (about 60); store contents unchanged; `ARBITRE_SESSION` and its token proof (ST-38a) stay as they are, only their reading moves to one constructor, `Principal::from_env`.
+`Store` gains `reserve_stamp(pt) -> Result<Stamp, StoreError>`: issues the next stamp and commits the clock row in one IMMEDIATE transaction. Ids unique across processes, no retry, no schema change. Ids already stored are never rewritten. `valid` now refuses a bad `due` (`item_invalid`, the existing refusal id). Migration: none for data; every `Store` implementor adds one method (`SqliteStore`, `SimStore`, the doubles at `memory/tests/reads.rs:19` and `plan/tests/props.rs:350`).
 
 ## Tasks
-T-1 `Principal` type and constructors, T-2 `Dispatcher` and default filling, T-3 call sites migrated (CLI, MCP, HTTP, forecast, pilot), T-4 `caller` readers migrated (plan, memory, agents), T-5 5.6 schemas and the UI-vs-catalogue test. See `04_plan.md`.
+T-1 item ids, T-2 `parents_to_confirm`, T-3 `valid` on decode and `due`, T-4 value parser, T-5 real-store check. See `04_plan.md`.
 
 ## Out of scope
-HTTP route split `/api/` vs `/api/pilot/`, Touch ID, `gate.rs` (chantier 5); token cryptography `ARBITRE_SESSION_TOKEN` and `setup_gate`/`triage_gate` in the Dispatcher (chantier 4); memory scoping and freshness (chantier 3).
+The read-validate-write race of `apply_items` beyond what `reserve_stamp` gives (the existing `ponytail:` stays); SQLite no-ops and text search (ST-108).

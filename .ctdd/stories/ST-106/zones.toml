@@ -1,2 +1,2 @@
-# ST-106 zones: authorization, surfaces and core are not listed, so they stay Full (the default).
+# ST-106 zones: core and sqlite are not listed, so they stay Full (the default).
 Gen = []

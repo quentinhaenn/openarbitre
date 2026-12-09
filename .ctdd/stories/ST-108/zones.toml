@@ -1,0 +1,2 @@
+# ST-108 zones: sqlite is not listed, so it stays Full (the default).
+Gen = []
