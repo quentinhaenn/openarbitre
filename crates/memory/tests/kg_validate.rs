@@ -210,7 +210,7 @@ fn a_finding_keeps_at_least_one_concerns() {
         p: Rel::Concerns,
         o: SYM.into(),
     };
-    assert_eq!(refused(&[unlink.clone()], &m), ids::NO_CONCERNS);
+    assert_eq!(refused(std::slice::from_ref(&unlink), &m), ids::NO_CONCERNS);
     m.concerns.insert("f".into(), 2);
     ok(&[unlink], &m);
 }

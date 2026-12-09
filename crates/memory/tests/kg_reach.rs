@@ -47,10 +47,18 @@ fn readable_scopes_per_principal() {
     }
 }
 
+/// `(principal, bound project, scope written, refusal id)`.
+type WriteCase = (
+    Principal,
+    Option<&'static str>,
+    Option<Scope>,
+    Option<&'static str>,
+);
+
 #[test]
 fn writable_scopes_per_principal() {
     let id = |r: Result<(), arbitre_memory::kg::Refusal>| r.err().map(|e| e.id);
-    let cases: [(Principal, Option<&str>, Option<Scope>, Option<&str>); 13] = [
+    let cases: [WriteCase; 13] = [
         (Principal::Pilot, None, Some(p()), None),
         (Principal::Pilot, None, Some(env()), None),
         (Principal::Pilot, None, None, Some(SCOPE_REQUIRED)),
