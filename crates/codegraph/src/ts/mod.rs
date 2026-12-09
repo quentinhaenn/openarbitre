@@ -1,3 +1,4 @@
+// ponytail: top-level declarations only (no classes, enums or `export default`), no type inference; method calls stay heuristic (`.name/arity`). Extend when the UI needs them (chantier 6).
 mod edges;
 mod symbols;
 
