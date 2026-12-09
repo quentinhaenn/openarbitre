@@ -19,7 +19,7 @@ fn declared(names: &[&str]) -> BTreeSet<String> {
 }
 
 fn summary(json: &str, names: &[&str], zones: &[Zone]) -> Summary {
-    from_report(B, &report(json), &declared(names), zones).expect("readable")
+    from_report(B, &report(json), &declared(names), zones, &[]).expect("readable")
 }
 
 fn violation(name: &str) -> String {
@@ -48,7 +48,7 @@ fn case1_violation() {
     assert_eq!(
         encode(&s.to_value()),
         format!(
-            r#"{{"base":"{A}","head":"{B}","rules":[{{"name":"core-alone","state":"ok","violations":0}},{{"name":"core-no-std","state":"violated","violations":1}}],"verdict":"fail","zones":["Full"]}}"#
+            r#"{{"base":"{A}","head":"{B}","rules":[{{"name":"core-alone","state":"ok","violations":0}},{{"name":"core-no-std","state":"violated","violations":1}}],"verdict":"fail","zones":["Full"],"zones_lowered":[]}}"#
         )
     );
 }
@@ -64,7 +64,7 @@ fn case2_weakened_only_passes() {
     assert_eq!(
         encode(&s.to_value()),
         format!(
-            r#"{{"base":"{A}","head":"{B}","rules":[{{"name":"core-alone","state":"ok","violations":0}},{{"name":"core-no-std","state":"weakened","violations":0}}],"verdict":"pass","zones":[]}}"#
+            r#"{{"base":"{A}","head":"{B}","rules":[{{"name":"core-alone","state":"ok","violations":0}},{{"name":"core-no-std","state":"weakened","violations":0}}],"verdict":"pass","zones":[],"zones_lowered":[]}}"#
         )
     );
 }
@@ -114,7 +114,7 @@ fn an_unknown_weakening_kind_is_weakened() {
 
 #[test]
 fn case9_10_unreadable_reports() {
-    let run = |json: &str| from_report(B, &report(json), &declared(&["a"]), &[]);
+    let run = |json: &str| from_report(B, &report(json), &declared(&["a"]), &[], &[]);
     assert!(
         run(&format!(
             r#"{{"base":"{A}","unreadable":[{{"at":"x","invariant":"a","problem":"p"}}]}}"#

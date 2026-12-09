@@ -40,13 +40,28 @@ pub struct Zones {
 }
 
 impl Zones {
-    /// Declarations of both sides (base and head): strictest wins, so a PR cannot lower its own zone.
-    pub fn union(&self, other: &Zones) -> Zones {
+    /// Strictest of the sides: a path's zone is the strictest of `self` and `other`, each side
+    /// defaulting to `Full` (ST-115 AC-1). Chainable for the third side (base, head, tip).
+    // STUB (ST-115 T-1): still the old concatenation.
+    pub fn strictest(&self, other: &Zones) -> Zones {
         Zones {
             declared: self.declared || other.declared,
             patterns: [self.patterns.clone(), other.patterns.clone()].concat(),
         }
     }
+
+    /// Adds the `Full` list of a `scripts/full-paths.toml` text (`None` when absent): those paths
+    /// are `Full` whatever the zones say; a malformed text makes every path `Full` (ST-115 AC-2).
+    // STUB (ST-115 T-2): ignores the list.
+    pub fn with_full_paths(self, _text: Option<&str>) -> Zones {
+        self
+    }
+}
+
+/// The paths of `files` whose zone under `head` is less strict than under `base`; sorted (ST-115 AC-6).
+// STUB (ST-115 T-1): lowers nothing.
+pub fn lowered(_base: &Zones, _head: &Zones, _files: &[String]) -> Vec<String> {
+    Vec::new()
 }
 
 /// Reads `(path, text)` zones files; any bad file fails the whole read.

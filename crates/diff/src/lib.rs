@@ -103,12 +103,12 @@ fn names(text: Option<String>, readers: &[&dyn Reader]) -> BTreeSet<String> {
     rules.map(|i| i.name).collect()
 }
 
-/// Union of the zones files of the trees `shas` (strictest wins, a PR cannot lower its own zone).
+/// The zones files of the trees `shas`, strictest of all (a PR cannot lower its own zone).
 fn zones_at(root: &Path, shas: &[&str]) -> Result<zones::Zones, ActionError> {
     let mut all = zones::Zones::default();
     for sha in shas {
         let files = checkout::zone_files(root, sha).map_err(unreadable)?;
-        all = all.union(&zones::parse(&files).map_err(|e| unreadable(e.0))?);
+        all = all.strictest(&zones::parse(&files).map_err(|e| unreadable(e.0))?);
     }
     Ok(all)
 }
@@ -171,8 +171,8 @@ pub fn summarize(
     };
     let zones = zones_at(&root, &[&head, base_sha])?;
     let zones = zones::summarize(&zones, &changed);
-    let summary =
-        summary::from_report(&head, &report, &declared, &zones).map_err(|u| unreadable(u.0))?;
+    let summary = summary::from_report(&head, &report, &declared, &zones, &[])
+        .map_err(|u| unreadable(u.0))?;
     Ok(Computed {
         summary,
         default_base,

@@ -78,19 +78,20 @@ fn case8_strictest_wins() {
 }
 
 #[test]
-fn union_of_base_and_head_cannot_lower_a_zone() {
+fn strictest_of_base_and_head_cannot_lower_a_zone() {
     let base = zones(&["Full = [\"core/**\"]\n"]);
     let head = zones(&["Gen = [\"core/**\"]\n"]);
     assert_eq!(zone_of("core/a.rs", &head), Zone::Gen);
-    let both = base.union(&head);
+    let both = base.strictest(&head);
     assert_eq!(zone_of("core/a.rs", &both), Zone::Full);
-    assert_eq!(zone_of("core/a.rs", &head.union(&base)), Zone::Full);
+    assert_eq!(zone_of("core/a.rs", &head.strictest(&base)), Zone::Full);
     let none: [(&str, &str); 0] = [];
     let empty = parse(&none).unwrap();
-    assert_eq!(summarize(&empty.union(&empty), &paths(&["a"])), []);
+    assert_eq!(summarize(&empty.strictest(&empty), &paths(&["a"])), []);
     assert_eq!(
-        summarize(&empty.union(&head), &paths(&["core/a.rs"])),
-        [Zone::Gen]
+        summarize(&empty.strictest(&head), &paths(&["core/a.rs"])),
+        [Zone::Full],
+        "an undeclared side counts as all Full (ST-115 AC-1)"
     );
 }
 

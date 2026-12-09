@@ -199,7 +199,7 @@ fn case32_a_pr_does_not_lower_its_own_zone() {
     let base = zones_of(&[("z/zones.toml", "Std = [\"x/**\"]\n")]);
     let head = zones_of(&[("z/zones.toml", "Gen = [\"x/**\"]\n")]);
     let ds = vec![decision("a", &["x/a.rs"])];
-    assert_eq!(risks(ds.clone(), &base.union(&head)), [Risk::Medium]);
+    assert_eq!(risks(ds.clone(), &base.strictest(&head)), [Risk::Medium]);
     assert_eq!(risks(ds, &head), [Risk::Low]);
 }
 
@@ -210,7 +210,10 @@ fn case33_uncovered_file_in_a_zoned_repo_is_high_none_declared_is_unrated() {
     assert_eq!(risks(ds.clone(), &z), [Risk::High]);
     let none = zones_of(&[]);
     assert_eq!(risks(ds.clone(), &none), [Risk::Unrated]);
-    assert_eq!(risks(ds, &none.union(&Zones::default())), [Risk::Unrated]);
+    assert_eq!(
+        risks(ds, &none.strictest(&Zones::default())),
+        [Risk::Unrated]
+    );
 }
 
 #[test]
