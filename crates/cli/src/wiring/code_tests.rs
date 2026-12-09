@@ -208,7 +208,7 @@ fn slice_schema_has_depth_and_cap() {
         of("depth"),
         Schema::Integer {
             minimum: Some(0),
-            maximum: None
+            maximum: Some(2)
         }
     );
     assert_eq!(
@@ -218,7 +218,7 @@ fn slice_schema_has_depth_and_cap() {
             maximum: None
         }
     );
-    // The depth limit (2) is refused by the action as `code_input_invalid`, not by the schema.
+    // The depth bound lives in the schema: the Dispatcher refuses depth 3 (`slice_depth_3_refused_by_the_dispatcher`).
 }
 
 #[test]
@@ -406,21 +406,6 @@ fn slice_unknown_symbol() {
 }
 
 #[test]
-fn slice_depth_3_refused() {
-    let (d, db) = (dir("d3", true), dir("d3-db", false).join("c.sqlite"));
-    let r = call(
-        "code.slice",
-        &[
-            ("symbols", strs(&["rust:fx::a::reconcile"])),
-            ("depth", Value::Int(3)),
-        ],
-        &d,
-        &db,
-    );
-    assert_eq!(refused(r), "code_input_invalid");
-}
-
-#[test]
 fn slice_refuses_a_bad_file_path() {
     let (d, db) = (dir("fpath", true), dir("fpath-db", false).join("c.sqlite"));
     let r = call("code.slice", &[("files", strs(&["../a.rs"]))], &d, &db);
@@ -534,4 +519,21 @@ fn the_dispatcher_carries_the_actions_own_refusals() {
         panic!("expected an action refusal")
     };
     assert_eq!(e.id(), "code_path_invalid");
+}
+
+#[test]
+fn slice_depth_3_refused_by_the_dispatcher() {
+    let raw = Value::Object(
+        [
+            ("symbols".to_string(), strs(&["rust:fx::a::reconcile"])),
+            ("depth".to_string(), Value::Int(3)),
+        ]
+        .into(),
+    );
+    let r = dispatch("d-depth", "code.slice", raw);
+    assert!(
+        matches!(&r, Err(DispatchError::Input(m)) if m.contains("depth")),
+        "{r:?}"
+    );
+    // Wrong case: range-check depth inside the action, or leave the schema unbounded.
 }
