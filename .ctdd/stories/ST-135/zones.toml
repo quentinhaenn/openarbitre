@@ -1,0 +1,3 @@
+# ST-135 zones: launcher and process control are the executor; uncovered files stay Full.
+Std = ["crates/agents/src/adapters/claude_code.rs"]
+Gen = []
