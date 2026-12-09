@@ -1,0 +1,6 @@
+{
+  "feature": "ST-109 — one self-contained Dispatcher (chantier 1 catch-up)",
+  "cycle": "light",
+  "current_phase": "done",
+  "phases": {"1_story": {"status": "done"}, "6_red": {"status": "done"}, "7_implementation": {"status": "done"}, "8_review": {"status": "skipped", "note": "grouped review"}}
+}
