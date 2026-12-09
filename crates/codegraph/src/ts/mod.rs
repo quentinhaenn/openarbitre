@@ -31,5 +31,8 @@ pub fn extract_ts(path: &str, text: &str, tsx: bool) -> FileIndex {
         symbols,
         edges,
         error: crate::rust::parse::first_error(&tree),
+        // ST-119: `facts` and `public` feed diff's Rust reader; a TS file has none.
+        facts: Default::default(),
+        public: Vec::new(),
     }
 }
