@@ -22,6 +22,7 @@ Chantier 5, epic E5-D. Hard dependency: chantier 2 ST-118 (decisions in `diff.su
 New action `diff.review`; `diff.summary` and `diff.summarize` decisions gain `digest`, `review`, `reason`, `reviewed_head`; output gains `stale_reviews`; gate adds the rejected-decision failure. Reviews are records `diff/review/<pr>/<decision>`, field `body` (existing `Review::to_body`).
 
 ## Tasks
+Note (2026-12-09): ST-118 (chantier 2, T-5) now owns the `prs.merge` side: recompute the summary, read `decisions` and `impact`, fail the merge on a rejected decision. This story keeps the recording of a review (`diff.review`) and the digest; any gate overlap here is dropped in favour of ST-118.
 T-1 digest, T-2 `diff.review`, T-3 `diff.summary` resolves, T-4 gate fails on a rejection. See `04_plan.md`.
 
 ## Out of scope
