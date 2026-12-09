@@ -17,6 +17,28 @@ never_imports = [
   "rust:arbitre_relay",
   "rust:arbitre_sqlite",
   "rust:arbitre_web",
+  "rust:arbitre_memory",
+  "rust:arbitre_agents",
+  "rust:arbitre_sources",
+  "rust:arbitre_inbox",
+  "rust:arbitre_prs",
+]
+
+[[invariant]]
+name = "sqlite-stays-foundation"
+description = "The store is part of the foundation: modules build on it, it never reaches into a module. What a module needs from it goes through a port declared in the core."
+from = "rust:arbitre_sqlite"
+never_imports = [
+  "rust:arbitre",
+  "rust:arbitre_memory",
+  "rust:arbitre_agents",
+  "rust:arbitre_plan",
+  "rust:arbitre_calendar",
+  "rust:arbitre_sources",
+  "rust:arbitre_inbox",
+  "rust:arbitre_prs",
+  "rust:arbitre_diff",
+  "rust:arbitre_codegraph",
 ]
 
 [[invariant]]
