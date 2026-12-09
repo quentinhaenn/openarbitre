@@ -163,7 +163,7 @@ fn broken_file_keeps_what_parsed() {
 
 #[test]
 fn extractor_version_is_bound_to_the_output() {
-    assert_eq!(EXTRACTOR_VERSION, 1);
+    assert_eq!(EXTRACTOR_VERSION, 2);
     let idx = extract_rust("/// Adds.\npub fn add() { 1 + 2 }\nfn helper() {}");
     let digest: String = Sha256::digest(format!("{idx:?}").as_bytes())
         .iter()

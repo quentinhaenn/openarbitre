@@ -50,6 +50,7 @@ pub(super) fn extract(
         }
     };
 
+    let mut method_calls: Vec<(usize, String)> = Vec::new();
     for r in facts.refs.iter().filter(|r| !r.code) {
         push("", r.segs.join("::"), EdgeKind::Imports);
     }
@@ -60,6 +61,37 @@ pub(super) fn extract(
             push(&to, from.to_string(), EdgeKind::TestedBy);
         }
         push(from, to, EdgeKind::Calls);
+    }
+    // Method calls: `.name/arity`, receiver excluded (macro bodies stay out; ponytail: parse them to include).
+    let mut stack = vec![root];
+    while let Some(n) = stack.pop() {
+        let mut c = n.walk();
+        stack.extend(n.children(&mut c));
+        let Some(f) = (n.kind() == "call_expression")
+            .then(|| n.child_by_field_name("function"))
+            .flatten()
+        else {
+            continue;
+        };
+        let f = if f.kind() == "generic_function" {
+            f.child_by_field_name("function").unwrap_or(f)
+        } else {
+            f
+        };
+        let (Some(name), Some(args)) = (
+            (f.kind() == "field_expression")
+                .then(|| f.child_by_field_name("field"))
+                .flatten(),
+            n.child_by_field_name("arguments"),
+        ) else {
+            continue;
+        };
+        let to = format!(".{}/{}", &src[name.byte_range()], args.named_child_count());
+        method_calls.push((n.start_byte(), to));
+    }
+    method_calls.sort();
+    for (at, to) in method_calls {
+        push(owner(at), to, EdgeKind::Calls);
     }
     for t in &facts.typed {
         if t.segs.len() == 1 && PRIMITIVES.contains(&t.segs[0].as_str()) {

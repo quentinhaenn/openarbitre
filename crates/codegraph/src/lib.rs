@@ -3,11 +3,15 @@
 #[cfg(feature = "cache")]
 mod cache;
 mod model;
+mod project;
+mod query;
 pub mod rust;
 #[cfg(feature = "cache")]
 mod tree;
 
 pub use model::{CodeEdge, EdgeKind, FileIndex, Kind, Span, SymbolNode, Vis};
+pub use project::{Edge, Project, Resolution};
+pub use query::{Impact, QueryError, Slice};
 pub use rust::extract_rust;
 #[cfg(feature = "cache")]
 pub use {
@@ -16,7 +20,7 @@ pub use {
 };
 
 /// Version of the extractor's output; bound to it by the golden test (AC-6).
-pub const EXTRACTOR_VERSION: u32 = 1;
+pub const EXTRACTOR_VERSION: u32 = 2;
 
 /// True when a `cfg` predicate can only hold in a test build (`test`, `all(test, ..)`, `any(test, ..)`).
 pub fn cfg_requires_test(predicate: &str) -> bool {
