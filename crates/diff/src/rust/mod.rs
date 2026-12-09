@@ -1,10 +1,11 @@
 //! The Rust reader (RG-ST22-4.x): the only language-aware code.
 
 mod cargo;
-mod parse;
 mod structure;
 
 use std::collections::{BTreeMap, BTreeSet};
+
+use arbitre_codegraph::rust::parse;
 
 use crate::facts::{
     Extraction, Location, QName, Reader, Reference, Scope, Snapshot, Structure, Typed, Unreadable,

@@ -6,6 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+arbitre-codegraph = { version = "0.1.0", path = "../codegraph" }
 arbitre-core = { version = "0.1.0", path = "../core" }
 sha2 = { workspace = true }
 # Local, not shared: one crate uses them (ST-22 plan).

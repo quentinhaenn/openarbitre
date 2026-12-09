@@ -1,6 +1,7 @@
 //! The Rust extractor.
 
 mod edges;
+pub mod parse;
 mod symbols;
 
 use crate::FileIndex;

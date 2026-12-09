@@ -152,6 +152,7 @@ dependencies = [
 name = "arbitre-diff"
 version = "0.1.0"
 dependencies = [
+ "arbitre-codegraph",
  "arbitre-core",
  "proptest",
  "sha2",
