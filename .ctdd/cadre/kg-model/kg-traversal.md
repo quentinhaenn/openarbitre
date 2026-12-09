@@ -1,6 +1,6 @@
 ---
 title: "Knowledge graph v2: traversal"
-subtitle: "Chantier 3, memory v2. Revision 2, after the pilot's review."
+subtitle: "Chantier 3, memory v2. Revision 3: standard weighted path automata."
 geometry: "a4paper, margin=18mm"
 mainfont: "Helvetica Neue"
 monofont: "Menlo"
@@ -23,7 +23,7 @@ header-includes:
 
 Every read is bounded by a result budget $k$ and never returns an edge the caller may not read (INV-KG-4).
 
-Notation: $V$ stored nodes, $E$ stored triples, $R(c)$ the scopes caller $c$ may read, $\mathcal{A} = (Q, \Delta, \textit{emit}, \textit{cont})$ the automaton of a usage (section 3).
+Notation: $V$ stored nodes, $E$ stored triples, $R(c)$ the scopes caller $c$ may read, $\mathcal{A} = (Q, \Sigma, \delta, I, F, w, \lambda)$ the automaton of a usage (section 3).
 
 # 2. Data structures
 
@@ -83,44 +83,75 @@ A step reads only the buckets whose `scope_other` is in $R(c)$. An edge the call
 
 `supersedes` is functional and inverse functional (INV-KG-8), so its triples form disjoint chains. `node.head` maps every version to the active head of its chain. A walk reaching an old version continues at its head and reports the head; a triple written against an old version keeps its meaning without being rewritten. A `supersedes` write updates `head` along one chain: $O(\text{chain length})$.
 
-# 3. Usages as path automata
+# 3. Usages as weighted path automata
 
-A usage is an automaton $\mathcal{A} = (Q, \Delta, \textit{emit}, \textit{cont})$:
+A usage says which paths of the graph matter, as a regular expression over edge labels; its automaton is that expression compiled. The formalism is the standard one of regular path queries, with costs.
 
-- $\Delta \subseteq Q \times \text{Rel} \times \{\text{out}, \text{in}\} \times 2^{\text{Class}} \times \mathbb{R}_{\ge 0} \times Q$: a transition $(q, r, d, K, w, q')$ follows relation $r$ in direction $d$ towards a node of a class in $K$, at cost $w$;
-- $\textit{emit}(q) \subseteq \text{Class}$: classes reported when reached in state $q$;
-- $\textit{cont}(q)$: whether the walk continues from $q$.
+## 3.1 Definitions
 
-The walk runs on the product graph $(\text{node}, \text{state})$. Every node may be crossed, referenced ones included; how far a walk goes through a shared symbol, file or concept is set by costs, not by a structural ban. Section 4 shows that crossing a node of any degree costs only what the budget needs. One rule holds for every usage: **`contradicts` is terminal** (the contradicting node is reported, flagged, and not expanded).
+**Alphabet.** A letter is one step: $\sigma = (r, d, \kappa) \in \Sigma = \text{Rel} \times \{\text{out}, \text{in}\} \times \text{Class}$, relation $r$ followed in direction $d$ towards a node of class $\kappa$. We write $r_{\kappa}$ for $(r, \text{out}, \kappa)$ and $r^{-}_{\kappa}$ for $(r, \text{in}, \kappa)$; a set of classes as subscript stands for the union of the letters.
 
-![Usage `context`](context.png)
+**Labelled graph.** For caller $c$, $G_c$ has an arc $u \xrightarrow{(r, d, \kappa)} v$ when a triple joins $u$ and $v$ by $r$ in direction $d$, $v$ has class $\kappa$, and the scope of $v$ is in $R(c)$. This is exactly the content of the readable buckets of section 2.2.
 
-## 3.1 `context`: what an agent should know before touching these anchors
+**Automaton.** $\mathcal{A} = (Q, \Sigma, \delta, I, F, w, \lambda)$:
 
-| From | Step | Towards | Cost | To | Emit | Continue |
-|---|---|---|---|---|---|---|
-| Seed | `concerns` in | Decision, Finding, Hypothesis | 0 from a Symbol, 1 from a File or Repository | Hit | yes | yes |
-| Seed | `applies_to` in | Convention | 1 | Applies | yes | no |
-| Hit | `derives_from` out | Decision | 2 | Why | yes | yes |
-| Why | `derives_from` out | Decision | 2 | Why | yes | yes |
-| Hit, Why | `about` in | Finding, Hypothesis | 1 | Hit | yes | yes |
-| Hit, Why | `motivates` in | Finding | 2 | Motive | yes | no |
-| Hit | `complements` both | Decision | 2 | Compl | yes | no |
-| Hit, Why | `contradicts` both | Decision | 1 | Conflict | yes, flagged | no |
-| Hit | `violates` out | SpecItem | 1 | Spec | yes | no |
-| Hit | `concerns` out | CodeAnchor | 0 | Anchor | no | yes |
-| Anchor | `concerns` in | Decision, Finding, Hypothesis | 3 | Sibling | yes | no |
-| Hit | `uses` out | Concept | 1 | Concept | yes | yes |
-| Concept | `defines` in | Decision, Convention | 1 | Def | yes | no |
-| Concept | `uses` in | any stored class | 3 | Sibling | yes | no |
+- $Q$ a finite set of states;
+- $\delta \subseteq Q \times \Sigma \times Q$ the transitions, $w : \delta \to \mathbb{R}_{\ge 0}$ their costs;
+- $I \subseteq Q$ the initial states, $F \subseteq Q$ the **accepting** states;
+- $\lambda : F \to \text{Reason}$ the label reported with a node accepted in that state (`symbol`, `file`, `ancestor`, `conflict`, ...).
 
-`derives_from` is followed transitively in `context` (state Why loops) and in `lineage`, not in `neighbourhood`.
+**Product graph.** $G_c \times \mathcal{A}$ has the vertices $(v, q)$ and an arc $(u, q) \to (v, q')$ of cost $w(t)$ for each $t = (q, \sigma, q') \in \delta$ with $u \xrightarrow{\sigma} v$ in $G_c$.
 
-## 3.2 `lineage(d)` and `neighbourhood(n, hops)`
+**Answer.** For seeds $S \subseteq \text{Node} \times I$, the score of a node $v$ is the least cost of a path in the product from a seed to some $(v, f)$, $f \in F$; $\lambda(f)$ is reported for the cheapest such $f$. A usage returns the $k$ nodes of least score, ties broken by recency then id.
 
-`lineage`: `derives_from` out (cost 1, loop), `answers` out (cost 1, report the Question, stop), `motivates` in (cost 1, report the Finding, stop). Finite by INV-KG-8.
+A state with no outgoing transition ends the walk there. So "`contradicts` is terminal" is not a rule of the algorithm: it is the state `Conflict`, accepting, with no outgoing transition. Every node may be crossed, referenced ones included; how far a walk goes through a shared symbol, file or concept is set by costs. Section 4 shows that crossing a node of any degree costs only what the budget needs.
 
-`neighbourhood`: every relation, both directions, cost 1 per step, $\textit{hops} \in [0, 3]$, i.e. states $0..\textit{hops}$.
+## 3.2 `lineage(d)`
+
+$$\big(\textit{derives\_from}_{\text{Decision}}\big)^{*} \cdot \big(\varepsilon \mid \textit{answers}_{\text{Question}} \mid \textit{motivates}^{-}_{\text{Finding}}\big)$$
+
+States $\{\text{Start}, \text{Anc}, \text{Q}, \text{M}\}$, $I = \{\text{Start}\}$, $F = \{\text{Anc}, \text{Q}, \text{M}\}$; every transition costs 1; $\text{Anc}$ loops on $\textit{derives\_from}$. Finite by INV-KG-8 (acyclic).
+
+## 3.3 `neighbourhood(n, hops)`
+
+$$\Sigma^{\le \textit{hops}}, \quad \textit{hops} \in [0, 3]$$
+
+States $\{0, \dots, \textit{hops}\}$, $I = \{0\}$, $F = \{1, \dots, \textit{hops}\}$, a transition $i \xrightarrow{\sigma} i+1$ of cost 1 for every letter. `derives_from` is not followed transitively here.
+
+## 3.4 `context`: what an agent should know before touching these anchors
+
+![Usage `context`: accepting states are reported](context.png)
+
+$I = \{\text{Seed}\}$; $F = Q \setminus \{\text{Seed}, \text{Anchor}\}$. Class sets: $K_1 = \{\text{Decision, Finding, Hypothesis}\}$, $K_2 = \{\text{Finding, Hypothesis}\}$, $K_3 = \{\text{Decision, Convention}\}$, $K_*$ every stored class; $r^{\pm}$ stands for $r \mid r^{-}$. Cost $w_0$: 0 from a Symbol seed, 1 from a File or Repository seed.
+
+| From | Letter | Cost | To | $\lambda$ of the target |
+|---|---|---|---|---|
+| Seed | $\textit{concerns}^{-}_{K_1}$ | $w_0$ | Hit | `symbol` or `file` |
+| Seed | $\textit{applies\_to}^{-}_{\text{Convention}}$ | 1 | Applies | `convention` |
+| Hit | $\textit{about}_{\text{Decision}}$ | 1 | Hit | `about` |
+| Hit | $\textit{motivates}_{\text{Decision}}$ | 1 | Hit | `motivated` |
+| Hit, Why | $\textit{about}^{-}_{K_2}$ | 1 | Hit | `about` |
+| Hit | $\textit{derives\_from}_{\text{Decision}}$ | 2 | Why | `ancestor` |
+| Why | $\textit{derives\_from}_{\text{Decision}}$ | 2 | Why | `ancestor` |
+| Hit, Why | $\textit{motivates}^{-}_{\text{Finding}}$ | 2 | Motive | `motive` |
+| Hit | $\textit{complements}^{\pm}_{\text{Decision}}$ | 2 | Compl | `complement` |
+| Hit, Why | $\textit{contradicts}^{\pm}_{\text{Decision}}$ | 1 | Conflict | `conflict` |
+| Hit | $\textit{violates}_{\text{SpecItem}}$ | 1 | Spec | `violates` |
+| Hit | $\textit{concerns}_{\text{CodeAnchor}}$ | 0 | Anchor | (not accepting) |
+| Anchor | $\textit{concerns}^{-}_{K_1}$ | 3 | Sibling | `same code` |
+| Hit | $\textit{uses}_{\text{Concept}}$ | 1 | Concept | `concept` |
+| Concept | $\textit{defines}^{-}_{K_3}$ | 1 | Def | `definition` |
+| Concept | $\textit{uses}^{-}_{K_*}$ | 3 | Sibling | `same concept` |
+
+States without a row as source (Applies, Motive, Compl, Conflict, Spec, Sibling, Def) have no outgoing transition: the walk stops there.
+
+**Worked example** (graph of figure 3 of the model): `f1 concerns sym:with_checkout`, `f1 motivates d2`, `d2 derives_from d1`; seed $(\texttt{sym:with\_checkout}, \text{Seed})$.
+
+1. $\textit{concerns}^{-}_{\text{Finding}}$ reaches $(f1, \text{Hit})$ at cost 0: $f1$ reported, `symbol`.
+2. $\textit{motivates}_{\text{Decision}}$ reaches $(d2, \text{Hit})$ at cost 1: $d2$ reported, `motivated`.
+3. $\textit{derives\_from}_{\text{Decision}}$ reaches $(d1, \text{Why})$ at cost 3: $d1$ reported, `ancestor`.
+
+Result $[f1\,(0), d2\,(1), d1\,(3)]$. Without the transition of step 2 (absent from revision 2), the walk stopped at $f1$: the decision this finding motivated was never reached.
 
 # 4. Best-first search with lazy successors
 
@@ -131,8 +162,8 @@ Reading every neighbour of a node would still cost its full degree. Instead a bu
 \begin{algorithm}[H]
 \caption{Best-first search on the product graph}
 \begin{algorithmic}[1]
-\Require caller $c$, automaton $\mathcal{A}$, seeds $S \subseteq \text{Node} \times Q$, budget $k$
-\Ensure up to $k$ triples $(v, g, q)$: node, path cost, state reached; ordered by $(g, \text{recency}, \text{id})$
+\Require caller $c$, automaton $\mathcal{A}$, seeds $S \subseteq \text{Node} \times I$, budget $k$
+\Ensure up to $k$ triples $(v, g, \ell)$: node, score, reason $\lambda$; ordered by $(g, \text{recency}, \text{id})$
 \Function{Search}{$c, \mathcal{A}, S, k$}
   \State $H \gets$ min-heap of entries keyed by $(g, -\textit{at}, \textit{id})$
   \State $\textit{Settled} \gets \emptyset$; \quad $\textit{Seen} \gets \emptyset$; \quad $\textit{Out} \gets [\,]$
@@ -147,13 +178,12 @@ Reading every neighbour of a node would still cost its full degree. Instead a bu
     \State $\textsc{Node}(g, v, q) \gets e$; \quad $v \gets \textit{head}(v)$ \Comment{section 2.3}
     \If{$(v, q) \in \textit{Settled}$} \textbf{continue} \EndIf
     \State $\textit{Settled} \gets \textit{Settled} \cup \{(v, q)\}$ \Comment{$g$ is the cheapest cost of $(v, q)$}
-    \If{$\textit{class}(v) \in \textit{emit}(q)$ \textbf{and} $v \notin \textit{Seen}$}
-      \State append $(v, g, q)$ to $\textit{Out}$; \quad $\textit{Seen} \gets \textit{Seen} \cup \{v\}$
+    \If{$q \in F$ \textbf{and} $v \notin \textit{Seen}$}
+      \State append $(v, g, \lambda(q))$ to $\textit{Out}$; \quad $\textit{Seen} \gets \textit{Seen} \cup \{v\}$
     \EndIf
-    \If{\textbf{not} $\textit{cont}(q)$} \textbf{continue} \EndIf
-    \For{$(q, r, d, K, w, q'') \in \Delta$, \ $s \in R(c)$, \ $\kappa \in K$}
+    \For{$t = (q, (r, d, \kappa), q'') \in \delta$, \ $s \in R(c)$} \Comment{none if $q$ has no outgoing transition}
       \State $b \gets (v, s, r, d, \kappa)$; \quad $p \gets \textsc{Next}(b, \bot)$ \Comment{readable buckets only}
-      \If{$p \neq \bot$} \State \textsc{Push}$(H, \textsc{Cursor}(g + w, b, p, q''))$ \EndIf
+      \If{$p \neq \bot$} \State \textsc{Push}$(H, \textsc{Cursor}(g + w(t), b, p, q''))$ \EndIf
     \EndFor
   \EndWhile
   \State \Return $\textit{Out}$
@@ -161,13 +191,13 @@ Reading every neighbour of a node would still cost its full degree. Instead a bu
 \end{algorithmic}
 \end{algorithm}
 
-**Correctness.** A cursor's key is the key of its best remaining row, and costs are non-negative, so entries leave the heap in non-decreasing key order, as in Dijkstra's algorithm. Each pair $(v, q)$ is settled at its cheapest cost; each node is reported once, at its cheapest reporting state. The first $k$ reported nodes are the $k$ cheapest, whatever share of a bucket is already reported or of a class not reported.
+**Correctness.** A cursor's key is the key of its best remaining row, and costs are non-negative, so entries leave the heap in non-decreasing key order, as in Dijkstra's algorithm. Each pair $(v, q)$ is settled at its cheapest cost; each node is reported once, at its cheapest accepting state, which is its score (section 3.1). The first $k$ reported nodes are the $k$ cheapest, whatever share of a bucket is already reported or of a class not reported.
 
 **Termination.** Each pair settles once; each cursor advances strictly inside a finite bucket.
 
 ## 4.1 Complexity
 
-Let $B = \max_q |\{(r, d, \kappa)\}|$ be the number of buckets a state opens per readable scope, $P$ the pairs settled, $D$ the pops that find their pair already settled (a node reached again by another path), and $|H| \le P \cdot B \cdot |R(c)|$.
+Let $B = \max_q |\{t \in \delta : t \text{ leaves } q\}|$ be the number of buckets a state opens per readable scope, $P$ the pairs settled, $D$ the pops that find their pair already settled (a node reached again by another path), and $|H| \le P \cdot B \cdot |R(c)|$.
 
 $$O\big((P + D) \cdot B \cdot |R(c)| \cdot (\log E + \log |H|)\big), \qquad P \le k \cdot |Q| + |S|.$$
 
@@ -179,13 +209,13 @@ No term in $V$ and none in the degree of any node: a node of degree $10^5$ cross
 \caption{Context for a set of code anchors}
 \begin{algorithmic}[1]
 \Require caller $c$, symbols $Sy$, files $F$, directories $Di$, project $p$, budget $k \le 50$
-\Ensure up to $k$ picks $(v, \textit{why}, \textit{freshness})$
+\Ensure up to $k$ picks $(v, \textit{reason}, \textit{freshness})$
 \Function{ContextFor}{$c, Sy, F, Di, p, k$}
   \State $S \gets \{(\texttt{sym:}x, \text{Seed}) : x \in Sy\} \cup \{(\texttt{file:}x, \text{Seed}) : x \in F\}$ \Comment{$Sy$ computed by codegraph}
   \For{$d \in Di$} \State $S \gets S \cup \{(y, \text{Seed}) : y \in \textsc{RangeScan}(\textit{key.text}, \texttt{file:}d)\}$ \EndFor
   \State $S \gets S \cup \{(\texttt{project:}p, \text{Seed})\}$
   \State $\textit{Out} \gets \textsc{Search}(c, \mathcal{A}_{\text{context}}, S, k)$
-  \State \Return $[(v, \textit{why}(q), \textsc{Freshness}(v)) : (v, g, q) \in \textit{Out}]$ \Comment{$O(k \cdot a)$ codegraph lookups}
+  \State \Return $[(v, \ell, \textsc{Freshness}(v)) : (v, g, \ell) \in \textit{Out}]$ \Comment{$O(k \cdot a)$ codegraph lookups}
 \EndFunction
 \end{algorithmic}
 \end{algorithm}
@@ -231,9 +261,9 @@ Cost $O(|\text{reach}_r(o)| \cdot \log E)$; for `supersedes` the reach is one ch
 | `violates` from a negative Finding; Finding has `concerns` | node attribute; one bucket | $O(\log E)$ |
 | no triple across projects or environments | compare the two scopes | $O(1)$ |
 
-# 8. Points for the pilot
+# 8. Settled with the pilot
 
-1. Costs in table 3.1 are a first guess; they order results and change no correctness property.
-2. Recency in the bucket key uses the triple's stamp (when the link was written), not the stamp of the node at the other end. The node's stamp would rank the newest knowledge first, at the price of re-indexing its rows when it is superseded.
+1. Costs in table 3.4 are a first guess, tuned with use; they order results and change no correctness property.
+2. Recency in the bucket key is the triple's stamp (when the link was written).
 3. `head` is a derived value cached in the local index, allowed because the index is not a fact.
-4. The codegraph cache and this index are both derived and local. They could share one local database (ST-112 put the cache in its own file so that a rebuild is a file deletion); no foreign key would follow from it, since codegraph has no row per symbol.
+4. The codegraph cache and this index stay in separate local databases (rebuild by file deletion); no foreign key between them, since codegraph has no row per symbol.

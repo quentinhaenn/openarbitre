@@ -4,34 +4,35 @@ skinparam shadowing false
 hide empty description
 left to right direction
 
-[*] --> Seed : anchors, project
-state Seed : Symbol, File, Repository, Project\nnot reported
-state Hit : report Decision, Finding, Hypothesis
-state Why : report Decision (ancestry)
-state Anchor : CodeAnchor\nnot reported
-state Concept : report Concept
-state Applies : report Convention\nstop
-state Conflict : report, flagged\nstop
-state Spec : report SpecItem\nstop
-state Motive : report Finding\nstop
-state Compl : report Decision\nstop
-state Sibling : report\nstop
-state Def : report definition\nstop
+[*] --> Seed : I
+state Seed : initial\nSymbol, File, Repository, Project
+state Hit : accepting
+state Why : accepting\nancestor
+state Anchor : not accepting
+state Concept : accepting
+state Applies : accepting, final
+state Conflict : accepting, final\nconflict
+state Spec : accepting, final
+state Motive : accepting, final
+state Compl : accepting, final
+state Sibling : accepting, final\nsame code / same concept
+state Def : accepting, final\ndefinition
 
-Seed --> Hit : concerns in / 0 (Symbol), 1
-Seed --> Applies : applies_to in / 1
-Hit --> Why : derives_from out / 2
-Why --> Why : derives_from out / 2
-Hit --> Hit : about in / 1
-Why --> Hit : about in / 1
-Hit --> Motive : motivates in / 2
-Hit --> Compl : complements / 2
-Hit --> Conflict : contradicts / 1
-Why --> Conflict : contradicts / 1
-Hit --> Spec : violates out / 1
-Hit --> Anchor : concerns out / 0
-Anchor --> Sibling : concerns in / 3
-Hit --> Concept : uses out / 1
-Concept --> Def : defines in / 1
-Concept --> Sibling : uses in / 3
+Seed --> Hit : concerns⁻ / 0, 1
+Seed --> Applies : applies_to⁻ / 1
+Hit --> Hit : about, motivates, about⁻ / 1
+Hit --> Why : derives_from / 2
+Why --> Why : derives_from / 2
+Why --> Hit : about⁻ / 1
+Hit --> Motive : motivates⁻ / 2
+Why --> Motive : motivates⁻ / 2
+Hit --> Compl : complements± / 2
+Hit --> Conflict : contradicts± / 1
+Why --> Conflict : contradicts± / 1
+Hit --> Spec : violates / 1
+Hit --> Anchor : concerns / 0
+Anchor --> Sibling : concerns⁻ / 3
+Hit --> Concept : uses / 1
+Concept --> Def : defines⁻ / 1
+Concept --> Sibling : uses⁻ / 3
 @enduml
