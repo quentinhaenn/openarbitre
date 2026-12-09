@@ -92,9 +92,8 @@ Every stored node and triple carries:
 
 | Annotation | Meaning |
 |---|---|
-| `principal` | `Pilot`, `LocalCli` or `Agent{session}` (typed principal of chantier 1) |
+| `principal` | `Pilot`, `LocalCli` or `Agent{session}` (typed principal of chantier 1); `Pilot` is granted only with proof, so no separate `verified` flag |
 | `at` | hybrid logical clock stamp of the write; indexed |
-| `verified` | the writer was authenticated as the pilot |
 | `revision` | for each code anchor of the subject: `body_hash` of a Symbol, blob hash of a File, at write time |
 | `scope_s`, `scope_o` | scope of both ends (triples only), copied from the nodes (INV-KG-2 makes the copy safe) |
 

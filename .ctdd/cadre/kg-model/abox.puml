@@ -52,7 +52,7 @@ c1 --> r1 : applies_to
 t1 --> d1 : realizes
 note bottom of d1
   every triple carries:
-  principal, at (HLC), verified,
+  principal, at (HLC),
   revision of its code anchors,
   scope of both ends
 end note
