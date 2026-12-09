@@ -9,7 +9,7 @@ Choose the model at launch from the router, count a failed round as an escalatio
 | Finding | Verdict | Evidence |
 |---|---|---|
 | quota gauges (5h/7d, `limits.rs`) not used | confirmed; the file is `crates/agents/src/limit.rs`, not `limits.rs` | `limit.rs:46-68` parses both windows; `:82-110` `gauge`, `high_usage` feed an alert only; `launch_of` (`agents_session.rs:790-815`) never reads them |
-| escalation after 1-2 haiku failures | confirmed missing | a failed round is `phase.round` (`machine.rs:46`) but nothing maps it to a model |
+| escalation after 1-2 haiku failures | confirmed missing | a failed round is `phase.round` (`machine.rs` `next_launch`) but nothing maps it to a model |
 | three settings tiers | confirmed missing | `agents/settings/pilot` holds `critical_targets` only (`settings.rs:8-10`) |
 
 ## Rules
