@@ -140,6 +140,33 @@ fn arity(skeleton: &str, name: &str) -> usize {
     n
 }
 
+/// Project id of `<module>::<name>` as written in the TS file `file`: a relative module is tried as
+/// `.ts`, `.tsx`, `.mts`, `/index.ts`, `/index.tsx`; a bare name is a symbol of the same file.
+fn ts_lookup(ids: &HashSet<String>, file: &str, path: &str) -> Option<String> {
+    let Some((module, name)) = path.rsplit_once("::") else {
+        return Some(format!("ts:{file}::{path}")).filter(|id| ids.contains(id));
+    };
+    if !module.starts_with('.') {
+        return None;
+    }
+    let mut dir: Vec<&str> = file.split('/').collect();
+    dir.pop();
+    for seg in module.split('/') {
+        match seg {
+            "." | "" => {}
+            ".." => {
+                dir.pop();
+            }
+            s => dir.push(s),
+        }
+    }
+    let base = dir.join("/");
+    ["{}.ts", "{}.tsx", "{}.mts", "{}/index.ts", "{}/index.tsx"]
+        .iter()
+        .map(|t| format!("ts:{}::{name}", t.replace("{}", &base)))
+        .find(|id| ids.contains(id))
+}
+
 /// Project id of a path as written in a file of `krate` at `module`, if it names a known symbol.
 fn lookup(
     ids: &HashSet<String>,
@@ -189,18 +216,24 @@ impl Project {
         let mut placed = Vec::new();
         let mut symbols = Vec::new();
         for (fi, (path, idx)) in files.iter().enumerate() {
-            let Some((krate, prefix)) = crates
-                .iter()
-                .filter(|c| path.starts_with(c.1))
-                .max_by_key(|c| c.1.len())
-            else {
-                continue;
+            let ts = matches!(crate::lang_of(path), Some("ts" | "tsx"));
+            let (krate, module, pre) = if ts {
+                (String::new(), Vec::new(), format!("ts:{path}::"))
+            } else {
+                let Some((krate, prefix)) = crates
+                    .iter()
+                    .filter(|c| path.starts_with(c.1))
+                    .max_by_key(|c| c.1.len())
+                else {
+                    continue;
+                };
+                let module = module_of(path, prefix);
+                let segs: Vec<&str> = std::iter::once(*krate)
+                    .chain(module.iter().map(String::as_str))
+                    .collect();
+                let pre = format!("rust:{}::", segs.join("::"));
+                (krate.to_string(), module, pre)
             };
-            let module = module_of(path, prefix);
-            let pre: Vec<&str> = std::iter::once(*krate)
-                .chain(module.iter().map(String::as_str))
-                .collect();
-            let pre = format!("rust:{}::", pre.join("::"));
             let mut nodes: Vec<&SymbolNode> = idx.symbols.iter().collect();
             nodes.sort_by_key(|n| n.span.start_byte);
             for n in nodes {
@@ -210,7 +243,7 @@ impl Project {
                     node: n.clone(),
                 });
             }
-            placed.push((fi, krate.to_string(), module, pre));
+            placed.push((fi, krate, module, pre));
         }
         let by_id: HashMap<String, usize> = symbols
             .iter()
@@ -243,7 +276,14 @@ impl Project {
         let mut edges = Vec::new();
         for (fi, krate, module, pre) in &placed {
             let (path, idx) = &files[*fi];
-            let look = |p: &str| lookup(&ids, &names, krate, module, p);
+            let ts = pre.starts_with("ts:");
+            let look = |p: &str| {
+                if ts {
+                    ts_lookup(&ids, path, p)
+                } else {
+                    lookup(&ids, &names, krate, module, p)
+                }
+            };
             let local = |l: &str| {
                 if l.is_empty() {
                     String::new()
@@ -280,7 +320,7 @@ impl Project {
                             candidates: vec![],
                         });
                     }
-                    EdgeKind::Calls if e.to.starts_with('.') => {
+                    EdgeKind::Calls if e.to.starts_with('.') && !e.to.contains("::") => {
                         let (name, n) = e.to[1..].rsplit_once('/').unwrap_or((&e.to[1..], "0"));
                         let n: usize = n.parse().unwrap_or(0);
                         let mut cands: Vec<String> = methods

@@ -3,14 +3,14 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "refonte chantier 2, audit 2026-12-09",
   "cycle": "light",
-  "current_phase": 4,
+  "current_phase": "done",
   "phases": {
     "1_story": {
       "status": "done",
       "file": ".ctdd/stories/ST-111/01_story.md"
     },
     "4_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-111/04_plan.md"
     }
   },
@@ -22,15 +22,15 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
+      "status": "done",
       "note": "tree-sitter-typescript dependency, language by extension"
     },
     "T-2": {
-      "status": "todo",
+      "status": "done",
       "note": "TS/TSX symbols"
     },
     "T-3": {
-      "status": "todo",
+      "status": "done",
       "note": "TS edges"
     }
   }

@@ -205,7 +205,7 @@ fn split_top(s: &str) -> Vec<&str> {
 }
 
 /// SHA-256 hex of the body's leaf tokens, comments excluded, joined by one space.
-fn body_hash(body: Option<Node>, src: &str) -> String {
+pub(crate) fn body_hash(body: Option<Node>, src: &str) -> String {
     let mut toks = Vec::new();
     if let Some(b) = body {
         leaves(b, src, &mut toks);
@@ -217,7 +217,7 @@ fn body_hash(body: Option<Node>, src: &str) -> String {
 }
 
 fn leaves<'a>(n: Node, src: &'a str, out: &mut Vec<&'a str>) {
-    if matches!(n.kind(), "line_comment" | "block_comment") {
+    if matches!(n.kind(), "line_comment" | "block_comment" | "comment") {
         return;
     }
     if n.child_count() == 0 {
