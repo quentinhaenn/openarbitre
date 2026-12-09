@@ -32,43 +32,85 @@ impl Zone {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ZonesError(pub String);
 
-/// Every pattern of every zones file; `declared` is false when there was no file.
+/// One side (a tree's zones files): `declared` is false when it had none.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Zones {
+struct Side {
     declared: bool,
     patterns: Vec<(Zone, String)>,
+}
+
+/// The sides compared (ST-115) and the always-`Full` list; a side without a zones file makes every path `Full`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Zones {
+    sides: Vec<Side>,
+    full: Vec<String>,
+    all_full: bool,
+}
+
+impl Default for Zones {
+    /// One undeclared side: every path `Full`.
+    fn default() -> Self {
+        Zones {
+            sides: vec![Side::default()],
+            full: Vec::new(),
+            all_full: false,
+        }
+    }
 }
 
 impl Zones {
     /// Strictest of the sides: a path's zone is the strictest of `self` and `other`, each side
     /// defaulting to `Full` (ST-115 AC-1). Chainable for the third side (base, head, tip).
-    // STUB (ST-115 T-1): still the old concatenation.
     pub fn strictest(&self, other: &Zones) -> Zones {
         Zones {
-            declared: self.declared || other.declared,
-            patterns: [self.patterns.clone(), other.patterns.clone()].concat(),
+            sides: [self.sides.clone(), other.sides.clone()].concat(),
+            full: [self.full.clone(), other.full.clone()].concat(),
+            all_full: self.all_full || other.all_full,
         }
     }
 
     /// Adds the `Full` list of a `scripts/full-paths.toml` text (`None` when absent): those paths
     /// are `Full` whatever the zones say; a malformed text makes every path `Full` (ST-115 AC-2).
-    // STUB (ST-115 T-2): ignores the list.
-    pub fn with_full_paths(self, _text: Option<&str>) -> Zones {
+    pub fn with_full_paths(mut self, text: Option<&str>) -> Zones {
+        let Some(text) = text else { return self };
+        match parse(&[("full-paths", text)]) {
+            Ok(list) if list.sides[0].patterns.iter().all(|(z, _)| *z == Zone::Full) => {
+                self.full
+                    .extend(list.sides[0].patterns.iter().map(|(_, p)| p.clone()));
+            }
+            _ => self.all_full = true,
+        }
         self
+    }
+
+    /// Every path `Full` (an unreadable full-paths list).
+    pub fn all_full(mut self) -> Zones {
+        self.all_full = true;
+        self
+    }
+
+    fn declared(&self) -> bool {
+        self.sides.iter().any(|s| s.declared)
     }
 }
 
 /// The paths of `files` whose zone under `head` is less strict than under `base`; sorted (ST-115 AC-6).
-// STUB (ST-115 T-1): lowers nothing.
-pub fn lowered(_base: &Zones, _head: &Zones, _files: &[String]) -> Vec<String> {
-    Vec::new()
+pub fn lowered(base: &Zones, head: &Zones, files: &[String]) -> Vec<String> {
+    let set: BTreeSet<&String> = files
+        .iter()
+        .filter(|f| zone_of(f, head) > zone_of(f, base))
+        .collect();
+    set.into_iter().cloned().collect()
 }
 
 /// Reads `(path, text)` zones files; any bad file fails the whole read.
 pub fn parse<P: AsRef<str>, T: AsRef<str>>(files: &[(P, T)]) -> Result<Zones, ZonesError> {
     let mut zones = Zones {
-        declared: !files.is_empty(),
-        patterns: Vec::new(),
+        sides: vec![Side {
+            declared: !files.is_empty(),
+            patterns: Vec::new(),
+        }],
+        ..Zones::default()
     };
     for (path, text) in files {
         let path = path.as_ref();
@@ -88,31 +130,46 @@ pub fn parse<P: AsRef<str>, T: AsRef<str>>(files: &[(P, T)]) -> Result<Zones, Zo
                         "pattern {p:?}: bracket sets are not supported"
                     )));
                 }
-                zones.patterns.push((zone, p.to_string()));
+                zones.sides[0].patterns.push((zone, p.to_string()));
             }
         }
     }
     Ok(zones)
 }
 
-/// The strictest zone of a pattern covering `path`; `None` when no pattern covers it.
+/// The strictest zone of a pattern covering `path` on a single side; `None` when none covers it.
 pub fn covered_zone(path: &str, zones: &Zones) -> Option<Zone> {
     zones
-        .patterns
+        .sides
         .iter()
+        .flat_map(|s| &s.patterns)
         .filter(|(_, p)| glob(p, path))
         .map(|(z, _)| *z)
         .min()
 }
 
-/// The strictest zone of a pattern covering `path`; uncovered is `Full`.
+/// Full-paths list first, else the strictest over the sides; an uncovered path or side is `Full`.
 pub fn zone_of(path: &str, zones: &Zones) -> Zone {
-    covered_zone(path, zones).unwrap_or(Zone::Full)
+    if zones.all_full || zones.full.iter().any(|p| glob(p, path)) {
+        return Zone::Full;
+    }
+    zones
+        .sides
+        .iter()
+        .map(|s| {
+            let side = Zones {
+                sides: vec![s.clone()],
+                ..Zones::default()
+            };
+            covered_zone(path, &side).unwrap_or(Zone::Full)
+        })
+        .min()
+        .unwrap_or(Zone::Full)
 }
 
 /// The distinct zones of `changed`, `Full` first; no zones file gives `[]`.
 pub fn summarize(zones: &Zones, changed: &[String]) -> Vec<Zone> {
-    if !zones.declared {
+    if !zones.declared() {
         return Vec::new();
     }
     let set: BTreeSet<Zone> = changed.iter().map(|p| zone_of(p, zones)).collect();

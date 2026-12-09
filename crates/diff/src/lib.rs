@@ -103,12 +103,24 @@ fn names(text: Option<String>, readers: &[&dyn Reader]) -> BTreeSet<String> {
     rules.map(|i| i.name).collect()
 }
 
-/// The zones files of the trees `shas`, strictest of all (a PR cannot lower its own zone).
-fn zones_at(root: &Path, shas: &[&str]) -> Result<zones::Zones, ActionError> {
-    let mut all = zones::Zones::default();
-    for sha in shas {
-        let files = checkout::zone_files(root, sha).map_err(unreadable)?;
-        all = all.strictest(&zones::parse(&files).map_err(|e| unreadable(e.0))?);
+/// The zones files of the tree `sha`, plus the full-paths list of `list_at` when given.
+fn zones_side(root: &Path, sha: &str, list_at: Option<&str>) -> Result<zones::Zones, ActionError> {
+    let files = checkout::zone_files(root, sha).map_err(unreadable)?;
+    let z = zones::parse(&files).map_err(|e| unreadable(e.0))?;
+    let Some(at) = list_at else { return Ok(z) };
+    Ok(
+        match checkout::blob_at(root, at, "scripts/full-paths.toml") {
+            Ok(text) => z.with_full_paths(text.as_deref()),
+            Err(_) => z.all_full(),
+        },
+    )
+}
+
+/// Strictest of the head (no full-paths list: it is never read on the head) and the `others`.
+fn zones_at(root: &Path, head: &str, others: &[&str]) -> Result<zones::Zones, ActionError> {
+    let mut all = zones_side(root, head, None)?;
+    for sha in others {
+        all = all.strictest(&zones_side(root, sha, Some(sha))?);
     }
     Ok(all)
 }
@@ -169,9 +181,18 @@ pub fn summarize(
             .collect(),
         _ => Vec::new(),
     };
-    let zones = zones_at(&root, &[&head, base_sha])?;
+    let tip = checkout::default_base(&root).and_then(|r| checkout::commit_sha(&root, &r));
+    let mut others: Vec<&str> = vec![base_sha.as_str()];
+    others.extend(tip.as_deref());
+    let zones = zones_at(&root, &head, &others)?;
     let zones = zones::summarize(&zones, &changed);
-    let summary = summary::from_report(&head, &report, &declared, &zones, &[])
+    let files = checkout::tree_files(&root, &head).map_err(unreadable)?;
+    let lowered = zones::lowered(
+        &zones_side(&root, base_sha, Some(base_sha))?,
+        &zones_side(&root, &head, Some(&head))?,
+        &files,
+    );
+    let summary = summary::from_report(&head, &report, &declared, &zones, &lowered)
         .map_err(|u| unreadable(u.0))?;
     Ok(Computed {
         summary,

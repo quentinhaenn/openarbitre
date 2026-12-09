@@ -101,6 +101,17 @@ pub fn zone_files(root: &Path, sha: &str) -> Result<Vec<(String, String)>, Strin
     Ok(files)
 }
 
+/// Every file path of the tree of `sha`.
+pub fn tree_files(root: &Path, sha: &str) -> Result<Vec<String>, String> {
+    rev_ok(sha)?;
+    let listed = text(run(root, &["ls-tree", "-r", "--name-only", "-z", sha])?);
+    Ok(listed
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .map(String::from)
+        .collect())
+}
+
 /// The text of the file `path` in the tree of `sha`; `None` when absent.
 pub fn blob_at(root: &Path, sha: &str, path: &str) -> Result<Option<String>, String> {
     rev_ok(sha)?;
