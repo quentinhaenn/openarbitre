@@ -12,6 +12,14 @@
     "4_plan": {
       "status": "to_validate",
       "file": ".ctdd/stories/ST-117/04_plan.md"
+    },
+    "6_skeleton_red": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-117/06_red.md"
+    },
+    "7_coder_brief": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-117/07_coder_brief.md"
     }
   },
   "ddd_zone": "full",
