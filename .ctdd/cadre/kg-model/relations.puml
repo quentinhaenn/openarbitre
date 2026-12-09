@@ -41,6 +41,6 @@ Convention --> Project : applies_to
 Convention --> CodeAnchor : applies_to
 
 Slot --> Decision : realizes
-Slot -- Slot : refines\ncomplements {symmetric}
+Slot ..> Slot : part_of, blocks,\nrefines, complements\n(read from the plan)
 note "Any stored class:\nK supersedes K (same class,\nfunctional, acyclic)" as NS
 @enduml
