@@ -1,0 +1,31 @@
+{
+  "feature": "ST-105 — the core stops losing and misreading records (chantier 1, part 1)",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "audit 2026-12-09, chapter 1",
+  "cycle": "full",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {"status": "done", "file": ".ctdd/stories/ST-105/01_story.md"},
+    "2_specs": {"status": "done", "file": ".ctdd/stories/ST-105/02_specs.md"},
+    "3_architecture": {"status": "done", "file": ".ctdd/stories/ST-105/03_architecture.md"},
+    "4_devil_advocate": {"status": "to_validate"},
+    "5_plan": {"status": "to_validate", "file": ".ctdd/stories/ST-105/04_plan.md"},
+    "6_skeleton": {"status": "pending"},
+    "7_implementation": {"status": "pending"},
+    "8_review": {"status": "pending"}
+  },
+  "ddd_zone": "full",
+  "plan": {
+    "effort": "size M, about 3 h with agents",
+    "delivery": "one PR, T-1 to T-6",
+    "watch": "Store::peek_stamp is the only contract addition; T-1 and T-5 share sqlite/src/lib.rs"
+  },
+  "tasks": {
+    "T-1": {"status": "todo", "note": "item id from the stamp"},
+    "T-2": {"status": "todo", "note": "parents_to_confirm"},
+    "T-3": {"status": "todo", "note": "decode_item valid + due"},
+    "T-4": {"status": "todo", "note": "JSON parser"},
+    "T-5": {"status": "todo", "note": "SQLite no-ops, open, check_all"},
+    "T-6": {"status": "todo", "note": "text index OR + Unicode"}
+  }
+}
