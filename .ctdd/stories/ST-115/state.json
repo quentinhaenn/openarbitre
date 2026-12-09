@@ -3,7 +3,7 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "refonte chantier 2, audit 2026-12-09",
   "cycle": "full",
-  "current_phase": 6,
+  "current_phase": "done",
   "phases": {
     "1_story": {
       "status": "done",
@@ -22,7 +22,7 @@
       "file": ".ctdd/stories/ST-115/06_red.md"
     },
     "7_implementation": {
-      "status": "todo",
+      "status": "done",
       "file": ".ctdd/stories/ST-115/07_coder_brief_B1.md",
       "note": "B1 (Sonnet) T-1/T-2, B2 (Haiku) T-3; briefs 07_coder_brief_B1.md, 07_coder_brief_B2.md"
     }
@@ -35,15 +35,15 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
+      "status": "done",
       "note": "effective zone = strictest of base and head, each defaulting to Full; red tests written (zones_st115.rs, zones_summary.rs), brief B1"
     },
     "T-2": {
-      "status": "todo",
+      "status": "done",
       "note": "full-paths.toml native, read on the base; red tests written, brief B1 (adds the gate files to scripts/full-paths.toml)"
     },
     "T-3": {
-      "status": "todo",
+      "status": "done",
       "note": "linear glob; red tests written, brief B2"
     }
   }
