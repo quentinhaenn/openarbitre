@@ -1,0 +1,43 @@
+{
+  "feature": "ST-162 — diff-check, judge and judge-binary back on, measured under 2 min 30",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "audit 2026-12-09, chantier 7 (.ctdd/cadre/refonte-7-epics.md)",
+  "cycle": "light",
+  "epic": "E7-B",
+  "current_phase": 1,
+  "phases": {
+    "1_story": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-162/01_story.md"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-162/04_plan.md"
+    },
+    "6_implementation": {
+      "status": "todo"
+    }
+  },
+  "plan": {
+    "effort": "size M, about 2 h with agents",
+    "delivery": "one PR; the owner session writes the red tests per task in their own commit, then one fresh coder per epic makes them green (docs/decisions/tests-first-coder.md)",
+    "watch": "see 04_plan.md and the epic's Coder brief"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "diff-check builds once, cached, and skips when the action is untouched",
+      "at": "2026-12-09T00:00:00+00:00"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "judge-binary cached build, judge wait shortened",
+      "at": "2026-12-09T00:00:00+00:00"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "enable the four workflows and record the measure",
+      "at": "2026-12-09T00:00:00+00:00"
+    }
+  }
+}

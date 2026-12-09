@@ -1,0 +1,4 @@
+# ST-159 zones: Full = authorization surface of the story, Std = the rest; see 01_story.md.
+Full = ["crates/cli/src/serve", "crates/cli/src/sandbox.rs", "crates/cli/src/wiring/arbitre_calendar.rs"]
+Std = ["crates/cli/tests/sandbox.rs", "docs/journeys/"]
+Gen = []

@@ -1,0 +1,4 @@
+# ST-161 zones: Full = authorization surface of the story, Std = the rest; see 01_story.md.
+Full = []
+Std = ["scripts/mutation.sh", "scripts/ci.d/50-st01-mutation-channels.sh", "scripts/lib/mutation.py", "scripts/lib/test_ci.py", "Makefile", ".github/workflows/mutation.yml", "CONTRIBUTING.md", "docs/decisions/ci-solo-fast.md"]
+Gen = []
