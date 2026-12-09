@@ -200,3 +200,27 @@ fn the_merge_input_lists_decision_impact() {
     let p = props.iter().find(|p| p.name == "decision_impact");
     assert!(p.is_some_and(|p| !p.required));
 }
+
+#[test]
+fn failed_extraction_passes_with_a_visible_warning() {
+    // Pilot (2026-12-09): decision-diff reduces the review surface, it does not review. When the
+    // decisions could not be extracted, the merge passes and says so: the pilot reviews the full diff.
+    // wrong case: the error blocks the merge, or passes silently, or a client-sent warning survives.
+    let err = r#","decisions_error":"change_too_large""#;
+    let (out, _) = gate(
+        summary("", PASS, ""),
+        summary(err, PASS, ""),
+        &[("decision_warning", "forged")],
+    );
+    assert_eq!(state(&out), Some("pass"));
+    assert_eq!(
+        text(&out, "decision_warning"),
+        Some("decisions not extracted (change_too_large): review the full diff")
+    );
+    let (out, _) = gate(
+        summary("", PASS, ""),
+        summary("", PASS, ""),
+        &[("decision_warning", "forged")],
+    );
+    assert_eq!(text(&out, "decision_warning"), None);
+}

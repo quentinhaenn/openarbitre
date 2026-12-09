@@ -110,7 +110,7 @@ fn no_structural_change_gives_empty_list() {
 #[test]
 fn too_large_is_an_error_key() {
     // wrong case: compute past the limit, or drop the rules
-    let mut head: Vec<(String, String)> = (0..1001)
+    let mut head: Vec<(String, String)> = (0..301)
         .map(|i| (format!("src/m{i}.rs"), "// x\n".to_string()))
         .collect();
     head.push(("src/lib.rs".into(), "pub mod core;\n// changed\n".into()));

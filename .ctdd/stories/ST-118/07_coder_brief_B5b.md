@@ -49,3 +49,9 @@ cargo test -q -p arbitre-prs --all-features
 ```
 
 `git diff --name-only <start>..HEAD` must list only allowed files and no test file. Report: tests green, checks run, any test you contested, any old test that blocked (with the assertion that failed).
+
+## Pilot decisions (2026-12-09), added by the owner
+
+- `MAX_CHANGED_FILES` in `crates/diff/src/extract/mod.rs` goes from 1000 to **300** (a human reviewer cannot check decision logic across more). The red test `too_large_is_an_error_key` now uses 301 files. Allowed file added: `crates/diff/src/extract/mod.rs` (that constant only).
+- `decisions_error` never fails the merge, and the gate sets the `prs.merge` input `decision_warning` to exactly `decisions not extracted (<error>): review the full diff`, dropping any client-sent `decision_warning` (red test `failed_extraction_passes_with_a_visible_warning`). Add `decision_warning` to `docs/contract/ST-118.md` as an add-only input.
+- A `rejected` decision still fails the merge (the pilot's own gesture).
