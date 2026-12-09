@@ -1,6 +1,6 @@
 # ST-111: red tests (2026-12-09)
 
-Skeleton and tests written by the owner session; commit "ST-111: skeleton and red tests". All 25 new tests fail on the stubs; the older codegraph tests stay green.
+Skeleton and tests written by the owner session; commit "ST-111: skeleton and red tests". All 36 new tests fail on the stubs; the older codegraph tests stay green.
 
 ## Skeleton (what exists)
 
@@ -18,10 +18,16 @@ Skeleton and tests written by the owner session; commit "ST-111: skeleton and re
 - Only top-level declarations are symbols; classes are out (ponytail).
 - Edges: `Imports` `("", "<module>::<name>")`, default `::default`, namespace `::*`; aliases resolve to the original name; `UsesType` skips TS primitives, keeps generic arguments and object-type members; `Calls` resolve through imports (`b()` -> `./m::a`, `N.go()` -> `./n::go`, exact), other method calls are `.name/arity` (heuristic, `this.d()` -> `.d/0`); no type inference.
 
-## Tests (25)
+## Tests (36)
 
-`tests/ts_dispatch.rs` (4), `tests/ts_symbols.rs` (9), `tests/ts_edges.rs` (12), fixtures `tests/fixtures/ts/{reconcile.ts,Card.tsx}`. Each ends with a "Wrong case" comment. Seen failing: all 25 (stub `None` / empty index).
+`tests/ts_dispatch.rs` (4), `tests/ts_symbols.rs` (9), `tests/ts_edges.rs` (12), `tests/ts_tree.rs` (3, `cache` feature), `tests/ts_project.rs` (8), fixtures `tests/fixtures/ts/{reconcile.ts,Card.tsx}`. Each ends with a "Wrong case" comment. Seen failing: all 36 (stub `None` / empty index).
 
 ## Not covered (ponytail)
 
-Classes and enums, `export default`, re-exports, `require`, `.d.mts`, cache and `index_tree` for TS (still `.rs` only), `Project` resolution of TS paths.
+Classes and enums, `export default`, re-exports, `require`, `.d.mts`, `export default` and classes (the known ceiling).
+
+## Through the chain (follow-up: Rust and TS through cache and the 4 primitives)
+
+- `index_tree` indexes every path `lang_of` accepts; cache key (blob sha, lang): same bytes as `.ts` and `.tsx` are two entries; `.d.ts` and `.md` skipped; a second run parses 0 (`ts_tree.rs`).
+- `Project::build` places TS files by extension, independent of `crates`; ids `ts:<path>::<symbol_id>` (`ts:src/a.ts::norm`). A path `./x::name` / `../y::name` is resolved from the importing file's directory, normalized, trying `.ts`, `.tsx`, `.mts`, `/index.ts`, `/index.tsx`; found = project id (`Exact`), else `ext:<path as written>`. A bare name resolves in the same file, else `ext:`. `TestedBy`, `impact`, `map`, `symbol` work on those ids (`ts_project.rs`).
+- Trap: a TS call edge `./m::a` starts with `.` like a method edge `.name/arity`; tell them apart (a method edge has no `::`).
