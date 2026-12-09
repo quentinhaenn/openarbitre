@@ -1,6 +1,6 @@
 # ST-118: Decision-Diff wired
 
-Full cycle (stored record format, crosses diff and cli), epic E2-B, size L. Specs in `02_specs.md`. Depends on ST-113 (impact), ST-115 (zones for risk), ST-116 (reader correctness).
+Full cycle (stored record format, crosses diff and cli), epic E2-B, size L. Specs in `02_specs.md`. Depends on ST-113 (impact), ST-115 (zones for risk, lands first; `lib.rs` and `summary.rs` are Full through `scripts/full-paths.toml`, not by omission), ST-116 (reader correctness). The summary also carries ST-115's `zones_lowered`; `decisions` risk reads the three-sided zones. Coder B5 (Sonnet). `05_devil.md`.
 
 ## Need
 

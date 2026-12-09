@@ -1,5 +1,7 @@
 # ST-111: TypeScript extractor
 
+**PENDING PILOT DECISION: defer to chantier 6 (YAGNI, drops the `tree-sitter-typescript` dependency) or keep.** Ordered LAST in E2-A: nothing depends on it (ST-112 and ST-113 work on Rust alone, `lang` is a key, not a dependency). If kept, coder A-TS is Sonnet after ST-114; if deferred, this directory moves to chantier 6 unchanged. `05_devil.md`.
+
 Light cycle, zone Std, epic E2-A, size M. Depends on ST-110 (model). Adds a dependency: `tree-sitter-typescript` (foundation amendment, `CONTRIBUTING.md` "Dependencies": the pilot grants it; revocable per the thawed contract).
 
 ## Need

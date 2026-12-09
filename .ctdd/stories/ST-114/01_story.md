@@ -1,6 +1,6 @@
 # ST-114: the code.* actions
 
-Full cycle (new public actions, crosses codegraph and cli), epic E2-A, size M. Specs in `02_specs.md`. Depends on ST-112, ST-113.
+Full cycle (new public actions, crosses codegraph and cli), epic E2-A, size M. Specs in `02_specs.md`. Depends on ST-112, ST-113 (not ST-111). `05_devil.md`.
 
 ## Need
 

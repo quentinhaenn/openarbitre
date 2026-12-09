@@ -17,6 +17,8 @@ Two defects of the Rust reader: a `macro_rules!` body is skipped, so a forbidden
 ## Acceptance criteria
 - AC-1: the public-API walk (`structure`) skips an item exactly when codegraph marks `is_test`.
 - AC-2: a call or path written in a `macro_rules!` body is a fact like any other (`never_calls` sees it); `$metavar` is not.
+- AC-4: a leading `::path` inside a token tree is read in full (`::std::process::exit(...)` is a fact; `scan_tokens` no longer drops the word after `::`).
+- AC-5: the `macro_definition` parse change lives here only (ST-110 T-3 does not make it); known limits are one `ponytail:` line in `parse.rs`: a macro is checked at its definition, not its use; `#[path]` modules; FFI; cross-file re-exports.
 - AC-3: `diff check` on this repository gives the same report as before, modulo new violations found in macro bodies (listed in the PR).
 
 ## Tasks

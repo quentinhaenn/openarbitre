@@ -1,2 +1,2 @@
-# ST-117 zones: bounds.rs is a guard, Full by omission.
+# ST-117 zones: bounds.rs is a guard, made Full by scripts/full-paths.toml (ST-115), not by omission.
 Gen = []
