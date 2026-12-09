@@ -2,9 +2,8 @@
 
 Source: `.ctdd/cadre/audit-2026-12-09.md` (chapter 3.1, 3.2, Design A, Part III chantier 3). Decisions: `docs/decisions/engine-first-refonte.md`, `docs/decisions/tests-first-coder.md`. Ids ST-120 to ST-129 (ST-127 to ST-129 spare). Planning only: no code.
 
-## Verdicts (13 claims checked)
-Confirmed 11, confirmed with a nuance 2, false 0 (one wrong path), by design 2 sub-points.
-- 3.1.1 to 3.1.5, 3.2.1, 3.2.2, 3.2.4, 3.2.5 (both halves): confirmed.
+## Verdicts (10 findings checked)
+Confirmed 9 (3.1.1 to 3.1.5, 3.2.1, 3.2.2, 3.2.4, 3.2.5), confirmed with a nuance 1 (3.2.3), false 0. Side notes below.
 - 3.2.3: confirmed for multi-repo; partly false for `serve` (it is refused `memory_no_copy`, not corrupted).
 - 3.1 names `crates/memory/src/graph.rs`: no such file (path wrong, finding stands).
 - 3.2.1 `None == pilot`: was by design until ST-106 types the caller.
