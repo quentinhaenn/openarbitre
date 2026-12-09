@@ -17,4 +17,7 @@ RED TESTS: `violating_file_marks_the_decision`: the changed file is in the repor
 RED TESTS: `untouched_callers_are_listed`: commit changes `pub fn reconcile` signature in `a.rs`; `b.rs` (unchanged) calls it: `impact.untouched_callers == [{symbol:"rust:fx::b::run", file:"b.rs"}]`. `callers_changed_by_the_pr_are_not_listed`: the PR also edits `b.rs`: `[]`. `head_without_rust_has_no_impact_key`.
 Wrong case: list all callers (changed too); `callers_changed_by_the_pr_are_not_listed` fails.
 
+## T-5 prs.merge wiring
+Brief: AC-6. Files: `crates/cli/src/wiring/prs.rs` (`verdict_of`, merge gate), `serve/gate.rs` (`decision_input`). Reuse: T-2/T-4 compute. RED TESTS: `merge_recomputes_the_summary`: a stored summary with `verdict: pass` and a base chosen by the caller is ignored, the recomputed one decides. `merge_reads_decisions_and_impact`: both reach the gate input. `rejected_decision_fails_the_merge`: a recomputed decision with `review: "rejected"` gives `decision_state == "fail"`. `client_decision_state_is_ignored`. Wrong case: trust the stored summary; `merge_recomputes_the_summary` fails.
+
 Coder B5 (Sonnet): first T-1/T-2, then T-3/T-4 in a second pass. The coder receives: `02_specs.md`, this plan, the stubs (`Summary` fields, `compute_decisions`), four test files; instruction: add-only, no change of existing summary test expectations except where a key is added.

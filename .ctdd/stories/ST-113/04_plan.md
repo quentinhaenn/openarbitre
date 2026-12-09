@@ -9,7 +9,7 @@ fn runs() { run(); }`.
 
 ## T-1 Resolve
 Brief: AC-1. File: `src/project.rs`. Reuse: moved `cargo.rs` for crate and module path; ST-110 edges.
-RED TESTS (`tests/project.rs`): `ids_are_crate_qualified`: ids contain `rust:fx::a::Block`, `rust:fx::a::reconcile`, `rust:fx::b::run`. `calls_resolve_through_use`: edge `rust:fx::b::run -> rust:fx::a::reconcile` Calls. `unresolved_target_is_kept_external`: a call to `todo!` is stored as `ext:todo`, not dropped. `ambiguous_method_is_flagged`: two types with `fn len` and a call `x.len()` gives edge `ambiguous` listing both ids.
+RED TESTS (`tests/project.rs`): `ids_are_crate_qualified`: ids contain `rust:fx::a::Block`, `rust:fx::a::reconcile`, `rust:fx::b::run`. `calls_resolve_through_use`: edge `rust:fx::b::run -> rust:fx::a::reconcile` Calls. `edge_resolution_kinds_are_literal`: fixture `fx` with `b::run` containing one qualified call `a::reconcile(x)` and one method call `x.len()` (single candidate): the two `Calls` edges carry `resolution == "exact"` and `"heuristic"` respectively (literal strings). `no_type_inference`: `let v = make(); v.len()` where `len` exists on two imported types stays `ambiguous`, never resolved by the type of `make()`. `unresolved_target_is_kept_external`: a call to `todo!` is stored as `ext:todo`, not dropped. `ambiguous_method_is_flagged`: two types with `fn len` and a call `x.len()` gives edge `ambiguous` listing both ids.
 
 ## T-2 map and symbol
 Brief: AC-2. File: `src/query/map.rs`. RED TESTS (`tests/map.rs`): `map_lists_only_pub_skeletons`: `map("")` equals `"a.rs
