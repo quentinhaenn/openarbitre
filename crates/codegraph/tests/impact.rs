@@ -51,3 +51,19 @@ fn trait_impl_is_reached_through_implements() {
     assert_eq!(i.symbols, ["rust:fx::a::impl T for S"]);
     // Wrong case: leave Implements out of the closure.
 }
+
+#[test]
+fn ambiguous_call_reaches_every_candidate() {
+    // Pilot (2026-12-09): an ambiguous method call lists its candidates; impact must widen, never shrink.
+    let two_len = "pub struct P;\nimpl P { pub fn len(&self) -> usize { 0 } }\npub struct Q;\nimpl Q { pub fn len(&self) -> usize { 1 } }\npub fn make() -> P { P }";
+    let p = project(&[
+        ("a.rs", two_len),
+        (
+            "b.rs",
+            "use crate::a::{P, Q, make};\npub fn run() { let v = make(); v.len(); }",
+        ),
+    ]);
+    assert_eq!(p.impact(&["rust:fx::a::P::len"]).symbols, ["rust:fx::b::run"]);
+    assert_eq!(p.impact(&["rust:fx::a::Q::len"]).symbols, ["rust:fx::b::run"]);
+    // Wrong case: index ambiguous edges under `.len` only; `run` is missed for both.
+}
