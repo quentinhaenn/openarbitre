@@ -5,7 +5,7 @@ use std::cell::RefCell;
 
 use arbitre_core::{
     ApplyError, Author, DeviceId, Facet, LocalChange, Position, RecordId, RecordIndex, RecordState,
-    Report, SimClock, SimStore, Store, StoreError, Watermark, Write, ready,
+    Report, SimClock, SimStore, Stamp, Store, StoreError, Watermark, Write, ready,
 };
 use arbitre_memory::ops::{self, AssertReq, Ctx};
 use arbitre_memory::record::{Attest, Project};
@@ -19,6 +19,9 @@ struct Spy {
 impl Store for Spy {
     async fn device(&self) -> Result<DeviceId, StoreError> {
         self.inner.device().await
+    }
+    async fn reserve_stamp(&self, pt: u64) -> Result<Stamp, ApplyError> {
+        self.inner.reserve_stamp(pt).await
     }
     async fn apply_local(&self, pt: u64, c: &[LocalChange]) -> Result<Vec<Write>, ApplyError> {
         self.inner.apply_local(pt, c).await

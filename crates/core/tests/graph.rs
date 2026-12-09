@@ -286,3 +286,35 @@ proptest! {
         prop_assert_eq!(would_loop(&its, &es, &name(from), &name(to)), closes);
     }
 }
+fn confirm_with(kids: &[StoredStatus]) -> Vec<String> {
+    let mut its = vec![plan("P")];
+    for (n, st) in kids.iter().enumerate() {
+        its.push(with(plan(&format!("c{n}")), |i| {
+            i.parent = Some("P".into());
+            i.stored = *st;
+        }));
+    }
+    parents_to_confirm(&its)
+}
+
+#[test]
+fn parents_to_confirm_only_deleted_child() {
+    assert_eq!(confirm_with(&[StoredStatus::Deleted]), Vec::<String>::new());
+}
+
+#[test]
+fn parents_to_confirm_deleted_and_done() {
+    let kids = [StoredStatus::Deleted, StoredStatus::Done];
+    assert_eq!(confirm_with(&kids), vec!["P".to_string()]);
+}
+
+#[test]
+fn parents_to_confirm_deleted_and_active() {
+    let kids = [StoredStatus::Deleted, StoredStatus::Active];
+    assert_eq!(confirm_with(&kids), Vec::<String>::new());
+}
+
+#[test]
+fn parents_to_confirm_no_child() {
+    assert_eq!(confirm_with(&[]), Vec::<String>::new());
+}

@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 use core::cell::RefCell;
 use core::marker::PhantomData;
 
-use crate::hlc::DeviceId;
+use crate::hlc::{DeviceId, Stamp};
 use crate::merge::{Log, RecordState, Report};
 use crate::record_index::{Facet, RecordIndex, facet_keys};
 use crate::store::{
@@ -160,6 +160,10 @@ impl Store for SimStore {
         let mut st = self.state.borrow_mut();
         st.gate(false)?;
         Ok(st.device)
+    }
+
+    async fn reserve_stamp(&self, _pt: u64) -> Result<Stamp, ApplyError> {
+        todo!("ST-106 T-1")
     }
 
     async fn apply_local(

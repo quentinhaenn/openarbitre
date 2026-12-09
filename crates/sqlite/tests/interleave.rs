@@ -171,3 +171,52 @@ fn free_running_10_seeds_2s() {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+#[test]
+fn reserve_stamp_unique_across_handles() {
+    let dir = fresh_dir("reserve");
+    let path = dir.join("s.db");
+    let (a, b) = (open(&path), open(&path));
+    let mut seen = Vec::new();
+    for _ in 0..5 {
+        seen.push(ready(a.reserve_stamp(100)).unwrap());
+        seen.push(ready(b.reserve_stamp(100)).unwrap());
+    }
+    let all: HashSet<_> = seen.iter().map(|s| (s.l, s.c)).collect();
+    assert_eq!(all.len(), 10, "{seen:?}");
+    assert!(seen.windows(2).all(|w| w[0] < w[1]), "{seen:?}");
+    let w = ready(a.apply_local(100, &[change("after")])).unwrap();
+    assert!(w[0].stamp > *seen.last().unwrap());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn reserve_stamp_persists() {
+    let dir = fresh_dir("reserve-persist");
+    let path = dir.join("s.db");
+    let first = ready(open(&path).reserve_stamp(100)).unwrap();
+    let second = ready(open(&path).reserve_stamp(100)).unwrap();
+    assert_eq!((first.l, first.c), (100, 1));
+    assert_eq!((second.l, second.c), (100, 2));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn reserve_stamp_exhausted_leaves_the_clock() {
+    let dir = fresh_dir("reserve-max");
+    let path = dir.join("s.db");
+    let s = open(&path);
+    assert!(matches!(
+        ready(s.reserve_stamp(arbitre_core::L_MAX)),
+        Err(arbitre_core::ApplyError::Rejected(_))
+    ));
+    assert_eq!(ready(s.reserve_stamp(5)).unwrap().l, 5);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+fn change(id: &str) -> arbitre_core::LocalChange {
+    arbitre_core::LocalChange {
+        record: rec("note", id),
+        change: Change::field("v", b"x"),
+        author: Author::CliUser,
+    }
+}

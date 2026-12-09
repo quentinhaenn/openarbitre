@@ -652,6 +652,10 @@ impl Store for SqliteStore {
         Ok(self.device)
     }
 
+    async fn reserve_stamp(&self, _pt: u64) -> Result<Stamp, ApplyError> {
+        todo!("ST-106 T-1")
+    }
+
     async fn apply_local(
         &self,
         pt: u64,

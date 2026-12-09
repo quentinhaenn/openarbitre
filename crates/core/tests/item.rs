@@ -360,3 +360,59 @@ fn edge_id_is_the_canonical_list() {
     assert_eq!(edge_id("blocks", "a", "b"), "[\"blocks\",\"a\",\"b\"]");
     assert_ne!(edge_id("blocks", "a-b", "c"), edge_id("blocks", "a", "b-c"));
 }
+fn dated(due: Option<&str>) -> Vec<(&'static str, &'static str)> {
+    let mut f = good_with("type", "\"dated_commitment\"");
+    if let Some(d) = due {
+        f.push(("due", Box::leak(format!("\"{d}\"").into_boxed_str())));
+    }
+    f
+}
+
+#[test]
+fn decode_dated_commitment_without_due_is_bad() {
+    let (items, bad) = one(&dated(None));
+    assert_eq!(items, vec![]);
+    assert_eq!(bad.len(), 1);
+    assert_eq!(bad[0].record, rec("item", "x"));
+    assert_eq!(bad[0].reason, "a dated commitment needs a due date");
+}
+
+#[test]
+fn decode_rejects_bad_due() {
+    for due in [
+        "2026-02-30",
+        "2026-2-3",
+        " 2026-12-09",
+        "2026-12-09T10:00",
+        "0000-01-01",
+        "2026-13-01",
+    ] {
+        let (items, bad) = one(&dated(Some(due)));
+        assert_eq!(items, vec![], "{due:?}");
+        assert_eq!(bad.len(), 1, "{due:?}");
+    }
+}
+
+#[test]
+fn decode_accepts_good_due() {
+    let (items, bad) = one(&dated(Some("2026-12-09")));
+    assert_eq!(bad, vec![]);
+    assert_eq!(items[0].due.as_deref(), Some("2026-12-09"));
+    assert_eq!(one(&dated(Some("2024-02-29"))).1, vec![]);
+    assert_eq!(one(&GOOD).1, vec![]);
+}
+
+#[test]
+fn decode_gesture_due_soon_is_bad() {
+    let (items, bad) = one(&good_with("due", "\"soon\""));
+    assert_eq!(items, vec![]);
+    assert_eq!(bad.len(), 1);
+}
+
+#[test]
+fn valid_refuses_a_bad_due_on_any_type() {
+    let i = with(plan("a"), |i| i.due = Some("2026-02-30".into()));
+    assert_eq!(err_id(valid(&i)), "item_invalid");
+    let ok = with(plan("a"), |i| i.due = Some("2026-12-09".into()));
+    assert!(valid(&ok).is_ok());
+}

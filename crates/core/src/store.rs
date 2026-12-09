@@ -122,6 +122,10 @@ pub trait Store {
     /// Local device identifier `D` (RG-ST02-4.1).
     async fn device(&self) -> Result<DeviceId, StoreError>;
 
+    /// Issues the stamp the next `apply_local(pt, ..)` would and commits `K' = stamp`, atomically
+    /// (ST-106 RG-106-1.1). `L_MAX` reached: `Rejected(Local { error: ClockExhausted, .. })`.
+    async fn reserve_stamp(&self, pt: u64) -> Result<Stamp, ApplyError>;
+
     /// Stamps `changes` from the persisted `K` and stores them all or none (RG-ST02-1.6, 3.1, 3.2).
     /// Empty list: no-op success. Returns the stamped writes, list order.
     async fn apply_local(&self, pt: u64, changes: &[LocalChange])

@@ -855,6 +855,11 @@ impl Plan<'_> {
     }
 }
 
+/// Seed of the ids generated in one call: `<device hex>-<l>-<c>` of a reserved stamp (ST-106).
+pub fn seed(_device: DeviceId, _stamp: Stamp) -> String {
+    todo!("ST-106 T-1")
+}
+
 /// `<8 hex of FNV-1a(seed, n)>-<seed>-<n>`: the first characters already tell items apart
 /// (a short prefix is unambiguous), and the id depends only on `seed` and `n` (D-3).
 pub fn item_id(seed: &str, n: usize) -> String {

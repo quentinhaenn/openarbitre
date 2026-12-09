@@ -724,3 +724,28 @@ fn us6_case3_two_requests_in_flight() {
     assert!(ready(written).is_ok());
     assert!(ready(read).is_ok());
 }
+/// CASE-106-3: stamps from a fresh clock increase by `c`; the next `apply_local` goes after.
+#[test]
+fn reserve_stamp_increases() {
+    let s = sim();
+    assert_eq!(ready(s.reserve_stamp(0)), Ok(stamp(0, 1, D)));
+    assert_eq!(ready(s.reserve_stamp(0)), Ok(stamp(0, 2, D)));
+    assert_eq!(s.clock_state(), k(0, 2));
+    let w = ready(s.apply_local(0, &[local("r", Change::field("f", b"v"))])).unwrap();
+    assert_eq!(w[0].stamp, stamp(0, 3, D));
+    assert_eq!(ready(s.reserve_stamp(7)), Ok(stamp(7, 0, D)));
+}
+
+/// CASE-106-3b: no panic, clock unchanged.
+#[test]
+fn reserve_stamp_exhausted() {
+    let s = sim();
+    assert_eq!(
+        ready(s.reserve_stamp(L_MAX)),
+        Err(ApplyError::Rejected(Rejection::Local {
+            index: 0,
+            error: WriteError::ClockExhausted
+        }))
+    );
+    assert_eq!(s.clock_state(), k(0, 0));
+}
