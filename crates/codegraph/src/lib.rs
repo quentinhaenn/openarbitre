@@ -8,11 +8,13 @@ mod query;
 pub mod rust;
 #[cfg(feature = "cache")]
 mod tree;
+pub mod ts;
 
 pub use model::{CodeEdge, EdgeKind, FileIndex, Kind, Span, SymbolNode, Vis};
 pub use project::{Edge, Project, Resolution};
 pub use query::{Impact, Location, QueryError, Slice};
 pub use rust::extract_rust;
+pub use ts::extract_ts;
 #[cfg(feature = "cache")]
 pub use {
     cache::Cache,
@@ -25,4 +27,14 @@ pub const EXTRACTOR_VERSION: u32 = 2;
 /// True when a `cfg` predicate can only hold in a test build (`test`, `all(test, ..)`, `any(test, ..)`).
 pub fn cfg_requires_test(predicate: &str) -> bool {
     rust::parse::requires_test(predicate)
+}
+
+/// Language key of a source path (`rust`, `ts`, `tsx`); `None` for `.d.ts`, `node_modules` and other files.
+pub fn lang_of(_path: &str) -> Option<&'static str> {
+    None // skeleton (ST-111 T-1)
+}
+
+/// Index of one source file, by `lang_of`; `None` when the language is not handled.
+pub fn extract(_path: &str, _text: &str) -> Option<FileIndex> {
+    None // skeleton (ST-111 T-1)
 }
