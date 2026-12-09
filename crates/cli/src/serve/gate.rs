@@ -203,7 +203,7 @@ fn minutes_ok(input: &Value) -> Result<(), ActionError> {
     }
 }
 
-const SUMMARY: &str = "diff.summary";
+const SUMMARIZE: &str = "diff.summarize";
 const STORY: &str = "agents.story.draft";
 const TRIAGE: &str = "agents.inbox.triage";
 
@@ -264,9 +264,9 @@ fn with_declared_repo(run: &Run, input: &Value) -> Result<(), ActionError> {
 }
 
 /// `input` of `prs.merge` with the gate's verdict; any caller-sent `decision_*` is dropped.
-/// `summary`: what `diff.summary` answered for the head the pilot saw, `None` when the catalogue
-/// has no such action. Contract: ST-64 (`02_specs.md`, A-10): pass, or fail naming the
-/// `violated` rules; a call error, another head, an unknown verdict or rule state is
+/// `summary`: what `diff.summarize` recomputed for the head the pilot saw, `None` when the
+/// catalogue has no such action. Contract: ST-64 (`02_specs.md`, A-10): pass, or fail naming the
+/// `violated` rules and the `rejected` decisions; a call error, another head, an unknown verdict or rule state is
 /// unreadable (fail closed); `weakened` rules do not fail.
 pub fn decision_input(input: Value, summary: Option<Result<Value, ActionError>>) -> Value {
     let Value::Object(mut o) = input else {
@@ -274,13 +274,24 @@ pub fn decision_input(input: Value, summary: Option<Result<Value, ActionError>>)
     };
     o.remove("decision_state");
     o.remove("decision_rules");
+    o.remove("decision_impact");
+    o.remove("decision_warning");
     let head = match o.get("head") {
         Some(Value::Str(h)) => h.clone(),
         _ => String::new(),
     };
     let (state, rules) = match summary {
         None => return Value::Object(o),
-        Some(Ok(v)) => read_summary(&v, &head),
+        Some(Ok(v)) => {
+            if let Some(n) = impact_line(&v) {
+                o.insert("decision_impact".into(), Value::Str(n));
+            }
+            if let Some(Value::Str(e)) = get(&v, "decisions_error") {
+                let w = format!("decisions not extracted ({e}): review the full diff");
+                o.insert("decision_warning".into(), Value::Str(w));
+            }
+            read_summary(&v, &head)
+        }
         Some(Err(_)) => ("unreadable", Vec::new()),
     };
     o.insert("decision_state".into(), Value::Str(state.into()));
@@ -288,6 +299,17 @@ pub fn decision_input(input: Value, summary: Option<Result<Value, ActionError>>)
         o.insert("decision_rules".into(), Value::Str(rules.join("\n")));
     }
     Value::Object(o)
+}
+
+/// `untouched_callers=<n> tests=<m>` of the summary's `impact`.
+fn impact_line(v: &Value) -> Option<String> {
+    let i = get(v, "impact")?;
+    let (Some(Value::List(c)), Some(Value::List(t))) =
+        (get(i, "untouched_callers"), get(i, "tests"))
+    else {
+        return None;
+    };
+    Some(format!("untouched_callers={} tests={}", c.len(), t.len()))
 }
 
 fn read_summary(v: &Value, head: &str) -> (&'static str, Vec<String>) {
@@ -299,18 +321,33 @@ fn read_summary(v: &Value, head: &str) -> (&'static str, Vec<String>) {
     if text(v, "head") != Some(head) || !rules.iter().all(known) {
         return UNREADABLE;
     }
-    match text(v, "verdict") {
-        Some("pass") => ("pass", Vec::new()),
-        Some("fail") => {
-            let named = rules
-                .iter()
-                .filter(|r| text(r, "state") == Some("violated"))
-                .filter_map(|r| text(r, "name"))
-                .map(|n| n.replace(['\n', '\r'], " "))
-                .collect();
-            ("fail", named)
+    let mut named: Vec<String> = match text(v, "verdict") {
+        Some("pass") => Vec::new(),
+        Some("fail") => rules
+            .iter()
+            .filter(|r| text(r, "state") == Some("violated"))
+            .filter_map(|r| text(r, "name"))
+            .map(|n| n.replace(['\n', '\r'], " "))
+            .collect(),
+        _ => return UNREADABLE,
+    };
+    let verdict_failed = text(v, "verdict") == Some("fail");
+    if let Some(Value::List(ds)) = get(v, "decisions") {
+        for d in ds {
+            match text(d, "review") {
+                Some("rejected") => {
+                    let id = text(d, "id").unwrap_or_default().replace(['\n', '\r'], " ");
+                    named.push(format!("decision {id}"));
+                }
+                Some("accepted" | "to_review") | None => {}
+                Some(_) => return UNREADABLE,
+            }
         }
-        _ => UNREADABLE,
+    }
+    if verdict_failed || !named.is_empty() {
+        ("fail", named)
+    } else {
+        ("pass", named)
     }
 }
 
@@ -319,7 +356,7 @@ fn with_decision(run: &Run, input: Value) -> Value {
         .catalog
         .actions()
         .iter()
-        .find(|a| a.name == SUMMARY)
+        .find(|a| a.name == SUMMARIZE)
         .map(|a| {
             let at = |k: &str| Value::Str(text(&input, k).unwrap_or_default().into());
             let arg = Value::Object(
@@ -376,6 +413,10 @@ pub fn go(ctx: &Ctx, run: &Run, action: &ActionDescriptor, body: &Value) -> Outc
     };
     (run.call)(action, input, Author::UiUser, run.modules, run.store)
 }
+
+#[cfg(test)]
+mod st118_tests;
+
 #[cfg(test)]
 mod decision_tests {
     use super::*;

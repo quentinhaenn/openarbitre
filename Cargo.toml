@@ -22,3 +22,16 @@ sha2 = { version = "0.11.3", default-features = false }
 libc = "0.2.191"
 # macOS login keychain for calendar secrets (ST-10 PR 2, foundation amendment).
 keyring = { version = "4.2.0", default-features = false }
+
+# Parsing the whole repository in debug builds (conformance runs `diff.summarize` on it).
+[profile.dev.package.tree-sitter]
+opt-level = 3
+
+[profile.dev.package.tree-sitter-rust]
+opt-level = 3
+
+[profile.dev.package.arbitre-diff]
+opt-level = 2
+
+[profile.dev.package.arbitre-codegraph]
+opt-level = 2

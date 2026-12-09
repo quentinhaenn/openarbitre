@@ -11,6 +11,7 @@ pub mod facts;
 pub mod hook;
 pub mod invariants;
 pub mod line;
+pub mod radius;
 pub mod repo;
 pub mod report;
 pub mod rust;
@@ -42,6 +43,11 @@ pub fn check(cwd: &Path) -> Result<Value, ActionError> {
 /// `check`, and with `base` also the invariants of the merge-base of `base` and `HEAD`
 /// (RG-ST24-1 to 8).
 pub fn check_against(cwd: &Path, base: Option<&str>) -> Result<Value, ActionError> {
+    check_report(cwd, base)?.0.into_result()
+}
+
+/// The `check_against` report and the files its invariants cover.
+fn check_report(cwd: &Path, base: Option<&str>) -> Result<(Report, BTreeSet<String>), ActionError> {
     let root = repo::root(cwd)?;
     if let Some(rev) = base {
         repo::check_rev(rev)?;
@@ -52,10 +58,14 @@ pub fn check_against(cwd: &Path, base: Option<&str>) -> Result<Value, ActionErro
     let head = prepare(text.as_deref(), &readers).map_err(|p| report::refused(&p))?;
     let Some(rev) = base else {
         let Some(invariants) = head else {
-            return check::nothing_declared().into_result();
+            return Ok((check::nothing_declared(), BTreeSet::new()));
         };
         let paths = repo::list(&root)?;
-        return run(&invariants, &repo::snapshot(&root, paths), &readers).into_result();
+        return Ok(check::run_detailed(
+            &invariants,
+            &repo::snapshot(&root, paths),
+            &readers,
+        ));
     };
     let sha = repo::merge_base(&root, rev)?;
     let (at_base, refused) = match repo::read_invariants_at(&root, &sha) {
@@ -78,13 +88,14 @@ pub fn check_against(cwd: &Path, base: Option<&str>) -> Result<Value, ActionErro
                 .join("; "),
         );
         (r.base, r.changed_files) = (Some(sha), changed);
-        return r.into_result();
+        return Ok((r, BTreeSet::new()));
     }
     let paths = repo::list(&root)?;
     let snapshot = repo::snapshot(&root, paths);
-    let mut r = run_union(&at_base, &head, (&sha, changed), &snapshot, &readers);
+    let (mut r, covered) =
+        check::run_union_detailed(&at_base, &head, (&sha, changed), &snapshot, &readers);
     r.note = refused;
-    r.into_result()
+    Ok((r, covered))
 }
 
 /// A summary and whether it was made against the default base (the only one that may be stored).
@@ -118,6 +129,62 @@ fn with_list(root: &Path, z: zones::Zones, at: &str) -> zones::Zones {
     }
 }
 
+/// What the head and base trees give: the structural decisions (or the `decisions_error` key)
+/// and the radius; never fails the summary.
+type Derived = (
+    Result<Vec<summary::SummaryDecision>, &'static str>,
+    Option<summary::Radius>,
+);
+
+fn derive(
+    root: &Path,
+    (head, base_sha): (&str, &str),
+    changed: &[String],
+    (covering, zones): (&coverage::Covering, &zones::Zones),
+    readers: &[&dyn Reader],
+) -> Derived {
+    const UNREADABLE: &str = "decisions_unreadable";
+    let derived = checkout::with_checkout(root, head, |head_tree| {
+        checkout::with_checkout(root, base_sha, |base_tree| {
+            fn snap(t: &Path) -> Result<Snapshot<'_>, ActionError> {
+                Ok(repo::snapshot(t, repo::list(t)?))
+            }
+            let (head_snap, base_snap) = (snap(head_tree)?, snap(base_tree)?);
+            let radius = radius::radius(&head_snap, &base_snap, changed);
+            let unreadable = readers
+                .iter()
+                .any(|r| (r.read(&head_snap).unreadable.iter()).any(|u| changed.contains(&u.path)));
+            if unreadable {
+                return Ok::<_, ActionError>((Err(UNREADABLE), radius));
+            }
+            let found = match extract::extract(&base_snap, &head_snap, changed, readers) {
+                Ok(x) => Ok(x.decisions),
+                Err(extract::ExtractError::ChangeTooLarge { .. }) => Err("change_too_large"),
+            };
+            Ok((found, radius))
+        })
+    });
+    let (found, radius) = match derived {
+        Ok(Ok(Ok(r))) => r,
+        _ => return (Err(UNREADABLE), None),
+    };
+    let decisions = found.map(|ds| {
+        extract::risk::risk(coverage::coverage(ds, covering), zones)
+            .into_iter()
+            .map(|d| summary::SummaryDecision {
+                id: d.id,
+                category: d.category,
+                summary: d.summary,
+                files: d.files,
+                locations: d.locations,
+                risk: d.risk,
+                coverage: d.coverage,
+            })
+            .collect()
+    });
+    (decisions, radius)
+}
+
 /// The decision summary of `head` (default `HEAD`) against the merge-base with `base` (default
 /// `origin/main`, else `main`), checked on a data-only checkout (RG-ST64-5.1 to 6). Stores nothing.
 pub fn summarize(
@@ -144,18 +211,13 @@ pub fn summarize(
     let owned = readers();
     let readers: Vec<&dyn Reader> = owned.iter().map(|r| r.as_ref()).collect();
     let checked = checkout::with_checkout(&root, &head, |tree| {
-        let report = match check_against(tree, Some(&base)) {
-            Ok(v) => v,
-            Err(e) if e.id() == "check_failed" => e
-                .data()
-                .cloned()
-                .ok_or_else(|| unreadable("check_failed without a report"))?,
-            Err(e) => return Err(unreadable(format!("{}: {}", e.id(), e.message()))),
-        };
+        let (found, covered) = check_report(tree, Some(&base))
+            .map_err(|e| unreadable(format!("{}: {}", e.id(), e.message())))?;
         let at_head = names(repo::read_invariants(tree).ok().flatten(), &readers);
-        Ok((report, at_head))
+        let covering = coverage::Covering::from_report(&found, covered);
+        Ok::<_, ActionError>((found.to_value(), covering, at_head))
     });
-    let (report, mut declared) =
+    let (report, covering, mut declared) =
         checked.map_err(|e| unreadable(format!("cannot check out {head}: {e}")))??;
     let Some(Value::Str(base_sha)) = summary::field(&report, "base") else {
         return Err(unreadable("the report has no base"));
@@ -187,8 +249,20 @@ pub fn summarize(
     let zones = zones::summarize(&all, &changed);
     let files = checkout::tree_files(&root, &head).map_err(unreadable)?;
     let lowered = zones::lowered(&at_base_listed, &with_list(&root, at_head, &head), &files);
-    let summary = summary::from_report(&head, &report, &declared, &zones, &lowered)
+    let mut summary = summary::from_report(&head, &report, &declared, &zones, &lowered)
         .map_err(|u| unreadable(u.0))?;
+    let (decisions, radius) = derive(
+        &root,
+        (&head, base_sha),
+        &changed,
+        (&covering, &all),
+        &readers,
+    );
+    match decisions {
+        Ok(ds) => summary.decisions = Some(ds),
+        Err(e) => summary.decisions_error = Some(e.into()),
+    }
+    summary.impact = radius;
     Ok(Computed {
         summary,
         default_base,

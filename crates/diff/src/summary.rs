@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use arbitre_core::{Property, Schema, Value, decode, encode};
 
+use crate::extract::{Category, Coverage, Risk};
 use crate::zones::Zone;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,6 +37,35 @@ pub struct Rule {
     pub violations: usize,
 }
 
+/// One decision as the summary carries it (ST-118): the wire shape `prs.ts` `toDecisions` reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SummaryDecision {
+    pub id: String,
+    pub category: Category,
+    pub summary: String,
+    pub files: Vec<String>,
+    /// `(file, line)`.
+    pub locations: Vec<(String, u32)>,
+    pub risk: Risk,
+    pub coverage: Coverage,
+}
+
+/// A symbol that depends on a changed one, in a file the PR does not change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Caller {
+    pub symbol: String,
+    pub file: String,
+}
+
+/// The radius of the change in the code graph, minus what the PR already changes (ST-118).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Radius {
+    /// Non-test dependents, sorted by symbol.
+    pub untouched_callers: Vec<Caller>,
+    /// Test symbol ids, sorted.
+    pub tests: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Summary {
     pub head: String,
@@ -45,6 +75,12 @@ pub struct Summary {
     pub zones: Vec<Zone>,
     /// Head-tree files whose zone the head lowered against the base; sorted (ST-115 AC-6).
     pub zones_lowered: Vec<String>,
+    /// `None` when not computed; exclusive with `decisions_error` (ST-118).
+    pub decisions: Option<Vec<SummaryDecision>>,
+    /// `change_too_large` or `decisions_unreadable`.
+    pub decisions_error: Option<String>,
+    /// `None` when the head has no readable Rust.
+    pub impact: Option<Radius>,
 }
 
 /// The report cannot certify the head (RG-ST64-2.1); the message says why.
@@ -99,7 +135,7 @@ impl Summary {
                 ),
             ]))
         };
-        Value::Object(BTreeMap::from([
+        let mut out = BTreeMap::from([
             ("verdict".into(), s(self.verdict())),
             ("head".into(), s(&self.head)),
             ("base".into(), s(&self.base)),
@@ -115,7 +151,50 @@ impl Summary {
                 "zones_lowered".into(),
                 Value::List(self.zones_lowered.iter().map(|p| s(p)).collect()),
             ),
-        ]))
+        ]);
+        let int = |n: u32| Value::Int(i64::from(n));
+        let strs = |xs: &[String]| Value::List(xs.iter().map(|x| s(x)).collect());
+        let obj = |kv: [(&str, Value); 2]| {
+            Value::Object(kv.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+        };
+        if let Some(ds) = &self.decisions {
+            let one = |d: &SummaryDecision| {
+                let locs = d
+                    .locations
+                    .iter()
+                    .map(|(f, l)| obj([("file", s(f)), ("line", int(*l))]));
+                Value::Object(BTreeMap::from([
+                    ("id".into(), s(&d.id)),
+                    ("category".into(), s(d.category.as_str())),
+                    ("summary".into(), s(&d.summary)),
+                    ("files".into(), strs(&d.files)),
+                    ("locations".into(), Value::List(locs.collect())),
+                    ("risk".into(), s(d.risk.as_str())),
+                    ("coverage".into(), s(d.coverage.as_str())),
+                ]))
+            };
+            out.insert(
+                "decisions".into(),
+                Value::List(ds.iter().map(one).collect()),
+            );
+        }
+        if let Some(e) = &self.decisions_error {
+            out.insert("decisions_error".into(), s(e));
+        }
+        if let Some(r) = &self.impact {
+            let callers = r
+                .untouched_callers
+                .iter()
+                .map(|c| obj([("symbol", s(&c.symbol)), ("file", s(&c.file))]));
+            out.insert(
+                "impact".into(),
+                obj([
+                    ("untouched_callers", Value::List(callers.collect())),
+                    ("tests", strs(&r.tests)),
+                ]),
+            );
+        }
+        Value::Object(out)
     }
 
     /// The bytes of the stored record.
@@ -173,15 +252,99 @@ impl Summary {
                 .collect::<Option<Vec<_>>>()?,
             Some(_) => return None,
         };
+        let decisions = match field(&v, "decisions") {
+            None => None,
+            Some(Value::List(l)) => Some(l.iter().map(decision_of).collect::<Option<Vec<_>>>()?),
+            Some(_) => return None,
+        };
+        let decisions_error = match field(&v, "decisions_error") {
+            None => None,
+            Some(Value::Str(e)) if ERRORS.contains(&e.as_str()) => Some(e.clone()),
+            Some(_) => return None,
+        };
+        if decisions.is_some() && decisions_error.is_some() {
+            return None;
+        }
+        let impact = match field(&v, "impact") {
+            None => None,
+            Some(r) => Some(radius_of(r)?),
+        };
         let summary = Summary {
             head,
             base: text("base")?,
             rules,
             zones,
             zones_lowered,
+            decisions,
+            decisions_error,
+            impact,
         };
         (text("verdict")? == summary.verdict()).then_some(summary)
     }
+}
+
+const ERRORS: [&str; 2] = ["change_too_large", "decisions_unreadable"];
+
+fn str_of(v: &Value, key: &str) -> Option<String> {
+    match field(v, key)? {
+        Value::Str(s) => Some(s.clone()),
+        _ => None,
+    }
+}
+
+fn strs_of(v: &Value, key: &str) -> Option<Vec<String>> {
+    match field(v, key)? {
+        Value::List(l) => l
+            .iter()
+            .map(|x| match x {
+                Value::Str(s) => Some(s.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => None,
+    }
+}
+
+fn list_of<'a>(v: &'a Value, key: &str) -> Option<&'a Vec<Value>> {
+    match field(v, key)? {
+        Value::List(l) => Some(l),
+        _ => None,
+    }
+}
+
+fn decision_of(d: &Value) -> Option<SummaryDecision> {
+    let locations = list_of(d, "locations")?
+        .iter()
+        .map(|l| match field(l, "line")? {
+            Value::Int(n) => Some((str_of(l, "file")?, u32::try_from(*n).ok()?)),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(SummaryDecision {
+        id: str_of(d, "id")?,
+        category: Category::parse(&str_of(d, "category")?)?,
+        summary: str_of(d, "summary")?,
+        files: strs_of(d, "files")?,
+        locations,
+        risk: Risk::parse(&str_of(d, "risk")?)?,
+        coverage: Coverage::parse(&str_of(d, "coverage")?)?,
+    })
+}
+
+fn radius_of(r: &Value) -> Option<Radius> {
+    let untouched_callers = list_of(r, "untouched_callers")?
+        .iter()
+        .map(|c| {
+            Some(Caller {
+                symbol: str_of(c, "symbol")?,
+                file: str_of(c, "file")?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(Radius {
+        untouched_callers,
+        tests: strs_of(r, "tests")?,
+    })
 }
 
 /// The summary of `head` from an ST-24 report, the rule names declared at base and head, and the zones.
@@ -225,6 +388,9 @@ pub fn from_report(
         rules,
         zones: zones.to_vec(),
         zones_lowered: zones_lowered.to_vec(),
+        decisions: None,
+        decisions_error: None,
+        impact: None,
     })
 }
 
@@ -234,6 +400,10 @@ pub fn output_schema() -> Schema {
         description: description.into(),
         required: true,
         schema,
+    };
+    let opt = |name: &str, description: &str, schema: Schema| Property {
+        required: false,
+        ..prop(name, description, schema)
     };
     let text = || Schema::String {
         min_length: None,
@@ -277,6 +447,69 @@ pub fn output_schema() -> Schema {
             "zones_lowered",
             "Head-tree files whose zone the head lowered against the base.",
             Schema::List(Box::new(text())),
+        ),
+        opt(
+            "decisions",
+            "Structural decisions of the change; absent when not computed.",
+            Schema::List(Box::new(Schema::Object(vec![
+                prop("id", "Decision id.", text()),
+                prop(
+                    "category",
+                    "dependency, public_api, module, migration or config.",
+                    text(),
+                ),
+                prop("summary", "One line.", text()),
+                prop(
+                    "files",
+                    "Files of the decision.",
+                    Schema::List(Box::new(text())),
+                ),
+                prop(
+                    "locations",
+                    "File and line of each location.",
+                    Schema::List(Box::new(Schema::Object(vec![
+                        prop("file", "File.", text()),
+                        prop(
+                            "line",
+                            "Line.",
+                            Schema::Integer {
+                                minimum: Some(0),
+                                maximum: None,
+                            },
+                        ),
+                    ]))),
+                ),
+                prop(
+                    "risk",
+                    "Risk.",
+                    names(&["high", "medium", "low", "unrated"]),
+                ),
+                prop(
+                    "coverage",
+                    "Coverage by the rules.",
+                    names(&["respects", "violates", "uncovered"]),
+                ),
+            ]))),
+        ),
+        opt(
+            "decisions_error",
+            "change_too_large or decisions_unreadable; exclusive with decisions.",
+            text(),
+        ),
+        opt(
+            "impact",
+            "Dependents of the changed symbols outside the PR; absent without readable Rust.",
+            Schema::Object(vec![
+                prop(
+                    "untouched_callers",
+                    "Non-test dependents in files the PR does not change.",
+                    Schema::List(Box::new(Schema::Object(vec![
+                        prop("symbol", "Symbol id.", text()),
+                        prop("file", "File.", text()),
+                    ]))),
+                ),
+                prop("tests", "Test symbol ids.", Schema::List(Box::new(text()))),
+            ]),
         ),
     ])
 }

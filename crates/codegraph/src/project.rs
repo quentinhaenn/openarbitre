@@ -339,6 +339,11 @@ impl Project {
         &self.edges
     }
 
+    /// The file and node of a symbol id.
+    pub fn node_of(&self, id: &str) -> Option<(&str, &SymbolNode)> {
+        self.sym(id).map(|s| (s.file.as_str(), &s.node))
+    }
+
     pub(crate) fn sym(&self, id: &str) -> Option<&Sym> {
         self.by_id.get(id).map(|&i| &self.symbols[i])
     }

@@ -121,6 +121,18 @@ fn decision() -> Vec<Property> {
             false,
             string(None),
         ),
+        prop(
+            "decision_impact",
+            "untouched_callers=<n> tests=<m>; set by the gate, never by the caller.",
+            false,
+            string(None),
+        ),
+        prop(
+            "decision_warning",
+            "Set by the gate when decisions could not be extracted; never by the caller.",
+            false,
+            string(None),
+        ),
     ]
 }
 

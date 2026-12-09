@@ -3,7 +3,7 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "refonte chantier 2, audit 2026-12-09",
   "cycle": "full",
-  "current_phase": 4,
+  "current_phase": "done",
   "phases": {
     "1_story": {
       "status": "done",
@@ -14,7 +14,7 @@
       "file": ".ctdd/stories/ST-118/02_specs.md"
     },
     "4_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-118/04_plan.md"
     }
   },
@@ -26,20 +26,24 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
+      "status": "done",
       "note": "summary type and body carry decisions and decisions_error"
     },
     "T-2": {
-      "status": "todo",
+      "status": "done",
       "note": "summarize computes decisions on base and head snapshots"
     },
     "T-3": {
-      "status": "todo",
+      "status": "done",
       "note": "coverage and risk filled from the report and zones"
     },
     "T-4": {
-      "status": "todo",
+      "status": "done",
       "note": "impact: untouched callers via codegraph"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "prs.merge recomputes, reads decisions and impact"
     }
   }
 }

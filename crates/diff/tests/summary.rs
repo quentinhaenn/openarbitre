@@ -162,7 +162,9 @@ fn case29_30_body_round_trip_and_refusals() {
     assert_eq!(Summary::from_body(B, &[0xff, 0xfe]), None);
     assert_eq!(Summary::from_body(B, b"{}"), None);
     let text = String::from_utf8(body).unwrap();
-    let extra = text.replacen('{', r#"{"decisions":[],"#, 1);
+    // An unknown key is ignored (add-only). ST-118 made `decisions` a known key, so the probe uses
+    // a name no contract defines (02_specs.md §1).
+    let extra = text.replacen('{', r#"{"not_a_known_key":[],"#, 1);
     assert_eq!(
         Summary::from_body(B, extra.as_bytes()),
         Some(s.clone()),
