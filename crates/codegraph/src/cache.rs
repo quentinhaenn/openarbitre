@@ -54,7 +54,7 @@ impl Cache {
 }
 
 // Enum names go through `Debug`; the lists must hold every variant.
-const KINDS: [Kind; 9] = [
+const KINDS: [Kind; 11] = [
     Kind::Module,
     Kind::Struct,
     Kind::Enum,
@@ -64,6 +64,8 @@ const KINDS: [Kind; 9] = [
     Kind::Const,
     Kind::Type,
     Kind::Macro,
+    Kind::Interface,
+    Kind::Component,
 ];
 const VISS: [Vis; 3] = [Vis::Pub, Vis::PubCrate, Vis::Priv];
 const EDGE_KINDS: [EdgeKind; 5] = [

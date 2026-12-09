@@ -11,6 +11,9 @@ pub enum Kind {
     Const,
     Type,
     Macro,
+    /// TypeScript (ST-111); a TS `type` alias is `Type`.
+    Interface,
+    Component,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

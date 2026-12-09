@@ -135,6 +135,8 @@ fn kind_name(k: Kind) -> &'static str {
         Kind::Const => "const",
         Kind::Type => "type",
         Kind::Macro => "macro",
+        Kind::Interface => "interface",
+        Kind::Component => "component",
     }
 }
 

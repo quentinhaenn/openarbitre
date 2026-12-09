@@ -3,7 +3,7 @@
 mod edges;
 pub mod items;
 pub mod parse;
-mod symbols;
+pub(crate) mod symbols;
 
 use crate::FileIndex;
 use tree_sitter::Parser;

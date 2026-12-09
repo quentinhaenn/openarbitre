@@ -86,7 +86,7 @@ pub fn parse_file(text: &str) -> FileFacts {
     w.facts
 }
 
-fn first_error(tree: &Tree) -> Option<(usize, String)> {
+pub(crate) fn first_error(tree: &Tree) -> Option<(usize, String)> {
     let root = tree.root_node();
     if !root.has_error() {
         return None;
