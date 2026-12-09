@@ -219,7 +219,6 @@ fn a_new_process_finds_the_event_and_raises_no_second_alert_row_43() {
         clock: &w.f.clock,
         store: ModuleStore::new(&store, "agents", Author::UiUser, &w.f.clock),
         ai: None,
-        caller: None,
         principal: arbitre_core::Principal::Pilot,
     };
     assert_eq!(block_on(w.agents().limit_scan(&ctx)).unwrap().unwrap(), 0);

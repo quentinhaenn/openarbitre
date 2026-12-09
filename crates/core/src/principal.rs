@@ -20,16 +20,23 @@ pub enum Principal {
 impl Principal {
     /// The write author this principal stamps (RG-105-1.1).
     pub fn author(&self) -> Author {
-        todo!("ST-105 T-1")
+        match self {
+            Self::Pilot => Author::UiUser,
+            Self::LocalCli => Author::CliUser,
+            Self::Agent { .. } | Self::UntrustedClient => Author::Assistant,
+        }
     }
 
     /// The agent session, `Some` only for `Agent { session: Some(_) }`.
     pub fn session(&self) -> Option<&str> {
-        todo!("ST-105 T-1")
+        match self {
+            Self::Agent { session } => session.as_deref(),
+            _ => None,
+        }
     }
 
     /// True only for `Pilot`.
     pub fn is_pilot(&self) -> bool {
-        todo!("ST-105 T-1")
+        matches!(self, Self::Pilot)
     }
 }

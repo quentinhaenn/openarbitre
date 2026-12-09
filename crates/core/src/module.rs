@@ -64,9 +64,7 @@ pub struct Context<'a, S> {
     pub store: ModuleStore<'a, S>,
     /// `None` on every surface until ST-30.
     pub ai: Option<&'a dyn Ai>,
-    /// Non-empty `ARBITRE_SESSION`, opaque; `None` otherwise (RG-STA1-8.1).
-    pub caller: Option<String>,
-    /// Who is acting (ST-105); replaces `caller`.
+    /// Who is acting (ST-105).
     pub principal: Principal,
 }
 
@@ -212,8 +210,19 @@ pub fn check_principal(
     action: &ActionDescriptor,
     principal: &Principal,
 ) -> Result<(), ActionError> {
-    let _ = (action, principal);
-    todo!("ST-105 T-1")
+    if action.pilot_only && !principal.is_pilot() {
+        return Err(ActionError::refusal(
+            "pilot_only",
+            format!("{} is offered by the interface only", action.name),
+        ));
+    }
+    if action.mutating && *principal == Principal::UntrustedClient {
+        return Err(ActionError::refusal(
+            "principal_forbidden",
+            format!("{} is not allowed to this principal", action.name),
+        ));
+    }
+    Ok(())
 }
 
 /// What the binary needs before parsing (RG-ST04-2.2, 2.3; plan P-5).

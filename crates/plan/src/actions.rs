@@ -141,7 +141,7 @@ pub(crate) async fn clear_shown<S: Store>(
     ctx: &Context<'_, S>,
     id: &str,
 ) -> Result<Vec<(String, String, Change)>, ActionError> {
-    if ctx.caller.is_some() {
+    if ctx.principal.session().is_some() {
         return Ok(vec![]);
     }
     let (hex, shown) = view_record(ctx).await?;
@@ -298,7 +298,7 @@ pub(crate) async fn now<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionE
     }
 
     // Only the pilot's own calls consume the announcement (RG-ST06-5.3).
-    if ctx.caller.is_none() && shown.as_deref() != cur {
+    if ctx.principal.session().is_none() && shown.as_deref() != cur {
         write(&ctx.store, vec![shown_change(&hex, cur)], &[]).await?;
     }
     Ok(Value::Object(out))

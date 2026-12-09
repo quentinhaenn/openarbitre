@@ -606,7 +606,6 @@ fn the_stack_the_count_and_the_next_gesture_ignore_a_thousand_pieces_of_knowledg
         clock: &clock,
         store: ModuleStore::new(&store, "plan", Author::CliUser, &clock),
         ai: None,
-        caller: None,
         principal: arbitre_core::Principal::LocalCli,
     };
     let ask = |name: &str| {

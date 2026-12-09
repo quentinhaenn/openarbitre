@@ -621,7 +621,6 @@ fn envelope_run(
         clock: &clock,
         store: ModuleStore::new(&sqlite, "agents", author, &clock),
         ai: None,
-        caller: None,
         principal: arbitre_core::Principal::Agent { session: None },
     };
     let agents = Agents::new(
@@ -698,7 +697,6 @@ mod tests {
                 clock: &self.clock,
                 store: ModuleStore::new(&self.store, "agents", author, &self.clock),
                 ai: None,
-                caller: None,
                 principal: arbitre_core::Principal::Pilot,
             }
         }

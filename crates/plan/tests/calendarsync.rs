@@ -105,7 +105,6 @@ impl W {
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "plan", author, &self.clock),
             ai: None,
-            caller: caller.map(String::from),
             principal: match caller.map(String::from) {
                 Some(s) => Principal::Agent { session: Some(s) },
                 None => match author {
@@ -356,16 +355,11 @@ fn pilot_requires_no_session_and_non_assistant() {
         (Author::Assistant, agent(None), false),
     ] {
         w.clock.advance(1);
-        let caller = match &principal {
-            Principal::Agent { session: Some(_) } => None,
-            _ => Some("stale".to_string()),
-        };
         let ctx = Context {
             author,
             clock: &w.clock,
             store: ModuleStore::new(&w.store, "plan", author, &w.clock),
             ai: None,
-            caller,
             principal: principal.clone(),
         };
         let v = ready(Module::<SimStore>::execute(

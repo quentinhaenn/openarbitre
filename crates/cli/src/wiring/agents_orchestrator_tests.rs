@@ -90,7 +90,6 @@ impl O {
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", author, &self.clock),
             ai: None,
-            caller: None,
             principal: arbitre_core::Principal::Pilot,
         }
     }
@@ -331,7 +330,6 @@ fn two_starts_at_once_leave_one_session_row_6() {
                 clock: &clock,
                 store: ModuleStore::new(&store, "agents", author, &clock),
                 ai: None,
-                caller: None,
                 principal: arbitre_core::Principal::Pilot,
             };
             b.wait();

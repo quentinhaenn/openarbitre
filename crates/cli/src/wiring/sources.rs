@@ -419,8 +419,6 @@ mod tests {
                 clock: &self.clock,
                 author,
                 modules: &self.modules,
-                #[cfg(feature = "test-actions")]
-                caller: None,
                 principal: match author {
                     Author::UiUser => arbitre_core::Principal::Pilot,
                     Author::CliUser => arbitre_core::Principal::LocalCli,

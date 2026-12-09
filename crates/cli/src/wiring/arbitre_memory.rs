@@ -339,7 +339,7 @@ pub(super) fn run<T>(fut: impl Future<Output = Result<T, Failure>>) -> Result<T,
 /// an unstarted identity or a build without `agents` give `None`; a wrong token is refused by
 /// ST-38a (`identity_mismatch`).
 pub(super) fn session(env: &Env<'_>) -> Result<Option<Proven>, ActionError> {
-    let Some(c) = crate::call::caller() else {
+    let Some(c) = env.principal.session().map(String::from) else {
         return Ok(None);
     };
     if !ids(env.modules).contains(&"agents") {
@@ -362,7 +362,11 @@ fn identity(caller: Option<String>, proven: bool, author: Author) -> (String, bo
 
 pub(super) fn who(env: &Env<'_>) -> Result<(String, bool), ActionError> {
     let me = session(env)?;
-    Ok(identity(crate::call::caller(), me.is_some(), env.author))
+    Ok(identity(
+        env.principal.session().map(String::from),
+        me.is_some(),
+        env.author,
+    ))
 }
 
 /// What a write tells beyond its own result: `reconcile: pending` when the questions are late.
@@ -546,7 +550,11 @@ pub(super) fn attestation(
     locators: &[Locator],
 ) -> Result<Attest, ActionError> {
     let me = session(env)?;
-    let (author, verified) = identity(crate::call::caller(), me.is_some(), env.author);
+    let (author, verified) = identity(
+        env.principal.session().map(String::from),
+        me.is_some(),
+        env.author,
+    );
     let (revision, fingerprints) = evidence(project, locators, me.as_ref());
     Ok(Attest {
         author,

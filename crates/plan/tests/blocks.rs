@@ -72,7 +72,6 @@ impl M {
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "plan", author, &self.clock),
             ai: None,
-            caller: None,
             principal: match author {
                 Author::UiUser => Principal::Pilot,
                 Author::CliUser => Principal::LocalCli,

@@ -289,7 +289,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let by = orchestrator_of(&ctx.store, ctx.caller.as_deref()).await?;
+        let by = orchestrator_of(&ctx.store, ctx.principal.session()).await?;
         say(by, input, ctx).await
     }
 
@@ -345,7 +345,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        if caller(&ctx.store, ctx.caller.as_deref()).await?.is_some() {
+        if caller(&ctx.store, ctx.principal.session()).await?.is_some() {
             return Err(refuse(
                 THREAD_FORBIDDEN,
                 "the thread is the pilot's: a session does not read it",

@@ -106,7 +106,7 @@ pub(crate) async fn run<S: Store>(
             "writing to the calendar is the pilot's",
         ));
     }
-    let pilot = ctx.author != Author::Assistant && ctx.caller.is_none();
+    let pilot = ctx.author != Author::Assistant && ctx.principal.session().is_none();
     let not_ready = |m: &str| refusal("calendar_not_ready", m);
     let Some(agenda) = agenda else {
         return Err(not_ready("no calendar account is connected"));

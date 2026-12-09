@@ -665,7 +665,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let by = caller(&ctx.store, ctx.caller.as_deref()).await?;
+        let by = caller(&ctx.store, ctx.principal.session()).await?;
         if by.is_some_and(|r| r.orchestrates == orchestrator::MY_AGENT) {
             return Err(refuse(
                 MY_AGENT_NO_LAUNCH,
@@ -807,7 +807,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let input_effort = Some(ask.effort.as_str()).filter(|e| !e.is_empty());
         ask.effort = effort_of(input_effort, declared.as_ref()).unwrap_or_default();
         (ask.model, ask.source) = (model.unwrap_or_default(), source);
-        let by = caller(&ctx.store, ctx.caller.as_deref()).await?;
+        let by = caller(&ctx.store, ctx.principal.session()).await?;
         let cfg = settings(&ctx.store).await?;
         // the caller's sandbox, else the setting (INV-ST38b-9)
         let inherited = by.as_ref().map_or(cfg.default_sandbox, |c| c.sandbox);
@@ -1149,7 +1149,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let id = s(input, "id");
-        let by = caller(&ctx.store, ctx.caller.as_deref()).await?;
+        let by = caller(&ctx.store, ctx.principal.session()).await?;
         let all = recs(&ctx.store).await?;
         let not_live = || refuse("session_not_live", format!("{id} is not a live session"));
         let rec = all.iter().find(|r| r.id == id).ok_or_else(not_live)?;

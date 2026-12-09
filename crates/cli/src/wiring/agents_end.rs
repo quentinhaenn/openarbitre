@@ -556,7 +556,7 @@ impl<R: Repo> Agents<R> {
         st: Stored,
         end: End,
     ) -> Result<Stored, ActionError> {
-        let by = ctx.caller.clone().unwrap_or_else(|| "pilot".into());
+        let by = ctx.principal.session().unwrap_or("pilot").to_string();
         let next = st.rec.finish(end, &by, ctx.clock.now());
         let (items, _) = ctx.store.items().await.map_err(map_store)?;
         let ops = close_item(&items, &st.decision);

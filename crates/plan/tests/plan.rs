@@ -74,7 +74,6 @@ impl H {
             clock: &self.clock,
             store: self.view("plan"),
             ai: None,
-            caller: None,
             principal: Principal::LocalCli,
         };
         ready(Module::<SimStore>::execute(
@@ -1054,7 +1053,6 @@ impl H {
             clock: &self.clock,
             store: self.view("plan"),
             ai: None,
-            caller: caller.map(String::from),
             principal: match caller.map(String::from) {
                 Some(s) => Principal::Agent { session: Some(s) },
                 None => Principal::LocalCli,
@@ -1621,7 +1619,6 @@ fn edit_as(h: &H, author: Author, caller: Option<&str>, kv: Value) -> Result<Val
         clock: &h.clock,
         store: ModuleStore::new(&h.store, "plan", author, &h.clock),
         ai: None,
-        caller: caller.map(String::from),
         principal: match caller.map(String::from) {
             Some(s) => Principal::Agent { session: Some(s) },
             None => match author {
@@ -1712,16 +1709,11 @@ fn run_principal(
     input: Value,
 ) -> Result<Value, ActionError> {
     h.clock.advance(1);
-    let caller = match &principal {
-        Principal::Agent { session: Some(_) } => None,
-        _ => Some("stale".to_string()),
-    };
     let ctx = Context {
         author,
         clock: &h.clock,
         store: ModuleStore::new(&h.store, "plan", author, &h.clock),
         ai: None,
-        caller,
         principal,
     };
     ready(Module::<SimStore>::execute(

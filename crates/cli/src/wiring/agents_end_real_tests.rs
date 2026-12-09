@@ -77,7 +77,6 @@ impl Real {
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", author, &self.clock),
             ai: None,
-            caller: None,
             principal: arbitre_core::Principal::Pilot,
         }
     }

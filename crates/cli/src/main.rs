@@ -15,8 +15,8 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Catalog, PreScan, check_pilot, command_path, document,
-    encode, pre_scan, render,
+    ActionDescriptor, ActionError, Author, Catalog, PreScan, check_principal, command_path,
+    document, encode, pre_scan, render,
 };
 use arbitre_sqlite::SqliteStore;
 use clap::ArgMatches;
@@ -114,7 +114,7 @@ fn execute(
     modules: &Modules,
     located: Located,
 ) -> Outcome {
-    check_pilot(action, Author::CliUser)?;
+    check_principal(action, &call::principal_of(Author::CliUser, call::caller()))?;
     let store = match located.handle {
         Some(s) => s,
         None => store::open(&located.path?)?,
@@ -158,7 +158,9 @@ fn run(args: &[OsString], scan: PreScan) -> Done {
     }
     let catalog = modules::catalog(&modules, |m| enabled.contains(m))
         .expect("a subset of a valid build is valid");
-    let refused = pilot_called(args, &catalog).and_then(|a| check_pilot(a, Author::CliUser).err());
+    let refused = pilot_called(args, &catalog).and_then(|a| {
+        check_principal(a, &call::principal_of(Author::CliUser, call::caller())).err()
+    });
     if let Some(e) = refused {
         return finish(Err(e), json);
     }

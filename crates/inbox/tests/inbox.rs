@@ -62,7 +62,6 @@ impl H {
             clock: &self.clock,
             store: self.view(),
             ai: None,
-            caller: None,
             principal: Principal::LocalCli,
         };
         ready(Module::<SimStore>::execute(&Inbox, name, input, &ctx))
@@ -621,7 +620,6 @@ fn the_proposer_is_the_caller_when_a_session_proposes() {
         clock: &h.clock,
         store: ModuleStore::new(&h.store, "inbox", Author::Assistant, &h.clock),
         ai: None,
-        caller: Some("s-abc".into()),
         principal: Principal::Agent {
             session: Some("s-abc".into()),
         },
@@ -650,16 +648,11 @@ fn by_is_pilot_or_session() {
     ] {
         let h = h();
         let id = text(&h.add(&[("text", "x")]), "id");
-        let caller = match &principal {
-            Principal::Agent { session: Some(_) } => None,
-            _ => Some("stale".to_string()),
-        };
         let ctx = Context {
             author: Author::Assistant,
             clock: &h.clock,
             store: ModuleStore::new(&h.store, "inbox", Author::Assistant, &h.clock),
             ai: None,
-            caller,
             principal: principal.clone(),
         };
         let out = ready(Module::<SimStore>::execute(

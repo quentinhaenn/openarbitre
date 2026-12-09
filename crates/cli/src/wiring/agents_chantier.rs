@@ -1129,7 +1129,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         name: &str,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let by = caller(&ctx.store, ctx.caller.as_deref()).await?;
+        let by = caller(&ctx.store, ctx.principal.session()).await?;
         let Some(by) = by.filter(|b| b.chantier == name) else {
             let why = "only a session of this work item hands a phase over";
             return Err(to_error(Refusal::new(
@@ -1279,7 +1279,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             let why = "1 to 200 characters, no control character";
             return Err(to_error(Refusal::new(PHASE_INVALID, "locator", why)));
         }
-        let by = caller(&ctx.store, ctx.caller.as_deref()).await?;
+        let by = caller(&ctx.store, ctx.principal.session()).await?;
         let data = self.data()?;
         let _lock = lock(&data)?;
         let st = load(&ctx.store, name).await?.ok_or_else(unknown_chantier)?;

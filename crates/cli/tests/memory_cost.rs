@@ -101,7 +101,6 @@ fn display_times_on_1000_pieces_of_knowledge() {
         clock: &clock,
         store: ModuleStore::new(&store, "plan", Author::CliUser, &clock),
         ai: None,
-        caller: None,
         principal: Principal::LocalCli,
     };
     for name in ["plan.list", "plan.list", "plan.now", "plan.now"] {

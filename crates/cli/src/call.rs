@@ -22,8 +22,16 @@ pub(crate) fn caller() -> Option<String> {
 
 /// The principal a surface builds from its author and `ARBITRE_SESSION` (RG-105-1.2).
 pub(crate) fn principal_of(author: Author, session: Option<String>) -> Principal {
-    let _ = (author, session);
-    Principal::Pilot // wrong on purpose: ST-105 T-2
+    let session = session.filter(|s| !s.is_empty());
+    match author {
+        Author::UiUser => Principal::Pilot,
+        Author::CliUser => match session {
+            Some(s) => Principal::Agent { session: Some(s) },
+            None => Principal::LocalCli,
+        },
+        Author::Assistant => Principal::Agent { session },
+        Author::System => Principal::Agent { session: None },
+    }
 }
 
 /// Runs `action` on a conforming `input` against `store`, as `author`; the result is
@@ -44,8 +52,6 @@ pub fn call(
                 clock: &clock,
                 author,
                 modules,
-                #[cfg(feature = "test-actions")]
-                caller: caller(),
                 principal: principal_of(author, caller()),
             };
             foundation::execute(&action.name, input, &env)
@@ -57,7 +63,6 @@ pub fn call(
                 clock: &clock,
                 store: ModuleStore::new(store, m.id(), author, &clock),
                 ai: None,
-                caller: caller(),
                 principal: principal_of(author, caller()),
             };
             store::block_on(m.execute(&action.name, input, &ctx)).and_then(|r| r)

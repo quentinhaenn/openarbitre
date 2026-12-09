@@ -48,8 +48,6 @@ impl Fx {
             clock: &self.clock,
             author: Author::UiUser,
             modules: &self.modules,
-            #[cfg(feature = "test-actions")]
-            caller: None,
             principal: arbitre_core::Principal::Pilot,
         }
     }

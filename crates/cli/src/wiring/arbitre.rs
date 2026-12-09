@@ -44,10 +44,7 @@ pub struct Env<'a> {
     pub clock: &'a dyn Clock,
     pub author: Author,
     pub modules: &'a Modules,
-    /// `Context.caller` of the surface (RG-STA1-8.1); read by `arbitre.test.caller` only.
-    #[cfg(feature = "test-actions")]
-    pub caller: Option<String>,
-    /// Who is acting (ST-105); replaces `caller`.
+    /// Who is acting (ST-105).
     pub principal: arbitre_core::Principal,
 }
 
@@ -436,8 +433,6 @@ mod tests {
             clock: &crate::clock::SystemClock,
             author: Author::CliUser,
             modules: &modules,
-            #[cfg(feature = "test-actions")]
-            caller: None,
             principal: arbitre_core::Principal::LocalCli,
         };
         let id = || Value::Str("empty".into());
@@ -521,8 +516,6 @@ mod tests {
             clock: &crate::clock::SystemClock,
             author: Author::UiUser,
             modules: &modules,
-            #[cfg(feature = "test-actions")]
-            caller: None,
             principal: arbitre_core::Principal::Pilot,
         };
         let run =

@@ -5,8 +5,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use arbitre_agents::{setup, triage};
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, ModuleStore, Schema, Value, check_pilot, conforms,
-    decode, encode,
+    ActionDescriptor, ActionError, Author, ModuleStore, Principal, Schema, Value, check_principal,
+    conforms, decode, encode,
 };
 use arbitre_sqlite::SqliteStore;
 use serde_json::{Value as Json, json};
@@ -110,14 +110,17 @@ fn run(
     if let Some(e) = crate::not_enabled(first, modules, &enabled) {
         return Err(e);
     }
-    check_pilot(action, Author::Assistant)?;
+    let principal = Principal::Agent {
+        session: crate::call::caller(),
+    };
+    check_principal(action, &principal)?;
     let input = arguments(action, args)?;
     let store = match located.handle {
         Some(s) => s,
         None => store::open(&located.path?)?,
     };
     catch_unwind(AssertUnwindSafe(|| {
-        setup_gate(modules, &store, &action.name)?;
+        setup_gate(modules, &store, &action.name, &principal)?;
         crate::call::call(action, input, Author::Assistant, modules, &store)
     }))
     .unwrap_or_else(|_| {
@@ -130,8 +133,13 @@ fn run(
 
 /// A verified session of role `setup` reaches `setup::ALLOWED` only (ST-78 RG-78-3, deny by default);
 /// one of role `inbox-triager` reaches `triage::ALLOWED` only, and no other proposes (ST-94).
-fn setup_gate(modules: &Modules, store: &SqliteStore, action: &str) -> Result<(), ActionError> {
-    let Some(me) = crate::call::caller() else {
+fn setup_gate(
+    modules: &Modules,
+    store: &SqliteStore,
+    action: &str,
+    principal: &Principal,
+) -> Result<(), ActionError> {
+    let Some(me) = principal.session().map(String::from) else {
         return Ok(());
     };
     if !modules::ids(modules).contains(&"agents") {

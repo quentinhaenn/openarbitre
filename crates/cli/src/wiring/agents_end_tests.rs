@@ -586,11 +586,6 @@ fn ended_by(principal: arbitre_core::Principal, session_only: bool) -> String {
         clock: &f.clock,
         store: ModuleStore::new(&f.store, "agents", author, &f.clock),
         ai: None,
-        caller: if session_only {
-            None
-        } else {
-            Some("stale".into())
-        },
         principal,
     };
     let args = Value::Object(

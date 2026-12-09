@@ -453,8 +453,6 @@ pub fn item_environments(_ids: &[String]) -> Option<BTreeMap<String, String>> {
         clock: &clock,
         author: arbitre_core::Author::CliUser,
         modules: &modules,
-        #[cfg(feature = "test-actions")]
-        caller: None,
         principal: arbitre_core::Principal::LocalCli,
     };
     let facts = project_facts(&env).ok()?;

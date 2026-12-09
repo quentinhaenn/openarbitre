@@ -170,7 +170,10 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         "arbitre.test.read" => read(env),
         "arbitre.test.signal" => signal(&input, env),
         "arbitre.test.caller" => Ok(object(
-            env.caller.iter().map(|c| ("caller", Value::Str(c.clone()))),
+            env.principal
+                .session()
+                .iter()
+                .map(|c| ("caller", Value::Str((*c).into()))),
         )),
         "arbitre.test.pilot-actions" => pilot_actions(env),
         // noop, bad-output (misses its required key), group, group.child, test-foundation
