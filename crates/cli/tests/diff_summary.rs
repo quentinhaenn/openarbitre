@@ -186,8 +186,10 @@ fn case01_violation() {
     put(&r.dir, MONEY, STD);
     let b = commit(&r.dir);
     let d = summarized(&r, &[]);
+    // ST-118 (add-only keys, 02_specs.md paragraph 1): `decisions` and `impact` join the summary.
     let want = json!({"verdict": "fail", "head": b, "base": a, "written": true, "zones": ["Full"], "zones_lowered": [],
-        "rules": [rule("core-alone", "ok", 0), rule("core-no-std", "violated", 1)]});
+        "rules": [rule("core-alone", "ok", 0), rule("core-no-std", "violated", 1)],
+        "decisions": [], "impact": {"tests": [], "untouched_callers": []}});
     assert_eq!(d, want);
 }
 

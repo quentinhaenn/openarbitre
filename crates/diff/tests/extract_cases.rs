@@ -639,13 +639,13 @@ fn case_28_limit_boundary() {
     let ok = extract(&s, &s, &md(MAX_CHANGED_FILES), &readers).unwrap();
     assert_eq!(
         ok.note.as_deref(),
-        Some("no structural decision in 1000 changed files")
+        Some("no structural decision in 300 changed files")
     );
     assert_eq!(
         extract(&s, &s, &md(MAX_CHANGED_FILES + 1), &readers),
         Err(ExtractError::ChangeTooLarge {
-            files: 1001,
-            limit: 1000
+            files: 301,
+            limit: 300
         })
     );
     // excluded paths do not count toward the limit
