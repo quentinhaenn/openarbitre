@@ -3,7 +3,7 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "refonte chantier 2, pilot goal; widened by the pilot on 2026-12-09",
   "cycle": "light",
-  "current_phase": "implementation",
+  "current_phase": "done",
   "phases": {
     "1_story": {
       "status": "done",
@@ -22,15 +22,15 @@
   },
   "tasks": {
     "C1": {
-      "status": "todo",
+      "status": "done",
       "note": "codegraph: facts, public, cache codec, version 3, full-paths"
     },
     "C2": {
-      "status": "todo",
+      "status": "done",
       "note": "diff: Indexed reader, readers_with, summarize_with, drop tree-sitter"
     },
     "C3": {
-      "status": "todo",
+      "status": "done",
       "note": "CLI: summarize_cached and its call sites"
     }
   }
