@@ -700,10 +700,6 @@ impl Store for SqliteStore {
     }
 
     async fn apply(&self, batch: &[Write]) -> Result<Report, ApplyError> {
-        // Empty batch: nothing to merge, same empty report as `receive` (no lock).
-        if batch.is_empty() {
-            return Ok(Report::default());
-        }
         // No-op guard: a read-only precheck, so a no-op takes no write lock.
         let (k, got) = self.exec(TransactionBehavior::Deferred, |tx| {
             receive_batch(tx, self.device, batch)
