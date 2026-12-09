@@ -43,6 +43,8 @@ pub struct Summary {
     /// Sorted by name, one entry per name.
     pub rules: Vec<Rule>,
     pub zones: Vec<Zone>,
+    /// Head-tree files whose zone the head lowered against the base; sorted (ST-115 AC-6).
+    pub zones_lowered: Vec<String>,
 }
 
 /// The report cannot certify the head (RG-ST64-2.1); the message says why.
@@ -109,6 +111,10 @@ impl Summary {
                 "zones".into(),
                 Value::List(self.zones.iter().map(|z| s(z.as_str())).collect()),
             ),
+            (
+                "zones_lowered".into(),
+                Value::List(self.zones_lowered.iter().map(|p| s(p)).collect()),
+            ),
         ]))
     }
 
@@ -156,11 +162,23 @@ impl Summary {
                 _ => None,
             })
             .collect::<Option<Vec<_>>>()?;
+        let zones_lowered = match field(&v, "zones_lowered") {
+            None => Vec::new(),
+            Some(Value::List(l)) => l
+                .iter()
+                .map(|p| match p {
+                    Value::Str(s) => Some(s.clone()),
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>()?,
+            Some(_) => return None,
+        };
         let summary = Summary {
             head,
             base: text("base")?,
             rules,
             zones,
+            zones_lowered,
         };
         (text("verdict")? == summary.verdict()).then_some(summary)
     }
@@ -172,6 +190,7 @@ pub fn from_report(
     report: &Value,
     declared: &BTreeSet<String>,
     zones: &[Zone],
+    zones_lowered: &[String],
 ) -> Result<Summary, Unreadable> {
     let Some(Value::Str(base)) = field(report, "base") else {
         return unreadable("the report has no base");
@@ -205,6 +224,7 @@ pub fn from_report(
         base: base.clone(),
         rules,
         zones: zones.to_vec(),
+        zones_lowered: zones_lowered.to_vec(),
     })
 }
 
@@ -251,6 +271,11 @@ pub fn output_schema() -> Schema {
         prop(
             "zones",
             "Zones of the changed files: Full, Std or Gen, Full first.",
+            Schema::List(Box::new(text())),
+        ),
+        prop(
+            "zones_lowered",
+            "Head-tree files whose zone the head lowered against the base.",
             Schema::List(Box::new(text())),
         ),
     ])

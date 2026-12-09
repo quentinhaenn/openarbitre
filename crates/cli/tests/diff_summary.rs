@@ -186,7 +186,7 @@ fn case01_violation() {
     put(&r.dir, MONEY, STD);
     let b = commit(&r.dir);
     let d = summarized(&r, &[]);
-    let want = json!({"verdict": "fail", "head": b, "base": a, "written": true, "zones": ["Full"],
+    let want = json!({"verdict": "fail", "head": b, "base": a, "written": true, "zones": ["Full"], "zones_lowered": [],
         "rules": [rule("core-alone", "ok", 0), rule("core-no-std", "violated", 1)]});
     assert_eq!(d, want);
 }

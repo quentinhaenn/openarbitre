@@ -1,4 +1,4 @@
-# Paths always `Full`: no story's `zones.toml` may lower them (RG-76-8, enforced by scripts/lib/judge.py).
+# Paths always `Full`: no story's `zones.toml` may lower them (RG-76-8); native in `arbitre-diff` (ST-115), read on the base.
 Full = [
   "crates/agents/src/chantier.rs",
   "crates/agents/src/machine.rs",
@@ -16,4 +16,10 @@ Full = [
   "crates/cli/src/serve/presence.rs",
   "crates/cli/src/serve/gate.rs",
   "crates/cli/src/serve/lock.rs",
+  "crates/diff/src/zones.rs",
+  "crates/diff/src/checkout.rs",
+  "crates/diff/src/lib.rs",
+  "crates/diff/src/summary.rs",
+  "crates/diff/src/bounds.rs",
+  "scripts/full-paths.toml",
 ]
