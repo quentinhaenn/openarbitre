@@ -113,13 +113,14 @@ fn too_large_is_an_error_key() {
     let mut head: Vec<(String, String)> = (0..1001)
         .map(|i| (format!("src/m{i}.rs"), "// x\n".to_string()))
         .collect();
-    head.push(("src/lib.rs".into(), "// changed\n".into()));
+    head.push(("src/lib.rs".into(), "pub mod core;\n// changed\n".into()));
     let head: Vec<(&str, &str)> = head.iter().map(|(p, t)| (p.as_str(), t.as_str())).collect();
     let s = pr(
         "large",
         &[
             ("Cargo.toml", PKG),
-            ("src/lib.rs", "// c\n"),
+            ("src/lib.rs", "pub mod core;\n"),
+            ("src/core/mod.rs", "// c\n"),
             (INV_FILE, INV),
         ],
         &head,
