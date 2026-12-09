@@ -2,6 +2,9 @@
 
 use tree_sitter::{Node, Parser, Range, Tree};
 
+pub use super::symbols::requires_test;
+
+// ponytail: known limits: a macro is checked at its definition, not its use; #[path] modules; FFI; cross-file re-exports.
 /// Item-position macro bodies are re-parsed down to this depth (plan P-10).
 const MACRO_DEPTH: usize = 32;
 
@@ -228,15 +231,15 @@ impl Walker<'_> {
                 }
                 _ => Action::Skip,
             },
-            "macro_definition" | "visibility_modifier" => Action::Skip,
+            "visibility_modifier" => Action::Skip,
             "macro_invocation" if is_item_position(n) => {
                 self.item_macro(n, module, macro_depth);
                 Action::Skip
             }
             "token_tree" => {
-                if n.parent()
-                    .is_some_and(|p| matches!(p.kind(), "macro_invocation" | "attribute"))
-                {
+                if n.parent().is_some_and(|p| {
+                    matches!(p.kind(), "macro_invocation" | "macro_rule" | "attribute")
+                }) {
                     self.scan_tokens(n, module);
                 }
                 Action::Skip
@@ -473,8 +476,11 @@ impl Walker<'_> {
         };
         let mut i = 0;
         while i < toks.len() {
-            let after_sep = i > 0 && toks[i - 1].2 == "::";
-            if !word(toks[i].0) || after_sep {
+            let after_sep = i >= 2
+                && toks[i - 1].2 == "::"
+                && (word(toks[i - 2].0) || toks[i - 2].0 == "metavariable");
+            let after_dollar = i > 0 && toks[i - 1].2 == "$";
+            if !word(toks[i].0) || after_sep || after_dollar {
                 i += 1;
                 continue;
             }

@@ -78,3 +78,37 @@ fn non_test_caller_is_not_tested_by() {
     );
     // Wrong case: emit TestedBy for every caller.
 }
+
+fn calls(idx: &FileIndex) -> Vec<(&str, &str)> {
+    idx.edges
+        .iter()
+        .filter(|e| e.kind == EdgeKind::Calls)
+        .map(|e| (e.from.as_str(), e.to.as_str()))
+        .collect()
+}
+
+#[test]
+fn macro_rules_body_call_is_a_codegraph_edge() {
+    let idx = extract_rust("macro_rules! m { () => { helper() } }\nfn helper() {}");
+    assert_eq!(calls(&idx), [("m", "helper")], "{:?}", idx.edges);
+    // Wrong case: `macro_definition` stays `Skip` -> no edge.
+}
+
+#[test]
+fn macro_metavariable_call_is_no_edge() {
+    let idx = extract_rust("macro_rules! n { ($x:expr) => { $x() } }");
+    assert_eq!(calls(&idx), [] as [(&str, &str); 0], "{:?}", idx.edges);
+    // Wrong case: `$x(` read as the call `x` -> edge n -> x. Pin: passes before the change.
+}
+
+#[test]
+fn leading_colons_in_a_macro_body_is_an_edge() {
+    let idx = extract_rust("macro_rules! d { () => { ::std::process::exit(1) } }");
+    assert_eq!(
+        calls(&idx),
+        [("d", "std::process::exit")],
+        "{:?}",
+        idx.edges
+    );
+    // Wrong case: the word after a leading `::` dropped -> no edge.
+}
