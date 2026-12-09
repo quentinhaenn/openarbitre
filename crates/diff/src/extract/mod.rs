@@ -35,6 +35,18 @@ impl Category {
             Self::Config => "config",
         }
     }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        [
+            Self::Dependency,
+            Self::PublicApi,
+            Self::Module,
+            Self::Migration,
+            Self::Config,
+        ]
+        .into_iter()
+        .find(|c| c.as_str() == s)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,6 +62,22 @@ pub enum Coverage {
     Uncovered,
 }
 
+impl Coverage {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Respects => "respects",
+            Self::Violates => "violates",
+            Self::Uncovered => "uncovered",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        [Self::Respects, Self::Violates, Self::Uncovered]
+            .into_iter()
+            .find(|c| c.as_str() == s)
+    }
+}
+
 /// Filled by the risk rule; `extract` leaves `Unrated`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Risk {
@@ -57,6 +85,23 @@ pub enum Risk {
     Medium,
     Low,
     Unrated,
+}
+
+impl Risk {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::High => "high",
+            Self::Medium => "medium",
+            Self::Low => "low",
+            Self::Unrated => "unrated",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        [Self::High, Self::Medium, Self::Low, Self::Unrated]
+            .into_iter()
+            .find(|r| r.as_str() == s)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

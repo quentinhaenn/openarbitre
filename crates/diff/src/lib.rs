@@ -118,6 +118,53 @@ fn with_list(root: &Path, z: zones::Zones, at: &str) -> zones::Zones {
     }
 }
 
+/// The structural decisions of the change, or the `decisions_error` key; never fails the summary.
+fn decisions_of(
+    root: &Path,
+    head: &str,
+    base_sha: &str,
+    changed: &[String],
+    readers: &[&dyn Reader],
+) -> Result<Vec<summary::SummaryDecision>, &'static str> {
+    const UNREADABLE: &str = "decisions_unreadable";
+    let extracted = checkout::with_checkout(root, head, |head_tree| {
+        checkout::with_checkout(root, base_sha, |base_tree| {
+            fn snap(t: &Path) -> Result<Snapshot<'_>, ActionError> {
+                Ok(repo::snapshot(t, repo::list(t)?))
+            }
+            let (head_snap, base_snap) = (snap(head_tree)?, snap(base_tree)?);
+            let unreadable = readers
+                .iter()
+                .any(|r| (r.read(&head_snap).unreadable.iter()).any(|u| changed.contains(&u.path)));
+            if unreadable {
+                return Ok::<_, ActionError>(Err(UNREADABLE));
+            }
+            Ok(
+                match extract::extract(&base_snap, &head_snap, changed, readers) {
+                    Ok(x) => Ok(x.decisions),
+                    Err(extract::ExtractError::ChangeTooLarge { .. }) => Err("change_too_large"),
+                },
+            )
+        })
+    });
+    let found = match extracted {
+        Ok(Ok(Ok(r))) => r,
+        _ => return Err(UNREADABLE),
+    };
+    Ok(found?
+        .into_iter()
+        .map(|d| summary::SummaryDecision {
+            id: d.id,
+            category: d.category,
+            summary: d.summary,
+            files: d.files,
+            locations: d.locations,
+            risk: d.risk,
+            coverage: d.coverage,
+        })
+        .collect())
+}
+
 /// The decision summary of `head` (default `HEAD`) against the merge-base with `base` (default
 /// `origin/main`, else `main`), checked on a data-only checkout (RG-ST64-5.1 to 6). Stores nothing.
 pub fn summarize(
@@ -187,8 +234,12 @@ pub fn summarize(
     let zones = zones::summarize(&all, &changed);
     let files = checkout::tree_files(&root, &head).map_err(unreadable)?;
     let lowered = zones::lowered(&at_base_listed, &with_list(&root, at_head, &head), &files);
-    let summary = summary::from_report(&head, &report, &declared, &zones, &lowered)
+    let mut summary = summary::from_report(&head, &report, &declared, &zones, &lowered)
         .map_err(|u| unreadable(u.0))?;
+    match decisions_of(&root, &head, base_sha, &changed, &readers) {
+        Ok(ds) => summary.decisions = Some(ds),
+        Err(e) => summary.decisions_error = Some(e.into()),
+    }
     Ok(Computed {
         summary,
         default_base,
