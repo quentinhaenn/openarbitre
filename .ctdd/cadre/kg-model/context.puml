@@ -5,25 +5,33 @@ hide empty description
 left to right direction
 
 [*] --> Seed : anchors, project
-state Seed : Symbol, File, Repository, Project\nnot emitted
-state Hit : emit Decision, Finding, Hypothesis
-state Why : emit Decision (ancestry)
-state "Applies" as Conv : emit Convention\nstop
-state Conflict : emit, flagged\nstop
-state Spec : emit SpecItem id\nstop
-state Motive : emit Finding\nstop
-state Compl : emit Decision\nstop
+state Seed : Symbol, File, Repository, Project\nnot reported
+state Hit : report Decision, Finding, Hypothesis
+state Why : report Decision (ancestry)
+state Anchor : CodeAnchor\nnot reported
+state Concept : report Concept
+state Applies : report Convention\nstop
+state Conflict : report, flagged\nstop
+state Spec : report SpecItem\nstop
+state Motive : report Finding\nstop
+state Compl : report Decision\nstop
+state Sibling : report\nstop
+state Def : report definition\nstop
 
-Seed --> Hit : concerns in\n0 (Symbol) / 1 (File, Repo)
-Seed --> Conv : applies_to in / 1
+Seed --> Hit : concerns in / 0 (Symbol), 1
+Seed --> Applies : applies_to in / 1
 Hit --> Why : derives_from out / 2
 Why --> Why : derives_from out / 2
 Hit --> Hit : about in / 1
 Why --> Hit : about in / 1
 Hit --> Motive : motivates in / 2
-Why --> Motive : motivates in / 2
 Hit --> Compl : complements / 2
 Hit --> Conflict : contradicts / 1
 Why --> Conflict : contradicts / 1
 Hit --> Spec : violates out / 1
+Hit --> Anchor : concerns out / 0
+Anchor --> Sibling : concerns in / 3
+Hit --> Concept : uses out / 1
+Concept --> Def : defines in / 1
+Concept --> Sibling : uses in / 3
 @enduml

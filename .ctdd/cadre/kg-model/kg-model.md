@@ -33,6 +33,7 @@ Principle applied throughout: **one source of truth per fact.** An entity that a
 | `Hypothesis` | stored | knowledge graph | generated id |
 | `Convention` | stored | knowledge graph | generated id |
 | `Question` | stored | knowledge graph | generated id |
+| `Concept` | stored | knowledge graph | generated id |
 | `Repository`, `File`, `Symbol` (`CodeAnchor`) | referenced | codegraph | repo; repo + path; repo + `symbol_id` |
 | `Rule`, `Invariant`, `Property` (`SpecItem`) | referenced | C-TDD specs (compiled by chantier 4) | spec id (`RG-..`, `INV-..`, ..) |
 | `Epic`, `Task`, `Subtask` (`Slot`) | referenced | plan module | plan item id |
@@ -46,9 +47,10 @@ Principle applied throughout: **one source of truth per fact.** An entity that a
 |---|---|---|---|
 | `statement` | every stored class | text, 1 to 2000 characters, trimmed | required |
 | `scope` | every stored class | project name, or none (environment) | required, immutable |
+| `name` | `Concept` | text, 1 to 64 characters, normal form | required, unique among active Concepts of one scope |
 | `polarity` | `Finding`, `Hypothesis` | `Polarity`: `positive` or `negative` | required, no default; one type shared by both classes |
 
-A `Finding` is observed on code at a revision; a `Hypothesis` is expected, on something that may not exist yet. A negative `Finding` is what the old model called a trap; an anticipated trap is a negative `Hypothesis`.
+A `Finding` is observed on code at a revision; a `Hypothesis` is expected, on something that may not exist yet. A negative `Finding` is what the old model called a trap; an anticipated trap is a negative `Hypothesis`. A `Concept` is a notion of the domain (a term, an idea) that knowledge defines or uses; its `statement` is its short description, its definition is the knowledge that `defines` it.
 
 ## 3.3 Relations
 
@@ -62,6 +64,8 @@ A `Finding` is observed on code at a revision; a `Hypothesis` is expected, on so
 | `derives_from` | Decision | Decision | acyclic | stored |
 | `answers` | Decision | Question | at most one active per Question | stored |
 | `raises` | Question | any node | at least one per Question | stored |
+| `defines` | Decision, Convention | Concept | at most one active per Concept | stored |
+| `uses` | Decision, Finding, Hypothesis, Convention, Question | Concept | | stored |
 | `motivates` | Decision | SpecItem | | stored |
 | `motivates` | Finding | Decision | | stored |
 | `about` | Finding | Decision | | stored |
@@ -134,6 +138,7 @@ The store syncs across devices: two valid writes can violate a constraint once m
 | INV-KG-10 | A symmetric relation is stored once, in canonical order. |
 | INV-KG-11 | States of section 6 are never stored. |
 | INV-KG-12 | At most one triple per `(s, p, o)`. |
+| INV-KG-13 | A Concept has at most one active `defines`; its `name` is unique among the active Concepts of its scope. |
 
 # 8. What changes from the current `crates/memory`
 
