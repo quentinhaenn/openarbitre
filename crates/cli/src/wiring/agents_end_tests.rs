@@ -571,9 +571,8 @@ fn the_end_actions_flags_and_the_phase_order_of_a_release() {
     f.up_to("c", 1);
     assert_eq!(refused(f.settle("c", "keep")), "phase_transition_refused");
 }
-/// The `by` of the `ended` entry of `c` after `end` ran as `principal`. The legacy `caller` is set
-/// to the opposite of `principal` on purpose, so only a reader of `principal` passes (ST-105 T-4).
-fn ended_by(principal: arbitre_core::Principal, session_only: bool) -> String {
+/// The `by` of the `ended` entry of `c` after `end` ran as `principal` (ST-105 T-4).
+fn ended_by(principal: arbitre_core::Principal) -> String {
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let f = fx(&format!("ended-by-{n}"));
@@ -607,9 +606,9 @@ fn ended_by(principal: arbitre_core::Principal, session_only: bool) -> String {
 #[test]
 fn end_names_pilot_without_session() {
     use arbitre_core::Principal::{Agent, LocalCli, Pilot};
-    assert_eq!(ended_by(Pilot, false), "pilot");
-    assert_eq!(ended_by(LocalCli, false), "pilot");
-    assert_eq!(ended_by(Agent { session: None }, false), "pilot");
+    assert_eq!(ended_by(Pilot), "pilot");
+    assert_eq!(ended_by(LocalCli), "pilot");
+    assert_eq!(ended_by(Agent { session: None }), "pilot");
 }
 
 #[test]
@@ -617,5 +616,5 @@ fn end_names_session() {
     let p = arbitre_core::Principal::Agent {
         session: Some("s1".into()),
     };
-    assert_eq!(ended_by(p, true), "s1");
+    assert_eq!(ended_by(p), "s1");
 }
