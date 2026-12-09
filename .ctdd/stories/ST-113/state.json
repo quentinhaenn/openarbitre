@@ -1,0 +1,41 @@
+{
+  "feature": "ST-113 - codegraph project graph and queries",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "refonte chantier 2, audit 2026-12-09",
+  "cycle": "light",
+  "current_phase": 4,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-113/01_story.md"
+    },
+    "4_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-113/04_plan.md"
+    }
+  },
+  "ddd_zone": "std",
+  "plan": {
+    "effort": "about 3 h with agents",
+    "delivery": "one PR; red tests per task by the owner session, then one fresh coder makes the epic green",
+    "watch": "pure library; slice leaves memory notes and RG rules empty until chantiers 3 and 4"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "resolve FileIndexes into a project graph"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "map and symbol"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "slice"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "impact"
+    }
+  }
+}

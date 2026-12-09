@@ -1,0 +1,3 @@
+# ST-116 zones
+Std = ["crates/diff/src/rust/**", "crates/diff/tests/rust_reader.rs"]
+Gen = []

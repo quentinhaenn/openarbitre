@@ -1,0 +1,41 @@
+{
+  "feature": "ST-114 - code.* actions (MCP, CLI, HTTP)",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "refonte chantier 2, audit 2026-12-09",
+  "cycle": "full",
+  "current_phase": 4,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-114/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-114/02_specs.md"
+    },
+    "4_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-114/04_plan.md"
+    }
+  },
+  "ddd_zone": "full",
+  "plan": {
+    "effort": "about 2 h with agents",
+    "delivery": "one PR; red tests per task by the owner session, then one fresh coder makes the epic green",
+    "watch": "new actions; read only; agents confinement of these actions is chantier 4"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "module code, descriptors, schemas, refusals"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "execute: map, symbol"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "execute: slice, impact"
+    }
+  }
+}

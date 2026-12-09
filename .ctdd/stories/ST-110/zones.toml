@@ -1,0 +1,3 @@
+# ST-110 zones: the new crate is Std; the moved diff files keep Full by omission.
+Std = ["crates/codegraph/**"]
+Gen = []
