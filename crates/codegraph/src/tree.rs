@@ -1,5 +1,5 @@
 use crate::cache::Cache;
-use crate::{FileIndex, extract_rust};
+use crate::{FileIndex, extract, lang_of};
 use sha1::{Digest, Sha1};
 use std::path::Path;
 
@@ -17,7 +17,7 @@ pub fn blob_sha(bytes: &[u8]) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Indexes `files` (paths relative to `root`, `.rs` only) through the cache at `db`; results in input order.
+/// Indexes `files` (paths relative to `root`, `lang_of` accepts) through the cache at `db`; results in input order.
 /// Never fails on the cache: an unopenable or busy db means parsing everything.
 pub fn index_tree(
     root: &Path,
@@ -28,21 +28,24 @@ pub fn index_tree(
     let cache = Cache::open(db, extractor_version).ok();
     let mut stats = Stats::default();
     let mut out = Vec::with_capacity(files.len());
-    for &path in files.iter().filter(|p| p.ends_with(".rs")) {
+    for &path in files {
+        let Some(lang) = lang_of(path) else {
+            continue;
+        };
         let Ok(bytes) = std::fs::read(root.join(path)) else {
             continue;
         };
         let sha = blob_sha(&bytes);
-        let cached = cache.as_ref().and_then(|c| c.get(&sha, "rust"));
+        let cached = cache.as_ref().and_then(|c| c.get(&sha, lang));
         let idx = match cached {
             Some(idx) => {
                 stats.hits += 1;
                 idx
             }
             None => {
-                let idx = extract_rust(&String::from_utf8_lossy(&bytes));
+                let idx = extract(path, &String::from_utf8_lossy(&bytes)).unwrap_or_default();
                 if let Some(c) = &cache {
-                    c.put(&sha, "rust", &idx);
+                    c.put(&sha, lang, &idx);
                 }
                 stats.parsed += 1;
                 idx

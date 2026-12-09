@@ -30,11 +30,22 @@ pub fn cfg_requires_test(predicate: &str) -> bool {
 }
 
 /// Language key of a source path (`rust`, `ts`, `tsx`); `None` for `.d.ts`, `node_modules` and other files.
-pub fn lang_of(_path: &str) -> Option<&'static str> {
-    None // skeleton (ST-111 T-1)
+pub fn lang_of(path: &str) -> Option<&'static str> {
+    if path.ends_with(".d.ts") || path.split('/').any(|s| s == "node_modules") {
+        return None;
+    }
+    match path.rsplit_once('.')?.1 {
+        "rs" => Some("rust"),
+        "ts" | "mts" => Some("ts"),
+        "tsx" => Some("tsx"),
+        _ => None,
+    }
 }
 
 /// Index of one source file, by `lang_of`; `None` when the language is not handled.
-pub fn extract(_path: &str, _text: &str) -> Option<FileIndex> {
-    None // skeleton (ST-111 T-1)
+pub fn extract(path: &str, text: &str) -> Option<FileIndex> {
+    Some(match lang_of(path)? {
+        "rust" => extract_rust(text),
+        lang => extract_ts(path, text, lang == "tsx"),
+    })
 }
