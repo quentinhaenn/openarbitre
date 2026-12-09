@@ -1,0 +1,178 @@
+//! ST-110 T-2: symbols of one Rust file (AC-2, AC-4, AC-6). Red tests, locked: a coder never edits them.
+
+use arbitre_codegraph::{EXTRACTOR_VERSION, FileIndex, Kind, SymbolNode, Vis, extract_rust};
+use sha2::{Digest, Sha256};
+
+/// The symbol whose local path ends with `name`.
+fn sym<'a>(idx: &'a FileIndex, name: &str) -> &'a SymbolNode {
+    idx.symbols
+        .iter()
+        .find(|s| s.path.last().is_some_and(|p| p == name))
+        .unwrap_or_else(|| panic!("no symbol {name} in {:?}", idx.symbols))
+}
+
+fn hash_of(src: &str) -> String {
+    extract_rust(src).symbols[0].body_hash.clone()
+}
+
+#[test]
+fn symbols_of_a_small_file() {
+    let idx = extract_rust(
+        "pub struct Block { pub id: u32 }\npub fn reconcile(a: &Block) -> u32 { a.id }\nfn helper() {}",
+    );
+    let got: Vec<_> = idx
+        .symbols
+        .iter()
+        .map(|s| {
+            (
+                s.kind,
+                s.path.join("::"),
+                s.vis,
+                s.span.start_line,
+                s.span.end_line,
+            )
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (Kind::Struct, "Block".to_string(), Vis::Pub, 1, 1),
+            (Kind::Fn, "reconcile".to_string(), Vis::Pub, 2, 2),
+            (Kind::Fn, "helper".to_string(), Vis::Priv, 3, 3),
+        ]
+    );
+    assert_eq!(idx.symbols[1].symbol_id, "reconcile");
+    // Wrong case: a stub that returns nothing, or lines off by one, fails here.
+}
+
+#[test]
+fn skeleton_drops_body_keeps_doc() {
+    let idx = extract_rust("/// Adds.\npub fn add(a: i32) -> i32 { a + 1 }");
+    assert_eq!(
+        idx.symbols[0].signature_skeleton,
+        "/// Adds.\npub fn add(a: i32) -> i32"
+    );
+    // Wrong case: keep the body, or drop the doc comment.
+}
+
+#[test]
+fn struct_skeleton_keeps_fields() {
+    let idx = extract_rust("pub struct P { pub x: u8 }");
+    assert_eq!(
+        idx.symbols[0].signature_skeleton,
+        "pub struct P { pub x: u8 }"
+    );
+    // Wrong case: strip the field list like a fn body.
+}
+
+#[test]
+fn attributes_are_in_the_skeleton() {
+    let idx = extract_rust("#[ignore]\n#[test]\nfn t() {}");
+    assert_eq!(
+        idx.symbols[0].signature_skeleton,
+        "#[ignore]\n#[test]\nfn t()"
+    );
+    // Wrong case: drop attributes (ST-117 relies on them).
+}
+
+#[test]
+fn body_hash_ignores_comments_and_spaces() {
+    let a = hash_of("fn f() { 1+2 }");
+    assert_eq!(a, hash_of("fn  f() {\n // c\n 1 + 2 }"));
+    assert_ne!(a, hash_of("fn f() { 1+3 }"));
+    // Wrong case: hash the raw text (the first assert fails) or a constant (the second fails).
+}
+
+#[test]
+fn body_hash_is_64_lowercase_hex() {
+    let h = hash_of("fn f() { 1 + 2 }");
+    // Token stream = leaf tokens of the `body` field, comments excluded, joined by one space: "{ 1 + 2 }".
+    assert_eq!(
+        h,
+        "274bc232ea22e43391d803ff99cc96ae814590fe3c48dd7eea5be93958b2fb88"
+    );
+    assert_eq!(h.len(), 64);
+    assert!(h.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')));
+    // Wrong case: uppercase hex, or another token join.
+}
+
+#[test]
+fn impl_methods_have_type_scoped_paths() {
+    let idx = extract_rust("struct Z;\nimpl Z { pub fn union(&self) {} }");
+    let m = idx
+        .symbols
+        .iter()
+        .find(|s| s.kind == Kind::Fn)
+        .expect("a Fn symbol");
+    assert_eq!(m.path, ["Z", "union"]);
+    assert_eq!(m.symbol_id, "Z::union");
+    // Wrong case: path ["union"] alone loses the owner.
+}
+
+#[test]
+fn pub_crate_is_not_pub() {
+    let idx = extract_rust("pub(crate) fn g() {}");
+    assert_eq!(idx.symbols[0].vis, Vis::PubCrate);
+    // Wrong case: treat any `pub(...)` as Pub.
+}
+
+#[test]
+fn cfg_test_flag_is_exact() {
+    let idx = extract_rust(
+        "#[cfg(test)] mod t { fn a() {} }\n\
+         #[cfg(all(test, unix))] mod u { fn b() {} }\n\
+         #[cfg(any(test, unix))] mod w { fn d() {} }\n\
+         #[cfg(not(test))] mod v { fn c() {} }\n\
+         #[doc = \"cfg(test)\"] fn e() {}",
+    );
+    let flags: Vec<_> = ["a", "b", "d", "c", "e"]
+        .iter()
+        .map(|n| sym(&idx, n).is_test)
+        .collect();
+    assert_eq!(flags, [true, true, false, false, false]);
+    // Wrong case: substring match on "cfg(test)" fails on `e`; unknown atoms read as false fail on `d`.
+}
+
+#[test]
+fn test_attribute_paths() {
+    let idx =
+        extract_rust("#[test] fn p() {}\n#[tokio::test] async fn q() {}\n#[tested] fn r() {}");
+    let flags: Vec<_> = ["p", "q", "r"]
+        .iter()
+        .map(|n| sym(&idx, n).is_test)
+        .collect();
+    assert_eq!(flags, [true, true, false]);
+    // Wrong case: match the attribute by prefix (`#[tested]`) or only `#[test]` (`q`).
+}
+
+#[test]
+fn broken_file_keeps_what_parsed() {
+    let idx = extract_rust("fn ok() {}\nfn broken( {");
+    assert_eq!(sym(&idx, "ok").kind, Kind::Fn);
+    // PIN: tree-sitter-rust 0.24.2 puts the ERROR node at byte 11 (the `fn` after `fn ok() {}\n`),
+    // observed by running the parser once; the existing `first_error` picks the lowest start byte.
+    assert_eq!(
+        idx.error,
+        Some((
+            11,
+            "the reader could not parse this part (unexpected syntax)".to_string()
+        ))
+    );
+    // Wrong case: error None, or the offset of the end of file.
+}
+
+#[test]
+fn extractor_version_is_bound_to_the_output() {
+    assert_eq!(EXTRACTOR_VERSION, 1);
+    let idx = extract_rust("/// Adds.\npub fn add() { 1 + 2 }\nfn helper() {}");
+    let digest: String = Sha256::digest(format!("{idx:?}").as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    // PIN: digest of the `Debug` form of the hand-built expected `FileIndex` (2 symbols, no edge, no error).
+    assert_eq!(
+        digest,
+        "e4e99c38582693cad419faf7f19c3c72405ca405dbc7bfd15478dd387414ffff"
+    );
+    // Wrong case: add a field to the output without bumping EXTRACTOR_VERSION; the digest fails.
+}

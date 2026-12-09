@@ -9,8 +9,25 @@ description = "The core is what every other OpenArbitre crate builds on. It neve
 from = "rust:arbitre_core"
 never_imports = [
   "rust:arbitre",          # the command line
+  "rust:arbitre_codegraph",
   "rust:arbitre_ai",
   "rust:arbitre_calendar",
+  "rust:arbitre_diff",
+  "rust:arbitre_plan",
+  "rust:arbitre_relay",
+  "rust:arbitre_sqlite",
+  "rust:arbitre_web",
+]
+
+[[invariant]]
+name = "codegraph-stays-alone"
+description = "The code model depends on tree-sitter and sha2 only, so any front end can use it and the hook stays light."
+from = "rust:arbitre_codegraph"
+never_imports = [
+  "rust:arbitre",
+  "rust:arbitre_ai",
+  "rust:arbitre_calendar",
+  "rust:arbitre_core",
   "rust:arbitre_diff",
   "rust:arbitre_plan",
   "rust:arbitre_relay",
