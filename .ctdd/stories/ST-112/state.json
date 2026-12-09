@@ -30,15 +30,15 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
+      "status": "done",
       "note": "Cache store keyed (blob_sha, lang, extractor)"
     },
     "T-2": {
-      "status": "todo",
+      "status": "done",
       "note": "index_tree: git blob shas, hit/parse stats"
     },
     "T-3": {
-      "status": "todo",
+      "status": "done",
       "note": "rebuild and corruption"
     },
     "T-4": {

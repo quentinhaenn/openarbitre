@@ -1,6 +1,6 @@
-//! `index_tree`: read each file once, key it by its git blob sha, parse only on a miss (ST-112).
-
-use crate::FileIndex;
+use crate::cache::Cache;
+use crate::{FileIndex, extract_rust};
+use sha1::{Digest, Sha1};
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -10,17 +10,45 @@ pub struct Stats {
 }
 
 /// `sha1("blob <len>\0" + bytes)` as 40 lowercase hex: the output of `git hash-object`.
-pub fn blob_sha(_bytes: &[u8]) -> String {
-    String::new()
+pub fn blob_sha(bytes: &[u8]) -> String {
+    let mut h = Sha1::new();
+    h.update(format!("blob {}\0", bytes.len()).as_bytes());
+    h.update(bytes);
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Indexes `files` (paths relative to `root`, `.rs` only) through the cache at `db`; results in input order.
 /// Never fails on the cache: an unopenable or busy db means parsing everything.
 pub fn index_tree(
-    _root: &Path,
-    _files: &[&str],
-    _db: &Path,
-    _extractor_version: u32,
+    root: &Path,
+    files: &[&str],
+    db: &Path,
+    extractor_version: u32,
 ) -> (Vec<(String, FileIndex)>, Stats) {
-    (Vec::new(), Stats::default())
+    let cache = Cache::open(db, extractor_version).ok();
+    let mut stats = Stats::default();
+    let mut out = Vec::with_capacity(files.len());
+    for &path in files.iter().filter(|p| p.ends_with(".rs")) {
+        let Ok(bytes) = std::fs::read(root.join(path)) else {
+            continue;
+        };
+        let sha = blob_sha(&bytes);
+        let cached = cache.as_ref().and_then(|c| c.get(&sha, "rust"));
+        let idx = match cached {
+            Some(idx) => {
+                stats.hits += 1;
+                idx
+            }
+            None => {
+                let idx = extract_rust(&String::from_utf8_lossy(&bytes));
+                if let Some(c) = &cache {
+                    c.put(&sha, "rust", &idx);
+                }
+                stats.parsed += 1;
+                idx
+            }
+        };
+        out.push((path.to_string(), idx));
+    }
+    (out, stats)
 }

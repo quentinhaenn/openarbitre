@@ -135,6 +135,7 @@ name = "arbitre-codegraph"
 version = "0.1.0"
 dependencies = [
  "rusqlite",
+ "serde_json",
  "sha1",
  "sha2",
  "tree-sitter",
