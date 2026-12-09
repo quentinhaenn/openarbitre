@@ -3,16 +3,38 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chapter 1; epic .ctdd/cadre/refonte-ch1-epics.md",
   "cycle": "full",
-  "current_phase": 7,
+  "current_phase": "done",
   "phases": {
-    "1_story": {"status": "done", "file": ".ctdd/stories/ST-108/01_story.md"},
-    "2_specs": {"status": "done", "file": ".ctdd/stories/ST-108/02_specs.md"},
-    "3_architecture": {"status": "done", "file": ".ctdd/stories/ST-108/03_architecture.md"},
-    "4_devil_advocate": {"status": "done", "file": ".ctdd/stories/ST-108/05_devil.md"},
-    "5_plan": {"status": "done", "file": ".ctdd/stories/ST-108/04_plan.md"},
-    "6_skeleton": {"status": "done", "file": ".ctdd/stories/ST-108/06_red.md"},
-    "7_implementation": {"status": "pending"},
-    "8_review": {"status": "pending"}
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-108/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-108/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-108/03_architecture.md"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-108/05_devil.md"
+    },
+    "5_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-108/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-108/06_red.md"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "done"
+    }
   },
   "ddd_zone": "full",
   "plan": {
@@ -21,8 +43,17 @@
     "watch": "open(create:false) is pinned by a bytes test; no ensure step is skipped"
   },
   "tasks": {
-    "T-1": {"status": "todo", "note": "no-op writes and open: tests are pins, code makes no-ops explicit"},
-    "T-2": {"status": "todo", "note": "check_all poison"},
-    "T-3": {"status": "todo", "note": "FTS5 short words in Rust"}
+    "T-1": {
+      "status": "done",
+      "note": "no code change: the no-op tests pass on main (SQLite skips identical rewrites); kept as pins"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "check_all poison"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "FTS5 short words in Rust"
+    }
   }
 }
