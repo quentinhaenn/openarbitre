@@ -12,8 +12,8 @@ use std::collections::BTreeSet;
 use arbitre_core::{
     ApplyError, Author, Cause, Change, ClockState, Damage, DeviceId, Facet, Field, FieldValue, Hit,
     LocalChange, Position, RecordId, RecordIndex, RecordState, Report, Seen, Stamp, Store,
-    StoreError, TargetKind, TextIndex, TextQuery, Watermark, Write, rebuild, receive, stamp_local,
-    validate,
+    StoreError, TargetKind, TextIndex, TextQuery, Watermark, Write, rebuild, receive, reserve,
+    stamp_local, validate,
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior};
 
@@ -650,6 +650,15 @@ impl Store for SqliteStore {
     async fn device(&self) -> Result<DeviceId, StoreError> {
         self.check_poison()?;
         Ok(self.device)
+    }
+
+    async fn reserve_stamp(&self, pt: u64) -> Result<Stamp, ApplyError> {
+        self.check_poison()?;
+        self.exec(TransactionBehavior::Immediate, |tx| {
+            let s = reserve(self.device, clock(tx)?, pt)?;
+            set_clock(tx, ClockState::from(s))?;
+            Ok(s)
+        })
     }
 
     async fn apply_local(

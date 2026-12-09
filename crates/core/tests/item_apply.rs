@@ -891,7 +891,8 @@ fn generated_ids_are_stable_across_copies() {
         })
         .collect();
     assert_eq!(ids[0], ids[1]);
-    let seed = format!("{}-5000", DeviceId::from_u128(D).hex());
+    // fresh clock, instant 5000: the reserved stamp is (5000, 0) (ST-106 RG-106-1.2)
+    let seed = format!("{}-5000-0", DeviceId::from_u128(D).hex());
     assert!(ids[0].ends_with(&format!("-{seed}-0")), "{}", ids[0]);
 }
 
@@ -992,4 +993,29 @@ fn view_reads_edges() {
     let (edges, bad) = ready(v.edges()).unwrap();
     assert_eq!(bad, vec![]);
     assert_eq!(edges, vec![edge("a", "b")]);
+}
+#[test]
+fn two_creates_same_now_get_two_ids() {
+    let (s, c) = (store(), SimClock::new(5_000));
+    let v = view(&s, "agents", &c);
+    for title in ["A", "B"] {
+        ready(v.apply_items(&[], &[create(None, ItemType::Gesture, title)])).unwrap();
+    }
+    let ids: Vec<_> = ready(v.items())
+        .unwrap()
+        .0
+        .into_iter()
+        .map(|i| i.id)
+        .collect();
+    assert_eq!(ids.len(), 2);
+    assert_ne!(ids[0], ids[1]);
+}
+
+#[test]
+fn same_seed_same_id() {
+    let seed = seed(DeviceId::from_u128(D), support::stamp(5_000, 3, D));
+    assert_eq!(seed, format!("{}-5000-3", DeviceId::from_u128(D).hex()));
+    assert_eq!(item_id(&seed, 0), item_id(&seed, 0));
+    assert_ne!(item_id(&seed, 0), item_id(&seed, 1));
+    assert!(item_id(&seed, 1).ends_with(&format!("-{seed}-1")));
 }

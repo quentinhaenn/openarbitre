@@ -95,8 +95,13 @@ fn a_module_creates_an_item_listed_with_its_creator_and_derived_fields() {
     assert_eq!(hash.len(), 8);
     let (device, rest) = rest.split_once('-').expect("device-time-index");
     assert_eq!(device.len(), 32);
-    let (now, index) = rest.split_once('-').expect("time-index");
-    assert!(now.parse::<u64>().unwrap() > NOW && index == "0", "{a}");
+    // ST-106: the seed is the reserved HLC stamp, `l-c`, then the index.
+    let parts: Vec<&str> = rest.split('-').collect();
+    assert_eq!(parts.len(), 3, "l-c-index: {a}");
+    assert!(
+        parts[0].parse::<u64>().unwrap() > NOW && parts[2] == "0",
+        "{a}"
+    );
     let list = c.items();
     assert_eq!(list["bad_records"], serde_json::json!([]));
     let row = c.row(&a);

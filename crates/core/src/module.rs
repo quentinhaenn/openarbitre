@@ -12,7 +12,7 @@ use crate::ai::Ai;
 use crate::catalog::ActionDescriptor;
 use crate::clock::Clock;
 use crate::error::ActionError;
-use crate::hlc::DeviceId;
+use crate::hlc::{DeviceId, Stamp};
 use crate::item::{
     Actor, BadRecord, Edge, Item, ItemApplyError, ItemOp, apply_items, read_edges, read_items,
 };
@@ -159,6 +159,11 @@ impl<'a, S: Store> ModuleStore<'a, S> {
 
     pub async fn edges(&self) -> Result<(Vec<Edge>, Vec<BadRecord>), StoreError> {
         read_edges(self.store).await
+    }
+
+    /// Stamp reserved at the view's clock, to seed a generated id (ST-106).
+    pub async fn reserve_stamp(&self) -> Result<Stamp, ApplyError> {
+        self.store.reserve_stamp(self.clock.now()).await
     }
 
     /// `own` changes of this namespace and item `ops` in one atomic apply, the actor being

@@ -1785,3 +1785,27 @@ fn project_edit_refused_for_session_or_assistant() {
         }
     }
 }
+#[test]
+fn two_adds_same_ms_get_two_ids() {
+    let h = h();
+    let add = || {
+        let ctx = Context {
+            author: Author::CliUser,
+            clock: &h.clock,
+            store: h.view("plan"),
+            ai: None,
+            principal: Principal::LocalCli,
+        };
+        let input = inp(&[("title", s("same ms")), ("type", s("gesture"))]);
+        let out = ready(Module::<SimStore>::execute(
+            &Plan::default(),
+            "plan.add",
+            input,
+            &ctx,
+        ));
+        text(&out.expect("add"), "id")
+    };
+    let (a, b) = (add(), add());
+    assert_ne!(a, b);
+    assert_eq!(h.list(None).len(), 2);
+}

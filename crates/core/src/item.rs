@@ -295,6 +295,12 @@ pub fn valid(item: &Item) -> Result<(), ActionError> {
     if item.kind == ItemType::DatedCommitment && item.due.as_deref().is_none_or(str::is_empty) {
         return Err(invalid("a dated commitment needs a due date"));
     }
+    let bad_due = |d: &String| {
+        !(d.len() == 10 && d.parse::<jiff::civil::Date>().is_ok_and(|d| d.year() >= 1))
+    };
+    if item.due.as_ref().is_some_and(bad_due) {
+        return Err(invalid("due must be a date written YYYY-MM-DD"));
+    }
     Ok(())
 }
 
@@ -401,12 +407,9 @@ fn parsed<T>(f: &Fields<'_>, name: &str, parse: impl Fn(&str) -> Option<T>) -> R
 fn decode_item(id: &str, st: &RecordState) -> Result<Item, String> {
     let f = Fields(st);
     let title = f.req("title")?;
-    if title.trim().is_empty() {
-        return Err("the title is empty".into());
-    }
     let creator = parsed(&f, "creator", Creator::parse)?;
     let created = st.fields[&Field("creator".into())].stamp;
-    Ok(Item {
+    let item = Item {
         id: id.into(),
         created,
         via: f.opt("via")?.filter(|_| creator == Creator::User),
@@ -420,7 +423,9 @@ fn decode_item(id: &str, st: &RecordState) -> Result<Item, String> {
         due: f.opt("due")?,
         options: f.options()?,
         chosen: f.opt("chosen")?,
-    })
+    };
+    valid(&item).map_err(|e| e.message().to_string())?;
+    Ok(item)
 }
 
 fn decode_edge(id: &str, st: &RecordState) -> Result<Edge, String> {
@@ -855,6 +860,11 @@ impl Plan<'_> {
     }
 }
 
+/// Seed of the ids generated in one call: `<device hex>-<l>-<c>` of a reserved stamp (ST-106).
+pub fn seed(device: DeviceId, stamp: Stamp) -> String {
+    format!("{}-{}-{}", device.hex(), stamp.l, stamp.c)
+}
+
 /// `<8 hex of FNV-1a(seed, n)>-<seed>-<n>`: the first characters already tell items apart
 /// (a short prefix is unambiguous), and the id depends only on `seed` and `n` (D-3).
 pub fn item_id(seed: &str, n: usize) -> String {
@@ -922,7 +932,15 @@ pub async fn apply_items<S: Store>(
     let (items, _) = read_items(store).await?;
     let (edges, _) = read_edges(store).await?;
     let now = clock.now();
-    let seed = format!("{}-{now}", store.device().await?.hex());
+    let seed = if ops
+        .iter()
+        .any(|op| matches!(op, ItemOp::Create { id: None, .. }))
+    {
+        let stamp = store.reserve_stamp(now).await?;
+        seed(store.device().await?, stamp)
+    } else {
+        String::new()
+    };
     let planned = plan_ops(&items, &edges, actor, ops, build, &seed)?;
     let all: Vec<LocalChange> = own
         .into_iter()

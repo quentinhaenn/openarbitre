@@ -122,6 +122,10 @@ pub trait Store {
     /// Local device identifier `D` (RG-ST02-4.1).
     async fn device(&self) -> Result<DeviceId, StoreError>;
 
+    /// Issues the stamp the next `apply_local(pt, ..)` would and commits `K' = stamp`, atomically
+    /// (ST-106 RG-106-1.1). `L_MAX` reached: `Rejected(Local { error: ClockExhausted, .. })`.
+    async fn reserve_stamp(&self, pt: u64) -> Result<Stamp, ApplyError>;
+
     /// Stamps `changes` from the persisted `K` and stores them all or none (RG-ST02-1.6, 3.1, 3.2).
     /// Empty list: no-op success. Returns the stamped writes, list order.
     async fn apply_local(&self, pt: u64, changes: &[LocalChange])
@@ -180,6 +184,22 @@ pub fn rebuild(device: DeviceId, k: ClockState, known: &[Write]) -> Result<Log, 
         }),
         None => Ok(log),
     }
+}
+
+/// Stamp the next local issue at `pt` gets from clock `k`; the caller commits `K' = stamp` (ST-106).
+pub fn reserve(device: DeviceId, k: ClockState, pt: u64) -> Result<Stamp, ApplyError> {
+    let mut clock = HybridClock::new(device);
+    clock.receive(&Stamp {
+        l: k.l,
+        c: k.c,
+        a: device,
+    });
+    clock.issue(pt).map_err(|_| {
+        ApplyError::Rejected(Rejection::Local {
+            index: 0,
+            error: WriteError::ClockExhausted,
+        })
+    })
 }
 
 /// Stamps `changes` in list order through `Log::write` (A-1); returns the writes and `K'`.

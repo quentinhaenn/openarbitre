@@ -6,12 +6,12 @@ use alloc::vec::Vec;
 use core::cell::RefCell;
 use core::marker::PhantomData;
 
-use crate::hlc::DeviceId;
+use crate::hlc::{DeviceId, Stamp};
 use crate::merge::{Log, RecordState, Report};
 use crate::record_index::{Facet, RecordIndex, facet_keys};
 use crate::store::{
     ApplyError, Cause, ClockState, Damage, LocalChange, Position, Store, StoreError, Watermark,
-    rebuild, receive, stamp_local,
+    rebuild, receive, reserve, stamp_local,
 };
 use crate::write::{RecordId, Write};
 
@@ -160,6 +160,15 @@ impl Store for SimStore {
         let mut st = self.state.borrow_mut();
         st.gate(false)?;
         Ok(st.device)
+    }
+
+    async fn reserve_stamp(&self, pt: u64) -> Result<Stamp, ApplyError> {
+        let mut st = self.state.borrow_mut();
+        st.gate(true)?;
+        let stamp = reserve(st.device, st.clock, pt)?;
+        st.charge(1)?;
+        st.store(Vec::new(), ClockState::from(stamp));
+        Ok(stamp)
     }
 
     async fn apply_local(

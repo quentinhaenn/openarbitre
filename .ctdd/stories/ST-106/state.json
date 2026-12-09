@@ -3,16 +3,39 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chapter 1; epic .ctdd/cadre/refonte-ch1-epics.md",
   "cycle": "full",
-  "current_phase": 5,
+  "current_phase": "done",
   "phases": {
-    "1_story": {"status": "done", "file": ".ctdd/stories/ST-106/01_story.md"},
-    "2_specs": {"status": "done", "file": ".ctdd/stories/ST-106/02_specs.md"},
-    "3_architecture": {"status": "done", "file": ".ctdd/stories/ST-106/03_architecture.md"},
-    "4_devil_advocate": {"status": "done", "file": ".ctdd/stories/ST-106/05_devil.md"},
-    "5_plan": {"status": "to_validate", "file": ".ctdd/stories/ST-106/04_plan.md"},
-    "6_skeleton": {"status": "pending"},
-    "7_implementation": {"status": "pending"},
-    "8_review": {"status": "pending"}
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-106/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-106/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-106/03_architecture.md"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-106/05_devil.md"
+    },
+    "5_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-106/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-106/06_red.md"
+    },
+    "7_implementation": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-106/07_coder_brief.md"
+    },
+    "8_review": {
+      "status": "done"
+    }
   },
   "ddd_zone": "full",
   "plan": {
@@ -21,10 +44,25 @@
     "watch": "Store::reserve_stamp is the only contract addition; real-store decode check before merge"
   },
   "tasks": {
-    "T-1": {"status": "todo", "note": "reserve_stamp and item ids"},
-    "T-2": {"status": "todo", "note": "parents_to_confirm"},
-    "T-3": {"status": "todo", "note": "valid on decode + due"},
-    "T-4": {"status": "todo", "note": "JSON parser RFC 8259"},
-    "T-5": {"status": "todo", "note": "decode_items on a copy of the real store"}
+    "T-1": {
+      "status": "done",
+      "note": "reserve_stamp and item ids"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "parents_to_confirm"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "valid on decode + due"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "JSON parser RFC 8259"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "decode_items on a copy of the real store"
+    }
   }
 }

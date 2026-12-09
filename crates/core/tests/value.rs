@@ -350,3 +350,75 @@ fn decode_bounds_nesting() {
     assert!(decode(&deep(30)).is_some());
     assert_eq!(decode(&deep(200)), None);
 }
+/// JSON text of a string made of `\uXXXX` escapes (built at run time: no escape in the source).
+fn esc(units: &[&str]) -> String {
+    let body: String = units.iter().map(|u| format!("{}u{u}", '\\')).collect();
+    format!("\"{body}\"")
+}
+
+#[test]
+fn decode_surrogate_pair() {
+    assert_eq!(decode(&esc(&["D83D", "DE00"])), Some(s("\u{1F600}")));
+    assert_eq!(decode(&esc(&["d83d", "de00"])), Some(s("\u{1F600}")));
+    assert_eq!(
+        decode(&esc(&["0061", "D83D", "DE00"])),
+        Some(s("a\u{1F600}"))
+    );
+    // U+10FFFF is the last pair
+    assert_eq!(decode(&esc(&["DBFF", "DFFF"])), Some(s("\u{10FFFF}")));
+    // the raw astral character was already accepted
+    assert_eq!(decode("\"\u{1F600}\""), Some(s("\u{1F600}")));
+}
+
+#[test]
+fn decode_lone_surrogates_refused() {
+    let with_tail = format!("{}x\"", esc(&["D83D"]).trim_end_matches('"'));
+    for bad in [
+        esc(&["D83D"]),
+        esc(&["DE00"]),
+        with_tail,
+        esc(&["D83D", "0041"]),
+        esc(&["DE00", "D83D"]),
+        esc(&["D83D", "D83D"]),
+    ] {
+        assert_eq!(decode(&bad), None, "{bad:?}");
+    }
+}
+
+#[test]
+fn decode_duplicate_key_refused() {
+    assert_eq!(decode(r#"{"a":1,"a":2}"#), None);
+    // the same key once its escape is resolved
+    let escaped_a = format!("{{\"a\":1,\"{}u0061\":2}}", '\\');
+    assert_eq!(decode(&escaped_a), None);
+    assert_eq!(decode(r#"{"k":{"a":1,"a":1}}"#), None);
+    assert_eq!(
+        decode(r#"{"a":1,"b":2}"#),
+        Some(obj(&[("a", Value::Int(1)), ("b", Value::Int(2))]))
+    );
+}
+
+#[test]
+fn decode_unsorted_keys_ok() {
+    assert_eq!(
+        decode(r#"{"b":1,"a":2}"#),
+        Some(obj(&[("a", Value::Int(2)), ("b", Value::Int(1))]))
+    );
+}
+
+#[test]
+fn roundtrip_values() {
+    let nested = Value::List(vec![obj(&[(
+        "k",
+        Value::List(vec![obj(&[("z", s("x"))])]),
+    )])]);
+    for v in [
+        s("\u{1F600}"),
+        s("a\u{10FFFF}\u{FFFF}\"\\"),
+        obj(&[]),
+        obj(&[("\u{1F600}", Value::Int(-1)), ("a", Value::Bool(true))]),
+        nested,
+    ] {
+        assert_eq!(decode(&encode(&v)), Some(v.clone()), "{v:?}");
+    }
+}

@@ -352,6 +352,10 @@ impl Store for Counting {
         self.hit();
         self.inner.device().await
     }
+    async fn reserve_stamp(&self, pt: u64) -> Result<Stamp, ApplyError> {
+        self.hit();
+        self.inner.reserve_stamp(pt).await
+    }
     async fn apply_local(&self, pt: u64, c: &[LocalChange]) -> Result<Vec<Write>, ApplyError> {
         self.hit();
         self.inner.apply_local(pt, c).await
