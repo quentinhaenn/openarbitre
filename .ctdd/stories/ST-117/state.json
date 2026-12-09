@@ -3,14 +3,14 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "refonte chantier 2, audit 2026-12-09",
   "cycle": "full",
-  "current_phase": 4,
+  "current_phase": "done",
   "phases": {
     "1_story": {
       "status": "done",
       "file": ".ctdd/stories/ST-117/01_story.md"
     },
     "4_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-117/04_plan.md"
     },
     "6_skeleton_red": {
@@ -30,15 +30,15 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
+      "status": "done",
       "note": "scope check: changed files vs allowed files"
     },
     "T-2": {
-      "status": "todo",
+      "status": "done",
       "note": "locked tests: body_hash and skeleton of each locked test"
     },
     "T-3": {
-      "status": "todo",
+      "status": "done",
       "note": "result type and refusal reasons"
     }
   }
