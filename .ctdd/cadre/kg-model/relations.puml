@@ -1,0 +1,39 @@
+@startuml relations
+skinparam dpi 160
+skinparam shadowing false
+hide empty members
+hide circle
+
+class Decision
+class Finding
+class Hypothesis
+class Convention
+class Question
+class Slot <<ref>>
+class CodeAnchor <<ref>>
+class SpecItem <<ref>>
+class Project <<ref>>
+
+Decision -- Decision : contradicts {symmetric}\ncomplements {symmetric}\nderives_from {acyclic}
+Decision --> Question : answers
+Decision --> SpecItem : motivates
+Decision --> CodeAnchor : concerns
+
+Finding --> Decision : motivates\nabout
+Finding --> Hypothesis : confirms\nrefutes
+Finding --> SpecItem : violates
+Finding --> Convention : violates
+Finding --> "1..*" CodeAnchor : concerns
+
+Hypothesis --> Decision : about
+Hypothesis --> Convention : about
+Hypothesis --> Slot : about
+Hypothesis --> CodeAnchor : concerns
+
+Convention --> Project : applies_to
+Convention --> CodeAnchor : applies_to
+
+Slot --> Decision : realizes
+Slot -- Slot : refines\ncomplements {symmetric}
+note "Any stored class:\nK supersedes K (same class,\nfunctional, acyclic)" as NS
+@enduml
