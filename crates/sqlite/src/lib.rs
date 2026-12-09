@@ -1,5 +1,6 @@
 //! SQLite adapter of the `Store` port, layout v1 (ST-02 archi "SQLite adapter"; plan P-1, P-7 to P-11).
 
+mod edge;
 mod facet;
 mod index;
 
@@ -19,6 +20,8 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, Transactio
 
 /// `(category, field, normal, key, id)` of the facet index.
 pub type FacetRow = (String, String, bool, String, String);
+/// `(node, scope, rel, dir, class, other)` of the adjacency index, as text (`dir`: `out`/`in`).
+pub type EdgeRow = (String, String, String, String, String, String);
 
 /// Opening options.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -798,6 +801,26 @@ impl RecordIndex for SqliteStore {
     }
 }
 
+impl arbitre_core::EdgeIndex for SqliteStore {
+    async fn next(
+        &self,
+        bucket: &arbitre_core::Bucket<'_>,
+        after: Option<&arbitre_core::Row>,
+    ) -> Result<Option<arbitre_core::Row>, StoreError> {
+        let _ = (bucket, after);
+        todo!()
+    }
+
+    async fn node_info(&self, id: &str) -> Result<Option<arbitre_core::NodeInfo>, StoreError> {
+        let _ = id;
+        todo!()
+    }
+
+    async fn violations(&self) -> Result<Vec<arbitre_core::Violation>, StoreError> {
+        todo!()
+    }
+}
+
 impl TextIndex for SqliteStore {
     async fn search(&self, q: &TextQuery<'_>) -> Result<Vec<Hit>, StoreError> {
         self.read(|tx| index::search(tx, q))
@@ -813,6 +836,16 @@ impl SqliteStore {
     /// Test hook: rows of the facet index, sorted.
     pub fn facets(&self) -> Result<Vec<FacetRow>, StoreError> {
         self.read(facet::rows)
+    }
+
+    /// Test hook: rows of the adjacency index as text, `(node, scope, rel, dir, class, other)` sorted.
+    pub fn edge_rows(&self) -> Result<Vec<EdgeRow>, StoreError> {
+        todo!()
+    }
+
+    /// Empties the adjacency index and refills it from the log.
+    pub fn rebuild_edges(&self) -> Result<(), StoreError> {
+        todo!()
     }
 
     /// Empties the facet index and refills it from the log.

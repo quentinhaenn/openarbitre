@@ -286,6 +286,9 @@ pub(crate) fn map_apply(e: ItemApplyError) -> ActionError {
         ItemApplyError::Apply(ApplyError::Rejected(r)) => {
             ActionError::tool_error("write_rejected", format!("write rejected: {r:?}"))
         }
+        ItemApplyError::Apply(ApplyError::Violated(v)) => {
+            ActionError::tool_error("write_rejected", format!("write rejected: {v:?}"))
+        }
     }
 }
 

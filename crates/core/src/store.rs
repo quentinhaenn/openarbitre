@@ -100,6 +100,8 @@ pub enum Rejection {
 pub enum ApplyError {
     Rejected(Rejection),
     Store(StoreError),
+    /// A local write broke a declared graph constraint (`edge_index::CONSTRAINTS`); nothing written.
+    Violated(alloc::vec::Vec<crate::edge_index::Violation>),
 }
 
 impl From<StoreError> for ApplyError {

@@ -269,3 +269,23 @@ impl RecordIndex for SimStore {
             .collect())
     }
 }
+
+impl crate::edge_index::EdgeIndex for SimStore {
+    async fn next(
+        &self,
+        bucket: &crate::edge_index::Bucket<'_>,
+        after: Option<&crate::edge_index::Row>,
+    ) -> Result<Option<crate::edge_index::Row>, StoreError> {
+        let _ = (bucket, after);
+        todo!()
+    }
+
+    async fn node_info(&self, id: &str) -> Result<Option<crate::edge_index::NodeInfo>, StoreError> {
+        let _ = id;
+        todo!()
+    }
+
+    async fn violations(&self) -> Result<Vec<crate::edge_index::Violation>, StoreError> {
+        todo!()
+    }
+}
