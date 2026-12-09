@@ -1,0 +1,56 @@
+{
+  "feature": "ST-124 — edges from a project to its global notes, contradictions across them",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "audit 2026-12-09, ch.3.1 pts 1,4,5; Design A pt 1",
+  "cycle": "full",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-124/01_story.md"
+    },
+    "2_specs": {
+      "status": "skipped",
+      "note": "AC in 01_story.md; crosses only memory and its wiring"
+    },
+    "3_architecture": {
+      "status": "skipped"
+    },
+    "4_devil_advocate": {
+      "status": "pending"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-124/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "ddd_zone": "full",
+  "plan": {
+    "effort": "size M, about 3 h with agents",
+    "delivery": "epic 3C",
+    "watch": "UI sides stay in chantier 6; Part incremental falls back to full on global writes (known ceiling)"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "cross-scope edges"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "contradictions project union global"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "sides of a question"
+    }
+  }
+}

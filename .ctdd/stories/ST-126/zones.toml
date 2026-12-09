@@ -1,0 +1,5 @@
+# ST-126 zones: memory stays Full (default); wiring Std.
+Std = [
+  "crates/cli/src/wiring/arbitre_memory.rs",
+]
+Gen = []

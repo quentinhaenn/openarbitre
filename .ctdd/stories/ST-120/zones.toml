@@ -1,0 +1,5 @@
+# ST-120 zones: memory, core and authorization are not listed, so they stay Full (the default).
+Std = [
+  "crates/cli/src/wiring/arbitre_memory.rs",
+]
+Gen = []

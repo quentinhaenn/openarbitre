@@ -1,0 +1,57 @@
+{
+  "feature": "ST-123 — notes anchored to a symbol, fresh by its body hash",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "audit 2026-12-09, ch.2.2 pt 3, Design A pt 2",
+  "cycle": "full",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-123/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-123/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-123/03_archi.md"
+    },
+    "4_devil_advocate": {
+      "status": "pending"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-123/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "ddd_zone": "full",
+  "plan": {
+    "effort": "size M, about 3 h with agents",
+    "delivery": "epic 3B, one PR",
+    "watch": "blocked by chantier 2 (symbol_id, body_hash); key texts are stored, old ids must not change"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "Locator Symbol and Spec"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "pure freshness over anchors"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "wiring evidence and reader"
+    }
+  }
+}
