@@ -6,7 +6,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use arbitre_agents::{setup, triage};
 use arbitre_core::{
     ActionDescriptor, ActionError, Author, ModuleStore, Principal, Schema, Value, check_principal,
-    conforms, decode, encode,
+    conforms, decode, encode, fill_defaults,
 };
 use arbitre_sqlite::SqliteStore;
 use serde_json::{Value as Json, json};
@@ -34,7 +34,7 @@ pub fn arguments(action: &ActionDescriptor, args: Option<&Json>) -> Result<Value
             invalid("arguments: only objects, strings, integers, booleans, lists")
         })?,
     };
-    let Value::Object(mut o) = given else {
+    let Value::Object(o) = given else {
         return Err(invalid("arguments must be an object"));
     };
     if let Some(k) = o.keys().find(|k| props.iter().all(|p| &p.name != *k)) {
@@ -43,23 +43,17 @@ pub fn arguments(action: &ActionDescriptor, args: Option<&Json>) -> Result<Value
             format!("unknown argument {k}"),
         ));
     }
-    for p in props {
-        if o.contains_key(&p.name) {
-            continue;
-        }
-        match &p.schema {
-            Schema::Boolean => o.insert(p.name.clone(), Value::Bool(false)),
-            Schema::List(_) => o.insert(p.name.clone(), Value::List(Vec::new())),
-            _ if p.required => {
-                return Err(ActionError::usage(
-                    "missing_option",
-                    format!("missing argument {}", p.name),
-                ));
-            }
-            _ => None,
-        };
+    let input = fill_defaults(action, Value::Object(o)).map_err(|e| invalid(e.0))?;
+    if let Value::Object(filled) = &input
+        && let Some(p) = props
+            .iter()
+            .find(|p| p.required && !filled.contains_key(&p.name))
+    {
+        return Err(ActionError::usage(
+            "missing_option",
+            format!("missing argument {}", p.name),
+        ));
     }
-    let input = Value::Object(o);
     conforms(&action.input, &input).map_err(invalid)?;
     Ok(input)
 }

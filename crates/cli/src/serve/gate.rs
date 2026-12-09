@@ -345,6 +345,7 @@ pub fn go(ctx: &Ctx, run: &Run, action: &ActionDescriptor, body: &Value) -> Outc
     let input = get(body, "input")
         .cloned()
         .ok_or_else(|| ActionError::usage("input_invalid", "input is missing"))?;
+    // Kept: `run.call` is a double in the gate tests that skips the Dispatcher, so the 400 comes here.
     conforms(&action.input, &input).map_err(|m| ActionError::usage("input_invalid", m))?;
     let id = text(&input, "id");
     let card = id.map(|id| read_card(run, id)).transpose()?.flatten();

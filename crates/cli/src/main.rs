@@ -2,7 +2,6 @@ mod calendar_cmd;
 mod call;
 mod cli;
 mod clock;
-#[allow(dead_code)] // skeleton (ST-107): wired by T-3
 mod dispatch;
 mod mcp;
 mod modules;
@@ -160,6 +159,7 @@ fn run(args: &[OsString], scan: PreScan) -> Done {
     }
     let catalog = modules::catalog(&modules, |m| enabled.contains(m))
         .expect("a subset of a valid build is valid");
+    // Early exit before the store opens (RG-STA1-9.3); the Dispatcher checks the rest.
     let refused = pilot_called(args, &catalog).and_then(|a| {
         check_principal(a, &call::principal_of(Author::CliUser, call::caller())).err()
     });

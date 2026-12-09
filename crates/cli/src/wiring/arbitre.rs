@@ -50,7 +50,6 @@ pub struct Env<'a> {
 
 impl Env<'_> {
     /// The dispatcher for an inner call: same store, clock and author; the caller passes `self.principal`.
-    #[allow(dead_code)] // skeleton (ST-107): used by T-3
     pub fn dispatcher(&self) -> crate::dispatch::Dispatcher<'_> {
         crate::dispatch::Dispatcher {
             modules: self.modules,
