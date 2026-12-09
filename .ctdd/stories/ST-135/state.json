@@ -1,0 +1,42 @@
+{
+  "feature": "ST-135 \u2014 agents: launcher and process hardening",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
+  "cycle": "full",
+  "current_phase": 1,
+  "phases": {
+    "1_story": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-135/01_story.md"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-135/04_plan.md"
+    },
+    "6_implementation": {
+      "status": "todo"
+    }
+  },
+  "plan": {
+    "effort": "size S, about 1.5 h with agents",
+    "delivery": "one PR; owner session writes the red tests per task, then one fresh coder makes them green (docs/decisions/tests-first-coder.md)",
+    "watch": "see 04_plan.md"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "env sanitiser",
+      "at": "2026-12-09T00:00:00+00:00"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "dash-led resume message",
+      "at": "2026-12-09T00:00:00+00:00"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "process group kill",
+      "at": "2026-12-09T00:00:00+00:00"
+    }
+  }
+}

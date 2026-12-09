@@ -1,0 +1,3 @@
+# ST-132 zones: seal and verify decide whether a coder cheated; Full by default (uncovered), only tests and fixtures lowered.
+Std = ["crates/ctdd/tests/lock.rs"]
+Gen = []

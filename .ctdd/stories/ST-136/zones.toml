@@ -1,0 +1,2 @@
+# ST-136 zones: authorization, nothing lowered. Uncovered files stay Full.
+Gen = ["crates/cli/src/wiring/agents_triage_tests.rs"]

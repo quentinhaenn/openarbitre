@@ -1,0 +1,70 @@
+# Refonte, chantier 4: C-TDD compiler (`crates/ctdd`) and agent governance and router (`crates/agents`)
+
+Source: `.ctdd/cadre/audit-2026-12-09.md` chapter 4 (4.1 to 4.3), Designs C and D, Part III chantier 4. Rules: `docs/decisions/engine-first-refonte.md`, `docs/decisions/tests-first-coder.md`. Planning only: ids ST-130 to ST-139 all used. Everything is revocable.
+
+Method per epic: the owner session writes each story's skeleton and its red tests per task (named in each `04_plan.md`), in its own commit; then ONE fresh coder agent makes the whole epic green without touching a test; the owner runs `git diff --name-only <start>..HEAD` on return.
+
+## Audit verdicts (chapter 4)
+| Finding | Verdict | Story |
+|---|---|---|
+| 4.1.1 specs may omit RG/INV | confirmed for INV/CASE; RG already refused (`precheck.rs:34`) | ST-130, 131 |
+| 4.1.2 plan may not cover 100% | confirmed for INV; RG partly false | ST-131 |
+| 4.1.3 architecture/zones not compiled | confirmed | ST-133 |
+| 4.1.4 skeleton to code black hole | confirmed | ST-132 |
+| 4.1.5 keys unscoped | confirmed (4 categories) | ST-134 |
+| 4.1.5 symlinks in `agents_story_docs.rs` | false: file absent, `agents_phase_docs.rs` already refuses symlinks (`agents_progress.rs:312-330`) | none |
+| 4.2 static role mapping | confirmed (`role.rs`, `agents_session.rs:803-808`) | ST-137, 138 |
+| 4.2 no quota use | confirmed; the file is `limit.rs` | ST-138 |
+| 4.3.1 empty `ARBITRE_SESSION` skips gates | confirmed (`call.rs:16`, `mcp/call.rs:134`); residual for shell-holding roles by design | ST-136 |
+| 4.3.2 `session.register` | false: no such action | none |
+| 4.3.2 `session.send` `origin: "system"` | false: pilot only, origin literal `pilot` | none |
+| Part III "add `ARBITRE_SESSION_TOKEN`" | already exists (`agents_session.rs:46`) | none |
+| 4.3.3 env leak | confirmed (`claude_code.rs:38`) | ST-135 |
+| 4.3.3 option injection | partly false (prompt after `--`, model validated); resume message confirmed | ST-135 |
+| 4.3.3 kill without process group | false for the envelope (`agents_exec.rs:518`), confirmed for the adapter (`claude_code.rs:202`) | ST-135 |
+| Part III pre-injection of the code pack | confirmed missing, blocked on chantiers 2 and 3 | ST-139 |
+
+## Epics, stories, tasks
+### E4.1 The compiler (`crates/ctdd`, new pure crate; audit order 1)
+- ST-130 extract the story contract (light): T-1 skeleton, T-2 extraction, T-3 agents `sheet.rs` onto the crate.
+- ST-131 100 percent traceability matrix (full): T-1 trace pass, T-2 wire into sheet and da submits, T-3 contract.
+- ST-132 skeleton_lock seals the red tests (full): T-1 locks, T-2 seal at skeleton end, T-3 verify in code, T-4 wire.
+- ST-133 compiled contract for Decision-Diff (light): T-1 compile, T-2 `ctdd.compile` action.
+- Closing: the coder receives the committed skeletons of `crates/ctdd` and agents precheck, all red tests of ST-130..133, order 130, 131, 132, 133, "make green, touch no test", and reads skeleton and tests only.
+
+### E4.2 Governance and confinement (`crates/agents`, audit order 2)
+- ST-134 store keys scoped by project (light): T-1 helper, T-2 chantier and phase_verdict, T-3 epic and milestone, T-4 legacy adoption.
+- ST-135 launcher and process hardening (full): T-1 env sanitiser, T-2 dash-led resume message, T-3 process group kill.
+- ST-136 confinement gates in the dispatcher (full): T-1 gate as dispatcher check, T-2 principal from token, T-3 remove the MCP-only gate.
+- Closing: the coder receives the three skeletons, the red tests of ST-134..136, order 134, 135, 136; ST-136 starts only when chantier 1 is on `main`.
+
+### E4.3 Difficulty router (`crates/agents/src/router.rs`, audit order 3)
+- ST-137 three-tier router, pure (light): T-1 types and tier, T-2 tier to declaration and pins.
+- ST-138 escalation, quota mode, launch wiring (full): T-1 quota mode, T-2 escalation by round, T-3 launch wiring, T-4 tier settings.
+- Closing: the coder receives `router.rs` and wiring skeletons and all red tests of ST-137 and ST-138; reads those only.
+
+### E4.4 Context pack (audit chantier 4 item 2, last bullet)
+- ST-139 code pack pre-injected per task (full): T-1 pack type and prompt section, T-2 assemble from sources, T-3 launch wiring.
+- Closing: the coder receives the `pack.rs` skeleton, the fake ports and the red tests; real sources wait for chantiers 2 and 3.
+
+## Dependencies on other chantiers
+| Story | Needs | Kind |
+|---|---|---|
+| ST-130, 131, 134, 135, 137 | nothing | free to start now |
+| ST-132 | chantier 2 `body_hash` and `verify_task_bounds` | soft: text normaliser until then (RG-132-4) |
+| ST-133 | chantier 1 Dispatcher (action only); chantier 2 consumes the output | soft |
+| ST-136 | chantier 1 `Principal` and unified `Dispatcher` | hard |
+| ST-138 | ST-137; chantier 2 `fan_in` | `fan_in` soft (`None` gives Tier 2) |
+| ST-139 | ST-130, ST-132, chantier 2 `code.slice`, chantier 3 `memory.context_for` | hard for real sources, fakes before |
+
+Suggested order: 130, 131, 135, 134, 137, 132, 133, 138, 136 (after chantier 1), 139 (after 2 and 3).
+
+## Open questions for the pilot
+1. `crates/ctdd` is a pure foundation-level crate used by `agents` and `cli`: acceptable under "modules depend on the foundation only"? (Plan assumes yes, a foundation amendment.)
+2. Tier 3 default: audit says opus/high, standing rule says Opus at effort medium; plan defaults `opus/medium`, settable (ST-138).
+3. `libc` in `crates/agents` for the group kill: plan avoids it (`process_group` plus `kill`); say if you prefer the crate.
+4. Does `claude --bg --resume <ref> -- <message>` accept `--`? Needs a live check before ST-135 T-2 merges.
+5. Under ST-136 a no-session CLI is `LocalCli`, not the pilot: chantier 5 must give the pilot's terminal a path to orchestrator threads.
+6. Fan-in threshold (`HIGH_FAN_IN = 3`) and Tier 1 for `Std` zones with zero callers (the audit is ambiguous) are my choices.
+7. `verify_task_bounds` owner: chantier 2 (diff) or ST-132 (ctdd)? Plan writes it in ctdd and delegates when chantier 2 lands.
+8. `03_architecture.md` compile: plan stops at task `Files`/`Symbols` scope; the audit gives no richer grammar.

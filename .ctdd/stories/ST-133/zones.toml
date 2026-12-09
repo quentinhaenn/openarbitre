@@ -1,0 +1,3 @@
+# ST-133 zones: pure compile and a read-only action; nothing authorizes.
+Std = ["crates/ctdd/src/compile.rs"]
+Gen = ["crates/cli/src/wiring/ctdd.rs", "crates/cli/src/wiring/ctdd_tests.rs"]

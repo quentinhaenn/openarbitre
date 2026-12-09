@@ -1,0 +1,3 @@
+# ST-134 zones: record keys of the module; Std (data shape, no authorization).
+Std = ["crates/agents/src/key.rs", "crates/cli/src/wiring/agents_chantier.rs", "crates/cli/src/wiring/agents_phase_docs.rs", "crates/cli/src/wiring/agents_epic.rs", "crates/cli/src/wiring/agents_dates.rs"]
+Gen = []
