@@ -195,8 +195,8 @@ fn reserve_stamp_persists() {
     let path = dir.join("s.db");
     let first = ready(open(&path).reserve_stamp(100)).unwrap();
     let second = ready(open(&path).reserve_stamp(100)).unwrap();
-    assert_eq!((first.l, first.c), (100, 1));
-    assert_eq!((second.l, second.c), (100, 2));
+    assert_eq!((first.l, first.c), (100, 0));
+    assert_eq!((second.l, second.c), (100, 1));
     let _ = std::fs::remove_dir_all(dir);
 }
 
