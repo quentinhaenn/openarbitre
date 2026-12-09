@@ -425,6 +425,24 @@ fn colliding_orphan_seen_rolls_back_a_received_write() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// RG-108-2.1: a `Corrupted` from the marker update inside `check_all` poisons the handle.
+#[test]
+fn check_all_poisons_on_corrupted_marker() {
+    let (dir, path) = build("dmg-marker");
+    let store = open(&path);
+    ready(store.apply_local(1000, &[lc("a", "4")])).unwrap(); // past the marker: `advance` writes
+    raw(
+        &path,
+        "CREATE TRIGGER stop BEFORE UPDATE ON device BEGIN SELECT RAISE(ABORT, 'boom'); END;",
+    );
+    let first = store.check_all().unwrap_err();
+    assert!(matches!(first, StoreError::Corrupted(_)), "{first:?}");
+    raw(&path, "DROP TRIGGER stop;"); // the fault is gone: only the poison can fail the next call
+    assert_eq!(store.check_all().unwrap_err(), first, "same damage again");
+    assert_eq!(ready(store.device()).unwrap_err(), first, "poisoned handle");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// Incremental open check: damage to rows checked by an earlier open is found by `check_all`
 /// (not by `open`); damage to writes added since is refused at open.
 #[test]

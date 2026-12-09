@@ -178,7 +178,7 @@ impl SqliteStore {
     pub fn check_all(&self) -> Result<(), StoreError> {
         let device = self.device;
         let top = self.read(|tx| check(tx, device, 0))?;
-        advance(&self.conn.borrow(), top)
+        self.exec(TransactionBehavior::Immediate, |tx| advance(tx, top))
     }
 
     /// Test hook: settings in effect on this connection.

@@ -183,38 +183,24 @@ fn match_expr(words: &[String]) -> Option<String> {
 /// partition, but only when the query has no longer word.
 pub(crate) fn search(tx: &Transaction, q: &TextQuery<'_>) -> Result<Vec<Hit>, StoreError> {
     let words = words(q.text);
-    let expr = match_expr(&words);
+    let Some(expr) = match_expr(&words) else {
+        return scan(tx, q, &words);
+    };
     let (after_score, after_id) = q.after.map_or((Sql::Null, Sql::Null), |h| {
         (Sql::Real(h.score), Sql::Text(h.id.clone()))
     });
-    let mut params = vec![
+    let params = vec![
         Sql::Text(q.partition.into()),
         Sql::Integer(i64::from(q.include_withdrawn)),
         after_score,
         after_id,
         Sql::Integer(i64::try_from(q.limit).unwrap_or(i64::MAX)),
+        Sql::Text(expr),
     ];
-    let inner = match &expr {
-        Some(e) => {
-            params.push(Sql::Text(e.clone()));
-            format!(
-                "SELECT id, bm25({TABLE}) AS score FROM {TABLE}
-                 WHERE {TABLE} MATCH ?6 AND partition = ?1 AND (?2 = 1 OR withdrawn = 0)"
-            )
-        }
-        None => {
-            let mut sql = format!(
-                "SELECT id, 0.0 AS score FROM {TABLE} WHERE partition = ?1 AND (?2 = 1 OR withdrawn = 0)"
-            );
-            for w in &words {
-                params.push(Sql::Text(w.clone()));
-                sql += &format!(" AND instr(lower(text), ?{}) > 0", params.len());
-            }
-            sql
-        }
-    };
     let sql = format!(
-        "SELECT id, score FROM ({inner})
+        "SELECT id, score FROM (
+             SELECT id, bm25({TABLE}) AS score FROM {TABLE}
+             WHERE {TABLE} MATCH ?6 AND partition = ?1 AND (?2 = 1 OR withdrawn = 0))
          WHERE ?3 IS NULL OR score > ?3 OR (score = ?3 AND id > ?4)
          ORDER BY score, id LIMIT ?5"
     );
@@ -228,6 +214,37 @@ pub(crate) fn search(tx: &Transaction, q: &TextQuery<'_>) -> Result<Vec<Hit>, St
     .map_err(map)?
     .collect::<Result<_, _>>()
     .map_err(map)
+}
+
+/// Rows of the partition by id whose text contains any of `words` (all rows when none).
+// ponytail: full partition scan; upgrade: an indexed lowercase column.
+fn scan(tx: &Transaction, q: &TextQuery<'_>, words: &[String]) -> Result<Vec<Hit>, StoreError> {
+    let mut st = tx
+        .prepare(&format!(
+            "SELECT id, text FROM {TABLE}
+             WHERE partition = ?1 AND (?2 = 1 OR withdrawn = 0) ORDER BY id"
+        ))
+        .map_err(map)?;
+    let rows = st
+        .query_map((q.partition, i64::from(q.include_withdrawn)), |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
+        .map_err(map)?;
+    let mut hits = Vec::new();
+    for row in rows {
+        if hits.len() >= q.limit {
+            break;
+        }
+        let (id, text) = row.map_err(map)?;
+        if q.after.is_some_and(|h| id <= h.id) {
+            continue;
+        }
+        let lower = text.to_lowercase();
+        if words.is_empty() || words.iter().any(|w| lower.contains(w.as_str())) {
+            hits.push(Hit { id, score: 0.0 });
+        }
+    }
+    Ok(hits)
 }
 
 /// Rows of the table, `(id, partition, withdrawn, text)` by id (tests: rebuild equals upkeep).
