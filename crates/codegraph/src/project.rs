@@ -352,6 +352,9 @@ impl Project {
                 EdgeKind::Calls | EdgeKind::UsesType | EdgeKind::Implements
             ) {
                 rev.entry(e.to.as_str()).or_default().push(e.from.as_str());
+                for c in &e.candidates {
+                    rev.entry(c.as_str()).or_default().push(e.from.as_str());
+                }
             }
         }
         let mut seen: BTreeSet<&str> = seeds.iter().copied().collect();
