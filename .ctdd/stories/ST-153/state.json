@@ -1,0 +1,53 @@
+{
+  "feature": "ST-153 — PRs list: status icons, distinct checks states, project scope, instant last-known view, Overview KPI",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "audit 2026-12-09, chantier 6 (.ctdd/cadre/refonte-6-epics.md)",
+  "cycle": "light",
+  "epic": "E6-B",
+  "current_phase": 1,
+  "phases": {
+    "1_story": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-153/01_story.md"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-153/04_plan.md"
+    },
+    "6_implementation": {
+      "status": "todo"
+    }
+  },
+  "plan": {
+    "effort": "size M, about 2 h with agents",
+    "delivery": "one PR; the owner session writes the red tests per task in their own commit, then one fresh coder per epic makes them green (docs/decisions/tests-first-coder.md)",
+    "watch": "see 04_plan.md and the epic's Coder brief"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "PR state and icon",
+      "at": "2026-12-09T00:00:00+00:00"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "checks: none differs from running",
+      "at": "2026-12-09T00:00:00+00:00"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "last-known view and Refresh feedback",
+      "at": "2026-12-09T00:00:00+00:00"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "scope the list to the current project",
+      "at": "2026-12-09T00:00:00+00:00"
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "Overview PR KPI",
+      "at": "2026-12-09T00:00:00+00:00"
+    }
+  }
+}

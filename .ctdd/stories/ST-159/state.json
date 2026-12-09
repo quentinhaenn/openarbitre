@@ -1,0 +1,60 @@
+{
+  "feature": "ST-159 — Sandbox preview: isolated serve, simulated presence on a marked store, scripted agent journeys",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "audit 2026-12-09, chantier 6 (.ctdd/cadre/refonte-6-epics.md)",
+  "cycle": "full",
+  "epic": "E6-E",
+  "current_phase": 1,
+  "phases": {
+    "1_story": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-159/01_story.md"
+    },
+    "2_specs": {
+      "status": "todo"
+    },
+    "4_architecture": {
+      "status": "todo"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-159/04_plan.md"
+    },
+    "5b_devils_advocate": {
+      "status": "todo"
+    },
+    "5c_skeleton": {
+      "status": "todo"
+    },
+    "6_implementation": {
+      "status": "todo"
+    }
+  },
+  "plan": {
+    "effort": "size L, about 4 h with agents",
+    "delivery": "one PR; the owner session writes the red tests per task in their own commit, then one fresh coder per epic makes them green (docs/decisions/tests-first-coder.md)",
+    "watch": "see 04_plan.md and the epic's Coder brief"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "sandbox store: created marked, copy never touches the source",
+      "at": "2026-12-09T00:00:00+00:00"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "simulated presence only on a sandbox store",
+      "at": "2026-12-09T00:00:00+00:00"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "Google writes cut in the sandbox",
+      "at": "2026-12-09T00:00:00+00:00"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "journey files and the agent runner brief",
+      "at": "2026-12-09T00:00:00+00:00"
+    }
+  }
+}

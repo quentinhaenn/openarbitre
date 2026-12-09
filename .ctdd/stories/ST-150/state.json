@@ -1,0 +1,48 @@
+{
+  "feature": "ST-150 — UI-input guard: every (action, input) the interface sends conforms to the server schema",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "audit 2026-12-09, chantier 6 (.ctdd/cadre/refonte-6-epics.md)",
+  "cycle": "light",
+  "epic": "E6-A",
+  "current_phase": 1,
+  "phases": {
+    "1_story": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-150/01_story.md"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-150/04_plan.md"
+    },
+    "6_implementation": {
+      "status": "todo"
+    }
+  },
+  "plan": {
+    "effort": "size M, about 2 h with agents",
+    "delivery": "one PR; the owner session writes the red tests per task in their own commit, then one fresh coder per epic makes them green (docs/decisions/tests-first-coder.md)",
+    "watch": "see 04_plan.md and the epic's Coder brief"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "call parser and observer in api.ts",
+      "at": "2026-12-09T00:00:00+00:00"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "canonical dump and committed fixture",
+      "at": "2026-12-09T00:00:00+00:00"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "cases table and uncovered ledger",
+      "at": "2026-12-09T00:00:00+00:00"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "Rust test: fill_defaults plus conforms on each pair",
+      "at": "2026-12-09T00:00:00+00:00"
+    }
+  }
+}

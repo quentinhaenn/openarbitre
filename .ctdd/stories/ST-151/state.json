@@ -1,0 +1,65 @@
+{
+  "feature": "ST-151 — Gesture contract and pilot-screen bugs: string versions, no empty fingerprint, setup lock, terminal styles, Google return",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "audit 2026-12-09, chantier 6 (.ctdd/cadre/refonte-6-epics.md)",
+  "cycle": "full",
+  "epic": "E6-A",
+  "current_phase": 1,
+  "phases": {
+    "1_story": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-151/01_story.md"
+    },
+    "2_specs": {
+      "status": "todo"
+    },
+    "4_architecture": {
+      "status": "todo"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-151/04_plan.md"
+    },
+    "5b_devils_advocate": {
+      "status": "todo"
+    },
+    "5c_skeleton": {
+      "status": "todo"
+    },
+    "6_implementation": {
+      "status": "todo"
+    }
+  },
+  "plan": {
+    "effort": "size M, about 2 h with agents",
+    "delivery": "one PR; the owner session writes the red tests per task in their own commit, then one fresh coder per epic makes them green (docs/decisions/tests-first-coder.md)",
+    "watch": "see 04_plan.md and the epic's Coder brief"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "seen.version stays a decimal string",
+      "at": "2026-12-09T00:00:00+00:00"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "no gesture without a fingerprint",
+      "at": "2026-12-09T00:00:00+00:00"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "validate survives a throwing send, panel unlocks",
+      "at": "2026-12-09T00:00:00+00:00"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "xterm style adoption is idempotent and undoable",
+      "at": "2026-12-09T00:00:00+00:00"
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "Google connection resumes after the OAuth redirect",
+      "at": "2026-12-09T00:00:00+00:00"
+    }
+  }
+}

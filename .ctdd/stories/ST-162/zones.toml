@@ -1,0 +1,4 @@
+# ST-162 zones: Full = authorization surface of the story, Std = the rest; see 01_story.md.
+Full = []
+Std = ["scripts/lib/ci_paths.py", "scripts/lib/test_ci.py", ".github/workflows/diff-check.yml", ".github/workflows/judge.yml", ".github/workflows/judge-binary.yml", "docs/decisions/ci-solo-fast.md"]
+Gen = []

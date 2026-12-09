@@ -1,0 +1,4 @@
+# ST-157 zones: Full = authorization surface of the story, Std = the rest; see 01_story.md.
+Full = []
+Std = ["crates/web/ui/src/gantt.ts", "crates/web/ui/src/gantt.test.ts", "crates/web/ui/src/terminal.ts", "crates/web/ui/src/terminal.test.ts", "crates/web/ui/src/screens/Gantt.tsx", "crates/web/ui/src/screens/TerminalDock.tsx"]
+Gen = []
