@@ -267,3 +267,42 @@ fn a_language_without_structure_adds_nothing() {
         Structure::default()
     );
 }
+
+#[test]
+fn cfg_all_test_module_is_hidden_from_public_api() {
+    assert_eq!(
+        items("#[cfg(all(test, unix))]\npub mod t { pub fn a() {} }\n"),
+        []
+    );
+    // Wrong case: `.contains("cfg(test)")` misses `all(test, ..)`.
+}
+
+#[test]
+fn cfg_not_test_module_is_kept() {
+    assert_eq!(
+        items("#[cfg(not(test))]\npub mod v { pub fn c() {} }\n"),
+        [
+            item("mod", "v", "pub mod v"),
+            item("fn", "v::c", "pub fn c ( )")
+        ]
+    );
+    // Wrong case: `not(test)` taken as test. Pin: passes before the change.
+}
+
+#[test]
+fn doc_text_is_not_a_cfg() {
+    assert_eq!(
+        items("#[doc = \"cfg(test)\"]\npub fn f() {}\n"),
+        [item("fn", "f", "pub fn f ( )")]
+    );
+    // Wrong case: substring match hides `f`.
+}
+
+#[test]
+fn cfg_any_test_is_kept() {
+    assert_eq!(
+        items("#[cfg(any(test, unix))]\npub fn d() {}\n"),
+        [item("fn", "d", "pub fn d ( )")]
+    );
+    // Wrong case: `any(test, ..)` taken as test. Pin: passes before the change.
+}

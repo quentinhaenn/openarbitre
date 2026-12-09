@@ -3,7 +3,7 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "refonte chantier 2, audit 2026-12-09",
   "cycle": "light",
-  "current_phase": 4,
+  "current_phase": 6,
   "phases": {
     "1_story": {
       "status": "done",
@@ -12,6 +12,14 @@
     "4_plan": {
       "status": "to_validate",
       "file": ".ctdd/stories/ST-116/04_plan.md"
+    },
+    "6_red": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-116/06_red.md"
+    },
+    "7_brief": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-116/07_coder_brief.md"
     }
   },
   "ddd_zone": "std",
@@ -23,11 +31,11 @@
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "public API walk skips by codegraph is_test"
+      "note": "public API walk skips by codegraph is_test (red: 2 tests, 2 pins)"
     },
     "T-2": {
       "status": "todo",
-      "note": "macro_rules bodies reach the invariants reader"
+      "note": "macro_rules bodies reach the invariants reader (red: 5 tests, 2 pins)"
     }
   }
 }
