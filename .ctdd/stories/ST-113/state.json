@@ -3,7 +3,7 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "refonte chantier 2, audit 2026-12-09",
   "cycle": "light",
-  "current_phase": "7_coder_brief",
+  "current_phase": "done",
   "phases": {
     "1_story": {
       "status": "done",
@@ -30,19 +30,19 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
+      "status": "done",
       "note": "resolve FileIndexes into a project graph"
     },
     "T-2": {
-      "status": "todo",
+      "status": "done",
       "note": "map and symbol"
     },
     "T-3": {
-      "status": "todo",
+      "status": "done",
       "note": "slice"
     },
     "T-4": {
-      "status": "todo",
+      "status": "done",
       "note": "impact"
     }
   }
