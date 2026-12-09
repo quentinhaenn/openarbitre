@@ -29,7 +29,7 @@ Notation: $V$ stored nodes, $E$ stored triples, $R(c)$ the scopes caller $c$ may
 
 ## 2.1 Facts and index
 
-Triples are facts: records of the store's write log, synced between devices, identified by text ids. Traversal never reads them; it reads a **local index** derived from them and rebuildable at any time. Because the index is derived and local, it may use local integers and cache derived values (`head`) without breaking INV-KG-11, which forbids derived states among facts.
+Triples are facts: records of the store's write log, synced between devices, identified by text ids. Traversal never reads them; it reads an **index** derived from them, kept by the store in its own database and updated **in the same transaction as the write**, like the store's full-text and facet indexes. It is never stale and needs no catch-up. Because it is derived and local, it may use local integers and cache derived values (`head`) without breaking INV-KG-11, which forbids derived states among facts. The module reads it through a foundation port (`next(bucket, after)`, `head(node)`), with an in-memory version for tests; the algorithms stay in the module.
 
 ```sql
 CREATE TABLE key (                     -- interning: one local integer per text id
@@ -40,7 +40,7 @@ CREATE TABLE key (                     -- interning: one local integer per text 
 CREATE TABLE node (                    -- stored nodes only
   k     INTEGER PRIMARY KEY,           -- key.k
   class INTEGER NOT NULL,
-  scope INTEGER NOT NULL,              -- key.k of the project, 0 = environment
+  scope INTEGER NOT NULL,              -- key.k of `env:<e>` or `project:<p>`
   head  INTEGER NOT NULL               -- active head of its supersedes chain
 ) WITHOUT ROWID;
 
@@ -228,7 +228,7 @@ Not a walk: full-text search on the statements of the scopes in $R(c)$, one list
 
 # 7. Validation
 
-At write, a batch is checked against the facts plus the batch. After a merge, the triples new to this device (the merge returns them) are checked against the merged facts; a violation there becomes a `Question` that `raises` the nodes involved.
+Checks on single facts (classes, polarity, scopes) run in the module before the write. Checks that need the graph run **inside the write's transaction**, during the index update, against the committed state: the constraints are declared per relation as data (acyclic, functional, inverse functional, at most one active in), so the store checks them without knowing the model. A local write that violates one is rolled back whole: no race between check and write. A write received by a merge cannot be refused without blocking sync: it is kept, and the violation is returned to the module, which writes one `Question` (as `system`, id = hash of the sorted conflicting triple ids, so two devices merging the same writes produce the same Question) that `raises` the nodes involved.
 
 \begin{algorithm}[H]
 \caption{Acyclicity of a relation on insertion}

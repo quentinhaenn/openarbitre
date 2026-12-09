@@ -2,26 +2,29 @@
 
 Specs: `.ctdd/cadre/kg-model/kg-model.md` (model, INV-KG-1 to 13) and `kg-traversal.md` (index, automata, search, validation). Both were worked out with the pilot on 2026-12-09; the PDFs are built from them. A plan cites their sections and invariants instead of restating them.
 
-This replaces the plan of PR #383 (ST-120 to ST-126, written against the v1 memory). ST-123 to ST-126 are withdrawn; ST-120 to ST-122 are reused for the three stories below.
+This replaces the plan of PR #383 (ST-120 to ST-126, written against the v1 memory). ST-124 to ST-126 are withdrawn; ST-120 to ST-123 are reused for the four stories below.
 
 ## Pilot decisions (2026-12-09)
 - Model and traversal: the two documents above.
 - Supersedes chains: index rows keyed under the chain's head (choice a).
 - `LocalCli` reads the whole environment; it writes only into a named project or at environment level, never without an explicit scope.
 - v1 knowledge data is not migrated: the store starts empty for the knowledge graph (it was mostly interface findings).
-- Fewer stories: three, one coder each.
+- Fewer stories: four, one coder each (the removal of v1 split out after the devil's advocate).
+- The graph index lives in the store's database, updated in the write's transaction, behind a foundation port; graph constraints are checked there (devil's advocate B4, B5; pilot, 2026-12-10).
+- The agents setup and the knowledge screens stay broken until chantier 6 (no compatibility `assert` action).
 
 ## Stories
 | Story | Content | Depends on |
 |---|---|---|
-| ST-120 model and validation | classes, relations, provenance, facts in the store, pure validation, `R(c)` from the principal | chantier 1 (`Principal`) |
-| ST-121 index and traversal | local index (`key`, `node`, `adj`), heads, catch-up, algorithms 1, 2, 4, the three automata, `context_for` | ST-120 |
-| ST-122 actions, questions, removal of v1 | catalogue actions, `Question` nodes, violations found at catch-up become Questions, v1 knowledge code and actions removed | ST-120, ST-121 |
+| ST-120 model and validation | classes, relations, scope `(environment, project?)`, `by`, traces, facts in the store, single-fact validation, `R(c)` from the principal | chantier 1 (`Principal`) |
+| ST-121 index and traversal | foundation port and store-kept index (`key`, `node`, `adj`), heads, graph constraints in the write's transaction, full-text on statements, algorithms 1, 2, 4, the three automata, `context_for` | ST-120 |
+| ST-122 actions and questions | catalogue actions over v2, `Question` nodes, merge violations become Questions | ST-120, ST-121 |
+| ST-123 removal of v1 | v1 knowledge code, actions, groups, v1 text index and facets, agents prompts and allowed actions, snapshots, old tests | ST-122 |
 
 ## Kept untouched in `crates/memory`
-The project registry (`project.set/list/remove`), membership (`membership.rs`, used by plan, forecast, pilot) and pilot groups (`record::Group`, `answer::is_group_item`). They are not knowledge; the model references `Project` from this registry.
+The project registry (`project.set/list/remove`) and membership (`membership.rs`, used by plan, forecast, pilot). They are not knowledge; the model references `Project` from this registry. Pilot groups go with v1: their only producer is the v1 reconcile.
 
 ## Out of scope (later chantiers)
-- Interface: `Knowledge.tsx` and the questions screen call v1 actions; they break until chantier 6, which rebuilds them on the v2 actions.
+- Interface: `Knowledge.tsx`, the questions screen and the agents setup (`setup.ts` publishes through `arbitre.memory.assert`) call v1 actions; they break until chantier 6, which rebuilds them on the v2 actions.
 - `code.slice` and the prompt pack calling `context_for`: chantier 4.
 - Promotion of a project node to the environment: no relation in the model yet; added when a use needs it.

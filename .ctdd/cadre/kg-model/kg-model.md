@@ -16,7 +16,7 @@ Principle applied throughout: **one source of truth per fact.** An entity that a
 # 2. Graph
 
 - One knowledge graph per **environment**. Environments are disjoint: no triple ever joins two environments.
-- Inside an environment, a stored node belongs either to one **project** or to the **environment** itself (no project). The former `global:<environment>` scope is gone: environment-level is simply "no project".
+- A stored node's **scope** is the pair `(environment, project)`, the project being optional: a node belongs to one project of its environment, or to the environment itself. One store holds several environments (`employer`, `personal`), so the environment is always explicit. The former `global:<environment>` scope is gone.
 - A stored fact is a triple $(s, p, o)$: $s$ is a stored node, $p$ a relation of the TBox, $o$ a stored or referenced node. At most one triple per $(s, p, o)$.
 - Every stored node and triple carries provenance annotations (section 5).
 
@@ -46,7 +46,8 @@ Principle applied throughout: **one source of truth per fact.** An entity that a
 | Property | On | Type | Rule |
 |---|---|---|---|
 | `statement` | every stored class | text, 1 to 2000 characters, trimmed | required |
-| `scope` | every stored class | project name, or none (environment) | required, immutable |
+| `scope` | every stored class | `(environment, project or none)` | required, immutable |
+| `by` | every stored node and triple | `pilot`, `cli`, `agent:<session>` or `system` | required; written once with the record |
 | `name` | `Concept` | text, 1 to 64 characters, normal form | required, unique among active Concepts of one scope |
 | `polarity` | `Finding`, `Hypothesis` | `Polarity`: `positive` or `negative` | required, no default; one type shared by both classes |
 
@@ -97,8 +98,8 @@ Every stored node and triple carries:
 
 | Annotation | Meaning |
 |---|---|
-| `principal` | `Pilot`, `LocalCli` or `Agent{session}` (typed principal of chantier 1); `Pilot` is granted only with proof, so no separate `verified` flag |
-| `at` | hybrid logical clock stamp of the write; indexed |
+| `by` | the writer, from the typed principal of chantier 1: `pilot`, `cli`, `agent:<session>`, `system`. A field of the record: the store's write log keeps only a coarse author and loses the session. `Pilot` is granted only with proof, so no separate `verified` flag |
+| `at` | hybrid logical clock stamp of the record's first write (store metadata); indexed |
 | `revision` | for each code anchor of the subject: `body_hash` of a Symbol, blob hash of a File, at write time |
 | `scope_s`, `scope_o` | scope of both ends (triples only), copied from the nodes (INV-KG-2 makes the copy safe) |
 
@@ -112,7 +113,7 @@ States are computed from triples and sources, never stored.
 
 | State | Of | Rule |
 |---|---|---|
-| active | stored node | no withdrawal in its trace and no active `supersedes` pointing at it |
+| active | stored node | its latest trace record (`withdrawn` or `restored`, append-only, one record per change) is not a withdrawal, and no active `supersedes` points at it |
 | confirmed, refuted, open | Hypothesis | a `confirms` triple, a `refutes` triple, neither (both: a contradiction, raised as a Question) |
 | answered, open | Question | an active `answers` triple, or none |
 | fresh, to recheck | node with code anchors | every anchor's current hash equals its `revision`, or one differs |
