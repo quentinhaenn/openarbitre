@@ -5,3 +5,7 @@ __pycache__/
 .ctdd/cadre/formal/*.png
 .ctdd/cadre/formal/*.pdf
 /crates/web/dist
+
+# Generated from .ctdd/cadre/kg-model sources (plantuml, pandoc)
+.ctdd/cadre/kg-model/*.png
+.ctdd/cadre/kg-model/*.pdf
