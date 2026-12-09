@@ -1,0 +1,55 @@
+{
+  "feature": "ST-140 — HTTP request becomes a typed principal (chantier 5)",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "audit 2026-12-09, chapters 5 and 6; epic .ctdd/cadre/refonte-5-epics.md",
+  "cycle": "full",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-140/01_story.md"
+    },
+    "2_specs": {
+      "status": "skipped"
+    },
+    "3_architecture": {
+      "status": "skipped"
+    },
+    "4_devil_advocate": {
+      "status": "pending"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-140/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "ddd_zone": "full",
+  "plan": {
+    "effort": "size M, about 3 h with agents",
+    "delivery": "T-1 to T-3 in one PR",
+    "watch": "needs chantier 1 (Principal, Dispatcher); writes from the page are authored cli"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "principal_of_request pure"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "/api/ through the Dispatcher"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "gate and presence calls as Pilot"
+    }
+  }
+}

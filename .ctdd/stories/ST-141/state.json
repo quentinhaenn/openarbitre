@@ -1,0 +1,65 @@
+{
+  "feature": "ST-141 — closing the LocalCli hole and the pilot terminal path (chantier 5)",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "audit 2026-12-09, chapters 5 and 6; epic .ctdd/cadre/refonte-5-epics.md",
+  "cycle": "full",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-141/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-141/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-141/03_architecture.md"
+    },
+    "4_devil_advocate": {
+      "status": "pending"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-141/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "ddd_zone": "full",
+  "plan": {
+    "effort": "size M, about 3 h with agents",
+    "delivery": "T-1 to T-5 in one PR",
+    "watch": "needs ST-140, ST-144, chantiers 3 and 4; questions 1, 2, 6"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "terminal token"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "CLI builds Pilot from the token"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "CLI never admits pilot_only"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "flip the memory pin"
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "thread read rule"
+    }
+  }
+}

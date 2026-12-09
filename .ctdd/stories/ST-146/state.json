@@ -1,0 +1,61 @@
+{
+  "feature": "ST-146 — calendar sync keeps the two environments apart (chantier 5)",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "audit 2026-12-09, chapters 5 and 6; epic .ctdd/cadre/refonte-5-epics.md",
+  "cycle": "full",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-146/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-146/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-146/03_architecture.md"
+    },
+    "4_devil_advocate": {
+      "status": "pending"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-146/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "ddd_zone": "full",
+  "plan": {
+    "effort": "size M, about 3 h with agents",
+    "delivery": "T-1 to T-4 in one PR",
+    "watch": "legacy daily keys are replaced once in the first sync"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "mirror and bind on show"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "keys with environment"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "own_blocks by account"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "reconcile by environment"
+    }
+  }
+}

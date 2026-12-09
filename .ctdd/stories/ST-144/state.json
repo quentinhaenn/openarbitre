@@ -1,0 +1,59 @@
+{
+  "feature": "ST-144 — terminals: long-poll, whole writes, no zombie (chantier 5)",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "audit 2026-12-09, chapters 5 and 6; epic .ctdd/cadre/refonte-5-epics.md",
+  "cycle": "full",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-144/01_story.md"
+    },
+    "2_specs": {
+      "status": "skipped"
+    },
+    "3_architecture": {
+      "status": "skipped"
+    },
+    "4_devil_advocate": {
+      "status": "pending"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-144/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "ddd_zone": "std",
+  "plan": {
+    "effort": "size M, about 3 h with agents",
+    "delivery": "T-1 to T-4 in one PR",
+    "watch": "dedicated long-poll pool, 4 workers stay free"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "Condvar and out(wait)"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "route and pool"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "whole writes"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "reaping"
+    }
+  }
+}
