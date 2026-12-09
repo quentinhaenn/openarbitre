@@ -179,33 +179,68 @@ pub fn summarize(zones: &Zones, changed: &[String]) -> Vec<Zone> {
 /// `PurePosixPath.full_match`: `*` and `?` stay in a segment, a `**` segment covers
 /// zero or more segments (at least one when last); every other character is literal.
 pub fn glob(pattern: &str, path: &str) -> bool {
+    // ST-115 T-3: a trailing `/` means the files under that directory (`dir/**`)
+    let pattern = match pattern.strip_suffix('/') {
+        Some(dir) => format!("{dir}/**"),
+        None => pattern.to_owned(),
+    };
     let p: Vec<&str> = pattern.split('/').collect();
     let s: Vec<&str> = path.split('/').collect();
     segments(&p, &s)
 }
 
+/// DP over (pattern segment i, path segment j), rolled over i: O(|p| x |s|). ST-115 T-3.
 fn segments(p: &[&str], s: &[&str]) -> bool {
-    match p.split_first() {
-        None => s.is_empty(),
-        Some((&"**", [])) => !s.is_empty(),
-        Some((&"**", rest)) => (0..=s.len()).any(|i| segments(rest, &s[i..])),
-        Some((seg, rest)) => s.split_first().is_some_and(|(first, tail)| {
-            segment(&chars(seg), &chars(first)) && segments(rest, tail)
-        }),
+    let (m, n) = (p.len(), s.len());
+    // `next[j]`: p[i+1..] matches s[j..]; starts as the empty pattern.
+    let mut next = vec![false; n + 1];
+    next[n] = true;
+    for i in (0..m).rev() {
+        let mut cur = vec![false; n + 1];
+        if p[i] == "**" {
+            if i + 1 == m {
+                // A trailing `**` needs at least one segment.
+                cur[..n].fill(true);
+            } else {
+                cur[n] = next[n];
+                for j in (0..n).rev() {
+                    cur[j] = next[j] || cur[j + 1];
+                }
+            }
+        } else {
+            for j in 0..n {
+                cur[j] = segment(&chars(p[i]), &chars(s[j])) && next[j + 1];
+            }
+        }
+        next = cur;
     }
+    next[0]
 }
 
 fn chars(s: &str) -> Vec<char> {
     s.chars().collect()
 }
 
+/// Two-pointer wildcard match of one segment (`*`, `?`, literal). ST-115 T-3.
 fn segment(p: &[char], s: &[char]) -> bool {
-    match p.split_first() {
-        None => s.is_empty(),
-        Some(('*', rest)) => (0..=s.len()).any(|i| segment(rest, &s[i..])),
-        Some(('?', rest)) => s.split_first().is_some_and(|(_, tail)| segment(rest, tail)),
-        Some((c, rest)) => s
-            .split_first()
-            .is_some_and(|(d, tail)| c == d && segment(rest, tail)),
+    let (mut i, mut j) = (0, 0);
+    // Last `*` seen in `p` and the `s` position it currently absorbs up to.
+    let (mut star, mut mark) = (None, 0);
+    while j < s.len() {
+        if i < p.len() && p[i] == '*' {
+            star = Some(i);
+            mark = j;
+            i += 1;
+        } else if i < p.len() && (p[i] == '?' || p[i] == s[j]) {
+            i += 1;
+            j += 1;
+        } else if let Some(si) = star {
+            i = si + 1;
+            mark += 1;
+            j = mark;
+        } else {
+            return false;
+        }
     }
+    p[i..].iter().all(|&c| c == '*')
 }
