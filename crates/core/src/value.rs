@@ -124,16 +124,32 @@ impl Parser<'_> {
             b'r' => '\r',
             b't' => '\t',
             b'u' => {
-                let hex = self.s.get(self.i..self.i + 4)?;
-                self.i += 4;
-                char::from_u32(
-                    u32::from_str_radix(hex, 16)
-                        .ok()
-                        .filter(|_| hex.bytes().all(|b| b.is_ascii_hexdigit()))?,
-                )?
+                let hi = self.hex4()?;
+                let cp = match hi {
+                    // a high surrogate must be followed by a low one (`\uXXXX` pair)
+                    0xD800..=0xDBFF => {
+                        self.eat(b'\\')?;
+                        self.eat(b'u')?;
+                        let lo = self.hex4()?;
+                        (0xDC00..=0xDFFF)
+                            .contains(&lo)
+                            .then(|| 0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00))?
+                    }
+                    0xDC00..=0xDFFF => return None,
+                    _ => hi,
+                };
+                char::from_u32(cp)?
             }
             _ => return None,
         })
+    }
+
+    fn hex4(&mut self) -> Option<u32> {
+        let hex = self.s.get(self.i..self.i + 4)?;
+        self.i += 4;
+        u32::from_str_radix(hex, 16)
+            .ok()
+            .filter(|_| hex.bytes().all(|b| b.is_ascii_hexdigit()))
     }
 
     fn list(&mut self, depth: usize) -> Option<Value> {
@@ -165,7 +181,10 @@ impl Parser<'_> {
             let k = self.string()?;
             self.ws();
             self.eat(b':')?;
-            map.insert(k, self.value(depth + 1)?);
+            let v = self.value(depth + 1)?;
+            if map.insert(k, v).is_some() {
+                return None;
+            }
             self.ws();
             if self.eat(b'}').is_some() {
                 return Some(Value::Object(map));

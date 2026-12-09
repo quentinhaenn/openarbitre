@@ -110,14 +110,12 @@ pub fn parents_to_confirm(items: &[Item]) -> Vec<String> {
         .iter()
         .filter(|p| p.stored == StoredStatus::Active)
         .filter(|p| {
-            let mut children = items
+            let mut kids = items
                 .iter()
                 .filter(|c| c.parent.as_deref() == Some(&p.id))
+                .filter(|c| c.stored != StoredStatus::Deleted)
                 .peekable();
-            children.peek().is_some()
-                && children
-                    .filter(|c| c.stored != StoredStatus::Deleted)
-                    .all(|c| c.stored == StoredStatus::Done)
+            kids.peek().is_some() && kids.all(|c| c.stored == StoredStatus::Done)
         })
         .map(|p| p.id.as_str())
         .collect();

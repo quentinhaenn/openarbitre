@@ -186,6 +186,22 @@ pub fn rebuild(device: DeviceId, k: ClockState, known: &[Write]) -> Result<Log, 
     }
 }
 
+/// Stamp the next local issue at `pt` gets from clock `k`; the caller commits `K' = stamp` (ST-106).
+pub fn reserve(device: DeviceId, k: ClockState, pt: u64) -> Result<Stamp, ApplyError> {
+    let mut clock = HybridClock::new(device);
+    clock.receive(&Stamp {
+        l: k.l,
+        c: k.c,
+        a: device,
+    });
+    clock.issue(pt).map_err(|_| {
+        ApplyError::Rejected(Rejection::Local {
+            index: 0,
+            error: WriteError::ClockExhausted,
+        })
+    })
+}
+
 /// Stamps `changes` in list order through `Log::write` (A-1); returns the writes and `K'`.
 ///
 /// Post: stamps strictly increasing, `a = D`, `K' = (sₙ.l, sₙ.c)`; empty list → `K'` is

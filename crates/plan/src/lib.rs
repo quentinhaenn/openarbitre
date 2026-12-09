@@ -551,7 +551,12 @@ async fn add<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Act
         ));
     }
     let device = ctx.store.device().await.map_err(map_store)?;
-    let id = arbitre_core::item_id(&format!("{}-{}", device.hex(), ctx.clock.now()), 0);
+    let stamp = ctx
+        .store
+        .reserve_stamp()
+        .await
+        .map_err(|e| map_apply(ItemApplyError::Apply(e)))?;
+    let id = arbitre_core::item_id(&arbitre_core::seed(device, stamp), 0);
     let op = ItemOp::Create {
         id: Some(id.clone()),
         kind,
