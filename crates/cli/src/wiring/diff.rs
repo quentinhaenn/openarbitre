@@ -2,11 +2,13 @@
 //! (ST-64). Every rule lives in `arbitre-diff`; this file owns the store records, the clone
 //! registry and the one `git fetch` (`summarize --pr`).
 
+use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use arbitre_codegraph::{Cache, EXTRACTOR_VERSION, Stats, blob_sha, extract_rust};
 use arbitre_core::{
     ActionDescriptor, ActionError, Change, Context, LocalBoxFuture, LoggedAs, Module, ModuleStore,
     Output, Problem, RecordId, Schema, Status, Store, StoreError, Value,
@@ -211,15 +213,33 @@ fn with_written(v: Value, written: bool) -> Value {
 }
 
 /// `arbitre_diff::summarize_with` indexing through the blob cache at `db`; also the cache's `Stats` (ST-119).
-/// Skeleton: the coder builds the indexer from `Cache` and `blob_sha`, and calls this from `summarize` and `summary`.
-#[cfg_attr(not(test), allow(dead_code))]
+/// A cache that cannot open means everything is parsed.
 fn summarize_cached(
-    _root: &Path,
-    _head: Option<&str>,
-    _base: Option<&str>,
-    _db: &Path,
-) -> Result<(arbitre_diff::Computed, arbitre_codegraph::Stats), ActionError> {
-    todo!("ST-119")
+    root: &Path,
+    head: Option<&str>,
+    base: Option<&str>,
+    db: &Path,
+) -> Result<(arbitre_diff::Computed, Stats), ActionError> {
+    let cache = Cache::open(db, EXTRACTOR_VERSION).ok();
+    let stats = Cell::new(Stats::default());
+    let index = |text: &str| {
+        let sha = blob_sha(text.as_bytes());
+        let mut s = stats.get();
+        if let Some(found) = cache.as_ref().and_then(|c| c.get(&sha, "rust")) {
+            s.hits += 1;
+            stats.set(s);
+            return found;
+        }
+        let found = extract_rust(text);
+        if let Some(c) = &cache {
+            c.put(&sha, "rust", &found);
+        }
+        s.parsed += 1;
+        stats.set(s);
+        found
+    };
+    let computed = arbitre_diff::summarize_with(root, head, base, &index)?;
+    Ok((computed, stats.get()))
 }
 
 async fn summarize<S: Store>(
@@ -246,7 +266,7 @@ async fn summarize<S: Store>(
         }
         None => (current_dir()?, head.map(String::from)),
     };
-    let computed = arbitre_diff::summarize(&root, head.as_deref(), base)?;
+    let computed = summarize_cached(&root, head.as_deref(), base, &super::code::cache_db())?.0;
     let written = computed.default_base && store(view, &computed.summary).await?;
     register(view, &repo::root(&root)?).await;
     Ok(with_written(computed.summary.to_value(), written))
@@ -272,9 +292,12 @@ async fn summary<S: Store>(
             "no stored summary, and the head is not in the local clone",
         ));
     }
-    Ok(arbitre_diff::summarize(&root, Some(head), None)?
-        .summary
-        .to_value())
+    Ok(
+        summarize_cached(&root, Some(head), None, &super::code::cache_db())?
+            .0
+            .summary
+            .to_value(),
+    )
 }
 
 /// The hooks directory the pilot's own git configuration names (`core.hooksPath` honoured).

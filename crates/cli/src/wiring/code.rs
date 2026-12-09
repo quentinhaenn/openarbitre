@@ -242,7 +242,7 @@ fn slice(
 
 /// The store's directory, same default as the executor; no location means a private cache (`""`).
 // ponytail: default store location only, `--store` is not seen here; the cache is keyed by blob sha, so a wrong dir only costs parses.
-fn cache_db() -> PathBuf {
+pub(super) fn cache_db() -> PathBuf {
     crate::store::location(None, |k| std::env::var_os(k), std::env::consts::OS)
         .ok()
         .and_then(|store| store.parent().map(|d| d.join(CACHE)))
