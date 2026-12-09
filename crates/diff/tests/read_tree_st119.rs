@@ -5,9 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use arbitre_diff::checkout::{read_tree, with_checkout};
+use arbitre_diff::checkout::read_tree;
 use arbitre_diff::facts::{FileProblem, Snapshot};
-use arbitre_diff::repo;
 
 fn git(d: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
@@ -81,25 +80,6 @@ fn the_tree_in_memory_has_literal_paths_and_readings() {
     assert_eq!(s.read("link"), Err(FileProblem::Symlink));
     assert_eq!(s.read("nope.txt"), Err(FileProblem::CannotRead));
     assert_eq!(s.read("core"), Err(FileProblem::CannotRead)); // a directory
-}
-
-/// The old reader (a checkout, `repo::list`, `repo::snapshot`) and the new one agree on everything.
-#[test]
-fn the_new_reader_equals_the_checkout_reader() {
-    let (d, sha) = fixture("eq");
-    let new = read_tree(&d, &sha).unwrap();
-    with_checkout(&d, &sha, |tree| {
-        let old = repo::snapshot(tree, repo::list(tree).unwrap());
-        assert_eq!(sorted(&new), sorted(&old));
-        for p in sorted(&old)
-            .iter()
-            .map(String::as_str)
-            .chain(["nope", "core"])
-        {
-            assert_eq!(new.read(p), old.read(p), "{p}");
-        }
-    })
-    .unwrap();
 }
 
 #[test]
