@@ -1,0 +1,57 @@
+{
+  "feature": "ST-143 — WebAuthn counter (chantier 5)",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "audit 2026-12-09, chapters 5 and 6; epic .ctdd/cadre/refonte-5-epics.md",
+  "cycle": "full",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-143/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-143/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-143/03_architecture.md"
+    },
+    "4_devil_advocate": {
+      "status": "pending"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-143/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "ddd_zone": "full",
+  "plan": {
+    "effort": "size S-M, about 2 h with agents",
+    "delivery": "T-1 to T-3 in one PR",
+    "watch": "platform authenticators report 0: the (0,0) rule"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "sign_count field"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "counter check"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "persist the counter"
+    }
+  }
+}

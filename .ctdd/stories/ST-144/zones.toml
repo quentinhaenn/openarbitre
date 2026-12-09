@@ -1,0 +1,2 @@
+# ST-144 zones: the listed files are Std; everything else, authorization and presence included, stays Full (the default).
+Std = ["crates/cli/src/serve/terminal.rs", "crates/cli/src/serve/terminal_route.rs", "crates/cli/src/serve/terminal_tests.rs", "crates/cli/src/serve/tests_terminal.rs"]

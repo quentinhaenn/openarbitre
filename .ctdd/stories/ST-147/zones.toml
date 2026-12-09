@@ -1,0 +1,2 @@
+# ST-147 zones: the listed files are Std; everything else, authorization and presence included, stays Full (the default).
+Std = ["crates/plan/src/day.rs", "crates/plan/src/dayplan.rs", "crates/plan/src/block.rs", "crates/plan/src/blockact.rs", "crates/cli/src/wiring/arbitre_forecast.rs", "crates/cli/src/wiring/calendar.rs"]

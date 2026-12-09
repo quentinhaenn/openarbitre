@@ -1,0 +1,2 @@
+# ST-142 zones: authorization, presence, calendar writes and surfaces are not listed, so they stay Full (the default).
+Gen = []

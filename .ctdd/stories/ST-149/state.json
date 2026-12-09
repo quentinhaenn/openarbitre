@@ -1,0 +1,61 @@
+{
+  "feature": "ST-149 — review recording and the merge read (chantier 5)",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "audit 2026-12-09, chapters 5 and 6; epic .ctdd/cadre/refonte-5-epics.md",
+  "cycle": "full",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-149/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-149/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-149/03_architecture.md"
+    },
+    "4_devil_advocate": {
+      "status": "pending"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-149/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "ddd_zone": "full",
+  "plan": {
+    "effort": "size M, about 3 h with agents",
+    "delivery": "T-1 to T-4 in one PR",
+    "watch": "needs chantier 2 ST-118 and ST-142; question 3"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "decision digest"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "diff.review"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "diff.summary resolves reviews"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "gate fails on a rejected decision"
+    }
+  }
+}

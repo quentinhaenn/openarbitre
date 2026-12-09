@@ -1,0 +1,61 @@
+{
+  "feature": "ST-145 — inputs that conform, a setting read right, an accept that keeps its target (chantier 5)",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "audit 2026-12-09, chapters 5 and 6; epic .ctdd/cadre/refonte-5-epics.md",
+  "cycle": "light",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-145/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-145/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-145/03_architecture.md"
+    },
+    "4_devil_advocate": {
+      "status": "skipped"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-145/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "ddd_zone": "std",
+  "plan": {
+    "effort": "size S, about 1.5 h with agents",
+    "delivery": "T-1 to T-4 in one PR",
+    "watch": "T-1 merges no later than chantier 1 ST-107; question 4"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "capacity.show input"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "HTTP regressions for memory"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "revalidate per record"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "inbox.accept target"
+    }
+  }
+}
