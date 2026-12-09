@@ -226,7 +226,7 @@ pub(crate) fn capacity_props() -> Vec<Property> {
     )]
 }
 
-fn environment_prop() -> Property {
+pub(crate) fn environment_prop() -> Property {
     prop(
         "environment",
         "`employer` (default) or `personal`.",

@@ -1,10 +1,14 @@
 //! The one door of a catalogue action, for every surface and every inter-module call (ST-107).
 //! Steps: `check_principal`, `fill_defaults`, `conforms`, execution, output check.
 
-use arbitre_core::{ActionError, Author, Clock, FillError, Principal, Value};
+use arbitre_core::{
+    ActionError, Author, Clock, FillError, Principal, Value, check_principal, conforms,
+    fill_defaults,
+};
 use arbitre_sqlite::SqliteStore;
 
-use crate::modules::Modules;
+use crate::call;
+use crate::modules::{self, Modules};
 
 /// Why a dispatch did not run the action; each surface maps it to its own ids.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,10 +52,29 @@ impl Dispatcher<'_> {
     /// Runs `name` on the raw `input` as `principal`.
     pub fn call(
         &self,
-        _principal: &Principal,
-        _name: &str,
-        _input: Value,
+        principal: &Principal,
+        name: &str,
+        input: Value,
     ) -> Result<Value, DispatchError> {
-        todo!("ST-107 T-2: the five steps")
+        let catalog =
+            modules::catalog(self.modules, |_| true).expect("a valid build has a valid catalogue");
+        let action = catalog
+            .actions()
+            .iter()
+            .find(|a| a.name == name)
+            .ok_or_else(|| DispatchError::Unknown(name.to_string()))?;
+        check_principal(action, principal).map_err(DispatchError::Pilot)?;
+        let input = fill_defaults(action, input).map_err(DispatchError::Fill)?;
+        conforms(&action.input, &input).map_err(DispatchError::Input)?;
+        call::execute(
+            action,
+            input,
+            self.author,
+            principal.clone(),
+            self.modules,
+            self.store,
+            self.clock,
+        )
+        .map_err(DispatchError::Action)
     }
 }
