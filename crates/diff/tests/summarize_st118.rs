@@ -199,9 +199,11 @@ fn file_outside_every_rule_is_uncovered() {
 fn risk_of(tag: &str, base: &[(&str, &str)], head: &[(&str, &str)]) -> Risk {
     let s = pr(tag, base, head);
     let ds = decisions(&s);
-    assert_eq!(ds.len(), 1, "{ds:?}");
-    assert_eq!(ds[0].files, ["src/lib.rs"]);
-    ds[0].risk
+    // The decision under test is the public API of src/lib.rs; a zones file added by the head is
+    // its own `config` decision, which this helper does not measure.
+    let api: Vec<_> = ds.iter().filter(|d| d.files == ["src/lib.rs"]).collect();
+    assert_eq!(api.len(), 1, "{ds:?}");
+    api[0].risk
 }
 
 const LIB: (&str, &str) = ("src/lib.rs", "// c\n");
