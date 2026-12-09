@@ -66,6 +66,36 @@ fn copy(env: &Env, tag: &str) -> Env {
     }
 }
 
+/// `text` with each generated item id (`hash-device-l-c-index`, ST-106) replaced by `<id>`:
+/// the HLC counter in it depends on how many writes the store saw, which differs between copies.
+fn mask_ids(text: &str) -> String {
+    let id = |t: &str| {
+        let p: Vec<&str> = t.split('-').collect();
+        p.len() == 5
+            && p[0].len() == 8
+            && p[1].len() == 32
+            && p[..2]
+                .iter()
+                .all(|x| x.chars().all(|c| c.is_ascii_hexdigit()))
+            && p[2..]
+                .iter()
+                .all(|x| !x.is_empty() && x.chars().all(|c| c.is_ascii_digit()))
+    };
+    let mut out = String::new();
+    let mut tok = String::new();
+    for c in text.chars().chain(std::iter::once(' ')) {
+        if c.is_ascii_hexdigit() || c == '-' {
+            tok.push(c);
+            continue;
+        }
+        out.push_str(if id(&tok) { "<id>" } else { &tok });
+        tok.clear();
+        out.push(c);
+    }
+    out.pop();
+    out
+}
+
 /// Action `a` with its minimal input, through the CLI surface (checks 1 to 6, P-15).
 fn call(env: &Env, a: &Json) -> Called {
     Cli.call(env, a["name"].as_str().expect("name"), &input_of(a))
@@ -164,8 +194,10 @@ fn check_5_every_subset_works_alone() {
                     }
                 }
                 let (x, y) = (call(&full, a), call(&part, a));
-                assert_eq!((x.code, &x.doc), (y.code, &y.doc), "{}", a["name"]);
-                assert_eq!(data(&full, &m.id), data(&part, &m.id), "{}", a["name"]);
+                let doc = |c: &Called| mask_ids(&c.doc.to_string());
+                assert_eq!((x.code, doc(&x)), (y.code, doc(&y)), "{}", a["name"]);
+                let d = |e: &Env| mask_ids(&format!("{:?}", data(e, &m.id)));
+                assert_eq!(d(&full), d(&part), "{}", a["name"]);
             }
         }
     }
