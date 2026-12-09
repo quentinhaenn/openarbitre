@@ -125,8 +125,12 @@ fn module_level_macro_body_is_read_in_place() {
 }
 
 #[test]
-fn unparsable_macro_bodies_and_macro_rules_are_skipped() {
-    assert!(targets("macro_rules! m { () => { use std::fmt; } }\n").is_empty());
+fn unparsable_macro_bodies_are_skipped() {
+    // ST-116 AC-2: a `macro_rules!` body is read; its `use` is a fact like any other.
+    assert_eq!(
+        targets("macro_rules! m { () => { use std::fmt; } }\n"),
+        ["rust:std::fmt"]
+    );
     assert!(
         targets("cfg_if! { if #[cfg(x)] { use std::fmt; } else { use std::io; } }\n").is_empty()
     );
