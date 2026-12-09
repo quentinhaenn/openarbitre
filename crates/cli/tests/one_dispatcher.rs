@@ -35,10 +35,10 @@ fn conformance_and_principal_checks_live_in_dispatch_rs() {
     let mut found = Vec::new();
     for f in files {
         let text = std::fs::read_to_string(&f).unwrap();
-        let name = f.file_name().unwrap().to_string_lossy().into_owned();
+        let output_check = f.ends_with("src/call.rs"); // exempt: the output check, nothing else
         for (i, line) in production(&text).lines().enumerate() {
             let code = line.split("//").next().unwrap();
-            let conforms = code.contains("conforms(") && name != "call.rs"; // call.rs: the output check
+            let conforms = code.contains("conforms(") && !output_check;
             if conforms || code.contains("check_principal") || code.contains("check_pilot") {
                 found.push(format!("{}:{}: {}", f.display(), i + 1, line.trim()));
             }
