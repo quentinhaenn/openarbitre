@@ -456,7 +456,7 @@ pub fn output_schema() -> Schema {
                 prop(
                     "category",
                     "dependency, public_api, module, migration or config.",
-                    names(&["dependency", "public_api", "module", "migration", "config"]),
+                    text(),
                 ),
                 prop("summary", "One line.", text()),
                 prop(
@@ -493,8 +493,8 @@ pub fn output_schema() -> Schema {
         ),
         opt(
             "decisions_error",
-            "Why the decisions are absent; exclusive with decisions.",
-            names(&ERRORS),
+            "change_too_large or decisions_unreadable; exclusive with decisions.",
+            text(),
         ),
         opt(
             "impact",

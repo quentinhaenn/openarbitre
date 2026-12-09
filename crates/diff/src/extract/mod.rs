@@ -13,7 +13,7 @@ use crate::facts::{Manifest, Reader, Snapshot, Structure};
 use paths::{Class, Status};
 
 /// Above this many changed files nothing is computed (A-4).
-pub const MAX_CHANGED_FILES: usize = 1000;
+pub const MAX_CHANGED_FILES: usize = 300;
 
 /// Declaration order is the output order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
