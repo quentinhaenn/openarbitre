@@ -302,3 +302,64 @@ proptest! {
         prop_assert_eq!(canon.violations.len(), 3);
     }
 }
+
+/// `(line, found)` of every violation (`at` is `src/lib.rs:LINE:COL`).
+fn lines(r: &Report) -> Vec<(String, String)> {
+    r.violations
+        .iter()
+        .map(|v| {
+            (
+                v.at.split(':').nth(1).unwrap_or("").to_string(),
+                v.found.clone(),
+            )
+        })
+        .collect()
+}
+
+fn line1(found: &str) -> Vec<(String, String)> {
+    vec![("1".into(), found.into())]
+}
+
+const EXIT_T: &str = "rust:std::process::exit";
+
+#[test]
+fn forbidden_call_in_a_macro_body_is_a_violation() {
+    let r = check(
+        "macro_rules! die { () => { std::process::exit(1) } }\n",
+        EXIT,
+    );
+    assert_eq!(lines(&r), line1(EXIT_T));
+    // Wrong case: `macro_definition` stays `Skip` -> 0 violations.
+}
+
+#[test]
+fn unused_macro_still_counts() {
+    let r = check(
+        "macro_rules! die { () => { std::process::exit(1) } }\nfn f() {}\n",
+        EXIT,
+    );
+    assert_eq!(lines(&r), line1(EXIT_T));
+    // Wrong case: only invoked macros checked -> 0 violations.
+}
+
+#[test]
+fn metavariable_call_is_no_violation() {
+    let r = check(
+        "use std::process::exit;\nmacro_rules! m { ($exit:expr) => { $exit(1) } }\n",
+        EXIT,
+    );
+    assert_eq!(lines(&r), []);
+    // Wrong case: `$exit(` read as the imported `exit` -> 1 violation. Pin: passes before the change.
+}
+
+#[test]
+fn leading_colons_in_a_token_tree_is_a_violation() {
+    let r = check("fn f() { dbg!(::std::process::exit(1)); }\n", EXIT);
+    assert_eq!(lines(&r), line1(EXIT_T));
+    let r = check(
+        "macro_rules! die { () => { ::std::process::exit(1) } }\n",
+        EXIT,
+    );
+    assert_eq!(lines(&r), line1(EXIT_T));
+    // Wrong case: the word after a leading `::` dropped -> 0 violations.
+}

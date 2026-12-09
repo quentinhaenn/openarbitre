@@ -171,7 +171,17 @@ impl Walk<'_> {
         let mut c = parent.walk();
         for n in parent.children(&mut c) {
             match n.kind() {
-                "attribute_item" => cfg_test |= self.src[n.byte_range()].contains("cfg(test)"),
+                "attribute_item" => {
+                    let attr = self.src[n.byte_range()]
+                        .trim()
+                        .strip_prefix("#[")
+                        .and_then(|a| a.strip_suffix(']'))
+                        .map(str::trim);
+                    let inner = attr
+                        .and_then(|a| a.strip_prefix("cfg("))
+                        .and_then(|a| a.strip_suffix(')'));
+                    cfg_test |= inner.is_some_and(arbitre_codegraph::cfg_requires_test);
+                }
                 "line_comment" | "block_comment" => {}
                 kind => {
                     let skip = std::mem::take(&mut cfg_test);
