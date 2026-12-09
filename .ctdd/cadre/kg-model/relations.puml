@@ -16,6 +16,7 @@ class Project <<ref>>
 
 Decision -- Decision : contradicts {symmetric}\ncomplements {symmetric}\nderives_from {acyclic}
 Decision --> Question : answers
+Question ..> "any node" : raises
 Decision --> SpecItem : motivates
 Decision --> CodeAnchor : concerns
 

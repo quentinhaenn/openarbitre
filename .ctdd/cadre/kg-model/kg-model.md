@@ -61,6 +61,7 @@ A `Finding` is observed on code at a revision; a `Hypothesis` is expected, on so
 | `complements` | Slot | Slot | symmetric | stored |
 | `derives_from` | Decision | Decision | acyclic | stored |
 | `answers` | Decision | Question | at most one active per Question | stored |
+| `raises` | Question | any node | at least one per Question | stored |
 | `motivates` | Decision | SpecItem | | stored |
 | `motivates` | Finding | Decision | | stored |
 | `about` | Finding | Decision | | stored |
@@ -147,8 +148,8 @@ The store syncs across devices: two valid writes can violate a constraint once m
 | questions to the pilot as a separate record type | `Question` nodes, answered by `answers` |
 | `global:<environment>` scope | environment level = no project |
 
-# 9. Open points
+# 9. Settled after review
 
-- `Milestone`: kept as a planned date on a Slot in the plan module, or a referenced class of its own?
-- Is `derives_from` followed transitively by traversal? (traversal document)
-- Does a `Question` point at what it is about (a relation `raises : Question -> any`)?
+- A milestone is a planned date of a Slot, held by the plan module; no class. It becomes a class only if notes must attach to it.
+- A `Question` names what it is about with `raises` (at least one).
+- `derives_from` transitivity: settled per traversal usage in the traversal document.
