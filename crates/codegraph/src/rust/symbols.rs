@@ -167,7 +167,7 @@ fn lead(n: Node, src: &str) -> Lead {
 }
 
 /// True when the `cfg` predicate can only hold in a test build (`test`, `all(test, ..)`, `any(test, ..)` needs all).
-fn requires_test(e: &str) -> bool {
+pub fn requires_test(e: &str) -> bool {
     let e = e.trim();
     let args = |p: &str| {
         e.strip_prefix(p)
