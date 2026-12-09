@@ -63,7 +63,13 @@ fn ambiguous_call_reaches_every_candidate() {
             "use crate::a::{P, Q, make};\npub fn run() { let v = make(); v.len(); }",
         ),
     ]);
-    assert_eq!(p.impact(&["rust:fx::a::P::len"]).symbols, ["rust:fx::b::run"]);
-    assert_eq!(p.impact(&["rust:fx::a::Q::len"]).symbols, ["rust:fx::b::run"]);
+    assert_eq!(
+        p.impact(&["rust:fx::a::P::len"]).symbols,
+        ["rust:fx::b::run"]
+    );
+    assert_eq!(
+        p.impact(&["rust:fx::a::Q::len"]).symbols,
+        ["rust:fx::b::run"]
+    );
     // Wrong case: index ambiguous edges under `.len` only; `run` is missed for both.
 }
