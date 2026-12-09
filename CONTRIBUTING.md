@@ -96,6 +96,8 @@ Native gitleaks format, one fingerprint per line, **each preceded by a `# justif
 
 ## Frozen contract (ST-04)
 
+> **Thawed during the engine-first rebuild** (`docs/decisions/engine-first-refonte.md`): a change states itself and its migration in its PR; the contract is frozen again as v2 when the engine is stable.
+
 Since ST-04 (RG-ST04-G.2), changing any of the following is a **foundation amendment**:
 
 - Rust types: `ActionDescriptor`, `Schema`, `Property`, `Value`, `Output`, `Category`, `ActionError`, `Module`, `Context`, `ModuleStore`, `Problem`, `Ai`, `AiError`, `Store`, `StoreError`, `Clock`; since ST-A1 also `Item`, `Edge`, `ItemOp`, `ItemType`, `StoredStatus`, `ItemStatus`, `Recipient`, `Creator`, `Actor`, `SourceFreshness`, `BadRecord`, `ItemApplyError`, `Repo`, `PortError`, `Place`, `Context.caller` and the `ModuleStore` methods `item`, `items`, `edges`, `apply_items`. `Clock::timezone` returns a `jiff::tz::TimeZone`, so `jiff` 0.2 is part of the contract: a major `jiff` upgrade is an amendment.
