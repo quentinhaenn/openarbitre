@@ -862,6 +862,11 @@ impl SqliteStore {
         self.read(edge::rows)
     }
 
+    /// Test hook: `adj` rows inserted plus rows deleted by the last write's upkeep.
+    pub fn edge_upkeep_rows(&self) -> usize {
+        todo!()
+    }
+
     /// Empties the adjacency index and refills it from the log.
     pub fn rebuild_edges(&self) -> Result<(), StoreError> {
         self.exec(TransactionBehavior::Immediate, |tx| {

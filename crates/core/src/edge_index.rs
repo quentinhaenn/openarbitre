@@ -96,7 +96,9 @@ pub struct Bucket<'a> {
     pub class: &'a str,
 }
 
-/// One row of a bucket, in bucket order: newest triple first (`at` descending), then `other`.
+/// One row of a bucket, in bucket order: newest triple first by the full HLC stamp `(l, c, device)`
+/// of the triple record's first write, descending. Stamps are unique, so the order is total and the
+/// same on every device; no text comparison is needed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     pub other: String,

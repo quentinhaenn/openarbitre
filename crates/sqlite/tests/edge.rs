@@ -479,3 +479,60 @@ fn a_merged_cycle_is_kept_and_listed() {
         );
     });
 }
+
+// --- upkeep is incremental (`kg-traversal.md` 2.1, 2.3): a write costs what it changes ---
+
+#[test]
+fn upkeep_touches_only_what_the_write_changes() {
+    let st: SqliteStore = open(&fresh_dir("edge-incremental").join("store.db"));
+    let mut big: Vec<LocalChange> = vec![];
+    for i in 0..300 {
+        big.extend(node(&format!("n{i}"), "decision", P));
+    }
+    Fx::w(&st, 1_000, big).unwrap();
+    let mut links: Vec<LocalChange> = vec![];
+    for i in 0..300 {
+        links.extend(triple(
+            &format!("n{i}"),
+            "concerns",
+            &format!("file:r1:f{i}"),
+            Some(P),
+            None,
+        ));
+    }
+    Fx::w(&st, 2_000, links).unwrap();
+
+    Fx::w(
+        &st,
+        3_000,
+        cat(&[
+            node("x", "decision", P),
+            triple("x", "concerns", "file:r1:z", Some(P), None),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(st.edge_upkeep_rows(), 2, "one new triple: its two rows");
+
+    let mut hub = node("h", "decision", P);
+    for i in 0..10 {
+        hub.extend(tp(&format!("n{i}"), "derives_from", "h"));
+    }
+    Fx::w(&st, 4_000, hub).unwrap();
+    Fx::w(
+        &st,
+        5_000,
+        cat(&[node("h2", "decision", P), tp("h2", "supersedes", "h")]),
+    )
+    .unwrap();
+    let n = st.edge_upkeep_rows();
+    assert!(
+        n > 0 && n <= 22,
+        "re-keying ten rows of the chain plus the supersedes rows: {n}"
+    );
+
+    Fx::w(&st, 6_000, trace("t1", "n20", true)).unwrap();
+    assert!(
+        st.edge_upkeep_rows() <= 2,
+        "withdrawing a node with one triple"
+    );
+}
