@@ -81,7 +81,7 @@ A step reads only the buckets whose `scope_other` is in $R(c)$. An edge the call
 
 ## 2.3 Active heads
 
-`supersedes` is functional and inverse functional (INV-KG-8), so its triples form disjoint chains. `node.head` maps every version to the active head of its chain. A walk reaching an old version continues at its head and reports the head; a triple written against an old version keeps its meaning without being rewritten. A `supersedes` write updates `head` along one chain: $O(\text{chain length})$.
+`supersedes` is functional and inverse functional (INV-KG-8), so its triples form disjoint chains. `node.head` maps every version to the active head of its chain. A walk reaching an old version continues at its head and reports the head. The rows of every version of a chain are indexed under the chain's active head (`adj.node` is the head of the end we stand on), so the walk sees the triples of the whole chain: a triple written against an old version keeps its meaning, and no fact is copied or rewritten. A `supersedes` write updates `head` along the chain and re-keys the rows of the superseded versions to the new head: $O(\text{rows of the chain})$, once, at write.
 
 # 3. Usages as weighted path automata
 
@@ -116,7 +116,7 @@ States $\{\text{Start}, \text{Anc}, \text{Q}, \text{M}\}$, $I = \{\text{Start}\}
 
 $$\Sigma^{\le \textit{hops}}, \quad \textit{hops} \in [0, 3]$$
 
-States $\{0, \dots, \textit{hops}\}$, $I = \{0\}$, $F = \{1, \dots, \textit{hops}\}$, a transition $i \xrightarrow{\sigma} i+1$ of cost 1 for every letter. `derives_from` is not followed transitively here.
+States $\{0, \dots, \textit{hops}\}$, $I = \{0\}$, $F = \{1, \dots, \textit{hops}\}$, a transition $i \xrightarrow{\sigma} i+1$ of cost 1 for every letter. With $\textit{hops} = 0$, $F$ is empty and the answer is empty: the node itself is read by `read`, not by this walk. `derives_from` is not followed transitively here.
 
 ## 3.4 `context`: what an agent should know before touching these anchors
 
