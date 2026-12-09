@@ -1,0 +1,184 @@
+//! No-op writes and `open(create: false)` leave the db and its `-wal` byte for byte as they were
+//! (ST-108, RG-108-1; CASE-108-1 to 4).
+#[path = "support/common.rs"]
+mod common;
+
+use std::path::{Path, PathBuf};
+
+use arbitre_core::{
+    Author, Change, DeviceId, LocalChange, Store, TextIndex, TextQuery, Watermark, ready,
+};
+use arbitre_sqlite::{Options, SqliteStore};
+use common::{fresh_dir, open, raw_k, rec};
+use rusqlite::Connection;
+
+fn lc(id: &str, value: &str) -> LocalChange {
+    LocalChange {
+        record: rec("c", id),
+        change: Change::field("f", value.as_bytes()),
+        author: Author::System,
+    }
+}
+
+/// Bytes of the db and of its `-wal` (empty when there is none).
+fn bytes(path: &Path) -> (Vec<u8>, Vec<u8>) {
+    let mut wal = path.as_os_str().to_owned();
+    wal.push("-wal");
+    (
+        std::fs::read(path).unwrap(),
+        std::fs::read(PathBuf::from(wal)).unwrap_or_default(),
+    )
+}
+
+fn built(tag: &str) -> (PathBuf, SqliteStore) {
+    let path = fresh_dir(tag).join("store.db");
+    let s = open(&path);
+    ready(s.apply_local(1000, &[lc("a", "1"), lc("b", "2")])).unwrap();
+    ready(s.advance_watermark(DeviceId::from_u128(1), Watermark(3, 0))).unwrap();
+    (path, s)
+}
+
+#[test]
+fn noop_apply_changes_no_byte() {
+    let (path, s) = built("noop-apply");
+    let stored: Vec<_> = ready(s.writes_since(arbitre_core::Position(0)))
+        .unwrap()
+        .into_iter()
+        .map(|(_, w)| w)
+        .collect();
+    assert_eq!(stored.len(), 2);
+    let before = bytes(&path);
+    ready(s.apply(&stored)).expect("already applied");
+    ready(s.apply(&[])).expect("empty batch");
+    assert!(bytes(&path) == before, "db or -wal changed");
+}
+
+#[test]
+fn noop_advance_watermark_changes_no_byte() {
+    let (path, s) = built("noop-mark");
+    let peer = DeviceId::from_u128(1);
+    let before = bytes(&path);
+    for to in [Watermark(3, 0), Watermark(1, 0)] {
+        ready(s.advance_watermark(peer, to)).unwrap();
+        assert!(bytes(&path) == before, "db or -wal changed at {to:?}");
+    }
+    assert_eq!(ready(s.watermark(peer)).unwrap(), Some(Watermark(3, 0)));
+}
+
+#[test]
+fn apply_with_new_write_advances_clock() {
+    let (path, s) = built("new-write");
+    let other = open(&fresh_dir("other").join("o.db"));
+    ready(other.apply_local(5000, &[lc("z", "9")])).unwrap();
+    let batch: Vec<_> = ready(other.writes_since(arbitre_core::Position(0)))
+        .unwrap()
+        .into_iter()
+        .map(|(_, w)| w)
+        .collect();
+    let (before, k) = (bytes(&path), raw_k(&Connection::open(&path).unwrap()));
+    assert_eq!(k.0, 1000);
+    ready(s.apply(&batch)).unwrap();
+    assert!(bytes(&path) != before, "a new write writes");
+    assert_eq!(raw_k(&Connection::open(&path).unwrap()).0, 5000);
+    assert_eq!(
+        ready(s.writes_since(arbitre_core::Position(0)))
+            .unwrap()
+            .len(),
+        3
+    );
+}
+
+#[test]
+fn advance_watermark_keeps_larger_mark() {
+    let (_path, s) = built("mark-larger");
+    let peer = DeviceId::from_u128(2);
+    assert_eq!(ready(s.watermark(peer)).unwrap(), None);
+    ready(s.advance_watermark(peer, Watermark(5, 0))).unwrap();
+    ready(s.advance_watermark(peer, Watermark(3, 0))).unwrap();
+    assert_eq!(ready(s.watermark(peer)).unwrap(), Some(Watermark(5, 0)));
+    ready(s.advance_watermark(peer, Watermark(5, 1))).unwrap();
+    assert_eq!(ready(s.watermark(peer)).unwrap(), Some(Watermark(5, 1)));
+}
+
+/// DoD: an up-to-date store opened with `create: false` is not written (RG-108-1.4).
+#[test]
+fn open_up_to_date_store_changes_no_byte() {
+    let (path, _first) = built("open-bytes");
+    // `built` wrote after its own open: one more open brings the checked marker up to date.
+    drop(open(&path));
+    let keep = open(&path); // holds the WAL so that it is not checkpointed away
+    let before = bytes(&path);
+    let options = Options {
+        create: false,
+        ..Options::default()
+    };
+    let second = SqliteStore::open(&path, &options).expect("open create:false");
+    assert!(bytes(&path) == before, "db or -wal changed by open");
+    drop((second, keep));
+}
+
+/// CASE-108-4: no `ensure` step is skipped, an older index version is rebuilt on open.
+#[test]
+fn index_version_bump_rebuilds_on_open() {
+    let path = fresh_dir("bump").join("store.db");
+    let p = "[\"p\",\"employer\"]";
+    {
+        let s = open(&path);
+        let field = |cat: &str, name: &str, v: &str| LocalChange {
+            record: arbitre_core::RecordId {
+                module: "arbitre".into(),
+                category: cat.into(),
+                id: "a".into(),
+            },
+            change: Change::field(name, v.as_bytes()),
+            author: Author::System,
+        };
+        // Values in the shape `put` of `index.rs` writes: encoded `Str` / `List`.
+        let title = arbitre_core::encode(&arbitre_core::Value::Str("kept in the log".into()));
+        let kinds =
+            arbitre_core::encode(&arbitre_core::Value::List(vec![arbitre_core::Value::Str(
+                "finding".into(),
+            )]));
+        ready(s.apply_local(
+            1,
+            &[
+                field("item", "title", &title),
+                field("knowledge", "scope", p),
+                field("knowledge", "kinds", &kinds),
+            ],
+        ))
+        .unwrap();
+    }
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "DROP TABLE index_knowledge_v1; CREATE VIRTUAL TABLE index_knowledge_v0 USING fts5(x)",
+        )
+        .unwrap();
+    let options = Options {
+        create: false,
+        ..Options::default()
+    };
+    let s = SqliteStore::open(&path, &options).expect("open create:false");
+    let q = TextQuery {
+        partition: p,
+        text: "log",
+        include_withdrawn: false,
+        limit: 20,
+        after: None,
+    };
+    let hits = ready(s.search(&q)).unwrap();
+    assert_eq!(
+        hits.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(),
+        ["a"]
+    );
+    let old: i64 = Connection::open(&path)
+        .unwrap()
+        .query_row(
+            "SELECT count(*) FROM sqlite_schema WHERE name = 'index_knowledge_v0'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(old, 0);
+}

@@ -332,3 +332,87 @@ fn a_failed_write_leaves_the_log_and_the_index_in_step() {
     assert_eq!(before, after);
     assert_eq!(ids(&find(&s, P, "fact", false, 20, None)), ["a"]);
 }
+
+fn put_plain(s: &SqliteStore, id: &str, title: &str) {
+    put(s, id, title, P, &["finding"]);
+}
+
+/// Words under 3 characters only: any of them matches (RG-108-3.1, CASE-108-6).
+#[test]
+fn short_words_only_match_any() {
+    let s = store("short-or");
+    put_plain(&s, "a", "ai");
+    put_plain(&s, "b", "Quiet zone");
+    put_plain(&s, "c", "Goal");
+    assert_eq!(ids(&find(&s, P, "go ai", false, 20, None)), ["a", "c"]);
+}
+
+/// Stored text and query are lowercased by the same function (RG-108-3.2, CASE-108-7).
+#[test]
+fn unicode_lowercase_matches() {
+    let s = store("short-unicode");
+    let upper_e = char::from_u32(0xC9).unwrap().to_string(); // capital E acute
+    let lower_e = char::from_u32(0xE9).unwrap().to_string();
+    let upper_a = char::from_u32(0xC0).unwrap().to_string(); // capital A grave
+    let lower_a = char::from_u32(0xE0).unwrap().to_string();
+    put_plain(&s, "a", &format!("{upper_e}cole"));
+    put_plain(&s, "b", &format!("{upper_a} la carte"));
+    assert_eq!(ids(&find(&s, P, &lower_e, false, 20, None)), ["a"]);
+    assert_eq!(ids(&find(&s, P, &upper_e, false, 20, None)), ["a"]);
+    assert_eq!(ids(&find(&s, P, &lower_a, false, 20, None)), ["b"]);
+}
+
+/// A short word next to a long one is ignored: by design (RG-108-3.3, CASE-108-8).
+#[test]
+fn short_word_ignored_next_to_long() {
+    let s = store("short-ignored");
+    put_plain(&s, "a", "auth token");
+    put_plain(&s, "b", "go only");
+    assert_eq!(ids(&find(&s, P, "go auth", false, 20, None)), ["a"]);
+}
+
+/// Pagination by `after` on the scan path (CASE-108-9).
+#[test]
+fn scan_pagination_after() {
+    let s = store("short-pages");
+    for (id, title) in [
+        ("k0", "ai"),
+        ("k1", "go"),
+        ("k2", "ai"),
+        ("k3", "go"),
+        ("k4", "ai"),
+    ] {
+        put_plain(&s, id, title);
+    }
+    let p1 = find(&s, P, "go ai", false, 2, None);
+    assert_eq!(ids(&p1), ["k0", "k1"]);
+    let p2 = find(&s, P, "go ai", false, 2, p1.last());
+    assert_eq!(ids(&p2), ["k2", "k3"]);
+    let p3 = find(&s, P, "go ai", false, 2, p2.last());
+    assert_eq!(ids(&p3), ["k4"]);
+}
+
+/// CASE-108-10.
+#[test]
+fn scan_no_match_is_empty() {
+    let s = store("short-none");
+    put_plain(&s, "a", "ai");
+    assert!(find(&s, P, "zq xj", false, 20, None).is_empty());
+}
+
+/// FTS path: Unicode query and OR of long words (CASE-108-7, RG-108-3).
+#[test]
+fn fts_path_unicode_and_or() {
+    let s = store("fts-or");
+    let upper_e = char::from_u32(0xC9).unwrap();
+    let lower_e = char::from_u32(0xE9).unwrap();
+    put_plain(&s, "a", &format!("{upper_e}cole auth"));
+    put_plain(&s, "b", "zebra only");
+    let q = format!("{lower_e}cole");
+    assert_eq!(ids(&find(&s, P, &q, false, 20, None)), ["a"]);
+    assert_eq!(ids(&find(&s, P, "auth nothing", false, 20, None)), ["a"]);
+    assert_eq!(
+        sorted(find(&s, P, "auth zebra", false, 20, None)),
+        ["a", "b"]
+    );
+}
