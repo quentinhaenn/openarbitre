@@ -537,3 +537,12 @@ fn slice_depth_3_refused_by_the_dispatcher() {
     );
     // Wrong case: range-check depth inside the action, or leave the schema unbounded.
 }
+
+#[test]
+fn package_name_reads_the_quoted_value_only() {
+    let toml =
+        "[workspace]\nname = \"w\"\n[package]\nversion = \"1\"\nname = \"arbitre-x\" # the crate\n";
+    assert_eq!(package_name(toml).as_deref(), Some("arbitre-x"));
+    assert_eq!(package_name("[package]\nname.workspace = true\n"), None);
+    assert_eq!(package_name("[dependencies]\nname = \"d\"\n"), None);
+}

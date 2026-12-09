@@ -167,7 +167,12 @@ fn package_name(toml: &str) -> Option<String> {
             .strip_prefix("name")
             .and_then(|r| r.trim_start().strip_prefix('='));
         if let (true, Some(v)) = (in_package, value) {
-            return Some(v.trim().trim_matches('"').to_string());
+            return v
+                .trim()
+                .strip_prefix('"')?
+                .split('"')
+                .next()
+                .map(str::to_string);
         }
     }
     None
