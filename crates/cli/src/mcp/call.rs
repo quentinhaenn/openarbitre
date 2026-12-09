@@ -5,8 +5,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use arbitre_agents::{setup, triage};
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, ModuleStore, Principal, Schema, Value, check_principal,
-    conforms, decode, encode, fill_defaults,
+    ActionDescriptor, ActionError, Author, ModuleStore, Principal, Value, decode, encode,
 };
 use arbitre_sqlite::SqliteStore;
 use serde_json::{Value as Json, json};
@@ -14,6 +13,7 @@ use serde_json::{Value as Json, json};
 use super::tools;
 use crate::cli::Outcome;
 use crate::clock::SystemClock;
+use crate::dispatch::{self, InputKind, PrepareError};
 use crate::modules::{self, Modules};
 use crate::store;
 
@@ -21,41 +21,43 @@ fn invalid(message: impl Into<String>) -> ActionError {
     ActionError::usage("invalid_value", message)
 }
 
-/// Conforming input of `action` from the client's `arguments`: defaults for absent booleans
-/// and lists; unknown key `unknown_option`, absent required `missing_option`, any other
-/// mismatch `invalid_value` (INV-ST07-3).
-pub fn arguments(action: &ActionDescriptor, args: Option<&Json>) -> Result<Value, ActionError> {
-    let Schema::Object(props) = &action.input else {
-        unreachable!("catalogue input is an object")
-    };
+/// The client's `arguments` as a `Value` object; validation is `dispatch::prepare`'s.
+fn decoded(args: Option<&Json>) -> Result<Value, ActionError> {
     let given = match args {
         None => Value::Object(BTreeMap::new()),
         Some(j) => decode(&j.to_string()).ok_or_else(|| {
             invalid("arguments: only objects, strings, integers, booleans, lists")
         })?,
     };
-    let Value::Object(o) = given else {
-        return Err(invalid("arguments must be an object"));
-    };
-    if let Some(k) = o.keys().find(|k| props.iter().all(|p| &p.name != *k)) {
-        return Err(ActionError::usage(
-            "unknown_option",
-            format!("unknown argument {k}"),
-        ));
+    match given {
+        Value::Object(_) => Ok(given),
+        _ => Err(invalid("arguments must be an object")),
     }
-    let input = fill_defaults(action, Value::Object(o)).map_err(|e| invalid(e.0))?;
-    if let Value::Object(filled) = &input
-        && let Some(p) = props
-            .iter()
-            .find(|p| p.required && !filled.contains_key(&p.name))
-    {
-        return Err(ActionError::usage(
-            "missing_option",
-            format!("missing argument {}", p.name),
-        ));
-    }
-    conforms(&action.input, &input).map_err(invalid)?;
-    Ok(input)
+}
+
+/// Conforming input of `action` as `principal`: unknown key `unknown_option`, absent required
+/// `missing_option`, any other mismatch `invalid_value` (INV-ST07-3).
+fn prepared(
+    modules: &Modules,
+    principal: &Principal,
+    action: &ActionDescriptor,
+    args: Option<&Json>,
+) -> Result<Value, ActionError> {
+    dispatch::prepare(modules, principal, &action.name, decoded(args)?).map_err(|e| match e {
+        PrepareError::Refused(e) => e,
+        PrepareError::Input {
+            kind: InputKind::UnknownKey,
+            field,
+            ..
+        } => ActionError::usage("unknown_option", format!("unknown argument {field}")),
+        PrepareError::Input {
+            kind: InputKind::MissingKey,
+            field,
+            ..
+        } => ActionError::usage("missing_option", format!("missing argument {field}")),
+        PrepareError::Input { message, .. } | PrepareError::NotObject(message) => invalid(message),
+        PrepareError::UnknownAction(n) => invalid(format!("no action {n}")),
+    })
 }
 
 pub fn to_json(v: &Value) -> Json {
@@ -107,8 +109,8 @@ fn run(
     let principal = Principal::Agent {
         session: crate::call::caller(),
     };
-    check_principal(action, &principal)?;
-    let input = arguments(action, args)?;
+    dispatch::refuse(action, &principal)?;
+    let input = prepared(modules, &principal, action, args)?;
     let store = match located.handle {
         Some(s) => s,
         None => store::open(&located.path?)?,
@@ -160,16 +162,18 @@ mod tests {
         tools::action_of(&c, "arbitre_test_echo").unwrap().clone()
     }
 
+    fn prep(args: Option<&Json>) -> Result<Value, ActionError> {
+        let p = Principal::Agent { session: None };
+        prepared(&modules::all(), &p, &echo(), args)
+    }
+
     fn id(args: Json) -> String {
-        arguments(&echo(), Some(&args))
-            .unwrap_err()
-            .id()
-            .to_string()
+        prep(Some(&args)).unwrap_err().id().to_string()
     }
 
     #[test]
     fn absent_bool_and_list_take_the_bare_command_defaults() {
-        let v = arguments(&echo(), Some(&json!({"text": "a"}))).unwrap();
+        let v = prep(Some(&json!({"text": "a"}))).unwrap();
         assert_eq!(to_json(&v), json!({"text": "a", "flag": false, "tag": []}));
     }
 
@@ -238,13 +242,13 @@ mod tests {
 
     #[test]
     fn absent_arguments_are_an_empty_object() {
-        let e = arguments(&echo(), None).unwrap_err();
+        let e = prep(None).unwrap_err();
         assert_eq!(e.id(), "missing_option");
     }
 
     #[test]
     fn full_input_passes_unchanged() {
         let a = json!({"text":"a","count":3,"flag":true,"level":"low","due":"2026-12-05","tag":["x","y"],"note":"n"});
-        assert_eq!(to_json(&arguments(&echo(), Some(&a)).unwrap()), a);
+        assert_eq!(to_json(&prep(Some(&a)).unwrap()), a);
     }
 }
