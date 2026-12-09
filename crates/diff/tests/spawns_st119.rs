@@ -6,7 +6,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
-use arbitre_diff::summarize;
+use arbitre_codegraph::extract_rust;
+use arbitre_diff::summarize_with;
 
 fn git(d: &Path, args: &[&str]) {
     let ok = Command::new("git")
@@ -79,7 +80,9 @@ fn summarize_spawns_no_worktree_and_no_per_file_process() {
     // SAFETY: the only test of this binary; nothing else reads the environment meanwhile.
     unsafe { std::env::set_var("PATH", path) };
 
-    let s = summarize(&d, None, None).unwrap().summary;
+    let s = summarize_with(&d, None, None, &extract_rust)
+        .unwrap()
+        .summary;
     assert_eq!(s.impact.expect("impact").untouched_callers, []);
 
     let calls: Vec<String> = fs::read_to_string(&log)

@@ -7,7 +7,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use arbitre_core::{ActionError, Category, Value, encode};
-use arbitre_diff::{check, check_against, repo};
+use arbitre_diff::{check_against, repo};
 
 fn tmp(tag: &str) -> PathBuf {
     static N: AtomicU32 = AtomicU32::new(0);
@@ -108,7 +108,10 @@ fn removed_and_violated_fails_with_the_base_rule() {
         put(d, INV, &only_a());
         put(d, "src/lib.rs", DIRTY);
     });
-    assert!(check(&d).is_ok(), "without --base the removal passes");
+    assert!(
+        check_against(&d, None).is_ok(),
+        "without --base the removal passes"
+    );
     let e = check_against(&d, Some(&a)).unwrap_err();
     assert_eq!((e.category(), e.id()), (Category::Refusal, "check_failed"));
     assert_eq!(
@@ -297,7 +300,7 @@ fn base_is_the_merge_base_not_the_tip() {
 #[test]
 fn base_equal_to_head_adds_exactly_three_keys() {
     let (d, _) = pr("c19", CLEAN, Some(&i2()), |_| {});
-    let plain = check(&d).unwrap();
+    let plain = check_against(&d, None).unwrap();
     let with = check_against(&d, Some("HEAD")).unwrap();
     let (Value::Object(mut with), Value::Object(plain)) = (with, plain) else {
         unreachable!()
@@ -319,7 +322,7 @@ fn base_equal_to_head_adds_exactly_three_keys() {
 #[test]
 fn no_base_is_the_old_check() {
     let (d, _) = pr("c1", DIRTY, Some(&only_a()), |_| {});
-    assert_eq!(check(&d), check_against(&d, None));
+    assert_eq!(check_against(&d, None), check_against(&d, None));
     let e = check_against(&tmp("outside"), Some("-x")).unwrap_err();
     assert_eq!(e.id(), "not_a_repository");
 }

@@ -6,7 +6,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use arbitre_core::{ActionError, Category, Value, encode};
-use arbitre_diff::check;
+use arbitre_diff::check_against;
 
 fn tmp(tag: &str) -> PathBuf {
     static N: AtomicU32 = AtomicU32::new(0);
@@ -75,7 +75,7 @@ fn problems(e: &ActionError) -> Vec<String> {
 #[test]
 fn outside_a_repository_is_exit_3_even_without_invariants() {
     let d = tmp("outside");
-    let e = check(&d).unwrap_err();
+    let e = check_against(&d, None).unwrap_err();
     assert_eq!(
         (e.category(), e.id()),
         (Category::ToolError, "not_a_repository")
@@ -95,7 +95,7 @@ fn no_invariants_file_is_a_note_and_reads_nothing() {
         "none",
         &[("Cargo.toml", PKG), ("src/lib.rs", "use std::fmt;\n")],
     );
-    let v = check(&d).unwrap();
+    let v = check_against(&d, None).unwrap();
     assert!(
         encode(&v).contains("no invariant declared"),
         "{}",
@@ -131,12 +131,15 @@ fn ignored_files_are_absent_untracked_ones_present_and_subdirectories_see_the_ro
         "{json}"
     );
     assert!(json.contains("\"checked_files\":1"), "{json}");
-    assert_eq!(data(&check(&d.join("src")).unwrap_err()), json);
+    assert_eq!(
+        data(&check_against(&d.join("src"), None).unwrap_err()),
+        json
+    );
 }
 
 fn check_with(d: &Path, inv: &str) -> Result<Value, ActionError> {
     put(d, ".arbitre/invariants.toml", inv);
-    check(d)
+    check_against(d, None)
 }
 
 #[test]
@@ -158,10 +161,10 @@ fn refused_file_wins_over_unlistable_repository_and_valid_file_does_not() {
     git(&d, &["add", "."]);
     fs::write(d.join(".git/index"), b"garbage garbage garbage").unwrap();
     put(&d, ".arbitre/invariants.toml", "format = 2\n");
-    let e = check(&d).unwrap_err();
+    let e = check_against(&d, None).unwrap_err();
     assert_eq!(e.id(), "invariants_refused", "{}", e.message());
     put(&d, ".arbitre/invariants.toml", INV);
-    let e = check(&d).unwrap_err();
+    let e = check_against(&d, None).unwrap_err();
     assert_eq!(
         (e.category(), e.id()),
         (Category::ToolError, "repository_unreadable")
@@ -181,12 +184,12 @@ fn invariants_file_read_errors_have_fixed_reasons() {
     };
     let d = repo("inv-dir", &[("Cargo.toml", PKG)]);
     fs::create_dir_all(d.join(".arbitre/invariants.toml")).unwrap();
-    want(check(&d).unwrap_err(), "not a regular file");
+    want(check_against(&d, None).unwrap_err(), "not a regular file");
 
     let d = repo("inv-utf8", &[("Cargo.toml", PKG)]);
     put(&d, ".arbitre/x", "");
     fs::write(d.join(".arbitre/invariants.toml"), [0xff, 0xfe, 0x00]).unwrap();
-    want(check(&d).unwrap_err(), "not valid UTF-8");
+    want(check_against(&d, None).unwrap_err(), "not valid UTF-8");
 
     #[cfg(unix)]
     {
@@ -195,7 +198,7 @@ fn invariants_file_read_errors_have_fixed_reasons() {
         put(&d, "elsewhere.toml", INV);
         fs::create_dir_all(d.join(".arbitre")).unwrap();
         symlink(d.join("elsewhere.toml"), d.join(".arbitre/invariants.toml")).unwrap();
-        want(check(&d).unwrap_err(), "symbolic link");
+        want(check_against(&d, None).unwrap_err(), "symbolic link");
 
         let d = repo("inv-perm", &[("Cargo.toml", PKG)]);
         put(&d, ".arbitre/invariants.toml", INV);
@@ -204,7 +207,7 @@ fn invariants_file_read_errors_have_fixed_reasons() {
             fs::Permissions::from_mode(0o000),
         )
         .unwrap();
-        let r = check(&d);
+        let r = check_against(&d, None);
         fs::set_permissions(
             d.join(".arbitre/invariants.toml"),
             fs::Permissions::from_mode(0o644),
@@ -255,7 +258,7 @@ fn repository_config_programs_never_run_and_nothing_is_written() {
         .and_then(|m| m.modified().ok());
     // `git status` itself runs the program: clear its trace before the check.
     let _ = fs::remove_file(&marker);
-    check(&d).unwrap();
+    check_against(&d, None).unwrap();
     assert!(!marker.exists(), "fsmonitor program ran");
     assert_eq!(git(&d, &["status", "--porcelain"]), before);
     assert_eq!(
@@ -271,7 +274,7 @@ fn repository_unreadable_names_git_first_line() {
     let d = repo("odd", &[("Cargo.toml", PKG)]);
     fs::write(d.join(".git/index"), b"garbage garbage garbage").unwrap();
     put(&d, ".arbitre/invariants.toml", INV);
-    let e = check(&d).unwrap_err();
+    let e = check_against(&d, None).unwrap_err();
     assert!(
         e.message()
             .starts_with("cannot list the repository files: "),
