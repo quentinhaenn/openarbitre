@@ -25,9 +25,11 @@ pub fn extract_rust(text: &str) -> FileIndex {
     let root = tree.root_node();
     let symbols = symbols::extract(root, text);
     let edges = edges::extract(root, text, &symbols, &facts);
+    // ST-119 skeleton: the coder fills `facts` (the parse above) and `public`.
     FileIndex {
         symbols,
         edges,
         error: facts.error,
+        ..FileIndex::default()
     }
 }

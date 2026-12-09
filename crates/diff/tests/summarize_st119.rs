@@ -1,12 +1,15 @@
-//! ST-119: `summarize_with` uses the injected indexer, and `summarize` is `summarize_with(extract_rust)`.
+//! ST-119 (widened): `arbitre-diff` consumes codegraph's per-file result through the one injected
+//! indexer, for the radius, the invariant check and the decision extraction alike.
 
-use std::cell::Cell;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use arbitre_codegraph::extract_rust;
+use arbitre_codegraph::{FileIndex, extract_rust};
+use arbitre_diff::summary::State;
 use arbitre_diff::{summarize, summarize_with};
+
+const INV: &str = "format = 1\n[[invariant]]\nname = \"r\"\ndescription = \"d\"\nfrom = \"rust:fx::core\"\nnever_imports = [\"rust:std::fs\"]\n";
 
 fn git(d: &Path, args: &[&str]) {
     let ok = Command::new("git")
@@ -20,36 +23,64 @@ fn git(d: &Path, args: &[&str]) {
     assert!(ok, "git {args:?}");
 }
 
+fn put(d: &Path, rel: &str, text: &str) {
+    let p = d.join(rel);
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    fs::write(p, text).unwrap();
+}
+
 fn commit(d: &Path) {
     git(d, &["add", "-A"]);
     git(d, &["commit", "-q", "-m", "c"]);
 }
 
-fn repo() -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("arbitre-st119-diff-{}", std::process::id()));
+/// `main` is clean; `pr` makes `core::bad` import `std::fs` (rule `r` violated) and changes `a::f`,
+/// which `b::g` (a file the PR does not change) calls.
+fn repo(tag: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("arbitre-st119-{tag}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
-    fs::create_dir_all(d.join("src")).unwrap();
+    fs::create_dir_all(&d).unwrap();
     git(&d, &["init", "-q", "-b", "main"]);
-    fs::write(d.join("Cargo.toml"), "[package]\nname = \"fx\"\n").unwrap();
-    fs::write(d.join("src/a.rs"), "pub fn f() -> u32 { 1 }\n").unwrap();
-    fs::write(d.join("src/b.rs"), "pub fn g() -> u32 { 2 }\n").unwrap();
+    put(&d, "Cargo.toml", "[package]\nname = \"fx\"\n");
+    put(&d, ".arbitre/invariants.toml", INV);
+    put(&d, "src/lib.rs", "pub mod core;\npub mod a;\npub mod b;\n");
+    put(&d, "src/core/mod.rs", "mod bad;\n");
+    put(&d, "src/core/bad.rs", "use std::fmt;\n");
+    put(&d, "src/a.rs", "pub fn f() -> u32 { 1 }\n");
+    put(
+        &d,
+        "src/b.rs",
+        "use crate::a::f;\npub fn g() -> u32 { f() }\n",
+    );
     commit(&d);
     git(&d, &["checkout", "-q", "-b", "pr"]);
-    fs::write(d.join("src/a.rs"), "pub fn f() -> u32 { 9 }\n").unwrap();
+    put(&d, "src/core/bad.rs", "use std::fs;\n");
+    put(&d, "src/a.rs", "pub fn f() -> u32 { 9 }\n");
     commit(&d);
     d
 }
 
-/// The radius indexes head a.rs and b.rs, plus base a.rs (the one changed file): 3 calls.
+/// The real index: rule `r` violated, `b::g` in the radius.
 #[test]
-fn the_injected_indexer_is_the_radius_indexer() {
-    let d = repo();
-    let calls = Cell::new(0);
-    let counting = |t: &str| {
-        calls.set(calls.get() + 1);
-        extract_rust(t)
-    };
-    let with = summarize_with(&d, None, None, &counting).unwrap().summary;
-    assert_eq!(calls.get(), 3);
-    assert_eq!(with, summarize(&d, None, None).unwrap().summary);
+fn the_real_index_gives_violation_and_radius() {
+    let d = repo("real");
+    let s = summarize_with(&d, None, None, &extract_rust)
+        .unwrap()
+        .summary;
+    assert_eq!(s.rules[0].state, State::Violated);
+    let callers = s.impact.clone().expect("impact").untouched_callers;
+    assert_eq!(callers.len(), 1);
+    assert_eq!(callers[0].symbol, "rust:fx::b::g");
+    assert_eq!(s, summarize(&d, None, None).unwrap().summary);
+}
+
+/// An indexer with no facts: the invariant check (reader) AND the radius both see nothing, so both
+/// consume the injected indexer; a reader that parses on its own would still see the violation.
+#[test]
+fn the_reader_and_the_radius_consume_the_injected_indexer() {
+    let d = repo("empty");
+    let nothing = |_: &str| FileIndex::default();
+    let s = summarize_with(&d, None, None, &nothing).unwrap().summary;
+    assert_eq!(s.rules[0].state, State::Ok);
+    assert_eq!(s.impact.expect("impact").untouched_callers, []);
 }

@@ -1,7 +1,7 @@
 {
-  "feature": "ST-119 - incremental blob cache for diff.summarize",
+  "feature": "ST-119 - one analyser, cached by blob sha, for diff.summarize",
   "started_at": "2026-12-09T00:00:00+00:00",
-  "source": "refonte chantier 2, pilot goal",
+  "source": "refonte chantier 2, pilot goal; widened by the pilot on 2026-12-09",
   "cycle": "light",
   "current_phase": "implementation",
   "phases": {
@@ -16,22 +16,22 @@
   },
   "ddd_zone": "full",
   "plan": {
-    "effort": "about 1 h with agents",
-    "delivery": "one PR; red tests by the owner session, then one fresh coder",
-    "watch": "lib.rs is Full; arbitre-diff must not depend on rusqlite; the reader's own parse stays uncached"
+    "effort": "about 3 h with agents (three coder runs)",
+    "delivery": "one PR; red tests by the owner session, then three fresh coders in order (codegraph, diff, CLI)",
+    "watch": "codegraph extraction becomes Full; arbitre-diff must not depend on rusqlite or tree-sitter; the old digest test is an owner edit"
   },
   "tasks": {
-    "T-1": {
+    "C1": {
       "status": "todo",
-      "note": "radius and derive take the indexer; summarize_with"
+      "note": "codegraph: facts, public, cache codec, version 3, full-paths"
     },
-    "T-2": {
+    "C2": {
       "status": "todo",
-      "note": "summarize_cached in the CLI; diff.summarize and diff.summary use it"
+      "note": "diff: Indexed reader, readers_with, summarize_with, drop tree-sitter"
     },
-    "T-3": {
+    "C3": {
       "status": "todo",
-      "note": "follow-up (reader cache) in the PR body"
+      "note": "CLI: summarize_cached and its call sites"
     }
   }
 }

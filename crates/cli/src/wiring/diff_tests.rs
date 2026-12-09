@@ -58,8 +58,9 @@ fn fixture(tag: &str) -> (PathBuf, PathBuf) {
     (d, db)
 }
 
-fn stats(parsed: usize, hits: usize) -> Stats {
-    Stats { parsed, hits }
+/// Parses in total: every call of the indexer that missed the cache (radius, check, extraction).
+fn parsed(s: Stats) -> usize {
+    s.parsed
 }
 
 /// AC-1: the second call on an unchanged repository parses nothing and gives the same summary.
@@ -67,10 +68,10 @@ fn stats(parsed: usize, hits: usize) -> Stats {
 fn second_call_on_an_unchanged_repo_parses_nothing() {
     let (d, db) = fixture("same");
     let (first, s1) = summarize_cached(&d, None, None, &db).unwrap();
-    // head a, b, c + base a (the one changed file) = 4 files, all misses on a cold cache.
-    assert_eq!(s1, stats(4, 0));
+    // 4 distinct blobs (a, a2, b, c; base b and c are the head's blobs), parsed once each whatever reads them.
+    assert_eq!(parsed(s1), 4);
     let (second, s2) = summarize_cached(&d, None, None, &db).unwrap();
-    assert_eq!(s2, stats(0, 4));
+    assert_eq!(parsed(s2), 0);
     assert_eq!(second.summary, first.summary);
     // the radius is real: `run` in the unchanged b.rs depends on the changed `reconcile`.
     let callers = first.summary.impact.expect("impact").untouched_callers;
@@ -85,9 +86,9 @@ fn a_changed_file_is_the_only_one_parsed() {
     summarize_cached(&d, None, None, &db).unwrap();
     put(&d, "src/b.rs", B2);
     commit(&d);
-    // changed = a, b: head a (hit), b2 (miss), c (hit); base a (hit), b (hit: parsed as head b before).
+    // only b2 is a new blob.
     let (_, s) = summarize_cached(&d, None, None, &db).unwrap();
-    assert_eq!(s, stats(1, 4));
+    assert_eq!(parsed(s), 1);
 }
 
 /// AC-3: the uncached path (the hook) gives the identical summary.

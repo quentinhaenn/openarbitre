@@ -1,23 +1,31 @@
-# ST-119: red tests (2026-12-09)
+# ST-119: red tests (2026-12-09, widened)
 
-Commit "ST-119: story, skeleton and red tests". Specs: `01_story.md` (light cycle, no `02_specs.md`).
+Commit "ST-119: widened to one analyser (red)". Specs: `01_story.md` (light cycle, no `02_specs.md`). Pilot decision of 2026-12-09: diff consumes codegraph, one analyser (cited as "the widening decision" below).
 
 ## Skeleton
 
-- `crates/diff/src/lib.rs`: `pub fn summarize_with(cwd, head, base, _index: &dyn Fn(&str) -> FileIndex)`, a stub that calls `summarize` and ignores `_index`.
-- `crates/cli/src/wiring/diff.rs`: `summarize_cached(root, head, base, db) -> Result<(Computed, Stats), ActionError>`, a `todo!("ST-119")` stub (`allow(dead_code)` outside tests until wired); `#[cfg(test)] mod tests` -> `diff_tests.rs`.
+- `crates/codegraph/src/model.rs`: `PublicItem`; `FileIndex` gains `facts: FileFacts` and `public` (both empty in `extract_rust` and the cache decoder: the stubs). `parse.rs`: `Clone`, `PartialEq`, `Eq` derives on `FileFacts` and the `Raw*` types. `lib.rs` exports `PublicItem`.
+- `crates/diff/src/lib.rs`: `summarize_with(.., _index)` stub calling `summarize` (ignores the indexer).
+- `crates/cli/src/wiring/diff.rs`: `summarize_cached` is a `todo!` stub; `#[cfg(test)] mod tests` -> `diff_tests.rs`.
 
-## Tests (red seen: 4 fail, none passes by accident)
+## Tests (red seen)
 
 | Test | AC | Red because |
 |---|---|---|
-| `crates/diff/tests/summarize_st119.rs::the_injected_indexer_is_the_radius_indexer` | AC-4 | the stub never calls the indexer: 0 calls, expected 3 (head a.rs and b.rs, base a.rs) |
-| `crates/cli/src/wiring/diff_tests.rs::second_call_on_an_unchanged_repo_parses_nothing` | AC-1 | `todo!` panic. Literals: cold `Stats{parsed:4,hits:0}` (head a, b, c + base a), then `{0,4}`; the radius caller `rust:fx::b::run` in `src/b.rs` (checked on the uncached path) |
-| `..::a_changed_file_is_the_only_one_parsed` | AC-2 | `todo!` panic. After b.rs changes: `{parsed:1,hits:4}` (head b2 misses; head a, c and base a, b hit, b being the blob parsed as head b in the first call) |
-| `..::the_uncached_path_gives_the_same_summary` | AC-3 | `todo!` panic on the cached side |
+| `codegraph/tests/facts_st119.rs` (4 tests: facts equal `parse_file`, public items `("fn","f","pub fn f ( ) -> u32",2)`, version 3; `a_broken_file_has_no_public_item` is a PIN, green) | AC-5 | facts and public empty; version 2 |
+| `codegraph/tests/cache_st119.rs::facts_and_public_items_survive_the_cache` | AC-5 | public empty (`assert_eq!(len, 1)`) |
+| `codegraph/tests/rust_symbols.rs::extractor_version_is_bound_to_the_output` (owner edit, below) | AC-5 | digest and version |
+| `diff/tests/summarize_st119.rs::the_reader_and_the_radius_consume_the_injected_indexer` | AC-4 | the stub ignores the indexer: violation and radius still seen |
+| `..::the_real_index_gives_violation_and_radius` | AC-4 | PIN, green with the stub (the control of the previous one) |
+| `diff/tests/one_analyser.rs` (3 tests) | AC-6 | `structure.rs`, `rust/mod.rs`, `radius.rs` parse themselves; the manifest has tree-sitter |
+| `diff/tests/zones_st119.rs::codegraph_extraction_is_full` | AC-7 | the list lacks the codegraph entries |
+| `cli/src/wiring/diff_tests.rs` (3 tests) | AC-1, 2, 3 | `todo!` panic. Literals: cold `parsed == 4` (blobs a, a2, b, c), second call 0, after b changes 1 |
 
-AC-5 is a command (`cargo tree -p arbitre-diff -e normal | grep rusqlite` prints nothing), run by the coder.
+AC-6's `cargo tree` check is a command in the brief.
 
-## Old tests
+## Old tests (a/b/c)
 
-None expected to block. `crates/cli/tests/diff_summary.rs` and `crates/diff/tests/summarize_st118.rs` run the uncached or cached path with an unchanged contract; a failure there is a regression (a) unless proven otherwise, reported to the owner, never edited.
+- (b) `codegraph/tests/rust_symbols.rs::extractor_version_is_bound_to_the_output`: it pinned version 2 and a digest of a `FileIndex` without the facts diff consumes. The widening decision (and the coordinator's addition 2) says the golden test must cover them: owner edit in this commit (version 3, a fixture with a `use ... as`, a call and a public fn, digest of the hand-built `FileIndex` computed from the `extract_rust` output with `facts` and `public` filled by hand). It fails until C1 lands.
+- Kept compatible by design, expected green, no edit: every diff test calling `Rust` directly (`rules.rs`, `rust_reader.rs`, `extract_*.rs`, `invariants.rs` unit tests): `Rust` stays a unit struct (the uncached default) and the facts are the same `parse_file` output. A failure there is (a), a regression of C2.
+- Watch (a) in C1: codegraph tests comparing a `FileIndex` (`cache.rs`, `tree.rs`, `project.rs`, `rust_*.rs`): the new fields must not change symbols or edges.
+- None known for (c). A test that only pins WHERE parsing happens would be a (b) citing the widening decision; grep finds none (`tree_sitter` appears in no diff test, only in `src/rust/structure.rs`).

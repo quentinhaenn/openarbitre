@@ -132,6 +132,8 @@ fn decode(body: &[u8]) -> Option<FileIndex> {
         symbols,
         edges,
         error,
+        // ST-119 skeleton: the coder encodes and decodes `facts` and `public`.
+        ..FileIndex::default()
     })
 }
 
