@@ -213,6 +213,11 @@ fn call(env: &Env<'_>, name: &str, input: Value) -> Result<Value, ActionError> {
         store: ModuleStore::new(env.store, m.id(), env.author, env.clock),
         ai: None,
         caller: None,
+        principal: match env.author {
+            arbitre_core::Author::UiUser => arbitre_core::Principal::Pilot,
+            arbitre_core::Author::CliUser => arbitre_core::Principal::LocalCli,
+            _ => arbitre_core::Principal::Agent { session: None },
+        },
     };
     block_on(m.execute(name, input, &ctx)).and_then(|r| r)
 }

@@ -259,3 +259,98 @@ fn check_pilot_ignores_the_author_of_an_ordinary_action() {
         assert_eq!(check_pilot(&action("x.go"), author), Ok(()), "{author:?}");
     }
 }
+fn mutating(name: &str) -> ActionDescriptor {
+    ActionDescriptor {
+        mutating: true,
+        ..action(name)
+    }
+}
+
+fn agent(session: Option<&str>) -> Principal {
+    Principal::Agent {
+        session: session.map(Into::into),
+    }
+}
+
+#[test]
+fn principal_author_mapping() {
+    for (p, want) in [
+        (Principal::Pilot, Author::UiUser),
+        (Principal::LocalCli, Author::CliUser),
+        (agent(None), Author::Assistant),
+        (agent(Some("s1")), Author::Assistant),
+        (Principal::UntrustedClient, Author::Assistant),
+    ] {
+        assert_eq!(p.author(), want, "{p:?}");
+    }
+}
+
+#[test]
+fn principal_session_only_for_agent_with_one() {
+    assert_eq!(Principal::Pilot.session(), None);
+    assert_eq!(Principal::LocalCli.session(), None);
+    assert_eq!(agent(None).session(), None);
+    assert_eq!(agent(Some("s1")).session(), Some("s1"));
+    assert_eq!(Principal::UntrustedClient.session(), None);
+}
+
+#[test]
+fn principal_is_pilot_for_pilot_only() {
+    assert!(Principal::Pilot.is_pilot());
+    for p in [
+        Principal::LocalCli,
+        agent(None),
+        agent(Some("s1")),
+        Principal::UntrustedClient,
+    ] {
+        assert!(!p.is_pilot(), "{p:?}");
+    }
+}
+
+#[test]
+fn check_pilot_admits_pilot_only() {
+    let gated = ActionDescriptor {
+        pilot_only: true,
+        ..mutating("x.approve")
+    };
+    assert_eq!(check_principal(&gated, &Principal::Pilot), Ok(()));
+    for p in [
+        Principal::LocalCli,
+        agent(None),
+        agent(Some("s1")),
+        Principal::UntrustedClient,
+    ] {
+        let e = check_principal(&gated, &p).unwrap_err();
+        assert_eq!(
+            (e.category(), e.id()),
+            (Category::Refusal, "pilot_only"),
+            "{p:?}"
+        );
+    }
+    let open = mutating("x.go");
+    for p in [
+        Principal::Pilot,
+        Principal::LocalCli,
+        agent(None),
+        agent(Some("s1")),
+    ] {
+        assert_eq!(check_principal(&open, &p), Ok(()), "{p:?}");
+    }
+}
+
+#[test]
+fn untrusted_client_refused_every_write() {
+    let e = check_principal(&mutating("x.go"), &Principal::UntrustedClient).unwrap_err();
+    assert_eq!(
+        (e.category(), e.id()),
+        (Category::Refusal, "principal_forbidden")
+    );
+    assert_eq!(
+        check_principal(&mutating("x.go"), &agent(Some("s1"))),
+        Ok(())
+    );
+    assert_eq!(
+        check_principal(&action("x.read"), &Principal::UntrustedClient),
+        Ok(())
+    );
+}

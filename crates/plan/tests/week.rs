@@ -116,6 +116,11 @@ impl M {
             store: ModuleStore::new(&self.store, "plan", author, &self.clock),
             ai: None,
             caller: None,
+            principal: match author {
+                Author::UiUser => Principal::Pilot,
+                Author::CliUser => Principal::LocalCli,
+                _ => Principal::Agent { session: None },
+            },
         };
         ready(Module::<SimStore>::execute(&self.plan, name, input, &ctx))
     }

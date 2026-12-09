@@ -42,6 +42,7 @@ impl H {
             store: ModuleStore::new(&self.store, "plan", Author::CliUser, &self.clock),
             ai: None,
             caller: None,
+            principal: Principal::LocalCli,
         };
         ready(Module::<SimStore>::execute(
             &Plan::default(),

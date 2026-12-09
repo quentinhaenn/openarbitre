@@ -607,6 +607,7 @@ fn the_stack_the_count_and_the_next_gesture_ignore_a_thousand_pieces_of_knowledg
         store: ModuleStore::new(&store, "plan", Author::CliUser, &clock),
         ai: None,
         caller: None,
+        principal: arbitre_core::Principal::LocalCli,
     };
     let ask = |name: &str| {
         let input = Value::Object(Default::default());
@@ -752,4 +753,25 @@ fn exactly_one_page_has_no_next_token_and_one_more_has() {
     let found = ready(ops::search(&s, &p.scope(), &q)).unwrap();
     assert_eq!(found.results.len(), 20);
     assert!(found.next.is_some());
+}
+#[test]
+fn local_cli_is_unbounded_in_memory() {
+    let w = world("local-cli");
+    declare(&w.store, "other", "personal", &["r9"]);
+    let args = [
+        "memory",
+        "assert",
+        "--project",
+        "other",
+        "--kinds",
+        "finding",
+        "--statement",
+        "written without a session",
+        "--json",
+    ];
+    let mut c = on(&w.store, &[], &args);
+    c.current_dir(&w.elsewhere).env_remove("ARBITRE_SESSION");
+    let r = run(&mut c);
+    assert_eq!(r.code, 0, "{}", r.stdout);
+    assert!(success(&doc(&r))["id"].as_str().is_some());
 }

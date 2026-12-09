@@ -622,6 +622,7 @@ fn envelope_run(
         store: ModuleStore::new(&sqlite, "agents", author, &clock),
         ai: None,
         caller: None,
+        principal: arbitre_core::Principal::Agent { session: None },
     };
     let agents = Agents::new(
         arbitre_sources::git::Git,
@@ -698,6 +699,7 @@ mod tests {
                 store: ModuleStore::new(&self.store, "agents", author, &self.clock),
                 ai: None,
                 caller: None,
+                principal: arbitre_core::Principal::Pilot,
             }
         }
 

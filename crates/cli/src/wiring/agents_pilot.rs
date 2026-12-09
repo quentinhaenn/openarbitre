@@ -684,6 +684,12 @@ mod tests {
                 store: ModuleStore::new(store, "agents", author, &self.clock),
                 ai: None,
                 caller: caller.map(Into::into),
+                principal: match caller {
+                    Some(c) => arbitre_core::Principal::Agent {
+                        session: Some(c.into()),
+                    },
+                    None => arbitre_core::Principal::Pilot,
+                },
             };
             let agents = Agents::new(repo, SimForge::default());
             let run: LocalBoxFuture<'_, _> = agents.execute(name, args, &ctx);
@@ -958,6 +964,7 @@ mod tests {
                     store: ModuleStore::new(&store, "agents", Author::UiUser, &clock),
                     ai: None,
                     caller: None,
+                    principal: arbitre_core::Principal::Pilot,
                 };
                 let args = input(&[("id", &id), ("fingerprint", &fp)], &[]);
                 let agents = Agents::new(sim("h1", true), SimForge::default());

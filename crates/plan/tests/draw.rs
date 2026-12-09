@@ -102,6 +102,7 @@ impl W {
             store: ModuleStore::new(&self.store, "plan", Author::CliUser, &self.clock),
             ai: None,
             caller: None,
+            principal: Principal::LocalCli,
         };
         ready(Module::<SimStore>::execute(&self.plan, name, input, &ctx))
     }

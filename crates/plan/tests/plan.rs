@@ -75,6 +75,7 @@ impl H {
             store: self.view("plan"),
             ai: None,
             caller: None,
+            principal: Principal::LocalCli,
         };
         ready(Module::<SimStore>::execute(
             &Plan::default(),
@@ -1054,6 +1055,10 @@ impl H {
             store: self.view("plan"),
             ai: None,
             caller: caller.map(String::from),
+            principal: match caller.map(String::from) {
+                Some(s) => Principal::Agent { session: Some(s) },
+                None => Principal::LocalCli,
+            },
         };
         ready(Module::<SimStore>::execute(
             &Plan::default(),
@@ -1617,6 +1622,14 @@ fn edit_as(h: &H, author: Author, caller: Option<&str>, kv: Value) -> Result<Val
         store: ModuleStore::new(&h.store, "plan", author, &h.clock),
         ai: None,
         caller: caller.map(String::from),
+        principal: match caller.map(String::from) {
+            Some(s) => Principal::Agent { session: Some(s) },
+            None => match author {
+                Author::UiUser => Principal::Pilot,
+                Author::CliUser => Principal::LocalCli,
+                _ => Principal::Agent { session: None },
+            },
+        },
     };
     ready(Module::<SimStore>::execute(
         &Plan::default(),
@@ -1684,4 +1697,99 @@ fn only_the_pilot_changes_the_project_of_an_item() {
     }
     assert!(edit_as(&h, Author::UiUser, None, kv("project", "Acme")).is_ok());
     assert!(edit_as(&h, Author::Assistant, None, kv("priority", "high")).is_ok());
+}
+fn agent_p(session: Option<&str>) -> Principal {
+    Principal::Agent {
+        session: session.map(Into::into),
+    }
+}
+
+fn run_principal(
+    h: &H,
+    author: Author,
+    principal: Principal,
+    name: &str,
+    input: Value,
+) -> Result<Value, ActionError> {
+    h.clock.advance(1);
+    let caller = match &principal {
+        Principal::Agent { session: Some(_) } => None,
+        _ => Some("stale".to_string()),
+    };
+    let ctx = Context {
+        author,
+        clock: &h.clock,
+        store: ModuleStore::new(&h.store, "plan", author, &h.clock),
+        ai: None,
+        caller,
+        principal,
+    };
+    ready(Module::<SimStore>::execute(
+        &Plan::default(),
+        name,
+        input,
+        &ctx,
+    ))
+}
+
+#[test]
+fn clear_shown_skips_agent_with_session() {
+    for (p, author, cleared) in [
+        (Principal::Pilot, Author::UiUser, true),
+        (Principal::LocalCli, Author::CliUser, true),
+        (agent_p(None), Author::Assistant, true),
+        (agent_p(Some("s1")), Author::Assistant, false),
+    ] {
+        let h = h();
+        let a = add_as(&h, "a", &[]);
+        add_as(&h, "b", &[]);
+        h.now();
+        run_principal(&h, author, p.clone(), "plan.done", inp(&[("id", s(&a))])).unwrap();
+        add_as(&h, "u", &[("urgent", s("yes"))]);
+        assert_eq!(announcement(&h.now()).is_none(), cleared, "{p:?}");
+    }
+}
+
+#[test]
+fn plan_show_consumes_announcement_unless_session() {
+    for p in [Principal::Pilot, Principal::LocalCli, agent_p(None)] {
+        let h = h();
+        add_as(&h, "a", &[]);
+        h.now();
+        add_as(&h, "u", &[("urgent", s("yes"))]);
+        let seen = run_principal(&h, Author::CliUser, p.clone(), "plan.now", inp(&[])).unwrap();
+        assert!(announcement(&seen).is_some(), "{p:?} sees it");
+        assert_eq!(announcement(&h.now()), None, "{p:?} consumed it");
+    }
+    let h = h();
+    add_as(&h, "a", &[]);
+    h.now();
+    add_as(&h, "u", &[("urgent", s("yes"))]);
+    let p = agent_p(Some("s1"));
+    let seen = run_principal(&h, Author::CliUser, p, "plan.now", inp(&[])).unwrap();
+    assert!(announcement(&seen).is_some());
+    assert!(
+        announcement(&h.now()).is_some(),
+        "still pending for the pilot"
+    );
+}
+
+#[test]
+fn project_edit_refused_for_session_or_assistant() {
+    let h = h();
+    let id = task(&h, "t", 30);
+    let kv = inp(&[("id", s(&id)), ("project", s("Acme"))]);
+    for (author, p, ok) in [
+        (Author::UiUser, Principal::Pilot, true),
+        (Author::CliUser, Principal::LocalCli, true),
+        (Author::CliUser, agent_p(Some("s1")), false),
+        (Author::Assistant, agent_p(None), false),
+    ] {
+        let r = run_principal(&h, author, p.clone(), "plan.edit", kv.clone());
+        match (ok, r) {
+            (true, Ok(_)) => {}
+            (false, Err(e)) => assert_eq!(e.id(), "pilot_only", "{p:?}"),
+            (_, r) => panic!("{author:?} {p:?}: {r:?}"),
+        }
+    }
 }

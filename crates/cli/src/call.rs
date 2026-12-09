@@ -2,7 +2,8 @@
 //! Used by the CLI (`main.rs`) and by `arbitre serve`.
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Category, Context, ModuleStore, Value, conforms,
+    ActionDescriptor, ActionError, Author, Category, Context, ModuleStore, Principal, Value,
+    conforms,
 };
 use arbitre_sqlite::SqliteStore;
 
@@ -17,6 +18,12 @@ pub(crate) fn caller() -> Option<String> {
     std::env::var("ARBITRE_SESSION")
         .ok()
         .filter(|v| !v.is_empty())
+}
+
+/// The principal a surface builds from its author and `ARBITRE_SESSION` (RG-105-1.2).
+pub(crate) fn principal_of(author: Author, session: Option<String>) -> Principal {
+    let _ = (author, session);
+    Principal::Pilot // wrong on purpose: ST-105 T-2
 }
 
 /// Runs `action` on a conforming `input` against `store`, as `author`; the result is
@@ -39,6 +46,7 @@ pub fn call(
                 modules,
                 #[cfg(feature = "test-actions")]
                 caller: caller(),
+                principal: principal_of(author, caller()),
             };
             foundation::execute(&action.name, input, &env)
         }
@@ -50,6 +58,7 @@ pub fn call(
                 store: ModuleStore::new(store, m.id(), author, &clock),
                 ai: None,
                 caller: caller(),
+                principal: principal_of(author, caller()),
             };
             store::block_on(m.execute(&action.name, input, &ctx)).and_then(|r| r)
         }
@@ -107,3 +116,7 @@ mod tests {
         assert_eq!(settle(&descriptor(), Err(refusal.clone())), Err(refusal));
     }
 }
+
+#[cfg(test)]
+#[path = "call_tests.rs"]
+mod principal_tests;

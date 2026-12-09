@@ -110,6 +110,11 @@ impl Fixture {
             store: ModuleStore::new(&self.store, "prs", author, &self.clock),
             ai: None,
             caller: None,
+            principal: match author {
+                Author::UiUser => arbitre_core::Principal::Pilot,
+                Author::CliUser => arbitre_core::Principal::LocalCli,
+                _ => arbitre_core::Principal::Agent { session: None },
+            },
         };
         block_on(Module::<SqliteStore>::execute(
             &self.prs, action, input, &ctx,

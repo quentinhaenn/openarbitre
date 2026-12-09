@@ -106,6 +106,14 @@ impl W {
             store: ModuleStore::new(&self.store, "plan", author, &self.clock),
             ai: None,
             caller: caller.map(String::from),
+            principal: match caller.map(String::from) {
+                Some(s) => Principal::Agent { session: Some(s) },
+                None => match author {
+                    Author::UiUser => Principal::Pilot,
+                    Author::CliUser => Principal::LocalCli,
+                    _ => Principal::Agent { session: None },
+                },
+            },
         };
         ready(Module::<SimStore>::execute(&self.plan, name, input, &ctx))
     }
@@ -333,4 +341,40 @@ fn unreadable_projects_stop_the_run() {
     w.task("deep work", 60, "");
     assert_eq!(err(w.apply()), "environment_unavailable");
     assert!(w.own().is_empty());
+}
+#[test]
+fn pilot_requires_no_session_and_non_assistant() {
+    let w = w(true);
+    w.task("deep work", 60, "employer");
+    let agent = |s: Option<&str>| Principal::Agent {
+        session: s.map(Into::into),
+    };
+    for (author, principal, sees) in [
+        (Author::UiUser, Principal::Pilot, true),
+        (Author::CliUser, Principal::LocalCli, true),
+        (Author::CliUser, agent(Some("s1")), false),
+        (Author::Assistant, agent(None), false),
+    ] {
+        w.clock.advance(1);
+        let caller = match &principal {
+            Principal::Agent { session: Some(_) } => None,
+            _ => Some("stale".to_string()),
+        };
+        let ctx = Context {
+            author,
+            clock: &w.clock,
+            store: ModuleStore::new(&w.store, "plan", author, &w.clock),
+            ai: None,
+            caller,
+            principal: principal.clone(),
+        };
+        let v = ready(Module::<SimStore>::execute(
+            &w.plan,
+            "plan.blocks.preview",
+            W::window(),
+            &ctx,
+        ))
+        .unwrap();
+        assert_eq!(has(&v, "operations"), sees, "{principal:?}");
+    }
 }

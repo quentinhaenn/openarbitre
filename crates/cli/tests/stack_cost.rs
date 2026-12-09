@@ -35,6 +35,7 @@ fn list_and_now_on_1000_items() {
         store: ModuleStore::new(&store, "plan", Author::CliUser, &clock),
         ai: None,
         caller: None,
+        principal: Principal::LocalCli,
     };
     for name in ["plan.list", "plan.list", "plan.now", "plan.now"] {
         let t = Instant::now();

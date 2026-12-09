@@ -17,6 +17,7 @@ use crate::item::{
     Actor, BadRecord, Edge, Item, ItemApplyError, ItemOp, apply_items, read_edges, read_items,
 };
 use crate::merge::RecordState;
+use crate::principal::Principal;
 use crate::store::{ApplyError, LocalChange, Store, StoreError};
 use crate::value::{Output, Value};
 use crate::write::{Author, Change, Field, RecordId, Write};
@@ -65,6 +66,8 @@ pub struct Context<'a, S> {
     pub ai: Option<&'a dyn Ai>,
     /// Non-empty `ARBITRE_SESSION`, opaque; `None` otherwise (RG-STA1-8.1).
     pub caller: Option<String>,
+    /// Who is acting (ST-105); replaces `caller`.
+    pub principal: Principal,
 }
 
 /// The store as module `module` sees it: no method names a module (RG-ST04-3.3, frozen).
@@ -201,6 +204,16 @@ pub fn check_pilot(action: &ActionDescriptor, author: Author) -> Result<(), Acti
         ));
     }
     Ok(())
+}
+
+/// Refuses a `pilot_only` action to any principal but `Pilot`, and a `mutating` one to
+/// `UntrustedClient` (RG-105-1.3). Unlike `check_pilot` it sees the whole identity.
+pub fn check_principal(
+    action: &ActionDescriptor,
+    principal: &Principal,
+) -> Result<(), ActionError> {
+    let _ = (action, principal);
+    todo!("ST-105 T-1")
 }
 
 /// What the binary needs before parsing (RG-ST04-2.2, 2.3; plan P-5).

@@ -43,6 +43,7 @@ impl F {
             store: ModuleStore::new(&self.store, "agents", Author::UiUser, &self.clock),
             ai: None,
             caller: None,
+            principal: arbitre_core::Principal::Pilot,
         }
     }
 

@@ -304,6 +304,7 @@ mod tests {
                 modules: &self.modules,
                 #[cfg(feature = "test-actions")]
                 caller: None,
+                principal: arbitre_core::Principal::Pilot,
             }
         }
 

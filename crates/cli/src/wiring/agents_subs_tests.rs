@@ -60,6 +60,7 @@ impl Fx {
             store: ModuleStore::new(&self.store, "agents", Author::UiUser, &self.clock),
             ai: None,
             caller: None,
+            principal: arbitre_core::Principal::Pilot,
         };
         let agents = Agents::new(repo, SimForge::default());
         let run: LocalBoxFuture<'_, _> = agents.execute(name, input, &ctx);

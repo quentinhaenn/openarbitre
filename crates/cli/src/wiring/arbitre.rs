@@ -47,6 +47,8 @@ pub struct Env<'a> {
     /// `Context.caller` of the surface (RG-STA1-8.1); read by `arbitre.test.caller` only.
     #[cfg(feature = "test-actions")]
     pub caller: Option<String>,
+    /// Who is acting (ST-105); replaces `caller`.
+    pub principal: arbitre_core::Principal,
 }
 
 pub fn prop(name: &str, description: &str, required: bool, schema: Schema) -> Property {
@@ -436,6 +438,7 @@ mod tests {
             modules: &modules,
             #[cfg(feature = "test-actions")]
             caller: None,
+            principal: arbitre_core::Principal::LocalCli,
         };
         let id = || Value::Str("empty".into());
         let input = object([("module", id())]);
@@ -520,6 +523,7 @@ mod tests {
             modules: &modules,
             #[cfg(feature = "test-actions")]
             caller: None,
+            principal: arbitre_core::Principal::Pilot,
         };
         let run =
             |on: bool| execute("arbitre.module.switch", switch_input(on), &env).expect("switch");
