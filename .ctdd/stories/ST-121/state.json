@@ -1,7 +1,7 @@
 {
-  "feature": "ST-121 — confirm and repository identity across several repositories",
+  "feature": "ST-121 \u2014 knowledge graph v2, index and traversal",
   "started_at": "2026-12-09T00:00:00+00:00",
-  "source": "audit 2026-12-09, ch.3.2 points 3-4",
+  "source": ".ctdd/cadre/kg-model (pilot, 2026-12-09)",
   "cycle": "full",
   "current_phase": 5,
   "phases": {
@@ -10,11 +10,12 @@
       "file": ".ctdd/stories/ST-121/01_story.md"
     },
     "2_specs": {
-      "status": "skipped",
-      "note": "acceptance criteria in 01_story.md; no crossing"
+      "status": "done",
+      "file": ".ctdd/cadre/kg-model/kg-model.md"
     },
     "3_architecture": {
-      "status": "skipped"
+      "status": "done",
+      "file": ".ctdd/cadre/kg-model/kg-traversal.md"
     },
     "4_devil_advocate": {
       "status": "pending"
@@ -34,19 +35,26 @@
     }
   },
   "ddd_zone": "full",
-  "plan": {
-    "effort": "size S, about 2 h with agents",
-    "delivery": "epic 3A",
-    "watch": "set_project gains an injected same(); callers in tests updated by the owner"
-  },
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "evidence per cited repository"
+      "note": "index and catch-up"
     },
     "T-2": {
       "status": "todo",
-      "note": "set_project identity"
+      "note": "heads"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "search"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "automata and context_for"
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "graph checks"
     }
   }
 }

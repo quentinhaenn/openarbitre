@@ -1,7 +1,7 @@
 {
-  "feature": "ST-122 — vocabulary versions and edge alerts stop colliding",
+  "feature": "ST-122 \u2014 knowledge graph v2, actions, questions, removal of v1",
   "started_at": "2026-12-09T00:00:00+00:00",
-  "source": "audit 2026-12-09, ch.3.2 point 5",
+  "source": ".ctdd/cadre/kg-model (pilot, 2026-12-09)",
   "cycle": "full",
   "current_phase": 5,
   "phases": {
@@ -10,11 +10,12 @@
       "file": ".ctdd/stories/ST-122/01_story.md"
     },
     "2_specs": {
-      "status": "skipped",
-      "note": "acceptance criteria in 01_story.md; no crossing"
+      "status": "done",
+      "file": ".ctdd/cadre/kg-model/kg-model.md"
     },
     "3_architecture": {
-      "status": "skipped"
+      "status": "done",
+      "file": ".ctdd/cadre/kg-model/kg-traversal.md"
     },
     "4_devil_advocate": {
       "status": "pending"
@@ -34,19 +35,22 @@
     }
   },
   "ddd_zone": "full",
-  "plan": {
-    "effort": "size S, about 2 h with agents",
-    "delivery": "epic 3A",
-    "watch": "tbox-version record id changes shape; legacy ids still read"
-  },
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "collision-free version ids"
+      "note": "actions"
     },
     "T-2": {
       "status": "todo",
-      "note": "edge retired_at"
+      "note": "questions"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "violations at catch-up"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "removal of v1"
     }
   }
 }

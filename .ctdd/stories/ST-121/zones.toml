@@ -1,6 +1,2 @@
-# ST-121 zones: ops.rs and the memory crate stay Full (default); the wiring file is Std.
-Std = [
-  "crates/cli/src/wiring/arbitre_memory.rs",
-  "crates/cli/src/wiring/arbitre_memory_vocab.rs",
-]
+# ST-121: crates/memory stays Full (default).
 Gen = []

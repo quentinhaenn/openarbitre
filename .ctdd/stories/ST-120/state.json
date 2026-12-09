@@ -1,7 +1,7 @@
 {
-  "feature": "ST-120 — the memory trusts a typed Principal (chantier 3, epic 3A)",
+  "feature": "ST-120 \u2014 knowledge graph v2, model and validation",
   "started_at": "2026-12-09T00:00:00+00:00",
-  "source": "audit 2026-12-09, chapter 3.2 points 1-2",
+  "source": ".ctdd/cadre/kg-model (pilot, 2026-12-09)",
   "cycle": "full",
   "current_phase": 5,
   "phases": {
@@ -11,11 +11,11 @@
     },
     "2_specs": {
       "status": "done",
-      "file": ".ctdd/stories/ST-120/02_specs.md"
+      "file": ".ctdd/cadre/kg-model/kg-model.md"
     },
     "3_architecture": {
       "status": "done",
-      "file": ".ctdd/stories/ST-120/03_archi.md"
+      "file": ".ctdd/cadre/kg-model/kg-traversal.md"
     },
     "4_devil_advocate": {
       "status": "pending"
@@ -35,27 +35,22 @@
     }
   },
   "ddd_zone": "full",
-  "plan": {
-    "effort": "size M, about 3 h with agents",
-    "delivery": "epic 3A, one PR per story or one for the epic",
-    "watch": "blocked by ST-106 (Principal); Trace gains a field (thawed contract, legacy decode rule)"
-  },
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "reach::allowed on Principal"
+      "note": "TBox and ids"
     },
     "T-2": {
       "status": "todo",
-      "note": "verified pilot in alerts"
+      "note": "facts in the store"
     },
     "T-3": {
       "status": "todo",
-      "note": "verified on Trace and retire"
+      "note": "validation"
     },
     "T-4": {
       "status": "todo",
-      "note": "identity function, reserved ids"
+      "note": "reach"
     }
   }
 }

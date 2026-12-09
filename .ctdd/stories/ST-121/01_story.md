@@ -1,14 +1,14 @@
-# ST-121: confirm and repository identity across several repositories (chantier 3, epic 3A)
+# ST-121: knowledge graph v2, index and traversal (chantier 3)
 
-Audit 2026-12-09 ch.3.2 points 3 and 4. Light cycle does not apply (touches `ops.rs`, a Full zone, and the freshness contract): short full cycle, no 02/03 (one crate pair, memory and its own wiring).
+Specs: `.ctdd/cadre/kg-model/kg-traversal.md` (all sections). Needs ST-120.
 
-## Verdicts
-| Finding | Verdict | Evidence |
-|---|---|---|
-| 3.2.3 `evidence()` empty map outside the cwd repo | confirmed for multi-repo, partly false for `serve` | `arbitre_memory.rs:501-519`: `cited` keeps only locators of the one repo found (`r == repo`), so a note citing repo B while the cwd is repo A gives `Some(BTreeMap::new())` (`:514` maps `Some`), `confirm` (`arbitre_memory_vocab.rs:~445-461`) sees no absent path and writes an attestation with no print: every path then reads `Missing` in `fresh::to_recheck` (`fresh.rs:79-82`). From `serve` (cwd in no project repo) `here()` gives `(None,None)` so fingerprints are `None` and `confirm` refuses `memory_no_copy`: no corruption, but confirm is unusable there |
-| 3.2.4 `set_project` compares by text | confirmed | `ops.rs:124-125` `other.repos.contains(r)` on the stored strings; `/a/x` and `/a/x/` or a symlink get into two projects; `membership::owner` (`membership.rs:20-24`) then finds two owners and returns `None`: every session of that repo becomes unassigned. The canonical test `same_dir` exists only in the wiring (`arbitre_memory.rs:475`) |
+## Need
+Reads of the knowledge graph cost what their budget needs, never what a node's degree is, never show an edge the caller may not read, and rank results by a defined cost.
 
 ## Acceptance criteria
-- AC-1 `evidence` returns fingerprints for **every** cited file locator of the project, each read in its own repository (the session's copy for its repo, the cwd copy when it is that repo, the default branch otherwise); when any cited repository cannot be read, `fingerprints` is `None`, never a partial map; so `confirm` refuses `memory_no_copy` instead of writing an empty attestation.
-- AC-2 `confirm` from a process whose cwd is outside every repository (`serve`) works when the project's repositories are readable paths (default branch), and says which repository is unreadable when not.
-- AC-3 `ops::set_project` takes the repository identity as an injected `same(&str,&str)->bool` (the `membership` pattern); the wiring injects `same_dir` and stores the canonical path of each existing directory. A repository already in another project by identity is refused `memory_repo_taken`, also within one call (`["/a/x", "/a/x/"]` is refused `memory_invalid`).
+- AC-1 A local index file `kg-index.sqlite` next to the store holds `key`, `node`, `adj` exactly as `kg-traversal.md` 2.1 (integers, `WITHOUT ROWID`, recency in the key). It is derived: deleting it rebuilds it; it records the store position it has indexed and **catches up** from `writes_since(position)` before every read and every validation.
+- AC-2 Rows of every version of a `supersedes` chain are keyed under the chain's head; a walk reaching an old version reports the head and sees the triples of the whole chain (2.3, pilot choice a).
+- AC-3 `Search` (algorithm 2) returns the `k` cheapest nodes, ties by `(recency, id)`, deterministic; only buckets of `R(c)` are opened (INV-KG-4); a node is reported once, at its cheapest accepting state, with `λ`.
+- AC-4 The automata `lineage`, `neighbourhood(hops)` and `context` are data (tables of `kg-traversal.md` 3.2 to 3.4), not code paths; `neighbourhood(n, 0)` is empty; `contradicts` ends a walk because `Conflict` has no outgoing transition.
+- AC-5 `context_for(symbols, files, dirs, project, k ≤ 50)` seeds as algorithm 3 and reports freshness per pick: `fresh`, `to_recheck` (a code anchor's current hash differs from the triple's revision) or `unresolved` (the anchor no longer exists).
+- AC-6 Graph checks of section 7 run on the index: `ClosesCycle` for `derives_from`, `refines`, `supersedes`; at most one active `answers` per Question and `defines` per Concept; `confirms` and `refutes` on one Hypothesis.

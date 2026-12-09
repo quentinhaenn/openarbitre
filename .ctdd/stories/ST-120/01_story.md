@@ -1,19 +1,16 @@
-# ST-120: the memory trusts a typed Principal, not an absent variable (chantier 3, epic 3A)
+# ST-120: knowledge graph v2, model and validation (chantier 3)
 
-Audit 2026-12-09 ch.3.2 points 1 and 2. Depends on ST-106 (chantier 1: `Principal` in `arbitre_core`). Findings are claims, checked against the code on 2026-12-09.
+Specs: `.ctdd/cadre/kg-model/kg-model.md` sections 2 to 7. Pilot decisions: `.ctdd/cadre/refonte-3-epics.md`.
 
 ## Need
-Today any caller that sets no session reads, writes and retires on every scope; any agent that sets `ARBITRE_SESSION=user` is authored `user` and silences the "your knowledge was changed" alerts. The pilot's knowledge must stay the pilot's.
-
-## Verdicts
-| Finding | Verdict | Evidence |
-|---|---|---|
-| 3.2.1 `reach::allowed(None,..)` limits nothing | confirmed | `memory/src/reach.rs:22-24` returns `Ok(())` when unbound; test `unbound_caller_is_not_limited` (`:92-97`) asserts it on employer, personal and global. By design until ST-106: "unbound" meant "pilot"; it is now a hole once a surface can be an `UntrustedClient` |
-| 3.2.2 `ARBITRE_SESSION=user` is the pilot | confirmed | `cli/src/call.rs:16-20` reads the raw variable; `arbitre_memory.rs:354-356` `(Some(c), _) => (c, proven)` gives author `user`, `verified=false`; `fresh.rs:125` tests `t.by != "user"` and `:126` `authors.contains(&"user")`, `:135` `b != "user"`: none reads `verified` |
-| 3.2.2 (`Trace` has no `verified`) | confirmed | `record.rs:104-108` `Trace { withdrawn, by, at }` |
+The memory stores typed knowledge as facts (nodes and triples with provenance) and refuses, at write, any fact the model forbids. Who may read or write which scope follows from the typed principal.
 
 ## Acceptance criteria
-- AC-1 `reach::allowed` takes a `Principal` (ST-106) and the session's own scope: `Pilot` any scope read and write; `LocalCli` any scope read and write (the pilot's terminal; authored `cli`, unverified); `AgentSession` writes its own scope, reads it and `global:<its env>`, and is refused every scope when it has no own scope; `UntrustedClient` is refused everything. Refusal id `memory_scope_forbidden`. `None` no longer exists.
-- AC-2 An alert needs a **verified** `user` attestation. A withdrawal or edge retirement counts as the pilot's only when `by == "user"` and it was made verified. An unverified `user` withdrawal alerts like any session's.
-- AC-3 Only `Principal::Pilot` produces author `user` verified. An `AgentSession` whose id is `user` (or `cli`, `assistant`) is refused `identity_reserved`.
-- AC-4 `Trace` and the retire event store `verified`; a legacy record without it reads `verified = (by == "user")` (migration: no rewrite).
+- AC-1 The TBox of `kg-model.md` 3.1 to 3.3 is code: one enum of classes (stored and referenced), one `Polarity`, one table of relations with domain, range and characteristics. No other class or relation exists.
+- AC-2 A node fact holds class, scope (project or environment, never changed: INV-KG-2), statement (1 to 2000 characters), `polarity` (Finding, Hypothesis: required, INV-KG-5), `name` (Concept: 1 to 64, normal form). A triple fact holds `(s, p, o)`, the scope of both ends and the revision of the subject's code anchors. Provenance (`principal`, HLC stamp) is the store's own write metadata; nothing duplicates it.
+- AC-3 Referenced ids parse and print in one form: `sym:<repo>:<symbol_id>`, `file:<repo>:<path>`, `repo:<repo>`, `slot:<id>`, `spec:<id>`, `project:<name>`; anything else is refused.
+- AC-4 `validate(batch, facts)` is pure and refuses, with one error id per rule: wrong class at either end of a relation; missing or extra polarity; `violates` from a positive Finding (INV-KG-6); a Finding without `concerns` in the batch or the facts (INV-KG-7); a triple across environments or across two projects (INV-KG-1, 3); `supersedes` between classes (INV-KG-8, class part); a symmetric triple not in canonical order (INV-KG-10); a duplicate `(s, p, o)` (INV-KG-12); a Concept name already active in its scope (INV-KG-13, name part).
+- AC-5 `R(c)`: `Pilot` reads and writes every scope of the environment; `LocalCli` reads every scope and writes only a scope named in the call; `Agent{session}` bound to project P reads P and the environment and writes P only; `UntrustedClient` reads and writes nothing. A write outside `R(c)` is refused before validation.
+- AC-6 A valid batch is written in one store transaction (all or none).
+
+Checks needing the graph (acyclicity, at most one active `answers` or `defines`) are ST-121's, on the index.
