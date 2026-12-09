@@ -163,8 +163,8 @@ fn input_and_output_schemas() {
     assert_eq!(
         shape(&slice.input),
         sh(&[
-            ("symbols", false, "list<string>"),
-            ("files", false, "list<string>"),
+            ("symbols", true, "list<string>"),
+            ("files", true, "list<string>"),
             ("depth", false, "int"),
             ("max_bytes", false, "int"),
         ])
