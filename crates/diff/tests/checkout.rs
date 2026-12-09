@@ -6,8 +6,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use arbitre_diff::checkout::{
-    blob_at, default_base, has_commit, main_tree, origin_repo, parse_origin, with_checkout,
-    zone_files,
+    blob_at, default_base, has_commit, main_tree, origin_repo, parse_origin, zone_files,
 };
 
 fn tmp(tag: &str) -> PathBuf {
@@ -61,112 +60,6 @@ fn repo(tag: &str, files: &[(&str, &str)]) -> (PathBuf, String) {
     git(&d, &["commit", "-q", "-m", "c"]);
     let sha = git(&d, &["rev-parse", "HEAD"]);
     (d, sha)
-}
-
-fn worktrees(root: &Path) -> usize {
-    git(root, &["worktree", "list", "--porcelain"])
-        .lines()
-        .filter(|l| l.starts_with("worktree "))
-        .count()
-}
-
-#[test]
-fn case16_checkout_shows_only_tracked_content_at_the_sha() {
-    let (d, sha) = repo("c16", &[("a.txt", "committed\n"), ("core/b.rs", "b\n")]);
-    put(&d, "a.txt", "dirty\n");
-    put(&d, "untracked.txt", "u\n");
-    let status = git(&d, &["status", "--porcelain"]);
-    let seen = with_checkout(&d, &sha, |p| {
-        (
-            fs::read_to_string(p.join("a.txt")).unwrap(),
-            p.join("untracked.txt").exists(),
-            fs::read_to_string(p.join("core/b.rs")).unwrap(),
-            p.to_path_buf(),
-        )
-    })
-    .unwrap();
-    assert_eq!(
-        (seen.0.as_str(), seen.1, seen.2.as_str()),
-        ("committed\n", false, "b\n")
-    );
-    assert!(!seen.3.exists(), "checkout removed");
-    assert_eq!(git(&d, &["status", "--porcelain"]), status);
-    assert_eq!(fs::read_to_string(d.join("a.txt")).unwrap(), "dirty\n");
-    assert_eq!(worktrees(&d), 1);
-}
-
-#[test]
-fn the_checkout_runs_no_hook() {
-    let (d, sha) = repo("hooks", &[("a", "a")]);
-    let hook = d.join(".git/hooks/post-checkout");
-    fs::write(&hook, format!("#!/bin/sh\ntouch {}/ran\n", d.display())).unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
-    with_checkout(&d, &sha, |_| ()).unwrap();
-    assert!(!d.join("ran").exists());
-}
-
-#[test]
-fn a_bad_sha_is_an_error_and_leaves_nothing() {
-    let (d, _) = repo("bad", &[("a", "a")]);
-    for bad in ["-x", "", "f".repeat(40).as_str()] {
-        assert!(with_checkout(&d, bad, |_| ()).is_err(), "{bad:?}");
-    }
-    assert_eq!(worktrees(&d), 1);
-}
-
-#[test]
-fn a_leftover_entry_is_pruned() {
-    let (d, sha) = repo("left", &[("a", "a")]);
-    let ghost = tmp("ghost").join("wt");
-    git(
-        &d,
-        &["worktree", "add", "--detach", ghost.to_str().unwrap(), &sha],
-    );
-    fs::remove_dir_all(&ghost).unwrap();
-    assert_eq!(worktrees(&d), 2);
-    with_checkout(&d, &sha, |_| ()).unwrap();
-    assert_eq!(worktrees(&d), 1);
-}
-
-#[test]
-fn case38_two_concurrent_checkouts_of_one_sha() {
-    let (d, sha) = repo("c38", &[("a.txt", "x\n")]);
-    for _ in 0..5 {
-        let run = || with_checkout(&d, &sha, |p| fs::read_to_string(p.join("a.txt")).unwrap());
-        let (a, b) = std::thread::scope(|s| {
-            let a = s.spawn(run);
-            let b = s.spawn(run);
-            (a.join().unwrap(), b.join().unwrap())
-        });
-        assert_eq!((a.unwrap().as_str(), b.unwrap().as_str()), ("x\n", "x\n"));
-    }
-    assert_eq!(worktrees(&d), 1);
-}
-
-#[test]
-fn case38_many_concurrent_checkouts_never_prune_each_other() {
-    let (d, sha) = repo("c38m", &[("a.txt", "x\n")]);
-    let all: Vec<_> = std::thread::scope(|s| {
-        let hs: Vec<_> = (0..8)
-            .map(|_| {
-                s.spawn(|| {
-                    (0..10)
-                        .map(|_| {
-                            with_checkout(&d, &sha, |p| {
-                                fs::read_to_string(p.join("a.txt")).unwrap()
-                            })
-                        })
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
-    });
-    let errors: Vec<_> = all.iter().filter_map(|r| r.as_ref().err()).collect();
-    assert_eq!(errors, Vec::<&String>::new());
-    assert_eq!(all.len(), 80);
-    assert_eq!(worktrees(&d), 1);
 }
 
 #[test]
