@@ -163,16 +163,18 @@ fn broken_file_keeps_what_parsed() {
 
 #[test]
 fn extractor_version_is_bound_to_the_output() {
-    assert_eq!(EXTRACTOR_VERSION, 2);
-    let idx = extract_rust("/// Adds.\npub fn add() { 1 + 2 }\nfn helper() {}");
+    // ST-119 owner edit (pilot decision, widened): the digest covers the facts and public items `arbitre-diff` consumes; version 3.
+    assert_eq!(EXTRACTOR_VERSION, 3);
+    let idx =
+        extract_rust("use std::fs as f;\n/// Adds.\npub fn add() { f::read(); }\nfn helper() {}");
     let digest: String = Sha256::digest(format!("{idx:?}").as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    // PIN: digest of the `Debug` form of the hand-built expected `FileIndex` (2 symbols, no edge, no error).
+    // PIN: digest of the `Debug` form of the hand-built expected `FileIndex` (2 symbols, 2 edges, the facts, 1 public item, no error).
     assert_eq!(
         digest,
-        "e4e99c38582693cad419faf7f19c3c72405ca405dbc7bfd15478dd387414ffff"
+        "9c2815bf5fdef866c009d72401d56f47a908c31b156d6b25c178c344a43b48c4"
     );
     // Wrong case: add a field to the output without bumping EXTRACTOR_VERSION; the digest fails.
 }

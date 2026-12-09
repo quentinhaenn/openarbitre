@@ -1,0 +1,3 @@
+# ST-119 zones: lib.rs gates merges, Full via scripts/full-paths.toml (ST-115), not by omission; codegraph extraction joins that list (AC-7); the CLI wiring is Std.
+Std = ["crates/cli/src/wiring/diff.rs", "crates/cli/src/wiring/code.rs", "crates/diff/src/rust/**", "crates/diff/src/radius.rs"]
+Gen = []

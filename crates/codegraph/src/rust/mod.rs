@@ -3,6 +3,7 @@
 mod edges;
 pub mod items;
 pub mod parse;
+mod public;
 pub(crate) mod symbols;
 
 use crate::FileIndex;
@@ -18,16 +19,20 @@ pub fn extract_rust(text: &str) -> FileIndex {
         .and_then(|()| parser.parse(text, None));
     let Some(tree) = tree else {
         return FileIndex {
-            error: facts.error,
+            error: facts.error.clone(),
+            facts,
             ..FileIndex::default()
         };
     };
     let root = tree.root_node();
     let symbols = symbols::extract(root, text);
     let edges = edges::extract(root, text, &symbols, &facts);
+    // ST-119 skeleton: the coder fills `facts` (the parse above) and `public`.
     FileIndex {
+        public: public::public_items(root, text),
         symbols,
         edges,
-        error: facts.error,
+        error: facts.error.clone(),
+        facts,
     }
 }

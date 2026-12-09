@@ -26,13 +26,19 @@ pub use check::{check_snapshot, prepare, run, run_union};
 pub use facts::{Extraction, Location, QName, Reader, Reference, Snapshot, Unreadable};
 pub use report::{Report, output_schema};
 
+use arbitre_codegraph::{FileIndex, extract_rust};
 use arbitre_core::{ActionError, Value};
 
 use summary::Summary;
 
 /// Readers shipped in this build; adding a language is one line here.
-pub fn readers() -> Vec<Box<dyn Reader>> {
-    vec![Box::new(rust::Rust)]
+pub fn readers() -> Vec<Box<dyn Reader + 'static>> {
+    readers_with(&extract_rust)
+}
+
+/// `readers` on an injected per-file indexer (ST-119: the CLI passes a cached one).
+pub fn readers_with<'a>(index: &'a dyn Fn(&str) -> FileIndex) -> Vec<Box<dyn Reader + 'a>> {
+    vec![Box::new(rust::Indexed(index))]
 }
 
 /// The check of the repository containing `cwd` (RG-ST22-2.2, precedence RG-ST22-2.6).
@@ -43,32 +49,69 @@ pub fn check(cwd: &Path) -> Result<Value, ActionError> {
 /// `check`, and with `base` also the invariants of the merge-base of `base` and `HEAD`
 /// (RG-ST24-1 to 8).
 pub fn check_against(cwd: &Path, base: Option<&str>) -> Result<Value, ActionError> {
-    check_report(cwd, base)?.0.into_result()
+    check_report(cwd, base, &extract_rust)?.0.into_result()
 }
 
 /// The `check_against` report and the files its invariants cover.
-fn check_report(cwd: &Path, base: Option<&str>) -> Result<(Report, BTreeSet<String>), ActionError> {
+fn check_report(
+    cwd: &Path,
+    base: Option<&str>,
+    index: &dyn Fn(&str) -> FileIndex,
+) -> Result<(Report, BTreeSet<String>), ActionError> {
     let root = repo::root(cwd)?;
     if let Some(rev) = base {
         repo::check_rev(rev)?;
     }
     let text = repo::read_invariants(&root).map_err(|i| report::refused(&[i]))?;
-    let owned = readers();
+    check_body(
+        &root,
+        (base, "HEAD"),
+        text,
+        index,
+        || Ok(repo::snapshot(&root, repo::list(&root)?)),
+        |sha| repo::changed(&root, sha),
+    )
+}
+
+/// `check_report` on the commit `head` against `rev`, read from git, no checkout.
+fn check_tree(
+    root: &Path,
+    head: &str,
+    rev: &str,
+    index: &dyn Fn(&str) -> FileIndex,
+) -> Result<(Report, BTreeSet<String>), ActionError> {
+    repo::check_rev(rev)?;
+    let text = repo::read_invariants_at(root, head).map_err(|i| report::refused(&[i]))?;
+    check_body(
+        root,
+        (Some(rev), head),
+        text,
+        index,
+        || checkout::read_tree(root, head).map_err(|e| report::repository_unreadable(&e)),
+        |sha| repo::changed_between(root, sha, head),
+    )
+}
+
+/// The check proper: `text` is the head's invariants, `snap` and `changed` read the head side.
+fn check_body<'s>(
+    root: &Path,
+    (base, head): (Option<&str>, &str),
+    text: Option<String>,
+    index: &dyn Fn(&str) -> FileIndex,
+    snap: impl FnOnce() -> Result<Snapshot<'s>, ActionError>,
+    changed: impl FnOnce(&str) -> Result<Vec<String>, ActionError>,
+) -> Result<(Report, BTreeSet<String>), ActionError> {
+    let owned = readers_with(index);
     let readers: Vec<&dyn Reader> = owned.iter().map(|r| r.as_ref()).collect();
-    let head = prepare(text.as_deref(), &readers).map_err(|p| report::refused(&p))?;
+    let head_inv = prepare(text.as_deref(), &readers).map_err(|p| report::refused(&p))?;
     let Some(rev) = base else {
-        let Some(invariants) = head else {
+        let Some(invariants) = head_inv else {
             return Ok((check::nothing_declared(), BTreeSet::new()));
         };
-        let paths = repo::list(&root)?;
-        return Ok(check::run_detailed(
-            &invariants,
-            &repo::snapshot(&root, paths),
-            &readers,
-        ));
+        return Ok(check::run_detailed(&invariants, &snap()?, &readers));
     };
-    let sha = repo::merge_base(&root, rev)?;
-    let (at_base, refused) = match repo::read_invariants_at(&root, &sha) {
+    let sha = repo::merge_base_at(root, rev, head)?;
+    let (at_base, refused) = match repo::read_invariants_at(root, &sha) {
         Ok(text) => prepare(text.as_deref(), &readers).map_err(|p| p.len()),
         Err(_) => Err(1),
     }
@@ -76,9 +119,9 @@ fn check_report(cwd: &Path, base: Option<&str>) -> Result<(Report, BTreeSet<Stri
         |n| (None, Some(report::base_refused_note(n))),
         |b| (b, None),
     );
-    let (at_base, head) = (at_base.unwrap_or_default(), head.unwrap_or_default());
-    let changed = repo::changed(&root, &sha)?;
-    if at_base.invariants.is_empty() && head.invariants.is_empty() {
+    let (at_base, head_inv) = (at_base.unwrap_or_default(), head_inv.unwrap_or_default());
+    let changed = changed(&sha)?;
+    if at_base.invariants.is_empty() && head_inv.invariants.is_empty() {
         let mut r = check::nothing_declared();
         r.note = Some(
             [r.note.take(), refused]
@@ -90,10 +133,8 @@ fn check_report(cwd: &Path, base: Option<&str>) -> Result<(Report, BTreeSet<Stri
         (r.base, r.changed_files) = (Some(sha), changed);
         return Ok((r, BTreeSet::new()));
     }
-    let paths = repo::list(&root)?;
-    let snapshot = repo::snapshot(&root, paths);
     let (mut r, covered) =
-        check::run_union_detailed(&at_base, &head, (&sha, changed), &snapshot, &readers);
+        check::run_union_detailed(&at_base, &head_inv, (&sha, changed), &snap()?, &readers);
     r.note = refused;
     Ok((r, covered))
 }
@@ -138,35 +179,28 @@ type Derived = (
 
 fn derive(
     root: &Path,
+    index: &dyn Fn(&str) -> FileIndex,
     (head, base_sha): (&str, &str),
     changed: &[String],
     (covering, zones): (&coverage::Covering, &zones::Zones),
     readers: &[&dyn Reader],
 ) -> Derived {
     const UNREADABLE: &str = "decisions_unreadable";
-    let derived = checkout::with_checkout(root, head, |head_tree| {
-        checkout::with_checkout(root, base_sha, |base_tree| {
-            fn snap(t: &Path) -> Result<Snapshot<'_>, ActionError> {
-                Ok(repo::snapshot(t, repo::list(t)?))
-            }
-            let (head_snap, base_snap) = (snap(head_tree)?, snap(base_tree)?);
-            let radius = radius::radius(&head_snap, &base_snap, changed);
-            let unreadable = readers
-                .iter()
-                .any(|r| (r.read(&head_snap).unreadable.iter()).any(|u| changed.contains(&u.path)));
-            if unreadable {
-                return Ok::<_, ActionError>((Err(UNREADABLE), radius));
-            }
-            let found = match extract::extract(&base_snap, &head_snap, changed, readers) {
-                Ok(x) => Ok(x.decisions),
-                Err(extract::ExtractError::ChangeTooLarge { .. }) => Err("change_too_large"),
-            };
-            Ok((found, radius))
-        })
-    });
-    let (found, radius) = match derived {
-        Ok(Ok(Ok(r))) => r,
-        _ => return (Err(UNREADABLE), None),
+    let Ok((head_snap, base_snap)) =
+        checkout::read_tree(root, head).and_then(|h| Ok((h, checkout::read_tree(root, base_sha)?)))
+    else {
+        return (Err(UNREADABLE), None);
+    };
+    let radius = radius::radius(&head_snap, &base_snap, changed, index);
+    let unreadable = readers
+        .iter()
+        .any(|r| (r.read(&head_snap).unreadable.iter()).any(|u| changed.contains(&u.path)));
+    if unreadable {
+        return (Err(UNREADABLE), radius);
+    }
+    let found = match extract::extract(&base_snap, &head_snap, changed, readers) {
+        Ok(x) => Ok(x.decisions),
+        Err(extract::ExtractError::ChangeTooLarge { .. }) => Err("change_too_large"),
     };
     let decisions = found.map(|ds| {
         extract::risk::risk(coverage::coverage(ds, covering), zones)
@@ -185,12 +219,12 @@ fn derive(
     (decisions, radius)
 }
 
-/// The decision summary of `head` (default `HEAD`) against the merge-base with `base` (default
-/// `origin/main`, else `main`), checked on a data-only checkout (RG-ST64-5.1 to 6). Stores nothing.
-pub fn summarize(
+/// `summarize` on an injected per-file Rust indexer (ST-119; the CLI passes a cached one).
+pub fn summarize_with(
     cwd: &Path,
     head: Option<&str>,
     base: Option<&str>,
+    index: &dyn Fn(&str) -> FileIndex,
 ) -> Result<Computed, ActionError> {
     let root = repo::root(cwd)?;
     let head = checkout::commit_sha(&root, head.unwrap_or("HEAD")).ok_or_else(|| {
@@ -208,17 +242,16 @@ pub fn summarize(
             "no base: origin/main and main are absent; pass --base",
         ));
     };
-    let owned = readers();
+    let owned = readers_with(index);
     let readers: Vec<&dyn Reader> = owned.iter().map(|r| r.as_ref()).collect();
-    let checked = checkout::with_checkout(&root, &head, |tree| {
-        let (found, covered) = check_report(tree, Some(&base))
-            .map_err(|e| unreadable(format!("{}: {}", e.id(), e.message())))?;
-        let at_head = names(repo::read_invariants(tree).ok().flatten(), &readers);
-        let covering = coverage::Covering::from_report(&found, covered);
-        Ok::<_, ActionError>((found.to_value(), covering, at_head))
-    });
-    let (report, covering, mut declared) =
-        checked.map_err(|e| unreadable(format!("cannot check out {head}: {e}")))??;
+    let (found, covered) = check_tree(&root, &head, &base, index)
+        .map_err(|e| unreadable(format!("{}: {}", e.id(), e.message())))?;
+    let mut declared = names(
+        repo::read_invariants_at(&root, &head).ok().flatten(),
+        &readers,
+    );
+    let covering = coverage::Covering::from_report(&found, covered);
+    let report = found.to_value();
     let Some(Value::Str(base_sha)) = summary::field(&report, "base") else {
         return Err(unreadable("the report has no base"));
     };
@@ -253,6 +286,7 @@ pub fn summarize(
         .map_err(|u| unreadable(u.0))?;
     let (decisions, radius) = derive(
         &root,
+        index,
         (&head, base_sha),
         &changed,
         (&covering, &all),
@@ -267,4 +301,15 @@ pub fn summarize(
         summary,
         default_base,
     })
+}
+
+/// The decision summary of `head` (default `HEAD`) against the merge-base with `base` (default
+/// `origin/main`, else `main`), checked on a data-only checkout (RG-ST64-5.1 to 6). Stores nothing.
+/// Uncached: the hook path.
+pub fn summarize(
+    cwd: &Path,
+    head: Option<&str>,
+    base: Option<&str>,
+) -> Result<Computed, ActionError> {
+    summarize_with(cwd, head, base, &extract_rust)
 }

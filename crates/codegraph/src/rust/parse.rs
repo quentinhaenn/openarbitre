@@ -9,7 +9,7 @@ pub use super::symbols::requires_test;
 const MACRO_DEPTH: usize = 32;
 
 /// A path written in the file, before resolution; `module` is relative to the file's module.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RawRef {
     pub at: usize,
     pub module: Vec<String>,
@@ -19,7 +19,7 @@ pub struct RawRef {
 }
 
 /// A call before resolution; `module` is relative to the file's module.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RawCall {
     pub at: usize,
     pub module: Vec<String>,
@@ -29,7 +29,7 @@ pub struct RawCall {
 }
 
 /// A `use` leaf: `name` (alias or last segment) stands for `segs` in `module`.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RawUse {
     pub at: usize,
     pub module: Vec<String>,
@@ -38,7 +38,7 @@ pub struct RawUse {
 }
 
 /// A type leaf of the declared type of binding `name`, as written.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RawTyped {
     pub at: usize,
     pub module: Vec<String>,
@@ -46,7 +46,7 @@ pub struct RawTyped {
     pub segs: Vec<String>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileFacts {
     pub refs: Vec<RawRef>,
     pub calls: Vec<RawCall>,

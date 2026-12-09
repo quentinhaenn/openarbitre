@@ -1,0 +1,37 @@
+{
+  "feature": "ST-119 - one analyser, cached by blob sha, for diff.summarize",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "refonte chantier 2, pilot goal; widened by the pilot on 2026-12-09",
+  "cycle": "light",
+  "current_phase": "done",
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-119/01_story.md"
+    },
+    "6_red": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-119/06_red.md"
+    }
+  },
+  "ddd_zone": "full",
+  "plan": {
+    "effort": "about 3 h with agents (three coder runs)",
+    "delivery": "one PR; red tests by the owner session, then three fresh coders in order (codegraph, diff, CLI)",
+    "watch": "codegraph extraction becomes Full; arbitre-diff must not depend on rusqlite or tree-sitter; the old digest test is an owner edit"
+  },
+  "tasks": {
+    "C1": {
+      "status": "done",
+      "note": "codegraph: facts, public, cache codec, version 3, full-paths"
+    },
+    "C2": {
+      "status": "done",
+      "note": "diff: Indexed reader, readers_with, summarize_with, drop tree-sitter"
+    },
+    "C3": {
+      "status": "done",
+      "note": "CLI: summarize_cached and its call sites"
+    }
+  }
+}

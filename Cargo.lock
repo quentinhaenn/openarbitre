@@ -162,8 +162,6 @@ dependencies = [
  "proptest",
  "sha2",
  "toml_edit",
- "tree-sitter",
- "tree-sitter-rust",
 ]
 
 [[package]]
