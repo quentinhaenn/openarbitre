@@ -281,7 +281,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         match name {
             TRUST_SET => self.trust_set(input, ctx).await,
             SUBMIT | SHOW => {
-                let me = caller(&ctx.store, ctx.caller.as_deref()).await?;
+                let me = caller(&ctx.store, ctx.principal.session()).await?;
                 match name {
                     SUBMIT => self.setup_submit(me, input, ctx).await,
                     _ => self.setup_show(me, input, ctx).await,

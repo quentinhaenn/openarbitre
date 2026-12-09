@@ -49,7 +49,7 @@ impl R {
             clock: &self.clock,
             store: self.view(),
             ai: None,
-            caller: None,
+            principal: Principal::LocalCli,
         };
         ready(Module::<SimStore>::execute(
             &Plan::default(),
@@ -413,7 +413,7 @@ fn calls_for(name: &str, n: usize) -> usize {
         clock: &clock,
         store: ModuleStore::new(&store, "plan", Author::CliUser, &clock),
         ai: None,
-        caller: None,
+        principal: Principal::LocalCli,
     };
     let run = || {
         ready(Module::<Counting>::execute(

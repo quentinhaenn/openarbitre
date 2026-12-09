@@ -610,7 +610,7 @@ async fn edit<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Ac
     };
     // Changing a project is the pilot's (ST-101 05_devil.md).
     if (edit.project.is_some() || edit.remove_project)
-        && (ctx.author == arbitre_core::Author::Assistant || ctx.caller.is_some())
+        && (ctx.author == arbitre_core::Author::Assistant || ctx.principal.session().is_some())
     {
         return Err(ActionError::refusal(
             "pilot_only",

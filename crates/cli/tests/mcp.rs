@@ -398,3 +398,21 @@ fn mcp_arguments() {
         assert_eq!((r.code, r.stdout.as_str()), (2, ""), "{bad:?}");
     }
 }
+#[test]
+fn mcp_without_session_is_refused_pilot_only() {
+    let store = enabled("mcp-pilot-nosession");
+    let mut c = start(&store, &vec![]);
+    let r = c.call("fake-a_approve", json!({"key": "k"}));
+    assert_eq!(error_id(&r), ("pilot_only", 1));
+    c.close();
+}
+
+#[test]
+fn mcp_with_session_is_refused_pilot_only() {
+    let store = enabled("mcp-pilot-session");
+    let vars: Vars = vec![("ARBITRE_SESSION".into(), "s1".into())];
+    let mut c = start(&store, &vars);
+    let r = c.call("fake-a_approve", json!({"key": "k"}));
+    assert_eq!(error_id(&r), ("pilot_only", 1));
+    c.close();
+}

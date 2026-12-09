@@ -571,3 +571,50 @@ fn the_end_actions_flags_and_the_phase_order_of_a_release() {
     f.up_to("c", 1);
     assert_eq!(refused(f.settle("c", "keep")), "phase_transition_refused");
 }
+/// The `by` of the `ended` entry of `c` after `end` ran as `principal` (ST-105 T-4).
+fn ended_by(principal: arbitre_core::Principal) -> String {
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let f = fx(&format!("ended-by-{n}"));
+    f.up_to("c", 6);
+    f.agents.repo.add("/r", "main", "h0");
+    f.clock.advance(1);
+    let author = Author::UiUser;
+    let ctx = Context {
+        author,
+        clock: &f.clock,
+        store: ModuleStore::new(&f.store, "agents", author, &f.clock),
+        ai: None,
+        principal,
+    };
+    let args = Value::Object(
+        [("chantier".to_string(), Value::Str("c".into()))]
+            .into_iter()
+            .collect(),
+    );
+    let run: LocalBoxFuture<'_, _> = f.agents.execute(END, args, &ctx);
+    block_on(run).expect("ready").unwrap();
+    let h = f.get("c").history;
+    h.iter()
+        .rev()
+        .find(|e| e.kind == "ended")
+        .unwrap()
+        .by
+        .clone()
+}
+
+#[test]
+fn end_names_pilot_without_session() {
+    use arbitre_core::Principal::{Agent, LocalCli, Pilot};
+    assert_eq!(ended_by(Pilot), "pilot");
+    assert_eq!(ended_by(LocalCli), "pilot");
+    assert_eq!(ended_by(Agent { session: None }), "pilot");
+}
+
+#[test]
+fn end_names_session() {
+    let p = arbitre_core::Principal::Agent {
+        session: Some("s1".into()),
+    };
+    assert_eq!(ended_by(p), "s1");
+}

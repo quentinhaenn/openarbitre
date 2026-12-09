@@ -343,7 +343,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let (d, unblocks) = (deposit_of(form, input), strings(input, "unblocks"));
         let verified = self.proven(ctx, &d, &unblocks).await?;
         if verified && d.scope == "merge" {
-            let by = orchestrator::orchestrator_of(&ctx.store, ctx.caller.as_deref()).await?;
+            let by = orchestrator::orchestrator_of(&ctx.store, ctx.principal.session()).await?;
             if by.is_some() {
                 let e = orchestrator::no_merge();
                 let r = Refusal::new(
@@ -489,7 +489,10 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("form", g.form.as_str().to_string()),
             ("key", key),
             ("tool", g.tool.clone()),
-            ("session", ctx.caller.clone().unwrap_or_default()),
+            (
+                "session",
+                ctx.principal.session().unwrap_or_default().to_string(),
+            ),
             ("chantier", g.chantier.clone()),
             ("repo", g.repo.clone()),
             ("copy", g.copy.clone()),
@@ -622,7 +625,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         d: &Deposit,
         unblocks: &[String],
     ) -> Result<bool, ActionError> {
-        match session::caller(&ctx.store, ctx.caller.as_deref()).await {
+        match session::caller(&ctx.store, ctx.principal.session()).await {
             Ok(by) => Ok(by.is_some()),
             Err(e) => {
                 let r = Refusal::new("identity_mismatch", "session", e.message());
@@ -642,7 +645,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
     ) -> Result<Output, ActionError> {
         let key = format!("{}\u{0}{}", d.raw_key(unblocks), err.id());
         let rid = id("r-", &key);
-        let depositor = match &ctx.caller {
+        let depositor = match ctx.principal.session() {
             Some(c) => format!("{}/{c}", strip_control(&d.tool)),
             None => strip_control(&d.tool),
         };
@@ -693,7 +696,7 @@ impl<'a> Plan<'a> {
         Self {
             known,
             chantier,
-            session: ctx.caller.clone().unwrap_or_default(),
+            session: ctx.principal.session().unwrap_or_default().to_string(),
             now: ctx.clock.now().to_string(),
             seen: Default::default(),
             ops: Vec::new(),

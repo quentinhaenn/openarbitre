@@ -62,7 +62,7 @@ impl H {
             clock: &self.clock,
             store: self.view(),
             ai: None,
-            caller: None,
+            principal: Principal::LocalCli,
         };
         ready(Module::<SimStore>::execute(&Inbox, name, input, &ctx))
     }
@@ -620,7 +620,9 @@ fn the_proposer_is_the_caller_when_a_session_proposes() {
         clock: &h.clock,
         store: ModuleStore::new(&h.store, "inbox", Author::Assistant, &h.clock),
         ai: None,
-        caller: Some("s-abc".into()),
+        principal: Principal::Agent {
+            session: Some("s-abc".into()),
+        },
     };
     let out = ready(Module::<SimStore>::execute(
         &Inbox,
@@ -630,4 +632,36 @@ fn the_proposer_is_the_caller_when_a_session_proposes() {
     ))
     .expect("propose");
     assert_eq!(text(&out, "proposal_by"), "s-abc");
+}
+#[test]
+fn by_is_pilot_or_session() {
+    for (principal, want) in [
+        (Principal::Pilot, "pilot"),
+        (Principal::LocalCli, "pilot"),
+        (Principal::Agent { session: None }, "pilot"),
+        (
+            Principal::Agent {
+                session: Some("s1".into()),
+            },
+            "s1",
+        ),
+    ] {
+        let h = h();
+        let id = text(&h.add(&[("text", "x")]), "id");
+        let ctx = Context {
+            author: Author::Assistant,
+            clock: &h.clock,
+            store: ModuleStore::new(&h.store, "inbox", Author::Assistant, &h.clock),
+            ai: None,
+            principal: principal.clone(),
+        };
+        let out = ready(Module::<SimStore>::execute(
+            &Inbox,
+            "inbox.propose",
+            inp(&[("id", &id), ("to", "drop")]),
+            &ctx,
+        ))
+        .expect("propose");
+        assert_eq!(text(&out, "proposal_by"), want, "{principal:?}");
+    }
 }

@@ -501,7 +501,7 @@ async fn propose<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Output
         .and_then(|(_, v)| v.parse().ok())
         .unwrap_or(0);
     let stamp = (ctx.clock.now() as i64).max(prev + 1).to_string();
-    let by = ctx.caller.clone().unwrap_or_else(|| "pilot".into());
+    let by = ctx.principal.session().unwrap_or("pilot").to_string();
     let mut changes = Vec::new();
     for (k, v) in [
         ("proposal_to", to.map(str::to_string)),

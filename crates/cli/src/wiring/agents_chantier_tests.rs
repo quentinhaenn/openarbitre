@@ -111,7 +111,12 @@ impl Fx {
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", author, &self.clock),
             ai: None,
-            caller: caller.map(Into::into),
+            principal: match caller {
+                Some(c) => arbitre_core::Principal::Agent {
+                    session: Some(c.into()),
+                },
+                None => arbitre_core::Principal::Pilot,
+            },
         }
     }
 

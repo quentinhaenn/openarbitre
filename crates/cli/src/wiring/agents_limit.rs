@@ -227,7 +227,7 @@ pub(super) async fn usage_ingest<S: Store>(
     input: &Value,
     ctx: &Context<'_, S>,
 ) -> Result<Output, ActionError> {
-    let by = super::session::caller(&ctx.store, ctx.caller.as_deref()).await?;
+    let by = super::session::caller(&ctx.store, ctx.principal.session()).await?;
     let session = by.map(|r| r.id).unwrap_or_default();
     ingest_as(&ctx.store, ctx.clock.now(), &s(input, "report"), &session).await
 }

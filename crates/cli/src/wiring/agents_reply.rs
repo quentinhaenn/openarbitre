@@ -357,7 +357,7 @@ impl<R: Repo> Agents<R> {
         let play = playable(&items, &edges);
         let (tool, copy, want) = (s(input, "tool"), s(input, "copy"), s(input, "gesture"));
         let reader = Carrier {
-            session: ctx.caller.as_deref().unwrap_or(""),
+            session: ctx.principal.session().unwrap_or(""),
             tool: &tool,
             copy: &copy,
         };

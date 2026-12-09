@@ -376,7 +376,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             }
             None => None,
         };
-        let by = caller(&ctx.store, ctx.caller.as_deref()).await?;
+        let by = caller(&ctx.store, ctx.principal.session()).await?;
         let rec = self
             .reserve_resume(ctx, &id, by.as_ref(), Plan::Resume)
             .await?;
@@ -549,7 +549,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let by = caller(&ctx.store, ctx.caller.as_deref()).await?;
+        let by = caller(&ctx.store, ctx.principal.session()).await?;
         let only = by
             .as_ref()
             .map(|b| b.id.clone())

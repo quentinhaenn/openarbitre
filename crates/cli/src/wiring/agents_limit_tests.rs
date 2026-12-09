@@ -37,7 +37,7 @@ fn show_on(f: &Fx, store: &arbitre_sqlite::SqliteStore, now: u64) -> Value {
         clock: &f.clock,
         store: ModuleStore::new(store, "agents", Author::UiUser, &f.clock),
         ai: None,
-        caller: None,
+        principal: arbitre_core::Principal::Pilot,
     };
     block_on(f.agents.limits_show(&ctx))
         .expect("ready")
