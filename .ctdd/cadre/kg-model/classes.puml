@@ -1,0 +1,69 @@
+@startuml classes
+skinparam dpi 160
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam packageStyle rectangle
+hide empty methods
+hide empty members
+left to right direction
+
+enum Polarity {
+  positive
+  negative
+}
+
+package "Stored in the knowledge graph" {
+  abstract class Knowledge {
+    statement : String [1..2000 chars]
+    scope : Project | Environment {readOnly}
+  }
+  class Decision
+  class Finding {
+    polarity : Polarity [1]
+  }
+  class Hypothesis {
+    polarity : Polarity [1]
+  }
+  class Convention
+  class Question
+  Knowledge <|-- Decision
+  Knowledge <|-- Finding
+  Knowledge <|-- Hypothesis
+  Knowledge <|-- Convention
+  Knowledge <|-- Question
+}
+
+package "Referenced: read from its source, never copied" {
+  abstract class CodeAnchor <<codegraph>>
+  class Repository
+  class File {
+    repo, path
+  }
+  class Symbol {
+    repo, symbol_id, kind, body_hash
+  }
+  CodeAnchor <|-- Repository
+  CodeAnchor <|-- File
+  CodeAnchor <|-- Symbol
+
+  abstract class SpecItem <<C-TDD>>
+  class Rule
+  class Invariant
+  class Property
+  SpecItem <|-- Rule
+  SpecItem <|-- Invariant
+  SpecItem <|-- Property
+
+  abstract class Slot <<plan>>
+  class Epic
+  class Task
+  class Subtask
+  Slot <|-- Epic
+  Slot <|-- Task
+  Slot <|-- Subtask
+
+  class Project <<registry>>
+}
+Finding ..> Polarity
+Hypothesis ..> Polarity
+@enduml

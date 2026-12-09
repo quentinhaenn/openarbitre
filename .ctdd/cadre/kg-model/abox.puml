@@ -1,0 +1,59 @@
+@startuml abox
+skinparam dpi 160
+skinparam shadowing false
+left to right direction
+
+object "d1 : Decision" as d1 {
+  statement = "diff consumes the codegraph index"
+  scope = project openarbitre
+}
+object "d2 : Decision" as d2 {
+  statement = "read git trees in memory, no checkout"
+  scope = project openarbitre
+}
+object "f1 : Finding" as f1 {
+  polarity = negative
+  statement = "with_checkout leaves temporary worktrees"
+  scope = project openarbitre
+}
+object "h1 : Hypothesis" as h1 {
+  polarity = negative
+  statement = "hub nodes make a 2-hop read return everything"
+  scope = project openarbitre
+}
+object "c1 : Convention" as c1 {
+  statement = "one source of truth per fact"
+  scope = environment
+}
+object "q1 : Question" as q1 {
+  statement = "copy code relations or read them?"
+  scope = environment
+}
+object "d3 : Decision" as d3 {
+  statement = "read them from codegraph"
+  scope = environment
+}
+object "Symbol <<ref>>" as s1 {
+  symbol_id = "rust:arbitre_diff::checkout::with_checkout"
+}
+object "Task <<ref>>" as t1 {
+  id = "ST-126"
+}
+object "Repository <<ref>>" as r1 {
+  name = "openarbitre"
+}
+
+d2 --> d1 : derives_from
+f1 --> s1 : concerns
+f1 --> d2 : motivates
+h1 --> t1 : about
+d3 --> q1 : answers
+c1 --> r1 : applies_to
+t1 --> d1 : realizes
+note bottom of d1
+  every triple carries:
+  principal, at (HLC),
+  revision of its code anchors,
+  scope of both ends
+end note
+@enduml
