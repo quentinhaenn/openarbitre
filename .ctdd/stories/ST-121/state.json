@@ -1,0 +1,52 @@
+{
+  "feature": "ST-121 — confirm and repository identity across several repositories",
+  "started_at": "2026-12-09T00:00:00+00:00",
+  "source": "audit 2026-12-09, ch.3.2 points 3-4",
+  "cycle": "full",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-121/01_story.md"
+    },
+    "2_specs": {
+      "status": "skipped",
+      "note": "acceptance criteria in 01_story.md; no crossing"
+    },
+    "3_architecture": {
+      "status": "skipped"
+    },
+    "4_devil_advocate": {
+      "status": "pending"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-121/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "ddd_zone": "full",
+  "plan": {
+    "effort": "size S, about 2 h with agents",
+    "delivery": "epic 3A",
+    "watch": "set_project gains an injected same(); callers in tests updated by the owner"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "evidence per cited repository"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "set_project identity"
+    }
+  }
+}
