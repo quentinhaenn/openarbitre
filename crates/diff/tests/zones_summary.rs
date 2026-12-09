@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use arbitre_diff::summarize;
+use arbitre_codegraph::extract_rust;
+use arbitre_diff::summarize_with;
 use arbitre_diff::zones::Zone;
 
 const ZONES: &str = ".ctdd/stories/ST-01/zones.toml";
@@ -57,7 +58,9 @@ fn commit(dir: &Path) -> String {
 
 /// `(zones, zones_lowered)` of `head` against `base` (default base when `None`).
 fn run(dir: &Path, head: &str, base: Option<&str>) -> (Vec<Zone>, Vec<String>) {
-    let s = summarize(dir, Some(head), base).unwrap().summary;
+    let s = summarize_with(dir, Some(head), base, &extract_rust)
+        .unwrap()
+        .summary;
     (s.zones, s.zones_lowered)
 }
 

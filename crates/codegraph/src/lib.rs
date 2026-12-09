@@ -24,11 +24,6 @@ pub use {
 /// Version of the extractor's output; bound to it by the golden test (AC-6).
 pub const EXTRACTOR_VERSION: u32 = 3;
 
-/// True when a `cfg` predicate can only hold in a test build (`test`, `all(test, ..)`, `any(test, ..)`).
-pub fn cfg_requires_test(predicate: &str) -> bool {
-    rust::parse::requires_test(predicate)
-}
-
 /// Language key of a source path (`rust`, `ts`, `tsx`); `None` for `.d.ts`, `node_modules` and other files.
 pub fn lang_of(path: &str) -> Option<&'static str> {
     if path.ends_with(".d.ts") || path.split('/').any(|s| s == "node_modules") {

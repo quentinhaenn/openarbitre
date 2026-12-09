@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use arbitre_codegraph::extract_rust;
 use arbitre_diff::extract::{Category, Coverage, Risk};
-use arbitre_diff::summarize;
+use arbitre_diff::summarize_with;
 use arbitre_diff::summary::{Caller, Radius, State, Summary, SummaryDecision};
 
 const PKG: &str = "[package]\nname = \"fx\"\n";
@@ -70,7 +71,9 @@ fn pr(tag: &str, base: &[(&str, &str)], head: &[(&str, &str)]) -> Summary {
         put(&d, p, t);
     }
     let sha = commit(&d);
-    summarize(&d, Some(&sha), None).unwrap().summary
+    summarize_with(&d, Some(&sha), None, &extract_rust)
+        .unwrap()
+        .summary
 }
 
 fn decisions(s: &Summary) -> &[SummaryDecision] {

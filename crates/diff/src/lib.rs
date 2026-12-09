@@ -10,7 +10,6 @@ pub mod extract;
 pub mod facts;
 pub mod hook;
 pub mod invariants;
-pub mod line;
 pub mod radius;
 pub mod repo;
 pub mod report;
@@ -41,12 +40,7 @@ pub fn readers_with<'a>(index: &'a dyn Fn(&str) -> FileIndex) -> Vec<Box<dyn Rea
     vec![Box::new(rust::Indexed(index))]
 }
 
-/// The check of the repository containing `cwd` (RG-ST22-2.2, precedence RG-ST22-2.6).
-pub fn check(cwd: &Path) -> Result<Value, ActionError> {
-    check_against(cwd, None)
-}
-
-/// `check`, and with `base` also the invariants of the merge-base of `base` and `HEAD`
+/// The check of the repository containing `cwd` (RG-ST22-2.2, precedence RG-ST22-2.6); with `base` also the invariants of the merge-base of `base` and `HEAD`
 /// (RG-ST24-1 to 8).
 pub fn check_against(cwd: &Path, base: Option<&str>) -> Result<Value, ActionError> {
     check_report(cwd, base, &extract_rust)?.0.into_result()
@@ -219,7 +213,9 @@ fn derive(
     (decisions, radius)
 }
 
-/// `summarize` on an injected per-file Rust indexer (ST-119; the CLI passes a cached one).
+/// The decision summary of `head` (default `HEAD`) against the merge-base with `base` (default
+/// `origin/main`, else `main`), read from git trees (RG-ST64-5.1 to 6), on an injected per-file Rust
+/// indexer (ST-119; the CLI passes a cached one). Stores nothing.
 pub fn summarize_with(
     cwd: &Path,
     head: Option<&str>,
@@ -301,15 +297,4 @@ pub fn summarize_with(
         summary,
         default_base,
     })
-}
-
-/// The decision summary of `head` (default `HEAD`) against the merge-base with `base` (default
-/// `origin/main`, else `main`), checked on a data-only checkout (RG-ST64-5.1 to 6). Stores nothing.
-/// Uncached: the hook path.
-pub fn summarize(
-    cwd: &Path,
-    head: Option<&str>,
-    base: Option<&str>,
-) -> Result<Computed, ActionError> {
-    summarize_with(cwd, head, base, &extract_rust)
 }

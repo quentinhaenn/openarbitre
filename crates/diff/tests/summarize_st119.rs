@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use arbitre_codegraph::{FileIndex, extract_rust};
+use arbitre_diff::summarize_with;
 use arbitre_diff::summary::State;
-use arbitre_diff::{summarize, summarize_with};
 
 const INV: &str = "format = 1\n[[invariant]]\nname = \"r\"\ndescription = \"d\"\nfrom = \"rust:fx::core\"\nnever_imports = [\"rust:std::fs\"]\n";
 
@@ -71,7 +71,6 @@ fn the_real_index_gives_violation_and_radius() {
     let callers = s.impact.clone().expect("impact").untouched_callers;
     assert_eq!(callers.len(), 1);
     assert_eq!(callers[0].symbol, "rust:fx::b::g");
-    assert_eq!(s, summarize(&d, None, None).unwrap().summary);
 }
 
 /// An indexer with no facts: the invariant check (reader) AND the radius both see nothing, so both
@@ -90,7 +89,9 @@ fn the_reader_and_the_radius_consume_the_injected_indexer() {
 #[test]
 fn the_summary_is_the_one_the_checkout_reader_gave() {
     let d = repo("golden");
-    let s = summarize(&d, None, None).unwrap().summary;
+    let s = summarize_with(&d, None, None, &extract_rust)
+        .unwrap()
+        .summary;
     let rules: Vec<_> = s
         .rules
         .iter()
