@@ -1,4 +1,5 @@
-use crate::{CodeEdge, EdgeKind, FileIndex, Kind, Span, SymbolNode, Vis};
+use crate::rust::parse::{FileFacts, RawCall, RawRef, RawTyped, RawUse};
+use crate::{CodeEdge, EdgeKind, FileIndex, Kind, PublicItem, Span, SymbolNode, Vis};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -107,11 +108,86 @@ fn encode(ix: &FileIndex) -> Value {
         .iter()
         .map(|e| json!({ "from": e.from, "to": e.to, "kind": name(&e.kind) }))
         .collect();
-    let error = match &ix.error {
+    let f = &ix.facts;
+    let facts = json!({
+        "refs": f.refs.iter().map(|r| json!([r.at, r.module, r.segs, r.code])).collect::<Vec<_>>(),
+        "calls": f.calls.iter().map(|r| json!([r.at, r.module, r.segs, r.is_macro])).collect::<Vec<_>>(),
+        "uses": f.uses.iter().map(|r| json!([r.at, r.module, r.name, r.segs])).collect::<Vec<_>>(),
+        "typed": f.typed.iter().map(|r| json!([r.at, r.module, r.name, r.segs])).collect::<Vec<_>>(),
+        "inline": f.inline,
+        "error": error_json(&f.error),
+    });
+    let public: Vec<Value> = ix
+        .public
+        .iter()
+        .map(|p| json!([p.kind, p.path, p.signature, p.line]))
+        .collect();
+    json!({
+        "symbols": symbols, "edges": edges, "error": error_json(&ix.error),
+        "facts": facts, "public": public,
+    })
+}
+
+fn error_json(e: &Option<(usize, String)>) -> Value {
+    match e {
         Some((offset, detail)) => json!([offset, detail]),
         None => Value::Null,
-    };
-    json!({ "symbols": symbols, "edges": edges, "error": error })
+    }
+}
+
+fn error_of(v: &Value) -> Option<Option<(usize, String)>> {
+    match v {
+        Value::Null => Some(None),
+        e => Some(Some((usize_of(&e[0])?, e[1].as_str()?.to_owned()))),
+    }
+}
+
+fn decode_facts(v: &Value) -> Option<FileFacts> {
+    let rows = |k: &str| v[k].as_array().map(|a| a.iter());
+    Some(FileFacts {
+        refs: rows("refs")?
+            .map(|r| {
+                Some(RawRef {
+                    at: usize_of(&r[0])?,
+                    module: strings(&r[1])?,
+                    segs: strings(&r[2])?,
+                    code: r[3].as_bool()?,
+                })
+            })
+            .collect::<Option<_>>()?,
+        calls: rows("calls")?
+            .map(|r| {
+                Some(RawCall {
+                    at: usize_of(&r[0])?,
+                    module: strings(&r[1])?,
+                    segs: strings(&r[2])?,
+                    is_macro: r[3].as_bool()?,
+                })
+            })
+            .collect::<Option<_>>()?,
+        uses: rows("uses")?
+            .map(|r| {
+                Some(RawUse {
+                    at: usize_of(&r[0])?,
+                    module: strings(&r[1])?,
+                    name: r[2].as_str()?.to_owned(),
+                    segs: strings(&r[3])?,
+                })
+            })
+            .collect::<Option<_>>()?,
+        typed: rows("typed")?
+            .map(|r| {
+                Some(RawTyped {
+                    at: usize_of(&r[0])?,
+                    module: strings(&r[1])?,
+                    name: r[2].as_str()?.to_owned(),
+                    segs: strings(&r[3])?,
+                })
+            })
+            .collect::<Option<_>>()?,
+        inline: rows("inline")?.map(strings).collect::<Option<_>>()?,
+        error: error_of(&v["error"])?,
+    })
 }
 
 fn decode(body: &[u8]) -> Option<FileIndex> {
@@ -126,16 +202,24 @@ fn decode(body: &[u8]) -> Option<FileIndex> {
         .iter()
         .map(decode_edge)
         .collect::<Option<_>>()?;
-    let error = match &v["error"] {
-        Value::Null => None,
-        e => Some((usize_of(&e[0])?, e[1].as_str()?.to_owned())),
-    };
+    let public = v["public"]
+        .as_array()?
+        .iter()
+        .map(|p| {
+            Some(PublicItem {
+                kind: p[0].as_str()?.to_owned(),
+                path: p[1].as_str()?.to_owned(),
+                signature: p[2].as_str()?.to_owned(),
+                line: u32::try_from(p[3].as_u64()?).ok()?,
+            })
+        })
+        .collect::<Option<_>>()?;
     Some(FileIndex {
+        facts: decode_facts(&v["facts"])?,
+        public,
         symbols,
         edges,
-        error,
-        // ST-119 skeleton: the coder encodes and decodes `facts` and `public`.
-        ..FileIndex::default()
+        error: error_of(&v["error"])?,
     })
 }
 

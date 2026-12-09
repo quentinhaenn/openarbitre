@@ -22,7 +22,7 @@ pub use {
 };
 
 /// Version of the extractor's output; bound to it by the golden test (AC-6).
-pub const EXTRACTOR_VERSION: u32 = 2;
+pub const EXTRACTOR_VERSION: u32 = 3;
 
 /// True when a `cfg` predicate can only hold in a test build (`test`, `all(test, ..)`, `any(test, ..)`).
 pub fn cfg_requires_test(predicate: &str) -> bool {

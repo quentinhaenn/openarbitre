@@ -21,5 +21,9 @@ Full = [
   "crates/diff/src/lib.rs",
   "crates/diff/src/summary.rs",
   "crates/diff/src/bounds.rs",
+  "crates/codegraph/src/rust/**",
+  "crates/codegraph/src/lib.rs",
+  "crates/codegraph/src/cache.rs",
+  "crates/codegraph/src/tree.rs",
   "scripts/full-paths.toml",
 ]
