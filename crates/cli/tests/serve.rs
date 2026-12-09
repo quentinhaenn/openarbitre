@@ -823,3 +823,18 @@ fn a_relative_store_path_works() {
     let _ = child.wait();
     assert!(parked, "the watch is not running");
 }
+
+#[test]
+fn http_fills_omitted_list() {
+    // ST-107 CASE-107-5: `arbitre.test.echo` declares required `flag` (boolean) and `tag` (list);
+    // HTTP fills them as MCP does, and answers the same data.
+    use support::surfaces::Surface;
+    use support::surfaces::mcp::Mcp;
+    let e = env("serve-fill");
+    let s = Server::start(&e, &[]);
+    let r = read(s.port, "arbitre.test.echo", r#"{"text":"a"}"#);
+    let want = json!({"text": "a", "flag": false, "tag": [], "remark": "echoed"});
+    assert_eq!((r.status, r.json()["data"].clone()), (200, want.clone()));
+    let m = Mcp.call(&e, "arbitre.test.echo", &json!({"text": "a"}));
+    assert_eq!(m.doc["data"], want);
+}

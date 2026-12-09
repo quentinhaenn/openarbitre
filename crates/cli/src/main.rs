@@ -2,6 +2,8 @@ mod calendar_cmd;
 mod call;
 mod cli;
 mod clock;
+#[allow(dead_code)] // skeleton (ST-107): wired by T-3
+mod dispatch;
 mod mcp;
 mod modules;
 mod serve;

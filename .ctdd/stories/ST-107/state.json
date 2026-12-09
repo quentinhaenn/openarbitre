@@ -3,15 +3,15 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chapter 1; epic .ctdd/cadre/refonte-ch1-epics.md",
   "cycle": "full",
-  "current_phase": 5,
+  "current_phase": 7,
   "phases": {
     "1_story": {"status": "done", "file": ".ctdd/stories/ST-107/01_story.md"},
     "2_specs": {"status": "done", "file": ".ctdd/stories/ST-107/02_specs.md"},
     "3_architecture": {"status": "done", "file": ".ctdd/stories/ST-107/03_architecture.md"},
     "4_devil_advocate": {"status": "done", "file": ".ctdd/stories/ST-107/05_devil.md"},
-    "5_plan": {"status": "to_validate", "file": ".ctdd/stories/ST-107/04_plan.md"},
-    "6_skeleton": {"status": "pending"},
-    "7_implementation": {"status": "pending"},
+    "5_plan": {"status": "done", "file": ".ctdd/stories/ST-107/04_plan.md"},
+    "6_skeleton": {"status": "done", "file": ".ctdd/stories/ST-107/06_red.md"},
+    "7_implementation": {"status": "pending", "file": ".ctdd/stories/ST-107/07_coder_brief.md"},
     "8_review": {"status": "pending"}
   },
   "ddd_zone": "full",
@@ -21,8 +21,8 @@
     "watch": "HTTP now fills omitted defaults; 5.6 input fixes and UI guard are deferred"
   },
   "tasks": {
-    "T-1": {"status": "todo", "note": "fill_defaults in core"},
-    "T-2": {"status": "todo", "note": "Dispatcher"},
-    "T-3": {"status": "todo", "note": "surfaces on the Dispatcher"}
+    "T-1": {"status": "todo", "note": "fill_defaults in core (coder run A)"},
+    "T-2": {"status": "todo", "note": "Dispatcher, plan.capacity.show environment (coder run A)"},
+    "T-3": {"status": "todo", "note": "surfaces and forecast on the Dispatcher (coder run B)"}
   }
 }

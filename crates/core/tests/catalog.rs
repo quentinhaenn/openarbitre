@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use arbitre_core::Value;
 use arbitre_core::{
-    ActionDescriptor, Catalog, CatalogError, LoggedAs, Network, Property, Schema, command_path,
-    conforms, encode, is_snake, parse_text,
+    ActionDescriptor, Catalog, CatalogError, FillError, LoggedAs, Network, Property, Schema,
+    command_path, conforms, encode, fill_defaults, is_snake, parse_text,
 };
 use support::{obj, s};
 
@@ -758,4 +758,61 @@ fn pilot_only_requires_mutating() {
     refused(&[("test", vec![pilot(false)])], &["test.approve"]);
     let c = build(&[("test", vec![pilot(true)])]).expect("a mutating pilot-only action");
     assert!(c.actions().iter().any(|a| a.pilot_only));
+}
+
+// --- ST-107 RG-107-1: fill_defaults ---
+
+fn filled(props: Vec<Property>, raw: Value) -> Result<Value, FillError> {
+    fill_defaults(&with_input("x.y", props), raw)
+}
+
+#[test]
+fn fill_defaults_list() {
+    let p = || vec![prop("states", true, list(string()))];
+    assert_eq!(
+        filled(p(), obj(&[])),
+        Ok(obj(&[("states", Value::List(vec![]))]))
+    );
+    let given = obj(&[("states", Value::List(vec![s("a")]))]);
+    assert_eq!(filled(p(), given.clone()), Ok(given));
+}
+
+#[test]
+fn fill_defaults_boolean() {
+    let p = || vec![prop("all", true, Schema::Boolean)];
+    assert_eq!(
+        filled(p(), obj(&[])),
+        Ok(obj(&[("all", Value::Bool(false))]))
+    );
+    let on = obj(&[("all", Value::Bool(true))]);
+    assert_eq!(filled(p(), on.clone()), Ok(on));
+}
+
+#[test]
+fn fill_defaults_leaves_required_string_missing() {
+    let a = with_input("x.y", vec![prop("question", true, string())]);
+    let v = fill_defaults(&a, obj(&[])).unwrap();
+    assert_eq!(v, obj(&[]));
+    assert_eq!(
+        conforms(&a.input, &v),
+        Err("missing key \"question\"".into())
+    );
+}
+
+#[test]
+fn fill_defaults_keeps_unknown_key() {
+    let a = with_input("x.y", vec![prop("states", true, list(string()))]);
+    let v = fill_defaults(&a, obj(&[("zzz", Value::Int(1))])).unwrap();
+    assert_eq!(
+        v,
+        obj(&[("states", Value::List(vec![])), ("zzz", Value::Int(1))])
+    );
+    assert_eq!(conforms(&a.input, &v), Err("undeclared key \"zzz\"".into()));
+}
+
+#[test]
+fn fill_defaults_non_object_is_error() {
+    for raw in [Value::Int(1), Value::List(vec![]), s("a")] {
+        assert!(filled(vec![], raw.clone()).is_err(), "{raw:?}");
+    }
 }
