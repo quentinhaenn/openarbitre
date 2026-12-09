@@ -17,6 +17,10 @@ Read against "Unhobbling agent harnesses" (claude.dev, 2026-12-08): drop fixed p
 5. **Delegation is a choice, not a rule.** Judgment work (story, specs, plan, skeleton, tests, review) stays in one Sonnet session per story; mechanical work is delegated where a closed brief exists. This replaces "one fresh subagent per plan task".
 6. **Unchanged:** devil's advocate on plans only, required pilot approvals, one PR per story, CI green before merge.
 
+## Amendment 2026-12-09 (ST-117, `verify_task_bounds`)
+
+`verify_task_bounds` (`crates/diff/src/bounds.rs`) is the exact form of decision 4 for **Rust** tests: every item of a locked test file, its helper modules and the fixtures under `tests/` are locked by hash, and the only change it accepts is a new `#[test]` fn (so a coder may add a test next to a locked one). It replaces the file-level `git diff --name-only` check for those files once the dispatcher calls it (wiring: chantier 4). The local `git diff` guard stays the guard for everything it does not cover: TypeScript tests (they cannot be locked), and any path outside the task's allowed files, as a backstop. Until the wiring lands, decision 4 applies as written.
+
 ## Consequences
 
 - The cost of a story moves from re-reading code to writing good tests; the coder costs little.

@@ -12,4 +12,4 @@ RED TESTS (fixture repo `git init` with two files): `map_refuses_parent_path`: `
 RED TESTS: `slice_needs_one_target_kind`: both `symbols` and `files` refused `code_input_invalid`; neither refused likewise. `slice_unknown_symbol`: refused `code_symbol_unknown`. `slice_depth_3_refused`: `depth: 3` refused `code_input_invalid`. `impact_lists_unknown`: `changed_symbols: ["rust:fx::zz"]` gives `unknown == ["rust:fx::zz"]`, `symbols == []`. `outside_a_repo_is_unreadable`: cwd is a plain dir: refused `code_repo_unreadable`.
 Wrong case: skip the `..` check; `map_refuses_parent_path` fails.
 
-The coder receives: `02_specs.md`, this plan, stubs of `code.rs`, `code_tests.rs`; ST-113 library already green.
+Coder A5 (Haiku). `crates/cli` enables codegraph's `cache` feature. The coder receives: `02_specs.md`, this plan, stubs of `code.rs`, `code_tests.rs`; ST-113 library already green.

@@ -1,6 +1,6 @@
 # ST-113: project graph and the four queries
 
-Light cycle, zone Std, epic E2-A, size M. Depends on ST-110, ST-111 (and ST-112 for speed, not for correctness).
+Light cycle, zone Std, epic E2-A, size M. Depends on ST-110 (and ST-112 for speed, not for correctness). Not on ST-111 (TypeScript, pending pilot decision, ordered last). Coder A4 (Sonnet), `05_devil.md`.
 
 ## Need
 
@@ -17,7 +17,7 @@ Design B bricks 2 and 3: turn per-file indexes into one resolved graph (`symbol_
 
 ## Acceptance criteria
 
-- AC-1: `Project::build(files: Vec<(String, FileIndex)>)` gives stable ids; Rust ids start with the crate name from `Cargo.toml` (moved `cargo.rs`), TS ids `ts:<path>::<name>`.
+- AC-1: `Project::build(files: Vec<(String, FileIndex)>)` gives stable ids; Rust ids start with the crate name from `Cargo.toml` (moved `cargo.rs`), TS ids `ts:<path>::<name>` (only if ST-111 is kept).
 - AC-2: `map(prefix)` lists files and their `pub` skeletons only, sorted by path; `symbol(query)` ranks exact, prefix, substring (case-insensitive), at most 20.
 - AC-3: `slice(targets, depth, read)` returns, in one struct: bodies of the targets, skeletons of used types and called functions (depth 1), direct callers, covering tests, `notes: []`, `rules: []`; a byte cap with `truncated: true`.
 - AC-4: `impact(changed)` returns the reverse closure over Calls, UsesType, Implements: symbols, files, tests; sorted, deterministic, cycles terminate.

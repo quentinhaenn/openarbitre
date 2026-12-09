@@ -1,2 +1,2 @@
-# ST-115 zones: zones.rs and lib.rs are the gate; Full by omission, deliberately.
+# ST-115 zones: the gate files are made Full by scripts/full-paths.toml (T-2), not by omission. This file declares nothing.
 Gen = []
