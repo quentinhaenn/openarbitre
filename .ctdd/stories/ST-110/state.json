@@ -3,7 +3,7 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "refonte chantier 2, audit 2026-12-09",
   "cycle": "full",
-  "current_phase": 4,
+  "current_phase": 7,
   "phases": {
     "1_story": {
       "status": "done",
@@ -12,26 +12,34 @@
     "4_plan": {
       "status": "to_validate",
       "file": ".ctdd/stories/ST-110/04_plan.md"
+    },
+    "6_skeleton_red": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-110/06_red.md"
+    },
+    "7_implementation": {
+      "status": "todo",
+      "file": ".ctdd/stories/ST-110/07_coder_brief_A1.md"
     }
   },
   "ddd_zone": "full",
   "plan": {
     "effort": "about 4 h with agents",
     "delivery": "one PR; red tests per task by the owner session, then one fresh coder makes the epic green",
-    "watch": "new crate; parse/cargo/structure move out of arbitre-diff without changing diff behaviour"
+    "watch": "new crate; parse moves out of arbitre-diff without changing diff behaviour"
   },
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "crate, move of the tree-sitter walk, boundary"
+      "note": "brief A1 ready, no new test (pure move of parse.rs only)"
     },
     "T-2": {
       "status": "todo",
-      "note": "SymbolNode: skeleton, body_hash, vis, is_test"
+      "note": "12 red tests in rust_symbols.rs, brief A2"
     },
     "T-3": {
       "status": "todo",
-      "note": "CodeEdge: Imports/Calls/UsesType/Implements/TestedBy, macro_rules bodies"
+      "note": "5 red tests in rust_edges.rs, brief A2"
     }
   }
 }
