@@ -11,9 +11,9 @@ use std::collections::BTreeSet;
 
 use arbitre_core::{
     ApplyError, Author, Cause, Change, ClockState, Damage, DeviceId, Facet, Field, FieldValue, Hit,
-    LocalChange, Position, RecordId, RecordIndex, RecordState, Report, Seen, Stamp, Store,
-    StoreError, TargetKind, TextIndex, TextQuery, Watermark, Write, rebuild, receive, reserve,
-    stamp_local, validate,
+    LocalChange, Position, Received, RecordId, RecordIndex, RecordState, Report, Seen, Stamp,
+    Store, StoreError, TargetKind, TextIndex, TextQuery, Watermark, Write, rebuild, receive,
+    reserve, stamp_local, validate,
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior};
 
@@ -584,6 +584,19 @@ fn known(
     Ok(out)
 }
 
+/// Clock `K` before the batch, and what `receive` makes of it (reads only).
+fn receive_batch(
+    tx: &Transaction,
+    device: DeviceId,
+    batch: &[Write],
+) -> Result<(ClockState, Received), ApplyError> {
+    let k = clock(tx)?;
+    let known = known(tx, batch.iter().map(|w| w.record.clone()))?;
+    let mut log = rebuild(device, k, &known).map_err(StoreError::Corrupted)?;
+    let got = receive(device, &mut log, k, batch).map_err(ApplyError::Rejected)?;
+    Ok((k, got))
+}
+
 fn mark(tx: &Transaction, peer: DeviceId) -> Result<Option<Watermark>, StoreError> {
     let b: Option<Vec<u8>> = tx
         .query_row(
@@ -687,11 +700,19 @@ impl Store for SqliteStore {
     }
 
     async fn apply(&self, batch: &[Write]) -> Result<Report, ApplyError> {
+        // Empty batch: nothing to merge, same empty report as `receive` (no lock).
+        if batch.is_empty() {
+            return Ok(Report::default());
+        }
+        // No-op guard: a read-only precheck, so a no-op takes no write lock.
+        let (k, got) = self.exec(TransactionBehavior::Deferred, |tx| {
+            receive_batch(tx, self.device, batch)
+        })?;
+        if got.new.is_empty() && got.clock == k {
+            return Ok(got.report);
+        }
         self.exec(TransactionBehavior::Immediate, |tx| {
-            let k = clock(tx)?;
-            let known = known(tx, batch.iter().map(|w| w.record.clone()))?;
-            let mut log = rebuild(self.device, k, &known).map_err(StoreError::Corrupted)?;
-            let got = receive(self.device, &mut log, k, batch).map_err(ApplyError::Rejected)?;
+            let (_, got) = receive_batch(tx, self.device, batch)?;
             for w in &got.new {
                 insert(tx, w)?;
             }
@@ -751,6 +772,12 @@ impl Store for SqliteStore {
     }
 
     async fn advance_watermark(&self, peer: DeviceId, to: Watermark) -> Result<(), StoreError> {
+        // No-op guard: a mark not above the stored one takes no write lock.
+        if let Some(m) = self.read(|tx| mark(tx, peer))?
+            && m >= to
+        {
+            return Ok(());
+        }
         self.exec(TransactionBehavior::Immediate, |tx| {
             let to = mark(tx, peer)?.map_or(to, |m| m.max(to));
             let mut b = to.0.to_be_bytes().to_vec();
