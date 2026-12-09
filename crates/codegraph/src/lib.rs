@@ -3,11 +3,15 @@
 #[cfg(feature = "cache")]
 mod cache;
 mod model;
+mod project;
+mod query;
 pub mod rust;
 #[cfg(feature = "cache")]
 mod tree;
 
 pub use model::{CodeEdge, EdgeKind, FileIndex, Kind, Span, SymbolNode, Vis};
+pub use project::{Edge, Project, Resolution};
+pub use query::{Impact, QueryError, Slice};
 pub use rust::extract_rust;
 #[cfg(feature = "cache")]
 pub use {
