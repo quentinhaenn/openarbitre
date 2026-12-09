@@ -1,5 +1,5 @@
 {
-  "feature": "ST-120 \u2014 knowledge graph v2, model and validation",
+  "feature": "ST-120 — knowledge graph v2, model and validation",
   "started_at": "2026-12-10T00:00:00+00:00",
   "source": ".ctdd/cadre/kg-model (pilot, 2026-12-09/10)",
   "cycle": "full",
@@ -38,20 +38,28 @@
   "ddd_zone": "full",
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "TBox and ids"
+      "status": "done",
+      "note": "TBox and ids",
+      "started": "2026-12-10T00:24:54+01:00",
+      "at": "2026-12-10T00:24:54+01:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "facts in the store"
+      "status": "done",
+      "note": "facts in the store",
+      "started": "2026-12-10T00:24:54+01:00",
+      "at": "2026-12-10T00:24:54+01:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "validation"
+      "status": "done",
+      "note": "validation",
+      "started": "2026-12-10T00:24:54+01:00",
+      "at": "2026-12-10T00:24:54+01:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "reach"
+      "status": "done",
+      "note": "reach",
+      "started": "2026-12-10T00:24:54+01:00",
+      "at": "2026-12-10T00:24:54+01:00"
     }
   }
 }
