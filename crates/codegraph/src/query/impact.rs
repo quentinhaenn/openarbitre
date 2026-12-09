@@ -1,4 +1,4 @@
-//! `impact` (ST-113 T-4).
+//! `impact` (ST-113).
 
 use crate::Project;
 
@@ -14,7 +14,21 @@ pub struct Impact {
 
 impl Project {
     /// Reverse transitive closure over Calls, UsesType and Implements; sorted, cycle-safe.
-    pub fn impact(&self, _changed: &[&str]) -> Impact {
-        unimplemented!("ST-113 T-4")
+    pub fn impact(&self, changed: &[&str]) -> Impact {
+        let (known, unknown): (Vec<&str>, Vec<&str>) =
+            changed.iter().partition(|c| self.sym(c).is_some());
+        let symbols = self.dependents(&known);
+        let syms: Vec<_> = symbols.iter().filter_map(|i| self.sym(i)).collect();
+        let files: std::collections::BTreeSet<_> = syms.iter().map(|s| s.file.clone()).collect();
+        Impact {
+            tests: syms
+                .iter()
+                .filter(|s| s.node.is_test)
+                .map(|s| s.id.clone())
+                .collect(),
+            symbols: symbols.into_iter().collect(),
+            files: files.into_iter().collect(),
+            unknown: unknown.into_iter().map(str::to_string).collect(),
+        }
     }
 }
