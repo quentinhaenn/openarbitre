@@ -1,6 +1,7 @@
 //! The Rust extractor.
 
 mod edges;
+pub mod items;
 pub mod parse;
 mod symbols;
 
