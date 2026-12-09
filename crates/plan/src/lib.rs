@@ -953,7 +953,7 @@ impl<S: Store> Module<S> for Plan {
             action(
                 "plan.capacity.show",
                 "Shows your capacity for a day.",
-                vec![],
+                vec![dayplan::environment_prop()],
                 dayplan::capacity_show_props(),
                 false,
             ),

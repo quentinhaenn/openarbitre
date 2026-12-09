@@ -2,13 +2,14 @@
 //! Used by the CLI (`main.rs`) and by `arbitre serve`.
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Category, Context, ModuleStore, Principal, Value,
+    ActionDescriptor, ActionError, Author, Category, Clock, Context, ModuleStore, Principal, Value,
     conforms,
 };
 use arbitre_sqlite::SqliteStore;
 
 use crate::cli::Outcome;
 use crate::clock::SystemClock;
+use crate::dispatch::{DispatchError, Dispatcher};
 use crate::modules::foundation::{self, Env};
 use crate::modules::{self, Modules};
 use crate::store;
@@ -43,16 +44,36 @@ pub fn call(
     modules: &Modules,
     store: &SqliteStore,
 ) -> Outcome {
-    let clock = SystemClock;
+    let dispatcher = Dispatcher {
+        modules,
+        store,
+        clock: &SystemClock,
+        author,
+    };
+    dispatcher
+        .call(&principal_of(author, caller()), &action.name, input)
+        .map_err(DispatchError::into_action_error)
+}
+
+/// Runs `action` on a filled, conforming `input` as `principal`; the Dispatcher's last step.
+pub(crate) fn execute(
+    action: &ActionDescriptor,
+    input: Value,
+    author: Author,
+    principal: Principal,
+    modules: &Modules,
+    store: &SqliteStore,
+    clock: &dyn Clock,
+) -> Outcome {
     let first = action.name.split('.').next().unwrap_or_default();
     let r = match modules::get(modules, first) {
         None => {
             let env = Env {
                 store,
-                clock: &clock,
+                clock,
                 author,
                 modules,
-                principal: principal_of(author, caller()),
+                principal,
             };
             foundation::execute(&action.name, input, &env)
         }
@@ -60,10 +81,10 @@ pub fn call(
             let input = modules::with_declared(&action.name, input, store);
             let ctx = Context {
                 author,
-                clock: &clock,
-                store: ModuleStore::new(store, m.id(), author, &clock),
+                clock,
+                store: ModuleStore::new(store, m.id(), author, clock),
                 ai: None,
-                principal: principal_of(author, caller()),
+                principal,
             };
             store::block_on(m.execute(&action.name, input, &ctx)).and_then(|r| r)
         }

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use arbitre_agents::cycle::Size;
 use arbitre_agents::forecast::{self as fc, Estimate, Pool, Verdict};
-use arbitre_core::{ActionDescriptor, ActionError, Context, ModuleStore, Schema, Value};
+use arbitre_core::{ActionDescriptor, ActionError, Schema, Value};
 use arbitre_memory::membership::Request;
 use arbitre_memory::ops;
 use arbitre_plan::block::{self, Recurring};
@@ -14,8 +14,12 @@ use jiff::civil::{Date, Weekday};
 
 use super::item_project::{Fact, resolve};
 use super::memory::same_dir;
-use super::{Env, action, enabled, get, list, object, prop, string, text};
-use crate::store::{block_on, wait};
+use super::{Env, action, enabled, list, object, prop, string, text};
+use crate::dispatch::DispatchError;
+use crate::store::wait;
+// The unit tests (`use super::*`) reach these through this module.
+#[cfg(test)]
+use {crate::store::block_on, arbitre_core::ModuleStore};
 
 pub const NAME: &str = "arbitre.roadmap.forecast";
 
@@ -205,20 +209,9 @@ fn strs(x: impl IntoIterator<Item = String>) -> Value {
 
 /// Runs a module action as the caller does (`call.rs`).
 fn call(env: &Env<'_>, name: &str, input: Value) -> Result<Value, ActionError> {
-    let id = name.split('.').next().unwrap_or_default();
-    let m = get(env.modules, id).expect("an enabled module of the build");
-    let ctx = Context {
-        author: env.author,
-        clock: env.clock,
-        store: ModuleStore::new(env.store, m.id(), env.author, env.clock),
-        ai: None,
-        principal: match env.author {
-            arbitre_core::Author::UiUser => arbitre_core::Principal::Pilot,
-            arbitre_core::Author::CliUser => arbitre_core::Principal::LocalCli,
-            _ => arbitre_core::Principal::Agent { session: None },
-        },
-    };
-    block_on(m.execute(name, input, &ctx)).and_then(|r| r)
+    env.dispatcher()
+        .call(&env.principal, name, input)
+        .map_err(DispatchError::into_action_error)
 }
 
 fn day_of(today: Date, d: i64) -> Date {

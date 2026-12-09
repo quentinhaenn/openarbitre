@@ -375,6 +375,32 @@ pub fn conforms(schema: &Schema, value: &Value) -> Result<(), String> {
     check(schema, value)
 }
 
+/// Input refused before `conforms`: the raw input is not an object (ST-107 RG-107-1.1).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FillError(pub String);
+
+/// Adds the defaults of `action.input` to `raw`: an omitted list becomes `[]`, an omitted
+/// boolean `false`; anything else stays as given, for `conforms` to judge (ST-107 RG-107-1).
+/// Fills the absent booleans (`false`) and lists (`[]`) of an input; nothing else changes.
+pub fn fill_defaults(action: &ActionDescriptor, raw: Value) -> Result<Value, FillError> {
+    let Value::Object(mut o) = raw else {
+        return Err(FillError("input must be an object".into()));
+    };
+    if let Schema::Object(props) = &action.input {
+        for p in props {
+            if o.contains_key(&p.name) {
+                continue;
+            }
+            match &p.schema {
+                Schema::Boolean => o.insert(p.name.clone(), Value::Bool(false)),
+                Schema::List(_) => o.insert(p.name.clone(), Value::List(Vec::new())),
+                _ => None,
+            };
+        }
+    }
+    Ok(Value::Object(o))
+}
+
 fn schema_json(s: &Schema) -> BTreeMap<String, Value> {
     let st = |x: &str| Value::Str(x.into());
     let mut m = BTreeMap::new();

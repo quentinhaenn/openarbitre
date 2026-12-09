@@ -133,6 +133,19 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             )],
         ),
         action(
+            "arbitre.test.relay",
+            "Calls another action through the dispatcher (ST-107).",
+            vec![
+                prop("name", "Action to call.", true, string(None)),
+                prop("key", "Sent to it as `key`.", false, string(None)),
+                prop("bad", "Add an undeclared key.", true, Schema::Boolean),
+            ],
+            vec![
+                prop("caller", "Its `caller`, if any.", false, string(None)),
+                prop("key", "Its `key`, if any.", false, string(None)),
+            ],
+        ),
+        action(
             "arbitre.test.pilot-actions",
             "Lists the pilot-only actions of the catalogue.",
             vec![],
@@ -175,10 +188,31 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
                 .iter()
                 .map(|c| ("caller", Value::Str((*c).into()))),
         )),
+        "arbitre.test.relay" => relay(&input, env),
         "arbitre.test.pilot-actions" => pilot_actions(env),
         // noop, bad-output (misses its required key), group, group.child, test-foundation
         _ => Ok(object([])),
     }
+}
+
+/// An inner call as the forecast makes one: the outer principal, the Dispatcher.
+fn relay(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
+    let name = text(input, "name").expect("name is required");
+    let mut pairs: Vec<(&str, Value)> = vec![];
+    if let Some(k) = text(input, "key") {
+        pairs.push(("key", Value::Str(k.into())));
+    }
+    if matches!(input, Value::Object(o) if o.get("bad") == Some(&Value::Bool(true))) {
+        pairs.push(("bogus", Value::Int(1)));
+    }
+    let inner = env
+        .dispatcher()
+        .call(&env.principal, name, object(pairs))
+        .map_err(crate::dispatch::DispatchError::into_action_error)?;
+    let keep = ["caller", "key"]
+        .into_iter()
+        .filter_map(|k| text(&inner, k).map(|v| (k, Value::Str(v.into()))));
+    Ok(object(keep))
 }
 
 fn write(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {

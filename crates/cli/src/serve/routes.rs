@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use arbitre_core::{
     ActionDescriptor, ActionError, Author, Catalog, Category, Forge, Schema, Value, conforms,
-    decode, document, encode,
+    decode, document, encode, fill_defaults,
 };
 use arbitre_sqlite::SqliteStore;
 
@@ -300,6 +300,11 @@ fn api(
         Ok(v) => v,
         Err(r) => return r,
     };
+    let input = match fill_defaults(action, input) {
+        Ok(v) => v,
+        Err(e) => return invalid(kind, &e.0),
+    };
+    // Kept: the route tests inject a `call` double that skips the Dispatcher, so the 400 comes here.
     if let Err(m) = conforms(&action.input, &input) {
         return invalid(kind, &m);
     }

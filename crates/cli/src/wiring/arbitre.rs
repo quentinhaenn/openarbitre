@@ -48,6 +48,18 @@ pub struct Env<'a> {
     pub principal: arbitre_core::Principal,
 }
 
+impl Env<'_> {
+    /// The dispatcher for an inner call: same store, clock and author; the caller passes `self.principal`.
+    pub fn dispatcher(&self) -> crate::dispatch::Dispatcher<'_> {
+        crate::dispatch::Dispatcher {
+            modules: self.modules,
+            store: self.store,
+            clock: self.clock,
+            author: self.author,
+        }
+    }
+}
+
 pub fn prop(name: &str, description: &str, required: bool, schema: Schema) -> Property {
     Property {
         name: name.into(),
