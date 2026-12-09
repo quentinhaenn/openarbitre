@@ -3,14 +3,14 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "refonte chantier 2, audit 2026-12-09",
   "cycle": "light",
-  "current_phase": 6,
+  "current_phase": "done",
   "phases": {
     "1_story": {
       "status": "done",
       "file": ".ctdd/stories/ST-112/01_story.md"
     },
     "4_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-112/04_plan.md"
     },
     "6_skeleton_red": {
@@ -18,7 +18,7 @@
       "file": ".ctdd/stories/ST-112/06_red.md"
     },
     "7_coder_brief": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-112/07_coder_brief.md"
     }
   },
@@ -42,7 +42,7 @@
       "note": "rebuild and corruption"
     },
     "T-4": {
-      "status": "todo",
+      "status": "done",
       "note": "measure cold and warm times"
     }
   }
