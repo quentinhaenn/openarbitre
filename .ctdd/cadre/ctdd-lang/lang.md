@@ -37,6 +37,8 @@ This document fixes the contract language of C-TDD: what a human writes (`.law`)
 | L-20 | A sort `instant`; `instant - instant` gives a `duration` (spike G-3). |
 | L-21 | A deadline is a `duration` literal or term, or an `instant` term (spike G-2). `\then` states what holds after the deadline, stored or computed (G-1). |
 | L-22 | Deadline boundaries: `\after t` is strictly after `t`; `\within t`, `\expires_in t` and `\cooldown t` include `t` (spike G-4). |
+| L-23 | A transition move may change several paths in one step: `\allow` takes several moves joined by `\and`, one of which may be `\forall x \in list \when cond : x.path \becomes Value`. A `\transition` may bind its element (`\forall phase \in work_item.phases`), and `\initial` is a condition on that element (written for the phase cycle, `spike/chantier.law`). |
+| L-24 | Boundary examples are handed to the test by the runtime: the test loops over `law::examples(id)`; each example read is counted; an example never read gives `VACUOUS`. |
 
 ## 1.2 Kept from the brief
 
@@ -83,7 +85,7 @@ primitive   = invariant | refusal | policy | transition | temporal | property | 
 invariant   = "\invariant"  , Id , Title , scope , [ except ] , ensure ;
 refusal     = "\refusal"    , Id , Title , [ scope ] , when , reject ;
 policy      = "\policy"     , Id , Title , { grant | forbid_act } ;
-transition  = "\transition" , Id , Title , [ "\initial" , path , "=" , Value ]
+transition  = "\transition" , Id , Title , [ binder ] , [ "\initial" , expr ]
                                          , { allow | forbid_tr } ;
 temporal    = "\temporal"   , Id , Title , when , deadline , [ unless ] , "\then" , effect ;
 property    = "\property"   , Id , Title , scope , given , ensure ;
@@ -98,7 +100,9 @@ ensure      = "\ensure" , expr ;
 reject      = "\reject" , "\with" , term ;
 grant       = "\only" , Value , "\may" , call , [ when ] ;
 forbid_act  = "\forbid" , Value , "\from" , call ;
-allow       = "\allow"  , path , Value , "\becomes" , Value , [ when ] ;
+allow       = "\allow"  , path , Value , "\becomes" , Value , { "\and" , move } , [ when ] ;
+move        = path , "\becomes" , Value
+            | "\forall" , term , "\in" , path , [ "\when" , expr ] , ":" , path , "\becomes" , Value ;
 forbid_tr   = "\forbid" , ( path , "\becomes" , Value | path , "\changes" ) ,
               [ "\given" , path , "\was" , Value ] ;
 deadline    = ( "\within" | "\expires_in" | "\after" | "\cooldown" ) , ( Duration | path ) ;
@@ -178,7 +182,7 @@ The members of an enumeration are the values the law mentions for that term (clo
 
 ## 4.4 Semantics in one line each
 
-`\except` and `\unless` remove cases from a rule: they are a guard, not an exception to an absolute. `\allow` is closed-world: a transition that no `\allow` names is forbidden; `\forbid` in a transition is a second, explicit statement, checked for contradiction with the `\allow`s. `\only ... \may` is fail-closed: an actor not named may not act. Deadline boundaries (L-22): `\after t` holds strictly after `t`; `\within t`, `\expires_in t` and `\cooldown t` include `t`. A deadline counts from the `\when` event; an `instant` deadline is absolute. `\then` states what holds once the deadline passed, whether the code stores it or computes it at read time. `x \precedes y` holds when both are in the same list and `x` comes first. `count(x \in list : cond)` is the number of elements meeting `cond`; `first(list)`, `length(text or list)` and `empty(text or list)` are the other built-ins (L-19). `\was` reads the state before the action, `\becomes` the state after, `\changes` means after differs from before.
+`\except` and `\unless` remove cases from a rule: they are a guard, not an exception to an absolute. A compound `\allow` (L-23) is one step: its moves apply together, guards read the state before the step. `\initial` holds for each element bound by the transition's binder; the initial states are every state, within the bound, where it holds. `\allow` is closed-world: a transition that no `\allow` names is forbidden; `\forbid` in a transition is a second, explicit statement, checked for contradiction with the `\allow`s. `\only ... \may` is fail-closed: an actor not named may not act. Deadline boundaries (L-22): `\after t` holds strictly after `t`; `\within t`, `\expires_in t` and `\cooldown t` include `t`. A deadline counts from the `\when` event; an `instant` deadline is absolute. `\then` states what holds once the deadline passed, whether the code stores it or computes it at read time. `x \precedes y` holds when both are in the same list and `x` comes first. `count(x \in list : cond)` is the number of elements meeting `cond`; `first(list)`, `length(text or list)` and `empty(text or list)` are the other built-ins (L-19). `\was` reads the state before the action, `\becomes` the state after, `\changes` means after differs from before.
 
 **No arithmetic in v1.** An expression compares operands or calls a term; it never adds or multiplies. A computation the law needs is a called term (`price(request, stock_a)`) resolved to code. So `decimal` needs no arithmetic rule: two decimals compare exactly, both scaled to the larger precision. Pilot decision L-14.
 
@@ -226,7 +230,7 @@ fn discount_above_half_is_refused() {
 }
 ```
 
-`law::when(id, guard)` returns `guard` and counts it (calls and activations) into `target/law-hits/`. A simulator is an existing fake port; the runtime adds nothing there.
+`law::examples(id)` hands the test the rule's boundary examples read from the `.spec`; each example the test reads is counted (L-24). `law::when(id, guard)` returns `guard` and counts it (calls and activations) into `target/law-hits/`. A simulator is an existing fake port; the runtime adds nothing there.
 
 ## 7.3 Another language
 
@@ -249,7 +253,7 @@ One file per domain, deterministic (sorted, no time stamps), same lexical family
 \checks rust:pricing::tests::discount_above_half_is_refused
 ```
 
-`\example` lines are boundary cases computed from the comparisons (each constant, one step on each side). They are the brief's "examples and counterexamples at lock": a check must be run at least once on each, which catches a check that tests another threshold than the law's.
+`\example` lines are boundary cases computed from the comparisons (each constant, one step on each side). They are the brief's "examples and counterexamples at lock": the runtime hands them to the check (`law::examples`, L-24), and an example never read is `VACUOUS`, which catches a check that tests another threshold than the law's.
 
 # 9. Verification
 

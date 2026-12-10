@@ -1,19 +1,22 @@
 % Spike: the phase cycle of a work item (crates/agents/src/chantier.rs), written in .law v0.
-% Rewritten in v1 after the findings (F-1, F-3); findings.md keeps the v0 gaps.
+% Rewritten in v1 after the findings (F-1, F-3, L-23); findings.md keeps the v0 gaps.
+% Brute-forced on 0 to 8 phases: 2n+1 states reached, INV-01 holds in all, all four states used.
 \domain chantier
 \rigor Full
 
-\transition TR-01 "Life of one phase"
-\initial phase.state = Closed
-\allow phase.state Closed \becomes InProgress
+\transition TR-01 "Life of the phases of a work item"
+\forall phase \in work_item.phases
+\initial (count(x \in work_item.phases : x \precedes phase) = 0 \implies phase.state = InProgress)
+\and (count(x \in work_item.phases : x \precedes phase) > 0 \implies phase.state = Closed)
 \allow phase.state InProgress \becomes ToValidate \when phase.pilot
-\allow phase.state InProgress \becomes Validated \when \not phase.pilot
+\allow phase.state InProgress \becomes Validated
+\and \forall x \in work_item.phases \when phase \precedes x \and count(y \in work_item.phases : phase \precedes y \and y \precedes x) = 0 : x.state \becomes InProgress
+\when \not phase.pilot
 \allow phase.state ToValidate \becomes Validated
+\and \forall x \in work_item.phases \when phase \precedes x \and count(y \in work_item.phases : phase \precedes y \and y \precedes x) = 0 : x.state \becomes InProgress
 \allow phase.state ToValidate \becomes InProgress
 \allow phase.state Validated \becomes InProgress
-\allow phase.state InProgress \becomes Closed
-\allow phase.state ToValidate \becomes Closed
-\allow phase.state Validated \becomes Closed
+\and \forall x \in work_item.phases \when phase \precedes x : x.state \becomes Closed
 
 \invariant INV-01 "A validated prefix, at most one open phase, the rest closed"
 \forall work_item \forall p \in work_item.phases \forall q \in work_item.phases
