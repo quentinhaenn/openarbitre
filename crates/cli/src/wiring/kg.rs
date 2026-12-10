@@ -1006,15 +1006,36 @@ impl Facts for StoreFacts<'_> {
             })
     }
 
-    // ponytail: scans the triples of the store; use the `concerns` bucket of the index when it shows.
     fn concerns_count(&self, id: &str) -> usize {
-        let Ok(Ok(all)) = block_on(self.store.records(MODULE, TRIPLE)) else {
+        let Ok(Ok(Some(info))) = block_on(self.store.node_info(id)) else {
             return 0;
         };
-        all.iter()
-            .filter_map(|(_, st)| decode_triple(st))
-            .filter(|t| t.p == Rel::Concerns && t.s == id)
-            .count()
+        let Some(Value::List(env)) = arbitre_core::decode(&info.scope) else {
+            return 0;
+        };
+        let Some(Value::Str(environment)) = env.first() else {
+            return 0;
+        };
+        let scope = scope_key(environment, None);
+        let mut count = 0;
+        for class in [Class::Symbol, Class::File, Class::Repository] {
+            let bucket = Bucket {
+                node: id,
+                scope: &scope,
+                rel: Rel::Concerns.name(),
+                dir: Dir::Out,
+                class: class.name(),
+            };
+            let mut after = None;
+            while let Ok(Ok(Some(row))) = block_on(self.store.next(&bucket, after.as_ref())) {
+                count += 1;
+                if count >= 2 {
+                    return count;
+                }
+                after = Some(row);
+            }
+        }
+        count
     }
 }
 
@@ -1062,49 +1083,12 @@ fn build(dir: &str) -> Option<CodeGraph> {
     let names = repo::list(&root).ok()?;
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     let (indexed, _) = index_tree(&root, &refs, &code::cache_db(), EXTRACTOR_VERSION);
-    let crates = crates(&root, &names);
+    let crates = code::crates(&root, &names);
     let crate_refs: Vec<(&str, &str)> = crates
         .iter()
         .map(|(n, d)| (n.as_str(), d.as_str()))
         .collect();
     Some(CodeGraph::build(indexed, &crate_refs))
-}
-
-/// `(crate name, directory prefix)` of each `Cargo.toml`; same rule as `code.rs`.
-// ponytail: line scan, not a TOML parser; shared with `code.rs` once a third caller shows.
-fn crates(root: &Path, names: &[String]) -> Vec<(String, String)> {
-    names
-        .iter()
-        .filter(|n| Path::new(n).file_name().is_some_and(|f| f == "Cargo.toml"))
-        .filter_map(|n| {
-            let toml = repo::read_file(root, n).ok()?;
-            let dir = n.strip_suffix("Cargo.toml")?;
-            Some((package_name(&toml)?, dir.to_string()))
-        })
-        .collect()
-}
-
-fn package_name(toml: &str) -> Option<String> {
-    let mut in_package = false;
-    for line in toml.lines() {
-        let t = line.trim();
-        if t.starts_with('[') {
-            in_package = t == "[package]";
-            continue;
-        }
-        let value = t
-            .strip_prefix("name")
-            .and_then(|r| r.trim_start().strip_prefix('='));
-        if let (true, Some(v)) = (in_package, value) {
-            return v
-                .trim()
-                .strip_prefix('"')?
-                .split('"')
-                .next()
-                .map(String::from);
-        }
-    }
-    None
 }
 
 /// Id of the Question raised for a violation: `q-` and the first 16 hex digits of the SHA-256 of
