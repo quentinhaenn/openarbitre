@@ -43,15 +43,27 @@ impl ClaudeCode {
     }
 }
 
-/// Variables a session must not inherit (the Google client secret, ST-84 F-7).
-const SCRUBBED: [&str; 1] = ["ARBITRE_GOOGLE_CLIENT_SECRET"];
+/// Names among `vars` a session must not inherit, in input order (RG-135-1, ST-135).
+pub fn inherited_to_remove(_vars: &[(&str, &str)]) -> Vec<String> {
+    Vec::new() // skeleton: ST-135 T-1
+}
 
-/// Removes `SCRUBBED` from what `cmd` will inherit.
-pub fn scrub(cmd: &mut Command) -> &mut Command {
-    for k in SCRUBBED {
+/// Marks on `cmd` the removals `inherited_to_remove` gives for `vars`.
+pub fn scrub_from<K: AsRef<str>, V: AsRef<str>>(
+    cmd: &mut Command,
+    vars: impl IntoIterator<Item = (K, V)>,
+) -> &mut Command {
+    let vars: Vec<(K, V)> = vars.into_iter().collect();
+    let pairs: Vec<(&str, &str)> = vars.iter().map(|(k, v)| (k.as_ref(), v.as_ref())).collect();
+    for k in inherited_to_remove(&pairs) {
         cmd.env_remove(k);
     }
     cmd
+}
+
+/// Removes the sensitive variables of the environment from what `cmd` will inherit.
+pub fn scrub(cmd: &mut Command) -> &mut Command {
+    scrub_from(cmd, std::env::vars())
 }
 
 /// Name given to the tool for a session (stable second key, S7).
@@ -407,5 +419,46 @@ impl Launcher for ClaudeCode {
             Ran::TimedOut => Err("the tool did not answer".into()),
             Ran::SpawnFailed(e) => Err(e),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn alive(pid: &str) -> bool {
+        Command::new("kill")
+            .args(["-0", pid])
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    #[test]
+    fn a_timeout_kills_the_grandchild_too() {
+        let dir = std::env::temp_dir().join(format!("oa-st135-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let pidfile = dir.join("pid");
+        let mut cmd = Command::new("sh");
+        cmd.arg("-c")
+            .arg(format!("sleep 30 & echo $! > {}; wait", pidfile.display()));
+        let t0 = Instant::now();
+        let ran = run(cmd, Duration::from_millis(300));
+        let took = t0.elapsed();
+        let pid = std::fs::read_to_string(&pidfile)
+            .unwrap()
+            .trim()
+            .to_string();
+        let gone = (0..20).any(|_| {
+            std::thread::sleep(Duration::from_millis(100));
+            !alive(&pid)
+        });
+        if !gone {
+            let _ = Command::new("kill").args(["-KILL", &pid]).status();
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(matches!(ran, Ran::TimedOut));
+        assert!(took < Duration::from_secs(3), "run took {took:?}");
+        assert!(gone, "the backgrounded sleep {pid} survived the timeout");
     }
 }

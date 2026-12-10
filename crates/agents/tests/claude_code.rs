@@ -42,15 +42,102 @@ fn the_listing_fixture_maps_to_the_s7_states() {
 }
 
 #[test]
-fn a_session_does_not_inherit_the_google_client_secret() {
+fn removes_the_forge_and_cloud_credentials() {
+    let vars = [
+        ("GH_TOKEN", "x"),
+        ("GITHUB_TOKEN", "y"),
+        ("AWS_SECRET_ACCESS_KEY", "s"),
+        ("PATH", "/bin"),
+        ("HOME", "/h"),
+    ];
+    assert_eq!(
+        inherited_to_remove(&vars),
+        ["GH_TOKEN", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY"]
+    );
+}
+
+#[test]
+fn keeps_what_the_tool_needs() {
+    let vars = [("ANTHROPIC_API_KEY", "k"), ("CLAUDE_CODE_OAUTH_TOKEN", "t")];
+    assert!(inherited_to_remove(&vars).is_empty());
+}
+
+#[test]
+fn the_session_token_is_not_kept() {
+    assert_eq!(
+        inherited_to_remove(&[("ARBITRE_SESSION_TOKEN", "z")]),
+        ["ARBITRE_SESSION_TOKEN"]
+    );
+}
+
+#[test]
+fn still_removes_the_google_client_secret() {
+    assert_eq!(
+        inherited_to_remove(&[("ARBITRE_GOOGLE_CLIENT_SECRET", "g")]),
+        ["ARBITRE_GOOGLE_CLIENT_SECRET"]
+    );
+}
+
+#[test]
+fn matching_is_by_name_not_value() {
+    assert!(inherited_to_remove(&[("NOTE", "TOKEN=abc")]).is_empty());
+}
+
+#[test]
+fn a_name_ending_in_key_is_removed_but_not_one_containing_it() {
+    assert_eq!(
+        inherited_to_remove(&[("STRIPE_KEY", "a"), ("KEYBOARD", "b")]),
+        ["STRIPE_KEY"]
+    );
+}
+
+#[test]
+fn the_name_is_compared_without_case() {
+    assert_eq!(
+        inherited_to_remove(&[("github_token", "x")]),
+        ["github_token"]
+    );
+}
+
+#[test]
+fn scrub_from_marks_the_removals_on_the_command() {
     let mut cmd = std::process::Command::new("claude");
-    scrub(&mut cmd);
+    scrub_from(&mut cmd, [("GH_TOKEN", "x"), ("PATH", "/bin")]);
     let removed: Vec<_> = cmd
         .get_envs()
         .filter(|(_, v)| v.is_none())
         .map(|(k, _)| k.to_string_lossy().into_owned())
         .collect();
-    assert_eq!(removed, ["ARBITRE_GOOGLE_CLIENT_SECRET"]);
+    assert_eq!(removed, ["GH_TOKEN"]);
+}
+
+#[test]
+fn a_dash_led_message_is_prefixed_with_a_space() {
+    assert_eq!(
+        resume_args("abc", Some("--help")),
+        ["--bg", "--resume", "abc", " --help"]
+    );
+    assert_eq!(
+        resume_args("abc", Some("-x")),
+        ["--bg", "--resume", "abc", " -x"]
+    );
+}
+
+#[test]
+fn an_ordinary_message_keeps_today_s_vector() {
+    assert_eq!(
+        resume_args("abc", Some("go")),
+        ["--bg", "--resume", "abc", "go"]
+    );
+    assert_eq!(
+        resume_args("abc", Some("")),
+        ["--bg", "--resume", "abc", ""]
+    );
+}
+
+#[test]
+fn no_message_is_unchanged() {
+    assert_eq!(resume_args("abc", None), ["--bg", "--resume", "abc"]);
 }
 
 #[test]
