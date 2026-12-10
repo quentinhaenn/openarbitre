@@ -268,6 +268,7 @@ fn my_agent_has_its_own_first_instruction_and_projects_keep_theirs() {
     assert!(p.ends_with("never merge and never authorize."));
     assert!(!p.starts_with('-'));
     assert!(p.contains("global:employer or global:personal"));
+    assert!(p.contains("arbitre.kg.search or arbitre.kg.read"));
     assert!(prompt("acme").starts_with("You are the orchestrator of the project acme."));
     assert!(prompt("acme").ends_with("never merge and never authorize."));
 }

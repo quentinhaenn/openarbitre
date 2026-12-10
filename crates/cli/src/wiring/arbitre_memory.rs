@@ -971,11 +971,6 @@ mod tests {
         assert_eq!(
             names(&|a| a.mutating),
             [
-                "arbitre.memory.assert",
-                "arbitre.memory.classify",
-                "arbitre.memory.withdraw",
-                "arbitre.memory.restore",
-                "arbitre.memory.withdraw-edge",
                 "arbitre.memory.project.set",
                 "arbitre.memory.project.remove"
             ]

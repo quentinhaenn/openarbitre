@@ -12,6 +12,10 @@ use arbitre_sqlite::{Options, SqliteStore};
 use common::{fresh_dir, open, raw_k, rec};
 use rusqlite::Connection;
 
+fn arbitrary(t: &str) -> String {
+    arbitre_core::encode(&arbitre_core::Value::Str(t.into()))
+}
+
 fn lc(id: &str, value: &str) -> LocalChange {
     LocalChange {
         record: rec("c", id),
@@ -133,18 +137,22 @@ fn index_version_bump_rebuilds_on_open() {
             change: Change::field(name, v.as_bytes()),
             author: Author::System,
         };
-        // Values in the shape `put` of `index.rs` writes: encoded `Str` / `List`.
-        let title = arbitre_core::encode(&arbitre_core::Value::Str("kept in the log".into()));
-        let kinds =
-            arbitre_core::encode(&arbitre_core::Value::List(vec![arbitre_core::Value::Str(
-                "finding".into(),
-            )]));
+        // A `kg-node` as `kg_text.rs` writes it: encoded `Str` fields, the scope as given.
+        let text = arbitrary;
         ready(s.apply_local(
             1,
             &[
-                field("item", "title", &title),
-                field("knowledge", "scope", p),
-                field("knowledge", "kinds", &kinds),
+                field(
+                    arbitre_core::kg::NODE,
+                    arbitre_core::kg::CLASS,
+                    &text("decision"),
+                ),
+                field(arbitre_core::kg::NODE, arbitre_core::kg::SCOPE, p),
+                field(
+                    arbitre_core::kg::NODE,
+                    "statement",
+                    &text("kept in the log"),
+                ),
             ],
         ))
         .unwrap();

@@ -205,10 +205,9 @@ fn the_settings_of_a_plain_and_a_setup_session_are_unchanged() {
     assert_eq!(
         setup["permissions"]["allow"],
         serde_json::json!([
-            "mcp__arbitre__arbitre_memory_search",
-            "mcp__arbitre__arbitre_memory_read",
+            "mcp__arbitre__arbitre_kg_search",
+            "mcp__arbitre__arbitre_kg_read",
             "mcp__arbitre__arbitre_project_list",
-            "mcp__arbitre__arbitre_memory_vocabulary",
             "mcp__arbitre__agents_setup_submit",
             "mcp__arbitre__agents_setup_show",
         ])

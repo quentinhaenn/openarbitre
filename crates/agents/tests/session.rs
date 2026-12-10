@@ -355,6 +355,6 @@ fn the_launch_message_gains_the_memory_line_only_with_the_capability_and_a_promp
     assert_eq!(MEMORY_LINE.lines().count(), 1, "one line");
     assert_eq!(
         MEMORY_LINE,
-        "OpenArbitre shares what this project knows through the `arbitre memory` tools (search, read, assert, confirm, correct); `arbitre memory vocabulary` lists the names to use. As you work, record findings, decisions, traps and conventions with `arbitre memory assert`, with the files they concern."
+        "OpenArbitre shares what this project knows through the `arbitre kg` tools (search, read, context-for, node add, link); `arbitre kg context-for` gives what is known around a file. As you work, record findings, decisions and conventions with `arbitre kg node add`, linked to the files they concern."
     );
 }

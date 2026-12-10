@@ -96,6 +96,10 @@ pub fn catalog(modules: &Modules, enabled: impl Fn(&str) -> bool) -> Result<Cata
 }
 
 #[cfg(test)]
+#[path = "removal_tests.rs"]
+mod removal_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
