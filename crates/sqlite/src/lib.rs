@@ -830,6 +830,11 @@ impl arbitre_core::EdgeIndex for SqliteStore {
     async fn violations(&self) -> Result<Vec<arbitre_core::Violation>, StoreError> {
         self.read(|tx| edge::violations(tx, self.device))
     }
+
+    async fn refs_with_prefix(&self, prefix: &str) -> Result<Vec<String>, StoreError> {
+        let _ = prefix;
+        todo!()
+    }
 }
 
 impl TextIndex for SqliteStore {

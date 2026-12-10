@@ -331,4 +331,9 @@ impl crate::edge_index::EdgeIndex for SimStore {
         self.state.borrow_mut().gate(false)?;
         Ok(self.derived(&[], self.clock_state())?.violations)
     }
+
+    async fn refs_with_prefix(&self, prefix: &str) -> Result<Vec<String>, StoreError> {
+        let _ = prefix;
+        todo!()
+    }
 }
