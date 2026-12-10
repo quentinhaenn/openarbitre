@@ -709,7 +709,7 @@ fn anchors_are_named_by_the_registry_name_never_the_path() {
     );
     assert_eq!(state(("files", file)), [[by_file.clone(), "fresh".into()]]);
     // The file changes: both anchors are checked against it by name.
-    std::fs::write(f.p.join("src/a.rs"), A_RS.replace("b.id", "b.id + 1")).unwrap();
+    std::fs::write(f.p.join("src/a.rs"), A_RS.replace("{ helper(b) }", "{ helper(b) + 1 }")).unwrap();
     git(&f.p, &["add", "-A"]);
     assert_eq!(state(("files", file)), [[by_file, "to_recheck".into()]]);
     assert_eq!(
