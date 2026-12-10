@@ -60,6 +60,8 @@ pub struct SqliteStore {
     device: DeviceId,
     /// First `Corrupted` seen; returned by every later operation (RG-ST02-7.2).
     poisoned: RefCell<Option<Damage>>,
+    /// Adjacency rows inserted plus deleted by the last write (test hook).
+    edge_work: std::cell::Cell<usize>,
 }
 
 /// `PRAGMA application_id` of a store ("ARBT").
@@ -174,6 +176,7 @@ impl SqliteStore {
             conn: RefCell::new(conn),
             device,
             poisoned: RefCell::new(None),
+            edge_work: std::cell::Cell::new(0),
         })
     }
 
@@ -690,14 +693,6 @@ impl Store for SqliteStore {
         }
         self.exec(TransactionBehavior::Immediate, |tx| {
             let k = clock(tx)?;
-            let kg = changes
-                .iter()
-                .any(|c| arbitre_core::touches_edges(&c.record));
-            let before = if kg {
-                edge::violations(tx, self.device)?
-            } else {
-                Vec::new()
-            };
             let known = known(tx, changes.iter().map(|c| c.record.clone()))?;
             let mut log = rebuild(self.device, k, &known).map_err(StoreError::Corrupted)?;
             let (writes, k) = stamp_local(&mut log, pt, changes).map_err(ApplyError::Rejected)?;
@@ -707,13 +702,11 @@ impl Store for SqliteStore {
             set_clock(tx, k)?;
             index::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
             facet::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
-            let fresh: Vec<_> = edge::upkeep(tx, self.device, kg)?
-                .into_iter()
-                .filter(|v| !before.contains(v))
-                .collect();
+            let (rows, fresh) = edge::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
             if !fresh.is_empty() {
                 return Err(ApplyError::Violated(fresh));
             }
+            self.edge_work.set(rows);
             Ok(writes)
         })
     }
@@ -734,11 +727,8 @@ impl Store for SqliteStore {
             set_clock(tx, got.clock)?;
             index::upkeep(tx, self.device, got.new.iter().map(|w| &w.record))?;
             facet::upkeep(tx, self.device, got.new.iter().map(|w| &w.record))?;
-            let kg = got
-                .new
-                .iter()
-                .any(|w| arbitre_core::touches_edges(&w.record));
-            edge::upkeep(tx, self.device, kg)?;
+            let (rows, _) = edge::upkeep(tx, self.device, got.new.iter().map(|w| &w.record))?;
+            self.edge_work.set(rows);
             Ok(got.report)
         })
     }
@@ -864,13 +854,13 @@ impl SqliteStore {
 
     /// Test hook: `adj` rows inserted plus rows deleted by the last write's upkeep.
     pub fn edge_upkeep_rows(&self) -> usize {
-        todo!()
+        self.edge_work.get()
     }
 
     /// Empties the adjacency index and refills it from the log.
     pub fn rebuild_edges(&self) -> Result<(), StoreError> {
         self.exec(TransactionBehavior::Immediate, |tx| {
-            edge::upkeep(tx, self.device, true).map(|_| ())
+            edge::reindex_all(tx, self.device)
         })
     }
 

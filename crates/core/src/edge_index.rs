@@ -176,6 +176,8 @@ pub struct AdjRow {
     pub class: String,
     pub other: String,
     pub at: (u64, u32),
+    /// Device of the stamp: ties `at` into the total order.
+    pub dev: crate::hlc::DeviceId,
 }
 
 /// What the index holds, derived from the `kg-*` records of a log.
@@ -200,7 +202,8 @@ fn json_str(text: Option<String>) -> Option<String> {
     }
 }
 
-fn env_of(scope: &str) -> String {
+/// Environment of a stored scope text (`""` when malformed).
+pub fn env_of(scope: &str) -> String {
     match decode(scope) {
         Some(Value::List(l)) => match l.first() {
             Some(Value::Str(e)) => e.clone(),
@@ -213,9 +216,9 @@ fn env_of(scope: &str) -> String {
 /// Index rows, node facts and violations of the `kg-*` records of `log` (shared by the stores).
 pub fn derive(log: &Log) -> Derived {
     let proj = log.projection();
-    let mut first: BTreeMap<RecordId, (u64, u32)> = BTreeMap::new();
+    let mut first: BTreeMap<RecordId, crate::hlc::Stamp> = BTreeMap::new();
     for w in log.writes() {
-        let at = (w.stamp.l, w.stamp.c);
+        let at = w.stamp;
         first
             .entry(w.record)
             .and_modify(|x| *x = (*x).min(at))
@@ -223,7 +226,7 @@ pub fn derive(log: &Log) -> Derived {
     }
     let mut raw: BTreeMap<String, (String, String)> = BTreeMap::new();
     let mut latest: BTreeMap<String, (crate::hlc::Stamp, bool)> = BTreeMap::new();
-    let mut triples: Vec<(Tr, (u64, u32))> = Vec::new();
+    let mut triples: Vec<(Tr, crate::hlc::Stamp)> = Vec::new();
     for (r, st) in &proj {
         if r.module != "arbitre" || st.status != Status::Present {
             continue;
@@ -309,7 +312,9 @@ pub fn derive(log: &Log) -> Derived {
         }
     };
     let mut adj = Vec::new();
-    for (t, at) in &triples {
+    let mut indexed: Vec<&(Tr, crate::hlc::Stamp)> = Vec::new();
+    for pair in &triples {
+        let (t, at) = pair;
         let (Some((cs, ss)), Some((co, so))) = (end(&t.s), end(&t.o)) else {
             continue;
         };
@@ -332,12 +337,14 @@ pub fn derive(log: &Log) -> Derived {
             dir,
             class: class.clone(),
             other: other.into(),
-            at: *at,
+            at: (at.l, at.c),
+            dev: at.a,
         };
-        adj.push(row(&ks, &scope_o, Dir::Out, &co, &ko));
-        adj.push(row(&ko, &scope_s, Dir::In, &cs, &ks));
+        adj.push(row(&ks, &scope_o, Dir::Out, &co, &t.o));
+        adj.push(row(&ko, &scope_s, Dir::In, &cs, &t.s));
+        indexed.push(pair);
     }
-    let violations = violations_of(&triples, &key, &withdrawn);
+    let violations = violations_of(&indexed, &key);
     Derived {
         nodes,
         adj,
@@ -346,9 +353,8 @@ pub fn derive(log: &Log) -> Derived {
 }
 
 fn violations_of(
-    triples: &[(Tr, (u64, u32))],
+    triples: &[&(Tr, crate::hlc::Stamp)],
     key: &impl Fn(&str, &str) -> String,
-    withdrawn: &impl Fn(&str) -> bool,
 ) -> Vec<Violation> {
     let mut out = Vec::new();
     for c in CONSTRAINTS {
@@ -388,7 +394,6 @@ fn violations_of(
                 for t in &of {
                     let g = match c.kind {
                         ConstraintKind::Functional => key(&t.p, &t.s),
-                        _ if c.kind == ConstraintKind::OneActiveIn && withdrawn(&t.s) => continue,
                         _ => key(&t.p, &t.o),
                     };
                     groups.entry(g).or_default().push(&t.id);
@@ -420,19 +425,30 @@ pub fn touches_edges(record: &RecordId) -> bool {
         && [kg::NODE, kg::TRIPLE, kg::TRACE].contains(&record.category.as_str())
 }
 
-/// The rows of `bucket` strictly after `after`, first in bucket order.
+/// The rows of `bucket` strictly after `after`, first in bucket order: stamp `(l, c, dev)` descending.
 pub fn next_row(adj: &[AdjRow], bucket: &Bucket<'_>, after: Option<&Row>) -> Option<Row> {
-    let order = |at: (u64, u32), other: &str| (core::cmp::Reverse(at), String::from(other));
+    let order =
+        |at: (u64, u32), dev, other: &str| (core::cmp::Reverse((at, dev)), String::from(other));
+    let mine = |r: &&AdjRow| {
+        r.node == bucket.node
+            && r.scope == bucket.scope
+            && r.rel == bucket.rel
+            && r.dir == bucket.dir
+            && r.class == bucket.class
+    };
+    // `after` carries no device: read it from the row it names (lowest device if the row is gone).
+    let floor = after.map(|a| {
+        let dev = adj
+            .iter()
+            .filter(mine)
+            .find(|r| r.at == a.at && r.other == a.other)
+            .map_or(crate::hlc::DeviceId([0; 16]), |r| r.dev);
+        order(a.at, dev, &a.other)
+    });
     adj.iter()
-        .filter(|r| {
-            r.node == bucket.node
-                && r.scope == bucket.scope
-                && r.rel == bucket.rel
-                && r.dir == bucket.dir
-                && r.class == bucket.class
-        })
-        .map(|r| order(r.at, &r.other))
-        .filter(|k| after.is_none_or(|a| *k > order(a.at, &a.other)))
+        .filter(mine)
+        .map(|r| (order(r.at, r.dev, &r.other), r.at))
+        .filter(|(k, _)| floor.as_ref().is_none_or(|f| k > f))
         .min()
-        .map(|(core::cmp::Reverse(at), other)| Row { other, at })
+        .map(|((_, other), at)| Row { other, at })
 }
