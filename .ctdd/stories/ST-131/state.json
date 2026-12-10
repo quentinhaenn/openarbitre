@@ -3,7 +3,7 @@
   "started_at": "2026-12-10T00:00:00+00:00",
   "source": ".ctdd/cadre/ctdd-lang/lang.md (pilot, 2026-12-10)",
   "cycle": "full",
-  "current_phase": 6,
+  "current_phase": 7,
   "phases": {
     "1_story": {
       "status": "done",
@@ -30,7 +30,7 @@
       "status": "done"
     },
     "7_implementation": {
-      "status": "todo"
+      "status": "done"
     },
     "8_review": {
       "status": "todo"
@@ -43,19 +43,19 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "sorts",
-      "at": "2026-12-10T00:00:00+00:00"
+      "status": "done",
+      "note": "sorts: infer, inference with propagation",
+      "at": "2026-12-10T16:25:04+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "model and steps",
-      "at": "2026-12-10T00:00:00+00:00"
+      "status": "done",
+      "note": "model: slots, steps, guards read before the step",
+      "at": "2026-12-10T16:25:04+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "exploration and findings",
-      "at": "2026-12-10T00:00:00+00:00"
+      "status": "done",
+      "note": "explore: BFS, findings, cap",
+      "at": "2026-12-10T16:25:04+00:00"
     }
   }
 }
