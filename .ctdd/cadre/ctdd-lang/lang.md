@@ -1,6 +1,6 @@
 ---
 title: "C-TDD contract language: .law and .spec"
-subtitle: "Chantier 4, the C-TDD compiler. Draft v0 for the pilot, 2026-12-10. Nothing implemented."
+subtitle: "Chantier 4, the C-TDD compiler. v1, after two spikes, 2026-12-10. Nothing implemented."
 geometry: "a4paper, margin=18mm"
 mainfont: "Helvetica Neue"
 monofont: "Menlo"
@@ -11,7 +11,7 @@ fontsize: 10pt
 
 This document fixes the contract language of C-TDD: what a human writes (`.law`), what the compiler writes (`.spec`), how a law is bound to code, and what the compiler and the verifier check. Source: the pilot's brief "Moteur de Contrats C-TDD (Spec-NL / Spec-DSL)" (Gemini, 2026-12-05), amended by the pilot decisions below. Section 11 lists what stays open.
 
-## 1.1 Pilot decisions (2026-12-10; L-9 to L-14 after the outside review)
+## 1.1 Pilot decisions (2026-12-10; L-9 to L-14 after the outside review, L-15 to L-22 after the spikes)
 
 | # | Decision |
 |---|---|
@@ -28,7 +28,15 @@ This document fixes the contract language of C-TDD: what a human writes (`.law`)
 | L-11 | Minimum activations by `\rigor`: `Full` 10, `Std` 3, `Gen` 1; revisited after the first real domain. |
 | L-12 | `\policy` actors are ordinary values resolved by name (for arbitre, the core `Principal`); the parser fixes no actor list. |
 | L-13 | The `.law` is locked from the skeleton lock to the end of the coder's run; a coder that finds it wrong reports `blocked`, which reopens the plan. |
-| L-14 | No arithmetic in v1: a computation is a called term resolved to code. |
+| L-14 | No arithmetic in v1: a computation is a called term resolved to code. The one exception is `instant - instant` (L-20). |
+| L-15 | Ordered collections: `\forall x \in path`, `\exists x \in path`, position `\precedes`, built-in `count` and `first` (spike F-1). |
+| L-16 | Model checking explores lists up to 8 elements by default; a domain sets its own with `\bound <n>`. The cap of 10^6 reached states stays. |
+| L-17 | No alias between a law word and a code name: when they differ, one is renamed. The `missing` names the compiler lists are the blast radius (spike F-2). Names we do not own (dependencies, stored keys, external APIs) give their name to the law. |
+| L-18 | A bare `bool` path is a condition (`\when phase.pilot`) (spike F-3). |
+| L-19 | Built-ins known to the compiler, never resolved: `length`, `empty`, `count`, `first` (spikes F-1, F-4). A value resolves to an enum variant only; stringly code becomes an enum in its domain's story (spike F-5). |
+| L-20 | A sort `instant`; `instant - instant` gives a `duration` (spike G-3). |
+| L-21 | A deadline is a `duration` literal or term, or an `instant` term (spike G-2). `\then` states what holds after the deadline, stored or computed (G-1). |
+| L-22 | Deadline boundaries: `\after t` is strictly after `t`; `\within t`, `\expires_in t` and `\cooldown t` include `t` (spike G-4). |
 
 ## 1.2 Kept from the brief
 
@@ -69,7 +77,7 @@ WYSIWYG editor, PlantUML projection of a law, LLM-generated documentation, trans
 
 ```ebnf
 file        = header , { primitive } ;
-header      = "\domain" , Name , [ "\rigor" , ( "Full" | "Std" | "Gen" ) ] ;
+header      = "\domain" , Name , [ "\rigor" , ( "Full" | "Std" | "Gen" ) ] , [ "\bound" , Int ] ;
 
 primitive   = invariant | refusal | policy | transition | temporal | property | degraded ;
 invariant   = "\invariant"  , Id , Title , scope , [ except ] , ensure ;
@@ -81,7 +89,8 @@ temporal    = "\temporal"   , Id , Title , when , deadline , [ unless ] , "\then
 property    = "\property"   , Id , Title , scope , given , ensure ;
 degraded    = "\degraded"   , Id , Title , "\when" , term , outage , ensure ;
 
-scope       = ( "\forall" | "\exists" | "\unique" ) , term ;
+scope       = binder , { binder } ;
+binder      = ( "\forall" | "\exists" | "\unique" ) , term , [ "\in" , path ] ;
 except      = ( "\except" | "\unless" ) , expr ;
 when        = "\when" , ( expr | event ) ;
 given       = "\given" , ( expr | path , "\was" , Value ) ;
@@ -92,19 +101,19 @@ forbid_act  = "\forbid" , Value , "\from" , call ;
 allow       = "\allow"  , path , Value , "\becomes" , Value , [ when ] ;
 forbid_tr   = "\forbid" , ( path , "\becomes" , Value | path , "\changes" ) ,
               [ "\given" , path , "\was" , Value ] ;
-deadline    = ( "\within" | "\expires_in" | "\after" | "\cooldown" ) , Duration ;
+deadline    = ( "\within" | "\expires_in" | "\after" | "\cooldown" ) , ( Duration | path ) ;
 unless      = "\unless" , expr ;
 effect      = path , "\becomes" , Value ;
 event       = path , ( "\created" | "\becomes" , Value ) ;
 outage      = "\unavailable" | "\times_out" | "\full" ;
 
-expr        = disj ;
+expr        = disj , [ "\implies" , disj ] ;
 disj        = conj , { "\or" , conj } ;
 conj        = unary , { "\and" , unary } ;
-unary       = [ "\not" ] , ( cmp | "(" , expr , ")" | call ) ;
-cmp         = operand , ( "=" | "!=" | "<" | "<=" | ">" | ">=" | "\in" ) , operand
-            | operand , "\implies" , operand ;
-operand     = path | Value | Literal | call | set ;
+unary       = [ "\not" ] , ( cmp | "(" , expr , ")" | call | path ) ;  (* bare path: sort bool *)
+cmp         = operand , ( "=" | "!=" | "<" | "<=" | ">" | ">=" | "\in" | "\precedes" ) , operand ;
+operand     = path | Value | Literal | call | set | count | path , "-" , path ;  (* "-": instants only *)
+count       = "count" , "(" , term , "\in" , path , [ ":" , expr ] , ")" ;
 set         = "[" , operand , { "," , operand } , "]" ;
 call        = term , "(" , [ operand , { "," , operand } ] , ")" ;
 path        = term , { "." , term } ;
@@ -152,7 +161,7 @@ path        = term , { "." , term } ;
 
 ## 4.3 Sorts
 
-The law knows six sorts; each term gets one by inference, never by declaration.
+The law knows eight sorts; each term gets one by inference, never by declaration.
 
 | Sort | Literals | Inferred from |
 |---|---|---|
@@ -162,12 +171,14 @@ The law knows six sorts; each term gets one by inference, never by declaration.
 | `duration` | `500ms`, `2h`, `30d` | deadline clauses |
 | `bool` | none | use as a condition |
 | `enum` | capitalized values | comparison with, or `\becomes`, a value |
+| `instant` | none | an instant deadline, or a difference with another instant |
+| `list` of a sort | none | a `\in` binder, `count`, `first` |
 
 The members of an enumeration are the values the law mentions for that term (closed world). A term whose sort cannot be inferred is an error (`sort_unknown`); a term used with two sorts is an error (`sort_conflict`). Comparisons across sorts are refused, except `int` with `decimal`.
 
 ## 4.4 Semantics in one line each
 
-`\except` and `\unless` remove cases from a rule: they are a guard, not an exception to an absolute. `\allow` is closed-world: a transition that no `\allow` names is forbidden; `\forbid` in a transition is a second, explicit statement, checked for contradiction with the `\allow`s. `\only ... \may` is fail-closed: an actor not named may not act. `\was` reads the state before the action, `\becomes` the state after, `\changes` means after differs from before.
+`\except` and `\unless` remove cases from a rule: they are a guard, not an exception to an absolute. `\allow` is closed-world: a transition that no `\allow` names is forbidden; `\forbid` in a transition is a second, explicit statement, checked for contradiction with the `\allow`s. `\only ... \may` is fail-closed: an actor not named may not act. Deadline boundaries (L-22): `\after t` holds strictly after `t`; `\within t`, `\expires_in t` and `\cooldown t` include `t`. A deadline counts from the `\when` event; an `instant` deadline is absolute. `\then` states what holds once the deadline passed, whether the code stores it or computes it at read time. `x \precedes y` holds when both are in the same list and `x` comes first. `count(x \in list : cond)` is the number of elements meeting `cond`; `first(list)`, `length(text or list)` and `empty(text or list)` are the other built-ins (L-19). `\was` reads the state before the action, `\becomes` the state after, `\changes` means after differs from before.
 
 **No arithmetic in v1.** An expression compares operands or calls a term; it never adds or multiplies. A computation the law needs is a called term (`price(request, stock_a)`) resolved to code. So `decimal` needs no arithmetic rule: two decimals compare exactly, both scaled to the larger precision. Pilot decision L-14.
 
@@ -175,17 +186,17 @@ The members of an enumeration are the values the law mentions for that term (clo
 
 | Class | Keywords |
 |---|---|
-| Header (2) | `\domain`, `\rigor` |
+| Header (3) | `\domain`, `\rigor`, `\bound` |
 | Primitives (7) | `\invariant`, `\refusal`, `\policy`, `\transition`, `\temporal`, `\property`, `\degraded` |
 | Scope (5) | `\forall`, `\exists`, `\unique`, `\except`, `\unless` |
 | Conditions (3) | `\given`, `\when`, `\initial` |
-| Logic (5) | `\and`, `\or`, `\not`, `\implies`, `\in` |
+| Logic (6) | `\and`, `\or`, `\not`, `\implies`, `\in`, `\precedes` |
 | Rights (4) | `\only`, `\may`, `\forbid`, `\from` |
 | Time (4) | `\within`, `\expires_in`, `\after`, `\cooldown` |
 | States and effects (9) | `\allow`, `\was`, `\becomes`, `\changes`, `\created`, `\then`, `\ensure`, `\reject`, `\with` |
 | Outages (3) | `\unavailable`, `\times_out`, `\full` |
 
-42 keywords. Against the brief: `\then` and `\created` join the lexicon (they were used, not listed); `\before` leaves it (`\within` covers it); `\allow`, `\initial`, `\times_out`, `\full` are added for closed-world transitions and fault kinds; `\accessible` and `\archived` are not keywords (they are values: `Archived`).
+44 keywords, plus four built-in functions (`count`, `first`, `length`, `empty`) that are ordinary words the compiler reserves. Against the brief: `\then` and `\created` join the lexicon (they were used, not listed); `\before` leaves it (`\within` covers it); `\allow`, `\initial`, `\times_out`, `\full`, `\bound`, `\precedes` are added for closed-world transitions and fault kinds; `\accessible` and `\archived` are not keywords (they are values: `Archived`).
 
 # 6. AST and canonical hash
 
@@ -197,7 +208,7 @@ The parser yields one `Law` with its `Rule`s; each rule keeps the span of every 
 
 ## 7.1 Names
 
-Each term and each called term (`price(...)`, `authorize(...)`) is resolved by name in the codegraph index of the repositories the domain names: `quote` finds a type `Quote`, `final_price` a field or method `final_price`, `price` a function `price`. Matching is the case conversion of the term, nothing fuzzier. Results: `exact` (one symbol), `ambiguous` (several: an error that lists them), `missing` (none: an error; before the skeleton phase it is a warning, since the code does not exist yet). An enumeration's members are checked against the variants of the resolved enum: a member missing on either side is an error (`enum_mismatch`).
+Each term and each called term (`price(...)`, `authorize(...)`) is resolved by name in the codegraph index of the repositories the domain names: `quote` finds a type `Quote`, `final_price` a field or method `final_price`, `price` a function `price`. Matching is the case conversion of the term, nothing fuzzier, and there is no alias (L-17): a word that does not match is renamed on one side. Built-ins are never resolved (L-19). Results: `exact` (one symbol), `ambiguous` (several: an error that lists them), `missing` (none: an error; before the skeleton phase it is a warning, since the code does not exist yet). An enumeration's members are checked against the variants of the resolved enum: a member missing on either side is an error (`enum_mismatch`).
 
 ## 7.2 Checks and activation
 
@@ -276,7 +287,7 @@ Attack strategy by primitive (what the generated obligation demands of the check
 
 ## 9.3 Model checking, at `compile`
 
-For each domain, the state is the product of the enum terms that appear in `\transition` and `\temporal` rules. From the `\initial` states, a breadth-first search follows every `\allow` and every `\then` of a temporal rule. State variables are the full paths: `quote.status` and `go_gesture.status` are two variables, each over the members the law names for it. A guard that is not a comparison of enum paths with values (a call such as `validated_by(Pilot)`, a numeric comparison) is abstracted as unknown: both outcomes are explored. A deadline is an event that may happen in any state where its rule is armed. The exploration thus over-approximates: `unreachable` and `contradiction` are certain; `invariant_broken` comes with its path, which may go through an abstracted guard, and is then reported as a warning that names that guard. Findings: a state never reached (`unreachable`); reached states with no way out, listed in the `.spec` as `\terminal` lines for the reviewer (there is no keyword to declare a final state: a terminal state is a fact to read, not an error); an `\allow` and a `\forbid` on the same move (`contradiction`), an `\invariant` over enum terms false in a reached state (`invariant_broken`, with the path that reaches it). Above 10^6 states the check stops with `state_space_too_large`, never silently. A domain without `\initial` is not explored (warning).
+For each domain, the state is the product of the enum terms that appear in `\transition` and `\temporal` rules; a term reached through `\in` a list is one variable per element, the list having from 0 to `\bound` elements (8 by default, L-16). Only reached states count against the cap: the phase cycle reaches about three states per phase, so 12 phases stay small. From the `\initial` states, a breadth-first search follows every `\allow` and every `\then` of a temporal rule. State variables are the full paths: `quote.status` and `go_gesture.status` are two variables, each over the members the law names for it. A guard that is not a comparison of enum paths with values (a call such as `validated_by(Pilot)`, a numeric comparison) is abstracted as unknown: both outcomes are explored. A deadline is an event that may happen in any state where its rule is armed. The exploration thus over-approximates: `unreachable` and `contradiction` are certain; `invariant_broken` comes with its path, which may go through an abstracted guard, and is then reported as a warning that names that guard. Findings: a state never reached (`unreachable`); reached states with no way out, listed in the `.spec` as `\terminal` lines for the reviewer (there is no keyword to declare a final state: a terminal state is a fact to read, not an error); an `\allow` and a `\forbid` on the same move (`contradiction`), an `\invariant` over enum terms false in a reached state (`invariant_broken`, with the path that reaches it). Above 10^6 states the check stops with `state_space_too_large`, never silently. A domain without `\initial` is not explored (warning).
 
 # 10. What the C-TDD chantier gets
 

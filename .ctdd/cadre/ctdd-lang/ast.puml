@@ -7,6 +7,7 @@ hide empty members
 class Law {
   domain : Name
   rigor : Full | Std | Gen
+  bound : Int = 8
   law_hash
 }
 abstract class Rule {
@@ -63,7 +64,7 @@ class And
 class Or
 class Not
 class Cmp {
-  op : = != < <= > >= in implies
+  op : = != < <= > >= in precedes
 }
 class Call {
   name : Term
@@ -84,6 +85,21 @@ Operand <|-- Value
 Operand <|-- Literal
 Operand <|-- Call
 Cmp o-- "2" Operand
+class Binder {
+  quantifier : forall | exists | unique
+  var : Term
+  in : Path [0..1]
+}
+Invariant o-- "1..*" Binder
+Property o-- "1..*" Binder
+class Count {
+  var : Term
+  in : Path
+  where : Expr [0..1]
+}
+Operand <|-- Count
+class Implies
+Expr <|-- Implies
 enum Sort {
   int
   decimal
@@ -91,5 +107,7 @@ enum Sort {
   duration
   bool
   enum
+  instant
+  list
 }
 @enduml

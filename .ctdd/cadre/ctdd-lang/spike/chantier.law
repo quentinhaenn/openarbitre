@@ -1,14 +1,13 @@
 % Spike: the phase cycle of a work item (crates/agents/src/chantier.rs), written in .law v0.
-% Lines marked GAP use a construct v0 does not have; findings.md says which.
+% Rewritten in v1 after the findings (F-1, F-3); findings.md keeps the v0 gaps.
 \domain chantier
 \rigor Full
 
 \transition TR-01 "Life of one phase"
 \initial phase.state = Closed
 \allow phase.state Closed \becomes InProgress
-\allow phase.state InProgress \becomes ToValidate \when phase.pilot = Yes
-% GAP F-3: a bool term alone is not a condition; Yes/No stands in for true/false
-\allow phase.state InProgress \becomes Validated \when phase.pilot = No
+\allow phase.state InProgress \becomes ToValidate \when phase.pilot
+\allow phase.state InProgress \becomes Validated \when \not phase.pilot
 \allow phase.state ToValidate \becomes Validated
 \allow phase.state ToValidate \becomes InProgress
 \allow phase.state Validated \becomes InProgress
@@ -17,9 +16,9 @@
 \allow phase.state Validated \becomes Closed
 
 \invariant INV-01 "A validated prefix, at most one open phase, the rest closed"
-\forall work_item
-% GAP F-1: needs an ordered collection and quantifiers over it; written as a call
-\ensure cycle_shape(work_item)
+\forall work_item \forall p \in work_item.phases \forall q \in work_item.phases
+\ensure (p \precedes q \and q.state != Closed \implies p.state = Validated)
+\and count(x \in work_item.phases : x.state \in [InProgress, ToValidate]) <= 1
 
 \policy POL-01 "Only the pilot decides on a phase"
 \only Pilot \may decide(phase)
@@ -37,7 +36,6 @@
 \reject \with phase_transition_refused
 
 \refusal REF-03 "A note goes with resume or send back only"
-% GAP F-5: no text sort; emptiness is a call
 \when option = Validate \and \not empty(note)
 \reject \with phase_invalid
 
