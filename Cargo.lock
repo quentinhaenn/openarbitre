@@ -167,6 +167,7 @@ version = "0.1.0"
 dependencies = [
  "arbitre-codegraph",
  "arbitre-core",
+ "arbitre-ctdd",
  "proptest",
  "sha2",
  "toml_edit",

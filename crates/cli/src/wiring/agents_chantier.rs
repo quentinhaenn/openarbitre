@@ -686,6 +686,41 @@ fn facts_of(root: &Path, num: &str, text: &str, size: Size) -> Facts {
     Facts { size, files }
 }
 
+/// `skeleton_lock` of a story's `state.json` text; `None` when absent or malformed (ST-163).
+#[allow(dead_code)] // ponytail: stub, ST-163 hooks the lock in `check_submit`.
+fn lock_from_json(_state_json: &str) -> Option<arbitre_ctdd::lock::Lock> {
+    todo!()
+}
+
+/// Writes `skeleton_lock` into the copy's `state.json` of `story`, keeping its other keys; same lock, same bytes.
+#[allow(dead_code)] // ponytail: stub.
+fn store_lock(_copy: &Path, _story: &str, _lock: &arbitre_ctdd::lock::Lock) -> Result<(), String> {
+    todo!()
+}
+
+/// Skeleton submit: seals the tests the `cited` rules tag at `head`, runs them with `run`, refuses a test that did not fail.
+#[allow(dead_code)] // ponytail: stub.
+fn seal_skeleton(
+    _copy: &Path,
+    _head: &str,
+    _cited: &[String],
+    _run: &dyn Fn(&Path, &[arbitre_ctdd::lock::Sealed]) -> Vec<arbitre_ctdd::lock::RunResult>,
+) -> Result<arbitre_ctdd::lock::Lock, Vec<arbitre_ctdd::lock::Violation>> {
+    todo!()
+}
+
+/// Code submit: sealed tests, locked files (`Locked::Bytes`) and files outside `allowed` (plus the story folder and `Cargo.lock`), `base` to `head`; sorted.
+#[allow(dead_code)] // ponytail: stub.
+fn code_violations(
+    _copy: &Path,
+    _story: &str,
+    _lock: &arbitre_ctdd::lock::Lock,
+    _span: (&str, &str),
+    _allowed: &[String],
+) -> Vec<arbitre_ctdd::lock::Violation> {
+    todo!()
+}
+
 // ponytail: one process per submit of `code`; move to `arbitre_diff` if another caller needs it.
 /// The files changed from `base` to `head` in `copy` with their added lines `(line, text)`.
 fn added_lines(copy: &Path, base: &str, head: &str) -> Result<Vec<Changed>, String> {

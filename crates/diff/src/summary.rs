@@ -394,6 +394,12 @@ pub fn from_report(
     })
 }
 
+/// Rules of `laws/*.spec` changed from `base` to `head` whose checks did not change (ST-163).
+// ponytail: stub; reads both trees' specs, `ctdd::contract::compile_contract` and `untested`.
+pub fn untested_rules(_root: &std::path::Path, _base: &str, _head: &str) -> Vec<String> {
+    Vec::new()
+}
+
 pub fn output_schema() -> Schema {
     let prop = |name: &str, description: &str, schema: Schema| Property {
         name: name.into(),

@@ -59,6 +59,8 @@ pub struct Report {
     pub base: Option<String>,
     pub changed_files: Vec<String>,
     pub weakened: Vec<Weakened>,
+    /// Changed `.spec` rules with no changed check (ST-163); a warning, never a failure.
+    pub untested_rules: Vec<String>,
     pub bypassed: Vec<Bypassed>,
     pub bypasses: usize,
     pub checked_files: usize,
@@ -190,6 +192,9 @@ impl Report {
             o.insert("base".into(), s(base));
             o.insert("changed_files".into(), strs(&self.changed_files));
             o.insert("weakened".into(), self.weakened_value());
+            if !self.untested_rules.is_empty() {
+                o.insert("untested_rules".into(), strs(&self.untested_rules));
+            }
             if let Some(Value::Object(c)) = o.get_mut("counts") {
                 c.insert("weakened".into(), int(self.weakened.len()));
                 c.insert("changed_files".into(), int(self.changed_files.len()));
@@ -437,6 +442,15 @@ pub fn output_schema() -> Schema {
                 text("rule", "never_imports, never_calls or never_typed_as."),
             ],
         ),
+        optional(prop(
+            "untested_rules",
+            "Changed law rules none of whose checks changed; only with --base.",
+            true,
+            Schema::List(Box::new(Schema::String {
+                min_length: None,
+                max_length: None,
+            })),
+        )),
         optional(list_of(
             "weakened",
             "Base invariants removed or weakened, and bypasses added; only with --base.",
