@@ -2,6 +2,7 @@
 //! contract of the tool; fixtures in `tests/fixtures/` are the oracle (`docs/decisions/ST-38a-launcher.md`).
 
 use std::io::{Read, Seek, SeekFrom};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -44,8 +45,18 @@ impl ClaudeCode {
 }
 
 /// Names among `vars` a session must not inherit, in input order (RG-135-1, ST-135).
-pub fn inherited_to_remove(_vars: &[(&str, &str)]) -> Vec<String> {
-    Vec::new() // skeleton: ST-135 T-1
+pub fn inherited_to_remove(vars: &[(&str, &str)]) -> Vec<String> {
+    const KEEP: [&str; 2] = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"];
+    const MARKS: [&str; 4] = ["TOKEN", "SECRET", "PASSWORD", "CREDENTIAL"];
+    vars.iter()
+        .map(|(k, _)| *k)
+        .filter(|k| {
+            let up = k.to_uppercase();
+            !KEEP.contains(&up.as_str())
+                && (MARKS.iter().any(|m| up.contains(m)) || up.ends_with("_KEY"))
+        })
+        .map(String::from)
+        .collect()
 }
 
 /// Marks on `cmd` the removals `inherited_to_remove` gives for `vars`.
@@ -125,7 +136,14 @@ pub fn parse_backgrounded(stdout: &str) -> Option<(String, String)> {
 /// drops the saved options (S7).
 pub fn resume_args(reference: &str, message: Option<&str>) -> Vec<String> {
     let mut a: Vec<String> = ["--bg", "--resume", reference].map(String::from).into();
-    a.extend(message.map(String::from));
+    // a leading space keeps a dash-led message from being read as a flag (RG-135-2)
+    a.extend(message.map(|m| {
+        if m.starts_with('-') {
+            format!(" {m}")
+        } else {
+            m.into()
+        }
+    }));
     a
 }
 
@@ -213,6 +231,7 @@ fn drain(mut r: impl Read + Send + 'static) -> std::thread::JoinHandle<String> {
 /// Runs `cmd` for at most `limit`; killed beyond it. Pipes are drained on threads.
 fn run(mut cmd: Command, limit: Duration) -> Ran {
     cmd.stdin(Stdio::null())
+        .process_group(0)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = match cmd.spawn() {
@@ -227,6 +246,7 @@ fn run(mut cmd: Command, limit: Duration) -> Ran {
             Ok(Some(s)) => break Some(s),
             Ok(None) if start.elapsed() < limit => std::thread::sleep(Duration::from_millis(20)),
             _ => {
+                crate::lease::signal("KILL", i64::from(child.id())); // whole group (RG-135-3)
                 let _ = child.kill();
                 let _ = child.wait();
                 break None;
