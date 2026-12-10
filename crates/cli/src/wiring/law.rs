@@ -15,7 +15,7 @@ use arbitre_ctdd::check::{Severity, explore};
 use arbitre_ctdd::spec::{Spec, build, parse as parse_spec, print};
 use arbitre_ctdd::symbols::{Report, Sym, SymKind, Symbols, TaggedTest};
 use arbitre_ctdd::trace::{self, LawFile};
-use arbitre_ctdd::verdict::Outcome;
+use arbitre_ctdd::verdict::{Kind as VKind, Outcome, Verdict, records, verdicts};
 use arbitre_ctdd::{Diagnostic, parse::parse, sort::infer};
 use arbitre_diff::repo;
 
@@ -182,11 +182,7 @@ pub(super) fn run(
     db: &Path,
 ) -> Result<Value, ActionError> {
     if action == "law.verify" {
-        // ponytail: stub, ST-133 T-3.
-        return Ok(object([
-            ("verdicts", Value::List(vec![])),
-            ("diagnostics", Value::List(vec![])),
-        ]));
+        return verify(input, cwd, db);
     }
     let check =
         matches!(input, Value::Object(o) if matches!(o.get("check"), Some(Value::Bool(true))));
@@ -363,9 +359,209 @@ pub(super) fn plan_findings(
 }
 
 /// Test outcomes of a plain `cargo test` output of crate `krate`, as check ids (`rust:x::tests::a`; an integration test of `tests/b.rs`: `rust:x::tests::b::a`).
-#[allow(dead_code)] // ponytail: stub, ST-133 T-3.
-pub(super) fn outcomes(_krate: &str, _output: &str) -> Vec<Outcome> {
-    Vec::new()
+pub(super) fn outcomes(krate: &str, output: &str) -> Vec<Outcome> {
+    let mut prefix: Option<String> = None;
+    let mut out = Vec::new();
+    for line in output.lines() {
+        let t = line.trim();
+        if let Some(rest) = t.strip_prefix("Running ") {
+            let path = rest.split(' ').next().unwrap_or("");
+            prefix = if rest.starts_with("unittests") {
+                Some(String::new())
+            } else {
+                path.strip_prefix("tests/").map(|p| {
+                    let stem = p.strip_suffix(".rs").unwrap_or(p);
+                    let stem = stem.strip_suffix("/main").unwrap_or(stem);
+                    format!("tests::{}::", stem.replace('/', "::"))
+                })
+            };
+        } else if t.starts_with("Doc-tests") {
+            prefix = None;
+        } else if let (Some(p), Some(r)) = (&prefix, t.strip_prefix("test "))
+            && let Some((name, status)) = r.rsplit_once(" ... ")
+        {
+            let passed = match status {
+                "ok" => true,
+                "FAILED" => false,
+                _ => continue,
+            };
+            let name = name.strip_suffix(" - should panic").unwrap_or(name);
+            out.push(Outcome {
+                test: format!("rust:{krate}::{p}{name}"),
+                passed,
+            });
+        }
+    }
+    out
+}
+
+fn verdict_line(v: &Verdict) -> String {
+    let kind = match v.kind {
+        VKind::Pass => "PASS",
+        VKind::Fail => "FAIL",
+        VKind::Vacuous => "VACUOUS",
+        VKind::Missing => "MISSING",
+        VKind::Drift => "DRIFT",
+    };
+    format!("{} {kind} {}", v.rule, v.detail)
+        .trim_end()
+        .to_string()
+}
+
+/// Ids of the rules the `spec_drift` lines of a failed `--check` name.
+fn drifted(message: &str) -> Vec<String> {
+    message
+        .lines()
+        .filter_map(|l| {
+            let mut w = l.split_whitespace().skip_while(|w| *w != "spec_drift");
+            w.next()?;
+            (w.next()? == "rule").then(|| w.next().map(str::to_string))?
+        })
+        .collect()
+}
+
+/// Runs `cargo test` of `krate` with the hits going to `hits`; the merged output of both streams.
+fn cargo_test(root: &Path, krate: &str, target: &Path, hits: &Path) -> Result<String, ActionError> {
+    let fail = |m: String| refusal("law_test_run_failed", m);
+    let (mut reader, writer) = std::io::pipe().map_err(|e| fail(e.to_string()))?;
+    let mut cmd = std::process::Command::new("cargo");
+    cmd.args(["test", "-p", krate, "--no-fail-fast", "--color", "never"])
+        .current_dir(root)
+        .env("CARGO_TARGET_DIR", target)
+        .env("LAW_HITS_DIR", hits)
+        .stdout(writer.try_clone().map_err(|e| fail(e.to_string()))?)
+        .stderr(writer);
+    let mut child = cmd.spawn().map_err(|e| fail(format!("cargo: {e}")))?;
+    drop(cmd);
+    let mut text = String::new();
+    let _ = std::io::Read::read_to_string(&mut reader, &mut text);
+    let _ = child.wait();
+    Ok(text)
+}
+
+/// Runs the tagged tests of the repository holding `cwd` and gives one verdict per rule; refuses on a blocking verdict, on drift before any test runs.
+fn verify(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
+    let check = Value::Object(
+        [("check".to_string(), Value::Bool(true))]
+            .into_iter()
+            .collect(),
+    );
+    if let Err(e) = run("law.compile", &check, cwd, db) {
+        let ids = drifted(e.message());
+        if ids.is_empty() {
+            return Err(e);
+        }
+        let lines: Vec<String> = ids
+            .iter()
+            .map(|i| format!("{i} DRIFT law changed since the .spec"))
+            .collect();
+        return Err(refusal("law_drift", lines.join("\n")));
+    }
+    let root = repo::root(cwd)?;
+    let mut specs = Vec::new();
+    let dir = std::fs::read_dir(root.join("laws"))
+        .map_err(|_| refusal("law_unreadable", "cannot read laws/"))?;
+    let mut files: Vec<_> = dir
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "spec"))
+        .collect();
+    files.sort();
+    for f in files {
+        let text = std::fs::read_to_string(&f)
+            .map_err(|_| refusal("law_unreadable", format!("cannot read {}", f.display())))?;
+        specs.push(
+            parse_spec(&text)
+                .map_err(|d| refusal("law_unreadable", line_of(&f.display().to_string(), &d)))?,
+        );
+    }
+    let mut crates: Vec<String> = specs
+        .iter()
+        .flat_map(|s| s.rules.iter().flat_map(|r| r.checks.iter()))
+        .filter_map(|c| {
+            c.strip_prefix("rust:")?
+                .split("::")
+                .next()
+                .map(str::to_string)
+        })
+        .collect();
+    crates.sort();
+    crates.dedup();
+    let target = match input {
+        Value::Object(o) => match o.get("target_dir") {
+            Some(Value::Str(s)) => Some(s.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+    .or_else(|| std::env::var("CARGO_TARGET_DIR").ok())
+    .map_or_else(|| root.join("target"), |t| root.join(t));
+    static RUN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = RUN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let hits = target
+        .join("law-hits")
+        .join(format!("{}-{n}", std::process::id()));
+    std::fs::create_dir_all(&hits).map_err(|_| {
+        refusal(
+            "law_unwritable",
+            format!("cannot create {}", hits.display()),
+        )
+    })?;
+    // A target dir outside the repository may hold a same-named crate of another one, seen as fresh: clean the crate, one run at a time.
+    static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let mut found = Vec::new();
+    for krate in &crates {
+        if !target.starts_with(&root) {
+            let _ = std::process::Command::new("cargo")
+                .args(["clean", "-p", krate])
+                .current_dir(&root)
+                .env("CARGO_TARGET_DIR", &target)
+                .output();
+        }
+        let text = cargo_test(&root, krate, &target, &hits)?;
+        let o = outcomes(krate, &text);
+        if o.is_empty() {
+            let tail: Vec<&str> = text.lines().rev().take(20).collect();
+            let _ = std::fs::remove_dir_all(&hits);
+            return Err(refusal(
+                "law_test_run_failed",
+                format!(
+                    "cargo test -p {krate} ran no test:\n{}",
+                    tail.into_iter().rev().collect::<Vec<_>>().join("\n")
+                ),
+            ));
+        }
+        found.extend(o);
+    }
+    let mut hit_text = String::new();
+    if let Ok(rd) = std::fs::read_dir(&hits) {
+        let mut names: Vec<_> = rd.flatten().map(|e| e.path()).collect();
+        names.sort();
+        for p in names {
+            hit_text.push_str(&std::fs::read_to_string(p).unwrap_or_default());
+        }
+    }
+    let _ = std::fs::remove_dir_all(&hits);
+    let (recs, diags) = records(&hit_text);
+    let all: Vec<Verdict> = specs
+        .iter()
+        .flat_map(|s| verdicts(s, &recs, &found, &[]))
+        .collect();
+    let lines: Vec<String> = all.iter().map(verdict_line).collect();
+    if all.iter().any(|v| v.blocking) {
+        return Err(refusal("law_verify_failed", lines.join("\n")));
+    }
+    Ok(object([
+        (
+            "verdicts",
+            Value::List(lines.into_iter().map(Value::Str).collect()),
+        ),
+        (
+            "diagnostics",
+            Value::List(diags.iter().map(|d| Value::Str(line_of("", d))).collect()),
+        ),
+    ]))
 }
 
 fn descriptors() -> Vec<ActionDescriptor> {

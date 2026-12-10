@@ -1,6 +1,6 @@
 //! One verdict per rule from the spec, the hit records and the test outcomes (lang 9.2, L-11, L-24).
-use crate::{diag::Diagnostic, spec::Spec};
-use alloc::{string::String, vec::Vec};
+use crate::{ast::Rigor, diag::Diagnostic, spec::Spec};
+use alloc::{format, string::String, vec::Vec};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Line {
@@ -45,16 +45,90 @@ pub struct Verdict {
 }
 
 /// Parses the hit file; a line that is not a record is skipped and reported (`record_malformed`, line number).
-pub fn records(_text: &str) -> (Vec<Record>, Vec<Diagnostic>) {
-    (Vec::new(), Vec::new())
+pub fn records(text: &str) -> (Vec<Record>, Vec<Diagnostic>) {
+    let mut out = Vec::new();
+    let mut diags = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let f: Vec<&str> = line.split('\t').collect();
+        let rec = match f.as_slice() {
+            ["call", id] if !id.is_empty() => Some((Line::Call, id, None)),
+            ["hit", id] if !id.is_empty() => Some((Line::Hit, id, None)),
+            ["example", id, n] if !id.is_empty() => {
+                n.parse().ok().map(|n| (Line::Example, id, Some(n)))
+            }
+            _ => None,
+        };
+        match rec {
+            Some((line, id, example)) => out.push(Record {
+                line,
+                id: String::from(*id),
+                example,
+            }),
+            None => diags.push(Diagnostic {
+                code: "record_malformed",
+                line: u32::try_from(i + 1).unwrap_or(u32::MAX),
+                col: 1,
+                message: String::from("not a hit record"),
+            }),
+        }
+    }
+    (out, diags)
 }
 
 /// One verdict per rule of `spec`, in rule order; `drift` lists the ids whose law changed since the `.spec`.
 pub fn verdicts(
-    _spec: &Spec,
-    _records: &[Record],
-    _outcomes: &[Outcome],
-    _drift: &[String],
+    spec: &Spec,
+    records: &[Record],
+    outcomes: &[Outcome],
+    drift: &[String],
 ) -> Vec<Verdict> {
-    Vec::new()
+    spec.rules
+        .iter()
+        .map(|rule| {
+            let mut v = Verdict {
+                rule: rule.id.clone(),
+                kind: Kind::Pass,
+                blocking: true,
+                detail: String::new(),
+            };
+            let failed = outcomes
+                .iter()
+                .find(|o| !o.passed && rule.checks.contains(&o.test));
+            if let Some(o) = failed {
+                v.kind = Kind::Fail;
+                v.detail = o.test.clone();
+            } else if rule.checks.is_empty() {
+                v.kind = Kind::Missing;
+                v.detail = String::from("no tagged test");
+            } else if drift.contains(&rule.id) {
+                v.kind = Kind::Drift;
+                v.detail = String::from("law changed since the .spec");
+            } else {
+                let mine = records.iter().filter(|r| r.id == rule.id);
+                let hits = mine.clone().filter(|r| r.line == Line::Hit).count();
+                let min = usize::try_from(rule.min_activations).unwrap_or(usize::MAX);
+                let mut why: Vec<String> = Vec::new();
+                if hits < min {
+                    why.push(format!("{hits} of {min}"));
+                }
+                for i in 0..rule.examples.len() {
+                    if !mine.clone().any(|r| r.example == Some(i)) {
+                        why.push(format!("example {i} never read"));
+                    }
+                }
+                if why.is_empty() {
+                    v.detail = format!("{hits} hits");
+                    v.blocking = false;
+                } else {
+                    v.kind = Kind::Vacuous;
+                    v.blocking = spec.rigor == Rigor::Full;
+                    v.detail = why.join("; ");
+                }
+            }
+            v
+        })
+        .collect()
 }
