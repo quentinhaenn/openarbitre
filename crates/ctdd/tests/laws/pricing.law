@@ -1,0 +1,35 @@
+\domain pricing
+\rigor Full
+
+\invariant INV-01 "Margin floor"
+\forall quote
+\except profile = Employee
+\ensure quote.final_price >= quote.cost_price
+
+\refusal REF-01 "No discount above half without management"
+\when discount > 50% \and profile != Management
+\reject \with authorization_required
+
+\policy POL-01 "Pilot rules production"
+\only Pilot \may authorize(go_gesture) \when target = Production
+\forbid Agent \from edit(ci_zones)
+
+\transition TR-01 "A signed quote is frozen"
+\initial quote.status = Draft
+\allow quote.status Draft \becomes Sent
+\allow quote.status Sent \becomes Signed
+\forbid quote.final_price \changes \given quote.status \was Signed
+
+\temporal TMP-01 "An authorization request expires"
+\when go_gesture \created
+\expires_in 2h \unless validated_by(Pilot)
+\then go_gesture.status \becomes Expired
+
+\property PROP-01 "Scarcity raises the price"
+\forall request
+\given stock_a < stock_b
+\ensure price(request, stock_a) >= price(request, stock_b)
+
+\degraded DEG-01 "Stock service down"
+\when stock_service \unavailable
+\ensure final_price = catalogue_price \and auto_discount = 0%

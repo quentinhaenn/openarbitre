@@ -1,3 +1,2 @@
-# ST-132 zones: seal and verify decide whether a coder cheated; Full by default (uncovered), only tests and fixtures lowered.
-Std = ["crates/ctdd/tests/lock.rs"]
-Gen = []
+# ST-132: crates/ctdd is Full (the gate every later check trusts); CLI wiring is Gen.
+Gen = ["crates/cli/src/wiring/law.rs", "crates/cli/src/wiring/law_tests.rs"]

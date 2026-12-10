@@ -131,4 +131,13 @@ Mentions RG-76-9 in passing.
         );
         assert_eq!(parse_sheet("**RG-76-** none\n", "76").rules, []);
     }
+
+    #[test]
+    fn sheet_reads_law_ids() {
+        let s = parse_sheet("**T-1 x**\n- Rules: REF-04, RG-9-1\n", "9");
+        assert_eq!(
+            s.tasks[0].rules,
+            Some(vec!["REF-04".to_string(), "RG-9-1".to_string()])
+        );
+    }
 }

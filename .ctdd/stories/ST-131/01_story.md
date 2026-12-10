@@ -1,35 +1,16 @@
-# ST-131: ctdd, 100 percent traceability before the pilot reviews
+# ST-131: ctdd, static checks on the law (sorts, model checking)
 
-Chantier 4, epic E4.1. Audit 4.1.1, 4.1.2, Design C pass 1. Needs ST-130.
+Specs: `.ctdd/cadre/ctdd-lang/lang.md` 4.3, 4.4, 9.1 (passes 2 and 3), 9.3; decisions L-4, L-15, L-16, L-18 to L-23. Epic: `.ctdd/cadre/refonte-4-epics.md` E4.1. Needs ST-130's tree.
 
 ## Need
-A sheet can reach the pilot with an invariant no task covers, a rule no test case exercises, a task that cites an id the story never defines, or a devil's-advocate attack nobody answered. Only "RG in no task" is refused today.
-
-## Verdicts
-| Finding | Verdict | Evidence |
-|---|---|---|
-| 4.1.1 RG/INV may be omitted from `02_specs.md` without blocking | confirmed for INV and CASE | `precheck.rs:27-36` loops `sheet.rules` only |
-| 4.1.2 tasks may not cover 100% of RG/INV | confirmed for INV; RG by design already refused | `rule_not_planned` exists (`precheck.rs:34`); no `invariant_not_planned` |
-| DA attack without resolution | confirmed | no reader of `05_*.md` in `crates/agents` |
-
-## Rules
-**RG-131-1 Every rule and invariant is planned.** Each RG and INV is in the `Covers` of at least one task, else a gap `rule_not_planned` / `invariant_not_planned` at the item's line.
-
-**RG-131-2 Every rule and invariant has a case.** Each RG and INV is in the `Covers` of at least one CASE, else `rule_without_case` / `invariant_without_case`. A story with no CASE at all is checked the same way (all gaps).
-
-**RG-131-3 No ghost.** A task or case that covers an id the story does not define gets `covers_unknown` at the task's or case's line.
-
-**RG-131-4 Attacks answered.** Each DA has a non-empty `Resolution`, else `attack_unresolved` at its line. Checked at the `da` submit, not at the `sheet` submit.
-
-**INV-131-1 Same gaps, same order.** `trace` returns gaps sorted by (line, rule), so two runs print the same refusal.
+Before any code exists, the compiler says whether a law is well typed and whether its state machines are coherent, and shows the path to every broken state.
 
 ## Acceptance criteria
-- AC-1 `ctdd::trace(&contract)` returns the gaps; empty means 100% traced.
-- AC-2 A `sheet` submit with a gap is refused `precheck_failed` with the gap's rule id and line, existing findings unchanged.
-- AC-3 A `da` submit with an unresolved attack is refused the same way.
+- AC-1 Sorts (4.3): every path, call and built-in gets one of `int`, `decimal`, `percent`, `duration`, `bool`, `enum`, `instant`, `list`, or one of the kinds `entity`, `text`, `numeric`, `from_code` (lang 4.3), by inference, never declared. Paths through a bound variable are normalized to their list element (`work_item.phases[].state`, lang 4.4). Errors: `sort_conflict` (two sorts for one path, both spans named), `sort_mismatch` (comparison across sorts, `int` with `decimal` allowed), `arithmetic_refused` (`-` on anything but two instants). An enum's members are the values the law names for that path. Built-ins: `count` is `int`, `length` is `int`, `empty` is `bool`, `first(list of s)` is `s`.
+- AC-2 Pass order (9.1): sorts run on the tree alone, model checking on the tree and the sorts; neither reads code.
+- AC-3 Model (9.3, L-16, L-23): state variables are the enum paths of `\transition` and `\temporal` rules; a path under a binder `\in` a list is one variable per element, lists from 0 to `bound` elements (each length explored). Initial states: every state where every `\initial` holds for each bound element. One step is one `\allow` applied to one element, all its moves together, guards read before the step; a temporal rule adds an *armed* boolean: its `\when` event (`\created` at the initial state, or a `\becomes` step) arms it, and a firing step, possible wherever it is armed and its `\unless` does not hold, applies `\then` and disarms it (lang 9.3). A guard that is not a comparison of enum paths, values, `count` and `\precedes` (a call, a number) is unknown: both outcomes explored.
+- AC-4 Findings, judged over all explored lengths together: `unreachable` (a member never reached at any length, certain), `move_collision` (two moves of one compound step write one element), `contradiction` (an `\allow` and a `\forbid` on the same move, certain), `invariant_broken` (an `\invariant` false in a reached state, with the shortest path as a list of steps; a warning naming the guard when the path passes an unknown guard), `terminal` (reached states with no step out: data for the `.spec`, never an error), `state_space_too_large` (more than 10^6 reached states: the check stops and says so), `not_explored` (a domain without `\initial`: warning).
+- AC-5 Deterministic: same law, same findings in the same order, same paths (breadth-first, steps tried in rule order, then element order).
 
 ## Out of scope
-Judging whether a case is good (the pilot's review); `02_specs.md`/`05_*.md` file layout beyond the ids (story-level docs name the DA file `05_devil.md` or `05_da_review.md`: both are read).
-
-## Dependencies
-ST-130. Chantier 1: none. Authorization-adjacent (a submit gate), so full cycle.
+Names and code (ST-132): sorts here are checked against code there.

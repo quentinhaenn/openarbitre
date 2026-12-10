@@ -15,8 +15,9 @@ from pathlib import Path
 ALLOWED: dict[str, frozenset[str]] = {
     "arbitre-core": frozenset(),
     "arbitre-plan": frozenset({"arbitre-core"}),
-    "arbitre-diff": frozenset({"arbitre-core", "arbitre-codegraph"}),
+    "arbitre-diff": frozenset({"arbitre-core", "arbitre-codegraph", "arbitre-ctdd"}),
     "arbitre-codegraph": frozenset(),
+    "arbitre-ctdd": frozenset(),
     "arbitre-sqlite": frozenset({"arbitre-core"}),
     "arbitre-relay": frozenset({"arbitre-core"}),
     "arbitre-ai": frozenset({"arbitre-core"}),
@@ -29,7 +30,7 @@ ALLOWED: dict[str, frozenset[str]] = {
     "arbitre": frozenset(
         {"arbitre-core", "arbitre-plan", "arbitre-diff", "arbitre-codegraph", "arbitre-sqlite",
          "arbitre-relay", "arbitre-ai", "arbitre-calendar", "arbitre-agents",
-         "arbitre-sources", "arbitre-memory", "arbitre-inbox", "arbitre-prs"}
+         "arbitre-sources", "arbitre-memory", "arbitre-inbox", "arbitre-prs", "arbitre-ctdd"}
     ),
 }
 

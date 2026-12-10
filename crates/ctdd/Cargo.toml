@@ -1,0 +1,21 @@
+[package]
+name = "arbitre-ctdd"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+sha2 = { workspace = true }
+
+[features]
+# Runtime for tagged tests (`when`, `examples`); std only (ST-133).
+rt = []
+
+[[test]]
+name = "rt"
+required-features = ["rt"]
+
+[[test]]
+name = "rt_off"
+required-features = ["rt"]

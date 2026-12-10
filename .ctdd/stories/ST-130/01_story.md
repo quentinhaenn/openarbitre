@@ -1,38 +1,16 @@
-# ST-130: ctdd crate, extract the story contract
+# ST-130: ctdd, the `.law` front end (lexer, parser, AST, hashes)
 
-Chantier 4, epic E4.1 (compiler). Audit 4.1, Design C pass 0.
+Specs: `.ctdd/cadre/ctdd-lang/lang.md` sections 3 to 6 and decisions L-1 to L-24. Spike laws: `.ctdd/cadre/ctdd-lang/spike/*.law`. Epic: `.ctdd/cadre/refonte-4-epics.md` E4.1.
 
 ## Need
-Today the story dossier is read by `crates/agents/src/sheet.rs` with one regex-like pass that knows `RG-<n>-<m>` and `T-n` only. `INV-*`, `CASE-*`, `DA-*` and the task attributes the router and the lock need (`Files`, `Symbols`, `Nature`, `PR`) are not extracted. One pure crate, `crates/ctdd`, becomes the only reader of the dossier text.
-
-## Verdicts
-| Finding | Verdict | Evidence |
-|---|---|---|
-| 4.1.1 `02_specs.md` may omit RG/INV without blocking | confirmed for INV, partly false for RG | `crates/agents/src/precheck.rs:27-36` refuses an RG in no task (`rule_not_planned`) but only reads `01_story.md`; `sheet.rs:35` knows `**RG-` only, no INV (no `INV` in `sheet.rs`) |
-| 4.1.2 plan may not cover all RG/INV | partly false | same `rule_not_planned` for RG; INV and CASE never checked (see ST-131) |
-| 4.1.3 `03_architecture.md` and `zones.toml` not compiled | confirmed | nothing in `crates/agents`, `crates/diff` reads `03_*.md`; `zones.toml` read only by `crates/diff/src/zones.rs:53` (see ST-133) |
-| 4.1.4 skeleton to code black hole | confirmed | `precheck.rs:105-151` sees added lines only (`Changed.added`), never removed or edited ones (see ST-132) |
-| 4.1.5 keys not scoped, symlinks not canonicalised | keys confirmed; symlinks false | `agents_chantier.rs:45,363` `CAT="chantier"`, key = bare name (see ST-134); `agents_progress.rs:312-330` `plain_dir` uses `symlink_metadata` on `.ctdd`, `stories`, the story dir, `regular()` on files. `agents_story_docs.rs` does not exist: the file is `agents_phase_docs.rs` |
-
-## Rules
-**RG-130-1 Item syntax.** A line that starts with `**RG-<story>-<m>`, `**INV-<story>-<m>`, `**CASE-<story>-<m>` or `**DA-<story>-<m>` defines that item, at that 1-based line. Ids of another story, indented lines and ids inside prose are not definitions.
-
-**RG-130-2 Task syntax.** `**T-<n> title** (PR <p>)` opens a task. Its bullets: `- Covers:` (alias `- Rules:`), `- Files:`, `- Symbols:`, `- Nature:` (`mechanical` or `design`, default `design`), `- Reuse:`. `pr` is the number in `(PR <p>)`, absent when missing.
-
-**RG-130-3 Total and strict.** `extract` never panics, returns every item in line order, refuses a duplicate id and an unknown `Nature` with the line of the fault.
-
-**INV-130-1 Pure.** The crate has no dependency, no I/O, no clock. Text in, `Contract` out.
+A `.law` file is read into one typed tree, with every error located where the human sees it, and every rule gets a hash that only its meaning changes.
 
 ## Acceptance criteria
-- AC-1 `arbitre_ctdd::extract(text, "130")` returns the typed `Contract` of RG-130-1..3.
-- AC-2 `crates/agents` no longer owns a parser: `sheet.rs` is deleted and `precheck_sheet` calls `ctdd::extract` with the same findings as before (existing precheck tests stay green unchanged).
-- AC-3 `make crate C=arbitre-ctdd` and `make agents` are green.
-
-## Tasks
-T-1 skeleton and types, T-2 extraction, T-3 move `sheet.rs` callers.
+- AC-1 New crate `crates/ctdd` (`arbitre-ctdd`), `#![no_std]` with `alloc`; its only dependency is `sha2` (workspace). It depends on no other crate of the repository (foundation level: modules may use it, it uses none).
+- AC-2 Lexer (lang 3): a line starting with `%` is a comment and is dropped; elsewhere `%` is the percent sign. Keywords are the 45 of lang 5; any other `\word` is `unknown_keyword`. Terms (lowercase, `_`), values (capitalized), literals (`12`, `1.50`, `50%`, `500ms`, `5s`, `15min`, `2h`, `30d`), operators (`=`, `!=`, `<`, `<=`, `>`, `>=`, `-`, `:`, `,`, `.`, brackets), ids, the title (double-quoted, one line, no `"` inside), `count`, `first`, `length`, `empty` as reserved words. Every token keeps `(line, column)`, 1-based, counted on the raw file.
+- AC-3 Parser (lang 4.1 with L-15, L-18, L-20, L-21, L-23): a primitive starts at a primitive keyword at the start of a line and ends at the next one or at the end of the file. The id prefix matches the primitive (`INV`, `REF`, `POL`, `TR`, `TMP`, `PROP`, `DEG`): else `id_prefix`. Ids are unique in a file: else `duplicate_id`, naming both lines. The tree is the one of `ast.png` extended by L-15 and L-23 (binders, `count`, compound moves).
+- AC-4 Errors do not stop the parse: after an error the parser skips to the next primitive and goes on; `parse` returns the law (rules that parsed) and every diagnostic, sorted by `(line, column)`. A diagnostic is `{code, line, column, message}`.
+- AC-5 Canonical form and hashes (lang 6): the canonical text of a rule leaves out title and comments, prints tokens in grammar order with one space, and normalizes durations to milliseconds (`2h` and `120min` give `7200000ms`), keeping decimal precision (`0.50` is not `0.5`). `rule_hash` is the lowercase sha256 hex of the canonical text; `law_hash` the sha256 of the rule hashes sorted and joined by `\n`. Reformatting, editing a title, adding comments or reordering rules changes no hash.
 
 ## Out of scope
-Trace checks (ST-131), seals (ST-132), the compiled contract (ST-133), any file read: the caller passes text.
-
-## Dependencies
-None. Foundation amendment: a new pure crate (Cargo workspace member `crates/ctdd`, picked up by `members = ["crates/*"]`); `Makefile` gets target `ctdd`.
+Sorts and model checking (ST-131), names and `.spec` (ST-132), runtime and verdicts (ST-133), lock and contract (ST-163).

@@ -97,6 +97,7 @@ fn node(
         body_hash,
         is_test,
         tags,
+        members: Vec::new(),
     }
 }
 
@@ -133,8 +134,7 @@ fn test_blocks(n: Node, src: &str, out: &mut Vec<SymbolNode>) {
             .to_string();
         let skeleton = format!("{}({})", &src[f.byte_range()], &src[title.byte_range()]);
         let stmt = n.parent().filter(|p| p.kind() == "expression_statement");
-        let mut tags = tags_above(stmt.unwrap_or(n), src);
-        tags.reverse();
+        let tags = tags_above(stmt.unwrap_or(n), src);
         out.push(node(
             n,
             vec![title_text],
@@ -152,9 +152,9 @@ fn test_blocks(n: Node, src: &str, out: &mut Vec<SymbolNode>) {
     }
 }
 
-/// `RG-n` ids of the `// CTDD:` comments directly above `n` (nearest first).
+/// Law ids of the `// CTDD:` comments directly above `n`, in the order written.
 fn tags_above(n: Node, src: &str) -> Vec<String> {
-    let mut tags = Vec::new();
+    let mut lines: Vec<Vec<String>> = Vec::new();
     let (mut below, mut prev) = (n, n.prev_sibling());
     while let Some(s) = prev.filter(|s| s.kind() == "comment") {
         if s.end_position().row + 1 < below.start_position().row {
@@ -164,13 +164,9 @@ fn tags_above(n: Node, src: &str) -> Vec<String> {
             .strip_prefix("//")
             .and_then(|r| r.trim().strip_prefix("CTDD:"))
         {
-            tags.extend(
-                r.split(|c: char| !(c.is_alphanumeric() || c == '-'))
-                    .filter(|w| w.starts_with("RG-"))
-                    .map(str::to_string),
-            );
+            lines.push(crate::rust::symbols::law_tags(r));
         }
         (below, prev) = (s, s.prev_sibling());
     }
-    tags
+    lines.into_iter().rev().flatten().collect()
 }

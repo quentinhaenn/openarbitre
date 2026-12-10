@@ -1,42 +1,66 @@
 {
-  "feature": "ST-130 \u2014 ctdd crate: extract the story contract",
-  "started_at": "2026-12-09T00:00:00+00:00",
-  "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
-  "cycle": "light",
-  "current_phase": 1,
+  "feature": "ST-130 \u2014 ctdd, the .law front end",
+  "started_at": "2026-12-10T00:00:00+00:00",
+  "source": ".ctdd/cadre/ctdd-lang/lang.md (pilot, 2026-12-10)",
+  "cycle": "full",
+  "current_phase": 8,
   "phases": {
     "1_story": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-130/01_story.md"
     },
-    "5_plan": {
-      "status": "to_validate",
-      "file": ".ctdd/stories/ST-130/04_plan.md"
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/cadre/ctdd-lang/lang.md"
     },
-    "6_implementation": {
-      "status": "todo"
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/cadre/ctdd-lang/lang.md"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "note": "one Opus pass on the five plans, 2026-12-10: 24 findings, all applied (lang.md amended too)"
+    },
+    "5_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-130/04_plan.md",
+      "note": "validated by the pilot, 2026-12-10"
+    },
+    "6_skeleton": {
+      "status": "done",
+      "note": "crate skeleton and 24 red tests (lex 9, parse 9, canon 6)"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "skipped",
+      "note": "reviews deferred to the ultrareview (pilot, 2026-12-08)"
     }
   },
   "plan": {
-    "effort": "size M, about 2 h with agents",
-    "delivery": "one PR; owner session writes the red tests per task, then one fresh coder makes them green (docs/decisions/tests-first-coder.md)",
+    "effort": "see refonte-4-epics.md",
+    "delivery": "one PR for E4.1; owner writes all red tests, then one fresh coder per story",
     "watch": "see 04_plan.md"
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "skeleton and types",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "lexer green (lex 9 tests)",
+      "at": "2026-12-10T17:12:57+01:00",
+      "started": "2026-12-10T17:12:57+01:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "extract items and tasks",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "parser and tree green (parse 9 tests)",
+      "at": "2026-12-10T17:12:57+01:00",
+      "started": "2026-12-10T17:12:57+01:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "agents sheet.rs moves onto the crate",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "canonical form and hashes green (canon 6 tests)",
+      "at": "2026-12-10T17:12:57+01:00",
+      "started": "2026-12-10T17:12:57+01:00"
     }
   }
 }

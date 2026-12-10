@@ -91,6 +91,7 @@ dependencies = [
  "arbitre-calendar",
  "arbitre-codegraph",
  "arbitre-core",
+ "arbitre-ctdd",
  "arbitre-diff",
  "arbitre-inbox",
  "arbitre-memory",
@@ -154,11 +155,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "arbitre-ctdd"
+version = "0.1.0"
+dependencies = [
+ "sha2",
+]
+
+[[package]]
 name = "arbitre-diff"
 version = "0.1.0"
 dependencies = [
  "arbitre-codegraph",
  "arbitre-core",
+ "arbitre-ctdd",
  "proptest",
  "sha2",
  "toml_edit",

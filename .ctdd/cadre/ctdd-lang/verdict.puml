@@ -1,0 +1,12 @@
+@startuml verdict
+skinparam dpi 160
+skinparam shadowing false
+[*] --> Compiled : compile
+Compiled --> MISSING : no tagged check
+Compiled --> DRIFT : law hash != .spec hash
+DRIFT --> Compiled : compile again
+Compiled --> Run : verify runs the checks
+Run --> FAIL : a check fails
+Run --> VACUOUS : activations < min\nor an example never hit
+Run --> PASS : green, enough activations,\nevery example hit
+@enduml

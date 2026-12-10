@@ -26,11 +26,13 @@ Method per epic: the owner session writes each story's skeleton and its red test
 
 ## Epics, stories, tasks
 ### E4.1 The compiler (`crates/ctdd`, new pure crate; audit order 1)
-- ST-130 extract the story contract (light): T-1 skeleton, T-2 extraction, T-3 agents `sheet.rs` onto the crate.
-- ST-131 100 percent traceability matrix (full): T-1 trace pass, T-2 wire into sheet and da submits, T-3 contract.
-- ST-132 skeleton_lock seals the red tests (full): T-1 locks, T-2 seal at skeleton end, T-3 verify in code, T-4 wire.
-- ST-133 compiled contract for Decision-Diff (light): T-1 compile, T-2 `ctdd.compile` action.
-- Closing: the coder receives the committed skeletons of `crates/ctdd` and agents precheck, all red tests of ST-130..133, order 130, 131, 132, 133, "make green, touch no test", and reads skeleton and tests only.
+Replanned on 2026-12-10 from the language design `.ctdd/cadre/ctdd-lang/lang.md` (decisions L-1 to L-25, two spikes in `ctdd-lang/spike/`). The old markdown extractor plan (ST-130 to ST-133 of PR #384) is withdrawn; its ids are reused, ST-163 is new.
+- ST-130 the `.law` front end: T-1 crate and lexer, T-2 parser and tree, T-3 canonical form and hashes.
+- ST-131 static checks: T-1 sorts, T-2 model and steps, T-3 exploration and findings (model checking).
+- ST-132 binding and `.spec`: T-1 codegraph members and law tags, T-2 port and resolution, T-3 traceability and drift (story task parsing moves from `agents/sheet.rs`), T-4 `.spec` printer and boundary examples, T-5 `arbitre law compile` and the agents sheet precheck.
+- ST-133 runtime and verdicts: T-1 `law::when` / `law::examples` (feature `rt`), T-2 verdicts, T-3 `arbitre law verify`.
+- ST-163 lock and contract: T-1 `skeleton_lock` (sealed tests by codegraph `body_hash`, law files by hash, red check), T-2 check at code submit (`verify_task_bounds` for files), T-3 compiled contract and `rule_untested` in Decision-Diff.
+- Method (as chantier 3): one owner session writes every skeleton and red test of the epic, story by story, in red commits; then one fresh coder per story, in order 130, 131, 132, 133, 163, each reading only its plan, its red commit and the `lang.md` sections its plan names. One PR for the epic.
 
 ### E4.2 Governance and confinement (`crates/agents`, audit order 2)
 - ST-134 store keys scoped by project (light): T-1 helper, T-2 chantier and phase_verdict, T-3 epic and milestone, T-4 legacy adoption.
@@ -50,21 +52,32 @@ Method per epic: the owner session writes each story's skeleton and its red test
 ## Dependencies on other chantiers
 | Story | Needs | Kind |
 |---|---|---|
-| ST-130, 131, 134, 135, 137 | nothing | free to start now |
-| ST-132 | chantier 2 `body_hash` and `verify_task_bounds` | soft: text normaliser until then (RG-132-4) |
-| ST-133 | chantier 1 Dispatcher (action only); chantier 2 consumes the output | soft |
+| ST-130, 131 | nothing | free to start now |
+| ST-132 | ST-130, 131; codegraph (chantier 2) | hard |
+| ST-133 | ST-132 | hard |
+| ST-163 | ST-132; chantier 2 `verify_task_bounds`, `body_hash` (on `main`) | hard |
+| ST-134, 135, 137 | nothing | free to start now |
 | ST-136 | chantier 1 `Principal` and unified `Dispatcher` | hard |
 | ST-138 | ST-137; chantier 2 `fan_in` | `fan_in` soft (`None` gives Tier 2) |
-| ST-139 | ST-130, ST-132, chantier 2 `code.slice`, chantier 3 `memory.context_for` | hard for real sources, fakes before |
+| ST-139 | ST-132 (task parsing), ST-163 (lock), chantier 2 `code.slice`, chantier 3 `memory.context_for` | hard; its plan cites the old ST-130/132 and is redone before it starts |
 
-Suggested order: 130, 131, 135, 134, 137, 132, 133, 138, 136 (after chantier 1), 139 (after 2 and 3).
+Suggested order: E4.1 (130, 131, 132, 133, 163), then 135, 134, 137, 138, 136, 139.
 
 ## Open questions for the pilot
-1. `crates/ctdd` is a pure foundation-level crate used by `agents` and `cli`: acceptable under "modules depend on the foundation only"? (Plan assumes yes, a foundation amendment.)
+1. `crates/ctdd` is a pure foundation-level crate used by `agents`, `cli` and `diff` (ST-163): acceptable under "modules depend on the foundation only"? (Plan assumes yes, a foundation amendment; it depends on `sha2` only.)
 2. Tier 3 default: audit says opus/high, standing rule says Opus at effort medium; plan defaults `opus/medium`, settable (ST-138).
 3. `libc` in `crates/agents` for the group kill: plan avoids it (`process_group` plus `kill`); say if you prefer the crate.
 4. Does `claude --bg --resume <ref> -- <message>` accept `--`? Needs a live check before ST-135 T-2 merges.
 5. Under ST-136 a no-session CLI is `LocalCli`, not the pilot: chantier 5 must give the pilot's terminal a path to orchestrator threads.
 6. Fan-in threshold (`HIGH_FAN_IN = 3`) and Tier 1 for `Std` zones with zero callers (the audit is ambiguous) are my choices.
-7. `verify_task_bounds` owner: chantier 2 (diff) or ST-132 (ctdd)? Plan writes it in ctdd and delegates when chantier 2 lands.
-8. `03_architecture.md` compile: plan stops at task `Files`/`Symbols` scope; the audit gives no richer grammar.
+7. Resolved: `verify_task_bounds` stays in `crates/diff` (chantier 2, on `main`); ST-163 calls it.
+8. Resolved: the language is `lang.md`; tasks keep `Files` and cite law ids.
+
+## E4.1: for the pilot at the end (2026-12-10)
+- Decisions taken while coding, recorded in `lang.md`: `from_code` kind for an equality with no evidence (no `sort_unknown` in pass 2); `\rigor` in the `.spec` header; `\at` for absolute deadlines (L-21, 45 keywords); path deadlines have no static probes (lang 8).
+- `\unless` after an invariant's scope canonicalizes as `\except`: the two give one hash (lang 4.4 gives them one meaning).
+- `law compile` writes the `.spec` despite name or trace errors and prints them; `--check` refuses on any error, drift or missing `.spec`.
+- `law verify` runs `cargo clean -p <crate>` when the target directory lies outside the repository (a same-named test binary is otherwise reused across repositories); it slows a shared target directory.
+- `skeleton_lock` is written to the copy's `state.json`; the skeleton session must commit it, since the code submit reads it at the skeleton's base commit. `run_sealed` (one `cargo test` per sealed test) has no end-to-end test yet.
+- `rule_untested` matches a check to its symbol by suffix in `diff/summary.rs` (`ponytail:`): two tests with the same local path in two crates would collide.
+- ST-139 (prompt pack) still cites the old ST-130/132 and must be planned again.

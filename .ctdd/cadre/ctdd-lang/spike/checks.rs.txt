@@ -1,0 +1,15 @@
+// Spike sketch, not compiled: REF-04 as a tagged check with the runtime.
+// CTDD: REF-04
+#[test]
+fn a_note_over_500_characters_is_refused_never_cut() {
+    for n in [0, 1, 499, 500, 501, 502, 1000, 4000, 250, 499] {
+        let note = "x".repeat(n);
+        let c = waiting_plan();
+        let r = c.decide_with("resume", &note, 9);
+        if law::when("REF-04", note.chars().count() > 500) {
+            assert_eq!(r.unwrap_err().code, PHASE_INVALID);
+        } else {
+            assert!(r.is_ok());
+        }
+    }
+}

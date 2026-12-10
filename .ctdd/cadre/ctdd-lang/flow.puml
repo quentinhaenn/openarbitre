@@ -1,0 +1,25 @@
+@startuml flow
+skinparam dpi 160
+skinparam shadowing false
+left to right direction
+actor Human
+file "laws/<domain>.law" as law
+file "laws/<domain>.spec" as spec
+database "codegraph index" as cg
+file "tests // CTDD: <id>" as tests
+file "target/law-hits/*.jsonl" as hits
+component "arbitre law compile" as compile
+component "arbitre law verify" as verify
+component "arbitre law lock" as lock
+Human --> law : writes
+law --> compile
+cg --> compile : names, tags
+compile --> spec : generates
+compile --> Human : static diagnostics,\nmodel checking
+tests --> hits : law::when counts
+spec --> verify
+hits --> verify
+verify --> Human : PASS / FAIL / VACUOUS /\nMISSING / DRIFT
+cg --> lock : body_hash of red tests
+lock --> "state.json" : skeleton_lock
+@enduml

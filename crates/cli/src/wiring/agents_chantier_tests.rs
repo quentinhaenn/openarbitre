@@ -1476,6 +1476,26 @@ fn a_sheet_with_a_file_that_has_no_zone_is_refused_precheck_failed() {
     assert!(rec.history.iter().all(|e| e.kind != "submitted"));
 }
 
+/// ST-132 T-5 (red): laws/ defines REF-01 and REF-02, the base has no `.spec`, the tasks cite REF-02 only.
+#[test]
+fn a_sheet_leaving_a_new_law_rule_unplanned_is_refused_rule_not_planned() {
+    let f = fx_builtin("pre-sheet-law");
+    f.sheet_repo(STD_X);
+    let law = "\\domain pricing\n\n\\refusal REF-01 \"a\"\n\\when discount > 50%\n\\reject \\with x\n\n\\refusal REF-02 \"b\"\n\\when discount > 80%\n\\reject \\with y\n";
+    f.write_copy("laws/pricing.law", law);
+    f.write_copy(
+        ".ctdd/stories/ST-9/01_story.md",
+        "**T-1 t**\n- Rules: REF-02\n- Files: crates/a/src/x.rs\n- Reuse: y\n",
+    );
+    f.commit_copy("law");
+    let why = f.submit_as("s-1").unwrap_err();
+    assert_eq!(why.id(), "precheck_failed");
+    let m = why.message();
+    assert!(m.contains("rule_not_planned"), "{m}");
+    assert!(m.contains("REF-01"), "{m}");
+    assert!(!m.contains("REF-02"), "{m}");
+}
+
 #[test]
 fn a_passing_sheet_stores_the_head_as_the_submit_base() {
     let f = fx_builtin("pre-sheet-ok");
@@ -1629,5 +1649,199 @@ fn extend_cap_goes_with_resume_or_back_only_and_never_with_a_session() {
     let a = all.iter().find(|a| a.name == DECIDE).unwrap();
     for who in [Author::CliUser, Author::Assistant, Author::System] {
         assert_eq!(check_pilot(a, who).unwrap_err().id(), "pilot_only");
+    }
+}
+
+// ---- ST-163: the skeleton lock and the code-submit check (red until the coder) ----
+
+mod lock {
+    use super::super::{code_violations, lock_from_json, seal_skeleton, store_lock};
+    use super::{git, rev};
+    use arbitre_codegraph::{extract_rust, rust::items::sha256_hex};
+    use arbitre_ctdd::lock::{Kind, Lock, Ran, RunResult, Sealed, Violation};
+    use std::path::{Path, PathBuf};
+
+    const LAW: &str = include_str!("../../../ctdd/tests/laws/pricing.law");
+    const SPEC: &str = include_str!("../../../ctdd/tests/laws/pricing.spec");
+    const TEST_FILE: &str = "crates/a/tests/t.rs";
+    const TEST_SRC: &str =
+        "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    assert!(false);\n}\n";
+    const SYMBOL: &str = "crates/a/tests/t.rs#discount_above_half_is_refused";
+    const STATE: &str = "{\"tasks\": {\"T-1\": {\"status\": \"done\"}}}\n";
+
+    fn repo(tag: &str, files: &[(&str, &str)]) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("arbitre-st163-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        git(&d, &["init", "-q", "-b", "main"]);
+        commit(&d, files, "base");
+        d
+    }
+
+    fn commit(d: &Path, files: &[(&str, &str)], msg: &str) -> String {
+        for (rel, text) in files {
+            let p = d.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+        git(d, &["add", "-A"]);
+        git(d, &["commit", "-q", "-m", msg]);
+        rev(d)
+    }
+
+    /// The body hash codegraph gives the test `name` of `src`.
+    fn body_hash(src: &str, name: &str) -> String {
+        let idx = extract_rust(src);
+        let sym = idx
+            .symbols
+            .iter()
+            .find(|s| s.symbol_id == name)
+            .expect("symbol");
+        sym.body_hash.clone()
+    }
+
+    fn cited() -> Vec<String> {
+        vec!["REF-01".into()]
+    }
+
+    fn skeleton_files() -> [(&'static str, &'static str); 4] {
+        [
+            ("laws/pricing.law", LAW),
+            ("laws/pricing.spec", SPEC),
+            (TEST_FILE, TEST_SRC),
+            (".ctdd/stories/ST-9/state.json", STATE),
+        ]
+    }
+
+    fn viol(subject: &str, kind: Kind, detail: &str) -> Violation {
+        Violation {
+            subject: subject.into(),
+            kind,
+            detail: detail.into(),
+        }
+    }
+
+    #[test]
+    fn a_skeleton_with_a_passing_sealed_test_is_refused_vacuous_red() {
+        let d = repo("vacuous", &skeleton_files());
+        let head = rev(&d);
+        let passes = |_: &Path, t: &[Sealed]| {
+            t.iter()
+                .map(|s| RunResult {
+                    test: s.symbol.clone(),
+                    outcome: Ran::Passed,
+                })
+                .collect()
+        };
+        let got = seal_skeleton(&d, &head, &cited(), &passes).unwrap_err();
+        assert_eq!(got, [viol(SYMBOL, Kind::VacuousRed, "")]);
+    }
+
+    #[test]
+    fn an_all_red_skeleton_is_sealed_with_real_body_hashes_and_file_hashes() {
+        let d = repo("red", &skeleton_files());
+        let head = rev(&d);
+        let fails = |_: &Path, t: &[Sealed]| {
+            t.iter()
+                .map(|s| RunResult {
+                    test: s.symbol.clone(),
+                    outcome: Ran::Failed,
+                })
+                .collect()
+        };
+        let got = seal_skeleton(&d, &head, &cited(), &fails).unwrap();
+        let hash = body_hash(TEST_SRC, "discount_above_half_is_refused");
+        assert_eq!(
+            got.tests,
+            [Sealed {
+                symbol: SYMBOL.into(),
+                body_hash: hash
+            }]
+        );
+        let files = [
+            ("laws/pricing.law".to_string(), sha256_hex(LAW.as_bytes())),
+            ("laws/pricing.spec".to_string(), sha256_hex(SPEC.as_bytes())),
+        ];
+        assert_eq!(got.files, files);
+    }
+
+    #[test]
+    fn lock_round_trips_through_json() {
+        let d = repo("round", &[(".ctdd/stories/ST-9/state.json", STATE)]);
+        let lock = Lock {
+            tests: vec![Sealed {
+                symbol: SYMBOL.into(),
+                body_hash: "h1".into(),
+            }],
+            files: vec![("laws/pricing.law".into(), "h2".into())],
+        };
+        let path = d.join(".ctdd/stories/ST-9/state.json");
+        store_lock(&d, "ST-9", &lock).unwrap();
+        let once = std::fs::read_to_string(&path).unwrap();
+        store_lock(&d, "ST-9", &lock).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), once);
+        assert_eq!(lock_from_json(&once), Some(lock));
+        assert!(once.contains("\"T-1\""), "{once}");
+    }
+
+    fn law_repo(tag: &str) -> (PathBuf, String) {
+        let files = [
+            ("laws/chantier.law", "one\n"),
+            ("crates/a/src/x.rs", "fn x() {}\n"),
+        ];
+        let d = repo(tag, &files);
+        let base = rev(&d);
+        (d, base)
+    }
+
+    fn lock_of_law() -> Lock {
+        Lock {
+            tests: vec![],
+            files: vec![("laws/chantier.law".into(), sha256_hex(b"one\n"))],
+        }
+    }
+
+    #[test]
+    fn the_law_is_locked() {
+        let (d, base) = law_repo("law");
+        let head = commit(&d, &[("laws/chantier.law", "two\n")], "edit the law");
+        let allowed = ["crates/a/src/x.rs".to_string()];
+        let got = code_violations(&d, "ST-9", &lock_of_law(), (&base, &head), &allowed);
+        assert_eq!(got, [viol("laws/chantier.law", Kind::LawLocked, "")]);
+    }
+
+    #[test]
+    fn outside_the_plan() {
+        let (d, base) = law_repo("outside");
+        let changes = [
+            ("crates/b/src/y.rs", "fn y() {}\n"),
+            ("crates/a/src/x.rs", "fn x() { 1; }\n"),
+            (".ctdd/stories/ST-9/state.json", STATE),
+            ("Cargo.lock", "# lock\n"),
+        ];
+        let head = commit(&d, &changes, "code");
+        let allowed = ["crates/a/src/x.rs".to_string()];
+        let got = code_violations(&d, "ST-9", &lock_of_law(), (&base, &head), &allowed);
+        assert_eq!(got, [viol("crates/b/src/y.rs", Kind::FileOutside, "")]);
+    }
+
+    #[test]
+    fn an_edited_sealed_test_is_found_by_its_body_hash_in_the_head() {
+        let d = repo("edited", &skeleton_files());
+        let base = rev(&d);
+        let lock = Lock {
+            tests: vec![Sealed {
+                symbol: SYMBOL.into(),
+                body_hash: body_hash(TEST_SRC, "discount_above_half_is_refused"),
+            }],
+            files: vec![],
+        };
+        let edited = TEST_SRC.replace("assert!(false)", "assert!(true)");
+        let head = commit(&d, &[(TEST_FILE, &edited)], "weaken the test");
+        let allowed = [TEST_FILE.to_string()];
+        let got = code_violations(&d, "ST-9", &lock, (&base, &head), &allowed);
+        let now = body_hash(&edited, "discount_above_half_is_refused");
+        let detail = format!("{} -> {now}", lock.tests[0].body_hash);
+        assert_eq!(got, [viol(SYMBOL, Kind::SealedChanged, &detail)]);
     }
 }

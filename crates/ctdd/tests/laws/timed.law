@@ -1,0 +1,12 @@
+% A pending gesture settles or expires: a temporal rule armed at creation.
+\domain timed
+\rigor Std
+
+\transition TR-01 "A gesture settles"
+\initial g.status = Pending
+\allow g.status Pending \becomes Done
+
+\temporal TMP-01 "A pending gesture expires"
+\when g \created
+\expires_in 2h \unless g.status = Done
+\then g.status \becomes Expired

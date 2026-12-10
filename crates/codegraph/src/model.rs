@@ -32,6 +32,13 @@ pub struct Span {
     pub end_line: usize,
 }
 
+/// A struct field or an enum variant; `ty` is the field type as written (whitespace-normalized), empty for variants and unit fields.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Member {
+    pub name: String,
+    pub ty: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SymbolNode {
     /// `path` joined by `::`; an impl block is `impl Trait for Type` / `impl Type`.
@@ -46,8 +53,10 @@ pub struct SymbolNode {
     /// SHA-256 hex of the body's token stream, comments and whitespace excluded.
     pub body_hash: String,
     pub is_test: bool,
-    /// `RG-n` ids from `// CTDD: RG-n` comments directly above a test.
+    /// Law ids (`RG-n`, `INV-n`, `REF-n`, ...) from `// CTDD:` comments directly above a test.
     pub tags: Vec<String>,
+    /// Field names of a struct, variant names of an enum, in source order; empty otherwise.
+    pub members: Vec<Member>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

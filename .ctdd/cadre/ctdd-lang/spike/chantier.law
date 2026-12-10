@@ -1,0 +1,52 @@
+% Spike: the phase cycle of a work item (crates/agents/src/chantier.rs), written in .law v0.
+% Rewritten in v1 after the findings (F-1, F-3, L-23); findings.md keeps the v0 gaps.
+% Brute-forced on 0 to 8 phases: 2n+1 states reached, INV-01 holds in all, all four states used.
+\domain chantier
+\rigor Full
+
+\transition TR-01 "Life of the phases of a work item"
+\forall phase \in work_item.phases
+\initial (count(x \in work_item.phases : x \precedes phase) = 0 \implies phase.state = InProgress)
+\and (count(x \in work_item.phases : x \precedes phase) > 0 \implies phase.state = Closed)
+\allow phase.state InProgress \becomes ToValidate \when phase.pilot
+\allow phase.state InProgress \becomes Validated
+\and \forall x \in work_item.phases \when phase \precedes x \and count(y \in work_item.phases : phase \precedes y \and y \precedes x) = 0 : x.state \becomes InProgress
+\when \not phase.pilot
+\allow phase.state ToValidate \becomes Validated
+\and \forall x \in work_item.phases \when phase \precedes x \and count(y \in work_item.phases : phase \precedes y \and y \precedes x) = 0 : x.state \becomes InProgress
+\allow phase.state ToValidate \becomes InProgress
+\allow phase.state Validated \becomes InProgress
+\and \forall x \in work_item.phases \when phase \precedes x : x.state \becomes Closed
+
+\invariant INV-01 "A validated prefix, at most one open phase, the rest closed"
+\forall work_item \forall p \in work_item.phases \forall q \in work_item.phases
+\ensure (p \precedes q \and q.state != Closed \implies p.state = Validated)
+\and (count(x \in work_item.phases : x.state != Validated) = 0
+\or count(x \in work_item.phases : x.state \in [InProgress, ToValidate]) = 1)
+
+\policy POL-01 "Only the pilot decides on a phase"
+\only Pilot \may decide(phase)
+\only Pilot \may reopen(phase)
+\forbid Agent \from decide(phase)
+% Works in v0: data-driven rights go in the \when of a grant
+\only Agent \may submit(phase) \when allowed(role, phase)
+
+\refusal REF-01 "An ended work item takes no transition"
+\when work_item.end != None
+\reject \with chantier_ended
+
+\refusal REF-02 "Submit only from an allowed role, on an open phase"
+\when \not allowed(role, phase) \or phase.state != InProgress
+\reject \with phase_transition_refused
+
+\refusal REF-03 "A note goes with resume or send back only"
+\when option = Validate \and \not empty(note)
+\reject \with phase_invalid
+
+\refusal REF-04 "A note is at most 500 characters, refused, never cut"
+\when length(note) > 500
+\reject \with phase_invalid
+
+\refusal REF-05 "No merge go before every phase is validated"
+\when \not all_validated(work_item)
+\reject \with phase_not_validated
