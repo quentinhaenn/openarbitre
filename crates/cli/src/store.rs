@@ -107,13 +107,16 @@ pub fn map_store(e: StoreError) -> ActionError {
     ActionError::tool_error(id, msg)
 }
 
-/// `ApplyError` → `ToolError`: `Rejected` → `write_rejected`, `Store` → `map_store`.
+/// `ApplyError` → `ToolError`: `Rejected` → `write_rejected`, `Store` → `map_store`; `Violated` → refusal `kg_constraint`.
 pub fn map_apply(e: ApplyError) -> ActionError {
     match e {
         ApplyError::Rejected(r) => {
             ActionError::tool_error("write_rejected", format!("write rejected: {r:?}"))
         }
         ApplyError::Store(s) => map_store(s),
+        ApplyError::Violated(v) => {
+            ActionError::refusal("kg_constraint", format!("graph constraint broken: {v:?}"))
+        }
     }
 }
 

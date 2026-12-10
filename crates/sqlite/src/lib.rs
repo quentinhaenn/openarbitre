@@ -1,5 +1,6 @@
 //! SQLite adapter of the `Store` port, layout v1 (ST-02 archi "SQLite adapter"; plan P-1, P-7 to P-11).
 
+mod edge;
 mod facet;
 mod index;
 
@@ -19,6 +20,8 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, Transactio
 
 /// `(category, field, normal, key, id)` of the facet index.
 pub type FacetRow = (String, String, bool, String, String);
+/// `(node, scope, rel, dir, class, other)` of the adjacency index, as text (`dir`: `out`/`in`).
+pub type EdgeRow = (String, String, String, String, String, String);
 
 /// Opening options.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,6 +60,8 @@ pub struct SqliteStore {
     device: DeviceId,
     /// First `Corrupted` seen; returned by every later operation (RG-ST02-7.2).
     poisoned: RefCell<Option<Damage>>,
+    /// Adjacency rows inserted plus deleted by the last write (test hook).
+    edge_work: std::cell::Cell<usize>,
 }
 
 /// `PRAGMA application_id` of a store ("ARBT").
@@ -166,10 +171,12 @@ impl SqliteStore {
         }
         index::ensure(&mut conn, device)?;
         facet::ensure(&mut conn, device)?;
+        edge::ensure(&mut conn, device)?;
         Ok(Self {
             conn: RefCell::new(conn),
             device,
             poisoned: RefCell::new(None),
+            edge_work: std::cell::Cell::new(0),
         })
     }
 
@@ -686,6 +693,7 @@ impl Store for SqliteStore {
         }
         self.exec(TransactionBehavior::Immediate, |tx| {
             let k = clock(tx)?;
+            let before = edge::before(tx, changes)?;
             let known = known(tx, changes.iter().map(|c| c.record.clone()))?;
             let mut log = rebuild(self.device, k, &known).map_err(StoreError::Corrupted)?;
             let (writes, k) = stamp_local(&mut log, pt, changes).map_err(ApplyError::Rejected)?;
@@ -695,6 +703,12 @@ impl Store for SqliteStore {
             set_clock(tx, k)?;
             index::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
             facet::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
+            let (rows, found) = edge::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
+            let fresh: Vec<_> = found.into_iter().filter(|v| !before.contains(v)).collect();
+            if !fresh.is_empty() {
+                return Err(ApplyError::Violated(fresh));
+            }
+            self.edge_work.set(rows);
             Ok(writes)
         })
     }
@@ -715,6 +729,8 @@ impl Store for SqliteStore {
             set_clock(tx, got.clock)?;
             index::upkeep(tx, self.device, got.new.iter().map(|w| &w.record))?;
             facet::upkeep(tx, self.device, got.new.iter().map(|w| &w.record))?;
+            let (rows, _) = edge::upkeep(tx, self.device, got.new.iter().map(|w| &w.record))?;
+            self.edge_work.set(rows);
             Ok(got.report)
         })
     }
@@ -798,6 +814,24 @@ impl RecordIndex for SqliteStore {
     }
 }
 
+impl arbitre_core::EdgeIndex for SqliteStore {
+    async fn next(
+        &self,
+        bucket: &arbitre_core::Bucket<'_>,
+        after: Option<&arbitre_core::Row>,
+    ) -> Result<Option<arbitre_core::Row>, StoreError> {
+        self.read(|tx| edge::next(tx, bucket, after))
+    }
+
+    async fn node_info(&self, id: &str) -> Result<Option<arbitre_core::NodeInfo>, StoreError> {
+        self.read(|tx| edge::node_info(tx, id))
+    }
+
+    async fn violations(&self) -> Result<Vec<arbitre_core::Violation>, StoreError> {
+        self.read(|tx| edge::violations(tx, self.device))
+    }
+}
+
 impl TextIndex for SqliteStore {
     async fn search(&self, q: &TextQuery<'_>) -> Result<Vec<Hit>, StoreError> {
         self.read(|tx| index::search(tx, q))
@@ -813,6 +847,23 @@ impl SqliteStore {
     /// Test hook: rows of the facet index, sorted.
     pub fn facets(&self) -> Result<Vec<FacetRow>, StoreError> {
         self.read(facet::rows)
+    }
+
+    /// Test hook: rows of the adjacency index as text, `(node, scope, rel, dir, class, other)` sorted.
+    pub fn edge_rows(&self) -> Result<Vec<EdgeRow>, StoreError> {
+        self.read(edge::rows)
+    }
+
+    /// Test hook: `adj` rows inserted plus rows deleted by the last write's upkeep.
+    pub fn edge_upkeep_rows(&self) -> usize {
+        self.edge_work.get()
+    }
+
+    /// Empties the adjacency index and refills it from the log.
+    pub fn rebuild_edges(&self) -> Result<(), StoreError> {
+        self.exec(TransactionBehavior::Immediate, |tx| {
+            edge::reindex_all(tx, self.device)
+        })
     }
 
     /// Empties the facet index and refills it from the log.

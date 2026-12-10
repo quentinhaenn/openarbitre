@@ -1,5 +1,5 @@
 {
-  "feature": "ST-121 \u2014 knowledge graph v2, index and traversal",
+  "feature": "ST-121 — knowledge graph v2, index and traversal",
   "started_at": "2026-12-10T00:00:00+00:00",
   "source": ".ctdd/cadre/kg-model (pilot, 2026-12-09/10)",
   "cycle": "full",
@@ -38,12 +38,16 @@
   "ddd_zone": "full",
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "port and index upkeep"
+      "status": "done",
+      "note": "port and index upkeep",
+      "started": "2026-12-10T00:39:13+01:00",
+      "at": "2026-12-10T00:48:41+01:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "constraints in the transaction"
+      "status": "done",
+      "note": "constraints in the transaction",
+      "started": "2026-12-10T00:39:13+01:00",
+      "at": "2026-12-10T00:48:41+01:00"
     },
     "T-3": {
       "status": "todo",

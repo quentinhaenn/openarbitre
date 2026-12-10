@@ -28,3 +28,6 @@ The project registry (`project.set/list/remove`) and membership (`membership.rs`
 - Interface: `Knowledge.tsx`, the questions screen and the agents setup (`setup.ts` publishes through `arbitre.memory.assert`) call v1 actions; they break until chantier 6, which rebuilds them on the v2 actions.
 - `code.slice` and the prompt pack calling `context_for`: chantier 4.
 - Promotion of a project node to the environment: no relation in the model yet; added when a use needs it.
+
+## For the pilot at the end of the chantier
+- ST-121 part 1: a local `supersedes` write that re-keys a chain already involved in a merged violation is refused as if the violation were new (SQLite collects the "before" set from the triples the write touches, not from the whole chain). Withdrawing a node, the tested way to resolve, works. Options: widen the "before" set to the re-keyed chain, or accept.

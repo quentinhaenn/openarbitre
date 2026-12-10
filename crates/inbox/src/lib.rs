@@ -247,6 +247,9 @@ fn apply_error(e: ApplyError) -> ActionError {
         ApplyError::Rejected(r) => {
             ActionError::tool_error("write_rejected", format!("write rejected: {r:?}"))
         }
+        ApplyError::Violated(v) => {
+            ActionError::tool_error("write_rejected", format!("write rejected: {v:?}"))
+        }
     }
 }
 
