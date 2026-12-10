@@ -22,6 +22,9 @@ No skeleton: this story removes code. Run order: `cargo test -p arbitre --all-fe
 - `crates/cli/tests/pilot_only/base.txt`: the six v1 pilot-only names removed (`answer`, `question.list`, `question.show`, `seen`, `vocabulary.set`, `vocabulary.remove`); red until the actions go.
 - `crates/sqlite/tests/noop.rs` `index_version_bump_rebuilds_on_open`: written on a `kg-node` instead of v1 `item` + `knowledge` records (green before and after).
 
+## Search-engine tests ported onto `kg-node`
+`crates/sqlite/tests/kg_text_engine.rs`, 19 tests, all green now (the FTS table already indexes `kg-node`), ported from `crates/sqlite/tests/index.rs`: trigram FTS5 available, word variant and accent, partition isolation, withdrawn hidden / restore (via `kg-trace` records), short-word bounded scan, 45 matches in pages of 20, pagination stable for any page size (proptest), index equals its rebuild (proptest, add/withdraw/restore), entry carries scope/withdrawal/text, non-node record not indexed, old index version dropped and refilled, reopen is no layout damage, failed write leaves log and index in step (full VFS), short words match any, unicode lowercase, short word ignored next to long, scan pagination with `after`, scan no match, FTS unicode and OR. Dropped (v1 records only): searching by kind names, kinds in the entry text, retitle through `item` titles. `index.rs` is deleted by the coder only after this file is in the tree (brief item 23).
+
 ## Decided here, not in the story
 - `setup::ALLOWED` loses `arbitre.memory.vocabulary` (no v2 counterpart: the TBox is fixed); 5 entries.
 - `setup::KINDS` is left as is (see the brief, item 11): the kinds are the setup page's payload, not memory actions.
