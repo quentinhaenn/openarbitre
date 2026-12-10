@@ -255,7 +255,7 @@ One file per domain, deterministic (sorted, no time stamps), same lexical family
 \checks rust:pricing::tests::discount_above_half_is_refused
 ```
 
-`\example` lines are boundary cases computed from the comparisons: the constant and one step on each side that changes the outcome, marked `in` when the guard holds and `out` when it does not; a deadline gives `t - 1ms`, `t`, `t + 1ms`. The other terms of the guard are the test's to fill. They are the brief's "examples and counterexamples at lock": the runtime hands them to the check (`law::examples`, L-24), and an example never read is `VACUOUS`, which catches a check that tests another threshold than the law's.
+`\example` lines are boundary cases computed from the comparisons: the constant and one step on each side that changes the outcome, marked `in` when the guard holds and `out` when it does not; a literal deadline gives `t - 1ms`, `t`, `t + 1ms`. A deadline given by a path (`\expires_in run.limit`, `\at window.resets_at`) has no value before run time: the `.spec` lists no probe for it, and its check probes around the value it reads (`ponytail:` runtime probes recorded by `law::when` if an unprobed path deadline ever slips through). The other terms of the guard are the test's to fill. They are the brief's "examples and counterexamples at lock": the runtime hands them to the check (`law::examples`, L-24), and an example never read is `VACUOUS`, which catches a check that tests another threshold than the law's.
 
 # 9. Verification
 
