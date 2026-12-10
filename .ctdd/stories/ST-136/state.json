@@ -1,5 +1,5 @@
 {
-  "feature": "ST-136 \u2014 agents: confinement gates live in the dispatcher",
+  "feature": "ST-136 — agents: confinement gates live in the dispatcher",
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "full",
@@ -22,6 +22,9 @@
     },
     "6_skeleton": {
       "status": "done"
+    },
+    "7_implementation": {
+      "status": "done"
     }
   },
   "plan": {
@@ -31,14 +34,14 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "gate moves into Dispatcher::call",
-      "at": "2026-12-10T00:00:00+00:00"
+      "status": "done",
+      "note": "gate in Dispatcher::call; MCP setup_gate removed; identity_mismatch on agents.* passes to the handler (records the refusal)",
+      "at": "2026-12-10T23:40:00+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "orchestrator thread is pilot_only",
-      "at": "2026-12-10T00:00:00+00:00"
+      "status": "done",
+      "note": "THREAD pilot(mutating(..)) (catalogue: pilot_only needs mutating); in-handler check and THREAD_FORBIDDEN deleted",
+      "at": "2026-12-10T23:40:00+00:00"
     }
   }
 }

@@ -40,7 +40,6 @@ pub const ORCHESTRATOR_EXISTS: &str = "orchestrator_exists";
 pub const USE_ORCHESTRATOR_START: &str = "use_orchestrator_start";
 pub const NOT_ORCHESTRATOR: &str = "not_orchestrator";
 pub const SAY_INVALID: &str = "say_invalid";
-pub const THREAD_FORBIDDEN: &str = "thread_forbidden";
 pub const ORCHESTRATOR_NO_MERGE: &str = "orchestrator_no_merge";
 pub const ORCHESTRATOR_UNKNOWN: &str = "orchestrator_unknown";
 pub const RELAY_UNKNOWN: &str = "relay_unknown";

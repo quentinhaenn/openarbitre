@@ -3,16 +3,13 @@
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+#[cfg(all(test, feature = "test-actions"))]
 use arbitre_agents::{setup, triage};
-use arbitre_core::{
-    ActionDescriptor, ActionError, Author, ModuleStore, Principal, Value, decode, encode,
-};
-use arbitre_sqlite::SqliteStore;
+use arbitre_core::{ActionDescriptor, ActionError, Author, Principal, Value, decode, encode};
 use serde_json::{Value as Json, json};
 
 use super::tools;
 use crate::cli::Outcome;
-use crate::clock::SystemClock;
 use crate::dispatch::{self, InputKind, PrepareError};
 use crate::modules::{self, Modules};
 use crate::store;
@@ -116,7 +113,6 @@ fn run(
         None => store::open(&located.path?)?,
     };
     catch_unwind(AssertUnwindSafe(|| {
-        setup_gate(modules, &store, &action.name, &principal)?;
         crate::call::call(action, input, Author::Assistant, modules, &store)
     }))
     .unwrap_or_else(|_| {
@@ -125,32 +121,6 @@ fn run(
             "crash; details on standard error",
         ))
     })
-}
-
-/// A verified session of role `setup` reaches `setup::ALLOWED` only (ST-78 RG-78-3, deny by default);
-/// one of role `inbox-triager` reaches `triage::ALLOWED` only, and no other proposes (ST-94).
-fn setup_gate(
-    modules: &Modules,
-    store: &SqliteStore,
-    action: &str,
-    principal: &Principal,
-) -> Result<(), ActionError> {
-    let Some(me) = principal.session().map(String::from) else {
-        return Ok(());
-    };
-    if !modules::ids(modules).contains(&"agents") {
-        return Ok(());
-    }
-    let view = ModuleStore::new(store, "agents", Author::Assistant, &SystemClock);
-    if store::block_on(modules::is_setup(&view, Some(&me)))?? {
-        return setup::check_allowed(action).map_err(|r| ActionError::refusal(r.id, r.message));
-    }
-    match store::block_on(modules::role_of(&view, Some(&me)))?? {
-        Some(role) => {
-            triage::check_confined(&role, action).map_err(|r| ActionError::refusal(r.id, r.message))
-        }
-        None => Ok(()),
-    }
 }
 
 #[cfg(all(test, feature = "test-actions"))]
