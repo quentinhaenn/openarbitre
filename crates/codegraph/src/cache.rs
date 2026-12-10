@@ -259,6 +259,7 @@ fn decode_symbol(v: &Value) -> Option<SymbolNode> {
         body_hash: v["body_hash"].as_str()?.to_owned(),
         is_test: v["test"].as_bool()?,
         tags: strings(&v["tags"])?,
+        members: Vec::new(), // ST-132 T-1
     })
 }
 

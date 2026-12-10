@@ -97,6 +97,7 @@ fn node(
         body_hash,
         is_test,
         tags,
+        members: Vec::new(), // ST-132 T-1
     }
 }
 

@@ -65,6 +65,7 @@ fn collect(parent: Node, src: &str, scope: &[String], in_test: bool, out: &mut V
             body_hash: body_hash(body.filter(|_| n.kind() == "function_item"), src),
             is_test,
             tags: if is_test { lead.tags } else { Vec::new() },
+            members: Vec::new(), // ST-132 T-1
         });
         if let Some(b) = body
             && matches!(kind, Kind::Module | Kind::Trait | Kind::Impl)

@@ -91,6 +91,7 @@ dependencies = [
  "arbitre-calendar",
  "arbitre-codegraph",
  "arbitre-core",
+ "arbitre-ctdd",
  "arbitre-diff",
  "arbitre-inbox",
  "arbitre-memory",

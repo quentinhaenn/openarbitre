@@ -45,5 +45,5 @@ fn a_broken_file_has_no_public_item() {
 /// The output changed, so the version moved (old digest test: rewritten, see `06_red.md`).
 #[test]
 fn the_extractor_version_moved() {
-    assert_eq!(EXTRACTOR_VERSION, 3);
+    assert_eq!(EXTRACTOR_VERSION, 4);
 }

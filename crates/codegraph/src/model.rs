@@ -46,8 +46,10 @@ pub struct SymbolNode {
     /// SHA-256 hex of the body's token stream, comments and whitespace excluded.
     pub body_hash: String,
     pub is_test: bool,
-    /// `RG-n` ids from `// CTDD: RG-n` comments directly above a test.
+    /// Law ids (`RG-n`, `INV-n`, `REF-n`, ...) from `// CTDD:` comments directly above a test.
     pub tags: Vec<String>,
+    /// Field names of a struct, variant names of an enum, in source order; empty otherwise.
+    pub members: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

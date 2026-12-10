@@ -163,8 +163,8 @@ fn broken_file_keeps_what_parsed() {
 
 #[test]
 fn extractor_version_is_bound_to_the_output() {
-    // ST-119 owner edit (pilot decision, widened): the digest covers the facts and public items `arbitre-diff` consumes; version 3.
-    assert_eq!(EXTRACTOR_VERSION, 3);
+    // ST-119 owner edit (pilot decision, widened): the digest covers the facts and public items `arbitre-diff` consumes; version 4 (ST-132: `members`).
+    assert_eq!(EXTRACTOR_VERSION, 4);
     let idx =
         extract_rust("use std::fs as f;\n/// Adds.\npub fn add() { f::read(); }\nfn helper() {}");
     let digest: String = Sha256::digest(format!("{idx:?}").as_bytes())
@@ -174,7 +174,45 @@ fn extractor_version_is_bound_to_the_output() {
     // PIN: digest of the `Debug` form of the hand-built expected `FileIndex` (2 symbols, 2 edges, the facts, 1 public item, no error).
     assert_eq!(
         digest,
-        "9c2815bf5fdef866c009d72401d56f47a908c31b156d6b25c178c344a43b48c4"
+        "19a0a30159367d35952175af0b4793a3183cdd99debef2d42b0dc1781339eb80"
     );
     // Wrong case: add a field to the output without bumping EXTRACTOR_VERSION; the digest fails.
+}
+
+// ST-132 T-1 (red).
+#[test]
+fn struct_members_are_its_fields() {
+    let idx = extract_rust("pub struct Quote { pub final_price: u64, cost_price: u64 }");
+    assert_eq!(sym(&idx, "Quote").members, ["final_price", "cost_price"]);
+}
+
+#[test]
+fn enum_members_are_its_variants() {
+    let idx = extract_rust("enum State { Closed, InProgress(u8), ToValidate { x: u8 } }");
+    assert_eq!(
+        sym(&idx, "State").members,
+        ["Closed", "InProgress", "ToValidate"]
+    );
+    // A fn has no members.
+    assert_eq!(
+        sym(&extract_rust("fn f() {}"), "f").members,
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn law_tags_are_read() {
+    let tags = |c: &str| {
+        let idx = extract_rust(&format!("{c}\n#[test]\nfn t() {{}}"));
+        sym(&idx, "t").tags.clone()
+    };
+    assert_eq!(
+        tags("// CTDD: REF-04, RG-9-1, INV-01, TMP-2"),
+        ["REF-04", "RG-9-1", "INV-01", "TMP-2"]
+    );
+    assert_eq!(
+        tags("// CTDD: TR-1 PROP-2 POL-3 DEG-4"),
+        ["TR-1", "PROP-2", "POL-3", "DEG-4"]
+    );
+    assert_eq!(tags("// CTDD: FOO-1"), Vec::<String>::new());
 }

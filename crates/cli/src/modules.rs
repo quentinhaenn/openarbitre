@@ -17,6 +17,9 @@ pub mod calendar;
 #[path = "wiring/code.rs"]
 mod code;
 
+#[path = "wiring/law.rs"]
+mod law;
+
 #[path = "wiring/diff.rs"]
 mod diff;
 
@@ -59,6 +62,7 @@ pub fn all() -> Modules {
         )),
         Box::new(code::Code),
         Box::new(diff::Diff),
+        Box::new(law::Law),
         Box::new(prs::Prs::new(pulls::GhPulls::new(
             PRS_LIST_MS,
             PRS_MERGE_MS,

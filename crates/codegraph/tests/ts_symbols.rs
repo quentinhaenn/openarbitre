@@ -174,3 +174,17 @@ fn test_blocks_outside_a_test_file_are_plain_calls() {
     assert!(i.symbols.is_empty(), "{:?}", i.symbols);
     // Wrong case: a test file detected by `.ts` alone.
 }
+
+// ST-132 T-1 (red).
+#[test]
+fn law_tags_are_read_in_ts() {
+    let tags = |c: &str| {
+        let i = idx("a.test.ts", &format!("{c}\ntest('t', () => {{}});"));
+        i.symbols[0].tags.clone()
+    };
+    assert_eq!(
+        tags("// CTDD: REF-04, RG-9-1, INV-01, TMP-2"),
+        ["REF-04", "RG-9-1", "INV-01", "TMP-2"]
+    );
+    assert_eq!(tags("// CTDD: FOO-1"), Vec::<String>::new());
+}

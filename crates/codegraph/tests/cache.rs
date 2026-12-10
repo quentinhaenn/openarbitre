@@ -42,3 +42,12 @@ fn key_includes_extractor_version() {
         Some(one_fn())
     );
 }
+
+#[test]
+fn members_survive_the_cache() {
+    let idx = extract_rust("pub struct Quote { pub final_price: u64, cost_price: u64 }\n");
+    let cache = Cache::open(&db("members"), 1).unwrap();
+    cache.put(SHA, "rust", &idx);
+    let got = cache.get(SHA, "rust").expect("cached");
+    assert_eq!(got.symbols[0].members, ["final_price", "cost_price"]);
+}

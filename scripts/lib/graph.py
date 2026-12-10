@@ -30,7 +30,7 @@ ALLOWED: dict[str, frozenset[str]] = {
     "arbitre": frozenset(
         {"arbitre-core", "arbitre-plan", "arbitre-diff", "arbitre-codegraph", "arbitre-sqlite",
          "arbitre-relay", "arbitre-ai", "arbitre-calendar", "arbitre-agents",
-         "arbitre-sources", "arbitre-memory", "arbitre-inbox", "arbitre-prs"}
+         "arbitre-sources", "arbitre-memory", "arbitre-inbox", "arbitre-prs", "arbitre-ctdd"}
     ),
 }
 

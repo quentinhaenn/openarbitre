@@ -22,7 +22,7 @@ pub use {
 };
 
 /// Version of the extractor's output; bound to it by the golden test (AC-6).
-pub const EXTRACTOR_VERSION: u32 = 3;
+pub const EXTRACTOR_VERSION: u32 = 4;
 
 /// Language key of a source path (`rust`, `ts`, `tsx`); `None` for `.d.ts`, `node_modules` and other files.
 pub fn lang_of(path: &str) -> Option<&'static str> {
