@@ -1,5 +1,5 @@
-//! `.law` front end: lexer, parser, tree, canonical hashes (ST-130). Pure, no I/O.
-#![no_std]
+//! `.law` front end: lexer, parser, tree, canonical hashes (ST-130), verdicts (ST-133). Pure, no I/O; `rt` (feature, std) writes the hit lines.
+#![cfg_attr(not(feature = "rt"), no_std)]
 extern crate alloc;
 
 pub mod ast;
@@ -11,9 +11,12 @@ pub mod lex;
 pub mod model;
 pub mod parse;
 pub mod resolve;
+#[cfg(feature = "rt")]
+pub mod rt;
 pub mod sort;
 pub mod spec;
 pub mod symbols;
 pub mod trace;
+pub mod verdict;
 
 pub use diag::Diagnostic;

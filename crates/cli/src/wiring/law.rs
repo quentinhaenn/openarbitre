@@ -1,4 +1,4 @@
-//! Module `law`: `law.compile` over `arbitre_ctdd` (ST-132; `.ctdd/stories/ST-132/`).
+//! Module `law`: `law.compile` (ST-132) and `law.verify` (ST-133) over `arbitre_ctdd`.
 //! Reads every `laws/*.law` of the repository, writes `laws/<domain>.spec`.
 
 use std::path::Path;
@@ -8,6 +8,7 @@ use arbitre_core::{
     Schema, Store, StoreError, Value,
 };
 use arbitre_ctdd::symbols::{Sym, Symbols, TaggedTest};
+use arbitre_ctdd::verdict::Outcome;
 
 use super::foundation::{action, list, object, prop, string};
 
@@ -31,38 +32,72 @@ impl Symbols for Index {
 
 /// Compiles the laws of the repository holding `cwd`; with `check`, writes nothing and refuses on any error or drift.
 pub(super) fn run(
-    _action: &str,
+    action: &str,
     _input: &Value,
     _cwd: &Path,
     _db: &Path,
 ) -> Result<Value, ActionError> {
     let _ = Index;
+    if action == "law.verify" {
+        // ponytail: stub, ST-133 T-3.
+        return Ok(object([
+            ("verdicts", Value::List(vec![])),
+            ("diagnostics", Value::List(vec![])),
+        ]));
+    }
     Ok(object([
         ("written", Value::List(vec![])),
         ("diagnostics", Value::List(vec![])),
     ]))
 }
 
+/// Test outcomes of a plain `cargo test` output of crate `krate`, as check ids (`rust:x::tests::a`; an integration test of `tests/b.rs`: `rust:x::b::a`).
+#[allow(dead_code)] // ponytail: stub, ST-133 T-3.
+pub(super) fn outcomes(_krate: &str, _output: &str) -> Vec<Outcome> {
+    Vec::new()
+}
+
 fn descriptors() -> Vec<ActionDescriptor> {
-    vec![action(
-        "law.compile",
-        "Compile every laws/*.law: print diagnostics, write laws/<domain>.spec; with check, write nothing and fail on any error or drift.",
-        vec![prop(
-            "check",
-            "Write nothing; fail on any error or drift (false: compile and write).",
-            true,
-            Schema::Boolean,
-        )],
-        vec![
-            prop("written", "Spec files written.", true, list(string(None))),
-            prop(
-                "diagnostics",
-                "One line per diagnostic: file:line:col code message.",
+    vec![
+        action(
+            "law.compile",
+            "Compile every laws/*.law: print diagnostics, write laws/<domain>.spec; with check, write nothing and fail on any error or drift.",
+            vec![prop(
+                "check",
+                "Write nothing; fail on any error or drift (false: compile and write).",
                 true,
-                list(string(None)),
-            ),
-        ],
-    )]
+                Schema::Boolean,
+            )],
+            vec![
+                prop("written", "Spec files written.", true, list(string(None))),
+                prop(
+                    "diagnostics",
+                    "One line per diagnostic: file:line:col code message.",
+                    true,
+                    list(string(None)),
+                ),
+            ],
+        ),
+        action(
+            "law.verify",
+            "Run the tagged tests and print one verdict per rule (PASS, FAIL, VACUOUS, MISSING, DRIFT); fails on a blocking verdict, or on drift before running any test.",
+            vec![],
+            vec![
+                prop(
+                    "verdicts",
+                    "One line per rule: id VERDICT detail.",
+                    true,
+                    list(string(None)),
+                ),
+                prop(
+                    "diagnostics",
+                    "One line per diagnostic: file:line:col code message.",
+                    true,
+                    list(string(None)),
+                ),
+            ],
+        ),
+    ]
 }
 
 impl<S: Store> Module<S> for Law {
