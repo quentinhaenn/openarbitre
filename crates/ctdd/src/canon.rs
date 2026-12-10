@@ -196,7 +196,7 @@ pub fn canonical(rule: &Rule) -> String {
                 DeadlineKind::ExpiresIn => "\\expires_in",
                 DeadlineKind::After => "\\after",
                 DeadlineKind::Cooldown => "\\cooldown",
-                DeadlineKind::At => todo!("ST-130 follow-up: \\at"),
+                DeadlineKind::At => "\\at",
             };
             let arg = match &deadline.arg {
                 DeadlineArg::Duration(ms) => format!("{ms}ms"),

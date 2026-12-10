@@ -443,10 +443,16 @@ impl P<'_> {
             Some(Tok::Keyword(Kw::ExpiresIn)) => DeadlineKind::ExpiresIn,
             Some(Tok::Keyword(Kw::After)) => DeadlineKind::After,
             Some(Tok::Keyword(Kw::Cooldown)) => DeadlineKind::Cooldown,
+            Some(Tok::Keyword(Kw::At)) => DeadlineKind::At,
             _ => return Err(self.err("expected a deadline")),
         };
         self.i += 1;
-        let arg = if let Some(Tok::Literal(Lit::Duration(ms))) = self.peek() {
+        let arg = if kind == DeadlineKind::At {
+            if !matches!(self.peek(), Some(Tok::Term(_))) {
+                return Err(self.err("expected an instant path after \\at"));
+            }
+            DeadlineArg::Path(self.path()?)
+        } else if let Some(Tok::Literal(Lit::Duration(ms))) = self.peek() {
             let ms = *ms;
             self.i += 1;
             DeadlineArg::Duration(ms)

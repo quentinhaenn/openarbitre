@@ -1,8 +1,8 @@
 //! Sort inference (lang 4.3, 4.4): from the tree alone, never declared.
 use crate::{
     ast::{
-        Binder, Call, CmpOp, DeadlineArg, Expr, Forbidden, Given, Law, Move, Operand, RuleKind,
-        TrItem, When,
+        Binder, Call, CmpOp, DeadlineArg, DeadlineKind, Expr, Forbidden, Given, Law, Move, Operand,
+        RuleKind, TrItem, When,
     },
     diag::Diagnostic,
     lex::Lit,
@@ -249,10 +249,9 @@ impl Inf {
                 self.when(when);
                 if let DeadlineArg::Path(p) = &deadline.arg {
                     let k = self.key(p);
-                    let instant = p.last().is_some_and(|t| t.ends_with("_at"));
                     self.add(
                         &k,
-                        if instant {
+                        if deadline.kind == DeadlineKind::At {
                             Sort::Instant
                         } else {
                             Sort::Duration

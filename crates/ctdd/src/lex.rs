@@ -21,7 +21,7 @@ pub enum Tok {
     Op(Op),
 }
 
-/// The 44 keywords of lang 5, named after the keyword in CamelCase (`\expires_in` is `ExpiresIn`).
+/// The 45 keywords of lang 5, named after the keyword in CamelCase (`\expires_in` is `ExpiresIn`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kw {
     Domain,
@@ -56,6 +56,7 @@ pub enum Kw {
     ExpiresIn,
     After,
     Cooldown,
+    At,
     Allow,
     Was,
     Becomes,
@@ -112,7 +113,7 @@ pub enum Lit {
     Duration(u64),
 }
 
-const KEYWORDS: [(&str, Kw); 44] = [
+const KEYWORDS: [(&str, Kw); 45] = [
     ("domain", Kw::Domain),
     ("rigor", Kw::Rigor),
     ("bound", Kw::Bound),
@@ -145,6 +146,7 @@ const KEYWORDS: [(&str, Kw); 44] = [
     ("expires_in", Kw::ExpiresIn),
     ("after", Kw::After),
     ("cooldown", Kw::Cooldown),
+    ("at", Kw::At),
     ("allow", Kw::Allow),
     ("was", Kw::Was),
     ("becomes", Kw::Becomes),
