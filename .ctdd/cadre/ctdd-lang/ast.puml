@@ -1,0 +1,95 @@
+@startuml ast
+skinparam dpi 160
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+hide empty methods
+hide empty members
+class Law {
+  domain : Name
+  rigor : Full | Std | Gen
+  law_hash
+}
+abstract class Rule {
+  id : Id
+  title : String
+  span
+  rule_hash
+}
+Law "1" *-- "0..*" Rule
+class Invariant {
+  scope : Scope
+  except : Expr [0..1]
+  ensure : Expr
+}
+class Refusal {
+  scope : Scope [0..1]
+  when : Cond
+  reject : Term
+}
+class Policy {
+  grants : Grant [*]
+  forbids : ForbidAct [*]
+}
+class Transition {
+  initial : (Path, Value) [0..1]
+  allows : Allow [*]
+  forbids : ForbidTr [*]
+}
+class Temporal {
+  when : Cond
+  deadline : (Kind, Duration)
+  unless : Expr [0..1]
+  then : Effect
+}
+class Property {
+  scope : Scope
+  given : Cond
+  ensure : Expr
+}
+class Degraded {
+  port : Term
+  outage : Unavailable | TimesOut | Full
+  ensure : Expr
+}
+Rule <|-- Invariant
+Rule <|-- Refusal
+Rule <|-- Policy
+Rule <|-- Transition
+Rule <|-- Temporal
+Rule <|-- Property
+Rule <|-- Degraded
+abstract class Expr
+class And
+class Or
+class Not
+class Cmp {
+  op : = != < <= > >= in implies
+}
+class Call {
+  name : Term
+}
+abstract class Operand
+class Path
+class Value
+class Literal {
+  sort : Sort
+}
+Expr <|-- And
+Expr <|-- Or
+Expr <|-- Not
+Expr <|-- Cmp
+Expr <|-- Call
+Operand <|-- Path
+Operand <|-- Value
+Operand <|-- Literal
+Operand <|-- Call
+Cmp o-- "2" Operand
+enum Sort {
+  int
+  decimal
+  percent
+  duration
+  bool
+  enum
+}
+@enduml
