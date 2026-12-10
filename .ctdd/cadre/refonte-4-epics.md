@@ -72,3 +72,12 @@ Suggested order: E4.1 (130, 131, 132, 133, 163), then 135, 134, 137, 138, 136, 1
 6. Fan-in threshold (`HIGH_FAN_IN = 3`) and Tier 1 for `Std` zones with zero callers (the audit is ambiguous) are my choices.
 7. Resolved: `verify_task_bounds` stays in `crates/diff` (chantier 2, on `main`); ST-163 calls it.
 8. Resolved: the language is `lang.md`; tasks keep `Files` and cite law ids.
+
+## E4.1: for the pilot at the end (2026-12-10)
+- Decisions taken while coding, recorded in `lang.md`: `from_code` kind for an equality with no evidence (no `sort_unknown` in pass 2); `\rigor` in the `.spec` header; `\at` for absolute deadlines (L-21, 45 keywords); path deadlines have no static probes (lang 8).
+- `\unless` after an invariant's scope canonicalizes as `\except`: the two give one hash (lang 4.4 gives them one meaning).
+- `law compile` writes the `.spec` despite name or trace errors and prints them; `--check` refuses on any error, drift or missing `.spec`.
+- `law verify` runs `cargo clean -p <crate>` when the target directory lies outside the repository (a same-named test binary is otherwise reused across repositories); it slows a shared target directory.
+- `skeleton_lock` is written to the copy's `state.json`; the skeleton session must commit it, since the code submit reads it at the skeleton's base commit. `run_sealed` (one `cargo test` per sealed test) has no end-to-end test yet.
+- `rule_untested` matches a check to its symbol by suffix in `diff/summary.rs` (`ponytail:`): two tests with the same local path in two crates would collide.
+- ST-139 (prompt pack) still cites the old ST-130/132 and must be planned again.

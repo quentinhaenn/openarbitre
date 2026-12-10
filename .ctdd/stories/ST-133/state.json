@@ -33,7 +33,8 @@
       "status": "done"
     },
     "8_review": {
-      "status": "todo"
+      "status": "skipped",
+      "note": "reviews deferred to the ultrareview (pilot, 2026-12-08)"
     }
   },
   "plan": {

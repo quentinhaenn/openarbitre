@@ -436,6 +436,7 @@ fn checks_in(
     for c in checks {
         let path = c.strip_prefix("rust:").unwrap_or(c);
         let rest = path.split_once("::").map_or(path, |x| x.1);
+        // ponytail: matched by local path suffix; two crates with the same test path collide. Upgrade: key tests by crate.
         let hit = tests
             .iter()
             .find(|(id, _)| rest == id || rest.ends_with(&format!("::{id}")));
