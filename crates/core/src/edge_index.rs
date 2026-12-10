@@ -164,6 +164,9 @@ pub trait EdgeIndex {
 
     /// Violations among present triples (merged writes), sorted.
     async fn violations(&self) -> Result<Vec<Violation>, StoreError>;
+
+    /// Referenced ids present in the index that start with `prefix`, sorted (a directory seed).
+    async fn refs_with_prefix(&self, prefix: &str) -> Result<Vec<String>, StoreError>;
 }
 
 /// One row of the adjacency index with its bucket coordinates.

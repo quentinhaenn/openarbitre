@@ -8,12 +8,12 @@
 use std::collections::BTreeSet;
 
 use arbitre_core::{
-    DeviceId, Hit, RecordId, RecordState, Status, StoreError, TextQuery, Value, decode, rebuild,
+    DeviceId, Hit, RecordId, RecordState, Status, StoreError, TextQuery, Value, decode, kg, rebuild,
 };
 use rusqlite::types::Value as Sql;
 use rusqlite::{Transaction, params_from_iter};
 
-use super::{clock, load_record, map};
+use super::{clock, edge, load_record, map};
 
 /// Version in the name: a new layout is a new table, the old one is dropped and rebuilt.
 const TABLE: &str = "index_knowledge_v1";
@@ -28,8 +28,12 @@ const STEM: usize = 6;
 /// Trigram terms need 3 characters.
 const MIN_TERM: usize = 3;
 
-/// Creates the table and fills it from the log when it is missing; drops other versions.
-pub(crate) fn ensure(conn: &mut rusqlite::Connection, device: DeviceId) -> Result<(), StoreError> {
+/// Creates the table and fills it from the log when it is missing; drops other versions. Returns
+/// whether it was rebuilt: the `kg-node` entries then wait for `ensure_nodes`, after the edge index.
+pub(crate) fn ensure(
+    conn: &mut rusqlite::Connection,
+    device: DeviceId,
+) -> Result<bool, StoreError> {
     let present = |tx: &Transaction| -> Result<bool, StoreError> {
         let n: i64 = tx
             .query_row(
@@ -41,11 +45,11 @@ pub(crate) fn ensure(conn: &mut rusqlite::Connection, device: DeviceId) -> Resul
         Ok(n > 0)
     };
     if present(&conn.transaction().map_err(map)?)? {
-        return Ok(());
+        return Ok(false);
     }
     let tx = Transaction::new(conn, rusqlite::TransactionBehavior::Immediate).map_err(map)?;
     if present(&tx)? {
-        return Ok(());
+        return Ok(false);
     }
     let old: Vec<String> = tx
         .prepare(
@@ -61,7 +65,18 @@ pub(crate) fn ensure(conn: &mut rusqlite::Connection, device: DeviceId) -> Resul
             .map_err(map)?;
     }
     tx.execute_batch(CREATE).map_err(map)?;
-    reindex_all(&tx, device)?;
+    reindex_knowledge(&tx, device)?;
+    tx.commit().map_err(map)?;
+    Ok(true)
+}
+
+/// Fills the `kg-node` entries after a rebuild; the edge index must be ready.
+pub(crate) fn ensure_nodes(
+    conn: &mut rusqlite::Connection,
+    device: DeviceId,
+) -> Result<(), StoreError> {
+    let tx = Transaction::new(conn, rusqlite::TransactionBehavior::Immediate).map_err(map)?;
+    reindex_kg_nodes(&tx, device)?;
     tx.commit().map_err(map)
 }
 
@@ -71,17 +86,39 @@ pub(crate) fn upkeep<'a>(
     device: DeviceId,
     touched: impl Iterator<Item = &'a RecordId>,
 ) -> Result<(), StoreError> {
-    let ids: BTreeSet<&str> = touched
-        .filter(|r| r.module == "arbitre" && matches!(r.category.as_str(), "knowledge" | "item"))
-        .map(|r| r.id.as_str())
-        .collect();
-    ids.into_iter().try_for_each(|id| reindex(tx, device, id))
+    let (mut ids, mut nodes): (BTreeSet<String>, BTreeSet<String>) = Default::default();
+    for r in touched.filter(|r| r.module == "arbitre") {
+        match r.category.as_str() {
+            "knowledge" | "item" => {
+                ids.insert(r.id.clone());
+            }
+            kg::NODE => {
+                nodes.insert(r.id.clone());
+            }
+            kg::TRACE => {
+                let traced = state(tx, device, kg::TRACE, &r.id)?
+                    .and_then(|t| t.text(kg::NODE_OF))
+                    .and_then(|t| decode(&t));
+                if let Some(Value::Str(n)) = traced {
+                    nodes.insert(n);
+                }
+            }
+            _ => {}
+        }
+    }
+    ids.iter().try_for_each(|id| reindex(tx, device, id))?;
+    nodes.iter().try_for_each(|id| reindex_node(tx, device, id))
 }
 
 /// Empties the table and refills it from the log.
 pub(crate) fn reindex_all(tx: &Transaction, device: DeviceId) -> Result<(), StoreError> {
     tx.execute(&format!("DELETE FROM {TABLE}"), [])
         .map_err(map)?;
+    reindex_knowledge(tx, device)?;
+    reindex_kg_nodes(tx, device)
+}
+
+fn reindex_knowledge(tx: &Transaction, device: DeviceId) -> Result<(), StoreError> {
     let ids: Vec<String> = tx
         .prepare("SELECT DISTINCT id FROM writes WHERE module = ?1 AND category = ?2")
         .map_err(map)?
@@ -92,6 +129,19 @@ pub(crate) fn reindex_all(tx: &Transaction, device: DeviceId) -> Result<(), Stor
         .collect::<Result<_, _>>()
         .map_err(map)?;
     ids.iter().try_for_each(|id| reindex(tx, device, id))
+}
+
+fn reindex_kg_nodes(tx: &Transaction, device: DeviceId) -> Result<(), StoreError> {
+    let nodes: Vec<String> = tx
+        .prepare("SELECT DISTINCT id FROM writes WHERE module = ?1 AND category = ?2")
+        .map_err(map)?
+        .query_map((&b"arbitre"[..], kg::NODE.as_bytes()), |r| {
+            Ok(String::from_utf8_lossy(&r.get::<_, Vec<u8>>(0)?).into_owned())
+        })
+        .map_err(map)?
+        .collect::<Result<_, _>>()
+        .map_err(map)?;
+    nodes.iter().try_for_each(|id| reindex_node(tx, device, id))
 }
 
 fn state(
@@ -148,6 +198,28 @@ fn reindex(tx: &Transaction, device: DeviceId, id: &str) -> Result<(), StoreErro
     tx.execute(
         &format!("INSERT INTO {TABLE} (text, id, partition, withdrawn) VALUES (?1, ?2, ?3, ?4)"),
         (text, id, scope, i64::from(withdrawn)),
+    )
+    .map_err(map)?;
+    Ok(())
+}
+
+/// Entry of a `kg-node`: its statement in its scope; withdrawn follows the node's latest trace.
+fn reindex_node(tx: &Transaction, device: DeviceId, id: &str) -> Result<(), StoreError> {
+    tx.execute(&format!("DELETE FROM {TABLE} WHERE id = ?1"), [id])
+        .map_err(map)?;
+    let Some(n) = state(tx, device, kg::NODE, id)?.filter(|n| n.status == Status::Present) else {
+        return Ok(());
+    };
+    let (Some(scope), Some(Value::Str(statement))) = (
+        n.text(kg::SCOPE),
+        n.text("statement").as_deref().and_then(decode),
+    ) else {
+        return Ok(());
+    };
+    let withdrawn = edge::node_info(tx, id)?.is_some_and(|i| i.withdrawn);
+    tx.execute(
+        &format!("INSERT INTO {TABLE} (text, id, partition, withdrawn) VALUES (?1, ?2, ?3, ?4)"),
+        (statement, id, scope, i64::from(withdrawn)),
     )
     .map_err(map)?;
     Ok(())

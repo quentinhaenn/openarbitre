@@ -1,9 +1,9 @@
 {
-  "feature": "ST-121 — knowledge graph v2, index and traversal",
+  "feature": "ST-121 \u2014 knowledge graph v2, index and traversal",
   "started_at": "2026-12-10T00:00:00+00:00",
   "source": ".ctdd/cadre/kg-model (pilot, 2026-12-09/10)",
   "cycle": "full",
-  "current_phase": 6,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
@@ -26,13 +26,16 @@
       "file": ".ctdd/stories/ST-121/04_plan.md"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "done",
+      "note": "two red commits: part 1 (port, index, constraints), part 2 (search, automata, context_for, full text)"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done",
+      "note": "fresh Sonnet coders; part 1 sent back twice"
     },
     "8_review": {
-      "status": "pending"
+      "status": "skipped",
+      "note": "reviews deferred to the ultrareview (pilot, 2026-12-08)"
     }
   },
   "ddd_zone": "full",
@@ -50,16 +53,22 @@
       "at": "2026-12-10T00:48:41+01:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "search"
+      "status": "done",
+      "note": "search",
+      "started": "2026-12-10T01:36:40+01:00",
+      "at": "2026-12-10T01:36:40+01:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "automata and context_for"
+      "status": "done",
+      "note": "automata and context_for",
+      "started": "2026-12-10T01:36:40+01:00",
+      "at": "2026-12-10T01:36:40+01:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "full text on statements"
+      "status": "done",
+      "note": "full text on statements",
+      "started": "2026-12-10T01:36:40+01:00",
+      "at": "2026-12-10T01:36:40+01:00"
     }
   }
 }

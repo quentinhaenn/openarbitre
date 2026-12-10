@@ -178,6 +178,26 @@ pub(crate) fn node_info(tx: &Transaction, id: &str) -> Result<Option<NodeInfo>, 
     .map_err(map)
 }
 
+/// Referenced ids that start with `prefix` and still have rows, sorted.
+pub(crate) fn refs_with_prefix(tx: &Transaction, prefix: &str) -> Result<Vec<String>, StoreError> {
+    let found: Vec<String> = tx
+        .prepare_cached(
+            "SELECT k.text FROM index_edge_key_v2 k
+             WHERE k.text >= ?1 AND substr(k.text, 1, length(?1)) = ?1
+               AND EXISTS (SELECT 1 FROM index_edge_adj_v2 a WHERE a.node = k.k)
+             ORDER BY k.text",
+        )
+        .map_err(map)?
+        .query_map([prefix], |r| r.get(0))
+        .map_err(map)?
+        .collect::<Result<_, _>>()
+        .map_err(map)?;
+    Ok(found
+        .into_iter()
+        .filter(|id| arbitre_core::ref_class(id).is_some())
+        .collect())
+}
+
 // --- upkeep ---
 
 #[derive(Clone, PartialEq)]

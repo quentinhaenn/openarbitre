@@ -169,9 +169,12 @@ impl SqliteStore {
             Err(StoreError::StorageFull | StoreError::Unavailable(Cause::Busy)) => {}
             other => other?,
         }
-        index::ensure(&mut conn, device)?;
+        let rebuilt = index::ensure(&mut conn, device)?;
         facet::ensure(&mut conn, device)?;
         edge::ensure(&mut conn, device)?;
+        if rebuilt {
+            index::ensure_nodes(&mut conn, device)?;
+        }
         Ok(Self {
             conn: RefCell::new(conn),
             device,
@@ -701,9 +704,9 @@ impl Store for SqliteStore {
                 insert(tx, w)?;
             }
             set_clock(tx, k)?;
-            index::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
             facet::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
             let (rows, found) = edge::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
+            index::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
             let fresh: Vec<_> = found.into_iter().filter(|v| !before.contains(v)).collect();
             if !fresh.is_empty() {
                 return Err(ApplyError::Violated(fresh));
@@ -727,9 +730,9 @@ impl Store for SqliteStore {
                 insert(tx, w)?;
             }
             set_clock(tx, got.clock)?;
-            index::upkeep(tx, self.device, got.new.iter().map(|w| &w.record))?;
             facet::upkeep(tx, self.device, got.new.iter().map(|w| &w.record))?;
             let (rows, _) = edge::upkeep(tx, self.device, got.new.iter().map(|w| &w.record))?;
+            index::upkeep(tx, self.device, got.new.iter().map(|w| &w.record))?;
             self.edge_work.set(rows);
             Ok(got.report)
         })
@@ -829,6 +832,10 @@ impl arbitre_core::EdgeIndex for SqliteStore {
 
     async fn violations(&self) -> Result<Vec<arbitre_core::Violation>, StoreError> {
         self.read(|tx| edge::violations(tx, self.device))
+    }
+
+    async fn refs_with_prefix(&self, prefix: &str) -> Result<Vec<String>, StoreError> {
+        self.read(|tx| edge::refs_with_prefix(tx, prefix))
     }
 }
 

@@ -1,8 +1,11 @@
 //! Knowledge graph v2 (`.ctdd/cadre/kg-model/kg-model.md`): TBox, facts, single-fact validation, reach.
 
+pub mod automata;
+pub mod context;
 pub mod fact;
 pub mod reach;
 pub mod refs;
+pub mod search;
 pub mod tbox;
 pub mod validate;
 
