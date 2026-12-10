@@ -1,0 +1,603 @@
+//! ST-134 red tests: project scope of the four categories (RG-134-1 to 4, INV-134-1).
+//! Seam tests use a fake registry; action tests run the real actions with `Fx.projects` set.
+
+use arbitre_agents::chantier::Chantier;
+use arbitre_agents::key::scoped;
+use arbitre_core::{ActionError, Author, ModuleStore, ProjectRef, Status, Value};
+
+use super::super::chantier::tests::{Fx, fx, legacy_specs, refused, txt, val};
+use super::super::{chantier, dates, epic, phase_docs, record, session};
+use super::*;
+use crate::store::block_on;
+
+const CATS: [(&str, &str); 4] = [
+    ("chantier", "st-1"),
+    ("epic", "v1"),
+    ("milestone", "M1 / beta"),
+    ("phase_verdict", "st-1.specs"),
+];
+const WAITING: &str =
+    r#"{"phases":{"1_story":{"status":"validated"},"2_specs":{"status":"to_validate"}}}"#;
+
+/// `(project, repo)` pairs.
+struct Fake(Vec<(&'static str, &'static str)>);
+
+impl ProjectOf for Fake {
+    fn of_repo(&self, repo: &str) -> Option<String> {
+        let mut hits = self.0.iter().filter(|(_, r)| *r == repo);
+        let first = hits.next()?.0.to_string();
+        hits.next().is_none().then_some(first)
+    }
+    fn count(&self) -> usize {
+        self.names().len()
+    }
+    fn names(&self) -> Vec<String> {
+        let mut n: Vec<String> = self.0.iter().map(|(p, _)| p.to_string()).collect();
+        n.sort();
+        n.dedup();
+        n
+    }
+}
+
+fn run<T>(fut: impl std::future::Future<Output = T>) -> T {
+    block_on(fut).expect("ready")
+}
+
+fn view(f: &Fx) -> ModuleStore<'_, arbitre_sqlite::SqliteStore> {
+    ModuleStore::new(&f.store, "agents", Author::UiUser, &f.clock)
+}
+
+/// A record planted under `key` with its `project` field.
+fn plant(f: &Fx, cat: &str, key: &str, project: &str) {
+    f.put_field(cat, key, "project", project);
+    f.put_field(cat, key, "x", "1");
+}
+
+fn exists(f: &Fx, cat: &str, key: &str) -> bool {
+    let st = run(view(f).state(cat, key)).unwrap();
+    st.is_some_and(|s| s.status == Status::Present)
+}
+
+fn items(v: &Value, k: &str) -> Vec<Value> {
+    let Value::Object(o) = v else { panic!() };
+    match o.get(k) {
+        Some(Value::List(l)) => l.clone(),
+        _ => panic!("no list {k}"),
+    }
+}
+
+fn pairs(v: &Value, k: &str, a: &str, b: &str) -> Vec<(String, String)> {
+    items(v, k).iter().map(|r| (txt(r, a), txt(r, b))).collect()
+}
+
+/// Projects `a` and `b`, each owning one repository directory of the fixture.
+fn two(f: &mut Fx) -> (String, String) {
+    let dirs = ["ra", "rb"].map(|s| {
+        let p = f.dir.join(s);
+        std::fs::create_dir_all(p.join(".ctdd/stories/ST-1")).unwrap();
+        std::fs::write(p.join(".ctdd/stories/ST-1/state.json"), WAITING).unwrap();
+        p.to_str().unwrap().to_string()
+    });
+    let [ra, rb] = dirs;
+    f.projects = vec![
+        ProjectRef {
+            name: "a".into(),
+            repos: vec![ra.clone()],
+        },
+        ProjectRef {
+            name: "b".into(),
+            repos: vec![rb.clone()],
+        },
+    ];
+    (ra, rb)
+}
+
+/// The first launch of `c` for the project that owns `repo`.
+fn open_in(f: &Fx, c: &str, repo: &str) {
+    let ctx = f.ctx(None);
+    let w = run(f.agents.launch_gate(&ctx, c, repo, "story-writer"))
+        .unwrap()
+        .writes;
+    run(ctx.store.apply(&w)).unwrap();
+}
+
+fn open_epic(f: &Fx, name: &str, milestone: &str, repo: &str) -> Result<Value, ActionError> {
+    f.clock.advance(1);
+    let kv = [
+        ("name", name),
+        ("title", name),
+        ("milestone", milestone),
+        ("repo", repo),
+    ];
+    f.run(epic::OPEN, &kv, &[("story", &["ST-1=One"])])
+}
+
+// ---- T-1: find, rows, project of a repo ----
+
+#[test]
+fn find_returns_the_one_project_that_holds_the_name() {
+    let f = fx("sc-one");
+    plant(&f, "chantier", &scoped("acme", "st-1"), "acme");
+    let reg = Fake(vec![("acme", "/a"), ("other", "/o")]);
+    let got = run(find(
+        &view(&f),
+        &reg,
+        Scope::Pilot,
+        "chantier",
+        "st-1",
+        None,
+    ))
+    .unwrap();
+    let Found::One { key, legacy, .. } = got else {
+        panic!("{got:?}")
+    };
+    assert_eq!(key, "p-0724d383f4f6de0f/st-1");
+    assert!(!legacy);
+}
+
+#[test]
+fn find_with_two_holders_and_no_project_is_ambiguous() {
+    let f = fx("sc-amb");
+    plant(&f, "chantier", &scoped("acme", "st-1"), "acme");
+    plant(&f, "chantier", &scoped("other", "st-1"), "other");
+    let reg = Fake(vec![("acme", "/a"), ("other", "/o")]);
+    let got = run(find(
+        &view(&f),
+        &reg,
+        Scope::Pilot,
+        "chantier",
+        "st-1",
+        None,
+    ))
+    .unwrap();
+    assert_eq!(got, Found::Ambiguous(vec!["acme".into(), "other".into()]));
+}
+
+#[test]
+fn find_with_a_project_returns_that_projects_record() {
+    let f = fx("sc-pick");
+    plant(&f, "epic", &scoped("acme", "v1"), "acme");
+    plant(&f, "epic", &scoped("other", "v1"), "other");
+    let reg = Fake(vec![("acme", "/a"), ("other", "/o")]);
+    let pilot = Scope::Pilot;
+    let got = run(find(&view(&f), &reg, pilot, "epic", "v1", Some("other"))).unwrap();
+    let Found::One { key, .. } = got else {
+        panic!("{got:?}")
+    };
+    assert_eq!(key, scoped("other", "v1"));
+    // a project that does not hold the name, and a name nobody holds
+    let none = run(find(&view(&f), &reg, pilot, "epic", "v1", Some("third"))).unwrap();
+    assert_eq!(none, Found::None);
+    let none = run(find(&view(&f), &reg, pilot, "epic", "v2", None)).unwrap();
+    assert_eq!(none, Found::None);
+}
+
+#[test]
+fn find_returns_a_legacy_key_flagged() {
+    let f = fx("sc-legacy");
+    plant(&f, "milestone", "M1 / beta", "");
+    let reg = Fake(vec![("acme", "/a")]);
+    let got = run(find(
+        &view(&f),
+        &reg,
+        Scope::Pilot,
+        "milestone",
+        "M1 / beta",
+        None,
+    ))
+    .unwrap();
+    let Found::One { key, legacy, .. } = got else {
+        panic!("{got:?}")
+    };
+    assert_eq!(key, "M1 / beta");
+    assert!(legacy);
+}
+
+#[test]
+fn a_repo_with_no_owner_or_two_owners_is_refused_project_required() {
+    let none = Fake(vec![("a", "/ra")]);
+    assert_eq!(
+        refused(project_of_repo(&none, "/nowhere")),
+        "project_required"
+    );
+    let two = Fake(vec![("a", "/shared"), ("b", "/shared")]);
+    assert_eq!(
+        refused(project_of_repo(&two, "/shared")),
+        "project_required"
+    );
+    assert_eq!(project_of_repo(&none, "/ra").unwrap(), "a");
+}
+
+#[test]
+fn a_launch_for_a_repo_with_no_project_is_refused_project_required() {
+    let mut f = fx("sc-req");
+    two(&mut f);
+    let ctx = f.ctx(None);
+    let r = run(f
+        .agents
+        .launch_gate(&ctx, "st-1", "/elsewhere", "story-writer"));
+    assert_eq!(r.err().unwrap().id(), "project_required");
+}
+
+// ---- INV-134-1: no cross-read across the four categories ----
+
+#[test]
+fn a_session_of_a_never_reads_a_record_of_b_in_any_of_the_four_categories() {
+    let f = fx("sc-inv");
+    let reg = Fake(vec![("a", "/ra"), ("b", "/rb")]);
+    for (cat, name) in CATS {
+        plant(&f, cat, &scoped("b", name), "b");
+    }
+    for (cat, name) in CATS {
+        let mine = Scope::Session("a");
+        let rows_a = run(rows(&view(&f), &reg, mine, cat)).unwrap();
+        assert!(rows_a.is_empty(), "{cat}: {rows_a:?}");
+        for project in [None, Some("b")] {
+            let got = run(find(&view(&f), &reg, mine, cat, name, project)).unwrap();
+            assert_eq!(got, Found::None, "{cat} {project:?}");
+        }
+        let all = run(rows(&view(&f), &reg, Scope::Pilot, cat)).unwrap();
+        let seen: Vec<_> = all.iter().map(|r| (&r.project[..], &r.name[..])).collect();
+        assert_eq!(seen, [("b", name)], "{cat}");
+        let b = run(rows(&view(&f), &reg, Scope::Session("b"), cat)).unwrap();
+        assert_eq!(b.len(), 1, "{cat}");
+    }
+}
+
+// ---- T-2: chantier and the readers of its name ----
+
+#[test]
+fn two_projects_hold_a_chantier_named_st_1() {
+    let mut f = fx("sc-two");
+    let (ra, rb) = two(&mut f);
+    open_in(&f, "st-1", &ra);
+    open_in(&f, "st-1", &rb);
+    assert_eq!(f.field("chantier", &scoped("a", "st-1"), "repo"), ra);
+    assert_eq!(f.field("chantier", &scoped("b", "st-1"), "repo"), rb);
+    let phases: &[&str] = &["code=codeur", "review=reviewer"];
+    let amend = [("chantier", "st-1"), ("project", "b")];
+    f.run(chantier::AMEND, &amend, &[("phase", phases)])
+        .unwrap();
+    let show = |p: &str| {
+        let out = f.run(chantier::SHOW, &[("chantier", "st-1"), ("project", p)], &[]);
+        items(&out.unwrap(), "phases").len()
+    };
+    assert_eq!((show("a"), show("b")), (legacy_specs().len(), 2));
+}
+
+#[test]
+fn a_bare_name_held_by_two_projects_is_ambiguous() {
+    let mut f = fx("sc-bare");
+    let (ra, rb) = two(&mut f);
+    open_in(&f, "st-1", &ra);
+    open_in(&f, "st-1", &rb);
+    let err = f
+        .run(chantier::SHOW, &[("chantier", "st-1")], &[])
+        .unwrap_err();
+    assert_eq!(err.id(), "name_ambiguous");
+    assert!(err.message().contains("a, b"), "{}", err.message());
+}
+
+#[test]
+fn the_pilot_lists_every_project_and_a_session_its_own() {
+    let mut f = fx("sc-list");
+    let (ra, rb) = two(&mut f);
+    open_in(&f, "st-1", &ra);
+    open_in(&f, "st-2", &rb);
+    let out = f.run(chantier::LIST, &[], &[]).unwrap();
+    let want = [("st-1", "a"), ("st-2", "b")].map(|(n, p)| (n.to_string(), p.to_string()));
+    assert_eq!(pairs(&out, "chantiers", "chantier", "project"), want);
+    let reg = Registry(&f.projects);
+    let mine = run(rows(&view(&f), &reg, Scope::Session("a"), "chantier")).unwrap();
+    let names: Vec<_> = mine.iter().map(|r| r.name.as_str()).collect();
+    assert_eq!(names, ["st-1"]);
+}
+
+#[test]
+fn sibling_sessions_of_another_project_are_not_resumed() {
+    let f = fx("sc-sib");
+    let reg = Fake(vec![("a", "/ra"), ("b", "/rb")]);
+    let plant_session = |id: &str, repo: &str| {
+        let fields = vec![
+            ("chantier", "st-1".to_string()),
+            ("role", "codeur".to_string()),
+            ("state", "active".to_string()),
+            ("repo", repo.to_string()),
+        ];
+        run(view(&f).apply(&record("session", id, fields))).unwrap();
+    };
+    plant_session("s-1", "/ra");
+    plant_session("s-2", "/rb");
+    let all = run(session::recs(&view(&f))).unwrap();
+    let first = all.iter().find(|r| r.id == "s-1").unwrap();
+    assert!(super::super::wake::siblings(&all, first, &reg).is_empty());
+    plant_session("s-3", "/ra");
+    let all = run(session::recs(&view(&f))).unwrap();
+    let first = all.iter().find(|r| r.id == "s-1").unwrap();
+    let ids: Vec<_> = super::super::wake::siblings(&all, first, &reg)
+        .iter()
+        .map(|r| r.id.clone())
+        .collect();
+    assert_eq!(ids, ["s-3"]);
+}
+
+// ---- T-3: epic, milestone, verdict ----
+
+#[test]
+fn two_projects_can_each_have_an_epic_named_v1() {
+    let mut f = fx("sc-epic");
+    let (ra, rb) = two(&mut f);
+    assert!(open_epic(&f, "v1", "M1", &ra).is_ok());
+    assert!(open_epic(&f, "v1", "M1", &rb).is_ok());
+    assert_eq!(f.field("epic", &scoped("a", "v1"), "repo"), ra);
+    assert_eq!(f.field("epic", &scoped("b", "v1"), "repo"), rb);
+    let listed = f.run(epic::LIST, &[], &[]).unwrap();
+    let want = [("v1", "a"), ("v1", "b")].map(|(n, p)| (n.to_string(), p.to_string()));
+    assert_eq!(pairs(&listed, "epics", "name", "project"), want);
+    let bare = f.run(epic::DROP, &[("epic", "v1")], &[]);
+    assert_eq!(refused(bare), "name_ambiguous");
+    f.run(epic::DROP, &[("epic", "v1"), ("project", "a")], &[])
+        .unwrap();
+    let left = f.run(epic::LIST, &[], &[]).unwrap();
+    let want = [("v1".to_string(), "b".to_string())];
+    assert_eq!(pairs(&left, "epics", "name", "project"), want);
+}
+
+#[test]
+fn a_40_character_epic_name_round_trips_through_open_list_and_drop() {
+    let mut f = fx("sc-long");
+    let (ra, _) = two(&mut f);
+    let name = "e".repeat(40);
+    open_epic(&f, &name, "M1 / beta", &ra).unwrap();
+    assert_eq!(
+        f.field("epic", &scoped("a", &name), "milestone"),
+        "M1 / beta"
+    );
+    let listed = f.run(epic::LIST, &[], &[]).unwrap();
+    assert_eq!(
+        pairs(&listed, "epics", "name", "project"),
+        [(name.clone(), "a".into())]
+    );
+    f.run(epic::DROP, &[("epic", name.as_str())], &[]).unwrap();
+    let left = f.run(epic::LIST, &[], &[]).unwrap();
+    assert!(items(&left, "epics").is_empty());
+}
+
+#[test]
+fn a_milestone_text_is_per_project() {
+    let mut f = fx("sc-ms");
+    let (ra, rb) = two(&mut f);
+    open_epic(&f, "e-a", "M1 / beta", &ra).unwrap();
+    open_epic(&f, "e-b", "M1 / beta", &rb).unwrap();
+    let key = "M1 / beta";
+    let set = |extra: &[(&str, &str)]| {
+        let mut kv = vec![("milestone", key), ("target", "2026-12-31")];
+        kv.extend_from_slice(extra);
+        f.run(dates::SET, &kv, &[])
+    };
+    assert_eq!(refused(set(&[])), "name_ambiguous");
+    set(&[("project", "a")]).unwrap();
+    assert_eq!(
+        f.field("milestone", &scoped("a", key), "target"),
+        "2026-12-31"
+    );
+    assert_eq!(f.field("milestone", &scoped("b", key), "target"), "");
+    assert!(!exists(&f, "milestone", key));
+}
+
+#[test]
+fn the_epic_end_date_of_a_does_not_move_b() {
+    let mut f = fx("sc-end");
+    let (ra, rb) = two(&mut f);
+    open_epic(&f, "v1", "M1", &ra).unwrap();
+    open_epic(&f, "v1", "M1", &rb).unwrap();
+    let kv = [("epic", "v1"), ("end", "2026-12-31")];
+    assert_eq!(refused(f.run(dates::SET, &kv, &[])), "name_ambiguous");
+    let with = [("epic", "v1"), ("end", "2026-12-31"), ("project", "a")];
+    f.run(dates::SET, &with, &[]).unwrap();
+    assert_eq!(f.field("epic", &scoped("a", "v1"), "end"), "2026-12-31");
+    assert_eq!(f.field("epic", &scoped("b", "v1"), "end"), "");
+}
+
+#[test]
+fn a_verdict_of_project_a_is_not_visible_to_project_b() {
+    let mut f = fx("sc-verdict");
+    let (ra, rb) = two(&mut f);
+    open_in(&f, "st-1", &ra);
+    let repos: &[&str] = &[&ra, &rb];
+    let docs = f
+        .run(
+            phase_docs::DOCUMENTS,
+            &[("story", "ST-1")],
+            &[("repo", repos)],
+        )
+        .unwrap();
+    let kv = [
+        ("story", "ST-1"),
+        ("phase", "specs"),
+        ("verdict", "approve"),
+        ("note", ""),
+        ("digest", &txt(&docs, "digest")),
+        ("source", &txt(&docs, "source")),
+    ];
+    f.run(phase_docs::VERDICT, &kv, &[("repo", repos)]).unwrap();
+    assert_eq!(
+        f.field("phase_verdict", &scoped("a", "st-1.specs"), "verdict"),
+        "approve"
+    );
+    let out = f
+        .run(phase_docs::VERDICTS, &[], &[("repo", repos)])
+        .unwrap();
+    let want = [("specs".to_string(), "a".to_string())];
+    assert_eq!(pairs(&out, "verdicts", "phase", "project"), want);
+    let reg = Registry(&f.projects);
+    let cat = "phase_verdict";
+    assert!(
+        run(rows(&view(&f), &reg, Scope::Session("b"), cat))
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        run(rows(&view(&f), &reg, Scope::Session("a"), cat))
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn the_epic_cap_counts_per_project() {
+    let mut f = fx("sc-cap");
+    let (ra, rb) = two(&mut f);
+    for i in 0..50 {
+        open_epic(&f, &format!("e-{i}"), "M1", &ra).unwrap();
+    }
+    assert_eq!(refused(open_epic(&f, "e-50", "M1", &ra)), "epic_invalid");
+    assert!(open_epic(&f, "e-50", "M1", &rb).is_ok());
+}
+
+// ---- T-4: legacy adoption ----
+
+/// Legacy records of the four categories under bare keys, all belonging to repo `repo`.
+fn legacy(f: &Fx, repo: &str) {
+    f.put("st-1", &Chantier::create(&legacy_specs(), "system", 1));
+    f.put_field("chantier", "st-1", "repo", repo);
+    let stories = ["ST-1=One".to_string()];
+    let e = epic::Epic::declare("v1", "M1 / beta", repo, &stories, 1).unwrap();
+    for (k, v) in e.fields() {
+        f.put_field("epic", "v1", k, &v);
+    }
+    f.put_field("epic", "v1", "end", "");
+    f.put_field("milestone", "M1 / beta", "target", "2026-12-20");
+    for (k, v) in [("verdict", "approve"), ("digest", "d"), ("source", "s")] {
+        f.put_field("phase_verdict", "st-1.specs", k, v);
+    }
+}
+
+fn bare(f: &Fx) -> Vec<bool> {
+    CATS.iter().map(|(c, n)| exists(f, c, n)).collect()
+}
+
+#[test]
+fn a_single_project_adopts_its_legacy_records_on_the_first_write() {
+    let mut f = fx("sc-adopt");
+    let (ra, _) = two(&mut f);
+    f.projects.truncate(1);
+    legacy(&f, &ra);
+    let kv = [("epic", "v1"), ("end", "2026-12-31")];
+    f.run(dates::SET, &kv, &[]).unwrap();
+    for (cat, name) in CATS {
+        assert!(exists(&f, cat, &scoped("a", name)), "{cat} scoped");
+        assert!(!exists(&f, cat, name), "{cat} old key");
+        assert_eq!(f.field(cat, &scoped("a", name), "project"), "a", "{cat}");
+    }
+    assert_eq!(f.field("epic", &scoped("a", "v1"), "end"), "2026-12-31");
+    assert_eq!(
+        f.field("milestone", &scoped("a", "M1 / beta"), "target"),
+        "2026-12-20"
+    );
+    assert_eq!(
+        f.field("phase_verdict", &scoped("a", "st-1.specs"), "verdict"),
+        "approve"
+    );
+}
+
+#[test]
+fn a_read_never_adopts() {
+    let mut f = fx("sc-read");
+    let (ra, _) = two(&mut f);
+    f.projects.truncate(1);
+    legacy(&f, &ra);
+    f.run(epic::LIST, &[], &[]).unwrap();
+    f.run(chantier::LIST, &[], &[]).unwrap();
+    f.run(chantier::SHOW, &[("chantier", "st-1")], &[]).unwrap();
+    let repos: &[&str] = &[&ra];
+    f.run(phase_docs::VERDICTS, &[], &[("repo", repos)])
+        .unwrap();
+    assert_eq!(bare(&f), [true; 4]);
+    for (cat, name) in CATS {
+        assert!(!exists(&f, cat, &scoped("a", name)), "{cat}");
+    }
+}
+
+#[test]
+fn with_two_projects_legacy_stays_and_a_write_is_refused() {
+    let mut f = fx("sc-two-legacy");
+    let (ra, _) = two(&mut f);
+    legacy(&f, &ra);
+    let listed = f.run(epic::LIST, &[], &[]).unwrap();
+    assert_eq!(
+        pairs(&listed, "epics", "name", "project"),
+        [("v1".into(), "".into())]
+    );
+    let out = f.run(chantier::LIST, &[], &[]).unwrap();
+    let want = [("st-1".to_string(), String::new())];
+    assert_eq!(pairs(&out, "chantiers", "chantier", "project"), want);
+    let kv = [("epic", "v1"), ("end", "2026-12-31")];
+    assert_eq!(refused(f.run(dates::SET, &kv, &[])), "legacy_unscoped");
+    assert_eq!(bare(&f), [true; 4]);
+    for (cat, name) in CATS {
+        assert!(!exists(&f, cat, &scoped("a", name)), "{cat}");
+    }
+    assert_eq!(f.field("epic", "v1", "end"), "");
+}
+
+#[test]
+fn adoption_is_idempotent() {
+    let mut f = fx("sc-idem");
+    let (ra, _) = two(&mut f);
+    f.projects.truncate(1);
+    legacy(&f, &ra);
+    let end = |d: &str| {
+        f.run(dates::SET, &[("epic", "v1"), ("end", d)], &[])
+            .unwrap()
+    };
+    end("2026-12-30");
+    let key = scoped("a", "st-1");
+    let before = f.field("chantier", &key, "history");
+    end("2026-12-31");
+    assert_eq!(f.field("chantier", &key, "history"), before);
+    assert_eq!(f.field("chantier", &key, "project"), "a");
+    assert_eq!(f.field("epic", &scoped("a", "v1"), "end"), "2026-12-31");
+    assert_eq!(bare(&f), [false; 4]);
+}
+
+#[test]
+fn a_session_sees_legacy_only_with_one_project() {
+    let f = fx("sc-sess-legacy");
+    plant(&f, "chantier", "st-1", "");
+    let one = Fake(vec![("a", "/ra")]);
+    let two = Fake(vec![("a", "/ra"), ("b", "/rb")]);
+    let mine = Scope::Session("a");
+    let seen = run(rows(&view(&f), &one, mine, "chantier")).unwrap();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].project, "");
+    assert!(
+        run(rows(&view(&f), &two, mine, "chantier"))
+            .unwrap()
+            .is_empty()
+    );
+    let found = run(find(&view(&f), &one, mine, "chantier", "st-1", None)).unwrap();
+    assert!(matches!(found, Found::One { legacy: true, .. }));
+    let found = run(find(&view(&f), &two, mine, "chantier", "st-1", None)).unwrap();
+    assert_eq!(found, Found::None);
+}
+
+#[test]
+fn adopt_returns_the_moves_and_nothing_with_two_projects() {
+    let f = fx("sc-adopt-fn");
+    plant(&f, "epic", "v1", "");
+    let one = Fake(vec![("a", "/ra")]);
+    let w = run(adopt(&view(&f), &one)).unwrap();
+    assert!(
+        w.iter()
+            .any(|(c, k, _)| c == "epic" && *k == scoped("a", "v1"))
+    );
+    assert!(
+        w.iter()
+            .any(|(c, k, ch)| c == "epic" && k == "v1" && *ch == Change::Delete)
+    );
+    let two = Fake(vec![("a", "/ra"), ("b", "/rb")]);
+    assert!(run(adopt(&view(&f), &two)).unwrap().is_empty());
+    let _ = val(&[], &[]);
+}

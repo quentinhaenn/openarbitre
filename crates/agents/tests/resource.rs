@@ -515,3 +515,29 @@ fn the_verdict_is_read_at_the_return_not_before_prop_2() {
         1
     );
 }
+
+#[test]
+fn chantier_of_path_skips_the_project_segment_st134() {
+    let d = dir("scoped");
+    let data = d.to_str().unwrap();
+    let p = "p-0724d383f4f6de0f";
+    let some = |c: &str| Some((Some(p.to_string()), c.to_string()));
+    assert_eq!(
+        scoped_chantier_of_path(data, &format!("{data}/worktrees/{p}/st-1/s-1/x")),
+        some("st-1")
+    );
+    // a legacy path keeps working
+    assert_eq!(
+        scoped_chantier_of_path(data, &format!("{data}/worktrees/st-1/s-1/x")),
+        Some((None, "st-1".to_string()))
+    );
+    // the segment alone names no work item
+    assert_eq!(
+        scoped_chantier_of_path(data, &format!("{data}/worktrees/{p}")),
+        None
+    );
+    assert_eq!(
+        scoped_chantier_of_path(data, &format!("{data}/worktrees/{p}/Bad Name/x")),
+        None
+    );
+}

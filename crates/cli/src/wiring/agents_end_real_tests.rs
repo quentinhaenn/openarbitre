@@ -73,6 +73,7 @@ impl Real {
         self.clock.advance(1);
         let author = Author::UiUser;
         Context {
+            projects: &[],
             author,
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", author, &self.clock),

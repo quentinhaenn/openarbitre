@@ -169,12 +169,17 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             true,
         ),
         word("review", "Main review, if given.", true),
+        word(
+            "project",
+            "Project of the work item, empty for a legacy record.",
+            false,
+        ),
     ];
     vec![
         action(
             SHOW,
             "Shows the phases of a work item.",
-            vec![name()],
+            vec![name(), super::scope::project_input()],
             show_out(),
         ),
         action(
@@ -287,7 +292,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         pilot(action(
             AMEND,
             "Replaces the phases that are not validated.",
-            vec![name(), phases()],
+            vec![name(), phases(), super::scope::project_input()],
             vec![
                 word("chantier", "Work item.", true),
                 word("current", "Current phase.", true),

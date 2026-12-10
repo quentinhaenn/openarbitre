@@ -679,6 +679,7 @@ mod tests {
             self.clock.advance(1);
             let author = Author::UiUser;
             let ctx = Context {
+                projects: &[],
                 author,
                 clock: &self.clock,
                 store: ModuleStore::new(store, "agents", author, &self.clock),
@@ -958,6 +959,7 @@ mod tests {
                 let store = crate::store::open(&path).expect("store");
                 let clock = SimClock::new(5_000);
                 let ctx = Context {
+                    projects: &[],
                     author: Author::UiUser,
                     clock: &clock,
                     store: ModuleStore::new(&store, "agents", Author::UiUser, &clock),

@@ -68,6 +68,7 @@ impl M {
     fn call_as(&self, author: Author, name: &str, input: Value) -> Result<Value, ActionError> {
         self.clock.advance(1);
         let ctx = Context {
+            projects: &[],
             author,
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "plan", author, &self.clock),

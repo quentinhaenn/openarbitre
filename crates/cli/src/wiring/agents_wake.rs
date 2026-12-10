@@ -243,6 +243,18 @@ fn resume_error(e: &LaunchError) -> ActionError {
     }
 }
 
+#[allow(dead_code)] // ST-134 skeleton
+/// The other sessions of `rec`'s work item in `rec`'s project (ST-134 INV-134-1).
+pub(super) fn siblings<'a>(
+    all: &'a [Rec],
+    rec: &Rec,
+    _projects: &impl super::scope::ProjectOf,
+) -> Vec<&'a Rec> {
+    all.iter()
+        .filter(|r| r.chantier == rec.chantier && r.id != rec.id)
+        .collect() // skeleton
+}
+
 impl<R: arbitre_core::Repo> Agents<R> {
     pub(super) fn can_push(&self) -> bool {
         let caps = self.launcher.capabilities();

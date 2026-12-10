@@ -617,6 +617,7 @@ fn envelope_run(
     let clock = crate::clock::SystemClock;
     let author = Author::System;
     let ctx = Context {
+        projects: &[],
         author,
         clock: &clock,
         store: ModuleStore::new(&sqlite, "agents", author, &clock),
@@ -693,6 +694,7 @@ mod tests {
         fn ctx(&self) -> Context<'_, arbitre_sqlite::SqliteStore> {
             let author = Author::UiUser;
             Context {
+                projects: &[],
                 author,
                 clock: &self.clock,
                 store: ModuleStore::new(&self.store, "agents", author, &self.clock),

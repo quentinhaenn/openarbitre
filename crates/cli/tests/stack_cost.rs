@@ -30,6 +30,7 @@ fn list_and_now_on_1000_items() {
         .collect();
     ready(by_agents.apply_items(&[], &creates)).expect("1,000 items");
     let ctx = Context {
+        projects: &[],
         author: Author::CliUser,
         clock: &clock,
         store: ModuleStore::new(&store, "plan", Author::CliUser, &clock),

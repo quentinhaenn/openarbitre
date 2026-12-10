@@ -80,6 +80,7 @@ pub(crate) fn execute(
         Some(m) => {
             let input = modules::with_declared(&action.name, input, store);
             let ctx = Context {
+                projects: &[], // ST-134 skeleton: the registry is not read yet
                 author,
                 clock,
                 store: ModuleStore::new(store, m.id(), author, clock),

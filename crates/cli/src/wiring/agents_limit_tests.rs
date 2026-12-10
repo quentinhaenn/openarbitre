@@ -33,6 +33,7 @@ fn ingest(f: &Fx, now: u64, report: &str, session: &str) -> Result<Value, Action
 fn show_on(f: &Fx, store: &arbitre_sqlite::SqliteStore, now: u64) -> Value {
     f.clock.set(now);
     let ctx = Context {
+        projects: &[],
         author: Author::UiUser,
         clock: &f.clock,
         store: ModuleStore::new(store, "agents", Author::UiUser, &f.clock),

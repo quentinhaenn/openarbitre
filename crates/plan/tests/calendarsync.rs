@@ -101,6 +101,7 @@ impl W {
     ) -> Result<Value, ActionError> {
         self.clock.advance(1);
         let ctx = Context {
+            projects: &[],
             author,
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "plan", author, &self.clock),
@@ -356,6 +357,7 @@ fn pilot_requires_no_session_and_non_assistant() {
     ] {
         w.clock.advance(1);
         let ctx = Context {
+            projects: &[],
             author,
             clock: &w.clock,
             store: ModuleStore::new(&w.store, "plan", author, &w.clock),

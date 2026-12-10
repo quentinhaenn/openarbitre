@@ -86,6 +86,7 @@ impl O {
         self.clock.advance(1);
         let author = Author::UiUser;
         Context {
+            projects: &[],
             author,
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", author, &self.clock),
@@ -326,6 +327,7 @@ fn two_starts_at_once_leave_one_session_row_6() {
             let agents = agents_on(&dir, &sim);
             let author = Author::UiUser;
             let ctx = Context {
+                projects: &[],
                 author,
                 clock: &clock,
                 store: ModuleStore::new(&store, "agents", author, &clock),

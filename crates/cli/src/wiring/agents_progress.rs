@@ -426,6 +426,12 @@ fn store_copy(data: &Path, name: &str) -> Parsed {
     parsed.unwrap_or_default()
 }
 
+#[allow(dead_code)] // ST-134 skeleton
+/// `store_copy` of one project's copies (`worktrees/<p-hash>/<name>`), the legacy ones when `project` is `None` (ST-134).
+fn store_copy_of(_data: &Path, _project: Option<&str>, _name: &str) -> Parsed {
+    Parsed::default() // skeleton
+}
+
 async fn store_rows<S: Store>(
     view: &ModuleStore<'_, S>,
     data: &Path,

@@ -202,6 +202,11 @@ pub fn chantier_of_path(data: &str, path: &str) -> Option<String> {
     valid_name(name).then(|| name.to_string())
 }
 
+/// `chantier_of_path` that also returns the optional `p-<16hex>` first component (ST-134).
+pub fn scoped_chantier_of_path(data: &str, path: &str) -> Option<(Option<String>, String)> {
+    chantier_of_path(data, path).map(|c| (None, c)) // skeleton
+}
+
 /// What `release_pass` did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pass {

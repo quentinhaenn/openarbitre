@@ -581,6 +581,7 @@ fn ended_by(principal: arbitre_core::Principal) -> String {
     f.clock.advance(1);
     let author = Author::UiUser;
     let ctx = Context {
+        projects: &[],
         author,
         clock: &f.clock,
         store: ModuleStore::new(&f.store, "agents", author, &f.clock),

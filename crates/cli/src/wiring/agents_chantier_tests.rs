@@ -39,6 +39,8 @@ pub(crate) struct Fx {
     pub forge: Rc<SimForge>,
     pub docker: SimDocker,
     pub sim: SimLauncher,
+    /// The registry the calls see (ST-134); empty until a test sets it.
+    pub projects: Vec<arbitre_core::ProjectRef>,
 }
 
 /// The six-phase cycle these tests were written on (ST-39).
@@ -82,6 +84,7 @@ pub(crate) fn fx_builtin(tag: &str) -> Fx {
         forge,
         docker,
         sim,
+        projects: Vec::new(),
     }
 }
 
@@ -107,6 +110,7 @@ impl Fx {
         self.clock.advance(1);
         let author = Author::UiUser;
         Context {
+            projects: &self.projects,
             author,
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", author, &self.clock),

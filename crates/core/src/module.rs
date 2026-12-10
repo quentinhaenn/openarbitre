@@ -66,6 +66,15 @@ pub struct Context<'a, S> {
     pub ai: Option<&'a dyn Ai>,
     /// Who is acting (ST-105).
     pub principal: Principal,
+    /// The projects of the registry, filled by the surface at each call (ST-134).
+    pub projects: &'a [ProjectRef],
+}
+
+/// A project of the registry as a module sees it: its name and repository texts (ST-134).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectRef {
+    pub name: String,
+    pub repos: Vec<String>,
 }
 
 /// The store as module `module` sees it: no method names a module (RG-ST04-3.3, frozen).

@@ -368,6 +368,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("milestone", "Milestone.", true),
         word("repo", "Repository path.", true),
         word("end", "End day, absent when none (ST-102).", false),
+        word(
+            "project",
+            "Project of the epic, empty for a legacy record.",
+            false,
+        ),
         prop("created_at", "Time, ms.", true, int()),
         prop("updated_at", "Time, ms.", true, int()),
         prop("stories_finished", "Stories finished.", true, int()),
@@ -420,7 +425,10 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         action(
             LIST,
             "Lists the declared epics.",
-            vec![word("epic", "Only this epic.", false)],
+            vec![
+                word("epic", "Only this epic.", false),
+                super::scope::project_input(),
+            ],
             vec![
                 word(
                     "reason",
@@ -441,7 +449,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ..mutating(action(
                 DROP,
                 "Drops an epic; work items and story files stay.",
-                vec![named("epic", "Epic name.")],
+                vec![named("epic", "Epic name."), super::scope::project_input()],
                 vec![
                     word("epic", "Epic.", true),
                     prop("dropped", "Always true.", true, Schema::Boolean),

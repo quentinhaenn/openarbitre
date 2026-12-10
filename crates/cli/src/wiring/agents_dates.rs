@@ -24,6 +24,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 word("target", "Target day, or empty to clear.", false),
                 word("epic", "Epic name, with end.", false),
                 word("end", "End day, or empty to clear.", false),
+                super::scope::project_input(),
             ],
             vec![
                 word("kind", "milestone or epic.", true),

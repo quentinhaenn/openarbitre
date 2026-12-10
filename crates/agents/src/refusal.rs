@@ -59,6 +59,9 @@ pub const SETUP_NO_RESUME: &str = "setup_no_resume";
 pub const SETUP_FULL: &str = "setup_full";
 pub const TRIAGE_FORBIDDEN: &str = "triage_forbidden";
 pub const TRUST_INVALID: &str = "trust_invalid";
+pub const PROJECT_REQUIRED: &str = "project_required";
+pub const NAME_AMBIGUOUS: &str = "name_ambiguous";
+pub const LEGACY_UNSCOPED: &str = "legacy_unscoped";
 /// Problem id (not a refusal): a stored cycle that no longer satisfies RG-ST39-1.2.
 pub const PHASE_CYCLE_INVALID: &str = "phase_cycle_invalid";
 

@@ -97,6 +97,7 @@ impl W {
     fn call(&self, name: &str, input: Value) -> Result<Value, ActionError> {
         self.clock.advance(1);
         let ctx = Context {
+            projects: &[],
             author: Author::CliUser,
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "plan", Author::CliUser, &self.clock),

@@ -78,6 +78,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             "Digest of the files the verdict was given on.",
             true,
         ),
+        word(
+            "project",
+            "Project of the verdict, empty for a legacy record.",
+            false,
+        ),
     ];
     let pilot = |a| ActionDescriptor {
         pilot_only: true,
@@ -128,7 +133,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         action(
             VERDICTS,
             "Lists the verdicts still waiting to be applied, pending or stale.",
-            vec![word("story", "Only this story, else all.", false), repos()],
+            vec![
+                word("story", "Only this story, else all.", false),
+                repos(),
+                super::scope::project_input(),
+            ],
             vec![prop(
                 "verdicts",
                 "Verdicts.",

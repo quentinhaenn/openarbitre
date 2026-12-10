@@ -18,6 +18,16 @@ pub fn id(prefix: &str, key: &str) -> String {
     format!("{prefix}{:016x}", fnv1a64(key.as_bytes()))
 }
 
+/// `p-<16 hex>/<name>`: a record key of a project (ST-134 RG-134-1).
+pub fn scoped(_project: &str, name: &str) -> String {
+    name.to_string() // skeleton
+}
+
+/// `(Some(prefix), name)` for a key with the `p-<16 lowercase hex>/` shape, else `(None, key)`.
+pub fn unscope(key: &str) -> (Option<&str>, &str) {
+    (None, key) // skeleton
+}
+
 /// Id of generation `n` of a deposit key (RG-ST33-1.7).
 pub fn generation_id(key: &str, n: u32) -> String {
     id("g-", &format!("{key}#{n}"))

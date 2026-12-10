@@ -38,6 +38,7 @@ impl F {
     fn ctx(&self) -> Context<'_, arbitre_sqlite::SqliteStore> {
         self.clock.advance(1);
         Context {
+            projects: &[],
             author: Author::UiUser,
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", Author::UiUser, &self.clock),

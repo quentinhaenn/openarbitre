@@ -58,6 +58,7 @@ impl H {
 
     fn call(&self, name: &str, input: Value) -> Result<Value, ActionError> {
         let ctx = Context {
+            projects: &[],
             author: Author::CliUser,
             clock: &self.clock,
             store: self.view(),
@@ -616,6 +617,7 @@ fn the_proposer_is_the_caller_when_a_session_proposes() {
     let h = h();
     let id = text(&h.add(&[("text", "x")]), "id");
     let ctx = Context {
+        projects: &[],
         author: Author::Assistant,
         clock: &h.clock,
         store: ModuleStore::new(&h.store, "inbox", Author::Assistant, &h.clock),
@@ -649,6 +651,7 @@ fn by_is_pilot_or_session() {
         let h = h();
         let id = text(&h.add(&[("text", "x")]), "id");
         let ctx = Context {
+            projects: &[],
             author: Author::Assistant,
             clock: &h.clock,
             store: ModuleStore::new(&h.store, "inbox", Author::Assistant, &h.clock),

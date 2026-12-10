@@ -105,6 +105,7 @@ impl Fixture {
 
     fn as_author(&self, author: Author, action: &str, input: Value) -> Result<Value, ActionError> {
         let ctx = Context {
+            projects: &[],
             author,
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "prs", author, &self.clock),
