@@ -19,13 +19,27 @@ pub fn id(prefix: &str, key: &str) -> String {
 }
 
 /// `p-<16 hex>/<name>`: a record key of a project (ST-134 RG-134-1).
-pub fn scoped(_project: &str, name: &str) -> String {
-    name.to_string() // skeleton
+pub fn scoped(project: &str, name: &str) -> String {
+    format!("{}/{name}", id("p-", project))
 }
 
 /// `(Some(prefix), name)` for a key with the `p-<16 lowercase hex>/` shape, else `(None, key)`.
 pub fn unscope(key: &str) -> (Option<&str>, &str) {
-    (None, key) // skeleton
+    match key.split_at_checked(18) {
+        Some((p, rest)) if is_prefix(p) && rest.len() > 1 && rest.starts_with('/') => {
+            (Some(p), &rest[1..])
+        }
+        _ => (None, key),
+    }
+}
+
+/// `p-` and 16 lowercase hex.
+pub fn is_prefix(s: &str) -> bool {
+    s.len() == 18
+        && s.starts_with("p-")
+        && s[2..]
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// Id of generation `n` of a deposit key (RG-ST33-1.7).

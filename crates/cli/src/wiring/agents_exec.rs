@@ -224,7 +224,8 @@ impl<R: Repo> Agents<R> {
         };
         let ok = allowed(&caller, &g.session, &g.l.ext.chantier);
         take_checks(&g.l.facts(), ok).map_err(refused)?;
-        self.merge_gate(&ctx.store, &g.l.ext).await?;
+        self.merge_gate_in(&ctx.store, ctx.projects, &g.l.ext)
+            .await?;
         bound(&g.l.ext.fingerprint, &g.command, &g.rel_dir)
             .then_some(())
             .and_then(|()| rel_dir(&g.rel_dir))
@@ -616,8 +617,9 @@ fn envelope_run(
     let sqlite = crate::store::open(store)?;
     let clock = crate::clock::SystemClock;
     let author = Author::System;
+    let projects = crate::call::projects_of("agents", &sqlite);
     let ctx = Context {
-        projects: &[],
+        projects: &projects,
         author,
         clock: &clock,
         store: ModuleStore::new(&sqlite, "agents", author, &clock),

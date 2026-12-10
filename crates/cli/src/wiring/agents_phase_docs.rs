@@ -4,8 +4,8 @@
 use std::path::Path;
 use std::time::SystemTime;
 
+use arbitre_agents::key;
 use arbitre_agents::session::valid_name;
-use arbitre_core::Status;
 use sha2::{Digest, Sha256};
 
 use super::progress::{check, names, plain_dir, read_state, regular, roots_of, stories_of};
@@ -261,17 +261,41 @@ impl<R: arbitre_core::Repo> Agents<R> {
     async fn recorded<S: Store>(
         ctx: &Context<'_, S>,
         story: &str,
+        project: Option<&str>,
     ) -> Result<Vec<(String, String)>, ActionError> {
+        let who = scope::caller_project(ctx).await?;
+        let reg = scope::Registry(ctx.projects);
         let mut out = Vec::new();
-        for (key, st) in ctx.store.records(CAT).await.map_err(map_store)? {
-            let Some(phase) = key.strip_prefix(&format!("{story}.")) else {
+        for r in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), CAT).await? {
+            let Some(phase) = r.name.strip_prefix(&format!("{story}.")) else {
                 continue;
             };
-            if st.status == Status::Present {
-                out.push((phase.to_string(), st.text("verdict").unwrap_or_default()));
+            if project.is_none_or(|p| r.project == p) {
+                out.push((
+                    phase.to_string(),
+                    r.state.text("verdict").unwrap_or_default(),
+                ));
             }
         }
         Ok(out)
+    }
+
+    /// The project of a story (RG-134-2): its work item's, else the owner of the repository
+    /// the copy was read in.
+    async fn story_project<S: Store>(
+        ctx: &Context<'_, S>,
+        story: &str,
+        repos: &[String],
+        source: &str,
+    ) -> Result<String, ActionError> {
+        if let Ok(Some((_, st))) = scope::read(ctx, "chantier", story, "").await
+            && let Some(p) = st.text("project").filter(|p| !p.is_empty())
+        {
+            return Ok(p);
+        }
+        let reg = scope::Registry(ctx.projects);
+        let home = repos.iter().find(|r| Path::new(source).starts_with(r));
+        scope::project_of_repo(&reg, home.map_or("", String::as_str))
     }
 
     async fn documents<S: Store>(
@@ -291,7 +315,10 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 ("phases", Value::List(vec![])),
             ]));
         };
-        let given = Self::recorded(ctx, &story).await?;
+        let project = Self::story_project(ctx, &story, repos, &c.source)
+            .await
+            .ok();
+        let given = Self::recorded(ctx, &story, project.as_deref()).await?;
         // Phases before the first verdict predate verdicts: never flagged.
         let first = c
             .phases
@@ -370,7 +397,15 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("digest", c.digest.clone()),
             ("source", c.source.clone()),
         ];
-        let w = record(CAT, &format!("{story}.{phase}"), fields);
+        let project = Self::story_project(ctx, &story, repos, &c.source).await?;
+        scope::adopt_now(ctx).await?;
+        let mut fields = fields;
+        fields.push(("project", project.clone()));
+        let w = record(
+            CAT,
+            &key::scoped(&project, &format!("{story}.{phase}")),
+            fields,
+        );
         ctx.store.apply(&w).await.map_err(map_apply)?;
         Ok(object([("digest", text(&c.digest))]))
     }
@@ -386,13 +421,16 @@ impl<R: arbitre_core::Repo> Agents<R> {
             _ => story_key(input)?,
         };
         let mut rows = Vec::new();
-        for (key, st) in ctx.store.records(CAT).await.map_err(map_store)? {
-            let Some((story, phase)) = key.split_once('.') else {
+        let (who, pick) = (scope::caller_project(ctx).await?, s(input, "project"));
+        let reg = scope::Registry(ctx.projects);
+        for r in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), CAT).await? {
+            let Some((story, phase)) = r.name.split_once('.') else {
                 continue;
             };
-            if st.status != Status::Present || (!only.is_empty() && story != only) {
+            if (!only.is_empty() && story != only) || (!pick.is_empty() && r.project != pick) {
                 continue;
             }
+            let st = r.state;
             let (digest, source) = (st.text("digest"), st.text("source"));
             let now = newest(repos, story).map(|(c, _)| c);
             let waiting = now.as_ref().is_none_or(|c| {
@@ -409,6 +447,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             let field = |k: &str| st.text(k).unwrap_or_default();
             rows.push(object([
                 ("story", text(story)),
+                ("project", text(&r.project)),
                 ("phase", text(phase)),
                 ("verdict", text(&field("verdict"))),
                 ("note", text(&field("note"))),

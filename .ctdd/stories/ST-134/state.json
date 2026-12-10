@@ -1,5 +1,5 @@
 {
-  "feature": "ST-134 \u2014 agents: store keys scoped by project",
+  "feature": "ST-134 — agents: store keys scoped by project",
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "light",
@@ -22,6 +22,9 @@
     },
     "6_skeleton": {
       "status": "done"
+    },
+    "7_implementation": {
+      "status": "done"
     }
   },
   "plan": {
@@ -31,24 +34,28 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "key helpers and project seam",
-      "at": "2026-12-10T00:00:00+00:00"
+      "status": "done",
+      "note": "key scoped/unscope, Registry over Context.projects (filled in call.rs), find/rows/adopt, refusals",
+      "at": "2026-12-11T00:30:00+00:00",
+      "started": "2026-12-10T23:58:00+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "chantier and its readers",
-      "at": "2026-12-10T00:00:00+00:00"
+      "status": "done",
+      "note": "chantier load/writes keyed by Stored.key; end, progress (store_copy_of), wake siblings, session copy path, chantier_of_path",
+      "at": "2026-12-11T00:30:00+00:00",
+      "started": "2026-12-10T23:58:00+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "epic, milestone, verdict",
-      "at": "2026-12-10T00:00:00+00:00"
+      "status": "done",
+      "note": "epic open/list/drop, milestone (dates), verdict per project; epic cap per project",
+      "at": "2026-12-11T00:30:00+00:00",
+      "started": "2026-12-10T23:58:00+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "legacy adoption",
-      "at": "2026-12-10T00:00:00+00:00"
+      "status": "done",
+      "note": "adopt_now at the first write of each mutating handler; one project only; legacy_unscoped otherwise",
+      "at": "2026-12-11T00:30:00+00:00",
+      "started": "2026-12-10T23:58:00+00:00"
     }
   }
 }

@@ -316,8 +316,11 @@ pub fn copy_path(data: &str, chantier: &str, session: &str) -> String {
 }
 
 /// `<data>/worktrees/<p-hash of project>/<chantier>/<session>` (ST-134 RG-134-1).
-pub fn scoped_copy_path(data: &str, _project: &str, chantier: &str, session: &str) -> String {
-    copy_path(data, chantier, session) // skeleton
+pub fn scoped_copy_path(data: &str, project: &str, chantier: &str, session: &str) -> String {
+    format!(
+        "{data}/worktrees/{}/{chantier}/{session}",
+        crate::key::id("p-", project)
+    )
 }
 
 /// `oa/<chantier>/<session>`.

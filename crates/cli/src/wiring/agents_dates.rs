@@ -4,6 +4,8 @@
 
 use std::collections::HashMap;
 
+use arbitre_agents::key;
+use arbitre_agents::refusal::NAME_AMBIGUOUS;
 use arbitre_core::Status;
 
 use super::epic::CAT as EPIC;
@@ -94,11 +96,11 @@ impl<R: arbitre_core::Repo> Agents<R> {
             return Err(ActionError::refusal("date_invalid", why));
         }
         let _lock = lock(&self.data()?)?;
-        let (st, key) = (&ctx.store, key.to_string());
+        let (st, key, project) = (&ctx.store, key.to_string(), s(input, "project"));
         let w = if own == "epic" {
-            epic_end_write(st, &key, date).await?
+            epic_end_write(ctx, &key, &project, date).await?
         } else {
-            target_write(st, &key, date).await?
+            target_write(ctx, &key, &project, date).await?
         };
         if let Some(w) = w {
             st.apply(&w).await.map_err(map_apply)?;
@@ -113,52 +115,76 @@ impl<R: arbitre_core::Repo> Agents<R> {
 
 type Writes = Option<Vec<(String, String, Change)>>;
 
-/// The milestone target write, `None` when nothing changes.
+/// The milestone target write, `None` when nothing changes. The milestone is a project's: the
+/// epics that cite it name the project, `project` picks one when several do.
 async fn target_write<S: Store>(
-    st: &ModuleStore<'_, S>,
-    key: &str,
+    ctx: &Context<'_, S>,
+    text: &str,
+    project: &str,
     date: &str,
 ) -> Result<Writes, ActionError> {
-    if !date.is_empty() {
-        let epics = st.records(EPIC).await.map_err(map_store)?;
-        let known = epics
-            .iter()
-            .filter(|(_, e)| e.status == Status::Present)
-            .any(|(_, e)| e.text("milestone").as_deref() == Some(key));
-        if !known {
-            let why = format!("no epic matches {key:?}");
-            return Err(ActionError::refusal("milestone_unknown", why));
+    let st = &ctx.store;
+    scope::adopt_now(ctx).await?;
+    let mut holders = std::collections::BTreeSet::new();
+    for (_, e) in st.records(EPIC).await.map_err(map_store)? {
+        let live = e.status == Status::Present && e.text("milestone").as_deref() == Some(text);
+        let p = e.text("project").unwrap_or_default();
+        if live && (project.is_empty() || p == project) {
+            holders.insert(p);
         }
     }
-    let stored = st.state(MILESTONE, key).await.map_err(map_store)?;
+    let (key, owner) = match holders.len() {
+        1 => {
+            let p = holders.pop_first().unwrap_or_default();
+            if p.is_empty() {
+                return Err(scope::legacy_refusal(text));
+            }
+            (key::scoped(&p, text), p)
+        }
+        0 if date.is_empty() => match scope::write_target(ctx, MILESTONE, text, project).await? {
+            Some((k, st)) => (k, st.text("project").unwrap_or_default()),
+            None => return Ok(None),
+        },
+        0 => {
+            let why = format!("no epic matches {text:?}");
+            return Err(ActionError::refusal("milestone_unknown", why));
+        }
+        _ => {
+            let list = holders.iter().cloned().collect::<Vec<_>>().join(", ");
+            let why = format!("{text:?} is cited by several projects ({list}): give `project`");
+            return Err(ActionError::refusal(NAME_AMBIGUOUS, why));
+        }
+    };
+    let stored = st.state(MILESTONE, &key).await.map_err(map_store)?;
     let stored = stored.filter(|s| s.status == Status::Present);
     Ok(if date.is_empty() {
-        stored.map(|_| vec![(MILESTONE.to_string(), key.to_string(), Change::Delete)])
+        stored.map(|_| vec![(MILESTONE.to_string(), key.clone(), Change::Delete)])
     } else if stored.is_some_and(|s| s.text("target").as_deref() == Some(date)) {
         None
     } else {
-        Some(record(MILESTONE, key, vec![("target", date.to_string())]))
+        let fields = vec![("target", date.to_string()), ("project", owner)];
+        Some(record(MILESTONE, &key, fields))
     })
 }
 
 /// The epic end write: the `end` field of the epic record (cleared = empty text).
 async fn epic_end_write<S: Store>(
-    st: &ModuleStore<'_, S>,
-    key: &str,
+    ctx: &Context<'_, S>,
+    name: &str,
+    project: &str,
     date: &str,
 ) -> Result<Writes, ActionError> {
-    let stored = st.state(EPIC, key).await.map_err(map_store)?;
-    let Some(stored) = stored.filter(|s| s.status == Status::Present) else {
+    let Some((key, stored)) = scope::write_target(ctx, EPIC, name, project).await? else {
         if date.is_empty() {
             return Ok(None);
         }
         return Err(ActionError::refusal(
             "epic_unknown",
-            format!("no epic {key:?}"),
+            format!("no epic {name:?}"),
         ));
     };
     let was = stored.text("end").unwrap_or_default();
-    Ok((was != date).then(|| record(EPIC, key, vec![("end", date.to_string())])))
+    Ok((was != date).then(|| record(EPIC, &key, vec![("end", date.to_string())])))
 }
 
 #[cfg(test)]

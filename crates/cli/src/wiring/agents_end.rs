@@ -9,12 +9,12 @@ use arbitre_agents::adapters::docker::DockerError;
 use arbitre_agents::chantier::End;
 use arbitre_agents::refusal::{CHANTIER_NOT_ENDED, PHASE_TRANSITION_REFUSED, Refusal};
 use arbitre_agents::resource::{
-    CopyFacts, Go, Head, Kind, Merge, Reason, Resource, Unavailable, Verdict, chantier_of_path,
-    copy_verdict, release_pass, same_path, session_verdict, space,
+    CopyFacts, Go, Head, Kind, Merge, Reason, Resource, Unavailable, Verdict, copy_verdict,
+    release_pass, same_path, scoped_chantier_of_path, session_verdict, space,
 };
 use arbitre_core::{ForgeKind, ForgeState, PortError, Repo};
 
-use super::chantier::{CAT, Stored, close_item, load};
+use super::chantier::{CAT, Stored, close_item, load, read_stored, write_stored};
 use super::session::{Rec, lock, recs};
 use super::*;
 
@@ -73,7 +73,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         action(
             RESOURCES,
             "Lists what a work item created, with space and the verdict it would get now.",
-            vec![name()],
+            vec![name(), super::scope::project_input()],
             vec![
                 prop(
                     "resources",
@@ -99,7 +99,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         mutating(action(
             END,
             "Returns what a finished work item created, and asks about the rest (idempotent).",
-            vec![name()],
+            vec![name(), super::scope::project_input()],
             ended_out(),
         )),
         pilot(action(
@@ -119,7 +119,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         pilot(action(
             ABANDON,
             "Declares a work item abandoned and starts its cleanup.",
-            vec![name()],
+            vec![name(), super::scope::project_input()],
             ended_out(),
         )),
     ]
@@ -153,6 +153,9 @@ struct Env<'e, 'c, S, R> {
     ctx: &'e Context<'c, S>,
     data: PathBuf,
     name: String,
+    /// The record's key and project (`p-<hex>/<name>`, or bare and empty when legacy).
+    key: String,
+    project: String,
     repo: String,
     review: String,
 }
@@ -171,7 +174,12 @@ impl<S: Store, R: Repo> Env<'_, '_, S, R> {
         let listed = self.agents.repo.worktree_list(&self.repo).await;
         let listed = listed.map_err(|_| Unavailable)?;
         let data = self.data.to_string_lossy();
-        let marked = |p: &String| chantier_of_path(&data, p).as_deref() == Some(self.name.as_str());
+        let want = arbitre_agents::key::unscope(&self.key)
+            .0
+            .map(str::to_string);
+        let marked = |p: &String| {
+            scoped_chantier_of_path(&data, p) == Some((want.clone(), self.name.clone()))
+        };
         Ok(listed.into_iter().filter(marked).collect())
     }
 
@@ -317,7 +325,11 @@ impl<S: Store, R: Repo> Kind for Sessions<'_, '_, '_, S, R> {
     ) -> LocalBoxFuture<'a, Result<Vec<Resource>, Unavailable>> {
         Box::pin(async move {
             let all = self.0.sessions().await?;
-            let mine = all.into_iter().filter(|s| s.chantier == c && !s.released);
+            let reg = scope::Registry(self.0.ctx.projects);
+            let own = |s: &Rec| scope::is_of(&reg, &s.repo, &self.0.project);
+            let mine = all
+                .into_iter()
+                .filter(|s| s.chantier == c && own(s) && !s.released);
             Ok(mine
                 .map(|s| resource("session", s.id, c, Some(0)))
                 .collect())
@@ -359,8 +371,9 @@ impl<S: Store, R: Repo> Compose<'_, '_, '_, S, R> {
                     .map(|n| n.to_string_lossy().into_owned()),
             );
         }
+        let reg = scope::Registry(self.0.ctx.projects);
         for s in self.0.sessions().await? {
-            if s.chantier == c {
+            if s.chantier == c && scope::is_of(&reg, &s.repo, &self.0.project) {
                 ids.insert(s.id);
             }
         }
@@ -449,12 +462,12 @@ impl<R: Repo> Agents<R> {
         input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let c = s(input, "chantier");
+        let (c, p) = (s(input, "chantier"), s(input, "project"));
         match name {
-            RESOURCES => self.resources(&c, ctx).await,
-            END => self.end_run(&c, ctx, None).await,
-            ABANDON => self.end_run(&c, ctx, Some(End::Abandoned)).await,
-            _ => self.settle(&c, &s(input, "answer"), ctx).await,
+            RESOURCES => self.resources(&c, &p, ctx).await,
+            END => self.end_run(&c, &p, ctx, None).await,
+            ABANDON => self.end_run(&c, &p, ctx, Some(End::Abandoned)).await,
+            _ => self.settle(&c, &p, &s(input, "answer"), ctx).await,
         }
     }
 
@@ -469,24 +482,29 @@ impl<R: Repo> Agents<R> {
             ctx,
             data: self.data()?,
             name: name.into(),
+            key: st.key.clone(),
+            project: st.project.clone(),
             repo: st.repo.clone(),
             review: st.rec.review.clone(),
         })
     }
 
-    /// The names of the work items that ended (the one being closed included).
+    /// The names of the work items of the same project that ended (the one being closed included).
     async fn ended_set<S: Store>(
         &self,
         ctx: &Context<'_, S>,
-        name: &str,
+        key: &str,
     ) -> Result<BTreeSet<String>, ActionError> {
+        let (prefix, name) = arbitre_agents::key::unscope(key);
         let mut out = BTreeSet::from([name.to_string()]);
         for (id, _) in ctx.store.records(CAT).await.map_err(map_store)? {
-            if load(&ctx.store, &id)
-                .await?
-                .is_some_and(|s| s.rec.end != End::None)
+            let (p, n) = arbitre_agents::key::unscope(&id);
+            if p == prefix
+                && load(&ctx.store, &id)
+                    .await?
+                    .is_some_and(|s| s.rec.end != End::None)
             {
-                out.insert(id);
+                out.insert(n.to_string());
             }
         }
         Ok(out)
@@ -497,27 +515,30 @@ impl<R: Repo> Agents<R> {
     async fn end_run<S: Store>(
         &self,
         name: &str,
+        project: &str,
         ctx: &Context<'_, S>,
         abandon: Option<End>,
     ) -> Result<Output, ActionError> {
         let data = self.data()?;
         let _lock = lock(&data)?;
-        let st = load(&ctx.store, name).await?.ok_or_else(unknown)?;
+        let st = write_stored(ctx, name, project)
+            .await?
+            .ok_or_else(unknown)?;
         let st = match abandon {
             Some(end) => {
                 st.rec.live().map_err(to_error)?;
-                self.settle_end(ctx, name, st, end).await?
+                self.settle_end(ctx, st, end).await?
             }
             None if st.rec.end == End::None => {
                 let end = self.ended_state(&st).await.map_err(to_error)?;
-                self.settle_end(ctx, name, st, end).await?
+                self.settle_end(ctx, st, end).await?
             }
             None => st,
         };
         let env = self.env(ctx, name, &st).await?;
         let out = self.pass(&env, false).await?;
         self.record_pass(ctx, name, &st, &out).await?;
-        let st = load(&ctx.store, name).await?.ok_or_else(unknown)?;
+        let st = load(&ctx.store, &st.key).await?.ok_or_else(unknown)?;
         Ok(report(name, &st, &out))
     }
 
@@ -552,7 +573,6 @@ impl<R: Repo> Agents<R> {
     async fn settle_end<S: Store>(
         &self,
         ctx: &Context<'_, S>,
-        name: &str,
         st: Stored,
         end: End,
     ) -> Result<Stored, ActionError> {
@@ -563,7 +583,7 @@ impl<R: Repo> Agents<R> {
         let mut fields = next.fields();
         fields.push(("decision", String::new()));
         fields.push(("ended_at", ctx.clock.now().to_string()));
-        pilot::write(ctx, &record(CAT, name, fields), &ops).await?;
+        pilot::write(ctx, &record(CAT, &st.key, fields), &ops).await?;
         Ok(Stored {
             rec: next,
             decision: String::new(),
@@ -577,7 +597,7 @@ impl<R: Repo> Agents<R> {
         env: &Env<'_, '_, S, R>,
         accord: bool,
     ) -> Result<Outcome, ActionError> {
-        let ended = self.ended_set(env.ctx, &env.name).await?;
+        let ended = self.ended_set(env.ctx, &env.key).await?;
         let is_ended = |c: &str| ended.contains(c);
         let kinds: [&dyn Kind; 3] = [&Compose(env), &Copies(env), &Sessions(env)];
         let mut out = Outcome::default();
@@ -634,19 +654,22 @@ impl<R: Repo> Agents<R> {
             });
             fields.push(("question", id));
         }
-        pilot::write(ctx, &record(CAT, name, fields), &ops).await
+        pilot::write(ctx, &record(CAT, &st.key, fields), &ops).await
     }
 
     /// RG-ST39-4.6: `keep` closes the question; `release` returns what the accord covers.
     async fn settle<S: Store>(
         &self,
         name: &str,
+        project: &str,
         answer: &str,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let data = self.data()?;
         let _lock = lock(&data)?;
-        let st = load(&ctx.store, name).await?.ok_or_else(unknown)?;
+        let st = write_stored(ctx, name, project)
+            .await?
+            .ok_or_else(unknown)?;
         let (items, _) = ctx.store.items().await.map_err(map_store)?;
         let open = items
             .iter()
@@ -669,8 +692,8 @@ impl<R: Repo> Agents<R> {
             ("question", String::new()),
             ("freed", (st.freed + out.freed()).to_string()),
         ];
-        pilot::write(ctx, &record(CAT, name, fields), &ops).await?;
-        let st = load(&ctx.store, name).await?.ok_or_else(unknown)?;
+        pilot::write(ctx, &record(CAT, &st.key, fields), &ops).await?;
+        let st = load(&ctx.store, &st.key).await?.ok_or_else(unknown)?;
         Ok(report(name, &st, &out))
     }
 
@@ -678,9 +701,10 @@ impl<R: Repo> Agents<R> {
     async fn resources<S: Store>(
         &self,
         name: &str,
+        project: &str,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let st = load(&ctx.store, name).await?.ok_or_else(unknown)?;
+        let st = read_stored(ctx, name, project).await?.ok_or_else(unknown)?;
         let env = self.env(ctx, name, &st).await?;
         let compose = Compose(&env);
         let kinds: [&dyn Kind; 3] = [&compose, &Copies(&env), &Sessions(&env)];

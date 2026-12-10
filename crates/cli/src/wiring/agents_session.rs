@@ -18,7 +18,8 @@ use arbitre_agents::role::{
 };
 use arbitre_agents::session::{
     Alert, Identity, State, T_READ_SECS, Tracked, Update, branch_name, check_cap, check_start,
-    copy_path, identify, launch_message, plan_poll, state_now, valid_name, watched_rules,
+    copy_path, identify, launch_message, plan_poll, scoped_copy_path, state_now, valid_name,
+    watched_rules,
 };
 use arbitre_agents::settings::SessionSettings;
 use arbitre_agents::setup;
@@ -817,8 +818,13 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let store = self.store_file()?;
         let data = data_dir(&store);
         let (id, token) = (format!("s-{}", random_hex(6)?), random_hex(16)?);
+        let home = scope::ProjectOf::of_repo(&scope::Registry(ctx.projects), &ask.repo);
+        let (dir, name) = (data.to_string_lossy(), &ask.chantier);
         let rec = Reserved {
-            copy: copy_path(&data.to_string_lossy(), &ask.chantier, &id),
+            copy: match &home {
+                Some(p) => scoped_copy_path(&dir, p, name, &id),
+                None => copy_path(&dir, name, &id),
+            },
             branch: branch_name(&ask.chantier, &id),
             id,
             token,
@@ -925,9 +931,11 @@ impl<R: arbitre_core::Repo> Agents<R> {
             let gate = self
                 .launch_gate(ctx, &ask.chantier, &ask.repo, &ask.role)
                 .await?;
+            let reg = scope::Registry(ctx.projects);
             let live = all
                 .iter()
                 .filter(|r| r.chantier == ask.chantier && !r.released)
+                .filter(|r| scope::same_scope(&reg, &r.repo, &ask.repo))
                 .filter(|r| state_of(r).live())
                 .count();
             check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
@@ -1037,7 +1045,12 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let gone = vec![(CAT.to_string(), rec.id.clone(), Change::Delete)];
         ctx.store.apply(&gone).await.map_err(map_apply)?;
         if created {
-            self.forget_chantier(ctx, &ask.chantier, data).await?;
+            self.forget_chantier(
+                ctx,
+                &chantier::key_of(&scope::Registry(ctx.projects), &ask.repo, &ask.chantier),
+                data,
+            )
+            .await?;
         }
         Err(why)
     }
@@ -1151,7 +1164,10 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let all = recs(&ctx.store).await?;
         let not_live = || refuse("session_not_live", format!("{id} is not a live session"));
         let rec = all.iter().find(|r| r.id == id).ok_or_else(not_live)?;
-        if by.as_ref().is_some_and(|b| b.chantier != rec.chantier) {
+        let reg = scope::Registry(ctx.projects);
+        let other =
+            |b: &Rec| b.chantier != rec.chantier || !scope::same_scope(&reg, &b.repo, &rec.repo);
+        if by.as_ref().is_some_and(other) {
             return Err(refuse(
                 "stop_not_allowed",
                 "a session stops only its own chantier's sessions",

@@ -622,11 +622,12 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 let Value::Object(o) = i else { continue };
                 let mut o = o.clone();
                 if field(i, "id").starts_with('e') {
-                    let there = ctx
-                        .store
-                        .state(EPIC, field(i, "name"))
-                        .await
-                        .map_err(map_store)?;
+                    let key = match scope::ProjectOf::of_repo(&scope::Registry(ctx.projects), &repo)
+                    {
+                        Some(p) => arbitre_agents::key::scoped(&p, field(i, "name")),
+                        None => field(i, "name").to_string(),
+                    };
+                    let there = ctx.store.state(EPIC, &key).await.map_err(map_store)?;
                     let there = there.is_some_and(|s| s.status == Status::Present);
                     o.insert("exists".into(), Value::Bool(there));
                     epics.push(Value::Object(o));
