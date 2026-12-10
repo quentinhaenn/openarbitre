@@ -14,10 +14,11 @@ pub struct Law {
     pub rules: Vec<Rule>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Rigor {
     Full,
     Std,
+    #[default]
     Gen,
 }
 

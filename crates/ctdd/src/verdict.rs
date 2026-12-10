@@ -38,7 +38,7 @@ pub enum Kind {
 pub struct Verdict {
     pub rule: String,
     pub kind: Kind,
-    /// `VACUOUS` blocks only when the rule's minimum is the `Full` one (10, L-11).
+    /// `VACUOUS` blocks only when `spec.rigor` is `Full`.
     pub blocking: bool,
     /// `9 of 10`, `example 1 never read`, the failed test, ...
     pub detail: String,

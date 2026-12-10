@@ -1,4 +1,4 @@
-\spec pricing \law_hash c95f9174d675cd5ce7e31db8fd6a754e65142080c665a34880f0a695e5d4410c
+\spec pricing \rigor Full \law_hash c95f9174d675cd5ce7e31db8fd6a754e65142080c665a34880f0a695e5d4410c
 \rule DEG-01 \hash a2ea8669f64e94eae2b33e9640f782a40f1549bd49a6e7c377fb64940b8dedf4
 \canonical \degraded DEG-01 \when stock_service \unavailable \ensure final_price = catalogue_price \and auto_discount = 0%
 \sort auto_discount percent ; catalogue_price from_code ; final_price from_code

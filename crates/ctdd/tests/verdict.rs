@@ -1,4 +1,5 @@
 //! ST-133 T-2 red tests: one verdict per rule (lang 9.2).
+use arbitre_ctdd::ast::Rigor;
 use arbitre_ctdd::spec::{Spec, SpecRule};
 use arbitre_ctdd::verdict::{Kind, Line, Outcome, Record, Verdict, records, verdicts};
 
@@ -7,6 +8,7 @@ const CHECK: &str = "rust:pricing::tests::discount_above_half_is_refused";
 fn spec(id: &str, min: u32, checks: &[&str]) -> Spec {
     Spec {
         domain: "pricing".into(),
+        rigor: if min >= 10 { Rigor::Full } else { Rigor::Std },
         rules: vec![SpecRule {
             id: id.into(),
             obligation: "refuse_and_unchanged".into(),
@@ -71,6 +73,18 @@ fn nine_hits_is_vacuous_and_blocks_in_full() {
     let v = one(&spec("REF-01", 3, &[CHECK]), &r, &ok(CHECK), &[]);
     assert_eq!((v.kind, v.blocking), (Kind::Vacuous, false));
     assert!(v.detail.contains("2 of 3"), "{}", v.detail);
+}
+
+#[test]
+fn rigor_decides_blocking_not_the_minimum() {
+    let mut s = spec("REF-01", 10, &[CHECK]);
+    s.rigor = Rigor::Std;
+    let v = one(&s, &hits("REF-01", 3), &ok(CHECK), &[]);
+    assert_eq!((v.kind, v.blocking), (Kind::Vacuous, false));
+    let mut s = spec("REF-01", 3, &[CHECK]);
+    s.rigor = Rigor::Full;
+    let v = one(&s, &hits("REF-01", 2), &ok(CHECK), &[]);
+    assert_eq!((v.kind, v.blocking), (Kind::Vacuous, true));
 }
 
 #[test]

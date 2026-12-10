@@ -51,7 +51,7 @@ pub(super) fn run(
     ]))
 }
 
-/// Test outcomes of a plain `cargo test` output of crate `krate`, as check ids (`rust:x::tests::a`; an integration test of `tests/b.rs`: `rust:x::b::a`).
+/// Test outcomes of a plain `cargo test` output of crate `krate`, as check ids (`rust:x::tests::a`; an integration test of `tests/b.rs`: `rust:x::tests::b::a`).
 #[allow(dead_code)] // ponytail: stub, ST-133 T-3.
 pub(super) fn outcomes(_krate: &str, _output: &str) -> Vec<Outcome> {
     Vec::new()

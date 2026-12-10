@@ -49,7 +49,10 @@ fn compile_writes_the_spec() {
     let d = repo("write", LAW);
     compile(&d, false).expect("compiles");
     let spec = std::fs::read_to_string(d.join("laws/pricing.spec")).expect("spec written");
-    assert!(spec.starts_with("\\spec pricing \\law_hash "), "{spec}");
+    assert!(
+        spec.starts_with("\\spec pricing \\rigor Std \\law_hash "),
+        "{spec}"
+    );
     compile(&d, false).expect("compiles again");
     assert_eq!(
         std::fs::read_to_string(d.join("laws/pricing.spec")).unwrap(),
@@ -168,8 +171,8 @@ fn outcome_maps_to_its_check() {
     let want = [
         ("rust:x::tests::a", true),
         ("rust:x::tests::c", false),
-        ("rust:x::b::a", true),
-        ("rust:x::d::a", false),
+        ("rust:x::tests::b::a", true),
+        ("rust:x::tests::d::a", false),
     ];
     assert_eq!(
         got,

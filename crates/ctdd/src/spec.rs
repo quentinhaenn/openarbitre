@@ -1,5 +1,11 @@
 //! The `.spec` text: build, print, parse (lang 8).
-use crate::{ast::Law, check::Exploration, diag::Diagnostic, sort::Sorts, symbols::Symbols};
+use crate::{
+    ast::{Law, Rigor},
+    check::Exploration,
+    diag::Diagnostic,
+    sort::Sorts,
+    symbols::Symbols,
+};
 use alloc::{string::String, vec::Vec};
 
 /// One line of text per entry, as printed after its keyword.
@@ -23,6 +29,8 @@ pub struct SpecRule {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Spec {
     pub domain: String,
+    /// `\rigor` of the law; decides whether `VACUOUS` blocks (lang 9.2).
+    pub rigor: Rigor,
     pub law_hash: String,
     /// Sorted by id.
     pub rules: Vec<SpecRule>,
