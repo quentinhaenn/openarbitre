@@ -5,12 +5,12 @@ Zone Full (`crates/ctdd` is the gate every later check trusts). The owner sessio
 ### T-1 Crate and lexer (AC-1, AC-2)
 - Files: `Cargo.toml` (member is automatic; `[profile.dev.package.arbitre-ctdd] opt-level = 2` like `arbitre-diff`, for the model checker), `crates/ctdd/Cargo.toml`, `src/lib.rs`, `src/lex.rs`, `src/diag.rs`, `tests/lex.rs`, `Makefile` (`ctdd:` target, `arbitre-ctdd` and `arbitre-codegraph` added to `ALL`), `scripts/lib/graph.py` (`"arbitre-ctdd": frozenset()`, a foundation amendment listed in the PR).
 - Reuse: nothing in the repository lexes this syntax; `sha2` as `crates/diff` uses it.
-- Types: `Token { kind: Tok, line: u32, col: u32 }`, `Tok { Keyword(Kw), Term(String), Value(String), Literal(Lit), Id(String), Title(String), Builtin(Builtin), Op(Op) }` (`Op`: `= != < <= > >= - : , . ( ) [ ]`), `Kw` the 44 keywords, `Lit { Int(i64), Decimal { units: i64, scale: u8 }, Percent(Decimal), Duration(u64 /*ms*/) }`, `Diagnostic { code: &'static str, line: u32, col: u32, message: String }`.
+- Types: `Token { kind: Tok, line: u32, col: u32 }`, `Tok { Keyword(Kw), Term(String), Value(String), Literal(Lit), Id(String), Title(String), Builtin(Builtin), Op(Op) }` (`Op`: `= != < <= > >= - : , . ( ) [ ]`), `Kw` the 45 keywords, `Lit { Int(i64), Decimal { units: i64, scale: u8 }, Percent(Decimal), Duration(u64 /*ms*/) }`, `Diagnostic { code: &'static str, line: u32, col: u32, message: String }`.
 - RED (`tests/lex.rs`):
   - `a_comment_line_is_dropped_and_lines_still_count`: `"% c\n\\domain x"` gives `[Keyword(Domain)@(2,1), Term("x")@(2,9)]`.
   - `percent_in_a_line_is_a_literal`: `"\\when d > 50%"` gives the literal `Percent` 50 at column 11.
   - `an_unknown_keyword_is_located`: `"\\domain x\n\\then y \\foo"` gives one diagnostic `unknown_keyword` at `(2,9)`.
-  - `all_44_keywords_lex`: each keyword of lang 5 written alone gives `Keyword`, counted 44 (list written in the test, not read from the crate).
+  - `all_45_keywords_lex`: each keyword of lang 5 written alone gives `Keyword`, counted 45 (list written in the test, not read from the crate).
   - `durations_normalize_to_ms`: `500ms 5s 15min 2h 30d` give `500, 5000, 900000, 7200000, 2592000000`.
   - `two_character_operators`: `a >= b != c <= d` gives `Op(Ge)`, `Op(Ne)`, `Op(Le)` at columns 3, 8, 13.
   - `decimal_keeps_its_scale`: `0.50` gives `{units: 50, scale: 2}`, `0.5` gives `{5, 1}`.

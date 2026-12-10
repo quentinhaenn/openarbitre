@@ -35,7 +35,7 @@ This document fixes the contract language of C-TDD: what a human writes (`.law`)
 | L-18 | A bare `bool` path is a condition (`\when phase.pilot`) (spike F-3). |
 | L-19 | Built-ins known to the compiler, never resolved: `length`, `empty`, `count`, `first` (spikes F-1, F-4). A value resolves to an enum variant only; stringly code becomes an enum in its domain's story (spike F-5). |
 | L-20 | A sort `instant`; `instant - instant` gives a `duration` (spike G-3). |
-| L-21 | A deadline is a `duration` literal or term, or an `instant` term (spike G-2). `\then` states what holds after the deadline, stored or computed (G-1). |
+| L-21 | A deadline is a `duration` literal or term after `\within`, `\expires_in`, `\after`, `\cooldown`, or an `instant` term after `\at` (spike G-2; `\at` added 2026-12-10: in this repository durations and instants are both integers of milliseconds, so the code could not tell them apart). `\then` states what holds after the deadline, stored or computed (G-1). |
 | L-22 | Deadline boundaries: `\after t` is strictly after `t`; `\within t`, `\expires_in t` and `\cooldown t` include `t` (spike G-4). |
 | L-23 | A transition move may change several paths in one step: `\allow` takes several moves joined by `\and`, one of which may be `\forall x \in list \when cond : x.path \becomes Value`. A `\transition` may bind its element (`\forall phase \in work_item.phases`), and `\initial` is a condition on that element (written for the phase cycle, `spike/chantier.law`). |
 | L-24 | Boundary examples are handed to the test by the runtime: the test loops over `law::examples(id)`; each example read is counted; an example never read gives `VACUOUS`. |
@@ -106,7 +106,8 @@ move        = path , "\becomes" , Value
             | "\forall" , term , "\in" , path , [ "\when" , expr ] , ":" , path , "\becomes" , Value ;
 forbid_tr   = "\forbid" , ( path , "\becomes" , Value | path , "\changes" ) ,
               [ "\given" , path , "\was" , Value ] ;
-deadline    = ( "\within" | "\expires_in" | "\after" | "\cooldown" ) , ( Duration | path ) ;
+deadline    = ( "\within" | "\expires_in" | "\after" | "\cooldown" ) , ( Duration | path )
+            | "\at" , path ;
 unless      = "\unless" , expr ;
 effect      = path , "\becomes" , Value ;
 event       = path , ( "\created" | "\becomes" , Value ) ;
@@ -176,14 +177,14 @@ The law knows eight value sorts; each term gets one by inference, never by decla
 | `duration` | `500ms`, `2h`, `30d` | deadline clauses |
 | `bool` | none | use as a condition |
 | `enum` | capitalized values | comparison with, or `\becomes`, a value |
-| `instant` | none | an instant deadline, or a difference with another instant |
+| `instant` | none | the path after `\at`, or a difference with another instant |
 | `list` of a sort | none | a `\in` binder, `count`, `first` |
 
 The members of an enumeration are the values the law mentions for that term (closed world). No sort is ever declared, so pass 2 raises no `sort_unknown`: what the law alone cannot type is typed by the code; a term used with two sorts is an error (`sort_conflict`). Comparisons across sorts are refused, except `int` with `decimal`.
 
 ## 4.4 Semantics in one line each
 
-`\except` and `\unless` remove cases from a rule: they are a guard, not an exception to an absolute. A path through a bound variable names an element of its list: `p.state`, `q.state`, `x.state` with `p, q, x \in work_item.phases`, and `phase.state` under the transition's binder, are all `work_item.phases[].state`, one sort and one variable per element. A compound `\allow` (L-23) is one step; two of its moves writing the same element is an error (`move_collision`): its moves apply together, guards read the state before the step. `\initial` holds for each element bound by the transition's binder; the initial states are every state, within the bound, where it holds. `\allow` is closed-world: a transition that no `\allow` names is forbidden; `\forbid` in a transition is a second, explicit statement, checked for contradiction with the `\allow`s. `\only ... \may` is fail-closed: an actor not named may not act. Deadline boundaries (L-22): `\after t` holds strictly after `t`; `\within t`, `\expires_in t` and `\cooldown t` include `t`. A deadline counts from the `\when` event; an `instant` deadline is absolute. `\then` states what holds once the deadline passed, whether the code stores it or computes it at read time. `x \precedes y` holds when both are in the same list and `x` comes first. `count(x \in list : cond)` is the number of elements meeting `cond`; `first(list)`, `length(text or list)` and `empty(text or list)` are the other built-ins (L-19). `\was` reads the state before the action, `\becomes` the state after, `\changes` means after differs from before.
+`\except` and `\unless` remove cases from a rule: they are a guard, not an exception to an absolute. A path through a bound variable names an element of its list: `p.state`, `q.state`, `x.state` with `p, q, x \in work_item.phases`, and `phase.state` under the transition's binder, are all `work_item.phases[].state`, one sort and one variable per element. A compound `\allow` (L-23) is one step; two of its moves writing the same element is an error (`move_collision`): its moves apply together, guards read the state before the step. `\initial` holds for each element bound by the transition's binder; the initial states are every state, within the bound, where it holds. `\allow` is closed-world: a transition that no `\allow` names is forbidden; `\forbid` in a transition is a second, explicit statement, checked for contradiction with the `\allow`s. `\only ... \may` is fail-closed: an actor not named may not act. Deadline boundaries (L-22): `\after t` holds strictly after `t`; `\within t`, `\expires_in t` and `\cooldown t` include `t`. A deadline counts from the `\when` event; an `\at` deadline is absolute. `\then` states what holds once the deadline passed, whether the code stores it or computes it at read time. `x \precedes y` holds when both are in the same list and `x` comes first. `count(x \in list : cond)` is the number of elements meeting `cond`; `first(list)`, `length(text or list)` and `empty(text or list)` are the other built-ins (L-19). `\was` reads the state before the action, `\becomes` the state after, `\changes` means after differs from before.
 
 **No arithmetic in v1.** An expression compares operands or calls a term; it never adds or multiplies. A computation the law needs is a called term (`price(request, stock_a)`) resolved to code. So `decimal` needs no arithmetic rule: two decimals compare exactly, both scaled to the larger precision. Pilot decision L-14.
 
@@ -197,11 +198,11 @@ The members of an enumeration are the values the law mentions for that term (clo
 | Conditions (3) | `\given`, `\when`, `\initial` |
 | Logic (6) | `\and`, `\or`, `\not`, `\implies`, `\in`, `\precedes` |
 | Rights (4) | `\only`, `\may`, `\forbid`, `\from` |
-| Time (4) | `\within`, `\expires_in`, `\after`, `\cooldown` |
+| Time (5) | `\within`, `\expires_in`, `\after`, `\cooldown`, `\at` |
 | States and effects (9) | `\allow`, `\was`, `\becomes`, `\changes`, `\created`, `\then`, `\ensure`, `\reject`, `\with` |
 | Outages (3) | `\unavailable`, `\times_out`, `\full` |
 
-44 keywords, plus four built-in functions (`count`, `first`, `length`, `empty`) that are ordinary words the compiler reserves. Against the brief: `\then` and `\created` join the lexicon (they were used, not listed); `\before` leaves it (`\within` covers it); `\allow`, `\initial`, `\times_out`, `\full`, `\bound`, `\precedes` are added for closed-world transitions and fault kinds; `\accessible` and `\archived` are not keywords (they are values: `Archived`).
+45 keywords, plus four built-in functions (`count`, `first`, `length`, `empty`) that are ordinary words the compiler reserves. Against the brief: `\then` and `\created` join the lexicon (they were used, not listed); `\before` leaves it (`\within` covers it); `\allow`, `\initial`, `\times_out`, `\full`, `\bound`, `\precedes`, `\at` are added for closed-world transitions and fault kinds; `\accessible` and `\archived` are not keywords (they are values: `Archived`).
 
 # 6. AST and canonical hash
 

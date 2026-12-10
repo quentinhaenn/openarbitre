@@ -71,6 +71,7 @@ pub fn of_rule(rule: &Rule) -> Vec<Example> {
                     DeadlineKind::ExpiresIn => "expires_in",
                     DeadlineKind::After => "after",
                     DeadlineKind::Cooldown => "cooldown",
+                    DeadlineKind::At => todo!("ST-132 follow-up: \\at"),
                 };
                 for d in [-1, 0, 1] {
                     out.push(Example {

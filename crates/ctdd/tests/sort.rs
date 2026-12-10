@@ -97,6 +97,19 @@ fn runs_sorts() {
 }
 
 #[test]
+fn the_keyword_not_the_name_makes_an_instant() {
+    let t = |d: &str| {
+        format!(
+            "\\domain x\n\\temporal TMP-01 \"t\"\n\\when g \\created\n{d}\n\\then g.status \\becomes Expired\n"
+        )
+    };
+    let (s, _) = sorts_of(&t("\\expires_in g.ends_at"));
+    assert_eq!(s.get("g.ends_at"), Some(&Sort::Duration));
+    let (s, _) = sorts_of(&t("\\at g.limit"));
+    assert_eq!(s.get("g.limit"), Some(&Sort::Instant));
+}
+
+#[test]
 fn a_path_with_two_sorts_is_a_conflict() {
     // Rules on lines 2 and 5; the message names both rule lines as `line N`.
     let (_, d) = sorts_of(&refusals(&["d > 50%", "d > 2h"]));

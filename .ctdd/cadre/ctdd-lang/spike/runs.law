@@ -22,7 +22,7 @@
 \temporal TMP-04 "A usage window resets at its reset time"
 % GAP G-3: a point in time (resets_at) is not a duration; v0 has no instant sort
 \when usage_window \created
-\expires_in usage_window.resets_at
+\at usage_window.resets_at
 \then gauge \becomes Reset
 
 \degraded DEG-01 "An unreadable inventory means unknown, never none"

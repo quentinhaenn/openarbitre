@@ -52,7 +52,7 @@ fn an_unknown_keyword_is_located() {
 }
 
 #[test]
-fn all_44_keywords_lex() {
+fn all_45_keywords_lex() {
     let words = [
         "domain",
         "rigor",
@@ -83,6 +83,7 @@ fn all_44_keywords_lex() {
         "forbid",
         "from",
         "within",
+        "at",
         "expires_in",
         "after",
         "cooldown",
@@ -99,7 +100,7 @@ fn all_44_keywords_lex() {
         "times_out",
         "full",
     ];
-    assert_eq!(words.len(), 44);
+    assert_eq!(words.len(), 45);
     let mut lexed = 0;
     for w in words {
         let (tokens, diags) = lex(&format!("\\{w}"));
@@ -108,7 +109,7 @@ fn all_44_keywords_lex() {
         assert!(matches!(tokens[0].kind, Tok::Keyword(_)), "\\{w}");
         lexed += 1;
     }
-    assert_eq!(lexed, 44);
+    assert_eq!(lexed, 45);
     assert_eq!(kinds("\\expires_in"), vec![Tok::Keyword(Kw::ExpiresIn)]);
     assert_eq!(kinds("\\times_out"), vec![Tok::Keyword(Kw::TimesOut)]);
 }

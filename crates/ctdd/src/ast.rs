@@ -166,6 +166,8 @@ pub enum DeadlineKind {
     ExpiresIn,
     After,
     Cooldown,
+    /// An absolute deadline: an instant path (L-21).
+    At,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

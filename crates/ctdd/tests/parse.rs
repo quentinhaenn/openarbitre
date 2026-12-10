@@ -1,5 +1,7 @@
 use arbitre_ctdd::Diagnostic;
-use arbitre_ctdd::ast::{CmpOp, Expr, Law, Operand, Rigor, RuleKind, TrItem, When};
+use arbitre_ctdd::ast::{
+    CmpOp, DeadlineArg, DeadlineKind, Expr, Law, Operand, Rigor, RuleKind, TrItem, When,
+};
 use arbitre_ctdd::lex::Lit;
 use arbitre_ctdd::parse::parse;
 
@@ -140,6 +142,23 @@ fn bare_bool_path_is_a_condition() {
         panic!("a refusal");
     };
     assert_eq!(when, &When::Expr(Expr::Path(path(&["phase", "pilot"]))));
+}
+
+#[test]
+fn at_takes_an_instant_path() {
+    let (law, diags) = parse(
+        "\\domain x\n\\temporal TMP-01 \"t\"\n\\when g \\created\n\\at g.due\n\\then g.status \\becomes Expired",
+    );
+    assert_eq!(diags, vec![]);
+    let RuleKind::Temporal { deadline, .. } = &law.rules[0].kind else {
+        panic!("a temporal rule");
+    };
+    assert_eq!(deadline.kind, DeadlineKind::At);
+    assert_eq!(deadline.arg, DeadlineArg::Path(path(&["g", "due"])));
+    let (_, diags) = parse(
+        "\\domain x\n\\temporal TMP-01 \"t\"\n\\when g \\created\n\\at 2h\n\\then g.status \\becomes Expired",
+    );
+    assert_eq!(diags.iter().map(|d| d.code).collect::<Vec<_>>(), ["syntax"]);
 }
 
 #[test]
