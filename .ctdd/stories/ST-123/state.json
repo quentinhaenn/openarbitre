@@ -1,9 +1,9 @@
 {
-  "feature": "ST-123 — knowledge graph v2, removal of v1",
+  "feature": "ST-123 \u2014 knowledge graph v2, removal of v1",
   "started_at": "2026-12-10T00:00:00+00:00",
   "source": ".ctdd/cadre/kg-model (pilot, 2026-12-09/10)",
   "cycle": "full",
-  "current_phase": 6,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
@@ -26,13 +26,17 @@
       "file": ".ctdd/stories/ST-123/04_plan.md"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-123/06_red.md",
+      "note": "owner session (Sonnet): removal map, red tests, 19 search-engine tests ported to kg-node"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done",
+      "note": "fresh Haiku coder on a closed brief; stopped twice on items outside it (normal_form, Proven.copy), decided by the dispatching session"
     },
     "8_review": {
-      "status": "pending"
+      "status": "skipped",
+      "note": "reviews deferred to the ultrareview (pilot, 2026-12-08)"
     }
   },
   "ddd_zone": "full",
