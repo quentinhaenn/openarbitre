@@ -17,6 +17,7 @@ fn file(path: &str, src: &str) -> LawFile {
 
 fn spec_of(src: &str) -> Spec {
     let exp = Exploration {
+        vars: vec![],
         reached: vec![],
         findings: vec![],
     };

@@ -12,7 +12,7 @@ pub enum SymKind {
     Const,
 }
 
-/// `id` is language-qualified (`rust:pricing::Quote::final_price`); `members`: fields of a type, variants of an enum.
+/// `ty` of a field comes from codegraph `Member::ty`. `id` is language-qualified (`rust:pricing::Quote::final_price`); `members`: fields of a type, variants of an enum.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sym {
     pub id: String,

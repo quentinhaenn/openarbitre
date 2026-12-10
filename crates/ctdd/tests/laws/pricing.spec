@@ -76,4 +76,4 @@
 \obligation allowed_succeed_others_refused \min_activations 10
 \checks rust:pricing::tests::signed_quote_is_frozen
 \explored 0 3
-\terminal 2,0,0
+\terminal quote.status=Signed,go_gesture.status=Expired,TMP-01.armed=0

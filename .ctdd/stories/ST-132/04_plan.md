@@ -45,6 +45,7 @@ Zone Full for `crates/ctdd`; `crates/codegraph` keeps its zone; CLI wiring Gen. 
 
 ### T-5 `arbitre law compile` and the agents precheck (AC-7)
 - Files: `crates/cli/src/wiring/law.rs`, `law_tests.rs`, `crates/cli/src/wiring/mod.rs` (registration), `crates/cli/src/wiring/agents_chantier.rs` (sheet precheck: cited ids to `ctdd::trace`), `crates/cli/Cargo.toml` (`arbitre-ctdd`), `scripts/lib/graph.py` (`arbitre` may use `arbitre-ctdd`).
+- Sheet precheck: the committed `.spec` is read at the work item's stored base commit (`git show <base>:laws/<d>.spec`, `checkout::blob_at`); laws are read at the copy's head. Red test: `agents_chantier_tests.rs` `a_sheet_leaving_a_new_law_rule_unplanned_is_refused_rule_not_planned`.
 - Reuse: `arbitre_codegraph::{index_tree, Project}` with the `CACHE` file of `code.rs` (not its `run`, which dispatches `code.*` actions); the action and refusal patterns of `foundation`.
 - RED (`law_tests.rs`, temp repository with `laws/pricing.law` and a small crate):
   - `compile_writes_the_spec`: exit 0, `laws/pricing.spec` written, equal to a second run's bytes.

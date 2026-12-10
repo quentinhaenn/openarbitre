@@ -28,7 +28,7 @@ pub struct Spec {
     pub rules: Vec<SpecRule>,
     /// `(list length, states reached)`.
     pub explored: Vec<(usize, usize)>,
-    /// Terminal states, member indices joined by `,`.
+    /// Terminal states: `var=Member` joined by `,` (the armed bytes print their number).
     pub terminals: Vec<String>,
 }
 

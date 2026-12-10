@@ -22,6 +22,7 @@ pub struct Resolution {
     pub sym: Option<Sym>,
 }
 
+/// `sort_mismatch` by type text: `bool` for a bool path; `i8..i128`, `u8..u128`, `isize`, `usize` or a name ending in `Decimal`/`Money` for a number; else mismatch.
 /// Reports: `missing`, `ambiguous`, `enum_mismatch`, `sort_mismatch`; `missing` is a warning when `code_written` is false.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resolved {

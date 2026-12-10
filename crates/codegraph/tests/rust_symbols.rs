@@ -183,21 +183,35 @@ fn extractor_version_is_bound_to_the_output() {
 #[test]
 fn struct_members_are_its_fields() {
     let idx = extract_rust("pub struct Quote { pub final_price: u64, cost_price: u64 }");
-    assert_eq!(sym(&idx, "Quote").members, ["final_price", "cost_price"]);
+    let got: Vec<(&str, &str)> = sym(&idx, "Quote")
+        .members
+        .iter()
+        .map(|m| (m.name.as_str(), m.ty.as_str()))
+        .collect();
+    assert_eq!(got, [("final_price", "u64"), ("cost_price", "u64")]);
+    let idx = extract_rust("struct P { a: Vec< u8 >, b: Option<String> }");
+    let tys: Vec<&str> = sym(&idx, "P")
+        .members
+        .iter()
+        .map(|m| m.ty.as_str())
+        .collect();
+    assert_eq!(tys, ["Vec<u8>", "Option<String>"]);
 }
 
 #[test]
 fn enum_members_are_its_variants() {
     let idx = extract_rust("enum State { Closed, InProgress(u8), ToValidate { x: u8 } }");
+    let got: Vec<(&str, &str)> = sym(&idx, "State")
+        .members
+        .iter()
+        .map(|m| (m.name.as_str(), m.ty.as_str()))
+        .collect();
     assert_eq!(
-        sym(&idx, "State").members,
-        ["Closed", "InProgress", "ToValidate"]
+        got,
+        [("Closed", ""), ("InProgress", ""), ("ToValidate", "")]
     );
     // A fn has no members.
-    assert_eq!(
-        sym(&extract_rust("fn f() {}"), "f").members,
-        Vec::<String>::new()
-    );
+    assert!(sym(&extract_rust("fn f() {}"), "f").members.is_empty());
 }
 
 #[test]

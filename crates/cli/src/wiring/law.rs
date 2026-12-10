@@ -37,7 +37,10 @@ pub(super) fn run(
     _db: &Path,
 ) -> Result<Value, ActionError> {
     let _ = Index;
-    Ok(object([("written", Value::List(vec![]))]))
+    Ok(object([
+        ("written", Value::List(vec![])),
+        ("diagnostics", Value::List(vec![])),
+    ]))
 }
 
 fn descriptors() -> Vec<ActionDescriptor> {

@@ -10,7 +10,7 @@ pub mod rust;
 mod tree;
 pub mod ts;
 
-pub use model::{CodeEdge, EdgeKind, FileIndex, Kind, PublicItem, Span, SymbolNode, Vis};
+pub use model::{CodeEdge, EdgeKind, FileIndex, Kind, Member, PublicItem, Span, SymbolNode, Vis};
 pub use project::{Edge, Project, Resolution};
 pub use query::{Impact, Location, QueryError, Slice};
 pub use rust::extract_rust;

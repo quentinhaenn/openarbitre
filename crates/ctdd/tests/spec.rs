@@ -39,6 +39,11 @@ fn sorts() -> Sorts {
 /// 3 states reached at length 0, one terminal state (Signed, Expired, disarmed).
 fn exploration() -> Exploration {
     Exploration {
+        vars: vec![
+            "quote.status".into(),
+            "go_gesture.status".into(),
+            "TMP-01.armed".into(),
+        ],
         reached: vec![3],
         findings: vec![Finding {
             code: "terminal",

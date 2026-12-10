@@ -34,6 +34,8 @@ pub struct Finding {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Exploration {
+    /// Variable names in `State` order: full paths, then `<rule id>.armed` per temporal rule (skeleton field, ST-132).
+    pub vars: Vec<String>,
     /// States reached per explored length, lengths 0 to `bound` in order (one entry for a law with no list).
     pub reached: Vec<usize>,
     pub findings: Vec<Finding>,

@@ -158,3 +158,16 @@ fn sort_against_code() {
     let ok = FakeSymbols::new().strukt("rust:q::Quote", &[("paid", "bool")]);
     assert_eq!(reports(&run(src, &ok, true), "sort_mismatch").len(), 0);
 }
+
+#[test]
+fn sort_mismatch_reads_the_type_text() {
+    let src =
+        "\\domain t\n\\refusal REF-01 \"r\"\n\\when quote.discount > 50%\n\\reject \\with x\n";
+    let sm = |ty: &str| {
+        let syms = FakeSymbols::new().strukt("rust:q::Quote", &[("discount", ty)]);
+        reports(&run(src, &syms, true), "sort_mismatch").len()
+    };
+    assert_eq!(sm("String"), 1);
+    assert_eq!(sm("u8"), 0);
+    assert_eq!(sm("Decimal"), 0);
+}

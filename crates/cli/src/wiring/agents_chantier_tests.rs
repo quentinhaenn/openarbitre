@@ -1476,6 +1476,26 @@ fn a_sheet_with_a_file_that_has_no_zone_is_refused_precheck_failed() {
     assert!(rec.history.iter().all(|e| e.kind != "submitted"));
 }
 
+/// ST-132 T-5 (red): laws/ defines REF-01 and REF-02, the base has no `.spec`, the tasks cite REF-02 only.
+#[test]
+fn a_sheet_leaving_a_new_law_rule_unplanned_is_refused_rule_not_planned() {
+    let f = fx_builtin("pre-sheet-law");
+    f.sheet_repo(STD_X);
+    let law = "\\domain pricing\n\n\\refusal REF-01 \"a\"\n\\when discount > 50%\n\\reject \\with x\n\n\\refusal REF-02 \"b\"\n\\when discount > 80%\n\\reject \\with y\n";
+    f.write_copy("laws/pricing.law", law);
+    f.write_copy(
+        ".ctdd/stories/ST-9/01_story.md",
+        "**T-1 t**\n- Rules: REF-02\n- Files: crates/a/src/x.rs\n- Reuse: y\n",
+    );
+    f.commit_copy("law");
+    let why = f.submit_as("s-1").unwrap_err();
+    assert_eq!(why.id(), "precheck_failed");
+    let m = why.message();
+    assert!(m.contains("rule_not_planned"), "{m}");
+    assert!(m.contains("REF-01"), "{m}");
+    assert!(!m.contains("REF-02"), "{m}");
+}
+
 #[test]
 fn a_passing_sheet_stores_the_head_as_the_submit_base() {
     let f = fx_builtin("pre-sheet-ok");
