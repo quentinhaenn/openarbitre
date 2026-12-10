@@ -7,7 +7,7 @@ use arbitre_core::Value;
 
 use super::*;
 
-const LAW: &str = "\\domain pricing\n\\rigor Std\n\n\\refusal REF-01 \"No discount above half\"\n\\when discount > 50% \\and profile != Management\n\\reject \\with authorization_required\n";
+const LAW: &str = "\\domain pricing\n\\rigor Std\n\n\\refusal REF-01 \"No discount above half\"\n\\when discount > 50% \\and profile \\in [Employee, Management]\n\\reject \\with authorization_required\n";
 const LIB: &str = "pub struct Quote { pub discount: u8 }\npub enum Profile { Employee, Management }\npub const AUTHORIZATION_REQUIRED: &str = \"authorization_required\";\n// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {}\n";
 
 fn repo(tag: &str, law: &str) -> PathBuf {
@@ -87,7 +87,7 @@ fn errors_are_printed_with_line_and_column() {
 
 // ST-133 T-3 red tests: `law.verify` on a temp repository whose crate uses the runtime.
 
-const FULL_LAW: &str = "\\domain pricing\n\\rigor Full\n\n\\refusal REF-01 \"No discount above half\"\n\\when discount > 50% \\and profile != Management\n\\reject \\with authorization_required\n";
+const FULL_LAW: &str = "\\domain pricing\n\\rigor Full\n\n\\refusal REF-01 \"No discount above half\"\n\\when discount > 50% \\and profile \\in [Employee, Management]\n\\reject \\with authorization_required\n";
 const HEAD: &str = "pub struct Quote { pub discount: u8 }\npub enum Profile { Employee, Management }\npub const AUTHORIZATION_REQUIRED: &str = \"authorization_required\";\n";
 const GOOD: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    for e in arbitre_ctdd::rt::examples(\"REF-01\") {\n        e.get(\"discount\");\n    }\n    for _ in 0..10 {\n        arbitre_ctdd::rt::when(\"REF-01\", true);\n    }\n}\n";
 const IDLE: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    arbitre_ctdd::rt::when(\"REF-01\", false);\n}\n";
