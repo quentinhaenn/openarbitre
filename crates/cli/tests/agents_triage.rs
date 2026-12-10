@@ -111,3 +111,25 @@ fn a_triager_reaches_four_actions_and_no_other_session_proposes() {
         (&json!("new"), &json!("slow search"))
     );
 }
+
+#[test]
+fn the_cli_confines_a_session_like_mcp() {
+    let f = fx("triage-cli");
+    let (session, token) = f.launch("c0");
+    let vars: Vec<(std::ffi::OsString, std::ffi::OsString)> = vec![
+        ("ARBITRE_SESSION".into(), session.as_str().into()),
+        ("ARBITRE_SESSION_TOKEN".into(), token.as_str().into()),
+    ];
+    let add = ["inbox", "add", "--text", "x", "--json"];
+    for (role, want) in [
+        ("inbox-triager", "triage_forbidden"),
+        ("setup", "setup_forbidden"),
+    ] {
+        set_role(&f, &session, role);
+        let r = run(&mut on(&f.c.store, &vars, &add));
+        assert_eq!(r.code, 1, "{role}: {}", r.stdout);
+        assert_eq!(failure(&doc(&r)).2, want, "{role}");
+    }
+    let r = run(&mut on(&f.c.store, &[], &add));
+    assert_eq!(r.code, 0, "{}", r.stdout);
+}

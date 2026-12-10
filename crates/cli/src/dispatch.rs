@@ -151,6 +151,7 @@ impl Dispatcher<'_> {
             .find(|a| a.name == name)
             .ok_or_else(|| DispatchError::Unknown(name.to_string()))?;
         let input = prepare_action(action, principal, input)?;
+        self.confined(&action.name, principal)?;
         call::execute(
             action,
             input,
@@ -161,5 +162,10 @@ impl Dispatcher<'_> {
             self.clock,
         )
         .map_err(DispatchError::Action)
+    }
+
+    /// Confinement of a proven `setup` / `inbox-triager` session (RG-136-1).
+    fn confined(&self, _action: &str, _principal: &Principal) -> Result<(), DispatchError> {
+        Ok(()) // skeleton: ST-136 T-1
     }
 }

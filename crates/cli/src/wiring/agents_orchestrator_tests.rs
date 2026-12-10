@@ -350,12 +350,13 @@ fn two_starts_at_once_leave_one_session_row_6() {
 }
 
 #[test]
-fn only_the_pilot_has_start_and_retire_row_7_73() {
+fn only_the_pilot_has_start_retire_and_thread() {
     let d = Module::<arbitre_sqlite::SqliteStore>::actions(&o("catalogue").agents);
     let pilot_only = |n: &str| d.iter().find(|a| a.name == n).expect(n).pilot_only;
     assert!(pilot_only("agents.orchestrator.start"));
     assert!(pilot_only("agents.orchestrator.retire"));
-    for open in ["say", "list", "thread"] {
+    assert!(pilot_only("agents.orchestrator.thread"));
+    for open in ["say", "list"] {
         assert!(
             !pilot_only(&format!("agents.orchestrator.{open}")),
             "{open}"
