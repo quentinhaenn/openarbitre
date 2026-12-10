@@ -102,8 +102,8 @@ pub struct Bucket<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
     pub other: String,
-    /// HLC `(l, c)` of the triple record's first write.
-    pub at: (u64, u32),
+    /// Full HLC stamp of the triple record's first write: resuming after a row needs the device.
+    pub at: crate::hlc::Stamp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -536,3 +536,31 @@ fn upkeep_touches_only_what_the_write_changes() {
         "withdrawing a node with one triple"
     );
 }
+
+#[test]
+fn a_merged_cycle_can_be_resolved_by_a_local_write() {
+    let a = SimStore::new(DeviceId::from_u128(7));
+    Fx::w(
+        &a,
+        1_000,
+        cat(&[node("a", "decision", P), node("b", "decision", P)]),
+    )
+    .unwrap();
+    Fx::w(&a, 2_000, tp("a", "derives_from", "b")).unwrap();
+    let from_a = Fx::writes(&a);
+    both("edge-resolve", |f| {
+        let nodes: Vec<_> = from_a
+            .iter()
+            .filter(|w| w.record.category == kg::NODE)
+            .cloned()
+            .collect();
+        f.merge(&nodes);
+        f.w(3_000, tp("b", "derives_from", "a")).unwrap();
+        f.merge(&from_a);
+        assert_eq!(f.violations().len(), 1);
+        f.w(4_000, node("c", "decision", P)).unwrap();
+        f.w(5_000, trace("t1", "b", true))
+            .expect("withdrawing a node of the cycle resolves it");
+        assert!(f.violations().is_empty());
+    });
+}
