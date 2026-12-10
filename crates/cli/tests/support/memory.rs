@@ -161,39 +161,4 @@ impl Fx {
         assert_eq!(code, 0, "{args:?}: {d}");
         d
     }
-
-    pub fn assert_on(
-        &self,
-        who: &[(&str, &str)],
-        cwd: &Path,
-        statement: &str,
-        concerns: &[String],
-    ) -> String {
-        let mut a = vec!["memory", "assert", "--project", "p", "--kinds", "finding"];
-        a.extend(["--statement", statement]);
-        for c in concerns {
-            a.extend(["--concerns", c]);
-        }
-        self.ok(who, cwd, &a)["id"].as_str().unwrap().to_string()
-    }
-
-    pub fn file(&self) -> String {
-        format!("{}:a.txt", self.c.copy())
-    }
-
-    /// Freshness of `id` as a sibling reads it, from outside any repository.
-    pub fn fresh(&self, id: &str) -> (String, Option<String>) {
-        let d = self.ok(
-            &[],
-            &self.elsewhere,
-            &["memory", "read", "--project", "p", "--id", id],
-        );
-        let reason = d["freshness_reason"].as_str().map(String::from);
-        (d["freshness"].as_str().unwrap().to_string(), reason)
-    }
-
-    pub fn commit(&self, content: &str) {
-        std::fs::write(self.c.copy.join("a.txt"), content).unwrap();
-        sh(&self.c.copy, &["commit", "-q", "-am", content]);
-    }
 }

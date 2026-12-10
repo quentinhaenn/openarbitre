@@ -7,7 +7,6 @@ rust-version.workspace = true
 
 [dependencies]
 arbitre-core = { version = "0.1.0", path = "../core" }
-sha2 = { workspace = true }
 
 [dev-dependencies]
 arbitre-core = { version = "0.1.0", path = "../core", features = ["sim"] }

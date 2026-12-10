@@ -39,3 +39,5 @@ The project registry (`project.set/list/remove`) and membership (`membership.rs`
 - ST-122: the v1 `reads_all` flag (orchestrator / "my agent" reads every scope) is not carried to v2 reach: an agent reads its bound project and environment only, an unbound agent nothing. Decide whether "my agent" keeps a read-all principal.
 - ST-122: `concept_name_active` scans the nodes (`ponytail:`); an index by `(scope, name)` when Concepts number in the thousands.
 - ST-122: new refusal ids `kg_link_invalid` (malformed or unknown relation) and `kg_page_invalid` (bad search page).
+- ST-123: `setup::KINDS` (convention, trap, finding, structure) is the setup page's payload and was left as is; the v2 classes are decision, finding, hypothesis, convention, question, concept (no `trap`, no `structure`). Decide the mapping when the setup page is redone (chantier 6).
+- ST-123: stores that already exist keep inert v1 data: entries of `knowledge` / `item` records in the `index_knowledge_v1` table (not reachable from a kg scope) and the whole `index_facet_v1` table. No migration; a new `index_knowledge_v*` name would rebuild the text table if wanted.

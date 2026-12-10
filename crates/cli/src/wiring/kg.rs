@@ -1,5 +1,5 @@
 //! Foundation `arbitre.kg.*`: the v2 knowledge-graph actions (ST-122; `.ctdd/stories/ST-122/`,
-//! `.ctdd/cadre/kg-model/`). They live beside the v1 `arbitre.memory.*` until ST-123 removes it.
+//! `.ctdd/cadre/kg-model/`). The registry stays `arbitre.memory.project.*`.
 //! Rules and stored formats: `arbitre_memory::kg`; here the surface, the caller's reach, the
 //! `Facts` and `Anchors` adapters and the Questions raised by merged writes.
 

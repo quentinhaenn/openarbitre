@@ -278,3 +278,15 @@ fn walk(v: &Value, path: &str, out: &mut String) {
         }
     }
 }
+
+/// Trim, lowercase, inner whitespace collapsed to one space.
+pub fn normal_form(name: &str) -> String {
+    let mut out = String::new();
+    for w in name.split_whitespace() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.extend(w.chars().flat_map(char::to_lowercase));
+    }
+    out
+}

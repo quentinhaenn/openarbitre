@@ -43,7 +43,7 @@ fn a_setup_session_reaches_the_allowed_actions_and_nothing_else() {
     let f = fx("setup-gate");
     let (session, token) = f.launch("c0");
     let epic = json!({"name": "e", "title": "t", "milestone": "m", "repo": f.c.copy(), "story": ["A-1=a"]});
-    let assert = json!({"kinds": ["finding"], "statement": "x"});
+    let add = json!({"class": "finding", "statement": "x"});
     let launch = json!({"chantier": "c1", "repo": f.c.copy(), "role": "story-writer"});
 
     // any other role: the same calls pass the gate (and meet their own rules)
@@ -56,7 +56,7 @@ fn a_setup_session_reaches_the_allowed_actions_and_nothing_else() {
     for (tool, args) in [
         ("agents_epic_open", &epic),
         ("agents_epic_list", &json!({})),
-        ("arbitre_memory_assert", &assert),
+        ("arbitre_kg_node_add", &add),
         ("agents_session_launch", &launch),
         ("agents_session_list", &json!({})),
     ] {
@@ -64,9 +64,8 @@ fn a_setup_session_reaches_the_allowed_actions_and_nothing_else() {
         assert_eq!(id(&r), Some("setup_forbidden"), "{tool}: {r}");
     }
     for (tool, args) in [
-        ("arbitre_memory_search", json!({"words": "x"})),
+        ("arbitre_kg_search", json!({"words": "x"})),
         ("arbitre_project_list", json!({})),
-        ("arbitre_memory_vocabulary", json!({})),
     ] {
         let r = c.call(tool, args);
         assert_eq!(id(&r), None, "{tool}: {r}");

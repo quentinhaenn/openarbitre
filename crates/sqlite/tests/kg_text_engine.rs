@@ -1,4 +1,5 @@
-//! The text index of the knowledge records (ST-41 T-3; PROP-ST41-2, 3, 4; matrix rows 12, 13, 15, 16, 19, 20).
+//! The text engine of the index (trigram, short words, diacritics, stems, pages, rebuild) on
+//! `kg-node` records. Ported from `index.rs` (ST-41, ST-108) when the v1 records went (ST-123).
 #[path = "support/common.rs"]
 mod common;
 #[path = "support/full_vfs.rs"]
@@ -6,7 +7,8 @@ mod common;
 mod full_vfs;
 
 use arbitre_core::{
-    Author, Change, Hit, LocalChange, RecordId, Store, TextIndex, TextQuery, Value, encode, ready,
+    Author, Change, Hit, LocalChange, RecordId, Store, TextIndex, TextQuery, Value, encode, kg,
+    ready,
 };
 use arbitre_sqlite::{Options, SqliteStore};
 use common::{fresh_dir, open};
@@ -17,47 +19,42 @@ use rusqlite::Connection;
 const P: &str = "[\"p\",\"employer\"]";
 const Q: &str = "[\"q\",\"personal\"]";
 
-fn rec(category: &str, id: &str) -> RecordId {
-    RecordId {
-        module: "arbitre".into(),
-        category: category.into(),
-        id: id.into(),
-    }
-}
-
-fn field(category: &str, id: &str, name: &str, v: &Value) -> LocalChange {
+fn field(cat: &str, id: &str, name: &str, v: &Value) -> LocalChange {
     LocalChange {
-        record: rec(category, id),
+        record: RecordId {
+            module: "arbitre".into(),
+            category: cat.into(),
+            id: id.into(),
+        },
         change: Change::field(name, encode(v).as_bytes()),
         author: Author::System,
     }
 }
 
-fn strs(xs: &[&str]) -> Value {
-    Value::List(xs.iter().map(|x| Value::Str((*x).into())).collect())
+fn node(id: &str, statement: &str, scope: &str) -> Vec<LocalChange> {
+    vec![
+        field(kg::NODE, id, kg::CLASS, &Value::Str("decision".into())),
+        field(
+            kg::NODE,
+            id,
+            kg::SCOPE,
+            &arbitre_core::decode(scope).unwrap(),
+        ),
+        field(kg::NODE, id, "statement", &Value::Str(statement.into())),
+    ]
 }
 
-/// Item title and knowledge extension of `id` in one batch (what `assert` writes).
-fn put(s: &SqliteStore, id: &str, title: &str, scope: &str, kinds: &[&str]) {
-    let batch = [
-        field("item", id, "title", &Value::Str(title.into())),
-        LocalChange {
-            record: rec("knowledge", id),
-            change: Change::field("scope", scope.as_bytes()),
-            author: Author::System,
-        },
-        field("knowledge", id, "kinds", &strs(kinds)),
+fn put(s: &SqliteStore, id: &str, statement: &str, scope: &str) {
+    ready(s.apply_local(1, &node(id, statement, scope))).expect("put");
+}
+
+/// Withdraws (`true`) or restores (`false`) `id` with a new trace `t`.
+fn mark(s: &SqliteStore, id: &str, t: &str, withdrawn: bool) {
+    let b = [
+        field(kg::TRACE, t, kg::NODE_OF, &Value::Str(id.into())),
+        field(kg::TRACE, t, kg::WITHDRAWN, &Value::Bool(withdrawn)),
     ];
-    ready(s.apply_local(1, &batch)).expect("put");
-}
-
-fn mark(s: &SqliteStore, id: &str, what: &str) {
-    let v = Value::List(vec![
-        Value::Str(what.into()),
-        Value::Str("s".into()),
-        Value::Int(1),
-    ]);
-    ready(s.apply_local(2, &[field("knowledge", id, "withdrawn", &v)])).expect("mark");
+    ready(s.apply_local(2, &b)).expect("mark");
 }
 
 fn find(
@@ -98,75 +95,53 @@ fn trigram_fts5_is_in_the_bundled_build() {
     conn.execute_batch(
         "CREATE VIRTUAL TABLE t USING fts5(x, tokenize = 'trigram remove_diacritics 1')",
     )
-    .expect("R-1: FTS5 with the trigram tokenizer");
+    .expect("FTS5 with the trigram tokenizer");
 }
 
 #[test]
 fn a_word_variant_and_an_accent_still_find_the_statement() {
-    let s = store("variants");
-    put(
-        &s,
-        "a",
-        "Il faut authentifier chaque appel",
-        P,
-        &["finding"],
-    );
-    put(&s, "b", "Règle de sécurité du dépôt", P, &["convention"]);
-    put(&s, "c", "Rien à voir", P, &["finding"]);
+    let s = store("e-variants");
+    put(&s, "a", "Il faut authentifier chaque appel", P);
+    put(&s, "b", "Règle de sécurité du dépôt", P);
+    put(&s, "c", "Rien à voir", P);
     assert_eq!(
         ids(&find(&s, P, "authentification", false, 20, None)),
         ["a"]
     );
     assert_eq!(ids(&find(&s, P, "securite", false, 20, None)), ["b"]);
     assert_eq!(ids(&find(&s, P, "SÉCURITÉ", false, 20, None)), ["b"]);
-    assert_eq!(
-        ids(&find(&s, P, "convention", false, 20, None)),
-        ["b"],
-        "kind names are searched"
-    );
     assert!(find(&s, P, "introuvable", false, 20, None).is_empty());
 }
 
 #[test]
 fn another_partition_never_leaks() {
-    let s = store("partition");
-    put(&s, "a", "shared word here", P, &["finding"]);
-    put(&s, "b", "shared word there", Q, &["finding"]);
+    let s = store("e-partition");
+    put(&s, "a", "shared word here", P);
+    put(&s, "b", "shared word there", Q);
     assert_eq!(ids(&find(&s, P, "shared", false, 20, None)), ["a"]);
     assert_eq!(ids(&find(&s, Q, "shared", false, 20, None)), ["b"]);
-    assert!(find(&s, "[\"x\",\"y\"]", "shared", true, 20, None).is_empty());
-    assert_eq!(
-        ids(&find(&s, Q, "", true, 20, None)),
-        ["b"],
-        "the scan is partitioned too"
-    );
+    assert_eq!(ids(&find(&s, Q, "sh", false, 20, None)), ["b"], "scan too");
 }
 
 #[test]
 fn withdrawn_is_hidden_unless_asked_and_restore_brings_it_back() {
-    let s = store("withdrawn");
-    put(&s, "a", "visible fact", P, &["finding"]);
-    put(&s, "b", "hidden fact", P, &["finding"]);
-    mark(&s, "b", "withdrawn");
+    let s = store("e-withdrawn");
+    put(&s, "a", "visible fact", P);
+    put(&s, "b", "hidden fact", P);
+    mark(&s, "b", "t1", true);
     assert_eq!(ids(&find(&s, P, "fact", false, 20, None)), ["a"]);
     assert_eq!(sorted(find(&s, P, "fact", true, 20, None)), ["a", "b"]);
-    mark(&s, "b", "restored");
+    mark(&s, "b", "t2", false);
     assert_eq!(sorted(find(&s, P, "fact", false, 20, None)), ["a", "b"]);
 }
 
 #[test]
 fn short_words_are_answered_by_a_bounded_scan() {
-    let s = store("short");
+    let s = store("e-short");
     for i in 0..30 {
-        put(
-            &s,
-            &format!("k{i:02}"),
-            &format!("a note {i}"),
-            P,
-            &["finding"],
-        );
+        put(&s, &format!("k{i:02}"), &format!("a note {i}"), P);
     }
-    put(&s, "zz", "xyz only", P, &["finding"]);
+    put(&s, "zz", "xyz only", P);
     let hits = find(&s, P, "a", false, 20, None);
     assert_eq!(hits.len(), 20);
     assert_eq!(hits[0].id, "k00");
@@ -186,7 +161,6 @@ fn crowd(tag: &str, n: usize) -> SqliteStore {
             &format!("k{i:02}"),
             &format!("common {}", "pad ".repeat(i % 4)),
             P,
-            &["finding"],
         );
     }
     s
@@ -207,7 +181,7 @@ fn pages(s: &SqliteStore, size: usize) -> Vec<Vec<String>> {
 
 #[test]
 fn forty_five_matches_page_twenty_twenty_five_without_gap_or_duplicate() {
-    let s = crowd("pages", 45);
+    let s = crowd("e-pages", 45);
     let got = pages(&s, 20);
     assert_eq!(got.iter().map(Vec::len).collect::<Vec<_>>(), [20, 20, 5]);
     let mut all: Vec<_> = got.concat();
@@ -219,27 +193,26 @@ fn forty_five_matches_page_twenty_twenty_five_without_gap_or_duplicate() {
 proptest! {
     #![proptest_config(ProptestConfig { cases: 12, failure_persistence: None, ..ProptestConfig::default() })]
 
-    /// PROP-ST41-3: any page size returns every match once, in the order of the first listing.
+    /// Any page size returns every match once, in the order of the first listing.
     #[test]
     fn pagination_is_stable_for_any_page_size(size in 1usize..=20) {
-        let s = crowd("pages-prop", 30);
+        let s = crowd("e-pages-prop", 30);
         let whole = find(&s, P, "common", false, 100, None);
         prop_assert_eq!(whole.len(), 30);
         let paged: Vec<String> = pages(&s, size).concat();
         prop_assert_eq!(paged, whole.into_iter().map(|h| h.id).collect::<Vec<_>>());
     }
 
-    /// PROP-ST41-2: the index equals its rebuild after any sequence of assert, withdraw, restore, retitle.
+    /// The index equals its rebuild after any sequence of add, withdraw, restore.
     #[test]
-    fn the_index_equals_its_rebuild(ops in prop::collection::vec((0u8..4, 0usize..5), 1..25)) {
-        let s = store("rebuild-prop");
+    fn the_index_equals_its_rebuild(ops in prop::collection::vec((0u8..3, 0usize..5), 1..25)) {
+        let s = store("e-rebuild-prop");
         for (n, (op, k)) in ops.iter().enumerate() {
             let id = format!("k{k}");
             match op {
-                0 => put(&s, &id, &format!("statement {n} énoncé"), if n % 2 == 0 { P } else { Q }, &["finding", "trap"]),
-                1 => mark(&s, &id, "withdrawn"),
-                2 => mark(&s, &id, "restored"),
-                _ => ready(s.apply_local(3, &[field("item", &id, "title", &Value::Str(format!("retitled {n}")))])).map(|_| ()).unwrap(),
+                0 => put(&s, &id, &format!("statement {n} énoncé"), if n % 2 == 0 { P } else { Q }),
+                1 => mark(&s, &id, &format!("t{n}"), true),
+                _ => mark(&s, &id, &format!("t{n}"), false),
             }
         }
         let live = s.indexed().unwrap();
@@ -250,23 +223,18 @@ proptest! {
 
 #[test]
 fn the_entry_carries_scope_withdrawal_and_text() {
-    let s = store("entry");
-    put(&s, "a", "Hello", P, &["finding", "trap"]);
-    mark(&s, "a", "withdrawn");
+    let s = store("e-entry");
+    put(&s, "a", "Hello", P);
+    mark(&s, "a", "t1", true);
     assert_eq!(
         s.indexed().unwrap(),
-        [(
-            "a".to_string(),
-            P.to_string(),
-            true,
-            "Hello finding trap".to_string()
-        )]
+        [("a".to_string(), P.to_string(), true, "Hello".to_string())]
     );
 }
 
 #[test]
-fn a_record_that_is_not_knowledge_is_not_indexed() {
-    let s = store("plain");
+fn a_record_that_is_not_a_node_is_not_indexed() {
+    let s = store("e-plain");
     ready(s.apply_local(
         1,
         &[field("item", "g", "title", &Value::Str("a gesture".into()))],
@@ -277,11 +245,10 @@ fn a_record_that_is_not_knowledge_is_not_indexed() {
 
 #[test]
 fn an_old_index_version_is_dropped_and_the_new_one_filled_from_the_log() {
-    let dir = fresh_dir("version");
-    let path = dir.join("s.db");
+    let path = fresh_dir("e-version").join("s.db");
     {
         let s = open(&path);
-        put(&s, "a", "kept in the log", P, &["finding"]);
+        put(&s, "a", "kept in the log", P);
     }
     {
         let raw = Connection::open(&path).unwrap();
@@ -301,8 +268,7 @@ fn an_old_index_version_is_dropped_and_the_new_one_filled_from_the_log() {
 
 #[test]
 fn reopening_a_store_with_an_index_is_not_a_layout_damage() {
-    let dir = fresh_dir("reopen");
-    let path = dir.join("s.db");
+    let path = fresh_dir("e-reopen").join("s.db");
     drop(open(&path));
     let s = SqliteStore::open(&path, &Options::default()).expect("second open");
     s.check_all().expect("check");
@@ -310,20 +276,16 @@ fn reopening_a_store_with_an_index_is_not_a_layout_damage() {
 
 #[test]
 fn a_failed_write_leaves_the_log_and_the_index_in_step() {
-    let vfs = FullVfs::register("index");
-    let path = fresh_dir("full").join("s.db");
+    let vfs = FullVfs::register("kg-index");
+    let path = fresh_dir("e-full").join("s.db");
     let s = SqliteStore::open(&path, &vfs.options()).unwrap();
-    put(&s, "a", "first fact", P, &["finding"]);
+    put(&s, "a", "first fact", P);
     let before = (
         s.indexed().unwrap(),
         ready(s.writes_since(arbitre_core::Position(0))).unwrap(),
     );
     vfs.set_budget(0);
-    let batch = [
-        field("item", "b", "title", &Value::Str("second fact".into())),
-        field("knowledge", "b", "scope", &Value::Str(P.into())),
-    ];
-    assert!(ready(s.apply_local(5, &batch)).is_err());
+    assert!(ready(s.apply_local(5, &node("b", "second fact", P))).is_err());
     vfs.unlimited();
     let after = (
         s.indexed().unwrap(),
@@ -333,48 +295,44 @@ fn a_failed_write_leaves_the_log_and_the_index_in_step() {
     assert_eq!(ids(&find(&s, P, "fact", false, 20, None)), ["a"]);
 }
 
-fn put_plain(s: &SqliteStore, id: &str, title: &str) {
-    put(s, id, title, P, &["finding"]);
-}
-
-/// Words under 3 characters only: any of them matches (RG-108-3.1, CASE-108-6).
+/// Words under 3 characters only: any of them matches.
 #[test]
 fn short_words_only_match_any() {
-    let s = store("short-or");
-    put_plain(&s, "a", "ai");
-    put_plain(&s, "b", "Quiet zone");
-    put_plain(&s, "c", "Goal");
+    let s = store("e-short-or");
+    put(&s, "a", "ai", P);
+    put(&s, "b", "Quiet zone", P);
+    put(&s, "c", "Goal", P);
     assert_eq!(ids(&find(&s, P, "go ai", false, 20, None)), ["a", "c"]);
 }
 
-/// Stored text and query are lowercased by the same function (RG-108-3.2, CASE-108-7).
+/// Stored text and query are lowercased by the same function.
 #[test]
 fn unicode_lowercase_matches() {
-    let s = store("short-unicode");
-    let upper_e = char::from_u32(0xC9).unwrap().to_string(); // capital E acute
+    let s = store("e-unicode");
+    let upper_e = char::from_u32(0xC9).unwrap().to_string();
     let lower_e = char::from_u32(0xE9).unwrap().to_string();
-    let upper_a = char::from_u32(0xC0).unwrap().to_string(); // capital A grave
+    let upper_a = char::from_u32(0xC0).unwrap().to_string();
     let lower_a = char::from_u32(0xE0).unwrap().to_string();
-    put_plain(&s, "a", &format!("{upper_e}cole"));
-    put_plain(&s, "b", &format!("{upper_a} la carte"));
+    put(&s, "a", &format!("{upper_e}cole"), P);
+    put(&s, "b", &format!("{upper_a} la carte"), P);
     assert_eq!(ids(&find(&s, P, &lower_e, false, 20, None)), ["a"]);
     assert_eq!(ids(&find(&s, P, &upper_e, false, 20, None)), ["a"]);
     assert_eq!(ids(&find(&s, P, &lower_a, false, 20, None)), ["b"]);
 }
 
-/// A short word next to a long one is ignored: by design (RG-108-3.3, CASE-108-8).
+/// A short word next to a long one is ignored: by design.
 #[test]
 fn short_word_ignored_next_to_long() {
-    let s = store("short-ignored");
-    put_plain(&s, "a", "auth token");
-    put_plain(&s, "b", "go only");
+    let s = store("e-short-ignored");
+    put(&s, "a", "auth token", P);
+    put(&s, "b", "go only", P);
     assert_eq!(ids(&find(&s, P, "go auth", false, 20, None)), ["a"]);
 }
 
-/// Pagination by `after` on the scan path (CASE-108-9).
+/// Pagination by `after` on the scan path.
 #[test]
 fn scan_pagination_after() {
-    let s = store("short-pages");
+    let s = store("e-short-pages");
     for (id, title) in [
         ("k0", "ai"),
         ("k1", "go"),
@@ -382,7 +340,7 @@ fn scan_pagination_after() {
         ("k3", "go"),
         ("k4", "ai"),
     ] {
-        put_plain(&s, id, title);
+        put(&s, id, title, P);
     }
     let p1 = find(&s, P, "go ai", false, 2, None);
     assert_eq!(ids(&p1), ["k0", "k1"]);
@@ -392,22 +350,21 @@ fn scan_pagination_after() {
     assert_eq!(ids(&p3), ["k4"]);
 }
 
-/// CASE-108-10.
 #[test]
 fn scan_no_match_is_empty() {
-    let s = store("short-none");
-    put_plain(&s, "a", "ai");
+    let s = store("e-short-none");
+    put(&s, "a", "ai", P);
     assert!(find(&s, P, "zq xj", false, 20, None).is_empty());
 }
 
-/// FTS path: Unicode query and OR of long words (CASE-108-7, RG-108-3).
+/// FTS path: Unicode query and OR of long words.
 #[test]
 fn fts_path_unicode_and_or() {
-    let s = store("fts-or");
+    let s = store("e-fts-or");
     let upper_e = char::from_u32(0xC9).unwrap();
     let lower_e = char::from_u32(0xE9).unwrap();
-    put_plain(&s, "a", &format!("{upper_e}cole auth"));
-    put_plain(&s, "b", "zebra only");
+    put(&s, "a", &format!("{upper_e}cole auth"), P);
+    put(&s, "b", "zebra only", P);
     let q = format!("{lower_e}cole");
     assert_eq!(ids(&find(&s, P, &q, false, 20, None)), ["a"]);
     assert_eq!(ids(&find(&s, P, "auth nothing", false, 20, None)), ["a"]);

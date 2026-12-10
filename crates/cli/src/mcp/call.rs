@@ -205,9 +205,8 @@ mod tests {
         let mut want = vec![
             "agents.setup.show",
             "agents.setup.submit",
-            "arbitre.memory.read",
-            "arbitre.memory.search",
-            "arbitre.memory.vocabulary",
+            "arbitre.kg.read",
+            "arbitre.kg.search",
             "arbitre.project.list",
         ];
         want.sort();

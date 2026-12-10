@@ -8,7 +8,6 @@ use core::marker::PhantomData;
 
 use crate::hlc::{DeviceId, Stamp};
 use crate::merge::{Log, RecordState, Report};
-use crate::record_index::{Facet, RecordIndex, facet_keys};
 use crate::store::{
     ApplyError, Cause, ClockState, Damage, LocalChange, Position, Store, StoreError, Watermark,
     rebuild, receive, reserve, stamp_local,
@@ -269,21 +268,6 @@ impl Store for SimStore {
             st.watermarks.insert(peer, to);
         }
         Ok(())
-    }
-}
-
-/// Scans the category: the sim store is for tests, the SQLite adapter keeps a table.
-impl RecordIndex for SimStore {
-    async fn lookup(
-        &self,
-        facet: &Facet,
-        key: &str,
-    ) -> Result<Vec<(RecordId, RecordState)>, StoreError> {
-        let all = self.records("arbitre", facet.category).await?;
-        Ok(all
-            .into_iter()
-            .filter(|(_, s)| facet_keys(facet, s).iter().any(|k| k == key))
-            .collect())
     }
 }
 

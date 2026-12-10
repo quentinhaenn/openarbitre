@@ -94,7 +94,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     ]
 }
 
-/// The grouped item of the memory is closed by the memory only (ST-42 RG-ST42-2.6).
+/// The items closed by their own module (chantier, question of the day).
 fn guard(id: &str, env: &Env<'_>) -> Result<(), ActionError> {
     if id.starts_with("ph-") || id.starts_with("cl-") {
         return Err(ActionError::refusal(
@@ -110,12 +110,6 @@ fn guard(id: &str, env: &Env<'_>) -> Result<(), ActionError> {
         return Err(ActionError::refusal(
             "use_item_answer",
             "a question of the day is answered with `arbitre.item.answer`",
-        ));
-    }
-    if wait(arbitre_memory::answer::is_group_item(env.store, id))? {
-        return Err(ActionError::refusal(
-            "use_memory_answer",
-            "the memory closes this item itself: answer its questions with `arbitre memory answer`",
         ));
     }
     Ok(())
@@ -483,37 +477,6 @@ mod tests {
             assert_eq!(e.id(), "setting_invalid", "{k} {v}");
         }
         assert_eq!(f.writes(), n);
-    }
-
-    #[test]
-    fn the_grouped_item_of_the_memory_is_closed_by_the_memory_only() {
-        // ST-42 rows 27, 61: `mg-` items are the memory's once it has its group record
-        let f = fx("group-guard");
-        f.item("ghost", "mg-1", &[("a", "Yes")]);
-        for name in ["arbitre.item.done", "arbitre.item.reopen"] {
-            f.run(name, &[("id", "mg-1")])
-                .expect("no group record yet: an ordinary item");
-        }
-        let g = arbitre_memory::record::Group {
-            generation: 1,
-            item: "mg-1".into(),
-        };
-        let mut out = arbitre_memory::record::Out::new(Author::System);
-        out.group(&g);
-        ready(f.store.apply_local(1, &out.changes)).expect("group record");
-        let n = f.writes();
-        for (name, kv) in [
-            ("arbitre.item.done", vec![("id", "mg-1")]),
-            ("arbitre.item.reopen", vec![("id", "mg-1")]),
-            ("arbitre.item.choose", vec![("id", "mg-1"), ("option", "a")]),
-        ] {
-            let e = f.run(name, &kv).unwrap_err();
-            assert_eq!(e.id(), "use_memory_answer", "{name}");
-        }
-        assert_eq!(f.writes(), n, "a refusal writes nothing");
-        f.item("ghost", "other", &[]);
-        f.run("arbitre.item.done", &[("id", "other")])
-            .expect("other items are free");
     }
 
     #[test]

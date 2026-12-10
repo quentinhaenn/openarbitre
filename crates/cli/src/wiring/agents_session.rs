@@ -484,7 +484,6 @@ pub(super) async fn caller_with<S: Store>(
 #[derive(Debug, Clone)]
 pub(crate) struct Proven {
     pub repo: String,
-    pub copy: String,
     /// My agent, not released: reads every scope, writes none (ST-71 RG-ST71-2.1).
     pub reads_all: bool,
 }
@@ -498,7 +497,6 @@ pub(crate) async fn proven<S: Store>(
     Ok(caller(view, caller_id).await?.map(|r| Proven {
         reads_all: r.orchestrates == orchestrator::MY_AGENT && !r.released,
         repo: r.repo,
-        copy: r.copy,
     }))
 }
 

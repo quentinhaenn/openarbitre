@@ -323,13 +323,6 @@ fn a_new_start_after_the_end_keeps_the_items_and_removes_the_old_copy() {
 fn the_validate_inputs_of_the_page_conform_to_their_descriptors() {
     let list = |v: &[&str]| Value::List(v.iter().map(|s| Value::Str((*s).into())).collect());
     let s = |v: &str| Value::Str(v.into());
-    let assert = object([
-        ("project", s("acme")),
-        ("kinds", list(&["trap"])),
-        ("statement", s("text")),
-        ("concerns", list(&["/r:a.rs"])),
-        ("links", list(&[])),
-    ]);
     let epic = object([
         ("name", s("login")),
         ("title", s("Login")),
@@ -349,11 +342,7 @@ fn the_validate_inputs_of_the_page_conform_to_their_descriptors() {
         descriptors(),
     ]
     .concat();
-    for (name, input) in [
-        ("arbitre.memory.assert", assert),
-        ("agents.epic.open", epic),
-        ("agents.setup.mark", mark),
-    ] {
+    for (name, input) in [("agents.epic.open", epic), ("agents.setup.mark", mark)] {
         let d = all.iter().find(|d| d.name == name).expect(name);
         arbitre_core::conforms(&d.input, &input).unwrap_or_else(|m| panic!("{name}: {m}"));
     }

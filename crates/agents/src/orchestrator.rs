@@ -114,7 +114,7 @@ pub fn doing_shown(state: State, stored: &str) -> String {
 
 const MY_AGENT_PROMPT: &str = "You are the pilot's agent: you belong to no project. The pilot's \
     messages reach you as `OpenArbitre: message from the pilot: ...`. Read the memory one scope at \
-    a time: arbitre.memory.project.list, then search or read with project set to a project name, \
+    a time: arbitre.memory.project.list, then arbitre.kg.search or arbitre.kg.read with project set to a project name, \
     global:employer or global:personal. Answer with agents.orchestrator.say (text, doing, cites as \
     <id>@<scope>, and at most one relay_project with relay_text). A relay is only a proposal the \
     pilot passes. Ask decisions through gestures; write no note; never merge and never authorize.";

@@ -3,7 +3,7 @@
   "started_at": "2026-12-10T00:00:00+00:00",
   "source": ".ctdd/cadre/kg-model (pilot, 2026-12-09/10)",
   "cycle": "full",
-  "current_phase": 6,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
@@ -26,36 +26,45 @@
       "file": ".ctdd/stories/ST-123/04_plan.md"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-123/06_red.md",
+      "note": "owner session (Sonnet): removal map, red tests, 19 search-engine tests ported to kg-node"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done",
+      "note": "fresh Haiku coder on a closed brief; stopped twice on items outside it (normal_form, Proven.copy), decided by the dispatching session"
     },
     "8_review": {
-      "status": "pending"
+      "status": "skipped",
+      "note": "reviews deferred to the ultrareview (pilot, 2026-12-08)"
     }
   },
   "ddd_zone": "full",
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "registry tests"
+      "status": "done",
+      "note": "registry tests already in tests/registry.rs; ops.rs v1 tests removed with ops.rs",
+      "at": "2026-12-10T02:49:55+01:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "actions and wiring"
+      "status": "done",
+      "note": "wiring cut; Proven.copy field removed (agents_session.rs)",
+      "at": "2026-12-10T02:52:23+01:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "modules"
+      "status": "done",
+      "note": "memory modules, ops.rs, record.rs trimmed; v1 tests deleted; sha2 dropped from arbitre-memory",
+      "at": "2026-12-10T02:49:55+01:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "callers"
+      "status": "done",
+      "note": "callers: setup ALLOWED, MEMORY_LINE, my-agent prompt, v1 cli tests and seed files deleted, support helpers trimmed",
+      "at": "2026-12-10T02:51:20+01:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "v1 index and facets"
+      "status": "done",
+      "note": "sqlite index/facet cut, core record_index removed; normal_form moved to core value.rs",
+      "at": "2026-12-10T02:52:23+01:00"
     }
   }
 }
