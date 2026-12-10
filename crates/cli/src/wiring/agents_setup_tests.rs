@@ -64,7 +64,10 @@ impl F {
     fn ctx(&self) -> Context<'_, arbitre_sqlite::SqliteStore> {
         self.clock.advance(1);
         Context {
-            projects: &[],
+            projects: super::super::chantier::tests::one_world(vec![
+                self.repo.clone(),
+                format!("{}/sub", self.repo),
+            ]),
             author: Author::UiUser,
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", Author::UiUser, &self.clock),

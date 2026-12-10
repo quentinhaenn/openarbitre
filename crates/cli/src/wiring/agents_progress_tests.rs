@@ -273,7 +273,7 @@ fn copy_state(
     tasks: &str,
     age: u64,
 ) {
-    let root = f.dir.join("worktrees").join(item).join(session);
+    let root = f.wt(item, session);
     plant(
         &root,
         "ST-01",
@@ -533,7 +533,7 @@ fn a_copy_reached_through_a_symlink_gives_no_tasks_case_18() {
         "ST-52",
         r#"{"phases":{},"tasks":{"T-7":{"status":"done"}}}"#,
     );
-    let copies = f.dir.join("worktrees/st-52");
+    let copies = f.wt("st-52", "s").parent().unwrap().to_path_buf();
     // story directory a symlink
     let a = copies.join("s-1/.ctdd/stories");
     std::fs::create_dir_all(&a).unwrap();
@@ -574,7 +574,7 @@ fn kind_and_plan_reach_the_row_for_repo_and_store_stories_ac_52_9_10() {
     std::fs::write(zones, "Std = [\"a\"]\n").unwrap();
     plant(&repo, "ST-91", DONE);
     f.up_to("st-92", 0);
-    let copy = f.dir.join("worktrees/st-92/s-1");
+    let copy = f.wt("st-92", "s-1");
     plant(&copy, "ST-92", state);
     let zones = copy.join(".ctdd/stories/ST-92/zones.toml");
     std::fs::write(zones, "Full = [\"a\"]").unwrap();

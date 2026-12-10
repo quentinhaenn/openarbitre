@@ -41,6 +41,38 @@ pub(crate) struct Fx {
     pub sim: SimLauncher,
     /// The registry the calls see (ST-134); empty until a test sets it.
     pub projects: Vec<arbitre_core::ProjectRef>,
+    /// Repositories the calls named: owned by project `p` while `projects` is empty.
+    pub seen: std::cell::RefCell<std::collections::BTreeSet<String>>,
+}
+
+/// A registry of one project `p` owning `repos` (leaked: a test's context borrows it).
+pub(crate) fn one_world(repos: Vec<String>) -> &'static [arbitre_core::ProjectRef] {
+    one_named("p", repos)
+}
+
+/// `one_world` under the name `name`.
+pub(crate) fn one_named(name: &str, repos: Vec<String>) -> &'static [arbitre_core::ProjectRef] {
+    let p = arbitre_core::ProjectRef {
+        name: name.into(),
+        repos,
+    };
+    Box::leak(vec![p].into_boxed_slice())
+}
+
+/// Every `repo` text of an input, a text or a list.
+fn repos_of(v: &Value, out: &mut std::collections::BTreeSet<String>) {
+    let Value::Object(o) = v else { return };
+    match o.get("repo") {
+        Some(Value::Str(s)) => drop(out.insert(s.clone())),
+        Some(Value::List(l)) => {
+            for x in l {
+                if let Value::Str(s) = x {
+                    out.insert(s.clone());
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
 /// The six-phase cycle these tests were written on (ST-39).
@@ -85,6 +117,7 @@ pub(crate) fn fx_builtin(tag: &str) -> Fx {
         docker,
         sim,
         projects: Vec::new(),
+        seen: std::cell::RefCell::new(["/r".to_string()].into()),
     }
 }
 
@@ -109,8 +142,13 @@ impl Fx {
     pub fn ctx(&self, caller: Option<&str>) -> Context<'_, arbitre_sqlite::SqliteStore> {
         self.clock.advance(1);
         let author = Author::UiUser;
+        let projects = if self.projects.is_empty() {
+            one_world(self.seen.borrow().iter().cloned().collect())
+        } else {
+            &self.projects
+        };
         Context {
-            projects: &self.projects,
+            projects,
             author,
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", author, &self.clock),
@@ -130,6 +168,7 @@ impl Fx {
         name: &str,
         args: Value,
     ) -> Result<Value, ActionError> {
+        repos_of(&args, &mut self.seen.borrow_mut());
         let ctx = self.ctx(caller);
         let run: LocalBoxFuture<'_, _> = self.agents.execute(name, args, &ctx);
         block_on(run).expect("ready")
@@ -160,9 +199,20 @@ impl Fx {
         self.stored(c).rec
     }
 
+    /// The key of `id`: its record under project `p` when one exists, else the bare name.
+    pub fn at(&self, cat: &str, id: &str) -> String {
+        let k = arbitre_agents::key::scoped("p", id);
+        let view = ModuleStore::new(&self.store, "agents", Author::UiUser, &self.clock);
+        let scoped = block_on(view.state(cat, &k)).ok().and_then(|r| r.ok());
+        match scoped {
+            Some(Some(st)) if st.status == arbitre_core::Status::Present => k,
+            _ => id.to_string(),
+        }
+    }
+
     pub fn stored(&self, c: &str) -> Stored {
         let ctx = self.ctx(None);
-        let st = block_on(load(&ctx.store, c))
+        let st = block_on(load(&ctx.store, &self.at("chantier", c)))
             .expect("ready")
             .expect("loads");
         st.expect("a record")
@@ -171,7 +221,13 @@ impl Fx {
     /// Writes `rec` as the state of `c` (a state reached by the pilot's earlier work).
     pub fn put(&self, c: &str, rec: &Chantier) {
         let ctx = self.ctx(None);
-        let w = writes(c, rec, vec![]);
+        let k = self.at("chantier", c);
+        let extra = if k == c {
+            vec![]
+        } else {
+            vec![("project", "p".into())]
+        };
+        let w = writes(&k, rec, extra);
         block_on(ctx.store.apply(&w))
             .expect("ready")
             .expect("applied");
@@ -192,13 +248,18 @@ impl Fx {
 
     pub fn field(&self, cat: &str, id: &str, k: &str) -> String {
         let view = ModuleStore::new(&self.store, "agents", Author::UiUser, &self.clock);
-        let st = block_on(view.state(cat, id)).unwrap().unwrap();
+        let st = block_on(view.state(cat, &self.at(cat, id)))
+            .unwrap()
+            .unwrap();
         st.and_then(|s| s.text(k)).unwrap_or_default()
     }
 
     pub fn put_field(&self, cat: &str, id: &str, k: &str, v: &str) {
         let ctx = self.ctx(None);
-        let w = record(cat, id, vec![(k, v.into())]);
+        if k == "repo" {
+            self.seen.borrow_mut().insert(v.into());
+        }
+        let w = record(cat, &self.at(cat, id), vec![(k, v.into())]);
         block_on(ctx.store.apply(&w)).unwrap().unwrap();
     }
 
@@ -214,10 +275,23 @@ impl Fx {
             .map(|i| i.stored)
     }
 
+    /// The copy directory of session `s` of `c` in this one-project world.
+    pub fn wt(&self, c: &str, s: &str) -> PathBuf {
+        let data = self.dir.to_string_lossy();
+        PathBuf::from(arbitre_agents::session::scoped_copy_path(&data, "p", c, s))
+    }
+
+    /// The repository of work item `c` (`/r` before it has a record).
+    pub fn repo_of(&self, c: &str) -> String {
+        let r = self.field("chantier", c, "repo");
+        if r.is_empty() { "/r".into() } else { r }
+    }
+
     /// A session record of `c` (planted: its token cannot be presented in-process).
     pub fn session(&self, id: &str, c: &str, role: &str) {
         let fields = vec![
             ("chantier", c.into()),
+            ("repo", self.repo_of(c)),
             ("role", role.into()),
             ("state", "active".into()),
         ];
@@ -235,7 +309,7 @@ impl Fx {
         block_on(self.agents.write_step(&ctx, c, &self.dir, &st, &step))
             .unwrap()
             .unwrap();
-        step.open.unwrap().item_id(c)
+        step.open.unwrap().item_id(&st.key)
     }
 }
 
@@ -506,7 +580,7 @@ fn a_corrupted_phases_field_is_a_tool_error_and_a_problem_never_a_panic() {
     f.put_field(CAT, "c", "phases", "{broken");
     let e = f.run(SHOW, &[("chantier", "c")], &[]).unwrap_err();
     assert_eq!(e.id(), "chantier_record_invalid");
-    let records = vec![(CAT.to_string(), "c".to_string())];
+    let records = vec![(CAT.to_string(), f.at(CAT, "c"))];
     let view = ModuleStore::new(&f.store, "agents", Author::UiUser, &f.clock);
     let run: LocalBoxFuture<'_, _> =
         Module::<arbitre_sqlite::SqliteStore>::revalidate(&f.agents, &records, &view);
@@ -591,10 +665,7 @@ impl Fx {
     }
 
     fn marked(&self, c: &str, s: &str) -> String {
-        self.dir
-            .join(format!("worktrees/{c}/{s}"))
-            .display()
-            .to_string()
+        arbitre_agents::session::scoped_copy_path(&self.dir.to_string_lossy(), "p", c, s)
     }
 }
 
@@ -706,22 +777,28 @@ fn a_record_created_by_a_failed_launch_goes_unless_a_session_holds_it_row_71() {
     let f = fx("forget");
     f.open("gone", "story-writer").unwrap();
     let ctx = f.ctx(None);
-    block_on(f.agents.forget_chantier(&ctx, "gone", &f.dir))
-        .unwrap()
-        .unwrap();
+    block_on(
+        f.agents
+            .forget_chantier(&ctx, &f.at("chantier", "gone"), &f.dir),
+    )
+    .unwrap()
+    .unwrap();
     assert!(
-        block_on(load(&ctx.store, "gone"))
+        block_on(load(&ctx.store, &f.at("chantier", "gone")))
             .unwrap()
             .unwrap()
             .is_none()
     );
     f.open("kept", "story-writer").unwrap();
     f.session("s-1", "kept", "story-writer");
-    block_on(f.agents.forget_chantier(&ctx, "kept", &f.dir))
-        .unwrap()
-        .unwrap();
+    block_on(
+        f.agents
+            .forget_chantier(&ctx, &f.at("chantier", "kept"), &f.dir),
+    )
+    .unwrap()
+    .unwrap();
     assert!(
-        block_on(load(&ctx.store, "kept"))
+        block_on(load(&ctx.store, &f.at("chantier", "kept")))
             .unwrap()
             .unwrap()
             .is_some()
@@ -790,6 +867,7 @@ impl Fx {
     fn keyed(&self, id: &str, c: &str, role: &str, phase: &str, round: u32) {
         let fields = vec![
             ("chantier", c.into()),
+            ("repo", self.repo_of(c)),
             ("role", role.into()),
             ("state", "stopped".into()),
             ("phase", phase.into()),
@@ -1233,7 +1311,9 @@ const STD_X: &str = "Std = [\"crates/a/src/x.rs\"]\n";
 
 impl Fx {
     fn root(&self) -> String {
-        self.dir.join("repo").to_string_lossy().into_owned()
+        let r = self.dir.join("repo").to_string_lossy().into_owned();
+        self.seen.borrow_mut().insert(r.clone());
+        r
     }
 
     fn declare(&self, role: &str, model: &str) {

@@ -92,7 +92,7 @@ impl W {
         self.clock.advance(1);
         let author = Author::UiUser;
         Context {
-            projects: &[],
+            projects: super::super::chantier::tests::one_named("p1", vec!["/w".into()]),
             author,
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", author, &self.clock),

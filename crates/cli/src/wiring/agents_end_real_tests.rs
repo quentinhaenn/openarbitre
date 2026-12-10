@@ -73,7 +73,9 @@ impl Real {
         self.clock.advance(1);
         let author = Author::UiUser;
         Context {
-            projects: &[],
+            projects: super::super::chantier::tests::one_world(vec![
+                self.repo.display().to_string(),
+            ]),
             author,
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", author, &self.clock),
@@ -91,7 +93,8 @@ impl Real {
 
     /// A copy and its branch as `launch` makes them, with a stopped session record.
     fn copy(&self, c: &str, id: &str) -> PathBuf {
-        let path = self.dir.join(format!("worktrees/{c}/{id}"));
+        let data = self.dir.to_string_lossy();
+        let path = PathBuf::from(arbitre_agents::session::scoped_copy_path(&data, "p", c, id));
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         let branch = format!("oa/{c}/{id}");
         git(
@@ -108,6 +111,7 @@ impl Real {
         let ctx = self.ctx();
         let fields = [
             ("chantier", c),
+            ("repo", self.repo.to_str().unwrap()),
             ("copy", path.to_str().unwrap()),
             ("state", "stopped"),
             ("tool_ref", "fk"),

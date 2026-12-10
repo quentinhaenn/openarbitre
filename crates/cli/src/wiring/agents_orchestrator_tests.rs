@@ -86,7 +86,7 @@ impl O {
         self.clock.advance(1);
         let author = Author::UiUser;
         Context {
-            projects: &[],
+            projects: super::super::chantier::tests::one_world(vec!["/r".into()]),
             author,
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", author, &self.clock),
@@ -211,14 +211,18 @@ impl O {
     fn hand_over(&self, chantier: &str) {
         use super::super::chantier::{load, writes};
         let ctx = self.ctx();
-        let Some(st) = block_on(load(&ctx.store, chantier)).unwrap().unwrap() else {
+        let key = arbitre_agents::key::scoped("p", chantier);
+        let Some(st) = block_on(load(&ctx.store, &key)).unwrap().unwrap() else {
             return;
         };
         let mut rec = st.rec;
         rec.phases[0].round += 1;
-        block_on(ctx.store.apply(&writes(chantier, &rec, vec![])))
-            .unwrap()
-            .unwrap();
+        block_on(
+            ctx.store
+                .apply(&writes(&key, &rec, vec![("project", "p".into())])),
+        )
+        .unwrap()
+        .unwrap();
     }
 
     fn story(&self, chantier: &str) -> Result<Value, ActionError> {
@@ -327,7 +331,7 @@ fn two_starts_at_once_leave_one_session_row_6() {
             let agents = agents_on(&dir, &sim);
             let author = Author::UiUser;
             let ctx = Context {
-                projects: &[],
+                projects: super::super::chantier::tests::one_world(vec!["/r".into()]),
                 author,
                 clock: &clock,
                 store: ModuleStore::new(&store, "agents", author, &clock),
