@@ -177,12 +177,13 @@ fn project_set(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let name = text(input, "name").unwrap_or_default();
     let environment = text(input, "environment").unwrap_or_default();
     let ctx = Ctx::new(env.clock, env.author, "");
-    run(ops::set_project(
+    run(ops::set_project_named(
         env.store,
         &ctx,
         name,
         environment,
         &strings(input, "repos"),
+        &strings(input, "names"),
     ))?;
     Ok(object([("name", s(name))]))
 }

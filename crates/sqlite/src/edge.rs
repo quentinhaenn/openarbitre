@@ -486,8 +486,8 @@ fn head_of(tx: &Transaction, id: &str) -> Result<String, StoreError> {
     }
 }
 
-/// Re-keys the rows of every node whose chain the `seeds` belong to, under its (new) head.
-fn rechain(tx: &Transaction, w: &mut Work, seeds: &[&str]) -> Result<(), StoreError> {
+/// Every node of the `supersedes` chains the `seeds` belong to.
+fn chain_members(tx: &Transaction, seeds: &[&str]) -> Result<BTreeSet<String>, StoreError> {
     let mut members: BTreeSet<String> = seeds.iter().map(|s| (*s).to_string()).collect();
     let mut stack: Vec<String> = members.iter().cloned().collect();
     while let Some(x) = stack.pop() {
@@ -501,6 +501,12 @@ fn rechain(tx: &Transaction, w: &mut Work, seeds: &[&str]) -> Result<(), StoreEr
             }
         }
     }
+    Ok(members)
+}
+
+/// Re-keys the rows of every node whose chain the `seeds` belong to, under its (new) head.
+fn rechain(tx: &Transaction, w: &mut Work, seeds: &[&str]) -> Result<(), StoreError> {
+    let members = chain_members(tx, seeds)?;
     for m in members {
         let Some(info) = node_info(tx, &m)? else {
             continue;
@@ -752,9 +758,10 @@ pub(crate) fn next(
         ),
         None => (i64::MAX, i64::MAX, vec![0xff; 17], 0),
     };
-    let row: Option<(i64, i64, Vec<u8>, String)> = tx
+    let row: Option<(i64, i64, Vec<u8>, String, String)> = tx
         .prepare_cached(
-            "SELECT a.at_l, a.at_c, a.dev, k.text FROM index_edge_adj_v2 a JOIN index_edge_key_v2 k ON k.k = a.other
+            "SELECT a.at_l, a.at_c, a.dev, k.text, kt.text FROM index_edge_adj_v2 a JOIN index_edge_key_v2 k ON k.k = a.other
+             JOIN index_edge_key_v2 kt ON kt.k = a.triple
              WHERE a.node = ?1 AND a.scope_other = ?2 AND a.rel = ?3 AND a.dir = ?4 AND a.class_other = ?5
                AND (a.at_l < ?6 OR (a.at_l = ?6 AND (a.at_c < ?7
                     OR (a.at_c = ?7 AND (a.dev < ?8 OR (a.dev = ?8 AND a.other > ?9))))))
@@ -762,14 +769,14 @@ pub(crate) fn next(
         )
         .map_err(map)?
         .query_row((ks[0], ks[1], ks[2], d, ks[3], l, c, dev, o), |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
         })
         .optional()
         .map_err(map)?;
-    Ok(row.and_then(|(l, c, dev, other)| {
+    Ok(row.and_then(|(l, c, dev, other, record)| {
         Some(Row {
             other,
-            record: String::new(), // todo(coder): text of the `triple` key of the row
+            record,
             at: arbitre_core::Stamp {
                 l: l as u64,
                 c: c as u32,
@@ -836,6 +843,28 @@ pub(crate) fn before(
                     ids.extend(triples_of(tx, &n)?.into_iter().map(|t| t.id));
                 }
             }
+        }
+    }
+    // A new `supersedes` re-keys the chains of both its ends: their triples may move too.
+    let field = |id: &str, f: &str| {
+        changes.iter().find_map(|c| match &c.change {
+            arbitre_core::Change::Field { name, value } if c.record.id == id && name.0 == f => {
+                std::str::from_utf8(&value.0)
+                    .ok()
+                    .and_then(|t| json_str(Some(t.to_string())))
+            }
+            _ => None,
+        })
+    };
+    for c in changes.iter().filter(|c| c.record.category == kg::TRIPLE) {
+        let id = c.record.id.as_str();
+        if field(id, kg::P).as_deref() != Some(kg::SUPERSEDES) {
+            continue;
+        }
+        let ends: Vec<String> = [kg::S, kg::O].iter().filter_map(|f| field(id, f)).collect();
+        let seeds: Vec<&str> = ends.iter().map(String::as_str).collect();
+        for n in chain_members(tx, &seeds)? {
+            ids.extend(triples_of(tx, &n)?.into_iter().map(|t| t.id));
         }
     }
     check(tx, &ids)

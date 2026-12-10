@@ -377,12 +377,17 @@ struct Ctx<'a> {
     projects: Vec<Project>,
     bound: Option<Project>,
     readable: Vec<Scope>,
+    /// My agent: reads every scope, writes none.
+    reads_all: bool,
 }
 
 impl<'a> Ctx<'a> {
     fn new(env: &'a Env<'a>) -> Result<Self, ActionError> {
         let projects = wait(ops::projects(env.store))?;
-        let bound = match session(env)? {
+        let me = session(env)?;
+        let reads_all = me.as_ref().is_some_and(|m| m.reads_all);
+        let bound = match me {
+            Some(_) if reads_all => None,
             Some(me) => projects
                 .iter()
                 .find(|p| p.repos.iter().any(|r| same_dir(r, &me.repo)))
@@ -390,6 +395,7 @@ impl<'a> Ctx<'a> {
             None => None,
         };
         let environments: Vec<&str> = match (env.principal.session(), &bound) {
+            _ if reads_all => ENVIRONMENTS.to_vec(),
             (Some(_), Some(b)) => vec![b.environment.as_str()],
             (Some(_), None) => vec![],
             (None, _) => ENVIRONMENTS.to_vec(),
@@ -402,7 +408,12 @@ impl<'a> Ctx<'a> {
                 .map(|p| p.name.clone())
                 .collect();
             let own = bound.as_ref().map(|b| b.name.as_str());
-            readable.extend(reach::readable(&env.principal, own, e, &names));
+            let who = if reads_all {
+                &arbitre_core::Principal::Pilot
+            } else {
+                &env.principal
+            };
+            readable.extend(reach::readable(who, own, e, &names));
         }
         readable.sort();
         readable.dedup();
@@ -411,6 +422,7 @@ impl<'a> Ctx<'a> {
             projects,
             bound,
             readable,
+            reads_all,
         })
     }
 
@@ -439,18 +451,24 @@ impl<'a> Ctx<'a> {
                 self.readable
                     .contains(&Scope::project(&p.environment, &p.name))
             })
-            .flat_map(|p| p.repos.clone())
+            .flat_map(|p| {
+                p.names
+                    .iter()
+                    .filter_map(|n| Some((n.clone(), p.path_of(n)?.to_string())))
+            })
             .collect();
         CodeAnchors::new(repos)
     }
 
     fn by(&self) -> Result<By, ActionError> {
-        By::of(&self.env.principal).ok_or_else(|| {
-            refused(Refusal {
-                id: reach::SCOPE_FORBIDDEN,
-                detail: "this caller may not write".into(),
+        By::of(&self.env.principal)
+            .filter(|_| !self.reads_all)
+            .ok_or_else(|| {
+                refused(Refusal {
+                    id: reach::SCOPE_FORBIDDEN,
+                    detail: "this caller may not write".into(),
+                })
             })
-        })
     }
 
     /// A stored node the caller may read; `None` hides the rest (existence is not revealed).
@@ -465,6 +483,12 @@ impl<'a> Ctx<'a> {
     }
 
     fn may_write(&self, scope: &Scope) -> Result<(), ActionError> {
+        if self.reads_all {
+            return Err(refused(Refusal {
+                id: reach::SCOPE_FORBIDDEN,
+                detail: "this caller may not write".into(),
+            }));
+        }
         let own = self.bound.as_ref().map(|b| b.name.as_str());
         reach::may_write(&self.env.principal, own, Some(scope)).map_err(refused)
     }
@@ -1042,14 +1066,14 @@ impl Facts for StoreFacts<'_> {
 /// `Anchors` over codegraph: the current `body_hash` of a `sym:` anchor, the blob hash of a
 /// `file:` anchor, in the repository the project registry declares under the anchor's `<repo>`.
 pub(crate) struct CodeAnchors {
-    /// Directories of the declared repositories, as the registry gives them.
-    repos: Vec<String>,
+    /// `(registry name, directory)` of the readable repositories.
+    repos: Vec<(String, String)>,
     /// One project per repository, built on first use.
     built: RefCell<BTreeMap<String, Option<CodeGraph>>>,
 }
 
 impl CodeAnchors {
-    pub fn new(repos: Vec<String>) -> Self {
+    pub fn new(repos: Vec<(String, String)>) -> Self {
         Self {
             repos,
             built: RefCell::default(),
@@ -1057,18 +1081,25 @@ impl CodeAnchors {
     }
 }
 
+impl CodeAnchors {
+    fn dir(&self, name: &str) -> Option<&str> {
+        let (_, dir) = self.repos.iter().find(|(n, _)| n == name)?;
+        Some(dir)
+    }
+}
+
 impl Anchors for CodeAnchors {
     fn current_hash(&self, anchor: &str) -> Option<String> {
         match Ref::parse(anchor)? {
             Ref::File { repo: r, path } => {
-                self.repos.contains(&r).then_some(())?;
-                let root = repo::root(Path::new(&r)).ok()?;
+                let dir = self.dir(&r)?;
+                let root = repo::root(Path::new(dir)).ok()?;
                 std::fs::read(root.join(path)).ok().map(|b| blob_sha(&b))
             }
             Ref::Symbol { repo: r, id } => {
-                self.repos.contains(&r).then_some(())?;
+                let dir = self.dir(&r)?;
                 let mut built = self.built.borrow_mut();
-                let project = built.entry(r.clone()).or_insert_with(|| build(&r));
+                let project = built.entry(r.clone()).or_insert_with(|| build(dir));
                 let (_, node) = project.as_ref()?.node_of(&id)?;
                 Some(node.body_hash.clone())
             }

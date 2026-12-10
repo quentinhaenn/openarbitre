@@ -37,15 +37,21 @@ pub struct Project {
 impl Project {
     /// Name of the repository declared at `path`; `None` if it is not one of `repos`.
     pub fn name_of(&self, path: &str) -> Option<String> {
-        let _ = path;
-        todo!()
+        let i = self.repos.iter().position(|r| r == path)?;
+        self.names.get(i).cloned()
     }
 
     /// Declared path of the repository named `name`.
     pub fn path_of(&self, name: &str) -> Option<&str> {
-        let _ = name;
-        todo!()
+        let i = self.names.iter().position(|n| n == name)?;
+        self.repos.get(i).map(String::as_str)
     }
+}
+
+/// Last path component, trailing slashes ignored.
+pub fn folder_name(path: &str) -> String {
+    let p = path.trim_end_matches('/');
+    p.rsplit('/').next().unwrap_or(p).into()
 }
 
 struct Fields<'a>(&'a RecordState);
@@ -88,11 +94,16 @@ fn present(st: &RecordState) -> Result<Fields<'_>, String> {
 
 pub fn decode_project(name: &str, st: &RecordState) -> Result<Project, String> {
     let f = present(st)?;
+    let repos = f.strings("repos");
+    let mut names = f.strings("names");
+    if names.is_empty() {
+        names = repos.iter().map(|r| folder_name(r)).collect();
+    }
     Ok(Project {
         name: name.into(),
         environment: f.req("environment")?,
-        repos: f.strings("repos"),
-        names: f.strings("names"), // todo(coder): a record without names gets the folder names
+        repos,
+        names,
     })
 }
 
@@ -122,9 +133,11 @@ impl Out {
         self.put(category, id, field, Value::Str(v.into()));
     }
 
-    pub fn project(&mut self, name: &str, environment: &str, repos: &[String]) {
+    pub fn project(&mut self, name: &str, environment: &str, repos: &[String], names: &[String]) {
         self.put_text(PROJECT, name, "environment", environment);
         let list = Value::List(repos.iter().map(|r| Value::Str(r.clone())).collect());
         self.put(PROJECT, name, "repos", list);
+        let names = Value::List(names.iter().map(|n| Value::Str(n.clone())).collect());
+        self.put(PROJECT, name, "names", names);
     }
 }

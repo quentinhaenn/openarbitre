@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 use arbitre_core::{Bucket, Dir, EdgeIndex, Store, StoreError};
 
 use super::automata::{SEED_FILE, SEED_PROJECT, SEED_SYMBOL, State, context};
-use super::fact::{TRIPLE, decode_triple, record, triple_id};
+use super::fact::{TRIPLE, decode_triple, record};
 use super::search::search;
 use super::tbox::{Class, Rel};
 
@@ -71,8 +71,7 @@ pub async fn context_for<S: Store + EdgeIndex>(
 }
 
 /// `concerns` anchors of `node` against their current hash; the revision is read from the triple
-/// written on `node` itself.
-// ponytail: a triple written on an older version of the chain is checked for existence only.
+/// each row comes from, whatever version of the chain it was written on.
 async fn freshness<S: Store + EdgeIndex>(
     store: &S,
     readable: &[String],
@@ -94,8 +93,7 @@ async fn freshness<S: Store + EdgeIndex>(
                 let Some(now) = anchors.current_hash(&row.other) else {
                     return Ok(Freshness::Unresolved);
                 };
-                let id = triple_id(node, Rel::Concerns, &row.other);
-                let state = store.state(&record(TRIPLE, &id)).await?;
+                let state = store.state(&record(TRIPLE, &row.record)).await?;
                 let written = state
                     .as_ref()
                     .and_then(decode_triple)

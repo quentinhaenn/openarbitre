@@ -343,7 +343,7 @@ pub fn derive(log: &Log) -> Derived {
             class: class.clone(),
             other: other.into(),
             at: *at,
-            record: String::new(), // todo(coder): t.id.clone()
+            record: t.id.clone(),
         };
         adj.push(row(&ks, &scope_o, Dir::Out, &co, &t.o));
         adj.push(row(&ko, &scope_s, Dir::In, &cs, &t.s));
@@ -442,12 +442,12 @@ pub fn next_row(adj: &[AdjRow], bucket: &Bucket<'_>, after: Option<&Row>) -> Opt
                 && r.dir == bucket.dir
                 && r.class == bucket.class
         })
-        .map(|r| order(r.at, &r.other))
-        .filter(|k| floor.as_ref().is_none_or(|f| k > f))
-        .min()
-        .map(|(core::cmp::Reverse(at), other)| Row {
-            other,
-            at,
-            record: String::new(), // todo(coder): the AdjRow's record
+        .map(|r| (order(r.at, &r.other), r))
+        .filter(|(k, _)| floor.as_ref().is_none_or(|f| k > f))
+        .min_by(|a, b| a.0.cmp(&b.0))
+        .map(|(_, r)| Row {
+            other: r.other.clone(),
+            at: r.at,
+            record: r.record.clone(),
         })
 }
