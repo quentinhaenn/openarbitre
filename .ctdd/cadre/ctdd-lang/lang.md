@@ -11,7 +11,7 @@ fontsize: 10pt
 
 This document fixes the contract language of C-TDD: what a human writes (`.law`), what the compiler writes (`.spec`), how a law is bound to code, and what the compiler and the verifier check. Source: the pilot's brief "Moteur de Contrats C-TDD (Spec-NL / Spec-DSL)" (Gemini, 2026-12-05), amended by the pilot decisions below. Section 11 lists what stays open.
 
-## 1.1 Pilot decisions (2026-12-10)
+## 1.1 Pilot decisions (2026-12-10; L-9 to L-14 after the outside review)
 
 | # | Decision |
 |---|---|
@@ -23,6 +23,12 @@ This document fixes the contract language of C-TDD: what a human writes (`.law`)
 | L-6 | `\property` blocks like every primitive: a counterexample is `FAIL`. |
 | L-7 | `.law` in English first; translations later if needed. |
 | L-8 | Minimal native sorts (section 4.3): the meaning of a law never depends on the target language. A language backend only resolves names and finds tagged tests. |
+| L-9 | One law per domain (`laws/<domain>.law`), durable; a story changes it and its plan tasks cite law ids. |
+| L-10 | Only new stories use `.law`; past stories do not migrate. `US` stays in `01_story.md`; `CASE-` becomes `\example`. |
+| L-11 | Minimum activations by `\rigor`: `Full` 10, `Std` 3, `Gen` 1; revisited after the first real domain. |
+| L-12 | `\policy` actors are ordinary values resolved by name (for arbitre, the core `Principal`); the parser fixes no actor list. |
+| L-13 | The `.law` is locked from the skeleton lock to the end of the coder's run; a coder that finds it wrong reports `blocked`, which reopens the plan. |
+| L-14 | No arithmetic in v1: a computation is a called term resolved to code. |
 
 ## 1.2 Kept from the brief
 
@@ -163,7 +169,7 @@ The members of an enumeration are the values the law mentions for that term (clo
 
 `\except` and `\unless` remove cases from a rule: they are a guard, not an exception to an absolute. `\allow` is closed-world: a transition that no `\allow` names is forbidden; `\forbid` in a transition is a second, explicit statement, checked for contradiction with the `\allow`s. `\only ... \may` is fail-closed: an actor not named may not act. `\was` reads the state before the action, `\becomes` the state after, `\changes` means after differs from before.
 
-**No arithmetic in v1.** An expression compares operands or calls a term; it never adds or multiplies. A computation the law needs is a called term (`price(request, stock_a)`) resolved to code. So `decimal` needs no arithmetic rule: two decimals compare exactly, both scaled to the larger precision. Whether the law should gain `+ - * /` is open (section 11).
+**No arithmetic in v1.** An expression compares operands or calls a term; it never adds or multiplies. A computation the law needs is a called term (`price(request, stock_a)`) resolved to code. So `decimal` needs no arithmetic rule: two decimals compare exactly, both scaled to the larger precision. Pilot decision L-14.
 
 # 5. Closed lexicon
 
@@ -282,11 +288,4 @@ Crates: `crates/ctdd` (pure; lexer, parser, AST, hash, sorts, resolution against
 
 # 11. Open questions
 
-1. **Law per domain or per story?** This draft puts laws per domain (`laws/<domain>.law`), durable, and a story changes them; the story's plan tasks then cite law ids (`Rules: INV-01`), as `01_story.md` cites `RG-` ids today. The other way: one `.law` per story folder, simpler to start, but the law of a domain ends up scattered across stories.
-2. **What becomes of `RG-`, `CASE-`, `US`?** A `RG-` is one of the seven primitives once written in law form; `CASE-` becomes `\example`; `US` stays in `01_story.md` (a need, not a law). Do old stories migrate, or only new ones?
-3. **Minimum activations**: 1 by default, set per domain by `\rigor`? (Proposal: `Full` 10, `Std` 3, `Gen` 1.)
-4. **`\policy` actors**: the values `Pilot`, `Agent`, ... resolve to the core `Principal` of chantier 1. Fixed list or any enum?
-5. **Lock on the law**: once the skeleton is locked, may the coder's session change the `.law`? (Proposal: no; a `.law` change reopens the plan.)
-6. **Arithmetic in the law** (4.4): none in v1, computations are called terms. Add `+ - * /` on `int`, `decimal`, `percent`, `duration`, with an exact rounding rule?
-
-Outside review of v0 (2026-12-10): agrees with proposals 1 (per domain), 2 (new stories only, no migration of past ones), 3 (graduated by `\rigor`), 5 (law locked; the coder reports `blocked`), and for 4 prefers names resolved through a registry rather than fixed in the parser.
+None left from v0: questions 1 to 6 became L-9 to L-14 (section 1.1). Whether the law gains arithmetic is reconsidered after the first real domain.
