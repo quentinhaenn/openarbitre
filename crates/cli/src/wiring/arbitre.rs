@@ -24,6 +24,8 @@ mod item;
 pub use item::item_environments;
 #[path = "item_project.rs"]
 mod item_project;
+#[path = "kg.rs"]
+mod kg;
 #[path = "arbitre_memory.rs"]
 pub(crate) mod memory;
 #[path = "arbitre_memory_vocab.rs"]
@@ -240,6 +242,7 @@ pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
     all.extend(environment::descriptors());
     all.extend(forecast::descriptors());
     all.extend(item::descriptors());
+    all.extend(kg::descriptors());
     all.extend(memory::descriptors());
     all.extend(memory_vocab::descriptors());
     all.extend(pilot::descriptors());
@@ -269,6 +272,7 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         forecast::NAME => forecast::execute(name, input, env),
         n if sources::NAMES.contains(&n) => sources::execute(n, input, env),
         n if memory_vocab::NAMES.contains(&n) => memory_vocab::execute(n, input, env),
+        n if kg::NAMES.contains(&n) => kg::execute(n, input, env),
         n if n.starts_with("arbitre.item.") => item::execute(n, input, env),
         n if n.starts_with("arbitre.memory.") => memory::execute(n, input, env),
         #[cfg(feature = "test-actions")]

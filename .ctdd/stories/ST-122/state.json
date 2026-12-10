@@ -3,7 +3,7 @@
   "started_at": "2026-12-10T00:00:00+00:00",
   "source": ".ctdd/cadre/kg-model (pilot, 2026-12-09/10)",
   "cycle": "full",
-  "current_phase": 6,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
@@ -26,24 +26,32 @@
       "file": ".ctdd/stories/ST-122/04_plan.md"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-122/06_red.md",
+      "note": "owner session (Sonnet) under the dispatching session"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done",
+      "note": "fresh Sonnet coder, then a Haiku cleanup (shared helpers, concerns counted on the index)"
     },
     "8_review": {
-      "status": "pending"
+      "status": "skipped",
+      "note": "reviews deferred to the ultrareview (pilot, 2026-12-08)"
     }
   },
   "ddd_zone": "full",
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "actions"
+      "status": "done",
+      "note": "actions: 13 arbitre.kg.* in wiring/kg.rs, green",
+      "at": "2026-12-10T12:00:00+00:00",
+      "started": "2026-12-10T12:00:00+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "questions from merges"
+      "status": "done",
+      "note": "questions from merges: raise_questions on question.*, green",
+      "at": "2026-12-10T12:00:00+00:00",
+      "started": "2026-12-10T12:00:00+00:00"
     }
   }
 }

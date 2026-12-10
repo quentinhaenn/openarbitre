@@ -141,7 +141,7 @@ fn kind_name(k: Kind) -> &'static str {
 }
 
 /// `(crate name, directory prefix)` of each `Cargo.toml` of the repository.
-fn crates(root: &Path, names: &[String]) -> Vec<(String, String)> {
+pub(super) fn crates(root: &Path, names: &[String]) -> Vec<(String, String)> {
     names
         .iter()
         .filter(|n| Path::new(n).file_name().is_some_and(|f| f == "Cargo.toml"))
@@ -155,7 +155,7 @@ fn crates(root: &Path, names: &[String]) -> Vec<(String, String)> {
 
 /// `name` of the `[package]` table.
 // ponytail: line scan, not a TOML parser; a name split over lines is missed.
-fn package_name(toml: &str) -> Option<String> {
+pub(super) fn package_name(toml: &str) -> Option<String> {
     let mut in_package = false;
     for line in toml.lines() {
         let t = line.trim();
