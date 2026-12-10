@@ -50,16 +50,22 @@
       "at": "2026-12-10T00:48:41+01:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "search"
+      "status": "done",
+      "note": "search",
+      "started": "2026-12-10T01:36:40+01:00",
+      "at": "2026-12-10T01:36:40+01:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "automata and context_for"
+      "status": "done",
+      "note": "automata and context_for",
+      "started": "2026-12-10T01:36:40+01:00",
+      "at": "2026-12-10T01:36:40+01:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "full text on statements"
+      "status": "done",
+      "note": "full text on statements",
+      "started": "2026-12-10T01:36:40+01:00",
+      "at": "2026-12-10T01:36:40+01:00"
     }
   }
 }

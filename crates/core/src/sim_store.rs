@@ -333,7 +333,14 @@ impl crate::edge_index::EdgeIndex for SimStore {
     }
 
     async fn refs_with_prefix(&self, prefix: &str) -> Result<Vec<String>, StoreError> {
-        let _ = prefix;
-        todo!()
+        self.state.borrow_mut().gate(false)?;
+        let d = self.derived(&[], self.clock_state())?;
+        let found: alloc::collections::BTreeSet<&str> = d
+            .adj
+            .iter()
+            .map(|r| r.node.as_str())
+            .filter(|n| n.starts_with(prefix) && crate::edge_index::ref_class(n).is_some())
+            .collect();
+        Ok(found.into_iter().map(Into::into).collect())
     }
 }
