@@ -490,3 +490,33 @@ fn a_withdrawn_node_is_never_picked() {
     .unwrap();
     assert_eq!(picks(&got), [("f1", "symbol")]);
 }
+
+#[test]
+fn ties_across_buckets_go_to_the_most_recent_link() {
+    let st = store();
+    w(
+        &st,
+        1_000,
+        vec![
+            nodef("s", Class::Decision),
+            nodef("m", Class::Decision),
+            nodef("z", Class::Decision),
+        ],
+    );
+    w(&st, 2_000, vec![t("s", Rel::Complements, "m")]);
+    w(&st, 3_000, vec![t("s", Rel::DerivesFrom, "z")]);
+    let equal = Automaton {
+        initial: vec![START],
+        accepting: vec![("a", "first"), ("b", "second")],
+        steps: vec![
+            step(START, Rel::DerivesFrom, 1, "a"),
+            step(START, Rel::Complements, 1, "b"),
+        ],
+    };
+    let got = ready(search(&st, &readable(), &equal, &[("s".into(), START)], 10)).unwrap();
+    assert_eq!(
+        ids(&got),
+        [("z", 1, "first"), ("m", 1, "second")],
+        "newer first, not smaller id"
+    );
+}
