@@ -1,5 +1,5 @@
 //! Derived adjacency index behind `EdgeIndex` (`kg-traversal.md` 2): tables `key`, `node`, `adj`,
-//! upkept in the write's transaction like `index.rs` and `facet.rs`; constraints checked there.
+//! upkept in the write's transaction like `index.rs`; constraints checked there.
 //! A write touches only the rows it changes: its triples, the node it adds or withdraws, and the
 //! rows re-keyed under a new `supersedes` head. `triple` and `trace` are the facts it reads back.
 

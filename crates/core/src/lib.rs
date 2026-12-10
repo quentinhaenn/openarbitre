@@ -21,7 +21,6 @@ mod module;
 mod ports;
 mod presence;
 mod principal;
-mod record_index;
 mod signal;
 #[cfg(feature = "sim")]
 mod sim_ports;
@@ -46,7 +45,6 @@ pub use module::*;
 pub use ports::*;
 pub use presence::*;
 pub use principal::*;
-pub use record_index::*;
 pub use signal::*;
 #[cfg(feature = "sim")]
 pub use sim_ports::*;

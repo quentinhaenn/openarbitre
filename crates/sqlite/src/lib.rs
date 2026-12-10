@@ -1,7 +1,6 @@
 //! SQLite adapter of the `Store` port, layout v1 (ST-02 archi "SQLite adapter"; plan P-1, P-7 to P-11).
 
 mod edge;
-mod facet;
 mod index;
 
 use std::cell::RefCell;
@@ -11,15 +10,13 @@ use std::time::{Duration, Instant};
 use std::collections::BTreeSet;
 
 use arbitre_core::{
-    ApplyError, Author, Cause, Change, ClockState, Damage, DeviceId, Facet, Field, FieldValue, Hit,
-    LocalChange, Position, Received, RecordId, RecordIndex, RecordState, Report, Seen, Stamp,
-    Store, StoreError, TargetKind, TextIndex, TextQuery, Watermark, Write, rebuild, receive,
-    reserve, stamp_local, validate,
+    ApplyError, Author, Cause, Change, ClockState, Damage, DeviceId, Field, FieldValue, Hit,
+    LocalChange, Position, Received, RecordId, RecordState, Report, Seen, Stamp, Store, StoreError,
+    TargetKind, TextIndex, TextQuery, Watermark, Write, rebuild, receive, reserve, stamp_local,
+    validate,
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior};
 
-/// `(category, field, normal, key, id)` of the facet index.
-pub type FacetRow = (String, String, bool, String, String);
 /// `(node, scope, rel, dir, class, other)` of the adjacency index, as text (`dir`: `out`/`in`).
 pub type EdgeRow = (String, String, String, String, String, String);
 
@@ -169,8 +166,7 @@ impl SqliteStore {
             Err(StoreError::StorageFull | StoreError::Unavailable(Cause::Busy)) => {}
             other => other?,
         }
-        let rebuilt = index::ensure(&mut conn, device)?;
-        facet::ensure(&mut conn, device)?;
+        let rebuilt = index::ensure(&mut conn)?;
         edge::ensure(&mut conn, device)?;
         if rebuilt {
             index::ensure_nodes(&mut conn, device)?;
@@ -704,7 +700,6 @@ impl Store for SqliteStore {
                 insert(tx, w)?;
             }
             set_clock(tx, k)?;
-            facet::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
             let (rows, found) = edge::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
             index::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
             let fresh: Vec<_> = found.into_iter().filter(|v| !before.contains(v)).collect();
@@ -730,7 +725,6 @@ impl Store for SqliteStore {
                 insert(tx, w)?;
             }
             set_clock(tx, got.clock)?;
-            facet::upkeep(tx, self.device, got.new.iter().map(|w| &w.record))?;
             let (rows, _) = edge::upkeep(tx, self.device, got.new.iter().map(|w| &w.record))?;
             index::upkeep(tx, self.device, got.new.iter().map(|w| &w.record))?;
             self.edge_work.set(rows);
@@ -807,16 +801,6 @@ impl Store for SqliteStore {
     }
 }
 
-impl RecordIndex for SqliteStore {
-    async fn lookup(
-        &self,
-        facet: &Facet,
-        key: &str,
-    ) -> Result<Vec<(RecordId, RecordState)>, StoreError> {
-        self.read(|tx| facet::lookup(tx, self.device, facet, key))
-    }
-}
-
 impl arbitre_core::EdgeIndex for SqliteStore {
     async fn next(
         &self,
@@ -851,11 +835,6 @@ impl SqliteStore {
         self.read(index::rows)
     }
 
-    /// Test hook: rows of the facet index, sorted.
-    pub fn facets(&self) -> Result<Vec<FacetRow>, StoreError> {
-        self.read(facet::rows)
-    }
-
     /// Test hook: rows of the adjacency index as text, `(node, scope, rel, dir, class, other)` sorted.
     pub fn edge_rows(&self) -> Result<Vec<EdgeRow>, StoreError> {
         self.read(edge::rows)
@@ -870,13 +849,6 @@ impl SqliteStore {
     pub fn rebuild_edges(&self) -> Result<(), StoreError> {
         self.exec(TransactionBehavior::Immediate, |tx| {
             edge::reindex_all(tx, self.device)
-        })
-    }
-
-    /// Empties the facet index and refills it from the log.
-    pub fn rebuild_facets(&self) -> Result<(), StoreError> {
-        self.exec(TransactionBehavior::Immediate, |tx| {
-            facet::reindex_all(tx, self.device)
         })
     }
 

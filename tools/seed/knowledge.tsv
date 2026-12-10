@@ -1,5 +1,0 @@
-# scope	file (relative to REPO)	kind	headings kept (awk regex, "." = all)
-project	.ctdd/stories/ST-45/wireframe/README.md	decision	.
-project	.ctdd/stories/ST-45/wireframe/jargon.md	decision	.
-project	.ctdd/stories/ST-45/wireframe/notifications.md	decision	.
-global	AGENTS.md	convention	^(Design|Tests must be able to fail|Comments and docs)$
