@@ -16,3 +16,6 @@ Rules the tests rely on:
 - `question.answer`: Decision in the Question's scope + `answers` triple, written as `By::Pilot`; a second answer is `kg_constraint` from the store.
 
 Checks: `cargo fmt --check`, `cargo clippy -p arbitre --all-targets --all-features -- -D warnings`, `cargo test -p arbitre --all-features --bin arbitre kg::`, then `cargo test -p arbitre --all-features --bin arbitre` and `--test pilot` (the pilot-only list). Remove the `#[allow(dead_code)]` of the skeleton. One commit "ST-122: actions and questions from merges", no `Co-Authored-By` trailer, no push. Never edit a test, never restore a file with an old mtime. Disk is tight: build `-p arbitre` only, never `cargo clean`. Report: files changed, results, any wrong-looking test, any rule you could not honour.
+
+## Amendment by the dispatching session (before coding)
+- Call `raise_questions` only at the start of `question.list`, `question.show` and `question.answer`, not on every action: `violations()` scans the graph. If a test needs it elsewhere, stop and report.
