@@ -28,7 +28,7 @@ Zone Full for `crates/ctdd`; `crates/codegraph` keeps its zone; CLI wiring Gen. 
   - `a_rule_without_a_test_is_no_check`: pricing with tags for all but `PROP-01` gives `no_check` on `PROP-01` (error with `phase_skeleton_done`, warning without).
   - `a_tag_for_no_rule_is_unknown`: tag `INV-09` gives `unknown_rule_tag` naming the test.
   - `new_and_changed_rules_must_be_planned`: base `.spec` with `REF-01` at 50%, law at 51% and a new `REF-02`; tasks citing only `REF-02` give `rule_not_planned` for `REF-01`.
-  - `an_id_is_unique_in_the_project`: `pricing.law` and `chantier.law` both defining `INV-01` give `duplicate_id` naming both files and lines (L-25).
+  - `an_id_is_unique_in_the_project`: `pricing.law` and `chantier.law` both defining `INV-01` give `duplicate_id` naming both files and lines (L-25). One pass over every law: an insert into a map `id -> (file, line)` returns the earlier location when the id is taken (`BTreeMap::insert`; `no_std` has no `HashMap` without a new dependency).
   - `a_task_citing_no_such_rule`: `- Rules: REF-99` gives `unknown_rule` at the task's line.
   - `drift_is_named_per_rule`: committed `.spec` hash for `REF-01` differs from the law: `spec_drift` on `REF-01` only.
   - `sheet_reads_law_ids` (agents): `- Rules: REF-04, RG-9-1` gives `rules == Some(["REF-04", "RG-9-1"])`; the existing sheet and precheck tests pass unchanged.
