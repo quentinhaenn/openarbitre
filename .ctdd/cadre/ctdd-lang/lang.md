@@ -105,42 +105,42 @@ path        = term , { "." , term } ;
 
 ## 4.2 Example
 
-```latex
+```text
 \domain pricing
 \rigor Full
 
 \invariant INV-01 "Margin floor"
-  \forall quote
-  \except profile = Employee
-  \ensure quote.final_price >= quote.cost_price
+\forall quote
+\except profile = Employee
+\ensure quote.final_price >= quote.cost_price
 
 \refusal REF-01 "No discount above half without management"
-  \when discount > 50% \and profile != Management
-  \reject \with authorization_required
+\when discount > 50% \and profile != Management
+\reject \with authorization_required
 
 \policy POL-01 "Pilot rules production"
-  \only Pilot \may authorize(go_gesture) \when target = Production
-  \forbid Agent \from edit(ci_zones)
+\only Pilot \may authorize(go_gesture) \when target = Production
+\forbid Agent \from edit(ci_zones)
 
 \transition TR-01 "A signed quote is frozen"
-  \initial quote.status = Draft
-  \allow quote.status Draft \becomes Sent
-  \allow quote.status Sent \becomes Signed
-  \forbid quote.final_price \changes \given quote.status \was Signed
+\initial quote.status = Draft
+\allow quote.status Draft \becomes Sent
+\allow quote.status Sent \becomes Signed
+\forbid quote.final_price \changes \given quote.status \was Signed
 
 \temporal TMP-01 "An authorization request expires"
-  \when go_gesture \created
-  \expires_in 2h \unless validated_by(Pilot)
-  \then go_gesture.status \becomes Expired
+\when go_gesture \created
+\expires_in 2h \unless validated_by(Pilot)
+\then go_gesture.status \becomes Expired
 
 \property PROP-01 "Scarcity raises the price"
-  \forall request
-  \given stock_a < stock_b
-  \ensure price(request, stock_a) >= price(request, stock_b)
+\forall request
+\given stock_a < stock_b
+\ensure price(request, stock_a) >= price(request, stock_b)
 
 \degraded DEG-01 "Stock service down"
-  \when stock_service \unavailable
-  \ensure final_price = catalogue_price \and auto_discount = 0%
+\when stock_service \unavailable
+\ensure final_price = catalogue_price \and auto_discount = 0%
 ```
 
 ## 4.3 Sorts
@@ -216,17 +216,17 @@ A backend is two things: a codegraph extractor (it exists for TypeScript) and a 
 
 One file per domain, deterministic (sorted, no time stamps), same lexical family as `.law` so one reader reads both:
 
-```latex
+```text
 \spec pricing \law_hash 9f2c...
 \rule REF-01 \hash 41aa...
-  \canonical \when discount > 50% \and profile != Management \reject \with authorization_required
-  \sort discount percent ; profile enum [Employee, Management, Pilot]
-  \resolve discount rust:pricing::Quote::discount exact
-  \resolve authorization_required rust:pricing::Error::AuthorizationRequired exact
-  \obligation refuse_and_unchanged \min_activations 1
-  \example accept discount = 50% , profile = Employee
-  \example reject discount = 51% , profile = Employee
-  \checks rust:pricing::tests::discount_above_half_is_refused
+\canonical \when discount > 50% \and profile != Management \reject \with authorization_required
+\sort discount percent ; profile enum [Employee, Management, Pilot]
+\resolve discount rust:pricing::Quote::discount exact
+\resolve authorization_required rust:pricing::Error::AuthorizationRequired exact
+\obligation refuse_and_unchanged \min_activations 1
+\example accept discount = 50% , profile = Employee
+\example reject discount = 51% , profile = Employee
+\checks rust:pricing::tests::discount_above_half_is_refused
 ```
 
 `\example` lines are boundary cases computed from the comparisons (each constant, one step on each side). They are the brief's "examples and counterexamples at lock": a check must be run at least once on each, which catches a check that tests another threshold than the law's.
