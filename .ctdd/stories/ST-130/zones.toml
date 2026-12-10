@@ -1,3 +1,2 @@
-# ST-130 zones: the extractor is the reader every later gate trusts, so it is Std; wiring is Gen.
-Std = ["crates/ctdd/src/**", "crates/agents/src/precheck.rs"]
-Gen = ["Makefile"]
+# ST-130: crates/ctdd is Full (the gate every later check trusts); CLI wiring is Gen.
+Gen = ["crates/cli/src/wiring/law.rs", "crates/cli/src/wiring/law_tests.rs"]

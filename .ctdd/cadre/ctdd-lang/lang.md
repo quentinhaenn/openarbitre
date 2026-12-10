@@ -39,6 +39,7 @@ This document fixes the contract language of C-TDD: what a human writes (`.law`)
 | L-22 | Deadline boundaries: `\after t` is strictly after `t`; `\within t`, `\expires_in t` and `\cooldown t` include `t` (spike G-4). |
 | L-23 | A transition move may change several paths in one step: `\allow` takes several moves joined by `\and`, one of which may be `\forall x \in list \when cond : x.path \becomes Value`. A `\transition` may bind its element (`\forall phase \in work_item.phases`), and `\initial` is a condition on that element (written for the phase cycle, `spike/chantier.law`). |
 | L-24 | Boundary examples are handed to the test by the runtime: the test loops over `law::examples(id)`; each example read is counted; an example never read gives `VACUOUS`. |
+| L-25 | Outside its `.law`, a rule id is qualified by its domain: `chantier/REF-04` in test tags, runtime calls, story tasks and the `.spec`. Ids are unique per domain only, so `INV-01` alone is ambiguous across domains. Proposed while planning E4.1, pilot to confirm. |
 
 ## 1.2 Kept from the brief
 
@@ -216,14 +217,14 @@ Each term and each called term (`price(...)`, `authorize(...)`) is resolved by n
 
 ## 7.2 Checks and activation
 
-A check is a test whose lead comment carries the id: `// CTDD: INV-01`. codegraph already reads these tags for `RG-` ids (`crates/codegraph/src/rust/symbols.rs`); the prefix list widens to the seven primitives. Inside the test, the runtime marks each case where the rule's guard held:
+A check is a test whose lead comment carries the qualified id (L-25): `// CTDD: pricing/INV-01`. codegraph already reads these tags for `RG-` ids (`crates/codegraph/src/rust/symbols.rs`); the prefix list widens to the seven primitives. Inside the test, the runtime marks each case where the rule's guard held:
 
 ```rust
-// CTDD: REF-01
+// CTDD: pricing/REF-01
 #[test]
 fn discount_above_half_is_refused() {
     for case in cases() {
-        if law::when("REF-01", case.discount > pct(50) && case.profile != Management) {
+        if law::when("pricing/REF-01", case.discount > pct(50) && case.profile != Management) {
             assert_eq!(price(&case), Err(AuthorizationRequired));
         }
     }

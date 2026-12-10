@@ -1,29 +1,37 @@
 # ST-133: plan
 
-Light cycle. Owner writes the skeleton and red tests; one fresh coder makes them green.
+Zone Full for `crates/ctdd`; CLI wiring Gen. Owner writes skeleton and red tests in one commit; one fresh coder (Haiku is enough for T-3 wiring once T-1 and T-2 are green; one coder for the story anyway). Order T-1 to T-3.
 
-## T-1 Compile
-- Rules: RG-133-1, RG-133-2, RG-133-3
-- Files: `crates/ctdd/src/compile.rs`, `crates/ctdd/tests/compile.rs`
-- Reuse: `Contract` (ST-130), `Task.files`/`symbols`. Signature `compile(&Contract, story: &str, zone_of: impl Fn(&str)->Zone) -> CompiledContract`, `Zone { Full, Std, Gen }` local (ponytail: a third copy of this enum means it moves to core).
-- Red tests:
-  - `scope_files_are_the_sorted_union_of_task_files`: tasks with `[b.rs,a.rs]` and `[a.rs,c.rs]` give `["a.rs","b.rs","c.rs"]`.
-  - `scope_symbols_are_deduplicated`: `[foo]`+`[foo,bar]` gives `["bar","foo"]`.
-  - `rules_lists_rg_then_inv_in_line_order`: `["RG-9-1","INV-9-1"]` for lines 3 and 4.
-  - `the_floor_comes_from_the_closure`: `zone_of` returns Full for `a.rs`, Gen otherwise gives `{"a.rs":Full,"b.rs":Gen}`.
-  - `to_json_is_canonical`: literal `{"rules":["RG-9-1"],"scope_files":["a.rs"],"scope_symbols":[],"story":"ST-9","zone_floor":{"a.rs":"Full"}}`.
-  - `any_task_file_change_changes_the_bytes`: two contracts differing by one file give different JSON.
-  - `a_story_without_tasks_compiles_to_empty_scope`.
+### T-1 Runtime (AC-1)
+- Files: `crates/ctdd/Cargo.toml` (`rt` feature: `std`), `src/rt.rs`, `tests/rt.rs` (`required-features = ["rt"]`), fixture `tests/laws/pricing.spec` (ST-132's golden).
+- Types: `Example { index: usize, kind: In | Out, values: Vec<(String, String)> }` with `fn get(&self, path) -> &str` that records the read.
+- RED (`tests/rt.rs`, each test with its own `LAW_HITS_DIR` under `CARGO_TARGET_TMPDIR`):
+  - `when_returns_the_guard_and_records`: three calls `when("pricing/REF-01", b)` with `true, false, true` return the same values; the file holds 3 `call` and 2 `hit` lines for that id.
+  - `unset_dir_records_nothing`: with `LAW_HITS_DIR` unset, `when` returns its guard and no file appears.
+  - `examples_come_from_the_spec`: `examples("pricing/REF-01")` gives 2 examples, `in discount=51%` and `out discount=50%`, in that order.
+  - `reading_an_example_records_it`: reading example 1 only gives one `example` line with index 1.
+  - `an_unknown_id_gives_no_example`: `examples("pricing/REF-99")` is empty (the verdict then reports it).
 
-## T-2 Action
-- Rules: RG-133-4
-- Files: `crates/cli/src/wiring/ctdd.rs` (new module implementing the module trait the other `wiring/*` use), `crates/cli/src/wiring/ctdd_tests.rs`, module registration where `agents` is registered, `docs/contract/ST-133.md`
-- Reuse: how `agents_progress.rs` reads a story dir (`plain_dir`, `regular`, `stories_of`); never re-implement the symlink checks.
-- Red tests:
-  - `ctdd_compile_returns_the_canonical_json_and_no_gap_for_a_traced_story` (temp repo with a small traced story): output field `contract` equals the literal from T-1 and `gaps` equals `[]`.
-  - `ctdd_compile_lists_the_gaps_of_an_untraced_story`: `gaps` equals `[{"rule":"rule_not_planned","line":3,"id":"RG-9-2"}]`.
-  - `ctdd_compile_refuses_an_unknown_story`: refusal id `story_unknown`.
-  - `ctdd_compile_is_read_only`: the action descriptor is not `mutating` and not `pilot_only`.
-  - `ctdd_compile_does_not_follow_a_symlinked_story_dir`: refusal `story_unknown`.
+### T-2 Verdicts (AC-2)
+- Files: `src/verdict.rs`, `tests/verdict.rs`.
+- Types: `Outcome { test: String, passed: bool }`, `Record` (parsed line), `Verdict { rule, kind: Pass|Fail|Vacuous|Missing|Drift, blocking: bool, detail }`, `fn verdicts(&Spec, &[Record], &[Outcome], drift: &[String]) -> Vec<Verdict>`.
+- RED (`tests/verdict.rs`, pricing `Full`, min 10):
+  - `ten_hits_and_both_examples_pass`: `PASS`, not blocking.
+  - `nine_hits_is_vacuous_and_blocks_in_full`: `VACUOUS`, blocking, detail `9 of 10`; the same in a `Std` law (min 3, 2 hits) is `VACUOUS` not blocking.
+  - `an_example_never_read_is_vacuous`: 10 hits, example 0 read, example 1 not: `VACUOUS`, detail names example 1.
+  - `a_failed_test_is_fail_even_with_hits`: `FAIL` before `VACUOUS`.
+  - `no_tagged_test_is_missing`; `a_drifted_rule_is_drift_whatever_the_rest`.
+  - `records_of_other_domains_do_not_count`: hits for `chantier/REF-01` do not count for `pricing/REF-01`.
+  - `a_malformed_record_line_is_skipped_and_reported`: one garbage line among good ones: verdicts unchanged, one diagnostic `record_malformed`.
 
-Closing line for epic E4.1: see ST-131.
+### T-3 `arbitre law verify` (AC-3)
+- Files: `crates/cli/src/wiring/law.rs`, `law_tests.rs`.
+- Reuse: ST-132 `compile --check`; the process launch pattern of `crates/cli` (no new dependency); test outcomes from the plain `cargo test` lines `test <name> ... ok|FAILED`.
+- RED (`law_tests.rs`, temp repository with a tiny crate depending on `arbitre-ctdd` with `rt`, one tagged test):
+  - `verify_passes_a_rule_exercised_enough`: exit 0, line `pricing/REF-01 PASS`.
+  - `verify_blocks_a_vacuous_rule_in_full`: the test calls `when` with `false` only: non-zero, `VACUOUS 0 of 10`.
+  - `verify_refuses_on_drift_before_running`: law edited: non-zero, no test run (the hits directory stays empty).
+
+Checks before push: `cargo fmt --check`, `make ctdd`, `cargo test -p arbitre-ctdd --features rt`, `make cli`. Wrong case: count a call as a hit; `when_returns_the_guard_and_records` must fail.
+
+Coder: Sonnet. Receives the red commit, this plan, `lang.md` 7.2, 9.2.

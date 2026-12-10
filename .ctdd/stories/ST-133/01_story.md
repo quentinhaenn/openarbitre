@@ -1,30 +1,14 @@
-# ST-133: ctdd, compiled story contract for Decision-Diff
+# ST-133: ctdd, runtime, verdicts and `arbitre law verify`
 
-Chantier 4, epic E4.1. Audit 4.1.3, Design C pass 3. Needs ST-130, ST-131.
+Specs: `.ctdd/cadre/ctdd-lang/lang.md` 7.2, 9.2; decisions L-4, L-6, L-11, L-24, L-25. Epic: `.ctdd/cadre/refonte-4-epics.md` E4.1. Needs ST-132 (`.spec`, tags).
 
 ## Need
-`03_architecture.md` and `zones.toml` are prose and config nobody compiles. Decision-Diff cannot tell which public symbol a PR added outside the story's planned scope.
-
-## Verdicts
-| Finding | Verdict | Evidence |
-|---|---|---|
-| 4.1.3 architecture and zones not compiled for `crates/diff` | confirmed | `crates/diff/src/zones.rs:53` reads `zones.toml` for zones only; nothing reads `03_*.md` or task `Files`/`Symbols`; `invariants.rs` is a separate file format |
-| `uncovered` alert in PR review | belongs to chantier 2 | `crates/diff` owns the alert; this story only produces its input |
-
-## Rules
-**RG-133-1 Scope.** `compile` returns `CompiledContract { story, rules, scope_files, scope_symbols, zone_floor }`. `scope_files` is the sorted, de-duplicated union of the tasks' `Files`; `scope_symbols` the same for `Symbols`; `rules` the RG and INV ids in line order.
-
-**RG-133-2 Floor.** `zone_floor` maps each scope file to the strictest zone of the story's `zones.toml` that covers it (`Full` for uncovered), through the same glob as `crates/diff`; ctdd takes the zones as a closure, not a dependency.
-
-**RG-133-3 Stable text.** `to_json` is canonical: sorted keys, no whitespace, the same bytes for the same input. A change of any task file changes the bytes.
-
-**RG-133-4 Action.** `ctdd.compile { story }` (read only, add to the action table) returns the JSON and the ST-131 gaps; refuses an unknown story `story_unknown`.
+Running the tests tells, per rule, whether the code obeys it, and refuses a green test that never exercised the rule or its boundaries.
 
 ## Acceptance criteria
-- AC-1 Two runs give identical bytes; AC-2 the action works from CLI, MCP and HTTP through the dispatcher (chantier 1).
+- AC-1 Runtime, feature `rt` of `arbitre-ctdd` (std, the crate's only I/O): `law::when(id, guard) -> bool` returns `guard` and records one call, and one activation when `guard` holds; `law::examples(id) -> Vec<Example>` returns the rule's boundary examples read from `laws/<domain>.spec` (found from `CARGO_MANIFEST_DIR` upwards), and each example records itself when the test reads its value. `id` is domain-qualified (`chantier/REF-04`, L-25). Records are JSON lines appended to `$LAW_HITS_DIR/<process id>.jsonl`; with `LAW_HITS_DIR` unset the runtime records nothing and never fails a test.
+- AC-2 Verdicts, pure (9.2): from the `.spec`, the records and the test outcomes, one verdict per rule: `FAIL` (a tagged test failed), `MISSING` (no tagged test), `DRIFT` (law changed since the `.spec`), `VACUOUS` (activations under the rule's minimum, or an example never read), `PASS`. Precedence in that order. `VACUOUS` blocks in `Full`, warns in `Std` and `Gen`.
+- AC-3 `arbitre law verify` compiles with `--check`, runs `cargo test` on the crates that hold tagged tests with `LAW_HITS_DIR` set to a fresh directory under the target directory, reads outcomes and records, prints one line per rule, exits non-zero on any blocking verdict.
 
 ## Out of scope
-The `uncovered` alert itself and PR display (chantier 2 and 6); compiling prose of `03_architecture.md` (open question for the pilot: a `Scope:` bullet convention is enough for now).
-
-## Dependencies
-ST-130, ST-131. Chantier 1 dispatcher (for AC-2 only; T-1 is independent). Chantier 2 consumes the output.
+Lock and contract (ST-163). A TypeScript runtime (lang 7.3, later).

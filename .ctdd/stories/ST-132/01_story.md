@@ -1,35 +1,18 @@
-# ST-132: ctdd, skeleton_lock seals the red tests
+# ST-132: ctdd, binding to code, `.spec` and `arbitre law compile`
 
-Chantier 4, epic E4.1. Audit 4.1.4, Design C pass 2. Needs ST-130; needs chantier 2 for the real `body_hash`.
+Specs: `.ctdd/cadre/ctdd-lang/lang.md` 7.1, 8, 9.1 (passes 4 and 5), 10 (traceability); decisions L-3, L-9, L-10, L-17, L-19, L-25. Epic: `.ctdd/cadre/refonte-4-epics.md` E4.1. Needs ST-130 and ST-131.
 
 ## Need
-`docs/decisions/tests-first-coder.md` says "make these green without touching a test" and guards it with a local `git diff --name-only`. That catches a changed test file, not a weakened assertion in a file the coder may legitimately add other tests to, nor a deleted test. The seal is per test function.
-
-## Verdicts
-| Finding | Verdict | Evidence |
-|---|---|---|
-| 4.1.4 nothing stops the coder weakening skeleton tests | confirmed | `precheck.rs:105-151` reads `Changed.added` (added lines) only; a removed or edited assert never appears; `weak_assertions_only` is per file, on added lines |
-| red tests must compile and fail at the end of skeleton | confirmed missing | no phase hook runs them; `agents_chantier.rs` has no skeleton precheck (only `precheck_sheet` and `precheck_code`) |
-| `skeleton_lock` through `codegraph` body_hash | blocked on chantier 2 | `crates/codegraph` and `verify_task_bounds` do not exist (`grep -rn body_hash crates` finds nothing) |
-
-## Rules
-**RG-132-1 Seal.** At the `skeleton` submit, every test function added since the sheet base is sealed: `Locks { "<path>::<name>": "<body_hash>" }`, stored as `.ctdd/stories/<ID>/locks.json` (sorted keys, one line) and committed by the skeleton session.
-
-**RG-132-2 Red or refused.** A sealed test that passes when run at seal time is `vacuous_red` and refuses the submit. A test that does not compile refuses it too (`red_not_compiling`).
-
-**RG-132-3 Bounds in the code phase.** At the `code` submit, against the seal: a sealed test whose hash changed is `sealed_changed`; one missing is `sealed_removed`; a changed file outside the union of the tasks' `Files` (story dir, `Cargo.lock`, locks.json excluded) is `file_outside_tasks`. New tests the coder adds are allowed.
-
-**RG-132-4 One hash source.** `ctdd` takes the hash as data (`TestFn { path, name, body_hash }`). The caller gets it from `codegraph` once chantier 2 lands; until then from a text normaliser (whitespace and comments stripped, `ponytail:` ceiling: textual, not AST).
-
-**INV-132-1 Locks are replayable.** `Locks` text round-trips: `parse(print(l)) == l`, malformed text is an error naming the position.
+The compiler links each word of a law to the code by name, lists what does not link, checks that every rule has its tests and every story task its rules, and writes the `.spec` a reviewer reads.
 
 ## Acceptance criteria
-- AC-1 A skeleton submit seals and stores the locks; a green test blocks it.
-- AC-2 A code submit that edits a sealed assertion is refused with the test id; adding a test is accepted.
-- AC-3 Contesting a test goes through the owner (tests-first-coder item 3): the owner re-seals in its own commit, the locks diff shows it in the PR.
+- AC-1 codegraph: a struct symbol carries its field names and an enum its variant names (`members`); `// CTDD:` tags accept the seven law prefixes and the domain-qualified form `<domain>/<id>` (L-25), besides `RG-`. The extractor version is bumped (the cache rebuilds).
+- AC-2 Port: `ctdd` reads code through a trait `Symbols` (lookup by name, members of a type, tagged tests); the CLI implements it over the codegraph `Project`; tests use an in-memory fake.
+- AC-3 Resolution (7.1, L-17, L-19): by case conversion only. A path head resolves to a type (`quote` to `Quote`); a path tail to a field or a method of that type; a called term to a function or method; a `\reject \with` term to a constant (`AUTHORIZATION_REQUIRED`) or an enum variant (`AuthorizationRequired`); a value to a variant of the enum its path resolved to. Results `exact`, `ambiguous` (an error listing every candidate) or `missing` (an error; a warning when the caller says the code is not written yet). Built-ins are never resolved. Sort check against code: an `enum` path must resolve to an enum and its members to its variants both ways (`enum_mismatch`); a `bool` path to `bool`; a numeric sort to a number type.
+- AC-4 Traceability (9.1): every rule has at least one tagged test (`no_check`, an error from the skeleton phase on, a warning before); every tag names a rule of its domain (`unknown_rule_tag`). The story sheet's tasks cite law ids (`- Rules: chantier/REF-04`); every rule new or changed against the base `.spec` is cited by a task (`rule_not_planned`); every cited id exists (`unknown_rule`). Task parsing moves from `crates/agents/src/sheet.rs` into `ctdd` (moved, not copied).
+- AC-5 Drift: a rule whose hash differs from the committed `.spec` is `spec_drift` until compiled again.
+- AC-6 `.spec` printer (8): deterministic, sorted, no time stamp; per rule its canonical text, sorts, resolutions, obligation and minimum activations (`Full` 10, `Std` 3, `Gen` 1), boundary examples, checks; per domain the exploration (`\explored`, `\terminal`). Boundary examples: each comparison of a path with a literal gives the literal and one step on each side that changes the outcome (int 1, decimal one unit of its scale, percent 1%, duration 1 ms), marked `in` (the guard holds) or `out`.
+- AC-7 `arbitre law compile` reads every `laws/*.law` of the repository, prints diagnostics, writes `laws/<domain>.spec`; `--check` writes nothing and fails on any error or drift. The agents `sheet` precheck uses the moved task parser with law ids.
 
 ## Out of scope
-Running the tests (the wiring runs `cargo test` and passes `RunResult`); the `diff` crate's own `verify_task_bounds` (chantier 2): when it lands, `verify` delegates to it (T-3 note) and the duplicate goes.
-
-## Dependencies
-Chantier 2 (`body_hash`, `verify_task_bounds`): soft, the text normaliser covers the gap. Chantier 1: none.
+Running tests and verdicts (ST-133); lock and contract (ST-163). Several repositories per domain: one repository (the one holding `laws/`), `ponytail:` until a domain spans two.

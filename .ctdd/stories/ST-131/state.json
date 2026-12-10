@@ -1,42 +1,59 @@
 {
-  "feature": "ST-131 \u2014 ctdd: 100 percent traceability matrix before the pilot reviews",
-  "started_at": "2026-12-09T00:00:00+00:00",
-  "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
+  "feature": "ST-131 \u2014 ctdd, sorts and model checking",
+  "started_at": "2026-12-10T00:00:00+00:00",
+  "source": ".ctdd/cadre/ctdd-lang/lang.md (pilot, 2026-12-10)",
   "cycle": "full",
-  "current_phase": 1,
+  "current_phase": 4,
   "phases": {
     "1_story": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-131/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/cadre/ctdd-lang/lang.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/cadre/ctdd-lang/lang.md"
+    },
+    "4_devil_advocate": {
+      "status": "todo"
     },
     "5_plan": {
       "status": "to_validate",
       "file": ".ctdd/stories/ST-131/04_plan.md"
     },
-    "6_implementation": {
+    "6_skeleton": {
+      "status": "todo"
+    },
+    "7_implementation": {
+      "status": "todo"
+    },
+    "8_review": {
       "status": "todo"
     }
   },
   "plan": {
-    "effort": "size M, about 2.5 h with agents",
-    "delivery": "one PR; owner session writes the red tests per task, then one fresh coder makes them green (docs/decisions/tests-first-coder.md)",
+    "effort": "see refonte-4-epics.md",
+    "delivery": "one PR for E4.1; owner writes all red tests, then one fresh coder per story",
     "watch": "see 04_plan.md"
   },
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "trace pass",
-      "at": "2026-12-09T00:00:00+00:00"
+      "note": "sorts",
+      "at": "2026-12-10T00:00:00+00:00"
     },
     "T-2": {
       "status": "todo",
-      "note": "wire into precheck_sheet and the da submit",
-      "at": "2026-12-09T00:00:00+00:00"
+      "note": "model and steps",
+      "at": "2026-12-10T00:00:00+00:00"
     },
     "T-3": {
       "status": "todo",
-      "note": "contract file",
-      "at": "2026-12-09T00:00:00+00:00"
+      "note": "exploration and findings",
+      "at": "2026-12-10T00:00:00+00:00"
     }
   }
 }
