@@ -82,3 +82,8 @@ Suggested order: E4.1 (130, 131, 132, 133, 163), then 135, 134, 137, 138, 136, 1
 - `skeleton_lock` is written to the copy's `state.json`; the skeleton session must commit it, since the code submit reads it at the skeleton's base commit. `run_sealed` (one `cargo test` per sealed test) has no end-to-end test yet.
 - `rule_untested` matches a check to its symbol by suffix in `diff/summary.rs` (`ponytail:`): two tests with the same local path in two crates would collide.
 - ST-139 (prompt pack) still cites the old ST-130/132 and must be planned again.
+
+## E4.2: pilot decisions (2026-12-10)
+- Group kill without `libc`, reusing `lease.rs`; the no-session terminal stays `LocalCli` until chantier 5 (it already is on main).
+- ST-134: the project list reaches `agents` as a field of `Context`, filled by the CLI at each call from the chantier 3 registry (contract change, thawed). Legacy records with two or more projects stay read-only and listed, refused `legacy_unscoped` on write, no adoption gesture. One story, one coder.
+- Accepted planner choices: optional `project` input with `name_ambiguous` on a bare name held by two projects; new worktree paths gain a `p-<hex>` first segment.

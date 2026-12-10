@@ -1,16 +1,16 @@
 {
-  "feature": "ST-135 — agents: launcher and process hardening",
+  "feature": "ST-135 \u2014 agents: launcher and process hardening",
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "full",
   "current_phase": 1,
   "phases": {
     "1_story": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-135/01_story.md"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-135/04_plan.md"
     },
     "6_implementation": {
@@ -19,6 +19,9 @@
     "4_devil_advocate": {
       "status": "done",
       "note": "Opus pass 2026-12-10 against main e01bd27e, 12 findings applied"
+    },
+    "6_skeleton": {
+      "status": "in_progress"
     }
   },
   "plan": {

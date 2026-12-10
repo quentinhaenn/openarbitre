@@ -1,16 +1,16 @@
 {
-  "feature": "ST-134 — agents: store keys scoped by project",
+  "feature": "ST-134 \u2014 agents: store keys scoped by project",
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "light",
   "current_phase": 1,
   "phases": {
     "1_story": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-134/01_story.md"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-134/04_plan.md"
     },
     "6_implementation": {
@@ -19,6 +19,9 @@
     "4_devil_advocate": {
       "status": "done",
       "note": "Opus pass 2026-12-10 against main e01bd27e, 12 findings applied"
+    },
+    "6_skeleton": {
+      "status": "todo"
     }
   },
   "plan": {
