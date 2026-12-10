@@ -166,7 +166,7 @@ path        = term , { "." , term } ;
 
 ## 4.3 Sorts
 
-The law knows eight value sorts; each term gets one by inference, never by declaration. Three more kinds carry no value: `entity` (a path head that only has fields, `quote`), `text` (an argument of `length` or `empty`, `note`) and `numeric` (two paths compared with no literal, `quote.final_price >= quote.cost_price`: some number, fixed by the code in pass 4).
+The law knows eight value sorts; each term gets one by inference, never by declaration. Three more kinds carry no value: `entity` (a path head that only has fields, `quote`), `text` (an argument of `length` or `empty`, `note`) `numeric` (two paths ordered with no literal, `quote.final_price >= quote.cost_price`: some number) and `from_code` (two paths tested for equality with no other evidence, `final_price = catalogue_price`: one shared sort). The code fixes `numeric` and `from_code` in pass 4, where both sides must resolve to compatible types.
 
 | Sort | Literals | Inferred from |
 |---|---|---|
@@ -179,7 +179,7 @@ The law knows eight value sorts; each term gets one by inference, never by decla
 | `instant` | none | an instant deadline, or a difference with another instant |
 | `list` of a sort | none | a `\in` binder, `count`, `first` |
 
-The members of an enumeration are the values the law mentions for that term (closed world). A compared path with no evidence of its sort is an error (`sort_unknown`); entity and text terms are not errors; a term used with two sorts is an error (`sort_conflict`). Comparisons across sorts are refused, except `int` with `decimal`.
+The members of an enumeration are the values the law mentions for that term (closed world). No sort is ever declared, so pass 2 raises no `sort_unknown`: what the law alone cannot type is typed by the code; a term used with two sorts is an error (`sort_conflict`). Comparisons across sorts are refused, except `int` with `decimal`.
 
 ## 4.4 Semantics in one line each
 

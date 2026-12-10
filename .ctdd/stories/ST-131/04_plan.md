@@ -4,10 +4,10 @@ Zone Full. Owner writes skeleton and all red tests in one commit; one fresh code
 
 ### T-1 Sorts (AC-1, AC-2)
 - Files: `crates/ctdd/src/sort.rs`, `tests/sort.rs`.
-- Types: `Sort { Int, Decimal, Percent, Duration, Bool, Enum(BTreeSet<String>), Instant, List(Box<Sort>), Entity, Text, Numeric }`, `Sorts(BTreeMap<String /*path or call*/, Sort>)`, `fn infer(&Law) -> (Sorts, Vec<Diagnostic>)`.
+- Types: `Sort { Int, Decimal, Percent, Duration, Bool, Enum(BTreeSet<String>), Instant, List(Box<Sort>), Entity, Text, Numeric, FromCode }`, `Sorts(BTreeMap<String /*path or call*/, Sort>)`, `fn infer(&Law) -> (Sorts, Vec<Diagnostic>)`.
 - RED (`tests/sort.rs`):
-  - `pricing_sorts`: `discount` is `Percent`, `profile` is `Enum{Employee, Management}`, `quote` is `Entity`, `quote.final_price` and `quote.cost_price` are `Numeric`; no diagnostic.
-  - `a_compared_path_with_no_evidence_is_unknown`: `\ensure a = b` with nothing else on `a` or `b` gives `sort_unknown` on both.
+  - `pricing_sorts`: `discount` is `Percent`, `profile` is `Enum{Employee, Management}`, `quote` is `Entity`, `quote.final_price` and `quote.cost_price` are `Numeric`, `final_price` and `catalogue_price` are `FromCode`, `auto_discount` is `Percent`; no diagnostic.
+  - `an_equality_with_no_evidence_is_from_code`: `\ensure a = b` with nothing else on `a` or `b` gives both `FromCode`, no diagnostic; `\ensure a = b \and a > 3` gives both `Int`.
   - `chantier_sorts`: `phase.state` is `Enum{Closed, InProgress, ToValidate, Validated}`, `phase.pilot` is `Bool`, `work_item.phases` is `List`, `note` is `Text`, `length(note)` is `Int`; `p.state`, `q.state`, `x.state` and `phase.state` are the one key `work_item.phases[].state`.
   - `runs_sorts`: `run.limit` is `Duration`, `usage_window.resets_at` is `Instant`.
   - `a_path_with_two_sorts_is_a_conflict`: `d > 50%` and `d > 2h` in one law give `sort_conflict` naming both lines.

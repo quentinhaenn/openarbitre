@@ -16,6 +16,8 @@ pub enum Sort {
     Entity,
     Text,
     Numeric,
+    /// Two paths tested for equality with nothing else known: one sort, fixed by the code (lang 4.3).
+    FromCode,
 }
 
 /// Key: a path (`quote.final_price`, a bound variable normalized to `work_item.phases[].state`) or a call (`length(note)`).

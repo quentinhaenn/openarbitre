@@ -34,9 +34,8 @@ fn refusals(whens: &[&str]) -> String {
 
 #[test]
 fn pricing_sorts() {
-    // The plan also asks for no diagnostic; DEG-01 `final_price = catalogue_price` collides with
-    // `a_compared_path_with_no_evidence_is_unknown`: not asserted here (see ST-131 report).
-    let (s, _) = sorts_of(PRICING);
+    let (s, d) = sorts_of(PRICING);
+    assert_eq!(codes(&d), Vec::<&str>::new());
     assert_eq!(s.get("discount"), Some(&Sort::Percent));
     assert_eq!(
         s.get("profile"),
@@ -45,14 +44,26 @@ fn pricing_sorts() {
     assert_eq!(s.get("quote"), Some(&Sort::Entity));
     assert_eq!(s.get("quote.final_price"), Some(&Sort::Numeric));
     assert_eq!(s.get("quote.cost_price"), Some(&Sort::Numeric));
+    assert_eq!(s.get("final_price"), Some(&Sort::FromCode));
+    assert_eq!(s.get("catalogue_price"), Some(&Sort::FromCode));
+    assert_eq!(s.get("auto_discount"), Some(&Sort::Percent));
 }
 
 #[test]
-fn a_compared_path_with_no_evidence_is_unknown() {
+fn an_equality_with_no_evidence_is_from_code() {
     let src = "\\domain t\n\\invariant INV-01 \"i\"\n\\forall w\n\\ensure a = b\n";
-    let (_, d) = sorts_of(src);
-    assert_eq!(codes(&d), ["sort_unknown", "sort_unknown"]);
-    assert_ne!(d[0].message, d[1].message);
+    let (s, d) = sorts_of(src);
+    assert_eq!(codes(&d), Vec::<&str>::new());
+    assert_eq!(
+        (s.get("a"), s.get("b")),
+        (Some(&Sort::FromCode), Some(&Sort::FromCode))
+    );
+    let typed = "\\domain t\n\\invariant INV-01 \"i\"\n\\forall w\n\\ensure a = b \\and a > 3\n";
+    let (s, _) = sorts_of(typed);
+    assert_eq!(
+        (s.get("a"), s.get("b")),
+        (Some(&Sort::Int), Some(&Sort::Int))
+    );
 }
 
 #[test]
