@@ -1,6 +1,6 @@
 //! Symbols (T-2): items of one file, structure only (AC-2, AC-4).
 
-use crate::{Kind, Span, SymbolNode, Vis};
+use crate::{Kind, Member, Span, SymbolNode, Vis};
 use sha2::{Digest, Sha256};
 use tree_sitter::Node;
 
@@ -65,7 +65,7 @@ fn collect(parent: Node, src: &str, scope: &[String], in_test: bool, out: &mut V
             body_hash: body_hash(body.filter(|_| n.kind() == "function_item"), src),
             is_test,
             tags: if is_test { lead.tags } else { Vec::new() },
-            members: Vec::new(), // ST-132 T-1
+            members: members(n, kind, src),
         });
         if let Some(b) = body
             && matches!(kind, Kind::Module | Kind::Trait | Kind::Impl)
@@ -127,6 +127,7 @@ fn lead(n: Node, src: &str) -> Lead {
         cfg_test: false,
         tags: Vec::new(),
     };
+    let mut lines: Vec<Vec<String>> = Vec::new();
     let (mut below, mut prev) = (n, n.prev_sibling());
     while let Some(s) = prev {
         if s.end_position().row + 1 < below.start_position().row {
@@ -151,11 +152,7 @@ fn lead(n: Node, src: &str) -> Lead {
                     .strip_prefix("//")
                     .and_then(|r| r.trim().strip_prefix("CTDD:"))
                 {
-                    l.tags.extend(
-                        r.split(|c: char| !(c.is_alphanumeric() || c == '-'))
-                            .filter(|w| w.starts_with("RG-"))
-                            .map(str::to_string),
-                    );
+                    lines.push(law_tags(r));
                 }
             }
             "block_comment" => {}
@@ -163,8 +160,53 @@ fn lead(n: Node, src: &str) -> Lead {
         }
         (below, prev) = (s, s.prev_sibling());
     }
-    l.tags.reverse();
+    l.tags = lines.into_iter().rev().flatten().collect();
     l
+}
+
+const TAG_PREFIXES: [&str; 8] = [
+    "RG-", "INV-", "REF-", "POL-", "TR-", "TMP-", "PROP-", "DEG-",
+];
+
+/// Law ids of the text after `CTDD:`, in the order written.
+pub(crate) fn law_tags(r: &str) -> Vec<String> {
+    r.split(|c: char| !(c.is_alphanumeric() || c == '-'))
+        .filter(|w| TAG_PREFIXES.iter().any(|p| w.starts_with(p)))
+        .map(str::to_string)
+        .collect()
+}
+
+/// Fields of a struct (with type text), variants of an enum.
+fn members(n: Node, kind: Kind, src: &str) -> Vec<Member> {
+    let item = match kind {
+        Kind::Struct => "field_declaration",
+        Kind::Enum => "enum_variant",
+        _ => return Vec::new(),
+    };
+    let Some(body) = n.child_by_field_name("body") else {
+        return Vec::new();
+    };
+    let mut c = body.walk();
+    body.named_children(&mut c)
+        .filter(|f| f.kind() == item)
+        .filter_map(|f| {
+            let name = text(f.child_by_field_name("name")?, src).to_string();
+            let ty = f
+                .child_by_field_name("type")
+                .filter(|_| kind == Kind::Struct)
+                .map_or_else(String::new, |t| type_text(text(t, src)));
+            Some(Member { name, ty })
+        })
+        .collect()
+}
+
+/// Whitespace collapsed, none around `<`, `>` and before `,`.
+fn type_text(t: &str) -> String {
+    let mut s = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    for (a, b) in [(" <", "<"), ("< ", "<"), (" >", ">"), (" ,", ",")] {
+        s = s.replace(a, b);
+    }
+    s
 }
 
 /// True when the `cfg` predicate can only hold in a test build (`test`, `all(test, ..)`, `any(test, ..)` needs all).

@@ -1,5 +1,5 @@
 use crate::rust::parse::{FileFacts, RawCall, RawRef, RawTyped, RawUse};
-use crate::{CodeEdge, EdgeKind, FileIndex, Kind, PublicItem, Span, SymbolNode, Vis};
+use crate::{CodeEdge, EdgeKind, FileIndex, Kind, Member, PublicItem, Span, SymbolNode, Vis};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -100,6 +100,7 @@ fn encode(ix: &FileIndex) -> Value {
                 "body_hash": s.body_hash,
                 "test": s.is_test,
                 "tags": s.tags,
+                "members": s.members.iter().map(|m| json!([m.name, m.ty])).collect::<Vec<_>>(),
             })
         })
         .collect();
@@ -259,7 +260,16 @@ fn decode_symbol(v: &Value) -> Option<SymbolNode> {
         body_hash: v["body_hash"].as_str()?.to_owned(),
         is_test: v["test"].as_bool()?,
         tags: strings(&v["tags"])?,
-        members: Vec::new(), // ST-132 T-1
+        members: v["members"]
+            .as_array()?
+            .iter()
+            .map(|m| {
+                Some(Member {
+                    name: m[0].as_str()?.to_owned(),
+                    ty: m[1].as_str()?.to_owned(),
+                })
+            })
+            .collect::<Option<_>>()?,
     })
 }
 

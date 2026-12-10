@@ -1245,7 +1245,11 @@ impl<R: arbitre_core::Repo> Agents<R> {
                     known(&on_base) || known(&own)
                 };
                 let findings = match text {
-                    Some(t) => precheck_sheet(&t, &num, has),
+                    Some(t) => {
+                        let mut f = precheck_sheet(&t, &num, has);
+                        f.extend(law_findings(root, copy, &head, &by.base, &t, &num));
+                        f
+                    }
                     None => vec![Finding {
                         rule: "sheet_missing",
                         file: "01_story.md".into(),
@@ -1501,6 +1505,42 @@ async fn cycle_set<S: Store>(
         ("scope", Value::Str(scope.into())),
         ("phases", Value::Int(specs.len() as i64)),
     ]))
+}
+
+/// Law checks of a sheet (ST-132 AC-4): laws at the copy's head, `.spec` at the work item's base commit (the repository's default base when none is stored).
+fn law_findings(
+    root: &Path,
+    copy: &Path,
+    head: &str,
+    base: &str,
+    sheet: &str,
+    num: &str,
+) -> Vec<Finding> {
+    let Ok(tree) = checkout::read_tree(copy, head) else {
+        return Vec::new();
+    };
+    let laws: Vec<(String, String)> = tree
+        .paths
+        .iter()
+        .filter(|p| {
+            p.strip_prefix("laws/")
+                .is_some_and(|r| r.ends_with(".law") && !r.contains('/'))
+        })
+        .filter_map(|p| Some((p.clone(), tree.read(p).ok()?)))
+        .collect();
+    if laws.is_empty() {
+        return Vec::new();
+    }
+    let default = checkout::default_base(root);
+    let base_spec = |domain: &str| {
+        let path = format!("laws/{domain}.spec");
+        match (base.is_empty(), &default) {
+            (false, _) => checkout::blob_at(copy, base, &path).ok().flatten(),
+            (true, Some(b)) => checkout::blob_at(root, b, &path).ok().flatten(),
+            _ => None,
+        }
+    };
+    crate::modules::law::plan_findings(&laws, &base_spec, &parse_sheet(sheet, num))
 }
 
 #[cfg(test)]
