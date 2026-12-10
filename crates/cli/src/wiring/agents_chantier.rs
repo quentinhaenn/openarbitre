@@ -24,6 +24,10 @@ use arbitre_agents::session::valid_name;
 use arbitre_agents::sheet::parse_sheet;
 use arbitre_agents::wake::{PushKind, push_text};
 use arbitre_core::{RecordState, Status};
+use arbitre_ctdd::lock::{DomainFiles, Kind, Ran, RunResult, Sealed, Violation};
+use arbitre_diff::bounds::{
+    Bound, Change as Diffed, ChangeKind, Locked, LockedBytes, verify_task_bounds,
+};
 use arbitre_diff::{checkout, zones};
 use sha2::{Digest, Sha256};
 
@@ -687,38 +691,245 @@ fn facts_of(root: &Path, num: &str, text: &str, size: Size) -> Facts {
 }
 
 /// `skeleton_lock` of a story's `state.json` text; `None` when absent or malformed (ST-163).
-#[allow(dead_code)] // ponytail: stub, ST-163 hooks the lock in `check_submit`.
-fn lock_from_json(_state_json: &str) -> Option<arbitre_ctdd::lock::Lock> {
-    todo!()
+fn lock_from_json(state_json: &str) -> Option<arbitre_ctdd::lock::Lock> {
+    let v: serde_json::Value = serde_json::from_str(state_json).ok()?;
+    let l = v.get("skeleton_lock")?;
+    let text = |x: &serde_json::Value, k: &str| Some(x.get(k)?.as_str()?.to_string());
+    let tests = l
+        .get("tests")?
+        .as_array()?
+        .iter()
+        .map(|s| {
+            Some(Sealed {
+                symbol: text(s, "symbol")?,
+                body_hash: text(s, "body_hash")?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let files = l
+        .get("files")?
+        .as_array()?
+        .iter()
+        .map(|f| {
+            Some((
+                f.get(0)?.as_str()?.to_string(),
+                f.get(1)?.as_str()?.to_string(),
+            ))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(arbitre_ctdd::lock::Lock { tests, files })
 }
 
 /// Writes `skeleton_lock` into the copy's `state.json` of `story`, keeping its other keys; same lock, same bytes.
-#[allow(dead_code)] // ponytail: stub.
-fn store_lock(_copy: &Path, _story: &str, _lock: &arbitre_ctdd::lock::Lock) -> Result<(), String> {
-    todo!()
+fn store_lock(copy: &Path, story: &str, lock: &arbitre_ctdd::lock::Lock) -> Result<(), String> {
+    let path = copy.join(format!(".ctdd/stories/{story}/state.json"));
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut v: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    let tests: Vec<_> = lock
+        .tests
+        .iter()
+        .map(|s| serde_json::json!({"symbol": s.symbol, "body_hash": s.body_hash}))
+        .collect();
+    let obj = v.as_object_mut().ok_or("state.json is not an object")?;
+    obj.insert(
+        "skeleton_lock".into(),
+        serde_json::json!({"tests": tests, "files": lock.files}),
+    );
+    let out = serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?;
+    std::fs::write(&path, out + "\n").map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Every test of the Rust files `paths` of the tree `head`: `(tags, sealed)`.
+fn tests_at(copy: &Path, head: &str, paths: &[String]) -> Vec<(Vec<String>, Sealed)> {
+    let mut out = Vec::new();
+    for p in paths.iter().filter(|p| p.ends_with(".rs")) {
+        let Ok(Some(text)) = checkout::blob_at(copy, head, p) else {
+            continue;
+        };
+        for s in arbitre_codegraph::extract_rust(&text).symbols {
+            if s.is_test {
+                let sealed = Sealed {
+                    symbol: format!("{p}#{}", s.symbol_id),
+                    body_hash: s.body_hash,
+                };
+                out.push((s.tags, sealed));
+            }
+        }
+    }
+    out
 }
 
 /// Skeleton submit: seals the tests the `cited` rules tag at `head`, runs them with `run`, refuses a test that did not fail.
-#[allow(dead_code)] // ponytail: stub.
 fn seal_skeleton(
-    _copy: &Path,
-    _head: &str,
-    _cited: &[String],
-    _run: &dyn Fn(&Path, &[arbitre_ctdd::lock::Sealed]) -> Vec<arbitre_ctdd::lock::RunResult>,
-) -> Result<arbitre_ctdd::lock::Lock, Vec<arbitre_ctdd::lock::Violation>> {
-    todo!()
+    copy: &Path,
+    head: &str,
+    cited: &[String],
+    run: &dyn Fn(&Path, &[Sealed]) -> Vec<RunResult>,
+) -> Result<arbitre_ctdd::lock::Lock, Vec<Violation>> {
+    let paths = checkout::tree_files(copy, head).unwrap_or_default();
+    let tagged: Vec<(String, Sealed)> = tests_at(copy, head, &paths)
+        .into_iter()
+        .flat_map(|(tags, s)| tags.into_iter().map(move |t| (t, s.clone())))
+        .collect();
+    let mut domains = Vec::new();
+    for spec_path in paths.iter().filter(|p| {
+        p.strip_prefix("laws/")
+            .is_some_and(|r| r.ends_with(".spec") && !r.contains('/'))
+    }) {
+        let Ok(Some(text)) = checkout::blob_at(copy, head, spec_path) else {
+            continue;
+        };
+        let Ok(spec) = arbitre_ctdd::spec::parse(&text) else {
+            continue;
+        };
+        let law_path = spec_path.replace(".spec", ".law");
+        let mut files = vec![(
+            spec_path.clone(),
+            arbitre_codegraph::rust::items::sha256_hex(text.as_bytes()),
+        )];
+        if let Ok(Some(law)) = checkout::blob_at(copy, head, &law_path) {
+            files.push((
+                law_path,
+                arbitre_codegraph::rust::items::sha256_hex(law.as_bytes()),
+            ));
+        }
+        domains.push(DomainFiles {
+            rules: spec.rules.iter().map(|r| r.id.clone()).collect(),
+            files,
+        });
+    }
+    let lock = arbitre_ctdd::lock::seal(cited, &tagged, &domains);
+    let bad = arbitre_ctdd::lock::check_red(&lock, &run(copy, &lock.tests));
+    if bad.is_empty() { Ok(lock) } else { Err(bad) }
 }
 
 /// Code submit: sealed tests, locked files (`Locked::Bytes`) and files outside `allowed` (plus the story folder and `Cargo.lock`), `base` to `head`; sorted.
-#[allow(dead_code)] // ponytail: stub.
 fn code_violations(
-    _copy: &Path,
-    _story: &str,
-    _lock: &arbitre_ctdd::lock::Lock,
-    _span: (&str, &str),
-    _allowed: &[String],
-) -> Vec<arbitre_ctdd::lock::Violation> {
-    todo!()
+    copy: &Path,
+    story: &str,
+    lock: &arbitre_ctdd::lock::Lock,
+    (base, head): (&str, &str),
+    allowed: &[String],
+) -> Vec<Violation> {
+    let mut out = Vec::new();
+    let changed = arbitre_diff::repo::changed_between(copy, base, head).unwrap_or_default();
+    let blob = |rev: &str, p: &str| checkout::blob_at(copy, rev, p).ok().flatten();
+    let diff: Vec<Diffed> = changed
+        .iter()
+        .map(|p| {
+            let (before, after) = (blob(base, p), blob(head, p));
+            let kind = match (&before, &after) {
+                (None, _) => ChangeKind::Added,
+                (_, None) => ChangeKind::Deleted,
+                _ => ChangeKind::Modified,
+            };
+            Diffed {
+                path: p.clone(),
+                kind,
+                before,
+                after,
+            }
+        })
+        .collect();
+    let folder = format!(".ctdd/stories/{story}/");
+    let mut globs: Vec<&str> = allowed.iter().map(String::as_str).collect();
+    globs.extend([folder.as_str(), "Cargo.lock"]);
+    globs.extend(lock.files.iter().map(|(p, _)| p.as_str()));
+    let locked: Vec<Locked> = lock
+        .files
+        .iter()
+        .map(|(file, sha256)| {
+            Locked::Bytes(LockedBytes {
+                file: file.clone(),
+                sha256: sha256.clone(),
+            })
+        })
+        .collect();
+    if let Err(bounds) = verify_task_bounds(&diff, &globs, &locked) {
+        for b in bounds {
+            let (subject, kind) = match b {
+                Bound::Outside { path } | Bound::BadPath { path } => (path, Kind::FileOutside),
+                Bound::LockedChanged { file, .. }
+                | Bound::LockedRemoved { file, .. }
+                | Bound::LockedFileMoved { file } => (file, Kind::LawLocked),
+            };
+            out.push(Violation {
+                subject,
+                kind,
+                detail: String::new(),
+            });
+        }
+    }
+    let mut files: Vec<String> = lock
+        .tests
+        .iter()
+        .filter_map(|s| s.symbol.split_once('#').map(|x| x.0.to_string()))
+        .collect();
+    files.sort();
+    files.dedup();
+    let now: Vec<Sealed> = tests_at(copy, head, &files)
+        .into_iter()
+        .map(|(_, s)| s)
+        .collect();
+    out.extend(arbitre_ctdd::lock::verify(lock, &now));
+    out.sort();
+    out
+}
+
+/// Runs each sealed test alone with `cargo test`; a test that did not run has no result.
+fn run_sealed(copy: &Path, tests: &[Sealed]) -> Vec<RunResult> {
+    let mut out = Vec::new();
+    for s in tests {
+        let Some((file, name)) = s.symbol.split_once('#') else {
+            continue;
+        };
+        let mut dir = Path::new(file).parent();
+        while let Some(d) = dir {
+            if copy.join(d).join("Cargo.toml").is_file() {
+                break;
+            }
+            dir = d.parent();
+        }
+        let manifest = copy.join(dir.unwrap_or(Path::new(""))).join("Cargo.toml");
+        let mut cmd = std::process::Command::new("cargo");
+        cmd.current_dir(copy)
+            .args(["test", "-q", "--manifest-path"])
+            .arg(&manifest);
+        match (Path::new(file).file_stem(), file.contains("/tests/")) {
+            (Some(stem), true) => cmd.arg("--test").arg(stem),
+            _ => cmd.arg("--lib"),
+        };
+        let Ok(res) = cmd.args(["--", name]).output() else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&res.stdout);
+        let outcome = if res.status.success() {
+            if text.contains("running 0 tests") || text.contains(" 0 passed") {
+                continue;
+            }
+            Ran::Passed
+        } else if text.contains("test result: FAILED") {
+            Ran::Failed
+        } else {
+            Ran::NotCompiled
+        };
+        out.push(RunResult {
+            test: s.symbol.clone(),
+            outcome,
+        });
+    }
+    out
+}
+
+fn violation_findings(v: Vec<Violation>) -> Vec<Finding> {
+    v.into_iter()
+        .map(|v| Finding {
+            rule: v.kind.name(),
+            file: v.subject,
+            line: 0,
+        })
+        .collect()
 }
 
 // ponytail: one process per submit of `code`; move to `arbitre_diff` if another caller needs it.
@@ -1218,7 +1429,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             return Ok((String::new(), Vec::new()));
         }
         let head = self.repo.head(&by.copy).await.ok();
-        let (Some((story, num)), "sheet" | "code") = (story_of(name), phase) else {
+        let (Some((story, num)), "sheet" | "skeleton" | "code") = (story_of(name), phase) else {
             return Ok((head.unwrap_or_default(), Vec::new()));
         };
         let fail = |why: String| to_error(Refusal::new(PRECHECK_FAILED, "phase", why));
@@ -1260,6 +1471,28 @@ impl<R: arbitre_core::Repo> Agents<R> {
                     findings,
                     warnings: Vec::new(),
                 }
+            } else if phase == "skeleton" {
+                let sheet = at(&head, "01_story.md").ok().flatten();
+                let sheet = sheet.map(|t| parse_sheet(&t, &num)).unwrap_or_default();
+                let mut cited: Vec<String> = sheet
+                    .tasks
+                    .iter()
+                    .flat_map(|t| t.rules.clone().unwrap_or_default())
+                    .collect();
+                cited.sort();
+                cited.dedup();
+                let mut findings = Vec::new();
+                if !cited.is_empty() {
+                    match seal_skeleton(copy, &head, &cited, &run_sealed) {
+                        // ponytail: written in the copy, committed by the session; a failed write is no refusal.
+                        Ok(lock) => drop(store_lock(copy, &story, &lock)),
+                        Err(v) => findings = violation_findings(v),
+                    }
+                }
+                Outcome {
+                    findings,
+                    warnings: Vec::new(),
+                }
             } else {
                 let sheet_at =
                     st.rec.history.iter().rev().find(|e| {
@@ -1293,7 +1526,19 @@ impl<R: arbitre_core::Repo> Agents<R> {
                         .as_ref()
                         .is_none_or(|z| zones::zone_of(p, z) == zones::Zone::Full)
                 };
-                precheck_code(&input, full)
+                let mut outcome = precheck_code(&input, full);
+                let lock_at =
+                    st.rec.history.iter().rev().find(|e| {
+                        e.phase == "skeleton" && e.kind == "validated" && !e.base.is_empty()
+                    });
+                let lock = lock_at
+                    .and_then(|e| at(&e.base, "state.json").ok().flatten())
+                    .and_then(|s| lock_from_json(&s));
+                if let Some(lock) = lock {
+                    let v = code_violations(copy, &story, &lock, (&by.base, &head), &named);
+                    outcome.findings.extend(violation_findings(v));
+                }
+                outcome
             };
         let show = |f: &Finding| format!("{} {}:{}", f.rule, f.file, f.line);
         if !outcome.findings.is_empty() {

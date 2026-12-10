@@ -130,7 +130,7 @@ fn check_body<'s>(
     let (mut r, covered) =
         check::run_union_detailed(&at_base, &head_inv, (&sha, changed), &snap()?, &readers);
     r.note = refused;
-    r.untested_rules = summary::untested_rules(root, &sha, head);
+    r.untested_rules = summary::untested_rules(root, (&sha, head), index);
     Ok((r, covered))
 }
 

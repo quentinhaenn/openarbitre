@@ -73,16 +73,70 @@ pub struct Violation {
 }
 
 /// The lock of the story citing `cited`: their tagged tests and the files of their domains, sorted.
-pub fn seal(_cited: &[String], _tagged: &[(String, Sealed)], _laws: &[DomainFiles]) -> Lock {
-    todo!()
+pub fn seal(cited: &[String], tagged: &[(String, Sealed)], laws: &[DomainFiles]) -> Lock {
+    let mut tests: Vec<Sealed> = tagged
+        .iter()
+        .filter(|(rule, _)| cited.contains(rule))
+        .map(|(_, s)| s.clone())
+        .collect();
+    tests.sort();
+    tests.dedup();
+    let mut files: Vec<(String, String)> = laws
+        .iter()
+        .filter(|d| d.rules.iter().any(|r| cited.contains(r)))
+        .flat_map(|d| d.files.iter().cloned())
+        .collect();
+    files.sort();
+    files.dedup();
+    Lock { tests, files }
+}
+
+fn violation(subject: &str, kind: Kind, detail: String) -> Violation {
+    Violation {
+        subject: subject.into(),
+        kind,
+        detail,
+    }
 }
 
 /// Every sealed test must have failed: violations sorted.
-pub fn check_red(_lock: &Lock, _results: &[RunResult]) -> Vec<Violation> {
-    todo!()
+pub fn check_red(lock: &Lock, results: &[RunResult]) -> Vec<Violation> {
+    let mut out: Vec<Violation> = lock
+        .tests
+        .iter()
+        .filter_map(|s| {
+            let kind = match results
+                .iter()
+                .find(|r| r.test == s.symbol)
+                .map(|r| r.outcome)
+            {
+                Some(Ran::Failed) => return None,
+                Some(Ran::Passed) => Kind::VacuousRed,
+                Some(Ran::NotCompiled) => Kind::NotCompiling,
+                None => Kind::NotRun,
+            };
+            Some(violation(&s.symbol, kind, String::new()))
+        })
+        .collect();
+    out.sort();
+    out
 }
 
 /// Sealed tests against `now` (a test added since is free): violations sorted.
-pub fn verify(_lock: &Lock, _now: &[Sealed]) -> Vec<Violation> {
-    todo!()
+pub fn verify(lock: &Lock, now: &[Sealed]) -> Vec<Violation> {
+    let mut out: Vec<Violation> = lock
+        .tests
+        .iter()
+        .filter_map(|s| match now.iter().find(|n| n.symbol == s.symbol) {
+            None => Some(violation(&s.symbol, Kind::SealedRemoved, String::new())),
+            Some(n) if n.body_hash != s.body_hash => Some(violation(
+                &s.symbol,
+                Kind::SealedChanged,
+                alloc::format!("{} -> {}", s.body_hash, n.body_hash),
+            )),
+            Some(_) => None,
+        })
+        .collect();
+    out.sort();
+    out
 }

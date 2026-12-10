@@ -3,7 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use arbitre_core::{Property, Schema, Value, decode, encode};
+use arbitre_ctdd::contract::{Contract, compile_contract, untested};
+use arbitre_ctdd::lock::Sealed;
 
+use crate::checkout;
 use crate::extract::{Category, Coverage, Risk};
 use crate::zones::Zone;
 
@@ -394,10 +397,81 @@ pub fn from_report(
     })
 }
 
+/// The specs of `laws/*.spec` in the tree `sha`, by domain path.
+fn specs_of(root: &std::path::Path, sha: &str) -> BTreeMap<String, arbitre_ctdd::spec::Spec> {
+    let paths = checkout::tree_files(root, sha).unwrap_or_default();
+    let is_spec = |p: &&String| {
+        p.strip_prefix("laws/")
+            .is_some_and(|r| r.ends_with(".spec") && !r.contains('/'))
+    };
+    paths
+        .iter()
+        .filter(is_spec)
+        .filter_map(|p| {
+            let text = checkout::blob_at(root, sha, p).ok()??;
+            Some((p.clone(), arbitre_ctdd::spec::parse(&text).ok()?))
+        })
+        .collect()
+}
+
+/// The sealed form of each of `checks` in the tree `sha`: a test whose local id ends the check path.
+fn checks_in(
+    root: &std::path::Path,
+    sha: &str,
+    checks: &[String],
+    index: &dyn Fn(&str) -> arbitre_codegraph::FileIndex,
+) -> Vec<Sealed> {
+    let Ok(tree) = checkout::read_tree(root, sha) else {
+        return Vec::new();
+    };
+    let mut tests: Vec<(String, String)> = Vec::new();
+    for p in tree.paths.iter().filter(|p| p.ends_with(".rs")) {
+        let Ok(text) = tree.read(p) else { continue };
+        let index = index(&text);
+        let found = index.symbols.into_iter().filter(|s| s.is_test);
+        tests.extend(found.map(|s| (s.symbol_id, s.body_hash)));
+    }
+    tests.sort();
+    let mut out = Vec::new();
+    for c in checks {
+        let path = c.strip_prefix("rust:").unwrap_or(c);
+        let rest = path.split_once("::").map_or(path, |x| x.1);
+        let hit = tests
+            .iter()
+            .find(|(id, _)| rest == id || rest.ends_with(&format!("::{id}")));
+        if let Some((_, hash)) = hit {
+            out.push(Sealed {
+                symbol: c.clone(),
+                body_hash: hash.clone(),
+            });
+        }
+    }
+    out
+}
+
 /// Rules of `laws/*.spec` changed from `base` to `head` whose checks did not change (ST-163).
-// ponytail: stub; reads both trees' specs, `ctdd::contract::compile_contract` and `untested`.
-pub fn untested_rules(_root: &std::path::Path, _base: &str, _head: &str) -> Vec<String> {
-    Vec::new()
+pub fn untested_rules(
+    root: &std::path::Path,
+    (base, head): (&str, &str),
+    index: &dyn Fn(&str) -> arbitre_codegraph::FileIndex,
+) -> Vec<String> {
+    let (before, after) = (specs_of(root, base), specs_of(root, head));
+    let mut rules = Vec::new();
+    for path in before.keys().chain(after.keys()).collect::<BTreeSet<_>>() {
+        let none = arbitre_ctdd::spec::Spec::default();
+        let c = compile_contract(
+            before.get(path).unwrap_or(&none),
+            after.get(path).unwrap_or(&none),
+        );
+        rules.extend(c.rules);
+    }
+    let checks: Vec<String> = rules.iter().flat_map(|r| r.checks.clone()).collect();
+    let contract = Contract { rules };
+    untested(
+        &contract,
+        &checks_in(root, base, &checks, index),
+        &checks_in(root, head, &checks, index),
+    )
 }
 
 pub fn output_schema() -> Schema {
