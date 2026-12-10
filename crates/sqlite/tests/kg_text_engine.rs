@@ -253,7 +253,7 @@ fn an_old_index_version_is_dropped_and_the_new_one_filled_from_the_log() {
     {
         let raw = Connection::open(&path).unwrap();
         raw.execute_batch(
-            "DROP TABLE index_knowledge_v1; CREATE VIRTUAL TABLE index_knowledge_v0 USING fts5(x)",
+            "DROP TABLE index_knowledge_v2; CREATE VIRTUAL TABLE index_knowledge_v0 USING fts5(x)",
         )
         .unwrap();
     }
@@ -264,6 +264,57 @@ fn an_old_index_version_is_dropped_and_the_new_one_filled_from_the_log() {
         .query_row("SELECT count(*) FROM sqlite_schema WHERE name LIKE 'index\\_knowledge\\_v0%' ESCAPE '\\'", [], |r| r.get(0))
         .unwrap();
     assert_eq!(old, 0);
+}
+
+#[test]
+fn v1_index_data_is_dropped_and_only_kg_nodes_are_searchable() {
+    let path = fresh_dir("e-v1-inert").join("s.db");
+    {
+        let s = open(&path);
+        put(&s, "a", "kept in the log", P);
+        ready(s.apply_local(
+            3,
+            &[field(
+                "knowledge",
+                "k1",
+                "statement",
+                &Value::Str("legacy log entry".into()),
+            )],
+        ))
+        .unwrap();
+    }
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "DROP TABLE IF EXISTS index_knowledge_v2;
+             DROP TABLE IF EXISTS index_knowledge_v1;
+             CREATE VIRTUAL TABLE index_knowledge_v1 USING fts5(
+                 text, id UNINDEXED, partition UNINDEXED, withdrawn UNINDEXED,
+                 tokenize = 'trigram remove_diacritics 1');
+             INSERT INTO index_knowledge_v1 (text, id, partition, withdrawn)
+                 VALUES ('legacy log entry', 'k1', '[\"p\",\"employer\"]', 0);
+             CREATE TABLE index_facet_v1 (x);
+             CREATE TABLE index_facet_v2 (x);",
+        )
+        .unwrap();
+    let s = open(&path);
+    assert_eq!(
+        ids(&find(&s, P, "legacy", false, 20, None)),
+        Vec::<&str>::new()
+    );
+    assert_eq!(ids(&find(&s, P, "log", false, 20, None)), ["a"]);
+    let count = |like: &str| -> i64 {
+        Connection::open(&path)
+            .unwrap()
+            .query_row(
+                &format!("SELECT count(*) FROM sqlite_schema WHERE name LIKE '{like}' ESCAPE '\\'"),
+                [],
+                |r| r.get(0),
+            )
+            .unwrap()
+    };
+    assert_eq!(count("index\\_facet\\_v%"), 0, "facet tables");
+    assert_eq!(count("index\\_knowledge\\_v1%"), 0, "the v1 text table");
 }
 
 #[test]

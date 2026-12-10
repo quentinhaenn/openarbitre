@@ -85,6 +85,21 @@ pub async fn set_project<S: Store>(
     Ok(())
 }
 
+/// As `set_project`, with the stable name of each repository: `names[i]` names `repos[i]`, empty
+/// for the folder name of the path. Two repositories of a project may not share a name
+/// (`memory_repo_name_taken`); `names` is as long as `repos` (`memory_invalid`).
+pub async fn set_project_named<S: Store>(
+    store: &S,
+    ctx: &Ctx<'_>,
+    name: &str,
+    environment: &str,
+    repos: &[String],
+    names: &[String],
+) -> Result<(), Failure> {
+    let _ = (store, ctx, name, environment, repos, names);
+    todo!()
+}
+
 /// Removes the project record only: notes, epics and setup state stay and come back if the name is declared again.
 pub async fn remove_project<S: Store>(store: &S, ctx: &Ctx<'_>, name: &str) -> Result<(), Failure> {
     if project(store, name).await?.is_none() {

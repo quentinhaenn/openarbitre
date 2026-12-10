@@ -29,6 +29,23 @@ pub struct Project {
     pub name: String,
     pub environment: String,
     pub repos: Vec<String>,
+    /// Stable name of each repository, same order as `repos`: stored at declaration, the folder
+    /// name of the path by default (`sym:<name>:..`, `file:<name>:..`).
+    pub names: Vec<String>,
+}
+
+impl Project {
+    /// Name of the repository declared at `path`; `None` if it is not one of `repos`.
+    pub fn name_of(&self, path: &str) -> Option<String> {
+        let _ = path;
+        todo!()
+    }
+
+    /// Declared path of the repository named `name`.
+    pub fn path_of(&self, name: &str) -> Option<&str> {
+        let _ = name;
+        todo!()
+    }
 }
 
 struct Fields<'a>(&'a RecordState);
@@ -75,6 +92,7 @@ pub fn decode_project(name: &str, st: &RecordState) -> Result<Project, String> {
         name: name.into(),
         environment: f.req("environment")?,
         repos: f.strings("repos"),
+        names: f.strings("names"), // todo(coder): a record without names gets the folder names
     })
 }
 

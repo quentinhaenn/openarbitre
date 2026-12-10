@@ -183,6 +183,14 @@ fn a_triple_is_found_from_both_ends() {
             ["b"]
         );
         assert_eq!(f.rows(b("b", P, "complements", Dir::In, "decision")), ["a"]);
+        let row = f
+            .row(b("a", P, "complements", Dir::Out, "decision"), None)
+            .unwrap();
+        assert_eq!(
+            row.record,
+            tid("a", "complements", "b"),
+            "the triple's record"
+        );
         assert!(
             f.rows(b("b", P, "complements", Dir::Out, "decision"))
                 .is_empty()
@@ -561,6 +569,80 @@ fn a_merged_cycle_can_be_resolved_by_a_local_write() {
         f.w(4_000, node("c", "decision", P)).unwrap();
         f.w(5_000, trace("t1", "b", true))
             .expect("withdrawing a node of the cycle resolves it");
+        assert!(f.violations().is_empty());
+    });
+}
+
+/// A store where `d2 answers q` was written locally and `d1 answers q` merged after it: one
+/// `answers` violation on the chain of `q`.
+fn merged_answers(f: &dyn Fx, from_a: &[arbitre_core::Write]) {
+    let nodes: Vec<_> = from_a
+        .iter()
+        .filter(|w| w.record.category == kg::NODE)
+        .cloned()
+        .collect();
+    f.merge(&nodes);
+    f.w(3_000, tp("d2", "answers", "q")).unwrap();
+    f.merge(from_a);
+    assert_eq!(f.violations().len(), 1);
+}
+
+fn answered_on_a() -> Vec<arbitre_core::Write> {
+    let a = SimStore::new(DeviceId::from_u128(7));
+    Fx::w(
+        &a,
+        1_000,
+        cat(&[
+            node("q", "question", P),
+            node("d1", "decision", P),
+            node("d2", "decision", P),
+        ]),
+    )
+    .unwrap();
+    Fx::w(&a, 2_000, tp("d1", "answers", "q")).unwrap();
+    Fx::writes(&a)
+}
+
+#[test]
+fn supersedes_is_accepted_on_a_chain_in_a_merged_violation() {
+    let from_a = answered_on_a();
+    both("edge-supersede-violated", |f| {
+        merged_answers(f, &from_a);
+        f.w(
+            4_000,
+            cat(&[node("q2", "question", P), tp("q2", "supersedes", "q")]),
+        )
+        .expect("the violation exists before the write: it is not new");
+        assert_eq!(f.head("q"), "q2");
+        let v = f.violations();
+        assert_eq!(v.len(), 1, "still listed: {v:?}");
+        assert_eq!(v[0].kind, ConstraintKind::OneActiveIn);
+    });
+}
+
+#[test]
+fn a_supersedes_that_creates_a_violation_is_still_refused() {
+    both("edge-supersede-new", |f| {
+        f.w(
+            1_000,
+            cat(&[
+                node("qa", "question", P),
+                node("qb", "question", P),
+                node("da", "decision", P),
+                node("db", "decision", P),
+            ]),
+        )
+        .unwrap();
+        f.w(
+            2_000,
+            cat(&[tp("da", "answers", "qa"), tp("db", "answers", "qb")]),
+        )
+        .unwrap();
+        let v = violated(f.w(3_000, tp("qb", "supersedes", "qa")));
+        assert_eq!(
+            (v[0].rel.as_str(), v[0].kind),
+            ("answers", ConstraintKind::OneActiveIn)
+        );
         assert!(f.violations().is_empty());
     });
 }

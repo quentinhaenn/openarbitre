@@ -769,6 +769,7 @@ pub(crate) fn next(
     Ok(row.and_then(|(l, c, dev, other)| {
         Some(Row {
             other,
+            record: String::new(), // todo(coder): text of the `triple` key of the row
             at: arbitre_core::Stamp {
                 l: l as u64,
                 c: c as u32,

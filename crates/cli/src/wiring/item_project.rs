@@ -76,6 +76,7 @@ mod tests {
             name: name.into(),
             environment: env.into(),
             repos: repos.iter().map(|r| (*r).into()).collect(),
+            names: vec![],
         }
     }
 

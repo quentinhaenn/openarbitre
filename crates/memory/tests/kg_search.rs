@@ -520,3 +520,37 @@ fn ties_across_buckets_go_to_the_most_recent_link() {
         "newer first, not smaller id"
     );
 }
+
+#[test]
+fn freshness_reads_the_revision_of_a_triple_written_on_an_older_version() {
+    let st = store();
+    w(
+        &st,
+        1_000,
+        vec![nodef("d1", Class::Decision), nodef("d2", Class::Decision)],
+    );
+    w(
+        &st,
+        2_000,
+        vec![triplef("d1", Rel::Concerns, SYM, &[(SYM, "h1")])],
+    );
+    w(&st, 3_000, vec![t("d2", Rel::Supersedes, "d1")]);
+    let first = |a: &FakeAnchors| {
+        let got = ready(context_for(
+            &st,
+            &readable(),
+            a,
+            &[SYM.into()],
+            &[],
+            &[],
+            None,
+            5,
+        ))
+        .unwrap();
+        assert_eq!(got[0].node, "d2", "the head is picked");
+        got[0].freshness
+    };
+    assert_eq!(first(&anchors(Some("h1"))), Freshness::Fresh);
+    assert_eq!(first(&anchors(Some("h2"))), Freshness::ToRecheck);
+    assert_eq!(first(&anchors(None)), Freshness::Unresolved);
+}

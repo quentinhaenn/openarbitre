@@ -104,6 +104,8 @@ pub struct Row {
     pub other: String,
     /// Full HLC stamp of the triple record's first write: resuming after a row needs the device.
     pub at: crate::hlc::Stamp,
+    /// Record id (`kg-triple`) of the triple this row comes from.
+    pub record: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -179,6 +181,8 @@ pub struct AdjRow {
     pub class: String,
     pub other: String,
     pub at: crate::hlc::Stamp,
+    /// Record id (`kg-triple`) of the triple.
+    pub record: String,
 }
 
 /// What the index holds, derived from the `kg-*` records of a log.
@@ -339,6 +343,7 @@ pub fn derive(log: &Log) -> Derived {
             class: class.clone(),
             other: other.into(),
             at: *at,
+            record: String::new(), // todo(coder): t.id.clone()
         };
         adj.push(row(&ks, &scope_o, Dir::Out, &co, &t.o));
         adj.push(row(&ko, &scope_s, Dir::In, &cs, &t.s));
@@ -440,5 +445,9 @@ pub fn next_row(adj: &[AdjRow], bucket: &Bucket<'_>, after: Option<&Row>) -> Opt
         .map(|r| order(r.at, &r.other))
         .filter(|k| floor.as_ref().is_none_or(|f| k > f))
         .min()
-        .map(|(core::cmp::Reverse(at), other)| Row { other, at })
+        .map(|(core::cmp::Reverse(at), other)| Row {
+            other,
+            at,
+            record: String::new(), // todo(coder): the AdjRow's record
+        })
 }
