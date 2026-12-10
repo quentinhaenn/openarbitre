@@ -41,3 +41,11 @@ The project registry (`project.set/list/remove`) and membership (`membership.rs`
 - ST-122: new refusal ids `kg_link_invalid` (malformed or unknown relation) and `kg_page_invalid` (bad search page).
 - ST-123: `setup::KINDS` (convention, trap, finding, structure) is the setup page's payload and was left as is; the v2 classes are decision, finding, hypothesis, convention, question, concept (no `trap`, no `structure`). Decide the mapping when the setup page is redone (chantier 6).
 - ST-123: stores that already exist keep inert v1 data: entries of `knowledge` / `item` records in the `index_knowledge_v1` table (not reachable from a kg scope) and the whole `index_facet_v1` table. No migration; a new `index_knowledge_v*` name would rebuild the text table if wanted.
+
+## Pilot decisions on the end list (2026-12-11)
+- Anchor ids: a stable repository **name** in the registry (default: the folder name, stored once; unique within the project); `sym:<name>:..`, `file:<name>:..`. Resolving a name to a local path stays the registry path for now.
+- "My agent" (the v1 `reads_all` sessions) reads every scope of every environment and writes nothing.
+- `supersedes` during a merged violation: fix (the "before" set covers the re-keyed chain).
+- Freshness on an older version: fix (index rows carry their triple's record id; freshness reads every `concerns` row under the head).
+- Names stay `arbitre.kg.*`. `setup::KINDS` deferred to chantier 6. A node search on Concept names later, when agents need it.
+- Inert v1 index data: bump the text table to `index_knowledge_v2` (rebuilt from `kg-node` only) and drop `index_facet_v*` on open.
