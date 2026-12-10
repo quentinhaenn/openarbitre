@@ -6,7 +6,7 @@ Zone Full for `crates/ctdd` and the lock check (the gate against cheating is the
 - Files: `crates/ctdd/src/lock.rs`, `tests/lock.rs`; `crates/cli/src/wiring/agents_chantier.rs` (skeleton submit, beside `precheck_sheet` ~l.1213), `agents_chantier_tests.rs`.
 - Types: `Sealed { symbol: String, body_hash: String }`, `Lock { tests: Vec<Sealed>, files: Vec<(String /*path*/, String /*sha256*/)> }` (sorted; to and from JSON in the CLI with `serde_json`), `RunResult { test, outcome: Failed|Passed|NotCompiled }`, `fn seal(cited: &[String], tagged: &[(String /*rule*/, Sealed)], laws: &[(String, String)]) -> Lock`, `fn check_red(&Lock, &[RunResult]) -> Vec<Violation>`.
 - RED (`tests/lock.rs`):
-  - `seal_keeps_only_the_cited_rules_tests`: tags for `chantier/REF-04` and `chantier/REF-05`, story cites `chantier/REF-04`: one sealed test.
+  - `seal_keeps_only_the_cited_rules_tests`: tags for `REF-04` and `REF-05`, story cites `REF-04`: one sealed test.
   - `seal_takes_law_and_spec_of_cited_domains`: files `laws/chantier.law`, `laws/chantier.spec` with their hashes, sorted; `laws/pricing.law` not cited, not taken.
   - `lock_round_trips_through_json` (CLI): written then read back from `state.json`, equal; written twice, the same bytes.
   - `a_passing_sealed_test_is_vacuous_red`, `a_non_compiling_one_is_refused`, `a_sealed_test_with_no_result_is_not_run` (a missing result never passes).
@@ -28,8 +28,8 @@ Zone Full for `crates/ctdd` and the lock check (the gate against cheating is the
 - Types: `Contract { rules: Vec<RuleChange { id, change: Added|Changed|Removed, symbols, checks }> }`, `fn compile_contract(base: &Spec, head: &Spec) -> Contract`, `fn untested(&Contract, base_checks: &[Sealed], head_checks: &[Sealed]) -> Vec<String>`.
 - RED:
   - `contract_lists_changed_rules_only`: base and head pricing, `REF-01` 50% to 51%, `PROP-01` added: `[PROP-01 Added, REF-01 Changed]`, sorted by id.
-  - `a_changed_rule_with_unchanged_checks_is_untested`: `REF-01` changed, its test's body hash equal: `["pricing/REF-01"]`; its test edited or a new test tagged: `[]`.
-  - `diff_reports_untested_rules_without_failing`: a summarize on a fixture branch gives `untested_rules == ["pricing/REF-01"]` and `failed() == false`.
+  - `a_changed_rule_with_unchanged_checks_is_untested`: `REF-01` changed, its test's body hash equal: `["REF-01"]`; its test edited or a new test tagged: `[]`.
+  - `diff_reports_untested_rules_without_failing`: a summarize on a fixture branch gives `untested_rules == ["REF-01"]` and `failed() == false`.
 
 Checks before push: `cargo fmt --check`, `make crate C=arbitre-ctdd`, `make diff`, `make cli`, `make graph`.
 

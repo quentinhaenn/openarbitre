@@ -39,7 +39,7 @@ This document fixes the contract language of C-TDD: what a human writes (`.law`)
 | L-22 | Deadline boundaries: `\after t` is strictly after `t`; `\within t`, `\expires_in t` and `\cooldown t` include `t` (spike G-4). |
 | L-23 | A transition move may change several paths in one step: `\allow` takes several moves joined by `\and`, one of which may be `\forall x \in list \when cond : x.path \becomes Value`. A `\transition` may bind its element (`\forall phase \in work_item.phases`), and `\initial` is a condition on that element (written for the phase cycle, `spike/chantier.law`). |
 | L-24 | Boundary examples are handed to the test by the runtime: the test loops over `law::examples(id)`; each example read is counted; an example never read gives `VACUOUS`. |
-| L-25 | Outside its `.law`, a rule id is qualified by its domain: `chantier/REF-04` in test tags, runtime calls, story tasks and the `.spec`. Ids are unique per domain only, so `INV-01` alone is ambiguous across domains. Proposed while planning E4.1, pilot to confirm. |
+| L-25 | A rule id is unique in the project, across every law: tags, runtime calls, story tasks and `.spec` use it bare (`REF-04`). The compiler reads every `laws/*.law` and refuses an id defined twice (`duplicate_id`, naming both files). |
 
 ## 1.2 Kept from the brief
 
@@ -70,7 +70,7 @@ WYSIWYG editor, PlantUML projection of a law, LLM-generated documentation, trans
 - A **term** is a lowercase word with `_` (`discount`, `cost_price`): a domain notion.
 - A **value** is a capitalized word (`Signed`, `Pilot`, `Production`): a member of an enumeration.
 - A **literal** is a number with an optional unit: `12`, `1.50`, `50%`, `500ms`, `5s`, `15min`, `2h`, `30d`.
-- An **id** follows the primitive: `INV-01`, `REF-01`, `POL-01`, `TR-01`, `TMP-01`, `PROP-01`, `DEG-01`. The prefix is fixed by the primitive; ids are unique in a domain.
+- An **id** follows the primitive: `INV-01`, `REF-01`, `POL-01`, `TR-01`, `TMP-01`, `PROP-01`, `DEG-01`. The prefix is fixed by the primitive; ids are unique in the project (L-25).
 - A **title** is a double-quoted string after the id, on the id's line, with no `"` inside; it is documentation, outside the hash.
 - **Block end, precisely.** The lexer reads line by line. A comment line is dropped before anything else: it never ends a block and never shows in a span. A title is the only string and cannot cross a line, so a `\` inside a title is text, never a keyword. Every token keeps its `(line, column)` span in the source file, comments included in the count, so an error points at the line the human sees.
 
@@ -217,14 +217,14 @@ Each term and each called term (`price(...)`, `authorize(...)`) is resolved by n
 
 ## 7.2 Checks and activation
 
-A check is a test whose lead comment carries the qualified id (L-25): `// CTDD: pricing/INV-01`. codegraph already reads these tags for `RG-` ids (`crates/codegraph/src/rust/symbols.rs`); the prefix list widens to the seven primitives. Inside the test, the runtime marks each case where the rule's guard held:
+A check is a test whose lead comment carries the rule id (L-25): `// CTDD: INV-01`. codegraph already reads these tags for `RG-` ids (`crates/codegraph/src/rust/symbols.rs`); the prefix list widens to the seven primitives. Inside the test, the runtime marks each case where the rule's guard held:
 
 ```rust
-// CTDD: pricing/REF-01
+// CTDD: REF-01
 #[test]
 fn discount_above_half_is_refused() {
     for case in cases() {
-        if law::when("pricing/REF-01", case.discount > pct(50) && case.profile != Management) {
+        if law::when("REF-01", case.discount > pct(50) && case.profile != Management) {
             assert_eq!(price(&case), Err(AuthorizationRequired));
         }
     }

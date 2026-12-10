@@ -7,7 +7,7 @@ Zone Full for `crates/ctdd`; `crates/codegraph` keeps its zone; CLI wiring Gen. 
 - RED:
   - `struct_members_are_its_fields`: `pub struct Quote { pub final_price: u64, cost_price: u64 }` gives `members == ["final_price", "cost_price"]`.
   - `enum_members_are_its_variants`: `enum State { Closed, InProgress(u8), ToValidate { x: u8 } }` gives `["Closed", "InProgress", "ToValidate"]`.
-  - `law_tags_are_read`: `// CTDD: chantier/REF-04, RG-9-1, INV-01` above a test gives `["chantier/REF-04", "RG-9-1"]` (a bare law id is ignored, L-25); `// CTDD: x/FOO-1` gives `[]`; the same three cases in TypeScript.
+  - `law_tags_are_read`: `// CTDD: REF-04, RG-9-1, INV-01, TMP-2` above a test gives `["REF-04", "RG-9-1", "INV-01", "TMP-2"]`; `// CTDD: FOO-1` gives `[]`; the same cases in TypeScript.
   - `members_survive_the_cache`: a round trip through the cache keeps `members`.
 
 ### T-2 Port and resolution (AC-2, AC-3)
@@ -23,14 +23,15 @@ Zone Full for `crates/ctdd`; `crates/codegraph` keeps its zone; CLI wiring Gen. 
   - `sort_against_code`: a `bool` path on a `u64` field gives `sort_mismatch`.
 
 ### T-3 Traceability and drift (AC-4, AC-5)
-- Files: `crates/ctdd/src/trace.rs`, `tests/trace.rs`; `crates/agents/src/sheet.rs` (rule ids `<domain>/<id>` in `- Rules:`), `crates/agents/tests/` (sheet case). `crates/agents` gains no dependency.
+- Files: `crates/ctdd/src/trace.rs`, `tests/trace.rs`; `crates/agents/src/sheet.rs` (law ids beside `RG-` in `- Rules:`), `crates/agents/tests/` (sheet case). `crates/agents` gains no dependency.
 - RED (`tests/trace.rs`):
   - `a_rule_without_a_test_is_no_check`: pricing with tags for all but `PROP-01` gives `no_check` on `PROP-01` (error with `phase_skeleton_done`, warning without).
-  - `a_tag_for_no_rule_is_unknown`: tag `pricing/INV-09` gives `unknown_rule_tag` naming the test.
-  - `new_and_changed_rules_must_be_planned`: base `.spec` with `REF-01` at 50%, law at 51% and a new `REF-02`; tasks citing only `pricing/REF-02` give `rule_not_planned` for `pricing/REF-01`.
-  - `a_task_citing_no_such_rule`: `- Rules: pricing/REF-99` gives `unknown_rule` at the task's line.
+  - `a_tag_for_no_rule_is_unknown`: tag `INV-09` gives `unknown_rule_tag` naming the test.
+  - `new_and_changed_rules_must_be_planned`: base `.spec` with `REF-01` at 50%, law at 51% and a new `REF-02`; tasks citing only `REF-02` give `rule_not_planned` for `REF-01`.
+  - `an_id_is_unique_in_the_project`: `pricing.law` and `chantier.law` both defining `INV-01` give `duplicate_id` naming both files and lines (L-25).
+  - `a_task_citing_no_such_rule`: `- Rules: REF-99` gives `unknown_rule` at the task's line.
   - `drift_is_named_per_rule`: committed `.spec` hash for `REF-01` differs from the law: `spec_drift` on `REF-01` only.
-  - `sheet_reads_law_ids` (agents): `- Rules: chantier/REF-04, RG-9-1` gives `rules == Some(["chantier/REF-04", "RG-9-1"])`; the existing sheet and precheck tests pass unchanged.
+  - `sheet_reads_law_ids` (agents): `- Rules: REF-04, RG-9-1` gives `rules == Some(["REF-04", "RG-9-1"])`; the existing sheet and precheck tests pass unchanged.
 
 ### T-4 `.spec` printer and boundary examples (AC-6)
 - Files: `src/spec.rs` (print and `parse`), `src/examples.rs`, `tests/spec.rs`, golden `tests/laws/pricing.spec`.
