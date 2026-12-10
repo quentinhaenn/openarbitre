@@ -1,5 +1,5 @@
 {
-  "feature": "ST-136 \u2014 agents: confinement gates live in the dispatcher",
+  "feature": "ST-136 — agents: confinement gates live in the dispatcher",
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "full",
@@ -15,28 +15,27 @@
     },
     "6_implementation": {
       "status": "todo"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "note": "Opus pass 2026-12-10 against main e01bd27e, 12 findings applied"
     }
   },
   "plan": {
-    "effort": "size M, about 3 h with agents",
+    "effort": "size S, about 1.5 h with agents",
     "delivery": "one PR; owner session writes the red tests per task, then one fresh coder makes them green (docs/decisions/tests-first-coder.md)",
     "watch": "see 04_plan.md"
   },
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "gate as a dispatcher check",
-      "at": "2026-12-09T00:00:00+00:00"
+      "note": "gate moves into Dispatcher::call",
+      "at": "2026-12-10T00:00:00+00:00"
     },
     "T-2": {
       "status": "todo",
-      "note": "principal-based identity",
-      "at": "2026-12-09T00:00:00+00:00"
-    },
-    "T-3": {
-      "status": "todo",
-      "note": "remove the mcp-only gate",
-      "at": "2026-12-09T00:00:00+00:00"
+      "note": "orchestrator thread is pilot_only",
+      "at": "2026-12-10T00:00:00+00:00"
     }
   }
 }

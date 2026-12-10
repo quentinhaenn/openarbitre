@@ -35,10 +35,10 @@ Replanned on 2026-12-10 from the language design `.ctdd/cadre/ctdd-lang/lang.md`
 - Method (as chantier 3): one owner session writes every skeleton and red test of the epic, story by story, in red commits; then one fresh coder per story, in order 130, 131, 132, 133, 163, each reading only its plan, its red commit and the `lang.md` sections its plan names. One PR for the epic.
 
 ### E4.2 Governance and confinement (`crates/agents`, audit order 2)
-- ST-134 store keys scoped by project (light): T-1 helper, T-2 chantier and phase_verdict, T-3 epic and milestone, T-4 legacy adoption.
-- ST-135 launcher and process hardening (full): T-1 env sanitiser, T-2 dash-led resume message, T-3 process group kill.
-- ST-136 confinement gates in the dispatcher (full): T-1 gate as dispatcher check, T-2 principal from token, T-3 remove the MCP-only gate.
-- Closing: the coder receives the three skeletons, the red tests of ST-134..136, order 134, 135, 136; ST-136 starts only when chantier 1 is on `main`.
+- ST-134 store keys scoped by project (light, size L): T-1 key helpers and project seam, T-2 chantier and its readers (end, progress, wake, worktree path), T-3 epic, milestone and verdict, T-4 legacy adoption. Rewritten 2026-12-10 after the devil's advocate.
+- ST-135 launcher and process hardening (full): T-1 env sanitiser (no `ARBITRE_SESSION_TOKEN` in the keep list), T-2 dash-led resume message (one-space prefix, no `--`), T-3 process group kill (reuses `lease.rs` `signal`, no `libc`).
+- ST-136 confinement gate in the dispatcher (full, size S): T-1 gate moves into `Dispatcher::call`, T-2 `agents.orchestrator.thread` becomes `pilot_only`. `Principal` unchanged; no principal-from-token task (wrong claims already refused `identity_mismatch`).
+- Closing: the coder receives the three skeletons, the red tests of ST-134..136, order 134, 135, 136; chantier 1 (`Principal`, `Dispatcher`) is on `main`.
 
 ### E4.3 Difficulty router (`crates/agents/src/router.rs`, audit order 3)
 - ST-137 three-tier router, pure (light): T-1 types and tier, T-2 tier to declaration and pins.
@@ -56,8 +56,9 @@ Replanned on 2026-12-10 from the language design `.ctdd/cadre/ctdd-lang/lang.md`
 | ST-132 | ST-130, 131; codegraph (chantier 2) | hard |
 | ST-133 | ST-132 | hard |
 | ST-163 | ST-132; chantier 2 `verify_task_bounds`, `body_hash` (on `main`) | hard |
-| ST-134, 135, 137 | nothing | free to start now |
-| ST-136 | chantier 1 `Principal` and unified `Dispatcher` | hard |
+| ST-135, 137 | nothing | free to start now |
+| ST-134 | nothing in chantiers; Open question 1 of its story (where `agents` learns the project list) | pilot decision before the skeleton |
+| ST-136 | chantier 1 `Principal` and `Dispatcher` (on `main`) | satisfied |
 | ST-138 | ST-137; chantier 2 `fan_in` | `fan_in` soft (`None` gives Tier 2) |
 | ST-139 | ST-132 (task parsing), ST-163 (lock), chantier 2 `code.slice`, chantier 3 `memory.context_for` | hard; its plan cites the old ST-130/132 and is redone before it starts |
 
@@ -66,9 +67,9 @@ Suggested order: E4.1 (130, 131, 132, 133, 163), then 135, 134, 137, 138, 136, 1
 ## Open questions for the pilot
 1. `crates/ctdd` is a pure foundation-level crate used by `agents`, `cli` and `diff` (ST-163): acceptable under "modules depend on the foundation only"? (Plan assumes yes, a foundation amendment; it depends on `sha2` only.)
 2. Tier 3 default: audit says opus/high, standing rule says Opus at effort medium; plan defaults `opus/medium`, settable (ST-138).
-3. `libc` in `crates/agents` for the group kill: plan avoids it (`process_group` plus `kill`); say if you prefer the crate.
-4. Does `claude --bg --resume <ref> -- <message>` accept `--`? Needs a live check before ST-135 T-2 merges.
-5. Under ST-136 a no-session CLI is `LocalCli`, not the pilot: chantier 5 must give the pilot's terminal a path to orchestrator threads.
+3. Resolved 2026-12-10: no `libc`; the group kill reuses `lease.rs` `kill_args`/`signal`.
+4. Resolved 2026-12-10: no `--`; a dash-led resume message gets a one-space prefix (S7 shows no evidence `--` works there).
+5. Resolved 2026-12-10: the pilot's no-session terminal stays `LocalCli` until chantier 5 (it already is); with the thread `pilot_only` (ST-136) it reads threads through the interface only until then.
 6. Fan-in threshold (`HIGH_FAN_IN = 3`) and Tier 1 for `Std` zones with zero callers (the audit is ambiguous) are my choices.
 7. Resolved: `verify_task_bounds` stays in `crates/diff` (chantier 2, on `main`); ST-163 calls it.
 8. Resolved: the language is `lang.md`; tasks keep `Files` and cite law ids.

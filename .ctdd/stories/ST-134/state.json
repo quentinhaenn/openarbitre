@@ -1,5 +1,5 @@
 {
-  "feature": "ST-134 \u2014 agents: store keys scoped by project",
+  "feature": "ST-134 — agents: store keys scoped by project",
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "light",
@@ -15,33 +15,37 @@
     },
     "6_implementation": {
       "status": "todo"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "note": "Opus pass 2026-12-10 against main e01bd27e, 12 findings applied"
     }
   },
   "plan": {
-    "effort": "size M, about 2.5 h with agents",
+    "effort": "size L, about 4 h with agents",
     "delivery": "one PR; owner session writes the red tests per task, then one fresh coder makes them green (docs/decisions/tests-first-coder.md)",
     "watch": "see 04_plan.md"
   },
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "scoped key helper",
-      "at": "2026-12-09T00:00:00+00:00"
+      "note": "key helpers and project seam",
+      "at": "2026-12-10T00:00:00+00:00"
     },
     "T-2": {
       "status": "todo",
-      "note": "chantier and phase_verdict",
-      "at": "2026-12-09T00:00:00+00:00"
+      "note": "chantier and its readers",
+      "at": "2026-12-10T00:00:00+00:00"
     },
     "T-3": {
       "status": "todo",
-      "note": "epic and milestone",
-      "at": "2026-12-09T00:00:00+00:00"
+      "note": "epic, milestone, verdict",
+      "at": "2026-12-10T00:00:00+00:00"
     },
     "T-4": {
       "status": "todo",
       "note": "legacy adoption",
-      "at": "2026-12-09T00:00:00+00:00"
+      "at": "2026-12-10T00:00:00+00:00"
     }
   }
 }

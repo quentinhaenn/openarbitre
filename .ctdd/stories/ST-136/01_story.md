@@ -1,36 +1,39 @@
 # ST-136: agents, confinement gates live in the dispatcher
 
-Chantier 4, epic E4.2. Audit 4.3.1, 4.3.2. Needs chantier 1 (`Principal`, unified `Dispatcher`).
+Chantier 4, epic E4.2. Audit 4.3.1, 4.3.2. Chantier 1 (`Principal`, `Dispatcher`) is on `main`; `Principal` stays as it is (`crates/core/src/principal.rs:9`: `Pilot`, `LocalCli`, `Agent { session }`, `UntrustedClient`).
 
 ## Need
-The confinement of the `setup` and `inbox-triager` roles is a function of the MCP entry only, keyed on an environment variable the process can clear. Any other entry (CLI, HTTP, inter-module) is ungated, and "no caller" means the pilot.
+The confinement of the `setup` and `inbox-triager` roles runs in the MCP entry only (`crates/cli/src/mcp/call.rs:119` calls `setup_gate`, defined `:132-154`). The CLI (`call::call`, `crates/cli/src/call.rs:40-56`) and the inter-module path (`Env::dispatcher`, `crates/cli/src/wiring/arbitre.rs:53`, used at `arbitre_forecast.rs:212`) both reach `Dispatcher::call` (`crates/cli/src/dispatch.rs:140-164`) without it. And `agents.orchestrator.thread` is not `pilot_only` (`agents_orchestrator.rs:178-188`): a caller with no session reads every thread.
 
 ## Verdicts
 | Finding | Verdict | Evidence |
 |---|---|---|
-| 4.3.1 empty `ARBITRE_SESSION` gives `caller == None`, skipping `setup_gate`/`triage_gate` | confirmed | `crates/cli/src/call.rs:16-19` returns `None` for an empty or absent variable; `crates/cli/src/mcp/call.rs:134-136` `setup_gate` returns `Ok(())` on `None`; the gate is only called at `mcp/call.rs:120` |
-| ... and reads every orchestrator thread | confirmed | `agents.rs:346` and `agents_session.rs:480-500` (`proven`): `None` yields the pilot view with no confinement |
-| residual: a role with a shell can unset the variable | by design, not fixable by a gate | confined roles (`setup`, `inbox-triager`) are launched `dontAsk --restricted --tools=` (`claude_code.rs:97-105`) with no shell; roles with Bash (codeur) are bounded by their sandbox and worktree, not by the gate |
-| 4.3.2 hijack via `agents.session.register` | false | no action of that name exists (`agents_session.rs:37-43` lists launch, list, stop, refresh, story.draft, inbox.triage, session-limit) |
-| 4.3.2 hijack via `agents.session.send` `origin: "system"` | false | `SEND` is `pilot_only` (`agents_wake.rs:96-109`, test `agents_wake.rs:594` `flags(SEND)==(true,true)`), the push origin is the literal `"pilot"` (`:534`), no input field sets an origin |
-| token already proves identity | confirmed, so audit "jeton `ARBITRE_SESSION_TOKEN` to add" is false | `agents_session.rs:46,452-480`: sha256 digest compared, `identity_mismatch` on a wrong claim |
+| 4.3.1 empty `ARBITRE_SESSION` skips the gates | confirmed for the MCP-only gate and for the thread | `call.rs:18-22` `caller()` is `None` for an empty variable; `principal_of` (`call.rs:25-36`) gives `LocalCli` (CLI) or `Agent { session: None }` (MCP); `mcp/call.rs:138-140` `setup_gate` returns `Ok` without a session |
+| ... and reads every orchestrator thread | confirmed | `THREAD` has no `pilot()` wrapper (`agents_orchestrator.rs:178`, `PASS` below it has one); the in-handler check `:348-353` fires only for a proven session |
+| a wrong claim (session id with a missing or wrong token) is let through | false | `identify` (`crates/agents/src/session.rs:218-224`): a stored digest with no or another claimed digest is `Mismatch`; `caller_with` (`agents_session.rs:466-483`) refuses `identity_mismatch`; `principal_of` is pure and runs before the store opens, the refusal comes when the gate reads the role |
+| a role with a shell unsets `ARBITRE_SESSION` | by design, not fixable by a gate | confined roles (`setup`, `inbox-triager`) are launched `dontAsk --restricted --tools=` (`claude_code.rs:86-98`): no shell; roles with Bash are bounded by their sandbox and worktree |
+| 4.3.2 hijack via `agents.session.register` | false | no action of that name (`agents_session.rs:37-43`) |
+| 4.3.2 `agents.session.send` with `origin: "system"` | false | `SEND` is `pilot_only` (`agents_wake.rs:98-109`), the origin is the literal `"pilot"`, no input sets one |
+| audit "add `ARBITRE_SESSION_TOKEN`" | already exists | `agents_session.rs:46`, `:451` |
 
 ## Rules
-**RG-136-1 One gate, every entry.** The check of `setup::check_allowed` / `triage::check_confined` runs inside the `Dispatcher` (chantier 1) for every call, whichever entry brought it, keyed on the call's `Principal`.
+**RG-136-1 One gate, every entry.** `Dispatcher::call` runs the confinement check (`setup::check_allowed` for a proven `setup` session, `triage::check_confined` for any other proven role) after `prepare_action`, keyed on the call's `Principal`. So the CLI, MCP, HTTP and module-to-module entries are gated by the same code. The refusal order stays: not enabled, `pilot_only` / `principal_forbidden`, input, then the confinement refusal.
 
-**RG-136-2 Principal not variable.** A `Principal::AgentSession { id, role }` is built only from a session id plus a token that matches; a claim without a matching token is `UntrustedClient`; neither id nor token present is `LocalCli` (never `Pilot`).
+**RG-136-3 The thread is the pilot's.** `agents.orchestrator.thread` is `pilot_only` (RG-ST50-3.3: a session does not read its thread). `Pilot` gets the rows; `LocalCli`, `Agent` and `UntrustedClient` get `pilot_only`. The in-handler `thread_forbidden` check and the `THREAD_FORBIDDEN` constant become unreachable through any entry and are deleted.
 
-**RG-136-3 Deny by default for non-pilot reads of the agents data.** `LocalCli` and `UntrustedClient` calling an `agents.*` action that is `pilot_only` are refused `pilot_only`; read access to an orchestrator thread needs `Pilot` or that orchestrator's own session.
+**INV-136-1 Same answer on every entry.** For a fixed principal and action, the verdict is the same from `Dispatcher::call` directly, from `call::call` (CLI) and from `mcp::call::call`.
 
-**INV-136-1 Same answer on every entry.** For a fixed principal and action the verdict is identical from CLI, MCP and the inter-module path.
+(No RG-136-2: building `Principal` from the environment is unchanged.)
 
 ## Acceptance criteria
-- AC-1 A `setup` session reaches `setup::ALLOWED` only from every entry.
-- AC-2 An empty `ARBITRE_SESSION` is `LocalCli` and cannot read an orchestrator thread.
-- AC-3 `mcp/call.rs` no longer holds a gate.
+- AC-1 A `setup` or `inbox-triager` session is refused an action outside its list from the CLI and from a direct `Dispatcher::call`, as it is from MCP today.
+- AC-2 `mcp/call.rs` holds no gate (`setup_gate` deleted); the P-11 refusal-order tests pass unchanged (`crates/cli/tests/mcp.rs:127`, `tests/agents_triage.rs`).
+- AC-3 `agents.orchestrator.thread` is in `tests/pilot_only/` and refused `pilot_only` to the CLI.
 
 ## Out of scope
-Binding a pilot to Touch ID (chantier 5); `Principal` design itself (chantier 1).
+Binding the pilot's terminal to Touch ID and the pilot's own path to threads from a terminal (chantier 5): until then the pilot's no-session terminal is `LocalCli` (it already is, `call.rs:31`), so it no longer reads a thread from the CLI; the interface (`Pilot`) does.
 
 ## Dependencies
-Chantier 1 hard: `Principal`, unified `Dispatcher`. If its names differ the owner adapts the red tests before the coder starts. Chantier 5 (Pilot vs LocalCli on the CLI) is an open question for the pilot: today the pilot's terminal is a no-session CLI, under RG-136-2 it would be `LocalCli` and lose read of orchestrator threads.
+Chantier 1: on `main`. The order of E4.2 is 134, 135, 136.
+
+Consequences to rewrite, not bend (the old tests encode the old behaviour): `agents_orchestrator_tests.rs:358` (thread listed as not `pilot_only`), `tests/agents_orchestrator.rs:155` (thread listed in the orchestrator help), `:196-199` and `:215-225` (CLI without a session reads the thread; a proven session gets `thread_forbidden`).

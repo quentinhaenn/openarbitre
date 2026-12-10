@@ -1,5 +1,5 @@
 {
-  "feature": "ST-135 \u2014 agents: launcher and process hardening",
+  "feature": "ST-135 — agents: launcher and process hardening",
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "full",
@@ -15,6 +15,10 @@
     },
     "6_implementation": {
       "status": "todo"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "note": "Opus pass 2026-12-10 against main e01bd27e, 12 findings applied"
     }
   },
   "plan": {
@@ -25,18 +29,18 @@
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "env sanitiser",
-      "at": "2026-12-09T00:00:00+00:00"
+      "note": "environment sanitiser",
+      "at": "2026-12-10T00:00:00+00:00"
     },
     "T-2": {
       "status": "todo",
       "note": "dash-led resume message",
-      "at": "2026-12-09T00:00:00+00:00"
+      "at": "2026-12-10T00:00:00+00:00"
     },
     "T-3": {
       "status": "todo",
       "note": "process group kill",
-      "at": "2026-12-09T00:00:00+00:00"
+      "at": "2026-12-10T00:00:00+00:00"
     }
   }
 }
