@@ -1,0 +1,34 @@
+% Spike 2: deadlines and failing ports in crates/agents (exec.rs, limit.rs, resource.rs).
+\domain runs
+\rigor Std
+
+\temporal TMP-01 "A usage reading gets old after 15 minutes"
+\when usage_reading \created
+\after 15min
+\then usage_reading.age \becomes Old
+% GAP G-1: in the code `old` is computed at read time, not a stored change
+
+\temporal TMP-02 "A run is stopped when it outlives its limit"
+\when run \becomes Executing
+% GAP G-2: the limit is a setting (default 1800s, at most 86400s), not a literal
+\expires_in run.limit \unless run.state = Exited
+\then run.cause \becomes Timeout
+
+\temporal TMP-03 "A stopped run is killed after 5 seconds of grace"
+\when run.signal \becomes Term
+\expires_in 5s \unless run.state = Exited
+\then run.signal \becomes Kill
+
+\temporal TMP-04 "A usage window resets at its reset time"
+% GAP G-3: a point in time (resets_at) is not a duration; v0 has no instant sort
+\when usage_window \created
+\expires_in usage_window.resets_at
+\then gauge \becomes Reset
+
+\degraded DEG-01 "An unreadable inventory means unknown, never none"
+\when inventory \unavailable
+\ensure resources = Unknown \and \not released(resource)
+
+\degraded DEG-02 "No stored usage reading"
+\when usage_store \unavailable
+\ensure gauge = Unavailable

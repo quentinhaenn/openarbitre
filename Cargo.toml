@@ -37,3 +37,7 @@ opt-level = 2
 
 [profile.dev.package.arbitre-codegraph]
 opt-level = 2
+
+# The model checker of `arbitre-ctdd` (ST-131) explores up to 10^6 states.
+[profile.dev.package.arbitre-ctdd]
+opt-level = 2

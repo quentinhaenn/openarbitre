@@ -17,6 +17,7 @@ ALLOWED: dict[str, frozenset[str]] = {
     "arbitre-plan": frozenset({"arbitre-core"}),
     "arbitre-diff": frozenset({"arbitre-core", "arbitre-codegraph"}),
     "arbitre-codegraph": frozenset(),
+    "arbitre-ctdd": frozenset(),
     "arbitre-sqlite": frozenset({"arbitre-core"}),
     "arbitre-relay": frozenset({"arbitre-core"}),
     "arbitre-ai": frozenset({"arbitre-core"}),
