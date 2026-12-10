@@ -5,9 +5,9 @@ Zone Full for `crates/ctdd`; CLI wiring Gen. Owner writes skeleton and red tests
 ### T-1 Runtime (AC-1)
 - Files: `crates/ctdd/Cargo.toml` (`rt` feature: `std`), `src/rt.rs`, `tests/rt.rs` (`required-features = ["rt"]`), fixture `tests/laws/pricing.spec` (ST-132's golden).
 - Types: `Example { index: usize, kind: In | Out, values: Vec<(String, String)> }` with `fn get(&self, path) -> &str` that records the read.
-- RED (`tests/rt.rs`, each test with its own `LAW_HITS_DIR` under `CARGO_TARGET_TMPDIR`):
-  - `when_returns_the_guard_and_records`: three calls `when("pricing/REF-01", b)` with `true, false, true` return the same values; the file holds 3 `call` and 2 `hit` lines for that id.
-  - `unset_dir_records_nothing`: with `LAW_HITS_DIR` unset, `when` returns its guard and no file appears.
+- RED (`tests/rt.rs`: one directory for the binary, set once by `law::record_to` under `CARGO_TARGET_TMPDIR`; each test uses its own rule ids and reads only its lines, so parallel tests never mix; no `set_var`):
+  - `when_returns_the_guard_and_records`: three calls `when("pricing/REF-01", b)` with `true, false, true` return the same values; the file holds 3 `call` and 2 `hit` lines for that id, tab-separated.
+  - `unset_dir_records_nothing` (in its own test binary `tests/rt_off.rs`): no `record_to`, no `LAW_HITS_DIR`: `when` returns its guard and no file appears.
   - `examples_come_from_the_spec`: `examples("pricing/REF-01")` gives 2 examples, `in discount=51%` and `out discount=50%`, in that order.
   - `reading_an_example_records_it`: reading example 1 only gives one `example` line with index 1.
   - `an_unknown_id_gives_no_example`: `examples("pricing/REF-99")` is empty (the verdict then reports it).
@@ -26,12 +26,13 @@ Zone Full for `crates/ctdd`; CLI wiring Gen. Owner writes skeleton and red tests
 
 ### T-3 `arbitre law verify` (AC-3)
 - Files: `crates/cli/src/wiring/law.rs`, `law_tests.rs`.
-- Reuse: ST-132 `compile --check`; the process launch pattern of `crates/cli` (no new dependency); test outcomes from the plain `cargo test` lines `test <name> ... ok|FAILED`.
+- Reuse: ST-132 `compile --check`; the process launch pattern of `crates/cli` (no new dependency); test outcomes from the plain `cargo test` lines `test <name> ... ok|FAILED`, mapped to checks as AC-3 says. The nested `cargo test` of `law_tests.rs` uses the caller's `CARGO_TARGET_DIR`.
 - RED (`law_tests.rs`, temp repository with a tiny crate depending on `arbitre-ctdd` with `rt`, one tagged test):
   - `verify_passes_a_rule_exercised_enough`: exit 0, line `pricing/REF-01 PASS`.
   - `verify_blocks_a_vacuous_rule_in_full`: the test calls `when` with `false` only: non-zero, `VACUOUS 0 of 10`.
+  - `outcome_maps_to_its_check`: unit test `tests::a` in crate `x` and integration test `a` in `tests/b.rs` map to `rust:x::tests::a` and the `tests/b.rs` symbol; two tests named `a` in two binaries are not mixed.
   - `verify_refuses_on_drift_before_running`: law edited: non-zero, no test run (the hits directory stays empty).
 
-Checks before push: `cargo fmt --check`, `make ctdd`, `cargo test -p arbitre-ctdd --features rt`, `make cli`. Wrong case: count a call as a hit; `when_returns_the_guard_and_records` must fail.
+Checks before push: `cargo fmt --check`, `make crate C=arbitre-ctdd`, `make cli`. Wrong case: count a call as a hit; `when_returns_the_guard_and_records` must fail.
 
 Coder: Sonnet. Receives the red commit, this plan, `lang.md` 7.2, 9.2.

@@ -3,7 +3,7 @@
   "started_at": "2026-12-10T00:00:00+00:00",
   "source": ".ctdd/cadre/ctdd-lang/lang.md (pilot, 2026-12-10)",
   "cycle": "full",
-  "current_phase": 4,
+  "current_phase": 5,
   "phases": {
     "1_story": {
       "status": "done",
@@ -18,7 +18,8 @@
       "file": ".ctdd/cadre/ctdd-lang/lang.md"
     },
     "4_devil_advocate": {
-      "status": "todo"
+      "status": "done",
+      "note": "one Opus pass on the five plans, 2026-12-10: 24 findings, all applied (lang.md amended too); L-25 awaits the pilot"
     },
     "5_plan": {
       "status": "to_validate",
