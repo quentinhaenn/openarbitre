@@ -693,6 +693,7 @@ impl Store for SqliteStore {
         }
         self.exec(TransactionBehavior::Immediate, |tx| {
             let k = clock(tx)?;
+            let before = edge::before(tx, changes)?;
             let known = known(tx, changes.iter().map(|c| c.record.clone()))?;
             let mut log = rebuild(self.device, k, &known).map_err(StoreError::Corrupted)?;
             let (writes, k) = stamp_local(&mut log, pt, changes).map_err(ApplyError::Rejected)?;
@@ -702,7 +703,8 @@ impl Store for SqliteStore {
             set_clock(tx, k)?;
             index::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
             facet::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
-            let (rows, fresh) = edge::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
+            let (rows, found) = edge::upkeep(tx, self.device, writes.iter().map(|w| &w.record))?;
+            let fresh: Vec<_> = found.into_iter().filter(|v| !before.contains(v)).collect();
             if !fresh.is_empty() {
                 return Err(ApplyError::Violated(fresh));
             }

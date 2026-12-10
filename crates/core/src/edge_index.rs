@@ -175,9 +175,7 @@ pub struct AdjRow {
     pub dir: Dir,
     pub class: String,
     pub other: String,
-    pub at: (u64, u32),
-    /// Device of the stamp: ties `at` into the total order.
-    pub dev: crate::hlc::DeviceId,
+    pub at: crate::hlc::Stamp,
 }
 
 /// What the index holds, derived from the `kg-*` records of a log.
@@ -337,8 +335,7 @@ pub fn derive(log: &Log) -> Derived {
             dir,
             class: class.clone(),
             other: other.into(),
-            at: (at.l, at.c),
-            dev: at.a,
+            at: *at,
         };
         adj.push(row(&ks, &scope_o, Dir::Out, &co, &t.o));
         adj.push(row(&ko, &scope_s, Dir::In, &cs, &t.s));
@@ -425,30 +422,20 @@ pub fn touches_edges(record: &RecordId) -> bool {
         && [kg::NODE, kg::TRIPLE, kg::TRACE].contains(&record.category.as_str())
 }
 
-/// The rows of `bucket` strictly after `after`, first in bucket order: stamp `(l, c, dev)` descending.
+/// The rows of `bucket` strictly after `after`, first in bucket order: stamp descending.
 pub fn next_row(adj: &[AdjRow], bucket: &Bucket<'_>, after: Option<&Row>) -> Option<Row> {
-    let order =
-        |at: (u64, u32), dev, other: &str| (core::cmp::Reverse((at, dev)), String::from(other));
-    let mine = |r: &&AdjRow| {
-        r.node == bucket.node
-            && r.scope == bucket.scope
-            && r.rel == bucket.rel
-            && r.dir == bucket.dir
-            && r.class == bucket.class
-    };
-    // `after` carries no device: read it from the row it names (lowest device if the row is gone).
-    let floor = after.map(|a| {
-        let dev = adj
-            .iter()
-            .filter(mine)
-            .find(|r| r.at == a.at && r.other == a.other)
-            .map_or(crate::hlc::DeviceId([0; 16]), |r| r.dev);
-        order(a.at, dev, &a.other)
-    });
+    let order = |at: crate::hlc::Stamp, other: &str| (core::cmp::Reverse(at), String::from(other));
+    let floor = after.map(|a| order(a.at, &a.other));
     adj.iter()
-        .filter(mine)
-        .map(|r| (order(r.at, r.dev, &r.other), r.at))
-        .filter(|(k, _)| floor.as_ref().is_none_or(|f| k > f))
+        .filter(|r| {
+            r.node == bucket.node
+                && r.scope == bucket.scope
+                && r.rel == bucket.rel
+                && r.dir == bucket.dir
+                && r.class == bucket.class
+        })
+        .map(|r| order(r.at, &r.other))
+        .filter(|k| floor.as_ref().is_none_or(|f| k > f))
         .min()
-        .map(|((_, other), at)| Row { other, at })
+        .map(|(core::cmp::Reverse(at), other)| Row { other, at })
 }

@@ -724,27 +724,17 @@ pub(crate) fn next(
     };
     let d = i64::from(bucket.dir == Dir::In);
     let (l, c, dev, o) = match after {
-        Some(a) => {
-            let other = key_of(tx, &a.other)?.unwrap_or(0);
-            let (l, c) = (i64::try_from(a.at.0).unwrap_or(i64::MAX), i64::from(a.at.1));
-            // `after` carries no device: read it from the row it names (lowest if the row is gone).
-            let dev: Vec<u8> = tx
-                .prepare_cached(
-                    "SELECT dev FROM index_edge_adj_v2 WHERE node = ?1 AND scope_other = ?2 AND rel = ?3
-                     AND dir = ?4 AND class_other = ?5 AND at_l = ?6 AND at_c = ?7 AND other = ?8",
-                )
-                .map_err(map)?
-                .query_row((ks[0], ks[1], ks[2], d, ks[3], l, c, other), |r| r.get(0))
-                .optional()
-                .map_err(map)?
-                .unwrap_or_else(|| vec![0; 16]);
-            (l, c, dev, other)
-        }
+        Some(a) => (
+            i64::try_from(a.at.l).unwrap_or(i64::MAX),
+            i64::from(a.at.c),
+            a.at.a.0.to_vec(),
+            key_of(tx, &a.other)?.unwrap_or(0),
+        ),
         None => (i64::MAX, i64::MAX, vec![0xff; 17], 0),
     };
-    let row: Option<(i64, i64, String)> = tx
+    let row: Option<(i64, i64, Vec<u8>, String)> = tx
         .prepare_cached(
-            "SELECT a.at_l, a.at_c, k.text FROM index_edge_adj_v2 a JOIN index_edge_key_v2 k ON k.k = a.other
+            "SELECT a.at_l, a.at_c, a.dev, k.text FROM index_edge_adj_v2 a JOIN index_edge_key_v2 k ON k.k = a.other
              WHERE a.node = ?1 AND a.scope_other = ?2 AND a.rel = ?3 AND a.dir = ?4 AND a.class_other = ?5
                AND (a.at_l < ?6 OR (a.at_l = ?6 AND (a.at_c < ?7
                     OR (a.at_c = ?7 AND (a.dev < ?8 OR (a.dev = ?8 AND a.other > ?9))))))
@@ -752,13 +742,19 @@ pub(crate) fn next(
         )
         .map_err(map)?
         .query_row((ks[0], ks[1], ks[2], d, ks[3], l, c, dev, o), |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
         })
         .optional()
         .map_err(map)?;
-    Ok(row.map(|(l, c, other)| Row {
-        other,
-        at: (l as u64, c as u32),
+    Ok(row.and_then(|(l, c, dev, other)| {
+        Some(Row {
+            other,
+            at: arbitre_core::Stamp {
+                l: l as u64,
+                c: c as u32,
+                a: DeviceId(dev.try_into().ok()?),
+            },
+        })
     }))
 }
 
@@ -781,4 +777,45 @@ pub(crate) fn rows(tx: &Transaction) -> Result<Vec<super::EdgeRow>, StoreError> 
         .map_err(map)?;
     out.sort();
     Ok(out)
+}
+
+/// Violations that already involve the triples a local write may move: the triples it writes and
+/// those of the nodes it writes or withdraws. Taken before the write; the write is refused only
+/// for violations absent from this set.
+pub(crate) fn before(
+    tx: &Transaction,
+    changes: &[arbitre_core::LocalChange],
+) -> Result<Vec<Violation>, StoreError> {
+    let mut ids: BTreeSet<String> = BTreeSet::new();
+    for c in changes
+        .iter()
+        .filter(|c| arbitre_core::touches_edges(&c.record))
+    {
+        match c.record.category.as_str() {
+            kg::TRIPLE => {
+                ids.insert(c.record.id.clone());
+            }
+            kg::NODE => ids.extend(triples_of(tx, &c.record.id)?.into_iter().map(|t| t.id)),
+            _ => {
+                let named = match &c.change {
+                    arbitre_core::Change::Field { name, value } if name.0 == kg::NODE_OF => {
+                        std::str::from_utf8(&value.0).ok().map(str::to_string)
+                    }
+                    _ => None,
+                };
+                let old = tx
+                    .query_row(
+                        "SELECT node FROM index_edge_trace_v2 WHERE id = ?1",
+                        [&c.record.id],
+                        |r| r.get::<_, String>(0),
+                    )
+                    .optional()
+                    .map_err(map)?;
+                for n in named.and_then(|t| json_str(Some(t))).into_iter().chain(old) {
+                    ids.extend(triples_of(tx, &n)?.into_iter().map(|t| t.id));
+                }
+            }
+        }
+    }
+    check(tx, &ids)
 }
