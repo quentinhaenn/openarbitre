@@ -1,0 +1,50 @@
+% Spike: the phase cycle of a work item (crates/agents/src/chantier.rs), written in .law v0.
+% Lines marked GAP use a construct v0 does not have; findings.md says which.
+\domain chantier
+\rigor Full
+
+\transition TR-01 "Life of one phase"
+\initial phase.state = Closed
+\allow phase.state Closed \becomes InProgress
+\allow phase.state InProgress \becomes ToValidate \when phase.pilot = Yes
+% GAP F-3: a bool term alone is not a condition; Yes/No stands in for true/false
+\allow phase.state InProgress \becomes Validated \when phase.pilot = No
+\allow phase.state ToValidate \becomes Validated
+\allow phase.state ToValidate \becomes InProgress
+\allow phase.state Validated \becomes InProgress
+\allow phase.state InProgress \becomes Closed
+\allow phase.state ToValidate \becomes Closed
+\allow phase.state Validated \becomes Closed
+
+\invariant INV-01 "A validated prefix, at most one open phase, the rest closed"
+\forall work_item
+% GAP F-1: needs an ordered collection and quantifiers over it; written as a call
+\ensure cycle_shape(work_item)
+
+\policy POL-01 "Only the pilot decides on a phase"
+\only Pilot \may decide(phase)
+\only Pilot \may reopen(phase)
+\forbid Agent \from decide(phase)
+% Works in v0: data-driven rights go in the \when of a grant
+\only Agent \may submit(phase) \when allowed(role, phase)
+
+\refusal REF-01 "An ended work item takes no transition"
+\when work_item.end != None
+\reject \with chantier_ended
+
+\refusal REF-02 "Submit only from an allowed role, on an open phase"
+\when \not allowed(role, phase) \or phase.state != InProgress
+\reject \with phase_transition_refused
+
+\refusal REF-03 "A note goes with resume or send back only"
+% GAP F-5: no text sort; emptiness is a call
+\when option = Validate \and \not empty(note)
+\reject \with phase_invalid
+
+\refusal REF-04 "A note is at most 500 characters, refused, never cut"
+\when length(note) > 500
+\reject \with phase_invalid
+
+\refusal REF-05 "No merge go before every phase is validated"
+\when \not all_validated(work_item)
+\reject \with phase_not_validated
