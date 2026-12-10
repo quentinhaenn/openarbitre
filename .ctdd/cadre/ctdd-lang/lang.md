@@ -54,7 +54,8 @@ WYSIWYG editor, PlantUML projection of a law, LLM-generated documentation, trans
 - A **value** is a capitalized word (`Signed`, `Pilot`, `Production`): a member of an enumeration.
 - A **literal** is a number with an optional unit: `12`, `1.50`, `50%`, `2h`, `30d`, `500ms`.
 - An **id** follows the primitive: `INV-01`, `REF-01`, `POL-01`, `TR-01`, `TMP-01`, `PROP-01`, `DEG-01`. The prefix is fixed by the primitive; ids are unique in a domain.
-- A **title** is a double-quoted string after the id; it is documentation, outside the hash.
+- A **title** is a double-quoted string after the id, on the id's line, with no `"` inside; it is documentation, outside the hash.
+- **Block end, precisely.** The lexer reads line by line. A comment line is dropped before anything else: it never ends a block and never shows in a span. A title is the only string and cannot cross a line, so a `\` inside a title is text, never a keyword. Every token keeps its `(line, column)` span in the source file, comments included in the count, so an error points at the line the human sees.
 
 # 4. Grammar
 
@@ -162,6 +163,8 @@ The members of an enumeration are the values the law mentions for that term (clo
 
 `\except` and `\unless` remove cases from a rule: they are a guard, not an exception to an absolute. `\allow` is closed-world: a transition that no `\allow` names is forbidden; `\forbid` in a transition is a second, explicit statement, checked for contradiction with the `\allow`s. `\only ... \may` is fail-closed: an actor not named may not act. `\was` reads the state before the action, `\becomes` the state after, `\changes` means after differs from before.
 
+**No arithmetic in v1.** An expression compares operands or calls a term; it never adds or multiplies. A computation the law needs is a called term (`price(request, stock_a)`) resolved to code. So `decimal` needs no arithmetic rule: two decimals compare exactly, both scaled to the larger precision. Whether the law should gain `+ - * /` is open (section 11).
+
 # 5. Closed lexicon
 
 | Class | Keywords |
@@ -235,7 +238,9 @@ One file per domain, deterministic (sorted, no time stamps), same lexical family
 
 ## 9.1 Static, at `compile`
 
-Lexicon, grammar, sorts, names (7.1), enum members, unique ids, traceability (every rule has at least one check; every tagged check names an existing rule), drift (a rule whose hash differs from the committed `.spec` is `SPEC_DRIFT` until compiled again), and model checking (9.3).
+The passes run in a fixed order, each on the output of the one before: (1) lex and parse; (2) sorts, from the law alone; (3) model checking, which needs only sorts; (4) name resolution against the codegraph index; (5) traceability and drift, which need resolution. Passes 1 to 3 need no index: they run on a `.law` with no code yet, and their errors come first. Pass 4 checks the inferred sorts against the resolved symbols (an `enum` term must resolve to an enum, a `percent` or `decimal` to a numeric type).
+
+What is checked: lexicon, grammar, sorts, names (7.1), enum members, unique ids, traceability (every rule has at least one check; every tagged check names an existing rule), drift (a rule whose hash differs from the committed `.spec` is `SPEC_DRIFT` until compiled again), and model checking (9.3).
 
 ## 9.2 Dynamic, at `verify`
 
@@ -265,7 +270,7 @@ Attack strategy by primitive (what the generated obligation demands of the check
 
 ## 9.3 Model checking, at `compile`
 
-For each domain, the state is the product of the enum terms that appear in `\transition` and `\temporal` rules. From the `\initial` states, a breadth-first search follows every `\allow` and every `\then` of a temporal rule. Findings: a state never reached (`unreachable`), a reached state with no way out that no rule marks final (`dead_end`), an `\allow` and a `\forbid` on the same move (`contradiction`), an `\invariant` over enum terms false in a reached state (`invariant_broken`, with the path that reaches it). Above 10^6 states the check stops with `state_space_too_large`, never silently. A domain without `\initial` is not explored (warning).
+For each domain, the state is the product of the enum terms that appear in `\transition` and `\temporal` rules. From the `\initial` states, a breadth-first search follows every `\allow` and every `\then` of a temporal rule. State variables are the full paths: `quote.status` and `go_gesture.status` are two variables, each over the members the law names for it. A guard that is not a comparison of enum paths with values (a call such as `validated_by(Pilot)`, a numeric comparison) is abstracted as unknown: both outcomes are explored. A deadline is an event that may happen in any state where its rule is armed. The exploration thus over-approximates: `unreachable` and `contradiction` are certain; `invariant_broken` comes with its path, which may go through an abstracted guard, and is then reported as a warning that names that guard. Findings: a state never reached (`unreachable`); reached states with no way out, listed in the `.spec` as `\terminal` lines for the reviewer (there is no keyword to declare a final state: a terminal state is a fact to read, not an error); an `\allow` and a `\forbid` on the same move (`contradiction`), an `\invariant` over enum terms false in a reached state (`invariant_broken`, with the path that reaches it). Above 10^6 states the check stops with `state_space_too_large`, never silently. A domain without `\initial` is not explored (warning).
 
 # 10. What the C-TDD chantier gets
 
@@ -273,7 +278,7 @@ For each domain, the state is the product of the enum terms that appear in `\tra
 - **`skeleton_lock`**: at the end of the skeleton phase, `lock` records the `body_hash` (codegraph) of every tagged red test in the story's `state.json`; the coder's diff may not change one (the existing guard `git diff --name-only` becomes a hash check, finer than a file).
 - **Compiled contract for Decision-Diff**: for a story, the rules it adds or changes (hash diff of the `.spec`) and the symbols they resolve to; Decision-Diff flags a changed symbol whose rule has no changed check.
 
-Crates: `crates/ctdd` (pure; lexer, parser, AST, hash, sorts, resolution against a symbol table given by the caller, model checker, `.spec` printer, verdicts from hit lines), the runtime `law::when` in the same crate behind a `rt` feature, wiring in `crates/cli` (`arbitre law ...`) and in the agents' submit prechecks. The crate depends on no module; codegraph data comes in through a port.
+Crates: `crates/ctdd` (pure; lexer, parser, AST, hash, sorts, resolution against a symbol table given by the caller, model checker, `.spec` printer, verdicts from hit lines), the runtime `law::when` in the same crate behind a `rt` feature, wiring in `crates/cli` (`arbitre law ...`) and in the agents' submit prechecks. The crate depends on no module; codegraph data comes in through a port. It does no I/O: running the tests and reading `target/law-hits/` are the CLI's (`arbitre law verify`), which hands the crate the hit lines. The `rt` runtime runs inside the test process and is the only code that writes a file.
 
 # 11. Open questions
 
@@ -282,3 +287,6 @@ Crates: `crates/ctdd` (pure; lexer, parser, AST, hash, sorts, resolution against
 3. **Minimum activations**: 1 by default, set per domain by `\rigor`? (Proposal: `Full` 10, `Std` 3, `Gen` 1.)
 4. **`\policy` actors**: the values `Pilot`, `Agent`, ... resolve to the core `Principal` of chantier 1. Fixed list or any enum?
 5. **Lock on the law**: once the skeleton is locked, may the coder's session change the `.law`? (Proposal: no; a `.law` change reopens the plan.)
+6. **Arithmetic in the law** (4.4): none in v1, computations are called terms. Add `+ - * /` on `int`, `decimal`, `percent`, `duration`, with an exact rounding rule?
+
+Outside review of v0 (2026-12-10): agrees with proposals 1 (per domain), 2 (new stories only, no migration of past ones), 3 (graduated by `\rigor`), 5 (law locked; the coder reports `blocked`), and for 4 prefers names resolved through a registry rather than fixed in the parser.
