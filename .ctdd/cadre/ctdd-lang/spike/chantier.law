@@ -18,7 +18,8 @@
 \invariant INV-01 "A validated prefix, at most one open phase, the rest closed"
 \forall work_item \forall p \in work_item.phases \forall q \in work_item.phases
 \ensure (p \precedes q \and q.state != Closed \implies p.state = Validated)
-\and count(x \in work_item.phases : x.state \in [InProgress, ToValidate]) <= 1
+\and (count(x \in work_item.phases : x.state != Validated) = 0
+\or count(x \in work_item.phases : x.state \in [InProgress, ToValidate]) = 1)
 
 \policy POL-01 "Only the pilot decides on a phase"
 \only Pilot \may decide(phase)
