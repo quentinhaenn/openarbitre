@@ -11,9 +11,9 @@ use rusqlite::{Transaction, params_from_iter};
 use super::{clock, edge, load_record, map};
 
 /// Version in the name: a new layout is a new table, the old one is dropped and rebuilt.
-const TABLE: &str = "index_knowledge_v1";
+const TABLE: &str = "index_knowledge_v2";
 
-const CREATE: &str = "CREATE VIRTUAL TABLE index_knowledge_v1 USING fts5(
+const CREATE: &str = "CREATE VIRTUAL TABLE index_knowledge_v2 USING fts5(
     text, id UNINDEXED, partition UNINDEXED, withdrawn UNINDEXED,
     tokenize = 'trigram remove_diacritics 1')";
 
@@ -26,6 +26,7 @@ const MIN_TERM: usize = 3;
 /// Creates the table and fills it from the log when it is missing; drops other versions. Returns
 /// whether it was rebuilt: the `kg-node` entries then wait for `ensure_nodes`, after the edge index.
 pub(crate) fn ensure(conn: &mut rusqlite::Connection) -> Result<bool, StoreError> {
+    drop_facets(conn)?;
     let present = |tx: &Transaction| -> Result<bool, StoreError> {
         let n: i64 = tx
             .query_row(
@@ -59,6 +60,29 @@ pub(crate) fn ensure(conn: &mut rusqlite::Connection) -> Result<bool, StoreError
     tx.execute_batch(CREATE).map_err(map)?;
     tx.commit().map_err(map)?;
     Ok(true)
+}
+
+/// Drops the inert v1 `index_facet_v*` tables.
+fn drop_facets(conn: &mut rusqlite::Connection) -> Result<(), StoreError> {
+    const FIND: &str = "SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE 'index\\_facet\\_v%' ESCAPE '\\'";
+    let find = |tx: &Transaction| -> Result<Vec<String>, StoreError> {
+        tx.prepare(FIND)
+            .map_err(map)?
+            .query_map([], |r| r.get(0))
+            .map_err(map)?
+            .collect::<Result<_, _>>()
+            .map_err(map)
+    };
+    // A deferred read first: an open with nothing to drop takes no write lock.
+    if find(&conn.transaction().map_err(map)?)?.is_empty() {
+        return Ok(());
+    }
+    let tx = Transaction::new(conn, rusqlite::TransactionBehavior::Immediate).map_err(map)?;
+    for name in find(&tx)? {
+        tx.execute_batch(&format!("DROP TABLE IF EXISTS \"{name}\""))
+            .map_err(map)?;
+    }
+    tx.commit().map_err(map)
 }
 
 /// Fills the `kg-node` entries after a rebuild; the edge index must be ready.

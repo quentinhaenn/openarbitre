@@ -128,6 +128,7 @@ mod tests {
             name: name.into(),
             environment: "dev".into(),
             repos: repos.iter().map(|r| (*r).into()).collect(),
+            names: vec![],
         }
     }
 

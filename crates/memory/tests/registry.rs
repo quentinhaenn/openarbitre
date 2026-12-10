@@ -118,3 +118,60 @@ fn a_project_cannot_be_named_global() {
     assert_eq!(refused(e), "memory_invalid");
     assert!(ready(ops::projects(&f.store)).unwrap().is_empty());
 }
+
+// --- stable repository names (chantier 3 follow-up 1) ---
+
+fn set_named(f: &Fx, project: &str, repos: &[&str], names: &[&str]) -> Result<(), Failure> {
+    let strings = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    ready(ops::set_project_named(
+        &f.store,
+        &f.ctx("n", Author::UiUser),
+        project,
+        "employer",
+        &strings(repos),
+        &strings(names),
+    ))
+}
+
+#[test]
+fn a_repository_name_defaults_to_the_folder_and_is_stored() {
+    let f = fx();
+    set_named(&f, "a", &["/work/core-api", "/work/web/"], &["", "site"]).unwrap();
+    let p = ready(ops::project(&f.store, "a")).unwrap().unwrap();
+    assert_eq!(p.repos, ["/work/core-api", "/work/web/"]);
+    assert_eq!(p.names, ["core-api", "site"]);
+    assert_eq!(p.name_of("/work/core-api").as_deref(), Some("core-api"));
+    assert_eq!(p.name_of("/work/other"), None);
+    assert_eq!(p.path_of("site"), Some("/work/web/"));
+    assert_eq!(p.path_of("web"), None);
+}
+
+#[test]
+fn a_repository_name_survives_a_change_of_its_path() {
+    let f = fx();
+    set_named(&f, "a", &["/old/place/x"], &["core"]).unwrap();
+    set_named(&f, "a", &["/new/place/y"], &["core"]).unwrap();
+    let p = ready(ops::project(&f.store, "a")).unwrap().unwrap();
+    assert_eq!(p.names, ["core"]);
+    assert_eq!(p.path_of("core"), Some("/new/place/y"));
+    assert_eq!(p.name_of("/old/place/x"), None);
+}
+
+#[test]
+fn two_repositories_of_a_project_may_not_share_a_name() {
+    let f = fx();
+    for (repos, names) in [
+        (["/a/x", "/b/x"], ["", ""]),
+        (["/a/x", "/b/y"], ["u", "u"]),
+        (["/a/x", "/b/y"], ["y", ""]),
+    ] {
+        let e = set_named(&f, "a", &repos, &names).unwrap_err();
+        assert_eq!(refused(e), "memory_repo_name_taken", "{repos:?} {names:?}");
+    }
+    assert!(ready(ops::projects(&f.store)).unwrap().is_empty());
+    // Boundary: the same name in two projects, and a names list of the wrong length.
+    set_named(&f, "a", &["/a/x"], &[""]).unwrap();
+    set_named(&f, "b", &["/b/x"], &[""]).unwrap();
+    let e = set_named(&f, "c", &["/c/x", "/c/y"], &["only-one"]).unwrap_err();
+    assert_eq!(refused(e), "memory_invalid");
+}

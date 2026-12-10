@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 
 use arbitre_core::{ActionError, Author, Clock, ItemApplyError, Store, StoreError};
 
-use crate::record::{ENVIRONMENTS, Out, PROJECT, Project, decode_project, record};
+use crate::record::{ENVIRONMENTS, Out, PROJECT, Project, decode_project, folder_name, record};
 
 pub type Failure = ItemApplyError;
 
@@ -61,6 +61,20 @@ pub async fn set_project<S: Store>(
     environment: &str,
     repos: &[String],
 ) -> Result<(), Failure> {
+    set_project_named(store, ctx, name, environment, repos, &[]).await
+}
+
+/// As `set_project`, with the stable name of each repository: `names[i]` names `repos[i]`, empty
+/// for the folder name of the path. Two repositories of a project may not share a name
+/// (`memory_repo_name_taken`); `names` is as long as `repos` (`memory_invalid`).
+pub async fn set_project_named<S: Store>(
+    store: &S,
+    ctx: &Ctx<'_>,
+    name: &str,
+    environment: &str,
+    repos: &[String],
+    names: &[String],
+) -> Result<(), Failure> {
     let bad = |why: &str| refuse("memory_invalid", why);
     if name.trim().is_empty() || name.contains(':') || name == crate::record::GLOBAL {
         return Err(bad("the project name is empty, has a `:` or is `global`"));
@@ -71,6 +85,30 @@ pub async fn set_project<S: Store>(
     if repos.is_empty() || repos.iter().any(|r| r.is_empty() || r.contains(':')) {
         return Err(bad("repositories are non-empty names without `:`"));
     }
+    if !names.is_empty() && names.len() != repos.len() {
+        return Err(bad("names and repositories are as long as each other"));
+    }
+    let finals: Vec<String> = repos
+        .iter()
+        .enumerate()
+        .map(|(i, r)| match names.get(i) {
+            Some(n) if !n.is_empty() => n.clone(),
+            _ => folder_name(r),
+        })
+        .collect();
+    if finals.iter().any(|n| n.is_empty() || n.contains(':')) {
+        return Err(bad("repository names are non-empty without `:`"));
+    }
+    if let Some(n) = finals
+        .iter()
+        .enumerate()
+        .find_map(|(i, n)| finals[..i].contains(n).then_some(n))
+    {
+        return Err(refuse(
+            "memory_repo_name_taken",
+            format!("two repositories of the project are named {n:?}"),
+        ));
+    }
     for other in projects(store).await?.iter().filter(|p| p.name != name) {
         if let Some(r) = repos.iter().find(|r| other.repos.contains(r)) {
             return Err(refuse(
@@ -80,7 +118,7 @@ pub async fn set_project<S: Store>(
         }
     }
     let mut out = Out::new(ctx.author);
-    out.project(name, environment, repos);
+    out.project(name, environment, repos, &finals);
     store.apply_local(ctx.clock.now(), &out.changes).await?;
     Ok(())
 }

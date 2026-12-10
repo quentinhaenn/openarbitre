@@ -46,6 +46,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     word("name", "Project name.", true),
                     word("environment", "employer or personal.", true),
                     prop("repos", "Repositories.", true, list(string(None))),
+                    prop(
+                        "names",
+                        "Stable name of each repository, same order as `repos`.",
+                        true,
+                        list(string(None)),
+                    ),
                     flag("readable", "Every repository is an existing directory."),
                 ],
             )],
@@ -66,6 +72,10 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "Repositories, none in another project.",
                     true,
                     list(string(None)),
+                ),
+                many(
+                    "names",
+                    "Stable name of each repository (`sym:<name>:..`), same order as `repos`; empty for the folder name.",
                 ),
             ],
             vec![word("name", "Project name.", true)],
@@ -153,6 +163,7 @@ fn project_list(env: &Env<'_>) -> Result<Value, ActionError> {
             ("name", s(&p.name)),
             ("environment", s(&p.environment)),
             ("repos", list_of(&p.repos)),
+            ("names", list_of(&p.names)),
             (
                 "readable",
                 Value::Bool(p.repos.iter().all(|r| Path::new(r).is_dir())),
@@ -166,12 +177,13 @@ fn project_set(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let name = text(input, "name").unwrap_or_default();
     let environment = text(input, "environment").unwrap_or_default();
     let ctx = Ctx::new(env.clock, env.author, "");
-    run(ops::set_project(
+    run(ops::set_project_named(
         env.store,
         &ctx,
         name,
         environment,
         &strings(input, "repos"),
+        &strings(input, "names"),
     ))?;
     Ok(object([("name", s(name))]))
 }

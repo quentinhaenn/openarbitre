@@ -160,7 +160,7 @@ fn index_version_bump_rebuilds_on_open() {
     Connection::open(&path)
         .unwrap()
         .execute_batch(
-            "DROP TABLE index_knowledge_v1; CREATE VIRTUAL TABLE index_knowledge_v0 USING fts5(x)",
+            "DROP TABLE index_knowledge_v2; CREATE VIRTUAL TABLE index_knowledge_v0 USING fts5(x)",
         )
         .unwrap();
     let options = Options {

@@ -26,7 +26,7 @@ Core `Deleted` is final, `set_status` is creator-only and core edges join work i
 
 ## Search
 
-- **Tokenizer**: FTS5 `trigram remove_diacritics 1`, in table `index_knowledge_v1` (`text`, unindexed `id`, `partition`, `withdrawn`). Indexed text: the statement and the kind names.
+- **Tokenizer**: FTS5 `trigram remove_diacritics 1`, in table `index_knowledge_v2` (`text`, unindexed `id`, `partition`, `withdrawn`). Indexed text: the statement and the kind names.
 - **Words**: OR-ed; a word of more than 6 characters is also searched cut to 6 ("authentification" finds "authentifier"). Words under 3 characters need a scan of the partition (`instr`), used only when the query has no longer word. `ponytail:` no stemmer; embeddings after V1.
 - **Ranking**: BM25, order `(score, id)`; the cursor is the last hit's `(score bits, id)`. Page size 20.
 - **Partition inside the query**: the frame's `search(module, category, query, limit)` had no scope, so a top-N filtered afterwards would drop results and break pages. The port takes the partition and `include_withdrawn`, and has no `module`/`category` (the adapter indexes one category). The wiring still re-reads the scope of every id returned (defence in depth).

@@ -192,16 +192,23 @@ impl Fx {
 
     /// A started agent session of repository `p`.
     fn session(&self, id: &str) {
+        self.session_of(id, None);
+    }
+
+    /// A started session of repository `p`; `orchestrates` is the project it orchestrates
+    /// (`orchestrator::MY_AGENT` for my agent).
+    fn session_of(&self, id: &str, orchestrates: Option<&str>) {
         let record = RecordId {
             module: "agents".into(),
             category: "session".into(),
             id: id.into(),
         };
         let digest = hex(&Sha256::digest(TOKEN.as_bytes()));
-        let fields = [
+        let mut fields = vec![
             ("repo", self.p.to_str().unwrap()),
             ("digest", digest.as_str()),
         ];
+        fields.extend(orchestrates.map(|o| ("orchestrates", o)));
         let changes: Vec<LocalChange> = fields
             .iter()
             .map(|(k, v)| LocalChange {
@@ -609,7 +616,7 @@ fn only_the_pilot_answers_a_question() {
 #[test]
 fn context_for_the_worked_example_reports_reasons_and_real_freshness() {
     let f = fx("context", true);
-    let symbol = format!("sym:{}:rust:fx::a::reconcile", f.p.display());
+    let symbol = "sym:p:rust:fx::a::reconcile".to_string(); // repository `p`: the folder name
     let d1 = f.add("decision", "Ids are never reused", Some("P"), &[]);
     let d2 = f.add(
         "decision",
@@ -655,6 +662,140 @@ fn context_for_the_worked_example_reports_reasons_and_real_freshness() {
     git(&f.p, &["add", "-A"]);
     assert_eq!(picks(&f)[0], row(&f1, "symbol", "unresolved"));
     // Wrong case: report `fresh` without reading codegraph, or compare against the file instead of the symbol.
+}
+
+/// Chantier 3 follow-up 1: anchors carry the repository name of the registry, never its path.
+#[test]
+fn anchors_are_named_by_the_registry_name_never_the_path() {
+    let f = fx("names", true);
+    let declare = |names: Value| {
+        let input = obj(&[
+            ("name", s("P")),
+            ("environment", s("employer")),
+            ("repos", strs(&[f.p.to_str().unwrap()])),
+            ("names", names),
+        ]);
+        ok(f.run(&pilot(), "arbitre.memory.project.set", input))
+    };
+    declare(strs(&["core"]));
+    let listed = ok(f.run(&pilot(), "arbitre.memory.project.list", obj(&[])));
+    let Value::List(all) = get(&listed, "projects") else {
+        panic!("a list")
+    };
+    let p = all.iter().find(|p| text(p, "name") == "P").expect("P");
+    assert_eq!(get(p, "names"), strs(&["core"]));
+
+    let symbol = "sym:core:rust:fx::a::reconcile";
+    let file = "file:core:src/a.rs";
+    let by_symbol = f.add(
+        "finding",
+        "reconcile drops the id",
+        Some("P"),
+        &[&format!("concerns:{symbol}")],
+    );
+    let by_file = f.add(
+        "finding",
+        "a.rs has no tests",
+        Some("P"),
+        &[&format!("concerns:{file}")],
+    );
+    let state = |seed: (&str, &str)| {
+        let v = ok(f.call(&pilot(), "context-for", &[(seed.0, strs(&[seed.1]))]));
+        rows(&v, "picks", &["id", "freshness"])
+    };
+    assert_eq!(
+        state(("symbols", symbol)),
+        [[by_symbol.clone(), "fresh".into()]]
+    );
+    assert_eq!(state(("files", file)), [[by_file.clone(), "fresh".into()]]);
+    // The file changes: both anchors are checked against it by name.
+    std::fs::write(
+        f.p.join("src/a.rs"),
+        A_RS.replace("{ helper(b) }", "{ helper(b) + 1 }"),
+    )
+    .unwrap();
+    git(&f.p, &["add", "-A"]);
+    assert_eq!(state(("files", file)), [[by_file, "to_recheck".into()]]);
+    assert_eq!(
+        state(("symbols", symbol)),
+        [[by_symbol.clone(), "to_recheck".into()]]
+    );
+    // An id built on the absolute path no longer resolves.
+    let by_path = format!("sym:{}:rust:fx::a::reconcile", f.p.display());
+    let stale = f.add(
+        "finding",
+        "named by path",
+        Some("P"),
+        &[&format!("concerns:{by_path}")],
+    );
+    let v = ok(f.call(&pilot(), "context-for", &[("symbols", strs(&[&by_path]))]));
+    assert_eq!(
+        rows(&v, "picks", &["id", "freshness"]),
+        [[stale, "unresolved".into()]]
+    );
+}
+
+// ---- Chantier 3 follow-up 2: my agent reads everything and writes nothing
+
+#[test]
+fn my_agent_reads_every_scope_of_every_environment_and_writes_none() {
+    let f = fx("my-agent", true);
+    let home = f.p.parent().unwrap().join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    ok(f.run(
+        &pilot(),
+        "arbitre.memory.project.set",
+        obj(&[
+            ("name", s("H")),
+            ("environment", s("personal")),
+            ("repos", strs(&[home.to_str().unwrap()])),
+        ]),
+    ));
+    f.session_of("sess-my", Some(arbitre_agents::orchestrator::MY_AGENT));
+    let in_p = f.add("decision", "needle of project p", Some("P"), &[]);
+    let in_q = f.add("decision", "needle of project q", Some("Q"), &[]);
+    let in_h = f.add("decision", "needle of project h", Some("H"), &[]);
+    let in_env = f.add("decision", "needle of the environment", None, &[]);
+    let me = agent("sess-my");
+    let found = ok(f.call(&me, "search", &[("words", s("needle"))]));
+    assert_eq!(
+        ids(&found, "results"),
+        sorted(vec![
+            in_p.clone(),
+            in_q.clone(),
+            in_h.clone(),
+            in_env.clone()
+        ])
+    );
+    for id in [&in_p, &in_q, &in_h, &in_env] {
+        assert_eq!(text(&ok(f.call(&me, "read", &[("id", s(id))])), "id"), *id);
+    }
+    // Every write is refused, whatever the scope named.
+    for scope in [
+        ("project", "P"),
+        ("project", "Q"),
+        ("project", "H"),
+        ("environment", "employer"),
+    ] {
+        let input = [
+            ("class", s("decision")),
+            ("statement", s("by my agent")),
+            ("links", strs(&[])),
+            (scope.0, s(scope.1)),
+        ];
+        assert_eq!(
+            refused(f.call(&me, "node.add", &input)),
+            "kg_scope_forbidden",
+            "{scope:?}"
+        );
+    }
+    assert_eq!(
+        refused(f.call(&me, "withdraw", &[("id", s(&in_q))])),
+        "kg_scope_forbidden"
+    );
+    // Boundary: a plain session of `p` still sees its own project only.
+    let plain = ok(f.call(&agent("sess-p"), "search", &[("words", s("needle"))]));
+    assert_eq!(ids(&plain, "results"), sorted(vec![in_p, in_env]));
 }
 
 // ---- T-2: Questions from merged writes
