@@ -4,8 +4,11 @@ extern crate alloc;
 
 pub mod ast;
 pub mod canon;
+pub mod check;
 pub mod diag;
 pub mod lex;
+pub mod model;
 pub mod parse;
+pub mod sort;
 
 pub use diag::Diagnostic;

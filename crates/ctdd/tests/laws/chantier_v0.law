@@ -1,0 +1,49 @@
+% chantier.law with the v0 per-phase TR-01 (no compound moves, all phases Closed at start): INV-01 breaks at length 1.
+\domain chantier
+\rigor Full
+
+\transition TR-01 "Life of the phases of a work item, per phase (v0)"
+\forall phase \in work_item.phases
+\initial phase.state = Closed
+\allow phase.state Closed \becomes InProgress
+\allow phase.state InProgress \becomes ToValidate \when phase.pilot
+\allow phase.state InProgress \becomes Validated \when \not phase.pilot
+\allow phase.state ToValidate \becomes Validated
+\allow phase.state ToValidate \becomes InProgress
+\allow phase.state Validated \becomes InProgress
+\allow phase.state InProgress \becomes Closed
+\allow phase.state ToValidate \becomes Closed
+\allow phase.state Validated \becomes Closed
+
+\invariant INV-01 "A validated prefix, at most one open phase, the rest closed"
+\forall work_item \forall p \in work_item.phases \forall q \in work_item.phases
+\ensure (p \precedes q \and q.state != Closed \implies p.state = Validated)
+\and (count(x \in work_item.phases : x.state != Validated) = 0
+\or count(x \in work_item.phases : x.state \in [InProgress, ToValidate]) = 1)
+
+\policy POL-01 "Only the pilot decides on a phase"
+\only Pilot \may decide(phase)
+\only Pilot \may reopen(phase)
+\forbid Agent \from decide(phase)
+% Works in v0: data-driven rights go in the \when of a grant
+\only Agent \may submit(phase) \when allowed(role, phase)
+
+\refusal REF-01 "An ended work item takes no transition"
+\when work_item.end != None
+\reject \with chantier_ended
+
+\refusal REF-02 "Submit only from an allowed role, on an open phase"
+\when \not allowed(role, phase) \or phase.state != InProgress
+\reject \with phase_transition_refused
+
+\refusal REF-03 "A note goes with resume or send back only"
+\when option = Validate \and \not empty(note)
+\reject \with phase_invalid
+
+\refusal REF-04 "A note is at most 500 characters, refused, never cut"
+\when length(note) > 500
+\reject \with phase_invalid
+
+\refusal REF-05 "No merge go before every phase is validated"
+\when \not all_validated(work_item)
+\reject \with phase_not_validated
