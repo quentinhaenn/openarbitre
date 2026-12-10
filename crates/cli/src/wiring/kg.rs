@@ -3,16 +3,34 @@
 //! Rules and stored formats: `arbitre_memory::kg`; here the surface, the caller's reach, the
 //! `Facts` and `Anchors` adapters and the Questions raised by merged writes.
 
-use arbitre_core::{ActionDescriptor, ActionError, Schema, Value};
-use arbitre_memory::kg::Scope;
-use arbitre_memory::kg::context::Anchors;
-use arbitre_memory::kg::fact::NodeFact;
-use arbitre_memory::kg::tbox::{Class, Rel};
-use arbitre_memory::kg::validate::Facts;
-use arbitre_sqlite::SqliteStore;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::Path;
 
-use super::memory::{flag, many, nested, pilot, word};
-use super::{Env, action, list, mutating, prop, string};
+use arbitre_codegraph::{EXTRACTOR_VERSION, Project as CodeGraph, blob_sha, index_tree};
+use arbitre_core::{
+    ActionDescriptor, ActionError, Author, Bucket, ConstraintKind, Dir, EdgeIndex, Hit, Schema,
+    Status, Store, TextIndex, TextQuery, Value, normal_form, scope_key,
+};
+use arbitre_diff::repo;
+use arbitre_memory::kg::automata::{self, START};
+use arbitre_memory::kg::context::{Anchors, context_for};
+use arbitre_memory::kg::fact::{
+    self, By, Fact, NODE, NodeFact, TRIPLE, TraceFact, TripleFact, decode_node, decode_triple,
+    record, triple_id,
+};
+use arbitre_memory::kg::tbox::{Class, Polarity, Rel};
+use arbitre_memory::kg::validate::{self, Facts};
+use arbitre_memory::kg::{Refusal, Scope, reach, refs::Ref, search::search};
+use arbitre_memory::ops;
+use arbitre_memory::record::{ENVIRONMENTS, MODULE, Project};
+use arbitre_sqlite::SqliteStore;
+use sha2::{Digest, Sha256};
+
+use super::memory::{flag, many, nested, pilot, same_dir, seed, session, strings, word};
+use super::{Env, action, list, mutating, object, prop, string, text};
+use crate::modules::code;
+use crate::store::{block_on, map_apply, wait};
 
 /// Every action of this module, for the foundation's dispatch.
 pub const NAMES: [&str; 13] = [
@@ -306,63 +324,876 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     ]
 }
 
-/// Runs an action on a conforming input. Before any action, merged violations become Questions
-/// (`raise_questions`): no store hook exists for a merge, so the module checks on every call.
+/// Page size of `search`; a neighbourhood or a lineage is capped at `WALK_CAP` nodes.
+const PAGE: usize = 20;
+const WALK_CAP: usize = 200;
+
+/// Runs an action on a conforming input. `question.*` first turns merged violations into
+/// Questions (`raise_questions`): no store hook exists for a merge, and `violations()` scans the
+/// graph, so only the actions that show Questions pay for it.
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
-    let _ = (name, &input, env);
-    todo!("ST-122 T-1: raise_questions, then the action")
+    if name.starts_with("arbitre.kg.question.") {
+        raise_questions(env.store, env.clock.now())?;
+    }
+    let cx = Ctx::new(env)?;
+    match name {
+        "arbitre.kg.node.add" => cx.node_add(&input),
+        "arbitre.kg.link" => cx.link(&input, true),
+        "arbitre.kg.unlink" => cx.link(&input, false),
+        "arbitre.kg.supersede" => cx.supersede(&input),
+        "arbitre.kg.withdraw" => cx.trace(&input, true),
+        "arbitre.kg.restore" => cx.trace(&input, false),
+        "arbitre.kg.read" => cx.read(&input),
+        "arbitre.kg.search" => cx.search(&input),
+        "arbitre.kg.context-for" => cx.context_for(&input),
+        "arbitre.kg.lineage" => cx.lineage(&input),
+        "arbitre.kg.question.list" => cx.question_list(&input),
+        "arbitre.kg.question.show" => cx.question_show(&input),
+        "arbitre.kg.question.answer" => cx.question_answer(&input),
+        _ => unreachable!("dispatch routes kg::NAMES only"),
+    }
+}
+
+fn refused(r: Refusal) -> ActionError {
+    ActionError::refusal(r.id, r.detail)
+}
+
+fn not_found(id: &str) -> ActionError {
+    ActionError::refusal("kg_not_found", format!("no node {id}"))
+}
+
+fn s(x: &str) -> Value {
+    Value::Str(x.into())
+}
+
+/// The first `n` characters of `x`.
+fn clip(x: &str, n: usize) -> String {
+    x.chars().take(n).collect()
+}
+
+/// One call: who acts, the declared projects, the project an agent is bound to, what it reads.
+struct Ctx<'a> {
+    env: &'a Env<'a>,
+    projects: Vec<Project>,
+    bound: Option<Project>,
+    readable: Vec<Scope>,
+}
+
+impl<'a> Ctx<'a> {
+    fn new(env: &'a Env<'a>) -> Result<Self, ActionError> {
+        let projects = wait(ops::projects(env.store))?;
+        let bound = match session(env)? {
+            Some(me) => projects
+                .iter()
+                .find(|p| p.repos.iter().any(|r| same_dir(r, &me.repo)))
+                .cloned(),
+            None => None,
+        };
+        let environments: Vec<&str> = match (env.principal.session(), &bound) {
+            (Some(_), Some(b)) => vec![b.environment.as_str()],
+            (Some(_), None) => vec![],
+            (None, _) => ENVIRONMENTS.to_vec(),
+        };
+        let mut readable: Vec<Scope> = Vec::new();
+        for e in environments {
+            let names: Vec<String> = projects
+                .iter()
+                .filter(|p| p.environment == e)
+                .map(|p| p.name.clone())
+                .collect();
+            let own = bound.as_ref().map(|b| b.name.as_str());
+            readable.extend(reach::readable(&env.principal, own, e, &names));
+        }
+        readable.sort();
+        readable.dedup();
+        Ok(Self {
+            env,
+            projects,
+            bound,
+            readable,
+        })
+    }
+
+    fn store(&self) -> &SqliteStore {
+        self.env.store
+    }
+
+    fn facts(&self) -> StoreFacts<'_> {
+        StoreFacts {
+            store: self.store(),
+        }
+    }
+
+    fn keys(&self) -> Vec<String> {
+        self.readable
+            .iter()
+            .map(|c| scope_key(&c.environment, c.project.as_deref()))
+            .collect()
+    }
+
+    fn anchors(&self) -> CodeAnchors {
+        let repos = self
+            .projects
+            .iter()
+            .filter(|p| {
+                self.readable
+                    .contains(&Scope::project(&p.environment, &p.name))
+            })
+            .flat_map(|p| p.repos.clone())
+            .collect();
+        CodeAnchors::new(repos)
+    }
+
+    fn by(&self) -> Result<By, ActionError> {
+        By::of(&self.env.principal).ok_or_else(|| {
+            refused(Refusal {
+                id: reach::SCOPE_FORBIDDEN,
+                detail: "this caller may not write".into(),
+            })
+        })
+    }
+
+    /// A stored node the caller may read; `None` hides the rest (existence is not revealed).
+    fn visible(&self, id: &str) -> Option<NodeFact> {
+        self.facts()
+            .node(id)
+            .filter(|n| self.readable.contains(&n.scope))
+    }
+
+    fn must_see(&self, id: &str) -> Result<NodeFact, ActionError> {
+        self.visible(id).ok_or_else(|| not_found(id))
+    }
+
+    fn may_write(&self, scope: &Scope) -> Result<(), ActionError> {
+        let own = self.bound.as_ref().map(|b| b.name.as_str());
+        reach::may_write(&self.env.principal, own, Some(scope)).map_err(refused)
+    }
+
+    /// Where a new node goes: the `project` or `environment` named, else the agent's project.
+    fn write_scope(&self, input: &Value) -> Result<Scope, ActionError> {
+        let forbidden = |detail: &str| {
+            refused(Refusal {
+                id: reach::SCOPE_FORBIDDEN,
+                detail: detail.into(),
+            })
+        };
+        let environment = text(input, "environment");
+        let scope = match text(input, "project") {
+            Some(name) => {
+                let p = self
+                    .projects
+                    .iter()
+                    .find(|p| p.name == name)
+                    .ok_or_else(|| forbidden("unknown project"))?;
+                if environment.is_some_and(|e| e != p.environment) {
+                    return Err(forbidden("the project is in another environment"));
+                }
+                Some(Scope::project(&p.environment, &p.name))
+            }
+            None => match (environment, &self.bound) {
+                (Some(e), _) => Some(Scope::env(e)),
+                (None, Some(b)) => Some(Scope::project(&b.environment, &b.name)),
+                (None, None) => None,
+            },
+        };
+        let own = self.bound.as_ref().map(|b| b.name.as_str());
+        reach::may_write(&self.env.principal, own, scope.as_ref()).map_err(refused)?;
+        scope.ok_or_else(|| forbidden("no scope"))
+    }
+
+    fn node_id(&self) -> Result<String, ActionError> {
+        Ok(format!("n-{}", seed(self.env)?))
+    }
+
+    /// The triple `s p o`: scopes of its stored ends, the hash of a `concerns` anchor at write time.
+    fn triple(
+        &self,
+        s: &str,
+        p: Rel,
+        o: &str,
+        ends: (Option<Scope>, Option<Scope>),
+        by: &By,
+    ) -> Fact {
+        let mut revision = BTreeMap::new();
+        if p == Rel::Concerns
+            && let Some(h) = self.anchors().current_hash(o)
+        {
+            revision.insert(o.to_string(), h);
+        }
+        Fact::Triple(TripleFact {
+            s: s.into(),
+            p,
+            o: o.into(),
+            scope_s: ends.0,
+            scope_o: ends.1,
+            revision,
+            by: by.clone(),
+        })
+    }
+
+    /// The triples of `links` (`<relation>:<object id>`) with `subject` as subject.
+    fn link_facts(
+        &self,
+        subject: &str,
+        scope: &Scope,
+        links: &[String],
+        by: &By,
+    ) -> Result<Vec<Fact>, ActionError> {
+        links
+            .iter()
+            .map(|l| {
+                let (rel, object) = l
+                    .split_once(':')
+                    .and_then(|(r, o)| Rel::parse(r).map(|r| (r, o)))
+                    .ok_or_else(|| {
+                        ActionError::refusal(
+                            "kg_link_invalid",
+                            format!("{l:?}: expected <relation>:<object id>"),
+                        )
+                    })?;
+                let end = match self.facts().node(object) {
+                    Some(_) => Some(self.must_see(object)?.scope),
+                    None => None,
+                };
+                Ok(self.triple(subject, rel, object, (Some(scope.clone()), end), by))
+            })
+            .collect()
+    }
+
+    /// Validates `batch` (ST-120), then writes it all or none; the store checks the graph (ST-121).
+    fn commit(&self, batch: &[Fact], author: Author) -> Result<(), ActionError> {
+        validate::validate(batch, &self.facts()).map_err(refused)?;
+        block_on(fact::write(
+            self.store(),
+            self.env.clock.now(),
+            batch,
+            author,
+        ))?
+        .map_err(map_apply)
+    }
+
+    fn new_node(&self, input: &Value, class: Class, scope: Scope, by: &By) -> NodeFact {
+        NodeFact {
+            id: String::new(),
+            class,
+            scope,
+            statement: text(input, "statement").unwrap_or_default().into(),
+            polarity: text(input, "polarity").and_then(Polarity::parse),
+            name: text(input, "name").map(String::from),
+            by: by.clone(),
+        }
+    }
+
+    fn node_add(&self, input: &Value) -> Result<Value, ActionError> {
+        let by = self.by()?;
+        let scope = self.write_scope(input)?;
+        let class = Class::parse(text(input, "class").unwrap_or_default())
+            .ok_or_else(|| ActionError::refusal(validate::ids::CLASS, "unknown class"))?;
+        let mut node = self.new_node(input, class, scope.clone(), &by);
+        node.id = self.node_id()?;
+        let mut batch = self.link_facts(&node.id, &scope, &strings(input, "links"), &by)?;
+        let id = node.id.clone();
+        batch.insert(0, Fact::Node(node));
+        self.commit(&batch, self.env.author)?;
+        Ok(object([("id", s(&id))]))
+    }
+
+    /// `link` and `unlink`: one triple between two ends the caller reads; written in the scope of
+    /// its stored ends, the project's over the environment's.
+    fn link(&self, input: &Value, add: bool) -> Result<Value, ActionError> {
+        let by = self.by()?;
+        let (sub, obj) = (
+            text(input, "s").unwrap_or_default(),
+            text(input, "o").unwrap_or_default(),
+        );
+        let rel_name = text(input, "rel").unwrap_or_default();
+        let rel = Rel::parse(rel_name).ok_or_else(|| {
+            ActionError::refusal("kg_link_invalid", format!("unknown relation {rel_name:?}"))
+        })?;
+        let mut stored = Vec::new();
+        for id in [sub, obj] {
+            stored.push(match self.facts().node(id) {
+                Some(_) => Some(self.must_see(id)?.scope),
+                None => None,
+            });
+        }
+        let widest = stored
+            .iter()
+            .flatten()
+            .max_by_key(|c| (c.project.is_some(), (*c).clone()));
+        if let Some(scope) = widest {
+            self.may_write(scope)?;
+        }
+        let fact = if add {
+            self.triple(sub, rel, obj, (stored[0].clone(), stored[1].clone()), &by)
+        } else {
+            if !self.facts().has_triple(sub, rel, obj) {
+                return Err(ActionError::refusal(
+                    "kg_not_found",
+                    format!("no triple {sub} {rel_name} {obj}"),
+                ));
+            }
+            Fact::Unlink {
+                s: sub.into(),
+                p: rel,
+                o: obj.into(),
+            }
+        };
+        self.commit(&[fact], self.env.author)?;
+        Ok(object([("s", s(sub)), ("rel", s(rel_name)), ("o", s(obj))]))
+    }
+
+    fn supersede(&self, input: &Value) -> Result<Value, ActionError> {
+        let by = self.by()?;
+        let old = self.must_see(text(input, "id").unwrap_or_default())?;
+        self.may_write(&old.scope)?;
+        let mut node = self.new_node(input, old.class, old.scope.clone(), &by);
+        node.id = self.node_id()?;
+        let mut batch = self.link_facts(&node.id, &old.scope, &strings(input, "links"), &by)?;
+        let ends = (Some(old.scope.clone()), Some(old.scope.clone()));
+        batch.push(self.triple(&node.id, Rel::Supersedes, &old.id, ends, &by));
+        let id = node.id.clone();
+        batch.insert(0, Fact::Node(node));
+        self.commit(&batch, self.env.author)?;
+        Ok(object([("id", s(&id))]))
+    }
+
+    /// `withdraw` (`true`) and `restore` (`false`): one new trace fact.
+    fn trace(&self, input: &Value, withdrawn: bool) -> Result<Value, ActionError> {
+        let by = self.by()?;
+        let node = self.must_see(text(input, "id").unwrap_or_default())?;
+        self.may_write(&node.scope)?;
+        let fact = Fact::Trace(TraceFact {
+            id: format!("t-{}", seed(self.env)?),
+            node: node.id.clone(),
+            withdrawn,
+            by,
+        });
+        self.commit(&[fact], self.env.author)?;
+        Ok(object([
+            ("id", s(&node.id)),
+            ("withdrawn", Value::Bool(withdrawn)),
+        ]))
+    }
+
+    fn row(&self, id: &str) -> Option<Vec<(&'static str, Value)>> {
+        let n = self.visible(id)?;
+        Some(vec![
+            ("id", s(&n.id)),
+            ("class", s(n.class.name())),
+            ("statement", s(&n.statement)),
+        ])
+    }
+
+    /// `row` of each id, plus `extra` on every row; unreadable nodes are left out.
+    fn rows<'x>(
+        &self,
+        picks: impl IntoIterator<Item = (&'x str, Vec<(&'static str, Value)>)>,
+    ) -> Value {
+        Value::List(
+            picks
+                .into_iter()
+                .filter_map(|(id, extra)| {
+                    let mut r = self.row(id)?;
+                    r.extend(extra);
+                    Some(object(r))
+                })
+                .collect(),
+        )
+    }
+
+    fn read(&self, input: &Value) -> Result<Value, ActionError> {
+        let n = self.must_see(text(input, "id").unwrap_or_default())?;
+        let info = wait(self.store().node_info(&n.id))?;
+        let hops = match input {
+            Value::Object(o) => match o.get("hops") {
+                Some(Value::Int(h)) => *h as u8,
+                _ => 0,
+            },
+            _ => 0,
+        };
+        let head = info.as_ref().map_or(n.id.clone(), |i| i.head.clone());
+        let near = if hops == 0 {
+            vec![]
+        } else {
+            wait(search(
+                self.store(),
+                &self.keys(),
+                &automata::neighbourhood(hops),
+                &[(n.id.clone(), START)],
+                WALK_CAP,
+            ))?
+        };
+        let neighbours = self.rows(
+            near.iter()
+                .filter(|p| p.node != n.id && p.node != head)
+                .map(|p| (p.node.as_str(), vec![("reason", s(p.reason))])),
+        );
+        let mut out = vec![
+            ("id", s(&n.id)),
+            ("class", s(n.class.name())),
+            ("statement", s(&n.statement)),
+            ("environment", s(&n.scope.environment)),
+            ("by", s(&n.by.text())),
+            ("withdrawn", Value::Bool(info.is_some_and(|i| i.withdrawn))),
+            ("neighbours", neighbours),
+        ];
+        if let Some(p) = &n.scope.project {
+            out.push(("project", s(p)));
+        }
+        if let Some(p) = n.polarity {
+            out.push(("polarity", s(p.name())));
+        }
+        if let Some(name) = &n.name {
+            out.push(("name", s(name)));
+        }
+        Ok(object(out))
+    }
+
+    /// Full text per readable scope, merged by `(score, id)`; the page token is the last hit.
+    fn search(&self, input: &Value) -> Result<Value, ActionError> {
+        let words = text(input, "words").unwrap_or_default();
+        let after = match text(input, "page") {
+            Some(t) => Some(parse_page(t)?),
+            None => None,
+        };
+        let only = text(input, "project");
+        let mut hits: Vec<Hit> = Vec::new();
+        for scope in self
+            .readable
+            .iter()
+            .filter(|c| only.is_none() || c.project.as_deref() == only)
+        {
+            let partition = scope_key(&scope.environment, scope.project.as_deref());
+            let q = TextQuery {
+                partition: &partition,
+                text: words,
+                include_withdrawn: false,
+                limit: PAGE + 1,
+                after: after.as_ref(),
+            };
+            hits.extend(wait(self.store().search(&q))?);
+        }
+        hits.sort_by(|a, b| a.score.total_cmp(&b.score).then_with(|| a.id.cmp(&b.id)));
+        let more = hits.len() > PAGE;
+        hits.truncate(PAGE);
+        let mut out = vec![(
+            "results",
+            self.rows(hits.iter().map(|h| (h.id.as_str(), vec![]))),
+        )];
+        if let (true, Some(last)) = (more, hits.last()) {
+            out.push((
+                "next",
+                s(&format!("{:016x}:{}", last.score.to_bits(), last.id)),
+            ));
+        }
+        Ok(object(out))
+    }
+
+    fn context_for(&self, input: &Value) -> Result<Value, ActionError> {
+        let k = match input {
+            Value::Object(o) => match o.get("k") {
+                Some(Value::Int(k)) => *k as usize,
+                _ => 10,
+            },
+            _ => 10,
+        };
+        let project = text(input, "project").map(|p| format!("project:{p}"));
+        let picks = wait(context_for(
+            self.store(),
+            &self.keys(),
+            &self.anchors(),
+            &strings(input, "symbols"),
+            &strings(input, "files"),
+            &strings(input, "dirs"),
+            project.as_deref(),
+            k,
+        ))?;
+        let freshness = |f| match f {
+            arbitre_memory::kg::context::Freshness::Fresh => "fresh",
+            arbitre_memory::kg::context::Freshness::ToRecheck => "to_recheck",
+            arbitre_memory::kg::context::Freshness::Unresolved => "unresolved",
+        };
+        let rows = self.rows(picks.iter().map(|p| {
+            (
+                p.node.as_str(),
+                vec![
+                    ("reason", s(p.reason)),
+                    ("freshness", s(freshness(p.freshness))),
+                ],
+            )
+        }));
+        Ok(object([("picks", rows)]))
+    }
+
+    fn lineage(&self, input: &Value) -> Result<Value, ActionError> {
+        let n = self.must_see(text(input, "id").unwrap_or_default())?;
+        let found = wait(search(
+            self.store(),
+            &self.keys(),
+            &automata::lineage(),
+            &[(n.id.clone(), START)],
+            WALK_CAP,
+        ))?;
+        let rows = self.rows(
+            found
+                .iter()
+                .map(|p| (p.node.as_str(), vec![("reason", s(p.reason))])),
+        );
+        Ok(object([("nodes", rows)]))
+    }
+
+    /// Ids on the other end of `rel` from `id`, newest first, among the nodes the caller reads.
+    fn adjacent(
+        &self,
+        id: &str,
+        rel: Rel,
+        dir: Dir,
+        classes: &[Class],
+    ) -> Result<Vec<String>, ActionError> {
+        let head = wait(self.store().node_info(id))?.map_or(id.to_string(), |i| i.head);
+        let mut rows = Vec::new();
+        for scope in self.keys() {
+            for class in classes {
+                let bucket = Bucket {
+                    node: &head,
+                    scope: &scope,
+                    rel: rel.name(),
+                    dir,
+                    class: class.name(),
+                };
+                let mut after = None;
+                while let Some(row) = wait(self.store().next(&bucket, after.as_ref()))? {
+                    rows.push((row.at, row.other.clone()));
+                    after = Some(row);
+                }
+            }
+        }
+        rows.sort_by(|a, b| b.cmp(a));
+        Ok(rows.into_iter().map(|(_, o)| o).collect())
+    }
+
+    fn answers(&self, question: &str) -> Result<Vec<String>, ActionError> {
+        self.adjacent(question, Rel::Answers, Dir::In, &[Class::Decision])
+    }
+
+    fn question_list(&self, input: &Value) -> Result<Value, ActionError> {
+        let want = text(input, "state").unwrap_or("open");
+        let mut found = Vec::new();
+        for (r, st) in wait(self.store().records(MODULE, NODE))? {
+            let Some(n) = decode_node(&r.id, &st)
+                .filter(|n| n.class == Class::Question && self.readable.contains(&n.scope))
+            else {
+                continue;
+            };
+            let info = wait(self.store().node_info(&n.id))?;
+            if info.is_some_and(|i| i.withdrawn || i.head != n.id) {
+                continue;
+            }
+            let at = st.fields.values().map(|w| w.stamp).max();
+            found.push((at, n));
+        }
+        found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.id.cmp(&b.1.id)));
+        let mut out = Vec::new();
+        for (_, n) in found {
+            let state = if self.answers(&n.id)?.is_empty() {
+                "open"
+            } else {
+                "answered"
+            };
+            if want == "all" || want == state {
+                out.push(object([
+                    ("id", s(&n.id)),
+                    ("class", s(n.class.name())),
+                    ("statement", s(&n.statement)),
+                    ("state", s(state)),
+                ]));
+            }
+        }
+        Ok(object([("questions", Value::List(out))]))
+    }
+
+    fn question(&self, id: &str) -> Result<NodeFact, ActionError> {
+        self.visible(id)
+            .filter(|n| n.class == Class::Question)
+            .ok_or_else(|| not_found(id))
+    }
+
+    fn question_show(&self, input: &Value) -> Result<Value, ActionError> {
+        let q = self.question(text(input, "id").unwrap_or_default())?;
+        let answers = self.answers(&q.id)?;
+        let raises = self.adjacent(&q.id, Rel::Raises, Dir::Out, &Class::ALL)?;
+        let list = |xs: &[String]| Value::List(xs.iter().map(|x| s(x)).collect());
+        Ok(object([
+            ("id", s(&q.id)),
+            ("class", s(q.class.name())),
+            ("statement", s(&q.statement)),
+            (
+                "state",
+                s(if answers.is_empty() {
+                    "open"
+                } else {
+                    "answered"
+                }),
+            ),
+            ("raises", list(&raises)),
+            ("answers", list(&answers)),
+        ]))
+    }
+
+    fn question_answer(&self, input: &Value) -> Result<Value, ActionError> {
+        let q = self.question(text(input, "id").unwrap_or_default())?;
+        self.may_write(&q.scope)?;
+        let by = By::Pilot;
+        let mut decision = self.new_node(input, Class::Decision, q.scope.clone(), &by);
+        decision.id = self.node_id()?;
+        let ends = (Some(q.scope.clone()), Some(q.scope.clone()));
+        let batch = [
+            self.triple(&decision.id, Rel::Answers, &q.id, ends, &by),
+            Fact::Node(decision.clone()),
+        ];
+        self.commit(&batch, self.env.author)?;
+        Ok(object([("decision", s(&decision.id))]))
+    }
+}
+
+/// `<score bits>:<id>`, the token `search` hands out.
+fn parse_page(token: &str) -> Result<Hit, ActionError> {
+    let bad = || ActionError::refusal("kg_page_invalid", "not a page token of `search`");
+    let (bits, id) = token.split_once(':').ok_or_else(bad)?;
+    let bits = u64::from_str_radix(bits, 16).map_err(|_| bad())?;
+    Ok(Hit {
+        id: id.into(),
+        score: f64::from_bits(bits),
+    })
 }
 
 /// `Facts` of validation, read from the store and its index.
-#[allow(dead_code)] // skeleton: used by the write actions
 pub(crate) struct StoreFacts<'a> {
     pub store: &'a SqliteStore,
 }
 
+impl StoreFacts<'_> {
+    fn state(&self, category: &str, id: &str) -> Option<arbitre_core::RecordState> {
+        block_on(self.store.state(&record(category, id)))
+            .ok()?
+            .ok()?
+            .filter(|s| s.status == Status::Present)
+    }
+}
+
 impl Facts for StoreFacts<'_> {
-    fn node(&self, _id: &str) -> Option<NodeFact> {
-        todo!("ST-122 T-1")
+    fn node(&self, id: &str) -> Option<NodeFact> {
+        decode_node(id, &self.state(NODE, id)?)
     }
 
-    fn has_triple(&self, _s: &str, _p: Rel, _o: &str) -> bool {
-        todo!("ST-122 T-1")
+    fn has_triple(&self, s: &str, p: Rel, o: &str) -> bool {
+        self.state(TRIPLE, &triple_id(s, p, o)).is_some()
     }
 
-    fn concept_name_active(&self, _scope: &Scope, _name: &str) -> bool {
-        todo!("ST-122 T-1")
+    // ponytail: scans the nodes of the store; an index by (scope, name) once a store holds thousands of Concepts.
+    fn concept_name_active(&self, scope: &Scope, name: &str) -> bool {
+        let Ok(Ok(all)) = block_on(self.store.records(MODULE, NODE)) else {
+            return false;
+        };
+        all.iter()
+            .filter_map(|(r, st)| decode_node(&r.id, st))
+            .filter(|n| n.class == Class::Concept && &n.scope == scope)
+            .filter(|n| n.name.as_deref().map(normal_form).as_deref() == Some(name))
+            .any(|n| {
+                matches!(block_on(self.store.node_info(&n.id)),
+                    Ok(Ok(Some(i))) if !i.withdrawn && i.head == n.id)
+            })
     }
 
-    fn concerns_count(&self, _id: &str) -> usize {
-        todo!("ST-122 T-1")
+    // ponytail: scans the triples of the store; use the `concerns` bucket of the index when it shows.
+    fn concerns_count(&self, id: &str) -> usize {
+        let Ok(Ok(all)) = block_on(self.store.records(MODULE, TRIPLE)) else {
+            return 0;
+        };
+        all.iter()
+            .filter_map(|(_, st)| decode_triple(st))
+            .filter(|t| t.p == Rel::Concerns && t.s == id)
+            .count()
     }
 }
 
 /// `Anchors` over codegraph: the current `body_hash` of a `sym:` anchor, the blob hash of a
 /// `file:` anchor, in the repository the project registry declares under the anchor's `<repo>`.
-#[allow(dead_code)] // skeleton: used by `context_for` and by the writes that stamp a revision
 pub(crate) struct CodeAnchors {
     /// Directories of the declared repositories, as the registry gives them.
-    pub repos: Vec<String>,
+    repos: Vec<String>,
+    /// One project per repository, built on first use.
+    built: RefCell<BTreeMap<String, Option<CodeGraph>>>,
+}
+
+impl CodeAnchors {
+    pub fn new(repos: Vec<String>) -> Self {
+        Self {
+            repos,
+            built: RefCell::default(),
+        }
+    }
 }
 
 impl Anchors for CodeAnchors {
-    fn current_hash(&self, _anchor: &str) -> Option<String> {
-        todo!("ST-122 T-1")
+    fn current_hash(&self, anchor: &str) -> Option<String> {
+        match Ref::parse(anchor)? {
+            Ref::File { repo: r, path } => {
+                self.repos.contains(&r).then_some(())?;
+                let root = repo::root(Path::new(&r)).ok()?;
+                std::fs::read(root.join(path)).ok().map(|b| blob_sha(&b))
+            }
+            Ref::Symbol { repo: r, id } => {
+                self.repos.contains(&r).then_some(())?;
+                let mut built = self.built.borrow_mut();
+                let project = built.entry(r.clone()).or_insert_with(|| build(&r));
+                let (_, node) = project.as_ref()?.node_of(&id)?;
+                Some(node.body_hash.clone())
+            }
+            _ => None,
+        }
     }
+}
+
+/// The codegraph project of the repository at `dir`, through the shared index cache.
+fn build(dir: &str) -> Option<CodeGraph> {
+    let root = repo::root(Path::new(dir)).ok()?;
+    let names = repo::list(&root).ok()?;
+    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (indexed, _) = index_tree(&root, &refs, &code::cache_db(), EXTRACTOR_VERSION);
+    let crates = crates(&root, &names);
+    let crate_refs: Vec<(&str, &str)> = crates
+        .iter()
+        .map(|(n, d)| (n.as_str(), d.as_str()))
+        .collect();
+    Some(CodeGraph::build(indexed, &crate_refs))
+}
+
+/// `(crate name, directory prefix)` of each `Cargo.toml`; same rule as `code.rs`.
+// ponytail: line scan, not a TOML parser; shared with `code.rs` once a third caller shows.
+fn crates(root: &Path, names: &[String]) -> Vec<(String, String)> {
+    names
+        .iter()
+        .filter(|n| Path::new(n).file_name().is_some_and(|f| f == "Cargo.toml"))
+        .filter_map(|n| {
+            let toml = repo::read_file(root, n).ok()?;
+            let dir = n.strip_suffix("Cargo.toml")?;
+            Some((package_name(&toml)?, dir.to_string()))
+        })
+        .collect()
+}
+
+fn package_name(toml: &str) -> Option<String> {
+    let mut in_package = false;
+    for line in toml.lines() {
+        let t = line.trim();
+        if t.starts_with('[') {
+            in_package = t == "[package]";
+            continue;
+        }
+        let value = t
+            .strip_prefix("name")
+            .and_then(|r| r.trim_start().strip_prefix('='));
+        if let (true, Some(v)) = (in_package, value) {
+            return v
+                .trim()
+                .strip_prefix('"')?
+                .split('"')
+                .next()
+                .map(String::from);
+        }
+    }
+    None
 }
 
 /// Id of the Question raised for a violation: `q-` and the first 16 hex digits of the SHA-256 of
 /// the sorted triple ids joined by `\n`.
-#[allow(dead_code)] // skeleton: used by `raise_questions`
-pub(crate) fn question_id(_triples: &[String]) -> String {
-    todo!("ST-122 T-2")
+pub(crate) fn question_id(triples: &[String]) -> String {
+    let mut sorted = triples.to_vec();
+    sorted.sort();
+    let digest = Sha256::digest(sorted.join("\n").as_bytes());
+    let hex: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
+    format!("q-{hex}")
+}
+
+fn kind_name(k: ConstraintKind) -> &'static str {
+    match k {
+        ConstraintKind::Acyclic => "acyclic",
+        ConstraintKind::Functional => "functional",
+        ConstraintKind::InverseFunctional => "inverse functional",
+        ConstraintKind::OneActiveIn => "one active in",
+    }
 }
 
 /// Writes one open Question per violation of `EdgeIndex::violations()` that has none yet (as
 /// `system`, `raises` each stored node involved); returns the ids written. Idempotent.
-#[allow(dead_code)] // skeleton: called first by `execute`
-pub(crate) fn raise_questions(_store: &SqliteStore, _now: u64) -> Result<Vec<String>, ActionError> {
-    todo!("ST-122 T-2")
+pub(crate) fn raise_questions(store: &SqliteStore, now: u64) -> Result<Vec<String>, ActionError> {
+    let facts = StoreFacts { store };
+    let mut written = Vec::new();
+    for v in wait(store.violations())? {
+        let id = question_id(&v.triples);
+        if facts.node(&id).is_some() {
+            continue;
+        }
+        let triples: Vec<TripleFact> = v
+            .triples
+            .iter()
+            .filter_map(|t| decode_triple(&facts.state(TRIPLE, t)?))
+            .collect();
+        let ends: BTreeMap<String, NodeFact> = triples
+            .iter()
+            .flat_map(|t| [t.s.clone(), t.o.clone()])
+            .filter_map(|e| facts.node(&e).map(|n| (e, n)))
+            .collect();
+        let scope = ends
+            .values()
+            .map(|n| &n.scope)
+            .max_by_key(|c| (c.project.is_some(), std::cmp::Reverse((*c).clone())))
+            .cloned();
+        let Some(scope) = scope else { continue };
+        let which: Vec<String> = triples
+            .iter()
+            .map(|t| format!("{} {} {}", t.s, t.p.name(), t.o))
+            .collect();
+        let statement = clip(
+            &format!(
+                "Merged writes broke the {} constraint of `{}`: {}.",
+                kind_name(v.kind),
+                v.rel,
+                which.join("; ")
+            ),
+            validate::STATEMENT_MAX,
+        );
+        let question = NodeFact {
+            id: id.clone(),
+            class: Class::Question,
+            scope: scope.clone(),
+            statement,
+            polarity: None,
+            name: None,
+            by: By::System,
+        };
+        let mut batch = vec![Fact::Node(question)];
+        for (nid, n) in &ends {
+            let same_project = n.scope.project.is_none() || n.scope.project == scope.project;
+            if n.scope.environment == scope.environment && same_project {
+                batch.push(Fact::Triple(TripleFact {
+                    s: id.clone(),
+                    p: Rel::Raises,
+                    o: nid.clone(),
+                    scope_s: Some(scope.clone()),
+                    scope_o: Some(n.scope.clone()),
+                    revision: BTreeMap::new(),
+                    by: By::System,
+                }));
+            }
+        }
+        validate::validate(&batch, &facts).map_err(refused)?;
+        block_on(fact::write(store, now, &batch, Author::System))?.map_err(map_apply)?;
+        written.push(id);
+    }
+    Ok(written)
 }
 
 #[cfg(test)]
