@@ -1,9 +1,9 @@
 {
-  "feature": "ST-122 — knowledge graph v2, actions and questions",
+  "feature": "ST-122 \u2014 knowledge graph v2, actions and questions",
   "started_at": "2026-12-10T00:00:00+00:00",
   "source": ".ctdd/cadre/kg-model (pilot, 2026-12-09/10)",
   "cycle": "full",
-  "current_phase": 7,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
@@ -27,13 +27,16 @@
     },
     "6_skeleton": {
       "status": "done",
-      "file": ".ctdd/stories/ST-122/06_red.md"
+      "file": ".ctdd/stories/ST-122/06_red.md",
+      "note": "owner session (Sonnet) under the dispatching session"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done",
+      "note": "fresh Sonnet coder, then a Haiku cleanup (shared helpers, concerns counted on the index)"
     },
     "8_review": {
-      "status": "pending"
+      "status": "skipped",
+      "note": "reviews deferred to the ultrareview (pilot, 2026-12-08)"
     }
   },
   "ddd_zone": "full",

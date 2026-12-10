@@ -36,3 +36,6 @@ The project registry (`project.set/list/remove`) and membership (`membership.rs`
 - ST-122: the v2 actions are named `arbitre.kg.*` (CLI `arbitre kg ...`) so they live beside the v1 `arbitre.memory.*` until ST-123 removes v1; the registry stays `arbitre.memory.project.*`. Revocable: rename to `arbitre.memory.*` after ST-123 if preferred.
 - ST-122: the `<repo>` part of `sym:` and `file:` ids is the registry's repository entry, a local directory path; ids then differ between devices, which breaks sync of code anchors (v1 had the same). Options: a stable repository name in the registry, or the remote URL.
 - ST-122: Questions from merges are raised when questions are listed, shown or answered (no merge hook in the CLI yet); `violations()` scans the graph, fine at that call rate.
+- ST-122: the v1 `reads_all` flag (orchestrator / "my agent" reads every scope) is not carried to v2 reach: an agent reads its bound project and environment only, an unbound agent nothing. Decide whether "my agent" keeps a read-all principal.
+- ST-122: `concept_name_active` scans the nodes (`ponytail:`); an index by `(scope, name)` when Concepts number in the thousands.
+- ST-122: new refusal ids `kg_link_invalid` (malformed or unknown relation) and `kg_page_invalid` (bad search page).
