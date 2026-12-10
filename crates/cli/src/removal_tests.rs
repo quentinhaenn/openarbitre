@@ -40,8 +40,8 @@ fn the_catalogue_keeps_only_the_project_registry_of_the_memory() {
         projects,
         [
             "arbitre.memory.project.list",
-            "arbitre.memory.project.set",
-            "arbitre.memory.project.remove"
+            "arbitre.memory.project.remove",
+            "arbitre.memory.project.set"
         ]
     );
 }
