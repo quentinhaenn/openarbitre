@@ -37,6 +37,8 @@ pub(crate) use exec::store_path;
 mod limit;
 #[path = "agents_orchestrator.rs"]
 mod orchestrator;
+#[path = "agents_pack.rs"]
+mod pack;
 #[path = "agents_phase_docs.rs"]
 mod phase_docs;
 #[path = "agents_pilot.rs"]

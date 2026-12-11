@@ -3,15 +3,18 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "full",
-  "current_phase": 1,
+  "current_phase": 6,
   "phases": {
     "1_story": {
       "status": "to_validate",
       "file": ".ctdd/stories/ST-139/01_story.md"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-139/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "done"
     },
     "6_implementation": {
       "status": "todo"

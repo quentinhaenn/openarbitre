@@ -14,6 +14,7 @@ pub mod limit;
 pub mod machine;
 pub mod note;
 pub mod orchestrator;
+pub mod pack;
 pub mod pilot;
 pub mod precheck;
 pub mod refusal;
