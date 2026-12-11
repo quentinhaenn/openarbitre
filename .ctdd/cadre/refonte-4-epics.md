@@ -47,8 +47,8 @@ Rewritten 2026-12-11 against `main` 326169d2 after the devil's advocate (15 find
 - Closing: the coder receives `router.rs` and wiring skeletons and all red tests of ST-137 and ST-138; reads those only.
 
 ### E4.4 Context pack (audit chantier 4 item 2, last bullet)
-- ST-139 one code pack per codeur code-phase launch (full), replanned 2026-12-11 on `main` db0baf5a: T-1 `pack::render` (pure, caps 4000/12000, fencing), T-2 assembler in cli (sealed tests, cited `.spec` rules, `code.slice`, `context_for`), T-3 append at `launch_next`. No machine change, no new action.
-- Closing: the coder receives the `pack.rs` and `agents_pack.rs` skeletons and the red tests; chantiers 2 and 3 are on `main`.
+- ST-139 one code pack per codeur code-phase launch (full), replanned 2026-12-11 after the devil's advocate: T-1 `pack::render` (pure; caps tests 5000, code 4000, spec 2000, memory 1000; per-line strip; fencing), T-2 assembler in cli (sealed test bodies, cited `.spec` rules, signatures from the base tree, memory inputs), T-3 real sources and attach in `launch_of` (machine and hand launches; the reviewer gets no pack, it queries the knowledge graph itself). No machine change, no new action.
+- Closing: the coder receives the `pack.rs` and `agents_pack.rs` skeletons and the red tests.
 
 ## Dependencies on other chantiers
 | Story | Needs | Kind |
@@ -120,3 +120,8 @@ Suggested order: E4.1 (130, 131, 132, 133, 163), then 135, 134, 137, 138, 136, 1
 - The pack carries the `.spec` (canonical rules, sorts, resolutions, boundary examples, checks), not the `.law`.
 - One pack per phase, not per task: the machine starts one codeur per code phase; when a pack is too big or a task too hard, the answer is shorter stories, not a machine change.
 - Inputs that now exist: `skeleton_lock` (ST-163) for the sealed tests, `code.slice` (chantier 2), `memory.context_for` (chantier 3). Rediscussed with the pilot when planned.
+
+## ST-139: pilot decisions and for the pilot (2026-12-11)
+- Caps tests 5000, code 4000, spec 2000, memory 1000, total 12000; cut order memory, spec, code, tests last. The caps add up to 12000, so the total is never exceeded and the cut order is vacuous: the plan keeps per-block caps only. Raise a cap and a total mechanism becomes needed.
+- The reviewer gets no pack. Checked: `arbitre.kg.read`, `.search`, `.context-for` (`kg.rs:346-349`) check no role and reviewer sessions are not tool-confined (`--tools` only for setup and triage), so no follow-up is needed.
+- The sheet the machine parses is `01_story.md` (`route_in`), not `04_plan.md`: tasks of a full-cycle plan live there only if the sheet lists them.

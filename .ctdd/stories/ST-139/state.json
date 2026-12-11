@@ -20,22 +20,22 @@
   "plan": {
     "effort": "size S, about 1.5 h with agents",
     "delivery": "one PR; owner writes skeletons and red tests, one fresh Haiku coder (docs/decisions/tests-first-coder.md)",
-    "watch": "pack size per phase (shorter stories if cut); pilot points in the planner report"
+    "watch": "caps tests 5000 / spec 2000 / code 4000 / memory 1000 (sum = total 12000); pack size per phase (shorter stories if cut)"
   },
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "pack::render formatter, caps, fencing",
+      "note": "pack::render formatter: per-block caps, per-line strip, fencing",
       "at": "2026-12-11T00:00:00+00:00"
     },
     "T-2": {
       "status": "todo",
-      "note": "assemble the pack from lock, .spec, slice, memory",
+      "note": "assemble from lock bodies, cited .spec rules, base-tree code, memory inputs",
       "at": "2026-12-11T00:00:00+00:00"
     },
     "T-3": {
       "status": "todo",
-      "note": "append the pack at the codeur code-phase launch",
+      "note": "real sources, project-scoped memory, attach in launch_of for codeur on code",
       "at": "2026-12-11T00:00:00+00:00"
     }
   }
