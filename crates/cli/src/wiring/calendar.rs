@@ -1167,6 +1167,33 @@ mod tests {
     }
 
     #[test]
+    fn one_account_for_both_environments_takes_the_environment_from_the_key() {
+        // ST-146 pilot decision 5: a block's environment is in its key, never the account's.
+        let (a, backends) = google(
+            &["a@x.com"],
+            &[("employer", "a@x.com", &[]), ("personal", "a@x.com", &[])],
+        );
+        {
+            let mut b = backends["a@x.com"].lock().unwrap();
+            b.events.push(own_event("2026-01-15/aa/personal", 10, 12));
+            b.events
+                .push(own_event("2026-01-15/daily/employer", 12, 13));
+        }
+        let mut found: Vec<(String, Option<String>)> = own(&*a)
+            .into_iter()
+            .map(|o| (o.key, o.environment))
+            .collect();
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                ("2026-01-15/aa/personal".into(), Some("personal".into())),
+                ("2026-01-15/daily/employer".into(), Some("employer".into())),
+            ]
+        );
+    }
+
+    #[test]
     fn an_environment_with_no_explicit_binding_is_not_writable_and_sends_nothing() {
         let (a, backends) = google(&["a@x.com", "b@x.com"], &[("personal", "b@x.com", &[])]);
         assert!(!a.writable("employer") && a.writable("personal"));
