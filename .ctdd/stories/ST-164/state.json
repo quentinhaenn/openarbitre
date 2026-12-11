@@ -1,14 +1,27 @@
 {
-  "feature": "ST-164 — ctdd, an LL(1) grammar with no backtracking",
+  "feature": "ST-164 \u2014 ctdd, an LL(1) grammar with no backtracking",
   "started_at": "2026-12-11T00:00:00+00:00",
   "source": "pilot review of lang.md 4.1, 2026-12-11",
   "cycle": "light",
-  "current_phase": 6,
+  "current_phase": 8,
   "phases": {
-    "1_story": {"status": "done", "file": ".ctdd/stories/ST-164/01_story.md"},
-    "6_implementation": {"status": "done"}
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-164/01_story.md"
+    },
+    "6_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "skipped",
+      "note": "reviews deferred to the ultrareview (pilot, 2026-12-08)"
+    }
   },
   "tasks": {
-    "T-1": {"status": "done", "note": "when and given read the path once; *_from helpers, no backtracking", "at": "2026-12-11T12:00:00+00:00"}
+    "T-1": {
+      "status": "done",
+      "note": "when and given read the path once; *_from helpers, no backtracking",
+      "at": "2026-12-11T12:00:00+00:00"
+    }
   }
 }
