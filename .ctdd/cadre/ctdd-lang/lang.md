@@ -78,52 +78,65 @@ WYSIWYG editor, PlantUML projection of a law, LLM-generated documentation, trans
 
 ## 4.1 EBNF
 
+The grammar is LL(1), left-factored so that each rule maps to one function of `crates/ctdd/src/parse.rs` (named in the comments) and one token of lookahead picks every branch. One exception, marked `LL(2)`: a term followed by `(` is a call. No rule is left-recursive; `disj` and `conj` are loops.
+
 ```ebnf
 file        = header , { primitive } ;
 header      = "\domain" , Name , [ "\rigor" , ( "Full" | "Std" | "Gen" ) ] , [ "\bound" , Int ] ;
 
-primitive   = invariant | refusal | policy | transition | temporal | property | degraded ;
-invariant   = "\invariant"  , Id , Title , scope , [ except ] , ensure ;
-refusal     = "\refusal"    , Id , Title , [ scope ] , when , reject ;
-policy      = "\policy"     , Id , Title , { grant | forbid_act } ;
-transition  = "\transition" , Id , Title , [ binder ] , [ "\initial" , expr ]
-                                         , { allow | forbid_tr } ;
-temporal    = "\temporal"   , Id , Title , when , deadline , [ unless ] , "\then" , effect ;
-property    = "\property"   , Id , Title , scope , given , ensure ;
+primitive   = invariant | refusal | policy | transition | temporal | property | degraded ;  (* kind *)
+invariant   = "\invariant"  , Id , Title , binder , { binder } , [ except ] , ensure ;
+refusal     = "\refusal"    , Id , Title , { binder } , when , "\reject" , "\with" , term ;
+policy      = "\policy"     , Id , Title , { grant | forbid_act } ;               (* acts *)
+transition  = "\transition" , Id , Title , [ binder ] , [ "\initial" , expr ] , { allow | forbid_tr } ;
+temporal    = "\temporal"   , Id , Title , when , deadline , [ "\unless" , expr ] , "\then" , path , "\becomes" , Value ;
+property    = "\property"   , Id , Title , binder , { binder } , given , ensure ;
 degraded    = "\degraded"   , Id , Title , "\when" , term , outage , ensure ;
 
-scope       = binder , { binder } ;
-binder      = ( "\forall" | "\exists" | "\unique" ) , term , [ "\in" , path ] ;
+binder      = ( "\forall" | "\exists" | "\unique" ) , term , [ "\in" , path ] ;  (* binder *)
 except      = ( "\except" | "\unless" ) , expr ;
-when        = "\when" , ( expr | event ) ;
-given       = "\given" , ( expr | path , "\was" , Value ) ;
 ensure      = "\ensure" , expr ;
-reject      = "\reject" , "\with" , term ;
-grant       = "\only" , Value , "\may" , call , [ when ] ;
-forbid_act  = "\forbid" , Value , "\from" , call ;
-allow       = "\allow"  , path , Value , "\becomes" , Value , { "\and" , move } , [ when ] ;
-move        = path , "\becomes" , Value
-            | "\forall" , term , "\in" , path , [ "\when" , expr ] , ":" , path , "\becomes" , Value ;
-forbid_tr   = "\forbid" , ( path , "\becomes" , Value | path , "\changes" ) ,
-              [ "\given" , path , "\was" , Value ] ;
+
+(* when, given: read the leading path once, then the next token decides *)
+when        = "\when" , ( path , when_tail | cond_start ) ;                         (* when *)
+when_tail   = "\created" | "\becomes" , Value | expr_rest ;
+given       = "\given" , ( path , given_tail | cond_start ) ;                       (* given *)
+given_tail  = "\was" , Value | expr_rest ;
+
+grant       = "\only" , Value , "\may" , term , call_args , [ "\when" , expr ] ;
+forbid_act  = "\forbid" , Value , "\from" , term , call_args ;
+allow       = "\allow" , path , Value , "\becomes" , Value , { "\and" , move } , [ "\when" , expr ] ;  (* tr_item *)
+move        = "\forall" , term , "\in" , path , [ "\when" , expr ] , ":" , path , "\becomes" , Value
+            | path , "\becomes" , Value ;                                           (* mv *)
+forbid_tr   = "\forbid" , path , forbid_kind , [ "\given" , path , "\was" , Value ] ;
+forbid_kind = "\becomes" , Value | "\changes" ;
 deadline    = ( "\within" | "\expires_in" | "\after" | "\cooldown" ) , ( Duration | path )
-            | "\at" , path ;
-unless      = "\unless" , expr ;
-effect      = path , "\becomes" , Value ;
-event       = path , ( "\created" | "\becomes" , Value ) ;
+            | "\at" , path ;                                                        (* deadline *)
 outage      = "\unavailable" | "\times_out" | "\full" ;
 
-expr        = disj , [ "\implies" , disj ] ;
-disj        = conj , { "\or" , conj } ;
-conj        = unary , { "\and" , unary } ;
-unary       = [ "\not" ] , ( cmp | "(" , expr , ")" | call | path ) ;  (* bare path: sort bool *)
-cmp         = operand , ( "=" | "!=" | "<" | "<=" | ">" | ">=" | "\in" | "\precedes" ) , operand ;
-operand     = path | Value | Literal | call | set | count | path , "-" , path ;  (* "-": instants only *)
-count       = "count" , "(" , term , "\in" , path , [ ":" , expr ] , ")" ;
+(* expressions *)
+expr        = disj , [ "\implies" , disj ] ;                                         (* expr *)
+disj        = conj , { "\or" , conj } ;                                             (* disj *)
+conj        = unary , { "\and" , unary } ;                                          (* conj *)
+unary       = "\not" , atom | atom ;                                                (* unary *)
+atom        = "(" , expr , ")"
+            | operand , [ cmp_op , operand ] ;          (* atom: with no cmp_op, the operand must be a path or a call *)
+cmp_op      = "=" | "!=" | "<" | "<=" | ">" | ">=" | "\in" | "\precedes" ;
+operand     = term , term_tail                                                       (* operand *)
+            | Value | Literal | set
+            | "count" , "(" , term , "\in" , path , [ ":" , expr ] , ")"
+            | ( "first" | "length" | "empty" ) , call_args ;
+term_tail   = call_args                                                              (* LL(2): term then "(" *)
+            | { "." , term } , [ "-" , path ] ;                                      (* a path; "-": instants only *)
+call_args   = "(" , [ operand , { "," , operand } ] , ")" ;
 set         = "[" , operand , { "," , operand } , "]" ;
-call        = term , "(" , [ operand , { "," , operand } ] , ")" ;
 path        = term , { "." , term } ;
+
+(* cond_start: an expression that does not start with a bare path; expr_rest: the
+   rest of an expression whose first operand, a path, is already read *)
 ```
+
+`expr_rest` continues `atom` with the path already read as its first operand (an optional `-` path, then an optional `cmp_op` operand), then the `\and`, `\or` and `\implies` loops. Built-in functions are their own tokens (lang 5), so they never clash with a call. In an `\allow`, a `\and` before the final `\when` always starts a move: the guard comes last.
 
 ## 4.2 Example
 

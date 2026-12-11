@@ -157,16 +157,27 @@ impl P<'_> {
     }
 
     fn expr(&mut self) -> R<Expr> {
-        let l = self.disj()?;
+        let d = self.disj()?;
+        self.expr_from(d)
+    }
+
+    /// Continues `expr` from a disjunction already read.
+    fn expr_from(&mut self, first: Expr) -> R<Expr> {
         if self.eat_kw(Kw::Implies) {
             let r = self.disj()?;
-            return Ok(Expr::Implies(Box::new(l), Box::new(r)));
+            return Ok(Expr::Implies(Box::new(first), Box::new(r)));
         }
-        Ok(l)
+        Ok(first)
     }
 
     fn disj(&mut self) -> R<Expr> {
-        let mut v = vec![self.conj()?];
+        let c = self.conj()?;
+        self.disj_from(c)
+    }
+
+    /// Continues `disj` from a conjunction already read.
+    fn disj_from(&mut self, first: Expr) -> R<Expr> {
+        let mut v = vec![first];
         while self.eat_kw(Kw::Or) {
             v.push(self.conj()?);
         }
@@ -178,7 +189,13 @@ impl P<'_> {
     }
 
     fn conj(&mut self) -> R<Expr> {
-        let mut v = vec![self.unary()?];
+        let u = self.unary()?;
+        self.conj_from(u)
+    }
+
+    /// Continues `conj` from a unary already read.
+    fn conj_from(&mut self, first: Expr) -> R<Expr> {
+        let mut v = vec![first];
         while self.eat_kw(Kw::And) {
             v.push(self.unary()?);
         }
@@ -220,6 +237,11 @@ impl P<'_> {
         }
         let start = self.i;
         let l = self.operand()?;
+        self.atom_from(l, start)
+    }
+
+    /// Continues `atom` from an operand read at token index `start`.
+    fn atom_from(&mut self, l: Operand, start: usize) -> R<Expr> {
         if let Some(op) = self.cmp_op() {
             return Ok(Expr::Cmp(l, op, self.operand()?));
         }
@@ -228,6 +250,19 @@ impl P<'_> {
             Operand::Call(c) => Ok(Expr::Call(c)),
             _ => Err(self.err_at(start, "expected a condition")),
         }
+    }
+
+    /// Whether the next token starts a path (a term not followed by `(`).
+    fn at_path(&self) -> bool {
+        matches!(self.peek(), Some(Tok::Term(_))) && self.peek_at(1) != Some(&Tok::Op(Op::LParen))
+    }
+
+    /// Continues `expr` from an operand already read, through `atom`, `conj`, `disj`.
+    fn expr_from_operand(&mut self, l: Operand, start: usize) -> R<Expr> {
+        let a = self.atom_from(l, start)?;
+        let c = self.conj_from(a)?;
+        let d = self.disj_from(c)?;
+        self.expr_from(d)
     }
 
     fn call(&mut self, name: String) -> R<Call> {
@@ -275,13 +310,7 @@ impl P<'_> {
                 self.i += 1;
                 Ok(Operand::Call(self.call(name)?))
             }
-            Tok::Term(_) => {
-                let a = self.path()?;
-                if self.eat_op(Op::Minus) {
-                    return Ok(Operand::Diff(a, self.path()?));
-                }
-                Ok(Operand::Path(a))
-            }
+            Tok::Term(_) => self.path_operand(),
             Tok::Value(v) => {
                 self.i += 1;
                 Ok(Operand::Value(v))
@@ -303,6 +332,15 @@ impl P<'_> {
         }
     }
 
+    /// A path, or a difference of two paths (`Operand::Diff`, `-` is instants only).
+    fn path_operand(&mut self) -> R<Operand> {
+        let a = self.path()?;
+        if self.eat_op(Op::Minus) {
+            return Ok(Operand::Diff(a, self.path()?));
+        }
+        Ok(Operand::Path(a))
+    }
+
     fn becomes(&mut self) -> R<(Path, String)> {
         let p = self.path()?;
         self.expect_kw(Kw::Becomes)?;
@@ -319,31 +357,41 @@ impl P<'_> {
 
     fn when(&mut self) -> R<When> {
         self.expect_kw(Kw::When)?;
-        let save = self.i;
-        if matches!(self.peek(), Some(Tok::Term(_))) {
-            let p = self.path()?;
-            if self.eat_kw(Kw::Created) {
-                return Ok(When::Created(p));
-            }
-            if self.eat_kw(Kw::Becomes) {
-                return Ok(When::Becomes(p, self.value()?));
-            }
-            self.i = save;
+        if !self.at_path() {
+            return Ok(When::Expr(self.expr()?));
         }
-        Ok(When::Expr(self.expr()?))
+        let start = self.i;
+        match self.path_operand()? {
+            Operand::Path(p) => {
+                if self.eat_kw(Kw::Created) {
+                    return Ok(When::Created(p));
+                }
+                if self.eat_kw(Kw::Becomes) {
+                    return Ok(When::Becomes(p, self.value()?));
+                }
+                Ok(When::Expr(self.expr_from_operand(Operand::Path(p), start)?))
+            }
+            l => Ok(When::Expr(self.expr_from_operand(l, start)?)),
+        }
     }
 
     fn given(&mut self) -> R<Given> {
         self.expect_kw(Kw::Given)?;
-        let save = self.i;
-        if matches!(self.peek(), Some(Tok::Term(_))) {
-            let p = self.path()?;
-            if self.eat_kw(Kw::Was) {
-                return Ok(Given::Was(p, self.value()?));
-            }
-            self.i = save;
+        if !self.at_path() {
+            return Ok(Given::Expr(self.expr()?));
         }
-        Ok(Given::Expr(self.expr()?))
+        let start = self.i;
+        match self.path_operand()? {
+            Operand::Path(p) => {
+                if self.eat_kw(Kw::Was) {
+                    return Ok(Given::Was(p, self.value()?));
+                }
+                Ok(Given::Expr(
+                    self.expr_from_operand(Operand::Path(p), start)?,
+                ))
+            }
+            l => Ok(Given::Expr(self.expr_from_operand(l, start)?)),
+        }
     }
 
     fn ensure(&mut self) -> R<Expr> {
