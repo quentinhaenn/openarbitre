@@ -28,12 +28,29 @@ case "$1" in
 esac
 "#;
 
-/// A fake `gh api`: prints `$FAKE_CLAUDE_DIR/pr.json`, or fails when `gh-fail` exists.
+/// A fake `gh api`: prints `$FAKE_CLAUDE_DIR/pr.json`, or fails when `gh-fail` exists; logs the
+/// `GH_TOKEN` of each call to `gh-tokens`. `gh auth token --user X` prints `tok-X` (ST-148).
 const FAKE_GH: &str = r#"#!/bin/sh
 F="$FAKE_CLAUDE_DIR"
+if [ "$1" = auth ]; then echo "tok-$4"; exit 0; fi
+echo "$GH_TOKEN" >> "$F/gh-tokens"
 [ -f "$F/gh-fail" ] && { echo boom >&2; exit 1; }
 cat "$F/pr.json"
 "#;
+
+fn bind_employer(store: &std::path::Path) {
+    let s = SqliteStore::open(store, &Options::default()).unwrap();
+    let change = LocalChange {
+        record: RecordId {
+            module: "prs".into(),
+            category: "account".into(),
+            id: "employer".into(),
+        },
+        change: Change::field("login", b"alice"),
+        author: Author::UiUser,
+    };
+    ready(s.apply_local(NOW, &[change])).expect("bound");
+}
 
 struct Fx {
     c: Ctx,
@@ -43,8 +60,16 @@ struct Fx {
 }
 
 fn fx(tag: &str) -> Fx {
+    fx_with(tag, true)
+}
+
+/// `account`: the employer environment has a GitHub login bound.
+fn fx_with(tag: &str, account: bool) -> Fx {
     let c = ctx(tag);
     c.own_repo();
+    if account {
+        bind_employer(&c.store);
+    }
     let dir = c.store.parent().unwrap().join("fake");
     std::fs::create_dir_all(&dir).unwrap();
     let bin = dir.join("claude");
@@ -75,6 +100,9 @@ impl Fx {
             ("ARBITRE_CLAUDE", self.bin.as_str()),
             ("FAKE_CLAUDE_DIR", dir),
             ("PATH", self.path.as_str()),
+            // The machine's own login: no read may use it.
+            ("GH_TOKEN", "ambient"),
+            ("GITHUB_TOKEN", "ambient"),
         ];
         v.extend_from_slice(extra);
         v
@@ -395,6 +423,52 @@ fn two_processes_ending_at_once_ask_one_question_and_return_once_prop_5() {
             .join("alpha")
             .join(&a);
     assert!(copy.exists());
+}
+
+/// The review given and merged, the work item ready to end: `end` has to read the forge.
+fn ready_to_end(f: &Fx) {
+    let a = session_of(&f.launch("alpha", "story-writer"));
+    assert_eq!(f.run(&["agents", "session", "stop", "--id", &a], &[]).0, 0);
+    f.validate_all("alpha");
+    let give = [
+        "agents",
+        "chantier",
+        "review",
+        "--chantier",
+        "alpha",
+        "--locator",
+        "acme/app#7",
+    ];
+    assert_eq!(f.run(&give, &[]).0, 0);
+    f.pr(true, &"f".repeat(40));
+}
+
+fn gh_tokens(f: &Fx) -> Vec<String> {
+    let log = std::fs::read_to_string(f.dir.join("gh-tokens")).unwrap_or_default();
+    log.lines().map(String::from).collect()
+}
+
+#[test]
+fn the_end_reads_the_review_with_the_environment_account_never_the_ambient_login() {
+    // ST-148 F-1: the agents module's forge.
+    let f = fx("end-token");
+    ready_to_end(&f);
+    let (code, d) = f.run(&["agents", "chantier", "end", "--chantier", "alpha"], &[]);
+    assert_eq!(code, 0, "{d}");
+    let tokens = gh_tokens(&f);
+    assert!(!tokens.is_empty());
+    assert!(tokens.iter().all(|t| t == "tok-alice"), "{tokens:?}");
+}
+
+#[test]
+fn the_end_without_an_account_does_not_read_the_forge() {
+    let f = fx_with("end-no-account", false);
+    ready_to_end(&f);
+    let (code, d) = f.run(&["agents", "chantier", "end", "--chantier", "alpha"], &[]);
+    // No account: the review is unreadable, so the chantier is not ended (as a forge outage).
+    assert_ne!(code, 0, "{d}");
+    assert_eq!(d["error"]["id"], "chantier_not_ended", "{d}");
+    assert!(gh_tokens(&f).is_empty());
 }
 
 #[test]

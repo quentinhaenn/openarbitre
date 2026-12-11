@@ -591,6 +591,15 @@ fn show_says_critical_when_the_critical_targets_are_unreadable() {
 }
 
 #[test]
+fn show_names_the_repository_the_depositor_declared() {
+    // ST-148: the gate derives the environment of a go's re-read from it.
+    let c = ctx("show-repo");
+    let id = c.deposit_as("merge one", Some("s1"));
+    let d = c.ok(&["agents", "gesture", "show", "--id", &id]);
+    assert_eq!(d["repo"], "app");
+}
+
+#[test]
 fn show_returns_the_card_of_one_gesture_and_writes_nothing() {
     let c = ctx("show");
     let id = c.deposit_as("merge one", Some("s1"));

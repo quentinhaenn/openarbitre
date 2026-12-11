@@ -53,6 +53,18 @@ pub struct SummaryDecision {
     pub coverage: Coverage,
 }
 
+impl SummaryDecision {
+    /// First 16 hex of the SHA-256 of `category`, `summary` and the sorted `files`, newline-joined:
+    /// what a review is tied to (ST-149 RG-149-1).
+    pub fn digest(&self) -> String {
+        let mut files = self.files.clone();
+        files.sort();
+        let mut parts = vec![self.category.as_str().to_string(), self.summary.clone()];
+        parts.extend(files);
+        arbitre_codegraph::rust::items::sha256_hex(parts.join("\n").as_bytes())[..16].to_string()
+    }
+}
+
 /// A symbol that depends on a changed one, in a file the PR does not change.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Caller {
@@ -198,6 +210,54 @@ impl Summary {
             );
         }
         Value::Object(out)
+    }
+
+    /// `to_value` with, on each decision, its `digest` and the `review` of `reviews` that applies
+    /// (`to_review` when none, with `reason` and `reviewed_head` when one does), and `stale_reviews`
+    /// for the reviews that apply to none; the key is absent when there are none (ST-149 RG-149-5).
+    pub fn reviewed(&self, reviews: &[crate::verdict::Review]) -> Value {
+        let mut out = self.to_value();
+        let ds = self.decisions.as_deref().unwrap_or_default();
+        let digests: Vec<String> = ds.iter().map(SummaryDecision::digest).collect();
+        let keyed: Vec<(&str, &str, &str)> = ds
+            .iter()
+            .zip(&digests)
+            .map(|(d, g)| (d.id.as_str(), g.as_str(), d.summary.as_str()))
+            .collect();
+        let resolved = crate::verdict::resolve(&keyed, reviews);
+        let s = |x: &str| Value::Str(x.into());
+        let Value::Object(map) = &mut out else {
+            return out;
+        };
+        if let Some(Value::List(items)) = map.get_mut("decisions") {
+            for ((item, g), j) in items.iter_mut().zip(&digests).zip(&resolved.decisions) {
+                let Value::Object(m) = item else { continue };
+                m.insert("digest".into(), s(g));
+                m.insert("review".into(), s(j.state.as_str()));
+                if let Some(r) = &j.reason {
+                    m.insert("reason".into(), s(r));
+                }
+                if let Some(h) = &j.reviewed_head {
+                    m.insert("reviewed_head".into(), s(h));
+                }
+            }
+        }
+        if !resolved.stale.is_empty() {
+            let rows = resolved.stale.iter().map(|r| {
+                let mut m = BTreeMap::from([
+                    ("decision".to_string(), s(&r.decision)),
+                    ("state".into(), s(r.state.as_str())),
+                    ("digest".into(), s(&r.digest)),
+                    ("head".into(), s(&r.head)),
+                ]);
+                if let Some(x) = &r.reason {
+                    m.insert("reason".into(), s(x));
+                }
+                Value::Object(m)
+            });
+            map.insert("stale_reviews".into(), Value::List(rows.collect()));
+        }
+        out
     }
 
     /// The bytes of the stored record.
@@ -570,6 +630,21 @@ pub fn output_schema() -> Schema {
                     "Coverage by the rules.",
                     names(&["respects", "violates", "uncovered"]),
                 ),
+                opt("digest", "What a review is tied to.", text()),
+                opt("review", "accepted, rejected or to_review.", text()),
+                opt("reason", "Reason of the review, when it has one.", text()),
+                opt("reviewed_head", "Head the review was given at.", text()),
+            ]))),
+        ),
+        opt(
+            "stale_reviews",
+            "Reviews that apply to no decision of this head; absent when none.",
+            Schema::List(Box::new(Schema::Object(vec![
+                prop("decision", "Decision id.", text()),
+                prop("state", "accepted, rejected or to_review.", text()),
+                prop("digest", "Digest the review was tied to.", text()),
+                prop("head", "Head the review was given at.", text()),
+                opt("reason", "Reason of the review.", text()),
             ]))),
         ),
         opt(

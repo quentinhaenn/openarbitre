@@ -23,7 +23,7 @@ mod forecast;
 mod item;
 pub use item::item_environments;
 #[path = "item_project.rs"]
-mod item_project;
+pub(crate) mod item_project;
 #[path = "kg.rs"]
 pub(crate) mod kg;
 #[path = "arbitre_memory.rs"]

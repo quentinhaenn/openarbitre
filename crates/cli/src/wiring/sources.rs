@@ -5,12 +5,11 @@
 use std::collections::BTreeMap;
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Actor, Author, Change, Citation, Facts, Forge, Item, ItemOp,
-    LocalChange, RecordId, Schema, Settings, Status, Store, StoredStatus, Value, answer,
+    ActionDescriptor, ActionError, Actor, Author, Change, Citation, Cited, Facts, Forge, Item,
+    ItemOp, LocalChange, RecordId, Schema, Settings, Status, Store, StoredStatus, Value, answer,
     apply_items, candidates, decode, flagged, freshness, question_ops, read_items,
     reconcile_source,
 };
-use arbitre_sources::forge::Gh;
 use arbitre_sources::refresh::{refresh, select};
 
 use super::{Env, action, list, mutating, object, prop, string, text};
@@ -57,6 +56,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 count("flagged", "Gestures citing a closed object.", true),
                 count("unknown", "Gestures that cannot be verified now.", true),
                 count("failed", "Readings that failed.", true),
+                count(
+                    "unread",
+                    "Objects due but not read: no environment or no account.",
+                    true,
+                ),
                 prop("errors", "Why readings failed.", true, list(string(None))),
                 prop(
                     "invalid",
@@ -118,7 +122,10 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
     match name {
         "arbitre.source.refresh" => {
             let settings = pilot_settings(env)?;
-            run(env, &Gh::new(settings.timeout))
+            run(env, &|e| {
+                crate::modules::envforge::forge_for(env.store, e, settings.timeout)
+                    .map(|f| Box::new(f) as Box<dyn Forge>)
+            })
         }
         "arbitre.source.status" => status(env),
         "arbitre.source.suspect" => suspect(text(&input, "id").expect("required"), env),
@@ -132,6 +139,8 @@ struct Pile {
     cites: Vec<Citation>,
     /// Form of each gesture (`authorize`, `by_hand`, `decision`).
     forms: BTreeMap<String, String>,
+    /// Repository path of each gesture (its environment is derived from it, ST-148).
+    repos: BTreeMap<String, String>,
     facts: Facts,
     settings: Settings,
 }
@@ -151,7 +160,7 @@ fn load(env: &Env<'_>) -> Result<Pile, ActionError> {
     let (items, _) = wait(read_items(env.store))?;
     let settings = pilot_settings(env)?;
     let facts = Facts::decode(&wait(env.store.records("arbitre", "source"))?);
-    let (mut cites, mut forms) = (Vec::new(), BTreeMap::new());
+    let (mut cites, mut forms, mut repos) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
     for (r, st) in wait(env.store.records("agents", "gesture"))? {
         let Some(item) = items.iter().find(|i| i.id == r.id) else {
             continue;
@@ -178,12 +187,14 @@ fn load(env: &Env<'_>) -> Result<Pile, ActionError> {
             // Absent until ST-37 (execution).
             taken: st.text("taken_at").is_some_and(|t| !t.is_empty()),
         });
+        repos.insert(r.id.clone(), st.text("repo").unwrap_or_default());
         forms.insert(r.id, form);
     }
     Ok(Pile {
         items,
         cites,
         forms,
+        repos,
         facts,
         settings,
     })
@@ -230,24 +241,51 @@ fn set_count(ops: &[ItemOp], to: StoredStatus) -> usize {
         .count()
 }
 
-/// One run: select, read within budget, reconcile, write (RG-ST34-5.2, 6.1). Statuses are
-/// closed as `Module("agents")`, the source named in the fact and the alert (D-3).
-pub fn run<F: Forge>(env: &Env<'_>, forge: &F) -> Result<Value, ActionError> {
+/// One run with a forge per environment (`forge_for(environment)`, `None` without an account):
+/// select once within the budget, read each environment's objects with its forge, count the
+/// rest as `unread` (ST-148 RG-148-4). Statuses are closed as `Module("agents")`, the source
+/// named in the fact and the alert (D-3).
+pub fn run(
+    env: &Env<'_>,
+    forge_for: &dyn Fn(&str) -> Option<Box<dyn Forge>>,
+) -> Result<Value, ActionError> {
     let p = load(env)?;
     let now = env.clock.now();
+    let projects = wait(arbitre_memory::ops::projects(env.store))?;
     let live = |c: &&Citation| {
         p.items
             .iter()
             .any(|i| i.id == c.item && i.stored != StoredStatus::Deleted)
     };
-    let objects: Vec<String> = p
-        .cites
-        .iter()
-        .filter(live)
-        .flat_map(|c| c.main.iter().chain(&c.others).cloned())
-        .collect();
+    let mut objects: Vec<String> = Vec::new();
+    // Environment of an object: the one of its first citing gesture.
+    let mut owner: BTreeMap<String, Option<&'static str>> = BTreeMap::new();
+    for c in p.cites.iter().filter(live) {
+        let repo = p.repos.get(&c.item).map_or("", String::as_str);
+        let environment = crate::modules::envforge::environment_of(repo, &projects);
+        for o in c.main.iter().chain(&c.others) {
+            objects.push(o.clone());
+            if let Ok(Some(cited)) = Cited::parse(o) {
+                owner.entry(cited.key()).or_insert(environment);
+            }
+        }
+    }
     let wanted = select(&objects, &p.facts, now, &p.settings);
-    let read = block_on(refresh(forge, wanted, || env.clock.now()))?;
+    let mut by_env: BTreeMap<&str, Vec<Cited>> = BTreeMap::new();
+    let mut unread = 0;
+    for c in wanted {
+        match owner.get(&c.key()).copied().flatten() {
+            Some(e) => by_env.entry(e).or_default().push(c),
+            None => unread += 1,
+        }
+    }
+    let mut read = Vec::new();
+    for (e, cited) in by_env {
+        match forge_for(e) {
+            Some(forge) => read.extend(block_on(refresh(&*forge, cited, || env.clock.now()))?),
+            None => unread += cited.len(),
+        }
+    }
     let calls = read.len();
     let mut facts = p.facts.clone();
     let mut own = Vec::new();
@@ -294,6 +332,7 @@ pub fn run<F: Forge>(env: &Env<'_>, forge: &F) -> Result<Value, ActionError> {
         ),
         ("unknown", int(fresh.unknown)),
         ("failed", int(failed)),
+        ("unread", int(unread)),
         ("errors", Value::List(errors)),
         (
             "invalid",
@@ -377,29 +416,78 @@ mod tests {
         Creator, ForgeKind, ForgeObject, ForgeState, ItemType, PortError, Position, Recipient,
         SimClock, SimForge, encode, ready,
     };
+    use arbitre_memory::ops::{self, Ctx as MemCtx};
+    use std::cell::RefCell;
+    use std::rc::Rc;
 
     use super::super::Modules;
     use super::*;
 
     const NOW: u64 = 1_768_485_900_000;
     const PR: &str = "code_review:acme/app#36";
+    /// Repositories of the declared projects `e` (employer) and `p` (personal).
+    const EMPLOYER: &str = "/repos/e";
+    const PERSONAL: &str = "/repos/p";
+
+    type Reads = Rc<RefCell<Vec<(String, String)>>>;
+
+    /// A `SimForge` that records `(environment, locator)` of each read.
+    struct Tagged {
+        tag: &'static str,
+        sim: Rc<SimForge>,
+        reads: Reads,
+    }
+
+    impl Forge for Tagged {
+        fn read<'a>(
+            &'a self,
+            kind: ForgeKind,
+            locator: &'a str,
+        ) -> arbitre_core::LocalBoxFuture<'a, Result<ForgeObject, PortError>> {
+            self.reads
+                .borrow_mut()
+                .push((self.tag.into(), locator.into()));
+            self.sim.read(kind, locator)
+        }
+    }
 
     struct Fx {
         store: arbitre_sqlite::SqliteStore,
         modules: Modules,
         clock: SimClock,
-        forge: SimForge,
+        /// Forge of the `employer` account.
+        forge: Rc<SimForge>,
+        personal: Rc<SimForge>,
+        reads: Reads,
+        /// Environments with an account bound.
+        bound: RefCell<Vec<&'static str>>,
     }
 
     fn fx(tag: &str) -> Fx {
         let dir = std::env::temp_dir().join(format!("arbitre-src-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
+        let store = crate::store::open(&dir.join("s.db")).expect("store");
+        let clock = SimClock::new(NOW);
+        let ctx = MemCtx::new(&clock, Author::UiUser, "declare");
+        for (name, env, repo) in [("e", "employer", EMPLOYER), ("p", "personal", PERSONAL)] {
+            ready(ops::set_project(
+                &store,
+                &ctx,
+                name,
+                env,
+                &[repo.to_string()],
+            ))
+            .expect("project");
+        }
         Fx {
-            store: crate::store::open(&dir.join("s.db")).expect("store"),
+            store,
             modules: crate::modules::all(),
-            clock: SimClock::new(NOW),
-            forge: SimForge::default(),
+            clock,
+            forge: Rc::default(),
+            personal: Rc::default(),
+            reads: Rc::default(),
+            bound: RefCell::new(vec!["employer", "personal"]),
         }
     }
 
@@ -429,6 +517,17 @@ mod tests {
 
         /// A gesture as the agents module writes it: item plus extension record.
         fn gesture(&self, id: &str, recipient: Recipient, form: &str, objects: &[&str]) {
+            self.gesture_in(id, EMPLOYER, recipient, form, objects);
+        }
+
+        fn gesture_in(
+            &self,
+            id: &str,
+            repo: &str,
+            recipient: Recipient,
+            form: &str,
+            objects: &[&str],
+        ) {
             let op = ItemOp::Create {
                 id: Some(id.into()),
                 kind: ItemType::Gesture,
@@ -441,18 +540,22 @@ mod tests {
                 options: vec![],
             };
             let list = Value::List(objects.iter().map(|o| Value::Str(o.to_string())).collect());
-            let own = [("form", form.to_string()), ("objects", encode(&list))]
-                .into_iter()
-                .map(|(k, v)| LocalChange {
-                    record: RecordId {
-                        module: "agents".into(),
-                        category: "gesture".into(),
-                        id: id.into(),
-                    },
-                    change: Change::field(k, v.as_bytes()),
-                    author: Author::CliUser,
-                })
-                .collect();
+            let own = [
+                ("form", form.to_string()),
+                ("objects", encode(&list)),
+                ("repo", repo.to_string()),
+            ]
+            .into_iter()
+            .map(|(k, v)| LocalChange {
+                record: RecordId {
+                    module: "agents".into(),
+                    category: "gesture".into(),
+                    id: id.into(),
+                },
+                change: Change::field(k, v.as_bytes()),
+                author: Author::CliUser,
+            })
+            .collect();
             let ops = [op];
             let f = apply_items(
                 &self.store,
@@ -466,8 +569,29 @@ mod tests {
             ready(f).expect("created");
         }
 
+        fn lookup(&self, env: &str) -> Option<Box<dyn Forge>> {
+            let (tag, sim) = match env {
+                "employer" => ("employer", &self.forge),
+                "personal" => ("personal", &self.personal),
+                _ => return None,
+            };
+            self.bound.borrow().contains(&tag).then(|| {
+                Box::new(Tagged {
+                    tag,
+                    sim: sim.clone(),
+                    reads: self.reads.clone(),
+                }) as Box<dyn Forge>
+            })
+        }
+
         fn refresh(&self) -> Value {
-            run(&self.env(Author::System), &self.forge).expect("run")
+            run(&self.env(Author::System), &|e| self.lookup(e)).expect("run")
+        }
+
+        fn reads(&self) -> Vec<(String, String)> {
+            let mut r = self.reads.borrow().clone();
+            r.sort();
+            r
         }
 
         fn n(out: &Value, key: &str) -> i64 {
@@ -738,5 +862,107 @@ mod tests {
         let only = |n: &str| d.iter().find(|a| a.name == n).expect(n).pilot_only;
         assert!(only("arbitre.source.suspect") && only("arbitre.source.answer"));
         assert!(!only("arbitre.source.refresh") && !only("arbitre.source.status"));
+    }
+    fn open(f: &Fx, sim: &SimForge, locator: &str) {
+        let _ = f;
+        sim.put(
+            ForgeKind::Review,
+            locator,
+            object_of(ForgeState::Open, false),
+        );
+    }
+
+    #[test]
+    fn each_environment_reads_with_its_own_forge() {
+        // ST-148 CASE-148-1.
+        let f = fx("per-env");
+        f.gesture_in("g1", EMPLOYER, Recipient::Pilot, "authorize", &[PR]);
+        f.gesture_in(
+            "g2",
+            PERSONAL,
+            Recipient::Pilot,
+            "authorize",
+            &["code_review:me/blog#2"],
+        );
+        open(&f, &f.forge, "acme/app#36");
+        open(&f, &f.personal, "me/blog#2");
+        let out = f.refresh();
+        assert_eq!((Fx::n(&out, "read"), Fx::n(&out, "unread")), (2, 0));
+        assert_eq!(
+            f.reads(),
+            [
+                ("employer".to_string(), "acme/app#36".to_string()),
+                ("personal".to_string(), "me/blog#2".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn unassigned_gesture_is_not_read() {
+        // ST-148 CASE-148-2.
+        let f = fx("unassigned");
+        f.gesture_in("g1", "/repos/x", Recipient::Pilot, "authorize", &[PR]);
+        let out = f.refresh();
+        assert_eq!((Fx::n(&out, "read"), Fx::n(&out, "unread")), (0, 1));
+        assert!(f.reads().is_empty());
+        assert_eq!(f.stored("g1"), StoredStatus::Active);
+    }
+
+    #[test]
+    fn missing_account_is_unread_not_ambient() {
+        let f = fx("no-account");
+        *f.bound.borrow_mut() = vec!["employer"];
+        f.gesture_in(
+            "g2",
+            PERSONAL,
+            Recipient::Pilot,
+            "authorize",
+            &["code_review:me/blog#2"],
+        );
+        f.gesture("g1", Recipient::Pilot, "authorize", &[PR]);
+        open(&f, &f.forge, "acme/app#36");
+        let out = f.refresh();
+        assert_eq!((Fx::n(&out, "read"), Fx::n(&out, "unread")), (1, 1));
+        assert_eq!(
+            f.reads(),
+            [("employer".to_string(), "acme/app#36".to_string())]
+        );
+    }
+
+    #[test]
+    fn a_shared_budget_applies() {
+        // The `sources.budget` cap is the total across environments, not per environment.
+        let f = fx("budget");
+        let rec = RecordId {
+            module: "arbitre".into(),
+            category: "settings".into(),
+            id: "pilot".into(),
+        };
+        let cap = LocalChange {
+            record: rec,
+            change: Change::field("sources.budget", encode(&Value::Int(3)).as_bytes()),
+            author: Author::System,
+        };
+        ready(f.store.apply_local(NOW, &[cap])).expect("cap");
+        for (i, (repo, sim)) in [(EMPLOYER, &f.forge), (PERSONAL, &f.personal)]
+            .into_iter()
+            .enumerate()
+        {
+            let (a, b) = (format!("o/r#{}", 10 * i + 1), format!("o/r#{}", 10 * i + 2));
+            open(&f, sim, &a);
+            open(&f, sim, &b);
+            let objects = [format!("code_review:{a}"), format!("code_review:{b}")];
+            let objects: Vec<&str> = objects.iter().map(String::as_str).collect();
+            f.gesture_in(
+                &format!("g{i}"),
+                repo,
+                Recipient::Pilot,
+                "authorize",
+                &objects,
+            );
+        }
+        let out = f.refresh();
+        assert_eq!((Fx::n(&out, "read"), Fx::n(&out, "unread")), (3, 0));
+        assert_eq!(f.reads().len(), 3);
     }
 }

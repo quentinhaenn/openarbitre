@@ -628,7 +628,7 @@ fn envelope_run(
     };
     let agents = Agents::new(
         arbitre_sources::git::Git,
-        arbitre_sources::forge::Gh::new(5_000),
+        crate::modules::envforge::EnvForge::new(5_000),
     );
     let taking = crate::store::block_on(agents.take(&ctx, id, who, store))??;
     line("taken".into());

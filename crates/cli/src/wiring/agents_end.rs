@@ -222,7 +222,7 @@ impl<S: Store, R: Repo> Env<'_, '_, S, R> {
         let Ok(o) = self
             .agents
             .forge
-            .read(ForgeKind::Review, &self.review)
+            .read(&self.repo, ForgeKind::Review, &self.review)
             .await
         else {
             return (Merge::Unreadable, Head::Other);
@@ -547,7 +547,7 @@ impl<R: Repo> Agents<R> {
         let not = |why: String| Refusal::new(CHANTIER_NOT_ENDED, "chantier", why);
         let merged = match st.rec.review.as_str() {
             "" => None,
-            loc => match self.forge.read(ForgeKind::Review, loc).await {
+            loc => match self.forge.read(&st.repo, ForgeKind::Review, loc).await {
                 Ok(o) => Some(o.state == ForgeState::Merged),
                 Err(e) => {
                     return Err(not(format!(

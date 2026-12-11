@@ -65,7 +65,23 @@ fn calls() -> Vec<String> {
     CALLS.with(|c| c.borrow().iter().map(|(n, _)| n.clone()).collect())
 }
 
+/// Repositories of the declared projects `e` (employer) and `p` (personal).
+const EMPLOYER: &str = "/repos/e";
+const PERSONAL: &str = "/repos/p";
+
 fn card(
+    fp: &str,
+    critical: bool,
+    scope: &str,
+    target: &str,
+    modified_at: u64,
+    v: Option<&str>,
+) -> Outcome {
+    card_in(EMPLOYER, fp, critical, scope, target, modified_at, v)
+}
+
+fn card_in(
+    repo: &str,
     fp: &str,
     critical: bool,
     scope: &str,
@@ -77,7 +93,7 @@ fn card(
         format!(r#"{{"kind":"code_review","locator":"o/r#7","seen_version":"{v}"}}"#)
     });
     let json = format!(
-        r#"{{"critical":{critical},"fingerprint":"{fp}","id":"g1","modified_at":{modified_at},"objects":[{object}],"scope":"{scope}","target":"{target}"}}"#
+        r#"{{"critical":{critical},"fingerprint":"{fp}","id":"g1","modified_at":{modified_at},"objects":[{object}],"repo":"{repo}","scope":"{scope}","target":"{target}"}}"#
     );
     Ok(decode(&json).expect("card json"))
 }
@@ -140,7 +156,11 @@ struct Fx {
     clock: Arc<AtomicU64>,
     lock: Arc<AtomicU8>,
     lock_reads: Arc<AtomicUsize>,
+    /// Forge of the `employer` account.
     forge: Sim,
+    personal: Sim,
+    /// Environments with an account bound.
+    bound: Arc<Mutex<Vec<&'static str>>>,
     key: SigningKey,
     /// The secret last returned by `presence/open` (what the page keeps in memory).
     secret: std::sync::Mutex<Option<String>>,
@@ -166,6 +186,15 @@ fn fx(tag: &str) -> Fx {
     block_on(store.apply_local(NOW, &[on("agents"), on("prs")]))
         .unwrap()
         .unwrap();
+    let sim_clock = arbitre_core::SimClock::new(NOW);
+    let mem = arbitre_memory::ops::Ctx::new(&sim_clock, Author::UiUser, "declare");
+    for (name, env, repo) in [("e", "employer", EMPLOYER), ("p", "personal", PERSONAL)] {
+        let repos = [repo.to_string()];
+        arbitre_core::ready(arbitre_memory::ops::set_project(
+            &store, &mem, name, env, &repos,
+        ))
+        .unwrap();
+    }
     drop(store);
     let clock = Arc::new(AtomicU64::new(NOW));
     let lock = Arc::new(AtomicU8::new(UNLOCKED));
@@ -183,7 +212,21 @@ fn fx(tag: &str) -> Fx {
     ctx.presence = Presence::new(Box::new(move || c.load(Ordering::SeqCst)), Box::new(reader));
     let forge = Sim::default();
     forge.version.store(7, Ordering::SeqCst);
-    ctx.forge = Box::new(forge.clone());
+    let personal = Sim::default();
+    personal.version.store(7, Ordering::SeqCst);
+    let bound: Arc<Mutex<Vec<&'static str>>> = Arc::new(Mutex::new(vec!["employer", "personal"]));
+    let (e, p, b) = (forge.clone(), personal.clone(), bound.clone());
+    ctx.forge_for = Box::new(move |env| {
+        let (tag, sim) = match env {
+            "employer" => ("employer", &e),
+            "personal" => ("personal", &p),
+            _ => return None,
+        };
+        b.lock()
+            .unwrap()
+            .contains(&tag)
+            .then(|| Box::new(sim.clone()) as Box<dyn Forge>)
+    });
     CALLS.with(|c| c.borrow_mut().clear());
     SHOW.with(|s| *s.borrow_mut() = Some(plain()));
     Fx {
@@ -193,6 +236,8 @@ fn fx(tag: &str) -> Fx {
         lock,
         lock_reads,
         forge,
+        personal,
+        bound,
         key: SigningKey::from_slice(&[7u8; 32]).unwrap(),
         secret: Default::default(),
     }
@@ -1336,7 +1381,7 @@ fn a_counter_that_stays_zero_keeps_working() {
 
 fn card_of(kind: &str, fp: &str, v: &str) -> Outcome {
     let json = format!(
-        r#"{{"critical":false,"fingerprint":"{fp}","id":"g1","modified_at":{},"objects":[{{"kind":"{kind}","locator":"o/r#7","seen_version":"{v}"}}],"scope":"merge","target":""}}"#,
+        r#"{{"critical":false,"fingerprint":"{fp}","id":"g1","modified_at":{},"objects":[{{"kind":"{kind}","locator":"o/r#7","seen_version":"{v}"}}],"repo":"/repos/e","scope":"merge","target":""}}"#,
         NOW - 3_600_000
     );
     Ok(decode(&json).expect("card json"))
@@ -1497,4 +1542,70 @@ fn a_done_on_an_empty_fingerprint_passes() {
     SHOW.with(|s| *s.borrow_mut() = Some(card_of("code_review", "", "7")));
     let body = r#"{"input":{"id":"g1"},"seen":{"fingerprint":""}}"#;
     assert_eq!(post(&f, "pilot/agents.gesture.done", body).json["ok"], true);
+}
+
+#[test]
+fn go_rereads_with_the_gesture_environments_forge() {
+    // ST-148 AC-3: a personal gesture asks the personal forge only.
+    let f = Fx::enrolled_open("personal-forge");
+    SHOW.with(|s| {
+        *s.borrow_mut() = Some(card_in(
+            PERSONAL,
+            "fp1",
+            false,
+            "merge",
+            "",
+            NOW - 3_600_000,
+            Some("7"),
+        ));
+    });
+    f.personal.version.store(9, Ordering::SeqCst);
+    // The employer forge still says 7: a read of it would let the go pass.
+    let r = f.go("");
+    assert_eq!(r.id(), "object_changed");
+    assert!(r.json["error"]["message"].as_str().unwrap().contains('9'));
+    assert_eq!(
+        (
+            f.forge.reads.load(Ordering::SeqCst),
+            f.personal.reads.load(Ordering::SeqCst)
+        ),
+        (0, 1)
+    );
+    assert!(calls().is_empty());
+}
+
+#[test]
+fn go_without_an_account_is_not_verifiable() {
+    let f = Fx::enrolled_open("no-account");
+    // Only the other environment has an account: a fallback to it would read it.
+    *f.bound.lock().unwrap() = vec!["personal"];
+    let r = f.go("");
+    assert_eq!(r.id(), "not_verifiable");
+    assert_eq!(
+        (
+            f.forge.reads.load(Ordering::SeqCst),
+            f.personal.reads.load(Ordering::SeqCst)
+        ),
+        (0, 0)
+    );
+    assert!(calls().is_empty());
+}
+
+#[test]
+fn go_for_an_unassigned_repo_is_not_verifiable() {
+    let f = Fx::enrolled_open("unassigned-repo");
+    SHOW.with(|s| {
+        *s.borrow_mut() = Some(card_in(
+            "/repos/x",
+            "fp1",
+            false,
+            "merge",
+            "",
+            NOW - 3_600_000,
+            Some("7"),
+        ));
+    });
+    assert_eq!(f.go("").id(), "not_verifiable");
+    assert_eq!(f.forge.reads.load(Ordering::SeqCst), 0);
+    assert!(calls().is_empty());
 }

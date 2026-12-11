@@ -14,9 +14,9 @@ use arbitre_agents::refusal::{
 use arbitre_agents::report::{batch_id, parse_point, parse_question, point_id, question_id};
 use arbitre_agents::settings::Settings;
 use arbitre_core::{
-    ActionDescriptor, ActionError, Change, Context, Edge, Forge, Item, ItemApplyError, ItemOp,
-    ItemType, LocalBoxFuture, Module, ModuleStore, Output, PortError, Problem, Property, Recipient,
-    RecordId, Schema, Store, StoreError, StoredStatus, Value, encode, unblocks,
+    ActionDescriptor, ActionError, Change, Context, Edge, Item, ItemApplyError, ItemOp, ItemType,
+    LocalBoxFuture, Module, ModuleStore, Output, PortError, Problem, Property, Recipient, RecordId,
+    Schema, Store, StoreError, StoredStatus, Value, encode, unblocks,
 };
 
 use super::foundation::{action, list, mutating, object, prop, string, text as input_text};
@@ -72,7 +72,7 @@ pub(crate) use exec::{ENVELOPE, envelope};
 pub struct Agents<R> {
     repo: R,
     launcher: Box<dyn Launcher>,
-    forge: Box<dyn Forge>,
+    forge: Box<dyn crate::modules::envforge::RepoForge>,
     docker: Box<dyn Docker>,
     /// The data directory when it is not the store's (tests); else derived from the store path.
     data: Option<std::path::PathBuf>,
@@ -81,7 +81,7 @@ pub struct Agents<R> {
 impl<R> Agents<R> {
     /// With Claude Code as the launcher (`ARBITRE_CLAUDE` names its executable) and `docker` on
     /// `PATH`.
-    pub fn new(repo: R, forge: impl Forge + 'static) -> Self {
+    pub fn new(repo: R, forge: impl crate::modules::envforge::RepoForge + 'static) -> Self {
         Self {
             repo,
             launcher: Box::new(ClaudeCode::from_env()),

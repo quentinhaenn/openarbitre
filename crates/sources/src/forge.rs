@@ -217,3 +217,37 @@ impl Forge for Gh {
         Box::pin(async move { r })
     }
 }
+
+/// GitHub through `gh`, reading as one account only (ST-148 RG-148-1).
+pub struct AccountForge {
+    gh: Gh,
+    token: String,
+}
+
+impl AccountForge {
+    /// `gh` from `PATH`, acting with `token`.
+    pub fn new(timeout_ms: u64, token: &str) -> Self {
+        Self::with_bin("gh", timeout_ms, token)
+    }
+
+    /// Another executable (tests).
+    pub fn with_bin(bin: &str, timeout_ms: u64, token: &str) -> Self {
+        Self {
+            gh: Gh::with_bin(bin, timeout_ms),
+            token: token.into(),
+        }
+    }
+}
+
+impl Forge for AccountForge {
+    fn read<'a>(
+        &'a self,
+        kind: ForgeKind,
+        locator: &'a str,
+    ) -> LocalBoxFuture<'a, Result<ForgeObject, PortError>> {
+        let r = argv(kind, locator)
+            .and_then(|a| self.gh.run_as(&a, &Auth::Token(&self.token)))
+            .and_then(|body| parse(kind, &body));
+        Box::pin(async move { r })
+    }
+}

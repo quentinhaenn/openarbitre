@@ -24,7 +24,7 @@ pub fn select(objects: &[String], facts: &Facts, now: u64, s: &Settings) -> Vec<
 
 /// Reads `objects` one after the other; stops after an unreachable forge or a rate limit
 /// (the failing reading is kept). `now` dates each reading.
-pub async fn refresh<F: Forge>(
+pub async fn refresh<F: Forge + ?Sized>(
     forge: &F,
     objects: Vec<Cited>,
     mut now: impl FnMut() -> u64,
