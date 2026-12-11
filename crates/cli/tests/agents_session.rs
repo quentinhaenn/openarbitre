@@ -867,21 +867,18 @@ fn a_launch_takes_no_model_and_refuses_a_role_or_an_effort_that_is_not_a_word_of
 }
 
 #[test]
-fn an_undeclared_role_launches_with_the_tool_default_shows_it_and_alerts_once() {
-    // row 10; INV-ST38b-5
+fn an_undeclared_role_is_routed_shows_it_and_raises_no_alert() {
+    // row 10 (ST-138: an undeclared role is routed, no RoleUndeclared alert)
     let f = fx("role-undeclared");
     let a = f.launch("alpha", &[]);
-    assert_eq!(
-        a["model"],
-        "tool default (role story-writer has no declaration)"
-    );
-    assert!(!f.argv_of_launch().contains("--model"));
+    assert_eq!(a["model"], "sonnet");
+    assert!(f.argv_of_launch().contains("--model sonnet"));
     let row = f.row(a["session"].as_str().unwrap());
     assert_eq!(
         (row["model_assigned"].as_str(), row["model_source"].as_str()),
-        (Some("tool default"), Some("tool_default"))
+        (Some("sonnet"), Some("router"))
     );
-    assert_eq!(row["alerts"], 1);
+    assert_eq!(row["alerts"], 0);
 }
 
 #[test]

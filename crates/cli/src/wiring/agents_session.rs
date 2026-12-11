@@ -13,9 +13,11 @@ use arbitre_agents::adapters::claude_code::tool_name;
 use arbitre_agents::launcher::{Capability, LaunchError, LaunchSpec, Observation};
 use arbitre_agents::orchestrator::{self, check_plain_role, check_unique, reserved};
 use arbitre_agents::refusal::{LAUNCH_EXISTS, MY_AGENT_NO_LAUNCH};
+use arbitre_agents::role::Declaration;
 use arbitre_agents::role::{
-    ModelSource, assigned, effort_of, gap, gap_alert, validate_effort, validate_role,
+    ModelSource, gap, gap_alert, validate_effort, validate_model, validate_role,
 };
+use arbitre_agents::router::{self, Tiers};
 use arbitre_agents::session::{
     Alert, Identity, State, T_READ_SECS, Tracked, Update, branch_name, check_cap, check_start,
     copy_path, identify, launch_message, plan_poll, scoped_copy_path, state_now, valid_name,
@@ -30,6 +32,7 @@ use arbitre_core::{Status, decode};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
+use super::chantier::Route;
 use super::exec::{data_dir, store_path};
 use super::shown::{Shown, asks, shown};
 use super::wake::{Link, links_of};
@@ -42,6 +45,7 @@ pub const REFRESH: &str = "agents.session.refresh";
 pub const STORY_DRAFT: &str = "agents.story.draft";
 pub const INBOX_TRIAGE: &str = "agents.inbox.triage";
 pub const SESSION_LIMIT: &str = "agents.settings.session-limit";
+pub const TIER_SET: &str = "agents.settings.tier";
 
 const CAT: &str = "session";
 const TOKEN_VAR: &str = "ARBITRE_SESSION_TOKEN";
@@ -69,6 +73,7 @@ fn list_rows() -> Vec<Property> {
         "model_effective",
         "model_source",
         "model_gap",
+        "tier",
         "parent",
         "orchestrates",
         "state",
@@ -248,6 +253,23 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         ActionDescriptor {
             pilot_only: true,
             ..mutating(action(
+                TIER_SET,
+                "Sets the model and the effort of a difficulty tier (1 cheapest, 3 dearest).",
+                vec![
+                    prop("tier", "Tier, 1 to 3.", true, int(1, 3)),
+                    named("model", "Alias or full model name."),
+                    named("effort", "low, medium, high, xhigh or max."),
+                ],
+                vec![
+                    prop("tier", "Tier set.", true, int(1, 3)),
+                    word("model", "Model now stored.", true),
+                    word("effort", "Effort now stored.", true),
+                ],
+            ))
+        },
+        ActionDescriptor {
+            pilot_only: true,
+            ..mutating(action(
                 SESSION_LIMIT,
                 "Sets the session cap, the report age and the default sandbox.",
                 limit,
@@ -313,6 +335,11 @@ pub(super) struct Rec {
     /// Launch key with `chantier` (ST-76 RG-76-6); empty and 0 before ST-76.
     pub(super) phase: String,
     pub(super) round: u32,
+    /// `pilot` when the pilot stopped it by hand, `agent` when a session did, else empty (RG-138-4).
+    #[allow(dead_code)] // skeleton: read by ST-138 T-4
+    pub(super) stopped_by: String,
+    /// Difficulty tier `1|2|3` of a routed launch, else empty (ST-138).
+    pub(super) tier: String,
 }
 
 fn alerts_of(text: &str) -> Vec<(String, i64)> {
@@ -374,6 +401,8 @@ pub(super) async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>
             released: t("released") == "1",
             phase: t("phase"),
             round: t("round").parse().unwrap_or(0),
+            stopped_by: t("stopped_by"),
+            tier: t("tier"),
         });
     }
     Ok(out)
@@ -798,14 +827,21 @@ impl<R: arbitre_core::Repo> Agents<R> {
         if !ask.effort.is_empty() {
             validate_effort(&ask.effort).map_err(|r| refuse(r.id, r.message))?;
         }
-        let declared = super::role::declaration(&ctx.store, &ask.role).await?;
-        let (model, source) = match (&declared, ask.setup.is_some()) {
-            (None, true) => (Some("sonnet".to_string()), ModelSource::Role),
-            _ => assigned(declared.as_ref()),
-        };
-        let input_effort = Some(ask.effort.as_str()).filter(|e| !e.is_empty());
-        ask.effort = effort_of(input_effort, declared.as_ref()).unwrap_or_default();
-        (ask.model, ask.source) = (model.unwrap_or_default(), source);
+        let pin = super::role::declaration(&ctx.store, &ask.role).await?;
+        let tiers = tiers(&ctx.store).await?;
+        let mode = super::limit::quota_mode(&ctx.store, ctx.clock.now()).await?;
+        let gesture = matches!(
+            ctx.principal,
+            arbitre_core::Principal::Pilot | arbitre_core::Principal::LocalCli
+        );
+        router::gate(mode, &ask.role, gesture).map_err(|id| {
+            let why = match id {
+                "quota_economy" => "quota at 75 percent or more: background launches wait",
+                _ => "quota at 90 percent or more: only the pilot launches",
+            };
+            refuse(id, why)
+        })?;
+        let pick = Pick { pin, tiers, mode };
         let by = caller(&ctx.store, ctx.principal.session()).await?;
         let cfg = settings(&ctx.store).await?;
         // the caller's sandbox, else the setting (INV-ST38b-9)
@@ -832,7 +868,8 @@ impl<R: arbitre_core::Repo> Agents<R> {
             sandbox,
             parent: by.as_ref().map(|c| c.id.clone()).unwrap_or_default(),
         };
-        let created = self.reserve(ctx, &ask, &rec, &data).await?;
+        let (created, routed) = self.reserve(ctx, &ask, &rec, &data, &pick).await?;
+        (ask.model, ask.source, ask.effort) = (routed.model, routed.source, routed.effort);
         // the triager has no memory tool (ST-94)
         let memory = caps.contains(&Capability::Memory) && ask.role != triage::ROLE;
         let spec = match self.make_copy(&ask, &rec, &store, &data, memory).await {
@@ -895,13 +932,15 @@ impl<R: arbitre_core::Repo> Agents<R> {
         ask: &Start,
         rec: &Reserved,
         data: &Path,
-    ) -> Result<bool, ActionError> {
+        pick: &Pick,
+    ) -> Result<(bool, Routed), ActionError> {
         let _lock = lock(data)?;
         let (cfg, at) = (settings(&ctx.store).await?, read_at(data));
         let now = ctx.clock.now();
         let all = recs(&ctx.store).await?;
         let state_of = |r: &Rec| state_now(r.state, at, now, cfg.a_session_ms);
         let mut extra = Vec::new();
+        let mut route = Route::default();
         let (new, key) = if let Some((setup_key, project)) = &ask.setup {
             // no gate, no cap: one live session per (project, repo) instead (ST-78 RG-78-2)
             let prior = ctx
@@ -939,6 +978,16 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 .filter(|r| state_of(r).live())
                 .count();
             check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
+            route = gate.route;
+            let task = task_of(&ask.role, &route);
+            if router::tier_in(&task, pick.mode).is_err() {
+                super::chantier::raise_cap(ctx, &gate.key, &gate.rec, &gate.project).await?;
+                let why = format!(
+                    "{} of {}: three failed passes at every tier, the pilot arbitrates and analyses the cause",
+                    gate.phase, ask.chantier
+                );
+                return Err(refuse("escalation_exhausted", why));
+            }
             let key = [("phase", gate.phase), ("round", gate.round.to_string())];
             (gate.writes, key.to_vec())
         } else {
@@ -951,6 +1000,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             check_unique(&same).map_err(|r| refuse(r.id, r.message))?;
             (Vec::new(), Vec::new())
         };
+        let routed = pick.route(ask, &route);
         let fields = vec![
             ("chantier", ask.chantier.clone()),
             ("role", ask.role.clone()),
@@ -958,10 +1008,11 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("base", rec.base.clone()),
             ("branch", rec.branch.clone()),
             ("copy", rec.copy.clone()),
-            ("model", ask.model.clone()),
-            ("model_source", ask.source.as_str().into()),
+            ("model", routed.model.clone()),
+            ("model_source", routed.source.as_str().into()),
+            ("tier", routed.tier.clone()),
             ("parent", rec.parent.clone()),
-            ("effort", ask.effort.clone()),
+            ("effort", routed.effort.clone()),
             ("tool", "claude".into()),
             ("digest", token_digest(&rec.token)),
             ("sandbox", if rec.sandbox { "1" } else { "0" }.into()),
@@ -972,13 +1023,13 @@ impl<R: arbitre_core::Repo> Agents<R> {
         if !ask.orchestrates.is_empty() {
             fields.push(("orchestrates", ask.orchestrates.clone()));
         }
-        if ask.source == ModelSource::ToolDefault {
+        if routed.source == ModelSource::ToolDefault {
             let alert = [(Alert::RoleUndeclared.as_str().to_string(), now as i64)];
             fields.push(("alerts", alerts_text(&alert)));
         }
         let writes = [record(CAT, &rec.id, fields), new, extra].concat();
         ctx.store.apply(&writes).await.map_err(map_apply)?;
-        Ok(created)
+        Ok((created, routed))
     }
 
     /// Steps 4 and 5: the copy, then the private files.
@@ -1123,6 +1174,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                         text(r.model_source.map_or("", ModelSource::as_str)),
                     ),
                     ("model_gap", text(if r.gap { "yes" } else { "no" })),
+                    ("tier", text(&r.tier)),
                     ("parent", text(&r.parent)),
                     ("orchestrates", text(&r.orchestrates)),
                     ("state", text(state.as_str())),
@@ -1196,10 +1248,17 @@ impl<R: arbitre_core::Repo> Agents<R> {
         self.launcher
             .stop(tool_ref)
             .map_err(|e| ActionError::tool_error("stop_failed", e))?;
+        let by = match ctx.principal {
+            arbitre_core::Principal::Pilot | arbitre_core::Principal::LocalCli => "pilot",
+            _ => "agent",
+        };
         let w = record(
             CAT,
             &rec.id,
-            vec![("state", State::Stopped.as_str().into())],
+            vec![
+                ("state", State::Stopped.as_str().into()),
+                ("stopped_by", by.into()),
+            ],
         );
         ctx.store.apply(&w).await.map_err(map_apply).map(drop)
     }
@@ -1428,9 +1487,64 @@ fn link_value(l: &Link) -> Value {
     ])
 }
 
+/// What `launch_of` reads before the lock: the pin, the tiers, the quota mode (ST-138).
+struct Pick {
+    pin: Option<Declaration>,
+    tiers: Tiers,
+    mode: router::Mode,
+}
+
+/// Model, effort and tier a launch starts with.
+struct Routed {
+    model: String,
+    source: ModelSource,
+    effort: String,
+    tier: String,
+}
+
+fn task_of(role: &str, r: &Route) -> router::Task {
+    router::Task {
+        role: role.into(),
+        has_skeleton: r.has_skeleton,
+        zone: r.zone,
+        fan_in: r.fan_in,
+        failed_passes: r.failed_passes,
+    }
+}
+
+impl Pick {
+    /// A pin first; `setup` without a pin stays `sonnet`; else the router. The launch's own effort wins.
+    fn route(&self, ask: &Start, r: &Route) -> Routed {
+        let own = |e: Option<String>| {
+            Some(ask.effort.clone())
+                .filter(|e| !e.is_empty())
+                .or(e)
+                .unwrap_or_default()
+        };
+        if ask.setup.is_some() && self.pin.is_none() {
+            return Routed {
+                model: "sonnet".into(),
+                source: ModelSource::Role,
+                effort: own(None),
+                tier: String::new(),
+            };
+        }
+        // `reserve` refused an exhausted task before this call
+        let tier =
+            router::tier_in(&task_of(&ask.role, r), self.mode).unwrap_or(router::Tier::Three);
+        let (d, source) = router::choose(tier, self.pin.as_ref(), &self.tiers);
+        Routed {
+            model: d.model,
+            source,
+            effort: own(d.effort),
+            tier: (tier as u8 + 1).to_string(),
+        }
+    }
+}
+
 fn model_text(ask: &Start) -> String {
     match ask.source {
-        ModelSource::Role => ask.model.clone(),
+        ModelSource::Role | ModelSource::Router => ask.model.clone(),
         ModelSource::ToolDefault => format!("tool default (role {} has no declaration)", ask.role),
     }
 }
@@ -1490,6 +1604,49 @@ pub(super) async fn session_limit<S: Store>(
             "default_sandbox",
             Value::Str(if cfg.default_sandbox { "yes" } else { "no" }.into()),
         ),
+    ]))
+}
+
+/// `agents.settings.tier` (pilot only): stores the tier's model and effort (RG-138-6).
+pub(super) async fn tier_set<S: Store>(
+    input: &Value,
+    ctx: &Context<'_, S>,
+) -> Result<Output, ActionError> {
+    let Value::Object(o) = input else {
+        unreachable!("input conforms to an object schema")
+    };
+    let Some(&Value::Int(n)) = o.get("tier") else {
+        unreachable!("tier is required")
+    };
+    let (model, effort) = (
+        input_text(input, "model").unwrap_or_default().to_string(),
+        input_text(input, "effort").unwrap_or_default().to_string(),
+    );
+    validate_model(&model).map_err(|r| ActionError::refusal(r.id, r.message))?;
+    validate_effort(&effort).map_err(|r| ActionError::refusal(r.id, r.message))?;
+    let (km, ke) = (format!("tier{n}_model"), format!("tier{n}_effort"));
+    let fields = vec![(km.as_str(), model.clone()), (ke.as_str(), effort.clone())];
+    ctx.store
+        .apply(&record("settings", "pilot", fields))
+        .await
+        .map_err(map_apply)?;
+    Ok(object([
+        ("tier", Value::Int(n)),
+        ("model", Value::Str(model)),
+        ("effort", Value::Str(effort)),
+    ]))
+}
+
+/// The three tiers from `agents/settings/pilot` (RG-138-6).
+pub(super) async fn tiers<S: Store>(view: &ModuleStore<'_, S>) -> Result<Tiers, ActionError> {
+    let st = view.state("settings", "pilot").await.map_err(map_store)?;
+    let t = |k: String| st.as_ref().and_then(|s| s.text(&k));
+    let get = |n: u8| (t(format!("tier{n}_model")), t(format!("tier{n}_effort")));
+    let (a, b, c) = (get(1), get(2), get(3));
+    Ok(Tiers::from_texts(&[
+        (a.0.as_deref(), a.1.as_deref()),
+        (b.0.as_deref(), b.1.as_deref()),
+        (c.0.as_deref(), c.1.as_deref()),
     ]))
 }
 

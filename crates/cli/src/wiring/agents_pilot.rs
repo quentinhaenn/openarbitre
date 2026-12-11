@@ -128,12 +128,32 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             SETTINGS_GET,
             "Reads the critical targets of the pilot; refused if the stored value is unreadable.",
             vec![],
-            vec![prop(
-                "critical_targets",
-                "The list stored (empty when none).",
-                true,
-                list(string(None)),
-            )],
+            vec![
+                prop(
+                    "critical_targets",
+                    "The list stored (empty when none).",
+                    true,
+                    list(string(None)),
+                ),
+                prop(
+                    "tiers",
+                    "Model and effort of tiers 1 to 3.",
+                    true,
+                    list(Schema::Object(vec![
+                        prop(
+                            "tier",
+                            "Tier, 1 to 3.",
+                            true,
+                            Schema::Integer {
+                                minimum: Some(1),
+                                maximum: Some(3),
+                            },
+                        ),
+                        word("model", "Model.", true),
+                        word("effort", "Effort.", true),
+                    ])),
+                ),
+            ],
         )),
         pilot(action(
             SETTINGS_SET,
@@ -567,10 +587,23 @@ pub(super) async fn settings_get<S: Store>(ctx: &Context<'_, S>) -> Result<Outpu
             why,
         ))
     })?;
-    Ok(object([(
-        "critical_targets",
-        Value::List(s.critical_targets.into_iter().map(Value::Str).collect()),
-    )]))
+    Ok(object([
+        (
+            "critical_targets",
+            Value::List(s.critical_targets.into_iter().map(Value::Str).collect()),
+        ),
+        ("tiers", {
+            let t = super::session::tiers(&ctx.store).await?;
+            let row = |n: i64, d: arbitre_agents::role::Declaration| {
+                object([
+                    ("tier", Value::Int(n)),
+                    ("model", Value::Str(d.model)),
+                    ("effort", Value::Str(d.effort.unwrap_or_default())),
+                ])
+            };
+            Value::List(vec![row(1, t.one), row(2, t.two), row(3, t.three)])
+        }),
+    ]))
 }
 
 async fn settings_set<S: Store>(
@@ -1305,14 +1338,20 @@ mod tests {
     #[test]
     fn settings_get_reads_the_list_and_refuses_an_unreadable_one() {
         let f = fx("settings-get");
+        // the tiers are read in ST-138 (`tier_set_stores_model_and_effort_...`)
         let get = || {
-            f.call_on(
+            let out = f.call_on(
                 &f.store,
                 sim("h", true),
                 None,
                 SETTINGS_GET,
                 input(&[], &[]),
-            )
+            )?;
+            let Value::Object(mut o) = out else {
+                unreachable!("an object")
+            };
+            o.remove("tiers");
+            Ok(Value::Object(o))
         };
         assert_eq!(get().unwrap(), input(&[], &[("critical_targets", &[])]));
         f.call_on(

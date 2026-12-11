@@ -469,14 +469,14 @@ fn no_phase_and_no_cap_apply_to_it_and_it_counts_for_no_work_item_rows_10_11() {
 }
 
 #[test]
-fn the_role_declaration_gives_the_model_and_an_undeclared_role_alerts_rows_12_13() {
+fn the_role_declaration_wins_and_an_undeclared_role_is_routed_without_alert_rows_12_13() {
     let f = o("role");
     f.start(ACME).unwrap();
     let spec = f.sim.launched().pop().unwrap();
-    assert_eq!(spec.model, None);
+    assert_eq!(spec.model.as_deref(), Some("sonnet"));
     let rows = items(&f.ok("agents.session.list", &[]), "sessions");
-    assert_eq!(txt(&rows[0], "model_assigned"), "tool default");
-    assert_eq!(num(&rows[0], "alerts"), Some(1));
+    assert_eq!(txt(&rows[0], "model_assigned"), "sonnet");
+    assert_eq!(num(&rows[0], "alerts"), Some(0));
     f.ok(
         "agents.role.set",
         &[
@@ -1291,4 +1291,17 @@ fn cites_and_relay_are_bounded_at_say() {
         assert_eq!(refused(f.say_obj(&me, v)), "say_invalid");
     }
     assert_eq!(f.ids("chat"), none);
+}
+
+#[test]
+fn the_orchestrator_launches_tier_two() {
+    let f = o("tier-two");
+    let id = f.started(ACME);
+    let spec = f.sim.launched().pop().unwrap();
+    assert_eq!(
+        (spec.model.as_deref(), spec.effort.as_deref()),
+        (Some("sonnet"), Some("medium"))
+    );
+    assert_eq!(f.field("session", &id, "model_source"), "router");
+    assert_eq!(f.field("session", &id, "tier"), "2");
 }

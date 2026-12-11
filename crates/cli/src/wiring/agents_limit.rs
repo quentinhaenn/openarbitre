@@ -155,6 +155,19 @@ async fn present<S: Store>(
     Ok(st.filter(|s| s.status == Status::Present))
 }
 
+/// The quota mode from the stored readings of both windows (ST-138 RG-138-1).
+pub(super) async fn quota_mode<S: Store>(
+    view: &ModuleStore<'_, S>,
+    now: u64,
+) -> Result<arbitre_agents::router::Mode, ActionError> {
+    let st = present(view, USAGE, PROVIDER).await?;
+    let g = |i: usize| {
+        let stored = st.as_ref().and_then(|s| stored_of(s, &WINDOWS[i].1));
+        gauge(stored, now)
+    };
+    Ok(arbitre_agents::router::mode(g(0), g(1)))
+}
+
 /// The stored reading of one window; an unreadable one reads as absent.
 fn stored_of(st: &RecordState, fields: &[&str; 3]) -> Option<Stored> {
     let num = |k: &str| st.text(k)?.parse::<u64>().ok();

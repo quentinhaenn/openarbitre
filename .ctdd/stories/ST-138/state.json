@@ -3,45 +3,66 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "full",
-  "current_phase": 1,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "to_validate",
       "file": ".ctdd/stories/ST-138/01_story.md"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-138/04_plan.md"
     },
-    "6_implementation": {
-      "status": "todo"
+    "4_devil_advocate": {
+      "status": "done",
+      "note": "Opus pass 2026-12-11 against main 326169d2, 15 findings applied"
+    },
+    "6_skeleton": {
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "skipped",
+      "note": "reviews deferred to the ultrareview (pilot, 2026-12-08)"
     }
   },
   "plan": {
-    "effort": "size M, about 3 h with agents",
+    "effort": "size L, about 4 h with agents",
     "delivery": "one PR; owner session writes the red tests per task, then one fresh coder makes them green (docs/decisions/tests-first-coder.md)",
-    "watch": "see 04_plan.md"
+    "watch": "see 04_plan.md; rewritten 2026-12-11 after the devil's advocate"
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "quota mode",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "router.rs mode, tier_in, gate",
+      "at": "2026-12-11T12:00:00+00:00",
+      "started": "2026-12-11T12:00:00+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "escalation by round",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "Tiers::from_texts, agents.settings.tier, tiers in settings.get",
+      "at": "2026-12-11T12:00:00+00:00",
+      "started": "2026-12-11T12:00:00+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "launch wiring",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "agents.role.unset",
+      "at": "2026-12-11T12:00:00+00:00",
+      "started": "2026-12-11T12:00:00+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "tier settings",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "launch_gate Route (zone, skeleton, fan-in, failed passes), failed_base replaces the code cap, stopped_by",
+      "at": "2026-12-11T12:00:00+00:00",
+      "started": "2026-12-11T12:00:00+00:00"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "launch_of quota gate, reserve routes (pin, setup, tiers), escalation_exhausted + cap_reached, tier on the record",
+      "at": "2026-12-11T12:00:00+00:00",
+      "started": "2026-12-11T12:00:00+00:00"
     }
   }
 }

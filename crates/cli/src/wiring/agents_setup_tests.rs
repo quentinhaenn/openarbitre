@@ -1023,3 +1023,24 @@ fn a_session_of_another_role_gets_settings_without_permissions() {
     assert!(!text.contains("permissions"), "{text}");
     assert_eq!(spec.tools, None);
 }
+
+#[test]
+fn setup_stays_sonnet_whatever_the_tiers() {
+    let f = fixture("tier-setup");
+    let tier = object([
+        ("tier", Value::Int(2)),
+        ("model", Value::Str("opus".into())),
+        ("effort", Value::Str("high".into())),
+    ]);
+    let ctx = f.ctx();
+    block_on(f.agents.execute("agents.settings.tier", tier, &ctx))
+        .expect("ready")
+        .unwrap();
+    f.trust(&f.repo, "yes").unwrap();
+    let out = f.start().unwrap();
+    let spec = f.sim.launched().pop().unwrap();
+    assert_eq!(spec.model.as_deref(), Some("sonnet"));
+    let id = txt(&out, "session");
+    assert_eq!(f.field("session", &id, "model_source"), "role");
+    assert_eq!(f.field("session", &id, "tier"), "");
+}

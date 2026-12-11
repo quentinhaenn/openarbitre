@@ -107,6 +107,18 @@ fn a_gap_needs_a_role_model_a_known_effective_model_and_a_mismatch() {
 }
 
 #[test]
+fn a_router_model_that_differs_is_a_gap() {
+    let router = Some(ModelSource::Router);
+    assert!(gap(router, "sonnet", Some("claude-opus-4")));
+    assert!(!gap(router, "sonnet", Some("claude-sonnet-4-5")));
+    assert!(!gap(
+        Some(ModelSource::ToolDefault),
+        "sonnet",
+        Some("claude-opus-4")
+    ));
+}
+
+#[test]
 fn the_gap_alerts_on_entry_only_and_re_arms_on_leaving() {
     assert_eq!(gap_alert(false, true), Some(Alert::ModelGap));
     assert_eq!(gap_alert(true, true), None);

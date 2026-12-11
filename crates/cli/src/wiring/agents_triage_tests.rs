@@ -166,18 +166,18 @@ fn a_hand_launch_of_the_role_or_on_the_reserved_work_item_is_refused() {
 }
 
 #[test]
-fn an_undeclared_role_starts_on_the_tool_default_and_a_declared_one_wins() {
+fn an_undeclared_role_is_routed_and_a_declared_one_wins() {
     let f = fixture("model");
     let first = input_text(&f.triage().unwrap(), "session")
         .unwrap()
         .to_string();
-    assert_eq!(f.sim.launched()[0].model, None);
-    let kv = [("role", "inbox-triager"), ("model", "haiku")];
+    assert_eq!(f.sim.launched()[0].model.as_deref(), Some("haiku"));
+    let kv = [("role", "inbox-triager"), ("model", "sonnet")];
     f.call("agents.role.set", &kv).unwrap();
     f.call("agents.session.stop", &[("id", first.as_str())])
         .unwrap();
     f.triage().unwrap();
-    assert_eq!(f.sim.launched()[1].model.as_deref(), Some("haiku"));
+    assert_eq!(f.sim.launched()[1].model.as_deref(), Some("sonnet"));
 }
 
 #[test]
@@ -235,4 +235,18 @@ fn the_settings_of_a_plain_and_a_setup_session_are_unchanged() {
     let specs = f.sim.launched();
     assert_eq!(specs[0].tools, None);
     assert_eq!(specs[1].tools.as_deref(), Some("Read,Grep,Glob"));
+}
+
+#[test]
+fn the_triager_launches_tier_one() {
+    let f = fixture("tier-one");
+    let out = f.triage().unwrap();
+    let id = input_text(&out, "session").unwrap().to_string();
+    let spec = f.sim.launched().pop().unwrap();
+    assert_eq!(
+        (spec.model.as_deref(), spec.effort.as_deref()),
+        (Some("haiku"), Some("medium"))
+    );
+    assert_eq!(f.field(&id, "model_source"), "router");
+    assert_eq!(f.field(&id, "tier"), "1");
 }

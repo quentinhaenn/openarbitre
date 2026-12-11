@@ -3,35 +3,47 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "light",
-  "current_phase": 1,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "to_validate",
       "file": ".ctdd/stories/ST-137/01_story.md"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-137/04_plan.md"
     },
-    "6_implementation": {
-      "status": "todo"
+    "4_devil_advocate": {
+      "status": "done",
+      "note": "Opus pass 2026-12-11 against main 326169d2, 15 findings applied"
+    },
+    "6_skeleton": {
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "done",
+      "note": "ST-138 router tests (mode, gate, tier_in, from_texts) left red for the ST-138 coder"
+    },
+    "8_review": {
+      "status": "skipped",
+      "note": "reviews deferred to the ultrareview (pilot, 2026-12-08)"
     }
   },
   "plan": {
     "effort": "size M, about 2 h with agents",
     "delivery": "one PR; owner session writes the red tests per task, then one fresh coder makes them green (docs/decisions/tests-first-coder.md)",
-    "watch": "see 04_plan.md"
+    "watch": "see 04_plan.md; rewritten 2026-12-11 after the devil's advocate"
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "types and tier function",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "base tier, escalation: 17 ST-137 router tests green",
+      "at": "2026-12-11T10:03:00+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "tier to declaration and pins",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "tier to declaration, Router source: defaults, pins, role gap green",
+      "at": "2026-12-11T10:03:00+00:00"
     }
   }
 }

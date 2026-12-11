@@ -369,9 +369,10 @@ pub(super) struct Stored {
     pub(super) freed: u64,
     /// Reasons the pilot lightened a Full proposal (RG-76-2), empty when he did not.
     pub(super) lightened: String,
-    /// Launches and reopenings of `da` and `code` already spent when the pilot last extended the cap (RG-76-6).
+    /// `da` launches already spent when the pilot last extended the cap (RG-76-6).
     pub(super) cap_da: usize,
-    pub(super) cap_code: usize,
+    /// Failed code passes counted when the pilot last decided after `cap_reached` (RG-138-8).
+    pub(super) failed_base: u32,
 }
 
 /// The work item `name` the caller may read (`project` picks between projects).
@@ -451,7 +452,7 @@ pub(super) async fn load<S: Store>(
         freed: t("freed").parse().unwrap_or(0),
         lightened: t("lightened"),
         cap_da: t("cap_da").parse().unwrap_or(0),
-        cap_code: t("cap_code").parse().unwrap_or(0),
+        failed_base: t("failed_base").parse().unwrap_or(0),
     }))
 }
 
@@ -684,6 +685,179 @@ pub(super) struct Gate {
     pub(super) writes: Vec<(String, String, Change)>,
     pub(super) phase: String,
     pub(super) round: u32,
+    /// The router's inputs for this launch (ST-138 RG-138-4).
+    pub(super) route: Route,
+    /// The work item's record key, project and record, for `raise_cap` (RG-138-5).
+    pub(super) key: String,
+    pub(super) project: String,
+    pub(super) rec: Chantier,
+}
+
+/// What the router reads about a launch, as `arbitre_agents::router::Task` minus the role.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Route {
+    pub(super) failed_passes: u32,
+    pub(super) has_skeleton: bool,
+    pub(super) zone: Option<Zone>,
+    pub(super) fan_in: Option<u32>,
+}
+
+/// A code-phase session as `failed_passes_of` reads it.
+#[derive(Debug, Clone)]
+pub(super) struct Pass {
+    pub(super) id: String,
+    pub(super) phase: String,
+    pub(super) ended: bool,
+    pub(super) limit_hit: bool,
+    /// Stopped by the pilot by hand: a pilot decision, not a failed pass.
+    pub(super) pilot_stop: bool,
+}
+
+/// Strictest zone of the sheet's files: a file with no zone, in the Full-paths list or frozen counts `Full`; none gives `None`.
+fn strictest_zone(files: &[FileFact]) -> Option<Zone> {
+    let rank = |f: &FileFact| match f.zone {
+        Some(_) if f.full_path || f.frozen => 2,
+        Some(Zone::Gen) => 0,
+        Some(Zone::Std) => 1,
+        Some(Zone::Full) | None => 2,
+    };
+    let top = files.iter().map(rank).max()?;
+    Some([Zone::Gen, Zone::Std, Zone::Full][top])
+}
+
+/// Distinct crates among `callers`: nearest enclosing dir of `cargo_dirs` (`crates/a/`), else its own crate `""`.
+fn fan_in_of(callers: &[String], cargo_dirs: &[String]) -> u32 {
+    let own = |c: &String| {
+        cargo_dirs
+            .iter()
+            .filter(|d| c.starts_with(d.as_str()))
+            .max_by_key(|d| d.len())
+            .cloned()
+            .unwrap_or_default()
+    };
+    let crates: std::collections::BTreeSet<String> = callers.iter().map(own).collect();
+    crates.len() as u32
+}
+
+/// `reopened` entries of `code`, plus ended code sessions with no `submitted` by their id, no `LimitHit`, no pilot stop.
+fn failed_passes_of(history: &[arbitre_agents::chantier::Entry], sessions: &[Pass]) -> u32 {
+    let back = history
+        .iter()
+        .filter(|e| e.kind == "reopened" && e.phase == "code")
+        .count();
+    let submitted = |id: &str| history.iter().any(|e| e.kind == "submitted" && e.by == id);
+    let plain = sessions
+        .iter()
+        .filter(|p| p.phase == "code" && p.ended && !p.limit_hit && !p.pilot_stop)
+        .filter(|p| !submitted(&p.id))
+        .count();
+    (back + plain) as u32
+}
+
+/// The code-phase sessions as `failed_passes_of` reads them.
+fn passes_of<'a>(
+    sessions: impl Iterator<Item = (&'a Rec, arbitre_agents::session::State)>,
+) -> Vec<Pass> {
+    sessions
+        .map(|(r, state)| Pass {
+            id: r.id.clone(),
+            phase: r.phase.clone(),
+            ended: !state.live(),
+            limit_hit: r
+                .alerts
+                .iter()
+                .any(|(a, _)| a.starts_with(arbitre_agents::session::Alert::LimitHit.as_str())),
+            pilot_stop: r.stopped_by == "pilot",
+        })
+        .collect()
+}
+
+/// Work item record with the alert `cap_reached` raised, written under the pilot's next decision (RG-138-5).
+pub(super) async fn raise_cap<S: Store>(
+    ctx: &Context<'_, S>,
+    key: &str,
+    rec: &Chantier,
+    project: &str,
+) -> Result<(), ActionError> {
+    let mut c = rec.clone();
+    c.alert = Alert::CapReached;
+    ctx.store
+        .apply(&writes(key, &c, with_project(vec![], project)))
+        .await
+        .map_err(map_apply)
+        .map(drop)
+}
+
+/// The sheet's text and the story's lock at the validated bases of `rec`, then the router inputs
+/// readable from them; every read that fails leaves its input empty (`None`/`false`).
+// ponytail: fan-in reads the whole base tree and indexes it on every code launch under the launch lock; cache by base sha later.
+fn route_in(
+    root: &Path,
+    name: &str,
+    rec: &Chantier,
+    role: &str,
+    phase: &str,
+    failed_passes: u32,
+) -> Route {
+    let mut route = Route {
+        failed_passes,
+        ..Route::default()
+    };
+    let Some((story, num)) = story_of(name) else {
+        return route;
+    };
+    let validated = |p: &str| {
+        rec.history
+            .iter()
+            .rev()
+            .find(|e| e.phase == p && e.kind == "validated" && !e.base.is_empty())
+            .map(|e| e.base.as_str())
+    };
+    let Some(sheet_base) = validated("sheet") else {
+        return route;
+    };
+    let at = |sha: &str, file: &str| {
+        let path = format!(".ctdd/stories/{story}/{file}");
+        checkout::blob_at(root, sha, &path).ok().flatten()
+    };
+    let text = at(sheet_base, "01_story.md");
+    if let Some(t) = &text {
+        route.zone = strictest_zone(&facts_of(root, &num, t, Size::L).files);
+    }
+    let skeleton_base = validated("skeleton");
+    route.has_skeleton = skeleton_base
+        .and_then(|b| at(b, "state.json"))
+        .and_then(|s| lock_from_json(&s))
+        .is_some();
+    if role == "codeur" && phase == "code" {
+        let files: Vec<String> = text
+            .map(|t| {
+                parse_sheet(&t, &num)
+                    .files()
+                    .iter()
+                    .map(|f| f.to_string())
+                    .collect()
+            })
+            .unwrap_or_default();
+        route.fan_in = fan_in_at(root, skeleton_base.unwrap_or(sheet_base), &files);
+    }
+    route
+}
+
+/// Distinct crates among the untouched callers of the symbols of `files` in the tree of `base`.
+fn fan_in_at(root: &Path, base: &str, files: &[String]) -> Option<u32> {
+    let tree = checkout::read_tree(root, base).ok()?;
+    let none = arbitre_diff::Snapshot::from_files(&[]);
+    let r = arbitre_diff::radius::radius(&tree, &none, files, &arbitre_codegraph::extract_rust)?;
+    let dirs: Vec<String> = tree
+        .paths
+        .iter()
+        .filter_map(|p| p.strip_suffix("Cargo.toml"))
+        .filter(|d| d.is_empty() || d.ends_with('/'))
+        .map(String::from)
+        .collect();
+    let callers: Vec<String> = r.untouched_callers.into_iter().map(|c| c.file).collect();
+    Some(fan_in_of(&callers, &dirs))
 }
 
 /// The inputs of `decide`.
@@ -1325,21 +1499,16 @@ impl<R: arbitre_core::Repo> Agents<R> {
                     .filter(|(r, _)| of(r) && r.phase == p)
                     .count()
             };
-            let reopened = |p: &str| {
-                step.next
-                    .history
-                    .iter()
-                    .filter(|e| e.kind == "reopened" && e.phase == p)
-                    .count()
-            };
-            let field = match current_name(&step.next).as_str() {
-                "da" => Some(("cap_da", spent("da"))),
-                "code" => Some(("cap_code", reopened("code"))),
-                _ => None,
-            };
-            if let Some((k, n)) = field {
-                extra.extend(record(CAT, &st.key, vec![(k, n.to_string())]));
+            if current_name(&step.next) == "da" {
+                let n = spent("da").to_string();
+                extra.extend(record(CAT, &st.key, vec![("cap_da", n)]));
             }
+        }
+        let was_capped = st.rec.alert == Alert::CapReached && current_name(&st.rec) == "code";
+        if was_capped && moves_on {
+            let passes = passes_of(sessions.iter().filter(|(r, _)| of(r)).map(|(r, s)| (r, *s)));
+            let n = failed_passes_of(&step.next.history, &passes).to_string();
+            extra.extend(record(CAT, &st.key, vec![("failed_base", n)]));
         }
         let mut sent = self
             .note_push(ctx, name, &st, &ask.project, &step.next, now)
@@ -1721,41 +1890,35 @@ impl<R: arbitre_core::Repo> Agents<R> {
             st.rec.launch_allowed(role).map_err(to_error)?;
             let i = st.rec.current().unwrap_or_default();
             let (phase, round) = (st.rec.phases[i].name.clone(), st.rec.phases[i].round + 1);
-            let all = recs(&ctx.store).await?;
+            let now = ctx.clock.now();
+            let all = recs_now(&ctx.store, &self.data()?, now).await?;
             let mine = || {
                 all.iter()
-                    .filter(|r| r.chantier == name && scope::is_of(&reg, &r.repo, &project))
+                    .filter(|(r, _)| r.chantier == name && scope::is_of(&reg, &r.repo, &project))
+                    .map(|(r, s)| (r, *s))
             };
-            if mine().any(|r| r.phase == phase && r.round == round) {
+            if mine().any(|(r, _)| r.phase == phase && r.round == round) {
                 let why = format!("{phase} round {round} of {name} already has a session");
                 return Err(to_error(Refusal::new(LAUNCH_EXISTS, "phase", why)));
             }
-            let reopened = |p: &str| {
-                let kind =
-                    |e: &&arbitre_agents::chantier::Entry| e.kind == "reopened" && e.phase == p;
-                st.rec.history.iter().filter(kind).count()
-            };
-            let launched = |p: &str| mine().filter(|r| r.phase == p).count();
-            let over = match phase.as_str() {
-                "da" => launched("da").saturating_sub(st.cap_da) >= 3,
-                "code" => reopened("code").saturating_sub(st.cap_code) > 2,
-                _ => false,
-            };
-            if over {
-                let mut c = st.rec.clone();
-                c.alert = Alert::CapReached;
-                ctx.store
-                    .apply(&writes(&key, &c, with_project(vec![], &project)))
-                    .await
-                    .map_err(map_apply)?;
+            let launched = |p: &str| mine().filter(|(r, _)| r.phase == p).count();
+            if phase == "da" && launched("da").saturating_sub(st.cap_da) >= 3 {
+                raise_cap(ctx, &key, &st.rec, &project).await?;
                 let why =
                     format!("{phase} of {name}: the launch cap is reached, the pilot decides");
                 return Err(to_error(Refusal::new(CYCLE_CAP_REACHED, "phase", why)));
             }
+            let failed = failed_passes_of(&st.rec.history, &passes_of(mine()));
+            let failed = failed.saturating_sub(st.failed_base);
+            let route = route_in(Path::new(repo), name, &st.rec, role, &phase, failed);
             return Ok(Gate {
                 writes: Vec::new(),
                 phase,
                 round,
+                route,
+                key,
+                project,
+                rec: st.rec,
             });
         }
         let now = ctx.clock.now();
@@ -1767,13 +1930,17 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("cycle_source", source.to_string()),
             ("decision", String::new()),
             ("created_at", now.to_string()),
-            ("project", project),
+            ("project", project.clone()),
         ];
         let phase = rec.phases[0].name.clone();
         Ok(Gate {
             writes: writes(&key, &rec, extra),
             phase,
             round: 1,
+            route: Route::default(),
+            key,
+            project,
+            rec,
         })
     }
 
