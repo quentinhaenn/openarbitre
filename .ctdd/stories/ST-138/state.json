@@ -15,33 +15,42 @@
     },
     "6_implementation": {
       "status": "todo"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "note": "Opus pass 2026-12-11 against main 326169d2, 15 findings applied"
     }
   },
   "plan": {
-    "effort": "size M, about 3 h with agents",
+    "effort": "size L, about 4 h with agents",
     "delivery": "one PR; owner session writes the red tests per task, then one fresh coder makes them green (docs/decisions/tests-first-coder.md)",
-    "watch": "see 04_plan.md"
+    "watch": "see 04_plan.md; rewritten 2026-12-11 after the devil's advocate"
   },
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "quota mode",
-      "at": "2026-12-09T00:00:00+00:00"
+      "note": "quota mode and gate (pure)",
+      "at": "2026-12-11T00:00:00+00:00"
     },
     "T-2": {
       "status": "todo",
-      "note": "escalation by round",
-      "at": "2026-12-09T00:00:00+00:00"
+      "note": "tier settings",
+      "at": "2026-12-11T00:00:00+00:00"
     },
     "T-3": {
       "status": "todo",
-      "note": "launch wiring",
-      "at": "2026-12-09T00:00:00+00:00"
+      "note": "agents.role.unset",
+      "at": "2026-12-11T00:00:00+00:00"
     },
     "T-4": {
       "status": "todo",
-      "note": "tier settings",
-      "at": "2026-12-09T00:00:00+00:00"
+      "note": "router inputs in launch_gate",
+      "at": "2026-12-11T00:00:00+00:00"
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "launch wiring",
+      "at": "2026-12-11T00:00:00+00:00"
     }
   }
 }

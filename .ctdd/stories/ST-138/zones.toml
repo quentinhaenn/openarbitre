@@ -1,3 +1,3 @@
-# ST-138 zones: it decides who may launch (quota refusal) and what runs; authorization and executor stay Full.
-Std = ["crates/agents/src/router.rs"]
+# ST-138 zones: it decides who may launch (quota refusal) and what runs; authorization and executor stay Full (uncovered files are Full).
+Std = ["crates/agents/src/router.rs", "crates/cli/src/wiring/agents_limit.rs", "crates/cli/src/wiring/agents_role.rs"]
 Gen = []

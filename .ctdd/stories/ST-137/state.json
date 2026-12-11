@@ -15,23 +15,27 @@
     },
     "6_implementation": {
       "status": "todo"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "note": "Opus pass 2026-12-11 against main 326169d2, 15 findings applied"
     }
   },
   "plan": {
     "effort": "size M, about 2 h with agents",
     "delivery": "one PR; owner session writes the red tests per task, then one fresh coder makes them green (docs/decisions/tests-first-coder.md)",
-    "watch": "see 04_plan.md"
+    "watch": "see 04_plan.md; rewritten 2026-12-11 after the devil's advocate"
   },
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "types and tier function",
-      "at": "2026-12-09T00:00:00+00:00"
+      "note": "task, base tier, escalation",
+      "at": "2026-12-11T00:00:00+00:00"
     },
     "T-2": {
       "status": "todo",
-      "note": "tier to declaration and pins",
-      "at": "2026-12-09T00:00:00+00:00"
+      "note": "tier to declaration and the Router source",
+      "at": "2026-12-11T00:00:00+00:00"
     }
   }
 }
