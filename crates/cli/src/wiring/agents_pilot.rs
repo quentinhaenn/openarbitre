@@ -592,7 +592,17 @@ pub(super) async fn settings_get<S: Store>(ctx: &Context<'_, S>) -> Result<Outpu
             "critical_targets",
             Value::List(s.critical_targets.into_iter().map(Value::Str).collect()),
         ),
-        ("tiers", Value::List(Vec::new())), // skeleton: ST-138 T-2 fills it
+        ("tiers", {
+            let t = super::session::tiers(&ctx.store).await?;
+            let row = |n: i64, d: arbitre_agents::role::Declaration| {
+                object([
+                    ("tier", Value::Int(n)),
+                    ("model", Value::Str(d.model)),
+                    ("effort", Value::Str(d.effort.unwrap_or_default())),
+                ])
+            };
+            Value::List(vec![row(1, t.one), row(2, t.two), row(3, t.three)])
+        }),
     ]))
 }
 

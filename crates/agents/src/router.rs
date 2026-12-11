@@ -2,7 +2,7 @@
 
 use crate::cycle::Zone;
 use crate::limit::Gauge;
-use crate::role::{Declaration, ModelSource};
+use crate::role::{Declaration, ModelSource, validate_effort, validate_model};
 
 /// Difficulty tier; `One` is the cheapest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -62,8 +62,22 @@ pub struct Tiers {
 
 impl Tiers {
     /// From the stored `(model, effort)` texts of tiers 1 to 3; per field, an absent or invalid text gives the default (RG-138-6).
-    pub fn from_texts(_t: &[(Option<&str>, Option<&str>); 3]) -> Tiers {
-        todo!()
+    pub fn from_texts(t: &[(Option<&str>, Option<&str>); 3]) -> Tiers {
+        let d = Tiers::default();
+        let one = |(m, e): (Option<&str>, Option<&str>), d: Declaration| Declaration {
+            model: m
+                .filter(|m| validate_model(m).is_ok())
+                .map_or(d.model, str::to_string),
+            effort: e
+                .filter(|e| validate_effort(e).is_ok())
+                .map(str::to_string)
+                .or(d.effort),
+        };
+        Tiers {
+            one: one(t[0], d.one),
+            two: one(t[1], d.two),
+            three: one(t[2], d.three),
+        }
     }
 }
 
@@ -109,16 +123,46 @@ pub enum Mode {
 }
 
 /// The larger percentage decides: below 75 `Normal`, below 90 `Economy`, else `Reserve`.
-pub fn mode(_five_hour: Gauge, _seven_day: Gauge) -> Mode {
-    todo!()
+pub fn mode(five_hour: Gauge, seven_day: Gauge) -> Mode {
+    let pct = |g: Gauge| match g {
+        Gauge::Value { pct, .. } => pct,
+        _ => 0.0,
+    };
+    let p = pct(five_hour).max(pct(seven_day));
+    if p >= 90.0 {
+        Mode::Reserve
+    } else if p >= 75.0 {
+        Mode::Economy
+    } else {
+        Mode::Normal
+    }
 }
 
 /// `tier` with the Economy lowering of a closed `codeur`'s base, before escalation (RG-138-2).
-pub fn tier_in(_t: &Task, _mode: Mode) -> Result<Tier, Exhausted> {
-    todo!()
+pub fn tier_in(t: &Task, mode: Mode) -> Result<Tier, Exhausted> {
+    let mut base = base_tier(t);
+    if mode == Mode::Economy && t.role == "codeur" && t.has_skeleton && t.zone != Some(Zone::Full) {
+        base = Tier::One;
+    }
+    if t.role != "codeur" {
+        return Ok(base);
+    }
+    match base as u32 + t.failed_passes / 3 {
+        0 => Ok(Tier::One),
+        1 => Ok(Tier::Two),
+        2 => Ok(Tier::Three),
+        _ => Err(Exhausted),
+    }
 }
 
 /// Refusal id of a launch the mode forbids: `quota_economy`, `quota_reserved` (RG-138-2, 138-3).
-pub fn gate(_mode: Mode, _role: &str, _pilot_gesture: bool) -> Result<(), &'static str> {
-    todo!()
+pub fn gate(mode: Mode, role: &str, pilot_gesture: bool) -> Result<(), &'static str> {
+    if pilot_gesture {
+        return Ok(());
+    }
+    match mode {
+        Mode::Reserve => Err("quota_reserved"),
+        Mode::Economy if role == "setup" || role == "inbox-triager" => Err("quota_economy"),
+        _ => Ok(()),
+    }
 }

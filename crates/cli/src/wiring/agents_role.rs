@@ -117,10 +117,16 @@ impl<R: arbitre_core::Repo> Agents<R> {
 
     pub(super) async fn role_unset<S: Store>(
         &self,
-        _input: &Value,
-        _ctx: &Context<'_, S>,
+        input: &Value,
+        ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        todo!()
+        let role = s(input, "role");
+        validate_role(&role).map_err(refused)?;
+        if declaration(&ctx.store, &role).await?.is_some() {
+            let gone = vec![(CAT.to_string(), role.clone(), Change::Delete)];
+            ctx.store.apply(&gone).await.map_err(map_apply)?;
+        }
+        Ok(object([("role", Value::Str(role))]))
     }
 
     pub(super) async fn role_list<S: Store>(

@@ -1,5 +1,5 @@
 {
-  "feature": "ST-138 — agents: escalation, quota mode and launch wiring",
+  "feature": "ST-138 \u2014 agents: escalation, quota mode and launch wiring",
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "full",
@@ -22,6 +22,9 @@
     },
     "6_skeleton": {
       "status": "done"
+    },
+    "7_implementation": {
+      "status": "done"
     }
   },
   "plan": {
@@ -31,29 +34,34 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "quota mode and gate (pure)",
-      "at": "2026-12-11T00:00:00+00:00"
+      "status": "done",
+      "note": "router.rs mode, tier_in, gate",
+      "at": "2026-12-11T12:00:00+00:00",
+      "started": "2026-12-11T12:00:00+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "tier settings",
-      "at": "2026-12-11T00:00:00+00:00"
+      "status": "done",
+      "note": "Tiers::from_texts, agents.settings.tier, tiers in settings.get",
+      "at": "2026-12-11T12:00:00+00:00",
+      "started": "2026-12-11T12:00:00+00:00"
     },
     "T-3": {
-      "status": "todo",
+      "status": "done",
       "note": "agents.role.unset",
-      "at": "2026-12-11T00:00:00+00:00"
+      "at": "2026-12-11T12:00:00+00:00",
+      "started": "2026-12-11T12:00:00+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "router inputs in launch_gate",
-      "at": "2026-12-11T00:00:00+00:00"
+      "status": "done",
+      "note": "launch_gate Route (zone, skeleton, fan-in, failed passes), failed_base replaces the code cap, stopped_by",
+      "at": "2026-12-11T12:00:00+00:00",
+      "started": "2026-12-11T12:00:00+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "launch wiring",
-      "at": "2026-12-11T00:00:00+00:00"
+      "status": "done",
+      "note": "launch_of quota gate, reserve routes (pin, setup, tiers), escalation_exhausted + cap_reached, tier on the record",
+      "at": "2026-12-11T12:00:00+00:00",
+      "started": "2026-12-11T12:00:00+00:00"
     }
   }
 }
