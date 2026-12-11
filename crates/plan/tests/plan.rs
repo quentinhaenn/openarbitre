@@ -1836,11 +1836,10 @@ fn capacity_show_output_declares_no_environment() {
 // ST-145 RG-145-3: revalidate decodes `minutes` per record, `personal` may be 0.
 fn capacity_problems(record: &str, field: &str, raw: &[u8]) -> Vec<(String, String)> {
     let h = h();
-    ready(h.view("plan").apply(&[(
-        "settings".into(),
-        record.into(),
-        Change::field(field, raw),
-    )]))
+    ready(
+        h.view("plan")
+            .apply(&[("settings".into(), record.into(), Change::field(field, raw))]),
+    )
     .unwrap();
     ready(Module::<SimStore>::revalidate(
         &Plan::default(),
