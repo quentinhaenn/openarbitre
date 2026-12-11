@@ -244,3 +244,90 @@ fn a_closed_window_refuses_every_route_and_ends_the_shell() {
         std::thread::sleep(Duration::from_millis(50));
     }
 }
+
+// ---- ST-144: `wait` on `out` -----------------------------------------------------------------
+
+fn handled(fx: &Fx, path: &str, body: &str) -> Handled {
+    let mut r = req("POST", &format!("/api/terminal/{path}"));
+    r.presence = fx.ctx.presence.secret().into_iter().collect();
+    handle(&fx.ctx, &r, &mut body.as_bytes(), &fx.modules, spy)
+}
+
+#[test]
+fn an_out_with_a_wait_is_parked() {
+    let f = fx("wait-park", true);
+    let id = post(&f, "open", OPEN).3["terminal"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    match handled(&f, &format!("{id}/out"), r#"{"from":3,"wait":25000}"#) {
+        Handled::Wait {
+            id: got,
+            from,
+            wait,
+        } => {
+            assert_eq!(
+                (got.as_str(), from, wait),
+                (id.as_str(), 3, Duration::from_millis(25_000))
+            );
+        }
+        _ => panic!("not parked"),
+    }
+    assert!(matches!(
+        handled(&f, &format!("{id}/out"), r#"{"from":0,"wait":0}"#),
+        Handled::Reply(_)
+    ));
+    assert!(matches!(
+        handled(&f, &format!("{id}/out"), r#"{"from":0}"#),
+        Handled::Reply(_)
+    ));
+    assert_eq!(post(&f, &format!("{id}/close"), "").0, 200);
+}
+
+#[test]
+fn a_wait_out_of_bounds_is_input_invalid() {
+    let f = fx("wait-bounds", true);
+    let id = post(&f, "open", OPEN).3["terminal"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    for body in [
+        r#"{"from":0,"wait":25001}"#,
+        r#"{"from":0,"wait":-1}"#,
+        r#"{"from":0,"wait":"5"}"#,
+    ] {
+        let (status, err, _, _) = post(&f, &format!("{id}/out"), body);
+        assert_eq!((status, err.as_str()), (400, "input_invalid"), "{body}");
+    }
+    assert_eq!(post(&f, &format!("{id}/close"), "").0, 200);
+}
+
+#[test]
+fn a_wait_needs_the_window_secret() {
+    let f = fx("wait-secret", true);
+    let id = post(&f, "open", OPEN).3["terminal"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (status, err, rule, _) = run(
+        &f,
+        req("POST", &format!("/api/terminal/{id}/out")),
+        r#"{"from":0,"wait":1000}"#,
+    );
+    assert_eq!(
+        (status, err.as_str(), rule),
+        (200, "presence_secret", Some("5.5"))
+    );
+    assert_eq!(post(&f, &format!("{id}/close"), "").0, 200);
+}
+
+#[test]
+fn a_wait_on_an_unknown_terminal_is_refused_at_once() {
+    let f = fx("wait-unknown", true);
+    let (_, err, _, _) = post(
+        &f,
+        "00000000000000000000000000000000/out",
+        r#"{"from":0,"wait":1000}"#,
+    );
+    assert_eq!(err, "terminal_unknown");
+}

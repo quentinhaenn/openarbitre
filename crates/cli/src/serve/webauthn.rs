@@ -265,6 +265,7 @@ mod tests {
             alg: -7,
             label: "t".into(),
             created_at: 0,
+            sign_count: 0,
         }]
     }
 
@@ -331,16 +332,72 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_good_assertion_verifies_with_counter_zero_or_seven() {
-        assert_eq!(verify(&good()), Ok(()));
+    // ST-143 RG-143-2, RG-143-3: the counter is read after the signature and must increase.
+    fn with_counter(n: u32) -> Assertion {
         let mut a = good();
-        a.authenticator_data[36] = 7;
+        a.authenticator_data[33..37].copy_from_slice(&n.to_be_bytes());
         a.signature = sign(&a.authenticator_data, &a.client_data_json);
-        assert_eq!(verify(&a), Ok(()));
+        a
+    }
+
+    fn counter(stored: u32, new: u32) -> Result<u32, &'static str> {
+        let mut e = enrolled();
+        e[0].sign_count = stored;
+        verify_assertion(&with_counter(new), &e, &CHALLENGE, ORIGIN).map(|(_, n)| n)
+    }
+
+    #[test]
+    fn a_good_assertion_names_its_key() {
         let e = enrolled();
-        let found = verify_assertion(&good(), &e, &CHALLENGE, ORIGIN).unwrap();
-        assert_eq!(found.label, "t");
+        let (found, n) = verify_assertion(&good(), &e, &CHALLENGE, ORIGIN).unwrap();
+        assert_eq!((found.label.as_str(), n), ("t", 0));
+    }
+
+    #[test]
+    fn counter_zero_zero_ok() {
+        assert_eq!(counter(0, 0), Ok(0));
+    }
+
+    #[test]
+    fn counter_zero_then_seven_ok() {
+        assert_eq!(counter(0, 7), Ok(7));
+    }
+
+    #[test]
+    fn counter_seven_eight_ok() {
+        assert_eq!(counter(7, 8), Ok(8));
+    }
+
+    #[test]
+    fn counter_big_endian() {
+        assert_eq!(counter(0, 0x0102_0304), Ok(0x0102_0304));
+    }
+
+    #[test]
+    fn counter_seven_seven_refused() {
+        assert_eq!(counter(7, 7), Err("counter did not increase"));
+    }
+
+    #[test]
+    fn counter_seven_six_refused() {
+        assert_eq!(counter(7, 6), Err("counter did not increase"));
+    }
+
+    #[test]
+    fn counter_seven_zero_refused() {
+        assert_eq!(counter(7, 0), Err("counter did not increase"));
+    }
+
+    #[test]
+    fn a_bad_signature_is_refused_before_the_counter() {
+        let mut e = enrolled();
+        e[0].sign_count = 7;
+        let mut a = with_counter(6);
+        a.signature = sign(&with_counter(9).authenticator_data, &a.client_data_json);
+        assert_eq!(
+            verify_assertion(&a, &e, &CHALLENGE, ORIGIN).map(|(_, n)| n),
+            Err("signature invalid")
+        );
     }
 
     #[test]

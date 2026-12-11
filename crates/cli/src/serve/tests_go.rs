@@ -288,8 +288,14 @@ impl Fx {
 
     /// The `proof` object for `challenge`.
     fn proof(&self, challenge: &[u8]) -> String {
+        self.proof_counted(challenge, 0)
+    }
+
+    /// The `proof` object for `challenge`, the authenticator counter at `n` (ST-143).
+    fn proof_counted(&self, challenge: &[u8], n: u32) -> String {
         let cd = client_data("webauthn.get", challenge, ORIGIN);
-        let ad = auth_data(0x05, None);
+        let mut ad = auth_data(0x05, None);
+        ad[33..37].copy_from_slice(&n.to_be_bytes());
         let mut msg = ad.clone();
         msg.extend_from_slice(&Sha256::digest(&cd));
         let sig: Signature = self.key.sign(&msg);
@@ -1266,4 +1272,56 @@ fn the_generic_route_refuses_a_merge() {
     let r = post(&f, "prs.merge", "{}");
     assert_ne!(r.json["ok"], true);
     assert!(calls().is_empty(), "{:?}", calls());
+}
+
+// ---- ST-143: the signature counter ------------------------------------------------------------
+
+fn stored_counter(f: &Fx) -> u32 {
+    let store = SqliteStore::open(&f.ctx.store, &Options::default()).unwrap();
+    let keys = super::presence::enrolled(&store).unwrap();
+    assert_eq!(keys.len(), 1);
+    keys[0].1.sign_count
+}
+
+fn open_counted(f: &Fx, n: u32) -> Resp {
+    let c = f.challenge(r#"{"purpose":"open"}"#);
+    let p = f.proof_counted(&c, n);
+    post(f, "presence/open", &format!(r#"{{"proof":{p}}}"#))
+}
+
+#[test]
+fn a_proof_stores_the_counter() {
+    let f = fx("count-store");
+    f.enrol();
+    assert_eq!(stored_counter(&f), 0, "enrolment stores 0");
+    assert_eq!(open_counted(&f, 7).json["ok"], true);
+    assert_eq!(stored_counter(&f), 7);
+}
+
+#[test]
+fn a_replayed_counter_is_refused() {
+    let f = fx("count-replay");
+    f.enrol();
+    assert_eq!(open_counted(&f, 7).json["ok"], true);
+    assert_eq!(open_counted(&f, 7).id(), "proof_invalid");
+    assert_eq!(open_counted(&f, 8).json["ok"], true);
+    assert_eq!(stored_counter(&f), 8);
+}
+
+#[test]
+fn a_refused_counter_leaves_the_store_unchanged() {
+    let f = fx("count-back");
+    f.enrol();
+    assert_eq!(open_counted(&f, 7).json["ok"], true);
+    assert_eq!(open_counted(&f, 6).id(), "proof_invalid");
+    assert_eq!(stored_counter(&f), 7);
+}
+
+#[test]
+fn a_counter_that_stays_zero_keeps_working() {
+    let f = fx("count-zero");
+    f.enrol();
+    assert_eq!(open_counted(&f, 0).json["ok"], true);
+    assert_eq!(open_counted(&f, 0).json["ok"], true);
+    assert_eq!(stored_counter(&f), 0);
 }
