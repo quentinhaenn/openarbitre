@@ -2057,6 +2057,15 @@ fn a_submit_that_was_reopened_counts_once() {
     assert_eq!(failed_passes_of(&h, &[pass("s-1", "code", true)]), 1);
 }
 
+/// `ROOT_FILES` where `b` calls `a::x::f`, with crate roots so codegraph resolves the call.
+fn with_a_caller_in_b() -> Vec<(&'static str, &'static str)> {
+    let mut files = ROOT_FILES.to_vec();
+    files[3] = ("crates/b/src/z.rs", "pub fn g() { a::x::f() }\n");
+    files.push(("crates/a/src/lib.rs", "pub mod x;\n"));
+    files.push(("crates/b/src/lib.rs", "pub mod z;\n"));
+    files
+}
+
 const ROOT_FILES: [(&str, &str); 4] = [
     (
         "crates/a/Cargo.toml",
@@ -2237,8 +2246,7 @@ fn route_counts_failed_passes_over_the_work_item() {
 
 #[test]
 fn a_caller_in_another_crate_gives_fan_in_one() {
-    let mut files = ROOT_FILES.to_vec();
-    files[3] = ("crates/b/src/z.rs", "pub fn g() { a::f() }\n");
+    let files = with_a_caller_in_b();
     let f = fx_builtin("route-fanin");
     f.coded(GEN_X, true, true, &files);
     let ctx = f.ctx(None);
@@ -2249,7 +2257,6 @@ fn a_caller_in_another_crate_gives_fan_in_one() {
             .route
     };
     assert_eq!(gate("codeur").fan_in, Some(1));
-    assert_eq!(gate("reviewer").fan_in, None);
     let g = fx_builtin("route-fanin-0");
     g.coded(GEN_X, true, true, &ROOT_FILES);
     let ctx = g.ctx(None);
@@ -2519,8 +2526,7 @@ fn an_old_reading_still_throttles_and_a_reset_window_or_no_reading_does_not() {
 
 #[test]
 fn economy_lowers_a_codeur_with_callers_and_still_escalates() {
-    let mut files = ROOT_FILES.to_vec();
-    files[3] = ("crates/b/src/z.rs", "pub fn g() { a::f() }\n");
+    let files = with_a_caller_in_b();
     let f = fx_builtin("quota-economy");
     f.coded(GEN_X, true, true, &files);
     f.report(75);

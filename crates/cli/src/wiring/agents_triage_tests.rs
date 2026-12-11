@@ -166,18 +166,18 @@ fn a_hand_launch_of_the_role_or_on_the_reserved_work_item_is_refused() {
 }
 
 #[test]
-fn an_undeclared_role_starts_on_the_tool_default_and_a_declared_one_wins() {
+fn an_undeclared_role_is_routed_and_a_declared_one_wins() {
     let f = fixture("model");
     let first = input_text(&f.triage().unwrap(), "session")
         .unwrap()
         .to_string();
-    assert_eq!(f.sim.launched()[0].model, None);
-    let kv = [("role", "inbox-triager"), ("model", "haiku")];
+    assert_eq!(f.sim.launched()[0].model.as_deref(), Some("haiku"));
+    let kv = [("role", "inbox-triager"), ("model", "sonnet")];
     f.call("agents.role.set", &kv).unwrap();
     f.call("agents.session.stop", &[("id", first.as_str())])
         .unwrap();
     f.triage().unwrap();
-    assert_eq!(f.sim.launched()[1].model.as_deref(), Some("haiku"));
+    assert_eq!(f.sim.launched()[1].model.as_deref(), Some("sonnet"));
 }
 
 #[test]
