@@ -26,3 +26,29 @@ Wrong case to try: make `principal_of_request` return `Pilot` for a POST; `post_
 
 ## Close
 `07_review.md`, `docs/contract/ST-140.md`, `state.json`, project card; PR body lists the checks and question 7.
+
+## Amendment 2026-12-11 (devil's advocate against main 863d6b47; pilot decisions of the epic file)
+
+Supersedes the T-1 table, T-2 and AC-1/AC-3 above. `Pilot` over HTTP rests on the presence window secret, never on `Sec-Fetch-Site` (any local process can send it).
+
+Table (after `Host` and the `Origin` rule of `handle` passed):
+- valid `X-Arbitre-Presence` (`Presence::secret_ok`): `Pilot`, reads and writes (author `ui`).
+- no secret, page evidence (POST: exactly one own `Origin` and `Sec-Fetch-Site: same-origin`; GET/HEAD: `Sec-Fetch-Site: same-origin`): `LocalCli` (author `cli`).
+- otherwise: `UntrustedClient`; a write is refused `principal_forbidden`, a read works.
+- `POST /api/pilot/<a>` (gate): always `Pilot`; it already needs the window and the secret.
+- The serve process's `ARBITRE_SESSION` never reaches an HTTP principal: `CallFn` carries a `Principal` and `call::call_as` builds the Dispatcher from it (author `principal.author()`), without `caller()`.
+
+Design:
+- `expose::principal_of_request(method, origins, fetch_sites, port, presence_ok) -> Principal`, pure.
+- `routes::CallFn = fn(&ActionDescriptor, Value, Principal, &Modules, &SqliteStore) -> Outcome`; `api` passes `principal_of_request(.., ctx.presence.secret_ok(&req.presence))`; `mod.rs` wires `call::call_as`; gate and terminal_route pass `Principal::Pilot` (skeleton already done).
+- `presence.rs:307` is a `LocalChange` author, not a call: unchanged. `calendarsync` keeps its `UiUser` rule (Pilot = UiUser).
+- `ponytail:` in `principal_of_request`: every header is free for a local process; the secret is readable by the same user; Touch ID is the only real boundary for pilot actions.
+
+Red tests (skeleton: `principal_of_request` is `todo!`, `api` passes `Pilot`):
+- `expose.rs`: `the_window_secret_makes_a_pilot_whatever_the_headers`, `page_evidence_without_the_secret_is_local_cli`, `no_page_evidence_and_no_secret_is_untrusted`.
+- `routes.rs`: `a_page_call_without_the_window_secret_is_local_cli` (replaces `calls_carry_the_interface_user_for_a_read_and_a_write`).
+- `tests_go.rs`: `a_page_call_with_the_window_secret_is_pilot` (green on the skeleton, pins Pilot), `a_page_call_without_the_secret_is_local_cli`, `a_wrong_secret_with_forged_page_headers_is_not_pilot`, `a_script_without_page_evidence_is_untrusted`, `the_pilot_route_and_its_reads_run_as_pilot_without_the_page_reading_rule` (green, pin), `a_script_write_is_refused_and_changes_nothing` (real `call_as`: `principal_forbidden`, then `keys` still `[]`, script read works), `a_page_write_without_the_secret_is_stored_by_the_command_line_author` (author `CliUser` in the log).
+- Not tested: `ARBITRE_SESSION` independence (`set_var` races other tests); pinned by the `CallFn` type. No source-text assertion (old AC-3 dropped).
+
+Contested tests rewritten in the red commit: `routes.rs` spy and the old author test; `tests_go.rs` spy and two `Author::UiUser` assertions (now `Principal::Pilot`); `gate/st118_tests.rs`, `gate/st149_tests.rs`, `tests_terminal.rs` (type only); `crates/cli/tests/serve.rs::a_write_by_post_has_the_effect_and_a_read_sees_it` (`UiUser` becomes `CliUser`: the test page sends no secret).
+Wrong case to try: `principal_of_request` returns `Pilot` when the method is POST, or treats `same-origin` as enough for `Pilot`.

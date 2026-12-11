@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use arbitre_core::{
     ActionDescriptor, ActionError, Author, Forge, ForgeKind, ForgeObject, ForgeState,
-    LocalBoxFuture, Lock, PortError, Store, Value, decode, state_change, state_record,
+    LocalBoxFuture, Lock, PortError, Principal, Store, Value, decode, state_change, state_record,
 };
 use arbitre_sqlite::{Options, SqliteStore};
 use p256::ecdsa::signature::Signer;
@@ -32,21 +32,21 @@ const ORIGIN: &str = "http://localhost:8406";
 
 thread_local! {
     static SHOW: RefCell<Option<Outcome>> = const { RefCell::new(None) };
-    static CALLS: RefCell<Vec<(String, Author)>> = const { RefCell::new(Vec::new()) };
+    static CALLS: RefCell<Vec<(String, Principal)>> = const { RefCell::new(Vec::new()) };
     static LAST_INPUT: RefCell<Option<Value>> = const { RefCell::new(None) };
 }
 
 fn spy(
     a: &ActionDescriptor,
     input: Value,
-    author: Author,
+    principal: Principal,
     _: &Modules,
     _: &SqliteStore,
 ) -> Outcome {
     if a.name == "agents.gesture.show" {
         return SHOW.with(|s| s.borrow().clone().expect("a card was set"));
     }
-    CALLS.with(|c| c.borrow_mut().push((a.name.clone(), author)));
+    CALLS.with(|c| c.borrow_mut().push((a.name.clone(), principal)));
     LAST_INPUT.with(|l| *l.borrow_mut() = Some(input.clone()));
     let id = match &input {
         Value::Object(o) => o.get("id").cloned().unwrap_or(Value::Str(String::new())),
@@ -635,7 +635,7 @@ fn a_plain_go_runs_the_action_as_the_interface_user() {
     let r = f.go("");
     assert_eq!(r.data()["changed"], true);
     assert_eq!(calls(), ["agents.gesture.grant"]);
-    CALLS.with(|c| assert_eq!(c.borrow()[0].1, Author::UiUser));
+    CALLS.with(|c| assert_eq!(c.borrow()[0].1, Principal::Pilot));
 }
 
 #[test]
@@ -672,7 +672,7 @@ fn the_cycle_confirmation_needs_the_window_and_is_a_pilot_action_only() {
     let ok = post(&f, "pilot/agents.chantier.decide", body);
     assert_eq!(ok.json["ok"], true, "{}", ok.json);
     assert_eq!(calls(), ["agents.chantier.decide"]);
-    CALLS.with(|c| assert_eq!(c.borrow()[0].1, Author::UiUser));
+    CALLS.with(|c| assert_eq!(c.borrow()[0].1, Principal::Pilot));
     let input = LAST_INPUT.with(|l| l.borrow().clone()).unwrap();
     let Value::Object(o) = input else { panic!() };
     assert_eq!(o.get("cycle"), Some(&Value::Str("light".into())));
@@ -1608,4 +1608,130 @@ fn go_for_an_unassigned_repo_is_not_verifiable() {
     assert_eq!(f.go("").id(), "not_verifiable");
     assert_eq!(f.forge.reads.load(Ordering::SeqCst), 0);
     assert!(calls().is_empty());
+}
+
+// ---- ST-140: the HTTP principal --------------------------------------------------------------
+
+/// The principal the spy saw for one `/api/` request, after `extra` edits its headers.
+fn api_as(f: &Fx, method: &str, url: &str, body: &str, extra: impl Fn(&mut Req)) -> Principal {
+    CALLS.with(|c| c.borrow_mut().clear());
+    let r = request(f, method, url, body, extra);
+    assert_eq!(r.json["ok"], true, "{}", r.json);
+    CALLS.with(|c| c.borrow().last().expect("a call").1.clone())
+}
+
+const READ: &str = "/api/arbitre.test.read";
+const WRITE: &str = "/api/arbitre.test.write";
+
+#[test]
+fn a_page_call_with_the_window_secret_is_pilot() {
+    let f = Fx::enrolled_open("p140-pilot");
+    assert_eq!(api_as(&f, "GET", READ, "", |_| {}), Principal::Pilot);
+    let w = api_as(&f, "POST", WRITE, r#"{"key":"k"}"#, |_| {});
+    assert_eq!(w, Principal::Pilot);
+}
+
+#[test]
+fn a_page_call_without_the_secret_is_local_cli() {
+    let f = Fx::enrolled_open("p140-nosecret");
+    let none = |r: &mut Req| r.presence.clear();
+    assert_eq!(api_as(&f, "GET", READ, "", none), Principal::LocalCli);
+    let w = api_as(&f, "POST", WRITE, r#"{"key":"k"}"#, none);
+    assert_eq!(w, Principal::LocalCli);
+}
+
+#[test]
+fn a_wrong_secret_with_forged_page_headers_is_not_pilot() {
+    let f = Fx::enrolled_open("p140-forged");
+    let secret = f.secret.lock().unwrap().clone().unwrap();
+    for bad in [format!("{secret}x"), "A".repeat(43), String::new()] {
+        let forged = |r: &mut Req| r.presence = vec![bad.clone()];
+        assert_eq!(api_as(&f, "GET", READ, "", forged), Principal::LocalCli);
+        let w = api_as(&f, "POST", WRITE, r#"{"key":"k"}"#, forged);
+        assert_eq!(w, Principal::LocalCli);
+    }
+}
+
+#[test]
+fn a_script_without_page_evidence_is_untrusted() {
+    let f = Fx::enrolled_open("p140-script");
+    let script = |r: &mut Req| {
+        r.presence.clear();
+        r.fetch_sites.clear();
+    };
+    assert_eq!(
+        api_as(&f, "GET", READ, "", script),
+        Principal::UntrustedClient
+    );
+    // an own Origin alone is free for a local script
+    let w = api_as(&f, "POST", WRITE, r#"{"key":"k"}"#, script);
+    assert_eq!(w, Principal::UntrustedClient);
+}
+
+#[test]
+fn the_pilot_route_and_its_reads_run_as_pilot_without_the_page_reading_rule() {
+    // /api/pilot/ passes the gate (window and secret): every call it makes is Pilot
+    let f = Fx::enrolled_open("p140-gate");
+    assert_eq!(f.go("").json["ok"], true);
+    CALLS.with(|c| {
+        let c = c.borrow();
+        assert!(!c.is_empty());
+        assert!(c.iter().all(|(_, p)| *p == Principal::Pilot), "{c:?}");
+    });
+}
+
+/// The real dispatcher, as `arbitre serve` wires it.
+fn real(f: &Fx, method: &str, url: &str, body: &str, extra: impl Fn(&mut Req)) -> Resp {
+    let mut req = Req {
+        method: method.into(),
+        url: url.into(),
+        hosts: vec![format!("localhost:{PORT}")],
+        origins: vec![ORIGIN.into()],
+        fetch_sites: vec!["same-origin".into()],
+        presence: vec![],
+        content_length: None,
+    };
+    extra(&mut req);
+    let call = crate::call::call_as;
+    let Handled::Reply(r) = handle(&f.ctx, &req, &mut body.as_bytes(), &f.modules, call) else {
+        panic!("parked")
+    };
+    Resp {
+        status: r.status,
+        json: serde_json::from_slice(&r.body).unwrap_or(serde_json::Value::Null),
+        refused: r.refused.map(|x| (x.rule, x.value)),
+        headers: r.headers,
+    }
+}
+
+#[test]
+fn a_script_write_is_refused_and_changes_nothing() {
+    let f = fx("p140-refused");
+    let script = |r: &mut Req| r.fetch_sites.clear();
+    let w = real(&f, "POST", WRITE, r#"{"key":"k"}"#, script);
+    assert_eq!((w.status, w.id().as_str()), (200, "principal_forbidden"));
+    assert_eq!(
+        real(&f, "GET", READ, "", |_| {}).data()["keys"],
+        serde_json::json!([])
+    );
+    // a script read works
+    let r = real(&f, "GET", READ, "", script);
+    assert_eq!(r.data()["keys"], serde_json::json!([]));
+}
+
+#[test]
+fn a_page_write_without_the_secret_is_stored_by_the_command_line_author() {
+    let f = fx("p140-cli");
+    let w = real(&f, "POST", WRITE, r#"{"key":"k"}"#, |_| {});
+    assert_eq!(w.data()["key"], "k");
+    assert_eq!(
+        real(&f, "GET", READ, "", |_| {}).data()["keys"],
+        serde_json::json!(["k"])
+    );
+    let s = SqliteStore::open(&f.ctx.store, &Options::default()).unwrap();
+    let log = block_on(s.writes_since(arbitre_core::Position::START)).unwrap();
+    assert_eq!(
+        log.unwrap().last().expect("a write").1.author,
+        Author::CliUser
+    );
 }

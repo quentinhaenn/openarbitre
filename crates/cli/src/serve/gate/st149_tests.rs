@@ -86,7 +86,7 @@ fn a_rejected_review_fails_the_merge_through_the_real_summarize() {
         catalog: &catalog,
         modules: &mods,
         store: &store,
-        call: crate::call::call,
+        call: crate::call::call_as,
     };
     let merge = |extra: &str| {
         let input = format!(r#"{{"locator":"{PR}","head":"{head}"{extra}}}"#);
@@ -103,7 +103,7 @@ fn a_rejected_review_fails_the_merge_through_the_real_summarize() {
         .find(|a| a.name == "diff.summarize")
         .unwrap();
     let arg = arbitre_core::decode(&format!(r#"{{"pr":"{PR}","head":"{head}"}}"#)).unwrap();
-    let fresh = (run.call)(summarize, arg, Author::UiUser, &mods, &store).expect("summarize");
+    let fresh = (run.call)(summarize, arg, Principal::Pilot, &mods, &store).expect("summarize");
     let row = match get(&fresh, "decisions") {
         Some(Value::List(l)) => l[0].clone(),
         other => panic!("decisions: {other:?}"),

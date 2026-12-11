@@ -55,6 +55,25 @@ pub fn call(
         .map_err(DispatchError::into_action_error)
 }
 
+/// `call` as a ready `principal` (the HTTP surface); the author follows it, `ARBITRE_SESSION` is not read (ST-140).
+pub fn call_as(
+    action: &ActionDescriptor,
+    input: Value,
+    principal: Principal,
+    modules: &Modules,
+    store: &SqliteStore,
+) -> Outcome {
+    let dispatcher = Dispatcher {
+        modules,
+        store,
+        clock: &SystemClock,
+        author: principal.author(),
+    };
+    dispatcher
+        .call(&principal, &action.name, input)
+        .map_err(DispatchError::into_action_error)
+}
+
 /// Runs `action` on a filled, conforming `input` as `principal`; the Dispatcher's last step.
 pub(crate) fn execute(
     action: &ActionDescriptor,

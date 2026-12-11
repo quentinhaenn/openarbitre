@@ -211,12 +211,12 @@ fn a_write_by_post_has_the_effect_and_a_read_sees_it() {
     assert_eq!((r.status, r.json()["ok"].clone()), (200, json!(true)));
     let r = read(s.port, "arbitre.test.read", "{}");
     assert_eq!(r.json()["data"]["keys"], json!(["k"]));
-    // the actor of the write is the interface user, as the log says
+    // ST-140: a page write without the window secret is the command-line author
     let author = snapshot(&e.store)
         .0
         .last()
         .map(|(_, w)| format!("{:?}", w.author));
-    assert_eq!(author.as_deref(), Some("UiUser"));
+    assert_eq!(author.as_deref(), Some("CliUser"));
 }
 
 #[test]

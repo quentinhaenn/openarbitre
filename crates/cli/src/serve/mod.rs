@@ -276,7 +276,7 @@ fn serve_one(shared: &Shared, modules: &Modules, mut rq: Request) {
         presence: header(presence::HEADER),
         content_length: rq.body_length().map(|n| n as u64),
     };
-    let handled = routes::handle(&shared.ctx, &req, rq.as_reader(), modules, call::call);
+    let handled = routes::handle(&shared.ctx, &req, rq.as_reader(), modules, call::call_as);
     match handled {
         Handled::Reply(r) => {
             log_refusal(shared, &req, &r);

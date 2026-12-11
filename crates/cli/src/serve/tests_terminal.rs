@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use arbitre_core::{
-    ActionDescriptor, Author, Lock, Store, Value, decode, state_change, state_record,
+    ActionDescriptor, Author, Lock, Principal, Store, Value, decode, state_change, state_record,
 };
 use arbitre_sqlite::{Options, SqliteStore};
 
@@ -19,7 +19,7 @@ use crate::store::block_on;
 const PORT: u16 = 8406;
 const ORIGIN: &str = "http://localhost:8406";
 
-fn spy(a: &ActionDescriptor, _: Value, _: Author, _: &Modules, _: &SqliteStore) -> Outcome {
+fn spy(a: &ActionDescriptor, _: Value, _: Principal, _: &Modules, _: &SqliteStore) -> Outcome {
     let json = match a.name.as_str() {
         "arbitre.project.list" => r#"{"projects":[{"name":"p","repos":["/tmp"]}]}"#,
         "agents.session.list" => r#"{"sessions":[{"id":"s","copy":"/var"}]}"#,

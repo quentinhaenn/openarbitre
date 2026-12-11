@@ -4,7 +4,7 @@
 use std::io::Read;
 use std::time::Duration;
 
-use arbitre_core::{ActionError, Author, Value};
+use arbitre_core::{ActionError, Principal, Value};
 
 use super::expose::{self, Kind};
 use super::gate::Run;
@@ -45,7 +45,7 @@ fn allowed(run: &Run) -> Vec<String> {
     let read = |name: &str| {
         let a = run.catalog.actions().iter().find(|a| a.name == name)?;
         let none = Value::Object(Default::default());
-        (run.call)(a, none, Author::UiUser, run.modules, run.store).ok()
+        (run.call)(a, none, Principal::Pilot, run.modules, run.store).ok()
     };
     let mut dirs = Vec::new();
     if let Some(v) = read("arbitre.project.list")
