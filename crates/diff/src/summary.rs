@@ -53,6 +53,14 @@ pub struct SummaryDecision {
     pub coverage: Coverage,
 }
 
+impl SummaryDecision {
+    /// First 16 hex of the SHA-256 of `category`, `summary` and the sorted `files`, newline-joined:
+    /// what a review is tied to (ST-149 RG-149-1).
+    pub fn digest(&self) -> String {
+        todo!("ST-149 T-1")
+    }
+}
+
 /// A symbol that depends on a changed one, in a file the PR does not change.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Caller {
@@ -198,6 +206,13 @@ impl Summary {
             );
         }
         Value::Object(out)
+    }
+
+    /// `to_value` with, on each decision, its `digest` and the `review` of `reviews` that applies
+    /// (`to_review` when none, with `reason` and `reviewed_head` when one does), and `stale_reviews`
+    /// for the reviews that apply to none; the key is absent when there are none (ST-149 RG-149-5).
+    pub fn reviewed(&self, _reviews: &[crate::verdict::Review]) -> Value {
+        todo!("ST-149 T-3")
     }
 
     /// The bytes of the stored record.

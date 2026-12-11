@@ -472,3 +472,7 @@ impl<S: Store> Module<S> for Diff {
 #[cfg(test)]
 #[path = "diff_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "diff_review_tests.rs"]
+mod review_tests;

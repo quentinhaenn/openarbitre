@@ -1,0 +1,347 @@
+//! ST-149 T-2, T-3: `diff.review` records the pilot's judgement of one decision; `diff.summary`
+//! resolves it. The stored summary stands in for the clone (`diff.summary` reads it first).
+
+use arbitre_core::{ActionError, Author, Context, Module, ModuleStore, RecordId, SimClock, Store};
+use arbitre_diff::extract::{Category, Coverage, Risk};
+use arbitre_diff::summary::{Summary, SummaryDecision};
+use arbitre_diff::verdict::{Review, State, key};
+
+use super::*;
+use crate::store::{block_on, wait};
+
+const PR: &str = "acme/app#7";
+const HEAD: &str = "2222222222222222222222222222222222222222";
+const HEAD2: &str = "4444444444444444444444444444444444444444";
+const BASE: &str = "1111111111111111111111111111111111111111";
+const API: &str = "public_api:src/a.rs";
+const DEP: &str = "dependency:Cargo.toml:serde";
+const NOW: u64 = 5_000;
+
+fn decision(id: &str, category: Category, summary: &str, file: &str) -> SummaryDecision {
+    SummaryDecision {
+        id: id.into(),
+        category,
+        summary: summary.into(),
+        files: vec![file.into()],
+        locations: vec![(file.into(), 1)],
+        risk: Risk::High,
+        coverage: Coverage::Violates,
+    }
+}
+
+fn summary(head: &str, api_text: &str) -> Summary {
+    Summary {
+        head: head.into(),
+        base: BASE.into(),
+        rules: vec![],
+        zones: vec![],
+        zones_lowered: vec![],
+        decisions: Some(vec![
+            decision(API, Category::PublicApi, api_text, "src/a.rs"),
+            decision(DEP, Category::Dependency, "adds serde", "Cargo.toml"),
+        ]),
+        decisions_error: None,
+        impact: None,
+    }
+}
+
+fn digest_of(s: &Summary, id: &str) -> String {
+    let ds = s.decisions.as_ref().unwrap();
+    ds.iter().find(|d| d.id == id).unwrap().digest()
+}
+
+struct Fx {
+    store: arbitre_sqlite::SqliteStore,
+    clock: SimClock,
+}
+
+fn fx(tag: &str) -> Fx {
+    let dir = std::env::temp_dir().join(format!("arbitre-review-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = Fx {
+        store: crate::store::open(&dir.join("s.db")).expect("store"),
+        clock: SimClock::new(NOW),
+    };
+    f.keep(&summary(HEAD, "New endpoint"));
+    f
+}
+
+fn obj(kv: &[(&str, &str)]) -> Value {
+    Value::Object(
+        kv.iter()
+            .map(|(k, v)| (k.to_string(), Value::Str(v.to_string())))
+            .collect(),
+    )
+}
+
+impl Fx {
+    fn view(&self) -> ModuleStore<'_, arbitre_sqlite::SqliteStore> {
+        ModuleStore::new(&self.store, "diff", Author::UiUser, &self.clock)
+    }
+
+    /// Stores `s` as `diff.summarize` would.
+    fn keep(&self, s: &Summary) {
+        block_on(store(&self.view(), s)).unwrap().unwrap();
+    }
+
+    fn call(&self, action: &str, input: Value) -> Result<Value, ActionError> {
+        let ctx = Context {
+            projects: &[],
+            author: Author::UiUser,
+            clock: &self.clock,
+            store: self.view(),
+            ai: None,
+            principal: arbitre_core::Principal::Pilot,
+        };
+        block_on(Module::<arbitre_sqlite::SqliteStore>::execute(
+            &Diff, action, input, &ctx,
+        ))
+        .expect("store")
+    }
+
+    fn review(
+        &self,
+        pr: &str,
+        head: &str,
+        decision: &str,
+        digest: &str,
+        state: &str,
+        reason: Option<&str>,
+    ) -> Result<Value, ActionError> {
+        let mut kv = vec![
+            ("pr", pr),
+            ("head", head),
+            ("decision", decision),
+            ("digest", digest),
+            ("state", state),
+        ];
+        kv.extend(reason.map(|r| ("reason", r)));
+        self.call("diff.review", obj(&kv))
+    }
+
+    fn read(&self, pr: &str, head: &str) -> Value {
+        self.call("diff.summary", obj(&[("pr", pr), ("head", head)]))
+            .expect("summary")
+    }
+
+    fn body(&self, pr: &str, decision: &str) -> Option<String> {
+        let rec = RecordId {
+            module: "diff".into(),
+            category: "review".into(),
+            id: key(pr, decision),
+        };
+        wait(self.store.state(&rec))
+            .unwrap()
+            .and_then(|s| s.text("body"))
+    }
+
+    fn records(&self) -> usize {
+        wait(self.store.records("diff", "review")).unwrap().len()
+    }
+}
+
+fn s<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
+    text(v, k)
+}
+
+fn decision_row<'a>(v: &'a Value, id: &str) -> &'a Value {
+    let Value::Object(m) = v else {
+        panic!("object")
+    };
+    let Some(Value::List(ds)) = m.get("decisions") else {
+        panic!("decisions")
+    };
+    ds.iter().find(|d| s(d, "id") == Some(id)).expect(id)
+}
+
+fn d_api() -> String {
+    digest_of(&summary(HEAD, "New endpoint"), API)
+}
+
+#[test]
+fn review_is_stored_and_read_back() {
+    let f = fx("stored");
+    let out = f
+        .review(PR, HEAD, API, &d_api(), "rejected", Some("too wide"))
+        .expect("review");
+    assert_eq!(
+        (s(&out, "decision"), s(&out, "state")),
+        (Some(API), Some("rejected"))
+    );
+    let body = f.body(PR, API).expect("a record");
+    let got = Review::from_body(&key(PR, API), body.as_bytes()).expect("decodes");
+    assert_eq!(
+        got,
+        Review {
+            decision: API.into(),
+            state: State::Rejected,
+            reason: Some("too wide".into()),
+            head: HEAD.into(),
+            digest: d_api(),
+            summary: "New endpoint".into(),
+            at: NOW as i64,
+        }
+    );
+}
+
+#[test]
+fn review_of_an_unknown_decision_is_stale() {
+    let f = fx("unknown");
+    let e = f
+        .review(
+            PR,
+            HEAD,
+            "public_api:src/zzz.rs",
+            &d_api(),
+            "accepted",
+            None,
+        )
+        .unwrap_err();
+    assert_eq!(e.id(), "review_stale");
+    assert_eq!(f.records(), 0);
+}
+
+#[test]
+fn review_with_old_digest_is_stale() {
+    // CASE-149-2: the decision changed since the pilot read it.
+    let f = fx("old-digest");
+    let e = f
+        .review(PR, HEAD, API, "0000000000000000", "rejected", Some("x"))
+        .unwrap_err();
+    assert_eq!(e.id(), "review_stale");
+    assert_eq!(f.records(), 0);
+}
+
+#[test]
+fn review_of_a_head_without_a_stored_summary_is_stale() {
+    let f = fx("no-head");
+    let e = f
+        .review(PR, HEAD2, API, &d_api(), "accepted", None)
+        .unwrap_err();
+    assert_eq!(e.id(), "review_stale");
+}
+
+#[test]
+fn to_review_with_a_reason_is_refused() {
+    // CASE-149-3.
+    let f = fx("reset-reason");
+    let e = f
+        .review(PR, HEAD, API, &d_api(), "to_review", Some("why"))
+        .unwrap_err();
+    assert_eq!(e.id(), "review_reason_invalid");
+    assert_eq!(f.records(), 0);
+}
+
+#[test]
+fn a_reason_of_201_characters_is_refused_and_200_is_kept() {
+    // CASE-149-4.
+    let f = fx("reason-len");
+    let long = "x".repeat(201);
+    let e = f
+        .review(PR, HEAD, API, &d_api(), "rejected", Some(&long))
+        .unwrap_err();
+    assert_eq!(e.id(), "review_reason_invalid");
+    assert_eq!(f.records(), 0);
+    let edge = "x".repeat(200);
+    f.review(PR, HEAD, API, &d_api(), "rejected", Some(&edge))
+        .expect("200 characters");
+    assert_eq!(f.records(), 1);
+}
+
+#[test]
+fn a_reason_with_a_control_character_is_refused() {
+    let f = fx("reason-ctl");
+    let e = f
+        .review(PR, HEAD, API, &d_api(), "rejected", Some("two\nlines"))
+        .unwrap_err();
+    assert_eq!(e.id(), "review_reason_invalid");
+}
+
+#[test]
+fn last_review_wins() {
+    let f = fx("last");
+    f.review(PR, HEAD, API, &d_api(), "accepted", None).unwrap();
+    f.review(
+        PR,
+        HEAD,
+        API,
+        &d_api(),
+        "rejected",
+        Some("on second thought"),
+    )
+    .unwrap();
+    assert_eq!(f.records(), 1);
+    let row = f.read(PR, HEAD);
+    let api = decision_row(&row, API);
+    assert_eq!(s(api, "review"), Some("rejected"));
+    assert_eq!(s(api, "reason"), Some("on second thought"));
+}
+
+#[test]
+fn diff_review_is_pilot_only_and_mutating() {
+    let all = <Diff as Module<arbitre_sqlite::SqliteStore>>::actions(&Diff);
+    let d = all
+        .iter()
+        .find(|a| a.name == "diff.review")
+        .expect("diff.review");
+    assert_eq!((d.mutating, d.pilot_only), (true, true));
+    let read = all.iter().find(|a| a.name == "diff.summary").unwrap();
+    assert_eq!((read.mutating, read.pilot_only), (false, false));
+}
+
+#[test]
+fn summary_lists_the_review_of_each_decision() {
+    let f = fx("lists");
+    f.review(PR, HEAD, API, &d_api(), "rejected", Some("too wide"))
+        .unwrap();
+    let row = f.read(PR, HEAD);
+    let (api, dep) = (decision_row(&row, API), decision_row(&row, DEP));
+    assert_eq!(s(api, "review"), Some("rejected"));
+    assert_eq!(s(api, "reviewed_head"), Some(HEAD));
+    assert_eq!(s(api, "digest"), Some(d_api().as_str()));
+    assert_eq!(s(dep, "review"), Some("to_review"));
+    assert!(text(dep, "reviewed_head").is_none());
+}
+
+#[test]
+fn stale_reviews_are_listed_apart() {
+    // The head moved and the decision's text changed: its review no longer applies.
+    let f = fx("stale");
+    f.review(PR, HEAD, API, &d_api(), "rejected", Some("too wide"))
+        .unwrap();
+    f.keep(&summary(HEAD2, "New route"));
+    let row = f.read(PR, HEAD2);
+    assert_eq!(s(decision_row(&row, API), "review"), Some("to_review"));
+    let Value::Object(m) = &row else { panic!() };
+    let Some(Value::List(stale)) = m.get("stale_reviews") else {
+        panic!("stale_reviews")
+    };
+    assert_eq!(stale.len(), 1);
+    assert_eq!(s(&stale[0], "decision"), Some(API));
+    assert_eq!(s(&stale[0], "state"), Some("rejected"));
+}
+
+#[test]
+fn a_review_of_another_pr_does_not_apply() {
+    // `#1` and `#12`: the prefix keeps them apart, in both directions.
+    let f = fx("prs");
+    f.review("acme/app#12", HEAD, API, &d_api(), "rejected", Some("x"))
+        .unwrap();
+    let row = f.read("acme/app#1", HEAD);
+    assert_eq!(s(decision_row(&row, API), "review"), Some("to_review"));
+    let Value::Object(m) = &row else { panic!() };
+    assert!(m.get("stale_reviews").is_none());
+    f.review(
+        "acme/app#1",
+        HEAD,
+        DEP,
+        &digest_of(&summary(HEAD, "New endpoint"), DEP),
+        "accepted",
+        None,
+    )
+    .unwrap();
+    let row = f.read("acme/app#12", HEAD);
+    assert_eq!(s(decision_row(&row, DEP), "review"), Some("to_review"));
+    assert_eq!(s(decision_row(&row, API), "review"), Some("rejected"));
+}

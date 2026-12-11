@@ -47,6 +47,17 @@ fn decision(id: &str, review: Option<&str>) -> String {
     )
 }
 
+fn rejected(id: &str, reason: &str) -> String {
+    let extra = format!(
+        r#","reason":{}"#,
+        arbitre_core::encode(&Value::Str(reason.into()))
+    );
+    decision(id, Some("rejected")).replace(
+        r#","review":"rejected""#,
+        &format!(r#","review":"rejected"{extra}"#),
+    )
+}
+
 /// What the gate hands `prs.merge` when the stored summary says `stored` and the recomputed one `fresh`.
 fn gate(stored: Value, fresh: Value, sent: &[(&str, &str)]) -> (Value, Vec<(String, Value)>) {
     STORED.with(|s| *s.borrow_mut() = Some(stored));
@@ -223,4 +234,47 @@ fn failed_extraction_passes_with_a_visible_warning() {
         &[("decision_warning", "forged")],
     );
     assert_eq!(text(&out, "decision_warning"), None);
+}
+
+#[test]
+fn a_rejected_decision_names_its_reason() {
+    // ST-149 T-4: `decision <id>: <reason>`. Wrong case: the reason is dropped.
+    let ds = format!(r#","decisions":[{}]"#, rejected("public_api:f", "too wide"));
+    let (out, _) = gate(summary("", PASS, ""), summary(&ds, PASS, ""), &[]);
+    assert_eq!(state(&out), Some("fail"));
+    assert_eq!(
+        text(&out, "decision_rules"),
+        Some("decision public_api:f: too wide")
+    );
+}
+
+#[test]
+fn an_empty_reason_names_only_the_id() {
+    let ds = format!(r#","decisions":[{}]"#, rejected("public_api:f", ""));
+    let (out, _) = gate(summary("", PASS, ""), summary(&ds, PASS, ""), &[]);
+    assert_eq!(state(&out), Some("fail"));
+    assert_eq!(text(&out, "decision_rules"), Some("decision public_api:f"));
+}
+
+#[test]
+fn a_reason_cannot_add_a_rule_line() {
+    // The rules are newline-joined: a line break in a reason would forge a second rule.
+    let ds = format!(r#","decisions":[{}]"#, rejected("public_api:f", "a\nb"));
+    let (out, _) = gate(summary("", PASS, ""), summary(&ds, PASS, ""), &[]);
+    assert_eq!(
+        text(&out, "decision_rules"),
+        Some("decision public_api:f: a b")
+    );
+}
+
+#[test]
+fn a_reason_on_an_accepted_decision_is_not_a_rule() {
+    let accepted = decision("public_api:f", Some("accepted")).replace(
+        r#","review":"accepted""#,
+        r#","review":"accepted","reason":"fine""#,
+    );
+    let ds = format!(r#","decisions":[{accepted}]"#);
+    let (out, _) = gate(summary("", PASS, ""), summary(&ds, PASS, ""), &[]);
+    assert_eq!(state(&out), Some("pass"));
+    assert_eq!(text(&out, "decision_rules"), None);
 }
