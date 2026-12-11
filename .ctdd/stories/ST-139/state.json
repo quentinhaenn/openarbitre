@@ -1,5 +1,5 @@
 {
-  "feature": "ST-139 \u2014 agents: code pack pre-injected in each task prompt",
+  "feature": "ST-139 \u2014 agents: one context pack per code-phase launch",
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "full",
@@ -18,25 +18,25 @@
     }
   },
   "plan": {
-    "effort": "size M, about 3 h with agents",
-    "delivery": "one PR; owner session writes the red tests per task, then one fresh coder makes them green (docs/decisions/tests-first-coder.md)",
-    "watch": "see 04_plan.md"
+    "effort": "size S, about 1.5 h with agents",
+    "delivery": "one PR; owner writes skeletons and red tests, one fresh Haiku coder (docs/decisions/tests-first-coder.md)",
+    "watch": "pack size per phase (shorter stories if cut); pilot points in the planner report"
   },
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "pack type and prompt section",
-      "at": "2026-12-09T00:00:00+00:00"
+      "note": "pack::render formatter, caps, fencing",
+      "at": "2026-12-11T00:00:00+00:00"
     },
     "T-2": {
       "status": "todo",
-      "note": "assemble from codegraph and memory",
-      "at": "2026-12-09T00:00:00+00:00"
+      "note": "assemble the pack from lock, .spec, slice, memory",
+      "at": "2026-12-11T00:00:00+00:00"
     },
     "T-3": {
       "status": "todo",
-      "note": "launch wiring",
-      "at": "2026-12-09T00:00:00+00:00"
+      "note": "append the pack at the codeur code-phase launch",
+      "at": "2026-12-11T00:00:00+00:00"
     }
   }
 }

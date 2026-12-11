@@ -47,8 +47,8 @@ Rewritten 2026-12-11 against `main` 326169d2 after the devil's advocate (15 find
 - Closing: the coder receives `router.rs` and wiring skeletons and all red tests of ST-137 and ST-138; reads those only.
 
 ### E4.4 Context pack (audit chantier 4 item 2, last bullet)
-- ST-139 code pack pre-injected per task (full): T-1 pack type and prompt section, T-2 assemble from sources, T-3 launch wiring.
-- Closing: the coder receives the `pack.rs` skeleton, the fake ports and the red tests; real sources wait for chantiers 2 and 3.
+- ST-139 one code pack per codeur code-phase launch (full), replanned 2026-12-11 on `main` db0baf5a: T-1 `pack::render` (pure, caps 4000/12000, fencing), T-2 assembler in cli (sealed tests, cited `.spec` rules, `code.slice`, `context_for`), T-3 append at `launch_next`. No machine change, no new action.
+- Closing: the coder receives the `pack.rs` and `agents_pack.rs` skeletons and the red tests; chantiers 2 and 3 are on `main`.
 
 ## Dependencies on other chantiers
 | Story | Needs | Kind |
@@ -62,7 +62,7 @@ Rewritten 2026-12-11 against `main` 326169d2 after the devil's advocate (15 find
 | ST-134 | nothing in chantiers; Open question 1 of its story (where `agents` learns the project list) | pilot decision before the skeleton |
 | ST-136 | chantier 1 `Principal` and `Dispatcher` (on `main`) | satisfied |
 | ST-138 | ST-137; chantier 2 `arbitre_diff::radius`, `checkout::read_tree` (on `main`); chantier 1 `Principal` (on `main`) | satisfied; `fan_in` `None` gives Tier 2 |
-| ST-139 | ST-132 (task parsing), ST-163 (lock), chantier 2 `code.slice`, chantier 3 `memory.context_for` | hard; its plan cites the old ST-130/132 and is redone before it starts |
+| ST-139 | ST-163 (lock), chantier 2 `code.slice`, chantier 3 `memory.context_for`, ST-138 launch wiring | satisfied (all on `main`); plan rewritten 2026-12-11 |
 
 Suggested order: E4.1 (130, 131, 132, 133, 163), then 135, 134, 137, 138, 136, 139.
 
