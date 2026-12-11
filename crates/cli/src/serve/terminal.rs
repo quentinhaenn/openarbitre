@@ -74,6 +74,8 @@ pub struct Term {
     seen: Mutex<Instant>,
     /// The one parked read, answered by the supervisor.
     waiter: Mutex<Option<Waiter>>,
+    /// Self-pipe `(read, write)`: `park` wakes the supervisor's poll.
+    wake: (OwnedFd, OwnedFd),
 }
 
 type Respond = Box<dyn FnOnce(Out) + Send>;
@@ -129,6 +131,9 @@ impl Term {
                 (older, None)
             }
         };
+        if respond.is_none() {
+            unsafe { libc::write(self.wake.1.as_raw_fd(), [0u8].as_ptr().cast(), 1) };
+        }
         if let Some(o) = older {
             (o.respond)(Out {
                 data: Vec::new(),
@@ -270,6 +275,7 @@ impl Registry {
             want_close: Mutex::new(false),
             seen: Mutex::new(Instant::now()),
             waiter: Mutex::new(None),
+            wake: wake_pipe().map_err(|e| e.to_string())?,
         });
         let t = term.clone();
         let spawned = std::thread::Builder::new()
@@ -283,6 +289,21 @@ impl Registry {
         all.push((id.clone(), term));
         Ok(id)
     }
+}
+
+fn wake_pipe() -> io::Result<(OwnedFd, OwnedFd)> {
+    let mut fds = [0; 2];
+    if unsafe { libc::pipe(fds.as_mut_ptr()) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let (r, w) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
+    for fd in [&r, &w] {
+        unsafe {
+            libc::fcntl(fd.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK);
+            libc::fcntl(fd.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC);
+        }
+    }
+    Ok((r, w))
 }
 
 fn spawn(shell: &str, dir: &str, cols: u16, rows: u16) -> io::Result<(File, Child)> {
@@ -345,13 +366,21 @@ fn spawn(shell: &str, dir: &str, cols: u16, rows: u16) -> io::Result<(File, Chil
 /// Waits up to `wait` for output and moves it into the ring: `None` when there was none, else
 /// whether it was the end of output.
 fn pump(t: &Term, wait: Duration) -> Option<bool> {
-    let mut p = libc::pollfd {
-        fd: t.master.as_raw_fd(),
+    let fd = |fd: i32| libc::pollfd {
+        fd,
         events: libc::POLLIN,
         revents: 0,
     };
-    // SAFETY: one valid `pollfd` on the stack.
-    if unsafe { libc::poll(&mut p, 1, wait.as_micros().div_ceil(1000) as i32) } <= 0 {
+    let mut p = [fd(t.master.as_raw_fd()), fd(t.wake.0.as_raw_fd())];
+    let ms = wait.as_micros().div_ceil(1000) as i32;
+    if unsafe { libc::poll(p.as_mut_ptr(), 2, ms) } <= 0 {
+        return None;
+    }
+    if p[1].revents != 0 {
+        let mut sink = [0u8; 64];
+        unsafe { libc::read(t.wake.0.as_raw_fd(), sink.as_mut_ptr().cast(), sink.len()) };
+    }
+    if p[0].revents == 0 {
         return None;
     }
     let mut buf = [0u8; 16_384];
