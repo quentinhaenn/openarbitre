@@ -1025,3 +1025,93 @@ fn serve_start_closes_a_run_a_restart_cut() {
         (Some("unknown"), Some("lost"))
     );
 }
+
+// ST-141: the hidden `exec-envelope` takes its identity from a single-use ticket, never from flags.
+
+/// `(exit code, first stdout line)` of `arbitre exec-envelope <id> --store <p> <flags>`, `stdin` piped.
+fn envelope(c: &Ctx, id: &str, flags: &[&str], stdin: &str) -> (i32, String) {
+    use std::io::Write;
+    let store = c.store.display().to_string();
+    let args = [&["exec-envelope", id, "--store", store.as_str()][..], flags].concat();
+    let mut cmd = support::cmd(c.store.parent().unwrap(), &args);
+    cmd.env_remove("ARBITRE_SESSION")
+        .env("ARBITRE_TEST_NOW", (NOW + 10).to_string())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut child = cmd.spawn().unwrap();
+    let mut pipe = child.stdin.take().unwrap();
+    let _ = pipe.write_all(stdin.as_bytes());
+    drop(pipe);
+    let out = child.wait_with_output().unwrap();
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let first = text.lines().next().unwrap_or_default().to_string();
+    (out.status.code().unwrap_or(-1), first)
+}
+
+fn put_ticket(c: &Ctx, tid: &str, gesture: &str, expires_at: u64) {
+    for (f, v) in [
+        ("gesture", gesture.to_string()),
+        ("pilot", "true".into()),
+        ("session", String::new()),
+        ("chantier", String::new()),
+        ("expires_at", expires_at.to_string()),
+    ] {
+        c.put_in("exec_ticket", tid, f, &v);
+    }
+}
+
+const TID: &str = "0123456789abcdef0123456789abcdef";
+
+#[test]
+fn the_envelope_without_a_valid_ticket_refuses_and_takes_nothing() {
+    let c = ctx("ticket-none");
+    let id = c.granted("no ticket", "touch ran.txt", &[]);
+    for (flags, stdin) in [
+        (&[][..], ""),
+        (&["--as-pilot"][..], ""),
+        (&["--as-pilot"][..], "ffffffffffffffffffffffffffffffff\n"),
+    ] {
+        let (code, line) = envelope(&c, &id, flags, stdin);
+        assert!(
+            line.starts_with("refused\texec_ticket_invalid\t"),
+            "{flags:?} {stdin:?}: {line}"
+        );
+        assert_eq!(code, 1);
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!c.copy.join("ran.txt").exists());
+    assert!(c.field(&id, "executing").is_empty());
+    assert!(c.field(&id, "last_outcome").is_empty());
+}
+
+#[test]
+fn a_ticket_for_another_gesture_or_an_expired_one_is_refused() {
+    let c = ctx("ticket-wrong");
+    let id = c.granted("wrong ticket", "touch ran.txt", &[]);
+    put_ticket(&c, TID, "someone-else", NOW + 30_000);
+    let (code, line) = envelope(&c, &id, &[], &format!("{TID}\n"));
+    assert_eq!(code, 1);
+    assert!(line.starts_with("refused\texec_ticket_invalid\t"), "{line}");
+    let late = "fedcba9876543210fedcba9876543210";
+    put_ticket(&c, late, &id, NOW + 10);
+    let (code, line) = envelope(&c, &id, &[], &format!("{late}\n"));
+    assert_eq!(code, 1);
+    assert!(line.starts_with("refused\texec_ticket_invalid\t"), "{line}");
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!c.copy.join("ran.txt").exists());
+}
+
+#[test]
+fn a_valid_ticket_runs_the_gesture_once() {
+    let c = ctx("ticket-once");
+    let id = c.granted("ticketed", "touch ran.txt", &[]);
+    put_ticket(&c, TID, &id, NOW + 30_000);
+    let (code, line) = envelope(&c, &id, &[], &format!("{TID}\n"));
+    assert_eq!((code, line.as_str()), (0, "taken"));
+    c.settled(&id);
+    assert!(c.copy.join("ran.txt").exists());
+    let (code, line) = envelope(&c, &id, &[], &format!("{TID}\n"));
+    assert_eq!(code, 1);
+    assert!(line.starts_with("refused\texec_ticket_invalid\t"), "{line}");
+}

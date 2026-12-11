@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 
-use arbitre_core::{ActionDescriptor, Author, Schema, decode};
+use arbitre_core::{ActionDescriptor, Principal, Schema, decode};
 use arbitre_sqlite::{Options, SqliteStore};
 
 use super::*;
@@ -18,7 +18,7 @@ thread_local! {
     static CALLS: RefCell<Vec<(String, Value)>> = const { RefCell::new(Vec::new()) };
 }
 
-fn spy(a: &ActionDescriptor, input: Value, _: Author, _: &Modules, _: &SqliteStore) -> Outcome {
+fn spy(a: &ActionDescriptor, input: Value, _: Principal, _: &Modules, _: &SqliteStore) -> Outcome {
     CALLS.with(|c| c.borrow_mut().push((a.name.clone(), input)));
     let slot = match a.name.as_str() {
         "diff.summary" => &STORED,

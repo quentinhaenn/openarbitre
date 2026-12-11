@@ -22,6 +22,8 @@ pub(crate) fn caller() -> Option<String> {
 }
 
 /// The principal a surface builds from its author and `ARBITRE_SESSION` (RG-105-1.2).
+// ponytail: no session means `LocalCli`, which reads the whole environment; an agent that unsets
+// `ARBITRE_SESSION` gets it. Ceiling and why: `.ctdd/stories/ST-141/04_plan.md`.
 pub(crate) fn principal_of(author: Author, session: Option<String>) -> Principal {
     let session = session.filter(|s| !s.is_empty());
     match author {
@@ -52,6 +54,25 @@ pub fn call(
     };
     dispatcher
         .call(&principal_of(author, caller()), &action.name, input)
+        .map_err(DispatchError::into_action_error)
+}
+
+/// `call` as a ready `principal` (the HTTP surface); the author follows it, `ARBITRE_SESSION` is not read (ST-140).
+pub fn call_as(
+    action: &ActionDescriptor,
+    input: Value,
+    principal: Principal,
+    modules: &Modules,
+    store: &SqliteStore,
+) -> Outcome {
+    let dispatcher = Dispatcher {
+        modules,
+        store,
+        clock: &SystemClock,
+        author: principal.author(),
+    };
+    dispatcher
+        .call(&principal, &action.name, input)
         .map_err(DispatchError::into_action_error)
 }
 

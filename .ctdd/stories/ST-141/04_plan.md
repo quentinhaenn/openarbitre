@@ -24,3 +24,24 @@ Wrong case to try: `principal_of` returns `Pilot` for any no-session call; `wron
 
 ## Close
 `07_review.md`, `docs/contract/ST-141.md`, `state.json`, project card; PR body states questions 1, 2 and 6.
+
+## Amendment 2026-12-11 (pilot decisions of the epic file)
+
+Supersedes T-1 to T-5 and AC-1 to AC-5. `LocalCli` keeps the chantier 3 rule (it reads the whole environment): no terminal token, no change to memory or thread reach.
+
+Scope: close the hidden `arbitre exec-envelope <gesture> --store <p> [--chantier c] [--as-pilot]` flag. Any local process could pass `--as-pilot` and bypass the session and chantier rule of `exec::allowed`.
+
+Design (`crates/cli/src/wiring/agents_exec_ticket.rs`, skeleton with `todo!`):
+- `run_action` calls `issue` before spawning: record `agents/exec_ticket/<32 hex id>` with `gesture`, `pilot` ("true"/"false"), `session`, `chantier`, `expires_at` = now + 30 s (`TTL_MS`).
+- `spawn_envelope` pipes the id on the child's stdin (`<id>\n`), never argv or env; `--as-pilot` is no longer passed or read (ignored).
+- The envelope reads stdin, `redeem`s: refuses missing, unknown, expired (`now >= expires_at`), spent or other-gesture tickets with `exec_ticket_invalid` (refusal, first line `refused\texec_ticket_invalid\t...`, exit 1), deletes the record (`Change::Delete`) and takes `pilot`, `session`, `chantier` from the ticket. A refused redeem keeps the ticket.
+- `ponytail:` the same Unix user can still write the store directly; Touch ID is the only real boundary.
+- `call.rs` `principal_of` carries a `ponytail:` stating the residual hole: an agent that unsets `ARBITRE_SESSION` is `LocalCli` and reads the environment.
+
+Red tests:
+- `agents_exec_ticket_tests.rs` (unit, `todo!` panics): `check_accepts_only_a_live_ticket_for_its_gesture`, `a_ticket_is_redeemed_once_with_its_fields`, `a_refused_redeem_keeps_the_ticket_and_unknown_ids_are_refused`, `two_tickets_get_different_ids`.
+- `crates/cli/tests/agents_exec.rs` (real binary): `the_envelope_without_a_valid_ticket_refuses_and_takes_nothing` (no flag, `--as-pilot`, unknown id; marker file absent, no lease), `a_ticket_for_another_gesture_or_an_expired_one_is_refused`, `a_valid_ticket_runs_the_gesture_once` (first take green today, reuse red).
+- Existing `run` tests in `agents_exec.rs` must stay green through the ticket path.
+
+Contested tests: none rewritten; the old T-1 to T-5 tests are dropped (never written).
+Wrong case to try: ignore the ticket and honour `--as-pilot`; the first binary test fails.

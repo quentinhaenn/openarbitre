@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Catalog, Category, Forge, Schema, Value, decode,
+    ActionDescriptor, ActionError, Catalog, Category, Forge, Principal, Schema, Value, decode,
     document, encode,
 };
 use arbitre_sqlite::SqliteStore;
@@ -23,8 +23,8 @@ use crate::cli::Outcome;
 use crate::modules::{self, Modules, foundation};
 use crate::store;
 
-/// What `call::call` is, injected so a test double can record the author (P-21).
-pub type CallFn = fn(&ActionDescriptor, Value, Author, &Modules, &SqliteStore) -> Outcome;
+/// What `call::call_as` is, injected so a test double can record the principal (P-21, ST-140).
+pub type CallFn = fn(&ActionDescriptor, Value, Principal, &Modules, &SqliteStore) -> Outcome;
 
 /// `environment -> forge`: the account bound to it, never the ambient `gh` login (ST-148).
 pub type ForgeFor = Box<dyn Fn(&str) -> Option<Box<dyn Forge>> + Send + Sync>;
@@ -331,7 +331,17 @@ fn api(
         Err(r) => return r,
     };
     let personal = foundation::text(&input, "environment") == Some("personal");
-    let run = || call(action, input, Author::UiUser, modules, &store);
+    fn strs(v: &[String]) -> Vec<&str> {
+        v.iter().map(String::as_str).collect()
+    }
+    let who = expose::principal_of_request(
+        method,
+        &strs(&req.origins),
+        &strs(&req.fetch_sites),
+        ctx.port,
+        ctx.presence.secret_ok(&req.presence),
+    );
+    let run = || call(action, input, who.clone(), modules, &store);
     let r = if name == "arbitre.source.refresh" {
         super::refresh::joined(run)
     } else if name == "prs.list" {
@@ -646,24 +656,24 @@ mod tests {
         assert_eq!(contain(|| text(200, "ok")).status, 200);
     }
 
-    static SEEN: Mutex<Vec<(String, Author)>> = Mutex::new(Vec::new());
+    static SEEN: Mutex<Vec<(String, Principal)>> = Mutex::new(Vec::new());
 
     fn spy(
         a: &ActionDescriptor,
         _: Value,
-        author: Author,
+        principal: Principal,
         _: &Modules,
         _: &SqliteStore,
     ) -> Outcome {
-        SEEN.lock().unwrap().push((a.name.clone(), author));
+        SEEN.lock().unwrap().push((a.name.clone(), principal));
         Ok(Value::Object(
             [("keys".to_string(), Value::List(vec![]))].into(),
         ))
     }
 
     #[test]
-    fn calls_carry_the_interface_user_for_a_read_and_a_write() {
-        // INV-ST35-7 (P-21)
+    fn a_page_call_without_the_window_secret_is_local_cli() {
+        // ST-140: no secret, own page evidence: LocalCli (author cli), never Pilot
         let dir = std::env::temp_dir().join(format!("arbitre-routes-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let store = dir.join("a.db");
@@ -674,7 +684,7 @@ mod tests {
             url: url.into(),
             hosts: vec!["localhost:1".into()],
             origins: vec!["http://localhost:1".into()],
-            fetch_sites: vec![],
+            fetch_sites: vec!["same-origin".into()],
             presence: vec![],
             content_length: None,
         };
@@ -693,8 +703,8 @@ mod tests {
         assert_eq!(
             seen,
             vec![
-                ("arbitre.test.read".to_string(), Author::UiUser),
-                ("arbitre.test.write".to_string(), Author::UiUser)
+                ("arbitre.test.read".to_string(), Principal::LocalCli),
+                ("arbitre.test.write".to_string(), Principal::LocalCli)
             ]
         );
     }

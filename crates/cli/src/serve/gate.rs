@@ -3,8 +3,8 @@
 //! Why each check: `docs/decisions/ST-36-presence.md`.
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Catalog, Category, ForgeKind, ForgeState, PortError,
-    Principal, Value, W_MAX, W_MIN,
+    ActionDescriptor, ActionError, Catalog, Category, ForgeKind, ForgeState, PortError, Principal,
+    Value, W_MAX, W_MIN,
 };
 use arbitre_sqlite::SqliteStore;
 
@@ -55,7 +55,7 @@ pub fn read_card(run: &Run, id: &str) -> Result<Option<Gesture>, ActionError> {
         return Ok(None);
     };
     let input = Value::Object([("id".to_string(), Value::Str(id.into()))].into());
-    let v = match (run.call)(show, input, Author::UiUser, run.modules, run.store) {
+    let v = match (run.call)(show, input, Principal::Pilot, run.modules, run.store) {
         Ok(v) => v,
         Err(e) if e.category() == Category::Refusal => return Ok(None),
         Err(e) => return Err(e),
@@ -302,7 +302,7 @@ fn with_declared_repo(run: &Run, input: &Value) -> Result<(), ActionError> {
             (run.call)(
                 a,
                 Value::Object(Default::default()),
-                Author::UiUser,
+                Principal::Pilot,
                 run.modules,
                 run.store,
             )
@@ -417,7 +417,7 @@ fn with_decision(run: &Run, input: Value) -> Value {
                 ]
                 .into(),
             );
-            (run.call)(a, arg, Author::UiUser, run.modules, run.store)
+            (run.call)(a, arg, Principal::Pilot, run.modules, run.store)
         });
     decision_input(input, summary)
 }
@@ -474,7 +474,7 @@ pub fn go(ctx: &Ctx, run: &Run, action: &ActionDescriptor, body: &Value) -> Outc
     } else {
         input
     };
-    (run.call)(action, input, Author::UiUser, run.modules, run.store)
+    (run.call)(action, input, Principal::Pilot, run.modules, run.store)
 }
 
 #[cfg(test)]

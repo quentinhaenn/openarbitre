@@ -38,6 +38,31 @@ pub fn pilot_origin_ok(origins: &[&str], fetch_sites: &[&str], port: u16) -> boo
     matches!(origins, [o] if own_origin(o, port)) && matches!(fetch_sites, ["same-origin"])
 }
 
+/// The principal of an `/api/` request (ST-140); `Host` has already passed.
+pub fn principal_of_request(
+    method: &str,
+    origins: &[&str],
+    fetch_sites: &[&str],
+    port: u16,
+    presence_ok: bool,
+) -> arbitre_core::Principal {
+    use arbitre_core::Principal;
+    // ponytail: every header is free for a local process; Touch ID is the only real boundary for pilot actions.
+    if presence_ok {
+        return Principal::Pilot;
+    }
+    let page = if matches!(method, "GET" | "HEAD") {
+        matches!(fetch_sites, ["same-origin"])
+    } else {
+        pilot_origin_ok(origins, fetch_sites, port)
+    };
+    if page {
+        Principal::LocalCli
+    } else {
+        Principal::UntrustedClient
+    }
+}
+
 /// `Sec-Fetch-Site`, when sent, is `same-origin` or `none` (P-18).
 pub fn fetch_site_ok(values: &[&str]) -> bool {
     values.iter().all(|v| matches!(*v, "same-origin" | "none"))
@@ -152,5 +177,65 @@ mod tests {
         assert!(body_ok(Some(1 << 20)));
         assert!(!body_ok(Some((1 << 20) + 1)));
         assert!(body_ok(None));
+    }
+
+    use arbitre_core::Principal;
+
+    const OWN: &str = "http://localhost:8406";
+    const SAME: &str = "same-origin";
+
+    fn principal(method: &str, origins: &[&str], sites: &[&str], secret: bool) -> Principal {
+        principal_of_request(method, origins, sites, P, secret)
+    }
+
+    #[test]
+    fn the_window_secret_makes_a_pilot_whatever_the_headers() {
+        for (m, o, s) in [
+            ("GET", vec![], vec![SAME]),
+            ("GET", vec![], vec![]),
+            ("POST", vec![OWN], vec![SAME]),
+            ("POST", vec![OWN], vec![]),
+        ] {
+            assert_eq!(
+                principal(m, &o, &s, true),
+                Principal::Pilot,
+                "{m} {o:?} {s:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn page_evidence_without_the_secret_is_local_cli() {
+        assert_eq!(principal("GET", &[], &[SAME], false), Principal::LocalCli);
+        assert_eq!(
+            principal("GET", &[OWN], &[SAME], false),
+            Principal::LocalCli
+        );
+        assert_eq!(
+            principal("POST", &[OWN], &[SAME], false),
+            Principal::LocalCli
+        );
+        let ip = "http://127.0.0.1:8406";
+        assert_eq!(
+            principal("POST", &[ip], &[SAME], false),
+            Principal::LocalCli
+        );
+    }
+
+    #[test]
+    fn no_page_evidence_and_no_secret_is_untrusted() {
+        for (m, o, s) in [
+            ("GET", vec![], vec![]),
+            ("GET", vec![], vec!["none"]),
+            ("POST", vec![OWN], vec![]),
+            ("POST", vec![OWN], vec!["none"]),
+            ("POST", vec![], vec![SAME]),
+            ("POST", vec!["https://evil.test"], vec![SAME]),
+            ("POST", vec![OWN, OWN], vec![SAME]),
+            ("POST", vec![OWN], vec![SAME, SAME]),
+        ] {
+            let p = principal(m, &o, &s, false);
+            assert_eq!(p, Principal::UntrustedClient, "{m} {o:?} {s:?}");
+        }
     }
 }
