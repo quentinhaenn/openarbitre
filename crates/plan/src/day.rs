@@ -1,6 +1,7 @@
 //! Pure rules of the day: slipped, later, fit to capacity, tomorrow (ST-59 specs RG-ST59-1 to 5,
 //! `.ctdd/stories/ST-59/`).
 
+use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
@@ -184,31 +185,46 @@ fn dates(from: &str, n: u32) -> Vec<String> {
 pub type WeekCaps = [u32; 7];
 
 /// The capacity of `date`'s weekday; `None` when `date` is not a date.
-fn base_of(bases: &WeekCaps, date: &str) -> Option<u32> {
+pub(crate) fn base_of(bases: &WeekCaps, date: &str) -> Option<u32> {
     let d: jiff::civil::Date = date.parse().ok()?;
     Some(bases[d.weekday().to_monday_zero_offset().unsigned_abs() as usize])
+}
+
+/// Minutes of a date, by date: they replace the weekday capacity.
+pub type DayOverrides = BTreeMap<String, u32>;
+
+/// The base of `date`: its override, else its weekday's capacity.
+fn base_on(bases: &WeekCaps, overrides: &DayOverrides, date: &str) -> Option<u32> {
+    overrides
+        .get(date)
+        .copied()
+        .or_else(|| base_of(bases, date))
 }
 
 /// The `n` days from `from` on no events: the weekday capacities.
 pub(crate) fn bare_days(
     bases: &WeekCaps,
+    overrides: &DayOverrides,
     tz: &jiff::tz::TimeZone,
     from: &str,
     n: u32,
 ) -> Vec<DayCalendar> {
     dates(from, n)
         .iter()
-        .filter_map(|d| calendar_day(base_of(bases, d)?, d, tz, &[]))
+        .filter_map(|d| calendar_day(base_on(bases, overrides, d)?, d, tz, &[]))
         .collect()
 }
 
-/// `n` consecutive dates from `from`, one agenda read for all of them.
+/// `n` consecutive dates from `from`, one agenda read for all of them; with `env`, the events of
+/// the other environment are left out.
 pub async fn read_days(
     agenda: &dyn crate::agenda::Agenda,
     bases: &WeekCaps,
+    overrides: &DayOverrides,
     tz: &jiff::tz::TimeZone,
     from: &str,
     n: u32,
+    env: Option<&str>,
 ) -> Result<Vec<DayCalendar>, crate::agenda::AgendaError> {
     let dates = dates(from, n);
     let (Some(first), Some(last)) = (dates.first(), dates.last()) else {
@@ -217,10 +233,13 @@ pub async fn read_days(
     let (Some(a), Some(b)) = (day_bounds(first, tz), day_bounds(last, tz)) else {
         return Ok(Vec::new());
     };
-    let events = agenda.events(a.start, b.end).await?;
+    let mut events = agenda.events(a.start, b.end).await?;
+    if let Some(e) = env {
+        events.retain(|v| v.environment.as_deref().is_none_or(|x| x == e));
+    }
     Ok(dates
         .iter()
-        .filter_map(|d| calendar_day(base_of(bases, d)?, d, tz, &events))
+        .filter_map(|d| calendar_day(base_on(bases, overrides, d)?, d, tz, &events))
         .collect())
 }
 

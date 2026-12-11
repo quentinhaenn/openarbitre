@@ -16,7 +16,8 @@ use arbitre_plan::agenda::{Agenda, AgendaError, Block, Event, OwnBlock, Patch, R
 use crate::clock::SystemClock;
 
 /// What reads the events: one account, or the union over the environments (`union`).
-type Read = Box<dyn Fn(i64, i64) -> Result<Vec<CalEvent>, CalError>>;
+/// Events with the environment of the row that listed them.
+type Read = Box<dyn Fn(i64, i64) -> Result<Vec<(CalEvent, &'static str)>, CalError>>;
 
 /// A write target: the `primary` of an account bound explicitly to an environment (ST-15b RG-9).
 struct Target {
@@ -67,7 +68,19 @@ impl Agenda for GoogleAgenda {
     fn events(&self, from: i64, to: i64) -> LocalBoxFuture<'_, Result<Vec<Event>, AgendaError>> {
         Box::pin(async move {
             let found = (self.read)(from, to).map_err(error)?;
-            Ok(found.into_iter().map(event).collect())
+            // An event read through both environments (one account bound to both) belongs to neither.
+            let mut out: Vec<Event> = Vec::new();
+            for (e, env) in found {
+                match out.iter_mut().find(|o| o.id == e.id) {
+                    Some(o) if o.environment.as_deref() != Some(env) => o.environment = None,
+                    Some(_) => {}
+                    None => out.push(Event {
+                        environment: Some(env.into()),
+                        ..event(e)
+                    }),
+                }
+            }
+            Ok(out)
         })
     }
 
@@ -92,6 +105,7 @@ impl Agenda for GoogleAgenda {
                     self.owner
                         .borrow_mut()
                         .insert(e.id.clone(), t.google.clone());
+                    let environment = key_environment(&key).unwrap_or(t.environment);
                     out.push(OwnBlock {
                         id: e.id,
                         key,
@@ -99,7 +113,7 @@ impl Agenda for GoogleAgenda {
                         start: e.start,
                         end: e.end,
                         written: e.written,
-                        environment: Some(t.environment.into()),
+                        environment: Some(environment.into()),
                     });
                 }
             }
@@ -164,6 +178,7 @@ fn event(e: CalEvent) -> Event {
         free: e.free,
         own: e.own,
         title: e.title,
+        environment: None,
     }
 }
 
@@ -246,6 +261,13 @@ pub fn mirror_read() -> Bindings {
         );
     }
     out
+}
+
+/// The environment a block key ends with; `None` for a legacy key.
+fn key_environment(key: &str) -> Option<&'static str> {
+    ENVIRONMENTS
+        .into_iter()
+        .find(|e| key.ends_with(&format!("/{e}")))
 }
 
 pub fn mirror_write(b: &Bindings) {
@@ -348,17 +370,20 @@ impl Pool {
         .collect()
     }
 
-    fn read(&self, from: i64, to: i64) -> Result<Vec<CalEvent>, CalError> {
+    fn read(&self, from: i64, to: i64) -> Result<Vec<(CalEvent, &'static str)>, CalError> {
         let mut events = Vec::new();
         let (mut first_error, mut answered, mut deadline) = (None, false, None);
         for row in self.rows().into_iter().filter(|r| r.connected) {
-            let account = row.account.expect("connected has an account");
+            let (account, environment) = (
+                row.account.expect("connected has an account"),
+                row.environment,
+            );
             let google = self.client(&account, row.calendars);
             let end = *deadline.get_or_insert_with(|| google.deadline());
             match google.events_until(from, to, end) {
                 Ok(e) => {
                     answered = true;
-                    events.extend(e);
+                    events.extend(e.into_iter().map(|e| (e, environment)));
                 }
                 Err(e) => first_error = first_error.or(Some(e)),
             }
@@ -653,7 +678,7 @@ mod tests {
     }
 
     #[test]
-    fn an_event_keeps_its_eight_fields() {
+    fn an_event_keeps_its_fields_and_no_environment() {
         let e = event(CalEvent {
             id: "e1".into(),
             start: 10,
@@ -675,6 +700,7 @@ mod tests {
                 free: true,
                 own: true,
                 title: "T".into(),
+                environment: None,
             }
         );
         assert_eq!(
@@ -720,6 +746,7 @@ mod tests {
             free: false,
             own: false,
             title: String::new(),
+            environment: None,
         }
     }
 
@@ -1164,6 +1191,93 @@ mod tests {
         let found = own(&*a);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].environment.as_deref(), Some("personal"));
+    }
+
+    #[test]
+    fn one_account_for_both_environments_takes_the_environment_from_the_key() {
+        // ST-146 pilot decision 5: a block's environment is in its key, never the account's.
+        let (a, backends) = google(
+            &["a@x.com"],
+            &[("employer", "a@x.com", &[]), ("personal", "a@x.com", &[])],
+        );
+        {
+            let mut b = backends["a@x.com"].lock().unwrap();
+            b.events.push(own_event("2026-01-15/aa/personal", 10, 12));
+            b.events
+                .push(own_event("2026-01-15/daily/employer", 12, 13));
+        }
+        let mut found: Vec<(String, Option<String>)> = own(&*a)
+            .into_iter()
+            .map(|o| (o.key, o.environment))
+            .collect();
+        found.sort();
+        assert_eq!(
+            found,
+            [
+                ("2026-01-15/aa/personal".into(), Some("personal".into())),
+                ("2026-01-15/daily/employer".into(), Some("employer".into())),
+            ]
+        );
+    }
+
+    /// `(id, environment)` of the events read on the fixture's day, by id.
+    fn read_envs(a: &dyn Agenda) -> Vec<(String, Option<String>)> {
+        let mut got: Vec<_> = ready(a.events(D0, D0 + 24 * H))
+            .unwrap()
+            .into_iter()
+            .map(|e| (e.id, e.environment))
+            .collect();
+        got.sort();
+        got
+    }
+
+    #[test]
+    fn events_carry_the_account_environment() {
+        // ST-147 RG-147-1.
+        let (a, backends) = google(
+            &["a@x.com", "b@x.com"],
+            &[("employer", "a@x.com", &[]), ("personal", "b@x.com", &[])],
+        );
+        for (account, id) in [("a@x.com", "m1"), ("b@x.com", "m2")] {
+            backends[account]
+                .lock()
+                .unwrap()
+                .events
+                .push(foreign_event(id));
+        }
+        assert_eq!(
+            read_envs(&*a),
+            [
+                ("m1".into(), Some("employer".into())),
+                ("m2".into(), Some("personal".into())),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_implicit_employer_account_gives_employer() {
+        let (a, backends) = google(&["a@x.com"], &[]);
+        backends["a@x.com"]
+            .lock()
+            .unwrap()
+            .events
+            .push(foreign_event("m1"));
+        assert_eq!(read_envs(&*a), [("m1".into(), Some("employer".into()))]);
+    }
+
+    #[test]
+    fn an_account_bound_to_both_environments_gives_none_once() {
+        // ST-147 DA F-1: one account serves both, so its event is read once and belongs to neither.
+        let (a, backends) = google(
+            &["a@x.com"],
+            &[("employer", "a@x.com", &[]), ("personal", "a@x.com", &[])],
+        );
+        backends["a@x.com"]
+            .lock()
+            .unwrap()
+            .events
+            .push(foreign_event("m1"));
+        assert_eq!(read_envs(&*a), [("m1".into(), None)]);
     }
 
     #[test]

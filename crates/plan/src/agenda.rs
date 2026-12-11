@@ -49,6 +49,8 @@ pub struct Event {
     pub own: bool,
     /// As the calendar gives it, empty when none (ST-84).
     pub title: String,
+    /// The environment of the account that listed it; `None` takes time from both (ST-147).
+    pub environment: Option<String>,
 }
 
 /// A block the tool writes. `key` is the block's identity across runs and devices (ST-14:
@@ -371,6 +373,7 @@ mod sim {
                     free: false,
                     own: true,
                     title: block.title.clone(),
+                    environment: None,
                 };
                 let marker = Marker {
                     key: block.key.clone(),

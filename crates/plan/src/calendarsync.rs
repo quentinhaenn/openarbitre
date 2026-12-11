@@ -141,17 +141,18 @@ pub(crate) async fn run<S: Store>(
         .map_err(|e| refusal(e.id(), "the calendar did not answer"))?;
     // Every own block is a pin, touched or not: a hand-moved block stays where it is.
     let pins: Vec<(String, i64)> = own.iter().map(|o| (o.key.clone(), o.start)).collect();
-    let drawings = draw::draw_days(&inputs, &pins);
-    let drawn: Vec<&draw::Drawn> = drawings.iter().flat_map(|d| &d.drawn).collect();
-    let ids: Vec<String> = (drawn.iter())
+    let ids: Vec<String> = (inputs.iter())
         .flat_map(|d| d.items.iter().map(|i| i.id.clone()))
         .collect();
-    let known = match envs {
+    let mut known = match envs {
         Some(f) => {
             f(&ids).ok_or_else(|| refusal("environment_unavailable", "projects unreadable"))?
         }
         None => BTreeMap::new(),
     };
+    known.retain(|_, e| ENVIRONMENTS.contains(&e.as_str()));
+    let drawings = draw::draw_days_in(&inputs, &pins, &known);
+    let drawn: Vec<&draw::Drawn> = drawings.iter().flat_map(|d| &d.drawn).collect();
     let (mut wanted, mut unresolved) = (Vec::new(), Vec::new());
     for d in drawn {
         match environment_of(&d.items, &known) {
@@ -171,7 +172,11 @@ pub(crate) async fn run<S: Store>(
         )));
     }
     // An unresolved block is left alone, on the calendar too.
-    own.retain(|o| !unresolved.iter().any(|(k, _)| *k == o.key));
+    // An unresolved block's own copy (its key, or that key plus `/<env>`) is left alone.
+    let held = |o: &OwnBlock| {
+        (unresolved.iter()).any(|(k, _)| o.key == *k || o.key.starts_with(&format!("{k}/")))
+    };
+    own.retain(|o| wanted.iter().any(|b| b.key == o.key) || !held(o));
     let ops = reconcile(window, &wanted, &own)
         .map_err(|e| refusal("calendar_plan_invalid", &format!("{e:?}")))?;
     let done = if write {

@@ -139,6 +139,7 @@ fn meeting(id: &str, from_h: i64, to_h: i64) -> Event {
         free: false,
         own: false,
         title: String::new(),
+        environment: None,
     }
 }
 
@@ -643,4 +644,151 @@ fn st95_the_day_gauge_reads_the_asked_environment() {
     assert_eq!(cap(Some("employer")), 480);
     let e = m.call("plan.day", inp(&[("environment", s("other"))]));
     assert_eq!(e.unwrap_err().id(), "environment_invalid");
+}
+
+// ST-147 RG-147-1, RG-147-2: an event takes time from its own environment's day, or from both
+// when it has none; the summed day takes it once.
+fn meeting_in(id: &str, from_h: i64, to_h: i64, env: Option<&str>) -> Event {
+    Event {
+        environment: env.map(String::from),
+        ..meeting(id, from_h, to_h)
+    }
+}
+
+/// `plan.day` of one environment.
+fn day_in(m: &M, env: &str) -> Value {
+    m.call("plan.day", inp(&[("environment", s(env))])).unwrap()
+}
+
+/// Capacity of employer (default 360) and personal (set to 120) today.
+fn caps(m: &M) -> (i64, i64) {
+    (
+        int(&day_in(m, "employer"), "capacity"),
+        int(&day_in(m, "personal"), "capacity"),
+    )
+}
+
+#[test]
+fn employer_meeting_does_not_reduce_personal() {
+    let m = m(true);
+    set_env(&m, "personal", &[("minutes", Value::Int(120))]).unwrap();
+    m.sim.add(meeting_in("a", 14, 15, Some("employer")));
+    assert_eq!(caps(&m), (300, 120));
+}
+
+#[test]
+fn unbound_event_reduces_both() {
+    let m = m(true);
+    set_env(&m, "personal", &[("minutes", Value::Int(120))]).unwrap();
+    m.sim.add(meeting_in("a", 14, 15, None));
+    assert_eq!(caps(&m), (300, 60));
+}
+
+#[test]
+fn none_env_subtracts_all() {
+    let m = m(true);
+    set_env(&m, "personal", &[("minutes", Value::Int(120))]).unwrap();
+    m.sim.add(meeting_in("a", 14, 15, Some("personal")));
+    assert_eq!(int(&m.day(), "capacity"), 420, "360 + 120 - 60, once");
+    assert_eq!(caps(&m), (360, 60));
+}
+
+// ST-147 RG-147-5, pilot decision 5: a block belongs to one environment, absent reads employer.
+fn legacy_block(m: &M) {
+    let view = ModuleStore::new(&m.store, "plan", Author::CliUser, &m.clock);
+    let write = |f: &str, v: &str| {
+        (
+            "block".to_string(),
+            "old".to_string(),
+            Change::field(f, v.as_bytes()),
+        )
+    };
+    ready(view.apply(&[
+        write("title", "old"),
+        write("minutes", "60"),
+        write("days", "weekdays"),
+    ]))
+    .unwrap();
+}
+
+#[test]
+fn block_without_environment_reads_employer() {
+    let m = m(false);
+    set_env(&m, "personal", &[("minutes", Value::Int(120))]).unwrap();
+    legacy_block(&m);
+    assert_eq!(text(&m.blocks()[0], "environment"), "employer");
+    let (e, p) = (day_in(&m, "employer"), day_in(&m, "personal"));
+    assert_eq!((int(&e, "blocks"), int(&e, "capacity")), (60, 300));
+    assert_eq!((int(&p, "blocks"), int(&p, "capacity")), (0, 120));
+}
+
+#[test]
+fn block_set_with_personal_is_listed_personal() {
+    let m = m(false);
+    set_env(&m, "personal", &[("minutes", Value::Int(120))]).unwrap();
+    let kv = [
+        ("name", s("run")),
+        ("minutes", Value::Int(45)),
+        ("environment", s("personal")),
+    ];
+    let out = m.call("plan.block.set", inp(&kv)).unwrap();
+    assert_eq!(text(&out, "environment"), "personal");
+    assert_eq!(text(&m.blocks()[0], "environment"), "personal");
+    let st = ready(m.store.state(&RecordId {
+        module: "plan".into(),
+        category: "block".into(),
+        id: "run".into(),
+    }))
+    .unwrap()
+    .expect("record");
+    assert_eq!(st.text("environment"), Some("personal".into()));
+    let (e, p) = (day_in(&m, "employer"), day_in(&m, "personal"));
+    assert_eq!((int(&e, "blocks"), int(&e, "capacity")), (0, 360));
+    assert_eq!((int(&p, "blocks"), int(&p, "capacity")), (45, 75));
+    let bad = [
+        ("name", s("x")),
+        ("minutes", Value::Int(5)),
+        ("environment", s("other")),
+    ];
+    assert_eq!(
+        refusal(m.call("plan.block.set", inp(&bad))),
+        "environment_invalid"
+    );
+    assert_eq!(m.blocks().len(), 1, "the refusal wrote nothing");
+}
+
+#[test]
+fn lunch_is_deducted_once() {
+    let m = m(false);
+    set_env(&m, "personal", &[("minutes", Value::Int(120))]).unwrap();
+    let kv = [
+        ("name", s("lunch")),
+        ("minutes", Value::Int(60)),
+        ("environment", s("employer")),
+    ];
+    m.call("plan.block.set", inp(&kv)).unwrap();
+    assert_eq!(caps(&m), (300, 120));
+    let all = m.day();
+    assert_eq!((int(&all, "blocks"), int(&all, "capacity")), (60, 420));
+}
+
+#[test]
+fn a_block_with_an_unknown_environment_is_a_bad_block() {
+    let m = m(false);
+    let view = ModuleStore::new(&m.store, "plan", Author::CliUser, &m.clock);
+    let write = |f: &str, v: &str| {
+        (
+            "block".to_string(),
+            "odd".to_string(),
+            Change::field(f, v.as_bytes()),
+        )
+    };
+    ready(view.apply(&[
+        write("title", "odd"),
+        write("minutes", "30"),
+        write("days", "daily"),
+        write("environment", "other"),
+    ]))
+    .unwrap();
+    assert_eq!(m.problems("odd"), ["bad_block"]);
 }

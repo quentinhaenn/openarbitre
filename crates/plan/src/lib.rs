@@ -956,7 +956,10 @@ impl<S: Store> Module<S> for Plan {
             action(
                 "plan.capacity.show",
                 "Shows your capacity for a day.",
-                vec![dayplan::environment_prop()],
+                vec![
+                    dayplan::date_prop("Show this date's capacity."),
+                    dayplan::environment_prop(),
+                ],
                 dayplan::capacity_show_props(),
                 false,
             ),
@@ -1090,6 +1093,20 @@ impl<S: Store> Module<S> for Plan {
                     .map(|w| bad(w, day::decode_day_capacity));
                 for msg in days.chain([bad("minutes", minutes)]).flatten() {
                     problems.push(problem(category, id, "bad_capacity", msg));
+                }
+            }
+            for (category, id) in records.iter().filter(|(c, _)| c == "capacity_day") {
+                let Some(st) = view.state(category, id).await? else {
+                    continue;
+                };
+                let text = st.text("minutes").unwrap_or_default();
+                if let Err(v) = day::decode_day_capacity(&text) {
+                    problems.push(problem(
+                        category,
+                        id,
+                        "bad_capacity",
+                        format!("minutes: {v}"),
+                    ));
                 }
             }
             for (category, id) in records.iter().filter(|(c, _)| c == "block") {

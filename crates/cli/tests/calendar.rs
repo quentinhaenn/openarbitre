@@ -671,3 +671,40 @@ fn status_names_the_account_the_planner_uses_and_reads_with_its_token() {
     );
     assert!(rig.recorded("stdin")[0].contains(REFRESH_A));
 }
+
+// ---- ST-146 RG-146-1: `show` writes the mirror of the store's bindings -----------------------
+
+#[test]
+fn show_rewrites_the_mirror_of_the_bindings() {
+    use arbitre_core::{Author, Change, LocalChange, RecordId, Store};
+    use arbitre_sqlite::{Options, SqliteStore};
+    let rig = Rig::new("cal-mirror", &[("a@example.com", REFRESH_A)]);
+    // Another device bound employer: the store has it, this machine's mirror does not.
+    let store = SqliteStore::open(&rig.home.join("arbitre.db"), &Options::default()).unwrap();
+    let record = RecordId {
+        module: "arbitre".into(),
+        category: "environment".into(),
+        id: "employer".into(),
+    };
+    let change = |k: &str, v: &str| LocalChange {
+        record: record.clone(),
+        change: Change::field(k, v.as_bytes()),
+        author: Author::UiUser,
+    };
+    arbitre_core::ready(store.apply_local(
+        1,
+        &[
+            change("account", "a@example.com"),
+            change("calendars", r#"["primary"]"#),
+        ],
+    ))
+    .unwrap();
+    drop(store);
+    let mirror = rig.home.join("cfg/openarbitre/calendar-environments.json");
+    assert!(!mirror.exists());
+    let o = Observer::start(Mode::Open);
+    rig.plan(&o, &[], &["environment", "show", "--json"]);
+    let text = std::fs::read_to_string(&mirror).expect("show writes the mirror");
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["employer"]["account"], "a@example.com");
+}

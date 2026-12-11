@@ -250,6 +250,7 @@ fn event(id: &str, start: i64, end: i64) -> Event {
         free: false,
         own: false,
         title: String::new(),
+        environment: None,
     }
 }
 

@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use arbitre_core::*;
 use arbitre_plan::Plan;
-use arbitre_plan::agenda::{Agenda, AgendaError, OwnBlock, SimAgenda};
+use arbitre_plan::agenda::{Agenda, AgendaError, Block, OwnBlock, SimAgenda};
 
 /// 2026-01-15 (a Thursday) 14:05 UTC.
 const NOW: u64 = 1_768_485_900_000;
@@ -206,24 +206,87 @@ fn an_apply_writes_each_block_to_its_environment_and_a_second_one_does_nothing()
 }
 
 #[test]
-fn a_block_whose_items_mix_environments_or_have_none_is_refused_and_named() {
+fn small_items_of_two_environments_give_one_daily_block_each() {
+    // ST-146 RG-146-2: one daily block per (date, environment), never a mixed one.
     let w = w(true);
     w.task("a", 10, "employer");
     w.task("b", 10, "personal");
-    // two small items share the daily block: mixed
     let v = w.apply().unwrap();
-    assert_eq!((count(&v, "unresolved"), count(&v, "applied")), (1, 0));
-    let u = &list(&v, "unresolved")[0];
-    assert_eq!(text(u, "reason"), "mixed_environments");
-    assert_eq!(text(u, "key"), format!("{FRI_D}/daily"));
-    assert!(w.own().is_empty());
-    // an item the resolver does not know
-    let w = self::w(true);
+    assert_eq!((count(&v, "unresolved"), count(&v, "applied")), (0, 2));
+    let mut got: Vec<(String, String)> = (w.own().into_iter())
+        .map(|o| (o.key, o.environment.unwrap()))
+        .collect();
+    got.sort();
+    assert_eq!(
+        got,
+        [
+            (format!("{FRI_D}/daily/employer"), "employer".to_string()),
+            (format!("{FRI_D}/daily/personal"), "personal".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn an_item_without_environment_is_refused_and_named() {
+    let w = w(true);
     w.task("c", 60, "");
     let v = w.apply().unwrap();
     let reason = text(&list(&v, "unresolved")[0], "reason");
     assert_eq!(reason, "unknown_environment");
     assert!(w.own().is_empty());
+}
+
+#[test]
+fn every_block_key_ends_with_its_environment() {
+    let w = w(true);
+    w.task("deep work", 60, "employer");
+    w.task("home", 60, "personal");
+    w.apply().unwrap();
+    let own = w.own();
+    assert_eq!(own.len(), 2);
+    for o in own {
+        let env = o.environment.clone().unwrap();
+        assert!(o.key.ends_with(&format!("/{env}")), "{o:?}");
+        assert!(o.key.starts_with(&format!("{FRI_D}/")), "{o:?}");
+    }
+}
+
+#[test]
+fn an_item_moved_to_the_other_environment_moves_its_block() {
+    // ST-146 RG-146-5, CASE-146-1.
+    let w = w(true);
+    let id = w.task("deep work", 60, "employer");
+    w.apply().unwrap();
+    w.envs.borrow_mut().insert(id, "personal".into());
+    let v = w.apply().unwrap();
+    let n = |k| count(&v, k);
+    assert_eq!((n("delete"), n("create"), n("update")), (1, 1, 0));
+    let own = w.own();
+    assert_eq!(own.len(), 1);
+    assert_eq!(own[0].environment.as_deref(), Some("personal"));
+    assert!(own[0].key.ends_with("/personal"), "{:?}", own[0]);
+}
+
+#[test]
+fn a_legacy_key_without_environment_is_replaced_once() {
+    let w = w(true);
+    w.task("a", 10, "employer");
+    let legacy = Block {
+        key: format!("{FRI_D}/daily"),
+        title: "Small tasks".into(),
+        start: FRI + 9 * H,
+        end: FRI + 9 * H + 30 * 60_000,
+        environment: Some("employer".into()),
+    };
+    ready(w.sim.create(&legacy)).unwrap();
+    let v = w.apply().unwrap();
+    let n = |k| count(&v, k);
+    assert_eq!((n("delete"), n("create")), (1, 1));
+    let keys: Vec<String> = w.own().into_iter().map(|o| o.key).collect();
+    assert_eq!(keys, [format!("{FRI_D}/daily/employer")]);
+    let again = w.apply().unwrap();
+    let n = |k| count(&again, k);
+    assert_eq!((n("create"), n("update"), n("delete")), (0, 0, 0));
 }
 
 #[test]

@@ -615,3 +615,68 @@ fn finished_stories_come_with_their_days_when_measurable() {
     );
     assert!(field(one("D-2"), "start").is_none());
 }
+
+// ST-147 RG-147-5: a recurring block counts for its own environment only (absent is employer).
+#[test]
+fn forecast_week_of_personal_ignores_employer_blocks() {
+    let f = fx("weekblock", TUE_09);
+    f.capacity("employer", 150);
+    f.capacity("personal", 120);
+    f.block(60);
+    let blocks = blocks_of(&f.env()).unwrap();
+    let monday = |environment| week_of(&f.env(), environment, &blocks).unwrap()[0];
+    assert_eq!((monday("personal"), monday("employer")), (120.0, 90.0));
+}
+
+// ST-147 RG-147-6: milestones are keyed `(repo, milestone)`; rows carry `repo`.
+/// Two employer projects, each with a milestone `v1`: `r1` targets 2026-02-01, `r2` 2026-03-01.
+fn same_milestone_name(f: &Fx) -> (String, String) {
+    let (r1, r2) = (f.repo("r1"), f.repo("r2"));
+    f.project("p1", "employer", &[&r1]);
+    f.project("p2", "employer", &[&r2]);
+    f.capacity("employer", 150);
+    f.epic("e1", "v1", &r1, &["ST-1=One"]);
+    f.epic("e2", "v1", &r2, &["ST-2=Two"]);
+    for (project, day) in [("p1", "2026-02-01"), ("p2", "2026-03-01")] {
+        let input = object([
+            ("milestone", s("v1")),
+            ("project", s(project)),
+            ("target", s(day)),
+        ]);
+        f.module("agents.roadmap.dates.set", input);
+    }
+    (r1, r2)
+}
+
+/// `(milestone, repo, target)` of each milestone row.
+fn mile_rows(out: &Value) -> Vec<(String, String, String)> {
+    let own = |m: &Value, k| txt(m, k).to_string();
+    let all = rows(out, "milestones");
+    all.iter()
+        .map(|m| (own(m, "milestone"), own(m, "repo"), own(m, "target")))
+        .collect()
+}
+
+#[test]
+fn two_projects_same_milestone_name_stay_apart() {
+    let f = fx("twov1", TUE_09);
+    let (r1, r2) = same_milestone_name(&f);
+    let want = |r: &String, day: &str| ("v1".to_string(), r.clone(), day.to_string());
+    let got = mile_rows(&f.read(&[]));
+    assert_eq!(got, [want(&r1, "2026-02-01"), want(&r2, "2026-03-01")]);
+}
+
+#[test]
+fn repo_filter_keeps_only_that_repos_milestones() {
+    let f = fx("repofilter", TUE_09);
+    let (r1, _) = same_milestone_name(&f);
+    let got = mile_rows(&f.read(&[("repo", &r1)]));
+    assert_eq!(got, [("v1".to_string(), r1, "2026-02-01".to_string())]);
+}
+
+#[test]
+fn milestone_filter_with_two_repos_returns_both_rows() {
+    let f = fx("milefilter", TUE_09);
+    same_milestone_name(&f);
+    assert_eq!(mile_rows(&f.read(&[("milestone", "v1")])).len(), 2);
+}
