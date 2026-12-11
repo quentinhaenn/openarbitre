@@ -1815,7 +1815,8 @@ fn two_adds_same_ms_get_two_ids() {
     assert_eq!(h.list(None).len(), 2);
 }
 
-// ST-145 RG-145-1: `plan.capacity.show` declares no `environment` in its output.
+// ST-145 RG-145-1: `plan.capacity.show` declares no `environment` in its output (ST-147 adds
+// `base` and `overridden`, for a `date`).
 #[test]
 fn capacity_show_output_declares_no_environment() {
     let all = Module::<SimStore>::actions(&Plan::default());
@@ -1829,7 +1830,18 @@ fn capacity_show_output_declares_no_environment() {
     let names: Vec<&str> = props.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(
         names,
-        ["minutes", "mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+        [
+            "minutes",
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri",
+            "sat",
+            "sun",
+            "base",
+            "overridden"
+        ]
     );
 }
 
@@ -1871,4 +1883,117 @@ fn revalidate_refuses_personal_1441() {
         capacity_problems("capacity-personal", "minutes", b"1441"),
         [("bad_capacity".to_string(), "minutes: 1441".to_string())]
     );
+}
+
+// ST-147 RG-147-3, RG-147-4: a capacity for one date.
+const DAY: u64 = 86_400_000;
+
+fn set_on(h: &H, env: &str, date: &str, minutes: i64) -> Result<Value, ActionError> {
+    let kv = [
+        ("environment", s(env)),
+        ("date", s(date)),
+        ("minutes", Value::Int(minutes)),
+    ];
+    h.call("plan.capacity.set", inp(&kv))
+}
+
+fn show_on(h: &H, env: &str, date: &str) -> Value {
+    let kv = [("environment", s(env)), ("date", s(date))];
+    h.call("plan.capacity.show", inp(&kv)).unwrap()
+}
+
+/// `plan.day` capacity of `env` on the clock's date.
+fn day_cap(h: &H, env: &str) -> i64 {
+    int(
+        &h.call("plan.day", inp(&[("environment", s(env))])).unwrap(),
+        "capacity",
+    )
+}
+
+#[test]
+fn capacity_set_with_date_overrides_only_that_day() {
+    let h = h();
+    let out = set_on(&h, "employer", "2026-01-12", 90).unwrap();
+    assert_eq!(int(&out, "minutes"), 90);
+    h.clock.set(NOW - 3 * DAY); // Monday 2026-01-12
+    assert_eq!(day_cap(&h, "employer"), 90);
+    h.clock.set(NOW + 4 * DAY); // Monday 2026-01-19
+    assert_eq!(day_cap(&h, "employer"), 360);
+    let shown = h.call("plan.capacity.show", inp(&[])).unwrap();
+    assert_eq!((int(&shown, "minutes"), int(&shown, "mon")), (360, 360));
+}
+
+#[test]
+fn capacity_show_with_date() {
+    let h = h();
+    set_on(&h, "employer", "2026-01-12", 90).unwrap();
+    let on = show_on(&h, "employer", "2026-01-12");
+    assert_eq!(keys(&on), ["base", "minutes", "overridden"]);
+    assert_eq!((int(&on, "minutes"), int(&on, "base")), (90, 360));
+    assert_eq!(get(&on, "overridden"), Some(&Value::Bool(true)));
+    let next = show_on(&h, "employer", "2026-01-19");
+    assert_eq!((int(&next, "minutes"), int(&next, "base")), (360, 360));
+    assert_eq!(get(&next, "overridden"), Some(&Value::Bool(false)));
+    let personal = show_on(&h, "personal", "2026-01-12");
+    assert_eq!(get(&personal, "overridden"), Some(&Value::Bool(false)));
+}
+
+#[test]
+fn capacity_set_date_must_be_a_date() {
+    let h = h();
+    assert_eq!(
+        err(set_on(&h, "employer", "2026-13-01", 90)),
+        "date_invalid"
+    );
+    assert_eq!(err(set_on(&h, "employer", "tomorrow", 90)), "date_invalid");
+    let r = set_on(&h, "employer", TODAY, 1441);
+    assert_eq!(err(r), "capacity_out_of_range");
+    assert_eq!(day_cap(&h, "employer"), 360, "refusals changed nothing");
+}
+
+#[test]
+fn capacity_set_date_zero_closes_the_day() {
+    let h = h();
+    let kv = [("environment", s("personal")), ("minutes", Value::Int(120))];
+    h.call("plan.capacity.set", inp(&kv)).unwrap();
+    for env in ["employer", "personal"] {
+        let out = set_on(&h, env, TODAY, 0).unwrap();
+        assert_eq!(int(&out, "minutes"), 0, "{env}");
+        assert_eq!(day_cap(&h, env), 0, "{env}");
+    }
+    let sum = h.call("plan.day", inp(&[])).unwrap();
+    assert_eq!(int(&sum, "capacity"), 0);
+    let on = show_on(&h, "employer", TODAY);
+    assert_eq!((int(&on, "minutes"), int(&on, "base")), (0, 360));
+}
+
+#[test]
+fn revalidate_flags_a_bad_override() {
+    let h = h();
+    let check = |raw: &[u8]| {
+        ready(h.view("plan").apply(&[(
+            "capacity_day".into(),
+            "employer/2026-01-12".into(),
+            Change::field("minutes", raw),
+        )]))
+        .unwrap();
+        let records = [(
+            "capacity_day".to_string(),
+            "employer/2026-01-12".to_string(),
+        )];
+        ready(Module::<SimStore>::revalidate(
+            &Plan::default(),
+            &records,
+            &h.view("plan"),
+        ))
+        .unwrap()
+        .into_iter()
+        .map(|p| (p.id, p.message))
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        check(b"1441"),
+        [("bad_capacity".to_string(), "minutes: 1441".to_string())]
+    );
+    assert_eq!(check(b"0"), [], "0 closes the day");
 }

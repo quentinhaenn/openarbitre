@@ -24,6 +24,7 @@ fn ev(id: &str, from_h: i64, to_h: i64) -> Event {
         free: false,
         own: false,
         title: String::new(),
+        environment: None,
     }
 }
 

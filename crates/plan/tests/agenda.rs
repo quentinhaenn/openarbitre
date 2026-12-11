@@ -23,6 +23,7 @@ fn ev(id: &str, from_h: i64, to_h: i64) -> Event {
         free: false,
         own: false,
         title: String::new(),
+        environment: None,
     }
 }
 
@@ -184,9 +185,11 @@ fn read_days(a: &dyn Agenda, n: u32) -> Result<Vec<day::DayCalendar>, AgendaErro
     ready(day::read_days(
         a,
         &[450, 450, 450, 450, 450, 0, 0],
+        &Default::default(),
         &UTC,
         "2026-01-15",
         n,
+        None,
     ))
 }
 

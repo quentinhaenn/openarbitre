@@ -248,6 +248,7 @@ fn all_day(start: i64) -> Event {
         free: false,
         own: false,
         title: String::new(),
+        environment: None,
     }
 }
 

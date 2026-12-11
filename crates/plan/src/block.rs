@@ -135,6 +135,7 @@ mod tests {
             title: "t".into(),
             minutes,
             days: parse_days(days).unwrap(),
+            environment: "employer".into(),
         }
     }
 

@@ -653,7 +653,7 @@ mod tests {
     }
 
     #[test]
-    fn an_event_keeps_its_eight_fields() {
+    fn an_event_keeps_its_fields_and_no_environment() {
         let e = event(CalEvent {
             id: "e1".into(),
             start: 10,
@@ -675,6 +675,7 @@ mod tests {
                 free: true,
                 own: true,
                 title: "T".into(),
+                environment: None,
             }
         );
         assert_eq!(
@@ -720,6 +721,7 @@ mod tests {
             free: false,
             own: false,
             title: String::new(),
+            environment: None,
         }
     }
 
@@ -1191,6 +1193,66 @@ mod tests {
                 ("2026-01-15/daily/employer".into(), Some("employer".into())),
             ]
         );
+    }
+
+    /// `(id, environment)` of the events read on the fixture's day, by id.
+    fn read_envs(a: &dyn Agenda) -> Vec<(String, Option<String>)> {
+        let mut got: Vec<_> = ready(a.events(D0, D0 + 24 * H))
+            .unwrap()
+            .into_iter()
+            .map(|e| (e.id, e.environment))
+            .collect();
+        got.sort();
+        got
+    }
+
+    #[test]
+    fn events_carry_the_account_environment() {
+        // ST-147 RG-147-1.
+        let (a, backends) = google(
+            &["a@x.com", "b@x.com"],
+            &[("employer", "a@x.com", &[]), ("personal", "b@x.com", &[])],
+        );
+        for (account, id) in [("a@x.com", "m1"), ("b@x.com", "m2")] {
+            backends[account]
+                .lock()
+                .unwrap()
+                .events
+                .push(foreign_event(id));
+        }
+        assert_eq!(
+            read_envs(&*a),
+            [
+                ("m1".into(), Some("employer".into())),
+                ("m2".into(), Some("personal".into())),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_implicit_employer_account_gives_employer() {
+        let (a, backends) = google(&["a@x.com"], &[]);
+        backends["a@x.com"]
+            .lock()
+            .unwrap()
+            .events
+            .push(foreign_event("m1"));
+        assert_eq!(read_envs(&*a), [("m1".into(), Some("employer".into()))]);
+    }
+
+    #[test]
+    fn an_account_bound_to_both_environments_gives_none_once() {
+        // ST-147 DA F-1: one account serves both, so its event is read once and belongs to neither.
+        let (a, backends) = google(
+            &["a@x.com"],
+            &[("employer", "a@x.com", &[]), ("personal", "a@x.com", &[])],
+        );
+        backends["a@x.com"]
+            .lock()
+            .unwrap()
+            .events
+            .push(foreign_event("m1"));
+        assert_eq!(read_envs(&*a), [("m1".into(), None)]);
     }
 
     #[test]
