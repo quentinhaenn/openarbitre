@@ -2,7 +2,7 @@
 //! Design and ceiling: `.ctdd/stories/ST-141/04_plan.md`.
 
 // ponytail: the same Unix user can still write the store directly; Touch ID is the only real boundary.
-use arbitre_core::{ActionError, Change, ModuleStore, Status, Store};
+use arbitre_core::{ActionError, Change, ModuleStore, Principal, Status, Store};
 
 use crate::store::{map_apply, map_store};
 
@@ -24,6 +24,17 @@ pub(super) struct Ticket {
 }
 
 /// `Ok` only for a present ticket made for `gesture` and live at `now` (`now < expires_at`).
+/// The ticket of a run by `principal`: pilot and session from the call, never the process env.
+pub(super) fn for_call(principal: &Principal, gesture: &str, chantier: &str, now: u64) -> Ticket {
+    Ticket {
+        gesture: gesture.into(),
+        pilot: matches!(principal, Principal::Pilot),
+        session: principal.session().unwrap_or_default().into(),
+        chantier: chantier.into(),
+        expires_at: now + TTL_MS,
+    }
+}
+
 pub(super) fn check(ticket: Option<&Ticket>, gesture: &str, now: u64) -> Result<(), ActionError> {
     match ticket {
         Some(t) if t.gesture == gesture && now < t.expires_at => Ok(()),
@@ -52,6 +63,7 @@ pub(super) async fn issue<S: Store>(
 }
 
 /// Reads ticket `id`, applies `check`, deletes it, returns it. A refusal keeps the ticket.
+// ponytail: read then delete, not one atomic compare-and-delete; `agents.take`'s lock absorbs a race.
 pub(super) async fn redeem<S: Store>(
     store: &ModuleStore<'_, S>,
     id: &str,
