@@ -1,6 +1,7 @@
 //! The block plan: what the plan wants on the calendar and the title a colleague sees
 //! (ST-14, `.ctdd/stories/ST-14/`). Pure arithmetic on epoch milliseconds.
 
+use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
@@ -123,7 +124,12 @@ fn place(free: &mut Vec<Interval>, origin: i64, minutes: u32) -> Option<(i64, i6
     Some((start, start + len))
 }
 
-fn draw_day(d: &DayInput, pins: &[(String, i64)]) -> Drawing {
+/// `key` with `/<env>` when the item's environment is known (ST-146).
+fn with_env(key: String, env: Option<&String>) -> String {
+    env.map_or(key.clone(), |e| format!("{key}/{e}"))
+}
+
+fn draw_day(d: &DayInput, pins: &[(String, i64)], envs: &BTreeMap<String, String>) -> Drawing {
     let mut free = d.free.clone();
     let mut out = Drawing::default();
     let (large, small): (Vec<&DrawItem>, Vec<&DrawItem>) =
@@ -133,7 +139,7 @@ fn draw_day(d: &DayInput, pins: &[(String, i64)]) -> Drawing {
         .map(|i| {
             let t = title(i.subject.as_deref());
             (
-                item_key(&d.date, &i.id),
+                with_env(item_key(&d.date, &i.id), envs.get(&i.id)),
                 Kind::Item,
                 i.minutes,
                 vec![i.clone()],
@@ -141,10 +147,14 @@ fn draw_day(d: &DayInput, pins: &[(String, i64)]) -> Drawing {
             )
         })
         .collect();
-    if !small.is_empty() {
-        let sum: u32 = small.iter().map(|i| i.minutes).sum();
-        let items = small.into_iter().cloned().collect();
-        let key = format!("{}/daily", d.date);
+    // One daily block per environment; items with none share the plain one.
+    let mut groups: BTreeMap<Option<&String>, Vec<DrawItem>> = BTreeMap::new();
+    for i in small {
+        groups.entry(envs.get(&i.id)).or_default().push(i.clone());
+    }
+    for (env, items) in groups {
+        let sum: u32 = items.iter().map(|i| i.minutes).sum();
+        let key = with_env(format!("{}/daily", d.date), env);
         wanted.push((
             key,
             Kind::Daily,
@@ -211,7 +221,16 @@ fn take(free: &mut Vec<Interval>, start: i64, end: i64) -> bool {
 /// Every day drawn independently, in the order given. `pins` are `(key, start)` of blocks the
 /// calendar already holds: each is kept when it still fits, else the block is placed afresh.
 pub(crate) fn draw_days(days: &[DayInput], pins: &[(String, i64)]) -> Vec<Drawing> {
-    days.iter().map(|d| draw_day(d, pins)).collect()
+    draw_days_in(days, pins, &BTreeMap::new())
+}
+
+/// As `draw_days`; `envs` maps item ids to their environment (block keys end with it).
+pub(crate) fn draw_days_in(
+    days: &[DayInput],
+    pins: &[(String, i64)],
+    envs: &BTreeMap<String, String>,
+) -> Vec<Drawing> {
+    days.iter().map(|d| draw_day(d, pins, envs)).collect()
 }
 
 /// RFC 3339 with the zone's offset.

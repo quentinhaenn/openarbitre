@@ -494,7 +494,7 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
             let mut c = conn();
             bind_done(&mut c, env)?;
             let rows = resolve(&accounts(), &read_bindings(env)?);
-            return Ok(show_value(&rows));
+            Ok(show_value(&rows))
         }
     }?;
     mirror_write(&read_bindings(env)?);

@@ -92,6 +92,7 @@ impl Agenda for GoogleAgenda {
                     self.owner
                         .borrow_mut()
                         .insert(e.id.clone(), t.google.clone());
+                    let environment = key_environment(&key).unwrap_or(t.environment);
                     out.push(OwnBlock {
                         id: e.id,
                         key,
@@ -99,7 +100,7 @@ impl Agenda for GoogleAgenda {
                         start: e.start,
                         end: e.end,
                         written: e.written,
-                        environment: Some(t.environment.into()),
+                        environment: Some(environment.into()),
                     });
                 }
             }
@@ -246,6 +247,13 @@ pub fn mirror_read() -> Bindings {
         );
     }
     out
+}
+
+/// The environment a block key ends with; `None` for a legacy key.
+fn key_environment(key: &str) -> Option<&'static str> {
+    ENVIRONMENTS
+        .into_iter()
+        .find(|e| key.ends_with(&format!("/{e}")))
 }
 
 pub fn mirror_write(b: &Bindings) {
