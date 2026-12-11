@@ -33,6 +33,11 @@ mod epic;
 #[path = "agents_exec.rs"]
 mod exec;
 pub(crate) use exec::store_path;
+#[path = "agents_exec_ticket.rs"]
+mod exec_ticket;
+#[cfg(test)]
+#[path = "agents_exec_ticket_tests.rs"]
+mod exec_ticket_tests;
 #[path = "agents_limit.rs"]
 mod limit;
 #[path = "agents_orchestrator.rs"]
