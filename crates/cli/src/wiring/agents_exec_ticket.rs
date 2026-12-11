@@ -1,8 +1,10 @@
 //! Single-use run tickets (ST-141): the parent of `exec-envelope` writes one, the envelope redeems it.
-//! Design and ceiling: `.ctdd/stories/ST-141/04_plan.md`. Skeleton: bodies are `todo!`.
-#![allow(dead_code)]
+//! Design and ceiling: `.ctdd/stories/ST-141/04_plan.md`.
 
-use arbitre_core::{ActionError, ModuleStore, Store};
+// ponytail: the same Unix user can still write the store directly; Touch ID is the only real boundary.
+use arbitre_core::{ActionError, Change, ModuleStore, Status, Store};
+
+use crate::store::{map_apply, map_store};
 
 /// How long a ticket lives.
 pub(super) const TTL_MS: u64 = 30_000;
@@ -23,7 +25,10 @@ pub(super) struct Ticket {
 
 /// `Ok` only for a present ticket made for `gesture` and live at `now` (`now < expires_at`).
 pub(super) fn check(ticket: Option<&Ticket>, gesture: &str, now: u64) -> Result<(), ActionError> {
-    todo!("ST-141: check")
+    match ticket {
+        Some(t) if t.gesture == gesture && now < t.expires_at => Ok(()),
+        _ => Err(ActionError::refusal(INVALID, "the run ticket is not valid")),
+    }
 }
 
 /// Writes `ticket` under a random 32-hex id and returns the id.
@@ -31,7 +36,19 @@ pub(super) async fn issue<S: Store>(
     store: &ModuleStore<'_, S>,
     ticket: &Ticket,
 ) -> Result<String, ActionError> {
-    todo!("ST-141: issue")
+    let id = super::session::random_hex(16)?;
+    let fields = vec![
+        ("gesture", ticket.gesture.clone()),
+        ("pilot", ticket.pilot.to_string()),
+        ("session", ticket.session.clone()),
+        ("chantier", ticket.chantier.clone()),
+        ("expires_at", ticket.expires_at.to_string()),
+    ];
+    store
+        .apply(&super::record(CATEGORY, &id, fields))
+        .await
+        .map_err(map_apply)?;
+    Ok(id)
 }
 
 /// Reads ticket `id`, applies `check`, deletes it, returns it. A refusal keeps the ticket.
@@ -41,5 +58,18 @@ pub(super) async fn redeem<S: Store>(
     gesture: &str,
     now: u64,
 ) -> Result<Ticket, ActionError> {
-    todo!("ST-141: redeem")
+    let state = store.state(CATEGORY, id).await.map_err(map_store)?;
+    let ticket = state.filter(|s| s.status == Status::Present).and_then(|s| {
+        Some(Ticket {
+            gesture: s.text("gesture")?,
+            pilot: s.text("pilot")? == "true",
+            session: s.text("session")?,
+            chantier: s.text("chantier")?,
+            expires_at: s.text("expires_at")?.parse().ok()?,
+        })
+    });
+    check(ticket.as_ref(), gesture, now)?;
+    let gone = vec![(CATEGORY.to_string(), id.to_string(), Change::Delete)];
+    store.apply(&gone).await.map_err(map_apply)?;
+    Ok(ticket.expect("checked"))
 }

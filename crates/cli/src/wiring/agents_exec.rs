@@ -19,6 +19,7 @@ use arbitre_agents::refusal::*;
 use arbitre_core::{ActionDescriptor, ActionError, Author, Clock, Context, ItemOp, Output, Repo};
 use arbitre_core::{ModuleStore, Store, StoredStatus, Value, decode, encode};
 
+use super::exec_ticket::{self, TTL_MS, Ticket, issue};
 use super::pilot::{Loaded, fields, pilot_load, refused, unknown, write};
 use super::*;
 
@@ -481,12 +482,16 @@ impl<R: Repo> Agents<R> {
             return Err(unknown());
         }
         pilot_load(&ctx.store, &id).await?;
-        spawn_envelope(
-            &id,
-            &s(input, "chantier"),
-            ctx.author == Author::UiUser,
-            &store_path()?,
-        )
+        let chantier = s(input, "chantier");
+        let ticket = Ticket {
+            gesture: id.clone(),
+            pilot: ctx.author == Author::UiUser,
+            session: std::env::var("ARBITRE_SESSION").unwrap_or_default(),
+            chantier: chantier.clone(),
+            expires_at: ctx.clock.now() + TTL_MS,
+        };
+        let tid = issue(&ctx.store, &ticket).await?;
+        spawn_envelope(&id, &tid, &store_path()?)
     }
 }
 
@@ -498,26 +503,18 @@ async fn critical_of<S: Store>(ctx: &Context<'_, S>, g: &Gest) -> bool {
 }
 
 /// The first line the envelope prints: `taken`, or `refused\t<id>\t<message>`.
-fn spawn_envelope(
-    id: &str,
-    chantier: &str,
-    pilot: bool,
-    store: &Path,
-) -> Result<Output, ActionError> {
+fn spawn_envelope(id: &str, ticket_id: &str, store: &Path) -> Result<Output, ActionError> {
     let gone = |m: String| ActionError::tool_error("exec_unavailable", m);
     let mut c = Command::new(std::env::current_exe().map_err(|e| gone(e.to_string()))?);
     c.args([ENVELOPE, id, "--store"]).arg(store);
-    if pilot {
-        c.arg("--as-pilot");
-    }
-    if !chantier.is_empty() {
-        c.args(["--chantier", chantier]);
-    }
-    c.stdin(Stdio::null())
+    c.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .process_group(0);
     let mut child = c.spawn().map_err(|e| gone(e.to_string()))?;
+    if let Some(mut pipe) = child.stdin.take() {
+        let _ = writeln!(pipe, "{ticket_id}");
+    }
     let out = child.stdout.take().expect("piped");
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -563,25 +560,15 @@ fn answer(line: &str, id: &str) -> Option<Result<Output, ActionError>> {
     }
 }
 
-/// `arbitre exec-envelope <gesture> --store <path> [--chantier <c>] [--as-pilot]`: the take,
+/// `arbitre exec-envelope <gesture> --store <path>` (ticket id on stdin): the take,
 /// the run and its outcome. Prints one line, then works on; exit 0 unless it refused.
 pub fn envelope(args: &[&str]) -> u8 {
     let mut it = args.iter().copied();
     let id = it.next().unwrap_or_default().to_string();
-    let (mut store, mut who) = (
-        None,
-        Who {
-            pilot: false,
-            session: std::env::var("ARBITRE_SESSION").unwrap_or_default(),
-            chantier: String::new(),
-        },
-    );
+    let mut store = None;
     while let Some(a) = it.next() {
-        match a {
-            "--store" => store = it.next().map(PathBuf::from),
-            "--chantier" => who.chantier = it.next().unwrap_or_default().into(),
-            "--as-pilot" => who.pilot = true,
-            _ => {}
+        if a == "--store" {
+            store = it.next().map(PathBuf::from);
         }
     }
     let line = |s: String| {
@@ -592,7 +579,7 @@ pub fn envelope(args: &[&str]) -> u8 {
         line("error\texec_unavailable\tno store".into());
         return 1;
     };
-    match envelope_run(&id, &who, &store, &line) {
+    match envelope_run(&id, &store, &line) {
         Ok(()) => 0,
         Err(e) => {
             let kind = if e.category() == arbitre_core::Category::Refusal {
@@ -608,12 +595,7 @@ pub fn envelope(args: &[&str]) -> u8 {
     }
 }
 
-fn envelope_run(
-    id: &str,
-    who: &Who,
-    store: &Path,
-    line: &dyn Fn(String),
-) -> Result<(), ActionError> {
+fn envelope_run(id: &str, store: &Path, line: &dyn Fn(String)) -> Result<(), ActionError> {
     let sqlite = crate::store::open(store)?;
     let clock = crate::clock::SystemClock;
     let author = Author::System;
@@ -630,7 +612,15 @@ fn envelope_run(
         arbitre_sources::git::Git,
         crate::modules::envforge::EnvForge::new(5_000),
     );
-    let taking = crate::store::block_on(agents.take(&ctx, id, who, store))??;
+    let mut tid = String::new();
+    let _ = std::io::stdin().lock().read_line(&mut tid);
+    let t = crate::store::block_on(exec_ticket::redeem(&ctx.store, tid.trim(), id, clock.now()))??;
+    let who = Who {
+        pilot: t.pilot,
+        session: t.session,
+        chantier: t.chantier,
+    };
+    let taking = crate::store::block_on(agents.take(&ctx, id, &who, store))??;
     line("taken".into());
     if let Some(Alert(m)) = crate::store::block_on(agents.finish(&ctx, taking))?? {
         let _ = crate::signals::deposit(&sqlite, clock.now(), "agents", &m);
