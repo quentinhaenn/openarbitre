@@ -1,9 +1,9 @@
 {
-  "feature": "ST-137 — agents: three-tier difficulty router (pure)",
+  "feature": "ST-137 \u2014 agents: three-tier difficulty router (pure)",
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "light",
-  "current_phase": 1,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "to_validate",
@@ -12,9 +12,6 @@
     "5_plan": {
       "status": "done",
       "file": ".ctdd/stories/ST-137/04_plan.md"
-    },
-    "6_implementation": {
-      "status": "todo"
     },
     "4_devil_advocate": {
       "status": "done",
@@ -26,6 +23,10 @@
     "7_implementation": {
       "status": "done",
       "note": "ST-138 router tests (mode, gate, tier_in, from_texts) left red for the ST-138 coder"
+    },
+    "8_review": {
+      "status": "skipped",
+      "note": "reviews deferred to the ultrareview (pilot, 2026-12-08)"
     }
   },
   "plan": {

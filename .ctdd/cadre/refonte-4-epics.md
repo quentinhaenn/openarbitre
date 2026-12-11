@@ -108,3 +108,10 @@ Suggested order: E4.1 (130, 131, 132, 133, 163), then 135, 134, 137, 138, 136, 1
 - Tier 1 for a `codeur` no longer limits the file count: sealed skeleton, zone not `Full`, `fan_in == Some(0)`.
 - Owner amendment: a code session the pilot stops by hand is not a failed pass (a pilot decision). The session record gains `stopped_by` (`pilot` or `agent`), written by `agents.session.stop`.
 - Decision 2026-12-11: for phase `code` the launch cap is replaced by the escalation: a `codeur` goes one tier up every 3 failed passes and is refused `escalation_exhausted` (alert `cap_reached`) only after 3 failed passes at Tier 3. ST-138 removes the code arm of the cap and `cap_code`; the count restarts from the base tier at the pilot's decision after exhaustion (stored `failed_base`). The `da` cap is unchanged.
+
+## E4.3: for the pilot at the end (2026-12-11)
+- The code-phase launch cap is replaced by the escalation (`escalation_exhausted` raises `cap_reached`); the `da` cap is unchanged.
+- Fan-in reads the tree at each codeur launch (`ponytail:`, cache by base sha later); with no diff base, every symbol of the sheet's files counts as changed.
+- codegraph does not follow `pub use` re-exports: callers through a re-export are not counted, so fan-in may under-count (a codeur may start at Tier 1 where Tier 2 fits; escalation corrects).
+- Four old tests expected an undeclared role on the tool default with a `RoleUndeclared` alert; the owner rewrote them to the routed model with no alert.
+- Economy lowers a closed codeur even when fan-in is unknown (quota first; escalation corrects).
