@@ -344,10 +344,25 @@ pub fn verify_proof(
     ctx.presence
         .take_challenge(&challenge, purpose, binding)
         .map_err(|id| refuse(id, "the challenge is unknown, used or too old"))?;
-    let keys: Vec<_> = enrolled(store)?.into_iter().map(|(_, a)| a).collect();
-    verify_assertion(&a, &keys, &challenge, &origin(ctx))
-        .map(|_| ())
-        .map_err(proof_error)
+    let known = enrolled(store)?;
+    let keys: Vec<_> = known.iter().map(|(_, a)| a.clone()).collect();
+    let (auth, new) = verify_assertion(&a, &keys, &challenge, &origin(ctx)).map_err(proof_error)?;
+    if new != auth.sign_count {
+        let mut updated = auth.clone();
+        updated.sign_count = new;
+        if let Some((id, _)) = known
+            .iter()
+            .find(|(_, k)| k.credential_id == updated.credential_id)
+        {
+            let record = authenticator_record(id);
+            let c = change(
+                &record,
+                Change::field("sign_count", new.to_string().as_bytes()),
+            );
+            write(ctx, store, &[c])?;
+        }
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -507,6 +522,7 @@ pub fn enrol(ctx: &Ctx, store: &SqliteStore, body: &Value) -> Outcome {
         alg: r.alg,
         label,
         created_at: i64::try_from(ctx.presence.now_s()).unwrap_or(i64::MAX),
+        sign_count: 0,
     };
     let record = authenticator_record(&id);
     let changes: Vec<_> = a

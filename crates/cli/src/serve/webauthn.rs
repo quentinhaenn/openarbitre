@@ -107,13 +107,13 @@ pub struct Assertion {
     pub signature: Vec<u8>,
 }
 
-/// The key an assertion was verified with: its enrolled record.
+/// The key an assertion was verified with, and its new signature counter.
 pub fn verify_assertion<'a>(
     a: &Assertion,
     enrolled: &'a [Authenticator],
     challenge: &[u8],
     origin: &str,
-) -> Result<&'a Authenticator, &'static str> {
+) -> Result<(&'a Authenticator, u32), &'static str> {
     let id = b64url_encode(&a.credential_id);
     let auth = enrolled
         .iter()
@@ -131,7 +131,17 @@ pub fn verify_assertion<'a>(
     let mut msg = a.authenticator_data.clone();
     msg.extend_from_slice(&Sha256::digest(&a.client_data_json));
     key.verify(&msg, &sig).map_err(|_| "signature invalid")?;
-    Ok(auth)
+    // Counter at bytes 33..37 (big-endian): 0 -> 0 is allowed, else it must grow.
+    let new = u32::from_be_bytes([
+        a.authenticator_data[33],
+        a.authenticator_data[34],
+        a.authenticator_data[35],
+        a.authenticator_data[36],
+    ]);
+    if !((auth.sign_count == 0 && new == 0) || new > auth.sign_count) {
+        return Err("counter did not increase");
+    }
+    Ok((auth, new))
 }
 
 /// What the page sends for an enrolment, decoded.
