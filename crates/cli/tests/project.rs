@@ -217,8 +217,10 @@ fn a_bound_session_reads_its_own_project_only() {
     let other = f.repo("other");
     f.declare("q", &[&other]);
     let stray = f.repo("stray");
+    f.declare("tmp", &[&stray]);
     let (s1, t1) = f.launch("c1");
     let (_, s3, t3) = f.launch_on("c3", &stray, &[]);
+    f.undeclare("tmp");
     let mine = deposit(&f, &[], &f.c.copy(), "Merge mine", &[]);
     let theirs = deposit(&f, &[], &other, "Merge theirs", &[]);
 

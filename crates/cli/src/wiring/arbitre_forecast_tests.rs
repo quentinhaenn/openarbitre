@@ -297,10 +297,20 @@ fn day_zero_offers_only_what_is_left_of_the_working_day() {
 }
 
 #[test]
-fn a_repository_of_no_project_is_its_own_pool_and_never_slows_the_employer() {
+fn a_repository_of_another_project_is_its_own_pool_and_never_slows_the_employer() {
     let f = fx("unset", TUE_09);
     let r = employer(&f);
     let loose = f.repo("loose");
+    let none = object([
+        ("name", s("x")),
+        ("title", s("x")),
+        ("milestone", s("m")),
+        ("repo", s(&loose)),
+        ("story", strs(&["ST-0=Zero"])),
+    ]);
+    let e = call(&f.env(), "agents.epic.open", none).unwrap_err();
+    assert_eq!(e.id(), "project_required");
+    f.project("loose-proj", "personal", &[&loose]);
     f.epic("a", "Loose", &loose, &["ST-9=Big"]);
     f.size("ST-9", "L");
     f.epic("b", "Cockpit", &r, &["ST-1=One"]);
@@ -309,7 +319,7 @@ fn a_repository_of_no_project_is_its_own_pool_and_never_slows_the_employer() {
     let out = f.read(&[]);
     let loose = milestone(&out, "Loose");
     assert!(field(loose, "finish").is_none());
-    assert_eq!(flags(loose), ["environment unset"]);
+    assert_eq!(flags(loose), ["no capacity"]);
     assert_eq!(
         txt(milestone(&out, "Cockpit"), "finish"),
         "2026-12-08",

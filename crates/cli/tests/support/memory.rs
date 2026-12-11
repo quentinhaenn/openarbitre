@@ -86,6 +86,13 @@ impl Fx {
         .unwrap();
     }
 
+    /// The pilot removes a project, in process.
+    pub fn undeclare(&self, name: &str) {
+        let clock = SimClock::new(1_800_000_000_001);
+        let ctx = MemCtx::new(&clock, Author::UiUser, "undeclare");
+        ready(ops::remove_project(&self.store(), &ctx, name)).unwrap();
+    }
+
     /// Starts a session and returns `(id, token)`.
     pub fn launch(&self, chantier: &str) -> (String, String) {
         let (_, id, token) = self.launch_on(chantier, &self.c.copy(), &[]);

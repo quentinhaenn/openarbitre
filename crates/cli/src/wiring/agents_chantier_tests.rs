@@ -605,6 +605,7 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
         "freed",
         "history",
         "phases",
+        "project",
         "proposal",
         "question",
         "review",

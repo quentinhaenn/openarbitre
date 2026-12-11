@@ -460,7 +460,8 @@ fn no_phase_and_no_cap_apply_to_it_and_it_counts_for_no_work_item_rows_10_11() {
     assert_eq!(refused(f.story("alpha")), "session_cap_reached");
     let id = f.started(ACME);
     assert_eq!(f.field("session", &id, "role"), "orchestrator");
-    assert_eq!(f.ids("chantier"), ["alpha"], "only the story has a record");
+    let alpha = arbitre_agents::key::scoped("p", "alpha");
+    assert_eq!(f.ids("chantier"), [alpha], "only the story has a record");
     // it is in no story's count: one more place in another work item
     f.story("beta").unwrap();
     f.story("beta").unwrap();
