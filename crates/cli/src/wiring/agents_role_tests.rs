@@ -109,3 +109,60 @@ fn only_the_pilot_may_declare() {
     assert!(by(SET).pilot_only);
     assert!(!by(LIST).pilot_only);
 }
+
+fn unset(f: &super::super::chantier::tests::Fx, role: &str) -> Result<Value, ActionError> {
+    f.run(UNSET, &[("role", role)], &[])
+}
+
+#[test]
+fn unset_removes_the_pin_and_list_forgets_it() {
+    let f = fx("role-unset");
+    set(&f, "codeur", "opus", "high").unwrap();
+    set(&f, "planner", "sonnet", "").unwrap();
+    unset(&f, "codeur").unwrap();
+    let ctx = f.ctx(None);
+    assert_eq!(
+        block_on(declaration(&ctx.store, "codeur"))
+            .unwrap()
+            .unwrap(),
+        None
+    );
+    let names: Vec<_> = roles(&f).iter().map(|r| txt(r, "role")).collect();
+    assert_eq!(names, ["planner"]);
+}
+
+#[test]
+fn unset_of_an_absent_role_is_ok_and_changes_nothing() {
+    let f = fx("role-unset-absent");
+    set(&f, "planner", "sonnet", "").unwrap();
+    unset(&f, "codeur").unwrap();
+    assert_eq!(roles(&f).len(), 1);
+}
+
+#[test]
+fn unset_is_pilot_only() {
+    let d = descriptors();
+    assert!(d.iter().find(|a| a.name == UNSET).unwrap().pilot_only);
+    // a declaration is deleted by the pilot only: the call by an agent leaves it in place
+    let f = fx("role-unset-agent");
+    set(&f, "codeur", "opus", "").unwrap();
+    let a = d.iter().find(|a| a.name == UNSET).unwrap();
+    for who in [
+        arbitre_core::Author::CliUser,
+        arbitre_core::Author::Assistant,
+    ] {
+        assert_eq!(
+            arbitre_core::check_pilot(a, who).unwrap_err().id(),
+            "pilot_only"
+        );
+    }
+    assert_eq!(roles(&f).len(), 1);
+    unset(&f, "codeur").unwrap();
+    assert!(roles(&f).is_empty());
+}
+
+#[test]
+fn unset_with_a_bad_role_word_is_refused() {
+    let f = fx("role-unset-bad");
+    assert_eq!(refused(unset(&f, "Bad Role")), "role_invalid");
+}

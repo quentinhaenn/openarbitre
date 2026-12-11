@@ -42,6 +42,7 @@ pub const REFRESH: &str = "agents.session.refresh";
 pub const STORY_DRAFT: &str = "agents.story.draft";
 pub const INBOX_TRIAGE: &str = "agents.inbox.triage";
 pub const SESSION_LIMIT: &str = "agents.settings.session-limit";
+pub const TIER_SET: &str = "agents.settings.tier";
 
 const CAT: &str = "session";
 const TOKEN_VAR: &str = "ARBITRE_SESSION_TOKEN";
@@ -69,6 +70,7 @@ fn list_rows() -> Vec<Property> {
         "model_effective",
         "model_source",
         "model_gap",
+        "tier",
         "parent",
         "orchestrates",
         "state",
@@ -248,6 +250,23 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         ActionDescriptor {
             pilot_only: true,
             ..mutating(action(
+                TIER_SET,
+                "Sets the model and the effort of a difficulty tier (1 cheapest, 3 dearest).",
+                vec![
+                    prop("tier", "Tier, 1 to 3.", true, int(1, 3)),
+                    named("model", "Alias or full model name."),
+                    named("effort", "low, medium, high, xhigh or max."),
+                ],
+                vec![
+                    prop("tier", "Tier set.", true, int(1, 3)),
+                    word("model", "Model now stored.", true),
+                    word("effort", "Effort now stored.", true),
+                ],
+            ))
+        },
+        ActionDescriptor {
+            pilot_only: true,
+            ..mutating(action(
                 SESSION_LIMIT,
                 "Sets the session cap, the report age and the default sandbox.",
                 limit,
@@ -313,6 +332,11 @@ pub(super) struct Rec {
     /// Launch key with `chantier` (ST-76 RG-76-6); empty and 0 before ST-76.
     pub(super) phase: String,
     pub(super) round: u32,
+    /// `pilot` when the pilot stopped it by hand, `agent` when a session did, else empty (RG-138-4).
+    #[allow(dead_code)] // skeleton: read by ST-138 T-4
+    pub(super) stopped_by: String,
+    /// Difficulty tier `1|2|3` of a routed launch, else empty (ST-138).
+    pub(super) tier: String,
 }
 
 fn alerts_of(text: &str) -> Vec<(String, i64)> {
@@ -374,6 +398,8 @@ pub(super) async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>
             released: t("released") == "1",
             phase: t("phase"),
             round: t("round").parse().unwrap_or(0),
+            stopped_by: t("stopped_by"),
+            tier: t("tier"),
         });
     }
     Ok(out)
@@ -1123,6 +1149,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                         text(r.model_source.map_or("", ModelSource::as_str)),
                     ),
                     ("model_gap", text(if r.gap { "yes" } else { "no" })),
+                    ("tier", text(&r.tier)),
                     ("parent", text(&r.parent)),
                     ("orchestrates", text(&r.orchestrates)),
                     ("state", text(state.as_str())),
@@ -1491,6 +1518,14 @@ pub(super) async fn session_limit<S: Store>(
             Value::Str(if cfg.default_sandbox { "yes" } else { "no" }.into()),
         ),
     ]))
+}
+
+/// `agents.settings.tier` (pilot only): stores the tier's model and effort (RG-138-6).
+pub(super) async fn tier_set<S: Store>(
+    _input: &Value,
+    _ctx: &Context<'_, S>,
+) -> Result<Output, ActionError> {
+    todo!()
 }
 
 #[cfg(test)]

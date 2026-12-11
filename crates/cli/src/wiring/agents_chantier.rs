@@ -684,6 +684,48 @@ pub(super) struct Gate {
     pub(super) writes: Vec<(String, String, Change)>,
     pub(super) phase: String,
     pub(super) round: u32,
+    /// The router's inputs for this launch (ST-138 RG-138-4).
+    #[allow(dead_code)] // skeleton: read by `reserve` (ST-138 T-5)
+    pub(super) route: Route,
+}
+
+/// What the router reads about a launch, as `arbitre_agents::router::Task` minus the role.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Route {
+    pub(super) failed_passes: u32,
+    pub(super) has_skeleton: bool,
+    pub(super) zone: Option<Zone>,
+    pub(super) fan_in: Option<u32>,
+}
+
+/// A code-phase session as `failed_passes_of` reads it.
+#[derive(Debug, Clone)]
+#[allow(dead_code)] // skeleton: built by ST-138 T-4
+pub(super) struct Pass {
+    pub(super) id: String,
+    pub(super) phase: String,
+    pub(super) ended: bool,
+    pub(super) limit_hit: bool,
+    /// Stopped by the pilot by hand: a pilot decision, not a failed pass.
+    pub(super) pilot_stop: bool,
+}
+
+/// Strictest zone of the sheet's files: a file with no zone, in the Full-paths list or frozen counts `Full`; none gives `None`.
+#[allow(dead_code)] // skeleton: used by ST-138 T-4
+fn strictest_zone(_files: &[FileFact]) -> Option<Zone> {
+    todo!()
+}
+
+/// Distinct crates among `callers`: nearest enclosing dir of `cargo_dirs` (`crates/a/`), else its own crate `""`.
+#[allow(dead_code)] // skeleton: used by ST-138 T-4
+fn fan_in_of(_callers: &[String], _cargo_dirs: &[String]) -> u32 {
+    todo!()
+}
+
+/// `reopened` entries of `code`, plus ended code sessions with no `submitted` by their id, no `LimitHit`, no pilot stop.
+#[allow(dead_code)] // skeleton: used by ST-138 T-4
+fn failed_passes_of(_history: &[arbitre_agents::chantier::Entry], _sessions: &[Pass]) -> u32 {
+    todo!()
 }
 
 /// The inputs of `decide`.
@@ -1756,6 +1798,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 writes: Vec::new(),
                 phase,
                 round,
+                route: Route::default(),
             });
         }
         let now = ctx.clock.now();
@@ -1774,6 +1817,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             writes: writes(&key, &rec, extra),
             phase,
             round: 1,
+            route: Route::default(),
         })
     }
 

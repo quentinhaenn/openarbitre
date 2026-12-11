@@ -236,3 +236,17 @@ fn the_settings_of_a_plain_and_a_setup_session_are_unchanged() {
     assert_eq!(specs[0].tools, None);
     assert_eq!(specs[1].tools.as_deref(), Some("Read,Grep,Glob"));
 }
+
+#[test]
+fn the_triager_launches_tier_one() {
+    let f = fixture("tier-one");
+    let out = f.triage().unwrap();
+    let id = input_text(&out, "session").unwrap().to_string();
+    let spec = f.sim.launched().pop().unwrap();
+    assert_eq!(
+        (spec.model.as_deref(), spec.effort.as_deref()),
+        (Some("haiku"), Some("medium"))
+    );
+    assert_eq!(f.field(&id, "model_source"), "router");
+    assert_eq!(f.field(&id, "tier"), "1");
+}

@@ -1292,3 +1292,16 @@ fn cites_and_relay_are_bounded_at_say() {
     }
     assert_eq!(f.ids("chat"), none);
 }
+
+#[test]
+fn the_orchestrator_launches_tier_two() {
+    let f = o("tier-two");
+    let id = f.started(ACME);
+    let spec = f.sim.launched().pop().unwrap();
+    assert_eq!(
+        (spec.model.as_deref(), spec.effort.as_deref()),
+        (Some("sonnet"), Some("medium"))
+    );
+    assert_eq!(f.field("session", &id, "model_source"), "router");
+    assert_eq!(f.field("session", &id, "tier"), "2");
+}

@@ -8,6 +8,7 @@ use super::*;
 
 pub const SET: &str = "agents.role.set";
 pub const LIST: &str = "agents.role.list";
+pub const UNSET: &str = "agents.role.unset";
 const CAT: &str = "role";
 
 pub fn descriptors() -> Vec<ActionDescriptor> {
@@ -37,6 +38,15 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 "Declares the model and the default effort of a role.",
                 row(false),
                 row(true),
+            ))
+        },
+        ActionDescriptor {
+            pilot_only: true,
+            ..mutating(action(
+                UNSET,
+                "Deletes the declaration of a role; the role returns to the difficulty router.",
+                vec![named("role", "Role word.")],
+                vec![word("role", "Role word.", true)],
             ))
         },
         action(
@@ -103,6 +113,14 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("model", Value::Str(model)),
             ("effort", Value::Str(effort)),
         ]))
+    }
+
+    pub(super) async fn role_unset<S: Store>(
+        &self,
+        _input: &Value,
+        _ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        todo!()
     }
 
     pub(super) async fn role_list<S: Store>(

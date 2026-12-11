@@ -1,6 +1,7 @@
 //! Three-tier difficulty router (ST-137). Pure: no store, no clock, no model. Rules: `.ctdd/stories/ST-137/01_story.md`.
 
 use crate::cycle::Zone;
+use crate::limit::Gauge;
 use crate::role::{Declaration, ModelSource};
 
 /// Difficulty tier; `One` is the cheapest.
@@ -43,6 +44,13 @@ pub struct Tiers {
     pub three: Declaration,
 }
 
+impl Tiers {
+    /// From the stored `(model, effort)` texts of tiers 1 to 3; per field, an absent or invalid text gives the default (RG-138-6).
+    pub fn from_texts(_t: &[(Option<&str>, Option<&str>); 3]) -> Tiers {
+        todo!()
+    }
+}
+
 impl Default for Tiers {
     fn default() -> Self {
         todo!()
@@ -55,5 +63,28 @@ pub fn choose(
     _pin: Option<&Declaration>,
     _tiers: &Tiers,
 ) -> (Declaration, ModelSource) {
+    todo!()
+}
+
+/// Quota mode from the 5-hour and 7-day gauges (RG-138-1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Normal,
+    Economy,
+    Reserve,
+}
+
+/// The larger percentage decides: below 75 `Normal`, below 90 `Economy`, else `Reserve`.
+pub fn mode(_five_hour: Gauge, _seven_day: Gauge) -> Mode {
+    todo!()
+}
+
+/// `tier` with the Economy lowering of a closed `codeur`'s base, before escalation (RG-138-2).
+pub fn tier_in(_t: &Task, _mode: Mode) -> Result<Tier, Exhausted> {
+    todo!()
+}
+
+/// Refusal id of a launch the mode forbids: `quota_economy`, `quota_reserved` (RG-138-2, 138-3).
+pub fn gate(_mode: Mode, _role: &str, _pilot_gesture: bool) -> Result<(), &'static str> {
     todo!()
 }

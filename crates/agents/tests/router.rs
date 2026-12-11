@@ -230,3 +230,160 @@ fn the_router_source_round_trips() {
     assert_eq!(ModelSource::Router.as_str(), "router");
     assert_eq!(ModelSource::parse("router"), Some(ModelSource::Router));
 }
+
+// ---- ST-138: quota mode, gate, tier settings ----
+
+use arbitre_agents::limit::Gauge;
+
+fn value(pct: f64, old: bool) -> Gauge {
+    Gauge::Value {
+        pct,
+        resets_at_ms: 9,
+        read_at_ms: 1,
+        old,
+    }
+}
+
+#[test]
+fn below_75_is_normal() {
+    assert_eq!(mode(value(74.99, false), Gauge::Unavailable), Mode::Normal);
+    assert_eq!(mode(Gauge::Unavailable, Gauge::Unavailable), Mode::Normal);
+}
+
+#[test]
+fn seventy_five_is_economy_and_ninety_is_reserve() {
+    assert_eq!(mode(value(75.0, false), Gauge::Unavailable), Mode::Economy);
+    assert_eq!(mode(value(89.99, false), Gauge::Unavailable), Mode::Economy);
+    assert_eq!(mode(value(90.0, false), Gauge::Unavailable), Mode::Reserve);
+}
+
+#[test]
+fn the_larger_window_decides() {
+    assert_eq!(mode(value(10.0, false), value(91.0, false)), Mode::Reserve);
+    assert_eq!(mode(value(80.0, false), value(10.0, false)), Mode::Economy);
+}
+
+#[test]
+fn reset_and_unavailable_count_as_zero() {
+    let reset = Gauge::Reset { resets_at_ms: 5 };
+    assert_eq!(mode(reset, Gauge::Unavailable), Mode::Normal);
+    assert_eq!(mode(reset, value(80.0, false)), Mode::Economy);
+}
+
+#[test]
+fn an_old_reading_keeps_its_percentage() {
+    assert_eq!(mode(value(95.0, true), Gauge::Unavailable), Mode::Reserve);
+}
+
+#[test]
+fn economy_refuses_background_but_not_the_pilot() {
+    assert_eq!(gate(Mode::Economy, "setup", false), Err("quota_economy"));
+    assert_eq!(
+        gate(Mode::Economy, "inbox-triager", false),
+        Err("quota_economy")
+    );
+    assert_eq!(gate(Mode::Economy, "setup", true), Ok(()));
+    assert_eq!(gate(Mode::Economy, "codeur", false), Ok(()));
+}
+
+#[test]
+fn reserve_refuses_all_but_the_pilot() {
+    assert_eq!(gate(Mode::Reserve, "codeur", false), Err("quota_reserved"));
+    assert_eq!(gate(Mode::Reserve, "setup", false), Err("quota_reserved"));
+    assert_eq!(gate(Mode::Reserve, "codeur", true), Ok(()));
+    assert_eq!(gate(Mode::Normal, "setup", false), Ok(()));
+}
+
+#[test]
+fn economy_lowers_only_the_base_of_a_closed_codeur() {
+    let two = Task {
+        zone: Some(Zone::Std),
+        fan_in: Some(2),
+        ..codeur()
+    };
+    assert_eq!(tier_in(&two, Mode::Economy), Ok(Tier::One));
+    assert_eq!(tier_in(&two, Mode::Normal), Ok(Tier::Two));
+    assert_eq!(tier_in(&two, Mode::Reserve), Ok(Tier::Two));
+    // the escalation is added after the lowering
+    assert_eq!(
+        tier_in(&failed(two.clone(), 3), Mode::Economy),
+        Ok(Tier::Two)
+    );
+    assert_eq!(
+        tier_in(&failed(two.clone(), 3), Mode::Normal),
+        Ok(Tier::Three)
+    );
+    assert_eq!(
+        tier_in(&failed(two.clone(), 6), Mode::Economy),
+        Ok(Tier::Three)
+    );
+    assert_eq!(
+        tier_in(&failed(two.clone(), 9), Mode::Economy),
+        Err(Exhausted)
+    );
+    assert_eq!(
+        tier_in(&failed(two.clone(), 5), Mode::Normal),
+        Ok(Tier::Three)
+    );
+    assert_eq!(tier_in(&failed(two, 6), Mode::Normal), Err(Exhausted));
+}
+
+#[test]
+fn economy_lowers_neither_a_full_zone_nor_an_open_codeur_nor_a_reviewer() {
+    let full = Task {
+        zone: Some(Zone::Full),
+        fan_in: Some(2),
+        ..codeur()
+    };
+    assert_eq!(tier_in(&full, Mode::Economy), Ok(Tier::Two));
+    let open = Task {
+        has_skeleton: false,
+        fan_in: Some(2),
+        ..codeur()
+    };
+    assert_eq!(tier_in(&open, Mode::Economy), Ok(Tier::Two));
+    let none = Task {
+        zone: None,
+        fan_in: None,
+        ..codeur()
+    };
+    assert_eq!(tier_in(&none, Mode::Economy), Ok(Tier::One));
+    for mode in [Mode::Economy, Mode::Reserve] {
+        assert_eq!(
+            tier_in(&with("reviewer", Some(Zone::Full)), mode),
+            Ok(Tier::Three)
+        );
+        assert_eq!(
+            tier_in(&with("reviewer", Some(Zone::Std)), mode),
+            Ok(Tier::Two)
+        );
+    }
+}
+
+#[test]
+fn in_normal_mode_tier_in_is_tier() {
+    for n in [0, 3, 6, 9] {
+        let t = failed(codeur(), n);
+        assert_eq!(tier_in(&t, Mode::Normal), tier(&t), "{n}");
+    }
+}
+
+#[test]
+fn a_bad_stored_tier_value_falls_back_to_its_default() {
+    let t = Tiers::from_texts(&[
+        (Some("-x"), Some("max2")),
+        (Some("sonnet"), Some("high")),
+        (Some("opus"), None),
+    ]);
+    assert_eq!(t.one, decl("haiku", Some("medium")));
+    assert_eq!(t.two, decl("sonnet", Some("high")));
+    assert_eq!(t.three, decl("opus", Some("medium")));
+}
+
+#[test]
+fn absent_stored_tier_values_give_the_defaults() {
+    let t = Tiers::from_texts(&[(None, None), (None, None), (None, None)]);
+    assert_eq!(t, Tiers::default());
+    let t = Tiers::from_texts(&[(Some("opus"), Some("xhigh")), (None, None), (None, None)]);
+    assert_eq!(t.one, decl("opus", Some("xhigh")));
+}

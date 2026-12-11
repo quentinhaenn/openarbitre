@@ -1930,3 +1930,707 @@ mod lock {
         assert_eq!(got, [viol(SYMBOL, Kind::SealedChanged, &detail)]);
     }
 }
+
+// ---- ST-138: router inputs (T-4), launch wiring (T-5), tier settings (T-2) ----
+
+fn entry(kind: &str, phase: &str, by: &str) -> arbitre_agents::chantier::Entry {
+    arbitre_agents::chantier::Entry {
+        at: 1,
+        kind: kind.into(),
+        phase: phase.into(),
+        by: by.into(),
+        note: String::new(),
+        base: String::new(),
+        warnings: Vec::new(),
+    }
+}
+
+fn pass(id: &str, phase: &str, ended: bool) -> Pass {
+    Pass {
+        id: id.into(),
+        phase: phase.into(),
+        ended,
+        limit_hit: false,
+        pilot_stop: false,
+    }
+}
+
+fn file_in(zone: Option<Zone>, full_path: bool, frozen: bool) -> FileFact {
+    FileFact {
+        path: "f".into(),
+        zone,
+        full_path,
+        frozen,
+    }
+}
+
+fn strs(v: &[&str]) -> Vec<String> {
+    v.iter().map(|s| s.to_string()).collect()
+}
+
+#[test]
+fn strictest_zone_is_full_when_any_file_is_full() {
+    let z = |l: &[Option<Zone>]| {
+        let files: Vec<_> = l.iter().map(|z| file_in(*z, false, false)).collect();
+        strictest_zone(&files)
+    };
+    assert_eq!(z(&[Some(Zone::Gen), Some(Zone::Std)]), Some(Zone::Std));
+    assert_eq!(z(&[Some(Zone::Gen), Some(Zone::Full)]), Some(Zone::Full));
+    assert_eq!(z(&[Some(Zone::Gen), None]), Some(Zone::Full));
+    assert_eq!(z(&[Some(Zone::Gen)]), Some(Zone::Gen));
+    assert_eq!(z(&[]), None);
+    let listed = [file_in(Some(Zone::Gen), true, false)];
+    assert_eq!(strictest_zone(&listed), Some(Zone::Full));
+    let frozen = [file_in(Some(Zone::Gen), false, true)];
+    assert_eq!(strictest_zone(&frozen), Some(Zone::Full));
+}
+
+#[test]
+fn fan_in_counts_distinct_crates() {
+    let dirs = strs(&["crates/a/", "crates/b/"]);
+    let callers = strs(&[
+        "crates/a/src/x.rs",
+        "crates/a/src/y.rs",
+        "crates/b/src/z.rs",
+    ]);
+    assert_eq!(fan_in_of(&callers, &dirs), 2);
+    assert_eq!(fan_in_of(&callers[..2], &dirs), 1);
+    assert_eq!(fan_in_of(&[], &dirs), 0);
+    // a file under no manifest is its own crate
+    assert_eq!(
+        fan_in_of(&strs(&["scripts/a.rs", "crates/a/src/x.rs"]), &dirs),
+        2
+    );
+}
+
+#[test]
+fn a_back_code_counts_one_failed_pass() {
+    let h = [
+        entry("reopened", "code", "pilot"),
+        entry("reopened", "sheet", "pilot"),
+    ];
+    assert_eq!(failed_passes_of(&h, &[]), 1);
+    let h = [
+        entry("reopened", "code", "pilot"),
+        entry("reopened", "code", "pilot"),
+    ];
+    assert_eq!(failed_passes_of(&h, &[]), 2);
+    assert_eq!(failed_passes_of(&[], &[]), 0);
+}
+
+#[test]
+fn an_ended_code_session_without_its_submit_counts() {
+    let h = [entry("submitted", "code", "s-1")];
+    let sessions = [
+        pass("s-1", "code", true),
+        pass("s-2", "code", true),
+        pass("s-3", "code", false),
+        pass("s-4", "review", true),
+    ];
+    assert_eq!(failed_passes_of(&h, &sessions), 1);
+}
+
+#[test]
+fn a_quota_stall_resume_adds_none() {
+    let h = [entry("resumed", "code", "pilot")];
+    let stalled = Pass {
+        limit_hit: true,
+        ..pass("s-2", "code", true)
+    };
+    assert_eq!(failed_passes_of(&h, &[stalled]), 0);
+}
+
+#[test]
+fn a_session_the_pilot_stopped_by_hand_adds_none_but_an_agents_stop_counts() {
+    let by_pilot = Pass {
+        pilot_stop: true,
+        ..pass("s-2", "code", true)
+    };
+    assert_eq!(failed_passes_of(&[], &[by_pilot]), 0);
+    assert_eq!(failed_passes_of(&[], &[pass("s-3", "code", true)]), 1);
+}
+
+#[test]
+fn a_submit_that_was_reopened_counts_once() {
+    let h = [
+        entry("submitted", "code", "s-1"),
+        entry("reopened", "code", "pilot"),
+    ];
+    assert_eq!(failed_passes_of(&h, &[pass("s-1", "code", true)]), 1);
+}
+
+const ROOT_FILES: [(&str, &str); 4] = [
+    (
+        "crates/a/Cargo.toml",
+        "[package]\nname = \"a\"\nversion = \"0.1.0\"\n",
+    ),
+    ("crates/a/src/x.rs", "pub fn f() {}\n"),
+    (
+        "crates/b/Cargo.toml",
+        "[package]\nname = \"b\"\nversion = \"0.1.0\"\n",
+    ),
+    ("crates/b/src/z.rs", "pub fn g() {}\n"),
+];
+
+impl Fx {
+    /// Commits `files` on the repository of `st-9` and returns the new head.
+    fn commit_root(&self, files: &[(&str, &str)], msg: &str) -> String {
+        let root = self.dir.join("repo");
+        for (path, text) in files {
+            let p = root.join(path);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+        git(&root, &["add", "-A"]);
+        git(&root, &["commit", "-q", "-m", msg]);
+        rev(&root)
+    }
+
+    /// `st-9` at `code` on a real repository (zones `zones`): the validated sheet commit and, in
+    /// a full cycle, the validated skeleton commit (with a sealed lock when `lock`).
+    fn coded(&self, zones: &str, full: bool, lock: bool, files: &[(&str, &str)]) -> String {
+        self.sheet_repo(zones);
+        let sheet = self.commit_root(
+            &[&[(".ctdd/stories/ST-9/01_story.md", SHEET)][..], files].concat(),
+            "sheet",
+        );
+        let state = if lock {
+            r#"{"skeleton_lock":{"tests":[{"symbol":"t::a","body_hash":"h"}],"files":[["crates/a/src/x.rs","h"]]}}"#
+        } else {
+            "{}"
+        };
+        let skeleton = self.commit_root(&[(".ctdd/stories/ST-9/state.json", state)], "skeleton");
+        let mut rec = self.get("st-9");
+        if !full {
+            rec.phases
+                .retain(|p| matches!(p.name.as_str(), "sheet" | "code" | "review"));
+        }
+        for p in &mut rec.phases {
+            p.state = match p.name.as_str() {
+                "code" => P::InProgress,
+                "review" => P::Closed,
+                _ => P::Validated,
+            };
+        }
+        let mut e = entry("validated", "sheet", "pilot");
+        e.base = sheet;
+        rec.history.push(e);
+        if full {
+            let mut e = entry("validated", "skeleton", "pilot");
+            e.base = skeleton;
+            rec.history.push(e);
+        }
+        self.put("st-9", &rec);
+        self.root()
+    }
+
+    /// Plants the failed passes of `st-9`: `back` back-code entries, `plain` ended code sessions
+    /// with no submit; the next code round is free.
+    fn fail(&self, back: u32, plain: u32) {
+        let mut rec = self.get("st-9");
+        for _ in 0..back {
+            rec.history.push(entry("reopened", "code", "pilot"));
+        }
+        let i = rec.phases.iter().position(|p| p.name == "code").unwrap();
+        rec.phases[i].round = plain + back;
+        self.put("st-9", &rec);
+        for r in 1..=plain {
+            self.keyed(&format!("f-{r}"), "st-9", "codeur", "code", r);
+        }
+    }
+
+    fn launch_as(&self, who: Option<&str>, role: &str) -> Result<Value, ActionError> {
+        let root = self.root();
+        let kv = [
+            ("chantier", "st-9"),
+            ("repo", root.as_str()),
+            ("role", role),
+        ];
+        self.run_as(who, "agents.session.launch", val(&kv, &[]))
+    }
+
+    fn launched_model(&self) -> (Option<String>, Option<String>) {
+        let spec = self.sim.launched().pop().expect("a launch");
+        (spec.model, spec.effort)
+    }
+
+    fn report(&self, pct: u32) {
+        let w = format!(r#"{{"used_percentage": {pct}, "resets_at": 10000}}"#);
+        let report = format!(r#"{{"rate_limits": {{"five_hour": {w}}}}}"#);
+        self.run("agents.usage.ingest", &[("report", report.as_str())], &[])
+            .unwrap();
+    }
+}
+
+const GEN_X: &str = "Gen = [\"crates/a/src/x.rs\"]\n";
+
+#[test]
+fn the_first_launch_of_a_work_item_has_the_default_route() {
+    let f = fx_builtin("route-first");
+    let ctx = f.ctx(None);
+    let gate = block_on(f.agents.launch_gate(&ctx, "c", "/r", "story-writer"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(gate.route, Route::default());
+}
+
+#[test]
+fn zone_exists_only_from_the_validated_sheet() {
+    let f = fx_builtin("route-zone-none");
+    f.open("st-9", "planner").unwrap();
+    let ctx = f.ctx(None);
+    let gate = block_on(f.agents.launch_gate(&ctx, "st-9", "/r", "planner"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(gate.route.zone, None);
+    for (zones, tag, want) in [(STD_X, "std", Zone::Std), (GEN_X, "gen", Zone::Gen)] {
+        let f = fx_builtin(&format!("route-zone-{tag}"));
+        f.coded(zones, false, false, &ROOT_FILES);
+        let ctx = f.ctx(None);
+        let route = block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), "codeur"))
+            .unwrap()
+            .unwrap()
+            .route;
+        assert_eq!(route.zone, Some(want), "{tag}");
+    }
+}
+
+#[test]
+fn a_work_item_not_named_after_a_story_gets_no_zone() {
+    let f = fx_builtin("route-nostory");
+    f.open("c", "planner").unwrap();
+    let ctx = f.ctx(None);
+    let gate = block_on(f.agents.launch_gate(&ctx, "c", "/r", "planner"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(gate.route, Route::default());
+}
+
+#[test]
+fn has_skeleton_follows_the_lock_at_the_validated_skeleton_base() {
+    for (full, lock, want) in [
+        (true, true, true),
+        (true, false, false),
+        (false, false, false),
+    ] {
+        let f = fx_builtin(&format!("route-lock-{full}-{lock}"));
+        f.coded(GEN_X, full, lock, &ROOT_FILES);
+        let ctx = f.ctx(None);
+        let route = block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), "codeur"))
+            .unwrap()
+            .unwrap()
+            .route;
+        assert_eq!(route.has_skeleton, want, "full {full} lock {lock}");
+    }
+}
+
+#[test]
+fn route_counts_failed_passes_over_the_work_item() {
+    let f = fx_builtin("route-failed");
+    f.coded(GEN_X, true, true, &ROOT_FILES);
+    f.fail(1, 2);
+    let ctx = f.ctx(None);
+    let route = block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), "codeur"))
+        .unwrap()
+        .unwrap()
+        .route;
+    assert_eq!(route.failed_passes, 3);
+}
+
+#[test]
+fn a_caller_in_another_crate_gives_fan_in_one() {
+    let mut files = ROOT_FILES.to_vec();
+    files[3] = ("crates/b/src/z.rs", "pub fn g() { a::f() }\n");
+    let f = fx_builtin("route-fanin");
+    f.coded(GEN_X, true, true, &files);
+    let ctx = f.ctx(None);
+    let gate = |role: &str| {
+        block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), role))
+            .unwrap()
+            .unwrap()
+            .route
+    };
+    assert_eq!(gate("codeur").fan_in, Some(1));
+    assert_eq!(gate("reviewer").fan_in, None);
+    let g = fx_builtin("route-fanin-0");
+    g.coded(GEN_X, true, true, &ROOT_FILES);
+    let ctx = g.ctx(None);
+    let route = block_on(g.agents.launch_gate(&ctx, "st-9", &g.root(), "codeur"))
+        .unwrap()
+        .unwrap()
+        .route;
+    assert_eq!(route.fan_in, Some(0));
+}
+
+// ---- T-5: launch wiring ----
+
+#[test]
+fn a_closed_codeur_launches_haiku_medium() {
+    let f = fx_builtin("launch-closed");
+    f.coded(GEN_X, true, true, &ROOT_FILES);
+    let id = txt(&f.launch_as(None, "codeur").unwrap(), "session");
+    assert_eq!(
+        f.launched_model(),
+        (Some("haiku".into()), Some("medium".into()))
+    );
+    assert_eq!(f.field("session", &id, "model_source"), "router");
+    assert_eq!(f.field("session", &id, "tier"), "1");
+    assert!(
+        !f.field("session", &id, "alerts")
+            .contains("role undeclared")
+    );
+}
+
+#[test]
+fn two_failed_passes_stay_tier_one_three_go_to_sonnet_six_to_opus() {
+    for (back, plain, model, tier) in [
+        (0, 2, "haiku", "1"),
+        (1, 2, "sonnet", "2"),
+        (1, 5, "opus", "3"),
+    ] {
+        let f = fx_builtin(&format!("launch-esc-{back}-{plain}"));
+        f.coded(GEN_X, true, true, &ROOT_FILES);
+        f.fail(back, plain);
+        let id = txt(&f.launch_as(None, "codeur").unwrap(), "session");
+        let (m, e) = f.launched_model();
+        assert_eq!(
+            (m.as_deref(), e.as_deref()),
+            (Some(model), Some("medium")),
+            "{back}+{plain}"
+        );
+        assert_eq!(f.field("session", &id, "tier"), tier, "{back}+{plain}");
+    }
+}
+
+#[test]
+fn nine_failed_passes_refuse_escalation_exhausted_and_a_pilot_decision_clears_it() {
+    let f = fx_builtin("launch-exhausted");
+    f.coded(GEN_X, true, true, &ROOT_FILES);
+    f.fail(2, 7);
+    let before = f.session_ids().len();
+    assert_eq!(refused(f.launch_as(None, "codeur")), "escalation_exhausted");
+    assert_eq!(f.session_ids().len(), before, "no session record");
+    assert_eq!(f.sim.launched().len(), 0);
+    assert_eq!(f.get("st-9").alert, Alert::CapReached);
+    f.run(DECIDE, &[("chantier", "st-9"), ("option", "resume")], &[])
+        .ok();
+    assert_ne!(f.get("st-9").alert, Alert::CapReached);
+}
+
+#[test]
+fn a_second_review_stays_tier_two() {
+    let f = fx_builtin("launch-review");
+    f.coded(GEN_X, true, true, &ROOT_FILES);
+    let mut rec = f.get("st-9");
+    let i = rec.phases.iter().position(|p| p.name == "code").unwrap();
+    rec.phases[i].state = P::Validated;
+    rec.phases[i + 1].state = P::InProgress;
+    rec.phases[i + 1].round = 1;
+    f.put("st-9", &rec);
+    f.keyed("r-1", "st-9", "reviewer", "review", 1);
+    f.launch_as(None, "reviewer").unwrap();
+    let (m, _) = f.launched_model();
+    assert_eq!(m.as_deref(), Some("sonnet"));
+}
+
+#[test]
+fn a_resume_after_a_quota_stall_does_not_escalate() {
+    let f = fx_builtin("launch-stall");
+    f.coded(GEN_X, true, true, &ROOT_FILES);
+    f.fail(0, 2);
+    f.keyed("f-3", "st-9", "codeur", "code", 3);
+    f.put_field(
+        "session",
+        "f-3",
+        "alerts",
+        &super::session::alerts_text(&[("limit hit".into(), 5)]),
+    );
+    let mut rec = f.get("st-9");
+    rec.history.push(entry("resumed", "code", "pilot"));
+    let i = rec.phases.iter().position(|p| p.name == "code").unwrap();
+    rec.phases[i].round = 4;
+    f.put("st-9", &rec);
+    f.launch_as(None, "codeur").unwrap();
+    assert_eq!(f.launched_model().0.as_deref(), Some("haiku"));
+}
+
+#[test]
+fn a_session_the_pilot_stopped_by_hand_does_not_escalate() {
+    let f = fx_builtin("launch-pilot-stop");
+    f.coded(GEN_X, true, true, &ROOT_FILES);
+    f.fail(0, 3);
+    f.put_field("session", "f-3", "stopped_by", "pilot");
+    f.launch_as(None, "codeur").unwrap();
+    assert_eq!(f.launched_model().0.as_deref(), Some("haiku"));
+    let g = fx_builtin("launch-agent-stop");
+    g.coded(GEN_X, true, true, &ROOT_FILES);
+    g.fail(0, 3);
+    g.put_field("session", "f-3", "stopped_by", "agent");
+    g.launch_as(None, "codeur").unwrap();
+    assert_eq!(g.launched_model().0.as_deref(), Some("sonnet"));
+}
+
+#[test]
+fn stopping_a_session_records_who_stopped_it() {
+    let f = fx_builtin("stop-by");
+    f.coded(GEN_X, true, true, &ROOT_FILES);
+    let id = txt(&f.launch_as(None, "codeur").unwrap(), "session");
+    f.run(STOP_ACTION, &[("id", id.as_str())], &[]).unwrap();
+    assert_eq!(f.field("session", &id, "stopped_by"), "pilot");
+}
+
+const STOP_ACTION: &str = "agents.session.stop";
+
+#[test]
+fn a_declared_role_is_a_pin_and_unset_returns_it_to_the_router() {
+    let f = fx_builtin("launch-pin");
+    f.coded(GEN_X, true, true, &ROOT_FILES);
+    let kv = [("role", "codeur"), ("model", "opus"), ("effort", "high")];
+    f.run("agents.role.set", &kv, &[]).unwrap();
+    let id = txt(&f.launch_as(None, "codeur").unwrap(), "session");
+    assert_eq!(
+        f.launched_model(),
+        (Some("opus".into()), Some("high".into()))
+    );
+    assert_eq!(f.field("session", &id, "model_source"), "role");
+    assert_eq!(f.field("session", &id, "tier"), "1");
+    // unset: the next round goes back to the router
+    f.run("agents.role.unset", &[("role", "codeur")], &[])
+        .unwrap();
+    f.put_field("session", &id, "state", "stopped");
+    let mut rec = f.get("st-9");
+    let i = rec.phases.iter().position(|p| p.name == "code").unwrap();
+    rec.phases[i].round = 1;
+    f.put("st-9", &rec);
+    f.launch_as(None, "codeur").unwrap();
+    assert_eq!(f.launched_model().0.as_deref(), Some("haiku"));
+}
+
+#[test]
+fn a_pin_without_effort_takes_the_tiers_and_a_launch_effort_beats_the_pin() {
+    let f = fx_builtin("launch-pin-effort");
+    f.coded(GEN_X, false, false, &ROOT_FILES);
+    f.run(
+        "agents.role.set",
+        &[("role", "codeur"), ("model", "opus"), ("effort", "")],
+        &[],
+    )
+    .unwrap();
+    f.launch_as(None, "codeur").unwrap();
+    assert_eq!(
+        f.launched_model(),
+        (Some("opus".into()), Some("medium".into()))
+    );
+    let g = fx_builtin("launch-pin-max");
+    g.coded(GEN_X, false, false, &ROOT_FILES);
+    g.run(
+        "agents.role.set",
+        &[("role", "codeur"), ("model", "opus"), ("effort", "high")],
+        &[],
+    )
+    .unwrap();
+    let root = g.root();
+    let kv = [
+        ("chantier", "st-9"),
+        ("repo", root.as_str()),
+        ("role", "codeur"),
+        ("effort", "max"),
+    ];
+    g.run("agents.session.launch", &kv, &[]).unwrap();
+    assert_eq!(
+        g.launched_model(),
+        (Some("opus".into()), Some("max".into()))
+    );
+}
+
+#[test]
+fn at_92_percent_an_agent_launch_is_refused_quota_reserved_and_the_pilot_still_launches() {
+    let f = fx_builtin("quota-reserve");
+    f.coded(GEN_X, true, true, &ROOT_FILES);
+    f.report(92);
+    let before = f.session_ids().len();
+    assert_eq!(
+        refused(f.launch_as(Some("nobody"), "codeur")),
+        "quota_reserved"
+    );
+    assert_eq!(f.session_ids().len(), before, "a refusal leaves no record");
+    f.launch_as(None, "codeur").unwrap();
+    assert_eq!(f.sim.launched().len(), 1);
+    // the local command line is a pilot gesture too
+    f.clock.advance(1);
+    let mut ctx = f.ctx(None);
+    ctx.principal = arbitre_core::Principal::LocalCli;
+    let root = f.root();
+    let kv = [
+        ("chantier", "st-9"),
+        ("repo", root.as_str()),
+        ("role", "codeur"),
+    ];
+    let _ = block_on(
+        f.agents
+            .execute("agents.session.launch", val(&kv, &[]), &ctx),
+    );
+    assert_ne!(
+        block_on(
+            f.agents
+                .execute("agents.session.launch", val(&kv, &[]), &ctx)
+        )
+        .unwrap()
+        .err()
+        .map(|e| e.id().to_string()),
+        Some("quota_reserved".into())
+    );
+}
+
+#[test]
+fn an_old_reading_still_throttles_and_a_reset_window_or_no_reading_does_not() {
+    let f = fx_builtin("quota-old");
+    f.coded(GEN_X, true, true, &ROOT_FILES);
+    f.report(95);
+    f.clock.advance(20 * 60 * 1000);
+    assert_eq!(
+        refused(f.launch_as(Some("nobody"), "codeur")),
+        "quota_reserved"
+    );
+    let g = fx_builtin("quota-reset");
+    g.coded(GEN_X, true, true, &ROOT_FILES);
+    g.report(95);
+    g.clock.set(11_000_000);
+    g.launch_as(Some("nobody"), "codeur").unwrap();
+    let h = fx_builtin("quota-none");
+    h.coded(GEN_X, true, true, &ROOT_FILES);
+    h.launch_as(Some("nobody"), "codeur").unwrap();
+}
+
+#[test]
+fn economy_lowers_a_codeur_with_callers_and_still_escalates() {
+    let mut files = ROOT_FILES.to_vec();
+    files[3] = ("crates/b/src/z.rs", "pub fn g() { a::f() }\n");
+    let f = fx_builtin("quota-economy");
+    f.coded(GEN_X, true, true, &files);
+    f.report(75);
+    f.launch_as(Some("nobody"), "codeur").unwrap();
+    assert_eq!(f.launched_model().0.as_deref(), Some("haiku"));
+    let g = fx_builtin("quota-economy-3");
+    g.coded(GEN_X, true, true, &files);
+    g.report(75);
+    g.fail(1, 2);
+    g.launch_as(Some("nobody"), "codeur").unwrap();
+    assert_eq!(g.launched_model().0.as_deref(), Some("sonnet"));
+}
+
+#[test]
+fn session_list_returns_the_tier_and_an_old_record_gives_empty() {
+    let f = fx_builtin("list-tier");
+    f.coded(GEN_X, true, true, &ROOT_FILES);
+    let id = txt(&f.launch_as(None, "codeur").unwrap(), "session");
+    f.session("s-old", "st-9", "planner");
+    let listed = f.run("agents.session.list", &[], &[]).unwrap();
+    let Value::Object(o) = &listed else { panic!() };
+    let Some(Value::List(rows)) = o.get("sessions") else {
+        panic!()
+    };
+    let tier = |sid: &str| {
+        rows.iter()
+            .find(|r| txt(r, "id") == sid)
+            .map(|r| txt(r, "tier"))
+    };
+    assert_eq!(tier(&id), Some("1".into()));
+    assert_eq!(tier("s-old"), Some(String::new()));
+}
+
+// ---- T-2: tier settings ----
+
+impl Fx {
+    fn tier_set(&self, tier: i64, model: &str, effort: &str) -> Result<Value, ActionError> {
+        let input = object([
+            ("tier", Value::Int(tier)),
+            ("model", Value::Str(model.into())),
+            ("effort", Value::Str(effort.into())),
+        ]);
+        self.run_as(None, "agents.settings.tier", input)
+    }
+
+    fn tiers_shown(&self) -> Vec<(String, String, String)> {
+        let out = self.run("agents.settings.get", &[], &[]).unwrap();
+        let Value::Object(o) = &out else { panic!() };
+        let Some(Value::List(rows)) = o.get("tiers") else {
+            panic!("{out:?}")
+        };
+        let int = |r: &Value| match r {
+            Value::Object(o) => match o.get("tier") {
+                Some(Value::Int(n)) => n.to_string(),
+                other => panic!("{other:?}"),
+            },
+            other => panic!("{other:?}"),
+        };
+        rows.iter()
+            .map(|r| (int(r), txt(r, "model"), txt(r, "effort")))
+            .collect()
+    }
+}
+
+#[test]
+fn tier_set_stores_model_and_effort_and_the_others_stay_default() {
+    let f = fx_builtin("tier-set");
+    f.tier_set(2, "opus", "high").unwrap();
+    let want = [
+        ("1".to_string(), "haiku".to_string(), "medium".to_string()),
+        ("2".into(), "opus".into(), "high".into()),
+        ("3".into(), "opus".into(), "medium".into()),
+    ];
+    assert_eq!(f.tiers_shown(), want);
+}
+
+#[test]
+fn tier_set_refuses_a_bad_model_a_bad_effort_and_a_tier_outside_one_to_three() {
+    let f = fx_builtin("tier-bad");
+    assert_eq!(refused(f.tier_set(1, "-x", "low")), "model_invalid");
+    assert_eq!(refused(f.tier_set(1, "opus", "max2")), "effort_invalid");
+    // a refusal stores nothing, and a valid call does
+    f.tier_set(3, "sonnet", "low").unwrap();
+    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&f.agents);
+    let tier = all
+        .iter()
+        .find(|a| a.name == "agents.settings.tier")
+        .unwrap();
+    for bad in [0, 4] {
+        let input = object([
+            ("tier", Value::Int(bad)),
+            ("model", Value::Str("opus".into())),
+            ("effort", Value::Str("low".into())),
+        ]);
+        assert!(
+            arbitre_core::conforms(&tier.input, &input).is_err(),
+            "tier {bad}"
+        );
+    }
+}
+
+#[test]
+fn tier_set_is_pilot_only() {
+    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&fx_builtin("tier-pilot").agents);
+    for name in ["agents.settings.tier", "agents.role.unset"] {
+        let a = all.iter().find(|a| a.name == name).unwrap();
+        for who in [Author::CliUser, Author::Assistant, Author::System] {
+            assert_eq!(
+                check_pilot(a, who).unwrap_err().id(),
+                "pilot_only",
+                "{name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_tier_set_does_not_erase_the_session_limits() {
+    let f = fx_builtin("tier-limits");
+    f.run_as(
+        None,
+        "agents.settings.session-limit",
+        object([("n_sessions", Value::Int(6))]),
+    )
+    .unwrap();
+    f.tier_set(1, "sonnet", "low").unwrap();
+    assert_eq!(f.field("settings", "pilot", "n_sessions"), "6");
+}
