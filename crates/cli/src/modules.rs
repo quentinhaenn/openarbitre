@@ -26,6 +26,9 @@ mod diff;
 #[path = "wiring/connect.rs"]
 mod connect;
 
+#[path = "wiring/envforge.rs"]
+pub(crate) mod envforge;
+
 #[path = "wiring/prs.rs"]
 mod prs;
 

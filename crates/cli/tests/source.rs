@@ -32,14 +32,22 @@ fn git(dir: &Path, args: &[&str]) {
 }
 
 /// A `gh` that answers `api <path>` from `<path with / as _>.json` and logs each call.
+/// `gh auth token --user X` prints `tok-X`; each `api` call logs the `GH_TOKEN` it ran with.
 const FAKE_GH: &str = r#"#!/bin/sh
+if [ "$1" = auth ]; then echo "tok-$4"; exit 0; fi
 echo "$*" >> "$FAKE_GH_DIR/calls"
+echo "$GH_TOKEN" >> "$FAKE_GH_DIR/tokens"
 sleep "${FAKE_GH_SLEEP:-0}"
 f="$FAKE_GH_DIR/$(echo "$2" | tr / _).json"
 if [ -f "$f" ]; then cat "$f"; else echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi
 "#;
 
 fn ctx(tag: &str) -> Ctx {
+    ctx_in(tag, &[("employer", "alice")])
+}
+
+/// The copy is declared in an employer project; `accounts` are the `(environment, login)` bound.
+fn ctx_in(tag: &str, accounts: &[(&str, &str)]) -> Ctx {
     let home = tmp(tag);
     let copy = home.join("copy");
     std::fs::create_dir_all(&copy).unwrap();
@@ -61,10 +69,44 @@ fn ctx(tag: &str) -> Ctx {
         tick: 0.into(),
     };
     assert_eq!(c.go(&["module", "enable", "--module", "agents"]).0, 0);
+    c.declare_employer();
+    for (env, login) in accounts {
+        c.bind(env, login);
+    }
     c
 }
 
 impl Ctx {
+    fn declare_employer(&self) {
+        let clock = arbitre_core::SimClock::new(NOW);
+        let mem = arbitre_memory::ops::Ctx::new(&clock, arbitre_core::Author::UiUser, "declare");
+        let store = arbitre_sqlite::SqliteStore::open(&self.store, &Default::default()).unwrap();
+        let repos = [self.copy.display().to_string()];
+        let set = arbitre_memory::ops::set_project(&store, &mem, "p", "employer", &repos);
+        arbitre_core::ready(set).unwrap();
+    }
+
+    /// Binds `login` to `env` as the pilot's `prs.account.set` does.
+    fn bind(&self, env: &str, login: &str) {
+        let store = arbitre_sqlite::SqliteStore::open(&self.store, &Default::default()).unwrap();
+        let change = arbitre_core::LocalChange {
+            record: arbitre_core::RecordId {
+                module: "prs".into(),
+                category: "account".into(),
+                id: env.into(),
+            },
+            change: arbitre_core::Change::field("login", login.as_bytes()),
+            author: arbitre_core::Author::UiUser,
+        };
+        arbitre_core::ready(arbitre_core::Store::apply_local(&store, NOW, &[change])).unwrap();
+    }
+
+    /// The `GH_TOKEN` of each `gh api` call.
+    fn tokens(&self) -> Vec<String> {
+        let log = std::fs::read_to_string(self.gh.join("tokens")).unwrap_or_default();
+        log.lines().map(String::from).collect()
+    }
+
     fn run(&self, args: &[&str], with_gh: bool) -> (Run, Json) {
         let args = [args, &["--json"]].concat();
         let mut c = on(&self.store, &[], &args);
@@ -72,6 +114,8 @@ impl Ctx {
         c.env("ARBITRE_TEST_NOW", (NOW + self.tick.get()).to_string());
         c.env_remove("ARBITRE_SESSION");
         c.env("FAKE_GH_DIR", &self.gh);
+        // The machine's own login: no read may use it.
+        c.env("GH_TOKEN", "ambient").env("GITHUB_TOKEN", "ambient");
         let path = std::env::var("PATH").unwrap_or_default();
         // Without `gh`, `PATH` holds one empty directory: the spawn fails.
         let path = if with_gh {
@@ -177,6 +221,34 @@ fn a_merged_main_object_closes_the_gesture_once_for_many_citers() {
     // Matrix row 12 flavour: within the max age nothing is read again.
     assert_eq!(c.ok(&["source", "refresh"])["read"].as_i64(), Some(0));
     assert_eq!(c.calls(), 2);
+}
+
+#[test]
+fn a_refresh_reads_with_the_environment_account_never_the_ambient_login() {
+    // ST-148 AC-1, AC-2, INV-148-1.
+    let c = ctx("token");
+    c.authorize("Merge PR 36", &[PR]);
+    c.put("repos/acme/app/pulls/36", OPEN);
+    let d = c.ok(&["source", "refresh"]);
+    assert_eq!(
+        (d["read"].as_i64(), d["unread"].as_i64()),
+        (Some(1), Some(0))
+    );
+    assert_eq!(c.tokens(), ["tok-alice"]);
+}
+
+#[test]
+fn a_gesture_whose_environment_has_no_account_is_unread_and_gh_is_not_called() {
+    let c = ctx_in("no-account", &[]);
+    let a = c.authorize("Merge PR 36", &[PR]);
+    c.put("repos/acme/app/pulls/36", MERGED);
+    let d = c.ok(&["source", "refresh"]);
+    assert_eq!(
+        (d["read"].as_i64(), d["unread"].as_i64()),
+        (Some(0), Some(1))
+    );
+    assert_eq!((c.calls(), c.tokens()), (0, Vec::<String>::new()));
+    assert_eq!(c.status_of(&a), "active");
 }
 
 #[test]

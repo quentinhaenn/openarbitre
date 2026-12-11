@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use arbitre_core::*;
-use arbitre_sources::forge::{Gh, argv, parse, pr_locator};
+use arbitre_sources::forge::{AccountForge, Gh, argv, parse, pr_locator};
 
 fn tmp() -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
@@ -237,4 +237,50 @@ fn pr_locator_grammar() {
     ] {
         assert_eq!(pr_locator(bad), None, "{bad:?}");
     }
+}
+
+fn read_as(f: &AccountForge, loc: &str) -> Result<ForgeObject, PortError> {
+    ready(f.read(ForgeKind::Review, loc))
+}
+
+#[test]
+fn account_forge_sets_only_its_token() {
+    // ST-148 RG-148-1: GH_TOKEN is the account's, the other token variables are empty.
+    let body = format!(
+        "echo \"GH_TOKEN=$GH_TOKEN GITHUB_TOKEN=$GITHUB_TOKEN GH_ENTERPRISE_TOKEN=$GH_ENTERPRISE_TOKEN\" > \"$(dirname \"$0\")/env\"\n{}",
+        say(OPEN)
+    );
+    let (bin, d) = fake(&body);
+    read_as(&AccountForge::with_bin(&bin, 2000, "tok-p"), "o/r#7").unwrap();
+    assert_eq!(
+        std::fs::read_to_string(d.join("env")).unwrap(),
+        "GH_TOKEN=tok-p GITHUB_TOKEN= GH_ENTERPRISE_TOKEN=\n"
+    );
+}
+
+#[test]
+fn account_forge_read_parses_state() {
+    let (bin, d) = fake(&say(OPEN));
+    let o = read_as(&AccountForge::with_bin(&bin, 2000, "tok-p"), "o/r#7").unwrap();
+    assert_eq!(
+        (o.state, o.head.as_deref()),
+        (ForgeState::Open, Some("def456"))
+    );
+    assert_eq!(
+        std::fs::read_to_string(d.join("args")).unwrap(),
+        "api repos/o/r/pulls/7\n"
+    );
+}
+
+#[test]
+fn account_forge_failure_maps_like_gh() {
+    let (bin, _) = fake("echo 'gh: Not Found (HTTP 404)' >&2; exit 1");
+    assert_eq!(
+        read_as(&AccountForge::with_bin(&bin, 2000, "tok-p"), "o/r#7"),
+        Err(PortError::NotFound)
+    );
+    let (bin, d) = fake("exit 0");
+    let e = read_as(&AccountForge::with_bin(&bin, 2000, "tok-p"), "o/../x#1").unwrap_err();
+    assert!(matches!(e, PortError::Failed(_)));
+    assert!(!d.join("args").exists());
 }

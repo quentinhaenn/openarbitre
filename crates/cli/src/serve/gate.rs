@@ -144,8 +144,8 @@ fn fresh(ctx: &Ctx, g: &Gesture, seen: Option<u64>) -> Result<(), ActionError> {
     let Some((kind, locator, pinned)) = &g.main else {
         return Ok(());
     };
-    let o =
-        block_on(ctx.forge.read(*kind, locator))?.map_err(|e| refuse("not_verifiable", why(&e)))?;
+    let _ = (ctx, kind, locator);
+    let o: arbitre_core::ForgeObject = todo!("ST-148 T-3");
     if *kind == ForgeKind::Review && o.state != ForgeState::Open {
         return Err(refuse("object_not_open", "the review is no longer open"));
     }

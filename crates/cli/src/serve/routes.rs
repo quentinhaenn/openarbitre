@@ -26,6 +26,9 @@ use crate::store;
 /// What `call::call` is, injected so a test double can record the author (P-21).
 pub type CallFn = fn(&ActionDescriptor, Value, Author, &Modules, &SqliteStore) -> Outcome;
 
+/// `environment -> forge`: the account bound to it, never the ambient `gh` login (ST-148).
+pub type ForgeFor = Box<dyn Fn(&str) -> Option<Box<dyn Forge>> + Send + Sync>;
+
 pub struct Ctx {
     pub port: u16,
     pub store: PathBuf,
@@ -33,8 +36,8 @@ pub struct Ctx {
     pub web: PathBuf,
     /// Window, challenges, clock and lock reader (ST-36).
     pub presence: Presence,
-    /// The forge the go reads (ST-36 RG-ST36-4.3).
-    pub forge: Box<dyn Forge + Send + Sync>,
+    /// The forge the go reads, as the account of an environment; `None` without one (ST-148).
+    pub forge_for: ForgeFor,
     /// The open shells and the program they run (ST-51).
     pub terminals: Registry,
     pub shell: String,
@@ -49,7 +52,7 @@ impl Ctx {
             store,
             web,
             presence: Presence::new(Box::new(clock), Box::new(super::lock::read)),
-            forge: Box::new(arbitre_sources::forge::Gh::new(FORGE_TIMEOUT_MS)),
+            forge_for: Box::new(|_| None),
             terminals: Registry::default(),
             shell: std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into()),
         }
