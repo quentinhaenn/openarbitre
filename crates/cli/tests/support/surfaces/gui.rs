@@ -164,7 +164,11 @@ pub fn send(port: u16, method: &str, path: &str, headers: &[(&str, &str)], body:
 
 /// The headers of the page itself: own `Host`, and own `Origin` when `write`.
 pub fn own(port: u16, write: bool) -> Vec<(String, String)> {
-    let mut h = vec![("Host".to_string(), format!("localhost:{port}"))];
+    // A browser always sends `Sec-Fetch-Site`; without the window secret the page is `LocalCli` (ST-140).
+    let mut h = vec![
+        ("Host".to_string(), format!("localhost:{port}")),
+        ("Sec-Fetch-Site".to_string(), "same-origin".to_string()),
+    ];
     if write {
         h.push(("Origin".to_string(), format!("http://localhost:{port}")));
     }
