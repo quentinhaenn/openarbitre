@@ -528,7 +528,7 @@ async fn propose<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Output
     ))
 }
 
-/// Applies the proposed text and ref (status stays `new`) of each item whose stamp still matches.
+/// Applies the proposed text, ref and target (the status, when set) of each item whose stamp still matches.
 async fn accept<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Output, ActionError> {
     let ids = ids_of(input)?;
     let stamps: Vec<i64> = list_of(input, "stamps")
@@ -569,7 +569,11 @@ async fn accept<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Output,
             continue;
         }
         let mut changes = clear_proposal(&id);
-        for (from, to) in [("proposal_text", "text"), ("proposal_ref", "ref")] {
+        for (from, to) in [
+            ("proposal_text", "text"),
+            ("proposal_ref", "ref"),
+            ("proposal_to", "status"),
+        ] {
             if let Some(v) = field(f, from) {
                 changes.push((
                     CATEGORY.to_string(),
@@ -579,6 +583,9 @@ async fn accept<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Output,
             }
         }
         ctx.store.apply(&changes).await.map_err(apply_error)?;
+        if let Some(to) = field(f, "proposal_to") {
+            f.status = to;
+        }
         f.proposal.clear();
         done.push(id);
     }
@@ -736,7 +743,7 @@ impl<S: Store> Module<S> for Inbox {
             ),
             pilot(descriptor(
                 "inbox.accept",
-                "Applies the shown proposals' text and ref (status stays new); skips an item whose proposal moved.",
+                "Applies the shown proposals' text, ref and target (the target becomes the status); skips an item whose proposal moved.",
                 vec![
                     ids_prop(),
                     prop(

@@ -1,5 +1,5 @@
 {
-  "feature": "ST-145 — inputs that conform, a setting read right, an accept that keeps its target (chantier 5)",
+  "feature": "ST-145 \u2014 inputs that conform, a setting read right, an accept that keeps its target (chantier 5)",
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chapters 5 and 6; epic .ctdd/cadre/refonte-5-epics.md",
   "cycle": "light",
@@ -21,17 +21,18 @@
       "status": "skipped"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-145/04_plan.md"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "done"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done"
     },
     "8_review": {
-      "status": "pending"
+      "status": "deferred",
+      "note": "reviews deferred to the grouped ultrareview (pilot, 2026-12-08)"
     }
   },
   "ddd_zone": "std",

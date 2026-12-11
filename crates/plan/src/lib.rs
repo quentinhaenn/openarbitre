@@ -1080,10 +1080,15 @@ impl<S: Store> Module<S> for Plan {
                     let t = st.as_ref()?.text(name)?;
                     decode(&t).err().map(|v| format!("{name}: {v}"))
                 };
+                let minutes = if id == "capacity-personal" {
+                    day::decode_day_capacity
+                } else {
+                    day::decode_capacity
+                };
                 let days = block::WORDS
                     .iter()
                     .map(|w| bad(w, day::decode_day_capacity));
-                for msg in days.chain([bad("minutes", day::decode_capacity)]).flatten() {
+                for msg in days.chain([bad("minutes", minutes)]).flatten() {
                     problems.push(problem(category, id, "bad_capacity", msg));
                 }
             }

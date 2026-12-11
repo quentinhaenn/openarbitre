@@ -32,6 +32,7 @@ use tiny_http::{Header, Request, Response, Server};
 use crate::modules::{self, Modules};
 use crate::{Done, call, clap_exit, finish, store};
 use changes::{Answer, Changes};
+use expose::Kind;
 use log::RefusalLog;
 use routes::{Ctx, Handled, Reply};
 
@@ -283,6 +284,19 @@ fn serve_one(shared: &Shared, modules: &Modules, mut rq: Request) {
         }
         Handled::Park { .. } if !shared.watching.load(Ordering::Relaxed) => {
             send(rq, routes::changes_reply(Answer::Unavailable));
+        }
+        Handled::Wait { id, from, wait } => {
+            let Some(term) = shared.ctx.terminals.get(&id) else {
+                let e = ActionError::refusal("terminal_unknown", "this terminal has ended");
+                send(rq, routes::document_reply(Kind::Write, 200, &Err(e)));
+                return;
+            };
+            let terminals = shared.ctx.terminals.clone();
+            let respond = Box::new(move |o| {
+                let doc = terminal_route::out_document(&terminals, &id, o);
+                send(rq, routes::document_reply(Kind::Write, 200, &Ok(doc)));
+            });
+            term.park(from, wait, respond);
         }
         Handled::Park { since } => {
             let respond = Box::new(move |a| send(rq, routes::changes_reply(a)));

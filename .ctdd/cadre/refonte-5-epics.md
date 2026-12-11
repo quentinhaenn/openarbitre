@@ -115,3 +115,18 @@ Checks per story, listed in each PR body: `cargo fmt --check`; clippy `-D warnin
 5. **Environment of a recurring block.** Default: absent means `employer`; a personal block says so. Legacy blocks then stop being deducted from `personal`.
 6. **Terminal writes in memory.** A terminal-proven `Pilot` writes memory authored `user`, verified. Say if it should be `cli`, unverified.
 7. **Authorship of page writes.** Writes from the page are stored as `cli`, not `ui`: accepted?
+
+## Pilot decisions (2026-12-11), after the devil's advocate against main 863d6b47
+
+Chantiers 1 to 4 are merged: every hard dependency above is met. The devil's advocate re-read every plan against main; its findings are applied in each `04_plan.md` (amendment section) and summed up here.
+
+1. **`Pilot` over HTTP rests on the presence window secret**, never on `Sec-Fetch-Site` (any local process can send it). A request carrying a valid `X-Arbitre-Presence` is `Pilot` (reads and writes, kg `by: pilot`). Without it: `LocalCli` when the page evidence holds (own `Origin`/`Sec-Fetch-Site`), `UntrustedClient` otherwise (reads only). Questions 1 and 7 closed.
+2. **`LocalCli` keeps the chantier 3 rule** (`refonte-3-epics.md:10`: it reads the whole environment). No terminal token: it would leak to any agent started by hand in that terminal. ST-141 shrinks to closing `exec-envelope --as-pilot` (a hidden flag any local process can pass) and stating the residual hole with `ponytail:`. Questions 2 and 6 closed.
+3. **A `rejected` decision fails `prs.merge`**, `to_review` does not (already in `gate.rs:336-345`; ST-149 makes it reachable by resolving reviews in `diff.summarize`).
+4. **`inbox.accept` applies `proposal_to`** as the status, like `inbox.triage`.
+5. **A recurring block with no environment counts for `employer`**; a personal block says so. An account bound to both environments deducts its events from both pools. A mirror block carries its environment in its key, never inferred from the account.
+6. **`card.ts` string version stays in chantier 6**; the server accepts both forms meanwhile.
+
+Scope changes from the devil's advocate: ST-145 T-2 dropped (memory v1 actions removed by chantier 3) and T-1 reduced to the output schema; ST-141 T-1 to T-5 replaced (see 2); ST-142 requires a fingerprint for the `authorize` form only and re-reads on `arbitre.item.choose` only (a `done` after a by-hand merge must pass); ST-144 parks the `out` reply on the terminal like `changes.rs` (no new pool) and reaps on the EOF path too; ST-146 keys every mirror block with its environment; ST-148 also binds the agents forge (`agents_end.rs`) and the exec envelope; ST-149 resolves reviews in `diff.summarize` and keeps T-4 to the reason suffix.
+
+Order: 145, 143, 144, 142, 148, 149, 146, 147, 140, 141. Pull requests: E5-B repairs (145), E5-A1 serve hardening (143, 144, 142), E5-C environments (148, 146, 147), E5-D review (149), E5-A2 principals (140, 141).

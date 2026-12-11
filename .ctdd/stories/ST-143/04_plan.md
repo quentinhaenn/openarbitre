@@ -14,3 +14,6 @@ Wrong case to try: skip `check_counter`; `counter_seven_six_refused` fails.
 
 ## Close
 `07_review.md`, `docs/contract/ST-143.md`, `state.json`, project card.
+
+## Amendment 2026-12-11 (devil's advocate on main 863d6b47)
+Red tests as written by the owner: `core/tests/presence_sign_count.rs` (roundtrip, legacy 0, malformed `x`, `-1`, `2^32`: `None`); `serve/webauthn.rs` tests (`counter_*`, big-endian read, signature checked before the counter; `verify_assertion` returns `(&Authenticator, u32)`); `serve/tests_go.rs` (`a_proof_stores_the_counter`, `a_replayed_counter_is_refused`, `a_refused_counter_leaves_the_store_unchanged`, `a_counter_that_stays_zero_keeps_working`). The old pin `a_good_assertion_verifies_with_counter_zero_or_seven` is replaced by the owner. Enrolment stores `sign_count` 0 explicitly (F-1).

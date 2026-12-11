@@ -21,3 +21,9 @@ Wrong case to try: ignore `proposal_to`; `accept_sets_status_backlog` fails.
 
 ## Close
 Light: `07_review.md` real review, `state.json`, project card; PR body states question 4.
+
+## Amendment 2026-12-11 (devil's advocate on main 863d6b47, pilot decisions)
+- T-1 reduced: the input already declares `environment` (`plan/src/lib.rs:959`). Left: drop `environment` from the declared output (`dayplan.rs` `capacity_show_props`). Red test: `capacity_show_output_declares_no_environment` (checks the descriptor, not the returned object).
+- T-2 dropped: `arbitre.memory.search` and `.answer` were removed by chantier 3.
+- T-3 red tests: `revalidate_accepts_personal_zero` (red), `revalidate_refuses_employer_zero`, `revalidate_refuses_personal_1441` (guards). Reuse `dayplan`'s per-environment decode (`decode_default` logic: `capacity-personal` 0..1440, `capacity` 1..1440).
+- T-4 (pilot decision 4): accept sets the status to `proposal_to` when present. Red tests in `inbox/tests/inbox.rs`: `accept_sets_status_story`, `accept_drop_closes_the_item`, `accept_without_target_keeps_new`; the old `accept_applies_text_and_ref_keeps_the_status_and_clears_the_proposal` is rewritten by the owner as `accept_applies_text_ref_and_target_and_clears_the_proposal` (contested test). Update the descriptor summary (`inbox/src/lib.rs:739`) and the doc comment of `accept`.

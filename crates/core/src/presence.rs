@@ -107,6 +107,8 @@ pub struct Authenticator {
     pub alg: i64,
     pub label: String,
     pub created_at: i64,
+    /// Last WebAuthn signature counter seen (0 = none yet).
+    pub sign_count: u32,
 }
 
 impl Authenticator {
@@ -118,6 +120,7 @@ impl Authenticator {
             ("alg", self.alg.to_string()),
             ("label", self.label.clone()),
             ("created_at", self.created_at.to_string()),
+            ("sign_count", self.sign_count.to_string()),
         ]
     }
 
@@ -129,6 +132,10 @@ impl Authenticator {
             alg: get("alg")?.parse().ok()?,
             label: get("label")?,
             created_at: get("created_at")?.parse().ok()?,
+            sign_count: match get("sign_count") {
+                None => 0,
+                Some(n) => n.parse().ok()?,
+            },
         })
     }
 }
@@ -222,6 +229,7 @@ mod tests {
             alg: -7,
             label: "Touch ID".into(),
             created_at: 1_700_000_000,
+            sign_count: 0,
         }
     }
 

@@ -5,6 +5,7 @@
 use std::io::Read;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use arbitre_core::{
     ActionDescriptor, ActionError, Author, Catalog, Category, Forge, Schema, Value, decode,
@@ -89,6 +90,12 @@ pub enum Handled {
     /// `GET /api/changes?since=`: the shell parks the request.
     Park {
         since: u64,
+    },
+    /// `POST /api/terminal/<id>/out` with a `wait`: the shell parks the read on the terminal.
+    Wait {
+        id: String,
+        from: u64,
+        wait: Duration,
     },
 }
 
@@ -213,6 +220,22 @@ pub fn handle(
             _ => done(text(400, "bad since")),
         };
     }
+    // Polled every 80 ms: only `open` needs the catalogue.
+    if let Some(rest) = name.strip_prefix("terminal/")
+        && rest != "open"
+    {
+        let mut parked = None;
+        let r = contain(
+            || match super::terminal_route::route(ctx, req, rest, query, body, None) {
+                Handled::Reply(r) => r,
+                h => {
+                    parked = Some(h);
+                    text(200, "")
+                }
+            },
+        );
+        return parked.unwrap_or_else(|| done(r));
+    }
     done(contain(|| api(ctx, req, name, query, body, modules, call)))
 }
 
@@ -231,12 +254,6 @@ fn api(
     call: CallFn,
 ) -> Reply {
     let method = req.method.as_str();
-    // Polled every 80 ms: only `open` needs the catalogue.
-    if let Some(rest) = name.strip_prefix("terminal/")
-        && rest != "open"
-    {
-        return super::terminal_route::route(ctx, req, rest, query, body, None);
-    }
     let fail = |e: ActionError| document_reply(Kind::Read, 200, &Err(e));
     let Some(store) = (match store::open_existing(&ctx.store) {
         Ok(s) => s,
@@ -263,7 +280,10 @@ fn api(
         return presence_route(ctx, req, name, query, body, &run);
     }
     if let Some(rest) = name.strip_prefix("terminal/") {
-        return super::terminal_route::route(ctx, req, rest, query, body, Some(&run));
+        return match super::terminal_route::route(ctx, req, rest, query, body, Some(&run)) {
+            Handled::Reply(r) => r,
+            _ => text(500, "unexpected"),
+        };
     }
     if let Some(action) = name.strip_prefix("pilot/") {
         return pilot_route(ctx, req, action, query, body, &run);

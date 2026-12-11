@@ -18,6 +18,9 @@ const POLL: Duration = Duration::from_secs(1);
 /// A shell nobody polls for this long ends.
 const IDLE: Duration = Duration::from_secs(120);
 const GRACE: Duration = Duration::from_secs(2);
+const WRITE_LIMIT: Duration = Duration::from_secs(2);
+/// How long a shell that closed its pty has to exit on its own.
+const EXIT_WAIT: Duration = Duration::from_millis(500);
 
 fn guard<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
@@ -69,6 +72,18 @@ pub struct Term {
     ended: Mutex<Option<&'static str>>,
     want_close: Mutex<bool>,
     seen: Mutex<Instant>,
+    /// The one parked read, answered by the supervisor.
+    waiter: Mutex<Option<Waiter>>,
+    /// Self-pipe `(read, write)`: `park` wakes the supervisor's poll.
+    wake: (OwnedFd, OwnedFd),
+}
+
+type Respond = Box<dyn FnOnce(Out) + Send>;
+
+struct Waiter {
+    from: u64,
+    deadline: Instant,
+    respond: Respond,
 }
 
 /// What a poll returns.
@@ -94,8 +109,92 @@ impl Term {
         }
     }
 
+    /// Answers `respond` with the output since `from`: at once if there is any, the shell ended or
+    /// `wait` is zero; else when output comes, at the end or after `wait`. A newer park answers
+    /// the older one empty.
+    pub fn park(&self, from: u64, wait: Duration, respond: Respond) {
+        *guard(&self.seen) = Instant::now();
+        let (older, respond) = {
+            let mut w = guard(&self.waiter);
+            let ready = wait.is_zero()
+                || guard(&self.ended).is_some()
+                || !guard(&self.ring).read(from).0.is_empty();
+            if ready {
+                (None, Some(respond))
+            } else {
+                let deadline = Instant::now() + wait;
+                let older = w.replace(Waiter {
+                    from,
+                    deadline,
+                    respond,
+                });
+                (older, None)
+            }
+        };
+        if respond.is_none() {
+            unsafe { libc::write(self.wake.1.as_raw_fd(), [0u8].as_ptr().cast(), 1) };
+        }
+        if let Some(o) = older {
+            (o.respond)(Out {
+                data: Vec::new(),
+                next: o.from,
+                reset: false,
+                ended: None,
+            });
+        }
+        if let Some(r) = respond {
+            r(self.out(from));
+        }
+    }
+
+    /// Answers the parked read if output, the end or its deadline came.
+    fn answer_waiter(&self) {
+        let due = {
+            let mut g = guard(&self.waiter);
+            let ready = g.as_ref().is_some_and(|w| {
+                Instant::now() >= w.deadline
+                    || guard(&self.ended).is_some()
+                    || !guard(&self.ring).read(w.from).0.is_empty()
+            });
+            if ready { g.take() } else { None }
+        };
+        if let Some(w) = due {
+            (w.respond)(self.out(w.from));
+        }
+    }
+
+    /// How long the supervisor may poll: up to `POLL`, less when a read is parked.
+    fn poll_wait(&self) -> Duration {
+        match &*guard(&self.waiter) {
+            Some(w) => POLL.min(w.deadline.saturating_duration_since(Instant::now())),
+            None => POLL,
+        }
+    }
+
+    /// Writes the whole buffer; `TimedOut` after `WRITE_LIMIT`.
     pub fn input(&self, data: &[u8]) -> io::Result<()> {
-        (&self.master).write_all(data)
+        let end = Instant::now() + WRITE_LIMIT;
+        let mut rest = data;
+        while !rest.is_empty() {
+            match (&self.master).write(rest) {
+                Ok(n) => rest = &rest[n..],
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                    let left = end.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        return Err(io::ErrorKind::TimedOut.into());
+                    }
+                    let mut p = libc::pollfd {
+                        fd: self.master.as_raw_fd(),
+                        events: libc::POLLOUT,
+                        revents: 0,
+                    };
+                    unsafe { libc::poll(&mut p, 1, left.as_millis().clamp(1, 2000) as i32) };
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
     }
 
     pub fn resize(&self, cols: u16, rows: u16) -> io::Result<()> {
@@ -175,6 +274,8 @@ impl Registry {
             ended: Mutex::new(None),
             want_close: Mutex::new(false),
             seen: Mutex::new(Instant::now()),
+            waiter: Mutex::new(None),
+            wake: wake_pipe().map_err(|e| e.to_string())?,
         });
         let t = term.clone();
         let spawned = std::thread::Builder::new()
@@ -182,11 +283,27 @@ impl Registry {
             .spawn(move || supervise(&t, &window));
         if let Err(e) = spawned {
             term.signal(libc::SIGKILL);
+            let _ = guard(&term.child).wait();
             return Err(e.to_string());
         }
         all.push((id.clone(), term));
         Ok(id)
     }
+}
+
+fn wake_pipe() -> io::Result<(OwnedFd, OwnedFd)> {
+    let mut fds = [0; 2];
+    if unsafe { libc::pipe(fds.as_mut_ptr()) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let (r, w) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
+    for fd in [&r, &w] {
+        unsafe {
+            libc::fcntl(fd.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK);
+            libc::fcntl(fd.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC);
+        }
+    }
+    Ok((r, w))
 }
 
 fn spawn(shell: &str, dir: &str, cols: u16, rows: u16) -> io::Result<(File, Child)> {
@@ -249,13 +366,23 @@ fn spawn(shell: &str, dir: &str, cols: u16, rows: u16) -> io::Result<(File, Chil
 /// Waits up to `wait` for output and moves it into the ring: `None` when there was none, else
 /// whether it was the end of output.
 fn pump(t: &Term, wait: Duration) -> Option<bool> {
-    let mut p = libc::pollfd {
-        fd: t.master.as_raw_fd(),
+    let fd = |fd: i32| libc::pollfd {
+        fd,
         events: libc::POLLIN,
         revents: 0,
     };
-    // SAFETY: one valid `pollfd` on the stack.
-    if unsafe { libc::poll(&mut p, 1, wait.as_millis() as i32) } <= 0 {
+    let mut p = [fd(t.master.as_raw_fd()), fd(t.wake.0.as_raw_fd())];
+    let ms = wait.as_micros().div_ceil(1000) as i32;
+    // SAFETY: two valid `pollfd` on the stack.
+    if unsafe { libc::poll(p.as_mut_ptr(), 2, ms) } <= 0 {
+        return None;
+    }
+    if p[1].revents != 0 {
+        let mut sink = [0u8; 64];
+        // SAFETY: the wake pipe is owned by `t`; `sink` outlives the call.
+        unsafe { libc::read(t.wake.0.as_raw_fd(), sink.as_mut_ptr().cast(), sink.len()) };
+    }
+    if p[0].revents == 0 {
         return None;
     }
     let mut buf = [0u8; 16_384];
@@ -278,10 +405,12 @@ fn pump(t: &Term, wait: Duration) -> Option<bool> {
 
 /// Reads output until the shell exits, the pilot closes it, the window closes or no page polls
 /// any more; then hangs it up and kills the group.
-fn supervise(t: &Term, window: &Presence) {
+fn supervise(t: &Arc<Term>, window: &Presence) {
     let reason = loop {
         // Output is read to its end before the exit is looked at.
-        match pump(t, POLL) {
+        let got = pump(t, t.poll_wait());
+        t.answer_waiter();
+        match got {
             Some(true) => break "exited",
             None if t.gone() => break "exited",
             _ => {}
@@ -297,8 +426,10 @@ fn supervise(t: &Term, window: &Presence) {
         }
     };
     if reason == "exited" {
-        // Reaped: its pid may be reused, nothing is signalled (ponytail: a `nohup` child survives).
+        // The group is not signalled (its pid may be reused); the shell itself is reaped.
+        reap(t);
         *guard(&t.ended) = Some(reason);
+        t.answer_waiter();
         return;
     }
     t.signal(libc::SIGHUP);
@@ -306,12 +437,41 @@ fn supervise(t: &Term, window: &Presence) {
     let (start, mut killed) = (Instant::now(), false);
     while !t.gone() && start.elapsed() < GRACE * 3 {
         pump(t, Duration::from_millis(10));
+        t.answer_waiter();
         if !killed && start.elapsed() >= GRACE {
             t.signal(libc::SIGKILL);
             killed = true;
         }
     }
+    if !t.gone() {
+        t.signal(libc::SIGKILL);
+        wait_detached(t);
+    }
     *guard(&t.ended) = Some(reason);
+    t.answer_waiter();
+}
+
+/// A thread waits for the child, so the end is not held up.
+fn wait_detached(t: &Arc<Term>) {
+    let t = t.clone();
+    let _ = std::thread::Builder::new()
+        .name("terminal-reap".into())
+        .spawn(move || {
+            let _ = guard(&t.child).wait();
+        });
+}
+
+/// The shell closed its pty: waits for it to exit, kills the group if it lingers.
+fn reap(t: &Arc<Term>) {
+    let start = Instant::now();
+    while !t.gone() {
+        if start.elapsed() >= EXIT_WAIT {
+            t.signal(libc::SIGKILL);
+            wait_detached(t);
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 #[cfg(test)]
