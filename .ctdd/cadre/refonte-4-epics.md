@@ -115,3 +115,8 @@ Suggested order: E4.1 (130, 131, 132, 133, 163), then 135, 134, 137, 138, 136, 1
 - codegraph does not follow `pub use` re-exports: callers through a re-export are not counted, so fan-in may under-count (a codeur may start at Tier 1 where Tier 2 fits; escalation corrects).
 - Four old tests expected an undeclared role on the tool default with a `RoleUndeclared` alert; the owner rewrote them to the routed model with no alert.
 - Economy lowers a closed codeur even when fan-in is unknown (quota first; escalation corrects).
+
+## ST-139: pilot orientations for the replan (2026-12-11)
+- The pack carries the `.spec` (canonical rules, sorts, resolutions, boundary examples, checks), not the `.law`.
+- One pack per phase, not per task: the machine starts one codeur per code phase; when a pack is too big or a task too hard, the answer is shorter stories, not a machine change.
+- Inputs that now exist: `skeleton_lock` (ST-163) for the sealed tests, `code.slice` (chantier 2), `memory.context_for` (chantier 3). Rediscussed with the pilot when planned.
