@@ -788,8 +788,45 @@ pub(super) async fn raise_cap<S: Store>(
         .map(drop)
 }
 
-/// The sheet's text and the story's lock at the validated bases of `rec`, then the router inputs
-/// readable from them; every read that fails leaves its input empty (`None`/`false`).
+/// What the router and the code pack read at the validated bases of `rec`: the sheet's text and the story's lock.
+pub(super) struct Reads {
+    pub num: String,
+    pub text: Option<String>,
+    pub sheet_base: String,
+    pub skeleton_base: Option<String>,
+    pub lock: Option<arbitre_ctdd::lock::Lock>,
+}
+
+/// `None` when `name` is no story or its sheet is not validated; every read that fails leaves its field empty.
+pub(super) fn reads_of(root: &Path, name: &str, rec: &Chantier) -> Option<Reads> {
+    let (story, num) = story_of(name)?;
+    let validated = |p: &str| {
+        rec.history
+            .iter()
+            .rev()
+            .find(|e| e.phase == p && e.kind == "validated" && !e.base.is_empty())
+            .map(|e| e.base.clone())
+    };
+    let sheet_base = validated("sheet")?;
+    let at = |sha: &str, file: &str| {
+        let path = format!(".ctdd/stories/{story}/{file}");
+        checkout::blob_at(root, sha, &path).ok().flatten()
+    };
+    let skeleton_base = validated("skeleton");
+    let lock = skeleton_base
+        .as_deref()
+        .and_then(|b| at(b, "state.json"))
+        .and_then(|s| lock_from_json(&s));
+    Some(Reads {
+        text: at(&sheet_base, "01_story.md"),
+        num,
+        sheet_base,
+        skeleton_base,
+        lock,
+    })
+}
+
+/// The router inputs readable from the validated bases of `rec` (`reads_of`).
 // ponytail: fan-in reads the whole base tree and indexes it on every code launch under the launch lock; cache by base sha later.
 fn route_in(
     root: &Path,
@@ -803,43 +840,26 @@ fn route_in(
         failed_passes,
         ..Route::default()
     };
-    let Some((story, num)) = story_of(name) else {
+    let Some(r) = reads_of(root, name, rec) else {
         return route;
     };
-    let validated = |p: &str| {
-        rec.history
-            .iter()
-            .rev()
-            .find(|e| e.phase == p && e.kind == "validated" && !e.base.is_empty())
-            .map(|e| e.base.as_str())
-    };
-    let Some(sheet_base) = validated("sheet") else {
-        return route;
-    };
-    let at = |sha: &str, file: &str| {
-        let path = format!(".ctdd/stories/{story}/{file}");
-        checkout::blob_at(root, sha, &path).ok().flatten()
-    };
-    let text = at(sheet_base, "01_story.md");
-    if let Some(t) = &text {
-        route.zone = strictest_zone(&facts_of(root, &num, t, Size::L).files);
+    if let Some(t) = &r.text {
+        route.zone = strictest_zone(&facts_of(root, &r.num, t, Size::L).files);
     }
-    let skeleton_base = validated("skeleton");
-    route.has_skeleton = skeleton_base
-        .and_then(|b| at(b, "state.json"))
-        .and_then(|s| lock_from_json(&s))
-        .is_some();
+    route.has_skeleton = r.lock.is_some();
     if role == "codeur" && phase == "code" {
-        let files: Vec<String> = text
+        let files: Vec<String> = r
+            .text
             .map(|t| {
-                parse_sheet(&t, &num)
+                parse_sheet(&t, &r.num)
                     .files()
                     .iter()
                     .map(|f| f.to_string())
                     .collect()
             })
             .unwrap_or_default();
-        route.fan_in = fan_in_at(root, skeleton_base.unwrap_or(sheet_base), &files);
+        let base = r.skeleton_base.as_deref().unwrap_or(&r.sheet_base);
+        route.fan_in = fan_in_at(root, base, &files);
     }
     route
 }

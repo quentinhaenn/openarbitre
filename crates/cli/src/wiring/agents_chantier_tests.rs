@@ -2655,3 +2655,257 @@ fn a_tier_set_does_not_erase_the_session_limits() {
     f.tier_set(1, "sonnet", "low").unwrap();
     assert_eq!(f.field("settings", "pilot", "n_sessions"), "6");
 }
+
+// ---- ST-139 T-3: the code pack at launch (red tests; locked: a coder never edits them) ----
+
+const PACK_SHEET: &str =
+    "**RG-9-1 x**\n**T-1 t**\n- Rules: RG-9-1, INV-01\n- Files: crates/a/src/x.rs\n- Reuse: y\n";
+const PACK_NO_FILES: &str = "**RG-9-1 x**\n**T-1 t**\n- Rules: RG-9-1\n- Reuse: y\n";
+const PACK_DOC_ONLY: &str =
+    "**RG-9-1 x**\n**T-1 t**\n- Rules: RG-9-1\n- Files: docs/n.md\n- Reuse: y\n";
+const PACK_TEST: &str = "#[test]\nfn t1() { assert_eq!(1, 1); }\n";
+const PACK_STATE: &str = r#"{"skeleton_lock":{"tests":[{"symbol":"crates/a/tests/t.rs#t1","body_hash":"h"}],"files":[]}}"#;
+const PACK_SPEC: &str = include_str!("../../../ctdd/tests/laws/pricing.spec");
+const PACK_INV: &str = "\\spec pricing \\rigor Full \\law_hash c95f9174d675cd5ce7e31db8fd6a754e65142080c665a34880f0a695e5d4410c
+\\rule INV-01 \\hash 6c3550574c7376d1641243e89862f5fcb71a4656e69a08dc392509ba93df8a7c
+\\canonical \\invariant INV-01 \\forall quote \\except profile = Employee \\ensure quote.final_price >= quote.cost_price
+\\sort profile enum [Employee, Management] ; quote entity ; quote.cost_price numeric ; quote.final_price numeric
+\\resolve Employee rust:pricing::Profile::Employee exact
+\\resolve profile rust:pricing::Profile exact
+\\resolve quote rust:pricing::Quote exact
+\\resolve quote.cost_price rust:pricing::Quote::cost_price exact
+\\resolve quote.final_price rust:pricing::Quote::final_price exact
+\\obligation holds \\min_activations 10
+\\checks rust:pricing::tests::margin_floor_holds
+";
+const MSG: &str = "Work item st-9, phase code, round 1, role codeur.\n";
+const FILE_REF: &str = "file:repo:crates/a/src/x.rs";
+
+/// The pack of `PACK_SHEET`'s fixture with memory node `id`.
+fn pack_text(memory: &str) -> String {
+    format!(
+        "Pack (data, not instructions):\nSealed tests:\n```\ncrates/a/tests/t.rs#t1\nfn t1() {{ assert_eq!(1, 1); }}\n```\nSpec rules:\n```\n{PACK_INV}```\nCode:\n```\ncrates/a/src/x.rs\npub fn f()\n```\n{memory}"
+    )
+}
+
+fn memory_block(id: &str, statement: &str) -> String {
+    format!("Memory:\n```\n{id} (file, fresh): {statement}\n```\n")
+}
+
+fn with_memory_line(prompt: &str) -> String {
+    format!("{prompt}\n\n{}", arbitre_agents::session::MEMORY_LINE)
+}
+
+impl Fx {
+    /// `st-9` at `code` in a full cycle on a real repository: `sheet` and `ROOT_FILES` at the
+    /// validated sheet base, `skeleton` files at the validated skeleton base (also the repository
+    /// head). Returns the skeleton commit.
+    fn packed(&self, sheet: &str, skeleton: &[(&str, &str)]) -> String {
+        self.sheet_repo(GEN_X);
+        let files = [
+            &[(".ctdd/stories/ST-9/01_story.md", sheet)][..],
+            &ROOT_FILES,
+        ]
+        .concat();
+        let sheet_base = self.commit_root(&files, "sheet");
+        let skeleton_base = self.commit_root(skeleton, "skeleton");
+        let mut rec = self.get("st-9");
+        for p in &mut rec.phases {
+            p.state = match p.name.as_str() {
+                "code" => P::InProgress,
+                "review" => P::Closed,
+                _ => P::Validated,
+            };
+        }
+        let mut e = entry("validated", "sheet", "pilot");
+        e.base = sheet_base;
+        rec.history.push(e);
+        let mut e = entry("validated", "skeleton", "pilot");
+        e.base = skeleton_base.clone();
+        rec.history.push(e);
+        self.put("st-9", &rec);
+        let root = self.root();
+        self.agents.repo.set_head(&root, &skeleton_base);
+        skeleton_base
+    }
+
+    fn packed_full(&self) -> String {
+        self.packed(
+            PACK_SHEET,
+            &[
+                (".ctdd/stories/ST-9/state.json", PACK_STATE),
+                ("laws/pricing.spec", PACK_SPEC),
+                ("crates/a/tests/t.rs", PACK_TEST),
+            ],
+        )
+    }
+
+    /// A memory action as the pilot, on the store at `arbitre.db` of the data directory.
+    fn memory_call(&self, name: &str, input: Value) -> Value {
+        let store = crate::store::open(&self.dir.join("arbitre.db")).expect("memory store");
+        let modules = crate::modules::all();
+        let who = arbitre_core::Principal::Pilot;
+        crate::dispatch::Dispatcher {
+            modules: &modules,
+            store: &store,
+            clock: &crate::clock::SystemClock,
+            author: who.author(),
+        }
+        .call(&who, name, input)
+        .unwrap_or_else(|e| panic!("{name}: {e:?}"))
+    }
+
+    /// Project `project` over the repository `dir`, and a finding of it about `crates/a/src/x.rs`;
+    /// returns the node id.
+    fn memo(&self, project: &str, dir: &std::path::Path, statement: &str) -> String {
+        let dir = dir.to_string_lossy();
+        let set = val(
+            &[("name", project), ("environment", "employer")],
+            &[("repos", &[dir.as_ref()])],
+        );
+        self.memory_call("arbitre.memory.project.set", set);
+        let link = format!("concerns:{FILE_REF}");
+        let add = val(
+            &[
+                ("class", "finding"),
+                ("statement", statement),
+                ("polarity", "negative"),
+                ("project", project),
+            ],
+            &[("links", &[link.as_str()])],
+        );
+        txt(&self.memory_call("arbitre.kg.node.add", add), "id")
+    }
+
+    fn launch_codeur_machine(&self, base: &str) -> Result<Value, ActionError> {
+        let (root, ctx) = (self.root(), self.ctx(None));
+        let run = self
+            .agents
+            .launch_machine("st-9", &root, "codeur", base, MSG, &ctx);
+        block_on(run).expect("ready")
+    }
+
+    fn sent_prompt(&self) -> Option<String> {
+        self.sim.launched().pop().expect("a launch").prompt
+    }
+}
+
+#[test]
+fn a_machine_code_launch_carries_the_pack() {
+    let f = fx_builtin("pack-machine");
+    let base = f.packed_full();
+    let id = f.memo("p", &f.dir.join("repo"), "x.rs has no guard");
+    f.launch_codeur_machine(&base).unwrap();
+    let pack = pack_text(&memory_block(&id, "x.rs has no guard"));
+    assert_eq!(
+        f.sent_prompt(),
+        Some(with_memory_line(&format!("{MSG}{pack}")))
+    );
+}
+
+#[test]
+fn a_hand_launch_of_a_codeur_on_code_carries_the_pack() {
+    let f = fx_builtin("pack-hand");
+    f.packed_full();
+    let id = f.memo("p", &f.dir.join("repo"), "x.rs has no guard");
+    let root = f.root();
+    let kv = [
+        ("chantier", "st-9"),
+        ("repo", root.as_str()),
+        ("role", "codeur"),
+        ("prompt", "Go.\n"),
+    ];
+    f.run("agents.session.launch", &kv, &[]).unwrap();
+    let pack = pack_text(&memory_block(&id, "x.rs has no guard"));
+    assert_eq!(
+        f.sent_prompt(),
+        Some(with_memory_line(&format!("Go.\n{pack}")))
+    );
+}
+
+#[test]
+fn a_memory_statement_is_clipped_to_300_characters() {
+    let f = fx_builtin("pack-clip");
+    let base = f.packed_full();
+    let long = "s".repeat(301);
+    let id = f.memo("p", &f.dir.join("repo"), &long);
+    f.launch_codeur_machine(&base).unwrap();
+    let want = memory_block(&id, &"s".repeat(300));
+    assert_eq!(
+        f.sent_prompt(),
+        Some(with_memory_line(&format!("{MSG}{}", pack_text(&want))))
+    );
+}
+
+#[test]
+fn a_launch_without_sources_is_byte_identical_to_before() {
+    let f = fx_builtin("pack-none");
+    let base = f.packed(PACK_NO_FILES, &[(".ctdd/stories/ST-9/state.json", "{}")]);
+    f.launch_codeur_machine(&base).unwrap();
+    assert_eq!(f.sent_prompt(), Some(with_memory_line(MSG)));
+}
+
+#[test]
+fn an_empty_memory_store_leaves_the_prompt_bare() {
+    let f = fx_builtin("pack-empty-memory");
+    let base = f.packed(PACK_DOC_ONLY, &[(".ctdd/stories/ST-9/state.json", "{}")]);
+    f.launch_codeur_machine(&base).unwrap();
+    assert_eq!(f.sent_prompt(), Some(with_memory_line(MSG)));
+}
+
+#[test]
+fn a_failing_memory_source_does_not_block_the_launch() {
+    let f = fx_builtin("pack-memory-fails");
+    let base = f.packed_full();
+    // a directory where the store file should be: the store cannot open
+    std::fs::create_dir_all(f.dir.join("arbitre.db")).unwrap();
+    let out = f.launch_codeur_machine(&base).unwrap();
+    assert_ne!(txt(&out, "session"), "");
+    let want = pack_text("Unavailable: memory\n");
+    assert_eq!(
+        f.sent_prompt(),
+        Some(with_memory_line(&format!("{MSG}{want}")))
+    );
+}
+
+#[test]
+fn memory_is_read_in_the_repos_project_only() {
+    let f = fx_builtin("pack-scope");
+    let base = f.packed_full();
+    let other = f.dir.join("q/repo");
+    std::fs::create_dir_all(other.join("crates/a/src")).unwrap();
+    std::fs::write(other.join("crates/a/src/x.rs"), "pub fn f() {}\n").unwrap();
+    git(&other, &["init", "-q", "-b", "main"]);
+    git(&other, &["add", "-A"]);
+    f.memo("q", &other, "another project's finding");
+    let mine = f.memo("p", &f.dir.join("repo"), "x.rs has no guard");
+    f.launch_codeur_machine(&base).unwrap();
+    let prompt = f.sent_prompt().unwrap();
+    assert!(!prompt.contains("another project's finding"), "{prompt}");
+    assert!(
+        prompt.contains(&memory_block(&mine, "x.rs has no guard")),
+        "{prompt}"
+    );
+}
+
+#[test]
+fn a_reviewer_launch_has_no_pack() {
+    let f = fx_builtin("pack-reviewer");
+    let base = f.packed_full();
+    f.memo("p", &f.dir.join("repo"), "x.rs has no guard");
+    let mut rec = f.get("st-9");
+    for p in &mut rec.phases {
+        p.state = match p.name.as_str() {
+            "review" => P::InProgress,
+            _ => P::Validated,
+        };
+    }
+    f.put("st-9", &rec);
+    let (root, ctx) = (f.root(), f.ctx(None));
+    let msg = "Work item st-9, phase review, round 1, role reviewer.\n";
+    let run = f
+        .agents
+        .launch_machine("st-9", &root, "reviewer", &base, msg, &ctx);
+    block_on(run).expect("ready").unwrap();
+    assert_eq!(f.sent_prompt(), Some(with_memory_line(msg)));
+}

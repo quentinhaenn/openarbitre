@@ -1,42 +1,49 @@
 {
-  "feature": "ST-139 \u2014 agents: code pack pre-injected in each task prompt",
+  "feature": "ST-139 \u2014 agents: one context pack per code-phase launch",
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "full",
-  "current_phase": 1,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "to_validate",
       "file": ".ctdd/stories/ST-139/01_story.md"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-139/04_plan.md"
     },
-    "6_implementation": {
-      "status": "todo"
+    "6_skeleton": {
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "skipped",
+      "note": "reviews deferred to the ultrareview (pilot, 2026-12-08)"
     }
   },
   "plan": {
-    "effort": "size M, about 3 h with agents",
-    "delivery": "one PR; owner session writes the red tests per task, then one fresh coder makes them green (docs/decisions/tests-first-coder.md)",
-    "watch": "see 04_plan.md"
+    "effort": "size S, about 1.5 h with agents",
+    "delivery": "one PR; owner writes skeletons and red tests, one fresh Haiku coder (docs/decisions/tests-first-coder.md)",
+    "watch": "caps tests 5000 / spec 2000 / code 4000 / memory 1000 (sum = total 12000); pack size per phase (shorter stories if cut)"
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "pack type and prompt section",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "pack::render: per-line strip, cut in characters, fence after the cut; 12 pack tests green",
+      "at": "2026-12-11T12:12:05+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "assemble from codegraph and memory",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "assemble: lock bodies, cited spec rules, signatures or whole created files, memory once; 15 tests green",
+      "at": "2026-12-11T12:12:05+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "launch wiring",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "reads_of shared with route_in, pack_for with project-scoped memory, attached in launch_of via reserve; 9 tests green",
+      "at": "2026-12-11T12:12:05+00:00"
     }
   }
 }
