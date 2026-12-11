@@ -6,7 +6,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use arbitre_core::{ActionError, Change, Context, Item, Property, Schema, Store, Value};
+use arbitre_core::{ActionError, Change, Context, Item, Property, Schema, Status, Store, Value};
 
 use crate::actions::first_sight;
 use crate::agenda::Agenda;
@@ -106,6 +106,61 @@ async fn capacity<S: Store>(
     Ok(sum)
 }
 
+fn override_id(environment: &str, date: &str) -> String {
+    format!("{environment}/{date}")
+}
+
+/// The day overrides of one environment (`capacity_day/<env>/<date>`), by date; one that does not
+/// decode is ignored (`revalidate` names it).
+async fn env_overrides<S: Store>(
+    ctx: &Context<'_, S>,
+    environment: &str,
+) -> Result<day::DayOverrides, ActionError> {
+    let prefix = override_id(environment, "");
+    let records = ctx.store.records("capacity_day").await.map_err(map_store)?;
+    Ok(records
+        .into_iter()
+        .filter(|(_, st)| st.status == Status::Present)
+        .filter_map(|(id, st)| {
+            let date = id.strip_prefix(&prefix)?.to_string();
+            Some((date, day::decode_day_capacity(&st.text("minutes")?).ok()?))
+        })
+        .collect())
+}
+
+/// The overrides of one environment, else for the sum: each overridden date adds each
+/// environment's effective minutes (its override, else its weekday's).
+async fn overrides<S: Store>(
+    ctx: &Context<'_, S>,
+    only: Option<&str>,
+) -> Result<day::DayOverrides, ActionError> {
+    if let Some(env) = only {
+        return env_overrides(ctx, env).await;
+    }
+    let mut each = Vec::new();
+    for env in ENVIRONMENTS {
+        each.push((
+            env_overrides(ctx, env).await?,
+            env_capacity(ctx, env).await?,
+        ));
+    }
+    let dates: BTreeSet<&String> = each.iter().flat_map(|(o, _)| o.keys()).collect();
+    Ok(dates
+        .into_iter()
+        .map(|d| {
+            let sum: u32 = (each.iter())
+                .map(|(o, b)| {
+                    o.get(d)
+                        .copied()
+                        .or_else(|| day::base_of(b, d))
+                        .unwrap_or(0)
+                })
+                .sum();
+            (d.clone(), sum.min(day::MAX_CAPACITY))
+        })
+        .collect())
+}
+
 /// The `environment` input of `plan.capacity.*`: absent is `employer`.
 fn environment_of(input: &Value) -> Result<&'static str, ActionError> {
     let bad = || ActionError::refusal("environment_invalid", "environment is employer or personal");
@@ -150,12 +205,13 @@ pub(crate) async fn calendars<S: Store>(
     env: Option<&str>,
 ) -> Result<(Vec<day::DayCalendar>, &'static str), ActionError> {
     let bases = capacity(ctx, env).await?;
+    let over = overrides(ctx, env).await?;
     let tz = ctx.clock.timezone();
     let (cals, source) = match agenda {
-        None => (day::bare_days(&bases, &tz, from, n), "none"),
-        Some(a) => match day::read_days(a, &bases, &tz, from, n).await {
+        None => (day::bare_days(&bases, &over, &tz, from, n), "none"),
+        Some(a) => match day::read_days(a, &bases, &over, &tz, from, n, env).await {
             Ok(days) => (days, "read"),
-            Err(e) => (day::bare_days(&bases, &tz, from, n), e.id()),
+            Err(e) => (day::bare_days(&bases, &over, &tz, from, n), e.id()),
         },
     };
     Ok((cals, source))
@@ -174,6 +230,7 @@ async fn capacities_in<S: Store>(
         .await?
         .into_iter()
         .filter_map(|(_, b)| b.ok())
+        .filter(|b| env.is_none_or(|e| b.environment == e))
         .collect();
     let caps = cals
         .iter()
@@ -238,6 +295,9 @@ pub(crate) fn environment_prop() -> Property {
 pub(crate) fn capacity_set_props() -> Vec<Property> {
     let mut props = capacity_props();
     props.push(environment_prop());
+    props.push(date_prop(
+        "Set this date only, 0 closes it; wins over the weekday's capacity.",
+    ));
     props.push(prop(
         "weekday",
         "Set this weekday only (mon to sun); without it, the default of Monday to Friday.",
@@ -247,6 +307,10 @@ pub(crate) fn capacity_set_props() -> Vec<Property> {
     props
 }
 
+pub(crate) fn date_prop(what: &str) -> Property {
+    prop("date", what, false, text_schema())
+}
+
 pub(crate) fn capacity_show_props() -> Vec<Property> {
     let mut props = capacity_props();
     props[0].description = "The default minutes of Monday to Friday.".to_string();
@@ -254,14 +318,40 @@ pub(crate) fn capacity_show_props() -> Vec<Property> {
         props.push(prop(
             w,
             "Minutes of this weekday, 0 when closed.",
-            true,
+            false,
             Schema::Integer {
                 minimum: Some(0),
                 maximum: Some(i64::from(day::MAX_CAPACITY)),
             },
         ));
     }
+    props.push(prop(
+        "base",
+        "With a `date`: the capacity of its weekday.",
+        false,
+        Schema::Integer {
+            minimum: Some(0),
+            maximum: Some(i64::from(day::MAX_CAPACITY)),
+        },
+    ));
+    props.push(prop(
+        "overridden",
+        "With a `date`: whether the date has its own capacity.",
+        false,
+        Schema::Boolean,
+    ));
     props
+}
+
+fn date_of(input: &Value) -> Result<Option<String>, ActionError> {
+    match input {
+        Value::Object(o) => match o.get("date") {
+            None => Ok(None),
+            Some(Value::Str(d)) if day::valid_date(d) => Ok(Some(d.clone())),
+            Some(_) => Err(ActionError::refusal("date_invalid", "date is YYYY-MM-DD")),
+        },
+        _ => Ok(None),
+    }
 }
 
 pub(crate) async fn capacity_show<S: Store>(
@@ -269,6 +359,15 @@ pub(crate) async fn capacity_show<S: Store>(
     ctx: &Context<'_, S>,
 ) -> Result<Value, ActionError> {
     let env = environment_of(input)?;
+    if let Some(date) = date_of(input)? {
+        let base = day::base_of(&env_capacity(ctx, env).await?, &date).unwrap_or(0);
+        let over = env_overrides(ctx, env).await?.get(&date).copied();
+        return Ok(object([
+            ("base", Value::Int(i64::from(base))),
+            ("minutes", Value::Int(i64::from(over.unwrap_or(base)))),
+            ("overridden", Value::Bool(over.is_some())),
+        ]));
+    }
     let st = ctx
         .store
         .state("settings", capacity_record(env))
@@ -296,6 +395,25 @@ pub(crate) async fn capacity_set<S: Store>(
         Value::Object(o) => o.get(k).cloned(),
         _ => None,
     };
+    if let Some(date) = date_of(input)? {
+        let given = match get("minutes") {
+            Some(Value::Int(m)) => day::decode_day_capacity(&m.to_string()).ok(),
+            _ => None,
+        };
+        let Some(m) = given else {
+            return Err(ActionError::refusal(
+                "capacity_out_of_range",
+                format!("capacity is 0 to {} minutes", day::MAX_CAPACITY),
+            ));
+        };
+        let own = vec![(
+            "capacity_day".to_string(),
+            override_id(env, &date),
+            Change::field("minutes", m.to_string().as_bytes()),
+        )];
+        write(&ctx.store, own, &[]).await?;
+        return Ok(object([("minutes", Value::Int(i64::from(m)))]));
+    }
     let field = match get("weekday") {
         None => "minutes".to_string(),
         Some(Value::Str(w)) if block::WORDS.contains(&w.as_str()) => w,

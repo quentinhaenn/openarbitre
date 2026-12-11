@@ -47,6 +47,8 @@ pub struct Recurring {
     pub title: String,
     pub minutes: u32,
     pub days: u8,
+    /// `employer` or `personal`.
+    pub environment: String,
 }
 
 impl Recurring {
@@ -76,6 +78,7 @@ impl Recurring {
             title: title.into(),
             minutes,
             days,
+            environment: "employer".into(),
         })
     }
 
@@ -85,6 +88,7 @@ impl Recurring {
             Change::field("title", self.title.as_bytes()),
             Change::field("minutes", self.minutes.to_string().as_bytes()),
             Change::field("days", days_text(self.days).as_bytes()),
+            Change::field("environment", self.environment.as_bytes()),
         ]
     }
 
@@ -103,10 +107,15 @@ impl Recurring {
             .ok_or_else(|| format!("minutes: {m}"))?;
         let d = field("days")?;
         let days = parse_days(&d).ok_or_else(|| format!("days: {d}"))?;
+        let environment = st.text("environment").unwrap_or_else(|| "employer".into());
+        if !["employer", "personal"].contains(&environment.as_str()) {
+            return Err(format!("environment: {environment}"));
+        }
         Ok(Self {
             title,
             minutes,
             days,
+            environment,
         })
     }
 

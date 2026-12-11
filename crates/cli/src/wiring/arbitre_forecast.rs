@@ -439,11 +439,15 @@ fn week_of(
         "plan.capacity.show",
         object([("environment", s(environment))]),
     )?;
+    let own: Vec<Recurring> = (blocks.iter())
+        .filter(|b| b.environment == environment)
+        .cloned()
+        .collect();
     let mut week = [0.0; 7];
     for (i, (w, slot)) in WEEK.iter().zip(&mut week).enumerate() {
         let cap = u32::try_from(num(&shown, w)).unwrap_or(0);
         let day = Weekday::from_monday_zero_offset(i as i8).unwrap_or(Weekday::Monday);
-        *slot = f64::from(cap - block::taken(blocks, day, cap));
+        *slot = f64::from(cap - block::taken(&own, day, cap));
     }
     Ok(week)
 }
@@ -455,6 +459,7 @@ fn blocks_of(env: &Env<'_>) -> Result<Vec<Recurring>, ActionError> {
             title: String::new(),
             minutes: u32::try_from(num(b, "minutes")).ok()?,
             days: block::parse_days(txt(b, "days"))?,
+            environment: txt(b, "environment").into(),
         })
     };
     Ok(rows(&listed, "blocks").iter().filter_map(one).collect())

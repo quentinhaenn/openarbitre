@@ -16,7 +16,8 @@ use arbitre_plan::agenda::{Agenda, AgendaError, Block, Event, OwnBlock, Patch, R
 use crate::clock::SystemClock;
 
 /// What reads the events: one account, or the union over the environments (`union`).
-type Read = Box<dyn Fn(i64, i64) -> Result<Vec<CalEvent>, CalError>>;
+/// Events with the environment of the row that listed them.
+type Read = Box<dyn Fn(i64, i64) -> Result<Vec<(CalEvent, &'static str)>, CalError>>;
 
 /// A write target: the `primary` of an account bound explicitly to an environment (ST-15b RG-9).
 struct Target {
@@ -67,7 +68,19 @@ impl Agenda for GoogleAgenda {
     fn events(&self, from: i64, to: i64) -> LocalBoxFuture<'_, Result<Vec<Event>, AgendaError>> {
         Box::pin(async move {
             let found = (self.read)(from, to).map_err(error)?;
-            Ok(found.into_iter().map(event).collect())
+            // An event read through both environments (one account bound to both) belongs to neither.
+            let mut out: Vec<Event> = Vec::new();
+            for (e, env) in found {
+                match out.iter_mut().find(|o| o.id == e.id) {
+                    Some(o) if o.environment.as_deref() != Some(env) => o.environment = None,
+                    Some(_) => {}
+                    None => out.push(Event {
+                        environment: Some(env.into()),
+                        ..event(e)
+                    }),
+                }
+            }
+            Ok(out)
         })
     }
 
@@ -165,6 +178,7 @@ fn event(e: CalEvent) -> Event {
         free: e.free,
         own: e.own,
         title: e.title,
+        environment: None,
     }
 }
 
@@ -356,17 +370,20 @@ impl Pool {
         .collect()
     }
 
-    fn read(&self, from: i64, to: i64) -> Result<Vec<CalEvent>, CalError> {
+    fn read(&self, from: i64, to: i64) -> Result<Vec<(CalEvent, &'static str)>, CalError> {
         let mut events = Vec::new();
         let (mut first_error, mut answered, mut deadline) = (None, false, None);
         for row in self.rows().into_iter().filter(|r| r.connected) {
-            let account = row.account.expect("connected has an account");
+            let (account, environment) = (
+                row.account.expect("connected has an account"),
+                row.environment,
+            );
             let google = self.client(&account, row.calendars);
             let end = *deadline.get_or_insert_with(|| google.deadline());
             match google.events_until(from, to, end) {
                 Ok(e) => {
                     answered = true;
-                    events.extend(e);
+                    events.extend(e.into_iter().map(|e| (e, environment)));
                 }
                 Err(e) => first_error = first_error.or(Some(e)),
             }

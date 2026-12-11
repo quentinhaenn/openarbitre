@@ -9,6 +9,7 @@ use arbitre_core::{ActionDescriptor, ActionError, Change, Context, LoggedAs, Pro
 use arbitre_core::{Schema, Status, Store, Value};
 
 use crate::block::{self, MAX_MINUTES, MAX_TITLE, Recurring};
+use crate::dayplan::{ENVIRONMENTS, environment_prop};
 use crate::item::object;
 use crate::{action, map_store, prop, str_of, text_schema, write};
 
@@ -27,6 +28,7 @@ pub(crate) async fn stored<S: Store>(
 fn line(name: &str, b: &Recurring) -> Value {
     object([
         ("days", Value::Str(block::days_text(b.days))),
+        ("environment", Value::Str(b.environment.clone())),
         ("minutes", Value::Int(i64::from(b.minutes))),
         ("name", Value::Str(name.to_string())),
         ("title", Value::Str(b.title.clone())),
@@ -46,8 +48,17 @@ pub(crate) async fn set<S: Store>(
         },
         _ => None,
     };
-    let b = Recurring::new(name, str_of(input, "title"), minutes, str_of(input, "days"))
+    let mut b = Recurring::new(name, str_of(input, "title"), minutes, str_of(input, "days"))
         .map_err(|m| ActionError::refusal("block_invalid", m))?;
+    if let Some(e) = str_of(input, "environment") {
+        if !ENVIRONMENTS.contains(&e) {
+            return Err(ActionError::refusal(
+                "environment_invalid",
+                "environment is employer or personal",
+            ));
+        }
+        b.environment = e.to_string();
+    }
     let own = b
         .changes()
         .into_iter()
@@ -139,6 +150,7 @@ pub(crate) fn descriptors() -> Vec<ActionDescriptor> {
     );
     let entry = vec![
         days_prop(false),
+        environment_prop(),
         minutes_prop(false),
         name_prop(),
         problem,
@@ -150,12 +162,14 @@ pub(crate) fn descriptors() -> Vec<ActionDescriptor> {
             "Declares a recurring block.",
             vec![
                 days_prop(false),
+                environment_prop(),
                 minutes_prop(true),
                 name_prop(),
                 title_prop(false),
             ],
             vec![
                 days_prop(true),
+                environment_prop(),
                 minutes_prop(true),
                 name_prop(),
                 title_prop(true),
