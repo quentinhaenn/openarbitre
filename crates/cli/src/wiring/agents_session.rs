@@ -1430,7 +1430,7 @@ fn link_value(l: &Link) -> Value {
 
 fn model_text(ask: &Start) -> String {
     match ask.source {
-        ModelSource::Role => ask.model.clone(),
+        ModelSource::Role | ModelSource::Router => ask.model.clone(),
         ModelSource::ToolDefault => format!("tool default (role {} has no declaration)", ask.role),
     }
 }

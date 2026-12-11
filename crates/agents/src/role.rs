@@ -20,6 +20,8 @@ pub struct Declaration {
 pub enum ModelSource {
     Role,
     ToolDefault,
+    /// Chosen by the difficulty router (ST-137).
+    Router,
 }
 
 impl ModelSource {
@@ -27,6 +29,7 @@ impl ModelSource {
         match self {
             ModelSource::Role => "role",
             ModelSource::ToolDefault => "tool_default",
+            ModelSource::Router => todo!(),
         }
     }
 

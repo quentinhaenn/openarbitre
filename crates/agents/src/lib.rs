@@ -21,6 +21,7 @@ pub mod reply;
 pub mod report;
 pub mod resource;
 pub mod role;
+pub mod router;
 pub mod session;
 pub mod settings;
 pub mod setup;
