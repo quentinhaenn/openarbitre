@@ -45,6 +45,7 @@ fn strings(name: &str, description: &str) -> arbitre_core::Property {
 pub fn descriptors() -> Vec<ActionDescriptor> {
     let milestone = Schema::Object(vec![
         word("milestone", "Milestone.", true),
+        word("repo", "Repository of the milestone's epics.", true),
         word("target", "Target day, absent when none.", false),
         word(
             "finish",
@@ -252,6 +253,7 @@ struct Open {
     size: &'static str,
     assumed: bool,
     milestone: String,
+    repo: String,
     env: String,
     project: usize,
     estimate: Estimate,
@@ -265,6 +267,15 @@ struct Open {
     deps: Vec<usize>,
     cross: bool,
     critical: bool,
+}
+
+/// A milestone is told by its repository and its name.
+type Key = (String, String);
+
+impl Open {
+    fn key(&self) -> Key {
+        (self.repo.clone(), self.milestone.clone())
+    }
 }
 
 /// Open steps and all steps of a progress row.
@@ -355,6 +366,7 @@ fn open_stories(epics: &[Value], projects: &Projects, spans: &Spans) -> Vec<Open
                 size: word,
                 assumed: !given,
                 milestone: txt(e, "milestone").into(),
+                repo: txt(e, "repo").into(),
                 env: env.clone(),
                 project,
                 estimate,
@@ -413,14 +425,14 @@ fn link(open: &mut [Open]) -> Option<String> {
 fn mark_critical(open: &mut [Open]) {
     let minutes: Vec<f64> = open.iter().map(|o| o.minutes).collect();
     let deps: Vec<Vec<usize>> = open.iter().map(|o| o.deps.clone()).collect();
-    let mut seen: Vec<String> = vec![];
+    let mut seen: Vec<Key> = vec![];
     for i in 0..open.len() {
-        if seen.contains(&open[i].milestone) {
+        if seen.contains(&open[i].key()) {
             continue;
         }
-        seen.push(open[i].milestone.clone());
+        seen.push(open[i].key());
         let members: Vec<usize> = (0..open.len())
-            .filter(|&j| open[j].milestone == open[i].milestone)
+            .filter(|&j| open[j].key() == open[i].key())
             .collect();
         for j in fc::critical_chain(&minutes, &deps, &members) {
             open[j].critical = true;
@@ -493,7 +505,7 @@ fn no_capacity(pool: &Pool) -> bool {
     pool.week.iter().sum::<f64>() == 0.0
 }
 
-type Targets = BTreeMap<String, String>;
+type Targets = BTreeMap<Key, String>;
 
 /// Sets `pos` and `finish` of every story of employer and personal; `unassigned` stays unplaced.
 fn schedule(
@@ -505,7 +517,7 @@ fn schedule(
     let (blocks, share) = (blocks_of(env)?, fc::day0_share(minute_of_day(env)));
     let mut order: Vec<usize> = (0..open.len()).collect();
     order.sort_by_key(|&i| {
-        let t = targets.get(&open[i].milestone);
+        let t = targets.get(&open[i].key());
         (t.is_none(), t.cloned(), open[i].project, open[i].epic, i)
     });
     let mut pools = Pools::new();
@@ -634,11 +646,12 @@ impl Calc<'_> {
     }
 
     /// Fields and digest lines of a milestone.
-    fn milestone(&self, name: &str, target: &str, m: &Mile) -> (Value, Vec<String>) {
+    fn milestone(&self, (repo, name): &Key, target: &str, m: &Mile) -> (Value, Vec<String>) {
         let learned = m.learned();
         let estimate = learned.map_or("plan".to_string(), |n| format!("learned ({n} samples)"));
         let mut f: Fields = vec![
             ("milestone", s(name)),
+            ("repo", s(repo)),
             ("environments", strs(m.environments.clone())),
             ("flags", strs(m.flags.clone())),
             ("estimate", s(&estimate)),
@@ -768,13 +781,15 @@ fn forecast(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     )?;
     let targets: Targets = rows(&left, "blocks")
         .iter()
-        .flat_map(|b| rows(b, "milestones"))
-        .filter(|m| !txt(m, "target").is_empty())
-        .map(|m| {
-            (
-                txt(m, "milestone").to_string(),
-                txt(m, "target").to_string(),
-            )
+        .flat_map(|b| {
+            rows(b, "milestones")
+                .iter()
+                .map(move |m| (txt(b, "repo"), m))
+        })
+        .filter(|(_, m)| !txt(m, "target").is_empty())
+        .map(|(r, m)| {
+            let key = (r.to_string(), txt(m, "milestone").to_string());
+            (key, txt(m, "target").to_string())
         })
         .collect();
     let listed = call(env, "agents.epic.list", object([]))?;
@@ -799,23 +814,27 @@ fn forecast(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
 }
 
 /// The milestones by target (undated last) with their digest lines.
-fn milestones(calc: &Calc<'_>, targets: &Targets, only: &str) -> (Vec<Value>, Vec<String>) {
-    let mut names: Vec<&String> = vec![];
-    let mut mile: BTreeMap<&String, Mile> = BTreeMap::new();
+fn milestones(
+    calc: &Calc<'_>,
+    targets: &Targets,
+    (repo, only): (&str, &str),
+) -> (Vec<Value>, Vec<String>) {
+    let mut names: Vec<Key> = vec![];
+    let mut mile: BTreeMap<Key, Mile> = BTreeMap::new();
     for o in calc.open {
-        if !names.contains(&&o.milestone) {
-            names.push(&o.milestone);
+        if !names.contains(&o.key()) {
+            names.push(o.key());
         }
-        mile.entry(&o.milestone).or_default().add(o, calc.pools);
+        mile.entry(o.key()).or_default().add(o, calc.pools);
     }
-    names.sort_by_key(|n| (targets.get(*n).is_none(), targets.get(*n)));
+    names.sort_by_key(|n| (targets.get(n).is_none(), targets.get(n)));
     let (mut values, mut lines) = (vec![], vec![]);
-    for name in names
-        .into_iter()
-        .filter(|n| only.is_empty() || n.as_str() == only)
+    for key in names
+        .iter()
+        .filter(|(r, n)| (repo.is_empty() || r == repo) && (only.is_empty() || n == only))
     {
-        let target = targets.get(name).map_or("", String::as_str);
-        let (v, l) = calc.milestone(name, target, &mile[name]);
+        let target = targets.get(key).map_or("", String::as_str);
+        let (v, l) = calc.milestone(key, target, &mile[key]);
         values.push(v);
         lines.extend(l);
     }
@@ -851,7 +870,7 @@ fn answer(
     targets: &Targets,
     (repo, only): (&str, &str),
 ) -> Value {
-    let (out_m, mut lines) = milestones(calc, targets, only);
+    let (out_m, mut lines) = milestones(calc, targets, (repo, only));
     lines.insert(0, "Forecast, ordered by target.".into());
     let wanted = |e: &Value| {
         (repo.is_empty() || txt(e, "repo") == repo)
