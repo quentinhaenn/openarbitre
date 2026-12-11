@@ -1381,7 +1381,7 @@ fn a_counter_that_stays_zero_keeps_working() {
 
 fn card_of(kind: &str, fp: &str, v: &str) -> Outcome {
     let json = format!(
-        r#"{{"critical":false,"fingerprint":"{fp}","id":"g1","modified_at":{},"objects":[{{"kind":"{kind}","locator":"o/r#7","seen_version":"{v}"}}],"scope":"merge","target":""}}"#,
+        r#"{{"critical":false,"fingerprint":"{fp}","id":"g1","modified_at":{},"objects":[{{"kind":"{kind}","locator":"o/r#7","seen_version":"{v}"}}],"repo":"/repos/e","scope":"merge","target":""}}"#,
         NOW - 3_600_000
     );
     Ok(decode(&json).expect("card json"))
@@ -1577,7 +1577,8 @@ fn go_rereads_with_the_gesture_environments_forge() {
 #[test]
 fn go_without_an_account_is_not_verifiable() {
     let f = Fx::enrolled_open("no-account");
-    f.bound.lock().unwrap().clear();
+    // Only the other environment has an account: a fallback to it would read it.
+    *f.bound.lock().unwrap() = vec!["personal"];
     let r = f.go("");
     assert_eq!(r.id(), "not_verifiable");
     assert_eq!(

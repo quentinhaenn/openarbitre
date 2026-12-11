@@ -149,7 +149,7 @@ impl Ctx {
             "--tool",
             "claude",
             "--repo",
-            "app",
+            copy.as_str(),
         ];
         a.extend([
             "--copy",
@@ -253,15 +253,19 @@ fn a_gesture_whose_environment_has_no_account_is_unread_and_gh_is_not_called() {
 
 #[test]
 fn an_unreachable_forge_leaves_the_gesture_unknown_and_active() {
-    // Matrix row 5; PROP-ST34-4.
+    // Matrix row 5; PROP-ST34-4. No `gh`: no token for the account, so nothing is read (ST-148).
     let c = ctx("down");
     let a = c.authorize("Merge PR 36", &[PR]);
     let (r, d) = c.run(&["source", "refresh"], false);
     assert_eq!(r.code, 0, "{d}");
     let data = success(&d);
     assert_eq!(
-        (data["closed"].as_i64(), data["failed"].as_i64()),
-        (Some(0), Some(1))
+        (
+            data["closed"].as_i64(),
+            data["failed"].as_i64(),
+            data["unread"].as_i64()
+        ),
+        (Some(0), Some(0), Some(1))
     );
     assert_eq!(c.status_of(&a), "active");
     let (_, s) = c.run(&["source", "status"], false);

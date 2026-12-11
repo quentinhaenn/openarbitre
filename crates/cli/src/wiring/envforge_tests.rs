@@ -1,6 +1,6 @@
 use arbitre_core::{Author, Change, LocalChange, RecordId, ready};
 use arbitre_memory::record::Project;
-use arbitre_sqlite::{Options, SqliteStore};
+use arbitre_sqlite::SqliteStore;
 
 use super::*;
 

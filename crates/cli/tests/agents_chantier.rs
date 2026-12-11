@@ -465,10 +465,10 @@ fn the_end_without_an_account_does_not_read_the_forge() {
     let f = fx_with("end-no-account", false);
     ready_to_end(&f);
     let (code, d) = f.run(&["agents", "chantier", "end", "--chantier", "alpha"], &[]);
-    assert_eq!(code, 0, "{d}");
+    // No account: the review is unreadable, so the chantier is not ended (as a forge outage).
+    assert_ne!(code, 0, "{d}");
+    assert_eq!(d["error"]["id"], "chantier_not_ended", "{d}");
     assert!(gh_tokens(&f).is_empty());
-    // Unreadable review: the copy is kept.
-    assert_eq!(d["kept"].as_array().map(Vec::len), Some(1), "{d}");
 }
 
 #[test]

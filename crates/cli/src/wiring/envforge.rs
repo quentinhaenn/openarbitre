@@ -103,6 +103,7 @@ impl EnvForge {
         locator: &str,
     ) -> Result<ForgeObject, PortError> {
         let none = || PortError::Failed(format!("no GitHub account for {repo}"));
+        // ponytail: opens the store and runs `gh auth token` on every read; cache per call site if reads grow.
         let path = super::agents::store_path().map_err(|_| none())?;
         let store = crate::store::open_existing(&path)
             .ok()
