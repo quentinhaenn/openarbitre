@@ -42,8 +42,8 @@ Replanned on 2026-12-10 from the language design `.ctdd/cadre/ctdd-lang/lang.md`
 
 ### E4.3 Difficulty router (`crates/agents/src/router.rs`, audit order 3)
 Rewritten 2026-12-11 against `main` 326169d2 after the devil's advocate (15 findings) and the pilot decisions below.
-- ST-137 three-tier router, pure (light): T-1 task, base tier, escalation (Opus only for a devil's-advocate or review pass in `Full`; a `codeur` escalates by failures), T-2 tier to declaration, pins and `ModelSource::Router`.
-- ST-138 quota mode, router inputs, launch wiring (full): T-1 quota mode and gate (pure), T-2 tier settings (`agents.settings.tier`, stored `tierN_model`/`tierN_effort`), T-3 `agents.role.unset`, T-4 router inputs read in `launch_gate` (failures = `reopened("code")`, sheet files and zone, skeleton lock, fan-in by distinct crates), T-5 launch wiring after `launch_gate` (no `machine.rs` change; `tier` on the session record and list).
+- ST-137 three-tier router, pure (light): T-1 task, base tier, escalation (Opus only for a devil's-advocate or review pass in `Full`; a `codeur` rises one tier per 3 failed passes, exhausted after 9 from Tier 1), T-2 tier to declaration, pins and `ModelSource::Router`.
+- ST-138 quota mode, router inputs, launch wiring (full): T-1 quota mode and gate (pure), T-2 tier settings (`agents.settings.tier`, stored `tierN_model`/`tierN_effort`), T-3 `agents.role.unset`, T-4 router inputs read in `launch_gate` (failed passes derived from history and sessions, sheet zone, skeleton lock, fan-in by distinct crates), T-5 launch wiring after `launch_gate` (no `machine.rs` change; `tier` on the session record and list).
 - Closing: the coder receives `router.rs` and wiring skeletons and all red tests of ST-137 and ST-138; reads those only.
 
 ### E4.4 Context pack (audit chantier 4 item 2, last bullet)
@@ -101,3 +101,8 @@ Suggested order: E4.1 (130, 131, 132, 133, 163), then 135, 134, 137, 138, 136, 1
 - The tier table follows `AGENTS.md` "Model per role": Opus (Tier 3) only for the devil's-advocate and review passes in zone `Full`; plans and implementation stay Sonnet (Tier 2); mechanical work Haiku (Tier 1). A `codeur` reaches Opus only by escalation. Tier 3 effort is `medium` (standing rule); the tiers stay settable.
 - New pilot-only action `agents.role.unset`: a pin stays first while it exists; unsetting it returns the role to the router.
 - `setup` stays Sonnet (today's hard-coded behaviour, not routed).
+
+## E4.3: pilot amendments (2026-12-11)
+- Tier 1 default is `haiku/medium` (all Tier 1 launches), settable.
+- Codeur escalation: a failed pass is a code session that ends without its submit clearing the prechecks (ST-163 lock check, code precheck) or a code phase reopened by the review (`back-code`); a quota-stall resume does not count. The tier rises by one per 3 failed passes at the same tier (`min(3, base + failed / 3)`); after 3 failed passes at Tier 3 the launch is refused `escalation_exhausted` and the work item raises `cap_reached` (existing alert path) for the pilot's arbitration and cause analysis. The count is derived from history entries and session records, nothing new is stored.
+- Tier 1 for a `codeur` no longer limits the file count: sealed skeleton, zone not `Full`, `fan_in == Some(0)`.
