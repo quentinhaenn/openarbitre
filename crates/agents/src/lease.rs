@@ -171,11 +171,11 @@ pub enum Stop {
 }
 
 /// Arguments of `kill -SIG -- -pgid`; none for `pgid <= 1` (never a broadcast).
-fn kill_args(sig: &str, pgid: i64) -> Option<[String; 3]> {
+pub(crate) fn kill_args(sig: &str, pgid: i64) -> Option<[String; 3]> {
     (pgid > 1).then(|| [format!("-{sig}"), "--".into(), format!("-{pgid}")])
 }
 
-fn signal(sig: &str, pgid: i64) -> bool {
+pub(crate) fn signal(sig: &str, pgid: i64) -> bool {
     kill_args(sig, pgid).is_some_and(|a| {
         Command::new("kill")
             .args(a)

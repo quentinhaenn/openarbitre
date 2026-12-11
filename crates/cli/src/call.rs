@@ -2,8 +2,8 @@
 //! Used by the CLI (`main.rs`) and by `arbitre serve`.
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Category, Clock, Context, ModuleStore, Principal, Value,
-    conforms,
+    ActionDescriptor, ActionError, Author, Category, Clock, Context, ModuleStore, Principal,
+    ProjectRef, Value, conforms,
 };
 use arbitre_sqlite::SqliteStore;
 
@@ -79,7 +79,9 @@ pub(crate) fn execute(
         }
         Some(m) => {
             let input = modules::with_declared(&action.name, input, store);
+            let projects = projects_of(m.id(), store);
             let ctx = Context {
+                projects: &projects,
                 author,
                 clock,
                 store: ModuleStore::new(store, m.id(), author, clock),
@@ -90,6 +92,23 @@ pub(crate) fn execute(
         }
     };
     settle(action, r)
+}
+
+/// The registry's projects for module `agents`, which keys its records by project (ST-134).
+pub(crate) fn projects_of(module: &str, store: &SqliteStore) -> Vec<ProjectRef> {
+    if module != "agents" {
+        return Vec::new();
+    }
+    let all = store::block_on(arbitre_memory::ops::projects(store))
+        .ok()
+        .and_then(|r| r.ok());
+    all.unwrap_or_default()
+        .into_iter()
+        .map(|p| ProjectRef {
+            name: p.name,
+            repos: p.repos,
+        })
+        .collect()
 }
 
 /// Output checked against its schema; `Usage` from an action is a contract breach (RG-ST03-3.4, 4.5).

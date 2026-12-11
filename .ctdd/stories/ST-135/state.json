@@ -3,18 +3,32 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "full",
-  "current_phase": 1,
+  "current_phase": 8,
   "phases": {
     "1_story": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-135/01_story.md"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-135/04_plan.md"
     },
     "6_implementation": {
       "status": "todo"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "note": "Opus pass 2026-12-10 against main e01bd27e, 12 findings applied"
+    },
+    "6_skeleton": {
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "skipped",
+      "note": "reviews deferred to the ultrareview (pilot, 2026-12-08)"
     }
   },
   "plan": {
@@ -24,19 +38,19 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "env sanitiser",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "inherited_to_remove and scrub_from done",
+      "at": "2026-12-10T12:00:00+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "dash-led resume message",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "resume_args prefixes dash-led message",
+      "at": "2026-12-10T12:00:00+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "process group kill",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "run: process_group(0) and group KILL via lease::signal",
+      "at": "2026-12-10T12:00:00+00:00"
     }
   }
 }

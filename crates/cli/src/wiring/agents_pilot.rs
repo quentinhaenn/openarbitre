@@ -297,7 +297,7 @@ impl<R: Repo> Agents<R> {
         if grant_checks(&l.facts(), fingerprint).map_err(refused)? == Go::Unchanged {
             return Ok(changed_obj(id, false));
         }
-        self.merge_gate(&ctx.store, &l.ext).await?;
+        self.merge_gate_in(&ctx.store, ctx.projects, &l.ext).await?;
         let state = self
             .copy_state(&l.ext)
             .await
@@ -679,6 +679,7 @@ mod tests {
             self.clock.advance(1);
             let author = Author::UiUser;
             let ctx = Context {
+                projects: &[],
                 author,
                 clock: &self.clock,
                 store: ModuleStore::new(store, "agents", author, &self.clock),
@@ -958,6 +959,7 @@ mod tests {
                 let store = crate::store::open(&path).expect("store");
                 let clock = SimClock::new(5_000);
                 let ctx = Context {
+                    projects: &[],
                     author: Author::UiUser,
                     clock: &clock,
                     store: ModuleStore::new(&store, "agents", Author::UiUser, &clock),

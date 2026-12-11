@@ -1,14 +1,16 @@
 //! The one door of a catalogue action, for every surface and every inter-module call (ST-107).
 //! Steps: `check_principal`, `fill_defaults`, `conforms`, execution, output check.
 
+use arbitre_agents::{setup, triage};
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Clock, FillError, Principal, Value, check_principal,
-    conforms, fill_defaults,
+    ActionDescriptor, ActionError, Author, Clock, FillError, ModuleStore, Principal, Value,
+    check_principal, conforms, fill_defaults,
 };
 use arbitre_sqlite::SqliteStore;
 
 use crate::call;
 use crate::modules::{self, Modules};
+use crate::store;
 
 /// Why a dispatch did not run the action; each surface maps it to its own ids.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -151,6 +153,7 @@ impl Dispatcher<'_> {
             .find(|a| a.name == name)
             .ok_or_else(|| DispatchError::Unknown(name.to_string()))?;
         let input = prepare_action(action, principal, input)?;
+        self.confined(&action.name, principal)?;
         call::execute(
             action,
             input,
@@ -161,5 +164,38 @@ impl Dispatcher<'_> {
             self.clock,
         )
         .map_err(DispatchError::Action)
+    }
+
+    /// Confinement of a proven `setup` / `inbox-triager` session (RG-136-1).
+    fn confined(&self, action: &str, principal: &Principal) -> Result<(), DispatchError> {
+        let Some(me) = principal.session().map(String::from) else {
+            return Ok(());
+        };
+        if !modules::ids(self.modules).contains(&"agents") {
+            return Ok(());
+        }
+        let refused = |r: arbitre_agents::session::Refused| {
+            DispatchError::Action(ActionError::refusal(r.id, r.message))
+        };
+        let view = ModuleStore::new(self.store, "agents", Author::Assistant, self.clock);
+        let act = DispatchError::Action;
+        let setup_role = match store::block_on(modules::is_setup(&view, Some(&me))).map_err(act)? {
+            Ok(v) => v,
+            // agents.* handlers verify the claim and record the refusal themselves
+            Err(e) if e.id() == "identity_mismatch" && action.starts_with("agents.") => {
+                return Ok(());
+            }
+            Err(e) => return Err(act(e)),
+        };
+        if setup_role {
+            return setup::check_allowed(action).map_err(refused);
+        }
+        match store::block_on(modules::role_of(&view, Some(&me)))
+            .map_err(act)?
+            .map_err(act)?
+        {
+            Some(role) => triage::check_confined(&role, action).map_err(refused),
+            None => Ok(()),
+        }
     }
 }

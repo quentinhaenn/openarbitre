@@ -288,6 +288,12 @@ pub(super) fn remaining(
     let mut blocks: Vec<Block> = Vec::new();
     for e in items(obj(list), "epics").iter().map(obj) {
         let (r, m) = (txt(e, "repo"), txt(e, "milestone"));
+        let p = txt(e, "project");
+        let dated = if p.is_empty() {
+            m.clone()
+        } else {
+            arbitre_agents::key::scoped(&p, &m)
+        };
         if (!repo.is_empty() && r != repo) || (!milestone.is_empty() && m != milestone) {
             continue;
         }
@@ -301,7 +307,7 @@ pub(super) fn remaining(
         let ms = &mut blocks[bi].milestones;
         let mi = ms.iter().position(|x| x.name == m).unwrap_or_else(|| {
             ms.push(Milestone {
-                target: dates.targets.get(&m).cloned(),
+                target: dates.targets.get(&dated).cloned(),
                 name: m,
                 count: Count::default(),
                 left: vec![],
@@ -415,7 +421,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let listed = epic_list("", &ctx.store, &self.data()?).await?;
+        let listed = epic_list("", "", ctx, &self.data()?).await?;
         let (repo, milestone) = (s(input, "repo"), s(input, "milestone"));
         let dates = super::dates::read(&ctx.store).await?;
         let Value::Object(mut out) = remaining(

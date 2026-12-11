@@ -55,6 +55,16 @@ pub fn ctx(tag: &str) -> Ctx {
 }
 
 impl Ctx {
+    /// Project `p` owns the test repository (ST-134: records belong to the project of their repo).
+    pub fn own_repo(&self) {
+        use arbitre_memory::ops::{self, Ctx as MemCtx};
+        let clock = SimClock::new(1_800_000_000_000);
+        let ctx = MemCtx::new(&clock, Author::UiUser, "declare");
+        let s = SqliteStore::open(&self.store, &Options::default()).unwrap();
+        let repos = [self.copy()];
+        ready(ops::set_project(&s, &ctx, "p", "employer", &repos)).unwrap();
+    }
+
     pub fn cmd(&self, args: &[&str], vars: &[(&str, &str)]) -> Command {
         let args = [args, &["--json"]].concat();
         let mut c = on(&self.store, &[], &args);

@@ -79,3 +79,48 @@ proptest! {
         prop_assert_eq!(strip_control(&s), s);
     }
 }
+
+// ST-134 RG-134-1: scoped keys.
+
+#[test]
+fn scoped_joins_the_project_hash_and_the_name() {
+    assert_eq!(scoped("mon-saas", "st-76"), "p-9ee5a2deb6734b3c/st-76");
+    assert_eq!(scoped("acme", "st-76"), "p-0724d383f4f6de0f/st-76");
+    assert_eq!(
+        scoped("acme", "st-76"),
+        format!("{}/st-76", id("p-", "acme"))
+    );
+    assert_ne!(scoped("acme", "st-76"), scoped("other", "st-76"));
+}
+
+#[test]
+fn the_name_is_kept_as_it_is() {
+    assert_eq!(scoped("acme", "v1/2 x.y"), "p-0724d383f4f6de0f/v1/2 x.y");
+    let long = "a".repeat(40);
+    for name in [long.as_str(), "st-1.sheet", "M1 / beta"] {
+        let key = scoped("acme", name);
+        assert_eq!(unscope(&key), (Some("p-0724d383f4f6de0f"), name));
+    }
+}
+
+#[test]
+fn unscope_reads_the_prefix_shape() {
+    assert_eq!(
+        unscope("p-0724d383f4f6de0f/v1/2 x.y"),
+        (Some("p-0724d383f4f6de0f"), "v1/2 x.y")
+    );
+    assert_eq!(unscope("st-1"), (None, "st-1"));
+    // a legacy milestone with `/` is not scoped
+    assert_eq!(unscope("a/b c"), (None, "a/b c"));
+    // not hex, uppercase, too short, too long, no name after the slash
+    for bad in [
+        "p-0724d383f4f6de0g/x",
+        "P-0724d383f4f6de0f/x",
+        "p-0724d383f4f6de0/x",
+        "p-0724d383f4f6de0f0/x",
+        "p-0724d383f4f6de0f",
+        "p-0724D383f4f6de0f/x",
+    ] {
+        assert_eq!(unscope(bad), (None, bad), "{bad}");
+    }
+}

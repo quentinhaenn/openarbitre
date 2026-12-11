@@ -21,6 +21,8 @@ struct Fx {
     store: SqliteStore,
     clock: SimClock,
     modules: Modules,
+    /// The repository each epic story was declared on (its size is written under its project).
+    story_repo: std::cell::RefCell<std::collections::HashMap<String, String>>,
 }
 
 fn fx(tag: &str, now: u64) -> Fx {
@@ -34,6 +36,7 @@ fn fx(tag: &str, now: u64) -> Fx {
         store,
         clock: SimClock::new(now),
         modules,
+        story_repo: Default::default(),
     }
 }
 
@@ -82,6 +85,7 @@ impl Fx {
             ("story", strs(stories)),
         ]);
         self.module("agents.epic.open", input);
+        self.note_repo(repo, stories);
         self.clock.advance(1);
     }
 
@@ -102,15 +106,46 @@ impl Fx {
             ("after", strs(after)),
         ]);
         self.module("agents.epic.open", input);
+        self.note_repo(repo, stories);
         self.clock.advance(1);
     }
 
+    fn note_repo(&self, repo: &str, stories: &[&str]) {
+        for st in stories {
+            let id = st.split('=').next().unwrap_or(st).to_lowercase();
+            self.story_repo.borrow_mut().insert(id, repo.to_string());
+        }
+    }
+
     fn size(&self, story: &str, size: &str) {
-        let w = vec![(
+        let name = story.to_lowercase();
+        let repo = self
+            .story_repo
+            .borrow()
+            .get(&name)
+            .cloned()
+            .unwrap_or_default();
+        let projects = crate::call::projects_of("agents", &self.store);
+        let same = crate::modules::foundation::memory::same_dir;
+        let owner = projects
+            .iter()
+            .find(|p| p.repos.iter().any(|r| same(r, &repo)))
+            .map(|p| p.name.clone());
+        let mut w = vec![(
             "chantier".to_string(),
-            story.to_lowercase(),
+            owner
+                .as_deref()
+                .map_or(name.clone(), |p| arbitre_agents::key::scoped(p, &name)),
             Change::field("size", size.as_bytes()),
         )];
+        if let Some(p) = owner {
+            let key = w[0].1.clone();
+            w.push((
+                "chantier".to_string(),
+                key,
+                Change::field("project", p.as_bytes()),
+            ));
+        }
         let view = ModuleStore::new(&self.store, "agents", Author::UiUser, &self.clock);
         block_on(view.apply(&w)).unwrap().unwrap();
     }
@@ -262,10 +297,20 @@ fn day_zero_offers_only_what_is_left_of_the_working_day() {
 }
 
 #[test]
-fn a_repository_of_no_project_is_its_own_pool_and_never_slows_the_employer() {
+fn a_repository_of_another_project_is_its_own_pool_and_never_slows_the_employer() {
     let f = fx("unset", TUE_09);
     let r = employer(&f);
     let loose = f.repo("loose");
+    let none = object([
+        ("name", s("x")),
+        ("title", s("x")),
+        ("milestone", s("m")),
+        ("repo", s(&loose)),
+        ("story", strs(&["ST-0=Zero"])),
+    ]);
+    let e = call(&f.env(), "agents.epic.open", none).unwrap_err();
+    assert_eq!(e.id(), "project_required");
+    f.project("loose-proj", "personal", &[&loose]);
     f.epic("a", "Loose", &loose, &["ST-9=Big"]);
     f.size("ST-9", "L");
     f.epic("b", "Cockpit", &r, &["ST-1=One"]);
@@ -274,7 +319,7 @@ fn a_repository_of_no_project_is_its_own_pool_and_never_slows_the_employer() {
     let out = f.read(&[]);
     let loose = milestone(&out, "Loose");
     assert!(field(loose, "finish").is_none());
-    assert_eq!(flags(loose), ["environment unset"]);
+    assert_eq!(flags(loose), ["no capacity"]);
     assert_eq!(
         txt(milestone(&out, "Cockpit"), "finish"),
         "2026-12-08",

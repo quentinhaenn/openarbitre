@@ -45,6 +45,7 @@ impl R {
     fn call(&self, name: &str, input: Value) -> Result<Value, ActionError> {
         self.clock.advance(1);
         let ctx = Context {
+            projects: &[],
             author: Author::CliUser,
             clock: &self.clock,
             store: self.view(),
@@ -413,6 +414,7 @@ fn calls_for(name: &str, n: usize) -> usize {
         .collect();
     ready(by_agents.apply_items(&[], &ops)).expect("batch");
     let ctx = Context {
+        projects: &[],
         author: Author::CliUser,
         clock: &clock,
         store: ModuleStore::new(&store, "plan", Author::CliUser, &clock),

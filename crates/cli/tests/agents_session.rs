@@ -43,6 +43,7 @@ struct Fx {
 
 fn fx(tag: &str) -> Fx {
     let c = ctx(tag);
+    c.own_repo();
     let dir = c.store.parent().unwrap().join("fake");
     std::fs::create_dir_all(&dir).unwrap();
     let bin = dir.join("claude");
@@ -275,12 +276,10 @@ fn a_start_makes_one_copy_one_branch_and_a_session_that_is_unknown_until_polled(
     assert_ne!(a["copy"], b["copy"]);
     assert_ne!(a["branch"], b["branch"]);
     assert_eq!(a["branch"], format!("oa/alpha/{ia}"));
-    assert!(
-        a["copy"]
-            .as_str()
-            .unwrap()
-            .ends_with(&format!("worktrees/alpha/{ia}"))
-    );
+    assert!(a["copy"].as_str().unwrap().ends_with(&format!(
+        "worktrees/{}/alpha/{ia}",
+        arbitre_agents::key::id("p-", "p")
+    )));
     assert!(
         std::path::Path::new(a["copy"].as_str().unwrap())
             .join("a.txt")

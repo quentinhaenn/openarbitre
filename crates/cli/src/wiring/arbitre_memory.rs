@@ -146,7 +146,7 @@ pub(super) fn seed(env: &Env<'_>) -> Result<String, ActionError> {
 }
 
 /// The same directory by canonical path (symlinks, trailing slash); otherwise the same text.
-pub(super) fn same_dir(a: &str, b: &str) -> bool {
+pub(crate) fn same_dir(a: &str, b: &str) -> bool {
     match (Path::new(a).canonicalize(), Path::new(b).canonicalize()) {
         (Ok(x), Ok(y)) => x == y,
         _ => a == b,

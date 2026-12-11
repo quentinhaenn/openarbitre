@@ -49,6 +49,8 @@ mod reply;
 mod roadmap;
 #[path = "agents_role.rs"]
 mod role;
+#[path = "agents_scope.rs"]
+mod scope;
 #[path = "agents_session.rs"]
 mod session;
 #[path = "agents_setup.rs"]

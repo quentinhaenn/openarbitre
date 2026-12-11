@@ -34,6 +34,7 @@ struct Fx {
 
 fn fx(tag: &str) -> Fx {
     let c = ctx(tag);
+    c.own_repo();
     let dir = c.store.parent().unwrap().join("fake");
     std::fs::create_dir_all(&dir).unwrap();
     let bin = dir.join("claude");
@@ -152,16 +153,16 @@ fn start_and_retire_are_hidden_and_refused_on_the_command_line_rows_7_73() {
     let help = support::run(&mut f.c.cmd(&["agents", "orchestrator", "--help"], &f.vars(&[])));
     let text = doc(&help)["data"]["help"].as_str().unwrap().to_string();
     let listed = |w: &str| text.lines().any(|l| l.trim_start().starts_with(w));
-    for shown in ["say", "list", "thread"] {
+    for shown in ["say", "list"] {
         assert!(listed(shown), "{shown} missing: {text}");
     }
-    for hidden in ["start", "retire"] {
+    for hidden in ["start", "retire", "thread"] {
         assert!(!listed(hidden), "{hidden} listed: {text}");
     }
 }
 
 #[test]
-fn a_proven_orchestrator_says_and_the_pilot_reads_row_33_35() {
+fn a_proven_orchestrator_says_and_lists_row_33_35() {
     let f = fx("say");
     let (a, token) = f.orchestrator("acme");
     let (story, story_token) = f.launch("alpha");
@@ -191,18 +192,6 @@ fn a_proven_orchestrator_says_and_the_pilot_reads_row_33_35() {
         code_of(&say(&a, "nope", "x")),
         (1, "identity_mismatch".into())
     );
-    // the pilot reads
-    let (code, d) = f.run(
-        &["agents", "orchestrator", "thread", "--project", "acme"],
-        &[],
-    );
-    assert_eq!(code, 0, "{d}");
-    let rows = d["messages"].as_array().unwrap();
-    assert_eq!(rows.len(), 1, "{d}");
-    assert_eq!(
-        (rows[0]["from"].as_str(), rows[0]["text"].as_str()),
-        (Some("orchestrator"), Some("Plan ready"))
-    );
     let (_, d) = f.run(&["agents", "orchestrator", "list"], &[]);
     let rows = d["orchestrators"].as_array().unwrap();
     assert_eq!(
@@ -212,7 +201,7 @@ fn a_proven_orchestrator_says_and_the_pilot_reads_row_33_35() {
 }
 
 #[test]
-fn no_proven_session_reads_the_thread_row_42() {
+fn no_session_and_sessions_are_refused_the_thread_row_42() {
     let f = fx("thread-forbidden");
     let (a, token) = f.orchestrator("acme");
     let (story, story_token) = f.launch("alpha");
@@ -220,10 +209,10 @@ fn no_proven_session_reads_the_thread_row_42() {
     for (id, t) in [(&a, &token), (&story, &story_token)] {
         assert_eq!(
             code_of(&f.as_session(&args, id, t)),
-            (1, "thread_forbidden".into())
+            (1, "pilot_only".into())
         );
     }
-    assert_eq!(f.run(&args, &[]).0, 0);
+    assert_eq!(code_of(&f.run(&args, &[])), (1, "pilot_only".into()));
 }
 
 #[test]

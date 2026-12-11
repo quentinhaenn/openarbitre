@@ -44,6 +44,7 @@ struct Fx {
 
 fn fx(tag: &str) -> Fx {
     let c = ctx(tag);
+    c.own_repo();
     let dir = c.store.parent().unwrap().join("fake");
     std::fs::create_dir_all(&dir).unwrap();
     let bin = dir.join("claude");
@@ -385,7 +386,14 @@ fn two_processes_ending_at_once_ask_one_question_and_return_once_prop_5() {
             .exists()
     );
     // the copy is kept and intact
-    let copy = f.c.store.parent().unwrap().join("worktrees/alpha").join(&a);
+    let copy =
+        f.c.store
+            .parent()
+            .unwrap()
+            .join("worktrees")
+            .join(arbitre_agents::key::id("p-", "p"))
+            .join("alpha")
+            .join(&a);
     assert!(copy.exists());
 }
 

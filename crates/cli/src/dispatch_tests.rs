@@ -1,7 +1,9 @@
 //! ST-107 T-2: the Dispatcher on a real store (CASE-107-5 to 107-11, plus the forecast's
 //! `plan.capacity.show` call). Test actions only: `arbitre.test.*`, `fake-a.*`.
 
-use arbitre_core::{ActionError, Category, Position, Principal, Store, Value};
+use arbitre_core::{
+    ActionError, Author, Category, Change, LocalChange, Position, Principal, RecordId, Store, Value,
+};
 
 use super::{DispatchError, Dispatcher};
 use crate::clock::SystemClock;
@@ -371,4 +373,62 @@ mod st109 {
         ]);
         assert_eq!(ok, want);
     }
+}
+
+const TOKEN: &str = "kg-token";
+
+/// Same token as `wiring/arbitre/kg_tests.rs`: set once, before any session is proven.
+fn use_token() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        // SAFETY: the value never changes; only token-proving tests read it.
+        unsafe { std::env::set_var("ARBITRE_SESSION_TOKEN", TOKEN) };
+    });
+}
+
+fn seed_session(f: &Fx, id: &str, role: &str) {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write;
+    let digest = Sha256::digest(TOKEN.as_bytes())
+        .iter()
+        .fold(String::new(), |mut a, b| {
+            let _ = write!(a, "{b:02x}");
+            a
+        });
+    let record = RecordId {
+        module: "agents".into(),
+        category: "session".into(),
+        id: id.into(),
+    };
+    let changes: Vec<LocalChange> = [("digest", digest.as_str()), ("role", role)]
+        .iter()
+        .map(|(k, v)| LocalChange {
+            record: record.clone(),
+            change: Change::field(k, v.as_bytes()),
+            author: Author::System,
+        })
+        .collect();
+    store::block_on(f.store.apply_local(1_000, &changes))
+        .expect("poll")
+        .expect("session record");
+}
+
+#[test]
+fn a_setup_session_is_refused_outside_its_list_by_the_dispatcher() {
+    use_token();
+    let f = fx("gate-setup");
+    seed_session(&f, "s-1", "setup");
+    let e = action_err(f.call(&agent("s-1"), "inbox.add", obj(&[("text", s("x"))])));
+    assert_eq!(e.id(), "setup_forbidden");
+}
+
+#[test]
+fn a_triager_is_refused_outside_its_four_by_the_dispatcher() {
+    use_token();
+    let f = fx("gate-triager");
+    seed_session(&f, "s-2", "inbox-triager");
+    let e = action_err(f.call(&agent("s-2"), "inbox.add", obj(&[("text", s("x"))])));
+    assert_eq!(e.id(), "triage_forbidden");
+    let listed = f.call(&agent("s-2"), "inbox.list", obj(&[]));
+    assert!(listed.is_ok(), "{listed:?}");
 }

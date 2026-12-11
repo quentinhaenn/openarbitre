@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 
+use arbitre_agents::key;
 use arbitre_agents::resource::same_path;
 use arbitre_core::{RecordState, Status, decode};
 
@@ -368,6 +369,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("milestone", "Milestone.", true),
         word("repo", "Repository path.", true),
         word("end", "End day, absent when none (ST-102).", false),
+        word(
+            "project",
+            "Project of the epic, empty for a legacy record.",
+            false,
+        ),
         prop("created_at", "Time, ms.", true, int()),
         prop("updated_at", "Time, ms.", true, int()),
         prop("stories_finished", "Stories finished.", true, int()),
@@ -420,7 +426,10 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         action(
             LIST,
             "Lists the declared epics.",
-            vec![word("epic", "Only this epic.", false)],
+            vec![
+                word("epic", "Only this epic.", false),
+                super::scope::project_input(),
+            ],
             vec![
                 word(
                     "reason",
@@ -441,7 +450,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ..mutating(action(
                 DROP,
                 "Drops an epic; work items and story files stay.",
-                vec![named("epic", "Epic name.")],
+                vec![named("epic", "Epic name."), super::scope::project_input()],
                 vec![
                     word("epic", "Epic.", true),
                     prop("dropped", "Always true.", true, Schema::Boolean),
@@ -476,7 +485,7 @@ type Progress = HashMap<String, Value>;
 /// Size the pilot gave each work item named after a story, by lowercase story name.
 type Sizes = HashMap<String, String>;
 
-fn epic_row(name: &str, e: &Epic, progress: &Progress, sizes: &Sizes) -> Value {
+fn epic_row(name: &str, project: &str, e: &Epic, progress: &Progress, sizes: &Sizes) -> Value {
     let t = |v: &str| Value::Str(v.into());
     let story = |s: &Story| {
         let deps: Vec<Value> = e
@@ -503,6 +512,7 @@ fn epic_row(name: &str, e: &Epic, progress: &Progress, sizes: &Sizes) -> Value {
     let n = stories.iter().filter(|(_, d)| *d).count();
     let mut f = vec![
         ("name", t(name)),
+        ("project", t(project)),
         ("title", t(&e.title)),
         ("milestone", t(&e.milestone)),
         ("repo", t(&e.repo)),
@@ -529,8 +539,8 @@ impl<R: arbitre_core::Repo> Agents<R> {
     ) -> Result<Output, ActionError> {
         match name {
             OPEN => self.epic_open(input, ctx).await,
-            LIST => epic_list(&s(input, "epic"), &ctx.store, &self.data()?).await,
-            _ => epic_drop(&s(input, "epic"), ctx).await,
+            LIST => epic_list(&s(input, "epic"), &s(input, "project"), ctx, &self.data()?).await,
+            _ => epic_drop(&s(input, "epic"), &s(input, "project"), ctx).await,
         }
     }
 
@@ -553,13 +563,19 @@ impl<R: arbitre_core::Repo> Agents<R> {
             return Err(Invalid("repo", "not an existing directory".into()).into());
         }
         let _lock = lock(&self.data()?)?;
-        let stored = present(ctx.store.state(CAT, &name).await.map_err(map_store)?);
+        let project = scope::project_of_repo(&scope::Registry(ctx.projects), &epic.repo)?;
+        scope::adopt_now(ctx).await?;
+        let key = key::scoped(&project, &name);
+        let mine = key::unscope(&key).0.map(str::to_string);
+        let stored = present(ctx.store.state(CAT, &key).await.map_err(map_store)?);
         let created = stored.is_none();
         if created {
             let n = ctx.store.records(CAT).await.map_err(map_store)?;
             let live = n
                 .iter()
-                .filter(|(_, st)| st.status == Status::Present)
+                .filter(|(k, st)| {
+                    st.status == Status::Present && key::unscope(k).0.map(str::to_string) == mine
+                })
                 .count();
             if live >= EPICS_MAX {
                 return Err(Invalid("name", "at most 50 epics; drop one first".into()).into());
@@ -584,18 +600,31 @@ impl<R: arbitre_core::Repo> Agents<R> {
         // a kept dependency on a story the new declaration dropped goes with it
         epic.after
             .retain(|(id, _)| epic.stories.iter().any(|s| s.id.eq_ignore_ascii_case(id)));
-        let mut others = vec![];
+        let (mut own, mut foreign) = (vec![], vec![]);
         for (n, st) in ctx.store.records(CAT).await.map_err(map_store)? {
-            if st.status == Status::Present {
-                others.extend(Epic::decode(|k| st.text(k)).ok().map(|e| (n, e)));
+            let (prefix, bare) = key::unscope(&n);
+            let decoded = Epic::decode(|k| st.text(k)).ok();
+            if st.status != Status::Present || n == key {
+                continue;
             }
+            let into = if prefix.map(str::to_string) == mine {
+                &mut own
+            } else {
+                &mut foreign
+            };
+            into.extend(decoded.map(|e| (bare.to_string(), e)));
         }
-        check_deps(&name, &epic, &others, !given.is_empty())?;
+        // a story of the project first; one it does not declare may wait on another project's
+        if check_deps(&name, &epic, &own, !given.is_empty()).is_err() {
+            own.append(&mut foreign);
+            check_deps(&name, &epic, &own, !given.is_empty())?;
+        }
         let mut fields = epic.fields();
         if created {
             fields.push(("end", String::new())); // a dropped name keeps its old fields in the store
         }
-        let w = record(CAT, &name, fields);
+        fields.push(("project", project));
+        let w = record(CAT, &key, fields);
         ctx.store.apply(&w).await.map_err(map_apply)?;
         let next = format!(
             "progress of a story is read from the work item named lower(id) and from {}/.ctdd/stories/<id>/",
@@ -611,47 +640,86 @@ impl<R: arbitre_core::Repo> Agents<R> {
     }
 }
 
-/// RG-ST63-2: read only; an undecodable record is listed in `unreadable`.
+/// RG-ST63-2: read only; an undecodable record is listed in `unreadable`. The pilot reads every
+/// project (`project` narrows), a session its own (RG-134-3).
 pub(super) async fn epic_list<S: Store>(
     only: &str,
-    view: &ModuleStore<'_, S>,
+    project: &str,
+    ctx: &Context<'_, S>,
     data: &Path,
 ) -> Result<Output, ActionError> {
+    let view = &ctx.store;
+    let who = scope::caller_project(ctx).await?;
+    let reg = scope::Registry(ctx.projects);
     let mut epics = Vec::new();
     let mut unreadable = Vec::new();
-    for (name, st) in view.records(CAT).await.map_err(map_store)? {
-        if st.status != Status::Present || (!only.is_empty() && name != only) {
+    let held = scope::rows(view, &reg, scope::Scope::of(&who), CAT).await?;
+    for r in held {
+        let off =
+            (!only.is_empty() && r.name != only) || (!project.is_empty() && r.project != project);
+        if off {
             continue;
         }
+        let st = r.state;
         match Epic::decode(|k| st.text(k)) {
-            Ok(e) => epics.push((e.created_at, name, e)),
+            Ok(e) => epics.push((e.created_at, r.name, r.project, e)),
             Err(field) => {
                 let reason = Value::Str(format!("{field} does not decode"));
-                unreadable.push(object([("record", Value::Str(name)), ("reason", reason)]));
+                unreadable.push(object([("record", Value::Str(r.name)), ("reason", reason)]));
             }
         }
     }
-    epics.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
-    let (progress, reason) = read_progress(epics.iter().map(|(.., e)| &e.repo), view, data).await;
-    let mut sizes = Sizes::new();
-    for s in epics.iter().flat_map(|(.., e)| &e.stories) {
-        let key = s.id.to_lowercase();
-        let st = view
-            .state(super::chantier::CAT, &key)
-            .await
-            .map_err(map_store)?;
-        if let Some(z) = present(st).and_then(|st| st.text("size")) {
-            sizes.insert(key, z);
+    epics.sort_by(|a, b| (a.0, &a.1, &a.2).cmp(&(b.0, &b.1, &b.2)));
+    let mut by_project: std::collections::BTreeMap<String, (Progress, Option<String>)> =
+        Default::default();
+    let mut sizes = std::collections::BTreeMap::new();
+    for p in epics
+        .iter()
+        .map(|(.., p, _)| p.clone())
+        .collect::<std::collections::BTreeSet<_>>()
+    {
+        let repos = epics
+            .iter()
+            .filter(|(.., q, _)| *q == p)
+            .map(|(.., e)| &e.repo);
+        let scoped = (!p.is_empty()).then_some(p.as_str());
+        by_project.insert(
+            p.clone(),
+            read_progress(repos, view, data, &reg, scoped).await,
+        );
+        let mut z = Sizes::new();
+        for s in epics
+            .iter()
+            .filter(|(.., q, _)| *q == p)
+            .flat_map(|(.., e)| &e.stories)
+        {
+            let name = s.id.to_lowercase();
+            let key = if p.is_empty() {
+                name.clone()
+            } else {
+                key::scoped(&p, &name)
+            };
+            let cat = super::chantier::CAT;
+            let mut st = present(view.state(cat, &key).await.map_err(map_store)?);
+            if st.is_none() && scope::ProjectOf::count(&reg) == 1 {
+                // the one project holds a legacy record until its first write adopts it
+                st = present(view.state(cat, &name).await.map_err(map_store)?);
+            }
+            if let Some(v) = st.and_then(|st| st.text("size")) {
+                z.insert(name, v);
+            }
         }
+        sizes.insert(p, z);
     }
     let rows = epics
         .iter()
-        .map(|(_, n, e)| epic_row(n, e, &progress, &sizes))
+        .map(|(_, n, p, e)| epic_row(n, p, e, &by_project[p].0, &sizes[p]))
         .collect();
     let mut out = vec![
         ("epics", Value::List(rows)),
         ("unreadable", Value::List(unreadable)),
     ];
+    let reason = by_project.values().find_map(|(_, r)| r.clone());
     out.extend(reason.map(|r| ("reason", Value::Str(r))));
     Ok(object(out))
 }
@@ -662,6 +730,8 @@ async fn read_progress<'a, S: Store>(
     epic_repos: impl Iterator<Item = &'a String>,
     view: &ModuleStore<'_, S>,
     data: &Path,
+    reg: &scope::Registry<'_>,
+    project: Option<&str>,
 ) -> (Progress, Option<String>) {
     let mut repos: Vec<PathBuf> = Vec::new();
     for r in epic_repos {
@@ -675,7 +745,8 @@ async fn read_progress<'a, S: Store>(
     }
     let cut = repos.len().saturating_sub(REPOS_MAX);
     repos.truncate(REPOS_MAX);
-    match super::progress::rows(view, data, &repos).await {
+    let pilot = scope::Scope::Pilot;
+    match super::progress::rows(view, data, &repos, reg, pilot, project).await {
         Ok(rows) => {
             let note = (cut > 0)
                 .then(|| format!("progress not read for {cut} repositories beyond the first 20"));
@@ -689,15 +760,18 @@ async fn read_progress<'a, S: Store>(
 }
 
 /// RG-ST63-4: deletes the record only.
-async fn epic_drop<S: Store>(name: &str, ctx: &Context<'_, S>) -> Result<Output, ActionError> {
-    let known = present(ctx.store.state(CAT, name).await.map_err(map_store)?);
-    if known.is_none() {
+async fn epic_drop<S: Store>(
+    name: &str,
+    project: &str,
+    ctx: &Context<'_, S>,
+) -> Result<Output, ActionError> {
+    let Some((key, _)) = scope::write_target(ctx, CAT, name, project).await? else {
         return Err(ActionError::refusal(
             "epic_unknown",
             format!("no epic {name:?}"),
         ));
-    }
-    let gone = vec![(CAT.to_string(), name.to_string(), Change::Delete)];
+    };
+    let gone = vec![(CAT.to_string(), key, Change::Delete)];
     ctx.store.apply(&gone).await.map_err(map_apply)?;
     Ok(object([
         ("epic", Value::Str(name.into())),

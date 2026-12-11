@@ -243,6 +243,18 @@ fn resume_error(e: &LaunchError) -> ActionError {
     }
 }
 
+/// The other sessions of `rec`'s work item in `rec`'s project (ST-134 INV-134-1).
+pub(super) fn siblings<'a>(
+    all: &'a [Rec],
+    rec: &Rec,
+    projects: &impl super::scope::ProjectOf,
+) -> Vec<&'a Rec> {
+    all.iter()
+        .filter(|r| r.chantier == rec.chantier && r.id != rec.id)
+        .filter(|r| super::scope::same_scope(projects, &r.repo, &rec.repo))
+        .collect()
+}
+
 impl<R: arbitre_core::Repo> Agents<R> {
     pub(super) fn can_push(&self) -> bool {
         let caps = self.launcher.capabilities();
@@ -270,7 +282,11 @@ impl<R: arbitre_core::Repo> Agents<R> {
             .ok_or_else(|| refuse("session_unknown", format!("{id} is not a started session")))?;
         // ST-78: a setup session is started again, never resumed nor woken
         check_no_resume(&rec.role).map_err(|r| refuse(r.id, r.message))?;
-        if by.is_some_and(|b| b.chantier != rec.chantier) {
+        let reg = super::scope::Registry(ctx.projects);
+        let other = |b: &Rec| {
+            b.chantier != rec.chantier || !super::scope::same_scope(&reg, &b.repo, &rec.repo)
+        };
+        if by.is_some_and(other) {
             return Err(refuse(
                 "resume_not_allowed",
                 "a session resumes only its own chantier's sessions",
@@ -295,14 +311,16 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 format!("the working copy {} no longer exists", rec.copy),
             ));
         }
-        if let Some(st) = super::chantier::load(&ctx.store, &rec.chantier).await? {
+        if let Some(st) =
+            super::chantier::load_of(&ctx.store, &reg, &rec.repo, &rec.chantier).await?
+        {
             st.rec
                 .launch_allowed(&rec.role)
                 .map_err(|r| r.to_action_error())?;
         }
-        let live = all
-            .iter()
-            .filter(|r| r.chantier == rec.chantier && !r.released && r.id != rec.id)
+        let live = siblings(&all, rec, &reg)
+            .into_iter()
+            .filter(|r| !r.released)
             .filter(|r| live_of(r).live())
             .count();
         check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;

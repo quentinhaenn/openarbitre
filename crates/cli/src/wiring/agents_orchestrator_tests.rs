@@ -86,6 +86,7 @@ impl O {
         self.clock.advance(1);
         let author = Author::UiUser;
         Context {
+            projects: super::super::chantier::tests::one_world(vec!["/r".into()]),
             author,
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", author, &self.clock),
@@ -210,14 +211,18 @@ impl O {
     fn hand_over(&self, chantier: &str) {
         use super::super::chantier::{load, writes};
         let ctx = self.ctx();
-        let Some(st) = block_on(load(&ctx.store, chantier)).unwrap().unwrap() else {
+        let key = arbitre_agents::key::scoped("p", chantier);
+        let Some(st) = block_on(load(&ctx.store, &key)).unwrap().unwrap() else {
             return;
         };
         let mut rec = st.rec;
         rec.phases[0].round += 1;
-        block_on(ctx.store.apply(&writes(chantier, &rec, vec![])))
-            .unwrap()
-            .unwrap();
+        block_on(
+            ctx.store
+                .apply(&writes(&key, &rec, vec![("project", "p".into())])),
+        )
+        .unwrap()
+        .unwrap();
     }
 
     fn story(&self, chantier: &str) -> Result<Value, ActionError> {
@@ -326,6 +331,7 @@ fn two_starts_at_once_leave_one_session_row_6() {
             let agents = agents_on(&dir, &sim);
             let author = Author::UiUser;
             let ctx = Context {
+                projects: super::super::chantier::tests::one_world(vec!["/r".into()]),
                 author,
                 clock: &clock,
                 store: ModuleStore::new(&store, "agents", author, &clock),
@@ -350,12 +356,13 @@ fn two_starts_at_once_leave_one_session_row_6() {
 }
 
 #[test]
-fn only_the_pilot_has_start_and_retire_row_7_73() {
+fn only_the_pilot_has_start_retire_and_thread() {
     let d = Module::<arbitre_sqlite::SqliteStore>::actions(&o("catalogue").agents);
     let pilot_only = |n: &str| d.iter().find(|a| a.name == n).expect(n).pilot_only;
     assert!(pilot_only("agents.orchestrator.start"));
     assert!(pilot_only("agents.orchestrator.retire"));
-    for open in ["say", "list", "thread"] {
+    assert!(pilot_only("agents.orchestrator.thread"));
+    for open in ["say", "list"] {
         assert!(
             !pilot_only(&format!("agents.orchestrator.{open}")),
             "{open}"
@@ -453,7 +460,8 @@ fn no_phase_and_no_cap_apply_to_it_and_it_counts_for_no_work_item_rows_10_11() {
     assert_eq!(refused(f.story("alpha")), "session_cap_reached");
     let id = f.started(ACME);
     assert_eq!(f.field("session", &id, "role"), "orchestrator");
-    assert_eq!(f.ids("chantier"), ["alpha"], "only the story has a record");
+    let alpha = arbitre_agents::key::scoped("p", "alpha");
+    assert_eq!(f.ids("chantier"), [alpha], "only the story has a record");
     // it is in no story's count: one more place in another work item
     f.story("beta").unwrap();
     f.story("beta").unwrap();

@@ -70,6 +70,7 @@ impl Fx {
     fn session_in(&self, id: &str, c: &str, copy: &str, state: &str, tool_ref: &str) {
         for (k, v) in [
             ("chantier", c),
+            ("repo", &self.repo_of(c)),
             ("role", "reviewer"),
             ("copy", copy),
             ("state", state),
@@ -84,7 +85,9 @@ impl Fx {
 
     /// A copy of `c`: a worktree of `/r` at `head`, `bytes` of files, a stopped session.
     fn copy(&self, c: &str, id: &str, head: &str, bytes: usize) -> String {
-        let path = self.dir.join(format!("worktrees/{c}/{id}"));
+        let data = self.dir.to_string_lossy();
+        let path =
+            std::path::PathBuf::from(arbitre_agents::session::scoped_copy_path(&data, "p", c, id));
         std::fs::create_dir_all(&path).unwrap();
         std::fs::write(path.join("f"), vec![b'x'; bytes]).unwrap();
         let p = path.display().to_string();
@@ -581,6 +584,7 @@ fn ended_by(principal: arbitre_core::Principal) -> String {
     f.clock.advance(1);
     let author = Author::UiUser;
     let ctx = Context {
+        projects: super::super::chantier::tests::one_world(vec!["/r".into()]),
         author,
         clock: &f.clock,
         store: ModuleStore::new(&f.store, "agents", author, &f.clock),

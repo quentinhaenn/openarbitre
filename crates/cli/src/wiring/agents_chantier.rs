@@ -9,7 +9,7 @@ use arbitre_agents::chantier::{
     validate_cycle,
 };
 use arbitre_agents::cycle::{Facts, FileFact, Size, Zone, propose};
-use arbitre_agents::key::id;
+use arbitre_agents::key::{self, id};
 use arbitre_agents::machine::next_launch;
 use arbitre_agents::pilot::Extension;
 use arbitre_agents::precheck::{
@@ -19,7 +19,7 @@ use arbitre_agents::refusal::{
     CHANGED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, LAUNCH_EXISTS, PHASE_CYCLE_INVALID,
     PHASE_INVALID, PHASE_TRANSITION_REFUSED, PRECHECK_FAILED, REVIEW_SET, Refusal,
 };
-use arbitre_agents::resource::chantier_of_path;
+use arbitre_agents::resource::scoped_chantier_of_path;
 use arbitre_agents::session::valid_name;
 use arbitre_agents::sheet::parse_sheet;
 use arbitre_agents::wake::{PushKind, push_text};
@@ -108,6 +108,11 @@ fn show_out() -> Vec<Property> {
     vec![
         word("chantier", "Work item.", true),
         word(
+            "project",
+            "Project of the work item, empty for a legacy record.",
+            false,
+        ),
+        word(
             "cycle",
             "enforced, or `no cycle` (created before ST-39).",
             true,
@@ -169,12 +174,17 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             true,
         ),
         word("review", "Main review, if given.", true),
+        word(
+            "project",
+            "Project of the work item, empty for a legacy record.",
+            false,
+        ),
     ];
     vec![
         action(
             SHOW,
             "Shows the phases of a work item.",
-            vec![name()],
+            vec![name(), super::scope::project_input()],
             show_out(),
         ),
         action(
@@ -268,7 +278,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         pilot(action(
             REOPEN,
             "Sends a work item back to a phase; later phases close.",
-            vec![name(), named("phase", "A validated or current phase.")],
+            vec![
+                name(),
+                named("phase", "A validated or current phase."),
+                super::scope::project_input(),
+            ],
             vec![
                 word("chantier", "Work item.", true),
                 word("current", "Current phase.", true),
@@ -287,7 +301,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         pilot(action(
             AMEND,
             "Replaces the phases that are not validated.",
-            vec![name(), phases()],
+            vec![name(), phases(), super::scope::project_input()],
             vec![
                 word("chantier", "Work item.", true),
                 word("current", "Current phase.", true),
@@ -311,6 +325,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             vec![
                 name(),
                 named("locator", "Review `owner/repo#n` or its URL."),
+                super::scope::project_input(),
             ],
             vec![
                 word("chantier", "Work item.", true),
@@ -342,6 +357,10 @@ struct Sent {
 
 /// A work item as stored: the rules' part and the wiring's.
 pub(super) struct Stored {
+    /// The record's key (`p-<hex>/<name>`, or the bare name when legacy).
+    pub(super) key: String,
+    /// Its project, empty when legacy.
+    pub(super) project: String,
     pub(super) rec: Chantier,
     pub(super) repo: String,
     pub(super) source: String,
@@ -353,6 +372,52 @@ pub(super) struct Stored {
     /// Launches and reopenings of `da` and `code` already spent when the pilot last extended the cap (RG-76-6).
     pub(super) cap_da: usize,
     pub(super) cap_code: usize,
+}
+
+/// The work item `name` the caller may read (`project` picks between projects).
+pub(super) async fn read_stored<S: Store>(
+    ctx: &Context<'_, S>,
+    name: &str,
+    project: &str,
+) -> Result<Option<Stored>, ActionError> {
+    match scope::read(ctx, CAT, name, project).await? {
+        Some((key, _)) => load(&ctx.store, &key).await,
+        None => Ok(None),
+    }
+}
+
+/// The work item `name` of a session on `repo`: its project's record, else the legacy one.
+pub(super) async fn load_of<S: Store>(
+    view: &ModuleStore<'_, S>,
+    reg: &scope::Registry<'_>,
+    repo: &str,
+    name: &str,
+) -> Result<Option<Stored>, ActionError> {
+    if let Some(st) = load(view, &key_of(reg, repo, name)).await? {
+        return Ok(Some(st));
+    }
+    load(view, name).await
+}
+
+/// `read_stored` for a write: legacy adoption first, a legacy record that stayed is refused.
+pub(super) async fn write_stored<S: Store>(
+    ctx: &Context<'_, S>,
+    name: &str,
+    project: &str,
+) -> Result<Option<Stored>, ActionError> {
+    match scope::write_target(ctx, CAT, name, project).await? {
+        Some((key, _)) => load(&ctx.store, &key).await,
+        None => Ok(None),
+    }
+}
+
+/// `project` field of a record written under a scoped key.
+pub(super) fn with_project<'a>(
+    mut extra: Vec<(&'a str, String)>,
+    project: &str,
+) -> Vec<(&'a str, String)> {
+    extra.push(("project", project.to_string()));
+    extra
 }
 
 fn present(st: Option<RecordState>) -> Option<RecordState> {
@@ -376,6 +441,8 @@ pub(super) async fn load<S: Store>(
     };
     let t = |k: &str| st.text(k).unwrap_or_default();
     Ok(Some(Stored {
+        key: name.to_string(),
+        project: t("project"),
         rec,
         repo: t("repo"),
         source: t("cycle_source"),
@@ -518,6 +585,7 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
     let warnings = last.map_or(Vec::new(), |e| e.warnings.iter().map(|w| text(w)).collect());
     object([
         ("chantier", text(name)),
+        ("project", text(&st.project)),
         ("cycle", text("enforced")),
         ("source", text(&st.source)),
         ("current", text(&current_name(&st.rec))),
@@ -566,21 +634,48 @@ fn no_cycle(name: &str) -> Output {
     ])
 }
 
+/// A work item a gesture is tied to: its exact record key, or only the name it declared.
+pub(super) struct Tie {
+    key: Option<String>,
+    name: String,
+}
+
+impl Tie {
+    fn is(&self, key: &str) -> bool {
+        self.key
+            .as_deref()
+            .map_or_else(|| key::unscope(key).1 == self.name, |k| k == key)
+    }
+}
+
+/// The key of the work item `name` of a session on `repo`.
+pub(super) fn key_of(reg: &scope::Registry<'_>, repo: &str, name: &str) -> String {
+    scope::ProjectOf::of_repo(reg, repo).map_or_else(|| name.to_string(), |p| key::scoped(&p, name))
+}
+
 /// Sessions' and gestures' work items a gesture is tied to (RG-ST39-2.1): its verified
 /// depositor's, its copy's marker, the one it declared.
-fn tied(data: &Path, ext: &Extension, sessions: &[Rec]) -> Vec<String> {
+fn tied(data: &Path, ext: &Extension, sessions: &[Rec], reg: &scope::Registry<'_>) -> Vec<Tie> {
     let mut out = Vec::new();
     if ext.verified
         && let Some(r) = sessions.iter().find(|r| r.id == ext.session)
     {
-        out.push(r.chantier.clone());
+        let key = Some(key_of(reg, &r.repo, &r.chantier));
+        out.push(Tie {
+            key,
+            name: r.chantier.clone(),
+        });
     }
-    out.extend(chantier_of_path(&data.to_string_lossy(), &ext.copy));
+    if let Some((prefix, name)) = scoped_chantier_of_path(&data.to_string_lossy(), &ext.copy) {
+        let key = Some(prefix.map_or_else(|| name.clone(), |p| format!("{p}/{name}")));
+        out.push(Tie { key, name });
+    }
     if valid_name(&ext.chantier) {
-        out.push(ext.chantier.clone());
+        out.push(Tie {
+            key: None,
+            name: ext.chantier.clone(),
+        });
     }
-    out.sort();
-    out.dedup();
     out
 }
 
@@ -1000,10 +1095,13 @@ impl<R: arbitre_core::Repo> Agents<R> {
             return Ok(none);
         };
         let all = recs(&ctx.store).await?;
-        let Some(r) = all
-            .iter()
-            .find(|r| r.id == who && r.chantier == name && !r.copy.is_empty())
-        else {
+        let reg = scope::Registry(ctx.projects);
+        let Some(r) = all.iter().find(|r| {
+            r.id == who
+                && r.chantier == name
+                && scope::is_of(&reg, &r.repo, &st.project)
+                && !r.copy.is_empty()
+        }) else {
             return Ok(none);
         };
         let Ok(commit) = self.repo.head(&r.copy).await else {
@@ -1029,14 +1127,14 @@ impl<R: arbitre_core::Repo> Agents<R> {
     ) -> Result<Output, ActionError> {
         let c = s(input, "chantier");
         match name {
-            SHOW => match load(&ctx.store, &c).await? {
+            SHOW => match read_stored(ctx, &c, &s(input, "project")).await? {
                 Some(st) => {
                     let sheet = self.sheet_view(ctx, &c, &st, Size::L).await?;
                     Ok(show_of(&c, &st, &sheet))
                 }
                 None => Ok(no_cycle(&c)),
             },
-            LIST => list_chantiers(&ctx.store).await,
+            LIST => list_chantiers(ctx).await,
             SUBMIT => self.submit(&c, ctx).await,
             DECIDE => {
                 let ask = Ask {
@@ -1052,24 +1150,29 @@ impl<R: arbitre_core::Repo> Agents<R> {
             }
             REOPEN => {
                 let phase = s(input, "phase");
+                let p = s(input, "project");
                 let next = self
-                    .transition(ctx, &c, |r, now| r.reopen(&phase, now))
+                    .transition(ctx, &c, &p, |r, now| r.reopen(&phase, now))
                     .await?;
                 let mut out = moved(&c, &next);
-                let repo = load(&ctx.store, &c).await?.map(|s| s.repo);
+                let repo = read_stored(ctx, &c, &p).await?.map(|s| s.repo);
                 self.launch_next(ctx, &c, &repo.unwrap_or_default(), &next, &mut out)
                     .await;
                 Ok(out)
             }
             AMEND => {
                 let list = parse_specs(&strings(input, "phase")).map_err(to_error)?;
+                let p = s(input, "project");
                 let next = self
-                    .transition(ctx, &c, |r, now| r.amend(&list, now))
+                    .transition(ctx, &c, &p, |r, now| r.amend(&list, now))
                     .await?;
                 Ok(moved(&c, &next))
             }
             CYCLE_SET => cycle_set(&s(input, "repo"), &strings(input, "phase"), ctx).await,
-            _ => self.review(&c, &s(input, "locator"), ctx).await,
+            _ => {
+                let (locator, p) = (s(input, "locator"), s(input, "project"));
+                self.review(&c, &locator, &p, ctx).await
+            }
         }
     }
 
@@ -1079,11 +1182,14 @@ impl<R: arbitre_core::Repo> Agents<R> {
         &self,
         ctx: &Context<'_, S>,
         name: &str,
+        project: &str,
         run: impl FnOnce(&Chantier, u64) -> Result<Step, Refusal>,
     ) -> Result<Chantier, ActionError> {
         let data = self.data()?;
         let _lock = lock(&data)?;
-        let st = load(&ctx.store, name).await?.ok_or_else(unknown_chantier)?;
+        let st = write_stored(ctx, name, project)
+            .await?
+            .ok_or_else(unknown_chantier)?;
         let step = run(&st.rec, ctx.clock.now()).map_err(to_error)?;
         self.write_step(ctx, name, &data, &st, &step).await?;
         Ok(step.next)
@@ -1137,15 +1243,15 @@ impl<R: arbitre_core::Repo> Agents<R> {
     ) -> Result<(Output, Chantier, String), ActionError> {
         let data = self.data()?;
         let _lock = lock(&data)?;
-        let st = load(&ctx.store, name).await?.ok_or_else(unknown_chantier)?;
+        let st = write_stored(ctx, name, &ask.project)
+            .await?
+            .ok_or_else(unknown_chantier)?;
+        let reg = scope::Registry(ctx.projects);
+        let of = |r: &Rec| r.chantier == name && scope::is_of(&reg, &r.repo, &st.project);
         let now = ctx.clock.now();
         let sessions = recs_now(&ctx.store, &data, now).await?;
-        let mine = || {
-            sessions
-                .iter()
-                .filter(|(r, _)| r.chantier == name && !r.released)
-        };
-        let ran = sessions.iter().any(|(r, _)| r.chantier == name);
+        let mine = || sessions.iter().filter(|(r, _)| of(r) && !r.released);
+        let ran = sessions.iter().any(|(r, _)| of(r));
         let idle = ran && mine().all(|(_, s)| !s.live());
         let on_sheet = st.rec.current().is_some_and(|i| {
             let p = &st.rec.phases[i];
@@ -1191,7 +1297,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             if !ask.size.is_empty() {
                 fields.push(("size", ask.size.clone())); // read by the forecast (ST-86)
             }
-            extra = record(CAT, name, fields);
+            extra = record(CAT, &st.key, fields);
             let confirm = Confirm {
                 light,
                 lightened,
@@ -1216,7 +1322,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             let spent = |p: &str| {
                 sessions
                     .iter()
-                    .filter(|(r, _)| r.chantier == name && r.phase == p)
+                    .filter(|(r, _)| of(r) && r.phase == p)
                     .count()
             };
             let reopened = |p: &str| {
@@ -1232,11 +1338,11 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 _ => None,
             };
             if let Some((k, n)) = field {
-                extra.extend(record(CAT, name, vec![(k, n.to_string())]));
+                extra.extend(record(CAT, &st.key, vec![(k, n.to_string())]));
             }
         }
         let mut sent = self
-            .note_push(ctx, name, &ask.project, &st.rec, &step.next, now)
+            .note_push(ctx, name, &st, &ask.project, &step.next, now)
             .await?;
         sent.writes.extend(extra);
         self.write_step_with(ctx, name, &data, &st, &step, sent.writes)
@@ -1256,11 +1362,13 @@ impl<R: arbitre_core::Repo> Agents<R> {
         &self,
         ctx: &Context<'_, S>,
         name: &str,
+        st: &Stored,
         project: &str,
-        before: &Chantier,
         after: &Chantier,
         now: u64,
     ) -> Result<Sent, ActionError> {
+        let before = &st.rec;
+        let reg = scope::Registry(ctx.projects);
         let none = Sent::default();
         let Some(e) = after
             .history
@@ -1274,8 +1382,12 @@ impl<R: arbitre_core::Repo> Agents<R> {
         }
         let all = recs(&ctx.store).await?;
         let submitter = before.submitter(&e.phase).and_then(|who| {
-            all.iter()
-                .find(|r| r.id == who && r.chantier == name && !r.released)
+            all.iter().find(|r| {
+                r.id == who
+                    && r.chantier == name
+                    && scope::is_of(&reg, &r.repo, &st.project)
+                    && !r.released
+            })
         });
         let (rec, to) = match of_project(&all, project) {
             Some(o) => (o, "orchestrator"),
@@ -1323,7 +1435,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let mut ops = close_item(&items, &st.decision);
         let mut decision = String::new();
         if let Some(d) = &step.open {
-            decision = d.item_id(name);
+            decision = d.item_id(&st.key);
             ops.push(ItemOp::Create {
                 id: Some(decision.clone()),
                 kind: ItemType::PendingDecision,
@@ -1336,10 +1448,11 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 options: d.options.clone(),
             });
         }
-        let mut own = writes(name, &step.next, vec![("decision", decision)]);
+        let fields = with_project(vec![("decision", decision)], &st.project);
+        let mut own = writes(&st.key, &step.next, fields);
         own.extend(extra);
         if !step.next.all_validated() {
-            own.extend(self.withdraw(ctx, data, name, &items).await?);
+            own.extend(self.withdraw(ctx, data, &st.key, &items).await?);
         }
         pilot::write(ctx, &own, &ops).await
     }
@@ -1350,10 +1463,11 @@ impl<R: arbitre_core::Repo> Agents<R> {
         &self,
         ctx: &Context<'_, S>,
         data: &Path,
-        name: &str,
+        key: &str,
         items: &[Item],
     ) -> Result<Vec<(String, String, Change)>, ActionError> {
         let sessions = recs(&ctx.store).await?;
+        let reg = scope::Registry(ctx.projects);
         let mut out = Vec::new();
         for (gid, st) in ctx.store.records("gesture").await.map_err(map_store)? {
             let active = items
@@ -1361,7 +1475,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 .any(|i| i.id == gid && i.stored == StoredStatus::Active);
             let ext = Extension::read(|k| st.text(k));
             let held = st.text("authorized").is_some_and(|a| !a.is_empty());
-            let mine = tied(data, &ext, &sessions).iter().any(|c| c == name);
+            let mine = tied(data, &ext, &sessions, &reg).iter().any(|t| t.is(key));
             if active && held && !ext.executing && ext.scope == "merge" && mine {
                 out.extend(pilot::fields(&gid, vec![("authorized", String::new())]));
             }
@@ -1394,11 +1508,13 @@ impl<R: arbitre_core::Repo> Agents<R> {
         name: &str,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let before = load(&ctx.store, name).await?.ok_or_else(unknown_chantier)?;
+        let before = write_stored(ctx, name, "")
+            .await?
+            .ok_or_else(unknown_chantier)?;
         let phase = current_name(&before.rec);
         let (base, warnings) = self.check_submit(by, name, &before, &phase).await?;
         let next = self
-            .transition(ctx, name, |r, now| {
+            .transition(ctx, name, "", |r, now| {
                 r.submit_with(&by.role, &by.id, &base, &warnings, now)
             })
             .await?;
@@ -1554,6 +1670,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         &self,
         name: &str,
         locator: &str,
+        project: &str,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let ok = !locator.is_empty()
@@ -1566,7 +1683,9 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let by = caller(&ctx.store, ctx.principal.session()).await?;
         let data = self.data()?;
         let _lock = lock(&data)?;
-        let st = load(&ctx.store, name).await?.ok_or_else(unknown_chantier)?;
+        let st = write_stored(ctx, name, project)
+            .await?
+            .ok_or_else(unknown_chantier)?;
         st.rec.live().map_err(to_error)?;
         if let Some(b) = &by {
             let moved = !st.rec.review.is_empty() && st.rec.review != locator;
@@ -1575,7 +1694,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 return Err(to_error(Refusal::new(REVIEW_SET, "locator", why)));
             }
         }
-        let w = record(CAT, name, vec![("review", locator.to_string())]);
+        let w = record(CAT, &st.key, vec![("review", locator.to_string())]);
         ctx.store.apply(&w).await.map_err(map_apply)?;
         Ok(object([
             ("chantier", Value::Str(name.into())),
@@ -1594,12 +1713,19 @@ impl<R: arbitre_core::Repo> Agents<R> {
         repo: &str,
         role: &str,
     ) -> Result<Gate, ActionError> {
-        if let Some(st) = load(&ctx.store, name).await? {
+        let reg = scope::Registry(ctx.projects);
+        let project = scope::project_of_repo(&reg, repo)?;
+        scope::adopt_now(ctx).await?;
+        let key = key::scoped(&project, name);
+        if let Some(st) = load(&ctx.store, &key).await? {
             st.rec.launch_allowed(role).map_err(to_error)?;
             let i = st.rec.current().unwrap_or_default();
             let (phase, round) = (st.rec.phases[i].name.clone(), st.rec.phases[i].round + 1);
             let all = recs(&ctx.store).await?;
-            let mine = || all.iter().filter(|r| r.chantier == name);
+            let mine = || {
+                all.iter()
+                    .filter(|r| r.chantier == name && scope::is_of(&reg, &r.repo, &project))
+            };
             if mine().any(|r| r.phase == phase && r.round == round) {
                 let why = format!("{phase} round {round} of {name} already has a session");
                 return Err(to_error(Refusal::new(LAUNCH_EXISTS, "phase", why)));
@@ -1619,7 +1745,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 let mut c = st.rec.clone();
                 c.alert = Alert::CapReached;
                 ctx.store
-                    .apply(&writes(name, &c, vec![]))
+                    .apply(&writes(&key, &c, with_project(vec![], &project)))
                     .await
                     .map_err(map_apply)?;
                 let why =
@@ -1641,44 +1767,69 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("cycle_source", source.to_string()),
             ("decision", String::new()),
             ("created_at", now.to_string()),
+            ("project", project),
         ];
         let phase = rec.phases[0].name.clone();
         Ok(Gate {
-            writes: writes(name, &rec, extra),
+            writes: writes(&key, &rec, extra),
             phase,
             round: 1,
         })
     }
 
-    /// A failed launch deletes the record it created when no session references the work item.
+    /// A failed launch deletes the record `key` it created when no session of its project
+    /// references the work item.
     pub(super) async fn forget_chantier<S: Store>(
         &self,
         ctx: &Context<'_, S>,
-        name: &str,
+        key: &str,
         data: &Path,
     ) -> Result<(), ActionError> {
         let _lock = lock(data)?;
-        if recs(&ctx.store).await?.iter().any(|r| r.chantier == name) {
+        let reg = scope::Registry(ctx.projects);
+        let (prefix, name) = key::unscope(key);
+        let held = |r: &Rec| {
+            let of = scope::ProjectOf::of_repo(&reg, &r.repo);
+            r.chantier == name && of.map(|p| key::id("p-", &p)).as_deref() == prefix
+        };
+        if recs(&ctx.store).await?.iter().any(held) {
             return Ok(());
         }
-        let gone = vec![(CAT.to_string(), name.to_string(), Change::Delete)];
+        let gone = vec![(CAT.to_string(), key.to_string(), Change::Delete)];
         ctx.store.apply(&gone).await.map_err(map_apply)?;
         Ok(())
     }
 
     /// RG-ST39-2.2: a merge go needs every phase of every work item the gesture is tied to.
+    #[cfg(test)]
     pub(super) async fn merge_gate<S: Store>(
         &self,
         view: &ModuleStore<'_, S>,
+        ext: &Extension,
+    ) -> Result<(), ActionError> {
+        self.merge_gate_in(view, &[], ext).await
+    }
+
+    /// `merge_gate` with the project registry that names a session's project.
+    pub(super) async fn merge_gate_in<S: Store>(
+        &self,
+        view: &ModuleStore<'_, S>,
+        projects: &[arbitre_core::ProjectRef],
         ext: &Extension,
     ) -> Result<(), ActionError> {
         if ext.scope != "merge" {
             return Ok(());
         }
         let sessions = recs(view).await?;
-        for c in tied(&self.data()?, ext, &sessions) {
-            if let Some(st) = load(view, &c).await? {
-                st.rec.gate(&c).map_err(to_error)?;
+        let reg = scope::Registry(projects);
+        for tie in tied(&self.data()?, ext, &sessions, &reg) {
+            for (key, _) in view.records(CAT).await.map_err(map_store)? {
+                if !tie.is(&key) {
+                    continue;
+                }
+                if let Some(st) = load(view, &key).await? {
+                    st.rec.gate(&tie.name).map_err(to_error)?;
+                }
             }
         }
         Ok(())
@@ -1704,14 +1855,14 @@ fn moved(name: &str, next: &Chantier) -> Output {
     ])
 }
 
-async fn list_chantiers<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, ActionError> {
+async fn list_chantiers<S: Store>(ctx: &Context<'_, S>) -> Result<Output, ActionError> {
+    let who = scope::caller_project(ctx).await?;
+    let reg = scope::Registry(ctx.projects);
     let mut out = Vec::new();
-    for (name, st) in view.records(CAT).await.map_err(map_store)? {
-        if st.status != Status::Present {
-            continue;
-        }
+    for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), CAT).await? {
+        let st = row.state;
         let text = |v: &str| Value::Str(v.into());
-        let row = match Chantier::decode(|k| st.text(k)) {
+        let fields = match Chantier::decode(|k| st.text(k)) {
             Ok(Some(c)) => [
                 ("current", text(&current_name(&c))),
                 ("end", text(c.end.as_str())),
@@ -1725,12 +1876,15 @@ async fn list_chantiers<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, A
                 ("review", text("")),
             ],
         };
-        out.push(object([("chantier", text(&name))].into_iter().chain(row)));
+        let head = [
+            ("chantier", text(&row.name)),
+            ("project", text(&row.project)),
+        ];
+        out.push(object(head.into_iter().chain(fields)));
     }
     Ok(object([("chantiers", Value::List(out))]))
 }
 
-/// RG-ST39-1.2: the cycle of new work items; existing ones are untouched.
 async fn cycle_set<S: Store>(
     repo: &str,
     input: &[String],

@@ -9,7 +9,7 @@ use arbitre_agents::orchestrator::{
     validate_cites, validate_project, validate_relay, validate_say,
 };
 use arbitre_agents::refusal::{
-    ORCHESTRATOR_NO_MERGE, ORCHESTRATOR_UNKNOWN, RELAY_DONE, RELAY_UNKNOWN, THREAD_FORBIDDEN,
+    ORCHESTRATOR_NO_MERGE, ORCHESTRATOR_UNKNOWN, RELAY_DONE, RELAY_UNKNOWN,
 };
 use arbitre_agents::session::State;
 use arbitre_agents::wake::{PushKind, push_text};
@@ -175,7 +175,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 list(Schema::Object(rows)),
             )],
         ),
-        action(
+        pilot(mutating(action(
             THREAD,
             "The last 200 messages between the pilot and a project's orchestrators.",
             vec![named("project", "Project name.")],
@@ -185,7 +185,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 true,
                 list(Schema::Object(message)),
             )],
-        ),
+        ))),
         pilot(mutating(action(
             PASS,
             "Passes the relay my agent proposed to its project's orchestrator, as a pilot message.",
@@ -337,7 +337,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         Ok(object([("orchestrators", Value::List(rows.collect()))]))
     }
 
-    /// RG-ST50-3.3: refused to a proven session; the pilot's pushes and the orchestrator's chat.
+    /// RG-136-3: `pilot_only`; the pilot's pushes and the orchestrator's chat.
     // ponytail: reads every push and chat record, then keeps 200; index by project if the
     // category outgrows a scan (measure in docs/decisions/ST-50-orchestrator.md).
     pub(super) async fn orchestrator_thread<S: Store>(
@@ -345,12 +345,6 @@ impl<R: arbitre_core::Repo> Agents<R> {
         input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        if caller(&ctx.store, ctx.principal.session()).await?.is_some() {
-            return Err(refuse(
-                THREAD_FORBIDDEN,
-                "the thread is the pilot's: a session does not read it",
-            ));
-        }
         let project = s(input, "project");
         let (data, now) = (self.data()?, ctx.clock.now());
         let states: BTreeMap<String, (String, State)> = recs_now(&ctx.store, &data, now)

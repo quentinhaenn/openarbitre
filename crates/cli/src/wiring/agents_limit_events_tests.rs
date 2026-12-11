@@ -215,6 +215,7 @@ fn a_new_process_finds_the_event_and_raises_no_second_alert_row_43() {
     // a second handle on the same file, as a rebuilt process has
     let store = crate::store::open(&w.f.dir.join("s.db")).expect("store");
     let ctx = Context {
+        projects: &[],
         author: Author::UiUser,
         clock: &w.f.clock,
         store: ModuleStore::new(&store, "agents", Author::UiUser, &w.f.clock),

@@ -43,6 +43,7 @@ struct Fx {
 
 fn fx(tag: &str) -> Fx {
     let c = ctx(tag);
+    c.own_repo();
     let dir = c.store.parent().unwrap().join("fake");
     std::fs::create_dir_all(&dir).unwrap();
     let bin = dir.join("claude");

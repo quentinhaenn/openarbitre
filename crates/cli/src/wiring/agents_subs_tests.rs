@@ -55,6 +55,7 @@ impl Fx {
         repo.add("/w", "main", "h1");
         repo.set_clean("/w", true);
         let ctx = Context {
+            projects: &[],
             author: Author::UiUser,
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", Author::UiUser, &self.clock),

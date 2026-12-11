@@ -3,45 +3,63 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "light",
-  "current_phase": 1,
+  "current_phase": 8,
   "phases": {
     "1_story": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-134/01_story.md"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-134/04_plan.md"
     },
     "6_implementation": {
       "status": "todo"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "note": "Opus pass 2026-12-10 against main e01bd27e, 12 findings applied"
+    },
+    "6_skeleton": {
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "skipped",
+      "note": "reviews deferred to the ultrareview (pilot, 2026-12-08)"
     }
   },
   "plan": {
-    "effort": "size M, about 2.5 h with agents",
+    "effort": "size L, about 4 h with agents",
     "delivery": "one PR; owner session writes the red tests per task, then one fresh coder makes them green (docs/decisions/tests-first-coder.md)",
     "watch": "see 04_plan.md"
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "scoped key helper",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "key scoped/unscope, Registry over Context.projects (filled in call.rs), find/rows/adopt, refusals",
+      "at": "2026-12-11T00:30:00+00:00",
+      "started": "2026-12-10T23:58:00+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "chantier and phase_verdict",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "chantier load/writes keyed by Stored.key; end, progress (store_copy_of), wake siblings, session copy path, chantier_of_path",
+      "at": "2026-12-11T00:30:00+00:00",
+      "started": "2026-12-10T23:58:00+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "epic and milestone",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "epic open/list/drop, milestone (dates), verdict per project; epic cap per project",
+      "at": "2026-12-11T00:30:00+00:00",
+      "started": "2026-12-10T23:58:00+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "legacy adoption",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "adopt_now at the first write of each mutating handler; one project only; legacy_unscoped otherwise",
+      "at": "2026-12-11T00:30:00+00:00",
+      "started": "2026-12-10T23:58:00+00:00"
     }
   }
 }

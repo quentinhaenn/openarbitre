@@ -7,7 +7,6 @@ use std::time::SystemTime;
 
 use arbitre_agents::chantier::Chantier;
 use arbitre_agents::session::valid_name;
-use arbitre_core::Status;
 use serde_json::Value as Json;
 
 use super::chantier::CAT;
@@ -396,12 +395,16 @@ fn story_row(stories: &Path, dir: &str) -> Option<(SystemTime, Value)> {
     Some((at, row(dir, "repo", &p, ["", ""], false)))
 }
 
-/// RG-ST52-2: tasks, plan and kind from the newest copy's `.ctdd/stories/<story>/`; empty when absent.
-fn store_copy(data: &Path, name: &str) -> Parsed {
+/// RG-ST52-2: tasks, plan and kind from the newest copy of the work item's project; empty when absent.
+fn store_copy_of(data: &Path, project: Option<&str>, name: &str) -> Parsed {
     if !valid_name(name) {
         return Parsed::default();
     }
-    let copies = data.join("worktrees").join(name);
+    let mut copies = data.join("worktrees");
+    if let Some(p) = project {
+        copies.push(arbitre_agents::key::id("p-", p));
+    }
+    let copies = copies.join(name);
     let newest = names(&copies)
         .into_iter()
         .filter_map(|session| {
@@ -426,15 +429,25 @@ fn store_copy(data: &Path, name: &str) -> Parsed {
     parsed.unwrap_or_default()
 }
 
+/// The work item rows `who` may read, of `only` project when given (a legacy record
+/// counts for it while it is the one project).
 async fn store_rows<S: Store>(
     view: &ModuleStore<'_, S>,
     data: &Path,
+    projects: &impl scope::ProjectOf,
+    who: scope::Scope<'_>,
+    only: Option<&str>,
 ) -> Result<Vec<Row>, ActionError> {
     let mut out = Vec::new();
-    for (name, st) in view.records(CAT).await.map_err(map_store)? {
-        if st.status != Status::Present {
+    for rec in scope::rows(view, projects, who, CAT).await? {
+        let skip = only.is_some_and(|p| {
+            rec.project != p && !(rec.project.is_empty() && projects.count() == 1)
+        });
+        if skip {
             continue;
         }
+        let (name, st) = (rec.name, rec.state);
+        let owner = (!rec.project.is_empty()).then_some(rec.project.as_str());
         let value = match Chantier::decode(|k| st.text(k)) {
             Ok(Some(c)) => {
                 let steps = c
@@ -446,7 +459,7 @@ async fn store_rows<S: Store>(
                 let p = Parsed {
                     steps,
                     repo: st.text("repo").unwrap_or_default(),
-                    ..store_copy(data, &name)
+                    ..store_copy_of(data, owner, &name)
                 };
                 row(&name, "store", &p, [c.end.as_str(), &decision], false)
             }
@@ -480,8 +493,11 @@ pub(super) async fn rows<S: Store>(
     view: &ModuleStore<'_, S>,
     data: &Path,
     repos: &[PathBuf],
+    projects: &impl scope::ProjectOf,
+    who: scope::Scope<'_>,
+    only: Option<&str>,
 ) -> Result<Vec<Row>, ActionError> {
-    let mut all = store_rows(view, data).await?;
+    let mut all = store_rows(view, data, projects, who, only).await?;
     // ponytail: rows match by story name only, not by repo; key by (repo, name) if two repos clash.
     let known: HashSet<String> = all.iter().map(|r| r.key.clone()).collect();
     for repo in repos {
@@ -501,7 +517,17 @@ impl<R> Agents<R> {
         let repos = strings(input, "repo");
         check(&repos)?;
         let repos: Vec<PathBuf> = repos.iter().map(PathBuf::from).collect();
-        let all = rows(&ctx.store, &self.data()?, &repos).await?;
+        let who = scope::caller_project(ctx).await?;
+        let reg = scope::Registry(ctx.projects);
+        let all = rows(
+            &ctx.store,
+            &self.data()?,
+            &repos,
+            &reg,
+            scope::Scope::of(&who),
+            None,
+        )
+        .await?;
         let stories = all.into_iter().map(|r| r.value).collect();
         Ok(object([("stories", Value::List(stories))]))
     }

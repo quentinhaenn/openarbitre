@@ -70,6 +70,7 @@ impl H {
     fn call(&self, name: &str, input: Value) -> Result<Value, ActionError> {
         self.clock.advance(1);
         let ctx = Context {
+            projects: &[],
             author: Author::CliUser,
             clock: &self.clock,
             store: self.view("plan"),
@@ -1049,6 +1050,7 @@ impl H {
     fn now_as(&self, caller: Option<&str>) -> Value {
         self.clock.advance(1);
         let ctx = Context {
+            projects: &[],
             author: Author::CliUser,
             clock: &self.clock,
             store: self.view("plan"),
@@ -1615,6 +1617,7 @@ fn push_refuses_a_list_that_is_not_the_one_shown_and_writes_nothing() {
 fn edit_as(h: &H, author: Author, caller: Option<&str>, kv: Value) -> Result<Value, ActionError> {
     h.clock.advance(1);
     let ctx = Context {
+        projects: &[],
         author,
         clock: &h.clock,
         store: ModuleStore::new(&h.store, "plan", author, &h.clock),
@@ -1710,6 +1713,7 @@ fn run_principal(
 ) -> Result<Value, ActionError> {
     h.clock.advance(1);
     let ctx = Context {
+        projects: &[],
         author,
         clock: &h.clock,
         store: ModuleStore::new(&h.store, "plan", author, &h.clock),
@@ -1790,6 +1794,7 @@ fn two_adds_same_ms_get_two_ids() {
     let h = h();
     let add = || {
         let ctx = Context {
+            projects: &[],
             author: Author::CliUser,
             clock: &h.clock,
             store: h.view("plan"),

@@ -202,6 +202,26 @@ pub fn chantier_of_path(data: &str, path: &str) -> Option<String> {
     valid_name(name).then(|| name.to_string())
 }
 
+/// `chantier_of_path` that also returns the optional `p-<16hex>` first component (ST-134).
+pub fn scoped_chantier_of_path(data: &str, path: &str) -> Option<(Option<String>, String)> {
+    if Path::new(path)
+        .components()
+        .any(|c| c == Component::ParentDir)
+    {
+        return None;
+    }
+    let root = canonical(&Path::new(data).join("worktrees"));
+    let below = canonical(Path::new(path));
+    let mut parts = below.strip_prefix(&root).ok()?.components();
+    let first = parts.next()?.as_os_str().to_str()?;
+    let (project, name) = if crate::key::is_prefix(first) {
+        (Some(first.to_string()), parts.next()?.as_os_str().to_str()?)
+    } else {
+        (None, first)
+    };
+    valid_name(name).then(|| (project, name.to_string()))
+}
+
 /// What `release_pass` did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pass {

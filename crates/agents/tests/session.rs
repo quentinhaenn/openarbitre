@@ -358,3 +358,15 @@ fn the_launch_message_gains_the_memory_line_only_with_the_capability_and_a_promp
         "OpenArbitre shares what this project knows through the `arbitre kg` tools (search, read, context-for, node add, link); `arbitre kg context-for` gives what is known around a file. As you work, record findings, decisions and conventions with `arbitre kg node add`, linked to the files they concern."
     );
 }
+
+#[test]
+fn a_new_copy_path_gains_the_project_segment_st134() {
+    assert_eq!(
+        scoped_copy_path("/d", "acme", "st-1", "s-ab"),
+        "/d/worktrees/p-0724d383f4f6de0f/st-1/s-ab"
+    );
+    assert_ne!(
+        scoped_copy_path("/d", "acme", "st-1", "s-1"),
+        scoped_copy_path("/d", "other", "st-1", "s-1")
+    );
+}

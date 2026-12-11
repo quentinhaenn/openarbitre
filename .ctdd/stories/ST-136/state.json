@@ -3,40 +3,49 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "full",
-  "current_phase": 1,
+  "current_phase": 8,
   "phases": {
     "1_story": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-136/01_story.md"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-136/04_plan.md"
     },
     "6_implementation": {
       "status": "todo"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "note": "Opus pass 2026-12-10 against main e01bd27e, 12 findings applied"
+    },
+    "6_skeleton": {
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "skipped",
+      "note": "reviews deferred to the ultrareview (pilot, 2026-12-08)"
     }
   },
   "plan": {
-    "effort": "size M, about 3 h with agents",
+    "effort": "size S, about 1.5 h with agents",
     "delivery": "one PR; owner session writes the red tests per task, then one fresh coder makes them green (docs/decisions/tests-first-coder.md)",
     "watch": "see 04_plan.md"
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "gate as a dispatcher check",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "gate in Dispatcher::call; MCP setup_gate removed; identity_mismatch on agents.* passes to the handler (records the refusal)",
+      "at": "2026-12-10T23:40:00+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "principal-based identity",
-      "at": "2026-12-09T00:00:00+00:00"
-    },
-    "T-3": {
-      "status": "todo",
-      "note": "remove the mcp-only gate",
-      "at": "2026-12-09T00:00:00+00:00"
+      "status": "done",
+      "note": "THREAD pilot(mutating(..)) (catalogue: pilot_only needs mutating); in-handler check and THREAD_FORBIDDEN deleted",
+      "at": "2026-12-10T23:40:00+00:00"
     }
   }
 }

@@ -2,6 +2,7 @@
 //! contract of the tool; fixtures in `tests/fixtures/` are the oracle (`docs/decisions/ST-38a-launcher.md`).
 
 use std::io::{Read, Seek, SeekFrom};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -43,15 +44,37 @@ impl ClaudeCode {
     }
 }
 
-/// Variables a session must not inherit (the Google client secret, ST-84 F-7).
-const SCRUBBED: [&str; 1] = ["ARBITRE_GOOGLE_CLIENT_SECRET"];
+/// Names among `vars` a session must not inherit, in input order (RG-135-1, ST-135).
+pub fn inherited_to_remove(vars: &[(&str, &str)]) -> Vec<String> {
+    const KEEP: [&str; 2] = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"];
+    const MARKS: [&str; 4] = ["TOKEN", "SECRET", "PASSWORD", "CREDENTIAL"];
+    vars.iter()
+        .map(|(k, _)| *k)
+        .filter(|k| {
+            let up = k.to_uppercase();
+            !KEEP.contains(&up.as_str())
+                && (MARKS.iter().any(|m| up.contains(m)) || up.ends_with("_KEY"))
+        })
+        .map(String::from)
+        .collect()
+}
 
-/// Removes `SCRUBBED` from what `cmd` will inherit.
-pub fn scrub(cmd: &mut Command) -> &mut Command {
-    for k in SCRUBBED {
+/// Marks on `cmd` the removals `inherited_to_remove` gives for `vars`.
+pub fn scrub_from<K: AsRef<str>, V: AsRef<str>>(
+    cmd: &mut Command,
+    vars: impl IntoIterator<Item = (K, V)>,
+) -> &mut Command {
+    let vars: Vec<(K, V)> = vars.into_iter().collect();
+    let pairs: Vec<(&str, &str)> = vars.iter().map(|(k, v)| (k.as_ref(), v.as_ref())).collect();
+    for k in inherited_to_remove(&pairs) {
         cmd.env_remove(k);
     }
     cmd
+}
+
+/// Removes the sensitive variables of the environment from what `cmd` will inherit.
+pub fn scrub(cmd: &mut Command) -> &mut Command {
+    scrub_from(cmd, std::env::vars())
 }
 
 /// Name given to the tool for a session (stable second key, S7).
@@ -113,7 +136,14 @@ pub fn parse_backgrounded(stdout: &str) -> Option<(String, String)> {
 /// drops the saved options (S7).
 pub fn resume_args(reference: &str, message: Option<&str>) -> Vec<String> {
     let mut a: Vec<String> = ["--bg", "--resume", reference].map(String::from).into();
-    a.extend(message.map(String::from));
+    // a leading space keeps a dash-led message from being read as a flag (RG-135-2)
+    a.extend(message.map(|m| {
+        if m.starts_with('-') {
+            format!(" {m}")
+        } else {
+            m.into()
+        }
+    }));
     a
 }
 
@@ -201,6 +231,7 @@ fn drain(mut r: impl Read + Send + 'static) -> std::thread::JoinHandle<String> {
 /// Runs `cmd` for at most `limit`; killed beyond it. Pipes are drained on threads.
 fn run(mut cmd: Command, limit: Duration) -> Ran {
     cmd.stdin(Stdio::null())
+        .process_group(0)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = match cmd.spawn() {
@@ -215,6 +246,7 @@ fn run(mut cmd: Command, limit: Duration) -> Ran {
             Ok(Some(s)) => break Some(s),
             Ok(None) if start.elapsed() < limit => std::thread::sleep(Duration::from_millis(20)),
             _ => {
+                crate::lease::signal("KILL", i64::from(child.id())); // whole group (RG-135-3)
                 let _ = child.kill();
                 let _ = child.wait();
                 break None;
@@ -407,5 +439,46 @@ impl Launcher for ClaudeCode {
             Ran::TimedOut => Err("the tool did not answer".into()),
             Ran::SpawnFailed(e) => Err(e),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn alive(pid: &str) -> bool {
+        Command::new("kill")
+            .args(["-0", pid])
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    #[test]
+    fn a_timeout_kills_the_grandchild_too() {
+        let dir = std::env::temp_dir().join(format!("oa-st135-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let pidfile = dir.join("pid");
+        let mut cmd = Command::new("sh");
+        cmd.arg("-c")
+            .arg(format!("sleep 30 & echo $! > {}; wait", pidfile.display()));
+        let t0 = Instant::now();
+        let ran = run(cmd, Duration::from_millis(300));
+        let took = t0.elapsed();
+        let pid = std::fs::read_to_string(&pidfile)
+            .unwrap()
+            .trim()
+            .to_string();
+        let gone = (0..20).any(|_| {
+            std::thread::sleep(Duration::from_millis(100));
+            !alive(&pid)
+        });
+        if !gone {
+            let _ = Command::new("kill").args(["-KILL", &pid]).status();
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(matches!(ran, Ran::TimedOut));
+        assert!(took < Duration::from_secs(3), "run took {took:?}");
+        assert!(gone, "the backgrounded sleep {pid} survived the timeout");
     }
 }

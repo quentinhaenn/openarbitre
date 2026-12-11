@@ -8,6 +8,7 @@ use support::*;
 #[test]
 fn epics_are_declared_and_listed_and_drop_is_not_a_cli_command() {
     let f = ctx("epic-cli");
+    f.own_repo();
     let repo = f.copy();
     let d = f.ok(&[
         "agents",
