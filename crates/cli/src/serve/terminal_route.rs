@@ -2,14 +2,15 @@
 //! so no agent session reaches it. Order: ST-35 rules, the pilot origin rule, the open window, the id.
 
 use std::io::Read;
+use std::time::Duration;
 
 use arbitre_core::{ActionError, Author, Value};
 
 use super::expose::{self, Kind};
 use super::gate::Run;
 use super::presence::{get, text};
-use super::routes::{Ctx, Reply, Req, document_reply, input, invalid, refused, text as plain};
-use super::terminal::size;
+use super::routes::{Ctx, Handled, Req, document_reply, input, invalid, refused, text as plain};
+use super::terminal::{Out, Registry, size};
 use super::webauthn::b64url_encode;
 use crate::cli::Outcome;
 
@@ -60,6 +61,16 @@ fn allowed(run: &Run) -> Vec<String> {
     dirs
 }
 
+/// `wait` of an `out` body, in milliseconds: 0 when absent.
+fn wait_of(b: &Value) -> Option<u64> {
+    match get(b, "wait") {
+        None => Some(0),
+        Some(Value::Int(n)) if (0..=25_000).contains(n) => Some(*n as u64),
+        _ => None,
+    }
+}
+
+/// A terminal action; an `out` with a `wait` is handed back to be parked.
 pub fn route(
     ctx: &Ctx,
     req: &Req,
@@ -67,41 +78,55 @@ pub fn route(
     query: &str,
     body: &mut dyn Read,
     run: Option<&Run>,
-) -> Reply {
+) -> Handled {
     if !expose::method_allowed(Kind::Write, &req.method) {
-        return plain(405, "method not allowed");
+        return Handled::Reply(plain(405, "method not allowed"));
     }
     let origins: Vec<&str> = req.origins.iter().map(String::as_str).collect();
     let sites: Vec<&str> = req.fetch_sites.iter().map(String::as_str).collect();
     if !expose::pilot_origin_ok(&origins, &sites, ctx.port) {
         let v = format!("{}|{}", req.origins.join(","), req.fetch_sites.join(","));
-        return refused(plain(403, "forbidden"), "5.1", &v);
+        return Handled::Reply(refused(plain(403, "forbidden"), "5.1", &v));
     }
     let (id, verb) = match rest.split_once('/') {
         None if rest == "open" => ("", "open"),
         Some((id, v @ ("in" | "out" | "size" | "close"))) => (id, v),
-        _ => return plain(404, "unknown action"),
+        _ => return Handled::Reply(plain(404, "unknown action")),
     };
     // The window's secret, once, before the body (ST-85); a closed window is refused too.
     if let Some(r) = super::routes::presence_refusal(ctx, req) {
-        return r;
+        return Handled::Reply(r);
     }
     let b = if verb == "close" {
         Value::Object(Default::default())
     } else {
         match input(req, query, body) {
             Ok(v) => v,
-            Err(r) => return r,
+            Err(r) => return Handled::Reply(r),
         }
     };
+    if verb == "out" {
+        let Some(ms) = wait_of(&b) else {
+            return Handled::Reply(invalid(Kind::Write, "wait is 0 to 25000 milliseconds"));
+        };
+        if ms > 0 && ctx.terminals.get(id).is_some() {
+            let from = int(&b, "from").unwrap_or(0).max(0) as u64;
+            let wait = Duration::from_millis(ms);
+            return Handled::Wait {
+                id: id.to_string(),
+                from,
+                wait,
+            };
+        }
+    }
     let r = match run {
         Some(run) if verb == "open" => open(ctx, run, &b),
         _ => with_term(ctx, id, verb, &b),
     };
-    match r {
+    Handled::Reply(match r {
         Err(e) if e.id() == "input_invalid" => invalid(Kind::Write, e.message()),
         r => document_reply(Kind::Write, 200, &r),
-    }
+    })
 }
 
 fn open(ctx: &Ctx, run: &Run, b: &Value) -> Outcome {
@@ -148,20 +173,25 @@ fn with_term(ctx: &Ctx, id: &str, verb: &str, b: &Value) -> Outcome {
         }
         _ => {
             let o = t.out(int(b, "from").unwrap_or(0).max(0) as u64);
-            // The page has read everything up to the end: nothing is left to keep.
-            if o.ended.is_some() && o.data.is_empty() {
-                ctx.terminals.forget(id);
-            }
-            let ended = o.ended.unwrap_or_default().to_string();
-            Ok(Value::Object(
-                [
-                    ("data".to_string(), Value::Str(b64url_encode(&o.data))),
-                    ("next".into(), Value::Int(o.next as i64)),
-                    ("reset".into(), Value::Bool(o.reset)),
-                    ("ended".into(), Value::Str(ended)),
-                ]
-                .into(),
-            ))
+            Ok(out_document(&ctx.terminals, id, o))
         }
     }
+}
+
+/// The `out` reply for `o`; a terminal whose end it reports is forgotten.
+pub fn out_document(terminals: &Registry, id: &str, o: Out) -> Value {
+    // The page has read everything up to the end: nothing is left to keep.
+    if o.ended.is_some() && o.data.is_empty() {
+        terminals.forget(id);
+    }
+    let ended = o.ended.unwrap_or_default().to_string();
+    Value::Object(
+        [
+            ("data".to_string(), Value::Str(b64url_encode(&o.data))),
+            ("next".into(), Value::Int(o.next as i64)),
+            ("reset".into(), Value::Bool(o.reset)),
+            ("ended".into(), Value::Str(ended)),
+        ]
+        .into(),
+    )
 }
