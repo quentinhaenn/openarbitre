@@ -249,7 +249,6 @@ pub(crate) fn capacity_set_props() -> Vec<Property> {
 
 pub(crate) fn capacity_show_props() -> Vec<Property> {
     let mut props = capacity_props();
-    props.push(environment_prop());
     props[0].description = "The default minutes of Monday to Friday.".to_string();
     for w in block::WORDS {
         props.push(prop(
