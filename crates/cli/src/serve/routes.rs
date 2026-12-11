@@ -331,7 +331,17 @@ fn api(
         Err(r) => return r,
     };
     let personal = foundation::text(&input, "environment") == Some("personal");
-    let run = || call(action, input, Principal::Pilot, modules, &store);
+    fn strs(v: &[String]) -> Vec<&str> {
+        v.iter().map(String::as_str).collect()
+    }
+    let who = expose::principal_of_request(
+        method,
+        &strs(&req.origins),
+        &strs(&req.fetch_sites),
+        ctx.port,
+        ctx.presence.secret_ok(&req.presence),
+    );
+    let run = || call(action, input, who.clone(), modules, &store);
     let r = if name == "arbitre.source.refresh" {
         super::refresh::joined(run)
     } else if name == "prs.list" {

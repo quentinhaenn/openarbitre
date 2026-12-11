@@ -38,16 +38,29 @@ pub fn pilot_origin_ok(origins: &[&str], fetch_sites: &[&str], port: u16) -> boo
     matches!(origins, [o] if own_origin(o, port)) && matches!(fetch_sites, ["same-origin"])
 }
 
-/// The principal of an `/api/` request (ST-140); `Host` has already passed. Skeleton.
-#[allow(dead_code)]
+/// The principal of an `/api/` request (ST-140); `Host` has already passed.
 pub fn principal_of_request(
-    _method: &str,
-    _origins: &[&str],
-    _fetch_sites: &[&str],
-    _port: u16,
-    _presence_ok: bool,
+    method: &str,
+    origins: &[&str],
+    fetch_sites: &[&str],
+    port: u16,
+    presence_ok: bool,
 ) -> arbitre_core::Principal {
-    todo!("ST-140 T-1")
+    use arbitre_core::Principal;
+    // ponytail: every header is free for a local process; Touch ID is the only real boundary for pilot actions.
+    if presence_ok {
+        return Principal::Pilot;
+    }
+    let page = if matches!(method, "GET" | "HEAD") {
+        matches!(fetch_sites, ["same-origin"])
+    } else {
+        pilot_origin_ok(origins, fetch_sites, port)
+    };
+    if page {
+        Principal::LocalCli
+    } else {
+        Principal::UntrustedClient
+    }
 }
 
 /// `Sec-Fetch-Site`, when sent, is `same-origin` or `none` (P-18).
