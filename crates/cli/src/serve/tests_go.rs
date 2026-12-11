@@ -93,6 +93,8 @@ type Hook = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
 #[derive(Clone, Default)]
 struct Sim {
     version: Arc<AtomicU64>,
+    /// 0 open, 1 closed, 2 merged (ST-142).
+    state: Arc<AtomicU8>,
     fail: Arc<AtomicU8>,
     reads: Arc<AtomicUsize>,
     during: Hook,
@@ -112,7 +114,11 @@ impl Forge for Sim {
             Err(PortError::Unreachable)
         } else {
             Ok(ForgeObject {
-                state: ForgeState::Open,
+                state: match self.state.load(Ordering::SeqCst) {
+                    0 => ForgeState::Open,
+                    1 => ForgeState::Closed,
+                    _ => ForgeState::Merged,
+                },
                 version: self.version.load(Ordering::SeqCst),
                 head: None,
                 passed: false,
@@ -1324,4 +1330,171 @@ fn a_counter_that_stays_zero_keeps_working() {
     assert_eq!(open_counted(&f, 0).json["ok"], true);
     assert_eq!(open_counted(&f, 0).json["ok"], true);
     assert_eq!(stored_counter(&f), 0);
+}
+
+// ---- ST-142: gate hardening -------------------------------------------------------------------
+
+fn card_of(kind: &str, fp: &str, v: &str) -> Outcome {
+    let json = format!(
+        r#"{{"critical":false,"fingerprint":"{fp}","id":"g1","modified_at":{},"objects":[{{"kind":"{kind}","locator":"o/r#7","seen_version":"{v}"}}],"scope":"merge","target":""}}"#,
+        NOW - 3_600_000
+    );
+    Ok(decode(&json).expect("card json"))
+}
+
+fn grant_seen(f: &Fx, version: &str) -> Resp {
+    let body = format!(
+        r#"{{"input":{{"id":"g1","fingerprint":"fp1"}},"seen":{{"fingerprint":"fp1","version":{version}}}}}"#
+    );
+    post(f, "pilot/agents.gesture.grant", &body)
+}
+
+#[test]
+fn seen_version_string_roundtrips_u64_max() {
+    let f = Fx::enrolled_open("v-max");
+    f.forge.version.store(u64::MAX, Ordering::SeqCst);
+    SHOW.with(|s| *s.borrow_mut() = Some(card_of("code_review", "fp1", "18446744073709551615")));
+    let r = grant_seen(&f, r#""18446744073709551615""#);
+    assert_eq!(r.json["ok"], true, "{}", r.json);
+    assert_eq!(calls(), ["agents.gesture.grant"]);
+}
+
+#[test]
+fn seen_version_string_mismatch_is_object_changed() {
+    let f = Fx::enrolled_open("v-moved");
+    f.forge.version.store(u64::MAX, Ordering::SeqCst);
+    SHOW.with(|s| *s.borrow_mut() = Some(card_of("code_review", "fp1", "18446744073709551615")));
+    let r = grant_seen(&f, r#""18446744073709551614""#);
+    assert_eq!(r.id(), "object_changed");
+    let msg = r.json["error"]["message"].as_str().unwrap();
+    assert!(msg.ends_with("18446744073709551615"), "{msg}");
+    assert!(calls().is_empty());
+}
+
+#[test]
+fn seen_version_small_string_and_int_still_accepted() {
+    let f = Fx::enrolled_open("v-small");
+    assert_eq!(grant_seen(&f, r#""7""#).json["ok"], true);
+    assert_eq!(grant_seen(&f, "7").json["ok"], true);
+}
+
+#[test]
+fn seen_version_not_canonical_is_input_invalid() {
+    let f = Fx::enrolled_open("v-bad");
+    for v in [
+        "-1", r#""x""#, r#""007""#, r#""+7""#, r#""""#, "1.5", "true",
+    ] {
+        assert_eq!(grant_seen(&f, v).id(), "input_invalid", "{v}");
+    }
+    assert!(calls().is_empty());
+}
+
+#[test]
+fn a_merged_or_closed_review_is_refused() {
+    for (state, tag) in [(1, "closed"), (2, "merged")] {
+        let f = Fx::enrolled_open(&format!("state-{tag}"));
+        f.forge.state.store(state, Ordering::SeqCst);
+        assert_eq!(f.go("").id(), "object_not_open", "{tag}");
+        assert!(calls().is_empty(), "{tag}");
+    }
+}
+
+#[test]
+fn an_open_review_passes() {
+    let f = Fx::enrolled_open("state-open");
+    assert_eq!(f.go("").json["ok"], true);
+}
+
+#[test]
+fn a_completed_ci_run_passes() {
+    let f = Fx::enrolled_open("state-ci");
+    f.forge.state.store(1, Ordering::SeqCst);
+    SHOW.with(|s| *s.borrow_mut() = Some(card_of("ci_run", "fp1", "7")));
+    assert_eq!(f.go("").json["ok"], true);
+}
+
+const CHOOSE: &str = "pilot/arbitre.item.choose";
+
+fn choose_body(version: u64) -> String {
+    format!(
+        r#"{{"input":{{"id":"g1","option":"a"}},"seen":{{"fingerprint":"fp1","version":{version}}}}}"#
+    )
+}
+
+#[test]
+fn choose_on_a_decision_rereads_the_object() {
+    let f = Fx::enrolled_open("choose-moved");
+    f.forge.version.store(8, Ordering::SeqCst);
+    assert_eq!(post(&f, CHOOSE, &choose_body(7)).id(), "object_changed");
+    assert!(calls().is_empty());
+    assert_eq!(f.forge.reads.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn choose_on_an_unmoved_object_passes() {
+    let f = Fx::enrolled_open("choose-same");
+    assert_eq!(post(&f, CHOOSE, &choose_body(7)).json["ok"], true);
+    assert_eq!(calls(), ["arbitre.item.choose"]);
+}
+
+#[test]
+fn choose_on_a_non_gesture_item_passes() {
+    let f = Fx::enrolled_open("choose-item");
+    SHOW.with(|s| *s.borrow_mut() = Some(Err(ActionError::refusal("gesture_unknown", "no"))));
+    let body = r#"{"input":{"id":"g1","option":"a"},"seen":{"fingerprint":""}}"#;
+    assert_eq!(post(&f, CHOOSE, body).json["ok"], true);
+    assert_eq!(f.forge.reads.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn done_after_a_by_hand_merge_passes() {
+    let f = Fx::enrolled_open("done-merged");
+    f.forge.version.store(8, Ordering::SeqCst);
+    f.forge.state.store(2, Ordering::SeqCst);
+    let done = r#"{"input":{"id":"g1"},"seen":{"fingerprint":"fp1","version":7}}"#;
+    assert_eq!(post(&f, "pilot/agents.gesture.done", done).json["ok"], true);
+    assert_eq!(f.forge.reads.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn a_gesture_action_on_an_unreadable_card_is_refused() {
+    for (action, input) in [
+        ("agents.gesture.grant", r#"{"id":"g1","fingerprint":"fp1"}"#),
+        ("agents.gesture.revoke", r#"{"id":"g1"}"#),
+        ("agents.gesture.send-back", r#"{"id":"g1"}"#),
+        ("agents.gesture.done", r#"{"id":"g1"}"#),
+        ("agents.gesture.defer", r#"{"id":"g1","minutes":60}"#),
+        ("agents.gesture.tick", r#"{"id":"g1","index":0}"#),
+        ("agents.gesture.sub-add", r#"{"id":"g1","text":"x"}"#),
+    ] {
+        let f = Fx::enrolled_open(&format!("unreadable-{}", action.replace('.', "-")));
+        SHOW.with(|s| *s.borrow_mut() = Some(Err(ActionError::refusal("gesture_unknown", "no"))));
+        let body = format!(r#"{{"input":{input},"seen":{{"fingerprint":""}}}}"#);
+        assert_eq!(
+            post(&f, &format!("pilot/{action}"), &body).id(),
+            "gesture_unreadable",
+            "{action}"
+        );
+        assert!(calls().is_empty(), "{action}");
+    }
+}
+
+#[test]
+fn a_grant_on_an_empty_fingerprint_is_refused() {
+    let f = Fx::enrolled_open("empty-fp");
+    SHOW.with(|s| *s.borrow_mut() = Some(card_of("code_review", "", "7")));
+    let body = r#"{"input":{"id":"g1","fingerprint":"fp1"},"seen":{"fingerprint":"","version":7}}"#;
+    assert_eq!(
+        post(&f, "pilot/agents.gesture.grant", body).id(),
+        "gesture_unreadable"
+    );
+    assert!(calls().is_empty());
+}
+
+#[test]
+fn a_done_on_an_empty_fingerprint_passes() {
+    let f = Fx::enrolled_open("empty-fp-done");
+    SHOW.with(|s| *s.borrow_mut() = Some(card_of("code_review", "", "7")));
+    let body = r#"{"input":{"id":"g1"},"seen":{"fingerprint":""}}"#;
+    assert_eq!(post(&f, "pilot/agents.gesture.done", body).json["ok"], true);
 }

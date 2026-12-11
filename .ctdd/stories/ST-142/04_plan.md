@@ -29,3 +29,10 @@ Wrong case to try: drop the `seen.version` string branch; `seen_version_string_r
 
 ## Close
 `07_review.md`, `docs/contract/ST-142.md`, `state.json`, project card; PR body: until chantier 6 sends the string, a number above 2^53 still fails closed (`object_changed`), as it does today.
+
+## Amendment 2026-12-11 (devil's advocate on main 863d6b47)
+- T-1: `seen.version` accepts a non-negative Int or a string of canonical decimal digits (no sign, no leading zero, not empty) up to `u64::MAX`; anything else is `input_invalid`. `card.ts` stays in chantier 6 (pilot).
+- T-2: a `Review` object not `Open` is `object_not_open`; a `CiRun` is never refused for its state.
+- T-3 reduced (F-2): re-read on `arbitre.item.choose` only, when the card has a main object. `agents.gesture.done` never re-reads: a done after a by-hand merge passes. No `form` field needed.
+- T-4 (F-1): the fixed list `agents.gesture.{grant,revoke,send-back,done,defer,tick,sub-add}` on an unreadable card (show refused) is `gesture_unreadable`; a `grant` on an empty fingerprint is `gesture_unreadable`; other actions on an empty fingerprint pass; `arbitre.item.choose` on a non-gesture item passes.
+- Red tests in `serve/tests_go.rs` "ST-142" section; the `Sim` forge gains a `state`.
