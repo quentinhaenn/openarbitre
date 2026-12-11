@@ -373,11 +373,13 @@ fn pump(t: &Term, wait: Duration) -> Option<bool> {
     };
     let mut p = [fd(t.master.as_raw_fd()), fd(t.wake.0.as_raw_fd())];
     let ms = wait.as_micros().div_ceil(1000) as i32;
+    // SAFETY: two valid `pollfd` on the stack.
     if unsafe { libc::poll(p.as_mut_ptr(), 2, ms) } <= 0 {
         return None;
     }
     if p[1].revents != 0 {
         let mut sink = [0u8; 64];
+        // SAFETY: the wake pipe is owned by `t`; `sink` outlives the call.
         unsafe { libc::read(t.wake.0.as_raw_fd(), sink.as_mut_ptr().cast(), sink.len()) };
     }
     if p[0].revents == 0 {

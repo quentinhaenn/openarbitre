@@ -272,18 +272,20 @@ fn input_to_a_stalled_shell_fails_after_two_seconds() {
     t.close();
 }
 
-/// True when `pid` is no child of this process any more (reaped); false while a zombie or alive.
+/// True when `pid` is no child of this process any more (reaped). Looks without reaping
+/// (`WNOWAIT`): a zombie stays a zombie and keeps this false.
 fn reaped(pid: i32) -> bool {
-    let mut status = 0;
-    // SAFETY: WNOHANG never blocks; `status` is a valid local.
-    let rc = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
+    // SAFETY: an all-zero `siginfo_t` is valid; WNOHANG never blocks.
+    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let flags = libc::WEXITED | libc::WNOHANG | libc::WNOWAIT;
+    // SAFETY: `info` is a valid local; `pid` names one process.
+    let rc = unsafe { libc::waitid(libc::P_PID, pid as libc::id_t, &mut info, flags) };
     rc == -1 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ECHILD)
 }
 
 fn reaped_within(pid: i32, d: Duration) -> bool {
     let until = Instant::now() + d;
     while Instant::now() < until {
-        // The test must not reap it itself: only look once the end is reported.
         if reaped(pid) {
             return true;
         }
