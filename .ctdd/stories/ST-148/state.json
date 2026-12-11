@@ -1,5 +1,5 @@
 {
-  "feature": "ST-148 — forge reads use the account of the environment (chantier 5)",
+  "feature": "ST-148 \u2014 forge reads use the account of the environment (chantier 5)",
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chapters 5 and 6; epic .ctdd/cadre/refonte-5-epics.md",
   "cycle": "full",
@@ -18,20 +18,22 @@
       "file": ".ctdd/stories/ST-148/03_architecture.md"
     },
     "4_devil_advocate": {
-      "status": "pending"
+      "status": "done",
+      "note": "chantier 5 devil's advocate 2026-12-11, applied in 04_plan.md amendment"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-148/04_plan.md"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "done"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done"
     },
     "8_review": {
-      "status": "pending"
+      "status": "deferred",
+      "note": "reviews deferred to the grouped ultrareview (pilot, 2026-12-08)"
     }
   },
   "ddd_zone": "full",
