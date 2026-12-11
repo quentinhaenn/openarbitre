@@ -444,7 +444,7 @@ fn a_second_proposal_replaces_given_fields_keeps_the_others_and_moves_the_stamp(
 }
 
 #[test]
-fn accept_applies_text_and_ref_keeps_the_status_and_clears_the_proposal() {
+fn accept_applies_text_ref_and_target_and_clears_the_proposal() {
     let h = h();
     let x = text(&h.add(&[("text", "x")]), "id");
     let y = text(&h.add(&[("text", "y")]), "id");
@@ -478,11 +478,11 @@ fn accept_applies_text_and_ref_keeps_the_status_and_clears_the_proposal() {
         .expect("accept");
     assert_eq!(names(&out, "accepted"), vec![x.clone(), y.clone()]);
     assert_eq!(names(&out, "skipped"), vec![format!("{z}:proposal_none")]);
-    let row = rows(&h.list("new"))
+    let row = rows(&h.list("backlog"))
         .into_iter()
         .find(|r| text(r, "id") == x)
         .unwrap();
-    assert_eq!(text(&row, "status"), "new");
+    assert_eq!(text(&row, "status"), "backlog");
     assert_eq!(text(&row, "text"), "X refined");
     assert_eq!(text(&row, "ref"), "g");
     for k in [
@@ -497,11 +497,62 @@ fn accept_applies_text_and_ref_keeps_the_status_and_clears_the_proposal() {
     let again = h
         .call("inbox.accept", items(&h, &[(&x, num(&px, "proposal_at"))]))
         .expect("again");
-    assert_eq!(names(&again, "skipped"), vec![format!("{x}:proposal_none")]);
+    assert_eq!(
+        names(&again, "skipped"),
+        vec![format!("{x}:friction_triaged")]
+    );
     assert_eq!(
         refusal(h.call("inbox.accept", items(&h, &[]))),
         "proposal_invalid"
     );
+}
+
+// ST-145 RG-145-4: accept applies the proposed target as the status, like inbox.triage.
+fn accept_one(h: &H, id: &str, to: Option<&str>) -> Value {
+    let mut kv = vec![("id", id)];
+    if let Some(to) = to {
+        kv.push(("to", to));
+    }
+    let p = h.call("inbox.propose", inp(&kv)).expect("propose");
+    h.call("inbox.accept", items(h, &[(id, num(&p, "proposal_at"))]))
+        .expect("accept")
+}
+
+fn status_of(h: &H, list: &str, id: &str) -> Option<String> {
+    rows(&h.list(list))
+        .into_iter()
+        .find(|r| text(r, "id") == id)
+        .map(|r| text(&r, "status"))
+}
+
+#[test]
+fn accept_sets_status_story() {
+    let h = h();
+    let id = text(&h.add(&[("text", "x")]), "id");
+    accept_one(&h, &id, Some("story"));
+    assert_eq!(status_of(&h, "story", &id).as_deref(), Some("story"));
+    assert_eq!(status_of(&h, "new", &id), None);
+}
+
+#[test]
+fn accept_drop_closes_the_item() {
+    let h = h();
+    let id = text(&h.add(&[("text", "x")]), "id");
+    accept_one(&h, &id, Some("drop"));
+    assert_eq!(status_of(&h, "drop", &id).as_deref(), Some("drop"));
+    assert_eq!(status_of(&h, "new", &id), None);
+}
+
+#[test]
+fn accept_without_target_keeps_new() {
+    let h = h();
+    let id = text(&h.add(&[("text", "x")]), "id");
+    let p = h
+        .call("inbox.propose", inp(&[("id", &id), ("text", "refined")]))
+        .expect("propose");
+    h.call("inbox.accept", items(&h, &[(&id, num(&p, "proposal_at"))]))
+        .expect("accept");
+    assert_eq!(status_of(&h, "new", &id).as_deref(), Some("new"));
 }
 
 #[test]

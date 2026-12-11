@@ -1814,3 +1814,62 @@ fn two_adds_same_ms_get_two_ids() {
     assert_ne!(a, b);
     assert_eq!(h.list(None).len(), 2);
 }
+
+// ST-145 RG-145-1: `plan.capacity.show` declares no `environment` in its output.
+#[test]
+fn capacity_show_output_declares_no_environment() {
+    let all = Module::<SimStore>::actions(&Plan::default());
+    let show = all
+        .iter()
+        .find(|a| a.name == "plan.capacity.show")
+        .expect("plan.capacity.show");
+    let Schema::Object(props) = &show.output else {
+        panic!("output is not an object");
+    };
+    let names: Vec<&str> = props.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["minutes", "mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+    );
+}
+
+// ST-145 RG-145-3: revalidate decodes `minutes` per record, `personal` may be 0.
+fn capacity_problems(record: &str, field: &str, raw: &[u8]) -> Vec<(String, String)> {
+    let h = h();
+    ready(h.view("plan").apply(&[(
+        "settings".into(),
+        record.into(),
+        Change::field(field, raw),
+    )]))
+    .unwrap();
+    ready(Module::<SimStore>::revalidate(
+        &Plan::default(),
+        &[("settings".to_string(), record.to_string())],
+        &h.view("plan"),
+    ))
+    .unwrap()
+    .into_iter()
+    .map(|p| (p.id, p.message))
+    .collect()
+}
+
+#[test]
+fn revalidate_accepts_personal_zero() {
+    assert_eq!(capacity_problems("capacity-personal", "minutes", b"0"), []);
+}
+
+#[test]
+fn revalidate_refuses_employer_zero() {
+    assert_eq!(
+        capacity_problems("capacity", "minutes", b"0"),
+        [("bad_capacity".to_string(), "minutes: 0".to_string())]
+    );
+}
+
+#[test]
+fn revalidate_refuses_personal_1441() {
+    assert_eq!(
+        capacity_problems("capacity-personal", "minutes", b"1441"),
+        [("bad_capacity".to_string(), "minutes: 1441".to_string())]
+    );
+}
