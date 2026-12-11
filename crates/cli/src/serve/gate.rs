@@ -384,7 +384,11 @@ fn read_summary(v: &Value, head: &str) -> (&'static str, Vec<String>) {
             match text(d, "review") {
                 Some("rejected") => {
                     let id = text(d, "id").unwrap_or_default().replace(['\n', '\r'], " ");
-                    named.push(format!("decision {id}"));
+                    let one_line = |t: &str| t.replace(|c: char| c.is_control(), " ");
+                    named.push(match text(d, "reason").filter(|r| !r.is_empty()) {
+                        Some(r) => format!("decision {id}: {}", one_line(r)),
+                        None => format!("decision {id}"),
+                    });
                 }
                 Some("accepted" | "to_review") | None => {}
                 Some(_) => return UNREADABLE,
