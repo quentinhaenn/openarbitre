@@ -87,3 +87,10 @@ Suggested order: E4.1 (130, 131, 132, 133, 163), then 135, 134, 137, 138, 136, 1
 - Group kill without `libc`, reusing `lease.rs`; the no-session terminal stays `LocalCli` until chantier 5 (it already is on main).
 - ST-134: the project list reaches `agents` as a field of `Context`, filled by the CLI at each call from the chantier 3 registry (contract change, thawed). Legacy records with two or more projects stay read-only and listed, refused `legacy_unscoped` on write, no adoption gesture. One story, one coder.
 - Accepted planner choices: optional `project` input with `name_ambiguous` on a bare name held by two projects; new worktree paths gain a `p-<hex>` first segment.
+
+## E4.2: for the pilot at the end (2026-12-11)
+- `agents.orchestrator.thread` is declared `mutating` although it reads: the catalogue rule makes every `pilot_only` action mutating. Fixing the declaration means relaxing that rule in `core` (later, with chantier 6).
+- The confinement gate in `Dispatcher::call` lets `identity_mismatch` through for `agents.*` actions: the action refuses and records it, as before.
+- The pilot's thread read was removed from the CLI tests (no pilot surface there); the in-crate tests keep the content.
+- ST-134: about 200 existing tests had no project in their setup; the owner registered the test repo's project in the shared helpers (no assertion changed), then rewrote 6 expectations the design changes (scoped keys, `p-<hex>` worktree segment, `project` in show, `project_required` for an epic on an unowned repo).
+- ST-134 coder: `merge_gate` keeps a two-argument wrapper for tests only; `epic open` resolves a dependency in the project first, then in the others.

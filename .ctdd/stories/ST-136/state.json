@@ -1,9 +1,9 @@
 {
-  "feature": "ST-136 — agents: confinement gates live in the dispatcher",
+  "feature": "ST-136 \u2014 agents: confinement gates live in the dispatcher",
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "full",
-  "current_phase": 1,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
@@ -25,6 +25,10 @@
     },
     "7_implementation": {
       "status": "done"
+    },
+    "8_review": {
+      "status": "skipped",
+      "note": "reviews deferred to the ultrareview (pilot, 2026-12-08)"
     }
   },
   "plan": {
