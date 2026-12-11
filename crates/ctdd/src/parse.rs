@@ -235,19 +235,20 @@ impl P<'_> {
             self.expect_op(Op::RParen)?;
             return Ok(e);
         }
+        let start = self.i;
         let l = self.operand()?;
-        self.atom_from(l)
+        self.atom_from(l, start)
     }
 
-    /// Continues `atom` from an operand already read.
-    fn atom_from(&mut self, l: Operand) -> R<Expr> {
+    /// Continues `atom` from an operand read at token index `start`.
+    fn atom_from(&mut self, l: Operand, start: usize) -> R<Expr> {
         if let Some(op) = self.cmp_op() {
             return Ok(Expr::Cmp(l, op, self.operand()?));
         }
         match l {
             Operand::Path(p) => Ok(Expr::Path(p)),
             Operand::Call(c) => Ok(Expr::Call(c)),
-            _ => Err(self.err("expected a condition")),
+            _ => Err(self.err_at(start, "expected a condition")),
         }
     }
 
@@ -257,8 +258,8 @@ impl P<'_> {
     }
 
     /// Continues `expr` from an operand already read, through `atom`, `conj`, `disj`.
-    fn expr_from_operand(&mut self, l: Operand) -> R<Expr> {
-        let a = self.atom_from(l)?;
+    fn expr_from_operand(&mut self, l: Operand, start: usize) -> R<Expr> {
+        let a = self.atom_from(l, start)?;
         let c = self.conj_from(a)?;
         let d = self.disj_from(c)?;
         self.expr_from(d)
@@ -359,6 +360,7 @@ impl P<'_> {
         if !self.at_path() {
             return Ok(When::Expr(self.expr()?));
         }
+        let start = self.i;
         match self.path_operand()? {
             Operand::Path(p) => {
                 if self.eat_kw(Kw::Created) {
@@ -367,9 +369,9 @@ impl P<'_> {
                 if self.eat_kw(Kw::Becomes) {
                     return Ok(When::Becomes(p, self.value()?));
                 }
-                Ok(When::Expr(self.expr_from_operand(Operand::Path(p))?))
+                Ok(When::Expr(self.expr_from_operand(Operand::Path(p), start)?))
             }
-            l => Ok(When::Expr(self.expr_from_operand(l)?)),
+            l => Ok(When::Expr(self.expr_from_operand(l, start)?)),
         }
     }
 
@@ -378,14 +380,17 @@ impl P<'_> {
         if !self.at_path() {
             return Ok(Given::Expr(self.expr()?));
         }
+        let start = self.i;
         match self.path_operand()? {
             Operand::Path(p) => {
                 if self.eat_kw(Kw::Was) {
                     return Ok(Given::Was(p, self.value()?));
                 }
-                Ok(Given::Expr(self.expr_from_operand(Operand::Path(p))?))
+                Ok(Given::Expr(
+                    self.expr_from_operand(Operand::Path(p), start)?,
+                ))
             }
-            l => Ok(Given::Expr(self.expr_from_operand(l)?)),
+            l => Ok(Given::Expr(self.expr_from_operand(l, start)?)),
         }
     }
 
