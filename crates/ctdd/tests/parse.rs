@@ -186,3 +186,15 @@ fn instant_minus_instant_parses_once() {
         "{diags:?}"
     );
 }
+
+#[test]
+fn a_non_condition_is_reported_at_its_own_start() {
+    // ST-164: no backtracking, but the error still points at the operand, not past it.
+    let (_, diags) =
+        parse("\\domain x\n\\refusal REF-01 \"t\"\n\\when 3 \\and a\n\\reject \\with e");
+    let d = diags
+        .iter()
+        .find(|d| d.message.contains("expected a condition"))
+        .expect("a diagnostic");
+    assert_eq!((d.code, d.line, d.col), ("syntax", 3, 7));
+}
