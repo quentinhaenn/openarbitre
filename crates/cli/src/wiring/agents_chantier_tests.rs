@@ -1232,7 +1232,7 @@ fn the_fourth_da_launch_is_refused_cycle_cap_reached_and_alerts() {
 }
 
 #[test]
-fn the_third_fix_round_of_code_is_refused_and_two_are_allowed() {
+fn back_codes_no_longer_refuse_at_the_gate_the_router_escalates() {
     let f = fx_builtin("cap-code");
     f.open("c", "planner").unwrap();
     let mut rec = f.get("c");
@@ -1242,18 +1242,16 @@ fn the_third_fix_round_of_code_is_refused_and_two_are_allowed() {
         rec = rec.decide("validate", 1).unwrap().next;
     }
     assert_eq!(rec.phases[rec.current().unwrap()].name, "code");
-    for n in 1..=3 {
+    for n in 1..=4 {
         rec = rec.reopen("code", 5).unwrap().next;
         f.put("c", &rec);
-        let want = if n <= 2 {
-            ("code".to_string(), 1)
-        } else {
-            (String::new(), 0)
-        };
-        assert_eq!(f.keyed_gate("c", "codeur"), want, "reopened {n}");
+        assert_eq!(
+            f.keyed_gate("c", "codeur"),
+            ("code".to_string(), 1),
+            "reopened {n}"
+        );
     }
-    assert_eq!(refused(f.open("c", "codeur")), "cycle_cap_reached");
-    assert_eq!(f.get("c").alert, Alert::CapReached);
+    assert_eq!(f.get("c").alert, Alert::None);
 }
 
 #[test]
@@ -2286,7 +2284,9 @@ fn two_failed_passes_stay_tier_one_three_go_to_sonnet_six_to_opus() {
     for (back, plain, model, tier) in [
         (0, 2, "haiku", "1"),
         (1, 2, "sonnet", "2"),
+        (3, 0, "sonnet", "2"),
         (1, 5, "opus", "3"),
+        (6, 0, "opus", "3"),
     ] {
         let f = fx_builtin(&format!("launch-esc-{back}-{plain}"));
         f.coded(GEN_X, true, true, &ROOT_FILES);
@@ -2306,7 +2306,7 @@ fn two_failed_passes_stay_tier_one_three_go_to_sonnet_six_to_opus() {
 fn nine_failed_passes_refuse_escalation_exhausted_and_a_pilot_decision_clears_it() {
     let f = fx_builtin("launch-exhausted");
     f.coded(GEN_X, true, true, &ROOT_FILES);
-    f.fail(2, 7);
+    f.fail(4, 5);
     let before = f.session_ids().len();
     assert_eq!(refused(f.launch_as(None, "codeur")), "escalation_exhausted");
     assert_eq!(f.session_ids().len(), before, "no session record");
@@ -2315,6 +2315,21 @@ fn nine_failed_passes_refuse_escalation_exhausted_and_a_pilot_decision_clears_it
     f.run(DECIDE, &[("chantier", "st-9"), ("option", "resume")], &[])
         .ok();
     assert_ne!(f.get("st-9").alert, Alert::CapReached);
+}
+
+#[test]
+fn a_pilot_decision_after_exhaustion_restarts_from_the_base_tier() {
+    let f = fx_builtin("launch-restart");
+    f.coded(GEN_X, true, true, &ROOT_FILES);
+    f.fail(4, 5);
+    assert_eq!(refused(f.launch_as(None, "codeur")), "escalation_exhausted");
+    let kv = [("chantier", "st-9"), ("option", "resume")];
+    let out = f.run(DECIDE, &kv, &[]).unwrap();
+    assert_eq!(txt(&out, "launch_refused"), "");
+    let id = txt(&out, "launched");
+    assert_eq!(f.launched_model().0.as_deref(), Some("haiku"));
+    assert_eq!(f.field("session", &id, "tier"), "1");
+    assert_eq!(f.get("st-9").alert, Alert::None);
 }
 
 #[test]
