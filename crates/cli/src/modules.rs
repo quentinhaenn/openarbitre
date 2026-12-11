@@ -61,7 +61,7 @@ pub fn all() -> Modules {
     let mut all: Modules = vec![
         Box::new(agents::Agents::new(
             arbitre_sources::git::Git,
-            arbitre_sources::forge::Gh::new(FORGE_TIMEOUT_MS),
+            envforge::EnvForge::new(FORGE_TIMEOUT_MS),
         )),
         Box::new(code::Code),
         Box::new(diff::Diff),

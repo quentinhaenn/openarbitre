@@ -37,6 +37,8 @@ pub struct Gesture {
     pub modified_at: u64,
     /// First object: its forge kind, locator and the version pinned at deposit.
     pub main: Option<(ForgeKind, String, Option<u64>)>,
+    /// Repository the depositor declared; its environment picks the account that re-reads (ST-148).
+    pub repo: String,
 }
 
 fn refuse(id: &str, msg: impl Into<String>) -> ActionError {
@@ -82,6 +84,7 @@ pub fn read_card(run: &Run, id: &str) -> Result<Option<Gesture>, ActionError> {
         target: s("target"),
         modified_at,
         main,
+        repo: s("repo"),
     }))
 }
 
@@ -140,12 +143,21 @@ fn why(e: &PortError) -> String {
 }
 
 /// Step 6: the main object read again, nothing else held (RG-ST36-4.3).
-fn fresh(ctx: &Ctx, g: &Gesture, seen: Option<u64>) -> Result<(), ActionError> {
+fn fresh(ctx: &Ctx, run: &Run, g: &Gesture, seen: Option<u64>) -> Result<(), ActionError> {
     let Some((kind, locator, pinned)) = &g.main else {
         return Ok(());
     };
-    let _ = (ctx, kind, locator);
-    let o: arbitre_core::ForgeObject = todo!("ST-148 T-3");
+    let projects = block_on(arbitre_memory::ops::projects(run.store))?
+        .map_err(|_| unavailable("the projects could not be read"))?;
+    let forge = crate::modules::envforge::environment_of(&g.repo, &projects)
+        .and_then(|e| (ctx.forge_for)(e))
+        .ok_or_else(|| {
+            refuse(
+                "not_verifiable",
+                "no GitHub account is set for the environment of this repository",
+            )
+        })?;
+    let o = block_on(forge.read(*kind, locator))?.map_err(|e| refuse("not_verifiable", why(&e)))?;
     if *kind == ForgeKind::Review && o.state != ForgeState::Open {
         return Err(refuse("object_not_open", "the review is no longer open"));
     }
@@ -185,7 +197,7 @@ fn grant(
     if g.scope == "production" {
         production(ctx, g, text(body, "confirm"))?;
     }
-    fresh(ctx, g, seen)?;
+    fresh(ctx, run, g, seen)?;
     // The lock may have flipped while the forge was read.
     window(ctx)
 }
@@ -447,7 +459,7 @@ pub fn go(ctx: &Ctx, run: &Run, action: &ActionDescriptor, body: &Value) -> Outc
     } else if action.name == "arbitre.item.choose"
         && let Some(g) = &card
     {
-        fresh(ctx, g, seen_ver)?;
+        fresh(ctx, run, g, seen_ver)?;
     }
     minutes_ok(&input)?;
     if needs_declared_repo(&action.name) {

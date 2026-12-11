@@ -242,10 +242,12 @@ impl AccountForge {
 impl Forge for AccountForge {
     fn read<'a>(
         &'a self,
-        _kind: ForgeKind,
-        _locator: &'a str,
+        kind: ForgeKind,
+        locator: &'a str,
     ) -> LocalBoxFuture<'a, Result<ForgeObject, PortError>> {
-        let _ = (&self.gh, &self.token);
-        todo!("ST-148 T-1")
+        let r = argv(kind, locator)
+            .and_then(|a| self.gh.run_as(&a, &Auth::Token(&self.token)))
+            .and_then(|body| parse(kind, &body));
+        Box::pin(async move { r })
     }
 }

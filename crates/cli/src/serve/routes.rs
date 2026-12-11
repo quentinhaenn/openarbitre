@@ -47,12 +47,19 @@ impl Ctx {
     /// The real clock, lock reader and forge.
     pub fn new(port: u16, store: PathBuf, web: PathBuf) -> Self {
         let clock = || arbitre_core::Clock::now(&crate::clock::SystemClock);
+        let forge_store = store.clone();
         Self {
             port,
             store,
             web,
             presence: Presence::new(Box::new(clock), Box::new(super::lock::read)),
-            forge_for: Box::new(|_| None),
+            forge_for: {
+                Box::new(move |env| {
+                    let s = store::open_existing(&forge_store).ok()??;
+                    modules::envforge::forge_for(&s, env, FORGE_TIMEOUT_MS)
+                        .map(|f| Box::new(f) as Box<dyn Forge>)
+                })
+            },
             terminals: Registry::default(),
             shell: std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into()),
         }

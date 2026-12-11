@@ -5,12 +5,11 @@
 use std::collections::BTreeMap;
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Actor, Author, Change, Citation, Facts, Forge, Item, ItemOp,
-    LocalChange, RecordId, Schema, Settings, Status, Store, StoredStatus, Value, answer,
+    ActionDescriptor, ActionError, Actor, Author, Change, Citation, Cited, Facts, Forge, Item,
+    ItemOp, LocalChange, RecordId, Schema, Settings, Status, Store, StoredStatus, Value, answer,
     apply_items, candidates, decode, flagged, freshness, question_ops, read_items,
     reconcile_source,
 };
-use arbitre_sources::forge::Gh;
 use arbitre_sources::refresh::{refresh, select};
 
 use super::{Env, action, list, mutating, object, prop, string, text};
@@ -57,6 +56,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 count("flagged", "Gestures citing a closed object.", true),
                 count("unknown", "Gestures that cannot be verified now.", true),
                 count("failed", "Readings that failed.", true),
+                count(
+                    "unread",
+                    "Objects due but not read: no environment or no account.",
+                    true,
+                ),
                 prop("errors", "Why readings failed.", true, list(string(None))),
                 prop(
                     "invalid",
@@ -118,7 +122,10 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
     match name {
         "arbitre.source.refresh" => {
             let settings = pilot_settings(env)?;
-            run_with(env, &Gh::new(settings.timeout))
+            run(env, &|e| {
+                crate::modules::envforge::forge_for(env.store, e, settings.timeout)
+                    .map(|f| Box::new(f) as Box<dyn Forge>)
+            })
         }
         "arbitre.source.status" => status(env),
         "arbitre.source.suspect" => suspect(text(&input, "id").expect("required"), env),
@@ -132,6 +139,8 @@ struct Pile {
     cites: Vec<Citation>,
     /// Form of each gesture (`authorize`, `by_hand`, `decision`).
     forms: BTreeMap<String, String>,
+    /// Repository path of each gesture (its environment is derived from it, ST-148).
+    repos: BTreeMap<String, String>,
     facts: Facts,
     settings: Settings,
 }
@@ -151,7 +160,7 @@ fn load(env: &Env<'_>) -> Result<Pile, ActionError> {
     let (items, _) = wait(read_items(env.store))?;
     let settings = pilot_settings(env)?;
     let facts = Facts::decode(&wait(env.store.records("arbitre", "source"))?);
-    let (mut cites, mut forms) = (Vec::new(), BTreeMap::new());
+    let (mut cites, mut forms, mut repos) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
     for (r, st) in wait(env.store.records("agents", "gesture"))? {
         let Some(item) = items.iter().find(|i| i.id == r.id) else {
             continue;
@@ -178,12 +187,14 @@ fn load(env: &Env<'_>) -> Result<Pile, ActionError> {
             // Absent until ST-37 (execution).
             taken: st.text("taken_at").is_some_and(|t| !t.is_empty()),
         });
+        repos.insert(r.id.clone(), st.text("repo").unwrap_or_default());
         forms.insert(r.id, form);
     }
     Ok(Pile {
         items,
         cites,
         forms,
+        repos,
         facts,
         settings,
     })
@@ -232,32 +243,49 @@ fn set_count(ops: &[ItemOp], to: StoredStatus) -> usize {
 
 /// One run with a forge per environment (`forge_for(environment)`, `None` without an account):
 /// select once within the budget, read each environment's objects with its forge, count the
-/// rest as `unread` (ST-148 RG-148-4).
+/// rest as `unread` (ST-148 RG-148-4). Statuses are closed as `Module("agents")`, the source
+/// named in the fact and the alert (D-3).
 pub fn run(
-    _env: &Env<'_>,
-    _forge_for: &dyn Fn(&str) -> Option<Box<dyn Forge>>,
+    env: &Env<'_>,
+    forge_for: &dyn Fn(&str) -> Option<Box<dyn Forge>>,
 ) -> Result<Value, ActionError> {
-    todo!("ST-148 T-2")
-}
-
-/// One run: select, read within budget, reconcile, write (RG-ST34-5.2, 6.1). Statuses are
-/// closed as `Module("agents")`, the source named in the fact and the alert (D-3).
-fn run_with<F: Forge>(env: &Env<'_>, forge: &F) -> Result<Value, ActionError> {
     let p = load(env)?;
     let now = env.clock.now();
+    let projects = wait(arbitre_memory::ops::projects(env.store))?;
     let live = |c: &&Citation| {
         p.items
             .iter()
             .any(|i| i.id == c.item && i.stored != StoredStatus::Deleted)
     };
-    let objects: Vec<String> = p
-        .cites
-        .iter()
-        .filter(live)
-        .flat_map(|c| c.main.iter().chain(&c.others).cloned())
-        .collect();
+    let mut objects: Vec<String> = Vec::new();
+    // Environment of an object: the one of its first citing gesture.
+    let mut owner: BTreeMap<String, Option<&'static str>> = BTreeMap::new();
+    for c in p.cites.iter().filter(live) {
+        let repo = p.repos.get(&c.item).map_or("", String::as_str);
+        let environment = crate::modules::envforge::environment_of(repo, &projects);
+        for o in c.main.iter().chain(&c.others) {
+            objects.push(o.clone());
+            if let Ok(Some(cited)) = Cited::parse(o) {
+                owner.entry(cited.key()).or_insert(environment);
+            }
+        }
+    }
     let wanted = select(&objects, &p.facts, now, &p.settings);
-    let read = block_on(refresh(forge, wanted, || env.clock.now()))?;
+    let mut by_env: BTreeMap<&str, Vec<Cited>> = BTreeMap::new();
+    let mut unread = 0;
+    for c in wanted {
+        match owner.get(&c.key()).copied().flatten() {
+            Some(e) => by_env.entry(e).or_default().push(c),
+            None => unread += 1,
+        }
+    }
+    let mut read = Vec::new();
+    for (e, cited) in by_env {
+        match forge_for(e) {
+            Some(forge) => read.extend(block_on(refresh(&*forge, cited, || env.clock.now()))?),
+            None => unread += cited.len(),
+        }
+    }
     let calls = read.len();
     let mut facts = p.facts.clone();
     let mut own = Vec::new();
@@ -304,6 +332,7 @@ fn run_with<F: Forge>(env: &Env<'_>, forge: &F) -> Result<Value, ActionError> {
         ),
         ("unknown", int(fresh.unknown)),
         ("failed", int(failed)),
+        ("unread", int(unread)),
         ("errors", Value::List(errors)),
         (
             "invalid",
