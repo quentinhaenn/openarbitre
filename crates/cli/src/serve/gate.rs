@@ -3,8 +3,8 @@
 //! Why each check: `docs/decisions/ST-36-presence.md`.
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Catalog, Category, ForgeKind, PortError, Principal,
-    Value, W_MAX, W_MIN,
+    ActionDescriptor, ActionError, Author, Catalog, Category, ForgeKind, ForgeState, PortError,
+    Principal, Value, W_MAX, W_MIN,
 };
 use arbitre_sqlite::SqliteStore;
 
@@ -146,6 +146,9 @@ fn fresh(ctx: &Ctx, g: &Gesture, seen: Option<u64>) -> Result<(), ActionError> {
     };
     let o =
         block_on(ctx.forge.read(*kind, locator))?.map_err(|e| refuse("not_verifiable", why(&e)))?;
+    if *kind == ForgeKind::Review && o.state != ForgeState::Open {
+        return Err(refuse("object_not_open", "the review is no longer open"));
+    }
     let moved = |v: Option<u64>| v.is_some_and(|v| v != o.version);
     if moved(seen) || moved(*pinned) {
         return Err(refuse(
@@ -156,7 +159,14 @@ fn fresh(ctx: &Ctx, g: &Gesture, seen: Option<u64>) -> Result<(), ActionError> {
     Ok(())
 }
 
-fn grant(ctx: &Ctx, run: &Run, id: &str, g: &Gesture, body: &Value) -> Result<(), ActionError> {
+fn grant(
+    ctx: &Ctx,
+    run: &Run,
+    id: &str,
+    g: &Gesture,
+    body: &Value,
+    seen: Option<u64>,
+) -> Result<(), ActionError> {
     if g.critical {
         let proof = get(body, "proof").ok_or_else(|| {
             refuse(
@@ -175,14 +185,39 @@ fn grant(ctx: &Ctx, run: &Run, id: &str, g: &Gesture, body: &Value) -> Result<()
     if g.scope == "production" {
         production(ctx, g, text(body, "confirm"))?;
     }
-    let seen = get(body, "seen").and_then(|s| match get(s, "version") {
-        Some(Value::Int(n)) => u64::try_from(*n).ok(),
-        _ => None,
-    });
     fresh(ctx, g, seen)?;
     // The lock may have flipped while the forge was read.
     window(ctx)
 }
+
+/// `seen.version`: absent, a non-negative Int or a canonical decimal string (u64).
+fn seen_version(body: &Value) -> Result<Option<u64>, ActionError> {
+    let bad = || ActionError::usage("input_invalid", "seen.version is not a version number");
+    match get(body, "seen").and_then(|s| get(s, "version")) {
+        None => Ok(None),
+        Some(Value::Int(n)) => u64::try_from(*n).map(Some).map_err(|_| bad()),
+        Some(Value::Str(t)) => {
+            let canonical =
+                t == "0" || (!t.starts_with('0') && t.bytes().all(|b| b.is_ascii_digit()));
+            if canonical && !t.is_empty() {
+                t.parse().map(Some).map_err(|_| bad())
+            } else {
+                Err(bad())
+            }
+        }
+        Some(_) => Err(bad()),
+    }
+}
+
+const CARD_ACTIONS: [&str; 7] = [
+    "agents.gesture.grant",
+    "agents.gesture.revoke",
+    "agents.gesture.send-back",
+    "agents.gesture.done",
+    "agents.gesture.defer",
+    "agents.gesture.tick",
+    "agents.gesture.sub-add",
+];
 
 /// `arbitre.presence_minutes` takes a whole number of minutes in limits (RG-ST36-6.2).
 fn minutes_ok(input: &Value) -> Result<(), ActionError> {
@@ -385,9 +420,17 @@ pub fn go(ctx: &Ctx, run: &Run, action: &ActionDescriptor, body: &Value) -> Outc
         .ok_or_else(|| ActionError::usage("input_invalid", "input is missing"))?;
     let input = dispatch::prepare(run.modules, &Principal::Pilot, &action.name, input)
         .map_err(|e| DispatchError::from(e).into_action_error())?;
+    let seen_ver = seen_version(body)?;
     let id = text(&input, "id");
     let card = id.map(|id| read_card(run, id)).transpose()?.flatten();
+    let unreadable = || refuse("gesture_unreadable", "the gesture could not be read");
+    if card.is_none() && CARD_ACTIONS.contains(&action.name.as_str()) {
+        return Err(unreadable());
+    }
     if let Some(g) = &card {
+        if g.fingerprint.is_empty() && action.name == "agents.gesture.grant" {
+            return Err(unreadable());
+        }
         let seen = get(body, "seen")
             .and_then(|s| text(s, "fingerprint"))
             .unwrap_or_default();
@@ -400,7 +443,11 @@ pub fn go(ctx: &Ctx, run: &Run, action: &ActionDescriptor, body: &Value) -> Outc
     }
     if action.name == "agents.gesture.grant" {
         let g = card.ok_or_else(|| unavailable("the gesture could not be read"))?;
-        grant(ctx, run, id.unwrap_or_default(), &g, body)?;
+        grant(ctx, run, id.unwrap_or_default(), &g, body, seen_ver)?;
+    } else if action.name == "arbitre.item.choose"
+        && let Some(g) = &card
+    {
+        fresh(ctx, g, seen_ver)?;
     }
     minutes_ok(&input)?;
     if needs_declared_repo(&action.name) {
