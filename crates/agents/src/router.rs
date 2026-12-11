@@ -27,13 +27,29 @@ pub struct Task {
 }
 
 /// Tier by role and inputs, before escalation (RG-137-2).
-pub fn base_tier(_t: &Task) -> Tier {
-    todo!()
+pub fn base_tier(t: &Task) -> Tier {
+    match t.role.as_str() {
+        "devil-advocate" | "reviewer" if t.zone == Some(Zone::Full) => Tier::Three,
+        "inbox-triager" => Tier::One,
+        "codeur" if t.has_skeleton && t.zone != Some(Zone::Full) && t.fan_in == Some(0) => {
+            Tier::One
+        }
+        _ => Tier::Two,
+    }
 }
 
 /// Base tier plus one per 3 failed passes of a `codeur` (RG-137-3).
-pub fn tier(_t: &Task) -> Result<Tier, Exhausted> {
-    todo!()
+pub fn tier(t: &Task) -> Result<Tier, Exhausted> {
+    let base = base_tier(t);
+    if t.role != "codeur" {
+        return Ok(base);
+    }
+    match base as u32 + t.failed_passes / 3 {
+        0 => Ok(Tier::One),
+        1 => Ok(Tier::Two),
+        2 => Ok(Tier::Three),
+        _ => Err(Exhausted),
+    }
 }
 
 /// `(model, effort)` of each tier.
@@ -53,17 +69,35 @@ impl Tiers {
 
 impl Default for Tiers {
     fn default() -> Self {
-        todo!()
+        let medium = |model: &str| Declaration {
+            model: model.into(),
+            effort: Some("medium".into()),
+        };
+        Tiers {
+            one: medium("haiku"),
+            two: medium("sonnet"),
+            three: medium("opus"),
+        }
     }
 }
 
 /// A pin keeps its model and source `Role`, its effort else the tier's; no pin: the tier, source `Router` (RG-137-4).
-pub fn choose(
-    _tier: Tier,
-    _pin: Option<&Declaration>,
-    _tiers: &Tiers,
-) -> (Declaration, ModelSource) {
-    todo!()
+pub fn choose(tier: Tier, pin: Option<&Declaration>, tiers: &Tiers) -> (Declaration, ModelSource) {
+    let by_tier = match tier {
+        Tier::One => &tiers.one,
+        Tier::Two => &tiers.two,
+        Tier::Three => &tiers.three,
+    };
+    match pin {
+        Some(p) => (
+            Declaration {
+                model: p.model.clone(),
+                effort: p.effort.clone().or_else(|| by_tier.effort.clone()),
+            },
+            ModelSource::Role,
+        ),
+        None => (by_tier.clone(), ModelSource::Router),
+    }
 }
 
 /// Quota mode from the 5-hour and 7-day gauges (RG-138-1).

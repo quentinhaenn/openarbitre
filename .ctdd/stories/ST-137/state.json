@@ -22,6 +22,10 @@
     },
     "6_skeleton": {
       "status": "done"
+    },
+    "7_implementation": {
+      "status": "done",
+      "note": "ST-138 router tests (mode, gate, tier_in, from_texts) left red for the ST-138 coder"
     }
   },
   "plan": {
@@ -31,14 +35,14 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "task, base tier, escalation",
-      "at": "2026-12-11T00:00:00+00:00"
+      "status": "done",
+      "note": "base tier, escalation: 17 ST-137 router tests green",
+      "at": "2026-12-11T10:03:00+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "tier to declaration and the Router source",
-      "at": "2026-12-11T00:00:00+00:00"
+      "status": "done",
+      "note": "tier to declaration, Router source: defaults, pins, role gap green",
+      "at": "2026-12-11T10:03:00+00:00"
     }
   }
 }

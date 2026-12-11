@@ -29,14 +29,18 @@ impl ModelSource {
         match self {
             ModelSource::Role => "role",
             ModelSource::ToolDefault => "tool_default",
-            ModelSource::Router => todo!(),
+            ModelSource::Router => "router",
         }
     }
 
     pub fn parse(s: &str) -> Option<Self> {
-        [ModelSource::Role, ModelSource::ToolDefault]
-            .into_iter()
-            .find(|m| m.as_str() == s)
+        [
+            ModelSource::Role,
+            ModelSource::ToolDefault,
+            ModelSource::Router,
+        ]
+        .into_iter()
+        .find(|m| m.as_str() == s)
     }
 }
 
