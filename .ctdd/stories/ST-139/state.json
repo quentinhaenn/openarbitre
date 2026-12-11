@@ -3,7 +3,7 @@
   "started_at": "2026-12-09T00:00:00+00:00",
   "source": "audit 2026-12-09, chantier 4 (.ctdd/cadre/refonte-4-epics.md)",
   "cycle": "full",
-  "current_phase": 6,
+  "current_phase": 7,
   "phases": {
     "1_story": {
       "status": "to_validate",
@@ -17,7 +17,10 @@
       "status": "done"
     },
     "6_implementation": {
-      "status": "todo"
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "done"
     }
   },
   "plan": {
@@ -27,19 +30,19 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "pack::render formatter: per-block caps, per-line strip, fencing",
-      "at": "2026-12-11T00:00:00+00:00"
+      "status": "done",
+      "note": "pack::render: per-line strip, cut in characters, fence after the cut; 12 pack tests green",
+      "at": "2026-12-11T12:12:05+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "assemble from lock bodies, cited .spec rules, base-tree code, memory inputs",
-      "at": "2026-12-11T00:00:00+00:00"
+      "status": "done",
+      "note": "assemble: lock bodies, cited spec rules, signatures or whole created files, memory once; 15 tests green",
+      "at": "2026-12-11T12:12:05+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "real sources, project-scoped memory, attach in launch_of for codeur on code",
-      "at": "2026-12-11T00:00:00+00:00"
+      "status": "done",
+      "note": "reads_of shared with route_in, pack_for with project-scoped memory, attached in launch_of via reserve; 9 tests green",
+      "at": "2026-12-11T12:12:05+00:00"
     }
   }
 }

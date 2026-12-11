@@ -868,7 +868,11 @@ impl<R: arbitre_core::Repo> Agents<R> {
             sandbox,
             parent: by.as_ref().map(|c| c.id.clone()).unwrap_or_default(),
         };
-        let (created, routed) = self.reserve(ctx, &ask, &rec, &data, &pick).await?;
+        let (created, routed, coding) = self.reserve(ctx, &ask, &rec, &data, &pick).await?;
+        if let Some(c) = coding {
+            let root = Path::new(&ask.repo);
+            ask.prompt += &super::pack::pack_for(root, &ask.chantier, &c, &rec.base, &store);
+        }
         (ask.model, ask.source, ask.effort) = (routed.model, routed.source, routed.effort);
         // the triager has no memory tool (ST-94)
         let memory = caps.contains(&Capability::Memory) && ask.role != triage::ROLE;
@@ -933,7 +937,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         rec: &Reserved,
         data: &Path,
         pick: &Pick,
-    ) -> Result<(bool, Routed), ActionError> {
+    ) -> Result<(bool, Routed, Option<arbitre_agents::chantier::Chantier>), ActionError> {
         let _lock = lock(data)?;
         let (cfg, at) = (settings(&ctx.store).await?, read_at(data));
         let now = ctx.clock.now();
@@ -941,6 +945,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let state_of = |r: &Rec| state_now(r.state, at, now, cfg.a_session_ms);
         let mut extra = Vec::new();
         let mut route = Route::default();
+        let mut coding = None;
         let (new, key) = if let Some((setup_key, project)) = &ask.setup {
             // no gate, no cap: one live session per (project, repo) instead (ST-78 RG-78-2)
             let prior = ctx
@@ -979,6 +984,9 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 .count();
             check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
             route = gate.route;
+            if ask.role == "codeur" && gate.phase == "code" {
+                coding = Some(gate.rec.clone());
+            }
             let task = task_of(&ask.role, &route);
             if router::tier_in(&task, pick.mode).is_err() {
                 super::chantier::raise_cap(ctx, &gate.key, &gate.rec, &gate.project).await?;
@@ -1029,7 +1037,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         }
         let writes = [record(CAT, &rec.id, fields), new, extra].concat();
         ctx.store.apply(&writes).await.map_err(map_apply)?;
-        Ok((created, routed))
+        Ok((created, routed, coding))
     }
 
     /// Steps 4 and 5: the copy, then the private files.
