@@ -6,9 +6,9 @@
   "current_phase": 6,
   "phases": {
     "1_story": {"status": "done", "file": ".ctdd/stories/ST-164/01_story.md"},
-    "6_implementation": {"status": "todo"}
+    "6_implementation": {"status": "done"}
   },
   "tasks": {
-    "T-1": {"status": "todo", "note": "factor when and given", "at": "2026-12-11T00:00:00+00:00"}
+    "T-1": {"status": "done", "note": "when and given read the path once; *_from helpers, no backtracking", "at": "2026-12-11T12:00:00+00:00"}
   }
 }
