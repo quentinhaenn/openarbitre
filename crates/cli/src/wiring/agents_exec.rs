@@ -19,7 +19,7 @@ use arbitre_agents::refusal::*;
 use arbitre_core::{ActionDescriptor, ActionError, Author, Clock, Context, ItemOp, Output, Repo};
 use arbitre_core::{ModuleStore, Store, StoredStatus, Value, decode, encode};
 
-use super::exec_ticket::{self, TTL_MS, Ticket, issue};
+use super::exec_ticket::{self, for_call, issue};
 use super::pilot::{Loaded, fields, pilot_load, refused, unknown, write};
 use super::*;
 
@@ -483,13 +483,7 @@ impl<R: Repo> Agents<R> {
         }
         pilot_load(&ctx.store, &id).await?;
         let chantier = s(input, "chantier");
-        let ticket = Ticket {
-            gesture: id.clone(),
-            pilot: ctx.author == Author::UiUser,
-            session: std::env::var("ARBITRE_SESSION").unwrap_or_default(),
-            chantier: chantier.clone(),
-            expires_at: ctx.clock.now() + TTL_MS,
-        };
+        let ticket = for_call(&ctx.principal, &id, &chantier, ctx.clock.now());
         let tid = issue(&ctx.store, &ticket).await?;
         spawn_envelope(&id, &tid, &store_path()?)
     }
