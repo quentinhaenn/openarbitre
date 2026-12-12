@@ -5,25 +5,85 @@
   "cycle": "full",
   "current_phase": 2,
   "phases": {
-    "1_story": {"status": "done", "file": ".ctdd/stories/ST-192/01_story.md"},
-    "2_specs": {"status": "to_validate", "file": ".ctdd/stories/ST-192/01_story.md", "questions_for_quentin": ["Q-1", "Q-2", "Q-3", "Q-4", "Q-5", "Q-6"]},
-    "3_architecture": {"status": "to_validate", "file": ".ctdd/stories/ST-192/01_story.md"},
-    "4_devil_advocate": {"status": "pending"},
-    "5_plan": {"status": "to_validate", "file": ".ctdd/stories/ST-192/01_story.md", "zones": ".ctdd/stories/ST-192/zones.toml", "note": "one PR, T-1..T-9"},
-    "6_skeleton": {"status": "pending"},
-    "7_implementation": {"status": "pending"},
-    "8_review": {"status": "pending"}
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-192/01_story.md"
+    },
+    "2_specs": {
+      "status": "validated",
+      "file": ".ctdd/stories/ST-192/01_story.md",
+      "questions_for_quentin": [
+        "Q-1",
+        "Q-2",
+        "Q-3",
+        "Q-4",
+        "Q-5",
+        "Q-6"
+      ],
+      "validated": "2026-12-13 (pilot, chat; Q-1 amended: deny gh, prs_list)"
+    },
+    "3_architecture": {
+      "status": "validated",
+      "file": ".ctdd/stories/ST-192/01_story.md",
+      "validated": "2026-12-13 (pilot, chat; Q-1 amended: deny gh, prs_list)"
+    },
+    "4_devil_advocate": {
+      "status": "in_progress"
+    },
+    "5_plan": {
+      "status": "validated",
+      "file": ".ctdd/stories/ST-192/01_story.md",
+      "zones": ".ctdd/stories/ST-192/zones.toml",
+      "note": "one PR, T-1..T-9",
+      "validated": "2026-12-13 (pilot, chat; Q-1 amended: deny gh, prs_list)"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
   },
   "tasks": {
-    "T-1": {"status": "todo", "note": "card.rs skeleton (tests-first)"},
-    "T-2": {"status": "todo", "note": "card tests (tests-first)"},
-    "T-3": {"status": "todo", "note": "mode in the launch (tests-first)"},
-    "T-4": {"status": "todo", "note": "launch gate (tests-first)"},
-    "T-5": {"status": "todo", "note": "acceptance actions (tests-first)"},
-    "T-6": {"status": "todo", "note": "dispatch and tools/list (tests-first)"},
-    "T-7": {"status": "todo", "note": "migration of setup and triage"},
-    "T-8": {"status": "todo", "note": "interface, Settings cards"},
-    "T-9": {"status": "todo", "note": "contract, law tags, live test"}
+    "T-1": {
+      "status": "todo",
+      "note": "card.rs skeleton (tests-first)"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "card tests (tests-first)"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "mode in the launch (tests-first)"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "launch gate (tests-first)"
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "acceptance actions (tests-first)"
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "dispatch and tools/list (tests-first)"
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "migration of setup and triage"
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "interface, Settings cards"
+    },
+    "T-9": {
+      "status": "todo",
+      "note": "contract, law tags, live test"
+    }
   },
   "ddd_zone": "full"
 }
