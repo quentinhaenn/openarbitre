@@ -202,7 +202,7 @@ fn a_refresh_writes_one_merged_record_for_both_environments() {
     );
     let r = f.refresh(&[]);
     assert_eq!(field(&r, "ran"), Value::Bool(true));
-    assert_eq!(field(&r, "version"), Value::Int(1));
+    assert_eq!(field(&r, "revision"), Value::Int(1));
     assert_eq!(field(&r, "status"), Value::Str("ok".into()));
     let got = f.events_stored();
     assert_eq!(got.len(), 2);
@@ -298,13 +298,13 @@ fn the_body_holds_only_event_fields_and_never_a_credential() {
 fn the_version_reads_the_store_and_never_the_calendar() {
     let f = fx("version", vec![ev("a", 9, 10, None)]);
     let v = f.call(VERSION, inp(&[]));
-    assert_eq!(field(&v, "version"), Value::Int(0));
+    assert_eq!(field(&v, "revision"), Value::Int(0));
     assert_eq!(field(&v, "fetched_at"), Value::Int(0));
     assert_eq!(field(&v, "status"), Value::Str("never".into()));
     assert_eq!(field(&v, "agenda"), Value::Str("empty".into()));
     f.refresh(&[]);
     let v = f.call(VERSION, inp(&[]));
-    assert_eq!(field(&v, "version"), Value::Int(1));
+    assert_eq!(field(&v, "revision"), Value::Int(1));
     assert_eq!(field(&v, "fetched_at"), Value::Int(NOW as i64));
     assert_eq!(field(&v, "status"), Value::Str("ok".into()));
     assert_eq!(field(&v, "agenda"), Value::Str("read".into()));
@@ -313,7 +313,7 @@ fn the_version_reads_the_store_and_never_the_calendar() {
     f.refresh(&[("force", Value::Bool(true))]);
     let v = f.call(VERSION, inp(&[]));
     assert_eq!(
-        field(&v, "version"),
+        field(&v, "revision"),
         Value::Int(2),
         "rises when events change"
     );

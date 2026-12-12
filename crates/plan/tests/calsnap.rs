@@ -248,7 +248,8 @@ fn the_cockpit_capacity_reads_the_snapshot() {
     let m = m(true);
     m.capacity();
     m.seed(&[ev("a", 9, 12)], ACCOUNT);
-    m.task("one", 300);
+    m.task("one", 270);
+    m.task("two", 30);
     let o = m.call("plan.overflow", inp(&[])).unwrap();
     assert_eq!((agenda_of(&o), int(&o, "minutes")), ("read".into(), 30));
 }
