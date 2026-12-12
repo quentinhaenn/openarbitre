@@ -149,7 +149,9 @@ fn install(
         .transpose()
         .map_err(|e| ActionError::tool_error("install_failed", format!("store path: {e}")))?;
     let port = m.get_one::<u16>("port").copied().unwrap_or(DEFAULT_PORT);
-    agent::install(
+    let path_var = std::env::var_os("PATH").unwrap_or_default();
+    let alias = alias_hint(&binary, &path_var);
+    let mut out = agent::install(
         host,
         &agent::Install {
             binary: &binary,
@@ -159,12 +161,32 @@ fn install(
             store_env: store_env.as_deref(),
             path: &agent::launch_path(std::env::var("PATH").ok().as_deref()),
         },
-    )
+    )?;
+    if let (Some(a), anvil_core::Value::Object(map)) = (alias, &mut out) {
+        map.insert("alias".into(), anvil_core::Value::Str(a));
+    }
+    Ok(out)
 }
 
 /// The command that adds `anv`, when the first `anvil` of `path_var` is not `binary` (ST-187).
 fn alias_hint(binary: &std::path::Path, path_var: &std::ffi::OsStr) -> Option<String> {
-    todo!("ST-187 T-2: {} {path_var:?}", binary.display())
+    use std::os::unix::fs::PermissionsExt;
+    let quote =
+        |p: &std::path::Path| format!("'{}'", p.display().to_string().replace('\'', "'\\''"));
+    let first = std::env::split_paths(path_var)
+        .map(|d| d.join("anvil"))
+        .find(|p| {
+            std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })?;
+    if first.canonicalize().ok().as_deref() == Some(binary) {
+        return None;
+    }
+    let dir = binary.parent()?;
+    Some(format!(
+        "ln -s {} {}",
+        quote(binary),
+        quote(&dir.join("anv"))
+    ))
 }
 
 /// `args[0]` is the word `serve`.

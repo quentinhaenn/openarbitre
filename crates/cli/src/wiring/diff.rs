@@ -414,7 +414,10 @@ async fn install_hook<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, Act
             format!("run it from the repository root: {}", root.display()),
         ));
     }
-    let done = hook::install(&hooks_dir(&root)?).map_err(|e| match e {
+    let binary = std::env::current_exe()
+        .and_then(|b| b.canonicalize())
+        .map_err(|e| ActionError::tool_error("hook_unwritable", format!("binary path: {e}")))?;
+    let done = hook::install(&hooks_dir(&root)?, &binary).map_err(|e| match e {
         hook::HookError::Foreign(p) => refusal(
             "hook_foreign",
             format!(
