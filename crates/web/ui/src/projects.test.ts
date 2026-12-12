@@ -1,7 +1,7 @@
 // The read model of the project reading. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addInput, projectEdit, projectLabel, toItemProjects, cleanRepo, dirsInput, filterRepos, suggestionsOf, GLOBAL_SCOPES, idsOf, needsNow, NO_PROJECT, only, placement, projectInput, projectPage, scopeLabel, scopesOf, toProjects, topNotes } from './projects.ts'
+import { addInput, projectEdit, projectLabel, toItemProjects, cleanRepo, dirsInput, filterRepos, suggestionsOf, GLOBAL_SCOPES, idsOf, needsNow, NO_PROJECT, only, placement, sessionsInScope, projectInput, projectPage, scopeLabel, scopesOf, toProjects, topNotes } from './projects.ts'
 
 test('the project form becomes a trimmed name and the repository list, and a blank name submits nothing', () => {
   assert.deepEqual(projectInput('  acme ', 'personal', ['/a', '/b']), { name: 'acme', environment: 'personal', repos: ['/a', '/b'] })
@@ -113,4 +113,13 @@ test('a task is added with its project only when one is chosen, and "No project"
   assert.deepEqual(addInput('t', '15', 'Acme'), { title: 't', minutes: 15, project: 'Acme' })
   assert.deepEqual(projectEdit('i', 'Acme'), { id: 'i', project: 'Acme' })
   assert.deepEqual(projectEdit('i', ''), { id: 'i', remove_project: 'yes' })
+})
+
+test('sessions_follow_the_environment_of_their_project', () => {
+  const p = toProjects({ projects: [{ name: 'bulq', environment: 'employer', sessions: [{ id: 's1' }] }, { name: 'me', environment: 'personal', sessions: [{ id: 's2' }] }] })
+  const all = [{ id: 's1' }, { id: 's2' }, { id: 's3' }]
+  const ids = (env: 'all' | 'employer' | 'personal') => sessionsInScope(all, { env, project: null }, p).map((x) => x.id)
+  assert.deepEqual(ids('all'), ['s1', 's2', 's3'])
+  assert.deepEqual(ids('personal'), ['s2', 's3'])
+  assert.deepEqual(ids('employer'), ['s1', 's3'])
 })

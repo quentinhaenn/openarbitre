@@ -1,7 +1,7 @@
 // Knowledge v2 (ST-175): a navigable list of graph nodes, an inspector with neighbours and lineage, and the open questions. Logic: ../kg.ts.
 import { BookOpen, HelpCircle, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { list, pilot, post, read, str, Unreachable, type Obj, type Result } from '../api.ts'
+import { list, post, read, str, Unreachable, type Obj, type Result } from '../api.ts'
 import { sentence } from '../card.ts'
 import { answerWait } from '../day.ts'
 import { addNodeInput, answerInput, byClass, CLASSES, classLabel, classPills, clsText, inScope, inspect, lineageOf, linkInput, mergePage, neighbours, NODE_MAX, readInput, scopeOf, searchInput, supersedeInput, toNode, toPage, toQuestions, toQuestionShow, traceInput, type KgNode, type KgScope, type NodeForm } from '../kg.ts'
@@ -168,7 +168,7 @@ function Inspector({ id, onOpen }: { id: string; onOpen: (id: string) => void })
   )
 }
 
-/** The open questions: read and answered by the pilot alone, while the Touch ID window is open. */
+/** The open questions: listed by a plain read; answering needs the Touch ID window. */
 function QuestionsCard({ onOpen }: { onOpen: (id: string) => void }) {
   const st = useStore()
   const need = st.can([QLIST])
@@ -178,14 +178,14 @@ function QuestionsCard({ onOpen }: { onOpen: (id: string) => void }) {
   const [shown, setShown] = useState<{ id: string; r: Result } | null>(null)
   const [typed, setTyped] = useState<Record<string, string>>({})
   useEffect(() => {
-    if (!need.real || !open) return
+    if (!need.real) return
     let alive = true
-    pilot(QLIST, { input: { state: 'open' } }).then((x) => alive && setR(x)).catch((e) => { if (!(e instanceof Unreachable)) throw e })
+    read(QLIST, { state: 'open' }).then((x) => alive && setR(x)).catch((e) => { if (!(e instanceof Unreachable)) throw e })
     return () => { alive = false }
-  }, [need.real, open, st.gen])
-  const qs = open && r?.ok ? toQuestions(r.data) : []
+  }, [need.real, st.gen])
+  const qs = r?.ok ? toQuestions(r.data) : []
   const wait = answerWait(answerable, open)
-  const look = (id: string) => pilot(QSHOW, { input: { id } }).then((x) => setShown({ id, r: x })).catch((e) => { if (!(e instanceof Unreachable)) throw e })
+  const look = (id: string) => read(QSHOW, { id }).then((x) => setShown({ id, r: x })).catch((e) => { if (!(e instanceof Unreachable)) throw e })
   const answer = async (id: string) => {
     const input = answerInput(id, typed[id] ?? '')
     if (!input) return
@@ -198,9 +198,8 @@ function QuestionsCard({ onOpen }: { onOpen: (id: string) => void }) {
     <Card>
       <CardHead title="Questions for you" sub="Decisions agents are waiting on. Answering writes a Decision." />
       {!need.real && (need.moduleOff ? <ModuleOff module={need.moduleOff} className="px-4 py-3" /> : <p className="px-4 py-3 text-[13px] text-zinc-600">This server does not offer knowledge questions.</p>)}
-      {need.real && !open && <p className="px-4 py-3 text-[13px] text-zinc-600">Open the Touch ID window to see and answer them: only you may decide.</p>}
-      {need.real && open && r && !r.ok && <p className="px-4 py-3 text-[13px] text-rose-700">{sentence(r.id, r.message)}</p>}
-      {need.real && open && r?.ok && qs.length === 0 && <Empty icon={HelpCircle} title="No open question" sub="Nothing to decide." />}
+      {need.real && r && !r.ok && <p className="px-4 py-3 text-[13px] text-rose-700">{sentence(r.id, r.message)}</p>}
+      {need.real && r?.ok && qs.length === 0 && <Empty icon={HelpCircle} title="No open question" sub="Nothing to decide." />}
       <ul>
         {qs.map((q) => {
           const sh = shown?.id === q.id && shown.r.ok ? toQuestionShow(shown.r.data) : null

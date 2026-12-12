@@ -29,9 +29,9 @@ function Number1({ label, unit, min, max, current, onSave }: { label: string; un
   const [v, setV] = useState('')
   const n = Number(v)
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 whitespace-nowrap">
       <input aria-label={label} type="number" min={min} max={max} placeholder={current === undefined ? 'unchanged' : String(current)} value={v} onChange={(e) => setV(e.target.value)} className="h-8 w-32 rounded-md border border-zinc-300 px-2 text-right tabular-nums" />
-      <span className="text-xs text-zinc-600">{unit}</span>
+      <span className="shrink-0 text-xs whitespace-nowrap text-zinc-600">{unit}</span>
       <Button size="sm" disabled={!Number.isInteger(n) || n < min || n > max} onClick={() => onSave(n)}>Save</Button>
     </div>
   )

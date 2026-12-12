@@ -1,5 +1,6 @@
 // Read model of `arbitre.project.list` (ST-49): buckets, ids and counts as the server states them; nothing is derived here.
 import { list, num, str, type Obj } from './api.ts'
+import { inScope, type Scope } from './scope.ts'
 
 export const ACTION = 'arbitre.project.list'
 export const NO_PROJECT = 'No project'
@@ -41,6 +42,16 @@ export function placement(p: Projects | null) {
     request: (id: string) => request.get(id) ?? { project: NO_PROJECT, basis: 'declared' as Basis },
     session: (id: string) => session.get(id) ?? NO_PROJECT,
   }
+}
+
+/** The sessions of the global scope; a session's environment comes from its project (none: always shown). */
+export function sessionsInScope<T extends { id: string }>(sessions: T[], scope: Scope, p: Projects | null): T[] {
+  const at = placement(p)
+  const env = new Map((p?.projects ?? []).map((r) => [r.name, r.environment]))
+  return sessions.filter((s) => {
+    const project = at.session(s.id)
+    return inScope(scope, { env: env.get(project) || undefined, project: project === NO_PROJECT ? undefined : project })
+  })
 }
 
 /** The label of a request placed by what the depositor said, not by proof. */

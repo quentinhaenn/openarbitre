@@ -21,6 +21,9 @@ export const nowTop = (now: number, hourPx: number): number | null => (now < STA
 /** A capacity as "net/base", flagged when overridden for the day; a day with none at all (weekend) reads "day off". */
 export const capacityText = (c: { minutes: number; base: number; overridden: boolean }) => ({ text: c.minutes === 0 && c.base === 0 ? 'day off' : `${hm(c.minutes)}/${hm(c.base)}`, overridden: c.overridden })
 
+/** The header's load line: "day off" when the day has no capacity, as the per-environment rows say. */
+export const loadText = (load: number, capacity: number): string => (capacity === 0 ? (load === 0 ? 'day off' : `${hm(load)}, day off`) : `${hm(load)} of ${hm(capacity)}`)
+
 /** A day's load against the summed capacities of the environments in scope. */
 export function weekDayLoad(day: Pick<WeekDay, 'closed' | 'load'>, caps: number[]): { text: string; over: boolean } {
   if (day.closed) return { text: 'Closed', over: false }
