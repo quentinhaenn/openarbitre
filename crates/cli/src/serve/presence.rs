@@ -385,6 +385,7 @@ pub fn state(ctx: &Ctx, store: &SqliteStore) -> Outcome {
         ("open", Value::Bool(left.is_ok())),
         ("minutes", int(minutes(store)?.into())),
         ("authenticators", Value::List(list)),
+        ("sandbox", Value::Bool(ctx.sandbox)),
     ];
     match left {
         Ok(s) => {

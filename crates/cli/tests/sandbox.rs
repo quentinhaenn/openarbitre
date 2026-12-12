@@ -200,10 +200,16 @@ fn a_wrong_secret_is_still_refused() {
 fn the_presence_state_says_whether_the_store_is_a_sandbox() {
     let sb = sandbox("sb-state-flag");
     let s = Server::start(&sb, &[]);
-    assert_eq!(page(s.port, "GET", "/api/presence", "").json()["data"]["sandbox"], true);
+    assert_eq!(
+        page(s.port, "GET", "/api/presence", "").json()["data"]["sandbox"],
+        true
+    );
     let e = real("sb-state-flag-real");
     let s = Server::start(&e, &[]);
-    assert_eq!(page(s.port, "GET", "/api/presence", "").json()["data"]["sandbox"], false);
+    assert_eq!(
+        page(s.port, "GET", "/api/presence", "").json()["data"]["sandbox"],
+        false
+    );
 }
 
 #[test]
