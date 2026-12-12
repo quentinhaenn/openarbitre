@@ -12,6 +12,7 @@ import { plan, startPlan, type SetupRepo } from './setup.ts'
 import { addNodeInput, answerInput, linkInput, readInput, searchInput, supersedeInput, traceInput } from './kg.ts'
 import { tierInput, unsetInput } from './agentSettings.ts'
 import type { Obj } from './api.ts'
+import { composeMessage, launchInput } from './agentPanel.ts'
 
 export type Pair = { action: string; input: Obj }
 
@@ -50,6 +51,8 @@ export const CASES: Pair[] = [
   { action: 'law.status', input: statusInput('/r') },
   { action: 'law.compile', input: compileInput('/r') },
   { action: 'law.verify', input: verifyInput('/r') },
+  { action: 'agents.session.send', input: { id: 's-1', text: (composeMessage('[ref: review pr=o/r#7 head=abc]', 'Why is this risky?') as { text: string }).text } },
+  { action: 'agents.session.launch', input: launchInput('ST-9', '/r', 'coder') },
   ...gestures,
   ...setup,
   { action: 'agents.role.set', input: declareInput({ role: 'coder', model: 'haiku', effort: 'low' }) },
