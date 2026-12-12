@@ -3,6 +3,7 @@ import { HelpCircle, Inbox, ListChecks, Minus, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { pilot, post, Unreachable, type Obj, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
+import { capacityText } from '../agenda.ts'
 import { capacitySetInput, needsQueue, nextSlots, prKpis, toCapacity, todayIso, type NeedItem } from '../cockpit.ts'
 import { hm } from '../model.ts'
 import { needsEntries, ofProject } from '../progress.ts'
@@ -39,7 +40,7 @@ function Capacity({ env, date }: { env: string; date: string }) {
     <div className="flex items-center gap-1.5 text-xs text-zinc-600">
       <span className="w-16 capitalize">{env}</span>
       <Button size="icon" v="ghost" aria-label={`Less capacity, ${env}`} disabled={!cap || cap.minutes <= 0} onClick={() => void step(-1)}><Minus className="size-4" /></Button>
-      <span className="w-12 text-center text-sm font-semibold text-zinc-900 tabular-nums">{cap ? hm(cap.minutes) : '–'}</span>
+      <span className="w-16 text-center text-sm font-semibold text-zinc-900 tabular-nums">{cap ? capacityText(cap).text : '–'}</span>
       <Button size="icon" v="ghost" aria-label={`More capacity, ${env}`} disabled={!cap || cap.minutes >= 1440} onClick={() => void step(1)}><Plus className="size-4" /></Button>
       {cap?.overridden && <span>(base {hm(cap.base)})</span>}
     </div>
