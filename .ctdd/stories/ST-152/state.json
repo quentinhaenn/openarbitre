@@ -7,15 +7,15 @@
   "current_phase": 1,
   "phases": {
     "1_story": {
-      "status": "to_validate",
+      "status": "skipped (superseded by ST-165 to ST-177 (refonte-6-epics.md))",
       "file": ".ctdd/stories/ST-152/01_story.md"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "skipped (superseded by ST-165 to ST-177 (refonte-6-epics.md))",
       "file": ".ctdd/stories/ST-152/04_plan.md"
     },
     "6_implementation": {
-      "status": "todo"
+      "status": "skipped (superseded by ST-165 to ST-177 (refonte-6-epics.md))"
     }
   },
   "plan": {

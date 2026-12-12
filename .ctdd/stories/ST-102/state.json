@@ -6,24 +6,24 @@
   "current_phase": 7,
   "phases": {
     "1_story": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-102/01_story.md",
       "note": "frozen contract: removal granted by the pilot (A-1)"
     },
     "2_specs": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-102/02_specs.md"
     },
     "3_architecture": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-102/03_architecture.md"
     },
     "4_devil_advocate": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-102/05_devil.md"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-102/04_plan.md"
     },
     "6_skeleton": {
@@ -31,7 +31,7 @@
       "note": "light wiring change, no new type"
     },
     "7_implementation": {
-      "status": "in_progress"
+      "status": "done"
     }
   },
   "ddd_zone": "std",

@@ -13,33 +13,33 @@
   ],
   "phases": {
     "1_story": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-15b/01_story.md",
       "note": "decisions D-1..D-5, open question Q-6 (item to environment join)"
     },
     "2_specs": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-15b/02_specs.md",
       "note": "Google behaviours marked (verify) are checked in T-0 (before T-3) and T-6"
     },
     "3_architecture": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-15b/03_architecture.md"
     },
     "4_devil_advocate": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-15b/05_devil.md",
       "note": "11 findings adopted; pilot decisions 2026-12-08 folded in"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-15b/04_plan.md"
     },
     "6_skeleton": {
       "status": "todo"
     },
     "7_implementation": {
-      "status": "in_progress"
+      "status": "done"
     }
   },
   "tasks": {
