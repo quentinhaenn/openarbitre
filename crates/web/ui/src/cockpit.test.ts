@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Card } from './card.ts'
-import { capacitySetInput, nextSlots, needsQueue, prKpis, slotsEmpty, toCapacity, todayIso } from './cockpit.ts'
+import { capacitySetInput, nextSlots, needsQueue, slotsEmpty, toCapacity, todayIso } from './cockpit.ts'
 import { toPrList } from './prs.ts'
 import { toQuestions } from './questions.ts'
 
@@ -40,17 +40,6 @@ const lists = [
 
 test('a PR row says whether your review is requested', () => {
   assert.deepEqual(lists[0].prs.map((p) => p.reviewRequested), [true, true, false, false])
-})
-
-test('PR counts: open non-draft with drafts apart, and the non-draft ones waiting for your review', () => {
-  assert.deepEqual(prKpis(lists, { env: 'all', project: null }, []), { open: 4, drafts: 2, review: 2 })
-  assert.deepEqual(prKpis(lists, { env: 'personal', project: null }, []), { open: 1, drafts: 1, review: 1 })
-})
-
-test('PR counts follow the project, matched by repository name', () => {
-  const p = [{ name: 'p', repos: ['/code/app'] }]
-  assert.deepEqual(prKpis(lists, { env: 'all', project: 'p' }, p), { open: 4, drafts: 2, review: 2 })
-  assert.deepEqual(prKpis(lists, { env: 'all', project: 'p' }, [{ name: 'p', repos: ['/code/other'] }]), { open: 0, drafts: 0, review: 0 })
 })
 
 test('today capacity is read as minutes, base and whether a date overrides it', () => {

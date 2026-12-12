@@ -3,7 +3,8 @@ import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, 
 import { useEffect, useState, type ReactNode } from 'react'
 import { hasSecret, list, str } from './api.ts'
 import { isPinned, subsCount } from './card.ts'
-import { isCaptureKey, NEEDS, toFrictions, waitingCount } from './inbox.ts'
+import { inboxNew, projectWaiting, reviewBadge } from './counters.ts'
+import { isCaptureKey, NEEDS, toFrictions } from './inbox.ts'
 import { chipText, originNote } from './presence.ts'
 import { href, useRoute, type Page } from './route.ts'
 import { followRoute, useScope, type EnvFilter } from './scope.ts'
@@ -19,8 +20,7 @@ import { Settings } from './screens/Settings.tsx'
 import { TerminalDock } from './screens/TerminalDock.tsx'
 import { Agenda } from './screens/Agenda.tsx'
 import { AgentBubble } from './screens/AgentPanel.tsx'
-import { prsWaiting } from './prs.ts'
-import { StoreProvider, usePrLists, useProjects, useRead, useStore } from './store.tsx'
+import { StoreProvider, useLastRead, useProjects, useRead, useReviewCounts, useStore } from './store.tsx'
 import { Button, cx, LevelCount, Modal } from './ui.tsx'
 import { UsageChips, useUsage, type Usage } from './UsageChips.tsx'
 
@@ -122,15 +122,26 @@ function NavItem({ icon: I, label, page, project, count, badge, indent, grey }: 
   )
 }
 
+/** Review: waiting for you in amber, open non-draft in grey (counters.ts). */
+function ReviewBadge() {
+  const b = reviewBadge(useReviewCounts())
+  if (b.waiting === null && b.open === null) return null
+  return (
+    <span aria-label={b.label} title={b.label} className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums">
+      {b.waiting !== null && <span className="rounded-full bg-amber-100 px-1.5 py-px text-amber-900 ring-1 ring-amber-300">{b.waiting}</span>}
+      {b.open !== null && <span className="rounded-full bg-white px-1.5 py-px ring-1 ring-zinc-300">{b.open}</span>}
+    </span>
+  )
+}
+
 function Sidebar({ dock, onDock }: { dock: boolean; onDock: () => void }) {
-  const { cards, catalogue } = useStore()
+  const { cards, catalogue, can } = useStore()
   const selected = useRoute().project
   const projects = useRead('arbitre.memory.project.list')
   const pr = useProjects()
-  const inbox = useRead('inbox.list', { status: 'all' })
+  const inbox = useLastRead('inbox.list', { status: 'all' })
   const [scope] = useScope()
-  const prWaiting = prsWaiting(usePrLists())
-  const waiting = inbox?.ok ? waitingCount(toFrictions(inbox.data), scope, (p) => pr.data?.projects.find((x) => x.name === p)?.environment || undefined) : 0
+  const waiting = can(NEEDS).real && inbox?.ok ? inboxNew(toFrictions(inbox.data), scope, (p) => pr.data?.projects.find((x) => x.name === p)?.environment || undefined) : 0
   const rows = new Map((pr.data?.projects ?? []).map((p) => [p.name, p]))
   const names = pr.data ? [...rows.keys()] : projects?.ok ? list(projects.data, 'projects').flatMap((p) => (str(p, 'name') ? [str(p, 'name')!] : [])) : []
   return (
@@ -142,7 +153,7 @@ function Sidebar({ dock, onDock }: { dock: boolean; onDock: () => void }) {
       <nav aria-label="Main" className="space-y-0.5">
         <NavItem icon={LayoutGrid} label="Cockpit" page="cockpit" badge={<LevelCount critical={cards.filter((c) => c.critical).length} total={cards.length} />} />
         <NavItem icon={CalendarDays} label="Agenda" page="agenda" />
-        <NavItem icon={GitPullRequest} label="Review" page="review" count={prWaiting} />
+        <NavItem icon={GitPullRequest} label="Review" page="review" badge={<ReviewBadge />} />
         <NavItem icon={ListChecks} label="Roadmap & C-TDD" page="roadmap" />
         <NavItem icon={BookOpen} label="Knowledge" page="knowledge" />
         <NavItem icon={NotebookPen} label="Inbox" page="inbox" count={waiting} />
@@ -154,7 +165,7 @@ function Sidebar({ dock, onDock }: { dock: boolean; onDock: () => void }) {
           <nav aria-label="Projects" className="space-y-0.5">
             {names.map((n) => (
               <div key={n}>
-                <NavItem icon={ChevronRight} label={n} page="project" project={n} badge={<LevelCount critical={rows.get(n)?.critical ?? 0} total={rows.get(n)?.waiting ?? 0} />} />
+                <NavItem icon={ChevronRight} label={n} page="project" project={n} badge={<LevelCount critical={rows.get(n)?.critical ?? 0} total={projectWaiting(rows.get(n))} />} />
                 {selected === n && (
                   <div className="space-y-0.5 py-0.5">
                     <NavItem indent icon={Inbox} label="Cockpit" page="cockpit" project={n} />
@@ -405,7 +416,7 @@ function ProjectsList() {
         {(pr.data?.projects ?? []).map((p) => (
           <li key={p.name} className="flex items-center gap-3 px-4 py-3">
             <a className="flex-1 font-medium hover:underline" href={href({ page: 'project', project: p.name })}>{p.name}</a>
-            <span className="text-xs text-zinc-600">{p.environment} · {p.waiting} waiting · {p.live} running</span>
+            <span className="text-xs text-zinc-600">{p.environment} · {projectWaiting(p)} waiting · {p.live} running</span>
           </li>
         ))}
       </ul>

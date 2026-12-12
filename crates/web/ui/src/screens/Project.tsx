@@ -3,6 +3,7 @@ import { FolderGit2 } from 'lucide-react'
 import { useState } from 'react'
 import { list, post } from '../api.ts'
 import { outcomeLine } from '../card.ts'
+import { projectHead, projectWaiting } from '../counters.ts'
 import { hm, toDay, toSession } from '../model.ts'
 import { groupSessions } from '../orchestrator.ts'
 import { searchInput } from '../kg.ts'
@@ -117,6 +118,7 @@ export function Project() {
   const mine = groupSessions(only(sessions?.ok ? list(sessions.data, 'sessions').flatMap((o) => toSession(o) ?? []) : [], idsOf(row, 'sessions')), orch?.session)
   const requests = only(cards, idsOf(row, 'requests'))
   const plans = needsEntries(stories ?? [])
+  const head = projectHead(row, plans.length)
   return (
     <div className="space-y-6">
       <div>
@@ -151,7 +153,7 @@ export function Project() {
           </Card>
           <Pinned cards={requests} />
           <Card className="overflow-hidden">
-            <CardHead title={`${row.waiting + plans.length} waiting for you`} sub={requests.length < row.waiting ? `${row.waiting - requests.length} more are reports from agents, which this page does not list as requests yet.` : row.critical ? `${row.critical} critical` : 'Click a request for its full context.'} />
+            <CardHead title={head.plans ? `${head.title} · ${head.plans}` : head.title} sub={requests.length < projectWaiting(row) ? `${projectWaiting(row) - requests.length} more are reports from agents, which this page does not list as requests yet.` : row.critical ? `${row.critical} critical` : 'Click a request for its full context.'} />
             <div className="divide-y divide-zinc-100 border-t border-zinc-100">
               {!loaded && <Loading />}
               {plans.map((e) => <PlanRow key={e.id} e={e} />)}

@@ -2,10 +2,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { changes, hasSecret, list, num, pilot, pilotOnlyOf, post, read, setOnPresenceLost, setPilotOnly, str, Unreachable, type Obj, type Result } from './api.ts'
 import { byDeferral, goPlan, liveCheck, LIVE_SAID, noVersionSentence, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
+import { lastOk, reviewCounts, type ReviewCounts } from './counters.ts'
 import { availability, catalogueOf, modulesOf, type Availability, type Mod } from './greyed.ts'
 import { ACTION, toProjects, type Projects } from './projects.ts'
 import { decideInput, noteLine } from './progress.ts'
 import { toAccounts, type Environment, type PrList } from './prs.ts'
+import { useScope } from './scope.ts'
 import { closeWindow, enrol, needsFreshClick, openWindow, readPresence, removeAuthenticator, touchId, type Presence } from './presence.ts'
 import { CALENDAR_NEEDS, createCalendar, createSnapshot, NO_CALENDAR, POLL_MS, PR_NEEDS, type CalendarState, type Controller, type Io, type Snapshot } from './snapshot.ts'
 
@@ -382,11 +384,19 @@ export function useRead(action: string, input: Obj = {}, enabled = true) {
   return r
 }
 
+/** `useRead` for a count: a failed read keeps the last good answer (`lastOk`, counters.ts). */
+export function useLastRead(action: string, input: Obj = {}, enabled = true) {
+  const r = useRead(action, input, enabled)
+  const last = useRef<Result | null>(null)
+  last.current = lastOk(last.current, r)
+  return last.current
+}
+
 /** The project reading when the server offers it (`real`), re-read with the store; `data` is null until the first answer. */
 export function useProjects(): { real: boolean; data: Projects | null } {
   const { can } = useStore()
   const real = can([ACTION]).real
-  const r = useRead(ACTION)
+  const r = useLastRead(ACTION)
   return { real, data: real && r?.ok ? toProjects(r.data) : null }
 }
 
@@ -405,7 +415,7 @@ function useController(environment: Environment, login: string | undefined, onCh
 function PrSnapshots({ children }: { children: ReactNode }) {
   const { can, gen, conn } = useStore()
   const real = can(PR_NEEDS).real
-  const acc = useRead('prs.account.list', {}, real)
+  const acc = useLastRead('prs.account.list', {}, real)
   const logins = real && acc?.ok ? toAccounts(acc.data) : {}
   const [changed, setChanged] = useState(0)
   const onChange = useCallback(() => setChanged((n) => n + 1), [])
@@ -437,6 +447,12 @@ export const usePrSnapshots = () => useContext(PrCtx)
 /** The PR lists of the environments with a GitHub login (empty when the prs module is off). */
 export function usePrLists(): PrList[] {
   return usePrSnapshots().envs.flatMap((x) => x.state.list ?? [])
+}
+
+/** The Review counts of the global scope. */
+export function useReviewCounts(): ReviewCounts {
+  const rows = useProjects().data?.projects ?? []
+  return reviewCounts(usePrLists(), useScope()[0], (project) => rows.find((p) => p.name === project)?.repos ?? [])
 }
 
 type CalendarValue = { state: CalendarState; now: number; open?: () => Promise<void>; refresh: () => Promise<void> }

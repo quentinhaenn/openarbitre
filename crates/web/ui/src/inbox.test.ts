@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Result } from './api.ts'
-import { acceptAllInput, backgroundTasks, captureDefault, inboxStep, inScopeRows, acceptInput, checkDraft, contextOf, exportMd, isCaptureKey, isDone, moveCur, proposalLine, reposOf, runEach, sections, storyOf, targetsOf, tickAll, toFrictions, triageKey, waitingCount, type Friction } from './inbox.ts'
+import { acceptAllInput, backgroundTasks, captureDefault, inboxStep, inScopeRows, acceptInput, checkDraft, contextOf, exportMd, isCaptureKey, isDone, moveCur, proposalLine, reposOf, runEach, sections, storyOf, targetsOf, tickAll, toFrictions, triageKey, type Friction } from './inbox.ts'
 
 const fr = (id: string, status: string, at: number, ref?: string): Friction => ({ id, text: id, at, status, kind: 'friction', ref })
 
@@ -210,13 +210,4 @@ test('background tasks: live triage-agent sessions only', () => {
   const s = (id: string, role: string, state: string) => ({ id, role, state, tool: '', chantier: '', branch: '', copy: '', alert: '', watched: [], parent: '', orchestrates: '' })
   const out = backgroundTasks([s('1', 'inbox-triager', 'active'), s('2', 'inbox-triager', 'stopped'), s('3', 'coder', 'active'), s('4', 'inbox-triager', 'waiting_permission')])
   assert.deepEqual(out, [{ id: '1', line: 'Triage agent: Working' }, { id: '4', line: 'Triage agent: Waiting for your permission' }])
-})
-
-test('waitingCount counts the new rows of the scope, as the Inbox header does', () => {
-  const row = (id: string, status: string, project?: string): Friction => ({ id, text: id, at: 0, status, kind: 'friction', project })
-  const rows = [row('a', 'new', 'p'), row('b', 'new', 'q'), row('c', 'story', 'p'), row('d', 'done', 'p'), row('e', 'new')]
-  const env = (p: string) => (p === 'p' ? 'employer' : 'personal')
-  assert.equal(waitingCount(rows, { env: 'all', project: null }, env), 3)
-  assert.equal(waitingCount(rows, { env: 'employer', project: null }, env), 1)
-  assert.equal(waitingCount(rows, { env: 'all', project: null }, env), sections(inScopeRows(rows, { env: 'all', project: null }, env), new Set()).fresh.length)
 })
