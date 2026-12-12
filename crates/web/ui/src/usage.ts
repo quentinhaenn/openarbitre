@@ -25,6 +25,18 @@ const MODES: Record<string, ModeView> = {
   reserve: { id: 'reserve', label: 'Reserve', tone: 'crit', hint: 'Reserve: usage is 90 % or more; no agent launches on its own, only your own gestures run, to keep the last of the quota for you.' },
 }
 
+/** Tooltip text of a gauge: what the window is and what the chip state means. */
+export function windowHint(which: 'five_hour' | 'seven_day', v: WindowView): string {
+  const what = which === 'five_hour' ? 'The 5-hour window: usage of the rolling 5-hour session limit.' : 'The 7-day window: usage of the weekly limit.'
+  const state: Record<WindowView['kind'], string> = {
+    value: 'Percentage used; the time is when the window resets.',
+    old: `"old": the last reading is more than ${OLD_MS / 60_000} minutes old, so the figure may be out of date.`,
+    reset: 'The window has reset; waiting for a new reading.',
+    unavailable: 'No reading is available.',
+  }
+  return `${what} ${state[v.kind]}`
+}
+
 const two = (n: number) => String(n).padStart(2, '0')
 
 /** Local `HH:MM`, with the weekday when not the day of `nowMs`. */

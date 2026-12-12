@@ -3,7 +3,7 @@ import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, 
 import { useEffect, useState, type ReactNode } from 'react'
 import { hasSecret, list, str } from './api.ts'
 import { isPinned, subsCount } from './card.ts'
-import { isCaptureKey, NEEDS, toFrictions } from './inbox.ts'
+import { isCaptureKey, NEEDS, toFrictions, waitingCount } from './inbox.ts'
 import { chipText, originNote } from './presence.ts'
 import { href, useRoute, type Page } from './route.ts'
 import { followRoute, useScope, type EnvFilter } from './scope.ts'
@@ -61,7 +61,7 @@ function Shell() {
       <Sidebar dock={dock} onDock={() => setDock(!dock)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar usage={usage} />
-        <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+        <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-24">
           {s.conn === 'down' && (
             <div role="alert" className="mx-8 mt-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-900">
               <XCircle className="size-4" aria-hidden />
@@ -130,9 +130,10 @@ function Sidebar({ dock, onDock }: { dock: boolean; onDock: () => void }) {
   const selected = useRoute().project
   const projects = useRead('arbitre.memory.project.list')
   const pr = useProjects()
-  const inbox = useRead('inbox.list')
+  const inbox = useRead('inbox.list', { status: 'all' })
+  const [scope] = useScope()
   const prWaiting = prsWaiting(usePrLists())
-  const waiting = inbox?.ok ? toFrictions(inbox.data).length : 0
+  const waiting = inbox?.ok ? waitingCount(toFrictions(inbox.data), scope, (p) => pr.data?.projects.find((x) => x.name === p)?.environment || undefined) : 0
   const rows = new Map((pr.data?.projects ?? []).map((p) => [p.name, p]))
   const names = pr.data ? [...rows.keys()] : projects?.ok ? list(projects.data, 'projects').flatMap((p) => (str(p, 'name') ? [str(p, 'name')!] : [])) : []
   return (

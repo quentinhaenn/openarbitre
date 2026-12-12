@@ -1,7 +1,7 @@
 // The usage view. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { blockedText, resetTime, usageView } from './usage.ts'
+import { blockedText, resetTime, usageView, windowHint } from './usage.ts'
 
 const at = (d: number, h: number, m: number) => new Date(2026, 11, d, h, m).getTime() // 7 Dec 2026 is a Monday
 const NOW = at(7, 11, 0)
@@ -79,4 +79,10 @@ test('the quota mode comes from the engine and is shown as a word and a tone', (
   assert.match(m('reserve')!.hint, /90 %/)
   assert.equal(m('turbo'), undefined)
   assert.equal(usageView({ gauges: {}, alerts: [] }, NOW).mode, undefined)
+})
+
+test('windowHint names the window and explains "old"', () => {
+  const v = { kind: 'old', text: '', short: '', level: 'normal' } as const
+  assert.match(windowHint('five_hour', v), /^The 5-hour window:.*"old": the last reading is more than 15 minutes old/)
+  assert.match(windowHint('seven_day', { ...v, kind: 'value' }), /^The 7-day window: usage of the weekly limit\. Percentage used/)
 })

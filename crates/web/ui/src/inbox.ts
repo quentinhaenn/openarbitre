@@ -161,6 +161,9 @@ export const acceptAllInput = (rows: Friction[]): Obj => acceptInput(rows, rows.
 export const inScopeRows = (rows: Friction[], scope: Scope, envOf: (project: string) => string | undefined): Friction[] =>
   rows.filter((f) => inScope(scope, { env: envOf(f.project ?? ''), project: f.project }))
 
+/** Rows waiting for triage in the scope: the one count behind the Inbox header and the sidebar badge. */
+export const waitingCount = (rows: Friction[], scope: Scope, envOf: (project: string) => string | undefined): number => inScopeRows(rows, scope, envOf).filter((f) => f.status === 'new').length
+
 export type CaptureDefault = { environment: 'employer' | 'personal' | null; project?: string }
 
 /** The capture's environment and project: the route, then the scope, then the only project of the scope's environment. */

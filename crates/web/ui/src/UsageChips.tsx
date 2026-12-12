@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { GREYED } from './greyed.ts'
 import { useRead, useStore } from './store.tsx'
 import { cx } from './ui.tsx'
-import { ACTION, usageView, type UsageView, type WindowView } from './usage.ts'
+import { ACTION, usageView, windowHint, type UsageView, type WindowView } from './usage.ts'
 
 export type Usage = { greyed: true } | { greyed: false; view: UsageView | null; failed: boolean }
 
@@ -21,10 +21,10 @@ export function useUsage(): Usage {
   return { greyed: false, view: r?.ok ? usageView(r.data, now) : null, failed: r?.ok === false }
 }
 
-function Chip({ label, v }: { label: string; v: WindowView }) {
+function Chip({ label, which, v }: { label: string; which: 'five_hour' | 'seven_day'; v: WindowView }) {
   const high = v.level === 'high'
   return (
-    <span title={`${label} usage: ${v.text}`} className={cx('flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap ring-1', high ? 'bg-rose-50 text-rose-900 ring-rose-300' : 'bg-white text-zinc-700 ring-zinc-300')}>
+    <span title={`${label} usage: ${v.text}. ${windowHint(which, v)}`} className={cx('flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap ring-1', high ? 'bg-rose-50 text-rose-900 ring-rose-300' : 'bg-white text-zinc-700 ring-zinc-300')}>
       <span className="sr-only">{`${label} usage: ${v.text}`}</span>
       <span aria-hidden className="flex items-center gap-1.5">
         {label}
@@ -59,8 +59,8 @@ export function UsageChips({ usage }: { usage: Usage }) {
   if (!usage.view) return null
   return (
     <div role="group" aria-label="Usage" className="flex items-center gap-1.5">
-      <Chip label="5 h" v={usage.view.five_hour} />
-      <Chip label="7 d" v={usage.view.seven_day} />
+      <Chip label="5 h" which="five_hour" v={usage.view.five_hour} />
+      <Chip label="7 d" which="seven_day" v={usage.view.seven_day} />
     </div>
   )
 }
