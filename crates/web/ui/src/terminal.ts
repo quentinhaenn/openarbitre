@@ -59,8 +59,9 @@ export const nextPause = (failed: boolean): number => (failed ? 1000 : 0)
 export type Attachable = { id: string; state: string; copy: string; tool: string }
 
 /** The first input of an attached shell, or `null` when the session cannot be attached (ST-191 AC-1, AC-3). */
-export function attachCommand(_s: Attachable): string | null {
-  return null
+export function attachCommand(s: Attachable): string | null {
+  if (s.state === 'stopped' || s.state === 'not_found' || !s.copy || s.tool !== 'claude' || !/^[a-z0-9-]+$/.test(s.id)) return null
+  return `claude attach an-${s.id}\r`
 }
 
 /** A tab to open in the dock; `run` is sent once as the shell's first input. */
@@ -70,11 +71,13 @@ const bus = new EventTarget()
 const OPEN = 'open'
 
 /** Asks the dock to show and open `req` (ST-191 AC-2). */
-export function openTerminal(_req: OpenRequest): void {}
+export function openTerminal(req: OpenRequest): void {
+  bus.dispatchEvent(new CustomEvent<OpenRequest>(OPEN, { detail: req }))
+}
 
 /** Calls `fn` on each `openTerminal`; returns the unsubscribe. */
-export function onOpenTerminal(_fn: (req: OpenRequest) => void): () => void {
-  void bus
-  void OPEN
-  return () => undefined
+export function onOpenTerminal(fn: (req: OpenRequest) => void): () => void {
+  const listener = (e: Event) => fn((e as CustomEvent<OpenRequest>).detail)
+  bus.addEventListener(OPEN, listener)
+  return () => bus.removeEventListener(OPEN, listener)
 }
