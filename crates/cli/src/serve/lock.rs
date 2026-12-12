@@ -7,6 +7,11 @@ pub fn read() -> Lock {
     imp::read()
 }
 
+/// The lock reader of `serve`: a sandbox store ignores the screen lock (its agent runs while the pilot is away; ST-167).
+pub fn reader(sandbox: bool) -> fn() -> Lock {
+    if sandbox { || Lock::Unlocked } else { read }
+}
+
 #[cfg(target_os = "macos")]
 mod imp {
     use std::ffi::{c_char, c_void};
@@ -86,5 +91,11 @@ mod tests {
         if !cfg!(target_os = "macos") {
             assert_eq!(l, Lock::Unreadable);
         }
+    }
+
+    #[test]
+    fn a_sandbox_ignores_the_screen_lock_a_real_store_reads_it() {
+        assert_eq!(reader(true)(), Lock::Unlocked);
+        assert_eq!(reader(false) as usize, read as fn() -> Lock as usize);
     }
 }
