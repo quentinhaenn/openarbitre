@@ -62,9 +62,9 @@ test('a friction keeps what the server states, a row without id or text is dropp
 })
 
 test('the capture carries the screen, its project and the request open, and nothing else', () => {
-  assert.deepEqual(contextOf({ page: 'today' }), { screen: 'today' })
+  assert.deepEqual(contextOf({ page: 'agenda' }), { screen: 'agenda' })
   assert.deepEqual(contextOf({ page: 'project', project: 'arbitre' }), { screen: 'project', project: 'arbitre' })
-  assert.deepEqual(contextOf({ page: 'needs', g: 'g1' }), { screen: 'needs', ref: 'g1' })
+  assert.deepEqual(contextOf({ page: 'cockpit', g: 'g1' }), { screen: 'cockpit', ref: 'g1' })
 })
 
 test('F opens the capture, but not while typing in a field or with a modifier', () => {

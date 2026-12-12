@@ -51,7 +51,7 @@ export function WaitingStrip({ stories }: { stories: Story[] }) {
     <Card className="overflow-hidden">
       <CardHead title={`${w.length} waiting for you`} sub={w.length ? 'Nothing moves on these until you decide.' : 'No plan waits for your review.'} />
       {w.map((s) => (
-        <a key={s.story} href={href({ page: 'progress', g: s.story })} className="flex items-center gap-4 border-t border-zinc-100 px-4 py-2.5 hover:bg-zinc-50">
+        <a key={s.story} href={href({ page: 'roadmap', g: s.story })} className="flex items-center gap-4 border-t border-zinc-100 px-4 py-2.5 hover:bg-zinc-50">
           <span className="w-16 shrink-0 font-medium">{s.story}</span>
           <span className="min-w-0 flex-1 truncate">{titleOf(s)}</span>
           <span className="font-medium text-amber-900">Plan review by you</span>
@@ -78,7 +78,7 @@ export function StoryTable({ stories }: { stories: Story[] }) {
           {stories.map((s) => (
             <tr key={s.story} className="border-t border-zinc-100 hover:bg-zinc-50">
               <td className="px-4 py-2.5">
-                <a href={href({ page: 'progress', g: s.story })} className="flex items-center gap-2 hover:underline">
+                <a href={href({ page: 'roadmap', g: s.story })} className="flex items-center gap-2 hover:underline">
                   <span className="shrink-0 font-medium">{s.story}</span>
                   <KindBadge kind={s.kind} />
                   <span className="truncate">{titleOf(s)}</span>
@@ -141,7 +141,7 @@ export function SummaryBar({ stories, link, card }: { stories: Story[]; link?: b
         <span className="bg-amber-400" style={{ width: w(sum.waiting) }} />
         <span className="bg-indigo-500" style={{ width: w(sum.running) }} />
       </div>
-      <p className="mt-1 text-xs text-zinc-600">{sum.done}/{sum.total} stories done · {sum.waiting} wait for you · {sum.running} running{link && <> · <a className="text-indigo-700 hover:underline" href={href({ page: 'progress' })}>Open Progress</a></>}</p>
+      <p className="mt-1 text-xs text-zinc-600">{sum.done}/{sum.total} stories done · {sum.waiting} wait for you · {sum.running} running{link && <> · <a className="text-indigo-700 hover:underline" href={href({ page: 'roadmap' })}>Open Progress</a></>}</p>
     </div>
   )
 }
@@ -222,7 +222,7 @@ function PlanReview({ s }: { s: Story }) {
   return (
     <div className="space-y-5">
       <div>
-        <a href={href({ page: 'progress' })} className="mb-2 inline-flex items-center gap-1 text-[13px] text-zinc-600 hover:underline"><ArrowLeft className="size-3.5" aria-hidden />All stories</a>
+        <a href={href({ page: 'roadmap' })} className="mb-2 inline-flex items-center gap-1 text-[13px] text-zinc-600 hover:underline"><ArrowLeft className="size-3.5" aria-hidden />All stories</a>
         <p className="flex items-center gap-2 text-sm"><span className="font-medium">{s.story}</span><KindBadge kind={s.kind} /><Badge className={STATE_BADGE[stateOf(s)]}>{stateWord(s)}</Badge></p>
         <h1 className="text-2xl font-semibold tracking-tight">{titleOf(s) || s.story}</h1>
       </div>
@@ -395,7 +395,7 @@ function Roadmap({ epics, projects }: { epics: ReturnType<typeof toEpics>; proje
 function LeftStoryRow({ s, reviewable }: { s: LeftStory; reviewable: boolean }) {
   return (
     <li className="border-t border-zinc-100 px-4 py-2.5 text-[13px]">
-      <p className="flex items-center gap-2"><a href={href({ page: 'progress', g: s.id })} className="font-medium hover:underline">{s.id}</a><span className="truncate">{s.title}</span></p>
+      <p className="flex items-center gap-2"><a href={href({ page: 'roadmap', g: s.id })} className="font-medium hover:underline">{s.id}</a><span className="truncate">{s.title}</span></p>
       <p className="text-zinc-700"><span className="text-zinc-600">Steps left: </span>{stepsText(s)}</p>
       {s.tasks.length > 0 && <p className="text-zinc-700"><span className="text-zinc-600">Tasks left: </span>{s.tasks.map((t) => (t.note ? `${t.id} ${t.note}` : t.id)).join(', ')}</p>}
       {s.gestures.length > 0 && (
@@ -404,7 +404,7 @@ function LeftStoryRow({ s, reviewable }: { s: LeftStory; reviewable: boolean }) 
             const text = g.charAt(0).toUpperCase() + g.slice(1)
             const chip = 'rounded-md bg-amber-50 px-2 py-0.5 font-medium text-amber-900 ring-1 ring-amber-300'
             // The story page can only act on a plan review; any other gesture has no screen here, so no link.
-            return reviewable ? <a key={g} href={href({ page: 'progress', g: s.id })} className={`${chip} hover:bg-amber-100`}>{text}</a> : <span key={g} title="Nothing to do on this page: it is done in its session" className={chip}>{text}</span>
+            return reviewable ? <a key={g} href={href({ page: 'roadmap', g: s.id })} className={`${chip} hover:bg-amber-100`}>{text}</a> : <span key={g} title="Nothing to do on this page: it is done in its session" className={chip}>{text}</span>
           })}
         </p>
       )}
@@ -500,7 +500,7 @@ export function Progress() {
   if (!catalogue) return <Loading />
   if (!can([ACTION]).real) return <p className="text-zinc-600">This server does not offer {ACTION}.</p>
   if (!stories) return <Loading />
-  if (r.g) return one ? <PlanReview key={one.story} s={one} /> : <div className="space-y-4"><a href={href({ page: 'progress' })} className="text-[13px] text-indigo-700 hover:underline">All stories</a><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
+  if (r.g) return one ? <PlanReview key={one.story} s={one} /> : <div className="space-y-4"><a href={href({ page: 'roadmap' })} className="text-[13px] text-indigo-700 hover:underline">All stories</a><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
   return (
     <div className="space-y-6">
       <div className="flex items-end justify-between">
@@ -526,4 +526,4 @@ export function Progress() {
   )
 }
 
-export const openStory = (story: string) => go({ page: 'progress', g: story })
+export const openStory = (story: string) => go({ page: 'roadmap', g: story })

@@ -105,8 +105,8 @@ test('answering: the planned day, each refusal in words, the window never prompt
 
 test('an agent item leads by its id prefix: mg- Knowledge, ph- and cl- Progress, else its request', () => {
   assert.deepEqual(requestLink('mg-1'), { page: 'knowledge' })
-  assert.deepEqual(requestLink('ph-st-5'), { page: 'progress' })
-  assert.deepEqual(requestLink('cl-9'), { page: 'progress' })
-  assert.deepEqual(requestLink('g-abc'), { page: 'needs', g: 'g-abc' })
-  assert.deepEqual(requestLink('xmg-1'), { page: 'needs', g: 'xmg-1' })
+  assert.deepEqual(requestLink('ph-st-5'), { page: 'roadmap' })
+  assert.deepEqual(requestLink('cl-9'), { page: 'roadmap' })
+  assert.deepEqual(requestLink('g-abc'), { page: 'cockpit', g: 'g-abc' })
+  assert.deepEqual(requestLink('xmg-1'), { page: 'cockpit', g: 'xmg-1' })
 })

@@ -282,7 +282,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
 export function Panel({ id }: { id?: string }) {
   const s = useStore()
   const c = id ? [...s.cards, ...s.recent].find((x) => x.id === id) : undefined
-  const close = () => go({ page: 'needs' })
+  const close = () => go({ page: 'cockpit' })
   // a request that left the list (answered, withdrawn) closes its panel once the list is read
   useEffect(() => {
     if (id && s.loaded && !c) close()

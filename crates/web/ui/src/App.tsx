@@ -6,11 +6,11 @@ import { isPinned, subsCount } from './card.ts'
 import { isCaptureKey, NEEDS, toFrictions } from './inbox.ts'
 import { chipText, originNote } from './presence.ts'
 import { href, useRoute, type Page } from './route.ts'
+import { useScope, type EnvFilter } from './scope.ts'
 import { Capture, Inbox as InboxScreen } from './screens/Inbox.tsx'
 import { Knowledge } from './screens/Knowledge.tsx'
 import { NewProject } from './screens/NewProject.tsx'
-import { Needs } from './screens/Needs.tsx'
-import { Overview } from './screens/Overview.tsx'
+import { Cockpit } from './screens/Cockpit.tsx'
 import { Prs } from './screens/Prs.tsx'
 import { Progress } from './screens/Progress.tsx'
 import { Project } from './screens/Project.tsx'
@@ -31,7 +31,7 @@ export default function App() {
   )
 }
 
-const TITLE: Record<Page, string> = { overview: 'Overview', needs: 'Needs you', today: 'Today', sessions: 'Sessions', prs: 'Pull requests', knowledge: 'Knowledge', progress: 'Progress', inbox: 'Inbox', settings: 'Settings', project: 'Project', 'new-project': 'New project' }
+const TITLE: Record<Page, string> = { cockpit: 'Cockpit', agenda: 'Agenda', review: 'Review', roadmap: 'Roadmap & C-TDD', knowledge: 'Knowledge', inbox: 'Inbox', projects: 'Projects', terminals: 'Terminals', agents: 'Agents', settings: 'Settings', project: 'Project', 'new-project': 'New project' }
 
 function Shell() {
   const s = useStore()
@@ -42,15 +42,16 @@ function Shell() {
   const [hidden, setHidden] = useState<string[]>([]) // banners hidden in this page; back after a reload
   const alerts = usage.greyed ? [] : (usage.view?.alerts ?? []).filter((a) => !hidden.includes(a.key))
   const screen: ReactNode = {
-    overview: <Overview />,
-    needs: <Needs />,
-    today: <Today />,
-    sessions: <SessionsScreen />,
+    cockpit: <Cockpit />,
+    agenda: <Today />,
+    review: <Prs />,
+    roadmap: <Progress />,
     knowledge: <Knowledge />,
-    settings: <Settings />,
-    prs: <Prs />,
-        progress: <Progress />,
     inbox: <InboxScreen />,
+    projects: <ProjectsList />,
+    terminals: <p className="text-zinc-600">Terminals open in the dock at the bottom.</p>,
+    agents: <SessionsScreen />,
+    settings: <Settings />,
     project: <Project />,
     'new-project': <NewProject />,
   }[r.page]
@@ -85,7 +86,7 @@ function Shell() {
             </p>
           ))}
           <div className="mx-auto max-w-[1320px] min-w-0 px-8 py-6 [overflow-wrap:anywhere]">
-            {r.project && ['today', 'progress'].includes(r.page) && (
+            {r.project && ['agenda', 'roadmap'].includes(r.page) && (
               <p role="status" className="mb-4 text-xs text-zinc-600">{r.project} is selected, but this screen's data does not say which project each item belongs to: everything is shown.</p>
             )}
             {screen}
@@ -139,14 +140,13 @@ function Sidebar({ dock, onDock }: { dock: boolean; onDock: () => void }) {
         <span className="font-semibold tracking-tight">Arbitre</span>
       </div>
       <nav aria-label="Main" className="space-y-0.5">
-        <NavItem icon={LayoutGrid} label="Overview" page="overview" />
-        <NavItem icon={Inbox} label="Needs you" page="needs" badge={<LevelCount critical={cards.filter((c) => c.critical).length} total={cards.length} />} />
-        <NavItem icon={CalendarDays} label="Today" page="today" />
-        <NavItem icon={TerminalSquare} label="Sessions" page="sessions" />
-        <NavItem icon={GitPullRequest} label="Pull requests" page="prs" count={prWaiting} />
+        <NavItem icon={LayoutGrid} label="Cockpit" page="cockpit" badge={<LevelCount critical={cards.filter((c) => c.critical).length} total={cards.length} />} />
+        <NavItem icon={CalendarDays} label="Agenda" page="agenda" />
+        <NavItem icon={GitPullRequest} label="Review" page="review" count={prWaiting} />
+        <NavItem icon={ListChecks} label="Roadmap & C-TDD" page="roadmap" />
         <NavItem icon={BookOpen} label="Knowledge" page="knowledge" />
-        <NavItem icon={ListChecks} label="Progress" page="progress" />
         <NavItem icon={NotebookPen} label="Inbox" page="inbox" count={waiting} />
+        <NavItem icon={FolderPlus} label="Projects" page="projects" />
       </nav>
       {catalogue && (
         <>
@@ -157,17 +157,16 @@ function Sidebar({ dock, onDock }: { dock: boolean; onDock: () => void }) {
                 <NavItem icon={ChevronRight} label={n} page="project" project={n} badge={<LevelCount critical={rows.get(n)?.critical ?? 0} total={rows.get(n)?.waiting ?? 0} />} />
                 {selected === n && (
                   <div className="space-y-0.5 py-0.5">
-                    <NavItem indent icon={Inbox} label="Needs you" page="needs" project={n} />
-                    <NavItem indent icon={ListChecks} label="Progress" page="progress" project={n} />
-                    <NavItem indent icon={CalendarDays} label="Today" page="today" project={n} />
-                    <NavItem indent icon={TerminalSquare} label="Sessions" page="sessions" project={n} />
-                    <NavItem indent icon={GitPullRequest} label="Pull requests" page="prs" project={n} />
+                    <NavItem indent icon={Inbox} label="Cockpit" page="cockpit" project={n} />
+                    <NavItem indent icon={ListChecks} label="Roadmap" page="roadmap" project={n} />
+                    <NavItem indent icon={CalendarDays} label="Agenda" page="agenda" project={n} />
+                    <NavItem indent icon={TerminalSquare} label="Agents" page="agents" project={n} />
+                    <NavItem indent icon={GitPullRequest} label="Review" page="review" project={n} />
                     <NavItem indent icon={BookOpen} label="Knowledge" page="knowledge" project={n} />
                   </div>
                 )}
               </div>
             ))}
-            <NavItem icon={FolderPlus} label="New project" page="new-project" />
           </nav>
         </>
       )}
@@ -176,6 +175,7 @@ function Sidebar({ dock, onDock }: { dock: boolean; onDock: () => void }) {
           <SquareTerminal className="size-4" aria-hidden />
           Terminals
         </button>
+        <NavItem icon={TerminalSquare} label="Agents" page="agents" />
         <NavItem icon={Cog} label="Settings" page="settings" />
       </div>
     </aside>
@@ -197,7 +197,7 @@ function PinChip() {
       <ul className="absolute right-0 z-20 mt-1 w-72 rounded-lg bg-white p-1 shadow-lg ring-1 ring-zinc-200">
         {pinned.map((c) => (
           <li key={c.id}>
-            <a className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-[13px] hover:bg-zinc-50" href={href({ page: 'needs', g: c.id })}>
+            <a className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-[13px] hover:bg-zinc-50" href={href({ page: 'cockpit', g: c.id })}>
               <span className="min-w-0 flex-1 truncate">{c.title}</span>
               <span className="text-xs text-zinc-700 tabular-nums">{subsCount(c).done}/{subsCount(c).total}</span>
             </a>
@@ -223,11 +223,11 @@ function TopBar({ usage }: { usage: Usage }) {
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 border-b border-zinc-200 bg-white px-5">
       <nav aria-label="Where you are" className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px]">
-        <span className="text-zinc-600">All projects</span>
-        <ChevronRight className="size-3.5 text-zinc-500" aria-hidden />
         <span className="font-medium text-zinc-900">{r.page === 'project' ? r.project : TITLE[r.page]}</span>
       </nav>
+      <ScopeFilter />
       <UsageChips usage={usage} />
+      {!usage.greyed && usage.view?.mode && <ModeWord mode={usage.view.mode} />}
       <PinChip />
       {p &&
         (p.open && !hasSecret() ? (
@@ -350,5 +350,57 @@ function ConfirmPrompt() {
         </div>
       </div>
     </Modal>
+  )
+}
+
+const PILLS: [EnvFilter, string, string][] = [
+  ['all', 'All', 'bg-zinc-900 text-white ring-zinc-900'],
+  ['employer', 'Employer', 'bg-blue-100 text-blue-900 ring-blue-400'],
+  ['personal', 'Personal', 'bg-emerald-100 text-emerald-900 ring-emerald-400'],
+]
+
+/** The global environment pills and the project chip (a click clears it). */
+function ScopeFilter() {
+  const [scope, dispatch] = useScope()
+  return (
+    <div role="group" aria-label="Filter" className="flex items-center gap-1.5">
+      {PILLS.map(([id, label, on]) => (
+        <button key={id} aria-pressed={scope.env === id} onClick={() => dispatch({ type: 'env', env: id })} className={cx('h-7 cursor-pointer rounded-full px-2.5 text-xs font-medium ring-1', scope.env === id ? on : 'bg-white text-zinc-700 ring-zinc-300 hover:bg-zinc-50')}>
+          {label}
+        </button>
+      ))}
+      {scope.project && (
+        <button onClick={() => dispatch({ type: 'project', project: null })} title="Clear the project filter" className="flex h-7 cursor-pointer items-center gap-1 rounded-full bg-white px-2.5 text-xs font-medium text-zinc-900 ring-1 ring-zinc-400">
+          {scope.project}
+          <X className="size-3" aria-hidden />
+        </button>
+      )}
+    </div>
+  )
+}
+
+const MODE_TONE = { ok: 'text-zinc-700 ring-zinc-300', warn: 'bg-amber-50 text-amber-900 ring-amber-300', crit: 'bg-rose-50 text-rose-900 ring-rose-300' } as const
+const ModeWord = ({ mode }: { mode: { label: string; tone: keyof typeof MODE_TONE } }) => (
+  <span title="Quota mode" className={cx('flex h-7 items-center rounded-full px-2.5 text-xs font-medium whitespace-nowrap ring-1', MODE_TONE[mode.tone])}>{mode.label}</span>
+)
+
+/** The Projects view: every project, and New project. */
+function ProjectsList() {
+  const pr = useProjects()
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
+        <a className="text-[13px] text-indigo-700 hover:underline" href={href({ page: 'new-project' })}>New project</a>
+      </div>
+      <ul className="divide-y divide-zinc-100 rounded-xl border border-zinc-200 bg-white">
+        {(pr.data?.projects ?? []).map((p) => (
+          <li key={p.name} className="flex items-center gap-3 px-4 py-3">
+            <a className="flex-1 font-medium hover:underline" href={href({ page: 'project', project: p.name })}>{p.name}</a>
+            <span className="text-xs text-zinc-600">{p.environment} · {p.waiting} waiting · {p.live} running</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
