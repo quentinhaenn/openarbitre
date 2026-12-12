@@ -5,6 +5,7 @@ pub mod model;
 pub mod port;
 pub mod rules;
 pub mod sim;
+pub mod triage;
 
 pub use model::{Check, CheckState, Listing, Mergeable, Pr, PrState, Role, Token, Verdict};
 pub use port::{AccountError, MergeAnswer, MergeError, PullForge, ReadError};

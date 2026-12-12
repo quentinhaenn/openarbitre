@@ -1,0 +1,23 @@
+{
+  "feature": "ST-181 — PR triage engine (chantier 6b)",
+  "started_at": "2026-12-12T00:00:00+00:00",
+  "source": "epic .ctdd/cadre/refonte-6b-epics.md",
+  "cycle": "light",
+  "current_phase": 7,
+  "phases": {
+    "1_story": { "status": "done", "file": ".ctdd/stories/ST-181/01_story.md" },
+    "2_specs": { "status": "skipped" },
+    "3_architecture": { "status": "skipped" },
+    "4_devil_advocate": { "status": "skipped" },
+    "5_plan": { "status": "done", "file": ".ctdd/stories/ST-181/04_plan.md" },
+    "6_skeleton": { "status": "done" },
+    "7_implementation": { "status": "in_progress" },
+    "8_review": { "status": "pending" }
+  },
+  "ddd_zone": "std",
+  "tasks": {
+    "T-1": { "status": "todo", "note": "", "at": "2026-12-12T16:00:00Z" },
+    "T-2": { "status": "todo", "note": "", "at": "2026-12-12T16:00:00Z" },
+    "T-3": { "status": "todo", "note": "", "at": "2026-12-12T16:00:00Z" }
+  }
+}

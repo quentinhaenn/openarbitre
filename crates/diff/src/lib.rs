@@ -157,6 +157,11 @@ fn zones_of_tree(root: &Path, sha: &str) -> Result<zones::Zones, ActionError> {
     zones::parse(&files).map_err(|e| unreadable(e.0))
 }
 
+/// Zones of the tree `sha` with its full-paths list; `None` when unreadable (ST-181).
+pub fn base_zones(_root: &Path, _sha: &str) -> Option<zones::Zones> {
+    todo!()
+}
+
 /// `z` plus the full-paths list of the tree `at`; an unreadable list makes every path `Full`.
 fn with_list(root: &Path, z: zones::Zones, at: &str) -> zones::Zones {
     match checkout::blob_at(root, at, "scripts/full-paths.toml") {
