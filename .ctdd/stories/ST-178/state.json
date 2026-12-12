@@ -3,7 +3,7 @@
   "started_at": "2026-12-12T00:00:00+00:00",
   "source": "epic .ctdd/cadre/refonte-6b-epics.md",
   "cycle": "light",
-  "current_phase": 6,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
@@ -23,28 +23,35 @@
       "file": ".ctdd/stories/ST-178/04_plan.md"
     },
     "6_skeleton": {
-      "status": "in_progress"
+      "status": "done"
     },
     "7_implementation": {
-      "status": "todo"
+      "status": "done"
     },
     "8_review": {
-      "status": "todo"
+      "status": "deferred",
+      "note": "reviews deferred to the grouped ultrareview (pilot, 2026-12-08)"
     }
   },
   "ddd_zone": "gen",
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "snapshot.rs"
+      "status": "done",
+      "note": "snapshot.rs",
+      "at": "2026-12-12T13:00:00Z",
+      "started": "2026-12-12T12:00:00Z"
     },
     "T-2": {
-      "status": "todo",
-      "note": "flights per (action, env)"
+      "status": "done",
+      "note": "flights per (action, env)",
+      "at": "2026-12-12T13:00:00Z",
+      "started": "2026-12-12T12:00:00Z"
     },
     "T-3": {
-      "status": "todo",
-      "note": "sandbox cut"
+      "status": "done",
+      "note": "sandbox cut",
+      "at": "2026-12-12T13:00:00Z",
+      "started": "2026-12-12T12:00:00Z"
     }
   }
 }

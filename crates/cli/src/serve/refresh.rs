@@ -55,13 +55,10 @@ impl Flight {
 static SOURCE: Flight = Flight::new();
 
 /// One flight per (action, environment): two environments run apart, two calls on one share a run.
-// Skeleton: dead until `snapshot::refresh` calls it; the coder removes the allows that stop being needed.
-#[allow(dead_code)]
 pub struct Flights {
     map: Mutex<BTreeMap<(String, String), Arc<Flight>>>,
 }
 
-#[allow(dead_code)]
 impl Flights {
     pub const fn new() -> Self {
         Self {
@@ -71,11 +68,18 @@ impl Flights {
 
     pub fn joined(
         &self,
-        _action: &str,
-        _environment: &str,
-        _run: impl FnOnce() -> Outcome,
+        action: &str,
+        environment: &str,
+        run: impl FnOnce() -> Outcome,
     ) -> Outcome {
-        todo!()
+        let flight = {
+            let mut map = self.map.lock().unwrap_or_else(|e| e.into_inner());
+            Arc::clone(
+                map.entry((action.into(), environment.into()))
+                    .or_insert_with(|| Arc::new(Flight::new())),
+            )
+        };
+        flight.joined(run)
     }
 }
 

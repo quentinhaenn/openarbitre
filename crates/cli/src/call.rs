@@ -91,9 +91,11 @@ pub(crate) fn execute(
         action.name.as_str(),
         "arbitre.calendar.connect"
             | "arbitre.calendar.disconnect"
+            | "calendar.refresh"
             | "plan.blocks.apply"
             | "prs.account.connect"
             | "prs.merge"
+            | "prs.refresh"
     ) && crate::sandbox::is_sandbox(store.path())
     {
         return Err(ActionError::refusal(
