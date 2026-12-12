@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Card } from './card.ts'
-import { capacitySetInput, nextSlots, needsQueue, prKpis, toCapacity, todayIso } from './cockpit.ts'
+import { capacitySetInput, nextSlots, needsQueue, prKpis, slotsEmpty, toCapacity, todayIso } from './cockpit.ts'
 import { toPrList } from './prs.ts'
 import { toQuestions } from './questions.ts'
 
@@ -75,4 +75,12 @@ test('the next slots are the first three events still ahead, in time order, with
   const ev = (from: number, to: number, title: string, o = {}) => ({ from, to, allDay: false, kind: 'meeting' as const, title, ...o })
   const t = { date: '2026-12-12', agenda: 'x', now: 600, events: [ev(900, 960, 'd'), ev(540, 590, 'past'), ev(570, 660, 'now'), ev(0, 1440, 'all', { allDay: true }), ev(700, 760, 'b'), ev(800, 830, 'c')] }
   assert.deepEqual(nextSlots(t, 3).map((s) => [s.title, s.from, s.to]), [['now', 570, 660], ['b', 700, 760], ['c', 800, 830]])
+})
+
+test('no next slot says why: only a read calendar has nothing more today', () => {
+  assert.equal(slotsEmpty('read'), 'Nothing more today.')
+  assert.equal(slotsEmpty(null), 'No calendar read.')
+  assert.equal(slotsEmpty('empty'), 'Calendar not fetched yet.')
+  assert.equal(slotsEmpty('none'), 'No calendar is connected.')
+  assert.equal(slotsEmpty('agenda_unreachable'), 'The calendar could not be read.')
 })

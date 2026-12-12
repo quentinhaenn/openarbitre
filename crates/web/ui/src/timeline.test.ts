@@ -39,3 +39,7 @@ test('an event shows its title, trimmed; only an empty title falls back to its k
   const t = toTimeline({ date: 'd', now: 1, events: [{ from: 1, to: 2, kind: 'meeting', title: ' Dentist ' }, { from: 3, to: 4, kind: 'meeting', title: '' }, { from: 5, to: 6, kind: 'block' }] })!
   assert.deepEqual(t.events.map(eventTitle), ['Dentist', 'Meeting', 'Planned block'])
 })
+
+test('an empty timeline is a timeline, not an error', () => {
+  assert.deepEqual(toTimeline({ date: 'd', now: 1, agenda: 'empty', events: [] }), { date: 'd', agenda: 'empty', now: 1, events: [] })
+})

@@ -44,3 +44,11 @@ export const nextSlots = (t: Timeline, n: number): { title: string; from: number
     .sort((a, b) => a.from - b.from)
     .slice(0, n)
     .map((e) => ({ title: e.title, from: e.from, to: e.to }))
+
+/** What "Next 3 slots" says when it has none; `agenda` is `null` while there is no timeline. */
+export function slotsEmpty(agenda: string | null): string {
+  if (agenda === null) return 'No calendar read.'
+  if (agenda === 'read') return 'Nothing more today.'
+  if (agenda === 'empty') return 'Calendar not fetched yet.'
+  return agenda === 'none' ? 'No calendar is connected.' : 'The calendar could not be read.'
+}
