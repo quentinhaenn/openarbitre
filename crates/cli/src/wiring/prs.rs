@@ -131,6 +131,17 @@ fn pr_props() -> Vec<Property> {
             Schema::Boolean,
         ),
         prop("base_oid", "Base branch commit.", true, s()),
+        prop("group", "Sort group, 1 to 4.", false, int()),
+        prop("zone", "full, std, unknown or gen.", false, s()),
+        prop("impact", "high, medium, unknown or low.", false, s()),
+        prop(
+            "decisions",
+            "Decisions of the stored summary.",
+            false,
+            int(),
+        ),
+        prop("difficulty", "S, M, L or XL.", false, s()),
+        prop("crates_touched", "Distinct crates touched.", false, int()),
         prop("blocker", "Why it cannot be merged now.", false, s()),
         prop("blocker_message", "The same, in words.", false, s()),
     ]

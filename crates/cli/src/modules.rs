@@ -33,7 +33,10 @@ mod connect;
 pub(crate) mod envforge;
 
 #[path = "wiring/prs.rs"]
-mod prs;
+pub(crate) mod prs;
+
+#[path = "wiring/prs_triage.rs"]
+pub(crate) mod prs_triage;
 
 #[path = "wiring/pulls.rs"]
 mod pulls;

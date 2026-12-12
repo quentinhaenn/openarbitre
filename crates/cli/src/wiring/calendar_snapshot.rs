@@ -121,7 +121,7 @@ pub(crate) fn with_max_age(name: &str, input: Value, store: &arbitre_sqlite::Sql
     if name != REFRESH {
         return input;
     }
-    let clock = arbitre_core::SimClock::new(0);
+    let clock = crate::clock::SystemClock;
     let view = ModuleStore::new(store, "arbitre", arbitre_core::Author::System, &clock);
     let st = wait(view.state("settings", "pilot")).ok().flatten();
     let ms = snapshot::max_age_ms(|k| st.as_ref().and_then(|s| s.text(k)));
