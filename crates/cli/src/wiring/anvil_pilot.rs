@@ -388,9 +388,7 @@ mod tests {
         let f = fx("reopen");
         f.item("ghost", "a", &[]);
         f.run("anvil.item.done", &[("id", "a")]).expect("done");
-        let r = f
-            .run("anvil.item.reopen", &[("id", "a")])
-            .expect("reopen");
+        let r = f.run("anvil.item.reopen", &[("id", "a")]).expect("reopen");
         assert_eq!(status(&r), ("active", true));
         f.delete("ghost", "a");
         let e = f.run("anvil.item.reopen", &[("id", "a")]).unwrap_err();
@@ -407,9 +405,7 @@ mod tests {
         assert_eq!(e.id(), "option_invalid");
         let ok = f.run("anvil.item.choose", &[("id", "d"), ("option", "b")]);
         assert_eq!(text(&ok.expect("chosen"), "chosen"), Some("b"));
-        let list = f
-            .run("anvil.item.reopen", &[("id", "d")])
-            .expect("reopen");
+        let list = f.run("anvil.item.reopen", &[("id", "d")]).expect("reopen");
         assert_eq!(status(&list), ("active", true));
     }
 
@@ -451,10 +447,7 @@ mod tests {
             &[("key", "anvil.presence_minutes"), ("value", "30")],
         )
         .expect("set");
-        assert_eq!(
-            setting(&f, "anvil.presence_minutes").as_deref(),
-            Some("30")
-        );
+        assert_eq!(setting(&f, "anvil.presence_minutes").as_deref(), Some("30"));
     }
 
     #[test]

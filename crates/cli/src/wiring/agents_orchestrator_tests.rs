@@ -805,10 +805,7 @@ fn a_pending_message_says_what_it_waits_on_and_a_failed_one_its_error_rows_37_38
         vec![
             ("session", a.clone()),
             ("origin", "pilot".into()),
-            (
-                "text",
-                "Anvil: message from the pilot: f [push-3]".into(),
-            ),
+            ("text", "Anvil: message from the pilot: f [push-3]".into()),
             ("state", "failed".into()),
             ("attempts", "5".into()),
             ("error", "resume_failed".into()),

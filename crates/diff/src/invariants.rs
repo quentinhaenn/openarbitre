@@ -219,9 +219,7 @@ impl Parser<'_> {
             if !KEYS.contains(&k) {
                 self.add(
                     start(t.key(k).and_then(Key::span)),
-                    format!(
-                        "{label}: unknown field \"{k}\" (rules known to this anvil: {RULES})"
-                    ),
+                    format!("{label}: unknown field \"{k}\" (rules known to this anvil: {RULES})"),
                 );
             }
         }
@@ -589,9 +587,7 @@ mod tests {
         );
         assert_eq!(
             problems("format = 2\n"),
-            [
-                ".anvil/invariants.toml:1:10: format 2 is not supported by this anvil (supported: 1)"
-            ]
+            [".anvil/invariants.toml:1:10: format 2 is not supported by this anvil (supported: 1)"]
         );
         assert_eq!(
             problems("format = \"1\"\n"),

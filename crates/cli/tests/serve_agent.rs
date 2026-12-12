@@ -61,8 +61,7 @@ impl Rig {
     }
 
     fn agent(&self) -> PathBuf {
-        self.home
-            .join("Library/LaunchAgents/dev.anvil.serve.plist")
+        self.home.join("Library/LaunchAgents/dev.anvil.serve.plist")
     }
 
     fn calls(&self) -> Vec<String> {

@@ -38,10 +38,8 @@ mod sandbox_cut {
     use crate::clock::SystemClock;
 
     fn run(name: &str, sandbox: bool) -> Result<anvil_core::Value, anvil_core::ActionError> {
-        let dir = std::env::temp_dir().join(format!(
-            "anvil-cut-{name}-{sandbox}-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("anvil-cut-{name}-{sandbox}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let db = if sandbox {
             assert_eq!(

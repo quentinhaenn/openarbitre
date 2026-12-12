@@ -148,10 +148,7 @@ fn valid_catalogue_builds_sorted() {
     ])
     .expect("valid");
     let names: Vec<&str> = c.actions().iter().map(|a| a.name.as_str()).collect();
-    assert_eq!(
-        names,
-        ["anvil.test-foundation", "test.echo", "test.write"]
-    );
+    assert_eq!(names, ["anvil.test-foundation", "test.echo", "test.write"]);
 }
 
 #[test]

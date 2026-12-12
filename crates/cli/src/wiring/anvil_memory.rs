@@ -219,17 +219,11 @@ mod tests {
         };
         assert_eq!(
             names(&|a| a.pilot_only),
-            [
-                "anvil.memory.project.set",
-                "anvil.memory.project.remove"
-            ]
+            ["anvil.memory.project.set", "anvil.memory.project.remove"]
         );
         assert_eq!(
             names(&|a| a.mutating),
-            [
-                "anvil.memory.project.set",
-                "anvil.memory.project.remove"
-            ]
+            ["anvil.memory.project.set", "anvil.memory.project.remove"]
         );
     }
 }

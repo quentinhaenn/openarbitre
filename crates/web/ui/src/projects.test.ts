@@ -23,8 +23,8 @@ test('only an absolute typed path asks the server for directories', () => {
 
 test('suggestions are filtered by any-case text and lose what is already chosen', () => {
   const all = ['/h/Perso/Anvil', '/h/Perso/blog', '/h/code/anvil-web']
-  assert.deepEqual(filterRepos(all, [], ' ARBI '), ['/h/Perso/Anvil', '/h/code/anvil-web'])
-  assert.deepEqual(filterRepos(all, ['/h/Perso/Anvil'], 'arbi'), ['/h/code/anvil-web'])
+  assert.deepEqual(filterRepos(all, [], ' ANVI '), ['/h/Perso/Anvil', '/h/code/anvil-web'])
+  assert.deepEqual(filterRepos(all, ['/h/Perso/Anvil'], 'anvi'), ['/h/code/anvil-web'])
   assert.deepEqual(filterRepos(all, [], ''), all)
   assert.deepEqual(filterRepos(all, [], 'zzz'), [])
 })

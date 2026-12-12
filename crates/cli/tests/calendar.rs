@@ -93,11 +93,7 @@ impl Rig {
     /// The binding of `employer` the agenda reads at start (ST-84).
     fn bind_employer(&self, account: &str) {
         let v = format!(r#"{{"employer": {{"account": "{account}", "calendars": []}}}}"#);
-        std::fs::write(
-            self.home.join("cfg/anvil/calendar-environments.json"),
-            v,
-        )
-        .unwrap();
+        std::fs::write(self.home.join("cfg/anvil/calendar-environments.json"), v).unwrap();
     }
 
     fn plan_day(&self, observer: &Observer, extra: &[(&str, &str)]) -> (Run, Json) {
@@ -240,11 +236,7 @@ fn case_49_without_curl_the_read_is_unreachable() {
 #[test]
 fn an_index_naming_an_account_without_credential_is_credentials_unavailable() {
     let rig = Rig::new("cal-ghost", &[("a@example.com", REFRESH_A)]);
-    std::fs::remove_file(
-        rig.home
-            .join("cfg/anvil/calendar.google.a@example.com"),
-    )
-    .unwrap();
+    std::fs::remove_file(rig.home.join("cfg/anvil/calendar.google.a@example.com")).unwrap();
     let o = Observer::start(Mode::Open);
     let (_, d) = rig.refresh(&o, &[]);
     assert_eq!(d["status"], "failed:agenda_credentials");
@@ -669,11 +661,7 @@ fn case_51_the_catalogue_has_only_the_snapshot_calendar_actions() {
     assert_eq!(calendar, ["plan_calendar_refresh", "plan_calendar_version"]);
     c.close();
     let help = run(&mut on(&store, &[], &["--help"]));
-    for account_action in [
-        "calendar connect",
-        "calendar disconnect",
-        "anvil.calendar",
-    ] {
+    for account_action in ["calendar connect", "calendar disconnect", "anvil.calendar"] {
         assert!(!help.stdout.contains(account_action), "{}", help.stdout);
     }
 }

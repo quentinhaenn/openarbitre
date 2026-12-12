@@ -503,9 +503,7 @@ mod tests {
         // enable and disable stay on the CLI and MCP
         assert!(
             d.iter()
-                .filter(
-                    |a| a.name != "anvil.module.switch" && a.name.starts_with("anvil.module.")
-                )
+                .filter(|a| a.name != "anvil.module.switch" && a.name.starts_with("anvil.module."))
                 .all(|a| !a.pilot_only)
         );
         assert!(

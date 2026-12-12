@@ -56,12 +56,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             vec![],
             vec![],
         ),
-        action(
-            "anvil.test.fail",
-            "Fails as a tool error.",
-            vec![],
-            vec![],
-        ),
+        action("anvil.test.fail", "Fails as a tool error.", vec![], vec![]),
         action("anvil.test.panic", "Panics.", vec![], vec![]),
         action(
             "anvil.test.bad-output",

@@ -116,10 +116,7 @@ fn an_absent_store_stops_serve_and_is_not_created() {
     let r = run(&mut on(&store, &[], &["serve", "--port", "0"]));
     assert_eq!(r.code, 1);
     assert!(r.stderr.contains("no store at"), "{}", r.stderr);
-    assert!(
-        r.stderr
-            .contains("run any anvil command once to create it")
-    );
+    assert!(r.stderr.contains("run any anvil command once to create it"));
     assert!(!store.exists());
 }
 
@@ -268,11 +265,7 @@ fn a_panicking_action_answers_internal_error_and_the_server_goes_on() {
     // P-15
     let e = env("serve-panic");
     let s = Server::start(&e, &[]);
-    let r = write(
-        s.port,
-        "anvil.test.write",
-        r#"{"key":"k","fail":"panic"}"#,
-    );
+    let r = write(s.port, "anvil.test.write", r#"{"key":"k","fail":"panic"}"#);
     assert_eq!(
         (r.status, error_id(&r)),
         (500, "internal_error".to_string())
@@ -444,13 +437,7 @@ fn every_response_carries_the_security_headers_and_no_cors() {
             &[("Host", &host), ("Origin", "https://evil.test")],
             "",
         ),
-        send(
-            p,
-            "POST",
-            "/api/anvil.test.write",
-            &[("Host", &host)],
-            "{}",
-        ),
+        send(p, "POST", "/api/anvil.test.write", &[("Host", &host)], "{}"),
     ];
     for r in &all {
         let csp = r.header("Content-Security-Policy").unwrap_or_default();

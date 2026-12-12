@@ -621,10 +621,7 @@ fn a_go_on_an_idle_session_is_queued_stopped_and_woken_with_the_text_row_39() {
     assert_eq!(w.sim.stopped(), vec![r.clone()]);
     let text = format!("Anvil: {GO_TEXT} [{key}]");
     assert_eq!(w.sim.resumed(), vec![(r.clone(), Some(text))]);
-    assert_eq!(
-        txt(&rows[0], "text"),
-        format!("Anvil: {GO_TEXT} [{key}]")
-    );
+    assert_eq!(txt(&rows[0], "text"), format!("Anvil: {GO_TEXT} [{key}]"));
     // settled: the reference is the same, the session runs again, nothing is reserved
     assert_eq!(w.field("session", "s-a", "tool_ref"), r);
     assert_eq!(w.field("session", "s-a", "resuming"), "");
@@ -670,8 +667,7 @@ fn a_chosen_option_and_a_note_sent_back_wake_a_stopped_session_rows_40_54() {
         .collect();
     assert_eq!(rows.len(), 1);
     assert!(
-        txt(&rows[0], "text")
-            .starts_with("Anvil: the pilot sent gesture g-3 back: redo it. ["),
+        txt(&rows[0], "text").starts_with("Anvil: the pilot sent gesture g-3 back: redo it. ["),
         "{}",
         txt(&rows[0], "text")
     );
@@ -853,9 +849,7 @@ fn a_free_message_is_queued_checked_and_delivered_rows_51_52() {
         w.sim.resumed(),
         vec![(
             r,
-            Some(format!(
-                "Anvil: message from the pilot: hello [{key}]"
-            ))
+            Some(format!("Anvil: message from the pilot: hello [{key}]"))
         )]
     );
     assert_eq!(

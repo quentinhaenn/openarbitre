@@ -309,10 +309,7 @@ fn a_symlinked_marker_or_db_is_not_a_sandbox() {
 
 const WRITES: [(&str, &str); 5] = [
     ("anvil.calendar.connect", r#"{"environment":"employer"}"#),
-    (
-        "anvil.calendar.disconnect",
-        r#"{"environment":"employer"}"#,
-    ),
+    ("anvil.calendar.disconnect", r#"{"environment":"employer"}"#),
     (
         "prs.merge",
         r#"{"environment":"employer","locator":"o/r#1","head":"abc","title":"t","message":""}"#,

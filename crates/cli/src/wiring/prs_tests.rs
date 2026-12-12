@@ -672,10 +672,7 @@ fn a_lost_answer_is_ours_only_for_the_head_seen_and_with_a_merge_commit() {
 /// A fake `gh` that prints a code then signs `login` in; starts the connect for `env`.
 fn connected(f: &mut Fixture, env: &str, login: &str) {
     use std::os::unix::fs::PermissionsExt;
-    let d = std::env::temp_dir().join(format!(
-        "anvil-prs-connect-{}-{login}",
-        std::process::id()
-    ));
+    let d = std::env::temp_dir().join(format!("anvil-prs-connect-{}-{login}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     let bin = d.join("gh");

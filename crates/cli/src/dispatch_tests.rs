@@ -89,10 +89,7 @@ fn same_raw_input_same_output_all_principals_paths() {
         ("anvil.test.noop", obj(&[])),
         ("anvil.test.read", obj(&[])),
         ("anvil.test.group", obj(&[])),
-        (
-            "anvil.test.relay",
-            obj(&[("name", s("anvil.test.noop"))]),
-        ),
+        ("anvil.test.relay", obj(&[("name", s("anvil.test.noop"))])),
     ];
     for (name, raw) in cases {
         let pilot = f.call(&Principal::Pilot, name, raw.clone());

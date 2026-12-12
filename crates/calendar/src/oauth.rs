@@ -306,9 +306,7 @@ impl Listener {
             let (status, page) = match &hit {
                 Hit::Stray => (404, "not found"),
                 Hit::Wrong => (400, "wrong state"),
-                Hit::Denied | Hit::NoCode => {
-                    (200, "anvil was not connected: back to the terminal")
-                }
+                Hit::Denied | Hit::NoCode => (200, "anvil was not connected: back to the terminal"),
                 Hit::Code(_) => (200, "anvil is connected: you can close this tab"),
             };
             let _ = req.respond(reply(status, page, back));
