@@ -6,8 +6,11 @@ export type Selection = { node?: string; pr?: { locator: string; head?: string; 
 let state: Selection = {}
 const subs = new Set<() => void>()
 /** Sets one key (undefined clears it); no notice when it does not change. */
-export const setSelection = <K extends keyof Selection>(_k: K, _v: Selection[K] | undefined): void => {
-  throw new Error('todo')
+export const setSelection = <K extends keyof Selection>(k: K, v: Selection[K] | undefined): void => {
+  if (JSON.stringify(state[k]) === JSON.stringify(v)) return
+  const { [k]: _old, ...rest } = state
+  state = v === undefined ? rest : { ...rest, [k]: v }
+  subs.forEach((f) => f())
 }
 export const getSelection = (): Selection => state
 export const subscribeSelection = (f: () => void) => {

@@ -1,5 +1,5 @@
 // The shell: sidebar, top bar, banners, and the prompts that stand between a click and a pilot action.
-import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, FolderPlus, GitPullRequest, Inbox, LayoutGrid, ListChecks, NotebookPen, Settings as Cog, SquareTerminal, TerminalSquare, User, X, XCircle } from 'lucide-react'
+import { Bell, Bot, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, FolderPlus, GitPullRequest, Inbox, LayoutGrid, ListChecks, NotebookPen, Settings as Cog, SquareTerminal, TerminalSquare, User, X, XCircle } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { hasSecret, list, str } from './api.ts'
 import { isPinned, subsCount } from './card.ts'
@@ -18,6 +18,7 @@ import { SessionsScreen } from './screens/Sessions.tsx'
 import { Settings } from './screens/Settings.tsx'
 import { TerminalDock } from './screens/TerminalDock.tsx'
 import { Agenda } from './screens/Agenda.tsx'
+import { AgentPanel } from './screens/AgentPanel.tsx'
 import { prsWaiting } from './prs.ts'
 import { StoreProvider, usePrLists, useProjects, useRead, useStore } from './store.tsx'
 import { Button, cx, LevelCount, Modal } from './ui.tsx'
@@ -213,6 +214,7 @@ function TopBar({ usage }: { usage: Usage }) {
   const r = useRoute()
   const p = s.presence
   const [capture, setCapture] = useState(false)
+  const [panel, setPanel] = useState(false)
   const ready = s.can(NEEDS).real
   useEffect(() => {
     if (!ready) return
@@ -257,6 +259,10 @@ function TopBar({ usage }: { usage: Usage }) {
             {chipText(p)}
           </button>
         ))}
+      <Button v="ghost" size="icon" aria-label="Agent panel" aria-expanded={panel} title="Talk to the agent of this view" onClick={() => setPanel(!panel)}>
+        <Bot className="size-4" />
+      </Button>
+      {panel && <AgentPanel onClose={() => setPanel(false)} />}
       <Button v="ghost" size="icon" disabled={!ready} aria-label="Note a friction" title={ready ? 'Note a friction (F)' : 'Note a friction: turn the inbox on in the Inbox screen'} onClick={() => setCapture(true)}>
         <NotebookPen className="size-4" />
       </Button>

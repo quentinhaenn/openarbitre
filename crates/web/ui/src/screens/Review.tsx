@@ -7,6 +7,7 @@ import { outcomeLine } from '../card.ts'
 import { agentRequest, confirmText, defaultTitle, footerText, holder, ENVIRONMENTS, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, toAccounts, toPrList, checksWords, COVERAGE_WORDS, RISK_WORDS, type PrList } from '../prs.ts'
 import { checkKind, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, nextList, prState, reasonError, recall, remember, reviewRows, ruleCoverage, staleBanner, toReview, type RDecision, type Review as Rv, type ReviewRow } from '../review.ts'
 import { useScope } from '../scope.ts'
+import { setSelection } from '../selection.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, Empty, Loading, ModuleOff } from '../ui.tsx'
 
@@ -131,6 +132,10 @@ function Detail({ pr, old, onMerged }: { pr: ReviewRow; old: boolean; onMerged: 
       alive = false
     }
   }, [holding?.chantier])
+  useEffect(() => {
+    setSelection('pr', { locator: pr.locator, head: pr.head || undefined, decision: rejecting ?? undefined })
+    return () => setSelection('pr', undefined)
+  }, [pr.locator, pr.head, rejecting])
   const canSummary = st.can(['diff.summary']).real
   useEffect(() => {
     if (!canSummary) return

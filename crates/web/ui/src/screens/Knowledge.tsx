@@ -7,6 +7,7 @@ import { answerWait } from '../day.ts'
 import { addNodeInput, answerInput, byClass, CLASSES, classLabel, classPills, inScope, inspect, lineageOf, linkInput, mergePage, neighbours, NODE_MAX, readInput, scopeOf, searchInput, supersedeInput, toNode, toPage, toQuestions, toQuestionShow, traceInput, type KgNode, type KgScope, type NodeForm } from '../kg.ts'
 import { useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
+import { setSelection } from '../selection.ts'
 import { useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty, ModuleOff } from '../ui.tsx'
 
@@ -281,6 +282,10 @@ export function Knowledge() {
   const pills = classPills(scoped)
   const shown = byClass(scoped, cls)
   const cur = sel ?? shown[0]?.id ?? null
+  useEffect(() => {
+    setSelection('node', cur ?? undefined)
+    return () => setSelection('node', undefined)
+  }, [cur])
   return (
     <div className="space-y-5">
       <div>

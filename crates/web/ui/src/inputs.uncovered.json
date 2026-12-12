@@ -16,10 +16,6 @@
     "why": "input built inline in screens/Settings.tsx, no builder in inputs.cases.ts yet"
   },
   {
-    "action": "agents.session.launch",
-    "why": "input built inline in screens/Sessions.tsx, no builder in inputs.cases.ts yet"
-  },
-  {
     "action": "agents.session.list",
     "why": "input built inline in screens/Overview.tsx, screens/Panel.tsx, screens/Project.tsx, screens/Prs.tsx, screens/Sessions.tsx, screens/TerminalDock.tsx, no builder in inputs.cases.ts yet"
   },
