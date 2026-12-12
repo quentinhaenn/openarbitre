@@ -1,9 +1,9 @@
 mod common;
-use arbitre_ctdd::check::{Exploration, Severity};
-use arbitre_ctdd::sort::Sorts;
-use arbitre_ctdd::spec::{Spec, build};
-use arbitre_ctdd::symbols::Report;
-use arbitre_ctdd::trace::{Input, LawFile, Task, check};
+use anvil_ctdd::check::{Exploration, Severity};
+use anvil_ctdd::sort::Sorts;
+use anvil_ctdd::spec::{Spec, build};
+use anvil_ctdd::symbols::Report;
+use anvil_ctdd::trace::{Input, LawFile, Task, check};
 use common::{fake::FakeSymbols, law};
 
 const PRICING: &str = include_str!("laws/pricing.law");

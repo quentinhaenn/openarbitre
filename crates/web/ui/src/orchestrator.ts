@@ -84,7 +84,7 @@ export const toThread = (d: Obj): ThreadRow[] =>
     return [{ id, at, from, text: str(o, 'text') ?? '', state: str(o, 'state') ?? '', attempts: num(o, 'attempts') ?? 0, error: str(o, 'error') ?? '', waitingOn: str(o, 'waiting_on') ?? '', cites, relay }]
   })
 
-const HEAD = 'OpenArbitre: message from the pilot: '
+const HEAD = 'Anvil: message from the pilot: '
 
 /** The pilot's own words out of the line a push stores; the line whole when it does not match (as the server does). */
 export const pilotText = (stored: string, id: string): string => {

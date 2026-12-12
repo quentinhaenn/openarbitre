@@ -1,4 +1,4 @@
-//! `arbitre diff summarize`, `diff summary` and `diff hook install` through the binary on
+//! `anvil diff summarize`, `diff summary` and `diff hook install` through the binary on
 //! temporary repositories and a real push (ST-64 `02_specs.md` cases; each test names its case).
 //!
 //! | case | test | case | test |
@@ -39,7 +39,7 @@ const I1: &str = "format = 1\n\n[[invariant]]\nname = \"core-alone\"\ndescriptio
 const ALONE_ONLY: &str = "format = 1\n\n[[invariant]]\nname = \"core-alone\"\ndescription = \"The core depends on nothing else in this workspace.\"\nfrom = \"rust:demo_core\"\nnever_imports = [\"rust:demo_store\", \"rust:demo_app\"]\n";
 const CLEAN: &str = "pub struct Money(i64);\n";
 const STD: &str = "use std::fmt;\npub struct Money(i64);\n";
-const INV: &str = ".arbitre/invariants.toml";
+const INV: &str = ".anvil/invariants.toml";
 const MONEY: &str = "core/src/money.rs";
 const ZONES: &str = ".ctdd/stories/ST-01/zones.toml";
 const ZONES_TEXT: &str = "Full = [\"core/**\"]\nStd = [\"app/**\"]\nGen = [\"docs/**\"]\n";
@@ -711,8 +711,8 @@ fn case27_head_not_fetchable() {
 
 /// Writes a record of module `diff` straight into the store of `r`.
 fn plant(r: &R, category: &str, id: &str, field: &str, value: &str) {
-    use arbitre_core::{Author, Change, LocalChange, RecordId, Store, ready};
-    use arbitre_sqlite::{Options, SqliteStore};
+    use anvil_core::{Author, Change, LocalChange, RecordId, Store, ready};
+    use anvil_sqlite::{Options, SqliteStore};
     let s = SqliteStore::open(&r.store(), &Options::default()).unwrap();
     let change = LocalChange {
         record: RecordId {
@@ -857,7 +857,7 @@ fn case31_hook_install_fresh() {
             .lines()
             .nth(1)
             .unwrap()
-            .starts_with("# arbitre-diff-summarize")
+            .starts_with("# anvil-diff-summarize")
     );
     assert_eq!(r.ok(&install(&r))["state"], "unchanged");
 }
@@ -895,7 +895,7 @@ fn hook_install_wants_the_repository_root() {
     assert!(!r.dir.join(".git/hooks/pre-push").exists());
 }
 
-/// G1 with the hook installed and a bare `origin`; `arbitre` is on the `PATH` of pushes.
+/// G1 with the hook installed and a bare `origin`; `anvil` is on the `PATH` of pushes.
 struct Pushing {
     r: R,
     bin: PathBuf,
@@ -911,23 +911,29 @@ fn pushing(tag: &str) -> Pushing {
     r.ok(&install(&r));
     let bin = r.home.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
-    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_arbitre"), bin.join("arbitre")).unwrap();
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_anvil"), bin.join("anvil")).unwrap();
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
     let env = vec![
         ("PATH".into(), path.into()),
         ("HOME".into(), r.home.clone().into()),
-        ("ARBITRE_STORE".into(), r.store().into()),
+        ("ANVIL_STORE".into(), r.store().into()),
     ];
     Pushing { r, bin, bare, env }
 }
 
 impl Pushing {
+    /// Rewrites the installed hook, pinned to `binary` (ST-187).
+    fn pin(&self, binary: &Path) {
+        let hook = self.r.dir.join(".git/hooks/pre-push");
+        std::fs::write(hook, anvil_diff::hook::script(binary)).unwrap();
+    }
+
     fn push(&self, args: &[&str], env: &[(OsString, OsString)]) -> Run {
         let mut c = Command::new("git");
         c.current_dir(&self.r.dir)
             .args(["-c", "user.name=t", "-c", "user.email=t@t", "push", "-q"])
             .args(args)
-            .env_remove("ARBITRE_STORE")
+            .env_remove("ANVIL_STORE")
             .envs(self.env.iter().cloned())
             .envs(env.iter().cloned());
         run(&mut c)
@@ -963,36 +969,24 @@ fn case35_hook_never_blocks() {
     let p = pushing("s35");
     put(&p.r.dir, "docs/a.md", "x\n");
     commit(&p.r.dir);
-    // arbitre absent from PATH
-    let real_git = String::from_utf8(
-        Command::new("sh")
-            .args(["-c", "command -v git"])
-            .output()
-            .unwrap()
-            .stdout,
-    )
-    .unwrap();
-    let git_dir = Path::new(real_git.trim())
-        .parent()
-        .unwrap()
-        .display()
-        .to_string();
-    let bare_path = format!("{git_dir}:/usr/bin:/bin");
-    let out = p.push(&["origin", "feat"], &[("PATH".into(), bare_path.into())]);
+    // the pinned binary is gone
+    p.pin(&p.r.home.join("gone"));
+    let out = p.push(&["origin", "feat"], &[]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
         out.stderr
-            .contains("arbitre: not found, decision summary skipped"),
+            .contains("anvil: not found, decision summary skipped"),
         "{}",
         out.stderr
     );
+    p.pin(Path::new(env!("CARGO_BIN_EXE_anvil")));
     // unwritable store
     let file = p.r.home.join("file");
     std::fs::write(&file, "x").unwrap();
     let bad = file.join("db");
     let out = p.push(
         &["origin", "feat:other"],
-        &[("ARBITRE_STORE".into(), bad.into())],
+        &[("ANVIL_STORE".into(), bad.into())],
     );
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
@@ -1004,7 +998,7 @@ fn case35_hook_never_blocks() {
     let off = p.r.home.join("off.db");
     let out = p.push(
         &["origin", "feat:third"],
-        &[("ARBITRE_STORE".into(), off.into())],
+        &[("ANVIL_STORE".into(), off.into())],
     );
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
@@ -1022,12 +1016,13 @@ fn case36_hook_skips_deletions_and_tags() {
     git(&p.r.dir, &["push", "-q", "--no-verify", "origin", "feat"]);
     git(&p.r.dir, &["tag", "v1"]);
     let log = p.r.home.join("calls.log");
-    std::fs::remove_file(p.bin.join("arbitre")).unwrap();
+    std::fs::remove_file(p.bin.join("anvil")).unwrap();
     write_exec(
-        &p.bin.join("arbitre"),
+        &p.bin.join("anvil"),
         &format!("#!/bin/sh\necho \"$@\" >> {}\n", log.display()),
         &[&log],
     );
+    p.pin(&p.bin.join("anvil"));
     assert_eq!(p.push(&["origin", ":feat"], &[]).code, 0);
     assert_eq!(p.push(&["origin", "v1"], &[]).code, 0);
     assert!(!log.exists(), "neither a deletion nor a tag runs summarize");
@@ -1067,7 +1062,7 @@ fn case37_linked_worktree() {
         .unwrap()
         .1;
     assert_eq!(entry.record.id, "o/r");
-    let arbitre_core::Change::Field { value, .. } = entry.change else {
+    let anvil_core::Change::Field { value, .. } = entry.change else {
         panic!("a field write")
     };
     let want = std::fs::canonicalize(&r.dir).unwrap();

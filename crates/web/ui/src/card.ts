@@ -198,7 +198,7 @@ export function pilotCall(c: Card, a: Action, note = ''): { name: string; body: 
                 ? ['agents.gesture.tick', { id, index: a.index, untick: !a.on }]
                 : a.t === 'subAdd'
                   ? ['agents.gesture.sub-add', { id, text: a.text }]
-                  : ['arbitre.item.choose', { id, option: a.key }]
+                  : ['anvil.item.choose', { id, option: a.key }]
   const seen: { fingerprint: string; version?: string } = { fingerprint: c.fingerprint }
   if (c.mainVersion !== undefined) seen.version = c.mainVersion
   return { name, body: { input, seen } }
@@ -295,7 +295,7 @@ export function levelOf(c: Pick<Card, 'kind' | 'scope' | 'critical'>): { label: 
 const SENTENCE: Record<string, [string, boolean]> = {
   ...PR_SENTENCE,
   presence_required: ['open the Touch ID window first.', false],
-  login_gh_missing: ['the server cannot find gh (GitHub CLI). Install it (brew install gh), then run `arbitre serve install` again so the service sees your PATH.', false],
+  login_gh_missing: ['the server cannot find gh (GitHub CLI). Install it (brew install gh), then run `anvil serve install` again so the service sees your PATH.', false],
   presence_secret: ['this page has no Touch ID session (it was reloaded, or the window was reopened elsewhere); open the window again with Touch ID.', false],
   proof_required: ['this target is critical; confirm with Touch ID.', false],
   proof_invalid: ['the proof was not accepted; try again from http://localhost.', false],
@@ -356,6 +356,6 @@ export const LIVE_SAID = 'Checked: runs settled, sources re-read. This cannot lo
 export async function liveCheck(call: (action: string) => Promise<Result>, offered: (action: string) => boolean): Promise<Result> {
   const r = await call('agents.exec.recover')
   if (!r.ok) return r
-  if (offered('arbitre.source.refresh')) await call('arbitre.source.refresh')
+  if (offered('anvil.source.refresh')) await call('anvil.source.refresh')
   return r
 }

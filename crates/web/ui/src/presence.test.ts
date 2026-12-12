@@ -11,7 +11,7 @@ Object.defineProperty(globalThis, 'navigator', {
 })
 Object.assign(globalThis, {
   fetch: async (url: string, init?: RequestInit) => {
-    seen.push({ url, header: (init?.headers as Record<string, string> | undefined)?.['X-Arbitre-Presence'] })
+    seen.push({ url, header: (init?.headers as Record<string, string> | undefined)?.['X-Anvil-Presence'] })
     const data = url.endsWith('presence/open-simulated') ? { secret: 's-sim', open: true } : url.endsWith('presence/challenge') ? { challenge: 'AAAA', credentials: [] } : {}
     return new Response(JSON.stringify({ ok: true, data }))
   },

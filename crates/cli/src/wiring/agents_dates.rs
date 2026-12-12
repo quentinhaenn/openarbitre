@@ -4,9 +4,9 @@
 
 use std::collections::HashMap;
 
-use arbitre_agents::key;
-use arbitre_agents::refusal::NAME_AMBIGUOUS;
-use arbitre_core::Status;
+use anvil_agents::key;
+use anvil_agents::refusal::NAME_AMBIGUOUS;
+use anvil_core::Status;
 
 use super::epic::CAT as EPIC;
 use super::session::lock;
@@ -71,7 +71,7 @@ pub(super) async fn read<S: Store>(view: &ModuleStore<'_, S>) -> Result<Dates, A
     Ok(out)
 }
 
-impl<R: arbitre_core::Repo> Agents<R> {
+impl<R: anvil_core::Repo> Agents<R> {
     /// RG-86-5.1, RG-102-1: validate the pair and the day, check the key, write once.
     pub(super) async fn dates_set<S: Store>(
         &self,

@@ -1,10 +1,10 @@
 //! ST-149 T-3: `Summary::reviewed`, the summary with each decision's review resolved
 //! (RG-149-5, INV-149-1, CASE-149-1, CASE-149-2).
 
-use arbitre_core::Value;
-use arbitre_diff::extract::{Category, Coverage, Risk};
-use arbitre_diff::summary::{Summary, SummaryDecision};
-use arbitre_diff::verdict::{Review, State};
+use anvil_core::Value;
+use anvil_diff::extract::{Category, Coverage, Risk};
+use anvil_diff::summary::{Summary, SummaryDecision};
+use anvil_diff::verdict::{Review, State};
 
 const HEAD: &str = "2222222222222222222222222222222222222222";
 const OLD_HEAD: &str = "3333333333333333333333333333333333333333";

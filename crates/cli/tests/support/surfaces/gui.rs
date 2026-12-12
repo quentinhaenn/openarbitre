@@ -11,7 +11,7 @@ use std::time::Duration;
 use super::Env;
 use crate::support::on;
 
-/// A running `arbitre serve` on `env.store`, killed on drop.
+/// A running `anvil serve` on `env.store`, killed on drop.
 pub struct Server {
     pub child: Child,
     pub port: u16,
@@ -30,7 +30,7 @@ impl Server {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .expect("spawn arbitre serve");
+            .expect("spawn anvil serve");
         let stderr = Arc::new(Mutex::new(String::new()));
         let mut err = child.stderr.take().expect("piped");
         let sink = Arc::clone(&stderr);

@@ -1,4 +1,4 @@
-//! Exposure rules of `arbitre serve`, pure (ST-35 RG-ST35-3.1 to 3.4, 3.7). No I/O.
+//! Exposure rules of `anvil serve`, pure (ST-35 RG-ST35-3.1 to 3.4, 3.7). No I/O.
 
 /// Largest accepted request body (RG-ST35-3.7).
 pub const MAX_BODY: u64 = 1 << 20;
@@ -45,8 +45,8 @@ pub fn principal_of_request(
     fetch_sites: &[&str],
     port: u16,
     presence_ok: bool,
-) -> arbitre_core::Principal {
-    use arbitre_core::Principal;
+) -> anvil_core::Principal {
+    use anvil_core::Principal;
     // ponytail: every header is free for a local process; Touch ID is the only real boundary for pilot actions.
     if presence_ok {
         return Principal::Pilot;
@@ -179,7 +179,7 @@ mod tests {
         assert!(body_ok(None));
     }
 
-    use arbitre_core::Principal;
+    use anvil_core::Principal;
 
     const OWN: &str = "http://localhost:8406";
     const SAME: &str = "same-origin";

@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use arbitre_codegraph::{FileIndex, Project};
+use anvil_codegraph::{FileIndex, Project};
 use toml_edit::Document;
 
 use crate::facts::Snapshot;
@@ -65,7 +65,7 @@ pub fn radius(
         Project::build(head_files, &crates),
         Project::build(base_files, &crates),
     );
-    let text = |texts: &Texts, file: &str, span: &arbitre_codegraph::Span| {
+    let text = |texts: &Texts, file: &str, span: &anvil_codegraph::Span| {
         texts
             .get(file)
             .and_then(|t| t.get(span.start_byte..span.end_byte))

@@ -82,7 +82,7 @@ pub struct ProjectRef {
 /// Fields are private, so a module cannot reach the whole store (DA F-4):
 ///
 /// ```compile_fail
-/// fn leak<'a, S: arbitre_core::Store>(v: &arbitre_core::ModuleStore<'a, S>) -> &'a S {
+/// fn leak<'a, S: anvil_core::Store>(v: &anvil_core::ModuleStore<'a, S>) -> &'a S {
 ///     v.store
 /// }
 /// ```
@@ -272,10 +272,10 @@ pub fn pre_scan<'a>(args: &[&'a str]) -> PreScan<'a> {
     scan
 }
 
-/// Record holding the enabled state of `device`: `arbitre/module-state/<device hex>` (P-6).
+/// Record holding the enabled state of `device`: `anvil/module-state/<device hex>` (P-6).
 pub fn state_record(device: DeviceId) -> RecordId {
     RecordId {
-        module: "arbitre".into(),
+        module: "anvil".into(),
         category: "module-state".into(),
         id: device.hex(),
     }

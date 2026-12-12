@@ -1,8 +1,8 @@
 //! Role declarations: `role set` (pilot only), `role list`, and the reader launch uses (ST-38b
-//! RG-ST38b-1.1). The rules live in `arbitre_agents::role`. Why: `docs/decisions/ST-38b-resume-push.md`.
+//! RG-ST38b-1.1). The rules live in `anvil_agents::role`. Why: `docs/decisions/ST-38b-resume-push.md`.
 
-use arbitre_agents::role::{Declaration, validate_effort, validate_model, validate_role};
-use arbitre_core::{ActionDescriptor, Status};
+use anvil_agents::role::{Declaration, validate_effort, validate_model, validate_role};
+use anvil_core::{ActionDescriptor, Status};
 
 use super::*;
 
@@ -74,7 +74,7 @@ pub(super) async fn declaration<S: Store>(
         .and_then(|s| decode(&s).ok()))
 }
 
-fn decode(st: &arbitre_core::RecordState) -> Result<Declaration, ()> {
+fn decode(st: &anvil_core::RecordState) -> Result<Declaration, ()> {
     let model = st.text("model").unwrap_or_default();
     let effort = st.text("effort").filter(|e| !e.is_empty());
     validate_model(&model).map_err(drop)?;
@@ -84,11 +84,11 @@ fn decode(st: &arbitre_core::RecordState) -> Result<Declaration, ()> {
     Ok(Declaration { model, effort })
 }
 
-fn refused(r: arbitre_agents::session::Refused) -> ActionError {
+fn refused(r: anvil_agents::session::Refused) -> ActionError {
     ActionError::refusal(r.id, r.message)
 }
 
-impl<R: arbitre_core::Repo> Agents<R> {
+impl<R: anvil_core::Repo> Agents<R> {
     pub(super) async fn role_set<S: Store>(
         &self,
         input: &Value,

@@ -14,7 +14,7 @@ export function GetStarted() {
   const { presence, gen } = useStore()
   const [hidden, setHidden] = useState(() => localStorage.getItem(HIDE_KEY) === '1')
   const acc = useRead('prs.account.list')
-  const env = useRead('arbitre.environment.show')
+  const env = useRead('anvil.environment.show')
   const cap = ENVIRONMENTS.map((e) => useRead('plan.capacity.show', { environment: e }))
   const pr = useProjects()
   const [setup, setSetup] = useState<Record<string, SetupRepo[]> | null>(null)
@@ -43,24 +43,24 @@ export function GetStarted() {
   return (
     <Card className="space-y-2 px-4 py-3.5">
       <div className="flex items-center gap-2">
-        <h2 className="text-[15px] font-semibold">Get started</h2>
+        <h2 className="text-[15px] font-medium">Get started</h2>
         <span className="flex-1" />
         <Button size="sm" v="ghost" onClick={() => (localStorage.setItem(HIDE_KEY, '1'), setHidden(true))}>Hide</Button>
       </div>
       <ul className="space-y-1.5 text-[13px]">
         {list.map((r) => (
           <li key={r.id} className="flex flex-wrap items-baseline gap-x-2">
-            <span className={r.state === 'done' ? 'text-emerald-800' : r.state === 'todo' ? 'text-amber-900' : 'text-zinc-600'}>{MARK[r.state]}</span>
+            <span className={r.state === 'done' ? 'text-success' : r.state === 'todo' ? 'text-attention' : 'text-soft'}>{MARK[r.state]}</span>
             <span className="font-medium">{r.label}</span>
             {r.state !== 'done' && (
-              <span className="text-zinc-600">
+              <span className="text-soft">
                 {r.detail} {r.to ? <a className="underline" href={r.to}>{r.fix}</a> : r.fix}
               </span>
             )}
           </li>
         ))}
       </ul>
-      <p className="text-xs text-zinc-600">Run <code>arbitre serve install</code> once so the interface starts at login. The Touch ID window closes on reload: open it again.</p>
+      <p className="text-xs text-soft">Run <code>anvil serve install</code> once so the interface starts at login. The Touch ID window closes on reload: open it again.</p>
     </Card>
   )
 }

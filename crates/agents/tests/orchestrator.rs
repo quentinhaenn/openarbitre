@@ -1,9 +1,9 @@
 //! ST-50 T-1: the pure rules of the orchestrator (matrix rows 9, 14, 23, 29 to 32, 36, 38, 39, 41,
 //! 44, 63, 68). Expected values are written out, not recomputed.
 
-use arbitre_agents::orchestrator::*;
-use arbitre_agents::session::{Refused, State};
-use arbitre_agents::wake::{PushKind, push_text};
+use anvil_agents::orchestrator::*;
+use anvil_agents::session::{Refused, State};
+use anvil_agents::wake::{PushKind, push_text};
 use proptest::prelude::*;
 
 fn id<T>(r: Result<T, Refused>) -> &'static str {
@@ -14,7 +14,7 @@ fn id<T>(r: Result<T, Refused>) -> &'static str {
 fn the_pseudo_work_item_is_orch_and_12_hex_and_a_valid_name() {
     assert_eq!(chantier_of("acme"), "orch-0724d383f4f6");
     assert_eq!(chantier_of("beta"), "orch-7627619b9546");
-    assert!(arbitre_agents::session::valid_name(&chantier_of("acme")));
+    assert!(anvil_agents::session::valid_name(&chantier_of("acme")));
     assert!(reserved(&chantier_of("acme")));
 }
 
@@ -108,23 +108,23 @@ fn the_pilot_text_comes_out_of_the_line_a_push_stores() {
     );
     assert_eq!(
         real,
-        "OpenArbitre: message from the pilot: where are we? [push-0123456789abcdef]"
+        "Anvil: message from the pilot: where are we? [push-0123456789abcdef]"
     );
     assert_eq!(pilot_text(&real, key), "where are we?");
     // the literal shape ST-50 relies on
     assert_eq!(
-        pilot_text("OpenArbitre: message from the pilot: hi [k1]", "k1"),
+        pilot_text("Anvil: message from the pilot: hi [k1]", "k1"),
         "hi"
     );
     // odd lines come back whole
     assert_eq!(pilot_text("hello [k1]", "k1"), "hello [k1]");
     assert_eq!(
-        pilot_text("OpenArbitre: message from the pilot: hi [k2]", "k1"),
-        "OpenArbitre: message from the pilot: hi [k2]"
+        pilot_text("Anvil: message from the pilot: hi [k2]", "k1"),
+        "Anvil: message from the pilot: hi [k2]"
     );
     assert_eq!(
-        pilot_text("OpenArbitre: message from the pilot: hi", "k1"),
-        "OpenArbitre: message from the pilot: hi"
+        pilot_text("Anvil: message from the pilot: hi", "k1"),
+        "Anvil: message from the pilot: hi"
     );
     // an empty text
     let empty = push_text(&PushKind::Pilot { text: "" }, "k1");
@@ -153,7 +153,7 @@ fn the_first_instruction_is_literal_short_and_never_a_flag() {
     assert_eq!(
         p,
         "You are the orchestrator of the project acme. The pilot's messages reach you as \
-         `OpenArbitre: message from the pilot: ...`. Answer, and say what you are doing now, \
+         `Anvil: message from the pilot: ...`. Answer, and say what you are doing now, \
          with the action agents.orchestrator.say (text for the pilot, doing for one line of \
          activity). Ask the pilot for anything that needs a decision through gestures; never \
          merge and never authorize."
@@ -268,7 +268,7 @@ fn my_agent_has_its_own_first_instruction_and_projects_keep_theirs() {
     assert!(p.ends_with("never merge and never authorize."));
     assert!(!p.starts_with('-'));
     assert!(p.contains("global:employer or global:personal"));
-    assert!(p.contains("arbitre.kg.search or arbitre.kg.read"));
+    assert!(p.contains("anvil.kg.search or anvil.kg.read"));
     assert!(prompt("acme").starts_with("You are the orchestrator of the project acme."));
     assert!(prompt("acme").ends_with("never merge and never authorize."));
 }
@@ -362,7 +362,7 @@ fn a_relay_body_is_prefixed_and_survives_the_push_line() {
     let line = push_text(&PushKind::Pilot { text: &body }, key);
     assert_eq!(
         line,
-        "OpenArbitre: message from the pilot: via my agent: 3 points is fine [k1]"
+        "Anvil: message from the pilot: via my agent: 3 points is fine [k1]"
     );
     assert_eq!(pilot_text(&line, key), "via my agent: 3 points is fine");
 }

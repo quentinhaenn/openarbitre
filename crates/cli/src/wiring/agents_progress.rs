@@ -5,8 +5,8 @@ use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
-use arbitre_agents::chantier::Chantier;
-use arbitre_agents::session::valid_name;
+use anvil_agents::chantier::Chantier;
+use anvil_agents::session::valid_name;
 use serde_json::Value as Json;
 
 use super::chantier::CAT;
@@ -402,7 +402,7 @@ fn store_copy_of(data: &Path, project: Option<&str>, name: &str) -> Parsed {
     }
     let mut copies = data.join("worktrees");
     if let Some(p) = project {
-        copies.push(arbitre_agents::key::id("p-", p));
+        copies.push(anvil_agents::key::id("p-", p));
     }
     let copies = copies.join(name);
     let newest = names(&copies)

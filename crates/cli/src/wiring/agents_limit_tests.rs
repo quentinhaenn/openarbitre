@@ -1,7 +1,7 @@
 //! Store-level tests of the usage readings (ST-43 T-2; matrix rows 1 to 17, 22 to 30). The
 //! `status-line` command and the launch settings are in `crates/cli/tests/status_line.rs`.
 
-use arbitre_core::{Author, Position, Store};
+use anvil_core::{Author, Position, Store};
 use serde_json::json;
 
 use super::super::chantier::tests::{Fx, fx, fx_builtin, refused, val};
@@ -22,7 +22,7 @@ fn five(pct: f64, hours: u64) -> String {
     rep(Some((pct, NOW / 1000 + hours * H)), None)
 }
 
-fn view(f: &Fx) -> ModuleStore<'_, arbitre_sqlite::SqliteStore> {
+fn view(f: &Fx) -> ModuleStore<'_, anvil_sqlite::SqliteStore> {
     ModuleStore::new(&f.store, "agents", Author::UiUser, &f.clock)
 }
 
@@ -30,7 +30,7 @@ fn ingest(f: &Fx, now: u64, report: &str, session: &str) -> Result<Value, Action
     block_on(ingest_as(&view(f), now, report, session)).expect("ready")
 }
 
-fn show_on(f: &Fx, store: &arbitre_sqlite::SqliteStore, now: u64) -> Value {
+fn show_on(f: &Fx, store: &anvil_sqlite::SqliteStore, now: u64) -> Value {
     f.clock.set(now);
     let ctx = Context {
         projects: &[],
@@ -38,7 +38,7 @@ fn show_on(f: &Fx, store: &arbitre_sqlite::SqliteStore, now: u64) -> Value {
         clock: &f.clock,
         store: ModuleStore::new(store, "agents", Author::UiUser, &f.clock),
         ai: None,
-        principal: arbitre_core::Principal::Pilot,
+        principal: anvil_core::Principal::Pilot,
     };
     block_on(f.agents.limits_show(&ctx))
         .expect("ready")
@@ -353,7 +353,7 @@ fn the_ingest_is_open_to_proven_sessions_and_the_pilot_and_the_show_is_read_only
 
 #[test]
 fn the_launch_settings_gain_the_status_line_and_nothing_else_row_18() {
-    let dir = std::env::temp_dir().join(format!("arbitre-wf-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-wf-{}", std::process::id()));
     let store = std::path::Path::new("/st/s.db");
     let (_, file) =
         super::super::session::write_files(&dir, "s-1", "tok", store, true, &[]).unwrap();
@@ -361,7 +361,7 @@ fn the_launch_settings_gain_the_status_line_and_nothing_else_row_18() {
         serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
     let exe = std::env::current_exe().unwrap().display().to_string();
     let want = json!({
-        "env": {"ARBITRE_SESSION": "s-1", "ARBITRE_SESSION_TOKEN": "tok"},
+        "env": {"ANVIL_SESSION": "s-1", "ANVIL_SESSION_TOKEN": "tok"},
         "sandbox": {"enabled": true},
         "statusLine": {
             "type": "command",
@@ -373,9 +373,9 @@ fn the_launch_settings_gain_the_status_line_and_nothing_else_row_18() {
 
 #[test]
 fn the_allow_rules_land_in_the_settings_and_match_the_mcp_tool_names() {
-    let dir = std::env::temp_dir().join(format!("arbitre-allow-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-allow-{}", std::process::id()));
     let store = std::path::Path::new("/st/s.db");
-    let rules = arbitre_agents::setup::allow_rules();
+    let rules = anvil_agents::setup::allow_rules();
     let (mcp, file) =
         super::super::session::write_files(&dir, "s-1", "tok", store, false, &rules).unwrap();
     let read = |f| -> serde_json::Value {
@@ -389,11 +389,11 @@ fn the_allow_rules_land_in_the_settings_and_match_the_mcp_tool_names() {
         .keys()
         .next()
         .unwrap();
-    for a in arbitre_agents::setup::ALLOWED {
+    for a in anvil_agents::setup::ALLOWED {
         let want = format!("mcp__{server}__{}", crate::mcp::tools::tool_name(a));
         assert!(rules.contains(&want), "{want}");
     }
-    assert_eq!(rules.len(), arbitre_agents::setup::ALLOWED.len());
+    assert_eq!(rules.len(), anvil_agents::setup::ALLOWED.len());
 }
 
 #[test]

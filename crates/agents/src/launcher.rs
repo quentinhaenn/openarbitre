@@ -22,7 +22,7 @@ pub enum Capability {
     Memory,
     /// A reply reaches a session while it works. Declared by no launcher in V1.
     ReplyToBusy,
-    /// The tool runs OpenArbitre's status line command in a launched session (ST-43).
+    /// The tool runs Anvil's status line command in a launched session (ST-43).
     UsageReport,
 }
 

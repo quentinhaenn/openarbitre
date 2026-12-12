@@ -1,9 +1,9 @@
 //! Gesture rules, matrices US-1, US-3, US-4, US-5, US-6 (ST-33 T-3).
 
-use arbitre_agents::gesture::*;
-use arbitre_agents::refusal::*;
-use arbitre_agents::settings::Settings;
-use arbitre_core::Recipient;
+use anvil_agents::gesture::*;
+use anvil_agents::refusal::*;
+use anvil_agents::settings::Settings;
+use anvil_core::Recipient;
 use proptest::prelude::*;
 
 const COPY: &str = "/work/copy";
@@ -79,7 +79,7 @@ fn title_rule() {
         assert_eq!(why(&d), (TITLE_UNCLEAR, "title".into()), "{t:?}");
     }
     let mut d = auth();
-    d.title = "Merge PR #33 of arbitre".into();
+    d.title = "Merge PR #33 of anvil".into();
     assert!(run(&d).is_ok());
     d.title = "abc".into();
     assert!(run(&d).is_ok(), "3 letters pass");

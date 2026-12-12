@@ -45,7 +45,7 @@
     {
       "id": "block-1", "status": "confirmed", "summary": "Focus block",
       "start": {"dateTime": "2026-12-07T14:00:00Z"}, "end": {"dateTime": "2026-12-07T15:00:00Z"},
-      "extendedProperties": {"private": {"openarbitre.block": "1"}}
+      "extendedProperties": {"private": {"anvil.block": "1"}}
     },
     {
       "id": "lookalike", "status": "confirmed", "summary": "Focus block",

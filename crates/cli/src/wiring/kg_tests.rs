@@ -1,4 +1,4 @@
-//! ST-122 red tests: the `arbitre.kg.*` actions through the Dispatcher on a real store, and the
+//! ST-122 red tests: the `anvil.kg.*` actions through the Dispatcher on a real store, and the
 //! Questions raised by merged writes. Locked: a coder never edits them.
 //! Specs: `.ctdd/cadre/kg-model/kg-model.md` 5 to 7, `kg-traversal.md` 5 to 7; plan T-1, T-2.
 
@@ -6,12 +6,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Once;
 
-use arbitre_core::{
+use anvil_core::{
     Author, Change, EdgeIndex, LocalChange, Position, Principal, RecordId, Store, Value, Write,
 };
-use arbitre_memory::kg::fact::triple_id;
-use arbitre_memory::kg::tbox::Rel;
-use arbitre_sqlite::SqliteStore;
+use anvil_memory::kg::fact::triple_id;
+use anvil_memory::kg::tbox::Rel;
+use anvil_sqlite::SqliteStore;
 use sha2::{Digest, Sha256};
 
 use super::*;
@@ -98,12 +98,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Agent sessions prove themselves with this token (`ARBITRE_SESSION_TOKEN`).
+/// Agent sessions prove themselves with this token (`ANVIL_SESSION_TOKEN`).
 fn use_token() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         // SAFETY: set once, before any session is proven; only the kg tests present a token.
-        unsafe { std::env::set_var("ARBITRE_SESSION_TOKEN", TOKEN) };
+        unsafe { std::env::set_var("ANVIL_SESSION_TOKEN", TOKEN) };
     });
 }
 
@@ -128,7 +128,7 @@ struct Fx {
 
 fn fx(tag: &str, declared: bool) -> Fx {
     use_token();
-    let dir = std::env::temp_dir().join(format!("arbitre-kg-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-kg-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let (p, q) = (dir.join("p"), dir.join("q"));
     std::fs::create_dir_all(p.join("src")).unwrap();
@@ -154,7 +154,7 @@ fn fx(tag: &str, declared: bool) -> Fx {
                 ("environment", s("employer")),
                 ("repos", strs(&[repo.to_str().unwrap()])),
             ]);
-            ok(f.run(&pilot(), "arbitre.memory.project.set", input));
+            ok(f.run(&pilot(), "anvil.memory.project.set", input));
         }
         f.session("sess-p");
     }
@@ -187,7 +187,7 @@ impl Fx {
         action: &str,
         given: &[(&str, Value)],
     ) -> Result<Value, DispatchError> {
-        self.run(who, &format!("arbitre.kg.{action}"), obj(given))
+        self.run(who, &format!("anvil.kg.{action}"), obj(given))
     }
 
     /// A started agent session of repository `p`.
@@ -291,7 +291,7 @@ fn the_catalogue_names_the_thirteen_actions_and_only_one_is_pilot_only() {
         .filter(|a| a.pilot_only)
         .map(|a| a.name.as_str())
         .collect();
-    assert_eq!(pilot_only, ["arbitre.kg.question.answer"]);
+    assert_eq!(pilot_only, ["anvil.kg.question.answer"]);
     let writes: Vec<&str> = all
         .iter()
         .filter(|a| a.mutating)
@@ -300,13 +300,13 @@ fn the_catalogue_names_the_thirteen_actions_and_only_one_is_pilot_only() {
     assert_eq!(
         writes,
         [
-            "arbitre.kg.node.add",
-            "arbitre.kg.link",
-            "arbitre.kg.unlink",
-            "arbitre.kg.supersede",
-            "arbitre.kg.withdraw",
-            "arbitre.kg.restore",
-            "arbitre.kg.question.answer",
+            "anvil.kg.node.add",
+            "anvil.kg.link",
+            "anvil.kg.unlink",
+            "anvil.kg.supersede",
+            "anvil.kg.withdraw",
+            "anvil.kg.restore",
+            "anvil.kg.question.answer",
         ]
     );
     // Wrong case: mark `read` mutating, or `question.answer` open to every caller.
@@ -675,10 +675,10 @@ fn anchors_are_named_by_the_registry_name_never_the_path() {
             ("repos", strs(&[f.p.to_str().unwrap()])),
             ("names", names),
         ]);
-        ok(f.run(&pilot(), "arbitre.memory.project.set", input))
+        ok(f.run(&pilot(), "anvil.memory.project.set", input))
     };
     declare(strs(&["core"]));
-    let listed = ok(f.run(&pilot(), "arbitre.memory.project.list", obj(&[])));
+    let listed = ok(f.run(&pilot(), "anvil.memory.project.list", obj(&[])));
     let Value::List(all) = get(&listed, "projects") else {
         panic!("a list")
     };
@@ -744,14 +744,14 @@ fn my_agent_reads_every_scope_of_every_environment_and_writes_none() {
     std::fs::create_dir_all(&home).unwrap();
     ok(f.run(
         &pilot(),
-        "arbitre.memory.project.set",
+        "anvil.memory.project.set",
         obj(&[
             ("name", s("H")),
             ("environment", s("personal")),
             ("repos", strs(&[home.to_str().unwrap()])),
         ]),
     ));
-    f.session_of("sess-my", Some(arbitre_agents::orchestrator::MY_AGENT));
+    f.session_of("sess-my", Some(anvil_agents::orchestrator::MY_AGENT));
     let in_p = f.add("decision", "needle of project p", Some("P"), &[]);
     let in_q = f.add("decision", "needle of project q", Some("Q"), &[]);
     let in_h = f.add("decision", "needle of project h", Some("H"), &[]);

@@ -1,5 +1,5 @@
 //! ST-133 T-1 red tests: the runtime of tagged tests. One hits directory for the binary; each test its own ids.
-use arbitre_ctdd::rt::{self, Side};
+use anvil_ctdd::rt::{self, Side};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 

@@ -1,6 +1,6 @@
 mod common;
-use arbitre_ctdd::resolve::{Resolution, Resolved, Status, resolve};
-use arbitre_ctdd::sort::infer;
+use anvil_ctdd::resolve::{Resolution, Resolved, Status, resolve};
+use anvil_ctdd::sort::infer;
 use common::{fake::FakeSymbols, law};
 
 fn run(src: &str, syms: &FakeSymbols, code_written: bool) -> Resolved {
@@ -16,7 +16,7 @@ fn find<'a>(r: &'a Resolved, term: &str) -> &'a Resolution {
         .unwrap_or_else(|| panic!("no resolution for {term}: {:?}", r.resolutions))
 }
 
-fn reports<'a>(r: &'a Resolved, code: &str) -> Vec<&'a arbitre_ctdd::symbols::Report> {
+fn reports<'a>(r: &'a Resolved, code: &str) -> Vec<&'a anvil_ctdd::symbols::Report> {
     r.reports.iter().filter(|x| x.diag.code == code).collect()
 }
 
@@ -73,7 +73,7 @@ fn two_candidates_are_ambiguous_and_listed() {
 
 #[test]
 fn a_missing_name_is_an_error_or_a_warning() {
-    use arbitre_ctdd::check::Severity;
+    use anvil_ctdd::check::Severity;
     let src =
         "\\domain t\n\\degraded DEG-01 \"d\"\n\\when stock_service \\unavailable\n\\ensure x = 1\n";
     let syms = FakeSymbols::minimal();
@@ -121,7 +121,7 @@ fn builtins_are_not_looked_up() {
 
 #[test]
 fn enum_mismatch_both_ways() {
-    use arbitre_ctdd::check::Severity;
+    use anvil_ctdd::check::Severity;
     let syms = FakeSymbols::new().enm("rust:w::WorkState", &["Closed", "InProgress"]);
     let r = run(
         &refusal("work_state = Closed \\or work_state = Open"),

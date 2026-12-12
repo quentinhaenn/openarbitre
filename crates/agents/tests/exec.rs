@@ -1,10 +1,10 @@
 //! ST-37 T-1: the pure rules of the executor (INV-ST37-1, 3, 5, 6; PROP-ST37-3, 5 pure part).
 mod common;
 
-use arbitre_agents::exec::*;
-use arbitre_agents::pilot::{CopyState, Extension, Outcome, Unreadable};
-use arbitre_agents::refusal::*;
-use arbitre_core::{Recipient, StoredStatus};
+use anvil_agents::exec::*;
+use anvil_agents::pilot::{CopyState, Extension, Outcome, Unreadable};
+use anvil_agents::refusal::*;
+use anvil_core::{Recipient, StoredStatus};
 use common::*;
 use proptest::prelude::*;
 
@@ -78,7 +78,7 @@ fn take_order_is_who_then_rule_then_playable() {
 #[test]
 fn taker_rule_names_its_reason() {
     let why =
-        |i: &arbitre_core::Item, e: &Extension| taker_rule(&facts(i, e, true)).unwrap_err().reason;
+        |i: &anvil_core::Item, e: &Extension| taker_rule(&facts(i, e, true)).unwrap_err().reason;
     let active = item(StoredStatus::Active, Recipient::Pilot);
     assert_eq!(why(&active, &ext()), "absent");
     let wrong = Extension {

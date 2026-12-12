@@ -1,6 +1,6 @@
 //! Deterministic ids, canonical keys, text hygiene (ST-33 RG-ST33-1.7, 3.4, 5.3).
 
-use arbitre_core::{Value, encode};
+use anvil_core::{Value, encode};
 
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;

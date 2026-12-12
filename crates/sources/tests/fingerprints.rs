@@ -4,13 +4,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use arbitre_core::{Place, PortError, Repo, ready};
-use arbitre_sources::git::Git;
+use anvil_core::{Place, PortError, Repo, ready};
+use anvil_sources::git::Git;
 
 fn tmp(tag: &str) -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
     let d = std::env::temp_dir().join(format!(
-        "arbitre-fp-{tag}-{}-{}",
+        "anvil-fp-{tag}-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));

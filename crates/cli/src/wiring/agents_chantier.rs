@@ -1,34 +1,32 @@
 //! Work items: stored phases, cycle, launch and merge gates (ST-39). The rules live in
-//! `arbitre_agents::chantier`; this file reads, sequences and writes. The end and the cleanup
+//! `anvil_agents::chantier`; this file reads, sequences and writes. The end and the cleanup
 //! are in `agents_end.rs`. Specs and decisions: `.ctdd/stories/ST-39/`.
 
 use std::path::Path;
 
-use arbitre_agents::chantier::{
+use anvil_agents::chantier::{
     Alert, Chantier, Confirm, Spec, State as Phase, Step, builtin_full, decode_specs, encode_specs,
     validate_cycle,
 };
-use arbitre_agents::cycle::{Facts, FileFact, Size, Zone, propose};
-use arbitre_agents::key::{self, id};
-use arbitre_agents::machine::next_launch;
-use arbitre_agents::pilot::Extension;
-use arbitre_agents::precheck::{
-    Changed, CodeInput, Finding, Outcome, precheck_code, precheck_sheet,
-};
-use arbitre_agents::refusal::{
+use anvil_agents::cycle::{Facts, FileFact, Size, Zone, propose};
+use anvil_agents::key::{self, id};
+use anvil_agents::machine::next_launch;
+use anvil_agents::pilot::Extension;
+use anvil_agents::precheck::{Changed, CodeInput, Finding, Outcome, precheck_code, precheck_sheet};
+use anvil_agents::refusal::{
     CHANGED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, LAUNCH_EXISTS, PHASE_CYCLE_INVALID,
     PHASE_INVALID, PHASE_TRANSITION_REFUSED, PRECHECK_FAILED, REVIEW_SET, Refusal,
 };
-use arbitre_agents::resource::scoped_chantier_of_path;
-use arbitre_agents::session::valid_name;
-use arbitre_agents::sheet::parse_sheet;
-use arbitre_agents::wake::{PushKind, push_text};
-use arbitre_core::{RecordState, Status};
-use arbitre_ctdd::lock::{DomainFiles, Kind, Ran, RunResult, Sealed, Violation};
-use arbitre_diff::bounds::{
+use anvil_agents::resource::scoped_chantier_of_path;
+use anvil_agents::session::valid_name;
+use anvil_agents::sheet::parse_sheet;
+use anvil_agents::wake::{PushKind, push_text};
+use anvil_core::{RecordState, Status};
+use anvil_ctdd::lock::{DomainFiles, Kind, Ran, RunResult, Sealed, Violation};
+use anvil_diff::bounds::{
     Bound, Change as Diffed, ChangeKind, Locked, LockedBytes, verify_task_bounds,
 };
-use arbitre_diff::{checkout, zones};
+use anvil_diff::{checkout, zones};
 use sha2::{Digest, Sha256};
 
 use super::orchestrator::of_project;
@@ -693,7 +691,7 @@ pub(super) struct Gate {
     pub(super) rec: Chantier,
 }
 
-/// What the router reads about a launch, as `arbitre_agents::router::Task` minus the role.
+/// What the router reads about a launch, as `anvil_agents::router::Task` minus the role.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Route {
     pub(super) failed_passes: u32,
@@ -740,7 +738,7 @@ fn fan_in_of(callers: &[String], cargo_dirs: &[String]) -> u32 {
 }
 
 /// `reopened` entries of `code`, plus ended code sessions with no `submitted` by their id, no `LimitHit`, no pilot stop.
-fn failed_passes_of(history: &[arbitre_agents::chantier::Entry], sessions: &[Pass]) -> u32 {
+fn failed_passes_of(history: &[anvil_agents::chantier::Entry], sessions: &[Pass]) -> u32 {
     let back = history
         .iter()
         .filter(|e| e.kind == "reopened" && e.phase == "code")
@@ -756,7 +754,7 @@ fn failed_passes_of(history: &[arbitre_agents::chantier::Entry], sessions: &[Pas
 
 /// The code-phase sessions as `failed_passes_of` reads them.
 fn passes_of<'a>(
-    sessions: impl Iterator<Item = (&'a Rec, arbitre_agents::session::State)>,
+    sessions: impl Iterator<Item = (&'a Rec, anvil_agents::session::State)>,
 ) -> Vec<Pass> {
     sessions
         .map(|(r, state)| Pass {
@@ -766,7 +764,7 @@ fn passes_of<'a>(
             limit_hit: r
                 .alerts
                 .iter()
-                .any(|(a, _)| a.starts_with(arbitre_agents::session::Alert::LimitHit.as_str())),
+                .any(|(a, _)| a.starts_with(anvil_agents::session::Alert::LimitHit.as_str())),
             pilot_stop: r.stopped_by == "pilot",
         })
         .collect()
@@ -794,7 +792,7 @@ pub(super) struct Reads {
     pub text: Option<String>,
     pub sheet_base: String,
     pub skeleton_base: Option<String>,
-    pub lock: Option<arbitre_ctdd::lock::Lock>,
+    pub lock: Option<anvil_ctdd::lock::Lock>,
 }
 
 /// `None` when `name` is no story or its sheet is not validated; every read that fails leaves its field empty.
@@ -867,8 +865,8 @@ fn route_in(
 /// Distinct crates among the untouched callers of the symbols of `files` in the tree of `base`.
 fn fan_in_at(root: &Path, base: &str, files: &[String]) -> Option<u32> {
     let tree = checkout::read_tree(root, base).ok()?;
-    let none = arbitre_diff::Snapshot::from_files(&[]);
-    let r = arbitre_diff::radius::radius(&tree, &none, files, &arbitre_codegraph::extract_rust)?;
+    let none = anvil_diff::Snapshot::from_files(&[]);
+    let r = anvil_diff::radius::radius(&tree, &none, files, &anvil_codegraph::extract_rust)?;
     let dirs: Vec<String> = tree
         .paths
         .iter()
@@ -980,7 +978,7 @@ fn facts_of(root: &Path, num: &str, text: &str, size: Size) -> Facts {
 }
 
 /// `skeleton_lock` of a story's `state.json` text; `None` when absent or malformed (ST-163).
-fn lock_from_json(state_json: &str) -> Option<arbitre_ctdd::lock::Lock> {
+fn lock_from_json(state_json: &str) -> Option<anvil_ctdd::lock::Lock> {
     let v: serde_json::Value = serde_json::from_str(state_json).ok()?;
     let l = v.get("skeleton_lock")?;
     let text = |x: &serde_json::Value, k: &str| Some(x.get(k)?.as_str()?.to_string());
@@ -1006,11 +1004,11 @@ fn lock_from_json(state_json: &str) -> Option<arbitre_ctdd::lock::Lock> {
             ))
         })
         .collect::<Option<Vec<_>>>()?;
-    Some(arbitre_ctdd::lock::Lock { tests, files })
+    Some(anvil_ctdd::lock::Lock { tests, files })
 }
 
 /// Writes `skeleton_lock` into the copy's `state.json` of `story`, keeping its other keys; same lock, same bytes.
-fn store_lock(copy: &Path, story: &str, lock: &arbitre_ctdd::lock::Lock) -> Result<(), String> {
+fn store_lock(copy: &Path, story: &str, lock: &anvil_ctdd::lock::Lock) -> Result<(), String> {
     let path = copy.join(format!(".ctdd/stories/{story}/state.json"));
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut v: serde_json::Value =
@@ -1036,7 +1034,7 @@ fn tests_at(copy: &Path, head: &str, paths: &[String]) -> Vec<(Vec<String>, Seal
         let Ok(Some(text)) = checkout::blob_at(copy, head, p) else {
             continue;
         };
-        for s in arbitre_codegraph::extract_rust(&text).symbols {
+        for s in anvil_codegraph::extract_rust(&text).symbols {
             if s.is_test {
                 let sealed = Sealed {
                     symbol: format!("{p}#{}", s.symbol_id),
@@ -1055,7 +1053,7 @@ fn seal_skeleton(
     head: &str,
     cited: &[String],
     run: &dyn Fn(&Path, &[Sealed]) -> Vec<RunResult>,
-) -> Result<arbitre_ctdd::lock::Lock, Vec<Violation>> {
+) -> Result<anvil_ctdd::lock::Lock, Vec<Violation>> {
     let paths = checkout::tree_files(copy, head).unwrap_or_default();
     let tagged: Vec<(String, Sealed)> = tests_at(copy, head, &paths)
         .into_iter()
@@ -1069,18 +1067,18 @@ fn seal_skeleton(
         let Ok(Some(text)) = checkout::blob_at(copy, head, spec_path) else {
             continue;
         };
-        let Ok(spec) = arbitre_ctdd::spec::parse(&text) else {
+        let Ok(spec) = anvil_ctdd::spec::parse(&text) else {
             continue;
         };
         let law_path = spec_path.replace(".spec", ".law");
         let mut files = vec![(
             spec_path.clone(),
-            arbitre_codegraph::rust::items::sha256_hex(text.as_bytes()),
+            anvil_codegraph::rust::items::sha256_hex(text.as_bytes()),
         )];
         if let Ok(Some(law)) = checkout::blob_at(copy, head, &law_path) {
             files.push((
                 law_path,
-                arbitre_codegraph::rust::items::sha256_hex(law.as_bytes()),
+                anvil_codegraph::rust::items::sha256_hex(law.as_bytes()),
             ));
         }
         domains.push(DomainFiles {
@@ -1088,8 +1086,8 @@ fn seal_skeleton(
             files,
         });
     }
-    let lock = arbitre_ctdd::lock::seal(cited, &tagged, &domains);
-    let bad = arbitre_ctdd::lock::check_red(&lock, &run(copy, &lock.tests));
+    let lock = anvil_ctdd::lock::seal(cited, &tagged, &domains);
+    let bad = anvil_ctdd::lock::check_red(&lock, &run(copy, &lock.tests));
     if bad.is_empty() { Ok(lock) } else { Err(bad) }
 }
 
@@ -1097,12 +1095,12 @@ fn seal_skeleton(
 fn code_violations(
     copy: &Path,
     story: &str,
-    lock: &arbitre_ctdd::lock::Lock,
+    lock: &anvil_ctdd::lock::Lock,
     (base, head): (&str, &str),
     allowed: &[String],
 ) -> Vec<Violation> {
     let mut out = Vec::new();
-    let changed = arbitre_diff::repo::changed_between(copy, base, head).unwrap_or_default();
+    let changed = anvil_diff::repo::changed_between(copy, base, head).unwrap_or_default();
     let blob = |rev: &str, p: &str| checkout::blob_at(copy, rev, p).ok().flatten();
     let diff: Vec<Diffed> = changed
         .iter()
@@ -1161,7 +1159,7 @@ fn code_violations(
         .into_iter()
         .map(|(_, s)| s)
         .collect();
-    out.extend(arbitre_ctdd::lock::verify(lock, &now));
+    out.extend(anvil_ctdd::lock::verify(lock, &now));
     out.sort();
     out
 }
@@ -1221,7 +1219,7 @@ fn violation_findings(v: Vec<Violation>) -> Vec<Finding> {
         .collect()
 }
 
-// ponytail: one process per submit of `code`; move to `arbitre_diff` if another caller needs it.
+// ponytail: one process per submit of `code`; move to `anvil_diff` if another caller needs it.
 /// The files changed from `base` to `head` in `copy` with their added lines `(line, text)`.
 fn added_lines(copy: &Path, base: &str, head: &str) -> Result<Vec<Changed>, String> {
     if !is_commit(base) || !is_commit(head) {
@@ -1274,7 +1272,7 @@ fn added_lines(copy: &Path, base: &str, head: &str) -> Result<Vec<Changed>, Stri
     Ok(files)
 }
 
-impl<R: arbitre_core::Repo> Agents<R> {
+impl<R: anvil_core::Repo> Agents<R> {
     /// The sheet of the session that submitted `sheet`, as committed in its copy, and the
     /// proposal for it. Empty when there is no such session, copy or sheet.
     async fn sheet_view<S: Store>(
@@ -2001,7 +1999,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
     pub(super) async fn merge_gate_in<S: Store>(
         &self,
         view: &ModuleStore<'_, S>,
-        projects: &[arbitre_core::ProjectRef],
+        projects: &[anvil_core::ProjectRef],
         ext: &Extension,
     ) -> Result<(), ActionError> {
         if ext.scope != "merge" {

@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use arbitre_agents::chantier::End;
+use anvil_agents::chantier::End;
 
 use super::super::chantier::{
     DECIDE,
@@ -152,7 +152,7 @@ fn a_state_of_exactly_1_mib_is_read_and_one_byte_more_is_not_case_20() {
     let head = r#"{"phases":{"1_a":{"status":"done"}},"pad":""#;
     let tail = r#""}"#;
     let fill = (1 << 20) - head.len() - tail.len();
-    let dir = std::env::temp_dir().join(format!("arbitre-st52-mib-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-st52-mib-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("state.json");
     std::fs::write(&file, format!("{head}{}{tail}", "x".repeat(fill))).unwrap();
@@ -314,7 +314,7 @@ fn the_newest_copy_gives_the_tasks_of_the_story_only_cases_6_22() {
 fn no_record_gives_no_store_row_and_a_missing_repo_no_rows_cases_14_15() {
     let f = fx("pr-none");
     std::fs::create_dir_all(f.dir.join("worktrees/old/s-1")).unwrap();
-    assert!(list_with(&f, &["/nonexistent/arbitre-st52"]).is_empty());
+    assert!(list_with(&f, &["/nonexistent/anvil-st52"]).is_empty());
     let repo = f.dir.join("repo");
     plant(&repo, "ST-1", DONE);
     assert_eq!(

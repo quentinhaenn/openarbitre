@@ -68,7 +68,7 @@ export function plan(project: string, r: SetupRepo, page: Item[], ticked: Set<st
         i.kind === 'knowledge'
           ? nodeInput(project, r.repo, i.cls, text, i.files)
           : { name: i.name, title: text, milestone: i.milestone, repo: r.repo, story: i.stories, after: [] }
-      return { id: i.id, action: i.kind === 'knowledge' ? 'arbitre.kg.node.add' : 'agents.epic.open', input }
+      return { id: i.id, action: i.kind === 'knowledge' ? 'anvil.kg.node.add' : 'agents.epic.open', input }
     })
 }
 

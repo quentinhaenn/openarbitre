@@ -4,9 +4,9 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root/crates/web/ui"
 npm ci --ignore-scripts && npm run build
-if [ -x "$root/target/release/arbitre" ]; then
-  echo "build-ui: refreshing the served copy with 'arbitre serve install'"
-  "$root/target/release/arbitre" serve install --web "$root/crates/web/dist"
+if [ -x "$root/target/release/anvil" ]; then
+  echo "build-ui: refreshing the served copy with 'anvil serve install'"
+  "$root/target/release/anvil" serve install --web "$root/crates/web/dist"
 else
-  echo "build-ui: target/release/arbitre not found; served copy not refreshed (build the binary, then run 'arbitre serve install')"
+  echo "build-ui: target/release/anvil not found; served copy not refreshed (build the binary, then run 'anvil serve install')"
 fi

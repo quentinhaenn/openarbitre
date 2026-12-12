@@ -1,7 +1,7 @@
 //! Report identity, ids, framing questions (ST-33 T-4; INV-ST33-4, PROP-ST33-4).
 
-use arbitre_agents::refusal::FORM_INVALID;
-use arbitre_agents::report::*;
+use anvil_agents::refusal::FORM_INVALID;
+use anvil_agents::report::*;
 use proptest::prelude::*;
 
 #[test]

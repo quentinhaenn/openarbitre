@@ -5,8 +5,8 @@ use alloc::boxed::Box;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use arbitre_core::{ActionDescriptor, ActionError, Change, Context, LoggedAs, Property};
-use arbitre_core::{Schema, Status, Store, Value};
+use anvil_core::{ActionDescriptor, ActionError, Change, Context, LoggedAs, Property};
+use anvil_core::{Schema, Status, Store, Value};
 
 use crate::block::{self, MAX_MINUTES, MAX_TITLE, Recurring};
 use crate::dayplan::{ENVIRONMENTS, environment_prop};
@@ -77,7 +77,7 @@ pub(crate) async fn remove<S: Store>(
     if !stored(ctx).await?.iter().any(|(n, _)| n == name) {
         return Err(ActionError::refusal(
             "block_not_found",
-            format!("no block named `{name}`: see arbitre plan block list"),
+            format!("no block named `{name}`: see anvil plan block list"),
         ));
     }
     let own = vec![("block".to_string(), name.to_string(), Change::Delete)];

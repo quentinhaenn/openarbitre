@@ -4,8 +4,8 @@
 
 use std::cell::RefCell;
 
-use arbitre_core::{ActionDescriptor, Principal, Schema, decode};
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_core::{ActionDescriptor, Principal, Schema, decode};
+use anvil_sqlite::{Options, SqliteStore};
 
 use super::*;
 use crate::modules;
@@ -50,7 +50,7 @@ fn decision(id: &str, review: Option<&str>) -> String {
 fn rejected(id: &str, reason: &str) -> String {
     let extra = format!(
         r#","reason":{}"#,
-        arbitre_core::encode(&Value::Str(reason.into()))
+        anvil_core::encode(&Value::Str(reason.into()))
     );
     decision(id, Some("rejected")).replace(
         r#","review":"rejected""#,
@@ -65,7 +65,7 @@ fn gate(stored: Value, fresh: Value, sent: &[(&str, &str)]) -> (Value, Vec<(Stri
     CALLS.with(|c| c.borrow_mut().clear());
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("arbitre-st118-gate-{}-{n}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-st118-gate-{}-{n}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let store = SqliteStore::open(&dir.join("a.db"), &Options::default()).unwrap();
     let mods = modules::all();

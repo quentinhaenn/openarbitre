@@ -120,7 +120,7 @@ impl Cited {
     }
 }
 
-/// What the forge said about one object at `at` ms, stored as `arbitre/source/o:<key>`.
+/// What the forge said about one object at `at` ms, stored as `anvil/source/o:<key>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reading {
     pub at: u64,
@@ -176,7 +176,7 @@ impl Reading {
     }
 }
 
-/// Per gesture, stored as `arbitre/source/g:<item id>` (RG-ST34-6.1).
+/// Per gesture, stored as `anvil/source/g:<item id>` (RG-ST34-6.1).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GestureFact {
     /// Cited objects found closed (or not found) at the forge, other than the main one.
@@ -224,7 +224,7 @@ impl GestureFact {
     }
 }
 
-/// Everything stored in `arbitre/source`.
+/// Everything stored in `anvil/source`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Facts {
     pub readings: BTreeMap<String, Reading>,

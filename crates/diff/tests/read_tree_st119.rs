@@ -5,8 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use arbitre_diff::checkout::read_tree;
-use arbitre_diff::facts::{FileProblem, Snapshot};
+use anvil_diff::checkout::read_tree;
+use anvil_diff::facts::{FileProblem, Snapshot};
 
 fn git(d: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
@@ -28,7 +28,7 @@ fn put(d: &Path, rel: &str, bytes: &[u8]) {
 
 /// Nested files, a non-UTF-8 file, an empty file, a symlink, a non-ASCII name.
 fn fixture(tag: &str) -> (PathBuf, String) {
-    let d = std::env::temp_dir().join(format!("arbitre-st119-tree-{}-{tag}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-st119-tree-{}-{tag}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
     fs::create_dir_all(&d).unwrap();
     git(&d, &["init", "-q", "-b", "main"]);

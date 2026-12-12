@@ -7,10 +7,10 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use arbitre_diff::eval::case::{self, Case, NewCase, Problem, Split};
-use arbitre_diff::eval::run::{self as eval_run, Extractor};
-use arbitre_diff::eval::{prelabel, score};
-use arbitre_diff::{Reader, repo};
+use anvil_diff::eval::case::{self, Case, NewCase, Problem, Split};
+use anvil_diff::eval::run::{self as eval_run, Extractor};
+use anvil_diff::eval::{prelabel, score};
+use anvil_diff::{Reader, repo};
 
 const USAGE: &str = "usage: diff-eval status [--set DIR]
        diff-eval score --predictions FILE [--split dev|test|all] [--min-recall P] [--min-precision P] [--set DIR]
@@ -409,7 +409,7 @@ fn run_cmd(f: BTreeMap<String, String>) -> Result<u8, Exit> {
     if split != Some(Split::Dev) {
         println!("{HELD_OUT}");
     }
-    let owned = arbitre_diff::readers();
+    let owned = anvil_diff::readers();
     let readers: Vec<&dyn Reader> = owned.iter().map(|r| r.as_ref()).collect();
     let mut predictions = BTreeMap::new();
     for c in cases.iter().filter(|c| split.is_none_or(|s| c.split == s)) {

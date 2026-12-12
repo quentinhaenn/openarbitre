@@ -1,41 +1,41 @@
-//! Foundation `arbitre`: a dispatcher holding the whole store, not a `Module` impl
+//! Foundation `anvil`: a dispatcher holding the whole store, not a `Module` impl
 //! (ST-04 specs RG-ST04-1.1 to 1.7, 7.2; plan P-9, P-10).
 
 use std::collections::BTreeSet;
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Author, Clock, LocalChange, LoggedAs, ModuleStore, Position,
     Property, RecordId, RecordState, Schema, Status, Store, Value, enabled_from, encode,
     state_change, state_record,
 };
-use arbitre_sqlite::SqliteStore;
+use anvil_sqlite::SqliteStore;
 
 use super::{Modules, get, ids};
 use crate::store::{block_on, map_apply, wait};
 
-#[path = "arbitre_dirs.rs"]
+#[path = "anvil_dirs.rs"]
 mod dirs;
-#[path = "arbitre_environment.rs"]
+#[path = "anvil_environment.rs"]
 mod environment;
-#[path = "arbitre_forecast.rs"]
+#[path = "anvil_forecast.rs"]
 mod forecast;
-#[path = "arbitre_item.rs"]
+#[path = "anvil_item.rs"]
 mod item;
 pub use item::item_environments;
 #[path = "item_project.rs"]
 pub(crate) mod item_project;
 #[path = "kg.rs"]
 pub(crate) mod kg;
-#[path = "arbitre_memory.rs"]
+#[path = "anvil_memory.rs"]
 pub(crate) mod memory;
-#[path = "arbitre_pilot.rs"]
+#[path = "anvil_pilot.rs"]
 mod pilot;
-#[path = "arbitre_project.rs"]
+#[path = "anvil_project.rs"]
 mod project;
 #[path = "sources.rs"]
 pub mod sources;
 #[cfg(feature = "test-actions")]
-#[path = "arbitre_test.rs"]
+#[path = "anvil_test.rs"]
 mod test;
 
 /// What a foundation action runs with.
@@ -45,7 +45,7 @@ pub struct Env<'a> {
     pub author: Author,
     pub modules: &'a Modules,
     /// Who is acting (ST-105).
-    pub principal: arbitre_core::Principal,
+    pub principal: anvil_core::Principal,
 }
 
 impl Env<'_> {
@@ -135,7 +135,7 @@ pub fn text<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
     }
 }
 
-/// `arbitre.module.*` (`enable`/`disable` only with a toggleable module, DA F-7), plus the
+/// `anvil.module.*` (`enable`/`disable` only with a toggleable module, DA F-7), plus the
 /// test actions with `test-actions`. Descriptor schemas are given as canonical JSON text.
 pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
     let module = || {
@@ -179,14 +179,14 @@ pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
         ),
     ]);
     let mut all = vec![action(
-        "arbitre.module.list",
+        "anvil.module.list",
         "Lists the modules of this build and their state.",
         vec![],
         vec![prop("modules", "Modules.", true, list(entry))],
     )];
     if !toggleable.is_empty() {
         all.push(mutating(action(
-            "arbitre.module.enable",
+            "anvil.module.enable",
             "Enables a module on this device.",
             module(),
             vec![
@@ -205,7 +205,7 @@ pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
         all.push(ActionDescriptor {
             pilot_only: true,
             ..mutating(action(
-                "arbitre.module.switch",
+                "anvil.module.switch",
                 "Turns a module on or off on this device; its data is kept.",
                 {
                     let mut i = module();
@@ -226,7 +226,7 @@ pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
             ))
         });
         all.push(mutating(action(
-            "arbitre.module.disable",
+            "anvil.module.disable",
             "Disables a module on this device; its data is kept.",
             module(),
             vec![
@@ -253,15 +253,15 @@ pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
 /// Runs a foundation action on a conforming input.
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
     match name {
-        "arbitre.module.enable" => switch(&input, true, env),
-        "arbitre.module.disable" => switch(&input, false, env),
-        "arbitre.module.switch" => {
+        "anvil.module.enable" => switch(&input, true, env),
+        "anvil.module.disable" => switch(&input, false, env),
+        "anvil.module.switch" => {
             let Value::Object(o) = &input else {
                 unreachable!("input conforms to an object schema")
             };
             switch(&input, o.get("enabled") == Some(&Value::Bool(true)), env)
         }
-        "arbitre.module.list" => list_modules(env),
+        "anvil.module.list" => list_modules(env),
         n if pilot::NAMES.contains(&n) => pilot::execute(n, input, env),
         dirs::NAME | dirs::SUGGEST => dirs::execute(name, &input, env),
         n if environment::NAMES.contains(&n) => environment::execute(n, input, env),
@@ -269,8 +269,8 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         forecast::NAME => forecast::execute(name, input, env),
         n if sources::NAMES.contains(&n) => sources::execute(n, input, env),
         n if kg::NAMES.contains(&n) => kg::execute(n, input, env),
-        n if n.starts_with("arbitre.item.") => item::execute(n, input, env),
-        n if n.starts_with("arbitre.memory.") => memory::execute(n, input, env),
+        n if n.starts_with("anvil.item.") => item::execute(n, input, env),
+        n if n.starts_with("anvil.memory.") => memory::execute(n, input, env),
         #[cfg(feature = "test-actions")]
         _ => test::execute(name, input, env),
         #[cfg(not(feature = "test-actions"))]
@@ -398,13 +398,13 @@ fn describe(a: &ActionDescriptor) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use arbitre_core::{Context, LocalBoxFuture, Output, Problem, StoreError};
+    use anvil_core::{Context, LocalBoxFuture, Output, Problem, StoreError};
 
     use super::*;
 
     struct NoAction;
 
-    impl arbitre_core::Module<SqliteStore> for NoAction {
+    impl anvil_core::Module<SqliteStore> for NoAction {
         fn id(&self) -> &'static str {
             "empty"
         }
@@ -436,7 +436,7 @@ mod tests {
         // Matrix US-5 row 4.
         let modules: Modules = vec![Box::new(NoAction)];
         super::super::catalog(&modules, |_| true).expect("valid with no action");
-        let dir = std::env::temp_dir().join(format!("arbitre-no-action-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("anvil-no-action-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
         let store = crate::store::open(&dir.join("s.db")).expect("store");
@@ -445,11 +445,11 @@ mod tests {
             clock: &crate::clock::SystemClock,
             author: Author::CliUser,
             modules: &modules,
-            principal: arbitre_core::Principal::LocalCli,
+            principal: anvil_core::Principal::LocalCli,
         };
         let id = || Value::Str("empty".into());
         let input = object([("module", id())]);
-        let on = execute("arbitre.module.enable", input.clone(), &env).expect("enable");
+        let on = execute("anvil.module.enable", input.clone(), &env).expect("enable");
         assert_eq!(
             on,
             object([
@@ -465,10 +465,10 @@ mod tests {
             ("actions", Value::List(vec![])),
         ]);
         assert_eq!(
-            execute("arbitre.module.list", object([]), &env).expect("list"),
+            execute("anvil.module.list", object([]), &env).expect("list"),
             object([("modules", Value::List(vec![entry]))])
         );
-        let off = execute("arbitre.module.disable", input, &env).expect("disable");
+        let off = execute("anvil.module.disable", input, &env).expect("disable");
         assert_eq!(text(&off, "module"), Some("empty"));
         assert_eq!(enabled(&store, &modules).expect("state"), BTreeSet::new());
     }
@@ -486,32 +486,30 @@ mod tests {
         let d = descriptors(&["empty"]);
         let a = d
             .iter()
-            .find(|a| a.name == "arbitre.module.switch")
+            .find(|a| a.name == "anvil.module.switch")
             .expect("declared");
         assert!(a.pilot_only && a.mutating);
         for author in [Author::CliUser, Author::Assistant] {
-            let e = arbitre_core::check_pilot(a, author).unwrap_err();
+            let e = anvil_core::check_pilot(a, author).unwrap_err();
             assert_eq!(e.id(), "pilot_only", "{author:?}");
         }
-        assert!(arbitre_core::check_pilot(a, Author::UiUser).is_ok());
-        assert!(arbitre_core::conforms(&a.input, &switch_input(true)).is_ok());
+        assert!(anvil_core::check_pilot(a, Author::UiUser).is_ok());
+        assert!(anvil_core::conforms(&a.input, &switch_input(true)).is_ok());
         let unknown = object([
             ("module", Value::Str("nope".into())),
             ("enabled", Value::Bool(true)),
         ]);
-        assert!(arbitre_core::conforms(&a.input, &unknown).is_err());
+        assert!(anvil_core::conforms(&a.input, &unknown).is_err());
         // enable and disable stay on the CLI and MCP
         assert!(
             d.iter()
-                .filter(
-                    |a| a.name != "arbitre.module.switch" && a.name.starts_with("arbitre.module.")
-                )
+                .filter(|a| a.name != "anvil.module.switch" && a.name.starts_with("anvil.module."))
                 .all(|a| !a.pilot_only)
         );
         assert!(
             descriptors(&[])
                 .iter()
-                .all(|a| a.name != "arbitre.module.switch")
+                .all(|a| a.name != "anvil.module.switch")
         );
     }
 
@@ -519,7 +517,7 @@ mod tests {
     fn switch_turns_on_and_off_and_writes_only_a_change() {
         // ST-65 cases 1, 2
         let modules: Modules = vec![Box::new(NoAction)];
-        let dir = std::env::temp_dir().join(format!("arbitre-switch-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("anvil-switch-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
         let store = crate::store::open(&dir.join("s.db")).expect("store");
@@ -528,10 +526,10 @@ mod tests {
             clock: &crate::clock::SystemClock,
             author: Author::UiUser,
             modules: &modules,
-            principal: arbitre_core::Principal::Pilot,
+            principal: anvil_core::Principal::Pilot,
         };
         let run =
-            |on: bool| execute("arbitre.module.switch", switch_input(on), &env).expect("switch");
+            |on: bool| execute("anvil.module.switch", switch_input(on), &env).expect("switch");
         let writes = || {
             wait(store.writes_since(Position::START))
                 .expect("log")
@@ -566,7 +564,7 @@ mod tests {
     fn only_enable_and_disable_mutate() {
         let d = descriptors(&["m"]);
         let mutating = |n: &str| d.iter().find(|a| a.name == n).expect(n).mutating;
-        assert!(mutating("arbitre.module.enable") && mutating("arbitre.module.disable"));
-        assert!(!mutating("arbitre.module.list"));
+        assert!(mutating("anvil.module.enable") && mutating("anvil.module.disable"));
+        assert!(!mutating("anvil.module.list"));
     }
 }

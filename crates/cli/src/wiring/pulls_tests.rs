@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use super::{GhPulls, get_argv, list_argv, merge_argv, parse_get, parse_listing, token_argv};
-use arbitre_prs::{
+use anvil_prs::{
     AccountError, CheckState, MergeError, Mergeable, PrState, PullForge, ReadError, Role, Token,
 };
 
@@ -16,7 +16,7 @@ const LIST: &str = include_str!("fixtures/pulls_list.json");
 fn tmp() -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
     let d = std::env::temp_dir().join(format!(
-        "arbitre-pulls-{}-{}",
+        "anvil-pulls-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
@@ -167,7 +167,7 @@ fn the_listing_merges_the_two_searches_by_locator_and_keeps_both_roles() {
     assert_eq!((p.additions, p.deletions), (18, 4));
     assert_eq!(
         (p.head_ref.as_str(), p.head.as_str()),
-        ("oa/login/s-aaaaaaaaaaaa", HEAD)
+        ("an/login/s-aaaaaaaaaaaa", HEAD)
     );
     assert_eq!(p.checks, CheckState::Success);
     assert_eq!(p.items.len(), 2);

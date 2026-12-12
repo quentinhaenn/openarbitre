@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { addDays, buildGantt, daysBetween, hueOf, shadeOf, type GEpic } from './gantt.ts'
 import { toForecast } from './left.ts'
 
-const projects = [{ name: 'openarbitre', repos: ['/a'] }, { name: 'bulq', repos: ['/b'] }]
+const projects = [{ name: 'anvil', repos: ['/a'] }, { name: 'bulq', repos: ['/b'] }]
 const declared: GEpic[] = [
   { name: 'epic-2', title: 'Cockpit', milestone: 'M1', repo: '/a' },
   { name: 'epic-3', title: 'Gantt', milestone: 'M1', repo: '/a' },
@@ -39,7 +39,7 @@ test('a critical bar says so in words and a bar without dates is only in the tab
   assert.equal(g.bands[0].rows[0].bars[0].label.includes('critical'), false)
   assert.equal(g.bands[0].rows.flatMap((r) => r.bars).some((b) => b.id === 'ST-0'), false)
   assert.ok(g.table.some((r) => r[2] === 'ST-0' && r[4] === 'no dates'))
-  assert.deepEqual(g.table.find((r) => r[2] === 'ST-2'), ['openarbitre', 'Cockpit', 'ST-2', 'forecast', '8 Dec 2026', '10 Dec 2026', 'yes', 'ST-1'])
+  assert.deepEqual(g.table.find((r) => r[2] === 'ST-2'), ['anvil', 'Cockpit', 'ST-2', 'forecast', '8 Dec 2026', '10 Dec 2026', 'yes', 'ST-1'])
 })
 
 test('a milestone with a target has a hollow and a filled diamond, one without has none and is listed', () => {
@@ -49,7 +49,7 @@ test('a milestone with a target has a hollow and a filled diamond, one without h
 })
 
 test('the global scope has a band per project and a row per epic on one axis, a project scope only its own', () => {
-  assert.deepEqual(g.bands.map((b) => [b.project, b.rows.length]), [['openarbitre', 2], ['bulq', 1]])
+  assert.deepEqual(g.bands.map((b) => [b.project, b.rows.length]), [['anvil', 2], ['bulq', 1]])
   const one = buildGantt(fc, declared, projects, '2026-12-08', 'bulq')
   assert.deepEqual(one.bands.map((b) => b.project), ['bulq'])
   assert.deepEqual(one.bands[0].rows.map((r) => r.epic), ['b-1'])
@@ -94,10 +94,10 @@ const block = (sel: string) => {
 }
 const var_ = (body: string, name: string) => new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(body)?.[1]
 
-for (const [theme, sel, card] of [['light', 'html', '#ffffff'], ['tokyo', 'html[data-theme=tokyo]', undefined], ['dracula', 'html[data-theme=dracula]', undefined], ['solarized', 'html[data-theme=solarized]', undefined]] as const) {
+for (const [theme, sel, card] of [['light', 'html', '#ffffff'], ['parchment', 'html[data-theme=parchment]', '#ffffff'], ['forge', 'html[data-theme=forge]', '#15263A'], ['tokyo', 'html[data-theme=tokyo]', undefined], ['dracula', 'html[data-theme=dracula]', undefined], ['solarized', 'html[data-theme=solarized]', undefined]] as const) {
   test(`every project hue of ${theme} is at least 3:1 against the card`, () => {
     const body = block(sel)
-    const bg = card ?? var_(body, 'card')!
+    const bg = card ?? var_(body, 'surface')!
     assert.ok(bg, 'a card colour')
     for (let i = 0; i < 8; i++) {
       const hue = var_(body, `hue-${i}`)

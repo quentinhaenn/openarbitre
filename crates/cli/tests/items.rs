@@ -4,8 +4,8 @@ mod support;
 
 use std::path::PathBuf;
 
-use arbitre_core::{Author, Change, LocalChange, RecordId, ready};
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_core::{Author, Change, LocalChange, RecordId, ready};
+use anvil_sqlite::{Options, SqliteStore};
 use serde_json::Value as Json;
 use support::*;
 
@@ -19,7 +19,7 @@ struct Ctx {
 
 fn ctx(tag: &str) -> Ctx {
     let c = Ctx {
-        store: tmp(tag).join("arbitre.db"),
+        store: tmp(tag).join("anvil.db"),
         tick: 0.into(),
     };
     for m in ["fake-a", "fake-b"] {
@@ -34,7 +34,7 @@ impl Ctx {
         let args = [args, &["--json"]].concat();
         let mut c = on(&self.store, &[], &args);
         self.tick.set(self.tick.get() + 1);
-        c.env("ARBITRE_TEST_NOW", (NOW + self.tick.get()).to_string());
+        c.env("ANVIL_TEST_NOW", (NOW + self.tick.get()).to_string());
         let r = run(&mut c);
         let d = doc(&r);
         let body = if r.code == 0 { success(&d) } else { d };
@@ -75,9 +75,9 @@ fn caller_comes_from_the_session_variable() {
     let c = ctx("caller");
     let go = |set: Option<&str>| {
         let mut cmd = on(&c.store, &[], &["test", "caller", "--json"]);
-        cmd.env_remove("ARBITRE_SESSION");
+        cmd.env_remove("ANVIL_SESSION");
         if let Some(v) = set {
-            cmd.env("ARBITRE_SESSION", v);
+            cmd.env("ANVIL_SESSION", v);
         }
         success(&doc(&run(&mut cmd)))
     };
@@ -231,14 +231,14 @@ fn a_bad_stored_record_is_listed_and_does_not_fail_the_call() {
         let s = SqliteStore::open(&c.store, &Options::default()).expect("open");
         let bad = LocalChange {
             record: RecordId {
-                module: "arbitre".into(),
+                module: "anvil".into(),
                 category: "item".into(),
                 id: "bad".into(),
             },
             change: Change::field("title", b"\"\""),
             author: Author::System,
         };
-        ready(arbitre_core::Store::apply_local(&s, 1, &[bad])).expect("write");
+        ready(anvil_core::Store::apply_local(&s, 1, &[bad])).expect("write");
     }
     let list = c.items();
     assert_eq!(list["items"].as_array().unwrap().len(), 1);
@@ -321,7 +321,7 @@ fn where_lists_what_is_unfinished_the_same_on_every_surface_rows_68_to_71() {
     assert_eq!(c.ok(&["item", "where"]), out);
     let mut client = support::surfaces::mcp::Client::spawn(&mut on(&c.store, &[], &["mcp"]));
     client.handshake();
-    let r = client.call("arbitre_item_where", serde_json::json!({}));
+    let r = client.call("anvil_item_where", serde_json::json!({}));
     assert_eq!(r["structuredContent"]["data"], out);
     // nothing alive: an empty list and zero counts
     c.ok(&["fake-a", "item-close", "--id", &a]);

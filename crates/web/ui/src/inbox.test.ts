@@ -63,7 +63,7 @@ test('a friction keeps what the server states, a row without id or text is dropp
 
 test('the capture carries the screen, its project and the request open, and nothing else', () => {
   assert.deepEqual(contextOf({ page: 'agenda' }), { screen: 'agenda' })
-  assert.deepEqual(contextOf({ page: 'project', project: 'arbitre' }), { screen: 'project', project: 'arbitre' })
+  assert.deepEqual(contextOf({ page: 'project', project: 'anvil' }), { screen: 'project', project: 'anvil' })
   assert.deepEqual(contextOf({ page: 'cockpit', g: 'g1' }), { screen: 'cockpit', ref: 'g1' })
 })
 
@@ -115,7 +115,7 @@ test('a triage key acts on the selection when there is one, else on the current 
 
 test('export lists every entry with its status, kind and project', () => {
   const f: Friction[] = [{ id: 'a', text: 'slow', at: 0, status: 'new', kind: 'friction', project: 'p' }, { id: 'b', text: 'want X', at: 0, status: 'drop', kind: 'need' }]
-  assert.equal(exportMd(f), '# Frictions and needs (Arbitre inbox)\n\n- [new] (friction) slow (p)\n- [drop] (need) want X\n')
+  assert.equal(exportMd(f), '# Frictions and needs (Anvil inbox)\n\n- [new] (friction) slow (p)\n- [drop] (need) want X\n')
 })
 
 const row = (id: string, to: string | undefined, at: number): Friction => ({ id, text: id, at: 0, status: 'new', kind: 'friction', proposal: { to, text: 'T', ref: 'g', by: 's-1', at } })

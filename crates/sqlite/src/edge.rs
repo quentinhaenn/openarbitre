@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use arbitre_core::{
+use anvil_core::{
     Bucket, ConstraintKind, DeviceId, Dir, NodeInfo, RecordId, RecordState, Row, StoreError,
     Violation, derive, env_of, kg, rebuild, scope_key,
 };
@@ -91,14 +91,14 @@ pub(crate) fn reindex_all(tx: &Transaction, device: DeviceId) -> Result<(), Stor
         let found: Vec<String> = tx
             .prepare("SELECT DISTINCT id FROM writes WHERE module = ?1 AND category = ?2")
             .map_err(map)?
-            .query_map((&b"arbitre"[..], category.as_bytes()), |r| {
+            .query_map((&b"anvil"[..], category.as_bytes()), |r| {
                 Ok(String::from_utf8_lossy(&r.get::<_, Vec<u8>>(0)?).into_owned())
             })
             .map_err(map)?
             .collect::<Result<_, _>>()
             .map_err(map)?;
         ids.extend(found.into_iter().map(|id| RecordId {
-            module: "arbitre".into(),
+            module: "anvil".into(),
             category: category.into(),
             id,
         }));
@@ -112,7 +112,7 @@ pub(crate) fn violations(tx: &Transaction, device: DeviceId) -> Result<Vec<Viola
         tx,
         "WHERE module = ?1 AND category IN (?2, ?3, ?4)",
         (
-            &b"arbitre"[..],
+            &b"anvil"[..],
             kg::NODE.as_bytes(),
             kg::TRIPLE.as_bytes(),
             kg::TRACE.as_bytes(),
@@ -133,7 +133,7 @@ fn kid(tx: &Transaction, text: &str) -> Result<i64, StoreError> {
         .map_err(map)?
         .execute([text])
         .map_err(map)?;
-    key_of(tx, text)?.ok_or(StoreError::Corrupted(arbitre_core::Damage::Layout))
+    key_of(tx, text)?.ok_or(StoreError::Corrupted(anvil_core::Damage::Layout))
 }
 
 fn key_of(tx: &Transaction, text: &str) -> Result<Option<i64>, StoreError> {
@@ -194,7 +194,7 @@ pub(crate) fn refs_with_prefix(tx: &Transaction, prefix: &str) -> Result<Vec<Str
         .map_err(map)?;
     Ok(found
         .into_iter()
-        .filter(|id| arbitre_core::ref_class(id).is_some())
+        .filter(|id| anvil_core::ref_class(id).is_some())
         .collect())
 }
 
@@ -218,8 +218,8 @@ struct Work {
 }
 
 fn json_str(text: Option<String>) -> Option<String> {
-    match arbitre_core::decode(&text?)? {
-        arbitre_core::Value::Str(x) => Some(x),
+    match anvil_core::decode(&text?)? {
+        anvil_core::Value::Str(x) => Some(x),
         _ => None,
     }
 }
@@ -229,9 +229,9 @@ fn record_of(
     device: DeviceId,
     category: &str,
     id: &str,
-) -> Result<(Option<RecordState>, Option<arbitre_core::Stamp>), StoreError> {
+) -> Result<(Option<RecordState>, Option<anvil_core::Stamp>), StoreError> {
     let record = RecordId {
-        module: "arbitre".into(),
+        module: "anvil".into(),
         category: category.into(),
         id: id.into(),
     };
@@ -241,7 +241,7 @@ fn record_of(
         .map_err(StoreError::Corrupted)?
         .projection()
         .remove(&record)
-        .filter(|s| s.status == arbitre_core::Status::Present);
+        .filter(|s| s.status == anvil_core::Status::Present);
     Ok((st, first))
 }
 
@@ -253,7 +253,7 @@ pub(crate) fn upkeep<'a>(
     touched: impl Iterator<Item = &'a RecordId>,
 ) -> Result<(usize, Vec<Violation>), StoreError> {
     let ids: BTreeSet<(&str, &str)> = touched
-        .filter(|r| arbitre_core::touches_edges(r))
+        .filter(|r| anvil_core::touches_edges(r))
         .map(|r| (r.category.as_str(), r.id.as_str()))
         .collect();
     let mut w = Work::default();
@@ -302,7 +302,7 @@ fn triple_record(
     w: &mut Work,
     id: &str,
     st: Option<&RecordState>,
-    first: Option<arbitre_core::Stamp>,
+    first: Option<anvil_core::Stamp>,
 ) -> Result<(), StoreError> {
     let new = st.zip(first).and_then(|(st, f)| {
         Some(Tr {
@@ -405,9 +405,8 @@ fn trace_record(
     let new = st.and_then(|st| {
         let stamp = st.fields.values().map(|w| w.stamp).max()?;
         let withdrawn = matches!(
-            st.text(kg::WITHDRAWN)
-                .and_then(|t| arbitre_core::decode(&t)),
-            Some(arbitre_core::Value::Bool(true))
+            st.text(kg::WITHDRAWN).and_then(|t| anvil_core::decode(&t)),
+            Some(anvil_core::Value::Bool(true))
         );
         Some((json_str(st.text(kg::NODE_OF))?, withdrawn, stamp))
     });
@@ -559,7 +558,7 @@ type End = (String, Option<String>, String, bool);
 fn end(tx: &Transaction, id: &str) -> Result<Option<End>, StoreError> {
     Ok(match node_info(tx, id)? {
         Some(n) => Some((n.class, Some(n.scope), n.head, n.withdrawn)),
-        None => arbitre_core::ref_class(id).map(|c| (c.into(), None, id.into(), false)),
+        None => anvil_core::ref_class(id).map(|c| (c.into(), None, id.into(), false)),
     })
 }
 
@@ -684,7 +683,7 @@ fn check(tx: &Transaction, moved: &BTreeSet<String>) -> Result<Vec<Violation>, S
             continue;
         }
         let (ks, ko) = (keyed(tx, &t.p, &t.s)?, keyed(tx, &t.p, &t.o)?);
-        for c in arbitre_core::CONSTRAINTS.iter().filter(|c| c.rel == t.p) {
+        for c in anvil_core::CONSTRAINTS.iter().filter(|c| c.rel == t.p) {
             let mut add = |ids: BTreeSet<String>| {
                 if !ids.is_empty() {
                     found.entry((c.rel.into(), c.kind)).or_default().extend(ids);
@@ -777,7 +776,7 @@ pub(crate) fn next(
         Some(Row {
             other,
             record,
-            at: arbitre_core::Stamp {
+            at: anvil_core::Stamp {
                 l: l as u64,
                 c: c as u32,
                 a: DeviceId(dev.try_into().ok()?),
@@ -812,12 +811,12 @@ pub(crate) fn rows(tx: &Transaction) -> Result<Vec<super::EdgeRow>, StoreError> 
 /// for violations absent from this set.
 pub(crate) fn before(
     tx: &Transaction,
-    changes: &[arbitre_core::LocalChange],
+    changes: &[anvil_core::LocalChange],
 ) -> Result<Vec<Violation>, StoreError> {
     let mut ids: BTreeSet<String> = BTreeSet::new();
     for c in changes
         .iter()
-        .filter(|c| arbitre_core::touches_edges(&c.record))
+        .filter(|c| anvil_core::touches_edges(&c.record))
     {
         match c.record.category.as_str() {
             kg::TRIPLE => {
@@ -826,7 +825,7 @@ pub(crate) fn before(
             kg::NODE => ids.extend(triples_of(tx, &c.record.id)?.into_iter().map(|t| t.id)),
             _ => {
                 let named = match &c.change {
-                    arbitre_core::Change::Field { name, value } if name.0 == kg::NODE_OF => {
+                    anvil_core::Change::Field { name, value } if name.0 == kg::NODE_OF => {
                         std::str::from_utf8(&value.0).ok().map(str::to_string)
                     }
                     _ => None,
@@ -848,7 +847,7 @@ pub(crate) fn before(
     // A new `supersedes` re-keys the chains of both its ends: their triples may move too.
     let field = |id: &str, f: &str| {
         changes.iter().find_map(|c| match &c.change {
-            arbitre_core::Change::Field { name, value } if c.record.id == id && name.0 == f => {
+            anvil_core::Change::Field { name, value } if c.record.id == id && name.0 == f => {
                 std::str::from_utf8(&value.0)
                     .ok()
                     .and_then(|t| json_str(Some(t.to_string())))

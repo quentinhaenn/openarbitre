@@ -1,7 +1,7 @@
 //! Signals, pure parts (specs RG-ST04-6.1, 6.2; plan P-7, T-6).
 mod support;
 
-use arbitre_core::*;
+use anvil_core::*;
 use jiff::tz::TimeZone;
 
 fn deposit(s: &SimStore, device: DeviceId, at: u64, source: &str, message: &str) -> RecordId {
@@ -19,7 +19,7 @@ fn deposit(s: &SimStore, device: DeviceId, at: u64, source: &str, message: &str)
 }
 
 fn signals(s: &SimStore) -> Vec<(RecordId, RecordState)> {
-    ready(s.records("arbitre", "signal")).expect("records")
+    ready(s.records("anvil", "signal")).expect("records")
 }
 
 #[test]
@@ -27,7 +27,7 @@ fn record_id_names_device_time_and_source() {
     let r = signal_record(DeviceId::from_u128(0xab), 1_700, "calendar_refresh");
     assert_eq!(
         (r.module.as_str(), r.category.as_str()),
-        ("arbitre", "signal")
+        ("anvil", "signal")
     );
     assert_eq!(r.id, format!("{:032x}-1700-calendar_refresh", 0xab));
 }

@@ -1,9 +1,9 @@
 //! ST-134 red tests: project scope of the four categories (RG-134-1 to 4, INV-134-1).
 //! Seam tests use a fake registry; action tests run the real actions with `Fx.projects` set.
 
-use arbitre_agents::chantier::Chantier;
-use arbitre_agents::key::scoped;
-use arbitre_core::{ActionError, Author, ModuleStore, ProjectRef, Status, Value};
+use anvil_agents::chantier::Chantier;
+use anvil_agents::key::scoped;
+use anvil_core::{ActionError, Author, ModuleStore, ProjectRef, Status, Value};
 
 use super::super::chantier::tests::{Fx, fx, legacy_specs, refused, txt, val};
 use super::super::{chantier, dates, epic, phase_docs, record, session};
@@ -43,7 +43,7 @@ fn run<T>(fut: impl std::future::Future<Output = T>) -> T {
     block_on(fut).expect("ready")
 }
 
-fn view(f: &Fx) -> ModuleStore<'_, arbitre_sqlite::SqliteStore> {
+fn view(f: &Fx) -> ModuleStore<'_, anvil_sqlite::SqliteStore> {
     ModuleStore::new(&f.store, "agents", Author::UiUser, &f.clock)
 }
 

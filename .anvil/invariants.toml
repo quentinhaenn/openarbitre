@@ -1,4 +1,4 @@
-# Import boundaries of this repository, checked by `arbitre diff check`
+# Import boundaries of this repository, checked by `anvil diff check`
 # (no network, no AI). The whole file is refused if any part of it is wrong.
 # Format and limits: docs/diff-check.md.
 format = 1
@@ -6,67 +6,67 @@ format = 1
 [[invariant]]
 name = "core-stays-alone"
 description = "The core is what every other OpenArbitre crate builds on. It never reaches into one of them, so it can be used and tested on its own."
-from = "rust:arbitre_core"
+from = "rust:anvil_core"
 never_imports = [
-  "rust:arbitre",          # the command line
-  "rust:arbitre_codegraph",
-  "rust:arbitre_ai",
-  "rust:arbitre_calendar",
-  "rust:arbitre_diff",
-  "rust:arbitre_plan",
-  "rust:arbitre_relay",
-  "rust:arbitre_sqlite",
-  "rust:arbitre_web",
-  "rust:arbitre_memory",
-  "rust:arbitre_agents",
-  "rust:arbitre_sources",
-  "rust:arbitre_inbox",
-  "rust:arbitre_prs",
+  "rust:anvil",          # the command line
+  "rust:anvil_codegraph",
+  "rust:anvil_ai",
+  "rust:anvil_calendar",
+  "rust:anvil_diff",
+  "rust:anvil_plan",
+  "rust:anvil_relay",
+  "rust:anvil_sqlite",
+  "rust:anvil_web",
+  "rust:anvil_memory",
+  "rust:anvil_agents",
+  "rust:anvil_sources",
+  "rust:anvil_inbox",
+  "rust:anvil_prs",
 ]
 
 [[invariant]]
 name = "sqlite-stays-foundation"
 description = "The store is part of the foundation: modules build on it, it never reaches into a module. What a module needs from it goes through a port declared in the core."
-from = "rust:arbitre_sqlite"
+from = "rust:anvil_sqlite"
 never_imports = [
-  "rust:arbitre",
-  "rust:arbitre_memory",
-  "rust:arbitre_agents",
-  "rust:arbitre_plan",
-  "rust:arbitre_calendar",
-  "rust:arbitre_sources",
-  "rust:arbitre_inbox",
-  "rust:arbitre_prs",
-  "rust:arbitre_diff",
-  "rust:arbitre_codegraph",
+  "rust:anvil",
+  "rust:anvil_memory",
+  "rust:anvil_agents",
+  "rust:anvil_plan",
+  "rust:anvil_calendar",
+  "rust:anvil_sources",
+  "rust:anvil_inbox",
+  "rust:anvil_prs",
+  "rust:anvil_diff",
+  "rust:anvil_codegraph",
 ]
 
 [[invariant]]
 name = "codegraph-stays-alone"
 description = "The code model depends on tree-sitter and sha2 only, so any front end can use it and the hook stays light."
-from = "rust:arbitre_codegraph"
+from = "rust:anvil_codegraph"
 never_imports = [
-  "rust:arbitre",
-  "rust:arbitre_ai",
-  "rust:arbitre_calendar",
-  "rust:arbitre_core",
-  "rust:arbitre_diff",
-  "rust:arbitre_plan",
-  "rust:arbitre_relay",
-  "rust:arbitre_sqlite",
-  "rust:arbitre_web",
+  "rust:anvil",
+  "rust:anvil_ai",
+  "rust:anvil_calendar",
+  "rust:anvil_core",
+  "rust:anvil_diff",
+  "rust:anvil_plan",
+  "rust:anvil_relay",
+  "rust:anvil_sqlite",
+  "rust:anvil_web",
 ]
 
 [[invariant]]
 name = "core-no-std"
 description = "The core never reads the system clock, the disk or the network, so the merge engine stays deterministic and testable on any device, the browser included. It therefore uses only `core` and `alloc`, never the standard library."
-from = "rust:arbitre_core"
+from = "rust:anvil_core"
 never_imports = ["rust:std"]
 
 [[invariant]]
 name = "diff-never-exits"
 description = "The diff check reports through its verdict and exit code, which the command line sets. The library never ends the process itself, so a caller embedding it keeps control."
-from = "rust:arbitre_diff"
+from = "rust:anvil_diff"
 never_calls = ["rust:std::process::exit"]
 
 # A file the reader cannot fully read fails the check when it is in an

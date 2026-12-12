@@ -24,13 +24,13 @@ export function useUsage(): Usage {
 function Chip({ label, which, v }: { label: string; which: 'five_hour' | 'seven_day'; v: WindowView }) {
   const high = v.level === 'high'
   return (
-    <span title={`${label} usage: ${v.text}. ${windowHint(which, v)}`} className={cx('flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap ring-1', high ? 'bg-rose-50 text-rose-900 ring-rose-300' : 'bg-white text-zinc-700 ring-zinc-300')}>
+    <span title={`${label} usage: ${v.text}. ${windowHint(which, v)}`} className={cx('flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap ring-1', high ? 'bg-error/10 text-error ring-error/40' : 'bg-surface text-soft ring-line-strong')}>
       <span className="sr-only">{`${label} usage: ${v.text}`}</span>
       <span aria-hidden className="flex items-center gap-1.5">
         {label}
         {v.pct !== undefined && (
-          <span className="h-1 w-8 overflow-hidden rounded-full bg-zinc-200">
-            <span className={cx('block h-full', high ? 'bg-rose-600' : 'bg-zinc-600')} style={{ width: `${v.pct}%` }} />
+          <span className="h-1 w-8 overflow-hidden rounded-full bg-track">
+            <span className={cx('block h-full', high ? 'bg-error' : 'bg-soft')} style={{ width: `${v.pct}%` }} />
           </span>
         )}
         {v.short}
@@ -43,7 +43,7 @@ export function UsageChips({ usage }: { usage: Usage }) {
   if (usage.greyed) {
     const g = GREYED.usage
     return (
-      <span aria-disabled="true" title={`${g.title}: not implemented yet. Made real by ${g.story}.`} className="flex h-7 items-center gap-1.5 rounded-full border border-dashed border-zinc-300 bg-zinc-50 px-2.5 text-xs whitespace-nowrap text-zinc-600">
+      <span aria-disabled="true" title={`${g.title}: not implemented yet. Made real by ${g.story}.`} className="flex h-7 items-center gap-1.5 rounded-full border border-dashed border-line-strong bg-page px-2.5 text-xs whitespace-nowrap text-soft">
         <Lock className="size-3" aria-hidden />
         Usage: not implemented yet
       </span>
@@ -51,7 +51,7 @@ export function UsageChips({ usage }: { usage: Usage }) {
   }
   if (usage.failed)
     return (
-      <span title="cannot read the usage" className="flex h-7 items-center gap-1.5 rounded-full bg-white px-2.5 text-xs whitespace-nowrap text-zinc-700 ring-1 ring-zinc-300">
+      <span title="cannot read the usage" className="flex h-7 items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs whitespace-nowrap text-soft ring-1 ring-line-strong">
         <Gauge className="size-3.5" aria-hidden />
         Usage: cannot read the usage
       </span>

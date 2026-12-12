@@ -4,11 +4,9 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use arbitre_core::*;
-use arbitre_plan::agenda::{
-    Agenda, AgendaError, Block, Event, OwnBlock, Patch, Response, SimAgenda,
-};
-use arbitre_plan::{Plan, is_plan_question};
+use anvil_core::*;
+use anvil_plan::agenda::{Agenda, AgendaError, Block, Event, OwnBlock, Patch, Response, SimAgenda};
+use anvil_plan::{Plan, is_plan_question};
 
 /// 2026-01-15 (a Thursday) 14:05 UTC.
 const NOW: u64 = 1_768_485_900_000;

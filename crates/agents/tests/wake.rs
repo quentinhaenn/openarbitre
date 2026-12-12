@@ -1,12 +1,12 @@
 //! ST-38b T-2, T-3, T-5, T-6 at rule level: the resume checks, the push text, the delivery plan,
 //! the adapter's resume and the simulator (matrix rows 21, 23, 31, 41 to 44, 54, 56, 57).
 
-use arbitre_agents::adapters::claude_code::{parse_resumed, resume_args};
-use arbitre_agents::launcher::{
+use anvil_agents::adapters::claude_code::{parse_resumed, resume_args};
+use anvil_agents::launcher::{
     Capability, LaunchError, LaunchSpec, Launcher, Mode, Resumed, SimLauncher,
 };
-use arbitre_agents::session::State;
-use arbitre_agents::wake::*;
+use anvil_agents::session::State;
+use anvil_agents::wake::*;
 
 fn fixture(name: &str) -> String {
     std::fs::read_to_string(format!(
@@ -16,7 +16,7 @@ fn fixture(name: &str) -> String {
     .unwrap()
 }
 
-fn id<T>(r: Result<T, arbitre_agents::session::Refused>) -> &'static str {
+fn id<T>(r: Result<T, anvil_agents::session::Refused>) -> &'static str {
     r.err().map_or("ok", |e| e.id)
 }
 
@@ -95,7 +95,7 @@ fn the_four_texts_are_literal_one_line_and_end_with_the_key() {
     };
     assert_eq!(
         push_text(&go, key),
-        "OpenArbitre: the pilot gave the go on gesture g-1. go given; run it with agents gesture run --gesture <id> [push-0123456789abcdef]"
+        "Anvil: the pilot gave the go on gesture g-1. go given; run it with agents gesture run --gesture <id> [push-0123456789abcdef]"
     );
     let chose = PushKind::Answered {
         gesture: "g-2",
@@ -104,7 +104,7 @@ fn the_four_texts_are_literal_one_line_and_end_with_the_key() {
     };
     assert_eq!(
         push_text(&chose, key),
-        "OpenArbitre: the pilot chose option b (production) on gesture g-2. [push-0123456789abcdef]"
+        "Anvil: the pilot chose option b (production) on gesture g-2. [push-0123456789abcdef]"
     );
     let back = PushKind::SentBack {
         gesture: "g-3",
@@ -112,12 +112,12 @@ fn the_four_texts_are_literal_one_line_and_end_with_the_key() {
     };
     assert_eq!(
         push_text(&back, key),
-        "OpenArbitre: the pilot sent gesture g-3 back: redo it. [push-0123456789abcdef]"
+        "Anvil: the pilot sent gesture g-3 back: redo it. [push-0123456789abcdef]"
     );
     let msg = PushKind::Pilot { text: "hello" };
     assert_eq!(
         push_text(&msg, key),
-        "OpenArbitre: message from the pilot: hello [push-0123456789abcdef]"
+        "Anvil: message from the pilot: hello [push-0123456789abcdef]"
     );
     assert_eq!(
         [go.word(), chose.word(), back.word(), msg.word()],
@@ -140,7 +140,7 @@ fn a_note_is_cut_at_five_hundred_and_the_whole_text_at_a_thousand_with_the_key_k
     let long = "m".repeat(1000);
     let t = push_text(&PushKind::Pilot { text: &long }, key);
     assert_eq!(t.chars().count(), 1000);
-    assert!(t.starts_with("OpenArbitre: message from the pilot: m"));
+    assert!(t.starts_with("Anvil: message from the pilot: m"));
     assert!(t.ends_with(" [push-0123456789abcdef]"));
 }
 
@@ -152,7 +152,7 @@ fn control_characters_never_reach_the_pushed_text() {
         },
         "k",
     );
-    assert_eq!(t, "OpenArbitre: message from the pilot: abc [k]");
+    assert_eq!(t, "Anvil: message from the pilot: abc [k]");
 }
 
 #[test]
@@ -190,8 +190,8 @@ fn the_reservation_stamp_expires_after_one_hundred_and_twenty_seconds() {
 #[test]
 fn the_resume_vector_has_no_flag_and_the_message_comes_last() {
     assert_eq!(
-        resume_args("977a93cc", Some("OpenArbitre: hi [k]")),
-        ["--bg", "--resume", "977a93cc", "OpenArbitre: hi [k]"]
+        resume_args("977a93cc", Some("Anvil: hi [k]")),
+        ["--bg", "--resume", "977a93cc", "Anvil: hi [k]"]
     );
     assert_eq!(
         resume_args("977a93cc", None),
@@ -235,7 +235,7 @@ fn spec(name: &str) -> LaunchSpec {
 #[test]
 fn the_simulator_wakes_an_ended_session_in_place_and_copies_a_running_one() {
     let sim = SimLauncher::new();
-    let r1 = sim.launch(&spec("oa-s-1")).unwrap();
+    let r1 = sim.launch(&spec("an-s-1")).unwrap();
     sim.stop(&r1).unwrap();
     let woke = sim.resume(&r1, Some("hi")).unwrap();
     assert_eq!(
@@ -264,7 +264,7 @@ fn the_simulator_wakes_an_ended_session_in_place_and_copies_a_running_one() {
 #[test]
 fn the_simulator_refuses_a_resume_as_scripted() {
     let sim = SimLauncher::new();
-    let r = sim.launch(&spec("oa-s-1")).unwrap();
+    let r = sim.launch(&spec("an-s-1")).unwrap();
     sim.set_mode(Mode::Refuse("no".into()));
     assert_eq!(sim.resume(&r, None), Err(LaunchError::Refused("no".into())));
     sim.set_mode(Mode::Untrusted);
@@ -274,9 +274,9 @@ fn the_simulator_refuses_a_resume_as_scripted() {
 #[test]
 fn a_forced_copy_and_a_scripted_change_after_a_read_work() {
     let sim = SimLauncher::new();
-    let r = sim.launch(&spec("oa-s-1")).unwrap();
-    sim.script("oa-s-1", 0, "idle", "done", "");
-    sim.script_after_reads("oa-s-1", 2, "busy", "blocked", "");
+    let r = sim.launch(&spec("an-s-1")).unwrap();
+    sim.script("an-s-1", 0, "idle", "done", "");
+    sim.script_after_reads("an-s-1", 2, "busy", "blocked", "");
     let state = |sim: &SimLauncher| {
         sim.read(std::time::Duration::from_secs(1)).unwrap()[0]
             .status

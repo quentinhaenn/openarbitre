@@ -2,7 +2,7 @@
 
 mod common;
 
-use arbitre_codegraph::{Kind, Location};
+use anvil_codegraph::{Kind, Location};
 use common::fixture;
 
 #[test]

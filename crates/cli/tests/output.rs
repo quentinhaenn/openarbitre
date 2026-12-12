@@ -86,7 +86,7 @@ fn optional_absent_is_an_absent_key() {
 fn global_options_anywhere() {
     let home = tmp("out-global");
     let s = store(&home).display().to_string();
-    let r = arbitre(
+    let r = anvil(
         &home,
         &[
             "--json",
@@ -270,12 +270,12 @@ fn help_and_version_succeed_without_store() {
     ];
     for args in cases {
         let home = tmp("out-help");
-        let r = arbitre(&home, args);
+        let r = anvil(&home, args);
         assert_eq!(r.code, 0, "{args:?}: {}", r.stderr);
         assert!(!r.stdout.is_empty(), "{args:?}");
         let mut j = args.to_vec();
         j.push("--json");
-        let r = arbitre(&home, &j);
+        let r = anvil(&home, &j);
         assert_eq!(r.code, 0, "{j:?}: {}", r.stderr);
         let data = success(&doc(&r));
         let key = if args[args.len() - 1].starts_with("--v") || args[args.len() - 1] == "-V" {
@@ -292,7 +292,7 @@ fn help_and_version_succeed_without_store() {
 #[test]
 fn version_text() {
     let home = tmp("out-version");
-    let r = arbitre(&home, &["--version"]);
+    let r = anvil(&home, &["--version"]);
     assert!(r.stdout.contains(env!("CARGO_PKG_VERSION")), "{}", r.stdout);
 }
 
@@ -300,7 +300,7 @@ fn version_text() {
 fn action_help_lists_every_option() {
     // RG-ST03-4.7: options, value names, enum values, summary, from the descriptor only.
     let home = tmp("out-help-echo");
-    let r = arbitre(&home, &["test", "echo", "--help"]);
+    let r = anvil(&home, &["test", "echo", "--help"]);
     for s in [
         "Echoes its input with a remark.",
         "--text",
@@ -327,7 +327,7 @@ fn action_help_lists_every_option() {
 #[test]
 fn sub_commands_listed_in_name_order() {
     let home = tmp("out-help-order");
-    let r = arbitre(&home, &["test", "--help"]);
+    let r = anvil(&home, &["test", "--help"]);
     let pos = |w: &str| {
         r.stdout
             .lines()

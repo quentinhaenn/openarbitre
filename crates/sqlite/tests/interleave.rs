@@ -1,5 +1,5 @@
 //! Interleaved processes (E-ST02-3; US-3 cases 1-10, RG-ST02-3.1 to 3.5); plan T-11.
-//! Replay a failure with `ARBITRE_SEED=<printed seed>`.
+//! Replay a failure with `ANVIL_SEED=<printed seed>`.
 
 #[path = "support/child.rs"]
 mod child;
@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use arbitre_core::{Author, Change, Log, Position, Store, ready};
+use anvil_core::{Author, Change, Log, Position, Store, ready};
 use child::Child;
 use common::{Rng, fresh_dir, open, rec, seed};
 
@@ -28,7 +28,7 @@ fn child_entry() {
 /// (equal values, rewinds) so a cached `K` would repeat or rewind stamps.
 fn schedule(path: &Path, rng: &mut Rng, tag: u64) {
     let main = open(path);
-    let env = [("ARBITRE_CHILD_WAIT_MS", DELTA.as_millis().to_string())];
+    let env = [("ANVIL_CHILD_WAIT_MS", DELTA.as_millis().to_string())];
     let mut w: Vec<Child> = (0..2).map(|_| Child::spawn("steps", path, &env)).collect();
     let mut reader = Child::spawn("steps", path, &env);
     for c in w.iter_mut().chain([&mut reader]) {
@@ -136,7 +136,7 @@ fn free_running_10_seeds_2s() {
         let path = dir.join("store.db");
         drop(open(&path));
         let k = 5 + rng.below(16);
-        let env = [("ARBITRE_CHILD_K", k.to_string())];
+        let env = [("ANVIL_CHILD_K", k.to_string())];
         let mut writer = Child::spawn("free_writer", &path, &env);
         let mut reader = Child::spawn("free_reader", &path, &env);
         writer.expect("opened", T);
@@ -206,15 +206,15 @@ fn reserve_stamp_exhausted_leaves_the_clock() {
     let path = dir.join("s.db");
     let s = open(&path);
     assert!(matches!(
-        ready(s.reserve_stamp(arbitre_core::L_MAX)),
-        Err(arbitre_core::ApplyError::Rejected(_))
+        ready(s.reserve_stamp(anvil_core::L_MAX)),
+        Err(anvil_core::ApplyError::Rejected(_))
     ));
     assert_eq!(ready(s.reserve_stamp(5)).unwrap().l, 5);
     let _ = std::fs::remove_dir_all(dir);
 }
 
-fn change(id: &str) -> arbitre_core::LocalChange {
-    arbitre_core::LocalChange {
+fn change(id: &str) -> anvil_core::LocalChange {
+    anvil_core::LocalChange {
         record: rec("note", id),
         change: Change::field("v", b"x"),
         author: Author::CliUser,

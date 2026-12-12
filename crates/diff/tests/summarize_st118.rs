@@ -6,13 +6,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use arbitre_codegraph::extract_rust;
-use arbitre_diff::extract::{Category, Coverage, Risk};
-use arbitre_diff::summarize_with;
-use arbitre_diff::summary::{Caller, Radius, State, Summary, SummaryDecision};
+use anvil_codegraph::extract_rust;
+use anvil_diff::extract::{Category, Coverage, Risk};
+use anvil_diff::summarize_with;
+use anvil_diff::summary::{Caller, Radius, State, Summary, SummaryDecision};
 
 const PKG: &str = "[package]\nname = \"fx\"\n";
-const INV_FILE: &str = ".arbitre/invariants.toml";
+const INV_FILE: &str = ".anvil/invariants.toml";
 const INV: &str = "format = 1\n[[invariant]]\nname = \"r\"\ndescription = \"d\"\nfrom = \"rust:fx::core\"\nnever_imports = [\"rust:std::fs\"]\n";
 const ZONES: &str = ".ctdd/stories/ST-01/zones.toml";
 const STORY: &str = ".ctdd/stories/ST-02/zones.toml";
@@ -20,7 +20,7 @@ const STORY: &str = ".ctdd/stories/ST-02/zones.toml";
 fn repo(tag: &str) -> PathBuf {
     static N: AtomicU32 = AtomicU32::new(0);
     let d = std::env::temp_dir().join(format!(
-        "arbitre-st118-{}-{}-{tag}",
+        "anvil-st118-{}-{}-{tag}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));

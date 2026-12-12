@@ -1,7 +1,7 @@
 //! ST-149 T-1: the digest a review is tied to (RG-149-1, AC-1).
 
-use arbitre_diff::extract::{Category, Coverage, Risk};
-use arbitre_diff::summary::SummaryDecision;
+use anvil_diff::extract::{Category, Coverage, Risk};
+use anvil_diff::summary::SummaryDecision;
 
 fn decision(summary: &str, files: &[&str]) -> SummaryDecision {
     SummaryDecision {

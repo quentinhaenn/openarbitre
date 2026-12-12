@@ -1,8 +1,8 @@
 //! ST-38a T-7: the Claude Code adapter on recorded fixtures (R-1, R-2); no process is started.
 
-use arbitre_agents::adapters::claude_code::*;
-use arbitre_agents::launcher::{LaunchError, LaunchSpec, ReadError};
-use arbitre_agents::session::{State, map_observation};
+use anvil_agents::adapters::claude_code::*;
+use anvil_agents::launcher::{LaunchError, LaunchSpec, ReadError};
+use anvil_agents::session::{State, map_observation};
 
 fn fixture(name: &str) -> String {
     std::fs::read_to_string(format!(
@@ -30,12 +30,12 @@ fn the_listing_fixture_maps_to_the_s7_states() {
     assert_eq!(
         states,
         [
-            ("oa-s-1".into(), State::WaitingPermission, false),
-            ("oa-s-2".into(), State::Active, false),
-            ("oa-s-3".into(), State::Inactive, false),
-            ("oa-s-4".into(), State::Inactive, false),
-            ("oa-s-5".into(), State::Stopped, false),
-            ("oa-s-6".into(), State::Stopped, false),
+            ("an-s-1".into(), State::WaitingPermission, false),
+            ("an-s-2".into(), State::Active, false),
+            ("an-s-3".into(), State::Inactive, false),
+            ("an-s-4".into(), State::Inactive, false),
+            ("an-s-5".into(), State::Stopped, false),
+            ("an-s-6".into(), State::Stopped, false),
         ]
     );
     assert_eq!(all[0].tool_ref, "977a93cc");
@@ -65,16 +65,16 @@ fn keeps_what_the_tool_needs() {
 #[test]
 fn the_session_token_is_not_kept() {
     assert_eq!(
-        inherited_to_remove(&[("ARBITRE_SESSION_TOKEN", "z")]),
-        ["ARBITRE_SESSION_TOKEN"]
+        inherited_to_remove(&[("ANVIL_SESSION_TOKEN", "z")]),
+        ["ANVIL_SESSION_TOKEN"]
     );
 }
 
 #[test]
 fn still_removes_the_google_client_secret() {
     assert_eq!(
-        inherited_to_remove(&[("ARBITRE_GOOGLE_CLIENT_SECRET", "g")]),
-        ["ARBITRE_GOOGLE_CLIENT_SECRET"]
+        inherited_to_remove(&[("ANVIL_GOOGLE_CLIENT_SECRET", "g")]),
+        ["ANVIL_GOOGLE_CLIENT_SECRET"]
     );
 }
 
@@ -165,7 +165,7 @@ fn garbage_and_non_arrays_are_unparsable_never_an_empty_list() {
 fn the_launch_stdout_and_the_trust_refusal_parse() {
     assert_eq!(
         parse_backgrounded(&fixture("backgrounded.txt")),
-        Some(("977a93cc".into(), "oa-s-1".into()))
+        Some(("977a93cc".into(), "an-s-1".into()))
     );
     assert_eq!(parse_backgrounded("nothing"), None);
     assert_eq!(
@@ -189,8 +189,8 @@ fn the_argument_vector_is_exact_and_never_carries_the_token() {
         settings_file: "/d/sessions/s-1/settings.json".into(),
         mcp_config: "/d/sessions/s-1/mcp.json".into(),
         env: vec![
-            ("ARBITRE_SESSION".into(), "s-1".into()),
-            ("ARBITRE_SESSION_TOKEN".into(), "SECRET-TOKEN".into()),
+            ("ANVIL_SESSION".into(), "s-1".into()),
+            ("ANVIL_SESSION_TOKEN".into(), "SECRET-TOKEN".into()),
         ],
         prompt: Some("--do it".into()),
         max_budget_usd: None,
@@ -202,7 +202,7 @@ fn the_argument_vector_is_exact_and_never_carries_the_token() {
         [
             "--bg",
             "--name",
-            "oa-s-1",
+            "an-s-1",
             "--model",
             "haiku",
             "--effort",
@@ -227,7 +227,7 @@ fn the_argument_vector_is_exact_and_never_carries_the_token() {
 #[test]
 fn model_effort_budget_and_prompt_are_optional() {
     let spec = LaunchSpec {
-        name: "oa-s".into(),
+        name: "an-s".into(),
         max_budget_usd: Some("0.10".into()),
         ..LaunchSpec::default()
     };
@@ -241,7 +241,7 @@ fn model_effort_budget_and_prompt_are_optional() {
 #[test]
 fn tools_add_restricted_and_the_list_once_and_none_adds_neither() {
     let confined = LaunchSpec {
-        name: "oa-s".into(),
+        name: "an-s".into(),
         tools: Some("Read,Grep,Glob".into()),
         prompt: Some("go".into()),
         ..LaunchSpec::default()
@@ -267,7 +267,7 @@ fn tools_add_restricted_and_the_list_once_and_none_adds_neither() {
 fn an_empty_tool_list_is_one_non_empty_argument_and_stays_confined() {
     // ST-94: the triager has no built-in tool, only the MCP set.
     let spec = LaunchSpec {
-        name: "oa-s".into(),
+        name: "an-s".into(),
         tools: Some(String::new()),
         ..LaunchSpec::default()
     };

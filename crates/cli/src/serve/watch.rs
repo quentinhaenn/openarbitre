@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use arbitre_core::{Position, Store};
-use arbitre_sqlite::SqliteStore;
+use anvil_core::{Position, Store};
+use anvil_sqlite::SqliteStore;
 
 use super::changes::Changes;
 use crate::store;
@@ -79,7 +79,7 @@ impl Db {
         Ok(db)
     }
 
-    fn reopen(&mut self, path: &Path) -> Result<(), arbitre_core::ActionError> {
+    fn reopen(&mut self, path: &Path) -> Result<(), anvil_core::ActionError> {
         self.conn = match (store::open_existing(path)?, identity(path)) {
             (Some(s), Some(id)) => Some((s, id)),
             _ => None,
@@ -293,7 +293,7 @@ mod tests {
     fn a_watch_that_cannot_be_set_up_is_an_error_not_a_silent_poll() {
         // matrix US-2 row 12
         let r = spawn(
-            Path::new("/nonexistent-arbitre-dir/a.db"),
+            Path::new("/nonexistent-anvil-dir/a.db"),
             Arc::default(),
             Arc::default(),
         );

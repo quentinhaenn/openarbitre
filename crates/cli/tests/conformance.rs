@@ -28,10 +28,10 @@ const ALLOWED: &[(&str, &str)] = &[
 /// Fresh store, every toggleable module enabled, observer variables and pinned time applied.
 fn fresh(tag: &str, observer: &Observer) -> Env {
     let mut vars = observer.env();
-    vars.push(("ARBITRE_TEST_NOW".into(), NOW.into()));
-    vars.push(("ARBITRE_SESSION".into(), "conformance".into()));
+    vars.push(("ANVIL_TEST_NOW".into(), NOW.into()));
+    vars.push(("ANVIL_SESSION".into(), "conformance".into()));
     let env = Env {
-        store: tmp(tag).join("arbitre.db"),
+        store: tmp(tag).join("anvil.db"),
         vars,
     };
     for m in toggleable(&env) {
@@ -58,7 +58,7 @@ fn switch(env: &Env, m: &str, on: bool) {
 
 /// Copy of the store file into a new directory (same device, same data).
 fn copy(env: &Env, tag: &str) -> Env {
-    let store = tmp(tag).join("arbitre.db");
+    let store = tmp(tag).join("anvil.db");
     std::fs::copy(&env.store, &store).expect("copy store");
     Env {
         store,
@@ -122,7 +122,7 @@ fn surface_names(env: &Env) -> Vec<(String, BTreeSet<String>)> {
 }
 
 /// Writes of namespace `m` and the shared item and edge records (RG-STA1-7.3), with their positions.
-fn namespace(env: &Env, m: &str) -> Vec<(arbitre_core::Position, arbitre_core::Write)> {
+fn namespace(env: &Env, m: &str) -> Vec<(anvil_core::Position, anvil_core::Write)> {
     snapshot(&env.store)
         .0
         .into_iter()
@@ -282,7 +282,7 @@ fn check_7_parity_across_surfaces() {
     for (s, actions) in &seen {
         let modules_seen: BTreeSet<_> = actions
             .iter()
-            .filter(|n| !n.starts_with("arbitre.") && !pilot.contains(*n))
+            .filter(|n| !n.starts_with("anvil.") && !pilot.contains(*n))
             .cloned()
             .collect();
         assert_eq!(modules_seen, catalogue, "{}", s.name());

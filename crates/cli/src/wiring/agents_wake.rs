@@ -1,21 +1,21 @@
 //! Resume, attach, send, the answer scan and the delivery tick (ST-38b RG-ST38b-2.2 to 2.4, 3.x).
-//! The rules live in `arbitre_agents::wake`; this file reads, sequences and writes. Specs and
+//! The rules live in `anvil_agents::wake`; this file reads, sequences and writes. Specs and
 //! decisions: `docs/decisions/ST-38b-resume-push.md`.
 
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
 
-use arbitre_agents::launcher::{Capability, LaunchError, Resumed};
-use arbitre_agents::pilot::{Extension, Facts};
-use arbitre_agents::reply::{CopyCheck, State as Answer, reading};
-use arbitre_agents::resource::same_path;
-use arbitre_agents::session::{Alert, State, T_READ_SECS, check_cap, map_observation, state_now};
-use arbitre_agents::setup::check_no_resume;
-use arbitre_agents::wake::{
+use anvil_agents::launcher::{Capability, LaunchError, Resumed};
+use anvil_agents::pilot::{Extension, Facts};
+use anvil_agents::reply::{CopyCheck, State as Answer, reading};
+use anvil_agents::resource::same_path;
+use anvil_agents::session::{Alert, State, T_READ_SECS, check_cap, map_observation, state_now};
+use anvil_agents::setup::check_no_resume;
+use anvil_agents::wake::{
     Delivery, PushKind, check_resume, clean_text, failed_now, plan_delivery, push_text, undelivered,
 };
-use arbitre_core::{ActionDescriptor, Status, decode, playable};
+use anvil_core::{ActionDescriptor, Status, decode, playable};
 use sha2::{Digest, Sha256};
 
 use super::session::{
@@ -255,7 +255,7 @@ pub(super) fn siblings<'a>(
         .collect()
 }
 
-impl<R: arbitre_core::Repo> Agents<R> {
+impl<R: anvil_core::Repo> Agents<R> {
     pub(super) fn can_push(&self) -> bool {
         let caps = self.launcher.capabilities();
         [Capability::SendReply, Capability::Resume, Capability::Stop]

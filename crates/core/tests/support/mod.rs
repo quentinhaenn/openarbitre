@@ -3,7 +3,7 @@
 
 pub mod items;
 
-use arbitre_core::*;
+use anvil_core::*;
 use proptest::test_runner::{Config as ProptestConfig, RngSeed};
 
 /// Fixed seed of the properties: changing it goes through a PR (F-3).
@@ -98,7 +98,7 @@ mod sim {
     use std::collections::{BTreeMap, BTreeSet};
 
     use super::{conflict_key, dev, rank, record};
-    use arbitre_core::*;
+    use anvil_core::*;
     use proptest::prelude::*;
 
     /// Identity of a write `(target, stamp)`.

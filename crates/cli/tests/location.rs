@@ -9,9 +9,9 @@ use support::*;
 /// Platform default under `home` (RG-ST03-5.1); this test runs on Linux and macOS only.
 fn default_under(home: &Path) -> PathBuf {
     if cfg!(target_os = "macos") {
-        home.join("Library/Application Support/arbitre/arbitre.db")
+        home.join("Library/Application Support/anvil/anvil.db")
     } else {
-        home.join(".local/share/arbitre/arbitre.db")
+        home.join(".local/share/anvil/anvil.db")
     }
 }
 
@@ -19,7 +19,7 @@ fn default_under(home: &Path) -> PathBuf {
 fn default_location() {
     // Row 1.
     let home = tmp("loc-default");
-    let r = arbitre(&home, &["test", "write", "--key", "k"]);
+    let r = anvil(&home, &["test", "write", "--key", "k"]);
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert!(default_under(&home).exists());
 }
@@ -27,7 +27,7 @@ fn default_location() {
 #[test]
 fn empty_env_falls_back_to_default() {
     let home = tmp("loc-empty-env");
-    let r = run(cmd(&home, &["test", "write", "--key", "k"]).env("ARBITRE_STORE", ""));
+    let r = run(cmd(&home, &["test", "write", "--key", "k"]).env("ANVIL_STORE", ""));
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert!(default_under(&home).exists());
 }
@@ -37,7 +37,7 @@ fn env_location() {
     // Row 2.
     let home = tmp("loc-env");
     let a = home.join("a.db");
-    let r = run(cmd(&home, &["test", "write", "--key", "k"]).env("ARBITRE_STORE", &a));
+    let r = run(cmd(&home, &["test", "write", "--key", "k"]).env("ANVIL_STORE", &a));
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert!(a.exists());
     assert!(!default_under(&home).exists());
@@ -53,7 +53,7 @@ fn option_beats_env() {
         &home,
         &["test", "write", "--key", "k", "--store", b_text.as_str()],
     )
-    .env("ARBITRE_STORE", &a));
+    .env("ANVIL_STORE", &a));
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert!(b.exists());
     assert!(!a.exists());
@@ -82,7 +82,7 @@ fn uncreatable_directory() {
         return;
     }
     let target = ro.join("x/a.db").display().to_string();
-    let r = arbitre(
+    let r = anvil(
         &home,
         &["test", "read", "--store", target.as_str(), "--json"],
     );
@@ -107,9 +107,9 @@ fn same_data_across_processes() {
     // Row 6.
     let home = tmp("loc-shared");
     let a = home.join("shared.db");
-    let r = run(cmd(&home, &["test", "write", "--key", "k1"]).env("ARBITRE_STORE", &a));
+    let r = run(cmd(&home, &["test", "write", "--key", "k1"]).env("ANVIL_STORE", &a));
     assert_eq!(r.code, 0, "{}", r.stderr);
-    let r = run(cmd(&home, &["test", "read", "--json"]).env("ARBITRE_STORE", &a));
+    let r = run(cmd(&home, &["test", "read", "--json"]).env("ANVIL_STORE", &a));
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert_eq!(success(&doc(&r))["keys"], serde_json::json!(["k1"]));
 }

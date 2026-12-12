@@ -15,7 +15,7 @@ serde_json = "1.0.154"
 proptest = "1.12.0"
 jiff = { version = "0.2.39", default-features = false }
 getrandom = { version = "0.4.3", default-features = false }
-# `arbitre serve` (ST-35, spike S6): declared by ST-A1 PR 2, no crate uses them yet.
+# `anvil serve` (ST-35, spike S6): declared by ST-A1 PR 2, no crate uses them yet.
 tiny_http = { version = "0.12.0", default-features = false }
 p256 = { version = "0.14.0", default-features = false }
 sha2 = { version = "0.11.3", default-features = false }
@@ -32,12 +32,12 @@ opt-level = 3
 [profile.dev.package.tree-sitter-rust]
 opt-level = 3
 
-[profile.dev.package.arbitre-diff]
+[profile.dev.package.anvil-diff]
 opt-level = 2
 
-[profile.dev.package.arbitre-codegraph]
+[profile.dev.package.anvil-codegraph]
 opt-level = 2
 
-# The model checker of `arbitre-ctdd` (ST-131) explores up to 10^6 states.
-[profile.dev.package.arbitre-ctdd]
+# The model checker of `anvil-ctdd` (ST-131) explores up to 10^6 states.
+[profile.dev.package.anvil-ctdd]
 opt-level = 2

@@ -1,15 +1,15 @@
-//! `arbitre status-line [--store PATH]`: the status line command of a launched session (ST-43,
+//! `anvil status-line [--store PATH]`: the status line command of a launched session (ST-43,
 //! RG-ST43-1.5). Reads the tool's JSON on stdin, hands it to `agents.usage.ingest`, prints one
 //! empty line and always exits 0: a failing status line must not disturb the session.
 
 use std::io::Read;
 
-use arbitre_core::{Author, Value};
+use anvil_core::{Author, Value};
 
 use crate::{call, modules, store};
 
-/// Longest stdin read, bytes (`arbitre_agents::limit::MAX_REPORT_BYTES`).
-const MAX_STDIN: u64 = arbitre_agents::limit::MAX_REPORT_BYTES as u64;
+/// Longest stdin read, bytes (`anvil_agents::limit::MAX_REPORT_BYTES`).
+const MAX_STDIN: u64 = anvil_agents::limit::MAX_REPORT_BYTES as u64;
 
 /// `'…'` with each `'` as `'\''`: one shell word.
 fn shell_quote(s: &str) -> String {
@@ -86,7 +86,7 @@ mod tests {
 
     #[test]
     fn the_command_parses_back_to_the_exe_and_the_store_row_19() {
-        let (exe, store) = ("/a b/it's/arbitre", "/data $HOME/\"s\".db");
+        let (exe, store) = ("/a b/it's/anvil", "/data $HOME/\"s\".db");
         assert_eq!(
             words(&command(exe, store)),
             [exe, "status-line", "--store", store]

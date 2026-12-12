@@ -10,7 +10,7 @@ mod common;
 
 use std::path::PathBuf;
 
-use arbitre_sqlite::SqliteStore;
+use anvil_sqlite::SqliteStore;
 use common::{fresh_dir, open};
 use contract::Harness;
 

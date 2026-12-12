@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 pub fn tmp(tag: &str) -> PathBuf {
     static N: AtomicU32 = AtomicU32::new(0);
     let p = std::env::temp_dir().join(format!(
-        "arbitre-eval-{}-{}-{tag}",
+        "anvil-eval-{}-{}-{tag}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));

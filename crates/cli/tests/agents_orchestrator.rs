@@ -5,8 +5,8 @@ mod support;
 
 use std::path::PathBuf;
 
-use arbitre_core::{Author, Change, LocalChange, RecordId, Store, ready};
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_core::{Author, Change, LocalChange, RecordId, Store, ready};
+use anvil_sqlite::{Options, SqliteStore};
 use serde_json::Value as Json;
 use support::agents::*;
 use support::*;
@@ -15,7 +15,7 @@ const FAKE: &str = r#"#!/bin/sh
 F="$FAKE_CLAUDE_DIR"
 case "$1" in
   --bg)
-    echo "$ARBITRE_SESSION $ARBITRE_SESSION_TOKEN" >> "$F/env.log"
+    echo "$ANVIL_SESSION $ANVIL_SESSION_TOKEN" >> "$F/env.log"
     n=$(( $(cat "$F/agents.ndjson" 2>/dev/null | wc -l) + 1 ))
     printf '{"id":"fk%s","name":"%s","kind":"background","status":"busy","state":"blocked"}\n' "$n" "$3" >> "$F/agents.ndjson"
     echo "backgrounded · fk$n · $3"
@@ -49,7 +49,7 @@ fn fx(tag: &str) -> Fx {
 impl Fx {
     fn vars<'a>(&'a self, extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
         let mut v = vec![
-            ("ARBITRE_CLAUDE", self.bin.as_str()),
+            ("ANVIL_CLAUDE", self.bin.as_str()),
             ("FAKE_CLAUDE_DIR", self.dir.to_str().unwrap()),
         ];
         v.extend_from_slice(extra);
@@ -88,7 +88,7 @@ impl Fx {
     fn as_session(&self, args: &[&str], id: &str, token: &str) -> (i32, Json) {
         self.run(
             args,
-            &[("ARBITRE_SESSION", id), ("ARBITRE_SESSION_TOKEN", token)],
+            &[("ANVIL_SESSION", id), ("ANVIL_SESSION_TOKEN", token)],
         )
     }
 

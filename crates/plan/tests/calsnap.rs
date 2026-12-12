@@ -3,12 +3,10 @@
 
 use std::rc::Rc;
 
-use arbitre_core::*;
-use arbitre_plan::Plan;
-use arbitre_plan::agenda::{
-    Agenda, AgendaError, Block, Event, OwnBlock, Patch, Response, SimAgenda,
-};
-use arbitre_plan::calsnap;
+use anvil_core::*;
+use anvil_plan::Plan;
+use anvil_plan::agenda::{Agenda, AgendaError, Block, Event, OwnBlock, Patch, Response, SimAgenda};
+use anvil_plan::calsnap;
 
 /// 2026-01-15 (a Thursday) 00:00 UTC.
 const D0: i64 = 1_768_435_200_000;

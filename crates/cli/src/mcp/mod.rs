@@ -1,4 +1,4 @@
-//! `arbitre mcp`: the assistant's surface, MCP over stdio (ST-07; `.ctdd/stories/ST-07/`).
+//! `anvil mcp`: the assistant's surface, MCP over stdio (ST-07; `.ctdd/stories/ST-07/`).
 
 mod call;
 mod server;
@@ -6,7 +6,7 @@ pub(crate) mod tools;
 
 use crate::modules;
 
-const USAGE: &str = "Usage: arbitre mcp [--store PATH]\nServes MCP over standard input and output; ends at end of input.\n";
+const USAGE: &str = "Usage: anvil mcp [--store PATH]\nServes MCP over standard input and output; ends at end of input.\n";
 
 /// Runs the server on `args` (what follows `mcp`: `--store PATH` or `--help` only); the exit code.
 pub fn run(args: &[&str]) -> u8 {

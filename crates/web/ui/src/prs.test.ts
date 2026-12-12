@@ -6,8 +6,8 @@ import {
   agentRequest, blockerWords, confirmText, defaultTitle, footerText, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, prsOfProject, projectOf, roleWords, toAccounts, usableLogins, toConnect, toDecisions, decisionsNote, toPrList,
 } from './prs.ts'
 
-const pr = { locator: 'acme/app#7', headRef: 'oa/login/s-aaaaaaaaaaaa', crossRepo: false }
-const session = (o: object) => toSession({ id: 's1', role: 'Login hotfix', state: 'active', branch: 'oa/login/s-aaaaaaaaaaaa', chantier: 'login', ...o })!
+const pr = { locator: 'acme/app#7', headRef: 'an/login/s-aaaaaaaaaaaa', crossRepo: false }
+const session = (o: object) => toSession({ id: 's1', role: 'Login hotfix', state: 'active', branch: 'an/login/s-aaaaaaaaaaaa', chantier: 'login', ...o })!
 const request = (o: object) =>
   toCard({ id: 'cf9c1111', form: 'authorize', state: 'waiting', playable: true, modified_at: 1, scope: 'merge', objects: [{ kind: 'code_review', locator: 'acme/app#7' }], ...o })!
 

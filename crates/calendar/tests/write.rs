@@ -2,10 +2,10 @@
 
 use std::sync::{Arc, Mutex};
 
-use arbitre_calendar::eventid::event_id;
-use arbitre_calendar::google::{Change, Kind, NewBlock};
-use arbitre_calendar::http::{Method, Request, Response, Transport, TransportError};
-use arbitre_calendar::{CalError, Credential, Google, Store};
+use anvil_calendar::eventid::event_id;
+use anvil_calendar::google::{Change, Kind, NewBlock};
+use anvil_calendar::http::{Method, Request, Response, Transport, TransportError};
+use anvil_calendar::{CalError, Credential, Google, Store};
 use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 
@@ -115,7 +115,7 @@ fn own() -> Value {
     json!({
         "id": id(), "etag": "\"e1\"", "status": "confirmed", "summary": "Focus",
         "organizer": {"self": true},
-        "extendedProperties": {"private": {"openarbitre.block": KEY}},
+        "extendedProperties": {"private": {"anvil.block": KEY}},
     })
 }
 
@@ -158,7 +158,7 @@ fn insert_sends_one_whole_second_busy_looking_block_without_mail() {
             "start": {"dateTime": "2026-12-08T09:00:00Z"}, "end": {"dateTime": "2026-12-08T10:00:00Z"},
             "transparency": "opaque", "reminders": {"useDefault": false},
             "extendedProperties": {"private": {
-                "openarbitre.block": KEY, "openarbitre.written": "1796720400000/1796724000000"}},
+                "anvil.block": KEY, "anvil.written": "1796720400000/1796724000000"}},
             "eventType": "focusTime",
         })
     );
@@ -213,7 +213,7 @@ fn a_block_that_cannot_be_written_sends_nothing() {
 fn a_409_on_a_live_own_event_or_a_foreign_one_is_refused_and_writes_nothing_more() {
     let mut other_key = own();
     other_key["status"] = json!("cancelled");
-    other_key["extendedProperties"]["private"]["openarbitre.block"] = json!("2026-12-09/daily");
+    other_key["extendedProperties"]["private"]["anvil.block"] = json!("2026-12-09/daily");
     let mut no_marker = own();
     no_marker["status"] = json!("cancelled");
     no_marker["extendedProperties"] = json!({});
@@ -253,7 +253,7 @@ fn a_409_on_a_cancelled_own_event_restores_it_with_its_etag() {
     assert_eq!(w[1].body["id"], Value::Null);
     assert_eq!(w[1].body["eventType"], Value::Null);
     assert_eq!(
-        w[1].body["extendedProperties"]["private"]["openarbitre.block"],
+        w[1].body["extendedProperties"]["private"]["anvil.block"],
         KEY
     );
 }
@@ -295,7 +295,7 @@ fn not_own() -> Vec<(&'static str, Value)> {
         ("no etag", spoil("etag", json!(""))),
         ("bad key", {
             let mut e = own();
-            e["extendedProperties"]["private"]["openarbitre.block"] = json!("no-slash");
+            e["extendedProperties"]["private"]["anvil.block"] = json!("no-slash");
             e
         }),
         ("no marker", spoil("extendedProperties", json!({}))),
@@ -387,7 +387,7 @@ fn a_title_patch_leaves_the_stamp_and_a_span_patch_rearms_it() {
         w[1].body,
         json!({
             "start": {"dateTime": "2026-12-08T09:00:00Z"}, "end": {"dateTime": "2026-12-08T10:00:00Z"},
-            "extendedProperties": {"private": {"openarbitre.written": "1796720400000/1796724000000"}},
+            "extendedProperties": {"private": {"anvil.written": "1796720400000/1796724000000"}},
         })
     );
 }

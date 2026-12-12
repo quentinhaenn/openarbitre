@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-OpenArbitre has no release yet. Only the `main` branch is supported.
+Anvil has no release yet. Only the `main` branch is supported.
 
 ## Reporting a vulnerability
 

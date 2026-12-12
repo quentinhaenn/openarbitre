@@ -2,14 +2,14 @@
 //! call (ST-53 RG-ST53-1.1, 3.4, 3.7, 5.1). Free text only after `-f`, never `-F` (which reads
 //! `@file`). Why: `docs/decisions/ST-53-pull-requests.md`.
 
-use arbitre_core::PortError;
-use arbitre_prs::{
+use anvil_core::PortError;
+use anvil_prs::{
     AccountError, Check, CheckState, Listing, MergeAnswer, MergeError, Mergeable, Pr, PrState,
     PullForge, ReadError, Role, Token, head_ok, login_ok, parse_locator,
 };
 use serde_json::Value;
 
-use arbitre_sources::forge::{Auth, Gh};
+use anvil_sources::forge::{Auth, Gh};
 
 /// List query; `FILES` is the number of paths asked per pull request.
 const LIST_QUERY: &str = "query($qa: String!, $qr: String!, $qm: String!) {

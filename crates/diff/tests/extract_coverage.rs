@@ -2,15 +2,15 @@
 
 use std::collections::BTreeSet;
 
-use arbitre_core::encode;
-use arbitre_diff::coverage::{Covering, coverage};
-use arbitre_diff::extract::risk::risk;
-use arbitre_diff::extract::{Category, Coverage, Decision, Origin, Risk};
-use arbitre_diff::facts::{Reader, Snapshot};
-use arbitre_diff::invariants::Invariants;
-use arbitre_diff::rust::Rust;
-use arbitre_diff::zones::{self, Zones};
-use arbitre_diff::{check, prepare};
+use anvil_core::encode;
+use anvil_diff::coverage::{Covering, coverage};
+use anvil_diff::extract::risk::risk;
+use anvil_diff::extract::{Category, Coverage, Decision, Origin, Risk};
+use anvil_diff::facts::{Reader, Snapshot};
+use anvil_diff::invariants::Invariants;
+use anvil_diff::rust::Rust;
+use anvil_diff::zones::{self, Zones};
+use anvil_diff::{check, prepare};
 
 fn set(items: &[&str]) -> BTreeSet<String> {
     items.iter().map(|s| (*s).to_string()).collect()
@@ -106,10 +106,7 @@ fn covered_files() -> BTreeSet<String> {
     ])
 }
 
-fn run(
-    files: &[(&str, &str)],
-    readers: &[&dyn Reader],
-) -> (arbitre_diff::Report, BTreeSet<String>) {
+fn run(files: &[(&str, &str)], readers: &[&dyn Reader]) -> (anvil_diff::Report, BTreeSet<String>) {
     let inv: Invariants = prepare(Some(INV), readers).unwrap().unwrap();
     check::run_detailed(&inv, &Snapshot::from_files(files), readers)
 }
@@ -218,7 +215,7 @@ fn case33_uncovered_file_in_a_zoned_repo_is_high_none_declared_is_unrated() {
 
 #[test]
 fn case25_invariants_file_is_high_in_every_repository() {
-    let ds = vec![decision("c", &[".arbitre/invariants.toml"])];
+    let ds = vec![decision("c", &[".anvil/invariants.toml"])];
     let none = zones_of(&[]);
     assert_eq!(risks(ds.clone(), &none), [Risk::High]);
     let gen_all = zones_of(&[("z/zones.toml", "Gen = [\"**\"]\n")]);

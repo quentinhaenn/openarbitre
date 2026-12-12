@@ -2,7 +2,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
 
-// Build goes to ../dist (committed, served by `arbitre serve`). `npm run dev` proxies /api to a dev server.
+// Build goes to ../dist (committed, served by `anvil serve`). `npm run dev` proxies /api to a dev server.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {

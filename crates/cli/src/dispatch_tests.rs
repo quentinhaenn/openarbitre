@@ -1,7 +1,7 @@
 //! ST-107 T-2: the Dispatcher on a real store (CASE-107-5 to 107-11, plus the forecast's
-//! `plan.capacity.show` call). Test actions only: `arbitre.test.*`, `fake-a.*`.
+//! `plan.capacity.show` call). Test actions only: `anvil.test.*`, `fake-a.*`.
 
-use arbitre_core::{
+use anvil_core::{
     ActionError, Author, Category, Change, LocalChange, Position, Principal, RecordId, Store, Value,
 };
 
@@ -11,12 +11,12 @@ use crate::modules::{self, Modules};
 use crate::store;
 
 struct Fx {
-    store: arbitre_sqlite::SqliteStore,
+    store: anvil_sqlite::SqliteStore,
     modules: Modules,
 }
 
 fn fx(tag: &str) -> Fx {
-    let dir = std::env::temp_dir().join(format!("arbitre-dispatch-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-dispatch-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
     Fx {
@@ -85,14 +85,11 @@ fn same_raw_input_same_output_all_principals_paths() {
     let f = fx("same");
     let echo = obj(&[("text", s("a"))]);
     let cases = [
-        ("arbitre.test.echo", echo),
-        ("arbitre.test.noop", obj(&[])),
-        ("arbitre.test.read", obj(&[])),
-        ("arbitre.test.group", obj(&[])),
-        (
-            "arbitre.test.relay",
-            obj(&[("name", s("arbitre.test.noop"))]),
-        ),
+        ("anvil.test.echo", echo),
+        ("anvil.test.noop", obj(&[])),
+        ("anvil.test.read", obj(&[])),
+        ("anvil.test.group", obj(&[])),
+        ("anvil.test.relay", obj(&[("name", s("anvil.test.noop"))])),
     ];
     for (name, raw) in cases {
         let pilot = f.call(&Principal::Pilot, name, raw.clone());
@@ -110,7 +107,7 @@ fn same_raw_input_same_output_all_principals_paths() {
     ]);
     let got = f.call(
         &Principal::Pilot,
-        "arbitre.test.echo",
+        "anvil.test.echo",
         obj(&[("text", s("a"))]),
     );
     assert_eq!(got, Ok(want));
@@ -119,18 +116,18 @@ fn same_raw_input_same_output_all_principals_paths() {
 #[test]
 fn input_is_checked_after_filling() {
     let f = fx("input");
-    let r = f.call(&Principal::Pilot, "arbitre.test.echo", obj(&[]));
+    let r = f.call(&Principal::Pilot, "anvil.test.echo", obj(&[]));
     assert_eq!(r, Err(DispatchError::Input("missing key \"text\"".into())));
     let r = f.call(
         &Principal::Pilot,
-        "arbitre.test.noop",
+        "anvil.test.noop",
         obj(&[("zzz", Value::Int(1))]),
     );
     assert_eq!(
         r,
         Err(DispatchError::Input("undeclared key \"zzz\"".into()))
     );
-    let r = f.call(&Principal::Pilot, "arbitre.test.noop", Value::Int(1));
+    let r = f.call(&Principal::Pilot, "anvil.test.noop", Value::Int(1));
     assert!(matches!(r, Err(DispatchError::Fill(_))), "{r:?}");
     let r = f.call(&Principal::Pilot, "no.such", obj(&[]));
     assert_eq!(r, Err(DispatchError::Unknown("no.such".into())));
@@ -140,7 +137,7 @@ fn input_is_checked_after_filling() {
 fn output_mismatch_is_typed() {
     // CASE-107-6
     let f = fx("mismatch");
-    let e = action_err(f.call(&Principal::Pilot, "arbitre.test.bad-output", obj(&[])));
+    let e = action_err(f.call(&Principal::Pilot, "anvil.test.bad-output", obj(&[])));
     assert_eq!(
         (e.category(), e.id()),
         (Category::ToolError, "output_mismatch")
@@ -170,8 +167,8 @@ fn pilot_only_refused_before_write() {
 fn usage_from_action_is_internal_error() {
     // CASE-107-8: `test.relay` with an undeclared key makes its inner call a usage error.
     let f = fx("usage");
-    let raw = obj(&[("name", s("arbitre.test.noop")), ("bad", Value::Bool(true))]);
-    let e = action_err(f.call(&Principal::Pilot, "arbitre.test.relay", raw));
+    let raw = obj(&[("name", s("anvil.test.noop")), ("bad", Value::Bool(true))]);
+    let e = action_err(f.call(&Principal::Pilot, "anvil.test.relay", raw));
     assert_eq!(
         (e.category(), e.id()),
         (Category::ToolError, "internal_error")
@@ -205,7 +202,7 @@ fn untrusted_client_write_refused_no_store_change() {
         );
         seen.push(a.name.clone());
     }
-    assert!(seen.iter().any(|n| n == "arbitre.test.write"), "{seen:?}");
+    assert!(seen.iter().any(|n| n == "anvil.test.write"), "{seen:?}");
     assert!(seen.iter().any(|n| n == "fake-a.put"), "{seen:?}");
     assert!(seen.iter().any(|n| n == "plan.add"), "{seen:?}");
     assert_eq!(f.log(), before);
@@ -215,10 +212,10 @@ fn untrusted_client_write_refused_no_store_change() {
 fn inner_call_inherits_agent_principal() {
     // CASE-107-9: the inner `test.caller` sees the session of the outer call.
     let f = fx("inherit");
-    let raw = obj(&[("name", s("arbitre.test.caller"))]);
-    let got = f.call(&agent("s1"), "arbitre.test.relay", raw.clone());
+    let raw = obj(&[("name", s("anvil.test.caller"))]);
+    let got = f.call(&agent("s1"), "anvil.test.relay", raw.clone());
     assert_eq!(got, Ok(obj(&[("caller", s("s1"))])));
-    let got = f.call(&Principal::LocalCli, "arbitre.test.relay", raw);
+    let got = f.call(&Principal::LocalCli, "anvil.test.relay", raw);
     assert_eq!(got, Ok(obj(&[])));
 }
 
@@ -228,11 +225,11 @@ fn inner_call_input_checked() {
     let f = fx("inner-input");
     let before = f.log();
     let raw = obj(&[
-        ("name", s("arbitre.test.write")),
+        ("name", s("anvil.test.write")),
         ("key", s("k")),
         ("bad", Value::Bool(true)),
     ]);
-    let e = action_err(f.call(&Principal::Pilot, "arbitre.test.relay", raw));
+    let e = action_err(f.call(&Principal::Pilot, "anvil.test.relay", raw));
     assert_eq!(e.id(), "internal_error");
     assert!(
         e.message().contains("undeclared key \"bogus\""),
@@ -247,8 +244,8 @@ fn inner_call_untrusted_write_refused() {
     // CASE-107-11: an inner mutating call as `UntrustedClient`.
     let f = fx("inner-untrusted");
     let before = f.log();
-    let raw = obj(&[("name", s("arbitre.test.write")), ("key", s("k"))]);
-    let r = f.call(&Principal::UntrustedClient, "arbitre.test.relay", raw);
+    let raw = obj(&[("name", s("anvil.test.write")), ("key", s("k"))]);
+    let r = f.call(&Principal::UntrustedClient, "anvil.test.relay", raw);
     let e = action_err(r);
     assert_eq!(
         (e.category(), e.id()),
@@ -286,7 +283,7 @@ fn forecast_capacity_call_passes_the_dispatcher() {
 // ---- ST-109: `refuse` and `prepare`, the one principal check and the one input path ----------
 
 mod st109 {
-    use arbitre_core::{ActionDescriptor, Principal, Value};
+    use anvil_core::{ActionDescriptor, Principal, Value};
 
     use super::{agent, obj, s};
     use crate::dispatch::{InputKind, PrepareError, prepare, refuse};
@@ -298,7 +295,7 @@ mod st109 {
     }
 
     fn prep(m: &Modules, input: Value) -> Result<Value, PrepareError> {
-        prepare(m, &agent("s1"), "arbitre.test.echo", input)
+        prepare(m, &agent("s1"), "anvil.test.echo", input)
     }
 
     fn bad(m: &Modules, input: Value) -> (InputKind, String) {
@@ -377,12 +374,12 @@ mod st109 {
 
 const TOKEN: &str = "kg-token";
 
-/// Same token as `wiring/arbitre/kg_tests.rs`: set once, before any session is proven.
+/// Same token as `wiring/anvil/kg_tests.rs`: set once, before any session is proven.
 fn use_token() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         // SAFETY: the value never changes; only token-proving tests read it.
-        unsafe { std::env::set_var("ARBITRE_SESSION_TOKEN", TOKEN) };
+        unsafe { std::env::set_var("ANVIL_SESSION_TOKEN", TOKEN) };
     });
 }
 

@@ -1,6 +1,6 @@
 //! ST-53 T-1: the merge guard and the grammars (matrix rows 4 to 15, 25, 26, 41; INV-ST53-1, 2, 10).
 
-use arbitre_prs::{
+use anvil_prs::{
     CheckState, Checked, Mergeable, Pr, PrState, Refusal, Verdict, blocker, decide, head_ok,
     login_ok, message_ok, message_with_override, parse_locator, reason_ok, title_ok,
 };

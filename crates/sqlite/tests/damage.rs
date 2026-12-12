@@ -1,4 +1,4 @@
-//! Damage and incompatible versions (E-ST02-4); plan T-13. Replay with `ARBITRE_SEED=<seed>`.
+//! Damage and incompatible versions (E-ST02-4); plan T-13. Replay with `ANVIL_SEED=<seed>`.
 
 #[path = "support/child.rs"]
 mod child;
@@ -8,11 +8,11 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use arbitre_core::{
+use anvil_core::{
     Author, Cause, Change, Damage, DeviceId, LocalChange, Position, Seen, Stamp, Store, StoreError,
     TargetKind, Watermark, Write, ready,
 };
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_sqlite::{Options, SqliteStore};
 use child::Child;
 use common::{Rng, fresh_dir, open, rec, seed};
 use rusqlite::Connection;
@@ -91,9 +91,9 @@ fn damages(d: DeviceId) -> Vec<(&'static str, String, Damage)> {
     let copy = "INSERT INTO writes (module, category, id, field, value, l, c, a, author)
                 SELECT module, category, id, field, x'7a', l, c, a, author FROM writes WHERE pos = 1;";
     let pair = Damage::LocalIdentityPair {
-        target: Box::new(arbitre_core::Target {
+        target: Box::new(anvil_core::Target {
             record: rec("c", "a"),
-            kind: TargetKind::Field(arbitre_core::Field("f".into())),
+            kind: TargetKind::Field(anvil_core::Field("f".into())),
         }),
         stamp: Stamp {
             l: 1000,
@@ -289,9 +289,9 @@ fn ops() -> Vec<(&'static str, Op)> {
     ]
 }
 
-fn store_err(e: arbitre_core::ApplyError) -> StoreError {
+fn store_err(e: anvil_core::ApplyError) -> StoreError {
     match e {
-        arbitre_core::ApplyError::Store(e) => e,
+        anvil_core::ApplyError::Store(e) => e,
         other => panic!("unexpected {other:?}"),
     }
 }
@@ -415,7 +415,7 @@ fn colliding_orphan_seen_rolls_back_a_received_write() {
         author: Author::System,
     };
     match ready(store.apply(&[w])) {
-        Err(arbitre_core::ApplyError::Store(StoreError::Corrupted(Damage::Engine(_)))) => {}
+        Err(anvil_core::ApplyError::Store(StoreError::Corrupted(Damage::Engine(_)))) => {}
         other => panic!("expected Corrupted(Engine), got {other:?}"),
     }
     drop(store);

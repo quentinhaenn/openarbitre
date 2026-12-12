@@ -1,4 +1,4 @@
-# OpenArbitre — cadrage
+# Anvil — cadrage
 
 Décisions du 2026-11-02, complétées le 2026-12-05. Un socle local-first en Rust, trois modules : **planning**, **decision diff** et **agents**.
 
@@ -22,7 +22,7 @@ Les modules dépendent du socle seul, jamais l'un de l'autre. **Ordre de dévelo
 ## Stack
 
 - **Rust** partout (back, socle, CLI, MCP).
-- **Front Rust compilé en WebAssembly avec Leptos**, livré en **PWA** (ordinateur et téléphone, sans store). Tauri plus tard pour une app installable, même interface.
+- **Front React et TypeScript** (`docs/decisions/ST-45-interface-stack.md`), livré en **PWA** (ordinateur et téléphone, sans store). Tauri plus tard pour une app installable, même interface.
 - Analyse de code (decision diff) : tree-sitter et le parseur de Ruff, tous deux en Rust.
 
 ## Module planning — besoin
@@ -44,7 +44,7 @@ Reprend le plan « Startup decision diff » du 2026-10-02 : relire les arbitrage
 
 - GitHub, **public dès le premier commit**, licence **Apache 2.0**. Fonctions Enterprise (auto-hébergement, graphe multi-dépôts, export de preuves) hors du dépôt public.
 - Détection de secrets dès le premier commit (pre-commit + push protection GitHub).
-- Commande courte : `arbitre plan`, `arbitre diff`.
+- Commande courte : `anvil plan`, `anvil diff`.
 
 ## Ouvert
 

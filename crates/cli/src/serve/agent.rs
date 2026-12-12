@@ -1,12 +1,12 @@
-//! The per-user launchd agent that runs `arbitre serve` (ST-35 T-10, RG-ST35-4.4, 5.1, 5.2).
+//! The per-user launchd agent that runs `anvil serve` (ST-35 T-10, RG-ST35-4.4, 5.1, 5.2).
 //! The plist text is pure; `launchctl` is a command passed in. Rationale: the decision record.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use arbitre_core::{ActionError, Value};
+use anvil_core::{ActionError, Value};
 
-pub const LABEL: &str = "dev.openarbitre.serve";
+pub const LABEL: &str = "dev.anvil.serve";
 
 /// The machine the agent is installed on: everything the functions read from the system.
 pub struct Host<'a> {
@@ -25,7 +25,7 @@ impl Host<'_> {
     }
 
     pub fn log_path(&self) -> PathBuf {
-        self.home.join("Library/Logs/arbitre-serve.log")
+        self.home.join("Library/Logs/anvil-serve.log")
     }
 }
 
@@ -39,7 +39,7 @@ fn xml(s: &str) -> String {
 pub fn plist(binary: &Path, port: u16, store_env: Option<&Path>, path: &str, log: &Path) -> String {
     let s = |v: &str| format!("<string>{}</string>", xml(v));
     let store = store_env.map_or(String::new(), |p| {
-        format!("<key>ARBITRE_STORE</key>{}", s(&p.to_string_lossy()))
+        format!("<key>ANVIL_STORE</key>{}", s(&p.to_string_lossy()))
     });
     let env = format!(
         "  <key>EnvironmentVariables</key>\n  <dict><key>PATH</key>{}{store}</dict>\n",
@@ -151,7 +151,7 @@ pub fn install(host: &Host, i: &Install) -> Result<Value, ActionError> {
     if host.os != "macos" {
         return Err(ActionError::refusal(
             "unsupported_system",
-            "serve install needs macOS; run arbitre serve by hand",
+            "serve install needs macOS; run anvil serve by hand",
         ));
     }
     if !i.web_src.join("index.html").is_file() {
@@ -212,19 +212,19 @@ mod tests {
     fn the_agent_definition_is_exactly_this_text() {
         // INV-ST35-8: RunAtLoad, restart on failure only and throttled, background, low I/O
         let got = plist(
-            Path::new("/opt/arbitre"),
+            Path::new("/opt/anvil"),
             8406,
             None,
             "/usr/bin:/opt/homebrew/bin",
-            Path::new("/Users/q/Library/Logs/arbitre-serve.log"),
+            Path::new("/Users/q/Library/Logs/anvil-serve.log"),
         );
         let want = r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>dev.openarbitre.serve</string>
+  <key>Label</key><string>dev.anvil.serve</string>
   <key>ProgramArguments</key>
-  <array><string>/opt/arbitre</string><string>serve</string><string>--port</string><string>8406</string></array>
+  <array><string>/opt/anvil</string><string>serve</string><string>--port</string><string>8406</string></array>
   <key>EnvironmentVariables</key>
   <dict><key>PATH</key><string>/usr/bin:/opt/homebrew/bin</string></dict>
   <key>RunAtLoad</key><true/>
@@ -233,8 +233,8 @@ mod tests {
   <key>ThrottleInterval</key><integer>30</integer>
   <key>ProcessType</key><string>Background</string>
   <key>LowPriorityIO</key><true/>
-  <key>StandardOutPath</key><string>/Users/q/Library/Logs/arbitre-serve.log</string>
-  <key>StandardErrorPath</key><string>/Users/q/Library/Logs/arbitre-serve.log</string>
+  <key>StandardOutPath</key><string>/Users/q/Library/Logs/anvil-serve.log</string>
+  <key>StandardErrorPath</key><string>/Users/q/Library/Logs/anvil-serve.log</string>
 </dict>
 </plist>
 "#;
@@ -251,7 +251,7 @@ mod tests {
             Path::new("/l"),
         );
         assert!(got.contains(
-            "<key>EnvironmentVariables</key>\n  <dict><key>PATH</key><string>/p</string><key>ARBITRE_STORE</key><string>/s/&lt;a&gt;.db</string></dict>"
+            "<key>EnvironmentVariables</key>\n  <dict><key>PATH</key><string>/p</string><key>ANVIL_STORE</key><string>/s/&lt;a&gt;.db</string></dict>"
         ));
         assert!(got.contains("<string>/o&amp;p</string>"));
         assert!(got.contains("<string>9000</string>"));
@@ -271,7 +271,7 @@ mod tests {
 
     #[test]
     fn install_refuses_outside_macos_and_writes_nothing() {
-        let home = std::env::temp_dir().join(format!("arbitre-agent-{}", std::process::id()));
+        let home = std::env::temp_dir().join(format!("anvil-agent-{}", std::process::id()));
         let host = Host {
             os: "linux",
             home: &home,

@@ -4,7 +4,7 @@
 //! objects, category, copy path; the first failure wins. `Gesture::seal` then applies
 //! the facts read from the copy.
 
-use arbitre_core::{ItemType, Recipient, Value, encode};
+use anvil_core::{ItemType, Recipient, Value, encode};
 
 use crate::key::{canonical, invisible, rel_dir, strip_control, text, texts};
 use crate::refusal::*;

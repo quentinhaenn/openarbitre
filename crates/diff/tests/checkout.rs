@@ -5,14 +5,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use arbitre_diff::checkout::{
+use anvil_diff::checkout::{
     blob_at, default_base, has_commit, main_tree, origin_repo, parse_origin, zone_files,
 };
 
 fn tmp(tag: &str) -> PathBuf {
     static N: AtomicU32 = AtomicU32::new(0);
     let p = std::env::temp_dir().join(format!(
-        "arbitre-checkout-t-{}-{}-{tag}",
+        "anvil-checkout-t-{}-{}-{tag}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));

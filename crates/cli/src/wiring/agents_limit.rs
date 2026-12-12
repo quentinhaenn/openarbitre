@@ -1,15 +1,15 @@
-//! Usage readings: report, store, alert, show (ST-43). The rules live in `arbitre_agents::limit`;
+//! Usage readings: report, store, alert, show (ST-43). The rules live in `anvil_agents::limit`;
 //! this file reads, sequences and writes. Specs: `.ctdd/stories/ST-43/`.
 
 use std::collections::BTreeMap;
 
-use arbitre_agents::launcher::Read;
-use arbitre_agents::limit::{
+use anvil_agents::launcher::Read;
+use anvil_agents::limit::{
     Gauge, Reading, Stored, alert_key, event_key, gauge, high_usage, parse_usage, should_store,
     utc_text,
 };
-use arbitre_agents::session::{Alert, State, watched_rules};
-use arbitre_core::{ActionDescriptor, RecordState, Status};
+use anvil_agents::session::{Alert, State, watched_rules};
+use anvil_core::{ActionDescriptor, RecordState, Status};
 
 use super::session::{KEEP_ALERTS, alerts_text, lock, recs, recs_now};
 use super::*;
@@ -160,13 +160,13 @@ async fn present<S: Store>(
 pub(super) async fn quota_mode<S: Store>(
     view: &ModuleStore<'_, S>,
     now: u64,
-) -> Result<arbitre_agents::router::Mode, ActionError> {
+) -> Result<anvil_agents::router::Mode, ActionError> {
     let st = present(view, USAGE, PROVIDER).await?;
     let g = |i: usize| {
         let stored = st.as_ref().and_then(|s| stored_of(s, &WINDOWS[i].1));
         gauge(stored, now)
     };
-    Ok(arbitre_agents::router::mode(g(0), g(1)))
+    Ok(anvil_agents::router::mode(g(0), g(1)))
 }
 
 /// The stored reading of one window; an unreadable one reads as absent.
@@ -336,7 +336,7 @@ pub(super) fn limit_value(open: Option<&(String, u64)>) -> Value {
     }
 }
 
-impl<R: arbitre_core::Repo> Agents<R> {
+impl<R: anvil_core::Repo> Agents<R> {
     /// Reads the conversation of every live session once: a new rejection is recorded and alerted
     /// once, a conversation that moved on closes its open event, an unread one changes nothing
     /// (RG-ST43-3.2, 3.3). Under the launch lock so that two polls never record one event twice.

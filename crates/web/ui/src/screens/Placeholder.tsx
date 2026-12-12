@@ -5,7 +5,7 @@ import type { GreyedId } from '../greyed.ts'
 export function Placeholder({ title, part, also = [] }: { title: string; part: GreyedId; also?: GreyedId[] }) {
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <h1 className="text-2xl font-medium tracking-tight">{title}</h1>
       <NotYet part={part} />
       {also.map((p) => (
         <NotYet key={p} part={p} />

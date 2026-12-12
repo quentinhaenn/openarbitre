@@ -4,7 +4,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use arbitre_core::{Bucket, Dir, EdgeIndex, Store, StoreError};
+use anvil_core::{Bucket, Dir, EdgeIndex, Store, StoreError};
 
 use super::automata::{SEED_FILE, SEED_PROJECT, SEED_SYMBOL, State, context};
 use super::fact::{TRIPLE, decode_triple, record};

@@ -2,9 +2,9 @@
 
 mod common;
 
-use arbitre_core::encode;
-use arbitre_diff::check_snapshot;
-use arbitre_diff::facts::{Reader, Snapshot};
+use anvil_core::encode;
+use anvil_diff::check_snapshot;
+use anvil_diff::facts::{Reader, Snapshot};
 use common::Fake;
 use proptest::prelude::*;
 

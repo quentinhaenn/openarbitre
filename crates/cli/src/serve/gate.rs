@@ -2,11 +2,11 @@
 //! (ST-36 T-5; RG-ST36-4.1 to 4.7, 6.2). First failure wins and writes nothing.
 //! Why each check: `docs/decisions/ST-36-presence.md`.
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Catalog, Category, ForgeKind, ForgeState, PortError, Principal,
     Value, W_MAX, W_MIN,
 };
-use arbitre_sqlite::SqliteStore;
+use anvil_sqlite::SqliteStore;
 
 use super::presence::{get, text, verify_proof};
 use super::routes::{CallFn, Ctx};
@@ -147,7 +147,7 @@ fn fresh(ctx: &Ctx, run: &Run, g: &Gesture, seen: Option<u64>) -> Result<(), Act
     let Some((kind, locator, pinned)) = &g.main else {
         return Ok(());
     };
-    let projects = block_on(arbitre_memory::ops::projects(run.store))?
+    let projects = block_on(anvil_memory::ops::projects(run.store))?
         .map_err(|_| unavailable("the projects could not be read"))?;
     let forge = crate::modules::envforge::environment_of(&g.repo, &projects)
         .and_then(|e| (ctx.forge_for)(e))
@@ -231,9 +231,9 @@ const CARD_ACTIONS: [&str; 7] = [
     "agents.gesture.sub-add",
 ];
 
-/// `arbitre.presence_minutes` takes a whole number of minutes in limits (RG-ST36-6.2).
+/// `anvil.presence_minutes` takes a whole number of minutes in limits (RG-ST36-6.2).
 fn minutes_ok(input: &Value) -> Result<(), ActionError> {
-    if text(input, "key") != Some("arbitre.presence_minutes") {
+    if text(input, "key") != Some("anvil.presence_minutes") {
         return Ok(());
     }
     let v = text(input, "value").unwrap_or_default();
@@ -257,7 +257,7 @@ const TRIAGE: &str = "agents.inbox.triage";
 fn needs_declared_repo(action: &str) -> bool {
     action == STORY || action == TRIAGE
 }
-const PROJECTS: &str = "arbitre.memory.project.list";
+const PROJECTS: &str = "anvil.memory.project.list";
 
 fn same_dir(a: &str, b: &str) -> bool {
     let canon = |p: &str| std::path::Path::new(p).canonicalize().ok();
@@ -265,7 +265,7 @@ fn same_dir(a: &str, b: &str) -> bool {
 }
 
 /// `agents.story.draft` only runs on a repository of a declared project (ST-67, pilot decision
-/// 2026-12-07). `projects`: the answer of `arbitre.memory.project.list`, `None` when the catalogue
+/// 2026-12-07). `projects`: the answer of `anvil.memory.project.list`, `None` when the catalogue
 /// has none; an error or no list refuses (fail closed). The agents module cannot read projects.
 pub fn declared_repo(
     input: &Value,
@@ -460,7 +460,7 @@ pub fn go(ctx: &Ctx, run: &Run, action: &ActionDescriptor, body: &Value) -> Outc
     if action.name == "agents.gesture.grant" {
         let g = card.ok_or_else(|| unavailable("the gesture could not be read"))?;
         grant(ctx, run, id.unwrap_or_default(), &g, body, seen_ver)?;
-    } else if action.name == "arbitre.item.choose"
+    } else if action.name == "anvil.item.choose"
         && let Some(g) = &card
     {
         fresh(ctx, run, g, seen_ver)?;

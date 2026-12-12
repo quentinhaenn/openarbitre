@@ -13,11 +13,11 @@ const PILOT_CALLS: [&[&str]; 6] = [
     &["item", "reopen", "--id", "x"],
     &["item", "choose", "--id", "x", "--option", "a"],
     &["item", "answer", "--id", "x", "--option", "plan:2099-01-01"],
-    &["settings", "set", "--key", "arbitre.x", "--value", "1"],
+    &["settings", "set", "--key", "anvil.x", "--value", "1"],
 ];
 
 fn store(tag: &str) -> PathBuf {
-    let s = tmp(tag).join("arbitre.db");
+    let s = tmp(tag).join("anvil.db");
     let on = |args: &[&str]| run(&mut on(&s, &[], args));
     for m in ["fake-a", "fake-b"] {
         assert_eq!(on(&["module", "enable", "--module", m]).code, 0);

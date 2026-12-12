@@ -5,7 +5,7 @@ import { projectOf } from './roadmap.ts'
 
 export const LEFT = 'agents.roadmap.left'
 export const SET = 'agents.roadmap.dates.set'
-export const FORECAST = 'arbitre.roadmap.forecast'
+export const FORECAST = 'anvil.roadmap.forecast'
 
 export type Counts = { stories: number; tasks: number; gestures: number }
 export type LeftStory = { id: string; title: string; state: string; steps: { name: string; state: string }[]; tasks: { id: string; note: string }[]; gestures: string[] }
@@ -78,7 +78,7 @@ export type FStory = { id: string; epic: string; start?: string; finish?: string
 export type FFinished = { id: string; epic: string; start?: string; finish?: string }
 export type Forecast = { milestones: FMilestone[]; epics: FEpic[]; stories: FStory[]; finished: FFinished[]; assumptions: string[] }
 
-/** The answer of `arbitre.roadmap.forecast` as the screen needs it (ST-86 PR 3). */
+/** The answer of `anvil.roadmap.forecast` as the screen needs it (ST-86 PR 3). */
 export const toForecast = (d: Obj): Forecast => ({
   milestones: list(d, 'milestones').map((m) => ({ milestone: str(m, 'milestone') ?? '', repo: str(m, 'repo') ?? '', target: str(m, 'target'), finish: str(m, 'finish'), verdict: str(m, 'verdict') ?? 'none', slackDays: num(m, 'slack_days'), blockingStory: str(m, 'blocking_story'), estimate: str(m, 'estimate') ?? 'plan', flags: strings(m, 'flags') })),
   epics: list(d, 'epics').map((e) => ({ name: str(e, 'name') ?? '', alert: str(e, 'alert'), end: str(e, 'end') })),

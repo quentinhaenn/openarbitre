@@ -1,6 +1,6 @@
 //! ST-105 T-2 (CASE-105-4): `principal_of` maps each surface's author and session.
 
-use arbitre_core::{Author, Principal};
+use anvil_core::{Author, Principal};
 
 use super::principal_of;
 
@@ -32,26 +32,24 @@ fn principal_of_maps_surfaces() {
 mod sandbox_cut {
     use std::collections::BTreeSet;
 
-    use arbitre_core::{ActionDescriptor, Author, LoggedAs, Principal, Schema};
+    use anvil_core::{ActionDescriptor, Author, LoggedAs, Principal, Schema};
 
     use crate::call::execute;
     use crate::clock::SystemClock;
 
-    fn run(name: &str, sandbox: bool) -> Result<arbitre_core::Value, arbitre_core::ActionError> {
-        let dir = std::env::temp_dir().join(format!(
-            "arbitre-cut-{name}-{sandbox}-{}",
-            std::process::id()
-        ));
+    fn run(name: &str, sandbox: bool) -> Result<anvil_core::Value, anvil_core::ActionError> {
+        let dir =
+            std::env::temp_dir().join(format!("anvil-cut-{name}-{sandbox}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let db = if sandbox {
             assert_eq!(
                 crate::sandbox::run(&["init", "--store", dir.to_str().unwrap()]),
                 0
             );
-            dir.join("arbitre.db")
+            dir.join("anvil.db")
         } else {
             std::fs::create_dir_all(&dir).unwrap();
-            dir.join("arbitre.db")
+            dir.join("anvil.db")
         };
         let store = crate::store::open(&db).unwrap();
         let action = ActionDescriptor {
@@ -66,7 +64,7 @@ mod sandbox_cut {
         };
         execute(
             &action,
-            arbitre_core::Value::Object(Default::default()),
+            anvil_core::Value::Object(Default::default()),
             Author::System,
             Principal::LocalCli,
             &crate::modules::all(),

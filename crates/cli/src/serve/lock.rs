@@ -1,6 +1,6 @@
 //! Screen lock reader (ST-36 T-4, RG-ST36-3.2, D-2, D-10): read on demand, never watched here.
 
-use arbitre_core::Lock;
+use anvil_core::Lock;
 
 /// The lock state now; anything but macOS, or an unreadable session, is `Unreadable`.
 pub fn read() -> Lock {
@@ -16,7 +16,7 @@ pub fn reader(sandbox: bool) -> fn() -> Lock {
 mod imp {
     use std::ffi::{c_char, c_void};
 
-    use arbitre_core::Lock;
+    use anvil_core::Lock;
 
     const UTF8: u32 = 0x0800_0100;
 
@@ -73,7 +73,7 @@ mod imp {
 
 #[cfg(not(target_os = "macos"))]
 mod imp {
-    use arbitre_core::Lock;
+    use anvil_core::Lock;
 
     pub fn read() -> Lock {
         Lock::Unreadable

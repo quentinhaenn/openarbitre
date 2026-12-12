@@ -4,7 +4,7 @@
 use std::io::Read;
 use std::time::Duration;
 
-use arbitre_core::{ActionError, Principal, Value};
+use anvil_core::{ActionError, Principal, Value};
 
 use super::expose::{self, Kind};
 use super::gate::Run;
@@ -48,7 +48,7 @@ fn allowed(run: &Run) -> Vec<String> {
         (run.call)(a, none, Principal::Pilot, run.modules, run.store).ok()
     };
     let mut dirs = Vec::new();
-    if let Some(v) = read("arbitre.project.list")
+    if let Some(v) = read("anvil.project.list")
         && let Some(Value::List(ps)) = get(&v, "projects")
     {
         ps.iter()

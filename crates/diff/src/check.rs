@@ -27,7 +27,7 @@ pub fn prepare(
 /// The report when nothing is declared (RG-ST22-3.1).
 pub fn nothing_declared() -> Report {
     Report {
-        note: Some("no invariant declared; write them in .arbitre/invariants.toml".into()),
+        note: Some("no invariant declared; write them in .anvil/invariants.toml".into()),
         ..Report::default()
     }
 }
@@ -244,7 +244,7 @@ fn suspect(invariants: &Invariants, modules: &[QName]) -> Vec<Suspect> {
     out
 }
 
-const NEXT_STEP: &str = "check the file by hand, then add a [[bypass]] for this file and invariant in .arbitre/invariants.toml";
+const NEXT_STEP: &str = "check the file by hand, then add a [[bypass]] for this file and invariant in .anvil/invariants.toml";
 
 fn unreadable_and_bypassed(
     invariants: &Invariants,

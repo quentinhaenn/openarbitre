@@ -3,7 +3,7 @@
 
 use std::io::{BufRead, Write};
 
-use arbitre_core::document;
+use anvil_core::document;
 use serde_json::{Value as Json, json};
 
 use super::call::{self, to_json};
@@ -66,7 +66,7 @@ impl Server<'_> {
                 Ok(json!({
                     "protocolVersion": version,
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "arbitre", "version": env!("CARGO_PKG_VERSION")},
+                    "serverInfo": {"name": "anvil", "version": env!("CARGO_PKG_VERSION")},
                 }))
             }
             "ping" => Ok(json!({})),

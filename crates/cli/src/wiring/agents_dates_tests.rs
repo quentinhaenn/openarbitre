@@ -377,7 +377,7 @@ fn the_repository_pair_is_refused() {
 #[test]
 fn the_action_is_pilot_only_and_mutating() {
     let f = fx("dates-pilot");
-    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&f.agents);
+    let all = Module::<anvil_sqlite::SqliteStore>::actions(&f.agents);
     let a = all.iter().find(|a| a.name == SET).unwrap();
     assert_eq!((a.pilot_only, a.mutating), (true, true));
 }

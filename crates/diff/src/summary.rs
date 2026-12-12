@@ -2,9 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use arbitre_core::{Property, Schema, Value, decode, encode};
-use arbitre_ctdd::contract::{Contract, compile_contract, untested};
-use arbitre_ctdd::lock::Sealed;
+use anvil_core::{Property, Schema, Value, decode, encode};
+use anvil_ctdd::contract::{Contract, compile_contract, untested};
+use anvil_ctdd::lock::Sealed;
 
 use crate::checkout;
 use crate::extract::{Category, Coverage, Risk};
@@ -61,7 +61,7 @@ impl SummaryDecision {
         files.sort();
         let mut parts = vec![self.category.as_str().to_string(), self.summary.clone()];
         parts.extend(files);
-        arbitre_codegraph::rust::items::sha256_hex(parts.join("\n").as_bytes())[..16].to_string()
+        anvil_codegraph::rust::items::sha256_hex(parts.join("\n").as_bytes())[..16].to_string()
     }
 }
 
@@ -458,7 +458,7 @@ pub fn from_report(
 }
 
 /// The specs of `laws/*.spec` in the tree `sha`, by domain path.
-fn specs_of(root: &std::path::Path, sha: &str) -> BTreeMap<String, arbitre_ctdd::spec::Spec> {
+fn specs_of(root: &std::path::Path, sha: &str) -> BTreeMap<String, anvil_ctdd::spec::Spec> {
     let paths = checkout::tree_files(root, sha).unwrap_or_default();
     let is_spec = |p: &&String| {
         p.strip_prefix("laws/")
@@ -469,7 +469,7 @@ fn specs_of(root: &std::path::Path, sha: &str) -> BTreeMap<String, arbitre_ctdd:
         .filter(is_spec)
         .filter_map(|p| {
             let text = checkout::blob_at(root, sha, p).ok()??;
-            Some((p.clone(), arbitre_ctdd::spec::parse(&text).ok()?))
+            Some((p.clone(), anvil_ctdd::spec::parse(&text).ok()?))
         })
         .collect()
 }
@@ -479,7 +479,7 @@ fn checks_in(
     root: &std::path::Path,
     sha: &str,
     checks: &[String],
-    index: &dyn Fn(&str) -> arbitre_codegraph::FileIndex,
+    index: &dyn Fn(&str) -> anvil_codegraph::FileIndex,
 ) -> Vec<Sealed> {
     let Ok(tree) = checkout::read_tree(root, sha) else {
         return Vec::new();
@@ -514,12 +514,12 @@ fn checks_in(
 pub fn untested_rules(
     root: &std::path::Path,
     (base, head): (&str, &str),
-    index: &dyn Fn(&str) -> arbitre_codegraph::FileIndex,
+    index: &dyn Fn(&str) -> anvil_codegraph::FileIndex,
 ) -> Vec<String> {
     let (before, after) = (specs_of(root, base), specs_of(root, head));
     let mut rules = Vec::new();
     for path in before.keys().chain(after.keys()).collect::<BTreeSet<_>>() {
-        let none = arbitre_ctdd::spec::Spec::default();
+        let none = anvil_ctdd::spec::Spec::default();
         let c = compile_contract(
             before.get(path).unwrap_or(&none),
             after.get(path).unwrap_or(&none),

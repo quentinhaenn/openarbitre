@@ -2,7 +2,7 @@
 
 mod common;
 
-use arbitre_codegraph::QueryError;
+use anvil_codegraph::QueryError;
 use common::{A_RS, B_RS, fixture};
 
 fn read(path: &str) -> Option<String> {

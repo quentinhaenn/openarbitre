@@ -5,7 +5,7 @@ use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use arbitre_core::{
+use anvil_core::{
     ActionError, Actor, Change, Item, ItemOp, ItemType, RecordState, StoredStatus, Value, may_edit,
 };
 
@@ -372,7 +372,7 @@ pub fn resolve<'a>(prefix: &str, items: &'a [Item]) -> Result<&'a Item, ActionEr
         .iter()
         .filter(|i| {
             crate::is_work(i)
-                && i.recipient == arbitre_core::Recipient::Pilot
+                && i.recipient == anvil_core::Recipient::Pilot
                 && i.stored != StoredStatus::Deleted
                 && i.id.starts_with(prefix)
         })

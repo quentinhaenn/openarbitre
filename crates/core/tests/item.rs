@@ -2,7 +2,7 @@
 //! (specs RG-STA1-1.1 to 1.9, 4.1, 6.1, 6.2; matrices US-1, US-4, US-6).
 mod support;
 
-use arbitre_core::*;
+use anvil_core::*;
 use support::items::*;
 use support::stamp;
 
@@ -40,7 +40,7 @@ fn creator_texts() {
     for (c, s) in [
         (module("plan"), "plan"),
         (Creator::User, "user"),
-        (Creator::Foundation, "arbitre"),
+        (Creator::Foundation, "anvil"),
         (Creator::Source("jira".into()), "source:jira"),
     ] {
         assert_eq!((c.as_text().as_str(), Creator::parse(s)), (s, Some(c)));

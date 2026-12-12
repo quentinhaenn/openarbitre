@@ -3,7 +3,7 @@
 
 use std::collections::VecDeque;
 
-use arbitre_core::Authenticator;
+use anvil_core::Authenticator;
 use p256::ecdsa::signature::Verifier;
 use p256::ecdsa::{Signature, VerifyingKey};
 use p256::pkcs8::DecodePublicKey;

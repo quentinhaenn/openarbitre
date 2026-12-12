@@ -1,11 +1,11 @@
-//! ST-49 T-4: `arbitre project list` through the real binary (matrix rows 1 to 5, 7, 10, 12 to 14,
+//! ST-49 T-4: `anvil project list` through the real binary (matrix rows 1 to 5, 7, 10, 12 to 14,
 //! 16, 18 to 22, 25; row 27 is unit-tested, no surface deposits an unverified request that names a session; INV-ST49-2 to 5, PROP-ST49-1, 2).
 mod support;
 
 use std::time::Instant;
 
-use arbitre_core::{Author, Change, LocalChange, RecordId, Store, ready};
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_core::{Author, Change, LocalChange, RecordId, Store, ready};
+use anvil_sqlite::{Options, SqliteStore};
 use serde_json::Value as Json;
 use support::memory::*;
 use support::*;
@@ -14,8 +14,8 @@ type Vars = Vec<(String, String)>;
 
 fn proven(id: &str, token: &str) -> Vars {
     vec![
-        ("ARBITRE_SESSION".into(), id.into()),
-        ("ARBITRE_SESSION_TOKEN".into(), token.into()),
+        ("ANVIL_SESSION".into(), id.into()),
+        ("ANVIL_SESSION_TOKEN".into(), token.into()),
     ]
 }
 
@@ -239,7 +239,7 @@ fn a_bound_session_reads_its_own_project_only() {
     assert_eq!(d["reason"], "no_project_for_this_repository");
     assert!(d.get("unassigned").is_none());
 
-    let unlaunched = vec![("ARBITRE_SESSION".to_string(), "nobody".to_string())];
+    let unlaunched = vec![("ANVIL_SESSION".to_string(), "nobody".to_string())];
     let d = list(&f, &unlaunched);
     assert_eq!(d["projects"].as_array().unwrap().len(), 2, "row 20");
 }

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use std::collections::BTreeSet;
 
-use arbitre_core::{
+use anvil_core::{
     ApplyError, Author, Cause, Change, ClockState, Damage, DeviceId, Field, FieldValue, Hit,
     LocalChange, Position, Received, RecordId, RecordState, Report, Seen, Stamp, Store, StoreError,
     TargetKind, TextIndex, TextQuery, Watermark, Write, rebuild, receive, reserve, stamp_local,
@@ -62,8 +62,8 @@ pub struct SqliteStore {
     edge_work: std::cell::Cell<usize>,
 }
 
-/// `PRAGMA application_id` of a store ("ARBT").
-const APP_ID: i32 = 0x4152_4254;
+/// `PRAGMA application_id` of a store ("ANVL").
+const APP_ID: i32 = 0x414E_564C;
 /// Layout version supported (`PRAGMA user_version`).
 const VERSION: u32 = 1;
 const TABLES: [&str; 4] = ["device", "seen", "watermarks", "writes"];
@@ -808,20 +808,20 @@ impl Store for SqliteStore {
     }
 }
 
-impl arbitre_core::EdgeIndex for SqliteStore {
+impl anvil_core::EdgeIndex for SqliteStore {
     async fn next(
         &self,
-        bucket: &arbitre_core::Bucket<'_>,
-        after: Option<&arbitre_core::Row>,
-    ) -> Result<Option<arbitre_core::Row>, StoreError> {
+        bucket: &anvil_core::Bucket<'_>,
+        after: Option<&anvil_core::Row>,
+    ) -> Result<Option<anvil_core::Row>, StoreError> {
         self.read(|tx| edge::next(tx, bucket, after))
     }
 
-    async fn node_info(&self, id: &str) -> Result<Option<arbitre_core::NodeInfo>, StoreError> {
+    async fn node_info(&self, id: &str) -> Result<Option<anvil_core::NodeInfo>, StoreError> {
         self.read(|tx| edge::node_info(tx, id))
     }
 
-    async fn violations(&self) -> Result<Vec<arbitre_core::Violation>, StoreError> {
+    async fn violations(&self) -> Result<Vec<anvil_core::Violation>, StoreError> {
         self.read(|tx| edge::violations(tx, self.device))
     }
 

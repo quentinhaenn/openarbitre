@@ -3,7 +3,7 @@
 #[path = "support/common.rs"]
 mod common;
 
-use arbitre_core::{
+use anvil_core::{
     Author, Change, LocalChange, RecordId, Store, TextIndex, TextQuery, Value, encode, kg, ready,
 };
 use common::{fresh_dir, open};
@@ -13,7 +13,7 @@ const P: &str = r#"["employer","P"]"#;
 fn put(out: &mut Vec<LocalChange>, cat: &str, id: &str, field: &str, v: Value) {
     out.push(LocalChange {
         record: RecordId {
-            module: "arbitre".into(),
+            module: "anvil".into(),
             category: cat.into(),
             id: id.into(),
         },
@@ -36,7 +36,7 @@ fn node(id: &str, scope: &str, statement: &str) -> Vec<LocalChange> {
         kg::NODE,
         id,
         kg::SCOPE,
-        arbitre_core::decode(scope).unwrap(),
+        anvil_core::decode(scope).unwrap(),
     );
     put(
         &mut out,
@@ -49,7 +49,7 @@ fn node(id: &str, scope: &str, statement: &str) -> Vec<LocalChange> {
 }
 
 fn hits(
-    st: &arbitre_sqlite::SqliteStore,
+    st: &anvil_sqlite::SqliteStore,
     partition: &str,
     text: &str,
     withdrawn: bool,

@@ -5,7 +5,7 @@ mod structure;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use arbitre_codegraph::{FileIndex, extract_rust, rust::parse};
+use anvil_codegraph::{FileIndex, extract_rust, rust::parse};
 
 use crate::facts::{
     Extraction, Location, QName, Reader, Reference, Scope, Snapshot, Structure, Typed, Unreadable,

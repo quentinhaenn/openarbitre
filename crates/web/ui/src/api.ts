@@ -1,4 +1,4 @@
-// Client of `arbitre serve`: result documents (ST-03 shape) and the three kinds of route. No rule here.
+// Client of `anvil serve`: result documents (ST-03 shape) and the three kinds of route. No rule here.
 
 
 export type Obj = Record<string, unknown>
@@ -77,7 +77,7 @@ export function callOf(url: string, init?: RequestInit): Call | null {
 async function send(url: string, init: RequestInit = {}): Promise<Result> {
   const c = callOf(url, init)
   if (c) observer?.(c)
-  const headers = { ...(init.headers as Record<string, string> | undefined), ...(secret ? { 'X-Arbitre-Presence': secret } : {}) }
+  const headers = { ...(init.headers as Record<string, string> | undefined), ...(secret ? { 'X-Anvil-Presence': secret } : {}) }
   let text: string
   try {
     text = await (await fetch(url, { ...init, headers })).text()

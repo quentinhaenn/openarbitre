@@ -3,7 +3,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use arbitre_core::Principal;
+use anvil_core::Principal;
 
 use super::{Refusal, Scope};
 

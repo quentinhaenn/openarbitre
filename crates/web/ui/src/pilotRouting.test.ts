@@ -6,7 +6,7 @@ import { pilotOnlyOf, post, read, setPilotOnly, setSecret } from './api.ts'
 const seen: { url: string; body?: string; header?: string }[] = []
 Object.assign(globalThis, {
   fetch: async (url: string, init?: RequestInit) => {
-    seen.push({ url, body: init?.body as string | undefined, header: (init?.headers as Record<string, string> | undefined)?.['X-Arbitre-Presence'] })
+    seen.push({ url, body: init?.body as string | undefined, header: (init?.headers as Record<string, string> | undefined)?.['X-Anvil-Presence'] })
     return new Response(JSON.stringify({ ok: true, data: {} }))
   },
 })
@@ -43,5 +43,5 @@ test('the_pilot_only_fixture_files_are_routed', () => {
   const names = readdirSync(dir).filter((f) => f.endsWith('.txt')).flatMap((f) =>
     readFileSync(new URL(f, dir), 'utf8').split('\n').map((l) => l.replace(/#.*/, '').trim()).filter(Boolean))
   const set = pilotOnlyOf({ actions: names.map((name) => ({ name, pilot_only: true })) })
-  for (const n of ['agents.gesture.grant', 'inbox.accept', 'arbitre.kg.question.answer', 'prs.merge']) assert.ok(set.includes(n), n)
+  for (const n of ['agents.gesture.grant', 'inbox.accept', 'anvil.kg.question.answer', 'prs.merge']) assert.ok(set.includes(n), n)
 })

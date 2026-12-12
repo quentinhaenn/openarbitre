@@ -1,10 +1,10 @@
 # ST-49 zones: format in CONTRIBUTING.md. A file not listed gets Full.
 # Full (by omission): crates/memory/src/*.rs (membership.rs, the pure rule).
 Std = [
-  "crates/cli/src/wiring/arbitre_project.rs",
-  "crates/cli/src/wiring/arbitre.rs",
+  "crates/cli/src/wiring/anvil_project.rs",
+  "crates/cli/src/wiring/anvil.rs",
   "crates/cli/src/wiring/agents.rs",
-  "crates/cli/src/wiring/arbitre_memory.rs",
+  "crates/cli/src/wiring/anvil_memory.rs",
 ]
 Gen = [
   "crates/web/ui/src/projects.ts",

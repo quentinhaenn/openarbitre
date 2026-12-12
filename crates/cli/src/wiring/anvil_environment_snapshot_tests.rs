@@ -1,7 +1,7 @@
 //! ST-180: a change of the calendar bindings drops the calendar snapshot (R-SNAP-8).
 
-use arbitre_core::{Author, Change, ModuleStore, Principal, SimClock, Value, ready};
-use arbitre_plan::calsnap;
+use anvil_core::{Author, Change, ModuleStore, Principal, SimClock, Value, ready};
+use anvil_plan::calsnap;
 
 use super::*;
 use crate::modules::snapshot;
@@ -14,7 +14,7 @@ struct Fx {
 }
 
 fn fx(tag: &str) -> Fx {
-    let dir = std::env::temp_dir().join(format!("arbitre-envsnap-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-envsnap-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
     Fx {

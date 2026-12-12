@@ -1,7 +1,7 @@
 //! ST-38a T-1: the pure session rules, with literal values (specs RG-ST38a-1.x to 3.1).
 
-use arbitre_agents::launcher::{Capability, Observation, ReadError, SimLauncher};
-use arbitre_agents::session::*;
+use anvil_agents::launcher::{Capability, Observation, ReadError, SimLauncher};
+use anvil_agents::session::*;
 use proptest::prelude::*;
 
 const ALL: [State; 6] = [
@@ -96,7 +96,7 @@ fn obs(tool_ref: &str, (status, state, waiting): (&str, &str, &str)) -> Observat
     let some = |s: &str| (!s.is_empty()).then(|| s.to_string());
     Observation {
         tool_ref: tool_ref.into(),
-        name: format!("oa-{tool_ref}"),
+        name: format!("an-{tool_ref}"),
         status: some(status),
         state: some(state),
         waiting_for: some(waiting),
@@ -241,7 +241,7 @@ fn a_missing_capability_marks_its_rule_watched_with_a_reason() {
     use Capability::*;
     // nothing lacks but `ReplyToBusy`, which no launcher has (ST-38b RG-ST38b-3.8)
     let sim_all = SimLauncher::new();
-    let all = arbitre_agents::launcher::Launcher::capabilities(&sim_all);
+    let all = anvil_agents::launcher::Launcher::capabilities(&sim_all);
     let busy = watched_rules(&all, false, false);
     assert_eq!(
         busy.iter().map(|w| w.rule).collect::<Vec<_>>(),
@@ -329,7 +329,7 @@ fn names_paths_and_branches() {
         assert!(!valid_name(bad), "{bad:?}");
     }
     assert_eq!(copy_path("/d", "c-1", "s-ab"), "/d/worktrees/c-1/s-ab");
-    assert_eq!(branch_name("c-1", "s-ab"), "oa/c-1/s-ab");
+    assert_eq!(branch_name("c-1", "s-ab"), "an/c-1/s-ab");
     assert_ne!(copy_path("/d", "c", "s-1"), copy_path("/d", "c", "s-2"));
     assert_ne!(branch_name("c", "s-1"), branch_name("c", "s-2"));
 }
@@ -355,7 +355,7 @@ fn the_launch_message_gains_the_memory_line_only_with_the_capability_and_a_promp
     assert_eq!(MEMORY_LINE.lines().count(), 1, "one line");
     assert_eq!(
         MEMORY_LINE,
-        "OpenArbitre shares what this project knows through the `arbitre kg` tools (search, read, context-for, node add, link); `arbitre kg context-for` gives what is known around a file. As you work, record findings, decisions and conventions with `arbitre kg node add`, linked to the files they concern."
+        "Anvil shares what this project knows through the `anvil kg` tools (search, read, context-for, node add, link); `anvil kg context-for` gives what is known around a file. As you work, record findings, decisions and conventions with `anvil kg node add`, linked to the files they concern."
     );
 }
 

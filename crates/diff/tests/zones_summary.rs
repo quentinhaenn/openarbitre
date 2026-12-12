@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use arbitre_codegraph::extract_rust;
-use arbitre_diff::summarize_with;
-use arbitre_diff::zones::Zone;
+use anvil_codegraph::extract_rust;
+use anvil_diff::summarize_with;
+use anvil_diff::zones::Zone;
 
 const ZONES: &str = ".ctdd/stories/ST-01/zones.toml";
 const STORY: &str = ".ctdd/stories/ST-02/zones.toml";
@@ -17,7 +17,7 @@ const FULL_PATHS: &str = "scripts/full-paths.toml";
 fn repo(tag: &str) -> PathBuf {
     static N: AtomicU32 = AtomicU32::new(0);
     let d = std::env::temp_dir().join(format!(
-        "arbitre-zones-{}-{}-{tag}",
+        "anvil-zones-{}-{}-{tag}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));

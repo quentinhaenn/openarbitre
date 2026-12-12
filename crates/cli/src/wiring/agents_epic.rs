@@ -4,9 +4,9 @@
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 
-use arbitre_agents::key;
-use arbitre_agents::resource::same_path;
-use arbitre_core::{RecordState, Status, decode};
+use anvil_agents::key;
+use anvil_agents::resource::same_path;
+use anvil_core::{RecordState, Status, decode};
 
 use super::session::lock;
 use super::*;
@@ -314,7 +314,7 @@ fn check_deps(
                 .collect(),
         );
     }
-    if let Some(c) = arbitre_agents::forecast::find_cycle(&deps) {
+    if let Some(c) = anvil_agents::forecast::find_cycle(&deps) {
         let names: Vec<&str> = c.iter().map(|&i| ids[i].as_str()).collect();
         return Err(ActionError::refusal(
             "deps_cycle",
@@ -530,7 +530,7 @@ fn epic_row(name: &str, project: &str, e: &Epic, progress: &Progress, sizes: &Si
     object(f)
 }
 
-impl<R: arbitre_core::Repo> Agents<R> {
+impl<R: anvil_core::Repo> Agents<R> {
     pub(super) async fn epic_action<S: Store>(
         &self,
         name: &str,

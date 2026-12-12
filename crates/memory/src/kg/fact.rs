@@ -5,7 +5,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use arbitre_core::{
+use anvil_core::{
     Author, Change, LocalChange, Principal, RecordId, RecordState, Status, Store, Value, decode,
     encode,
 };
@@ -290,7 +290,7 @@ pub async fn write<S: Store>(
     pt: u64,
     facts: &[Fact],
     author: Author,
-) -> Result<(), arbitre_core::ApplyError> {
+) -> Result<(), anvil_core::ApplyError> {
     let all: Vec<LocalChange> = facts.iter().flat_map(|f| changes(f, author)).collect();
     store.apply_local(pt, &all).await.map(|_| ())
 }

@@ -1,9 +1,9 @@
-use arbitre_ctdd::Diagnostic;
-use arbitre_ctdd::ast::{
+use anvil_ctdd::Diagnostic;
+use anvil_ctdd::ast::{
     CmpOp, DeadlineArg, DeadlineKind, Expr, Law, Operand, Rigor, RuleKind, TrItem, When,
 };
-use arbitre_ctdd::lex::Lit;
-use arbitre_ctdd::parse::parse;
+use anvil_ctdd::lex::Lit;
+use anvil_ctdd::parse::parse;
 
 const PRICING: &str = include_str!("laws/pricing.law");
 const CHANTIER: &str = include_str!("laws/chantier.law");

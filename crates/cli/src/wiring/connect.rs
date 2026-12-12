@@ -7,7 +7,7 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use arbitre_prs::login_ok;
+use anvil_prs::login_ok;
 use serde_json::Value;
 
 const LOGIN: [&str; 6] = [

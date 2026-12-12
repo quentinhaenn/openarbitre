@@ -3,14 +3,14 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use arbitre_agents::chantier::Chantier;
-use arbitre_agents::pack::{Pack, render};
-use arbitre_agents::sheet::parse_sheet;
-use arbitre_core::scope_key;
-use arbitre_ctdd::lock::Lock;
-use arbitre_diff::checkout;
-use arbitre_memory::kg::context::Freshness;
-use arbitre_memory::kg::validate::Facts;
+use anvil_agents::chantier::Chantier;
+use anvil_agents::pack::{Pack, render};
+use anvil_agents::sheet::parse_sheet;
+use anvil_core::scope_key;
+use anvil_ctdd::lock::Lock;
+use anvil_diff::checkout;
+use anvil_memory::kg::context::Freshness;
+use anvil_memory::kg::validate::Facts;
 
 use super::chantier::reads_of;
 use crate::modules::foundation::kg::{CodeAnchors, StoreFacts};
@@ -77,7 +77,7 @@ fn tests(i: &Inputs, lock: &Lock) -> Result<String, ()> {
     for s in &lock.tests {
         let (path, id) = s.symbol.split_once('#').ok_or(())?;
         let text = (i.read)(path).ok_or(())?;
-        let sym = arbitre_codegraph::extract_rust(&text)
+        let sym = anvil_codegraph::extract_rust(&text)
             .symbols
             .into_iter()
             .find(|x| x.symbol_id == id)
@@ -95,11 +95,11 @@ fn spec(specs: &[String], cited: &BTreeSet<&str>) -> Result<String, ()> {
         return Ok(out);
     }
     for text in specs {
-        let mut s = arbitre_ctdd::spec::parse(text).map_err(drop)?;
+        let mut s = anvil_ctdd::spec::parse(text).map_err(drop)?;
         s.rules.retain(|r| cited.contains(r.id.as_str()));
         if !s.rules.is_empty() {
             (s.explored, s.terminals) = (vec![], vec![]);
-            out.push_str(&arbitre_ctdd::spec::print(&s));
+            out.push_str(&anvil_ctdd::spec::print(&s));
         }
     }
     Ok(out)
@@ -117,7 +117,7 @@ fn code(i: &Inputs, files: &[&str]) -> Result<String, ()> {
         let body = if i.created.iter().any(|c| c == f) {
             text
         } else {
-            let index = arbitre_codegraph::extract_rust(&text);
+            let index = anvil_codegraph::extract_rust(&text);
             let sigs: Vec<&str> = index
                 .symbols
                 .iter()
@@ -178,12 +178,12 @@ pub(super) fn pack_for(
 
 /// `context_for` over the files, in the repo's own project only (RG-139-6); no store or project gives no line.
 fn memory_lines(store: &Path, repo: &Path, files: &[String]) -> Result<Vec<String>, String> {
-    let err = |e: arbitre_core::ActionError| format!("{e:?}");
+    let err = |e: anvil_core::ActionError| format!("{e:?}");
     let Some(db) = open_existing(store).map_err(err)? else {
         return Ok(vec![]);
     };
     let here = repo.to_string_lossy();
-    let projects = wait(arbitre_memory::ops::projects(&db)).map_err(err)?;
+    let projects = wait(anvil_memory::ops::projects(&db)).map_err(err)?;
     let Some(p) = projects
         .iter()
         .find(|p| p.repos.iter().any(|r| same_dir(r, &here)))
@@ -207,7 +207,7 @@ fn memory_lines(store: &Path, repo: &Path, files: &[String]) -> Result<Vec<Strin
     let seeds: Vec<String> = files.iter().map(|f| format!("file:{me}:{f}")).collect();
     let readable = [scope_key(&p.environment, Some(&p.name))];
     let anchors = CodeAnchors::new(repos);
-    let picks = wait(arbitre_memory::kg::context::context_for(
+    let picks = wait(anvil_memory::kg::context::context_for(
         &db,
         &readable,
         &anchors,

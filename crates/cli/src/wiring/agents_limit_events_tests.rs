@@ -2,9 +2,9 @@
 //! 5). A `SimLauncher` plays the transcript; sessions are planted. The real binary and a real
 //! transcript are in `crates/cli/tests/agents_session.rs`.
 
-use arbitre_agents::launcher::{LaunchSpec, Launcher, SimLauncher};
-use arbitre_agents::limit::LimitFact;
-use arbitre_core::{Author, SimForge, SimRepo};
+use anvil_agents::launcher::{LaunchSpec, Launcher, SimLauncher};
+use anvil_agents::limit::LimitFact;
+use anvil_core::{Author, SimForge, SimRepo};
 
 use super::super::chantier::tests::{Fx, fx, val};
 use super::*;
@@ -44,7 +44,7 @@ impl W {
 
     /// A started session the tool lists; `state` as the poll stored it, the conversation id set.
     fn session(&self, id: &str, state: &str) {
-        let name = format!("oa-{id}");
+        let name = format!("an-{id}");
         let spec = LaunchSpec {
             name: name.clone(),
             copy: "/c".into(),
@@ -67,7 +67,7 @@ impl W {
     }
 
     fn says(&self, id: &str, answer: Read<Option<LimitFact>>) {
-        self.sim.set_limit(&format!("oa-{id}"), answer);
+        self.sim.set_limit(&format!("an-{id}"), answer);
     }
 
     fn scan(&self) -> i64 {
@@ -220,7 +220,7 @@ fn a_new_process_finds_the_event_and_raises_no_second_alert_row_43() {
         clock: &w.f.clock,
         store: ModuleStore::new(&store, "agents", Author::UiUser, &w.f.clock),
         ai: None,
-        principal: arbitre_core::Principal::Pilot,
+        principal: anvil_core::Principal::Pilot,
     };
     assert_eq!(block_on(w.agents().limit_scan(&ctx)).unwrap().unwrap(), 0);
     assert_eq!(w.events(), [("s-1".to_string(), "open".to_string())]);
@@ -359,7 +359,7 @@ fn the_refresh_scans_after_its_poll_and_counts_the_alert() {
     let w = w("ev-refresh");
     // the poll stores the conversation id; the scan right after reads it in the same refresh
     let spec = LaunchSpec {
-        name: "oa-s-1".into(),
+        name: "an-s-1".into(),
         copy: "/c".into(),
         ..LaunchSpec::default()
     };

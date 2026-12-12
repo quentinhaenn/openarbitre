@@ -3,11 +3,11 @@
 
 use std::path::{Path, PathBuf};
 
-use arbitre_core::RecordId;
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_core::RecordId;
+use anvil_sqlite::{Options, SqliteStore};
 use rusqlite::Connection;
 
-/// splitmix64; the base seed comes from `ARBITRE_SEED` (printed by the tests).
+/// splitmix64; the base seed comes from `ANVIL_SEED` (printed by the tests).
 pub struct Rng(u64);
 
 impl Rng {
@@ -30,7 +30,7 @@ impl Rng {
 }
 
 pub fn seed() -> u64 {
-    std::env::var("ARBITRE_SEED")
+    std::env::var("ANVIL_SEED")
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(0x5EED)
@@ -49,7 +49,7 @@ pub fn fresh_dir(tag: &str) -> PathBuf {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static N: AtomicUsize = AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "arbitre-{tag}-{}-{}",
+        "anvil-{tag}-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));

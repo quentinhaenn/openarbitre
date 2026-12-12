@@ -2,7 +2,7 @@
 //! Rust only: TypeScript tests cannot be locked. Not wired anywhere yet (chantier 4).
 
 use crate::zones::glob;
-use arbitre_codegraph::rust::items::{Item, sha256_hex, top_level_items};
+use anvil_codegraph::rust::items::{Item, sha256_hex, top_level_items};
 use std::collections::HashMap;
 use std::fmt;
 

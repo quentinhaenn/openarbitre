@@ -14,18 +14,18 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 
 type BV = 'primary' | 'outline' | 'ghost' | 'danger' | 'risky'
 const BTN: Record<BV, string> = {
-  primary: 'bg-zinc-900 text-white hover:bg-zinc-800',
-  outline: 'border border-zinc-300 bg-white hover:bg-zinc-50',
-  ghost: 'text-zinc-700 hover:bg-zinc-100',
-  risky: 'bg-rose-700 text-white hover:bg-rose-800',
-  danger: 'border border-rose-300 bg-white text-rose-800 hover:bg-rose-50',
+  primary: 'bg-action text-on-action hover:bg-action-hover active:bg-action-pressed',
+  outline: 'border border-line-strong bg-surface hover:bg-page',
+  ghost: 'text-soft hover:bg-hover',
+  risky: 'bg-error text-on-status hover:bg-error/90',
+  danger: 'border border-error/40 bg-surface text-error hover:bg-error/10',
 }
 export function Button({ v = 'outline', size = 'md', className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { v?: BV; size?: 'sm' | 'md' | 'icon' }) {
   return (
     <button
       {...p}
       className={cx(
-        'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-ink',
         size === 'sm' ? 'h-7 px-2.5 text-xs' : size === 'icon' ? 'size-8' : 'h-8 px-3 text-sm',
         BTN[v],
         className,
@@ -34,8 +34,16 @@ export function Button({ v = 'outline', size = 'md', className, ...p }: ButtonHT
   )
 }
 
+/** An SVG of public/ painted with the text colour (docs/brand/README.md). */
+export function Mark({ name, className }: { name: 'mark' | 'wordmark'; className: string }) {
+  const mask = `url(/anvil-${name}.svg) center / contain no-repeat`
+  return <span aria-hidden="true" className={cx('inline-block shrink-0 bg-logo', className)} style={{ mask, WebkitMask: mask }} />
+}
+
+export const Emblem = ({ className }: { className: string }) => <img src="/anvil-emblem.png" alt="" width={640} height={312} className={cx('h-auto', className)} />
+
 export const Card = ({ className, children, ...p }: { className?: string; children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) => (
-  <div {...p} className={cx('rounded-xl border border-zinc-200 bg-white', className)}>
+  <div {...p} className={cx('rounded-xl border border-edge bg-surface shadow-card', className)}>
     {children}
   </div>
 )
@@ -43,8 +51,8 @@ export const Card = ({ className, children, ...p }: { className?: string; childr
 export const CardHead = ({ title, sub, right }: { title: ReactNode; sub?: ReactNode; right?: ReactNode }) => (
   <div className="flex items-center justify-between gap-3 px-4 pt-3.5 pb-2">
     <div>
-      <h2 className="text-sm font-semibold text-zinc-900">{title}</h2>
-      {sub && <p className="text-xs text-zinc-600">{sub}</p>}
+      <h2 className="text-sm font-medium text-ink">{title}</h2>
+      {sub && <p className="text-xs text-soft">{sub}</p>}
     </div>
     {right}
   </div>
@@ -55,24 +63,24 @@ export function LevelCount({ critical, total }: { critical: number; total: numbe
   const { urgent, rest, label } = levelSplit(critical, total)
   if (!urgent && !rest) return null
   return (
-    <span aria-label={label} title={label} className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums">
-      {urgent > 0 && <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 py-px pr-1.5 pl-1 text-white"><span className="size-1.5 rounded-full bg-white" />{urgent}</span>}
-      {rest > 0 && <span className="rounded-full bg-white px-1.5 py-px ring-1 ring-zinc-300">{rest}</span>}
+    <span aria-label={label} title={label} className="inline-flex items-center gap-1 text-[11px] font-medium tabular-nums">
+      {urgent > 0 && <span className="inline-flex items-center gap-1 rounded-full bg-error py-px pr-1.5 pl-1 text-on-status"><span className="size-1.5 rounded-full bg-surface" />{urgent}</span>}
+      {rest > 0 && <span className="rounded-full bg-surface px-1.5 py-px ring-1 ring-line-strong">{rest}</span>}
     </span>
   )
 }
 
 export const Badge = ({ className, children }: { className?: string; children: ReactNode }) => (
-  <span className={cx('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap', className ?? 'bg-zinc-100 text-zinc-800')}>{children}</span>
+  <span className={cx('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap', className ?? 'bg-hover text-ink')}>{children}</span>
 )
 
 const LEVEL = {
-  critical: ['bg-rose-700 text-white', ShieldAlert],
-  live: ['bg-rose-50 text-rose-800 ring-1 ring-rose-200', Zap],
-  merge: ['bg-amber-50 text-amber-900 ring-1 ring-amber-300', GitMerge],
-  test: ['bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200', FlaskConical],
-  hands: ['bg-violet-50 text-violet-800 ring-1 ring-violet-200', Hand],
-  choice: ['bg-sky-50 text-sky-800 ring-1 ring-sky-200', HelpCircle],
+  critical: ['bg-error text-on-status', ShieldAlert],
+  live: ['bg-error/10 text-error ring-1 ring-error/40', Zap],
+  merge: ['bg-attention/10 text-attention ring-1 ring-attention/40', GitMerge],
+  test: ['bg-success/10 text-success ring-1 ring-success/40', FlaskConical],
+  hands: ['bg-hover text-ink ring-1 ring-line-strong', Hand],
+  choice: ['bg-hover text-ink ring-1 ring-line-strong', HelpCircle],
 } as const
 /** Colour never carries the meaning alone: icon and word beside it. */
 export function LevelBadge({ c, full }: { c: Pick<RequestCard, 'kind' | 'scope' | 'critical'>; full?: boolean }) {
@@ -106,7 +114,7 @@ export function Modal({ title, onClose, className, children }: { title: string; 
         onClose()
       }}
       onClick={(e) => e.target === ref.current && onClose()}
-      className={cx('m-0 border-0 bg-transparent p-0 backdrop:bg-zinc-900/30', className)}
+      className={cx('m-0 border-0 bg-transparent p-0 backdrop:bg-black/40', className)}
     >
       <h2 id={id} className="sr-only">{title}</h2>
       {children}
@@ -118,9 +126,9 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   if (!open) return null
   return (
     <Modal title={title} onClose={onClose} className="fixed inset-y-0 right-0 left-auto h-full max-h-none w-[620px] max-w-[92vw]">
-      <div className="flex h-full flex-col border-l border-zinc-200 bg-white shadow-2xl">
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-100 px-5">
-          <span className="text-xs font-medium tracking-wide text-zinc-600 uppercase">{title}</span>
+      <div className="flex h-full flex-col border-l border-line bg-surface shadow-window">
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-line px-5">
+          <span className="text-xs font-medium tracking-wide text-soft uppercase">{title}</span>
           <Button v="ghost" size="icon" aria-label="Close" onClick={onClose}>
             <X className="size-4" />
           </Button>
@@ -131,11 +139,11 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   )
 }
 
-export const Empty = ({ icon: I = CircleDot, title, sub }: { icon?: typeof CircleDot; title: string; sub?: string }) => (
+export const Empty = ({ icon: I = CircleDot, art, title, sub }: { icon?: typeof CircleDot; art?: ReactNode; title: string; sub?: string }) => (
   <div className="flex flex-col items-center gap-1 px-6 py-10 text-center">
-    <I className="mb-1 size-6 text-zinc-500" aria-hidden />
-    <p className="font-medium text-zinc-800">{title}</p>
-    {sub && <p className="text-xs text-zinc-600">{sub}</p>}
+    {art ?? <I className="mb-1 size-6 text-soft" aria-hidden />}
+    <p className="font-medium text-ink">{title}</p>
+    {sub && <p className="text-xs text-soft">{sub}</p>}
   </div>
 )
 
@@ -152,7 +160,7 @@ export function Loading() {
   }, [round])
   if (stalled)
     return (
-      <div role="alert" className="flex items-center gap-3 px-4 py-4 text-[13px] text-zinc-700">
+      <div role="alert" className="flex items-center gap-3 px-4 py-4 text-[13px] text-soft">
         <span>This did not load: the server did not answer in time.</span>
         <Button size="sm" onClick={() => (reload(), setRound((n) => n + 1))}>Retry</Button>
       </div>
@@ -160,7 +168,7 @@ export function Loading() {
   return (
     <div aria-busy="true" aria-label="Loading">
       {[0, 1, 2].map((i) => (
-        <div key={i} className="mx-4 my-3 h-10 animate-pulse rounded bg-zinc-100" />
+        <div key={i} className="mx-4 my-3 h-10 animate-pulse rounded bg-hover" />
       ))}
     </div>
   )
@@ -187,9 +195,9 @@ export function MoreMenu({ label, items }: { label: string; items: { label: stri
     <span ref={box} className="relative" onKeyDown={key}>
       <Button size="sm" v="ghost" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>⋯</Button>
       {open && (
-        <div role="menu" aria-label={label} className="absolute right-0 z-20 mt-1 flex min-w-44 flex-col rounded-md border border-zinc-200 bg-white py-1 shadow-lg">
+        <div role="menu" aria-label={label} className="absolute right-0 z-20 mt-1 flex min-w-44 flex-col rounded-md border border-line bg-surface py-1 shadow-pop">
           {items.map((it) => (
-            <button key={it.label} type="button" role="menuitem" disabled={it.disabled} title={it.title} onClick={() => (setOpen(false), it.onClick())} className="cursor-pointer px-3 py-1.5 text-left text-[13px] hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50">
+            <button key={it.label} type="button" role="menuitem" disabled={it.disabled} title={it.title} onClick={() => (setOpen(false), it.onClick())} className="cursor-pointer px-3 py-1.5 text-left text-[13px] hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50">
               {it.label}
             </button>
           ))}
@@ -217,11 +225,11 @@ export function ConfirmButton({ label, question, confirmLabel = 'Yes, remove', o
 export function NotYet({ part, inline, children }: { part: GreyedId; inline?: boolean; children?: ReactNode }) {
   const g = GREYED[part]
   return (
-    <div aria-disabled="true" className={cx('rounded-lg border border-dashed border-zinc-300 bg-zinc-50 text-zinc-600 select-none', inline ? 'px-3 py-2 text-[13px]' : 'px-5 py-5')}>
-      <p className="flex items-center gap-2 font-medium text-zinc-700">
+    <div aria-disabled="true" className={cx('rounded-lg border border-dashed border-line-strong bg-page text-soft select-none', inline ? 'px-3 py-2 text-[13px]' : 'px-5 py-5')}>
+      <p className="flex items-center gap-2 font-medium text-soft">
         <Lock className="size-3.5" aria-hidden />
         {g.title}
-        <Badge className="bg-zinc-200 text-zinc-700">Not implemented yet</Badge>
+        <Badge className="bg-track text-soft">Not implemented yet</Badge>
       </p>
       <p className="mt-1 text-xs">
         {g.what} Made real by {g.story}.
@@ -233,8 +241,8 @@ export function NotYet({ part, inline, children }: { part: GreyedId; inline?: bo
 
 /** A part whose module is off: says so and links to Settings › Modules; the link never flips by itself (ST-65). */
 export const ModuleOff = ({ module, className }: { module: string; className?: string }) => (
-  <p className={cx('text-[13px] text-zinc-700', className)}>
-    {offSentence(module)} <a className="font-medium text-indigo-700 underline" href={href({ page: 'settings', m: module })}>Turn on</a>
+  <p className={cx('text-[13px] text-soft', className)}>
+    {offSentence(module)} <a className="font-medium text-action underline" href={href({ page: 'settings', m: module })}>Turn on</a>
   </p>
 )
 
@@ -259,9 +267,9 @@ export function ChipInput({ label, values, onChange, tone, clean = (t) => t, onT
     setDraft('')
   }
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-md border border-zinc-300 bg-white p-1.5">
+    <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-md border border-line-strong bg-surface p-1.5">
       {values.map((v) => (
-        <span key={v} className={cx('inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2.5 text-[13px] ring-1', tone?.(v) ?? 'bg-zinc-100 text-zinc-800 ring-zinc-200')}>
+        <span key={v} className={cx('inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2.5 text-[13px] ring-1', tone?.(v) ?? 'bg-hover text-ink ring-line-strong')}>
           {v}
           <button type="button" aria-label={`Remove ${v}`} disabled={disabled} onClick={() => onChange(removeTarget(values, v))} className="cursor-pointer rounded-full p-0.5 hover:bg-black/10 disabled:cursor-not-allowed"><X className="size-3" aria-hidden /></button>
         </span>
@@ -283,10 +291,10 @@ export function ChipInput({ label, values, onChange, tone, clean = (t) => t, onT
 }
 
 export const Field = ({ label, effect, children }: { label: string; effect: string; children: ReactNode }) => (
-  <div className="flex items-center justify-between gap-8 border-t border-zinc-100 px-5 py-4 first:border-t-0">
+  <div className="flex items-center justify-between gap-8 border-t border-line px-5 py-4 first:border-t-0">
     <div>
       <p className="font-medium">{label}</p>
-      <p className="text-xs text-zinc-600">{effect}</p>
+      <p className="text-xs text-soft">{effect}</p>
     </div>
     {children}
   </div>

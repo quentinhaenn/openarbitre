@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use arbitre_codegraph::Stats;
+use anvil_codegraph::Stats;
 
 use super::summarize_cached;
 
@@ -37,7 +37,7 @@ fn commit(d: &Path) {
 
 /// `main` holds a.rs, b.rs, c.rs; branch `pr` changes a.rs. Returns the repository and a cache path.
 fn fixture(tag: &str) -> (PathBuf, PathBuf) {
-    let d = std::env::temp_dir().join(format!("arbitre-st119-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-st119-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("src")).unwrap();
     git(&d, &["init", "-q", "-b", "main"]);
@@ -96,8 +96,7 @@ fn a_changed_file_is_the_only_one_parsed() {
 fn the_uncached_path_gives_the_same_summary() {
     let (d, db) = fixture("hook");
     let (cached, _) = summarize_cached(&d, None, None, &db).unwrap();
-    let plain =
-        arbitre_diff::summarize_with(&d, None, None, &arbitre_codegraph::extract_rust).unwrap();
+    let plain = anvil_diff::summarize_with(&d, None, None, &anvil_codegraph::extract_rust).unwrap();
     assert_eq!(plain.summary, cached.summary);
     assert_eq!(plain.default_base, cached.default_base);
 }

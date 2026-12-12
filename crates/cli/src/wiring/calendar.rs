@@ -7,11 +7,11 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
-use arbitre_calendar::client::{ClientConfig, lookup};
-use arbitre_calendar::google::{Change, Kind, NewBlock};
-use arbitre_calendar::{CalError, CalEvent, CalResponse, Curl, Google, Store, system_now};
-use arbitre_core::{Clock, LocalBoxFuture};
-use arbitre_plan::agenda::{Agenda, AgendaError, Block, Event, OwnBlock, Patch, Response};
+use anvil_calendar::client::{ClientConfig, lookup};
+use anvil_calendar::google::{Change, Kind, NewBlock};
+use anvil_calendar::{CalError, CalEvent, CalResponse, Curl, Google, Store, system_now};
+use anvil_core::{Clock, LocalBoxFuture};
+use anvil_plan::agenda::{Agenda, AgendaError, Block, Event, OwnBlock, Patch, Response};
 
 use crate::clock::SystemClock;
 
@@ -200,7 +200,7 @@ fn error(e: CalError) -> AgendaError {
     }
 }
 
-/// `$XDG_CONFIG_HOME/openarbitre`, else `$HOME/.config/openarbitre`.
+/// `$XDG_CONFIG_HOME/anvil`, else `$HOME/.config/anvil`.
 pub fn config_dir() -> Option<PathBuf> {
     let var = |k| {
         std::env::var_os(k)
@@ -208,10 +208,10 @@ pub fn config_dir() -> Option<PathBuf> {
             .map(PathBuf::from)
     };
     let base = var("XDG_CONFIG_HOME").or_else(|| var("HOME").map(|h| h.join(".config")))?;
-    Some(base.join("openarbitre"))
+    Some(base.join("anvil"))
 }
 
-/// `ARBITRE_CALENDAR_STORE=file` picks the 0600 files, in a `test-actions` build only.
+/// `ANVIL_CALENDAR_STORE=file` picks the 0600 files, in a `test-actions` build only.
 fn file_selected(over: Option<OsString>, allowed: bool) -> bool {
     allowed && over.is_some_and(|v| v == "file")
 }
@@ -219,7 +219,7 @@ fn file_selected(over: Option<OsString>, allowed: bool) -> bool {
 /// The login keychain on macOS, the 0600 files elsewhere (and when a test selects them).
 pub fn store() -> Option<Store> {
     let file = file_selected(
-        std::env::var_os("ARBITRE_CALENDAR_STORE"),
+        std::env::var_os("ANVIL_CALENDAR_STORE"),
         cfg!(feature = "test-actions"),
     );
     Some(Store::system(config_dir()?, file))
@@ -247,8 +247,8 @@ pub type Bindings = BTreeMap<String, Binding>;
 const MIRROR: &str = "calendar-environments.json";
 
 /// ponytail: the agenda is built before the store is open, so the bindings (record
-/// `arbitre/environment/<env>`) are mirrored here by every action that writes them; a binding
-/// synced from another device is mirrored by the next `arbitre.environment.show`.
+/// `anvil/environment/<env>`) are mirrored here by every action that writes them; a binding
+/// synced from another device is mirrored by the next `anvil.environment.show`.
 pub fn mirror_read() -> Bindings {
     let text = config_dir().and_then(|d| std::fs::read_to_string(d.join(MIRROR)).ok());
     let v: serde_json::Value = text
@@ -470,9 +470,9 @@ pub fn agenda() -> Option<Box<dyn Agenda>> {
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use arbitre_calendar::Credential;
-    use arbitre_calendar::http::{Request, Response as Http, Transport, TransportError};
-    use arbitre_core::ready;
+    use anvil_calendar::Credential;
+    use anvil_calendar::http::{Request, Response as Http, Transport, TransportError};
+    use anvil_core::ready;
 
     use super::*;
 
@@ -754,9 +754,9 @@ mod tests {
 
     // The port table: the same cases on `SimAgenda` and on Google over a recording backend.
 
-    use arbitre_calendar::eventid::event_id;
-    use arbitre_calendar::http::Method;
-    use arbitre_plan::agenda::SimAgenda;
+    use anvil_calendar::eventid::event_id;
+    use anvil_calendar::http::Method;
+    use anvil_plan::agenda::SimAgenda;
     use serde_json::{Value, json};
 
     const D0: i64 = 1_768_435_200_000;
@@ -960,7 +960,7 @@ mod tests {
         let (s, e) = (D0 + from_h * H, D0 + to_h * H);
         json!({"id": event_id(key).unwrap(), "etag": "\"o\"", "status": "confirmed", "summary": "Seeded",
             "start": {"dateTime": iso(s)}, "end": {"dateTime": iso(e)}, "organizer": {"self": true},
-            "extendedProperties": {"private": {"openarbitre.block": key, "openarbitre.written": format!("{s}/{e}")}}})
+            "extendedProperties": {"private": {"anvil.block": key, "anvil.written": format!("{s}/{e}")}}})
     }
 
     /// One `Google` per account, each over its own backend; `bound` lists the explicit bindings.
@@ -1346,7 +1346,7 @@ mod tests {
     fn a_copied_marker_on_a_foreign_event_is_not_an_own_block() {
         let (a, backends) = google(&["a@x.com"], &[("personal", "a@x.com", &[])]);
         let mut copied = foreign_event(&event_id(K1).unwrap());
-        copied["extendedProperties"] = json!({"private": {"openarbitre.block": K1}});
+        copied["extendedProperties"] = json!({"private": {"anvil.block": K1}});
         backends["a@x.com"].lock().unwrap().events.push(copied);
         assert!(own(&*a).is_empty());
     }

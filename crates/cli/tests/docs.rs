@@ -1,6 +1,6 @@
 //! Published exit-code table (ST-03 E-ST03-6; RG-ST03-3.7, AC-3.7).
 
-use arbitre_core::Category;
+use anvil_core::Category;
 
 const ALL: [Category; 5] = [
     Category::Success,

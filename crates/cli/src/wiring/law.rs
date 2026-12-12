@@ -1,24 +1,24 @@
-//! Module `law`: `law.compile` (ST-132) and `law.verify` (ST-133) over `arbitre_ctdd`.
+//! Module `law`: `law.compile` (ST-132) and `law.verify` (ST-133) over `anvil_ctdd`.
 //! Reads every `laws/*.law` of the repository, writes `laws/<domain>.spec`.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use arbitre_agents::precheck::Finding;
-use arbitre_agents::sheet::Sheet;
-use arbitre_codegraph::{EXTRACTOR_VERSION, Kind, Project, index_tree};
-use arbitre_core::{
+use anvil_agents::precheck::Finding;
+use anvil_agents::sheet::Sheet;
+use anvil_codegraph::{EXTRACTOR_VERSION, Kind, Project, index_tree};
+use anvil_core::{
     ActionDescriptor, ActionError, Context, LocalBoxFuture, Module, ModuleStore, Output, Problem,
     Schema, Store, StoreError, Value,
 };
-use arbitre_ctdd::check::{Exploration, Severity, explore};
-use arbitre_ctdd::sort::Sorts;
-use arbitre_ctdd::spec::{Spec, build, parse as parse_spec, print};
-use arbitre_ctdd::symbols::{Report, Sym, SymKind, Symbols, TaggedTest};
-use arbitre_ctdd::trace::{self, LawFile};
-use arbitre_ctdd::verdict::{Kind as VKind, Outcome, Verdict, records, verdicts};
-use arbitre_ctdd::{Diagnostic, parse::parse, sort::infer};
-use arbitre_diff::repo;
+use anvil_ctdd::check::{Exploration, Severity, explore};
+use anvil_ctdd::sort::Sorts;
+use anvil_ctdd::spec::{Spec, build, parse as parse_spec, print};
+use anvil_ctdd::symbols::{Report, Sym, SymKind, Symbols, TaggedTest};
+use anvil_ctdd::trace::{self, LawFile};
+use anvil_ctdd::verdict::{Kind as VKind, Outcome, Verdict, records, verdicts};
+use anvil_ctdd::{Diagnostic, parse::parse, sort::infer};
+use anvil_diff::repo;
 
 use super::code::crates;
 use super::foundation::{action, list, object, prop, string, text};
@@ -255,7 +255,7 @@ fn back(root: &Path, names: &[String], db: &Path, f: &Front) -> (Index, Vec<Repo
         .collect();
     let mut reports: Vec<Report> = Vec::new();
     for (l, (sorts, _)) in f.laws.iter().zip(&f.explored) {
-        let r = arbitre_ctdd::resolve::resolve(&l.law, sorts, &index, true);
+        let r = anvil_ctdd::resolve::resolve(&l.law, sorts, &index, true);
         reports.extend(r.reports.into_iter().map(|mut x| {
             x.file = l.path.clone();
             x

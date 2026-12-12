@@ -6,8 +6,8 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use crate::is_work;
-use arbitre_core::StoredStatus;
-use arbitre_core::{ActionError, Change, Context, Item, Recipient, Schema, Store, Value};
+use anvil_core::StoredStatus;
+use anvil_core::{ActionError, Change, Context, Item, Recipient, Schema, Store, Value};
 
 use crate::current::{self, Before, Now, State};
 use crate::item::{self, object, resolve};
@@ -268,7 +268,7 @@ pub(crate) async fn now<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionE
             out.insert("current".into(), Value::Object(o));
         }
         hints.push(format!(
-            "when done: arbitre plan done --id {}",
+            "when done: anvil plan done --id {}",
             unique_prefix(&pile, &i.id)
         ));
     }
@@ -282,16 +282,16 @@ pub(crate) async fn now<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionE
         if blocked > 0 {
             let n = plural(blocked, "item waits", "items wait");
             out.insert("waiting".into(), Value::Str(format!("{n} on others")));
-            hints.push("list them with arbitre plan list".to_string());
+            hints.push("list them with anvil plan list".to_string());
         } else if pile.order.is_empty() {
             out.insert(
                 "note".into(),
-                Value::Str("nothing to do; add an item with arbitre plan add".into()),
+                Value::Str("nothing to do; add an item with anvil plan add".into()),
             );
         }
     }
     if !pile.order.is_empty() {
-        hints.push("whole stack: arbitre plan list --scores yes".to_string());
+        hints.push("whole stack: anvil plan list --scores yes".to_string());
     }
     if !hints.is_empty() {
         out.insert("hint".into(), Value::Str(hints.join("; ")));
@@ -305,12 +305,12 @@ pub(crate) async fn now<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionE
 }
 
 /// Output of `now`.
-pub(crate) fn now_props() -> Vec<arbitre_core::Property> {
+pub(crate) fn now_props() -> Vec<anvil_core::Property> {
     let text = || Schema::String {
         min_length: None,
         max_length: None,
     };
-    let leaf = |extra: Vec<arbitre_core::Property>| {
+    let leaf = |extra: Vec<anvil_core::Property>| {
         let mut p = vec![
             prop("id", "Item id.", true, text()),
             prop("title", "Title.", true, text()),
@@ -423,7 +423,7 @@ pub(crate) async fn apply<S: Store>(ctx: &Context<'_, S>) -> Result<Value, Actio
 }
 
 /// Properties of the five weights: optional inputs or required outputs.
-pub(crate) fn weight_props(output: bool) -> Vec<arbitre_core::Property> {
+pub(crate) fn weight_props(output: bool) -> Vec<anvil_core::Property> {
     FACTORS
         .iter()
         .map(|f| {

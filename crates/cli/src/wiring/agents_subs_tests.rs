@@ -1,17 +1,17 @@
 //! `why` on the deposit and the sub-steps of a request (ST-60, ST-56).
 
-use arbitre_core::{Author, LocalBoxFuture, ModuleStore, SimClock, SimForge, SimRepo};
+use anvil_core::{Author, LocalBoxFuture, ModuleStore, SimClock, SimForge, SimRepo};
 
 use super::*;
 use crate::store::block_on;
 
 struct Fx {
-    store: arbitre_sqlite::SqliteStore,
+    store: anvil_sqlite::SqliteStore,
     clock: SimClock,
 }
 
 fn fx(tag: &str) -> Fx {
-    let dir = std::env::temp_dir().join(format!("arbitre-subs-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-subs-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     Fx {
         store: crate::store::open(&dir.join("s.db")).expect("store"),
@@ -60,7 +60,7 @@ impl Fx {
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", Author::UiUser, &self.clock),
             ai: None,
-            principal: arbitre_core::Principal::Pilot,
+            principal: anvil_core::Principal::Pilot,
         };
         let agents = Agents::new(repo, SimForge::default());
         let run: LocalBoxFuture<'_, _> = agents.execute(name, input, &ctx);
@@ -308,7 +308,7 @@ fn a_redeposit_keeps_sub_steps_and_ticks() {
 
 #[test]
 fn the_new_actions_are_pilot_only_and_the_deposit_gets_two_inputs() {
-    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&Agents::new(
+    let all = Module::<anvil_sqlite::SqliteStore>::actions(&Agents::new(
         SimRepo::default(),
         SimForge::default(),
     ));

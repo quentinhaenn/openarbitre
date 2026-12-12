@@ -1,11 +1,11 @@
-//! `arbitre sandbox init` and the marker check (ST-167, `.ctdd/stories/ST-167`).
+//! `anvil sandbox init` and the marker check (ST-167, `.ctdd/stories/ST-167`).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "usage: arbitre sandbox init --store DIR [--copy-from STORE_FILE]";
+const USAGE: &str = "usage: anvil sandbox init --store DIR [--copy-from STORE_FILE]";
 const MARKER: &str = "sandbox";
-const CONTENT: &str = "arbitre-sandbox v1\n";
+const CONTENT: &str = "anvil-sandbox v1\n";
 
 /// Runs on `args` (what follows `sandbox`); the exit code.
 pub fn run(args: &[&str]) -> u8 {
@@ -47,7 +47,7 @@ fn init(dir: &Path, from: Option<&Path>) -> Result<(), Failed> {
         ));
     }
     std::fs::create_dir_all(dir).map_err(io)?;
-    let db = dir.join("arbitre.db");
+    let db = dir.join("anvil.db");
     match from {
         Some(src) => {
             std::fs::copy(src, &db).map_err(io)?;
@@ -79,5 +79,5 @@ fn check(store_file: &Path) -> std::io::Result<bool> {
     if !regular(&file)? || !regular(&marker)? {
         return Ok(false);
     }
-    Ok(std::fs::read_to_string(marker)?.trim() == "arbitre-sandbox v1")
+    Ok(std::fs::read_to_string(marker)?.trim() == "anvil-sandbox v1")
 }

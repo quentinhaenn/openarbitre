@@ -1,8 +1,8 @@
 //! ST-08: durations learned from corrections (RG-7.3, 7.5; PROP-11; AMB-9).
 
-use arbitre_core::*;
-use arbitre_plan::Plan;
-use arbitre_plan::duration::{Correction, propose};
+use anvil_core::*;
+use anvil_plan::Plan;
+use anvil_plan::duration::{Correction, propose};
 
 const NOW: u64 = 1_768_485_900_000;
 

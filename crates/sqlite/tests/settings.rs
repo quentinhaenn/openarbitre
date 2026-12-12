@@ -7,11 +7,11 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use arbitre_core::{
+use anvil_core::{
     ApplyError, Author, Cause, Change, Damage, DeviceId, Field, FieldValue, LocalChange, Position,
     RecordId, Rejection, Seen, Stamp, Store, StoreError, TargetKind, Watermark, Write, ready,
 };
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_sqlite::{Options, SqliteStore};
 use common::{fresh_dir, open, raw_k, rec};
 use rusqlite::Connection;
 
@@ -50,7 +50,7 @@ fn creation_and_reopen() {
             .unwrap()
     };
     assert_eq!(get("user_version"), 1);
-    assert_eq!(get("application_id"), 0x4152_4254);
+    assert_eq!(get("application_id"), 0x414E_564C);
     assert_eq!(raw_k(&raw), (0, 0));
 }
 

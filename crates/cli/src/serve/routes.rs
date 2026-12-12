@@ -1,4 +1,4 @@
-//! Route table of `arbitre serve`: the fixed order of checks, then the call (ST-35 T-4b).
+//! Route table of `anvil serve`: the fixed order of checks, then the call (ST-35 T-4b).
 //! No socket here: a request in, a reply out, so every row is testable. Decisions: P-13 to P-15,
 //! P-18, P-21 (`docs/decisions/ST-35-serve.md`).
 
@@ -7,11 +7,11 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Catalog, Category, Forge, Principal, Schema, Value, decode,
     document, encode,
 };
-use arbitre_sqlite::SqliteStore;
+use anvil_sqlite::SqliteStore;
 
 use super::changes::Answer;
 use super::expose::{self, Kind, MAX_BODY};
@@ -48,7 +48,7 @@ pub struct Ctx {
 impl Ctx {
     /// The real clock, lock reader and forge.
     pub fn new(port: u16, store: PathBuf, web: PathBuf) -> Self {
-        let clock = || arbitre_core::Clock::now(&crate::clock::SystemClock);
+        let clock = || anvil_core::Clock::now(&crate::clock::SystemClock);
         let forge_store = store.clone();
         let sandbox = crate::sandbox::is_sandbox(&store);
         Self {
@@ -81,7 +81,7 @@ pub struct Req {
     pub hosts: Vec<String>,
     pub origins: Vec<String>,
     pub fetch_sites: Vec<String>,
-    /// `X-Arbitre-Presence` header values (ST-85).
+    /// `X-Anvil-Presence` header values (ST-85).
     pub presence: Vec<String>,
     pub content_length: Option<u64>,
 }
@@ -346,7 +346,7 @@ fn api(
         ctx.presence.secret_ok(&req.presence),
     );
     let run = || call(action, input, who.clone(), modules, &store);
-    let r = if name == "arbitre.source.refresh" {
+    let r = if name == "anvil.source.refresh" {
         super::refresh::joined(run)
     } else if name == "prs.list" {
         // One GitHub call per environment for the tabs polling together (ST-53 RG-ST53-1.7).
@@ -567,8 +567,8 @@ fn action_list(catalog: &Catalog) -> Value {
     Value::Object([("actions".to_string(), Value::List(list))].into())
 }
 
-const NOT_INSTALLED: &str = "<!doctype html><meta charset=utf-8><title>arbitre</title>\
-    <p>The interface is not installed. Run: <code>arbitre serve install</code>";
+const NOT_INSTALLED: &str = "<!doctype html><meta charset=utf-8><title>anvil</title>\
+    <p>The interface is not installed. Run: <code>anvil serve install</code>";
 
 /// Files of `<data>/web/` only: no `..`, no symlink, canonical path inside (RG-ST35-1.4).
 fn static_file(ctx: &Ctx, path: &str) -> Reply {
@@ -619,6 +619,7 @@ fn content_type(p: &Path) -> &'static str {
         Some("webmanifest") => "application/manifest+json",
         Some("json") => "application/json",
         Some("png") => "image/png",
+        Some("jpg") => "image/jpeg",
         Some("ico") => "image/x-icon",
         Some("svg") => "image/svg+xml",
         _ => "application/octet-stream",
@@ -641,7 +642,7 @@ pub fn changes_reply(answer: Answer) -> Reply {
 mod tests {
     use std::sync::Mutex;
 
-    use arbitre_sqlite::Options;
+    use anvil_sqlite::Options;
 
     use super::*;
 
@@ -685,7 +686,7 @@ mod tests {
     #[test]
     fn a_page_call_without_the_window_secret_is_local_cli() {
         // ST-140: no secret, own page evidence: LocalCli (author cli), never Pilot
-        let dir = std::env::temp_dir().join(format!("arbitre-routes-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("anvil-routes-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let store = dir.join("a.db");
         drop(SqliteStore::open(&store, &Options::default()).unwrap());
@@ -701,8 +702,8 @@ mod tests {
         };
         let modules = modules::all();
         for (m, url, body) in [
-            ("GET", "/api/arbitre.test.read", ""),
-            ("POST", "/api/arbitre.test.write", r#"{"key":"k"}"#),
+            ("GET", "/api/anvil.test.read", ""),
+            ("POST", "/api/anvil.test.write", r#"{"key":"k"}"#),
         ] {
             let h = handle(&ctx, &req(m, url), &mut body.as_bytes(), &modules, spy);
             let Handled::Reply(r) = h else {
@@ -714,8 +715,8 @@ mod tests {
         assert_eq!(
             seen,
             vec![
-                ("arbitre.test.read".to_string(), Principal::LocalCli),
-                ("arbitre.test.write".to_string(), Principal::LocalCli)
+                ("anvil.test.read".to_string(), Principal::LocalCli),
+                ("anvil.test.write".to_string(), Principal::LocalCli)
             ]
         );
     }

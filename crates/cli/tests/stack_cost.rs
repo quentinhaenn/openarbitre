@@ -1,18 +1,18 @@
 //! ST-06 T-10: wall time of `plan list` and `plan now` on 1,000 items through the SQLite adapter
-//! (RG-ST06-G.2). Run by hand: `cargo test --release -p arbitre --test stack_cost -- --ignored --nocapture`.
+//! (RG-ST06-G.2). Run by hand: `cargo test --release -p anvil --test stack_cost -- --ignored --nocapture`.
 
 use std::time::Instant;
 
-use arbitre_core::*;
-use arbitre_plan::Plan;
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_core::*;
+use anvil_plan::Plan;
+use anvil_sqlite::{Options, SqliteStore};
 
 #[test]
 #[ignore = "ST-06 T-10: local measurement, prints the times; run by hand"]
 fn list_and_now_on_1000_items() {
-    let dir = std::env::temp_dir().join(format!("arbitre-stack-cost-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-stack-cost-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let store = SqliteStore::open(&dir.join("arbitre.db"), &Options::default()).unwrap();
+    let store = SqliteStore::open(&dir.join("anvil.db"), &Options::default()).unwrap();
     let clock = SimClock::new(1_768_485_900_000);
     let by_agents = ModuleStore::new(&store, "agents", Author::Assistant, &clock);
     let creates: Vec<ItemOp> = (0..1000)

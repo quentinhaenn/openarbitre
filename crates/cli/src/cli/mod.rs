@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use arbitre_core::Value;
-use arbitre_core::{
+use anvil_core::Value;
+use anvil_core::{
     ActionDescriptor, ActionError, Catalog, Property, Schema, command_path, parse_text,
 };
 use clap::builder::{PossibleValuesParser, TypedValueParser};
@@ -23,7 +23,7 @@ pub fn command(catalog: &Catalog) -> Command {
             .fold(&mut root, |n, seg| n.children.entry(seg).or_default());
         node.action = Some(a);
     }
-    node_command("arbitre", &root)
+    node_command("anvil", &root)
         .version(env!("CARGO_PKG_VERSION"))
         .propagate_version(true)
         .arg(
@@ -38,7 +38,7 @@ pub fn command(catalog: &Catalog) -> Command {
                 .long("store")
                 .global(true)
                 .value_name("PATH")
-                .help("Store file (default: ARBITRE_STORE, then the platform data directory)")
+                .help("Store file (default: ANVIL_STORE, then the platform data directory)")
                 .value_parser(|s: &str| match s {
                     "" => Err("the store path must not be empty"),
                     _ => Ok(PathBuf::from(s)),
@@ -203,12 +203,12 @@ mod tests {
 
     #[test]
     fn usage_ids_by_error_kind() {
-        let echo = ["arbitre", "test", "echo"];
+        let echo = ["anvil", "test", "echo"];
         let with = |extra: &[&'static str]| [&echo[..], extra].concat();
         assert_eq!(id(&with(&["--text", "a", "--bogus"])), "unknown_option");
-        assert_eq!(id(&["arbitre", "test", "nope"]), "unknown_command");
+        assert_eq!(id(&["anvil", "test", "nope"]), "unknown_command");
         assert_eq!(id(&echo), "missing_option");
-        assert_eq!(id(&["arbitre", "test"]), "missing_command");
+        assert_eq!(id(&["anvil", "test"]), "missing_command");
         assert_eq!(
             id(&with(&["--text", "a", "--text", "b"])),
             "conflicting_arguments"
@@ -226,7 +226,7 @@ mod bare_root {
     fn option_names_use_dashes() {
         // RG-ST03-4.3: `due_date` ⇒ `--due-date`; the input key keeps `_`.
         let a = ActionDescriptor {
-            name: "arbitre.x".into(),
+            name: "anvil.x".into(),
             summary: "s".into(),
             input: Schema::Object(vec![Property {
                 name: "due_date".into(),
@@ -239,25 +239,25 @@ mod bare_root {
             }]),
             output: Schema::Object(vec![]),
             mutating: false,
-            logged_as: arbitre_core::LoggedAs::None,
+            logged_as: anvil_core::LoggedAs::None,
             requires_network: Default::default(),
             pilot_only: false,
         };
         let catalog = Catalog::build(&[a], &[]).unwrap();
         let m = command(&catalog)
-            .try_get_matches_from(["arbitre", "x", "--due-date", "d"])
+            .try_get_matches_from(["anvil", "x", "--due-date", "d"])
             .unwrap();
         let (action, leaf) = selected(&m, &catalog);
         let want = Value::Object([("due_date".into(), Value::Str("d".into()))].into());
         assert_eq!(input(leaf, action), want);
-        let bad = command(&catalog).try_get_matches_from(["arbitre", "x", "--due_date", "d"]);
+        let bad = command(&catalog).try_get_matches_from(["anvil", "x", "--due_date", "d"]);
         assert!(bad.is_err());
     }
 
     #[test]
     fn bare_root_is_usage_even_with_an_empty_catalogue() {
         let catalog = Catalog::build(&[], &[]).unwrap();
-        for args in [&["arbitre"][..], &["arbitre", "--json"]] {
+        for args in [&["anvil"][..], &["anvil", "--json"]] {
             let e = command(&catalog).try_get_matches_from(args).unwrap_err();
             assert_eq!(usage_error(e).unwrap_err().id(), "missing_command");
         }

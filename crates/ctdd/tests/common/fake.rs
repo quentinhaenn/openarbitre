@@ -1,5 +1,5 @@
 //! In-memory `Symbols` (ST-132 AC-2). Ids are `rust:pricing::...`.
-use arbitre_ctdd::symbols::{Sym, SymKind, Symbols, TaggedTest};
+use anvil_ctdd::symbols::{Sym, SymKind, Symbols, TaggedTest};
 use std::cell::RefCell;
 
 #[derive(Default)]

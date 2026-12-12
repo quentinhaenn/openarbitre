@@ -1,8 +1,8 @@
 //! ST-137: the pure difficulty router (RG-137-1 to RG-137-4, INV-137-1).
 
-use arbitre_agents::cycle::Zone;
-use arbitre_agents::role::{Declaration, ModelSource};
-use arbitre_agents::router::*;
+use anvil_agents::cycle::Zone;
+use anvil_agents::role::{Declaration, ModelSource};
+use anvil_agents::router::*;
 use proptest::prelude::*;
 
 fn codeur() -> Task {
@@ -233,7 +233,7 @@ fn the_router_source_round_trips() {
 
 // ---- ST-138: quota mode, gate, tier settings ----
 
-use arbitre_agents::limit::Gauge;
+use anvil_agents::limit::Gauge;
 
 fn value(pct: f64, old: bool) -> Gauge {
     Gauge::Value {

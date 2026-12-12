@@ -2,7 +2,7 @@
 //! account binding (ST-178; `.ctdd/stories/ST-178/`). Record `snapshot/<environment>` in the
 //! owning module's namespace; reads never fetch, only `refresh` does.
 
-use arbitre_core::{ActionError, Change, ModuleStore, Status, Store, Value, decode};
+use anvil_core::{ActionError, Change, ModuleStore, Status, Store, Value, decode};
 
 use super::foundation::object;
 use crate::cli::Outcome;

@@ -1,7 +1,7 @@
 #![cfg(feature = "cache")]
 //! ST-111 T-4: TS files through `index_tree` and the cache, key (blob sha, lang). Red tests, locked: a coder never edits them.
 
-use arbitre_codegraph::{Kind, Stats, index_tree};
+use anvil_codegraph::{Kind, Stats, index_tree};
 use std::path::PathBuf;
 
 fn dir(name: &str) -> PathBuf {

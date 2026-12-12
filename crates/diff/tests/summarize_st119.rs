@@ -1,13 +1,13 @@
-//! ST-119 (widened): `arbitre-diff` consumes codegraph's per-file result through the one injected
+//! ST-119 (widened): `anvil-diff` consumes codegraph's per-file result through the one injected
 //! indexer, for the radius, the invariant check and the decision extraction alike.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use arbitre_codegraph::{FileIndex, extract_rust};
-use arbitre_diff::summarize_with;
-use arbitre_diff::summary::State;
+use anvil_codegraph::{FileIndex, extract_rust};
+use anvil_diff::summarize_with;
+use anvil_diff::summary::State;
 
 const INV: &str = "format = 1\n[[invariant]]\nname = \"r\"\ndescription = \"d\"\nfrom = \"rust:fx::core\"\nnever_imports = [\"rust:std::fs\"]\n";
 
@@ -37,12 +37,12 @@ fn commit(d: &Path) {
 /// `main` is clean; `pr` makes `core::bad` import `std::fs` (rule `r` violated) and changes `a::f`,
 /// which `b::g` (a file the PR does not change) calls.
 fn repo(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("arbitre-st119-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-st119-{tag}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
     fs::create_dir_all(&d).unwrap();
     git(&d, &["init", "-q", "-b", "main"]);
     put(&d, "Cargo.toml", "[package]\nname = \"fx\"\n");
-    put(&d, ".arbitre/invariants.toml", INV);
+    put(&d, ".anvil/invariants.toml", INV);
     put(&d, "src/lib.rs", "pub mod core;\npub mod a;\npub mod b;\n");
     put(&d, "src/core/mod.rs", "mod bad;\n");
     put(&d, "src/core/bad.rs", "use std::fmt;\n");

@@ -3,13 +3,13 @@
 
 use std::rc::Rc;
 
-use arbitre_core::{ActionError, Author, Context, Module, ModuleStore, SimClock, Value};
-use arbitre_prs::sim::{Script, SimPullForge};
-use arbitre_prs::{
+use anvil_core::{ActionError, Author, Context, Module, ModuleStore, SimClock, Value};
+use anvil_prs::sim::{Script, SimPullForge};
+use anvil_prs::{
     AccountError, CheckState, Listing, MergeAnswer, MergeError, Mergeable, Pr, PrState, PullForge,
     ReadError, Role, Token,
 };
-use arbitre_sqlite::SqliteStore;
+use anvil_sqlite::SqliteStore;
 
 use super::*;
 use crate::store::block_on;
@@ -82,7 +82,7 @@ struct Fixture {
 }
 
 fn fixture(tag: &str) -> Fixture {
-    let dir = std::env::temp_dir().join(format!("arbitre-prs-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-prs-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let sim = Rc::new(SimPullForge::default());
@@ -120,9 +120,9 @@ impl Fixture {
             store: ModuleStore::new(&self.store, "prs", author, &self.clock),
             ai: None,
             principal: match author {
-                Author::UiUser => arbitre_core::Principal::Pilot,
-                Author::CliUser => arbitre_core::Principal::LocalCli,
-                _ => arbitre_core::Principal::Agent { session: None },
+                Author::UiUser => anvil_core::Principal::Pilot,
+                Author::CliUser => anvil_core::Principal::LocalCli,
+                _ => anvil_core::Principal::Agent { session: None },
             },
         };
         block_on(Module::<SqliteStore>::execute(
@@ -155,7 +155,7 @@ impl Fixture {
         self.merge_with(&[])
     }
 
-    fn merges(&self) -> Vec<(String, arbitre_core::RecordState)> {
+    fn merges(&self) -> Vec<(String, anvil_core::RecordState)> {
         let view = ModuleStore::new(&self.store, "prs", Author::UiUser, &self.clock);
         block_on(view.records("merge"))
             .expect("store")
@@ -345,7 +345,7 @@ fn account_set_and_merge_are_pilot_only() {
         .find(|a| a.name == "prs.refresh")
         .expect("refresh");
     assert!(refresh.mutating && !refresh.pilot_only);
-    let refused = arbitre_core::check_pilot(&all[2], Author::Assistant).expect_err("refused");
+    let refused = anvil_core::check_pilot(&all[2], Author::Assistant).expect_err("refused");
     assert_eq!(refused.id(), "pilot_only");
 }
 
@@ -672,10 +672,7 @@ fn a_lost_answer_is_ours_only_for_the_head_seen_and_with_a_merge_commit() {
 /// A fake `gh` that prints a code then signs `login` in; starts the connect for `env`.
 fn connected(f: &mut Fixture, env: &str, login: &str) {
     use std::os::unix::fs::PermissionsExt;
-    let d = std::env::temp_dir().join(format!(
-        "arbitre-prs-connect-{}-{login}",
-        std::process::id()
-    ));
+    let d = std::env::temp_dir().join(format!("anvil-prs-connect-{}-{login}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     let bin = d.join("gh");
@@ -740,10 +737,10 @@ fn connect_status_and_its_one_time_code_are_for_the_interface_only() {
         .expect("descriptor");
     assert!(d.pilot_only);
     for a in [Author::Assistant, Author::CliUser, Author::System] {
-        let e = arbitre_core::check_pilot(d, a).expect_err("refused");
+        let e = anvil_core::check_pilot(d, a).expect_err("refused");
         assert_eq!(e.id(), "pilot_only", "{a:?}");
     }
-    assert!(arbitre_core::check_pilot(d, Author::UiUser).is_ok());
+    assert!(anvil_core::check_pilot(d, Author::UiUser).is_ok());
 }
 
 #[test]
@@ -764,7 +761,7 @@ fn a_login_bound_to_the_other_environment_is_refused() {
 fn gh_logins_lists_the_signed_in_accounts_and_is_not_pilot_only() {
     use std::os::unix::fs::PermissionsExt;
     let mut f = fixture("logins");
-    let d = std::env::temp_dir().join(format!("arbitre-prs-logins-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-prs-logins-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     let bin = d.join("gh");

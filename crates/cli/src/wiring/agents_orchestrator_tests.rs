@@ -5,8 +5,8 @@
 
 use std::path::PathBuf;
 
-use arbitre_agents::launcher::{Capability, Mode, SimLauncher};
-use arbitre_core::{Author, LocalBoxFuture, Module, ModuleStore, SimClock, SimForge, SimRepo};
+use anvil_agents::launcher::{Capability, Mode, SimLauncher};
+use anvil_core::{Author, LocalBoxFuture, Module, ModuleStore, SimClock, SimForge, SimRepo};
 
 use super::session::{caller_with, token_digest};
 use super::*;
@@ -14,7 +14,7 @@ use crate::store::block_on;
 
 struct O {
     dir: PathBuf,
-    store: arbitre_sqlite::SqliteStore,
+    store: anvil_sqlite::SqliteStore,
     clock: SimClock,
     sim: SimLauncher,
     agents: Agents<SimRepo>,
@@ -37,7 +37,7 @@ fn o(tag: &str) -> O {
 }
 
 fn o_with(tag: &str, sim: SimLauncher) -> O {
-    let dir = std::env::temp_dir().join(format!("arbitre-orch-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-orch-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     O {
         store: crate::store::open(&dir.join("s.db")).expect("store"),
@@ -82,7 +82,7 @@ fn refused<T: std::fmt::Debug>(r: Result<T, ActionError>) -> String {
 }
 
 impl O {
-    fn ctx(&self) -> Context<'_, arbitre_sqlite::SqliteStore> {
+    fn ctx(&self) -> Context<'_, anvil_sqlite::SqliteStore> {
         self.clock.advance(1);
         let author = Author::UiUser;
         Context {
@@ -91,7 +91,7 @@ impl O {
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", author, &self.clock),
             ai: None,
-            principal: arbitre_core::Principal::Pilot,
+            principal: anvil_core::Principal::Pilot,
         }
     }
 
@@ -146,7 +146,7 @@ impl O {
         let mut v: Vec<String> = rows
             .expect("loads")
             .into_iter()
-            .filter(|(_, st)| st.status == arbitre_core::Status::Present)
+            .filter(|(_, st)| st.status == anvil_core::Status::Present)
             .map(|(id, _)| id)
             .collect();
         v.sort();
@@ -159,7 +159,7 @@ impl O {
         let env = specs.iter().flat_map(|s| s.env.iter()).collect::<Vec<_>>();
         let i = env
             .iter()
-            .position(|(k, v)| k == "ARBITRE_SESSION" && v == session)
+            .position(|(k, v)| k == "ANVIL_SESSION" && v == session)
             .expect("a launch of that session");
         env[i + 1].1.clone()
     }
@@ -211,7 +211,7 @@ impl O {
     fn hand_over(&self, chantier: &str) {
         use super::super::chantier::{load, writes};
         let ctx = self.ctx();
-        let key = arbitre_agents::key::scoped("p", chantier);
+        let key = anvil_agents::key::scoped("p", chantier);
         let Some(st) = block_on(load(&ctx.store, &key)).unwrap().unwrap() else {
             return;
         };
@@ -336,7 +336,7 @@ fn two_starts_at_once_leave_one_session_row_6() {
                 clock: &clock,
                 store: ModuleStore::new(&store, "agents", author, &clock),
                 ai: None,
-                principal: arbitre_core::Principal::Pilot,
+                principal: anvil_core::Principal::Pilot,
             };
             b.wait();
             let input = val(&[("project", ACME), ("repo", "/r")]);
@@ -357,7 +357,7 @@ fn two_starts_at_once_leave_one_session_row_6() {
 
 #[test]
 fn only_the_pilot_has_start_retire_and_thread() {
-    let d = Module::<arbitre_sqlite::SqliteStore>::actions(&o("catalogue").agents);
+    let d = Module::<anvil_sqlite::SqliteStore>::actions(&o("catalogue").agents);
     let pilot_only = |n: &str| d.iter().find(|a| a.name == n).expect(n).pilot_only;
     assert!(pilot_only("agents.orchestrator.start"));
     assert!(pilot_only("agents.orchestrator.retire"));
@@ -460,7 +460,7 @@ fn no_phase_and_no_cap_apply_to_it_and_it_counts_for_no_work_item_rows_10_11() {
     assert_eq!(refused(f.story("alpha")), "session_cap_reached");
     let id = f.started(ACME);
     assert_eq!(f.field("session", &id, "role"), "orchestrator");
-    let alpha = arbitre_agents::key::scoped("p", "alpha");
+    let alpha = anvil_agents::key::scoped("p", "alpha");
     assert_eq!(f.ids("chantier"), [alpha], "only the story has a record");
     // it is in no story's count: one more place in another work item
     f.story("beta").unwrap();
@@ -618,7 +618,7 @@ fn the_gap_and_the_alert_words_come_from_the_session_rows_24_67() {
         )],
     );
     assert_eq!(txt(&f.row(ACME), "alert"), "");
-    let name = format!("oa-{a}");
+    let name = format!("an-{a}");
     f.sim.script(&name, 0, "", "blocked", "permission prompt");
     f.refresh();
     assert_eq!(txt(&f.row(ACME), "alert"), "waiting for permission");
@@ -747,7 +747,7 @@ fn the_thread_merges_the_pilots_pushes_and_the_orchestrators_words_in_time_order
         &a,
         "delivered",
         1_100_000,
-        "OpenArbitre: message from the pilot: first [push-a]",
+        "Anvil: message from the pilot: first [push-a]",
     );
     f.put(
         "chat",
@@ -764,7 +764,7 @@ fn the_thread_merges_the_pilots_pushes_and_the_orchestrators_words_in_time_order
         &a,
         "delivered",
         1_300_000,
-        "OpenArbitre: message from the pilot: second [push-b]",
+        "Anvil: message from the pilot: second [push-b]",
     );
     let t = f.thread(ACME);
     let got: Vec<(String, String)> = t.iter().map(|m| (txt(m, "from"), txt(m, "text"))).collect();
@@ -790,14 +790,14 @@ fn a_pending_message_says_what_it_waits_on_and_a_failed_one_its_error_rows_37_38
         &a,
         "pending",
         1,
-        "OpenArbitre: message from the pilot: p [push-1]",
+        "Anvil: message from the pilot: p [push-1]",
     );
     f.push(
         "push-2",
         &a,
         "delivered",
         2,
-        "OpenArbitre: message from the pilot: d [push-2]",
+        "Anvil: message from the pilot: d [push-2]",
     );
     f.put(
         "push",
@@ -805,10 +805,7 @@ fn a_pending_message_says_what_it_waits_on_and_a_failed_one_its_error_rows_37_38
         vec![
             ("session", a.clone()),
             ("origin", "pilot".into()),
-            (
-                "text",
-                "OpenArbitre: message from the pilot: f [push-3]".into(),
-            ),
+            ("text", "Anvil: message from the pilot: f [push-3]".into()),
             ("state", "failed".into()),
             ("attempts", "5".into()),
             ("error", "resume_failed".into()),
@@ -874,21 +871,21 @@ fn only_the_pushes_and_chat_of_the_orchestrators_of_the_project_appear_row_40_43
         &a,
         "delivered",
         1,
-        "OpenArbitre: message from the pilot: for a [push-a]",
+        "Anvil: message from the pilot: for a [push-a]",
     );
     f.push(
         "push-b",
         &b,
         "delivered",
         2,
-        "OpenArbitre: message from the pilot: for b [push-b]",
+        "Anvil: message from the pilot: for b [push-b]",
     );
     f.push(
         "push-s",
         &story,
         "delivered",
         3,
-        "OpenArbitre: message from the pilot: for s [push-s]",
+        "Anvil: message from the pilot: for s [push-s]",
     );
     f.put(
         "push",
@@ -896,7 +893,7 @@ fn only_the_pushes_and_chat_of_the_orchestrators_of_the_project_appear_row_40_43
         vec![
             ("session", a.clone()),
             ("origin", "gesture:g-1".into()),
-            ("text", "OpenArbitre: the pilot gave the go [push-g]".into()),
+            ("text", "Anvil: the pilot gave the go [push-g]".into()),
             ("state", "delivered".into()),
             ("created_at", "4".into()),
         ],
@@ -1064,11 +1061,11 @@ fn a_refused_stop_leaves_the_record_unreleased_row_74() {
         ],
     );
     let ctx = f.ctx();
-    let op = arbitre_core::ItemOp::Create {
+    let op = anvil_core::ItemOp::Create {
         id: Some("g-1".into()),
-        kind: arbitre_core::ItemType::Gesture,
+        kind: anvil_core::ItemType::Gesture,
         title: "g".into(),
-        recipient: arbitre_core::Recipient::Pilot,
+        recipient: anvil_core::Recipient::Pilot,
         origin_object: None,
         parent: None,
         due: None,
@@ -1248,7 +1245,7 @@ fn my_agent_proposes_a_relay_and_the_pilot_passes_it_once() {
     let key = txt(&p, "push");
     assert_eq!(
         f.field("push", &key, "text"),
-        format!("OpenArbitre: message from the pilot: via my agent: 3 points is fine [{key}]")
+        format!("Anvil: message from the pilot: via my agent: 3 points is fine [{key}]")
     );
     let row = &f.thread("my:agent")[0];
     assert_eq!(txt(row, "relay_push"), key);

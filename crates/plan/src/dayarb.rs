@@ -6,9 +6,7 @@ use alloc::collections::BTreeSet;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use arbitre_core::{
-    ActionDescriptor, ActionError, Context, ItemOp, Property, Schema, Store, Value,
-};
+use anvil_core::{ActionDescriptor, ActionError, Context, ItemOp, Property, Schema, Store, Value};
 
 use crate::actions::first_sight;
 use crate::agenda::Agenda;
@@ -198,7 +196,7 @@ pub(crate) async fn apply<S: Store>(
             if !given.iter().all(|c| texts.iter().any(|t| t == c)) {
                 return Err(ActionError::refusal(
                     "proposal_changed",
-                    "the day changed: read the proposal again with arbitre plan arbitrate",
+                    "the day changed: read the proposal again with anvil plan arbitrate",
                 ));
             }
             given

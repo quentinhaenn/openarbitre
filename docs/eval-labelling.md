@@ -3,7 +3,7 @@
 You write, for each pull request of the set, the decisions that pull request makes. They are the gold the extractor of ST-26 is measured against (ST-25). About 2 hours for about 40 cases, in two sittings of about 20; you may stop at 30. `status` shows where you are and resumes after any pause.
 
 ```
-cargo run -q -p arbitre-diff --bin diff-eval -- status
+cargo run -q -p anvil-diff --bin diff-eval -- status
 ```
 
 It validates every case file, lists any refusal as `path:line:column: text`, and prints what is left and the next three cases with their links. Run it after every handful of cases. When it prints `to label: 0` and no refusal, you are done.

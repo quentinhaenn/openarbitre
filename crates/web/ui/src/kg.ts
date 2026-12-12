@@ -1,4 +1,4 @@
-// Knowledge v2 (ST-175): read model and inputs of `arbitre.kg.*`. No I/O here.
+// Knowledge v2 (ST-175): read model and inputs of `anvil.kg.*`. No I/O here.
 import { list, str, strings, type Obj } from './api.ts'
 import type { EnvFilter, Scope } from './scope.ts'
 

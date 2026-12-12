@@ -1,8 +1,8 @@
 //! Project of an item, derived at reading (ST-101 RG-ST101-3): the stored name, else the
-//! ST-49 rule over the item's gesture. Pure; `arbitre_item.rs` reads the facts.
+//! ST-49 rule over the item's gesture. Pure; `anvil_item.rs` reads the facts.
 
-use arbitre_memory::membership::{Basis, Request, request_owner};
-use arbitre_memory::record::Project;
+use anvil_memory::membership::{Basis, Request, request_owner};
+use anvil_memory::record::Project;
 
 /// What is known of one item.
 pub struct Fact {

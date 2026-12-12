@@ -1,9 +1,9 @@
 //! ST-120 T-4 red tests: read and write scopes per principal (INV-KG-4; pilot decision on
 //! `LocalCli`, `.ctdd/cadre/refonte-3-epics.md`). Locked: a coder never edits them.
 
-use arbitre_core::Principal;
-use arbitre_memory::kg::Scope;
-use arbitre_memory::kg::reach::{SCOPE_FORBIDDEN, SCOPE_REQUIRED, may_write, readable};
+use anvil_core::Principal;
+use anvil_memory::kg::Scope;
+use anvil_memory::kg::reach::{SCOPE_FORBIDDEN, SCOPE_REQUIRED, may_write, readable};
 
 fn projects() -> Vec<String> {
     vec!["P".into(), "Q".into()]
@@ -57,7 +57,7 @@ type WriteCase = (
 
 #[test]
 fn writable_scopes_per_principal() {
-    let id = |r: Result<(), arbitre_memory::kg::Refusal>| r.err().map(|e| e.id);
+    let id = |r: Result<(), anvil_memory::kg::Refusal>| r.err().map(|e| e.id);
     let cases: [WriteCase; 13] = [
         (Principal::Pilot, None, Some(p()), None),
         (Principal::Pilot, None, Some(env()), None),

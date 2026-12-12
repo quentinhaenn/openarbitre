@@ -1,8 +1,8 @@
 //! ST-43 T-1: the pure usage rules, with literal values (specs RG-ST43-1.1 to 1.3, 1.6, 2.1).
 
-use arbitre_agents::launcher::Capability;
-use arbitre_agents::limit::*;
-use arbitre_agents::session::watched_rules;
+use anvil_agents::launcher::Capability;
+use anvil_agents::limit::*;
+use anvil_agents::session::watched_rules;
 use proptest::prelude::*;
 use serde_json::json;
 

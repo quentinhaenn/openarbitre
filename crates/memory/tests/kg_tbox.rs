@@ -2,8 +2,8 @@
 //! Locked: a coder never edits them.
 
 use Class::*;
-use arbitre_memory::kg::refs::Ref;
-use arbitre_memory::kg::tbox::{Class, Polarity, Rel, allows, signature};
+use anvil_memory::kg::refs::Ref;
+use anvil_memory::kg::tbox::{Class, Polarity, Rel, allows, signature};
 
 const STORED: [Class; 6] = [Decision, Finding, Hypothesis, Convention, Question, Concept];
 
@@ -161,14 +161,14 @@ fn names_are_the_wire_names() {
 #[test]
 fn refs_round_trip_and_carry_their_class() {
     let cases = [
-        ("sym:r1:rust:arbitre_diff::checkout::read_tree", Symbol),
+        ("sym:r1:rust:anvil_diff::checkout::read_tree", Symbol),
         ("sym:r1:rust:c::impl Trait for Type", Symbol),
         ("file:r1:src/lib.rs", File),
         ("file:r1:src", File),
         ("repo:r1", Repository),
         ("slot:ST-126", Slot),
         ("spec:INV-KG-4", SpecItem),
-        ("project:openarbitre", Project),
+        ("project:anvil", Project),
     ];
     for (text, class) in cases {
         let r = Ref::parse(text).unwrap_or_else(|| panic!("{text} parses"));

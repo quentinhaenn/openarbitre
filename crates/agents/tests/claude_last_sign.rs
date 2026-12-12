@@ -4,8 +4,8 @@ use std::fs::{File, FileTimes};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use arbitre_agents::adapters::claude_code::last_sign_in;
-use arbitre_agents::launcher::{LaunchSpec, Launcher, SimLauncher};
+use anvil_agents::adapters::claude_code::last_sign_in;
+use anvil_agents::launcher::{LaunchSpec, Launcher, SimLauncher};
 
 /// Seconds since the epoch of the fixtures' reference "now".
 const T: u64 = 1_800_000_000;
@@ -18,7 +18,7 @@ fn touch(path: &Path, secs: u64) {
 }
 
 fn home(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("oa-sign-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("an-sign-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
 }
@@ -83,12 +83,12 @@ fn a_time_in_the_future_is_returned_as_it_is() {
 fn the_sim_gives_the_scripted_sign_and_none_for_the_others() {
     let sim = SimLauncher::new();
     let spec = LaunchSpec {
-        name: "oa-s1".into(),
+        name: "an-s1".into(),
         ..LaunchSpec::default()
     };
     sim.launch(&spec).unwrap();
     assert_eq!(sim.last_sign("sim-sid-1"), None);
-    sim.set_last_sign("oa-s1", 4_200);
+    sim.set_last_sign("an-s1", 4_200);
     assert_eq!(sim.last_sign("sim-sid-1"), Some(4_200));
     assert_eq!(sim.last_sign("sim-sid-2"), None);
 }

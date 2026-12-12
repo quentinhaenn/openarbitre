@@ -5,7 +5,7 @@ use alloc::collections::BTreeSet;
 use alloc::format;
 use alloc::string::String;
 
-use arbitre_core::normal_form;
+use anvil_core::normal_form;
 
 use super::fact::{Fact, NodeFact, TripleFact};
 use super::refs::Ref;

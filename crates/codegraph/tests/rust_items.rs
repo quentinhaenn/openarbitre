@@ -1,6 +1,6 @@
 //! ST-117 T-2 red tests for `top_level_items`. Wrong case: hash only `#[test]` fns, or hash the body only.
 
-use arbitre_codegraph::rust::items::{Item, top_level_items};
+use anvil_codegraph::rust::items::{Item, top_level_items};
 
 const SRC: &str = "#![cfg(any())]\nuse helpers::check as verify;\nmacro_rules! assert_eq { ($a:expr) => {} }\nconst LIMIT: u32 = 3;\nfn helper() {}\n#[test]\nfn adds() { verify(1); }\n";
 

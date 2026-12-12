@@ -58,9 +58,9 @@ function useGitHub() {
   return { logins, available, env, c, can, connect, use }
 }
 
-/** Google consent per environment: `arbitre.calendar.connect`, then the link while `running`. */
+/** Google consent per environment: `anvil.calendar.connect`, then the link while `running`. */
 /** The `at` of the last Google result said in this session (sessionStorage), so a result is said once. */
-const REPORTED = 'arbitre.calendar.reported'
+const REPORTED = 'anvil.calendar.reported'
 const lastReported = (): number | undefined => {
   const v = sessionStorage.getItem(REPORTED)
   return v ? Number(v) : undefined
@@ -71,7 +71,7 @@ function useGoogle() {
   const [env, setEnv] = useState<string | null>(null)
   const [g, setG] = useState<Google | null>(null)
   const [missing, setMissing] = useState<{ env: string; text: string } | null>(null)
-  const has = s.can(['arbitre.calendar.connect', 'arbitre.calendar.connection']).real
+  const has = s.can(['anvil.calendar.connect', 'anvil.calendar.connection']).real
   const say = (x: Google, e: string) => {
     if (x.at !== undefined) sessionStorage.setItem(REPORTED, String(x.at))
     if (x.state === 'failed') return s.setSay({ ok: false, text: x.reason ?? x.refusal ?? 'The Google connection failed.' })
@@ -82,7 +82,7 @@ function useGoogle() {
   useEffect(() => {
     if (!ready) return
     let alive = true
-    void pilot('arbitre.calendar.connection', { input: {} }).catch(() => null).then((r) => {
+    void pilot('anvil.calendar.connection', { input: {} }).catch(() => null).then((r) => {
       const x = r?.ok ? toGoogle(r.data) : null
       if (!alive || !x) return
       setG(x)
@@ -98,7 +98,7 @@ function useGoogle() {
     if (!env) return
     let alive = true
     const tick = async () => {
-      const r = await pilot('arbitre.calendar.connection', { input: {} }).catch(() => null)
+      const r = await pilot('anvil.calendar.connection', { input: {} }).catch(() => null)
       const x = r?.ok ? toGoogle(r.data) : null
       if (!alive || !x) return
       setG(x)
@@ -113,7 +113,7 @@ function useGoogle() {
     }
   }, [env])
   const connect = async (e: string) => {
-    const r = await s.runInWindow('arbitre.calendar.connect', { environment: e, return_to: location.origin }, `Open the Touch ID window to connect Google for ${e}.`)
+    const r = await s.runInWindow('anvil.calendar.connect', { environment: e, return_to: location.origin }, `Open the Touch ID window to connect Google for ${e}.`)
     if (!r) return
     setMissing(null)
     if (r.ok) {
@@ -142,8 +142,8 @@ function Capacity({ row, minutes, other }: { row: EnvRow; minutes: number | unde
   return (
     <Field label="Capacity" effect={`Hours a day for arbitration, in quarter hours (${row.environment === 'personal' ? '0 to 24' : '0.25 to 24'}).${other === undefined || minutes === undefined ? '' : ` Both environments: ${totalText(minutes, other)} a day.`}`}>
       <div className="flex items-center gap-2">
-        <input aria-label={`${row.environment} capacity in hours`} inputMode="decimal" placeholder={minutes === undefined ? '' : minutesToHours(minutes)} value={v} onChange={(e) => setV(e.target.value)} className="h-8 w-20 rounded-md border border-zinc-300 px-2 text-right tabular-nums" />
-        <span className="text-xs text-zinc-600">h / day</span>
+        <input aria-label={`${row.environment} capacity in hours`} inputMode="decimal" placeholder={minutes === undefined ? '' : minutesToHours(minutes)} value={v} onChange={(e) => setV(e.target.value)} className="h-8 w-20 rounded-md border border-line-strong px-2 text-right tabular-nums" />
+        <span className="text-xs text-soft">h / day</span>
         <Button size="sm" disabled={!can || m === null} onClick={() => void save()}>Save</Button>
       </div>
     </Field>
@@ -156,17 +156,17 @@ function Calendars({ row }: { row: EnvRow }) {
   const key = stored.join('\n')
   const [ids, setIds] = useState(stored)
   useEffect(() => setIds(stored), [key])
-  const can = s.can(['arbitre.environment.calendars.set']).real
+  const can = s.can(['anvil.environment.calendars.set']).real
   const save = async () => {
-    const r = await s.runInWindow('arbitre.environment.calendars.set', { environment: row.environment, calendars: ids }, `Open the Touch ID window to set the ${row.environment} calendars.`)
+    const r = await s.runInWindow('anvil.environment.calendars.set', { environment: row.environment, calendars: ids }, `Open the Touch ID window to set the ${row.environment} calendars.`)
     if (!r) return
     s.setSay(r.ok ? { ok: true, text: `${row.environment} reads ${ids.join(', ')}.` } : outcomeLine(r))
     if (r.ok) s.reload()
   }
   return (
-    <div className="border-t border-zinc-100 px-5 py-4">
+    <div className="border-t border-line px-5 py-4">
       <p className="font-medium">Calendars read</p>
-      <p className="text-xs text-zinc-600">Type a calendar id and press Enter (your own is <code>primary</code>); the list of your calendars is not available with the access asked. A first Google connection is read from the next server start; later changes apply at once.</p>
+      <p className="text-xs text-soft">Type a calendar id and press Enter (your own is <code>primary</code>); the list of your calendars is not available with the access asked. A first Google connection is read from the next server start; later changes apply at once.</p>
       <ChipInput label={`${row.environment} calendars`} values={ids} onChange={setIds} disabled={!can || !row.account} placeholder="Add a calendar id" />
       <div className="mt-2">
         <Button size="sm" disabled={!can || !row.account || ids.length === 0} onClick={() => void save()}>Save</Button>
@@ -179,18 +179,18 @@ function Card1({ row, gh, go, minutes, other }: { row: EnvRow; gh: ReturnType<ty
   const s = useStore()
   const e = row.environment
   const disconnect = async () => {
-    const r = await s.runInWindow('arbitre.calendar.disconnect', { environment: e }, `Open the Touch ID window to disconnect Google for ${e}.`)
+    const r = await s.runInWindow('anvil.calendar.disconnect', { environment: e }, `Open the Touch ID window to disconnect Google for ${e}.`)
     if (!r) return
     s.setSay(r.ok ? { ok: true, text: `${e} is no longer connected to Google.` } : outcomeLine(r))
     if (r.ok) s.reload()
   }
-  const canDisconnect = s.can(['arbitre.calendar.disconnect']).real
+  const canDisconnect = s.can(['anvil.calendar.disconnect']).real
   const ghb = githubBinding(gh.logins[e], gh.env !== null)
   const gob = googleBinding(row, go.g?.state === 'running')
   return (
     <Card>
-      <h2 className="px-5 pt-4 text-lg font-semibold">{e[0].toUpperCase() + e.slice(1)}</h2>
-      {!gh.can && <p className="px-5 py-3 text-[13px] text-zinc-600">This server cannot connect GitHub from here: enable the prs module.</p>}
+      <h2 className="px-5 pt-4 text-lg font-medium">{e[0].toUpperCase() + e.slice(1)}</h2>
+      {!gh.can && <p className="px-5 py-3 text-[13px] text-soft">This server cannot connect GitHub from here: enable the prs module.</p>}
       <Field label="GitHub" effect={ghb.label}>
         <div className="text-right">
           <div className="flex flex-wrap justify-end gap-2">
@@ -201,22 +201,22 @@ function Card1({ row, gh, go, minutes, other }: { row: EnvRow; gh: ReturnType<ty
           </div>
           {gh.env === e && gh.c?.state === 'running' && (
             <p role="status" className="mt-2 text-[13px]">
-              {gh.c.code ? <>Type <code className="font-mono text-base font-semibold">{gh.c.code}</code> at {gh.c.url ? <a className="text-indigo-800 underline" href={gh.c.url} target="_blank" rel="noreferrer">{gh.c.url}</a> : 'GitHub'}.</> : 'Waiting for the code from gh…'}
+              {gh.c.code ? <>Type <code className="font-mono text-base font-medium">{gh.c.code}</code> at {gh.c.url ? <a className="text-action underline" href={gh.c.url} target="_blank" rel="noreferrer">{gh.c.url}</a> : 'GitHub'}.</> : 'Waiting for the code from gh…'}
             </p>
           )}
         </div>
       </Field>
       <Field label="Google" effect={gob.label}>
         <div className="text-right">
-          {!go.has && <p className="mb-1 text-xs text-zinc-600">This server cannot connect Google: it lacks arbitre.calendar.connect.</p>}
+          {!go.has && <p className="mb-1 text-xs text-soft">This server cannot connect Google: it lacks anvil.calendar.connect.</p>}
           <div className="flex justify-end gap-2">
             {gob.connect && <Button size="sm" disabled={!go.can} onClick={() => void go.connect(e)}>Connect Google</Button>}
             {gob.disconnect && <Button size="sm" v="danger" disabled={!canDisconnect} onClick={() => void disconnect()}>Disconnect</Button>}
           </div>
-          {go.missing?.env === e && <p role="alert" className="mt-2 text-left text-[13px] text-rose-800">{go.missing.text}</p>}
+          {go.missing?.env === e && <p role="alert" className="mt-2 text-left text-[13px] text-error">{go.missing.text}</p>}
           {go.env === e && go.g?.state === 'running' && (
             <p role="status" className="mt-2 text-[13px]">
-              {go.g.url ? <>Consent at <a className="text-indigo-800 underline" href={go.g.url} target="_blank" rel="noreferrer">the Google page</a>.</> : 'Waiting for the consent link…'}
+              {go.g.url ? <>Consent at <a className="text-action underline" href={go.g.url} target="_blank" rel="noreferrer">the Google page</a>.</> : 'Waiting for the consent link…'}
             </p>
           )}
         </div>
@@ -230,7 +230,7 @@ function Card1({ row, gh, go, minutes, other }: { row: EnvRow; gh: ReturnType<ty
 export function Environments() {
   const gh = useGitHub()
   const go = useGoogle()
-  const shown = useRead('arbitre.environment.show')
+  const shown = useRead('anvil.environment.show')
   const rows = toEnvironments(shown?.ok ? shown.data : {})
   const cap = ENVIRONMENTS.map((e) => useRead('plan.capacity.show', { environment: e }))
   const mins = cap.map((r) => (r?.ok ? num(r.data, 'minutes') : undefined))

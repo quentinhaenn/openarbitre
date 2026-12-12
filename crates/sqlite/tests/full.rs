@@ -7,11 +7,11 @@ mod full_vfs;
 
 use std::path::Path;
 
-use arbitre_core::{
+use anvil_core::{
     ApplyError, Author, Cause, Change, DeviceId, Field, FieldValue, LocalChange, Position,
     RecordId, Store, StoreError, Watermark, Write, ready,
 };
-use arbitre_sqlite::SqliteStore;
+use anvil_sqlite::SqliteStore;
 use common::{fresh_dir, raw_k};
 use full_vfs::FullVfs;
 use proptest::prelude::*;

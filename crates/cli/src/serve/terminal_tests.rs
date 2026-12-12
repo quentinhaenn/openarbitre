@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use arbitre_core::Lock;
+use anvil_core::Lock;
 
 use super::*;
 
@@ -72,12 +72,12 @@ fn a_command_typed_runs_in_the_directory_and_exit_ends_it() {
 }
 
 #[test]
-fn the_shell_has_no_arbitre_variable() {
+fn the_shell_has_no_anvil_variable() {
     // SAFETY: set before the shell starts; no other test reads this name.
-    unsafe { std::env::set_var("ARBITRE_TERMINAL_TEST", "leak") };
+    unsafe { std::env::set_var("ANVIL_TERMINAL_TEST", "leak") };
     let reg = Registry::default();
     let t = shell(&reg, &window());
-    t.input(b"echo \"<${ARBITRE_TERMINAL_TEST}> <$TERM>\"\n")
+    t.input(b"echo \"<${ANVIL_TERMINAL_TEST}> <$TERM>\"\n")
         .unwrap();
     wait(&t, |o, _| o.contains("<> <xterm-256color>\r"));
     t.close();
@@ -127,7 +127,7 @@ fn the_number_of_shells_is_capped_and_an_ended_one_makes_room() {
 /// An executable script run as the terminal's shell; a fresh directory per test.
 fn script(tag: &str, body: &str) -> String {
     use std::os::unix::fs::PermissionsExt;
-    let d = std::env::temp_dir().join(format!("arbitre-term-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-term-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     let path = d.join("sh");

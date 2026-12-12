@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 
-use arbitre_prs::triage::{
+use anvil_prs::triage::{
     Difficulty, Key, Zone, compare, crates_touched, difficulty, group, strictest,
 };
 

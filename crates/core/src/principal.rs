@@ -11,7 +11,7 @@ pub enum Principal {
     Pilot,
     /// A person at the command line, no agent session.
     LocalCli,
-    /// An agent, with its opaque `ARBITRE_SESSION` when it has one.
+    /// An agent, with its opaque `ANVIL_SESSION` when it has one.
     Agent { session: Option<String> },
     /// A client not trusted to write; only tests build it until chantier 5.
     UntrustedClient,

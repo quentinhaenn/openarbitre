@@ -1,7 +1,7 @@
 //! ST-133 T-2 red tests: one verdict per rule (lang 9.2).
-use arbitre_ctdd::ast::Rigor;
-use arbitre_ctdd::spec::{Spec, SpecRule};
-use arbitre_ctdd::verdict::{Kind, Line, Outcome, Record, Verdict, records, verdicts};
+use anvil_ctdd::ast::Rigor;
+use anvil_ctdd::spec::{Spec, SpecRule};
+use anvil_ctdd::verdict::{Kind, Line, Outcome, Record, Verdict, records, verdicts};
 
 const CHECK: &str = "rust:pricing::tests::discount_above_half_is_refused";
 

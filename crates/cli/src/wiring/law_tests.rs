@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use arbitre_core::Value;
+use anvil_core::Value;
 
 use super::*;
 
@@ -11,7 +11,7 @@ const LAW: &str = "\\domain pricing\n\\rigor Std\n\n\\refusal REF-01 \"No discou
 const LIB: &str = "pub struct Quote { pub discount: u8 }\npub enum Profile { Employee, Management }\npub const AUTHORIZATION_REQUIRED: &str = \"authorization_required\";\n// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {}\n";
 
 fn repo(tag: &str, law: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("arbitre-law-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-law-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("src")).unwrap();
     std::fs::create_dir_all(d.join("laws")).unwrap();
@@ -89,8 +89,8 @@ fn errors_are_printed_with_line_and_column() {
 
 const FULL_LAW: &str = "\\domain pricing\n\\rigor Full\n\n\\refusal REF-01 \"No discount above half\"\n\\when discount > 50% \\and profile \\in [Employee, Management]\n\\reject \\with authorization_required\n";
 const HEAD: &str = "pub struct Quote { pub discount: u8 }\npub enum Profile { Employee, Management }\npub const AUTHORIZATION_REQUIRED: &str = \"authorization_required\";\n";
-const GOOD: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    for e in arbitre_ctdd::rt::examples(\"REF-01\") {\n        e.get(\"discount\");\n    }\n    for _ in 0..10 {\n        arbitre_ctdd::rt::when(\"REF-01\", true);\n    }\n}\n";
-const IDLE: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    arbitre_ctdd::rt::when(\"REF-01\", false);\n}\n";
+const GOOD: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    for e in anvil_ctdd::rt::examples(\"REF-01\") {\n        e.get(\"discount\");\n    }\n    for _ in 0..10 {\n        anvil_ctdd::rt::when(\"REF-01\", true);\n    }\n}\n";
+const IDLE: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    anvil_ctdd::rt::when(\"REF-01\", false);\n}\n";
 
 /// A repository with the crate `pricing` (runtime on), the law and its compiled spec, committed.
 fn rt_repo(tag: &str, test: &str) -> PathBuf {
@@ -100,12 +100,12 @@ fn rt_repo(tag: &str, test: &str) -> PathBuf {
     std::fs::write(
         d.join("Cargo.toml"),
         format!(
-            "[package]\nname = \"pricing\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\narbitre-ctdd = {{ path = {:?}, features = [\"rt\"] }}\n",
+            "[package]\nname = \"pricing\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nanvil-ctdd = {{ path = {:?}, features = [\"rt\"] }}\n",
             ctdd.display().to_string()
         ),
     )
     .unwrap();
-    // The outer lock resolves the dependencies of `arbitre-ctdd` without the network.
+    // The outer lock resolves the dependencies of `anvil-ctdd` without the network.
     std::fs::copy(outer.join("Cargo.lock"), d.join("Cargo.lock")).unwrap();
     std::fs::write(d.join("src/lib.rs"), format!("{HEAD}{test}")).unwrap();
     compile(&d, false).expect("compiles");

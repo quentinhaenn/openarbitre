@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
-use arbitre_agents::launcher::SimLauncher;
-use arbitre_core::{Author, LocalBoxFuture, Module, ModuleStore, SimClock, SimForge, SimRepo};
+use anvil_agents::launcher::SimLauncher;
+use anvil_core::{Author, LocalBoxFuture, Module, ModuleStore, SimClock, SimForge, SimRepo};
 
 use super::*;
 use crate::store::block_on;
@@ -12,7 +12,7 @@ const TRIAGE: &str = "agents.inbox.triage";
 
 struct F {
     dir: PathBuf,
-    store: arbitre_sqlite::SqliteStore,
+    store: anvil_sqlite::SqliteStore,
     clock: SimClock,
     sim: SimLauncher,
     agents: Agents<SimRepo>,
@@ -21,7 +21,7 @@ struct F {
 }
 
 fn fixture(tag: &str) -> F {
-    let dir = std::env::temp_dir().join(format!("arbitre-triage-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-triage-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("repo")).unwrap();
     let path = std::fs::canonicalize(dir.join("repo")).unwrap();
@@ -42,7 +42,7 @@ fn fixture(tag: &str) -> F {
 }
 
 impl F {
-    fn ctx(&self) -> Context<'_, arbitre_sqlite::SqliteStore> {
+    fn ctx(&self) -> Context<'_, anvil_sqlite::SqliteStore> {
         self.clock.advance(1);
         Context {
             projects: super::super::chantier::tests::one_world(vec![self.repo.clone()]),
@@ -50,7 +50,7 @@ impl F {
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", Author::UiUser, &self.clock),
             ai: None,
-            principal: arbitre_core::Principal::Pilot,
+            principal: anvil_core::Principal::Pilot,
         }
     }
 
@@ -104,15 +104,15 @@ fn a_start_launches_one_confined_triager_with_no_built_in_tool() {
         input_text(&out, "session").unwrap().to_string(),
         input_text(&out, "chantier").unwrap().to_string(),
     );
-    assert_eq!(chantier, arbitre_agents::triage::chantier_of(&f.repo));
+    assert_eq!(chantier, anvil_agents::triage::chantier_of(&f.repo));
     let spec = &f.sim.launched()[0];
     assert_eq!(spec.tools.as_deref(), Some(""));
     assert_eq!(
         spec.prompt.as_deref().unwrap(),
-        arbitre_agents::triage::prompt(&f.repo)
+        anvil_agents::triage::prompt(&f.repo)
     );
     let settings = f.settings_of(0);
-    let want = arbitre_agents::triage::allow_rules();
+    let want = anvil_agents::triage::allow_rules();
     assert_eq!(settings["permissions"], serde_json::json!({"allow": want}));
     assert_eq!(f.field(&session, "role"), "inbox-triager");
     assert_eq!(f.field(&session, "repo"), f.repo);
@@ -206,20 +206,20 @@ fn the_settings_of_a_plain_and_a_setup_session_are_unchanged() {
     assert_eq!(
         setup["permissions"]["allow"],
         serde_json::json!([
-            "mcp__arbitre__arbitre_kg_search",
-            "mcp__arbitre__arbitre_kg_read",
-            "mcp__arbitre__arbitre_project_list",
-            "mcp__arbitre__agents_setup_submit",
-            "mcp__arbitre__agents_setup_show",
+            "mcp__anvil__anvil_kg_search",
+            "mcp__anvil__anvil_kg_read",
+            "mcp__anvil__anvil_project_list",
+            "mcp__anvil__agents_setup_submit",
+            "mcp__anvil__agents_setup_show",
         ])
     );
     assert_eq!(
         triage["permissions"]["allow"],
         serde_json::json!([
-            "mcp__arbitre__agents_epic_list",
-            "mcp__arbitre__agents_progress_list",
-            "mcp__arbitre__inbox_list",
-            "mcp__arbitre__inbox_propose"
+            "mcp__anvil__agents_epic_list",
+            "mcp__anvil__agents_progress_list",
+            "mcp__anvil__inbox_list",
+            "mcp__anvil__inbox_propose"
         ])
     );
     let keys = |v: &serde_json::Value| -> Vec<String> {

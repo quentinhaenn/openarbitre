@@ -1,4 +1,4 @@
-//! `arbitre diff check --base` through the binary on two-commit repositories (ST-24 cases 2, 3, 7,
+//! `anvil diff check --base` through the binary on two-commit repositories (ST-24 cases 2, 3, 7,
 //! 12, 13, 15, 17, 18, 22, 23, 24; human and `--json`).
 
 mod support;
@@ -14,8 +14,8 @@ const ALONE_ONLY: &str = "format = 1\n\n[[invariant]]\nname = \"core-alone\"\nde
 const NO_STD_ONLY: &str = "format = 1\n\n[[invariant]]\nname = \"core-no-std\"\ndescription = \"The core uses only core and alloc.\"\nfrom = \"rust:demo_core\"\nnever_imports = [\"rust:std\"]\n";
 const CLEAN: &str = "pub struct Money(i64);\n";
 const STD: &str = "use std::fmt;\npub struct Money(i64);\n";
-const INV: &str = ".arbitre/invariants.toml";
-const REMOVED: &str = "removed from .arbitre/invariants.toml; the base version still applies";
+const INV: &str = ".anvil/invariants.toml";
+const REMOVED: &str = "removed from .anvil/invariants.toml; the base version still applies";
 
 struct Repo {
     dir: PathBuf,
@@ -90,7 +90,7 @@ fn base(tag: &str, money: &str, inv: &str) -> (Repo, String) {
         "--store",
         store_path.to_str().unwrap(),
     ];
-    assert_eq!(arbitre(&r.home, &enable).code, 0);
+    assert_eq!(anvil(&r.home, &enable).code, 0);
     (r, a)
 }
 
@@ -134,7 +134,7 @@ fn removed_and_violated_fails_with_the_base_rule() {
     assert_eq!((out.code, out.stdout.as_str()), (1, ""));
     assert!(
         out.stderr.starts_with(&format!(
-            "error: diff check failed: 1 violation, 1 invariant weakened\nbase: {a}\nchanged_files: .arbitre/invariants.toml\nchanged_files: core/src/money.rs\ncounts.bypassed: 0\ncounts.changed_files: 2\n"
+            "error: diff check failed: 1 violation, 1 invariant weakened\nbase: {a}\nchanged_files: .anvil/invariants.toml\nchanged_files: core/src/money.rs\ncounts.bypassed: 0\ncounts.changed_files: 2\n"
         )),
         "{}",
         out.stderr

@@ -1,7 +1,7 @@
 //! The Rust reader through the public port (matrix US-4, RG-ST22-4.x, A-6).
 
-use arbitre_diff::facts::{Extraction, Reader, Scope, Snapshot};
-use arbitre_diff::rust::Rust;
+use anvil_diff::facts::{Extraction, Reader, Scope, Snapshot};
+use anvil_diff::rust::Rust;
 
 const CORE_TOML: &str = "[package]\nname = \"demo-core\"\n[dependencies]\ndemo-store = \"1\"\n";
 
@@ -298,11 +298,7 @@ fn syntax_error_gives_first_error_location_and_keeps_the_other_facts() {
     );
     assert_eq!(
         u.scope,
-        Scope::Module(arbitre_diff::QName::new(
-            "rust",
-            "::",
-            &["demo_core", "odd"]
-        ))
+        Scope::Module(anvil_diff::QName::new("rust", "::", &["demo_core", "odd"]))
     );
     assert!(refs(&e).iter().any(|r| r.2 == "rust:std::io"));
     assert!(
@@ -329,8 +325,8 @@ fn unreadable_files_and_broken_manifests() {
         vec!["Cargo.toml".into(), "src/lib.rs".into(), "src/b.rs".into()],
         |p| match p {
             "Cargo.toml" => Ok(CORE_TOML.to_string()),
-            "src/lib.rs" => Err(arbitre_diff::facts::FileProblem::NotUtf8),
-            _ => Err(arbitre_diff::facts::FileProblem::Symlink),
+            "src/lib.rs" => Err(anvil_diff::facts::FileProblem::NotUtf8),
+            _ => Err(anvil_diff::facts::FileProblem::Symlink),
         },
     );
     let e = Rust.read(&snap);
@@ -365,9 +361,9 @@ fn lib_and_bin_of_the_same_name_share_modules() {
     assert_eq!(e.checked.len(), 2);
 }
 
-fn run_rust(files: &[(&str, &str)], inv: &str) -> arbitre_diff::Report {
+fn run_rust(files: &[(&str, &str)], inv: &str) -> anvil_diff::Report {
     let r = Rust;
-    arbitre_diff::check_snapshot(&Snapshot::from_files(files), Some(inv), &[&r]).unwrap()
+    anvil_diff::check_snapshot(&Snapshot::from_files(files), Some(inv), &[&r]).unwrap()
 }
 
 fn rule(name: &str, from: &str, never: &str) -> String {
@@ -393,7 +389,7 @@ fn unreadable_scope_rules_matrix_us3() {
     assert_eq!(r.unreadable.len(), 2);
     assert_eq!(r.violations.len(), 1);
     assert_eq!(r.violations[0].at, "src/odd.rs:1:5");
-    assert!(r.unreadable[0].problem.ends_with("; check the file by hand, then add a [[bypass]] for this file and invariant in .arbitre/invariants.toml"));
+    assert!(r.unreadable[0].problem.ends_with("; check the file by hand, then add a [[bypass]] for this file and invariant in .anvil/invariants.toml"));
     // Row 7: the same file out of scope costs nothing but is counted.
     let out = run_rust(
         &files,

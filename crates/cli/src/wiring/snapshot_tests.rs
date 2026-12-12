@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use arbitre_core::{Author, ModuleStore, Position, SimClock, Store, Value, ready};
-use arbitre_sqlite::SqliteStore;
+use anvil_core::{Author, ModuleStore, Position, SimClock, Store, Value, ready};
+use anvil_sqlite::SqliteStore;
 
 use super::*;
 use crate::serve::refresh::Flights;
@@ -16,7 +16,7 @@ const MAX: u64 = 100_000;
 fn dir(tag: &str) -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
     let d = std::env::temp_dir().join(format!(
-        "arbitre-snap-{tag}-{}-{}",
+        "anvil-snap-{tag}-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));

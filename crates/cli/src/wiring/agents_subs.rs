@@ -1,9 +1,9 @@
 //! Sub-steps of a request: the pilot ticks and adds (ST-56). Only `subs` and `subs_done` are
 //! written: never the go, the fingerprint nor `modified_at` (`.ctdd/stories/ST-60/01_story.md`).
 
-use arbitre_agents::note;
-use arbitre_agents::refusal::{NOT_AUTHORIZABLE, Refusal};
-use arbitre_core::{
+use anvil_agents::note;
+use anvil_agents::refusal::{NOT_AUTHORIZABLE, Refusal};
+use anvil_core::{
     ActionDescriptor, ActionError, Context, Output, Repo, Store, StoredStatus, Value,
 };
 
@@ -73,7 +73,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
 }
 
 /// The `subs` rows of a gesture record; empty when it has none.
-pub(super) fn rows(st: &arbitre_core::RecordState) -> Vec<Value> {
+pub(super) fn rows(st: &anvil_core::RecordState) -> Vec<Value> {
     let done = note::decode_done(&st.text("subs_done").unwrap_or_default());
     let all = note::decode_list(&st.text("subs").unwrap_or_default());
     all.into_iter()
@@ -88,7 +88,7 @@ pub(super) fn rows(st: &arbitre_core::RecordState) -> Vec<Value> {
 }
 
 /// Adds `subs` to a `show` output when the record has some.
-pub(super) fn push_rows(o: &mut Vec<(&'static str, Value)>, st: &arbitre_core::RecordState) {
+pub(super) fn push_rows(o: &mut Vec<(&'static str, Value)>, st: &anvil_core::RecordState) {
     let subs = rows(st);
     if !subs.is_empty() {
         o.push(("subs", Value::List(subs)));

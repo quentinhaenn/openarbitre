@@ -17,12 +17,12 @@ from mutation import Outcome, RedError, Score  # noqa: E402
 
 
 def meta(edges: dict[str, list[str]]) -> dict:
-    """Minimal `cargo metadata`: {package: direct dependencies}. The `arbitre*` packages are workspace members."""
+    """Minimal `cargo metadata`: {package: direct dependencies}. The `anvil*` packages are workspace members."""
     names = set(edges) | {d for deps in edges.values() for d in deps}
     ids = {n: f"{n} 0.1.0 (path+file:///repo/{n})" for n in sorted(names)}
     return {
         "packages": [{"name": n, "id": ids[n], "manifest_path": f"/repo/{n}/Cargo.toml"} for n in sorted(names)],
-        "workspace_members": [ids[n] for n in sorted(names) if n.startswith("arbitre")],
+        "workspace_members": [ids[n] for n in sorted(names) if n.startswith("anvil")],
         "resolve": {
             "nodes": [
                 {
@@ -38,7 +38,7 @@ def meta(edges: dict[str, list[str]]) -> dict:
     }
 
 
-CLEAN_CORE_TREE = "arbitre-core v0.1.0 (/repo/crates/core) \n"
+CLEAN_CORE_TREE = "anvil-core v0.1.0 (/repo/crates/core) \n"
 
 
 class TestGraph(unittest.TestCase):
@@ -46,112 +46,112 @@ class TestGraph(unittest.TestCase):
 
     def test_us5_case2_rusqlite_in_the_core(self):
         tree = CLEAN_CORE_TREE + "└── rusqlite v0.41.1 bundled\n"
-        lines = graph.rule_forbidden({"arbitre-core": tree})
+        lines = graph.rule_forbidden({"anvil-core": tree})
         self.assertEqual(len(lines), 1)
-        self.assertIn("arbitre-core", lines[0])
+        self.assertIn("anvil-core", lines[0])
         self.assertIn("rusqlite", lines[0])
 
     def test_us5_case3_chrono_clock_transitive(self):
         tree = CLEAN_CORE_TREE + "└── x v1.0.0 \n    └── chrono v0.4.45 clock,std\n"
-        self.assertTrue(graph.rule_forbidden({"arbitre-core": tree}))
+        self.assertTrue(graph.rule_forbidden({"anvil-core": tree}))
 
     def test_chrono_without_clock_accepted(self):
         tree = CLEAN_CORE_TREE + "└── chrono v0.4.45 alloc\n"
-        self.assertEqual(graph.rule_forbidden({"arbitre-core": tree}), [])
+        self.assertEqual(graph.rule_forbidden({"anvil-core": tree}), [])
 
     def test_us5_case4_cli_may_read_the_time(self):
-        self.assertEqual(graph.rule_forbidden({"arbitre-core": CLEAN_CORE_TREE}), [])
-        self.assertEqual(graph.rule_edges(meta({"arbitre": ["arbitre-core", "chrono"], "arbitre-core": []})), [])
+        self.assertEqual(graph.rule_forbidden({"anvil-core": CLEAN_CORE_TREE}), [])
+        self.assertEqual(graph.rule_edges(meta({"anvil": ["anvil-core", "chrono"], "anvil-core": []})), [])
 
     def test_us5_case5_version_repeated_in_a_component(self):
         root = {"workspace": {"dependencies": {"serde": {"version": "1.0.229"}}}}
-        manifests = {"arbitre-core": {"dependencies": {"serde": "1.0.229"}}}
+        manifests = {"anvil-core": {"dependencies": {"serde": "1.0.229"}}}
         lines = graph.rule_shared(root, manifests)
         self.assertEqual(len(lines), 1)
-        self.assertIn("arbitre-core", lines[0])
+        self.assertIn("anvil-core", lines[0])
         self.assertIn("serde", lines[0])
 
     def test_dependency_of_two_components_outside_workspace(self):
         root = {"workspace": {"dependencies": {}}}
         manifests = {
-            "arbitre-plan": {"dependencies": {"regex": "1"}},
-            "arbitre-diff": {"dependencies": {"regex": "1"}},
+            "anvil-plan": {"dependencies": {"regex": "1"}},
+            "anvil-diff": {"dependencies": {"regex": "1"}},
         }
         self.assertTrue(graph.rule_shared(root, manifests))
 
     def test_workspace_inheritance_accepted(self):
         root = {"workspace": {"dependencies": {"serde": {"version": "1.0.229"}}}}
-        manifests = {"arbitre-core": {"dev-dependencies": {"serde": {"workspace": True, "features": ["std"]}}}}
+        manifests = {"anvil-core": {"dev-dependencies": {"serde": {"workspace": True, "features": ["std"]}}}}
         self.assertEqual(graph.rule_shared(root, manifests), [])
 
     def test_us6_case5_edge_plan_to_diff(self):
-        lines = graph.rule_edges(meta({"arbitre-plan": ["arbitre-diff"], "arbitre-diff": ["arbitre-core"]}))
-        self.assertTrue(any("arbitre-plan" in l and "arbitre-diff" in l for l in lines))
+        lines = graph.rule_edges(meta({"anvil-plan": ["anvil-diff"], "anvil-diff": ["anvil-core"]}))
+        self.assertTrue(any("anvil-plan" in l and "anvil-diff" in l for l in lines))
 
     def test_us6_case6_transitive_edge_chain_named(self):
-        m = meta({"arbitre-plan": ["x-ext"], "x-ext": ["arbitre-diff"], "arbitre-diff": []})
+        m = meta({"anvil-plan": ["x-ext"], "x-ext": ["anvil-diff"], "anvil-diff": []})
         lines = graph.rule_edges(m)
-        self.assertTrue(any("x-ext" in l and "arbitre-plan" in l and "arbitre-diff" in l for l in lines))
+        self.assertTrue(any("x-ext" in l and "anvil-plan" in l and "anvil-diff" in l for l in lines))
 
     def test_us6_case7_component_not_later(self):
-        self.assertEqual(graph.rule_edges(meta({"arbitre": ["arbitre-core"], "arbitre-core": []})), [])
-        m = meta({"arbitre": ["arbitre-core", "arbitre-diff"], "arbitre-diff": ["arbitre-core"], "arbitre-core": []})
+        self.assertEqual(graph.rule_edges(meta({"anvil": ["anvil-core"], "anvil-core": []})), [])
+        m = meta({"anvil": ["anvil-core", "anvil-diff"], "anvil-diff": ["anvil-core"], "anvil-core": []})
         self.assertEqual(graph.rule_edges(m), [])
 
     def test_calendar_to_plan_accepted(self):
-        m = meta({"arbitre-calendar": ["arbitre-plan"], "arbitre-plan": ["arbitre-core"], "arbitre-core": []})
+        m = meta({"anvil-calendar": ["anvil-plan"], "anvil-plan": ["anvil-core"], "anvil-core": []})
         self.assertEqual(graph.rule_edges(m), [])
 
     def test_relay_to_plan_rejected(self):
-        m = meta({"arbitre-relay": ["arbitre-plan"], "arbitre-plan": ["arbitre-core"], "arbitre-core": []})
+        m = meta({"anvil-relay": ["anvil-plan"], "anvil-plan": ["anvil-core"], "anvil-core": []})
         self.assertTrue(graph.rule_edges(m))
 
     def test_plan_to_sqlite_rejected(self):
-        m = meta({"arbitre-plan": ["arbitre-sqlite"], "arbitre-sqlite": ["arbitre-core"], "arbitre-core": []})
+        m = meta({"anvil-plan": ["anvil-sqlite"], "anvil-sqlite": ["anvil-core"], "anvil-core": []})
         self.assertTrue(graph.rule_edges(m))
 
     def test_memory_edges(self):
-        base = {"arbitre-core": []}
-        self.assertEqual(graph.rule_edges(meta({"arbitre-memory": ["arbitre-core"], **base})), [])
-        for dst in ("arbitre-sqlite", "arbitre-sources", "arbitre-plan"):
-            m = meta({"arbitre-memory": ["arbitre-core", dst], dst: ["arbitre-core"], **base})
+        base = {"anvil-core": []}
+        self.assertEqual(graph.rule_edges(meta({"anvil-memory": ["anvil-core"], **base})), [])
+        for dst in ("anvil-sqlite", "anvil-sources", "anvil-plan"):
+            m = meta({"anvil-memory": ["anvil-core", dst], dst: ["anvil-core"], **base})
             self.assertTrue(graph.rule_edges(m), dst)
 
     def test_inbox_and_prs_edges(self):
-        base = {"arbitre-core": []}
-        self.assertEqual(graph.rule_edges(meta({"arbitre-inbox": ["arbitre-core"], **base})), [])
-        self.assertEqual(graph.rule_edges(meta({"arbitre-prs": [], **base})), [])
-        self.assertTrue(graph.rule_edges(meta({"arbitre-prs": ["arbitre-core"], **base})))
-        self.assertTrue(graph.rule_edges(meta({"arbitre-inbox": ["arbitre-core", "arbitre-sqlite"],
-                                               "arbitre-sqlite": ["arbitre-core"], **base})))
+        base = {"anvil-core": []}
+        self.assertEqual(graph.rule_edges(meta({"anvil-inbox": ["anvil-core"], **base})), [])
+        self.assertEqual(graph.rule_edges(meta({"anvil-prs": [], **base})), [])
+        self.assertTrue(graph.rule_edges(meta({"anvil-prs": ["anvil-core"], **base})))
+        self.assertTrue(graph.rule_edges(meta({"anvil-inbox": ["anvil-core", "anvil-sqlite"],
+                                               "anvil-sqlite": ["anvil-core"], **base})))
 
     def test_module_edges(self):
-        base = {"arbitre-core": []}
-        for src, dst in (("arbitre-plan", "arbitre-diff"), ("arbitre-diff", "arbitre-sources"),
-                         ("arbitre-agents", "arbitre-sqlite"), ("arbitre-plan", "arbitre-memory")):
-            m = meta({src: ["arbitre-core", dst], dst: [], **base})
+        base = {"anvil-core": []}
+        for src, dst in (("anvil-plan", "anvil-diff"), ("anvil-diff", "anvil-sources"),
+                         ("anvil-agents", "anvil-sqlite"), ("anvil-plan", "anvil-memory")):
+            m = meta({src: ["anvil-core", dst], dst: [], **base})
             self.assertTrue(graph.rule_module_edges(m), (src, dst))
-        self.assertEqual(graph.rule_module_edges(meta({"arbitre-plan": ["arbitre-core"], **base})), [])
+        self.assertEqual(graph.rule_module_edges(meta({"anvil-plan": ["anvil-core"], **base})), [])
 
     def test_module_edges_dev_excluded(self):
-        m = meta({"arbitre-plan": ["arbitre-diff"], "arbitre-diff": []})
+        m = meta({"anvil-plan": ["anvil-diff"], "anvil-diff": []})
         m["resolve"]["nodes"][1]["deps"][0]["dep_kinds"] = [{"kind": "dev", "target": None}]
         self.assertEqual(graph.rule_module_edges(m), [])
 
     def test_core_to_a_component_rejected(self):
-        self.assertTrue(graph.rule_edges(meta({"arbitre-core": ["arbitre-plan"], "arbitre-plan": []})))
+        self.assertTrue(graph.rule_edges(meta({"anvil-core": ["anvil-plan"], "anvil-plan": []})))
 
     def test_unknown_crate_red(self):
-        lines = graph.rule_edges(meta({"arbitre-thing": [], "arbitre-core": []}))
-        self.assertTrue(any("arbitre-thing" in l for l in lines))
+        lines = graph.rule_edges(meta({"anvil-thing": [], "anvil-core": []}))
+        self.assertTrue(any("anvil-thing" in l for l in lines))
 
     def test_purity_lib_without_no_std(self):
-        sources = {"arbitre-core": {"crates/core/src/lib.rs": "extern crate alloc;\n"}}
+        sources = {"anvil-core": {"crates/core/src/lib.rs": "extern crate alloc;\n"}}
         self.assertTrue(graph.rule_purity(sources))
 
     def test_purity_extern_crate_std(self):
         sources = {
-            "arbitre-core": {
+            "anvil-core": {
                 "crates/core/src/lib.rs": "#![no_std]\nextern crate alloc;\n",
                 "crates/core/src/clock.rs": "extern crate std;\n",
             }
@@ -161,7 +161,7 @@ class TestGraph(unittest.TestCase):
 
     def test_purity_doc_current_instant_green(self):
         sources = {
-            "arbitre-core": {
+            "anvil-core": {
                 "crates/core/src/lib.rs": "#![no_std]\nextern crate alloc;\n",
                 "crates/core/src/clock.rs": "/// Current instant\npub trait Clock {}\n",
             }
@@ -169,7 +169,7 @@ class TestGraph(unittest.TestCase):
         self.assertEqual(graph.rule_purity(sources), [])
 
     def test_tls_openssl_rejected(self):
-        lines = graph.rule_tls(meta({"arbitre": ["native-tls"], "native-tls": ["openssl-sys"]}))
+        lines = graph.rule_tls(meta({"anvil": ["native-tls"], "native-tls": ["openssl-sys"]}))
         self.assertTrue(any("openssl-sys" in l for l in lines))
         self.assertTrue(any("native-tls" in l for l in lines))
 
@@ -327,7 +327,7 @@ class TestJudge(unittest.TestCase):
         return judge.judge(changes, ZONES_BASE, ZONES_BASE if zones_head is None else zones_head, RS_BASE, set(labels), full_paths)
 
     def test_protected_paths_red(self):
-        for path in ("scripts/lib/mutation.py", "scripts/ci.d/45-st05-prep.sh", ".github/workflows/ci.yml", ".gitleaksignore", ".cargo/config.toml", ".arbitre/invariants.toml"):
+        for path in ("scripts/lib/mutation.py", "scripts/ci.d/45-st05-prep.sh", ".github/workflows/ci.yml", ".gitleaksignore", ".cargo/config.toml", ".anvil/invariants.toml"):
             rouge, lines = self.judge([path])
             self.assertTrue(rouge, path)
             self.assertTrue(any(path in l for l in lines))

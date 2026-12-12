@@ -2,7 +2,7 @@
 
 mod common;
 
-use arbitre_codegraph::{EdgeKind, Project, Resolution};
+use anvil_codegraph::{EdgeKind, Project, Resolution};
 use common::{calls_of, edge, fixture, index, project};
 
 const S_RS: &str =

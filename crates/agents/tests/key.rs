@@ -1,7 +1,7 @@
 //! Keys, ids, strip_control, rel_dir, settings (ST-33 INV-ST33-3, 9, 13).
 
-use arbitre_agents::key::*;
-use arbitre_agents::settings::Settings;
+use anvil_agents::key::*;
+use anvil_agents::settings::Settings;
 use proptest::prelude::*;
 
 #[test]

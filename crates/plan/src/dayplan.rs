@@ -6,7 +6,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use arbitre_core::{ActionError, Change, Context, Item, Property, Schema, Status, Store, Value};
+use anvil_core::{ActionError, Change, Context, Item, Property, Schema, Status, Store, Value};
 
 use crate::actions::first_sight;
 use crate::agenda::Agenda;
@@ -757,7 +757,7 @@ pub(crate) async fn push<S: Store>(
     if given.len() != proposed.len() || given.iter().copied().collect::<BTreeSet<_>>() != proposed {
         return Err(ActionError::refusal(
             "proposal_changed",
-            "the tasks to push changed: read the proposal again with arbitre plan overflow",
+            "the tasks to push changed: read the proposal again with anvil plan overflow",
         ));
     }
     let mut own = Vec::new();

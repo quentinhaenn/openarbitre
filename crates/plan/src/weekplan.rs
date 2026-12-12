@@ -6,7 +6,7 @@ use alloc::collections::BTreeSet;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use arbitre_core::{ActionDescriptor, ActionError, Context, Property, Schema, Store, Value};
+use anvil_core::{ActionDescriptor, ActionError, Context, Property, Schema, Store, Value};
 
 use crate::actions::first_sight;
 use crate::agenda::Agenda;
@@ -167,7 +167,7 @@ pub(crate) async fn apply<S: Store>(
         if given != proposed {
             return Err(ActionError::refusal(
                 "proposal_changed",
-                "the week plan changed: read the proposal again with arbitre plan week",
+                "the week plan changed: read the proposal again with anvil plan week",
             ));
         }
     }

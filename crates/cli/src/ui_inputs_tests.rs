@@ -1,6 +1,6 @@
 //! ST-167 RG-167-5: every call the UI makes (`crates/web/ui/ui-inputs.json`) conforms to the catalogue.
 
-use arbitre_core::{Principal, decode};
+use anvil_core::{Principal, decode};
 
 use crate::dispatch::prepare;
 use crate::modules;

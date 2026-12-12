@@ -72,7 +72,7 @@ fn argv(args: &[String], json: bool, store: &Path) -> Vec<String> {
 }
 
 fn spawn(home: &Path, args: &[String]) -> Run {
-    arbitre(home, &args.iter().map(String::as_str).collect::<Vec<_>>())
+    anvil(home, &args.iter().map(String::as_str).collect::<Vec<_>>())
 }
 
 #[track_caller]
@@ -92,7 +92,7 @@ fn malformed_on_absent_store_leaves_it_absent() {
     for (case, args) in defects() {
         for json in [false, true] {
             let home = tmp("usage-absent");
-            let r = spawn(&home, &argv(&args, json, &home.join("s/arbitre.db")));
+            let r = spawn(&home, &argv(&args, json, &home.join("s/anvil.db")));
             check_usage(&r, json, case);
             assert!(
                 std::fs::read_dir(&home).unwrap().next().is_none(),
@@ -109,7 +109,7 @@ fn malformed_on_populated_store_changes_nothing() {
     for (case, args) in defects() {
         for json in [false, true] {
             let home = tmp("usage-populated");
-            let store = home.join("arbitre.db");
+            let store = home.join("anvil.db");
             populate(&store);
             let before = snapshot(&store);
             let bytes = std::fs::read(&store).unwrap();
@@ -131,7 +131,7 @@ fn empty_store_path_is_usage() {
         if json {
             args.push("--json");
         }
-        check_usage(&arbitre(&home, &args), json, "--store \"\"");
+        check_usage(&anvil(&home, &args), json, "--store \"\"");
         assert!(std::fs::read_dir(&home).unwrap().next().is_none());
     }
 }
@@ -139,7 +139,7 @@ fn empty_store_path_is_usage() {
 #[test]
 fn unknown_option_is_named() {
     let home = tmp("usage-colour");
-    let r = arbitre(&home, &["test", "echo", "--text", "hi", "--colour", "red"]);
+    let r = anvil(&home, &["test", "echo", "--text", "hi", "--colour", "red"]);
     assert_eq!(r.code, 2);
     assert!(r.stderr.contains("--colour"), "{}", r.stderr);
 }
@@ -147,16 +147,16 @@ fn unknown_option_is_named() {
 #[test]
 fn missing_required_shows_the_action_usage() {
     let home = tmp("usage-missing");
-    let r = arbitre(&home, &["test", "echo"]);
+    let r = anvil(&home, &["test", "echo"]);
     assert_eq!(r.code, 2);
     assert!(r.stderr.contains("--text"), "{}", r.stderr);
-    assert!(r.stderr.contains("arbitre test echo"), "{}", r.stderr);
+    assert!(r.stderr.contains("anvil test echo"), "{}", r.stderr);
 }
 
 #[test]
 fn enum_outside_lists_accepted_values() {
     let home = tmp("usage-enum");
-    let r = arbitre(&home, &["test", "echo", "--text", "hi", "--level", "huge"]);
+    let r = anvil(&home, &["test", "echo", "--text", "hi", "--level", "huge"]);
     assert_eq!(r.code, 2);
     for v in ["low", "medium", "high"] {
         assert!(r.stderr.contains(v), "{}", r.stderr);
@@ -166,14 +166,14 @@ fn enum_outside_lists_accepted_values() {
 #[test]
 fn bare_group_and_tool_list_sub_commands() {
     let home = tmp("usage-bare");
-    let r = arbitre(&home, &["test"]);
+    let r = anvil(&home, &["test"]);
     assert_eq!(r.code, 2);
     assert!(
         r.stderr.contains("echo") && r.stderr.contains("write"),
         "{}",
         r.stderr
     );
-    let r = arbitre(&home, &[]);
+    let r = anvil(&home, &[]);
     assert_eq!(r.code, 2);
     assert!(r.stderr.contains("test"), "{}", r.stderr);
 }
@@ -181,7 +181,7 @@ fn bare_group_and_tool_list_sub_commands() {
 #[test]
 fn unknown_action_is_usage_not_tool_error() {
     let home = tmp("usage-nope");
-    let r = arbitre(&home, &["test", "nope", "--json"]);
+    let r = anvil(&home, &["test", "nope", "--json"]);
     assert_eq!(r.code, 2);
     assert_eq!(failure(&doc(&r)).0, "usage");
 }
@@ -190,7 +190,7 @@ fn unknown_action_is_usage_not_tool_error() {
 fn json_after_terminator_is_not_json_mode() {
     // RG-ST03-2.1: `--json` counts only before `--`.
     let home = tmp("usage-terminator");
-    let r = arbitre(&home, &["test", "echo", "--text", "hi", "--", "--json"]);
+    let r = anvil(&home, &["test", "echo", "--text", "hi", "--", "--json"]);
     assert_eq!(r.code, 2);
     assert_eq!(r.stdout, "");
 }

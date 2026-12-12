@@ -1,7 +1,7 @@
 //! ST-54 acceptance on the simulated store (story AC-1 to AC-5).
 
-use arbitre_core::*;
-use arbitre_inbox::Inbox;
+use anvil_core::*;
+use anvil_inbox::Inbox;
 
 /// 2026-01-15 14:05 UTC.
 const NOW: u64 = 1_768_485_900_000;
@@ -88,7 +88,7 @@ fn add_returns_the_entry_with_its_context_and_stores_it() {
     let h = h();
     let e = h.add(&[
         ("text", "  Today is slow to open  "),
-        ("project", "arbitre"),
+        ("project", "anvil"),
         ("screen", "today"),
         ("ref", "ST-59"),
     ]);
@@ -102,7 +102,7 @@ fn add_returns_the_entry_with_its_context_and_stores_it() {
     // Read back through a fresh call: stored, not held by the caller.
     let listed = rows(&h.list("new"));
     assert_eq!(listed, vec![e]);
-    assert_eq!(text(&listed[0], "project"), "arbitre");
+    assert_eq!(text(&listed[0], "project"), "anvil");
     assert_eq!(text(&listed[0], "screen"), "today");
     assert_eq!(text(&listed[0], "ref"), "ST-59");
     assert_eq!(get(&listed[0], "screenshot"), None);

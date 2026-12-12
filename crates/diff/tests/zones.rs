@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use arbitre_diff::zones::{Zone, Zones, covered_zone, glob, parse, summarize, zone_of};
+use anvil_diff::zones::{Zone, Zones, covered_zone, glob, parse, summarize, zone_of};
 
 fn zones(texts: &[&str]) -> Zones {
     let files: Vec<(String, &str)> = texts

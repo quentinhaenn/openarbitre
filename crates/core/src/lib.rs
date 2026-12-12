@@ -1,4 +1,4 @@
-//! Core of arbitre: stamps, hybrid clock, writes, merge, action catalogue.
+//! Core of anvil: stamps, hybrid clock, writes, merge, action catalogue.
 //! Design: `.ctdd/stories/ST-01/03_archi.md` and amendments A-1 to A-11 in `04_plan.md` (French history).
 //! `no_std` + `alloc`: the compiler forbids system time and I/O (A-6).
 

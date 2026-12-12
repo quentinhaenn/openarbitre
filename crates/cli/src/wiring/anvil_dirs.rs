@@ -1,17 +1,17 @@
-//! Foundation `arbitre.dirs.list` (ST-80): subdirectories of a typed absolute path under `$HOME`,
+//! Foundation `anvil.dirs.list` (ST-80): subdirectories of a typed absolute path under `$HOME`,
 //! for the repository picker of the interface. Read-only; symlinks and dotdirs are left out.
 
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use arbitre_core::{ActionDescriptor, ActionError, Value};
+use anvil_core::{ActionDescriptor, ActionError, Value};
 
 use super::memory::pilot;
 use super::{Env, action, list, object, prop, string, text};
 
-pub const NAME: &str = "arbitre.dirs.list";
-pub const SUGGEST: &str = "arbitre.repos.suggest";
+pub const NAME: &str = "anvil.dirs.list";
+pub const SUGGEST: &str = "anvil.repos.suggest";
 const CAP: usize = 30;
 const REPO_CAP: usize = 200;
 const SCAN_BUDGET: Duration = Duration::from_millis(1500);
@@ -150,7 +150,7 @@ mod tests {
     use super::*;
 
     fn home(tag: &str) -> PathBuf {
-        let h = std::env::temp_dir().join(format!("arbitre-dirs-{tag}-{}", std::process::id()));
+        let h = std::env::temp_dir().join(format!("anvil-dirs-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&h);
         for d in ["work/api", "work/web", "work/.git", "docs"] {
             std::fs::create_dir_all(h.join(d)).expect("dir");
@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn the_action_is_offered_to_the_interface_only() {
-        use arbitre_core::{Author, check_pilot};
+        use anvil_core::{Author, check_pilot};
         let a = &descriptors()[0];
         assert!(a.pilot_only);
         assert!(check_pilot(a, Author::UiUser).is_ok());
@@ -210,7 +210,7 @@ mod tests {
     }
 
     fn tree(tag: &str) -> PathBuf {
-        let h = std::env::temp_dir().join(format!("arbitre-repos-{tag}-{}", std::process::id()));
+        let h = std::env::temp_dir().join(format!("anvil-repos-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&h);
         for d in [
             "a/.git",
@@ -246,7 +246,7 @@ mod tests {
 
     #[test]
     fn suggest_is_offered_to_the_interface_only() {
-        use arbitre_core::{Author, check_pilot};
+        use anvil_core::{Author, check_pilot};
         let a = &descriptors()[1];
         assert_eq!(a.name, SUGGEST);
         assert!(a.pilot_only);

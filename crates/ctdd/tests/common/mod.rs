@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 pub mod fake;
-use arbitre_ctdd::{ast::Law, model::State, parse::parse};
+use anvil_ctdd::{ast::Law, model::State, parse::parse};
 
 pub fn law(src: &str) -> Law {
     let (law, diags) = parse(src);

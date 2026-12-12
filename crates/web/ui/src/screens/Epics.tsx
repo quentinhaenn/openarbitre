@@ -29,7 +29,7 @@ function EpicCard({ e }: { e: Epic }) {
   return (
     <Card className="overflow-hidden">
       <CardHead
-        title={<span className="flex items-center gap-2">{e.title}<Badge className="bg-zinc-100 text-zinc-800">{e.milestone}</Badge></span>}
+        title={<span className="flex items-center gap-2">{e.title}<Badge className="bg-hover text-ink">{e.milestone}</Badge></span>}
         sub={<><span className="tabular-nums">{e.done} of {e.total}</span> stories done</>}
         right={
           ask ? (
@@ -55,12 +55,12 @@ export function EpicsView({ epics, projects }: { epics: ReturnType<typeof toEpic
     <section aria-label="Epics" className="space-y-4">
       {byProject(epics.epics, projects).map((g) => (
         <div key={g.project} className="space-y-3">
-          <h2 className="text-sm font-semibold text-zinc-900">{g.project}</h2>
+          <h2 className="text-sm font-medium text-ink">{g.project}</h2>
           {g.epics.map((e) => <EpicCard key={e.name} e={e} />)}
         </div>
       ))}
-      {epics.reason && <p role="status" className="text-xs text-amber-900">Some progress is missing: {epics.reason}.</p>}
-      {epics.unreadable.length > 0 && <p role="status" className="text-xs text-amber-900">{epics.unreadable.length} epic(s) cannot be read: {epics.unreadable.map((u) => u.record).join(', ')}.</p>}
+      {epics.reason && <p role="status" className="text-xs text-attention">Some progress is missing: {epics.reason}.</p>}
+      {epics.unreadable.length > 0 && <p role="status" className="text-xs text-attention">{epics.unreadable.length} epic(s) cannot be read: {epics.unreadable.map((u) => u.record).join(', ')}.</p>}
     </section>
   )
 }

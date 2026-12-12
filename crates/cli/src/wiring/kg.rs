@@ -1,30 +1,30 @@
-//! Foundation `arbitre.kg.*`: the v2 knowledge-graph actions (ST-122; `.ctdd/stories/ST-122/`,
-//! `.ctdd/cadre/kg-model/`). The registry stays `arbitre.memory.project.*`.
-//! Rules and stored formats: `arbitre_memory::kg`; here the surface, the caller's reach, the
+//! Foundation `anvil.kg.*`: the v2 knowledge-graph actions (ST-122; `.ctdd/stories/ST-122/`,
+//! `.ctdd/cadre/kg-model/`). The registry stays `anvil.memory.project.*`.
+//! Rules and stored formats: `anvil_memory::kg`; here the surface, the caller's reach, the
 //! `Facts` and `Anchors` adapters and the Questions raised by merged writes.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use arbitre_codegraph::{EXTRACTOR_VERSION, Project as CodeGraph, blob_sha, index_tree};
-use arbitre_core::{
+use anvil_codegraph::{EXTRACTOR_VERSION, Project as CodeGraph, blob_sha, index_tree};
+use anvil_core::{
     ActionDescriptor, ActionError, Author, Bucket, ConstraintKind, Dir, EdgeIndex, Hit, Schema,
     Status, Store, TextIndex, TextQuery, Value, normal_form, scope_key,
 };
-use arbitre_diff::repo;
-use arbitre_memory::kg::automata::{self, START};
-use arbitre_memory::kg::context::{Anchors, context_for};
-use arbitre_memory::kg::fact::{
+use anvil_diff::repo;
+use anvil_memory::kg::automata::{self, START};
+use anvil_memory::kg::context::{Anchors, context_for};
+use anvil_memory::kg::fact::{
     self, By, Fact, NODE, NodeFact, TRIPLE, TraceFact, TripleFact, decode_node, decode_triple,
     record, triple_id,
 };
-use arbitre_memory::kg::tbox::{Class, Polarity, Rel};
-use arbitre_memory::kg::validate::{self, Facts};
-use arbitre_memory::kg::{Refusal, Scope, reach, refs::Ref, search::search};
-use arbitre_memory::ops;
-use arbitre_memory::record::{ENVIRONMENTS, MODULE, Project};
-use arbitre_sqlite::SqliteStore;
+use anvil_memory::kg::tbox::{Class, Polarity, Rel};
+use anvil_memory::kg::validate::{self, Facts};
+use anvil_memory::kg::{Refusal, Scope, reach, refs::Ref, search::search};
+use anvil_memory::ops;
+use anvil_memory::record::{ENVIRONMENTS, MODULE, Project};
+use anvil_sqlite::SqliteStore;
 use sha2::{Digest, Sha256};
 
 use super::memory::{flag, many, nested, pilot, same_dir, seed, session, strings, word};
@@ -34,19 +34,19 @@ use crate::store::{block_on, map_apply, wait};
 
 /// Every action of this module, for the foundation's dispatch.
 pub const NAMES: [&str; 13] = [
-    "arbitre.kg.node.add",
-    "arbitre.kg.link",
-    "arbitre.kg.unlink",
-    "arbitre.kg.supersede",
-    "arbitre.kg.withdraw",
-    "arbitre.kg.restore",
-    "arbitre.kg.read",
-    "arbitre.kg.search",
-    "arbitre.kg.context-for",
-    "arbitre.kg.lineage",
-    "arbitre.kg.question.list",
-    "arbitre.kg.question.show",
-    "arbitre.kg.question.answer",
+    "anvil.kg.node.add",
+    "anvil.kg.link",
+    "anvil.kg.unlink",
+    "anvil.kg.supersede",
+    "anvil.kg.withdraw",
+    "anvil.kg.restore",
+    "anvil.kg.read",
+    "anvil.kg.search",
+    "anvil.kg.context-for",
+    "anvil.kg.lineage",
+    "anvil.kg.question.list",
+    "anvil.kg.question.show",
+    "anvil.kg.question.answer",
 ];
 
 fn choice(names: impl IntoIterator<Item = &'static str>) -> Schema {
@@ -54,7 +54,7 @@ fn choice(names: impl IntoIterator<Item = &'static str>) -> Schema {
 }
 
 /// `project` or `environment`: where a node is written (`reach::may_write`).
-fn scope_props() -> Vec<arbitre_core::Property> {
+fn scope_props() -> Vec<anvil_core::Property> {
     vec![
         word(
             "project",
@@ -70,7 +70,7 @@ fn scope_props() -> Vec<arbitre_core::Property> {
     ]
 }
 
-fn polarity() -> arbitre_core::Property {
+fn polarity() -> anvil_core::Property {
     prop(
         "polarity",
         "Finding and Hypothesis only.",
@@ -80,7 +80,7 @@ fn polarity() -> arbitre_core::Property {
 }
 
 /// What `read`, `search` and `lineage` say of a node.
-fn node_props() -> Vec<arbitre_core::Property> {
+fn node_props() -> Vec<anvil_core::Property> {
     vec![
         word("id", "Node id.", true),
         word("class", "Class name.", true),
@@ -88,7 +88,7 @@ fn node_props() -> Vec<arbitre_core::Property> {
     ]
 }
 
-fn triple_props() -> Vec<arbitre_core::Property> {
+fn triple_props() -> Vec<anvil_core::Property> {
     vec![
         word("s", "Subject: a stored node id or a referenced id.", true),
         word("rel", "Relation name, snake case.", true),
@@ -143,43 +143,43 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     };
     vec![
         mutating(action(
-            "arbitre.kg.node.add",
+            "anvil.kg.node.add",
             "Records a node and its triples, in one batch.",
             add,
             vec![word("id", "Id of the new node.", true)],
         )),
         mutating(action(
-            "arbitre.kg.link",
+            "anvil.kg.link",
             "Records one triple between two nodes.",
             triple_props(),
             triple_props(),
         )),
         mutating(action(
-            "arbitre.kg.unlink",
+            "anvil.kg.unlink",
             "Retires one triple.",
             triple_props(),
             triple_props(),
         )),
         mutating(action(
-            "arbitre.kg.supersede",
+            "anvil.kg.supersede",
             "Writes a corrected node that supersedes another of the same class.",
             supersede,
             vec![word("id", "Id of the new node.", true)],
         )),
         mutating(action(
-            "arbitre.kg.withdraw",
+            "anvil.kg.withdraw",
             "Withdraws a node; traced, never erased.",
             id(),
             traced(),
         )),
         mutating(action(
-            "arbitre.kg.restore",
+            "anvil.kg.restore",
             "Brings a withdrawn node back.",
             id(),
             traced(),
         )),
         action(
-            "arbitre.kg.read",
+            "anvil.kg.read",
             "Reads a node and its neighbours up to `hops` steps.",
             vec![
                 word("id", "Node id.", true),
@@ -220,7 +220,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             },
         ),
         action(
-            "arbitre.kg.search",
+            "anvil.kg.search",
             "Full text over the statements the caller may read, best match first.",
             {
                 let mut p = vec![word("words", "Words to find.", true)];
@@ -233,7 +233,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         ),
         action(
-            "arbitre.kg.context-for",
+            "anvil.kg.context-for",
             "What to know before touching these code anchors.",
             vec![
                 many("symbols", "`sym:<repo>:<symbol id>` seeds."),
@@ -264,7 +264,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             })],
         ),
         action(
-            "arbitre.kg.lineage",
+            "anvil.kg.lineage",
             "Where a decision comes from: ancestors, the questions it answers, the findings that motivate it.",
             id(),
             vec![nested("nodes", "Cheapest first.", {
@@ -274,7 +274,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             })],
         ),
         action(
-            "arbitre.kg.question.list",
+            "anvil.kg.question.list",
             "Questions the caller may read.",
             vec![prop(
                 "state",
@@ -289,7 +289,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             })],
         ),
         action(
-            "arbitre.kg.question.show",
+            "anvil.kg.question.show",
             "A Question, what it raises and what answers it.",
             id(),
             {
@@ -313,7 +313,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             },
         ),
         pilot(action(
-            "arbitre.kg.question.answer",
+            "anvil.kg.question.answer",
             "Writes a Decision that answers a Question.",
             vec![
                 word("id", "Question id.", true),
@@ -332,24 +332,24 @@ const WALK_CAP: usize = 200;
 /// Questions (`raise_questions`): no store hook exists for a merge, and `violations()` scans the
 /// graph, so only the actions that show Questions pay for it.
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
-    if name.starts_with("arbitre.kg.question.") {
+    if name.starts_with("anvil.kg.question.") {
         raise_questions(env.store, env.clock.now())?;
     }
     let cx = Ctx::new(env)?;
     match name {
-        "arbitre.kg.node.add" => cx.node_add(&input),
-        "arbitre.kg.link" => cx.link(&input, true),
-        "arbitre.kg.unlink" => cx.link(&input, false),
-        "arbitre.kg.supersede" => cx.supersede(&input),
-        "arbitre.kg.withdraw" => cx.trace(&input, true),
-        "arbitre.kg.restore" => cx.trace(&input, false),
-        "arbitre.kg.read" => cx.read(&input),
-        "arbitre.kg.search" => cx.search(&input),
-        "arbitre.kg.context-for" => cx.context_for(&input),
-        "arbitre.kg.lineage" => cx.lineage(&input),
-        "arbitre.kg.question.list" => cx.question_list(&input),
-        "arbitre.kg.question.show" => cx.question_show(&input),
-        "arbitre.kg.question.answer" => cx.question_answer(&input),
+        "anvil.kg.node.add" => cx.node_add(&input),
+        "anvil.kg.link" => cx.link(&input, true),
+        "anvil.kg.unlink" => cx.link(&input, false),
+        "anvil.kg.supersede" => cx.supersede(&input),
+        "anvil.kg.withdraw" => cx.trace(&input, true),
+        "anvil.kg.restore" => cx.trace(&input, false),
+        "anvil.kg.read" => cx.read(&input),
+        "anvil.kg.search" => cx.search(&input),
+        "anvil.kg.context-for" => cx.context_for(&input),
+        "anvil.kg.lineage" => cx.lineage(&input),
+        "anvil.kg.question.list" => cx.question_list(&input),
+        "anvil.kg.question.show" => cx.question_show(&input),
+        "anvil.kg.question.answer" => cx.question_answer(&input),
         _ => unreachable!("dispatch routes kg::NAMES only"),
     }
 }
@@ -409,7 +409,7 @@ impl<'a> Ctx<'a> {
                 .collect();
             let own = bound.as_ref().map(|b| b.name.as_str());
             let who = if reads_all {
-                &arbitre_core::Principal::Pilot
+                &anvil_core::Principal::Pilot
             } else {
                 &env.principal
             };
@@ -834,9 +834,9 @@ impl<'a> Ctx<'a> {
             k,
         ))?;
         let freshness = |f| match f {
-            arbitre_memory::kg::context::Freshness::Fresh => "fresh",
-            arbitre_memory::kg::context::Freshness::ToRecheck => "to_recheck",
-            arbitre_memory::kg::context::Freshness::Unresolved => "unresolved",
+            anvil_memory::kg::context::Freshness::Fresh => "fresh",
+            anvil_memory::kg::context::Freshness::ToRecheck => "to_recheck",
+            anvil_memory::kg::context::Freshness::Unresolved => "unresolved",
         };
         let rows = self.rows(picks.iter().map(|p| {
             (
@@ -998,7 +998,7 @@ pub(crate) struct StoreFacts<'a> {
 }
 
 impl StoreFacts<'_> {
-    fn state(&self, category: &str, id: &str) -> Option<arbitre_core::RecordState> {
+    fn state(&self, category: &str, id: &str) -> Option<anvil_core::RecordState> {
         block_on(self.store.state(&record(category, id)))
             .ok()?
             .ok()?
@@ -1034,7 +1034,7 @@ impl Facts for StoreFacts<'_> {
         let Ok(Ok(Some(info))) = block_on(self.store.node_info(id)) else {
             return 0;
         };
-        let Some(Value::List(env)) = arbitre_core::decode(&info.scope) else {
+        let Some(Value::List(env)) = anvil_core::decode(&info.scope) else {
             return 0;
         };
         let Some(Value::Str(environment)) = env.first() else {

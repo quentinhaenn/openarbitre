@@ -40,9 +40,9 @@ pub struct CalEvent {
 pub struct FormatError(pub &'static str);
 
 /// Private extended property marking a block written by the tool.
-pub(crate) const OWN_MARK: &str = "openarbitre.block";
+pub(crate) const OWN_MARK: &str = "anvil.block";
 /// Private extended property holding `<start>/<end>` epoch ms of the span last written.
-pub(crate) const WRITTEN: &str = "openarbitre.written";
+pub(crate) const WRITTEN: &str = "anvil.written";
 
 /// Events of one `events.list` response; cancelled items are dropped.
 pub fn map_page(body: &Value, zone: &TimeZone) -> Result<Vec<CalEvent>, FormatError> {

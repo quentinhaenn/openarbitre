@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use arbitre_core::*;
+use anvil_core::*;
 
 use super::{dev, stamp};
 
@@ -59,7 +59,7 @@ pub fn retired(from: &str, to: &str) -> Edge {
 
 pub fn rec(category: &str, id: &str) -> RecordId {
     RecordId {
-        module: "arbitre".into(),
+        module: "anvil".into(),
         category: category.into(),
         id: id.into(),
     }

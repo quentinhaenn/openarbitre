@@ -20,10 +20,10 @@ pub const ALLOWED: [&str; 4] = [
     "inbox.propose",
 ];
 
-/// Permission rules of a triager session: one exact `mcp__arbitre__<tool>` per `ALLOWED` action.
+/// Permission rules of a triager session: one exact `mcp__anvil__<tool>` per `ALLOWED` action.
 pub fn allow_rules() -> Vec<String> {
     ALLOWED
-        .map(|a| format!("mcp__arbitre__{}", a.replace('.', "_")))
+        .map(|a| format!("mcp__anvil__{}", a.replace('.', "_")))
         .into()
 }
 
@@ -118,10 +118,10 @@ mod tests {
         assert_eq!(
             allow_rules(),
             [
-                "mcp__arbitre__agents_epic_list",
-                "mcp__arbitre__agents_progress_list",
-                "mcp__arbitre__inbox_list",
-                "mcp__arbitre__inbox_propose"
+                "mcp__anvil__agents_epic_list",
+                "mcp__anvil__agents_progress_list",
+                "mcp__anvil__inbox_list",
+                "mcp__anvil__inbox_propose"
             ]
         );
     }
@@ -193,7 +193,7 @@ mod tests {
             let w = w.trim_end_matches('.');
             if w.starts_with("inbox.")
                 || w.starts_with("agents.")
-                || w.starts_with("arbitre.")
+                || w.starts_with("anvil.")
                 || w.starts_with("plan.")
             {
                 assert!(ALLOWED.contains(&w), "{w}");

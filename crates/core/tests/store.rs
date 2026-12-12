@@ -4,7 +4,7 @@ mod support;
 #[path = "support/contract.rs"]
 mod contract;
 
-use arbitre_core::*;
+use anvil_core::*;
 use contract::Harness;
 use proptest::prelude::*;
 use proptest::test_runner::Config as ProptestConfig;

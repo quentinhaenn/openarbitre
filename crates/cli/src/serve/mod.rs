@@ -1,4 +1,4 @@
-//! `arbitre serve`: the local HTTP server (ST-35). Rules in `expose`, the route table in
+//! `anvil serve`: the local HTTP server (ST-35). Rules in `expose`, the route table in
 //! `routes`, process lifetime here. Rationale: `docs/decisions/ST-35-serve.md`.
 
 pub mod agent;
@@ -25,7 +25,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
-use arbitre_core::ActionError;
+use anvil_core::ActionError;
 use clap::{Arg, Command, value_parser};
 use tiny_http::{Header, Request, Response, Server};
 
@@ -55,7 +55,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn command() -> Command {
     Command::new("serve")
-        .bin_name("arbitre serve")
+        .bin_name("anvil serve")
         .about("Serves the local interface on 127.0.0.1")
         .arg(
             Arg::new("port")
@@ -96,8 +96,8 @@ fn host_settings() -> (String, String) {
         _ => d.into(),
     };
     (
-        var("ARBITRE_TEST_OS", std::env::consts::OS),
-        var("ARBITRE_LAUNCHCTL", "launchctl"),
+        var("ANVIL_TEST_OS", std::env::consts::OS),
+        var("ANVIL_LAUNCHCTL", "launchctl"),
     )
 }
 
@@ -143,13 +143,15 @@ fn install(
         .map_or_else(|| PathBuf::from("web"), |d| d.join("web"));
     // The store location is recorded only when it was chosen, not the platform default.
     let chosen = m.get_one::<String>("store").is_some()
-        || std::env::var_os("ARBITRE_STORE").is_some_and(|v| !v.is_empty());
+        || std::env::var_os("ANVIL_STORE").is_some_and(|v| !v.is_empty());
     let store_env = chosen
         .then(|| std::path::absolute(store))
         .transpose()
         .map_err(|e| ActionError::tool_error("install_failed", format!("store path: {e}")))?;
     let port = m.get_one::<u16>("port").copied().unwrap_or(DEFAULT_PORT);
-    agent::install(
+    let path_var = std::env::var_os("PATH").unwrap_or_default();
+    let alias = alias_hint(&binary, &path_var);
+    let mut out = agent::install(
         host,
         &agent::Install {
             binary: &binary,
@@ -159,7 +161,32 @@ fn install(
             store_env: store_env.as_deref(),
             path: &agent::launch_path(std::env::var("PATH").ok().as_deref()),
         },
-    )
+    )?;
+    if let (Some(a), anvil_core::Value::Object(map)) = (alias, &mut out) {
+        map.insert("alias".into(), anvil_core::Value::Str(a));
+    }
+    Ok(out)
+}
+
+/// The command that adds `anv`, when the first `anvil` of `path_var` is not `binary` (ST-187).
+fn alias_hint(binary: &std::path::Path, path_var: &std::ffi::OsStr) -> Option<String> {
+    use std::os::unix::fs::PermissionsExt;
+    let quote =
+        |p: &std::path::Path| format!("'{}'", p.display().to_string().replace('\'', "'\\''"));
+    let first = std::env::split_paths(path_var)
+        .map(|d| d.join("anvil"))
+        .find(|p| {
+            std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })?;
+    if first.canonicalize().ok().as_deref() == Some(binary) {
+        return None;
+    }
+    let dir = binary.parent()?;
+    Some(format!(
+        "ln -s {} {}",
+        quote(binary),
+        quote(&dir.join("anv"))
+    ))
 }
 
 /// `args[0]` is the word `serve`.
@@ -189,7 +216,7 @@ pub fn run(args: &[std::ffi::OsString]) -> Done {
         Ok(Some(_)) => {}
         Ok(None) => {
             let msg = format!(
-                "no store at {}: run any arbitre command once to create it",
+                "no store at {}: run any anvil command once to create it",
                 path.display()
             );
             return finish(Err(ActionError::refusal("no_store", msg)), json);
@@ -359,5 +386,46 @@ mod signals {
     pub fn block() {}
     pub fn wait(_: &Mask) {
         std::thread::park();
+    }
+}
+
+#[cfg(test)]
+mod alias_tests {
+    use super::alias_hint;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+
+    fn exe(dir: &Path, mode: u32) -> PathBuf {
+        std::fs::create_dir_all(dir).unwrap();
+        let p = dir.join("anvil");
+        std::fs::write(&p, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(mode)).unwrap();
+        p
+    }
+
+    #[test]
+    fn offered_only_when_another_anvil_comes_first() {
+        let d = std::env::temp_dir().join(format!("anvil-alias-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let d = d.canonicalize().unwrap();
+        let ours = exe(&d.join("ours"), 0o755);
+        exe(&d.join("foundry"), 0o755);
+        exe(&d.join("data"), 0o644);
+        let path = |dirs: &[&str]| std::env::join_paths(dirs.iter().map(|n| d.join(n))).unwrap();
+
+        let hint = format!(
+            "ln -s '{}' '{}/anv'",
+            ours.display(),
+            d.join("ours").display()
+        );
+        assert_eq!(
+            alias_hint(&ours, &path(&["foundry", "ours"])),
+            Some(hint.clone())
+        );
+        assert_eq!(alias_hint(&ours, &path(&["foundry"])), Some(hint));
+        assert_eq!(alias_hint(&ours, &path(&["ours", "foundry"])), None);
+        assert_eq!(alias_hint(&ours, &path(&["empty", "data", "ours"])), None);
+        assert_eq!(alias_hint(&ours, &path(&["empty"])), None);
     }
 }

@@ -1,17 +1,17 @@
 //! Signals: leave one, show and mark the unread ones (ST-04 specs RG-ST04-6.1, 6.2; plan P-7).
-//! Pure parts: `arbitre_core::signal`.
+//! Pure parts: `anvil_core::signal`.
 
 use std::io::Write;
 
-use arbitre_core::{
+use anvil_core::{
     ActionError, Author, Clock, LocalChange, Store, is_snake, line, read_change, signal_changes,
     signal_record, unread,
 };
-use arbitre_sqlite::SqliteStore;
+use anvil_sqlite::SqliteStore;
 
 use crate::store::{block_on, map_apply, wait};
 
-fn system(record: &arbitre_core::RecordId, change: arbitre_core::Change) -> LocalChange {
+fn system(record: &anvil_core::RecordId, change: anvil_core::Change) -> LocalChange {
     LocalChange {
         record: record.clone(),
         change,
@@ -56,7 +56,7 @@ fn try_show_and_mark(
     err: &mut dyn Write,
 ) -> Result<(), ActionError> {
     let device = wait(store.device())?;
-    let records = wait(store.records("arbitre", "signal"))?;
+    let records = wait(store.records("anvil", "signal"))?;
     let tz = clock.timezone();
     let signals = unread(&records, device);
     for s in &signals {

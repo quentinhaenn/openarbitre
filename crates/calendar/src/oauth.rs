@@ -236,7 +236,7 @@ fn classify(get: bool, target: &str, state: &str) -> Hit {
         .map_or(Hit::NoCode, Hit::Code)
 }
 
-/// The arbitre page to return to after consent: `origin` must be `http://localhost:<port>` or
+/// The anvil page to return to after consent: `origin` must be `http://localhost:<port>` or
 /// `http://127.0.0.1:<port>` (nothing else is ever put in the page).
 pub fn back_url(origin: &str) -> Option<String> {
     let port = origin
@@ -246,15 +246,15 @@ pub fn back_url(origin: &str) -> Option<String> {
         .then(|| format!("{origin}/#/settings"))
 }
 
-/// A callback answer: plain text, or with `back` a page that sends the user back to arbitre.
-/// No redirect nor link: arbitre refuses a cross-site navigation (rule 3.2), its tab polls instead.
+/// A callback answer: plain text, or with `back` a page that sends the user back to anvil.
+/// No redirect nor link: anvil refuses a cross-site navigation (rule 3.2), its tab polls instead.
 fn reply(status: u16, msg: &str, back: Option<&str>) -> Response<std::io::Cursor<Vec<u8>>> {
     let Some(back) = back.filter(|_| status == 200) else {
         return Response::from_string(msg).with_status_code(status);
     };
     let html = format!(
         "<!doctype html><meta charset=utf-8><p>{msg}.</p>\
-         <p>Close this tab and go back to arbitre at {back}: it shows the connection.</p>"
+         <p>Close this tab and go back to anvil at {back}: it shows the connection.</p>"
     );
     let ct = tiny_http::Header::from_bytes("Content-Type", "text/html; charset=utf-8")
         .expect("static header");
@@ -306,10 +306,8 @@ impl Listener {
             let (status, page) = match &hit {
                 Hit::Stray => (404, "not found"),
                 Hit::Wrong => (400, "wrong state"),
-                Hit::Denied | Hit::NoCode => {
-                    (200, "arbitre was not connected: back to the terminal")
-                }
-                Hit::Code(_) => (200, "arbitre is connected: you can close this tab"),
+                Hit::Denied | Hit::NoCode => (200, "anvil was not connected: back to the terminal"),
+                Hit::Code(_) => (200, "anvil is connected: you can close this tab"),
             };
             let _ = req.respond(reply(status, page, back));
             match hit {
@@ -772,7 +770,7 @@ mod tests {
     }
 
     #[test]
-    fn the_callback_page_names_arbitre_without_redirecting_and_only_with_the_right_state() {
+    fn the_callback_page_names_anvil_without_redirecting_and_only_with_the_right_state() {
         let back = "http://localhost:8406/#/settings";
         let l = Listener::bind().unwrap();
         let port = l.port;
@@ -789,7 +787,7 @@ mod tests {
         assert!(!wrong.contains("localhost:8406"), "{wrong}");
         assert!(right.contains("text/html"), "{right}");
         assert!(
-            right.contains(&format!("go back to arbitre at {back}")),
+            right.contains(&format!("go back to anvil at {back}")),
             "{right}"
         );
         assert!(

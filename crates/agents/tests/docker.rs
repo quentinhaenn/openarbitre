@@ -3,11 +3,11 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
-use arbitre_agents::adapters::docker::{CliDocker, Docker, DockerError, SimDocker};
+use anvil_agents::adapters::docker::{CliDocker, Docker, DockerError, SimDocker};
 
 /// A fake `docker` that logs its argv and answers `ls` from `$FAKE/ls.json`.
 fn fake(tag: &str) -> (CliDocker, PathBuf) {
-    let dir = std::env::temp_dir().join(format!("arbitre-docker-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-docker-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let bin = dir.join("docker");
@@ -100,7 +100,7 @@ fn a_failing_docker_is_failed_and_a_missing_binary_is_unavailable() {
 #[test]
 #[ignore = "ST-39: local, needs Docker"]
 fn down_by_name_removes_a_project_started_from_a_file_it_no_longer_has() {
-    let dir = std::env::temp_dir().join(format!("arbitre-docker-live-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-docker-live-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("compose.yml");
     std::fs::write(
@@ -108,7 +108,7 @@ fn down_by_name_removes_a_project_started_from_a_file_it_no_longer_has() {
         "services:\n  probe:\n    image: busybox\n    command: sleep 300\n",
     )
     .unwrap();
-    let name = "arbitre-st39-probe";
+    let name = "anvil-st39-probe";
     let compose = |args: &[&str]| {
         let out = std::process::Command::new("docker")
             .args(["compose", "-p", name, "-f", file.to_str().unwrap()])

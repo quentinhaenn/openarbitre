@@ -5,7 +5,7 @@ mod eval_support;
 use std::collections::BTreeSet;
 use std::fs;
 
-use arbitre_diff::eval::case::{
+use anvil_diff::eval::case::{
     Case, Category, Decision, NewCase, Split, Violation, load_set, parse_case, parse_predictions,
     skeleton, status,
 };

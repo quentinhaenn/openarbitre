@@ -1,4 +1,4 @@
-//! ST-54: `arbitre inbox` through the binary: off until enabled, then add, list; triage and edit refused (ST-94).
+//! ST-54: `anvil inbox` through the binary: off until enabled, then add, list; triage and edit refused (ST-94).
 mod support;
 
 use support::*;
@@ -20,7 +20,7 @@ fn inbox_is_on_by_default_and_off_once_disabled_then_adds_and_lists() {
         "--screen",
         "today",
         "--project",
-        "arbitre",
+        "anvil",
     ]);
     assert_eq!(added.code, 0, "{}", added.stdout);
     let e = success(&doc(&added));

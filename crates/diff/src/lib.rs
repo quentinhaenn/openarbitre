@@ -1,4 +1,4 @@
-//! `arbitre diff check`: import boundaries (ST-22). Language-neutral core, one reader per language.
+//! `anvil diff check`: import boundaries (ST-22). Language-neutral core, one reader per language.
 
 pub mod bounds;
 pub mod check;
@@ -25,8 +25,8 @@ pub use check::{check_snapshot, prepare, run, run_union};
 pub use facts::{Extraction, Location, QName, Reader, Reference, Snapshot, Unreadable};
 pub use report::{Report, output_schema};
 
-use arbitre_codegraph::{FileIndex, extract_rust};
-use arbitre_core::{ActionError, Value};
+use anvil_codegraph::{FileIndex, extract_rust};
+use anvil_core::{ActionError, Value};
 
 use summary::Summary;
 

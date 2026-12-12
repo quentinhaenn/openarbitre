@@ -104,7 +104,7 @@ export function sections(all: Friction[], finished: ReadonlySet<string>) {
 }
 
 /** The whole inbox as Markdown, for the Export button. */
-export const exportMd = (fs: Friction[]) => ['# Frictions and needs (Arbitre inbox)', '', ...fs.map((f) => `- [${f.status}] (${f.kind}) ${f.text}${f.project ? ` (${f.project})` : ''}`), ''].join('\n')
+export const exportMd = (fs: Friction[]) => ['# Frictions and needs (Anvil inbox)', '', ...fs.map((f) => `- [${f.status}] (${f.kind}) ${f.text}${f.project ? ` (${f.project})` : ''}`), ''].join('\n')
 
 /** Where the pilot is when they note a friction: the screen, its project, the request open. */
 export const contextOf = (r: Route): Obj => ({ screen: r.page, ...(r.project ? { project: r.project } : {}), ...(r.g ? { ref: r.g } : {}) })

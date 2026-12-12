@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use arbitre_agents::session::P_SESSION_SECS;
-use arbitre_core::{Author, Value};
+use anvil_agents::session::P_SESSION_SECS;
+use anvil_core::{Author, Value};
 
 use crate::cli::Outcome;
 use crate::modules::{self, Modules, foundation};
@@ -151,10 +151,7 @@ fn wake(path: &std::path::Path, modules: &Modules, start: Instant) {
         return;
     };
     let find = |n: &str| catalog.actions().iter().find(|a| a.name == n);
-    let (status, refresh) = (
-        find("arbitre.source.status"),
-        find("arbitre.source.refresh"),
-    );
+    let (status, refresh) = (find("anvil.source.status"), find("anvil.source.refresh"));
     let input = || Value::Object(Default::default());
     let call_as_system = |a| call::call(a, input(), Author::System, modules, &st);
     tick(
@@ -260,7 +257,7 @@ mod tests {
     use std::thread;
     use std::time::Duration;
 
-    use arbitre_core::Value;
+    use anvil_core::Value;
 
     use super::*;
 
@@ -356,7 +353,7 @@ mod tests {
             tick(true, || true, boom, || secs(0), &mut log),
             Tick::Failed
         );
-        let err = || Err(arbitre_core::ActionError::tool_error("x", "forge down"));
+        let err = || Err(anvil_core::ActionError::tool_error("x", "forge down"));
         assert_eq!(tick(true, || true, err, || secs(0), &mut log), Tick::Failed);
         assert_eq!(lines, ["refresh panicked", "refresh failed: forge down"]);
     }
@@ -379,6 +376,6 @@ mod tests {
         assert!(due(&v(true)));
         assert!(!due(&v(false)));
         assert!(!due(&Ok(Value::Int(1))));
-        assert!(!due(&Err(arbitre_core::ActionError::tool_error("x", "y"))));
+        assert!(!due(&Err(anvil_core::ActionError::tool_error("x", "y"))));
     }
 }

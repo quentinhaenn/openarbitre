@@ -1,7 +1,7 @@
 //! ST-111 T-3: edges of one TS/TSX file (AC-3). Red tests, locked: a coder never edits them.
 //! Exact: imports with aliases, namespace-qualified calls. Heuristic: `.name/arity` method calls. No type inference.
 
-use arbitre_codegraph::{CodeEdge, EdgeKind, extract};
+use anvil_codegraph::{CodeEdge, EdgeKind, extract};
 
 const RECONCILE_TS: &str = include_str!("fixtures/ts/reconcile.ts");
 const CARD_TSX: &str = include_str!("fixtures/ts/Card.tsx");

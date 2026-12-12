@@ -4,8 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use arbitre_core::Value;
-use arbitre_diff::check_against;
+use anvil_core::Value;
+use anvil_diff::check_against;
 
 const SPEC: &str = include_str!("../../ctdd/tests/laws/pricing.spec");
 const REF_HASH: &str = "60ee51bf22bd58ec3f87e09f6699634bca82a2bd474c17549566172b4a45d88d";
@@ -38,12 +38,12 @@ fn put(d: &Path, rel: &str, text: &str) {
 
 /// `main` has the pricing spec; `pr` changes `REF-01` (its hash) and leaves its test as it was.
 fn repo(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("arbitre-st163-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-st163-{tag}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
     fs::create_dir_all(&d).unwrap();
     git(&d, &["init", "-q", "-b", "main"]);
     put(&d, "Cargo.toml", "[package]\nname = \"pricing\"\n");
-    put(&d, ".arbitre/invariants.toml", INV);
+    put(&d, ".anvil/invariants.toml", INV);
     put(&d, "src/lib.rs", LIB);
     put(&d, "laws/pricing.spec", SPEC);
     git(&d, &["add", "-A"]);

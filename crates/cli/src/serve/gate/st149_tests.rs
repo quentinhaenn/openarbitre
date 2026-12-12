@@ -5,11 +5,11 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use arbitre_core::{
+use anvil_core::{
     Author, Change, LocalChange, ModuleStore, SimClock, Store, state_change, state_record,
 };
-use arbitre_diff::verdict::{Review, State, key};
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_diff::verdict::{Review, State, key};
+use anvil_sqlite::{Options, SqliteStore};
 
 use super::*;
 use crate::modules;
@@ -40,7 +40,7 @@ fn commit(d: &Path, rel: &str, text: &str) {
 
 /// `main` holds `src/a.rs`; branch `pr` adds a public function. Returns the clone and the head.
 fn clone(tag: &str) -> (PathBuf, String) {
-    let d = std::env::temp_dir().join(format!("arbitre-st149-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-st149-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("src")).unwrap();
     git(&d, &["init", "-q", "-b", "main"]);
@@ -64,7 +64,7 @@ fn clone(tag: &str) -> (PathBuf, String) {
 #[test]
 fn a_rejected_review_fails_the_merge_through_the_real_summarize() {
     let (root, head) = clone("chain");
-    let main = arbitre_diff::checkout::main_tree(&root).unwrap();
+    let main = anvil_diff::checkout::main_tree(&root).unwrap();
     let store = SqliteStore::open(&root.join("a.db"), &Options::default()).unwrap();
     let device = wait(store.device()).unwrap();
     let on = LocalChange {
@@ -90,7 +90,7 @@ fn a_rejected_review_fails_the_merge_through_the_real_summarize() {
     };
     let merge = |extra: &str| {
         let input = format!(r#"{{"locator":"{PR}","head":"{head}"{extra}}}"#);
-        let input = arbitre_core::decode(&input).expect("input json");
+        let input = anvil_core::decode(&input).expect("input json");
         with_decision(&run, input)
     };
 
@@ -102,7 +102,7 @@ fn a_rejected_review_fails_the_merge_through_the_real_summarize() {
         .iter()
         .find(|a| a.name == "diff.summarize")
         .unwrap();
-    let arg = arbitre_core::decode(&format!(r#"{{"pr":"{PR}","head":"{head}"}}"#)).unwrap();
+    let arg = anvil_core::decode(&format!(r#"{{"pr":"{PR}","head":"{head}"}}"#)).unwrap();
     let fresh = (run.call)(summarize, arg, Principal::Pilot, &mods, &store).expect("summarize");
     let row = match get(&fresh, "decisions") {
         Some(Value::List(l)) => l[0].clone(),

@@ -1,7 +1,7 @@
 //! RG-ST10-1 (cases 1 to 19, P-1) on synthetic fixtures (arbitration A-4).
 
-use arbitre_calendar::events::{FormatError, map_page};
-use arbitre_calendar::{CalEvent, CalResponse};
+use anvil_calendar::events::{FormatError, map_page};
+use anvil_calendar::{CalEvent, CalResponse};
 use jiff::tz::TimeZone;
 use proptest::prelude::*;
 use serde_json::{Value, json};

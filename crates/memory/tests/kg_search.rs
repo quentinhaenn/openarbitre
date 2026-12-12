@@ -4,16 +4,16 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use arbitre_core::{
+use anvil_core::{
     Author, Bucket, DeviceId, Dir, EdgeIndex, NodeInfo, Row, SimStore, StoreError, Violation,
     ready, scope_key,
 };
-use arbitre_memory::kg::Scope;
-use arbitre_memory::kg::automata::{self, Automaton, START, Step};
-use arbitre_memory::kg::context::{Anchors, ContextPick, Freshness, context_for};
-use arbitre_memory::kg::fact::{self, By, Fact, NodeFact, TraceFact, TripleFact};
-use arbitre_memory::kg::search::{Pick, search};
-use arbitre_memory::kg::tbox::{Class, Polarity, Rel};
+use anvil_memory::kg::Scope;
+use anvil_memory::kg::automata::{self, Automaton, START, Step};
+use anvil_memory::kg::context::{Anchors, ContextPick, Freshness, context_for};
+use anvil_memory::kg::fact::{self, By, Fact, NodeFact, TraceFact, TripleFact};
+use anvil_memory::kg::search::{Pick, search};
+use anvil_memory::kg::tbox::{Class, Polarity, Rel};
 
 fn p() -> Scope {
     Scope::project("employer", "P")
@@ -41,7 +41,7 @@ fn nodef(id: &str, class: Class) -> Fact {
 }
 
 fn is_ref(id: &str) -> bool {
-    arbitre_core::ref_class(id).is_some()
+    anvil_core::ref_class(id).is_some()
 }
 
 fn triplef(s: &str, rel: Rel, o: &str, revision: &[(&str, &str)]) -> Fact {
@@ -341,7 +341,7 @@ impl Anchors for FakeAnchors {
     }
 }
 
-const SYM: &str = "sym:r1:rust:arbitre_diff::checkout::with_checkout";
+const SYM: &str = "sym:r1:rust:anvil_diff::checkout::with_checkout";
 
 /// The worked example of `kg-traversal.md` 3.4, plus a contradicted decision.
 fn example() -> SimStore {

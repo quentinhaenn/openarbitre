@@ -2,7 +2,7 @@
 //! Design and ceiling: `.ctdd/stories/ST-141/04_plan.md`.
 
 // ponytail: the same Unix user can still write the store directly; Touch ID is the only real boundary.
-use arbitre_core::{ActionError, Change, ModuleStore, Principal, Status, Store};
+use anvil_core::{ActionError, Change, ModuleStore, Principal, Status, Store};
 
 use crate::store::{map_apply, map_store};
 

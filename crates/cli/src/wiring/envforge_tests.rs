@@ -1,6 +1,6 @@
-use arbitre_core::{Author, Change, LocalChange, RecordId, ready};
-use arbitre_memory::record::Project;
-use arbitre_sqlite::SqliteStore;
+use anvil_core::{Author, Change, LocalChange, RecordId, ready};
+use anvil_memory::record::Project;
+use anvil_sqlite::SqliteStore;
 
 use super::*;
 
@@ -14,7 +14,7 @@ fn project(name: &str, env: &str, repos: &[&str]) -> Project {
 }
 
 fn store(tag: &str) -> SqliteStore {
-    let dir = std::env::temp_dir().join(format!("arbitre-envforge-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-envforge-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
     crate::store::open(&dir.join("s.db")).expect("store")
@@ -30,7 +30,7 @@ fn bind(store: &SqliteStore, env: &str, login: &str) {
         change: Change::field("login", login.as_bytes()),
         author: Author::UiUser,
     };
-    ready(arbitre_core::Store::apply_local(
+    ready(anvil_core::Store::apply_local(
         store,
         1_768_485_900_000,
         &[change],

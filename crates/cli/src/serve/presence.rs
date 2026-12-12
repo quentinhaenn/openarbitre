@@ -1,15 +1,15 @@
 //! Presence window and challenges in memory, the watcher, and the presence routes
-//! (ST-36 T-4; RG-ST36-3.1 to 3.7). Rules: `arbitre_core::presence`, `webauthn`. Why:
+//! (ST-36 T-4; RG-ST36-3.1 to 3.7). Rules: `anvil_core::presence`, `webauthn`. Why:
 //! `docs/decisions/ST-36-presence.md`.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-use arbitre_core::{
+use anvil_core::{
     AUTHENTICATORS_MAX, ActionError, Authenticator, Author, Change, CloseReason, LocalChange, Lock,
     PresenceWindow, RecordId, Status, Store, Value, label_ok, minutes_from_setting,
 };
-use arbitre_sqlite::SqliteStore;
+use anvil_sqlite::SqliteStore;
 use sha2::{Digest, Sha256};
 
 use super::gate::{self, Run};
@@ -25,7 +25,7 @@ use crate::store::{block_on, map_apply, wait};
 pub const WATCH_PERIOD: Duration = Duration::from_secs(2);
 
 /// Request header carrying the window's secret on pilot routes (ST-85, D-9).
-pub const HEADER: &str = "X-Arbitre-Presence";
+pub const HEADER: &str = "X-Anvil-Presence";
 
 /// Equality without an early exit on the first differing byte.
 fn ct_eq(a: &[u8], b: &[u8]) -> bool {
@@ -159,7 +159,7 @@ impl Presence {
         guard(&self.0.state).secret.clone()
     }
 
-    /// True when one of the `X-Arbitre-Presence` values is the open window's secret (constant time).
+    /// True when one of the `X-Anvil-Presence` values is the open window's secret (constant time).
     /// Called via `routes::presence_refusal` (pilot, enrol, remove); the terminal routes will too (ST-51).
     pub fn secret_ok(&self, values: &[String]) -> bool {
         if !self.is_open() {
@@ -267,7 +267,7 @@ fn int(n: u64) -> Value {
 
 fn authenticator_record(id: &str) -> RecordId {
     RecordId {
-        module: "arbitre".into(),
+        module: "anvil".into(),
         category: "authenticator".into(),
         id: id.into(),
     }
@@ -275,22 +275,22 @@ fn authenticator_record(id: &str) -> RecordId {
 
 /// Enrolled authenticators, `(record id, key)`.
 pub fn enrolled(store: &SqliteStore) -> Result<Vec<(String, Authenticator)>, ActionError> {
-    Ok(wait(store.records("arbitre", "authenticator"))?
+    Ok(wait(store.records("anvil", "authenticator"))?
         .into_iter()
         .filter(|(_, st)| st.status == Status::Present)
         .filter_map(|(r, st)| Some((r.id, Authenticator::from_fields(|k| st.text(k))?)))
         .collect())
 }
 
-/// `W` in minutes from `arbitre.presence_minutes`; a stored value out of limits reads as 15.
+/// `W` in minutes from `anvil.presence_minutes`; a stored value out of limits reads as 15.
 pub fn minutes(store: &SqliteStore) -> Result<u32, ActionError> {
     let rec = RecordId {
-        module: "arbitre".into(),
+        module: "anvil".into(),
         category: "settings".into(),
         id: "pilot".into(),
     };
     let st = wait(store.state(&rec))?;
-    let stored = st.and_then(|s| s.text("arbitre.presence_minutes"));
+    let stored = st.and_then(|s| s.text("anvil.presence_minutes"));
     Ok(minutes_from_setting(stored.as_deref()))
 }
 

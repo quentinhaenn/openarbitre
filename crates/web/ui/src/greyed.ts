@@ -5,7 +5,7 @@ import { list, str, strings, type Obj } from './api.ts'
 /** The action names of `GET /api/actions`, and `<action>.<input>` for each input it names (ST-101). */
 export const catalogueOf = (d: Obj): Set<string> => new Set(list(d, 'actions').flatMap((a) => (str(a, 'name') ? [str(a, 'name')!, ...strings(a, 'inputs').map((i) => `${str(a, 'name')!}.${i}`)] : [])))
 
-/** A module of the build and whether it is on (`arbitre.module.list`). */
+/** A module of the build and whether it is on (`anvil.module.list`). */
 export type Mod = { id: string; enabled: boolean }
 export const modulesOf = (d: Obj): Mod[] => list(d, 'modules').flatMap((m) => (str(m, 'id') ? [{ id: str(m, 'id')!, enabled: m.enabled === true }] : []))
 
@@ -33,7 +33,7 @@ export const WEEK_NEEDS = {
 export const DAY_NEEDS = {
   view: ['plan.arbitrate'],
   apply: ['plan.arbitrate', 'plan.arbitrate.apply'],
-  answer: ['arbitre.item.answer'],
+  answer: ['anvil.item.answer'],
 } as const satisfies Record<string, string[]>
 
 /** Action behind the timeline of Today (ST-10). */
@@ -42,11 +42,11 @@ export const TIMELINE_NEEDS = ['plan.day.timeline'] as const
 /** Parts without an API yet: what the frame shows, and the story that makes it real. */
 export type Greyed = { title: string; what: string; story: string }
 export const GREYED = {
-  projects: { title: 'Projects: cards, menu counts and project home', what: 'Requests and sessions grouped by project, with counts.', story: 'ST-49 (needs a server with arbitre.project.list)' },
+  projects: { title: 'Projects: cards, menu counts and project home', what: 'Requests and sessions grouped by project, with counts.', story: 'ST-49 (needs a server with anvil.project.list)' },
   prsSummary: { title: 'What it decides, rules that must hold', what: 'Each decision of the pull request with its risk and files, and the rules that must hold; a violated rule blocks the merge.', story: 'no story yet (decision summary, epic 3: decision check not available yet)' },
   prsHand: { title: 'Hand to an agent', what: 'Deposit one merge request in Needs you instead of merging yourself.', story: 'ST-57' },
   messages: { title: 'Terminal of a session', what: 'Enter the terminal of a session.', story: 'ST-51' },
-  knowledge: { title: 'What the project knows, in the request panel', what: 'Notes linked to a request.', story: 'ST-55 (needs a server with arbitre.kg.search)' },
+  knowledge: { title: 'What the project knows, in the request panel', what: 'Notes linked to a request.', story: 'ST-55 (needs a server with anvil.kg.search)' },
   sameObject: { title: 'Also requested on the same object', what: 'Another active request on the same pull request, branch or deploy.', story: 'ST-57' },
   remind: { title: 'Remind me', what: 'Move a request down your list for an hour, an afternoon or a day.', story: 'ST-58 (needs a server with agents.gesture.defer)' },
   answerText: { title: 'Answer with text', what: 'Reply to the agent in free text.', story: 'ST-50, ST-51 (chat with a session)' },

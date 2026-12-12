@@ -15,8 +15,8 @@ const LANE = 14
 const TICK_PX = 56
 const CHAR_PX = 6
 
-const hueVar = (h: number) => (h < 0 ? 'var(--color-zinc-500)' : `var(--hue-${h})`)
-const fillOf = (h: number, shade: number) => `color-mix(in srgb, ${hueVar(h)} ${shade}%, var(--color-white))`
+const hueVar = (h: number) => (h < 0 ? 'var(--text-secondary)' : `var(--hue-${h})`)
+const fillOf = (h: number, shade: number) => `color-mix(in srgb, ${hueVar(h)} ${shade}%, var(--surface))`
 
 /** Local calendar day as `YYYY-MM-DD`. */
 const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -36,51 +36,51 @@ function Chart({ g }: { g: Gantt }) {
       <svg role="img" aria-label={summary} width={x(g.days) + 8} height={height} className="text-[11px]">
         <defs>
           <pattern id="gantt-hatch" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6 L6 0" stroke="currentColor" strokeWidth="1.5" /></pattern>
-          <marker id="gantt-arrow" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L6 3 L0 6 z" fill="var(--color-zinc-600)" /></marker>
+          <marker id="gantt-arrow" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L6 3 L0 6 z" fill="var(--text-secondary)" /></marker>
         </defs>
         {ticks(g.from, g.days, COL, TICK_PX).map((t) => (
-          <text key={t.col} x={x(t.col) + COL / 2} y={HEAD - 8} textAnchor="middle" className="fill-zinc-600">{t.label}</text>
+          <text key={t.col} x={x(t.col) + COL / 2} y={HEAD - 8} textAnchor="middle" className="fill-soft">{t.label}</text>
         ))}
-        <line x1={x(g.todayCol) + COL / 2} x2={x(g.todayCol) + COL / 2} y1={HEAD - 4} y2={height} stroke="var(--color-zinc-900)" strokeDasharray="3 3" />
-        <text x={x(g.todayCol) + COL / 2 + 3} y={HEAD + 8} className="fill-zinc-900">today</text>
+        <line x1={x(g.todayCol) + COL / 2} x2={x(g.todayCol) + COL / 2} y1={HEAD - 4} y2={height} stroke="var(--text)" strokeDasharray="3 3" />
+        <text x={x(g.todayCol) + COL / 2 + 3} y={HEAD + 8} className="fill-ink">today</text>
         {g.diamonds.map((d, i) => (
           <g key={`${d.repo}-${d.label}`}>
-            <rect x={x(d.col) + COL / 2 - 6} y={HEAD + 7} width="12" height="12" transform={`rotate(45 ${x(d.col) + COL / 2} ${HEAD + 13})`} fill={d.kind === 'target' ? 'none' : 'var(--color-zinc-900)'} stroke="var(--color-zinc-900)" strokeWidth="2" />
-            <text x={x(d.col) + COL / 2 + 12} y={HEAD + 17 + lanes[i] * LANE} className="fill-zinc-900">{d.label}</text>
+            <rect x={x(d.col) + COL / 2 - 6} y={HEAD + 7} width="12" height="12" transform={`rotate(45 ${x(d.col) + COL / 2} ${HEAD + 13})`} fill={d.kind === 'target' ? 'none' : 'var(--text)'} stroke="var(--text)" strokeWidth="2" />
+            <text x={x(d.col) + COL / 2 + 12} y={HEAD + 17 + lanes[i] * LANE} className="fill-ink">{d.label}</text>
           </g>
         ))}
-        <text x="0" y={HEAD + 17} className="fill-zinc-700">Milestones</text>
+        <text x="0" y={HEAD + 17} className="fill-soft">Milestones</text>
         {rows.map(({ band, row }, i) =>
           row ? (
             <g key={`${band.project}-${row.epic}`}>
-              <text x="12" y={y(i) + 17} className="fill-zinc-800">{row.title}</text>
+              <text x="12" y={y(i) + 17} className="fill-ink">{row.title}</text>
               {row.endCol !== undefined && (
                 <g>
-                  <line x1={x(row.endCol) + COL} x2={x(row.endCol) + COL} y1={y(i)} y2={y(i) + ROW} stroke="var(--color-zinc-700)" strokeDasharray="2 2" strokeWidth="2" />
-                  <text x={x(row.endCol) + COL + 3} y={y(i) + 9} className="fill-zinc-700">end</text>
+                  <line x1={x(row.endCol) + COL} x2={x(row.endCol) + COL} y1={y(i)} y2={y(i) + ROW} stroke="var(--text-secondary)" strokeDasharray="2 2" strokeWidth="2" />
+                  <text x={x(row.endCol) + COL + 3} y={y(i) + 9} className="fill-soft">end</text>
                 </g>
               )}
               {row.bars.map((b) => (
                 <g key={b.id}>
-                  <rect className={`${b.kind}${b.critical ? ' critical' : ''}`} x={x(b.col)} y={y(i) + 4} width={b.span * COL} height={ROW - 8} rx="3" fill={fillOf(band.hue, row.shade)} stroke={b.critical ? 'var(--color-zinc-950)' : hueVar(band.hue)} strokeWidth={b.critical ? 3 : 1.5}>
+                  <rect className={`${b.kind}${b.critical ? ' critical' : ''}`} x={x(b.col)} y={y(i) + 4} width={b.span * COL} height={ROW - 8} rx="3" fill={fillOf(band.hue, row.shade)} stroke={b.critical ? 'var(--text)' : hueVar(band.hue)} strokeWidth={b.critical ? 3 : 1.5}>
                     <title>{b.label}</title>
                   </rect>
                   {b.kind === 'hatched' && <rect x={x(b.col)} y={y(i) + 4} width={b.span * COL} height={ROW - 8} rx="3" fill="url(#gantt-hatch)" style={{ color: hueVar(band.hue) }} opacity="0.55" />}
-                  <text x={x(b.col + b.span) + 4} y={y(i) + 17} className="fill-zinc-900">{b.id}{b.critical ? ' critical' : ''}</text>
+                  <text x={x(b.col + b.span) + 4} y={y(i) + 17} className="fill-ink">{b.id}{b.critical ? ' critical' : ''}</text>
                 </g>
               ))}
             </g>
           ) : (
             <g key={band.project}>
               <rect x="0" y={y(i) + 7} width="12" height="12" fill={hueVar(band.hue)} />
-              <text x="18" y={y(i) + 17} className="fill-zinc-900 font-semibold">{band.project}</text>
+              <text x="18" y={y(i) + 17} className="fill-ink font-medium">{band.project}</text>
             </g>
           ),
         )}
         {rows.flatMap(({ row }) => row?.bars ?? []).flatMap((b) => b.after.flatMap((a) => {
           const from = where.get(a)
           const to = where.get(b.id)
-          return from && to ? [<line key={`${a}-${b.id}`} x1={from.x2} y1={from.y} x2={to.x1} y2={to.y} stroke="var(--color-zinc-600)" markerEnd="url(#gantt-arrow)" />] : []
+          return from && to ? [<line key={`${a}-${b.id}`} x1={from.x2} y1={from.y} x2={to.x1} y2={to.y} stroke="var(--text-secondary)" markerEnd="url(#gantt-arrow)" />] : []
         }))}
       </svg>
     </div>
@@ -89,7 +89,7 @@ function Chart({ g }: { g: Gantt }) {
 
 function Legend({ g }: { g: Gantt }) {
   return (
-    <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-700">
+    <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-soft">
       {g.bands.map((b) => <span key={b.project} className="flex items-center gap-1.5"><span className="size-3" style={{ background: hueVar(b.hue) }} aria-hidden />{b.project}</span>)}
       <span>Solid: done</span><span>Hatched: forecast</span><span>Thick outline and the word "critical": critical path</span><span>Hollow diamond: target, filled: forecast</span>
     </p>
@@ -100,9 +100,9 @@ function Table({ g }: { g: Gantt }) {
   return (
     <div tabIndex={0} role="region" aria-label="Gantt as a table" className="overflow-x-auto">
       <table className="w-full text-left text-xs">
-        <caption className="px-4 py-2 text-left text-zinc-600">The same data as the chart, from {g.from}</caption>
+        <caption className="px-4 py-2 text-left text-soft">The same data as the chart, from {g.from}</caption>
         <thead><tr>{['Project', 'Epic', 'Story', 'State', 'Start', 'Finish', 'Critical', 'Waits for'].map((h) => <th key={h} scope="col" className="px-3 py-1.5 font-medium">{h}</th>)}</tr></thead>
-        <tbody>{g.table.map((r, i) => <tr key={i} className="border-t border-zinc-100">{r.map((c, j) => <td key={j} className="px-3 py-1.5">{c}</td>)}</tr>)}</tbody>
+        <tbody>{g.table.map((r, i) => <tr key={i} className="border-t border-line">{r.map((c, j) => <td key={j} className="px-3 py-1.5">{c}</td>)}</tr>)}</tbody>
       </table>
     </div>
   )
@@ -115,9 +115,9 @@ export function RoadmapGantt() {
   const [scope] = useScope()
   const fr = useRead(FORECAST, {}, can([FORECAST]).real)
   const er = useRead(LIST, {}, can([LIST]).real)
-  if (!can([FORECAST]).real) return <p className="text-zinc-600">This server does not offer {FORECAST}.</p>
+  if (!can([FORECAST]).real) return <p className="text-soft">This server does not offer {FORECAST}.</p>
   if (!fr || !er) return <Loading />
-  if (!fr.ok) return <p role="status" className="text-amber-900">{fr.message}</p>
+  if (!fr.ok) return <p role="status" className="text-attention">{fr.message}</p>
   const projects = pr.data?.projects ?? []
   const epics = er.ok ? toEpics(er.data).epics : []
   const s = scopeForecast(toForecast(fr.data), epics, projects, scope)

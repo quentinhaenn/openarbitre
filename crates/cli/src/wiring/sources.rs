@@ -1,28 +1,28 @@
-//! Foundation `arbitre.source.*`: the reconciliation run and the pilot's answers (ST-34 specs
-//! RG-ST34-1.5, 3.1, 3.2, 5.1, 6.1; archi D-1 to D-6). Pure rules: `arbitre_core::source`;
-//! bounded reads: `arbitre_sources::refresh`.
+//! Foundation `anvil.source.*`: the reconciliation run and the pilot's answers (ST-34 specs
+//! RG-ST34-1.5, 3.1, 3.2, 5.1, 6.1; archi D-1 to D-6). Pure rules: `anvil_core::source`;
+//! bounded reads: `anvil_sources::refresh`.
 
 use std::collections::BTreeMap;
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Actor, Author, Change, Citation, Cited, Facts, Forge, Item,
     ItemOp, LocalChange, RecordId, Schema, Settings, Status, Store, StoredStatus, Value, answer,
     apply_items, candidates, decode, flagged, freshness, question_ops, read_items,
     reconcile_source,
 };
-use arbitre_sources::refresh::{refresh, select};
+use anvil_sources::refresh::{refresh, select};
 
 use super::{Env, action, list, mutating, object, prop, string, text};
 use crate::store::{block_on, map_item, wait};
 
 pub const NAMES: [&str; 4] = [
-    "arbitre.source.refresh",
-    "arbitre.source.status",
-    "arbitre.source.suspect",
-    "arbitre.source.answer",
+    "anvil.source.refresh",
+    "anvil.source.status",
+    "anvil.source.suspect",
+    "anvil.source.answer",
 ];
 
-fn count(name: &str, description: &str, required: bool) -> arbitre_core::Property {
+fn count(name: &str, description: &str, required: bool) -> anvil_core::Property {
     let schema = Schema::Integer {
         minimum: Some(0),
         maximum: None,
@@ -41,7 +41,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     let id = || prop("id", "Gesture id.", true, string(None));
     vec![
         mutating(action(
-            "arbitre.source.refresh",
+            "anvil.source.refresh",
             "Reads the forge for the cited objects and reconciles the gestures.",
             vec![],
             vec![
@@ -71,7 +71,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         )),
         action(
-            "arbitre.source.status",
+            "anvil.source.status",
             "Reading state of the gestures; reads nothing from the forge.",
             vec![],
             vec![
@@ -96,7 +96,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         ),
         pilot(action(
-            "arbitre.source.suspect",
+            "anvil.source.suspect",
             "Flags a by-hand gesture as maybe already done; it joins the grouped question.",
             vec![id()],
             vec![
@@ -110,7 +110,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         )),
         pilot(action(
-            "arbitre.source.answer",
+            "anvil.source.answer",
             "Answers the grouped question: all_done or none.",
             vec![prop("option", "all_done or none.", true, string(None))],
             vec![count("closed", "Gestures declared done.", true)],
@@ -120,15 +120,15 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
 
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
     match name {
-        "arbitre.source.refresh" => {
+        "anvil.source.refresh" => {
             let settings = pilot_settings(env)?;
             run(env, &|e| {
                 crate::modules::envforge::forge_for(env.store, e, settings.timeout)
                     .map(|f| Box::new(f) as Box<dyn Forge>)
             })
         }
-        "arbitre.source.status" => status(env),
-        "arbitre.source.suspect" => suspect(text(&input, "id").expect("required"), env),
+        "anvil.source.status" => status(env),
+        "anvil.source.suspect" => suspect(text(&input, "id").expect("required"), env),
         _ => answer_question(text(&input, "option").expect("required"), env),
     }
 }
@@ -147,7 +147,7 @@ struct Pile {
 
 fn pilot_settings(env: &Env<'_>) -> Result<Settings, ActionError> {
     let rec = RecordId {
-        module: "arbitre".into(),
+        module: "anvil".into(),
         category: "settings".into(),
         id: "pilot".into(),
     };
@@ -159,7 +159,7 @@ fn pilot_settings(env: &Env<'_>) -> Result<Settings, ActionError> {
 fn load(env: &Env<'_>) -> Result<Pile, ActionError> {
     let (items, _) = wait(read_items(env.store))?;
     let settings = pilot_settings(env)?;
-    let facts = Facts::decode(&wait(env.store.records("arbitre", "source"))?);
+    let facts = Facts::decode(&wait(env.store.records("anvil", "source"))?);
     let (mut cites, mut forms, mut repos) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
     for (r, st) in wait(env.store.records("agents", "gesture"))? {
         let Some(item) = items.iter().find(|i| i.id == r.id) else {
@@ -202,7 +202,7 @@ fn load(env: &Env<'_>) -> Result<Pile, ActionError> {
 
 fn changes(id: String, fields: Vec<(&'static str, String)>, author: Author) -> Vec<LocalChange> {
     let record = RecordId {
-        module: "arbitre".into(),
+        module: "anvil".into(),
         category: "source".into(),
         id,
     };
@@ -251,7 +251,7 @@ pub fn run(
 ) -> Result<Value, ActionError> {
     let p = load(env)?;
     let now = env.clock.now();
-    let projects = wait(arbitre_memory::ops::projects(env.store))?;
+    let projects = wait(anvil_memory::ops::projects(env.store))?;
     let live = |c: &&Citation| {
         p.items
             .iter()
@@ -412,11 +412,11 @@ fn answer_question(option: &str, env: &Env<'_>) -> Result<Value, ActionError> {
 
 #[cfg(test)]
 mod tests {
-    use arbitre_core::{
+    use anvil_core::{
         Creator, ForgeKind, ForgeObject, ForgeState, ItemType, PortError, Position, Recipient,
         SimClock, SimForge, encode, ready,
     };
-    use arbitre_memory::ops::{self, Ctx as MemCtx};
+    use anvil_memory::ops::{self, Ctx as MemCtx};
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -443,7 +443,7 @@ mod tests {
             &'a self,
             kind: ForgeKind,
             locator: &'a str,
-        ) -> arbitre_core::LocalBoxFuture<'a, Result<ForgeObject, PortError>> {
+        ) -> anvil_core::LocalBoxFuture<'a, Result<ForgeObject, PortError>> {
             self.reads
                 .borrow_mut()
                 .push((self.tag.into(), locator.into()));
@@ -452,7 +452,7 @@ mod tests {
     }
 
     struct Fx {
-        store: arbitre_sqlite::SqliteStore,
+        store: anvil_sqlite::SqliteStore,
         modules: Modules,
         clock: SimClock,
         /// Forge of the `employer` account.
@@ -464,7 +464,7 @@ mod tests {
     }
 
     fn fx(tag: &str) -> Fx {
-        let dir = std::env::temp_dir().join(format!("arbitre-src-{tag}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("anvil-src-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
         let store = crate::store::open(&dir.join("s.db")).expect("store");
@@ -508,9 +508,9 @@ mod tests {
                 author,
                 modules: &self.modules,
                 principal: match author {
-                    Author::UiUser => arbitre_core::Principal::Pilot,
-                    Author::CliUser => arbitre_core::Principal::LocalCli,
-                    _ => arbitre_core::Principal::Agent { session: None },
+                    Author::UiUser => anvil_core::Principal::Pilot,
+                    Author::CliUser => anvil_core::Principal::LocalCli,
+                    _ => anvil_core::Principal::Agent { session: None },
                 },
             }
         }
@@ -614,7 +614,7 @@ mod tests {
         }
 
         fn signals(&self) -> Vec<String> {
-            ready(self.store.records("arbitre", "signal"))
+            ready(self.store.records("anvil", "signal"))
                 .expect("signals")
                 .iter()
                 .filter_map(|(_, s)| s.text("message"))
@@ -635,7 +635,7 @@ mod tests {
         let out = f.refresh();
         assert_eq!(Fx::n(&out, "closed"), 1);
         assert_eq!(f.stored("g1"), StoredStatus::Done);
-        let fact = ready(f.store.records("arbitre", "source")).expect("facts");
+        let fact = ready(f.store.records("anvil", "source")).expect("facts");
         let g = Facts::decode(&fact).gestures["g1"].clone();
         assert_eq!(g.closed_by, Some(1));
         assert_eq!(f.signals(), ["title g1: done outside the executor"]);
@@ -860,8 +860,8 @@ mod tests {
     fn pilot_actions_are_pilot_only_and_the_others_are_not() {
         let d = descriptors();
         let only = |n: &str| d.iter().find(|a| a.name == n).expect(n).pilot_only;
-        assert!(only("arbitre.source.suspect") && only("arbitre.source.answer"));
-        assert!(!only("arbitre.source.refresh") && !only("arbitre.source.status"));
+        assert!(only("anvil.source.suspect") && only("anvil.source.answer"));
+        assert!(!only("anvil.source.refresh") && !only("anvil.source.status"));
     }
     fn open(f: &Fx, sim: &SimForge, locator: &str) {
         let _ = f;
@@ -934,7 +934,7 @@ mod tests {
         // The `sources.budget` cap is the total across environments, not per environment.
         let f = fx("budget");
         let rec = RecordId {
-            module: "arbitre".into(),
+            module: "anvil".into(),
             category: "settings".into(),
             id: "pilot".into(),
         };

@@ -4,13 +4,13 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use arbitre_core::*;
-use arbitre_sources::forge::{AccountForge, Gh, argv, parse, pr_locator};
+use anvil_core::*;
+use anvil_sources::forge::{AccountForge, Gh, argv, parse, pr_locator};
 
 fn tmp() -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
     let d = std::env::temp_dir().join(format!(
-        "arbitre-gh-{}-{}",
+        "anvil-gh-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));

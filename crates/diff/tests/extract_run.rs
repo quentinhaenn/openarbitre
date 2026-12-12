@@ -4,12 +4,12 @@ mod eval_support;
 
 use std::fs;
 
-use arbitre_diff::Reader;
-use arbitre_diff::eval::case::{Category, Decision, Split};
-use arbitre_diff::eval::run::{Extractor, predict, render};
-use arbitre_diff::extract::baseline::baseline;
-use arbitre_diff::facts::Snapshot;
-use arbitre_diff::rust::Rust;
+use anvil_diff::Reader;
+use anvil_diff::eval::case::{Category, Decision, Split};
+use anvil_diff::eval::run::{Extractor, predict, render};
+use anvil_diff::extract::baseline::baseline;
+use anvil_diff::facts::Snapshot;
+use anvil_diff::rust::Rust;
 use eval_support::{eval, git, put, tmp};
 
 const PKG: &str = "[package]\nname = \"demo\"\n";
@@ -47,7 +47,7 @@ fn case_34_baseline_reads_paths_not_content() {
         ]
     );
     let readers: [&dyn Reader; 1] = [&Rust];
-    let s = arbitre_diff::extract::extract(&base, &head, &changed, &readers).unwrap();
+    let s = anvil_diff::extract::extract(&base, &head, &changed, &readers).unwrap();
     let got: Vec<&str> = s.decisions.iter().map(|d| d.category.as_str()).collect();
     assert_eq!(got, ["migration"]);
 }

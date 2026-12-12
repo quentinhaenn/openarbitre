@@ -268,7 +268,7 @@ impl Backend for FileBackend {
     }
 }
 
-/// One generic-password item per account, service `openarbitre.calendar`, account
+/// One generic-password item per account, service `anvil.calendar`, account
 /// `google:<id>`; the index of ids stays a plain file (the crate cannot enumerate items).
 #[cfg(target_os = "macos")]
 struct Keychain {
@@ -278,7 +278,7 @@ struct Keychain {
 #[cfg(target_os = "macos")]
 impl Keychain {
     fn entry(a: &str) -> std::io::Result<keyring::Entry> {
-        keyring::Entry::new("openarbitre.calendar", &format!("google:{a}")).map_err(io)
+        keyring::Entry::new("anvil.calendar", &format!("google:{a}")).map_err(io)
     }
 }
 
@@ -329,7 +329,7 @@ mod tests {
     }
 
     fn dir(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("arbitre-cal-{tag}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("anvil-cal-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
     }
@@ -443,21 +443,21 @@ mod tests {
         assert!(valid_account("first.last+tag@sub.example.com"));
     }
 
-    /// `ARBITRE_PROBE=put|get|del` on the login keychain; prints lengths only.
+    /// `ANVIL_PROBE=put|get|del` on the login keychain; prints lengths only.
     #[cfg(target_os = "macos")]
     #[test]
     #[ignore = "touches the real login keychain; run by hand, ST-10 T-6 (ACL measurement)"]
     fn keychain_probe() {
         let s = Store::system(dir("probe"), false);
         let id = "acl-probe@example.com";
-        match std::env::var("ARBITRE_PROBE").as_deref() {
+        match std::env::var("ANVIL_PROBE").as_deref() {
             Ok("put") => println!("put {:?}", s.save(id, &cred())),
             Ok("get") => println!(
                 "get {:?}",
                 s.load(id).map(|c| c.map(|c| c.refresh_token.len()))
             ),
             Ok("del") => println!("del {:?}", s.delete(id)),
-            _ => panic!("ARBITRE_PROBE=put|get|del"),
+            _ => panic!("ANVIL_PROBE=put|get|del"),
         }
     }
 

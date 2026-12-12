@@ -1,8 +1,8 @@
-// Read model of `arbitre.project.list` (ST-49): buckets, ids and counts as the server states them; nothing is derived here.
+// Read model of `anvil.project.list` (ST-49): buckets, ids and counts as the server states them; nothing is derived here.
 import { list, num, str, type Obj } from './api.ts'
 import { inScope, type Scope } from './scope.ts'
 
-export const ACTION = 'arbitre.project.list'
+export const ACTION = 'anvil.project.list'
 export const NO_PROJECT = 'No project'
 
 export type Basis = 'proven' | 'declared'
@@ -60,7 +60,7 @@ export const DECLARED_NOTE = 'placed by what the agent said'
 /** A project needs the pilot now when the server counts a critical request in it. */
 export const needsNow = (p: Bucket) => p.critical > 0
 
-/** The input of `arbitre.memory.project.set` from the form fields; null while the name is blank. */
+/** The input of `anvil.memory.project.set` from the form fields; null while the name is blank. */
 export function projectInput(name: string, environment: string, repos: string[]) {
   const n = name.trim()
   return n ? { name: n, environment, repos } : null
@@ -69,10 +69,10 @@ export function projectInput(name: string, environment: string, repos: string[])
 /** A typed repository path as stored: trimmed, no trailing slash (the picker suggests directories with one). */
 export const cleanRepo = (t: string) => (t.trim().length > 1 ? t.trim().replace(/\/+$/, '') : t.trim())
 
-/** The input of `arbitre.dirs.list` for what is typed: only an absolute path is worth a call. */
+/** The input of `anvil.dirs.list` for what is typed: only an absolute path is worth a call. */
 export const dirsInput = (typed: string) => (typed.startsWith('/') ? { path: typed } : null)
 
-/** The suggestions of `arbitre.repos.suggest`: absolute repository paths and the home directory, anything else dropped. */
+/** The suggestions of `anvil.repos.suggest`: absolute repository paths and the home directory, anything else dropped. */
 export function suggestionsOf(d: Record<string, unknown>) {
   const repos = Array.isArray(d.repos) ? d.repos.filter((r): r is string => typeof r === 'string') : []
   return { repos, home: typeof d.home === 'string' ? d.home : '' }
@@ -100,12 +100,12 @@ export const scopesOf = (p: Projects | null, requestId: string): string[] => {
   return project === NO_PROJECT ? GLOBAL_SCOPES : [project]
 }
 
-/** The first nodes of an `arbitre.kg.search` answer, for the project page. */
+/** The first nodes of an `anvil.kg.search` answer, for the project page. */
 export const topNotes = (d: Obj, n = 3): { id: string; statement: string }[] =>
   list(d, 'results').flatMap((o) => (str(o, 'id') && str(o, 'statement') ? [{ id: str(o, 'id')!, statement: str(o, 'statement')! }] : [])).slice(0, n)
 
-/** Reading of `arbitre.item.project` and the input names that grey the controls it feeds (ST-101). */
-export const ITEM_PROJECT = 'arbitre.item.project'
+/** Reading of `anvil.item.project` and the input names that grey the controls it feeds (ST-101). */
+export const ITEM_PROJECT = 'anvil.item.project'
 export const PROJECT_ADD = 'plan.add.project'
 export const PROJECT_EDIT = 'plan.edit.project'
 export type ItemProject = { project: string; environment: string }
@@ -129,5 +129,5 @@ export const addInput = (title: string, minutes: string, project: string) => {
 /** The input of `plan.edit` that sets the project, or removes it for "No project" (empty). */
 export const projectEdit = (id: string, project: string) => (project ? { id, project } : { id, remove_project: 'yes' })
 
-/** The `arbitre.memory.project.remove` input; null on a blank name. */
+/** The `anvil.memory.project.remove` input; null on a blank name. */
 export const removeInput = (name: string): { name: string } | null => (name.trim() ? { name: name.trim() } : null)

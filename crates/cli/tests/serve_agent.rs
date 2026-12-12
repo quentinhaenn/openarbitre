@@ -18,7 +18,7 @@ struct Rig {
 /// fails `bootstrap` when `<home>/fail` exists, or once when `<home>/fail-once` does.
 fn rig(tag: &str) -> Rig {
     let home = tmp(tag);
-    let store = home.join("arbitre.db");
+    let store = home.join("anvil.db");
     assert_eq!(run(&mut on(&store, &[], &["module", "list"])).code, 0);
     let dist = home.join("dist");
     std::fs::create_dir_all(dist.join("sub")).unwrap();
@@ -45,10 +45,10 @@ impl Rig {
     fn serve(&self, os: &str, args: &[&str]) -> Run {
         let vars = [
             (
-                "ARBITRE_LAUNCHCTL".into(),
+                "ANVIL_LAUNCHCTL".into(),
                 self.launchctl.clone().into_os_string(),
             ),
-            ("ARBITRE_TEST_OS".into(), os.into()),
+            ("ANVIL_TEST_OS".into(), os.into()),
         ];
         run(&mut on(&self.store, &vars, args))
     }
@@ -61,8 +61,7 @@ impl Rig {
     }
 
     fn agent(&self) -> PathBuf {
-        self.home
-            .join("Library/LaunchAgents/dev.openarbitre.serve.plist")
+        self.home.join("Library/LaunchAgents/dev.anvil.serve.plist")
     }
 
     fn calls(&self) -> Vec<String> {
@@ -77,7 +76,7 @@ fn uid() -> String {
 }
 
 fn binary() -> String {
-    Path::new(env!("CARGO_BIN_EXE_arbitre"))
+    Path::new(env!("CARGO_BIN_EXE_anvil"))
         .canonicalize()
         .unwrap()
         .display()
@@ -103,7 +102,7 @@ fn install_writes_the_agent_copies_the_interface_and_loads_it() {
         lines[3],
         format!(
             "log: {}",
-            r.home.join("Library/Logs/arbitre-serve.log").display()
+            r.home.join("Library/Logs/anvil-serve.log").display()
         )
     );
     let plist = std::fs::read_to_string(r.agent()).unwrap();
@@ -113,7 +112,7 @@ fn install_writes_the_agent_copies_the_interface_and_loads_it() {
     );
     assert!(plist.contains("<string>--port</string><string>8406</string>"));
     // no store given at install (the rig passes `--store`): it is recorded
-    assert!(plist.contains("ARBITRE_STORE"));
+    assert!(plist.contains("ANVIL_STORE"));
     assert_eq!(
         std::fs::read_to_string(r.home.join("web/index.html")).unwrap(),
         "<p>ui"
@@ -124,7 +123,7 @@ fn install_writes_the_agent_copies_the_interface_and_loads_it() {
     );
     let u = uid();
     let want = vec![
-        format!("bootout gui/{u}/dev.openarbitre.serve"),
+        format!("bootout gui/{u}/dev.anvil.serve"),
         format!("bootstrap gui/{u} {}", r.agent().display()),
     ];
     assert_eq!(r.calls(), want);
@@ -217,7 +216,7 @@ fn uninstall_removes_the_agent_and_keeps_the_rest() {
     assert_eq!(snapshot(&r.store), before);
     assert_eq!(
         r.calls().last().unwrap(),
-        &format!("bootout gui/{}/dev.openarbitre.serve", uid())
+        &format!("bootout gui/{}/dev.anvil.serve", uid())
     );
     let calls = r.calls().len();
     let again = r.serve("macos", &["serve", "uninstall"]);
@@ -235,16 +234,16 @@ fn a_moved_binary_is_recorded_by_the_next_install() {
     // row 8
     let r = rig("agent-moved");
     assert_eq!(r.install(&[]).code, 0);
-    let moved = r.home.join("bin/arbitre");
+    let moved = r.home.join("bin/anvil");
     std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
-    std::fs::copy(env!("CARGO_BIN_EXE_arbitre"), &moved).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_anvil"), &moved).unwrap();
     let dist = r.dist.to_str().unwrap();
     let store = r.store.to_str().unwrap();
     let mut c = std::process::Command::new(&moved);
     c.args(["serve", "install", "--web", dist, "--store", store])
         .env("HOME", &r.home)
-        .env("ARBITRE_TEST_OS", "macos")
-        .env("ARBITRE_LAUNCHCTL", &r.launchctl);
+        .env("ANVIL_TEST_OS", "macos")
+        .env("ANVIL_LAUNCHCTL", &r.launchctl);
     assert_eq!(run(&mut c).code, 0);
     let want = moved.canonicalize().unwrap().display().to_string();
     assert!(

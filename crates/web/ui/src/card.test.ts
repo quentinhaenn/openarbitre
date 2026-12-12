@@ -93,7 +93,7 @@ test('the pilot call carries the fingerprint and the version as displayed', () =
   })
   assert.deepEqual(pilotCall(c, { t: 'sendBack' }, 'not now').body.input, { id: 'g1', note: 'not now' })
   assert.deepEqual(pilotCall(c, { t: 'sendBack' }).body.input, { id: 'g1' })
-  assert.deepEqual(pilotCall(c, { t: 'choose', key: 'b', label: 'x' }), { name: 'arbitre.item.choose', body: { input: { id: 'g1', option: 'b' }, seen: { fingerprint: 'fp1', version: '7' } } })
+  assert.deepEqual(pilotCall(c, { t: 'choose', key: 'b', label: 'x' }), { name: 'anvil.item.choose', body: { input: { id: 'g1', option: 'b' }, seen: { fingerprint: 'fp1', version: '7' } } })
 })
 
 test('a production go must be typed with the target, else the object, else it is refused', () => {
@@ -220,7 +220,7 @@ test('check live state settles runs, re-reads sources when offered, and nothing 
   const calls: string[] = []
   const call = async (a: string) => (calls.push(a), ok)
   await liveCheck(call, () => true)
-  assert.deepEqual(calls, ['agents.exec.recover', 'arbitre.source.refresh'])
+  assert.deepEqual(calls, ['agents.exec.recover', 'anvil.source.refresh'])
   calls.length = 0
   await liveCheck(call, () => false)
   assert.deepEqual(calls, ['agents.exec.recover'])
@@ -287,7 +287,7 @@ test('closing asks while sub-steps are open; the last tick only renames the butt
 })
 
 test('a missing gh tells the pilot what to do', () => {
-  assert.match(sentence('login_gh_missing', 'gh cannot be run'), /brew install gh.*arbitre serve install/)
+  assert.match(sentence('login_gh_missing', 'gh cannot be run'), /brew install gh.*anvil serve install/)
 })
 
 const withVersion = (v: string) => toCard(show({ objects: [{ kind: 'pr', locator: 'l', seen_version: v }] }))!

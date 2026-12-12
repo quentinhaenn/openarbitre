@@ -1,6 +1,6 @@
-# `arbitre diff check`: import, call and type boundaries
+# `anvil diff check`: import, call and type boundaries
 
-`arbitre diff check` reads `.arbitre/invariants.toml` at the root of the git repository and fails when code breaks a declared boundary: an import, a call, or a type. It needs no network and no AI, writes nothing, and runs nothing from the repository. The module must be enabled: `arbitre module enable --module diff`.
+`anvil diff check` reads `.anvil/invariants.toml` at the root of the git repository and fails when code breaks a declared boundary: an import, a call, or a type. It needs no network and no AI, writes nothing, and runs nothing from the repository. The module must be enabled: `anvil module enable --module diff`.
 
 ## The file
 
@@ -10,7 +10,7 @@ format = 1
 [[invariant]]
 name = "core-no-std"
 description = "The core runs everywhere, so it never uses the standard library."
-from = "rust:arbitre_core"
+from = "rust:anvil_core"
 never_imports = ["rust:std"]
 ```
 
@@ -47,13 +47,13 @@ The report lists `violations`, `unreadable`, `bypassed`, `suspect` (an invariant
 
 ## In CI: `--base` and the GitHub Action
 
-`arbitre diff check --base <rev>` also applies the invariants of the **merge-base** of `<rev>` and `HEAD` (the commit the change branched from; another PR's changes on the target branch are not this PR's). Every base invariant keeps applying to the code unless the head file holds an identical copy, so a PR cannot get past a rule by deleting, emptying or loosening it: the base version still judges the code.
+`anvil diff check --base <rev>` also applies the invariants of the **merge-base** of `<rev>` and `HEAD` (the commit the change branched from; another PR's changes on the target branch are not this PR's). Every base invariant keeps applying to the code unless the head file holds an identical copy, so a PR cannot get past a rule by deleting, emptying or loosening it: the base version still judges the code.
 
 ```yaml
 - uses: actions/checkout@<sha>
   with:
     fetch-depth: 0              # the merge-base needs history
-- uses: <owner>/openarbitre@<commit sha>   # pin a commit, never the PR head
+- uses: <owner>/anvil@<commit sha>   # pin a commit, never the PR head
   # base defaults to github.event.pull_request.base.sha
 ```
 
@@ -62,7 +62,7 @@ The report lists `violations`, `unreadable`, `bypassed`, `suspect` (an invariant
 - A refused base file is treated as no base invariant (the repair PR can pass) and says so in `note`. A refused head file is exit 3, as without `--base`.
 - `base` must be a revision: empty, or starting with `-`, is `base_invalid` (exit 3). A missing history (shallow clone, unknown revision) is `base_unreadable` (exit 3), never a silent head-only pass.
 - The report gains `base` (the merge-base sha), `weakened`, `changed_files` (tracked paths that differ from the merge-base to the working tree; untracked files are not listed) and `counts.weakened`, `counts.changed_files`. Without `--base` the output is unchanged.
-- **Network.** The check opens no connection and calls no AI. The Action builds `arbitre` from its own checkout (`cargo build --locked`, crates from crates.io), so that step, `actions/checkout` and the toolchain install use the network; the check itself does not.
+- **Network.** The check opens no connection and calls no AI. The Action builds `anvil` from its own checkout (`cargo build --locked`, crates from crates.io), so that step, `actions/checkout` and the toolchain install use the network; the check itself does not.
 - **Trust.** The check trusts the code of the Action ref you pin; it only parses the repository, never runs it. A PR that edits the check itself is outside what the check can prevent: review and the judge's protected paths cover that.
 - Annotation text comes from the PR (descriptions, names, paths) and is escaped (`%`, CR, LF; `:` `,` in properties) by `action/annotate.jq`, so a description cannot forge a workflow command. The Action's inputs reach its scripts as environment variables, never as expanded text.
 
@@ -70,11 +70,11 @@ The report lists `violations`, `unreadable`, `bypassed`, `suspect` (an invariant
 
 What a branch does to the rules, in one place: `{verdict, head, base, rules: [{name, state, violations}], zones}`. `rules` lists every rule declared at the base or the head, sorted by name; `state` is `ok`, `weakened` (alert) or `violated`; `verdict` is `fail` iff a rule is `violated`; `zones` are the zones (`Full`, `Std`, `Gen`, `Full` by omission, `[]` without a `.ctdd/stories/*/zones.toml`) of the changed files. The merge gate and the pull request panel read it.
 
-- `arbitre diff summarize [--head <sha>] [--base <rev>] [--pr <owner/repo#n>]` computes it **offline** on a throwaway checkout of the head commit (the working tree, uncommitted and untracked files never count), against the merge-base with `origin/main`, else `main`, and **stores** it under the head sha (`diff/summary/<sha>`, one `body`). Same commit and base, same bytes: nothing is written twice (`written: false`). Run it before every `git push`.
+- `anvil diff summarize [--head <sha>] [--base <rev>] [--pr <owner/repo#n>]` computes it **offline** on a throwaway checkout of the head commit (the working tree, uncommitted and untracked files never count), against the merge-base with `origin/main`, else `main`, and **stores** it under the head sha (`diff/summary/<sha>`, one `body`). Same commit and base, same bytes: nothing is written twice (`written: false`). Run it before every `git push`.
 - `--base` is computed and printed, never stored (`written: false`): the gate's input cannot be replaced by a summary against a chosen base.
-- `arbitre diff hook install` (opt-in, per clone, from the repository root) writes a `pre-push` hook that runs `summarize` for every pushed branch. It **never blocks the push**: if `arbitre` is missing or fails it prints a warning and exits 0. It honours `core.hooksPath`, replaces only its own file (marker `# arbitre-diff-summarize v1`) and refuses a foreign `pre-push` (`hook_foreign`) with the line to add by hand. Uninstall: delete the file.
-- `arbitre diff summary --pr <owner/repo#n> --head <sha>` is a **pure read** (no write, no fetch): the stored summary of that head, else computed offline when the head is in the registered clone, else `head_unavailable`.
-- `arbitre diff summarize --pr <owner/repo#n>` is the one network path: in the registered clone it runs `git fetch origin refs/pull/<n>/head` if the head is missing (60 s, only `FETCH_HEAD` is written), then computes and stores.
+- `anvil diff hook install` (opt-in, per clone, from the repository root) writes a `pre-push` hook that runs `summarize` for every pushed branch. It **never blocks the push**: if `anvil` is missing or fails it prints a warning and exits 0. It honours `core.hooksPath`, replaces only its own file (marker `# anvil-diff-summarize v1`) and refuses a foreign `pre-push` (`hook_foreign`) with the line to add by hand. Uninstall: delete the file.
+- `anvil diff summary --pr <owner/repo#n> --head <sha>` is a **pure read** (no write, no fetch): the stored summary of that head, else computed offline when the head is in the registered clone, else `head_unavailable`.
+- `anvil diff summarize --pr <owner/repo#n>` is the one network path: in the registered clone it runs `git fetch origin refs/pull/<n>/head` if the head is missing (60 s, only `FETCH_HEAD` is written), then computes and stores.
 - A clone is registered (`diff/clone/<owner>/<repo>`, its main working tree) by `summarize` and `hook install` run inside it, when `origin` is a GitHub URL (`git@github.com:o/r`, `https://github.com/o/r`, `ssh://git@github.com/o/r`); it is checked again at each use.
 - Enabling module `diff` is what turns the gate on: while it is off, the actions are absent and the gate reads "not available yet".
 
@@ -110,6 +110,6 @@ Struct and enum-variant fields, function parameters, function and trait-method r
 - `#[path]`, `include!` and `cfg`-gated `mod` are not followed. A `.rs` file outside the standard Cargo layout (custom `[lib] path`) is listed in `not_checked`.
 - Integration tests, benches, examples and build scripts are not covered by a rule on their package (rules cannot name them).
 - Paths follow the edition-2018 rules whatever the edition; 2015 crates may be misresolved. Code paths beginning with a local type that shares a crate name are not distinguished.
-- Without `--base` the check trusts the invariants file as it is on disk: a change that weakens or deletes an invariant passes. Use `--base` (below); `.arbitre/` is also protected by the judge.
+- Without `--base` the check trusts the invariants file as it is on disk: a change that weakens or deletes an invariant passes. Use `--base` (below); `.anvil/` is also protected by the judge.
 - **Calls**: method calls (`x.exit()`), glob imports (`use std::process::*; exit(1)`), a local variable that shadows an imported name, and calls produced by macro expansion are not seen. `use` names are per module, not per block; on two different `use … as e` in one module the first by position wins.
 - **Types**: no inference, only the declared type. `let amount = 1.5;` is not seen (an unannotated value is never judged). A type alias (`type Price = f64`) hides the type. Code under `#[cfg(test)]` in `from` is read like any other.

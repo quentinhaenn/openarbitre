@@ -1,7 +1,7 @@
 //! Rules of the executor, pure (ST-37 RG-ST37-1.1 to 1.3, 2.2, 3.1 to 3.4, 4.3). The wiring
 //! reads, calls these, writes; process and lease I/O is in `lease.rs`. Why: `docs/decisions/ST-37-executor.md`.
 
-use arbitre_core::{Recipient, StoredStatus, Value, decode};
+use anvil_core::{Recipient, StoredStatus, Value, decode};
 
 use crate::key::{canonical, strip_control, text};
 use crate::pilot::{

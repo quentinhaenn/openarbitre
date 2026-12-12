@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use arbitre_core::{LocalBoxFuture, Place, PortError, Repo};
+use anvil_core::{LocalBoxFuture, Place, PortError, Repo};
 
 /// Git on the local machine. `repo` is the path of a working copy.
 pub struct Git;
@@ -134,7 +134,7 @@ fn fingerprint(repo: &str, place: &Place, path: &str) -> Result<Option<String>, 
 fn tree_of_copy(dir: &str, path: &str) -> Result<Option<String>, PortError> {
     static N: AtomicUsize = AtomicUsize::new(0);
     let index = std::env::temp_dir().join(format!(
-        "arbitre-index-{}-{}",
+        "anvil-index-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));

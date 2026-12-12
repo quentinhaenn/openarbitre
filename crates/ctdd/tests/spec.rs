@@ -1,9 +1,9 @@
 mod common;
-use arbitre_ctdd::check::{Exploration, Finding, Severity};
-use arbitre_ctdd::examples::{Mark, of_rule};
-use arbitre_ctdd::model::State;
-use arbitre_ctdd::sort::{Sort, Sorts};
-use arbitre_ctdd::spec::{Spec, build, parse, print};
+use anvil_ctdd::check::{Exploration, Finding, Severity};
+use anvil_ctdd::examples::{Mark, of_rule};
+use anvil_ctdd::model::State;
+use anvil_ctdd::sort::{Sort, Sorts};
+use anvil_ctdd::spec::{Spec, build, parse, print};
 use common::{fake::FakeSymbols, law};
 use std::collections::BTreeSet;
 

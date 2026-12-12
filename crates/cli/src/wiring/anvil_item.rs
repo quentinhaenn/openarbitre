@@ -1,17 +1,17 @@
-//! Foundation `arbitre.item.*` actions: read the piles, retire and restore edges
+//! Foundation `anvil.item.*` actions: read the piles, retire and restore edges
 //! (ST-A1 specs RG-STA1-1.3, 1.6, 5.1, 5.2).
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Actor, BadRecord, Edge, Item, ItemOp, ItemStatus, ModuleStore,
     Property, Recipient, Schema, StoredStatus, Value, apply_items, playable, read_edges,
     read_items, status, unblocks, unblocks_direct,
 };
 
-use arbitre_memory::membership::Request;
-use arbitre_memory::ops;
+use anvil_memory::membership::Request;
+use anvil_memory::ops;
 
 use super::item_project::{Fact, resolve};
 use super::memory::same_dir;
@@ -50,7 +50,7 @@ fn item_props() -> Vec<Property> {
             "Stored status, or unknown for a source not read in time.",
             true,
         ),
-        word("creator", "Module id, user, arbitre or source:<id>.", true),
+        word("creator", "Module id, user, anvil or source:<id>.", true),
         word("origin_object", "Object it comes from.", false),
         word("recipient", "pilot or agent.", true),
         word("parent", "Parent item id.", false),
@@ -135,7 +135,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     ));
     vec![
         action(
-            "arbitre.item.list",
+            "anvil.item.list",
             "Lists the items, oldest first.",
             filters,
             vec![
@@ -144,13 +144,13 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         ),
         action(
-            "arbitre.item.show",
+            "anvil.item.show",
             "Shows one item and its edges.",
             vec![word("id", "Item id.", true)],
             show,
         ),
         action(
-            "arbitre.item.where",
+            "anvil.item.where",
             "Where were we: the active and the unknown items, the pilot's first, then oldest first.",
             vec![],
             vec![
@@ -168,7 +168,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         ),
         action(
-            "arbitre.item.project",
+            "anvil.item.project",
             "Project and environment of each item: the stored project, else the one of its agent's repository; the environment is read from the project.",
             vec![],
             vec![prop(
@@ -189,11 +189,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             )],
         ),
         edge_op(
-            "arbitre.item.edge.retire",
+            "anvil.item.edge.retire",
             "Retires a blocking edge; sources cannot bring it back.",
         ),
         edge_op(
-            "arbitre.item.edge.restore",
+            "anvil.item.edge.restore",
             "Restores a retired blocking edge.",
         ),
     ]
@@ -214,8 +214,8 @@ fn row(
 ) -> Vec<(&'static str, Value)> {
     let s = |x: &str| Value::Str(x.into());
     let shown = match status(i, None, now) {
-        arbitre_core::ItemStatus::Stored(st) => st.as_str(),
-        arbitre_core::ItemStatus::Unknown => "unknown",
+        anvil_core::ItemStatus::Stored(st) => st.as_str(),
+        anvil_core::ItemStatus::Unknown => "unknown",
     };
     let mut r = vec![
         ("id", s(&i.id)),
@@ -261,7 +261,7 @@ fn piles(env: &Env<'_>) -> Result<Piles, ActionError> {
 fn list_items(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let (items, edges, broken) = piles(env)?;
     let kind = text(input, "type");
-    if let Some(k) = kind.filter(|k| arbitre_core::ItemType::parse(k).is_none()) {
+    if let Some(k) = kind.filter(|k| anvil_core::ItemType::parse(k).is_none()) {
         return Err(ActionError::refusal(
             "item_invalid",
             format!("unknown type {k:?}"),
@@ -369,7 +369,7 @@ fn edge_change(input: &Value, env: &Env<'_>, retire: bool) -> Result<Value, Acti
     ]))
 }
 
-fn wait_apply(env: &Env<'_>, op: ItemOp) -> Result<Vec<arbitre_core::Write>, ActionError> {
+fn wait_apply(env: &Env<'_>, op: ItemOp) -> Result<Vec<anvil_core::Write>, ActionError> {
     let ops = [op];
     let fut = apply_items(
         env.store,
@@ -389,7 +389,7 @@ fn project_facts(env: &Env<'_>) -> Result<Vec<Fact>, ActionError> {
     let plan = ModuleStore::new(env.store, "plan", env.author, env.clock);
     let stored: BTreeMap<String, String> = wait(plan.records("item"))?
         .into_iter()
-        .filter_map(|(id, st)| Some((id, arbitre_plan::project_of(&st)?)))
+        .filter_map(|(id, st)| Some((id, anvil_plan::project_of(&st)?)))
         .collect();
     let mut gestures = BTreeMap::new();
     if ids(env.modules).contains(&"agents") && enabled(env.store, env.modules)?.contains("agents") {
@@ -451,9 +451,9 @@ pub fn item_environments(_ids: &[String]) -> Option<BTreeMap<String, String>> {
     let env = Env {
         store: &store,
         clock: &clock,
-        author: arbitre_core::Author::CliUser,
+        author: anvil_core::Author::CliUser,
         modules: &modules,
-        principal: arbitre_core::Principal::LocalCli,
+        principal: anvil_core::Principal::LocalCli,
     };
     let facts = project_facts(&env).ok()?;
     let projects = wait(ops::projects(&store)).ok()?;
@@ -475,18 +475,18 @@ pub fn item_environments(_ids: &[String]) -> Option<BTreeMap<String, String>> {
 
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
     match name {
-        "arbitre.item.project" => item_project(env),
-        "arbitre.item.list" => list_items(&input, env),
-        "arbitre.item.show" => show(&input, env),
-        "arbitre.item.where" => where_were_we(env),
-        "arbitre.item.edge.retire" => edge_change(&input, env, true),
+        "anvil.item.project" => item_project(env),
+        "anvil.item.list" => list_items(&input, env),
+        "anvil.item.show" => show(&input, env),
+        "anvil.item.where" => where_were_we(env),
+        "anvil.item.edge.retire" => edge_change(&input, env, true),
         _ => edge_change(&input, env, false),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use arbitre_core::{Creator, DeviceId, Stamp};
+    use anvil_core::{Creator, DeviceId, Stamp};
     use proptest::prelude::*;
 
     use super::*;
@@ -501,7 +501,7 @@ mod tests {
             },
             via: None,
             title: format!("t{n}"),
-            kind: arbitre_core::ItemType::Gesture,
+            kind: anvil_core::ItemType::Gesture,
             stored,
             creator,
             origin_object: None,

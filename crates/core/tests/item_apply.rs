@@ -2,7 +2,7 @@
 //! (specs RG-STA1-1.2, 1.5, 1.7, 1.8, 2.3, 2.4, 3.1, 5.2, 6.1, 6.2, 7.1, 7.2; matrices US-1 to US-7).
 mod support;
 
-use arbitre_core::*;
+use anvil_core::*;
 use support::items::*;
 
 const BUILD: [&str; 3] = ["agents", "plan", "fake-a"];
@@ -19,7 +19,7 @@ fn run(
     let mut out: Out = plan_ops(items, edges, actor, ops, &BUILD, "S")?
         .into_iter()
         .map(|(r, c)| {
-            assert_eq!(r.module, "arbitre");
+            assert_eq!(r.module, "anvil");
             let Change::Field { name, value } = c else {
                 panic!("a field write")
             };
@@ -142,7 +142,7 @@ fn create_with_every_option_and_other_creators() {
             &[create(Some("i"), ItemType::Gesture, "T")],
         )
         .unwrap();
-        assert!(out.contains(&t("item/i", "creator", "\"arbitre\"")));
+        assert!(out.contains(&t("item/i", "creator", "\"anvil\"")));
     }
 }
 
@@ -608,7 +608,7 @@ fn retire_and_restore() {
     for (actor, who) in [
         (Actor::Module("plan"), "module:plan"),
         (Actor::Pilot, "pilot"),
-        (Actor::Foundation, "arbitre"),
+        (Actor::Foundation, "anvil"),
         (Actor::Source("x"), "source:x"),
     ] {
         let out = run(
@@ -954,7 +954,7 @@ fn whole_store_apply_with_pilot_and_source_actors() {
     assert_eq!(all_writes(&s), before);
     let (edges, bad) = ready(read_edges(&s)).unwrap();
     assert_eq!((edges.len(), bad.len(), edges[0].retired), (1, 0, true));
-    assert_eq!(edges[0].retired_by.as_deref(), Some("arbitre"));
+    assert_eq!(edges[0].retired_by.as_deref(), Some("anvil"));
 }
 
 #[test]

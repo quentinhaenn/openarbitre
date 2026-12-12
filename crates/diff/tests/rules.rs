@@ -1,10 +1,10 @@
 //! ST-23: `never_calls` and `never_typed_as` end to end, Rust sources through the public check.
 
-use arbitre_core::{conforms, encode};
-use arbitre_diff::facts::{Reader, Snapshot};
-use arbitre_diff::report::output_schema;
-use arbitre_diff::rust::Rust;
-use arbitre_diff::{Report, check_snapshot};
+use anvil_core::{conforms, encode};
+use anvil_diff::facts::{Reader, Snapshot};
+use anvil_diff::report::output_schema;
+use anvil_diff::rust::Rust;
+use anvil_diff::{Report, check_snapshot};
 use proptest::prelude::*;
 
 const TOML: &str = "[package]\nname = \"billing\"\n";
@@ -237,7 +237,7 @@ fn refused_files_name_the_problem_and_apply_nothing() {
     let e = check_snapshot(&Snapshot::from_files(&[]), Some(&text), &readers).unwrap_err();
     assert_eq!(
         e[0].to_string(),
-        ".arbitre/invariants.toml:2:1: invariant \"r\": more than one rule (never_imports, never_calls)"
+        ".anvil/invariants.toml:2:1: invariant \"r\": more than one rule (never_imports, never_calls)"
     );
 }
 

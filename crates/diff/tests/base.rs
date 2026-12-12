@@ -6,13 +6,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use arbitre_core::{ActionError, Category, Value, encode};
-use arbitre_diff::{check_against, repo};
+use anvil_core::{ActionError, Category, Value, encode};
+use anvil_diff::{check_against, repo};
 
 fn tmp(tag: &str) -> PathBuf {
     static N: AtomicU32 = AtomicU32::new(0);
     let p = std::env::temp_dir().join(format!(
-        "arbitre-base-{}-{}-{tag}",
+        "anvil-base-{}-{}-{tag}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
@@ -56,7 +56,7 @@ fn commit(dir: &Path, msg: &str) -> String {
 }
 
 const PKG: &str = "[package]\nname = \"demo\"\n";
-const INV: &str = ".arbitre/invariants.toml";
+const INV: &str = ".anvil/invariants.toml";
 const CLEAN: &str = "pub struct M;\n";
 const DIRTY: &str = "use std::fmt;\npub struct M;\n";
 const A_NO_STORE: &str = "[[invariant]]\nname = \"a-no-store\"\ndescription = \"No store.\"\nfrom = \"rust:demo\"\nnever_imports = [\"rust:demo_store\"]\n";
@@ -98,7 +98,7 @@ fn weakened_of(e: &ActionError) -> String {
 
 fn removed(name: &str, n: usize) -> String {
     format!(
-        "{{\"detail\":\"removed from .arbitre/invariants.toml; the base version still applies\",\"invariant\":\"{name}\",\"kind\":\"removed\",\"violations\":{n}}}"
+        "{{\"detail\":\"removed from .anvil/invariants.toml; the base version still applies\",\"invariant\":\"{name}\",\"kind\":\"removed\",\"violations\":{n}}}"
     )
 }
 
@@ -122,7 +122,7 @@ fn removed_and_violated_fails_with_the_base_rule() {
     assert!(json.contains(&format!("\"base\":\"{a}\"")), "{json}");
     assert!(json.contains("\"at\":\"src/lib.rs:1:5\""), "{json}");
     assert!(
-        json.contains("\"changed_files\":[\".arbitre/invariants.toml\",\"src/lib.rs\"]"),
+        json.contains("\"changed_files\":[\".anvil/invariants.toml\",\"src/lib.rs\"]"),
         "{json}"
     );
     assert!(
@@ -195,7 +195,7 @@ fn nothing_declared_at_both_ends_is_the_note_with_the_base_keys() {
     let (d, a) = pr("none", DIRTY, None, |d| put(d, "README.md", "x\n"));
     let json = encode(&check_against(&d, Some(&a)).unwrap());
     assert!(
-        json.contains("\"note\":\"no invariant declared; write them in .arbitre/invariants.toml\""),
+        json.contains("\"note\":\"no invariant declared; write them in .anvil/invariants.toml\""),
         "{json}"
     );
     assert!(json.contains("\"changed_files\":[\"README.md\"]"), "{json}");
@@ -250,7 +250,7 @@ fn missing_or_malformed_base_is_a_tool_error() {
             "cannot read base {zeros}: no merge-base with the checked-out code; fetch the history (actions/checkout: fetch-depth: 0)"
         )
     );
-    for bad in ["-x", "", "--output=/tmp/arbitre-never"] {
+    for bad in ["-x", "", "--output=/tmp/anvil-never"] {
         let e = check_against(&d, Some(bad)).unwrap_err();
         assert_eq!(
             (e.category(), e.id()),
@@ -259,7 +259,7 @@ fn missing_or_malformed_base_is_a_tool_error() {
         );
         assert_eq!(e.message(), "base must be a revision, not an option");
     }
-    assert!(!Path::new("/tmp/arbitre-never").exists());
+    assert!(!Path::new("/tmp/anvil-never").exists());
     // Refused before any process starts: a directory git cannot run in still says base_invalid.
     assert_eq!(
         repo::merge_base(&d.join("nowhere"), "-x").unwrap_err().id(),
@@ -339,7 +339,7 @@ fn changed_lists_tracked_paths_sorted_and_without_renames() {
     assert_eq!(
         repo::changed(&d, &a).unwrap(),
         [
-            ".arbitre/invariants.toml",
+            ".anvil/invariants.toml",
             "a dir/space name.txt",
             "b/new.txt",
             "src/lib.rs"
@@ -366,7 +366,7 @@ fn invariants_blob_symlink_directory_and_bad_utf8_are_refused() {
             .to_string()
     };
     let (d, _) = pr("link", CLEAN, None, |d| {
-        fs::create_dir_all(d.join(".arbitre")).unwrap();
+        fs::create_dir_all(d.join(".anvil")).unwrap();
         std::os::unix::fs::symlink("elsewhere.toml", d.join(INV)).unwrap();
     });
     assert_eq!(
@@ -374,14 +374,14 @@ fn invariants_blob_symlink_directory_and_bad_utf8_are_refused() {
         format!("{INV}: cannot read the file (symbolic link)")
     );
     let (d, _) = pr("dir", CLEAN, None, |d| {
-        put(d, ".arbitre/invariants.toml/x", "x")
+        put(d, ".anvil/invariants.toml/x", "x")
     });
     assert_eq!(
         issue(&d),
         format!("{INV}: cannot read the file (not a regular file)")
     );
     let (d, _) = pr("utf8", CLEAN, None, |d| {
-        fs::create_dir_all(d.join(".arbitre")).unwrap();
+        fs::create_dir_all(d.join(".anvil")).unwrap();
         fs::write(d.join(INV), [0xff, 0xfe, b'\n']).unwrap();
     });
     assert_eq!(

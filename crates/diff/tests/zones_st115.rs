@@ -7,7 +7,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use arbitre_diff::zones::{Zone, Zones, glob, lowered, parse, summarize, zone_of};
+use anvil_diff::zones::{Zone, Zones, glob, lowered, parse, summarize, zone_of};
 
 fn zones(text: &str) -> Zones {
     parse(&[("z/zones.toml", text)]).unwrap()

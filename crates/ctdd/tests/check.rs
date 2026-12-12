@@ -1,7 +1,7 @@
 mod common;
-use arbitre_ctdd::check::{Exploration, Finding, Severity, explore};
-use arbitre_ctdd::model::{State, Step};
-use arbitre_ctdd::sort::infer;
+use anvil_ctdd::check::{Exploration, Finding, Severity, explore};
+use anvil_ctdd::model::{State, Step};
+use anvil_ctdd::sort::infer;
 use common::{law, st};
 
 const CHANTIER: &str = include_str!("laws/chantier.law");

@@ -100,7 +100,7 @@ export async function enrol(): Promise<Result> {
     const c = (await navigator.credentials.create({
       publicKey: {
         challenge: unb64(str(ch.data, 'challenge') ?? ''),
-        rp: { name: 'arbitre', id: 'localhost' },
+        rp: { name: 'anvil', id: 'localhost' },
         user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'pilot', displayName: 'pilot' },
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
         authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },

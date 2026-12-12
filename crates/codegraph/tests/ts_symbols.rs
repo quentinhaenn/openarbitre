@@ -1,6 +1,6 @@
 //! ST-111 T-2: symbols of one TS/TSX file (AC-2, AC-3 tags). Red tests, locked: a coder never edits them.
 
-use arbitre_codegraph::{FileIndex, Kind, Vis, extract};
+use anvil_codegraph::{FileIndex, Kind, Vis, extract};
 
 const RECONCILE_TS: &str = include_str!("fixtures/ts/reconcile.ts");
 const CARD_TSX: &str = include_str!("fixtures/ts/Card.tsx");

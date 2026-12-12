@@ -1,4 +1,4 @@
-//! ST-119 guard: `arbitre-diff` runs no Rust parse of its own. Reads the real sources.
+//! ST-119 guard: `anvil-diff` runs no Rust parse of its own. Reads the real sources.
 
 use std::fs;
 use std::path::{Path, PathBuf};

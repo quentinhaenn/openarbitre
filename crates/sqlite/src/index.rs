@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use arbitre_core::{
+use anvil_core::{
     DeviceId, Hit, RecordId, RecordState, Status, StoreError, TextQuery, Value, decode, kg, rebuild,
 };
 use rusqlite::types::Value as Sql;
@@ -102,7 +102,7 @@ pub(crate) fn upkeep<'a>(
     touched: impl Iterator<Item = &'a RecordId>,
 ) -> Result<(), StoreError> {
     let mut nodes = BTreeSet::new();
-    for r in touched.filter(|r| r.module == "arbitre") {
+    for r in touched.filter(|r| r.module == "anvil") {
         match r.category.as_str() {
             kg::NODE => {
                 nodes.insert(r.id.clone());
@@ -132,7 +132,7 @@ fn reindex_kg_nodes(tx: &Transaction, device: DeviceId) -> Result<(), StoreError
     let nodes: Vec<String> = tx
         .prepare("SELECT DISTINCT id FROM writes WHERE module = ?1 AND category = ?2")
         .map_err(map)?
-        .query_map((&b"arbitre"[..], kg::NODE.as_bytes()), |r| {
+        .query_map((&b"anvil"[..], kg::NODE.as_bytes()), |r| {
             Ok(String::from_utf8_lossy(&r.get::<_, Vec<u8>>(0)?).into_owned())
         })
         .map_err(map)?
@@ -148,7 +148,7 @@ fn state(
     id: &str,
 ) -> Result<Option<RecordState>, StoreError> {
     let record = RecordId {
-        module: "arbitre".into(),
+        module: "anvil".into(),
         category: category.into(),
         id: id.into(),
     };

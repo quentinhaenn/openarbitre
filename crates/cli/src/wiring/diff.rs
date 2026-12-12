@@ -1,5 +1,5 @@
 //! Module `diff`: `diff.check` (ST-22), `diff.summarize`, `diff.summary`, `diff.hook.install`
-//! (ST-64). Every rule lives in `arbitre-diff`; this file owns the store records, the clone
+//! (ST-64). Every rule lives in `anvil-diff`; this file owns the store records, the clone
 //! registry and the one `git fetch` (`summarize --pr`).
 
 use std::cell::Cell;
@@ -8,15 +8,15 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use arbitre_codegraph::{Cache, EXTRACTOR_VERSION, Stats, blob_sha, extract_rust};
-use arbitre_core::{
+use anvil_codegraph::{Cache, EXTRACTOR_VERSION, Stats, blob_sha, extract_rust};
+use anvil_core::{
     ActionDescriptor, ActionError, Change, Context, LocalBoxFuture, LoggedAs, Module, ModuleStore,
     Output, Problem, RecordId, Schema, Status, Store, StoreError, Value,
 };
-use arbitre_diff::summary::Summary;
-use arbitre_diff::verdict::{self, Review};
-use arbitre_diff::{checkout, hook, repo};
-use arbitre_sources::forge::pr_locator;
+use anvil_diff::summary::Summary;
+use anvil_diff::verdict::{self, Review};
+use anvil_diff::{checkout, hook, repo};
+use anvil_sources::forge::pr_locator;
 
 use super::foundation::{object, prop, string, text};
 use crate::store::{map_apply, map_store};
@@ -37,14 +37,13 @@ fn head_ok(h: &str) -> bool {
 }
 
 fn current_dir() -> Result<PathBuf, ActionError> {
-    std::env::current_dir().map_err(|_| {
-        arbitre_diff::report::repository_unreadable("cannot read the working directory")
-    })
+    std::env::current_dir()
+        .map_err(|_| anvil_diff::report::repository_unreadable("cannot read the working directory"))
 }
 
 /// `diff.summarize` and `diff.summary` answers: the contract keys.
 fn output() -> Schema {
-    arbitre_diff::summary::output_schema()
+    anvil_diff::summary::output_schema()
 }
 
 fn summarize_output() -> Schema {
@@ -60,7 +59,7 @@ fn summarize_output() -> Schema {
     Schema::Object(props)
 }
 
-fn present(st: Option<arbitre_core::RecordState>) -> Option<arbitre_core::RecordState> {
+fn present(st: Option<anvil_core::RecordState>) -> Option<anvil_core::RecordState> {
     st.filter(|s| matches!(s.status, Status::Present))
 }
 
@@ -128,7 +127,7 @@ pub(super) async fn clone_of<S: Store>(
         refusal(
             "pr_not_local",
             format!(
-                "no local clone of {owner}/{repo} is registered; run `arbitre diff summarize` inside it"
+                "no local clone of {owner}/{repo} is registered; run `anvil diff summarize` inside it"
             ),
         )
     };
@@ -220,14 +219,14 @@ fn with_written(v: Value, written: bool) -> Value {
     Value::Object(m)
 }
 
-/// `arbitre_diff::summarize_with` indexing through the blob cache at `db`; also the cache's `Stats` (ST-119).
+/// `anvil_diff::summarize_with` indexing through the blob cache at `db`; also the cache's `Stats` (ST-119).
 /// A cache that cannot open means everything is parsed.
 fn summarize_cached(
     root: &Path,
     head: Option<&str>,
     base: Option<&str>,
     db: &Path,
-) -> Result<(arbitre_diff::Computed, Stats), ActionError> {
+) -> Result<(anvil_diff::Computed, Stats), ActionError> {
     let cache = Cache::open(db, EXTRACTOR_VERSION).ok();
     let stats = Cell::new(Stats::default());
     let index = |text: &str| {
@@ -246,7 +245,7 @@ fn summarize_cached(
         stats.set(s);
         found
     };
-    let computed = arbitre_diff::summarize_with(root, head, base, &index)?;
+    let computed = anvil_diff::summarize_with(root, head, base, &index)?;
     Ok((computed, stats.get()))
 }
 
@@ -415,11 +414,14 @@ async fn install_hook<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, Act
             format!("run it from the repository root: {}", root.display()),
         ));
     }
-    let done = hook::install(&hooks_dir(&root)?).map_err(|e| match e {
+    let binary = std::env::current_exe()
+        .and_then(|b| b.canonicalize())
+        .map_err(|e| ActionError::tool_error("hook_unwritable", format!("binary path: {e}")))?;
+    let done = hook::install(&hooks_dir(&root)?, &binary).map_err(|e| match e {
         hook::HookError::Foreign(p) => refusal(
             "hook_foreign",
             format!(
-                "{} exists and is not ours; add `arbitre diff summarize --head \"$sha\" || true` to its loop by hand",
+                "{} exists and is not ours; add `anvil diff summarize --head \"$sha\" || true` to its loop by hand",
                 p.display()
             ),
         ),
@@ -439,7 +441,7 @@ async fn install_hook<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, Act
 fn descriptor(
     name: &str,
     summary: &str,
-    input: Vec<arbitre_core::Property>,
+    input: Vec<anvil_core::Property>,
     output: Schema,
     mutating: bool,
 ) -> ActionDescriptor {
@@ -465,11 +467,11 @@ impl<S: Store> Module<S> for Diff {
         vec![
             descriptor(
                 "diff.check",
-                "Checks the repository's import boundaries (.arbitre/invariants.toml); with --base, also the invariants of the merge-base and which ones the change weakens.",
+                "Checks the repository's import boundaries (.anvil/invariants.toml); with --base, also the invariants of the merge-base and which ones the change weakens.",
                 vec![base(
                     "Revision to compare with: its merge-base with HEAD supplies the invariants that still apply.",
                 )],
-                arbitre_diff::output_schema(),
+                anvil_diff::output_schema(),
                 false,
             ),
             descriptor(
@@ -565,7 +567,7 @@ impl<S: Store> Module<S> for Diff {
                 "diff.summary" => summary(&input, &ctx.store).await,
                 "diff.review" => review(&input, &ctx.store, ctx.clock.now()).await,
                 "diff.hook.install" => install_hook(&ctx.store).await,
-                _ => arbitre_diff::check_against(&current_dir()?, text(&input, "base")),
+                _ => anvil_diff::check_against(&current_dir()?, text(&input, "base")),
             }
         })
     }

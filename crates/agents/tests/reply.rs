@@ -1,9 +1,9 @@
 //! Reading and identity (ST-44 T-2; INV-ST44-1, 4, 7; matrix US-3).
 mod common;
 
-use arbitre_agents::pilot::*;
-use arbitre_agents::reply::*;
-use arbitre_core::{Item, Recipient::*, StoredStatus::*};
+use anvil_agents::pilot::*;
+use anvil_agents::reply::*;
+use anvil_core::{Item, Recipient::*, StoredStatus::*};
 use common::*;
 use proptest::prelude::*;
 
@@ -307,7 +307,7 @@ fn a_locked_request_reads_authorized_and_says_not_to_run() {
 
 #[test]
 fn a_lost_run_names_the_recovery_without_changing_its_state() {
-    use arbitre_agents::reply::{NEXT_EXECUTING, NEXT_LOST, mark_lost};
+    use anvil_agents::reply::{NEXT_EXECUTING, NEXT_LOST, mark_lost};
     let i = item(Active, Pilot);
     let mut run = ext();
     run.executing = true;
