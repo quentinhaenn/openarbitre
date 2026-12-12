@@ -209,12 +209,31 @@ pub(crate) async fn calendars<S: Store>(
     let tz = ctx.clock.timezone();
     let (cals, source) = match agenda {
         None => (day::bare_days(&bases, &over, &tz, from, n), "none"),
-        Some(a) => match day::read_days(a, &bases, &over, &tz, from, n, env).await {
+        Some(a) => match read(ctx, a, &bases, &over, &tz, from, n, env).await {
             Ok(days) => (days, "read"),
             Err(e) => (day::bare_days(&bases, &over, &tz, from, n), e.id()),
         },
     };
     Ok((cals, source))
+}
+
+/// `day::read_days` through the snapshot when the agenda has one.
+#[allow(clippy::too_many_arguments)]
+async fn read<S: Store>(
+    ctx: &Context<'_, S>,
+    agenda: &dyn Agenda,
+    bases: &day::WeekCaps,
+    over: &day::DayOverrides,
+    tz: &jiff::tz::TimeZone,
+    from: &str,
+    n: u32,
+    env: Option<&str>,
+) -> Result<Vec<day::DayCalendar>, crate::agenda::AgendaError> {
+    let Some((start, end)) = day::days_window(from, n, tz) else {
+        return Ok(Vec::new());
+    };
+    let events = crate::calsnap::events(ctx, agenda, start, end).await?;
+    Ok(day::days_of(events, bases, over, tz, from, n, env))
 }
 
 /// `capacities` for one environment (ST-95), the sum when `None`.
@@ -520,7 +539,7 @@ pub(crate) async fn timeline<S: Store>(
         .ok_or_else(|| ActionError::tool_error("internal_error", "the date is not a date"))?;
     let (source, events) = match agenda {
         None => ("none", Vec::new()),
-        Some(a) => match a.events(win.start, win.end).await {
+        Some(a) => match crate::calsnap::events(ctx, a, win.start, win.end).await {
             Ok(e) => ("read", e),
             Err(e) => (e.id(), Vec::new()),
         },

@@ -92,8 +92,16 @@ mod sandbox_cut {
     }
 
     #[test]
+    fn the_real_calendar_refresh_in_a_sandbox_answers_sandbox_no_write() {
+        assert_eq!(
+            run("plan.calendar.refresh", true).unwrap_err().id(),
+            "sandbox_no_write"
+        );
+    }
+
+    #[test]
     fn a_real_store_is_not_cut() {
-        for name in ["prs.refresh", "calendar.refresh"] {
+        for name in ["prs.refresh", "calendar.refresh", "plan.calendar.refresh"] {
             let id = run(name, false).err().map(|e| e.id().to_string());
             assert_ne!(id.as_deref(), Some("sandbox_no_write"), "{name}");
         }
