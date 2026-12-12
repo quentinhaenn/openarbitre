@@ -1,7 +1,7 @@
 // Page state: everything shown comes from `arbitre serve`, re-read on each change of the store.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { changes, hasSecret, list, num, pilot, post, read, setOnPresenceLost, str, Unreachable, type Obj, type Result } from './api.ts'
-import { byDeferral, goPlan, liveCheck, LIVE_SAID, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
+import { byDeferral, goPlan, liveCheck, LIVE_SAID, noVersionSentence, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
 import { availability, catalogueOf, modulesOf, type Availability, type Mod } from './greyed.ts'
 import { ACTION, toProjects, type Projects } from './projects.ts'
 import { decideInput, noteLine } from './progress.ts'
@@ -220,6 +220,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const act = useCallback(
     (c: Card, a: Action, note = '') => alone(async () => {
+      const call = pilotCall(c, a, note)
+      if (!call) return setSay({ ok: false, text: noVersionSentence })
       if (!(await ensureWindow(`Open the Touch ID window to answer “${c.title}”.`))) return
       let confirm: string | undefined
       let proof: Obj | undefined
@@ -246,7 +248,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (!ok) return
         }
       }
-      const call = pilotCall(c, a, note)
       await finish(await pilot(call.name, withExtras(call.body, confirm, proof)))
     }),
     [alone, ensureWindow, askConfirm, askTouch, finish],

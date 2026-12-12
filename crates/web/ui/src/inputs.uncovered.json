@@ -1,0 +1,238 @@
+[
+  {
+    "action": "agents.chantier.show",
+    "why": "input built inline in screens/Prs.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "agents.gesture.list",
+    "why": "input built inline in store.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "agents.gesture.show",
+    "why": "input built inline in store.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "agents.role.list",
+    "why": "input built inline in screens/Settings.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "agents.session.launch",
+    "why": "input built inline in screens/Sessions.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "agents.session.list",
+    "why": "input built inline in screens/Overview.tsx, screens/Panel.tsx, screens/Project.tsx, screens/Prs.tsx, screens/Sessions.tsx, screens/TerminalDock.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "agents.session.stop",
+    "why": "input built inline in screens/Sessions.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "agents.settings.exec-limit",
+    "why": "input built inline in screens/Settings.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "agents.settings.get",
+    "why": "input built inline in screens/Settings.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "agents.settings.session-limit",
+    "why": "input built inline in screens/Settings.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "agents.settings.set",
+    "why": "input built inline in screens/Settings.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "arbitre.calendar.connect",
+    "why": "input built inline in screens/Environments.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "arbitre.calendar.connection",
+    "why": "input built inline in screens/Environments.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "arbitre.calendar.disconnect",
+    "why": "input built inline in screens/Environments.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "arbitre.environment.calendars.set",
+    "why": "input built inline in screens/Environments.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "arbitre.environment.show",
+    "why": "input built inline in screens/Environments.tsx, screens/GetStarted.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "arbitre.memory.answer",
+    "why": "input built inline in screens/Questions.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "arbitre.memory.project.list",
+    "why": "input built inline in App.tsx, screens/Knowledge.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "arbitre.memory.project.remove",
+    "why": "input built inline in screens/Project.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "arbitre.memory.project.set",
+    "why": "input built inline in screens/NewProject.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "arbitre.memory.read",
+    "why": "input built inline in screens/Knowledge.tsx, screens/MyAgent.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "arbitre.memory.search",
+    "why": "input built inline in screens/Knowledge.tsx, screens/Project.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "arbitre.memory.seen",
+    "why": "input built inline in screens/Knowledge.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "arbitre.module.enable",
+    "why": "input built inline in screens/Inbox.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "arbitre.module.list",
+    "why": "input built inline in store.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "arbitre.module.switch",
+    "why": "input built inline in store.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "arbitre.project.list",
+    "why": "input built inline in screens/TerminalDock.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "arbitre.settings.set",
+    "why": "input built inline in screens/Settings.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "arbitre.source.refresh",
+    "why": "input built inline in store.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "diff.summary",
+    "why": "input built inline in screens/Prs.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "inbox.accept",
+    "why": "input built inline in screens/Inbox.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "inbox.add",
+    "why": "input built inline in screens/Inbox.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "inbox.delete",
+    "why": "input built inline in screens/Inbox.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "inbox.dismiss",
+    "why": "input built inline in screens/Inbox.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "inbox.edit",
+    "why": "input built inline in screens/Inbox.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "inbox.list",
+    "why": "input built inline in App.tsx, screens/Inbox.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "inbox.propose",
+    "why": "input built inline in screens/Inbox.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "inbox.triage",
+    "why": "input built inline in screens/Inbox.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "plan.arbitrate",
+    "why": "input built inline in screens/Day.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "plan.arbitrate.apply",
+    "why": "input built inline in screens/Day.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "plan.block.list",
+    "why": "input built inline in screens/Week.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "plan.block.remove",
+    "why": "input built inline in screens/Week.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "plan.block.set",
+    "why": "input built inline in screens/Week.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "plan.capacity.show",
+    "why": "input built inline in screens/Environments.tsx, screens/GetStarted.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "plan.day",
+    "why": "input built inline in screens/Project.tsx, screens/Today.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "plan.day.timeline",
+    "why": "input built inline in screens/Timeline.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "plan.done",
+    "why": "input built inline in screens/Today.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "plan.list",
+    "why": "input built inline in screens/Overview.tsx, screens/Today.tsx, store.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "plan.move",
+    "why": "input built inline in screens/Today.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "plan.overflow",
+    "why": "input built inline in screens/Today.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "plan.push",
+    "why": "input built inline in screens/Today.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "plan.week",
+    "why": "input built inline in screens/Week.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "plan.week.apply",
+    "why": "input built inline in screens/Week.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "prs.account.connect",
+    "why": "input built inline in screens/Environments.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "prs.account.connection",
+    "why": "input built inline in screens/Environments.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "prs.account.list",
+    "why": "input built inline in screens/Environments.tsx, screens/GetStarted.tsx, screens/Prs.tsx, store.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "prs.account.logins",
+    "why": "input built inline in screens/Environments.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "prs.account.set",
+    "why": "input built inline in screens/Environments.tsx, screens/Prs.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
+    "action": "prs.list",
+    "why": "input built inline in screens/Prs.tsx, store.tsx, no builder in inputs.cases.ts yet"
+  }
+]

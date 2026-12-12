@@ -6,12 +6,11 @@ import { Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { isPresenceLost, post } from '../api.ts'
 import { useRead, useStore } from '../store.tsx'
-import { colsFor, decode, dirsOf, endSentence, refusalSentence, ROWS, rowsFor } from '../terminal.ts'
+import { colsFor, decode, dirsOf, endSentence, nextPause, outBody, refusalSentence, ROWS, rowsFor } from '../terminal.ts'
 import { Button, cx } from '../ui.tsx'
 import { adoptStyles } from '../xtermCsp.ts'
 
 const FONT = 13
-const POLL_MS = 80
 const SIZE_DELAY_MS = 250
 
 type Tab = { key: number; label: string; dir: string }
@@ -70,9 +69,11 @@ function Shell({ dir, shown, onGone }: { dir: string; shown: boolean; onGone: ()
       if (gone) return void post(`terminal/${id}/close`, {}, true)
       setNote('')
       let from = 0
+      let failed = false
       while (!gone) {
         try {
-          const o = await post(`terminal/${id}/out`, { from }, true)
+          const o = await post(`terminal/${id}/out`, outBody(from), true)
+          failed = false
           if (!o.ok) {
             refused = isPresenceLost(o.id)
             setLost(refused)
@@ -88,9 +89,10 @@ function Shell({ dir, shown, onGone }: { dir: string; shown: boolean; onGone: ()
             return setNote(endSentence(ended) || 'The shell ended.')
           }
         } catch {
+          failed = true
           setNote('Connection lost, retrying…')
         }
-        await new Promise((ok) => setTimeout(ok, POLL_MS))
+        await new Promise((ok) => setTimeout(ok, nextPause(failed)))
       }
     })()
     term.focus()

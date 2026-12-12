@@ -48,3 +48,9 @@ export function decode(data: string): Uint8Array {
   const bin = atob(s + '='.repeat((4 - (s.length % 4)) % 4))
   return Uint8Array.from(bin, (c) => c.charCodeAt(0))
 }
+
+/** Server wait of one `terminal/<id>/out` long poll (ms). */
+export const OUT_WAIT_MS = 25000
+export const outBody = (from: number) => ({ from, wait: OUT_WAIT_MS })
+/** Pause before the next poll: none after an answer, a second after an error (ms). */
+export const nextPause = (failed: boolean): number => (failed ? 1000 : 0)

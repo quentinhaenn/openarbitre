@@ -21,7 +21,7 @@ const leftOut = (ds: { what: string; reason: string }[]) => {
 const kk = (x: SetupRepo, id: string) => `${x.key}/${id}`
 
 export function SetupPanel({ project }: { project: string }) {
-  const { can, runInWindow, run, setSay } = useStore()
+  const { can, reopenWindow, runInWindow, run, setSay } = useStore()
   const real = can([SHOW]).real
   const r = useRead(SHOW, { project }, real)
   const [sure, setSure] = useState(false)
@@ -57,19 +57,23 @@ export function SetupPanel({ project }: { project: string }) {
   const validateIt = async () => {
     if (total === 0 || busy) return
     setBusy(true)
-    const write = (a: string, i: Obj) => post(a, i).catch(() => null)
-    const mark = (a: string, i: Obj) => runInWindow(a, i, `Open the Touch ID window to validate ${total} item(s) of ${project}.`)
-    const bad: Record<string, string> = {}
-    const done = new Set<string>()
-    for (const m of mine) {
-      for (const o of await validate(project, m.x, m.calls, write, mark)) {
-        if (o.why) bad[kk(m.x, o.id)] = o.why
-        if (o.ok) done.add(kk(m.x, o.id))
+    try {
+      if (!(await reopenWindow(`Open the Touch ID window to validate ${total} item(s) of ${project}.`))) return
+      const write = (a: string, i: Obj) => post(a, i).catch(() => null)
+      const mark = (a: string, i: Obj) => runInWindow(a, i, `Open the Touch ID window to validate ${total} item(s) of ${project}.`)
+      const bad: Record<string, string> = {}
+      const done = new Set<string>()
+      for (const m of mine) {
+        for (const o of await validate(project, m.x, m.calls, write, mark)) {
+          if (o.why) bad[kk(m.x, o.id)] = o.why
+          if (o.ok) done.add(kk(m.x, o.id))
+        }
       }
+      setFailed(bad)
+      setTicked((t) => new Set([...t].filter((id) => !done.has(id))))
+    } finally {
+      setBusy(false)
     }
-    setFailed(bad)
-    setTicked((t) => new Set([...t].filter((id) => !done.has(id))))
-    setBusy(false)
   }
   const anyPending = repos.some((x) => groups(x).length > 0)
 

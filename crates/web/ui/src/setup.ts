@@ -77,15 +77,24 @@ export type Outcome = { id: string; ok: boolean; why: string }
 /** Runs the plan: each write, then `agents.setup.mark [id]` right after its success; a failure is kept and the others still go. */
 type Send = (action: string, input: Obj) => Promise<Result | null>
 
+/** A send that throws counts as one that got no answer. */
+const attempt = async (f: () => ReturnType<Send>) => {
+  try {
+    return await f()
+  } catch {
+    return null
+  }
+}
+
 /** Each write on the plain route (not pilot-only), then one pilot-only `agents.setup.mark` for all written ids. */
 export async function validate(project: string, r: SetupRepo, calls: Call[], write: Send, mark: Send): Promise<Outcome[]> {
   const out: Outcome[] = []
   for (const c of calls) {
-    const w = await write(c.action, c.input)
+    const w = await attempt(() => write(c.action, c.input))
     out.push(w?.ok ? { id: c.id, ok: true, why: '' } : { id: c.id, ok: false, why: w ? `${w.id}: ${w.message}` : 'nothing was sent' })
   }
   const applied = out.filter((o) => o.ok).map((o) => o.id)
   if (applied.length === 0) return out
-  const m = await mark('agents.setup.mark', { project, repo: r.repo, applied })
+  const m = await attempt(() => mark('agents.setup.mark', { project, repo: r.repo, applied }))
   return m?.ok ? out : out.map((o) => (o.ok ? { ...o, why: 'written, but not marked' } : o))
 }

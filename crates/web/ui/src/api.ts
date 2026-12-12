@@ -1,5 +1,7 @@
 // Client of `arbitre serve`: result documents (ST-03 shape) and the three kinds of route. No rule here.
 
+import { isPilotWrite } from './pilotWrites.ts'
+
 export type Obj = Record<string, unknown>
 export type Result<T = Obj> = { ok: true; data: T } | { ok: false; id: string; message: string }
 
@@ -39,29 +41,67 @@ export const setOnPresenceLost = (f: (() => void) | null) => {
   onLost = f
 }
 
-async function send(url: string, init?: RequestInit): Promise<Result> {
+/** One action the page calls: its name, its input (null when not an object), and how it is sent. */
+export type Call = { action: string; input: Obj | null; route: 'read' | 'post' | 'pilot' }
+let observer: ((c: Call) => void) | null = null
+/** Sees each call the page sends (the UI input dump); `null` stops it. */
+export const observe = (f: ((c: Call) => void) | null) => {
+  observer = f
+}
+
+const objOf = (text: string | null | undefined): Obj | null => {
+  if (text == null) return null
+  try {
+    const d: unknown = JSON.parse(text)
+    return d && typeof d === 'object' && !Array.isArray(d) ? (d as Obj) : null
+  } catch {
+    return null
+  }
+}
+
+/** The action a `/api/` URL and its init call; null for a URL that is no action (presence, terminal, changes). */
+export function callOf(url: string, init?: RequestInit): Call | null {
+  if (!url.startsWith('/api/')) return null
+  const q = url.indexOf('?')
+  const path = url.slice(5, q < 0 ? undefined : q)
+  const query = q < 0 ? '' : url.slice(q + 1)
+  const isPost = (init?.method ?? 'GET').toUpperCase() === 'POST'
+  const pilot = isPost && path.startsWith('pilot/')
+  const action = pilot ? path.slice('pilot/'.length) : path
+  if (!action.includes('.') || action.includes('/')) return null
+  if (pilot) return { action, input: (objOf(init?.body as string | undefined)?.input as Obj | undefined) ?? null, route: 'pilot' }
+  if (isPost) return { action, input: objOf(init?.body as string | undefined), route: 'post' }
+  return { action, input: objOf(new URLSearchParams(query).get('input')), route: 'read' }
+}
+
+/** Sends a request, with the window's secret when one is held. */
+async function send(url: string, init: RequestInit = {}): Promise<Result> {
+  const c = callOf(url, init)
+  if (c) observer?.(c)
+  const headers = { ...(init.headers as Record<string, string> | undefined), ...(secret ? { 'X-Arbitre-Presence': secret } : {}) }
   let text: string
   try {
-    text = await (await fetch(url, init)).text()
+    text = await (await fetch(url, { ...init, headers })).text()
   } catch {
     throw new Unreachable()
   }
   return parse(text)
 }
 
-export const read = (action: string, input: Obj = {}) =>
-  send(`/api/${action}?input=${encodeURIComponent(JSON.stringify(input))}`)
+/** `GET /api/<action>`; a pilot write goes through `pilot` instead. */
+export const read = (action: string, input: Obj = {}): Promise<Result> =>
+  isPilotWrite(action)
+    ? pilot(action, { input })
+    : send(`/api/${action}?input=${encodeURIComponent(JSON.stringify(input))}`)
 
-/** `POST /api/<path>`: a presence verb; `secured` sends the window's secret (pilot, enrol, remove). */
-export const post = (path: string, body: Obj = {}, secured = false) =>
-  send(`/api/${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(secured && secret ? { 'X-Arbitre-Presence': secret } : {}) },
-    body: JSON.stringify(body),
-  })
+/** `POST /api/<path>`: a presence verb; a pilot write goes through `pilot`. The window's secret is sent when held. */
+export const post = (path: string, body: Obj = {}, _secured = false): Promise<Result> =>
+  isPilotWrite(path)
+    ? pilot(path, { input: body })
+    : send(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
 /** `POST /api/pilot/<action>`: the one way a pilot action runs from this page. */
-export const pilot = async (action: string, body: Obj) => {
+export const pilot = async (action: string, body: Obj): Promise<Result> => {
   const r = await post(`pilot/${action}`, body, true)
   if (!r.ok && isPresenceLost(r.id)) onLost?.()
   return r

@@ -56,7 +56,7 @@ test('the choices: an hour, this afternoon only before noon, tomorrow at 9', () 
 test('a waiting authorize card offers go, send back and done', () => {
   const c = toCard(show())!
   assert.deepEqual(c.actions.map((a) => a.t), ['go', 'sendBack', 'done'])
-  assert.equal(c.mainVersion, 7)
+  assert.equal(c.mainVersion, '7')
   assert.equal(c.confirmText, 'prod-eu')
 })
 

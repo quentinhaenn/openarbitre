@@ -1,5 +1,5 @@
 // Settings > Environments: the rows and numbers of the page (ST-84). No I/O here.
-import { list, str, strings, type Obj } from './api.ts'
+import { list, num, str, strings, type Obj } from './api.ts'
 import { ENVIRONMENTS } from './prs.ts'
 
 export type EnvRow = { environment: string; account?: string; calendars: string[]; connected: boolean; implicit?: true }
@@ -12,14 +12,24 @@ export const toEnvironments = (d: Obj): EnvRow[] =>
     return { environment, ...(account ? { account } : {}), calendars: o ? strings(o, 'calendars') : [], connected: o?.connected === true, ...(o?.implicit === true ? { implicit: true as const } : {}) }
   })
 
-export type Google = { state: 'none' | 'running' | 'done' | 'failed'; environment?: string; url?: string; account?: string; refusal?: string; reason?: string }
+export type Google = { state: 'none' | 'running' | 'done' | 'failed'; environment?: string; url?: string; account?: string; refusal?: string; reason?: string; at?: number }
 
 /** `arbitre.calendar.connection`. The link is kept only if it is a Google page. */
 export function toGoogle(d: Obj): Google | null {
   const state = str(d, 'state')
   if (!(state === 'none' || state === 'running' || state === 'done' || state === 'failed')) return null
   const url = str(d, 'url')
-  return { state, environment: str(d, 'environment'), url: url?.startsWith('https://accounts.google.com/') ? url : undefined, account: str(d, 'account'), refusal: str(d, 'refusal'), reason: str(d, 'reason') }
+  return { state, environment: str(d, 'environment'), url: url?.startsWith('https://accounts.google.com/') ? url : undefined, account: str(d, 'account'), refusal: str(d, 'refusal'), reason: str(d, 'reason'), at: num(d, 'at') }
+}
+
+/** The environment of a connect still running, to poll again (on a page load too). */
+export const resumeEnv = (g: Google | null): string | null => (g?.state === 'running' && g.environment ? g.environment : null)
+
+/** A result is said once: `at` newer than the last one said; without `at`, only on the poll that saw it. */
+export function shouldReport(g: Google, lastAt?: number, onPoll = false): boolean {
+  if (g.state !== 'done' && g.state !== 'failed') return false
+  if (g.at === undefined) return onPoll
+  return lastAt === undefined || g.at > lastAt
 }
 
 /** Connect Google is off without the action, and while one connect runs. */
