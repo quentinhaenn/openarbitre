@@ -84,7 +84,6 @@ impl Flights {
 }
 
 /// The flights of the snapshot refreshes.
-#[allow(dead_code)]
 pub static FLIGHTS: Flights = Flights::new();
 
 /// The flight of the source refresh.

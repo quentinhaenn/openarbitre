@@ -424,7 +424,7 @@ fn a_pull_request_of_130_files_keeps_100_paths_and_is_flagged() {
 fn a_timeout_retries_the_list_once_with_20_files() {
     let ok = node_with(2, 2);
     let body = format!(
-        "case \"$*\" in *'files(first: 100)'*) sleep 3;; *) {};; esac",
+        "case \"$*\" in *'files(first: 100)'*) sleep 3;; *) {}\n;; esac",
         say(&ok)
     );
     let (g, log) = fake_ms(&body, 400);

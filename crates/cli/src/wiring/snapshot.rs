@@ -98,12 +98,24 @@ pub(crate) fn remove<S: Store>(
 /// body changes, `fetched_at`, `attempted_at` and `status` kept. `change` answers `None` for no
 /// change. Nothing happens without a snapshot of `account`. Answers whether it wrote.
 pub(crate) fn rewrite<S: Store>(
-    _view: &ModuleStore<'_, S>,
-    _environment: &str,
-    _account: &str,
-    _change: impl FnOnce(&str) -> Option<String>,
+    view: &ModuleStore<'_, S>,
+    environment: &str,
+    account: &str,
+    change: impl FnOnce(&str) -> Option<String>,
 ) -> Result<bool, ActionError> {
-    todo!("ST-179 T-3: write-through")
+    let Some((s, _)) = stored(view, environment)?.filter(|(s, _)| s.account == account) else {
+        return Ok(false);
+    };
+    let Some(body) = change(&s.body).filter(|b| *b != s.body) else {
+        return Ok(false);
+    };
+    let fields = [
+        ("hash", fnv(&body).to_string()),
+        ("body", body),
+        ("version", (s.version + 1).to_string()),
+    ];
+    write(view, environment, &fields)?;
+    Ok(true)
 }
 
 /// FNV-1a 64: stable across builds.
