@@ -218,8 +218,37 @@ pub(crate) fn bare_days(
         .collect()
 }
 
-/// `n` consecutive dates from `from`, one agenda read for all of them; with `env`, the events of
-/// the other environment are left out.
+/// The `[start, end)` ms covering `n` dates from `from`; `None` when none.
+pub fn days_window(from: &str, n: u32, tz: &jiff::tz::TimeZone) -> Option<(i64, i64)> {
+    let dates = dates(from, n);
+    let (a, b) = (
+        day_bounds(dates.first()?, tz)?,
+        day_bounds(dates.last()?, tz)?,
+    );
+    Some((a.start, b.end))
+}
+
+/// The calendar of `n` dates from `from` over `events`; with `env`, the events of the other
+/// environment are left out.
+pub fn days_of(
+    mut events: Vec<Event>,
+    bases: &WeekCaps,
+    overrides: &DayOverrides,
+    tz: &jiff::tz::TimeZone,
+    from: &str,
+    n: u32,
+    env: Option<&str>,
+) -> Vec<DayCalendar> {
+    if let Some(e) = env {
+        events.retain(|v| v.environment.as_deref().is_none_or(|x| x == e));
+    }
+    dates(from, n)
+        .iter()
+        .filter_map(|d| calendar_day(base_on(bases, overrides, d)?, d, tz, &events))
+        .collect()
+}
+
+/// `n` consecutive dates from `from`, one live agenda read for all of them.
 pub async fn read_days(
     agenda: &dyn crate::agenda::Agenda,
     bases: &WeekCaps,
@@ -229,21 +258,11 @@ pub async fn read_days(
     n: u32,
     env: Option<&str>,
 ) -> Result<Vec<DayCalendar>, crate::agenda::AgendaError> {
-    let dates = dates(from, n);
-    let (Some(first), Some(last)) = (dates.first(), dates.last()) else {
+    let Some((start, end)) = days_window(from, n, tz) else {
         return Ok(Vec::new());
     };
-    let (Some(a), Some(b)) = (day_bounds(first, tz), day_bounds(last, tz)) else {
-        return Ok(Vec::new());
-    };
-    let mut events = agenda.events(a.start, b.end).await?;
-    if let Some(e) = env {
-        events.retain(|v| v.environment.as_deref().is_none_or(|x| x == e));
-    }
-    Ok(dates
-        .iter()
-        .filter_map(|d| calendar_day(base_on(bases, overrides, d)?, d, tz, &events))
-        .collect())
+    let events = agenda.events(start, end).await?;
+    Ok(days_of(events, bases, overrides, tz, from, n, env))
 }
 
 #[cfg(test)]

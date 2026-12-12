@@ -121,6 +121,11 @@ impl Rig {
         (r, d)
     }
 
+    /// Fills the snapshot; `plan day` only reads it (R-SNAP-1).
+    fn refresh(&self, observer: &Observer, extra: &[(&str, &str)]) -> (Run, Json) {
+        self.plan(observer, extra, &["plan", "calendar", "refresh", "--json"])
+    }
+
     fn recorded(&self, kind: &str) -> Vec<String> {
         let mut n = 0;
         let mut out = Vec::new();
@@ -148,13 +153,12 @@ fn cases_45_55_a_read_goes_through_the_proxy_to_the_two_hosts_for_the_bound_acco
     rig.bind_employer("a@example.com");
     let o = Observer::start(Mode::Open);
     // variables curl would honour, set on the binary: the child must not see them
-    let (r, d) = rig.plan_day(&o, &SCRUBBED.map(|k| (k, "/tmp/evil")));
-    assert_eq!(d["agenda"], "read");
+    let (r, f) = rig.refresh(&o, &SCRUBBED.map(|k| (k, "/tmp/evil")));
+    assert_eq!(f["status"], "ok", "{f}");
     // no action output carries a token or a client secret (S8 (a))
     for lit in [REFRESH_A, CLIENT_SECRET, "at-secret-marker-9e"] {
         assert!(!r.stdout.contains(lit) && !r.stderr.contains(lit), "{lit}");
     }
-    assert!(d["capacity"].as_i64().unwrap() < 360, "{d}");
     // one token request, then the events read; each is one attempt, on the declared hosts
     let seen = o.take();
     assert_eq!(seen[0], host("oauth2.googleapis.com"));
@@ -183,12 +187,17 @@ fn cases_45_55_a_read_goes_through_the_proxy_to_the_two_hosts_for_the_bound_acco
         "{}",
         stdin[0]
     );
+    let (_, d) = rig.plan_day(&o, &[]);
+    assert_eq!(d["agenda"], "read");
+    assert!(d["capacity"].as_i64().unwrap() < 360, "{d}");
+    assert!(o.take().is_empty(), "a day read never calls Google");
 }
 
 #[test]
 fn a_title_of_the_calendar_reaches_the_timeline() {
     let rig = Rig::new("cal-title", &[("a@example.com", REFRESH_A)]);
     let o = Observer::start(Mode::Open);
+    rig.refresh(&o, &[]);
     let (_, d) = rig.plan(&o, &[], &["plan", "day", "timeline", "--json"]);
     assert_eq!(d["events"][0]["title"], "Dentist");
 }
@@ -200,6 +209,7 @@ fn two_accounts_and_no_binding_read_nothing() {
         &[("b@example.com", REFRESH_B), ("a@example.com", REFRESH_A)],
     );
     let o = Observer::start(Mode::Open);
+    rig.refresh(&o, &[]);
     let (_, d) = rig.plan_day(&o, &[]);
     assert_eq!(d["agenda"], "read");
     assert_eq!(d["capacity"], 360);
@@ -210,18 +220,20 @@ fn two_accounts_and_no_binding_read_nothing() {
 fn case_46_cut_mode_fails_unreachable_without_data() {
     let rig = Rig::new("cal-cut", &[("a@example.com", REFRESH_A)]);
     let o = Observer::start(Mode::Cut);
-    let (_, d) = rig.plan_day(&o, &[("FAKE_NEED_TUNNEL", "1")]);
-    assert_eq!(d["agenda"], "agenda_unreachable");
-    assert_eq!(d["capacity"], 360);
+    let (_, d) = rig.refresh(&o, &[("FAKE_NEED_TUNNEL", "1")]);
+    assert_eq!(d["status"], "failed:agenda_unreachable");
     assert_eq!(o.take(), [host("oauth2.googleapis.com")]);
+    let (_, day) = rig.plan_day(&o, &[]);
+    assert_eq!(day["agenda"], "empty");
+    assert_eq!(day["capacity"], 360);
 }
 
 #[test]
 fn case_49_without_curl_the_read_is_unreachable() {
     let rig = Rig::new("cal-nocurl", &[("a@example.com", REFRESH_A)]);
     let o = Observer::start(Mode::Open);
-    let (_, d) = rig.plan_day(&o, &[("ARBITRE_CURL", "/nonexistent/curl")]);
-    assert_eq!(d["agenda"], "agenda_unreachable");
+    let (_, d) = rig.refresh(&o, &[("ARBITRE_CURL", "/nonexistent/curl")]);
+    assert_eq!(d["status"], "failed:agenda_unreachable");
     assert!(o.take().is_empty());
 }
 
@@ -234,8 +246,8 @@ fn an_index_naming_an_account_without_credential_is_credentials_unavailable() {
     )
     .unwrap();
     let o = Observer::start(Mode::Open);
-    let (_, d) = rig.plan_day(&o, &[]);
-    assert_eq!(d["agenda"], "agenda_credentials");
+    let (_, d) = rig.refresh(&o, &[]);
+    assert_eq!(d["status"], "failed:agenda_credentials");
     assert!(o.take().is_empty(), "no credential, no call");
 }
 
@@ -252,8 +264,8 @@ fn no_account_means_no_calendar() {
 fn case_45c_curl_failing_with_the_secret_on_stderr_leaks_nothing() {
     let rig = Rig::new("cal-stderr", &[("a@example.com", REFRESH_A)]);
     let o = Observer::start(Mode::Open);
-    let (r, d) = rig.plan_day(&o, &[("FAKE_EXIT", "2")]);
-    assert_eq!(d["agenda"], "agenda_unreachable");
+    let (r, d) = rig.refresh(&o, &[("FAKE_EXIT", "2")]);
+    assert_eq!(d["status"], "failed:agenda_unreachable");
     for lit in [REFRESH_A, CLIENT_SECRET] {
         assert!(
             !r.stdout.contains(lit) && !r.stderr.contains(lit),
@@ -636,7 +648,7 @@ fn bad_calendar_usage_is_exit_2_with_the_usage_line() {
 }
 
 #[test]
-fn case_51_the_catalogue_has_no_calendar_action() {
+fn case_51_the_catalogue_has_only_the_snapshot_calendar_actions() {
     let store = tmp("cal-catalogue").join("arbitre.db");
     let mut c = support::surfaces::mcp::Client::spawn(&mut on(&store, &[], &["mcp"]));
     c.handshake();
@@ -648,10 +660,22 @@ fn case_51_the_catalogue_has_no_calendar_action() {
         .map(|t| t["name"].as_str().unwrap())
         .collect();
     assert!(names.iter().any(|n| n.starts_with("plan_")), "{names:?}");
-    assert!(names.iter().all(|n| !n.contains("calendar")), "{names:?}");
+    let mut calendar: Vec<&str> = names
+        .iter()
+        .copied()
+        .filter(|n| n.contains("calendar"))
+        .collect();
+    calendar.sort_unstable();
+    assert_eq!(calendar, ["plan_calendar_refresh", "plan_calendar_version"]);
     c.close();
     let help = run(&mut on(&store, &[], &["--help"]));
-    assert!(!help.stdout.contains("calendar"), "{}", help.stdout);
+    for account_action in [
+        "calendar connect",
+        "calendar disconnect",
+        "arbitre.calendar",
+    ] {
+        assert!(!help.stdout.contains(account_action), "{}", help.stdout);
+    }
 }
 
 #[test]

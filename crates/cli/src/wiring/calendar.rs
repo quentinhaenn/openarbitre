@@ -30,6 +30,8 @@ struct Target {
 pub struct GoogleAgenda {
     read: Read,
     connected: Box<dyn Fn() -> bool>,
+    /// Identity of the connected accounts and calendars (the snapshot's `account`).
+    account: Box<dyn Fn() -> String>,
     targets: Box<dyn Fn() -> Vec<Target>>,
     /// Event id to the client that listed or wrote it: an id not seen in this run is `Refused`.
     owner: RefCell<HashMap<String, Arc<Google>>>,
@@ -48,6 +50,14 @@ impl GoogleAgenda {
 impl Agenda for GoogleAgenda {
     fn connected(&self) -> bool {
         (self.connected)()
+    }
+
+    fn snapshotted(&self) -> bool {
+        true
+    }
+
+    fn account(&self) -> String {
+        (self.account)()
     }
 
     fn writable(&self, environment: &str) -> bool {
@@ -370,6 +380,25 @@ impl Pool {
         .collect()
     }
 
+    /// `<environment>:<account>:<calendars>` of each connected row, `;`-joined.
+    fn account(&self) -> String {
+        let row = |r: Row| {
+            format!(
+                "{}:{}:{}",
+                r.environment,
+                r.account.unwrap_or_default(),
+                r.calendars.join(",")
+            )
+        };
+        let rows: Vec<String> = self
+            .rows()
+            .into_iter()
+            .filter(|r| r.connected)
+            .map(row)
+            .collect();
+        rows.join(";")
+    }
+
     fn read(&self, from: i64, to: i64) -> Result<Vec<(CalEvent, &'static str)>, CalError> {
         let mut events = Vec::new();
         let (mut first_error, mut answered, mut deadline) = (None, false, None);
@@ -410,9 +439,11 @@ pub fn union(
         cache: Cache::default(),
     });
     let reader = pool.clone();
+    let identity = pool.clone();
     Box::new(GoogleAgenda {
         read: Box::new(move |from, to| reader.read(from, to)),
         connected: Box::new(move || listed.list().is_ok_and(|a| !a.is_empty())),
+        account: Box::new(move || identity.account()),
         targets: Box::new(move || pool.targets()),
         owner: RefCell::default(),
     })

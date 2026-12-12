@@ -12,6 +12,8 @@ pub enum AgendaError {
     /// Credentials missing or expired.
     CredentialsUnavailable,
     Refused,
+    /// A snapshot agenda that was never refreshed (ST-180).
+    Empty,
 }
 
 impl AgendaError {
@@ -21,6 +23,7 @@ impl AgendaError {
             Self::Unreachable => "agenda_unreachable",
             Self::CredentialsUnavailable => "agenda_credentials",
             Self::Refused => "agenda_refused",
+            Self::Empty => "empty",
         }
     }
 }
@@ -101,6 +104,14 @@ pub trait Agenda {
     fn kind(&self, _environment: &str) -> &'static str {
         "focusTime"
     }
+    /// True when reads go through the stored snapshot (`calsnap`), not `events` (ST-180).
+    fn snapshotted(&self) -> bool {
+        false
+    }
+    /// The accounts behind the agenda; a snapshot of other accounts reads as never fetched.
+    fn account(&self) -> String {
+        String::new()
+    }
     /// Every event overlapping `[from, to)`.
     fn events(&self, from: i64, to: i64) -> LocalBoxFuture<'_, Result<Vec<Event>, AgendaError>>;
     /// The tool's own blocks overlapping `[from, to)`: events with a well-formed key
@@ -133,6 +144,12 @@ impl<A: Agenda + ?Sized> Agenda for alloc::rc::Rc<A> {
     }
     fn kind(&self, environment: &str) -> &'static str {
         (**self).kind(environment)
+    }
+    fn snapshotted(&self) -> bool {
+        (**self).snapshotted()
+    }
+    fn account(&self) -> String {
+        (**self).account()
     }
     fn events(&self, from: i64, to: i64) -> LocalBoxFuture<'_, Result<Vec<Event>, AgendaError>> {
         (**self).events(from, to)

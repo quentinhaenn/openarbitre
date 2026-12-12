@@ -14,6 +14,9 @@ pub(crate) use agents::{is_setup, role_of, with_declared};
 #[path = "wiring/calendar.rs"]
 pub mod calendar;
 
+#[path = "wiring/calendar_snapshot.rs"]
+pub(crate) mod calendar_snapshot;
+
 #[path = "wiring/code.rs"]
 mod code;
 
@@ -74,16 +77,25 @@ pub fn all() -> Modules {
             PRS_MERGE_MS,
         ))),
         // The capacity follows the calendar of the first connected account, if any (ST-10).
-        Box::new(
-            calendar::agenda()
-                .map_or_else(arbitre_plan::Plan::default, arbitre_plan::Plan::with_agenda)
-                .with_environments(Box::new(foundation::item_environments)),
-        ),
+        Box::new(plan_with_calendar()),
         Box::new(arbitre_inbox::Inbox),
     ];
     #[cfg(feature = "test-actions")]
     all.extend(fake::modules());
     all
+}
+
+/// The plan module and its calendar snapshot actions; one agenda shared by both (ST-180).
+fn plan_with_calendar() -> calendar_snapshot::PlanCalendar {
+    let agenda: Option<std::rc::Rc<dyn arbitre_plan::agenda::Agenda>> =
+        calendar::agenda().map(std::rc::Rc::from);
+    let plan = agenda
+        .clone()
+        .map_or_else(arbitre_plan::Plan::default, |a| {
+            arbitre_plan::Plan::with_agenda(Box::new(a))
+        });
+    let plan = plan.with_environments(Box::new(foundation::item_environments));
+    calendar_snapshot::PlanCalendar::new(plan, agenda)
 }
 
 pub fn ids(modules: &Modules) -> Vec<&'static str> {
