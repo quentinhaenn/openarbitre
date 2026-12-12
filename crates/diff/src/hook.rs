@@ -41,6 +41,11 @@ pub enum HookError {
     Io(String),
 }
 
+/// The script, pinned to `binary` (ST-187).
+pub fn script(binary: &Path) -> String {
+    todo!("ST-187 T-1: {}", binary.display())
+}
+
 /// Writes `<dir>/pre-push` (mode 0755) unless a foreign file is there.
 pub fn install(dir: &Path) -> Result<Installed, HookError> {
     let io = |e: std::io::Error| HookError::Io(e.to_string());

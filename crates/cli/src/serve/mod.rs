@@ -162,6 +162,11 @@ fn install(
     )
 }
 
+/// The command that adds `anv`, when the first `anvil` of `path_var` is not `binary` (ST-187).
+fn alias_hint(binary: &std::path::Path, path_var: &std::ffi::OsStr) -> Option<String> {
+    todo!("ST-187 T-2: {} {path_var:?}", binary.display())
+}
+
 /// `args[0]` is the word `serve`.
 pub fn run(args: &[std::ffi::OsString]) -> Done {
     let m = match command().try_get_matches_from(args) {
@@ -359,5 +364,46 @@ mod signals {
     pub fn block() {}
     pub fn wait(_: &Mask) {
         std::thread::park();
+    }
+}
+
+#[cfg(test)]
+mod alias_tests {
+    use super::alias_hint;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+
+    fn exe(dir: &Path, mode: u32) -> PathBuf {
+        std::fs::create_dir_all(dir).unwrap();
+        let p = dir.join("anvil");
+        std::fs::write(&p, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(mode)).unwrap();
+        p
+    }
+
+    #[test]
+    fn offered_only_when_another_anvil_comes_first() {
+        let d = std::env::temp_dir().join(format!("anvil-alias-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let d = d.canonicalize().unwrap();
+        let ours = exe(&d.join("ours"), 0o755);
+        exe(&d.join("foundry"), 0o755);
+        exe(&d.join("data"), 0o644);
+        let path = |dirs: &[&str]| std::env::join_paths(dirs.iter().map(|n| d.join(n))).unwrap();
+
+        let hint = format!(
+            "ln -s '{}' '{}/anv'",
+            ours.display(),
+            d.join("ours").display()
+        );
+        assert_eq!(
+            alias_hint(&ours, &path(&["foundry", "ours"])),
+            Some(hint.clone())
+        );
+        assert_eq!(alias_hint(&ours, &path(&["foundry"])), Some(hint));
+        assert_eq!(alias_hint(&ours, &path(&["ours", "foundry"])), None);
+        assert_eq!(alias_hint(&ours, &path(&["empty", "data", "ours"])), None);
+        assert_eq!(alias_hint(&ours, &path(&["empty"])), None);
     }
 }
