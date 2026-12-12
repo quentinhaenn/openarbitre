@@ -181,6 +181,16 @@ test('a poll re-reads only when the snapshot moved, and never fetches', async ()
   assert.deepEqual(locators(f.c.state()), ['o/r#2'])
 })
 
+test('after a lost read, the next poll reads again even if nothing moved', async () => {
+  const f = fake({ 'prs.list': [ok(doc()), new Unreachable(), ok(doc())], 'prs.version': [ok(version({ at: NOW, v: 1 }))] })
+  await f.c.load()
+  await f.c.load()
+  await f.c.poll()
+  assert.equal(f.c.state().old, false)
+  await f.c.poll()
+  assert.deepEqual(f.names(), ['prs.list', 'prs.list', 'prs.version', 'prs.list', 'prs.version'])
+})
+
 test('one reading of the snapshot: Review has none of its own', () => {
   const src = new URL('./', import.meta.url)
   const review = readFileSync(new URL('screens/Review.tsx', src), 'utf8')

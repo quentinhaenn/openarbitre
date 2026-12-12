@@ -74,6 +74,7 @@ const FAILED = 'failed:'
 export function createSnapshot(environment: string, io: Io, onChange: (s: Snapshot) => void): Controller {
   let state = EMPTY
   let latest = 0
+  let lost = false // the last applied read gave nothing
   const set = (patch: Partial<Snapshot>) => onChange((state = { ...state, ...patch }))
 
   /** The meta of this read's own answer, even when a later load superseded it (`open` needs it); `null` when it failed. */
@@ -94,6 +95,7 @@ export function createSnapshot(environment: string, io: Io, onChange: (s: Snapsh
     }
     const good = list && meta ? meta : null
     if (mine !== latest) return good
+    lost = !good
     if (good) {
       const failed = good.status.startsWith(FAILED)
       set({ list, meta: good, old: failed, error: failed ? good.status.slice(FAILED.length) : '' })
@@ -123,7 +125,7 @@ export function createSnapshot(environment: string, io: Io, onChange: (s: Snapsh
       try {
         const r = await io.read('prs.version', listInput(environment))
         const m = r.ok ? toMeta(r.data) : null
-        if (m && moved(state.meta, m)) await load()
+        if (m && (lost || moved(state.meta, m))) await load()
       } catch {
         // the next tick asks again
       }
