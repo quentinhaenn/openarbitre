@@ -89,7 +89,7 @@ test('Set up needs the trust and no running session; Validate needs the trust', 
   assert.equal(canValidate(show({ trusted: false })), false)
 })
 
-const repo = { repo: '/r', key: '/r', trusted: true, state: 'none', summary: '', items: [], dropped: [] }
+const repo = { repo: '/r', name: 'r', key: '/r', trusted: true, state: 'none', summary: '', items: [], dropped: [] }
 const one = [{ id: 'i1', action: 'a', input: {} }]
 
 test('a_throwing_write_is_a_failed_outcome', async () => {

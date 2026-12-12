@@ -78,6 +78,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     ];
     let repo_row = vec![
         word("repo", "Repository path.", true),
+        word("name", "Project registry name of the repository.", true),
         word("key", "Setup key.", true),
         prop("trusted", "A trust record exists.", true, Schema::Boolean),
         word("state", "none, running or ended.", true),
@@ -596,7 +597,13 @@ impl<R: anvil_core::Repo> Agents<R> {
                 .unwrap_or_default()
                 .to_string()
         });
-        let mut keys = project_keys(ctx, &project, &strings(input, "declared")).await?;
+        let declared = strings(input, "declared");
+        let registry: Vec<(String, String)> = declared
+            .iter()
+            .cloned()
+            .zip(strings(input, "names"))
+            .collect();
+        let mut keys = project_keys(ctx, &project, &declared).await?;
         keys.retain(|k| own.as_ref().is_none_or(|o| *o == k.0));
         keys.sort_by(|a, b| a.1.cmp(&b.1));
         let data = self.data()?;
@@ -635,9 +642,15 @@ impl<R: anvil_core::Repo> Agents<R> {
                     knowledge.push(Value::Object(o));
                 }
             }
+            let name = registry
+                .iter()
+                .find(|(d, _)| canonical(d).unwrap_or_else(|_| d.clone()) == repo)
+                .map(|(_, n)| n.clone())
+                .unwrap_or_default();
             let n = pending(&items);
             rows.push(object([
                 ("repo", Value::Str(repo)),
+                ("name", Value::Str(name)),
                 ("key", Value::Str(key)),
                 ("trusted", Value::Bool(trust)),
                 ("state", text(state)),
@@ -727,15 +740,19 @@ pub(crate) fn with_declared(
     let all = crate::store::block_on(anvil_memory::ops::projects(store))
         .and_then(|r| r.map_err(|_| ActionError::tool_error("internal_error", "projects")))
         .unwrap_or_default();
-    let repos = all
-        .into_iter()
-        .filter(|p| p.name == project)
-        .flat_map(|p| p.repos);
+    // `names` is parallel to `repos` (`Project::path_of`).
+    let mine: Vec<_> = all.into_iter().filter(|p| p.name == project).collect();
+    let repos: Vec<Value> = mine
+        .iter()
+        .flat_map(|p| p.repos.iter().map(|r| Value::Str(r.clone())))
+        .collect();
+    let names: Vec<Value> = mine
+        .iter()
+        .flat_map(|p| p.names.iter().map(|n| Value::Str(n.clone())))
+        .collect();
     if let Value::Object(o) = &mut input {
-        o.insert(
-            "declared".into(),
-            Value::List(repos.map(Value::Str).collect()),
-        );
+        o.insert("declared".into(), Value::List(repos));
+        o.insert("names".into(), Value::List(names));
     }
     input
 }

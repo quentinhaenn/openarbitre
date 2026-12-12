@@ -577,11 +577,29 @@ impl<'a> Ctx<'a> {
                     })?;
                 let end = match self.facts().node(object) {
                     Some(_) => Some(self.must_see(object)?.scope),
-                    None => None,
+                    None => {
+                        self.refuse_unnamed_repo(object)?;
+                        None
+                    }
                 };
                 Ok(self.triple(subject, rel, object, (Some(scope.clone()), end), by))
             })
             .collect()
+    }
+
+    /// A `file:`/`sym:` end must name a readable registry repository: no anchor reaches another spelling (ST-193).
+    fn refuse_unnamed_repo(&self, object: &str) -> Result<(), ActionError> {
+        let repo = match Ref::parse(object) {
+            Some(Ref::File { repo, .. } | Ref::Symbol { repo, .. }) => repo,
+            _ => return Ok(()),
+        };
+        if self.anchors().dir(&repo).is_some() {
+            return Ok(());
+        }
+        Err(ActionError::refusal(
+            "kg_link_unresolved",
+            format!("{object:?}: {repo:?} is not a registry name readable here"),
+        ))
     }
 
     /// Validates `batch` (ST-120), then writes it all or none; the store checks the graph (ST-121).

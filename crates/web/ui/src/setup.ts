@@ -23,7 +23,7 @@ const item = (o: Obj, kind: Item['kind']): Item => ({
 export function toSetup(d: Obj): SetupRepo[] {
   return list(d, 'repos').map((r) => ({
     repo: str(r, 'repo') ?? '',
-    name: '', // ST-193 skeleton: str(r, 'name')
+    name: str(r, 'name') ?? '',
     key: str(r, 'key') ?? '',
     trusted: r.trusted === true,
     state: str(r, 'state') ?? 'none',
@@ -67,7 +67,7 @@ export function plan(project: string, r: SetupRepo, page: Item[], ticked: Set<st
       const text = edits[i.id] ?? i.text
       const input: Obj =
         i.kind === 'knowledge'
-          ? nodeInput(project, r.repo, i.cls, text, i.files)
+          ? nodeInput(project, r.name, i.cls, text, i.files)
           : { name: i.name, title: text, milestone: i.milestone, repo: r.repo, story: i.stories, after: [] }
       return { id: i.id, action: i.kind === 'knowledge' ? 'anvil.kg.node.add' : 'agents.epic.open', input }
     })
@@ -111,12 +111,12 @@ export const canReplay = (r: SetupRepo): boolean => r.trusted && r.state === 'en
 /** The calls that start a setup again on one repository: the trust if missing, then the start; none while it runs. */
 export const replayCalls = (project: string, r: SetupRepo): Call[] => (r.state === 'running' ? [] : startPlan(project, [r]))
 const CLASS_OF: Record<string, [string, 'positive' | 'negative' | null]> = { trap: ['finding', 'negative'], finding: ['finding', 'positive'], decision: ['decision', null], convention: ['convention', null], 'file/component': ['finding', 'positive'] }
-/** The `node.add` input of a setup knowledge item (`plan` uses it). */
+/** The `node.add` input of a setup knowledge item (`plan` uses it). `repo` is the registry name; empty means no link. */
 export const nodeInput = (project: string, repo: string, cls: string, text: string, files: string[]): Obj => {
   const [c, polarity] = CLASS_OF[cls] ?? ['hypothesis', null]
   // A convention applies to its files; the other classes concern them (memory tbox).
   const rel = c === 'convention' ? 'applies_to' : 'concerns'
-  const concerns = files.map((f) => `${rel}:file:${repo}:${f}`)
+  const concerns = repo ? files.map((f) => `${rel}:file:${repo}:${f}`) : []
   const asHypothesis = c === 'finding' && !concerns.length
   return {
     class: asHypothesis ? 'hypothesis' : c,

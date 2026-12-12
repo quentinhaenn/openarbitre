@@ -1000,7 +1000,7 @@ fn the_dispatch_joins_the_registry_names_in_declared_order() {
         &ctx,
         "acme",
         "employer",
-        &[f.repo.clone()],
+        std::slice::from_ref(&f.repo),
     ))
     .expect("ready")
     .unwrap();
