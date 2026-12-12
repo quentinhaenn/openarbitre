@@ -1,2 +1,0 @@
-# ST-145 zones: the listed files are Std; everything else, authorization and presence included, stays Full (the default).
-Std = ["crates/plan/src/dayplan.rs", "crates/plan/src/lib.rs", "crates/inbox/src/lib.rs", "crates/cli/tests/serve.rs"]

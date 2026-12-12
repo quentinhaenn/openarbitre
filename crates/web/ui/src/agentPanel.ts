@@ -1,5 +1,6 @@
 // Pure logic of the agent panel: target, reference line, message, thread, launch call to action (ST-177).
 import type { Obj, Result } from './api.ts'
+import type { ROLES } from './agentSettings.ts'
 import type { Session } from './model.ts'
 import { MY_AGENT, type Orchestrator, type ThreadRow } from './orchestrator.ts'
 import type { Selection } from './selection.ts'
@@ -56,3 +57,6 @@ export const launchState = (r: Result | null): Launch =>
     : { state: r.id === 'story_blocked' ? 'blocked' : 'failed', text: r.message }
 
 export const launchInput = (story: string, repo: string, role: string): Obj => ({ chantier: story.toLowerCase(), repo, role })
+
+/** Role pre-filled in the launch form (one of ROLES). */
+export const DEFAULT_ROLE: (typeof ROLES)[number] = 'codeur'

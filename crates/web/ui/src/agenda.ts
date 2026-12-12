@@ -3,6 +3,9 @@ import { blockInput, type Block, type WeekDay } from './week.ts'
 import { hm, type Item } from './model.ts'
 import { inScope, type Scope } from './scope.ts'
 
+/** `plan.day` input: one environment's capacity when the scope narrows to it. */
+export const dayInput = (scope: Scope): { environment?: string } => (scope.env === 'all' ? {} : { environment: scope.env })
+
 /** Timeline window in minutes of the day. */
 const START = 480
 const END = 1200

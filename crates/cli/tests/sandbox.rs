@@ -307,8 +307,16 @@ fn a_symlinked_marker_or_db_is_not_a_sandbox() {
 
 // T-3: write cut ---------------------------------------------------------------------------
 
-const WRITES: [(&str, &str); 3] = [
+const WRITES: [(&str, &str); 5] = [
     ("arbitre.calendar.connect", r#"{"environment":"employer"}"#),
+    (
+        "arbitre.calendar.disconnect",
+        r#"{"environment":"employer"}"#,
+    ),
+    (
+        "prs.merge",
+        r#"{"environment":"employer","locator":"o/r#1","head":"abc","title":"t","message":""}"#,
+    ),
     ("plan.blocks.apply", r#"{"span":1}"#),
     ("prs.account.connect", r#"{"environment":"employer"}"#),
 ];

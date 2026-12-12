@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { composeMessage, launchInput, launchState, mergeThread, referenceLine, resolveTarget } from './agentPanel.ts'
+import { ROLES } from './agentSettings.ts'
+import { DEFAULT_ROLE, composeMessage, launchInput, launchState, mergeThread, referenceLine, resolveTarget } from './agentPanel.ts'
 import type { Session } from './model.ts'
 import { MY_AGENT, type Orchestrator, type ThreadRow } from './orchestrator.ts'
 
@@ -89,4 +90,9 @@ test('launch_state_from_the_result', () => {
 
 test('launch_input_lowercases_the_story', () => {
   assert.deepEqual(launchInput('ST-9', '/r', 'coder'), { chantier: 'st-9', repo: '/r', role: 'coder' })
+})
+
+test('default_launch_role_is_an_engine_role', () => {
+  assert.equal(DEFAULT_ROLE, 'codeur')
+  assert.ok((ROLES as readonly string[]).includes(DEFAULT_ROLE))
 })

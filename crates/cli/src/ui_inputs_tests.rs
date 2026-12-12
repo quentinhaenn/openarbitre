@@ -5,9 +5,6 @@ use arbitre_core::{Principal, decode};
 use crate::dispatch::prepare;
 use crate::modules;
 
-/// UI calls with no action in the catalogue yet; the test fails when one starts to conform (shrink this list).
-const KNOWN_UNKNOWN: [&str; 1] = ["arbitre.memory.assert"];
-
 #[test]
 fn ui_inputs_conform_to_the_catalogue() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../web/ui/ui-inputs.json");
@@ -19,13 +16,8 @@ fn ui_inputs_conform_to_the_catalogue() {
     for c in &calls {
         let action = c["action"].as_str().expect("action");
         let input = decode(&c["input"].to_string()).expect("canonical input");
-        let known = KNOWN_UNKNOWN.contains(&action);
-        match prepare(&modules, &Principal::Pilot, action, input) {
-            Err(e) if !known => failures.push(format!("{action} {}: {e:?}", c["input"])),
-            Ok(_) if known => failures.push(format!(
-                "{action}: now conforms, drop it from KNOWN_UNKNOWN"
-            )),
-            _ => {}
+        if let Err(e) = prepare(&modules, &Principal::Pilot, action, input) {
+            failures.push(format!("{action} {}: {e:?}", c["input"]));
         }
     }
     assert!(
