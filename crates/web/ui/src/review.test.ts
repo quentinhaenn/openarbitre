@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { toPrList } from './prs.ts'
 import {
-  checkKind, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, nextList, prState, reasonError, recall, remember, reviewRows, ruleCoverage, staleBanner, toReview,
+  ageWords, checkKind, rowKey, toggleOpen, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, nextList, prState, reasonError, recall, remember, reviewRows, ruleCoverage, staleBanner, toReview,
 } from './review.ts'
 
 const row = (o: object) => ({ locator: 'acme/app#1', head: 'a'.repeat(40), title: 't', checks: 'success', roles: ['assignee'], ...o })
@@ -112,4 +112,20 @@ test('memory notes: file seeds from the locator repo, statements shown', () => {
   assert.deepEqual(kgSeeds('bad', [{ files: ['a'] }]), [])
   assert.deepEqual(memoryNotes({ picks: [{ id: 'n1', class: 'decision', statement: 'use X', reason: 'file', freshness: 'to_recheck' }, { id: '', statement: 'x' }] }), [{ id: 'n1', statement: 'use X', stale: true }])
   assert.deepEqual(memoryNotes({}), [])
+})
+
+test('toggleOpen opens one row, a second click closes it, another click switches', () => {
+  assert.equal(toggleOpen(null, 'a'), 'a')
+  assert.equal(toggleOpen('a', 'a'), null)
+  assert.equal(toggleOpen('a', 'b'), 'b')
+  assert.equal(rowKey({ environment: 'employer', locator: 'acme/app#1' }), 'employer:acme/app#1')
+})
+
+test('ageWords counts minutes, hours, days; empty on a bad date', () => {
+  const now = Date.parse('2026-12-12T12:00:00Z')
+  assert.equal(ageWords('2026-12-12T11:55:00Z', now), '5m')
+  assert.equal(ageWords('2026-12-12T09:00:00Z', now), '3h')
+  assert.equal(ageWords('2026-12-10T12:00:00Z', now), '2d')
+  assert.equal(ageWords('2026-12-12T13:00:00Z', now), '0m')
+  assert.equal(ageWords('nope', now), '')
 })
