@@ -112,3 +112,6 @@ export const silentLine = (s: Pick<Session, 'shown' | 'state' | 'silentSecs'>): 
 
 /** The sessions "Clean up" ends: shown idle (the server's `shown` word: no pending ask, not silent). */
 export const cleanable = (sessions: Session[]): Session[] => sessions.filter((s) => shownOf(s) === 'idle')
+
+/** The Sessions header: only sessions shown working count as running (idle, waiting and finished do not). */
+export const runningLine = (sessions: Session[]): string => `${sessions.filter((s) => shownOf(s) === 'working').length} working of ${sessions.length}.`

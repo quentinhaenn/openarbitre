@@ -2,11 +2,12 @@
 import { Bot, Eraser, Plus, Square } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { list, post, type Result } from '../api.ts'
-import { cleanable, inFilter, SESSION_FILTERS, SHOWN, shownOf, silentLine, toSession, type Session } from '../model.ts'
+import { cleanable, inFilter, runningLine, SESSION_FILTERS, SHOWN, shownOf, silentLine, toSession, type Session } from '../model.ts'
 import { outcomeLine } from '../card.ts'
 import { groupSessions } from '../orchestrator.ts'
-import { NO_PROJECT, placement } from '../projects.ts'
+import { NO_PROJECT, placement, sessionsInScope } from '../projects.ts'
 import { useRoute } from '../route.ts'
+import { useScope } from '../scope.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty, GreyButton, Loading, ModuleOff } from '../ui.tsx'
 
@@ -56,7 +57,8 @@ export function SessionsScreen() {
   const at = placement(pr.data)
   const [form, setForm] = useState(false)
   const [v, setV] = useState({ repo: '', chantier: '', role: '' })
-  const every = r?.ok ? list(r.data, 'sessions').flatMap((o) => toSession(o) ?? []) : []
+  const [scope] = useScope()
+  const every = r?.ok ? sessionsInScope(list(r.data, 'sessions').flatMap((o) => toSession(o) ?? []), scope, pr.data) : []
   const all = proj ? every.filter((s) => at.session(s.id) === proj) : every
   const shown = groupSessions(inFilter(all, SESSION_FILTERS[f][1]), proj ? every.find((s) => s.orchestrates === proj)?.id : undefined)
   const need = st.can(['agents.session.list'])
@@ -69,7 +71,7 @@ export function SessionsScreen() {
       <div className="flex items-end justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Sessions</h1>
-          <p className="text-zinc-600">{all.filter(live).length} running of {all.length}.</p>
+          <p className="text-zinc-600">{runningLine(all)}</p>
         </div>
         {pr.data && (
           <label className="flex items-center gap-1.5 text-[13px] text-zinc-700">

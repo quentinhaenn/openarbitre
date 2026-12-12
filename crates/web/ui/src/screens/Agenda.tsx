@@ -3,7 +3,7 @@ import { AlertCircle, ArrowDown, ArrowUp, CalendarDays, CalendarSync as SyncIcon
 import { Fragment, useState } from 'react'
 import { list, post, read, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
-import { blockSetInput, blocksInScope, addDefaultProject, capacityText, itemsInScope, nowTop, projectsInScope, slot, syncView, weekDayLoad } from '../agenda.ts'
+import { blockSetInput, blocksInScope, addDefaultProject, capacityText, loadText, itemsInScope, nowTop, projectsInScope, slot, syncView, weekDayLoad } from '../agenda.ts'
 import { answerOutcome, answerWait, applyInput, applyOutcome, controls, loadWords, openQuestions, requestLink, rows, toDayProposal, toggle, warningWords, type Row } from '../day.ts'
 import { countsLine, opLine, SYNC_INPUT, SYNC_NEEDS, toSync, unresolvedLine, type Sync } from '../calendarSync.ts'
 import { capacitySetInput, toCapacity, todayIso } from '../cockpit.ts'
@@ -491,10 +491,10 @@ export function Agenda() {
           <Card className="w-96 space-y-1.5 px-4 py-2.5">
             <div className="flex items-baseline justify-between text-xs text-zinc-600">
               <span>Planned</span>
-              <span className={cx('text-sm font-semibold tabular-nums', over ? 'text-rose-700' : 'text-zinc-900')}>{hm(day.load)} of {hm(day.capacity)}</span>
+              <span className={cx('text-sm font-semibold tabular-nums', over ? 'text-rose-700' : 'text-zinc-900')}>{loadText(day.load, day.capacity)}</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-zinc-100" role="progressbar" aria-label="Planned load" aria-valuemin={0} aria-valuemax={day.capacity} aria-valuenow={Math.min(day.load, day.capacity)}>
-              <div className={cx('h-full', over ? 'bg-rose-600' : 'bg-emerald-600')} style={{ width: `${Math.min(100, (day.load / day.capacity) * 100)}%` }} />
+              <div className={cx('h-full', over ? 'bg-rose-600' : 'bg-emerald-600')} style={{ width: `${Math.min(100, day.capacity > 0 ? (day.load / day.capacity) * 100 : 0)}%` }} />
             </div>
             {over ? (
               <p className="text-xs text-rose-700">

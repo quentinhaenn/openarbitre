@@ -225,8 +225,8 @@ function TopBar({ usage }: { usage: Usage }) {
   }, [ready])
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 border-b border-zinc-200 bg-white px-5">
-      <nav aria-label="Where you are" className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px]">
-        <span className="font-medium text-zinc-900">{r.page === 'project' ? r.project : TITLE[r.page]}</span>
+      <nav aria-label="Where you are" className="flex min-w-0 flex-1 basis-0 items-center gap-1.5 text-[13px]">
+        <span className="truncate font-medium text-zinc-900" title={r.page === 'project' ? r.project : TITLE[r.page]}>{r.page === 'project' ? r.project : TITLE[r.page]}</span>
       </nav>
       <ScopeFilter />
       <UsageChips usage={usage} />
@@ -374,7 +374,7 @@ function ScopeFilter() {
     if (a) dispatch(a)
   }, [project, env])
   return (
-    <div role="group" aria-label="Filter" className="flex items-center gap-1.5">
+    <div role="group" aria-label="Filter" className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
       {PILLS.map(([id, label, on]) => (
         <button key={id} aria-pressed={scope.env === id} onClick={() => dispatch({ type: 'env', env: id })} className={cx('h-7 cursor-pointer rounded-full px-2.5 text-xs font-medium ring-1', scope.env === id ? on : 'bg-white text-zinc-700 ring-zinc-300 hover:bg-zinc-50')}>
           {label}

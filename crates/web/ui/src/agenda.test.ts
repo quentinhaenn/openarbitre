@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addDefaultProject, blockSetInput, blocksInScope, capacityText, itemsInScope, nowTop, projectsInScope, slot, syncView, weekDayLoad } from './agenda.ts'
+import { addDefaultProject, blockSetInput, blocksInScope, capacityText, loadText, itemsInScope, nowTop, projectsInScope, slot, syncView, weekDayLoad } from './agenda.ts'
 import type { Sync, SyncOp } from './calendarSync.ts'
 import type { Item } from './model.ts'
 import { toBlocks } from './week.ts'
@@ -71,4 +71,10 @@ test('task add and list are scoped to the project and the environment', () => {
   const of = new Map([['a', { project: 'api', environment: 'employer' }], ['b', { project: 'home', environment: 'personal' }]])
   assert.deepEqual(itemsInScope([item('a'), item('b'), item('c')], of, { env: 'personal', project: null }).map((i) => i.id), ['b', 'c'])
   assert.deepEqual(itemsInScope([item('a'), item('b'), item('c')], of, { env: 'all', project: 'api' }).map((i) => i.id), ['a'])
+})
+
+test('the_header_load_reads_day_off_when_the_day_has_no_capacity', () => {
+  assert.equal(loadText(0, 0), 'day off')
+  assert.equal(loadText(35, 0), '0 h 35, day off')
+  assert.equal(loadText(400, 480), '6 h 40 of 8 h')
 })

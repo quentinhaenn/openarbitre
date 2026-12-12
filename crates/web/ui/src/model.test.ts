@@ -1,7 +1,7 @@
 // Mappers of plan items and sessions. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cleanable, filterItems, hm, inFilter, positionAt, SESSION_FILTERS, shownOf, silentLine, slippedLine, STATE, stepCapacity, toDay, toItem, toProposal, toSession } from './model.ts'
+import { cleanable, filterItems, hm, inFilter, runningLine, positionAt, SESSION_FILTERS, shownOf, silentLine, slippedLine, STATE, stepCapacity, toDay, toItem, toProposal, toSession } from './model.ts'
 
 test('a plan item keeps what the server states and nothing else', () => {
   const i = toItem({ id: 'a1', title: 'Write', position: 3, type: 'gesture', priority: 'high', urgent: true, due: '2026-12-08', duration: 45, duration_origin: 'proposed', creator: 'agents', overdue: true })!
@@ -115,4 +115,9 @@ test('Clean up ends the idle sessions the server still holds, not working, stopp
   const s = (id: string, state: string) => toSession({ id, state })!
   const asking = toSession({ id: 'f', state: 'inactive', shown: 'waiting_answer' })!
   assert.deepEqual(cleanable([asking, s('a', 'inactive'), s('b', 'active'), s('c', 'stopped'), s('d', 'not_found'), s('e', 'weird')]).map((x) => x.id), ['a'])
+})
+
+test('only_working_sessions_count_as_running', () => {
+  const s = (state: string, shown?: string) => toSession({ id: state + (shown ?? ''), state, shown })!
+  assert.equal(runningLine([s('active', 'working'), s('inactive', 'idle'), s('inactive', 'idle'), s('stopped')]), '1 working of 4.')
 })
