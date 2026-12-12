@@ -1,6 +1,8 @@
 // The page's reading of the PR snapshot (ST-182; `.ctdd/stories/ST-182/`): only `open` and `refresh` fetch.
-import type { Obj, Result } from './api.ts'
-import type { PrList } from './prs.ts'
+import { num, str, UNEXPECTED, type Obj, type Result } from './api.ts'
+import { outcomeLine } from './card.ts'
+import { toPrList, type PrList } from './prs.ts'
+import { nextList } from './review.ts'
 
 /** `snapshot.max_age` of the server, in ms. */
 export const MAX_AGE_MS = 120_000
@@ -31,6 +33,9 @@ export type Controller = {
   refresh: () => Promise<void>
 }
 
+/** What the server must offer for the PR lists to be read. */
+export const PR_NEEDS = ['prs.list', 'prs.account.list']
+
 export const EMPTY: Snapshot = { list: null, meta: null, old: false, error: '', refreshError: '', refreshing: false }
 
 export const listInput = (environment: string): Obj => ({ environment })
@@ -38,25 +43,95 @@ export const listInput = (environment: string): Obj => ({ environment })
 export const refreshInput = (environment: string, force = false): Obj => ({ environment, ...(force ? { force: 'yes' } : {}) })
 
 /** `fetched_at`, `snapshot_version` and `status` of a `prs.list` or `prs.version` answer; `null` without them. */
-export function toMeta(_d: Obj): Meta | null {
-  throw new Error('ST-182')
+export function toMeta(d: Obj): Meta | null {
+  const fetchedAt = num(d, 'fetched_at')
+  const version = num(d, 'snapshot_version')
+  const status = str(d, 'status')
+  return fetchedAt === undefined || version === undefined || status === undefined ? null : { fetchedAt, version, status }
 }
 
 /** The stored snapshot is not the one already read (a failed fetch moves only the status). */
-export function moved(_last: Meta | null, _next: Meta): boolean {
-  throw new Error('ST-182')
+export function moved(last: Meta | null, next: Meta): boolean {
+  return !last || last.version !== next.version || last.fetchedAt !== next.fetchedAt || last.status !== next.status
 }
 
-export function shouldRefresh(_m: Meta, _now: number): boolean {
-  throw new Error('ST-182')
+export function shouldRefresh(m: Meta, now: number): boolean {
+  return m.status !== 'ok' || now - m.fetchedAt >= MAX_AGE_MS
 }
 
 /** How old the rows are, in words (AC-5). */
-export function snapshotLabel(_m: Meta, _now: number): string {
-  throw new Error('ST-182')
+export function snapshotLabel(m: Meta, now: number): string {
+  if (m.fetchedAt === 0) return 'not fetched yet'
+  const min = Math.floor((now - m.fetchedAt) / 60_000)
+  if (min < 1) return 'updated just now'
+  return `updated ${min < 60 ? `${min} min` : min < 1440 ? `${Math.floor(min / 60)} h` : `${Math.floor(min / 1440)} d`} ago`
 }
 
+const UNREACHABLE = 'The server cannot be reached.'
+const FAILED = 'failed:'
+
 /** One environment's reading; `onChange` gets every new state. Only the latest `load` applies. */
-export function createSnapshot(_environment: string, _io: Io, _onChange: (s: Snapshot) => void): Controller {
-  throw new Error('ST-182')
+export function createSnapshot(environment: string, io: Io, onChange: (s: Snapshot) => void): Controller {
+  let state = EMPTY
+  let latest = 0
+  const set = (patch: Partial<Snapshot>) => onChange((state = { ...state, ...patch }))
+
+  /** The meta of this read's own answer, even when a later load superseded it (`open` needs it); `null` when it failed. */
+  async function readList(): Promise<Meta | null> {
+    const mine = ++latest
+    let list: PrList | null = null
+    let meta: Meta | null = null
+    let error: string
+    try {
+      const r = await io.read('prs.list', listInput(environment))
+      if (r.ok) {
+        list = toPrList(r.data)
+        meta = toMeta(r.data)
+      }
+      error = r.ok ? UNEXPECTED : outcomeLine(r).text
+    } catch {
+      error = UNREACHABLE
+    }
+    const good = list && meta ? meta : null
+    if (mine !== latest) return good
+    if (good) {
+      const failed = good.status.startsWith(FAILED)
+      set({ list, meta: good, old: failed, error: failed ? good.status.slice(FAILED.length) : '' })
+    } else set({ ...nextList(state.list, null), error })
+    return good
+  }
+
+  const load = async () => void (await readList())
+
+  async function fetchNow(force: boolean) {
+    if (state.refreshing) return
+    set({ refreshing: true, refreshError: '' })
+    try {
+      const r = await io.post('prs.refresh', refreshInput(environment, force))
+      if (!r.ok) set({ refreshError: outcomeLine(r).text })
+    } catch {
+      set({ refreshError: UNREACHABLE })
+    }
+    await load()
+    set({ refreshing: false })
+  }
+
+  return {
+    state: () => state,
+    load,
+    poll: async () => {
+      try {
+        const r = await io.read('prs.version', listInput(environment))
+        const m = r.ok ? toMeta(r.data) : null
+        if (m && moved(state.meta, m)) await load()
+      } catch {
+        // the next tick asks again
+      }
+    },
+    open: async () => {
+      const m = await readList()
+      if (m && shouldRefresh(m, io.now())) await fetchNow(false)
+    },
+    refresh: () => fetchNow(true),
+  }
 }

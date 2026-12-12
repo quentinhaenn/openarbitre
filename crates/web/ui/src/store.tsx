@@ -5,8 +5,9 @@ import { byDeferral, goPlan, liveCheck, LIVE_SAID, noVersionSentence, outcomeLin
 import { availability, catalogueOf, modulesOf, type Availability, type Mod } from './greyed.ts'
 import { ACTION, toProjects, type Projects } from './projects.ts'
 import { decideInput, noteLine } from './progress.ts'
-import { toAccounts, toPrList, type PrList } from './prs.ts'
+import { toAccounts, type Environment, type PrList } from './prs.ts'
 import { closeWindow, enrol, needsFreshClick, openWindow, readPresence, removeAuthenticator, touchId, type Presence } from './presence.ts'
+import { createSnapshot, POLL_MS, PR_NEEDS, type Controller, type Io, type Snapshot } from './snapshot.ts'
 
 export type Conn = 'loading' | 'live' | 'down'
 export type Say = { ok: boolean; text: string }
@@ -354,7 +355,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () => ({ conn, gen, catalogue, modules, switchModule, can: (n) => availability(catalogue, n, modules), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, reopenWindow: ensureWindow, decide, run, runInWindow, enrolHere, removeKey, toggleWindow, reload }),
     [conn, gen, catalogue, modules, switchModule, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, ensureWindow, decide, run, runInWindow, enrolHere, removeKey, toggleWindow, reload],
   )
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+  return (
+    <Ctx.Provider value={value}>
+      <PrSnapshots>{children}</PrSnapshots>
+    </Ctx.Provider>
+  )
 }
 
 /** Re-reads `action` whenever the store changes; keeps the last answer while the service is down; reads nothing when `enabled` is false (action not in the catalogue). */
@@ -383,13 +388,51 @@ export function useProjects(): { real: boolean; data: Projects | null } {
   return { real, data: real && r?.ok ? toProjects(r.data) : null }
 }
 
-/** The open PR lists of the environments with a GitHub login, re-read with the store (empty when the prs module is off). */
-export function usePrLists(): PrList[] {
-  const { can } = useStore()
-  const real = can(['prs.list', 'prs.account.list']).real
+type PrEnv = { environment: Environment; state: Snapshot; open: Controller['open']; refresh: Controller['refresh'] }
+type PrValue = { envs: PrEnv[]; now: number; answered: boolean }
+const PrCtx = createContext<PrValue>({ envs: [], now: 0, answered: false })
+const IO: Io = { read, post, now: () => Date.now() }
+
+/** A new controller, hence an empty state, when the login changes. */
+function useController(environment: Environment, login: string | undefined, onChange: () => void) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => (login ? { environment, ...createSnapshot(environment, IO, onChange) } : null), [environment, login])
+}
+
+/** The one reading of the PR snapshots (ST-182): loaded with the store, polled while the tab is visible. */
+function PrSnapshots({ children }: { children: ReactNode }) {
+  const { can, gen, conn } = useStore()
+  const real = can(PR_NEEDS).real
   const acc = useRead('prs.account.list', {}, real)
-  const logins = acc?.ok ? toAccounts(acc.data) : {}
-  const a = useRead('prs.list', { environment: 'employer' }, real && !!logins.employer)
-  const b = useRead('prs.list', { environment: 'personal' }, real && !!logins.personal)
-  return [a, b].flatMap((r) => (real && r?.ok ? (toPrList(r.data) ?? []) : []))
+  const logins = real && acc?.ok ? toAccounts(acc.data) : {}
+  const [changed, setChanged] = useState(0)
+  const onChange = useCallback(() => setChanged((n) => n + 1), [])
+  const employer = useController('employer', logins.employer, onChange)
+  const personal = useController('personal', logins.personal, onChange)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => void employer?.load(), [employer, gen, conn])
+  useEffect(() => void personal?.load(), [personal, gen, conn])
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (document.hidden) return
+      void employer?.poll()
+      void personal?.poll()
+      setNow(Date.now())
+    }, POLL_MS)
+    return () => clearInterval(t)
+  }, [employer, personal])
+  const answered = acc !== null
+  const value = useMemo<PrValue>(
+    () => ({ envs: [employer, personal].flatMap((c) => (c ? [{ environment: c.environment, state: c.state(), open: c.open, refresh: c.refresh }] : [])), now, answered }),
+    // `changed`: a controller has a new state
+    [employer, personal, changed, now, answered],
+  )
+  return <PrCtx.Provider value={value}>{children}</PrCtx.Provider>
+}
+
+export const usePrSnapshots = () => useContext(PrCtx)
+
+/** The PR lists of the environments with a GitHub login (empty when the prs module is off). */
+export function usePrLists(): PrList[] {
+  return usePrSnapshots().envs.flatMap((x) => x.state.list ?? [])
 }
