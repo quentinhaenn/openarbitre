@@ -134,6 +134,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     list(Schema::Object(event_rows())),
                 ),
                 prop("blocked", "Live sessions at a limit hit.", true, int()),
+                prop("mode", "normal, economy or reserve.", true, string(None)),
                 prop(
                     "watched",
                     "Rules that can only be reported, with the reason.",
@@ -402,6 +403,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let now = ctx.clock.now();
+        let mode = quota_mode(&ctx.store, now).await?;
         let st = present(&ctx.store, USAGE, PROVIDER).await?;
         let gauges = WINDOWS.map(|(name, names)| {
             let stored = st.as_ref().and_then(|s| stored_of(s, &names));
@@ -452,6 +454,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             ("events", Value::List(events.collect())),
             ("blocked", Value::Int(blocked as i64)),
             ("watched", Value::List(watched)),
+            ("mode", Value::Str(format!("{mode:?}").to_lowercase())),
         ]))
     }
 }
