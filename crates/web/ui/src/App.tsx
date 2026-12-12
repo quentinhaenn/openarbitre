@@ -6,6 +6,7 @@ import { isPinned, subsCount } from './card.ts'
 import { inboxNew, projectWaiting, reviewBadge } from './counters.ts'
 import { isCaptureKey, NEEDS, toFrictions } from './inbox.ts'
 import { chipText, originNote } from './presence.ts'
+import { onOpenTerminal } from './terminal.ts'
 import { href, useRoute, type Page } from './route.ts'
 import { followRoute, useScope, type EnvFilter } from './scope.ts'
 import { Capture, Inbox as InboxScreen } from './screens/Inbox.tsx'
@@ -40,6 +41,7 @@ function Shell() {
   const note = originNote(location.origin)
   const usage = useUsage()
   const [dock, setDock] = useState(false)
+  useEffect(() => onOpenTerminal(() => setDock(true)), [])
   const [hidden, setHidden] = useState<string[]>([]) // banners hidden in this page; back after a reload
   const alerts = usage.greyed ? [] : (usage.view?.alerts ?? []).filter((a) => !hidden.includes(a.key))
   const screen: ReactNode = {

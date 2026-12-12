@@ -6,17 +6,17 @@ import { Plus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { isPresenceLost, post } from '../api.ts'
 import { useRead, useStore } from '../store.tsx'
-import { colsFor, decode, dirsOf, endSentence, nextPause, outBody, refusalSentence, ROWS, rowsFor } from '../terminal.ts'
+import { colsFor, decode, dirsOf, endSentence, nextPause, onOpenTerminal, outBody, refusalSentence, ROWS, rowsFor } from '../terminal.ts'
 import { Button, cx } from '../ui.tsx'
 import { adoptStyles, restoreStyles } from '../xtermCsp.ts'
 
 const FONT = 13
 const SIZE_DELAY_MS = 250
 
-type Tab = { key: number; label: string; dir: string }
+type Tab = { key: number; label: string; dir: string; run?: string }
 
 /** One shell: opens on mount, polls its output, sends keys, closes on unmount. */
-function Shell({ dir, shown, onGone }: { dir: string; shown: boolean; onGone: () => void }) {
+function Shell({ dir, run, shown, onGone }: { dir: string; run?: string; shown: boolean; onGone: () => void }) {
   const { reopenWindow } = useStore()
   const [lost, setLost] = useState(false)
   const host = useRef<HTMLDivElement>(null)
@@ -67,6 +67,7 @@ function Shell({ dir, shown, onGone }: { dir: string; shown: boolean; onGone: ()
       }
       id = String(r.data.terminal)
       if (gone) return void post(`terminal/${id}/close`, {}, true)
+      if (run) queue = queue.then(() => post(`terminal/${id}/in`, { data: run }, true)).catch(() => undefined)
       setNote('')
       let from = 0
       let failed = false
@@ -130,6 +131,11 @@ export function TerminalDock({ show, onHide }: { show: boolean; onHide: () => vo
   const [pick, setPick] = useState('')
   const next = useRef(1)
   useEffect(() => restoreStyles, [])
+  useEffect(() => onOpenTerminal((req) => {
+    const key = next.current++
+    setTabs((t) => [...t, { key, label: req.label, dir: req.dir, run: req.run }])
+    setActive(key)
+  }), [])
   const [height, setHeight] = useState(320)
   // Drag the top edge: the height is kept for this visit; shells refit their rows.
   const drag = (e: React.PointerEvent) => {
@@ -176,7 +182,7 @@ export function TerminalDock({ show, onHide }: { show: boolean; onHide: () => vo
         {tabs.length === 0 && <p className="p-3 text-xs text-term-text">{dirs.length ? 'Open a shell in a project repository or a session copy.' : 'No project repository or session copy yet.'}</p>}
         {tabs.map((t) => (
           <div key={t.key} className={cx('h-full', t.key !== active && 'hidden')}>
-            <Shell dir={t.dir} shown={show && t.key === active} onGone={() => drop(t.key)} />
+            <Shell dir={t.dir} run={t.run} shown={show && t.key === active} onGone={() => drop(t.key)} />
           </div>
         ))}
       </div>

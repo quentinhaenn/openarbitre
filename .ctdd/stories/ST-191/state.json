@@ -1,0 +1,51 @@
+{
+  "feature": "ST-191 — Open a terminal on a session from the app",
+  "started_at": "2026-12-12T00:00:00+00:00",
+  "source": "pilot friction, component interaction pass (2026-12-12)",
+  "cycle": "light",
+  "current_phase": 8,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-191/01_story.md",
+      "note": "go of the pilot in chat, 2026-12-12"
+    },
+    "2_specs": {
+      "status": "skipped"
+    },
+    "3_architecture": {
+      "status": "skipped"
+    },
+    "4_devil_advocate": {
+      "status": "skipped"
+    },
+    "5_plan": {
+      "status": "skipped"
+    },
+    "6_skeleton": {
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-191/07_review.md"
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "attachCommand, openTerminal, onOpenTerminal"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "dock: run once, open on event"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "Sessions: Terminal button"
+    }
+  },
+  "ddd_zone": "gen"
+}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { colsFor, rowsFor, decode, dirsOf, endSentence, refusalSentence } from './terminal.ts'
+import { attachCommand, colsFor, rowsFor, decode, dirsOf, endSentence, onOpenTerminal, openTerminal, refusalSentence, type OpenRequest } from './terminal.ts'
 
 test('a shell opens in a repository of a project or a copy of a session, once each', () => {
   const projects = { projects: [{ name: 'api', repos: ['/w/api', '/w/shared'] }, { name: 'web', repos: ['/w/shared'] }] }
@@ -57,4 +57,33 @@ test('out_asks_for_the_long_poll', () => {
 test('no_pause_between_long_polls', () => {
   assert.equal(nextPause(false), 0)
   assert.equal(nextPause(true), 1000)
+})
+
+test('a live Claude session with a copy attaches by its tool name, once, then Enter (ST-191 AC-1)', () => {
+  const s = { id: 's-0a1b2c', state: 'idle', copy: '/c/s-0a1b2c', tool: 'claude' }
+  assert.equal(attachCommand(s), 'claude attach an-s-0a1b2c\r')
+  assert.equal(attachCommand({ ...s, state: 'working' }), 'claude attach an-s-0a1b2c\r')
+})
+
+test('a stopped, lost, copy-less or non-Claude session gives no attach (ST-191 AC-1)', () => {
+  const s = { id: 's-1', state: 'idle', copy: '/c/s-1', tool: 'claude' }
+  assert.equal(attachCommand({ ...s, state: 'stopped' }), null)
+  assert.equal(attachCommand({ ...s, state: 'not_found' }), null)
+  assert.equal(attachCommand({ ...s, copy: '' }), null)
+  assert.equal(attachCommand({ ...s, tool: 'codex' }), null)
+})
+
+test('an id outside [a-z0-9-] never reaches a shell (ST-191 AC-3)', () => {
+  const s = { id: 's-1', state: 'idle', copy: '/c/s-1', tool: 'claude' }
+  for (const id of ['s-1; rm -rf ~', 'S-1', 's 1', '', 's-1\r', '$(x)']) assert.equal(attachCommand({ ...s, id }), null, JSON.stringify(id))
+})
+
+test('an open request reaches every listener as sent, and none after unsubscribing (ST-191 AC-2)', () => {
+  const got: OpenRequest[] = []
+  const off = onOpenTerminal((r) => got.push(r))
+  const req = { dir: '/c/s-1', label: 'attach s-1', run: 'claude attach an-s-1\r' }
+  openTerminal(req)
+  off()
+  openTerminal({ dir: '/c/s-2', label: 'attach s-2' })
+  assert.deepEqual(got, [req])
 })

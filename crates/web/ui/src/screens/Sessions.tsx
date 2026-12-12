@@ -10,7 +10,8 @@ import { NO_PROJECT, placement, sessionsInScope } from '../projects.ts'
 import { useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
-import { Badge, Button, Card, CardHead, cx, Empty, GreyButton, Loading, ModuleOff } from '../ui.tsx'
+import { attachCommand, openTerminal, refusalSentence } from '../terminal.ts'
+import { Badge, Button, Card, CardHead, cx, Empty, Loading, ModuleOff } from '../ui.tsx'
 
 const live = (s: Session) => s.state !== 'stopped' && s.state !== 'not_found'
 
@@ -29,6 +30,8 @@ export function useSessionAct() {
 
 export function SessionRow({ s, onStop, project }: { s: Session; onStop: (p: Promise<Result>) => Promise<void>; project?: string }) {
   const quiet = silentLine(s)
+  const { presence } = useStore()
+  const cmd = attachCommand(s)
   return (
     <li>
       <div className="flex items-center gap-3 px-4 py-3">
@@ -40,7 +43,7 @@ export function SessionRow({ s, onStop, project }: { s: Session; onStop: (p: Pro
           {s.alert && <p className="text-xs text-attention">{s.alert}</p>}
         </div>
         <Badge>{SHOWN[shownOf(s)].label}</Badge>
-        <GreyButton part="messages">Terminal</GreyButton>
+        {cmd && <Button size="sm" v="ghost" disabled={presence?.open !== true} title={presence?.open === true ? undefined : refusalSentence('presence_required', '')} onClick={() => openTerminal({ dir: s.copy, label: `attach ${s.id}`, run: cmd })}>Terminal</Button>}
         {live(s) && <Button size="sm" v="ghost" className="text-error" onClick={() => void onStop(post('agents.session.stop', { id: s.id }))}><Square className="size-3.5" aria-hidden />Stop</Button>}
       </div>
     </li>
