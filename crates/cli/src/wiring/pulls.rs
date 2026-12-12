@@ -216,6 +216,10 @@ fn parse_node(n: &Value) -> Option<Pr> {
         deletions: n["deletions"].as_u64().unwrap_or(0),
         updated_at: text(n, "updatedAt"),
         merge_sha: n["mergeCommit"]["oid"].as_str().map(s),
+        files: vec![],
+        changed_files: 0,
+        paths_truncated: false,
+        base_oid: String::new(),
     })
 }
 

@@ -94,6 +94,18 @@ pub(crate) fn remove<S: Store>(
         .map_err(map_apply)
 }
 
+/// Rewrites the body of the current snapshot with `change` (a write-through): version up when the
+/// body changes, `fetched_at`, `attempted_at` and `status` kept. `change` answers `None` for no
+/// change. Nothing happens without a snapshot of `account`. Answers whether it wrote.
+pub(crate) fn rewrite<S: Store>(
+    _view: &ModuleStore<'_, S>,
+    _environment: &str,
+    _account: &str,
+    _change: impl FnOnce(&str) -> Option<String>,
+) -> Result<bool, ActionError> {
+    todo!("ST-179 T-3: write-through")
+}
+
 /// FNV-1a 64: stable across builds.
 fn fnv(body: &str) -> u64 {
     body.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {

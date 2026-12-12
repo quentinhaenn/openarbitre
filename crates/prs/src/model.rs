@@ -63,6 +63,14 @@ pub struct Pr {
     pub updated_at: String,
     /// Merge commit, once merged.
     pub merge_sha: Option<String>,
+    /// Paths of the changed files, at most 100 (list reads only; empty on `get`).
+    pub files: Vec<String>,
+    /// All the files GitHub counts, 0 when unread.
+    pub changed_files: u64,
+    /// `changed_files` exceeds `files`: the paths are a lower bound.
+    pub paths_truncated: bool,
+    /// Commit of the base branch (zone lookup key); empty when unread.
+    pub base_oid: String,
 }
 
 /// The decision summary's verdict for a pull request (epic 3, `diff.summary`).

@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use arbitre_core::{ActionError, Author, Category, Context, Module, ModuleStore, SimClock, Value};
+use arbitre_core::{ActionError, Author, Context, Module, ModuleStore, SimClock, Value};
 use arbitre_prs::sim::{Script, SimPullForge};
 use arbitre_prs::{
     AccountError, CheckState, Listing, MergeAnswer, MergeError, Mergeable, Pr, PrState, PullForge,
@@ -19,13 +19,14 @@ const OTHER: &str = "ffffffffffffffffffffffffffffffffffffffff";
 const LOC: &str = "acme/app#7";
 
 /// The simulator, shared with the module under test.
-struct Shared(Rc<SimPullForge>);
+struct Shared(Rc<SimPullForge>, Rc<std::cell::Cell<bool>>);
 
 impl PullForge for Shared {
     fn token(&self, login: &str) -> Result<Token, AccountError> {
         self.0.token(login)
     }
     fn list(&self, t: &Token) -> Result<Listing, ReadError> {
+        assert!(!self.1.get(), "a read reached the forge: list");
         self.0.list(t)
     }
     fn get(&self, t: &Token, l: &str) -> Result<Pr, ReadError> {
@@ -64,11 +65,17 @@ fn clean() -> Pr {
         deletions: 0,
         updated_at: "2026-12-07T10:00:00Z".into(),
         merge_sha: None,
+        files: vec![],
+        changed_files: 0,
+        paths_truncated: false,
+        base_oid: String::new(),
     }
 }
 
 struct Fixture {
     sim: Rc<SimPullForge>,
+    /// While set, `list` panics (R-SNAP-1).
+    deny: Rc<std::cell::Cell<bool>>,
     prs: Prs,
     store: SqliteStore,
     clock: SimClock,
@@ -82,8 +89,10 @@ fn fixture(tag: &str) -> Fixture {
     sim.sign_in("emp");
     sim.sign_in("per");
     sim.put(clean());
+    let deny = Rc::new(std::cell::Cell::new(false));
     Fixture {
-        prs: Prs::new(Shared(sim.clone())),
+        prs: Prs::new(Shared(sim.clone(), deny.clone())),
+        deny,
         sim,
         store: crate::store::open(&dir.join("s.db")).expect("store"),
         clock: SimClock::new(5_000),
@@ -158,6 +167,56 @@ impl Fixture {
     }
 }
 
+const EMP: &[(&str, &str)] = &[("environment", "employer")];
+
+impl Fixture {
+    /// `prs.refresh` for `employer`.
+    fn refresh(&self, force: bool) -> Result<Value, ActionError> {
+        let mut kv = EMP.to_vec();
+        if force {
+            kv.push(("force", "yes"));
+        }
+        self.run("prs.refresh", obj(&kv))
+    }
+
+    fn list(&self) -> Value {
+        self.run("prs.list", obj(EMP)).expect("list")
+    }
+
+    fn rows(&self) -> Vec<Value> {
+        let Value::List(rows) = field(&self.list(), "prs") else {
+            panic!("rows")
+        };
+        rows
+    }
+
+    fn listing(&self, prs: Vec<Pr>) {
+        let viewer = "emp".to_string();
+        self.sim.set_listing(
+            "emp",
+            Listing {
+                viewer,
+                prs,
+                truncated: false,
+            },
+        );
+    }
+
+    /// Every stored field of the snapshot of `employer`, as one text.
+    fn snapshot_text(&self) -> String {
+        let view = ModuleStore::new(&self.store, "prs", Author::UiUser, &self.clock);
+        let st = block_on(view.state("snapshot", "employer"))
+            .expect("store")
+            .expect("state")
+            .expect("snapshot");
+        ["body", "status", "account"]
+            .iter()
+            .filter_map(|k| st.text(k))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
 fn id(r: Result<Value, ActionError>) -> String {
     r.map_or_else(|e| e.id().to_string(), |_| "ok".into())
 }
@@ -202,8 +261,8 @@ fn the_list_of_an_environment_is_read_with_its_own_account() {
     let f = fixture("list");
     f.bind("employer", "emp");
     f.bind("personal", "per");
-    f.run("prs.list", obj(&[("environment", "personal")]))
-        .expect("list");
+    f.run("prs.refresh", obj(&[("environment", "personal")]))
+        .expect("refresh");
     assert_eq!(
         f.sim
             .calls()
@@ -272,7 +331,20 @@ fn account_set_and_merge_are_pilot_only() {
         .filter(|a| !a.mutating)
         .map(|a| a.name.as_str())
         .collect();
-    assert_eq!(read, ["prs.account.list", "prs.account.logins", "prs.list"]);
+    assert_eq!(
+        read,
+        [
+            "prs.account.list",
+            "prs.account.logins",
+            "prs.list",
+            "prs.version"
+        ]
+    );
+    let refresh = all
+        .iter()
+        .find(|a| a.name == "prs.refresh")
+        .expect("refresh");
+    assert!(refresh.mutating && !refresh.pilot_only);
     let refused = arbitre_core::check_pilot(&all[2], Author::Assistant).expect_err("refused");
     assert_eq!(refused.id(), "pilot_only");
 }
@@ -507,9 +579,8 @@ fn a_list_carries_roles_and_the_reason_a_merge_is_blocked() {
             truncated: true,
         },
     );
-    let out = f
-        .run("prs.list", obj(&[("environment", "employer")]))
-        .expect("list");
+    f.refresh(false).expect("refresh");
+    let out = f.list();
     assert_eq!(field(&out, "truncated"), Value::Bool(true));
     let Value::List(rows) = field(&out, "prs") else {
         panic!("list")
@@ -523,16 +594,20 @@ fn a_list_carries_roles_and_the_reason_a_merge_is_blocked() {
 }
 
 #[test]
-fn a_forge_that_cannot_be_reached_is_a_tool_error() {
+fn a_forge_that_cannot_be_reached_leaves_a_failed_status_and_no_rows() {
     let f = fixture("down");
     f.bind("employer", "emp");
     f.sim.fail_list(ReadError::Unreachable);
-    let e = f
-        .run("prs.list", obj(&[("environment", "employer")]))
-        .expect_err("down");
+    let out = f.refresh(false).expect("a failed fetch is an answer");
     assert_eq!(
-        (e.id(), e.category()),
-        ("forge_unreachable", Category::ToolError)
+        field(&out, "status"),
+        Value::Str("failed:GitHub cannot be reached".into())
+    );
+    let l = f.list();
+    assert_eq!(field(&l, "prs"), Value::List(vec![]));
+    assert_eq!(
+        field(&l, "status"),
+        Value::Str("failed:GitHub cannot be reached".into())
     );
 }
 /// A forge whose merge answers "unknown" after the pull request became `after` on GitHub.
@@ -567,6 +642,10 @@ fn a_lost_answer_is_ours_only_for_the_head_seen_and_with_a_merge_commit() {
         state: PrState::Merged,
         head: head.into(),
         merge_sha: sha.map(Into::into),
+        files: vec![],
+        changed_files: 0,
+        paths_truncated: false,
+        base_oid: String::new(),
         ..clean()
     };
     for (after, ok) in [
@@ -613,7 +692,7 @@ esac
     std::fs::write(&bin, sh).unwrap();
     std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(50));
-    let prs = std::mem::replace(&mut f.prs, Prs::new(Shared(f.sim.clone())));
+    let prs = std::mem::replace(&mut f.prs, Prs::new(Shared(f.sim.clone(), f.deny.clone())));
     f.prs = prs.with_connect(Connect::with_bin(bin.to_str().unwrap(), 5_000, 2_000));
     f.run("prs.account.connect", obj(&[("environment", env)]))
         .expect("started");
@@ -693,7 +772,7 @@ fn gh_logins_lists_the_signed_in_accounts_and_is_not_pilot_only() {
     std::fs::write(&bin, format!("#!/bin/sh\necho '{json}'\n")).unwrap();
     std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(50));
-    let prs = std::mem::replace(&mut f.prs, Prs::new(Shared(f.sim.clone())));
+    let prs = std::mem::replace(&mut f.prs, Prs::new(Shared(f.sim.clone(), f.deny.clone())));
     f.prs = prs.with_connect(Connect::with_bin(bin.to_str().unwrap(), 5_000, 2_000));
     let r = f.run("prs.account.logins", obj(&[])).expect("logins");
     let Value::List(rows) = field(&r, "logins") else {
@@ -744,9 +823,8 @@ fn a_row_says_whether_the_bound_account_review_is_requested() {
             truncated: false,
         },
     );
-    let out = f
-        .run("prs.list", obj(&[("environment", "employer")]))
-        .expect("list");
+    f.refresh(false).expect("refresh");
+    let out = f.list();
     let Value::List(rows) = field(&out, "prs") else {
         panic!("list")
     };
@@ -755,4 +833,170 @@ fn a_row_says_whether_the_bound_account_review_is_requested() {
         flags,
         [Value::Bool(false), Value::Bool(true), Value::Bool(false)]
     );
+}
+
+// ST-179: the PR snapshot (R-SNAP-1, 3, 5, 8, 9).
+
+#[test]
+fn list_and_version_read_the_snapshot_only_and_an_empty_store_says_never() {
+    let f = fixture("snap-never");
+    f.bind("employer", "emp");
+    f.deny.set(true);
+    let l = f.list();
+    assert_eq!(field(&l, "prs"), Value::List(vec![]));
+    assert_eq!(field(&l, "fetched_at"), Value::Int(0));
+    assert_eq!(field(&l, "snapshot_version"), Value::Int(0));
+    assert_eq!(field(&l, "status"), Value::Str("never".into()));
+    let v = f.run("prs.version", obj(EMP)).expect("version");
+    assert_eq!(field(&v, "snapshot_version"), Value::Int(0));
+    assert_eq!(field(&v, "fetched_at"), Value::Int(0));
+    assert_eq!(field(&v, "status"), Value::Str("never".into()));
+    assert_eq!(f.calls("list"), 0);
+}
+
+#[test]
+fn refresh_then_list_shows_the_prs_and_a_failed_refresh_keeps_them() {
+    let f = fixture("snap-keep");
+    f.bind("employer", "emp");
+    f.listing(vec![clean()]);
+    let r = f.refresh(false).expect("refresh");
+    assert_eq!(field(&r, "ran"), Value::Bool(true));
+    f.deny.set(true);
+    let l = f.list();
+    let Value::List(rows) = field(&l, "prs") else {
+        panic!("rows")
+    };
+    assert_eq!(rows.len(), 1);
+    assert_eq!(field(&rows[0], "locator"), Value::Str(LOC.into()));
+    assert_eq!(field(&l, "snapshot_version"), Value::Int(1));
+    assert_eq!(field(&l, "fetched_at"), Value::Int(5_000));
+    assert_eq!(field(&l, "status"), Value::Str("ok".into()));
+    f.deny.set(false);
+    f.sim.fail_list(ReadError::Failed("rate limited".into()));
+    f.clock.advance(1_000);
+    let r = f.refresh(true).expect("a failed fetch is an answer");
+    assert_eq!(
+        field(&r, "status"),
+        Value::Str("failed:rate limited".into())
+    );
+    let l = f.list();
+    assert_eq!(f.rows().len(), 1);
+    assert_eq!(field(&l, "fetched_at"), Value::Int(5_000));
+    assert_eq!(field(&l, "snapshot_version"), Value::Int(1));
+    assert_eq!(
+        field(&l, "status"),
+        Value::Str("failed:rate limited".into())
+    );
+}
+
+#[test]
+fn refresh_skips_under_the_max_age_runs_after_it_and_force_overrides() {
+    let f = fixture("snap-age");
+    f.bind("employer", "emp");
+    assert_eq!(field(&f.refresh(false).unwrap(), "ran"), Value::Bool(true));
+    f.clock.advance(119_999);
+    assert_eq!(field(&f.refresh(false).unwrap(), "ran"), Value::Bool(false));
+    assert_eq!(f.calls("list"), 1);
+    assert_eq!(field(&f.refresh(true).unwrap(), "ran"), Value::Bool(true));
+    f.clock.advance(120_000);
+    assert_eq!(field(&f.refresh(false).unwrap(), "ran"), Value::Bool(true));
+    assert_eq!(f.calls("list"), 3);
+}
+
+#[test]
+fn the_version_rises_only_when_the_listing_changes() {
+    let f = fixture("snap-version");
+    f.bind("employer", "emp");
+    f.listing(vec![clean()]);
+    f.refresh(false).unwrap();
+    f.clock.advance(200_000);
+    f.refresh(false).unwrap();
+    let v = f.run("prs.version", obj(EMP)).unwrap();
+    assert_eq!(field(&v, "snapshot_version"), Value::Int(1));
+    assert_eq!(field(&v, "fetched_at"), Value::Int(205_000));
+    let mut other = clean();
+    other.title = "Changed".into();
+    f.listing(vec![other]);
+    f.clock.advance(200_000);
+    f.refresh(false).unwrap();
+    let v = f.run("prs.version", obj(EMP)).unwrap();
+    assert_eq!(field(&v, "snapshot_version"), Value::Int(2));
+}
+
+#[test]
+fn a_merge_writes_the_snapshot_through_without_listing_again() {
+    let f = fixture("snap-merge");
+    f.bind("employer", "emp");
+    f.listing(vec![clean()]);
+    f.refresh(false).unwrap();
+    f.clock.advance(1_000);
+    f.merge().expect("merged");
+    assert_eq!(f.calls("list"), 1);
+    assert_eq!(
+        f.calls("get"),
+        1,
+        "the merge still reads the live pull request"
+    );
+    f.deny.set(true);
+    let l = f.list();
+    let Value::List(rows) = field(&l, "prs") else {
+        panic!("rows")
+    };
+    assert_eq!(field(&rows[0], "state"), Value::Str("merged".into()));
+    assert!(matches!(&rows[0], Value::Object(o) if !o.contains_key("blocker")));
+    assert_eq!(field(&l, "snapshot_version"), Value::Int(2));
+    assert_eq!(
+        field(&l, "fetched_at"),
+        Value::Int(5_000),
+        "a write-through is not a fetch"
+    );
+}
+
+#[test]
+fn no_token_reaches_a_snapshot_body_or_status() {
+    let f = fixture("snap-token");
+    f.bind("employer", "emp");
+    f.sim
+        .fail_list(ReadError::Failed("denied ghp_x with Bearer y".into()));
+    f.refresh(false).expect("answer");
+    let text = f.snapshot_text();
+    assert!(text.contains("failed:"), "{text}");
+    assert!(
+        !text.contains("ghp_x") && !text.contains("Bearer y"),
+        "{text}"
+    );
+    let mut leaky = clean();
+    leaky.title = "ghp_x".into();
+    f.listing(vec![leaky]);
+    f.clock.advance(200_000);
+    let r = f.refresh(false).expect("answer");
+    assert!(matches!(field(&r, "status"), Value::Str(s) if s.starts_with("failed:")));
+    assert!(!f.snapshot_text().contains("ghp_x"));
+}
+
+#[test]
+fn rebinding_the_account_drops_the_snapshot_but_the_same_login_keeps_it() {
+    let f = fixture("snap-rebind");
+    f.sim.sign_in("emp2");
+    f.bind("employer", "emp");
+    f.listing(vec![clean()]);
+    f.refresh(false).unwrap();
+    f.bind("employer", "emp");
+    assert_eq!(f.rows().len(), 1);
+    f.bind("employer", "emp2");
+    f.deny.set(true);
+    assert_eq!(f.rows().len(), 0);
+    assert_eq!(field(&f.list(), "status"), Value::Str("never".into()));
+    f.bind("employer", "emp");
+    assert_eq!(f.rows().len(), 0, "the record is gone, not hidden");
+}
+
+#[test]
+fn starting_a_connect_drops_the_snapshot_of_that_environment() {
+    let mut f = fixture("snap-connect");
+    f.bind("employer", "emp");
+    f.listing(vec![clean()]);
+    f.refresh(false).unwrap();
+    connected(&mut f, "employer", "emp");
+    assert_eq!(field(&f.list(), "status"), Value::Str("never".into()));
 }

@@ -108,6 +108,20 @@ fn pr_props() -> Vec<Property> {
         prop("additions", "Lines added.", true, int()),
         prop("deletions", "Lines removed.", true, int()),
         prop("updated_at", "Last update.", true, s()),
+        prop(
+            "files",
+            "Paths of the changed files, at most 100.",
+            true,
+            list(s()),
+        ),
+        prop("changed_files", "Files GitHub counts.", true, int()),
+        prop(
+            "paths_truncated",
+            "More files than paths: the paths are a lower bound.",
+            true,
+            Schema::Boolean,
+        ),
+        prop("base_oid", "Base branch commit.", true, s()),
         prop("blocker", "Why it cannot be merged now.", false, s()),
         prop("blocker_message", "The same, in words.", false, s()),
     ]
@@ -232,6 +246,13 @@ fn pr_value(pr: &arbitre_prs::Pr) -> Value {
         ("additions", n(pr.additions)),
         ("deletions", n(pr.deletions)),
         ("updated_at", s(&pr.updated_at)),
+        (
+            "files",
+            Value::List(pr.files.iter().map(|f| s(f)).collect()),
+        ),
+        ("changed_files", n(pr.changed_files)),
+        ("paths_truncated", Value::Bool(pr.paths_truncated)),
+        ("base_oid", s(&pr.base_oid)),
     ];
     if pr.state == arbitre_prs::PrState::Open
         && let Some(b) = blocker(pr)
@@ -651,8 +672,55 @@ impl<S: Store> Module<S> for Prs {
                         true,
                         list(Schema::Object(pr_props())),
                     ),
+                    prop("fetched_at", "Last good fetch, ms; 0 never.", true, int()),
+                    prop(
+                        "snapshot_version",
+                        "Rises when the snapshot changes.",
+                        true,
+                        int(),
+                    ),
+                    prop("status", "never, ok or failed:<words>.", true, string(None)),
                 ],
             ),
+            descriptor(
+                "prs.version",
+                "Version, fetch time and status of the snapshot, without the rows.",
+                vec![environment()],
+                vec![
+                    prop("environment", "Environment.", true, string(None)),
+                    prop("fetched_at", "Last good fetch, ms; 0 never.", true, int()),
+                    prop(
+                        "snapshot_version",
+                        "Rises when the snapshot changes.",
+                        true,
+                        int(),
+                    ),
+                    prop("status", "never, ok or failed:<words>.", true, string(None)),
+                ],
+            ),
+            ActionDescriptor {
+                mutating: true,
+                ..descriptor(
+                    "prs.refresh",
+                    "Fetches the pull requests into the snapshot unless it is younger than the max age.",
+                    vec![
+                        environment(),
+                        prop(
+                            "force",
+                            "yes: fetch whatever the age.",
+                            false,
+                            Schema::Enum(vec!["yes".into()]),
+                        ),
+                    ],
+                    vec![
+                        prop("ran", "A fetch was made.", true, Schema::Boolean),
+                        prop("wrote", "The snapshot was written.", true, Schema::Boolean),
+                        prop("snapshot_version", "Snapshot version.", true, int()),
+                        prop("fetched_at", "Last good fetch, ms.", true, int()),
+                        prop("status", "ok or failed:<words>.", true, string(None)),
+                    ],
+                )
+            },
             pilot(descriptor(
                 "prs.merge",
                 "Merges a pull request with a merge commit.",
@@ -688,6 +756,10 @@ impl<S: Store> Module<S> for Prs {
             let env = text(&input, "environment").unwrap_or_default();
             match action {
                 "prs.list" => self.list_prs(&ctx.store, env).await,
+                "prs.version" => todo!("ST-179 T-1: version, fetched_at, status of the snapshot"),
+                "prs.refresh" => {
+                    todo!("ST-179 T-2: fetch into the snapshot, one flight per environment")
+                }
                 "prs.account.list" => self.accounts(&ctx.store).await,
                 "prs.account.connect" => {
                     self.connect
