@@ -26,7 +26,7 @@ struct Fx {
 }
 
 fn fx(tag: &str, now: u64) -> Fx {
-    let dir = std::env::temp_dir().join(format!("arbitre-forecast-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-forecast-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let store = crate::store::open(&dir.join("s.db")).expect("store");
     let agents = Agents::new(SimRepo::default(), SimForge::default()).with_data(dir.clone());
@@ -168,7 +168,7 @@ impl Fx {
             ("environment", s(environment)),
             ("repos", strs(repos)),
         ]);
-        self.foundation("arbitre.memory.project.set", input);
+        self.foundation("anvil.memory.project.set", input);
     }
 
     fn capacity(&self, environment: &str, minutes: i64) {
@@ -487,7 +487,7 @@ fn durations_are_learned_from_three_finished_stories_of_the_same_zone_and_size()
 #[test]
 fn a_module_that_is_off_gives_an_empty_answer_with_the_reason() {
     let f = fx("off", TUE_09);
-    f.foundation("arbitre.module.disable", object([("module", s("agents"))]));
+    f.foundation("anvil.module.disable", object([("module", s("agents"))]));
     let out = f.foundation(NAME, object([]));
     assert_eq!(txt(&out, "reason"), "the agents module is off: no forecast");
     assert!(rows(&out, "milestones").is_empty());

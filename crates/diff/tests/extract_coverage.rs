@@ -215,7 +215,7 @@ fn case33_uncovered_file_in_a_zoned_repo_is_high_none_declared_is_unrated() {
 
 #[test]
 fn case25_invariants_file_is_high_in_every_repository() {
-    let ds = vec![decision("c", &[".arbitre/invariants.toml"])];
+    let ds = vec![decision("c", &[".anvil/invariants.toml"])];
     let none = zones_of(&[]);
     assert_eq!(risks(ds.clone(), &none), [Risk::High]);
     let gen_all = zones_of(&[("z/zones.toml", "Gen = [\"**\"]\n")]);

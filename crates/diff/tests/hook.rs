@@ -16,7 +16,7 @@ const ZERO: &str = "0000000000000000000000000000000000000000";
 fn tmp(tag: &str) -> PathBuf {
     static N: AtomicU32 = AtomicU32::new(0);
     let p = std::env::temp_dir().join(format!(
-        "arbitre-hook-{}-{}-{tag}",
+        "anvil-hook-{}-{}-{tag}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
@@ -45,7 +45,7 @@ struct Out {
     runs: Vec<String>,
 }
 
-/// Runs the real script with `stdin`; `PATH` holds only a shim `arbitre` (absent when `exit` is `None`).
+/// Runs the real script with `stdin`; `PATH` holds only a shim `anvil` (absent when `exit` is `None`).
 /// The shim reads one line of stdin first, as a careless child would.
 fn push(stdin: &str, exit: Option<i32>) -> Out {
     let d = tmp("run");
@@ -57,7 +57,7 @@ fn push(stdin: &str, exit: Option<i32>) -> Out {
             "#!/bin/sh\nread -r _x\necho \"$@\" >> {}\nexit {code}\n",
             log.display()
         );
-        write_exec(&bin.join("arbitre"), &body);
+        write_exec(&bin.join("anvil"), &body);
         let _ = fs::remove_file(&log);
     }
     let script = d.join("pre-push");
@@ -98,7 +98,7 @@ fn exits_zero_on_every_path() {
     let input = line("refs/heads/main", SHA1);
     for exit in [Some(0), Some(3), Some(4), None] {
         let o = push(&input, exit);
-        assert_eq!(o.code, 0, "arbitre exit {exit:?}");
+        assert_eq!(o.code, 0, "anvil exit {exit:?}");
     }
     assert_eq!(push("", Some(3)).code, 0);
     assert_eq!(push("garbage without newline", None).code, 0);
@@ -110,10 +110,10 @@ fn warns_on_stderr() {
     let o = push(&input, Some(3));
     assert_eq!(
         o.stderr,
-        "arbitre: decision summary failed for 1111111 (the push goes on)\n"
+        "anvil: decision summary failed for 1111111 (the push goes on)\n"
     );
     let o = push(&input, None);
-    assert_eq!(o.stderr, "arbitre: not found, decision summary skipped\n");
+    assert_eq!(o.stderr, "anvil: not found, decision summary skipped\n");
     assert_eq!(push(&input, Some(0)).stderr, "");
 }
 

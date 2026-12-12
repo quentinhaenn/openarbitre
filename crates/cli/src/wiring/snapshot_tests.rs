@@ -16,7 +16,7 @@ const MAX: u64 = 100_000;
 fn dir(tag: &str) -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
     let d = std::env::temp_dir().join(format!(
-        "arbitre-snap-{tag}-{}-{}",
+        "anvil-snap-{tag}-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));

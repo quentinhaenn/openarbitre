@@ -40,7 +40,7 @@ fn commit(d: &Path, rel: &str, text: &str) {
 
 /// `main` holds `src/a.rs`; branch `pr` adds a public function. Returns the clone and the head.
 fn clone(tag: &str) -> (PathBuf, String) {
-    let d = std::env::temp_dir().join(format!("arbitre-st149-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-st149-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("src")).unwrap();
     git(&d, &["init", "-q", "-b", "main"]);

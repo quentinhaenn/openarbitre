@@ -22,7 +22,7 @@ const Q: &str = "[\"q\",\"personal\"]";
 fn field(cat: &str, id: &str, name: &str, v: &Value) -> LocalChange {
     LocalChange {
         record: RecordId {
-            module: "arbitre".into(),
+            module: "anvil".into(),
             category: cat.into(),
             id: id.into(),
         },

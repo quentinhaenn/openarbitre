@@ -13,7 +13,7 @@ struct Ctx {
 
 fn ctx(tag: &str) -> Ctx {
     let c = Ctx {
-        store: tmp(tag).join("arbitre.db"),
+        store: tmp(tag).join("anvil.db"),
     };
     assert_eq!(c.go(&["module", "enable", "--module", "agents"], &[]).0, 0);
     c

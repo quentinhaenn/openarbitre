@@ -19,7 +19,7 @@ struct F {
 }
 
 fn fixture(tag: &str, sim: SimLauncher) -> F {
-    let dir = std::env::temp_dir().join(format!("arbitre-story-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-story-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let repo = SimRepo::default();
     repo.add("/r", "main", "h1");

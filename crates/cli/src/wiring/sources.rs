@@ -464,7 +464,7 @@ mod tests {
     }
 
     fn fx(tag: &str) -> Fx {
-        let dir = std::env::temp_dir().join(format!("arbitre-src-{tag}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("anvil-src-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
         let store = crate::store::open(&dir.join("s.db")).expect("store");
@@ -614,7 +614,7 @@ mod tests {
         }
 
         fn signals(&self) -> Vec<String> {
-            ready(self.store.records("arbitre", "signal"))
+            ready(self.store.records("anvil", "signal"))
                 .expect("signals")
                 .iter()
                 .filter_map(|(_, s)| s.text("message"))
@@ -635,7 +635,7 @@ mod tests {
         let out = f.refresh();
         assert_eq!(Fx::n(&out, "closed"), 1);
         assert_eq!(f.stored("g1"), StoredStatus::Done);
-        let fact = ready(f.store.records("arbitre", "source")).expect("facts");
+        let fact = ready(f.store.records("anvil", "source")).expect("facts");
         let g = Facts::decode(&fact).gestures["g1"].clone();
         assert_eq!(g.closed_by, Some(1));
         assert_eq!(f.signals(), ["title g1: done outside the executor"]);
@@ -860,8 +860,8 @@ mod tests {
     fn pilot_actions_are_pilot_only_and_the_others_are_not() {
         let d = descriptors();
         let only = |n: &str| d.iter().find(|a| a.name == n).expect(n).pilot_only;
-        assert!(only("arbitre.source.suspect") && only("arbitre.source.answer"));
-        assert!(!only("arbitre.source.refresh") && !only("arbitre.source.status"));
+        assert!(only("anvil.source.suspect") && only("anvil.source.answer"));
+        assert!(!only("anvil.source.refresh") && !only("anvil.source.status"));
     }
     fn open(f: &Fx, sim: &SimForge, locator: &str) {
         let _ = f;
@@ -934,7 +934,7 @@ mod tests {
         // The `sources.budget` cap is the total across environments, not per environment.
         let f = fx("budget");
         let rec = RecordId {
-            module: "arbitre".into(),
+            module: "anvil".into(),
             category: "settings".into(),
             id: "pilot".into(),
         };

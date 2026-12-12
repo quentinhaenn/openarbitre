@@ -144,8 +144,8 @@ fn silence_after_thirty_minutes_with_its_age_row_11() {
     let w = at_now("silent");
     active(&w, "s-a");
     active(&w, "s-b");
-    sign(&w, "oa-s-a", 31 * MIN);
-    sign(&w, "oa-s-b", 29 * MIN);
+    sign(&w, "an-s-a", 31 * MIN);
+    sign(&w, "an-s-b", 29 * MIN);
     let (a, b) = (w.session_row("s-a"), w.session_row("s-b"));
     assert_eq!(
         (txt(&a, "shown"), txt(&b, "shown")),
@@ -160,9 +160,9 @@ fn silence_after_thirty_minutes_with_its_age_row_11() {
 fn the_threshold_is_exact_to_the_millisecond_row_2() {
     let w = at_now("edge");
     active(&w, "s-a");
-    sign(&w, "oa-s-a", 30 * MIN);
+    sign(&w, "an-s-a", 30 * MIN);
     assert_eq!(word(&w, "s-a"), "working");
-    sign(&w, "oa-s-a", 30 * MIN + 1);
+    sign(&w, "an-s-a", 30 * MIN + 1);
     let row = w.session_row("s-a");
     assert_eq!(txt(&row, "shown"), "silent");
     assert_eq!(num(&row, "silent_secs"), 1800);
@@ -173,7 +173,7 @@ fn no_readable_sign_or_a_future_one_is_never_silent_row_11() {
     let w = at_now("nosign");
     active(&w, "s-a");
     assert_eq!(word(&w, "s-a"), "working");
-    w.sim.set_last_sign("oa-s-a", NOW * 2);
+    w.sim.set_last_sign("an-s-a", NOW * 2);
     assert_eq!(word(&w, "s-a"), "working");
 }
 
@@ -182,7 +182,7 @@ fn only_a_running_session_reads_its_sign_row_4() {
     let w = at_now("idle");
     w.session("s-a", "c", IDLE);
     w.refresh();
-    w.sim.set_last_sign("oa-s-a", 1);
+    w.sim.set_last_sign("an-s-a", 1);
     assert_eq!(word(&w, "s-a"), "idle");
 }
 

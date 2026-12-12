@@ -105,7 +105,7 @@ struct Fx {
 fn dir(tag: &str) -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
     let d = std::env::temp_dir().join(format!(
-        "arbitre-calsnap-{tag}-{}-{}",
+        "anvil-calsnap-{tag}-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
@@ -418,7 +418,7 @@ fn the_max_age_comes_from_the_pilot_settings_for_this_action_only() {
     };
     assert_eq!(read(REFRESH), Some(Value::Int(120_000)), "the default");
     assert_eq!(read("plan.day"), None, "another action is left alone");
-    let view = ModuleStore::new(&f.store, "arbitre", Author::System, &f.clock);
+    let view = ModuleStore::new(&f.store, "anvil", Author::System, &f.clock);
     let set = (
         "settings".to_string(),
         "pilot".to_string(),

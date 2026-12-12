@@ -112,7 +112,7 @@ fn state_record_is_per_device() {
     let r = state_record(DeviceId::from_u128(0xab));
     assert_eq!(
         (r.module.as_str(), r.category.as_str()),
-        ("arbitre", "module-state")
+        ("anvil", "module-state")
     );
     assert_eq!(r.id, format!("{:032x}", 0xab));
 }
@@ -189,12 +189,12 @@ fn state_change_values() {
 #[test]
 fn catalogue_refuses_reserved_and_ill_formed_module_ids() {
     // RG-ST04-3.4; DA F-8.
-    let foundation = [action("arbitre.module.list"), action("arbitre.test.echo")];
+    let foundation = [action("anvil.module.list"), action("anvil.test.echo")];
     let refused = |id: &str, needle: &str| {
         let e = Catalog::build(&foundation, &[(id, vec![])]).expect_err(id);
         assert!(e.message.contains(needle), "{id}: {}", e.message);
     };
-    refused("arbitre", "foundation");
+    refused("anvil", "foundation");
     refused("module", "reserved");
     refused("test", "reserved");
     refused("Fake", "ill-formed");
@@ -203,7 +203,7 @@ fn catalogue_refuses_reserved_and_ill_formed_module_ids() {
     let names: Vec<_> = c.actions().iter().map(|a| a.name.as_str()).collect();
     assert_eq!(
         names,
-        ["arbitre.module.list", "arbitre.test.echo", "fake-a.put"]
+        ["anvil.module.list", "anvil.test.echo", "fake-a.put"]
     );
 }
 

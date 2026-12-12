@@ -118,10 +118,10 @@ mod tests {
         assert_eq!(
             allow_rules(),
             [
-                "mcp__arbitre__agents_epic_list",
-                "mcp__arbitre__agents_progress_list",
-                "mcp__arbitre__inbox_list",
-                "mcp__arbitre__inbox_propose"
+                "mcp__anvil__agents_epic_list",
+                "mcp__anvil__agents_progress_list",
+                "mcp__anvil__inbox_list",
+                "mcp__anvil__inbox_propose"
             ]
         );
     }
@@ -193,7 +193,7 @@ mod tests {
             let w = w.trim_end_matches('.');
             if w.starts_with("inbox.")
                 || w.starts_with("agents.")
-                || w.starts_with("arbitre.")
+                || w.starts_with("anvil.")
                 || w.starts_with("plan.")
             {
                 assert!(ALLOWED.contains(&w), "{w}");

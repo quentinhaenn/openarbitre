@@ -136,11 +136,11 @@ mod tests {
 
     #[test]
     fn exclusions_are_the_decisions_dir_and_lockfiles() {
-        assert!(excluded(".arbitre/decisions/b.toml"));
+        assert!(excluded(".anvil/decisions/b.toml"));
         assert!(excluded("Cargo.lock"));
         assert!(excluded("crates/x/Cargo.lock"));
-        assert!(!excluded(".arbitre/invariants.toml"));
-        assert!(!excluded(".arbitre/decisionsx/a.toml"));
+        assert!(!excluded(".anvil/invariants.toml"));
+        assert!(!excluded(".anvil/decisionsx/a.toml"));
     }
 
     #[test]

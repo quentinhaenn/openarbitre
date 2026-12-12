@@ -37,7 +37,7 @@ fn commit(d: &Path) {
 
 /// `main` holds a.rs, b.rs, c.rs; branch `pr` changes a.rs. Returns the repository and a cache path.
 fn fixture(tag: &str) -> (PathBuf, PathBuf) {
-    let d = std::env::temp_dir().join(format!("arbitre-st119-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-st119-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("src")).unwrap();
     git(&d, &["init", "-q", "-b", "main"]);

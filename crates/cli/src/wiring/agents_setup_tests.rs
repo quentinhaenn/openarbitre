@@ -20,7 +20,7 @@ struct F {
 }
 
 fn fixture(tag: &str) -> F {
-    let dir = std::env::temp_dir().join(format!("arbitre-setup-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-setup-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("repo/sub")).unwrap();
     let repo = std::fs::canonicalize(dir.join("repo")).unwrap();

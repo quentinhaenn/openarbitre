@@ -150,7 +150,7 @@ mod tests {
     use super::*;
 
     fn home(tag: &str) -> PathBuf {
-        let h = std::env::temp_dir().join(format!("arbitre-dirs-{tag}-{}", std::process::id()));
+        let h = std::env::temp_dir().join(format!("anvil-dirs-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&h);
         for d in ["work/api", "work/web", "work/.git", "docs"] {
             std::fs::create_dir_all(h.join(d)).expect("dir");
@@ -210,7 +210,7 @@ mod tests {
     }
 
     fn tree(tag: &str) -> PathBuf {
-        let h = std::env::temp_dir().join(format!("arbitre-repos-{tag}-{}", std::process::id()));
+        let h = std::env::temp_dir().join(format!("anvil-repos-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&h);
         for d in [
             "a/.git",

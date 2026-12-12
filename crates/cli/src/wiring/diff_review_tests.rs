@@ -56,7 +56,7 @@ struct Fx {
 }
 
 fn fx(tag: &str) -> Fx {
-    let dir = std::env::temp_dir().join(format!("arbitre-review-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-review-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let f = Fx {

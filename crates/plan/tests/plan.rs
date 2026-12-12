@@ -113,7 +113,7 @@ impl H {
         let v = ModuleStore::new(&self.store, "agents", Author::Assistant, &self.clock);
         let w = ready(v.apply_items(&[], &[op])).expect("create");
         w.iter()
-            .find(|w| w.record.module == "arbitre" && w.record.category == "item")
+            .find(|w| w.record.module == "anvil" && w.record.category == "item")
             .expect("item write")
             .record
             .id
@@ -138,7 +138,7 @@ impl H {
     /// Everything stored by the item layout and the extension, to compare before and after.
     fn snapshot(&self) -> (Records, Records) {
         let rec = |m| ready(self.view(m).records("item")).expect("records");
-        (rec("plan"), rec("arbitre"))
+        (rec("plan"), rec("anvil"))
     }
 
     fn ext_fields(&self, id: &str) -> Vec<(String, String)> {
@@ -1095,7 +1095,7 @@ impl H {
         let v = ModuleStore::new(&self.store, "agents", Author::Assistant, &self.clock);
         let w = ready(v.apply_items(&[], &[op])).expect("create");
         w.iter()
-            .find(|w| w.record.module == "arbitre" && w.record.category == "item")
+            .find(|w| w.record.module == "anvil" && w.record.category == "item")
             .expect("item write")
             .record
             .id
@@ -1130,7 +1130,7 @@ fn now_shows_the_first_playable_gesture_alone_with_the_done_hint() {
     assert_eq!(
         text(&v, "hint"),
         format!(
-            "when done: arbitre plan done --id {}; whole stack: arbitre plan list --scores yes",
+            "when done: anvil plan done --id {}; whole stack: anvil plan list --scores yes",
             &ids[1][..4]
         )
     );
@@ -1146,7 +1146,7 @@ fn now_says_when_nothing_is_playable_or_nothing_exists() {
     let v = h.now();
     assert_eq!(
         text(&v, "note"),
-        "nothing to do; add an item with arbitre plan add"
+        "nothing to do; add an item with anvil plan add"
     );
     assert_eq!(get(&v, "current"), None);
     let blocker = h.agent_blocker();
@@ -1158,7 +1158,7 @@ fn now_says_when_nothing_is_playable_or_nothing_exists() {
     assert_eq!(text(&v, "waiting"), "3 items wait on others");
     assert_eq!(
         text(&v, "hint"),
-        "list them with arbitre plan list; whole stack: arbitre plan list --scores yes"
+        "list them with anvil plan list; whole stack: anvil plan list --scores yes"
     );
     assert_eq!(get(&v, "current"), None);
     assert_eq!(get(&v, "note"), None);

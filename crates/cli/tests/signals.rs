@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use support::*;
 
 fn setup(tag: &str) -> PathBuf {
-    let store = tmp(tag).join("arbitre.db");
+    let store = tmp(tag).join("anvil.db");
     let r = run(&mut on(
         &store,
         &[],

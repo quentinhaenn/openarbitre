@@ -72,7 +72,7 @@ impl Rig {
         write_exec(&curl, FAKE_CURL, &[]);
         std::fs::write(home.join("token.json"), TOKEN).unwrap();
         std::fs::write(home.join("events.json"), EVENTS).unwrap();
-        let cfg = home.join("cfg/openarbitre");
+        let cfg = home.join("cfg/anvil");
         std::fs::create_dir_all(&cfg).unwrap();
         let mut ids: Vec<&str> = accounts.iter().map(|a| a.0).collect();
         ids.sort_unstable();
@@ -94,7 +94,7 @@ impl Rig {
     fn bind_employer(&self, account: &str) {
         let v = format!(r#"{{"employer": {{"account": "{account}", "calendars": []}}}}"#);
         std::fs::write(
-            self.home.join("cfg/openarbitre/calendar-environments.json"),
+            self.home.join("cfg/anvil/calendar-environments.json"),
             v,
         )
         .unwrap();
@@ -105,7 +105,7 @@ impl Rig {
     }
 
     fn plan(&self, observer: &Observer, extra: &[(&str, &str)], args: &[&str]) -> (Run, Json) {
-        let store = self.home.join("arbitre.db");
+        let store = self.home.join("anvil.db");
         let mut vars = observer.env();
         vars.push(("ANVIL_TEST_NOW".into(), NOW.into()));
         vars.push(("ANVIL_CURL".into(), self.curl.clone().into()));
@@ -242,7 +242,7 @@ fn an_index_naming_an_account_without_credential_is_credentials_unavailable() {
     let rig = Rig::new("cal-ghost", &[("a@example.com", REFRESH_A)]);
     std::fs::remove_file(
         rig.home
-            .join("cfg/openarbitre/calendar.google.a@example.com"),
+            .join("cfg/anvil/calendar.google.a@example.com"),
     )
     .unwrap();
     let o = Observer::start(Mode::Open);
@@ -458,7 +458,7 @@ impl Rig {
         (rig, jwt)
     }
 
-    /// `arbitre calendar <args>` with `stdin`, through the observer; a minute at most.
+    /// `anvil calendar <args>` with `stdin`, through the observer; a minute at most.
     fn calendar(&self, o: &Observer, args: &[&str], stdin: &str, extra: &[(&str, &str)]) -> Run {
         let mut c = cmd(&self.home, &[&["calendar"], args].concat());
         c.envs(o.env())
@@ -471,7 +471,7 @@ impl Rig {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let mut child = c.spawn().expect("spawn arbitre");
+        let mut child = c.spawn().expect("spawn anvil");
         let mut pipe = child.stdin.take().unwrap();
         pipe.write_all(stdin.as_bytes()).unwrap();
         drop(pipe);
@@ -489,7 +489,7 @@ impl Rig {
     }
 
     fn cfg(&self) -> PathBuf {
-        self.home.join("cfg/openarbitre")
+        self.home.join("cfg/anvil")
     }
 }
 
@@ -554,7 +554,7 @@ fn cases_35_41_44_52_p2_connect_status_disconnect_without_a_secret_in_any_output
           {"id": "d1", "start": {"date": "2026-01-16"}, "end": {"date": "2026-01-17"}, "transparency": "transparent"},
           {"id": "o1", "start": {"dateTime": "2026-01-15T13:00:00Z"}, "end": {"dateTime": "2026-01-15T14:00:00Z"},
            "attendees": [{"self": true, "responseStatus": "declined"}],
-           "extendedProperties": {"private": {"openarbitre.block": "1"}}}]}"#,
+           "extendedProperties": {"private": {"anvil.block": "1"}}}]}"#,
     )
     .unwrap();
     let r = rig.calendar(&o, &["status"], "", &[]);
@@ -643,13 +643,13 @@ fn bad_calendar_usage_is_exit_2_with_the_usage_line() {
     ] {
         let r = rig.calendar(&o, args, "", &[]);
         assert_eq!(r.code, 2, "{args:?}: {}", r.stderr);
-        assert!(r.stderr.contains("usage: arbitre calendar"), "{}", r.stderr);
+        assert!(r.stderr.contains("usage: anvil calendar"), "{}", r.stderr);
     }
 }
 
 #[test]
 fn case_51_the_catalogue_has_only_the_snapshot_calendar_actions() {
-    let store = tmp("cal-catalogue").join("arbitre.db");
+    let store = tmp("cal-catalogue").join("anvil.db");
     let mut c = support::surfaces::mcp::Client::spawn(&mut on(&store, &[], &["mcp"]));
     c.handshake();
     let r = c.rpc("tools/list", serde_json::json!({}));
@@ -672,7 +672,7 @@ fn case_51_the_catalogue_has_only_the_snapshot_calendar_actions() {
     for account_action in [
         "calendar connect",
         "calendar disconnect",
-        "arbitre.calendar",
+        "anvil.calendar",
     ] {
         assert!(!help.stdout.contains(account_action), "{}", help.stdout);
     }
@@ -704,9 +704,9 @@ fn show_rewrites_the_mirror_of_the_bindings() {
     use anvil_sqlite::{Options, SqliteStore};
     let rig = Rig::new("cal-mirror", &[("a@example.com", REFRESH_A)]);
     // Another device bound employer: the store has it, this machine's mirror does not.
-    let store = SqliteStore::open(&rig.home.join("arbitre.db"), &Options::default()).unwrap();
+    let store = SqliteStore::open(&rig.home.join("anvil.db"), &Options::default()).unwrap();
     let record = RecordId {
-        module: "arbitre".into(),
+        module: "anvil".into(),
         category: "environment".into(),
         id: "employer".into(),
     };
@@ -724,7 +724,7 @@ fn show_rewrites_the_mirror_of_the_bindings() {
     ))
     .unwrap();
     drop(store);
-    let mirror = rig.home.join("cfg/openarbitre/calendar-environments.json");
+    let mirror = rig.home.join("cfg/anvil/calendar-environments.json");
     assert!(!mirror.exists());
     let o = Observer::start(Mode::Open);
     rig.plan(&o, &[], &["environment", "show", "--json"]);

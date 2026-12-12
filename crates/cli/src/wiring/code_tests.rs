@@ -18,7 +18,7 @@ const B_RS: &str =
 
 /// A fresh directory; `repo` makes it a git repository holding crate `fx` (files tracked).
 fn dir(tag: &str, repo: bool) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("arbitre-code-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-code-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("src")).unwrap();
     if repo {
@@ -541,8 +541,8 @@ fn slice_depth_3_refused_by_the_dispatcher() {
 #[test]
 fn package_name_reads_the_quoted_value_only() {
     let toml =
-        "[workspace]\nname = \"w\"\n[package]\nversion = \"1\"\nname = \"arbitre-x\" # the crate\n";
-    assert_eq!(package_name(toml).as_deref(), Some("arbitre-x"));
+        "[workspace]\nname = \"w\"\n[package]\nversion = \"1\"\nname = \"anvil-x\" # the crate\n";
+    assert_eq!(package_name(toml).as_deref(), Some("anvil-x"));
     assert_eq!(package_name("[package]\nname.workspace = true\n"), None);
     assert_eq!(package_name("[dependencies]\nname = \"d\"\n"), None);
 }

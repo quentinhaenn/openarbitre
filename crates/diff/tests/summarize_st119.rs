@@ -37,12 +37,12 @@ fn commit(d: &Path) {
 /// `main` is clean; `pr` makes `core::bad` import `std::fs` (rule `r` violated) and changes `a::f`,
 /// which `b::g` (a file the PR does not change) calls.
 fn repo(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("arbitre-st119-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-st119-{tag}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
     fs::create_dir_all(&d).unwrap();
     git(&d, &["init", "-q", "-b", "main"]);
     put(&d, "Cargo.toml", "[package]\nname = \"fx\"\n");
-    put(&d, ".arbitre/invariants.toml", INV);
+    put(&d, ".anvil/invariants.toml", INV);
     put(&d, "src/lib.rs", "pub mod core;\npub mod a;\npub mod b;\n");
     put(&d, "src/core/mod.rs", "mod bad;\n");
     put(&d, "src/core/bad.rs", "use std::fmt;\n");

@@ -456,7 +456,7 @@ mod tests {
 
     #[test]
     fn a_timeout_kills_the_grandchild_too() {
-        let dir = std::env::temp_dir().join(format!("oa-st135-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("an-st135-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let pidfile = dir.join("pid");
         let mut cmd = Command::new("sh");

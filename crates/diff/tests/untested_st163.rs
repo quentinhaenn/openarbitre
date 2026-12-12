@@ -38,12 +38,12 @@ fn put(d: &Path, rel: &str, text: &str) {
 
 /// `main` has the pricing spec; `pr` changes `REF-01` (its hash) and leaves its test as it was.
 fn repo(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("arbitre-st163-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-st163-{tag}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
     fs::create_dir_all(&d).unwrap();
     git(&d, &["init", "-q", "-b", "main"]);
     put(&d, "Cargo.toml", "[package]\nname = \"pricing\"\n");
-    put(&d, ".arbitre/invariants.toml", INV);
+    put(&d, ".anvil/invariants.toml", INV);
     put(&d, "src/lib.rs", LIB);
     put(&d, "laws/pricing.spec", SPEC);
     git(&d, &["add", "-A"]);

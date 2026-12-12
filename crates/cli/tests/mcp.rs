@@ -1,4 +1,4 @@
-//! Acceptance of `arbitre mcp` through the binary (ST-07 T-6; matrix US-1 to US-5).
+//! Acceptance of `anvil mcp` through the binary (ST-07 T-6; matrix US-1 to US-5).
 
 mod support;
 
@@ -14,7 +14,7 @@ use support::*;
 type Vars = Vec<(OsString, OsString)>;
 
 fn enabled(tag: &str) -> PathBuf {
-    let store = tmp(tag).join("arbitre.db");
+    let store = tmp(tag).join("anvil.db");
     cli(&store, &["module", "enable", "--module", "fake-a"]);
     store
 }
@@ -51,11 +51,11 @@ fn authors(store: &Path) -> Vec<Author> {
 #[test]
 fn initialize_negotiates_and_names_the_server() {
     // US-1: handshake.
-    let store = tmp("mcp-init").join("arbitre.db");
+    let store = tmp("mcp-init").join("anvil.db");
     let mut c = Client::spawn(&mut on(&store, &[], &["mcp"]));
     let r = c.rpc("initialize", json!({"protocolVersion": "2024-11-05"}));
     assert_eq!(r["result"]["protocolVersion"], "2024-11-05");
-    assert_eq!(r["result"]["serverInfo"]["name"], "arbitre");
+    assert_eq!(r["result"]["serverInfo"]["name"], "anvil");
     assert_eq!(r["result"]["capabilities"], json!({"tools": {}}));
     let r = c.rpc("initialize", json!({"protocolVersion": "1999-01-01"}));
     assert_eq!(r["result"]["protocolVersion"], "2025-06-18");
@@ -67,12 +67,12 @@ fn initialize_negotiates_and_names_the_server() {
 #[test]
 fn list_on_an_absent_store_creates_nothing_and_hides_pilot_and_mcp() {
     // US-1, P-12, INV-ST07-1, INV-ST07-6.
-    let store = tmp("mcp-list").join("arbitre.db");
+    let store = tmp("mcp-list").join("anvil.db");
     let mut c = start(&store, &vec![]);
     let r = c.rpc("tools/list", json!({}));
     let tools = r["result"]["tools"].as_array().expect("tools");
     let names: Vec<_> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert!(names.contains(&"arbitre_module_list"), "{names:?}");
+    assert!(names.contains(&"anvil_module_list"), "{names:?}");
     assert!(
         names
             .iter()
@@ -81,14 +81,14 @@ fn list_on_an_absent_store_creates_nothing_and_hides_pilot_and_mcp() {
     );
     let t = tools
         .iter()
-        .find(|t| t["name"] == "arbitre_module_list")
+        .find(|t| t["name"] == "anvil_module_list")
         .unwrap();
     assert_eq!(t["annotations"]["readOnlyHint"], true);
     assert_eq!(t["inputSchema"]["type"], "object");
     assert!(t["description"].as_str().is_some_and(|d| !d.is_empty()));
     let w = tools
         .iter()
-        .find(|t| t["name"] == "arbitre_test_write")
+        .find(|t| t["name"] == "anvil_test_write")
         .unwrap();
     assert_eq!(w["annotations"]["readOnlyHint"], false);
     c.close();
@@ -100,7 +100,7 @@ fn list_on_an_absent_store_creates_nothing_and_hides_pilot_and_mcp() {
 #[test]
 fn enabled_state_is_read_at_each_request() {
     // US-1, PROP-ST07-2, RG-ST07-2.5: disabled then enabled by the CLI while the server runs.
-    let store = tmp("mcp-live").join("arbitre.db");
+    let store = tmp("mcp-live").join("anvil.db");
     let mut c = start(&store, &vec![]);
     assert!(!c.tools().iter().any(|t| t == "fake-a_put"));
     let r = c.call("fake-a_put", json!({"key": "k", "value": "v"}));
@@ -126,7 +126,7 @@ fn enabled_state_is_read_at_each_request() {
 #[test]
 fn pilot_only_by_name_is_refused_unless_the_module_is_disabled() {
     // RG-ST07-2.5, P-11.
-    let store = tmp("mcp-pilot").join("arbitre.db");
+    let store = tmp("mcp-pilot").join("anvil.db");
     let mut c = start(&store, &vec![]);
     let r = c.call("fake-a_approve", json!({"key": "k"}));
     assert_eq!(error_id(&r), ("module_not_enabled", 4));
@@ -141,7 +141,7 @@ fn pilot_only_by_name_is_refused_unless_the_module_is_disabled() {
 #[test]
 fn a_session_cannot_call_the_inbox_gestures() {
     // ST-94: triage, edit, accept, dismiss and delete are pilot gestures.
-    let store = tmp("mcp-inbox-pilot").join("arbitre.db");
+    let store = tmp("mcp-inbox-pilot").join("anvil.db");
     let mut c = start(&store, &vec![]);
     let before = snapshot(&store).0.len();
     for (tool, args) in [
@@ -190,9 +190,9 @@ fn protocol_errors_and_a_panic_do_not_stop_the_server() {
     assert_eq!(c.rpc("resources/list", json!({}))["error"]["code"], -32601);
     c.send(&json!(5));
     assert_eq!(c.recv()["error"]["code"], -32600);
-    let r = c.call("arbitre_test_panic", json!({}));
+    let r = c.call("anvil_test_panic", json!({}));
     assert_eq!(error_id(&r), ("internal_error", 3));
-    let r = c.call("arbitre_test_noisy", json!({}));
+    let r = c.call("anvil_test_noisy", json!({}));
     assert_eq!(r["isError"], false);
     let (code, rest, err) = c.close();
     assert_eq!((code, rest.as_str()), (0, ""));
@@ -204,7 +204,7 @@ fn protocol_errors_and_a_panic_do_not_stop_the_server() {
 
 #[test]
 fn a_line_that_is_not_json_is_a_parse_error_with_a_null_id() {
-    let store = tmp("mcp-parse").join("arbitre.db");
+    let store = tmp("mcp-parse").join("anvil.db");
     let mut c = start(&store, &vec![]);
     c.send_raw("not json");
     let r = c.recv();
@@ -290,9 +290,9 @@ fn caller_comes_from_the_environment_only() {
         (None, json!({})),
     ] {
         let mut c = start(&store, &session(v));
-        let r = c.call("arbitre_test_caller", json!({}));
+        let r = c.call("anvil_test_caller", json!({}));
         assert_eq!(doc(&r)["data"], want);
-        let r = c.call("arbitre_test_caller", json!({"caller": "spoof"}));
+        let r = c.call("anvil_test_caller", json!({"caller": "spoof"}));
         assert_eq!(error_id(&r), ("unknown_option", 2));
         c.close();
     }
@@ -301,11 +301,11 @@ fn caller_comes_from_the_environment_only() {
         start(&store, &session(Some("two"))),
     );
     assert_eq!(
-        doc(&a.call("arbitre_test_caller", json!({})))["data"]["caller"],
+        doc(&a.call("anvil_test_caller", json!({})))["data"]["caller"],
         "one"
     );
     assert_eq!(
-        doc(&b.call("arbitre_test_caller", json!({})))["data"]["caller"],
+        doc(&b.call("anvil_test_caller", json!({})))["data"]["caller"],
         "two"
     );
     a.close();
@@ -353,7 +353,7 @@ fn store_flag_and_environment_locate_the_store() {
 #[test]
 fn an_unreadable_store_is_an_error_with_the_cli_id() {
     // US-5, RG-ST07-1.1.
-    let store = tmp("mcp-bad").join("arbitre.db");
+    let store = tmp("mcp-bad").join("anvil.db");
     std::fs::write(&store, "not a store").unwrap();
     let mut c = start(&store, &vec![]);
     let r = c.rpc("tools/list", json!({}));
@@ -382,9 +382,9 @@ fn a_network_action_fails_as_on_the_cli_with_no_attempt_from_the_server() {
 fn mcp_arguments() {
     // P-14.
     let home = tmp("mcp-argv");
-    let help = arbitre(&home, &["mcp", "--help"]);
+    let help = anvil(&home, &["mcp", "--help"]);
     assert!(
-        help.code == 0 && help.stdout.starts_with("Usage: arbitre mcp"),
+        help.code == 0 && help.stdout.starts_with("Usage: anvil mcp"),
         "{}",
         help.stdout
     );
@@ -394,7 +394,7 @@ fn mcp_arguments() {
         &["mcp", "--version"],
         &["mcp", "--store"],
     ] {
-        let r = arbitre(&home, bad);
+        let r = anvil(&home, bad);
         assert_eq!((r.code, r.stdout.as_str()), (2, ""), "{bad:?}");
     }
 }

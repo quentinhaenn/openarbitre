@@ -280,7 +280,7 @@ mod tests {
     }
 
     fn fx(tag: &str) -> Fx {
-        let dir = std::env::temp_dir().join(format!("arbitre-pilot-{tag}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("anvil-pilot-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
         Fx {
@@ -363,10 +363,10 @@ mod tests {
         // Matrix US-9 row 5; US-6 row 6 (the creator is not in the build).
         let f = fx("done");
         f.item("ghost", "a", &[]);
-        let first = f.run("arbitre.item.done", &[("id", "a")]).expect("done");
+        let first = f.run("anvil.item.done", &[("id", "a")]).expect("done");
         assert_eq!(status(&first), ("done", true));
         let n = f.writes();
-        let again = f.run("arbitre.item.done", &[("id", "a")]).expect("again");
+        let again = f.run("anvil.item.done", &[("id", "a")]).expect("again");
         assert_eq!(status(&again), ("done", false));
         assert_eq!(f.writes(), n);
     }
@@ -374,11 +374,11 @@ mod tests {
     #[test]
     fn done_refuses_unknown_and_deleted() {
         let f = fx("done-bad");
-        let e = f.run("arbitre.item.done", &[("id", "nope")]).unwrap_err();
+        let e = f.run("anvil.item.done", &[("id", "nope")]).unwrap_err();
         assert_eq!(e.id(), "item_not_found");
         f.item("ghost", "a", &[]);
         f.delete("ghost", "a");
-        let e = f.run("arbitre.item.done", &[("id", "a")]).unwrap_err();
+        let e = f.run("anvil.item.done", &[("id", "a")]).unwrap_err();
         assert_eq!(e.id(), "status_final");
     }
 
@@ -387,13 +387,13 @@ mod tests {
         // D-6.
         let f = fx("reopen");
         f.item("ghost", "a", &[]);
-        f.run("arbitre.item.done", &[("id", "a")]).expect("done");
+        f.run("anvil.item.done", &[("id", "a")]).expect("done");
         let r = f
-            .run("arbitre.item.reopen", &[("id", "a")])
+            .run("anvil.item.reopen", &[("id", "a")])
             .expect("reopen");
         assert_eq!(status(&r), ("active", true));
         f.delete("ghost", "a");
-        let e = f.run("arbitre.item.reopen", &[("id", "a")]).unwrap_err();
+        let e = f.run("anvil.item.reopen", &[("id", "a")]).unwrap_err();
         assert_eq!(e.id(), "status_final");
     }
 
@@ -403,19 +403,19 @@ mod tests {
         let f = fx("choose");
         f.item("ghost", "d", &[("a", "Yes"), ("b", "No")]);
         let bad = [("id", "d"), ("option", "c")];
-        let e = f.run("arbitre.item.choose", &bad).unwrap_err();
+        let e = f.run("anvil.item.choose", &bad).unwrap_err();
         assert_eq!(e.id(), "option_invalid");
-        let ok = f.run("arbitre.item.choose", &[("id", "d"), ("option", "b")]);
+        let ok = f.run("anvil.item.choose", &[("id", "d"), ("option", "b")]);
         assert_eq!(text(&ok.expect("chosen"), "chosen"), Some("b"));
         let list = f
-            .run("arbitre.item.reopen", &[("id", "d")])
+            .run("anvil.item.reopen", &[("id", "d")])
             .expect("reopen");
         assert_eq!(status(&list), ("active", true));
     }
 
     fn setting(f: &Fx, key: &str) -> Option<String> {
         let rec = RecordId {
-            module: "arbitre".into(),
+            module: "anvil".into(),
             category: "settings".into(),
             id: "pilot".into(),
         };
@@ -426,15 +426,15 @@ mod tests {
     #[test]
     fn settings_set_writes_the_canonical_json() {
         let f = fx("settings");
-        let set = |k: &str, v: &str| f.run("arbitre.settings.set", &[("key", k), ("value", v)]);
+        let set = |k: &str, v: &str| f.run("anvil.settings.set", &[("key", k), ("value", v)]);
         assert_eq!(
-            text(&set("arbitre.max-age", "5").expect("set"), "key"),
-            Some("arbitre.max-age")
+            text(&set("anvil.max-age", "5").expect("set"), "key"),
+            Some("anvil.max-age")
         );
-        assert_eq!(setting(&f, "arbitre.max-age").as_deref(), Some("5"));
-        set("arbitre.theme", "{\"b\": 1, \"a\": 2}").expect("object");
+        assert_eq!(setting(&f, "anvil.max-age").as_deref(), Some("5"));
+        set("anvil.theme", "{\"b\": 1, \"a\": 2}").expect("object");
         assert_eq!(
-            setting(&f, "arbitre.theme").as_deref(),
+            setting(&f, "anvil.theme").as_deref(),
             Some("{\"a\":2,\"b\":1}")
         );
         if cfg!(feature = "test-actions") {
@@ -444,15 +444,15 @@ mod tests {
 
     #[test]
     fn settings_set_takes_the_snake_name_the_ui_sends_for_the_window_minutes() {
-        // ST-90: gate and presence read `arbitre.presence_minutes`; the name grammar refused it.
+        // ST-90: gate and presence read `anvil.presence_minutes`; the name grammar refused it.
         let f = fx("settings-snake");
         f.run(
-            "arbitre.settings.set",
-            &[("key", "arbitre.presence_minutes"), ("value", "30")],
+            "anvil.settings.set",
+            &[("key", "anvil.presence_minutes"), ("value", "30")],
         )
         .expect("set");
         assert_eq!(
-            setting(&f, "arbitre.presence_minutes").as_deref(),
+            setting(&f, "anvil.presence_minutes").as_deref(),
             Some("30")
         );
     }
@@ -465,14 +465,14 @@ mod tests {
         for (k, v) in [
             ("x", "1"),
             ("nobody.x", "1"),
-            ("arbitre.", "1"),
-            ("arbitre.Bad", "1"),
-            ("arbitre.x.y", "1"),
-            ("arbitre.x", "not json"),
-            ("arbitre.x__y", "1"),
+            ("anvil.", "1"),
+            ("anvil.Bad", "1"),
+            ("anvil.x.y", "1"),
+            ("anvil.x", "not json"),
+            ("anvil.x__y", "1"),
         ] {
             let e = f
-                .run("arbitre.settings.set", &[("key", k), ("value", v)])
+                .run("anvil.settings.set", &[("key", k), ("value", v)])
                 .unwrap_err();
             assert_eq!(e.id(), "setting_invalid", "{k} {v}");
         }
@@ -488,10 +488,10 @@ mod tests {
         let n = f.writes();
         for id in ["ph-0123", "cl-c-1"] {
             for (name, kv) in [
-                ("arbitre.item.done", vec![("id", id)]),
-                ("arbitre.item.reopen", vec![("id", id)]),
+                ("anvil.item.done", vec![("id", id)]),
+                ("anvil.item.reopen", vec![("id", id)]),
                 (
-                    "arbitre.item.choose",
+                    "anvil.item.choose",
                     vec![("id", id), ("option", "validate")],
                 ),
             ] {
@@ -501,7 +501,7 @@ mod tests {
         }
         assert_eq!(f.writes(), n, "a refusal writes nothing");
         f.item("ghost", "pho", &[]);
-        f.run("arbitre.item.done", &[("id", "pho")])
+        f.run("anvil.item.done", &[("id", "pho")])
             .expect("an id that only looks alike is free");
     }
 
@@ -540,7 +540,7 @@ mod tests {
     }
 
     fn answer(f: &Fx, id: &str, option: &str) -> Result<Value, ActionError> {
-        f.run("arbitre.item.answer", &[("id", id), ("option", option)])
+        f.run("anvil.item.answer", &[("id", id), ("option", option)])
     }
 
     fn day(d: &str) -> String {
@@ -619,10 +619,10 @@ mod tests {
         f.item("ghost", "plan-q-look", &[("a", "Yes")]);
         let n = f.writes();
         for (name, kv) in [
-            ("arbitre.item.done", vec![("id", "plan-q-a")]),
-            ("arbitre.item.reopen", vec![("id", "plan-q-a")]),
+            ("anvil.item.done", vec![("id", "plan-q-a")]),
+            ("anvil.item.reopen", vec![("id", "plan-q-a")]),
             (
-                "arbitre.item.choose",
+                "anvil.item.choose",
                 vec![("id", "plan-q-a"), ("option", "plan:2099-01-01")],
             ),
         ] {
@@ -630,7 +630,7 @@ mod tests {
             assert_eq!(e.id(), "use_item_answer", "{name}");
         }
         assert_eq!(f.writes(), n);
-        f.run("arbitre.item.done", &[("id", "plan-q-look")])
+        f.run("anvil.item.done", &[("id", "plan-q-look")])
             .expect("an id that only looks alike, from another creator, is free");
     }
 
@@ -639,7 +639,7 @@ mod tests {
         // ST-13 case 47: the author check is the dispatcher's (`execute` alone never runs it)
         let a = descriptors()
             .into_iter()
-            .find(|a| a.name == "arbitre.item.answer")
+            .find(|a| a.name == "anvil.item.answer")
             .expect("declared");
         assert!(a.pilot_only && a.mutating);
         for author in [Author::CliUser, Author::Assistant] {

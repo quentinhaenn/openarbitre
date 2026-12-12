@@ -40,7 +40,7 @@ fn creator_texts() {
     for (c, s) in [
         (module("plan"), "plan"),
         (Creator::User, "user"),
-        (Creator::Foundation, "arbitre"),
+        (Creator::Foundation, "anvil"),
         (Creator::Source("jira".into()), "source:jira"),
     ] {
         assert_eq!((c.as_text().as_str(), Creator::parse(s)), (s, Some(c)));

@@ -1,4 +1,4 @@
-//! OpenArbitre checks itself (RG-ST22-5.2, matrix US-5 rows 2 and 3): the real listing, with one
+//! Anvil checks itself (RG-ST22-5.2, matrix US-5 rows 2 and 3): the real listing, with one
 //! file's content overridden through the snapshot. The checkout itself is never edited.
 
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ use anvil_diff::{Report, check_snapshot, readers};
 const CORE_LIB: &str = "crates/core/src/lib.rs";
 const DIFF_LIB: &str = "crates/diff/src/lib.rs";
 
-/// The rule the follow-up PR adds to `.arbitre/invariants.toml`, inline so this test does not
+/// The rule the follow-up PR adds to `.anvil/invariants.toml`, inline so this test does not
 /// depend on it.
 const NEVER_EXITS: &str = "format = 1\n\n[[invariant]]\nname = \"diff-never-exits\"\ndescription = \"The diff check never ends the process itself.\"\nfrom = \"rust:anvil_diff\"\nnever_calls = [\"rust:std::process::exit\"]\n";
 

@@ -35,7 +35,7 @@ fn fresh(tag: &str) -> W {
 }
 
 fn w_with(tag: &str, sim: SimLauncher) -> W {
-    let dir = std::env::temp_dir().join(format!("arbitre-wake-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-wake-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     W {
         store: crate::store::open(&dir.join("s.db")).expect("store"),
@@ -130,7 +130,7 @@ impl W {
     fn session(&self, id: &str, chantier: &str, words: (&str, &str, &str)) -> String {
         let copy = self.dir.join("work").join(chantier).join(id);
         std::fs::create_dir_all(&copy).unwrap();
-        let name = format!("oa-{id}");
+        let name = format!("an-{id}");
         let spec = LaunchSpec {
             name: name.clone(),
             copy: copy.display().to_string(),
@@ -368,7 +368,7 @@ fn w2_unknown() -> W {
 fn a_lost_session_the_tool_still_knows_is_woken_row_22() {
     let w = w("resume-lost");
     let r = w.session("s-a", "c", IDLE);
-    w.sim.vanish("oa-s-a", 0);
+    w.sim.vanish("an-s-a", 0);
     w.refresh();
     assert_eq!(txt(&w.session_row("s-a"), "state"), "not_found");
     let out = w.call("agents.session.resume", &[("id", "s-a")]).unwrap();
@@ -412,7 +412,7 @@ fn the_cap_the_phase_the_copy_and_the_prompt_refuse_before_the_tool_rows_25_27_2
     );
     // the cap counts the others: one live of two leaves room
     w.set("s-c", "state", "stopped");
-    w.sim.script("oa-s-c", 0, "", "stopped", "");
+    w.sim.script("an-s-c", 0, "", "stopped", "");
     w.refresh();
     w.call("agents.session.resume", &[("id", "s-a")]).unwrap();
     // a prompt that starts with `-`
@@ -515,7 +515,7 @@ fn unlinked_lists_the_tools_sessions_in_the_copy_that_no_record_claims_row_32() 
     let w = w("unlinked");
     w.session("s-a", "c", STOPPED);
     let copy = w.field("session", "s-a", "copy");
-    let extra = candidate(&w, "oa-other", &copy);
+    let extra = candidate(&w, "an-other", &copy);
     candidate(&w, "elsewhere", "/somewhere/else");
     w.session("s-b", "c", BUSY);
     let out = w.call("agents.session.unlinked", &[("id", "s-a")]).unwrap();
@@ -523,7 +523,7 @@ fn unlinked_lists_the_tools_sessions_in_the_copy_that_no_record_claims_row_32() 
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(
         (txt(&rows[0], "tool_ref"), txt(&rows[0], "name")),
-        (extra, "oa-other".into())
+        (extra, "an-other".into())
     );
     assert_eq!(
         refused(w.call("agents.session.unlinked", &[("id", "s-x")])),
@@ -537,7 +537,7 @@ fn the_pilot_attaches_a_conversation_and_the_rules_hold_rows_33_to_36() {
     let old = w.session("s-a", "c", STOPPED);
     w.refresh();
     let copy = w.field("session", "s-a", "copy");
-    let new = candidate(&w, "oa-other", &copy);
+    let new = candidate(&w, "an-other", &copy);
     // a reference the tool does not list, a claimed one
     assert_eq!(
         refused(w.call(
@@ -619,11 +619,11 @@ fn a_go_on_an_idle_session_is_queued_stopped_and_woken_with_the_text_row_39() {
     let key = txt(&rows[0], "id");
     assert!(key.starts_with("push-") && key.len() == 21, "{key}");
     assert_eq!(w.sim.stopped(), vec![r.clone()]);
-    let text = format!("OpenArbitre: {GO_TEXT} [{key}]");
+    let text = format!("Anvil: {GO_TEXT} [{key}]");
     assert_eq!(w.sim.resumed(), vec![(r.clone(), Some(text))]);
     assert_eq!(
         txt(&rows[0], "text"),
-        format!("OpenArbitre: {GO_TEXT} [{key}]")
+        format!("Anvil: {GO_TEXT} [{key}]")
     );
     // settled: the reference is the same, the session runs again, nothing is reserved
     assert_eq!(w.field("session", "s-a", "tool_ref"), r);
@@ -649,7 +649,7 @@ fn a_chosen_option_and_a_note_sent_back_wake_a_stopped_session_rows_40_54() {
     let key = txt(&rows[0], "id");
     assert_eq!(
         txt(&rows[0], "text"),
-        format!("OpenArbitre: the pilot chose option b (production) on gesture g-2. [{key}]")
+        format!("Anvil: the pilot chose option b (production) on gesture g-2. [{key}]")
     );
     assert!(
         w.sim.stopped().is_empty(),
@@ -657,7 +657,7 @@ fn a_chosen_option_and_a_note_sent_back_wake_a_stopped_session_rows_40_54() {
     );
     assert_eq!(w.sim.resumed().len(), 1);
     // a second session, a note sent back
-    w.sim.script("oa-s-a", 0, "", "stopped", "");
+    w.sim.script("an-s-a", 0, "", "stopped", "");
     w.sim.stop(&r).unwrap();
     w.session("s-b", "d", STOPPED);
     w.gesture("g-3", "s-b", Recipient::Agent, &[]);
@@ -671,7 +671,7 @@ fn a_chosen_option_and_a_note_sent_back_wake_a_stopped_session_rows_40_54() {
     assert_eq!(rows.len(), 1);
     assert!(
         txt(&rows[0], "text")
-            .starts_with("OpenArbitre: the pilot sent gesture g-3 back: redo it. ["),
+            .starts_with("Anvil: the pilot sent gesture g-3 back: redo it. ["),
         "{}",
         txt(&rows[0], "text")
     );
@@ -684,7 +684,7 @@ fn a_busy_session_waits_and_is_delivered_when_idle_rows_41_42_43() {
     w.session("s-b", "d", ("waiting", "blocked", "permission prompt"));
     w.session("s-c", "e", IDLE);
     w.session("s-d", "f", IDLE);
-    w.sim.vanish("oa-s-d", 0);
+    w.sim.vanish("an-s-d", 0);
     w.session("s-e", "g", ("weird", "", ""));
     for (i, s) in ["s-a", "s-b", "s-d", "s-e"].iter().enumerate() {
         w.go(&format!("g-{i}"), s, 1);
@@ -698,7 +698,7 @@ fn a_busy_session_waits_and_is_delivered_when_idle_rows_41_42_43() {
     );
     assert_eq!((w.sim.stopped(), w.sim.resumed()), (vec![], vec![]));
     // the busy one turns idle: delivered at the next tick, the others still wait
-    w.sim.script("oa-s-a", 0, "idle", "done", "");
+    w.sim.script("an-s-a", 0, "idle", "done", "");
     w.refresh();
     let done: Vec<_> = w
         .pushes()
@@ -714,7 +714,7 @@ fn idle_at_the_poll_and_busy_at_the_fresh_read_is_never_stopped_row_44() {
     let w = w("fresh-read");
     w.session("s-a", "c", IDLE);
     // read 1 is the poll (idle), read 2 the fresh one before the stop (busy)
-    w.sim.script_after_reads("oa-s-a", 2, "busy", "blocked", "");
+    w.sim.script_after_reads("an-s-a", 2, "busy", "blocked", "");
     w.go("g-1", "s-a", 1);
     w.refresh();
     assert!(
@@ -854,7 +854,7 @@ fn a_free_message_is_queued_checked_and_delivered_rows_51_52() {
         vec![(
             r,
             Some(format!(
-                "OpenArbitre: message from the pilot: hello [{key}]"
+                "Anvil: message from the pilot: hello [{key}]"
             ))
         )]
     );
@@ -961,14 +961,14 @@ fn the_stop_of_a_push_ignores_the_go_authorized_in_that_copy_row_59() {
 fn a_pending_push_is_delivered_once_the_session_is_attached_row_60() {
     let w = w("attach-deliver");
     w.session("s-a", "c", STOPPED);
-    w.sim.vanish("oa-s-a", 0);
+    w.sim.vanish("an-s-a", 0);
     w.refresh();
     w.call(SEND, &[("id", "s-a"), ("text", "hi")]).unwrap();
     w.refresh();
     assert_eq!(txt(&w.pushes()[0], "state"), "pending");
     let copy = w.field("session", "s-a", "copy");
-    let new = candidate(&w, "oa-other", &copy);
-    w.sim.script("oa-other", 0, "idle", "done", "");
+    let new = candidate(&w, "an-other", &copy);
+    w.sim.script("an-other", 0, "idle", "done", "");
     w.call(
         "agents.session.attach",
         &[("id", "s-a"), ("tool_ref", &new)],
@@ -1014,7 +1014,7 @@ fn a_delivered_answer_is_not_delivered_again_by_the_next_scan_row_47() {
     w.go("g-1", "s-a", 1);
     w.refresh();
     // the session is idle again; the scan sees the same go
-    w.sim.script("oa-s-a", 0, "idle", "done", "");
+    w.sim.script("an-s-a", 0, "idle", "done", "");
     w.refresh();
     w.refresh();
     assert_eq!(w.sim.resumed().len(), 1);
@@ -1126,7 +1126,7 @@ fn a_note_is_stored_queued_for_the_submitter_and_delivered_cases_33_34_42() {
     );
     assert_eq!(plan_state(&w), "in_progress");
     let text = format!(
-        "OpenArbitre: message from the pilot: changes requested on the plan phase of c: tighten T-2 [{key}]"
+        "Anvil: message from the pilot: changes requested on the plan phase of c: tighten T-2 [{key}]"
     );
     let rows = w.pushes();
     assert_eq!(rows.len(), 1);
@@ -1252,7 +1252,7 @@ fn the_note_goes_to_the_orchestrator_of_the_project_and_not_to_the_submitter() {
     assert_eq!((rows.len(), txt(&rows[0], "session")), (1, "s-o".into()));
     w.refresh();
     let text = format!(
-        "OpenArbitre: message from the pilot: changes requested on the plan phase of c: tighten T-2 [{key}]"
+        "Anvil: message from the pilot: changes requested on the plan phase of c: tighten T-2 [{key}]"
     );
     assert_eq!(w.sim.resumed(), vec![(orch, Some(text))]);
     assert!(w.sim.resumed().iter().all(|(r, _)| *r != sub));

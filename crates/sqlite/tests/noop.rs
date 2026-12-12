@@ -130,7 +130,7 @@ fn index_version_bump_rebuilds_on_open() {
         let s = open(&path);
         let field = |cat: &str, name: &str, v: &str| LocalChange {
             record: anvil_core::RecordId {
-                module: "arbitre".into(),
+                module: "anvil".into(),
                 category: cat.into(),
                 id: "a".into(),
             },

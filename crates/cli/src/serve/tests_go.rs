@@ -167,7 +167,7 @@ struct Fx {
 }
 
 fn dir(tag: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("arbitre-go-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-go-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
@@ -1167,7 +1167,7 @@ fn removing_an_authenticator_needs_the_secret() {
 #[test]
 fn a_non_pilot_action_on_the_pilot_route_is_refused() {
     let f = Fx::enrolled_open("nonpilot");
-    let r = post(&f, "pilot/arbitre.item.list", r#"{"input":{}}"#);
+    let r = post(&f, "pilot/anvil.item.list", r#"{"input":{}}"#);
     assert_eq!(r.id(), "not_pilot_action");
     assert!(calls().is_empty());
 }
@@ -1227,8 +1227,8 @@ fn the_window_duration_takes_whole_minutes_in_limits() {
     let set = |v: &str| {
         post(
             &f,
-            "pilot/arbitre.settings.set",
-            &format!(r#"{{"input":{{"key":"arbitre.presence_minutes","value":"{v}"}}}}"#),
+            "pilot/anvil.settings.set",
+            &format!(r#"{{"input":{{"key":"anvil.presence_minutes","value":"{v}"}}}}"#),
         )
     };
     for bad in ["0", "481", "x", "030", "1.5", "-1"] {
@@ -1245,14 +1245,14 @@ fn the_stored_duration_applies_to_the_next_opening() {
     let f = Fx::enrolled_open("stored");
     let store = SqliteStore::open(&f.ctx.store, &Options::default()).unwrap();
     let rec = anvil_core::RecordId {
-        module: "arbitre".into(),
+        module: "anvil".into(),
         category: "settings".into(),
         id: "pilot".into(),
     };
     let write = |v: &str| {
         let c = anvil_core::LocalChange {
             record: rec.clone(),
-            change: anvil_core::Change::field("arbitre.presence_minutes", v.as_bytes()),
+            change: anvil_core::Change::field("anvil.presence_minutes", v.as_bytes()),
             author: Author::UiUser,
         };
         block_on(store.apply_local(NOW, &[c])).unwrap().unwrap();
@@ -1458,7 +1458,7 @@ fn a_completed_ci_run_passes() {
     assert_eq!(f.go("").json["ok"], true);
 }
 
-const CHOOSE: &str = "pilot/arbitre.item.choose";
+const CHOOSE: &str = "pilot/anvil.item.choose";
 
 fn choose_body(version: u64) -> String {
     format!(
@@ -1479,7 +1479,7 @@ fn choose_on_a_decision_rereads_the_object() {
 fn choose_on_an_unmoved_object_passes() {
     let f = Fx::enrolled_open("choose-same");
     assert_eq!(post(&f, CHOOSE, &choose_body(7)).json["ok"], true);
-    assert_eq!(calls(), ["arbitre.item.choose"]);
+    assert_eq!(calls(), ["anvil.item.choose"]);
 }
 
 #[test]
@@ -1620,8 +1620,8 @@ fn api_as(f: &Fx, method: &str, url: &str, body: &str, extra: impl Fn(&mut Req))
     CALLS.with(|c| c.borrow().last().expect("a call").1.clone())
 }
 
-const READ: &str = "/api/arbitre.test.read";
-const WRITE: &str = "/api/arbitre.test.write";
+const READ: &str = "/api/anvil.test.read";
+const WRITE: &str = "/api/anvil.test.write";
 
 #[test]
 fn a_page_call_with_the_window_secret_is_pilot() {
@@ -1680,7 +1680,7 @@ fn the_pilot_route_and_its_reads_run_as_pilot_without_the_page_reading_rule() {
     });
 }
 
-/// The real dispatcher, as `arbitre serve` wires it.
+/// The real dispatcher, as `anvil serve` wires it.
 fn real(f: &Fx, method: &str, url: &str, body: &str, extra: impl Fn(&mut Req)) -> Resp {
     let mut req = Req {
         method: method.into(),

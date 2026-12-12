@@ -220,15 +220,15 @@ mod tests {
         assert_eq!(
             names(&|a| a.pilot_only),
             [
-                "arbitre.memory.project.set",
-                "arbitre.memory.project.remove"
+                "anvil.memory.project.set",
+                "anvil.memory.project.remove"
             ]
         );
         assert_eq!(
             names(&|a| a.mutating),
             [
-                "arbitre.memory.project.set",
-                "arbitre.memory.project.remove"
+                "anvil.memory.project.set",
+                "anvil.memory.project.remove"
             ]
         );
     }

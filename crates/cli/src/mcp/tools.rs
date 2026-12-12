@@ -50,7 +50,7 @@ mod tests {
     #[test]
     fn literal_names() {
         assert_eq!(tool_name("fake-a.put"), "fake-a_put");
-        assert_eq!(tool_name("arbitre.module.list"), "arbitre_module_list");
+        assert_eq!(tool_name("anvil.module.list"), "anvil_module_list");
     }
 
     #[test]

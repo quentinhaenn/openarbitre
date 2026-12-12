@@ -293,7 +293,7 @@ mod tests {
     fn a_watch_that_cannot_be_set_up_is_an_error_not_a_silent_poll() {
         // matrix US-2 row 12
         let r = spawn(
-            Path::new("/nonexistent-arbitre-dir/a.db"),
+            Path::new("/nonexistent-anvil-dir/a.db"),
             Arc::default(),
             Arc::default(),
         );

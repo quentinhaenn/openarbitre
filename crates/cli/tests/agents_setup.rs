@@ -1,4 +1,4 @@
-//! ST-78 RG-78-3: a proven session of role `setup` reaches six actions through `arbitre mcp`, and
+//! ST-78 RG-78-3: a proven session of role `setup` reaches six actions through `anvil mcp`, and
 //! only those (deny by default). The launch, trust and confinement are in the unit tests of
 //! `agents_setup.rs` and in `agents_setup_live.rs`.
 mod support;
@@ -56,7 +56,7 @@ fn a_setup_session_reaches_the_allowed_actions_and_nothing_else() {
     for (tool, args) in [
         ("agents_epic_open", &epic),
         ("agents_epic_list", &json!({})),
-        ("arbitre_kg_node_add", &add),
+        ("anvil_kg_node_add", &add),
         ("agents_session_launch", &launch),
         ("agents_session_list", &json!({})),
     ] {
@@ -64,8 +64,8 @@ fn a_setup_session_reaches_the_allowed_actions_and_nothing_else() {
         assert_eq!(id(&r), Some("setup_forbidden"), "{tool}: {r}");
     }
     for (tool, args) in [
-        ("arbitre_kg_search", json!({"words": "x"})),
-        ("arbitre_project_list", json!({})),
+        ("anvil_kg_search", json!({"words": "x"})),
+        ("anvil_project_list", json!({})),
     ] {
         let r = c.call(tool, args);
         assert_eq!(id(&r), None, "{tool}: {r}");

@@ -13,7 +13,7 @@ use super::{Run, doc, on, snapshot, success};
 /// Longest a command may run before the check fails as a hang (RG-ST04-4.2, 4.3).
 pub const TIMEOUT: Duration = Duration::from_secs(10);
 
-/// One module as `arbitre module list --json` gives it.
+/// One module as `anvil module list --json` gives it.
 #[derive(Debug, Clone)]
 pub struct ModuleInfo {
     pub id: String,
@@ -85,7 +85,7 @@ pub fn run_timed(c: &mut Command) -> Option<Run> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("spawn arbitre");
+        .expect("spawn anvil");
     // Pipes drained on threads: a full pipe would block the child and fake a hang.
     let (out, err) = (drain(child.stdout.take()), drain(child.stderr.take()));
     let start = Instant::now();
@@ -132,9 +132,9 @@ pub fn records_written_after(store: &Path, after: u64) -> Vec<(String, String)> 
 }
 
 /// Whether a write to `(module, category)` belongs to the namespace of `own` or to the shared
-/// item layouts `arbitre/item` and `arbitre/edge` (RG-STA1-7.3).
+/// item layouts `anvil/item` and `anvil/edge` (RG-STA1-7.3).
 pub fn allowed_write(own: &str, (module, category): &(String, String)) -> bool {
-    module == own || (module == "arbitre" && (category == "item" || category == "edge"))
+    module == own || (module == "anvil" && (category == "item" || category == "edge"))
 }
 
 #[cfg(test)]
@@ -145,12 +145,12 @@ mod tests {
     fn check_4_admits_items_and_edges_only() {
         let w = |m: &str, c: &str| allowed_write("fake-a", &(m.to_string(), c.to_string()));
         assert!(w("fake-a", "entry"));
-        assert!(w("arbitre", "item"));
-        assert!(w("arbitre", "edge"));
+        assert!(w("anvil", "item"));
+        assert!(w("anvil", "edge"));
         // wrong cases: another shared layout, another module's items, a near name
-        assert!(!w("arbitre", "settings"));
-        assert!(!w("arbitre", "module-state"));
+        assert!(!w("anvil", "settings"));
+        assert!(!w("anvil", "module-state"));
         assert!(!w("fake-b", "item"));
-        assert!(!w("arbitre", "items"));
+        assert!(!w("anvil", "items"));
     }
 }

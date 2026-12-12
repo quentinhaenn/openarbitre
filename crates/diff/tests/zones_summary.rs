@@ -17,7 +17,7 @@ const FULL_PATHS: &str = "scripts/full-paths.toml";
 fn repo(tag: &str) -> PathBuf {
     static N: AtomicU32 = AtomicU32::new(0);
     let d = std::env::temp_dir().join(format!(
-        "arbitre-zones-{}-{}-{tag}",
+        "anvil-zones-{}-{}-{tag}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));

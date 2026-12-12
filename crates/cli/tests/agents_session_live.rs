@@ -3,7 +3,7 @@
 //! stops it and removes everything. Run by hand, never in CI:
 //! `cargo test -p anvil --all-features --test agents_session_live -- --ignored --nocapture`.
 //! Needs a Claude Code login and a scratch repository the tool trusts: `$ANVIL_LIVE_DIR`
-//! (default `$HOME/Documents`)`/arbitre-live/repo`, created by the test if absent, then opened
+//! (default `$HOME/Documents`)`/anvil-live/repo`, created by the test if absent, then opened
 //! once with `claude` to accept the trust prompt (the tool refuses an untrusted repository).
 mod support;
 
@@ -49,7 +49,7 @@ fn a_real_session_starts_is_seen_and_stops() {
 fn scratch(run: fn(Live, &Path, &str)) {
     let home = std::env::var("HOME").unwrap();
     let parent = std::env::var("ANVIL_LIVE_DIR").unwrap_or(format!("{home}/Documents"));
-    let repo = Path::new(&parent).join("arbitre-live").join("repo");
+    let repo = Path::new(&parent).join("anvil-live").join("repo");
     if !repo.join(".git").exists() {
         std::fs::create_dir_all(&repo).unwrap();
         sh(&repo, "git", &["init", "-q", "-b", "main"]);
@@ -63,9 +63,9 @@ fn scratch(run: fn(Live, &Path, &str)) {
         );
     }
     // The store and the copies live in a temporary directory, removed at the end.
-    let root = std::env::temp_dir().join(format!("arbitre-live-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("anvil-live-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
-    let (store, repo_s) = (root.join("arbitre.db"), repo.to_str().unwrap().to_string());
+    let (store, repo_s) = (root.join("anvil.db"), repo.to_str().unwrap().to_string());
     let vars: Vec<(OsString, OsString)> = vec![
         ("ANVIL_CLAUDE_BUDGET_USD".into(), "0.10".into()),
         ("HOME".into(), home.clone().into()),
@@ -83,7 +83,7 @@ fn scratch(run: fn(Live, &Path, &str)) {
     sh(&repo, "git", &["worktree", "prune"]);
     let branches = Command::new("git")
         .current_dir(&repo)
-        .args(["branch", "--list", "oa/*", "--format=%(refname:short)"])
+        .args(["branch", "--list", "an/*", "--format=%(refname:short)"])
         .output()
         .unwrap();
     for b in String::from_utf8_lossy(&branches.stdout).lines() {

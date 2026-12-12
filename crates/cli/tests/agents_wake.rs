@@ -162,7 +162,7 @@ fn two_resumes_at_once_with_one_place_left_give_one_winner_row_26() {
     // two stopped, one idle: one live of two, one place left
     let stopped = r#","state":"stopped""#;
     let idle = r#","status":"idle","state":"done""#;
-    let name = |i: usize| format!("oa-{}", ids[i]);
+    let name = |i: usize| format!("an-{}", ids[i]);
     f.tool_says(&[
         ("fk1", &name(0), stopped),
         ("fk2", &name(1), stopped),
@@ -193,7 +193,7 @@ fn two_resumes_at_once_with_one_place_left_give_one_winner_row_26() {
 fn a_session_resumes_only_its_own_chantiers_sessions_row_30() {
     let f = fx("not-allowed");
     let (a, b) = (f.launch("alpha"), f.launch("beta"));
-    f.tool_says(&[("fk1", &format!("oa-{a}"), r#","state":"stopped""#)]);
+    f.tool_says(&[("fk1", &format!("an-{a}"), r#","state":"stopped""#)]);
     f.ok(&["agents", "session", "refresh"]);
     let token = f.token_of(&b);
     let (code, d) = f.run(
@@ -213,9 +213,9 @@ fn a_session_reads_only_its_own_pushes_without_the_text_and_the_pilot_all_of_the
     let f = fx("push-list");
     let (a, b) = (f.launch("alpha"), f.launch("alpha"));
     for (key, session, text) in [
-        ("push-a", a.as_str(), "OpenArbitre: for a [push-a]"),
-        ("push-b", b.as_str(), "OpenArbitre: for b [push-b]"),
-        ("push-p", a.as_str(), "OpenArbitre: pilot says [push-p]"),
+        ("push-a", a.as_str(), "Anvil: for a [push-a]"),
+        ("push-b", b.as_str(), "Anvil: for b [push-b]"),
+        ("push-p", a.as_str(), "Anvil: pilot says [push-p]"),
     ] {
         f.put(
             "push",
@@ -254,7 +254,7 @@ fn a_session_reads_only_its_own_pushes_without_the_text_and_the_pilot_all_of_the
     assert_eq!(rows.len(), 3);
     assert!(
         rows.iter()
-            .all(|r| r["text"].as_str().unwrap().starts_with("OpenArbitre:"))
+            .all(|r| r["text"].as_str().unwrap().starts_with("Anvil:"))
     );
 }
 
@@ -328,12 +328,12 @@ fn a_restart_changes_nothing_and_the_pending_pushes_are_delivered_later_rows_38_
     let f = fx("restart");
     f.declare();
     let a = f.launch("alpha");
-    f.tool_says(&[("fk1", &format!("oa-{a}"), r#","state":"stopped""#)]);
+    f.tool_says(&[("fk1", &format!("an-{a}"), r#","state":"stopped""#)]);
     f.ok(&["agents", "session", "refresh"]);
     let link = r#"[{"at":5,"by":"launcher","from":"old","to":"fk1"}]"#;
     f.put("session", &a, &[("links", link)]);
     for (key, created) in [("push-1", "1"), ("push-2", "2")] {
-        let text = format!("OpenArbitre: message from the pilot: {key} [{key}]");
+        let text = format!("Anvil: message from the pilot: {key} [{key}]");
         let fields = [
             ("session", a.as_str()),
             ("origin", "pilot"),
@@ -395,7 +395,7 @@ fn a_go_given_by_the_pilot_reaches_the_session_that_asked_at_the_next_tick() {
     let a = f.launch("alpha");
     f.tool_says(&[(
         "fk1",
-        &format!("oa-{a}"),
+        &format!("an-{a}"),
         r#","status":"idle","state":"done""#,
     )]);
     f.ok(&["agents", "session", "refresh"]);
@@ -437,7 +437,7 @@ fn a_go_given_by_the_pilot_reaches_the_session_that_asked_at_the_next_tick() {
     assert_eq!(f.log("stop.log").trim(), "fk1");
     assert_eq!(f.log("resume.log").trim(), "fk1");
     let want = format!(
-        "OpenArbitre: the pilot gave the go on gesture {gid}. go given; run it with agents gesture run --gesture <id> ["
+        "Anvil: the pilot gave the go on gesture {gid}. go given; run it with agents gesture run --gesture <id> ["
     );
     assert!(f.log("argv.log").contains(&want), "{}", f.log("argv.log"));
 }

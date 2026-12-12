@@ -389,7 +389,7 @@ fn unreadable_scope_rules_matrix_us3() {
     assert_eq!(r.unreadable.len(), 2);
     assert_eq!(r.violations.len(), 1);
     assert_eq!(r.violations[0].at, "src/odd.rs:1:5");
-    assert!(r.unreadable[0].problem.ends_with("; check the file by hand, then add a [[bypass]] for this file and invariant in .arbitre/invariants.toml"));
+    assert!(r.unreadable[0].problem.ends_with("; check the file by hand, then add a [[bypass]] for this file and invariant in .anvil/invariants.toml"));
     // Row 7: the same file out of scope costs nothing but is counted.
     let out = run_rust(
         &files,

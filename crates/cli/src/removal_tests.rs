@@ -1,23 +1,23 @@
-//! ST-123: the v1 memory actions are gone from the catalogue; the agents speak `arbitre.kg.*`.
+//! ST-123: the v1 memory actions are gone from the catalogue; the agents speak `anvil.kg.*`.
 
 use anvil_agents::{orchestrator, session, setup};
 
 use crate::modules;
 
 const KG: [&str; 13] = [
-    "arbitre.kg.node.add",
-    "arbitre.kg.link",
-    "arbitre.kg.unlink",
-    "arbitre.kg.supersede",
-    "arbitre.kg.withdraw",
-    "arbitre.kg.restore",
-    "arbitre.kg.read",
-    "arbitre.kg.search",
-    "arbitre.kg.context-for",
-    "arbitre.kg.lineage",
-    "arbitre.kg.question.list",
-    "arbitre.kg.question.show",
-    "arbitre.kg.question.answer",
+    "anvil.kg.node.add",
+    "anvil.kg.link",
+    "anvil.kg.unlink",
+    "anvil.kg.supersede",
+    "anvil.kg.withdraw",
+    "anvil.kg.restore",
+    "anvil.kg.read",
+    "anvil.kg.search",
+    "anvil.kg.context-for",
+    "anvil.kg.lineage",
+    "anvil.kg.question.list",
+    "anvil.kg.question.show",
+    "anvil.kg.question.answer",
 ];
 
 fn names() -> Vec<String> {
@@ -29,19 +29,19 @@ fn names() -> Vec<String> {
 fn the_catalogue_keeps_only_the_project_registry_of_the_memory() {
     let left: Vec<String> = names()
         .into_iter()
-        .filter(|n| n.starts_with("arbitre.memory.") && !n.starts_with("arbitre.memory.project."))
+        .filter(|n| n.starts_with("anvil.memory.") && !n.starts_with("anvil.memory.project."))
         .collect();
     assert_eq!(left, Vec::<String>::new());
     let projects: Vec<String> = names()
         .into_iter()
-        .filter(|n| n.starts_with("arbitre.memory.project."))
+        .filter(|n| n.starts_with("anvil.memory.project."))
         .collect();
     assert_eq!(
         projects,
         [
-            "arbitre.memory.project.list",
-            "arbitre.memory.project.remove",
-            "arbitre.memory.project.set"
+            "anvil.memory.project.list",
+            "anvil.memory.project.remove",
+            "anvil.memory.project.set"
         ]
     );
 }
@@ -59,9 +59,9 @@ fn the_agents_are_allowed_and_told_the_kg_actions_only() {
     assert_eq!(
         &setup::ALLOWED[..],
         [
-            "arbitre.kg.search",
-            "arbitre.kg.read",
-            "arbitre.project.list",
+            "anvil.kg.search",
+            "anvil.kg.read",
+            "anvil.project.list",
             "agents.setup.submit",
             "agents.setup.show",
         ]
@@ -70,10 +70,10 @@ fn the_agents_are_allowed_and_told_the_kg_actions_only() {
     for a in setup::ALLOWED {
         assert!(all.iter().any(|n| n == a), "{a} is not an action");
     }
-    assert!(setup::prompt("acme", "/r").contains("arbitre.kg.search"));
-    assert!(!setup::prompt("acme", "/r").contains("arbitre.memory"));
+    assert!(setup::prompt("acme", "/r").contains("anvil.kg.search"));
+    assert!(!setup::prompt("acme", "/r").contains("anvil.memory"));
     let mine = orchestrator::prompt(orchestrator::MY_AGENT);
-    assert!(mine.contains("arbitre.kg.search or arbitre.kg.read"));
-    assert!(session::MEMORY_LINE.contains("`arbitre kg`"));
-    assert!(!session::MEMORY_LINE.contains("arbitre memory"));
+    assert!(mine.contains("anvil.kg.search or anvil.kg.read"));
+    assert!(session::MEMORY_LINE.contains("`anvil kg`"));
+    assert!(!session::MEMORY_LINE.contains("anvil memory"));
 }

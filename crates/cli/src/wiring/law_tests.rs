@@ -11,7 +11,7 @@ const LAW: &str = "\\domain pricing\n\\rigor Std\n\n\\refusal REF-01 \"No discou
 const LIB: &str = "pub struct Quote { pub discount: u8 }\npub enum Profile { Employee, Management }\npub const AUTHORIZATION_REQUIRED: &str = \"authorization_required\";\n// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {}\n";
 
 fn repo(tag: &str, law: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("arbitre-law-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-law-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("src")).unwrap();
     std::fs::create_dir_all(d.join("laws")).unwrap();

@@ -44,7 +44,7 @@ struct Real {
 }
 
 fn real(tag: &str) -> Real {
-    let dir = std::env::temp_dir().join(format!("arbitre-end-real-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-end-real-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let repo = dir.join("repo");
     std::fs::create_dir_all(&repo).unwrap();
@@ -96,7 +96,7 @@ impl Real {
         let data = self.dir.to_string_lossy();
         let path = PathBuf::from(anvil_agents::session::scoped_copy_path(&data, "p", c, id));
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        let branch = format!("oa/{c}/{id}");
+        let branch = format!("an/{c}/{id}");
         git(
             &self.repo,
             &[
@@ -203,7 +203,7 @@ fn a_squash_merged_copy_is_returned_by_the_review_head_and_its_branch_stays_row_
     let r = real("squash");
     let copy = r.copy("c", "s-1");
     let head = commit(&copy, "f.txt", "feature");
-    git(&r.repo, &["merge", "--squash", "oa/c/s-1"]);
+    git(&r.repo, &["merge", "--squash", "an/c/s-1"]);
     git(&r.repo, &["commit", "-q", "-m", "squash"]);
     r.finished("c");
     r.review(ForgeState::Merged, &head);
@@ -212,7 +212,7 @@ fn a_squash_merged_copy_is_returned_by_the_review_head_and_its_branch_stays_row_
     assert!(!copy.exists(), "the copy is gone");
     assert_eq!(r.worktrees(), 1);
     assert!(
-        branch_has(&r, "oa/c/s-1"),
+        branch_has(&r, "an/c/s-1"),
         "a squash leaves the branch unmerged: it stays"
     );
 }
@@ -258,7 +258,7 @@ fn an_unpushed_commit_waits_for_the_accord_and_survives_it_on_its_branch_rows_48
     assert_eq!(kept(&after), Vec::<String>::new());
     assert!(!copy.exists());
     assert_eq!(
-        git(&r.repo, &["log", "-1", "--format=%s", "oa/c/s-1"]),
+        git(&r.repo, &["log", "-1", "--format=%s", "an/c/s-1"]),
         "wip",
         "the commit is on the branch"
     );

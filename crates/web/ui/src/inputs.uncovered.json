@@ -40,67 +40,67 @@
     "why": "input built inline in screens/Settings.tsx, no builder in inputs.cases.ts yet"
   },
   {
-    "action": "arbitre.calendar.connect",
+    "action": "anvil.calendar.connect",
     "why": "input built inline in screens/Environments.tsx, no builder in inputs.cases.ts yet"
   },
   {
-    "action": "arbitre.calendar.connection",
+    "action": "anvil.calendar.connection",
     "why": "input built inline in screens/Environments.tsx, no builder in inputs.cases.ts yet"
   },
   {
-    "action": "arbitre.calendar.disconnect",
+    "action": "anvil.calendar.disconnect",
     "why": "input built inline in screens/Environments.tsx, no builder in inputs.cases.ts yet"
   },
   {
-    "action": "arbitre.environment.calendars.set",
+    "action": "anvil.environment.calendars.set",
     "why": "input built inline in screens/Environments.tsx, no builder in inputs.cases.ts yet"
   },
   {
-    "action": "arbitre.environment.show",
+    "action": "anvil.environment.show",
     "why": "input built inline in screens/Environments.tsx, screens/GetStarted.tsx, no builder in inputs.cases.ts yet"
   },
   {
-    "action": "arbitre.kg.context-for",
+    "action": "anvil.kg.context-for",
     "why": "input built inline in screens/Review.tsx, no builder in inputs.cases.ts yet"
   },
   {
-    "action": "arbitre.kg.lineage",
+    "action": "anvil.kg.lineage",
     "why": "input built inline in screens/Knowledge.tsx"
   },
   {
-    "action": "arbitre.memory.project.list",
+    "action": "anvil.memory.project.list",
     "why": "input built inline in App.tsx, screens/Knowledge.tsx, no builder in inputs.cases.ts yet"
   },
   {
-    "action": "arbitre.memory.project.remove",
+    "action": "anvil.memory.project.remove",
     "why": "input built inline in screens/Project.tsx, no builder in inputs.cases.ts yet"
   },
   {
-    "action": "arbitre.memory.project.set",
+    "action": "anvil.memory.project.set",
     "why": "input built inline in screens/NewProject.tsx, no builder in inputs.cases.ts yet"
   },
   {
-    "action": "arbitre.module.enable",
+    "action": "anvil.module.enable",
     "why": "input built inline in screens/Inbox.tsx, no builder in inputs.cases.ts yet"
   },
   {
-    "action": "arbitre.module.list",
+    "action": "anvil.module.list",
     "why": "input built inline in store.tsx, no builder in inputs.cases.ts yet"
   },
   {
-    "action": "arbitre.module.switch",
+    "action": "anvil.module.switch",
     "why": "input built inline in store.tsx, no builder in inputs.cases.ts yet"
   },
   {
-    "action": "arbitre.project.list",
+    "action": "anvil.project.list",
     "why": "input built inline in screens/TerminalDock.tsx, no builder in inputs.cases.ts yet"
   },
   {
-    "action": "arbitre.settings.set",
+    "action": "anvil.settings.set",
     "why": "input built inline in screens/Settings.tsx, no builder in inputs.cases.ts yet"
   },
   {
-    "action": "arbitre.source.refresh",
+    "action": "anvil.source.refresh",
     "why": "input built inline in store.tsx, no builder in inputs.cases.ts yet"
   },
   {

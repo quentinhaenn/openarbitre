@@ -1,4 +1,4 @@
-//! ST-05 acceptance: `arbitre plan` through the binary (UX-1 to UX-7; specs RG-ST05-G.1).
+//! ST-05 acceptance: `anvil plan` through the binary (UX-1 to UX-7; specs RG-ST05-G.1).
 mod support;
 
 use std::path::PathBuf;
@@ -17,7 +17,7 @@ struct Ctx {
 
 fn ctx(tag: &str, tz: &'static str) -> Ctx {
     let c = Ctx {
-        store: tmp(tag).join("arbitre.db"),
+        store: tmp(tag).join("anvil.db"),
         tick: 0.into(),
         tz,
     };
@@ -116,7 +116,7 @@ fn empty_lists_say_what_to_do_next() {
     let c = ctx("plan-empty", "UTC");
     let v = c.ok(&["plan", "list"]);
     assert_eq!(v["items"], serde_json::json!([]));
-    assert_eq!(v["note"], "no active items; add one with arbitre plan add");
+    assert_eq!(v["note"], "no active items; add one with anvil plan add");
     let r = c.run(&["plan", "list", "--status", "done"], false);
     assert_eq!(r.stdout.trim(), "note: nothing done yet");
 }
@@ -334,7 +334,7 @@ fn now_announces_once_across_invocations_and_not_to_a_session() {
     assert_eq!(
         first["hint"],
         format!(
-            "when done: arbitre plan done --id {}; whole stack: arbitre plan list --scores yes",
+            "when done: anvil plan done --id {}; whole stack: anvil plan list --scores yes",
             &a[..4]
         )
     );
@@ -373,7 +373,7 @@ fn now_announces_once_across_invocations_and_not_to_a_session() {
 /// defaults the type; an explicit disable sticks.
 #[test]
 fn first_use_needs_no_setup() {
-    let store = tmp("plan-first").join("arbitre.db");
+    let store = tmp("plan-first").join("anvil.db");
     let call = |args: &[&str]| run(&mut on(&store, &[], &[args, &["--json"]].concat()));
     let r = call(&["plan", "add", "Relire la PR"]);
     assert_eq!(r.code, 0, "{}", r.stdout);

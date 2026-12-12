@@ -1,4 +1,4 @@
-//! ST-101: `arbitre.item.project` through the real binary, real directories (so `same_dir` runs).
+//! ST-101: `anvil.item.project` through the real binary, real directories (so `same_dir` runs).
 mod support;
 
 use serde_json::Value as Json;

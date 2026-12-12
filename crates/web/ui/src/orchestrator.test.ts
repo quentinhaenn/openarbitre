@@ -76,17 +76,17 @@ test('the thread keeps the server order and drops malformed rows', () => {
 })
 
 test('the pilot text comes out of the stored push line, else the line whole', () => {
-  assert.equal(pilotText('OpenArbitre: message from the pilot: where are we? [push-a]', 'push-a'), 'where are we?')
-  assert.equal(pilotText('OpenArbitre: message from the pilot: x [push-b]', 'push-a'), 'OpenArbitre: message from the pilot: x [push-b]')
+  assert.equal(pilotText('Anvil: message from the pilot: where are we? [push-a]', 'push-a'), 'where are we?')
+  assert.equal(pilotText('Anvil: message from the pilot: x [push-b]', 'push-a'), 'Anvil: message from the pilot: x [push-b]')
   assert.equal(pilotText('odd line', 'push-a'), 'odd line')
-  assert.equal(pilotText('OpenArbitre: message from the pilot:  [push-a]', 'push-a'), '')
+  assert.equal(pilotText('Anvil: message from the pilot:  [push-a]', 'push-a'), '')
 })
 
 test('the pushes of a session: pilot origin only, a pending one waits on the session state', () => {
   const r = toPushes({ pushes: [
-    { id: 'a', origin: 'pilot', created_at: '5', state: 'pending', attempts: 0, error: '', text: 'OpenArbitre: message from the pilot: one [a]' },
+    { id: 'a', origin: 'pilot', created_at: '5', state: 'pending', attempts: 0, error: '', text: 'Anvil: message from the pilot: one [a]' },
     { id: 'b', origin: 'gesture:g1', created_at: '6', state: 'pending', text: 'x' },
-    { id: 'c', origin: 'pilot', created_at: '7', state: 'delivered', text: 'OpenArbitre: message from the pilot: two [c]' },
+    { id: 'c', origin: 'pilot', created_at: '7', state: 'delivered', text: 'Anvil: message from the pilot: two [c]' },
     { origin: 'pilot', created_at: '8', state: 'pending' },
   ] }, 'waiting_permission')
   assert.deepEqual(r.map((x) => [x.id, x.text, x.waitingOn]), [['a', 'one', 'waiting_permission'], ['c', 'two', '']])

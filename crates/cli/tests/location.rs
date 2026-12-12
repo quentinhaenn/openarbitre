@@ -9,9 +9,9 @@ use support::*;
 /// Platform default under `home` (RG-ST03-5.1); this test runs on Linux and macOS only.
 fn default_under(home: &Path) -> PathBuf {
     if cfg!(target_os = "macos") {
-        home.join("Library/Application Support/arbitre/arbitre.db")
+        home.join("Library/Application Support/anvil/anvil.db")
     } else {
-        home.join(".local/share/arbitre/arbitre.db")
+        home.join(".local/share/anvil/anvil.db")
     }
 }
 
@@ -19,7 +19,7 @@ fn default_under(home: &Path) -> PathBuf {
 fn default_location() {
     // Row 1.
     let home = tmp("loc-default");
-    let r = arbitre(&home, &["test", "write", "--key", "k"]);
+    let r = anvil(&home, &["test", "write", "--key", "k"]);
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert!(default_under(&home).exists());
 }
@@ -82,7 +82,7 @@ fn uncreatable_directory() {
         return;
     }
     let target = ro.join("x/a.db").display().to_string();
-    let r = arbitre(
+    let r = anvil(
         &home,
         &["test", "read", "--store", target.as_str(), "--json"],
     );

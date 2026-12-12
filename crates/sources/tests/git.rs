@@ -10,7 +10,7 @@ use anvil_sources::git::{Git, NOT_IMPLEMENTED};
 fn tmp(tag: &str) -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
     let d = std::env::temp_dir().join(format!(
-        "arbitre-git-{tag}-{}-{}",
+        "anvil-git-{tag}-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
@@ -179,16 +179,16 @@ fn canon(p: &str) -> String {
 fn worktree_add_makes_path_and_branch_at_head_and_a_second_add_fails_clean() {
     let d = repo("wt-add");
     let wt = tmp("wt-add-copy").join("a copy");
-    ready(Git.worktree_add(s(&d), s(&wt), "oa/c/s-1")).unwrap();
+    ready(Git.worktree_add(s(&d), s(&wt), "an/c/s-1")).unwrap();
     assert!(wt.join("a.txt").is_file());
     assert_eq!(
         git(&wt, &["rev-parse", "HEAD"]),
         git(&d, &["rev-parse", "HEAD"])
     );
-    assert_eq!(git(&wt, &["branch", "--show-current"]).trim(), "oa/c/s-1");
+    assert_eq!(git(&wt, &["branch", "--show-current"]).trim(), "an/c/s-1");
     let before = git(&d, &["branch", "--list"]);
     assert!(matches!(
-        ready(Git.worktree_add(s(&d), s(&wt), "oa/c/s-2")),
+        ready(Git.worktree_add(s(&d), s(&wt), "an/c/s-2")),
         Err(PortError::Failed(_))
     ));
     assert_eq!(git(&d, &["branch", "--list"]), before);
@@ -201,13 +201,13 @@ fn worktree_add_at_starts_at_the_given_commit_not_at_head() {
     std::fs::write(d.join("a.txt"), "two").unwrap();
     git(&d, &["commit", "-q", "-am", "two"]);
     let wt = tmp("wt-at-copy").join("c");
-    ready(Git.worktree_add_at(s(&d), s(&wt), "oa/c/s-1", &first)).unwrap();
+    ready(Git.worktree_add_at(s(&d), s(&wt), "an/c/s-1", &first)).unwrap();
     assert_eq!(git(&wt, &["rev-parse", "HEAD"]).trim(), first);
     assert_eq!(std::fs::read_to_string(wt.join("a.txt")).unwrap(), "one");
-    assert_eq!(git(&wt, &["branch", "--show-current"]).trim(), "oa/c/s-1");
+    assert_eq!(git(&wt, &["branch", "--show-current"]).trim(), "an/c/s-1");
     // an empty start is `worktree_add`: the head
     let at_head = tmp("wt-at-head").join("c");
-    ready(Git.worktree_add_at(s(&d), s(&at_head), "oa/c/s-2", "")).unwrap();
+    ready(Git.worktree_add_at(s(&d), s(&at_head), "an/c/s-2", "")).unwrap();
     assert_eq!(
         git(&at_head, &["rev-parse", "HEAD"]),
         git(&d, &["rev-parse", "HEAD"])
@@ -221,7 +221,7 @@ fn worktree_add_at_an_unknown_or_option_like_start_fails_and_leaves_no_branch() 
     for bad in ["0123456789abcdef0123456789abcdef01234567", "--detach"] {
         let wt = tmp("wt-at-bad-copy").join("c");
         assert!(matches!(
-            ready(Git.worktree_add_at(s(&d), s(&wt), "oa/c/s-1", bad)),
+            ready(Git.worktree_add_at(s(&d), s(&wt), "an/c/s-1", bad)),
             Err(PortError::Failed(_))
         ));
         assert!(!wt.exists());
@@ -234,7 +234,7 @@ fn worktree_add_from_a_detached_head() {
     let d = repo("wt-detached");
     git(&d, &["checkout", "-q", "--detach"]);
     let wt = tmp("wt-detached-copy").join("c");
-    ready(Git.worktree_add(s(&d), s(&wt), "oa/c/s-1")).unwrap();
+    ready(Git.worktree_add(s(&d), s(&wt), "an/c/s-1")).unwrap();
     assert_eq!(
         git(&wt, &["rev-parse", "HEAD"]),
         git(&d, &["rev-parse", "HEAD"])
@@ -245,7 +245,7 @@ fn worktree_add_from_a_detached_head() {
 fn worktree_remove_refuses_a_modified_copy_and_removes_a_clean_one_with_its_branch() {
     let d = repo("wt-remove");
     let wt = tmp("wt-remove-copy").join("c");
-    ready(Git.worktree_add(s(&d), s(&wt), "oa/c/s-1")).unwrap();
+    ready(Git.worktree_add(s(&d), s(&wt), "an/c/s-1")).unwrap();
     std::fs::write(wt.join("a.txt"), "changed").unwrap();
     assert!(matches!(
         ready(Git.worktree_remove(s(&d), s(&wt))),
@@ -258,7 +258,7 @@ fn worktree_remove_refuses_a_modified_copy_and_removes_a_clean_one_with_its_bran
     git(&wt, &["checkout", "-q", "--", "a.txt"]);
     ready(Git.worktree_remove(s(&d), s(&wt))).unwrap();
     assert!(!wt.exists());
-    assert!(!git(&d, &["branch", "--list"]).contains("oa/c/s-1"));
+    assert!(!git(&d, &["branch", "--list"]).contains("an/c/s-1"));
 }
 
 #[test]
@@ -266,8 +266,8 @@ fn worktree_list_is_sorted_and_handles_spaces() {
     let d = repo("wt-list");
     let base = tmp("wt-list-copies");
     let (b, a) = (base.join("b copy"), base.join("a copy"));
-    ready(Git.worktree_add(s(&d), s(&b), "oa/c/s-b")).unwrap();
-    ready(Git.worktree_add(s(&d), s(&a), "oa/c/s-a")).unwrap();
+    ready(Git.worktree_add(s(&d), s(&b), "an/c/s-b")).unwrap();
+    ready(Git.worktree_add(s(&d), s(&a), "an/c/s-a")).unwrap();
     let listed = ready(Git.worktree_list(s(&d))).unwrap();
     let mut sorted = listed.clone();
     sorted.sort();

@@ -129,7 +129,7 @@ mod tests {
 
     fn echo() -> ActionDescriptor {
         let c = modules::catalog(&modules::all(), |_| true).unwrap();
-        tools::action_of(&c, "arbitre_test_echo").unwrap().clone()
+        tools::action_of(&c, "anvil_test_echo").unwrap().clone()
     }
 
     fn prep(args: Option<&Json>) -> Result<Value, ActionError> {
@@ -175,9 +175,9 @@ mod tests {
         let mut want = vec![
             "agents.setup.show",
             "agents.setup.submit",
-            "arbitre.kg.read",
-            "arbitre.kg.search",
-            "arbitre.project.list",
+            "anvil.kg.read",
+            "anvil.kg.search",
+            "anvil.project.list",
         ];
         want.sort();
         let mut got = passes.clone();

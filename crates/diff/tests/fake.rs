@@ -45,7 +45,7 @@ fn unregistered_language_is_refused() {
     let r = anvil_diff::check_snapshot(&Snapshot::from_files(&[]), Some(&inv), &[]);
     let p: Vec<String> = r.unwrap_err().iter().map(ToString::to_string).collect();
     assert!(
-        p[0].contains("language \"fake\" is not read by this arbitre (supported: )"),
+        p[0].contains("language \"fake\" is not read by this anvil (supported: )"),
         "{p:?}"
     );
 }
@@ -141,7 +141,7 @@ fn nothing_declared_reads_no_file() {
         let r = check_snapshot(&snap, text, &readers).unwrap();
         assert_eq!(
             r.note.as_deref(),
-            Some("no invariant declared; write them in .arbitre/invariants.toml")
+            Some("no invariant declared; write them in .anvil/invariants.toml")
         );
         assert_eq!(r.checked_files, 0);
         assert!(!r.failed());

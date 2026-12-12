@@ -570,14 +570,14 @@ mod tests {
     #[test]
     fn note_only_when_present() {
         let r = Report {
-            note: Some("no invariant declared; write them in .arbitre/invariants.toml".into()),
+            note: Some("no invariant declared; write them in .anvil/invariants.toml".into()),
             ..Report::default()
         };
         let v = r.to_value();
         conforms(&output_schema(), &v).unwrap();
         assert!(
             encode(&v).contains(
-                r#""note":"no invariant declared; write them in .arbitre/invariants.toml""#
+                r#""note":"no invariant declared; write them in .anvil/invariants.toml""#
             )
         );
     }
@@ -661,13 +661,13 @@ mod tests {
         );
         assert_eq!(
             encode(e.data().unwrap()),
-            r#"{"problems":[".arbitre/invariants.toml:9:1: t"]}"#
+            r#"{"problems":[".anvil/invariants.toml:9:1: t"]}"#
         );
         let e = not_a_repository("/tmp/x");
         assert_eq!(e.id(), "not_a_repository");
         assert_eq!(
             e.message(),
-            "not inside a git repository: /tmp/x; run arbitre diff check from your repository"
+            "not inside a git repository: /tmp/x; run anvil diff check from your repository"
         );
         let e = repository_unreadable("boom");
         assert_eq!(

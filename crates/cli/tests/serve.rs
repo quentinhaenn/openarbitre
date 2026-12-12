@@ -1,4 +1,4 @@
-//! `arbitre serve` through the real binary and raw HTTP (ST-35 T-4a, T-4b, T-5; matrices
+//! `anvil serve` through the real binary and raw HTTP (ST-35 T-4a, T-4b, T-5; matrices
 //! US-1 to US-6, plan P-12 to P-23). Stores are created by the CLI, never by `serve`.
 mod support;
 
@@ -14,7 +14,7 @@ use support::*;
 
 /// A store created by the CLI, `fake-a` enabled, in its own home.
 fn env(tag: &str) -> Env {
-    let store = tmp(tag).join("arbitre.db");
+    let store = tmp(tag).join("anvil.db");
     let e = Env {
         store,
         vars: vec![("ANVIL_TEST_NOW".into(), "1768485900000".into())],
@@ -118,7 +118,7 @@ fn an_absent_store_stops_serve_and_is_not_created() {
     assert!(r.stderr.contains("no store at"), "{}", r.stderr);
     assert!(
         r.stderr
-            .contains("run any arbitre command once to create it")
+            .contains("run any anvil command once to create it")
     );
     assert!(!store.exists());
 }
@@ -155,7 +155,7 @@ fn the_page_says_how_to_install_when_no_files_are_there() {
     let s = Server::start(&e, &[]);
     let r = page(s.port, "GET", "/", "");
     assert_eq!(r.status, 200);
-    assert!(r.body.contains("arbitre serve install"), "{}", r.body);
+    assert!(r.body.contains("anvil serve install"), "{}", r.body);
 }
 
 #[test]
@@ -191,7 +191,7 @@ fn a_read_returns_the_cli_document() {
     let e = env("serve-read");
     cli(&e, &["fake-a", "item-add", "--title", "Hello"]);
     let s = Server::start(&e, &[]);
-    let r = read(s.port, "arbitre.item.list", "{}");
+    let r = read(s.port, "anvil.item.list", "{}");
     assert_eq!(r.status, 200);
     let cli_doc = doc(&run(&mut on(
         &e.store,
@@ -207,9 +207,9 @@ fn a_write_by_post_has_the_effect_and_a_read_sees_it() {
     // US-2 row 3, US-3 row 11
     let e = env("serve-write");
     let s = Server::start(&e, &[]);
-    let r = write(s.port, "arbitre.test.write", r#"{"key":"k"}"#);
+    let r = write(s.port, "anvil.test.write", r#"{"key":"k"}"#);
     assert_eq!((r.status, r.json()["ok"].clone()), (200, json!(true)));
-    let r = read(s.port, "arbitre.test.read", "{}");
+    let r = read(s.port, "anvil.test.read", "{}");
     assert_eq!(r.json()["data"]["keys"], json!(["k"]));
     // ST-140: a page write without the window secret is the command-line author
     let author = snapshot(&e.store)
@@ -225,13 +225,13 @@ fn usage_and_route_errors() {
     let e = env("serve-errors");
     let s = Server::start(&e, &[]);
     let before = written(&e);
-    let bad = read(s.port, "arbitre.test.read", "{");
+    let bad = read(s.port, "anvil.test.read", "{");
     assert_eq!(bad.status, 400);
     assert_eq!(error_id(&bad), "input_invalid");
     assert_eq!(read(s.port, "x.y", "{}").status, 404);
-    let get_write = read(s.port, "arbitre.test.write", r#"{"key":"k"}"#);
+    let get_write = read(s.port, "anvil.test.write", r#"{"key":"k"}"#);
     assert_eq!(get_write.status, 405);
-    assert_eq!(write(s.port, "arbitre.test.read", "{}").status, 405);
+    assert_eq!(write(s.port, "anvil.test.read", "{}").status, 405);
     assert_eq!(written(&e), before, "nothing written");
 }
 
@@ -249,12 +249,12 @@ fn the_input_is_checked_against_the_schema_before_the_call() {
         "not json",
         r#"{"key":"k","fail":"other"}"#,
     ] {
-        let r = write(s.port, "arbitre.test.write", body);
+        let r = write(s.port, "anvil.test.write", body);
         assert_eq!(r.status, 400, "{body}");
         assert_eq!(error_id(&r), "input_invalid", "{body}");
     }
     let twice = format!(
-        "/api/arbitre.test.read?input={}&input={}",
+        "/api/anvil.test.read?input={}&input={}",
         enc("{}"),
         enc("{}")
     );
@@ -270,14 +270,14 @@ fn a_panicking_action_answers_internal_error_and_the_server_goes_on() {
     let s = Server::start(&e, &[]);
     let r = write(
         s.port,
-        "arbitre.test.write",
+        "anvil.test.write",
         r#"{"key":"k","fail":"panic"}"#,
     );
     assert_eq!(
         (r.status, error_id(&r)),
         (500, "internal_error".to_string())
     );
-    assert_eq!(read(s.port, "arbitre.test.read", "{}").status, 200);
+    assert_eq!(read(s.port, "anvil.test.read", "{}").status, 200);
 }
 
 #[test]
@@ -314,10 +314,10 @@ fn the_action_list_carries_pilot_only_actions() {
     let s = Server::start(&e, &[]);
     let d = page(s.port, "GET", "/api/actions", "").json();
     let a = d["data"]["actions"].as_array().unwrap().clone();
-    let done = a.iter().find(|x| x["name"] == "arbitre.item.done").unwrap();
+    let done = a.iter().find(|x| x["name"] == "anvil.item.done").unwrap();
     assert_eq!(done["pilot_only"], true);
     assert_eq!(done["mutating"], true);
-    let list = a.iter().find(|x| x["name"] == "arbitre.item.list").unwrap();
+    let list = a.iter().find(|x| x["name"] == "anvil.item.list").unwrap();
     assert_eq!(
         (&list["pilot_only"], &list["mutating"]),
         (&json!(false), &json!(false))
@@ -342,7 +342,7 @@ fn the_action_list_names_the_inputs_of_each_action() {
     };
     assert!(input("plan.add").contains(&"project".to_string()));
     assert_eq!(input("plan.list"), ["status", "scores", "order"]);
-    assert_eq!(input("arbitre.item.project"), Vec::<String>::new());
+    assert_eq!(input("anvil.item.project"), Vec::<String>::new());
 }
 
 #[test]
@@ -352,7 +352,7 @@ fn a_deleted_store_is_an_error_document_until_it_is_back() {
     let s = Server::start(&e, &[]);
     let gone = home(&e).join("gone.db");
     std::fs::rename(&e.store, &gone).unwrap();
-    let r = read(s.port, "arbitre.item.list", "{}");
+    let r = read(s.port, "anvil.item.list", "{}");
     assert_eq!(
         (r.status, error_id(&r)),
         (200, "storage_unavailable".to_string())
@@ -362,7 +362,7 @@ fn a_deleted_store_is_an_error_document_until_it_is_back() {
         "serve did not create it"
     );
     std::fs::rename(&gone, &e.store).unwrap();
-    assert_eq!(read(s.port, "arbitre.item.list", "{}").json()["ok"], true);
+    assert_eq!(read(s.port, "anvil.item.list", "{}").json()["ok"], true);
 }
 
 // US-3 -------------------------------------------------------------------------------------
@@ -405,7 +405,7 @@ fn origin_and_fetch_site_rows() {
     let post = |origins: &[&str]| {
         let mut h = vec![("Host", host.as_str())];
         h.extend(origins.iter().map(|o| ("Origin", *o)));
-        send(p, "POST", "/api/arbitre.test.write", &h, r#"{"key":"k"}"#).status
+        send(p, "POST", "/api/anvil.test.write", &h, r#"{"key":"k"}"#).status
     };
     assert_eq!(post(&["https://evil.test"]), 403);
     assert_eq!(post(&["null"]), 403);
@@ -447,7 +447,7 @@ fn every_response_carries_the_security_headers_and_no_cors() {
         send(
             p,
             "POST",
-            "/api/arbitre.test.write",
+            "/api/anvil.test.write",
             &[("Host", &host)],
             "{}",
         ),
@@ -476,7 +476,7 @@ fn a_pilot_only_action_is_refused_without_presence() {
     let e = env("serve-pilot");
     let s = Server::start(&e, &[]);
     let before = written(&e);
-    let r = write(s.port, "arbitre.item.done", r#"{"id":"x"}"#);
+    let r = write(s.port, "anvil.item.done", r#"{"id":"x"}"#);
     assert_eq!(r.status, 200);
     assert_eq!(
         failure(&r.json()),
@@ -509,7 +509,7 @@ fn the_module_switch_needs_the_window_and_enable_has_no_pilot_route() {
     let before = written(&e);
     let r = pilot_post(
         s.port,
-        "arbitre.module.switch",
+        "anvil.module.switch",
         r#"{"input":{"module":"fake-b","enabled":true}}"#,
     );
     assert_eq!(
@@ -518,7 +518,7 @@ fn the_module_switch_needs_the_window_and_enable_has_no_pilot_route() {
     );
     let r = pilot_post(
         s.port,
-        "arbitre.module.enable",
+        "anvil.module.enable",
         r#"{"input":{"module":"fake-b"}}"#,
     );
     assert_eq!(error_id(&r), "not_pilot_action");
@@ -540,7 +540,7 @@ fn oversized_bodies_are_cut() {
     let r = raw(
         p,
         &format!(
-            "POST /api/arbitre.test.write HTTP/1.1\r\nConnection: close\r\n{}\r\n",
+            "POST /api/anvil.test.write HTTP/1.1\r\nConnection: close\r\n{}\r\n",
             h.iter()
                 .map(|(k, v)| format!("{k}: {v}\r\n"))
                 .collect::<String>()
@@ -549,7 +549,7 @@ fn oversized_bodies_are_cut() {
     assert_eq!(r.status, 413);
     let big = "a".repeat((1 << 20) + 1);
     let chunked = format!(
-        "POST /api/arbitre.test.write HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n{:x}\r\n{big}\r\n0\r\n\r\n",
+        "POST /api/anvil.test.write HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n{:x}\r\n{big}\r\n0\r\n\r\n",
         big.len()
     );
     assert_eq!(raw(p, &chunked).status, 413);
@@ -595,7 +595,7 @@ fn head_is_get_without_a_body_and_reads_only() {
     let w = page(
         s.port,
         "HEAD",
-        "/api/arbitre.test.write?input=%7B%22key%22%3A%22k%22%7D",
+        "/api/anvil.test.write?input=%7B%22key%22%3A%22k%22%7D",
         "",
     );
     assert_eq!(w.status, 405);
@@ -616,12 +616,12 @@ fn manifest_and_icons() {
     }
     let web = home(&e).join("web");
     std::fs::create_dir_all(&web).unwrap();
-    std::fs::write(web.join("manifest.webmanifest"), r#"{"name":"arbitre"}"#).unwrap();
+    std::fs::write(web.join("manifest.webmanifest"), r#"{"name":"anvil"}"#).unwrap();
     std::fs::write(web.join("favicon.ico"), [0u8, 0, 1, 0]).unwrap();
     std::fs::write(web.join("apple-touch-icon.png"), [0x89, b'P', b'N', b'G']).unwrap();
     let m = page(s.port, "GET", "/manifest.webmanifest", "");
     assert_eq!(m.header("Content-Type"), Some("application/manifest+json"));
-    assert_eq!(m.json()["name"], "arbitre");
+    assert_eq!(m.json()["name"], "anvil");
     for (p, t) in [
         ("/favicon.ico", "image/x-icon"),
         ("/apple-touch-icon.png", "image/png"),
@@ -685,7 +685,7 @@ fn reads_never_signal() {
     let rx = long_poll(s.port, 0);
     std::thread::sleep(Duration::from_millis(300));
     for _ in 0..20 {
-        assert_eq!(read(s.port, "arbitre.item.list", "{}").status, 200);
+        assert_eq!(read(s.port, "anvil.item.list", "{}").status, 200);
     }
     assert!(
         rx.recv_timeout(Duration::from_millis(1500)).is_err(),
@@ -771,7 +771,7 @@ fn memory_after_start_on_a_seeded_store_stays_under_the_bound() {
 #[cfg(target_os = "linux")]
 #[test]
 fn idle_threads() {
-    // RG-ST35-4.6: main, accept and 4 to 6 pool threads (unnamed, so `arbitre`), 4 workers,
+    // RG-ST35-4.6: main, accept and 4 to 6 pool threads (unnamed, so `anvil`), 4 workers,
     // the watcher, the signal thread, the refresh loop (ST-36) and the session loop (ST-38a). The presence thread exists
     // only while a window is open. Nothing else.
     let e = env("serve-threads");
@@ -795,7 +795,7 @@ fn idle_threads() {
         (4, 1, 1, 1, 1),
         "{seen:?}"
     );
-    assert!((6..=8).contains(&get("arbitre")), "{seen:?}");
+    assert!((6..=8).contains(&get("anvil")), "{seen:?}");
 }
 
 #[test]
@@ -804,7 +804,7 @@ fn a_relative_store_path_works() {
     let e = env("serve-relative");
     let mut c = std::process::Command::new(env!("CARGO_BIN_EXE_anvil"));
     c.current_dir(home(&e))
-        .args(["serve", "--port", "0", "--store", "arbitre.db"])
+        .args(["serve", "--port", "0", "--store", "anvil.db"])
         .env("HOME", home(&e))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -826,15 +826,15 @@ fn a_relative_store_path_works() {
 
 #[test]
 fn http_fills_omitted_list() {
-    // ST-107 CASE-107-5: `arbitre.test.echo` declares required `flag` (boolean) and `tag` (list);
+    // ST-107 CASE-107-5: `anvil.test.echo` declares required `flag` (boolean) and `tag` (list);
     // HTTP fills them as MCP does, and answers the same data.
     use support::surfaces::Surface;
     use support::surfaces::mcp::Mcp;
     let e = env("serve-fill");
     let s = Server::start(&e, &[]);
-    let r = read(s.port, "arbitre.test.echo", r#"{"text":"a"}"#);
+    let r = read(s.port, "anvil.test.echo", r#"{"text":"a"}"#);
     let want = json!({"text": "a", "flag": false, "tag": [], "remark": "echoed"});
     assert_eq!((r.status, r.json()["data"].clone()), (200, want.clone()));
-    let m = Mcp.call(&e, "arbitre.test.echo", &json!({"text": "a"}));
+    let m = Mcp.call(&e, "anvil.test.echo", &json!({"text": "a"}));
     assert_eq!(m.doc["data"], want);
 }

@@ -168,7 +168,7 @@ fn refs_round_trip_and_carry_their_class() {
         ("repo:r1", Repository),
         ("slot:ST-126", Slot),
         ("spec:INV-KG-4", SpecItem),
-        ("project:openarbitre", Project),
+        ("project:anvil", Project),
     ];
     for (text, class) in cases {
         let r = Ref::parse(text).unwrap_or_else(|| panic!("{text} parses"));

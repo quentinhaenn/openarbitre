@@ -32,7 +32,7 @@ fn check_accepts_only_a_live_ticket_for_its_gesture() {
 
 #[test]
 fn a_ticket_is_redeemed_once_with_its_fields() {
-    let dir = std::env::temp_dir().join(format!("arbitre-ticket-once-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-ticket-once-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let sqlite = crate::store::open(&dir.join("s.db")).expect("store");
     let clock = SimClock::new(1_000);
@@ -50,7 +50,7 @@ fn a_ticket_is_redeemed_once_with_its_fields() {
 
 #[test]
 fn a_refused_redeem_keeps_the_ticket_and_unknown_ids_are_refused() {
-    let dir = std::env::temp_dir().join(format!("arbitre-ticket-keep-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-ticket-keep-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let sqlite = crate::store::open(&dir.join("s.db")).expect("store");
     let clock = SimClock::new(1_000);
@@ -77,7 +77,7 @@ fn a_refused_redeem_keeps_the_ticket_and_unknown_ids_are_refused() {
 
 #[test]
 fn two_tickets_get_different_ids() {
-    let dir = std::env::temp_dir().join(format!("arbitre-ticket-ids-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-ticket-ids-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let sqlite = crate::store::open(&dir.join("s.db")).expect("store");
     let clock = SimClock::new(1_000);

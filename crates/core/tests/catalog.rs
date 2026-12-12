@@ -71,10 +71,10 @@ fn with_output(name: &str, props: Vec<Property>) -> ActionDescriptor {
     }
 }
 
-/// ST-03 cases, written with the foundation as module `arbitre`, split for ST-04's signature.
+/// ST-03 cases, written with the foundation as module `anvil`, split for ST-04's signature.
 fn build(modules: &[(&str, Vec<ActionDescriptor>)]) -> Result<Catalog, CatalogError> {
     let (foundation, rest): (Vec<_>, Vec<_>) =
-        modules.iter().cloned().partition(|(m, _)| *m == "arbitre");
+        modules.iter().cloned().partition(|(m, _)| *m == "anvil");
     let foundation: Vec<_> = foundation.into_iter().flat_map(|(_, l)| l).collect();
     Catalog::build(&foundation, &rest)
 }
@@ -144,13 +144,13 @@ fn echo_input() -> Schema {
 fn valid_catalogue_builds_sorted() {
     let c = build(&[
         ("test", vec![action("test.write"), action("test.echo")]),
-        ("arbitre", vec![action("arbitre.test-foundation")]),
+        ("anvil", vec![action("anvil.test-foundation")]),
     ])
     .expect("valid");
     let names: Vec<&str> = c.actions().iter().map(|a| a.name.as_str()).collect();
     assert_eq!(
         names,
-        ["arbitre.test-foundation", "test.echo", "test.write"]
+        ["anvil.test-foundation", "test.echo", "test.write"]
     );
 }
 
@@ -183,9 +183,9 @@ fn duplicate_command_path_refused() {
     refused(
         &[
             ("export", vec![action("export")]),
-            ("arbitre", vec![action("arbitre.export")]),
+            ("anvil", vec![action("anvil.export")]),
         ],
-        &["export", "arbitre.export"],
+        &["export", "anvil.export"],
     );
 }
 
@@ -212,15 +212,15 @@ fn ill_formed_names_refused() {
         refused(&[("test", vec![action(name)])], &[name]);
     }
     refused(&[("test", vec![action("")])], &["test"]);
-    refused(&[("arbitre", vec![action("arbitre")])], &["arbitre"]);
+    refused(&[("anvil", vec![action("anvil")])], &["anvil"]);
 }
 
 #[test]
 fn first_segment_must_be_the_module_id() {
     refused(&[("test", vec![action("plan.add")])], &["plan.add", "test"]);
     refused(
-        &[("test", vec![action("arbitre.export")])],
-        &["arbitre.export", "test"],
+        &[("test", vec![action("anvil.export")])],
+        &["anvil.export", "test"],
     );
 }
 
@@ -389,8 +389,8 @@ fn bad_summary_refused() {
 fn command_paths() {
     assert_eq!(command_path("test.echo"), ["test", "echo"]);
     assert_eq!(command_path("test.group.child"), ["test", "group", "child"]);
-    assert_eq!(command_path("arbitre.test-foundation"), ["test-foundation"]);
-    assert_eq!(command_path("arbitre.module.enable"), ["module", "enable"]);
+    assert_eq!(command_path("anvil.test-foundation"), ["test-foundation"]);
+    assert_eq!(command_path("anvil.module.enable"), ["module", "enable"]);
     assert_eq!(command_path("plan"), ["plan"]);
 }
 
@@ -683,8 +683,8 @@ fn nested_output_properties_checked() {
 }
 
 #[test]
-fn command_path_drops_arbitre_only_when_first() {
-    assert_eq!(command_path("test.arbitre"), ["test", "arbitre"]);
+fn command_path_drops_anvil_only_when_first() {
+    assert_eq!(command_path("test.anvil"), ["test", "anvil"]);
 }
 
 #[test]

@@ -16,7 +16,7 @@ impl Surface for Cli {
         "cli"
     }
 
-    /// Walks `arbitre --help`, then each group's `--help`, recursively.
+    /// Walks `anvil --help`, then each group's `--help`, recursively.
     fn actions(&self, env: &Env) -> BTreeSet<String> {
         let ids: BTreeSet<_> = modules(&env.store).into_iter().map(|m| m.id).collect();
         let mut found = BTreeSet::new();
@@ -28,7 +28,7 @@ impl Surface for Cli {
                 if ids.contains(&path[0]) {
                     name
                 } else {
-                    format!("arbitre.{name}")
+                    format!("anvil.{name}")
                 }
             })
             .collect()
@@ -49,7 +49,7 @@ impl Surface for Cli {
 /// Command words and options of `action` with `input`, by the RG-ST03-4.3 table.
 pub fn args(action: &str, input: &Json) -> Vec<String> {
     let mut args: Vec<String> = action
-        .strip_prefix("arbitre.")
+        .strip_prefix("anvil.")
         .unwrap_or(action)
         .split('.')
         .map(String::from)

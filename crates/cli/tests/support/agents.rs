@@ -46,7 +46,7 @@ pub fn ctx(tag: &str) -> Ctx {
     git(&copy, &["add", "a.txt"]);
     git(&copy, &["commit", "-q", "-m", "one"]);
     let c = Ctx {
-        store: home.join("arbitre.db"),
+        store: home.join("anvil.db"),
         copy,
         tick: 0.into(),
     };

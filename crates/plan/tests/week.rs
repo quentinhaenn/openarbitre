@@ -198,7 +198,7 @@ impl M {
         let v = ModuleStore::new(&self.store, "agents", Author::Assistant, &self.clock);
         let w = ready(v.apply_items(&[], &[op])).expect("create");
         w.iter()
-            .find(|w| w.record.module == "arbitre" && w.record.category == "item")
+            .find(|w| w.record.module == "anvil" && w.record.category == "item")
             .expect("item write")
             .record
             .id

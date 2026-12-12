@@ -772,7 +772,7 @@ mod tests {
     }
 
     #[test]
-    fn the_callback_page_names_arbitre_without_redirecting_and_only_with_the_right_state() {
+    fn the_callback_page_names_anvil_without_redirecting_and_only_with_the_right_state() {
         let back = "http://localhost:8406/#/settings";
         let l = Listener::bind().unwrap();
         let port = l.port;
@@ -789,7 +789,7 @@ mod tests {
         assert!(!wrong.contains("localhost:8406"), "{wrong}");
         assert!(right.contains("text/html"), "{right}");
         assert!(
-            right.contains(&format!("go back to arbitre at {back}")),
+            right.contains(&format!("go back to anvil at {back}")),
             "{right}"
         );
         assert!(

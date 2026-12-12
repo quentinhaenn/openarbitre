@@ -436,7 +436,7 @@ mod tests {
         // Matrix US-5 row 4.
         let modules: Modules = vec![Box::new(NoAction)];
         super::super::catalog(&modules, |_| true).expect("valid with no action");
-        let dir = std::env::temp_dir().join(format!("arbitre-no-action-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("anvil-no-action-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
         let store = crate::store::open(&dir.join("s.db")).expect("store");
@@ -449,7 +449,7 @@ mod tests {
         };
         let id = || Value::Str("empty".into());
         let input = object([("module", id())]);
-        let on = execute("arbitre.module.enable", input.clone(), &env).expect("enable");
+        let on = execute("anvil.module.enable", input.clone(), &env).expect("enable");
         assert_eq!(
             on,
             object([
@@ -465,10 +465,10 @@ mod tests {
             ("actions", Value::List(vec![])),
         ]);
         assert_eq!(
-            execute("arbitre.module.list", object([]), &env).expect("list"),
+            execute("anvil.module.list", object([]), &env).expect("list"),
             object([("modules", Value::List(vec![entry]))])
         );
-        let off = execute("arbitre.module.disable", input, &env).expect("disable");
+        let off = execute("anvil.module.disable", input, &env).expect("disable");
         assert_eq!(text(&off, "module"), Some("empty"));
         assert_eq!(enabled(&store, &modules).expect("state"), BTreeSet::new());
     }
@@ -486,7 +486,7 @@ mod tests {
         let d = descriptors(&["empty"]);
         let a = d
             .iter()
-            .find(|a| a.name == "arbitre.module.switch")
+            .find(|a| a.name == "anvil.module.switch")
             .expect("declared");
         assert!(a.pilot_only && a.mutating);
         for author in [Author::CliUser, Author::Assistant] {
@@ -504,14 +504,14 @@ mod tests {
         assert!(
             d.iter()
                 .filter(
-                    |a| a.name != "arbitre.module.switch" && a.name.starts_with("arbitre.module.")
+                    |a| a.name != "anvil.module.switch" && a.name.starts_with("anvil.module.")
                 )
                 .all(|a| !a.pilot_only)
         );
         assert!(
             descriptors(&[])
                 .iter()
-                .all(|a| a.name != "arbitre.module.switch")
+                .all(|a| a.name != "anvil.module.switch")
         );
     }
 
@@ -519,7 +519,7 @@ mod tests {
     fn switch_turns_on_and_off_and_writes_only_a_change() {
         // ST-65 cases 1, 2
         let modules: Modules = vec![Box::new(NoAction)];
-        let dir = std::env::temp_dir().join(format!("arbitre-switch-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("anvil-switch-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
         let store = crate::store::open(&dir.join("s.db")).expect("store");
@@ -531,7 +531,7 @@ mod tests {
             principal: anvil_core::Principal::Pilot,
         };
         let run =
-            |on: bool| execute("arbitre.module.switch", switch_input(on), &env).expect("switch");
+            |on: bool| execute("anvil.module.switch", switch_input(on), &env).expect("switch");
         let writes = || {
             wait(store.writes_since(Position::START))
                 .expect("log")
@@ -566,7 +566,7 @@ mod tests {
     fn only_enable_and_disable_mutate() {
         let d = descriptors(&["m"]);
         let mutating = |n: &str| d.iter().find(|a| a.name == n).expect(n).mutating;
-        assert!(mutating("arbitre.module.enable") && mutating("arbitre.module.disable"));
-        assert!(!mutating("arbitre.module.list"));
+        assert!(mutating("anvil.module.enable") && mutating("anvil.module.disable"));
+        assert!(!mutating("anvil.module.list"));
     }
 }

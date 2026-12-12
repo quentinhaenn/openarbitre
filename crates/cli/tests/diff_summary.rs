@@ -1,4 +1,4 @@
-//! `arbitre diff summarize`, `diff summary` and `diff hook install` through the binary on
+//! `anvil diff summarize`, `diff summary` and `diff hook install` through the binary on
 //! temporary repositories and a real push (ST-64 `02_specs.md` cases; each test names its case).
 //!
 //! | case | test | case | test |
@@ -39,7 +39,7 @@ const I1: &str = "format = 1\n\n[[invariant]]\nname = \"core-alone\"\ndescriptio
 const ALONE_ONLY: &str = "format = 1\n\n[[invariant]]\nname = \"core-alone\"\ndescription = \"The core depends on nothing else in this workspace.\"\nfrom = \"rust:demo_core\"\nnever_imports = [\"rust:demo_store\", \"rust:demo_app\"]\n";
 const CLEAN: &str = "pub struct Money(i64);\n";
 const STD: &str = "use std::fmt;\npub struct Money(i64);\n";
-const INV: &str = ".arbitre/invariants.toml";
+const INV: &str = ".anvil/invariants.toml";
 const MONEY: &str = "core/src/money.rs";
 const ZONES: &str = ".ctdd/stories/ST-01/zones.toml";
 const ZONES_TEXT: &str = "Full = [\"core/**\"]\nStd = [\"app/**\"]\nGen = [\"docs/**\"]\n";
@@ -857,7 +857,7 @@ fn case31_hook_install_fresh() {
             .lines()
             .nth(1)
             .unwrap()
-            .starts_with("# arbitre-diff-summarize")
+            .starts_with("# anvil-diff-summarize")
     );
     assert_eq!(r.ok(&install(&r))["state"], "unchanged");
 }
@@ -895,7 +895,7 @@ fn hook_install_wants_the_repository_root() {
     assert!(!r.dir.join(".git/hooks/pre-push").exists());
 }
 
-/// G1 with the hook installed and a bare `origin`; `arbitre` is on the `PATH` of pushes.
+/// G1 with the hook installed and a bare `origin`; `anvil` is on the `PATH` of pushes.
 struct Pushing {
     r: R,
     bin: PathBuf,
@@ -911,7 +911,7 @@ fn pushing(tag: &str) -> Pushing {
     r.ok(&install(&r));
     let bin = r.home.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
-    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_anvil"), bin.join("arbitre")).unwrap();
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_anvil"), bin.join("anvil")).unwrap();
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
     let env = vec![
         ("PATH".into(), path.into()),
@@ -963,7 +963,7 @@ fn case35_hook_never_blocks() {
     let p = pushing("s35");
     put(&p.r.dir, "docs/a.md", "x\n");
     commit(&p.r.dir);
-    // arbitre absent from PATH
+    // anvil absent from PATH
     let real_git = String::from_utf8(
         Command::new("sh")
             .args(["-c", "command -v git"])
@@ -982,7 +982,7 @@ fn case35_hook_never_blocks() {
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
         out.stderr
-            .contains("arbitre: not found, decision summary skipped"),
+            .contains("anvil: not found, decision summary skipped"),
         "{}",
         out.stderr
     );
@@ -1022,9 +1022,9 @@ fn case36_hook_skips_deletions_and_tags() {
     git(&p.r.dir, &["push", "-q", "--no-verify", "origin", "feat"]);
     git(&p.r.dir, &["tag", "v1"]);
     let log = p.r.home.join("calls.log");
-    std::fs::remove_file(p.bin.join("arbitre")).unwrap();
+    std::fs::remove_file(p.bin.join("anvil")).unwrap();
     write_exec(
-        &p.bin.join("arbitre"),
+        &p.bin.join("anvil"),
         &format!("#!/bin/sh\necho \"$@\" >> {}\n", log.display()),
         &[&log],
     );

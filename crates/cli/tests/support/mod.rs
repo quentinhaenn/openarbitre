@@ -41,7 +41,7 @@ pub fn write_exec(path: &Path, body: &str, logs: &[&Path]) {
 pub fn tmp(tag: &str) -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
     let d = std::env::temp_dir().join(format!(
-        "arbitre-st03-{tag}-{}-{}",
+        "anvil-st03-{tag}-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
@@ -80,7 +80,7 @@ pub fn run(c: &mut Command) -> Run {
     conformance::run_timed(c).expect("no hang")
 }
 
-pub fn arbitre(home: &Path, args: &[&str]) -> Run {
+pub fn anvil(home: &Path, args: &[&str]) -> Run {
     run(&mut cmd(home, args))
 }
 
@@ -135,9 +135,9 @@ pub fn shown(rendered: &str, key: &str, text: &str) -> bool {
     })
 }
 
-/// The test store of `home`: `<home>/arbitre.db`.
+/// The test store of `home`: `<home>/anvil.db`.
 pub fn store(home: &Path) -> PathBuf {
-    home.join("arbitre.db")
+    home.join("anvil.db")
 }
 
 /// `args --store <path>`, ± `--json`, with `HOME = home`.
@@ -148,10 +148,10 @@ pub fn on_store(home: &Path, path: &Path, args: &[&str], json: bool) -> Run {
     if json {
         v.push("--json");
     }
-    arbitre(home, &v)
+    anvil(home, &v)
 }
 
-/// `args --store <home>/arbitre.db`, ± `--json`.
+/// `args --store <home>/anvil.db`, ± `--json`.
 pub fn on_home(home: &Path, args: &[&str], json: bool) -> Run {
     on_store(home, &store(home), args, json)
 }

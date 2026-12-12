@@ -960,7 +960,7 @@ mod tests {
         let (s, e) = (D0 + from_h * H, D0 + to_h * H);
         json!({"id": event_id(key).unwrap(), "etag": "\"o\"", "status": "confirmed", "summary": "Seeded",
             "start": {"dateTime": iso(s)}, "end": {"dateTime": iso(e)}, "organizer": {"self": true},
-            "extendedProperties": {"private": {"openarbitre.block": key, "openarbitre.written": format!("{s}/{e}")}}})
+            "extendedProperties": {"private": {"anvil.block": key, "anvil.written": format!("{s}/{e}")}}})
     }
 
     /// One `Google` per account, each over its own backend; `bound` lists the explicit bindings.
@@ -1346,7 +1346,7 @@ mod tests {
     fn a_copied_marker_on_a_foreign_event_is_not_an_own_block() {
         let (a, backends) = google(&["a@x.com"], &[("personal", "a@x.com", &[])]);
         let mut copied = foreign_event(&event_id(K1).unwrap());
-        copied["extendedProperties"] = json!({"private": {"openarbitre.block": K1}});
+        copied["extendedProperties"] = json!({"private": {"anvil.block": K1}});
         backends["a@x.com"].lock().unwrap().events.push(copied);
         assert!(own(&*a).is_empty());
     }

@@ -216,7 +216,7 @@ fn space_sums_known_sizes_only() {
 }
 
 fn dir(tag: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("arbitre-res-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-res-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("worktrees/abc/s-1")).unwrap();
     std::fs::create_dir_all(d.join("worktrees/ab")).unwrap();
@@ -273,7 +273,7 @@ fn the_marker_rejects_dotdot_siblings_and_foreign_paths_rows_30_32() {
 fn a_canonical_path_equals_its_symlinked_form_row_77() {
     let d = dir("canon");
     let canon = d.canonicalize().unwrap();
-    let link = std::env::temp_dir().join(format!("arbitre-res-link-{}", std::process::id()));
+    let link = std::env::temp_dir().join(format!("anvil-res-link-{}", std::process::id()));
     let _ = std::fs::remove_file(&link);
     std::os::unix::fs::symlink(&canon, &link).unwrap();
     let data = link.to_str().unwrap();
@@ -461,7 +461,7 @@ fn a_shared_resource_waits_for_every_work_item_row_65() {
 fn same_path_resolves_links_and_tells_places_apart() {
     let d = dir("same");
     let canon = d.canonicalize().unwrap();
-    let link = std::env::temp_dir().join(format!("arbitre-res-link-same-{}", std::process::id()));
+    let link = std::env::temp_dir().join(format!("anvil-res-link-same-{}", std::process::id()));
     let _ = std::fs::remove_file(&link);
     std::os::unix::fs::symlink(&canon, &link).unwrap();
     let a = link.join("worktrees/abc");

@@ -13,7 +13,7 @@ const P: &str = r#"["employer","P"]"#;
 fn put(out: &mut Vec<LocalChange>, cat: &str, id: &str, field: &str, v: Value) {
     out.push(LocalChange {
         record: RecordId {
-            module: "arbitre".into(),
+            module: "anvil".into(),
             category: cat.into(),
             id: id.into(),
         },

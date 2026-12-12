@@ -29,7 +29,7 @@ fn refusal(session: Option<&str>) -> (i32, String) {
     (r.code, failure(&doc(&r)).2)
 }
 
-/// True when an `arbitre.db` exists anywhere under `dir` (RG-STA1-9.3: store untouched).
+/// True when an `anvil.db` exists anywhere under `dir` (RG-STA1-9.3: store untouched).
 fn holds_db(dir: &std::path::Path) -> bool {
     std::fs::read_dir(dir)
         .into_iter()
@@ -37,7 +37,7 @@ fn holds_db(dir: &std::path::Path) -> bool {
         .flatten()
         .any(|e| {
             let p = e.path();
-            p.file_name().is_some_and(|n| n == "arbitre.db") || (p.is_dir() && holds_db(&p))
+            p.file_name().is_some_and(|n| n == "anvil.db") || (p.is_dir() && holds_db(&p))
         })
 }
 

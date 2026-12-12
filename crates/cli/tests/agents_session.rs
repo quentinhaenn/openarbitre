@@ -178,7 +178,7 @@ impl Fx {
         let out = Command::new("git")
             .arg("-C")
             .arg(&self.c.copy)
-            .args(["branch", "--list", "oa/*"])
+            .args(["branch", "--list", "an/*"])
             .output()
             .unwrap();
         String::from_utf8(out.stdout).unwrap()
@@ -244,7 +244,7 @@ impl Fx {
     /// The tool lists `tool_ref` of the session `id` idle, with its conversation id.
     fn idle(&self, tool_ref: &str, id: &str, sid: &str) {
         let rest = format!(r#","status":"idle","state":"done","sessionId":"{sid}","cwd":"/x""#);
-        self.tool_says(&[(tool_ref, &format!("oa-{id}"), rest.as_str())]);
+        self.tool_says(&[(tool_ref, &format!("an-{id}"), rest.as_str())]);
     }
 
     fn argv_of_launch(&self) -> String {
@@ -275,7 +275,7 @@ fn a_start_makes_one_copy_one_branch_and_a_session_that_is_unknown_until_polled(
     assert_ne!(a["session"], b["session"]);
     assert_ne!(a["copy"], b["copy"]);
     assert_ne!(a["branch"], b["branch"]);
-    assert_eq!(a["branch"], format!("oa/alpha/{ia}"));
+    assert_eq!(a["branch"], format!("an/alpha/{ia}"));
     assert!(a["copy"].as_str().unwrap().ends_with(&format!(
         "worktrees/{}/alpha/{ia}",
         anvil_agents::key::id("p-", "p")
@@ -305,7 +305,7 @@ fn a_start_makes_one_copy_one_branch_and_a_session_that_is_unknown_until_polled(
     // the exact argument vector, in the copy; the identity is in the environment only
     let home = f.c.store.parent().unwrap().display().to_string();
     let want = format!(
-        "--bg --name oa-{ia} --model haiku --effort low --strict-mcp-config --mcp-config {home}/sessions/{ia}/mcp.json --settings {home}/sessions/{ia}/settings.json --setting-sources project --permission-mode default -- do work"
+        "--bg --name an-{ia} --model haiku --effort low --strict-mcp-config --mcp-config {home}/sessions/{ia}/mcp.json --settings {home}/sessions/{ia}/settings.json --setting-sources project --permission-mode default -- do work"
     );
     assert_eq!(
         f.log("argv.log").lines().find(|l| l.starts_with("--bg")),
@@ -511,7 +511,7 @@ fn polling_gives_the_real_state_alerts_once_and_ages_to_unknown() {
     let a = f.launch("alpha", &[]);
     let (id, name) = (
         a["session"].as_str().unwrap().to_string(),
-        format!("oa-{}", a["session"].as_str().unwrap()),
+        format!("an-{}", a["session"].as_str().unwrap()),
     );
     assert_eq!(f.row(&id)["state"], "unknown");
     let r = f.refresh();
@@ -574,7 +574,7 @@ fn a_vanished_session_is_not_found_once_a_failed_read_changes_nothing_and_an_unk
     let a = f.launch("alpha", &[]);
     let (id, name) = (
         a["session"].as_str().unwrap().to_string(),
-        format!("oa-{}", a["session"].as_str().unwrap()),
+        format!("an-{}", a["session"].as_str().unwrap()),
     );
     f.refresh();
     // a failing tool: the poll fails, nothing is written, the session is not lost
@@ -627,7 +627,7 @@ fn stopped_by_the_tool_is_listed_stopped_and_an_idle_poll_does_not_read() {
     f.refresh();
     assert_eq!(f.log("read.log"), "");
     let a = f.launch("alpha", &[]);
-    let name = format!("oa-{}", a["session"].as_str().unwrap());
+    let name = format!("an-{}", a["session"].as_str().unwrap());
     f.tool_says(&[("fk1", &name, r#","state":"stopped""#)]);
     f.refresh();
     assert_eq!(f.row(a["session"].as_str().unwrap())["state"], "stopped");

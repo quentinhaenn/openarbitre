@@ -40,5 +40,5 @@ test('a label always gets the same tone, and different labels spread over the pa
 })
 
 test('the window length is sent under the key the server reads, as text', () => {
-  assert.deepEqual(presenceMinutesInput(30), { key: 'arbitre.presence_minutes', value: '30' })
+  assert.deepEqual(presenceMinutesInput(30), { key: 'anvil.presence_minutes', value: '30' })
 })

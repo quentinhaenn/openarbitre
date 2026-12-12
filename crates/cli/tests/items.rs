@@ -19,7 +19,7 @@ struct Ctx {
 
 fn ctx(tag: &str) -> Ctx {
     let c = Ctx {
-        store: tmp(tag).join("arbitre.db"),
+        store: tmp(tag).join("anvil.db"),
         tick: 0.into(),
     };
     for m in ["fake-a", "fake-b"] {
@@ -231,7 +231,7 @@ fn a_bad_stored_record_is_listed_and_does_not_fail_the_call() {
         let s = SqliteStore::open(&c.store, &Options::default()).expect("open");
         let bad = LocalChange {
             record: RecordId {
-                module: "arbitre".into(),
+                module: "anvil".into(),
                 category: "item".into(),
                 id: "bad".into(),
             },
@@ -321,7 +321,7 @@ fn where_lists_what_is_unfinished_the_same_on_every_surface_rows_68_to_71() {
     assert_eq!(c.ok(&["item", "where"]), out);
     let mut client = support::surfaces::mcp::Client::spawn(&mut on(&c.store, &[], &["mcp"]));
     client.handshake();
-    let r = client.call("arbitre_item_where", serde_json::json!({}));
+    let r = client.call("anvil_item_where", serde_json::json!({}));
     assert_eq!(r["structuredContent"]["data"], out);
     // nothing alive: an empty list and zero counts
     c.ok(&["fake-a", "item-close", "--id", &a]);

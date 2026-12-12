@@ -10,7 +10,7 @@ use anvil_agents::lease::*;
 fn dir(tag: &str) -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
     let d = std::env::temp_dir().join(format!(
-        "arbitre-lease-{tag}-{}-{}",
+        "anvil-lease-{tag}-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));

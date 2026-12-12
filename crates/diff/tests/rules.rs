@@ -237,7 +237,7 @@ fn refused_files_name_the_problem_and_apply_nothing() {
     let e = check_snapshot(&Snapshot::from_files(&[]), Some(&text), &readers).unwrap_err();
     assert_eq!(
         e[0].to_string(),
-        ".arbitre/invariants.toml:2:1: invariant \"r\": more than one rule (never_imports, never_calls)"
+        ".anvil/invariants.toml:2:1: invariant \"r\": more than one rule (never_imports, never_calls)"
     );
 }
 

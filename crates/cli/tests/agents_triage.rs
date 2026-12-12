@@ -1,5 +1,5 @@
 //! ST-94 RG-94-7: a proven session of role `inbox-triager` reaches `inbox.list` and `inbox.propose`
-//! through `arbitre mcp`, and only those; no other session proposes. The launch is in the unit
+//! through `anvil mcp`, and only those; no other session proposes. The launch is in the unit
 //! tests of `agents_triage_tests.rs`.
 mod support;
 

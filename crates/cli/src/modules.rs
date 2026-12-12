@@ -131,14 +131,14 @@ mod tests {
         // E-ST03-7 "without test-actions" (DA F-7 of ST-03 and of ST-04).
         let c = catalog(&Vec::new(), |_| true).expect("shipped catalogue valid");
         let names: Vec<_> = c.actions().iter().map(|a| a.name.as_str()).collect();
-        assert!(names.contains(&"arbitre.module.list"));
-        assert!(!names.contains(&"arbitre.module.enable"));
+        assert!(names.contains(&"anvil.module.list"));
+        assert!(!names.contains(&"anvil.module.enable"));
     }
 
     #[test]
     fn get_by_id() {
         let all = all();
-        assert!(get(&all, "arbitre").is_none());
+        assert!(get(&all, "anvil").is_none());
         if cfg!(feature = "test-actions") {
             assert_eq!(get(&all, "fake-b").expect("fake-b").id(), "fake-b");
             assert!(get(&all, "fake-c").is_none());
@@ -150,8 +150,8 @@ mod tests {
         let c = catalog(&all(), |_| true).expect("catalogue valid");
         let test_actions = cfg!(feature = "test-actions");
         let has = |n: &str| c.actions().iter().any(|a| a.name == n);
-        assert!(!test_actions || (has("arbitre.test.echo") && has("fake-a.put")));
+        assert!(!test_actions || (has("anvil.test.echo") && has("fake-a.put")));
         // The answer is under `item`: a first word `plan` would refuse the module `plan` (ST-13).
-        assert!(has("arbitre.item.answer") && has("plan.arbitrate.apply"));
+        assert!(has("anvil.item.answer") && has("plan.arbitrate.apply"));
     }
 }

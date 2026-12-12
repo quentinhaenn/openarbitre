@@ -572,7 +572,7 @@ fn a_deposit_from_a_new_head_refreezes_the_gesture_and_drops_the_go() {
     assert_ne!(c.field(&id, "fingerprint"), fp);
     assert_eq!(c.field(&id, "authorized"), "");
     assert_eq!(c.state(&id)["state"], "waiting");
-    assert_eq!(c.rows("arbitre", "item"), 1);
+    assert_eq!(c.rows("anvil", "item"), 1);
     // a go on the new fingerprint is accepted by the reading
     c.authorize_as_pilot(&id);
     assert_eq!(c.state(&id)["state"], "authorized");

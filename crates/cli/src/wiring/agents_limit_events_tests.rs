@@ -44,7 +44,7 @@ impl W {
 
     /// A started session the tool lists; `state` as the poll stored it, the conversation id set.
     fn session(&self, id: &str, state: &str) {
-        let name = format!("oa-{id}");
+        let name = format!("an-{id}");
         let spec = LaunchSpec {
             name: name.clone(),
             copy: "/c".into(),
@@ -67,7 +67,7 @@ impl W {
     }
 
     fn says(&self, id: &str, answer: Read<Option<LimitFact>>) {
-        self.sim.set_limit(&format!("oa-{id}"), answer);
+        self.sim.set_limit(&format!("an-{id}"), answer);
     }
 
     fn scan(&self) -> i64 {
@@ -359,7 +359,7 @@ fn the_refresh_scans_after_its_poll_and_counts_the_alert() {
     let w = w("ev-refresh");
     // the poll stores the conversation id; the scan right after reads it in the same refresh
     let spec = LaunchSpec {
-        name: "oa-s-1".into(),
+        name: "an-s-1".into(),
         copy: "/c".into(),
         ..LaunchSpec::default()
     };

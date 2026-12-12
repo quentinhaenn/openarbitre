@@ -1,4 +1,4 @@
-//! ST-49 T-4: `arbitre project list` through the real binary (matrix rows 1 to 5, 7, 10, 12 to 14,
+//! ST-49 T-4: `anvil project list` through the real binary (matrix rows 1 to 5, 7, 10, 12 to 14,
 //! 16, 18 to 22, 25; row 27 is unit-tested, no surface deposits an unverified request that names a session; INV-ST49-2 to 5, PROP-ST49-1, 2).
 mod support;
 

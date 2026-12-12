@@ -50,7 +50,7 @@ fn repo(d: &Path) {
 
 #[test]
 fn summarize_spawns_no_worktree_and_no_per_file_process() {
-    let d = std::env::temp_dir().join(format!("arbitre-st119-spawn-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-st119-spawn-{}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
     fs::create_dir_all(&d).unwrap();
     repo(&d);
@@ -65,7 +65,7 @@ fn summarize_spawns_no_worktree_and_no_per_file_process() {
     .unwrap();
     let bin = d
         .join("../")
-        .join(format!("arbitre-st119-bin-{}", std::process::id()));
+        .join(format!("anvil-st119-bin-{}", std::process::id()));
     fs::create_dir_all(&bin).unwrap();
     let log = bin.join("log");
     let _ = fs::remove_file(&log);

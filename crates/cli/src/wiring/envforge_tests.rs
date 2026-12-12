@@ -14,7 +14,7 @@ fn project(name: &str, env: &str, repos: &[&str]) -> Project {
 }
 
 fn store(tag: &str) -> SqliteStore {
-    let dir = std::env::temp_dir().join(format!("arbitre-envforge-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-envforge-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("temp dir");
     crate::store::open(&dir.join("s.db")).expect("store")

@@ -17,7 +17,7 @@ from mutation import Outcome, RedError, Score  # noqa: E402
 
 
 def meta(edges: dict[str, list[str]]) -> dict:
-    """Minimal `cargo metadata`: {package: direct dependencies}. The `arbitre*` packages are workspace members."""
+    """Minimal `cargo metadata`: {package: direct dependencies}. The `anvil*` packages are workspace members."""
     names = set(edges) | {d for deps in edges.values() for d in deps}
     ids = {n: f"{n} 0.1.0 (path+file:///repo/{n})" for n in sorted(names)}
     return {
@@ -327,7 +327,7 @@ class TestJudge(unittest.TestCase):
         return judge.judge(changes, ZONES_BASE, ZONES_BASE if zones_head is None else zones_head, RS_BASE, set(labels), full_paths)
 
     def test_protected_paths_red(self):
-        for path in ("scripts/lib/mutation.py", "scripts/ci.d/45-st05-prep.sh", ".github/workflows/ci.yml", ".gitleaksignore", ".cargo/config.toml", ".arbitre/invariants.toml"):
+        for path in ("scripts/lib/mutation.py", "scripts/ci.d/45-st05-prep.sh", ".github/workflows/ci.yml", ".gitleaksignore", ".cargo/config.toml", ".anvil/invariants.toml"):
             rouge, lines = self.judge([path])
             self.assertTrue(rouge, path)
             self.assertTrue(any(path in l for l in lines))

@@ -1,4 +1,4 @@
-//! `arbitre diff check` through the binary (ST-22 E-ST22-2, 4; acceptance examples A-1 to A-8).
+//! `anvil diff check` through the binary (ST-22 E-ST22-2, 4; acceptance examples A-1 to A-8).
 
 mod support;
 
@@ -60,11 +60,11 @@ fn r1(tag: &str, money: &str, invariants: Option<&str>) -> Repo {
         put(&dir, p, t);
     }
     if let Some(i) = invariants {
-        put(&dir, ".arbitre/invariants.toml", i);
+        put(&dir, ".anvil/invariants.toml", i);
     }
     let r = Repo { dir, home };
     assert_eq!(
-        arbitre(
+        anvil(
             &r.home,
             &[
                 "module",
@@ -101,7 +101,7 @@ impl Repo {
     }
 }
 
-const NO_FILE: &str = "counts.bypassed: 0\ncounts.checked_files: 0\ncounts.invariants: 0\ncounts.not_checked: 0\ncounts.suspect: 0\ncounts.unreadable: 0\ncounts.violations: 0\nnote: no invariant declared; write them in .arbitre/invariants.toml\nverdict: pass\n";
+const NO_FILE: &str = "counts.bypassed: 0\ncounts.checked_files: 0\ncounts.invariants: 0\ncounts.not_checked: 0\ncounts.suspect: 0\ncounts.unreadable: 0\ncounts.violations: 0\nnote: no invariant declared; write them in .anvil/invariants.toml\nverdict: pass\n";
 
 const GREEN: &str = "counts.bypassed: 0\ncounts.checked_files: 5\ncounts.invariants: 2\ncounts.not_checked: 1\ncounts.suspect: 0\ncounts.unreadable: 0\ncounts.violations: 0\nnot_checked: tools/gen.py\nverdict: pass\n";
 
@@ -156,7 +156,7 @@ fn a5_refused_file_lists_every_problem() {
     assert_eq!(out.stdout, "");
     assert_eq!(
         out.stderr,
-        "error: invariants file refused, no invariant applied (2 problems)\nproblems: .arbitre/invariants.toml:9:1: invariant \"core-no-std\": missing field \"description\"\nproblems: .arbitre/invariants.toml:14:1: invariant \"core-alone\" is declared twice (first at line 3)\n"
+        "error: invariants file refused, no invariant applied (2 problems)\nproblems: .anvil/invariants.toml:9:1: invariant \"core-no-std\": missing field \"description\"\nproblems: .anvil/invariants.toml:14:1: invariant \"core-alone\" is declared twice (first at line 3)\n"
     );
 }
 
@@ -191,7 +191,7 @@ fn a8_module_off_outside_repository_and_subdirectory() {
     assert_eq!(off.code, 4);
     assert_eq!(
         off.stderr,
-        "error: module diff is not enabled; run: arbitre module enable --module diff\n"
+        "error: module diff is not enabled; run: anvil module enable --module diff\n"
     );
 
     let outside = tmp("a8-outside");
@@ -201,7 +201,7 @@ fn a8_module_off_outside_repository_and_subdirectory() {
     assert_eq!(
         out.stderr,
         format!(
-            "error: not inside a git repository: {}; run arbitre diff check from your repository\n",
+            "error: not inside a git repository: {}; run anvil diff check from your repository\n",
             dir.display()
         )
     );
@@ -275,7 +275,7 @@ fn checkout_run_never_exits_3() {
     );
 }
 
-/// P-11: what OpenArbitre's own check shows, without depending on other lanes' files.
+/// P-11: what Anvil's own check shows, without depending on other lanes' files.
 #[test]
 fn dogfooding_on_the_checkout() {
     let home = tmp("dogfood");
@@ -286,7 +286,7 @@ fn dogfooding_on_the_checkout() {
     let r = on_home(&home, &["diff", "check"], true);
     assert_eq!(r.code, 0, "{}", r.stdout);
     let data = success(&doc(&r));
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.arbitre/invariants.toml");
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.anvil/invariants.toml");
     let declared = std::fs::read_to_string(file)
         .unwrap()
         .matches("[[invariant]]")

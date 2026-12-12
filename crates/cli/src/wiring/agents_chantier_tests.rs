@@ -95,7 +95,7 @@ pub(crate) fn fx(tag: &str) -> Fx {
 
 /// A fixture with no stored cycle: new work items get the built-in one.
 pub(crate) fn fx_builtin(tag: &str) -> Fx {
-    let dir = std::env::temp_dir().join(format!("arbitre-chantier-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-chantier-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let store = crate::store::open(&dir.join("s.db")).expect("store");
     let forge = Rc::new(SimForge::default());
@@ -1753,7 +1753,7 @@ mod lock {
     const STATE: &str = "{\"tasks\": {\"T-1\": {\"status\": \"done\"}}}\n";
 
     fn repo(tag: &str, files: &[(&str, &str)]) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("arbitre-st163-{tag}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("anvil-st163-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         git(&d, &["init", "-q", "-b", "main"]);
@@ -2740,9 +2740,9 @@ impl Fx {
         )
     }
 
-    /// A memory action as the pilot, on the store at `arbitre.db` of the data directory.
+    /// A memory action as the pilot, on the store at `anvil.db` of the data directory.
     fn memory_call(&self, name: &str, input: Value) -> Value {
-        let store = crate::store::open(&self.dir.join("arbitre.db")).expect("memory store");
+        let store = crate::store::open(&self.dir.join("anvil.db")).expect("memory store");
         let modules = crate::modules::all();
         let who = anvil_core::Principal::Pilot;
         crate::dispatch::Dispatcher {
@@ -2763,7 +2763,7 @@ impl Fx {
             &[("name", project), ("environment", "employer")],
             &[("repos", &[dir.as_ref()])],
         );
-        self.memory_call("arbitre.memory.project.set", set);
+        self.memory_call("anvil.memory.project.set", set);
         let link = format!("concerns:{FILE_REF}");
         let add = val(
             &[
@@ -2774,7 +2774,7 @@ impl Fx {
             ],
             &[("links", &[link.as_str()])],
         );
-        txt(&self.memory_call("arbitre.kg.node.add", add), "id")
+        txt(&self.memory_call("anvil.kg.node.add", add), "id")
     }
 
     fn launch_codeur_machine(&self, base: &str) -> Result<Value, ActionError> {
@@ -2858,7 +2858,7 @@ fn a_failing_memory_source_does_not_block_the_launch() {
     let f = fx_builtin("pack-memory-fails");
     let base = f.packed_full();
     // a directory where the store file should be: the store cannot open
-    std::fs::create_dir_all(f.dir.join("arbitre.db")).unwrap();
+    std::fs::create_dir_all(f.dir.join("anvil.db")).unwrap();
     let out = f.launch_codeur_machine(&base).unwrap();
     assert_ne!(txt(&out, "session"), "");
     let want = pack_text("Unavailable: memory\n");

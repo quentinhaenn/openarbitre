@@ -31,7 +31,7 @@ fn fresh(tag: &str, observer: &Observer) -> Env {
     vars.push(("ANVIL_TEST_NOW".into(), NOW.into()));
     vars.push(("ANVIL_SESSION".into(), "conformance".into()));
     let env = Env {
-        store: tmp(tag).join("arbitre.db"),
+        store: tmp(tag).join("anvil.db"),
         vars,
     };
     for m in toggleable(&env) {
@@ -58,7 +58,7 @@ fn switch(env: &Env, m: &str, on: bool) {
 
 /// Copy of the store file into a new directory (same device, same data).
 fn copy(env: &Env, tag: &str) -> Env {
-    let store = tmp(tag).join("arbitre.db");
+    let store = tmp(tag).join("anvil.db");
     std::fs::copy(&env.store, &store).expect("copy store");
     Env {
         store,
@@ -282,7 +282,7 @@ fn check_7_parity_across_surfaces() {
     for (s, actions) in &seen {
         let modules_seen: BTreeSet<_> = actions
             .iter()
-            .filter(|n| !n.starts_with("arbitre.") && !pilot.contains(*n))
+            .filter(|n| !n.starts_with("anvil.") && !pilot.contains(*n))
             .cloned()
             .collect();
         assert_eq!(modules_seen, catalogue, "{}", s.name());

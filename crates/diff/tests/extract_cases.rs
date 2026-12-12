@@ -544,7 +544,7 @@ fn case_23_toml_config() {
 
 #[test]
 fn case_24_the_tools_own_file_is_never_a_decision() {
-    let p = ".arbitre/decisions/b.toml";
+    let p = ".anvil/decisions/b.toml";
     let e = run(&[], &[(p, "format = 1\n")], &[p]);
     assert_eq!(e.decisions, []);
     assert_eq!(
@@ -555,13 +555,13 @@ fn case_24_the_tools_own_file_is_never_a_decision() {
 
 #[test]
 fn case_25_invariants_file_is_a_config_decision() {
-    let p = ".arbitre/invariants.toml";
+    let p = ".anvil/invariants.toml";
     let e = run(&[(p, "format = 1\n")], &[(p, "format = 2\n")], &[p]);
     assert_eq!(
         rows(&e),
         [row(
-            "config:.arbitre/invariants.toml",
-            "changes configuration .arbitre/invariants.toml",
+            "config:.anvil/invariants.toml",
+            "changes configuration .anvil/invariants.toml",
             p,
             1
         )]

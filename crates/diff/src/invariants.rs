@@ -585,21 +585,21 @@ mod tests {
     fn format_problems() {
         assert!(
             problems("[[invariant]]\nname = \"a\"\n")
-                .contains(&".arbitre/invariants.toml:1:1: missing field \"format\"".to_string())
+                .contains(&".anvil/invariants.toml:1:1: missing field \"format\"".to_string())
         );
         assert_eq!(
             problems("format = 2\n"),
             [
-                ".arbitre/invariants.toml:1:10: format 2 is not supported by this arbitre (supported: 1)"
+                ".anvil/invariants.toml:1:10: format 2 is not supported by this anvil (supported: 1)"
             ]
         );
         assert_eq!(
             problems("format = \"1\"\n"),
-            [".arbitre/invariants.toml:1:10: \"format\" must be an integer"]
+            [".anvil/invariants.toml:1:10: \"format\" must be an integer"]
         );
         assert_eq!(
             problems("format = 1\nextends = \"../org\"\n"),
-            [".arbitre/invariants.toml:2:1: unknown field \"extends\""]
+            [".anvil/invariants.toml:2:1: unknown field \"extends\""]
         );
     }
 
@@ -610,8 +610,8 @@ mod tests {
         assert_eq!(
             problems(text),
             [
-                ".arbitre/invariants.toml:9:1: invariant \"core-no-std\": missing field \"description\"",
-                ".arbitre/invariants.toml:14:1: invariant \"core-alone\" is declared twice (first at line 3)",
+                ".anvil/invariants.toml:9:1: invariant \"core-no-std\": missing field \"description\"",
+                ".anvil/invariants.toml:14:1: invariant \"core-alone\" is declared twice (first at line 3)",
             ]
         );
     }
@@ -620,8 +620,8 @@ mod tests {
     fn unknown_rule_family_and_no_rule() {
         let t = "format = 1\n[[invariant]]\nname = \"a\"\ndescription = \"d\"\nfrom = \"rust:x\"\nnever_exports = [\"rust:y\"]\n";
         let p = problems(t);
-        assert!(p.contains(&".arbitre/invariants.toml:6:1: invariant \"a\": unknown field \"never_exports\" (rules known to this arbitre: never_imports, never_calls, never_typed_as)".to_string()), "{p:?}");
-        assert!(p.contains(&".arbitre/invariants.toml:2:1: invariant \"a\": no rule (expected one of: never_imports, never_calls, never_typed_as)".to_string()), "{p:?}");
+        assert!(p.contains(&".anvil/invariants.toml:6:1: invariant \"a\": unknown field \"never_exports\" (rules known to this anvil: never_imports, never_calls, never_typed_as)".to_string()), "{p:?}");
+        assert!(p.contains(&".anvil/invariants.toml:2:1: invariant \"a\": no rule (expected one of: never_imports, never_calls, never_typed_as)".to_string()), "{p:?}");
     }
 
     #[test]
@@ -634,22 +634,22 @@ mod tests {
         assert_eq!(
             problems(&t("python:billing", "rust:y")),
             [
-                ".arbitre/invariants.toml:5:8: invariant \"a\": language \"python\" is not read by this arbitre (supported: rust)"
+                ".anvil/invariants.toml:5:8: invariant \"a\": language \"python\" is not read by this anvil (supported: rust)"
             ]
         );
         assert_eq!(
             problems(&t("anvil_core", "rust:y")),
             [
-                ".arbitre/invariants.toml:5:8: invariant \"a\": \"from\" must look like \"rust:crate::module\", got \"anvil_core\""
+                ".anvil/invariants.toml:5:8: invariant \"a\": \"from\" must look like \"rust:crate::module\", got \"anvil_core\""
             ]
         );
         assert_eq!(
             problems(&t("rust:crate::store", "rust:y"))[0],
-            ".arbitre/invariants.toml:5:8: invariant \"a\": \"from\" must look like \"rust:crate::module\", got \"rust:crate::store\""
+            ".anvil/invariants.toml:5:8: invariant \"a\": \"from\" must look like \"rust:crate::module\", got \"rust:crate::store\""
         );
         assert_eq!(
             problems(&t("rust:a::b", "rust:a"))[0],
-            ".arbitre/invariants.toml:6:18: invariant \"a\": \"rust:a\" contains the rule's own scope"
+            ".anvil/invariants.toml:6:18: invariant \"a\": \"rust:a\" contains the rule's own scope"
         );
     }
 
@@ -657,7 +657,7 @@ mod tests {
     fn broken_toml_is_one_problem() {
         let p = problems("name = \"x\n");
         assert_eq!(p.len(), 1);
-        assert!(p[0].starts_with(".arbitre/invariants.toml:1:"), "{p:?}");
+        assert!(p[0].starts_with(".anvil/invariants.toml:1:"), "{p:?}");
         assert!(p[0].contains(": invalid TOML: "), "{p:?}");
     }
 
@@ -702,12 +702,12 @@ mod tests {
             ),
             (
                 "name = \"a\"\ndescription = \"d\"\nfrom = \"rust:x\"\nnever_imports = [\"fake:y\"]\n",
-                "6:18: invariant \"a\": language \"fake\" is not read by this arbitre (supported: rust)",
+                "6:18: invariant \"a\": language \"fake\" is not read by this anvil (supported: rust)",
             ),
         ];
         for (extra, want) in cases {
             let p = problems(&inv_with(extra));
-            let want = format!(".arbitre/invariants.toml:{want}");
+            let want = format!(".anvil/invariants.toml:{want}");
             assert!(p.contains(&want), "want {want}\n got {p:?}");
         }
     }
@@ -745,7 +745,7 @@ mod tests {
         ];
         for (extra, want) in cases {
             let p = problems(&format!("{base}{extra}"));
-            let want = format!(".arbitre/invariants.toml:{want}");
+            let want = format!(".anvil/invariants.toml:{want}");
             assert!(p.contains(&want), "want {want}\n got {p:?}");
         }
     }
@@ -758,7 +758,7 @@ mod tests {
         assert_eq!(
             p,
             [
-                ".arbitre/invariants.toml:6:31: invariant \"a\": \"rust:x\" contains the rule's own scope"
+                ".anvil/invariants.toml:6:31: invariant \"a\": \"rust:x\" contains the rule's own scope"
             ]
         );
     }
@@ -772,12 +772,12 @@ mod tests {
         };
         assert_eq!(
             i.to_string(),
-            ".arbitre/invariants.toml: cannot read the file (symbolic link)"
+            ".anvil/invariants.toml: cannot read the file (symbolic link)"
         );
         let p = problems("format = 1\ninvariant = 3\n");
         assert_eq!(
             p,
-            [".arbitre/invariants.toml:2:13: \"invariant\" must be an array of tables"]
+            [".anvil/invariants.toml:2:13: \"invariant\" must be an array of tables"]
         );
     }
 
@@ -803,7 +803,7 @@ mod tests {
 
     #[test]
     fn rule_refusals_with_position() {
-        let p = ".arbitre/invariants.toml";
+        let p = ".anvil/invariants.toml";
         let cases: [(&str, String); 9] = [
             (
                 "never_imports = [\"rust:y\"]\nnever_calls = [\"rust:y::z\"]\n",
@@ -848,7 +848,7 @@ mod tests {
             (
                 "never_calls = [\"python:a::b\"]\n",
                 format!(
-                    "{p}:6:16: invariant \"a\": language \"python\" is not read by this arbitre (supported: rust)"
+                    "{p}:6:16: invariant \"a\": language \"python\" is not read by this anvil (supported: rust)"
                 ),
             ),
         ];
@@ -872,7 +872,7 @@ mod tests {
         assert_eq!(
             p,
             [
-                ".arbitre/invariants.toml:9:13: bypass of \"src/x.rs\": invariant \"nope\" is not declared"
+                ".anvil/invariants.toml:9:13: bypass of \"src/x.rs\": invariant \"nope\" is not declared"
             ]
         );
         let ok = format!(

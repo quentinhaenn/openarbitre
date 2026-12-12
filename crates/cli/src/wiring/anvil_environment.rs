@@ -518,7 +518,7 @@ mod tests {
     }
 
     fn fx(tag: &str) -> Fx {
-        let dir = std::env::temp_dir().join(format!("arbitre-envs-{tag}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("anvil-envs-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
         Fx {
@@ -560,7 +560,7 @@ mod tests {
     fn the_four_writing_actions_are_pilot_only_and_show_is_open() {
         let d = descriptors();
         for a in &d {
-            let pilot_only = a.name != "arbitre.environment.show";
+            let pilot_only = a.name != "anvil.environment.show";
             assert_eq!(a.pilot_only, pilot_only, "{}", a.name);
             for author in [Author::CliUser, Author::Assistant] {
                 let refused = anvil_core::check_pilot(a, author).is_err();

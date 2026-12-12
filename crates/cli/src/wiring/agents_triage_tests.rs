@@ -21,7 +21,7 @@ struct F {
 }
 
 fn fixture(tag: &str) -> F {
-    let dir = std::env::temp_dir().join(format!("arbitre-triage-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-triage-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("repo")).unwrap();
     let path = std::fs::canonicalize(dir.join("repo")).unwrap();
@@ -206,20 +206,20 @@ fn the_settings_of_a_plain_and_a_setup_session_are_unchanged() {
     assert_eq!(
         setup["permissions"]["allow"],
         serde_json::json!([
-            "mcp__arbitre__arbitre_kg_search",
-            "mcp__arbitre__arbitre_kg_read",
-            "mcp__arbitre__arbitre_project_list",
-            "mcp__arbitre__agents_setup_submit",
-            "mcp__arbitre__agents_setup_show",
+            "mcp__anvil__anvil_kg_search",
+            "mcp__anvil__anvil_kg_read",
+            "mcp__anvil__anvil_project_list",
+            "mcp__anvil__agents_setup_submit",
+            "mcp__anvil__agents_setup_show",
         ])
     );
     assert_eq!(
         triage["permissions"]["allow"],
         serde_json::json!([
-            "mcp__arbitre__agents_epic_list",
-            "mcp__arbitre__agents_progress_list",
-            "mcp__arbitre__inbox_list",
-            "mcp__arbitre__inbox_propose"
+            "mcp__anvil__agents_epic_list",
+            "mcp__anvil__agents_progress_list",
+            "mcp__anvil__inbox_list",
+            "mcp__anvil__inbox_propose"
         ])
     );
     let keys = |v: &serde_json::Value| -> Vec<String> {

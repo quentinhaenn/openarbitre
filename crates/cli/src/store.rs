@@ -174,7 +174,7 @@ mod tests {
     fn tmp() -> PathBuf {
         static N: AtomicUsize = AtomicUsize::new(0);
         let d = std::env::temp_dir().join(format!(
-            "arbitre-cli-store-{}-{}",
+            "anvil-cli-store-{}-{}",
             std::process::id(),
             N.fetch_add(1, Ordering::Relaxed)
         ));
@@ -198,7 +198,7 @@ mod tests {
     fn empty_env_ignored() {
         assert_eq!(
             at("linux", &[("ANVIL_STORE", ""), ("HOME", "/h")]).unwrap(),
-            PathBuf::from("/h/.local/share/arbitre/arbitre.db")
+            PathBuf::from("/h/.local/share/anvil/anvil.db")
         );
     }
 
@@ -206,23 +206,23 @@ mod tests {
     fn linux_defaults() {
         assert_eq!(
             at("linux", &[("XDG_DATA_HOME", "/x"), ("HOME", "/h")]).unwrap(),
-            PathBuf::from("/x/arbitre/arbitre.db")
+            PathBuf::from("/x/anvil/anvil.db")
         );
         assert_eq!(
             at("linux", &[("XDG_DATA_HOME", "rel"), ("HOME", "/h")]).unwrap(),
-            PathBuf::from("/h/.local/share/arbitre/arbitre.db")
+            PathBuf::from("/h/.local/share/anvil/anvil.db")
         );
         assert_eq!(
             at("linux", &[("XDG_DATA_HOME", ""), ("HOME", "/h")]).unwrap(),
-            PathBuf::from("/h/.local/share/arbitre/arbitre.db")
+            PathBuf::from("/h/.local/share/anvil/anvil.db")
         );
         assert_eq!(
             at("linux", &[("HOME", "/h")]).unwrap(),
-            PathBuf::from("/h/.local/share/arbitre/arbitre.db")
+            PathBuf::from("/h/.local/share/anvil/anvil.db")
         );
         assert_eq!(
             at("freebsd", &[("HOME", "/h")]).unwrap(),
-            PathBuf::from("/h/.local/share/arbitre/arbitre.db")
+            PathBuf::from("/h/.local/share/anvil/anvil.db")
         );
     }
 
@@ -230,7 +230,7 @@ mod tests {
     fn macos_default() {
         assert_eq!(
             at("macos", &[("XDG_DATA_HOME", "/x"), ("HOME", "/h")]).unwrap(),
-            PathBuf::from("/h/Library/Application Support/arbitre/arbitre.db")
+            PathBuf::from("/h/Library/Application Support/anvil/anvil.db")
         );
     }
 
@@ -289,7 +289,7 @@ mod tests {
     #[test]
     fn open_creates_parent_directories() {
         let d = tmp();
-        let p = d.join("a/b/arbitre.db");
+        let p = d.join("a/b/anvil.db");
         drop(open(&p).expect("opened"));
         assert!(p.exists());
         let _ = std::fs::remove_dir_all(d);
@@ -301,7 +301,7 @@ mod tests {
         let file = d.join("file");
         std::fs::write(&file, b"x").unwrap();
         tool(
-            open(&file.join("x/arbitre.db")).err().expect("refused"),
+            open(&file.join("x/anvil.db")).err().expect("refused"),
             "storage_unavailable",
         );
         let _ = std::fs::remove_dir_all(d);

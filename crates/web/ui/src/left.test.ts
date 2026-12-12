@@ -10,7 +10,7 @@ const doc = {
   ],
   totals: { stories_left: 4, tasks_left: 3, gestures_waiting: 2 },
 }
-const projects = [{ name: 'openarbitre', repos: ['/w/a', '/w/a2'] }]
+const projects = [{ name: 'anvil', repos: ['/w/a', '/w/a2'] }]
 
 test('the answer is read as the screen needs it, no story finished in sight', () => {
   const l = toLeft(doc)
@@ -32,7 +32,7 @@ test('a story with no progress says so', () => {
 
 test('repositories of one project merge, the rest is "No project" and last', () => {
   const g = leftByProject(toLeft(doc).blocks, projects)
-  assert.deepEqual(g.map((x) => x.project), ['openarbitre', 'No project'])
+  assert.deepEqual(g.map((x) => x.project), ['anvil', 'No project'])
   assert.deepEqual(g[0].counts, { stories: 3, tasks: 3, gestures: 1 })
   assert.equal(g[0].blocks.length, 2)
 })

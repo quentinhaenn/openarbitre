@@ -216,7 +216,7 @@ fn the_lift_time_is_written_in_utc() {
 }
 
 fn home_with(tag: &str, session: &str, text: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("oa-limit-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("an-limit-{tag}-{}", std::process::id()));
     let proj = dir.join("projects").join("-some-cwd");
     std::fs::create_dir_all(&proj).unwrap();
     std::fs::write(proj.join(format!("{session}.jsonl")), text).unwrap();
@@ -260,7 +260,7 @@ fn only_the_last_sixty_four_kilobytes_are_read_and_the_cut_first_line_is_harmles
 fn the_simulator_answers_the_scripted_fact_and_no_limit_by_default() {
     let sim = SimLauncher::new();
     let spec = LaunchSpec {
-        name: "oa-s-1".into(),
+        name: "an-s-1".into(),
         copy: "/c".into(),
         ..LaunchSpec::default()
     };
@@ -270,9 +270,9 @@ fn the_simulator_answers_the_scripted_fact_and_no_limit_by_default() {
         .clone()
         .unwrap();
     assert_eq!(sim.limit_event(&sid), Read::Seen(None));
-    sim.set_limit("oa-s-1", Read::Seen(five()));
+    sim.set_limit("an-s-1", Read::Seen(five()));
     assert_eq!(sim.limit_event(&sid), Read::Seen(five()));
-    sim.set_limit("oa-s-1", Read::Unread);
+    sim.set_limit("an-s-1", Read::Unread);
     assert_eq!(sim.limit_event(&sid), Read::Unread);
     assert_eq!(sim.limit_event("other"), Read::Seen(None));
 }

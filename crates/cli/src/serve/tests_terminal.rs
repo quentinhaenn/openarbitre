@@ -21,7 +21,7 @@ const ORIGIN: &str = "http://localhost:8406";
 
 fn spy(a: &ActionDescriptor, _: Value, _: Principal, _: &Modules, _: &SqliteStore) -> Outcome {
     let json = match a.name.as_str() {
-        "arbitre.project.list" => r#"{"projects":[{"name":"p","repos":["/tmp"]}]}"#,
+        "anvil.project.list" => r#"{"projects":[{"name":"p","repos":["/tmp"]}]}"#,
         "agents.session.list" => r#"{"sessions":[{"id":"s","copy":"/var"}]}"#,
         _ => "{}",
     };
@@ -34,7 +34,7 @@ struct Fx {
 }
 
 fn fx(tag: &str, window: bool) -> Fx {
-    let d = std::env::temp_dir().join(format!("arbitre-term-routes-{tag}-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-term-routes-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     let path = d.join("a.db");
@@ -115,7 +115,7 @@ fn only_the_interface_reaches_it() {
     let (_, _, _, data) = run(&f, req("GET", "/api/actions"), "");
     let all = data.to_string();
     assert!(
-        all.contains("arbitre.project.list") && !all.contains("terminal"),
+        all.contains("anvil.project.list") && !all.contains("terminal"),
         "{all}"
     );
 }

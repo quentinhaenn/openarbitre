@@ -15,7 +15,7 @@ const ENV: &str = r#"["employer"]"#;
 
 fn rec(category: &str, id: &str) -> RecordId {
     RecordId {
-        module: "arbitre".into(),
+        module: "anvil".into(),
         category: category.into(),
         id: id.into(),
     }

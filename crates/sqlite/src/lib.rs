@@ -63,7 +63,7 @@ pub struct SqliteStore {
 }
 
 /// `PRAGMA application_id` of a store ("ANVL").
-const APP_ID: i32 = 0x4152_4254;
+const APP_ID: i32 = 0x414E_564C;
 /// Layout version supported (`PRAGMA user_version`).
 const VERSION: u32 = 1;
 const TABLES: [&str; 4] = ["device", "seen", "watermarks", "writes"];

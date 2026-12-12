@@ -86,7 +86,7 @@ mod tests {
 
     #[test]
     fn the_command_parses_back_to_the_exe_and_the_store_row_19() {
-        let (exe, store) = ("/a b/it's/arbitre", "/data $HOME/\"s\".db");
+        let (exe, store) = ("/a b/it's/anvil", "/data $HOME/\"s\".db");
         assert_eq!(
             words(&command(exe, store)),
             [exe, "status-line", "--store", store]

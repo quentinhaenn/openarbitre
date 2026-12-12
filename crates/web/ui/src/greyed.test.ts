@@ -70,13 +70,13 @@ test('the timeline is real only with plan.day.timeline', () => {
 })
 
 test('each day control greys alone when the server lacks its action', () => {
-  const all = ['plan.arbitrate', 'plan.arbitrate.apply', 'arbitre.item.answer']
+  const all = ['plan.arbitrate', 'plan.arbitrate.apply', 'anvil.item.answer']
   const without = (a: string) => new Set(all.filter((x) => x !== a))
   assert.deepEqual(availability(new Set(all), [...DAY_NEEDS.apply, ...DAY_NEEDS.answer]), { real: true })
   assert.deepEqual(availability(without('plan.arbitrate'), DAY_NEEDS.view), { real: false, missing: ['plan.arbitrate'] })
   assert.deepEqual(availability(without('plan.arbitrate.apply'), DAY_NEEDS.apply), { real: false, missing: ['plan.arbitrate.apply'] })
-  assert.deepEqual(availability(without('arbitre.item.answer'), DAY_NEEDS.answer), { real: false, missing: ['arbitre.item.answer'] })
-  assert.deepEqual(availability(without('arbitre.item.answer'), DAY_NEEDS.apply), { real: true })
+  assert.deepEqual(availability(without('anvil.item.answer'), DAY_NEEDS.answer), { real: false, missing: ['anvil.item.answer'] })
+  assert.deepEqual(availability(without('anvil.item.answer'), DAY_NEEDS.apply), { real: true })
   assert.deepEqual(availability(without('plan.arbitrate.apply'), DAY_NEEDS.view), { real: true })
 })
 

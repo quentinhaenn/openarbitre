@@ -661,7 +661,7 @@ mod tests {
 
     fn fx(tag: &str) -> Fx {
         let dir =
-            std::env::temp_dir().join(format!("arbitre-agents-pilot-{tag}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("anvil-agents-pilot-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let path = dir.join("s.db");
         Fx {

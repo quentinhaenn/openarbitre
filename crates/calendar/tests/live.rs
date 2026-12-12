@@ -1,5 +1,5 @@
 //! Real Google read (ST-10 T-8). Needs the pilot's OAuth client and a connected account
-//! (`arbitre calendar connect`); `ANVIL_LIVE_ACCOUNT` names it, `ANVIL_LIVE_DIR` the data dir.
+//! (`anvil calendar connect`); `ANVIL_LIVE_ACCOUNT` names it, `ANVIL_LIVE_DIR` the data dir.
 
 use anvil_calendar::{Curl, Google, Store, system_now};
 use jiff::tz::TimeZone;

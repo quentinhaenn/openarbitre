@@ -11,7 +11,7 @@ use anvil_diff::check_against;
 fn tmp(tag: &str) -> PathBuf {
     static N: AtomicU32 = AtomicU32::new(0);
     let p = std::env::temp_dir().join(format!(
-        "arbitre-diff-{}-{}-{tag}",
+        "anvil-diff-{}-{}-{tag}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
@@ -83,7 +83,7 @@ fn outside_a_repository_is_exit_3_even_without_invariants() {
     assert_eq!(
         e.message(),
         format!(
-            "not inside a git repository: {}; run arbitre diff check from your repository",
+            "not inside a git repository: {}; run anvil diff check from your repository",
             d.display()
         )
     );
@@ -138,7 +138,7 @@ fn ignored_files_are_absent_untracked_ones_present_and_subdirectories_see_the_ro
 }
 
 fn check_with(d: &Path, inv: &str) -> Result<Value, ActionError> {
-    put(d, ".arbitre/invariants.toml", inv);
+    put(d, ".anvil/invariants.toml", inv);
     check_against(d, None)
 }
 
@@ -147,7 +147,7 @@ fn invariants_file_is_read_even_when_ignored() {
     let d = repo(
         "ignored-inv",
         &[
-            (".gitignore", ".arbitre/\n"),
+            (".gitignore", ".anvil/\n"),
             ("Cargo.toml", PKG),
             ("src/lib.rs", "use std::fmt;\n"),
         ],
@@ -160,10 +160,10 @@ fn refused_file_wins_over_unlistable_repository_and_valid_file_does_not() {
     let d = repo("corrupt", &[("Cargo.toml", PKG), ("src/lib.rs", "")]);
     git(&d, &["add", "."]);
     fs::write(d.join(".git/index"), b"garbage garbage garbage").unwrap();
-    put(&d, ".arbitre/invariants.toml", "format = 2\n");
+    put(&d, ".anvil/invariants.toml", "format = 2\n");
     let e = check_against(&d, None).unwrap_err();
     assert_eq!(e.id(), "invariants_refused", "{}", e.message());
-    put(&d, ".arbitre/invariants.toml", INV);
+    put(&d, ".anvil/invariants.toml", INV);
     let e = check_against(&d, None).unwrap_err();
     assert_eq!(
         (e.category(), e.id()),
@@ -178,17 +178,17 @@ fn invariants_file_read_errors_have_fixed_reasons() {
         assert_eq!(
             problems(&e),
             [format!(
-                ".arbitre/invariants.toml: cannot read the file ({reason})"
+                ".anvil/invariants.toml: cannot read the file ({reason})"
             )]
         );
     };
     let d = repo("inv-dir", &[("Cargo.toml", PKG)]);
-    fs::create_dir_all(d.join(".arbitre/invariants.toml")).unwrap();
+    fs::create_dir_all(d.join(".anvil/invariants.toml")).unwrap();
     want(check_against(&d, None).unwrap_err(), "not a regular file");
 
     let d = repo("inv-utf8", &[("Cargo.toml", PKG)]);
-    put(&d, ".arbitre/x", "");
-    fs::write(d.join(".arbitre/invariants.toml"), [0xff, 0xfe, 0x00]).unwrap();
+    put(&d, ".anvil/x", "");
+    fs::write(d.join(".anvil/invariants.toml"), [0xff, 0xfe, 0x00]).unwrap();
     want(check_against(&d, None).unwrap_err(), "not valid UTF-8");
 
     #[cfg(unix)]
@@ -196,20 +196,20 @@ fn invariants_file_read_errors_have_fixed_reasons() {
         use std::os::unix::fs::{PermissionsExt, symlink};
         let d = repo("inv-link", &[("Cargo.toml", PKG)]);
         put(&d, "elsewhere.toml", INV);
-        fs::create_dir_all(d.join(".arbitre")).unwrap();
-        symlink(d.join("elsewhere.toml"), d.join(".arbitre/invariants.toml")).unwrap();
+        fs::create_dir_all(d.join(".anvil")).unwrap();
+        symlink(d.join("elsewhere.toml"), d.join(".anvil/invariants.toml")).unwrap();
         want(check_against(&d, None).unwrap_err(), "symbolic link");
 
         let d = repo("inv-perm", &[("Cargo.toml", PKG)]);
-        put(&d, ".arbitre/invariants.toml", INV);
+        put(&d, ".anvil/invariants.toml", INV);
         fs::set_permissions(
-            d.join(".arbitre/invariants.toml"),
+            d.join(".anvil/invariants.toml"),
             fs::Permissions::from_mode(0o000),
         )
         .unwrap();
         let r = check_against(&d, None);
         fs::set_permissions(
-            d.join(".arbitre/invariants.toml"),
+            d.join(".anvil/invariants.toml"),
             fs::Permissions::from_mode(0o644),
         )
         .unwrap();
@@ -251,7 +251,7 @@ fn repository_config_programs_never_run_and_nothing_is_written() {
     );
     git(&d, &["config", "core.untrackedCache", "true"]);
     fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    put(&d, ".arbitre/invariants.toml", INV);
+    put(&d, ".anvil/invariants.toml", INV);
     let before = git(&d, &["status", "--porcelain"]);
     let index = fs::metadata(d.join(".git/index"))
         .ok()
@@ -273,7 +273,7 @@ fn repository_config_programs_never_run_and_nothing_is_written() {
 fn repository_unreadable_names_git_first_line() {
     let d = repo("odd", &[("Cargo.toml", PKG)]);
     fs::write(d.join(".git/index"), b"garbage garbage garbage").unwrap();
-    put(&d, ".arbitre/invariants.toml", INV);
+    put(&d, ".anvil/invariants.toml", INV);
     let e = check_against(&d, None).unwrap_err();
     assert!(
         e.message()

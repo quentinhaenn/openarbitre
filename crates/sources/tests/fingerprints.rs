@@ -10,7 +10,7 @@ use anvil_sources::git::Git;
 fn tmp(tag: &str) -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
     let d = std::env::temp_dir().join(format!(
-        "arbitre-fp-{tag}-{}-{}",
+        "anvil-fp-{tag}-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));

@@ -212,19 +212,19 @@ mod tests {
     fn the_agent_definition_is_exactly_this_text() {
         // INV-ST35-8: RunAtLoad, restart on failure only and throttled, background, low I/O
         let got = plist(
-            Path::new("/opt/arbitre"),
+            Path::new("/opt/anvil"),
             8406,
             None,
             "/usr/bin:/opt/homebrew/bin",
-            Path::new("/Users/q/Library/Logs/arbitre-serve.log"),
+            Path::new("/Users/q/Library/Logs/anvil-serve.log"),
         );
         let want = r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>dev.openarbitre.serve</string>
+  <key>Label</key><string>dev.anvil.serve</string>
   <key>ProgramArguments</key>
-  <array><string>/opt/arbitre</string><string>serve</string><string>--port</string><string>8406</string></array>
+  <array><string>/opt/anvil</string><string>serve</string><string>--port</string><string>8406</string></array>
   <key>EnvironmentVariables</key>
   <dict><key>PATH</key><string>/usr/bin:/opt/homebrew/bin</string></dict>
   <key>RunAtLoad</key><true/>
@@ -233,8 +233,8 @@ mod tests {
   <key>ThrottleInterval</key><integer>30</integer>
   <key>ProcessType</key><string>Background</string>
   <key>LowPriorityIO</key><true/>
-  <key>StandardOutPath</key><string>/Users/q/Library/Logs/arbitre-serve.log</string>
-  <key>StandardErrorPath</key><string>/Users/q/Library/Logs/arbitre-serve.log</string>
+  <key>StandardOutPath</key><string>/Users/q/Library/Logs/anvil-serve.log</string>
+  <key>StandardErrorPath</key><string>/Users/q/Library/Logs/anvil-serve.log</string>
 </dict>
 </plist>
 "#;
@@ -271,7 +271,7 @@ mod tests {
 
     #[test]
     fn install_refuses_outside_macos_and_writes_nothing() {
-        let home = std::env::temp_dir().join(format!("arbitre-agent-{}", std::process::id()));
+        let home = std::env::temp_dir().join(format!("anvil-agent-{}", std::process::id()));
         let host = Host {
             os: "linux",
             home: &home,

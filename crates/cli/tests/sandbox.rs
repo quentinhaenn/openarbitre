@@ -19,12 +19,12 @@ fn init(dir: &Path, extra: &[&str]) -> Run {
     let d = dir.display().to_string();
     let mut a = vec!["sandbox", "init", "--store", d.as_str()];
     a.extend(extra);
-    arbitre(dir.parent().unwrap(), &a)
+    anvil(dir.parent().unwrap(), &a)
 }
 
 /// A real store (no marker) with the modules the write-cut tests call.
 fn real(tag: &str) -> Env {
-    let store = tmp(tag).join("arbitre.db");
+    let store = tmp(tag).join("anvil.db");
     populate(&store);
     modules_on(Env {
         store,
@@ -38,7 +38,7 @@ fn sandbox(tag: &str) -> Env {
     let r = init(&dir, &[]);
     assert_eq!(r.code, 0, "{}", r.stderr);
     modules_on(Env {
-        store: dir.join("arbitre.db"),
+        store: dir.join("anvil.db"),
         vars: vars(),
     })
 }
@@ -80,7 +80,7 @@ fn pilot(port: u16, secret: &str, action: &str, input: &str) -> Resp {
             ("Host", host.as_str()),
             ("Origin", origin.as_str()),
             ("Sec-Fetch-Site", "same-origin"),
-            ("X-Arbitre-Presence", secret),
+            ("X-Anvil-Presence", secret),
         ],
         &format!(r#"{{"input":{input}}}"#),
     )
@@ -99,15 +99,15 @@ fn init_writes_the_marker() {
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert_eq!(
         std::fs::read_to_string(dir.join("sandbox")).unwrap().trim(),
-        "arbitre-sandbox v1"
+        "anvil-sandbox v1"
     );
-    let r = arbitre(
+    let r = anvil(
         &dir,
         &[
             "module",
             "list",
             "--store",
-            dir.join("arbitre.db").to_str().unwrap(),
+            dir.join("anvil.db").to_str().unwrap(),
         ],
     );
     assert_eq!(r.code, 0, "the store opens: {}", r.stderr);
@@ -115,14 +115,14 @@ fn init_writes_the_marker() {
 
 #[test]
 fn copy_equals_the_source_and_leaves_it_untouched() {
-    let src = tmp("sb-src").join("arbitre.db");
+    let src = tmp("sb-src").join("anvil.db");
     populate(&src);
     let before = std::fs::read(&src).unwrap();
     let dir = tmp("sb-copy").join("sb");
     let r = init(&dir, &["--copy-from", src.to_str().unwrap()]);
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert_eq!(std::fs::read(&src).unwrap(), before);
-    let (copy, _) = snapshot(&dir.join("arbitre.db"));
+    let (copy, _) = snapshot(&dir.join("anvil.db"));
     let (orig, _) = snapshot(&src);
     assert_eq!(copy.len(), 2);
     assert_eq!(copy, orig);
@@ -145,7 +145,7 @@ fn existing_non_empty_target_is_refused() {
 fn no_command_marks_an_existing_store() {
     let e = real("sb-mark");
     let d = e.store.parent().unwrap().display().to_string();
-    let r = arbitre(
+    let r = anvil(
         e.store.parent().unwrap(),
         &["sandbox", "mark", "--store", &d],
     );
@@ -176,7 +176,7 @@ fn simulated_presence_opens_on_a_sandbox_store() {
     let r = pilot(
         s.port,
         &secret,
-        "arbitre.module.switch",
+        "anvil.module.switch",
         r#"{"module":"plan","enabled":true}"#,
     );
     assert_eq!(r.json()["ok"], true, "{}", r.body);
@@ -190,7 +190,7 @@ fn a_wrong_secret_is_still_refused() {
     let r = pilot(
         s.port,
         "not-the-secret",
-        "arbitre.module.switch",
+        "anvil.module.switch",
         r#"{"module":"plan","enabled":true}"#,
     );
     assert_eq!(error_id(&r), "presence_secret");
@@ -270,7 +270,7 @@ fn marker_forged_after_start_is_refused() {
     let s = Server::start(&e, &[]);
     std::fs::write(
         e.store.parent().unwrap().join("sandbox"),
-        "arbitre-sandbox v1\n",
+        "anvil-sandbox v1\n",
     )
     .unwrap();
     assert_eq!(error_id(&open_simulated(s.port)), "sandbox_only");
@@ -308,9 +308,9 @@ fn a_symlinked_marker_or_db_is_not_a_sandbox() {
 // T-3: write cut ---------------------------------------------------------------------------
 
 const WRITES: [(&str, &str); 5] = [
-    ("arbitre.calendar.connect", r#"{"environment":"employer"}"#),
+    ("anvil.calendar.connect", r#"{"environment":"employer"}"#),
     (
-        "arbitre.calendar.disconnect",
+        "anvil.calendar.disconnect",
         r#"{"environment":"employer"}"#,
     ),
     (

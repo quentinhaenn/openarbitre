@@ -50,7 +50,7 @@ fn creation_and_reopen() {
             .unwrap()
     };
     assert_eq!(get("user_version"), 1);
-    assert_eq!(get("application_id"), 0x4152_4254);
+    assert_eq!(get("application_id"), 0x414E_564C);
     assert_eq!(raw_k(&raw), (0, 0));
 }
 

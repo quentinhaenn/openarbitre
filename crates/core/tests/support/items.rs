@@ -59,7 +59,7 @@ pub fn retired(from: &str, to: &str) -> Edge {
 
 pub fn rec(category: &str, id: &str) -> RecordId {
     RecordId {
-        module: "arbitre".into(),
+        module: "anvil".into(),
         category: category.into(),
         id: id.into(),
     }

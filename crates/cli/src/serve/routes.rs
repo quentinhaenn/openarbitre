@@ -685,7 +685,7 @@ mod tests {
     #[test]
     fn a_page_call_without_the_window_secret_is_local_cli() {
         // ST-140: no secret, own page evidence: LocalCli (author cli), never Pilot
-        let dir = std::env::temp_dir().join(format!("arbitre-routes-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("anvil-routes-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let store = dir.join("a.db");
         drop(SqliteStore::open(&store, &Options::default()).unwrap());
@@ -701,8 +701,8 @@ mod tests {
         };
         let modules = modules::all();
         for (m, url, body) in [
-            ("GET", "/api/arbitre.test.read", ""),
-            ("POST", "/api/arbitre.test.write", r#"{"key":"k"}"#),
+            ("GET", "/api/anvil.test.read", ""),
+            ("POST", "/api/anvil.test.write", r#"{"key":"k"}"#),
         ] {
             let h = handle(&ctx, &req(m, url), &mut body.as_bytes(), &modules, spy);
             let Handled::Reply(r) = h else {
@@ -714,8 +714,8 @@ mod tests {
         assert_eq!(
             seen,
             vec![
-                ("arbitre.test.read".to_string(), Principal::LocalCli),
-                ("arbitre.test.write".to_string(), Principal::LocalCli)
+                ("anvil.test.read".to_string(), Principal::LocalCli),
+                ("anvil.test.write".to_string(), Principal::LocalCli)
             ]
         );
     }

@@ -79,7 +79,7 @@ fn title_rule() {
         assert_eq!(why(&d), (TITLE_UNCLEAR, "title".into()), "{t:?}");
     }
     let mut d = auth();
-    d.title = "Merge PR #33 of arbitre".into();
+    d.title = "Merge PR #33 of anvil".into();
     assert!(run(&d).is_ok());
     d.title = "abc".into();
     assert!(run(&d).is_ok(), "3 letters pass");

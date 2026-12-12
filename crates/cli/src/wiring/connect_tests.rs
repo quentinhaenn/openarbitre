@@ -14,7 +14,7 @@ const OLD_IDLE: &str =
 fn dir() -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
     let d = std::env::temp_dir().join(format!(
-        "arbitre-connect-{}-{}",
+        "anvil-connect-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));

@@ -150,7 +150,7 @@ impl Ctx {
 
     /// Messages of the signals left so far, read or not.
     fn signals(&self) -> Vec<String> {
-        let recs = ready(self.store_handle().records("arbitre", "signal")).unwrap();
+        let recs = ready(self.store_handle().records("anvil", "signal")).unwrap();
         recs.iter()
             .filter_map(|(_, st)| st.text("message"))
             .collect()
@@ -332,7 +332,7 @@ fn a_commit_during_the_run_is_noted_not_cancelled() {
 }
 
 #[test]
-fn the_command_sees_no_arbitre_variable_and_no_terminal() {
+fn the_command_sees_no_anvil_variable_and_no_terminal() {
     // INV-ST37-2 environment, row 10
     let c = ctx("env");
     let id = c.granted("env", "env; cat", &[]);
@@ -1024,7 +1024,7 @@ fn serve_start_closes_a_run_a_restart_cut() {
 
 // ST-141: the hidden `exec-envelope` takes its identity from a single-use ticket, never from flags.
 
-/// `(exit code, first stdout line)` of `arbitre exec-envelope <id> --store <p> <flags>`, `stdin` piped.
+/// `(exit code, first stdout line)` of `anvil exec-envelope <id> --store <p> <flags>`, `stdin` piped.
 fn envelope(c: &Ctx, id: &str, flags: &[&str], stdin: &str) -> (i32, String) {
     use std::io::Write;
     let store = c.store.display().to_string();

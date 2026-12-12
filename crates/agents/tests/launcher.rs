@@ -20,13 +20,13 @@ fn spec(name: &str) -> LaunchSpec {
 #[test]
 fn accept_lists_the_session_and_records_the_spec() {
     let sim = SimLauncher::new();
-    let r = sim.launch(&spec("oa-s-1")).unwrap();
+    let r = sim.launch(&spec("an-s-1")).unwrap();
     assert_eq!(r, "sim-1");
     let seen = sim.read(T).unwrap();
     assert_eq!(seen.len(), 1);
     assert_eq!(
         (seen[0].tool_ref.as_str(), seen[0].name.as_str()),
-        ("sim-1", "oa-s-1")
+        ("sim-1", "an-s-1")
     );
     assert_eq!(sim.launched()[0].copy, "/c");
 }

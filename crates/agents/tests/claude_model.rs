@@ -42,7 +42,7 @@ fn the_effective_model_is_the_last_own_assistant_line_with_a_real_model() {
 }
 
 fn home_with(tag: &str, session: &str, text: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("oa-home-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("an-home-{tag}-{}", std::process::id()));
     let proj = dir.join("projects").join("-some-cwd");
     std::fs::create_dir_all(&proj).unwrap();
     std::fs::write(proj.join(format!("{session}.jsonl")), text).unwrap();
@@ -90,7 +90,7 @@ fn the_simulator_shows_the_conversation_and_answers_the_scripted_model() {
     use std::time::Duration;
     let sim = SimLauncher::new();
     let spec = LaunchSpec {
-        name: "oa-s-1".into(),
+        name: "an-s-1".into(),
         copy: "/c".into(),
         ..LaunchSpec::default()
     };
@@ -99,12 +99,12 @@ fn the_simulator_shows_the_conversation_and_answers_the_scripted_model() {
     let sid = seen[0].session_id.clone().unwrap();
     assert_eq!(seen[0].cwd.as_deref(), Some("/c"));
     assert_eq!(sim.effective_model(&sid), None);
-    sim.set_model("oa-s-1", "claude-opus-5-1");
+    sim.set_model("an-s-1", "claude-opus-5-1");
     assert_eq!(
         sim.effective_model(&sid).as_deref(),
         Some("claude-opus-5-1")
     );
-    sim.set_model("oa-s-1", "claude-sonnet-5-5");
+    sim.set_model("an-s-1", "claude-sonnet-5-5");
     assert_eq!(
         sim.effective_model(&sid).as_deref(),
         Some("claude-sonnet-5-5")

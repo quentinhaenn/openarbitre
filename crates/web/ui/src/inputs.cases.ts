@@ -41,13 +41,13 @@ const setup: Pair[] = [...startPlan('acme', [repo]), ...plan('acme', repo, repo.
 const kgForm = { cls: 'decision', statement: 'Use sqlite', polarity: '', name: '', level: 'project' as const, project: 'acme', environment: 'employer', concerns: [] }
 
 export const CASES: Pair[] = [
-  { action: 'arbitre.kg.search', input: searchInput('cache', { mode: 'project', project: 'acme' }, 'tok') },
-  { action: 'arbitre.kg.read', input: readInput('D1', 2) },
-  { action: 'arbitre.kg.node.add', input: addNodeInput(kgForm)! },
-  { action: 'arbitre.kg.link', input: linkInput('D1', 'motivates', 'F2')! },
-  { action: 'arbitre.kg.supersede', input: supersedeInput('D1', 'better')! },
-  { action: 'arbitre.kg.withdraw', input: traceInput('D1') },
-  { action: 'arbitre.kg.question.answer', input: answerInput('Q1', 'keep both')! },
+  { action: 'anvil.kg.search', input: searchInput('cache', { mode: 'project', project: 'acme' }, 'tok') },
+  { action: 'anvil.kg.read', input: readInput('D1', 2) },
+  { action: 'anvil.kg.node.add', input: addNodeInput(kgForm)! },
+  { action: 'anvil.kg.link', input: linkInput('D1', 'motivates', 'F2')! },
+  { action: 'anvil.kg.supersede', input: supersedeInput('D1', 'better')! },
+  { action: 'anvil.kg.withdraw', input: traceInput('D1') },
+  { action: 'anvil.kg.question.answer', input: answerInput('Q1', 'keep both')! },
   { action: 'agents.settings.tier', input: tierInput({ tier: 2, model: 'opus', effort: 'high' })! },
   { action: 'agents.role.unset', input: unsetInput('codeur') },
   { action: 'law.status', input: statusInput('/r') },

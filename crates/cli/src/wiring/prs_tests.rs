@@ -82,7 +82,7 @@ struct Fixture {
 }
 
 fn fixture(tag: &str) -> Fixture {
-    let dir = std::env::temp_dir().join(format!("arbitre-prs-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-prs-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let sim = Rc::new(SimPullForge::default());
@@ -673,7 +673,7 @@ fn a_lost_answer_is_ours_only_for_the_head_seen_and_with_a_merge_commit() {
 fn connected(f: &mut Fixture, env: &str, login: &str) {
     use std::os::unix::fs::PermissionsExt;
     let d = std::env::temp_dir().join(format!(
-        "arbitre-prs-connect-{}-{login}",
+        "anvil-prs-connect-{}-{login}",
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&d);
@@ -764,7 +764,7 @@ fn a_login_bound_to_the_other_environment_is_refused() {
 fn gh_logins_lists_the_signed_in_accounts_and_is_not_pilot_only() {
     use std::os::unix::fs::PermissionsExt;
     let mut f = fixture("logins");
-    let d = std::env::temp_dir().join(format!("arbitre-prs-logins-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("anvil-prs-logins-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     let bin = d.join("gh");

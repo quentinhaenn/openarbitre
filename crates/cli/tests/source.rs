@@ -63,7 +63,7 @@ fn ctx_in(tag: &str, accounts: &[(&str, &str)]) -> Ctx {
     let script = gh.join("gh");
     write_exec(&script, FAKE_GH, &[]);
     let c = Ctx {
-        store: home.join("arbitre.db"),
+        store: home.join("anvil.db"),
         copy,
         gh,
         tick: 0.into(),
@@ -215,7 +215,7 @@ fn a_merged_main_object_closes_the_gesture_once_for_many_citers() {
     let facts = snapshot(&c.store)
         .0
         .iter()
-        .filter(|(_, w)| w.record.module == "arbitre" && w.record.category == "source")
+        .filter(|(_, w)| w.record.module == "anvil" && w.record.category == "source")
         .count();
     assert!(facts > 0);
     // Matrix row 12 flavour: within the max age nothing is read again.
@@ -325,7 +325,7 @@ fn two_refreshes_through_the_server_make_one_set_of_calls() {
     };
     let server = Server::start(&env, &[]);
     let port = server.port;
-    let ask = || page(port, "POST", "/api/arbitre.source.refresh", "{}");
+    let ask = || page(port, "POST", "/api/anvil.source.refresh", "{}");
     let (a, b) = std::thread::scope(|s| {
         let a = s.spawn(ask);
         std::thread::sleep(std::time::Duration::from_millis(500));

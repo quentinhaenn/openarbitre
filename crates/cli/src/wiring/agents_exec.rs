@@ -651,7 +651,7 @@ mod tests {
     }
 
     fn fx(tag: &str) -> Fx {
-        let dir = std::env::temp_dir().join(format!("arbitre-exec-{tag}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("anvil-exec-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         Fx {
             store: crate::store::open(&dir.join("s.db")).expect("store"),

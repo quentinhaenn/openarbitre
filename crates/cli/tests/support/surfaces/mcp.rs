@@ -1,4 +1,4 @@
-//! The assistant surface: `arbitre mcp` over a pipe (ST-07 T-7; plan P-13).
+//! The assistant surface: `anvil mcp` over a pipe (ST-07 T-7; plan P-13).
 
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Write};
@@ -24,14 +24,14 @@ pub struct Client {
 const BOUND: Duration = Duration::from_secs(10);
 
 impl Client {
-    /// Spawns `arbitre mcp` on `c` (built by `support::on(.., &["mcp"])` or `cmd`).
+    /// Spawns `anvil mcp` on `c` (built by `support::on(.., &["mcp"])` or `cmd`).
     pub fn spawn(c: &mut Command) -> Client {
         let mut child = c
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .expect("spawn arbitre mcp");
+            .expect("spawn anvil mcp");
         let (done, rx) = mpsc::channel::<()>();
         let pid = child.id().to_string();
         thread::spawn(move || {
@@ -57,7 +57,7 @@ impl Client {
 
     pub fn handshake(&mut self) {
         let r = self.rpc("initialize", json!({"protocolVersion": "2025-06-18"}));
-        assert_eq!(r["result"]["serverInfo"]["name"], "arbitre", "{r}");
+        assert_eq!(r["result"]["serverInfo"]["name"], "anvil", "{r}");
         self.send(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
     }
 

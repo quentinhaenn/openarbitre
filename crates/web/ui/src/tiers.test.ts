@@ -93,7 +93,7 @@ test('a_setup_knowledge_item_becomes_a_v2_node', () => {
 test('the_setup_plan_writes_knowledge_through_node_add', () => {
   const r = repo({ items: [{ id: 'k1', kind: 'knowledge', cls: 'trap', text: 'a trap', files: ['a.rs'], state: 'pending', name: '', milestone: '', stories: [], exists: false }] })
   const calls = plan('p', r, r.items, new Set(['k1']), {})
-  assert.equal(calls[0].action, 'arbitre.kg.node.add')
+  assert.equal(calls[0].action, 'anvil.kg.node.add')
   assert.deepEqual(calls[0].input, { class: 'finding', statement: 'a trap', polarity: 'negative', project: 'p', links: ['concerns:file:/r:a.rs'] })
 })
 

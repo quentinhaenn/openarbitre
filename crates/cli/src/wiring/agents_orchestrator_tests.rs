@@ -37,7 +37,7 @@ fn o(tag: &str) -> O {
 }
 
 fn o_with(tag: &str, sim: SimLauncher) -> O {
-    let dir = std::env::temp_dir().join(format!("arbitre-orch-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("anvil-orch-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     O {
         store: crate::store::open(&dir.join("s.db")).expect("store"),
@@ -618,7 +618,7 @@ fn the_gap_and_the_alert_words_come_from_the_session_rows_24_67() {
         )],
     );
     assert_eq!(txt(&f.row(ACME), "alert"), "");
-    let name = format!("oa-{a}");
+    let name = format!("an-{a}");
     f.sim.script(&name, 0, "", "blocked", "permission prompt");
     f.refresh();
     assert_eq!(txt(&f.row(ACME), "alert"), "waiting for permission");
@@ -747,7 +747,7 @@ fn the_thread_merges_the_pilots_pushes_and_the_orchestrators_words_in_time_order
         &a,
         "delivered",
         1_100_000,
-        "OpenArbitre: message from the pilot: first [push-a]",
+        "Anvil: message from the pilot: first [push-a]",
     );
     f.put(
         "chat",
@@ -764,7 +764,7 @@ fn the_thread_merges_the_pilots_pushes_and_the_orchestrators_words_in_time_order
         &a,
         "delivered",
         1_300_000,
-        "OpenArbitre: message from the pilot: second [push-b]",
+        "Anvil: message from the pilot: second [push-b]",
     );
     let t = f.thread(ACME);
     let got: Vec<(String, String)> = t.iter().map(|m| (txt(m, "from"), txt(m, "text"))).collect();
@@ -790,14 +790,14 @@ fn a_pending_message_says_what_it_waits_on_and_a_failed_one_its_error_rows_37_38
         &a,
         "pending",
         1,
-        "OpenArbitre: message from the pilot: p [push-1]",
+        "Anvil: message from the pilot: p [push-1]",
     );
     f.push(
         "push-2",
         &a,
         "delivered",
         2,
-        "OpenArbitre: message from the pilot: d [push-2]",
+        "Anvil: message from the pilot: d [push-2]",
     );
     f.put(
         "push",
@@ -807,7 +807,7 @@ fn a_pending_message_says_what_it_waits_on_and_a_failed_one_its_error_rows_37_38
             ("origin", "pilot".into()),
             (
                 "text",
-                "OpenArbitre: message from the pilot: f [push-3]".into(),
+                "Anvil: message from the pilot: f [push-3]".into(),
             ),
             ("state", "failed".into()),
             ("attempts", "5".into()),
@@ -874,21 +874,21 @@ fn only_the_pushes_and_chat_of_the_orchestrators_of_the_project_appear_row_40_43
         &a,
         "delivered",
         1,
-        "OpenArbitre: message from the pilot: for a [push-a]",
+        "Anvil: message from the pilot: for a [push-a]",
     );
     f.push(
         "push-b",
         &b,
         "delivered",
         2,
-        "OpenArbitre: message from the pilot: for b [push-b]",
+        "Anvil: message from the pilot: for b [push-b]",
     );
     f.push(
         "push-s",
         &story,
         "delivered",
         3,
-        "OpenArbitre: message from the pilot: for s [push-s]",
+        "Anvil: message from the pilot: for s [push-s]",
     );
     f.put(
         "push",
@@ -896,7 +896,7 @@ fn only_the_pushes_and_chat_of_the_orchestrators_of_the_project_appear_row_40_43
         vec![
             ("session", a.clone()),
             ("origin", "gesture:g-1".into()),
-            ("text", "OpenArbitre: the pilot gave the go [push-g]".into()),
+            ("text", "Anvil: the pilot gave the go [push-g]".into()),
             ("state", "delivered".into()),
             ("created_at", "4".into()),
         ],
@@ -1248,7 +1248,7 @@ fn my_agent_proposes_a_relay_and_the_pilot_passes_it_once() {
     let key = txt(&p, "push");
     assert_eq!(
         f.field("push", &key, "text"),
-        format!("OpenArbitre: message from the pilot: via my agent: 3 points is fine [{key}]")
+        format!("Anvil: message from the pilot: via my agent: 3 points is fine [{key}]")
     );
     let row = &f.thread("my:agent")[0];
     assert_eq!(txt(row, "relay_push"), key);

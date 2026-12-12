@@ -57,7 +57,7 @@ fn refusal_writes_no_item_and_is_listed() {
         written
             .iter()
             .all(|(m, cat)| m == "agents" && cat == "refusal"
-                || m == "arbitre" && cat == "module-state"),
+                || m == "anvil" && cat == "module-state"),
         "{written:?}"
     );
     let list = c.ok(&["agents", "refusal", "list"]);
@@ -87,7 +87,7 @@ fn refusal_writes_no_item_and_is_listed() {
             .len(),
         1
     );
-    assert_eq!(c.rows("arbitre", "item"), 1);
+    assert_eq!(c.rows("anvil", "item"), 1);
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn two_simultaneous_identical_deposits_leave_one_item() {
             String::from_utf8_lossy(&out.stdout)
         );
     }
-    assert_eq!(c.rows("arbitre", "item"), 1);
+    assert_eq!(c.rows("anvil", "item"), 1);
     assert_eq!(c.rows("agents", "gesture"), 1);
 }
 
@@ -174,7 +174,7 @@ fn redeposit_after_close_makes_generations() {
     ids.sort();
     ids.dedup();
     assert_eq!(ids.len(), 3);
-    assert_eq!(c.rows("arbitre", "item"), 3);
+    assert_eq!(c.rows("anvil", "item"), 3);
 }
 
 #[test]
@@ -228,7 +228,7 @@ fn unblocks_creates_edges_and_replay_adds_missing_ones() {
         .find(|r| r["id"] == g.as_str())
         .unwrap();
     assert_eq!(row["unblocks"], 2);
-    assert_eq!(c.rows("arbitre", "item"), 3);
+    assert_eq!(c.rows("anvil", "item"), 3);
 }
 
 #[test]
@@ -247,7 +247,7 @@ fn unknown_unblocks_target_and_loops_refuse_and_write_no_item() {
         c.refused(&c.deposit_args("authorize", &unknown)),
         "item_not_found"
     );
-    assert_eq!(c.rows("arbitre", "item"), 0);
+    assert_eq!(c.rows("anvil", "item"), 0);
     assert_eq!(c.rows("agents", "gesture"), 0);
     assert_eq!(c.rows("agents", "refusal"), 1);
     let rollout = [
@@ -266,7 +266,7 @@ fn unknown_unblocks_target_and_loops_refuse_and_write_no_item() {
     let looped = c.deposit_args("decide", &[&rollout[..], &["--unblocks", &b]].concat());
     assert_eq!(c.refused(&looped), "edge_loop");
     assert_eq!(c.rows("agents", "refusal"), 2);
-    assert_eq!(c.rows("arbitre", "item"), 2);
+    assert_eq!(c.rows("anvil", "item"), 2);
 }
 
 #[test]

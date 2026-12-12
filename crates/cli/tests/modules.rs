@@ -14,7 +14,7 @@ struct Dev {
 
 fn dev(tag: &str) -> Dev {
     let home = tmp(tag);
-    let store = home.join("arbitre.db");
+    let store = home.join("anvil.db");
     Dev { home, store }
 }
 
@@ -98,11 +98,11 @@ fn disabling_keeps_the_data() {
 fn unknown_or_foundation_module_is_usage() {
     // Matrix US-1 rows 6, 7.
     let d = dev("mod-unknown");
-    for m in ["nope", "arbitre"] {
+    for m in ["nope", "anvil"] {
         let r = d.run(&["module", "enable", "--module", m], true);
         assert_eq!(r.code, 2, "{m}");
     }
-    let r = d.run(&["module", "disable", "--module", "arbitre"], false);
+    let r = d.run(&["module", "disable", "--module", "anvil"], false);
     assert_eq!(r.code, 2);
     assert_eq!(bytes(&d.store), None, "store not created");
 }
@@ -186,7 +186,7 @@ fn not_enabled_never_creates_the_store() {
         vec!["fake-a", "put", "--bogus", "--store", s.as_str()],
         vec!["--json", "--store", s.as_str(), "fake-a", "put"],
     ] {
-        assert_eq!(arbitre(&d.home, &args).code, 4, "{args:?}");
+        assert_eq!(anvil(&d.home, &args).code, 4, "{args:?}");
     }
     assert_eq!(bytes(&d.store), None);
 }
@@ -215,7 +215,7 @@ fn store_option_after_the_word_is_the_store_read() {
     let d = dev("mod-store-after");
     d.enable("fake-a");
     let s = d.store.display().to_string();
-    let r = arbitre(&d.home, &["fake-a", "list", "--store", s.as_str()]);
+    let r = anvil(&d.home, &["fake-a", "list", "--store", s.as_str()]);
     assert_eq!(r.code, 0, "{}", r.stderr);
 }
 
