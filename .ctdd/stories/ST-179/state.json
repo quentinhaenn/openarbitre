@@ -1,0 +1,54 @@
+{
+  "feature": "ST-179 — PR snapshot (chantier 6b)",
+  "started_at": "2026-12-12T00:00:00+00:00",
+  "source": "epic .ctdd/cadre/refonte-6b-epics.md",
+  "cycle": "light",
+  "current_phase": 8,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-179/01_story.md"
+    },
+    "2_specs": {
+      "status": "skipped"
+    },
+    "3_architecture": {
+      "status": "skipped"
+    },
+    "4_devil_advocate": {
+      "status": "skipped"
+    },
+    "5_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-179/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "deferred",
+      "note": "reviews deferred to the grouped ultrareview (pilot, 2026-12-08)"
+    }
+  },
+  "ddd_zone": "gen",
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "list/version read",
+      "at": "2026-12-12T15:30:00Z"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "refresh, write-through, account drop",
+      "at": "2026-12-12T15:30:00Z"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "list-only query and paths",
+      "at": "2026-12-12T15:30:00Z"
+    }
+  }
+}

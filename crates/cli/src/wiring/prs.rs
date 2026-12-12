@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use arbitre_core::{
     ActionDescriptor, ActionError, Change, Context, LocalBoxFuture, LoggedAs, Module, ModuleStore,
-    Output, Problem, Property, Schema, Status, Store, StoreError, Value,
+    Output, Problem, Property, Schema, Status, Store, StoreError, Value, decode, encode,
 };
 use arbitre_prs::{
     Checked, MergeError, PullForge, ReadError, Refusal, Token, Verdict, blocker, decide, head_ok,
@@ -15,12 +15,16 @@ use arbitre_prs::{
 
 use super::connect::Connect;
 use super::foundation::{list, object, prop, string, text};
+use super::snapshot;
+use crate::serve::refresh::{FLIGHTS, Flights};
 
 const ENVIRONMENTS: [&str; 2] = ["employer", "personal"];
 
 pub struct Prs {
     forge: Box<dyn PullForge>,
     connect: Connect,
+    /// The process-wide flights; a private set per module under test (parallel fixtures).
+    flights: &'static Flights,
 }
 
 impl Prs {
@@ -28,6 +32,11 @@ impl Prs {
         Self {
             forge: Box::new(forge),
             connect: Connect::new(),
+            flights: if cfg!(test) {
+                Box::leak(Box::new(Flights::new()))
+            } else {
+                &FLIGHTS
+            },
         }
     }
 
@@ -108,6 +117,20 @@ fn pr_props() -> Vec<Property> {
         prop("additions", "Lines added.", true, int()),
         prop("deletions", "Lines removed.", true, int()),
         prop("updated_at", "Last update.", true, s()),
+        prop(
+            "files",
+            "Paths of the changed files, at most 100.",
+            true,
+            list(s()),
+        ),
+        prop("changed_files", "Files GitHub counts.", true, int()),
+        prop(
+            "paths_truncated",
+            "More files than paths: the paths are a lower bound.",
+            true,
+            Schema::Boolean,
+        ),
+        prop("base_oid", "Base branch commit.", true, s()),
         prop("blocker", "Why it cannot be merged now.", false, s()),
         prop("blocker_message", "The same, in words.", false, s()),
     ]
@@ -232,6 +255,13 @@ fn pr_value(pr: &arbitre_prs::Pr) -> Value {
         ("additions", n(pr.additions)),
         ("deletions", n(pr.deletions)),
         ("updated_at", s(&pr.updated_at)),
+        (
+            "files",
+            Value::List(pr.files.iter().map(|f| s(f)).collect()),
+        ),
+        ("changed_files", n(pr.changed_files)),
+        ("paths_truncated", Value::Bool(pr.paths_truncated)),
+        ("base_oid", s(&pr.base_oid)),
     ];
     if pr.state == arbitre_prs::PrState::Open
         && let Some(b) = blocker(pr)
@@ -274,19 +304,102 @@ impl Prs {
         })
     }
 
+    /// The bound login of `env`, or the `pr_account_unset` refusal.
+    async fn login<S: Store>(view: &ModuleStore<'_, S>, env: &str) -> Result<String, ActionError> {
+        let login = login_of(view, env).await.map_err(store_error)?;
+        login.ok_or_else(|| {
+            ActionError::refusal(
+                "pr_account_unset",
+                format!("no GitHub account is set for {env}"),
+            )
+        })
+    }
+
+    /// Stored snapshot fields shared by `prs.list` and `prs.version`.
+    fn meta(snap: Option<&snapshot::Snapshot>) -> [(&'static str, Value); 3] {
+        let (at, v, status) = snap.map_or((0, 0, "never"), |s| {
+            (s.fetched_at, s.version, s.status.as_str())
+        });
+        [
+            ("fetched_at", Value::Int(at as i64)),
+            ("snapshot_version", Value::Int(v as i64)),
+            ("status", Value::Str(status.into())),
+        ]
+    }
+
     async fn list_prs<S: Store>(
         &self,
         view: &ModuleStore<'_, S>,
         env: &str,
     ) -> Result<Output, ActionError> {
-        let token = self.token(view, env).await?;
-        let l = self.forge.list(&token).map_err(read_error)?;
-        Ok(object([
+        let login = Self::login(view, env).await?;
+        let snap = snapshot::read(view, env, &login)?;
+        let body = snap.as_ref().and_then(|s| match decode(&s.body) {
+            Some(Value::Object(m)) => Some(m),
+            _ => None,
+        });
+        let get = |k: &str, d: Value| body.as_ref().and_then(|m| m.get(k)).cloned().unwrap_or(d);
+        let mut v = vec![
             ("environment", Value::Str(env.into())),
-            ("viewer", Value::Str(l.viewer)),
-            ("truncated", Value::Bool(l.truncated)),
-            ("prs", Value::List(l.prs.iter().map(pr_value).collect())),
-        ]))
+            ("viewer", get("viewer", Value::Str(String::new()))),
+            ("truncated", get("truncated", Value::Bool(false))),
+            ("prs", get("prs", Value::List(vec![]))),
+        ];
+        v.extend(Self::meta(snap.as_ref()));
+        Ok(object(v))
+    }
+
+    async fn version<S: Store>(
+        view: &ModuleStore<'_, S>,
+        env: &str,
+    ) -> Result<Output, ActionError> {
+        let login = Self::login(view, env).await?;
+        let snap = snapshot::read(view, env, &login)?;
+        let mut v = vec![("environment", Value::Str(env.into()))];
+        v.extend(Self::meta(snap.as_ref()));
+        Ok(object(v))
+    }
+
+    async fn refresh<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        env: &str,
+        force: bool,
+    ) -> Result<Output, ActionError> {
+        let login = Self::login(&ctx.store, env).await?;
+        let req = snapshot::Req {
+            action: "prs.refresh",
+            environment: env,
+            account: &login,
+            now: ctx.clock.now(),
+            max_age: snapshot::max_age_ms(|_| None),
+            force,
+        };
+        let fetch = || {
+            let token = self.forge.token(&login).map_err(|e| match e {
+                arbitre_prs::AccountError::Unavailable(m) => m,
+            })?;
+            let l = self.forge.list(&token).map_err(|e| match e {
+                ReadError::Unreachable => "GitHub cannot be reached".to_string(),
+                ReadError::NotFound => "not found".to_string(),
+                ReadError::Failed(m) => m,
+            })?;
+            Ok(encode(&object([
+                ("viewer", Value::Str(l.viewer)),
+                ("truncated", Value::Bool(l.truncated)),
+                ("prs", Value::List(l.prs.iter().map(pr_value).collect())),
+            ])))
+        };
+        let out = snapshot::refresh(&ctx.store, self.flights, &req, fetch)?;
+        Ok(match out {
+            Value::Object(mut m) => {
+                if let Some(v) = m.remove("version") {
+                    m.insert("snapshot_version".into(), v);
+                }
+                Value::Object(m)
+            }
+            other => other,
+        })
     }
 
     async fn accounts<S: Store>(&self, view: &ModuleStore<'_, S>) -> Result<Output, ActionError> {
@@ -349,6 +462,7 @@ impl Prs {
                 format!("{login} is bound to the other environment"),
             ));
         }
+        let before = login_of(view, env).await.map_err(store_error)?;
         let change = (
             "account".to_string(),
             env.to_string(),
@@ -357,6 +471,9 @@ impl Prs {
         view.apply(&[change])
             .await
             .map_err(|e| ActionError::tool_error("storage_unavailable", format!("{e:?}")))?;
+        if before.is_some_and(|b| !b.eq_ignore_ascii_case(login)) {
+            snapshot::remove(view, env)?;
+        }
         Ok(object([
             ("environment", Value::Str(env.into())),
             ("login", Value::Str(login.into())),
@@ -478,6 +595,9 @@ impl Prs {
             })
             .collect();
         let recorded = ctx.store.apply(&changes).await.is_ok();
+        let _ = login_of(&ctx.store, env).await.map(|l| {
+            l.map(|l| snapshot::rewrite(&ctx.store, env, &l, |b| mark_merged(b, locator)))
+        });
         let check = match checked {
             Checked::Done => "checked",
             Checked::Overridden => "overridden",
@@ -513,6 +633,26 @@ impl Prs {
             )),
         }
     }
+}
+
+/// The snapshot body with the row of `locator` merged and its blocker dropped.
+fn mark_merged(body: &str, locator: &str) -> Option<String> {
+    let Some(Value::Object(mut m)) = decode(body) else {
+        return None;
+    };
+    let Some(Value::List(rows)) = m.get_mut("prs") else {
+        return None;
+    };
+    for r in rows.iter_mut() {
+        if let Value::Object(row) = r
+            && row.get("locator") == Some(&Value::Str(locator.into()))
+        {
+            row.insert("state".into(), Value::Str("merged".into()));
+            row.remove("blocker");
+            row.remove("blocker_message");
+        }
+    }
+    Some(encode(&Value::Object(m)))
 }
 
 fn unconfirmed(m: &str) -> ActionError {
@@ -651,8 +791,55 @@ impl<S: Store> Module<S> for Prs {
                         true,
                         list(Schema::Object(pr_props())),
                     ),
+                    prop("fetched_at", "Last good fetch, ms; 0 never.", true, int()),
+                    prop(
+                        "snapshot_version",
+                        "Rises when the snapshot changes.",
+                        true,
+                        int(),
+                    ),
+                    prop("status", "never, ok or failed:<words>.", true, string(None)),
                 ],
             ),
+            descriptor(
+                "prs.version",
+                "Version, fetch time and status of the snapshot, without the rows.",
+                vec![environment()],
+                vec![
+                    prop("environment", "Environment.", true, string(None)),
+                    prop("fetched_at", "Last good fetch, ms; 0 never.", true, int()),
+                    prop(
+                        "snapshot_version",
+                        "Rises when the snapshot changes.",
+                        true,
+                        int(),
+                    ),
+                    prop("status", "never, ok or failed:<words>.", true, string(None)),
+                ],
+            ),
+            ActionDescriptor {
+                mutating: true,
+                ..descriptor(
+                    "prs.refresh",
+                    "Fetches the pull requests into the snapshot unless it is younger than the max age.",
+                    vec![
+                        environment(),
+                        prop(
+                            "force",
+                            "yes: fetch whatever the age.",
+                            false,
+                            Schema::Enum(vec!["yes".into()]),
+                        ),
+                    ],
+                    vec![
+                        prop("ran", "A fetch was made.", true, Schema::Boolean),
+                        prop("wrote", "The snapshot was written.", true, Schema::Boolean),
+                        prop("snapshot_version", "Snapshot version.", true, int()),
+                        prop("fetched_at", "Last good fetch, ms.", true, int()),
+                        prop("status", "ok or failed:<words>.", true, string(None)),
+                    ],
+                )
+            },
             pilot(descriptor(
                 "prs.merge",
                 "Merges a pull request with a merge commit.",
@@ -688,8 +875,14 @@ impl<S: Store> Module<S> for Prs {
             let env = text(&input, "environment").unwrap_or_default();
             match action {
                 "prs.list" => self.list_prs(&ctx.store, env).await,
+                "prs.version" => Self::version(&ctx.store, env).await,
+                "prs.refresh" => {
+                    self.refresh(ctx, env, text(&input, "force") == Some("yes"))
+                        .await
+                }
                 "prs.account.list" => self.accounts(&ctx.store).await,
                 "prs.account.connect" => {
+                    snapshot::remove(&ctx.store, env)?;
                     self.connect
                         .start(env)
                         .map_err(|(id, why)| ActionError::refusal(id, why))?;

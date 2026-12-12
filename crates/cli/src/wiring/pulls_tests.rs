@@ -42,6 +42,10 @@ fn write_exec(path: &std::path::Path, body: &str) {
 /// A fake `gh` that logs, per call, its arguments and the token variables it was given, then
 /// runs `body`. Returns the adapter and the log path.
 fn fake(body: &str) -> (GhPulls, PathBuf) {
+    fake_ms(body, 2_000)
+}
+
+fn fake_ms(body: &str, read_ms: u64) -> (GhPulls, PathBuf) {
     let d = tmp();
     let (bin, log) = (d.join("gh"), d.join("log"));
     let script = format!(
@@ -51,7 +55,7 @@ fn fake(body: &str) -> (GhPulls, PathBuf) {
         l = log.display()
     );
     write_exec(&bin, &script);
-    (GhPulls::with_bin(bin.to_str().unwrap(), 2_000, 300), log)
+    (GhPulls::with_bin(bin.to_str().unwrap(), read_ms, 300), log)
 }
 
 fn say(json: &str) -> String {
@@ -374,4 +378,59 @@ fn a_missing_gh_is_unreachable() {
     assert_eq!(gh.list(&Token::new("t")), Err(ReadError::Unreachable));
     let r = gh.merge(&Token::new("t"), "acme/app#7", HEAD, "t", "");
     assert_eq!(r, Err(MergeError::Unreachable));
+}
+
+// ST-179: the list-only query and the file paths.
+
+fn node_with(files: usize, changed: u64) -> String {
+    let nodes: Vec<String> = (0..files)
+        .map(|i| format!(r#"{{"path":"src/f{i}.rs"}}"#))
+        .collect();
+    format!(
+        r#"{{"data":{{"viewer":{{"login":"me"}},
+        "a":{{"issueCount":1,"nodes":[{{"number":7,"title":"t","state":"OPEN","headRefOid":"{HEAD}",
+          "baseRefOid":"b0b0","changedFiles":{changed},"repository":{{"nameWithOwner":"acme/app"}},
+          "files":{{"nodes":[{}]}}}}]}},
+        "r":{{"issueCount":0,"nodes":[]}},"m":{{"issueCount":0,"nodes":[]}}}}}}"#,
+        nodes.join(",")
+    )
+}
+
+#[test]
+fn the_list_query_asks_for_files_and_the_get_query_does_not() {
+    let q = &list_argv()[3];
+    for want in ["files(first: 100)", "changedFiles", "baseRefOid", "path"] {
+        assert!(q.contains(want), "{want}");
+    }
+    let g = &get_argv("acme/app#7").unwrap()[3];
+    assert!(!g.contains("files(") && !g.contains("changedFiles"), "{g}");
+}
+
+#[test]
+fn a_pull_request_of_130_files_keeps_100_paths_and_is_flagged() {
+    let l = parse_listing(&node_with(130, 130)).unwrap();
+    let pr = &l.prs[0];
+    assert_eq!(pr.files.len(), 100);
+    assert_eq!(pr.files[0], "src/f0.rs");
+    assert_eq!(pr.changed_files, 130);
+    assert!(pr.paths_truncated);
+    assert_eq!(pr.base_oid, "b0b0");
+    let few = parse_listing(&node_with(3, 3)).unwrap();
+    assert!(!few.prs[0].paths_truncated);
+    assert_eq!(few.prs[0].files, ["src/f0.rs", "src/f1.rs", "src/f2.rs"]);
+}
+
+#[test]
+fn a_timeout_retries_the_list_once_with_20_files() {
+    let ok = node_with(2, 2);
+    let body = format!(
+        "case \"$*\" in *'files(first: 100)'*) sleep 3;; *) {}\n;; esac",
+        say(&ok)
+    );
+    let (g, log) = fake_ms(&body, 400);
+    let l = g.list(&Token::new("t")).expect("second call answers");
+    assert_eq!(l.prs[0].files.len(), 2);
+    let log = log_of(&log);
+    assert_eq!(log.matches("ARGS").count(), 2, "{log}");
+    assert!(log.contains("files(first: 20)"), "{log}");
 }

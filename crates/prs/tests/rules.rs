@@ -32,6 +32,10 @@ fn pr() -> Pr {
         deletions: 0,
         updated_at: String::new(),
         merge_sha: None,
+        files: vec![],
+        changed_files: 0,
+        paths_truncated: false,
+        base_oid: String::new(),
     }
 }
 

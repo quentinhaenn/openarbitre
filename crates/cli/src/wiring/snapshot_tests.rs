@@ -314,3 +314,29 @@ fn the_max_age_is_a_pilot_setting_in_seconds_with_a_120_second_default() {
         assert_eq!(max_age_ms(|_| Some(bad.into())), 120_000, "{bad}");
     }
 }
+
+#[test]
+fn a_rewrite_changes_the_body_keeps_the_fetch_time_and_needs_a_snapshot_of_the_account() {
+    let s = open(&dir("rewrite").join("s.db"));
+    let f = Flights::new();
+    let clock = SimClock::new(9_000);
+    let view = ModuleStore::new(&s, "prs", Author::System, &clock);
+    let none = rewrite(&view, "employer", "alice", |_| Some("x".into())).unwrap();
+    assert!(!none, "no snapshot, nothing written");
+    go(&s, &f, "employer", "alice", 1_000, false, || {
+        Ok("old".into())
+    });
+    assert!(!rewrite(&view, "employer", "bob", |_| Some("x".into())).unwrap());
+    assert!(!rewrite(&view, "employer", "alice", |_| None).unwrap());
+    assert!(rewrite(&view, "employer", "alice", |b| Some(format!("{b}+"))).unwrap());
+    let got = get(&s, "employer", "alice").expect("snapshot");
+    assert_eq!(
+        (
+            got.body.as_str(),
+            got.version,
+            got.fetched_at,
+            got.status.as_str()
+        ),
+        ("old+", 2, 1_000, "ok")
+    );
+}

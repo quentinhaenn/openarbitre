@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use arbitre_sources::forge::{Auth, Gh};
 
+/// List query; `FILES` is the number of paths asked per pull request.
 const LIST_QUERY: &str = "query($qa: String!, $qr: String!, $qm: String!) {
   viewer { login }
   a: search(query: $qa, type: ISSUE, first: 50) { issueCount nodes { ...F } }
@@ -23,6 +24,7 @@ fragment F on PullRequest {
   author { login }
   repository { nameWithOwner }
   mergeCommit { oid }
+  FILES_PART
   commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 50) { nodes {
     __typename
     ... on CheckRun { name status conclusion }
@@ -34,9 +36,16 @@ const ASSIGNED: &str = "is:pr is:open archived:false assignee:@me";
 const REVIEW: &str = "is:pr is:open archived:false review-requested:@me";
 const AUTHORED: &str = "is:pr is:open archived:false author:@me";
 
-/// The fragment of `LIST_QUERY` reused by `get`.
-fn fragment() -> &'static str {
-    &LIST_QUERY[LIST_QUERY.find("fragment F").expect("fragment")..]
+/// The list query asking `files` paths per pull request.
+fn list_query(files: usize) -> String {
+    let part = format!("files(first: {files}) {{ nodes {{ path }} }} changedFiles baseRefOid");
+    LIST_QUERY.replace("FILES_PART", &part)
+}
+
+/// The light fragment of `LIST_QUERY` reused by `get` (no files).
+fn fragment() -> String {
+    let q = LIST_QUERY.replace("FILES_PART\n  ", "");
+    q[q.find("fragment F").expect("fragment")..].to_string()
 }
 
 /// GitHub through `gh`. `read` lists and reads (longer timeout), `act` merges.
@@ -77,9 +86,13 @@ pub fn token_argv(login: &str) -> Result<Vec<String>, PortError> {
 
 /// The one call that lists the pull requests for the token's account.
 pub fn list_argv() -> Vec<String> {
+    list_argv_with(100)
+}
+
+fn list_argv_with(files: usize) -> Vec<String> {
     let f = |k: &str, v: &str| [s("-f"), format!("{k}={v}")];
     let mut a = vec![s("api"), s("graphql")];
-    a.extend(f("query", LIST_QUERY));
+    a.extend(f("query", &list_query(files)));
     a.extend(f("qa", ASSIGNED));
     a.extend(f("qr", REVIEW));
     a.extend(f("qm", AUTHORED));
@@ -186,6 +199,14 @@ fn parse_node(n: &Value) -> Option<Pr> {
                 .collect()
         })
         .unwrap_or_default();
+    let files: Vec<String> = n["files"]["nodes"]
+        .as_array()
+        .map(|a| {
+            let paths = a.iter().filter_map(|f| f["path"].as_str());
+            paths.take(100).map(|p| clean(p, 300)).collect()
+        })
+        .unwrap_or_default();
+    let changed_files = n["changedFiles"].as_u64().unwrap_or(0);
     Some(Pr {
         locator,
         title: text(n, "title"),
@@ -216,6 +237,10 @@ fn parse_node(n: &Value) -> Option<Pr> {
         deletions: n["deletions"].as_u64().unwrap_or(0),
         updated_at: text(n, "updatedAt"),
         merge_sha: n["mergeCommit"]["oid"].as_str().map(s),
+        paths_truncated: changed_files > files.len() as u64,
+        files,
+        changed_files,
+        base_oid: n["baseRefOid"].as_str().unwrap_or_default().to_string(),
     })
 }
 
@@ -314,10 +339,12 @@ impl PullForge for GhPulls {
     }
 
     fn list(&self, token: &Token) -> Result<Listing, ReadError> {
-        let out = self
-            .read
-            .run_as(&list_argv(), &Auth::Token(token.expose()))
-            .map_err(read_err)?;
+        let run = |argv: Vec<String>| self.read.run_as(&argv, &Auth::Token(token.expose()));
+        let out = match run(list_argv()) {
+            Err(PortError::Failed(m)) if m.starts_with("timeout after") => run(list_argv_with(20)),
+            r => r,
+        }
+        .map_err(read_err)?;
         parse_listing(&out)
     }
 

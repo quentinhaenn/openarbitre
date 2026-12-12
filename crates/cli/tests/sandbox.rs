@@ -336,6 +336,22 @@ fn writes_are_refused_without_network() {
 }
 
 #[test]
+fn prs_refresh_is_cut_through_the_real_action() {
+    let o = Observer::start(Mode::Cut);
+    let mut e = sandbox("sb-refresh");
+    e.vars.extend(o.env());
+    let s = Server::start(&e, &[]);
+    let r = page(
+        s.port,
+        "POST",
+        "/api/prs.refresh",
+        r#"{"environment":"employer"}"#,
+    );
+    assert_eq!(error_id(&r), "sandbox_no_write", "{}", r.body);
+    assert_eq!(o.take(), vec![], "no connection attempt");
+}
+
+#[test]
 fn reads_still_work() {
     let e = sandbox("sb-reads");
     let s = Server::start(&e, &[]);
