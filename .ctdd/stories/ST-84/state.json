@@ -56,7 +56,7 @@
   },
   "phases": {
     "1_story": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-84/01_story.md",
       "questions_for_quentin": [
         "A-1",
@@ -72,15 +72,15 @@
       ]
     },
     "2_specs": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-84/01_story.md"
     },
     "3_archi": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-84/01_story.md"
     },
     "4_plan": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-84/01_story.md",
       "zones": ".ctdd/stories/ST-84/zones.toml",
       "note": "3 PRs: T-1..T-4 (Full: credentials, OAuth), T-5/T-6/T-8 (Std), T-7/T-8 (Gen)",

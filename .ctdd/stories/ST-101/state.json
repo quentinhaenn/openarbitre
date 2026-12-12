@@ -9,7 +9,7 @@
     "3_architecture": { "status": "done", "file": ".ctdd/stories/ST-101/03_architecture.md" },
     "4_plan": { "status": "done", "file": ".ctdd/stories/ST-101/04_plan.md" },
     "5_devil": { "status": "done", "file": ".ctdd/stories/ST-101/05_devil.md", "note": "all findings accepted by the pilot 2026-12-08" },
-    "7_implementation": { "status": "in_progress", "note": "code review deferred to a grouped review (2026-12-08 rule)" }
+    "7_implementation": { "status": "done", "note": "code review deferred to a grouped review (2026-12-08 rule)" }
   },
   "tasks": {
     "T-1": { "status": "done", "note": "stored project in the plan record, pilot-only edit", "at": "2026-12-08T14:00:00+00:00" },

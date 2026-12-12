@@ -6,7 +6,7 @@
   "current_phase": 8,
   "phases": {
     "1_story": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-137/01_story.md"
     },
     "5_plan": {

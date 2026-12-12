@@ -5,7 +5,7 @@
   "phases": {
     "1_story": {"status": "done", "file": ".ctdd/stories/ST-75/01_story.md"},
     "7_implementation": {"status": "done"},
-    "8_review": {"status": "in_progress", "file": ".ctdd/stories/ST-75/07_review.md"}
+    "8_review": {"status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)", "file": ".ctdd/stories/ST-75/07_review.md"}
   },
   "tasks": {
     "T-1": {"status": "done", "note": "WeekCaps, closed on base 0", "at": "2026-12-07"},

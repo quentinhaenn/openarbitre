@@ -6,9 +6,9 @@
   "current_phase": 7,
   "phases": {
     "1_story": { "status": "validated", "file": ".ctdd/stories/ST-96/01_story.md" },
-    "2_specs": { "status": "to_validate", "file": ".ctdd/stories/ST-96/02_specs.md" },
-    "3_architecture": { "status": "to_validate", "file": ".ctdd/stories/ST-96/03_architecture.md" },
-    "4_plan": { "status": "to_validate", "file": ".ctdd/stories/ST-96/04_plan.md", "note": "devil's advocate next" }
+    "2_specs": { "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)", "file": ".ctdd/stories/ST-96/02_specs.md" },
+    "3_architecture": { "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)", "file": ".ctdd/stories/ST-96/03_architecture.md" },
+    "4_plan": { "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)", "file": ".ctdd/stories/ST-96/04_plan.md", "note": "devil's advocate next" }
   },
   "plan": { "effort": "M, 3 tasks", "delivery": "one PR", "watch": "does claude --bg honour permissions.allow from --settings with --setting-sources project (T-3 live check)" },
   "tasks": {

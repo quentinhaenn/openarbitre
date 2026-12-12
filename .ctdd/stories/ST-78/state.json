@@ -76,23 +76,23 @@
       "note": "v2: phases 1 to 4 in one sheet"
     },
     "2_specs": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-78/01_story.md",
       "note": "N-1, N-2, N-3 accepted 2026-12-07; no product cap; Q-4 closed: round limit 70/35"
     },
     "3_archi": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-78/01_story.md"
     },
     "4_plan": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-78/01_story.md",
       "zones": ".ctdd/stories/ST-78/zones.toml",
       "note": "v3.1: pass 2 folded; 2 PRs: T-1..T-5 (Full list, MCP dispatch), T-6..T-9 (Std, Gen)",
       "version": "v3.1"
     },
     "5_da": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-78/05_da_review.md",
       "verdict": "RESERVES",
       "pass": 2,

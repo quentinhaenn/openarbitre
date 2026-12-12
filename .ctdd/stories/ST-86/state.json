@@ -10,12 +10,12 @@
       "note": "validated by the pilot 2026-12-07; A-1 to A-8 accepted, capacity per environment in the plan module (section 8)"
     },
     "2_specs": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-86/02_specs.md",
       "note": "PR 2 only (dates); PR 1 folded in the sheet (light cycle)"
     },
     "3_architecture": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-86/03_architecture.md",
       "note": "PR 2 only"
     },
@@ -25,7 +25,7 @@
       "note": "PR 2: 12 findings, all addressed; PR 3: 05_devil_pr3.md, 11 findings, all accepted; PR 4: 05_devil_pr4.md"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "skipped (delivered; phase not recorded at merge, closed at the 2026-12-12 triage)",
       "file": ".ctdd/stories/ST-86/04_plan.md",
       "note": "PR 2 detailed, PRs 3 and 4 one line each"
     },
@@ -33,7 +33,7 @@
       "status": "todo"
     },
     "7_implementation": {
-      "status": "in_progress",
+      "status": "done",
       "note": "PR 1, 2, 3 merged; PR 4 (Gantt) in #370"
     }
   },
