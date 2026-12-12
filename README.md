@@ -1,4 +1,9 @@
-# OpenArbitre
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/anvil-banner-dark.jpg">
+  <img alt="Anvil: software arbitration and invariant engine" src="docs/brand/anvil-banner.jpg">
+</picture>
+
+# Anvil
 
 A local-first tool, written in Rust, to keep human mastery of a project built with AI agents: what waits for your decision, what the agents did, and why the code is the way it is. See [docs/positioning.md](docs/positioning.md).
 
@@ -13,7 +18,7 @@ A local-first tool, written in Rust, to keep human mastery of a project built wi
 
 ## What it does
 
-Modules are enabled per device ([Modules](#modules)). Run `arbitre <command> --help` for the actions of each.
+Modules are enabled per device ([Modules](#modules)). Run `anvil <command> --help` for the actions of each.
 
 | Command | Module or foundation | What it does |
 |---|---|---|
@@ -27,13 +32,13 @@ Modules are enabled per device ([Modules](#modules)). Run `arbitre <command> --h
 | `kg`, `memory` | foundation | Shared project memory: findings, decisions, traps and conventions, linked to the files they concern. |
 | `project`, `environment`, `item`, `roadmap`, `source` | foundation | Projects and environments, the items behind every list, the forecast, and reconciliation with the forge. |
 
-The web interface (`arbitre serve`) has the screens Cockpit, Agenda, Review, Roadmap & C-TDD, Knowledge, Inbox, Projects, Agents and Settings. Calendar and pull requests are fetched when a screen that shows them is opened or refreshed; no timer calls Google or GitHub.
+The web interface (`anvil serve`) has the screens Cockpit, Agenda, Review, Roadmap & C-TDD, Knowledge, Inbox, Projects, Agents and Settings. Calendar and pull requests are fetched when a screen that shows them is opened or refreshed; no timer calls Google or GitHub.
 
 Documentation: [diff check](docs/diff-check.md) (also a GitHub Action, `action.yml`), [Google Calendar setup](docs/google-calendar-setup.md), [glossary](docs/glossary.md), design decisions in [docs/decisions/](docs/decisions/).
 
 ## Stack
 
-- Rust: the library crates and the `arbitre` binary (CLI, MCP server, local web server).
+- Rust: the library crates and the `anvil` binary (CLI, MCP server, local web server).
 - Interface in React and TypeScript (`crates/web/ui`, built into `crates/web/dist`, not committed). Node is needed only to build it, never to build the Rust side ([docs/decisions/ST-45-interface-stack.md](docs/decisions/ST-45-interface-stack.md)).
 - SQLite for the store; tree-sitter for code analysis.
 
@@ -49,47 +54,47 @@ cargo test --workspace --all-features
 
 ### Signing on macOS
 
-A locally built binary is ad-hoc signed and changes identity at every build, so the keychain asks again for the calendar credential each time. `scripts/sign.sh` signs `target/release/arbitre` as `dev.openarbitre.arbitre` with a self-signed ECDSA P-384 identity, `openarbitre-local`, created in the login keychain on first run; allow once, and rebuilds keep it. Run it after each `cargo build --release`. macOS does not import Ed25519 or ML-DSA identities. A distributed binary would need an Apple Developer ID instead.
+A locally built binary is ad-hoc signed and changes identity at every build, so the keychain asks again for the calendar credential each time. `scripts/sign.sh` signs `target/release/anvil` as `dev.anvil.anvil` with a self-signed ECDSA P-384 identity, `anvil-local`, created in the login keychain on first run; allow once, and rebuilds keep it. Run it after each `cargo build --release`. macOS does not import Ed25519 or ML-DSA identities. A distributed binary would need an Apple Developer ID instead.
 
 ## Modules
 
-A module is enabled per device, and `plan`, `agents` and `inbox` are on by default. Calling a module that is not enabled exits 4 with the command that enables it. The build's modules and their default state are listed by `arbitre module list`.
+A module is enabled per device, and `plan`, `agents` and `inbox` are on by default. Calling a module that is not enabled exits 4 with the command that enables it. The build's modules and their default state are listed by `anvil module list`.
 
 ```sh
-arbitre module enable --module <id>    # changed: true, then false if run again
-arbitre module disable --module <id>   # hides the module; its data is kept
-arbitre module list                    # every module of the build and its state
+anvil module enable --module <id>    # changed: true, then false if run again
+anvil module disable --module <id>   # hides the module; its data is kept
+anvil module list                    # every module of the build and its state
 ```
 
-`--module` accepts only the ids of the build's modules; the foundation (`arbitre`) is always on and cannot be disabled. `enable` and `disable` appear only in a build that has a module to toggle. Enabling a module re-checks its existing data and lists the problems in its output (`problems`); it still succeeds. The enabled state is stored in the store, one record per device, so enabling a module on your laptop does not enable it on your phone.
+`--module` accepts only the ids of the build's modules; the foundation (`anvil`) is always on and cannot be disabled. `enable` and `disable` appear only in a build that has a module to toggle. Enabling a module re-checks its existing data and lists the problems in its output (`problems`); it still succeeds. The enabled state is stored in the store, one record per device, so enabling a module on your laptop does not enable it on your phone.
 
 In CI, use a throwaway store and enable only what the job needs (here, decision diff):
 
 ```sh
-store="$(mktemp -d)/arbitre.db"
-arbitre module enable --module diff --store "$store"
-arbitre diff … --store "$store"
+store="$(mktemp -d)/anvil.db"
+anvil module enable --module diff --store "$store"
+anvil diff … --store "$store"
 ```
 
-`--store` may come before or after the command words. `ARBITRE_STORE` works too (store location: end of "Exit codes"). Adding a module: see [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-module).
+`--store` may come before or after the command words. `ANVIL_STORE` works too (store location: end of "Exit codes"). Adding a module: see [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-module).
 
 ## Use from an assistant
 
-`arbitre mcp` serves the actions to an assistant over MCP (JSON-RPC on standard input and output, one message per line; `--store PATH` or `ARBITRE_STORE` picks the store). Each action is a tool named like the action with `.` written `_` (`fake-a.put` is `fake-a_put`); pilot-only actions are never listed. Disabled modules are absent from the list and refused by name (`module_not_enabled`). The list follows the enabled state at each request. Writes are authored `assistant`, and `ARBITRE_SESSION` in the server's environment is the caller. The result of a call is the CLI's `--json` document, as `structuredContent` and as text.
+`anvil mcp` serves the actions to an assistant over MCP (JSON-RPC on standard input and output, one message per line; `--store PATH` or `ANVIL_STORE` picks the store). Each action is a tool named like the action with `.` written `_` (`fake-a.put` is `fake-a_put`); pilot-only actions are never listed. Disabled modules are absent from the list and refused by name (`module_not_enabled`). The list follows the enabled state at each request. Writes are authored `assistant`, and `ANVIL_SESSION` in the server's environment is the caller. The result of a call is the CLI's `--json` document, as `structuredContent` and as text.
 
 ```json
 {
   "mcpServers": {
-    "arbitre": {
-      "command": "arbitre",
+    "anvil": {
+      "command": "anvil",
       "args": ["mcp"],
-      "env": { "ARBITRE_SESSION": "claude-session-1" }
+      "env": { "ANVIL_SESSION": "claude-session-1" }
     }
   }
 }
 ```
 
-Give each assistant session its own `ARBITRE_SESSION` value.
+Give each assistant session its own `ANVIL_SESSION` value.
 
 ## Exit codes
 
@@ -110,29 +115,29 @@ With `--json`, standard output carries exactly one document, whatever the outcom
 
 Keys are sorted and no whitespace is written. Messages are not stable. These error ids never disappear: `storage_full`, `storage_corrupted`, `storage_busy`, `storage_incompatible_version`, `storage_unavailable`, `write_rejected`, `no_default_store`, `catalog_invalid`, `output_mismatch`, `internal_error`, `output_failed`. Other ids (usage ids in particular) may change.
 
-An existing store that cannot be read makes every command exit 3 (`storage_corrupted` or another store id), help and usage errors included: without its state, `arbitre` cannot tell a malformed command from a module that is not enabled. Only `--version` still exits 0. The file is never written.
+An existing store that cannot be read makes every command exit 3 (`storage_corrupted` or another store id), help and usage errors included: without its state, `anvil` cannot tell a malformed command from a module that is not enabled. Only `--version` still exits 0. The file is never written.
 
 A failed command changes nothing, with one exception: if a mutating command commits and then cannot write its result (`output_failed`, exit 3), the change has been applied.
 
-Store location: `--store <PATH>`, else a non-empty `ARBITRE_STORE`, else the platform default (`$XDG_DATA_HOME/arbitre/arbitre.db` when absolute, else `$HOME/.local/share/arbitre/arbitre.db` on Linux and other Unix; `$HOME/Library/Application Support/arbitre/arbitre.db` on macOS). With none of these usable, the command fails with `no_default_store` (exit 3).
+Store location: `--store <PATH>`, else a non-empty `ANVIL_STORE`, else the platform default (`$XDG_DATA_HOME/anvil/anvil.db` when absolute, else `$HOME/.local/share/anvil/anvil.db` on Linux and other Unix; `$HOME/Library/Application Support/anvil/anvil.db` on macOS). With none of these usable, the command fails with `no_default_store` (exit 3).
 
 ## The local interface
 
-`arbitre serve` listens on `127.0.0.1:8406` (`--port` changes it) and serves the PWA and a JSON API over the same catalogue as the CLI: `GET /api/<action>?input=<json>` for reads, `POST /api/<action>` for writes, `GET /api/actions`, `GET /api/changes?since=<n>`. It never creates the store; run any `arbitre` command once first. Only the loopback address is bound; requests with a foreign `Host`, `Origin` or `Sec-Fetch-Site` are refused. Residual risk: a local process can still talk to it (no header cap, connection cap or read timeout in `tiny_http`). Design and thresholds: [docs/decisions/ST-35-serve.md](docs/decisions/ST-35-serve.md).
+`anvil serve` listens on `127.0.0.1:8406` (`--port` changes it) and serves the PWA and a JSON API over the same catalogue as the CLI: `GET /api/<action>?input=<json>` for reads, `POST /api/<action>` for writes, `GET /api/actions`, `GET /api/changes?since=<n>`. It never creates the store; run any `anvil` command once first. Only the loopback address is bound; requests with a foreign `Host`, `Origin` or `Sec-Fetch-Site` are refused. Residual risk: a local process can still talk to it (no header cap, connection cap or read timeout in `tiny_http`). Design and thresholds: [docs/decisions/ST-35-serve.md](docs/decisions/ST-35-serve.md).
 
 On macOS, keep it running as a per-user launchd agent:
 
 ```sh
 cargo build --release
 scripts/build-ui.sh   # builds the interface into crates/web/dist (not committed; needs Node)
-target/release/arbitre serve install    # prints address, agent, interface, log
+target/release/anvil serve install    # prints address, agent, interface, log
 ```
 
-`serve install` copies the interface next to the store (`<data>/web/`), writes `~/Library/LaunchAgents/dev.openarbitre.serve.plist` for the binary you ran it with (run it again after moving the binary) and loads it; `--port` and `--store` are recorded in it. Open `http://localhost:8406`: the page shows what waits for you and follows changes made from a terminal; it is installable (Dock icon) but has no offline mode. The agent restarts after a crash no sooner than every 30 seconds and not after a clean stop. Logs: `~/Library/Logs/arbitre-serve.log`. Status: `launchctl print gui/$(id -u)/dev.openarbitre.serve`. Remove it with `arbitre serve uninstall` (the store, the interface copy and the log stay).
+`serve install` copies the interface next to the store (`<data>/web/`), writes `~/Library/LaunchAgents/dev.anvil.serve.plist` for the binary you ran it with (run it again after moving the binary) and loads it; `--port` and `--store` are recorded in it. Open `http://localhost:8406`: the page shows what waits for you and follows changes made from a terminal; it is installable (Dock icon) but has no offline mode. The agent restarts after a crash no sooner than every 30 seconds and not after a clean stop. Logs: `~/Library/Logs/anvil-serve.log`. Status: `launchctl print gui/$(id -u)/dev.anvil.serve`. Remove it with `anvil serve uninstall` (the store, the interface copy and the log stay).
 
 ### Presence window
 
-Answers to an agent (go, send back, done, choose, settings) need an open presence window: a Touch ID proof at `http://localhost:8406` (not `127.0.0.1`: WebAuthn needs the host name). Enrol once from Settings, then "Open window". The window lasts 15 minutes (`arbitre.presence_minutes`, 1 to 480), ends when the screen locks, and is never reopened by an unlock. A go on a critical target asks for a fresh touch; a production go also needs the target typed and 30 seconds since the command last changed. macOS only: elsewhere the window refuses to open. Why: [docs/decisions/ST-36-presence.md](docs/decisions/ST-36-presence.md).
+Answers to an agent (go, send back, done, choose, settings) need an open presence window: a Touch ID proof at `http://localhost:8406` (not `127.0.0.1`: WebAuthn needs the host name). Enrol once from Settings, then "Open window". The window lasts 15 minutes (`anvil.presence_minutes`, 1 to 480), ends when the screen locks, and is never reopened by an unlock. A go on a critical target asks for a fresh touch; a production go also needs the target typed and 30 seconds since the command last changed. macOS only: elsewhere the window refuses to open. Why: [docs/decisions/ST-36-presence.md](docs/decisions/ST-36-presence.md).
 
 ## Contributing
 

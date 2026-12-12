@@ -1,4 +1,4 @@
-# OpenArbitre — cadrage
+# Anvil — cadrage
 
 Décisions du 2026-11-02, complétées le 2026-12-05. Un socle local-first en Rust, trois modules : **planning**, **decision diff** et **agents**.
 
@@ -44,7 +44,7 @@ Reprend le plan « Startup decision diff » du 2026-10-02 : relire les arbitrage
 
 - GitHub, **public dès le premier commit**, licence **Apache 2.0**. Fonctions Enterprise (auto-hébergement, graphe multi-dépôts, export de preuves) hors du dépôt public.
 - Détection de secrets dès le premier commit (pre-commit + push protection GitHub).
-- Commande courte : `arbitre plan`, `arbitre diff`.
+- Commande courte : `anvil plan`, `anvil diff`.
 
 ## Ouvert
 

@@ -41,8 +41,8 @@ Done on `rebrand` (local, not pushed): rename (ST-186), brand assets (ST-188), c
 Left, in this order:
 1. Themes in the interface: done (role names, parchment as default, contrast test on the six themes). Left: success and error icon at the end of a field; greyscale check by eye.
 2. Wordmark and logo placement: done in the interface; the emblem in the README goes with step 4.
-3. `anv` alias, only when a foreign `anvil` is already on the PATH (ST-187).
-4. README and docs (ST-189), then switch-over and the large PR.
+3. `anv` alias: done (ST-187); the git hook is pinned to its binary.
+4. README and docs: done (ST-189, PR #456 absorbed). Left: switch-over and the large PR.
 
 ## Out of scope
 
