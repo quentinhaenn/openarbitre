@@ -35,6 +35,11 @@ mod prs;
 #[path = "wiring/pulls.rs"]
 mod pulls;
 
+// Wired by ST-179 (prs) and ST-180 (calendar).
+#[allow(dead_code)]
+#[path = "wiring/snapshot.rs"]
+pub(crate) mod snapshot;
+
 #[cfg(feature = "test-actions")]
 #[path = "wiring/fake.rs"]
 mod fake;
