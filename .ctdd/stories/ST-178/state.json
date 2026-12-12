@@ -1,0 +1,50 @@
+{
+  "feature": "ST-178 \u2014 snapshot helper (chantier 6b)",
+  "started_at": "2026-12-12T00:00:00+00:00",
+  "source": "epic .ctdd/cadre/refonte-6b-epics.md",
+  "cycle": "light",
+  "current_phase": 6,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-178/01_story.md"
+    },
+    "2_specs": {
+      "status": "skipped"
+    },
+    "3_architecture": {
+      "status": "skipped"
+    },
+    "4_devil_advocate": {
+      "status": "skipped"
+    },
+    "5_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-178/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "in_progress"
+    },
+    "7_implementation": {
+      "status": "todo"
+    },
+    "8_review": {
+      "status": "todo"
+    }
+  },
+  "ddd_zone": "gen",
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "snapshot.rs"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "flights per (action, env)"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "sandbox cut"
+    }
+  }
+}

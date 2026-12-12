@@ -3,10 +3,11 @@
 //! that wakes every `PACE`, asks `source status` and runs `source refresh` when it says `due`.
 //! Why 30 s and where the 10 s bound lives: `docs/decisions/ST-36-presence.md`.
 
+use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use arbitre_agents::session::P_SESSION_SECS;
@@ -52,6 +53,35 @@ impl Flight {
 }
 
 static SOURCE: Flight = Flight::new();
+
+/// One flight per (action, environment): two environments run apart, two calls on one share a run.
+// Skeleton: dead until `snapshot::refresh` calls it; the coder removes the allows that stop being needed.
+#[allow(dead_code)]
+pub struct Flights {
+    map: Mutex<BTreeMap<(String, String), Arc<Flight>>>,
+}
+
+#[allow(dead_code)]
+impl Flights {
+    pub const fn new() -> Self {
+        Self {
+            map: Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    pub fn joined(
+        &self,
+        _action: &str,
+        _environment: &str,
+        _run: impl FnOnce() -> Outcome,
+    ) -> Outcome {
+        todo!()
+    }
+}
+
+/// The flights of the snapshot refreshes.
+#[allow(dead_code)]
+pub static FLIGHTS: Flights = Flights::new();
 
 /// The flight of the source refresh.
 pub fn joined(run: impl FnOnce() -> Outcome) -> Outcome {
