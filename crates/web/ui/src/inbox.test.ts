@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Result } from './api.ts'
-import { acceptInput, checkDraft, contextOf, exportMd, isCaptureKey, isDone, moveCur, proposalLine, reposOf, runEach, sections, storyOf, targetsOf, tickAll, toFrictions, triageKey, type Friction } from './inbox.ts'
+import { acceptAllInput, backgroundTasks, captureDefault, inboxStep, inScopeRows, acceptInput, checkDraft, contextOf, exportMd, isCaptureKey, isDone, moveCur, proposalLine, reposOf, runEach, sections, storyOf, targetsOf, tickAll, toFrictions, triageKey, type Friction } from './inbox.ts'
 
 const fr = (id: string, status: string, at: number, ref?: string): Friction => ({ id, text: id, at, status, kind: 'friction', ref })
 
@@ -163,4 +163,51 @@ test('runEach runs the calls one after the other and stops at a refusal or a cal
   assert.equal(await runEach(run([null]), calls), null)
   assert.deepEqual(seen, ['a'])
   assert.equal(await runEach(run([]), []), null)
+})
+
+const prop = (id: string, to: string, at: number): Friction => ({ ...fr(id, 'new', 1), proposal: { to, at } })
+const key = (k: string, target: unknown = null) => ({ key: k, target })
+
+test('keyboard reducer: j/k move inside the list, a accepts proposals, d dismisses a proposal or drops a bare row', () => {
+  const rows = [prop('a', 'backlog', 11), fr('b', 'new', 2), prop('c', 'drop', 33)]
+  assert.deepEqual(inboxStep(key('j'), rows, [], 0), { kind: 'move', cur: 1 })
+  assert.deepEqual(inboxStep(key('j'), rows, [], 2), { kind: 'move', cur: 2 })
+  assert.deepEqual(inboxStep(key('k'), rows, [], 0), { kind: 'move', cur: 0 })
+  assert.deepEqual(inboxStep(key('a'), rows, [], 0), { kind: 'accept', ids: ['a'] })
+  assert.deepEqual(inboxStep(key('a'), rows, ['a', 'b', 'c'], 1), { kind: 'accept', ids: ['a', 'c'] })
+  assert.equal(inboxStep(key('a'), rows, [], 1), null)
+  assert.deepEqual(inboxStep(key('d'), rows, [], 2), { kind: 'dismiss', ids: ['c'] })
+  assert.deepEqual(inboxStep(key('d'), rows, [], 1), { kind: 'triage', ids: ['b'], to: 'drop' })
+  assert.deepEqual(inboxStep(key('b'), rows, [], 1), { kind: 'triage', ids: ['b'], to: 'backlog' })
+  assert.equal(inboxStep(key('a', { tagName: 'INPUT' }), rows, [], 0), null)
+  assert.equal(inboxStep(key('a'), [], [], 0), null)
+})
+
+test('Accept all: one id and stamp per proposal, a story proposal left to Hand', () => {
+  const rows = [prop('a', 'backlog', 11), fr('b', 'new', 2), prop('c', 'story', 33), prop('d', 'drop', 44)]
+  assert.deepEqual(acceptAllInput(rows), { ids: ['a', 'd'], stamps: [11, 44] })
+  assert.deepEqual(acceptAllInput([fr('b', 'new', 2)]), { ids: [], stamps: [] })
+})
+
+test('the inbox follows the global scope through the project of each row', () => {
+  const rows = [{ ...fr('a', 'new', 1), project: 'api' }, { ...fr('b', 'new', 1), project: 'home' }, fr('c', 'new', 1)]
+  const envOf = (p: string) => ({ api: 'employer', home: 'personal' })[p]
+  assert.deepEqual(inScopeRows(rows, { env: 'all', project: null }, envOf).map((f) => f.id), ['a', 'b', 'c'])
+  assert.deepEqual(inScopeRows(rows, { env: 'personal', project: null }, envOf).map((f) => f.id), ['b', 'c'])
+  assert.deepEqual(inScopeRows(rows, { env: 'employer', project: 'api' }, envOf).map((f) => f.id), ['a'])
+})
+
+test('F capture: environment and project default from the scope, else the open page', () => {
+  const ps = [{ name: 'api', environment: 'employer' }, { name: 'home', environment: 'personal' }, { name: 'web', environment: 'employer' }]
+  assert.deepEqual(captureDefault({ env: 'personal', project: null }, undefined, ps), { environment: 'personal', project: 'home' })
+  assert.deepEqual(captureDefault({ env: 'employer', project: null }, undefined, ps), { environment: 'employer', project: undefined })
+  assert.deepEqual(captureDefault({ env: 'employer', project: 'web' }, undefined, ps), { environment: 'employer', project: 'web' })
+  assert.deepEqual(captureDefault({ env: 'all', project: null }, 'home', ps), { environment: 'personal', project: 'home' })
+  assert.deepEqual(captureDefault({ env: 'all', project: null }, undefined, ps), { environment: null, project: undefined })
+})
+
+test('background tasks: live triage-agent sessions only', () => {
+  const s = (id: string, role: string, state: string) => ({ id, role, state, tool: '', chantier: '', branch: '', copy: '', alert: '', watched: [], parent: '', orchestrates: '' })
+  const out = backgroundTasks([s('1', 'inbox-triager', 'active'), s('2', 'inbox-triager', 'stopped'), s('3', 'coder', 'active'), s('4', 'inbox-triager', 'waiting_permission')])
+  assert.deepEqual(out, [{ id: '1', line: 'Triage agent: Working' }, { id: '4', line: 'Triage agent: Waiting for your permission' }])
 })

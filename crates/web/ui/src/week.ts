@@ -7,7 +7,7 @@ export type WeekLine = { id: string; title: string; duration: number; isNew: boo
 export type WeekDay = { date: string; closed: boolean; capacity: number; blocks: number; load: number; items: WeekLine[] }
 export type Unplaced = { id: string; title: string; duration: number; reason: string; from?: string; suggest?: string }
 export type Week = { from: string; to: string; agenda: string; days: WeekDay[]; unplaced: Unplaced[]; changes: string[] }
-export type Block = { name: string; minutes: number; days: string; problem?: string }
+export type Block = { name: string; minutes: number; days: string; environment: string; problem?: string }
 
 const line = (o: Obj): WeekLine | null => {
   const id = str(o, 'id')
@@ -99,7 +99,7 @@ export function applyOutcome(r: Result): { ok: boolean; text: string } {
 export const toBlocks = (o: Obj): Block[] =>
   list(o, 'blocks').flatMap((b) => {
     const name = str(b, 'name')
-    return name ? [{ name, minutes: num(b, 'minutes') ?? 0, days: str(b, 'days') ?? '', problem: str(b, 'problem') }] : []
+    return name ? [{ name, minutes: num(b, 'minutes') ?? 0, days: str(b, 'days') ?? '', environment: str(b, 'environment') ?? 'employer', problem: str(b, 'problem') }] : []
   })
 
 /** `plan.block.set` input from the form; null while the form is not fillable. */
