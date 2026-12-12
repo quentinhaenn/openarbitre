@@ -46,7 +46,7 @@ function WhatsLeft() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="flex items-center gap-2 text-xs"><a href={href({ page: 'roadmap', g: s.story })} className="font-semibold text-indigo-700 hover:underline">{s.story}</a><span className="text-zinc-600">{projectOf(s.repo, projects)}</span></p>
-                <h3 className="truncate text-sm font-medium">{titleOf(s) || s.story}</h3>
+                <h3 className="truncate text-sm font-medium"><a href={href({ page: 'roadmap', g: s.story })} className="hover:underline">{titleOf(s) || s.story}</a></h3>
               </div>
               <span className="flex items-center gap-1.5">
                 {ALERT_SHORT[s.alert] && <span title={alertWord(s.alert)}><Badge className="bg-amber-50 text-amber-900 ring-1 ring-amber-300">{ALERT_SHORT[s.alert]}</Badge></span>}

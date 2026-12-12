@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useStore } from '../store.tsx'
 import { useRoute } from '../route.ts'
 import { describe, label, note } from '../modules.ts'
-import { Button, Card, ChipInput, cx, Field, NotYet } from '../ui.tsx'
+import { Button, Card, ChipInput, ConfirmButton, cx, Field, NotYet } from '../ui.tsx'
 import { Environments } from './Environments.tsx'
 import type { GreyedId } from '../greyed.ts'
 import { hasSecret, pilot, read, type Result } from '../api.ts'
@@ -30,7 +30,7 @@ function Number1({ label, unit, min, max, current, onSave }: { label: string; un
   const n = Number(v)
   return (
     <div className="flex items-center gap-2">
-      <input aria-label={label} type="number" min={min} max={max} placeholder={current === undefined ? 'unchanged' : String(current)} value={v} onChange={(e) => setV(e.target.value)} className="h-8 w-24 rounded-md border border-zinc-300 px-2 text-right tabular-nums" />
+      <input aria-label={label} type="number" min={min} max={max} placeholder={current === undefined ? 'unchanged' : String(current)} value={v} onChange={(e) => setV(e.target.value)} className="h-8 w-32 rounded-md border border-zinc-300 px-2 text-right tabular-nums" />
       <span className="text-xs text-zinc-600">{unit}</span>
       <Button size="sm" disabled={!Number.isInteger(n) || n < min || n > max} onClick={() => onSave(n)}>Save</Button>
     </div>
@@ -61,7 +61,7 @@ function Safety() {
         </Field>
         {auths.map((a) => (
           <Field key={a.id} label={a.label || 'Authenticator'} effect="Enrolled on this machine.">
-            <Button size="sm" v="danger" onClick={() => void s.removeKey(a.id)}>Remove</Button>
+            <ConfirmButton label="Remove" question={`Really remove ${a.label || 'this authenticator'}?`} onConfirm={() => void s.removeKey(a.id)} />
           </Field>
         ))}
         {auths.length === 0 && <p className="border-t border-zinc-100 px-5 py-3 text-[13px] text-zinc-600">No authenticator enrolled yet.</p>}
@@ -200,9 +200,9 @@ function Appearance() {
         </div>
       </Field>
       <Field label="Font" effect="Inter, JetBrains Mono and IBM Plex are used when installed on this machine, else the system font.">
-        <div role="group" aria-label="Font" className="flex gap-1">
+        <div role="group" aria-label="Font" className="flex flex-wrap gap-1">
           {FONTS.map((f) => (
-            <button key={f.id} aria-pressed={font === f.id} onClick={() => (setPref('font', f.id), setFont(f.id))} className={cx('cursor-pointer rounded-md px-2.5 py-1 text-[13px]', font === f.id ? 'bg-zinc-900 text-white' : 'text-zinc-700 hover:bg-zinc-100')}>{f.label}</button>
+            <button key={f.id} aria-pressed={font === f.id} onClick={() => (setPref('font', f.id), setFont(f.id))} className={cx('cursor-pointer rounded-md px-2.5 py-1 text-[13px] whitespace-nowrap', font === f.id ? 'bg-zinc-900 text-white' : 'text-zinc-700 hover:bg-zinc-100')}>{f.label}</button>
           ))}
         </div>
       </Field>
@@ -259,7 +259,7 @@ export function Settings() {
       </div>
       <div className="grid grid-cols-12 gap-6">
         <nav aria-label="Settings sections" className="col-span-3 space-y-0.5 self-start">
-          {SECTIONS.map(([id, label, I]) => (
+          {SECTIONS.filter(([id]) => !(id in GREY)).map(([id, label, I]) => (
             <button key={id} aria-current={sec === id ? 'true' : undefined} onClick={() => setSec(id)} className={cx('flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-3 text-left', sec === id ? 'bg-white font-medium ring-1 ring-zinc-200' : 'text-zinc-700 hover:bg-zinc-100')}>
               <I className="size-4" aria-hidden />
               {label}

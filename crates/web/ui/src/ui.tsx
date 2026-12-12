@@ -1,6 +1,8 @@
 // Small primitives (Tailwind, native <dialog>). Contrast is verified for the Light theme only (other themes: ST-77, ported as is).
 import { CircleDot, Hand, HelpCircle, Lock, ShieldAlert, X, Zap, GitMerge, FlaskConical } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { loadPhase } from './loading.ts'
+import { useStore } from './store.tsx'
 import { levelOf, type Card as RequestCard } from './card.ts'
 import { GREYED, type GreyedId } from './greyed.ts'
 import { levelSplit } from './levels.ts'
@@ -137,13 +139,79 @@ export const Empty = ({ icon: I = CircleDot, title, sub }: { icon?: typeof Circl
   </div>
 )
 
-export const Loading = () => (
-  <div aria-busy="true" aria-label="Loading">
-    {[0, 1, 2].map((i) => (
-      <div key={i} className="mx-4 my-3 h-10 animate-pulse rounded bg-zinc-100" />
-    ))}
-  </div>
-)
+/** Skeleton while a read is pending; after 20 s a short message and "Retry" (re-reads everything). */
+export function Loading() {
+  const { reload } = useStore()
+  const [stalled, setStalled] = useState(false)
+  const [round, setRound] = useState(0)
+  useEffect(() => {
+    setStalled(false)
+    const start = Date.now()
+    const t = setInterval(() => setStalled(loadPhase(Date.now() - start) === 'stalled'), 1000)
+    return () => clearInterval(t)
+  }, [round])
+  if (stalled)
+    return (
+      <div role="alert" className="flex items-center gap-3 px-4 py-4 text-[13px] text-zinc-700">
+        <span>This did not load: the server did not answer in time.</span>
+        <Button size="sm" onClick={() => (reload(), setRound((n) => n + 1))}>Retry</Button>
+      </div>
+    )
+  return (
+    <div aria-busy="true" aria-label="Loading">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="mx-4 my-3 h-10 animate-pulse rounded bg-zinc-100" />
+      ))}
+    </div>
+  )
+}
+
+/** A compact "⋯" menu: Escape or an outside click closes it, arrows move between items. */
+export function MoreMenu({ label, items }: { label: string; items: { label: string; onClick: () => void; disabled?: boolean; title?: string }[] }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const out = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
+    addEventListener('mousedown', out)
+    return () => removeEventListener('mousedown', out)
+  }, [open])
+  const key = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') return setOpen(false)
+    const all = [...(box.current?.querySelectorAll<HTMLButtonElement>('[role=menuitem]:not(:disabled)') ?? [])]
+    const i = all.indexOf(document.activeElement as HTMLButtonElement)
+    if (e.key === 'ArrowDown') (e.preventDefault(), all[(i + 1) % all.length]?.focus())
+    if (e.key === 'ArrowUp') (e.preventDefault(), all[(i - 1 + all.length) % all.length]?.focus())
+  }
+  return (
+    <span ref={box} className="relative" onKeyDown={key}>
+      <Button size="sm" v="ghost" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>⋯</Button>
+      {open && (
+        <div role="menu" aria-label={label} className="absolute right-0 z-20 mt-1 flex min-w-44 flex-col rounded-md border border-zinc-200 bg-white py-1 shadow-lg">
+          {items.map((it) => (
+            <button key={it.label} type="button" role="menuitem" disabled={it.disabled} title={it.title} onClick={() => (setOpen(false), it.onClick())} className="cursor-pointer px-3 py-1.5 text-left text-[13px] hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50">
+              {it.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
+  )
+}
+
+/** A destructive button that first asks "Really <what>?" inline; `onConfirm` runs on the second click. */
+export function ConfirmButton({ label, question, confirmLabel = 'Yes, remove', onConfirm, children }: { label: string; question: string; confirmLabel?: string; onConfirm: () => void; children?: ReactNode }) {
+  const [ask, setAsk] = useState(false)
+  if (!ask) return <Button size="sm" v="danger" onClick={() => setAsk(true)}>{label}</Button>
+  return (
+    <span role="group" aria-label={question} className="flex flex-wrap items-center gap-2 text-[13px]">
+      <b>{question}</b>
+      {children}
+      <Button size="sm" v="risky" onClick={() => (setAsk(false), onConfirm())}>{confirmLabel}</Button>
+      <Button size="sm" onClick={() => setAsk(false)}>Cancel</Button>
+    </span>
+  )
+}
 
 /** A part with no API yet: greyed, says so, names the story that makes it real. */
 export function NotYet({ part, inline, children }: { part: GreyedId; inline?: boolean; children?: ReactNode }) {

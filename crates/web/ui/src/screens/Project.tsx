@@ -11,7 +11,7 @@ import { locatorText, prsOfProject, roleWords } from '../prs.ts'
 import { go, href, useRoute } from '../route.ts'
 import { usePrLists, useProjects, useRead, useStore } from '../store.tsx'
 import { needsEntries, ofProject } from '../progress.ts'
-import { Badge, Button, Card, CardHead, Empty, Loading } from '../ui.tsx'
+import { Badge, Button, Card, CardHead, ConfirmButton, Empty, Loading } from '../ui.tsx'
 import { ProjectProgress, useStories } from './Story.tsx'
 import { PlanRow, Pinned, Row } from './Requests.tsx'
 import { RulesCard } from './Laws.tsx'
@@ -21,18 +21,14 @@ import { SetupPanel } from './SetupPanel.tsx'
 import { canReplay, replayCalls, setupLine, SHOW, toSetup } from '../setup.ts'
 import { SessionRow, useSessionAct } from './Sessions.tsx'
 
-/** Remove the project record (two clicks, then Touch ID); files, notes and epics stay. */
+/** Remove the project record (confirmation, then Touch ID); files, notes and epics stay. */
 function RemoveProject({ name }: { name: string }) {
   const { setting } = useStore()
-  const [sure, setSure] = useState(false)
   const input = removeInput(name)
-  if (!sure) return <Button size="sm" v="danger" onClick={() => setSure(true)}>Remove this project</Button>
   return (
-    <div className="flex flex-wrap items-center gap-2 text-[13px]">
-      <span>Removes only the project from this app. Files on disk, notes and epics are kept; requests and sessions become unassigned.</span>
-      <Button size="sm" v="danger" disabled={!input} onClick={() => input && void setting('arbitre.memory.project.remove', input).then((ok) => ok && go({ page: 'projects' }))}>Confirm removal</Button>
-      <Button size="sm" onClick={() => setSure(false)}>Cancel</Button>
-    </div>
+    <ConfirmButton label="Remove this project" question={`Really remove ${name}?`} confirmLabel="Confirm removal" onConfirm={() => input && void setting('arbitre.memory.project.remove', input).then((ok) => ok && go({ page: 'projects' }))}>
+      <span className="text-zinc-700">Removes only the project from this app. Files on disk, notes and epics are kept; requests and sessions become unassigned.</span>
+    </ConfirmButton>
   )
 }
 
@@ -134,7 +130,6 @@ export function Project() {
             {needsNow(row) && <Badge className="bg-rose-700 text-white">Needs you now</Badge>}
           </p>
         )}
-        {row && <div className="mt-2"><RemoveProject name={name} /></div>}
         {day && <p className="text-sm text-zinc-600">{row?.environment} capacity today: {hm(day.load)} planned of {hm(day.capacity)}</p>}
       </div>
       {!pr.data && <Loading />}
@@ -202,6 +197,10 @@ export function Project() {
               <ul className="flex flex-wrap gap-1.5">{row.repos.map((r) => <li key={r}><code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-800">{r}</code></li>)}</ul>
               <p className="text-xs text-zinc-600">Project setup is above, under "Set up this project".</p>
             </div>
+          </Card>
+          <Card className="overflow-hidden border-rose-200">
+            <CardHead title="Danger zone" sub="Irreversible from this page." />
+            <div className="border-t border-rose-100 px-4 py-3"><RemoveProject name={name} /></div>
           </Card>
         </>
       )}

@@ -10,7 +10,7 @@ import { toSession } from '../model.ts'
 import { useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
-import { ago, Badge, Button, Card, CardHead, cx, Empty, Loading, Modal } from '../ui.tsx'
+import { ago, Badge, Button, Card, CardHead, cx, Empty, Loading, Modal, MoreMenu } from '../ui.tsx'
 
 /** Runs a call, shows its outcome line, re-reads the store. */
 function useSay() {
@@ -197,6 +197,12 @@ function ProposeBox({ f, onClose }: { f: Friction; onClose: () => void }) {
 }
 
 function Row({ f, triage, hand, why, proposal, cur, picked, onPick, extra }: { f: Friction; triage?: (to: string) => void; hand?: { why: string | null; open: () => void }; why?: string | null; proposal?: { accept: () => void; edit: () => void; dismiss: () => void }; cur?: boolean; picked?: boolean; onPick?: () => void; extra?: React.ReactNode }) {
+  const accept = f.proposal ? proposal : undefined
+  const items = [
+    ...(accept ? [{ label: 'Edit', onClick: accept.edit }, { label: 'Dismiss', onClick: accept.dismiss, disabled: !!why, title: why ?? undefined }] : []),
+    ...(triage && hand ? [{ label: 'Hand to an agent', onClick: hand.open, disabled: !!hand.why, title: hand.why ?? undefined }] : []),
+    ...(triage ? TRIAGE.filter((t) => accept || t.to !== 'story').map((t) => ({ label: t.label, onClick: () => triage(t.to), disabled: !!why, title: why ?? undefined })) : []),
+  ]
   return (
     <li aria-current={cur ? 'true' : undefined} className={cx('flex items-center gap-3 px-4 py-2.5', picked && 'bg-indigo-50', cur && 'ring-2 ring-inset ring-indigo-600')}>
       {onPick && <input type="checkbox" aria-label="Select" checked={!!picked} onChange={onPick} />}
@@ -213,16 +219,15 @@ function Row({ f, triage, hand, why, proposal, cur, picked, onPick, extra }: { f
         </p>
         {f.proposal && <p className="mt-0.5 text-xs text-indigo-800">{proposalLine(f.proposal)}</p>}
       </div>
-      {f.proposal && proposal && (
-        <span className="flex gap-2">
-          <Button size="sm" v="primary" disabled={!!why} title={why ?? undefined} onClick={proposal.accept}>Accept</Button>
-          <Button size="sm" onClick={proposal.edit}>Edit</Button>
-          <Button size="sm" v="ghost" disabled={!!why} title={why ?? undefined} onClick={proposal.dismiss}>Dismiss</Button>
-        </span>
-      )}
-      {extra}
-      {triage && hand && <Button size="sm" disabled={!!hand.why} title={hand.why ?? undefined} onClick={hand.open}>Hand to an agent</Button>}
-      {triage && TRIAGE.map((t) => <Button key={t.to} size="sm" v={t.to === 'drop' ? 'ghost' : 'outline'} disabled={!!why} title={why ?? undefined} onClick={() => triage(t.to)}>{t.label}</Button>)}
+      <span className="flex items-center gap-2">
+        {accept ? (
+          <Button size="sm" v="primary" disabled={!!why} title={why ?? undefined} onClick={accept.accept}>Accept</Button>
+        ) : (
+          triage && <Button size="sm" disabled={!!why} title={why ?? undefined} onClick={() => triage('story')}>{TRIAGE[0].label}</Button>
+        )}
+        {extra}
+        {items.length > 0 && <MoreMenu label="More actions" items={items} />}
+      </span>
     </li>
   )
 }

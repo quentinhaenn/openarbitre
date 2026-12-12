@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { useRead, useStore } from '../store.tsx'
 import { Button, Card, ChipInput, Field } from '../ui.tsx'
 import { GetStarted } from './GetStarted.tsx'
-import { post, pilot, num } from '../api.ts'
+import { hasSecret, post, pilot, num } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { ENVIRONMENTS, toAccounts, toConnect, usableLogins, type Connect } from '../prs.ts'
 import { canConnect, githubBinding, googleBinding, hoursToMinutes, minutesToHours, resumeEnv, shouldReport, shownCalendars, toEnvironments, toGoogle, totalText, type EnvRow, type Google } from '../environments.ts'
@@ -78,7 +78,9 @@ function useGoogle() {
     s.setSay({ ok: true, text: `${x.environment ?? e} is ${x.account ?? 'connected'}.` })
     s.reload()
   }
+  const ready = !!s.presence?.open && hasSecret() // a pilot call never fires without an open window
   useEffect(() => {
+    if (!ready) return
     let alive = true
     void pilot('arbitre.calendar.connection', { input: {} }).catch(() => null).then((r) => {
       const x = r?.ok ? toGoogle(r.data) : null
@@ -91,7 +93,7 @@ function useGoogle() {
     return () => {
       alive = false
     }
-  }, [])
+  }, [ready])
   useEffect(() => {
     if (!env) return
     let alive = true
