@@ -89,7 +89,7 @@ export const scopesOf = (p: Projects | null, requestId: string): string[] => {
   return project === NO_PROJECT ? GLOBAL_SCOPES : [project]
 }
 
-/** The first notes of an `arbitre.memory.search` answer, for the project page. */
+/** The first nodes of an `arbitre.kg.search` answer, for the project page. */
 export const topNotes = (d: Obj, n = 3): { id: string; statement: string }[] =>
   list(d, 'results').flatMap((o) => (str(o, 'id') && str(o, 'statement') ? [{ id: str(o, 'id')!, statement: str(o, 'statement')! }] : [])).slice(0, n)
 
@@ -119,6 +119,4 @@ export const addInput = (title: string, minutes: string, project: string) => {
 export const projectEdit = (id: string, project: string) => (project ? { id, project } : { id, remove_project: 'yes' })
 
 /** The `arbitre.memory.project.remove` input; null on a blank name. */
-export const removeInput = (_name: string): { name: string } | null => {
-  throw new Error('ST-176 skeleton')
-}
+export const removeInput = (name: string): { name: string } | null => (name.trim() ? { name: name.trim() } : null)

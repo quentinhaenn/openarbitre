@@ -56,6 +56,4 @@ export const pending = (r: Row[]) => r.some((x) => x.state !== 'done')
 export const HIDE_KEY = 'arbitre.getStarted.hidden'
 
 /** Get started no longer blocks: no row is `todo` (an unreadable row does not block). */
-export const unblocked = (_r: Row[]): boolean => {
-  throw new Error('ST-176 skeleton')
-}
+export const unblocked = (r: Row[]): boolean => !r.some((x) => x.state === 'todo')

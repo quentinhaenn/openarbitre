@@ -66,9 +66,9 @@ export function plan(project: string, r: SetupRepo, page: Item[], ticked: Set<st
       const text = edits[i.id] ?? i.text
       const input: Obj =
         i.kind === 'knowledge'
-          ? { project, kinds: [i.cls], statement: text, concerns: i.files.map((f) => `${r.repo}:${f}`), links: [] }
+          ? nodeInput(project, r.repo, i.cls, text, i.files)
           : { name: i.name, title: text, milestone: i.milestone, repo: r.repo, story: i.stories, after: [] }
-      return { id: i.id, action: i.kind === 'knowledge' ? 'arbitre.memory.assert' : 'agents.epic.open', input }
+      return { id: i.id, action: i.kind === 'knowledge' ? 'arbitre.kg.node.add' : 'agents.epic.open', input }
     })
 }
 
@@ -101,18 +101,25 @@ export async function validate(project: string, r: SetupRepo, calls: Call[], wri
 
 // ---- ST-176 skeleton ----
 /** The setup state of a repository in words. */
-export const setupLine = (_r: SetupRepo): string => {
-  throw new Error('ST-176 skeleton')
+export const setupLine = (r: SetupRepo): string => {
+  const state = r.state === 'none' ? 'Setup not started' : r.state === 'running' ? 'Setup running' : r.summary || 'Setup ended'
+  return r.trusted ? state : `Not trusted. ${state}`
 }
 /** Replay offers itself once a setup ended on a trusted repository. */
-export const canReplay = (_r: SetupRepo): boolean => {
-  throw new Error('ST-176 skeleton')
-}
+export const canReplay = (r: SetupRepo): boolean => r.trusted && r.state === 'ended'
 /** The calls that start a setup again on one repository: the trust if missing, then the start; none while it runs. */
-export const replayCalls = (_project: string, _r: SetupRepo): Call[] => {
-  throw new Error('ST-176 skeleton')
-}
+export const replayCalls = (project: string, r: SetupRepo): Call[] => (r.state === 'running' ? [] : startPlan(project, [r]))
+const CLASS_OF: Record<string, [string, 'positive' | 'negative' | null]> = { trap: ['Finding', 'negative'], finding: ['Finding', 'positive'], decision: ['Decision', null], convention: ['Convention', null] }
 /** The `node.add` input of a setup knowledge item (`plan` uses it). */
-export const nodeInput = (_project: string, _repo: string, _cls: string, _text: string, _files: string[]): Obj => {
-  throw new Error('ST-176 skeleton')
+export const nodeInput = (project: string, repo: string, cls: string, text: string, files: string[]): Obj => {
+  const [c, polarity] = CLASS_OF[cls] ?? ['Hypothesis', null]
+  const concerns = files.map((f) => `concerns:file:${repo}:${f}`)
+  const asHypothesis = c === 'Finding' && !concerns.length
+  return {
+    class: asHypothesis ? 'Hypothesis' : c,
+    statement: text,
+    ...(polarity && !asHypothesis ? { polarity } : {}),
+    project,
+    ...(concerns.length ? { links: concerns } : {}),
+  }
 }
