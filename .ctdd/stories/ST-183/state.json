@@ -16,8 +16,8 @@
   },
   "ddd_zone": "gen",
   "tasks": {
-    "T-1": {"status": "done", "note": "toPrList reads group, impact, difficulty, decisions", "started": "2026-12-12T15:30:32Z", "at": "2026-12-12T15:30:32Z"},
-    "T-2": {"status": "done", "note": "sortRows, groupRows, scoreWords, mirroring triage::compare", "started": "2026-12-12T15:30:32Z", "at": "2026-12-12T15:30:32Z"},
-    "T-3": {"status": "done", "note": "sort menu, group headings, score on rows; one keyed list", "started": "2026-12-12T15:30:32Z", "at": "2026-12-12T15:30:32Z"}
+    "T-1": {"status": "done", "note": "toPrList reads group, impact, difficulty, decisions", "started": "2026-12-12T15:29:50Z", "at": "2026-12-12T15:30:32Z"},
+    "T-2": {"status": "done", "note": "sortRows, groupRows, scoreWords, mirroring triage::compare", "started": "2026-12-12T15:29:50Z", "at": "2026-12-12T15:30:32Z"},
+    "T-3": {"status": "done", "note": "sort menu, group headings, score on rows; one keyed list", "started": "2026-12-12T15:29:50Z", "at": "2026-12-12T15:30:32Z"}
   }
 }
