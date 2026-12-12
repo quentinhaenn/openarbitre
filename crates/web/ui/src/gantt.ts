@@ -8,7 +8,7 @@ export type GEpic = { name: string; title: string; milestone: string; repo: stri
 export type Bar = { id: string; kind: 'solid' | 'hatched'; col: number; span: number; critical: boolean; after: string[]; label: string }
 export type Row = { epic: string; title: string; shade: number; bars: Bar[]; endCol?: number }
 export type Band = { project: string; hue: number; rows: Row[] }
-export type Diamond = { milestone: string; kind: 'target' | 'forecast'; col: number; label: string }
+export type Diamond = { milestone: string; repo: string; kind: 'target' | 'forecast'; col: number; label: string }
 export type Gantt = { from: string; days: number; todayCol: number; bands: Band[]; diamonds: Diamond[]; noTarget: string[]; table: string[][] }
 
 const HUES = 8
@@ -63,9 +63,11 @@ export function buildGantt(f: { epics: FEpic[]; stories: FStory[]; finished: FFi
       return { epic: e.name, title: e.title, shade: shadeOf(i), bars: b, endCol: end ? col(end) : undefined }
     }),
   }))
+  const base = (r: string) => r.replace(/\/+$/, '').split('/').pop() ?? r
+  const name = (m: FMilestone) => (f.milestones.filter((x) => x.milestone === m.milestone).length > 1 ? `${m.milestone} (${base(m.repo ?? "")})` : m.milestone)
   const diamonds = f.milestones.flatMap((m): Diamond[] => [
-    ...(m.target ? [{ milestone: m.milestone, kind: 'target' as const, col: col(m.target), label: `${m.milestone} target ${dayWords(m.target)}` }] : []),
-    ...(m.finish ? [{ milestone: m.milestone, kind: 'forecast' as const, col: col(m.finish), label: `${m.milestone} forecast ${dayWords(m.finish)}` }] : []),
+    ...(m.target ? [{ milestone: m.milestone, repo: m.repo ?? '', kind: 'target' as const, col: col(m.target), label: `${name(m)} target ${dayWords(m.target)}` }] : []),
+    ...(m.finish ? [{ milestone: m.milestone, repo: m.repo ?? '', kind: 'forecast' as const, col: col(m.finish), label: `${name(m)} forecast ${dayWords(m.finish)}` }] : []),
   ])
   const table: string[][] = []
   for (const band of bands) {

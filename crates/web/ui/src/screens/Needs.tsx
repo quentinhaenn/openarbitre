@@ -8,7 +8,7 @@ import { needsEntries, ofProject, type PlanEntry } from '../progress.ts'
 import { useProjects, useStore } from '../store.tsx'
 import { ago, Badge, Button, Card, CardHead, cx, Empty, LevelBadge, Loading, ModuleOff } from '../ui.tsx'
 import { Panel } from './Panel.tsx'
-import { openStory, useStories } from './Progress.tsx'
+import { openStory, useStories } from './Story.tsx'
 
 const FILTERS = {
   all: ['All', () => true],

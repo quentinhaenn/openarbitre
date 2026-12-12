@@ -3,7 +3,7 @@
   "started_at": "2026-12-12T00:00:00+00:00",
   "source": ".ctdd/cadre/refonte-6-epics.md",
   "cycle": "light",
-  "current_phase": 5,
+  "current_phase": 7,
   "phases": {
     "1_story": {
       "status": "done",
@@ -25,10 +25,10 @@
       "file": ".ctdd/stories/ST-173/04_plan.md"
     },
     "6_skeleton": {
-      "status": "todo"
+      "status": "done"
     },
     "7_implementation": {
-      "status": "todo"
+      "status": "done"
     },
     "8_review": {
       "status": "deferred",
@@ -43,11 +43,11 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
+      "status": "done",
       "note": "pure logic"
     },
     "T-2": {
-      "status": "todo",
+      "status": "done",
       "note": "screens"
     }
   }
