@@ -29,6 +29,13 @@ Not renamed: closed `.ctdd/stories` and `docs/decisions` (history; only `zones.t
 - Mechanical rewriting goes to Haiku. The migration's red tests are written first, with the old names as literals that the sweep must not touch.
 - Closing check: a text search for the old name returns only an explicit list of allowed places. Tests alone do not prove it, since the sweep renames their expected values too.
 
+## Method for the rename (pilot, 2026-12-12)
+
+1. **Identifiers, code and tests** (crates, imports, binary target, file names, `ARBITRE_*` variables, build scripts, `zones.toml`): the suite stays green. The variables are in this pass so that no test loses its fakes or its temporary store and touches the real machine.
+2. **Values, production code only** (not test files nor inline `mod tests`): run the suite with a temporary `HOME`; the red tests are the work list.
+3. **Burn the list down**: in a test, the only change allowed is old name to new name. A red test that needs more is reported.
+4. Closing text search (below) for what no test covers.
+
 ## Stories, in this order
 
 | Story | Content | Cycle |
