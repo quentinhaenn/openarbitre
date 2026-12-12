@@ -237,6 +237,9 @@ fn main() {
     std::process::exit(code.into());
 }
 
+#[cfg(all(test, feature = "test-actions"))]
+mod ui_inputs_tests;
+
 #[cfg(test)]
 mod tests {
     use arbitre_core::Value;
