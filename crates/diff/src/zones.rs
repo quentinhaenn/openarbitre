@@ -158,8 +158,11 @@ fn side_zone(path: &str, side: &Side) -> Option<Zone> {
 }
 
 /// As `zone_of`, but `None` for a path nothing covers (triage sort, ST-181).
-pub fn declared_zone(_path: &str, _zones: &Zones) -> Option<Zone> {
-    todo!()
+pub fn declared_zone(path: &str, zones: &Zones) -> Option<Zone> {
+    if in_full_list(path, zones) {
+        return Some(Zone::Full);
+    }
+    covered_zone(path, zones)
 }
 
 /// Full-paths list first, else the strictest over the sides; an uncovered path or side is `Full`.

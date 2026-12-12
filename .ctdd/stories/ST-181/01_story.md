@@ -9,7 +9,7 @@ Light cycle (size M, zone Std `crates/prs/src/triage.rs` + Gen; no frozen-contra
 ## Acceptance criteria
 
 - `group`: 1 review requested, open, not draft; 2 mine (role `authored`), open, not draft; 3 mine, open, draft; 4 the rest (merged and closed included).
-- `zone` (`full|std|unknown|gen`): strictest over the paths, rank full > std > unknown > gen. A path is zoned by the base tree of the registered clone: `scripts/full-paths.toml` first, else the covering zones pattern, else unknown. No clone, base commit not in the clone, unreadable zones or no path: unknown.
+- `zone` (`full|std|unknown|gen`): strictest over the paths, rank full > std > unknown > gen. A path is zoned by the base tree of the registered clone: `scripts/full-paths.toml` first, else the covering zones pattern, else unknown. No clone, base commit not in the clone, unreadable zones or no path: unknown (a malformed `full-paths.toml` keeps its strict meaning: full). Above 100 files the zone comes from the first 100 (`paths_truncated`, a lower bound).
 - `impact`: full `high`, std `medium`, gen `low`, unknown `unknown`.
 - `decisions`: count of the stored `diff.summary` of the head; absent when none. Never computed on a read.
 - `difficulty`: the largest of three buckets, upper bounds inclusive:

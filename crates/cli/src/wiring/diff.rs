@@ -74,6 +74,12 @@ async fn stored<S: Store>(
     Ok(body.and_then(|b| Summary::from_body(head, b.as_bytes())))
 }
 
+/// Decisions of the stored summary of `head`, if any (ST-181).
+pub(super) async fn decision_count<S: Store>(view: &ModuleStore<'_, S>, head: &str) -> Option<u64> {
+    let summary = stored(view, head).await.ok()??;
+    Some(summary.decisions?.len() as u64)
+}
+
 /// Writes the record unless an identical one exists; `true` when written (RG-ST64-4).
 async fn store<S: Store>(view: &ModuleStore<'_, S>, s: &Summary) -> Result<bool, ActionError> {
     let body = s.to_body();
@@ -112,7 +118,7 @@ async fn register<S: Store>(view: &ModuleStore<'_, S>, root: &Path) {
 }
 
 /// The registered clone of `owner/repo`, re-verified: a directory, main working tree, same origin.
-async fn clone_of<S: Store>(
+pub(super) async fn clone_of<S: Store>(
     view: &ModuleStore<'_, S>,
     owner: &str,
     repo: &str,

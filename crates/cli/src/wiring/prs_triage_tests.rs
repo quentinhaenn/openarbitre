@@ -226,8 +226,8 @@ fn zones_of_the_base_tree_give_the_impact_and_the_order() {
     assert_eq!(
         zones(&rows),
         [
-            row("acme/app#4", "full", "high"),
             row("acme/app#2", "full", "high"),
+            row("acme/app#4", "full", "high"),
             row("acme/app#3", "unknown", "unknown"),
             row("acme/app#6", "unknown", "unknown"),
             row("acme/other#5", "unknown", "unknown"),

@@ -158,8 +158,9 @@ fn zones_of_tree(root: &Path, sha: &str) -> Result<zones::Zones, ActionError> {
 }
 
 /// Zones of the tree `sha` with its full-paths list; `None` when unreadable (ST-181).
-pub fn base_zones(_root: &Path, _sha: &str) -> Option<zones::Zones> {
-    todo!()
+pub fn base_zones(root: &Path, sha: &str) -> Option<zones::Zones> {
+    let zones = zones_of_tree(root, sha).ok()?;
+    Some(with_list(root, zones, sha))
 }
 
 /// `z` plus the full-paths list of the tree `at`; an unreadable list makes every path `Full`.
