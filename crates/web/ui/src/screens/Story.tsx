@@ -1,11 +1,12 @@
 // Story page (frames 09 and 06) and the story list pieces: eight steps, plan review, phase documents, rules and verdicts.
 import { AlertTriangle, ArrowLeft, Check, ClipboardCheck, GitPullRequest, Hourglass, Loader, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_WORDS, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, noteTarget, OPTION, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, toDocs, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type CellState, type Story } from '../progress.ts'
 import { mdBlocks } from '../markdown.ts'
 import { go, href } from '../route.ts'
 import { projectOf } from '../roadmap.ts'
 import { NO_PROJECT } from '../projects.ts'
+import { setSelection } from '../selection.ts'
 import { useOrchestrators } from './Orchestrator.tsx'
 import { RulesCard } from './Laws.tsx'
 import { useProjects, useRead, useStore } from '../store.tsx'
@@ -210,6 +211,10 @@ function PlanReview({ s }: { s: Story }) {
   const found = projectOf(s.repo, useProjects().data?.projects ?? [])
   const project = found === NO_PROJECT ? '' : found
   const hasOrchestrator = !!useOrchestrators().byProject?.has(project)
+  useEffect(() => {
+    setSelection('story', { id: s.story, project, phase: s.current || undefined })
+    return () => setSelection('story', undefined)
+  }, [s.story, project, s.current])
   const msg = windowMessage(presence?.open)
   const counts = taskCounts(s.tasks)
   const { can } = useStore()
