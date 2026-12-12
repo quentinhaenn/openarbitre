@@ -1,14 +1,13 @@
-// Progress (frames 09 and 06): every story with its eight steps, what waits for the pilot, the plan review.
+// Story page (frames 09 and 06) and the story list pieces: eight steps, plan review, phase documents, rules and verdicts.
 import { AlertTriangle, ArrowLeft, Check, ClipboardCheck, GitPullRequest, Hourglass, Loader, X } from 'lucide-react'
 import { useState } from 'react'
-import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_WORDS, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, noteTarget, OPTION, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, toDocs, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type CellState, type Story } from '../progress.ts'
-import { outcomeLine } from '../card.ts'
-import { go, href, useRoute } from '../route.ts'
-import { byProject, DROP, LIST, outsideEpics, projectOf, toEpics, type Epic } from '../roadmap.ts'
+import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_WORDS, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, noteTarget, OPTION, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, toDocs, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type CellState, type Story } from '../progress.ts'
+import { mdBlocks } from '../markdown.ts'
+import { go, href } from '../route.ts'
+import { projectOf } from '../roadmap.ts'
 import { NO_PROJECT } from '../projects.ts'
-import { countsLine, dayWords, FORECAST, forecastLine, LEFT, leftByProject, postable, SET, stepsText, toForecast, toLeft, type Forecast, type LeftStory } from '../left.ts'
 import { useOrchestrators } from './Orchestrator.tsx'
-import { GanttView } from './Gantt.tsx'
+import { RulesCard } from './Laws.tsx'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading } from '../ui.tsx'
 
@@ -43,23 +42,6 @@ function CellMark({ state, label, n }: { state: CellState; label: string; n: num
 }
 
 const KindBadge = ({ kind }: { kind: string }) => (kindWord(kind) ? <Badge className={KIND_BADGE[kindWord(kind)]}>{kindWord(kind)}</Badge> : null)
-
-/** Frame 09.1: stories whose plan waits for the pilot. */
-export function WaitingStrip({ stories }: { stories: Story[] }) {
-  const w = waitingForPlan(stories)
-  return (
-    <Card className="overflow-hidden">
-      <CardHead title={`${w.length} waiting for you`} sub={w.length ? 'Nothing moves on these until you decide.' : 'No plan waits for your review.'} />
-      {w.map((s) => (
-        <a key={s.story} href={href({ page: 'roadmap', g: s.story })} className="flex items-center gap-4 border-t border-zinc-100 px-4 py-2.5 hover:bg-zinc-50">
-          <span className="w-16 shrink-0 font-medium">{s.story}</span>
-          <span className="min-w-0 flex-1 truncate">{titleOf(s)}</span>
-          <span className="font-medium text-amber-900">Plan review by you</span>
-        </a>
-      ))}
-    </Card>
-  )
-}
 
 /** The story row of frame 09.2, shared by the flat list and the epic cards. */
 export function StoryTable({ stories }: { stories: Story[] }) {
@@ -141,7 +123,7 @@ export function SummaryBar({ stories, link, card }: { stories: Story[]; link?: b
         <span className="bg-amber-400" style={{ width: w(sum.waiting) }} />
         <span className="bg-indigo-500" style={{ width: w(sum.running) }} />
       </div>
-      <p className="mt-1 text-xs text-zinc-600">{sum.done}/{sum.total} stories done · {sum.waiting} wait for you · {sum.running} running{link && <> · <a className="text-indigo-700 hover:underline" href={href({ page: 'roadmap' })}>Open Progress</a></>}</p>
+      <p className="mt-1 text-xs text-zinc-600">{sum.done}/{sum.total} stories done · {sum.waiting} wait for you · {sum.running} running{link && <> · <a className="text-indigo-700 hover:underline" href={href({ page: 'roadmap' })}>Open Roadmap</a></>}</p>
     </div>
   )
 }
@@ -153,6 +135,21 @@ export function ProjectProgress({ stories }: { stories: Story[] }) {
       <SummaryBar stories={stories} link />
       <StoriesTable stories={stories} />
     </div>
+  )
+}
+
+/** A phase document as React text blocks (ST-173, R-UI-8): never HTML. */
+function Markdown({ text }: { text: string }) {
+  return (
+    <>
+      {mdBlocks(text).map((b, i) =>
+        b.t === 'h' ? <p key={i} className={cx('font-semibold text-zinc-900', b.level === 1 && 'text-sm')}>{b.text}</p>
+        : b.t === 'p' ? <p key={i}>{b.text}</p>
+        : b.t === 'ul' ? <ul key={i} className="list-disc pl-5">{b.items.map((x, j) => <li key={j}>{x}</li>)}</ul>
+        : b.t === 'ol' ? <ol key={i} className="list-decimal pl-5">{b.items.map((x, j) => <li key={j}>{x}</li>)}</ol>
+        : <pre key={i} className="overflow-auto whitespace-pre-wrap rounded bg-zinc-50 p-2 font-mono">{b.text}</pre>,
+      )}
+    </>
   )
 }
 
@@ -187,7 +184,7 @@ function PhaseReview({ s }: { s: Story }) {
       {d.docs.map((x) => (
         <details key={x.name} className="rounded-md border border-zinc-200">
           <summary className="cursor-pointer px-3 py-2 text-[13px] font-medium">{x.name}</summary>
-          <pre className="max-h-96 overflow-auto whitespace-pre-wrap border-t border-zinc-100 px-3 py-2 text-xs">{x.text}</pre>
+          <div className="max-h-96 space-y-2 overflow-auto border-t border-zinc-100 px-3 py-2 text-xs"><Markdown text={x.text} /></div>
         </details>
       ))}
       {sent.map(([p, verdict, state]) => <p key={p} role="status" className="text-[13px] text-amber-900">{verdictLine(p, verdict, state)}</p>)}
@@ -290,6 +287,7 @@ function PlanReview({ s }: { s: Story }) {
         </Card>
       )}
       {s.source === 'repo' && <PhaseReview s={s} />}
+      {s.repo.startsWith('/') && <RulesCard repo={s.repo} />}
       <Card className="overflow-hidden">
         <CardHead
           title="Implementation tasks"
@@ -332,198 +330,15 @@ function PlanReview({ s }: { s: Story }) {
   )
 }
 
-/** The epics of the server; `null` until the first answer or when the server lacks the action. */
-function useEpics() {
-  const { can } = useStore()
-  const real = can([LIST]).real
-  const r = useRead(LIST, {}, real)
-  return real && r?.ok ? toEpics(r.data) : null
-}
-
-const DROP_WINDOW = 'Open the Touch ID window to drop an epic.'
-
-/** An epic: milestone, "n of m done", its stories as the usual rows, and the pilot's Drop with a confirmation. */
-function EpicCard({ e }: { e: Epic }) {
-  const { presence, run, setSay } = useStore()
-  const [ask, setAsk] = useState(false)
-  const open = !!presence?.open
-  const drop = async () => {
-    const r = await run(DROP, { epic: e.name })
-    setAsk(false)
-    if (r) setSay(outcomeLine(r))
-  }
-  return (
-    <Card className="overflow-hidden">
-      <CardHead
-        title={<span className="flex items-center gap-2">{e.title}<Badge className="bg-zinc-100 text-zinc-800">{e.milestone}</Badge></span>}
-        sub={<><span className="tabular-nums">{e.done} of {e.total}</span> stories done</>}
-        right={
-          ask ? (
-            <div className="flex items-center gap-2 text-[13px]">
-              <span>Drop {e.name}? Work items and story files stay.</span>
-              <Button size="sm" disabled={!open} onClick={() => void drop()}>Drop</Button>
-              <Button size="sm" onClick={() => setAsk(false)}>Cancel</Button>
-            </div>
-          ) : (
-            <Button size="sm" disabled={!open} title={open ? undefined : DROP_WINDOW} onClick={() => setAsk(true)}>Drop this epic</Button>
-          )
-        }
-      />
-      {e.stories.length ? <StoryTable stories={e.stories.map((s) => s.story)} /> : <Empty title="No story declared" />}
-    </Card>
-  )
-}
-
-/** Journey 9: epics grouped by the project their repository belongs to. */
-function Roadmap({ epics, projects }: { epics: ReturnType<typeof toEpics>; projects: { name: string; repos: string[] }[] }) {
-  if (!epics.epics.length && !epics.unreadable.length) return null
-  return (
-    <section aria-label="Epics" className="space-y-4">
-      {byProject(epics.epics, projects).map((g) => (
-        <div key={g.project} className="space-y-3">
-          <h2 className="text-sm font-semibold text-zinc-900">{g.project}</h2>
-          {g.epics.map((e) => <EpicCard key={e.name} e={e} />)}
-        </div>
-      ))}
-      {epics.reason && <p role="status" className="text-xs text-amber-900">Some progress is missing: {epics.reason}.</p>}
-      {epics.unreadable.length > 0 && <p role="status" className="text-xs text-amber-900">{epics.unreadable.length} epic(s) cannot be read: {epics.unreadable.map((u) => u.record).join(', ')}.</p>}
-    </section>
-  )
-}
-
-/** ST-86: one story left: what waits for the pilot, steps left, tasks left; finished work is not shown. */
-function LeftStoryRow({ s, reviewable }: { s: LeftStory; reviewable: boolean }) {
-  return (
-    <li className="border-t border-zinc-100 px-4 py-2.5 text-[13px]">
-      <p className="flex items-center gap-2"><a href={href({ page: 'roadmap', g: s.id })} className="font-medium hover:underline">{s.id}</a><span className="truncate">{s.title}</span></p>
-      <p className="text-zinc-700"><span className="text-zinc-600">Steps left: </span>{stepsText(s)}</p>
-      {s.tasks.length > 0 && <p className="text-zinc-700"><span className="text-zinc-600">Tasks left: </span>{s.tasks.map((t) => (t.note ? `${t.id} ${t.note}` : t.id)).join(', ')}</p>}
-      {s.gestures.length > 0 && (
-        <p className="mt-1 flex flex-wrap items-center gap-2"><span className="text-zinc-600">Waiting for you:</span>
-          {s.gestures.map((g) => {
-            const text = g.charAt(0).toUpperCase() + g.slice(1)
-            const chip = 'rounded-md bg-amber-50 px-2 py-0.5 font-medium text-amber-900 ring-1 ring-amber-300'
-            // The story page can only act on a plan review; any other gesture has no screen here, so no link.
-            return reviewable ? <a key={g} href={href({ page: 'roadmap', g: s.id })} className={`${chip} hover:bg-amber-100`}>{text}</a> : <span key={g} title="Nothing to do on this page: it is done in its session" className={chip}>{text}</span>
-          })}
-        </p>
-      )}
-    </li>
-  )
-}
-
-const DATE_WINDOW = 'Open the Touch ID window to set a date.'
-
-/** A day input that posts on blur or Enter, only a full day or empty; typing alone writes nothing. */
-function DateInput({ label, value, input }: { label: string; value: string; input: Record<string, string> }) {
-  const { presence, run, can } = useStore()
-  const [v, setV] = useState(value)
-  const off = !can([SET]).real || !presence?.open
-  const commit = () => {
-    if (!postable(v)) return setV(value)
-    if (v !== value) void run(SET, { ...input, [Object.keys(input)[0] === 'milestone' ? 'target' : 'end']: v })
-  }
-  return <input type="date" aria-label={label} value={v} disabled={off} title={off ? DATE_WINDOW : undefined} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} className="rounded border border-zinc-300 px-1.5 py-0.5 text-xs" />
-}
-
-/** The forecast words under a milestone's target; nothing when the forecast knows nothing of it. */
-function ForecastLine({ fc, name }: { fc?: Forecast; name: string }) {
-  const m = fc?.milestones.find((x) => x.milestone === name)
-  const line = m ? forecastLine(m) : ''
-  return line ? <p className="px-4 pb-2 text-xs text-zinc-700">{line}</p> : null
-}
-
-/** ST-86 (RG-86-4): what is left by project, milestone, epic and story. */
-function WhatsLeft() {
-  const pr = useProjects()
-  const { can } = useStore()
-  const real = can([LEFT]).real
-  const r = useRead(LEFT, {}, real)
-  const fr = useRead(FORECAST, {}, can([FORECAST]).real)
-  const fc = fr?.ok ? toForecast(fr.data) : undefined
-  const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
-  const reviewable = new Set((stories ?? []).filter(canReview).map((x) => x.story.toLowerCase()))
-  if (!real) return <p className="text-zinc-600">This server does not offer {LEFT}.</p>
-  if (!r) return <Loading />
-  if (!r.ok) return <p role="status" className="text-amber-900">{r.message}</p>
-  const left = toLeft(r.data)
-  if (!left.blocks.length) return <Empty title="No epic declared yet" sub="Orchestrating sessions declare them." />
-  const groups = leftByProject(left.blocks, pr.data?.projects ?? [])
-  return (
-    <section aria-label="What's left" className="space-y-4">
-      <p className="text-[13px] font-medium text-zinc-800">{countsLine(left.totals)}{groups.length > 1 && ` · ${groups.length} projects`}</p>
-      {groups.map((g) => (
-        <div key={g.project} className="space-y-2">
-          <h2 className="text-sm font-semibold text-zinc-900">{g.project} <span className="font-normal text-zinc-600">{countsLine(g.counts)}</span></h2>
-          {g.blocks.flatMap((b) => b.milestones).map((m, i) => (
-            <Card key={`${m.milestone}-${i}`} className="overflow-hidden">
-              <details open={!m.done}>
-                <summary className="cursor-pointer px-4 py-2.5 font-medium">{m.milestone} <span className="font-normal text-zinc-600">{m.done ? 'done' : countsLine(m)}</span></summary>
-                <p className="flex flex-wrap items-center gap-2 px-4 pb-2 text-xs text-zinc-700">
-                  <span>{m.target ? `Target ${dayWords(m.target)}` : 'No target'}</span>
-                  <DateInput key={m.target ?? ''} label={`Target of ${m.milestone}`} value={m.target ?? ''} input={{ milestone: m.milestone }} />
-                </p>
-                <ForecastLine fc={fc} name={m.milestone} />
-                {m.done && <p className="px-4 pb-2.5 text-xs text-zinc-600">Nothing left in this milestone.</p>}
-                {m.epics.map((e) => (
-                  <div key={e.name}>
-                    <p className="flex flex-wrap items-center gap-2 bg-zinc-50 px-4 py-2 text-xs text-zinc-700">
-                      <span className="font-semibold text-zinc-800">Epic: {e.title}</span>
-                      <span>{e.end ? `Ends ${dayWords(e.end)}` : 'No end date'}</span>
-                      <DateInput key={e.end ?? ''} label={`End of ${e.title}`} value={e.end ?? ''} input={{ epic: e.name }} />
-                      {e.afterTarget && <span className="font-medium text-amber-900">after the milestone target</span>}
-                      {e.overdue && <span className="font-medium text-amber-900">overdue</span>}
-                      {fc?.epics.find((x) => x.name === e.name)?.alert === 'end_late' && <span className="font-medium text-amber-900">forecast after its end</span>}
-                    </p>
-                    <ul>{e.stories.map((s) => <LeftStoryRow key={s.id} s={s} reviewable={reviewable.has(s.id.toLowerCase())} />)}</ul>
-                  </div>
-                ))}
-              </details>
-            </Card>
-          ))}
-        </div>
-      ))}
-      {fc && fc.assumptions.length > 0 && <p className="text-xs text-zinc-600">Forecast {fc.assumptions.join('; ')}.</p>}
-      {left.reason && <p role="status" className="text-xs text-amber-900">Some progress is missing: {left.reason}.</p>}
-    </section>
-  )
-}
-
-export function Progress() {
-  const r = useRoute()
+/** The page of one story (route `roadmap` with `g`). */
+export function StoryPage({ id }: { id: string }) {
   const pr = useProjects()
   const { can, catalogue } = useStore()
   const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
-  const epics = useEpics()
-  const [tab, setTab] = useState<'left' | 'epics' | 'gantt'>('left')
-  const one = r.g ? stories?.find((s) => s.story.toLowerCase() === r.g!.toLowerCase()) : undefined
-  if (!catalogue) return <Loading />
+  const one = stories?.find((s) => s.story.toLowerCase() === id.toLowerCase())
+  if (!catalogue || !stories) return <Loading />
   if (!can([ACTION]).real) return <p className="text-zinc-600">This server does not offer {ACTION}.</p>
-  if (!stories) return <Loading />
-  if (r.g) return one ? <PlanReview key={one.story} s={one} /> : <div className="space-y-4"><a href={href({ page: 'roadmap' })} className="text-[13px] text-indigo-700 hover:underline">All stories</a><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
-  return (
-    <div className="space-y-6">
-      <div className="flex items-end justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Progress</h1>
-          <p className="text-zinc-600">Stories of the store and of the story files in your projects' repositories.</p>
-        </div>
-        <SummaryBar stories={stories} />
-      </div>
-      <div role="tablist" aria-label="Progress views" className="flex gap-1 text-sm">
-        {([['left', "What's left"], ['gantt', 'Gantt'], ['epics', 'Epics']] as const).map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cx('cursor-pointer rounded-md px-3 py-1.5', tab === k ? 'bg-zinc-900 font-medium text-white' : 'text-zinc-700 hover:bg-zinc-100')}>{l}</button>
-        ))}
-      </div>
-      {tab === 'left' ? <WhatsLeft /> : tab === 'gantt' ? <GanttView /> : (
-        <>
-          <WaitingStrip stories={stories} />
-          {epics && <Roadmap epics={epics} projects={pr.data?.projects ?? []} />}
-          <StoriesTable stories={outsideEpics(stories, epics?.epics ?? [])} />
-        </>
-      )}
-    </div>
-  )
+  return one ? <PlanReview key={one.story} s={one} /> : <div className="space-y-4"><a href={href({ page: 'roadmap' })} className="text-[13px] text-indigo-700 hover:underline">All stories</a><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
 }
 
 export const openStory = (story: string) => go({ page: 'roadmap', g: story })

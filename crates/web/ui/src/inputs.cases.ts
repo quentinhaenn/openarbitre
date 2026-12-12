@@ -5,6 +5,7 @@ import { pilotCall, toCard, type Action } from './card.ts'
 import { stepCapacity } from './model.ts'
 import { addInput, projectEdit } from './projects.ts'
 import { decideInput } from './progress.ts'
+import { compileInput, statusInput, verifyInput } from './laws.ts'
 import { mergeInput } from './prs.ts'
 import { diffReviewInput } from './review.ts'
 import { plan, startPlan, type SetupRepo } from './setup.ts'
@@ -33,6 +34,9 @@ const repo: SetupRepo = {
 const setup: Pair[] = [...startPlan('acme', [repo]), ...plan('acme', repo, repo.items, new Set(['k1', 'e1']), {})].map((c) => ({ action: c.action, input: c.input }))
 
 export const CASES: Pair[] = [
+  { action: 'law.status', input: statusInput('/r') },
+  { action: 'law.compile', input: compileInput('/r') },
+  { action: 'law.verify', input: verifyInput('/r') },
   ...gestures,
   ...setup,
   { action: 'agents.role.set', input: declareInput({ role: 'coder', model: 'haiku', effort: 'low' }) },

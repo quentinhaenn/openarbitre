@@ -12,7 +12,7 @@ import { Knowledge } from './screens/Knowledge.tsx'
 import { NewProject } from './screens/NewProject.tsx'
 import { Cockpit } from './screens/Cockpit.tsx'
 import { Review } from './screens/Review.tsx'
-import { Progress } from './screens/Progress.tsx'
+import { Roadmap } from './screens/Roadmap.tsx'
 import { Project } from './screens/Project.tsx'
 import { SessionsScreen } from './screens/Sessions.tsx'
 import { Settings } from './screens/Settings.tsx'
@@ -45,7 +45,7 @@ function Shell() {
     cockpit: <Cockpit />,
     agenda: <Agenda />,
     review: <Review />,
-    roadmap: <Progress />,
+    roadmap: <Roadmap />,
     knowledge: <Knowledge />,
     inbox: <InboxScreen />,
     projects: <ProjectsList />,

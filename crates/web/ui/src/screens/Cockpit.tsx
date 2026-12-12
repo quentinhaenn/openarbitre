@@ -14,7 +14,7 @@ import { useProjects, usePrLists, useRead, useStore } from '../store.tsx'
 import { clock, toTimeline } from '../timeline.ts'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading } from '../ui.tsx'
 import { Panel } from './Panel.tsx'
-import { useStories } from './Progress.tsx'
+import { useStories } from './Story.tsx'
 
 const ENVS = ['employer', 'personal'] as const
 const WORD: Record<NeedItem['kind'], string> = { gesture: 'Request', kg_question: 'Question', plan_review: 'Plan review' }
