@@ -1,7 +1,7 @@
 // The global environment and project filter. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { inScope, INITIAL, reduceScope } from './scope.ts'
+import { followRoute, inScope, INITIAL, reduceScope } from './scope.ts'
 
 test('the filter starts on All with no project', () => {
   assert.deepEqual(INITIAL, { env: 'all', project: null })
@@ -31,4 +31,14 @@ test('with a project selected, only that project is in scope', () => {
   assert.equal(inScope(s, { project: 'p' }), true)
   assert.equal(inScope(s, { project: 'q' }), false)
   assert.equal(inScope(s, {}), false)
+})
+
+test('opening a project page sets the project and its environment; leaving it clears the project', () => {
+  const all = { env: 'all' as const, project: null }
+  assert.deepEqual(followRoute(all, 'app', 'employer'), { type: 'project', project: 'app', env: 'employer' })
+  assert.deepEqual(followRoute(all, 'app', 'other'), { type: 'project', project: 'app' })
+  assert.equal(followRoute(all, 'app', undefined), null)
+  assert.equal(followRoute({ env: 'employer', project: 'app' }, 'app', 'employer'), null)
+  assert.deepEqual(followRoute({ env: 'employer', project: 'app' }, undefined, undefined), { type: 'project', project: null })
+  assert.equal(followRoute(all, undefined, undefined), null)
 })
