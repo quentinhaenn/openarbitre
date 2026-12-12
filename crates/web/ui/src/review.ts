@@ -23,20 +23,50 @@ export const SORT_MODES: { mode: SortMode; label: string }[] = [
   { mode: 'impact', label: 'Impact' },
 ]
 
-/** A sorted copy (`.ctdd/stories/ST-183/`, AC-1 and AC-3). */
-export function sortRows(rows: ReviewRow[], _mode: SortMode): ReviewRow[] {
-  return rows
+// Ranks and string order mirror the engine (crates/prs/src/triage.rs).
+const IMPACT_RANK = { high: 3, medium: 2, unknown: 1, low: 0 }
+const DIFFICULTY_RANK = { S: 0, M: 1, L: 2, XL: 3 }
+type Compare = (a: ReviewRow, b: ReviewRow) => number
+const text = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+const groupOf = (p: ReviewRow) => p.group ?? 4
+const red = (p: ReviewRow) => Number(groupOf(p) === 2 && p.checks === 'failure')
+const newest: Compare = (a, b) => text(b.updatedAt, a.updatedAt)
+const byLocator: Compare = (a, b) => text(a.locator, b.locator)
+const byScore: Compare = (a, b) =>
+  IMPACT_RANK[b.impact ?? 'unknown'] - IMPACT_RANK[a.impact ?? 'unknown'] ||
+  (b.decisions ?? -1) - (a.decisions ?? -1) ||
+  (b.difficulty ? DIFFICULTY_RANK[b.difficulty] : -1) - (a.difficulty ? DIFFICULTY_RANK[a.difficulty] : -1) ||
+  newest(a, b) ||
+  byLocator(a, b)
+const triage: Compare = (a, b) => groupOf(a) - groupOf(b) || red(b) - red(a) || byScore(a, b)
+const repoName = (p: ReviewRow) => {
+  const at = locatorParts(p.locator)
+  return (at ? `${at.owner}/${at.repo}` : p.locator).toLowerCase()
 }
 
+const COMPARE: Record<SortMode, Compare> = {
+  triage,
+  updated: (a, b) => newest(a, b) || byLocator(a, b),
+  age: (a, b) => newest(b, a) || byLocator(a, b),
+  repo: (a, b) => text(repoName(a), repoName(b)) || triage(a, b),
+  size: (a, b) => b.additions + b.deletions - (a.additions + a.deletions) || newest(a, b) || byLocator(a, b),
+  impact: byScore,
+}
+
+/** A sorted copy (`.ctdd/stories/ST-183/`, AC-1 and AC-3). */
+export const sortRows = (rows: ReviewRow[], mode: SortMode): ReviewRow[] => [...rows].sort(COMPARE[mode])
+
+const HEADINGS = ['Waiting for your review', 'Yours, open', 'Yours, draft', 'Everything else']
+
 /** The sorted rows under their headings (AC-2); `heading` is `null` outside the triage mode. */
-export function groupRows(_rows: ReviewRow[], _mode: SortMode): { heading: string | null; rows: ReviewRow[] }[] {
-  return []
+export function groupRows(rows: ReviewRow[], mode: SortMode): { heading: string | null; rows: ReviewRow[] }[] {
+  const sorted = sortRows(rows, mode)
+  const sections = mode === 'triage' ? HEADINGS.map((heading, i) => ({ heading, rows: sorted.filter((p) => groupOf(p) === i + 1) })) : [{ heading: null, rows: sorted }]
+  return sections.filter((s) => s.rows.length > 0)
 }
 
 /** "impact high · L"; empty without both fields (AC-4). */
-export function scoreWords(_p: Pick<ReviewRow, 'impact' | 'difficulty'>): string {
-  return ''
-}
+export const scoreWords = (p: Pick<ReviewRow, 'impact' | 'difficulty'>): string => (p.impact && p.difficulty ? `impact ${p.impact} · ${p.difficulty}` : '')
 
 export const prState = (p: { state: string; draft: boolean }): 'open' | 'draft' | 'merged' | 'closed' =>
   p.state === 'merged' ? 'merged' : p.state === 'closed' ? 'closed' : p.draft ? 'draft' : 'open'

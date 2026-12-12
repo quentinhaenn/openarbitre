@@ -6,7 +6,7 @@ import { go } from '../route.ts'
 import { outcomeLine } from '../card.ts'
 import { agentRequest, confirmText, defaultTitle, footerText, holder, ENVIRONMENTS, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, checksWords, COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
 import { checkKind, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, prState, reasonError, reviewRows, ruleCoverage, staleBanner, toReview, type RDecision, type Review as Rv, type ReviewRow } from '../review.ts'
-import { ageWords, rowKey, toggleOpen } from '../review.ts'
+import { ageWords, groupRows, rowKey, scoreWords, SORT_MODES, toggleOpen, type SortMode } from '../review.ts'
 import { useScope } from '../scope.ts'
 import { setSelection } from '../selection.ts'
 import { PR_NEEDS, snapshotLabel } from '../snapshot.ts'
@@ -25,6 +25,7 @@ export function Review() {
   const projects = useProjects()
   const [scope] = useScope()
   const [openKey, setOpenKey] = useState<string | null>(null)
+  const [mode, setMode] = useState<SortMode>('triage')
   // open each environment on mount and when its controller appears
   const opens = ENVIRONMENTS.map((e) => envs.find((x) => x.environment === e)?.open)
   useEffect(() => opens.forEach((open) => void open?.()), opens) // eslint-disable-line react-hooks/exhaustive-deps
@@ -40,6 +41,12 @@ export function Review() {
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Review</h1>
         <Button size="sm" disabled={refreshing} onClick={() => envs.forEach((x) => void x.refresh())}>Refresh</Button>
+        <label className="flex items-center gap-1.5 text-xs text-zinc-600">
+          Sort
+          <select value={mode} onChange={(e) => setMode(e.target.value as SortMode)} className="h-7 rounded-md border border-zinc-300 bg-white px-1.5 text-xs">
+            {SORT_MODES.map((m) => <option key={m.mode} value={m.mode}>{m.label}</option>)}
+          </select>
+        </label>
         {envs.map((x) => x.state.meta && <span key={x.environment} className="text-xs text-zinc-600">{x.environment}: {snapshotLabel(x.state.meta, now)}</span>)}
       </div>
       {(old || problem) && (
@@ -53,16 +60,20 @@ export function Review() {
           <Empty icon={GitPullRequest} title="Nothing to review here" sub={envs.length === 0 ? 'No GitHub account is set: add one in Environments.' : 'No pull request matches the scope.'} />
         ) : (
           <ul className="divide-y divide-zinc-100">
-            {shown.map((p) => {
-              const key = rowKey(p)
-              const on = key === openKey
-              return (
-                <li key={key}>
-                  <Row p={p} on={on} onPick={() => setOpenKey(toggleOpen(openKey, key))} />
-                  {on && <Detail pr={p} old={old} onMerged={() => setOpenKey(null)} />}
-                </li>
-              )
-            })}
+            {/* one flat keyed list, so an open row keeps its state when it moves */}
+            {groupRows(shown, mode).flatMap(({ heading, rows }) => [
+              ...(heading ? [<li key={heading} className="px-4 py-1.5 text-[11px] font-medium tracking-wider text-zinc-600 uppercase"><h2>{heading}</h2></li>] : []),
+              ...rows.map((p) => {
+                const key = rowKey(p)
+                const on = key === openKey
+                return (
+                  <li key={key}>
+                    <Row p={p} on={on} onPick={() => setOpenKey(toggleOpen(openKey, key))} />
+                    {on && <Detail pr={p} old={old} onMerged={() => setOpenKey(null)} />}
+                  </li>
+                )
+              }),
+            ])}
           </ul>
         )}
       </Card>
@@ -74,6 +85,7 @@ function Row({ p, on, onPick }: { p: ReviewRow; on: boolean; onPick: () => void 
   const [SI, st] = STATE_ICON[prState(p)]
   const [CI, ct] = CHECK_ICON[checkKind(p.checks)]
   const age = ageWords(p.updatedAt, Date.now())
+  const score = scoreWords(p)
   return (
     <button onClick={onPick} aria-expanded={on} className={`flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left hover:bg-zinc-50 ${on ? 'bg-zinc-100' : ''}`}>
       <ChevronRight className={`size-4 shrink-0 text-zinc-500 ${on ? 'rotate-90' : ''}`} aria-hidden />
@@ -86,6 +98,7 @@ function Row({ p, on, onPick }: { p: ReviewRow; on: boolean; onPick: () => void 
         </span>
       </span>
       {p.reviewRequested && <Badge className="bg-indigo-50 text-indigo-900">review requested</Badge>}
+      {score && <span className="text-xs whitespace-nowrap text-zinc-600">{score}</span>}
       <span className="text-xs whitespace-nowrap text-zinc-600 tabular-nums">+{p.additions} -{p.deletions}</span>
       {age && <span className="w-8 text-right text-xs text-zinc-600 tabular-nums" title={p.updatedAt}>{age}</span>}
       <CI className={`size-4 shrink-0 ${ct}`} aria-label={checksWords(p.checks)} />
