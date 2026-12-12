@@ -56,7 +56,7 @@ test('a_changed_input_changes_the_dump', () => {
 })
 
 test('scanner_finds_literal_actions', () => {
-  assert.deepEqual(scanActions("read('plan.list', {})\npost('plan.add', x)\nuseRead('arbitre.memory.search', y)\npost(`terminal/${id}/in`, z)\nread('actions')"), ['arbitre.memory.search', 'plan.add', 'plan.list'])
+  assert.deepEqual(scanActions("read('plan.list', {})\npost('plan.add', x)\nuseRead('arbitre.kg.search', y)\npost(`terminal/${id}/in`, z)\nread('actions')"), ['arbitre.kg.search', 'plan.add', 'plan.list'])
 })
 
 const ledger: { action: string; why: string }[] = (() => {

@@ -16,11 +16,11 @@ test('a row of the show answer is read with its items, knowledge first', () => {
   assert.equal(r.key, 'abc')
 })
 
-test('the ticked items give assert, epic.open in order with their required empty lists and the edited text', () => {
+test('the ticked items give node.add, epic.open in order with their required empty lists and the edited text', () => {
   const r = show()
   const calls = plan('acme', r, pending(r), new Set(['k1', 'k2', 'e1']), { k2: 'edited' })
-  assert.deepEqual(calls.map((c) => [c.action, c.id]), [['arbitre.memory.assert', 'k1'], ['arbitre.memory.assert', 'k2'], ['agents.epic.open', 'e1']])
-  assert.deepEqual(calls[0].input, { project: 'acme', kinds: ['trap'], statement: 'text k1', concerns: ['/r:a.rs', '/r:b.rs'], links: [] })
+  assert.deepEqual(calls.map((c) => [c.action, c.id]), [['arbitre.kg.node.add', 'k1'], ['arbitre.kg.node.add', 'k2'], ['agents.epic.open', 'e1']])
+  assert.deepEqual(calls[0].input, { class: 'Finding', statement: 'text k1', polarity: 'negative', project: 'acme', links: ['concerns:file:/r:a.rs', 'concerns:file:/r:b.rs'] })
   assert.equal(calls[1].input.statement, 'edited')
   assert.deepEqual(calls[2].input, { name: 'login', title: 'Login', milestone: 'v1', repo: '/r', story: ['S-1=Form'], after: [] })
 })
@@ -37,10 +37,10 @@ test('validate writes each item, goes on after a failure, then marks the written
   const seen: string[] = []
   const run = async (action: string, input: Obj): Promise<Result> => {
     seen.push(action === 'agents.setup.mark' ? `mark ${(input.applied as string[]).join()}` : `${action} ${input.statement ?? input.name}`)
-    return action === 'arbitre.memory.assert' && input.statement === 'text k1' ? { ok: false, id: 'memory_refused', message: 'no' } : { ok: true, data: {} }
+    return action === 'arbitre.kg.node.add' && input.statement === 'text k1' ? { ok: false, id: 'memory_refused', message: 'no' } : { ok: true, data: {} }
   }
   const out = await validate('acme', r, plan('acme', r, pending(r), new Set(['k1', 'k2', 'e1']), {}), run, run)
-  assert.deepEqual(seen, ['arbitre.memory.assert text k1', 'arbitre.memory.assert text k2', 'agents.epic.open login', 'mark k2,e1'])
+  assert.deepEqual(seen, ['arbitre.kg.node.add text k1', 'arbitre.kg.node.add text k2', 'agents.epic.open login', 'mark k2,e1'])
   assert.deepEqual(out, [{ id: 'k1', ok: false, why: 'memory_refused: no' }, { id: 'k2', ok: true, why: '' }, { id: 'e1', ok: true, why: '' }])
 })
 
@@ -48,7 +48,7 @@ test('a call that was not sent is reported and not marked', async () => {
   const r = show()
   const seen: string[] = []
   const out = await validate('acme', r, plan('acme', r, r.items, new Set(['k1']), {}), async (a) => { seen.push(a); return null }, async (a) => { seen.push(a); return null })
-  assert.deepEqual(seen, ['arbitre.memory.assert'])
+  assert.deepEqual(seen, ['arbitre.kg.node.add'])
   assert.deepEqual(out, [{ id: 'k1', ok: false, why: 'nothing was sent' }])
 })
 
@@ -58,7 +58,7 @@ test('writes go on the write route and the mark on the pilot route; a failed mar
   const write = async (a: string): Promise<Result> => { routes.push(`write ${a}`); return { ok: true, data: {} } }
   const mark = async (a: string): Promise<Result> => { routes.push(`pilot ${a}`); return { ok: false, id: 'presence_required', message: '' } }
   const out = await validate('acme', r, plan('acme', r, r.items, new Set(['k1']), {}), write, mark)
-  assert.deepEqual(routes, ['write arbitre.memory.assert', 'pilot agents.setup.mark'])
+  assert.deepEqual(routes, ['write arbitre.kg.node.add', 'pilot agents.setup.mark'])
   assert.deepEqual(out, [{ id: 'k1', ok: true, why: 'written, but not marked' }])
 })
 

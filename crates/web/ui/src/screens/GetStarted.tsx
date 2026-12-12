@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { read, num } from '../api.ts'
 import { toEnvironments } from '../environments.ts'
-import { HIDE_KEY, pending, rows, type Inputs } from '../onboarding.ts'
+import { HIDE_KEY, rows, unblocked, type Inputs } from '../onboarding.ts'
 import { ENVIRONMENTS, toAccounts } from '../prs.ts'
 import { SHOW, toSetup, type SetupRepo } from '../setup.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
@@ -39,7 +39,7 @@ export function GetStarted() {
     setup,
   }
   const list = rows(i)
-  if (!pending(list) && list.length) return null
+  if (unblocked(list)) return null
   return (
     <Card className="space-y-2 px-4 py-3.5">
       <div className="flex items-center gap-2">

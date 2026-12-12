@@ -6,8 +6,8 @@ import { askCheck } from '../askCheck.ts'
 import { toSession } from '../model.ts'
 import { needsWindow, SEND } from '../orchestrator.ts'
 import { go } from '../route.ts'
-import { list, str, strings } from '../api.ts'
-import { scopeLabel, scopesOf } from '../projects.ts'
+import { list, str } from '../api.ts'
+import { scopesOf } from '../projects.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { ago, Button, cx, GreyButton, LevelBadge, NotYet, Sheet } from '../ui.tsx'
 
@@ -94,17 +94,17 @@ function SubSteps({ c, close }: { c: RequestCard; close: () => void }) {
   )
 }
 
-const KNOWLEDGE = 'arbitre.memory.search'
+const KNOWLEDGE = 'arbitre.kg.search'
 
-/** The notes of one scope that concern this request (`gesture:<id>`), folded to two titles (01c, 8). */
-function Notes({ scope, id }: { scope: string; id: string }) {
-  const r = useRead(KNOWLEDGE, { project: scope, concerns: `gesture:${id}`, kinds: [], include_withdrawn: false })
+/** The nodes whose statements share words with this request's title; `scope` is a project, else every readable one. */
+function Notes({ scope, title }: { scope: string; title: string }) {
+  const r = useRead(KNOWLEDGE, { words: title, ...(scope ? { project: scope } : {}) })
   const [all, setAll] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
   const notes = r?.ok ? list(r.data, 'results') : []
   if (notes.length === 0) return null
   return (
-    <Section title={scope.startsWith('global:') ? `What the notes for ${scopeLabel(scope)} know about this` : `What ${scope} knows about this`}>
+    <Section title={scope ? `What ${scope} knows about this` : 'What is known about this'}>
       <ul className="space-y-1.5">
         {(all ? notes : notes.slice(0, 2)).map((n) => {
           const nid = str(n, 'id') ?? ''
@@ -115,7 +115,7 @@ function Notes({ scope, id }: { scope: string; id: string }) {
                 <BookOpen className="size-4 shrink-0 text-zinc-600" aria-hidden />
                 <span className={cx('min-w-0 flex-1', !shown && 'truncate')}>{str(n, 'statement')}</span>
               </button>
-              {shown && <p className="mt-1 pl-6 text-xs text-zinc-600">{strings(n, 'kinds').join(', ')}{str(n, 'author') && ` · ${str(n, 'author')}`}</p>}
+              {shown && <p className="mt-1 pl-6 text-xs text-zinc-600">{str(n, 'class')}</p>}
             </li>
           )
         })}
@@ -125,12 +125,13 @@ function Notes({ scope, id }: { scope: string; id: string }) {
   )
 }
 
-/** What the project (or the global notes) know about this request; greyed when the server has no memory search. */
-function Knows({ id }: { id: string }) {
+/** What the project (or every readable scope) knows about this request; greyed when the server has no knowledge search. */
+function Knows({ id, title }: { id: string; title: string }) {
   const s = useStore()
   const { data } = useProjects()
   if (!s.can([KNOWLEDGE]).real) return <Section title="What is known"><NotYet part="knowledge" inline /></Section>
-  return <>{scopesOf(data, id).map((sc) => <Notes key={sc} scope={sc} id={id} />)}</>
+  const scopes = scopesOf(data, id).filter((sc) => !sc.startsWith('global:'))
+  return <>{(scopes.length ? scopes : ['']).map((sc) => <Notes key={sc} scope={sc} title={title} />)}</>
 }
 
 /** "Ask the session to check": a pilot message to the session that ran it; grey with the reason when it cannot go (needs the open window, like every message). */
@@ -370,7 +371,7 @@ export function Panel({ id }: { id?: string }) {
         {c.why ? <p className="text-[13px] whitespace-pre-wrap">{c.why}</p> : <p className="text-[13px] text-zinc-600">The agent gave no reason.</p>}
       </Section>
       <Section title="More context"><div className="space-y-2"><NotYet part="messages" inline /></div></Section>
-      <Knows id={c.id} />
+      <Knows id={c.id} title={c.title} />
     </Sheet>
   )
 }

@@ -9,6 +9,8 @@ import { compileInput, statusInput, verifyInput } from './laws.ts'
 import { mergeInput } from './prs.ts'
 import { diffReviewInput } from './review.ts'
 import { plan, startPlan, type SetupRepo } from './setup.ts'
+import { addNodeInput, answerInput, linkInput, readInput, searchInput, supersedeInput, traceInput } from './kg.ts'
+import { tierInput, unsetInput } from './agentSettings.ts'
 import type { Obj } from './api.ts'
 
 export type Pair = { action: string; input: Obj }
@@ -33,7 +35,18 @@ const repo: SetupRepo = {
 }
 const setup: Pair[] = [...startPlan('acme', [repo]), ...plan('acme', repo, repo.items, new Set(['k1', 'e1']), {})].map((c) => ({ action: c.action, input: c.input }))
 
+const kgForm = { cls: 'Decision', statement: 'Use sqlite', polarity: '', name: '', level: 'project' as const, project: 'acme', environment: 'employer', concerns: [] }
+
 export const CASES: Pair[] = [
+  { action: 'arbitre.kg.search', input: searchInput('cache', { mode: 'project', project: 'acme' }, 'tok') },
+  { action: 'arbitre.kg.read', input: readInput('D1', 2) },
+  { action: 'arbitre.kg.node.add', input: addNodeInput(kgForm)! },
+  { action: 'arbitre.kg.link', input: linkInput('D1', 'motivates', 'F2')! },
+  { action: 'arbitre.kg.supersede', input: supersedeInput('D1', 'better')! },
+  { action: 'arbitre.kg.withdraw', input: traceInput('D1') },
+  { action: 'arbitre.kg.question.answer', input: answerInput('Q1', 'keep both')! },
+  { action: 'agents.settings.tier', input: tierInput({ tier: 2, model: 'opus', effort: 'high' })! },
+  { action: 'agents.role.unset', input: unsetInput('codeur') },
   { action: 'law.status', input: statusInput('/r') },
   { action: 'law.compile', input: compileInput('/r') },
   { action: 'law.verify', input: verifyInput('/r') },

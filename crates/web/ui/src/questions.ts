@@ -1,8 +1,6 @@
 // Memory questions and alerts on the Knowledge screen (ST-69). No I/O here.
 import { list, str, strings, type Obj } from './api.ts'
 
-export const QUESTION_NEEDS: Record<"list" | "show" | "answer" | "seen" | "confirm" | "correct", string[]> = { list: ['arbitre.memory.question.list'], show: ['arbitre.memory.question.show'], answer: ['arbitre.memory.answer'], seen: ['arbitre.memory.seen'], confirm: ['arbitre.memory.confirm'], correct: ['arbitre.memory.correct'] }
-
 export type Question = { id: string; kind: string; key: string; state: string; sort?: string; domain: string[]; codomain: string[]; first?: string; second?: string; motif?: string }
 
 /** The open questions of `question.list`; a row without id or key is dropped. */
@@ -39,7 +37,7 @@ export const CONFIRM_NOTE = 'Confirm attests the note as read on the default bra
 export const NOTE_KINDS = ['finding', 'decision', 'trap', 'convention'] as const
 export const NOTE_MAX = 2000
 
-/** The input of `arbitre.memory.assert` from the form; `null` while the text is blank or over the limit. `files`: one `<repo>:<path>` per line, optional. */
+/** The note input of the v1 form; `null` while the text is blank or over the limit. `files`: one `<repo>:<path>` per line, optional. */
 export const assertInput = (project: string, kind: string, typed: string, files: string) => {
   const statement = statementOf(typed)
   return statement && [...statement].length <= NOTE_MAX ? { project, kinds: [kind], statement, concerns: files.split('\n').map((f) => f.trim()).filter(Boolean), links: [] } : null

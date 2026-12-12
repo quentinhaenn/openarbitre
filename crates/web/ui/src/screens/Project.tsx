@@ -5,28 +5,32 @@ import { list, post } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { hm, toDay, toSession } from '../model.ts'
 import { groupSessions } from '../orchestrator.ts'
-import { addInput, idsOf, only, needsNow, PROJECT_ADD, topNotes } from '../projects.ts'
+import { searchInput } from '../kg.ts'
+import { addInput, idsOf, only, needsNow, PROJECT_ADD, removeInput, topNotes } from '../projects.ts'
 import { locatorText, prsOfProject, roleWords } from '../prs.ts'
 import { go, href, useRoute } from '../route.ts'
 import { usePrLists, useProjects, useRead, useStore } from '../store.tsx'
 import { needsEntries, ofProject } from '../progress.ts'
 import { Badge, Button, Card, CardHead, Empty, Loading } from '../ui.tsx'
 import { ProjectProgress, useStories } from './Story.tsx'
-import { PlanRow, Pinned, Row } from './Needs.tsx'
+import { PlanRow, Pinned, Row } from './Requests.tsx'
+import { RulesCard } from './Laws.tsx'
 import { OrchestratorLine, useOrchestrators } from './Orchestrator.tsx'
 import { Placeholder } from './Placeholder.tsx'
 import { SetupPanel } from './SetupPanel.tsx'
+import { canReplay, replayCalls, setupLine, SHOW, toSetup } from '../setup.ts'
 import { SessionRow, useSessionAct } from './Sessions.tsx'
 
 /** Remove the project record (two clicks, then Touch ID); files, notes and epics stay. */
 function RemoveProject({ name }: { name: string }) {
   const { setting } = useStore()
   const [sure, setSure] = useState(false)
+  const input = removeInput(name)
   if (!sure) return <Button size="sm" v="danger" onClick={() => setSure(true)}>Remove this project</Button>
   return (
     <div className="flex flex-wrap items-center gap-2 text-[13px]">
       <span>Removes only the project from this app. Files on disk, notes and epics are kept; requests and sessions become unassigned.</span>
-      <Button size="sm" v="danger" onClick={() => void setting('arbitre.memory.project.remove', { name }).then((ok) => ok && go({ page: 'projects' }))}>Confirm removal</Button>
+      <Button size="sm" v="danger" disabled={!input} onClick={() => input && void setting('arbitre.memory.project.remove', input).then((ok) => ok && go({ page: 'projects' }))}>Confirm removal</Button>
       <Button size="sm" onClick={() => setSure(false)}>Cancel</Button>
     </div>
   )
@@ -54,6 +58,46 @@ function AddTask({ project }: { project: string }) {
   )
 }
 
+/** Per repository: its setup state, Replay setup, and the compiler status (rules and verdicts). */
+function Repositories({ project, repos }: { project: string; repos: string[] }) {
+  const s = useStore()
+  const real = s.can([SHOW]).real
+  const r = useRead(SHOW, { project }, real)
+  const setup = r?.ok ? toSetup(r.data) : []
+  // First call opens the Touch ID window, the others ride on it.
+  const replay = async (repo: (typeof setup)[number]) => {
+    let first = true
+    for (const c of replayCalls(project, repo)) {
+      const res = await (first ? ((first = false), s.runInWindow(c.action, c.input, `Open the Touch ID window to set up ${repo.repo} again.`)) : s.run(c.action, c.input))
+      if (res === null) return s.setSay({ ok: false, text: 'Nothing was sent: the window closed or another action is running.' })
+      if (!res.ok) return s.setSay(outcomeLine(res))
+    }
+    s.setSay({ ok: true, text: `Setup started on ${repo.repo}.` })
+    s.reload()
+  }
+  if (repos.length === 0) return null
+  return (
+    <Card className="overflow-hidden">
+      <CardHead title="Repositories" sub="Setup state and the compiler status of each." />
+      <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
+        {repos.map((repo) => {
+          const x = setup.find((y) => y.repo === repo)
+          return (
+            <li key={repo} className="space-y-2 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-800">{repo}</code>
+                <span className="flex-1 text-[13px] text-zinc-600">{x ? setupLine(x) : real ? 'Setup state not read.' : 'This server does not offer setup.'}</span>
+                {x && <Button size="sm" disabled={!canReplay(x)} title={canReplay(x) ? undefined : 'Replay needs an ended setup on a trusted repository.'} onClick={() => void replay(x)}>Replay setup</Button>}
+              </div>
+              <RulesCard repo={repo} />
+            </li>
+          )
+        })}
+      </ul>
+    </Card>
+  )
+}
+
 export function Project() {
   const name = useRoute().project ?? ''
   const { cards, loaded } = useStore()
@@ -65,7 +109,7 @@ export function Project() {
   const all = useStories(repos)
   const stories = all ? ofProject(all, repos) : null
   const prs = prsOfProject(usePrLists().flatMap((l) => l.prs), repos)
-  const know = useRead('arbitre.memory.search', { project: name, words: '', kinds: [], include_withdrawn: false }, useStore().can(['arbitre.memory.search']).real)
+  const know = useRead('arbitre.kg.search', searchInput('', { mode: 'project', project: name }), useStore().can(['arbitre.kg.search']).real)
   const notes = know?.ok ? topNotes(know.data) : null
   const env = pr.data?.projects.find((p) => p.name === name)?.environment
   const dayReal = useStore().can(['plan.day']).real
@@ -90,6 +134,7 @@ export function Project() {
             {needsNow(row) && <Badge className="bg-rose-700 text-white">Needs you now</Badge>}
           </p>
         )}
+        {row && <div className="mt-2"><RemoveProject name={name} /></div>}
         {day && <p className="text-sm text-zinc-600">{row?.environment} capacity today: {hm(day.load)} planned of {hm(day.capacity)}</p>}
       </div>
       {!pr.data && <Loading />}
@@ -138,11 +183,17 @@ export function Project() {
               <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
                 {(notes ?? []).map((n) => <li key={n.id} className="px-4 py-2.5 text-[13px]">{n.statement}</li>)}
               </ul>
-              {notes && notes.length === 0 && <Empty title="No note yet" sub="Notes appear as agents and you record what the project knows." />}
-              {!notes && <p className="border-t border-zinc-100 px-4 py-3 text-xs text-zinc-600">Notes are not available: this server has no memory search.</p>}
+              {notes && notes.length === 0 && (
+                <>
+                  <Empty title="No node yet" sub="Nodes appear as agents and you record what the project knows." />
+                  <p className="pb-3 text-center text-xs"><a className="underline" href={href({ page: 'knowledge', project: name })}>Search it in Knowledge</a></p>
+                </>
+              )}
+              {!notes && <p className="border-t border-zinc-100 px-4 py-3 text-xs text-zinc-600">Knowledge is not available: this server has no knowledge search.</p>}
             </Card>
           </div>
           <SetupPanel project={name} />
+          <Repositories project={name} repos={row.repos} />
           {stories ? <ProjectProgress stories={stories} /> : <Loading />}
           <Card className="overflow-hidden" id="settings">
             <CardHead title="Project settings" sub="Declared on this device." />
@@ -150,10 +201,6 @@ export function Project() {
               <p className="font-medium">Repositories</p>
               <ul className="flex flex-wrap gap-1.5">{row.repos.map((r) => <li key={r}><code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-800">{r}</code></li>)}</ul>
               <p className="text-xs text-zinc-600">Project setup is above, under "Set up this project".</p>
-            </div>
-            <div className="space-y-2 border-t border-rose-200 bg-rose-50 px-4 py-3">
-              <p className="text-sm font-semibold text-rose-900">Danger zone</p>
-              <RemoveProject name={name} />
             </div>
           </Card>
         </>

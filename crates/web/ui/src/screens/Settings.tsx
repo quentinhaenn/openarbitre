@@ -7,9 +7,9 @@ import { describe, label, note } from '../modules.ts'
 import { Button, Card, ChipInput, cx, Field, NotYet } from '../ui.tsx'
 import { Environments } from './Environments.tsx'
 import type { GreyedId } from '../greyed.ts'
-import { hasSecret, pilot, read } from '../api.ts'
+import { hasSecret, pilot, read, type Result } from '../api.ts'
 import { canSave, presenceMinutesInput, readTargets, toneOf, type TargetsRead } from '../settings.ts'
-import { canDeclare, declareInput, EFFORTS, MODELS, rolesOf, type RoleRow } from '../agentSettings.ts'
+import { canDeclare, declareInput, EFFORTS, MODELS, pinsOf, rolesOf, tierInput, tiersOf, unsetInput, type Pin, type RoleRow, type TierRow } from '../agentSettings.ts'
 import { FONTS, pref, setPref, THEMES } from '../theme.ts'
 
 const SECTIONS = [
@@ -87,14 +87,63 @@ function Safety() {
   )
 }
 
+const SEL = 'h-8 rounded-md border border-zinc-300 bg-transparent px-2 text-[13px]'
+
+/** Model and thinking of each difficulty tier (`agents.settings.get` is pilot-only: read with the window open). */
+function Tiers() {
+  const s = useStore()
+  const [tiers, setTiers] = useState<TierRow[] | null>(null)
+  const open = s.presence?.open
+  const can = s.catalogue?.has('agents.settings.tier') === true
+  const load = (r: Result | null) => {
+    const t = tiersOf(r)
+    setTiers(t)
+    if (!t && r) s.setSay({ ok: false, text: 'The difficulty tiers could not be read.' })
+  }
+  useEffect(() => {
+    if (open && hasSecret() && !tiers) void pilot('agents.settings.get', { input: {} }).then(load)
+  }, [open])
+  const edit = (tier: number, patch: Partial<TierRow>) => setTiers((ts) => ts && ts.map((t) => (t.tier === tier ? { ...t, ...patch } : t)))
+  return (
+    <Card className="overflow-hidden">
+      <div className="px-5 pt-4 pb-2">
+        <p className="font-semibold">Difficulty tiers</p>
+        <p className="text-xs text-zinc-600">A task's tier (1 easiest to 3 hardest) picks the model and thinking of its session when no role is pinned. Reading and saving need the Touch ID window.</p>
+      </div>
+      {!can && <p className="px-5 py-3 text-[13px] text-zinc-600">This server cannot set tiers: it lacks agents.settings.tier.</p>}
+      {!tiers && <div className="border-t border-zinc-100 px-5 py-3"><Button size="sm" onClick={() => void s.readSetting('agents.settings.get').then(load)}>Read the tiers</Button></div>}
+      {tiers?.length === 0 && <p className="border-t border-zinc-100 px-5 py-3 text-[13px] text-zinc-600">The server reports no tier.</p>}
+      {tiers?.map((t) => {
+        const input = tierInput(t)
+        return (
+          <div key={t.tier} className="flex items-center gap-3 border-t border-zinc-100 px-5 py-3">
+            <span className="flex-1 font-medium">Tier {t.tier}</span>
+            <input aria-label={`Tier ${t.tier} model`} list="tier-models" value={t.model} onChange={(e) => edit(t.tier, { model: e.target.value })} className={`${SEL} w-44`} />
+            <span className="text-xs text-zinc-600">thinking</span>
+            <select aria-label={`Tier ${t.tier} thinking`} className={SEL} value={t.effort} onChange={(e) => edit(t.tier, { effort: e.target.value })}>
+              {t.effort && !(EFFORTS as readonly string[]).includes(t.effort) && <option value={t.effort}>{t.effort}</option>}
+              {EFFORTS.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+            <Button size="sm" disabled={!can || !input} onClick={() => input && void s.setting('agents.settings.tier', input)}>Save</Button>
+          </div>
+        )
+      })}
+      <datalist id="tier-models">{MODELS.map((m) => <option key={m} value={m} />)}</datalist>
+    </Card>
+  )
+}
+
 function Agents() {
   const s = useStore()
   const [rows, setRows] = useState<RoleRow[] | null>(null)
+  const [pins, setPins] = useState<Pin[] | null>(null)
   const can = s.catalogue?.has('agents.role.set') === true
-  const load = () => void read('agents.role.list').then((r) => setRows(rolesOf(r)))
+  const canUnset = s.catalogue?.has('agents.role.unset') === true
+  const load = () => void read('agents.role.list').then((r) => (setRows(rolesOf(r)), setPins(pinsOf(r))))
   useEffect(load, [])
   const edit = (role: string, patch: Partial<RoleRow>) => setRows((rs) => rs && rs.map((r) => (r.role === role ? { ...r, ...patch } : r)))
-  const sel = 'h-8 rounded-md border border-zinc-300 bg-transparent px-2 text-[13px]'
+  const sel = SEL
+  const pinOf = (role: string) => pins?.find((p) => p.role === role)
   return (
     <>
       <Card>
@@ -102,16 +151,17 @@ function Agents() {
           <Number1 label="Sessions at the same time" unit="max" min={1} max={100} onSave={(n) => void s.setting('agents.settings.session-limit', { n_sessions: n })} />
         </Field>
       </Card>
+      <Tiers />
       <Card className="overflow-hidden">
         <div className="px-5 pt-4 pb-2">
-          <p className="font-semibold">Model and thinking per role</p>
-          <p className="text-xs text-zinc-600">Read at each launch. A role without a model runs on the tool&apos;s default; a saved model cannot be cleared here. More thinking: better answers on hard tasks, slower and costlier.</p>
+          <p className="font-semibold">Pinned model and thinking per role</p>
+          <p className="text-xs text-zinc-600">A pin overrides the task's tier at each launch; Unset gives the role back to its tier. A role without a pin runs on its tier. More thinking: better answers on hard tasks, slower and costlier.</p>
         </div>
         {!can && <p className="px-5 py-3 text-[13px] text-zinc-600">This server cannot set roles: it lacks agents.role.set.</p>}
         {rows === null && <p className="border-t border-zinc-100 px-5 py-3 text-[13px] text-zinc-600">Reading the roles…</p>}
         {rows?.map((r) => (
           <div key={r.role} className="flex items-center gap-3 border-t border-zinc-100 px-5 py-3">
-            <span className="flex-1 font-medium">{r.role}</span>
+            <span className="flex-1 font-medium">{r.role}{pinOf(r.role)?.unreadable && <span className="ml-2 text-xs font-normal text-rose-800">pin unreadable: save a new one or unset it</span>}</span>
             <select aria-label={`${r.role} model`} className={sel} value={r.model} onChange={(e) => edit(r.role, { model: e.target.value })}>
               <option value="">tool default</option>
               {r.model && !(MODELS as readonly string[]).includes(r.model) && <option value={r.model}>{r.model}</option>}
@@ -123,6 +173,7 @@ function Agents() {
               {EFFORTS.map((m) => <option key={m} value={m}>{m}</option>)}
             </select>
             <Button size="sm" disabled={!can || !canDeclare(r)} onClick={() => void s.setting('agents.role.set', declareInput(r)).then(load)}>Save</Button>
+            <Button size="sm" v="danger" disabled={!canUnset || !pinOf(r.role)} title={pinOf(r.role) ? undefined : 'No pin on this role.'} onClick={() => void s.setting('agents.role.unset', unsetInput(r.role)).then(load)}>Unset</Button>
           </div>
         ))}
       </Card>

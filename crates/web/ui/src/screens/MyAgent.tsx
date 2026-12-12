@@ -15,7 +15,7 @@ const GONE = 'Note not available'
 function Cite({ entry }: { entry: string }) {
   const [open, setOpen] = useState(false)
   const c = splitCite(entry)
-  const r = useRead('arbitre.memory.read', { project: c?.scope ?? '', id: c?.id ?? '' }, !!c)
+  const r = useRead('arbitre.kg.read', { id: c?.id ?? '', hops: 0 }, !!c)
   const d = r?.ok ? (r.data as Obj) : null
   const gone = !c || (r && (!r.ok || d?.withdrawn === true))
   const statement = d ? (str(d, 'statement') ?? '') : ''

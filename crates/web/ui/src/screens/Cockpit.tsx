@@ -7,7 +7,7 @@ import { capacitySetInput, needsQueue, nextSlots, prKpis, toCapacity, todayIso, 
 import { hm } from '../model.ts'
 import { needsEntries, ofProject } from '../progress.ts'
 import { placement } from '../projects.ts'
-import { QUESTION_NEEDS, toQuestions } from '../questions.ts'
+import { toQuestions } from '../kg.ts'
 import { go, href, useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
 import { useProjects, usePrLists, useRead, useStore } from '../store.tsx'
@@ -17,6 +17,7 @@ import { Panel } from './Panel.tsx'
 import { useStories } from './Story.tsx'
 
 const ENVS = ['employer', 'personal'] as const
+const QLIST = 'arbitre.kg.question.list'
 const WORD: Record<NeedItem['kind'], string> = { gesture: 'Request', kg_question: 'Question', plan_review: 'Plan review' }
 
 function Capacity({ env, date }: { env: string; date: string }) {
@@ -55,16 +56,16 @@ export function Cockpit() {
   const envOf = (p: string) => rows.find((x) => x.name === p)?.environment || undefined
   const stories = useStories(rows.flatMap((p) => p.repos))
   const plans = [...new Map(rows.flatMap((p) => needsEntries(stories ? ofProject(stories, p.repos) : []).map((e) => [e.id, { ...e, project: p.name }] as const))).values()]
-  const qNeed = s.can(QUESTION_NEEDS.list)
+  const qNeed = s.can([QLIST])
   const open = s.presence?.open === true
   const [qr, setQr] = useState<Result | null>(null)
   useEffect(() => {
     if (!qNeed.real || !open) return
     let alive = true
-    pilot(QUESTION_NEEDS.list[0], { input: { all: false } }).then((x) => alive && setQr(x)).catch((e) => { if (!(e instanceof Unreachable)) throw e })
+    pilot(QLIST, { input: { state: 'open' } }).then((x) => alive && setQr(x)).catch((e) => { if (!(e instanceof Unreachable)) throw e })
     return () => { alive = false }
   }, [qNeed.real, open, s.gen])
-  const questions = open && qr?.ok ? toQuestions(qr.data as Obj) : []
+  const questions = open && qr?.ok ? toQuestions(qr.data as Obj).map((x) => ({ id: x.id, kind: 'question', key: x.statement, state: x.state, domain: [], codomain: [] })) : []
   const queue = needsQueue({ cards: s.cards, questions, plans, projectOf: (id) => (at.request(id).project === 'No project' ? undefined : at.request(id).project), envOf }, scope)
   const kpi = prKpis(usePrLists(), scope, rows)
   const date = todayIso(new Date())

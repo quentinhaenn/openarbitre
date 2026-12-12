@@ -2,10 +2,11 @@
 import { useEffect, useState } from 'react'
 import { useRead, useStore } from '../store.tsx'
 import { Button, Card, ChipInput, Field } from '../ui.tsx'
+import { GetStarted } from './GetStarted.tsx'
 import { post, pilot, num } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { ENVIRONMENTS, toAccounts, toConnect, usableLogins, type Connect } from '../prs.ts'
-import { canConnect, hoursToMinutes, minutesToHours, resumeEnv, shouldReport, shownCalendars, toEnvironments, toGoogle, totalText, type EnvRow, type Google } from '../environments.ts'
+import { canConnect, githubBinding, googleBinding, hoursToMinutes, minutesToHours, resumeEnv, shouldReport, shownCalendars, toEnvironments, toGoogle, totalText, type EnvRow, type Google } from '../environments.ts'
 
 /** gh's web login per environment and its binding (`prs.account.*`, ST-79), moved here from the GitHub section. */
 function useGitHub() {
@@ -182,17 +183,19 @@ function Card1({ row, gh, go, minutes, other }: { row: EnvRow; gh: ReturnType<ty
     if (r.ok) s.reload()
   }
   const canDisconnect = s.can(['arbitre.calendar.disconnect']).real
+  const ghb = githubBinding(gh.logins[e], gh.env !== null)
+  const gob = googleBinding(row, go.g?.state === 'running')
   return (
     <Card>
       <h2 className="px-5 pt-4 text-lg font-semibold">{e[0].toUpperCase() + e.slice(1)}</h2>
       {!gh.can && <p className="px-5 py-3 text-[13px] text-zinc-600">This server cannot connect GitHub from here: enable the prs module.</p>}
-      <Field label="GitHub" effect={gh.logins[e] ? `Signed in as ${gh.logins[e]}.` : 'Not connected.'}>
+      <Field label="GitHub" effect={ghb.label}>
         <div className="text-right">
           <div className="flex flex-wrap justify-end gap-2">
             {gh.available.map((l) => (
               <Button key={l} size="sm" disabled={!gh.can || gh.env !== null} onClick={() => void gh.use(e, l)}>Use {l}</Button>
             ))}
-            <Button size="sm" disabled={!gh.can || gh.env !== null} onClick={() => void gh.connect(e)}>Connect GitHub</Button>
+            {ghb.connect && <Button size="sm" disabled={!gh.can} onClick={() => void gh.connect(e)}>Connect GitHub</Button>}
           </div>
           {gh.env === e && gh.c?.state === 'running' && (
             <p role="status" className="mt-2 text-[13px]">
@@ -201,12 +204,12 @@ function Card1({ row, gh, go, minutes, other }: { row: EnvRow; gh: ReturnType<ty
           )}
         </div>
       </Field>
-      <Field label="Google" effect={row.account ? `${row.account}${row.implicit ? ', bound to employer by default' : ''}${row.connected ? '.' : ', not connected on this device.'}` : 'Not connected.'}>
+      <Field label="Google" effect={gob.label}>
         <div className="text-right">
           {!go.has && <p className="mb-1 text-xs text-zinc-600">This server cannot connect Google: it lacks arbitre.calendar.connect.</p>}
           <div className="flex justify-end gap-2">
-            <Button size="sm" disabled={!go.can} onClick={() => void go.connect(e)}>Connect Google</Button>
-            {row.account && <Button size="sm" v="danger" disabled={!canDisconnect} onClick={() => void disconnect()}>Disconnect</Button>}
+            {gob.connect && <Button size="sm" disabled={!go.can} onClick={() => void go.connect(e)}>Connect Google</Button>}
+            {gob.disconnect && <Button size="sm" v="danger" disabled={!canDisconnect} onClick={() => void disconnect()}>Disconnect</Button>}
           </div>
           {go.missing?.env === e && <p role="alert" className="mt-2 text-left text-[13px] text-rose-800">{go.missing.text}</p>}
           {go.env === e && go.g?.state === 'running' && (
@@ -231,6 +234,7 @@ export function Environments() {
   const mins = cap.map((r) => (r?.ok ? num(r.data, 'minutes') : undefined))
   return (
     <>
+      <GetStarted />
       {rows.map((r, i) => (
         <Card1 key={r.environment} row={r} gh={gh} go={go} minutes={mins[i]} other={mins[1 - i]} />
       ))}
