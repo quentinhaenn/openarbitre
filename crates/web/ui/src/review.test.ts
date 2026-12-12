@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { toPrList } from './prs.ts'
 import {
-  ageWords, checkKind, rowKey, toggleOpen, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, nextList, prState, reasonError, recall, remember, reviewRows, ruleCoverage, staleBanner, toReview,
+  ageWords, checkKind, rowKey, toggleOpen, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, nextList, prState, reasonError,  reviewRows, ruleCoverage, staleBanner, toReview,
 } from './review.ts'
 
 const row = (o: object) => ({ locator: 'acme/app#1', head: 'a'.repeat(40), title: 't', checks: 'success', roles: ['assignee'], ...o })
@@ -36,13 +36,9 @@ test('no checks is distinct from checks running', () => {
   assert.deepEqual(['success', 'failure', 'pending', 'none'].map((c) => checkKind(c as never)), ['pass', 'fail', 'running', 'none'])
 })
 
-test('last known list at once, refresh replaces it, a failed read keeps it marked old', () => {
+test('a new list replaces the last known, a failed read keeps it marked old', () => {
   const a = list('employer', [row({})])
   const b = list('employer', [row({ locator: 'acme/app#9' })])
-  assert.equal(recall('employer'), null)
-  remember('employer', a)
-  assert.equal(recall('employer'), a)
-  assert.equal(recall('personal'), null)
   assert.deepEqual(nextList(a, b), { list: b, old: false })
   assert.deepEqual(nextList(a, null), { list: a, old: true })
   assert.deepEqual(nextList(null, null), { list: null, old: false })

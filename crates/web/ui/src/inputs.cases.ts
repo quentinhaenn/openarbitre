@@ -8,6 +8,7 @@ import { decideInput } from './progress.ts'
 import { compileInput, statusInput, verifyInput } from './laws.ts'
 import { mergeInput } from './prs.ts'
 import { diffReviewInput } from './review.ts'
+import { listInput, refreshInput } from './snapshot.ts'
 import { summarizeInput } from './summarize.ts'
 import { plan, startPlan, type SetupRepo } from './setup.ts'
 import { addNodeInput, answerInput, linkInput, readInput, searchInput, supersedeInput, traceInput } from './kg.ts'
@@ -65,6 +66,10 @@ export const CASES: Pair[] = [
   { action: 'plan.blocks.preview', input: { ...SYNC_INPUT } },
   { action: 'plan.blocks.apply', input: { ...SYNC_INPUT } },
   { action: 'agents.chantier.decide', input: decideInput('c1', 'approve') },
+  { action: 'prs.list', input: listInput('employer') },
+  { action: 'prs.version', input: listInput('employer') },
+  { action: 'prs.refresh', input: refreshInput('employer') },
+  { action: 'prs.refresh', input: refreshInput('personal', true) },
   { action: 'prs.merge', input: mergeInput('employer', { locator: 'o/r#7', head: 'abc' }, 'Merge', 'msg') },
   { action: 'diff.review', input: diffReviewInput('o/r#7', 'a'.repeat(40), { id: 'd1', digest: '0123456789abcdef' }, 'rejected', 'too risky') },
   { action: 'diff.review', input: diffReviewInput('o/r#7', 'a'.repeat(40), { id: 'd1', digest: '0123456789abcdef' }, 'accepted') },
