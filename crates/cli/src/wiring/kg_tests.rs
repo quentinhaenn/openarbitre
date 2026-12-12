@@ -455,6 +455,34 @@ fn a_finding_without_concerns_is_refused_and_nothing_is_written() {
 }
 
 #[test]
+fn a_file_link_to_a_repository_the_registry_does_not_name_is_refused() {
+    let f = fx("unresolved", true);
+    let name = f.p.file_name().unwrap().to_str().unwrap();
+    // The absolute path is not a registry name: context_for could never reach this edge.
+    let by_path = format!("concerns:file:{}:src/a.rs", f.p.display());
+    let r = f.call(
+        &pilot(),
+        "node.add",
+        &[
+            ("class", s("finding")),
+            ("polarity", s("negative")),
+            ("statement", s("anchored by path")),
+            ("project", s("P")),
+            ("links", strs(&[&by_path])),
+        ],
+    );
+    assert_eq!(refused(r), "kg_link_unresolved");
+    let found = ok(f.call(&pilot(), "search", &[("words", s("anchored"))]));
+    assert_eq!(ids(&found, "results"), Vec::<String>::new());
+    // Boundary: the registry name resolves.
+    let by_name = format!("concerns:file:{name}:src/a.rs");
+    assert!(
+        !f.add("finding", "anchored by name", Some("P"), &[&by_name])
+            .is_empty()
+    );
+}
+
+#[test]
 fn a_cycle_is_refused_with_the_constraint_id() {
     let f = fx("cycle", true);
     let (d1, d2, d3) = (

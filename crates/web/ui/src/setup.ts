@@ -4,7 +4,7 @@ import { list, str, strings, type Obj, type Result } from './api.ts'
 export const SHOW = 'agents.setup.show'
 
 export type Item = { id: string; kind: 'knowledge' | 'epic'; text: string; files: string[]; cls: string; name: string; milestone: string; stories: string[]; exists: boolean; state: string }
-export type SetupRepo = { repo: string; key: string; trusted: boolean; state: string; summary: string; items: Item[]; dropped: { what: string; reason: string }[] }
+export type SetupRepo = { repo: string; name: string; key: string; trusted: boolean; state: string; summary: string; items: Item[]; dropped: { what: string; reason: string }[] }
 export type Call = { id: string; action: string; input: Obj }
 
 const item = (o: Obj, kind: Item['kind']): Item => ({
@@ -23,6 +23,7 @@ const item = (o: Obj, kind: Item['kind']): Item => ({
 export function toSetup(d: Obj): SetupRepo[] {
   return list(d, 'repos').map((r) => ({
     repo: str(r, 'repo') ?? '',
+    name: '', // ST-193 skeleton: str(r, 'name')
     key: str(r, 'key') ?? '',
     trusted: r.trusted === true,
     state: str(r, 'state') ?? 'none',

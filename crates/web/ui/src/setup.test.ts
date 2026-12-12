@@ -101,3 +101,19 @@ test('a_throwing_mark_keeps_the_writes_and_says_so', async () => {
   const write = async () => ({ ok: true as const, data: {} })
   assert.deepEqual(await validate('p', repo, one, write, async () => { throw new Error('x') }), [{ id: 'i1', ok: true, why: 'written, but not marked' }])
 })
+
+test('a knowledge link names the repository as the registry does, not by its path (ST-193)', () => {
+  const r = show({ name: 'anvil' })
+  assert.equal(r.name, 'anvil')
+  const calls = plan('acme', r, pending(r), new Set(['k1']), {})
+  assert.deepEqual(calls[0].input.links, ['concerns:file:anvil:a.rs', 'concerns:file:anvil:b.rs'])
+  // The epic keeps the path: `agents.epic.open` takes a repository path.
+  const epic = plan('acme', r, pending(r), new Set(['e1']), {})
+  assert.equal(epic[0].input.repo, '/r')
+})
+
+test('a knowledge item whose repository has no registry name sends no link rather than a path link (ST-193)', () => {
+  const r = show()
+  const calls = plan('acme', r, pending(r), new Set(['k1']), {})
+  assert.deepEqual(calls[0].input, { class: 'hypothesis', statement: 'text k1', project: 'acme' })
+})
