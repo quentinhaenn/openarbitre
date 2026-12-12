@@ -4,8 +4,8 @@
 
 use std::cell::RefCell;
 
-use arbitre_core::{ActionDescriptor, Principal, Schema, decode};
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_core::{ActionDescriptor, Principal, Schema, decode};
+use anvil_sqlite::{Options, SqliteStore};
 
 use super::*;
 use crate::modules;
@@ -50,7 +50,7 @@ fn decision(id: &str, review: Option<&str>) -> String {
 fn rejected(id: &str, reason: &str) -> String {
     let extra = format!(
         r#","reason":{}"#,
-        arbitre_core::encode(&Value::Str(reason.into()))
+        anvil_core::encode(&Value::Str(reason.into()))
     );
     decision(id, Some("rejected")).replace(
         r#","review":"rejected""#,

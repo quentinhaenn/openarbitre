@@ -5,9 +5,9 @@
 
 use std::path::PathBuf;
 
-use arbitre_agents::launcher::{Capability, LaunchSpec, Launcher, Mode, SimLauncher};
-use arbitre_agents::pilot::{Authorized, SentBack};
-use arbitre_core::{
+use anvil_agents::launcher::{Capability, LaunchSpec, Launcher, Mode, SimLauncher};
+use anvil_agents::pilot::{Authorized, SentBack};
+use anvil_core::{
     Actor, Author, Clock, ItemOp, ItemType, LocalBoxFuture, Module, ModuleStore, Recipient,
     SimClock, SimForge, SimRepo, apply_items,
 };
@@ -17,7 +17,7 @@ use crate::store::block_on;
 
 struct W {
     dir: PathBuf,
-    store: arbitre_sqlite::SqliteStore,
+    store: anvil_sqlite::SqliteStore,
     clock: SimClock,
     sim: SimLauncher,
 }
@@ -88,7 +88,7 @@ impl W {
             .with_launcher(self.sim.clone())
     }
 
-    fn ctx(&self) -> Context<'_, arbitre_sqlite::SqliteStore> {
+    fn ctx(&self) -> Context<'_, anvil_sqlite::SqliteStore> {
         self.clock.advance(1);
         let author = Author::UiUser;
         Context {
@@ -97,7 +97,7 @@ impl W {
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", author, &self.clock),
             ai: None,
-            principal: arbitre_core::Principal::Pilot,
+            principal: anvil_core::Principal::Pilot,
         }
     }
 
@@ -586,7 +586,7 @@ fn the_pilot_attaches_a_conversation_and_the_rules_hold_rows_33_to_36() {
 
 #[test]
 fn only_the_pilot_may_attach_and_send_and_the_rest_is_open_rows_37_53() {
-    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&w("flags").agents());
+    let all = Module::<anvil_sqlite::SqliteStore>::actions(&w("flags").agents());
     let flags = |n: &str| {
         let a = all.iter().find(|a| a.name == n).expect(n);
         (a.pilot_only, a.mutating)
@@ -1052,7 +1052,7 @@ const DECIDE_NOTE: &str = "agents.chantier.decide";
 /// waiting for the pilot; returns the tool reference of `s-a`. `with_session` false plants none.
 fn plan_waiting(w: &W, with_session: bool, words: (&str, &str, &str)) -> String {
     use super::super::chantier::tests::legacy_specs;
-    use arbitre_agents::chantier::Chantier;
+    use anvil_agents::chantier::Chantier;
     let tool_ref = if with_session {
         let r = w.session("s-a", "c", words);
         w.set("s-a", "role", "planner");
@@ -1105,7 +1105,7 @@ fn changes_in(w: &W, note: &str, project: &str) -> Result<Value, ActionError> {
 
 /// A session that orchestrates `project`, stopped (the pseudo work item of ST-50); returns its tool reference.
 fn orchestrator(w: &W, id: &str, project: &str) -> String {
-    let chantier = arbitre_agents::orchestrator::chantier_of(project);
+    let chantier = anvil_agents::orchestrator::chantier_of(project);
     let r = w.session(id, &chantier, STOPPED);
     w.set(id, "role", "orchestrator");
     w.set(id, "orchestrates", project);

@@ -147,12 +147,9 @@ fn unset_is_pilot_only() {
     let f = fx("role-unset-agent");
     set(&f, "codeur", "opus", "").unwrap();
     let a = d.iter().find(|a| a.name == UNSET).unwrap();
-    for who in [
-        arbitre_core::Author::CliUser,
-        arbitre_core::Author::Assistant,
-    ] {
+    for who in [anvil_core::Author::CliUser, anvil_core::Author::Assistant] {
         assert_eq!(
-            arbitre_core::check_pilot(a, who).unwrap_err().id(),
+            anvil_core::check_pilot(a, who).unwrap_err().id(),
             "pilot_only"
         );
     }

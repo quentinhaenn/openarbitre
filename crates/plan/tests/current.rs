@@ -2,8 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use arbitre_plan::current::*;
-use arbitre_plan::stack::Ranked;
+use anvil_plan::current::*;
+use anvil_plan::stack::Ranked;
 
 fn order(ids: &[&str]) -> Vec<Ranked> {
     ids.iter()

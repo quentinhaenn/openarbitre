@@ -5,8 +5,8 @@ mod support;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use arbitre_core::Value;
-use arbitre_core::{
+use anvil_core::Value;
+use anvil_core::{
     ActionDescriptor, Catalog, CatalogError, FillError, LoggedAs, Network, Property, Schema,
     command_path, conforms, encode, fill_defaults, is_snake, parse_text,
 };

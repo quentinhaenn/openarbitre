@@ -1,6 +1,6 @@
 //! Port of the knowledge-graph adjacency index (`.ctdd/cadre/kg-model/kg-traversal.md` 2, 7):
 //! the store keeps it in each write's transaction and checks the declared constraints there.
-//! The store reads only this declaration; the model's TBox lives in `arbitre-memory`.
+//! The store reads only this declaration; the model's TBox lives in `anvil-memory`.
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;

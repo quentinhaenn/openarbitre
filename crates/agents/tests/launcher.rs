@@ -3,8 +3,8 @@
 
 use std::time::Duration;
 
-use arbitre_agents::launcher::*;
-use arbitre_agents::session::*;
+use anvil_agents::launcher::*;
+use anvil_agents::session::*;
 use proptest::prelude::*;
 
 const T: Duration = Duration::from_secs(8);

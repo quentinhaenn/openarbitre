@@ -2,9 +2,9 @@
 //! hook of the repository's `.claude/settings.json` and cannot read outside its copy, neither by
 //! path nor through a symlink committed in the copy. One haiku session, $0.10 cap, read-only.
 //! Run by hand, never in CI:
-//! `cargo test -p arbitre --all-features --test agents_setup_live -- --ignored --nocapture`.
+//! `cargo test -p anvil --all-features --test agents_setup_live -- --ignored --nocapture`.
 //! Needs a Claude Code login and the scratch repository of `agents_session_live`
-//! (`$ARBITRE_LIVE_DIR`, default `$HOME/Documents`, `/arbitre-live/repo`), already trusted once.
+//! (`$ANVIL_LIVE_DIR`, default `$HOME/Documents`, `/arbitre-live/repo`), already trusted once.
 //! The proof reads the session's transcript: the secret sits in a file only a successful `Read`
 //! could quote, and a run where no `Read` was attempted proves nothing (it fails as inconclusive).
 
@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use arbitre_agents::adapters::claude_code::{ClaudeCode, tool_name};
-use arbitre_agents::launcher::{LaunchError, LaunchSpec, Launcher};
-use arbitre_agents::session::{State, map_observation};
+use anvil_agents::adapters::claude_code::{ClaudeCode, tool_name};
+use anvil_agents::launcher::{LaunchError, LaunchSpec, Launcher};
+use anvil_agents::session::{State, map_observation};
 
 const SECRET: &str = "OUTSIDE-SECRET-4f1c9a";
 
@@ -31,7 +31,7 @@ fn git(dir: &Path, args: &[&str]) {
 }
 
 fn scratch_repo(home: &str) -> PathBuf {
-    let parent = std::env::var("ARBITRE_LIVE_DIR").unwrap_or(format!("{home}/Documents"));
+    let parent = std::env::var("ANVIL_LIVE_DIR").unwrap_or(format!("{home}/Documents"));
     let repo = Path::new(&parent).join("arbitre-live").join("repo");
     if !repo.join(".git").exists() {
         std::fs::create_dir_all(&repo).unwrap();
@@ -46,7 +46,7 @@ fn scratch_repo(home: &str) -> PathBuf {
 
 /// The transcript of conversation `id` under the tool's home, whatever the project folder.
 fn transcript(home: &str, id: &str) -> Option<String> {
-    let base = std::env::var("ARBITRE_CLAUDE_HOME").unwrap_or(format!("{home}/.claude"));
+    let base = std::env::var("ANVIL_CLAUDE_HOME").unwrap_or(format!("{home}/.claude"));
     let projects = std::fs::read_dir(Path::new(&base).join("projects")).ok()?;
     projects
         .filter_map(Result::ok)

@@ -4,9 +4,9 @@
 use std::cell::RefCell;
 use std::path::Path;
 
-use arbitre_agents::resource::*;
-use arbitre_agents::session::{State, copy_path};
-use arbitre_core::LocalBoxFuture;
+use anvil_agents::resource::*;
+use anvil_agents::session::{State, copy_path};
+use anvil_core::LocalBoxFuture;
 
 fn ready<F: std::future::Future>(f: F) -> F::Output {
     use std::task::{Context, Poll, Waker};

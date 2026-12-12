@@ -1,12 +1,12 @@
 //! `agents.reply`: what a session reads of its gestures (ST-44 RG-ST44-3.1 to 3.5). Reads
-//! only; the rules are in `arbitre_agents::reply`.
+//! only; the rules are in `anvil_agents::reply`.
 
-use arbitre_agents::gesture::parse_object;
-use arbitre_agents::pilot::{Extension, Facts};
-use arbitre_agents::reply::{
+use anvil_agents::gesture::parse_object;
+use anvil_agents::pilot::{Extension, Facts};
+use anvil_agents::reply::{
     Carrier, CopyCheck, Reading, State, allowed, mark_lost, needs_copy, reading,
 };
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Context, Item, Output, Repo, Store, Value, decode, playable,
 };
 
@@ -448,7 +448,7 @@ fn single(item: &Item, ext: &Extension, r: &Reading) -> Output {
     }
     if let Some(at) = r
         .authorized_at
-        .filter(|_| r.state == arbitre_agents::reply::State::Authorized)
+        .filter(|_| r.state == anvil_agents::reply::State::Authorized)
     {
         o.push(("authorization", object([("at", Value::Int(at))])));
     }

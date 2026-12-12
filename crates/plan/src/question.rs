@@ -5,7 +5,7 @@ use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use arbitre_core::{Creator, Item, ItemOp, ItemType, Recipient, StoredStatus};
+use anvil_core::{Creator, Item, ItemOp, ItemType, Recipient, StoredStatus};
 
 use crate::arbitrate::Question;
 use crate::day::valid_date;
@@ -21,7 +21,7 @@ pub fn is_plan_question(i: &Item) -> bool {
 
 /// Work for the stack and its actions: not knowledge, not a question of the day (RG-ST13-6).
 pub(crate) fn is_work(i: &Item) -> bool {
-    arbitre_core::is_work(i) && !is_plan_question(i)
+    anvil_core::is_work(i) && !is_plan_question(i)
 }
 
 /// The day of an option key `plan:<YYYY-MM-DD>`.
@@ -97,7 +97,7 @@ pub(crate) fn retire_op(id: &str) -> ItemOp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use arbitre_core::{DeviceId, Stamp};
+    use anvil_core::{DeviceId, Stamp};
 
     const T: &str = "2026-01-15";
 

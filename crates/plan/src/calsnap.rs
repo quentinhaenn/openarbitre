@@ -5,7 +5,7 @@ use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use arbitre_core::{
+use anvil_core::{
     Clock, Context, Status, Store, Value, decode as decode_value, encode as encode_value,
 };
 

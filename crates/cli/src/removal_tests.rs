@@ -1,6 +1,6 @@
 //! ST-123: the v1 memory actions are gone from the catalogue; the agents speak `arbitre.kg.*`.
 
-use arbitre_agents::{orchestrator, session, setup};
+use anvil_agents::{orchestrator, session, setup};
 
 use crate::modules;
 

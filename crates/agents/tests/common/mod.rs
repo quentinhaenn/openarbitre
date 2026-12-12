@@ -1,8 +1,8 @@
 //! Fixtures of the pilot and reply tests: an item and an extension built from literals.
 #![allow(dead_code)]
 
-use arbitre_agents::pilot::{Authorized, Extension, Facts, Outcome, SentBack, Stale};
-use arbitre_core::{Creator, DeviceId, Item, ItemType, Recipient, Stamp, StoredStatus};
+use anvil_agents::pilot::{Authorized, Extension, Facts, Outcome, SentBack, Stale};
+use anvil_core::{Creator, DeviceId, Item, ItemType, Recipient, Stamp, StoredStatus};
 
 pub fn item(stored: StoredStatus, to: Recipient) -> Item {
     Item {

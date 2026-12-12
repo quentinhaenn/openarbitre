@@ -1,13 +1,13 @@
 mod common;
-use arbitre_ctdd::model::{State, Step, build, initial, next};
-use arbitre_ctdd::sort::infer;
+use anvil_ctdd::model::{State, Step, build, initial, next};
+use anvil_ctdd::sort::infer;
 use common::{law, show, st};
 use std::collections::BTreeSet;
 
 const CHANTIER: &str = include_str!("laws/chantier.law");
 const CITV: &str = "CITV";
 
-fn model(src: &str, len: usize) -> arbitre_ctdd::model::Model {
+fn model(src: &str, len: usize) -> anvil_ctdd::model::Model {
     let law = law(src);
     let (sorts, _) = infer(&law);
     build(&law, &sorts, len)
@@ -21,7 +21,7 @@ fn set(v: &[&str]) -> BTreeSet<String> {
     v.iter().map(|s| s.to_string()).collect()
 }
 
-fn successors(m: &arbitre_ctdd::model::Model, alphabet: &str, from: &str) -> BTreeSet<String> {
+fn successors(m: &anvil_ctdd::model::Model, alphabet: &str, from: &str) -> BTreeSet<String> {
     shown(
         alphabet,
         next(m, &st(alphabet, from)).into_iter().map(|(_, s)| s),

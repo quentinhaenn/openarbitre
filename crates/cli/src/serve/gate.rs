@@ -2,11 +2,11 @@
 //! (ST-36 T-5; RG-ST36-4.1 to 4.7, 6.2). First failure wins and writes nothing.
 //! Why each check: `docs/decisions/ST-36-presence.md`.
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Catalog, Category, ForgeKind, ForgeState, PortError, Principal,
     Value, W_MAX, W_MIN,
 };
-use arbitre_sqlite::SqliteStore;
+use anvil_sqlite::SqliteStore;
 
 use super::presence::{get, text, verify_proof};
 use super::routes::{CallFn, Ctx};
@@ -147,7 +147,7 @@ fn fresh(ctx: &Ctx, run: &Run, g: &Gesture, seen: Option<u64>) -> Result<(), Act
     let Some((kind, locator, pinned)) = &g.main else {
         return Ok(());
     };
-    let projects = block_on(arbitre_memory::ops::projects(run.store))?
+    let projects = block_on(anvil_memory::ops::projects(run.store))?
         .map_err(|_| unavailable("the projects could not be read"))?;
     let forge = crate::modules::envforge::environment_of(&g.repo, &projects)
         .and_then(|e| (ctx.forge_for)(e))

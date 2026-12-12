@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use arbitre_diff::zones::{Zone, parse, zone_of};
+use anvil_diff::zones::{Zone, parse, zone_of};
 
 #[test]
 fn codegraph_extraction_is_full() {

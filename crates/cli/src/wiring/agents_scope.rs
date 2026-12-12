@@ -1,14 +1,14 @@
 //! Project scope of the four categories `chantier`, `epic`, `milestone`, `phase_verdict`
 //! (ST-134): the project of a repo, find by name, rows, legacy adoption.
 
-use arbitre_agents::key;
-use arbitre_agents::refusal::{LEGACY_UNSCOPED, NAME_AMBIGUOUS, PROJECT_REQUIRED};
-use arbitre_core::{
+use anvil_agents::key;
+use anvil_agents::refusal::{LEGACY_UNSCOPED, NAME_AMBIGUOUS, PROJECT_REQUIRED};
+use anvil_core::{
     ActionError, Change, Context, ModuleStore, ProjectRef, RecordState, Status, Store, StoreError,
 };
 
 /// The optional `project` input of an action that takes a name (RG-134-3).
-pub(super) fn project_input() -> arbitre_core::Property {
+pub(super) fn project_input() -> anvil_core::Property {
     super::word(
         "project",
         "Project that holds the name; needed when two projects hold it.",

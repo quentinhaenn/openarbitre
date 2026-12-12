@@ -7,8 +7,8 @@ mod support;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
-use arbitre_core::{Author, Change, LocalChange, RecordId, Store, ready};
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_core::{Author, Change, LocalChange, RecordId, Store, ready};
+use anvil_sqlite::{Options, SqliteStore};
 use serde_json::Value as Json;
 use support::agents::*;
 use support::*;
@@ -17,7 +17,7 @@ const FAKE: &str = r#"#!/bin/sh
 F="$FAKE_CLAUDE_DIR"
 case "$1" in
   --bg)
-    echo "$ARBITRE_SESSION $ARBITRE_SESSION_TOKEN" >> "$F/env.log"
+    echo "$ANVIL_SESSION $ANVIL_SESSION_TOKEN" >> "$F/env.log"
     if [ -f "$F/refuse" ]; then echo 'Error: nope' >&2; exit 1; fi
     n=$(( $(cat "$F/agents.ndjson" 2>/dev/null | wc -l) + 1 ))
     printf '{"id":"fk%s","name":"%s","kind":"background","status":"busy","state":"blocked"}\n' "$n" "$3" >> "$F/agents.ndjson"
@@ -97,7 +97,7 @@ impl Fx {
     fn vars<'a>(&'a self, extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
         let dir = self.dir.to_str().unwrap();
         let mut v = vec![
-            ("ARBITRE_CLAUDE", self.bin.as_str()),
+            ("ANVIL_CLAUDE", self.bin.as_str()),
             ("FAKE_CLAUDE_DIR", dir),
             ("PATH", self.path.as_str()),
             // The machine's own login: no read may use it.
@@ -153,7 +153,7 @@ impl Fx {
         let token = self.token_of(id);
         self.run(
             args,
-            &[("ARBITRE_SESSION", id), ("ARBITRE_SESSION_TOKEN", &token)],
+            &[("ANVIL_SESSION", id), ("ANVIL_SESSION_TOKEN", &token)],
         )
     }
 
@@ -419,7 +419,7 @@ fn two_processes_ending_at_once_ask_one_question_and_return_once_prop_5() {
             .parent()
             .unwrap()
             .join("worktrees")
-            .join(arbitre_agents::key::id("p-", "p"))
+            .join(anvil_agents::key::id("p-", "p"))
             .join("alpha")
             .join(&a);
     assert!(copy.exists());

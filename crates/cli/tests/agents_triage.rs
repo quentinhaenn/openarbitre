@@ -3,7 +3,7 @@
 //! tests of `agents_triage_tests.rs`.
 mod support;
 
-use arbitre_core::{Author, Change, LocalChange, RecordId, Store, ready};
+use anvil_core::{Author, Change, LocalChange, RecordId, Store, ready};
 use serde_json::{Value as Json, json};
 use support::memory::*;
 use support::surfaces::mcp::Client;
@@ -44,8 +44,8 @@ fn a_triager_reaches_four_actions_and_no_other_session_proposes() {
     let note = added["id"].as_str().expect("id").to_string();
     let propose = json!({"id": note, "to": "backlog", "text": "Search is slow"});
     let who = [
-        ("ARBITRE_SESSION", session.as_str()),
-        ("ARBITRE_SESSION_TOKEN", token.as_str()),
+        ("ANVIL_SESSION", session.as_str()),
+        ("ANVIL_SESSION_TOKEN", token.as_str()),
     ];
 
     // a plain session: it keeps inbox.list and is refused inbox.propose
@@ -117,8 +117,8 @@ fn the_cli_confines_a_session_like_mcp() {
     let f = fx("triage-cli");
     let (session, token) = f.launch("c0");
     let vars: Vec<(std::ffi::OsString, std::ffi::OsString)> = vec![
-        ("ARBITRE_SESSION".into(), session.as_str().into()),
-        ("ARBITRE_SESSION_TOKEN".into(), token.as_str().into()),
+        ("ANVIL_SESSION".into(), session.as_str().into()),
+        ("ANVIL_SESSION_TOKEN".into(), token.as_str().into()),
     ];
     let add = ["inbox", "add", "--text", "x", "--json"];
     for (role, want) in [

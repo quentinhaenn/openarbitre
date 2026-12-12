@@ -3,7 +3,7 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
-use arbitre_agents::adapters::docker::{CliDocker, Docker, DockerError, SimDocker};
+use anvil_agents::adapters::docker::{CliDocker, Docker, DockerError, SimDocker};
 
 /// A fake `docker` that logs its argv and answers `ls` from `$FAKE/ls.json`.
 fn fake(tag: &str) -> (CliDocker, PathBuf) {

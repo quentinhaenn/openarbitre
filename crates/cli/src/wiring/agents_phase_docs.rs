@@ -4,8 +4,8 @@
 use std::path::Path;
 use std::time::SystemTime;
 
-use arbitre_agents::key;
-use arbitre_agents::session::valid_name;
+use anvil_agents::key;
+use anvil_agents::session::valid_name;
 use sha2::{Digest, Sha256};
 
 use super::progress::{check, names, plain_dir, read_state, regular, roots_of, stories_of};
@@ -241,7 +241,7 @@ fn text(v: &str) -> Value {
     Value::Str(v.into())
 }
 
-impl<R: arbitre_core::Repo> Agents<R> {
+impl<R: anvil_core::Repo> Agents<R> {
     pub(super) async fn phase_docs_action<S: Store>(
         &self,
         name: &str,

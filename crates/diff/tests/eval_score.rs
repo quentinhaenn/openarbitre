@@ -5,8 +5,8 @@ mod eval_support;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
-use arbitre_diff::eval::case::{Case, Category, Decision, Split, load_set, parse_predictions};
-use arbitre_diff::eval::score::{Scores, score, tenths};
+use anvil_diff::eval::case::{Case, Category, Decision, Split, load_set, parse_predictions};
+use anvil_diff::eval::score::{Scores, score, tenths};
 use eval_support::fixtures;
 use proptest::prelude::*;
 

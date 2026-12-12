@@ -711,8 +711,8 @@ fn case27_head_not_fetchable() {
 
 /// Writes a record of module `diff` straight into the store of `r`.
 fn plant(r: &R, category: &str, id: &str, field: &str, value: &str) {
-    use arbitre_core::{Author, Change, LocalChange, RecordId, Store, ready};
-    use arbitre_sqlite::{Options, SqliteStore};
+    use anvil_core::{Author, Change, LocalChange, RecordId, Store, ready};
+    use anvil_sqlite::{Options, SqliteStore};
     let s = SqliteStore::open(&r.store(), &Options::default()).unwrap();
     let change = LocalChange {
         record: RecordId {
@@ -911,12 +911,12 @@ fn pushing(tag: &str) -> Pushing {
     r.ok(&install(&r));
     let bin = r.home.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
-    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_arbitre"), bin.join("arbitre")).unwrap();
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_anvil"), bin.join("arbitre")).unwrap();
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
     let env = vec![
         ("PATH".into(), path.into()),
         ("HOME".into(), r.home.clone().into()),
-        ("ARBITRE_STORE".into(), r.store().into()),
+        ("ANVIL_STORE".into(), r.store().into()),
     ];
     Pushing { r, bin, bare, env }
 }
@@ -927,7 +927,7 @@ impl Pushing {
         c.current_dir(&self.r.dir)
             .args(["-c", "user.name=t", "-c", "user.email=t@t", "push", "-q"])
             .args(args)
-            .env_remove("ARBITRE_STORE")
+            .env_remove("ANVIL_STORE")
             .envs(self.env.iter().cloned())
             .envs(env.iter().cloned());
         run(&mut c)
@@ -992,7 +992,7 @@ fn case35_hook_never_blocks() {
     let bad = file.join("db");
     let out = p.push(
         &["origin", "feat:other"],
-        &[("ARBITRE_STORE".into(), bad.into())],
+        &[("ANVIL_STORE".into(), bad.into())],
     );
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
@@ -1004,7 +1004,7 @@ fn case35_hook_never_blocks() {
     let off = p.r.home.join("off.db");
     let out = p.push(
         &["origin", "feat:third"],
-        &[("ARBITRE_STORE".into(), off.into())],
+        &[("ANVIL_STORE".into(), off.into())],
     );
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
@@ -1067,7 +1067,7 @@ fn case37_linked_worktree() {
         .unwrap()
         .1;
     assert_eq!(entry.record.id, "o/r");
-    let arbitre_core::Change::Field { value, .. } = entry.change else {
+    let anvil_core::Change::Field { value, .. } = entry.change else {
         panic!("a field write")
     };
     let want = std::fs::canonicalize(&r.dir).unwrap();

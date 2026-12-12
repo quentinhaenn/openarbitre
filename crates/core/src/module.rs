@@ -82,7 +82,7 @@ pub struct ProjectRef {
 /// Fields are private, so a module cannot reach the whole store (DA F-4):
 ///
 /// ```compile_fail
-/// fn leak<'a, S: arbitre_core::Store>(v: &arbitre_core::ModuleStore<'a, S>) -> &'a S {
+/// fn leak<'a, S: anvil_core::Store>(v: &anvil_core::ModuleStore<'a, S>) -> &'a S {
 ///     v.store
 /// }
 /// ```

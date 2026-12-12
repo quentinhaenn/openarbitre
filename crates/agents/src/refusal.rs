@@ -1,6 +1,6 @@
 //! Refusal of a deposit: stable error id, field, rule (ST-33 UX refusal wording).
 
-use arbitre_core::{ActionError, Value};
+use anvil_core::{ActionError, Value};
 
 pub const TITLE_UNCLEAR: &str = "gesture_title_unclear";
 pub const FORM_INVALID: &str = "gesture_form_invalid";

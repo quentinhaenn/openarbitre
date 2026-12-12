@@ -9,10 +9,10 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
 use std::time::Duration;
 
-use arbitre_core::{
+use anvil_core::{
     Author, Change, DeviceId, Field, LocalChange, Position, Seen, Stamp, Store, Write, ready,
 };
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_sqlite::{Options, SqliteStore};
 
 use crate::common::{Rng, rec};
 
@@ -30,8 +30,8 @@ impl Child {
     pub fn spawn(role: &str, path: &Path, env: &[(&str, String)]) -> Self {
         let mut cmd = Command::new(std::env::current_exe().unwrap());
         cmd.args(["child_entry", "--exact", "--nocapture", "--test-threads=1"])
-            .env("ARBITRE_CHILD_ROLE", role)
-            .env("ARBITRE_CHILD_PATH", path)
+            .env("ANVIL_CHILD_ROLE", role)
+            .env("ANVIL_CHILD_PATH", path)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped());
         for (k, v) in env {
@@ -171,12 +171,12 @@ fn parse_changes(spec: &str) -> Vec<LocalChange> {
 
 /// Entry of the re-executed test binary; returns at once when not a child.
 pub fn child_main() {
-    let Ok(role) = std::env::var("ARBITRE_CHILD_ROLE") else {
+    let Ok(role) = std::env::var("ANVIL_CHILD_ROLE") else {
         return;
     };
     let var = |k: &str| std::env::var(k).unwrap_or_default();
-    let path = PathBuf::from(var("ARBITRE_CHILD_PATH"));
-    let wait = Duration::from_millis(var("ARBITRE_CHILD_WAIT_MS").parse().unwrap_or(5000));
+    let path = PathBuf::from(var("ANVIL_CHILD_PATH"));
+    let wait = Duration::from_millis(var("ANVIL_CHILD_WAIT_MS").parse().unwrap_or(5000));
     let num = |k: &str| var(k).parse::<u64>().unwrap_or(0);
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -198,12 +198,12 @@ pub fn child_main() {
             &path,
             wait,
             &rx,
-            num("ARBITRE_CHILD_ID"),
-            num("ARBITRE_CHILD_SEED"),
+            num("ANVIL_CHILD_ID"),
+            num("ANVIL_CHILD_SEED"),
         ),
         "steps" => steps(&path, wait, &rx),
-        "free_writer" => free_writer(&path, wait, &rx, num("ARBITRE_CHILD_K") as usize),
-        "free_reader" => free_reader(&path, wait, &rx, num("ARBITRE_CHILD_K") as usize),
+        "free_writer" => free_writer(&path, wait, &rx, num("ANVIL_CHILD_K") as usize),
+        "free_reader" => free_reader(&path, wait, &rx, num("ANVIL_CHILD_K") as usize),
         other => panic!("unknown role {other}"),
     }
     std::process::exit(0);

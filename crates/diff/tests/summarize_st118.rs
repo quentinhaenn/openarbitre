@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use arbitre_codegraph::extract_rust;
-use arbitre_diff::extract::{Category, Coverage, Risk};
-use arbitre_diff::summarize_with;
-use arbitre_diff::summary::{Caller, Radius, State, Summary, SummaryDecision};
+use anvil_codegraph::extract_rust;
+use anvil_diff::extract::{Category, Coverage, Risk};
+use anvil_diff::summarize_with;
+use anvil_diff::summary::{Caller, Radius, State, Summary, SummaryDecision};
 
 const PKG: &str = "[package]\nname = \"fx\"\n";
 const INV_FILE: &str = ".arbitre/invariants.toml";

@@ -1,12 +1,12 @@
 //! The one door of a catalogue action, for every surface and every inter-module call (ST-107).
 //! Steps: `check_principal`, `fill_defaults`, `conforms`, execution, output check.
 
-use arbitre_agents::{setup, triage};
-use arbitre_core::{
+use anvil_agents::{setup, triage};
+use anvil_core::{
     ActionDescriptor, ActionError, Author, Clock, FillError, ModuleStore, Principal, Value,
     check_principal, conforms, fill_defaults,
 };
-use arbitre_sqlite::SqliteStore;
+use anvil_sqlite::SqliteStore;
 
 use crate::call;
 use crate::modules::{self, Modules};
@@ -174,7 +174,7 @@ impl Dispatcher<'_> {
         if !modules::ids(self.modules).contains(&"agents") {
             return Ok(());
         }
-        let refused = |r: arbitre_agents::session::Refused| {
+        let refused = |r: anvil_agents::session::Refused| {
             DispatchError::Action(ActionError::refusal(r.id, r.message))
         };
         let view = ModuleStore::new(self.store, "agents", Author::Assistant, self.clock);

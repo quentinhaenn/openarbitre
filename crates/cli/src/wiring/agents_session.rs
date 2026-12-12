@@ -1,5 +1,5 @@
 //! Sessions: launch, list, stop, refresh and the settings (ST-38a). The rules live in
-//! `arbitre_agents::session`; this file reads, sequences and writes. Specs and decisions:
+//! `anvil_agents::session`; this file reads, sequences and writes. Specs and decisions:
 //! `.ctdd/stories/ST-38a/`, `docs/decisions/ST-38a-launcher.md`.
 
 use std::collections::BTreeMap;
@@ -9,26 +9,26 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use arbitre_agents::adapters::claude_code::tool_name;
-use arbitre_agents::launcher::{Capability, LaunchError, LaunchSpec, Observation};
-use arbitre_agents::orchestrator::{self, check_plain_role, check_unique, reserved};
-use arbitre_agents::refusal::{LAUNCH_EXISTS, MY_AGENT_NO_LAUNCH};
-use arbitre_agents::role::Declaration;
-use arbitre_agents::role::{
+use anvil_agents::adapters::claude_code::tool_name;
+use anvil_agents::launcher::{Capability, LaunchError, LaunchSpec, Observation};
+use anvil_agents::orchestrator::{self, check_plain_role, check_unique, reserved};
+use anvil_agents::refusal::{LAUNCH_EXISTS, MY_AGENT_NO_LAUNCH};
+use anvil_agents::role::Declaration;
+use anvil_agents::role::{
     ModelSource, gap, gap_alert, validate_effort, validate_model, validate_role,
 };
-use arbitre_agents::router::{self, Tiers};
-use arbitre_agents::session::{
+use anvil_agents::router::{self, Tiers};
+use anvil_agents::session::{
     Alert, Identity, State, T_READ_SECS, Tracked, Update, branch_name, check_cap, check_start,
     copy_path, identify, launch_message, plan_poll, scoped_copy_path, state_now, valid_name,
     watched_rules,
 };
-use arbitre_agents::settings::SessionSettings;
-use arbitre_agents::setup;
-use arbitre_agents::story;
-use arbitre_agents::triage;
-use arbitre_agents::wake::resuming;
-use arbitre_core::{Status, decode};
+use anvil_agents::settings::SessionSettings;
+use anvil_agents::setup;
+use anvil_agents::story;
+use anvil_agents::triage;
+use anvil_agents::wake::resuming;
+use anvil_core::{Status, decode};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
@@ -48,7 +48,7 @@ pub const SESSION_LIMIT: &str = "agents.settings.session-limit";
 pub const TIER_SET: &str = "agents.settings.tier";
 
 const CAT: &str = "session";
-const TOKEN_VAR: &str = "ARBITRE_SESSION_TOKEN";
+const TOKEN_VAR: &str = "ANVIL_SESSION_TOKEN";
 const TMP_NOTE: &str = "sandbox on, writes under /tmp stay allowed";
 /// Alerts kept per session (the oldest go first).
 pub(super) const KEEP_ALERTS: usize = 50;
@@ -651,7 +651,7 @@ pub(super) fn write_files(
     sandbox: bool,
     allow: &[String],
 ) -> std::io::Result<(PathBuf, PathBuf)> {
-    let env = json!({"ARBITRE_SESSION": id, TOKEN_VAR: token});
+    let env = json!({"ANVIL_SESSION": id, TOKEN_VAR: token});
     let exe = std::env::current_exe()?.to_string_lossy().into_owned();
     let mcp = json!({"mcpServers": {"arbitre": {
         "command": exe,
@@ -724,7 +724,7 @@ fn open_before(listed: &Value, chantier: &str) -> Vec<String> {
     open
 }
 
-impl<R: arbitre_core::Repo> Agents<R> {
+impl<R: anvil_core::Repo> Agents<R> {
     /// Steps 1 to 7 of RG-ST38a-1.1; a refusal at any step leaves nothing behind.
     // ponytail: a crash between the record insert and the launch leaves a record and a copy
     // (shown `unknown`); the end of the work item returns them (`agents_end.rs`).
@@ -880,7 +880,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         let mode = super::limit::quota_mode(&ctx.store, ctx.clock.now()).await?;
         let gesture = matches!(
             ctx.principal,
-            arbitre_core::Principal::Pilot | arbitre_core::Principal::LocalCli
+            anvil_core::Principal::Pilot | anvil_core::Principal::LocalCli
         );
         router::gate(mode, &ask.role, gesture).map_err(|id| {
             let why = match id {
@@ -985,7 +985,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
         rec: &Reserved,
         data: &Path,
         pick: &Pick,
-    ) -> Result<(bool, Routed, Option<arbitre_agents::chantier::Chantier>), ActionError> {
+    ) -> Result<(bool, Routed, Option<anvil_agents::chantier::Chantier>), ActionError> {
         let _lock = lock(data)?;
         let (cfg, at) = (settings(&ctx.store).await?, read_at(data));
         let now = ctx.clock.now();
@@ -1126,7 +1126,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             settings_file: settings.to_string_lossy().into_owned(),
             mcp_config: mcp.to_string_lossy().into_owned(),
             env: vec![
-                ("ARBITRE_SESSION".into(), rec.id.clone()),
+                ("ANVIL_SESSION".into(), rec.id.clone()),
                 (TOKEN_VAR.into(), rec.token.clone()),
             ],
             prompt: launch_message(&ask.prompt, memory),
@@ -1305,7 +1305,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             .stop(tool_ref)
             .map_err(|e| ActionError::tool_error("stop_failed", e))?;
         let by = match ctx.principal {
-            arbitre_core::Principal::Pilot | arbitre_core::Principal::LocalCli => "pilot",
+            anvil_core::Principal::Pilot | anvil_core::Principal::LocalCli => "pilot",
             _ => "agent",
         };
         let w = record(
@@ -1453,7 +1453,7 @@ impl Pending {
     }
 }
 
-impl<R: arbitre_core::Repo> Agents<R> {
+impl<R: anvil_core::Repo> Agents<R> {
     /// The conversation id and the effective model of every session that is running (RG-ST38b-1.5):
     /// a value read replaces the stored one, none keeps it; the gap alerts on entry.
     fn model_pass(

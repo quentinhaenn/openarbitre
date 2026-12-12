@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use arbitre_core::{ActionError, Value};
+use anvil_core::{ActionError, Value};
 
 pub const LABEL: &str = "dev.openarbitre.serve";
 
@@ -39,7 +39,7 @@ fn xml(s: &str) -> String {
 pub fn plist(binary: &Path, port: u16, store_env: Option<&Path>, path: &str, log: &Path) -> String {
     let s = |v: &str| format!("<string>{}</string>", xml(v));
     let store = store_env.map_or(String::new(), |p| {
-        format!("<key>ARBITRE_STORE</key>{}", s(&p.to_string_lossy()))
+        format!("<key>ANVIL_STORE</key>{}", s(&p.to_string_lossy()))
     });
     let env = format!(
         "  <key>EnvironmentVariables</key>\n  <dict><key>PATH</key>{}{store}</dict>\n",
@@ -251,7 +251,7 @@ mod tests {
             Path::new("/l"),
         );
         assert!(got.contains(
-            "<key>EnvironmentVariables</key>\n  <dict><key>PATH</key><string>/p</string><key>ARBITRE_STORE</key><string>/s/&lt;a&gt;.db</string></dict>"
+            "<key>EnvironmentVariables</key>\n  <dict><key>PATH</key><string>/p</string><key>ANVIL_STORE</key><string>/s/&lt;a&gt;.db</string></dict>"
         ));
         assert!(got.contains("<string>/o&amp;p</string>"));
         assert!(got.contains("<string>9000</string>"));

@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use arbitre_core::{Item, PortError, Recipient, StoredStatus, Value, decode};
+use anvil_core::{Item, PortError, Recipient, StoredStatus, Value, decode};
 
 use crate::exec::{Executing, Interrupt};
 use crate::key::{canonical, strip_control, text, texts};
@@ -492,5 +492,5 @@ pub fn validate_targets(targets: &[String]) -> Result<String, Refusal> {
             return bad("an element is repeated");
         }
     }
-    Ok(arbitre_core::encode(&texts(targets)))
+    Ok(anvil_core::encode(&texts(targets)))
 }

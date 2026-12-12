@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Signs target/release/arbitre with a stable local identity so the keychain keeps "Always allow" across rebuilds (README, "Signing on macOS").
+# Signs target/release/anvil with a stable local identity so the keychain keeps "Always allow" across rebuilds (README, "Signing on macOS").
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-name="${ARBITRE_SIGN_IDENTITY:-openarbitre-local}"
-bin="${1:-$root/target/release/arbitre}"
+name="${ANVIL_SIGN_IDENTITY:-openarbitre-local}"
+bin="${1:-$root/target/release/anvil}"
 if ! security find-identity -p codesigning | grep -q "\"$name\""; then
   echo "sign: creating the self-signed code-signing identity \"$name\" (ECDSA P-384) in the login keychain"
   d="$(mktemp -d)"

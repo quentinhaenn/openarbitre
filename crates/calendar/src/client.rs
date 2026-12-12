@@ -15,10 +15,10 @@ pub struct ClientConfig {
 /// user the file must belong to.
 pub fn lookup(dir: &Path, env: impl Fn(&str) -> Option<String>, uid: u32) -> Option<ClientConfig> {
     let set = |k: &str| env(k).filter(|v| !v.is_empty());
-    if let Some(id) = set("ARBITRE_GOOGLE_CLIENT_ID") {
+    if let Some(id) = set("ANVIL_GOOGLE_CLIENT_ID") {
         return Some(ClientConfig {
             id,
-            secret: set("ARBITRE_GOOGLE_CLIENT_SECRET"),
+            secret: set("ANVIL_GOOGLE_CLIENT_SECRET"),
         });
     }
     from_file(&dir.join(FILE), uid)
@@ -131,8 +131,8 @@ mod tests {
         let d = dir("env");
         write(&d, 0o600, r#"{"client_id":"from-file"}"#);
         let env = |k: &str| match k {
-            "ARBITRE_GOOGLE_CLIENT_ID" => Some("from-env".to_string()),
-            "ARBITRE_GOOGLE_CLIENT_SECRET" => Some("s-env".to_string()),
+            "ANVIL_GOOGLE_CLIENT_ID" => Some("from-env".to_string()),
+            "ANVIL_GOOGLE_CLIENT_SECRET" => Some("s-env".to_string()),
             _ => None,
         };
         let c = lookup(&d, env, me(&d)).unwrap();

@@ -1,7 +1,7 @@
 //! Pilot settings read by the agents module: record `agents/settings/pilot` (ST-33 D-1).
 //! Written by ST-44 only; absent means empty.
 
-use arbitre_core::{Value, decode};
+use anvil_core::{Value, decode};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Settings {

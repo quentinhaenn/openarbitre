@@ -1,6 +1,6 @@
 //! What a session reads of its gesture, pure (ST-44 RG-ST44-3.1, 3.2, 3.5).
 
-use arbitre_core::StoredStatus;
+use anvil_core::StoredStatus;
 
 use crate::exec::outcome_unknown_since_go;
 use crate::key::strip_control;
@@ -152,7 +152,7 @@ pub fn reading(f: &Facts, copy: &CopyCheck) -> Reading {
             }
             None => (State::Done, NEXT_DONE.into()),
         }
-    } else if item.recipient == arbitre_core::Recipient::Agent {
+    } else if item.recipient == anvil_core::Recipient::Agent {
         r.note = ext
             .sent_back
             .as_ref()

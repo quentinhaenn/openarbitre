@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use arbitre_core::{ActionDescriptor, ActionError, Value};
+use anvil_core::{ActionDescriptor, ActionError, Value};
 
 use super::memory::pilot;
 use super::{Env, action, list, object, prop, string, text};
@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn the_action_is_offered_to_the_interface_only() {
-        use arbitre_core::{Author, check_pilot};
+        use anvil_core::{Author, check_pilot};
         let a = &descriptors()[0];
         assert!(a.pilot_only);
         assert!(check_pilot(a, Author::UiUser).is_ok());
@@ -246,7 +246,7 @@ mod tests {
 
     #[test]
     fn suggest_is_offered_to_the_interface_only() {
-        use arbitre_core::{Author, check_pilot};
+        use anvil_core::{Author, check_pilot};
         let a = &descriptors()[1];
         assert_eq!(a.name, SUGGEST);
         assert!(a.pilot_only);

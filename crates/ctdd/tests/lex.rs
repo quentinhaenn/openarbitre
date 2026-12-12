@@ -1,4 +1,4 @@
-use arbitre_ctdd::lex::{Builtin, Decimal, Kw, Lit, Op, Tok, Token, lex};
+use anvil_ctdd::lex::{Builtin, Decimal, Kw, Lit, Op, Tok, Token, lex};
 
 fn tok(kind: Tok, line: u32, col: u32) -> Token {
     Token { kind, line, col }

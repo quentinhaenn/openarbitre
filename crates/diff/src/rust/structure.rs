@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use arbitre_codegraph::FileIndex;
+use anvil_codegraph::FileIndex;
 use toml_edit::{Document, Item, Table, TableLike};
 
 use super::{cargo, qname};

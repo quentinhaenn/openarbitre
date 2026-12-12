@@ -2,10 +2,10 @@
 
 use std::rc::Rc;
 
-use arbitre_core::*;
-use arbitre_plan::Plan;
-use arbitre_plan::agenda::{Agenda, AgendaError, Block, Event, Patch, Response, SimAgenda};
-use arbitre_plan::day::{self, Interval, calendar_day};
+use anvil_core::*;
+use anvil_plan::Plan;
+use anvil_plan::agenda::{Agenda, AgendaError, Block, Event, Patch, Response, SimAgenda};
+use anvil_plan::day::{self, Interval, calendar_day};
 
 /// 2026-01-15 (a Thursday) 00:00 UTC.
 const D0: i64 = 1_768_435_200_000;
@@ -267,7 +267,7 @@ fn block(key: &str, from_h: i64, to_h: i64) -> Block {
     }
 }
 
-fn own(sim: &SimAgenda) -> Vec<arbitre_plan::agenda::OwnBlock> {
+fn own(sim: &SimAgenda) -> Vec<anvil_plan::agenda::OwnBlock> {
     ready(sim.own_blocks(D0, D0 + 24 * H)).unwrap()
 }
 

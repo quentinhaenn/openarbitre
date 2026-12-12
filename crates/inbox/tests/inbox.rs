@@ -1,7 +1,7 @@
 //! ST-54 acceptance on the simulated store (story AC-1 to AC-5).
 
-use arbitre_core::*;
-use arbitre_inbox::Inbox;
+use anvil_core::*;
+use anvil_inbox::Inbox;
 
 /// 2026-01-15 14:05 UTC.
 const NOW: u64 = 1_768_485_900_000;

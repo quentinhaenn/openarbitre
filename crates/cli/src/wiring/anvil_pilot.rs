@@ -2,11 +2,11 @@
 //! (ST-A1 specs RG-STA1-6.1, 9.5; decisions D-6, Q1 (a), AMB-STA1-1). No surface offers them
 //! yet: the GUI (ST-21) does.
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Actor, Change, ItemOp, LocalChange, RecordId, StoredStatus,
     Value, apply_items, decode, encode, is_segment, is_snake, read_items,
 };
-use arbitre_plan::{is_plan_question, option_day, planned_change, today};
+use anvil_plan::{is_plan_question, option_day, planned_change, today};
 
 use super::{Env, action, ids, mutating, object, prop, string, text};
 use crate::store::{block_on, map_apply, map_item, wait};
@@ -42,7 +42,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 "changed",
                 "False if it already was so.",
                 true,
-                arbitre_core::Schema::Boolean,
+                anvil_core::Schema::Boolean,
             ),
         ]
     };
@@ -254,7 +254,7 @@ fn set_setting(key: &str, value: &str, env: &Env<'_>) -> Result<Value, ActionErr
         change: Change::field(key, encode(&value).as_bytes()),
         author: env.author,
     };
-    block_on(arbitre_core::Store::apply_local(
+    block_on(anvil_core::Store::apply_local(
         env.store,
         env.clock.now(),
         &[change],
@@ -265,7 +265,7 @@ fn set_setting(key: &str, value: &str, env: &Env<'_>) -> Result<Value, ActionErr
 
 #[cfg(test)]
 mod tests {
-    use arbitre_core::{
+    use anvil_core::{
         Actor, Author, ItemOp, ItemType, Recipient, RecordId, Store, StoredStatus, Write,
         apply_items, ready,
     };
@@ -275,7 +275,7 @@ mod tests {
     use crate::clock::SystemClock;
 
     struct Fx {
-        store: arbitre_sqlite::SqliteStore,
+        store: anvil_sqlite::SqliteStore,
         modules: Modules,
     }
 
@@ -296,7 +296,7 @@ mod tests {
                 clock: &SystemClock,
                 author: Author::UiUser,
                 modules: &self.modules,
-                principal: arbitre_core::Principal::Pilot,
+                principal: anvil_core::Principal::Pilot,
             }
         }
 
@@ -347,7 +347,7 @@ mod tests {
         }
 
         fn writes(&self) -> usize {
-            let all = ready(self.store.writes_since(arbitre_core::Position::START));
+            let all = ready(self.store.writes_since(anvil_core::Position::START));
             all.expect("writes").len()
         }
     }
@@ -557,7 +557,7 @@ mod tests {
         assert_eq!(text(&out, "item"), Some("x"));
         assert_eq!(text(&out, "planned"), Some(FUTURE));
         assert_eq!(planned(&f, "x").as_deref(), Some("\"2099-01-01\""));
-        let (items, _) = ready(arbitre_core::read_items(&f.store)).expect("items");
+        let (items, _) = ready(anvil_core::read_items(&f.store)).expect("items");
         let q = items
             .iter()
             .find(|i| i.id == "plan-q-urgent-d-x")
@@ -643,9 +643,9 @@ mod tests {
             .expect("declared");
         assert!(a.pilot_only && a.mutating);
         for author in [Author::CliUser, Author::Assistant] {
-            let e = arbitre_core::check_pilot(&a, author).unwrap_err();
+            let e = anvil_core::check_pilot(&a, author).unwrap_err();
             assert_eq!(e.id(), "pilot_only", "{author:?}");
         }
-        assert!(arbitre_core::check_pilot(&a, Author::UiUser).is_ok());
+        assert!(anvil_core::check_pilot(&a, Author::UiUser).is_ok());
     }
 }

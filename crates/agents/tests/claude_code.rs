@@ -1,8 +1,8 @@
 //! ST-38a T-7: the Claude Code adapter on recorded fixtures (R-1, R-2); no process is started.
 
-use arbitre_agents::adapters::claude_code::*;
-use arbitre_agents::launcher::{LaunchError, LaunchSpec, ReadError};
-use arbitre_agents::session::{State, map_observation};
+use anvil_agents::adapters::claude_code::*;
+use anvil_agents::launcher::{LaunchError, LaunchSpec, ReadError};
+use anvil_agents::session::{State, map_observation};
 
 fn fixture(name: &str) -> String {
     std::fs::read_to_string(format!(
@@ -65,16 +65,16 @@ fn keeps_what_the_tool_needs() {
 #[test]
 fn the_session_token_is_not_kept() {
     assert_eq!(
-        inherited_to_remove(&[("ARBITRE_SESSION_TOKEN", "z")]),
-        ["ARBITRE_SESSION_TOKEN"]
+        inherited_to_remove(&[("ANVIL_SESSION_TOKEN", "z")]),
+        ["ANVIL_SESSION_TOKEN"]
     );
 }
 
 #[test]
 fn still_removes_the_google_client_secret() {
     assert_eq!(
-        inherited_to_remove(&[("ARBITRE_GOOGLE_CLIENT_SECRET", "g")]),
-        ["ARBITRE_GOOGLE_CLIENT_SECRET"]
+        inherited_to_remove(&[("ANVIL_GOOGLE_CLIENT_SECRET", "g")]),
+        ["ANVIL_GOOGLE_CLIENT_SECRET"]
     );
 }
 
@@ -189,8 +189,8 @@ fn the_argument_vector_is_exact_and_never_carries_the_token() {
         settings_file: "/d/sessions/s-1/settings.json".into(),
         mcp_config: "/d/sessions/s-1/mcp.json".into(),
         env: vec![
-            ("ARBITRE_SESSION".into(), "s-1".into()),
-            ("ARBITRE_SESSION_TOKEN".into(), "SECRET-TOKEN".into()),
+            ("ANVIL_SESSION".into(), "s-1".into()),
+            ("ANVIL_SESSION_TOKEN".into(), "SECRET-TOKEN".into()),
         ],
         prompt: Some("--do it".into()),
         max_budget_usd: None,

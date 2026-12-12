@@ -1,7 +1,7 @@
 //! Signals, pure parts (specs RG-ST04-6.1, 6.2; plan P-7, T-6).
 mod support;
 
-use arbitre_core::*;
+use anvil_core::*;
 use jiff::tz::TimeZone;
 
 fn deposit(s: &SimStore, device: DeviceId, at: u64, source: &str, message: &str) -> RecordId {

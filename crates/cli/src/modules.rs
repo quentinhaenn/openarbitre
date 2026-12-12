@@ -1,10 +1,10 @@
 //! Toggleable modules: one `mod` line and one list line per module (ST-04 plan P-9).
-//! The foundation (`arbitre`) is not listed here: `wiring/arbitre.rs`.
+//! The foundation (`arbitre`) is not listed here: `wiring/anvil.rs`.
 
-use arbitre_core::{Catalog, CatalogError, Module};
-use arbitre_sqlite::SqliteStore;
+use anvil_core::{Catalog, CatalogError, Module};
+use anvil_sqlite::SqliteStore;
 
-#[path = "wiring/arbitre.rs"]
+#[path = "wiring/anvil.rs"]
 pub mod foundation;
 
 #[path = "wiring/agents.rs"]
@@ -69,7 +69,7 @@ pub fn all() -> Modules {
     #[cfg_attr(not(feature = "test-actions"), allow(unused_mut))]
     let mut all: Modules = vec![
         Box::new(agents::Agents::new(
-            arbitre_sources::git::Git,
+            anvil_sources::git::Git,
             envforge::EnvForge::new(FORGE_TIMEOUT_MS),
         )),
         Box::new(code::Code),
@@ -81,7 +81,7 @@ pub fn all() -> Modules {
         ))),
         // The capacity follows the calendar of the first connected account, if any (ST-10).
         Box::new(plan_with_calendar()),
-        Box::new(arbitre_inbox::Inbox),
+        Box::new(anvil_inbox::Inbox),
     ];
     #[cfg(feature = "test-actions")]
     all.extend(fake::modules());
@@ -90,13 +90,11 @@ pub fn all() -> Modules {
 
 /// The plan module and its calendar snapshot actions; one agenda shared by both (ST-180).
 fn plan_with_calendar() -> calendar_snapshot::PlanCalendar {
-    let agenda: Option<std::rc::Rc<dyn arbitre_plan::agenda::Agenda>> =
+    let agenda: Option<std::rc::Rc<dyn anvil_plan::agenda::Agenda>> =
         calendar::agenda().map(std::rc::Rc::from);
-    let plan = agenda
-        .clone()
-        .map_or_else(arbitre_plan::Plan::default, |a| {
-            arbitre_plan::Plan::with_agenda(Box::new(a))
-        });
+    let plan = agenda.clone().map_or_else(anvil_plan::Plan::default, |a| {
+        anvil_plan::Plan::with_agenda(Box::new(a))
+    });
     let plan = plan.with_environments(Box::new(foundation::item_environments));
     calendar_snapshot::PlanCalendar::new(plan, agenda)
 }

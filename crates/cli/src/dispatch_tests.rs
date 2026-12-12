@@ -1,7 +1,7 @@
 //! ST-107 T-2: the Dispatcher on a real store (CASE-107-5 to 107-11, plus the forecast's
 //! `plan.capacity.show` call). Test actions only: `arbitre.test.*`, `fake-a.*`.
 
-use arbitre_core::{
+use anvil_core::{
     ActionError, Author, Category, Change, LocalChange, Position, Principal, RecordId, Store, Value,
 };
 
@@ -11,7 +11,7 @@ use crate::modules::{self, Modules};
 use crate::store;
 
 struct Fx {
-    store: arbitre_sqlite::SqliteStore,
+    store: anvil_sqlite::SqliteStore,
     modules: Modules,
 }
 
@@ -286,7 +286,7 @@ fn forecast_capacity_call_passes_the_dispatcher() {
 // ---- ST-109: `refuse` and `prepare`, the one principal check and the one input path ----------
 
 mod st109 {
-    use arbitre_core::{ActionDescriptor, Principal, Value};
+    use anvil_core::{ActionDescriptor, Principal, Value};
 
     use super::{agent, obj, s};
     use crate::dispatch::{InputKind, PrepareError, prepare, refuse};
@@ -382,7 +382,7 @@ fn use_token() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         // SAFETY: the value never changes; only token-proving tests read it.
-        unsafe { std::env::set_var("ARBITRE_SESSION_TOKEN", TOKEN) };
+        unsafe { std::env::set_var("ANVIL_SESSION_TOKEN", TOKEN) };
     });
 }
 

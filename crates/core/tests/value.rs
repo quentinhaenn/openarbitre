@@ -5,8 +5,8 @@ mod support;
 
 use std::collections::BTreeMap;
 
-use arbitre_core::Value;
-use arbitre_core::{ActionError, Category, decode, document, encode, render};
+use anvil_core::Value;
+use anvil_core::{ActionError, Category, decode, document, encode, render};
 use proptest::prelude::*;
 use proptest::test_runner::{Config as ProptestConfig, RngSeed};
 use support::{obj, s};

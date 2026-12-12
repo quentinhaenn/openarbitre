@@ -6,9 +6,9 @@ use std::ffi::OsString;
 use std::io::Write;
 use std::process::{Command, Stdio};
 
-use arbitre_calendar::oauth::{self, Client, WAIT};
-use arbitre_calendar::{CalError, Curl, Google, system_now};
-use arbitre_core::Clock;
+use anvil_calendar::oauth::{self, Client, WAIT};
+use anvil_calendar::{CalError, Curl, Google, system_now};
+use anvil_core::Clock;
 
 use crate::clock::SystemClock;
 use crate::modules::calendar::{client, store};
@@ -44,7 +44,7 @@ fn go(args: &[&str]) -> Result<String, Failed> {
     }
 }
 
-fn connect(store: &arbitre_calendar::Store, rest: &[&str]) -> Result<String, Failed> {
+fn connect(store: &anvil_calendar::Store, rest: &[&str]) -> Result<String, Failed> {
     let (mut id, mut stdin_secret) = (None, false);
     let mut it = rest.iter();
     while let Some(a) = it.next() {
@@ -86,7 +86,7 @@ fn connect(store: &arbitre_calendar::Store, rest: &[&str]) -> Result<String, Fai
         let _ = std::io::stdout().flush();
         launch(
             &opener(
-                std::env::var_os("ARBITRE_OPEN"),
+                std::env::var_os("ANVIL_OPEN"),
                 cfg!(feature = "test-actions"),
             ),
             url,
@@ -97,7 +97,7 @@ fn connect(store: &arbitre_calendar::Store, rest: &[&str]) -> Result<String, Fai
         .map_err(|e| (1, format!("{}: {}", e.id(), e.hint())))
 }
 
-/// The program that opens a URL; `ARBITRE_OPEN` replaces it under `test-actions` only.
+/// The program that opens a URL; `ANVIL_OPEN` replaces it under `test-actions` only.
 pub(crate) fn opener(over: Option<OsString>, allowed: bool) -> OsString {
     match over {
         Some(b) if allowed => b,
@@ -115,7 +115,7 @@ pub(crate) fn launch(bin: &OsString, url: &str) {
         .status();
 }
 
-fn status(store: &arbitre_calendar::Store) -> Result<String, Failed> {
+fn status(store: &anvil_calendar::Store) -> Result<String, Failed> {
     let ids = store
         .list()
         .map_err(|_| (1, "the account list is unreadable".to_string()))?;
@@ -137,7 +137,7 @@ fn status(store: &arbitre_calendar::Store) -> Result<String, Failed> {
     );
     match google.events(now, now + STATUS_DAYS * 86_400_000) {
         Ok(events) => {
-            let n = |f: &dyn Fn(&arbitre_calendar::CalEvent) -> bool| {
+            let n = |f: &dyn Fn(&anvil_calendar::CalEvent) -> bool| {
                 events.iter().filter(|e| f(e)).count()
             };
             out += "agenda: read\n";
@@ -147,7 +147,7 @@ fn status(store: &arbitre_calendar::Store) -> Result<String, Failed> {
                 n(&|e| e.all_day),
                 n(&|e| e.free),
                 n(&|e| e.own),
-                n(&|e| e.response == arbitre_calendar::CalResponse::Declined),
+                n(&|e| e.response == anvil_calendar::CalResponse::Declined),
             );
             Ok(out)
         }
@@ -162,7 +162,7 @@ fn status(store: &arbitre_calendar::Store) -> Result<String, Failed> {
     }
 }
 
-fn disconnect(store: &arbitre_calendar::Store, rest: &[&str]) -> Result<String, Failed> {
+fn disconnect(store: &anvil_calendar::Store, rest: &[&str]) -> Result<String, Failed> {
     let account = match rest {
         [] => None,
         ["--account", id] => Some((*id).to_string()),

@@ -37,7 +37,7 @@ impl Ctx {
         };
         let mut c = on(&self.store, &[], &args);
         self.tick.set(self.tick.get() + 1);
-        c.env("ARBITRE_TEST_NOW", (NOW + self.tick.get()).to_string())
+        c.env("ANVIL_TEST_NOW", (NOW + self.tick.get()).to_string())
             .env("TZ", self.tz);
         run(&mut c)
     }
@@ -312,13 +312,9 @@ impl Ctx {
     /// A call carrying a session identity (an assistant), JSON mode.
     fn as_session(&self, args: &[&str]) -> Json {
         let args = [args, &["--json"]].concat();
-        let mut c = on(
-            &self.store,
-            &[("ARBITRE_SESSION".into(), "s1".into())],
-            &args,
-        );
+        let mut c = on(&self.store, &[("ANVIL_SESSION".into(), "s1".into())], &args);
         self.tick.set(self.tick.get() + 1);
-        c.env("ARBITRE_TEST_NOW", (NOW + self.tick.get()).to_string())
+        c.env("ANVIL_TEST_NOW", (NOW + self.tick.get()).to_string())
             .env("TZ", self.tz);
         let r = run(&mut c);
         assert_eq!(r.code, 0, "{}", r.stdout);

@@ -8,10 +8,10 @@ use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::task::{Context, Poll, Waker};
 
-use arbitre_core::{ActionError, ApplyError, Cause, Damage, StoreError};
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_core::{ActionError, ApplyError, Cause, Damage, StoreError};
+use anvil_sqlite::{Options, SqliteStore};
 
-/// Store file path: `flag` > non-empty `ARBITRE_STORE` > platform default (RG-ST03-5.1).
+/// Store file path: `flag` > non-empty `ANVIL_STORE` > platform default (RG-ST03-5.1).
 /// `env` reads a variable; `os` is `std::env::consts::OS` (no `cfg` here, plan P-13).
 /// Linux and other Unix: absolute `XDG_DATA_HOME`, else `HOME/.local/share`; macOS:
 /// `HOME/Library/Application Support`; `windows` or no usable `HOME` → `no_default_store`.
@@ -24,13 +24,13 @@ pub fn location(
         return Ok(PathBuf::from(f));
     }
     let set = |k: &str| env(k).filter(|v| !v.is_empty());
-    if let Some(p) = set("ARBITRE_STORE") {
+    if let Some(p) = set("ANVIL_STORE") {
         return Ok(PathBuf::from(p));
     }
     let no_default = || {
         ActionError::tool_error(
             "no_default_store",
-            "no store location: pass --store or set ARBITRE_STORE",
+            "no store location: pass --store or set ANVIL_STORE",
         )
     };
     let home = set("HOME").map(PathBuf::from);
@@ -121,10 +121,10 @@ pub fn map_apply(e: ApplyError) -> ActionError {
 }
 
 /// `ItemApplyError` → the op's own refusal, or `map_apply`.
-pub fn map_item(e: arbitre_core::ItemApplyError) -> ActionError {
+pub fn map_item(e: anvil_core::ItemApplyError) -> ActionError {
     match e {
-        arbitre_core::ItemApplyError::Refused(e) => e,
-        arbitre_core::ItemApplyError::Apply(a) => map_apply(a),
+        anvil_core::ItemApplyError::Refused(e) => e,
+        anvil_core::ItemApplyError::Apply(a) => map_apply(a),
     }
 }
 
@@ -149,7 +149,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use arbitre_core::{Category, Rejection};
+    use anvil_core::{Category, Rejection};
 
     use super::*;
 
@@ -184,7 +184,7 @@ mod tests {
 
     #[test]
     fn flag_beats_env_beats_default() {
-        let vars = [("ARBITRE_STORE", "/e/a.db"), ("HOME", "/h")];
+        let vars = [("ANVIL_STORE", "/e/a.db"), ("HOME", "/h")];
         assert_eq!(
             location(Some(OsStr::new("b.db")), env(&vars), "linux").unwrap(),
             PathBuf::from("b.db")
@@ -197,7 +197,7 @@ mod tests {
     #[test]
     fn empty_env_ignored() {
         assert_eq!(
-            at("linux", &[("ARBITRE_STORE", ""), ("HOME", "/h")]).unwrap(),
+            at("linux", &[("ANVIL_STORE", ""), ("HOME", "/h")]).unwrap(),
             PathBuf::from("/h/.local/share/arbitre/arbitre.db")
         );
     }

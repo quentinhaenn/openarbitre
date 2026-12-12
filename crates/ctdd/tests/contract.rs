@@ -1,7 +1,7 @@
 //! ST-163 T-3: the compiled contract and `untested` (red until the coder).
-use arbitre_ctdd::contract::{Change, Contract, RuleChange, compile_contract, untested};
-use arbitre_ctdd::lock::Sealed;
-use arbitre_ctdd::spec::{Spec, SpecRule};
+use anvil_ctdd::contract::{Change, Contract, RuleChange, compile_contract, untested};
+use anvil_ctdd::lock::Sealed;
+use anvil_ctdd::spec::{Spec, SpecRule};
 
 fn rule(id: &str, hash: &str, resolves: &[&str], checks: &[&str]) -> SpecRule {
     SpecRule {

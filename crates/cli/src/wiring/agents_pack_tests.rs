@@ -4,8 +4,8 @@
 
 use std::cell::RefCell;
 
-use arbitre_agents::pack::Pack;
-use arbitre_ctdd::lock::{Lock, Sealed};
+use anvil_agents::pack::Pack;
+use anvil_ctdd::lock::{Lock, Sealed};
 
 use super::*;
 

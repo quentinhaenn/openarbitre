@@ -1,7 +1,7 @@
 //! ST-38a T-1: the pure session rules, with literal values (specs RG-ST38a-1.x to 3.1).
 
-use arbitre_agents::launcher::{Capability, Observation, ReadError, SimLauncher};
-use arbitre_agents::session::*;
+use anvil_agents::launcher::{Capability, Observation, ReadError, SimLauncher};
+use anvil_agents::session::*;
 use proptest::prelude::*;
 
 const ALL: [State; 6] = [
@@ -241,7 +241,7 @@ fn a_missing_capability_marks_its_rule_watched_with_a_reason() {
     use Capability::*;
     // nothing lacks but `ReplyToBusy`, which no launcher has (ST-38b RG-ST38b-3.8)
     let sim_all = SimLauncher::new();
-    let all = arbitre_agents::launcher::Launcher::capabilities(&sim_all);
+    let all = anvil_agents::launcher::Launcher::capabilities(&sim_all);
     let busy = watched_rules(&all, false, false);
     assert_eq!(
         busy.iter().map(|w| w.rule).collect::<Vec<_>>(),

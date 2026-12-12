@@ -9,7 +9,7 @@ inputs:
     default: "."
 outputs:
   exit-code:
-    description: Exit code of `arbitre diff check` (0 pass, 1 check failed, 3 tool error).
+    description: Exit code of `anvil diff check` (0 pass, 1 check failed, 3 tool error).
     value: ${{ steps.check.outputs.exit-code }}
 runs:
   using: composite
@@ -23,20 +23,20 @@ runs:
         set -euo pipefail
         cd "$GITHUB_ACTION_PATH"
         rustup toolchain install --profile minimal
-        cargo build --release --locked -p arbitre
-        echo "ARBITRE_BIN=$CARGO_TARGET_DIR/release/arbitre" >> "$GITHUB_ENV"
+        cargo build --release --locked -p anvil
+        echo "ANVIL_BIN=$CARGO_TARGET_DIR/release/anvil" >> "$GITHUB_ENV"
     - name: enable the diff module
       shell: bash
       env:
-        ARBITRE_STORE: ${{ runner.temp }}/arbitre-store
+        ANVIL_STORE: ${{ runner.temp }}/arbitre-store
       run: |
         set -euo pipefail
-        "$ARBITRE_BIN" module enable --module diff
+        "$ANVIL_BIN" module enable --module diff
     - name: diff check
       id: check
       shell: bash
       env:
-        ARBITRE_STORE: ${{ runner.temp }}/arbitre-store
+        ANVIL_STORE: ${{ runner.temp }}/arbitre-store
         BASE: ${{ inputs.base }}
         WORKDIR: ${{ inputs.working-directory }}
       run: |
@@ -49,9 +49,9 @@ runs:
         else
           echo "::notice::no base revision: weakened invariants are not detected"
         fi
-        json=$("$ARBITRE_BIN" "${args[@]}" --json)
+        json=$("$ANVIL_BIN" "${args[@]}" --json)
         code=$?
         printf '%s\n' "$json" | jq -r -f "$GITHUB_ACTION_PATH/action/annotate.jq" || true
-        "$ARBITRE_BIN" "${args[@]}"
+        "$ANVIL_BIN" "${args[@]}"
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"
         exit "$code"

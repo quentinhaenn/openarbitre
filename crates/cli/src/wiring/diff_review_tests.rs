@@ -1,10 +1,10 @@
 //! ST-149 T-2, T-3: `diff.review` records the pilot's judgement of one decision; `diff.summary`
 //! resolves it. The stored summary stands in for the clone (`diff.summary` reads it first).
 
-use arbitre_core::{ActionError, Author, Context, Module, ModuleStore, RecordId, SimClock, Store};
-use arbitre_diff::extract::{Category, Coverage, Risk};
-use arbitre_diff::summary::{Summary, SummaryDecision};
-use arbitre_diff::verdict::{Review, State, key};
+use anvil_core::{ActionError, Author, Context, Module, ModuleStore, RecordId, SimClock, Store};
+use anvil_diff::extract::{Category, Coverage, Risk};
+use anvil_diff::summary::{Summary, SummaryDecision};
+use anvil_diff::verdict::{Review, State, key};
 
 use super::*;
 use crate::store::{block_on, wait};
@@ -51,7 +51,7 @@ fn digest_of(s: &Summary, id: &str) -> String {
 }
 
 struct Fx {
-    store: arbitre_sqlite::SqliteStore,
+    store: anvil_sqlite::SqliteStore,
     clock: SimClock,
 }
 
@@ -76,7 +76,7 @@ fn obj(kv: &[(&str, &str)]) -> Value {
 }
 
 impl Fx {
-    fn view(&self) -> ModuleStore<'_, arbitre_sqlite::SqliteStore> {
+    fn view(&self) -> ModuleStore<'_, anvil_sqlite::SqliteStore> {
         ModuleStore::new(&self.store, "diff", Author::UiUser, &self.clock)
     }
 
@@ -92,9 +92,9 @@ impl Fx {
             clock: &self.clock,
             store: self.view(),
             ai: None,
-            principal: arbitre_core::Principal::Pilot,
+            principal: anvil_core::Principal::Pilot,
         };
-        block_on(Module::<arbitre_sqlite::SqliteStore>::execute(
+        block_on(Module::<anvil_sqlite::SqliteStore>::execute(
             &Diff, action, input, &ctx,
         ))
         .expect("store")
@@ -280,7 +280,7 @@ fn last_review_wins() {
 
 #[test]
 fn diff_review_is_pilot_only_and_mutating() {
-    let all = <Diff as Module<arbitre_sqlite::SqliteStore>>::actions(&Diff);
+    let all = <Diff as Module<anvil_sqlite::SqliteStore>>::actions(&Diff);
     let d = all
         .iter()
         .find(|a| a.name == "diff.review")

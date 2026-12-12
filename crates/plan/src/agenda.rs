@@ -3,7 +3,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use arbitre_core::LocalBoxFuture;
+use anvil_core::LocalBoxFuture;
 
 /// Why an agenda call failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,7 +186,7 @@ mod sim {
     use alloc::vec::Vec;
     use core::cell::RefCell;
 
-    use arbitre_core::LocalBoxFuture;
+    use anvil_core::LocalBoxFuture;
 
     use super::{Agenda, AgendaError, Block, Event, OwnBlock, Patch, Response};
 

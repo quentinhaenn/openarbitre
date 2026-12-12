@@ -305,7 +305,7 @@ fn dogfooding_on_the_checkout() {
     }
     assert!(
         nc.iter()
-            .all(|p| arbitre_diff::check::KNOWN.contains(&p.rsplit('.').next().unwrap()))
+            .all(|p| anvil_diff::check::KNOWN.contains(&p.rsplit('.').next().unwrap()))
     );
 }
 /// ST-23: one violation of each new family, JSON fields, exit 1.

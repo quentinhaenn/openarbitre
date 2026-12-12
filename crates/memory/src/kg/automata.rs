@@ -3,7 +3,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 
-use arbitre_core::Dir;
+use anvil_core::Dir;
 
 use super::tbox::{Class, Rel};
 

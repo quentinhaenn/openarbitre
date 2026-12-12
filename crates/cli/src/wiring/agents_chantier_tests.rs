@@ -5,54 +5,54 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use arbitre_agents::adapters::docker::SimDocker;
-use arbitre_agents::chantier::{Chantier, End, Spec, State as P, builtin_full, encode_specs};
-use arbitre_agents::exec::Executing;
-use arbitre_agents::launcher::{Capability, Mode, SimLauncher};
-use arbitre_core::{
+use anvil_agents::adapters::docker::SimDocker;
+use anvil_agents::chantier::{Chantier, End, Spec, State as P, builtin_full, encode_specs};
+use anvil_agents::exec::Executing;
+use anvil_agents::launcher::{Capability, Mode, SimLauncher};
+use anvil_core::{
     Author, LocalBoxFuture, Module, ModuleStore, Problem, RecordId, SimClock, SimForge, SimRepo,
     check_pilot,
 };
 
 use super::*;
 use crate::store::block_on;
-use arbitre_core::Repo as _;
+use anvil_core::Repo as _;
 
 /// The forge a test keeps a handle on (the module owns a box).
 pub(crate) struct Shared(pub Rc<SimForge>);
 
-impl arbitre_core::Forge for Shared {
+impl anvil_core::Forge for Shared {
     fn read<'a>(
         &'a self,
-        kind: arbitre_core::ForgeKind,
+        kind: anvil_core::ForgeKind,
         locator: &'a str,
-    ) -> LocalBoxFuture<'a, Result<arbitre_core::ForgeObject, arbitre_core::PortError>> {
+    ) -> LocalBoxFuture<'a, Result<anvil_core::ForgeObject, anvil_core::PortError>> {
         self.0.read(kind, locator)
     }
 }
 
 pub(crate) struct Fx {
     pub dir: PathBuf,
-    pub store: arbitre_sqlite::SqliteStore,
+    pub store: anvil_sqlite::SqliteStore,
     pub clock: SimClock,
     pub agents: Agents<SimRepo>,
     pub forge: Rc<SimForge>,
     pub docker: SimDocker,
     pub sim: SimLauncher,
     /// The registry the calls see (ST-134); empty until a test sets it.
-    pub projects: Vec<arbitre_core::ProjectRef>,
+    pub projects: Vec<anvil_core::ProjectRef>,
     /// Repositories the calls named: owned by project `p` while `projects` is empty.
     pub seen: std::cell::RefCell<std::collections::BTreeSet<String>>,
 }
 
 /// A registry of one project `p` owning `repos` (leaked: a test's context borrows it).
-pub(crate) fn one_world(repos: Vec<String>) -> &'static [arbitre_core::ProjectRef] {
+pub(crate) fn one_world(repos: Vec<String>) -> &'static [anvil_core::ProjectRef] {
     one_named("p", repos)
 }
 
 /// `one_world` under the name `name`.
-pub(crate) fn one_named(name: &str, repos: Vec<String>) -> &'static [arbitre_core::ProjectRef] {
-    let p = arbitre_core::ProjectRef {
+pub(crate) fn one_named(name: &str, repos: Vec<String>) -> &'static [anvil_core::ProjectRef] {
+    let p = anvil_core::ProjectRef {
         name: name.into(),
         repos,
     };
@@ -139,7 +139,7 @@ pub(crate) fn refused<T: std::fmt::Debug>(r: Result<T, ActionError>) -> String {
 }
 
 impl Fx {
-    pub fn ctx(&self, caller: Option<&str>) -> Context<'_, arbitre_sqlite::SqliteStore> {
+    pub fn ctx(&self, caller: Option<&str>) -> Context<'_, anvil_sqlite::SqliteStore> {
         self.clock.advance(1);
         let author = Author::UiUser;
         let projects = if self.projects.is_empty() {
@@ -154,10 +154,10 @@ impl Fx {
             store: ModuleStore::new(&self.store, "agents", author, &self.clock),
             ai: None,
             principal: match caller {
-                Some(c) => arbitre_core::Principal::Agent {
+                Some(c) => anvil_core::Principal::Agent {
                     session: Some(c.into()),
                 },
-                None => arbitre_core::Principal::Pilot,
+                None => anvil_core::Principal::Pilot,
             },
         }
     }
@@ -201,11 +201,11 @@ impl Fx {
 
     /// The key of `id`: its record under project `p` when one exists, else the bare name.
     pub fn at(&self, cat: &str, id: &str) -> String {
-        let k = arbitre_agents::key::scoped("p", id);
+        let k = anvil_agents::key::scoped("p", id);
         let view = ModuleStore::new(&self.store, "agents", Author::UiUser, &self.clock);
         let scoped = block_on(view.state(cat, &k)).ok().and_then(|r| r.ok());
         match scoped {
-            Some(Some(st)) if st.status == arbitre_core::Status::Present => k,
+            Some(Some(st)) if st.status == anvil_core::Status::Present => k,
             _ => id.to_string(),
         }
     }
@@ -278,7 +278,7 @@ impl Fx {
     /// The copy directory of session `s` of `c` in this one-project world.
     pub fn wt(&self, c: &str, s: &str) -> PathBuf {
         let data = self.dir.to_string_lossy();
-        PathBuf::from(arbitre_agents::session::scoped_copy_path(&data, "p", c, s))
+        PathBuf::from(anvil_agents::session::scoped_copy_path(&data, "p", c, s))
     }
 
     /// The repository of work item `c` (`/r` before it has a record).
@@ -388,7 +388,7 @@ fn a_corrupt_stored_cycle_gives_the_builtin_and_a_problem_row_7() {
     let records = vec![("cycle".to_string(), "default".to_string())];
     let view = ModuleStore::new(&f.store, "agents", Author::UiUser, &f.clock);
     let run: LocalBoxFuture<'_, _> =
-        Module::<arbitre_sqlite::SqliteStore>::revalidate(&f.agents, &records, &view);
+        Module::<anvil_sqlite::SqliteStore>::revalidate(&f.agents, &records, &view);
     let problems: Vec<Problem> = block_on(run).unwrap().unwrap();
     assert_eq!(problems.len(), 1);
     assert_eq!(problems[0].id, "phase_cycle_invalid");
@@ -470,7 +470,7 @@ fn validate_opens_the_next_phase_and_back_reopens_rows_13_15() {
 #[test]
 fn the_pilot_actions_are_pilot_only_and_absent_from_sessions_row_17() {
     let f = fx("pilot-only");
-    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&f.agents);
+    let all = Module::<anvil_sqlite::SqliteStore>::actions(&f.agents);
     for n in [DECIDE, REOPEN, AMEND, CYCLE_SET] {
         let a = all.iter().find(|a| a.name == n).expect(n);
         assert!(a.pilot_only && a.mutating, "{n}");
@@ -583,7 +583,7 @@ fn a_corrupted_phases_field_is_a_tool_error_and_a_problem_never_a_panic() {
     let records = vec![(CAT.to_string(), f.at(CAT, "c"))];
     let view = ModuleStore::new(&f.store, "agents", Author::UiUser, &f.clock);
     let run: LocalBoxFuture<'_, _> =
-        Module::<arbitre_sqlite::SqliteStore>::revalidate(&f.agents, &records, &view);
+        Module::<anvil_sqlite::SqliteStore>::revalidate(&f.agents, &records, &view);
     let problems = block_on(run).unwrap().unwrap();
     assert_eq!(problems[0].id, "chantier_record_invalid");
 }
@@ -623,7 +623,7 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
     };
     let keys: Vec<&str> = p.keys().map(String::as_str).collect();
     assert_eq!(keys, ["name", "pilot", "roles", "round", "state"]);
-    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&f.agents);
+    let all = Module::<anvil_sqlite::SqliteStore>::actions(&f.agents);
     let d = all.iter().find(|a| a.name == SHOW).unwrap();
     let Schema::Object(props) = &d.output else {
         panic!("an object schema")
@@ -666,7 +666,7 @@ impl Fx {
     }
 
     fn marked(&self, c: &str, s: &str) -> String {
-        arbitre_agents::session::scoped_copy_path(&self.dir.to_string_lossy(), "p", c, s)
+        anvil_agents::session::scoped_copy_path(&self.dir.to_string_lossy(), "p", c, s)
     }
 }
 
@@ -1093,7 +1093,7 @@ fn the_sheet_inputs_are_optional_and_the_action_stays_pilot_only() {
     let f = fx_builtin("sheet-session");
     f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
     // and the action stays pilot-only for every other author
-    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&f.agents);
+    let all = Module::<anvil_sqlite::SqliteStore>::actions(&f.agents);
     let a = all.iter().find(|a| a.name == DECIDE).unwrap();
     for who in [Author::CliUser, Author::Assistant, Author::System] {
         assert_eq!(check_pilot(a, who).unwrap_err().id(), "pilot_only");
@@ -1526,7 +1526,7 @@ fn a_session_cannot_launch_the_next_phase_by_itself() {
     f.submit_as("s-1").unwrap();
     assert_eq!(f.sim.launched().len(), 0);
     assert_eq!(f.get("st-9").phases[0].state, P::ToValidate);
-    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&f.agents);
+    let all = Module::<anvil_sqlite::SqliteStore>::actions(&f.agents);
     for name in [DECIDE, REOPEN] {
         let a = all.iter().find(|a| a.name == name).unwrap();
         for who in [Author::CliUser, Author::Assistant, Author::System] {
@@ -1728,7 +1728,7 @@ fn extend_cap_goes_with_resume_or_back_only_and_never_with_a_session() {
         ("extend_cap", "true"),
     ];
     assert_eq!(refused(f.run(DECIDE, &kv, &[])), "phase_invalid");
-    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&f.agents);
+    let all = Module::<anvil_sqlite::SqliteStore>::actions(&f.agents);
     let a = all.iter().find(|a| a.name == DECIDE).unwrap();
     for who in [Author::CliUser, Author::Assistant, Author::System] {
         assert_eq!(check_pilot(a, who).unwrap_err().id(), "pilot_only");
@@ -1740,8 +1740,8 @@ fn extend_cap_goes_with_resume_or_back_only_and_never_with_a_session() {
 mod lock {
     use super::super::{code_violations, lock_from_json, seal_skeleton, store_lock};
     use super::{git, rev};
-    use arbitre_codegraph::{extract_rust, rust::items::sha256_hex};
-    use arbitre_ctdd::lock::{Kind, Lock, Ran, RunResult, Sealed, Violation};
+    use anvil_codegraph::{extract_rust, rust::items::sha256_hex};
+    use anvil_ctdd::lock::{Kind, Lock, Ran, RunResult, Sealed, Violation};
     use std::path::{Path, PathBuf};
 
     const LAW: &str = include_str!("../../../ctdd/tests/laws/pricing.law");
@@ -1931,8 +1931,8 @@ mod lock {
 
 // ---- ST-138: router inputs (T-4), launch wiring (T-5), tier settings (T-2) ----
 
-fn entry(kind: &str, phase: &str, by: &str) -> arbitre_agents::chantier::Entry {
-    arbitre_agents::chantier::Entry {
+fn entry(kind: &str, phase: &str, by: &str) -> anvil_agents::chantier::Entry {
+    anvil_agents::chantier::Entry {
         at: 1,
         kind: kind.into(),
         phase: phase.into(),
@@ -2481,7 +2481,7 @@ fn at_92_percent_an_agent_launch_is_refused_quota_reserved_and_the_pilot_still_l
     // the local command line is a pilot gesture too
     f.clock.advance(1);
     let mut ctx = f.ctx(None);
-    ctx.principal = arbitre_core::Principal::LocalCli;
+    ctx.principal = anvil_core::Principal::LocalCli;
     let root = f.root();
     let kv = [
         ("chantier", "st-9"),
@@ -2610,7 +2610,7 @@ fn tier_set_refuses_a_bad_model_a_bad_effort_and_a_tier_outside_one_to_three() {
     assert_eq!(refused(f.tier_set(1, "opus", "max2")), "effort_invalid");
     // a refusal stores nothing, and a valid call does
     f.tier_set(3, "sonnet", "low").unwrap();
-    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&f.agents);
+    let all = Module::<anvil_sqlite::SqliteStore>::actions(&f.agents);
     let tier = all
         .iter()
         .find(|a| a.name == "agents.settings.tier")
@@ -2622,7 +2622,7 @@ fn tier_set_refuses_a_bad_model_a_bad_effort_and_a_tier_outside_one_to_three() {
             ("effort", Value::Str("low".into())),
         ]);
         assert!(
-            arbitre_core::conforms(&tier.input, &input).is_err(),
+            anvil_core::conforms(&tier.input, &input).is_err(),
             "tier {bad}"
         );
     }
@@ -2630,7 +2630,7 @@ fn tier_set_refuses_a_bad_model_a_bad_effort_and_a_tier_outside_one_to_three() {
 
 #[test]
 fn tier_set_is_pilot_only() {
-    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&fx_builtin("tier-pilot").agents);
+    let all = Module::<anvil_sqlite::SqliteStore>::actions(&fx_builtin("tier-pilot").agents);
     for name in ["agents.settings.tier", "agents.role.unset"] {
         let a = all.iter().find(|a| a.name == name).unwrap();
         for who in [Author::CliUser, Author::Assistant, Author::System] {
@@ -2693,7 +2693,7 @@ fn memory_block(id: &str, statement: &str) -> String {
 }
 
 fn with_memory_line(prompt: &str) -> String {
-    format!("{prompt}\n\n{}", arbitre_agents::session::MEMORY_LINE)
+    format!("{prompt}\n\n{}", anvil_agents::session::MEMORY_LINE)
 }
 
 impl Fx {
@@ -2744,7 +2744,7 @@ impl Fx {
     fn memory_call(&self, name: &str, input: Value) -> Value {
         let store = crate::store::open(&self.dir.join("arbitre.db")).expect("memory store");
         let modules = crate::modules::all();
-        let who = arbitre_core::Principal::Pilot;
+        let who = anvil_core::Principal::Pilot;
         crate::dispatch::Dispatcher {
             modules: &modules,
             store: &store,

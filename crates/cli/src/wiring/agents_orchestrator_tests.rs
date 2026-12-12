@@ -5,8 +5,8 @@
 
 use std::path::PathBuf;
 
-use arbitre_agents::launcher::{Capability, Mode, SimLauncher};
-use arbitre_core::{Author, LocalBoxFuture, Module, ModuleStore, SimClock, SimForge, SimRepo};
+use anvil_agents::launcher::{Capability, Mode, SimLauncher};
+use anvil_core::{Author, LocalBoxFuture, Module, ModuleStore, SimClock, SimForge, SimRepo};
 
 use super::session::{caller_with, token_digest};
 use super::*;
@@ -14,7 +14,7 @@ use crate::store::block_on;
 
 struct O {
     dir: PathBuf,
-    store: arbitre_sqlite::SqliteStore,
+    store: anvil_sqlite::SqliteStore,
     clock: SimClock,
     sim: SimLauncher,
     agents: Agents<SimRepo>,
@@ -82,7 +82,7 @@ fn refused<T: std::fmt::Debug>(r: Result<T, ActionError>) -> String {
 }
 
 impl O {
-    fn ctx(&self) -> Context<'_, arbitre_sqlite::SqliteStore> {
+    fn ctx(&self) -> Context<'_, anvil_sqlite::SqliteStore> {
         self.clock.advance(1);
         let author = Author::UiUser;
         Context {
@@ -91,7 +91,7 @@ impl O {
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", author, &self.clock),
             ai: None,
-            principal: arbitre_core::Principal::Pilot,
+            principal: anvil_core::Principal::Pilot,
         }
     }
 
@@ -146,7 +146,7 @@ impl O {
         let mut v: Vec<String> = rows
             .expect("loads")
             .into_iter()
-            .filter(|(_, st)| st.status == arbitre_core::Status::Present)
+            .filter(|(_, st)| st.status == anvil_core::Status::Present)
             .map(|(id, _)| id)
             .collect();
         v.sort();
@@ -159,7 +159,7 @@ impl O {
         let env = specs.iter().flat_map(|s| s.env.iter()).collect::<Vec<_>>();
         let i = env
             .iter()
-            .position(|(k, v)| k == "ARBITRE_SESSION" && v == session)
+            .position(|(k, v)| k == "ANVIL_SESSION" && v == session)
             .expect("a launch of that session");
         env[i + 1].1.clone()
     }
@@ -211,7 +211,7 @@ impl O {
     fn hand_over(&self, chantier: &str) {
         use super::super::chantier::{load, writes};
         let ctx = self.ctx();
-        let key = arbitre_agents::key::scoped("p", chantier);
+        let key = anvil_agents::key::scoped("p", chantier);
         let Some(st) = block_on(load(&ctx.store, &key)).unwrap().unwrap() else {
             return;
         };
@@ -336,7 +336,7 @@ fn two_starts_at_once_leave_one_session_row_6() {
                 clock: &clock,
                 store: ModuleStore::new(&store, "agents", author, &clock),
                 ai: None,
-                principal: arbitre_core::Principal::Pilot,
+                principal: anvil_core::Principal::Pilot,
             };
             b.wait();
             let input = val(&[("project", ACME), ("repo", "/r")]);
@@ -357,7 +357,7 @@ fn two_starts_at_once_leave_one_session_row_6() {
 
 #[test]
 fn only_the_pilot_has_start_retire_and_thread() {
-    let d = Module::<arbitre_sqlite::SqliteStore>::actions(&o("catalogue").agents);
+    let d = Module::<anvil_sqlite::SqliteStore>::actions(&o("catalogue").agents);
     let pilot_only = |n: &str| d.iter().find(|a| a.name == n).expect(n).pilot_only;
     assert!(pilot_only("agents.orchestrator.start"));
     assert!(pilot_only("agents.orchestrator.retire"));
@@ -460,7 +460,7 @@ fn no_phase_and_no_cap_apply_to_it_and_it_counts_for_no_work_item_rows_10_11() {
     assert_eq!(refused(f.story("alpha")), "session_cap_reached");
     let id = f.started(ACME);
     assert_eq!(f.field("session", &id, "role"), "orchestrator");
-    let alpha = arbitre_agents::key::scoped("p", "alpha");
+    let alpha = anvil_agents::key::scoped("p", "alpha");
     assert_eq!(f.ids("chantier"), [alpha], "only the story has a record");
     // it is in no story's count: one more place in another work item
     f.story("beta").unwrap();
@@ -1064,11 +1064,11 @@ fn a_refused_stop_leaves_the_record_unreleased_row_74() {
         ],
     );
     let ctx = f.ctx();
-    let op = arbitre_core::ItemOp::Create {
+    let op = anvil_core::ItemOp::Create {
         id: Some("g-1".into()),
-        kind: arbitre_core::ItemType::Gesture,
+        kind: anvil_core::ItemType::Gesture,
         title: "g".into(),
-        recipient: arbitre_core::Recipient::Pilot,
+        recipient: anvil_core::Recipient::Pilot,
         origin_object: None,
         parent: None,
         due: None,

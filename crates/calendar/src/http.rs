@@ -53,11 +53,11 @@ pub struct Curl {
 
 impl Curl {
     /// `/usr/bin/curl` on macOS (never a `PATH` lookup: it would receive the secrets), else
-    /// `curl`; `ARBITRE_CURL` replaces it under `test-actions` only.
+    /// `curl`; `ANVIL_CURL` replaces it under `test-actions` only.
     pub fn system() -> Self {
         Self {
             bin: resolve(
-                std::env::var_os("ARBITRE_CURL"),
+                std::env::var_os("ANVIL_CURL"),
                 cfg!(feature = "test-actions"),
             ),
         }

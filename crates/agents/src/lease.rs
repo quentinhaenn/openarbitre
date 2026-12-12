@@ -70,14 +70,14 @@ pub struct Launch<'a> {
 
 impl Taken {
     /// Starts `sh -c <command>` in a new process group with stdin closed and output in the
-    /// lease file; the environment is this process's minus `ARBITRE_*`. The lock then lives
+    /// lease file; the environment is this process's minus `ANVIL_*`. The lock then lives
     /// in the command only: this process holds nothing, so the lease is the group's.
     pub fn launch(self, l: &Launch) -> std::io::Result<Running> {
         writeln!(&self.file, "--- run {} ---", l.started)?;
         let mut cmd = Command::new("sh");
         cmd.arg("-c").arg(l.command).current_dir(l.cwd);
         for (k, _) in std::env::vars_os() {
-            if k.to_string_lossy().starts_with("ARBITRE_") {
+            if k.to_string_lossy().starts_with("ANVIL_") {
                 cmd.env_remove(k);
             }
         }

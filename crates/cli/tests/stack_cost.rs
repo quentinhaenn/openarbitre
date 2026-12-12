@@ -1,11 +1,11 @@
 //! ST-06 T-10: wall time of `plan list` and `plan now` on 1,000 items through the SQLite adapter
-//! (RG-ST06-G.2). Run by hand: `cargo test --release -p arbitre --test stack_cost -- --ignored --nocapture`.
+//! (RG-ST06-G.2). Run by hand: `cargo test --release -p anvil --test stack_cost -- --ignored --nocapture`.
 
 use std::time::Instant;
 
-use arbitre_core::*;
-use arbitre_plan::Plan;
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_core::*;
+use anvil_plan::Plan;
+use anvil_sqlite::{Options, SqliteStore};
 
 #[test]
 #[ignore = "ST-06 T-10: local measurement, prints the times; run by hand"]

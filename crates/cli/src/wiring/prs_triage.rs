@@ -3,10 +3,10 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use arbitre_core::{Author, Clock, ModuleStore, Value};
-use arbitre_diff::zones::{Zone, Zones, declared_zone};
-use arbitre_prs::triage::{self, Key};
-use arbitre_sqlite::SqliteStore;
+use anvil_core::{Author, Clock, ModuleStore, Value};
+use anvil_diff::zones::{Zone, Zones, declared_zone};
+use anvil_prs::triage::{self, Key};
+use anvil_sqlite::SqliteStore;
 
 use super::diff::{clone_of, decision_count};
 use crate::cli::Outcome;
@@ -69,7 +69,7 @@ struct Seen {
 impl Seen {
     /// The zones of the base tree of the row, from the registered clone of its repository.
     fn zones(&mut self, view: &ModuleStore<'_, SqliteStore>, row: &Row) -> Option<&Zones> {
-        let (owner, repo, _) = arbitre_prs::parse_locator(text(row, "locator"))?;
+        let (owner, repo, _) = anvil_prs::parse_locator(text(row, "locator"))?;
         let id = format!("{owner}/{repo}");
         let root = self.clones.entry(id.clone()).or_insert_with(|| {
             block_on(clone_of(view, owner, repo))
@@ -80,7 +80,7 @@ impl Seen {
         let root = root.as_deref()?;
         self.zones
             .entry((id, base.to_string()))
-            .or_insert_with(|| arbitre_diff::base_zones(root, base))
+            .or_insert_with(|| anvil_diff::base_zones(root, base))
             .as_ref()
     }
 }

@@ -1,6 +1,6 @@
 mod common;
-use arbitre_ctdd::Diagnostic;
-use arbitre_ctdd::sort::{Sort, Sorts, infer};
+use anvil_ctdd::Diagnostic;
+use anvil_ctdd::sort::{Sort, Sorts, infer};
 use common::law;
 use std::collections::BTreeSet;
 

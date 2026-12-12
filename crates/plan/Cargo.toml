@@ -1,48 +1,48 @@
 [package]
-name = "arbitre-plan"
+name = "anvil-plan"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-arbitre-core = { version = "0.1.0", path = "../core" }
+anvil-core = { version = "0.1.0", path = "../core" }
 jiff = { workspace = true, features = ["alloc"] }
 
 [features]
 sim = []
 
 [dev-dependencies]
-arbitre-core = { version = "0.1.0", path = "../core", features = ["sim"] }
+anvil-core = { version = "0.1.0", path = "../core", features = ["sim"] }
 
 [[test]]
 name = "plan"
-required-features = ["arbitre-core/sim"]
+required-features = ["anvil-core/sim"]
 
 [[test]]
 name = "props"
-required-features = ["arbitre-core/sim"]
+required-features = ["anvil-core/sim"]
 
 [[test]]
 name = "agenda"
-required-features = ["arbitre-core/sim", "sim"]
+required-features = ["anvil-core/sim", "sim"]
 
 [[test]]
 name = "blocks"
-required-features = ["arbitre-core/sim", "sim"]
+required-features = ["anvil-core/sim", "sim"]
 
 [[test]]
 name = "recompute"
-required-features = ["arbitre-core/sim", "sim"]
+required-features = ["anvil-core/sim", "sim"]
 
 [[test]]
 name = "week"
-required-features = ["arbitre-core/sim", "sim"]
+required-features = ["anvil-core/sim", "sim"]
 
 [[test]]
 name = "reconcile"
-required-features = ["arbitre-core/sim", "sim"]
+required-features = ["anvil-core/sim", "sim"]
 
 [[test]]
 name = "calendarsync"
-required-features = ["arbitre-core/sim", "sim"]
+required-features = ["anvil-core/sim", "sim"]

@@ -1,19 +1,19 @@
-//! Module `agents`: gesture deposits and lists (ST-33). Every rule lives in `arbitre-agents`;
+//! Module `agents`: gesture deposits and lists (ST-33). Every rule lives in `anvil-agents`;
 //! this file reads, sequences and writes. External I/O (git) happens outside any write.
 
-use arbitre_agents::adapters::claude_code::ClaudeCode;
-use arbitre_agents::adapters::docker::{CliDocker, Docker};
-use arbitre_agents::gesture::{CopyFacts, Deposit, Form, Gesture, check, is_critical};
-use arbitre_agents::key::{generation_id, id, strip_control, texts};
-use arbitre_agents::launcher::Launcher;
-use arbitre_agents::note;
-use arbitre_agents::pilot::Extension;
-use arbitre_agents::refusal::{
+use anvil_agents::adapters::claude_code::ClaudeCode;
+use anvil_agents::adapters::docker::{CliDocker, Docker};
+use anvil_agents::gesture::{CopyFacts, Deposit, Form, Gesture, check, is_critical};
+use anvil_agents::key::{generation_id, id, strip_control, texts};
+use anvil_agents::launcher::Launcher;
+use anvil_agents::note;
+use anvil_agents::pilot::Extension;
+use anvil_agents::refusal::{
     FORM_INVALID, KEY_COLLISION, ORCHESTRATOR_NO_MERGE, Refusal, SCOPE_INVALID,
 };
-use arbitre_agents::report::{batch_id, parse_point, parse_question, point_id, question_id};
-use arbitre_agents::settings::Settings;
-use arbitre_core::{
+use anvil_agents::report::{batch_id, parse_point, parse_question, point_id, question_id};
+use anvil_agents::settings::Settings;
+use anvil_core::{
     ActionDescriptor, ActionError, Change, Context, Edge, Item, ItemApplyError, ItemOp, ItemType,
     LocalBoxFuture, Module, ModuleStore, Output, PortError, Problem, Property, Recipient, RecordId,
     Schema, Store, StoreError, StoredStatus, Value, encode, unblocks,
@@ -84,7 +84,7 @@ pub struct Agents<R> {
 }
 
 impl<R> Agents<R> {
-    /// With Claude Code as the launcher (`ARBITRE_CLAUDE` names its executable) and `docker` on
+    /// With Claude Code as the launcher (`ANVIL_CLAUDE` names its executable) and `docker` on
     /// `PATH`.
     pub fn new(repo: R, forge: impl crate::modules::envforge::RepoForge + 'static) -> Self {
         Self {
@@ -319,7 +319,7 @@ fn tool_error(why: impl std::fmt::Display) -> ActionError {
 /// Attempts at a deposit racing an identical one (the loser re-reads and converges).
 const ATTEMPTS: usize = 3;
 
-impl<R: arbitre_core::Repo> Agents<R> {
+impl<R: anvil_core::Repo> Agents<R> {
     /// Head and, for `authorize`, cleanliness of the copy (RG-ST33-5.1).
     async fn facts(&self, g: &Gesture) -> Result<CopyFacts, ActionError> {
         let head = match self.repo.head(&g.copy).await {
@@ -802,7 +802,7 @@ fn out(result: &str, g: &Gesture, id: &str, edges_added: usize, fresh: bool) -> 
     object(o)
 }
 
-impl<S: Store, R: arbitre_core::Repo> Module<S> for Agents<R> {
+impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
     fn id(&self) -> &'static str {
         "agents"
     }

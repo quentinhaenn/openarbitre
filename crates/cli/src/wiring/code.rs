@@ -1,14 +1,14 @@
-//! Module `code`: `code.map`, `code.slice`, `code.impact`, `code.symbol` over `arbitre_codegraph`
+//! Module `code`: `code.map`, `code.slice`, `code.impact`, `code.symbol` over `anvil_codegraph`
 //! (ST-114; `.ctdd/stories/ST-114/`). Read-only, run in the repository of the working directory.
 
 use std::path::{Component, Path, PathBuf};
 
-use arbitre_codegraph::{EXTRACTOR_VERSION, Kind, Project, QueryError, Stats, index_tree};
-use arbitre_core::{
+use anvil_codegraph::{EXTRACTOR_VERSION, Kind, Project, QueryError, Stats, index_tree};
+use anvil_core::{
     ActionDescriptor, ActionError, Context, LocalBoxFuture, Module, ModuleStore, Output, Problem,
     Property, Schema, Store, StoreError, Value,
 };
-use arbitre_diff::repo;
+use anvil_diff::repo;
 
 use super::foundation::{action, list, object, prop, string, text};
 

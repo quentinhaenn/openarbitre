@@ -4,8 +4,8 @@ use std::fs::{File, FileTimes};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use arbitre_agents::adapters::claude_code::last_sign_in;
-use arbitre_agents::launcher::{LaunchSpec, Launcher, SimLauncher};
+use anvil_agents::adapters::claude_code::last_sign_in;
+use anvil_agents::launcher::{LaunchSpec, Launcher, SimLauncher};
 
 /// Seconds since the epoch of the fixtures' reference "now".
 const T: u64 = 1_800_000_000;

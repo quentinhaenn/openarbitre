@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use arbitre_core::{PortError, Repo, ready};
-use arbitre_sources::git::{Git, NOT_IMPLEMENTED};
+use anvil_core::{PortError, Repo, ready};
+use anvil_sources::git::{Git, NOT_IMPLEMENTED};
 
 fn tmp(tag: &str) -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);

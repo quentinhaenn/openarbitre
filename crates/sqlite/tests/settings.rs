@@ -7,11 +7,11 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use arbitre_core::{
+use anvil_core::{
     ApplyError, Author, Cause, Change, Damage, DeviceId, Field, FieldValue, LocalChange, Position,
     RecordId, Rejection, Seen, Stamp, Store, StoreError, TargetKind, Watermark, Write, ready,
 };
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_sqlite::{Options, SqliteStore};
 use common::{fresh_dir, open, raw_k, rec};
 use rusqlite::Connection;
 

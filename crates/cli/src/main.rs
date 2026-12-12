@@ -16,11 +16,11 @@ use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::path::PathBuf;
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Author, Catalog, PreScan, command_path, document, encode,
     pre_scan, render,
 };
-use arbitre_sqlite::SqliteStore;
+use anvil_sqlite::SqliteStore;
 use clap::ArgMatches;
 use clap::error::ErrorKind;
 
@@ -72,7 +72,7 @@ fn locate(
     };
     let enabled = match &handle {
         Some(s) => foundation::enabled(s, modules)?,
-        None => arbitre_core::enabled_from(None, &modules::ids(modules)),
+        None => anvil_core::enabled_from(None, &modules::ids(modules)),
     };
     Ok((Located { path, handle }, enabled))
 }
@@ -246,7 +246,7 @@ mod ui_inputs_tests;
 
 #[cfg(test)]
 mod tests {
-    use arbitre_core::Value;
+    use anvil_core::Value;
 
     use super::*;
 

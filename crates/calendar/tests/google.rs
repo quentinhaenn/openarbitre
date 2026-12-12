@@ -3,8 +3,8 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use arbitre_calendar::http::{Request, Response, Transport, TransportError};
-use arbitre_calendar::{CalError, Credential, Google, Store};
+use anvil_calendar::http::{Request, Response, Transport, TransportError};
+use anvil_calendar::{CalError, Credential, Google, Store};
 use jiff::tz::TimeZone;
 
 const FROM: i64 = 1_796_601_600_000; // 2026-12-07T00:00:00Z

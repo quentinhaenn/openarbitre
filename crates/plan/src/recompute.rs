@@ -3,7 +3,7 @@
 
 use alloc::vec::Vec;
 
-use arbitre_core::{ActionDescriptor, ActionError, Context, Store, Value};
+use anvil_core::{ActionDescriptor, ActionError, Context, Store, Value};
 
 use crate::agenda::Agenda;
 use crate::dayarb::{Day, propose, question_ops};

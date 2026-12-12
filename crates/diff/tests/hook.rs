@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use arbitre_diff::hook::{HOOK, HookError, MARKER, State, install};
+use anvil_diff::hook::{HOOK, HookError, MARKER, State, install};
 
 const SHA1: &str = "1111111111111111111111111111111111111111";
 const SHA2: &str = "2222222222222222222222222222222222222222";

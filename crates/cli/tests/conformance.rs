@@ -28,8 +28,8 @@ const ALLOWED: &[(&str, &str)] = &[
 /// Fresh store, every toggleable module enabled, observer variables and pinned time applied.
 fn fresh(tag: &str, observer: &Observer) -> Env {
     let mut vars = observer.env();
-    vars.push(("ARBITRE_TEST_NOW".into(), NOW.into()));
-    vars.push(("ARBITRE_SESSION".into(), "conformance".into()));
+    vars.push(("ANVIL_TEST_NOW".into(), NOW.into()));
+    vars.push(("ANVIL_SESSION".into(), "conformance".into()));
     let env = Env {
         store: tmp(tag).join("arbitre.db"),
         vars,
@@ -122,7 +122,7 @@ fn surface_names(env: &Env) -> Vec<(String, BTreeSet<String>)> {
 }
 
 /// Writes of namespace `m` and the shared item and edge records (RG-STA1-7.3), with their positions.
-fn namespace(env: &Env, m: &str) -> Vec<(arbitre_core::Position, arbitre_core::Write)> {
+fn namespace(env: &Env, m: &str) -> Vec<(anvil_core::Position, anvil_core::Write)> {
     snapshot(&env.store)
         .0
         .into_iter()

@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
-use arbitre_core::{ActionDescriptor, ActionError, ModuleStore, Property, Schema, Store, Value};
-use arbitre_memory::ops::{self, Ctx, Failure};
+use anvil_core::{ActionDescriptor, ActionError, ModuleStore, Property, Schema, Store, Value};
+use anvil_memory::ops::{self, Ctx, Failure};
 
 use super::{Env, action, ids, list, mutating, object, prop, string, text};
 use crate::modules::agents::{Proven, proven};

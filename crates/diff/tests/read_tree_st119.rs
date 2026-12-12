@@ -5,8 +5,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use arbitre_diff::checkout::read_tree;
-use arbitre_diff::facts::{FileProblem, Snapshot};
+use anvil_diff::checkout::read_tree;
+use anvil_diff::facts::{FileProblem, Snapshot};
 
 fn git(d: &Path, args: &[&str]) -> String {
     let out = Command::new("git")

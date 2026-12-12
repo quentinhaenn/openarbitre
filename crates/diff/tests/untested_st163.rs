@@ -4,8 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use arbitre_core::Value;
-use arbitre_diff::check_against;
+use anvil_core::Value;
+use anvil_diff::check_against;
 
 const SPEC: &str = include_str!("../../ctdd/tests/laws/pricing.spec");
 const REF_HASH: &str = "60ee51bf22bd58ec3f87e09f6699634bca82a2bd474c17549566172b4a45d88d";

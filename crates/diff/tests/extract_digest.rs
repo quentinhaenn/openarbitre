@@ -1,9 +1,9 @@
 //! `Decision.digest` (ST-28 RG-ST28-1, cases 33 and 34): literal digests pinned, line-free, summary-free.
 
-use arbitre_diff::Reader;
-use arbitre_diff::extract::{Extracted, extract};
-use arbitre_diff::facts::Snapshot;
-use arbitre_diff::rust::Rust;
+use anvil_diff::Reader;
+use anvil_diff::extract::{Extracted, extract};
+use anvil_diff::facts::Snapshot;
+use anvil_diff::rust::Rust;
 use proptest::prelude::*;
 
 fn run(base: &[(&str, &str)], head: &[(&str, &str)], changed: &[&str]) -> Extracted {

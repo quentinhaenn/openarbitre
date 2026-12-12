@@ -4,12 +4,12 @@
 
 use std::io::Read;
 
-use arbitre_core::{Author, Value};
+use anvil_core::{Author, Value};
 
 use crate::{call, modules, store};
 
-/// Longest stdin read, bytes (`arbitre_agents::limit::MAX_REPORT_BYTES`).
-const MAX_STDIN: u64 = arbitre_agents::limit::MAX_REPORT_BYTES as u64;
+/// Longest stdin read, bytes (`anvil_agents::limit::MAX_REPORT_BYTES`).
+const MAX_STDIN: u64 = anvil_agents::limit::MAX_REPORT_BYTES as u64;
 
 /// `'…'` with each `'` as `'\''`: one shell word.
 fn shell_quote(s: &str) -> String {

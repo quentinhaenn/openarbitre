@@ -1,14 +1,14 @@
 //! Project setup: trust, start, submit, show, mark (ST-78 RG-78-1, 2, 4, 5). The rules live in
-//! `arbitre_agents::setup`; this file reads, sequences and writes. Specs: `.ctdd/stories/ST-78/`.
+//! `anvil_agents::setup`; this file reads, sequences and writes. Specs: `.ctdd/stories/ST-78/`.
 
 use std::path::{Component, Path};
 
-use arbitre_agents::orchestrator::validate_project;
-use arbitre_agents::refusal::{
+use anvil_agents::orchestrator::validate_project;
+use anvil_agents::refusal::{
     REPO_NOT_TRUSTED, SETUP_FINAL, SETUP_FULL, SETUP_INVALID, SETUP_UNKNOWN, TRUST_INVALID,
 };
-use arbitre_agents::setup as rules;
-use arbitre_core::{ActionDescriptor, RecordState, Status, decode};
+use anvil_agents::setup as rules;
+use anvil_core::{ActionDescriptor, RecordState, Status, decode};
 
 use super::end::release_session;
 use super::epic::{CAT as EPIC, Epic};
@@ -229,8 +229,8 @@ pub(super) fn start_writes(
 }
 
 /// A setup session still works: live and not idle (an idle one has delivered its proposal).
-pub(super) fn running(s: arbitre_agents::session::State) -> bool {
-    s.live() && s != arbitre_agents::session::State::Inactive
+pub(super) fn running(s: anvil_agents::session::State) -> bool {
+    s.live() && s != anvil_agents::session::State::Inactive
 }
 
 async fn trusted<S: Store>(view: &ModuleStore<'_, S>, key: &str) -> Result<bool, ActionError> {
@@ -246,7 +246,7 @@ async fn restore_start<S: Store>(
     ctx: &Context<'_, S>,
     data: &Path,
     key: &str,
-    before: Option<&arbitre_core::RecordState>,
+    before: Option<&anvil_core::RecordState>,
 ) -> Result<(), ActionError> {
     let _lock = lock(data)?;
     let now = ctx.store.state(SETUP, key).await.map_err(map_store)?;
@@ -271,7 +271,7 @@ async fn restore_start<S: Store>(
     Ok(())
 }
 
-impl<R: arbitre_core::Repo> Agents<R> {
+impl<R: anvil_core::Repo> Agents<R> {
     pub(super) async fn setup_action<S: Store>(
         &self,
         name: &str,
@@ -456,7 +456,7 @@ fn full(what: &str, asked: usize, left: usize) -> ActionError {
     refuse(SETUP_FULL, why)
 }
 
-impl<R: arbitre_core::Repo> Agents<R> {
+impl<R: anvil_core::Repo> Agents<R> {
     /// RG-78-4: the caller's proof, the round limits, then one append under the lock.
     async fn setup_submit<S: Store>(
         &self,
@@ -624,7 +624,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
                 if field(i, "id").starts_with('e') {
                     let key = match scope::ProjectOf::of_repo(&scope::Registry(ctx.projects), &repo)
                     {
-                        Some(p) => arbitre_agents::key::scoped(&p, field(i, "name")),
+                        Some(p) => anvil_agents::key::scoped(&p, field(i, "name")),
                         None => field(i, "name").to_string(),
                     };
                     let there = ctx.store.state(EPIC, &key).await.map_err(map_store)?;
@@ -718,13 +718,13 @@ mod tests;
 pub(crate) fn with_declared(
     name: &str,
     mut input: Value,
-    store: &arbitre_sqlite::SqliteStore,
+    store: &anvil_sqlite::SqliteStore,
 ) -> Value {
     if name != SHOW {
         return input;
     }
     let project = s(&input, "project");
-    let all = crate::store::block_on(arbitre_memory::ops::projects(store))
+    let all = crate::store::block_on(anvil_memory::ops::projects(store))
         .and_then(|r| r.map_err(|_| ActionError::tool_error("internal_error", "projects")))
         .unwrap_or_default();
     let repos = all

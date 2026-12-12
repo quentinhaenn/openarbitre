@@ -5,15 +5,15 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use arbitre_core::{
+use anvil_core::{
     Author, Change, DeviceId, LocalChange, Store, TextIndex, TextQuery, Watermark, ready,
 };
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_sqlite::{Options, SqliteStore};
 use common::{fresh_dir, open, raw_k, rec};
 use rusqlite::Connection;
 
 fn arbitrary(t: &str) -> String {
-    arbitre_core::encode(&arbitre_core::Value::Str(t.into()))
+    anvil_core::encode(&anvil_core::Value::Str(t.into()))
 }
 
 fn lc(id: &str, value: &str) -> LocalChange {
@@ -45,7 +45,7 @@ fn built(tag: &str) -> (PathBuf, SqliteStore) {
 #[test]
 fn noop_apply_changes_no_byte() {
     let (path, s) = built("noop-apply");
-    let stored: Vec<_> = ready(s.writes_since(arbitre_core::Position(0)))
+    let stored: Vec<_> = ready(s.writes_since(anvil_core::Position(0)))
         .unwrap()
         .into_iter()
         .map(|(_, w)| w)
@@ -74,7 +74,7 @@ fn apply_with_new_write_advances_clock() {
     let (path, s) = built("new-write");
     let other = open(&fresh_dir("other").join("o.db"));
     ready(other.apply_local(5000, &[lc("z", "9")])).unwrap();
-    let batch: Vec<_> = ready(other.writes_since(arbitre_core::Position(0)))
+    let batch: Vec<_> = ready(other.writes_since(anvil_core::Position(0)))
         .unwrap()
         .into_iter()
         .map(|(_, w)| w)
@@ -85,7 +85,7 @@ fn apply_with_new_write_advances_clock() {
     assert!(bytes(&path) != before, "a new write writes");
     assert_eq!(raw_k(&Connection::open(&path).unwrap()).0, 5000);
     assert_eq!(
-        ready(s.writes_since(arbitre_core::Position(0)))
+        ready(s.writes_since(anvil_core::Position(0)))
             .unwrap()
             .len(),
         3
@@ -129,7 +129,7 @@ fn index_version_bump_rebuilds_on_open() {
     {
         let s = open(&path);
         let field = |cat: &str, name: &str, v: &str| LocalChange {
-            record: arbitre_core::RecordId {
+            record: anvil_core::RecordId {
                 module: "arbitre".into(),
                 category: cat.into(),
                 id: "a".into(),
@@ -143,16 +143,12 @@ fn index_version_bump_rebuilds_on_open() {
             1,
             &[
                 field(
-                    arbitre_core::kg::NODE,
-                    arbitre_core::kg::CLASS,
+                    anvil_core::kg::NODE,
+                    anvil_core::kg::CLASS,
                     &text("decision"),
                 ),
-                field(arbitre_core::kg::NODE, arbitre_core::kg::SCOPE, p),
-                field(
-                    arbitre_core::kg::NODE,
-                    "statement",
-                    &text("kept in the log"),
-                ),
+                field(anvil_core::kg::NODE, anvil_core::kg::SCOPE, p),
+                field(anvil_core::kg::NODE, "statement", &text("kept in the log")),
             ],
         ))
         .unwrap();
@@ -192,9 +188,9 @@ fn index_version_bump_rebuilds_on_open() {
 }
 
 /// A store with a short busy wait, and a raw connection holding the write lock.
-fn locked(tag: &str) -> (SqliteStore, Vec<arbitre_core::Write>, Connection) {
+fn locked(tag: &str) -> (SqliteStore, Vec<anvil_core::Write>, Connection) {
     let (path, s) = built(tag);
-    let stored = ready(s.writes_since(arbitre_core::Position(0)))
+    let stored = ready(s.writes_since(anvil_core::Position(0)))
         .unwrap()
         .into_iter()
         .map(|(_, w)| w)
@@ -231,17 +227,15 @@ fn noop_advance_watermark_takes_no_write_lock() {
 fn real_write_still_waits_for_the_lock() {
     // The guard skips no-ops only: a larger mark or a new write still needs the lock.
     let (s, _, _raw) = locked("real-locked");
-    let busy = Err(arbitre_core::StoreError::Unavailable(
-        arbitre_core::Cause::Busy,
-    ));
+    let busy = Err(anvil_core::StoreError::Unavailable(anvil_core::Cause::Busy));
     assert_eq!(
         ready(s.advance_watermark(DeviceId::from_u128(1), Watermark(4, 0))),
         busy
     );
     assert_eq!(
         ready(s.apply_local(2000, &[lc("z", "9")])).map(|_| ()),
-        Err(arbitre_core::ApplyError::Store(
-            arbitre_core::StoreError::Unavailable(arbitre_core::Cause::Busy)
+        Err(anvil_core::ApplyError::Store(
+            anvil_core::StoreError::Unavailable(anvil_core::Cause::Busy)
         ))
     );
 }

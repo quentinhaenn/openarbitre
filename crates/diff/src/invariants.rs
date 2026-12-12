@@ -638,9 +638,9 @@ mod tests {
             ]
         );
         assert_eq!(
-            problems(&t("arbitre_core", "rust:y")),
+            problems(&t("anvil_core", "rust:y")),
             [
-                ".arbitre/invariants.toml:5:8: invariant \"a\": \"from\" must look like \"rust:crate::module\", got \"arbitre_core\""
+                ".arbitre/invariants.toml:5:8: invariant \"a\": \"from\" must look like \"rust:crate::module\", got \"anvil_core\""
             ]
         );
         assert_eq!(

@@ -23,8 +23,8 @@ impl Ctx {
     fn go(&self, args: &[&str], vars: &[(&str, &str)]) -> (i32, Json) {
         let args = [args, &["--json"]].concat();
         let mut c = on(&self.store, &[], &args);
-        c.env("ARBITRE_TEST_NOW", "1768485900000");
-        c.env_remove("ARBITRE_SESSION");
+        c.env("ANVIL_TEST_NOW", "1768485900000");
+        c.env_remove("ANVIL_SESSION");
         c.envs(vars.iter().copied());
         let r = run(&mut c);
         let d = doc(&r);
@@ -100,7 +100,7 @@ fn replay_in_another_session_and_variants_add_nothing() {
     let first = c
         .report(
             &["--point", "Fix  the X", "--point", "k2=Write Y"],
-            &[("ARBITRE_SESSION", "s1")],
+            &[("ANVIL_SESSION", "s1")],
         )
         .1;
     assert_eq!(counts(&first), (2, 0));
@@ -108,7 +108,7 @@ fn replay_in_another_session_and_variants_add_nothing() {
     let again = c
         .report(
             &["--point", "fix the x", "--point", "k2=Other words"],
-            &[("ARBITRE_SESSION", "s2")],
+            &[("ANVIL_SESSION", "s2")],
         )
         .1;
     assert_eq!(counts(&again), (0, 2));
@@ -225,23 +225,22 @@ fn a_point_closed_since_is_not_recreated() {
     let c = ctx("closed");
     c.report(&["--point", "Fix the X"], &[]);
     let id = c.items()[0]["id"].as_str().unwrap().to_string();
-    let s =
-        arbitre_sqlite::SqliteStore::open(&c.store, &arbitre_sqlite::Options::default()).unwrap();
-    let ops = [arbitre_core::ItemOp::SetStatus {
+    let s = anvil_sqlite::SqliteStore::open(&c.store, &anvil_sqlite::Options::default()).unwrap();
+    let ops = [anvil_core::ItemOp::SetStatus {
         id,
-        to: arbitre_core::StoredStatus::Done,
+        to: anvil_core::StoredStatus::Done,
     }];
-    let clock = arbitre_core::SimClock::new(1_768_485_999_000);
-    let r = arbitre_core::apply_items(
+    let clock = anvil_core::SimClock::new(1_768_485_999_000);
+    let r = anvil_core::apply_items(
         &s,
         &clock,
-        arbitre_core::Author::CliUser,
-        arbitre_core::Actor::Pilot,
+        anvil_core::Author::CliUser,
+        anvil_core::Actor::Pilot,
         vec![],
         &ops,
         &[],
     );
-    arbitre_core::ready(r).unwrap();
+    anvil_core::ready(r).unwrap();
     drop(s);
     assert_eq!(counts(&c.report(&["--point", "Fix the X"], &[]).1), (0, 1));
     assert_eq!(c.items().len(), 1);

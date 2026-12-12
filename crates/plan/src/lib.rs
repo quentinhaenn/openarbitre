@@ -33,12 +33,12 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, ApplyError, Cause, Change, Clock, Context, Item, ItemApplyError,
     ItemOp, ItemType, LocalBoxFuture, LoggedAs, Module, ModuleStore, Output, Problem, Property,
     Recipient, RecordId, Schema, Status, Store, StoreError, StoredStatus, Value, may_set_status,
 };
-use arbitre_core::{Edge, playable, unblocks};
+use anvil_core::{Edge, playable, unblocks};
 
 use score::{Breakdown, Inputs, Weights};
 use stack::Ranked;
@@ -330,7 +330,7 @@ pub fn today(clock: &dyn Clock) -> String {
 pub(crate) struct Pile {
     items: Vec<Item>,
     edges: Vec<Edge>,
-    records: Vec<(String, arbitre_core::RecordState)>,
+    records: Vec<(String, anvil_core::RecordState)>,
     weights: Weights,
     /// Ranked members of the stack, in stack order.
     order: Vec<Ranked>,
@@ -376,7 +376,7 @@ impl Pile {
         Ok(pile)
     }
 
-    fn record(&self, id: &str) -> Option<&arbitre_core::RecordState> {
+    fn record(&self, id: &str) -> Option<&anvil_core::RecordState> {
         self.records.iter().find(|(i, _)| i == id).map(|(_, s)| s)
     }
 
@@ -560,7 +560,7 @@ async fn add<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Act
         .reserve_stamp()
         .await
         .map_err(|e| map_apply(ItemApplyError::Apply(e)))?;
-    let id = arbitre_core::item_id(&arbitre_core::seed(device, stamp), 0);
+    let id = anvil_core::item_id(&anvil_core::seed(device, stamp), 0);
     let op = ItemOp::Create {
         id: Some(id.clone()),
         kind,
@@ -619,7 +619,7 @@ async fn edit<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, Ac
     };
     // Changing a project is the pilot's (ST-101 05_devil.md).
     if (edit.project.is_some() || edit.remove_project)
-        && (ctx.author == arbitre_core::Author::Assistant || ctx.principal.session().is_some())
+        && (ctx.author == anvil_core::Author::Assistant || ctx.principal.session().is_some())
     {
         return Err(ActionError::refusal(
             "pilot_only",
@@ -674,7 +674,7 @@ async fn set_status<S: Store>(
             "this item is not done: nothing to reopen",
         ));
     }
-    if !may_set_status(item, arbitre_core::Actor::Module("plan")) {
+    if !may_set_status(item, anvil_core::Actor::Module("plan")) {
         return Err(not_creator(item));
     }
     let to = match verb {

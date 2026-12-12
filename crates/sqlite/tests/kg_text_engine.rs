@@ -6,11 +6,11 @@ mod common;
 #[allow(dead_code)]
 mod full_vfs;
 
-use arbitre_core::{
+use anvil_core::{
     Author, Change, Hit, LocalChange, RecordId, Store, TextIndex, TextQuery, Value, encode, kg,
     ready,
 };
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_sqlite::{Options, SqliteStore};
 use common::{fresh_dir, open};
 use full_vfs::FullVfs;
 use proptest::prelude::*;
@@ -34,12 +34,7 @@ fn field(cat: &str, id: &str, name: &str, v: &Value) -> LocalChange {
 fn node(id: &str, statement: &str, scope: &str) -> Vec<LocalChange> {
     vec![
         field(kg::NODE, id, kg::CLASS, &Value::Str("decision".into())),
-        field(
-            kg::NODE,
-            id,
-            kg::SCOPE,
-            &arbitre_core::decode(scope).unwrap(),
-        ),
+        field(kg::NODE, id, kg::SCOPE, &anvil_core::decode(scope).unwrap()),
         field(kg::NODE, id, "statement", &Value::Str(statement.into())),
     ]
 }
@@ -333,14 +328,14 @@ fn a_failed_write_leaves_the_log_and_the_index_in_step() {
     put(&s, "a", "first fact", P);
     let before = (
         s.indexed().unwrap(),
-        ready(s.writes_since(arbitre_core::Position(0))).unwrap(),
+        ready(s.writes_since(anvil_core::Position(0))).unwrap(),
     );
     vfs.set_budget(0);
     assert!(ready(s.apply_local(5, &node("b", "second fact", P))).is_err());
     vfs.unlimited();
     let after = (
         s.indexed().unwrap(),
-        ready(s.writes_since(arbitre_core::Position(0))).unwrap(),
+        ready(s.writes_since(anvil_core::Position(0))).unwrap(),
     );
     assert_eq!(before, after);
     assert_eq!(ids(&find(&s, P, "fact", false, 20, None)), ["a"]);

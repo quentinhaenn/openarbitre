@@ -2,9 +2,9 @@
 //! 5). A `SimLauncher` plays the transcript; sessions are planted. The real binary and a real
 //! transcript are in `crates/cli/tests/agents_session.rs`.
 
-use arbitre_agents::launcher::{LaunchSpec, Launcher, SimLauncher};
-use arbitre_agents::limit::LimitFact;
-use arbitre_core::{Author, SimForge, SimRepo};
+use anvil_agents::launcher::{LaunchSpec, Launcher, SimLauncher};
+use anvil_agents::limit::LimitFact;
+use anvil_core::{Author, SimForge, SimRepo};
 
 use super::super::chantier::tests::{Fx, fx, val};
 use super::*;
@@ -220,7 +220,7 @@ fn a_new_process_finds_the_event_and_raises_no_second_alert_row_43() {
         clock: &w.f.clock,
         store: ModuleStore::new(&store, "agents", Author::UiUser, &w.f.clock),
         ai: None,
-        principal: arbitre_core::Principal::Pilot,
+        principal: anvil_core::Principal::Pilot,
     };
     assert_eq!(block_on(w.agents().limit_scan(&ctx)).unwrap().unwrap(), 0);
     assert_eq!(w.events(), [("s-1".to_string(), "open".to_string())]);

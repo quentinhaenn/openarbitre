@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use arbitre_core::{LocalBoxFuture, Place, PortError, Repo};
+use anvil_core::{LocalBoxFuture, Place, PortError, Repo};
 
 /// Git on the local machine. `repo` is the path of a working copy.
 pub struct Git;

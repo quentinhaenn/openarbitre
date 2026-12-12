@@ -3,7 +3,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::cmp::Reverse;
 
-use arbitre_core::{Bucket, Dir, EdgeIndex, Row, Stamp, StoreError};
+use anvil_core::{Bucket, Dir, EdgeIndex, Row, Stamp, StoreError};
 
 use super::automata::{Automaton, State};
 

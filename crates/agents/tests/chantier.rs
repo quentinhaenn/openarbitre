@@ -1,11 +1,11 @@
 //! Phases, cycle, state machine, gate, end (ST-39 T-1; matrix rows 1 to 4, 8 to 22, 24, 25,
 //! 28, 29, 36 to 38 at rule level; PROP-ST39-1, 3).
 
-use arbitre_agents::chantier::{
+use anvil_agents::chantier::{
     Alert, Chantier, Confirm, End, Spec, State, builtin_full, builtin_light, decode_specs,
     encode_specs, validate_cycle,
 };
-use arbitre_agents::refusal::*;
+use anvil_agents::refusal::*;
 use proptest::prelude::*;
 
 /// Six-phase fixture the machine tests were written on (ST-39); the built-ins are tested below.

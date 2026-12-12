@@ -76,7 +76,7 @@ pub struct CodeEdge {
     pub kind: EdgeKind,
 }
 
-/// An item a bare `pub` makes public (ST-119, moved from `arbitre-diff`'s structure reader).
+/// An item a bare `pub` makes public (ST-119, moved from `anvil-diff`'s structure reader).
 /// `kind` is `fn`, `struct`, `enum`, `union`, `type`, `const`, `static`, `use`, `mod` or `trait`;
 /// `path` is relative to the file's module; `signature` is the tokens joined by one space.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,7 +89,7 @@ pub struct PublicItem {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileIndex {
-    /// Paths, `use` leaves, calls and typed bindings of the file (ST-119: what `arbitre-diff` reads).
+    /// Paths, `use` leaves, calls and typed bindings of the file (ST-119: what `anvil-diff` reads).
     pub facts: crate::rust::parse::FileFacts,
     /// Empty when the file does not parse or is under `#[cfg(test)]` (ST-119).
     pub public: Vec<PublicItem>,

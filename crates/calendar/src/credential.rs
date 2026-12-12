@@ -443,21 +443,21 @@ mod tests {
         assert!(valid_account("first.last+tag@sub.example.com"));
     }
 
-    /// `ARBITRE_PROBE=put|get|del` on the login keychain; prints lengths only.
+    /// `ANVIL_PROBE=put|get|del` on the login keychain; prints lengths only.
     #[cfg(target_os = "macos")]
     #[test]
     #[ignore = "touches the real login keychain; run by hand, ST-10 T-6 (ACL measurement)"]
     fn keychain_probe() {
         let s = Store::system(dir("probe"), false);
         let id = "acl-probe@example.com";
-        match std::env::var("ARBITRE_PROBE").as_deref() {
+        match std::env::var("ANVIL_PROBE").as_deref() {
             Ok("put") => println!("put {:?}", s.save(id, &cred())),
             Ok("get") => println!(
                 "get {:?}",
                 s.load(id).map(|c| c.map(|c| c.refresh_token.len()))
             ),
             Ok("del") => println!("del {:?}", s.delete(id)),
-            _ => panic!("ARBITRE_PROBE=put|get|del"),
+            _ => panic!("ANVIL_PROBE=put|get|del"),
         }
     }
 

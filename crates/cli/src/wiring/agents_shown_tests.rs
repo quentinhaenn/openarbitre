@@ -2,7 +2,7 @@
 //! Sessions are planted as in the wake tests (`W`); the last sign is scripted on the `SimLauncher`
 //! and dated from the context clock.
 
-use arbitre_core::{Position, StoredStatus};
+use anvil_core::{Position, StoredStatus};
 
 use super::*;
 

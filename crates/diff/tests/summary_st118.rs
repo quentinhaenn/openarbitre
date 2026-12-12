@@ -1,9 +1,9 @@
 //! ST-118 T-1: the summary body carries `decisions`, `decisions_error` and `impact`, add-only.
 //! "wrong case" = the mutation that must fail it; "PIN" = already true with the stubs.
 
-use arbitre_core::{Schema, conforms, encode};
-use arbitre_diff::extract::{Category, Coverage, Risk};
-use arbitre_diff::summary::{Caller, Radius, Summary, SummaryDecision, output_schema};
+use anvil_core::{Schema, conforms, encode};
+use anvil_diff::extract::{Category, Coverage, Risk};
+use anvil_diff::summary::{Caller, Radius, Summary, SummaryDecision, output_schema};
 
 const HEAD: &str = "2222222222222222222222222222222222222222";
 const BASE: &str = "1111111111111111111111111111111111111111";

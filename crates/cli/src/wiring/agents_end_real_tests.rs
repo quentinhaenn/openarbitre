@@ -6,12 +6,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
 
-use arbitre_agents::chantier::Chantier;
-use arbitre_core::{
+use anvil_agents::chantier::Chantier;
+use anvil_core::{
     Author, ForgeKind, ForgeObject, ForgeState, LocalBoxFuture, Module, ModuleStore, SimClock,
     SimForge,
 };
-use arbitre_sources::git::Git;
+use anvil_sources::git::Git;
 
 use super::super::chantier::tests::{Shared, legacy_specs, txt};
 use super::super::chantier::writes;
@@ -37,7 +37,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 struct Real {
     dir: PathBuf,
     repo: PathBuf,
-    store: arbitre_sqlite::SqliteStore,
+    store: anvil_sqlite::SqliteStore,
     clock: SimClock,
     agents: Agents<Git>,
     forge: Rc<SimForge>,
@@ -69,7 +69,7 @@ fn real(tag: &str) -> Real {
 }
 
 impl Real {
-    fn ctx(&self) -> Context<'_, arbitre_sqlite::SqliteStore> {
+    fn ctx(&self) -> Context<'_, anvil_sqlite::SqliteStore> {
         self.clock.advance(1);
         let author = Author::UiUser;
         Context {
@@ -80,7 +80,7 @@ impl Real {
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", author, &self.clock),
             ai: None,
-            principal: arbitre_core::Principal::Pilot,
+            principal: anvil_core::Principal::Pilot,
         }
     }
 
@@ -94,7 +94,7 @@ impl Real {
     /// A copy and its branch as `launch` makes them, with a stopped session record.
     fn copy(&self, c: &str, id: &str) -> PathBuf {
         let data = self.dir.to_string_lossy();
-        let path = PathBuf::from(arbitre_agents::session::scoped_copy_path(&data, "p", c, id));
+        let path = PathBuf::from(anvil_agents::session::scoped_copy_path(&data, "p", c, id));
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         let branch = format!("oa/{c}/{id}");
         git(
@@ -306,11 +306,11 @@ fn a_review_head_unknown_locally_keeps_the_copy_unreadable_r3() {
     let path = copy.canonicalize().unwrap().display().to_string();
     assert_eq!(kept(&out), [format!("copy {path}: unreadable")]);
     assert!(copy.exists());
-    let _ = Module::<arbitre_sqlite::SqliteStore>::id(&r.agents);
+    let _ = Module::<anvil_sqlite::SqliteStore>::id(&r.agents);
 }
 
 /// R-6: the time `resources` takes on a copy with a build directory. Run by hand:
-/// `cargo test -p arbitre --all-features --bin arbitre -- --ignored --nocapture timing`.
+/// `cargo test -p anvil --all-features --bin anvil -- --ignored --nocapture timing`.
 #[test]
 #[ignore = "ST-39: local timing, creates 40,000 files"]
 fn timing_of_resources_on_a_copy_with_a_build_directory() {

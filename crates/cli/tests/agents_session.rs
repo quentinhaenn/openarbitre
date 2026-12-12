@@ -7,8 +7,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;
 
-use arbitre_core::{Author, Change, LocalChange, RecordId, Store, ready};
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_core::{Author, Change, LocalChange, RecordId, Store, ready};
+use anvil_sqlite::{Options, SqliteStore};
 use serde_json::Value as Json;
 use support::agents::*;
 use support::*;
@@ -18,7 +18,7 @@ F="$FAKE_CLAUDE_DIR"
 echo "$@" >> "$F/argv.log"
 case "$1" in
   --bg)
-    echo "$ARBITRE_SESSION $ARBITRE_SESSION_TOKEN" >> "$F/env.log"
+    echo "$ANVIL_SESSION $ANVIL_SESSION_TOKEN" >> "$F/env.log"
     [ -f "$F/slow" ] && sleep 1
     if [ -f "$F/untrusted" ]; then echo 'Error: Workspace not trusted. Run `claude` once.' >&2; exit 1; fi
     if [ -f "$F/refuse" ]; then echo 'Error: nope' >&2; exit 1; fi
@@ -59,7 +59,7 @@ impl Fx {
     fn vars<'a>(&'a self, extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
         let dir = self.dir.to_str().unwrap();
         let mut v = vec![
-            ("ARBITRE_CLAUDE", self.bin.as_str()),
+            ("ANVIL_CLAUDE", self.bin.as_str()),
             ("FAKE_CLAUDE_DIR", dir),
         ];
         v.extend_from_slice(extra);
@@ -235,7 +235,7 @@ impl Fx {
         let home = self.claude_home();
         let (code, d) = self.run(
             &["agents", "session", "refresh"],
-            &[("ARBITRE_CLAUDE_HOME", home.as_str())],
+            &[("ANVIL_CLAUDE_HOME", home.as_str())],
         );
         assert_eq!(code, 0, "{d}");
         d
@@ -278,7 +278,7 @@ fn a_start_makes_one_copy_one_branch_and_a_session_that_is_unknown_until_polled(
     assert_eq!(a["branch"], format!("oa/alpha/{ia}"));
     assert!(a["copy"].as_str().unwrap().ends_with(&format!(
         "worktrees/{}/alpha/{ia}",
-        arbitre_agents::key::id("p-", "p")
+        anvil_agents::key::id("p-", "p")
     )));
     assert!(
         std::path::Path::new(a["copy"].as_str().unwrap())
@@ -410,7 +410,7 @@ fn every_refused_start_leaves_nothing_behind() {
     // the tool cannot even be started
     let (code, d) = f.run(
         &f.launch_args("alpha", &[]),
-        &[("ARBITRE_CLAUDE", "/nonexistent/claude")],
+        &[("ANVIL_CLAUDE", "/nonexistent/claude")],
     );
     assert_eq!((code, failure(&d).2.as_str()), (3, "launch_failed"));
     f.nothing_left();
@@ -460,8 +460,8 @@ fn a_sandboxed_session_cannot_start_one_without_sandbox() {
     );
     let token = f.token_of(ia);
     let by = [
-        ("ARBITRE_SESSION", ia),
-        ("ARBITRE_SESSION_TOKEN", token.as_str()),
+        ("ANVIL_SESSION", ia),
+        ("ANVIL_SESSION_TOKEN", token.as_str()),
     ];
     assert_eq!(
         f.refused(&f.launch_args("alpha", &["--sandbox", "no"]), &by),
@@ -480,7 +480,7 @@ fn a_sandboxed_session_cannot_start_one_without_sandbox() {
     let (code, d) = f.run(&f.launch_args("alpha", &["--sandbox", "yes"]), &by);
     assert_eq!(code, 0, "{d}");
     // a wrong token is a mismatch, not a downgrade check
-    let wrong = [("ARBITRE_SESSION", ia), ("ARBITRE_SESSION_TOKEN", "nope")];
+    let wrong = [("ANVIL_SESSION", ia), ("ANVIL_SESSION_TOKEN", "nope")];
     assert_eq!(
         f.refused(&f.launch_args("alpha", &[]), &wrong),
         "identity_mismatch"
@@ -555,7 +555,7 @@ fn polling_gives_the_real_state_alerts_once_and_ages_to_unknown() {
         let t = (NOW + ms).to_string();
         let (code, d) = f.c.with(
             &["agents", "session", "list"],
-            &f.vars(&[("ARBITRE_TEST_NOW", t.as_str())]),
+            &f.vars(&[("ANVIL_TEST_NOW", t.as_str())]),
         );
         assert_eq!(code, 0);
         d["sessions"][0].clone()
@@ -651,10 +651,7 @@ fn stop_keeps_the_copy_refuses_the_dead_the_strangers_and_a_copy_in_use() {
     );
     // a session of another chantier cannot stop it; one of the same chantier can
     let tb = f.token_of(ib);
-    let by_b = [
-        ("ARBITRE_SESSION", ib),
-        ("ARBITRE_SESSION_TOKEN", tb.as_str()),
-    ];
+    let by_b = [("ANVIL_SESSION", ib), ("ANVIL_SESSION_TOKEN", tb.as_str())];
     assert_eq!(
         f.refused(&["agents", "session", "stop", "--id", ia], &by_b),
         "stop_not_allowed"
@@ -702,10 +699,7 @@ fn stop_keeps_the_copy_refuses_the_dead_the_strangers_and_a_copy_in_use() {
     assert_eq!(f.log("stop.log"), "");
     f.c.close(&gid);
     let tc = f.token_of(ic);
-    let by_c = [
-        ("ARBITRE_SESSION", ic),
-        ("ARBITRE_SESSION_TOKEN", tc.as_str()),
-    ];
+    let by_c = [("ANVIL_SESSION", ic), ("ANVIL_SESSION_TOKEN", tc.as_str())];
     let d = f.run(&["agents", "session", "stop", "--id", ia], &by_c).1;
     assert_eq!(d["state"], "stopped", "{d}");
     assert_eq!(f.log("stop.log").trim(), "fk1");
@@ -754,10 +748,7 @@ fn a_deposit_is_verified_with_the_sessions_own_token_only() {
     };
     let (code, d) = dep(
         "Merge PR #36 of app",
-        &[
-            ("ARBITRE_SESSION", ia),
-            ("ARBITRE_SESSION_TOKEN", ta.as_str()),
-        ],
+        &[("ANVIL_SESSION", ia), ("ANVIL_SESSION_TOKEN", ta.as_str())],
     );
     assert_eq!((code, d["verified"].as_bool()), (0, Some(true)), "{d}");
     let g = f.c.gestures();
@@ -766,13 +757,10 @@ fn a_deposit_is_verified_with_the_sessions_own_token_only() {
     // b presents a's id with its own token: refused, recorded, nothing deposited
     let (code, d) = dep(
         "Merge PR #37 of app",
-        &[
-            ("ARBITRE_SESSION", ia),
-            ("ARBITRE_SESSION_TOKEN", tb.as_str()),
-        ],
+        &[("ANVIL_SESSION", ia), ("ANVIL_SESSION_TOKEN", tb.as_str())],
     );
     assert_eq!((code, failure(&d).2.as_str()), (1, "identity_mismatch"));
-    let (code, d) = dep("Merge PR #38 of app", &[("ARBITRE_SESSION", ib)]);
+    let (code, d) = dep("Merge PR #38 of app", &[("ANVIL_SESSION", ib)]);
     assert_eq!((code, failure(&d).2.as_str()), (1, "identity_mismatch"));
     assert_eq!(f.c.gestures().len(), 1);
     assert_eq!(
@@ -785,7 +773,7 @@ fn a_deposit_is_verified_with_the_sessions_own_token_only() {
     // no identity, or an id naming no started session: accepted, unverified
     let (code, d) = dep("Merge PR #39 of app", &[]);
     assert_eq!((code, d["verified"].as_bool()), (0, Some(false)));
-    let (code, d) = dep("Merge PR #40 of app", &[("ARBITRE_SESSION", "s-unknown")]);
+    let (code, d) = dep("Merge PR #40 of app", &[("ANVIL_SESSION", "s-unknown")]);
     assert_eq!((code, d["verified"].as_bool()), (0, Some(false)));
     // the previous deposit is unchanged
     let all = f.c.gestures();
@@ -1015,8 +1003,8 @@ fn the_sandbox_follows_the_parent_over_the_setting_and_the_pilot_gets_the_settin
     assert_eq!(f.row(ia)["sandbox"], "no sandbox");
     let token = f.token_of(ia);
     let by = [
-        ("ARBITRE_SESSION", ia),
-        ("ARBITRE_SESSION_TOKEN", token.as_str()),
+        ("ANVIL_SESSION", ia),
+        ("ANVIL_SESSION_TOKEN", token.as_str()),
     ];
     let (code, d) = f.run(&f.launch_args("alpha", &[]), &by);
     assert_eq!(code, 0, "{d}");

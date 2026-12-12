@@ -8,8 +8,8 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::Stdio;
 
-use arbitre_calendar::http::{Curl, Method, Request, Transport, TransportError};
-use arbitre_calendar::oauth::b64url;
+use anvil_calendar::http::{Curl, Method, Request, Transport, TransportError};
+use anvil_calendar::oauth::b64url;
 use serde_json::Value as Json;
 use support::network::{Attempt, Mode, Observer};
 use support::*;
@@ -107,9 +107,9 @@ impl Rig {
     fn plan(&self, observer: &Observer, extra: &[(&str, &str)], args: &[&str]) -> (Run, Json) {
         let store = self.home.join("arbitre.db");
         let mut vars = observer.env();
-        vars.push(("ARBITRE_TEST_NOW".into(), NOW.into()));
-        vars.push(("ARBITRE_CURL".into(), self.curl.clone().into()));
-        vars.push(("ARBITRE_CALENDAR_STORE".into(), "file".into()));
+        vars.push(("ANVIL_TEST_NOW".into(), NOW.into()));
+        vars.push(("ANVIL_CURL".into(), self.curl.clone().into()));
+        vars.push(("ANVIL_CALENDAR_STORE".into(), "file".into()));
         vars.push(("XDG_CONFIG_HOME".into(), self.home.join("cfg").into()));
         vars.push(("TZ".into(), "UTC".into()));
         for (k, v) in extra {
@@ -232,7 +232,7 @@ fn case_46_cut_mode_fails_unreachable_without_data() {
 fn case_49_without_curl_the_read_is_unreachable() {
     let rig = Rig::new("cal-nocurl", &[("a@example.com", REFRESH_A)]);
     let o = Observer::start(Mode::Open);
-    let (_, d) = rig.refresh(&o, &[("ARBITRE_CURL", "/nonexistent/curl")]);
+    let (_, d) = rig.refresh(&o, &[("ANVIL_CURL", "/nonexistent/curl")]);
     assert_eq!(d["status"], "failed:agenda_unreachable");
     assert!(o.take().is_empty());
 }
@@ -462,9 +462,9 @@ impl Rig {
     fn calendar(&self, o: &Observer, args: &[&str], stdin: &str, extra: &[(&str, &str)]) -> Run {
         let mut c = cmd(&self.home, &[&["calendar"], args].concat());
         c.envs(o.env())
-            .env("ARBITRE_CURL", &self.curl)
-            .env("ARBITRE_OPEN", self.home.join("fake-open"))
-            .env("ARBITRE_CALENDAR_STORE", "file")
+            .env("ANVIL_CURL", &self.curl)
+            .env("ANVIL_OPEN", self.home.join("fake-open"))
+            .env("ANVIL_CALENDAR_STORE", "file")
             .env("XDG_CONFIG_HOME", self.home.join("cfg"))
             .env("TZ", "UTC")
             .envs(extra.iter().copied())
@@ -700,8 +700,8 @@ fn status_names_the_account_the_planner_uses_and_reads_with_its_token() {
 
 #[test]
 fn show_rewrites_the_mirror_of_the_bindings() {
-    use arbitre_core::{Author, Change, LocalChange, RecordId, Store};
-    use arbitre_sqlite::{Options, SqliteStore};
+    use anvil_core::{Author, Change, LocalChange, RecordId, Store};
+    use anvil_sqlite::{Options, SqliteStore};
     let rig = Rig::new("cal-mirror", &[("a@example.com", REFRESH_A)]);
     // Another device bound employer: the store has it, this machine's mirror does not.
     let store = SqliteStore::open(&rig.home.join("arbitre.db"), &Options::default()).unwrap();
@@ -715,7 +715,7 @@ fn show_rewrites_the_mirror_of_the_bindings() {
         change: Change::field(k, v.as_bytes()),
         author: Author::UiUser,
     };
-    arbitre_core::ready(store.apply_local(
+    anvil_core::ready(store.apply_local(
         1,
         &[
             change("account", "a@example.com"),

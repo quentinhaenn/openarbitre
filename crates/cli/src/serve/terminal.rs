@@ -339,9 +339,9 @@ fn spawn(shell: &str, dir: &str, cols: u16, rows: u16) -> io::Result<(File, Chil
     cmd.current_dir(dir)
         .env_clear()
         .env("TERM", "xterm-256color");
-    // The shell is the pilot's, not a session's: no `ARBITRE_*` variable reaches it.
+    // The shell is the pilot's, not a session's: no `ANVIL_*` variable reaches it.
     for (k, v) in
-        std::env::vars_os().filter(|(k, _)| !k.as_bytes().starts_with(b"ARBITRE_") && k != "TERM")
+        std::env::vars_os().filter(|(k, _)| !k.as_bytes().starts_with(b"ANVIL_") && k != "TERM")
     {
         cmd.env(k, v);
     }

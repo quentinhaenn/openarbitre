@@ -1,12 +1,12 @@
 //! ST-38b T-2, T-3, T-5, T-6 at rule level: the resume checks, the push text, the delivery plan,
 //! the adapter's resume and the simulator (matrix rows 21, 23, 31, 41 to 44, 54, 56, 57).
 
-use arbitre_agents::adapters::claude_code::{parse_resumed, resume_args};
-use arbitre_agents::launcher::{
+use anvil_agents::adapters::claude_code::{parse_resumed, resume_args};
+use anvil_agents::launcher::{
     Capability, LaunchError, LaunchSpec, Launcher, Mode, Resumed, SimLauncher,
 };
-use arbitre_agents::session::State;
-use arbitre_agents::wake::*;
+use anvil_agents::session::State;
+use anvil_agents::wake::*;
 
 fn fixture(name: &str) -> String {
     std::fs::read_to_string(format!(
@@ -16,7 +16,7 @@ fn fixture(name: &str) -> String {
     .unwrap()
 }
 
-fn id<T>(r: Result<T, arbitre_agents::session::Refused>) -> &'static str {
+fn id<T>(r: Result<T, anvil_agents::session::Refused>) -> &'static str {
     r.err().map_or("ok", |e| e.id)
 }
 

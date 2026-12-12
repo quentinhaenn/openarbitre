@@ -7,11 +7,11 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
-use arbitre_calendar::client::{ClientConfig, lookup};
-use arbitre_calendar::google::{Change, Kind, NewBlock};
-use arbitre_calendar::{CalError, CalEvent, CalResponse, Curl, Google, Store, system_now};
-use arbitre_core::{Clock, LocalBoxFuture};
-use arbitre_plan::agenda::{Agenda, AgendaError, Block, Event, OwnBlock, Patch, Response};
+use anvil_calendar::client::{ClientConfig, lookup};
+use anvil_calendar::google::{Change, Kind, NewBlock};
+use anvil_calendar::{CalError, CalEvent, CalResponse, Curl, Google, Store, system_now};
+use anvil_core::{Clock, LocalBoxFuture};
+use anvil_plan::agenda::{Agenda, AgendaError, Block, Event, OwnBlock, Patch, Response};
 
 use crate::clock::SystemClock;
 
@@ -211,7 +211,7 @@ pub fn config_dir() -> Option<PathBuf> {
     Some(base.join("openarbitre"))
 }
 
-/// `ARBITRE_CALENDAR_STORE=file` picks the 0600 files, in a `test-actions` build only.
+/// `ANVIL_CALENDAR_STORE=file` picks the 0600 files, in a `test-actions` build only.
 fn file_selected(over: Option<OsString>, allowed: bool) -> bool {
     allowed && over.is_some_and(|v| v == "file")
 }
@@ -219,7 +219,7 @@ fn file_selected(over: Option<OsString>, allowed: bool) -> bool {
 /// The login keychain on macOS, the 0600 files elsewhere (and when a test selects them).
 pub fn store() -> Option<Store> {
     let file = file_selected(
-        std::env::var_os("ARBITRE_CALENDAR_STORE"),
+        std::env::var_os("ANVIL_CALENDAR_STORE"),
         cfg!(feature = "test-actions"),
     );
     Some(Store::system(config_dir()?, file))
@@ -470,9 +470,9 @@ pub fn agenda() -> Option<Box<dyn Agenda>> {
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use arbitre_calendar::Credential;
-    use arbitre_calendar::http::{Request, Response as Http, Transport, TransportError};
-    use arbitre_core::ready;
+    use anvil_calendar::Credential;
+    use anvil_calendar::http::{Request, Response as Http, Transport, TransportError};
+    use anvil_core::ready;
 
     use super::*;
 
@@ -754,9 +754,9 @@ mod tests {
 
     // The port table: the same cases on `SimAgenda` and on Google over a recording backend.
 
-    use arbitre_calendar::eventid::event_id;
-    use arbitre_calendar::http::Method;
-    use arbitre_plan::agenda::SimAgenda;
+    use anvil_calendar::eventid::event_id;
+    use anvil_calendar::http::Method;
+    use anvil_plan::agenda::SimAgenda;
     use serde_json::{Value, json};
 
     const D0: i64 = 1_768_435_200_000;

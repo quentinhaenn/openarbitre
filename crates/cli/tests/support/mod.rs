@@ -14,10 +14,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use arbitre_core::{
-    Author, Change, DeviceId, LocalChange, Position, RecordId, Store, Write, ready,
-};
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_core::{Author, Change, DeviceId, LocalChange, Position, RecordId, Store, Write, ready};
+use anvil_sqlite::{Options, SqliteStore};
 
 /// Writes an executable script and waits until it can run. Linux: a parallel test's fork can
 /// still hold the write fd (ETXTBSY, #149), so run it once (probe) and retry while busy; `logs`
@@ -58,12 +56,12 @@ pub struct Run {
     pub stderr: String,
 }
 
-/// The binary with `HOME = home`, no `XDG_DATA_HOME`, no `ARBITRE_STORE`.
+/// The binary with `HOME = home`, no `XDG_DATA_HOME`, no `ANVIL_STORE`.
 pub fn cmd(home: &Path, args: &[&str]) -> Command {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_arbitre"));
+    let mut c = Command::new(env!("CARGO_BIN_EXE_anvil"));
     c.args(args)
         .env_remove("XDG_DATA_HOME")
-        .env_remove("ARBITRE_STORE")
+        .env_remove("ANVIL_STORE")
         .env("HOME", home);
     c
 }

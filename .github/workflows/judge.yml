@@ -36,7 +36,7 @@ jobs:
         if: github.event.action != 'labeled' && github.event.action != 'unlabeled'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: target/release/arbitre
+          path: target/release/anvil
           key: judge-arbitre-${{ github.event.pull_request.base.sha }}
       # Miss: wait for judge-binary.yml on the base sha (never build here), then restore again.
       - name: wait for the base build
@@ -62,15 +62,15 @@ jobs:
         if: github.event.action != 'labeled' && github.event.action != 'unlabeled' && steps.binary.outputs.cache-hit != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: target/release/arbitre
+          path: target/release/anvil
           key: judge-arbitre-${{ github.event.pull_request.base.sha }}
           fail-on-cache-miss: true
-      - name: arbitre diff check on the head
+      - name: anvil diff check on the head
         if: github.event.action != 'labeled' && github.event.action != 'unlabeled'
         run: |
           GIT_LFS_SKIP_SMUDGE=1 git -c core.hooksPath=/dev/null worktree add --detach "$RUNNER_TEMP/head" "$HEAD"
-          arbitre="$PWD/target/release/arbitre"
-          export ARBITRE_STORE="$RUNNER_TEMP/store"
+          arbitre="$PWD/target/release/anvil"
+          export ANVIL_STORE="$RUNNER_TEMP/store"
           "$arbitre" module enable --module diff
           cd "$RUNNER_TEMP/head"
           "$arbitre" --json diff check

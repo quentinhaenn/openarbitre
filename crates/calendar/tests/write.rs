@@ -2,10 +2,10 @@
 
 use std::sync::{Arc, Mutex};
 
-use arbitre_calendar::eventid::event_id;
-use arbitre_calendar::google::{Change, Kind, NewBlock};
-use arbitre_calendar::http::{Method, Request, Response, Transport, TransportError};
-use arbitre_calendar::{CalError, Credential, Google, Store};
+use anvil_calendar::eventid::event_id;
+use anvil_calendar::google::{Change, Kind, NewBlock};
+use anvil_calendar::http::{Method, Request, Response, Transport, TransportError};
+use anvil_calendar::{CalError, Credential, Google, Store};
 use jiff::tz::TimeZone;
 use serde_json::{Value, json};
 

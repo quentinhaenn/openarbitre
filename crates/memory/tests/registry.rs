@@ -2,8 +2,8 @@
 //! `projects`, `project`). Moved from `ops.rs` (ST-123); the checks that read a v1 note are gone
 //! with the notes.
 
-use arbitre_core::{Author, DeviceId, SimClock, SimStore, ready};
-use arbitre_memory::ops::{self, Ctx, Failure};
+use anvil_core::{Author, DeviceId, SimClock, SimStore, ready};
+use anvil_memory::ops::{self, Ctx, Failure};
 
 struct Fx {
     store: SimStore,

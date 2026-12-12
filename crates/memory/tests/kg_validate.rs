@@ -4,10 +4,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use arbitre_memory::kg::Scope;
-use arbitre_memory::kg::fact::{By, Fact, NodeFact, TripleFact};
-use arbitre_memory::kg::tbox::{Class, Polarity, Rel};
-use arbitre_memory::kg::validate::{Facts, ids, validate};
+use anvil_memory::kg::Scope;
+use anvil_memory::kg::fact::{By, Fact, NodeFact, TripleFact};
+use anvil_memory::kg::tbox::{Class, Polarity, Rel};
+use anvil_memory::kg::validate::{Facts, ids, validate};
 
 #[derive(Default)]
 struct Mem {

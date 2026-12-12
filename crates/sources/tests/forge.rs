@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use arbitre_core::*;
-use arbitre_sources::forge::{AccountForge, Gh, argv, parse, pr_locator};
+use anvil_core::*;
+use anvil_sources::forge::{AccountForge, Gh, argv, parse, pr_locator};
 
 fn tmp() -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);

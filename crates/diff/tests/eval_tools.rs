@@ -5,7 +5,7 @@ mod eval_support;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use arbitre_diff::eval::case::{Split, Violation, parse_case};
+use anvil_diff::eval::case::{Split, Violation, parse_case};
 use eval_support::{eval, eval_with, git, put, tmp};
 
 const PKG: &str = "[package]\nname = \"demo\"\n";

@@ -1,16 +1,16 @@
 //! Foundation `arbitre.source.*`: the reconciliation run and the pilot's answers (ST-34 specs
-//! RG-ST34-1.5, 3.1, 3.2, 5.1, 6.1; archi D-1 to D-6). Pure rules: `arbitre_core::source`;
-//! bounded reads: `arbitre_sources::refresh`.
+//! RG-ST34-1.5, 3.1, 3.2, 5.1, 6.1; archi D-1 to D-6). Pure rules: `anvil_core::source`;
+//! bounded reads: `anvil_sources::refresh`.
 
 use std::collections::BTreeMap;
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Actor, Author, Change, Citation, Cited, Facts, Forge, Item,
     ItemOp, LocalChange, RecordId, Schema, Settings, Status, Store, StoredStatus, Value, answer,
     apply_items, candidates, decode, flagged, freshness, question_ops, read_items,
     reconcile_source,
 };
-use arbitre_sources::refresh::{refresh, select};
+use anvil_sources::refresh::{refresh, select};
 
 use super::{Env, action, list, mutating, object, prop, string, text};
 use crate::store::{block_on, map_item, wait};
@@ -22,7 +22,7 @@ pub const NAMES: [&str; 4] = [
     "arbitre.source.answer",
 ];
 
-fn count(name: &str, description: &str, required: bool) -> arbitre_core::Property {
+fn count(name: &str, description: &str, required: bool) -> anvil_core::Property {
     let schema = Schema::Integer {
         minimum: Some(0),
         maximum: None,
@@ -251,7 +251,7 @@ pub fn run(
 ) -> Result<Value, ActionError> {
     let p = load(env)?;
     let now = env.clock.now();
-    let projects = wait(arbitre_memory::ops::projects(env.store))?;
+    let projects = wait(anvil_memory::ops::projects(env.store))?;
     let live = |c: &&Citation| {
         p.items
             .iter()
@@ -412,11 +412,11 @@ fn answer_question(option: &str, env: &Env<'_>) -> Result<Value, ActionError> {
 
 #[cfg(test)]
 mod tests {
-    use arbitre_core::{
+    use anvil_core::{
         Creator, ForgeKind, ForgeObject, ForgeState, ItemType, PortError, Position, Recipient,
         SimClock, SimForge, encode, ready,
     };
-    use arbitre_memory::ops::{self, Ctx as MemCtx};
+    use anvil_memory::ops::{self, Ctx as MemCtx};
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -443,7 +443,7 @@ mod tests {
             &'a self,
             kind: ForgeKind,
             locator: &'a str,
-        ) -> arbitre_core::LocalBoxFuture<'a, Result<ForgeObject, PortError>> {
+        ) -> anvil_core::LocalBoxFuture<'a, Result<ForgeObject, PortError>> {
             self.reads
                 .borrow_mut()
                 .push((self.tag.into(), locator.into()));
@@ -452,7 +452,7 @@ mod tests {
     }
 
     struct Fx {
-        store: arbitre_sqlite::SqliteStore,
+        store: anvil_sqlite::SqliteStore,
         modules: Modules,
         clock: SimClock,
         /// Forge of the `employer` account.
@@ -508,9 +508,9 @@ mod tests {
                 author,
                 modules: &self.modules,
                 principal: match author {
-                    Author::UiUser => arbitre_core::Principal::Pilot,
-                    Author::CliUser => arbitre_core::Principal::LocalCli,
-                    _ => arbitre_core::Principal::Agent { session: None },
+                    Author::UiUser => anvil_core::Principal::Pilot,
+                    Author::CliUser => anvil_core::Principal::LocalCli,
+                    _ => anvil_core::Principal::Agent { session: None },
                 },
             }
         }

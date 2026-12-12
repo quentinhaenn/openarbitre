@@ -4,7 +4,7 @@ mod support;
 
 use std::collections::BTreeSet;
 
-use arbitre_core::*;
+use anvil_core::*;
 use proptest::prelude::*;
 use support::items::*;
 

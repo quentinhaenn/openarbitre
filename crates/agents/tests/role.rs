@@ -1,10 +1,10 @@
 //! ST-38b T-1: role declarations and the model gap (matrix rows 3, 4, 8, 9, 12 to 17).
 
-use arbitre_agents::role::*;
-use arbitre_agents::session::Alert;
+use anvil_agents::role::*;
+use anvil_agents::session::Alert;
 use proptest::prelude::*;
 
-fn id<T>(r: Result<T, arbitre_agents::session::Refused>) -> &'static str {
+fn id<T>(r: Result<T, anvil_agents::session::Refused>) -> &'static str {
     r.err().map_or("ok", |e| e.id)
 }
 

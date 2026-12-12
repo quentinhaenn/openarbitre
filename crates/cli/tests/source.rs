@@ -78,27 +78,27 @@ fn ctx_in(tag: &str, accounts: &[(&str, &str)]) -> Ctx {
 
 impl Ctx {
     fn declare_employer(&self) {
-        let clock = arbitre_core::SimClock::new(NOW);
-        let mem = arbitre_memory::ops::Ctx::new(&clock, arbitre_core::Author::UiUser, "declare");
-        let store = arbitre_sqlite::SqliteStore::open(&self.store, &Default::default()).unwrap();
+        let clock = anvil_core::SimClock::new(NOW);
+        let mem = anvil_memory::ops::Ctx::new(&clock, anvil_core::Author::UiUser, "declare");
+        let store = anvil_sqlite::SqliteStore::open(&self.store, &Default::default()).unwrap();
         let repos = [self.copy.display().to_string()];
-        let set = arbitre_memory::ops::set_project(&store, &mem, "p", "employer", &repos);
-        arbitre_core::ready(set).unwrap();
+        let set = anvil_memory::ops::set_project(&store, &mem, "p", "employer", &repos);
+        anvil_core::ready(set).unwrap();
     }
 
     /// Binds `login` to `env` as the pilot's `prs.account.set` does.
     fn bind(&self, env: &str, login: &str) {
-        let store = arbitre_sqlite::SqliteStore::open(&self.store, &Default::default()).unwrap();
-        let change = arbitre_core::LocalChange {
-            record: arbitre_core::RecordId {
+        let store = anvil_sqlite::SqliteStore::open(&self.store, &Default::default()).unwrap();
+        let change = anvil_core::LocalChange {
+            record: anvil_core::RecordId {
                 module: "prs".into(),
                 category: "account".into(),
                 id: env.into(),
             },
-            change: arbitre_core::Change::field("login", login.as_bytes()),
-            author: arbitre_core::Author::UiUser,
+            change: anvil_core::Change::field("login", login.as_bytes()),
+            author: anvil_core::Author::UiUser,
         };
-        arbitre_core::ready(arbitre_core::Store::apply_local(&store, NOW, &[change])).unwrap();
+        anvil_core::ready(anvil_core::Store::apply_local(&store, NOW, &[change])).unwrap();
     }
 
     /// The `GH_TOKEN` of each `gh api` call.
@@ -111,8 +111,8 @@ impl Ctx {
         let args = [args, &["--json"]].concat();
         let mut c = on(&self.store, &[], &args);
         self.tick.set(self.tick.get() + 1);
-        c.env("ARBITRE_TEST_NOW", (NOW + self.tick.get()).to_string());
-        c.env_remove("ARBITRE_SESSION");
+        c.env("ANVIL_TEST_NOW", (NOW + self.tick.get()).to_string());
+        c.env_remove("ANVIL_SESSION");
         c.env("FAKE_GH_DIR", &self.gh);
         // The machine's own login: no read may use it.
         c.env("GH_TOKEN", "ambient").env("GITHUB_TOKEN", "ambient");
@@ -320,7 +320,7 @@ fn two_refreshes_through_the_server_make_one_set_of_calls() {
             ("PATH".into(), path.into()),
             ("FAKE_GH_DIR".into(), c.gh.clone().into()),
             ("FAKE_GH_SLEEP".into(), "1".into()),
-            ("ARBITRE_TEST_NOW".into(), NOW.to_string().into()),
+            ("ANVIL_TEST_NOW".into(), NOW.to_string().into()),
         ],
     };
     let server = Server::start(&env, &[]);

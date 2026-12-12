@@ -25,8 +25,8 @@ pub use check::{check_snapshot, prepare, run, run_union};
 pub use facts::{Extraction, Location, QName, Reader, Reference, Snapshot, Unreadable};
 pub use report::{Report, output_schema};
 
-use arbitre_codegraph::{FileIndex, extract_rust};
-use arbitre_core::{ActionError, Value};
+use anvil_codegraph::{FileIndex, extract_rust};
+use anvil_core::{ActionError, Value};
 
 use summary::Summary;
 

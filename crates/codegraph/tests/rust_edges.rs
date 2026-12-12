@@ -1,7 +1,7 @@
 //! ST-110 T-3: edges of one Rust file (AC-3). Red tests, locked: a coder never edits them.
 //! `macro_rules!` bodies are not scanned here: ST-116 T-2 is the single place of that parse change.
 
-use arbitre_codegraph::{CodeEdge, EdgeKind, FileIndex, extract_rust};
+use anvil_codegraph::{CodeEdge, EdgeKind, FileIndex, extract_rust};
 
 fn has(idx: &FileIndex, from: &str, to: &str, kind: EdgeKind) -> bool {
     idx.edges.contains(&CodeEdge {

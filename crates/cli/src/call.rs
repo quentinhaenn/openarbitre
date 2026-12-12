@@ -1,11 +1,11 @@
 //! The one dispatch of a catalogue action: foundation or module, output checked (ST-35 T-1).
 //! Used by the CLI (`main.rs`) and by `arbitre serve`.
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Author, Category, Clock, Context, ModuleStore, Principal,
     ProjectRef, Value, conforms,
 };
-use arbitre_sqlite::SqliteStore;
+use anvil_sqlite::SqliteStore;
 
 use crate::cli::Outcome;
 use crate::clock::SystemClock;
@@ -14,16 +14,16 @@ use crate::modules::foundation::{self, Env};
 use crate::modules::{self, Modules};
 use crate::store;
 
-/// `ARBITRE_SESSION` when set, non-empty and UTF-8 (RG-STA1-8.1).
+/// `ANVIL_SESSION` when set, non-empty and UTF-8 (RG-STA1-8.1).
 pub(crate) fn caller() -> Option<String> {
-    std::env::var("ARBITRE_SESSION")
+    std::env::var("ANVIL_SESSION")
         .ok()
         .filter(|v| !v.is_empty())
 }
 
-/// The principal a surface builds from its author and `ARBITRE_SESSION` (RG-105-1.2).
+/// The principal a surface builds from its author and `ANVIL_SESSION` (RG-105-1.2).
 // ponytail: no session means `LocalCli`, which reads the whole environment; an agent that unsets
-// `ARBITRE_SESSION` gets it. Ceiling and why: `.ctdd/stories/ST-141/04_plan.md`.
+// `ANVIL_SESSION` gets it. Ceiling and why: `.ctdd/stories/ST-141/04_plan.md`.
 pub(crate) fn principal_of(author: Author, session: Option<String>) -> Principal {
     let session = session.filter(|s| !s.is_empty());
     match author {
@@ -57,7 +57,7 @@ pub fn call(
         .map_err(DispatchError::into_action_error)
 }
 
-/// `call` as a ready `principal` (the HTTP surface); the author follows it, `ARBITRE_SESSION` is not read (ST-140).
+/// `call` as a ready `principal` (the HTTP surface); the author follows it, `ANVIL_SESSION` is not read (ST-140).
 pub fn call_as(
     action: &ActionDescriptor,
     input: Value,
@@ -140,7 +140,7 @@ pub(crate) fn projects_of(module: &str, store: &SqliteStore) -> Vec<ProjectRef> 
     if module != "agents" {
         return Vec::new();
     }
-    let all = store::block_on(arbitre_memory::ops::projects(store))
+    let all = store::block_on(anvil_memory::ops::projects(store))
         .ok()
         .and_then(|r| r.ok());
     all.unwrap_or_default()
@@ -170,7 +170,7 @@ fn settle(action: &ActionDescriptor, r: Outcome) -> Outcome {
 mod tests {
     use std::collections::BTreeSet;
 
-    use arbitre_core::{LoggedAs, Schema};
+    use anvil_core::{LoggedAs, Schema};
 
     use super::*;
 

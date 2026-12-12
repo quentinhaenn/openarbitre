@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use arbitre_agents::chantier::End;
+use anvil_agents::chantier::End;
 
 use super::super::chantier::{
     DECIDE,

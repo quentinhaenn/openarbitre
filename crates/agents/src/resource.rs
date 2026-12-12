@@ -3,7 +3,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use arbitre_core::LocalBoxFuture;
+use anvil_core::LocalBoxFuture;
 
 use crate::session::{State, valid_name};
 

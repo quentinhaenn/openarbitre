@@ -292,7 +292,7 @@ pub(super) fn remaining(
         let dated = if p.is_empty() {
             m.clone()
         } else {
-            arbitre_agents::key::scoped(&p, &m)
+            anvil_agents::key::scoped(&p, &m)
         };
         if (!repo.is_empty() && r != repo) || (!milestone.is_empty() && m != milestone) {
             continue;
@@ -415,7 +415,7 @@ pub(super) fn remaining(
     ]))
 }
 
-impl<R: arbitre_core::Repo> Agents<R> {
+impl<R: anvil_core::Repo> Agents<R> {
     pub(super) async fn roadmap_left<S: Store>(
         &self,
         input: &Value,
@@ -429,7 +429,7 @@ impl<R: arbitre_core::Repo> Agents<R> {
             &repo,
             &milestone,
             &dates,
-            &arbitre_plan::today(ctx.clock),
+            &anvil_plan::today(ctx.clock),
         )
         .map_err(|(id, v)| ActionError::refusal(id, format!("no epic matches {v:?}")))?
         else {

@@ -1,6 +1,6 @@
 //! Tool names and the tool list derived from the catalogue (ST-07 T-3; RG-ST07-1.1, 1.3, 1.4).
 
-use arbitre_core::{ActionDescriptor, Catalog};
+use anvil_core::{ActionDescriptor, Catalog};
 
 /// MCP tool name of an action: `.` becomes `_` (INV-ST07-2; segments never hold `_`).
 pub fn tool_name(action: &str) -> String {

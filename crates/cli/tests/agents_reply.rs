@@ -3,25 +3,22 @@
 //! US-2, US-3; PROP-ST44-1, 3, 4).
 mod support;
 
-use arbitre_core::{
+use anvil_core::{
     Actor, Author, Change, ItemOp, LocalChange, RecordId, SimClock, Store, StoredStatus,
     apply_items, ready,
 };
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_sqlite::{Options, SqliteStore};
 use serde_json::Value as Json;
 use support::agents::*;
 use support::*;
 
-const S1: &[(&str, &str)] = &[("ARBITRE_SESSION", "s1")];
+const S1: &[(&str, &str)] = &[("ANVIL_SESSION", "s1")];
 
 impl Ctx {
     fn deposit_as(&self, title: &str, session: Option<&str>) -> String {
         let flags = ["--title", title, "--command", title, "--object", "other:x"];
         let args = self.deposit_args("authorize", &flags);
-        let vars: Vec<(&str, &str)> = session
-            .map(|s| ("ARBITRE_SESSION", s))
-            .into_iter()
-            .collect();
+        let vars: Vec<(&str, &str)> = session.map(|s| ("ANVIL_SESSION", s)).into_iter().collect();
         let (code, d) = self.with(&args, &vars);
         assert_eq!(code, 0, "{d}");
         id_of(&d)
@@ -191,7 +188,7 @@ fn every_state_through_the_reading() {
     ];
     let (code, d) = c.with(
         &args,
-        &[("ARBITRE_SESSION", "s1"), ("PATH", empty.to_str().unwrap())],
+        &[("ANVIL_SESSION", "s1"), ("PATH", empty.to_str().unwrap())],
     );
     assert_eq!((code, d["state"].as_str()), (0, Some("authorized")));
     assert!(
@@ -244,7 +241,7 @@ fn every_state_through_the_reading() {
     c.put(&id, "sent_back", r#"{"at":1,"note":"fix the test first"}"#);
     c.pilot(ItemOp::SetRecipient {
         id: id.clone(),
-        to: arbitre_core::Recipient::Agent,
+        to: anvil_core::Recipient::Agent,
     });
     let d = c.state(&id);
     assert_eq!(
@@ -323,7 +320,7 @@ fn three_sessions_read_only_their_own_and_a_stranger_looks_like_an_unknown_id() 
             .collect::<Vec<_>>()
     };
     assert_eq!(listed(S1), [a.as_str()]);
-    assert_eq!(listed(&[("ARBITRE_SESSION", "s2")]), [b.as_str()]);
+    assert_eq!(listed(&[("ANVIL_SESSION", "s2")]), [b.as_str()]);
     assert_eq!(listed(&[]), [n.as_str()]);
     let copy = c.copy();
     let ask = |id: &str, vars: &[(&str, &str)], tool: &str, copy: &str| {
@@ -339,7 +336,7 @@ fn three_sessions_read_only_their_own_and_a_stranger_looks_like_an_unknown_id() 
             "--json",
         ];
         let mut cmd = on(&c.store, &[], &args);
-        cmd.env_remove("ARBITRE_SESSION").envs(vars.iter().copied());
+        cmd.env_remove("ANVIL_SESSION").envs(vars.iter().copied());
         run(&mut cmd)
     };
     let nope = ask("g-0000000000000000", S1, "claude", &copy);
@@ -377,7 +374,7 @@ fn reading_writes_nothing_and_lists_nothing_for_a_stranger() {
     let copy = c.copy();
     let (code, d) = c.with(
         &["agents", "reply", "--tool", "claude", "--copy", &copy],
-        &[("ARBITRE_SESSION", "s9")],
+        &[("ANVIL_SESSION", "s9")],
     );
     assert_eq!(
         (
@@ -399,7 +396,7 @@ fn reading_writes_nothing_and_lists_nothing_for_a_stranger() {
         &copy,
     ];
     let mut text = on(&c.store, &[], &args);
-    text.env("ARBITRE_SESSION", "s1");
+    text.env("ANVIL_SESSION", "s1");
     let r = run(&mut text);
     assert!(r.stdout.contains("state: authorized\n"), "{}", r.stdout);
     assert!(
@@ -455,9 +452,9 @@ fn a_session_resolves_or_withdraws_through_the_binary() {
     assert_eq!((code, failure(&d).2.as_str()), (1, "gesture_not_sent_back"));
     c.pilot(ItemOp::SetRecipient {
         id: id.clone(),
-        to: arbitre_core::Recipient::Agent,
+        to: anvil_core::Recipient::Agent,
     });
-    let (code, d) = resolve(&[("ARBITRE_SESSION", "s2")], &[]);
+    let (code, d) = resolve(&[("ANVIL_SESSION", "s2")], &[]);
     assert_eq!((code, failure(&d).2.as_str()), (1, "gesture_unknown"));
     let (code, d) = resolve(S1, &[]);
     assert_eq!((code, d["result"].as_str()), (0, Some("resolved")));

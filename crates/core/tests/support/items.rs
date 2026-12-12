@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use arbitre_core::*;
+use anvil_core::*;
 
 use super::{dev, stamp};
 

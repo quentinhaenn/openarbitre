@@ -1,5 +1,5 @@
 //! Cycle proposal (ST-76 RG-76-2): pure `propose(facts)`. Zones, the Full-paths list and the
-//! frozen-contract files are read by the caller (`arbitre_diff::zones`); only the pilot confirms.
+//! frozen-contract files are read by the caller (`anvil_diff::zones`); only the pilot confirms.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Size {

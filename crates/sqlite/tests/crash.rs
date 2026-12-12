@@ -1,5 +1,5 @@
 //! Forced stop (E-ST02-1) and concurrent first opening (US-4 cases 3, 4); plan T-10.
-//! Replay a failure with `ARBITRE_SEED=<printed seed>`.
+//! Replay a failure with `ANVIL_SEED=<printed seed>`.
 
 #[path = "support/child.rs"]
 mod child;
@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use arbitre_core::{Author, Change, DeviceId, LocalChange, Log, Position, Store, ready};
+use anvil_core::{Author, Change, DeviceId, LocalChange, Log, Position, Store, ready};
 use child::Child;
 use common::{Rng, fresh_dir, open, raw_k, rec, seed};
 use rusqlite::Connection;
@@ -150,8 +150,8 @@ fn writer(path: &Path, id: u64, seed: u64) -> Child {
         "writer",
         path,
         &[
-            ("ARBITRE_CHILD_ID", id.to_string()),
-            ("ARBITRE_CHILD_SEED", seed.to_string()),
+            ("ANVIL_CHILD_ID", id.to_string()),
+            ("ANVIL_CHILD_SEED", seed.to_string()),
         ],
     )
 }

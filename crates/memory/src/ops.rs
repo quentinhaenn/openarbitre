@@ -4,7 +4,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use arbitre_core::{ActionError, Author, Clock, ItemApplyError, Store, StoreError};
+use anvil_core::{ActionError, Author, Clock, ItemApplyError, Store, StoreError};
 
 use crate::record::{ENVIRONMENTS, Out, PROJECT, Project, decode_project, folder_name, record};
 
@@ -35,7 +35,7 @@ async fn state_of<S: Store>(
     store: &S,
     category: &str,
     id: &str,
-) -> Result<Option<arbitre_core::RecordState>, StoreError> {
+) -> Result<Option<anvil_core::RecordState>, StoreError> {
     store.state(&record(category, id)).await
 }
 
@@ -131,9 +131,9 @@ pub async fn remove_project<S: Store>(store: &S, ctx: &Ctx<'_>, name: &str) -> R
             format!("no project named {name:?}"),
         ));
     }
-    let change = arbitre_core::LocalChange {
+    let change = anvil_core::LocalChange {
         record: record(PROJECT, name),
-        change: arbitre_core::Change::Delete,
+        change: anvil_core::Change::Delete,
         author: ctx.author,
     };
     store.apply_local(ctx.clock.now(), &[change]).await?;

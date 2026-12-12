@@ -7,7 +7,7 @@ use std::mem::size_of;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use arbitre_sqlite::Options;
+use anvil_sqlite::Options;
 use rusqlite::ffi;
 
 struct Inner {

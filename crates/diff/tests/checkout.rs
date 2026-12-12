@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use arbitre_diff::checkout::{
+use anvil_diff::checkout::{
     blob_at, default_base, has_commit, main_tree, origin_repo, parse_origin, zone_files,
 };
 

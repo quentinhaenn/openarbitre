@@ -1,7 +1,7 @@
 //! Test actions `arbitre.test.*` (feature `test-actions`, never shipped): one per ST-03 rule,
 //! plus `test.signal` (ST-04 DA F-1, F-2). Schemas are what `crates/cli/tests/` expect.
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Change, LocalChange, Position, RecordId, Schema, Store, Value,
 };
 
@@ -9,7 +9,7 @@ use super::{Env, action, key, list, mutating, object, prop, string, text};
 use crate::store::{block_on, map_apply, wait};
 
 /// Inputs of `test.echo`: every subset type (mirror in `crates/core/tests/catalog.rs`).
-fn echo_input() -> Vec<arbitre_core::Property> {
+fn echo_input() -> Vec<anvil_core::Property> {
     vec![
         prop("text", "Text to echo.", true, string(Some(200))),
         prop(
@@ -127,7 +127,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             vec![],
             vec![prop(
                 "caller",
-                "ARBITRE_SESSION, when set.",
+                "ANVIL_SESSION, when set.",
                 false,
                 string(None),
             )],

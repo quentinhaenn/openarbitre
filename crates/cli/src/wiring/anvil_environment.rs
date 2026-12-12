@@ -6,11 +6,11 @@
 use std::cell::Cell;
 use std::sync::Mutex;
 
-use arbitre_calendar::client::{ClientConfig, FILE};
-use arbitre_calendar::oauth::{self, Client, ConnectError, WAIT};
-use arbitre_calendar::{Curl, system_now};
-use arbitre_core::{ActionDescriptor, ActionError, Change, ModuleStore, Schema, Status, Value};
-use arbitre_sqlite::SqliteStore;
+use anvil_calendar::client::{ClientConfig, FILE};
+use anvil_calendar::oauth::{self, Client, ConnectError, WAIT};
+use anvil_calendar::{Curl, system_now};
+use anvil_core::{ActionDescriptor, ActionError, Change, ModuleStore, Schema, Status, Value};
+use anvil_sqlite::SqliteStore;
 
 use super::memory::pilot;
 use super::{Env, action, list, object, prop, string, text};
@@ -31,7 +31,7 @@ pub const NAMES: [&str; 5] = [
 /// Calendar ids kept per environment.
 const MAX_CALENDARS: usize = 10;
 
-fn environment() -> arbitre_core::Property {
+fn environment() -> anvil_core::Property {
     let words = ENVIRONMENTS.iter().map(ToString::to_string).collect();
     prop(
         "environment",
@@ -41,7 +41,7 @@ fn environment() -> arbitre_core::Property {
     )
 }
 
-fn out(name: &str, description: &str, required: bool) -> arbitre_core::Property {
+fn out(name: &str, description: &str, required: bool) -> anvil_core::Property {
     prop(name, description, required, string(None))
 }
 
@@ -243,7 +243,7 @@ fn begin(c: &mut Conn, name: &str, configured: bool) -> Result<(), ActionError> 
         return Err(ActionError::refusal(
             "calendar_client_missing",
             format!(
-                "no Google client: set ARBITRE_GOOGLE_CLIENT_ID, or write {} (mode 0600) containing {{\"client_id\": \"...\", \"client_secret\": \"...\"}} (client_secret optional)",
+                "no Google client: set ANVIL_GOOGLE_CLIENT_ID, or write {} (mode 0600) containing {{\"client_id\": \"...\", \"client_secret\": \"...\"}} (client_secret optional)",
                 path.map_or(FILE.into(), |p| p.display().to_string())
             ),
         ));
@@ -286,7 +286,7 @@ fn connect(name: &str, back: Option<String>, env: &Env<'_>) -> Result<Value, Act
             conn().url = Some(url.into());
             launch(
                 &opener(
-                    std::env::var_os("ARBITRE_OPEN"),
+                    std::env::var_os("ANVIL_OPEN"),
                     cfg!(feature = "test-actions"),
                 ),
                 url,
@@ -502,12 +502,12 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
 }
 
 #[cfg(test)]
-#[path = "arbitre_environment_snapshot_tests.rs"]
+#[path = "anvil_environment_snapshot_tests.rs"]
 mod snapshot_tests;
 
 #[cfg(test)]
 mod tests {
-    use arbitre_core::Author;
+    use anvil_core::Author;
 
     use super::*;
     use crate::clock::SystemClock;
@@ -534,7 +534,7 @@ mod tests {
                 clock: &SystemClock,
                 author: Author::UiUser,
                 modules: &self.modules,
-                principal: arbitre_core::Principal::Pilot,
+                principal: anvil_core::Principal::Pilot,
             }
         }
 
@@ -563,7 +563,7 @@ mod tests {
             let pilot_only = a.name != "arbitre.environment.show";
             assert_eq!(a.pilot_only, pilot_only, "{}", a.name);
             for author in [Author::CliUser, Author::Assistant] {
-                let refused = arbitre_core::check_pilot(a, author).is_err();
+                let refused = anvil_core::check_pilot(a, author).is_err();
                 assert_eq!(refused, pilot_only, "{} {author:?}", a.name);
             }
         }

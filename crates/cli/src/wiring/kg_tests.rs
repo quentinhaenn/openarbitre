@@ -6,12 +6,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Once;
 
-use arbitre_core::{
+use anvil_core::{
     Author, Change, EdgeIndex, LocalChange, Position, Principal, RecordId, Store, Value, Write,
 };
-use arbitre_memory::kg::fact::triple_id;
-use arbitre_memory::kg::tbox::Rel;
-use arbitre_sqlite::SqliteStore;
+use anvil_memory::kg::fact::triple_id;
+use anvil_memory::kg::tbox::Rel;
+use anvil_sqlite::SqliteStore;
 use sha2::{Digest, Sha256};
 
 use super::*;
@@ -98,12 +98,12 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Agent sessions prove themselves with this token (`ARBITRE_SESSION_TOKEN`).
+/// Agent sessions prove themselves with this token (`ANVIL_SESSION_TOKEN`).
 fn use_token() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         // SAFETY: set once, before any session is proven; only the kg tests present a token.
-        unsafe { std::env::set_var("ARBITRE_SESSION_TOKEN", TOKEN) };
+        unsafe { std::env::set_var("ANVIL_SESSION_TOKEN", TOKEN) };
     });
 }
 
@@ -751,7 +751,7 @@ fn my_agent_reads_every_scope_of_every_environment_and_writes_none() {
             ("repos", strs(&[home.to_str().unwrap()])),
         ]),
     ));
-    f.session_of("sess-my", Some(arbitre_agents::orchestrator::MY_AGENT));
+    f.session_of("sess-my", Some(anvil_agents::orchestrator::MY_AGENT));
     let in_p = f.add("decision", "needle of project p", Some("P"), &[]);
     let in_q = f.add("decision", "needle of project q", Some("Q"), &[]);
     let in_h = f.add("decision", "needle of project h", Some("H"), &[]);

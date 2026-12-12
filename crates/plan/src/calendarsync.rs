@@ -6,7 +6,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Author, Context, LocalBoxFuture, Property, Schema, Store, Value,
 };
 

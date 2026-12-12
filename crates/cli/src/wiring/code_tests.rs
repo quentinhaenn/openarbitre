@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use arbitre_core::{Module, Principal, Schema, Value};
-use arbitre_sqlite::SqliteStore;
+use anvil_core::{Module, Principal, Schema, Value};
+use anvil_sqlite::SqliteStore;
 
 use super::*;
 use crate::clock::SystemClock;

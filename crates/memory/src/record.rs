@@ -4,7 +4,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use arbitre_core::{
+use anvil_core::{
     Author, Change, LocalChange, RecordId, RecordState, Status, Value, decode, encode,
 };
 

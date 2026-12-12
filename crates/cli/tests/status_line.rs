@@ -17,11 +17,11 @@ struct Out {
 
 /// `arbitre status-line --store <store>` with `input` on stdin, the clock pinned at `NOW`.
 fn status_line(store: &Path, input: &str) -> Out {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_arbitre"));
+    let mut c = Command::new(env!("CARGO_BIN_EXE_anvil"));
     c.args(["status-line", "--store", store.to_str().unwrap()])
-        .env("ARBITRE_TEST_NOW", NOW.to_string())
-        .env_remove("ARBITRE_SESSION")
-        .env_remove("ARBITRE_STORE")
+        .env("ANVIL_TEST_NOW", NOW.to_string())
+        .env_remove("ANVIL_SESSION")
+        .env_remove("ANVIL_STORE")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

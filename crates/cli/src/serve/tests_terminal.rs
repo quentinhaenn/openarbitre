@@ -4,10 +4,10 @@
 
 use std::time::{Duration, Instant};
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, Author, Lock, Principal, Store, Value, decode, state_change, state_record,
 };
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_sqlite::{Options, SqliteStore};
 
 use super::presence::Presence;
 use super::routes::{Ctx, Handled, Req, handle};
@@ -40,7 +40,7 @@ fn fx(tag: &str, window: bool) -> Fx {
     let path = d.join("a.db");
     let store = SqliteStore::open(&path, &Options::default()).unwrap();
     let device = crate::store::wait(store.device()).unwrap();
-    let change = arbitre_core::LocalChange {
+    let change = anvil_core::LocalChange {
         record: state_record(device),
         change: state_change("agents", true),
         author: Author::System,

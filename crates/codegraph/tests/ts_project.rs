@@ -1,7 +1,7 @@
 //! ST-111 T-4: TS files in `Project`: relative imports resolved to ids `ts:<path>::<symbol>`, `impact`, `map`, `symbol`.
 //! Red tests, locked: a coder never edits them. Exact for imports and qualified calls; no type inference.
 
-use arbitre_codegraph::{EdgeKind, Project, Resolution, extract, extract_rust};
+use anvil_codegraph::{EdgeKind, Project, Resolution, extract, extract_rust};
 
 const A_TS: &str =
     "export interface Item { id: number }\nexport function norm(x: Item): number { return x.id }";

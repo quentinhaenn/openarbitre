@@ -5,8 +5,8 @@ mod support;
 
 use std::path::PathBuf;
 
-use arbitre_core::{Author, Change, LocalChange, RecordId, Store, ready};
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_core::{Author, Change, LocalChange, RecordId, Store, ready};
+use anvil_sqlite::{Options, SqliteStore};
 use serde_json::Value as Json;
 use support::agents::*;
 use support::*;
@@ -23,7 +23,7 @@ case "$1" in
       echo "backgrounded · $3 · woken"
       exit 0
     fi
-    echo "$ARBITRE_SESSION $ARBITRE_SESSION_TOKEN" >> "$F/env.log"
+    echo "$ANVIL_SESSION $ANVIL_SESSION_TOKEN" >> "$F/env.log"
     n=$(( $(cat "$F/agents.ndjson" 2>/dev/null | wc -l) + 1 ))
     printf '{"id":"fk%s","name":"%s","kind":"background","status":"busy","state":"blocked"}\n' "$n" "$3" >> "$F/agents.ndjson"
     echo "backgrounded · fk$n · $3"
@@ -58,7 +58,7 @@ fn fx(tag: &str) -> Fx {
 impl Fx {
     fn vars<'a>(&'a self, extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
         let mut v = vec![
-            ("ARBITRE_CLAUDE", self.bin.as_str()),
+            ("ANVIL_CLAUDE", self.bin.as_str()),
             ("FAKE_CLAUDE_DIR", self.dir.to_str().unwrap()),
         ];
         v.extend_from_slice(extra);
@@ -198,7 +198,7 @@ fn a_session_resumes_only_its_own_chantiers_sessions_row_30() {
     let token = f.token_of(&b);
     let (code, d) = f.run(
         &["agents", "session", "resume", "--id", &a],
-        &[("ARBITRE_SESSION", &b), ("ARBITRE_SESSION_TOKEN", &token)],
+        &[("ANVIL_SESSION", &b), ("ANVIL_SESSION_TOKEN", &token)],
     );
     assert_eq!((code, failure(&d).2.as_str()), (1, "resume_not_allowed"));
     assert_eq!(f.log("resume.log"), "");
@@ -234,7 +234,7 @@ fn a_session_reads_only_its_own_pushes_without_the_text_and_the_pilot_all_of_the
     let token = f.token_of(&a);
     let (code, d) = f.run(
         &["agents", "push", "list"],
-        &[("ARBITRE_SESSION", &a), ("ARBITRE_SESSION_TOKEN", &token)],
+        &[("ANVIL_SESSION", &a), ("ANVIL_SESSION_TOKEN", &token)],
     );
     assert_eq!(code, 0, "{d}");
     let rows = d["pushes"].as_array().unwrap();
@@ -245,7 +245,7 @@ fn a_session_reads_only_its_own_pushes_without_the_text_and_the_pilot_all_of_the
     // a wrong token is a mismatch, not a list
     let (code, d) = f.run(
         &["agents", "push", "list"],
-        &[("ARBITRE_SESSION", &a), ("ARBITRE_SESSION_TOKEN", "nope")],
+        &[("ANVIL_SESSION", &a), ("ANVIL_SESSION_TOKEN", "nope")],
     );
     assert_eq!((code, failure(&d).2.as_str()), (1, "identity_mismatch"));
     // the pilot sees everything, with the text
@@ -411,7 +411,7 @@ fn a_go_given_by_the_pilot_reaches_the_session_that_asked_at_the_next_tick() {
     let args = f.c.deposit_args("authorize", &flags);
     let (code, d) = f.run(
         &args,
-        &[("ARBITRE_SESSION", &a), ("ARBITRE_SESSION_TOKEN", &token)],
+        &[("ANVIL_SESSION", &a), ("ANVIL_SESSION_TOKEN", &token)],
     );
     assert_eq!(code, 0, "{d}");
     let gid = id_of(&d);

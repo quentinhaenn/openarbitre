@@ -2,9 +2,9 @@
 //! idle session and `--bg` with the sandbox. It starts at most three real sessions (cheapest
 //! model, low effort, $0.10 cap each) in a scratch repository, then stops and removes them.
 //! Run by hand, never in CI:
-//! `cargo test -p arbitre --all-features --test agents_wake_live -- --ignored --nocapture`.
+//! `cargo test -p anvil --all-features --test agents_wake_live -- --ignored --nocapture`.
 //! Needs a Claude Code login and the scratch repository of `agents_session_live.rs`
-//! (`$ARBITRE_LIVE_DIR`, default `$HOME/Documents`, `/arbitre-live/repo`), opened once with
+//! (`$ANVIL_LIVE_DIR`, default `$HOME/Documents`, `/arbitre-live/repo`), opened once with
 //! `claude` to accept the trust prompt. Findings are printed; paste them in the PR 2 conversation.
 mod support;
 
@@ -13,8 +13,8 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use arbitre_core::{Author, Change, LocalChange, RecordId, Store, ready};
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_core::{Author, Change, LocalChange, RecordId, Store, ready};
+use anvil_sqlite::{Options, SqliteStore};
 use serde_json::Value as Json;
 use support::*;
 
@@ -43,7 +43,7 @@ type Live<'a> = &'a dyn Fn(&[&str]) -> (i32, Json);
 #[ignore = "ST-38b: live, needs Claude Code login"]
 fn a_real_session_is_resumed_reports_its_model_and_a_sandboxed_one_starts() {
     let home = std::env::var("HOME").unwrap();
-    let parent = std::env::var("ARBITRE_LIVE_DIR").unwrap_or(format!("{home}/Documents"));
+    let parent = std::env::var("ANVIL_LIVE_DIR").unwrap_or(format!("{home}/Documents"));
     let repo = Path::new(&parent).join("arbitre-live").join("repo");
     if !repo.join(".git").exists() {
         std::fs::create_dir_all(&repo).unwrap();
@@ -61,7 +61,7 @@ fn a_real_session_is_resumed_reports_its_model_and_a_sandboxed_one_starts() {
     std::fs::create_dir_all(&root).unwrap();
     let (store, repo_s) = (root.join("arbitre.db"), repo.to_str().unwrap().to_string());
     let vars: Vec<(OsString, OsString)> = vec![
-        ("ARBITRE_CLAUDE_BUDGET_USD".into(), "0.10".into()),
+        ("ANVIL_CLAUDE_BUDGET_USD".into(), "0.10".into()),
         ("HOME".into(), home.clone().into()),
     ];
     let live = |args: &[&str]| -> (i32, Json) {

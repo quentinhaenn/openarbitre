@@ -45,8 +45,8 @@ pub fn principal_of_request(
     fetch_sites: &[&str],
     port: u16,
     presence_ok: bool,
-) -> arbitre_core::Principal {
-    use arbitre_core::Principal;
+) -> anvil_core::Principal {
+    use anvil_core::Principal;
     // ponytail: every header is free for a local process; Touch ID is the only real boundary for pilot actions.
     if presence_ok {
         return Principal::Pilot;
@@ -179,7 +179,7 @@ mod tests {
         assert!(body_ok(None));
     }
 
-    use arbitre_core::Principal;
+    use anvil_core::Principal;
 
     const OWN: &str = "http://localhost:8406";
     const SAME: &str = "same-origin";

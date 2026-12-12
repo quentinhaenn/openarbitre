@@ -1,19 +1,19 @@
 //! Orchestrator per project: start, retire, say, list, thread (ST-50). The rules live in
-//! `arbitre_agents::orchestrator`; this file reads, sequences and writes. Specs and decisions:
+//! `anvil_agents::orchestrator`; this file reads, sequences and writes. Specs and decisions:
 //! `.ctdd/stories/ST-50/`, `docs/decisions/ST-50-orchestrator.md`.
 
 use std::collections::BTreeMap;
 
-use arbitre_agents::orchestrator::{
+use anvil_agents::orchestrator::{
     MY_AGENT, Msg, Side, doing_shown, not_orchestrator, pilot_text, relay_body, thread,
     validate_cites, validate_project, validate_relay, validate_say,
 };
-use arbitre_agents::refusal::{
+use anvil_agents::refusal::{
     ORCHESTRATOR_NO_MERGE, ORCHESTRATOR_UNKNOWN, RELAY_DONE, RELAY_UNKNOWN,
 };
-use arbitre_agents::session::State;
-use arbitre_agents::wake::{PushKind, push_text};
-use arbitre_core::{ActionDescriptor, Status};
+use anvil_agents::session::State;
+use anvil_agents::wake::{PushKind, push_text};
+use anvil_core::{ActionDescriptor, Status};
 
 use super::end::release_session;
 use super::session::{Rec, alert_word, caller, lock, random_hex, recs, recs_now, refuse};
@@ -223,7 +223,7 @@ pub(super) fn no_merge() -> ActionError {
     )
 }
 
-impl<R: arbitre_core::Repo> Agents<R> {
+impl<R: anvil_core::Repo> Agents<R> {
     /// RG-ST50-1.1: the project is checked, then the start is a launch of the role.
     pub(super) async fn orchestrator_start<S: Store>(
         &self,
@@ -492,7 +492,7 @@ fn relay_key(message: &str) -> String {
     format!("push-relay-{message}")
 }
 
-impl<R: arbitre_core::Repo> Agents<R> {
+impl<R: anvil_core::Repo> Agents<R> {
     /// RG-ST71-4.2: queues the stored relay of a message as a pilot push, once, under the launch
     /// lock; the text is the stored one, never an input.
     pub(super) async fn orchestrator_pass<S: Store>(

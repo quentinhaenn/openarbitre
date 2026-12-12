@@ -19,7 +19,7 @@ fn refusal(session: Option<&str>) -> (i32, String) {
         ],
     );
     if let Some(s) = session {
-        c.env("ARBITRE_SESSION", s);
+        c.env("ANVIL_SESSION", s);
     }
     let r = run(&mut c);
     assert!(

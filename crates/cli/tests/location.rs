@@ -27,7 +27,7 @@ fn default_location() {
 #[test]
 fn empty_env_falls_back_to_default() {
     let home = tmp("loc-empty-env");
-    let r = run(cmd(&home, &["test", "write", "--key", "k"]).env("ARBITRE_STORE", ""));
+    let r = run(cmd(&home, &["test", "write", "--key", "k"]).env("ANVIL_STORE", ""));
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert!(default_under(&home).exists());
 }
@@ -37,7 +37,7 @@ fn env_location() {
     // Row 2.
     let home = tmp("loc-env");
     let a = home.join("a.db");
-    let r = run(cmd(&home, &["test", "write", "--key", "k"]).env("ARBITRE_STORE", &a));
+    let r = run(cmd(&home, &["test", "write", "--key", "k"]).env("ANVIL_STORE", &a));
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert!(a.exists());
     assert!(!default_under(&home).exists());
@@ -53,7 +53,7 @@ fn option_beats_env() {
         &home,
         &["test", "write", "--key", "k", "--store", b_text.as_str()],
     )
-    .env("ARBITRE_STORE", &a));
+    .env("ANVIL_STORE", &a));
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert!(b.exists());
     assert!(!a.exists());
@@ -107,9 +107,9 @@ fn same_data_across_processes() {
     // Row 6.
     let home = tmp("loc-shared");
     let a = home.join("shared.db");
-    let r = run(cmd(&home, &["test", "write", "--key", "k1"]).env("ARBITRE_STORE", &a));
+    let r = run(cmd(&home, &["test", "write", "--key", "k1"]).env("ANVIL_STORE", &a));
     assert_eq!(r.code, 0, "{}", r.stderr);
-    let r = run(cmd(&home, &["test", "read", "--json"]).env("ARBITRE_STORE", &a));
+    let r = run(cmd(&home, &["test", "read", "--json"]).env("ANVIL_STORE", &a));
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert_eq!(success(&doc(&r))["keys"], serde_json::json!(["k1"]));
 }

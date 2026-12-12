@@ -10,6 +10,6 @@ Std = [
   "crates/cli/src/store.rs",
   "crates/cli/src/signals.rs",
   "crates/cli/src/clock.rs",
-  "crates/cli/src/wiring/arbitre.rs",
+  "crates/cli/src/wiring/anvil.rs",
 ]
-Gen = ["crates/cli/src/wiring/fake.rs", "crates/cli/src/wiring/arbitre_test.rs"]
+Gen = ["crates/cli/src/wiring/fake.rs", "crates/cli/src/wiring/anvil_test.rs"]

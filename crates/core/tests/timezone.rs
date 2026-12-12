@@ -1,5 +1,5 @@
 //! `Clock::timezone` and the bundled database (E-ST04-8; specs RG-ST04-8.1, 8.2; plan T-3).
-use arbitre_core::{Clock, SimClock};
+use anvil_core::{Clock, SimClock};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 

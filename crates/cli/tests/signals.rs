@@ -83,7 +83,7 @@ fn oldest_first() {
             &[],
             &["test", "signal", "--source", "s", "--message", msg],
         );
-        assert_eq!(run(c.env("ARBITRE_TEST_NOW", t)).code, 0);
+        assert_eq!(run(c.env("ANVIL_TEST_NOW", t)).code, 0);
     };
     at("2000", "second");
     at("1000", "first");
@@ -109,7 +109,7 @@ fn local_time_from_tz() {
         &[],
         &["test", "signal", "--source", "s", "--message", "tz"],
     );
-    assert_eq!(run(c.env("ARBITRE_TEST_NOW", "1768485900000")).code, 0);
+    assert_eq!(run(c.env("ANVIL_TEST_NOW", "1768485900000")).code, 0);
     let r = run(on(&store, &[], &["fake-a", "list"]).env("TZ", "America/New_York"));
     assert!(
         r.stderr.contains("signal (2026-01-15 09:05): tz"),

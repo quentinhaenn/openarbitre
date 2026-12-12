@@ -1,6 +1,6 @@
 //! ST-06 rank keys and stack order (RG-ST06-1.1, INV-ST06-1, matrix US-1 11 and 14).
 
-use arbitre_plan::stack::*;
+use anvil_plan::stack::*;
 
 fn r(id: &str, rank: &str) -> Ranked {
     Ranked {

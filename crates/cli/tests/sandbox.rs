@@ -9,7 +9,7 @@ use support::surfaces::Env;
 use support::surfaces::gui::{Resp, Server, page, send};
 use support::*;
 
-const NOW: (&str, &str) = ("ARBITRE_TEST_NOW", "1768485900000");
+const NOW: (&str, &str) = ("ANVIL_TEST_NOW", "1768485900000");
 
 fn vars() -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
     vec![(NOW.0.into(), NOW.1.into())]

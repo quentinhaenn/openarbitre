@@ -2,7 +2,7 @@
 //! `a/x.fake`: module `fake:a`; line `import b/c` = reference to `fake:b/c`;
 //! a line `BROKEN` = unreadable file.
 
-use arbitre_diff::facts::{
+use anvil_diff::facts::{
     Extraction, Location, QName, Reader, Reference, Scope, Snapshot, Unreadable,
 };
 

@@ -7,11 +7,11 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Catalog, Category, Forge, Principal, Schema, Value, decode,
     document, encode,
 };
-use arbitre_sqlite::SqliteStore;
+use anvil_sqlite::SqliteStore;
 
 use super::changes::Answer;
 use super::expose::{self, Kind, MAX_BODY};
@@ -48,7 +48,7 @@ pub struct Ctx {
 impl Ctx {
     /// The real clock, lock reader and forge.
     pub fn new(port: u16, store: PathBuf, web: PathBuf) -> Self {
-        let clock = || arbitre_core::Clock::now(&crate::clock::SystemClock);
+        let clock = || anvil_core::Clock::now(&crate::clock::SystemClock);
         let forge_store = store.clone();
         let sandbox = crate::sandbox::is_sandbox(&store);
         Self {
@@ -641,7 +641,7 @@ pub fn changes_reply(answer: Answer) -> Reply {
 mod tests {
     use std::sync::Mutex;
 
-    use arbitre_sqlite::Options;
+    use anvil_sqlite::Options;
 
     use super::*;
 

@@ -10,8 +10,8 @@ Std = [
   "crates/cli/src/wiring/agents_epic.rs",
   "crates/cli/src/wiring/agents_epic_tests.rs",
   "crates/cli/src/wiring/agents_progress.rs",
-  "crates/cli/src/wiring/arbitre_forecast.rs",
-  "crates/cli/src/wiring/arbitre_forecast_tests.rs",
+  "crates/cli/src/wiring/anvil_forecast.rs",
+  "crates/cli/src/wiring/anvil_forecast_tests.rs",
 ]
 Gen = [
   "crates/web/ui/src/left.ts",

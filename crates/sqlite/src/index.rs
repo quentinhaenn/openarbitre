@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use arbitre_core::{
+use anvil_core::{
     DeviceId, Hit, RecordId, RecordState, Status, StoreError, TextQuery, Value, decode, kg, rebuild,
 };
 use rusqlite::types::Value as Sql;

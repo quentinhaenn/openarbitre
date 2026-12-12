@@ -2,12 +2,12 @@
 
 mod common;
 
-use arbitre_core::{conforms, encode};
-use arbitre_diff::compare::{loosened, union, weakened};
-use arbitre_diff::facts::{Reader, Snapshot};
-use arbitre_diff::invariants::{Invariants, parse};
-use arbitre_diff::report::{Weakened, output_schema};
-use arbitre_diff::{Report, run_union};
+use anvil_core::{conforms, encode};
+use anvil_diff::compare::{loosened, union, weakened};
+use anvil_diff::facts::{Reader, Snapshot};
+use anvil_diff::invariants::{Invariants, parse};
+use anvil_diff::report::{Weakened, output_schema};
+use anvil_diff::{Report, run_union};
 use common::Fake;
 
 fn invs(body: &str) -> Invariants {
@@ -30,7 +30,7 @@ fn names(i: &Invariants) -> Vec<&str> {
     i.invariants.iter().map(|x| x.name.as_str()).collect()
 }
 
-fn one(body: &str) -> arbitre_diff::invariants::Invariant {
+fn one(body: &str) -> anvil_diff::invariants::Invariant {
     invs(body).invariants.remove(0)
 }
 

@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use arbitre_agents::exec::Probe;
-use arbitre_agents::lease::*;
+use anvil_agents::exec::Probe;
+use anvil_agents::lease::*;
 
 fn dir(tag: &str) -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
@@ -29,7 +29,7 @@ impl Drop for Reaper {
     }
 }
 
-fn launch(path: &Path, cwd: &Path, command: &str) -> (arbitre_agents::lease::Running, Reaper) {
+fn launch(path: &Path, cwd: &Path, command: &str) -> (anvil_agents::lease::Running, Reaper) {
     // A parallel test's fork can hold the previous run's lock fd for an instant (#149).
     let mut taken = None;
     until("lease free to take", || match take(path) {

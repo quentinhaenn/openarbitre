@@ -1,15 +1,15 @@
 //! Presence window and challenges in memory, the watcher, and the presence routes
-//! (ST-36 T-4; RG-ST36-3.1 to 3.7). Rules: `arbitre_core::presence`, `webauthn`. Why:
+//! (ST-36 T-4; RG-ST36-3.1 to 3.7). Rules: `anvil_core::presence`, `webauthn`. Why:
 //! `docs/decisions/ST-36-presence.md`.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-use arbitre_core::{
+use anvil_core::{
     AUTHENTICATORS_MAX, ActionError, Authenticator, Author, Change, CloseReason, LocalChange, Lock,
     PresenceWindow, RecordId, Status, Store, Value, label_ok, minutes_from_setting,
 };
-use arbitre_sqlite::SqliteStore;
+use anvil_sqlite::SqliteStore;
 use sha2::{Digest, Sha256};
 
 use super::gate::{self, Run};

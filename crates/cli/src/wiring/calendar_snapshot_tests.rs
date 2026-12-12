@@ -5,15 +5,13 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use arbitre_core::{
+use anvil_core::{
     Author, Context, LocalBoxFuture, Module, ModuleStore, Principal, SimClock, Value, ready,
 };
-use arbitre_plan::Plan;
-use arbitre_plan::agenda::{
-    Agenda, AgendaError, Block, Event, OwnBlock, Patch, Response, SimAgenda,
-};
-use arbitre_plan::calsnap;
-use arbitre_sqlite::SqliteStore;
+use anvil_plan::Plan;
+use anvil_plan::agenda::{Agenda, AgendaError, Block, Event, OwnBlock, Patch, Response, SimAgenda};
+use anvil_plan::calsnap;
+use anvil_sqlite::SqliteStore;
 
 use super::*;
 use crate::modules::snapshot;
@@ -218,7 +216,7 @@ fn a_refresh_writes_one_merged_record_for_both_environments() {
 }
 
 impl Fx {
-    async fn store_records(&self) -> Result<usize, arbitre_core::StoreError> {
+    async fn store_records(&self) -> Result<usize, anvil_core::StoreError> {
         let view = ModuleStore::new(&self.store, "plan", Author::System, &self.clock);
         Ok(view.records(calsnap::CATEGORY).await?.len())
     }
@@ -265,7 +263,7 @@ fn the_body_holds_only_event_fields_and_never_a_credential() {
     let f = fx("body", vec![ev("a", 9, 10, Some("employer"))]);
     f.refresh(&[]);
     let body = f.stored().expect("snapshot").body;
-    let Some(Value::List(rows)) = arbitre_core::decode(&body) else {
+    let Some(Value::List(rows)) = anvil_core::decode(&body) else {
         panic!("a list: {body}")
     };
     let allowed = [
@@ -424,7 +422,7 @@ fn the_max_age_comes_from_the_pilot_settings_for_this_action_only() {
     let set = (
         "settings".to_string(),
         "pilot".to_string(),
-        arbitre_core::Change::field("snapshot.max_age", b"30"),
+        anvil_core::Change::field("snapshot.max_age", b"30"),
     );
     ready(view.apply(&[set])).expect("written");
     assert_eq!(read(REFRESH), Some(Value::Int(30_000)));

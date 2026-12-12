@@ -2,11 +2,11 @@
 
 mod common;
 
-use arbitre_diff::check_snapshot;
-use arbitre_diff::facts::{Reader, Snapshot};
+use anvil_diff::check_snapshot;
+use anvil_diff::facts::{Reader, Snapshot};
 use common::Fake;
 
-fn run(files: &[(&str, &str)], inv: &str) -> Result<arbitre_diff::Report, Vec<String>> {
+fn run(files: &[(&str, &str)], inv: &str) -> Result<anvil_diff::Report, Vec<String>> {
     let f = Fake;
     let readers: [&dyn Reader; 1] = [&f];
     check_snapshot(&Snapshot::from_files(files), Some(inv), &readers)
@@ -42,7 +42,7 @@ fn fake_language_violation_through_unchanged_core() {
 #[test]
 fn unregistered_language_is_refused() {
     let inv = format!("format = 1\n{}", rule("a-not-b", "fake:a", "fake:b"));
-    let r = arbitre_diff::check_snapshot(&Snapshot::from_files(&[]), Some(&inv), &[]);
+    let r = anvil_diff::check_snapshot(&Snapshot::from_files(&[]), Some(&inv), &[]);
     let p: Vec<String> = r.unwrap_err().iter().map(ToString::to_string).collect();
     assert!(
         p[0].contains("language \"fake\" is not read by this arbitre (supported: )"),

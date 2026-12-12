@@ -6,9 +6,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use arbitre_core::{Author, SimClock, ready};
-use arbitre_memory::ops::{self, Ctx as MemCtx};
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_core::{Author, SimClock, ready};
+use anvil_memory::ops::{self, Ctx as MemCtx};
+use anvil_sqlite::{Options, SqliteStore};
 use serde_json::Value as Json;
 
 use super::agents::{Ctx, ctx};
@@ -18,7 +18,7 @@ const FAKE: &str = r#"#!/bin/sh
 F="$FAKE_CLAUDE_DIR"
 case "$1" in
   --bg)
-    echo "$ARBITRE_SESSION $ARBITRE_SESSION_TOKEN" >> "$F/env.log"
+    echo "$ANVIL_SESSION $ANVIL_SESSION_TOKEN" >> "$F/env.log"
     echo "$*" >> "$F/args.log"
     n=$(( $(cat "$F/agents.ndjson" 2>/dev/null | wc -l) + 1 ))
     printf '{"id":"fk%s","name":"%s","kind":"background","status":"busy","state":"blocked"}\n' "$n" "$3" >> "$F/agents.ndjson"
@@ -114,7 +114,7 @@ impl Fx {
         ];
         args.extend(extra);
         let vars = [
-            ("ARBITRE_CLAUDE", self.bin.as_str()),
+            ("ANVIL_CLAUDE", self.bin.as_str()),
             ("FAKE_CLAUDE_DIR", self.dir.to_str().unwrap()),
         ];
         let (code, d) = self.c.with(&args, &vars);

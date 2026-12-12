@@ -1,14 +1,14 @@
 //! Foundation `arbitre.project.list`: requests and sessions grouped by project, derived at
 //! reading (ST-49 RG-ST49-1.1 to 4.1; `docs/decisions/ST-49-project.md`). The rule lives in
-//! `arbitre_memory::membership`; this file reads the facts and renders.
+//! `anvil_memory::membership`; this file reads the facts and renders.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use arbitre_core::{ActionDescriptor, ActionError, ModuleStore, Schema, Value};
-use arbitre_memory::membership::{self, Basis, Bucket, Request, Session};
-use arbitre_memory::ops;
-use arbitre_memory::record::Project;
+use anvil_core::{ActionDescriptor, ActionError, ModuleStore, Schema, Value};
+use anvil_memory::membership::{self, Basis, Bucket, Request, Session};
+use anvil_memory::ops;
+use anvil_memory::record::Project;
 
 use super::memory::{same_dir, session};
 use super::{Env, action, enabled, ids, list, object, prop, string};
@@ -17,11 +17,11 @@ use crate::store::{block_on, wait};
 
 pub const NAME: &str = "arbitre.project.list";
 
-fn flag(n: &str, d: &str) -> arbitre_core::Property {
+fn flag(n: &str, d: &str) -> anvil_core::Property {
     prop(n, d, true, Schema::Boolean)
 }
 
-fn count(n: &str, d: &str) -> arbitre_core::Property {
+fn count(n: &str, d: &str) -> anvil_core::Property {
     let schema = Schema::Integer {
         minimum: Some(0),
         maximum: None,
@@ -29,7 +29,7 @@ fn count(n: &str, d: &str) -> arbitre_core::Property {
     prop(n, d, true, schema)
 }
 
-fn bucket_props() -> Vec<arbitre_core::Property> {
+fn bucket_props() -> Vec<anvil_core::Property> {
     let id = || prop("id", "Id.", true, string(None));
     let requests = Schema::Object(vec![
         id(),

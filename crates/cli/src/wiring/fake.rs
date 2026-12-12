@@ -3,12 +3,12 @@
 
 use std::collections::BTreeSet;
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Change, Context, ItemOp, ItemType, LocalBoxFuture, LoggedAs,
     Module, ModuleStore, Network, Output, Problem, Recipient, RecordId, Schema, Status, Store,
     StoreError, StoredStatus, Value,
 };
-use arbitre_sqlite::SqliteStore;
+use anvil_sqlite::SqliteStore;
 
 use super::foundation::{action, key, list, mutating, object, prop, string, text};
 use crate::store::{map_apply, map_item, map_store};
@@ -204,7 +204,7 @@ fn value_change(value: &str) -> Change {
 }
 
 /// `value` of a present entry; `None` if absent or deleted.
-fn present_value(st: &arbitre_core::RecordState) -> Option<String> {
+fn present_value(st: &anvil_core::RecordState) -> Option<String> {
     match st.status {
         Status::Present => st.text(VALUE),
         Status::Deleted(_) => None,

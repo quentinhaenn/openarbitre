@@ -6,8 +6,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
-use arbitre_codegraph::extract_rust;
-use arbitre_diff::summarize_with;
+use anvil_codegraph::extract_rust;
+use anvil_diff::summarize_with;
 
 fn git(d: &Path, args: &[&str]) {
     let ok = Command::new("git")

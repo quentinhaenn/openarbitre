@@ -1,15 +1,15 @@
 //! Foundation `arbitre.roadmap.forecast` (ST-86 PR 3): when what is left ends, per environment pool.
-//! Gathers the module reads and the projects, then hands plain numbers to `arbitre_agents::forecast`.
+//! Gathers the module reads and the projects, then hands plain numbers to `anvil_agents::forecast`.
 //! Rules: `.ctdd/stories/ST-86/02_specs_pr3.md`.
 
 use std::collections::BTreeMap;
 
-use arbitre_agents::cycle::Size;
-use arbitre_agents::forecast::{self as fc, Estimate, Pool, Verdict};
-use arbitre_core::{ActionDescriptor, ActionError, Schema, Value};
-use arbitre_memory::membership::Request;
-use arbitre_memory::ops;
-use arbitre_plan::block::{self, Recurring};
+use anvil_agents::cycle::Size;
+use anvil_agents::forecast::{self as fc, Estimate, Pool, Verdict};
+use anvil_core::{ActionDescriptor, ActionError, Schema, Value};
+use anvil_memory::membership::Request;
+use anvil_memory::ops;
+use anvil_plan::block::{self, Recurring};
 use jiff::civil::{Date, Weekday};
 
 use super::item_project::{Fact, resolve};
@@ -19,18 +19,18 @@ use crate::dispatch::DispatchError;
 use crate::store::wait;
 // The unit tests (`use super::*`) reach these through this module.
 #[cfg(test)]
-use {crate::store::block_on, arbitre_core::ModuleStore};
+use {crate::store::block_on, anvil_core::ModuleStore};
 
 pub const NAME: &str = "arbitre.roadmap.forecast";
 
 const ENVIRONMENTS: [&str; 2] = ["employer", "personal"];
 const WEEK: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
-fn word(name: &str, description: &str, required: bool) -> arbitre_core::Property {
+fn word(name: &str, description: &str, required: bool) -> anvil_core::Property {
     prop(name, description, required, string(None))
 }
 
-fn int(name: &str, description: &str, required: bool) -> arbitre_core::Property {
+fn int(name: &str, description: &str, required: bool) -> anvil_core::Property {
     let schema = Schema::Integer {
         minimum: None,
         maximum: None,
@@ -38,7 +38,7 @@ fn int(name: &str, description: &str, required: bool) -> arbitre_core::Property 
     prop(name, description, required, schema)
 }
 
-fn strings(name: &str, description: &str) -> arbitre_core::Property {
+fn strings(name: &str, description: &str) -> anvil_core::Property {
     prop(name, description, true, list(string(None)))
 }
 
@@ -327,7 +327,7 @@ fn samples(epics: &[Value]) -> Spans {
     spans
 }
 
-type Projects = [arbitre_memory::record::Project];
+type Projects = [anvil_memory::record::Project];
 
 /// Environment (`unassigned` when unknown) and project position of a repository (ST-101 rule).
 fn owner(repo: &str, projects: &Projects) -> (String, usize) {
@@ -797,7 +797,7 @@ fn forecast(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let projects = wait(ops::projects(env.store))?;
     let mut open = open_stories(epics, &projects, &samples(epics));
     let note = link(&mut open);
-    let today: Date = arbitre_plan::today(env.clock)
+    let today: Date = anvil_plan::today(env.clock)
         .parse()
         .map_err(|_| ActionError::tool_error("internal_error", "today is not a date"))?;
     let weekday0 = today.weekday().to_monday_zero_offset() as usize;
@@ -940,5 +940,5 @@ pub fn execute(_name: &str, input: Value, env: &Env<'_>) -> Result<Value, Action
 }
 
 #[cfg(test)]
-#[path = "arbitre_forecast_tests.rs"]
+#[path = "anvil_forecast_tests.rs"]
 mod tests;

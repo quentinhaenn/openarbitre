@@ -3,10 +3,8 @@
 
 use std::path::PathBuf;
 
-use arbitre_agents::launcher::{Mode, SimLauncher};
-use arbitre_core::{
-    Author, LocalBoxFuture, Module, ModuleStore, Repo, SimClock, SimForge, SimRepo,
-};
+use anvil_agents::launcher::{Mode, SimLauncher};
+use anvil_core::{Author, LocalBoxFuture, Module, ModuleStore, Repo, SimClock, SimForge, SimRepo};
 
 use super::*;
 use crate::store::block_on;
@@ -15,7 +13,7 @@ struct F {
     dir: PathBuf,
     /// Canonical path of the scratch repository.
     repo: String,
-    store: arbitre_sqlite::SqliteStore,
+    store: anvil_sqlite::SqliteStore,
     clock: SimClock,
     sim: SimLauncher,
     agents: Agents<SimRepo>,
@@ -61,7 +59,7 @@ fn refused<T: std::fmt::Debug>(r: Result<T, ActionError>) -> String {
 }
 
 impl F {
-    fn ctx(&self) -> Context<'_, arbitre_sqlite::SqliteStore> {
+    fn ctx(&self) -> Context<'_, anvil_sqlite::SqliteStore> {
         self.clock.advance(1);
         Context {
             projects: super::super::chantier::tests::one_world(vec![
@@ -72,7 +70,7 @@ impl F {
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", Author::UiUser, &self.clock),
             ai: None,
-            principal: arbitre_core::Principal::Pilot,
+            principal: anvil_core::Principal::Pilot,
         }
     }
 
@@ -97,7 +95,7 @@ impl F {
         let mut v: Vec<String> = rows
             .expect("loads")
             .into_iter()
-            .filter(|(_, st)| st.status == arbitre_core::Status::Present)
+            .filter(|(_, st)| st.status == anvil_core::Status::Present)
             .map(|(id, _)| id)
             .collect();
         v.sort();
@@ -119,7 +117,7 @@ impl F {
     }
 
     fn key(&self) -> String {
-        arbitre_agents::setup::key("acme", &self.repo)
+        anvil_agents::setup::key("acme", &self.repo)
     }
 
     /// The pilot stops the session: it is no longer live.
@@ -233,7 +231,7 @@ fn a_trusted_start_launches_one_confined_session_of_role_setup() {
     assert_eq!(launched[0].tools.as_deref(), Some("Read,Grep,Glob"));
     let settings = std::fs::read_to_string(&launched[0].settings_file).unwrap();
     let settings: serde_json::Value = serde_json::from_str(&settings).unwrap();
-    let want = arbitre_agents::setup::allow_rules();
+    let want = anvil_agents::setup::allow_rules();
     assert_eq!(settings["permissions"], serde_json::json!({"allow": want}));
     assert!(
         launched[0]
@@ -348,14 +346,14 @@ fn the_validate_inputs_of_the_page_conform_to_their_descriptors() {
     .concat();
     for (name, input) in [("agents.epic.open", epic), ("agents.setup.mark", mark)] {
         let d = all.iter().find(|d| d.name == name).expect(name);
-        arbitre_core::conforms(&d.input, &input).unwrap_or_else(|m| panic!("{name}: {m}"));
+        anvil_core::conforms(&d.input, &input).unwrap_or_else(|m| panic!("{name}: {m}"));
     }
 }
 
 /// The tool reports the session `id` as `state`, read just now.
 fn report(f: &F, id: &str, state: &str) {
     f.put("session", id, vec![("state", state.into())]);
-    let now = arbitre_core::Clock::now(&f.clock);
+    let now = anvil_core::Clock::now(&f.clock);
     super::session::write_read_at(&f.dir.join("data"), now).unwrap();
 }
 
@@ -503,7 +501,7 @@ fn a_dirty_old_copy_is_kept_not_forced() {
     let old_copy = f.field("session", &first, "copy");
     f.agents
         .repo
-        .fail_next("worktree_remove", arbitre_core::PortError::NotFound);
+        .fail_next("worktree_remove", anvil_core::PortError::NotFound);
     let out = f.start().unwrap();
     assert_eq!(txt(&out, "old_copy"), "kept");
     assert!(f.worktrees().contains(&old_copy));
@@ -609,7 +607,7 @@ impl F {
 
     fn items(&self) -> Vec<(String, String)> {
         let raw = self.field("setup", &self.key(), "items");
-        let Some(Value::List(l)) = arbitre_core::decode(&raw) else {
+        let Some(Value::List(l)) = anvil_core::decode(&raw) else {
             return Vec::new();
         };
         l.iter()
@@ -628,7 +626,7 @@ fn conforms_to(name: &str, v: &Value) {
         .into_iter()
         .find(|d| d.name == name)
         .expect(name);
-    arbitre_core::conforms(&d.output, v).unwrap_or_else(|m| panic!("{name}: {m}"));
+    anvil_core::conforms(&d.output, v).unwrap_or_else(|m| panic!("{name}: {m}"));
 }
 
 fn get<'a>(v: &'a Value, k: &str) -> &'a Value {
@@ -996,9 +994,9 @@ fn show_lists_the_declared_repositories_in_repo_order_with_their_trust() {
 #[test]
 fn the_dispatch_joins_the_declared_repositories_of_the_project() {
     let f = fixture("join");
-    let ctx = arbitre_memory::ops::Ctx::new(&f.clock, Author::UiUser, "");
+    let ctx = anvil_memory::ops::Ctx::new(&f.clock, Author::UiUser, "");
     let repos = vec![f.repo.clone()];
-    block_on(arbitre_memory::ops::set_project(
+    block_on(anvil_memory::ops::set_project(
         &f.store, &ctx, "acme", "employer", &repos,
     ))
     .expect("ready")

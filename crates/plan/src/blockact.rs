@@ -5,8 +5,8 @@ use alloc::boxed::Box;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use arbitre_core::{ActionDescriptor, ActionError, Change, Context, LoggedAs, Property};
-use arbitre_core::{Schema, Status, Store, Value};
+use anvil_core::{ActionDescriptor, ActionError, Change, Context, LoggedAs, Property};
+use anvil_core::{Schema, Status, Store, Value};
 
 use crate::block::{self, MAX_MINUTES, MAX_TITLE, Recurring};
 use crate::dayplan::{ENVIRONMENTS, environment_prop};

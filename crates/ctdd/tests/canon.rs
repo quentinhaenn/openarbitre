@@ -1,6 +1,6 @@
-use arbitre_ctdd::ast::{Law, Rule};
-use arbitre_ctdd::canon::{canonical, law_hash, rule_hash};
-use arbitre_ctdd::parse::parse;
+use anvil_ctdd::ast::{Law, Rule};
+use anvil_ctdd::canon::{canonical, law_hash, rule_hash};
+use anvil_ctdd::parse::parse;
 
 const PRICING: &str = include_str!("laws/pricing.law");
 const REFORMATTED: &str = include_str!("laws/pricing_reformatted.law");

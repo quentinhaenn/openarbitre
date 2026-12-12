@@ -1,6 +1,6 @@
 //! ST-110 T-2: symbols of one Rust file (AC-2, AC-4, AC-6). Red tests, locked: a coder never edits them.
 
-use arbitre_codegraph::{EXTRACTOR_VERSION, FileIndex, Kind, SymbolNode, Vis, extract_rust};
+use anvil_codegraph::{EXTRACTOR_VERSION, FileIndex, Kind, SymbolNode, Vis, extract_rust};
 use sha2::{Digest, Sha256};
 
 /// The symbol whose local path ends with `name`.
@@ -163,7 +163,7 @@ fn broken_file_keeps_what_parsed() {
 
 #[test]
 fn extractor_version_is_bound_to_the_output() {
-    // ST-119 owner edit (pilot decision, widened): the digest covers the facts and public items `arbitre-diff` consumes; version 4 (ST-132: `members`).
+    // ST-119 owner edit (pilot decision, widened): the digest covers the facts and public items `anvil-diff` consumes; version 4 (ST-132: `members`).
     assert_eq!(EXTRACTOR_VERSION, 4);
     let idx =
         extract_rust("use std::fs as f;\n/// Adds.\npub fn add() { f::read(); }\nfn helper() {}");

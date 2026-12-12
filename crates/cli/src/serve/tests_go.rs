@@ -7,11 +7,11 @@ use std::cell::RefCell;
 use std::sync::atomic::{AtomicU8, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Author, Forge, ForgeKind, ForgeObject, ForgeState,
     LocalBoxFuture, Lock, PortError, Principal, Store, Value, decode, state_change, state_record,
 };
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_sqlite::{Options, SqliteStore};
 use p256::ecdsa::signature::Signer;
 use p256::ecdsa::{Signature, SigningKey};
 use p256::pkcs8::EncodePublicKey;
@@ -178,7 +178,7 @@ fn fx(tag: &str) -> Fx {
     let path = d.join("a.db");
     let store = SqliteStore::open(&path, &Options::default()).unwrap();
     let device = crate::store::wait(store.device()).unwrap();
-    let on = |m: &str| arbitre_core::LocalChange {
+    let on = |m: &str| anvil_core::LocalChange {
         record: state_record(device),
         change: state_change(m, true),
         author: Author::System,
@@ -186,11 +186,11 @@ fn fx(tag: &str) -> Fx {
     block_on(store.apply_local(NOW, &[on("agents"), on("prs")]))
         .unwrap()
         .unwrap();
-    let sim_clock = arbitre_core::SimClock::new(NOW);
-    let mem = arbitre_memory::ops::Ctx::new(&sim_clock, Author::UiUser, "declare");
+    let sim_clock = anvil_core::SimClock::new(NOW);
+    let mem = anvil_memory::ops::Ctx::new(&sim_clock, Author::UiUser, "declare");
     for (name, env, repo) in [("e", "employer", EMPLOYER), ("p", "personal", PERSONAL)] {
         let repos = [repo.to_string()];
-        arbitre_core::ready(arbitre_memory::ops::set_project(
+        anvil_core::ready(anvil_memory::ops::set_project(
             &store, &mem, name, env, &repos,
         ))
         .unwrap();
@@ -1212,10 +1212,10 @@ fn every_non_interface_author_is_refused_by_the_foundation() {
     assert!(pilot.len() >= 8, "{}", pilot.len());
     for a in pilot {
         for author in [Author::CliUser, Author::Assistant, Author::System] {
-            let e = arbitre_core::check_pilot(a, author).unwrap_err();
+            let e = anvil_core::check_pilot(a, author).unwrap_err();
             assert_eq!(e.id(), "pilot_only", "{} {author:?}", a.name);
         }
-        assert!(arbitre_core::check_pilot(a, Author::UiUser).is_ok());
+        assert!(anvil_core::check_pilot(a, Author::UiUser).is_ok());
     }
 }
 
@@ -1244,15 +1244,15 @@ fn the_window_duration_takes_whole_minutes_in_limits() {
 fn the_stored_duration_applies_to_the_next_opening() {
     let f = Fx::enrolled_open("stored");
     let store = SqliteStore::open(&f.ctx.store, &Options::default()).unwrap();
-    let rec = arbitre_core::RecordId {
+    let rec = anvil_core::RecordId {
         module: "arbitre".into(),
         category: "settings".into(),
         id: "pilot".into(),
     };
     let write = |v: &str| {
-        let c = arbitre_core::LocalChange {
+        let c = anvil_core::LocalChange {
             record: rec.clone(),
-            change: arbitre_core::Change::field("arbitre.presence_minutes", v.as_bytes()),
+            change: anvil_core::Change::field("arbitre.presence_minutes", v.as_bytes()),
             author: Author::UiUser,
         };
         block_on(store.apply_local(NOW, &[c])).unwrap().unwrap();
@@ -1729,7 +1729,7 @@ fn a_page_write_without_the_secret_is_stored_by_the_command_line_author() {
         serde_json::json!(["k"])
     );
     let s = SqliteStore::open(&f.ctx.store, &Options::default()).unwrap();
-    let log = block_on(s.writes_since(arbitre_core::Position::START)).unwrap();
+    let log = block_on(s.writes_since(anvil_core::Position::START)).unwrap();
     assert_eq!(
         log.unwrap().last().expect("a write").1.author,
         Author::CliUser

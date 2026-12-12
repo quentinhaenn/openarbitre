@@ -1,9 +1,9 @@
 //! ST-50 T-1: the pure rules of the orchestrator (matrix rows 9, 14, 23, 29 to 32, 36, 38, 39, 41,
 //! 44, 63, 68). Expected values are written out, not recomputed.
 
-use arbitre_agents::orchestrator::*;
-use arbitre_agents::session::{Refused, State};
-use arbitre_agents::wake::{PushKind, push_text};
+use anvil_agents::orchestrator::*;
+use anvil_agents::session::{Refused, State};
+use anvil_agents::wake::{PushKind, push_text};
 use proptest::prelude::*;
 
 fn id<T>(r: Result<T, Refused>) -> &'static str {
@@ -14,7 +14,7 @@ fn id<T>(r: Result<T, Refused>) -> &'static str {
 fn the_pseudo_work_item_is_orch_and_12_hex_and_a_valid_name() {
     assert_eq!(chantier_of("acme"), "orch-0724d383f4f6");
     assert_eq!(chantier_of("beta"), "orch-7627619b9546");
-    assert!(arbitre_agents::session::valid_name(&chantier_of("acme")));
+    assert!(anvil_agents::session::valid_name(&chantier_of("acme")));
     assert!(reserved(&chantier_of("acme")));
 }
 

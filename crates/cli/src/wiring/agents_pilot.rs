@@ -1,14 +1,14 @@
 //! Pilot actions on gestures, `resolve`, `settings set` and the redeposit (ST-44). The rules
-//! live in `arbitre_agents::pilot`; this file reads, decides, writes (`03_archi.md`).
+//! live in `anvil_agents::pilot`; this file reads, decides, writes (`03_archi.md`).
 
-use arbitre_agents::exec::D_EXEC_MAX_SECS;
-use arbitre_agents::pilot::{
+use anvil_agents::exec::D_EXEC_MAX_SECS;
+use anvil_agents::pilot::{
     Authorized, DEFER_MAX_MINUTES, Extension, Facts, Go, SendBack, Unreadable, conform, defer,
     done, grant_checks, grant_copy, resolve, revoke, send_back, validate_targets, withdraw,
 };
-use arbitre_agents::refusal::{EXECUTING, Refusal, UNKNOWN};
-use arbitre_agents::reply::{Carrier, allowed};
-use arbitre_core::{
+use anvil_agents::refusal::{EXECUTING, Refusal, UNKNOWN};
+use anvil_agents::reply::{Carrier, allowed};
+use anvil_core::{
     ActionDescriptor, ActionError, Context, Item, ItemOp, Output, Recipient, Repo, Store,
     StoredStatus, Value, playable,
 };
@@ -257,7 +257,7 @@ pub(super) async fn pilot_load<S: Store>(
 pub(super) fn fields(
     id: &str,
     fields: Vec<(&str, String)>,
-) -> Vec<(String, String, arbitre_core::Change)> {
+) -> Vec<(String, String, anvil_core::Change)> {
     record("gesture", id, fields)
 }
 
@@ -274,7 +274,7 @@ pub(super) fn refused(r: Refusal) -> ActionError {
 
 pub(super) async fn write<S: Store>(
     ctx: &Context<'_, S>,
-    own: &[(String, String, arbitre_core::Change)],
+    own: &[(String, String, anvil_core::Change)],
     ops: &[ItemOp],
 ) -> Result<(), ActionError> {
     ctx.store
@@ -344,7 +344,7 @@ impl<R: Repo> Agents<R> {
     pub(super) async fn copy_state(
         &self,
         ext: &Extension,
-    ) -> Result<arbitre_agents::pilot::CopyState, Unreadable> {
+    ) -> Result<anvil_agents::pilot::CopyState, Unreadable> {
         let head = self.repo.head(&ext.copy).await;
         let clean = match head {
             Ok(_) => self.repo.tracked_clean(&ext.copy).await,
@@ -509,7 +509,7 @@ async fn send_back_gesture<S: Store>(
         let at = ctx.clock.now() as i64;
         own.push((
             "sent_back",
-            arbitre_agents::pilot::SentBack {
+            anvil_agents::pilot::SentBack {
                 note: n.clone(),
                 at,
             }
@@ -582,7 +582,7 @@ pub(super) async fn settings_get<S: Store>(ctx: &Context<'_, S>) -> Result<Outpu
     let targets = st.and_then(|s| s.text("critical_targets"));
     let s = Settings::from_text(targets.as_deref()).map_err(|why| {
         refused(Refusal::new(
-            arbitre_agents::refusal::SETTINGS_INVALID,
+            anvil_agents::refusal::SETTINGS_INVALID,
             "critical_targets",
             why,
         ))
@@ -594,7 +594,7 @@ pub(super) async fn settings_get<S: Store>(ctx: &Context<'_, S>) -> Result<Outpu
         ),
         ("tiers", {
             let t = super::session::tiers(&ctx.store).await?;
-            let row = |n: i64, d: arbitre_agents::role::Declaration| {
+            let row = |n: i64, d: anvil_agents::role::Declaration| {
                 object([
                     ("tier", Value::Int(n)),
                     ("model", Value::Str(d.model)),
@@ -645,8 +645,8 @@ async fn exec_limit_set<S: Store>(
 
 #[cfg(test)]
 mod tests {
-    use arbitre_agents::settings::Settings;
-    use arbitre_core::{
+    use anvil_agents::settings::Settings;
+    use anvil_core::{
         Author, Clock, LocalBoxFuture, Module, ModuleStore, PortError, SimClock, SimForge, SimRepo,
     };
 
@@ -655,7 +655,7 @@ mod tests {
 
     struct Fx {
         path: std::path::PathBuf,
-        store: arbitre_sqlite::SqliteStore,
+        store: anvil_sqlite::SqliteStore,
         clock: SimClock,
     }
 
@@ -703,7 +703,7 @@ mod tests {
     impl Fx {
         fn call_on(
             &self,
-            store: &arbitre_sqlite::SqliteStore,
+            store: &anvil_sqlite::SqliteStore,
             repo: SimRepo,
             caller: Option<&str>,
             name: &str,
@@ -718,10 +718,10 @@ mod tests {
                 store: ModuleStore::new(store, "agents", author, &self.clock),
                 ai: None,
                 principal: match caller {
-                    Some(c) => arbitre_core::Principal::Agent {
+                    Some(c) => anvil_core::Principal::Agent {
                         session: Some(c.into()),
                     },
-                    None => arbitre_core::Principal::Pilot,
+                    None => anvil_core::Principal::Pilot,
                 },
             };
             let agents = Agents::new(repo, SimForge::default());
@@ -813,7 +813,7 @@ mod tests {
 
     #[test]
     fn the_five_pilot_actions_are_pilot_only_and_mutating_the_others_are_not() {
-        let all = Module::<arbitre_sqlite::SqliteStore>::actions(&Agents::new(
+        let all = Module::<anvil_sqlite::SqliteStore>::actions(&Agents::new(
             sim("h", true),
             SimForge::default(),
         ));
@@ -997,7 +997,7 @@ mod tests {
                     clock: &clock,
                     store: ModuleStore::new(&store, "agents", Author::UiUser, &clock),
                     ai: None,
-                    principal: arbitre_core::Principal::Pilot,
+                    principal: anvil_core::Principal::Pilot,
                 };
                 let args = input(&[("id", &id), ("fingerprint", &fp)], &[]);
                 let agents = Agents::new(sim("h1", true), SimForge::default());
@@ -1090,7 +1090,7 @@ mod tests {
 
     #[test]
     fn defer_is_a_pilot_only_action_whose_minutes_are_bounded() {
-        let all = Module::<arbitre_sqlite::SqliteStore>::actions(&Agents::new(
+        let all = Module::<anvil_sqlite::SqliteStore>::actions(&Agents::new(
             sim("h", true),
             SimForge::default(),
         ));

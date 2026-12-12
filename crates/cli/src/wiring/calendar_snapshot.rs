@@ -1,17 +1,17 @@
 //! Calendar snapshot (ST-180): `plan.calendar.refresh` and `plan.calendar.version` around the
 //! plan module, and the refresh after `plan.blocks.apply`. One merged record `plan/snapshot/calendar`
-//! holds both environments; reads live in `arbitre_plan::calsnap`. Rules: R-SNAP-1 to 4, 6, 9
+//! holds both environments; reads live in `anvil_plan::calsnap`. Rules: R-SNAP-1 to 4, 6, 9
 //! (`.ctdd/cadre/refonte-6b-epics.md`, `.ctdd/stories/ST-180/`).
 
 use std::rc::Rc;
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Context, LocalBoxFuture, Module, ModuleStore, Output, Problem,
     Schema, Store, StoreError, Value,
 };
-use arbitre_plan::Plan;
-use arbitre_plan::agenda::Agenda;
-use arbitre_plan::calsnap;
+use anvil_plan::Plan;
+use anvil_plan::agenda::Agenda;
+use anvil_plan::calsnap;
 
 use super::foundation::{Env, action, mutating, object, prop, string};
 use super::snapshot::{self, Req};
@@ -117,12 +117,12 @@ pub(crate) fn forget(env: &Env<'_>) -> Result<(), ActionError> {
 }
 
 /// `input` of `name` with the pilot's `snapshot.max_age` (ms) as `max_age`; other actions pass.
-pub(crate) fn with_max_age(name: &str, input: Value, store: &arbitre_sqlite::SqliteStore) -> Value {
+pub(crate) fn with_max_age(name: &str, input: Value, store: &anvil_sqlite::SqliteStore) -> Value {
     if name != REFRESH {
         return input;
     }
     let clock = crate::clock::SystemClock;
-    let view = ModuleStore::new(store, "arbitre", arbitre_core::Author::System, &clock);
+    let view = ModuleStore::new(store, "arbitre", anvil_core::Author::System, &clock);
     let st = wait(view.state("settings", "pilot")).ok().flatten();
     let ms = snapshot::max_age_ms(|k| st.as_ref().and_then(|s| s.text(k)));
     let mut o = match input {
@@ -133,7 +133,7 @@ pub(crate) fn with_max_age(name: &str, input: Value, store: &arbitre_sqlite::Sql
     Value::Object(o)
 }
 
-fn snapshot_out() -> Vec<arbitre_core::Property> {
+fn snapshot_out() -> Vec<anvil_core::Property> {
     let int = || Schema::Integer {
         minimum: Some(0),
         maximum: None,

@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use arbitre_core::Value;
-use arbitre_core::{
+use anvil_core::Value;
+use anvil_core::{
     ActionDescriptor, ActionError, Catalog, Property, Schema, command_path, parse_text,
 };
 use clap::builder::{PossibleValuesParser, TypedValueParser};
@@ -38,7 +38,7 @@ pub fn command(catalog: &Catalog) -> Command {
                 .long("store")
                 .global(true)
                 .value_name("PATH")
-                .help("Store file (default: ARBITRE_STORE, then the platform data directory)")
+                .help("Store file (default: ANVIL_STORE, then the platform data directory)")
                 .value_parser(|s: &str| match s {
                     "" => Err("the store path must not be empty"),
                     _ => Ok(PathBuf::from(s)),
@@ -239,7 +239,7 @@ mod bare_root {
             }]),
             output: Schema::Object(vec![]),
             mutating: false,
-            logged_as: arbitre_core::LoggedAs::None,
+            logged_as: anvil_core::LoggedAs::None,
             requires_network: Default::default(),
             pilot_only: false,
         };

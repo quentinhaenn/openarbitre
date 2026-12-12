@@ -2,9 +2,9 @@
 //! 68, 73; PROP-ST39-2 to 5). Ports are simulators; real git is in
 //! `crates/cli/tests/agents_chantier.rs`.
 
-use arbitre_agents::adapters::docker::Docker;
-use arbitre_agents::chantier::{Alert, End};
-use arbitre_core::{Author, ForgeKind, ForgeObject, ForgeState, Module, PortError, check_pilot};
+use anvil_agents::adapters::docker::Docker;
+use anvil_agents::chantier::{Alert, End};
+use anvil_core::{Author, ForgeKind, ForgeObject, ForgeState, Module, PortError, check_pilot};
 
 use super::super::chantier::tests::{Fx, fx, refused, txt};
 use super::*;
@@ -87,7 +87,7 @@ impl Fx {
     fn copy(&self, c: &str, id: &str, head: &str, bytes: usize) -> String {
         let data = self.dir.to_string_lossy();
         let path =
-            std::path::PathBuf::from(arbitre_agents::session::scoped_copy_path(&data, "p", c, id));
+            std::path::PathBuf::from(anvil_agents::session::scoped_copy_path(&data, "p", c, id));
         std::fs::create_dir_all(&path).unwrap();
         std::fs::write(path.join("f"), vec![b'x'; bytes]).unwrap();
         let p = path.display().to_string();
@@ -555,7 +555,7 @@ fn a_foreign_copy_outside_the_data_directory_is_never_listed_or_returned_row_66(
 #[test]
 fn the_end_actions_flags_and_the_phase_order_of_a_release() {
     let f = fx("flags");
-    let all = Module::<arbitre_sqlite::SqliteStore>::actions(&f.agents);
+    let all = Module::<anvil_sqlite::SqliteStore>::actions(&f.agents);
     for n in [SETTLE, ABANDON] {
         let a = all.iter().find(|a| a.name == n).expect(n);
         assert!(a.pilot_only && a.mutating, "{n}");
@@ -575,7 +575,7 @@ fn the_end_actions_flags_and_the_phase_order_of_a_release() {
     assert_eq!(refused(f.settle("c", "keep")), "phase_transition_refused");
 }
 /// The `by` of the `ended` entry of `c` after `end` ran as `principal` (ST-105 T-4).
-fn ended_by(principal: arbitre_core::Principal) -> String {
+fn ended_by(principal: anvil_core::Principal) -> String {
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let f = fx(&format!("ended-by-{n}"));
@@ -609,7 +609,7 @@ fn ended_by(principal: arbitre_core::Principal) -> String {
 
 #[test]
 fn end_names_pilot_without_session() {
-    use arbitre_core::Principal::{Agent, LocalCli, Pilot};
+    use anvil_core::Principal::{Agent, LocalCli, Pilot};
     assert_eq!(ended_by(Pilot), "pilot");
     assert_eq!(ended_by(LocalCli), "pilot");
     assert_eq!(ended_by(Agent { session: None }), "pilot");
@@ -617,7 +617,7 @@ fn end_names_pilot_without_session() {
 
 #[test]
 fn end_names_session() {
-    let p = arbitre_core::Principal::Agent {
+    let p = anvil_core::Principal::Agent {
         session: Some("s1".into()),
     };
     assert_eq!(ended_by(p), "s1");

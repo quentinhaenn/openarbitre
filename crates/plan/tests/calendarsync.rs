@@ -4,9 +4,9 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use arbitre_core::*;
-use arbitre_plan::Plan;
-use arbitre_plan::agenda::{Agenda, AgendaError, Block, OwnBlock, SimAgenda};
+use anvil_core::*;
+use anvil_plan::Plan;
+use anvil_plan::agenda::{Agenda, AgendaError, Block, OwnBlock, SimAgenda};
 
 /// 2026-01-15 (a Thursday) 14:05 UTC.
 const NOW: u64 = 1_768_485_900_000;

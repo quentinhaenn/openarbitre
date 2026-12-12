@@ -3,8 +3,8 @@
 
 use std::path::PathBuf;
 
-use arbitre_core::{Author, Change, SimClock, SimForge, SimRepo};
-use arbitre_sqlite::SqliteStore;
+use anvil_core::{Author, Change, SimClock, SimForge, SimRepo};
+use anvil_sqlite::SqliteStore;
 
 use super::super::Env;
 use super::*;
@@ -30,7 +30,7 @@ fn fx(tag: &str, now: u64) -> Fx {
     let _ = std::fs::remove_dir_all(&dir);
     let store = crate::store::open(&dir.join("s.db")).expect("store");
     let agents = Agents::new(SimRepo::default(), SimForge::default()).with_data(dir.clone());
-    let modules: Modules = vec![Box::new(agents), Box::new(arbitre_plan::Plan::default())];
+    let modules: Modules = vec![Box::new(agents), Box::new(anvil_plan::Plan::default())];
     Fx {
         dir,
         store,
@@ -51,7 +51,7 @@ impl Fx {
             clock: &self.clock,
             author: Author::UiUser,
             modules: &self.modules,
-            principal: arbitre_core::Principal::Pilot,
+            principal: anvil_core::Principal::Pilot,
         }
     }
 
@@ -135,7 +135,7 @@ impl Fx {
             "chantier".to_string(),
             owner
                 .as_deref()
-                .map_or(name.clone(), |p| arbitre_agents::key::scoped(p, &name)),
+                .map_or(name.clone(), |p| anvil_agents::key::scoped(p, &name)),
             Change::field("size", size.as_bytes()),
         )];
         if let Some(p) = owner {
@@ -188,7 +188,7 @@ impl Fx {
 
     fn read(&self, kv: &[(&str, &str)]) -> Value {
         let out = self.foundation(NAME, object(kv.iter().map(|(k, v)| (*k, s(v)))));
-        arbitre_core::conforms(&descriptors()[0].output, &out).expect("conforms to its schema");
+        anvil_core::conforms(&descriptors()[0].output, &out).expect("conforms to its schema");
         out
     }
 }

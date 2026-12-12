@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 #[cfg(all(test, feature = "test-actions"))]
-use arbitre_agents::{setup, triage};
-use arbitre_core::{ActionDescriptor, ActionError, Author, Principal, Value, decode, encode};
+use anvil_agents::{setup, triage};
+use anvil_core::{ActionDescriptor, ActionError, Author, Principal, Value, decode, encode};
 use serde_json::{Value as Json, json};
 
 use super::tools;

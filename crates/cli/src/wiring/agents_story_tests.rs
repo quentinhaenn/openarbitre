@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
-use arbitre_agents::launcher::{Capability, SimLauncher};
-use arbitre_core::{Author, LocalBoxFuture, Module, ModuleStore, SimClock, SimForge, SimRepo};
+use anvil_agents::launcher::{Capability, SimLauncher};
+use anvil_core::{Author, LocalBoxFuture, Module, ModuleStore, SimClock, SimForge, SimRepo};
 
 use super::*;
 use crate::store::block_on;
@@ -12,7 +12,7 @@ const DRAFT: &str = "agents.story.draft";
 
 struct F {
     dir: PathBuf,
-    store: arbitre_sqlite::SqliteStore,
+    store: anvil_sqlite::SqliteStore,
     clock: SimClock,
     sim: SimLauncher,
     agents: Agents<SimRepo>,
@@ -35,7 +35,7 @@ fn fixture(tag: &str, sim: SimLauncher) -> F {
 }
 
 impl F {
-    fn ctx(&self) -> Context<'_, arbitre_sqlite::SqliteStore> {
+    fn ctx(&self) -> Context<'_, anvil_sqlite::SqliteStore> {
         self.clock.advance(1);
         Context {
             projects: super::super::chantier::tests::one_world(vec!["/r".into()]),
@@ -43,7 +43,7 @@ impl F {
             clock: &self.clock,
             store: ModuleStore::new(&self.store, "agents", Author::UiUser, &self.clock),
             ai: None,
-            principal: arbitre_core::Principal::Pilot,
+            principal: anvil_core::Principal::Pilot,
         }
     }
 
@@ -141,7 +141,7 @@ fn a_refused_launch_starts_nothing() {
 #[test]
 fn only_the_pilot_has_it() {
     let d =
-        Module::<arbitre_sqlite::SqliteStore>::actions(&fixture("cat", SimLauncher::new()).agents);
+        Module::<anvil_sqlite::SqliteStore>::actions(&fixture("cat", SimLauncher::new()).agents);
     assert!(d.iter().find(|a| a.name == DRAFT).expect(DRAFT).pilot_only);
 }
 

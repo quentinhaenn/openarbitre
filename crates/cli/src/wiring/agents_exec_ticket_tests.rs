@@ -1,6 +1,6 @@
 //! ST-141: the run ticket's checks and its single use, on a real store.
 
-use arbitre_core::{Author, Category, SimClock};
+use anvil_core::{Author, Category, SimClock};
 
 use super::exec_ticket::*;
 use crate::store::block_on;
@@ -15,7 +15,7 @@ fn ticket() -> Ticket {
     }
 }
 
-fn id_of(e: &arbitre_core::ActionError) -> (Category, &str) {
+fn id_of(e: &anvil_core::ActionError) -> (Category, &str) {
     (e.category(), e.id())
 }
 
@@ -36,7 +36,7 @@ fn a_ticket_is_redeemed_once_with_its_fields() {
     let _ = std::fs::remove_dir_all(&dir);
     let sqlite = crate::store::open(&dir.join("s.db")).expect("store");
     let clock = SimClock::new(1_000);
-    let store = arbitre_core::ModuleStore::new(&sqlite, "agents", Author::System, &clock);
+    let store = anvil_core::ModuleStore::new(&sqlite, "agents", Author::System, &clock);
     let id = block_on(issue(&store, &ticket())).unwrap().unwrap();
     assert_eq!(id.len(), 32);
     assert!(id.bytes().all(|b| b.is_ascii_hexdigit()), "{id}");
@@ -54,7 +54,7 @@ fn a_refused_redeem_keeps_the_ticket_and_unknown_ids_are_refused() {
     let _ = std::fs::remove_dir_all(&dir);
     let sqlite = crate::store::open(&dir.join("s.db")).expect("store");
     let clock = SimClock::new(1_000);
-    let store = arbitre_core::ModuleStore::new(&sqlite, "agents", Author::System, &clock);
+    let store = anvil_core::ModuleStore::new(&sqlite, "agents", Author::System, &clock);
     let id = block_on(issue(&store, &ticket())).unwrap().unwrap();
     let invalid = (Category::Refusal, "exec_ticket_invalid");
     for (who, gesture, now) in [(&id, "g2", 1_000), (&id, "g1", 31_000)] {
@@ -81,7 +81,7 @@ fn two_tickets_get_different_ids() {
     let _ = std::fs::remove_dir_all(&dir);
     let sqlite = crate::store::open(&dir.join("s.db")).expect("store");
     let clock = SimClock::new(1_000);
-    let store = arbitre_core::ModuleStore::new(&sqlite, "agents", Author::System, &clock);
+    let store = anvil_core::ModuleStore::new(&sqlite, "agents", Author::System, &clock);
     let a = block_on(issue(&store, &ticket())).unwrap().unwrap();
     let b = block_on(issue(&store, &ticket())).unwrap().unwrap();
     assert_ne!(a, b);
@@ -89,7 +89,7 @@ fn two_tickets_get_different_ids() {
 
 #[test]
 fn a_ticket_takes_pilot_and_session_from_the_principal_never_the_environment() {
-    use arbitre_core::Principal;
+    use anvil_core::Principal;
     let of = |p: &Principal| {
         let t = for_call(p, "g1", "c1", 1_000);
         (t.pilot, t.session, t.gesture, t.chantier, t.expires_at)

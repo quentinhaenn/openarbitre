@@ -25,7 +25,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
-use arbitre_core::ActionError;
+use anvil_core::ActionError;
 use clap::{Arg, Command, value_parser};
 use tiny_http::{Header, Request, Response, Server};
 
@@ -96,8 +96,8 @@ fn host_settings() -> (String, String) {
         _ => d.into(),
     };
     (
-        var("ARBITRE_TEST_OS", std::env::consts::OS),
-        var("ARBITRE_LAUNCHCTL", "launchctl"),
+        var("ANVIL_TEST_OS", std::env::consts::OS),
+        var("ANVIL_LAUNCHCTL", "launchctl"),
     )
 }
 
@@ -143,7 +143,7 @@ fn install(
         .map_or_else(|| PathBuf::from("web"), |d| d.join("web"));
     // The store location is recorded only when it was chosen, not the platform default.
     let chosen = m.get_one::<String>("store").is_some()
-        || std::env::var_os("ARBITRE_STORE").is_some_and(|v| !v.is_empty());
+        || std::env::var_os("ANVIL_STORE").is_some_and(|v| !v.is_empty());
     let store_env = chosen
         .then(|| std::path::absolute(store))
         .transpose()

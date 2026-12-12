@@ -2,7 +2,7 @@
 //! (specs RG-STA1-1.2, 1.5, 1.7, 1.8, 2.3, 2.4, 3.1, 5.2, 6.1, 6.2, 7.1, 7.2; matrices US-1 to US-7).
 mod support;
 
-use arbitre_core::*;
+use anvil_core::*;
 use support::items::*;
 
 const BUILD: [&str; 3] = ["agents", "plan", "fake-a"];

@@ -1,8 +1,8 @@
 //! ST-117 red tests (T-1 scope, T-2 locked tests, T-3 messages). "wrong case" = the mutation that must fail it;
 //! "PIN" = would pass with a naive implementation, kept to stop over-blocking. See `.ctdd/stories/ST-117/06_red.md`.
 
-use arbitre_codegraph::rust::items::top_level_items;
-use arbitre_diff::bounds::{
+use anvil_codegraph::rust::items::top_level_items;
+use anvil_diff::bounds::{
     Bound, Change, ChangeKind, Locked, LockedBytes, LockedFile, verify_task_bounds,
 };
 

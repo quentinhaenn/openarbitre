@@ -6,7 +6,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use arbitre_core::{ActionError, Change, Context, Item, Property, Schema, Status, Store, Value};
+use anvil_core::{ActionError, Change, Context, Item, Property, Schema, Status, Store, Value};
 
 use crate::actions::first_sight;
 use crate::agenda::Agenda;

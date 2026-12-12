@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use super::{GhPulls, get_argv, list_argv, merge_argv, parse_get, parse_listing, token_argv};
-use arbitre_prs::{
+use anvil_prs::{
     AccountError, CheckState, MergeError, Mergeable, PrState, PullForge, ReadError, Role, Token,
 };
 

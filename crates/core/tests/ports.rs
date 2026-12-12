@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use arbitre_core::*;
+use anvil_core::*;
 
 fn sim() -> SimRepo {
     let r = SimRepo::default();

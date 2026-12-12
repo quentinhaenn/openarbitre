@@ -3,11 +3,11 @@
 #[path = "support/common.rs"]
 mod common;
 
-use arbitre_core::{
+use anvil_core::{
     ApplyError, Author, Bucket, ConstraintKind, DeviceId, Dir, EdgeIndex, LocalChange, Position,
     RecordId, Row, SimStore, Store, Value, Violation, encode, kg, ready,
 };
-use arbitre_sqlite::SqliteStore;
+use anvil_sqlite::SqliteStore;
 use common::{fresh_dir, open};
 
 const P: &str = r#"["employer","P"]"#;
@@ -24,7 +24,7 @@ fn rec(category: &str, id: &str) -> RecordId {
 fn put(out: &mut Vec<LocalChange>, r: &RecordId, field: &str, v: Value) {
     out.push(LocalChange {
         record: r.clone(),
-        change: arbitre_core::Change::field(field, encode(&v).as_bytes()),
+        change: anvil_core::Change::field(field, encode(&v).as_bytes()),
         author: Author::System,
     });
 }
@@ -34,7 +34,7 @@ fn s(v: &str) -> Value {
 }
 
 fn scope(json: &str) -> Value {
-    arbitre_core::decode(json).unwrap()
+    anvil_core::decode(json).unwrap()
 }
 
 fn node(id: &str, class: &str, sc: &str) -> Vec<LocalChange> {
@@ -72,7 +72,7 @@ fn tp(a: &str, p: &str, b: &str) -> Vec<LocalChange> {
 fn unlink(a: &str, p: &str, b: &str) -> Vec<LocalChange> {
     vec![LocalChange {
         record: rec(kg::TRIPLE, &tid(a, p, b)),
-        change: arbitre_core::Change::Delete,
+        change: anvil_core::Change::Delete,
         author: Author::System,
     }]
 }
@@ -98,8 +98,8 @@ trait Fx {
     fn row(&self, b: Bucket<'_>, after: Option<&Row>) -> Option<Row>;
     fn head(&self, id: &str) -> String;
     fn violations(&self) -> Vec<Violation>;
-    fn writes(&self) -> Vec<arbitre_core::Write>;
-    fn merge(&self, w: &[arbitre_core::Write]);
+    fn writes(&self) -> Vec<anvil_core::Write>;
+    fn merge(&self, w: &[anvil_core::Write]);
 }
 
 impl<S: Store + EdgeIndex> Fx for S {
@@ -125,14 +125,14 @@ impl<S: Store + EdgeIndex> Fx for S {
     fn violations(&self) -> Vec<Violation> {
         ready(EdgeIndex::violations(self)).unwrap()
     }
-    fn writes(&self) -> Vec<arbitre_core::Write> {
+    fn writes(&self) -> Vec<anvil_core::Write> {
         ready(self.writes_since(Position(0)))
             .unwrap()
             .into_iter()
             .map(|(_, w)| w)
             .collect()
     }
-    fn merge(&self, w: &[arbitre_core::Write]) {
+    fn merge(&self, w: &[anvil_core::Write]) {
         ready(self.apply(w)).unwrap();
     }
 }
@@ -158,8 +158,8 @@ fn decisions(f: &dyn Fx, ids: &[&str]) {
 
 #[test]
 fn helpers_match_the_stored_forms() {
-    assert_eq!(arbitre_core::scope_key("employer", Some("P")), P);
-    assert_eq!(arbitre_core::scope_key("employer", None), ENV);
+    assert_eq!(anvil_core::scope_key("employer", Some("P")), P);
+    assert_eq!(anvil_core::scope_key("employer", None), ENV);
     for (id, class) in [
         ("sym:r1:rust:c::f", Some("symbol")),
         ("file:r1:src", Some("file")),
@@ -169,7 +169,7 @@ fn helpers_match_the_stored_forms() {
         ("project:P", Some("project")),
         ("d1", None),
     ] {
-        assert_eq!(arbitre_core::ref_class(id), class, "{id}");
+        assert_eq!(anvil_core::ref_class(id), class, "{id}");
     }
 }
 
@@ -575,7 +575,7 @@ fn a_merged_cycle_can_be_resolved_by_a_local_write() {
 
 /// A store where `d2 answers q` was written locally and `d1 answers q` merged after it: one
 /// `answers` violation on the chain of `q`.
-fn merged_answers(f: &dyn Fx, from_a: &[arbitre_core::Write]) {
+fn merged_answers(f: &dyn Fx, from_a: &[anvil_core::Write]) {
     let nodes: Vec<_> = from_a
         .iter()
         .filter(|w| w.record.category == kg::NODE)
@@ -587,7 +587,7 @@ fn merged_answers(f: &dyn Fx, from_a: &[arbitre_core::Write]) {
     assert_eq!(f.violations().len(), 1);
 }
 
-fn answered_on_a() -> Vec<arbitre_core::Write> {
+fn answered_on_a() -> Vec<anvil_core::Write> {
     let a = SimStore::new(DeviceId::from_u128(7));
     Fx::w(
         &a,

@@ -1,18 +1,18 @@
 //! The end of a work item and its cleanup (ST-39 RG-ST39-2.3, 2.4, 3.x, 4.x). The verdicts and
-//! the return planning live in `arbitre_agents::resource`; this file reads the facts (git, forge,
+//! the return planning live in `anvil_agents::resource`; this file reads the facts (git, forge,
 //! Docker, sessions, gestures), sequences the return and writes. Specs: `.ctdd/stories/ST-39/`.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use arbitre_agents::adapters::docker::DockerError;
-use arbitre_agents::chantier::End;
-use arbitre_agents::refusal::{CHANTIER_NOT_ENDED, PHASE_TRANSITION_REFUSED, Refusal};
-use arbitre_agents::resource::{
+use anvil_agents::adapters::docker::DockerError;
+use anvil_agents::chantier::End;
+use anvil_agents::refusal::{CHANTIER_NOT_ENDED, PHASE_TRANSITION_REFUSED, Refusal};
+use anvil_agents::resource::{
     CopyFacts, Go, Head, Kind, Merge, Reason, Resource, Unavailable, Verdict, copy_verdict,
     release_pass, same_path, scoped_chantier_of_path, session_verdict, space,
 };
-use arbitre_core::{ForgeKind, ForgeState, PortError, Repo};
+use anvil_core::{ForgeKind, ForgeState, PortError, Repo};
 
 use super::chantier::{CAT, Stored, close_item, load, read_stored, write_stored};
 use super::session::{Rec, lock, recs};
@@ -174,9 +174,7 @@ impl<S: Store, R: Repo> Env<'_, '_, S, R> {
         let listed = self.agents.repo.worktree_list(&self.repo).await;
         let listed = listed.map_err(|_| Unavailable)?;
         let data = self.data.to_string_lossy();
-        let want = arbitre_agents::key::unscope(&self.key)
-            .0
-            .map(str::to_string);
+        let want = anvil_agents::key::unscope(&self.key).0.map(str::to_string);
         let marked = |p: &String| {
             scoped_chantier_of_path(&data, p) == Some((want.clone(), self.name.clone()))
         };
@@ -495,10 +493,10 @@ impl<R: Repo> Agents<R> {
         ctx: &Context<'_, S>,
         key: &str,
     ) -> Result<BTreeSet<String>, ActionError> {
-        let (prefix, name) = arbitre_agents::key::unscope(key);
+        let (prefix, name) = anvil_agents::key::unscope(key);
         let mut out = BTreeSet::from([name.to_string()]);
         for (id, _) in ctx.store.records(CAT).await.map_err(map_store)? {
-            let (p, n) = arbitre_agents::key::unscope(&id);
+            let (p, n) = anvil_agents::key::unscope(&id);
             if p == prefix
                 && load(&ctx.store, &id)
                     .await?
@@ -748,7 +746,7 @@ impl<R: Repo> Agents<R> {
 
 fn unknown() -> ActionError {
     to_error(Refusal::new(
-        arbitre_agents::refusal::CHANTIER_UNKNOWN,
+        anvil_agents::refusal::CHANTIER_UNKNOWN,
         "chantier",
         "no such work item",
     ))

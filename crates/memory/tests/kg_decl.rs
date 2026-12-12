@@ -1,12 +1,12 @@
 //! ST-121: the foundation's index declaration agrees with the memory's TBox and record format
-//! (`arbitre_core::edge_index`; the store never imports the memory). Locked.
+//! (`anvil_core::edge_index`; the store never imports the memory). Locked.
 
-use arbitre_core::{Author, Change};
-use arbitre_core::{CONSTRAINTS, ConstraintKind, kg, ref_class};
-use arbitre_memory::kg::Scope;
-use arbitre_memory::kg::fact::{self, By, Fact, NodeFact, TraceFact, TripleFact};
-use arbitre_memory::kg::refs::Ref;
-use arbitre_memory::kg::tbox::{Class, Rel, signature};
+use anvil_core::{Author, Change};
+use anvil_core::{CONSTRAINTS, ConstraintKind, kg, ref_class};
+use anvil_memory::kg::Scope;
+use anvil_memory::kg::fact::{self, By, Fact, NodeFact, TraceFact, TripleFact};
+use anvil_memory::kg::refs::Ref;
+use anvil_memory::kg::tbox::{Class, Rel, signature};
 
 #[test]
 fn constraints_are_the_tbox_characteristics() {

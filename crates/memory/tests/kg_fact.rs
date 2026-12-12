@@ -3,13 +3,13 @@
 
 use std::collections::BTreeMap;
 
-use arbitre_core::{Author, DeviceId, Principal, SimStore, Status, Store, ready};
-use arbitre_memory::kg::Scope;
-use arbitre_memory::kg::fact::{
+use anvil_core::{Author, DeviceId, Principal, SimStore, Status, Store, ready};
+use anvil_memory::kg::Scope;
+use anvil_memory::kg::fact::{
     self, By, Fact, NodeFact, TraceFact, TripleFact, decode_node, decode_trace, decode_triple,
     record, triple_id,
 };
-use arbitre_memory::kg::tbox::{Class, Polarity, Rel};
+use anvil_memory::kg::tbox::{Class, Polarity, Rel};
 
 fn store() -> SimStore {
     SimStore::new(DeviceId::from_u128(1))
@@ -35,11 +35,11 @@ fn concerns() -> TripleFact {
     TripleFact {
         s: "f1".into(),
         p: Rel::Concerns,
-        o: "sym:r1:rust:arbitre_diff::checkout::with_checkout".into(),
+        o: "sym:r1:rust:anvil_diff::checkout::with_checkout".into(),
         scope_s: Some(p()),
         scope_o: None,
         revision: BTreeMap::from([(
-            "sym:r1:rust:arbitre_diff::checkout::with_checkout".to_string(),
+            "sym:r1:rust:anvil_diff::checkout::with_checkout".to_string(),
             "ab12".to_string(),
         )]),
         by: By::Agent("s1".into()),
@@ -91,7 +91,7 @@ fn a_batch_decodes_back_equal() {
     let tid = triple_id(
         "f1",
         Rel::Concerns,
-        "sym:r1:rust:arbitre_diff::checkout::with_checkout",
+        "sym:r1:rust:anvil_diff::checkout::with_checkout",
     );
     assert_eq!(decode_triple(&state(fact::TRIPLE, &tid)), Some(concerns()));
     let mid = triple_id("f1", Rel::Motivates, "d2");
@@ -121,7 +121,7 @@ fn unlink_deletes_the_triple_record() {
         Author::Assistant,
     ))
     .unwrap();
-    let o = "sym:r1:rust:arbitre_diff::checkout::with_checkout";
+    let o = "sym:r1:rust:anvil_diff::checkout::with_checkout";
     let unlink = Fact::Unlink {
         s: "f1".into(),
         p: Rel::Concerns,

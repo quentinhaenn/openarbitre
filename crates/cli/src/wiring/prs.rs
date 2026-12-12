@@ -1,14 +1,14 @@
-//! Module `prs`: pull requests for me (ST-53; `.ctdd/stories/ST-53/`). Rules: `arbitre_prs`;
+//! Module `prs`: pull requests for me (ST-53; `.ctdd/stories/ST-53/`). Rules: `anvil_prs`;
 //! `gh` adapter: `wiring/pulls.rs`. One GitHub account per environment, stored in
 //! `prs/account/<environment>`; every merge leaves `prs/merge/<environment>/<locator>@<head>`.
 
 use std::collections::BTreeSet;
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Change, Context, LocalBoxFuture, LoggedAs, Module, ModuleStore,
     Output, Problem, Property, Schema, Status, Store, StoreError, Value, decode, encode,
 };
-use arbitre_prs::{
+use anvil_prs::{
     Checked, MergeError, PullForge, ReadError, Refusal, Token, Verdict, blocker, decide, head_ok,
     login_ok, message_ok, message_with_override, parse_locator, title_ok,
 };
@@ -224,7 +224,7 @@ fn state_str<T: std::fmt::Debug>(v: T) -> String {
     format!("{v:?}").to_lowercase()
 }
 
-fn pr_value(pr: &arbitre_prs::Pr) -> Value {
+fn pr_value(pr: &anvil_prs::Pr) -> Value {
     let s = |x: &str| Value::Str(x.into());
     let n = |x: u64| Value::Int(i64::try_from(x).unwrap_or(i64::MAX));
     let items = pr
@@ -237,9 +237,9 @@ fn pr_value(pr: &arbitre_prs::Pr) -> Value {
         .iter()
         .map(|r| {
             s(match r {
-                arbitre_prs::Role::Assignee => "assignee",
-                arbitre_prs::Role::ReviewRequested => "review_requested",
-                arbitre_prs::Role::Authored => "authored",
+                anvil_prs::Role::Assignee => "assignee",
+                anvil_prs::Role::ReviewRequested => "review_requested",
+                anvil_prs::Role::Authored => "authored",
             })
         })
         .collect();
@@ -254,7 +254,7 @@ fn pr_value(pr: &arbitre_prs::Pr) -> Value {
         ("draft", Value::Bool(pr.draft)),
         (
             "review_requested",
-            Value::Bool(pr.roles.contains(&arbitre_prs::Role::ReviewRequested)),
+            Value::Bool(pr.roles.contains(&anvil_prs::Role::ReviewRequested)),
         ),
         ("cross_repo", Value::Bool(pr.cross_repo)),
         ("mergeable", s(&state_str(pr.mergeable))),
@@ -274,7 +274,7 @@ fn pr_value(pr: &arbitre_prs::Pr) -> Value {
         ("paths_truncated", Value::Bool(pr.paths_truncated)),
         ("base_oid", s(&pr.base_oid)),
     ];
-    if pr.state == arbitre_prs::PrState::Open
+    if pr.state == anvil_prs::PrState::Open
         && let Some(b) = blocker(pr)
     {
         v.push(("blocker", s(b.id())));
@@ -310,7 +310,7 @@ impl Prs {
                 )
             })?;
         self.forge.token(&login).map_err(|e| {
-            let arbitre_prs::AccountError::Unavailable(m) = e;
+            let anvil_prs::AccountError::Unavailable(m) = e;
             ActionError::refusal("pr_account_unavailable", m)
         })
     }
@@ -388,7 +388,7 @@ impl Prs {
         };
         let fetch = || {
             let token = self.forge.token(&login).map_err(|e| match e {
-                arbitre_prs::AccountError::Unavailable(m) => m,
+                anvil_prs::AccountError::Unavailable(m) => m,
             })?;
             let l = self.forge.list(&token).map_err(|e| match e {
                 ReadError::Unreachable => "GitHub cannot be reached".to_string(),
@@ -627,7 +627,7 @@ impl Prs {
     /// if it is merged, of the head the pilot saw, with a merge commit; else unconfirmed.
     fn confirm(&self, token: &Token, locator: &str, head: &str) -> Result<String, ActionError> {
         match self.forge.get(token, locator) {
-            Ok(pr) if pr.state == arbitre_prs::PrState::Merged && pr.head == head => {
+            Ok(pr) if pr.state == anvil_prs::PrState::Merged && pr.head == head => {
                 match pr.merge_sha.filter(|m| !m.is_empty()) {
                     Some(sha) => Ok(sha),
                     None => Err(unconfirmed(
@@ -635,7 +635,7 @@ impl Prs {
                     )),
                 }
             }
-            Ok(pr) if pr.state == arbitre_prs::PrState::Merged => Err(unconfirmed(
+            Ok(pr) if pr.state == anvil_prs::PrState::Merged => Err(unconfirmed(
                 "the pull request was merged at another commit than the one you saw",
             )),
             Ok(_) => Err(unconfirmed("the merge did not happen; ask again")),

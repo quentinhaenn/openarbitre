@@ -1,5 +1,5 @@
 //! ST-15b T-6: live checks on the real `primary` calendars; a pilot gesture, never run by CI.
-//! Run on a quiet day, watching: `cargo test -p arbitre --all-features --test calendar_live -- --ignored`.
+//! Run on a quiet day, watching: `cargo test -p anvil --all-features --test calendar_live -- --ignored`.
 //! Checks (`.ctdd/stories/ST-15b/04_plan.md`): focusTime accepted or refused on each bound account,
 //! the 409 then restore path, private properties hidden from a colleague, no mail with `sendUpdates=none`.
 

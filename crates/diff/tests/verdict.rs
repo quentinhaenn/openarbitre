@@ -1,6 +1,6 @@
 //! The review record and `resolve` (ST-27 RG-ST27-1 to 3, cases 1 to 5, 18 to 30, 34 to 36).
 
-use arbitre_diff::verdict::{Review, State, key, parse_key, prefix, resolve, valid_reason};
+use anvil_diff::verdict::{Review, State, key, parse_key, prefix, resolve, valid_reason};
 use proptest::prelude::*;
 
 const A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -164,7 +164,7 @@ fn fixture() -> Vec<Review> {
     vec![review(D1, State::Accepted, "d1", S1, A), r2]
 }
 
-fn states(r: &arbitre_diff::verdict::Resolved) -> Vec<(&str, State)> {
+fn states(r: &anvil_diff::verdict::Resolved) -> Vec<(&str, State)> {
     r.decisions
         .iter()
         .map(|j| (j.decision.as_str(), j.state))

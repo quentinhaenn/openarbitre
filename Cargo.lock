@@ -73,32 +73,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "apple-native-keyring-store"
-version = "1.0.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "02e465454e78fda6f7cd9dab7eb47518ca28c59b1bc392ca865af61452741dd3"
-dependencies = [
- "keyring-core",
- "log",
- "security-framework",
-]
-
-[[package]]
-name = "arbitre"
+name = "anvil"
 version = "0.1.0"
 dependencies = [
- "arbitre-agents",
- "arbitre-calendar",
- "arbitre-codegraph",
- "arbitre-core",
- "arbitre-ctdd",
- "arbitre-diff",
- "arbitre-inbox",
- "arbitre-memory",
- "arbitre-plan",
- "arbitre-prs",
- "arbitre-sources",
- "arbitre-sqlite",
+ "anvil-agents",
+ "anvil-calendar",
+ "anvil-codegraph",
+ "anvil-core",
+ "anvil-ctdd",
+ "anvil-diff",
+ "anvil-inbox",
+ "anvil-memory",
+ "anvil-plan",
+ "anvil-prs",
+ "anvil-sources",
+ "anvil-sqlite",
  "clap",
  "getrandom",
  "jiff",
@@ -111,16 +100,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "arbitre-agents"
+name = "anvil-agents"
 version = "0.1.0"
 dependencies = [
- "arbitre-core",
+ "anvil-core",
  "proptest",
  "serde_json",
 ]
 
 [[package]]
-name = "arbitre-calendar"
+name = "anvil-calendar"
 version = "0.1.0"
 dependencies = [
  "getrandom",
@@ -133,7 +122,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "arbitre-codegraph"
+name = "anvil-codegraph"
 version = "0.1.0"
 dependencies = [
  "rusqlite",
@@ -146,7 +135,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "arbitre-core"
+name = "anvil-core"
 version = "0.1.0"
 dependencies = [
  "jiff",
@@ -155,67 +144,78 @@ dependencies = [
 ]
 
 [[package]]
-name = "arbitre-ctdd"
+name = "anvil-ctdd"
 version = "0.1.0"
 dependencies = [
  "sha2",
 ]
 
 [[package]]
-name = "arbitre-diff"
+name = "anvil-diff"
 version = "0.1.0"
 dependencies = [
- "arbitre-codegraph",
- "arbitre-core",
- "arbitre-ctdd",
+ "anvil-codegraph",
+ "anvil-core",
+ "anvil-ctdd",
  "proptest",
  "sha2",
  "toml_edit",
 ]
 
 [[package]]
-name = "arbitre-inbox"
+name = "anvil-inbox"
 version = "0.1.0"
 dependencies = [
- "arbitre-core",
+ "anvil-core",
 ]
 
 [[package]]
-name = "arbitre-memory"
+name = "anvil-memory"
 version = "0.1.0"
 dependencies = [
- "arbitre-core",
+ "anvil-core",
  "proptest",
 ]
 
 [[package]]
-name = "arbitre-plan"
+name = "anvil-plan"
 version = "0.1.0"
 dependencies = [
- "arbitre-core",
+ "anvil-core",
  "jiff",
 ]
 
 [[package]]
-name = "arbitre-prs"
+name = "anvil-prs"
 version = "0.1.0"
 
 [[package]]
-name = "arbitre-sources"
+name = "anvil-sources"
 version = "0.1.0"
 dependencies = [
- "arbitre-core",
+ "anvil-core",
  "serde_json",
 ]
 
 [[package]]
-name = "arbitre-sqlite"
+name = "anvil-sqlite"
 version = "0.1.0"
 dependencies = [
- "arbitre-core",
+ "anvil-core",
  "getrandom",
  "proptest",
  "rusqlite",
+]
+
+[[package]]
+name = "apple-native-keyring-store"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "02e465454e78fda6f7cd9dab7eb47518ca28c59b1bc392ca865af61452741dd3"
+dependencies = [
+ "keyring-core",
+ "log",
+ "security-framework",
 ]
 
 [[package]]

@@ -2,7 +2,7 @@
 //! (specs RG-STA1-1.1 to 1.9, 4.1, 6.1, 6.2; matrices US-1, US-4, US-6).
 mod support;
 
-use arbitre_core::*;
+use anvil_core::*;
 use support::items::*;
 use support::stamp;
 

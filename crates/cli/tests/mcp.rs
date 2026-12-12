@@ -5,7 +5,7 @@ mod support;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use arbitre_core::Author;
+use anvil_core::Author;
 use serde_json::{Value as Json, json};
 use support::network::{Mode, Observer};
 use support::surfaces::mcp::Client;
@@ -281,7 +281,7 @@ fn caller_comes_from_the_environment_only() {
     // US-4, RG-ST07-4.1: set, empty, unset; an argument cannot spoof it.
     let store = enabled("mcp-caller");
     let session = |v: Option<&str>| -> Vars {
-        v.map(|v| vec![("ARBITRE_SESSION".into(), v.into())])
+        v.map(|v| vec![("ANVIL_SESSION".into(), v.into())])
             .unwrap_or_default()
     };
     for (v, want) in [
@@ -336,14 +336,14 @@ fn signals_are_left_for_the_cli() {
 
 #[test]
 fn store_flag_and_environment_locate_the_store() {
-    // US-5: `--store`, then `ARBITRE_STORE`.
+    // US-5: `--store`, then `ANVIL_STORE`.
     let store = enabled("mcp-loc");
     let mut c = start(&store, &vec![]);
     assert!(c.tools().iter().any(|t| t == "fake-a_put"));
     c.close();
     let home = store.parent().unwrap();
     let mut cmd = cmd(home, &["mcp"]);
-    cmd.env("ARBITRE_STORE", &store);
+    cmd.env("ANVIL_STORE", &store);
     let mut c = Client::spawn(&mut cmd);
     c.handshake();
     assert!(c.tools().iter().any(|t| t == "fake-a_put"));
@@ -410,7 +410,7 @@ fn mcp_without_session_is_refused_pilot_only() {
 #[test]
 fn mcp_with_session_is_refused_pilot_only() {
     let store = enabled("mcp-pilot-session");
-    let vars: Vars = vec![("ARBITRE_SESSION".into(), "s1".into())];
+    let vars: Vars = vec![("ANVIL_SESSION".into(), "s1".into())];
     let mut c = start(&store, &vars);
     let r = c.call("fake-a_approve", json!({"key": "k"}));
     assert_eq!(error_id(&r), ("pilot_only", 1));

@@ -1,9 +1,9 @@
 //! ST-43 T-6: the limit hit read from a transcript, on real-shaped fixtures (specs RG-ST43-3.1,
 //! 3.2 key; matrix rows 31, 35 to 37; INV-ST43-6). Numbers and structure only, no conversation.
 
-use arbitre_agents::adapters::claude_code::limit_event_in;
-use arbitre_agents::launcher::{LaunchSpec, Launcher, Read, SimLauncher};
-use arbitre_agents::limit::*;
+use anvil_agents::adapters::claude_code::limit_event_in;
+use anvil_agents::launcher::{LaunchSpec, Launcher, Read, SimLauncher};
+use anvil_agents::limit::*;
 use serde_json::{Value, json};
 
 const AT: u64 = 1_796_608_914_087;

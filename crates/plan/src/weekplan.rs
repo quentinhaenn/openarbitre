@@ -6,7 +6,7 @@ use alloc::collections::BTreeSet;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use arbitre_core::{ActionDescriptor, ActionError, Context, Property, Schema, Store, Value};
+use anvil_core::{ActionDescriptor, ActionError, Context, Property, Schema, Store, Value};
 
 use crate::actions::first_sight;
 use crate::agenda::Agenda;

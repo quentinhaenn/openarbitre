@@ -15,12 +15,12 @@ use crate::launcher::{
 use crate::limit::{LimitFact, limit_in_tail};
 
 /// Variable naming the `claude` executable (default `claude`).
-pub const BIN_VAR: &str = "ARBITRE_CLAUDE";
+pub const BIN_VAR: &str = "ANVIL_CLAUDE";
 const LAUNCH_TIMEOUT: Duration = Duration::from_secs(60);
 const STOP_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Variable giving `--max-budget-usd` to every launch (the local contract run).
-pub const BUDGET_VAR: &str = "ARBITRE_CLAUDE_BUDGET_USD";
+pub const BUDGET_VAR: &str = "ANVIL_CLAUDE_BUDGET_USD";
 
 pub struct ClaudeCode {
     bin: String,
@@ -268,7 +268,7 @@ fn run(mut cmd: Command, limit: Duration) -> Ran {
 }
 
 /// Variable overriding the tool's home directory (default `~/.claude`), for tests.
-pub const HOME_VAR: &str = "ARBITRE_CLAUDE_HOME";
+pub const HOME_VAR: &str = "ANVIL_CLAUDE_HOME";
 const TAIL_BYTES: u64 = 64 * 1024;
 
 fn claude_home() -> Option<PathBuf> {

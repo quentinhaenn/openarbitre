@@ -5,11 +5,11 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-use arbitre_core::{
+use anvil_core::{
     Actor, Author, Change, ItemOp, LocalChange, RecordId, SimClock, Store, StoredStatus,
     apply_items, ready,
 };
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_sqlite::{Options, SqliteStore};
 use serde_json::Value as Json;
 
 use super::*;
@@ -57,7 +57,7 @@ pub fn ctx(tag: &str) -> Ctx {
 impl Ctx {
     /// Project `p` owns the test repository (ST-134: records belong to the project of their repo).
     pub fn own_repo(&self) {
-        use arbitre_memory::ops::{self, Ctx as MemCtx};
+        use anvil_memory::ops::{self, Ctx as MemCtx};
         let clock = SimClock::new(1_800_000_000_000);
         let ctx = MemCtx::new(&clock, Author::UiUser, "declare");
         let s = SqliteStore::open(&self.store, &Options::default()).unwrap();
@@ -69,8 +69,8 @@ impl Ctx {
         let args = [args, &["--json"]].concat();
         let mut c = on(&self.store, &[], &args);
         self.tick.set(self.tick.get() + 1);
-        c.env("ARBITRE_TEST_NOW", (NOW + self.tick.get()).to_string());
-        c.env_remove("ARBITRE_SESSION");
+        c.env("ANVIL_TEST_NOW", (NOW + self.tick.get()).to_string());
+        c.env_remove("ANVIL_SESSION");
         c.envs(vars.iter().copied());
         c
     }

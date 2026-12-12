@@ -1,5 +1,5 @@
 #![cfg(feature = "cache")]
-use arbitre_codegraph::{Cache, Kind, Stats, Vis, blob_sha, extract_rust, index_tree};
+use anvil_codegraph::{Cache, Kind, Stats, Vis, blob_sha, extract_rust, index_tree};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};

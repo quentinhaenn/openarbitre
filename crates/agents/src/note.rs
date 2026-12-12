@@ -1,7 +1,7 @@
 //! Optional deposit fields: why a request asks, and its sub-steps (ST-60, ST-56).
 //! Sheet: `.ctdd/stories/ST-60/01_story.md`.
 
-use arbitre_core::{Value, decode, encode};
+use anvil_core::{Value, decode, encode};
 
 use crate::key::{strip_control, texts};
 use crate::refusal::{FORM_INVALID, Refusal};

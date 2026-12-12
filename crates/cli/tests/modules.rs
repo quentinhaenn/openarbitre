@@ -139,9 +139,9 @@ fn ci_flow_enable_then_run() {
     // Matrix US-1 row 9 (archi D-2, Q7 (a)).
     let home = tmp("mod-ci");
     let s = home.join("ci.db");
-    let r = run(cmd(&home, &["module", "enable", "--module", "fake-a"]).env("ARBITRE_STORE", &s));
+    let r = run(cmd(&home, &["module", "enable", "--module", "fake-a"]).env("ANVIL_STORE", &s));
     assert_eq!(r.code, 0, "{}", r.stderr);
-    let r = run(cmd(&home, &["fake-a", "list"]).env("ARBITRE_STORE", &s));
+    let r = run(cmd(&home, &["fake-a", "list"]).env("ANVIL_STORE", &s));
     assert_eq!(r.code, 0, "{}", r.stderr);
 }
 

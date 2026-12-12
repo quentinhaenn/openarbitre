@@ -2,8 +2,8 @@
 //! (specs RG-ST33-1.x, 3.x, 4.x, 5.x, 6.x; PROP-ST33-1 to 3).
 mod support;
 
-use arbitre_core::{Author, Change, LocalChange, RecordId, Store, ready};
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_core::{Author, Change, LocalChange, RecordId, Store, ready};
+use anvil_sqlite::{Options, SqliteStore};
 use support::agents::*;
 use support::*;
 
@@ -122,7 +122,7 @@ fn same_deposit_twice_writes_nothing() {
                 "code_review:acme/app#36",
             ],
         ),
-        &[("ARBITRE_SESSION", "resumed-session")],
+        &[("ANVIL_SESSION", "resumed-session")],
     );
     assert_eq!(resumed.1["result"], "already deposited");
     assert_eq!(c.writes(), before);
@@ -608,7 +608,7 @@ fn the_caller_session_is_stored_and_shown_as_who_waits() {
     ];
     let (code, _) = c.with(
         &c.deposit_args("authorize", &flags),
-        &[("ARBITRE_SESSION", "s1")],
+        &[("ANVIL_SESSION", "s1")],
     );
     assert_eq!(code, 0);
     let g = &c.gestures()[0];

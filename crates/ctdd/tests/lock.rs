@@ -1,5 +1,5 @@
 //! ST-163 T-1, T-2: `seal`, `check_red`, `verify` (red until the coder).
-use arbitre_ctdd::lock::{
+use anvil_ctdd::lock::{
     DomainFiles, Kind, Lock, Ran, RunResult, Sealed, Violation, check_red, seal, verify,
 };
 

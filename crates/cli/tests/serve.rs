@@ -17,7 +17,7 @@ fn env(tag: &str) -> Env {
     let store = tmp(tag).join("arbitre.db");
     let e = Env {
         store,
-        vars: vec![("ARBITRE_TEST_NOW".into(), "1768485900000".into())],
+        vars: vec![("ANVIL_TEST_NOW".into(), "1768485900000".into())],
     };
     cli(&e, &["module", "enable", "--module", "fake-a"]);
     e
@@ -739,8 +739,8 @@ fn the_ninth_parked_request_answers_the_oldest_with_204() {
 #[test]
 fn memory_after_start_on_a_seeded_store_stays_under_the_bound() {
     // P-19: 1,000 writes read once at start; peak margin of S6 respected (50 MiB)
-    use arbitre_core::{Author, Change, LocalChange, RecordId, ready};
-    use arbitre_sqlite::{Options, SqliteStore};
+    use anvil_core::{Author, Change, LocalChange, RecordId, ready};
+    use anvil_sqlite::{Options, SqliteStore};
     let e = env("serve-rss");
     let s = SqliteStore::open(&e.store, &Options::default()).unwrap();
     let changes: Vec<_> = (0..1000)
@@ -754,7 +754,7 @@ fn memory_after_start_on_a_seeded_store_stays_under_the_bound() {
             author: Author::System,
         })
         .collect();
-    ready(arbitre_core::Store::apply_local(&s, 1_000, &changes)).expect("seed");
+    ready(anvil_core::Store::apply_local(&s, 1_000, &changes)).expect("seed");
     drop(s);
     let srv = Server::start(&e, &[]);
     std::thread::sleep(Duration::from_millis(500));
@@ -802,7 +802,7 @@ fn idle_threads() {
 fn a_relative_store_path_works() {
     // the watcher watches the store's directory: `--store a.db` has none until made absolute
     let e = env("serve-relative");
-    let mut c = std::process::Command::new(env!("CARGO_BIN_EXE_arbitre"));
+    let mut c = std::process::Command::new(env!("CARGO_BIN_EXE_anvil"));
     c.current_dir(home(&e))
         .args(["serve", "--port", "0", "--store", "arbitre.db"])
         .env("HOME", home(&e))

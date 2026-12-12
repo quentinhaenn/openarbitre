@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use arbitre_codegraph::extract_rust;
-use arbitre_diff::summarize_with;
-use arbitre_diff::zones::Zone;
+use anvil_codegraph::extract_rust;
+use anvil_diff::summarize_with;
+use anvil_diff::zones::Zone;
 
 const ZONES: &str = ".ctdd/stories/ST-01/zones.toml";
 const STORY: &str = ".ctdd/stories/ST-02/zones.toml";

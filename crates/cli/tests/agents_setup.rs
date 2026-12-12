@@ -3,7 +3,7 @@
 //! `agents_setup.rs` and in `agents_setup_live.rs`.
 mod support;
 
-use arbitre_core::{Author, Change, LocalChange, RecordId, Store, ready};
+use anvil_core::{Author, Change, LocalChange, RecordId, Store, ready};
 use serde_json::{Value as Json, json};
 use support::memory::*;
 use support::surfaces::mcp::Client;
@@ -24,7 +24,7 @@ fn set_role(f: &Fx, session: &str, role: &str) {
 }
 
 fn client(f: &Fx, id: &str, token: &str) -> Client {
-    let vars = [("ARBITRE_SESSION", id), ("ARBITRE_SESSION_TOKEN", token)];
+    let vars = [("ANVIL_SESSION", id), ("ANVIL_SESSION_TOKEN", token)];
     let vars: Vec<_> = vars
         .iter()
         .map(|(k, v)| ((*k).into(), (*v).into()))

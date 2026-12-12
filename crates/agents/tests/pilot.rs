@@ -1,9 +1,9 @@
 //! Pilot rules (ST-44 T-1; matrix US-1, US-2 rows 5 and 6; PROP-ST44-2, 3, 6).
 mod common;
 
-use arbitre_agents::pilot::*;
-use arbitre_agents::refusal::*;
-use arbitre_core::{PortError, Recipient::*, StoredStatus::*};
+use anvil_agents::pilot::*;
+use anvil_agents::refusal::*;
+use anvil_core::{PortError, Recipient::*, StoredStatus::*};
 use common::*;
 use proptest::prelude::*;
 
@@ -21,7 +21,7 @@ fn go_nominal_then_copy_step() {
 #[test]
 fn go_refusals_by_step() {
     let (active, pilot) = (item(Active, Pilot), ext());
-    let go = |i: &arbitre_core::Item, e: &Extension, playable, fp| {
+    let go = |i: &anvil_core::Item, e: &Extension, playable, fp| {
         grant_checks(&facts(i, e, playable), fp)
     };
     let mut by_hand = ext();

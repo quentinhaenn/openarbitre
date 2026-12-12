@@ -1,8 +1,8 @@
 //! Structure facts of the Rust reader on in-memory snapshots (ST-26 RG-ST26-3 to 5).
 
-use arbitre_diff::Reader;
-use arbitre_diff::facts::{Snapshot, Structure};
-use arbitre_diff::rust::Rust;
+use anvil_diff::Reader;
+use anvil_diff::facts::{Snapshot, Structure};
+use anvil_diff::rust::Rust;
 
 fn facts(files: &[(&str, &str)], wanted: &[&str]) -> Structure {
     let wanted: Vec<String> = wanted.iter().map(|s| (*s).to_string()).collect();
@@ -257,8 +257,8 @@ fn a_language_without_structure_adds_nothing() {
         fn handles(&self, _: &str) -> bool {
             false
         }
-        fn read(&self, _: &Snapshot) -> arbitre_diff::Extraction {
-            arbitre_diff::Extraction::default()
+        fn read(&self, _: &Snapshot) -> anvil_diff::Extraction {
+            anvil_diff::Extraction::default()
         }
     }
     let s = Snapshot::from_files(&[("Cargo.toml", "x")]);

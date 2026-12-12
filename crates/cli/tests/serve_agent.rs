@@ -45,10 +45,10 @@ impl Rig {
     fn serve(&self, os: &str, args: &[&str]) -> Run {
         let vars = [
             (
-                "ARBITRE_LAUNCHCTL".into(),
+                "ANVIL_LAUNCHCTL".into(),
                 self.launchctl.clone().into_os_string(),
             ),
-            ("ARBITRE_TEST_OS".into(), os.into()),
+            ("ANVIL_TEST_OS".into(), os.into()),
         ];
         run(&mut on(&self.store, &vars, args))
     }
@@ -77,7 +77,7 @@ fn uid() -> String {
 }
 
 fn binary() -> String {
-    Path::new(env!("CARGO_BIN_EXE_arbitre"))
+    Path::new(env!("CARGO_BIN_EXE_anvil"))
         .canonicalize()
         .unwrap()
         .display()
@@ -113,7 +113,7 @@ fn install_writes_the_agent_copies_the_interface_and_loads_it() {
     );
     assert!(plist.contains("<string>--port</string><string>8406</string>"));
     // no store given at install (the rig passes `--store`): it is recorded
-    assert!(plist.contains("ARBITRE_STORE"));
+    assert!(plist.contains("ANVIL_STORE"));
     assert_eq!(
         std::fs::read_to_string(r.home.join("web/index.html")).unwrap(),
         "<p>ui"
@@ -237,14 +237,14 @@ fn a_moved_binary_is_recorded_by_the_next_install() {
     assert_eq!(r.install(&[]).code, 0);
     let moved = r.home.join("bin/arbitre");
     std::fs::create_dir_all(moved.parent().unwrap()).unwrap();
-    std::fs::copy(env!("CARGO_BIN_EXE_arbitre"), &moved).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_anvil"), &moved).unwrap();
     let dist = r.dist.to_str().unwrap();
     let store = r.store.to_str().unwrap();
     let mut c = std::process::Command::new(&moved);
     c.args(["serve", "install", "--web", dist, "--store", store])
         .env("HOME", &r.home)
-        .env("ARBITRE_TEST_OS", "macos")
-        .env("ARBITRE_LAUNCHCTL", &r.launchctl);
+        .env("ANVIL_TEST_OS", "macos")
+        .env("ANVIL_LAUNCHCTL", &r.launchctl);
     assert_eq!(run(&mut c).code, 0);
     let want = moved.canonicalize().unwrap().display().to_string();
     assert!(

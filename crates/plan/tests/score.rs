@@ -1,8 +1,8 @@
 //! ST-06 score, weights, breakdown, proposed order (RG-ST06-2; INV-ST06-4, 5, 7, 14).
 
-use arbitre_core::Value;
-use arbitre_plan::Priority;
-use arbitre_plan::score::*;
+use anvil_core::Value;
+use anvil_plan::Priority;
+use anvil_plan::score::*;
 
 fn inputs() -> Inputs {
     Inputs {

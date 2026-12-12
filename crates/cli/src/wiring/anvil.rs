@@ -3,39 +3,39 @@
 
 use std::collections::BTreeSet;
 
-use arbitre_core::{
+use anvil_core::{
     ActionDescriptor, ActionError, Author, Clock, LocalChange, LoggedAs, ModuleStore, Position,
     Property, RecordId, RecordState, Schema, Status, Store, Value, enabled_from, encode,
     state_change, state_record,
 };
-use arbitre_sqlite::SqliteStore;
+use anvil_sqlite::SqliteStore;
 
 use super::{Modules, get, ids};
 use crate::store::{block_on, map_apply, wait};
 
-#[path = "arbitre_dirs.rs"]
+#[path = "anvil_dirs.rs"]
 mod dirs;
-#[path = "arbitre_environment.rs"]
+#[path = "anvil_environment.rs"]
 mod environment;
-#[path = "arbitre_forecast.rs"]
+#[path = "anvil_forecast.rs"]
 mod forecast;
-#[path = "arbitre_item.rs"]
+#[path = "anvil_item.rs"]
 mod item;
 pub use item::item_environments;
 #[path = "item_project.rs"]
 pub(crate) mod item_project;
 #[path = "kg.rs"]
 pub(crate) mod kg;
-#[path = "arbitre_memory.rs"]
+#[path = "anvil_memory.rs"]
 pub(crate) mod memory;
-#[path = "arbitre_pilot.rs"]
+#[path = "anvil_pilot.rs"]
 mod pilot;
-#[path = "arbitre_project.rs"]
+#[path = "anvil_project.rs"]
 mod project;
 #[path = "sources.rs"]
 pub mod sources;
 #[cfg(feature = "test-actions")]
-#[path = "arbitre_test.rs"]
+#[path = "anvil_test.rs"]
 mod test;
 
 /// What a foundation action runs with.
@@ -45,7 +45,7 @@ pub struct Env<'a> {
     pub author: Author,
     pub modules: &'a Modules,
     /// Who is acting (ST-105).
-    pub principal: arbitre_core::Principal,
+    pub principal: anvil_core::Principal,
 }
 
 impl Env<'_> {
@@ -398,13 +398,13 @@ fn describe(a: &ActionDescriptor) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use arbitre_core::{Context, LocalBoxFuture, Output, Problem, StoreError};
+    use anvil_core::{Context, LocalBoxFuture, Output, Problem, StoreError};
 
     use super::*;
 
     struct NoAction;
 
-    impl arbitre_core::Module<SqliteStore> for NoAction {
+    impl anvil_core::Module<SqliteStore> for NoAction {
         fn id(&self) -> &'static str {
             "empty"
         }
@@ -445,7 +445,7 @@ mod tests {
             clock: &crate::clock::SystemClock,
             author: Author::CliUser,
             modules: &modules,
-            principal: arbitre_core::Principal::LocalCli,
+            principal: anvil_core::Principal::LocalCli,
         };
         let id = || Value::Str("empty".into());
         let input = object([("module", id())]);
@@ -490,16 +490,16 @@ mod tests {
             .expect("declared");
         assert!(a.pilot_only && a.mutating);
         for author in [Author::CliUser, Author::Assistant] {
-            let e = arbitre_core::check_pilot(a, author).unwrap_err();
+            let e = anvil_core::check_pilot(a, author).unwrap_err();
             assert_eq!(e.id(), "pilot_only", "{author:?}");
         }
-        assert!(arbitre_core::check_pilot(a, Author::UiUser).is_ok());
-        assert!(arbitre_core::conforms(&a.input, &switch_input(true)).is_ok());
+        assert!(anvil_core::check_pilot(a, Author::UiUser).is_ok());
+        assert!(anvil_core::conforms(&a.input, &switch_input(true)).is_ok());
         let unknown = object([
             ("module", Value::Str("nope".into())),
             ("enabled", Value::Bool(true)),
         ]);
-        assert!(arbitre_core::conforms(&a.input, &unknown).is_err());
+        assert!(anvil_core::conforms(&a.input, &unknown).is_err());
         // enable and disable stay on the CLI and MCP
         assert!(
             d.iter()
@@ -528,7 +528,7 @@ mod tests {
             clock: &crate::clock::SystemClock,
             author: Author::UiUser,
             modules: &modules,
-            principal: arbitre_core::Principal::Pilot,
+            principal: anvil_core::Principal::Pilot,
         };
         let run =
             |on: bool| execute("arbitre.module.switch", switch_input(on), &env).expect("switch");

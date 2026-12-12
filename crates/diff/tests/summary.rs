@@ -2,9 +2,9 @@
 
 use std::collections::BTreeSet;
 
-use arbitre_core::{Value, conforms, decode, encode};
-use arbitre_diff::summary::{State, Summary, from_report, output_schema};
-use arbitre_diff::zones::Zone;
+use anvil_core::{Value, conforms, decode, encode};
+use anvil_diff::summary::{State, Summary, from_report, output_schema};
+use anvil_diff::zones::Zone;
 use proptest::prelude::*;
 
 const A: &str = "1111111111111111111111111111111111111111";

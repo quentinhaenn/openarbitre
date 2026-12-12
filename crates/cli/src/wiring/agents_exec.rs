@@ -1,6 +1,6 @@
 //! Executor of authorized gestures (ST-37): the `run`, `interrupt` and `recover` actions and the
-//! short-lived envelope process. Rules are in `arbitre_agents::exec`, the lease and the process
-//! group in `arbitre_agents::lease`; this file reads, sequences and writes.
+//! short-lived envelope process. Rules are in `anvil_agents::exec`, the lease and the process
+//! group in `anvil_agents::lease`; this file reads, sequences and writes.
 //! Why and ceilings: `docs/decisions/ST-37-executor.md`.
 
 use std::ffi::OsStr;
@@ -11,13 +11,13 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use arbitre_agents::exec::*;
-use arbitre_agents::key::rel_dir;
-use arbitre_agents::lease::{self, Launch, Running, TakeError, Taken, log_path, probe, stop_group};
-use arbitre_agents::pilot::CopyState;
-use arbitre_agents::refusal::*;
-use arbitre_core::{ActionDescriptor, ActionError, Author, Clock, Context, ItemOp, Output, Repo};
-use arbitre_core::{ModuleStore, Store, StoredStatus, Value, decode, encode};
+use anvil_agents::exec::*;
+use anvil_agents::key::rel_dir;
+use anvil_agents::lease::{self, Launch, Running, TakeError, Taken, log_path, probe, stop_group};
+use anvil_agents::pilot::CopyState;
+use anvil_agents::refusal::*;
+use anvil_core::{ActionDescriptor, ActionError, Author, Clock, Context, ItemOp, Output, Repo};
+use anvil_core::{ModuleStore, Store, StoredStatus, Value, decode, encode};
 
 use super::exec_ticket::{self, for_call, issue};
 use super::pilot::{Loaded, fields, pilot_load, refused, unknown, write};
@@ -74,7 +74,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     ]
 }
 
-/// Store file of this process (`--store`, `ARBITRE_STORE`, default): the executor keeps its
+/// Store file of this process (`--store`, `ANVIL_STORE`, default): the executor keeps its
 /// files beside it.
 pub(crate) fn store_path() -> Result<PathBuf, ActionError> {
     let args: Vec<String> = std::env::args_os()
@@ -82,7 +82,7 @@ pub(crate) fn store_path() -> Result<PathBuf, ActionError> {
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
-    let scan = arbitre_core::pre_scan(&words);
+    let scan = anvil_core::pre_scan(&words);
     crate::store::location(
         scan.store.map(OsStr::new),
         |k| std::env::var_os(k),
@@ -101,7 +101,7 @@ fn log_of(store: &Path, id: &str) -> Result<PathBuf, ActionError> {
 }
 
 /// The run's process is gone but its outcome is not written (live, read-only).
-pub(super) fn is_lost(id: &str, ext: &arbitre_agents::pilot::Extension) -> bool {
+pub(super) fn is_lost(id: &str, ext: &anvil_agents::pilot::Extension) -> bool {
     ext.executing
         && store_path()
             .and_then(|p| log_of(&p, id))
@@ -576,7 +576,7 @@ pub fn envelope(args: &[&str]) -> u8 {
     match envelope_run(&id, &store, &line) {
         Ok(()) => 0,
         Err(e) => {
-            let kind = if e.category() == arbitre_core::Category::Refusal {
+            let kind = if e.category() == anvil_core::Category::Refusal {
                 "refused"
             } else {
                 "error"
@@ -600,10 +600,10 @@ fn envelope_run(id: &str, store: &Path, line: &dyn Fn(String)) -> Result<(), Act
         clock: &clock,
         store: ModuleStore::new(&sqlite, "agents", author, &clock),
         ai: None,
-        principal: arbitre_core::Principal::Agent { session: None },
+        principal: anvil_core::Principal::Agent { session: None },
     };
     let agents = Agents::new(
-        arbitre_sources::git::Git,
+        anvil_sources::git::Git,
         crate::modules::envforge::EnvForge::new(5_000),
     );
     let mut tid = String::new();
@@ -626,7 +626,7 @@ fn envelope_run(id: &str, store: &Path, line: &dyn Fn(String)) -> Result<(), Act
 #[cfg(any(test, feature = "test-actions"))]
 mod test_hook {
     pub fn between_check_and_write() {
-        if let Ok(p) = std::env::var("ARBITRE_TEST_PAUSE_FILE") {
+        if let Ok(p) = std::env::var("ANVIL_TEST_PAUSE_FILE") {
             while std::path::Path::new(&p).exists() {
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
@@ -636,7 +636,7 @@ mod test_hook {
 
 #[cfg(test)]
 mod tests {
-    use arbitre_core::{LocalBoxFuture, Module, SimClock, SimForge, SimRepo};
+    use anvil_core::{LocalBoxFuture, Module, SimClock, SimForge, SimRepo};
 
     use std::time::Instant;
 
@@ -646,8 +646,8 @@ mod tests {
     /// A real store in a temporary directory, the pilot's context (`UiUser`), a simulated repo.
     struct Fx {
         dir: PathBuf,
-        store: arbitre_sqlite::SqliteStore,
-        clock: arbitre_core::SimClock,
+        store: anvil_sqlite::SqliteStore,
+        clock: anvil_core::SimClock,
     }
 
     fn fx(tag: &str) -> Fx {
@@ -677,7 +677,7 @@ mod tests {
     }
 
     impl Fx {
-        fn ctx(&self) -> Context<'_, arbitre_sqlite::SqliteStore> {
+        fn ctx(&self) -> Context<'_, anvil_sqlite::SqliteStore> {
             let author = Author::UiUser;
             Context {
                 projects: &[],
@@ -685,7 +685,7 @@ mod tests {
                 clock: &self.clock,
                 store: ModuleStore::new(&self.store, "agents", author, &self.clock),
                 ai: None,
-                principal: arbitre_core::Principal::Pilot,
+                principal: anvil_core::Principal::Pilot,
             }
         }
 
@@ -764,7 +764,7 @@ mod tests {
 
     #[test]
     fn the_catalogue_offers_run_and_recover_but_interrupt_only_to_the_pilot() {
-        let all = Module::<arbitre_sqlite::SqliteStore>::actions(&Agents::new(
+        let all = Module::<anvil_sqlite::SqliteStore>::actions(&Agents::new(
             SimRepo::default(),
             SimForge::default(),
         ));
@@ -801,7 +801,7 @@ mod tests {
 
     fn auth(f: &Fx, id: &str) -> String {
         let fp = f.field(id, "fingerprint");
-        arbitre_agents::pilot::Authorized {
+        anvil_agents::pilot::Authorized {
             fingerprint: fp,
             at: 1,
         }

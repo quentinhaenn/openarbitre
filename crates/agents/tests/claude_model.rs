@@ -1,8 +1,8 @@
 //! ST-38b T-3: the adapter's reading of the conversation id, the working directory and the
 //! effective model, on recorded fixtures (rows 16, 77). No process is started.
 
-use arbitre_agents::adapters::claude_code::*;
-use arbitre_agents::launcher::{Capability, Launcher};
+use anvil_agents::adapters::claude_code::*;
+use anvil_agents::launcher::{Capability, Launcher};
 
 fn fixture(name: &str) -> String {
     std::fs::read_to_string(format!(
@@ -86,7 +86,7 @@ fn only_the_last_sixty_four_kilobytes_are_read() {
 
 #[test]
 fn the_simulator_shows_the_conversation_and_answers_the_scripted_model() {
-    use arbitre_agents::launcher::{LaunchSpec, SimLauncher};
+    use anvil_agents::launcher::{LaunchSpec, SimLauncher};
     use std::time::Duration;
     let sim = SimLauncher::new();
     let spec = LaunchSpec {

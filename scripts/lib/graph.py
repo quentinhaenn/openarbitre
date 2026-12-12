@@ -13,29 +13,29 @@ from pathlib import Path
 
 # A-9: components reachable, transitively, through any kind of dependency.
 ALLOWED: dict[str, frozenset[str]] = {
-    "arbitre-core": frozenset(),
-    "arbitre-plan": frozenset({"arbitre-core"}),
-    "arbitre-diff": frozenset({"arbitre-core", "arbitre-codegraph", "arbitre-ctdd"}),
-    "arbitre-codegraph": frozenset(),
-    "arbitre-ctdd": frozenset(),
-    "arbitre-sqlite": frozenset({"arbitre-core"}),
-    "arbitre-relay": frozenset({"arbitre-core"}),
-    "arbitre-ai": frozenset({"arbitre-core"}),
-    "arbitre-calendar": frozenset({"arbitre-plan", "arbitre-core"}),
-    "arbitre-sources": frozenset({"arbitre-core"}),
-    "arbitre-agents": frozenset({"arbitre-core"}),
-    "arbitre-memory": frozenset({"arbitre-core"}),
-    "arbitre-inbox": frozenset({"arbitre-core"}),
-    "arbitre-prs": frozenset(),
-    "arbitre": frozenset(
-        {"arbitre-core", "arbitre-plan", "arbitre-diff", "arbitre-codegraph", "arbitre-sqlite",
-         "arbitre-relay", "arbitre-ai", "arbitre-calendar", "arbitre-agents",
-         "arbitre-sources", "arbitre-memory", "arbitre-inbox", "arbitre-prs", "arbitre-ctdd"}
+    "anvil-core": frozenset(),
+    "anvil-plan": frozenset({"anvil-core"}),
+    "anvil-diff": frozenset({"anvil-core", "anvil-codegraph", "anvil-ctdd"}),
+    "anvil-codegraph": frozenset(),
+    "anvil-ctdd": frozenset(),
+    "anvil-sqlite": frozenset({"anvil-core"}),
+    "anvil-relay": frozenset({"anvil-core"}),
+    "anvil-ai": frozenset({"anvil-core"}),
+    "anvil-calendar": frozenset({"anvil-plan", "anvil-core"}),
+    "anvil-sources": frozenset({"anvil-core"}),
+    "anvil-agents": frozenset({"anvil-core"}),
+    "anvil-memory": frozenset({"anvil-core"}),
+    "anvil-inbox": frozenset({"anvil-core"}),
+    "anvil-prs": frozenset(),
+    "anvil": frozenset(
+        {"anvil-core", "anvil-plan", "anvil-diff", "anvil-codegraph", "anvil-sqlite",
+         "anvil-relay", "anvil-ai", "anvil-calendar", "anvil-agents",
+         "anvil-sources", "anvil-memory", "anvil-inbox", "anvil-prs", "anvil-ctdd"}
     ),
 }
 
 # RG-ST01-6.2: browser list.
-BROWSER_LIST = ("arbitre-core", "arbitre-plan")
+BROWSER_LIST = ("anvil-core", "anvil-plan")
 
 # Rule (b): forbidden in the normal graph of the browser list; `chrono` only with `clock`.
 FORBIDDEN = ("rusqlite", "libsqlite3-sys", "sqlite-wasm-rs", "tokio", "reqwest", "keyring")
@@ -83,13 +83,13 @@ def rule_edges(metadata: dict) -> list[str]:
     return lines
 
 
-MODULES = ("arbitre-plan", "arbitre-diff", "arbitre-agents")
-MODULE_FORBIDDEN = ("arbitre-sqlite", "arbitre-sources", "arbitre-memory")
+MODULES = ("anvil-plan", "anvil-diff", "anvil-agents")
+MODULE_FORBIDDEN = ("anvil-sqlite", "anvil-sources", "anvil-memory")
 
 
 def rule_module_edges(metadata: dict) -> list[str]:
     """(f) RG-STA1-13.1: a module crate has no direct dependency, dev excluded, on another module,
-    `arbitre-sqlite`, `arbitre-sources` or `arbitre-memory`."""
+    `anvil-sqlite`, `anvil-sources` or `anvil-memory`."""
     names = {p["id"]: p["name"] for p in metadata["packages"]}
     lines = []
     for node in metadata["resolve"]["nodes"]:
@@ -128,7 +128,7 @@ def rule_forbidden(trees: dict[str, str]) -> list[str]:
 
 
 def rule_purity(sources: dict[str, dict[str, str]]) -> list[str]:
-    """(c) A-6: for each present crate of {arbitre-core, arbitre-plan}, `src/lib.rs` contains `#![no_std]`
+    """(c) A-6: for each present crate of {anvil-core, anvil-plan}, `src/lib.rs` contains `#![no_std]`
     and no source contains `extern crate std`.
 
     `sources`: {crate: {path: content}}.
@@ -175,7 +175,7 @@ def rule_shared(root: dict, manifests: dict[str, dict]) -> list[str]:
                 if dep in shared and spec.get("workspace") is not True:
                     lines.append(f"{crate}: {dep} is in the workspace, to be inherited with workspace = true")
     for dep, crates in sorted(usage.items()):
-        if len(crates) >= 2 and dep not in shared and not dep.startswith("arbitre"):
+        if len(crates) >= 2 and dep not in shared and not dep.startswith("anvil"):
             lines.append(f"{dep} used by {', '.join(sorted(crates))}: to be declared in [workspace.dependencies]")
     return lines
 

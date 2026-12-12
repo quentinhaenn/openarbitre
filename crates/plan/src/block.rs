@@ -3,7 +3,7 @@
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use arbitre_core::{Change, RecordState};
+use anvil_core::{Change, RecordState};
 use jiff::civil::Weekday;
 
 pub const MAX_MINUTES: u32 = 1440;

@@ -1,7 +1,7 @@
-//! ST-119: `FileIndex` carries the facts `arbitre-diff` reads (one analyser). Locked: a coder never edits them.
+//! ST-119: `FileIndex` carries the facts `anvil-diff` reads (one analyser). Locked: a coder never edits them.
 
-use arbitre_codegraph::rust::parse::parse_file;
-use arbitre_codegraph::{EXTRACTOR_VERSION, extract_rust};
+use anvil_codegraph::rust::parse::parse_file;
+use anvil_codegraph::{EXTRACTOR_VERSION, extract_rust};
 
 const SRC: &str = "use crate::a::reconcile as r;\npub fn f() -> u32 { r() }\n#[cfg(test)]\nmod t { pub fn g() {} }\n";
 

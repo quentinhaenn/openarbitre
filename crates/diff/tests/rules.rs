@@ -1,10 +1,10 @@
 //! ST-23: `never_calls` and `never_typed_as` end to end, Rust sources through the public check.
 
-use arbitre_core::{conforms, encode};
-use arbitre_diff::facts::{Reader, Snapshot};
-use arbitre_diff::report::output_schema;
-use arbitre_diff::rust::Rust;
-use arbitre_diff::{Report, check_snapshot};
+use anvil_core::{conforms, encode};
+use anvil_diff::facts::{Reader, Snapshot};
+use anvil_diff::report::output_schema;
+use anvil_diff::rust::Rust;
+use anvil_diff::{Report, check_snapshot};
 use proptest::prelude::*;
 
 const TOML: &str = "[package]\nname = \"billing\"\n";

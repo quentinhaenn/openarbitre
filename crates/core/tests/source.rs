@@ -4,7 +4,7 @@ mod support;
 
 use std::collections::BTreeMap;
 
-use arbitre_core::*;
+use anvil_core::*;
 use support::items::*;
 
 const PR: &str = "code_review:o/r#1";

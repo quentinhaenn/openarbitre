@@ -6,8 +6,8 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use crate::is_work;
-use arbitre_core::StoredStatus;
-use arbitre_core::{ActionError, Change, Context, Item, Recipient, Schema, Store, Value};
+use anvil_core::StoredStatus;
+use anvil_core::{ActionError, Change, Context, Item, Recipient, Schema, Store, Value};
 
 use crate::current::{self, Before, Now, State};
 use crate::item::{self, object, resolve};
@@ -305,12 +305,12 @@ pub(crate) async fn now<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionE
 }
 
 /// Output of `now`.
-pub(crate) fn now_props() -> Vec<arbitre_core::Property> {
+pub(crate) fn now_props() -> Vec<anvil_core::Property> {
     let text = || Schema::String {
         min_length: None,
         max_length: None,
     };
-    let leaf = |extra: Vec<arbitre_core::Property>| {
+    let leaf = |extra: Vec<anvil_core::Property>| {
         let mut p = vec![
             prop("id", "Item id.", true, text()),
             prop("title", "Title.", true, text()),
@@ -423,7 +423,7 @@ pub(crate) async fn apply<S: Store>(ctx: &Context<'_, S>) -> Result<Value, Actio
 }
 
 /// Properties of the five weights: optional inputs or required outputs.
-pub(crate) fn weight_props(output: bool) -> Vec<arbitre_core::Property> {
+pub(crate) fn weight_props(output: bool) -> Vec<anvil_core::Property> {
     FACTORS
         .iter()
         .map(|f| {

@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use arbitre_core::{ActionError, Category, Value, encode};
-use arbitre_diff::{check_against, repo};
+use anvil_core::{ActionError, Category, Value, encode};
+use anvil_diff::{check_against, repo};
 
 fn tmp(tag: &str) -> PathBuf {
     static N: AtomicU32 = AtomicU32::new(0);

@@ -209,7 +209,7 @@ pub fn check_cap(live: usize, n_sessions: usize) -> Result<(), Refused> {
 pub enum Identity {
     Verified,
     Mismatch,
-    /// `ARBITRE_SESSION` names no started session.
+    /// `ANVIL_SESSION` names no started session.
     Unstarted,
 }
 

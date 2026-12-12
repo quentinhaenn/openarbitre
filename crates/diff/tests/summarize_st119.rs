@@ -1,13 +1,13 @@
-//! ST-119 (widened): `arbitre-diff` consumes codegraph's per-file result through the one injected
+//! ST-119 (widened): `anvil-diff` consumes codegraph's per-file result through the one injected
 //! indexer, for the radius, the invariant check and the decision extraction alike.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use arbitre_codegraph::{FileIndex, extract_rust};
-use arbitre_diff::summarize_with;
-use arbitre_diff::summary::State;
+use anvil_codegraph::{FileIndex, extract_rust};
+use anvil_diff::summarize_with;
+use anvil_diff::summary::State;
 
 const INV: &str = "format = 1\n[[invariant]]\nname = \"r\"\ndescription = \"d\"\nfrom = \"rust:fx::core\"\nnever_imports = [\"rust:std::fs\"]\n";
 

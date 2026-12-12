@@ -1,6 +1,6 @@
 //! ST-143 RG-143-1: the authenticator record carries its signature counter.
 
-use arbitre_core::Authenticator;
+use anvil_core::Authenticator;
 
 fn fields(extra: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     let mut all = vec![

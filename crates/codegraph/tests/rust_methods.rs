@@ -1,7 +1,7 @@
 //! ST-113 T-1 (extractor side): a method call is a raw Calls edge `.name/arity`, so the project can resolve it
 //! by heuristic (Scope rule, AC-3b). Red tests, locked: a coder never edits them.
 
-use arbitre_codegraph::{EdgeKind, extract_rust};
+use anvil_codegraph::{EdgeKind, extract_rust};
 
 fn calls(src: &str) -> Vec<(String, String)> {
     let mut v: Vec<_> = extract_rust(src)

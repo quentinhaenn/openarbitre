@@ -1,6 +1,6 @@
 //! ST-111 T-1: language by extension, TSX grammar only for `.tsx` (AC-1, AC-4). Red tests, locked: a coder never edits them.
 
-use arbitre_codegraph::{Kind, extract, lang_of};
+use anvil_codegraph::{Kind, extract, lang_of};
 
 #[test]
 fn extension_selects_the_language() {

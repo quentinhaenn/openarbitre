@@ -1,11 +1,11 @@
 //! `extract` on in-memory snapshots: ST-26 cases 1 to 29 and the property of case 38.
 
-use arbitre_diff::Reader;
-use arbitre_diff::extract::{
+use anvil_diff::Reader;
+use anvil_diff::extract::{
     Category, Coverage, Decision, ExtractError, Extracted, MAX_CHANGED_FILES, Risk, extract,
 };
-use arbitre_diff::facts::Snapshot;
-use arbitre_diff::rust::Rust;
+use anvil_diff::facts::Snapshot;
+use anvil_diff::rust::Rust;
 use proptest::prelude::*;
 
 const PKG: &str = "[package]\nname = \"c\"\nversion = \"0.1.0\"\n\n[dependencies]\nregex = \"1\"\n";

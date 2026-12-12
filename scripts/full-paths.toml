@@ -1,4 +1,4 @@
-# Paths always `Full`: no story's `zones.toml` may lower them (RG-76-8); native in `arbitre-diff` (ST-115), read on the base.
+# Paths always `Full`: no story's `zones.toml` may lower them (RG-76-8); native in `anvil-diff` (ST-115), read on the base.
 Full = [
   "crates/agents/src/chantier.rs",
   "crates/agents/src/machine.rs",

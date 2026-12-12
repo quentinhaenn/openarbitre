@@ -96,8 +96,8 @@ fn an_item_knows_its_project_stored_or_derived_from_its_repository() {
     // the verified session's repo beats the declared one
     let (s, t) = f.launch("c1");
     let who = [
-        ("ARBITRE_SESSION", s.as_str()),
-        ("ARBITRE_SESSION_TOKEN", t.as_str()),
+        ("ANVIL_SESSION", s.as_str()),
+        ("ANVIL_SESSION_TOKEN", t.as_str()),
     ];
     let proven = deposit(&f, &who, &other, "Merge proven");
     assert_eq!(

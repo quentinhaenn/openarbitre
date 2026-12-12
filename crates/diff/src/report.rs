@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use arbitre_core::{ActionError, Property, Schema, Value};
+use anvil_core::{ActionError, Property, Schema, Value};
 
 use crate::invariants::Issue;
 
@@ -478,7 +478,7 @@ pub fn output_schema() -> Schema {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use arbitre_core::{Category, conforms, encode};
+    use anvil_core::{Category, conforms, encode};
 
     fn violation(at: &str, inv: &str) -> Violation {
         Violation {

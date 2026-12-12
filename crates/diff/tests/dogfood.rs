@@ -3,16 +3,16 @@
 
 use std::path::{Path, PathBuf};
 
-use arbitre_diff::facts::{Reader, Snapshot};
-use arbitre_diff::repo;
-use arbitre_diff::{Report, check_snapshot, readers};
+use anvil_diff::facts::{Reader, Snapshot};
+use anvil_diff::repo;
+use anvil_diff::{Report, check_snapshot, readers};
 
 const CORE_LIB: &str = "crates/core/src/lib.rs";
 const DIFF_LIB: &str = "crates/diff/src/lib.rs";
 
 /// The rule the follow-up PR adds to `.arbitre/invariants.toml`, inline so this test does not
 /// depend on it.
-const NEVER_EXITS: &str = "format = 1\n\n[[invariant]]\nname = \"diff-never-exits\"\ndescription = \"The diff check never ends the process itself.\"\nfrom = \"rust:arbitre_diff\"\nnever_calls = [\"rust:std::process::exit\"]\n";
+const NEVER_EXITS: &str = "format = 1\n\n[[invariant]]\nname = \"diff-never-exits\"\ndescription = \"The diff check never ends the process itself.\"\nfrom = \"rust:anvil_diff\"\nnever_calls = [\"rust:std::process::exit\"]\n";
 
 fn root() -> PathBuf {
     repo::root(Path::new(env!("CARGO_MANIFEST_DIR"))).expect("tests run inside the checkout")
@@ -105,7 +105,7 @@ fn std_probe_breaks_core_no_std_at_the_right_place() {
 
 #[test]
 fn sibling_crate_probe_breaks_core_stays_alone() {
-    let (r, line) = check_with("use arbitre_sqlite::SqliteStore;\n");
+    let (r, line) = check_with("use anvil_sqlite::SqliteStore;\n");
     assert_eq!(r.violations.len(), 1, "{:?}", r.violations);
     assert_eq!(r.violations[0].invariant, "core-stays-alone");
     assert_eq!(r.violations[0].at, format!("{CORE_LIB}:{line}:5"));

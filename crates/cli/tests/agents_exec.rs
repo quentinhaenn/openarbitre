@@ -6,16 +6,16 @@ mod support;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use arbitre_core::{
+use anvil_core::{
     Actor, Author, Change, ItemOp, LocalChange, Recipient, RecordId, SimClock, Store, apply_items,
     ready,
 };
-use arbitre_sqlite::{Options, SqliteStore};
+use anvil_sqlite::{Options, SqliteStore};
 use serde_json::Value as Json;
 use support::agents::*;
 use support::*;
 
-const S1: &[(&str, &str)] = &[("ARBITRE_SESSION", "s1")];
+const S1: &[(&str, &str)] = &[("ANVIL_SESSION", "s1")];
 
 fn until(what: &str, mut ok: impl FnMut() -> bool) {
     let t0 = Instant::now();
@@ -336,11 +336,11 @@ fn the_command_sees_no_arbitre_variable_and_no_terminal() {
     // INV-ST37-2 environment, row 10
     let c = ctx("env");
     let id = c.granted("env", "env; cat", &[]);
-    c.run(&id, &[("ARBITRE_SESSION", "s1"), ("ARBITRE_SECRET", "x")]);
+    c.run(&id, &[("ANVIL_SESSION", "s1"), ("ANVIL_SECRET", "x")]);
     let o = c.settled(&id);
     assert_eq!(o["result"], "success");
     let log = c.log(&id);
-    assert!(!log.contains("ARBITRE_"), "{log}");
+    assert!(!log.contains("ANVIL_"), "{log}");
     assert!(log.lines().any(|l| l == "GIT_TERMINAL_PROMPT=0"));
 }
 
@@ -414,21 +414,17 @@ fn nobody_else_may_ask() {
     // row 7, INV-ST37-3
     let c = ctx("who");
     let id = c.granted("mine", "echo mine", &["--chantier", "alpha"]);
-    let (code, d) = c.run(&id, &[("ARBITRE_SESSION", "s2")]);
+    let (code, d) = c.run(&id, &[("ANVIL_SESSION", "s2")]);
     assert_eq!((code, failure(&d).2.as_str()), (1, "gesture_not_yours"));
     let (code, d) = {
-        let r = support::run(&mut c.run_cmd(
-            &id,
-            &[("ARBITRE_SESSION", "s2")],
-            &["--chantier", "beta"],
-        ));
+        let r =
+            support::run(&mut c.run_cmd(&id, &[("ANVIL_SESSION", "s2")], &["--chantier", "beta"]));
         (r.code, doc(&r))
     };
     assert_eq!((code, failure(&d).2.as_str()), (1, "gesture_not_yours"));
     assert!(c.log(&id).is_empty());
     // the declared chantier is enough
-    let r =
-        support::run(&mut c.run_cmd(&id, &[("ARBITRE_SESSION", "s2")], &["--chantier", "alpha"]));
+    let r = support::run(&mut c.run_cmd(&id, &[("ANVIL_SESSION", "s2")], &["--chantier", "alpha"]));
     assert_eq!(r.code, 0, "{}", r.stdout);
     assert_eq!(c.settled(&id)["result"], "success");
 }
@@ -652,7 +648,7 @@ fn the_wait_for_the_envelope_is_bounded() {
     let out = c
         .run_cmd(
             &id,
-            &[("ARBITRE_TEST_PAUSE_FILE", pause.to_str().unwrap())],
+            &[("ANVIL_TEST_PAUSE_FILE", pause.to_str().unwrap())],
             &[],
         )
         .output()
@@ -674,7 +670,7 @@ fn a_go_withdrawn_between_the_check_and_the_write_never_runs() {
     let mut k = c
         .run_cmd(
             &id,
-            &[("ARBITRE_TEST_PAUSE_FILE", pause.to_str().unwrap())],
+            &[("ANVIL_TEST_PAUSE_FILE", pause.to_str().unwrap())],
             &[],
         )
         .stdin(Stdio::null())
@@ -959,7 +955,7 @@ fn an_unknown_outcome_written_after_the_check_still_stops_the_launch() {
     let k = c
         .run_cmd(
             &id,
-            &[("ARBITRE_TEST_PAUSE_FILE", pause.to_str().unwrap())],
+            &[("ANVIL_TEST_PAUSE_FILE", pause.to_str().unwrap())],
             &[],
         )
         .stdin(Stdio::null())
@@ -1034,8 +1030,8 @@ fn envelope(c: &Ctx, id: &str, flags: &[&str], stdin: &str) -> (i32, String) {
     let store = c.store.display().to_string();
     let args = [&["exec-envelope", id, "--store", store.as_str()][..], flags].concat();
     let mut cmd = support::cmd(c.store.parent().unwrap(), &args);
-    cmd.env_remove("ARBITRE_SESSION")
-        .env("ARBITRE_TEST_NOW", (NOW + 10).to_string())
+    cmd.env_remove("ANVIL_SESSION")
+        .env("ANVIL_TEST_NOW", (NOW + 10).to_string())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());

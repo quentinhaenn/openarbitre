@@ -1,8 +1,8 @@
 //! ST-05 rules on the simulated store (specs RG-ST05-1 to 7, G.2; case matrices US-1 to US-7).
 
-use arbitre_core::*;
-use arbitre_plan::Plan;
-use arbitre_plan::*;
+use anvil_core::*;
+use anvil_plan::Plan;
+use anvil_plan::*;
 
 /// 2026-01-15 14:05 UTC.
 const NOW: u64 = 1_768_485_900_000;

@@ -1,7 +1,7 @@
 //! Shared fixture of the ST-113 tests. Locked: a coder never edits it.
 #![allow(dead_code)]
 
-use arbitre_codegraph::{Edge, EdgeKind, Project, extract_rust};
+use anvil_codegraph::{Edge, EdgeKind, Project, extract_rust};
 
 pub const A_RS: &str = "pub struct Block { pub id: u32 }\npub fn reconcile(b: &Block) -> u32 { helper(b) }\nfn helper(b: &Block) -> u32 { b.id }";
 pub const B_RS: &str =
@@ -12,7 +12,7 @@ pub fn project(files: &[(&str, &str)]) -> Project {
     Project::build(index(files), &[("fx", "")])
 }
 
-pub fn index(files: &[(&str, &str)]) -> Vec<(String, arbitre_codegraph::FileIndex)> {
+pub fn index(files: &[(&str, &str)]) -> Vec<(String, anvil_codegraph::FileIndex)> {
     files
         .iter()
         .map(|(p, s)| (p.to_string(), extract_rust(s)))
