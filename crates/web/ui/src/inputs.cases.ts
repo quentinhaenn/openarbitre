@@ -8,7 +8,7 @@ import { decideInput } from './progress.ts'
 import { compileInput, statusInput, verifyInput } from './laws.ts'
 import { mergeInput } from './prs.ts'
 import { diffReviewInput } from './review.ts'
-import { listInput, refreshInput } from './snapshot.ts'
+import { calendarRefreshInput, listInput, refreshInput } from './snapshot.ts'
 import { summarizeInput } from './summarize.ts'
 import { plan, startPlan, type SetupRepo } from './setup.ts'
 import { addNodeInput, answerInput, linkInput, readInput, searchInput, supersedeInput, traceInput } from './kg.ts'
@@ -63,6 +63,9 @@ export const CASES: Pair[] = [
   { action: 'plan.edit', input: projectEdit('item-1', 'acme') },
   { action: 'plan.edit', input: projectEdit('item-1', '') },
   { action: 'plan.capacity.set', input: { minutes: stepCapacity(480, 1) } },
+  { action: 'plan.calendar.version', input: {} },
+  { action: 'plan.calendar.refresh', input: calendarRefreshInput() },
+  { action: 'plan.calendar.refresh', input: calendarRefreshInput(true) },
   { action: 'plan.blocks.preview', input: { ...SYNC_INPUT } },
   { action: 'plan.blocks.apply', input: { ...SYNC_INPUT } },
   { action: 'agents.chantier.decide', input: decideInput('c1', 'approve') },

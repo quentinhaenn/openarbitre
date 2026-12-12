@@ -44,6 +44,10 @@ test('only a port error id says the capacity is not the calendar', () => {
   assert.match(agendaNote('agenda_unreachable')!, /not your calendar's.*agenda_unreachable/)
 })
 
+test('an empty calendar is not fetched yet, not a read error', () => {
+  assert.equal(agendaNote('empty'), 'Your calendar is not fetched yet: press Refresh. Until then days use your capacity setting.')
+})
+
 test('next week starts on the next Monday; this week is the server default', () => {
   assert.deepEqual(windowFor('this', new Date(2026, 11, 9)), {})
   assert.deepEqual(windowFor('next', new Date(2026, 11, 9)), { from: '2026-12-14' })

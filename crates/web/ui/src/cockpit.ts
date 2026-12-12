@@ -44,3 +44,8 @@ export const nextSlots = (t: Timeline, n: number): { title: string; from: number
     .sort((a, b) => a.from - b.from)
     .slice(0, n)
     .map((e) => ({ title: e.title, from: e.from, to: e.to }))
+
+/** What "Next 3 slots" says when it has none; `agenda` is `null` while there is no timeline. */
+export function slotsEmpty(_agenda: string | null): string {
+  throw new Error('ST-184 T-3')
+}

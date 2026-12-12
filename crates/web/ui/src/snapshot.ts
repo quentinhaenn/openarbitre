@@ -137,3 +137,39 @@ export function createSnapshot(environment: string, io: Io, onChange: (s: Snapsh
     refresh: () => fetchNow(true),
   }
 }
+
+/** What the server must offer for the calendar snapshot to be fetched (ST-184). */
+export const CALENDAR_NEEDS = ['plan.calendar.refresh', 'plan.calendar.version']
+
+export type CalendarMeta = Meta & { agenda: string }
+export type CalendarState = { meta: CalendarMeta | null; refreshError: string; refreshing: boolean }
+export type CalendarController = {
+  state: () => CalendarState
+  /** Read the version and age; never calls the calendar. */
+  load: () => Promise<void>
+  /** `load`, then fetch when a calendar is connected and `shouldRefresh`. */
+  open: () => Promise<void>
+  /** Fetch whatever the age. */
+  refresh: () => Promise<void>
+}
+
+export const NO_CALENDAR: CalendarState = { meta: null, refreshError: '', refreshing: false }
+
+export const calendarRefreshInput = (_force = false): Obj => {
+  throw new Error('ST-184 T-2')
+}
+
+/** `revision`, `fetched_at`, `status` and `agenda` of `plan.calendar.version`; `null` without them. */
+export function toCalendarMeta(_d: Obj): CalendarMeta | null {
+  throw new Error('ST-184 T-2')
+}
+
+/** Why the calendar shown is not the latest one; empty when it is. */
+export function calendarProblem(_s: CalendarState): string {
+  throw new Error('ST-184 T-2')
+}
+
+/** `onWrote` runs after a refresh that wrote the snapshot; only the latest `load` applies. */
+export function createCalendar(_io: Io, _onChange: (s: CalendarState) => void, _onWrote: () => void): CalendarController {
+  throw new Error('ST-184 T-2')
+}
