@@ -20,10 +20,10 @@ function Words({ o }: { o: Orchestrator }) {
   const l = lineOf(o)
   return (
     <>
-      {l.doing && <span>{l.doing}{l.age && <span className="text-zinc-500"> ({l.age})</span>}</span>}
-      {l.pending && <span className="text-amber-900">{l.pending}</span>}
-      {l.alert && <span className="text-amber-900">{l.alert}</span>}
-      {l.warn && <span className="text-amber-900">{l.warn}</span>}
+      {l.doing && <span>{l.doing}{l.age && <span className="text-soft"> ({l.age})</span>}</span>}
+      {l.pending && <span className="text-attention">{l.pending}</span>}
+      {l.alert && <span className="text-attention">{l.alert}</span>}
+      {l.warn && <span className="text-attention">{l.warn}</span>}
     </>
   )
 }
@@ -31,8 +31,8 @@ function Words({ o }: { o: Orchestrator }) {
 /** Frame 01a.3: the line under the project name on an overview card. */
 export function OrchestratorCardLine({ o }: { o: Orchestrator }) {
   return (
-    <p className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-600">
-      <Workflow className="size-3.5 text-indigo-700" aria-hidden />
+    <p className="flex flex-wrap items-center gap-x-2 text-xs text-soft">
+      <Workflow className="size-3.5 text-action" aria-hidden />
       <span>Orchestrator · {lineOf(o).label.toLowerCase()}</span>
       <Words o={o} />
     </p>
@@ -46,10 +46,10 @@ export function Bubble({ r, who, name = 'Orchestrator' }: { r: ThreadRow; who?: 
   const bad = r.state === 'failed' || r.state === 'skipped'
   return (
     <li className={cx('flex flex-col gap-0.5', mine ? 'items-end' : 'items-start')}>
-      <p className={cx('max-w-[80%] rounded-lg px-3 py-2 text-[13px] whitespace-pre-wrap', mine ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-900')}>{r.text}</p>
-      <p className="text-[11px] text-zinc-600">
+      <p className={cx('max-w-[80%] rounded-lg px-3 py-2 text-[13px] whitespace-pre-wrap', mine ? 'bg-action text-on-action' : 'bg-hover text-ink')}>{r.text}</p>
+      <p className="text-[11px] text-soft">
         {mine ? 'You' : name} · <time title={new Date(r.at).toISOString()}>{ago(r.at)}</time>
-        {words && <span className={cx('ml-1.5', bad ? 'font-medium text-rose-800' : r.state === 'delivered' ? 'text-emerald-800' : 'text-amber-900')}>{words}</span>}
+        {words && <span className={cx('ml-1.5', bad ? 'font-medium text-error' : r.state === 'delivered' ? 'text-success' : 'text-attention')}>{words}</span>}
       </p>
     </li>
   )
@@ -60,8 +60,8 @@ export function OrchestratorLine({ project, repos }: { project: string; repos: s
   const { can, presence, run, setSay } = useStore()
   const { real, byProject } = useOrchestrators()
   const [confirm, setConfirm] = useState(false)
-  if (!real) return <Card className="border-dashed bg-zinc-50 px-4 py-3 text-[13px] text-zinc-600" aria-disabled="true">Orchestrator: not available on this server (it lacks {LIST}).</Card>
-  if (!byProject) return <Card className="px-4 py-3 text-[13px] text-zinc-600" aria-busy="true">Orchestrator…</Card>
+  if (!real) return <Card className="border-dashed bg-page px-4 py-3 text-[13px] text-soft" aria-disabled="true">Orchestrator: not available on this server (it lacks {LIST}).</Card>
+  if (!byProject) return <Card className="px-4 py-3 text-[13px] text-soft" aria-busy="true">Orchestrator…</Card>
   const o = byProject.get(project)
   const wait = needsWindow(presence?.open)
   const act = async (action: string, input: Record<string, unknown>) => {
@@ -74,10 +74,10 @@ export function OrchestratorLine({ project, repos }: { project: string; repos: s
     const why = !can([START]).real ? `Not available on this server: it lacks ${START}.` : !repo ? 'This project has no repository with an absolute path: declare one first.' : wait ? 'Open the Touch ID window to start it: it starts a session.' : null
     return (
       <Card className="flex items-center gap-3 px-4 py-3">
-        <Workflow className="size-5 text-zinc-500" aria-hidden />
+        <Workflow className="size-5 text-soft" aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="font-medium">No orchestrator for this project</p>
-          {why && <p role="status" className="text-xs text-amber-900">{why}</p>}
+          {why && <p role="status" className="text-xs text-attention">{why}</p>}
         </div>
         <Button v="primary" disabled={!!why} onClick={() => void act(START, { project, repo })}>Start it</Button>
       </Card>
@@ -89,22 +89,22 @@ export function OrchestratorLine({ project, repos }: { project: string; repos: s
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-        <Workflow className="size-5 text-indigo-700" aria-hidden />
-        <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-[13px] text-zinc-700">
-          <span className="font-semibold text-zinc-900">Orchestrator</span>
+        <Workflow className="size-5 text-action" aria-hidden />
+        <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-[13px] text-soft">
+          <span className="font-medium text-ink">Orchestrator</span>
           <Words o={o} />
         </p>
         <Badge><span className={cx('size-1.5 rounded-full', st.dot)} aria-hidden />{l.label}</Badge>
         {retire && !confirm && <Button v="danger" disabled={!!wait} title={wait ?? undefined} onClick={() => setConfirm(true)}>Retire</Button>}
       </div>
       {confirm && (
-        <div role="group" aria-label="Confirm retire" className="flex flex-wrap items-center gap-3 border-t border-zinc-100 bg-rose-50 px-4 py-2.5 text-[13px] text-rose-900">
+        <div role="group" aria-label="Confirm retire" className="flex flex-wrap items-center gap-3 border-t border-line bg-error/10 px-4 py-2.5 text-[13px] text-error">
           <span className="min-w-0 flex-1">Retire this orchestrator? Its session stops and is released; its thread and working copy stay. You can start a new one.</span>
           <Button v="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
           <Button v="risky" disabled={!!wait} onClick={() => void act(RETIRE, { project }).then(() => setConfirm(false))}>Retire it</Button>
         </div>
       )}
-      {wait && confirm && <p role="status" className="px-4 pb-2 text-xs text-amber-900">{wait}</p>}
+      {wait && confirm && <p role="status" className="px-4 pb-2 text-xs text-attention">{wait}</p>}
     </Card>
   )
 }

@@ -66,24 +66,24 @@ export const toSession = (o: Obj): Session | null => {
 // The states the server reports (agents session.rs); "waiting for your answer" and "silent" are not server states yet.
 /** Server states (`state`): the orchestrator line keeps these words (ST-70 A-5). */
 export const STATE: Record<string, { label: string; dot: string }> = {
-  active: { label: 'Working', dot: 'bg-emerald-600' },
-  waiting_permission: { label: 'Waiting for your permission', dot: 'bg-amber-600' },
-  inactive: { label: 'Idle', dot: 'bg-zinc-500' },
-  stopped: { label: 'Stopped', dot: 'bg-sky-600' },
-  not_found: { label: 'Not found', dot: 'bg-rose-600' },
-  unknown: { label: 'Unknown: no recent report', dot: 'bg-rose-600' },
+  active: { label: 'Working', dot: 'bg-success' },
+  waiting_permission: { label: 'Waiting for your permission', dot: 'bg-attention' },
+  inactive: { label: 'Idle', dot: 'bg-soft' },
+  stopped: { label: 'Stopped', dot: 'bg-soft' },
+  not_found: { label: 'Not found', dot: 'bg-error' },
+  unknown: { label: 'Unknown: no recent report', dot: 'bg-error' },
 }
 
 /** ST-70 RG-ST70-4.1: the words of the Sessions panel (frame 03a), from `shown`. */
 export const SHOWN: Record<string, { label: string; dot: string }> = {
-  working: { label: 'Working', dot: 'bg-emerald-600' },
-  waiting_permission: { label: 'Waiting for your permission', dot: 'bg-amber-600' },
-  waiting_answer: { label: 'Waiting for your answer', dot: 'bg-amber-600' },
-  silent: { label: 'Silent', dot: 'bg-rose-600' },
-  idle: { label: 'Idle', dot: 'bg-zinc-500' },
-  finished: { label: 'Finished', dot: 'bg-sky-600' },
-  not_found: { label: 'Not found', dot: 'bg-rose-600' },
-  unknown: { label: 'Unknown: no recent report', dot: 'bg-rose-600' },
+  working: { label: 'Working', dot: 'bg-success' },
+  waiting_permission: { label: 'Waiting for your permission', dot: 'bg-attention' },
+  waiting_answer: { label: 'Waiting for your answer', dot: 'bg-attention' },
+  silent: { label: 'Silent', dot: 'bg-error' },
+  idle: { label: 'Idle', dot: 'bg-soft' },
+  finished: { label: 'Finished', dot: 'bg-soft' },
+  not_found: { label: 'Not found', dot: 'bg-error' },
+  unknown: { label: 'Unknown: no recent report', dot: 'bg-error' },
 }
 
 const FROM_STATE: Record<string, string> = { active: 'working', inactive: 'idle', stopped: 'finished' }

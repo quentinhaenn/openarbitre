@@ -94,10 +94,10 @@ const block = (sel: string) => {
 }
 const var_ = (body: string, name: string) => new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(body)?.[1]
 
-for (const [theme, sel, card] of [['light', 'html', '#ffffff'], ['tokyo', 'html[data-theme=tokyo]', undefined], ['dracula', 'html[data-theme=dracula]', undefined], ['solarized', 'html[data-theme=solarized]', undefined]] as const) {
+for (const [theme, sel, card] of [['light', 'html', '#ffffff'], ['parchment', 'html[data-theme=parchment]', '#ffffff'], ['forge', 'html[data-theme=forge]', '#15263A'], ['tokyo', 'html[data-theme=tokyo]', undefined], ['dracula', 'html[data-theme=dracula]', undefined], ['solarized', 'html[data-theme=solarized]', undefined]] as const) {
   test(`every project hue of ${theme} is at least 3:1 against the card`, () => {
     const body = block(sel)
-    const bg = card ?? var_(body, 'card')!
+    const bg = card ?? var_(body, 'surface')!
     assert.ok(bg, 'a card colour')
     for (let i = 0; i < 8; i++) {
       const hue = var_(body, `hue-${i}`)

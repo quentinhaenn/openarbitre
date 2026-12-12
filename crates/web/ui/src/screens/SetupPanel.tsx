@@ -85,12 +85,12 @@ export function SetupPanel({ project }: { project: string }) {
             {untrusted.length ? 'Trust all and set up' : 'Set up again'}
           </Button>
         } />
-        <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
+        <ul className="divide-y divide-line border-t border-line">
           {repos.map((x) => (
             <li key={x.key} className="flex flex-wrap items-center gap-2 px-4 py-2 text-[13px]">
               <code className="font-mono text-xs">{x.repo}</code>
-              {x.trusted ? <Badge className="bg-emerald-50 text-emerald-900">Trusted</Badge> : <Badge className="bg-amber-50 text-amber-900">Not trusted</Badge>}
-              <span className="text-zinc-600">{x.summary || `Setup: ${x.state === 'none' ? 'not started' : x.state}`}</span>
+              {x.trusted ? <Badge className="bg-success/10 text-success">Trusted</Badge> : <Badge className="bg-attention/10 text-attention">Not trusted</Badge>}
+              <span className="text-soft">{x.summary || `Setup: ${x.state === 'none' ? 'not started' : x.state}`}</span>
               {x.trusted && (
                 <Button size="sm" className="ml-auto" onClick={() => void chain([{ action: 'agents.trust.set', input: { project, repo: x.repo, trusted: 'no' } }], `Open the Touch ID window to stop trusting ${x.repo}.`)}>Stop trusting</Button>
               )}
@@ -98,7 +98,7 @@ export function SetupPanel({ project }: { project: string }) {
           ))}
         </ul>
         {sure && (
-          <div className="space-y-2 border-t border-zinc-100 bg-amber-50 px-4 py-3 text-[13px]">
+          <div className="space-y-2 border-t border-line bg-attention/10 px-4 py-3 text-[13px]">
             {untrusted.length > 0 ? <p>You are about to trust these repositories: setup agents will read them.</p> : <p>All repositories are already trusted. Setup will start again on each one that is not running.</p>}
             <ul className="list-disc pl-5">{untrusted.map((x) => <li key={x.key}><code className="font-mono text-xs">{x.repo}</code></li>)}</ul>
             <div className="flex gap-2">
@@ -114,18 +114,18 @@ export function SetupPanel({ project }: { project: string }) {
             <Button size="sm" v="primary" disabled={busy || total === 0} onClick={() => void validateIt()}>Validate {total} ticked</Button>
           } />
           {repos.map((x) => groups(x).length > 0 && (
-            <section key={x.key} className="border-t border-zinc-100">
-              <h3 className="bg-zinc-50 px-4 py-1.5 font-mono text-xs font-medium text-zinc-800">{x.repo}{!x.trusted && <span className="ml-2 font-sans text-amber-900">not trusted: cannot validate</span>}</h3>
+            <section key={x.key} className="border-t border-line">
+              <h3 className="bg-page px-4 py-1.5 font-mono text-xs font-medium text-ink">{x.repo}{!x.trusted && <span className="ml-2 font-sans text-attention">not trusted: cannot validate</span>}</h3>
               {groups(x).map((g) => {
                 const ids = g.items.map((i) => kk(x, i.id))
                 return (
                   <div key={g.kind}>
-                    <div className="flex items-center gap-2 px-4 pt-2 text-xs text-zinc-600">
-                      <Badge className="bg-zinc-100 text-zinc-800">{g.kind}</Badge>
+                    <div className="flex items-center gap-2 px-4 pt-2 text-xs text-soft">
+                      <Badge className="bg-hover text-ink">{g.kind}</Badge>
                       <span>{g.items.length}</span>
                       <Button size="sm" className="ml-auto" onClick={() => tick(ids)}>{ids.every((i) => ticked.has(i)) ? 'Untick' : 'Tick'} all {g.kind}</Button>
                     </div>
-                    <ul className="divide-y divide-zinc-100">
+                    <ul className="divide-y divide-line">
                       {g.items.map((i) => {
                         const id = kk(x, i.id)
                         const text = edits[id] ?? i.text
@@ -135,14 +135,14 @@ export function SetupPanel({ project }: { project: string }) {
                             <div className="min-w-0 flex-1 space-y-1">
                               {(label(i) || failed[id]) && (
                                 <div className="flex items-center gap-2 text-xs">
-                                  {label(i) && <span className="font-medium text-amber-900">{label(i)}</span>}
-                                  {failed[id] && <span className="font-medium text-rose-800">{failed[id]}</span>}
+                                  {label(i) && <span className="font-medium text-attention">{label(i)}</span>}
+                                  {failed[id] && <span className="font-medium text-error">{failed[id]}</span>}
                                 </div>
                               )}
-                              <textarea className="w-full resize-y rounded border border-zinc-300 px-2 py-1 text-sm leading-snug" rows={Math.ceil(text.length / 100) + text.split('\n').length - 1} value={text} onChange={(e) => setEdits((d) => ({ ...d, [id]: e.target.value }))} />
+                              <textarea className="w-full resize-y rounded border border-line-strong px-2 py-1 text-sm leading-snug" rows={Math.ceil(text.length / 100) + text.split('\n').length - 1} value={text} onChange={(e) => setEdits((d) => ({ ...d, [id]: e.target.value }))} />
                               <div className="flex flex-wrap gap-1">
-                                {i.files.map((f) => <code key={f} className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[11px] text-zinc-600">{f}</code>)}
-                                {i.kind === 'epic' && <span className="text-xs text-zinc-600">{i.milestone} · {i.stories.join(', ')}</span>}
+                                {i.files.map((f) => <code key={f} className="rounded bg-hover px-1.5 py-0.5 font-mono text-[11px] text-soft">{f}</code>)}
+                                {i.kind === 'epic' && <span className="text-xs text-soft">{i.milestone} · {i.stories.join(', ')}</span>}
                               </div>
                             </div>
                           </li>
@@ -156,7 +156,7 @@ export function SetupPanel({ project }: { project: string }) {
           ))}
         </Card>
       )}
-      {repos.filter((x) => x.dropped.length > 0).map((x) => <p key={x.key} className="px-1 text-xs text-zinc-600">Left out by anvil in {x.repo}: {leftOut(x.dropped)}</p>)}
+      {repos.filter((x) => x.dropped.length > 0).map((x) => <p key={x.key} className="px-1 text-xs text-soft">Left out by anvil in {x.repo}: {leftOut(x.dropped)}</p>)}
     </div>
   )
 }

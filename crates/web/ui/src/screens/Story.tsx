@@ -21,19 +21,19 @@ export function useStories(repos: string[]): Story[] | null {
 }
 
 const CELL: Record<CellState, string> = {
-  done: 'bg-emerald-600 text-white',
-  progress: 'bg-indigo-500 text-white',
-  waiting: 'bg-amber-400 text-zinc-900',
-  todo: 'border border-zinc-300 bg-white',
-  skipped: 'bg-zinc-100 text-zinc-500',
-  na: 'border border-dashed border-zinc-300 bg-white',
+  done: 'bg-success text-on-status',
+  progress: 'bg-action text-on-action',
+  waiting: 'bg-attention text-ink',
+  todo: 'border border-line-strong bg-surface',
+  skipped: 'bg-hover text-soft',
+  na: 'border border-dashed border-line-strong bg-surface',
 }
-const KIND_BADGE: Record<string, string> = { Critical: 'bg-rose-50 text-rose-800 ring-1 ring-rose-200', Normal: 'bg-sky-50 text-sky-800 ring-1 ring-sky-200', Generic: 'bg-zinc-100 text-zinc-800' }
-const STATE_BADGE: Record<string, string> = { waiting: 'bg-amber-50 text-amber-900 ring-1 ring-amber-300', progress: 'bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200', done: 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200' }
+const KIND_BADGE: Record<string, string> = { Critical: 'bg-error/10 text-error ring-1 ring-error/40', Normal: 'bg-hover text-ink ring-1 ring-line-strong', Generic: 'bg-hover text-ink' }
+const STATE_BADGE: Record<string, string> = { waiting: 'bg-attention/10 text-attention ring-1 ring-attention/40', progress: 'bg-action/10 text-action ring-1 ring-action/40', done: 'bg-success/10 text-success ring-1 ring-success/40' }
 
 function CellMark({ state, label, n }: { state: CellState; label: string; n: number }) {
   return (
-    <span title={`${n} ${label}: ${CELL_WORDS[state]}`} className={cx('grid size-[18px] place-items-center rounded text-[10px] font-bold', CELL[state])}>
+    <span title={`${n} ${label}: ${CELL_WORDS[state]}`} className={cx('grid size-[18px] place-items-center rounded text-[10px] font-medium', CELL[state])}>
       <span className="sr-only">{`${n} ${label}: ${CELL_WORDS[state]}`}</span>
       {state === 'done' && <Check className="size-3" aria-hidden />}
       {state === 'progress' && <Loader className="size-3" aria-hidden />}
@@ -47,9 +47,9 @@ const KindBadge = ({ kind }: { kind: string }) => (kindWord(kind) ? <Badge class
 /** The story row of frame 09.2, shared by the flat list and the epic cards. */
 export function StoryTable({ stories }: { stories: Story[] }) {
   return (
-      <table className="w-full table-fixed border-t border-zinc-100 text-[13px]">
+      <table className="w-full table-fixed border-t border-line text-[13px]">
         <thead>
-          <tr className="text-left text-xs text-zinc-600">
+          <tr className="text-left text-xs text-soft">
             <th className="px-4 py-2 font-medium">Story</th>
             <th className="w-[220px] px-2 py-2 font-medium">
               <span className="flex gap-[6px]">{COLUMNS.map((c, i) => <span key={c} title={c} className="w-[18px] text-center">{i + 1}</span>)}</span>
@@ -59,7 +59,7 @@ export function StoryTable({ stories }: { stories: Story[] }) {
         </thead>
         <tbody>
           {stories.map((s) => (
-            <tr key={s.story} className="border-t border-zinc-100 hover:bg-zinc-50">
+            <tr key={s.story} className="border-t border-line hover:bg-page">
               <td className="px-4 py-2.5">
                 <a href={href({ page: 'roadmap', g: s.story })} className="flex items-center gap-2 hover:underline">
                   <span className="shrink-0 font-medium">{s.story}</span>
@@ -72,7 +72,7 @@ export function StoryTable({ stories }: { stories: Story[] }) {
               </td>
               <td className="px-2 py-2.5">
                 <Badge className={STATE_BADGE[stateOf(s)]}>{stateWord(s)}</Badge>
-                {ALERT_SHORT[s.alert] && <span title={alertWord(s.alert)} className="ml-1"><Badge className="bg-amber-50 text-amber-900 ring-1 ring-amber-300">{ALERT_SHORT[s.alert]}</Badge></span>}
+                {ALERT_SHORT[s.alert] && <span title={alertWord(s.alert)} className="ml-1"><Badge className="bg-attention/10 text-attention ring-1 ring-attention/40">{ALERT_SHORT[s.alert]}</Badge></span>}
               </td>
             </tr>
           ))}
@@ -94,7 +94,7 @@ export function StoriesTable({ stories }: { stories: Story[] }) {
         right={
           <div className="flex gap-1">
             {TABS.map(([l, f], i) => (
-              <button key={l} aria-pressed={tab === i} onClick={() => setTab(i)} className={cx('cursor-pointer rounded-md px-2.5 py-1 text-xs', tab === i ? 'bg-zinc-900 font-medium text-white' : 'text-zinc-700 hover:bg-zinc-100')}>
+              <button key={l} aria-pressed={tab === i} onClick={() => setTab(i)} className={cx('cursor-pointer rounded-md px-2.5 py-1 text-xs', tab === i ? 'bg-action font-medium text-on-action' : 'text-soft hover:bg-hover')}>
                 {l} <span className="tabular-nums">{stories.filter(f).length}</span>
               </button>
             ))}
@@ -103,7 +103,7 @@ export function StoriesTable({ stories }: { stories: Story[] }) {
       />
       <StoryTable stories={shown} />
       {shown.length === 0 && <Empty title="No story here" />}
-      <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-zinc-100 px-4 py-2.5 text-xs text-zinc-600">
+      <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line px-4 py-2.5 text-xs text-soft">
         {(Object.keys(CELL) as CellState[]).map((k) => (
           <span key={k} className="flex items-center gap-1.5"><span className={cx('size-3 rounded', CELL[k])} aria-hidden />{CELL_WORDS[k]}</span>
         ))}
@@ -119,12 +119,12 @@ export function SummaryBar({ stories, link, card }: { stories: Story[]; link?: b
   const w = (n: number) => `${sum.total ? (n / sum.total) * 100 : 0}%`
   return (
     <div className={card ? '' : link ? 'max-w-md' : 'w-[320px]'}>
-      <div role="img" aria-label={`${sum.done} of ${sum.total} stories done`} className="flex h-1.5 overflow-hidden rounded-full bg-zinc-200">
-        <span className="bg-emerald-600" style={{ width: w(sum.done) }} />
-        <span className="bg-amber-400" style={{ width: w(sum.waiting) }} />
-        <span className="bg-indigo-500" style={{ width: w(sum.running) }} />
+      <div role="img" aria-label={`${sum.done} of ${sum.total} stories done`} className="flex h-1.5 overflow-hidden rounded-full bg-track">
+        <span className="bg-success" style={{ width: w(sum.done) }} />
+        <span className="bg-attention" style={{ width: w(sum.waiting) }} />
+        <span className="bg-action" style={{ width: w(sum.running) }} />
       </div>
-      <p className="mt-1 text-xs text-zinc-600">{sum.done}/{sum.total} stories done · {sum.waiting} wait for you · {sum.running} running{link && <> · <a className="text-indigo-700 hover:underline" href={href({ page: 'roadmap' })}>Open Roadmap</a></>}</p>
+      <p className="mt-1 text-xs text-soft">{sum.done}/{sum.total} stories done · {sum.waiting} wait for you · {sum.running} running{link && <> · <a className="text-action hover:underline" href={href({ page: 'roadmap' })}>Open Roadmap</a></>}</p>
     </div>
   )
 }
@@ -144,11 +144,11 @@ function Markdown({ text }: { text: string }) {
   return (
     <>
       {mdBlocks(text).map((b, i) =>
-        b.t === 'h' ? <p key={i} className={cx('font-semibold text-zinc-900', b.level === 1 && 'text-sm')}>{b.text}</p>
+        b.t === 'h' ? <p key={i} className={cx('font-medium text-ink', b.level === 1 && 'text-sm')}>{b.text}</p>
         : b.t === 'p' ? <p key={i}>{b.text}</p>
         : b.t === 'ul' ? <ul key={i} className="list-disc pl-5">{b.items.map((x, j) => <li key={j}>{x}</li>)}</ul>
         : b.t === 'ol' ? <ol key={i} className="list-decimal pl-5">{b.items.map((x, j) => <li key={j}>{x}</li>)}</ol>
-        : <pre key={i} className="overflow-auto whitespace-pre-wrap rounded bg-zinc-50 p-2 font-mono">{b.text}</pre>,
+        : <pre key={i} className="overflow-auto whitespace-pre-wrap rounded bg-page p-2 font-mono">{b.text}</pre>,
       )}
     </>
   )
@@ -179,25 +179,25 @@ function PhaseReview({ s }: { s: Story }) {
     })
   return (
     <Card className="space-y-3 p-4">
-      <h2 className="flex items-center gap-2 font-semibold"><ClipboardCheck className="size-4 text-amber-700" aria-hidden />Phase documents</h2>
-      {d.disagree.length > 0 && <p role="status" className="text-[13px] text-amber-900">Another copy of this story differs: {d.disagree.join(', ')}. You are reading {d.source}.</p>}
-      {d.phases.some((p) => p.moved) && <p role="status" className="text-[13px] text-amber-900">Moved without your verdict: {d.phases.filter((p) => p.moved).map((p) => p.name).join(', ')}.</p>}
+      <h2 className="flex items-center gap-2 font-medium"><ClipboardCheck className="size-4 text-attention" aria-hidden />Phase documents</h2>
+      {d.disagree.length > 0 && <p role="status" className="text-[13px] text-attention">Another copy of this story differs: {d.disagree.join(', ')}. You are reading {d.source}.</p>}
+      {d.phases.some((p) => p.moved) && <p role="status" className="text-[13px] text-attention">Moved without your verdict: {d.phases.filter((p) => p.moved).map((p) => p.name).join(', ')}.</p>}
       {d.docs.map((x) => (
-        <details key={x.name} className="rounded-md border border-zinc-200">
+        <details key={x.name} className="rounded-md border border-line">
           <summary className="cursor-pointer px-3 py-2 text-[13px] font-medium">{x.name}</summary>
-          <div className="max-h-96 space-y-2 overflow-auto border-t border-zinc-100 px-3 py-2 text-xs"><Markdown text={x.text} /></div>
+          <div className="max-h-96 space-y-2 overflow-auto border-t border-line px-3 py-2 text-xs"><Markdown text={x.text} /></div>
         </details>
       ))}
-      {sent.map(([p, verdict, state]) => <p key={p} role="status" className="text-[13px] text-amber-900">{verdictLine(p, verdict, state)}</p>)}
+      {sent.map(([p, verdict, state]) => <p key={p} role="status" className="text-[13px] text-attention">{verdictLine(p, verdict, state)}</p>)}
       {phase && !sent.some(([p, , st]) => p === phase && st === 'pending') && (
         <div className="space-y-2">
-          <p className="text-[13px] text-zinc-600">The {phase} phase waits for you. The orchestrator applies your verdict; the tool writes no file.</p>
-          <textarea aria-label="Note for the session" rows={3} maxLength={NOTE_MAX} value={note} placeholder="Note (required to request changes)" onChange={(e) => setNote(e.target.value)} className="w-full rounded-md border border-zinc-300 px-2.5 py-2 text-[13px]" />
+          <p className="text-[13px] text-soft">The {phase} phase waits for you. The orchestrator applies your verdict; the tool writes no file.</p>
+          <textarea aria-label="Note for the session" rows={3} maxLength={NOTE_MAX} value={note} placeholder="Note (required to request changes)" onChange={(e) => setNote(e.target.value)} className="w-full rounded-md border border-line-strong px-2.5 py-2 text-[13px]" />
           <div className="flex gap-2">
             <Button v="primary" disabled={!!msg} onClick={() => give('approve')}><Check className="size-4" aria-hidden />Approve {phase}</Button>
             <Button disabled={!!msg || !note.trim()} onClick={() => give('changes')}>Request changes</Button>
           </div>
-          {(msg || said) && <p role="status" className="text-xs text-amber-900">{msg ?? said}</p>}
+          {(msg || said) && <p role="status" className="text-xs text-attention">{msg ?? said}</p>}
         </div>
       )}
     </Card>
@@ -224,44 +224,44 @@ function PlanReview({ s }: { s: Story }) {
   return (
     <div className="space-y-5">
       <div>
-        <a href={href({ page: 'roadmap' })} className="mb-2 inline-flex items-center gap-1 text-[13px] text-zinc-600 hover:underline"><ArrowLeft className="size-3.5" aria-hidden />All stories</a>
+        <a href={href({ page: 'roadmap' })} className="mb-2 inline-flex items-center gap-1 text-[13px] text-soft hover:underline"><ArrowLeft className="size-3.5" aria-hidden />All stories</a>
         <p className="flex items-center gap-2 text-sm"><span className="font-medium">{s.story}</span><KindBadge kind={s.kind} /><Badge className={STATE_BADGE[stateOf(s)]}>{stateWord(s)}</Badge></p>
-        <h1 className="text-2xl font-semibold tracking-tight">{titleOf(s) || s.story}</h1>
+        <h1 className="text-2xl font-medium tracking-tight">{titleOf(s) || s.story}</h1>
       </div>
       <Card className="px-4 py-4">
         <ol className="flex justify-between">
           {cells(s).map((c, i) => (
-            <li key={c.label} className="flex flex-col items-center gap-1.5 text-xs text-zinc-700">
+            <li key={c.label} className="flex flex-col items-center gap-1.5 text-xs text-soft">
               <CellMark state={c.state} label={c.label} n={i + 1} />
-              <span className={cx(c.state === 'waiting' && 'font-semibold text-amber-900', c.state === 'na' && 'text-zinc-500')}>{c.label}</span>
+              <span className={cx(c.state === 'waiting' && 'font-medium text-attention', c.state === 'na' && 'text-soft')}>{c.label}</span>
             </li>
           ))}
         </ol>
       </Card>
       {alertWord(s.alert) && (
-        <div role="status" className="flex items-center justify-between gap-4 rounded-md bg-amber-50 px-4 py-3 text-[13px] text-amber-900 ring-1 ring-amber-300">
+        <div role="status" className="flex items-center justify-between gap-4 rounded-md bg-attention/10 px-4 py-3 text-[13px] text-attention ring-1 ring-attention/40">
           <p>{alertWord(s.alert)}</p>
           {s.alert === 'cap_reached' && <Button disabled={!!msg} onClick={() => void decide(s.story, OPTION.changes, '', project, true)}>Allow one more round</Button>}
         </div>
       )}
       {warnings.length > 0 && (
         <Card className="p-4">
-          <h2 className="flex items-center gap-2 font-semibold"><AlertTriangle className="size-4 text-amber-700" aria-hidden />Warnings from the last hand-over</h2>
-          <ul className="mt-2 list-disc pl-5 text-[13px] text-amber-900">{warnings.map((w) => <li key={w}>{warningWord(w)}</li>)}</ul>
+          <h2 className="flex items-center gap-2 font-medium"><AlertTriangle className="size-4 text-attention" aria-hidden />Warnings from the last hand-over</h2>
+          <ul className="mt-2 list-disc pl-5 text-[13px] text-attention">{warnings.map((w) => <li key={w}>{warningWord(w)}</li>)}</ul>
         </Card>
       )}
       {s.waiting === 'plan' && (
         <Card className="flex items-start justify-between gap-6 p-4">
           <div className="min-w-0">
-            <h2 className="flex items-center gap-2 font-semibold"><ClipboardCheck className="size-4 text-amber-700" aria-hidden />Plan waiting for your review</h2>
-            <p className="mt-1 text-[13px] text-zinc-600">Approving lets the orchestrator start the next step right away; it runs no command itself. The planned tasks are listed below.</p>
+            <h2 className="flex items-center gap-2 font-medium"><ClipboardCheck className="size-4 text-attention" aria-hidden />Plan waiting for your review</h2>
+            <p className="mt-1 text-[13px] text-soft">Approving lets the orchestrator start the next step right away; it runs no command itself. The planned tasks are listed below.</p>
             <dl className="mt-3 grid grid-cols-[80px_1fr] gap-y-1 text-[13px]">
-              <dt className="text-zinc-600">Tasks</dt>
+              <dt className="text-soft">Tasks</dt>
               <dd>{counts.all}</dd>
               {PLAN_ROWS.map(([label, key]) => (
                 <div key={key} className="contents">
-                  <dt className="text-zinc-600">{label}</dt>
-                  <dd className={key === 'watch' ? 'text-amber-900' : ''}>{s.plan[key] || 'not stated in the plan'}</dd>
+                  <dt className="text-soft">{label}</dt>
+                  <dd className={key === 'watch' ? 'text-attention' : ''}>{s.plan[key] || 'not stated in the plan'}</dd>
                 </div>
               ))}
             </dl>
@@ -277,16 +277,16 @@ function PlanReview({ s }: { s: Story }) {
                   value={note}
                   placeholder="Note for the planner (optional)"
                   onChange={(e) => setNote(e.target.value)}
-                  className="w-full rounded-md border border-zinc-300 px-2.5 py-2 text-[13px]"
+                  className="w-full rounded-md border border-line-strong px-2.5 py-2 text-[13px]"
                 />
-                <p className="text-right text-xs text-zinc-600">{note.length} / {NOTE_MAX}</p>
-                <p className="text-xs text-zinc-600">{noteTarget(project, hasOrchestrator)}</p>
+                <p className="text-right text-xs text-soft">{note.length} / {NOTE_MAX}</p>
+                <p className="text-xs text-soft">{noteTarget(project, hasOrchestrator)}</p>
                 <Button className="w-full" disabled={!!msg} onClick={() => void decide(s.story, OPTION.changes, note, project).then((ok) => ok && setNote(''))}>Request changes</Button>
-                {msg && <p role="status" className="text-xs text-amber-900">{msg}</p>}
-                <p className="text-xs text-zinc-600">Request changes sends the plan back to the planner. Sessions of this story can read your note.</p>
+                {msg && <p role="status" className="text-xs text-attention">{msg}</p>}
+                <p className="text-xs text-soft">Request changes sends the plan back to the planner. Sessions of this story can read your note.</p>
               </>
             ) : (
-              <p className="text-xs text-zinc-600">{s.source === 'repo' ? 'This story lives in a repository: decide in the phase documents below.' : 'Nothing to answer here.'}</p>
+              <p className="text-xs text-soft">{s.source === 'repo' ? 'This story lives in a repository: decide in the phase documents below.' : 'Nothing to answer here.'}</p>
             )}
           </div>
         </Card>
@@ -300,16 +300,16 @@ function PlanReview({ s }: { s: Story }) {
           right={
             <div className="flex gap-1 text-xs">
               {([['all', 'All'], ['in_progress', 'In progress'], ['blocked', 'Blocked'], ['todo', 'Not started'], ['done', 'Done']] as const).map(([k, l]) => (
-                <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)} className={cx('cursor-pointer rounded-md px-2 py-1', filter === k ? 'bg-zinc-900 text-white' : 'text-zinc-700 hover:bg-zinc-100')}>{l} <span className="tabular-nums">{counts[k]}</span></button>
+                <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)} className={cx('cursor-pointer rounded-md px-2 py-1', filter === k ? 'bg-action text-on-action' : 'text-soft hover:bg-hover')}>{l} <span className="tabular-nums">{counts[k]}</span></button>
               ))}
             </div>
           }
         />
         {s.tasks.length === 0 && <Empty title="No planned tasks" sub="The agent writes them in the story's state.json." />}
         {groups(shownTasks).map((g) => (
-          <div key={g.header} className="border-t border-zinc-100">
-            <p className="bg-zinc-50 px-4 py-2 text-xs font-semibold text-zinc-800">{g.header}</p>
-            <div className="flex items-center gap-4 border-t border-zinc-100 px-4 py-1.5 text-xs text-zinc-600">
+          <div key={g.header} className="border-t border-line">
+            <p className="bg-page px-4 py-2 text-xs font-medium text-ink">{g.header}</p>
+            <div className="flex items-center gap-4 border-t border-line px-4 py-1.5 text-xs text-soft">
               <span className="w-10 shrink-0">Task</span>
               <span className="min-w-0 flex-1">Note</span>
               <span className="w-28">Status</span>
@@ -317,15 +317,15 @@ function PlanReview({ s }: { s: Story }) {
               <span className="w-40 text-right">Last update</span>
             </div>
             {g.tasks.map((t) => (
-              <div key={t.id} className="flex items-center gap-4 border-t border-zinc-100 px-4 py-2.5 text-[13px]">
-                <code className="w-10 shrink-0 font-mono text-xs text-zinc-700">{t.id}</code>
+              <div key={t.id} className="flex items-center gap-4 border-t border-line px-4 py-2.5 text-[13px]">
+                <code className="w-10 shrink-0 font-mono text-xs text-soft">{t.id}</code>
                 <span className="min-w-0 flex-1 truncate" title={t.note}>{t.note || 'no note'}</span>
-                <span className={cx('flex w-28 items-center gap-1.5', t.status === 'blocked' && 'font-medium text-rose-800')}>
-                  {t.status === 'done' ? <Check className="size-3.5 text-emerald-700" aria-hidden /> : t.status === 'blocked' ? <X className="size-3.5" aria-hidden /> : <Hourglass className="size-3.5 text-zinc-500" aria-hidden />}
+                <span className={cx('flex w-28 items-center gap-1.5', t.status === 'blocked' && 'font-medium text-error')}>
+                  {t.status === 'done' ? <Check className="size-3.5 text-success" aria-hidden /> : t.status === 'blocked' ? <X className="size-3.5" aria-hidden /> : <Hourglass className="size-3.5 text-soft" aria-hidden />}
                   {TASK_WORDS[t.status] ?? t.status}
                 </span>
-                <span className="w-24 text-xs text-zinc-600">{t.pr ? `PR ${t.pr}` : 'PR not said'}</span>
-                <span className="w-40 text-right text-xs text-zinc-600" title={t.at || undefined}>{t.at ? sinceWords(t.at, Date.now()) : 'not started'}</span>
+                <span className="w-24 text-xs text-soft">{t.pr ? `PR ${t.pr}` : 'PR not said'}</span>
+                <span className="w-40 text-right text-xs text-soft" title={t.at || undefined}>{t.at ? sinceWords(t.at, Date.now()) : 'not started'}</span>
               </div>
             ))}
           </div>
@@ -342,8 +342,8 @@ export function StoryPage({ id }: { id: string }) {
   const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
   const one = stories?.find((s) => s.story.toLowerCase() === id.toLowerCase())
   if (!catalogue || !stories) return <Loading />
-  if (!can([ACTION]).real) return <p className="text-zinc-600">This server does not offer {ACTION}.</p>
-  return one ? <PlanReview key={one.story} s={one} /> : <div className="space-y-4"><a href={href({ page: 'roadmap' })} className="text-[13px] text-indigo-700 hover:underline">All stories</a><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
+  if (!can([ACTION]).real) return <p className="text-soft">This server does not offer {ACTION}.</p>
+  return one ? <PlanReview key={one.story} s={one} /> : <div className="space-y-4"><a href={href({ page: 'roadmap' })} className="text-[13px] text-action hover:underline">All stories</a><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
 }
 
 export const openStory = (story: string) => go({ page: 'roadmap', g: story })

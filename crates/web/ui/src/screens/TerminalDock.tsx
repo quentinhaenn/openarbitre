@@ -110,7 +110,7 @@ function Shell({ dir, shown, onGone }: { dir: string; shown: boolean; onGone: ()
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div ref={host} aria-label={`Shell in ${dir}`} className="min-h-0 flex-1 overflow-hidden px-3 py-1" />
-      <p role="status" className="flex min-h-5 items-center gap-2 px-3 text-xs text-amber-200">
+      <p role="status" className="flex min-h-5 items-center gap-2 px-3 text-xs text-attention">
         {note}
         {lost && <button onClick={() => void reopenWindow('Open the Touch ID window to use a terminal.').then((ok) => ok && (setLost(false), setNote('The window is open: close this tab and open a new shell.')))} className="cursor-pointer underline">Reopen the Touch ID window</button>}
         {note && !note.startsWith('Opening') && <button onClick={onGone} className="cursor-pointer underline">Close the tab</button>}
@@ -154,26 +154,26 @@ export function TerminalDock({ show, onHide }: { show: boolean; onHide: () => vo
     if (active === key) setActive(left.at(-1)?.key ?? 0)
   }
   return (
-    <section aria-label="Terminals" style={{ height }} className={cx('shrink-0 flex-col border-t border-zinc-700 bg-zinc-950 text-zinc-100', show ? 'flex' : 'hidden')}>
-      <div role="separator" aria-label="Resize the terminals" onPointerDown={drag} className="h-1.5 shrink-0 cursor-row-resize bg-zinc-800 hover:bg-zinc-600" />
-      <div className="flex items-center gap-1 border-b border-zinc-800 px-2 py-1">
+    <section aria-label="Terminals" style={{ height }} className={cx('shrink-0 flex-col border-t border-term-line bg-term text-term-text', show ? 'flex' : 'hidden')}>
+      <div role="separator" aria-label="Resize the terminals" onPointerDown={drag} className="h-1.5 shrink-0 cursor-row-resize bg-term-raised hover:bg-term-line" />
+      <div className="flex items-center gap-1 border-b border-term-line px-2 py-1">
         {tabs.map((t) => (
-          <span key={t.key} className={cx('flex h-7 items-center gap-1 rounded-md px-2 text-xs', t.key === active ? 'bg-zinc-800' : 'text-zinc-400 hover:bg-zinc-900')}>
+          <span key={t.key} className={cx('flex h-7 items-center gap-1 rounded-md px-2 text-xs', t.key === active ? 'bg-term-raised' : 'text-term-text hover:bg-term-raised')}>
             <button className="max-w-48 cursor-pointer truncate" onClick={() => setActive(t.key)}>{t.label}</button>
-            <button aria-label={`Close ${t.label}`} className="cursor-pointer rounded hover:bg-zinc-700" onClick={() => drop(t.key)}><X className="size-3" /></button>
+            <button aria-label={`Close ${t.label}`} className="cursor-pointer rounded hover:bg-term-line" onClick={() => drop(t.key)}><X className="size-3" /></button>
           </span>
         ))}
-        <select aria-label="Directory" value={dir?.path ?? ''} onChange={(e) => setPick(e.target.value)} className="h-7 max-w-64 rounded-md border border-zinc-700 bg-zinc-900 px-1.5 text-xs">
+        <select aria-label="Directory" value={dir?.path ?? ''} onChange={(e) => setPick(e.target.value)} className="h-7 max-w-64 rounded-md border border-term-line bg-term px-1.5 text-xs">
           {dirs.map((d) => <option key={d.path} value={d.path}>{d.label}</option>)}
         </select>
         <Button size="sm" onClick={add} disabled={!dir || !windowOpen} title={windowOpen ? 'Open a shell here' : refusalSentence('presence_required', '')}>
           <Plus className="size-3.5" aria-hidden />New shell
         </Button>
         <span className="flex-1" />
-        <button aria-label="Hide the terminals" className="grid size-6 cursor-pointer place-items-center rounded hover:bg-zinc-800" onClick={onHide}><X className="size-3.5" /></button>
+        <button aria-label="Hide the terminals" className="grid size-6 cursor-pointer place-items-center rounded hover:bg-term-raised" onClick={onHide}><X className="size-3.5" /></button>
       </div>
       <div className="min-h-0 flex-1">
-        {tabs.length === 0 && <p className="p-3 text-xs text-zinc-400">{dirs.length ? 'Open a shell in a project repository or a session copy.' : 'No project repository or session copy yet.'}</p>}
+        {tabs.length === 0 && <p className="p-3 text-xs text-term-text">{dirs.length ? 'Open a shell in a project repository or a session copy.' : 'No project repository or session copy yet.'}</p>}
         {tabs.map((t) => (
           <div key={t.key} className={cx('h-full', t.key !== active && 'hidden')}>
             <Shell dir={t.dir} shown={show && t.key === active} onGone={() => drop(t.key)} />

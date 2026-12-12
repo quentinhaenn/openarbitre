@@ -22,7 +22,7 @@ export function AgentBubble() {
   return (
     <>
       {open && <AgentPanel onClose={() => setOpen(false)} />}
-      <button type="button" aria-label="Agent chat" aria-expanded={open} title="Talk to the agent of this view" onClick={() => setOpen(!open)} className="fixed right-5 bottom-5 z-30 grid size-12 cursor-pointer place-items-center rounded-full bg-zinc-900 text-white shadow-lg hover:bg-zinc-700">
+      <button type="button" aria-label="Agent chat" aria-expanded={open} title="Talk to the agent of this view" onClick={() => setOpen(!open)} className="fixed right-5 bottom-5 z-30 grid size-12 cursor-pointer place-items-center rounded-full bg-action text-on-action shadow-pop hover:bg-action-hover">
         {open ? <X className="size-5" aria-hidden /> : <MessageCircle className="size-5" aria-hidden />}
       </button>
     </>
@@ -94,23 +94,23 @@ function AgentPanel({ onClose }: { onClose: () => void }) {
   const who = target.kind === 'my-agent' ? 'my agent' : target.kind === 'story' ? 'the session' : undefined
 
   return (
-    <aside role="dialog" aria-label="Agent chat" className="fixed right-5 bottom-20 z-30 flex h-[560px] max-h-[calc(100dvh-6rem)] w-[380px] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl">
-      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-zinc-100 px-4">
-        <span className="truncate rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-800">{target.label}</span>
+    <aside role="dialog" aria-label="Agent chat" className="fixed right-5 bottom-20 z-30 flex h-[560px] max-h-[calc(100dvh-6rem)] w-[380px] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-window">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-line px-4">
+        <span className="truncate rounded-full bg-hover px-2.5 py-1 text-xs font-medium text-ink">{target.label}</span>
         <Button v="ghost" size="icon" aria-label="Close" onClick={onClose}><X className="size-4" /></Button>
       </div>
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
-        {target.kind === 'my-agent' && mine && <p className="text-xs text-zinc-600">{mine.state}{mine.doing && ` · ${mine.doing}`}</p>}
+        {target.kind === 'my-agent' && mine && <p className="text-xs text-soft">{mine.state}{mine.doing && ` · ${mine.doing}`}</p>}
         {!open ? (
           <div className="space-y-2">
-            <p className="text-[13px] text-zinc-600">Reading the thread needs the Touch ID window.</p>
+            <p className="text-[13px] text-soft">Reading the thread needs the Touch ID window.</p>
             <Button v="primary" onClick={() => void reopenWindow('Open the Touch ID window to read the thread.')}>Open the Touch ID window</Button>
           </div>
         ) : (
           <>
-            {failed && !failed.ok && <p role="alert" className="text-xs text-rose-800">{outcomeLine(failed).text}</p>}
-            {!failed && <p className="text-xs text-zinc-600">Loading the thread…</p>}
-            {rows && rows.length === 0 && <p className="text-[13px] text-zinc-600">Nothing said yet.</p>}
+            {failed && !failed.ok && <p role="alert" className="text-xs text-error">{outcomeLine(failed).text}</p>}
+            {!failed && <p className="text-xs text-soft">Loading the thread…</p>}
+            {rows && rows.length === 0 && <p className="text-[13px] text-soft">Nothing said yet.</p>}
             {rows && rows.length > 0 && <ul aria-label={`Thread with ${target.label}`} className="space-y-2.5">{rows.map((m) => target.kind === 'my-agent' ? (
               <li key={m.id} className="space-y-1">
                 <ul><Bubble r={m} who={who} name={name} /></ul>
@@ -123,27 +123,27 @@ function AgentPanel({ onClose }: { onClose: () => void }) {
         {target.kind === 'story-discuss' && (
           <Card className="space-y-2 px-3 py-3">
             <p className="font-medium">Launch the story</p>
-            <p className="text-xs text-zinc-600">{target.story} has no live session. {repo ? `Repository: ${repo}` : 'No repository with an absolute path is declared.'}</p>
+            <p className="text-xs text-soft">{target.story} has no live session. {repo ? `Repository: ${repo}` : 'No repository with an absolute path is declared.'}</p>
             <div className="flex items-center gap-2">
-              <input aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)} className="h-8 w-32 rounded-md border border-zinc-300 px-2 text-[13px]" />
+              <input aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)} className="h-8 w-32 rounded-md border border-line-strong px-2 text-[13px]" />
               <Button v="primary" disabled={!repo || !role.trim()} onClick={() => void launch()}>Launch</Button>
             </div>
-            {launched && <p role={launched.state === 'blocked' || launched.state === 'failed' ? 'alert' : 'status'} className={launched.state === 'launched' ? 'text-xs text-emerald-800' : 'text-xs text-rose-800'}>{launched.text}</p>}
+            {launched && <p role={launched.state === 'blocked' || launched.state === 'failed' ? 'alert' : 'status'} className={launched.state === 'launched' ? 'text-xs text-success' : 'text-xs text-error'}>{launched.text}</p>}
           </Card>
         )}
       </div>
-      <div className="shrink-0 space-y-2 border-t border-zinc-100 px-4 py-3">
+      <div className="shrink-0 space-y-2 border-t border-line px-4 py-3">
         {!target.session ? (
           <div className="space-y-2">
             <p className="font-medium">No agent started</p>
             {own && <Button v="primary" disabled={!!startWhy} title={startWhy ?? undefined} onClick={() => void act(START, { project: owner, repo }, 'Open the Touch ID window to start it: it starts a session.')}>{target.kind === 'my-agent' ? 'Start my agent' : 'Start it'}</Button>}
-            {own && startWhy && <p role="status" className="text-xs text-amber-900">{startWhy}</p>}
+            {own && startWhy && <p role="status" className="text-xs text-attention">{startWhy}</p>}
           </div>
         ) : (
           <>
             {target.kind === 'my-agent' && (
               <div className="flex flex-wrap gap-1.5">
-                {suggestions([...(byProject?.keys() ?? [])].filter((k) => k !== MY_AGENT)).map((t) => <button key={t} type="button" onClick={() => setText(t)} className="cursor-pointer rounded-full border border-zinc-300 bg-white px-2.5 py-1 text-xs">{t}</button>)}
+                {suggestions([...(byProject?.keys() ?? [])].filter((k) => k !== MY_AGENT)).map((t) => <button key={t} type="button" onClick={() => setText(t)} className="cursor-pointer rounded-full border border-line-strong bg-surface px-2.5 py-1 text-xs">{t}</button>)}
               </div>
             )}
             <div className="flex items-end gap-2">
@@ -159,17 +159,17 @@ function AgentPanel({ onClose }: { onClose: () => void }) {
                     void send()
                   }
                 }}
-                className="min-h-9 flex-1 resize-y rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-[13px]"
+                className="min-h-9 flex-1 resize-y rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-[13px]"
               />
               <Button v="primary" disabled={!msg.ok || sending || !can([SEND]).real} onClick={() => void send()}><Bot className="size-3.5" aria-hidden />Send</Button>
             </div>
-            {over !== undefined && <p role="alert" className="text-xs text-rose-800">too long (over {over})</p>}
-            {err && <p role="alert" className="text-xs text-rose-800">{err}</p>}
+            {over !== undefined && <p role="alert" className="text-xs text-error">too long (over {over})</p>}
+            {err && <p role="alert" className="text-xs text-error">{err}</p>}
           </>
         )}
         {own && target.session && can([RETIRE]).real && !confirm && <Button v="danger" size="sm" onClick={() => setConfirm(true)}>Retire</Button>}
         {confirm && (
-          <div role="group" aria-label="Confirm retire" className="flex items-center gap-3 text-[13px] text-rose-900">
+          <div role="group" aria-label="Confirm retire" className="flex items-center gap-3 text-[13px] text-error">
             <span className="flex-1">Retire {target.kind === 'my-agent' ? 'my agent' : 'this orchestrator'}? Its session stops; its thread stays.</span>
             <Button v="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
             <Button v="risky" onClick={() => void act(RETIRE, { project: owner }, 'Open the Touch ID window to retire it.').then(() => setConfirm(false))}>Retire it</Button>
@@ -194,15 +194,15 @@ function Cite({ entry }: { entry: string }) {
   const Icon = c?.scope.startsWith('global:') ? Globe : BookOpen
   return (
     <div className="max-w-[80%]">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex cursor-pointer items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-700">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex cursor-pointer items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-1 text-xs text-soft">
         <Icon className="size-3.5" aria-hidden />
         <span className="truncate">{label}</span>
         {c && <Badge>{scopeLabel(c.scope)}</Badge>}
       </button>
       {open && (
-        <div className="mt-1 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 text-[13px]">
+        <div className="mt-1 rounded-md border border-line bg-page px-3 py-2 text-[13px]">
           {gone ? GONE : <p className="whitespace-pre-wrap">{statement}</p>}
-          {!gone && list(d ?? {}, 'attestations').map((a, i) => <p key={i} className="text-xs text-zinc-600">Last confirmed by {str(a, 'author') ?? '?'}</p>).slice(-1)}
+          {!gone && list(d ?? {}, 'attestations').map((a, i) => <p key={i} className="text-xs text-soft">Last confirmed by {str(a, 'author') ?? '?'}</p>).slice(-1)}
         </div>
       )}
     </div>
@@ -222,13 +222,13 @@ function RelayCard({ id, relay, hasOrchestrator }: { id: string; relay: Relay; h
     else if (!r.ok) setErr(outcomeLine(r).text)
   }
   return (
-    <div className="max-w-[80%] rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-[13px]">
-      <p className="text-xs font-medium text-indigo-900">Proposed message for the {relay.project} orchestrator</p>
+    <div className="max-w-[80%] rounded-md border border-action/40 bg-action/10 px-3 py-2 text-[13px]">
+      <p className="text-xs font-medium text-action">Proposed message for the {relay.project} orchestrator</p>
       <p className="mt-1 whitespace-pre-wrap">{relay.text}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        {relay.push ? <span className={cx('text-xs', relay.state === 'delivered' ? 'text-emerald-800' : 'text-amber-900')}>{words}</span> : <Button v="primary" disabled={!!wait} onClick={() => void pass()}>Pass it</Button>}
-        {!relay.push && wait && <span role="status" className="text-xs text-amber-900">{wait}</span>}
-        {err && <span role="alert" className="text-xs text-rose-800">{err}</span>}
+        {relay.push ? <span className={cx('text-xs', relay.state === 'delivered' ? 'text-success' : 'text-attention')}>{words}</span> : <Button v="primary" disabled={!!wait} onClick={() => void pass()}>Pass it</Button>}
+        {!relay.push && wait && <span role="status" className="text-xs text-attention">{wait}</span>}
+        {err && <span role="alert" className="text-xs text-error">{err}</span>}
       </div>
     </div>
   )

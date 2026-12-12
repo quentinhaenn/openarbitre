@@ -15,7 +15,7 @@ import { RoadmapGantt } from './RoadmapGantt.tsx'
 import { StoryPage, SummaryBar, useStories } from './Story.tsx'
 
 const SESSIONS = 'agents.session.list'
-const SEG = { done: 'bg-emerald-500', current: 'bg-indigo-500', todo: 'bg-zinc-200' }
+const SEG = { done: 'bg-success', current: 'bg-action', todo: 'bg-track' }
 const TABS = [['left', "What's left"], ['epics', 'Epics'], ['gantt', 'Gantt'], ['laws', 'Laws']] as const
 
 /** What's left: the stories of the global scope as cards with an 8-phase bar and the tier of their live session. */
@@ -27,7 +27,7 @@ function WhatsLeft() {
   const stories = useStories(projects.flatMap((p) => p.repos))
   const sr = useRead(SESSIONS, {}, can([SESSIONS]).real)
   const rows = sr?.ok ? list(sr.data, 'sessions') : []
-  if (!can([ACTION]).real) return <p className="text-zinc-600">This server does not offer {ACTION}.</p>
+  if (!can([ACTION]).real) return <p className="text-soft">This server does not offer {ACTION}.</p>
   if (!stories) return <Loading />
   const mine = stories.filter((s) => {
     const p = projects.find((x) => x.name === projectOf(s.repo, projects))
@@ -45,17 +45,17 @@ function WhatsLeft() {
           <Card key={s.story} className="space-y-3 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="flex items-center gap-2 text-xs"><a href={href({ page: 'roadmap', g: s.story })} className="font-semibold text-indigo-700 hover:underline">{s.story}</a><span className="text-zinc-600">{projectOf(s.repo, projects)}</span></p>
+                <p className="flex items-center gap-2 text-xs"><a href={href({ page: 'roadmap', g: s.story })} className="font-medium text-action hover:underline">{s.story}</a><span className="text-soft">{projectOf(s.repo, projects)}</span></p>
                 <h3 className="truncate text-sm font-medium"><a href={href({ page: 'roadmap', g: s.story })} className="hover:underline">{titleOf(s) || s.story}</a></h3>
               </div>
               <span className="flex items-center gap-1.5">
-                {ALERT_SHORT[s.alert] && <span title={alertWord(s.alert)}><Badge className="bg-amber-50 text-amber-900 ring-1 ring-amber-300">{ALERT_SHORT[s.alert]}</Badge></span>}
-                <Badge className={tier === 'no live session' ? 'bg-zinc-100 text-zinc-700' : 'bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200'}>{tier}</Badge>
+                {ALERT_SHORT[s.alert] && <span title={alertWord(s.alert)}><Badge className="bg-attention/10 text-attention ring-1 ring-attention/40">{ALERT_SHORT[s.alert]}</Badge></span>}
+                <Badge className={tier === 'no live session' ? 'bg-hover text-soft' : 'bg-action/10 text-action ring-1 ring-action/40'}>{tier}</Badge>
               </span>
             </div>
             <div className="flex items-center gap-3">
               <div role="img" aria-label={`Phase: ${bar.name}`} className="flex gap-1">{bar.segments.map((g, i) => <span key={i} className={cx('h-1.5 w-7 rounded-full', SEG[g])} />)}</div>
-              <span className="text-xs text-zinc-700">{bar.name}</span>
+              <span className="text-xs text-soft">{bar.name}</span>
             </div>
           </Card>
         )
@@ -81,12 +81,12 @@ export function Roadmap() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Roadmap</h1>
-          <p className="text-zinc-600">Story phases, tiers, milestone forecast and rules of the projects in scope.</p>
+          <h1 className="text-2xl font-medium tracking-tight">Roadmap</h1>
+          <p className="text-soft">Story phases, tiers, milestone forecast and rules of the projects in scope.</p>
         </div>
         <div role="tablist" aria-label="Roadmap views" className="flex gap-1 text-sm">
           {TABS.map(([k, l]) => (
-            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cx('cursor-pointer rounded-md px-3 py-1.5', tab === k ? 'bg-zinc-900 font-medium text-white' : 'text-zinc-700 hover:bg-zinc-100')}>{l}</button>
+            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cx('cursor-pointer rounded-md px-3 py-1.5', tab === k ? 'bg-action font-medium text-on-action' : 'text-soft hover:bg-hover')}>{l}</button>
           ))}
         </div>
       </div>

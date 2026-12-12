@@ -1,5 +1,7 @@
 // Theme and font preferences (ST-77): localStorage, applied as `data-theme` / `data-font` on <html>. Palettes: index.css.
 export const THEMES = [
+  { id: 'parchment', label: 'Parchment', bg: '#FAF8F4', accent: '#24476C' },
+  { id: 'forge', label: 'Forge', bg: '#0D1B2A', accent: '#D4AF6A' },
   { id: 'light', label: 'Light', bg: '#ffffff', accent: '#4f46e5' },
   { id: 'tokyo', label: 'Tokyo Night', bg: '#1a1b26', accent: '#7aa2f7' },
   { id: 'dracula', label: 'Dracula', bg: '#282a36', accent: '#bd93f9' },

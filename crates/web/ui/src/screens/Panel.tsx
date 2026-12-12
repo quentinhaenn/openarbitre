@@ -12,8 +12,8 @@ import { useProjects, useRead, useStore } from '../store.tsx'
 import { ago, Button, cx, GreyButton, LevelBadge, NotYet, Sheet } from '../ui.tsx'
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
-  <section className="border-t border-zinc-100 px-6 py-4">
-    <h3 className="mb-2 text-[11px] font-medium tracking-wider text-zinc-600 uppercase">{title}</h3>
+  <section className="border-t border-line px-6 py-4">
+    <h3 className="mb-2 text-[11px] font-medium tracking-wider text-soft uppercase">{title}</h3>
     {children}
   </section>
 )
@@ -31,10 +31,10 @@ function What({ c }: { c: RequestCard }) {
         : 'Steps only you can do'
   const effect = c.state === 'stale' ? 'None as is: its source changed.' : c.kind === 'authorize' ? effectWords(c.scope) : undefined
   return (
-    <div className="mx-6 mb-3 space-y-0.5 rounded-lg bg-zinc-50 px-3 py-2 text-[13px] ring-1 ring-zinc-200">
+    <div className="mx-6 mb-3 space-y-0.5 rounded-lg bg-page px-3 py-2 text-[13px] ring-1 ring-line-strong">
       <p><b className="font-medium">What:</b> {what}</p>
       {(effect || c.critical) && (
-        <p className={cx(c.critical && 'text-rose-900')}>
+        <p className={cx(c.critical && 'text-error')}>
           <b className="font-medium">Effect:</b> {effect}
           {c.critical && ` Critical target “${c.target ?? c.confirmText}”: Touch ID before the order.`}
         </p>
@@ -65,22 +65,22 @@ function SubSteps({ c, close }: { c: RequestCard; close: () => void }) {
   }
   return (
     <Section title={`Sub-steps ${done}/${total}`}>
-      <div className="mb-2 h-1.5 overflow-hidden rounded-full bg-zinc-100" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
-        <div className="h-full bg-indigo-600" style={{ width: `${(done / total) * 100}%` }} />
+      <div className="mb-2 h-1.5 overflow-hidden rounded-full bg-hover" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+        <div className="h-full bg-action" style={{ width: `${(done / total) * 100}%` }} />
       </div>
       <ul className="space-y-1.5">
         {c.subs.map((st, i) => (
           <li key={i} className="flex items-center gap-2.5 text-[13px]">
             <input type="checkbox" id={`sub-${i}`} checked={st.done} disabled={!can.real || !open} onChange={() => void s.act(c, { t: 'tick', index: i, on: !st.done })} className="size-4 cursor-pointer" />
-            <label htmlFor={`sub-${i}`} className={cx(st.done && 'text-zinc-600 line-through')}>{st.text}</label>
+            <label htmlFor={`sub-${i}`} className={cx(st.done && 'text-soft line-through')}>{st.text}</label>
           </li>
         ))}
       </ul>
-      {!can.real && <p className="mt-2 text-xs text-zinc-600">Not available on this server: it lacks {can.missing.join(', ')}.</p>}
+      {!can.real && <p className="mt-2 text-xs text-soft">Not available on this server: it lacks {can.missing.join(', ')}.</p>}
       {can.real && open && (
         <>
           <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); add() }}>
-            <input aria-label="Add a sub-step" placeholder="Add a sub-step" maxLength={SUB_MAX} value={text} onChange={(e) => setText(e.target.value)} className="h-8 min-w-0 flex-1 rounded-md border border-zinc-300 px-2.5 text-[13px]" />
+            <input aria-label="Add a sub-step" placeholder="Add a sub-step" maxLength={SUB_MAX} value={text} onChange={(e) => setText(e.target.value)} className="h-8 min-w-0 flex-1 rounded-md border border-line-strong px-2.5 text-[13px]" />
             <Button size="sm" disabled={!text.trim() || total >= SUBS_MAX} title={total >= SUBS_MAX ? `${SUBS_MAX} sub-steps at most` : undefined} onClick={add}>Add</Button>
           </form>
           {c.actions.some((a) => a.t === 'done') && (
@@ -110,17 +110,17 @@ function Notes({ scope, title }: { scope: string; title: string }) {
           const nid = str(n, 'id') ?? ''
           const shown = all || open === nid
           return (
-            <li key={nid} className="rounded-lg border border-zinc-200 px-3 py-2">
+            <li key={nid} className="rounded-lg border border-line px-3 py-2">
               <button className="flex w-full cursor-pointer items-center gap-2 text-left text-[13px] font-medium" aria-expanded={shown} onClick={() => setOpen(open === nid ? null : nid)}>
-                <BookOpen className="size-4 shrink-0 text-zinc-600" aria-hidden />
+                <BookOpen className="size-4 shrink-0 text-soft" aria-hidden />
                 <span className={cx('min-w-0 flex-1', !shown && 'truncate')}>{str(n, 'statement')}</span>
               </button>
-              {shown && <p className="mt-1 pl-6 text-xs text-zinc-600">{str(n, 'class')}</p>}
+              {shown && <p className="mt-1 pl-6 text-xs text-soft">{str(n, 'class')}</p>}
             </li>
           )
         })}
       </ul>
-      {notes.length > 2 && <button className="mt-2 cursor-pointer text-[13px] text-indigo-700 hover:underline" onClick={() => setAll(!all)}>{all ? 'Fold the summaries' : `Show the summaries (${notes.length})`}</button>}
+      {notes.length > 2 && <button className="mt-2 cursor-pointer text-[13px] text-action hover:underline" onClick={() => setAll(!all)}>{all ? 'Fold the summaries' : `Show the summaries (${notes.length})`}</button>}
     </Section>
   )
 }
@@ -169,7 +169,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   const canDefer = s.can(['agents.gesture.defer']).real
   const unknown = (
     <>
-      <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900 ring-1 ring-amber-300">
+      <p className="flex items-start gap-2 rounded-lg bg-attention/10 px-3 py-2.5 text-[13px] text-attention ring-1 ring-attention/40">
         <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
         {c.status}
       </p>
@@ -193,7 +193,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   if (c.state === 'stale')
     return (
       <div className="space-y-2">
-        <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900 ring-1 ring-amber-300">
+        <p className="flex items-start gap-2 rounded-lg bg-attention/10 px-3 py-2.5 text-[13px] text-attention ring-1 ring-attention/40">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
           {c.status} It cannot be authorized as is.
         </p>
@@ -205,8 +205,8 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
     )
   if (c.state !== 'waiting')
     return (
-      <div aria-live="polite" className="space-y-2 rounded-lg bg-zinc-50 px-3 py-2.5">
-        <p className="text-[13px] font-medium text-zinc-800">{c.status}</p>
+      <div aria-live="polite" className="space-y-2 rounded-lg bg-page px-3 py-2.5">
+        <p className="text-[13px] font-medium text-ink">{c.status}</p>
         <div className="flex gap-2">
           {has('withdraw') && <Button size="sm" onClick={() => void s.act(c, { t: 'withdraw' })}>Withdraw the go</Button>}
           {has('sendBack') && <Button size="sm" onClick={() => void s.act(c, { t: 'sendBack' })}>Send back</Button>}
@@ -216,9 +216,9 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   if (refusing)
     return (
       <div>
-        <label className="block text-[13px] text-zinc-700">
+        <label className="block text-[13px] text-soft">
           Why you refuse (optional, one line, the agent reads it)
-          <input autoFocus maxLength={200} value={note} onChange={(e) => setNote(e.target.value.replace(/\n/g, ' '))} className="mt-1 h-9 w-full rounded-lg border border-zinc-300 px-3 text-[13px]" />
+          <input autoFocus maxLength={200} value={note} onChange={(e) => setNote(e.target.value.replace(/\n/g, ' '))} className="mt-1 h-9 w-full rounded-lg border border-line-strong px-3 text-[13px]" />
         </label>
         <div className="mt-2 flex justify-end gap-2">
           <Button v="ghost" onClick={() => setRefusing(false)}>Cancel</Button>
@@ -230,9 +230,9 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   return (
     <div className="space-y-3">
       {c.run === 'unknown' && unknown}
-      {c.run === 'failed' && <p role="status" className="rounded-lg bg-rose-50 px-3 py-2 text-[13px] text-rose-900 ring-1 ring-rose-200">{c.status}</p>}
+      {c.run === 'failed' && <p role="status" className="rounded-lg bg-error/10 px-3 py-2 text-[13px] text-error ring-1 ring-error/40">{c.status}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        {c.kind === 'decision' && <span className="text-[13px] text-zinc-700">Choose an option below, or:</span>}
+        {c.kind === 'decision' && <span className="text-[13px] text-soft">Choose an option below, or:</span>}
         {c.kind === 'by_hand' && (
           <Button v="primary" onClick={() => confirmed(c) && void s.act(c, { t: 'done' })}>
             <Check className="size-4" aria-hidden />Mark done
@@ -251,11 +251,11 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
         {isDeferred(c, Date.now()) && (
           <>
-            <span className="text-zinc-700">{deferredLine(c)}.</span>
+            <span className="text-soft">{deferredLine(c)}.</span>
             {canDefer && <Button size="sm" onClick={() => void s.act(c, { t: 'defer', minutes: 0 }).then(close)}>Show now</Button>}
           </>
         )}
-        <span className="text-zinc-600">Remind me:</span>
+        <span className="text-soft">Remind me:</span>
         {canDefer ? (
           deferChoices(new Date()).map((d) => (
             <Button key={d.label} size="sm" onClick={() => void s.act(c, { t: 'defer', minutes: d.minutes }).then(close)}>{d.label}</Button>
@@ -268,10 +268,10 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
         )}
       </div>
       {crit ? (
-        <p className="text-xs text-rose-800">Critical target “{c.target ?? c.confirmText}” (<a className="underline" href="#/settings">Settings › Safety</a>): Touch ID before the order, every time, even with the window open.</p>
+        <p className="text-xs text-error">Critical target “{c.target ?? c.confirmText}” (<a className="underline" href="#/settings">Settings › Safety</a>): Touch ID before the order, every time, even with the window open.</p>
       ) : (
         c.kind === 'authorize' && (
-          <p className="text-xs text-zinc-600">
+          <p className="text-xs text-soft">
             {win?.open ? `Touch ID window open (${Math.ceil(win.remainingS / 60)} min left): no touch needed.` : `Touch ID is asked once, then the window stays open ${win?.minutes ?? 15} min.`}
           </p>
         )
@@ -295,34 +295,34 @@ export function Panel({ id }: { id?: string }) {
       <div className="px-6 pt-5 pb-4">
         <div className="mb-2 flex items-center gap-2">
           <LevelBadge c={c} full />
-          {c.state === 'stale' && <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">Source changed</span>}
-          {!c.verified && <span className="text-[11px] text-zinc-600">unverified depositor</span>}
+          {c.state === 'stale' && <span className="rounded-md bg-attention/15 px-1.5 py-0.5 text-[11px] font-medium text-attention">Source changed</span>}
+          {!c.verified && <span className="text-[11px] text-soft">unverified depositor</span>}
         </div>
-        <h2 className="text-xl font-semibold tracking-tight text-zinc-900">{c.title}</h2>
-        <p className="mt-1 text-[13px] text-zinc-600">
+        <h2 className="text-xl font-medium tracking-tight text-ink">{c.title}</h2>
+        <p className="mt-1 text-[13px] text-soft">
           {folder(c.copy) && <span title={c.copy}>Working copy {folder(c.copy)} · </span>}asked {ago(c.modifiedAt)}
         </p>
       </div>
       <NotYet part="sameObject" inline />
       <div className="h-3" />
       <What c={c} />
-      <div className="sticky top-0 z-10 border-y border-zinc-200 bg-white/95 px-6 py-3 backdrop-blur">
+      <div className="sticky top-0 z-10 border-y border-line bg-surface/95 px-6 py-3 backdrop-blur">
         <Bar c={c} close={close} />
       </div>
       <Section title="What will happen">
         {c.kind === 'authorize' && (
           <>
-            {c.state === 'stale' && <p className="mb-1 text-xs font-medium text-amber-900">Obsolete: its source changed, this command will not run.</p>}
-            <pre className={cx('overflow-x-auto rounded-lg px-3.5 py-2.5 font-mono text-[12.5px]', c.state === 'stale' ? 'bg-zinc-100 text-zinc-600 line-through' : 'bg-zinc-900 text-zinc-100')}>$ {c.command}</pre>
+            {c.state === 'stale' && <p className="mb-1 text-xs font-medium text-attention">Obsolete: its source changed, this command will not run.</p>}
+            <pre className={cx('overflow-x-auto rounded-lg px-3.5 py-2.5 font-mono text-[12.5px]', c.state === 'stale' ? 'bg-hover text-soft line-through' : 'bg-term text-term-text')}>$ {c.command}</pre>
             <dl className="mt-3 grid grid-cols-[120px_1fr] gap-y-1.5 text-[13px]">
-              {whereWords(c.scope) && (<><dt className="text-zinc-600">Where</dt><dd>{whereWords(c.scope)}</dd></>)}
-              {effectWords(c.scope) && (<><dt className="text-zinc-600">Effect</dt><dd>{effectWords(c.scope)}</dd></>)}
-              {c.critical && (<><dt className="text-zinc-600">Critical target</dt><dd className="font-medium text-rose-800">{c.target ?? c.confirmText}</dd></>)}
-              {c.copy && (<><dt className="text-zinc-600">Working copy</dt><dd className="font-mono text-xs break-all">{c.copy}</dd></>)}
+              {whereWords(c.scope) && (<><dt className="text-soft">Where</dt><dd>{whereWords(c.scope)}</dd></>)}
+              {effectWords(c.scope) && (<><dt className="text-soft">Effect</dt><dd>{effectWords(c.scope)}</dd></>)}
+              {c.critical && (<><dt className="text-soft">Critical target</dt><dd className="font-medium text-error">{c.target ?? c.confirmText}</dd></>)}
+              {c.copy && (<><dt className="text-soft">Working copy</dt><dd className="font-mono text-xs break-all">{c.copy}</dd></>)}
               {pr && (
                 <>
-                  <dt className="text-zinc-600">Pull request</dt>
-                  <dd><a className="inline-flex items-center gap-1 text-indigo-700 hover:underline" href={`https://github.com/${pr.repo}/pull/${pr.n}`} target="_blank" rel="noopener noreferrer">{pr.repo} #{pr.n}<ArrowUpRight className="size-3" aria-hidden /></a></dd>
+                  <dt className="text-soft">Pull request</dt>
+                  <dd><a className="inline-flex items-center gap-1 text-action hover:underline" href={`https://github.com/${pr.repo}/pull/${pr.n}`} target="_blank" rel="noopener noreferrer">{pr.repo} #{pr.n}<ArrowUpRight className="size-3" aria-hidden /></a></dd>
                 </>
               )}
             </dl>
@@ -334,7 +334,7 @@ export function Panel({ id }: { id?: string }) {
             {c.state === 'waiting' && (
               <div className="mt-3 space-y-2">
                 {c.options.map((o) => (
-                  <div key={o.key} className="flex items-center gap-3 rounded-lg border border-zinc-200 px-3 py-2">
+                  <div key={o.key} className="flex items-center gap-3 rounded-lg border border-line px-3 py-2">
                     <span className="flex-1 text-[13px] font-medium">{o.label}</span>
                     <Button size="sm" v="primary" onClick={() => void s.act(c, { t: 'choose', key: o.key, label: o.label })}>Choose</Button>
                   </div>
@@ -345,18 +345,18 @@ export function Panel({ id }: { id?: string }) {
         )}
         {c.kind === 'by_hand' && (
           <>
-            <p className="mb-2 text-[13px] text-zinc-700">Follow these steps, then mark it done.</p>
+            <p className="mb-2 text-[13px] text-soft">Follow these steps, then mark it done.</p>
             <ol className="space-y-1.5">
               {c.steps.map((st, i) => (
                 <li key={st} className="flex gap-2.5 text-[13px]">
-                  <span className="grid size-5 shrink-0 place-items-center rounded-full bg-zinc-100 text-[11px] font-medium">{i + 1}</span>
+                  <span className="grid size-5 shrink-0 place-items-center rounded-full bg-hover text-[11px] font-medium">{i + 1}</span>
                   {st}
                 </li>
               ))}
             </ol>
             {c.address &&
               (c.address.startsWith('https://') ? (
-                <a href={c.address} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 text-[13px] text-indigo-700 hover:underline">
+                <a href={c.address} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 text-[13px] text-action hover:underline">
                   Open the console<ExternalLink className="size-3" aria-hidden />
                 </a>
               ) : (
@@ -364,11 +364,11 @@ export function Panel({ id }: { id?: string }) {
               ))}
           </>
         )}
-        {c.category && <p className="mt-3 text-xs text-zinc-600">Category: {c.category.replace('_', ' ')}</p>}
+        {c.category && <p className="mt-3 text-xs text-soft">Category: {c.category.replace('_', ' ')}</p>}
       </Section>
       <SubSteps c={c} close={close} />
       <Section title="Why it asks">
-        {c.why ? <p className="text-[13px] whitespace-pre-wrap">{c.why}</p> : <p className="text-[13px] text-zinc-600">The agent gave no reason.</p>}
+        {c.why ? <p className="text-[13px] whitespace-pre-wrap">{c.why}</p> : <p className="text-[13px] text-soft">The agent gave no reason.</p>}
       </Section>
       <Section title="More context"><div className="space-y-2"><NotYet part="messages" inline /></div></Section>
       <Knows id={c.id} title={c.title} />

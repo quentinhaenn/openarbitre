@@ -10,17 +10,17 @@ import { useStories } from './Story.tsx'
 /** ST-86: one story left: what waits for the pilot, steps left, tasks left; finished work is not shown. */
 function LeftStoryRow({ s, reviewable }: { s: LeftStory; reviewable: boolean }) {
   return (
-    <li className="border-t border-zinc-100 px-4 py-2.5 text-[13px]">
+    <li className="border-t border-line px-4 py-2.5 text-[13px]">
       <p className="flex items-center gap-2"><a href={href({ page: 'roadmap', g: s.id })} className="font-medium hover:underline">{s.id}</a><span className="truncate">{s.title}</span></p>
-      <p className="text-zinc-700"><span className="text-zinc-600">Steps left: </span>{stepsText(s)}</p>
-      {s.tasks.length > 0 && <p className="text-zinc-700"><span className="text-zinc-600">Tasks left: </span>{s.tasks.map((t) => (t.note ? `${t.id} ${t.note}` : t.id)).join(', ')}</p>}
+      <p className="text-soft"><span className="text-soft">Steps left: </span>{stepsText(s)}</p>
+      {s.tasks.length > 0 && <p className="text-soft"><span className="text-soft">Tasks left: </span>{s.tasks.map((t) => (t.note ? `${t.id} ${t.note}` : t.id)).join(', ')}</p>}
       {s.gestures.length > 0 && (
-        <p className="mt-1 flex flex-wrap items-center gap-2"><span className="text-zinc-600">Waiting for you:</span>
+        <p className="mt-1 flex flex-wrap items-center gap-2"><span className="text-soft">Waiting for you:</span>
           {s.gestures.map((g) => {
             const text = g.charAt(0).toUpperCase() + g.slice(1)
-            const chip = 'rounded-md bg-amber-50 px-2 py-0.5 font-medium text-amber-900 ring-1 ring-amber-300'
+            const chip = 'rounded-md bg-attention/10 px-2 py-0.5 font-medium text-attention ring-1 ring-attention/40'
             // The story page can only act on a plan review; any other gesture has no screen here, so no link.
-            return reviewable ? <a key={g} href={href({ page: 'roadmap', g: s.id })} className={`${chip} hover:bg-amber-100`}>{text}</a> : <span key={g} title="Nothing to do on this page: it is done in its session" className={chip}>{text}</span>
+            return reviewable ? <a key={g} href={href({ page: 'roadmap', g: s.id })} className={`${chip} hover:bg-attention/15`}>{text}</a> : <span key={g} title="Nothing to do on this page: it is done in its session" className={chip}>{text}</span>
           })}
         </p>
       )}
@@ -39,14 +39,14 @@ function DateInput({ label, value, input }: { label: string; value: string; inpu
     if (!postable(v)) return setV(value)
     if (v !== value) void run(SET, { ...input, [Object.keys(input)[0] === 'milestone' ? 'target' : 'end']: v })
   }
-  return <input type="date" aria-label={label} value={v} disabled={off} title={off ? DATE_WINDOW : undefined} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} className="rounded border border-zinc-300 px-1.5 py-0.5 text-xs" />
+  return <input type="date" aria-label={label} value={v} disabled={off} title={off ? DATE_WINDOW : undefined} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} className="rounded border border-line-strong px-1.5 py-0.5 text-xs" />
 }
 
 /** The forecast words under a milestone's target; nothing when the forecast knows nothing of it. */
 function ForecastLine({ fc, name }: { fc?: Forecast; name: string }) {
   const m = fc?.milestones.find((x) => x.milestone === name)
   const line = m ? forecastLine(m) : ''
-  return line ? <p className="px-4 pb-2 text-xs text-zinc-700">{line}</p> : null
+  return line ? <p className="px-4 pb-2 text-xs text-soft">{line}</p> : null
 }
 
 /** ST-86 (RG-86-4): what is left by project, milestone, epic and story. */
@@ -59,37 +59,37 @@ export function Milestones() {
   const fc = fr?.ok ? toForecast(fr.data) : undefined
   const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
   const reviewable = new Set((stories ?? []).filter(canReview).map((x) => x.story.toLowerCase()))
-  if (!real) return <p className="text-zinc-600">This server does not offer {LEFT}.</p>
+  if (!real) return <p className="text-soft">This server does not offer {LEFT}.</p>
   if (!r) return <Loading />
-  if (!r.ok) return <p role="status" className="text-amber-900">{r.message}</p>
+  if (!r.ok) return <p role="status" className="text-attention">{r.message}</p>
   const left = toLeft(r.data)
   if (!left.blocks.length) return <Empty title="No epic declared yet" sub="Orchestrating sessions declare them." />
   const groups = leftByProject(left.blocks, pr.data?.projects ?? [])
   return (
     <section aria-label="What's left" className="space-y-4">
-      <p className="text-[13px] font-medium text-zinc-800">{countsLine(left.totals)}{groups.length > 1 && ` · ${groups.length} projects`}</p>
+      <p className="text-[13px] font-medium text-ink">{countsLine(left.totals)}{groups.length > 1 && ` · ${groups.length} projects`}</p>
       {groups.map((g) => (
         <div key={g.project} className="space-y-2">
-          <h2 className="text-sm font-semibold text-zinc-900">{g.project} <span className="font-normal text-zinc-600">{countsLine(g.counts)}</span></h2>
+          <h2 className="text-sm font-medium text-ink">{g.project} <span className="font-normal text-soft">{countsLine(g.counts)}</span></h2>
           {g.blocks.flatMap((b) => b.milestones).map((m, i) => (
             <Card key={`${m.milestone}-${i}`} className="overflow-hidden">
               <details open={!m.done}>
-                <summary className="cursor-pointer px-4 py-2.5 font-medium">{m.milestone} <span className="font-normal text-zinc-600">{m.done ? 'done' : countsLine(m)}</span></summary>
-                <p className="flex flex-wrap items-center gap-2 px-4 pb-2 text-xs text-zinc-700">
+                <summary className="cursor-pointer px-4 py-2.5 font-medium">{m.milestone} <span className="font-normal text-soft">{m.done ? 'done' : countsLine(m)}</span></summary>
+                <p className="flex flex-wrap items-center gap-2 px-4 pb-2 text-xs text-soft">
                   <span>{m.target ? `Target ${dayWords(m.target)}` : 'No target'}</span>
                   <DateInput key={m.target ?? ''} label={`Target of ${m.milestone}`} value={m.target ?? ''} input={{ milestone: m.milestone }} />
                 </p>
                 <ForecastLine fc={fc} name={m.milestone} />
-                {m.done && <p className="px-4 pb-2.5 text-xs text-zinc-600">Nothing left in this milestone.</p>}
+                {m.done && <p className="px-4 pb-2.5 text-xs text-soft">Nothing left in this milestone.</p>}
                 {m.epics.map((e) => (
                   <div key={e.name}>
-                    <p className="flex flex-wrap items-center gap-2 bg-zinc-50 px-4 py-2 text-xs text-zinc-700">
-                      <span className="font-semibold text-zinc-800">Epic: {e.title}</span>
+                    <p className="flex flex-wrap items-center gap-2 bg-page px-4 py-2 text-xs text-soft">
+                      <span className="font-medium text-ink">Epic: {e.title}</span>
                       <span>{e.end ? `Ends ${dayWords(e.end)}` : 'No end date'}</span>
                       <DateInput key={e.end ?? ''} label={`End of ${e.title}`} value={e.end ?? ''} input={{ epic: e.name }} />
-                      {e.afterTarget && <span className="font-medium text-amber-900">after the milestone target</span>}
-                      {e.overdue && <span className="font-medium text-amber-900">overdue</span>}
-                      {fc?.epics.find((x) => x.name === e.name)?.alert === 'end_late' && <span className="font-medium text-amber-900">forecast after its end</span>}
+                      {e.afterTarget && <span className="font-medium text-attention">after the milestone target</span>}
+                      {e.overdue && <span className="font-medium text-attention">overdue</span>}
+                      {fc?.epics.find((x) => x.name === e.name)?.alert === 'end_late' && <span className="font-medium text-attention">forecast after its end</span>}
                     </p>
                     <ul>{e.stories.map((s) => <LeftStoryRow key={s.id} s={s} reviewable={reviewable.has(s.id.toLowerCase())} />)}</ul>
                   </div>
@@ -99,8 +99,8 @@ export function Milestones() {
           ))}
         </div>
       ))}
-      {fc && fc.assumptions.length > 0 && <p className="text-xs text-zinc-600">Forecast {fc.assumptions.join('; ')}.</p>}
-      {left.reason && <p role="status" className="text-xs text-amber-900">Some progress is missing: {left.reason}.</p>}
+      {fc && fc.assumptions.length > 0 && <p className="text-xs text-soft">Forecast {fc.assumptions.join('; ')}.</p>}
+      {left.reason && <p role="status" className="text-xs text-attention">Some progress is missing: {left.reason}.</p>}
     </section>
   )
 }

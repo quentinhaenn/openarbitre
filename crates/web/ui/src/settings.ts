@@ -21,5 +21,5 @@ export const addTarget = (targets: string[], raw: string): string[] => {
 export const removeTarget = (targets: string[], t: string): string[] => targets.filter((x) => x !== t)
 
 /** Chip colours (theme-mapped Tailwind scales); one label always gets the same one. */
-export const TONES = ['bg-rose-50 text-rose-800 ring-rose-200', 'bg-amber-50 text-amber-900 ring-amber-200', 'bg-emerald-50 text-emerald-800 ring-emerald-200', 'bg-sky-50 text-sky-800 ring-sky-200', 'bg-violet-50 text-violet-800 ring-violet-200', 'bg-teal-50 text-teal-800 ring-teal-200'] as const
+export const TONES = ['bg-error/10 text-error ring-error/40', 'bg-attention/10 text-attention ring-attention/40', 'bg-success/10 text-success ring-success/40', 'bg-hover text-ink ring-line-strong', 'bg-hover text-ink ring-line-strong', 'bg-hover text-ink ring-line-strong'] as const
 export const toneOf = (label: string): string => TONES[[...label].reduce((n, c) => n + c.codePointAt(0)!, 0) % TONES.length]

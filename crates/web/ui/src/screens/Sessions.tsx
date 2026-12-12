@@ -34,14 +34,14 @@ export function SessionRow({ s, onStop, project }: { s: Session; onStop: (p: Pro
       <div className="flex items-center gap-3 px-4 py-3">
         <span className={cx('size-2 shrink-0 rounded-full', SHOWN[shownOf(s)].dot)} aria-hidden />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-medium">{s.orchestrates ? 'Orchestrator' : s.role || s.id}{s.orchestrates && <span className="ml-2 text-xs font-normal text-zinc-600">runs {s.orchestrates}</span>}{s.chantier && !s.orchestrates && <span className="ml-2 text-xs font-normal text-zinc-600">story {s.chantier}</span>}{project && <span className="ml-2 text-xs font-normal text-zinc-600">{project}</span>}</p>
-          <p className="truncate text-xs text-zinc-600" title={s.copy}>{s.tool} · {s.branch} · {s.copy.split('/').pop()}</p>
-          {quiet && <p className="text-xs text-rose-800">{quiet}</p>}
-          {s.alert && <p className="text-xs text-amber-900">{s.alert}</p>}
+          <p className="truncate font-medium">{s.orchestrates ? 'Orchestrator' : s.role || s.id}{s.orchestrates && <span className="ml-2 text-xs font-normal text-soft">runs {s.orchestrates}</span>}{s.chantier && !s.orchestrates && <span className="ml-2 text-xs font-normal text-soft">story {s.chantier}</span>}{project && <span className="ml-2 text-xs font-normal text-soft">{project}</span>}</p>
+          <p className="truncate text-xs text-soft" title={s.copy}>{s.tool} · {s.branch} · {s.copy.split('/').pop()}</p>
+          {quiet && <p className="text-xs text-error">{quiet}</p>}
+          {s.alert && <p className="text-xs text-attention">{s.alert}</p>}
         </div>
         <Badge>{SHOWN[shownOf(s)].label}</Badge>
         <GreyButton part="messages">Terminal</GreyButton>
-        {live(s) && <Button size="sm" v="ghost" className="text-rose-800" onClick={() => void onStop(post('agents.session.stop', { id: s.id }))}><Square className="size-3.5" aria-hidden />Stop</Button>}
+        {live(s) && <Button size="sm" v="ghost" className="text-error" onClick={() => void onStop(post('agents.session.stop', { id: s.id }))}><Square className="size-3.5" aria-hidden />Stop</Button>}
       </div>
     </li>
   )
@@ -71,13 +71,13 @@ export function SessionsScreen() {
     <div className="space-y-5">
       <div className="flex items-end justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Sessions</h1>
-          <p className="text-zinc-600">{runningLine(all)}</p>
+          <h1 className="text-2xl font-medium tracking-tight">Sessions</h1>
+          <p className="text-soft">{runningLine(all)}</p>
         </div>
         {pr.data && (
-          <label className="flex items-center gap-1.5 text-[13px] text-zinc-700">
+          <label className="flex items-center gap-1.5 text-[13px] text-soft">
             Project
-            <select value={proj} onChange={(e) => setProj(e.target.value)} className="h-8 rounded-md border border-zinc-300 bg-white px-1.5 text-[13px]">
+            <select value={proj} onChange={(e) => setProj(e.target.value)} className="h-8 rounded-md border border-line-strong bg-surface px-1.5 text-[13px]">
               <option value="">All ({every.length})</option>
               {pr.data.projects.map((p) => <option key={p.name} value={p.name}>{p.name} ({p.sessions.length})</option>)}
               {pr.data.unassigned && <option value={NO_PROJECT}>{NO_PROJECT} ({pr.data.unassigned.sessions.length})</option>}
@@ -91,9 +91,9 @@ export function SessionsScreen() {
         <Card className="p-4">
           <form className="grid grid-cols-3 gap-3" onSubmit={(e) => { e.preventDefault(); void act(post('agents.session.launch', v)).then(() => setForm(false)) }}>
             {(['repo', 'chantier', 'role'] as const).map((k) => (
-              <label key={k} className="text-[13px] text-zinc-700">
+              <label key={k} className="text-[13px] text-soft">
                 {k === 'chantier' ? 'Story' : k === 'repo' ? 'Repository' : 'Role'}
-                <input required value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} className="mt-1 h-8 w-full rounded-md border border-zinc-300 px-2.5" />
+                <input required value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} className="mt-1 h-8 w-full rounded-md border border-line-strong px-2.5" />
               </label>
             ))}
             <div className="col-span-3 flex justify-end gap-2">
@@ -106,15 +106,15 @@ export function SessionsScreen() {
       {moduleOff && <ModuleOff module={moduleOff} />}
       <Card className="overflow-hidden">
         <CardHead title="Sessions" />
-        <div className="flex gap-1 border-b border-zinc-100 px-4">
+        <div className="flex gap-1 border-b border-line px-4">
           {SESSION_FILTERS.map(([l, words], i) => (
-            <button key={l} aria-pressed={f === i} onClick={() => setF(i)} className={cx('-mb-px cursor-pointer border-b-2 px-2.5 pb-2 text-[13px]', f === i ? 'border-zinc-900 font-medium text-zinc-900' : 'border-transparent text-zinc-600 hover:text-zinc-900')}>
+            <button key={l} aria-pressed={f === i} onClick={() => setF(i)} className={cx('-mb-px cursor-pointer border-b-2 px-2.5 pb-2 text-[13px]', f === i ? 'border-action font-medium text-ink' : 'border-transparent text-soft hover:text-ink')}>
               {l} <span className="tabular-nums">{inFilter(all, words).length}</span>
             </button>
           ))}
         </div>
         {!r && <Loading />}
-        <ul className="divide-y divide-zinc-100">
+        <ul className="divide-y divide-line">
           {shown.map((s) => (
             <SessionRow key={s.id} s={s} onStop={act} project={pr.data ? at.session(s.id) : undefined} />
           ))}

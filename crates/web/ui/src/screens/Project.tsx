@@ -28,7 +28,7 @@ function RemoveProject({ name }: { name: string }) {
   const input = removeInput(name)
   return (
     <ConfirmButton label="Remove this project" question={`Really remove ${name}?`} confirmLabel="Confirm removal" onConfirm={() => input && void setting('anvil.memory.project.remove', input).then((ok) => ok && go({ page: 'projects' }))}>
-      <span className="text-zinc-700">Removes only the project from this app. Files on disk, notes and epics are kept; requests and sessions become unassigned.</span>
+      <span className="text-soft">Removes only the project from this app. Files on disk, notes and epics are kept; requests and sessions become unassigned.</span>
     </ConfirmButton>
   )
 }
@@ -49,7 +49,7 @@ function AddTask({ project }: { project: string }) {
   }
   return (
     <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (title.trim()) void add() }}>
-      <input aria-label="New task" placeholder="Add a task" value={title} disabled={!real} title={real ? undefined : 'This server cannot file a task under a project yet.'} onChange={(e) => setTitle(e.target.value)} className="h-8 flex-1 rounded-md border border-zinc-300 px-2.5 text-[13px] disabled:opacity-50" />
+      <input aria-label="New task" placeholder="Add a task" value={title} disabled={!real} title={real ? undefined : 'This server cannot file a task under a project yet.'} onChange={(e) => setTitle(e.target.value)} className="h-8 flex-1 rounded-md border border-line-strong px-2.5 text-[13px] disabled:opacity-50" />
       <Button type="submit" size="sm" disabled={!title.trim() || !real}>Add</Button>
     </form>
   )
@@ -76,14 +76,14 @@ function Repositories({ project, repos }: { project: string; repos: string[] }) 
   return (
     <Card className="overflow-hidden">
       <CardHead title="Repositories" sub="Setup state and the compiler status of each." />
-      <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
+      <ul className="divide-y divide-line border-t border-line">
         {repos.map((repo) => {
           const x = setup.find((y) => y.repo === repo)
           return (
             <li key={repo} className="space-y-2 px-4 py-3">
               <div className="flex flex-wrap items-center gap-3">
-                <code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-800">{repo}</code>
-                <span className="flex-1 text-[13px] text-zinc-600">{x ? setupLine(x) : real ? 'Setup state not read.' : 'This server does not offer setup.'}</span>
+                <code className="rounded bg-hover px-1.5 py-0.5 font-mono text-xs text-ink">{repo}</code>
+                <span className="flex-1 text-[13px] text-soft">{x ? setupLine(x) : real ? 'Setup state not read.' : 'This server does not offer setup.'}</span>
                 {x && <Button size="sm" disabled={!canReplay(x)} title={canReplay(x) ? undefined : 'Replay needs an ended setup on a trusted repository.'} onClick={() => void replay(x)}>Replay setup</Button>}
               </div>
               <RulesCard repo={repo} />
@@ -122,18 +122,18 @@ export function Project() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{name}</h1>
+        <h1 className="text-2xl font-medium tracking-tight">{name}</h1>
         {row && (
-          <p className="flex flex-wrap items-center gap-2 text-zinc-600">
+          <p className="flex flex-wrap items-center gap-2 text-soft">
             <FolderGit2 className="size-4" aria-hidden />
             {row.environment}
             {row.repos.map((r) => (
-              <code key={r} className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-800">{r}</code>
+              <code key={r} className="rounded bg-hover px-1.5 py-0.5 font-mono text-xs text-ink">{r}</code>
             ))}
-            {needsNow(row) && <Badge className="bg-rose-700 text-white">Needs you now</Badge>}
+            {needsNow(row) && <Badge className="bg-error text-on-status">Needs you now</Badge>}
           </p>
         )}
-        {day && <p className="text-sm text-zinc-600">{row?.environment} capacity today: {hm(day.load)} planned of {hm(day.capacity)}</p>}
+        {day && <p className="text-sm text-soft">{row?.environment} capacity today: {hm(day.load)} planned of {hm(day.capacity)}</p>}
       </div>
       {!pr.data && <Loading />}
       {pr.data && !row &&<Empty title="No such project" sub="It is not declared on this device." />}
@@ -144,7 +144,7 @@ export function Project() {
           <Card className="overflow-hidden">
             <CardHead title={`${row.live} running of ${row.sessions.length} sessions`} sub="Sessions started on this project's repositories." />
             {!sessions && <Loading />}
-            <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
+            <ul className="divide-y divide-line border-t border-line">
               {mine.map((s) => (
                 <SessionRow key={s.id} s={s} onStop={act} />
               ))}
@@ -154,7 +154,7 @@ export function Project() {
           <Pinned cards={requests} />
           <Card className="overflow-hidden">
             <CardHead title={head.plans ? `${head.title} · ${head.plans}` : head.title} sub={requests.length < projectWaiting(row) ? `${projectWaiting(row) - requests.length} more are reports from agents, which this page does not list as requests yet.` : row.critical ? `${row.critical} critical` : 'Click a request for its full context.'} />
-            <div className="divide-y divide-zinc-100 border-t border-zinc-100">
+            <div className="divide-y divide-line border-t border-line">
               {!loaded && <Loading />}
               {plans.map((e) => <PlanRow key={e.id} e={e} />)}
               {requests.map((c, i) => (
@@ -166,11 +166,11 @@ export function Project() {
           <div className="grid gap-6 md:grid-cols-2">
             <Card className="overflow-hidden">
               <CardHead title="Pull requests for you" sub="Matched to this project by repository name." />
-              <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
+              <ul className="divide-y divide-line border-t border-line">
                 {prs.map((p) => (
                   <li key={p.locator} className="px-4 py-2.5">
                     <a className="block truncate font-medium hover:underline" href={href({ page: 'review', project: name })}>{p.title}</a>
-                    <span className="block truncate text-xs text-zinc-600">{locatorText(p.locator)} · {roleWords(p.roles)}{p.draft && ' · Draft'}</span>
+                    <span className="block truncate text-xs text-soft">{locatorText(p.locator)} · {roleWords(p.roles)}{p.draft && ' · Draft'}</span>
                   </li>
                 ))}
               </ul>
@@ -178,7 +178,7 @@ export function Project() {
             </Card>
             <Card className="overflow-hidden">
               <CardHead title="What this project knows" sub={<a className="underline" href={href({ page: 'knowledge', project: name })}>Open Knowledge</a>} />
-              <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
+              <ul className="divide-y divide-line border-t border-line">
                 {(notes ?? []).map((n) => <li key={n.id} className="px-4 py-2.5 text-[13px]">{n.statement}</li>)}
               </ul>
               {notes && notes.length === 0 && (
@@ -187,7 +187,7 @@ export function Project() {
                   <p className="pb-3 text-center text-xs"><a className="underline" href={href({ page: 'knowledge', project: name })}>Search it in Knowledge</a></p>
                 </>
               )}
-              {!notes && <p className="border-t border-zinc-100 px-4 py-3 text-xs text-zinc-600">Knowledge is not available: this server has no knowledge search.</p>}
+              {!notes && <p className="border-t border-line px-4 py-3 text-xs text-soft">Knowledge is not available: this server has no knowledge search.</p>}
             </Card>
           </div>
           <SetupPanel project={name} />
@@ -195,15 +195,15 @@ export function Project() {
           {stories ? <ProjectProgress stories={stories} /> : <Loading />}
           <Card className="overflow-hidden" id="settings">
             <CardHead title="Project settings" sub="Declared on this device." />
-            <div className="space-y-1 border-t border-zinc-100 px-4 py-3 text-[13px]">
+            <div className="space-y-1 border-t border-line px-4 py-3 text-[13px]">
               <p className="font-medium">Repositories</p>
-              <ul className="flex flex-wrap gap-1.5">{row.repos.map((r) => <li key={r}><code className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-800">{r}</code></li>)}</ul>
-              <p className="text-xs text-zinc-600">Project setup is above, under "Set up this project".</p>
+              <ul className="flex flex-wrap gap-1.5">{row.repos.map((r) => <li key={r}><code className="rounded bg-hover px-1.5 py-0.5 font-mono text-xs text-ink">{r}</code></li>)}</ul>
+              <p className="text-xs text-soft">Project setup is above, under "Set up this project".</p>
             </div>
           </Card>
-          <Card className="overflow-hidden border-rose-200">
+          <Card className="overflow-hidden border-error/40">
             <CardHead title="Danger zone" sub="Irreversible from this page." />
-            <div className="border-t border-rose-100 px-4 py-3"><RemoveProject name={name} /></div>
+            <div className="border-t border-error/40 px-4 py-3"><RemoveProject name={name} /></div>
           </Card>
         </>
       )}
