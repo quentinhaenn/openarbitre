@@ -20,7 +20,7 @@ test('the ticked items give node.add, epic.open in order with their required emp
   const r = show()
   const calls = plan('acme', r, pending(r), new Set(['k1', 'k2', 'e1']), { k2: 'edited' })
   assert.deepEqual(calls.map((c) => [c.action, c.id]), [['arbitre.kg.node.add', 'k1'], ['arbitre.kg.node.add', 'k2'], ['agents.epic.open', 'e1']])
-  assert.deepEqual(calls[0].input, { class: 'Finding', statement: 'text k1', polarity: 'negative', project: 'acme', links: ['concerns:file:/r:a.rs', 'concerns:file:/r:b.rs'] })
+  assert.deepEqual(calls[0].input, { class: 'finding', statement: 'text k1', polarity: 'negative', project: 'acme', links: ['concerns:file:/r:a.rs', 'concerns:file:/r:b.rs'] })
   assert.equal(calls[1].input.statement, 'edited')
   assert.deepEqual(calls[2].input, { name: 'login', title: 'Login', milestone: 'v1', repo: '/r', story: ['S-1=Form'], after: [] })
 })

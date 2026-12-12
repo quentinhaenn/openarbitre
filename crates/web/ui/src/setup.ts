@@ -109,14 +109,14 @@ export const setupLine = (r: SetupRepo): string => {
 export const canReplay = (r: SetupRepo): boolean => r.trusted && r.state === 'ended'
 /** The calls that start a setup again on one repository: the trust if missing, then the start; none while it runs. */
 export const replayCalls = (project: string, r: SetupRepo): Call[] => (r.state === 'running' ? [] : startPlan(project, [r]))
-const CLASS_OF: Record<string, [string, 'positive' | 'negative' | null]> = { trap: ['Finding', 'negative'], finding: ['Finding', 'positive'], decision: ['Decision', null], convention: ['Convention', null] }
+const CLASS_OF: Record<string, [string, 'positive' | 'negative' | null]> = { trap: ['finding', 'negative'], finding: ['finding', 'positive'], decision: ['decision', null], convention: ['convention', null] }
 /** The `node.add` input of a setup knowledge item (`plan` uses it). */
 export const nodeInput = (project: string, repo: string, cls: string, text: string, files: string[]): Obj => {
-  const [c, polarity] = CLASS_OF[cls] ?? ['Hypothesis', null]
+  const [c, polarity] = CLASS_OF[cls] ?? ['hypothesis', null]
   const concerns = files.map((f) => `concerns:file:${repo}:${f}`)
-  const asHypothesis = c === 'Finding' && !concerns.length
+  const asHypothesis = c === 'finding' && !concerns.length
   return {
-    class: asHypothesis ? 'Hypothesis' : c,
+    class: asHypothesis ? 'hypothesis' : c,
     statement: text,
     ...(polarity && !asHypothesis ? { polarity } : {}),
     project,
