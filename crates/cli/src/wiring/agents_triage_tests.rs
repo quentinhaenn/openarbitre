@@ -250,3 +250,87 @@ fn the_triager_launches_tier_one() {
     assert_eq!(f.field(&id, "model_source"), "router");
     assert_eq!(f.field(&id, "tier"), "1");
 }
+
+// ST-165 T-2 red tests: `agents.session.launch` refuses a story whose `after` stories are not done.
+
+impl F {
+    /// Epic `e` of stories `S-1`, `S-2`, `S-3` with `S-2` after `S-1` and `S-3` after `S-1`, `S-2`.
+    fn epic_with_deps(&self, done: &[&str]) {
+        let input = object([
+            ("name", Value::Str("e".into())),
+            ("title", Value::Str("E".into())),
+            ("milestone", Value::Str("m".into())),
+            ("repo", Value::Str(self.repo.clone())),
+            (
+                "story",
+                Value::List(
+                    ["S-1=a", "S-2=b", "S-3=c"]
+                        .map(|x| Value::Str(x.into()))
+                        .to_vec(),
+                ),
+            ),
+            (
+                "after",
+                Value::List(
+                    ["S-2=S-1", "S-3=S-1,S-2"]
+                        .map(|x| Value::Str(x.into()))
+                        .to_vec(),
+                ),
+            ),
+        ]);
+        let ctx = self.ctx();
+        block_on(self.agents.execute("agents.epic.open", input, &ctx))
+            .expect("ready")
+            .unwrap();
+        for id in ["S-1", "S-2", "S-3"] {
+            let d = PathBuf::from(&self.repo).join(".ctdd/stories").join(id);
+            std::fs::create_dir_all(&d).unwrap();
+            let state = if done.contains(&id) {
+                r#"{"phases":{"1_code":{"status":"done"}}}"#
+            } else {
+                r#"{"current_phase":"1_code","phases":{"1_code":{"status":"pending"}}}"#
+            };
+            std::fs::write(d.join("state.json"), state).unwrap();
+            std::fs::write(d.join("zones.toml"), "Std = [\"a\"]\n").unwrap();
+        }
+    }
+
+    fn launch_story(&self, chantier: &str) -> Result<Value, ActionError> {
+        let kv = [
+            ("chantier", chantier),
+            ("repo", self.repo.as_str()),
+            ("role", "story-writer"),
+        ];
+        self.call("agents.session.launch", &kv)
+    }
+}
+
+#[test]
+fn a_story_with_a_story_left_before_it_is_refused_story_blocked_naming_it() {
+    let f = fixture("blocked");
+    f.epic_with_deps(&[]);
+    let e = f.launch_story("s-3").expect_err("blocked");
+    assert_eq!(e.id(), "story_blocked");
+    let m = e.message();
+    assert!(m.contains("S-1") && m.contains("S-2"), "{m}");
+    assert!(f.sim.launched().is_empty());
+}
+
+#[test]
+fn only_the_stories_still_open_are_named() {
+    let f = fixture("blocked-some");
+    f.epic_with_deps(&["S-1"]);
+    let e = f.launch_story("s-3").expect_err("blocked");
+    assert_eq!(e.id(), "story_blocked");
+    assert!(!e.message().contains("S-1"), "{}", e.message());
+    assert!(e.message().contains("S-2"), "{}", e.message());
+}
+
+#[test]
+fn a_story_whose_before_stories_are_done_or_with_none_declared_launches() {
+    let f = fixture("unblocked");
+    f.epic_with_deps(&["S-1", "S-2"]);
+    f.launch_story("s-3").unwrap();
+    f.launch_story("s-1").unwrap();
+    assert_eq!(f.sim.launched().len(), 2);
+}

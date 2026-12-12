@@ -684,6 +684,46 @@ fn tool_ref_error(e: LaunchError) -> ActionError {
     }
 }
 
+/// Ids of the stories declared before `chantier` (an epic row `after`) that are not finished.
+fn open_before(listed: &Value, chantier: &str) -> Vec<String> {
+    let field = |v: &Value, k: &str| match v {
+        Value::Object(o) => o.get(k).cloned(),
+        _ => None,
+    };
+    let list = |v: Option<Value>| match v {
+        Some(Value::List(l)) => l,
+        _ => Vec::new(),
+    };
+    let stories: Vec<Value> = list(field(listed, "epics"))
+        .iter()
+        .flat_map(|e| list(field(e, "stories")))
+        .collect();
+    let id = |s: &Value| match field(s, "id") {
+        Some(Value::Str(i)) => i,
+        _ => String::new(),
+    };
+    let mut open = Vec::new();
+    for s in stories
+        .iter()
+        .filter(|s| id(s).eq_ignore_ascii_case(chantier))
+    {
+        for dep in list(field(s, "after")).into_iter().filter_map(|d| match d {
+            Value::Str(d) => Some(d),
+            _ => None,
+        }) {
+            let done = stories.iter().any(|d| {
+                id(d).eq_ignore_ascii_case(&dep)
+                    && matches!(field(d, "finished"), Some(Value::Bool(true)))
+            });
+            let known = stories.iter().any(|d| id(d).eq_ignore_ascii_case(&dep));
+            if known && !done && !open.contains(&dep) {
+                open.push(dep);
+            }
+        }
+    }
+    open
+}
+
 impl<R: arbitre_core::Repo> Agents<R> {
     /// Steps 1 to 7 of RG-ST38a-1.1; a refusal at any step leaves nothing behind.
     // ponytail: a crash between the record insert and the launch leaves a record and a copy
@@ -713,6 +753,14 @@ impl<R: arbitre_core::Repo> Agents<R> {
         check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
         setup::check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
         triage::check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
+        let listed = super::epic::epic_list("", "", ctx, &self.data()?).await?;
+        let open = open_before(&listed, &ask.chantier);
+        if !open.is_empty() {
+            return Err(refuse(
+                "story_blocked",
+                format!("{} is after unfinished {}", ask.chantier, open.join(", ")),
+            ));
+        }
         self.launch_of(ask, ctx).await
     }
 

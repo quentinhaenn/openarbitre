@@ -1,0 +1,63 @@
+{
+  "feature": "ST-165 \u2014 engine reads for the UI (chantier 6)",
+  "started_at": "2026-12-12T00:00:00+00:00",
+  "source": "epic .ctdd/cadre/refonte-6-epics.md",
+  "cycle": "light",
+  "current_phase": 8,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-165/01_story.md"
+    },
+    "2_specs": {
+      "status": "skipped"
+    },
+    "3_architecture": {
+      "status": "skipped"
+    },
+    "4_devil_advocate": {
+      "status": "skipped"
+    },
+    "5_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-165/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "deferred",
+      "note": "reviews deferred to the grouped ultrareview (pilot, 2026-12-08)"
+    }
+  },
+  "ddd_zone": "std",
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "law.status, verdict record, repo input",
+      "at": "2026-12-12T12:00:00Z",
+      "started": "2026-12-12T10:00:00Z"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "story_blocked",
+      "at": "2026-12-12T12:00:00Z",
+      "started": "2026-12-12T10:00:00Z"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "quota mode",
+      "at": "2026-12-12T12:00:00Z",
+      "started": "2026-12-12T10:00:00Z"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "review_requested",
+      "at": "2026-12-12T12:00:00Z",
+      "started": "2026-12-12T10:00:00Z"
+    }
+  }
+}

@@ -87,6 +87,12 @@ fn pr_props() -> Vec<Property> {
         prop("head", "Head commit.", true, s()),
         prop("state", "open, closed or merged.", true, s()),
         prop("draft", "Draft.", true, Schema::Boolean),
+        prop(
+            "review_requested",
+            "Review requested from the bound account.",
+            true,
+            Schema::Boolean,
+        ),
         prop("cross_repo", "Opened from a fork.", true, Schema::Boolean),
         prop("mergeable", "mergeable, conflicting or unknown.", true, s()),
         prop("merge_state", "GitHub's merge state, lowercase.", true, s()),
@@ -212,6 +218,10 @@ fn pr_value(pr: &arbitre_prs::Pr) -> Value {
         ("head", s(&pr.head)),
         ("state", s(&state_str(pr.state))),
         ("draft", Value::Bool(pr.draft)),
+        (
+            "review_requested",
+            Value::Bool(pr.roles.contains(&arbitre_prs::Role::ReviewRequested)),
+        ),
         ("cross_repo", Value::Bool(pr.cross_repo)),
         ("mergeable", s(&state_str(pr.mergeable))),
         ("merge_state", s(&pr.merge_state)),

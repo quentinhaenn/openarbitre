@@ -421,3 +421,34 @@ fn a_kept_reading_at_its_reset_raises_no_alert_and_live_alerts_list_oldest_first
     let ats: Vec<_> = rows.iter().map(|r| encode(at(r, &["at"]))).collect();
     assert_eq!(ats, [NOW.to_string(), (NOW + 5000).to_string()]);
 }
+
+// ST-165 T-3 red tests: `mode` of `agents.limits.show`, the router's own function.
+
+#[test]
+fn limits_show_names_the_mode_the_router_reads_at_each_threshold() {
+    let seven = |p: f64| rep(None, Some((p, NOW / 1000 + 72 * H)));
+    let cases = [
+        (five(74.9, 3), "normal"),
+        (five(75.0, 3), "economy"),
+        (five(89.9, 3), "economy"),
+        (five(90.0, 3), "reserve"),
+        (seven(80.0), "economy"),
+        (seven(95.0), "reserve"),
+    ];
+    for (i, (report, want)) in cases.iter().enumerate() {
+        let f = fx(&format!("mode-{i}"));
+        ingest(&f, NOW, report, "").unwrap();
+        let shown = show(&f, NOW + 1000);
+        assert_eq!(
+            encode(at(&shown, &["mode"])),
+            format!("\"{want}\""),
+            "{report}"
+        );
+    }
+}
+
+#[test]
+fn limits_show_reads_normal_when_nothing_was_reported() {
+    let f = fx("mode-empty");
+    assert_eq!(encode(at(&show(&f, NOW), &["mode"])), "\"normal\"");
+}
