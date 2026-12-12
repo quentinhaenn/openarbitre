@@ -1,0 +1,76 @@
+{
+  "feature": "ST-166 \u2014 UI contracts and transport (chantier 6)",
+  "started_at": "2026-12-12T00:00:00+00:00",
+  "source": ".ctdd/cadre/refonte-6-epics.md",
+  "cycle": "light",
+  "current_phase": 8,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-166/01_story.md"
+    },
+    "2_specs": {
+      "status": "skipped"
+    },
+    "3_architecture": {
+      "status": "skipped"
+    },
+    "4_devil_advocate": {
+      "status": "skipped"
+    },
+    "5_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-166/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "deferred",
+      "note": "reviews deferred to the grouped ultrareview (pilot, 2026-12-08)"
+    }
+  },
+  "ddd_zone": "std",
+  "plan": {
+    "effort": "size M",
+    "delivery": "T-1 to T-8 in one PR",
+    "watch": "pilot-only list to cross-check with the catalogue"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "call parser, observer, presence header"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "pilot writes"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "input dump and fixture"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "string version, no empty fingerprint"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "validate survives"
+    },
+    "T-6": {
+      "status": "done",
+      "note": "xterm styles undone"
+    },
+    "T-7": {
+      "status": "done",
+      "note": "Google return"
+    },
+    "T-8": {
+      "status": "done",
+      "note": "terminal long poll"
+    }
+  }
+}

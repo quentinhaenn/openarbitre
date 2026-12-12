@@ -5,7 +5,7 @@ import { Button, Card, ChipInput, Field } from '../ui.tsx'
 import { post, pilot, num } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { ENVIRONMENTS, toAccounts, toConnect, usableLogins, type Connect } from '../prs.ts'
-import { canConnect, hoursToMinutes, minutesToHours, shownCalendars, toEnvironments, toGoogle, totalText, type EnvRow, type Google } from '../environments.ts'
+import { canConnect, hoursToMinutes, minutesToHours, resumeEnv, shouldReport, shownCalendars, toEnvironments, toGoogle, totalText, type EnvRow, type Google } from '../environments.ts'
 
 /** gh's web login per environment and its binding (`prs.account.*`, ST-79), moved here from the GitHub section. */
 function useGitHub() {
@@ -58,12 +58,39 @@ function useGitHub() {
 }
 
 /** Google consent per environment: `arbitre.calendar.connect`, then the link while `running`. */
+/** The `at` of the last Google result said in this session (sessionStorage), so a result is said once. */
+const REPORTED = 'arbitre.calendar.reported'
+const lastReported = (): number | undefined => {
+  const v = sessionStorage.getItem(REPORTED)
+  return v ? Number(v) : undefined
+}
+
 function useGoogle() {
   const s = useStore()
   const [env, setEnv] = useState<string | null>(null)
   const [g, setG] = useState<Google | null>(null)
   const [missing, setMissing] = useState<{ env: string; text: string } | null>(null)
   const has = s.can(['arbitre.calendar.connect', 'arbitre.calendar.connection']).real
+  const say = (x: Google, e: string) => {
+    if (x.at !== undefined) sessionStorage.setItem(REPORTED, String(x.at))
+    if (x.state === 'failed') return s.setSay({ ok: false, text: x.reason ?? x.refusal ?? 'The Google connection failed.' })
+    s.setSay({ ok: true, text: `${x.environment ?? e} is ${x.account ?? 'connected'}.` })
+    s.reload()
+  }
+  useEffect(() => {
+    let alive = true
+    void pilot('arbitre.calendar.connection', { input: {} }).catch(() => null).then((r) => {
+      const x = r?.ok ? toGoogle(r.data) : null
+      if (!alive || !x) return
+      setG(x)
+      const e = resumeEnv(x)
+      if (e) return setEnv(e)
+      if (shouldReport(x, lastReported())) say(x, '')
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
   useEffect(() => {
     if (!env) return
     let alive = true
@@ -74,11 +101,7 @@ function useGoogle() {
       setG(x)
       if (x.state === 'running') return
       setEnv(null)
-      if (x.state === 'failed') return s.setSay({ ok: false, text: x.reason ?? x.refusal ?? 'The Google connection failed.' })
-      if (x.state === 'done') {
-        s.setSay({ ok: true, text: `${x.environment ?? env} is ${x.account ?? 'connected'}.` })
-        s.reload()
-      }
+      if (shouldReport(x, lastReported(), true)) say(x, env)
     }
     const t = setInterval(() => void tick(), 1000)
     return () => {

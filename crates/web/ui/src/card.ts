@@ -40,7 +40,7 @@ export type Card = {
   subs: Sub[]
   options: { key: string; label: string }[]
   objects: { kind: string; locator: string }[]
-  fingerprint: string
+  fingerprint?: string
   critical: boolean
   verified: boolean
   /** The session that deposited it (and may have run it); empty when unknown. */
@@ -57,7 +57,7 @@ export type Card = {
   /** Row line of an unknown outcome: the cause and the time. */
   unknownLine?: string
   /** Version of the main object as displayed (sent back with every pilot call). */
-  mainVersion?: number
+  mainVersion?: string
   /** What a production go must be typed with: the target, else the main object's locator. */
   confirmText?: string
 }
@@ -101,6 +101,7 @@ export function toCard(d: Obj): Card | null {
   const options = list(d, 'options').flatMap((o) => (str(o, 'key') && str(o, 'label') ? [{ key: str(o, 'key')!, label: str(o, 'label')! }] : []))
   const objects = list(d, 'objects').flatMap((o) => (str(o, 'kind') && str(o, 'locator') ? [{ kind: str(o, 'kind')!, locator: str(o, 'locator')! }] : []))
   const main = list(d, 'objects')[0]
+  const mainSeen = main ? str(main, 'seen_version') : undefined
   const target = str(d, 'target') || undefined
   const od = d.outcome as Obj | undefined
   const outcome: Outcome | undefined = od && str(od, 'result') && num(od, 'at') !== undefined ? { result: str(od, 'result')!, at: num(od, 'at')!, cause: str(od, 'cause'), code: num(od, 'code') } : undefined
@@ -159,7 +160,7 @@ export function toCard(d: Obj): Card | null {
     subs: list(d, 'subs').flatMap((o) => (str(o, 'text') ? [{ text: str(o, 'text')!, done: o.done === true }] : [])),
     options,
     objects,
-    fingerprint: str(d, 'fingerprint') ?? '',
+    fingerprint: str(d, 'fingerprint'),
     critical: d.critical === true,
     verified: d.verified === true,
     session: str(d, 'session') ?? '',
@@ -170,13 +171,17 @@ export function toCard(d: Obj): Card | null {
     staleInstruction: str(d, 'stale_instruction'),
     modifiedAt,
     deferredUntil: num(d, 'deferred_until'),
-    mainVersion: main && str(main, 'seen_version') && /^\d+$/.test(str(main, 'seen_version')!) ? Number(str(main, 'seen_version')) : undefined,
+    mainVersion: mainSeen && /^\d+$/.test(mainSeen) ? mainSeen : undefined,
     confirmText: target ?? (main ? str(main, 'locator') : undefined),
   }
 }
 
-/** The pilot action and its body for `POST /api/pilot/<name>`; the page adds `confirm` and `proof`. */
-export function pilotCall(c: Card, a: Action, note = ''): { name: string; body: Obj } {
+/** Shown instead of a pilot call the card cannot send (no fingerprint to confirm). */
+export const noVersionSentence = 'This request has no version to confirm: reload.'
+
+/** The pilot action and its body for `POST /api/pilot/<name>`; the page adds `confirm` and `proof`; null without a fingerprint. */
+export function pilotCall(c: Card, a: Action, note = ''): { name: string; body: { input: Obj; seen: { fingerprint: string; version?: string } } } | null {
+  if (!c.fingerprint) return null
   const id = c.id
   const [name, input]: [string, Obj] =
     a.t === 'go'
@@ -194,7 +199,7 @@ export function pilotCall(c: Card, a: Action, note = ''): { name: string; body: 
                 : a.t === 'subAdd'
                   ? ['agents.gesture.sub-add', { id, text: a.text }]
                   : ['arbitre.item.choose', { id, option: a.key }]
-  const seen: Obj = { fingerprint: c.fingerprint }
+  const seen: { fingerprint: string; version?: string } = { fingerprint: c.fingerprint }
   if (c.mainVersion !== undefined) seen.version = c.mainVersion
   return { name, body: { input, seen } }
 }

@@ -46,3 +46,32 @@ test('a bound account with no stored calendar reads primary', () => {
   assert.deepEqual(shownCalendars({ environment: 'personal', calendars: [], connected: false }), [])
   assert.deepEqual(shownCalendars({ environment: 'employer', account: 'a@x.com', calendars: ['t@x.com'], connected: true }), ['t@x.com'])
 })
+
+import { resumeEnv, shouldReport } from './environments.ts'
+
+test('a_running_connection_resumes_its_environment', () => {
+  assert.equal(resumeEnv({ state: 'running', environment: 'employer' }), 'employer')
+})
+
+test('done_failed_and_none_do_not_resume', () => {
+  assert.equal(resumeEnv({ state: 'done', environment: 'employer' }), null)
+  assert.equal(resumeEnv({ state: 'failed', environment: 'employer' }), null)
+  assert.equal(resumeEnv({ state: 'none' }), null)
+  assert.equal(resumeEnv(null), null)
+  assert.equal(resumeEnv({ state: 'running' }), null)
+})
+
+test('a_result_is_reported_once', () => {
+  assert.equal(shouldReport({ state: 'done', at: 1796761335583 }, 1796000000000), true)
+  assert.equal(shouldReport({ state: 'done', at: 1796761335583 }, 1796761335583), false)
+  assert.equal(shouldReport({ state: 'running', at: 1796761335583 }, 1796000000000), false)
+})
+
+test('no_timestamp_is_reported_only_on_the_poll_path', () => {
+  assert.equal(shouldReport({ state: 'done' }, undefined, false), false)
+  assert.equal(shouldReport({ state: 'done' }, undefined, true), true)
+})
+
+test('toGoogle_keeps_the_timestamp', () => {
+  assert.equal(toGoogle({ state: 'done', at: 5 })?.at, 5)
+})

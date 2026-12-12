@@ -1,0 +1,47 @@
+// Inputs the page builds, through its real builders: the source of `ui-inputs.json` (ST-166). Owner-written; a coder never edits it.
+import { declareInput } from './agentSettings.ts'
+import { SYNC_INPUT } from './calendarSync.ts'
+import { pilotCall, toCard, type Action } from './card.ts'
+import { stepCapacity } from './model.ts'
+import { addInput, projectEdit } from './projects.ts'
+import { decideInput } from './progress.ts'
+import { mergeInput } from './prs.ts'
+import { plan, startPlan, type SetupRepo } from './setup.ts'
+import type { Obj } from './api.ts'
+
+export type Pair = { action: string; input: Obj }
+
+const card = toCard({
+  id: 'g1', title: 'Deploy it', form: 'authorize', state: 'waiting', playable: true, verified: true, critical: false,
+  fingerprint: 'fp1', modified_at: 100, command: 'deploy.sh', scope: 'merge', target: 'prod-eu', blockers: [],
+  objects: [{ kind: 'code_review', locator: 'o/r#7', seen_version: '7' }], options: [], steps: [],
+})!
+const actions: Action[] = [{ t: 'go' }, { t: 'withdraw' }, { t: 'done' }, { t: 'defer', minutes: 60 }, { t: 'sendBack' }, { t: 'tick', index: 1, on: true }, { t: 'subAdd', text: 'more' }, { t: 'choose', key: 'a', label: 'A' }]
+const gestures: Pair[] = actions.map((a) => {
+  const c = pilotCall(card, a)!
+  return { action: c.name, input: c.body.input as Obj }
+})
+
+const repo: SetupRepo = {
+  repo: '/r', key: '/r', trusted: false, state: 'none', summary: '', dropped: [],
+  items: [
+    { id: 'k1', kind: 'knowledge', cls: 'trap', text: 'a trap', files: ['a.rs'], state: 'pending', name: '', milestone: '', stories: [] },
+    { id: 'e1', kind: 'epic', cls: '', text: 'Login', files: [], state: 'pending', name: 'login', milestone: 'v1', stories: ['S-1=Form'] },
+  ] as unknown as SetupRepo['items'],
+}
+const setup: Pair[] = [...startPlan('acme', [repo]), ...plan('acme', repo, repo.items, new Set(['k1', 'e1']), {})].map((c) => ({ action: c.action, input: c.input }))
+
+export const CASES: Pair[] = [
+  ...gestures,
+  ...setup,
+  { action: 'agents.role.set', input: declareInput({ role: 'coder', model: 'haiku', effort: 'low' }) },
+  { action: 'plan.add', input: addInput('Write', '30', 'acme') },
+  { action: 'plan.add', input: addInput('Write', '', '') },
+  { action: 'plan.edit', input: projectEdit('i1', 'acme') },
+  { action: 'plan.edit', input: projectEdit('i1', '') },
+  { action: 'plan.capacity.set', input: { minutes: stepCapacity(480, 1) } },
+  { action: 'plan.blocks.preview', input: { ...SYNC_INPUT } },
+  { action: 'plan.blocks.apply', input: { ...SYNC_INPUT } },
+  { action: 'agents.chantier.decide', input: decideInput('c1', 'approve') },
+  { action: 'prs.merge', input: mergeInput('employer', { locator: 'o/r#7', head: 'abc' }, 'Merge', 'msg') },
+]
