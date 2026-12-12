@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useStore } from '../store.tsx'
 import { useRoute } from '../route.ts'
 import { describe, label, note } from '../modules.ts'
-import { Button, Card, ChipInput, ConfirmButton, cx, Field, NotYet, Emblem, Mark } from '../ui.tsx'
+import { Button, Card, ChipInput, ConfirmButton, cx, Field, NotYet } from '../ui.tsx'
 import { Environments } from './Environments.tsx'
 import type { GreyedId } from '../greyed.ts'
 import { hasSecret, pilot, read, type Result } from '../api.ts'
@@ -184,10 +184,8 @@ function Agents() {
 
 function About() {
   return (
-    <Card className="flex flex-col items-center gap-4 px-6 py-10">
-      <Emblem className="w-72" />
-      <Mark name="wordmark" className="h-10 w-44" />
-      <p className="text-xs tracking-wider text-soft uppercase">Software arbitration &amp; invariant engine</p>
+    <Card className="overflow-hidden">
+      <div role="img" aria-label="Anvil: software arbitration and invariant engine" className="banner aspect-video w-full" />
     </Card>
   )
 }

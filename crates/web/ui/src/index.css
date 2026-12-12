@@ -81,6 +81,10 @@ html[data-theme=solarized] {
   --bg: #eee8d5; --surface: #fdf6e3; --sidebar: #eee8d5; --hover: #eae3cc; --track: #ddd6bf; --border: #ddd6bf; --border-strong: #c9c2ab; --card-edge: #ddd6bf; --text: #002b36; --text-secondary: #3b4b50; --logo: #002b36; --action: #175e8c; --action-hover: #12496e; --action-pressed: #0d3854; --focus-ring: #268bd2; --on-action: #fdf6e3; --disabled-bg: #ddd6bf; --disabled-text: #69797f; --nav-active-bg: #ddd6bf; --nav-active-bar: #175e8c; --attention: #735600; --error: #a82420; --success: #4a5c00; --on-status: #fdf6e3;
   --shadow-1: none; --shadow-2: 0 10px 15px -3px rgb(0 0 0/.1); --shadow-3: 0 25px 50px -12px rgb(0 0 0/.25);
 }
+/* About banner: parchment on light themes, navy on dark ones */
+.banner { background: url(/anvil-banner.jpg) center / cover }
+html:is([data-theme=forge], [data-theme=tokyo], [data-theme=dracula]) .banner { background-image: url(/anvil-banner-dark.jpg) }
+
 html[data-font=jetbrains] { --font-sans: "JetBrains Mono", ui-monospace, monospace }
 html[data-font=plex] { --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif }
 html[data-font=system] { --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif }
