@@ -1,12 +1,12 @@
 // The shell: sidebar, top bar, banners, and the prompts that stand between a click and a pilot action.
 import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, FolderPlus, GitPullRequest, Inbox, LayoutGrid, ListChecks, NotebookPen, Settings as Cog, SquareTerminal, TerminalSquare, User, X, XCircle } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { hasSecret, list, str } from './api.ts'
 import { isPinned, subsCount } from './card.ts'
 import { isCaptureKey, NEEDS, toFrictions } from './inbox.ts'
 import { chipText, originNote } from './presence.ts'
 import { href, useRoute, type Page } from './route.ts'
-import { useScope, type EnvFilter } from './scope.ts'
+import { followRoute, useScope, type EnvFilter } from './scope.ts'
 import { Capture, Inbox as InboxScreen } from './screens/Inbox.tsx'
 import { Knowledge } from './screens/Knowledge.tsx'
 import { NewProject } from './screens/NewProject.tsx'
@@ -367,14 +367,10 @@ function ScopeFilter() {
   const project = useRoute().project
   const rows = useProjects().data?.projects
   const env = rows?.find((p) => p.name === project)?.environment
-  const synced = useRef<string | undefined>(undefined)
-  // Opening a project sets the environment filter to the project's, once per project.
+  // Opening a project page sets the project and its environment; leaving it clears the project.
   useEffect(() => {
-    if (!project) synced.current = undefined
-    else if (env && synced.current !== project) {
-      synced.current = project
-      if (env === 'employer' || env === 'personal') dispatch({ type: 'project', project: null, env })
-    }
+    const a = followRoute(scope, project, env)
+    if (a) dispatch(a)
   }, [project, env])
   return (
     <div role="group" aria-label="Filter" className="flex items-center gap-1.5">

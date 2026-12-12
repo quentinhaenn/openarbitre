@@ -12,6 +12,13 @@ export const reduceScope = (s: Scope, a: ScopeAction): Scope => (a.type === 'env
 export const inScope = (s: Scope, item: { env?: string; project?: string }): boolean =>
   (s.env === 'all' || !item.env || item.env === s.env) && (s.project === null || item.project === s.project)
 
+/** What opening or leaving a project page does to the filter: sets project and its environment, or clears the project; null when nothing changes. */
+export const followRoute = (s: Scope, routeProject: string | undefined, env: string | undefined): ScopeAction | null => {
+  if (!routeProject) return s.project === null ? null : { type: 'project', project: null }
+  if (!env || s.project === routeProject) return null
+  return { type: 'project', project: routeProject, ...(env === 'employer' || env === 'personal' ? { env } : {}) }
+}
+
 let state = INITIAL
 const subs = new Set<() => void>()
 const dispatch = (a: ScopeAction) => {
