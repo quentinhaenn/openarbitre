@@ -11,7 +11,7 @@ import { Capture, Inbox as InboxScreen } from './screens/Inbox.tsx'
 import { Knowledge } from './screens/Knowledge.tsx'
 import { NewProject } from './screens/NewProject.tsx'
 import { Cockpit } from './screens/Cockpit.tsx'
-import { Prs } from './screens/Prs.tsx'
+import { Review } from './screens/Review.tsx'
 import { Progress } from './screens/Progress.tsx'
 import { Project } from './screens/Project.tsx'
 import { SessionsScreen } from './screens/Sessions.tsx'
@@ -44,7 +44,7 @@ function Shell() {
   const screen: ReactNode = {
     cockpit: <Cockpit />,
     agenda: <Agenda />,
-    review: <Prs />,
+    review: <Review />,
     roadmap: <Progress />,
     knowledge: <Knowledge />,
     inbox: <InboxScreen />,

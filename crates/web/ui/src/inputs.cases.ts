@@ -6,6 +6,7 @@ import { stepCapacity } from './model.ts'
 import { addInput, projectEdit } from './projects.ts'
 import { decideInput } from './progress.ts'
 import { mergeInput } from './prs.ts'
+import { diffReviewInput } from './review.ts'
 import { plan, startPlan, type SetupRepo } from './setup.ts'
 import type { Obj } from './api.ts'
 
@@ -44,4 +45,6 @@ export const CASES: Pair[] = [
   { action: 'plan.blocks.apply', input: { ...SYNC_INPUT } },
   { action: 'agents.chantier.decide', input: decideInput('c1', 'approve') },
   { action: 'prs.merge', input: mergeInput('employer', { locator: 'o/r#7', head: 'abc' }, 'Merge', 'msg') },
+  { action: 'diff.review', input: diffReviewInput('o/r#7', 'a'.repeat(40), { id: 'd1', digest: '0123456789abcdef' }, 'rejected', 'too risky') },
+  { action: 'diff.review', input: diffReviewInput('o/r#7', 'a'.repeat(40), { id: 'd1', digest: '0123456789abcdef' }, 'accepted') },
 ]
