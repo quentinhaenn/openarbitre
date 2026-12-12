@@ -7,10 +7,10 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use arbitre_core::{
-    ActionDescriptor, ActionError, Author, Context, Property, Schema, Store, Value,
+    ActionDescriptor, ActionError, Author, Context, LocalBoxFuture, Property, Schema, Store, Value,
 };
 
-use crate::agenda::{Agenda, AgendaError, OwnBlock};
+use crate::agenda::{Agenda, AgendaError, Block, Event, OwnBlock, Patch};
 use crate::blocksync::apply;
 use crate::day;
 use crate::dayplan::{ENVIRONMENTS, count};
@@ -92,6 +92,47 @@ fn environment_of(
     }
 }
 
+/// The agenda read live (a write checks the real calendar, not the snapshot).
+struct Live<'a>(&'a dyn Agenda);
+
+impl Agenda for Live<'_> {
+    fn connected(&self) -> bool {
+        self.0.connected()
+    }
+    fn writable(&self, environment: &str) -> bool {
+        self.0.writable(environment)
+    }
+    fn kind(&self, environment: &str) -> &'static str {
+        self.0.kind(environment)
+    }
+    fn account(&self) -> String {
+        self.0.account()
+    }
+    fn events(&self, from: i64, to: i64) -> LocalBoxFuture<'_, Result<Vec<Event>, AgendaError>> {
+        self.0.events(from, to)
+    }
+    fn own_blocks(
+        &self,
+        from: i64,
+        to: i64,
+    ) -> LocalBoxFuture<'_, Result<Vec<OwnBlock>, AgendaError>> {
+        self.0.own_blocks(from, to)
+    }
+    fn create<'a>(&'a self, b: &'a Block) -> LocalBoxFuture<'a, Result<String, AgendaError>> {
+        self.0.create(b)
+    }
+    fn update<'a>(
+        &'a self,
+        id: &'a str,
+        p: &'a Patch,
+    ) -> LocalBoxFuture<'a, Result<(), AgendaError>> {
+        self.0.update(id, p)
+    }
+    fn delete<'a>(&'a self, id: &'a str) -> LocalBoxFuture<'a, Result<(), AgendaError>> {
+        self.0.delete(id)
+    }
+}
+
 /// Preview (`apply` false) or write of the blocks drawn for the window.
 pub(crate) async fn run<S: Store>(
     input: &Value,
@@ -125,7 +166,7 @@ pub(crate) async fn run<S: Store>(
         source,
         tz,
         ..
-    } = prepare(input, ctx, Some(agenda)).await?;
+    } = prepare(input, ctx, Some(&Live(agenda))).await?;
     if source != "read" {
         return Err(refusal(
             source,

@@ -163,7 +163,7 @@ fn write_binding(env: &Env<'_>, name: &str, b: &Binding) -> Result<(), ActionErr
         field("calendars", &calendars),
     ];
     block_on(view(env).apply(&changes))?.map_err(map_apply)?;
-    Ok(())
+    crate::modules::calendar_snapshot::forget(env)
 }
 
 /// Accounts connected on this device.

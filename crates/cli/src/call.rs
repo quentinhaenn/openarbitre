@@ -92,6 +92,7 @@ pub(crate) fn execute(
         "arbitre.calendar.connect"
             | "arbitre.calendar.disconnect"
             | "calendar.refresh"
+            | "plan.calendar.refresh"
             | "plan.blocks.apply"
             | "prs.account.connect"
             | "prs.merge"
@@ -117,6 +118,7 @@ pub(crate) fn execute(
         }
         Some(m) => {
             let input = modules::with_declared(&action.name, input, store);
+            let input = modules::calendar_snapshot::with_max_age(&action.name, input, store);
             let projects = projects_of(m.id(), store);
             let ctx = Context {
                 projects: &projects,

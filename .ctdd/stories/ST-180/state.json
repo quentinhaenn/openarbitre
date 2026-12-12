@@ -1,13 +1,13 @@
 {
-  "feature": "ST-180 \u2014 calendar snapshot (chantier 6b)",
+  "feature": "ST-180 — calendar snapshot (chantier 6b)",
   "started_at": "2026-12-12T00:00:00+00:00",
   "source": "epic .ctdd/cadre/refonte-6b-epics.md",
   "cycle": "light",
-  "current_phase": 7,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
-      "file": ".ctdd/stories/ST-178/01_story.md"
+      "file": ".ctdd/stories/ST-180/01_story.md"
     },
     "2_specs": {
       "status": "skipped"
@@ -20,13 +20,13 @@
     },
     "5_plan": {
       "status": "done",
-      "file": ".ctdd/stories/ST-178/04_plan.md"
+      "file": ".ctdd/stories/ST-180/04_plan.md"
     },
     "6_skeleton": {
       "status": "done"
     },
     "7_implementation": {
-      "status": "todo"
+      "status": "done"
     },
     "8_review": {
       "status": "deferred",
@@ -36,29 +36,29 @@
   "ddd_zone": "gen",
   "tasks": {
     "T-1": {
-      "status": "todo",
+      "status": "done",
       "note": "calsnap encode/decode/window",
-      "at": "2026-12-12T14:00:00Z"
+      "at": "2026-12-12T15:00:00Z"
     },
     "T-2": {
-      "status": "todo",
+      "status": "done",
       "note": "reads through the snapshot, apply/preview live",
-      "at": "2026-12-12T14:00:00Z"
+      "at": "2026-12-12T15:00:00Z"
     },
     "T-3": {
-      "status": "todo",
+      "status": "done",
       "note": "refresh, version, apply hook",
-      "at": "2026-12-12T14:00:00Z"
+      "at": "2026-12-12T15:00:00Z"
     },
     "T-4": {
-      "status": "todo",
+      "status": "done",
       "note": "forget on binding change",
-      "at": "2026-12-12T14:00:00Z"
+      "at": "2026-12-12T15:00:00Z"
     },
     "T-5": {
-      "status": "todo",
+      "status": "done",
       "note": "max_age injection, sandbox cut",
-      "at": "2026-12-12T14:00:00Z"
+      "at": "2026-12-12T15:00:00Z"
     }
   }
 }

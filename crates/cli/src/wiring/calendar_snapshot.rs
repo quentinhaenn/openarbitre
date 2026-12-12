@@ -11,12 +11,17 @@ use arbitre_core::{
 };
 use arbitre_plan::Plan;
 use arbitre_plan::agenda::Agenda;
+use arbitre_plan::calsnap;
 
-use super::foundation::{Env, action, mutating, prop, string};
+use super::foundation::{Env, action, mutating, object, prop, string};
+use super::snapshot::{self, Req};
 use crate::serve::refresh::{FLIGHTS, Flights};
+use crate::store::{block_on, wait};
 
 pub const REFRESH: &str = "plan.calendar.refresh";
 pub const VERSION: &str = "plan.calendar.version";
+
+const DEFAULT_MAX_AGE: u64 = 120_000;
 
 /// The plan module with the calendar snapshot actions; `agenda` is the one `plan` reads.
 pub struct PlanCalendar {
@@ -42,32 +47,90 @@ impl PlanCalendar {
     /// Fetches the window and writes the snapshot; skipped under `max_age` unless `force`.
     fn refresh<S: Store>(
         &self,
-        _input: &Value,
-        _ctx: &Context<'_, S>,
-        _force: bool,
+        input: &Value,
+        ctx: &Context<'_, S>,
+        force: bool,
     ) -> Result<Value, ActionError> {
-        let _ = (&self.agenda, self.flights);
-        todo!("ST-180 T-3")
+        let Some(agenda) = self.agenda.as_ref().filter(|a| a.connected()) else {
+            return Ok(object([
+                ("ran", Value::Bool(false)),
+                ("wrote", Value::Bool(false)),
+                ("revision", Value::Int(0)),
+                ("fetched_at", Value::Int(0)),
+                ("status", Value::Str("none".into())),
+            ]));
+        };
+        let max_age = match input {
+            Value::Object(o) => match o.get("max_age") {
+                Some(Value::Int(n)) if *n >= 0 => *n as u64,
+                _ => DEFAULT_MAX_AGE,
+            },
+            _ => DEFAULT_MAX_AGE,
+        };
+        let account = agenda.account();
+        let req = Req {
+            action: REFRESH,
+            environment: calsnap::KEY,
+            account: &account,
+            now: ctx.clock.now(),
+            max_age,
+            force,
+        };
+        let answer = snapshot::refresh(&ctx.store, self.flights, &req, || {
+            let (from, to) = calsnap::window(ctx.clock).ok_or("no calendar window")?;
+            let events = block_on(agenda.events(from, to))
+                .map_err(|_| "calendar read pending".to_string())?
+                .map_err(|e| e.id().to_string())?;
+            Ok(calsnap::encode(&events))
+        })?;
+        Ok(renamed(answer))
     }
 
     /// Versions and times of the stored snapshot; never reads the calendar.
-    fn version<S: Store>(&self, _ctx: &Context<'_, S>) -> Result<Value, ActionError> {
-        todo!("ST-180 T-3")
+    fn version<S: Store>(&self, ctx: &Context<'_, S>) -> Result<Value, ActionError> {
+        let agenda = self.agenda.as_ref().filter(|a| a.connected());
+        let snap = match agenda {
+            Some(a) => snapshot::read(&ctx.store, calsnap::KEY, &a.account())?,
+            None => None,
+        };
+        let seen = match (agenda, &snap) {
+            (None, _) => "none",
+            (_, None) => "empty",
+            _ => "read",
+        };
+        let (version, fetched_at, status) = snap.map_or((0, 0, "never".to_string()), |s| {
+            (s.version, s.fetched_at, s.status)
+        });
+        Ok(object([
+            ("revision", Value::Int(version as i64)),
+            ("fetched_at", Value::Int(fetched_at as i64)),
+            ("status", Value::Str(status)),
+            ("agenda", Value::Str(seen.into())),
+        ]))
     }
 }
 
 /// Drops the stored snapshot (account connected, disconnected, calendars changed).
-pub(crate) fn forget(_env: &Env<'_>) -> Result<(), ActionError> {
-    todo!("ST-180 T-4")
+pub(crate) fn forget(env: &Env<'_>) -> Result<(), ActionError> {
+    let view = ModuleStore::new(env.store, "plan", env.author, env.clock);
+    snapshot::remove(&view, calsnap::KEY)
 }
 
 /// `input` of `name` with the pilot's `snapshot.max_age` (ms) as `max_age`; other actions pass.
-pub(crate) fn with_max_age(
-    _name: &str,
-    _input: Value,
-    _store: &arbitre_sqlite::SqliteStore,
-) -> Value {
-    todo!("ST-180 T-5")
+pub(crate) fn with_max_age(name: &str, input: Value, store: &arbitre_sqlite::SqliteStore) -> Value {
+    if name != REFRESH {
+        return input;
+    }
+    let clock = arbitre_core::SimClock::new(0);
+    let view = ModuleStore::new(store, "arbitre", arbitre_core::Author::System, &clock);
+    let st = wait(view.state("settings", "pilot")).ok().flatten();
+    let ms = snapshot::max_age_ms(|k| st.as_ref().and_then(|s| s.text(k)));
+    let mut o = match input {
+        Value::Object(o) => o,
+        _ => Default::default(),
+    };
+    o.insert("max_age".into(), Value::Int(ms as i64));
+    Value::Object(o)
 }
 
 fn snapshot_out() -> Vec<arbitre_core::Property> {
@@ -76,7 +139,7 @@ fn snapshot_out() -> Vec<arbitre_core::Property> {
         maximum: None,
     };
     vec![
-        prop("version", "Rises when the events change.", true, int()),
+        prop("revision", "Rises when the events change.", true, int()),
         prop(
             "fetched_at",
             "Last good fetch, ms; 0 when none.",
@@ -91,14 +154,13 @@ fn descriptors() -> Vec<ActionDescriptor> {
     let mut refreshed = snapshot_out();
     refreshed.push(prop("ran", "A fetch was made.", true, Schema::Boolean));
     refreshed.push(prop("wrote", "The record changed.", true, Schema::Boolean));
-    let force = prop("force", "Fetch even when fresh.", false, Schema::Boolean);
     let mut version = snapshot_out();
     version.push(prop("agenda", "none, empty or read.", true, string(None)));
     vec![
         mutating(action(
             REFRESH,
             "Reads the calendar window (yesterday to 14 days on) and stores it; skipped when fresh.",
-            vec![force],
+            vec![],
             refreshed,
         )),
         action(
@@ -133,6 +195,11 @@ impl<S: Store> Module<S> for PlanCalendar {
                 Box::pin(async move { self.refresh(&input, ctx, force) })
             }
             VERSION => Box::pin(async move { self.version(ctx) }),
+            "plan.blocks.apply" => Box::pin(async move {
+                let out = self.plan.execute(action, input, ctx).await;
+                let _ = self.refresh(&Value::Object(Default::default()), ctx, true);
+                out
+            }),
             _ => self.plan.execute(action, input, ctx),
         }
     }
@@ -149,3 +216,14 @@ impl<S: Store> Module<S> for PlanCalendar {
 #[cfg(test)]
 #[path = "calendar_snapshot_tests.rs"]
 mod tests;
+
+/// `version` is a reserved output name of the catalogue: the answer carries `revision`.
+fn renamed(answer: Value) -> Value {
+    let Value::Object(mut o) = answer else {
+        return answer;
+    };
+    if let Some(v) = o.remove("version") {
+        o.insert("revision".into(), v);
+    }
+    Value::Object(o)
+}
