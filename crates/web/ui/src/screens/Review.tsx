@@ -11,6 +11,7 @@ import { useScope } from '../scope.ts'
 import { setSelection } from '../selection.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, Empty, Loading, ModuleOff } from '../ui.tsx'
+import { ComputeSummary } from './ComputeSummary.tsx'
 
 const STATE_ICON = { open: [GitPullRequest, 'text-emerald-700'], draft: [GitPullRequestDraft, 'text-zinc-600'], merged: [GitMerge, 'text-indigo-700'], closed: [GitPullRequestClosed, 'text-rose-700'] } as const
 const CHECK_ICON = { pass: [CheckCircle2, 'text-emerald-700'], fail: [XCircle, 'text-rose-700'], running: [CircleDashed, 'text-amber-700'], none: [CircleDashed, 'text-zinc-500'] } as const
@@ -205,6 +206,7 @@ function Detail({ pr, old, onMerged }: { pr: ReviewRow; old: boolean; onMerged: 
       </div>
       {!canSummary && <p className="text-[13px] text-zinc-700">Decision check not available yet.</p>}
       {rv?.kind === 'absent' && <p className="text-[13px] text-zinc-700">Decisions: not computed yet.</p>}
+      {rv?.kind === 'absent' && <ComputeSummary pr={pr.locator} head={pr.head} onDone={() => setN((x) => x + 1)} />}
       {rv?.kind === 'too_large' && <p className="text-[13px] text-zinc-700">Change too large to list its decisions.</p>}
       {banner && <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-900 ring-1 ring-amber-300">{banner}</p>}
       <ul className="space-y-3">

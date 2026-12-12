@@ -1,6 +1,6 @@
 // The shell: sidebar, top bar, banners, and the prompts that stand between a click and a pilot action.
 import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, FolderPlus, GitPullRequest, Inbox, LayoutGrid, ListChecks, NotebookPen, Settings as Cog, SquareTerminal, TerminalSquare, User, X, XCircle } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { hasSecret, list, str } from './api.ts'
 import { isPinned, subsCount } from './card.ts'
 import { isCaptureKey, NEEDS, toFrictions } from './inbox.ts'
@@ -364,6 +364,18 @@ const PILLS: [EnvFilter, string, string][] = [
 /** The global environment pills and the project chip (a click clears it). */
 function ScopeFilter() {
   const [scope, dispatch] = useScope()
+  const project = useRoute().project
+  const rows = useProjects().data?.projects
+  const env = rows?.find((p) => p.name === project)?.environment
+  const synced = useRef<string | undefined>(undefined)
+  // Opening a project sets the environment filter to the project's, once per project.
+  useEffect(() => {
+    if (!project) synced.current = undefined
+    else if (env && synced.current !== project) {
+      synced.current = project
+      if (env === 'employer' || env === 'personal') dispatch({ type: 'project', project: null, env })
+    }
+  }, [project, env])
   return (
     <div role="group" aria-label="Filter" className="flex items-center gap-1.5">
       {PILLS.map(([id, label, on]) => (
@@ -382,8 +394,8 @@ function ScopeFilter() {
 }
 
 const MODE_TONE = { ok: 'text-zinc-700 ring-zinc-300', warn: 'bg-amber-50 text-amber-900 ring-amber-300', crit: 'bg-rose-50 text-rose-900 ring-rose-300' } as const
-const ModeWord = ({ mode }: { mode: { label: string; tone: keyof typeof MODE_TONE } }) => (
-  <span title="Quota mode" className={cx('flex h-7 items-center rounded-full px-2.5 text-xs font-medium whitespace-nowrap ring-1', MODE_TONE[mode.tone])}>{mode.label}</span>
+const ModeWord = ({ mode }: { mode: { label: string; tone: keyof typeof MODE_TONE; hint: string } }) => (
+  <span title={`Quota mode (from the highest of the 5-hour and 7-day usage). ${mode.hint}`} className={cx('flex h-7 items-center rounded-full px-2.5 text-xs font-medium whitespace-nowrap ring-1', MODE_TONE[mode.tone])}>Quota: {mode.label.toLowerCase()}</span>
 )
 
 /** The Projects view: every project, and New project. */

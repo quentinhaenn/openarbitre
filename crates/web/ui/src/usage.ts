@@ -17,12 +17,12 @@ export type WindowView = {
   level: 'normal' | 'high'
 }
 export type AlertView = { key: string; text: string }
-export type ModeView = { id: 'normal' | 'economy' | 'reserve'; label: string; tone: 'ok' | 'warn' | 'crit' }
+export type ModeView = { id: 'normal' | 'economy' | 'reserve'; label: string; tone: 'ok' | 'warn' | 'crit'; hint: string }
 export type UsageView = { five_hour: WindowView; seven_day: WindowView; alerts: AlertView[]; mode?: ModeView }
 const MODES: Record<string, ModeView> = {
-  normal: { id: 'normal', label: 'Normal', tone: 'ok' },
-  economy: { id: 'economy', label: 'Economy', tone: 'warn' },
-  reserve: { id: 'reserve', label: 'Reserve', tone: 'crit' },
+  normal: { id: 'normal', label: 'Normal', tone: 'ok', hint: 'Normal: usage is below 75 % of the 5-hour and 7-day limits; agents launch as usual.' },
+  economy: { id: 'economy', label: 'Economy', tone: 'warn', hint: 'Economy: usage is 75 % or more; closed codeur tasks drop to the cheapest tier, and background roles (setup, inbox triage) do not launch. Your own gestures still run.' },
+  reserve: { id: 'reserve', label: 'Reserve', tone: 'crit', hint: 'Reserve: usage is 90 % or more; no agent launches on its own, only your own gestures run, to keep the last of the quota for you.' },
 }
 
 const two = (n: number) => String(n).padStart(2, '0')
