@@ -17,7 +17,13 @@ export type WindowView = {
   level: 'normal' | 'high'
 }
 export type AlertView = { key: string; text: string }
-export type UsageView = { five_hour: WindowView; seven_day: WindowView; alerts: AlertView[] }
+export type ModeView = { id: 'normal' | 'economy' | 'reserve'; label: string; tone: 'ok' | 'warn' | 'crit' }
+export type UsageView = { five_hour: WindowView; seven_day: WindowView; alerts: AlertView[]; mode?: ModeView }
+const MODES: Record<string, ModeView> = {
+  normal: { id: 'normal', label: 'Normal', tone: 'ok' },
+  economy: { id: 'economy', label: 'Economy', tone: 'warn' },
+  reserve: { id: 'reserve', label: 'Reserve', tone: 'crit' },
+}
 
 const two = (n: number) => String(n).padStart(2, '0')
 
@@ -67,7 +73,8 @@ export function usageView(data: Obj, nowMs: number): UsageView {
     if (resets === undefined || pct === undefined || resets <= nowMs) return []
     return [{ key: String(resets), text: `5-hour usage reached ${pct} %: sessions may stop at the limit. It resets ${resetTime(resets, nowMs)}.` }]
   })
-  return { five_hour: windowView(g.five_hour, nowMs), seven_day: windowView(g.seven_day, nowMs), alerts }
+  const mode = typeof data.mode === 'string' && Object.hasOwn(MODES, data.mode) ? MODES[data.mode] : undefined
+  return { five_hour: windowView(g.five_hour, nowMs), seven_day: windowView(g.seven_day, nowMs), alerts, ...(mode ? { mode: { ...mode } } : {}) }
 }
 
 /** The overview sub-line for the sessions at a limit hit; none at 0 or when unreadable. */

@@ -25,7 +25,7 @@ type Filter = keyof typeof FILTERS
 export function Row({ c, rank, project, basis }: { c: RequestCard; rank: number; project?: string; basis?: Basis }) {
   const s = useStore()
   const stale = c.state === 'stale'
-  const open = () => go({ page: 'needs', g: c.id })
+  const open = () => go({ page: 'cockpit', g: c.id })
   const verb = rowVerb(c)
   return (
     <div
@@ -91,7 +91,7 @@ export function Pinned({ cards }: { cards: RequestCard[] }) {
           const { done, total } = subsCount(c)
           return (
             <li key={c.id}>
-              <button className="flex w-full cursor-pointer items-center gap-4 px-4 py-3 text-left hover:bg-zinc-50" onClick={() => go({ page: 'needs', g: c.id })}>
+              <button className="flex w-full cursor-pointer items-center gap-4 px-4 py-3 text-left hover:bg-zinc-50" onClick={() => go({ page: 'cockpit', g: c.id })}>
                 <span className="min-w-0 flex-1 truncate font-medium">{c.title}</span>
                 <span className="h-1.5 w-24 overflow-hidden rounded-full bg-zinc-100" aria-hidden><span className="block h-full bg-indigo-600" style={{ width: `${(done / total) * 100}%` }} /></span>
                 <span className="w-10 text-right text-xs text-zinc-700 tabular-nums">{done}/{total}</span>
@@ -188,7 +188,7 @@ export function Needs() {
             {recent.map((c) => (
               <li key={c.id} className="flex items-center gap-3 px-4 py-2.5">
                 <CheckCircle2 className="size-4 text-zinc-500" aria-hidden />
-                <button className="flex-1 cursor-pointer text-left text-zinc-800 hover:underline" onClick={() => go({ page: 'needs', g: c.id })}>{c.title}</button>
+                <button className="flex-1 cursor-pointer text-left text-zinc-800 hover:underline" onClick={() => go({ page: 'cockpit', g: c.id })}>{c.title}</button>
                 <span className="text-xs text-zinc-600">{c.status}</span>
               </li>
             ))}

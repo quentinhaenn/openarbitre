@@ -160,5 +160,5 @@ export const answerWait = (offered: boolean, open: boolean | undefined): string 
   !offered ? 'This server cannot take answers yet.' : open ? null : 'Open the Touch ID window to answer: only you may decide this.'
 
 /** Where an agent item of the list leads: memory groups to Knowledge, phase decisions to Progress, any other to its request (ST-69 A-2). */
-export const requestLink = (id: string): { page: 'knowledge' | 'progress' | 'needs'; g?: string } =>
-  id.startsWith('mg-') ? { page: 'knowledge' } : /^(ph|cl)-/.test(id) ? { page: 'progress' } : { page: 'needs', g: id }
+export const requestLink = (id: string): { page: 'knowledge' | 'roadmap' | 'cockpit'; g?: string } =>
+  id.startsWith('mg-') ? { page: 'knowledge' } : /^(ph|cl)-/.test(id) ? { page: 'roadmap' } : { page: 'cockpit', g: id }

@@ -14,6 +14,7 @@ export type Pr = {
   headRef: string
   head: string
   draft: boolean
+  reviewRequested: boolean
   crossRepo: boolean
   checks: CheckState
   items: { name: string; state: string }[]
@@ -46,6 +47,7 @@ export function toPrList(d: Obj): PrList | null {
         headRef: str(o, 'head_ref') ?? '',
         head,
         draft: o.draft === true,
+        reviewRequested: o.review_requested === true,
         crossRepo: o.cross_repo === true,
         checks: CHECKS.find((c) => c === str(o, 'checks')) ?? 'none',
         items: list(o, 'items').map((c) => ({ name: str(c, 'name') ?? '', state: str(c, 'state') ?? 'none' })),

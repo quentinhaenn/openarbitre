@@ -26,7 +26,7 @@ function RemoveProject({ name }: { name: string }) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-[13px]">
       <span>Removes only the project from this app. Files on disk, notes and epics are kept; requests and sessions become unassigned.</span>
-      <Button size="sm" v="danger" onClick={() => void setting('arbitre.memory.project.remove', { name }).then((ok) => ok && go({ page: 'overview' }))}>Confirm removal</Button>
+      <Button size="sm" v="danger" onClick={() => void setting('arbitre.memory.project.remove', { name }).then((ok) => ok && go({ page: 'projects' }))}>Confirm removal</Button>
       <Button size="sm" onClick={() => setSure(false)}>Cancel</Button>
     </div>
   )
@@ -126,7 +126,7 @@ export function Project() {
               <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
                 {prs.map((p) => (
                   <li key={p.locator} className="px-4 py-2.5">
-                    <a className="block truncate font-medium hover:underline" href={href({ page: 'prs', project: name })}>{p.title}</a>
+                    <a className="block truncate font-medium hover:underline" href={href({ page: 'review', project: name })}>{p.title}</a>
                     <span className="block truncate text-xs text-zinc-600">{locatorText(p.locator)} · {roleWords(p.roles)}{p.draft && ' · Draft'}</span>
                   </li>
                 ))}

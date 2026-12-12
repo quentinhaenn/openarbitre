@@ -313,7 +313,7 @@ function PanelOf({ environment, pr, list: l, sessions, at, onClose }: { environm
         )}
         <div className="flex flex-wrap items-center gap-2">
           {req ? (
-            <Button v="primary" onClick={() => go({ page: 'needs', g: req.id })}><Bot className="size-4" aria-hidden />Open the agent’s request</Button>
+            <Button v="primary" onClick={() => go({ page: 'cockpit', g: req.id })}><Bot className="size-4" aria-hidden />Open the agent’s request</Button>
           ) : (
             <>
               <Button v="primary" disabled={!!off} title={off ?? undefined} onClick={() => (ask ? setAsking(true) : void merge())}><GitMerge className="size-4" aria-hidden />Merge now</Button>
