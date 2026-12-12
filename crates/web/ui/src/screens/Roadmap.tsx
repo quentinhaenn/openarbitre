@@ -8,13 +8,15 @@ import { href, useRoute } from '../route.ts'
 import { inScope, useScope } from '../scope.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Card, cx, Empty, Loading } from '../ui.tsx'
+import { EpicsView, useEpics } from './Epics.tsx'
 import { Laws } from './Laws.tsx'
+import { Milestones } from './Milestones.tsx'
 import { RoadmapGantt } from './RoadmapGantt.tsx'
 import { StoryPage, SummaryBar, useStories } from './Story.tsx'
 
 const SESSIONS = 'agents.session.list'
 const SEG = { done: 'bg-emerald-500', current: 'bg-indigo-500', todo: 'bg-zinc-200' }
-const TABS = [['left', "What's left"], ['gantt', 'Gantt'], ['laws', 'Laws']] as const
+const TABS = [['left', "What's left"], ['epics', 'Epics'], ['gantt', 'Gantt'], ['laws', 'Laws']] as const
 
 /** What's left: the stories of the global scope as cards with an 8-phase bar and the tier of their live session. */
 function WhatsLeft() {
@@ -62,6 +64,13 @@ function WhatsLeft() {
   )
 }
 
+function EpicsTab() {
+  const epics = useEpics()
+  const projects = useProjects().data?.projects ?? []
+  if (!epics) return <Loading />
+  return epics.epics.length || epics.unreadable.length ? <EpicsView epics={epics} projects={projects} /> : <Empty title="No epic declared yet" sub="Orchestrating sessions declare them." />
+}
+
 export function Roadmap() {
   const r = useRoute()
   const { catalogue } = useStore()
@@ -81,7 +90,7 @@ export function Roadmap() {
           ))}
         </div>
       </div>
-      {tab === 'left' ? <WhatsLeft /> : tab === 'gantt' ? <RoadmapGantt /> : <Laws />}
+      {tab === 'left' ? <><WhatsLeft /><Milestones /></> : tab === 'epics' ? <EpicsTab /> : tab === 'gantt' ? <RoadmapGantt /> : <Laws />}
     </div>
   )
 }
