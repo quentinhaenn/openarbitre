@@ -17,10 +17,6 @@ export const prState = (p: { state: string; draft: boolean }): 'open' | 'draft' 
 
 export const checkKind = (c: CheckState): 'pass' | 'fail' | 'running' | 'none' => ({ success: 'pass', failure: 'fail', pending: 'running', none: 'none' } as const)[c]
 
-const cache = new Map<string, PrList>()
-export const remember = (environment: string, l: PrList) => void cache.set(environment, l)
-export const recall = (environment: string): PrList | null => cache.get(environment) ?? null
-
 /** The list to show after a read: the new one, else the last known marked old. */
 export const nextList = (last: PrList | null, read: PrList | null): { list: PrList | null; old: boolean } =>
   read ? { list: read, old: false } : { list: last, old: last !== null }

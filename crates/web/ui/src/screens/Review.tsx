@@ -1,15 +1,16 @@
 import { AlertTriangle, Bot, ChevronRight, CheckCircle2, CircleDashed, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, XCircle } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { list, read, str } from '../api.ts'
 import { toSession } from '../model.ts'
 import { go } from '../route.ts'
 import { outcomeLine } from '../card.ts'
-import { agentRequest, confirmText, defaultTitle, footerText, holder, ENVIRONMENTS, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, toAccounts, toPrList, checksWords, COVERAGE_WORDS, RISK_WORDS, type PrList } from '../prs.ts'
-import { checkKind, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, nextList, prState, reasonError, recall, remember, reviewRows, ruleCoverage, staleBanner, toReview, type RDecision, type Review as Rv, type ReviewRow } from '../review.ts'
+import { agentRequest, confirmText, defaultTitle, footerText, holder, ENVIRONMENTS, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, checksWords, COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
+import { checkKind, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, prState, reasonError, reviewRows, ruleCoverage, staleBanner, toReview, type RDecision, type Review as Rv, type ReviewRow } from '../review.ts'
 import { ageWords, rowKey, toggleOpen } from '../review.ts'
 import { useScope } from '../scope.ts'
 import { setSelection } from '../selection.ts'
-import { useProjects, useRead, useStore } from '../store.tsx'
+import { PR_NEEDS, snapshotLabel } from '../snapshot.ts'
+import { usePrSnapshots, useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, Empty, Loading, ModuleOff } from '../ui.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
 
@@ -17,57 +18,39 @@ const STATE_ICON = { open: [GitPullRequest, 'text-emerald-700'], draft: [GitPull
 const CHECK_ICON = { pass: [CheckCircle2, 'text-emerald-700'], fail: [XCircle, 'text-rose-700'], running: [CircleDashed, 'text-amber-700'], none: [CircleDashed, 'text-zinc-500'] } as const
 const REVIEW_TONE = { accepted: 'bg-emerald-50 text-emerald-900', rejected: 'bg-rose-50 text-rose-900', to_review: 'bg-zinc-100 text-zinc-800' }
 
-/** One environment's list: last known at once, refreshed every 60 s, kept (marked old) when a read fails. */
-function useEnvList(environment: string, enabled: boolean) {
-  const [s, setS] = useState<{ list: PrList | null; old: boolean; error: string }>({ list: recall(environment), old: false, error: '' })
-  const [n, setN] = useState(0)
-  useEffect(() => {
-    const t = setInterval(() => setN((x) => x + 1), 60_000)
-    return () => clearInterval(t)
-  }, [])
-  useEffect(() => {
-    if (!enabled) return
-    let alive = true
-    read('prs.list', { environment })
-      .then((r) => {
-        if (!alive) return
-        const l = r.ok ? toPrList(r.data) : null
-        if (l) remember(environment, l)
-        setS((o) => ({ ...nextList(o.list, l), error: l ? '' : r.ok ? 'The server answered something this page does not understand.' : outcomeLine(r).text }))
-      })
-      .catch(() => alive && setS((o) => ({ ...nextList(o.list, null), error: 'The server cannot be reached.' })))
-    return () => {
-      alive = false
-    }
-  }, [environment, enabled, n])
-  return { ...s, refresh: useCallback(() => setN((x) => x + 1), []) }
-}
-
 export function Review() {
   const st = useStore()
-  const real = st.can(['prs.list', 'prs.account.list', 'prs.merge']).real
-  const accounts = useRead('prs.account.list')
-  const logins = accounts?.ok ? toAccounts(accounts.data) : {}
+  const real = st.can([...PR_NEEDS, 'prs.merge']).real
+  const { envs, now, answered } = usePrSnapshots()
   const projects = useProjects()
   const [scope] = useScope()
   const [openKey, setOpenKey] = useState<string | null>(null)
-  const lists = ENVIRONMENTS.map((e) => ({ e, l: useEnvList(e, real && !!logins[e]) })) // eslint-disable-line react-hooks/rules-of-hooks
-  const shown = reviewRows(lists.flatMap((x) => (x.l.list ? [x.l.list] : [])), scope, (p) => projects.data?.projects.find((q) => q.name === p)?.repos ?? [])
-  const old = lists.some((x) => x.l.old)
-  const error = lists.find((x) => x.l.old)?.l.error ?? ''
+  // open each environment on mount and when its controller appears
+  const opens = ENVIRONMENTS.map((e) => envs.find((x) => x.environment === e)?.open)
+  useEffect(() => opens.forEach((open) => void open?.()), opens) // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = reviewRows(envs.flatMap((x) => x.state.list ?? []), scope, (p) => projects.data?.projects.find((q) => q.name === p)?.repos ?? [])
+  const old = envs.some((x) => x.state.old)
+  const refreshing = envs.some((x) => x.state.refreshing)
+  const problems = [...new Set(envs.flatMap((x) => [x.state.refreshError, x.state.old ? x.state.error : '']).filter(Boolean))]
+  const problem = problems.map((t) => (/[.!?]$/.test(t) ? t : `${t}.`)).join(' ')
+  const loading = !answered || (shown.length === 0 && (refreshing || envs.some((x) => !x.state.list && !x.state.error)))
   if (!real) return <Card className="px-5 py-5"><ModuleOff module="prs" /></Card>
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Review</h1>
-      {old && (
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">Review</h1>
+        <Button size="sm" disabled={refreshing} onClick={() => envs.forEach((x) => void x.refresh())}>Refresh</Button>
+        {envs.map((x) => x.state.meta && <span key={x.environment} className="text-xs text-zinc-600">{x.environment}: {snapshotLabel(x.state.meta, now)}</span>)}
+      </div>
+      {(old || problem) && (
         <p role="alert" className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
           <AlertTriangle className="size-4" aria-hidden />
-          {error} This list is old: Merge is off until a read succeeds.
+          {problem}{old && ' This list is old: Merge is off until a refresh succeeds.'}
         </p>
       )}
       <Card>
-        {!accounts || (lists.some((x) => !x.l.list && !x.l.old && logins[x.e]) && shown.length === 0) ? <Loading /> : shown.length === 0 ? (
-          <Empty icon={GitPullRequest} title="Nothing to review here" sub={Object.keys(logins).length === 0 ? 'No GitHub account is set: add one in Environments.' : 'No pull request matches the scope.'} />
+        {loading ? <Loading /> : shown.length === 0 ? (
+          <Empty icon={GitPullRequest} title="Nothing to review here" sub={envs.length === 0 ? 'No GitHub account is set: add one in Environments.' : 'No pull request matches the scope.'} />
         ) : (
           <ul className="divide-y divide-zinc-100">
             {shown.map((p) => {
@@ -76,7 +59,7 @@ export function Review() {
               return (
                 <li key={key}>
                   <Row p={p} on={on} onPick={() => setOpenKey(toggleOpen(openKey, key))} />
-                  {on && <Detail pr={p} old={old} onMerged={() => (setOpenKey(null), lists.forEach((x) => x.l.refresh()))} />}
+                  {on && <Detail pr={p} old={old} onMerged={() => setOpenKey(null)} />}
                 </li>
               )
             })}

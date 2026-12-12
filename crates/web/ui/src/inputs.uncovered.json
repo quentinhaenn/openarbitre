@@ -218,9 +218,5 @@
   {
     "action": "prs.account.set",
     "why": "input built inline in screens/Environments.tsx, screens/Prs.tsx, no builder in inputs.cases.ts yet"
-  },
-  {
-    "action": "prs.list",
-    "why": "input built inline in screens/Prs.tsx, store.tsx, no builder in inputs.cases.ts yet"
   }
 ]
