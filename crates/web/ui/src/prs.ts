@@ -26,10 +26,19 @@ export type Pr = {
   /** Why a merge is not possible now (a refusal id), when it is not. */
   blocker?: string
   blockerText?: string
+  /** Triage score of the engine (ST-181): the page shows and sorts it, never computes it. */
+  group?: number
+  impact?: Impact
+  difficulty?: Difficulty
+  decisions?: number
 }
+export type Impact = 'high' | 'medium' | 'unknown' | 'low'
+export type Difficulty = 'S' | 'M' | 'L' | 'XL'
 export type PrList = { environment: string; viewer: string; truncated: boolean; prs: Pr[] }
 
 const CHECKS: CheckState[] = ['success', 'failure', 'pending', 'none']
+const IMPACTS: Impact[] = ['high', 'medium', 'unknown', 'low']
+const DIFFICULTIES: Difficulty[] = ['S', 'M', 'L', 'XL']
 
 /** `null` when the document is not a `prs.list` answer. */
 export function toPrList(d: Obj): PrList | null {
@@ -59,6 +68,10 @@ export function toPrList(d: Obj): PrList | null {
         updatedAt: str(o, 'updated_at') ?? '',
         blocker: str(o, 'blocker'),
         blockerText: str(o, 'blocker_message'),
+        group: [1, 2, 3, 4].find((g) => g === num(o, 'group')),
+        impact: IMPACTS.find((i) => i === str(o, 'impact')),
+        difficulty: DIFFICULTIES.find((x) => x === str(o, 'difficulty')),
+        decisions: num(o, 'decisions'),
       },
     ]
   })

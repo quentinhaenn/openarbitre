@@ -1,0 +1,23 @@
+{
+  "feature": "ST-183 — Review triage sort (chantier 6b)",
+  "started_at": "2026-12-12T00:00:00+00:00",
+  "source": "epic .ctdd/cadre/refonte-6b-epics.md",
+  "cycle": "light",
+  "current_phase": 8,
+  "phases": {
+    "1_story": {"status": "done", "file": ".ctdd/stories/ST-183/01_story.md"},
+    "2_specs": {"status": "skipped"},
+    "3_architecture": {"status": "skipped"},
+    "4_devil_advocate": {"status": "skipped"},
+    "5_plan": {"status": "done", "file": ".ctdd/stories/ST-183/04_plan.md"},
+    "6_skeleton": {"status": "done"},
+    "7_implementation": {"status": "done"},
+    "8_review": {"status": "deferred", "note": "reviews deferred to the grouped ultrareview (pilot, 2026-12-08)"}
+  },
+  "ddd_zone": "gen",
+  "tasks": {
+    "T-1": {"status": "done", "note": "toPrList reads group, impact, difficulty, decisions", "started": "2026-12-12T15:29:50Z", "at": "2026-12-12T15:30:32Z"},
+    "T-2": {"status": "done", "note": "sortRows, groupRows, scoreWords, mirroring triage::compare", "started": "2026-12-12T15:29:50Z", "at": "2026-12-12T15:30:32Z"},
+    "T-3": {"status": "done", "note": "sort menu, group headings, score on rows; one keyed list", "started": "2026-12-12T15:29:50Z", "at": "2026-12-12T15:30:32Z"}
+  }
+}
