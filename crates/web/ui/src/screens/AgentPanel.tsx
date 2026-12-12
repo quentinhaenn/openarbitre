@@ -1,16 +1,17 @@
 // The agent panel (ST-177): a right-side drawer to talk to the agent of the view in scope; logic in agentPanel.ts.
-import { Bot, X } from 'lucide-react'
+import { BookOpen, Bot, Globe, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { list } from '../api.ts'
+import { list, str, type Obj } from '../api.ts'
 import { composeMessage, launchInput, launchState, mergeThread, referenceLine, resolveTarget, type Launch } from '../agentPanel.ts'
 import { outcomeLine } from '../card.ts'
 import { toSession } from '../model.ts'
-import { firstRepo, MY_AGENT, PUSHES, RETIRE, SEND, START, suggestions, THREAD, toPushes, toThread, type ThreadRow } from '../orchestrator.ts'
+import { firstRepo, MY_AGENT, needsWindow, PASS, PUSHES, relayWords, RETIRE, SEND, splitCite, START, suggestions, THREAD, toPushes, toThread, type Relay, type ThreadRow } from '../orchestrator.ts'
 import { useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
 import { useSelection } from '../selection.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
-import { Button, Card } from '../ui.tsx'
+import { scopeLabel } from '../projects.ts'
+import { Badge, Button, Card, cx } from '../ui.tsx'
 import { Bubble, useOrchestrators } from './Orchestrator.tsx'
 
 const CLOSED = 'Nothing was sent: the Touch ID window is closed.'
@@ -73,6 +74,8 @@ export function AgentPanel({ onClose }: { onClose: () => void }) {
     if (target.kind !== 'story-discuss' || !repo) return
     setLaunched(launchState(await runInWindow('agents.session.launch', launchInput(target.story, repo, role.trim()), 'Open the Touch ID window to launch the story.')))
   }
+  const withOrch = new Set([...(byProject?.keys() ?? [])].filter((k) => k !== MY_AGENT))
+  const mine = byProject?.get(MY_AGENT)
   const startWhy = !can([START]).real ? `Not available on this server: it lacks ${START}.` : !repo ? 'No repository with an absolute path is declared.' : null
   const name = target.kind === 'my-agent' ? 'My agent' : target.kind === 'story' ? 'Agent' : 'Orchestrator'
   const who = target.kind === 'my-agent' ? 'my agent' : target.kind === 'story' ? 'the session' : undefined
@@ -84,6 +87,7 @@ export function AgentPanel({ onClose }: { onClose: () => void }) {
         <Button v="ghost" size="icon" aria-label="Close" onClick={onClose}><X className="size-4" /></Button>
       </div>
       <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
+        {target.kind === 'my-agent' && mine && <p className="text-xs text-zinc-600">{mine.state}{mine.doing && ` · ${mine.doing}`}</p>}
         {!open ? (
           <div className="space-y-2">
             <p className="text-[13px] text-zinc-600">Reading the thread needs the Touch ID window.</p>
@@ -94,7 +98,13 @@ export function AgentPanel({ onClose }: { onClose: () => void }) {
             {failed && !failed.ok && <p role="alert" className="text-xs text-rose-800">{outcomeLine(failed).text}</p>}
             {!failed && <p className="text-xs text-zinc-600">Loading the thread…</p>}
             {rows && rows.length === 0 && <p className="text-[13px] text-zinc-600">Nothing said yet.</p>}
-            {rows && rows.length > 0 && <ul aria-label={`Thread with ${target.label}`} className="space-y-2.5">{rows.map((m) => <Bubble key={m.id} r={m} who={who} name={name} />)}</ul>}
+            {rows && rows.length > 0 && <ul aria-label={`Thread with ${target.label}`} className="space-y-2.5">{rows.map((m) => target.kind === 'my-agent' ? (
+              <li key={m.id} className="space-y-1">
+                <ul><Bubble r={m} who={who} name={name} /></ul>
+                {m.cites && m.cites.length > 0 && <div className="flex flex-col items-start gap-1">{m.cites.map((c) => <Cite key={c} entry={c} />)}</div>}
+                {m.relay && <div className="flex flex-col items-start"><RelayCard id={m.id} relay={m.relay} hasOrchestrator={withOrch.has(m.relay.project)} /></div>}
+              </li>
+            ) : <Bubble key={m.id} r={m} who={who} name={name} />)}</ul>}
           </>
         )}
         {target.kind === 'story-discuss' && (
@@ -154,5 +164,59 @@ export function AgentPanel({ onClose }: { onClose: () => void }) {
         )}
       </div>
     </aside>
+  )
+}
+
+const GONE = 'Note not available'
+
+/** One cited note: read by the interface itself (the card shows memory's text, never the agent's). */
+function Cite({ entry }: { entry: string }) {
+  const [open, setOpen] = useState(false)
+  const c = splitCite(entry)
+  const r = useRead('arbitre.kg.read', { id: c?.id ?? '', hops: 0 }, !!c)
+  const d = r?.ok ? (r.data as Obj) : null
+  const gone = !c || (r && (!r.ok || d?.withdrawn === true))
+  const statement = d ? (str(d, 'statement') ?? '') : ''
+  const label = gone ? GONE : statement ? (statement.length > 60 ? `${statement.slice(0, 60)}…` : statement) : (c?.scope ?? '')
+  const Icon = c?.scope.startsWith('global:') ? Globe : BookOpen
+  return (
+    <div className="max-w-[80%]">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex cursor-pointer items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-700">
+        <Icon className="size-3.5" aria-hidden />
+        <span className="truncate">{label}</span>
+        {c && <Badge>{scopeLabel(c.scope)}</Badge>}
+      </button>
+      {open && (
+        <div className="mt-1 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 text-[13px]">
+          {gone ? GONE : <p className="whitespace-pre-wrap">{statement}</p>}
+          {!gone && list(d ?? {}, 'attestations').map((a, i) => <p key={i} className="text-xs text-zinc-600">Last confirmed by {str(a, 'author') ?? '?'}</p>).slice(-1)}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The proposed message and Pass it: the click is the pilot's, behind the Touch ID window (never prompts). */
+function RelayCard({ id, relay, hasOrchestrator }: { id: string; relay: Relay; hasOrchestrator: boolean }) {
+  const { can, presence, run } = useStore()
+  const [err, setErr] = useState('')
+  const wait = !can([PASS]).real ? `Not available on this server: it lacks ${PASS}.` : !hasOrchestrator ? `No orchestrator for ${relay.project} to pass it to.` : needsWindow(presence?.open)
+  const words = relay.push ? relayWords(relay) : ''
+  const pass = async () => {
+    setErr('')
+    const r = await run(PASS, { message: id })
+    if (r === null) setErr('Nothing was sent: the window closed or another action is running.')
+    else if (!r.ok) setErr(outcomeLine(r).text)
+  }
+  return (
+    <div className="max-w-[80%] rounded-md border border-indigo-200 bg-indigo-50 px-3 py-2 text-[13px]">
+      <p className="text-xs font-medium text-indigo-900">Proposed message for the {relay.project} orchestrator</p>
+      <p className="mt-1 whitespace-pre-wrap">{relay.text}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {relay.push ? <span className={cx('text-xs', relay.state === 'delivered' ? 'text-emerald-800' : 'text-amber-900')}>{words}</span> : <Button v="primary" disabled={!!wait} onClick={() => void pass()}>Pass it</Button>}
+        {!relay.push && wait && <span role="status" className="text-xs text-amber-900">{wait}</span>}
+        {err && <span role="alert" className="text-xs text-rose-800">{err}</span>}
+      </div>
+    </div>
   )
 }

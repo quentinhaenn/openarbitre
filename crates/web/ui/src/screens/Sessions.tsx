@@ -8,7 +8,7 @@ import { groupSessions } from '../orchestrator.ts'
 import { NO_PROJECT, placement } from '../projects.ts'
 import { useRoute } from '../route.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
-import { Badge, Button, Card, CardHead, cx, Empty, Loading, ModuleOff } from '../ui.tsx'
+import { Badge, Button, Card, CardHead, cx, Empty, GreyButton, Loading, ModuleOff } from '../ui.tsx'
 
 const live = (s: Session) => s.state !== 'stopped' && s.state !== 'not_found'
 
@@ -38,6 +38,7 @@ export function SessionRow({ s, onStop, project }: { s: Session; onStop: (p: Pro
           {s.alert && <p className="text-xs text-amber-900">{s.alert}</p>}
         </div>
         <Badge>{SHOWN[shownOf(s)].label}</Badge>
+        <GreyButton part="messages">Terminal</GreyButton>
         {live(s) && <Button size="sm" v="ghost" className="text-rose-800" onClick={() => void onStop(post('agents.session.stop', { id: s.id }))}><Square className="size-3.5" aria-hidden />Stop</Button>}
       </div>
     </li>
