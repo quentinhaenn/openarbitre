@@ -25,7 +25,7 @@ OpenArbitre reads your Google Calendar through an OAuth client **you** create in
 2. **Audience**: choose the user type.
    - **Internal** (Workspace only): only accounts of your organization can consent, and no review is needed. **Choose this if you can.**
    - **External**: add your address under **Test users**. While the publishing status is **Testing**, Google issues refresh tokens that **expire after 7 days** ([OAuth 2.0 overview, "Refresh token expiration"](https://developers.google.com/identity/protocols/oauth2)): `arbitre` would ask you to connect again every week. A personal `@gmail.com` account can only use External.
-3. **Data Access**: **Add or Remove Scopes**, add `https://www.googleapis.com/auth/calendar.events.readonly` (description: "View events on all your calendars", [Calendar scopes](https://developers.google.com/workspace/calendar/api/auth)), **Save**. Read-only is all ST-10 needs.
+3. **Data Access**: **Add or Remove Scopes**, add `https://www.googleapis.com/auth/calendar.events` (description: "View and edit events on all your calendars", [Calendar scopes](https://developers.google.com/workspace/calendar/api/auth)), **Save**. Write access is needed to put focus blocks in your calendar.
 
 The Google pages word the 7-day rule for External apps only and do not say outright that Internal is exempt. If tokens still expire on an Internal app, tell us: it is a recorded risk (`.ctdd/stories/ST-10/arbitrations.md`, A-2).
 

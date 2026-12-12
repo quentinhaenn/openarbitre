@@ -22,7 +22,7 @@ Les modules dépendent du socle seul, jamais l'un de l'autre. **Ordre de dévelo
 ## Stack
 
 - **Rust** partout (back, socle, CLI, MCP).
-- **Front Rust compilé en WebAssembly avec Leptos**, livré en **PWA** (ordinateur et téléphone, sans store). Tauri plus tard pour une app installable, même interface.
+- **Front React et TypeScript** (`docs/decisions/ST-45-interface-stack.md`), livré en **PWA** (ordinateur et téléphone, sans store). Tauri plus tard pour une app installable, même interface.
 - Analyse de code (decision diff) : tree-sitter et le parseur de Ruff, tous deux en Rust.
 
 ## Module planning — besoin
