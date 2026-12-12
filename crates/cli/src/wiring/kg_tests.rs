@@ -433,7 +433,10 @@ fn the_read_actions_run_with_optional_keys_omitted() {
 #[test]
 fn a_finding_without_concerns_is_refused_and_nothing_is_written() {
     let f = fx("finding", true);
-    let anchor = format!("concerns:file:{}:src/a.rs", f.p.display());
+    let anchor = format!(
+        "concerns:file:{}:src/a.rs",
+        f.p.file_name().unwrap().to_str().unwrap()
+    );
     let r = f.call(
         &pilot(),
         "node.add",
@@ -748,19 +751,20 @@ fn anchors_are_named_by_the_registry_name_never_the_path() {
         state(("symbols", symbol)),
         [[by_symbol.clone(), "to_recheck".into()]]
     );
-    // An id built on the absolute path no longer resolves.
+    // An id built on the absolute path is refused (ST-193).
     let by_path = format!("sym:{}:rust:fx::a::reconcile", f.p.display());
-    let stale = f.add(
-        "finding",
-        "named by path",
-        Some("P"),
-        &[&format!("concerns:{by_path}")],
+    let r = f.call(
+        &pilot(),
+        "node.add",
+        &[
+            ("class", s("finding")),
+            ("polarity", s("negative")),
+            ("statement", s("named by path")),
+            ("project", s("P")),
+            ("links", strs(&[&format!("concerns:{by_path}")])),
+        ],
     );
-    let v = ok(f.call(&pilot(), "context-for", &[("symbols", strs(&[&by_path]))]));
-    assert_eq!(
-        rows(&v, "picks", &["id", "freshness"]),
-        [[stale, "unresolved".into()]]
-    );
+    assert_eq!(refused(r), "kg_link_unresolved");
 }
 
 // ---- Chantier 3 follow-up 2: my agent reads everything and writes nothing

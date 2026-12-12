@@ -6,7 +6,7 @@ import { canSetup, canValidate, groups, label, pending, startPlan, plan, toSetup
 
 const k = (id: string, extra: Obj = {}): Obj => ({ id, kind: 'trap', class: 'trap', text: `text ${id}`, files: ['a.rs', 'b.rs'], state: 'pending', ...extra })
 const e = (id: string, extra: Obj = {}): Obj => ({ id, name: 'login', title: 'Login', milestone: 'v1', stories: ['S-1=Form'], state: 'pending', exists: false, ...extra })
-const show = (over: Obj = {}) => toSetup({ repos: [{ repo: '/r', key: 'abc', trusted: true, state: 'ended', summary: 's', knowledge: [k('k1'), k('k2')], epics: [e('e1')], dropped: [], ...over }] })[0]
+const show = (over: Obj = {}) => toSetup({ repos: [{ repo: '/r', name: 'rr', key: 'abc', trusted: true, state: 'ended', summary: 's', knowledge: [k('k1'), k('k2')], epics: [e('e1')], dropped: [], ...over }] })[0]
 
 test('a row of the show answer is read with its items, knowledge first', () => {
   const r = show()
@@ -20,7 +20,7 @@ test('the ticked items give node.add, epic.open in order with their required emp
   const r = show()
   const calls = plan('acme', r, pending(r), new Set(['k1', 'k2', 'e1']), { k2: 'edited' })
   assert.deepEqual(calls.map((c) => [c.action, c.id]), [['anvil.kg.node.add', 'k1'], ['anvil.kg.node.add', 'k2'], ['agents.epic.open', 'e1']])
-  assert.deepEqual(calls[0].input, { class: 'finding', statement: 'text k1', polarity: 'negative', project: 'acme', links: ['concerns:file:/r:a.rs', 'concerns:file:/r:b.rs'] })
+  assert.deepEqual(calls[0].input, { class: 'finding', statement: 'text k1', polarity: 'negative', project: 'acme', links: ['concerns:file:rr:a.rs', 'concerns:file:rr:b.rs'] })
   assert.equal(calls[1].input.statement, 'edited')
   assert.deepEqual(calls[2].input, { name: 'login', title: 'Login', milestone: 'v1', repo: '/r', story: ['S-1=Form'], after: [] })
 })
@@ -113,7 +113,7 @@ test('a knowledge link names the repository as the registry does, not by its pat
 })
 
 test('a knowledge item whose repository has no registry name sends no link rather than a path link (ST-193)', () => {
-  const r = show()
+  const r = show({ name: '' })
   const calls = plan('acme', r, pending(r), new Set(['k1']), {})
   assert.deepEqual(calls[0].input, { class: 'hypothesis', statement: 'text k1', project: 'acme' })
 })

@@ -25,8 +25,10 @@ A knowledge item validated from the setup is found by `context-for` on each of i
 ## Tasks
 
 - T-1 `crates/cli/src/wiring/agents_setup.rs`: `with_declared` adds `names` (from `p.names`, parallel to `repos`); `setup_show` puts `name` on each row (schema `repo_row` too) (AC-1).
-- T-2 `crates/web/ui/src/setup.ts`: `SetupRepo.name` read in `toSetup`; `plan` passes `r.name` to `nodeInput`, empty name means no links (AC-2, AC-5). Update the old assertions in `setup.test.ts` / `tiers.test.ts` that use `/r` as link repo.
-- T-3 `crates/cli/src/wiring/kg.rs` `link_facts`: for `Ref::File`/`Ref::Symbol`, refuse when the repo is not in `self.anchors()` names (AC-4). Reuse `CodeAnchors`/`self.projects`. Existing `kg_tests.rs` anchors built from `f.p.display()` (about 8) become `file:<basename>:…`, or the registry name.
+- T-2 `crates/web/ui/src/setup.ts`: `SetupRepo.name` read in `toSetup`; `plan` passes `r.name` to `nodeInput`, empty name means no links (AC-2, AC-5).
+- T-3 `crates/cli/src/wiring/kg.rs` `link_facts`: for `Ref::File`/`Ref::Symbol`, refuse when the repo is not in `self.anchors()` names (AC-4). Reuse `CodeAnchors`/`self.projects`.
+
+Tests, including the rewrite of the old path-form assertions (`setup.test.ts`, `tiers.test.ts`, `kg_tests.rs`), are written by the story session; the coder touches no test file.
 
 ## Out of scope / follow-up (pilot decides)
 
