@@ -155,21 +155,66 @@ export type CalendarController = {
 
 export const NO_CALENDAR: CalendarState = { meta: null, refreshError: '', refreshing: false }
 
-export const calendarRefreshInput = (_force = false): Obj => {
-  throw new Error('ST-184 T-2')
-}
+export const calendarRefreshInput = (force = false): Obj => (force ? { force: 'yes' } : {})
 
 /** `revision`, `fetched_at`, `status` and `agenda` of `plan.calendar.version`; `null` without them. */
-export function toCalendarMeta(_d: Obj): CalendarMeta | null {
-  throw new Error('ST-184 T-2')
+export function toCalendarMeta(d: Obj): CalendarMeta | null {
+  const m = toMeta({ ...d, snapshot_version: d.revision })
+  const agenda = str(d, 'agenda')
+  return m && agenda !== undefined ? { ...m, agenda } : null
 }
 
 /** Why the calendar shown is not the latest one; empty when it is. */
-export function calendarProblem(_s: CalendarState): string {
-  throw new Error('ST-184 T-2')
+export function calendarProblem({ meta, refreshError }: CalendarState): string {
+  if (refreshError) return refreshError
+  if (!meta?.status.startsWith(FAILED)) return ''
+  const why = meta.status.slice(FAILED.length)
+  return meta.fetchedAt === 0 ? `The calendar could not be fetched (${why}).` : `The last calendar refresh failed (${why}): these are the last events read.`
 }
 
 /** `onWrote` runs after a refresh that wrote the snapshot; only the latest `load` applies. */
-export function createCalendar(_io: Io, _onChange: (s: CalendarState) => void, _onWrote: () => void): CalendarController {
-  throw new Error('ST-184 T-2')
+export function createCalendar(io: Io, onChange: (s: CalendarState) => void, onWrote: () => void): CalendarController {
+  let state = NO_CALENDAR
+  let latest = 0
+  const set = (patch: Partial<CalendarState>) => onChange((state = { ...state, ...patch }))
+
+  /** The meta of this read's own answer, even when a later load superseded it; `null` when it failed. */
+  async function readVersion(): Promise<CalendarMeta | null> {
+    const mine = ++latest
+    let meta: CalendarMeta | null = null
+    try {
+      const r = await io.read('plan.calendar.version', {})
+      if (r.ok) meta = toCalendarMeta(r.data)
+    } catch {
+      // the last meta stays
+    }
+    if (meta && mine === latest) set({ meta })
+    return meta
+  }
+
+  const load = async () => void (await readVersion())
+
+  async function fetchNow(force: boolean) {
+    if (state.refreshing) return
+    set({ refreshing: true, refreshError: '' })
+    try {
+      const r = await io.post('plan.calendar.refresh', calendarRefreshInput(force))
+      if (!r.ok) set({ refreshError: outcomeLine(r).text })
+      else if (r.data.wrote === true) onWrote()
+    } catch {
+      set({ refreshError: UNREACHABLE })
+    }
+    await load()
+    set({ refreshing: false })
+  }
+
+  return {
+    state: () => state,
+    load,
+    open: async () => {
+      const m = await readVersion()
+      if (m && m.agenda !== 'none' && shouldRefresh(m, io.now())) await fetchNow(false)
+    },
+    refresh: () => fetchNow(true),
+  }
 }

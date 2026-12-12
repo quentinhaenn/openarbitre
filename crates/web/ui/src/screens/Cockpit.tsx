@@ -4,14 +4,14 @@ import { useEffect, useState } from 'react'
 import { post, read, Unreachable, type Obj, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { capacityText } from '../agenda.ts'
-import { capacitySetInput, needsQueue, nextSlots, prKpis, toCapacity, todayIso, type NeedItem } from '../cockpit.ts'
+import { capacitySetInput, needsQueue, nextSlots, prKpis, slotsEmpty, toCapacity, todayIso, type NeedItem } from '../cockpit.ts'
 import { hm } from '../model.ts'
 import { needsEntries, ofProject } from '../progress.ts'
 import { placement } from '../projects.ts'
 import { toQuestions } from '../kg.ts'
 import { go, href, useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
-import { useProjects, usePrLists, useRead, useStore } from '../store.tsx'
+import { useCalendar, useProjects, usePrLists, useRead, useStore } from '../store.tsx'
 import { clock, toTimeline } from '../timeline.ts'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading } from '../ui.tsx'
 import { Panel } from './Panel.tsx'
@@ -51,6 +51,7 @@ export function Cockpit() {
   const s = useStore()
   const r = useRoute()
   const [scope] = useScope()
+  useCalendar()
   const pr = useProjects()
   const at = placement(pr.data)
   const rows = pr.data?.projects ?? []
@@ -111,7 +112,7 @@ export function Cockpit() {
           </Card>
           <Card className="px-4 py-3.5">
             <p className="text-xs font-medium text-zinc-600">Next 3 slots</p>
-            {slots.length === 0 ? <p className="mt-1 text-xs text-zinc-600">{t ? 'Nothing more today.' : 'No calendar read.'}</p> : (
+            {slots.length === 0 ? <p className="mt-1 text-xs text-zinc-600">{slotsEmpty(t ? t.agenda : null)}</p> : (
               <ul className="mt-1 space-y-1 text-[13px]">
                 {slots.map((x) => <li key={`${x.from}-${x.title}`} className="flex gap-2"><span className="w-24 tabular-nums text-zinc-600">{clock(x.from)}–{clock(x.to)}</span><span className="truncate">{x.title || 'Event'}</span></li>)}
               </ul>

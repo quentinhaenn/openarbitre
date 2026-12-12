@@ -7,7 +7,7 @@ import { ACTION, toProjects, type Projects } from './projects.ts'
 import { decideInput, noteLine } from './progress.ts'
 import { toAccounts, type Environment, type PrList } from './prs.ts'
 import { closeWindow, enrol, needsFreshClick, openWindow, readPresence, removeAuthenticator, touchId, type Presence } from './presence.ts'
-import { createSnapshot, POLL_MS, PR_NEEDS, type Controller, type Io, type Snapshot } from './snapshot.ts'
+import { CALENDAR_NEEDS, createCalendar, createSnapshot, NO_CALENDAR, POLL_MS, PR_NEEDS, type CalendarState, type Controller, type Io, type Snapshot } from './snapshot.ts'
 
 export type Conn = 'loading' | 'live' | 'down'
 export type Say = { ok: boolean; text: string }
@@ -357,7 +357,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   )
   return (
     <Ctx.Provider value={value}>
-      <PrSnapshots>{children}</PrSnapshots>
+      <PrSnapshots>
+        <CalendarSnapshot>{children}</CalendarSnapshot>
+      </PrSnapshots>
     </Ctx.Provider>
   )
 }
@@ -435,4 +437,37 @@ export const usePrSnapshots = () => useContext(PrCtx)
 /** The PR lists of the environments with a GitHub login (empty when the prs module is off). */
 export function usePrLists(): PrList[] {
   return usePrSnapshots().envs.flatMap((x) => x.state.list ?? [])
+}
+
+type CalendarValue = { state: CalendarState; now: number; open?: () => Promise<void>; refresh: () => Promise<void> }
+const CalendarCtx = createContext<CalendarValue>({ state: NO_CALENDAR, now: 0, refresh: async () => undefined })
+
+/** The one reading of the calendar snapshot (ST-184): loaded with the store, re-read while the tab is visible. */
+function CalendarSnapshot({ children }: { children: ReactNode }) {
+  const { can, gen, conn, reload } = useStore()
+  const real = can(CALENDAR_NEEDS).real
+  const [changed, setChanged] = useState(0)
+  const calendar = useMemo(() => (real ? createCalendar(IO, () => setChanged((n) => n + 1), reload) : null), [real, reload])
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => void calendar?.load(), [calendar, gen, conn])
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (document.hidden) return
+      void calendar?.load()
+      setNow(Date.now())
+    }, POLL_MS)
+    return () => clearInterval(t)
+  }, [calendar])
+  const value = useMemo<CalendarValue>(
+    () => ({ state: calendar?.state() ?? NO_CALENDAR, now, open: calendar?.open, refresh: calendar?.refresh ?? (async () => undefined) }),
+    [calendar, changed, now],
+  )
+  return <CalendarCtx.Provider value={value}>{children}</CalendarCtx.Provider>
+}
+
+/** The calendar snapshot; a screen that calls this fetches it when it is old. */
+export function useCalendar() {
+  const { state, now, open, refresh } = useContext(CalendarCtx)
+  useEffect(() => void open?.(), [open])
+  return { state, now, refresh }
 }
