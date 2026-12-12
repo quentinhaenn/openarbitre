@@ -95,6 +95,9 @@ export const storyOf = (ref: string | undefined): string | null => ref?.match(/\
 /** Done: closed by hand, or the linked story is finished (`finished` = ids of finished stories, from Progress). */
 export const isDone = (f: Friction, finished: ReadonlySet<string>): boolean => f.status === 'done' || (f.status === 'story' && finished.has(storyOf(f.ref) ?? ''))
 
+/** Whether a row offers "Hand to an agent": new, or provisional `story` with no link yet (ST-195). */
+export const handOffered = (f: Friction): boolean => f.status === 'new'
+
 /** The inbox in four places: to triage, to refine (provisional `story`, grouped by link), done (collapsed), the rest (backlog, dropped). */
 export function sections(all: Friction[], finished: ReadonlySet<string>) {
   const done = all.filter((f) => isDone(f, finished))
