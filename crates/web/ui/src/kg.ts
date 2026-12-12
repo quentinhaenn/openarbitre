@@ -2,7 +2,7 @@
 import { list, str, strings, type Obj } from './api.ts'
 import type { EnvFilter, Scope } from './scope.ts'
 
-export const CLASSES = ['Decision', 'Finding', 'Hypothesis', 'Convention', 'Concept', 'Question'] as const
+export const CLASSES = ['decision', 'finding', 'hypothesis', 'convention', 'concept', 'question'] as const
 export const NODE_MAX = 2000
 
 export type KgNode = { id: string; cls: string; statement: string; environment?: string; project?: string; by?: string; polarity?: 'positive' | 'negative'; name?: string; withdrawn: boolean; freshness?: string }
@@ -46,8 +46,10 @@ export const inScope = (mode: KgScope, env: EnvFilter, n: KgNode): boolean => {
 /** The class pills: All first, then each class with its count. */
 export const classPills = (nodes: KgNode[]): { cls: string; count: number }[] => [{ cls: 'All', count: nodes.length }, ...CLASSES.map((cls) => ({ cls, count: nodes.filter((n) => n.cls === cls).length }))]
 export const byClass = (nodes: KgNode[], cls: string): KgNode[] => (cls === 'All' ? nodes : nodes.filter((n) => n.cls === cls))
-/** `Finding (-)`: the class with its polarity mark when it has one. */
-export const classLabel = (n: KgNode): string => (n.polarity ? `${n.cls} (${n.polarity === 'negative' ? '-' : '+'})` : n.cls)
+/** Display text of a class name (the wire name is lowercase). */
+export const clsText = (c: string): string => c.charAt(0).toUpperCase() + c.slice(1)
+/** `Finding (-)`: the class label with its polarity mark when it has one. */
+export const classLabel = (n: KgNode): string => (n.polarity ? `${clsText(n.cls)} (${n.polarity === 'negative' ? '-' : '+'})` : clsText(n.cls))
 /** The neighbours of a `read` answer: not the node itself, each id once at its nearest hop, nearest first then by id. */
 export const neighbours = (d: Obj): Neighbour[] => {
   const self = str(d, 'id')
@@ -76,13 +78,13 @@ const okText = (t: string) => t.trim() !== '' && t.trim().length <= NODE_MAX
 /** The `node.add` input; null when it would be refused: blank or too long, a Finding with no concern, a Concept with no name, a project level with no project. */
 export const addNodeInput = (f: NodeForm): Obj | null => {
   const concerns = f.concerns.map((c) => c.trim()).filter(Boolean)
-  if (!okText(f.statement) || (f.cls === 'Finding' && !concerns.length) || (f.cls === 'Concept' && !f.name.trim())) return null
+  if (!okText(f.statement) || (f.cls === 'finding' && !concerns.length) || (f.cls === 'concept' && !f.name.trim())) return null
   if (f.level === 'project' && !f.project) return null
   return {
     class: f.cls,
     statement: f.statement.trim(),
-    ...(f.cls === 'Finding' ? { polarity: f.polarity === 'negative' ? 'negative' : 'positive' } : {}),
-    ...(f.cls === 'Concept' ? { name: f.name.trim() } : {}),
+    ...(f.cls === 'finding' ? { polarity: f.polarity === 'negative' ? 'negative' : 'positive' } : {}),
+    ...(f.cls === 'concept' ? { name: f.name.trim() } : {}),
     ...(f.level === 'project' ? { project: f.project } : { environment: f.environment }),
     ...(concerns.length ? { links: concerns.map((c) => `concerns:${c}`) } : {}),
   }

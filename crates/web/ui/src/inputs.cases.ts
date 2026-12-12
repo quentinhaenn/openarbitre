@@ -36,7 +36,7 @@ const repo: SetupRepo = {
 }
 const setup: Pair[] = [...startPlan('acme', [repo]), ...plan('acme', repo, repo.items, new Set(['k1', 'e1']), {})].map((c) => ({ action: c.action, input: c.input }))
 
-const kgForm = { cls: 'Decision', statement: 'Use sqlite', polarity: '', name: '', level: 'project' as const, project: 'acme', environment: 'employer', concerns: [] }
+const kgForm = { cls: 'decision', statement: 'Use sqlite', polarity: '', name: '', level: 'project' as const, project: 'acme', environment: 'employer', concerns: [] }
 
 export const CASES: Pair[] = [
   { action: 'arbitre.kg.search', input: searchInput('cache', { mode: 'project', project: 'acme' }, 'tok') },

@@ -83,18 +83,18 @@ test('replay_trusts_when_missing_then_starts_and_does_nothing_while_running', ()
 })
 
 test('a_setup_knowledge_item_becomes_a_v2_node', () => {
-  assert.deepEqual(nodeInput('p', '/r', 'trap', 'never retry', ['a.rs']), { class: 'Finding', statement: 'never retry', polarity: 'negative', project: 'p', links: ['concerns:file:/r:a.rs'] })
-  assert.deepEqual(nodeInput('p', '/r', 'finding', 'it is slow', ['a.rs', 'b.rs']), { class: 'Finding', statement: 'it is slow', polarity: 'positive', project: 'p', links: ['concerns:file:/r:a.rs', 'concerns:file:/r:b.rs'] })
-  assert.deepEqual(nodeInput('p', '/r', 'decision', 'use x', []), { class: 'Decision', statement: 'use x', project: 'p' })
-  assert.deepEqual(nodeInput('p', '/r', 'convention', 'name it', ['a.rs']), { class: 'Convention', statement: 'name it', project: 'p', links: ['concerns:file:/r:a.rs'] })
-  assert.equal(nodeInput('p', '/r', 'trap', 'no files', []).class, 'Hypothesis')
+  assert.deepEqual(nodeInput('p', '/r', 'trap', 'never retry', ['a.rs']), { class: 'finding', statement: 'never retry', polarity: 'negative', project: 'p', links: ['concerns:file:/r:a.rs'] })
+  assert.deepEqual(nodeInput('p', '/r', 'finding', 'it is slow', ['a.rs', 'b.rs']), { class: 'finding', statement: 'it is slow', polarity: 'positive', project: 'p', links: ['concerns:file:/r:a.rs', 'concerns:file:/r:b.rs'] })
+  assert.deepEqual(nodeInput('p', '/r', 'decision', 'use x', []), { class: 'decision', statement: 'use x', project: 'p' })
+  assert.deepEqual(nodeInput('p', '/r', 'convention', 'name it', ['a.rs']), { class: 'convention', statement: 'name it', project: 'p', links: ['concerns:file:/r:a.rs'] })
+  assert.equal(nodeInput('p', '/r', 'trap', 'no files', []).class, 'hypothesis')
 })
 
 test('the_setup_plan_writes_knowledge_through_node_add', () => {
   const r = repo({ items: [{ id: 'k1', kind: 'knowledge', cls: 'trap', text: 'a trap', files: ['a.rs'], state: 'pending', name: '', milestone: '', stories: [], exists: false }] })
   const calls = plan('p', r, r.items, new Set(['k1']), {})
   assert.equal(calls[0].action, 'arbitre.kg.node.add')
-  assert.deepEqual(calls[0].input, { class: 'Finding', statement: 'a trap', polarity: 'negative', project: 'p', links: ['concerns:file:/r:a.rs'] })
+  assert.deepEqual(calls[0].input, { class: 'finding', statement: 'a trap', polarity: 'negative', project: 'p', links: ['concerns:file:/r:a.rs'] })
 })
 
 test('removing_a_project_sends_its_trimmed_name', () => {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { list, pilot, post, read, str, Unreachable, type Obj, type Result } from '../api.ts'
 import { sentence } from '../card.ts'
 import { answerWait } from '../day.ts'
-import { addNodeInput, answerInput, byClass, CLASSES, classLabel, classPills, inScope, inspect, lineageOf, linkInput, mergePage, neighbours, NODE_MAX, readInput, scopeOf, searchInput, supersedeInput, toNode, toPage, toQuestions, toQuestionShow, traceInput, type KgNode, type KgScope, type NodeForm } from '../kg.ts'
+import { addNodeInput, answerInput, byClass, CLASSES, classLabel, classPills, clsText, inScope, inspect, lineageOf, linkInput, mergePage, neighbours, NODE_MAX, readInput, scopeOf, searchInput, supersedeInput, toNode, toPage, toQuestions, toQuestionShow, traceInput, type KgNode, type KgScope, type NodeForm } from '../kg.ts'
 import { useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
 import { setSelection } from '../selection.ts'
@@ -41,7 +41,7 @@ function useSend() {
 
 function AddNode({ declared, mode }: { declared: string[]; mode: KgScope }) {
   const send = useSend()
-  const [f, setF] = useState<NodeForm>({ cls: 'Decision', statement: '', polarity: 'positive', name: '', level: 'project', project: '', environment: 'employer', concerns: [] })
+  const [f, setF] = useState<NodeForm>({ cls: 'decision', statement: '', polarity: 'positive', name: '', level: 'project', project: '', environment: 'employer', concerns: [] })
   const [files, setFiles] = useState('')
   const project = f.project || (mode.mode === 'project' ? mode.project : (declared[0] ?? ''))
   const input = addNodeInput({ ...f, project, concerns: files.split('\n') })
@@ -58,15 +58,15 @@ function AddNode({ declared, mode }: { declared: string[]; mode: KgScope }) {
       <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); void add() }}>
         <div className="flex flex-wrap items-center gap-3">
           <select aria-label="Class" value={f.cls} onChange={(e) => set({ cls: e.target.value })} className={FIELD}>
-            {CLASSES.filter((c) => c !== 'Question').map((c) => <option key={c}>{c}</option>)}
+            {CLASSES.filter((c) => c !== 'question').map((c) => <option key={c} value={c}>{clsText(c)}</option>)}
           </select>
-          {f.cls === 'Finding' && (
+          {f.cls === 'finding' && (
             <select aria-label="Polarity" value={f.polarity} onChange={(e) => set({ polarity: e.target.value })} className={FIELD}>
               <option value="positive">positive</option>
               <option value="negative">negative</option>
             </select>
           )}
-          {f.cls === 'Concept' && <input aria-label="Concept name" value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="Name" className={cx(FIELD, 'w-40')} />}
+          {f.cls === 'concept' && <input aria-label="Concept name" value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="Name" className={cx(FIELD, 'w-40')} />}
           <select aria-label="Level" value={f.level} onChange={(e) => set({ level: e.target.value as NodeForm['level'] })} className={FIELD}>
             <option value="project">Project level</option>
             <option value="environment">Environment level</option>
@@ -84,7 +84,7 @@ function AddNode({ declared, mode }: { declared: string[]; mode: KgScope }) {
           <span className="text-xs text-zinc-600 tabular-nums">{[...f.statement].length} / {NODE_MAX}</span>
         </div>
         <textarea aria-label="Statement" rows={3} value={f.statement} onChange={(e) => set({ statement: e.target.value })} placeholder="What is known" className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2" />
-        <textarea aria-label="Concerns" rows={2} value={files} onChange={(e) => setFiles(e.target.value)} placeholder={f.cls === 'Finding' ? 'Required, one per line: file:<repo>:<path>' : 'Optional, one per line: file:<repo>:<path>'} className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 font-mono text-xs" />
+        <textarea aria-label="Concerns" rows={2} value={files} onChange={(e) => setFiles(e.target.value)} placeholder={f.cls === 'finding' ? 'Required, one per line: file:<repo>:<path>' : 'Optional, one per line: file:<repo>:<path>'} className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 font-mono text-xs" />
         <Button size="sm" type="submit" disabled={!input}>Add node</Button>
       </form>
     </details>
@@ -131,7 +131,7 @@ function Inspector({ id, onOpen }: { id: string; onOpen: (id: string) => void })
       {lineage.length === 0 ? <p className="mt-1 text-[13px] text-zinc-600">No ancestor, question or motive.</p> : (
         <ul className="mt-1 space-y-0.5 text-[13px]">
           {lineage.map((l) => (
-            <li key={l.node.id}><button className="cursor-pointer text-left text-indigo-800 hover:underline" onClick={() => onOpen(l.node.id)}>{l.node.statement}</button> <span className="text-xs text-zinc-600">({l.reason}, {l.node.cls})</span></li>
+            <li key={l.node.id}><button className="cursor-pointer text-left text-indigo-800 hover:underline" onClick={() => onOpen(l.node.id)}>{l.node.statement}</button> <span className="text-xs text-zinc-600">({l.reason}, {clsText(l.node.cls)})</span></li>
           ))}
         </ul>
       )}
@@ -148,7 +148,7 @@ function Inspector({ id, onOpen }: { id: string; onOpen: (id: string) => void })
       {near.length === 0 ? <p className="mt-1 text-[13px] text-zinc-600">No neighbour within {hops} hop{hops > 1 ? 's' : ''}.</p> : (
         <ul className="mt-1 space-y-0.5 text-[13px]">
           {near.map((n) => (
-            <li key={n.node.id}><button className="cursor-pointer text-left text-indigo-800 hover:underline" onClick={() => onOpen(n.node.id)}>{n.node.statement}</button> <span className="text-xs text-zinc-600">({n.node.cls}, hop {n.hop})</span></li>
+            <li key={n.node.id}><button className="cursor-pointer text-left text-indigo-800 hover:underline" onClick={() => onOpen(n.node.id)}>{n.node.statement}</button> <span className="text-xs text-zinc-600">({clsText(n.node.cls)}, hop {n.hop})</span></li>
           ))}
         </ul>
       )}
@@ -312,7 +312,7 @@ export function Knowledge() {
           <div className="flex flex-wrap gap-1.5">
             {pills.map((p) => (
               <button key={p.cls} aria-pressed={cls === p.cls} onClick={() => setCls(p.cls)} className={cx('cursor-pointer rounded-full px-2.5 py-0.5 text-xs ring-1', cls === p.cls ? 'bg-zinc-900 text-white ring-zinc-900' : 'text-zinc-800 ring-zinc-300 hover:bg-zinc-50')}>
-                {p.cls} <span className="tabular-nums opacity-80">{p.count}</span>
+                {clsText(p.cls)} <span className="tabular-nums opacity-80">{p.count}</span>
               </button>
             ))}
           </div>
