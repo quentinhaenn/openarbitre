@@ -68,3 +68,12 @@ test('the overview says how many sessions the limit blocks, and nothing at 0 or 
   assert.equal(blockedText({ blocked: '2' }), undefined)
   assert.equal(blockedText({}), undefined)
 })
+
+test('the quota mode comes from the engine and is shown as a word and a tone', () => {
+  const m = (mode: unknown) => usageView({ gauges: {}, alerts: [], mode }, NOW).mode
+  assert.deepEqual(m('normal'), { id: 'normal', label: 'Normal', tone: 'ok' })
+  assert.deepEqual(m('economy'), { id: 'economy', label: 'Economy', tone: 'warn' })
+  assert.deepEqual(m('reserve'), { id: 'reserve', label: 'Reserve', tone: 'crit' })
+  assert.equal(m('turbo'), undefined)
+  assert.equal(usageView({ gauges: {}, alerts: [] }, NOW).mode, undefined)
+})
