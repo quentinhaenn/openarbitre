@@ -1,10 +1,10 @@
 // Settings (frame set, Safety first): real where a pilot setting action exists; the rest greyed.
-import { Bell, Boxes, Bot, FileText, Fingerprint, Globe, Layers, Palette, Shield } from 'lucide-react'
+import { Bell, Boxes, Bot, FileText, Fingerprint, Globe, Layers, Palette, Shield, Info } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useStore } from '../store.tsx'
 import { useRoute } from '../route.ts'
 import { describe, label, note } from '../modules.ts'
-import { Button, Card, ChipInput, ConfirmButton, cx, Field, NotYet } from '../ui.tsx'
+import { Button, Card, ChipInput, ConfirmButton, cx, Field, NotYet, Emblem, Mark } from '../ui.tsx'
 import { Environments } from './Environments.tsx'
 import type { GreyedId } from '../greyed.ts'
 import { hasSecret, pilot, read, type Result } from '../api.ts'
@@ -16,6 +16,7 @@ const SECTIONS = [
   ['modules', 'Modules', Boxes],
   ['safety', 'Safety', Shield],
   ['appearance', 'Appearance', Palette],
+  ['about', 'About', Info],
   ['environments', 'Environments', Globe],
   ['agents', 'Agents', Bot],
   ['cycle', 'Steps by kind of code', Layers],
@@ -23,7 +24,7 @@ const SECTIONS = [
   ['files', 'Instructions and skills', FileText],
 ] as const
 type Sec = (typeof SECTIONS)[number][0]
-const GREY: Record<Exclude<Sec, 'safety' | 'modules' | 'appearance' | 'environments' | 'agents'>, GreyedId> = { cycle: 'cycle', notifs: 'notifications', files: 'files' }
+const GREY: Record<Exclude<Sec, 'safety' | 'modules' | 'appearance' | 'about' | 'environments' | 'agents'>, GreyedId> = { cycle: 'cycle', notifs: 'notifications', files: 'files' }
 
 function Number1({ label, unit, min, max, current, onSave }: { label: string; unit: string; min: number; max: number; current?: number; onSave: (n: number) => void }) {
   const [v, setV] = useState('')
@@ -181,6 +182,16 @@ function Agents() {
   )
 }
 
+function About() {
+  return (
+    <Card className="flex flex-col items-center gap-4 px-6 py-10">
+      <Emblem className="w-72" />
+      <Mark name="wordmark" className="h-10 w-44" />
+      <p className="text-xs tracking-wider text-soft uppercase">Software arbitration &amp; invariant engine</p>
+    </Card>
+  )
+}
+
 function Appearance() {
   const [theme, setTheme] = useState(() => pref(localStorage, 'theme'))
   const [font, setFont] = useState(() => pref(localStorage, 'font'))
@@ -266,7 +277,7 @@ export function Settings() {
             </button>
           ))}
         </nav>
-        <div className="col-span-9 space-y-6">{sec === 'safety' ? <Safety /> : sec === 'appearance' ? <Appearance /> : sec === 'environments' ? <Environments /> : sec === 'modules' ? <Modules focus={route.m} /> : sec === 'agents' ? <Agents /> : <NotYet part={GREY[sec]} />}</div>
+        <div className="col-span-9 space-y-6">{sec === 'safety' ? <Safety /> : sec === 'appearance' ? <Appearance /> : sec === 'about' ? <About /> : sec === 'environments' ? <Environments /> : sec === 'modules' ? <Modules focus={route.m} /> : sec === 'agents' ? <Agents /> : <NotYet part={GREY[sec]} />}</div>
       </div>
     </div>
   )

@@ -21,7 +21,7 @@ import { TerminalDock } from './screens/TerminalDock.tsx'
 import { Agenda } from './screens/Agenda.tsx'
 import { AgentBubble } from './screens/AgentPanel.tsx'
 import { StoreProvider, useLastRead, useProjects, useRead, useReviewCounts, useStore } from './store.tsx'
-import { Button, cx, LevelCount, Modal } from './ui.tsx'
+import { Button, cx, LevelCount, Modal, Mark } from './ui.tsx'
 import { UsageChips, useUsage, type Usage } from './UsageChips.tsx'
 
 export default function App() {
@@ -147,8 +147,9 @@ function Sidebar({ dock, onDock }: { dock: boolean; onDock: () => void }) {
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r border-line bg-sidebar px-3 py-3">
       <div className="mb-4 flex items-center gap-2 px-2 pt-1">
-        <span aria-hidden="true" className="inline-block size-7 shrink-0 bg-logo" style={{ maskImage: 'url(/anvil-mark.svg)', WebkitMaskImage: 'url(/anvil-mark.svg)', maskSize: 'contain', WebkitMaskSize: 'contain', maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat', maskPosition: 'center', WebkitMaskPosition: 'center' }} />
-        <span className="font-medium tracking-tight">Anvil</span>
+        <Mark name="mark" className="size-7" />
+        <Mark name="wordmark" className="h-4 w-[72px]" />
+        <span className="sr-only">Anvil</span>
       </div>
       <nav aria-label="Main" className="space-y-0.5">
         <NavItem icon={LayoutGrid} label="Cockpit" page="cockpit" badge={<LevelCount critical={cards.filter((c) => c.critical).length} total={cards.length} />} />

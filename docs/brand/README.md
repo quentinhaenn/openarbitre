@@ -4,11 +4,14 @@
 |---|---|
 | `anvil-mark.svg` | Flat mark, navy. Main product mark (README, sidebar, docs). |
 | `anvil-mark-gold.svg` | Same paths, gold. Use on navy backgrounds. |
+| `anvil-wordmark.svg` | "ANVIL", traced from the banner. Sidebar, About screen. |
 | `anvil-banner.jpg` | Emblem banner, 1600 × 900, parchment. Headers and covers only, not icons. |
 
 Web UI copies (`crates/web/ui/public/`): favicons, apple-touch-icon and
 `manifest.webmanifest` come from the navy/gold badge set; `anvil-mark.svg` is
-the sidebar mark, drawn with a CSS mask so it takes the theme text colour.
+the sidebar mark; it and `anvil-wordmark.svg` are drawn with a CSS mask in the
+theme logo colour. `anvil-emblem.png` (transparent, 640 px) is the full emblem
+(empty Cockpit, About).
 
 ## Palette
 

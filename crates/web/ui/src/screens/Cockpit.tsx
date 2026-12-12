@@ -14,7 +14,7 @@ import { go, href, useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
 import { useCalendar, useLastRead, useProjects, useRead, useReviewCounts, useStore } from '../store.tsx'
 import { clock, toTimeline } from '../timeline.ts'
-import { Badge, Button, Card, CardHead, cx, Empty, Loading } from '../ui.tsx'
+import { Badge, Button, Card, CardHead, cx, Empty, Loading, Emblem } from '../ui.tsx'
 import { Panel } from './Panel.tsx'
 import { useStories } from './Story.tsx'
 
@@ -100,7 +100,7 @@ export function Cockpit() {
                 <Badge>{WORD[n.kind]}</Badge>
               </button>
             ))}
-            {s.loaded && queue.length === 0 && <Empty icon={Inbox} title="Nothing waits for you" sub="Agents ask here when they need you." />}
+            {s.loaded && queue.length === 0 && <Empty art={<Emblem className="mb-3 w-56" />} title="Nothing waits for you" sub="Agents ask here when they need you." />}
           </div>
         </Card>
         <div className="space-y-4">

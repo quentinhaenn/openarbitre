@@ -34,6 +34,14 @@ export function Button({ v = 'outline', size = 'md', className, ...p }: ButtonHT
   )
 }
 
+/** An SVG of public/ painted with the text colour (docs/brand/README.md). */
+export function Mark({ name, className }: { name: 'mark' | 'wordmark'; className: string }) {
+  const mask = `url(/anvil-${name}.svg) center / contain no-repeat`
+  return <span aria-hidden="true" className={cx('inline-block shrink-0 bg-logo', className)} style={{ mask, WebkitMask: mask }} />
+}
+
+export const Emblem = ({ className }: { className: string }) => <img src="/anvil-emblem.png" alt="" width={640} height={312} className={cx('h-auto', className)} />
+
 export const Card = ({ className, children, ...p }: { className?: string; children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) => (
   <div {...p} className={cx('rounded-xl border border-edge bg-surface shadow-card', className)}>
     {children}
@@ -131,9 +139,9 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   )
 }
 
-export const Empty = ({ icon: I = CircleDot, title, sub }: { icon?: typeof CircleDot; title: string; sub?: string }) => (
+export const Empty = ({ icon: I = CircleDot, art, title, sub }: { icon?: typeof CircleDot; art?: ReactNode; title: string; sub?: string }) => (
   <div className="flex flex-col items-center gap-1 px-6 py-10 text-center">
-    <I className="mb-1 size-6 text-soft" aria-hidden />
+    {art ?? <I className="mb-1 size-6 text-soft" aria-hidden />}
     <p className="font-medium text-ink">{title}</p>
     {sub && <p className="text-xs text-soft">{sub}</p>}
   </div>
