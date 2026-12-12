@@ -150,7 +150,7 @@ fn missing_required_shows_the_action_usage() {
     let r = arbitre(&home, &["test", "echo"]);
     assert_eq!(r.code, 2);
     assert!(r.stderr.contains("--text"), "{}", r.stderr);
-    assert!(r.stderr.contains("arbitre test echo"), "{}", r.stderr);
+    assert!(r.stderr.contains("anvil test echo"), "{}", r.stderr);
 }
 
 #[test]
