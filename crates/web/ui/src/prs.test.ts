@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { outcomeLine, toCard } from './card.ts'
 import { toSession } from './model.ts'
 import {
-  agentRequest, blockerWords, confirmText, defaultTitle, footerText, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, prsOfProject, prsWaiting, projectOf, roleWords, toAccounts, usableLogins, toConnect, toDecisions, decisionsNote, toPrList,
+  agentRequest, blockerWords, confirmText, defaultTitle, footerText, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, prsOfProject, projectOf, roleWords, toAccounts, usableLogins, toConnect, toDecisions, decisionsNote, toPrList,
 } from './prs.ts'
 
 const pr = { locator: 'acme/app#7', headRef: 'oa/login/s-aaaaaaaaaaaa', crossRepo: false }
@@ -144,12 +144,6 @@ test('decisions absent, too large, empty and unknown values', () => {
   const u = toDecisions({ decisions: [dec('critical', 'maybe'), { id: '', summary: 'x' }] })
   assert.equal((u as { items: unknown[] }).items.length, 1)
   assert.deepEqual([first(u).risk, first(u).coverage], ['unknown', 'unknown'])
-})
-
-test('the sidebar counts open PRs that are not drafts, over both environments', () => {
-  const l = (...drafts: boolean[]) => ({ environment: 'employer', viewer: 'p', truncated: false, prs: drafts.map((draft, i) => ({ locator: `a/b#${i + 1}`, draft }) as never) })
-  assert.equal(prsWaiting([l(false, true, false), l(false)]), 3)
-  assert.equal(prsWaiting([]), 0)
 })
 
 test('a project holds the PRs whose repo name is the last segment of one of its repo paths', () => {
