@@ -3,7 +3,7 @@
   "started_at": "2026-12-12T00:00:00+00:00",
   "source": "epic .ctdd/cadre/refonte-6b-epics.md",
   "cycle": "light",
-  "current_phase": 7,
+  "current_phase": 8,
   "phases": {
     "1_story": {"status": "done", "file": ".ctdd/stories/ST-185/01_story.md"},
     "2_specs": {"status": "skipped"},
@@ -11,13 +11,13 @@
     "4_devil_advocate": {"status": "skipped"},
     "5_plan": {"status": "done", "file": ".ctdd/stories/ST-185/04_plan.md"},
     "6_skeleton": {"status": "done"},
-    "7_implementation": {"status": "in_progress"},
+    "7_implementation": {"status": "done"},
     "8_review": {"status": "deferred", "note": "reviews deferred to the grouped ultrareview (pilot, 2026-12-08)"}
   },
   "ddd_zone": "gen",
   "tasks": {
-    "T-1": {"status": "todo", "note": ""},
-    "T-2": {"status": "todo", "note": ""},
-    "T-3": {"status": "todo", "note": ""}
+    "T-1": {"status": "done", "note": "counters.ts implemented", "at": "2026-12-12T15:35:25+00:00", "started": "2026-12-12T15:35:25+00:00"},
+    "T-2": {"status": "done", "note": "screens and store wired to counters.ts", "at": "2026-12-12T15:35:25+00:00", "started": "2026-12-12T15:35:25+00:00"},
+    "T-3": {"status": "done", "note": "old counting functions removed", "at": "2026-12-12T15:35:31+00:00", "started": "2026-12-12T15:35:25+00:00"}
   }
 }

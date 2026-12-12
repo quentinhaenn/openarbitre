@@ -229,9 +229,6 @@ export const COVERAGE_WORDS: Record<string, string> = { respects: 'Respects the 
 export const decisionsNote = (d: Decisions) =>
   d.kind === 'absent' ? 'Decisions: not computed yet.' : d.kind === 'too_large' ? 'Change too large to list its decisions.' : d.items.length === 0 ? 'No decision in this change.' : ''
 
-/** PRs waiting for the pilot (reviewer or assignee, `prs.list` states nothing finer): the open ones that are not drafts. */
-export const prsWaiting = (lists: PrList[]): number => lists.reduce((n, l) => n + l.prs.filter((p) => !p.draft).length, 0)
-
 /** The PRs of a project: the repo name of the locator equals the last segment of one of the project's repo paths. ponytail: name only (owner unknown on the path side), a full remote match if two repos share a name. */
 export function prsOfProject(prs: Pr[], repos: string[]): Pr[] {
   const names = new Set(repos.map((r) => r.replace(/\/+$/, '').split('/').pop()?.toLowerCase()))

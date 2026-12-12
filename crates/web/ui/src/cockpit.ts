@@ -1,8 +1,7 @@
-// The Cockpit's pure rules: the Needs you queue, PR counts, today's capacity, next slots.
+// The Cockpit's pure rules: the Needs you queue, today's capacity, next slots.
 import { num, type Obj } from './api.ts'
 import type { Card } from './card.ts'
 import type { PlanEntry } from './progress.ts'
-import { prsOfProject, type PrList } from './prs.ts'
 import type { Question } from './questions.ts'
 import { inScope, type Scope } from './scope.ts'
 import type { Timeline } from './timeline.ts'
@@ -19,13 +18,6 @@ export function needsQueue(i: QueueInput, s: Scope): NeedItem[] {
   const plans = i.plans.map((p): NeedItem => ({ key: `p:${p.id}`, kind: 'plan_review', ref: p.story, title: p.title, critical: false, project: p.project, env: p.project ? i.envOf(p.project) : undefined }))
   const questions = i.questions.map((q): NeedItem => ({ key: `q:${q.id}`, kind: 'kg_question', ref: q.id, title: q.key, critical: false }))
   return [...gestures.filter((g) => g.critical), ...gestures.filter((g) => !g.critical), ...plans, ...questions].filter((n) => inScope(s, n))
-}
-
-export function prKpis(lists: PrList[], s: Scope, projects: { name: string; repos: string[] }[]): { open: number; drafts: number; review: number } {
-  const repos = s.project === null ? null : (projects.find((p) => p.name === s.project)?.repos ?? [])
-  const prs = lists.filter((l) => s.env === 'all' || l.environment === s.env).flatMap((l) => (repos ? prsOfProject(l.prs, repos) : l.prs))
-  const open = prs.filter((p) => !p.draft)
-  return { open: open.length, drafts: prs.length - open.length, review: open.filter((p) => p.reviewRequested).length }
 }
 
 export function toCapacity(d: Obj): { minutes: number; base: number; overridden: boolean } | null {

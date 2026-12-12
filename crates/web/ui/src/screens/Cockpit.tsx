@@ -1,17 +1,18 @@
 // Cockpit: the Needs you queue on the left, PR counts, today's capacity and the next slots on the right (ST-168).
 import { HelpCircle, Inbox, ListChecks, Minus, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { post, read, Unreachable, type Obj, type Result } from '../api.ts'
+import { list, post, read, Unreachable, type Obj, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { capacityText } from '../agenda.ts'
-import { capacitySetInput, needsQueue, nextSlots, prKpis, slotsEmpty, toCapacity, todayIso, type NeedItem } from '../cockpit.ts'
-import { hm } from '../model.ts'
+import { capacitySetInput, needsQueue, nextSlots, slotsEmpty, toCapacity, todayIso, type NeedItem } from '../cockpit.ts'
+import { sessionsRunning } from '../counters.ts'
+import { hm, toSession } from '../model.ts'
 import { needsEntries, ofProject } from '../progress.ts'
 import { placement } from '../projects.ts'
 import { toQuestions } from '../kg.ts'
 import { go, href, useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
-import { useCalendar, useProjects, usePrLists, useRead, useStore } from '../store.tsx'
+import { useCalendar, useLastRead, useProjects, useRead, useReviewCounts, useStore } from '../store.tsx'
 import { clock, toTimeline } from '../timeline.ts'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading } from '../ui.tsx'
 import { Panel } from './Panel.tsx'
@@ -68,7 +69,10 @@ export function Cockpit() {
   }, [qNeed.real, s.gen])
   const questions = qr?.ok ? toQuestions(qr.data as Obj).map((x) => ({ id: x.id, kind: 'question', key: x.statement, state: x.state, domain: [], codomain: [] })) : []
   const queue = needsQueue({ cards: s.cards, questions, plans, projectOf: (id) => (at.request(id).project === 'No project' ? undefined : at.request(id).project), envOf }, scope)
-  const kpi = prKpis(usePrLists(), scope, rows)
+  const kpi = useReviewCounts()
+  const agentsReal = s.can(['agents.session.list']).real
+  const sl = useLastRead('agents.session.list', {}, agentsReal)
+  const running = sl?.ok ? sessionsRunning(list(sl.data, 'sessions').flatMap((o) => toSession(o) ?? []), scope, pr.data) : null
   const date = todayIso(new Date())
   const tl = useRead('plan.day.timeline', {}, s.can(['plan.day.timeline']).real)
   const t = tl?.ok ? toTimeline(tl.data) : null
@@ -102,10 +106,16 @@ export function Cockpit() {
         <div className="space-y-4">
           <Card className="px-4 py-3.5">
             <p className="text-xs font-medium text-zinc-600">Pull requests</p>
-            <p className="mt-1 text-[28px] leading-none font-semibold tracking-tight tabular-nums"><a className="hover:underline" href={href({ page: 'review' })}>{kpi.open}</a></p>
-            <p className="mt-2 text-xs text-zinc-600">open · {kpi.drafts} drafts</p>
-            <p className="mt-1 text-xs text-zinc-600"><span className={cx('font-semibold tabular-nums', kpi.review > 0 && 'text-zinc-900')}>{kpi.review}</span> waiting for your review</p>
+            <p className="mt-1 text-[28px] leading-none font-semibold tracking-tight tabular-nums"><a className="hover:underline" href={href({ page: 'review' })}>{kpi.reviewOpen}</a></p>
+            <p className="mt-2 text-xs text-zinc-600">open non-draft, mine included · {kpi.reviewDrafts} drafts</p>
+            <p className="mt-1 text-xs text-zinc-600"><span className={cx('font-semibold tabular-nums', kpi.reviewWaiting > 0 && 'text-zinc-900')}>{kpi.reviewWaiting}</span> waiting for your review</p>
           </Card>
+          {agentsReal && (
+            <Card className="px-4 py-3.5">
+              <p className="text-xs font-medium text-zinc-600">Agents</p>
+              <p className="mt-1 text-[13px]"><a className="hover:underline" href={href({ page: 'agents' })}><span className="font-semibold tabular-nums">{running ?? '–'}</span> working</a></p>
+            </Card>
+          )}
           <Card className="space-y-1 px-4 py-3.5">
             <p className="text-xs font-medium text-zinc-600">Today's capacity</p>
             {ENVS.filter((e) => scope.env === 'all' || scope.env === e).map((e) => <Capacity key={e} env={e} date={date} />)}

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { list, post, type Obj, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
+import { inboxNew } from '../counters.ts'
 import { acceptAllInput, acceptInput, backgroundTasks, captureDefault, checkDraft, cleanText, contextOf, DRAFT, exportMd, inboxStep, inScopeRows, KINDS, type Kind, NEEDS, proposalLine, reposOf, runEach, sections, TEXT_MAX, tickAll, toFrictions, TRIAGE, TRIAGE_AGENT, type Friction } from '../inbox.ts'
 import { needsWindow } from '../orchestrator.ts'
 import { NO_PROJECT } from '../projects.ts'
@@ -9,7 +10,7 @@ import { ACTION, absolute, finished, toStories } from '../progress.ts'
 import { toSession } from '../model.ts'
 import { useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
-import { useProjects, useRead, useStore } from '../store.tsx'
+import { useLastRead, useProjects, useRead, useStore } from '../store.tsx'
 import { ago, Badge, Button, Card, CardHead, cx, Empty, Loading, Modal, MoreMenu } from '../ui.tsx'
 
 /** Runs a call, shows its outcome line, re-reads the store. */
@@ -235,7 +236,7 @@ function Row({ f, triage, hand, why, proposal, cur, picked, onPick, extra }: { f
 export function Inbox() {
   const s = useStore()
   const say = useSay()
-  const r = useRead('inbox.list', { status: 'all' })
+  const r = useLastRead('inbox.list', { status: 'all' })
   const real = s.can(NEEDS).real
   const pr = useProjects()
   const [scope] = useScope()
@@ -324,7 +325,7 @@ export function Inbox() {
       {real && (
         <>
           <Card className="overflow-hidden">
-            <CardHead title={`To triage (${fresh.length})`} sub="Note a friction or a need from any screen: the pen in the top bar, or the F key. Here: j/k move, a accept, d dismiss or drop, s story, b backlog, x select." right={<span className="flex gap-2"><Button size="sm" disabled={!!agentWhy} title={agentWhy ?? undefined} onClick={startAgent}>Triage with an agent</Button><Button size="sm" onClick={exportAll}>Export</Button></span>} />
+            <CardHead title={`To triage (${inboxNew(every, scope, envOf)})`} sub="Note a friction or a need from any screen: the pen in the top bar, or the F key. Here: j/k move, a accept, d dismiss or drop, s story, b backlog, x select." right={<span className="flex gap-2"><Button size="sm" disabled={!!agentWhy} title={agentWhy ?? undefined} onClick={startAgent}>Triage with an agent</Button><Button size="sm" onClick={exportAll}>Export</Button></span>} />
             {background.length > 0 && (
               <section aria-label="Background tasks" className="border-t border-zinc-100 px-4 py-2 text-[13px] text-zinc-700">
                 <h3 className="text-xs font-medium text-zinc-600">Background tasks</h3>
