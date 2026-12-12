@@ -147,8 +147,7 @@ function Sidebar({ dock, onDock }: { dock: boolean; onDock: () => void }) {
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50 px-3 py-3">
       <div className="mb-4 flex items-center gap-2 px-2 pt-1">
-        <div className="grid size-7 place-items-center rounded-lg bg-zinc-900 text-sm font-bold text-white">A</div>
-        <span aria-hidden="true" className="inline-block size-6 shrink-0 bg-current" style={{ maskImage: 'url(/anvil-mark.svg)', WebkitMaskImage: 'url(/anvil-mark.svg)', maskSize: 'contain', WebkitMaskSize: 'contain', maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat', maskPosition: 'center', WebkitMaskPosition: 'center' }} />
+        <span aria-hidden="true" className="inline-block size-7 shrink-0 bg-current" style={{ maskImage: 'url(/anvil-mark.svg)', WebkitMaskImage: 'url(/anvil-mark.svg)', maskSize: 'contain', WebkitMaskSize: 'contain', maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat', maskPosition: 'center', WebkitMaskPosition: 'center' }} />
         <span className="font-semibold tracking-tight">Anvil</span>
       </div>
       <nav aria-label="Main" className="space-y-0.5">
