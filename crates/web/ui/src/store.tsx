@@ -189,7 +189,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         title: 'Touch ID',
         why,
         run: async () => {
-          const r = await openWindow()
+          const r = await openWindow(presence?.sandbox)
           return r.ok ? { ok: true } : { ok: false, text: outcomeLine(r).text }
         },
       })

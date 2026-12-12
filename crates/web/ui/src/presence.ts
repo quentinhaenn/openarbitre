@@ -8,6 +8,8 @@ export type Presence = {
   reason?: string
   minutes: number
   authenticators: { id: string; label: string }[]
+  /** The served store is a sandbox: the window opens without Touch ID (ST-167). */
+  sandbox: boolean
 }
 
 export function toPresence(d: Obj): Presence | null {
@@ -17,6 +19,7 @@ export function toPresence(d: Obj): Presence | null {
     remainingS: Math.max(0, num(d, 'remaining_s') ?? 0),
     reason: str(d, 'reason_closed') || undefined,
     minutes: num(d, 'minutes') ?? 15,
+    sandbox: d.sandbox === true,
     authenticators: list(d, 'authenticators').flatMap((a) => (str(a, 'id') ? [{ id: str(a, 'id')!, label: str(a, 'label') ?? '' }] : [])),
   }
 }
@@ -69,7 +72,12 @@ export async function touchId(ask: Obj): Promise<{ ok: true; proof: Obj } | { ok
   }
 }
 
-export async function openWindow(): Promise<Result> {
+export async function openWindow(sandbox = false): Promise<Result> {
+  if (sandbox) {
+    const r = await post('presence/open-simulated')
+    if (r.ok) setSecret(str(r.data, 'secret') ?? null)
+    return r
+  }
   const p = await touchId({ purpose: 'open' })
   if (!p.ok) return { ok: false, id: 'touch_id', message: p.text }
   const r = await post('presence/open', { proof: p.proof })
