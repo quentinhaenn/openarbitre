@@ -1,6 +1,8 @@
 // Read model of the friction inbox (`inbox.*`): what the server lists, and the context a capture carries.
 import { list, num, str, type Obj, type Result } from './api.ts'
 import type { Route } from './route.ts'
+import { inScope, type Scope } from './scope.ts'
+import { shownOf, SHOWN, type Session } from './model.ts'
 
 export const NEEDS = ['inbox.list', 'inbox.add', 'inbox.triage']
 export const TRIAGE = [
@@ -130,3 +132,47 @@ export function checkDraft(raw: string, repo: string): Draft {
 /** Absolute repository paths of the declared projects, the friction's project first (A-1). */
 export const reposOf = (project: string | undefined, projects: { name: string; repos: string[] }[]): string[] =>
   [...new Set([...projects].sort((a, b) => Number(b.name === project) - Number(a.name === project)).flatMap((p) => p.repos.filter((r) => r.startsWith('/'))))]
+export type InboxStep =
+  | { kind: 'move'; cur: number }
+  | { kind: 'accept'; ids: string[] }
+  | { kind: 'dismiss'; ids: string[] }
+  | { kind: 'triage'; ids: string[]; to: (typeof TRIAGE)[number]['to'] }
+  | { kind: 'select'; id: string }
+
+/** The keyboard action on the list: j/k move, a accepts proposals, d dismisses them or drops the rows, s/b/x as triageKey. */
+export function inboxStep(e: KeyEvent, rows: Friction[], sel: string[], cur: number): InboxStep | null {
+  if (!rows.length || typingIn(e.target as Target) || !plain(e)) return null
+  const k = e.key.toLowerCase()
+  const targets = targetsOf(rows, sel, cur)
+  const proposed = targets.filter((id) => rows.find((f) => f.id === id)?.proposal)
+  if (k === 'a') return proposed.length ? { kind: 'accept', ids: proposed } : null
+  if (k === 'd') return !targets.length ? null : proposed.length ? { kind: 'dismiss', ids: proposed } : { kind: 'triage', ids: targets, to: 'drop' }
+  const tk = triageKey(e)
+  if (!tk) return null
+  if (tk.kind === 'move') return { kind: 'move', cur: moveCur(cur, tk.delta, rows.length) }
+  if (tk.kind === 'select') return rows[cur] ? { kind: 'select', id: rows[cur].id } : null
+  return targets.length ? { kind: 'triage', ids: targets, to: tk.to } : null
+}
+
+/** The `inbox.accept` input for every proposal except the stories (those go through Hand). */
+export const acceptAllInput = (rows: Friction[]): Obj => acceptInput(rows, rows.filter((f) => f.proposal && f.proposal.to !== 'story').map((f) => f.id))
+
+/** The rows of the global scope; a row's environment comes from its project. */
+export const inScopeRows = (rows: Friction[], scope: Scope, envOf: (project: string) => string | undefined): Friction[] =>
+  rows.filter((f) => inScope(scope, { env: envOf(f.project ?? ''), project: f.project }))
+
+export type CaptureDefault = { environment: 'employer' | 'personal' | null; project?: string }
+
+/** The capture's environment and project: the route, then the scope, then the only project of the scope's environment. */
+export function captureDefault(scope: Scope, routeProject: string | undefined, projects: { name: string; environment: string }[]): CaptureDefault {
+  const inEnv = projects.filter((p) => scope.env === 'all' || p.environment === scope.env)
+  const project = routeProject ?? scope.project ?? (inEnv.length === 1 ? inEnv[0].name : undefined)
+  const environment = scope.env !== 'all' ? scope.env : (projects.find((p) => p.name === project)?.environment ?? null)
+  return { environment: environment as CaptureDefault['environment'], project }
+}
+
+/** The triage agents still running, with the words of the Sessions panel. */
+export const backgroundTasks = (sessions: Session[]): { id: string; line: string }[] =>
+  sessions
+    .filter((s) => s.role === 'inbox-triager' && !['finished', 'idle', 'not_found', 'unknown'].includes(shownOf(s)))
+    .map((s) => ({ id: s.id, line: `Triage agent: ${SHOWN[shownOf(s)].label}` }))

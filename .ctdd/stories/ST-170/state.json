@@ -26,7 +26,7 @@
       "status": "done"
     },
     "7_implementation": {
-      "status": "todo"
+      "status": "done"
     },
     "8_review": {
       "status": "deferred",
@@ -41,15 +41,15 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
+      "status": "done",
       "note": "agenda.ts logic"
     },
     "T-2": {
-      "status": "todo",
+      "status": "done",
       "note": "Agenda.tsx and App wiring"
     },
     "T-3": {
-      "status": "todo",
+      "status": "done",
       "note": "delete old screens"
     }
   }

@@ -17,7 +17,7 @@ import { Project } from './screens/Project.tsx'
 import { SessionsScreen } from './screens/Sessions.tsx'
 import { Settings } from './screens/Settings.tsx'
 import { TerminalDock } from './screens/TerminalDock.tsx'
-import { Today } from './screens/Today.tsx'
+import { Agenda } from './screens/Agenda.tsx'
 import { prsWaiting } from './prs.ts'
 import { StoreProvider, usePrLists, useProjects, useRead, useStore } from './store.tsx'
 import { Button, cx, LevelCount, Modal } from './ui.tsx'
@@ -43,7 +43,7 @@ function Shell() {
   const alerts = usage.greyed ? [] : (usage.view?.alerts ?? []).filter((a) => !hidden.includes(a.key))
   const screen: ReactNode = {
     cockpit: <Cockpit />,
-    agenda: <Today />,
+    agenda: <Agenda />,
     review: <Prs />,
     roadmap: <Progress />,
     knowledge: <Knowledge />,

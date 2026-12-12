@@ -26,7 +26,7 @@
       "status": "done"
     },
     "7_implementation": {
-      "status": "todo"
+      "status": "done"
     },
     "8_review": {
       "status": "deferred",
@@ -41,16 +41,16 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
+      "status": "done",
       "note": "inbox.ts logic"
     },
     "T-2": {
-      "status": "todo",
+      "status": "done",
       "note": "Inbox.tsx wiring"
     },
     "T-3": {
-      "status": "todo",
-      "note": "delete Needs/Questions if possible"
+      "status": "blocked",
+      "note": "Needs.tsx and Questions.tsx kept: Project.tsx and Knowledge.tsx still import them"
     }
   }
 }

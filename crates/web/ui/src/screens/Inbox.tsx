@@ -1,11 +1,14 @@
 // Inbox of frictions: a one-line capture from any screen (`Capture`), the list, triage, and the proposals of the triage agent. Real: inbox.add, list; the gestures (triage, edit, accept, dismiss, delete) are pilot actions. Off until the module is enabled.
 import { useEffect, useState } from 'react'
-import { post, type Result } from '../api.ts'
+import { list, post, type Obj, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
-import { acceptInput, checkDraft, cleanText, contextOf, DRAFT, exportMd, KINDS, moveCur, NEEDS, proposalLine, reposOf, runEach, sections, targetsOf, TEXT_MAX, tickAll, toFrictions, TRIAGE, TRIAGE_AGENT, triageKey, type Friction, type Kind } from '../inbox.ts'
+import { acceptAllInput, acceptInput, backgroundTasks, captureDefault, checkDraft, cleanText, contextOf, DRAFT, exportMd, inboxStep, inScopeRows, KINDS, type Kind, NEEDS, proposalLine, reposOf, runEach, sections, TEXT_MAX, tickAll, toFrictions, TRIAGE, TRIAGE_AGENT, type Friction } from '../inbox.ts'
 import { needsWindow } from '../orchestrator.ts'
+import { NO_PROJECT } from '../projects.ts'
 import { ACTION, absolute, finished, toStories } from '../progress.ts'
+import { toSession } from '../model.ts'
 import { useRoute } from '../route.ts'
+import { useScope } from '../scope.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { ago, Badge, Button, Card, CardHead, cx, Empty, Loading, Modal } from '../ui.tsx'
 
@@ -23,17 +26,29 @@ function useSay() {
   }
 }
 
+const ENVS = ['employer', 'personal'] as const
+
 /** The one-line capture, opened from the top bar or the F key on any screen. */
 export function Capture({ onClose }: { onClose: () => void }) {
   const route = useRoute()
   const say = useSay()
+  const [scope] = useScope()
+  const projects = useProjects().data?.projects ?? []
+  const def = captureDefault(scope, route.project, projects)
+  const [env, setEnv] = useState<(typeof ENVS)[number] | null>(def.environment)
+  const [project, setProject] = useState(def.project ?? '')
   const [kind, setKind] = useState<Kind>('friction')
   const [text, setText] = useState('')
   const [shot, setShot] = useState<string | null>(null)
   const where = [String(contextOf(route).screen), route.project, route.g && `request ${route.g}`].filter(Boolean).join(' · ')
+  const pickEnv = (next: (typeof ENVS)[number]) => {
+    const e = env === next ? null : next
+    setEnv(e)
+    if (!projects.some((p) => p.name === project && (!e || p.environment === e))) setProject('')
+  }
   const send = () => {
     const screenshot = shot?.trim()
-    void say(post('inbox.add', { text: text.trim(), kind, ...contextOf(route), ...(screenshot ? { screenshot } : {}) }), 'Noted in the inbox.')
+    void say(post('inbox.add', { text: text.trim(), kind, ...contextOf(route), project: project || undefined, ...(screenshot ? { screenshot } : {}) }), 'Noted in the inbox.')
     onClose()
   }
   return (
@@ -49,6 +64,17 @@ export function Capture({ onClose }: { onClose: () => void }) {
         </div>
         <label className="sr-only" htmlFor="friction-text">What got in your way</label>
         <input id="friction-text" data-autofocus maxLength={500} value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === 'need' ? 'What do you need? One line.' : 'What got in your way? One line.'} className="mt-3 h-10 w-full rounded-md border-2 border-indigo-500 px-3 text-[13px]" />
+        <div className="mt-2 flex items-center gap-2 text-[13px]">
+          <div role="group" aria-label="Environment" className="flex rounded-lg bg-zinc-100 p-0.5">
+            {ENVS.map((e) => (
+              <button key={e} type="button" aria-pressed={env === e} onClick={() => pickEnv(e)} className={cx('cursor-pointer rounded-md px-3 py-1 font-medium capitalize', env === e ? 'bg-white shadow-sm' : 'text-zinc-600')}>{e}</button>
+            ))}
+          </div>
+          <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className="h-8 min-w-0 flex-1 rounded-md border border-zinc-300 px-2 text-[13px]">
+            <option value="">{NO_PROJECT}</option>
+            {projects.filter((p) => !env || p.environment === env).map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+          </select>
+        </div>
         <div className="mt-3 flex items-center justify-between gap-3 text-xs text-zinc-600">
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={shot !== null} onChange={(e) => setShot(e.target.checked ? '' : null)} />
@@ -170,7 +196,7 @@ function ProposeBox({ f, onClose }: { f: Friction; onClose: () => void }) {
   )
 }
 
-function Row({ f, triage, hand, why, proposal, cur, picked, onPick, extra }: { f: Friction; triage?: (to: string) => void; hand?: { why: string | null; open: () => void }; why?: string | null; proposal?: { edit: () => void; dismiss: () => void }; cur?: boolean; picked?: boolean; onPick?: () => void; extra?: React.ReactNode }) {
+function Row({ f, triage, hand, why, proposal, cur, picked, onPick, extra }: { f: Friction; triage?: (to: string) => void; hand?: { why: string | null; open: () => void }; why?: string | null; proposal?: { accept: () => void; edit: () => void; dismiss: () => void }; cur?: boolean; picked?: boolean; onPick?: () => void; extra?: React.ReactNode }) {
   return (
     <li aria-current={cur ? 'true' : undefined} className={cx('flex items-center gap-3 px-4 py-2.5', picked && 'bg-indigo-50', cur && 'ring-2 ring-inset ring-indigo-600')}>
       {onPick && <input type="checkbox" aria-label="Select" checked={!!picked} onChange={onPick} />}
@@ -189,6 +215,7 @@ function Row({ f, triage, hand, why, proposal, cur, picked, onPick, extra }: { f
       </div>
       {f.proposal && proposal && (
         <span className="flex gap-2">
+          <Button size="sm" v="primary" disabled={!!why} title={why ?? undefined} onClick={proposal.accept}>Accept</Button>
           <Button size="sm" onClick={proposal.edit}>Edit</Button>
           <Button size="sm" v="ghost" disabled={!!why} title={why ?? undefined} onClick={proposal.dismiss}>Dismiss</Button>
         </span>
@@ -206,6 +233,11 @@ export function Inbox() {
   const r = useRead('inbox.list', { status: 'all' })
   const real = s.can(NEEDS).real
   const pr = useProjects()
+  const [scope] = useScope()
+  const projects = pr.data?.projects ?? []
+  const envOf = (p: string) => projects.find((x) => x.name === p)?.environment || undefined
+  const sessions = useRead('agents.session.list', {}, s.can(['agents.session.list']).real)
+  const background = backgroundTasks(sessions?.ok ? list(sessions.data, 'sessions').flatMap((o) => toSession(o) ?? []) : [])
   const [handing, setHanding] = useState<Friction | null>(null)
   const handWhy = !s.can([DRAFT]).real ? `Not available on this server: it lacks ${DRAFT}.` : needsWindow(s.presence?.open)
   const [refining, setRefining] = useState<Friction | null>(null)
@@ -214,10 +246,10 @@ export function Inbox() {
   const [link, setLink] = useState('')
   const canEdit = s.can(['inbox.edit']).real
   const win = needsWindow(s.presence?.open)
-  const prog = useRead(ACTION, { repo: absolute((pr.data?.projects ?? []).flatMap((p) => p.repos)) }, s.can([ACTION]).real)
+  const prog = useRead(ACTION, { repo: absolute(projects.flatMap((p) => p.repos)) }, s.can([ACTION]).real)
   const closed = new Set((prog?.ok ? toStories(prog.data) : []).filter(finished).map((x) => x.story.toUpperCase()))
-  const all = r?.ok ? toFrictions(r.data) : []
-  const { fresh, refine, done, rest } = sections(all, closed)
+  const every = r?.ok ? toFrictions(r.data) : []
+  const { fresh, refine, done, rest } = sections(inScopeRows(every, scope, envOf), closed)
   const linkGroup = () => {
     void say(runEach(s.run, group.map((id) => ({ action: 'inbox.edit', input: { id, ref: link.trim() } }))), 'Linked.')
     setGroup([])
@@ -234,38 +266,41 @@ export function Inbox() {
     setSel([])
     void say(runEach(s.run, ids.map((id) => ({ action: 'inbox.triage', input: { id, to } }))), ids.length > 1 ? `${ids.length} items triaged.` : 'Done.')
   }
-  const accept = (ids: string[]) => {
-    const body = acceptInput(fresh, ids)
+  const applyAccept = (body: Obj) => {
     setSel([])
     void say(s.run('inbox.accept', body), 'Proposals applied: text and group are updated, the status is yours to set.')
   }
+  const accept = (ids: string[]) => applyAccept(acceptInput(fresh, ids))
   const dismiss = (ids: string[]) => {
     setSel([])
     void say(s.run('inbox.dismiss', { ids }), 'Proposals dismissed.')
   }
   const proposed = fresh.filter((f) => f.proposal)
   const picked = proposed.filter((f) => sel.includes(f.id)).map((f) => f.id)
+  const acceptable = (acceptAllInput(fresh).ids as string[]).length
   const canGesture = s.can(['inbox.accept', 'inbox.dismiss']).real
-  const repo = reposOf(undefined, pr.data?.projects ?? [])[0]
+  const repo = reposOf(undefined, projects)[0]
   const agentWhy = !s.can([TRIAGE_AGENT]).real ? `Not available on this server: it lacks ${TRIAGE_AGENT}.` : win ?? (repo ? null : 'No project is declared yet: declare one first.')
   const startAgent = () => void say(s.run(TRIAGE_AGENT, { repo }), 'A triage agent started: its proposals appear on the rows.')
   const toggle = (id: string) => setSel((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
   useEffect(() => {
     if (!real || handing) return
     const on = (e: KeyboardEvent) => {
-      const k = triageKey(e)
+      const k = inboxStep(e, fresh, sel, here)
       if (!k) return
       e.preventDefault()
-      if (k.kind === 'move') setCur(moveCur(here, k.delta, fresh.length))
-      else if (k.kind === 'select') fresh[here] && toggle(fresh[here].id)
-      else if (fresh.length) act(targetsOf(fresh, sel, here), k.to)
+      if (k.kind === 'move') setCur(k.cur)
+      else if (k.kind === 'select') toggle(k.id)
+      else if (k.kind === 'accept') { if (canGesture) accept(k.ids) }
+      else if (k.kind === 'dismiss') { if (canGesture) dismiss(k.ids) }
+      else act(k.ids, k.to)
     }
     addEventListener('keydown', on)
     return () => removeEventListener('keydown', on)
   })
   const exportAll = () => {
     const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([exportMd(all)], { type: 'text/markdown' }))
+    a.href = URL.createObjectURL(new Blob([exportMd(every)], { type: 'text/markdown' }))
     a.download = 'frictions.md'
     a.click()
     URL.revokeObjectURL(a.href)
@@ -284,7 +319,13 @@ export function Inbox() {
       {real && (
         <>
           <Card className="overflow-hidden">
-            <CardHead title={`To triage (${fresh.length})`} sub="Note a friction or a need from any screen: the pen in the top bar, or the F key. Here: j/k move, x or space select, s story, b backlog, d drop." right={<span className="flex gap-2"><Button size="sm" disabled={!!agentWhy} title={agentWhy ?? undefined} onClick={startAgent}>Triage with an agent</Button><Button size="sm" onClick={exportAll}>Export</Button></span>} />
+            <CardHead title={`To triage (${fresh.length})`} sub="Note a friction or a need from any screen: the pen in the top bar, or the F key. Here: j/k move, a accept, d dismiss or drop, s story, b backlog, x select." right={<span className="flex gap-2"><Button size="sm" disabled={!!agentWhy} title={agentWhy ?? undefined} onClick={startAgent}>Triage with an agent</Button><Button size="sm" onClick={exportAll}>Export</Button></span>} />
+            {background.length > 0 && (
+              <section aria-label="Background tasks" className="border-t border-zinc-100 px-4 py-2 text-[13px] text-zinc-700">
+                <h3 className="text-xs font-medium text-zinc-600">Background tasks</h3>
+                <ul>{background.map((t) => <li key={t.id}>{t.line}</li>)}</ul>
+              </section>
+            )}
             {sel.length > 0 && (
               <div className="flex items-center gap-2 border-t border-zinc-100 px-4 py-2 text-[13px]">
                 <b>{sel.length} selected</b>
@@ -297,16 +338,17 @@ export function Inbox() {
             {canGesture && proposed.length > 0 && (
               <div className="flex items-center gap-2 border-t border-zinc-100 px-4 py-2 text-[13px]">
                 <b>{proposed.length} proposed</b>
+                <Button size="sm" v="primary" disabled={!!win || acceptable === 0} title={win ?? undefined} onClick={() => applyAccept(acceptAllInput(fresh))}>Accept all ({acceptable})</Button>
                 {TRIAGE.filter((x) => tickAll(proposed, x.to).length > 0).map((x) => <Button key={x.to} size="sm" onClick={() => setSel(tickAll(proposed, x.to))}>Tick all {x.to} ({tickAll(proposed, x.to).length})</Button>)}
               </div>
             )}
             {!r && <Loading />}
             <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
-              {fresh.map((f, i) => <Row key={f.id} f={f} cur={i === here} picked={sel.includes(f.id)} onPick={() => toggle(f.id)} triage={(to) => void say(s.run('inbox.triage', { id: f.id, to }))} why={win} proposal={canGesture ? { edit: () => setProposing(f), dismiss: () => dismiss([f.id]) } : undefined} hand={{ why: handWhy, open: () => setHanding(f) }} />)}
+              {fresh.map((f, i) => <Row key={f.id} f={f} cur={i === here} picked={sel.includes(f.id)} onPick={() => toggle(f.id)} triage={(to) => void say(s.run('inbox.triage', { id: f.id, to }))} why={win} proposal={canGesture ? { accept: () => accept([f.id]), edit: () => setProposing(f), dismiss: () => dismiss([f.id]) } : undefined} hand={{ why: handWhy, open: () => setHanding(f) }} />)}
               {r && fresh.length === 0 && <Empty title="Nothing to triage" sub="Frictions and needs you note show up here." />}
             </ul>
           </Card>
-          {handing && <HandBox f={handing} repos={reposOf(handing.project, pr.data?.projects ?? [])} onClose={() => setHanding(null)} />}
+          {handing && <HandBox f={handing} repos={reposOf(handing.project, projects)} onClose={() => setHanding(null)} />}
           {refining && <RefineBox f={refining} onClose={() => setRefining(null)} />}
           {proposing && <ProposeBox f={proposing} onClose={() => setProposing(null)} />}
           {refine.length > 0 && (
