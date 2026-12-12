@@ -12,7 +12,8 @@ import { filterItems, FILTERS, hm, positionAt, slippedLine, toDay, toItem, toPro
 import { addInput, ITEM_PROJECT, NO_PROJECT, PROJECT_ADD, PROJECT_EDIT, projectEdit, projectLabel, toItemProjects } from '../projects.ts'
 import { href } from '../route.ts'
 import { type Scope, useScope } from '../scope.ts'
-import { useProjects, useRead, useStore } from '../store.tsx'
+import { calendarProblem, snapshotLabel } from '../snapshot.ts'
+import { useCalendar, useProjects, useRead, useStore } from '../store.tsx'
 import { clock, eventTitle, KIND, place, toTimeline } from '../timeline.ts'
 import { agendaNote, applyInput as weekApplyInput, applyOutcome as weekApplyOutcome, column, dayLabel, defaultChoice, toBlocks, toWeek, unplacedLine, windowFor, type Choice, type WeekDay } from '../week.ts'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading, Modal, NotYet } from '../ui.tsx'
@@ -403,6 +404,8 @@ function SyncDrawer({ scope, sync, setSync }: { scope: Scope; sync: Sync; setSyn
 
 export function Agenda() {
   const s = useStore()
+  const cal = useCalendar()
+  const calProblem = calendarProblem(cal.state)
   const [scope] = useScope()
   const r = useRead('plan.list')
   const dayRead = useRead('plan.day', dayInput(scope))
@@ -516,7 +519,13 @@ export function Agenda() {
       <Card className="space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-semibold">Calendar</h2>
-          <div className="flex gap-1.5">
+          <div className="flex items-center gap-1.5">
+            {cal.state.meta && cal.state.meta.agenda !== 'none' && (
+              <>
+                <span className="text-xs text-zinc-600">{snapshotLabel(cal.state.meta, cal.now)}</span>
+                <Button size="sm" disabled={cal.state.refreshing} onClick={() => void cal.refresh()}>Refresh</Button>
+              </>
+            )}
             <div role="group" aria-label="Day or week" className="flex gap-1.5">
               <Button size="sm" v={view === 'day' ? 'primary' : 'outline'} aria-pressed={view === 'day'} onClick={() => setView('day')}>Day</Button>
               <Button size="sm" v={view === 'week' ? 'primary' : 'outline'} aria-pressed={view === 'week'} disabled={!weekReal} title={weekReal ? undefined : 'This server has no week plan yet.'} onClick={() => setView('week')}>Week</Button>
@@ -524,6 +533,7 @@ export function Agenda() {
             <Button size="sm" disabled={!syncReal} title={syncReal ? undefined : 'This server cannot write planned blocks to a calendar yet.'} onClick={() => void preview()}><SyncIcon className="size-3.5" aria-hidden />Sync to calendar</Button>
           </div>
         </div>
+        {calProblem && <p role="alert" className="text-[13px] text-amber-900">{calProblem}</p>}
         {sync && <div className="flex justify-end"><Button size="sm" v="ghost" onClick={() => setSync(null)}>Close the sync</Button></div>}
         {sync && <SyncDrawer scope={scope} sync={sync} setSync={setSync} />}
         {view === 'week' && weekReal ? (

@@ -9,7 +9,7 @@ import { searchInput } from '../kg.ts'
 import { addInput, idsOf, only, needsNow, PROJECT_ADD, removeInput, topNotes } from '../projects.ts'
 import { locatorText, prsOfProject, roleWords } from '../prs.ts'
 import { go, href, useRoute } from '../route.ts'
-import { usePrLists, useProjects, useRead, useStore } from '../store.tsx'
+import { useCalendar, usePrLists, useProjects, useRead, useStore } from '../store.tsx'
 import { needsEntries, ofProject } from '../progress.ts'
 import { Badge, Button, Card, CardHead, ConfirmButton, Empty, Loading } from '../ui.tsx'
 import { ProjectProgress, useStories } from './Story.tsx'
@@ -98,6 +98,7 @@ export function Project() {
   const name = useRoute().project ?? ''
   const { cards, loaded } = useStore()
   const pr = useProjects()
+  useCalendar()
   const sessions = useRead('agents.session.list')
   const act = useSessionAct()
   const orch = useOrchestrators().byProject?.get(name)

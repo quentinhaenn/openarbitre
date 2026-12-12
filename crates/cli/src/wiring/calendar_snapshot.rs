@@ -160,7 +160,12 @@ fn descriptors() -> Vec<ActionDescriptor> {
         mutating(action(
             REFRESH,
             "Reads the calendar window (yesterday to 14 days on) and stores it; skipped when fresh.",
-            vec![],
+            vec![prop(
+                "force",
+                "yes: fetch whatever the age.",
+                false,
+                Schema::Enum(vec!["yes".into()]),
+            )],
             refreshed,
         )),
         action(
@@ -191,7 +196,7 @@ impl<S: Store> Module<S> for PlanCalendar {
     ) -> LocalBoxFuture<'a, Result<Output, ActionError>> {
         match action {
             REFRESH => {
-                let force = matches!(&input, Value::Object(o) if o.get("force") == Some(&Value::Bool(true)));
+                let force = matches!(&input, Value::Object(o) if o.get("force") == Some(&Value::Str("yes".into())));
                 Box::pin(async move { self.refresh(&input, ctx, force) })
             }
             VERSION => Box::pin(async move { self.version(ctx) }),

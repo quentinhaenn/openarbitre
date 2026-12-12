@@ -66,7 +66,9 @@ export function unplacedLine(u: Unplaced): string {
 
 /** The capacity is the calendar's only when it was read; any other answer is a port error id. */
 export const agendaNote = (agenda: string): string | null =>
-  agenda === 'none' || agenda === 'read' ? null : `The capacity is not your calendar's: it could not be read (${agenda}), so days use your capacity setting.`
+  agenda === 'none' || agenda === 'read' ? null :
+  agenda === 'empty' ? 'Your calendar is not fetched yet: press Refresh. Until then days use your capacity setting.' :
+  `The capacity is not your calendar's: it could not be read (${agenda}), so days use your capacity setting.`
 
 export type Choice = 'this' | 'next'
 

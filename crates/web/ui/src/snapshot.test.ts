@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { Unreachable, type Obj, type Result } from './api.ts'
-import { createSnapshot, listInput, moved, refreshInput, shouldRefresh, snapshotLabel, toMeta, type Io, type Snapshot } from './snapshot.ts'
+import { calendarProblem, calendarRefreshInput, createCalendar, createSnapshot, listInput, toCalendarMeta, type CalendarState, moved, refreshInput, shouldRefresh, snapshotLabel, toMeta, type Io, type Snapshot } from './snapshot.ts'
 
 const NOW = 10_000_000
 const ok = (data: Obj): Result => ({ ok: true, data })
@@ -199,4 +199,108 @@ test('one reading of the snapshot: Review has none of its own', () => {
     readdirSync(u, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(new URL(`${e.name}/`, u)) : /\.tsx?$/.test(e.name) && !/\.(test|cases)\.ts$/.test(e.name) ? [[e.name, readFileSync(new URL(e.name, u), 'utf8')] as [string, string]] : []))
   const reads = walk(src).filter(([, t]) => /\b(read|useRead)\(\s*'prs\.(list|version|refresh)'/.test(t)).map(([n]) => n)
   assert.deepEqual(reads.filter((n) => n !== 'snapshot.ts'), [])
+})
+
+const calVersion = (o: { at?: number; v?: number; status?: string; agenda?: string } = {}): Obj => ({ revision: o.v ?? 1, fetched_at: o.at ?? NOW, status: o.status ?? 'ok', agenda: o.agenda ?? 'read' })
+const never = calVersion({ at: 0, v: 0, status: 'never', agenda: 'empty' })
+const wrote = (b: boolean): Result => ok({ ran: b, wrote: b, revision: 1, fetched_at: NOW, status: 'ok' })
+function calendar(answers: Record<string, Step[]>) {
+  const calls: [string, Obj][] = []
+  const next = async (action: string, input: Obj) => {
+    calls.push([action, input])
+    const q = answers[action]
+    assert.ok(q?.length, `unexpected ${action}`)
+    const a = q.length > 1 ? q.shift()! : q[0]
+    if (a instanceof Error) throw a
+    return a
+  }
+  const count = { wrote: 0 }
+  const seen: CalendarState[] = []
+  const c = createCalendar({ read: next, post: next, now: () => NOW }, (s) => seen.push(s), () => count.wrote++)
+  return { c, calls, seen, count, names: () => calls.map((x) => x[0]) }
+}
+
+test('calendar inputs: force only when asked', () => {
+  assert.deepEqual(calendarRefreshInput(), {})
+  assert.deepEqual(calendarRefreshInput(true), { force: 'yes' })
+})
+
+test('calendar meta of a version answer; null without the four fields', () => {
+  assert.deepEqual(toCalendarMeta(calVersion({ at: 5, v: 2, status: 'failed:x', agenda: 'empty' })), { fetchedAt: 5, version: 2, status: 'failed:x', agenda: 'empty' })
+  for (const k of ['revision', 'fetched_at', 'status', 'agenda']) assert.equal(toCalendarMeta({ ...calVersion(), [k]: undefined }), null, k)
+})
+
+test('open on a never fetched calendar fetches it, unforced, and re-reads', async () => {
+  const f = calendar({ 'plan.calendar.version': [ok(never), ok(calVersion())], 'plan.calendar.refresh': [wrote(true)] })
+  await f.c.open()
+  assert.deepEqual(f.calls, [['plan.calendar.version', {}], ['plan.calendar.refresh', {}], ['plan.calendar.version', {}]])
+  assert.deepEqual(f.c.state(), { meta: { fetchedAt: NOW, version: 1, status: 'ok', agenda: 'read' }, refreshError: '', refreshing: false })
+  assert.equal(f.count.wrote, 1)
+  assert.equal(f.seen.some((s) => s.refreshing), true)
+})
+
+test('open does not fetch a fresh calendar, nor when none is connected', async () => {
+  for (const v of [calVersion({ at: NOW - 119_999 }), calVersion({ at: 0, v: 0, status: 'never', agenda: 'none' })]) {
+    const f = calendar({ 'plan.calendar.version': [ok(v)] })
+    await f.c.open()
+    assert.deepEqual(f.names(), ['plan.calendar.version'])
+  }
+  const old = calendar({ 'plan.calendar.version': [ok(calVersion({ at: NOW - 120_000 }))], 'plan.calendar.refresh': [wrote(false)] })
+  await old.c.open()
+  assert.deepEqual(old.names(), ['plan.calendar.version', 'plan.calendar.refresh', 'plan.calendar.version'])
+  assert.equal(old.count.wrote, 0)
+})
+
+test('the button forces a fetch whatever the age', async () => {
+  const f = calendar({ 'plan.calendar.version': [ok(calVersion())], 'plan.calendar.refresh': [wrote(true)] })
+  await f.c.refresh()
+  assert.deepEqual(f.calls[0], ['plan.calendar.refresh', { force: 'yes' }])
+  assert.equal(f.count.wrote, 1)
+})
+
+test('one refresh at a time', async () => {
+  const gate = later()
+  const f = calendar({ 'plan.calendar.version': [ok(calVersion())], 'plan.calendar.refresh': [gate.p] })
+  const first = f.c.refresh()
+  await f.c.refresh()
+  gate.done(wrote(true))
+  await first
+  assert.equal(f.names().filter((n) => n === 'plan.calendar.refresh').length, 1)
+  assert.equal(f.c.state().refreshing, false)
+})
+
+test('a refused or unreachable refresh is said and the meta stays', async () => {
+  for (const [answer, text] of [[no('sandbox_no_write', 'no outside'), /no outside|sandbox/], [new Unreachable(), /cannot be reached/]] as const) {
+    const f = calendar({ 'plan.calendar.version': [ok(calVersion())], 'plan.calendar.refresh': [answer] })
+    await f.c.refresh()
+    assert.match(f.c.state().refreshError, text)
+    assert.equal(f.c.state().meta?.version, 1)
+    assert.equal(f.c.state().refreshing, false)
+    assert.equal(f.count.wrote, 0)
+  }
+})
+
+test('a failed version read keeps the last meta', async () => {
+  const f = calendar({ 'plan.calendar.version': [ok(calVersion()), no('x', 'y'), new Unreachable()] })
+  for (let i = 0; i < 3; i++) await f.c.load()
+  assert.equal(f.c.state().meta?.version, 1)
+})
+
+test('a superseded version read does not overwrite the newer one', async () => {
+  const gate = later()
+  const f = calendar({ 'plan.calendar.version': [gate.p, ok(calVersion({ v: 2 }))] })
+  const slow = f.c.load()
+  await f.c.load()
+  gate.done(ok(calVersion({ v: 1 })))
+  await slow
+  assert.equal(f.c.state().meta?.version, 2)
+})
+
+test('what is wrong with the calendar shown', () => {
+  const s = (status: string, at = NOW, refreshError = ''): CalendarState => ({ meta: { fetchedAt: at, version: 1, status, agenda: 'read' }, refreshError, refreshing: false })
+  assert.equal(calendarProblem(s('ok')), '')
+  assert.equal(calendarProblem(s('never', 0)), '')
+  assert.equal(calendarProblem(s('failed:google_down')), 'The last calendar refresh failed (google_down): these are the last events read.')
+  assert.equal(calendarProblem(s('failed:google_down', 0)), 'The calendar could not be fetched (google_down).')
+  assert.equal(calendarProblem(s('failed:google_down', NOW, 'The server cannot be reached.')), 'The server cannot be reached.')
 })

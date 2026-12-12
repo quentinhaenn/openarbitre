@@ -232,7 +232,7 @@ fn a_refresh_under_the_max_age_skips_and_force_or_age_runs_it() {
     let r = f.refresh(&max);
     assert_eq!(field(&r, "ran"), Value::Bool(false));
     assert_eq!(f.fake.events_calls.get(), 1);
-    let r = f.refresh(&[("force", Value::Bool(true)), max[0].clone()]);
+    let r = f.refresh(&[("force", Value::Str("yes".into())), max[0].clone()]);
     assert_eq!(field(&r, "ran"), Value::Bool(true));
     assert_eq!(f.fake.events_calls.get(), 2);
     f.clock.advance(60_001);
@@ -248,7 +248,7 @@ fn a_failed_refresh_keeps_the_old_events_and_says_so() {
     f.refresh(&[]);
     let before = f.stored().expect("snapshot");
     f.fake.fail.set(true);
-    let r = f.refresh(&[("force", Value::Bool(true))]);
+    let r = f.refresh(&[("force", Value::Str("yes".into()))]);
     let Value::Str(status) = field(&r, "status") else {
         panic!()
     };
@@ -310,7 +310,7 @@ fn the_version_reads_the_store_and_never_the_calendar() {
     assert_eq!(field(&v, "agenda"), Value::Str("read".into()));
     assert_eq!(f.fake.events_calls.get(), 1, "only the refresh fetched");
     f.fake.live.borrow_mut().push(ev("b", 11, 12, None));
-    f.refresh(&[("force", Value::Bool(true))]);
+    f.refresh(&[("force", Value::Str("yes".into()))]);
     let v = f.call(VERSION, inp(&[]));
     assert_eq!(
         field(&v, "revision"),
