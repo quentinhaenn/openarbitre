@@ -1,0 +1,8 @@
+screen = "settings"
+steps = [
+  "Open the Settings view on a sandbox store.",
+  "Open the presence window (simulated).",
+  "Walk the setup steps.",
+  "Press the calendar and GitHub connect buttons and read the refusal.",
+]
+expect = "Setup completes with a simulated window: no Touch ID prompt, no Google or GitHub call; connect buttons answer sandbox_no_write."

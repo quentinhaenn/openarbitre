@@ -1,0 +1,8 @@
+screen = "agenda"
+steps = [
+  "Open the Agenda view on today.",
+  "Set today's capacity through the override control.",
+  "Check the timeline shows <net>/<base> and the new net.",
+  "Open another day and check it still shows the base.",
+]
+expect = "The day shows net/base minutes; an override changes the net only for that date and the base is untouched."

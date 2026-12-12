@@ -466,6 +466,23 @@ pub fn open(ctx: &Ctx, store: &SqliteStore, body: &Value) -> Outcome {
     Ok(o)
 }
 
+/// `POST /api/presence/open-simulated`: sandbox stores only, no proof (ST-167).
+pub fn open_simulated(ctx: &Ctx, store: &SqliteStore) -> Outcome {
+    if !(ctx.sandbox && crate::sandbox::is_sandbox(&ctx.store)) {
+        return Err(refuse(
+            "sandbox_only",
+            "simulated presence needs a sandbox store",
+        ));
+    }
+    ctx.presence.open(minutes(store)?);
+    let secret = ctx.presence.secret().unwrap_or_default();
+    let mut o = state(ctx, store)?;
+    if let Value::Object(m) = &mut o {
+        m.insert("secret".into(), Value::Str(secret));
+    }
+    Ok(o)
+}
+
 /// `POST /api/presence/close`.
 pub fn close(ctx: &Ctx, store: &SqliteStore) -> Outcome {
     ctx.presence.close();

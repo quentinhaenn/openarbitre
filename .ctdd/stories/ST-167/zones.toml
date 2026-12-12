@@ -1,0 +1,3 @@
+# ST-167 zones: authorization surface Full, the rest Std.
+Full = ["crates/cli/src/serve", "crates/cli/src/sandbox.rs", "crates/cli/src/call.rs"]
+Std = ["crates/cli/tests/sandbox.rs", "docs/journeys/", "crates/cli/src/ui_inputs_tests.rs"]

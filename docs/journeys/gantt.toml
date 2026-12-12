@@ -1,0 +1,7 @@
+screen = "roadmap"
+steps = [
+  "Open the Roadmap view.",
+  "Read the eight phases of a story.",
+  "Check the Gantt scale and labels in Light and Tokyo Night.",
+]
+expect = "The Gantt groups by (repo, milestone) with a readable scale and labels; the active tier of a story shows only with a live session."

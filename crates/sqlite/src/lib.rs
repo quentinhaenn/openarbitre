@@ -54,6 +54,7 @@ pub struct Settings {
 /// One handle = one connection. Nothing but `D` cached between transactions (Q-2).
 pub struct SqliteStore {
     conn: RefCell<Connection>,
+    path: std::path::PathBuf,
     device: DeviceId,
     /// First `Corrupted` seen; returned by every later operation (RG-ST02-7.2).
     poisoned: RefCell<Option<Damage>>,
@@ -173,10 +174,16 @@ impl SqliteStore {
         }
         Ok(Self {
             conn: RefCell::new(conn),
+            path: path.to_path_buf(),
             device,
             poisoned: RefCell::new(None),
             edge_work: std::cell::Cell::new(0),
         })
+    }
+
+    /// The file this handle was opened on.
+    pub fn path(&self) -> &Path {
+        &self.path
     }
 
     /// Full on-demand check: every stored write, orphan `seen` rows, local identity pairs and

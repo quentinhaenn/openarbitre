@@ -1,0 +1,65 @@
+{
+  "feature": "ST-167 \u2014 sandbox preview (marked store, simulated presence, journeys)",
+  "started_at": "2026-12-12T00:00:00+00:00",
+  "source": "epic .ctdd/cadre/refonte-6-epics.md; supersedes ST-159",
+  "cycle": "full",
+  "current_phase": 8,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-167/01_story.md"
+    },
+    "2_specs": {
+      "status": "skipped"
+    },
+    "3_architecture": {
+      "status": "skipped"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "note": "Sonnet, findings applied in 04_plan.md"
+    },
+    "5_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-167/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "deferred",
+      "note": "reviews deferred to the grouped ultrareview (pilot, 2026-12-08)"
+    }
+  },
+  "ddd_zone": "full",
+  "plan": {
+    "effort": "size M",
+    "delivery": "T-1 to T-5 in one PR",
+    "watch": "ceiling: a marker forged before serve starts"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "sandbox init"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "open-simulated"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "write cut"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "journeys"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "UI-input guard"
+    }
+  }
+}

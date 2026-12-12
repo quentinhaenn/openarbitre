@@ -292,9 +292,9 @@ fn a_symlinked_marker_or_db_is_not_a_sandbox() {
 // T-3: write cut ---------------------------------------------------------------------------
 
 const WRITES: [(&str, &str); 3] = [
-    ("arbitre.calendar.connect", r#"{"environment":"work"}"#),
+    ("arbitre.calendar.connect", r#"{"environment":"employer"}"#),
     ("plan.blocks.apply", r#"{"span":1}"#),
-    ("prs.account.connect", r#"{"environment":"work"}"#),
+    ("prs.account.connect", r#"{"environment":"employer"}"#),
 ];
 
 #[test]

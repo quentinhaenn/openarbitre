@@ -41,6 +41,8 @@ pub struct Ctx {
     /// The open shells and the program they run (ST-51).
     pub terminals: Registry,
     pub shell: String,
+    /// The served store carries the sandbox marker, read once at start (ST-167).
+    pub sandbox: bool,
 }
 
 impl Ctx {
@@ -48,6 +50,7 @@ impl Ctx {
     pub fn new(port: u16, store: PathBuf, web: PathBuf) -> Self {
         let clock = || arbitre_core::Clock::now(&crate::clock::SystemClock);
         let forge_store = store.clone();
+        let sandbox = crate::sandbox::is_sandbox(&store);
         Self {
             port,
             store,
@@ -62,6 +65,7 @@ impl Ctx {
             },
             terminals: Registry::default(),
             shell: std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into()),
+            sandbox,
         }
     }
 }
@@ -392,8 +396,15 @@ fn presence_route(
     let Some(verb) = verb else {
         return outcome_reply(kind, "5.4", presence::state(ctx, run.store));
     };
-    if !matches!(verb, "challenge" | "open" | "close" | "enrol" | "remove") {
+    if !matches!(
+        verb,
+        "challenge" | "open" | "open-simulated" | "close" | "enrol" | "remove"
+    ) {
         return text(404, "unknown action");
+    }
+    // Simulated presence needs no prior secret (ST-167).
+    if verb == "open-simulated" {
+        return outcome_reply(kind, "5.4", presence::open_simulated(ctx, run.store));
     }
     // Once a key exists, enrolling and removing need the window's secret (D-9).
     let keyed = || presence::enrolled(run.store).is_ok_and(|k| !k.is_empty());

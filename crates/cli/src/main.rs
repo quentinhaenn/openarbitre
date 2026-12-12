@@ -5,6 +5,7 @@ mod clock;
 mod dispatch;
 mod mcp;
 mod modules;
+mod sandbox;
 mod serve;
 mod signals;
 mod status_line;
@@ -204,6 +205,9 @@ fn main() {
     }
     if words.first() == Some(&"calendar") {
         std::process::exit(calendar_cmd::run(&words[1..]).into());
+    }
+    if words.first() == Some(&"sandbox") {
+        std::process::exit(sandbox::run(&words[1..]).into());
     }
     if words.first() == Some(&"status-line") {
         std::process::exit(status_line::run(&words[1..]).into());
