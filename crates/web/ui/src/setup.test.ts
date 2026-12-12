@@ -88,3 +88,16 @@ test('Set up needs the trust and no running session; Validate needs the trust', 
   assert.equal(canValidate(show({ state: 'running' })), true)
   assert.equal(canValidate(show({ trusted: false })), false)
 })
+
+const repo = { repo: '/r', key: '/r', trusted: true, state: 'none', summary: '', items: [], dropped: [] }
+const one = [{ id: 'i1', action: 'a', input: {} }]
+
+test('a_throwing_write_is_a_failed_outcome', async () => {
+  const mark = async () => ({ ok: true as const, data: {} })
+  assert.deepEqual(await validate('p', repo, one, async () => { throw new Error('x') }, mark), [{ id: 'i1', ok: false, why: 'nothing was sent' }])
+})
+
+test('a_throwing_mark_keeps_the_writes_and_says_so', async () => {
+  const write = async () => ({ ok: true as const, data: {} })
+  assert.deepEqual(await validate('p', repo, one, write, async () => { throw new Error('x') }), [{ id: 'i1', ok: true, why: 'written, but not marked' }])
+})

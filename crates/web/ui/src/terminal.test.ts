@@ -46,3 +46,15 @@ test('rows follow the height, within 5 to 200', () => {
   assert.equal(rowsFor(10, 16), 5)
   assert.equal(rowsFor(99999, 16), 200)
 })
+
+import { nextPause, OUT_WAIT_MS, outBody } from './terminal.ts'
+
+test('out_asks_for_the_long_poll', () => {
+  assert.deepEqual(outBody(7), { from: 7, wait: 25000 })
+  assert.equal(OUT_WAIT_MS, 25000)
+})
+
+test('no_pause_between_long_polls', () => {
+  assert.equal(nextPause(false), 0)
+  assert.equal(nextPause(true), 1000)
+})

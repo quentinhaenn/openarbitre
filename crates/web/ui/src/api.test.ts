@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { pilot, post, setOnPresenceLost, setSecret } from './api.ts'
+import { pilot, post, read, setOnPresenceLost, setSecret } from './api.ts'
 import { closeWindow, openWindow, removeAuthenticator } from './presence.ts'
 
 const seen: { url: string; header?: string }[] = []
@@ -11,18 +11,30 @@ Object.defineProperty(globalThis, 'navigator', {
 })
 Object.assign(globalThis, {
   fetch: async (url: string, init?: RequestInit) => {
-    seen.push({ url, header: (init?.headers as Record<string, string>)['X-Arbitre-Presence'] })
+    seen.push({ url, header: (init?.headers as Record<string, string> | undefined)?.['X-Arbitre-Presence'] })
     const data = url.endsWith('presence/challenge') ? { challenge: 'AAAA', credentials: [] } : url.endsWith('presence/open') ? { secret: 's-open' } : {}
     return new Response(JSON.stringify({ ok: true, data }))
   },
 })
 const last = () => seen[seen.length - 1]
 
-test('pilot calls carry the secret header, other calls never do', async () => {
+test('pilot calls carry the secret header, and so do the others while it is held', async () => {
   setSecret('s3cret')
   await pilot('agents.gesture.done', {})
   assert.equal(last().header, 's3cret')
-  await post('presence/close')
+  await post('plan.add', {})
+  assert.equal(last().header, 's3cret')
+  setSecret(null)
+  await post('plan.add', {})
+  assert.equal(last().header, undefined)
+})
+
+test('reads_and_posts_carry_the_secret_while_held', async () => {
+  setSecret('s3cret')
+  await read('plan.list')
+  assert.equal(last().header, 's3cret')
+  setSecret(null)
+  await read('plan.list')
   assert.equal(last().header, undefined)
 })
 

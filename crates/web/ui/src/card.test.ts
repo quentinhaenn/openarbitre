@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse, UNEXPECTED, type Obj, type Result } from './api.ts'
-import { closeAsk, closeLabel, isPinned, subsCount, subsOpen, byDeferral, deferChoices, deferredLine, isDeferred, DISMISS_NOTE, liveCheck, folder, goPlan, levelOf, outcomeLine, pilotCall, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
+import { closeAsk, closeLabel, isPinned, subsCount, subsOpen, byDeferral, deferChoices, deferredLine, isDeferred, DISMISS_NOTE, liveCheck, folder, goPlan, levelOf, outcomeLine, pilotCall as pilotCallOrNull, noVersionSentence, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
+
+const pilotCall = (...a: Parameters<typeof pilotCallOrNull>) => pilotCallOrNull(...a)!
 
 const show = (extra: Obj = {}): Obj => ({
   id: 'g1', title: 'Deploy it', form: 'authorize', state: 'waiting', playable: true, verified: true, critical: false,
@@ -14,7 +16,7 @@ test('a deferral is read from show and sent as a pilot call with the usual seen'
   assert.equal(toCard(show())!.deferredUntil, undefined)
   const c = toCard(show({ deferred_until: 5000 }))!
   assert.equal(c.deferredUntil, 5000)
-  assert.deepEqual(pilotCall(c, { t: 'defer', minutes: 60 }), { name: 'agents.gesture.defer', body: { input: { id: 'g1', minutes: 60 }, seen: { fingerprint: 'fp1', version: 7 } } })
+  assert.deepEqual(pilotCall(c, { t: 'defer', minutes: 60 }), { name: 'agents.gesture.defer', body: { input: { id: 'g1', minutes: 60 }, seen: { fingerprint: 'fp1', version: '7' } } })
   assert.deepEqual(c.actions.map((a) => a.t), ['go', 'sendBack', 'done'], 'the state and its actions are unchanged')
 })
 
@@ -87,11 +89,11 @@ test('the pilot call carries the fingerprint and the version as displayed', () =
   const c = toCard(show())!
   assert.deepEqual(pilotCall(c, { t: 'go' }), {
     name: 'agents.gesture.grant',
-    body: { input: { id: 'g1', fingerprint: 'fp1' }, seen: { fingerprint: 'fp1', version: 7 } },
+    body: { input: { id: 'g1', fingerprint: 'fp1' }, seen: { fingerprint: 'fp1', version: '7' } },
   })
   assert.deepEqual(pilotCall(c, { t: 'sendBack' }, 'not now').body.input, { id: 'g1', note: 'not now' })
   assert.deepEqual(pilotCall(c, { t: 'sendBack' }).body.input, { id: 'g1' })
-  assert.deepEqual(pilotCall(c, { t: 'choose', key: 'b', label: 'x' }), { name: 'arbitre.item.choose', body: { input: { id: 'g1', option: 'b' }, seen: { fingerprint: 'fp1', version: 7 } } })
+  assert.deepEqual(pilotCall(c, { t: 'choose', key: 'b', label: 'x' }), { name: 'arbitre.item.choose', body: { input: { id: 'g1', option: 'b' }, seen: { fingerprint: 'fp1', version: '7' } } })
 })
 
 test('a production go must be typed with the target, else the object, else it is refused', () => {
@@ -257,7 +259,7 @@ test('why and sub-steps are read from show; a card without them has none', () =>
 
 test('tick and add are pilot calls with the usual seen', () => {
   const c = toCard(show())!
-  assert.deepEqual(pilotCall(c, { t: 'tick', index: 2, on: false }), { name: 'agents.gesture.tick', body: { input: { id: 'g1', index: 2, untick: true }, seen: { fingerprint: 'fp1', version: 7 } } })
+  assert.deepEqual(pilotCall(c, { t: 'tick', index: 2, on: false }), { name: 'agents.gesture.tick', body: { input: { id: 'g1', index: 2, untick: true }, seen: { fingerprint: 'fp1', version: '7' } } })
   assert.deepEqual(pilotCall(c, { t: 'subAdd', text: 'more' }).body.input, { id: 'g1', text: 'more' })
   assert.equal(pilotCall(c, { t: 'subAdd', text: 'more' }).name, 'agents.gesture.sub-add')
 })
@@ -286,4 +288,33 @@ test('closing asks while sub-steps are open; the last tick only renames the butt
 
 test('a missing gh tells the pilot what to do', () => {
   assert.match(sentence('login_gh_missing', 'gh cannot be run'), /brew install gh.*arbitre serve install/)
+})
+
+const withVersion = (v: string) => toCard(show({ objects: [{ kind: 'pr', locator: 'l', seen_version: v }] }))!
+
+test('a_huge_version_is_kept_exactly', () => {
+  const c = withVersion('18446744073709551615')
+  assert.equal(pilotCall(c, { t: 'done' }).body.seen.version, '18446744073709551615')
+})
+
+test('a_small_version_stays_a_string', () => {
+  assert.equal(pilotCall(withVersion('7'), { t: 'done' }).body.seen.version, '7')
+})
+
+test('a_non_numeric_version_is_dropped', () => {
+  assert.deepEqual(pilotCall(withVersion('abc'), { t: 'done' }).body.seen, { fingerprint: 'fp1' })
+})
+
+test('no_number_applied_to_versions', () => {
+  assert.equal(typeof withVersion('18446744073709551615').mainVersion, 'string')
+})
+
+test('a_card_without_fingerprint_sends_nothing', () => {
+  const c = toCard(show({ fingerprint: '' }))!
+  for (const a of [{ t: 'done' }, { t: 'go' }, { t: 'choose', key: 'a', label: 'A' }] as const) assert.equal(pilotCallOrNull(c, a), null)
+  assert.equal(pilotCallOrNull(toCard(show({ fingerprint: undefined }))!, { t: 'done' }), null)
+})
+
+test('refusal_sentence_is_stable', () => {
+  assert.equal(noVersionSentence, 'This request has no version to confirm: reload.')
 })
