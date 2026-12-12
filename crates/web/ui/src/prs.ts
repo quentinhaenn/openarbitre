@@ -26,7 +26,14 @@ export type Pr = {
   /** Why a merge is not possible now (a refusal id), when it is not. */
   blocker?: string
   blockerText?: string
+  /** Triage score of the engine (ST-181): the page shows and sorts it, never computes it. */
+  group?: number
+  impact?: Impact
+  difficulty?: Difficulty
+  decisions?: number
 }
+export type Impact = 'high' | 'medium' | 'unknown' | 'low'
+export type Difficulty = 'S' | 'M' | 'L' | 'XL'
 export type PrList = { environment: string; viewer: string; truncated: boolean; prs: Pr[] }
 
 const CHECKS: CheckState[] = ['success', 'failure', 'pending', 'none']

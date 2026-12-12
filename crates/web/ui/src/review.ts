@@ -12,6 +12,32 @@ export function reviewRows(lists: PrList[], scope: Scope, repos: (project: strin
     .flatMap((l) => (scope.project === null ? l.prs : prsOfProject(l.prs, repos(scope.project))).map((p) => ({ ...p, environment: l.environment })))
 }
 
+export type SortMode = 'triage' | 'updated' | 'age' | 'repo' | 'size' | 'impact'
+/** The sort menu, in order. */
+export const SORT_MODES: { mode: SortMode; label: string }[] = [
+  { mode: 'triage', label: 'Triage' },
+  { mode: 'updated', label: 'Updated' },
+  { mode: 'age', label: 'Age' },
+  { mode: 'repo', label: 'Repository' },
+  { mode: 'size', label: 'Size' },
+  { mode: 'impact', label: 'Impact' },
+]
+
+/** A sorted copy (`.ctdd/stories/ST-183/`, AC-1 and AC-3). */
+export function sortRows(rows: ReviewRow[], _mode: SortMode): ReviewRow[] {
+  return rows
+}
+
+/** The sorted rows under their headings (AC-2); `heading` is `null` outside the triage mode. */
+export function groupRows(_rows: ReviewRow[], _mode: SortMode): { heading: string | null; rows: ReviewRow[] }[] {
+  return []
+}
+
+/** "impact high · L"; empty without both fields (AC-4). */
+export function scoreWords(_p: Pick<ReviewRow, 'impact' | 'difficulty'>): string {
+  return ''
+}
+
 export const prState = (p: { state: string; draft: boolean }): 'open' | 'draft' | 'merged' | 'closed' =>
   p.state === 'merged' ? 'merged' : p.state === 'closed' ? 'closed' : p.draft ? 'draft' : 'open'
 
