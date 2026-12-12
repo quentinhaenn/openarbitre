@@ -1,0 +1,28 @@
+% Role cards (ST-192): what a launched agent session may see and do.
+% Code: crates/agents/src/card.rs (cards), claude_code.rs (mode), agents_session.rs (launch).
+\domain agents
+\rigor Full
+
+\invariant INV-01 "No launch runs in permission mode default"
+\forall launch_spec
+\ensure launch_spec.mode != Default
+
+\invariant INV-02 "A session sees only the actions of its card"
+\forall agent_session \forall action \in agent_session.visible_actions
+\ensure action \in agent_session.role_card.actions
+
+\invariant INV-03 "A card names its output and its question among its actions"
+\forall role_card
+\ensure role_card.output_action \in role_card.actions \and role_card.question_action \in role_card.actions
+
+\refusal REF-01 "No launch for a role without a card"
+\when \not has_card(launch_spec.role)
+\reject \with role_has_no_card
+
+\refusal REF-02 "No launch without the accepted current digest of the card"
+\when \not card_accepted(launch_spec.role_card)
+\reject \with permissions_not_accepted
+
+\refusal REF-03 "A session's call outside its card is refused"
+\when \not (tool_call.action \in agent_session.role_card.actions)
+\reject \with role_forbidden

@@ -1,0 +1,15 @@
+# ST-192 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full by omission and by scripts/full-paths.toml: crates/agents/src/launcher.rs and
+# crates/cli/src/wiring/agents_session.rs (launch path). card.rs, dispatch.rs, mcp/call.rs and
+# agents_card.rs are authorization: Full by omission.
+Std = [
+  "crates/agents/src/setup.rs",
+  "crates/agents/src/triage.rs",
+  "crates/agents/src/refusal.rs",
+  "crates/cli/src/modules.rs",
+]
+Gen = [
+  "crates/web/ui/src/agentSettings.ts",
+  "crates/web/ui/src/screens/Settings.tsx",
+  "crates/web/ui/src/inputs.cases.ts",
+]
