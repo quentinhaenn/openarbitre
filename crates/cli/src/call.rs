@@ -86,10 +86,14 @@ pub(crate) fn execute(
     store: &SqliteStore,
     clock: &dyn Clock,
 ) -> Outcome {
-    // Sandbox cut: connectors and plan writes refused before any module runs (ST-167).
+    // Sandbox cut: every action that reaches GitHub or Google or the real keychain (ST-167).
     if matches!(
         action.name.as_str(),
-        "arbitre.calendar.connect" | "plan.blocks.apply" | "prs.account.connect"
+        "arbitre.calendar.connect"
+            | "arbitre.calendar.disconnect"
+            | "plan.blocks.apply"
+            | "prs.account.connect"
+            | "prs.merge"
     ) && crate::sandbox::is_sandbox(store.path())
     {
         return Err(ActionError::refusal(

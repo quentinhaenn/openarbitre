@@ -2,7 +2,7 @@
 import { BookOpen, Bot, Globe, MessageCircle, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { list, str, type Obj } from '../api.ts'
-import { composeMessage, launchInput, launchState, mergeThread, referenceLine, resolveTarget, type Launch } from '../agentPanel.ts'
+import { DEFAULT_ROLE, composeMessage, launchInput, launchState, mergeThread, referenceLine, resolveTarget, type Launch } from '../agentPanel.ts'
 import { outcomeLine } from '../card.ts'
 import { toSession } from '../model.ts'
 import { firstRepo, MY_AGENT, needsWindow, PASS, PUSHES, relayWords, RETIRE, SEND, splitCite, START, suggestions, THREAD, toPushes, toThread, type Relay, type ThreadRow } from '../orchestrator.ts'
@@ -53,7 +53,7 @@ function AgentPanel({ onClose }: { onClose: () => void }) {
   const [err, setErr] = useState('')
   const [sending, setSending] = useState(false)
   const [confirm, setConfirm] = useState(false)
-  const [role, setRole] = useState('coder')
+  const [role, setRole] = useState<string>(DEFAULT_ROLE)
   const [launched, setLaunched] = useState<Launch | null>(null)
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose()

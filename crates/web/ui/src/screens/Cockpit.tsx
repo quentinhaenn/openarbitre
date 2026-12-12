@@ -1,7 +1,7 @@
 // Cockpit: the Needs you queue on the left, PR counts, today's capacity and the next slots on the right (ST-168).
 import { HelpCircle, Inbox, ListChecks, Minus, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { pilot, post, Unreachable, type Obj, type Result } from '../api.ts'
+import { post, read, Unreachable, type Obj, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { capacityText } from '../agenda.ts'
 import { capacitySetInput, needsQueue, nextSlots, prKpis, toCapacity, todayIso, type NeedItem } from '../cockpit.ts'
@@ -58,15 +58,14 @@ export function Cockpit() {
   const stories = useStories(rows.flatMap((p) => p.repos))
   const plans = [...new Map(rows.flatMap((p) => needsEntries(stories ? ofProject(stories, p.repos) : []).map((e) => [e.id, { ...e, project: p.name }] as const))).values()]
   const qNeed = s.can([QLIST])
-  const open = s.presence?.open === true
   const [qr, setQr] = useState<Result | null>(null)
   useEffect(() => {
-    if (!qNeed.real || !open) return
+    if (!qNeed.real) return
     let alive = true
-    pilot(QLIST, { input: { state: 'open' } }).then((x) => alive && setQr(x)).catch((e) => { if (!(e instanceof Unreachable)) throw e })
+    read(QLIST, { state: 'open' }).then((x) => alive && setQr(x)).catch((e) => { if (!(e instanceof Unreachable)) throw e })
     return () => { alive = false }
-  }, [qNeed.real, open, s.gen])
-  const questions = open && qr?.ok ? toQuestions(qr.data as Obj).map((x) => ({ id: x.id, kind: 'question', key: x.statement, state: x.state, domain: [], codomain: [] })) : []
+  }, [qNeed.real, s.gen])
+  const questions = qr?.ok ? toQuestions(qr.data as Obj).map((x) => ({ id: x.id, kind: 'question', key: x.statement, state: x.state, domain: [], codomain: [] })) : []
   const queue = needsQueue({ cards: s.cards, questions, plans, projectOf: (id) => (at.request(id).project === 'No project' ? undefined : at.request(id).project), envOf }, scope)
   const kpi = prKpis(usePrLists(), scope, rows)
   const date = todayIso(new Date())

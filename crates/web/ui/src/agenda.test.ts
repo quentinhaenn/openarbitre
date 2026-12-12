@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addDefaultProject, blockSetInput, blocksInScope, capacityText, loadText, itemsInScope, nowTop, projectsInScope, slot, syncView, weekDayLoad } from './agenda.ts'
+import { addDefaultProject, dayInput, blockSetInput, blocksInScope, capacityText, loadText, itemsInScope, nowTop, projectsInScope, slot, syncView, weekDayLoad } from './agenda.ts'
 import type { Sync, SyncOp } from './calendarSync.ts'
 import type { Item } from './model.ts'
 import { toBlocks } from './week.ts'
@@ -77,4 +77,9 @@ test('the_header_load_reads_day_off_when_the_day_has_no_capacity', () => {
   assert.equal(loadText(0, 0), 'day off')
   assert.equal(loadText(35, 0), '0 h 35, day off')
   assert.equal(loadText(400, 480), '6 h 40 of 8 h')
+})
+
+test('the day gauge asks for the scoped environment only', () => {
+  assert.deepEqual(dayInput({ env: 'all', project: null }), {})
+  assert.deepEqual(dayInput({ env: 'personal', project: null }), { environment: 'personal' })
 })

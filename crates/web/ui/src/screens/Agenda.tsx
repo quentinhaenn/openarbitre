@@ -3,7 +3,7 @@ import { AlertCircle, ArrowDown, ArrowUp, CalendarDays, CalendarSync as SyncIcon
 import { Fragment, useState } from 'react'
 import { list, post, read, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
-import { blockSetInput, blocksInScope, addDefaultProject, capacityText, loadText, itemsInScope, nowTop, projectsInScope, slot, syncView, weekDayLoad } from '../agenda.ts'
+import { dayInput, blockSetInput, blocksInScope, addDefaultProject, capacityText, loadText, itemsInScope, nowTop, projectsInScope, slot, syncView, weekDayLoad } from '../agenda.ts'
 import { answerOutcome, answerWait, applyInput, applyOutcome, controls, loadWords, openQuestions, requestLink, rows, toDayProposal, toggle, warningWords, type Row } from '../day.ts'
 import { countsLine, opLine, SYNC_INPUT, SYNC_NEEDS, toSync, unresolvedLine, type Sync } from '../calendarSync.ts'
 import { capacitySetInput, toCapacity, todayIso } from '../cockpit.ts'
@@ -405,7 +405,7 @@ export function Agenda() {
   const s = useStore()
   const [scope] = useScope()
   const r = useRead('plan.list')
-  const dayRead = useRead('plan.day')
+  const dayRead = useRead('plan.day', dayInput(scope))
   const [title, setTitle] = useState('')
   const [minutes, setMinutes] = useState('')
   const [project, setProject] = useState<string | null>(null)

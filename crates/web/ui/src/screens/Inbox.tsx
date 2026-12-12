@@ -273,7 +273,7 @@ export function Inbox() {
   }
   const applyAccept = (body: Obj) => {
     setSel([])
-    void say(s.run('inbox.accept', body), 'Proposals applied: text and group are updated, the status is yours to set.')
+    void say(s.run('inbox.accept', body), 'Proposals applied: text, group and the proposed status are updated.')
   }
   const accept = (ids: string[]) => applyAccept(acceptInput(fresh, ids))
   const dismiss = (ids: string[]) => {

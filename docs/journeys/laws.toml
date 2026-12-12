@@ -1,7 +1,7 @@
-screen = "settings"
+screen = "roadmap"
 steps = [
-  "Open the Settings view.",
-  "Find the laws section.",
+  "Open the Roadmap screen.",
+  "Open the Laws tab.",
   "Read the status of each law.",
   "Try to change one and check the refusal text is shown.",
 ]
