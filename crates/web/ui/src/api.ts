@@ -1,6 +1,5 @@
 // Client of `arbitre serve`: result documents (ST-03 shape) and the three kinds of route. No rule here.
 
-import { isPilotWrite } from './pilotWrites.ts'
 
 export type Obj = Record<string, unknown>
 export type Result<T = Obj> = { ok: true; data: T } | { ok: false; id: string; message: string }
@@ -88,15 +87,23 @@ async function send(url: string, init: RequestInit = {}): Promise<Result> {
   return parse(text)
 }
 
-/** `GET /api/<action>`; a pilot write goes through `pilot` instead. */
+let pilotOnly: ReadonlySet<string> = new Set()
+/** The `pilot_only` actions of the loaded catalogue, which `read`/`post` send through `pilot`; `null` clears. */
+export const setPilotOnly = (names: Iterable<string> | null) => {
+  pilotOnly = new Set(names ?? [])
+}
+/** Names flagged `pilot_only` in the `actions` answer. */
+export const pilotOnlyOf = (d: Obj): string[] => list(d, 'actions').flatMap((a) => (a.pilot_only === true && str(a, 'name') ? [str(a, 'name')!] : []))
+
+/** `GET /api/<action>`; a pilot-only action goes through `pilot` instead. */
 export const read = (action: string, input: Obj = {}): Promise<Result> =>
-  isPilotWrite(action)
+  pilotOnly.has(action)
     ? pilot(action, { input })
     : send(`/api/${action}?input=${encodeURIComponent(JSON.stringify(input))}`)
 
-/** `POST /api/<path>`: a presence verb; a pilot write goes through `pilot`. The window's secret is sent when held. */
+/** `POST /api/<path>`: a presence verb; a pilot-only action goes through `pilot`. The window's secret is sent when held. */
 export const post = (path: string, body: Obj = {}, _secured = false): Promise<Result> =>
-  isPilotWrite(path)
+  pilotOnly.has(path)
     ? pilot(path, { input: body })
     : send(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 

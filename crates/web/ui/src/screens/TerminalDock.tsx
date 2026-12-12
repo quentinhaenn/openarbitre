@@ -8,7 +8,7 @@ import { isPresenceLost, post } from '../api.ts'
 import { useRead, useStore } from '../store.tsx'
 import { colsFor, decode, dirsOf, endSentence, nextPause, outBody, refusalSentence, ROWS, rowsFor } from '../terminal.ts'
 import { Button, cx } from '../ui.tsx'
-import { adoptStyles } from '../xtermCsp.ts'
+import { adoptStyles, restoreStyles } from '../xtermCsp.ts'
 
 const FONT = 13
 const SIZE_DELAY_MS = 250
@@ -129,6 +129,7 @@ export function TerminalDock({ show, onHide }: { show: boolean; onHide: () => vo
   const [active, setActive] = useState(0)
   const [pick, setPick] = useState('')
   const next = useRef(1)
+  useEffect(() => restoreStyles, [])
   const [height, setHeight] = useState(320)
   // Drag the top edge: the height is kept for this visit; shells refit their rows.
   const drag = (e: React.PointerEvent) => {

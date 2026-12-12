@@ -1,6 +1,6 @@
 // Page state: everything shown comes from `arbitre serve`, re-read on each change of the store.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { changes, hasSecret, list, num, pilot, post, read, setOnPresenceLost, str, Unreachable, type Obj, type Result } from './api.ts'
+import { changes, hasSecret, list, num, pilot, pilotOnlyOf, post, read, setOnPresenceLost, setPilotOnly, str, Unreachable, type Obj, type Result } from './api.ts'
 import { byDeferral, goPlan, liveCheck, LIVE_SAID, noVersionSentence, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
 import { availability, catalogueOf, modulesOf, type Availability, type Mod } from './greyed.ts'
 import { ACTION, toProjects, type Projects } from './projects.ts'
@@ -111,6 +111,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const a = await read('actions')
     if (a.ok) {
       cat.current = catalogueOf(a.data)
+      setPilotOnly(pilotOnlyOf(a.data))
       setCatalogue(cat.current)
     }
     const m = await read('arbitre.module.list')
