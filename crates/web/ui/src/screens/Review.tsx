@@ -1,8 +1,10 @@
-import { AlertTriangle, CheckCircle2, CircleDashed, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, XCircle } from 'lucide-react'
+import { AlertTriangle, Bot, CheckCircle2, CircleDashed, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { read, str } from '../api.ts'
+import { list, read, str } from '../api.ts'
+import { toSession } from '../model.ts'
+import { go } from '../route.ts'
 import { outcomeLine } from '../card.ts'
-import { defaultTitle, ENVIRONMENTS, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, toAccounts, toPrList, checksWords, COVERAGE_WORDS, RISK_WORDS, type PrList } from '../prs.ts'
+import { agentRequest, confirmText, defaultTitle, footerText, holder, ENVIRONMENTS, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, toAccounts, toPrList, checksWords, COVERAGE_WORDS, RISK_WORDS, type PrList } from '../prs.ts'
 import { checkKind, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, nextList, prState, reasonError, recall, remember, reviewRows, ruleCoverage, staleBanner, toReview, type RDecision, type Review as Rv, type ReviewRow } from '../review.ts'
 import { useScope } from '../scope.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
@@ -110,6 +112,25 @@ function Detail({ pr, old, onMerged }: { pr: ReviewRow; old: boolean; onMerged: 
   const [notes, setNotes] = useState<ReturnType<typeof memoryNotes>>([])
   const [refusal, setRefusal] = useState<{ id: string; text: string } | null>(null)
   const [why, setWhy] = useState('')
+  const [title, setTitle] = useState(defaultTitle(pr))
+  const [message, setMessage] = useState('')
+  const [asking, setAsking] = useState(false)
+  const [phase, setPhase] = useState('')
+  const sess = useRead('agents.session.list')
+  const sessions = sess?.ok ? list(sess.data, 'sessions').flatMap((o) => toSession(o) ?? []) : null
+  const holding = holder(pr, sessions)
+  const req = agentRequest(pr, st.cards)
+  useEffect(() => {
+    setPhase('')
+    if (!holding?.chantier) return
+    let alive = true
+    read('agents.chantier.show', { chantier: holding.chantier })
+      .then((r) => alive && r.ok && setPhase(str(r.data, 'current') ?? ''))
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [holding?.chantier])
   const canSummary = st.can(['diff.summary']).real
   useEffect(() => {
     if (!canSummary) return
@@ -142,7 +163,8 @@ function Detail({ pr, old, onMerged }: { pr: ReviewRow; old: boolean; onMerged: 
     setN((x) => x + 1)
   }
   const merge = async (reasonText = '') => {
-    const r = await st.runInWindow('prs.merge', mergeInput(pr.environment, pr, defaultTitle(pr), '', reasonText), `Open the Touch ID window to merge ${locatorText(pr.locator)}.`)
+    setAsking(false)
+    const r = await st.runInWindow('prs.merge', mergeInput(pr.environment, pr, title, message, reasonText), `Open the Touch ID window to merge ${locatorText(pr.locator)}.`)
     if (!r) return
     if (r.ok) {
       st.setSay({ ok: true, text: mergedText(pr.locator, str(r.data, 'decision_check') ?? '') })
@@ -160,6 +182,7 @@ function Detail({ pr, old, onMerged }: { pr: ReviewRow; old: boolean; onMerged: 
   const banner = rv ? staleBanner(rv.stale) : null
   const blocked = mergeBlockedLines(items)
   const off = mergeOff(pr, old)
+  const ask = confirmText(holding, phase)
   return (
     <Card className="space-y-4 px-5 py-4">
       <div>
@@ -214,7 +237,28 @@ function Detail({ pr, old, onMerged }: { pr: ReviewRow; old: boolean; onMerged: 
             <div className="mt-2 flex gap-2"><Button v="risky" size="sm" disabled={!why.trim()} onClick={() => void merge(why)}>Merge anyway</Button><Button size="sm" onClick={() => setRefusal(null)}>Cancel</Button></div>
           </div>
         )}
-        <Button v="primary" disabled={blocked.length > 0 || !!off} title={off ?? undefined} onClick={() => void merge()}><GitMerge className="size-4" aria-hidden />Merge</Button>
+        {req ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge className="bg-indigo-50 text-indigo-900 ring-1 ring-indigo-200"><Bot className="size-3" aria-hidden />Agent merge requested · #{req.id.slice(0, 4)}</Badge>
+            <Button v="primary" onClick={() => go({ page: 'cockpit', g: req.id })}><Bot className="size-4" aria-hidden />Open the agent’s request</Button>
+          </div>
+        ) : (
+          <>
+            <details className="mb-2 text-[13px]">
+              <summary className="cursor-pointer text-zinc-700">Merge commit message</summary>
+              <label className="mt-2 block">Title<input value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 h-8 w-full rounded-md border border-zinc-300 px-2 text-[13px]" /></label>
+              <label className="mt-2 block">Message<textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={3} className="mt-1 w-full rounded-md border border-zinc-300 px-2 py-1 text-[13px]" /></label>
+            </details>
+            {asking && ask && (
+              <div role="alert" className="mb-2 rounded-lg bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900 ring-1 ring-amber-300">
+                <p>{ask}</p>
+                <div className="mt-2 flex gap-2"><Button v="risky" size="sm" onClick={() => void merge()}>Yes, merge</Button><Button size="sm" onClick={() => setAsking(false)}>Cancel</Button></div>
+              </div>
+            )}
+            <Button v="primary" disabled={blocked.length > 0 || !!off} title={off ?? undefined} onClick={() => (ask ? setAsking(true) : void merge())}><GitMerge className="size-4" aria-hidden />Merge</Button>
+          </>
+        )}
+        <p className="mt-2 text-xs text-zinc-600">{footerText(st.presence?.open === true)}</p>
       </section>
     </Card>
   )
