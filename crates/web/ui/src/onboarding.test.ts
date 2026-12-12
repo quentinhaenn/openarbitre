@@ -6,7 +6,7 @@ import type { SetupRepo } from './setup.ts'
 
 const env = (environment: string, connected: boolean) => ({ environment, calendars: [], connected })
 const proj = { name: 'p', environment: 'employer', repos: ['r'] } as ProjectRow
-const repo = (state: string, trusted = true) => ({ repo: 'r', key: 'k', trusted, state, summary: '', items: [], dropped: [] }) as SetupRepo
+const repo = (state: string, trusted = true) => ({ repo: 'r', name: 'r', key: 'k', trusted, state, summary: '', items: [], dropped: [] }) as SetupRepo
 const full: Inputs = { authenticators: 1, accounts: { employer: 'me' }, envs: [env('employer', true), env('personal', false)], capacity: [480, 0], projects: [proj], setup: { p: [repo('ended')] } }
 const by = (i: Inputs, id: string) => rows(i).find((r) => r.id === id)!
 

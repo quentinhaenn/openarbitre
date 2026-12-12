@@ -30,7 +30,7 @@ const gestures: Pair[] = actions.map((a) => {
 })
 
 const repo: SetupRepo = {
-  repo: '/r', key: '/r', trusted: false, state: 'none', summary: '', dropped: [],
+  repo: '/r', name: 'r', key: '/r', trusted: false, state: 'none', summary: '', dropped: [],
   items: [
     { id: 'k1', kind: 'knowledge', cls: 'trap', text: 'a trap', files: ['a.rs'], state: 'pending', name: '', milestone: '', stories: [] },
     { id: 'e1', kind: 'epic', cls: '', text: 'Login', files: [], state: 'pending', name: 'login', milestone: 'v1', stories: ['S-1=Form'] },

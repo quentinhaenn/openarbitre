@@ -1,0 +1,49 @@
+{
+  "feature": "ST-193 — Setup knowledge attached to its files",
+  "started_at": "2026-12-13T00:00:00+00:00",
+  "source": "pilot friction: setup knowledge not found by context-for",
+  "cycle": "light",
+  "current_phase": 8,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-193/01_story.md"
+    },
+    "2_specs": {
+      "status": "skipped"
+    },
+    "3_architecture": {
+      "status": "skipped"
+    },
+    "4_devil_advocate": {
+      "status": "skipped"
+    },
+    "5_plan": {
+      "status": "skipped"
+    },
+    "6_skeleton": {
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-193/07_review.md"
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "show row name, with_declared names"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "setup.ts links by name"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "kg_link_unresolved in link_facts"
+    }
+  }
+}
