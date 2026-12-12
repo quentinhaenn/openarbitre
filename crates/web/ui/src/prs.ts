@@ -13,6 +13,7 @@ export type Pr = {
   author: string
   headRef: string
   head: string
+  state: 'open' | 'closed' | 'merged'
   draft: boolean
   reviewRequested: boolean
   crossRepo: boolean
@@ -46,6 +47,7 @@ export function toPrList(d: Obj): PrList | null {
         author: str(o, 'author') ?? '',
         headRef: str(o, 'head_ref') ?? '',
         head,
+        state: str(o, 'state') === 'merged' ? 'merged' : str(o, 'state') === 'closed' ? 'closed' : 'open',
         draft: o.draft === true,
         reviewRequested: o.review_requested === true,
         crossRepo: o.cross_repo === true,

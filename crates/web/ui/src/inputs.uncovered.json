@@ -64,6 +64,10 @@
     "why": "input built inline in screens/Environments.tsx, screens/GetStarted.tsx, no builder in inputs.cases.ts yet"
   },
   {
+    "action": "arbitre.kg.context-for",
+    "why": "input built inline in screens/Review.tsx, no builder in inputs.cases.ts yet"
+  },
+  {
     "action": "arbitre.memory.answer",
     "why": "input built inline in screens/Questions.tsx, no builder in inputs.cases.ts yet"
   },

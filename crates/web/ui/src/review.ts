@@ -1,0 +1,112 @@
+// Review screen (ST-171): pure functions over `prs.list`, `diff.summary` and `arbitre.kg.context-for`.
+import { list, str, strings, type Obj } from './api.ts'
+import { locatorParts, prsOfProject, type CheckState, type Pr, type PrList } from './prs.ts'
+import type { Scope } from './scope.ts'
+
+export type ReviewRow = Pr & { environment: string }
+
+/** The rows of the lists that the global scope keeps. */
+export function reviewRows(lists: PrList[], scope: Scope, repos: (project: string) => string[]): ReviewRow[] {
+  return lists
+    .filter((l) => scope.env === 'all' || l.environment === scope.env)
+    .flatMap((l) => (scope.project === null ? l.prs : prsOfProject(l.prs, repos(scope.project))).map((p) => ({ ...p, environment: l.environment })))
+}
+
+export const prState = (p: { state: string; draft: boolean }): 'open' | 'draft' | 'merged' | 'closed' =>
+  p.state === 'merged' ? 'merged' : p.state === 'closed' ? 'closed' : p.draft ? 'draft' : 'open'
+
+export const checkKind = (c: CheckState): 'pass' | 'fail' | 'running' | 'none' => ({ success: 'pass', failure: 'fail', pending: 'running', none: 'none' } as const)[c]
+
+const cache = new Map<string, PrList>()
+export const remember = (environment: string, l: PrList) => void cache.set(environment, l)
+export const recall = (environment: string): PrList | null => cache.get(environment) ?? null
+
+/** The list to show after a read: the new one, else the last known marked old. */
+export const nextList = (last: PrList | null, read: PrList | null): { list: PrList | null; old: boolean } =>
+  read ? { list: read, old: false } : { list: last, old: last !== null }
+
+export type ReviewState = 'accepted' | 'rejected' | 'to_review'
+export type RDecision = { id: string; category: string; summary: string; files: string[]; risk: string; coverage: string; digest: string; digest8: string; review: ReviewState; reason?: string }
+export type Stale = { decision: string; state: string; digest: string; head: string }
+export type Review =
+  | { kind: 'absent' | 'too_large'; items: RDecision[]; impact: null; stale: Stale[] }
+  | { kind: 'list'; items: RDecision[]; impact: { untouchedCallers: number; tests: number } | null; stale: Stale[] }
+
+const RISKS = ['high', 'medium', 'low', 'unrated']
+const COVERAGES = ['respects', 'violates', 'uncovered']
+const REVIEWS: ReviewState[] = ['accepted', 'rejected', 'to_review']
+
+/** A `diff.summary` answer as the screen shows it. */
+export function toReview(d: Obj): Review {
+  const stale = list(d, 'stale_reviews').flatMap((o): Stale[] => {
+    const decision = str(o, 'decision')
+    return decision ? [{ decision, state: str(o, 'state') ?? '', digest: str(o, 'digest') ?? '', head: str(o, 'head') ?? '' }] : []
+  })
+  if (str(d, 'decisions_error') === 'change_too_large') return { kind: 'too_large', items: [], impact: null, stale }
+  if (!Array.isArray(d.decisions)) return { kind: 'absent', items: [], impact: null, stale }
+  const items = list(d, 'decisions').flatMap((o): RDecision[] => {
+    const id = str(o, 'id')
+    const summary = str(o, 'summary')
+    if (!id || !summary) return []
+    const risk = str(o, 'risk') ?? ''
+    const coverage = str(o, 'coverage') ?? ''
+    const digest = str(o, 'digest') ?? ''
+    const review = REVIEWS.find((r) => r === str(o, 'review')) ?? 'to_review'
+    const reason = str(o, 'reason')
+    return [{
+      id, category: str(o, 'category') ?? '', summary, files: strings(o, 'files'),
+      risk: RISKS.includes(risk) ? risk : 'unknown', coverage: COVERAGES.includes(coverage) ? coverage : 'unknown',
+      digest, digest8: /^[0-9a-f]{16}$/.test(digest) ? digest.slice(0, 8) : '', review, ...(reason ? { reason } : {}),
+    }]
+  })
+  const im = d.impact && typeof d.impact === 'object' ? (d.impact as Obj) : null
+  return { kind: 'list', items, impact: im ? { untouchedCallers: list(im, 'untouched_callers').length, tests: Array.isArray(im.tests) ? im.tests.length : 0 } : null, stale }
+}
+
+export const decisionCounts = (items: Pick<RDecision, 'review'>[]) => ({
+  total: items.length,
+  rejected: items.filter((i) => i.review === 'rejected').length,
+  accepted: items.filter((i) => i.review === 'accepted').length,
+  toReview: items.filter((i) => i.review === 'to_review').length,
+})
+
+export const ruleCoverage = (items: Pick<RDecision, 'coverage'>[]) => ({
+  respects: items.filter((i) => i.coverage === 'respects').length,
+  violates: items.filter((i) => i.coverage === 'violates').length,
+  uncovered: items.filter((i) => i.coverage === 'uncovered').length,
+  unknown: items.filter((i) => i.coverage === 'unknown').length,
+})
+
+/** `null` when the reason is acceptable: 1 to 200 characters, one line. */
+export const reasonError = (r: string): string | null =>
+  [...r].length === 0 ? 'A reason is needed.' : [...r].length > 200 ? 'At most 200 characters.' : /\p{Cc}/u.test(r) ? 'One line, no control character.' : null
+
+/** The lines the server's merge gate names for rejected decisions (gate.rs read_summary). */
+export const mergeBlockedLines = (items: Pick<RDecision, 'id' | 'review' | 'reason'>[]): string[] =>
+  items.filter((i) => i.review === 'rejected').map((i) => {
+    const id = i.id.replace(/[\n\r]/g, ' ')
+    return i.reason ? `decision ${id}: ${i.reason.replace(/\p{Cc}/gu, ' ')}` : `decision ${id}`
+  })
+
+export const staleBanner = (stale: Stale[]): string | null =>
+  stale.length === 0 ? null
+    : stale.length === 1 ? `A review no longer applies: ${stale[0].decision} changed since head ${stale[0].head.slice(0, 7)} (digest ${/^[0-9a-f]{16}$/.test(stale[0].digest) ? stale[0].digest.slice(0, 8) : '?'}).`
+    : `${stale.length} reviews no longer apply: ${stale.map((s) => s.decision).join(', ')} changed since the head they were given on.`
+
+/** The input of `diff.review`; a reason only goes with accepted or rejected. */
+export const diffReviewInput = (pr: string, head: string, d: Pick<RDecision, 'id' | 'digest'>, state: ReviewState, reason?: string): Obj => ({
+  pr, head, decision: d.id, digest: d.digest, state, ...(reason !== undefined && state !== 'to_review' ? { reason } : {}),
+})
+
+/** Seeds for `arbitre.kg.context-for`: the files of the decisions, in the locator's repo. */
+export function kgSeeds(locator: string, items: { files: string[] }[]): string[] {
+  const repo = locatorParts(locator)?.repo
+  return repo ? [...new Set(items.flatMap((i) => i.files).map((f) => `file:${repo}:${f}`))].sort() : []
+}
+
+export const memoryNotes = (d: Obj): { id: string; statement: string; stale: boolean }[] =>
+  list(d, 'picks').flatMap((o) => {
+    const id = str(o, 'id')
+    const statement = str(o, 'statement')
+    return id && statement ? [{ id, statement, stale: str(o, 'freshness') !== 'fresh' }] : []
+  })
