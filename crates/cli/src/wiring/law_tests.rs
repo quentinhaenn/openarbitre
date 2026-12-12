@@ -196,3 +196,197 @@ fn verify_refuses_on_drift_before_running() {
     let n = std::fs::read_dir(&hits).map(|r| r.count()).unwrap_or(0);
     assert_eq!(n, 0, "no test must have run");
 }
+
+// ST-165 T-1 red tests: `law.status`, the verdict record of `law.verify`, the `repo` input.
+
+fn obj(kv: &[(&str, Value)]) -> Value {
+    Value::Object(kv.iter().map(|(k, v)| (k.to_string(), v.clone())).collect())
+}
+
+fn repo_input(d: &Path) -> Value {
+    obj(&[("repo", Value::Str(d.display().to_string()))])
+}
+
+fn get<'a>(v: &'a Value, k: &str) -> &'a Value {
+    match v {
+        Value::Object(o) => o.get(k).unwrap_or_else(|| panic!("no {k} in {v:?}")),
+        other => panic!("object expected, got {other:?}"),
+    }
+}
+
+fn items(v: &Value) -> &[Value] {
+    match v {
+        Value::List(l) => l,
+        other => panic!("list expected, got {other:?}"),
+    }
+}
+
+fn text(v: &Value) -> &str {
+    match v {
+        Value::Str(s) => s,
+        other => panic!("string expected, got {other:?}"),
+    }
+}
+
+/// `law.status` of `d`, called from a directory that is no repository.
+fn status(d: &Path) -> Value {
+    run(
+        "law.status",
+        &repo_input(d),
+        &std::env::temp_dir(),
+        Path::new(""),
+    )
+    .expect("status")
+}
+
+fn only_domain(out: &Value) -> &Value {
+    let domains = items(get(out, "domains"));
+    assert_eq!(domains.len(), 1, "{domains:?}");
+    &domains[0]
+}
+
+fn git(d: &Path, args: &[&str]) -> String {
+    let o = Command::new("git")
+        .current_dir(d)
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "git {args:?}");
+    String::from_utf8(o.stdout).unwrap().trim().to_string()
+}
+
+#[test]
+fn status_gives_source_spec_and_no_diagnostic_for_a_clean_domain() {
+    let d = repo("status-clean", LAW);
+    compile(&d, false).expect("compiles");
+    let out = status(&d);
+    let dom = only_domain(&out);
+    assert_eq!(text(get(dom, "domain")), "pricing");
+    assert_eq!(text(get(dom, "law")), LAW);
+    assert_eq!(
+        text(get(dom, "spec")),
+        std::fs::read_to_string(d.join("laws/pricing.spec")).unwrap()
+    );
+    assert!(items(get(dom, "diagnostics")).is_empty(), "{dom:?}");
+    assert_eq!(text(get(dom, "skeleton_lock")), "free");
+    assert!(items(get(dom, "verdicts")).is_empty());
+}
+
+#[test]
+fn status_writes_nothing_even_when_the_spec_is_missing() {
+    let d = repo("status-readonly", LAW);
+    let out = status(&d);
+    assert_eq!(text(get(only_domain(&out), "spec")), "");
+    assert!(!d.join("laws/pricing.spec").exists());
+}
+
+#[test]
+fn status_types_a_syntax_error_with_its_position() {
+    let d = repo("status-syntax", "\\domain pricing\n\n\\foo bar\n");
+    let out = status(&d);
+    let diags = items(get(only_domain(&out), "diagnostics"));
+    let first = &diags[0];
+    assert_eq!(
+        (
+            get(first, "line"),
+            get(first, "col"),
+            text(get(first, "code")),
+            text(get(first, "kind"))
+        ),
+        (&Value::Int(3), &Value::Int(1), "unknown_keyword", "syntax")
+    );
+    assert!(!text(get(first, "message")).is_empty());
+}
+
+#[test]
+fn status_types_a_symbol_that_resolves_to_nothing_as_resolve() {
+    let d = repo("status-resolve", &LAW.replace("discount", "nonexistent"));
+    let out = status(&d);
+    let diags = items(get(only_domain(&out), "diagnostics"));
+    assert!(
+        diags.iter().any(|x| text(get(x, "kind")) == "resolve"),
+        "{diags:?}"
+    );
+}
+
+#[test]
+fn status_names_the_stories_whose_skeleton_lock_holds_the_domain() {
+    let d = repo("status-lock", LAW);
+    let story = d.join(".ctdd/stories/ST-1");
+    std::fs::create_dir_all(&story).unwrap();
+    std::fs::write(
+        story.join("state.json"),
+        r#"{"skeleton_lock":{"tests":[],"files":[["laws/pricing.law","abc"]]}}"#,
+    )
+    .unwrap();
+    let out = status(&d);
+    let dom = only_domain(&out);
+    assert_eq!(text(get(dom, "skeleton_lock")), "locked");
+    assert_eq!(items(get(dom, "locked_by")), [Value::Str("ST-1".into())]);
+}
+
+#[test]
+fn verify_stores_its_verdicts_per_repository_and_status_reads_them() {
+    let d = rt_repo("status-verdict", GOOD);
+    git(
+        &d,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-qm",
+            "x",
+        ],
+    );
+    let head = git(&d, &["rev-parse", "HEAD"]);
+    let other = repo("status-other", LAW);
+    let target = std::env::var("CARGO_TARGET_DIR")
+        .unwrap_or_else(|_| format!("{}/../../target", env!("CARGO_MANIFEST_DIR")));
+    // From a directory that is no repository: the `repo` input decides.
+    let input = obj(&[
+        ("repo", Value::Str(d.display().to_string())),
+        ("target_dir", Value::Str(target)),
+    ]);
+    run("law.verify", &input, &std::env::temp_dir(), Path::new("")).expect("verified");
+    let out = status(&d);
+    let v = &items(get(only_domain(&out), "verdicts"))[0];
+    assert_eq!(text(get(v, "id")), "REF-01");
+    assert_eq!(text(get(v, "verdict")), "PASS");
+    assert_eq!(text(get(v, "head")), head);
+    assert!(
+        matches!(get(v, "at"), Value::Int(t) if *t > 1_700_000_000),
+        "{v:?}"
+    );
+    assert!(text(get(v, "detail")).len() < 200);
+    // Another repository keeps its own record.
+    let out = status(&other);
+    assert!(items(get(only_domain(&out), "verdicts")).is_empty());
+}
+
+#[test]
+fn a_blocking_verdict_is_stored_too() {
+    let d = rt_repo("status-blocked", IDLE);
+    let target = std::env::var("CARGO_TARGET_DIR")
+        .unwrap_or_else(|_| format!("{}/../../target", env!("CARGO_MANIFEST_DIR")));
+    let input = obj(&[
+        ("repo", Value::Str(d.display().to_string())),
+        ("target_dir", Value::Str(target)),
+    ]);
+    run("law.verify", &input, &std::env::temp_dir(), Path::new("")).expect_err("vacuous blocks");
+    let out = status(&d);
+    let v = &items(get(only_domain(&out), "verdicts"))[0];
+    assert_eq!(text(get(v, "verdict")), "VACUOUS");
+}
+
+#[test]
+fn compile_takes_the_repository_of_its_input() {
+    let d = repo("compile-repo", LAW);
+    let input = obj(&[
+        ("repo", Value::Str(d.display().to_string())),
+        ("check", Value::Bool(false)),
+    ]);
+    run("law.compile", &input, &std::env::temp_dir(), Path::new("")).expect("compiles");
+    assert!(d.join("laws/pricing.spec").is_file());
+}

@@ -725,3 +725,34 @@ fn a_login_bound_to_the_other_environment_cannot_be_set() {
     assert_eq!(e.id(), "login_other_environment");
     f.bind("personal", "same-login");
 }
+
+// ST-165 T-4 red test: `review_requested` on each row of `prs.list`.
+
+#[test]
+fn a_row_says_whether_the_bound_account_review_is_requested() {
+    let f = fixture("review-requested");
+    f.bind("employer", "emp");
+    let mut asked = clean();
+    asked.roles = vec![Role::Authored, Role::ReviewRequested];
+    let mut other = clean();
+    other.locator = "acme/app#8".into();
+    f.sim.set_listing(
+        "emp",
+        Listing {
+            viewer: "emp".into(),
+            prs: vec![clean(), asked, other],
+            truncated: false,
+        },
+    );
+    let out = f
+        .run("prs.list", obj(&[("environment", "employer")]))
+        .expect("list");
+    let Value::List(rows) = field(&out, "prs") else {
+        panic!("list")
+    };
+    let flags: Vec<Value> = rows.iter().map(|r| field(r, "review_requested")).collect();
+    assert_eq!(
+        flags,
+        [Value::Bool(false), Value::Bool(true), Value::Bool(false)]
+    );
+}
