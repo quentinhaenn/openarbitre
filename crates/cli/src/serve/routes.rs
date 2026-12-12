@@ -55,7 +55,7 @@ impl Ctx {
             port,
             store,
             web,
-            presence: Presence::new(Box::new(clock), Box::new(super::lock::read)),
+            presence: Presence::new(Box::new(clock), Box::new(super::lock::reader(sandbox))),
             forge_for: {
                 Box::new(move |env| {
                     let s = store::open_existing(&forge_store).ok()??;
