@@ -66,6 +66,10 @@ cargo test --workspace
 scripts/ci.sh   # the full verification, same as CI
 ```
 
+### Signing on macOS
+
+A locally built binary is ad-hoc signed and changes identity at every build, so the keychain asks again for the calendar credential each time. `scripts/sign.sh` signs `target/release/arbitre` as `dev.openarbitre.arbitre` with a self-signed ECDSA P-384 identity, `openarbitre-local`, created in the login keychain on first run; allow once, and rebuilds keep it. Run it after each `cargo build --release`. macOS does not import Ed25519 or ML-DSA identities. A distributed binary would need an Apple Developer ID instead.
+
 ## Modules
 
 A module is enabled per device. **Nothing is enabled on a fresh device**: `arbitre --help` shows only `module`, and calling a module that is not enabled exits 4 with the command that enables it. One module ships: `plan` (`arbitre plan add|edit|done|delete|reopen|list|show`).
