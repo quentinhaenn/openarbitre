@@ -1,0 +1,8 @@
+screen = "settings"
+steps = [
+  "Open the Settings view.",
+  "Find the laws section.",
+  "Read the status of each law.",
+  "Try to change one and check the refusal text is shown.",
+]
+expect = "Each law shows its status from law.status and a refused change shows its reason."

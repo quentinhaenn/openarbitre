@@ -132,3 +132,7 @@ required-features = ["test-actions"]
 [[test]]
 name = "agents_progress"
 required-features = ["test-actions"]
+
+[[test]]
+name = "sandbox"
+required-features = ["test-actions"]

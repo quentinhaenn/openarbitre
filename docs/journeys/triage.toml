@@ -1,0 +1,9 @@
+screen = "inbox"
+steps = [
+  "Open the Inbox view.",
+  "Press j and k to move between proposals.",
+  "Press a on one proposal, d on another.",
+  "Use Accept all on the rest.",
+  "Capture an item with F and check it is scoped to the selected environment.",
+]
+expect = "Each proposal is accepted or rejected once; the list empties and accepted items appear in their target view."

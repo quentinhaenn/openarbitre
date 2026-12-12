@@ -1,0 +1,9 @@
+screen = "review"
+steps = [
+  "Open the Review view and select a pull request with decisions.",
+  "Reject one decision with a one-line reason.",
+  "Check Merge is disabled and shows decision <id>: <reason>.",
+  "Accept the decision again.",
+  "Check Merge is enabled.",
+]
+expect = "A rejected decision blocks the merge with the line decision <id>: <reason>; accepting it lifts the block."
