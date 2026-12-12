@@ -21,7 +21,7 @@ import { Badge, Button, Card, CardHead, cx, Empty, Loading, Modal, NotYet } from
 const ENVS = ['employer', 'personal'] as const
 type Env = (typeof ENVS)[number]
 const HOUR = 44
-const ASK = 'arbitre.item.answer'
+const ASK = 'anvil.item.answer'
 const inScopeEnvs = (scope: Scope): Env[] => ENVS.filter((e) => scope.env === 'all' || scope.env === e)
 
 /** One environment's capacity for a day: step it, see the net and base, and an override badge. */
@@ -64,7 +64,7 @@ function TimelineView() {
   return (
     <div className="space-y-2">
       {note && <p role="status" className="text-[13px] text-amber-900">{note}</p>}
-      {t.agenda === 'none' && <p className="text-[13px] text-zinc-600">No calendar is connected: connect one with `arbitre calendar connect`.</p>}
+      {t.agenda === 'none' && <p className="text-[13px] text-zinc-600">No calendar is connected: connect one with `anvil calendar connect`.</p>}
       {allDay.length > 0 && <p className="rounded-md bg-zinc-50 px-2.5 py-1 text-xs text-zinc-600 ring-1 ring-zinc-200">{allDay.length} all-day {allDay.length === 1 ? 'event' : 'events'} on your calendar.</p>}
       <div className="relative" style={{ height: 12 * HOUR }} aria-label="Timeline of today">
         {Array.from({ length: 12 }, (_, i) => (

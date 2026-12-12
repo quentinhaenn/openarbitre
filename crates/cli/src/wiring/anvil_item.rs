@@ -1,4 +1,4 @@
-//! Foundation `arbitre.item.*` actions: read the piles, retire and restore edges
+//! Foundation `anvil.item.*` actions: read the piles, retire and restore edges
 //! (ST-A1 specs RG-STA1-1.3, 1.6, 5.1, 5.2).
 
 use std::cell::RefCell;
@@ -50,7 +50,7 @@ fn item_props() -> Vec<Property> {
             "Stored status, or unknown for a source not read in time.",
             true,
         ),
-        word("creator", "Module id, user, arbitre or source:<id>.", true),
+        word("creator", "Module id, user, anvil or source:<id>.", true),
         word("origin_object", "Object it comes from.", false),
         word("recipient", "pilot or agent.", true),
         word("parent", "Parent item id.", false),
@@ -135,7 +135,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     ));
     vec![
         action(
-            "arbitre.item.list",
+            "anvil.item.list",
             "Lists the items, oldest first.",
             filters,
             vec![
@@ -144,13 +144,13 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         ),
         action(
-            "arbitre.item.show",
+            "anvil.item.show",
             "Shows one item and its edges.",
             vec![word("id", "Item id.", true)],
             show,
         ),
         action(
-            "arbitre.item.where",
+            "anvil.item.where",
             "Where were we: the active and the unknown items, the pilot's first, then oldest first.",
             vec![],
             vec![
@@ -168,7 +168,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         ),
         action(
-            "arbitre.item.project",
+            "anvil.item.project",
             "Project and environment of each item: the stored project, else the one of its agent's repository; the environment is read from the project.",
             vec![],
             vec![prop(
@@ -189,11 +189,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             )],
         ),
         edge_op(
-            "arbitre.item.edge.retire",
+            "anvil.item.edge.retire",
             "Retires a blocking edge; sources cannot bring it back.",
         ),
         edge_op(
-            "arbitre.item.edge.restore",
+            "anvil.item.edge.restore",
             "Restores a retired blocking edge.",
         ),
     ]
@@ -475,11 +475,11 @@ pub fn item_environments(_ids: &[String]) -> Option<BTreeMap<String, String>> {
 
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
     match name {
-        "arbitre.item.project" => item_project(env),
-        "arbitre.item.list" => list_items(&input, env),
-        "arbitre.item.show" => show(&input, env),
-        "arbitre.item.where" => where_were_we(env),
-        "arbitre.item.edge.retire" => edge_change(&input, env, true),
+        "anvil.item.project" => item_project(env),
+        "anvil.item.list" => list_items(&input, env),
+        "anvil.item.show" => show(&input, env),
+        "anvil.item.where" => where_were_we(env),
+        "anvil.item.edge.retire" => edge_change(&input, env, true),
         _ => edge_change(&input, env, false),
     }
 }

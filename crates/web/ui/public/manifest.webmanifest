@@ -1,6 +1,6 @@
 {
-  "name": "arbitre",
-  "short_name": "arbitre",
+  "name": "anvil",
+  "short_name": "anvil",
   "display": "standalone",
   "start_url": "/",
   "background_color": "#ffffff",

@@ -268,7 +268,7 @@ pub(crate) async fn now<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionE
             out.insert("current".into(), Value::Object(o));
         }
         hints.push(format!(
-            "when done: arbitre plan done --id {}",
+            "when done: anvil plan done --id {}",
             unique_prefix(&pile, &i.id)
         ));
     }
@@ -282,16 +282,16 @@ pub(crate) async fn now<S: Store>(ctx: &Context<'_, S>) -> Result<Value, ActionE
         if blocked > 0 {
             let n = plural(blocked, "item waits", "items wait");
             out.insert("waiting".into(), Value::Str(format!("{n} on others")));
-            hints.push("list them with arbitre plan list".to_string());
+            hints.push("list them with anvil plan list".to_string());
         } else if pile.order.is_empty() {
             out.insert(
                 "note".into(),
-                Value::Str("nothing to do; add an item with arbitre plan add".into()),
+                Value::Str("nothing to do; add an item with anvil plan add".into()),
             );
         }
     }
     if !pile.order.is_empty() {
-        hints.push("whole stack: arbitre plan list --scores yes".to_string());
+        hints.push("whole stack: anvil plan list --scores yes".to_string());
     }
     if !hints.is_empty() {
         out.insert("hint".into(), Value::Str(hints.join("; ")));

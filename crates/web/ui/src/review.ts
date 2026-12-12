@@ -1,4 +1,4 @@
-// Review screen (ST-171): pure functions over `prs.list`, `diff.summary` and `arbitre.kg.context-for`.
+// Review screen (ST-171): pure functions over `prs.list`, `diff.summary` and `anvil.kg.context-for`.
 import { list, str, strings, type Obj } from './api.ts'
 import { locatorParts, prsOfProject, type CheckState, type Pr, type PrList } from './prs.ts'
 import type { Scope } from './scope.ts'
@@ -150,7 +150,7 @@ export const diffReviewInput = (pr: string, head: string, d: Pick<RDecision, 'id
   pr, head, decision: d.id, digest: d.digest, state, ...(reason !== undefined && state !== 'to_review' ? { reason } : {}),
 })
 
-/** Seeds for `arbitre.kg.context-for`: the files of the decisions, in the locator's repo. */
+/** Seeds for `anvil.kg.context-for`: the files of the decisions, in the locator's repo. */
 export function kgSeeds(locator: string, items: { files: string[] }[]): string[] {
   const repo = locatorParts(locator)?.repo
   return repo ? [...new Set(items.flatMap((i) => i.files).map((f) => `file:${repo}:${f}`))].sort() : []

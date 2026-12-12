@@ -1,4 +1,4 @@
-//! `arbitre serve`: the local HTTP server (ST-35). Rules in `expose`, the route table in
+//! `anvil serve`: the local HTTP server (ST-35). Rules in `expose`, the route table in
 //! `routes`, process lifetime here. Rationale: `docs/decisions/ST-35-serve.md`.
 
 pub mod agent;
@@ -55,7 +55,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn command() -> Command {
     Command::new("serve")
-        .bin_name("arbitre serve")
+        .bin_name("anvil serve")
         .about("Serves the local interface on 127.0.0.1")
         .arg(
             Arg::new("port")
@@ -189,7 +189,7 @@ pub fn run(args: &[std::ffi::OsString]) -> Done {
         Ok(Some(_)) => {}
         Ok(None) => {
             let msg = format!(
-                "no store at {}: run any arbitre command once to create it",
+                "no store at {}: run any anvil command once to create it",
                 path.display()
             );
             return finish(Err(ActionError::refusal("no_store", msg)), json);

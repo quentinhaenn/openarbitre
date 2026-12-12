@@ -1,4 +1,4 @@
-//! Foundation `arbitre.roadmap.forecast` (ST-86 PR 3): when what is left ends, per environment pool.
+//! Foundation `anvil.roadmap.forecast` (ST-86 PR 3): when what is left ends, per environment pool.
 //! Gathers the module reads and the projects, then hands plain numbers to `anvil_agents::forecast`.
 //! Rules: `.ctdd/stories/ST-86/02_specs_pr3.md`.
 
@@ -21,7 +21,7 @@ use crate::store::wait;
 #[cfg(test)]
 use {crate::store::block_on, anvil_core::ModuleStore};
 
-pub const NAME: &str = "arbitre.roadmap.forecast";
+pub const NAME: &str = "anvil.roadmap.forecast";
 
 const ENVIRONMENTS: [&str; 2] = ["employer", "personal"];
 const WEEK: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];

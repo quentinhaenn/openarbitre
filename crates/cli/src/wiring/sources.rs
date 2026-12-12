@@ -1,4 +1,4 @@
-//! Foundation `arbitre.source.*`: the reconciliation run and the pilot's answers (ST-34 specs
+//! Foundation `anvil.source.*`: the reconciliation run and the pilot's answers (ST-34 specs
 //! RG-ST34-1.5, 3.1, 3.2, 5.1, 6.1; archi D-1 to D-6). Pure rules: `anvil_core::source`;
 //! bounded reads: `anvil_sources::refresh`.
 
@@ -16,10 +16,10 @@ use super::{Env, action, list, mutating, object, prop, string, text};
 use crate::store::{block_on, map_item, wait};
 
 pub const NAMES: [&str; 4] = [
-    "arbitre.source.refresh",
-    "arbitre.source.status",
-    "arbitre.source.suspect",
-    "arbitre.source.answer",
+    "anvil.source.refresh",
+    "anvil.source.status",
+    "anvil.source.suspect",
+    "anvil.source.answer",
 ];
 
 fn count(name: &str, description: &str, required: bool) -> anvil_core::Property {
@@ -41,7 +41,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     let id = || prop("id", "Gesture id.", true, string(None));
     vec![
         mutating(action(
-            "arbitre.source.refresh",
+            "anvil.source.refresh",
             "Reads the forge for the cited objects and reconciles the gestures.",
             vec![],
             vec![
@@ -71,7 +71,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         )),
         action(
-            "arbitre.source.status",
+            "anvil.source.status",
             "Reading state of the gestures; reads nothing from the forge.",
             vec![],
             vec![
@@ -96,7 +96,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         ),
         pilot(action(
-            "arbitre.source.suspect",
+            "anvil.source.suspect",
             "Flags a by-hand gesture as maybe already done; it joins the grouped question.",
             vec![id()],
             vec![
@@ -110,7 +110,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         )),
         pilot(action(
-            "arbitre.source.answer",
+            "anvil.source.answer",
             "Answers the grouped question: all_done or none.",
             vec![prop("option", "all_done or none.", true, string(None))],
             vec![count("closed", "Gestures declared done.", true)],
@@ -120,15 +120,15 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
 
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
     match name {
-        "arbitre.source.refresh" => {
+        "anvil.source.refresh" => {
             let settings = pilot_settings(env)?;
             run(env, &|e| {
                 crate::modules::envforge::forge_for(env.store, e, settings.timeout)
                     .map(|f| Box::new(f) as Box<dyn Forge>)
             })
         }
-        "arbitre.source.status" => status(env),
-        "arbitre.source.suspect" => suspect(text(&input, "id").expect("required"), env),
+        "anvil.source.status" => status(env),
+        "anvil.source.suspect" => suspect(text(&input, "id").expect("required"), env),
         _ => answer_question(text(&input, "option").expect("required"), env),
     }
 }
@@ -147,7 +147,7 @@ struct Pile {
 
 fn pilot_settings(env: &Env<'_>) -> Result<Settings, ActionError> {
     let rec = RecordId {
-        module: "arbitre".into(),
+        module: "anvil".into(),
         category: "settings".into(),
         id: "pilot".into(),
     };
@@ -159,7 +159,7 @@ fn pilot_settings(env: &Env<'_>) -> Result<Settings, ActionError> {
 fn load(env: &Env<'_>) -> Result<Pile, ActionError> {
     let (items, _) = wait(read_items(env.store))?;
     let settings = pilot_settings(env)?;
-    let facts = Facts::decode(&wait(env.store.records("arbitre", "source"))?);
+    let facts = Facts::decode(&wait(env.store.records("anvil", "source"))?);
     let (mut cites, mut forms, mut repos) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
     for (r, st) in wait(env.store.records("agents", "gesture"))? {
         let Some(item) = items.iter().find(|i| i.id == r.id) else {
@@ -202,7 +202,7 @@ fn load(env: &Env<'_>) -> Result<Pile, ActionError> {
 
 fn changes(id: String, fields: Vec<(&'static str, String)>, author: Author) -> Vec<LocalChange> {
     let record = RecordId {
-        module: "arbitre".into(),
+        module: "anvil".into(),
         category: "source".into(),
         id,
     };

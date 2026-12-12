@@ -17,10 +17,10 @@ pub struct Signal {
     pub message: String,
 }
 
-/// `arbitre/signal/<device hex>-<at>-<source>`.
+/// `anvil/signal/<device hex>-<at>-<source>`.
 pub fn signal_record(device: DeviceId, at: u64, source: &str) -> RecordId {
     RecordId {
-        module: "arbitre".into(),
+        module: "anvil".into(),
         category: "signal".into(),
         id: format!("{}-{at}-{source}", device.hex()),
     }

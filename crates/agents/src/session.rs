@@ -232,7 +232,7 @@ pub struct Watched {
 
 /// The one line a launch message gains for a launcher with `Capability::Memory` (ST-42 RG-ST42-4.2):
 /// that the memory tools exist, nothing of their content.
-pub const MEMORY_LINE: &str = "OpenArbitre shares what this project knows through the `arbitre kg` tools (search, read, context-for, node add, link); `arbitre kg context-for` gives what is known around a file. As you work, record findings, decisions and conventions with `arbitre kg node add`, linked to the files they concern.";
+pub const MEMORY_LINE: &str = "Anvil shares what this project knows through the `anvil kg` tools (search, read, context-for, node add, link); `anvil kg context-for` gives what is known around a file. As you work, record findings, decisions and conventions with `anvil kg node add`, linked to the files they concern.";
 
 /// The launch message: the pilot's prompt, then the memory line when the launcher offers it. No
 /// prompt, no message: the session is not given a task by this line alone.
@@ -275,7 +275,7 @@ pub fn watched_rules(caps: &[Capability], vocabulary_unknown: bool, linked: bool
         (
             Capability::Memory,
             "memory in the session",
-            "the tool is not told about the memory tools: `arbitre kg` stays available",
+            "the tool is not told about the memory tools: `anvil kg` stays available",
         ),
         (
             Capability::UsageReport,
@@ -323,9 +323,9 @@ pub fn scoped_copy_path(data: &str, project: &str, chantier: &str, session: &str
     )
 }
 
-/// `oa/<chantier>/<session>`.
+/// `an/<chantier>/<session>`.
 pub fn branch_name(chantier: &str, session: &str) -> String {
-    format!("oa/{chantier}/{session}")
+    format!("an/{chantier}/{session}")
 }
 
 /// A started session as the poll sees it.

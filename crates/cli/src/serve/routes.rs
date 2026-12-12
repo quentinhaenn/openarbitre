@@ -1,4 +1,4 @@
-//! Route table of `arbitre serve`: the fixed order of checks, then the call (ST-35 T-4b).
+//! Route table of `anvil serve`: the fixed order of checks, then the call (ST-35 T-4b).
 //! No socket here: a request in, a reply out, so every row is testable. Decisions: P-13 to P-15,
 //! P-18, P-21 (`docs/decisions/ST-35-serve.md`).
 
@@ -81,7 +81,7 @@ pub struct Req {
     pub hosts: Vec<String>,
     pub origins: Vec<String>,
     pub fetch_sites: Vec<String>,
-    /// `X-Arbitre-Presence` header values (ST-85).
+    /// `X-Anvil-Presence` header values (ST-85).
     pub presence: Vec<String>,
     pub content_length: Option<u64>,
 }
@@ -346,7 +346,7 @@ fn api(
         ctx.presence.secret_ok(&req.presence),
     );
     let run = || call(action, input, who.clone(), modules, &store);
-    let r = if name == "arbitre.source.refresh" {
+    let r = if name == "anvil.source.refresh" {
         super::refresh::joined(run)
     } else if name == "prs.list" {
         // One GitHub call per environment for the tabs polling together (ST-53 RG-ST53-1.7).
@@ -567,8 +567,8 @@ fn action_list(catalog: &Catalog) -> Value {
     Value::Object([("actions".to_string(), Value::List(list))].into())
 }
 
-const NOT_INSTALLED: &str = "<!doctype html><meta charset=utf-8><title>arbitre</title>\
-    <p>The interface is not installed. Run: <code>arbitre serve install</code>";
+const NOT_INSTALLED: &str = "<!doctype html><meta charset=utf-8><title>anvil</title>\
+    <p>The interface is not installed. Run: <code>anvil serve install</code>";
 
 /// Files of `<data>/web/` only: no `..`, no symlink, canonical path inside (RG-ST35-1.4).
 fn static_file(ctx: &Ctx, path: &str) -> Reply {

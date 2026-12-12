@@ -1,4 +1,4 @@
-//! Foundation `arbitre`: a dispatcher holding the whole store, not a `Module` impl
+//! Foundation `anvil`: a dispatcher holding the whole store, not a `Module` impl
 //! (ST-04 specs RG-ST04-1.1 to 1.7, 7.2; plan P-9, P-10).
 
 use std::collections::BTreeSet;
@@ -135,7 +135,7 @@ pub fn text<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
     }
 }
 
-/// `arbitre.module.*` (`enable`/`disable` only with a toggleable module, DA F-7), plus the
+/// `anvil.module.*` (`enable`/`disable` only with a toggleable module, DA F-7), plus the
 /// test actions with `test-actions`. Descriptor schemas are given as canonical JSON text.
 pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
     let module = || {
@@ -179,14 +179,14 @@ pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
         ),
     ]);
     let mut all = vec![action(
-        "arbitre.module.list",
+        "anvil.module.list",
         "Lists the modules of this build and their state.",
         vec![],
         vec![prop("modules", "Modules.", true, list(entry))],
     )];
     if !toggleable.is_empty() {
         all.push(mutating(action(
-            "arbitre.module.enable",
+            "anvil.module.enable",
             "Enables a module on this device.",
             module(),
             vec![
@@ -205,7 +205,7 @@ pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
         all.push(ActionDescriptor {
             pilot_only: true,
             ..mutating(action(
-                "arbitre.module.switch",
+                "anvil.module.switch",
                 "Turns a module on or off on this device; its data is kept.",
                 {
                     let mut i = module();
@@ -226,7 +226,7 @@ pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
             ))
         });
         all.push(mutating(action(
-            "arbitre.module.disable",
+            "anvil.module.disable",
             "Disables a module on this device; its data is kept.",
             module(),
             vec![
@@ -253,15 +253,15 @@ pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
 /// Runs a foundation action on a conforming input.
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
     match name {
-        "arbitre.module.enable" => switch(&input, true, env),
-        "arbitre.module.disable" => switch(&input, false, env),
-        "arbitre.module.switch" => {
+        "anvil.module.enable" => switch(&input, true, env),
+        "anvil.module.disable" => switch(&input, false, env),
+        "anvil.module.switch" => {
             let Value::Object(o) = &input else {
                 unreachable!("input conforms to an object schema")
             };
             switch(&input, o.get("enabled") == Some(&Value::Bool(true)), env)
         }
-        "arbitre.module.list" => list_modules(env),
+        "anvil.module.list" => list_modules(env),
         n if pilot::NAMES.contains(&n) => pilot::execute(n, input, env),
         dirs::NAME | dirs::SUGGEST => dirs::execute(name, &input, env),
         n if environment::NAMES.contains(&n) => environment::execute(n, input, env),
@@ -269,8 +269,8 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         forecast::NAME => forecast::execute(name, input, env),
         n if sources::NAMES.contains(&n) => sources::execute(n, input, env),
         n if kg::NAMES.contains(&n) => kg::execute(n, input, env),
-        n if n.starts_with("arbitre.item.") => item::execute(n, input, env),
-        n if n.starts_with("arbitre.memory.") => memory::execute(n, input, env),
+        n if n.starts_with("anvil.item.") => item::execute(n, input, env),
+        n if n.starts_with("anvil.memory.") => memory::execute(n, input, env),
         #[cfg(feature = "test-actions")]
         _ => test::execute(name, input, env),
         #[cfg(not(feature = "test-actions"))]

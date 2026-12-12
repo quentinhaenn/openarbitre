@@ -155,7 +155,7 @@ function Detail({ pr, old, onMerged }: { pr: ReviewRow; old: boolean; onMerged: 
     setNotes([])
     if (!seedKey) return
     let alive = true
-    read('arbitre.kg.context-for', { files: seedKey.split('\n'), k: 10 })
+    read('anvil.kg.context-for', { files: seedKey.split('\n'), k: 10 })
       .then((r) => alive && r.ok && setNotes(memoryNotes(r.data)))
       .catch(() => undefined)
     return () => {

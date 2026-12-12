@@ -56,7 +56,7 @@ fn try_show_and_mark(
     err: &mut dyn Write,
 ) -> Result<(), ActionError> {
     let device = wait(store.device())?;
-    let records = wait(store.records("arbitre", "signal"))?;
+    let records = wait(store.records("anvil", "signal"))?;
     let tz = clock.timezone();
     let signals = unread(&records, device);
     for s in &signals {

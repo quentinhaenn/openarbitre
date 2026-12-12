@@ -1,4 +1,4 @@
-//! Foundation pilot-only actions: `arbitre.item.{done,reopen,choose}`, `arbitre.settings.set`
+//! Foundation pilot-only actions: `anvil.item.{done,reopen,choose}`, `anvil.settings.set`
 //! (ST-A1 specs RG-STA1-6.1, 9.5; decisions D-6, Q1 (a), AMB-STA1-1). No surface offers them
 //! yet: the GUI (ST-21) does.
 
@@ -13,11 +13,11 @@ use crate::store::{block_on, map_apply, map_item, wait};
 
 /// Names of the actions of this file.
 pub const NAMES: [&str; 5] = [
-    "arbitre.item.done",
-    "arbitre.item.reopen",
-    "arbitre.item.choose",
-    "arbitre.item.answer",
-    "arbitre.settings.set",
+    "anvil.item.done",
+    "anvil.item.reopen",
+    "anvil.item.choose",
+    "anvil.item.answer",
+    "anvil.settings.set",
 ];
 
 fn pilot(a: ActionDescriptor) -> ActionDescriptor {
@@ -48,19 +48,19 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     };
     vec![
         pilot(action(
-            "arbitre.item.done",
+            "anvil.item.done",
             "Declares an item done.",
             vec![id()],
             status(),
         )),
         pilot(action(
-            "arbitre.item.reopen",
+            "anvil.item.reopen",
             "Makes a done item active again.",
             vec![id()],
             status(),
         )),
         pilot(action(
-            "arbitre.item.choose",
+            "anvil.item.choose",
             "Chooses an option of a decision and marks it done.",
             vec![id(), prop("option", "Option key.", true, string(None))],
             vec![
@@ -69,7 +69,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         )),
         pilot(action(
-            "arbitre.item.answer",
+            "anvil.item.answer",
             "Answers a question of the day: plans its item for the option's day and closes it.",
             vec![
                 id(),
@@ -83,7 +83,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         )),
         pilot(action(
-            "arbitre.settings.set",
+            "anvil.settings.set",
             "Sets a setting `<owner>.<name>` to a JSON value.",
             vec![
                 prop("key", "Setting key, `<owner>.<name>`.", true, string(None)),
@@ -109,7 +109,7 @@ fn guard(id: &str, env: &Env<'_>) -> Result<(), ActionError> {
     {
         return Err(ActionError::refusal(
             "use_item_answer",
-            "a question of the day is answered with `arbitre.item.answer`",
+            "a question of the day is answered with `anvil.item.answer`",
         ));
     }
     Ok(())
@@ -118,16 +118,16 @@ fn guard(id: &str, env: &Env<'_>) -> Result<(), ActionError> {
 /// Runs one of `NAMES` (a conforming input); the actor is always the pilot.
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let get = |k: &str| text(&input, k).expect("required").to_string();
-    if name == "arbitre.item.answer" {
+    if name == "anvil.item.answer" {
         return answer(&get("id"), &get("option"), env);
     }
-    if name != "arbitre.settings.set" {
+    if name != "anvil.settings.set" {
         guard(&get("id"), env)?;
     }
     match name {
-        "arbitre.item.done" => set_status(get("id"), StoredStatus::Done, env),
-        "arbitre.item.reopen" => set_status(get("id"), StoredStatus::Active, env),
-        "arbitre.item.choose" => {
+        "anvil.item.done" => set_status(get("id"), StoredStatus::Done, env),
+        "anvil.item.reopen" => set_status(get("id"), StoredStatus::Active, env),
+        "anvil.item.choose" => {
             let (id, option) = (get("id"), get("option"));
             let op = ItemOp::Choose {
                 id: id.clone(),
@@ -232,13 +232,13 @@ fn set_status(id: String, to: StoredStatus, env: &Env<'_>) -> Result<Value, Acti
     ]))
 }
 
-/// `<owner>.<name>`, owner a module of the build or `arbitre` (RG-STA1-9.5).
+/// `<owner>.<name>`, owner a module of the build or `anvil` (RG-STA1-9.5).
 fn set_setting(key: &str, value: &str, env: &Env<'_>) -> Result<Value, ActionError> {
     let bad = |why: &str| ActionError::refusal("setting_invalid", format!("{key:?}: {why}"));
     let (owner, name) = key
         .split_once('.')
         .ok_or_else(|| bad("no `<owner>.<name>`"))?;
-    if owner != "arbitre" && !ids(env.modules).contains(&owner) {
+    if owner != "anvil" && !ids(env.modules).contains(&owner) {
         return Err(bad("unknown owner"));
     }
     if !is_segment(name) && !is_snake(name) {
@@ -247,7 +247,7 @@ fn set_setting(key: &str, value: &str, env: &Env<'_>) -> Result<Value, ActionErr
     let value = decode(value).ok_or_else(|| bad("the value is not canonical JSON"))?;
     let change = LocalChange {
         record: RecordId {
-            module: "arbitre".into(),
+            module: "anvil".into(),
             category: "settings".into(),
             id: "pilot".into(),
         },

@@ -268,7 +268,7 @@ impl Backend for FileBackend {
     }
 }
 
-/// One generic-password item per account, service `openarbitre.calendar`, account
+/// One generic-password item per account, service `anvil.calendar`, account
 /// `google:<id>`; the index of ids stays a plain file (the crate cannot enumerate items).
 #[cfg(target_os = "macos")]
 struct Keychain {
@@ -278,7 +278,7 @@ struct Keychain {
 #[cfg(target_os = "macos")]
 impl Keychain {
     fn entry(a: &str) -> std::io::Result<keyring::Entry> {
-        keyring::Entry::new("openarbitre.calendar", &format!("google:{a}")).map_err(io)
+        keyring::Entry::new("anvil.calendar", &format!("google:{a}")).map_err(io)
     }
 }
 

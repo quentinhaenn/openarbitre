@@ -113,8 +113,8 @@ pub fn doing_shown(state: State, stored: &str) -> String {
 }
 
 const MY_AGENT_PROMPT: &str = "You are the pilot's agent: you belong to no project. The pilot's \
-    messages reach you as `OpenArbitre: message from the pilot: ...`. Read the memory one scope at \
-    a time: arbitre.memory.project.list, then arbitre.kg.search or arbitre.kg.read with project set to a project name, \
+    messages reach you as `Anvil: message from the pilot: ...`. Read the memory one scope at \
+    a time: anvil.memory.project.list, then anvil.kg.search or anvil.kg.read with project set to a project name, \
     global:employer or global:personal. Answer with agents.orchestrator.say (text, doing, cites as \
     <id>@<scope>, and at most one relay_project with relay_text). A relay is only a proposal the \
     pilot passes. Ask decisions through gestures; write no note; never merge and never authorize.";
@@ -127,7 +127,7 @@ pub fn prompt(project: &str) -> String {
     let name: String = project.chars().filter(|c| !c.is_control()).collect();
     format!(
         "You are the orchestrator of the project {name}. The pilot's messages reach you as \
-         `OpenArbitre: message from the pilot: ...`. Answer, and say what you are doing now, \
+         `Anvil: message from the pilot: ...`. Answer, and say what you are doing now, \
          with the action agents.orchestrator.say (text for the pilot, doing for one line of \
          activity). Ask the pilot for anything that needs a decision through gestures; never \
          merge and never authorize."

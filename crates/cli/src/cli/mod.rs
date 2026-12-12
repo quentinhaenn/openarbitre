@@ -23,7 +23,7 @@ pub fn command(catalog: &Catalog) -> Command {
             .fold(&mut root, |n, seg| n.children.entry(seg).or_default());
         node.action = Some(a);
     }
-    node_command("arbitre", &root)
+    node_command("anvil", &root)
         .version(env!("CARGO_PKG_VERSION"))
         .propagate_version(true)
         .arg(

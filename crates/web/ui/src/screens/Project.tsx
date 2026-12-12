@@ -27,7 +27,7 @@ function RemoveProject({ name }: { name: string }) {
   const { setting } = useStore()
   const input = removeInput(name)
   return (
-    <ConfirmButton label="Remove this project" question={`Really remove ${name}?`} confirmLabel="Confirm removal" onConfirm={() => input && void setting('arbitre.memory.project.remove', input).then((ok) => ok && go({ page: 'projects' }))}>
+    <ConfirmButton label="Remove this project" question={`Really remove ${name}?`} confirmLabel="Confirm removal" onConfirm={() => input && void setting('anvil.memory.project.remove', input).then((ok) => ok && go({ page: 'projects' }))}>
       <span className="text-zinc-700">Removes only the project from this app. Files on disk, notes and epics are kept; requests and sessions become unassigned.</span>
     </ConfirmButton>
   )
@@ -107,7 +107,7 @@ export function Project() {
   const all = useStories(repos)
   const stories = all ? ofProject(all, repos) : null
   const prs = prsOfProject(usePrLists().flatMap((l) => l.prs), repos)
-  const know = useRead('arbitre.kg.search', searchInput('', { mode: 'project', project: name }), useStore().can(['arbitre.kg.search']).real)
+  const know = useRead('anvil.kg.search', searchInput('', { mode: 'project', project: name }), useStore().can(['anvil.kg.search']).real)
   const notes = know?.ok ? topNotes(know.data) : null
   const env = pr.data?.projects.find((p) => p.name === name)?.environment
   const dayReal = useStore().can(['plan.day']).real

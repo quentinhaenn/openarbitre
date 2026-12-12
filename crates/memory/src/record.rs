@@ -8,7 +8,7 @@ use anvil_core::{
     Author, Change, LocalChange, RecordId, RecordState, Status, Value, decode, encode,
 };
 
-pub const MODULE: &str = "arbitre";
+pub const MODULE: &str = "anvil";
 pub const PROJECT: &str = "project";
 
 pub const ENVIRONMENTS: [&str; 2] = ["employer", "personal"];

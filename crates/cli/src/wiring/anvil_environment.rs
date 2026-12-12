@@ -1,5 +1,5 @@
-//! Foundation `arbitre.calendar.*` and `arbitre.environment.*` (ST-84 RG-84-1, RG-84-2): the
-//! Google account and the calendars of each environment. Record `arbitre/environment/<env>`
+//! Foundation `anvil.calendar.*` and `anvil.environment.*` (ST-84 RG-84-1, RG-84-2): the
+//! Google account and the calendars of each environment. Record `anvil/environment/<env>`
 //! (`account`, `calendars`); the credential stays in the keychain. Nothing returned or logged
 //! holds a token, a code or the client secret.
 
@@ -21,11 +21,11 @@ use crate::modules::calendar::{
 use crate::store::{block_on, map_apply, wait};
 
 pub const NAMES: [&str; 5] = [
-    "arbitre.calendar.connect",
-    "arbitre.calendar.connection",
-    "arbitre.calendar.disconnect",
-    "arbitre.environment.calendars.set",
-    "arbitre.environment.show",
+    "anvil.calendar.connect",
+    "anvil.calendar.connection",
+    "anvil.calendar.disconnect",
+    "anvil.environment.calendars.set",
+    "anvil.environment.show",
 ];
 
 /// Calendar ids kept per environment.
@@ -49,8 +49,8 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     let env_out = || out("environment", "Environment.", true);
     vec![
         pilot(action(
-            "arbitre.calendar.connect",
-            "Starts the Google consent for an environment; read the outcome with arbitre.calendar.connection.",
+            "anvil.calendar.connect",
+            "Starts the Google consent for an environment; read the outcome with anvil.calendar.connection.",
             vec![
                 environment(),
                 out(
@@ -63,7 +63,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         )),
         // Interface only: the consent URL would let an agent finish the connection.
         pilot(action(
-            "arbitre.calendar.connection",
+            "anvil.calendar.connection",
             "State of the Google connection: none, running (with the consent URL), done or failed.",
             vec![],
             vec![
@@ -76,7 +76,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         )),
         pilot(action(
-            "arbitre.calendar.disconnect",
+            "anvil.calendar.disconnect",
             "Revokes and deletes the Google credential of an environment, then unbinds it.",
             vec![environment()],
             vec![
@@ -85,7 +85,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         )),
         pilot(action(
-            "arbitre.environment.calendars.set",
+            "anvil.environment.calendars.set",
             "Sets the calendars read for an environment (1 to 10 ids, `primary` by default).",
             vec![
                 environment(),
@@ -97,7 +97,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         )),
         action(
-            "arbitre.environment.show",
+            "anvil.environment.show",
             "Per environment: the Google account, the calendars read, and whether it is connected here.",
             vec![],
             vec![prop(
@@ -127,7 +127,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
 }
 
 fn view<'a>(env: &'a Env<'a>) -> ModuleStore<'a, SqliteStore> {
-    ModuleStore::new(env.store, "arbitre", env.author, env.clock)
+    ModuleStore::new(env.store, "anvil", env.author, env.clock)
 }
 
 /// The binding records; an empty `account` is no binding.
@@ -464,13 +464,13 @@ fn show_value(rows: &[Row]) -> Value {
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
     let which = text(&input, "environment").unwrap_or_default().to_string();
     let result = match name {
-        "arbitre.calendar.connect" => {
+        "anvil.calendar.connect" => {
             let back = text(&input, "return_to").and_then(oauth::back_url);
             return connect(&which, back, env);
         }
-        "arbitre.calendar.connection" => return connection(env),
-        "arbitre.calendar.disconnect" => disconnect(&which, env),
-        "arbitre.environment.calendars.set" => {
+        "anvil.calendar.connection" => return connection(env),
+        "anvil.calendar.disconnect" => disconnect(&which, env),
+        "anvil.environment.calendars.set" => {
             let Value::Object(o) = &input else {
                 unreachable!("input conforms to an object schema")
             };

@@ -1,4 +1,4 @@
-//! `arbitre status-line [--store PATH]`: the status line command of a launched session (ST-43,
+//! `anvil status-line [--store PATH]`: the status line command of a launched session (ST-43,
 //! RG-ST43-1.5). Reads the tool's JSON on stdin, hands it to `agents.usage.ingest`, prints one
 //! empty line and always exits 0: a failing status line must not disturb the session.
 

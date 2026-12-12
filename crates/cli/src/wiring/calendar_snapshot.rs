@@ -122,7 +122,7 @@ pub(crate) fn with_max_age(name: &str, input: Value, store: &anvil_sqlite::Sqlit
         return input;
     }
     let clock = crate::clock::SystemClock;
-    let view = ModuleStore::new(store, "arbitre", anvil_core::Author::System, &clock);
+    let view = ModuleStore::new(store, "anvil", anvil_core::Author::System, &clock);
     let st = wait(view.state("settings", "pilot")).ok().flatten();
     let ms = snapshot::max_age_ms(|k| st.as_ref().and_then(|s| s.text(k)));
     let mut o = match input {

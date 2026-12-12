@@ -1,4 +1,4 @@
-//! `arbitre calendar connect | status | disconnect` (ST-10, RG-ST10-7): a human gesture outside
+//! `anvil calendar connect | status | disconnect` (ST-10, RG-ST10-7): a human gesture outside
 //! the action catalogue (no MCP tool, no HTTP action). Nothing here prints a credential: only
 //! account ids, counts and error ids.
 
@@ -13,7 +13,7 @@ use anvil_core::Clock;
 use crate::clock::SystemClock;
 use crate::modules::calendar::{client, store};
 
-const USAGE: &str = "usage: arbitre calendar connect --client-id ID [--secret-stdin] | status | disconnect [--account ID]";
+const USAGE: &str = "usage: anvil calendar connect --client-id ID [--secret-stdin] | status | disconnect [--account ID]";
 /// Window of the `status` read.
 const STATUS_DAYS: i64 = 14;
 
@@ -120,7 +120,7 @@ fn status(store: &anvil_calendar::Store) -> Result<String, Failed> {
         .list()
         .map_err(|_| (1, "the account list is unreadable".to_string()))?;
     let Some(used) = ids.first() else {
-        return Ok("no account connected; run: arbitre calendar connect --client-id ID\n".into());
+        return Ok("no account connected; run: anvil calendar connect --client-id ID\n".into());
     };
     let mut out = format!("scope: {}\n", oauth::SCOPE);
     for id in &ids {
@@ -185,7 +185,7 @@ fn disconnect(store: &anvil_calendar::Store, rest: &[&str]) -> Result<String, Fa
     })?;
     let mut out = format!("disconnected {account}\n");
     if !done.revoked {
-        out += "the token was not revoked at Google: remove arbitre from the third-party access of your Google account\n";
+        out += "the token was not revoked at Google: remove anvil from the third-party access of your Google account\n";
     }
     Ok(out)
 }

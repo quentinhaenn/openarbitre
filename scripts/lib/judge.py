@@ -10,7 +10,7 @@ import tomllib
 
 from mutation import ZONES, RedError, covers, read_zones, zone_of
 
-PROTECTED = (".github/", "scripts/", ".cargo/", ".gitleaksignore", ".arbitre/")
+PROTECTED = (".github/", "scripts/", ".cargo/", ".gitleaksignore", ".anvil/")
 PROTECTED_FILES = ("action.yml",)  # exact paths: `startswith` would also match `action.ymlx`
 LABEL = "ci-change"
 

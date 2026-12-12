@@ -18,7 +18,7 @@ export type Inputs = {
 }
 
 const settings = href({ page: 'settings' })
-export const GOOGLE_HINT = 'Write ~/.config/openarbitre/google-client.json (mode 0600) with the FULL client_id (ends in .apps.googleusercontent.com), then Connect Google.'
+export const GOOGLE_HINT = 'Write ~/.config/anvil/google-client.json (mode 0600) with the FULL client_id (ends in .apps.googleusercontent.com), then Connect Google.'
 
 /** Environments with any sign of use: a login, a Google account, or a capacity above 0. One that has none never blocks. */
 export function used(i: Inputs): string[] {
@@ -53,7 +53,7 @@ export function rows(i: Inputs): Row[] {
 /** The card shows while any row is not done. */
 export const pending = (r: Row[]) => r.some((x) => x.state !== 'done')
 
-export const HIDE_KEY = 'arbitre.getStarted.hidden'
+export const HIDE_KEY = 'anvil.getStarted.hidden'
 
 /** Get started no longer blocks: no row is `todo` (an unreadable row does not block). */
 export const unblocked = (r: Row[]): boolean => !r.some((x) => x.state === 'todo')

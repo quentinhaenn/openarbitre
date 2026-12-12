@@ -3,7 +3,7 @@
 use crate::extract::{Decision, Risk};
 use crate::zones::{Zone, Zones, summarize};
 
-const INVARIANTS_FILE: &str = ".arbitre/invariants.toml";
+const INVARIANTS_FILE: &str = ".anvil/invariants.toml";
 
 /// `zones` is `base.strictest(head)`, so a PR cannot lower its own zone; none declared gives `Unrated`.
 pub fn risk(decisions: Vec<Decision>, zones: &Zones) -> Vec<Decision> {

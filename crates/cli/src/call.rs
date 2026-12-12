@@ -1,5 +1,5 @@
 //! The one dispatch of a catalogue action: foundation or module, output checked (ST-35 T-1).
-//! Used by the CLI (`main.rs`) and by `arbitre serve`.
+//! Used by the CLI (`main.rs`) and by `anvil serve`.
 
 use anvil_core::{
     ActionDescriptor, ActionError, Author, Category, Clock, Context, ModuleStore, Principal,
@@ -89,8 +89,8 @@ pub(crate) fn execute(
     // Sandbox cut: every action that reaches GitHub or Google or the real keychain (ST-167).
     if matches!(
         action.name.as_str(),
-        "arbitre.calendar.connect"
-            | "arbitre.calendar.disconnect"
+        "anvil.calendar.connect"
+            | "anvil.calendar.disconnect"
             | "calendar.refresh"
             | "plan.calendar.refresh"
             | "plan.blocks.apply"

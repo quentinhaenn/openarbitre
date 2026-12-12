@@ -1,4 +1,4 @@
-// Page state: everything shown comes from `arbitre serve`, re-read on each change of the store.
+// Page state: everything shown comes from `anvil serve`, re-read on each change of the store.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { changes, hasSecret, list, num, pilot, pilotOnlyOf, post, read, setOnPresenceLost, setPilotOnly, str, Unreachable, type Obj, type Result } from './api.ts'
 import { byDeferral, goPlan, liveCheck, LIVE_SAID, noVersionSentence, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
@@ -117,7 +117,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setPilotOnly(pilotOnlyOf(a.data))
       setCatalogue(cat.current)
     }
-    const m = await read('arbitre.module.list')
+    const m = await read('anvil.module.list')
     if (m.ok) setModules(modulesOf(m.data))
     const all = await loadCards(cat.current ?? new Set())
     const active = all.filter((x) => x.active).map((x) => x.card)
@@ -319,7 +319,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const out: { r: Result | null } = { r: null }
       await alone(async () => {
         if (!(await ensureWindow(`Open the Touch ID window to turn the ${module} module ${enabled ? 'on' : 'off'}.`))) return
-        out.r = await pilot('arbitre.module.switch', { input: { module, enabled } })
+        out.r = await pilot('anvil.module.switch', { input: { module, enabled } })
         await refresh().catch(() => setConn('down'))
       })
       return out.r
@@ -342,7 +342,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [ensureWindow])
   const enrolHere =useCallback(async () => finish(await enrol()), [finish])
   const removeKey = useCallback(async (id: string) => finish(await removeAuthenticator(id)), [finish])
-  const recheck = useCallback(async () => finish(await post('arbitre.source.refresh')), [finish])
+  const recheck = useCallback(async () => finish(await post('anvil.source.refresh')), [finish])
   const checkLive = useCallback(async () => {
     const r = await liveCheck((a) => post(a), (a) => availability(catalogue, [a]).real)
     setSay(r.ok ? { ok: true, text: LIVE_SAID } : outcomeLine(r))

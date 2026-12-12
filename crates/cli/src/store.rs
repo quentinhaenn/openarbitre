@@ -47,7 +47,7 @@ pub fn location(
             None => home.ok_or_else(no_default)?.join(".local/share"),
         },
     };
-    Ok(base.join("arbitre").join("arbitre.db"))
+    Ok(base.join("anvil").join("anvil.db"))
 }
 
 /// Creates missing parent directories, then opens with default options (plan R-4).
@@ -65,7 +65,7 @@ pub fn open(path: &Path) -> Result<SqliteStore, ActionError> {
 }
 
 /// Opens `path` only if it already holds a store, never writing (RG-ST04-2.3; plan P-8):
-/// absent or empty file ⇒ `None`; header not SQLite with application id `ARBT` ⇒
+/// absent or empty file ⇒ `None`; header not SQLite with application id `ANVL` ⇒
 /// `storage_corrupted`; otherwise `SqliteStore::open`.
 pub fn open_existing(path: &Path) -> Result<Option<SqliteStore>, ActionError> {
     let io = |e: std::io::Error| map_store(StoreError::Unavailable(Cause::Io(e.to_string())));
@@ -79,7 +79,7 @@ pub fn open_existing(path: &Path) -> Result<Option<SqliteStore>, ActionError> {
         return Ok(None);
     }
     // SQLite header magic, then `application_id` big-endian at offset 68.
-    if !head.starts_with(b"SQLite format 3\0") || head.get(68..72) != Some(&b"ARBT"[..]) {
+    if !head.starts_with(b"SQLite format 3\0") || head.get(68..72) != Some(&b"ANVL"[..]) {
         return Err(map_store(StoreError::Corrupted(Damage::NotAStore)));
     }
     // No create flag: a file removed since the check is `None`, never a new store (P-12).

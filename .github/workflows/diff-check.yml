@@ -35,7 +35,7 @@ jobs:
         run: |
           set -euo pipefail
           d="$RUNNER_TEMP/fixture"
-          mkdir -p "$d/core/src" "$d/.arbitre"
+          mkdir -p "$d/core/src" "$d/.anvil"
           cd "$d"
           git init -q
           git config user.name t
@@ -45,11 +45,11 @@ jobs:
           printf 'mod money;\n' > core/src/lib.rs
           printf 'pub struct Money(i64);\n' > core/src/money.rs
           inv() { printf '[[invariant]]\nname = "%s"\ndescription = "d"\nfrom = "rust:demo_core"\nnever_imports = ["%s"]\n\n' "$1" "$2"; }
-          { printf 'format = 1\n\n'; inv core-alone rust:demo_store; inv core-no-std rust:std; } > .arbitre/invariants.toml
+          { printf 'format = 1\n\n'; inv core-alone rust:demo_store; inv core-no-std rust:std; } > .anvil/invariants.toml
           git add -A
           git commit -q -m base
           base=$(git rev-parse HEAD)
-          { printf 'format = 1\n\n'; inv core-alone rust:demo_store; } > .arbitre/invariants.toml
+          { printf 'format = 1\n\n'; inv core-alone rust:demo_store; } > .anvil/invariants.toml
           printf '%s\n' "$MONEY" > core/src/money.rs
           git add -A
           git commit -q -m head

@@ -1,4 +1,4 @@
-//! Foundation `arbitre.project.list`: requests and sessions grouped by project, derived at
+//! Foundation `anvil.project.list`: requests and sessions grouped by project, derived at
 //! reading (ST-49 RG-ST49-1.1 to 4.1; `docs/decisions/ST-49-project.md`). The rule lives in
 //! `anvil_memory::membership`; this file reads the facts and renders.
 
@@ -15,7 +15,7 @@ use super::{Env, action, enabled, ids, list, object, prop, string};
 use crate::modules::agents::{session_facts, waiting};
 use crate::store::{block_on, wait};
 
-pub const NAME: &str = "arbitre.project.list";
+pub const NAME: &str = "anvil.project.list";
 
 fn flag(n: &str, d: &str) -> anvil_core::Property {
     prop(n, d, true, Schema::Boolean)

@@ -91,14 +91,14 @@ pub(crate) fn reindex_all(tx: &Transaction, device: DeviceId) -> Result<(), Stor
         let found: Vec<String> = tx
             .prepare("SELECT DISTINCT id FROM writes WHERE module = ?1 AND category = ?2")
             .map_err(map)?
-            .query_map((&b"arbitre"[..], category.as_bytes()), |r| {
+            .query_map((&b"anvil"[..], category.as_bytes()), |r| {
                 Ok(String::from_utf8_lossy(&r.get::<_, Vec<u8>>(0)?).into_owned())
             })
             .map_err(map)?
             .collect::<Result<_, _>>()
             .map_err(map)?;
         ids.extend(found.into_iter().map(|id| RecordId {
-            module: "arbitre".into(),
+            module: "anvil".into(),
             category: category.into(),
             id,
         }));
@@ -112,7 +112,7 @@ pub(crate) fn violations(tx: &Transaction, device: DeviceId) -> Result<Vec<Viola
         tx,
         "WHERE module = ?1 AND category IN (?2, ?3, ?4)",
         (
-            &b"arbitre"[..],
+            &b"anvil"[..],
             kg::NODE.as_bytes(),
             kg::TRIPLE.as_bytes(),
             kg::TRACE.as_bytes(),
@@ -231,7 +231,7 @@ fn record_of(
     id: &str,
 ) -> Result<(Option<RecordState>, Option<anvil_core::Stamp>), StoreError> {
     let record = RecordId {
-        module: "arbitre".into(),
+        module: "anvil".into(),
         category: category.into(),
         id: id.into(),
     };

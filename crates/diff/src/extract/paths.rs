@@ -27,7 +27,7 @@ pub enum Class {
 
 /// The tool's own decisions file and lockfiles are never decisions.
 pub fn excluded(path: &str) -> bool {
-    path.starts_with(".arbitre/decisions/") || file_name(path) == "Cargo.lock"
+    path.starts_with(".anvil/decisions/") || file_name(path) == "Cargo.lock"
 }
 
 pub fn file_name(path: &str) -> &str {

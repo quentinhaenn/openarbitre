@@ -11,7 +11,7 @@ use crate::store::StoreError;
 use crate::value::{Value, decode, encode};
 use crate::write::RecordId;
 
-/// Categories (module `arbitre`) and field names the index reads; values are canonical JSON.
+/// Categories (module `anvil`) and field names the index reads; values are canonical JSON.
 pub mod kg {
     pub const NODE: &str = "kg-node";
     pub const TRIPLE: &str = "kg-triple";
@@ -233,7 +233,7 @@ pub fn derive(log: &Log) -> Derived {
     let mut latest: BTreeMap<String, (crate::hlc::Stamp, bool)> = BTreeMap::new();
     let mut triples: Vec<(Tr, crate::hlc::Stamp)> = Vec::new();
     for (r, st) in &proj {
-        if r.module != "arbitre" || st.status != Status::Present {
+        if r.module != "anvil" || st.status != Status::Present {
             continue;
         }
         match r.category.as_str() {
@@ -426,7 +426,7 @@ fn violations_of(
 
 /// Whether a write to `record` can change the index.
 pub fn touches_edges(record: &RecordId) -> bool {
-    record.module == "arbitre"
+    record.module == "anvil"
         && [kg::NODE, kg::TRIPLE, kg::TRACE].contains(&record.category.as_str())
 }
 

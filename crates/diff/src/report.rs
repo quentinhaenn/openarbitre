@@ -286,7 +286,7 @@ pub fn base_refused_note(problems: usize) -> String {
 pub fn not_a_repository(dir: &str) -> ActionError {
     ActionError::tool_error(
         "not_a_repository",
-        format!("not inside a git repository: {dir}; run arbitre diff check from your repository"),
+        format!("not inside a git repository: {dir}; run anvil diff check from your repository"),
     )
 }
 

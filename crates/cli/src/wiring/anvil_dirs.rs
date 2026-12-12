@@ -1,4 +1,4 @@
-//! Foundation `arbitre.dirs.list` (ST-80): subdirectories of a typed absolute path under `$HOME`,
+//! Foundation `anvil.dirs.list` (ST-80): subdirectories of a typed absolute path under `$HOME`,
 //! for the repository picker of the interface. Read-only; symlinks and dotdirs are left out.
 
 use std::collections::{BTreeSet, VecDeque};
@@ -10,8 +10,8 @@ use anvil_core::{ActionDescriptor, ActionError, Value};
 use super::memory::pilot;
 use super::{Env, action, list, object, prop, string, text};
 
-pub const NAME: &str = "arbitre.dirs.list";
-pub const SUGGEST: &str = "arbitre.repos.suggest";
+pub const NAME: &str = "anvil.dirs.list";
+pub const SUGGEST: &str = "anvil.repos.suggest";
 const CAP: usize = 30;
 const REPO_CAP: usize = 200;
 const SCAN_BUDGET: Duration = Duration::from_millis(1500);

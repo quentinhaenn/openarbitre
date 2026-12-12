@@ -89,7 +89,7 @@ fn not_enabled(
     }
     Some(ActionError::module_not_enabled(
         "module_not_enabled",
-        format!("module {m} is not enabled; run: arbitre module enable --module {m}"),
+        format!("module {m} is not enabled; run: anvil module enable --module {m}"),
     ))
 }
 
@@ -124,7 +124,7 @@ fn execute(
     // `test.signal` stands for a background task (RG-ST04-6.3), not a user command: showing
     // here would consume the signals it is meant to pile up (`tests/signals.rs` oldest_first).
     #[cfg(feature = "test-actions")]
-    let show = action.name != "arbitre.test.signal";
+    let show = action.name != "anvil.test.signal";
     #[cfg(not(feature = "test-actions"))]
     let show = true;
     if show {
@@ -274,13 +274,13 @@ mod tests {
     fn human_help_is_the_text_json_help_is_a_document() {
         // An absent store, never the machine's default one.
         let absent = std::env::temp_dir()
-            .join(format!("arbitre-help-{}", std::process::id()))
+            .join(format!("anvil-help-{}", std::process::id()))
             .join("absent.db");
         let store = absent.to_str().expect("utf-8 temp dir");
         let go = |a: &[&str]| run(&os(a), pre_scan(&a[1..]));
-        let human = go(&["arbitre", "--help", "--store", store]);
+        let human = go(&["anvil", "--help", "--store", store]);
         assert!(human.out.starts_with("Usage:") && human.code == 0);
-        let json = go(&["arbitre", "--help", "--json", "--store", store]);
+        let json = go(&["anvil", "--help", "--json", "--store", store]);
         assert!(json.out.contains("\"help\"") && json.code == 0);
     }
 }

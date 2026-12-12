@@ -311,14 +311,14 @@ export function Inbox() {
     a.click()
     URL.revokeObjectURL(a.href)
   }
-  const canEnable = !real && s.can(['arbitre.module.enable']).real
+  const canEnable = !real && s.can(['anvil.module.enable']).real
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold tracking-tight">Inbox</h1>
       {canEnable && (
         <Card className="flex items-center justify-between gap-4 px-4 py-3">
           <p className="text-[13px] text-zinc-700">The inbox is off. Turn it on to note frictions and needs from any screen and triage them here.</p>
-          <Button v="primary" onClick={() => void say(post('arbitre.module.enable', { module: 'inbox' }), 'Inbox enabled.')}>Enable the inbox</Button>
+          <Button v="primary" onClick={() => void say(post('anvil.module.enable', { module: 'inbox' }), 'Inbox enabled.')}>Enable the inbox</Button>
         </Card>
       )}
       {!real && !canEnable && <p role="status" className="text-[13px] text-zinc-600">The inbox needs a server that offers {NEEDS.join(', ')}.</p>}

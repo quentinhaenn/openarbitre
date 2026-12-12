@@ -4,7 +4,7 @@ import { ENVIRONMENTS } from './prs.ts'
 
 export type EnvRow = { environment: string; account?: string; calendars: string[]; connected: boolean; implicit?: true }
 
-/** `arbitre.environment.show`: always one row per environment, an absent one reading as not connected. */
+/** `anvil.environment.show`: always one row per environment, an absent one reading as not connected. */
 export const toEnvironments = (d: Obj): EnvRow[] =>
   ENVIRONMENTS.map((environment) => {
     const o = list(d, 'environments').find((r) => str(r, 'environment') === environment)
@@ -14,7 +14,7 @@ export const toEnvironments = (d: Obj): EnvRow[] =>
 
 export type Google = { state: 'none' | 'running' | 'done' | 'failed'; environment?: string; url?: string; account?: string; refusal?: string; reason?: string; at?: number }
 
-/** `arbitre.calendar.connection`. The link is kept only if it is a Google page. */
+/** `anvil.calendar.connection`. The link is kept only if it is a Google page. */
 export function toGoogle(d: Obj): Google | null {
   const state = str(d, 'state')
   if (!(state === 'none' || state === 'running' || state === 'done' || state === 'failed')) return null

@@ -554,7 +554,7 @@ fn answer(line: &str, id: &str) -> Option<Result<Output, ActionError>> {
     }
 }
 
-/// `arbitre exec-envelope <gesture> --store <path>` (ticket id on stdin): the take,
+/// `anvil exec-envelope <gesture> --store <path>` (ticket id on stdin): the take,
 /// the run and its outcome. Prints one line, then works on; exit 0 unless it refused.
 pub fn envelope(args: &[&str]) -> u8 {
     let mut it = args.iter().copied();

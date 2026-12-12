@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
-# Boundary (AC-1): tree-sitter and sha2 only, never an `arbitre_*` crate. ST-112 adds the `cache` feature.
+# Boundary (AC-1): tree-sitter and sha2 only, never an `anvil_*` crate. ST-112 adds the `cache` feature.
 [dependencies]
 sha2 = { workspace = true }
 tree-sitter = "0.27.1"

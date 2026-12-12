@@ -94,7 +94,7 @@ function SubSteps({ c, close }: { c: RequestCard; close: () => void }) {
   )
 }
 
-const KNOWLEDGE = 'arbitre.kg.search'
+const KNOWLEDGE = 'anvil.kg.search'
 
 /** The nodes whose statements share words with this request's title; `scope` is a project, else every readable one. */
 function Notes({ scope, title }: { scope: string; title: string }) {

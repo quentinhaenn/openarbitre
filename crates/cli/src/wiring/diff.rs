@@ -127,7 +127,7 @@ pub(super) async fn clone_of<S: Store>(
         refusal(
             "pr_not_local",
             format!(
-                "no local clone of {owner}/{repo} is registered; run `arbitre diff summarize` inside it"
+                "no local clone of {owner}/{repo} is registered; run `anvil diff summarize` inside it"
             ),
         )
     };
@@ -418,7 +418,7 @@ async fn install_hook<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, Act
         hook::HookError::Foreign(p) => refusal(
             "hook_foreign",
             format!(
-                "{} exists and is not ours; add `arbitre diff summarize --head \"$sha\" || true` to its loop by hand",
+                "{} exists and is not ours; add `anvil diff summarize --head \"$sha\" || true` to its loop by hand",
                 p.display()
             ),
         ),
@@ -464,7 +464,7 @@ impl<S: Store> Module<S> for Diff {
         vec![
             descriptor(
                 "diff.check",
-                "Checks the repository's import boundaries (.arbitre/invariants.toml); with --base, also the invariants of the merge-base and which ones the change weakens.",
+                "Checks the repository's import boundaries (.anvil/invariants.toml); with --base, also the invariants of the merge-base and which ones the change weakens.",
                 vec![base(
                     "Revision to compare with: its merge-base with HEAD supplies the invariants that still apply.",
                 )],

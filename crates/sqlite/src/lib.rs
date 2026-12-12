@@ -62,7 +62,7 @@ pub struct SqliteStore {
     edge_work: std::cell::Cell<usize>,
 }
 
-/// `PRAGMA application_id` of a store ("ARBT").
+/// `PRAGMA application_id` of a store ("ANVL").
 const APP_ID: i32 = 0x4152_4254;
 /// Layout version supported (`PRAGMA user_version`).
 const VERSION: u32 = 1;

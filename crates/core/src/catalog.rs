@@ -108,7 +108,7 @@ pub struct CatalogError {
 }
 
 /// Command words kept for foundation commands to come (ST-A1 A-5); `item` is also reserved by
-/// the foundation's own `arbitre.item.*` actions.
+/// the foundation's own `anvil.item.*` actions.
 const RESERVED_WORDS: [&str; 4] = ["memory", "item", "serve", "mcp"];
 
 /// `word(sep word)*`, words `[a-z0-9]+`; `lead_alpha`: the first character is a letter.
@@ -141,8 +141,8 @@ fn check_name(name: &str, module: &str) -> Result<(), String> {
     if name.split('.').next() != Some(module) {
         return Err(format!("first segment is not the module id {module:?}"));
     }
-    if name == "arbitre" {
-        return Err("name `arbitre` alone is reserved".into());
+    if name == "anvil" {
+        return Err("name `anvil` alone is reserved".into());
     }
     Ok(())
 }
@@ -228,7 +228,7 @@ fn check_descriptor(a: &ActionDescriptor, module: &str) -> Result<(), String> {
 }
 
 impl Catalog {
-    /// Builds from the foundation's descriptors (module `arbitre`) and `(module id,
+    /// Builds from the foundation's descriptors (module `anvil`) and `(module id,
     /// descriptors)` pairs; refuses every case of RG-ST03-4.6 and RG-ST04-3.4.
     /// A path may be both an action and a group (Q-B (a)).
     pub fn build(
@@ -239,7 +239,7 @@ impl Catalog {
         let mut paths: BTreeMap<Vec<&str>, &str> = BTreeMap::new();
         let mut ids = BTreeSet::new();
         let mut actions = Vec::new();
-        let all = core::iter::once(("arbitre", foundation))
+        let all = core::iter::once(("anvil", foundation))
             .chain(modules.iter().map(|(m, list)| (*m, list.as_slice())));
         // Foundation first command words, each with one action using it (RG-ST04-3.4, F-8).
         let reserved: BTreeMap<&str, &str> = foundation
@@ -247,7 +247,7 @@ impl Catalog {
             .filter_map(|a| Some((*command_path(&a.name).first()?, a.name.as_str())))
             .collect();
         for (module, _) in modules {
-            let why = if *module == "arbitre" {
+            let why = if *module == "anvil" {
                 "owned by the foundation".into()
             } else if !dashed(module, '-', true) {
                 "ill-formed".into()
@@ -292,11 +292,11 @@ impl Catalog {
     }
 }
 
-/// Command path: the name's segments, minus a leading `arbitre` (RG-ST03-4.2).
+/// Command path: the name's segments, minus a leading `anvil` (RG-ST03-4.2).
 pub fn command_path(name: &str) -> Vec<&str> {
     name.split('.')
         .enumerate()
-        .filter(|&(i, s)| i > 0 || s != "arbitre")
+        .filter(|&(i, s)| i > 0 || s != "anvil")
         .map(|(_, s)| s)
         .collect()
 }

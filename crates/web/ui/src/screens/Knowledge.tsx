@@ -11,10 +11,10 @@ import { setSelection } from '../selection.ts'
 import { useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty, ModuleOff } from '../ui.tsx'
 
-const SEARCH = 'arbitre.kg.search'
-const QLIST = 'arbitre.kg.question.list'
-const QSHOW = 'arbitre.kg.question.show'
-const QANSWER = 'arbitre.kg.question.answer'
+const SEARCH = 'anvil.kg.search'
+const QLIST = 'anvil.kg.question.list'
+const QSHOW = 'anvil.kg.question.show'
+const QANSWER = 'anvil.kg.question.answer'
 const FIELD = 'h-9 rounded-lg border border-zinc-300 bg-white px-2'
 const NOT_SENT = 'Nothing was sent: the window closed or another action is running.'
 const DOWN = 'The server cannot be reached. Nothing was sent.'
@@ -47,7 +47,7 @@ function AddNode({ declared, mode }: { declared: string[]; mode: KgScope }) {
   const input = addNodeInput({ ...f, project, concerns: files.split('\n') })
   const set = (p: Partial<NodeForm>) => setF({ ...f, ...p })
   const add = async () => {
-    if (input && (await send('arbitre.kg.node.add', input, 'Node added.'))) {
+    if (input && (await send('anvil.kg.node.add', input, 'Node added.'))) {
       setF({ ...f, statement: '', name: '' })
       setFiles('')
     }
@@ -97,8 +97,8 @@ function Inspector({ id, onOpen }: { id: string; onOpen: (id: string) => void })
   const [better, setBetter] = useState('')
   const [rel, setRel] = useState('')
   const [other, setOther] = useState('')
-  const r = useRead('arbitre.kg.read', readInput(id, hops))
-  const lin = useRead('arbitre.kg.lineage', { id })
+  const r = useRead('anvil.kg.read', readInput(id, hops))
+  const lin = useRead('anvil.kg.lineage', { id })
   const ins = r?.ok ? inspect(r.data) : null
   if (!r) return <Card className="col-span-7 px-8 py-7"><p className="text-[13px] text-zinc-600">Reading…</p></Card>
   if (!r.ok || !ins) return <Card className="col-span-7 px-8 py-7"><p className="text-[13px] text-rose-700">{r.ok ? 'This node cannot be read.' : sentence(r.id, r.message)}</p></Card>
@@ -106,7 +106,7 @@ function Inspector({ id, onOpen }: { id: string; onOpen: (id: string) => void })
   const lineage = lin?.ok ? lineageOf(lin.data) : []
   const link = linkInput(id, rel, other)
   const fix = supersedeInput(id, better)
-  const trace = (action: 'withdraw' | 'restore') => void send(`arbitre.kg.${action}`, traceInput(id), action === 'withdraw' ? 'Withdrawn.' : 'Restored.').then((ok) => ok && onOpen(id))
+  const trace = (action: 'withdraw' | 'restore') => void send(`anvil.kg.${action}`, traceInput(id), action === 'withdraw' ? 'Withdrawn.' : 'Restored.').then((ok) => ok && onOpen(id))
   return (
     <Card className="col-span-7 px-8 py-7">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -153,15 +153,15 @@ function Inspector({ id, onOpen }: { id: string; onOpen: (id: string) => void })
         </ul>
       )}
 
-      <form className="mt-5 flex items-center gap-3" onSubmit={(e) => { e.preventDefault(); if (fix && !ins.node.withdrawn) void send('arbitre.kg.supersede', fix, 'Superseded.').then((ok) => ok && setBetter('')) }}>
+      <form className="mt-5 flex items-center gap-3" onSubmit={(e) => { e.preventDefault(); if (fix && !ins.node.withdrawn) void send('anvil.kg.supersede', fix, 'Superseded.').then((ok) => ok && setBetter('')) }}>
         <input aria-label="Corrected statement" value={better} onChange={(e) => setBetter(e.target.value)} placeholder="Corrected statement" className="h-9 flex-1 rounded-lg border border-zinc-300 bg-white px-3" />
         <Button size="sm" type="submit" disabled={!fix || ins.node.withdrawn} title={fix ? undefined : 'Write the corrected statement first.'}>Supersede</Button>
       </form>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <input aria-label="Relation" value={rel} onChange={(e) => setRel(e.target.value)} placeholder="relation (motivates)" className={cx(FIELD, 'w-44')} />
         <input aria-label="Other node id" value={other} onChange={(e) => setOther(e.target.value)} placeholder="other node id" className={cx(FIELD, 'w-44 font-mono text-xs')} />
-        <Button size="sm" disabled={!link} onClick={() => link && void send('arbitre.kg.link', link, 'Linked.')}>Link</Button>
-        <Button size="sm" disabled={!link} onClick={() => link && void send('arbitre.kg.unlink', link, 'Unlinked.')}>Unlink</Button>
+        <Button size="sm" disabled={!link} onClick={() => link && void send('anvil.kg.link', link, 'Linked.')}>Link</Button>
+        <Button size="sm" disabled={!link} onClick={() => link && void send('anvil.kg.unlink', link, 'Unlinked.')}>Unlink</Button>
         <span className="text-xs text-zinc-600">This node is the subject.</span>
       </div>
     </Card>
@@ -227,7 +227,7 @@ export function Knowledge() {
   const st = useStore()
   const route = useRoute()
   const [global] = useScope()
-  const projects = useRead('arbitre.memory.project.list')
+  const projects = useRead('anvil.memory.project.list')
   const declared = projects?.ok ? list(projects.data, 'projects').flatMap((p) => str(p, 'name') ?? []) : []
   const start = (): KgScope => (route.project ? { mode: 'project', project: route.project } : scopeOf(global))
   const [mode, setMode] = useState<KgScope>(start)
@@ -271,7 +271,7 @@ export function Knowledge() {
     for (const n of nodes) {
       if (asked.current.has(n.id)) continue
       asked.current.add(n.id)
-      void read('arbitre.kg.read', readInput(n.id, 0)).then((x) => {
+      void read('anvil.kg.read', readInput(n.id, 0)).then((x) => {
         const o = x.ok ? toNode(x.data) : null
         if (o) setMeta((m) => ({ ...m, [o.id]: o }))
       }).catch(() => asked.current.delete(n.id))

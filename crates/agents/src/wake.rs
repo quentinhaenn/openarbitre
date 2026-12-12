@@ -100,7 +100,7 @@ impl PushKind<'_> {
     }
 }
 
-/// One line, `OpenArbitre:` first, ending `[key]`, at most `MSG_MAX` characters (the body is cut,
+/// One line, `Anvil:` first, ending `[key]`, at most `MSG_MAX` characters (the body is cut,
 /// never the key). Control characters stripped.
 pub fn push_text(kind: &PushKind, key: &str) -> String {
     let cut = |s: &str, n: usize| strip_control(s).chars().take(n).collect::<String>();
@@ -124,7 +124,7 @@ pub fn push_text(kind: &PushKind, key: &str) -> String {
         ),
         PushKind::Pilot { text } => format!("message from the pilot: {}", cut(text, MSG_MAX)),
     };
-    let head = "OpenArbitre: ";
+    let head = "Anvil: ";
     let tail = format!(" [{key}]");
     let room = MSG_MAX.saturating_sub(head.chars().count() + tail.chars().count());
     let body: String = strip_control(&body).chars().take(room).collect();

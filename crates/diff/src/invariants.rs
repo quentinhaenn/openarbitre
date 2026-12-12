@@ -1,4 +1,4 @@
-//! `.arbitre/invariants.toml`: parsing, every problem with its position (RG-ST22-1.x).
+//! `.anvil/invariants.toml`: parsing, every problem with its position (RG-ST22-1.x).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -7,7 +7,7 @@ use toml_edit::{Document, Item, Key, Table};
 
 use crate::facts::{Location, QName, Reader};
 
-pub const PATH: &str = ".arbitre/invariants.toml";
+pub const PATH: &str = ".anvil/invariants.toml";
 
 const RULES: &str = "never_imports, never_calls, never_typed_as";
 const KEYS: [&str; 7] = [
@@ -29,7 +29,7 @@ pub struct Issue {
 }
 
 impl fmt::Display for Issue {
-    /// `.arbitre/invariants.toml:<line>:<column>: <text>` (no position: `…toml: <text>`).
+    /// `.anvil/invariants.toml:<line>:<column>: <text>` (no position: `…toml: <text>`).
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.line == 0 {
             write!(f, "{PATH}: {}", self.text)
@@ -160,7 +160,7 @@ impl Parser<'_> {
             Some(1) => {}
             Some(n) => self.add(
                 at,
-                format!("format {n} is not supported by this arbitre (supported: 1)"),
+                format!("format {n} is not supported by this anvil (supported: 1)"),
             ),
             None => self.add(at, "\"format\" must be an integer".into()),
         }
@@ -220,7 +220,7 @@ impl Parser<'_> {
                 self.add(
                     start(t.key(k).and_then(Key::span)),
                     format!(
-                        "{label}: unknown field \"{k}\" (rules known to this arbitre: {RULES})"
+                        "{label}: unknown field \"{k}\" (rules known to this anvil: {RULES})"
                     ),
                 );
             }
@@ -337,7 +337,7 @@ impl Parser<'_> {
             self.add(
                 at,
                 format!(
-                    "{label}: language \"{lang}\" is not read by this arbitre (supported: {})",
+                    "{label}: language \"{lang}\" is not read by this anvil (supported: {})",
                     supported.join(", ")
                 ),
             );

@@ -66,7 +66,7 @@ impl Server<'_> {
                 Ok(json!({
                     "protocolVersion": version,
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "arbitre", "version": env!("CARGO_PKG_VERSION")},
+                    "serverInfo": {"name": "anvil", "version": env!("CARGO_PKG_VERSION")},
                 }))
             }
             "ping" => Ok(json!({})),

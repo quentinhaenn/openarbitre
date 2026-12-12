@@ -68,7 +68,7 @@ function Safety() {
       </Card>
       <Card>
         <Field label="Touch ID window" effect="After one Touch ID, merges and approvals need no touch for this long (1 to 480 minutes).">
-          <Number1 label="Touch ID window minutes" unit="min" min={1} max={480} current={s.presence?.minutes} onSave={(n) => void s.setting('arbitre.settings.set', presenceMinutesInput(n))} />
+          <Number1 label="Touch ID window minutes" unit="min" min={1} max={480} current={s.presence?.minutes} onSave={(n) => void s.setting('anvil.settings.set', presenceMinutesInput(n))} />
         </Field>
         <Field label="Longest a run may take" effect="A run still going after this is stopped (1 to 86400 seconds). The current value cannot be read yet.">
           <Number1 label="Longest a run may take in seconds" unit="s" min={1} max={86400} onSave={(n) => void s.setting('agents.settings.exec-limit', { d_exec_secs: n })} />
@@ -214,7 +214,7 @@ function Modules({ focus }: { focus?: string }) {
   const s = useStore()
   const [pending, setPending] = useState<string | null>(null)
   const [notes, setNotes] = useState<Record<string, string[]>>({})
-  const can = s.catalogue?.has('arbitre.module.switch') === true
+  const can = s.catalogue?.has('anvil.module.switch') === true
   useEffect(() => {
     if (focus && s.modules) document.getElementById(`module-${focus}`)?.focus()
   }, [focus, s.modules === null])
@@ -227,7 +227,7 @@ function Modules({ focus }: { focus?: string }) {
   }
   return (
     <Card>
-      {!can && <p className="px-5 py-3 text-[13px] text-zinc-600">This server cannot turn modules on or off from here: it lacks arbitre.module.switch.</p>}
+      {!can && <p className="px-5 py-3 text-[13px] text-zinc-600">This server cannot turn modules on or off from here: it lacks anvil.module.switch.</p>}
       {s.modules.map((m) => (
         <Field key={m.id} label={label(m.id)} effect={describe(m.id)}>
           <div className="text-right">

@@ -137,7 +137,7 @@ function ReviewBadge() {
 function Sidebar({ dock, onDock }: { dock: boolean; onDock: () => void }) {
   const { cards, catalogue, can } = useStore()
   const selected = useRoute().project
-  const projects = useRead('arbitre.memory.project.list')
+  const projects = useRead('anvil.memory.project.list')
   const pr = useProjects()
   const inbox = useLastRead('inbox.list', { status: 'all' })
   const [scope] = useScope()
@@ -148,7 +148,7 @@ function Sidebar({ dock, onDock }: { dock: boolean; onDock: () => void }) {
     <aside className="flex w-60 shrink-0 flex-col border-r border-zinc-200 bg-zinc-50 px-3 py-3">
       <div className="mb-4 flex items-center gap-2 px-2 pt-1">
         <div className="grid size-7 place-items-center rounded-lg bg-zinc-900 text-sm font-bold text-white">A</div>
-        <span className="font-semibold tracking-tight">Arbitre</span>
+        <span className="font-semibold tracking-tight">Anvil</span>
       </div>
       <nav aria-label="Main" className="space-y-0.5">
         <NavItem icon={LayoutGrid} label="Cockpit" page="cockpit" badge={<LevelCount critical={cards.filter((c) => c.critical).length} total={cards.length} />} />

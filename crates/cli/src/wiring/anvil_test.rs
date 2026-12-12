@@ -1,4 +1,4 @@
-//! Test actions `arbitre.test.*` (feature `test-actions`, never shipped): one per ST-03 rule,
+//! Test actions `anvil.test.*` (feature `test-actions`, never shipped): one per ST-03 rule,
 //! plus `test.signal` (ST-04 DA F-1, F-2). Schemas are what `crates/cli/tests/` expect.
 
 use anvil_core::{
@@ -44,39 +44,39 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     echo_output.push(prop("remark", "A remark.", true, string(None)));
     vec![
         action(
-            "arbitre.test.echo",
+            "anvil.test.echo",
             "Echoes its input with a remark.",
             echo_input(),
             echo_output,
         ),
-        action("arbitre.test.noop", "Does nothing.", vec![], vec![]),
+        action("anvil.test.noop", "Does nothing.", vec![], vec![]),
         action(
-            "arbitre.test.refuse",
+            "anvil.test.refuse",
             "Refuses, with details.",
             vec![],
             vec![],
         ),
         action(
-            "arbitre.test.fail",
+            "anvil.test.fail",
             "Fails as a tool error.",
             vec![],
             vec![],
         ),
-        action("arbitre.test.panic", "Panics.", vec![], vec![]),
+        action("anvil.test.panic", "Panics.", vec![], vec![]),
         action(
-            "arbitre.test.bad-output",
+            "anvil.test.bad-output",
             "Returns an output that breaks its schema.",
             vec![],
             vec![prop("key", "A key.", true, string(None))],
         ),
         action(
-            "arbitre.test.noisy",
+            "anvil.test.noisy",
             "Writes diagnostics to standard error.",
             vec![],
             vec![],
         ),
         mutating(action(
-            "arbitre.test.write",
+            "anvil.test.write",
             "Writes one record, or fails before writing.",
             vec![
                 key(),
@@ -90,7 +90,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             vec![prop("key", "Record key.", true, string(None))],
         )),
         action(
-            "arbitre.test.read",
+            "anvil.test.read",
             "Lists the keys written by test.write.",
             vec![],
             vec![prop(
@@ -101,19 +101,19 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             )],
         ),
         action(
-            "arbitre.test.group",
+            "anvil.test.group",
             "An action that is also a group.",
             vec![],
             vec![],
         ),
         action(
-            "arbitre.test.group.child",
+            "anvil.test.group.child",
             "An action inside a group.",
             vec![],
             vec![],
         ),
         mutating(action(
-            "arbitre.test.signal",
+            "anvil.test.signal",
             "Leaves a signal, as a background task would.",
             vec![
                 prop("source", "Signal source id.", true, string(None)),
@@ -122,7 +122,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             vec![],
         )),
         action(
-            "arbitre.test.caller",
+            "anvil.test.caller",
             "Returns the caller of this call.",
             vec![],
             vec![prop(
@@ -133,7 +133,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             )],
         ),
         action(
-            "arbitre.test.relay",
+            "anvil.test.relay",
             "Calls another action through the dispatcher (ST-107).",
             vec![
                 prop("name", "Action to call.", true, string(None)),
@@ -146,13 +146,13 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         ),
         action(
-            "arbitre.test.pilot-actions",
+            "anvil.test.pilot-actions",
             "Lists the pilot-only actions of the catalogue.",
             vec![],
             vec![prop("names", "Action names.", true, list(string(None)))],
         ),
         action(
-            "arbitre.test-foundation",
+            "anvil.test-foundation",
             "A foundation action.",
             vec![],
             vec![],
@@ -164,32 +164,32 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
 /// before `apply_local`; `test.echo` returns its input plus `remark`.
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
     match name {
-        "arbitre.test.echo" => {
+        "anvil.test.echo" => {
             let Value::Object(mut o) = input else {
                 unreachable!("input conforms to an object schema")
             };
             o.insert("remark".into(), Value::Str("echoed".into()));
             Ok(Value::Object(o))
         }
-        "arbitre.test.noisy" => {
+        "anvil.test.noisy" => {
             eprintln!("diagnostic on standard error");
             Ok(object([]))
         }
-        "arbitre.test.refuse" => Err(ActionError::refusal("refused", "refused on purpose")
+        "anvil.test.refuse" => Err(ActionError::refusal("refused", "refused on purpose")
             .with_data(object([("item", Value::Str("x".into()))]))),
-        "arbitre.test.fail" => Err(ActionError::tool_error("failed", "failed on purpose")),
-        "arbitre.test.panic" => panic!("test.panic"),
-        "arbitre.test.write" => write(&input, env),
-        "arbitre.test.read" => read(env),
-        "arbitre.test.signal" => signal(&input, env),
-        "arbitre.test.caller" => Ok(object(
+        "anvil.test.fail" => Err(ActionError::tool_error("failed", "failed on purpose")),
+        "anvil.test.panic" => panic!("test.panic"),
+        "anvil.test.write" => write(&input, env),
+        "anvil.test.read" => read(env),
+        "anvil.test.signal" => signal(&input, env),
+        "anvil.test.caller" => Ok(object(
             env.principal
                 .session()
                 .iter()
                 .map(|c| ("caller", Value::Str((*c).into()))),
         )),
-        "arbitre.test.relay" => relay(&input, env),
-        "arbitre.test.pilot-actions" => pilot_actions(env),
+        "anvil.test.relay" => relay(&input, env),
+        "anvil.test.pilot-actions" => pilot_actions(env),
         // noop, bad-output (misses its required key), group, group.child, test-foundation
         _ => Ok(object([])),
     }
@@ -227,7 +227,7 @@ fn write(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     }
     let change = LocalChange {
         record: RecordId {
-            module: "arbitre".into(),
+            module: "anvil".into(),
             category: "probe".into(),
             id: key.into(),
         },
@@ -242,7 +242,7 @@ fn read(env: &Env<'_>) -> Result<Value, ActionError> {
     let writes = wait(env.store.writes_since(Position::START))?;
     let keys = writes
         .into_iter()
-        .filter(|(_, w)| w.record.module == "arbitre" && w.record.category == "probe")
+        .filter(|(_, w)| w.record.module == "anvil" && w.record.category == "probe")
         .map(|(_, w)| Value::Str(w.record.id))
         .collect();
     Ok(object([("keys", Value::List(keys))]))

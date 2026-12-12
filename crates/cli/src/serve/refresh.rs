@@ -152,8 +152,8 @@ fn wake(path: &std::path::Path, modules: &Modules, start: Instant) {
     };
     let find = |n: &str| catalog.actions().iter().find(|a| a.name == n);
     let (status, refresh) = (
-        find("arbitre.source.status"),
-        find("arbitre.source.refresh"),
+        find("anvil.source.status"),
+        find("anvil.source.refresh"),
     );
     let input = || Value::Object(Default::default());
     let call_as_system = |a| call::call(a, input(), Author::System, modules, &st);

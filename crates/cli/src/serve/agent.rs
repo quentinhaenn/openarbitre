@@ -1,4 +1,4 @@
-//! The per-user launchd agent that runs `arbitre serve` (ST-35 T-10, RG-ST35-4.4, 5.1, 5.2).
+//! The per-user launchd agent that runs `anvil serve` (ST-35 T-10, RG-ST35-4.4, 5.1, 5.2).
 //! The plist text is pure; `launchctl` is a command passed in. Rationale: the decision record.
 
 use std::path::{Path, PathBuf};
@@ -6,7 +6,7 @@ use std::process::Command;
 
 use anvil_core::{ActionError, Value};
 
-pub const LABEL: &str = "dev.openarbitre.serve";
+pub const LABEL: &str = "dev.anvil.serve";
 
 /// The machine the agent is installed on: everything the functions read from the system.
 pub struct Host<'a> {
@@ -25,7 +25,7 @@ impl Host<'_> {
     }
 
     pub fn log_path(&self) -> PathBuf {
-        self.home.join("Library/Logs/arbitre-serve.log")
+        self.home.join("Library/Logs/anvil-serve.log")
     }
 }
 
@@ -151,7 +151,7 @@ pub fn install(host: &Host, i: &Install) -> Result<Value, ActionError> {
     if host.os != "macos" {
         return Err(ActionError::refusal(
             "unsupported_system",
-            "serve install needs macOS; run arbitre serve by hand",
+            "serve install needs macOS; run anvil serve by hand",
         ));
     }
     if !i.web_src.join("index.html").is_file() {

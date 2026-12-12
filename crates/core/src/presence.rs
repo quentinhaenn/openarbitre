@@ -91,7 +91,7 @@ impl PresenceWindow {
     }
 }
 
-/// `arbitre.presence_minutes` as stored (canonical JSON text): in limits or `W_DEFAULT`.
+/// `anvil.presence_minutes` as stored (canonical JSON text): in limits or `W_DEFAULT`.
 pub fn minutes_from_setting(stored: Option<&str>) -> u32 {
     stored
         .and_then(|t| t.parse::<u32>().ok())

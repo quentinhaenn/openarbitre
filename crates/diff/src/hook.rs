@@ -4,19 +4,19 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Line 2 of the script: the hook is ours iff the file holds it.
-pub const MARKER: &str = "# arbitre-diff-summarize v1";
+pub const MARKER: &str = "# anvil-diff-summarize v1";
 
-/// Always exits 0 (INV-ST64-3); stdin of `arbitre` is closed so it cannot eat the ref lines.
+/// Always exits 0 (INV-ST64-3); stdin of `anvil` is closed so it cannot eat the ref lines.
 pub const HOOK: &str = r#"#!/bin/sh
-# arbitre-diff-summarize v1
+# anvil-diff-summarize v1
 while read -r lref lsha rref rsha; do
   case "$lsha" in *[!0]*) ;; *) continue ;; esac
   case "$lref" in refs/heads/*) ;; *) continue ;; esac
-  if command -v arbitre >/dev/null 2>&1; then
-    arbitre diff summarize --head "$lsha" >/dev/null </dev/null ||
-      echo "arbitre: decision summary failed for $(printf %.7s "$lsha") (the push goes on)" >&2
+  if command -v anvil >/dev/null 2>&1; then
+    anvil diff summarize --head "$lsha" >/dev/null </dev/null ||
+      echo "anvil: decision summary failed for $(printf %.7s "$lsha") (the push goes on)" >&2
   else
-    echo "arbitre: not found, decision summary skipped" >&2
+    echo "anvil: not found, decision summary skipped" >&2
   fi
 done
 exit 0

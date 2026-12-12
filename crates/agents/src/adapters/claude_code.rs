@@ -79,7 +79,7 @@ pub fn scrub(cmd: &mut Command) -> &mut Command {
 
 /// Name given to the tool for a session (stable second key, S7).
 pub fn tool_name(session: &str) -> String {
-    format!("oa-{session}")
+    format!("an-{session}")
 }
 
 /// Argument vector of `claude --bg ...`; the prompt comes after `--`, the token never appears.

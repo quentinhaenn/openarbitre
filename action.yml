@@ -1,5 +1,5 @@
-name: arbitre diff check
-description: Fails a pull request that breaks an invariant of .arbitre/invariants.toml, and warns when it removes or weakens one.
+name: anvil diff check
+description: Fails a pull request that breaks an invariant of .anvil/invariants.toml, and warns when it removes or weakens one.
 inputs:
   base:
     description: Revision to compare with (merge-base with HEAD); empty runs without the comparison.
@@ -15,10 +15,10 @@ runs:
   using: composite
   steps:
     # Builds from the action's own checkout; docs/diff-check.md, "In CI".
-    - name: build arbitre
+    - name: build anvil
       shell: bash
       env:
-        CARGO_TARGET_DIR: ${{ runner.temp }}/arbitre-target
+        CARGO_TARGET_DIR: ${{ runner.temp }}/anvil-target
       run: |
         set -euo pipefail
         cd "$GITHUB_ACTION_PATH"
@@ -28,7 +28,7 @@ runs:
     - name: enable the diff module
       shell: bash
       env:
-        ANVIL_STORE: ${{ runner.temp }}/arbitre-store
+        ANVIL_STORE: ${{ runner.temp }}/anvil-store
       run: |
         set -euo pipefail
         "$ANVIL_BIN" module enable --module diff
@@ -36,7 +36,7 @@ runs:
       id: check
       shell: bash
       env:
-        ANVIL_STORE: ${{ runner.temp }}/arbitre-store
+        ANVIL_STORE: ${{ runner.temp }}/anvil-store
         BASE: ${{ inputs.base }}
         WORKDIR: ${{ inputs.working-directory }}
       run: |

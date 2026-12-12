@@ -196,7 +196,7 @@ pub(crate) async fn apply<S: Store>(
             if !given.iter().all(|c| texts.iter().any(|t| t == c)) {
                 return Err(ActionError::refusal(
                     "proposal_changed",
-                    "the day changed: read the proposal again with arbitre plan arbitrate",
+                    "the day changed: read the proposal again with anvil plan arbitrate",
                 ));
             }
             given

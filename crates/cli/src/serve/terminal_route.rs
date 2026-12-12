@@ -48,7 +48,7 @@ fn allowed(run: &Run) -> Vec<String> {
         (run.call)(a, none, Principal::Pilot, run.modules, run.store).ok()
     };
     let mut dirs = Vec::new();
-    if let Some(v) = read("arbitre.project.list")
+    if let Some(v) = read("anvil.project.list")
         && let Some(Value::List(ps)) = get(&v, "projects")
     {
         ps.iter()

@@ -99,7 +99,7 @@ impl Recipient {
     }
 }
 
-/// Stored as `<module id>`, `user`, `arbitre` or `source:<id>`.
+/// Stored as `<module id>`, `user`, `anvil` or `source:<id>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Creator {
     Module(String),
@@ -113,7 +113,7 @@ impl Creator {
         match self {
             Self::Module(m) => m.clone(),
             Self::User => "user".into(),
-            Self::Foundation => "arbitre".into(),
+            Self::Foundation => "anvil".into(),
             Self::Source(s) => format!("source:{s}"),
         }
     }
@@ -122,7 +122,7 @@ impl Creator {
         match s {
             "" => None,
             "user" => Some(Self::User),
-            "arbitre" => Some(Self::Foundation),
+            "anvil" => Some(Self::Foundation),
             _ => match s.strip_prefix("source:") {
                 Some("") => None,
                 Some(id) => Some(Self::Source(id.into())),
@@ -142,13 +142,13 @@ pub enum Actor<'a> {
 }
 
 impl Actor<'_> {
-    /// `retired_by` text: `module:<id>`, `source:<id>`, `pilot`, `arbitre`.
+    /// `retired_by` text: `module:<id>`, `source:<id>`, `pilot`, `anvil`.
     pub fn as_text(&self) -> String {
         match self {
             Self::Module(m) => format!("module:{m}"),
             Self::Source(s) => format!("source:{s}"),
             Self::Pilot => "pilot".into(),
-            Self::Foundation => "arbitre".into(),
+            Self::Foundation => "anvil".into(),
         }
     }
 }
@@ -475,14 +475,14 @@ fn decode_all<T>(
     (good, bad)
 }
 
-/// Items of `arbitre/item` records, `(created, id)` order; undecodable ones in the second list.
+/// Items of `anvil/item` records, `(created, id)` order; undecodable ones in the second list.
 pub fn decode_items(records: &[(RecordId, RecordState)]) -> (Vec<Item>, Vec<BadRecord>) {
     let (mut items, bad) = decode_all(records, decode_item);
     items.sort_by(|a, b| (a.created, &a.id).cmp(&(b.created, &b.id)));
     (items, bad)
 }
 
-/// Edges of `arbitre/edge` records, by id; undecodable ones in the second list.
+/// Edges of `anvil/edge` records, by id; undecodable ones in the second list.
 pub fn decode_edges(records: &[(RecordId, RecordState)]) -> (Vec<Edge>, Vec<BadRecord>) {
     let (mut edges, bad) = decode_all(records, decode_edge);
     edges.sort_by(|a, b| a.id.cmp(&b.id));
@@ -507,7 +507,7 @@ struct Plan<'a> {
 
 fn record(category: &str, id: &str) -> RecordId {
     RecordId {
-        module: "arbitre".into(),
+        module: "anvil".into(),
         category: category.into(),
         id: id.into(),
     }
@@ -908,11 +908,11 @@ pub fn plan_ops(
 }
 
 pub async fn read_items<S: Store>(store: &S) -> Result<(Vec<Item>, Vec<BadRecord>), StoreError> {
-    Ok(decode_items(&store.records("arbitre", "item").await?))
+    Ok(decode_items(&store.records("anvil", "item").await?))
 }
 
 pub async fn read_edges<S: Store>(store: &S) -> Result<(Vec<Edge>, Vec<BadRecord>), StoreError> {
-    Ok(decode_edges(&store.records("arbitre", "edge").await?))
+    Ok(decode_edges(&store.records("anvil", "edge").await?))
 }
 
 /// Reads items and edges, plans `ops`, then applies `own` and the item changes in **one**

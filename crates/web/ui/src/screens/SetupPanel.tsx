@@ -156,7 +156,7 @@ export function SetupPanel({ project }: { project: string }) {
           ))}
         </Card>
       )}
-      {repos.filter((x) => x.dropped.length > 0).map((x) => <p key={x.key} className="px-1 text-xs text-zinc-600">Left out by arbitre in {x.repo}: {leftOut(x.dropped)}</p>)}
+      {repos.filter((x) => x.dropped.length > 0).map((x) => <p key={x.key} className="px-1 text-xs text-zinc-600">Left out by anvil in {x.repo}: {leftOut(x.dropped)}</p>)}
     </div>
   )
 }

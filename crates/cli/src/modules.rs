@@ -1,5 +1,5 @@
 //! Toggleable modules: one `mod` line and one list line per module (ST-04 plan P-9).
-//! The foundation (`arbitre`) is not listed here: `wiring/anvil.rs`.
+//! The foundation (`anvil`) is not listed here: `wiring/anvil.rs`.
 
 use anvil_core::{Catalog, CatalogError, Module};
 use anvil_sqlite::SqliteStore;

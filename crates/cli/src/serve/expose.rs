@@ -1,4 +1,4 @@
-//! Exposure rules of `arbitre serve`, pure (ST-35 RG-ST35-3.1 to 3.4, 3.7). No I/O.
+//! Exposure rules of `anvil serve`, pure (ST-35 RG-ST35-3.1 to 3.4, 3.7). No I/O.
 
 /// Largest accepted request body (RG-ST35-3.7).
 pub const MAX_BODY: u64 = 1 << 20;

@@ -701,7 +701,7 @@ async fn set_status<S: Store>(
 async fn list<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Value, ActionError> {
     let (done, empty) = match str_of(input, "status") {
         Some("done") => (true, "nothing done yet"),
-        _ => (false, "no active items; add one with arbitre plan add"),
+        _ => (false, "no active items; add one with anvil plan add"),
     };
     let pile = actions::first_sight(ctx, None).await?;
     let today = today(ctx.clock);

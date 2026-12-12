@@ -77,7 +77,7 @@ pub(crate) async fn remove<S: Store>(
     if !stored(ctx).await?.iter().any(|(n, _)| n == name) {
         return Err(ActionError::refusal(
             "block_not_found",
-            format!("no block named `{name}`: see arbitre plan block list"),
+            format!("no block named `{name}`: see anvil plan block list"),
         ));
     }
     let own = vec![("block".to_string(), name.to_string(), Change::Delete)];

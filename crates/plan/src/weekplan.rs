@@ -167,7 +167,7 @@ pub(crate) async fn apply<S: Store>(
         if given != proposed {
             return Err(ActionError::refusal(
                 "proposal_changed",
-                "the week plan changed: read the proposal again with arbitre plan week",
+                "the week plan changed: read the proposal again with anvil plan week",
             ));
         }
     }

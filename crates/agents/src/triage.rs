@@ -20,10 +20,10 @@ pub const ALLOWED: [&str; 4] = [
     "inbox.propose",
 ];
 
-/// Permission rules of a triager session: one exact `mcp__arbitre__<tool>` per `ALLOWED` action.
+/// Permission rules of a triager session: one exact `mcp__anvil__<tool>` per `ALLOWED` action.
 pub fn allow_rules() -> Vec<String> {
     ALLOWED
-        .map(|a| format!("mcp__arbitre__{}", a.replace('.', "_")))
+        .map(|a| format!("mcp__anvil__{}", a.replace('.', "_")))
         .into()
 }
 

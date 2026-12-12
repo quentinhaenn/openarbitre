@@ -275,7 +275,7 @@ async fn item_verb<S: Store>(
     let writes = view.apply_items(&own, &[op]).await.map_err(map_item)?;
     let created = writes
         .iter()
-        .find(|w| w.record.module == "arbitre" && w.record.category == "item");
+        .find(|w| w.record.module == "anvil" && w.record.category == "item");
     Ok(match (verb, created) {
         ("item-add", Some(w)) => object([("id", Value::Str(w.record.id.clone()))]),
         _ => object([]),

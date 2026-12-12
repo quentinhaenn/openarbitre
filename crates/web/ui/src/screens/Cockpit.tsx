@@ -19,7 +19,7 @@ import { Panel } from './Panel.tsx'
 import { useStories } from './Story.tsx'
 
 const ENVS = ['employer', 'personal'] as const
-const QLIST = 'arbitre.kg.question.list'
+const QLIST = 'anvil.kg.question.list'
 const WORD: Record<NeedItem['kind'], string> = { gesture: 'Request', kg_question: 'Question', plan_review: 'Plan review' }
 
 function Capacity({ env, date }: { env: string; date: string }) {

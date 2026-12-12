@@ -1,4 +1,4 @@
-//! Foundation `arbitre.memory.project.*`: the project registry, and the helpers shared by the wiring.
+//! Foundation `anvil.memory.project.*`: the project registry, and the helpers shared by the wiring.
 
 use std::path::Path;
 
@@ -36,7 +36,7 @@ pub(super) fn nested(name: &str, description: &str, props: Vec<Property>) -> Pro
 pub fn descriptors() -> Vec<ActionDescriptor> {
     vec![
         action(
-            "arbitre.memory.project.list",
+            "anvil.memory.project.list",
             "Declared projects.",
             vec![],
             vec![nested(
@@ -57,7 +57,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             )],
         ),
         pilot(action(
-            "arbitre.memory.project.set",
+            "anvil.memory.project.set",
             "Declares a project, its environment and repositories.",
             vec![
                 word("name", "Project name.", true),
@@ -81,7 +81,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             vec![word("name", "Project name.", true)],
         )),
         pilot(action(
-            "arbitre.memory.project.remove",
+            "anvil.memory.project.remove",
             "Removes a project record; notes, epics and files stay.",
             vec![word("name", "Project name.", true)],
             vec![word("name", "Project name.", true)],
@@ -121,7 +121,7 @@ pub(super) fn run<T>(fut: impl Future<Output = Result<T, Failure>>) -> Result<T,
     block_on(fut)?.map_err(map_item)
 }
 
-/// The caller's session when OpenArbitre launched it and its token matched (ST-38a). The pilot,
+/// The caller's session when Anvil launched it and its token matched (ST-38a). The pilot,
 /// an unstarted identity or a build without `agents` give `None`; a wrong token is refused by
 /// ST-38a (`identity_mismatch`).
 pub(super) fn session(env: &Env<'_>) -> Result<Option<Proven>, ActionError> {
@@ -197,9 +197,9 @@ fn project_remove(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
 
 pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
     match name {
-        "arbitre.memory.project.list" => project_list(env),
-        "arbitre.memory.project.set" => project_set(&input, env),
-        "arbitre.memory.project.remove" => project_remove(&input, env),
+        "anvil.memory.project.list" => project_list(env),
+        "anvil.memory.project.set" => project_set(&input, env),
+        "anvil.memory.project.remove" => project_remove(&input, env),
         _ => unreachable!("{name} is not a memory action"),
     }
 }

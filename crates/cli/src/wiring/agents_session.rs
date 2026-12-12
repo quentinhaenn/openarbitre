@@ -653,7 +653,7 @@ pub(super) fn write_files(
 ) -> std::io::Result<(PathBuf, PathBuf)> {
     let env = json!({"ANVIL_SESSION": id, TOKEN_VAR: token});
     let exe = std::env::current_exe()?.to_string_lossy().into_owned();
-    let mcp = json!({"mcpServers": {"arbitre": {
+    let mcp = json!({"mcpServers": {"anvil": {
         "command": exe,
         "args": ["mcp", "--store", store.to_string_lossy()],
         "env": env,
@@ -940,7 +940,7 @@ impl<R: anvil_core::Repo> Agents<R> {
     /// The store file: the data directory's own under test, else the process's.
     fn store_file(&self) -> Result<PathBuf, ActionError> {
         match &self.data {
-            Some(d) => Ok(d.join("arbitre.db")),
+            Some(d) => Ok(d.join("anvil.db")),
             None => store_path(),
         }
     }

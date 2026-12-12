@@ -88,7 +88,7 @@ pub fn weakened(
         match head.invariants.iter().find(|h| h.name == b.name) {
             None => out.push(entry(
                 "removed",
-                "removed from .arbitre/invariants.toml; the base version still applies",
+                "removed from .anvil/invariants.toml; the base version still applies",
                 only_base(v_base, v_head, &b.name),
             )),
             Some(h) => {

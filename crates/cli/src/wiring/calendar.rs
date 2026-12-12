@@ -200,7 +200,7 @@ fn error(e: CalError) -> AgendaError {
     }
 }
 
-/// `$XDG_CONFIG_HOME/openarbitre`, else `$HOME/.config/openarbitre`.
+/// `$XDG_CONFIG_HOME/anvil`, else `$HOME/.config/anvil`.
 pub fn config_dir() -> Option<PathBuf> {
     let var = |k| {
         std::env::var_os(k)
@@ -208,7 +208,7 @@ pub fn config_dir() -> Option<PathBuf> {
             .map(PathBuf::from)
     };
     let base = var("XDG_CONFIG_HOME").or_else(|| var("HOME").map(|h| h.join(".config")))?;
-    Some(base.join("openarbitre"))
+    Some(base.join("anvil"))
 }
 
 /// `ANVIL_CALENDAR_STORE=file` picks the 0600 files, in a `test-actions` build only.
@@ -247,8 +247,8 @@ pub type Bindings = BTreeMap<String, Binding>;
 const MIRROR: &str = "calendar-environments.json";
 
 /// ponytail: the agenda is built before the store is open, so the bindings (record
-/// `arbitre/environment/<env>`) are mirrored here by every action that writes them; a binding
-/// synced from another device is mirrored by the next `arbitre.environment.show`.
+/// `anvil/environment/<env>`) are mirrored here by every action that writes them; a binding
+/// synced from another device is mirrored by the next `anvil.environment.show`.
 pub fn mirror_read() -> Bindings {
     let text = config_dir().and_then(|d| std::fs::read_to_string(d.join(MIRROR)).ok());
     let v: serde_json::Value = text

@@ -122,7 +122,7 @@ function Shell({ dir, shown, onGone }: { dir: string; shown: boolean; onGone: ()
 /** The dock: tabs, a directory picker, and the shells (hidden, not unmounted, when `show` is false). */
 export function TerminalDock({ show, onHide }: { show: boolean; onHide: () => void }) {
   const { presence } = useStore()
-  const pr = useRead('arbitre.project.list')
+  const pr = useRead('anvil.project.list')
   const ses = useRead('agents.session.list')
   const dirs = dirsOf(pr?.ok ? pr.data : {}, ses?.ok ? ses.data : {})
   const [tabs, setTabs] = useState<Tab[]>([])

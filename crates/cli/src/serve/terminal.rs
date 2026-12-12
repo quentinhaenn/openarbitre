@@ -1,4 +1,4 @@
-//! Shells of `arbitre serve` (ST-51): the pilot's `$SHELL` in a pty, output kept in a ring and
+//! Shells of `anvil serve` (ST-51): the pilot's `$SHELL` in a pty, output kept in a ring and
 //! read by polling. Not an action: only the interface's own route reaches it. Why: `.ctdd/stories/ST-51/01_story.md`.
 
 use std::fs::File;

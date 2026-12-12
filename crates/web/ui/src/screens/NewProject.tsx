@@ -1,4 +1,4 @@
-// New project: name, environment and repositories, saved through `arbitre.memory.project.set` (asks Touch ID).
+// New project: name, environment and repositories, saved through `anvil.memory.project.set` (asks Touch ID).
 import { useEffect, useState } from 'react'
 import { hasSecret, pilot, Unreachable } from '../api.ts'
 import { cleanRepo, dirsInput, filterRepos, projectInput, projectPage, suggestionsOf } from '../projects.ts'
@@ -6,8 +6,8 @@ import { go } from '../route.ts'
 import { useStore } from '../store.tsx'
 import { Button, Card, ChipInput } from '../ui.tsx'
 
-const DIRS = 'arbitre.dirs.list'
-const SUGGEST = 'arbitre.repos.suggest'
+const DIRS = 'anvil.dirs.list'
+const SUGGEST = 'anvil.repos.suggest'
 let cached: ReturnType<typeof suggestionsOf> | null = null // one scan per page session
 
 export function NewProject() {
@@ -48,7 +48,7 @@ export function NewProject() {
           onSubmit={(e) => {
             e.preventDefault()
             const input = projectInput(v.name, v.environment, repos)
-            if (input) void s.setting('arbitre.memory.project.set', input).then((ok) => ok && go(projectPage(input.name)))
+            if (input) void s.setting('anvil.memory.project.set', input).then((ok) => ok && go(projectPage(input.name)))
           }}
         >
           <label className="text-[13px] text-zinc-700">Name<input autoFocus required value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} className="mt-1 h-8 w-full rounded-md border border-zinc-300 px-2.5" /></label>

@@ -14,7 +14,7 @@ export function GetStarted() {
   const { presence, gen } = useStore()
   const [hidden, setHidden] = useState(() => localStorage.getItem(HIDE_KEY) === '1')
   const acc = useRead('prs.account.list')
-  const env = useRead('arbitre.environment.show')
+  const env = useRead('anvil.environment.show')
   const cap = ENVIRONMENTS.map((e) => useRead('plan.capacity.show', { environment: e }))
   const pr = useProjects()
   const [setup, setSetup] = useState<Record<string, SetupRepo[]> | null>(null)
@@ -60,7 +60,7 @@ export function GetStarted() {
           </li>
         ))}
       </ul>
-      <p className="text-xs text-zinc-600">Run <code>arbitre serve install</code> once so the interface starts at login. The Touch ID window closes on reload: open it again.</p>
+      <p className="text-xs text-zinc-600">Run <code>anvil serve install</code> once so the interface starts at login. The Touch ID window closes on reload: open it again.</p>
     </Card>
   )
 }
