@@ -502,6 +502,10 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
 }
 
 #[cfg(test)]
+#[path = "arbitre_environment_snapshot_tests.rs"]
+mod snapshot_tests;
+
+#[cfg(test)]
 mod tests {
     use arbitre_core::Author;
 

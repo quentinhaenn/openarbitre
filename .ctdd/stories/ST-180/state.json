@@ -1,0 +1,64 @@
+{
+  "feature": "ST-180 \u2014 calendar snapshot (chantier 6b)",
+  "started_at": "2026-12-12T00:00:00+00:00",
+  "source": "epic .ctdd/cadre/refonte-6b-epics.md",
+  "cycle": "light",
+  "current_phase": 7,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-178/01_story.md"
+    },
+    "2_specs": {
+      "status": "skipped"
+    },
+    "3_architecture": {
+      "status": "skipped"
+    },
+    "4_devil_advocate": {
+      "status": "skipped"
+    },
+    "5_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-178/04_plan.md"
+    },
+    "6_skeleton": {
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "todo"
+    },
+    "8_review": {
+      "status": "deferred",
+      "note": "reviews deferred to the grouped ultrareview (pilot, 2026-12-08)"
+    }
+  },
+  "ddd_zone": "gen",
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "calsnap encode/decode/window",
+      "at": "2026-12-12T14:00:00Z"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "reads through the snapshot, apply/preview live",
+      "at": "2026-12-12T14:00:00Z"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "refresh, version, apply hook",
+      "at": "2026-12-12T14:00:00Z"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "forget on binding change",
+      "at": "2026-12-12T14:00:00Z"
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "max_age injection, sandbox cut",
+      "at": "2026-12-12T14:00:00Z"
+    }
+  }
+}

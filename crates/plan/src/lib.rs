@@ -11,6 +11,7 @@ pub mod block;
 mod blockact;
 pub mod blocksync;
 mod calendarsync;
+pub mod calsnap;
 pub mod current;
 pub mod day;
 mod dayarb;
