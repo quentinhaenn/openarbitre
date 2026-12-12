@@ -922,6 +922,12 @@ fn pushing(tag: &str) -> Pushing {
 }
 
 impl Pushing {
+    /// Rewrites the installed hook, pinned to `binary` (ST-187).
+    fn pin(&self, binary: &Path) {
+        let hook = self.r.dir.join(".git/hooks/pre-push");
+        std::fs::write(hook, anvil_diff::hook::script(binary)).unwrap();
+    }
+
     fn push(&self, args: &[&str], env: &[(OsString, OsString)]) -> Run {
         let mut c = Command::new("git");
         c.current_dir(&self.r.dir)
@@ -963,22 +969,9 @@ fn case35_hook_never_blocks() {
     let p = pushing("s35");
     put(&p.r.dir, "docs/a.md", "x\n");
     commit(&p.r.dir);
-    // anvil absent from PATH
-    let real_git = String::from_utf8(
-        Command::new("sh")
-            .args(["-c", "command -v git"])
-            .output()
-            .unwrap()
-            .stdout,
-    )
-    .unwrap();
-    let git_dir = Path::new(real_git.trim())
-        .parent()
-        .unwrap()
-        .display()
-        .to_string();
-    let bare_path = format!("{git_dir}:/usr/bin:/bin");
-    let out = p.push(&["origin", "feat"], &[("PATH".into(), bare_path.into())]);
+    // the pinned binary is gone
+    p.pin(&p.r.home.join("gone"));
+    let out = p.push(&["origin", "feat"], &[]);
     assert_eq!(out.code, 0, "{}", out.stderr);
     assert!(
         out.stderr
@@ -986,6 +979,7 @@ fn case35_hook_never_blocks() {
         "{}",
         out.stderr
     );
+    p.pin(Path::new(env!("CARGO_BIN_EXE_anvil")));
     // unwritable store
     let file = p.r.home.join("file");
     std::fs::write(&file, "x").unwrap();
@@ -1028,6 +1022,7 @@ fn case36_hook_skips_deletions_and_tags() {
         &format!("#!/bin/sh\necho \"$@\" >> {}\n", log.display()),
         &[&log],
     );
+    p.pin(&p.bin.join("anvil"));
     assert_eq!(p.push(&["origin", ":feat"], &[]).code, 0);
     assert_eq!(p.push(&["origin", "v1"], &[]).code, 0);
     assert!(!log.exists(), "neither a deletion nor a tag runs summarize");
