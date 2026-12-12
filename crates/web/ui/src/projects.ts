@@ -117,3 +117,8 @@ export const addInput = (title: string, minutes: string, project: string) => {
 
 /** The input of `plan.edit` that sets the project, or removes it for "No project" (empty). */
 export const projectEdit = (id: string, project: string) => (project ? { id, project } : { id, remove_project: 'yes' })
+
+/** The `arbitre.memory.project.remove` input; null on a blank name. */
+export const removeInput = (_name: string): { name: string } | null => {
+  throw new Error('ST-176 skeleton')
+}

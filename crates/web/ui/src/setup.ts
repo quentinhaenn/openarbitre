@@ -98,3 +98,21 @@ export async function validate(project: string, r: SetupRepo, calls: Call[], wri
   const m = await attempt(() => mark('agents.setup.mark', { project, repo: r.repo, applied }))
   return m?.ok ? out : out.map((o) => (o.ok ? { ...o, why: 'written, but not marked' } : o))
 }
+
+// ---- ST-176 skeleton ----
+/** The setup state of a repository in words. */
+export const setupLine = (_r: SetupRepo): string => {
+  throw new Error('ST-176 skeleton')
+}
+/** Replay offers itself once a setup ended on a trusted repository. */
+export const canReplay = (_r: SetupRepo): boolean => {
+  throw new Error('ST-176 skeleton')
+}
+/** The calls that start a setup again on one repository: the trust if missing, then the start; none while it runs. */
+export const replayCalls = (_project: string, _r: SetupRepo): Call[] => {
+  throw new Error('ST-176 skeleton')
+}
+/** The `node.add` input of a setup knowledge item (`plan` uses it). */
+export const nodeInput = (_project: string, _repo: string, _cls: string, _text: string, _files: string[]): Obj => {
+  throw new Error('ST-176 skeleton')
+}

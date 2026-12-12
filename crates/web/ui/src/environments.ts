@@ -51,3 +51,14 @@ export const minutesToHours = (m: number) => String(m / 60)
 
 /** "12 h" for the day total of both environments. */
 export const totalText = (a: number, b: number) => `${minutesToHours(a + b)} h`
+
+// ---- ST-176 skeleton ----
+export type Binding = { state: 'unbound' | 'bound' | 'stale'; label: string; connect: boolean; disconnect: boolean }
+/** GitHub of one environment: `connect` only while unbound and no connect runs. */
+export const githubBinding = (_login: string | undefined, _running: boolean): Binding => {
+  throw new Error('ST-176 skeleton')
+}
+/** Google of one environment: bound = an account connected on this device; an account without a token here is `stale`. */
+export const googleBinding = (_row: EnvRow, _running: boolean): Binding => {
+  throw new Error('ST-176 skeleton')
+}

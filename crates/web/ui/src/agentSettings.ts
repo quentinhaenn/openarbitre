@@ -27,3 +27,18 @@ export const canDeclare = (row: RoleRow) => row.model !== ''
 
 /** The `agents.role.set` input. */
 export const declareInput = (row: RoleRow): Obj => ({ role: row.role, model: row.model, effort: row.effort })
+
+// ---- ST-176 skeleton ----
+const todo = (): never => {
+  throw new Error('ST-176 skeleton')
+}
+export type TierRow = { tier: number; model: string; effort: string }
+/** The tiers of `agents.settings.get`, 1 to 3 in order; a failed read gives `null`. */
+export const tiersOf = (_r: Result | null): TierRow[] | null => todo()
+/** The `agents.settings.tier` input; null when it would be refused (tier outside 1..3, model not a name, effort not a known word). */
+export const tierInput = (_t: TierRow): Obj | null => todo()
+export type Pin = { role: string; model: string; effort: string; unreadable: boolean }
+/** The role declarations of `agents.role.list` as pins, in the server's order; a failed read gives `null`. */
+export const pinsOf = (_r: Result | null): Pin[] | null => todo()
+/** The `agents.role.unset` input. */
+export const unsetInput = (_role: string): Obj => todo()
