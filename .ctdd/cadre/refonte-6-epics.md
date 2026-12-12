@@ -4,7 +4,7 @@ Merge of two inputs, arbitrated with the pilot on 2026-12-12:
 - A: the 2026-12-09 plan (`history/refonte-6-epics-2026-12-09.md`): audit findings checked in the code, the pilot's UX inbox notes, contracts. A says **what** to fix.
 - B: the pilot's brief and its prototype (`ui-v2/brief-2026-12-12.md`, `ui-v2/wireframe.tsx`, read only). B says **what it looks like**: layout, hierarchy, interactions.
 
-Ids ST-165 to ST-178. The ST-150 to ST-159 folders of plan A are superseded (kept for their evidence). Rules: `docs/decisions/engine-first-refonte.md`, `docs/decisions/tests-first-coder.md`, `docs/decisions/light-cycle.md`.
+Ids ST-165 to ST-177. The ST-150 to ST-159 folders of plan A are superseded (kept for their evidence). Rules: `docs/decisions/engine-first-refonte.md`, `docs/decisions/tests-first-coder.md`, `docs/decisions/light-cycle.md`.
 
 ## Method (pilot, 2026-12-12: "berzerk allégé", token-thrifty)
 - Light cycle for every story, the sandbox included: one sheet `01_story.md` + `04_plan.md`, red Vitest (or Rust) tests by the owner, one fresh coder, `git diff --name-only` guard. One Sonnet devil's advocate on this file, not per story.
@@ -40,40 +40,28 @@ Ids ST-165 to ST-178. The ST-150 to ST-159 folders of plan A are superseded (kep
 Old screens are deleted when their new view lands.
 
 ## Agent panel (pilot, 2026-12-12)
-A drawer openable from every screen. Its target follows the scope: global → my agent (`agents.orchestrator.say/thread` on `MY_AGENT`, reads all, writes none); project → the project's orchestrator; story → the story's live session (`agents.session.send`). The panel attaches a **reference** to what is on screen (KG node id; PR locator, head, decision id; story and phase), never its content: the agent reads with its own tools. A chip shows the target; a scope change switches the thread. Talking authorizes nothing: gestures stay the pilot's, under Touch ID; `say`/`thread` are pilot-only, so the panel needs the window open. A story with no live session: the thread opens on the story with a call to action in the chat: "Launch the story" (offered only when no blocking story is unfinished, else it names the blocker), or just write to discuss the story or its DoD (sent to the project's orchestrator with the story as context).
+A drawer openable from every screen; its target follows the scope (global: my agent; project: the project's orchestrator; story: its live session). It attaches a reference to what is on screen, never the content. A chip shows the target. Talking authorizes nothing. Details in ST-177.
 
-## Epics and stories
-### E6-A Contracts (first)
-- ST-165 UI-input guard and pilot writes (M). A ST-150 T-1..T-4 (every UI call conforms to the catalogue, Rust `conforms` test on the fixture) + `pilotWrites.ts` (R-UI-7).
-- ST-166 Transport (M). `X-Arbitre-Presence` on every `/api/` and `/api/pilot/` call while the window is open; `seen.version` as a canonical decimal string (`u64::MAX` test); no `?? ''` fingerprint; `SetupPanel` asks Touch ID before writing and survives a rejection (`try/finally`); xterm styles cleaned at unmount; Google OAuth return refreshes `arbitre.environment.show`; terminal `out` with `wait: 25000` (the long-poll keeps running when the dock is hidden: a silent shell ends after 120 s server side).
+## Stories (pilot, 2026-12-12: 13 stories; devil's advocate applied)
+Two tracks run in parallel: **R** (Rust, main checkout) and **U** (UI, a worktree, npm only). A UI story codes against the contract its Rust story pins (fixtures), and is wired for real once both are on `main`.
 
-### E6-B Sandbox (early, light)
-- ST-167 Sandbox preview (L, Rust + docs). A ST-159 T-1..T-4: `arbitre sandbox init --store D [--copy-from S]` marks a store at creation only; `presence/open-simulated` only on a marked store (`sandbox_only` elsewhere, the real route unchanged); calendar and GitHub writes refused `sandbox_no_write` with no network; journeys `docs/journeys/*.toml` and the runner brief. Journey screens follow the new view names. The pilot approves the simulated-presence rule before code.
+| Id | Track | Story | Content |
+|---|---|---|---|
+| ST-165 | R | Engine reads for the UI | `law.status {repo}` read-only per domain: `.law` source, `.spec`, check-mode compile with structured diagnostics (line, col, code, kind: syntax, sort, resolve, model_check), `skeleton_lock` state, last verdict per rule (date, head) that `law.verify` now stores per repository; `law.compile`/`law.verify` take the project's repository, not the server's cwd. `agents.session.launch` refuses a story whose `after` stories are not done (`story_blocked`, naming them). `agents.limits.show` gains `mode` (Normal <75, Economy <90, Reserve; one source with `router.rs:125`). `prs.list` gains `review_requested`. The UI-input guard's Rust `conforms` test on the fixture (A ST-150 T-4). |
+| ST-166 | U | Contracts and transport | UI-input guard (A ST-150 T-1..T-3, fixture); `pilotWrites.ts` lists every pilot-only call, reads included (`agents.settings.get`, `agents.orchestrator.thread`, `agents.session.send`, `agents.settings.tier`, `agents.role.unset`, `diff.review`, `prs.merge`, `plan.blocks.apply`), each sent through `/api/pilot/` with the window; `X-Arbitre-Presence` on every call while the window is open; `seen.version` canonical decimal string; no `?? ''` fingerprint; `SetupPanel` Touch ID before writing + `try/finally`; xterm styles cleaned; Google return refresh; terminal long-poll `wait: 25000` kept when the dock is hidden. |
+| ST-167 | R | Sandbox | Full cycle (presence; `AGENTS.md`), one Sonnet devil's advocate on its plan. A ST-159 T-1..T-4; journeys include `triage`, `review-reject-blocks-merge`, `agenda-override`, `laws`. |
+| ST-168 | U | Shell and Cockpit | Navigation (6 views + Projects, Terminals, Agents list, Settings), global environment/project filter, quota widget from `mode`; Cockpit "Needs you" (gestures, open KG questions, phase validations), today's capacity (`plan.capacity.show/set {date}`, never the base), next 3 slots, PR KPIs (open non-draft with drafts as subtitle; waiting for your review); old screens deleted as mapped; double scrollbar gone. |
+| ST-169 | U | Inbox | `j/k/a/d`, `F` capture scoped to the environment, one Accept per proposal and Accept all, background tasks shown. |
+| ST-170 | U | Agenda | Day (timeline 08–20, now line, events and blocks by environment, `<net>/<base>` + override), week, event contrast, task add scoped to the project; recurring blocks with `environment`; sync drawer on `plan.blocks.preview` grouped by environment, an item without a slot is said; Apply under Touch ID. |
+| ST-171 | U | Review: PR list | Environment/project filter, state icon (draft, open, merged, closed; no "queued"), distinct "no checks", last known list at once then background refresh, decision counts for the selected PR only. |
+| ST-172 | U | Review: Decision-Diff | Impact, decision cards (`risk` high/medium/low/unrated, `coverage` respects/violates/uncovered, digest 8 hex, files), stale reviews banner, Accept/Reject via `diff.review` (one line ≤ 200, no control char), Merge blocked live with `decision <id>: <reason>`, else `prs.merge`; memory notes on touched symbols and the story's rule coverage. Sonnet. |
+| ST-173 | U | Roadmap | What's left (8 phases, active tier from the story's live session in `agents.session.list`, none without one), Gantt by `(repo, milestone)` with readable scale and labels, phase documents as markdown data (R-UI-8), Tokyo Night contrast. |
+| ST-174 | U | Laws (C-TDD) | Per domain from `law.status`: `.law` with inline diagnostics, name resolution table, model-check result, `skeleton_lock`, last verdicts (date, head), Compile (check) and Verify buttons (Verify as a background task); in a story, its rules and verdicts. |
+| ST-175 | U | Knowledge v2: data and list | Scope modes (client-side over node scope; `arbitre.kg.search` with `page`/`next`), class pills, navigable list (inspector, clickable neighbours that recentre, cross links `hops`), actions, `question.answer`, `propose_promotion`. The SVG ego-graph is defined with the pilot afterwards. |
+| ST-176 | U | Settings and project page | Tiers (`agents.settings.get/tier`, pilot window), role pins (`agents.role.list/unset`), environments repaired (base capacity, GitHub and Google accounts, Connect only when unbound), Get started, project page (remove visible, setup readable and replayable), compiler status. |
+| ST-177 | U | Agent panel | As above; reads with `agents.orchestrator.thread {project}`, writes with `agents.session.send` to the orchestrator's (or my agent's) session from `agents.orchestrator.list`, or the story's live session; reference chips from Review, Knowledge, Roadmap; a story without session offers Launch (`agents.session.launch`, shows `story_blocked`) or discussion with the project's orchestrator. |
 
-### E6-C Shell
-- ST-168 Navigation (M). 6 views + Projects, Terminals, Agents, Settings; global environment/project filter; `⌘K` palette (views, projects, PRs, KG nodes); quota widget (`agents.limits.show`: 5h, 7d, `Normal <75 / Economy <90 / Reserve`); old screens deleted as mapped.
-- ST-169 Notifications and Cockpit (M). `notifications.ts` (open critical gestures, `cap_reached`, open KG questions, `DRIFT`/`VACUOUS` rules, quota mode; severity order; unread); Cockpit "Needs you" (gestures, open questions, phase validations, inline actions under Touch ID) + today's capacity (`plan.capacity.show {date}`, `-30m/+30m` via `plan.capacity.set {date}`, never the base) + next 3 agenda slots + PR KPI.
-- ST-170 Inbox (S). Keyboard `j/k/a/d`, `F` capture scoped to the active environment; one Accept per proposal and Accept all (A); background tasks shown while the triager runs (A); `inbox.accept` already applies `proposal_to` (ST-145): display only.
-- ST-178 Agent panel (M). As above.
-
-### E6-D Agenda
-- ST-171 Day and week (M). Day timeline 08–20 with now line, meetings and focus blocks by environment, `<net> / <base>` with an `override` badge; week of 7 columns, load vs capacity per environment; event contrast (A); task add scoped to the project (A).
-- ST-172 Recurring blocks and sync (S). `plan.block.list/set` with `environment`; sync drawer on `plan.blocks.preview` grouped by environment with the scoped keys; an item without a slot is said, never "matches the plan" (A); Apply via `plan.blocks.apply` under Touch ID.
-
-### E6-E Review
-- ST-173 PR list and KPI (M). Filtered by environment and project; state icon (draft, open, queued, merged, closed) and distinct "no checks" (A); last known list at once, refresh in the background (A); decision and rejected counts; KPI wired into the Cockpit.
-- ST-174 Decision-Diff (M, Sonnet). Impact (`untouched_callers`, tests), decision cards (`id`, category, summary, risk, coverage, digest 8 hex, files), `stale_reviews` banner; Accept/Reject inline via `/api/pilot/diff.review` (reason one line, ≤ 200 characters, no control character); Merge now blocked live with the server's line `decision <id>: <reason>`, else `/api/pilot/prs.merge`; memory notes on touched symbols and the story's rule coverage (audit, A).
-
-### E6-F Roadmap, Knowledge, Settings
-- ST-175 Roadmap & C-TDD (M). Tabs What's left (8 phases, active tier, verdicts `PASS/VACUOUS/DRIFT/MISSING`), Gantt (milestones by `(repo, milestone)`, readable scale and labels, full width: A), Laws & Specs (domain, rigor, `law_hash`, rule status); phase documents as markdown data (R-UI-8); Tokyo Night contrast (A).
-- ST-176 Knowledge v2 (M, Sonnet). Scope (all in environment, environment only, project + inherited), class pills with polarity, `arbitre.kg.search`; ego-graph in pure SVG (`kgGraph.ts`: deterministic rings 0/1/2, symmetric edges deduplicated, edge styles by relation), click recentres; inspector (provenance, scope, freshness, code anchors) and actions (`node.add`, `link/unlink`, `supersede`, `withdraw/restore`, `question.answer`); promotion `project ↔ global:<env>` (A).
-- ST-177 Settings and project page (M). Difficulty tiers (`agents.settings.get` / `agents.settings.tier`), role pins (`agents.role.list` / `unset`); environments repaired (base capacity, GitHub and Google accounts shown, Connect only when unbound: A); Get started unblocked; project page: visible remove, readable and replayable setup (A).
-
-## Order
-ST-165, ST-166 → ST-167 → ST-168 → (ST-169, ST-170, ST-178) → (ST-171, ST-172) → (ST-173, ST-174) → (ST-175, ST-176, ST-177). About 7 coder runs.
-
-## To check before the red tests (devil's advocate)
-`arbitre.kg.search` pagination (`next`); where the active tier of a story is exposed; where the last `law verify` verdicts are stored; a "blocking story" notion for the panel's Launch; field names of `diff.summary` (`risk`, `coverage`) on main.
+Order: R: ST-165 → ST-167. U: ST-166 → ST-168 → ST-169 → ST-170 → ST-171 → ST-172 → ST-173 → ST-174 → ST-175 → ST-176 → ST-177. Deferred to a comfort pass after v1: `⌘K` palette, notification bell, SVG ego-graph, global colour palette.
 
 ## Done when
 `npm test` and `npm run build` pass; R-UI-5 grep empty; no `NotYet` on delivered features; the sandbox journeys pass in Light and Tokyo Night; the pilot's epic validations are given.
