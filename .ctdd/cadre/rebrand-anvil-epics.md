@@ -34,6 +34,16 @@ One branch, `rebrand`, no PR before the end, then one large PR. Mechanical work 
 
 Before the large PR: sort out the draft PRs #254, #268, #294, #350.
 
+## Status (2026-12-12, evening)
+
+Done on `rebrand` (local, not pushed): rename (ST-186), brand assets (ST-188), colours frozen (`docs/brand/palette.md`). Full Rust suite and interface tests green at `bd31a44e`.
+
+Left, in this order:
+1. Themes in the interface: the two palettes, role names in every component (the four existing themes get the same roles), card edges, shadows, states, no bold; an automated greyscale and contrast test.
+2. Wordmark "ANVIL" traced from the banner; flat mark and wordmark in the sidebar; full emblem on the empty Cockpit, an About screen and the README.
+3. `anv` alias, only when a foreign `anvil` is already on the PATH (ST-187).
+4. README and docs (ST-189), then switch-over and the large PR.
+
 ## Out of scope
 
-Colours (final visual identity). Positioning, articles, preprint.
+Positioning, articles, preprint.

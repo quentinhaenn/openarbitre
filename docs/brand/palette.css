@@ -1,0 +1,100 @@
+/* Anvil palettes, frozen by the pilot on 2026-12-12. Rules: palette.md */
+
+html[data-theme=parchment] {
+  color-scheme: light;
+  --bg: #FAF8F4;
+  --surface: #FFFFFF;
+  --sidebar: #F2ECE3;
+  --border: #E2DBD2;
+  --card-edge: #8C6D3F;
+  --text: #1A222A;
+  --text-secondary: #524C45;
+  --logo: #1A222A;
+  --action: #24476C;
+  --action-hover: #192F47;
+  --action-pressed: #0D1B2A;
+  --focus-ring: #97BBE3;
+  --on-action: #FAF7F0;
+  --disabled-bg: #E2DBD2;
+  --disabled-text: #68625B;
+  --nav-active-bg: #DCE9F9;
+  --nav-active-bar: #24476C;
+  --attention: #8F5A06;
+  --error: #A8121B;
+  --success: #2C6410;
+  --on-status: #FFFFFF;
+  --shadow-1: 0 1px 2px rgba(92,74,40,.20),0 3px 8px rgba(92,74,40,.14);
+  --shadow-2: 0 3px 6px rgba(92,74,40,.20),0 10px 24px rgba(92,74,40,.24);
+  --shadow-3: 0 8px 16px rgba(92,74,40,.24),0 26px 56px rgba(92,74,40,.34);
+}
+
+html[data-theme=forge] {
+  color-scheme: dark;
+  --bg: #0D1B2A;
+  --surface: #15263A;
+  --sidebar: #0D1B2A;
+  --border: #2A3D55;
+  --card-edge: #D4AF6A;
+  --text: #F4F1EA;
+  --text-secondary: #BAC5D2;
+  --logo: #D4AF6A;
+  --action: #97BBE3;
+  --action-hover: #BFD7F2;
+  --action-pressed: #6E9CCE;
+  --focus-ring: #315D8C;
+  --on-action: #0D1B2A;
+  --disabled-bg: #22344A;
+  --disabled-text: #77818D;
+  --nav-active-bg: #7A5E2E;
+  --nav-active-bar: #D4AF6A;
+  --attention: #F0CC85;
+  --error: #F2ABAE;
+  --success: #B8DBA6;
+  --on-status: #0D1B2A;
+  --shadow-1: 0 2px 4px rgba(0,4,10,.70),0 4px 10px rgba(0,4,10,.50);
+  --shadow-2: 0 4px 8px rgba(0,4,10,.75),0 12px 28px rgba(0,4,10,.70);
+  --shadow-3: 0 10px 20px rgba(0,4,10,.80),0 30px 64px rgba(0,4,10,.90);
+}
+
+:root {
+  --brand-50: #EFF6FD;
+  --brand-100: #DCE9F9;
+  --brand-200: #BFD7F2;
+  --brand-300: #97BBE3;
+  --brand-400: #6E9CCE;
+  --brand-500: #4878AA;
+  --brand-600: #315D8C;
+  --brand-700: #24476C;
+  --brand-800: #192F47;
+  --brand-900: #0D1B2A;
+  --ochre-50: #FFF3DF;
+  --ochre-100: #EDDBC3;
+  --ochre-200: #DAC4A7;
+  --ochre-300: #CDAC7C;
+  --ochre-400: #B79667;
+  --ochre-500: #A18153;
+  --ochre-600: #8C6D3F;
+  --ochre-700: #6D4F20;
+  --ochre-800: #46361E;
+  --ochre-900: #281D0D;
+  --grey-warm-50: #FCF6ED;
+  --grey-warm-100: #F2ECE3;
+  --grey-warm-200: #E2DBD2;
+  --grey-warm-300: #C9C3BA;
+  --grey-warm-400: #A7A098;
+  --grey-warm-500: #857F77;
+  --grey-warm-600: #68625B;
+  --grey-warm-700: #524C45;
+  --grey-warm-800: #342F29;
+  --grey-warm-900: #211C16;
+  --grey-cool-50: #ECF8FF;
+  --grey-cool-100: #E2EEFC;
+  --grey-cool-200: #D2DEEB;
+  --grey-cool-300: #BAC5D2;
+  --grey-cool-400: #98A3AF;
+  --grey-cool-500: #77818D;
+  --grey-cool-600: #5A6470;
+  --grey-cool-700: #444E59;
+  --grey-cool-800: #28313B;
+  --grey-cool-900: #151E27;
+}

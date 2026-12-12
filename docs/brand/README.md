@@ -27,3 +27,5 @@ Contrast: gold on parchment is about 2.2:1. Never use gold for text, on any back
 ```sh
 sips -Z 1600 -s format jpeg -s formatOptions 82 SOURCE.jpeg --out docs/brand/anvil-banner.jpg
 ```
+
+Colour rules and theme values: [`palette.md`](palette.md), [`palette.css`](palette.css). They replace the raw palette above where they differ.
