@@ -1,0 +1,29 @@
+# Anvil brand assets
+
+| File | Use |
+|---|---|
+| `anvil-mark.svg` | Flat mark, navy. Main product mark (README, sidebar, docs). |
+| `anvil-mark-gold.svg` | Same paths, gold. Use on navy backgrounds. |
+| `anvil-banner.jpg` | Emblem banner, 1600 × 900, parchment. Headers and covers only, not icons. |
+
+Web UI copies (`crates/web/ui/public/`): favicons, apple-touch-icon and
+`manifest.webmanifest` come from the navy/gold badge set; `anvil-mark.svg` is
+the sidebar mark, drawn with a CSS mask so it takes the theme text colour.
+
+## Palette
+
+| Name | Hex |
+|---|---|
+| Navy | `#0D1B2A` |
+| Parchment | `#FAF7F0` |
+| Gold | `#D4AF6A` |
+| Bronze | `#8C6D3F` |
+| Patina | `#4A7068` |
+
+Contrast: gold on parchment is about 2.2:1. Never use gold for text, on any background.
+
+## Regenerate the banner
+
+```sh
+sips -Z 1600 -s format jpeg -s formatOptions 82 SOURCE.jpeg --out docs/brand/anvil-banner.jpg
+```
