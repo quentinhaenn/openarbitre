@@ -86,7 +86,8 @@ test('a_setup_knowledge_item_becomes_a_v2_node', () => {
   assert.deepEqual(nodeInput('p', '/r', 'trap', 'never retry', ['a.rs']), { class: 'finding', statement: 'never retry', polarity: 'negative', project: 'p', links: ['concerns:file:/r:a.rs'] })
   assert.deepEqual(nodeInput('p', '/r', 'finding', 'it is slow', ['a.rs', 'b.rs']), { class: 'finding', statement: 'it is slow', polarity: 'positive', project: 'p', links: ['concerns:file:/r:a.rs', 'concerns:file:/r:b.rs'] })
   assert.deepEqual(nodeInput('p', '/r', 'decision', 'use x', []), { class: 'decision', statement: 'use x', project: 'p' })
-  assert.deepEqual(nodeInput('p', '/r', 'convention', 'name it', ['a.rs']), { class: 'convention', statement: 'name it', project: 'p', links: ['concerns:file:/r:a.rs'] })
+  assert.deepEqual(nodeInput('p', '/r', 'convention', 'name it', ['a.rs']), { class: 'convention', statement: 'name it', project: 'p', links: ['applies_to:file:/r:a.rs'] })
+  assert.deepEqual(nodeInput('p', '/r', 'file/component', 'the api lives here', ['a.rs']), { class: 'finding', statement: 'the api lives here', polarity: 'positive', project: 'p', links: ['concerns:file:/r:a.rs'] })
   assert.equal(nodeInput('p', '/r', 'trap', 'no files', []).class, 'hypothesis')
 })
 
