@@ -72,6 +72,9 @@ export async function touchId(ask: Obj): Promise<{ ok: true; proof: Obj } | { ok
   }
 }
 
+/** A refusal a fresh click can fix: the browser wants user activation, or the touch was cancelled or timed out. */
+export const needsFreshClick = (text: string): boolean => /NotAllowed|user activation|not allowed/i.test(text)
+
 export async function openWindow(sandbox = false): Promise<Result> {
   if (sandbox) {
     const r = await post('presence/open-simulated')

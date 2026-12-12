@@ -14,6 +14,11 @@ test('choosing an environment clears the project; choosing a project keeps the e
   assert.deepEqual(reduceScope({ env: 'personal', project: 'q' }, { type: 'project', project: null }), { env: 'personal', project: null })
 })
 
+test('a project action carrying an environment sets the filter to it', () => {
+  assert.deepEqual(reduceScope({ env: 'all', project: null }, { type: 'project', project: 'p', env: 'employer' }), { env: 'employer', project: 'p' })
+  assert.deepEqual(reduceScope({ env: 'personal', project: null }, { type: 'project', project: null, env: 'employer' }), { env: 'employer', project: null })
+})
+
 test('an item is in scope by environment: All takes every one, an item without environment is never hidden', () => {
   assert.equal(inScope({ env: 'all', project: null }, { env: 'personal' }), true)
   assert.equal(inScope({ env: 'employer', project: null }, { env: 'personal' }), false)

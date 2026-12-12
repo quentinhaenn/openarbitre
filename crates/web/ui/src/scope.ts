@@ -3,10 +3,11 @@ import { useSyncExternalStore } from 'react'
 
 export type EnvFilter = 'all' | 'employer' | 'personal'
 export type Scope = { env: EnvFilter; project: string | null }
-export type ScopeAction = { type: 'env'; env: EnvFilter } | { type: 'project'; project: string | null }
+export type ScopeAction = { type: 'env'; env: EnvFilter } | { type: 'project'; project: string | null; env?: EnvFilter }
 export const INITIAL: Scope = { env: 'all', project: null }
 
-export const reduceScope = (s: Scope, a: ScopeAction): Scope => (a.type === 'env' ? { env: a.env, project: null } : { ...s, project: a.project })
+/** A project action may carry the project's environment, which becomes the filter; without it the environment is kept. */
+export const reduceScope = (s: Scope, a: ScopeAction): Scope => (a.type === 'env' ? { env: a.env, project: null } : { env: a.env ?? s.env, project: a.project })
 
 export const inScope = (s: Scope, item: { env?: string; project?: string }): boolean =>
   (s.env === 'all' || !item.env || item.env === s.env) && (s.project === null || item.project === s.project)

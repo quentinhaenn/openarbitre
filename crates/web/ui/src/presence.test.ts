@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { pilot } from './api.ts'
-import { openWindow, toPresence } from './presence.ts'
+import { needsFreshClick, openWindow, toPresence } from './presence.ts'
 
 const seen: { url: string; header?: string }[] = []
 let asked = 0
@@ -39,4 +39,10 @@ test('a real page never calls the simulated route', async () => {
   assert.equal(r.ok, false)
   assert.ok(!seen.some((s) => s.url.includes('open-simulated')), JSON.stringify(seen))
   assert.equal(seen[0].url, '/api/presence/challenge')
+})
+
+test('a browser refusal a new click can fix is told from a real failure', () => {
+  assert.equal(needsFreshClick('Touch ID did not complete: The operation either timed out or was not allowed.'), true)
+  assert.equal(needsFreshClick('Touch ID did not complete: NotAllowedError'), true)
+  assert.equal(needsFreshClick('The server sent no challenge.'), false)
 })

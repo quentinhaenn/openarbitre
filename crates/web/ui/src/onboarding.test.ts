@@ -46,3 +46,11 @@ test('no enrolled key, no repos, untrusted or running setup are to do', () => {
 test('the Google row carries the client-file hint', () => {
   assert.match(by(full, 'google').fix, /google-client\.json.*FULL client_id/)
 })
+
+test('a read still pending (null) beside a used environment reads unknown and does not throw', () => {
+  const i: Inputs = { ...full, capacity: null }
+  assert.equal(by(i, 'capacity').state, 'unknown')
+  const j: Inputs = { ...full, accounts: null, envs: [env('employer', true), env('personal', false)] }
+  assert.equal(by(j, 'github').state, 'unknown')
+  assert.equal(by({ ...full, envs: null }, 'google').state, 'unknown')
+})

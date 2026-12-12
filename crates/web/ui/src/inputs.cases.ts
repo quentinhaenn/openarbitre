@@ -8,6 +8,7 @@ import { decideInput } from './progress.ts'
 import { compileInput, statusInput, verifyInput } from './laws.ts'
 import { mergeInput } from './prs.ts'
 import { diffReviewInput } from './review.ts'
+import { summarizeInput } from './summarize.ts'
 import { plan, startPlan, type SetupRepo } from './setup.ts'
 import { addNodeInput, answerInput, linkInput, readInput, searchInput, supersedeInput, traceInput } from './kg.ts'
 import { tierInput, unsetInput } from './agentSettings.ts'
@@ -67,4 +68,5 @@ export const CASES: Pair[] = [
   { action: 'prs.merge', input: mergeInput('employer', { locator: 'o/r#7', head: 'abc' }, 'Merge', 'msg') },
   { action: 'diff.review', input: diffReviewInput('o/r#7', 'a'.repeat(40), { id: 'd1', digest: '0123456789abcdef' }, 'rejected', 'too risky') },
   { action: 'diff.review', input: diffReviewInput('o/r#7', 'a'.repeat(40), { id: 'd1', digest: '0123456789abcdef' }, 'accepted') },
+  { action: 'diff.summarize', input: summarizeInput('o/r#7', 'a'.repeat(40)) },
 ]

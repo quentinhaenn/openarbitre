@@ -26,7 +26,7 @@ export function used(i: Inputs): string[] {
 }
 
 const perEnv = (id: string, label: string, known: boolean, envs: string[], has: (e: string) => boolean, fix: string, to: string): Row => {
-  const missing = envs.filter((e) => !has(e))
+  const missing = known ? envs.filter((e) => !has(e)) : []
   const state: State = !known ? 'unknown' : envs.length > 0 && !missing.length ? 'done' : 'todo'
   const detail = !known ? 'Not readable now.' : envs.length === 0 ? 'No environment is in use yet.' : missing.length ? `To do for: ${missing.join(', ')}.` : ''
   return { id, label, state, detail, fix, to }

@@ -6,7 +6,7 @@ import { availability, catalogueOf, modulesOf, type Availability, type Mod } fro
 import { ACTION, toProjects, type Projects } from './projects.ts'
 import { decideInput, noteLine } from './progress.ts'
 import { toAccounts, toPrList, type PrList } from './prs.ts'
-import { closeWindow, enrol, openWindow, readPresence, removeAuthenticator, touchId, type Presence } from './presence.ts'
+import { closeWindow, enrol, needsFreshClick, openWindow, readPresence, removeAuthenticator, touchId, type Presence } from './presence.ts'
 
 export type Conn = 'loading' | 'live' | 'down'
 export type Say = { ok: boolean; text: string }
@@ -182,19 +182,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     await refresh().catch(() => setConn('down'))
   }, [refresh])
 
+  // One click: Touch ID is asked inside the click; the modal stays as the retry when the browser refuses it.
+  const opening = useRef(false)
   const ensureWindow = useCallback(
     async (why: string) => {
       if (presence?.open && hasSecret()) return true // open without our secret (reload): reopen
-      return askTouch({
-        title: 'Touch ID',
-        why,
-        run: async () => {
-          const r = await openWindow(presence?.sandbox)
-          return r.ok ? { ok: true } : { ok: false, text: outcomeLine(r).text }
-        },
-      })
+      const run = async () => {
+        const r = await openWindow(presence?.sandbox)
+        return r.ok ? { ok: true as const } : { ok: false as const, text: outcomeLine(r).text }
+      }
+      if (opening.current) return false
+      opening.current = true
+      setSay({ ok: true, text: why })
+      try {
+        const r = await run()
+        if (r.ok) return (setSay(null), true)
+        if (!needsFreshClick(r.text)) return (setSay({ ok: false, text: r.text }), false)
+      } finally {
+        opening.current = false
+      }
+      setSay(null)
+      return askTouch({ title: 'Touch ID', why, run })
     },
-    [presence?.open, askTouch],
+    [presence?.open, presence?.sandbox, askTouch],
   )
 
   // A refused pilot call (window closed, or secret lost on reload): ask to reopen, once at a time.
