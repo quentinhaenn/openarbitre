@@ -110,3 +110,16 @@ export const memoryNotes = (d: Obj): { id: string; statement: string; stale: boo
     const statement = str(o, 'statement')
     return id && statement ? [{ id, statement, stale: str(o, 'freshness') !== 'fresh' }] : []
   })
+
+export const rowKey = (p: { environment: string; locator: string }): string => `${p.environment}:${p.locator}`
+
+/** The accordion: the open row after a click on `key` (a second click closes it). */
+export const toggleOpen = (open: string | null, key: string): string | null => (open === key ? null : key)
+
+/** "5m", "3h", "2d" since `iso`; empty when the date is unreadable. */
+export function ageWords(iso: string, now: number): string {
+  const t = Date.parse(iso)
+  if (Number.isNaN(t)) return ''
+  const m = Math.max(0, Math.floor((now - t) / 60_000))
+  return m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`
+}

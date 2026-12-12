@@ -1,5 +1,5 @@
-// The agent panel (ST-177): a right-side drawer to talk to the agent of the view in scope; logic in agentPanel.ts.
-import { BookOpen, Bot, Globe, X } from 'lucide-react'
+// The agent panel (ST-177): a floating chat window, opened from a bubble fixed bottom-right, to talk to the agent of the view in scope; logic in agentPanel.ts.
+import { BookOpen, Bot, Globe, MessageCircle, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { list, str, type Obj } from '../api.ts'
 import { composeMessage, launchInput, launchState, mergeThread, referenceLine, resolveTarget, type Launch } from '../agentPanel.ts'
@@ -16,8 +16,21 @@ import { Bubble, useOrchestrators } from './Orchestrator.tsx'
 
 const CLOSED = 'Nothing was sent: the Touch ID window is closed.'
 
-/** The drawer; mounted only while open, so nothing is read when it is closed. Esc closes. */
-export function AgentPanel({ onClose }: { onClose: () => void }) {
+/** The round bubble on every screen; the chat window is mounted only while open. */
+export function AgentBubble() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      {open && <AgentPanel onClose={() => setOpen(false)} />}
+      <button type="button" aria-label="Agent chat" aria-expanded={open} title="Talk to the agent of this view" onClick={() => setOpen(!open)} className="fixed right-5 bottom-5 z-30 grid size-12 cursor-pointer place-items-center rounded-full bg-zinc-900 text-white shadow-lg hover:bg-zinc-700">
+        {open ? <X className="size-5" aria-hidden /> : <MessageCircle className="size-5" aria-hidden />}
+      </button>
+    </>
+  )
+}
+
+/** The chat window, mounted only while open, so nothing is read when it is closed. Esc closes. */
+function AgentPanel({ onClose }: { onClose: () => void }) {
   const { can, presence, runInWindow, reopenWindow, setSay } = useStore()
   const route = useRoute()
   const [scope] = useScope()
@@ -81,7 +94,7 @@ export function AgentPanel({ onClose }: { onClose: () => void }) {
   const who = target.kind === 'my-agent' ? 'my agent' : target.kind === 'story' ? 'the session' : undefined
 
   return (
-    <aside role="dialog" aria-label="Agent panel" className="fixed inset-y-0 right-0 z-30 flex w-[440px] max-w-[92vw] flex-col border-l border-zinc-200 bg-white shadow-2xl">
+    <aside role="dialog" aria-label="Agent chat" className="fixed right-5 bottom-20 z-30 flex h-[560px] max-h-[calc(100dvh-6rem)] w-[380px] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl">
       <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-zinc-100 px-4">
         <span className="truncate rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-medium text-zinc-800">{target.label}</span>
         <Button v="ghost" size="icon" aria-label="Close" onClick={onClose}><X className="size-4" /></Button>

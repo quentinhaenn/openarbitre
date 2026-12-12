@@ -1,4 +1,4 @@
-import { AlertTriangle, Bot, CheckCircle2, CircleDashed, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, XCircle } from 'lucide-react'
+import { AlertTriangle, Bot, ChevronRight, CheckCircle2, CircleDashed, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, XCircle } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { list, read, str } from '../api.ts'
 import { toSession } from '../model.ts'
@@ -6,6 +6,7 @@ import { go } from '../route.ts'
 import { outcomeLine } from '../card.ts'
 import { agentRequest, confirmText, defaultTitle, footerText, holder, ENVIRONMENTS, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, toAccounts, toPrList, checksWords, COVERAGE_WORDS, RISK_WORDS, type PrList } from '../prs.ts'
 import { checkKind, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, nextList, prState, reasonError, recall, remember, reviewRows, ruleCoverage, staleBanner, toReview, type RDecision, type Review as Rv, type ReviewRow } from '../review.ts'
+import { ageWords, rowKey, toggleOpen } from '../review.ts'
 import { useScope } from '../scope.ts'
 import { setSelection } from '../selection.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
@@ -48,10 +49,9 @@ export function Review() {
   const logins = accounts?.ok ? toAccounts(accounts.data) : {}
   const projects = useProjects()
   const [scope] = useScope()
-  const [sel, setSel] = useState<{ environment: string; locator: string } | null>(null)
+  const [openKey, setOpenKey] = useState<string | null>(null)
   const lists = ENVIRONMENTS.map((e) => ({ e, l: useEnvList(e, real && !!logins[e]) })) // eslint-disable-line react-hooks/rules-of-hooks
   const shown = reviewRows(lists.flatMap((x) => (x.l.list ? [x.l.list] : [])), scope, (p) => projects.data?.projects.find((q) => q.name === p)?.repos ?? [])
-  const selected = shown.find((p) => p.environment === sel?.environment && p.locator === sel.locator) ?? null
   const old = lists.some((x) => x.l.old)
   const error = lists.find((x) => x.l.old)?.l.error ?? ''
   if (!real) return <Card className="px-5 py-5"><ModuleOff module="prs" /></Card>
@@ -64,43 +64,48 @@ export function Review() {
           {error} This list is old: Merge is off until a read succeeds.
         </p>
       )}
-      <div className="grid grid-cols-12 gap-4">
-        <Card className="col-span-4 self-start">
-          {!accounts || (lists.some((x) => !x.l.list && !x.l.old && logins[x.e]) && shown.length === 0) ? <Loading /> : shown.length === 0 ? (
-            <Empty icon={GitPullRequest} title="Nothing to review here" sub={Object.keys(logins).length === 0 ? 'No GitHub account is set: add one in Environments.' : 'No pull request matches the scope.'} />
-          ) : (
-            <ul className="divide-y divide-zinc-100">
-              {shown.map((p) => <Row key={`${p.environment}:${p.locator}`} p={p} on={p === selected} onPick={() => setSel({ environment: p.environment, locator: p.locator })} />)}
-            </ul>
-          )}
-        </Card>
-        <div className="col-span-8">
-          {selected ? <Detail key={`${selected.environment}:${selected.locator}`} pr={selected} old={old} onMerged={() => (setSel(null), lists.forEach((x) => x.l.refresh()))} /> : <Card><Empty icon={GitPullRequest} title="Pick a pull request" sub="Its decisions and the merge show here." /></Card>}
-        </div>
-      </div>
+      <Card>
+        {!accounts || (lists.some((x) => !x.l.list && !x.l.old && logins[x.e]) && shown.length === 0) ? <Loading /> : shown.length === 0 ? (
+          <Empty icon={GitPullRequest} title="Nothing to review here" sub={Object.keys(logins).length === 0 ? 'No GitHub account is set: add one in Environments.' : 'No pull request matches the scope.'} />
+        ) : (
+          <ul className="divide-y divide-zinc-100">
+            {shown.map((p) => {
+              const key = rowKey(p)
+              const on = key === openKey
+              return (
+                <li key={key}>
+                  <Row p={p} on={on} onPick={() => setOpenKey(toggleOpen(openKey, key))} />
+                  {on && <Detail pr={p} old={old} onMerged={() => (setOpenKey(null), lists.forEach((x) => x.l.refresh()))} />}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </Card>
     </div>
   )
 }
 
 function Row({ p, on, onPick }: { p: ReviewRow; on: boolean; onPick: () => void }) {
   const [SI, st] = STATE_ICON[prState(p)]
-  const ck = checkKind(p.checks)
-  const [CI, ct] = CHECK_ICON[ck]
+  const [CI, ct] = CHECK_ICON[checkKind(p.checks)]
+  const age = ageWords(p.updatedAt, Date.now())
   return (
-    <li>
-      <button onClick={onPick} aria-current={on} className={`flex w-full cursor-pointer items-start gap-2 px-3 py-2.5 text-left hover:bg-zinc-50 ${on ? 'bg-zinc-100' : ''}`}>
-        <SI className={`mt-0.5 size-4 shrink-0 ${st}`} aria-label={prState(p)} />
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5 text-xs text-zinc-600">
-            <span className={`size-2 rounded-full ${p.environment === 'employer' ? 'bg-indigo-600' : 'bg-emerald-600'}`} title={p.environment} />
-            <span className="truncate">{locatorText(p.locator)}</span>
-          </span>
-          <span className="block truncate font-medium">{p.title}</span>
-          <span className="block truncate text-xs text-zinc-600">{p.author}</span>
+    <button onClick={onPick} aria-expanded={on} className={`flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left hover:bg-zinc-50 ${on ? 'bg-zinc-100' : ''}`}>
+      <ChevronRight className={`size-4 shrink-0 text-zinc-500 ${on ? 'rotate-90' : ''}`} aria-hidden />
+      <SI className={`size-4 shrink-0 ${st}`} aria-label={prState(p)} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{p.title}</span>
+        <span className="flex items-center gap-1.5 text-xs text-zinc-600">
+          <span className={`size-2 shrink-0 rounded-full ${p.environment === 'employer' ? 'bg-indigo-600' : 'bg-emerald-600'}`} title={p.environment} />
+          <span className="truncate">{locatorText(p.locator)} · {p.author}</span>
         </span>
-        <CI className={`mt-0.5 size-4 shrink-0 ${ct}`} aria-label={checksWords(p.checks)} />
-      </button>
-    </li>
+      </span>
+      {p.reviewRequested && <Badge className="bg-indigo-50 text-indigo-900">review requested</Badge>}
+      <span className="text-xs whitespace-nowrap text-zinc-600 tabular-nums">+{p.additions} -{p.deletions}</span>
+      {age && <span className="w-8 text-right text-xs text-zinc-600 tabular-nums" title={p.updatedAt}>{age}</span>}
+      <CI className={`size-4 shrink-0 ${ct}`} aria-label={checksWords(p.checks)} />
+    </button>
   )
 }
 
@@ -189,7 +194,7 @@ function Detail({ pr, old, onMerged }: { pr: ReviewRow; old: boolean; onMerged: 
   const off = mergeOff(pr, old)
   const ask = confirmText(holding, phase)
   return (
-    <Card className="space-y-4 px-5 py-4">
+    <div className="space-y-4 border-t border-zinc-100 bg-zinc-50/50 px-5 py-4">
       <div>
         <p className="text-xs text-zinc-600">{locatorText(pr.locator)} · +{pr.additions} -{pr.deletions} · {pr.author}</p>
         <h2 className="text-xl font-semibold">{pr.title}</h2>
@@ -265,6 +270,6 @@ function Detail({ pr, old, onMerged }: { pr: ReviewRow; old: boolean; onMerged: 
         )}
         <p className="mt-2 text-xs text-zinc-600">{footerText(st.presence?.open === true)}</p>
       </section>
-    </Card>
+    </div>
   )
 }
