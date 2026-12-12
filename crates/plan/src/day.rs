@@ -28,7 +28,7 @@ pub fn later(planned: Option<&str>, active: bool, today: &str) -> bool {
 }
 
 /// Length of the longest prefix of `minutes` within `capacity`; at least 1 when not empty, so a
-/// first task longer than the day is kept, never pushed alone.
+/// first task longer than the day is kept, never pushed alone. A day with no capacity keeps none.
 pub fn fits(minutes: &[u32], capacity: u32) -> usize {
     let mut load = 0u64;
     let n = minutes
@@ -38,6 +38,9 @@ pub fn fits(minutes: &[u32], capacity: u32) -> usize {
             load <= u64::from(capacity)
         })
         .count();
+    if capacity == 0 {
+        return 0;
+    }
     n.max(minutes.len().min(1))
 }
 
@@ -280,6 +283,7 @@ mod tests {
             1,
             "the first task stays even when too long"
         );
+        assert_eq!(fits(&[35], 0), 0, "a day off keeps nothing");
     }
 
     #[test]

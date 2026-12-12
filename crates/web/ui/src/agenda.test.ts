@@ -23,6 +23,7 @@ test('the now line: inside 08:00 to 20:00 only', () => {
 test('capacity reads net over base, an override is flagged', () => {
   assert.deepEqual(capacityText({ minutes: 300, base: 360, overridden: true }), { text: '5 h/6 h', overridden: true })
   assert.deepEqual(capacityText({ minutes: 330, base: 330, overridden: false }), { text: '5 h 30/5 h 30', overridden: false })
+  assert.deepEqual(capacityText({ minutes: 0, base: 0, overridden: false }), { text: 'day off', overridden: false })
 })
 
 test('week load: the day load against the capacities of the environments in scope', () => {

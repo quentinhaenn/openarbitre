@@ -18,8 +18,8 @@ export function slot(from: number, to: number, hourPx: number): { top: number; h
 /** Offset of the now line; null outside the window. */
 export const nowTop = (now: number, hourPx: number): number | null => (now < START || now > END ? null : ((now - START) / 60) * hourPx)
 
-/** A capacity as "net/base", flagged when overridden for the day. */
-export const capacityText = (c: { minutes: number; base: number; overridden: boolean }) => ({ text: `${hm(c.minutes)}/${hm(c.base)}`, overridden: c.overridden })
+/** A capacity as "net/base", flagged when overridden for the day; a day with none at all (weekend) reads "day off". */
+export const capacityText = (c: { minutes: number; base: number; overridden: boolean }) => ({ text: c.minutes === 0 && c.base === 0 ? 'day off' : `${hm(c.minutes)}/${hm(c.base)}`, overridden: c.overridden })
 
 /** A day's load against the summed capacities of the environments in scope. */
 export function weekDayLoad(day: Pick<WeekDay, 'closed' | 'load'>, caps: number[]): { text: string; over: boolean } {
