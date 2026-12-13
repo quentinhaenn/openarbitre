@@ -76,8 +76,14 @@ pub async fn set_project_named<S: Store>(
     names: &[String],
 ) -> Result<(), Failure> {
     let bad = |why: &str| refuse("memory_invalid", why);
-    if name.trim().is_empty() || name.contains(':') || name == crate::record::GLOBAL {
-        return Err(bad("the project name is empty, has a `:` or is `global`"));
+    if name.trim().is_empty()
+        || name.contains(':')
+        || name == crate::record::GLOBAL
+        || name == "unassigned"
+    {
+        return Err(bad(
+            "the project name is empty, has a `:` or is `global` or `unassigned`",
+        ));
     }
     if !ENVIRONMENTS.contains(&environment) {
         return Err(bad("the environment is `employer` or `personal`"));

@@ -56,8 +56,9 @@ fn every_kg_action_is_in_the_catalogue() {
 
 #[test]
 fn the_agents_are_allowed_and_told_the_kg_actions_only() {
+    let setup_card = anvil_agents::card::card_of("setup", "").unwrap();
     assert_eq!(
-        &setup::ALLOWED[..],
+        setup_card.actions,
         [
             "anvil.kg.search",
             "anvil.kg.read",
@@ -67,7 +68,7 @@ fn the_agents_are_allowed_and_told_the_kg_actions_only() {
         ]
     );
     let all = names();
-    for a in setup::ALLOWED {
+    for a in setup_card.actions {
         assert!(all.iter().any(|n| n == a), "{a} is not an action");
     }
     assert!(setup::prompt("acme", "/r").contains("anvil.kg.search"));

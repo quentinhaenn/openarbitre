@@ -11,7 +11,7 @@ use anvil_memory::ops::{self, Ctx as MemCtx};
 use anvil_sqlite::{Options, SqliteStore};
 use serde_json::Value as Json;
 
-use super::agents::{Ctx, ctx};
+use super::agents::{Ctx, accept_cards, ctx, stamp_of};
 use super::*;
 
 const FAKE: &str = r#"#!/bin/sh
@@ -73,6 +73,8 @@ impl Fx {
 
     /// The pilot declares a project from the interface, in process.
     pub fn declare(&self, name: &str, repos: &[&str]) {
+        // the pilot accepted the role cards of the project (ST-192), so its sessions launch
+        accept_cards(&self.c.store, name);
         let clock = SimClock::new(1_800_000_000_000);
         let ctx = MemCtx::new(&clock, Author::UiUser, "declare");
         let repos: Vec<String> = repos.iter().map(|r| r.to_string()).collect();
@@ -84,6 +86,27 @@ impl Fx {
             &repos,
         ))
         .unwrap();
+    }
+
+    /// The role field of a session record, by hand (the card of that role then gates its calls).
+    pub fn set_role(&self, session: &str, role: &str) {
+        self.set_field(session, "role", role);
+        self.set_field(session, "card", &stamp_of(role));
+    }
+
+    /// One field of a session record, by hand.
+    pub fn set_field(&self, session: &str, field: &str, value: &str) {
+        use anvil_core::{Change, LocalChange, RecordId, Store};
+        let lc = LocalChange {
+            record: RecordId {
+                module: "agents".into(),
+                category: "session".into(),
+                id: session.into(),
+            },
+            change: Change::field(field, value.as_bytes()),
+            author: Author::System,
+        };
+        ready(self.store().apply_local(1, &[lc])).expect("field");
     }
 
     /// The pilot removes a project, in process.
@@ -120,13 +143,29 @@ impl Fx {
         let (code, d) = self.c.with(&args, &vars);
         assert_eq!(code, 0, "{d}");
         let id = d["session"].as_str().unwrap().to_string();
-        let log = std::fs::read_to_string(self.dir.join("env.log")).unwrap();
-        let line = log
-            .lines()
-            .find(|l| l.starts_with(&format!("{id} ")))
-            .unwrap();
-        let token = line.split(' ').nth(1).unwrap().to_string();
+        let log = std::fs::read_to_string(self.dir.join("args.log")).unwrap();
+        let token = super::agents::settings_token(&log, &id);
         (d, id, token)
+    }
+
+    /// A launch that may be refused: `(exit code, document)`.
+    pub fn launch_raw(&self, chantier: &str, repo: &str) -> (i32, Json) {
+        let args = [
+            "agents",
+            "session",
+            "launch",
+            "--chantier",
+            chantier,
+            "--repo",
+            repo,
+            "--role",
+            "story-writer",
+        ];
+        let vars = [
+            ("ANVIL_CLAUDE", self.bin.as_str()),
+            ("FAKE_CLAUDE_DIR", self.dir.to_str().unwrap()),
+        ];
+        self.c.with(&args, &vars)
     }
 
     /// A repository with one commit, next to the clone: its path.

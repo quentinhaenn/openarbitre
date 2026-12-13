@@ -37,8 +37,10 @@ fn fresh(tag: &str) -> W {
 fn w_with(tag: &str, sim: SimLauncher) -> W {
     let dir = std::env::temp_dir().join(format!("anvil-wake-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
+    let store = crate::store::open(&dir.join("s.db")).expect("store");
+    super::super::chantier::tests::accept_cards(&store, &["p1", "unassigned"]);
     W {
-        store: crate::store::open(&dir.join("s.db")).expect("store"),
+        store,
         dir,
         clock: SimClock::new(1_000_000),
         sim,

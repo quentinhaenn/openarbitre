@@ -29,9 +29,11 @@ fn fixture(tag: &str) -> F {
     let repo = SimRepo::default();
     repo.add(&path, "main", "h1");
     let sim = SimLauncher::new();
+    let store = crate::store::open(&dir.join("s.db")).expect("store");
+    super::super::chantier::tests::accept_cards(&store, &["p", "unassigned"]);
     F {
         repo: path,
-        store: crate::store::open(&dir.join("s.db")).expect("store"),
+        store,
         agents: Agents::new(repo, SimForge::default())
             .with_data(dir.clone())
             .with_launcher(sim.clone()),
@@ -107,12 +109,14 @@ fn a_start_launches_one_confined_triager_with_no_built_in_tool() {
     assert_eq!(chantier, anvil_agents::triage::chantier_of(&f.repo));
     let spec = &f.sim.launched()[0];
     assert_eq!(spec.tools.as_deref(), Some(""));
+    let card = anvil_agents::card::card_of("inbox-triager", "").unwrap();
     assert_eq!(
         spec.prompt.as_deref().unwrap(),
-        anvil_agents::triage::prompt(&f.repo)
+        anvil_agents::card::launch_prompt(card, &anvil_agents::triage::prompt(&f.repo))
     );
     let settings = f.settings_of(0);
-    let want = anvil_agents::triage::allow_rules();
+    let want =
+        anvil_agents::card::allow_rules(anvil_agents::card::card_of("inbox-triager", "").unwrap());
     assert_eq!(settings["permissions"], serde_json::json!({"allow": want}));
     assert_eq!(f.field(&session, "role"), "inbox-triager");
     assert_eq!(f.field(&session, "repo"), f.repo);
@@ -202,7 +206,12 @@ fn the_settings_of_a_plain_and_a_setup_session_are_unchanged() {
     .unwrap();
     f.triage().unwrap();
     let (plain, setup, triage) = (f.settings_of(0), f.settings_of(1), f.settings_of(2));
-    assert!(plain.get("permissions").is_none(), "{plain}");
+    // every launch writes its card's rules (RG-192-3)
+    let sw = anvil_agents::card::card_of("story-writer", "").unwrap();
+    assert_eq!(
+        plain["permissions"]["allow"],
+        serde_json::json!(anvil_agents::card::allow_rules(sw))
+    );
     assert_eq!(
         setup["permissions"]["allow"],
         serde_json::json!([

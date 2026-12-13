@@ -9,7 +9,7 @@ use support::*;
 
 #[test]
 fn nominal_authorize_is_listed_unverified() {
-    let c = ctx("nominal");
+    let c = ctx_bare("nominal");
     let d = c.ok(&c.deposit_args(
         "authorize",
         &[
@@ -42,7 +42,7 @@ fn nominal_authorize_is_listed_unverified() {
 
 #[test]
 fn refusal_writes_no_item_and_is_listed() {
-    let c = ctx("refusal");
+    let c = ctx_bare("refusal");
     let (code, d) = c.authorize("PR #33", &[]);
     assert_eq!(code, 1);
     assert_eq!(failure(&d).2, "gesture_title_unclear");
@@ -92,7 +92,7 @@ fn refusal_writes_no_item_and_is_listed() {
 
 #[test]
 fn repeated_refusal_refreshes_one_record() {
-    let c = ctx("refresh");
+    let c = ctx_bare("refresh");
     c.authorize("PR #33", &[]);
     c.authorize("PR #33", &[]);
     assert_eq!(c.rows("agents", "refusal"), 1);
@@ -100,7 +100,7 @@ fn repeated_refusal_refreshes_one_record() {
 
 #[test]
 fn same_deposit_twice_writes_nothing() {
-    let c = ctx("twice");
+    let c = ctx_bare("twice");
     let first = c.authorize("Merge PR #36 of app", &[]).1;
     let before = c.writes();
     let (code, again) = c.authorize("Merge PR #36 of app", &[]);
@@ -130,7 +130,7 @@ fn same_deposit_twice_writes_nothing() {
 
 #[test]
 fn two_simultaneous_identical_deposits_leave_one_item() {
-    let c = ctx("race");
+    let c = ctx_bare("race");
     let flags = [
         "--title",
         "Merge PR #36 of app",
@@ -163,7 +163,7 @@ fn two_simultaneous_identical_deposits_leave_one_item() {
 
 #[test]
 fn redeposit_after_close_makes_generations() {
-    let c = ctx("generations");
+    let c = ctx_bare("generations");
     let mut ids = Vec::new();
     for _ in 0..3 {
         let d = c.authorize("Merge PR #36 of app", &[]).1;
@@ -179,7 +179,7 @@ fn redeposit_after_close_makes_generations() {
 
 #[test]
 fn unblocks_creates_edges_and_replay_adds_missing_ones() {
-    let c = ctx("unblocks");
+    let c = ctx_bare("unblocks");
     let a = id_of(
         &c.deposit(
             "decide",
@@ -233,7 +233,7 @@ fn unblocks_creates_edges_and_replay_adds_missing_ones() {
 
 #[test]
 fn unknown_unblocks_target_and_loops_refuse_and_write_no_item() {
-    let c = ctx("edges");
+    let c = ctx_bare("edges");
     let flags = [
         "--title",
         "Merge PR #36 of app",
@@ -271,7 +271,7 @@ fn unknown_unblocks_target_and_loops_refuse_and_write_no_item() {
 
 #[test]
 fn copy_checks() {
-    let c = ctx("copy");
+    let c = ctx_bare("copy");
     let ok = |extra: &[&str]| c.authorize("Merge PR #36 of app", extra);
     std::fs::write(c.copy.join("new.txt"), "x").unwrap();
     assert_eq!(ok(&[]).0, 0, "untracked file ignored");
@@ -343,7 +343,7 @@ fn copy_checks() {
 
 #[test]
 fn relative_copy_and_dir_are_refused_before_git() {
-    let c = ctx("relative");
+    let c = ctx_bare("relative");
     let flags = [
         "--title",
         "Merge PR #36 of app",
@@ -376,7 +376,7 @@ fn relative_copy_and_dir_are_refused_before_git() {
 
 #[test]
 fn git_missing_is_a_tool_error_without_refusal_record() {
-    let c = ctx("nogit");
+    let c = ctx_bare("nogit");
     let args = c.deposit_args(
         "authorize",
         &[
@@ -396,7 +396,7 @@ fn git_missing_is_a_tool_error_without_refusal_record() {
 
 #[test]
 fn flags_of_another_form_are_usage_errors() {
-    let c = ctx("usage");
+    let c = ctx_bare("usage");
     let (code, d) = c.deposit("by-hand", &["--title", "x", "--command", "gh x"]);
     assert_eq!(code, 2);
     assert!(
@@ -424,7 +424,7 @@ fn flags_of_another_form_are_usage_errors() {
 
 #[test]
 fn by_hand_with_a_bad_address_warns_and_keeps_the_reason() {
-    let c = ctx("address");
+    let c = ctx_bare("address");
     let d = c
         .deposit(
             "by-hand",
@@ -456,7 +456,7 @@ fn by_hand_with_a_bad_address_warns_and_keeps_the_reason() {
 
 #[test]
 fn agent_addressed_gesture_has_no_category() {
-    let c = ctx("agent");
+    let c = ctx_bare("agent");
     let d = c
         .authorize("Merge PR #36 of app", &["--recipient", "agent"])
         .1;
@@ -475,7 +475,7 @@ fn agent_addressed_gesture_has_no_category() {
 
 #[test]
 fn decision_becomes_a_pending_decision_with_options() {
-    let c = ctx("decide");
+    let c = ctx_bare("decide");
     let d = c
         .deposit(
             "decide",
@@ -514,7 +514,7 @@ fn decision_becomes_a_pending_decision_with_options() {
 
 #[test]
 fn draft_scope_and_multi_line_command_are_accepted_critical_target_is_not() {
-    let c = ctx("scope");
+    let c = ctx_bare("scope");
     let (code, _) = c.authorize("Close PR #36 of app", &["--scope", "draft"]);
     assert_eq!(code, 0);
     let cmd = "gh pr merge 36\n  --squash";
@@ -546,7 +546,7 @@ fn draft_scope_and_multi_line_command_are_accepted_critical_target_is_not() {
 
 #[test]
 fn unreadable_critical_targets_make_every_deposit_critical() {
-    let c = ctx("badtargets");
+    let c = ctx_bare("badtargets");
     c.settings("not json");
     let flags = [
         "--title",
@@ -566,7 +566,7 @@ fn unreadable_critical_targets_make_every_deposit_critical() {
 
 #[test]
 fn revalidate_reports_a_corrupted_extension_and_settings_never_fatal() {
-    let c = ctx("revalidate");
+    let c = ctx_bare("revalidate");
     let id = id_of(&c.authorize("Merge PR #36 of app", &[]).1);
     let store = SqliteStore::open(&c.store, &Options::default()).unwrap();
     let write = |category: &str, id: &str, field: &str, value: &str| {
@@ -597,7 +597,7 @@ fn revalidate_reports_a_corrupted_extension_and_settings_never_fatal() {
 
 #[test]
 fn the_caller_session_is_stored_and_shown_as_who_waits() {
-    let c = ctx("session");
+    let c = ctx_bare("session");
     let flags = [
         "--title",
         "Merge PR #36 of app",
