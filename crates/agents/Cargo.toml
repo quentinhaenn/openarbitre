@@ -10,4 +10,5 @@ anvil-core = { version = "0.1.0", path = "../core" }
 serde_json = { workspace = true }
 
 [dev-dependencies]
+anvil-ctdd = { version = "0.1.0", path = "../ctdd", features = ["rt"] }
 proptest = { workspace = true }
