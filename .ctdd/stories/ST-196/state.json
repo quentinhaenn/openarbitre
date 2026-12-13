@@ -12,7 +12,7 @@
     "2_specs": {
       "status": "to_validate",
       "file": ".ctdd/stories/ST-196/01_story.md",
-      "questions_for_quentin": ["Q-8"]
+      "questions_for_quentin": []
     },
     "3_archi": {
       "status": "to_validate",
@@ -22,7 +22,7 @@
       "status": "to_validate",
       "file": ".ctdd/stories/ST-196/01_story.md",
       "zones": ".ctdd/stories/ST-196/zones.toml",
-      "note": "3 PRs: T-1..T-5 (engine), T-6..T-7 (session surface, contract), T-8..T-11 (interface, live, calibration); pilot answers 2026-12-13 recorded as D-1..D-8; end-of-story knowledge step proposed as ST-197"
+      "note": "3 PRs: T-1..T-5 (engine), T-6..T-7 (session surface, contract), T-8..T-11 (interface, live, calibration); pilot answers 2026-12-13 recorded as D-1..D-8; end-of-story knowledge step proposed as ST-198"
     },
     "5_da": {
       "status": "pending",

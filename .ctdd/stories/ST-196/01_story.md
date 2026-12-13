@@ -19,7 +19,8 @@ After a setup, every module of the repository has knowledge anchored on its file
 - **D-5 (pilot, 2026-12-13)** Coverage is counted in files weighted by size (bytes) and is used only to order what to read next. It is never shown and never a target: no percentage, no goal, anywhere. The pilot fears padding the graph with useless entries. (was Q-4)
 - **D-6 (pilot, 2026-12-13)** A `decision` item citing a document is marked stale automatically when the document changes (stored content digest of the cited document compared to the current one); a stale item is shown "to re-read". (was Q-5)
 - **D-7 (pilot, 2026-12-13)** ST-192 merged first (#472, #474, #475); this story edits the merged setup card in `crates/agents/src/card.rs`. (was Q-6)
-- **D-8 (pilot, 2026-12-13)** Run plan: (1) the setup session lists folders and file types and plans; (2) structure comes from the code graph with no model (modules, symbols, doc comments, `TestedBy` links, `anvil code map`); (3) mechanical reader agents on Haiku, one per file type (code, tests, docs, laws/specs, config), read only for judgment (intent, traps, conventions) and return knowledge items that the pilot validates by group. Tests and laws/specs are read too. (was Q-7)
+- **D-8 (pilot, 2026-12-13)** Run plan: (1) the setup session lists folders and file types and plans; (2) structure comes from the code graph with no model (modules, symbols, doc comments, `TestedBy` links, `anvil code map`); (3) mechanical reader agents on Haiku, one per file type (code, tests, docs, laws/specs, config), read only for judgment (intent, traps, conventions) and return knowledge items that the pilot validates by group. Tests and laws/specs are read too. The estimate (about 2.4 M input tokens, range 2 to 3.5 M, Haiku, basis in Architecture "Cost model", measured on the first run) is accepted (pilot, 2026-12-13). (was Q-7)
+- **D-9 (pilot, 2026-12-13)** Haiku reads every file type on the first run; a file type with more than 50% of its items rejected at validation moves its batches to Sonnet (one constant per file type, no code change). (was Q-8)
 
 ## Terms
 
@@ -146,11 +147,9 @@ Checks before each push: `cargo fmt --check`, `cargo clippy -p <crate> --all-tar
 
 ## Open questions for the pilot
 
-D-1 to D-8 answered Q-1 to Q-7. One remains.
+None: D-1 to D-9 answered Q-1 to Q-8.
 
-- **Q-8** Haiku reading tests and laws/specs is the cheapest option but the judgment is the weakest there. Recommendation: Haiku for every file type on the first run (D-8); AC-12 reports the rejected share per file type; if a type exceeds 50% rejected, its batches are re-run on Sonnet (one constant per ftype, no code change), the total shown before as always.
-
-## Next story (proposal): ST-197 — Knowledge step at the end of every story (D-2)
+## Next story (proposal): ST-198 — Knowledge step at the end of every story (D-2)
 
 Not in K2: it changes the phase machine and the agents of every story, which is more than one task and a different zone.
 
