@@ -59,15 +59,15 @@
       "started": "2026-12-13T10:27:10+00:00"
     },
     "T-4": {
-      "status": "in_progress",
-      "note": "wiring green except repo_unregistered vs triage test (conflict, reported); show, mark, start, ingest, trust revoke done; kg duplicates against active statements not wired",
-      "at": "2026-12-13T11:59:45.473700+00:00",
+      "status": "done",
+      "note": "green after test fixes (d157e568)",
+      "at": "2026-12-13T12:10:09+00:00",
       "started": "2026-12-13T10:27:10+00:00"
     },
     "T-5": {
-      "status": "in_progress",
-      "note": "plan/history/unread/stale handlers written; history tie order and stale store path open (reported)",
-      "at": "2026-12-13T11:59:45.473700+00:00",
+      "status": "done",
+      "note": "green after test fixes (d157e568)",
+      "at": "2026-12-13T12:10:09+00:00",
       "started": "2026-12-13T10:27:10+00:00"
     }
   },
