@@ -77,14 +77,14 @@ fn the_day_is_the_utc_day_of_the_time() {
 }
 
 #[test]
-fn the_fourteen_newest_by_the_date_in_the_name_are_kept() {
+fn the_seven_newest_by_the_date_in_the_name_are_kept() {
     let store = Path::new("/d/anvil.db");
-    assert_eq!(expired(store, &day_names(1, 14)), Vec::<String>::new());
+    assert_eq!(expired(store, &day_names(1, 7)), Vec::<String>::new());
     assert_eq!(
-        expired(store, &day_names(1, 15)),
+        expired(store, &day_names(1, 8)),
         names(&["anvil.db.2026-11-01.bak"])
     );
-    let mut shuffled = day_names(1, 16);
+    let mut shuffled = day_names(1, 9);
     shuffled.reverse();
     shuffled.swap(0, 7);
     let mut gone = expired(store, &shuffled);
@@ -97,7 +97,7 @@ fn the_fourteen_newest_by_the_date_in_the_name_are_kept() {
 
 #[test]
 fn files_that_are_not_backups_are_never_listed_for_deletion() {
-    let mut all = day_names(1, 15);
+    let mut all = day_names(1, 8);
     all.extend(names(&["anvil.db", "notes.txt", "other.db.2026-01-01.bak"]));
     assert_eq!(
         expired(Path::new("/d/anvil.db"), &all),
@@ -150,10 +150,10 @@ fn at_start_does_nothing_when_a_later_copy_exists() {
 }
 
 #[test]
-fn at_start_prunes_to_the_fourteen_newest_by_name() {
+fn at_start_prunes_to_the_seven_newest_by_name() {
     let d = dir("prune");
     let s = store_in(&d);
-    for n in day_names(1, 14) {
+    for n in day_names(1, 7) {
         std::fs::write(d.join(&n), b"x").unwrap();
     }
     std::fs::write(d.join("anvil.db.2026-12-13.bak.keep"), b"x").unwrap();
@@ -165,7 +165,7 @@ fn at_start_prunes_to_the_fourteen_newest_by_name() {
         .filter(|n| n.ends_with(".bak"))
         .collect();
     left.sort();
-    assert_eq!(left.len(), 14, "{left:?}");
+    assert_eq!(left.len(), 7, "{left:?}");
     assert_eq!(
         left.first().map(String::as_str),
         Some("anvil.db.2026-11-02.bak")
@@ -184,7 +184,7 @@ fn at_start_prunes_to_the_fourteen_newest_by_name() {
 fn nothing_is_pruned_when_nothing_is_due() {
     let d = dir("keep");
     let s = store_in(&d);
-    for n in day_names(1, 16) {
+    for n in day_names(1, 9) {
         std::fs::write(d.join(&n), b"x").unwrap();
     }
     std::fs::write(d.join("anvil.db.2026-12-13.bak"), b"x").unwrap();
@@ -199,5 +199,5 @@ fn nothing_is_pruned_when_nothing_is_due() {
                 .ends_with(".bak")
         })
         .count();
-    assert_eq!(count, 17);
+    assert_eq!(count, 10);
 }

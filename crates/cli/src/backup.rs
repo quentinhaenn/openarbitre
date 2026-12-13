@@ -1,4 +1,4 @@
-//! Dated copies of the store file: `<store>.<YYYY-MM-DD>.bak`, at most 14 kept (ST-197 T-14,
+//! Dated copies of the store file: `<store>.<YYYY-MM-DD>.bak`, at most 7 kept (ST-197 T-14,
 //! RG-197-14). `anvil.store.backup` (`wiring/anvil_backup.rs`) and `serve` at start call it.
 
 use std::path::{Path, PathBuf};
@@ -8,7 +8,7 @@ use anvil_sqlite::SqliteStore;
 use jiff::civil::Date;
 
 /// Copies kept by `at_start`.
-pub const KEEP: usize = 14;
+pub const KEEP: usize = 7;
 
 /// `<store>.<day>.bak`, beside the store file.
 pub fn backup_path(_store: &Path, _day: Date) -> PathBuf {
