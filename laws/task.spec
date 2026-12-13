@@ -6,11 +6,15 @@
 \obligation holds \min_activations 10
 \example out work_task.started = 0
 \example in work_task.started = 1
+\checks rust:anvil-agents::tests::card::the_mode_has_two_variants_and_defaults_to_the_strict_one
+\checks rust:anvil-agents::tests::claude_code::no_card_launches_in_mode_default_and_tools_follow_the_card
 \rule REF-01 \hash 2d7b2c92dead7a981e48d746ae5849a5b7f1eb14f8b3c2e7d286a108fa49088c
 \canonical \refusal REF-01 \when work_task.state = Todo \and work_task.next = Done \reject \with task_transition_refused
 \resolve task_transition_refused - missing
 \resolve work_task - missing
 \obligation refuse_and_unchanged \min_activations 10
+\checks rust:anvil-agents::tests::card::a_launch_for_a_role_without_a_card_is_refused_no_role_card
+\checks rust:anvil::tests::agents_session::a_role_without_a_card_is_refused_before_anything_and_leaves_nothing_behind
 \rule TR-01 \hash 1e651cc0c1561049f97da455b40769d653db0c96798bcb1689d388b5c2e1a995
 \canonical \transition TR-01 \forall work_task \in work_story.work_tasks \initial work_task.state = Todo \allow work_task.state Todo \becomes InProgress \allow work_task.state Todo \becomes Blocked \allow work_task.state InProgress \becomes Done \allow work_task.state InProgress \becomes Blocked \allow work_task.state Blocked \becomes InProgress \allow work_task.state Done \becomes InProgress \allow work_task.state Todo \becomes Removed \allow work_task.state InProgress \becomes Removed \allow work_task.state Blocked \becomes Removed \allow work_task.state Done \becomes Removed
 \sort work_story entity
