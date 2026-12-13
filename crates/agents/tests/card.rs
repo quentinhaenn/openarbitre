@@ -243,10 +243,11 @@ fn allow_rules_are_one_per_action_in_card_order_and_setup_and_triage_keep_today_
         ]
     );
     let p = allow_rules(card("planner"));
-    assert_eq!(p.len(), 17);
+    assert_eq!(p.len(), 19);
     assert_eq!(p[0], "mcp__anvil__agents_chantier_submit");
-    assert_eq!(p[4], "mcp__anvil__agents_gesture_by-hand");
-    assert_eq!(p[7], "mcp__anvil__anvil_kg_context-for");
+    assert_eq!(p[1], "mcp__anvil__agents_report");
+    assert_eq!(p[6], "mcp__anvil__agents_gesture_by-hand");
+    assert_eq!(p[9], "mcp__anvil__anvil_kg_context-for");
     for c in &CARDS {
         assert!(!allow_rules(c).is_empty(), "{}", c.role);
         assert_eq!(allow_rules(c).len(), c.actions.len(), "{}", c.role);
