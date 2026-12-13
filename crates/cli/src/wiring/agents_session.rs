@@ -1304,7 +1304,8 @@ impl<R: anvil_core::Repo> Agents<R> {
                 .collect();
             let ended = ended_without_return(
                 state,
-                triage::confined(&r.role).is_some(),
+                card::card_of(&r.role, &r.orchestrates)
+                    .is_some_and(|c| matches!(c.mode, card::Mode::DontAsk)),
                 !r.orchestrates.is_empty(),
                 returned.contains(&r.id),
             );
