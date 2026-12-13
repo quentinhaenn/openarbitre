@@ -7,7 +7,7 @@
 - Freeze this protocol revision, both prompts, common brief, acceptance fixtures, judge instructions, challenge questions and private checks. Record their hashes and preparation time. Keep private checks and answers outside both working directories and the knowledge store. Use a neutral evaluator to prepare them if available. If a run has already started, mark it exploratory, keep the original conditions and record unavailable measures as NA. Never reconstruct attention from gaps in a chat.
 - Pin one product SHA per pair (initial baseline 3fb3bba6), and one **assistance** build of Anvil for all six runs. Log its SHA, configuration and store starting state. Separate product builds and test data from this installation. Record Claude Code version, model and effort, role overrides, plugins, enabled tools, cache warmth, machine, concurrency and any throttling. Use the same primary model, machine and comparable build caches. Record unavoidable differences.
 - Set an equal time budget and retry policy for both arms before starting. Include retries and failed attempts. At cutoff retain the partial result and mark unfinished. No extending only the promising run.
-- E-1 starts Anvil first, E-2 Engineer first. Start E-3 together, log contention and any queue for the pilot. Flip a separate coin per pair for review order. Keep both drafts out of detailed pilot review until both arms stop. Freeze their heads before judging. Avoid merging until both results and delayed probes for that pair are recorded.
+- E-1 starts Anvil first, E-2 Engineer first. Start E-3 together, log contention and any queue for the pilot. Flip a separate coin per pair for review order. Keep both drafts out of detailed pilot review until both arms stop. Freeze their heads before judging. Avoid merging until both results for that pair are recorded.
 - **The pilot's existing knowledge is legitimate in both arms.** Prompt, explain architecture and point to files as in everyday work. No artificial amnesia or message quota. Only knowledge acquired from the other run is off limits. Log leaks, previous exposure to solutions and their likely effect. Send newly needed product clarifications verbatim to both and record timing. Do not copy implementation hints, paths learned during the first run, diffs, transcripts or feedback across arms. Keep independent agents, context and histories.
 
 ## Setup in practice
@@ -16,7 +16,7 @@
 - **Engineer clone**: setup changes never enter Git history: `git sparse-checkout` hides `.ctdd/` and `.claude/`, and `git update-index --skip-worktree AGENTS.md` before `AGENTS.engineer.md` is copied over it.
 - **Private material**: `~/Perso/exp-private/<story>/` (outside both working directories and the Anvil store): private checks, faults, questions, run records, raw logs, hashes.
 - **Pilot clock**: the timer page `Anvil · Temps pilote` (activities, markers, unexpected returns), exported to CSV into the private folder after every session.
-- **Main during a pair**: no merge until the pair's delayed probes; a failure the story fixes stays on `main` meanwhile (E-1: `law verify`, already failing before the study).
+- **Main during a pair**: no merge until the pair's results are recorded; a failure the story fixes stays on `main` meanwhile.
 
 ## Conditions
 
@@ -53,8 +53,8 @@ Use one pilot attention clock across all arms. Log timestamp with timezone, stor
 2. **Blind review.** Randomize A/B independently from order. Give a fresh judge the same brief, base source, sanitized code/test patches and normalized check evidence. Strip identifying metadata and method-only files without altering product code. No branch names, PR narratives or timing. Score independently before comparing. For each category award full credit minus evidenced deductions (minor 1, material 5, major 10, floor zero). Cite file/line or reproducer and impact for each, no double deduction. Lock scores, then ask for arm guesses and confidence before revealing identities.
 3. **Common challenges.** Apply identical precommitted behavioral faults to equivalent locations in clean evaluation copies. Count a kill only for the expected behavioral failure. Separate compilation failures, timeouts, equivalent and inapplicable cases. Also run cargo mutants on touched production files in both arms for this study only. Report killed, survived and exclusions with denominators. Different diffs generate different mutants.
 4. **Pilot review.** Use each arm's normal review tools, record active minutes and reopened sources. List decisions, actor, rationale, evidence and whether the pilot had to reconstruct it. Keep the second review flagged for familiarity.
-5. **Understanding.** Immediately after each review and again 48–72 hours later without notes or tools, ask equivalent prewritten questions about location, behavior, rationale, alternative and regression test. A fresh evaluator scores each 0 wrong/absent, 1 partial, 2 correct with evidence from code or recorded reasoning. Use parallel wording at delay. Withhold answers until both delayed probes. Log intervening exposure. Then allow normal arm tools for a small matched change on separate copies. Time to correct location and first passing change, record correctness. Report recall and assisted recovery separately. One pilot can transfer learning even with fresh sessions.
-6. **Decision.** Report validity first, then paired active minutes, quality and delayed understanding side by side. Record trade-offs explicitly. If both valid, prefer higher blind quality for merge, then smaller production diff (added + deleted lines, excluding generated files), then pilot decision with reason. If neither valid, merge neither. Follow normal PR review. A merge winner does not establish a workflow winner.
+5. **Understanding (ownership at review).** The pilot no longer writes code: ownership is judged where the pilot works, at review. (a) Immediately after each review, without notes or tools, prewritten questions about location, behavior, rationale, alternative and regression test; a fresh evaluator scores each 0 wrong/absent, 1 partial, 2 correct with evidence from the code or recorded reasoning. Questions and scoring target behaviour, decisions and impact, not language detail: the pilot does not master Rust (a condition of the study, equal in both arms), so naming the exact files or functions is not required for full credit when the behaviour and its location in the architecture are right. (b) Review catch: the defects found by the validity gate and the blind judge are matched against the pilot's review comments; report caught / found, by severity. No delayed probe and no matched change (pilot decision, 2026-12-13: mastery comes from practice, and practice is steering agents and reviewing).
+6. **Decision.** Report validity first, then paired active minutes, quality and understanding at review side by side. Record trade-offs explicitly. If both valid, prefer higher blind quality for merge, then smaller production diff (added + deleted lines, excluding generated files), then pilot decision with reason. If neither valid, merge neither. Follow normal PR review. A merge winner does not establish a workflow winner.
 
 | Blind rubric | Maximum |
 |---|---:|
@@ -103,16 +103,16 @@ Copy this sheet privately before each run. Keep both arms' files out of the othe
 - Agent location / impact / useful edit (times, calls and evidence), pilot location, review minutes and files reopened:
 - Decisions and rationale, actor, where recorded, components used and concrete effect:
 - AC and check results, hidden cases, blind breakdown and deductions, judge guess, faults killed/eligible, mutants, exclusions, rework:
-- Immediate /10, delayed /10, recovery minutes and correctness, exposure and deviations:
+- Immediate /10, review catch (caught / found by severity), exposure and deviations:
 - Usage by model, cost basis, research overhead and raw log references:
 
-| Story | Arm | Valid | Active min | Wall min | Interruptions | Review min | Quality /100 | Now /10 | Delayed /10 | Recovery min | Cost |
+| Story | Arm | Valid | Active min | Wall min | Interruptions | Review min | Quality /100 | Now /10 | Review catch | Cost |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| E-1 | Anvil | | | | | | | | | | |
-| E-1 | Engineer | | | | | | | | | | |
-| E-2 | Anvil | | | | | | | | | | |
-| E-2 | Engineer | | | | | | | | | | |
-| E-3 | Anvil | | | | | | | | | | |
-| E-3 | Engineer | | | | | | | | | | |
+| E-1 | Anvil | | | | | | | | | |
+| E-1 | Engineer | | | | | | | | | |
+| E-2 | Anvil | | | | | | | | | |
+| E-2 | Engineer | | | | | | | | | |
+| E-3 | Anvil | | | | | | | | | |
+| E-3 | Engineer | | | | | | | | | |
 
 For each pair report Anvil minus Engineer, missingness, contamination and one concrete event explaining the difference. State separately whether attention fell, quality held and understanding held. If they disagree, report a trade-off. Do not pool the three tasks into a causal claim.
