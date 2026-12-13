@@ -1,6 +1,6 @@
 # ST-196 zones: format in CONTRIBUTING.md. A file not listed gets Full.
 # Full (by omission): crates/agents/src/card.rs (the setup card, authorization), crates/memory/src/*.rs (the read of anchored files, T-3), the launch path of
-# crates/cli/src/wiring/agents_session.rs (untouched), crates/web/ui/src/setup.ts (Full by an earlier story).
+# crates/cli/src/wiring/agents_session.rs (`launch_setup`, `route`: READER_MODEL, T-6), crates/web/ui/src/setup.ts (Full by an earlier story).
 Std = [
   "crates/agents/src/setup.rs",
   "crates/agents/src/setup_units.rs",
