@@ -26,11 +26,20 @@ fn rec(line: Line, id: &str, example: Option<usize>) -> Record {
         line,
         id: id.into(),
         example,
+        case: None,
     }
 }
 
+fn hit(id: &str, case: &str) -> Record {
+    Record {
+        case: Some(case.into()),
+        ..rec(Line::Hit, id, None)
+    }
+}
+
+/// `n` hits on `n` distinct cases.
 fn hits(id: &str, n: usize) -> Vec<Record> {
-    (0..n).map(|_| rec(Line::Hit, id, None)).collect()
+    (0..n).map(|i| hit(id, &format!("case-{i}"))).collect()
 }
 
 fn read(id: &str, i: usize) -> Record {
@@ -59,6 +68,16 @@ fn ten_hits_and_both_examples_pass() {
         (v.rule.as_str(), v.kind, v.blocking),
         ("REF-01", Kind::Pass, false)
     );
+}
+
+// E-1 RG-E1-3.
+#[test]
+fn ten_hits_of_one_case_count_once_and_are_vacuous() {
+    let mut r: Vec<Record> = (0..10).map(|_| hit("REF-01", "same")).collect();
+    r.extend([read("REF-01", 0), read("REF-01", 1)]);
+    let v = one(&spec("REF-01", 10, &[CHECK]), &r, &ok(CHECK), &[]);
+    assert_eq!((v.kind, v.blocking), (Kind::Vacuous, true));
+    assert!(v.detail.contains("1 of 10"), "{}", v.detail);
 }
 
 #[test]
@@ -140,19 +159,29 @@ fn records_of_other_rules_do_not_count() {
 
 #[test]
 fn a_malformed_record_line_is_skipped_and_reported() {
-    let good = "call\tREF-01\nhit\tREF-01\nexample\tREF-01\t1\n";
+    // E-1 RG-E1-2.
+    let good = "call\tREF-01\nhit\tREF-01\tcase-a\nexample\tREF-01\t1\n";
     let (clean, d) = records(good);
     assert_eq!(d, vec![]);
     assert_eq!(
         clean,
         vec![
             rec(Line::Call, "REF-01", None),
-            rec(Line::Hit, "REF-01", None),
+            hit("REF-01", "case-a"),
             read("REF-01", 1)
         ]
     );
-    let (r, d) = records("call\tREF-01\nnot a record\nhit\tREF-01\nexample\tREF-01\t1\n");
+    let (r, d) = records("call\tREF-01\nnot a record\nhit\tREF-01\tcase-a\nexample\tREF-01\t1\n");
     assert_eq!(r, clean);
     assert_eq!(d.len(), 1, "{d:?}");
     assert_eq!((d[0].code, d[0].line), ("record_malformed", 2));
+}
+
+// E-1 RG-E1-2.
+#[test]
+fn a_hit_without_a_key_or_with_an_empty_one_is_malformed() {
+    let (r, d) = records("hit\tREF-01\nhit\tREF-01\t\nhit\tREF-01\tk\n");
+    assert_eq!(r, vec![hit("REF-01", "k")]);
+    assert_eq!(d.iter().map(|x| x.line).collect::<Vec<_>>(), vec![1, 2]);
+    assert!(d.iter().all(|x| x.code == "record_malformed"));
 }

@@ -30,6 +30,8 @@ sha2 = { workspace = true }
 tiny_http = { workspace = true }
 
 [dev-dependencies]
+# Case-keyed activations of the law tests (E-1); `rt` only in test builds.
+anvil-ctdd = { version = "0.1.0", path = "../ctdd", features = ["rt"] }
 # `ready` (single-poll store futures) is behind `sim`.
 anvil-core = { version = "0.1.0", path = "../core", features = ["sim"] }
 # `SimAgenda`: the conformance table of the calendar port runs on it and on Google.

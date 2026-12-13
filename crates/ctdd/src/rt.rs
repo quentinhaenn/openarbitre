@@ -59,11 +59,16 @@ fn write_line(line: &str) {
     }
 }
 
-/// Returns `guard`; records a `call` line and, when it holds, a `hit` line.
-pub fn when(id: &str, guard: bool) -> bool {
+// ponytail: a test can still forge distinct keys; review checks keys come from the inputs given to production (E-1 D-4).
+/// Returns `guard`; records a `call` line and, when it holds, a `hit` line with the case key.
+pub fn when(id: &str, case: &str, guard: bool) -> bool {
+    assert!(
+        !case.is_empty() && !case.contains(['\t', '\n', '\r']),
+        "when: bad case key"
+    );
     write_line(&format!("call\t{id}"));
     if guard {
-        write_line(&format!("hit\t{id}"));
+        write_line(&format!("hit\t{id}\t{case}"));
     }
     guard
 }

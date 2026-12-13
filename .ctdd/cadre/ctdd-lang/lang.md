@@ -58,7 +58,7 @@ WYSIWYG editor, PlantUML projection of a law, LLM-generated documentation, trans
 | `laws/<domain>.law` | human (pilot, PO) | yes | the business law of one domain |
 | `laws/<domain>.spec` | compiler only | yes | normalized law, sorts, name resolution, obligations, boundary examples, hashes |
 | tests tagged `// CTDD: <id>` | story session (red), coder (green) | yes | the checks |
-| `target/law-hits/*.jsonl` | the runtime during tests | no | activation counts of one run |
+| `target/law-hits/*/hits.tsv` | the runtime during tests | no | tab-separated lines of one run: `call<TAB>id`, `hit<TAB>id<TAB>case`, `example<TAB>id<TAB>index` |
 
 `arbitre law compile` reads `.law` and the code index, writes `.spec`, reports static diagnostics. `arbitre law verify` runs the tagged tests and gives one verdict per obligation. The skeleton submit seals the red tests and the law (section 10); there is no separate command. The `.spec` is committed so that a reviewer, human or agent, reads one stable normalized text and sees a law change in the diff.
 
@@ -238,18 +238,18 @@ A check is a test whose lead comment carries the rule id (L-25): `// CTDD: INV-0
 #[test]
 fn discount_above_half_is_refused() {
     for case in cases() {
-        if law::when("REF-01", case.discount > pct(50) && case.profile != Management) {
+        if law::when("REF-01", &case.key(), case.discount > pct(50) && case.profile != Management) {
             assert_eq!(price(&case), Err(AuthorizationRequired));
         }
     }
 }
 ```
 
-`law::examples(id)` hands the test the rule's boundary examples read from the `.spec`; each example the test reads is counted (L-24). `law::when(id, guard)` returns `guard` and counts it (calls and activations) into `target/law-hits/`. A simulator is an existing fake port; the runtime adds nothing there.
+`law::examples(id)` hands the test the rule's boundary examples read from the `.spec`; each example the test reads is counted (L-24). `law::when(id, case, guard)` returns `guard` and records it into `target/law-hits/` (a `call` line, and a `hit` line carrying the case key when the guard holds). The key names the generated case (`planner|agents.report`); it must be non-empty and free of TAB, LF and CR (`when` panics otherwise). The verifier counts **distinct** keys per rule against the minimum, so ten hits of one case count once. Each case should carry an expected outcome from its generator, asserted equal to production on every case (activated or not). A simulator is an existing fake port; the runtime adds nothing there.
 
 ## 7.3 Another language
 
-A backend is two things: a codegraph extractor (it exists for TypeScript) and a runtime `when(id, guard)` that writes the same JSON lines. The compiler, the sorts, the model checker and the `.spec` are language-free.
+A backend is two things: a codegraph extractor (it exists for TypeScript) and a runtime `when(id, case, guard)` that writes the same lines (`hits.tsv`). The compiler, the sorts, the model checker and the `.spec` are language-free.
 
 # 8. The generated `.spec`
 
@@ -288,7 +288,7 @@ The verifier runs the tagged tests and reads the hits. One verdict per obligatio
 |---|---|---|
 | `PASS` | all checks green, activations at least the minimum, every `\example` hit | no |
 | `FAIL` | a check fails | yes |
-| `VACUOUS` | activations under the minimum, or an `\example` never hit | yes in `Full`, warning in `Std` and `Gen` |
+| `VACUOUS` | distinct activating cases under the minimum, or an `\example` never hit | yes in `Full`, warning in `Std` and `Gen` |
 | `MISSING` | no check | yes |
 | `DRIFT` | the law changed since the `.spec` | yes |
 
