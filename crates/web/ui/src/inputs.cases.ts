@@ -13,6 +13,7 @@ import { summarizeInput } from './summarize.ts'
 import { plan, startPlan, type SetupRepo } from './setup.ts'
 import { addNodeInput, answerInput, linkInput, readInput, searchInput, supersedeInput, traceInput } from './kg.ts'
 import { tierInput, unsetInput } from './agentSettings.ts'
+import { acceptInput } from './cards.ts'
 import type { Obj } from './api.ts'
 import { composeMessage, launchInput } from './agentPanel.ts'
 
@@ -58,6 +59,8 @@ export const CASES: Pair[] = [
   ...gestures,
   ...setup,
   { action: 'agents.role.set', input: declareInput({ role: 'coder', model: 'haiku', effort: 'low' }) },
+  { action: 'agents.card.list', input: { project: 'p1' } },
+  { action: 'agents.card.accept', input: acceptInput('p1')! },
   { action: 'plan.add', input: addInput('Write', '30', 'acme') },
   { action: 'plan.add', input: addInput('Write', '', '') },
   { action: 'plan.edit', input: projectEdit('item-1', 'acme') },
