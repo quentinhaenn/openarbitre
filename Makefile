@@ -1,9 +1,9 @@
 # Local check loops per area: `make core`, `make crate C=anvil-diff`. Decision: docs/decisions/engine-first-refonte.md (chantier 0).
-CHECK = cargo fmt --check && cargo clippy $(1) --all-targets --all-features -q -- -D warnings && cargo test -q $(1) --all-features
+CHECK = cargo fmt --check && cargo clippy $(1) --all-targets --all-features -q -- -D warnings && cargo nextest run $(1) --all-features --no-fail-fast --status-level fail --final-status-level fail
 ALL = anvil-core anvil-sqlite anvil-codegraph anvil-ctdd anvil-diff anvil-memory anvil-agents anvil-plan anvil-calendar anvil-inbox anvil-prs anvil-sources anvil
 
 .PHONY: core diff ctdd mem agents plan cli ui crate graph all
-core: ; $(call CHECK,-p anvil-core -p anvil-sqlite)
+core: ; $(call CHECK,-p anvil-core -p anvil-sqlite) && cargo test -q --doc -p anvil-core --all-features
 diff: ; $(call CHECK,-p anvil-diff)
 ctdd: ; $(call CHECK,-p anvil-ctdd)
 mem: ; $(call CHECK,-p anvil-memory)

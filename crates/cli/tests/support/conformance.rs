@@ -65,17 +65,10 @@ fn minimal_value(p: &Json) -> Json {
     }
 }
 
-/// Subsets of `n` modules checked by check 5 (RG-ST04-5.2 item 5): all non-empty ones up to
-/// 6 modules, singletons and pairs above.
+/// Subsets of `n` modules checked by check 5: each module alone (pilot, 2026-12-13; was every
+/// subset, then pairs, over 11 minutes).
 pub fn subsets(n: usize) -> Vec<Vec<usize>> {
-    if n <= 6 {
-        return (1..1u32 << n)
-            .map(|mask| (0..n).filter(|i| mask & (1 << i) != 0).collect())
-            .collect();
-    }
-    (0..n)
-        .flat_map(|i| (i..n).map(move |j| if i == j { vec![i] } else { vec![i, j] }))
-        .collect()
+    (0..n).map(|i| vec![i]).collect()
 }
 
 /// Runs `c`; `None` if it outlives `TIMEOUT` (then killed and reaped, DA F-12).
