@@ -3017,6 +3017,13 @@ fn a_reviewer_launch_has_no_pack() {
         .agents
         .launch_machine("st-9", &root, "reviewer", &base, msg, &ctx);
     block_on(run).expect("ready").unwrap();
-    // the reviewer card lists no memory write: the lead and the message, no memory line
-    assert_eq!(f.sent_prompt(), Some(led("reviewer", msg)));
+    // no pack, but the reviewer card writes memory (RG-192-12): lead, message, memory line
+    assert_eq!(
+        f.sent_prompt(),
+        Some(format!(
+            "{}\n\n{}",
+            led("reviewer", msg),
+            anvil_agents::session::MEMORY_LINE
+        ))
+    );
 }

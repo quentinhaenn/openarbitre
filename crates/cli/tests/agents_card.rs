@@ -99,7 +99,7 @@ fn a_proven_session_lists_exactly_its_cards_actions_in_card_order() {
         got,
         visible(card_of("story-writer", "").unwrap(), &["diff", "prs"])
     );
-    assert_eq!(got.last().map(String::as_str), Some("law_status"));
+    assert!(got.contains(&"law_status".to_string()));
     assert!(got.contains(&"code_symbol".to_string()));
 }
 

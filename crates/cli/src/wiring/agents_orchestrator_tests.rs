@@ -19,6 +19,8 @@ struct O {
     clock: SimClock,
     sim: SimLauncher,
     agents: Agents<SimRepo>,
+    // tokens read so far: a retire deletes the settings file that holds them
+    tokens: std::cell::RefCell<std::collections::BTreeMap<String, String>>,
 }
 
 fn repo() -> SimRepo {
@@ -48,6 +50,7 @@ fn o_with(tag: &str, sim: SimLauncher) -> O {
         clock: SimClock::new(1_000_000),
         dir,
         sim,
+        tokens: Default::default(),
     }
 }
 
@@ -158,13 +161,22 @@ impl O {
 
     /// The token the launch gave the tool for `session`.
     fn token(&self, session: &str) -> String {
-        let specs = self.sim.launched();
-        let env = specs.iter().flat_map(|s| s.env.iter()).collect::<Vec<_>>();
-        let i = env
-            .iter()
-            .position(|(k, v)| k == "ANVIL_SESSION" && v == session)
-            .expect("a launch of that session");
-        env[i + 1].1.clone()
+        // identity lives only in the settings file's `env` (RG-192-19)
+        let mut known = self.tokens.borrow_mut();
+        for s in self.sim.launched() {
+            let Ok(t) = std::fs::read_to_string(&s.settings_file) else {
+                continue;
+            };
+            let v: serde_json::Value = serde_json::from_str(&t).expect("json");
+            let (id, tok) = (&v["env"]["ANVIL_SESSION"], &v["env"]["ANVIL_SESSION_TOKEN"]);
+            if let (Some(id), Some(tok)) = (id.as_str(), tok.as_str()) {
+                known.insert(id.to_string(), tok.to_string());
+            }
+        }
+        known
+            .get(session)
+            .cloned()
+            .expect("a launch of that session")
     }
 
     /// `say` as `session`, proven with its own token.

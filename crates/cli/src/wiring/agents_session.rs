@@ -1210,10 +1210,6 @@ impl<R: anvil_core::Repo> Agents<R> {
             sandbox: rec.sandbox,
             settings_file: settings.to_string_lossy().into_owned(),
             mcp_config: mcp.to_string_lossy().into_owned(),
-            env: vec![
-                ("ANVIL_SESSION".into(), rec.id.clone()),
-                (TOKEN_VAR.into(), rec.token.clone()),
-            ],
             // the memory line only for a card that writes memory (RG-192-12)
             prompt: launch_message(
                 &ask.prompt,

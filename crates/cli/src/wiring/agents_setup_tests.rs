@@ -1010,7 +1010,7 @@ fn the_dispatch_joins_the_declared_repositories_of_the_project() {
 }
 
 #[test]
-fn a_session_of_another_role_gets_settings_without_permissions() {
+fn a_session_of_another_role_gets_its_cards_permissions() {
     let f = fixture("plain-settings");
     let kv = [
         ("chantier", "c1"),
@@ -1020,7 +1020,16 @@ fn a_session_of_another_role_gets_settings_without_permissions() {
     f.call("agents.session.launch", &kv).unwrap();
     let spec = f.sim.launched().pop().unwrap();
     let text = std::fs::read_to_string(&spec.settings_file).unwrap();
-    assert!(!text.contains("permissions"), "{text}");
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let sw = anvil_agents::card::card_of("story-writer", "").unwrap();
+    assert_eq!(
+        v["permissions"]["allow"],
+        serde_json::json!(anvil_agents::card::allow_rules(sw))
+    );
+    assert_eq!(
+        v["permissions"]["deny"],
+        serde_json::json!(anvil_agents::card::deny_rules(sw))
+    );
     assert_eq!(spec.tools, None);
 }
 
