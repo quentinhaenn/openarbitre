@@ -1478,6 +1478,10 @@ fn a_machine_launch_without_accepted_permissions_is_refused_by_its_id_and_the_ph
     let out = f.validated(STD_X, "full");
     assert_eq!(txt(&out, "launched"), "");
     assert_eq!(txt(&out, "launch_refused"), "permissions_not_accepted");
+    assert_eq!(
+        txt(&out, "launch_refused_message"),
+        "the devil-advocate permissions are not accepted for project p: accept them in Settings > Agents"
+    );
     assert_eq!(f.sim.launched().len(), 0);
     let da = &f.get("st-9").phases[1];
     assert_eq!((da.name.as_str(), da.state), ("da", P::InProgress));
